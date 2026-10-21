@@ -17,11 +17,10 @@
  ],
  "strain": "Af293",
  "tax_id": "taxon:330879",
- "created_at": "2026-10-20T13:21:59.988807+00:00",
+ "created_at": "2026-10-21T09:26:57.374329+00:00",
  "tools_detected": [
   "CoreFinder",
   "FunBGCeX",
-  "SMIPS",
   "antiSMASH_8",
   "f-BGM",
   "icsbgc",
@@ -29,8 +28,8 @@
  ],
  "total_consolidated_bgcs": 3,
  "tier_summary": {
-  "High": 1,
-  "Medium": 1,
+  "High": 0,
+  "Medium": 2,
   "Low": 1
  },
  "class_summary": {
@@ -87,8 +86,8 @@
      "start": 175566,
      "end": 176207,
      "strand": 1,
-     "function": "other",
-     "is_core": false,
+     "function": "biosynthetic",
+     "is_core": true,
      "is_tailoring": false,
      "annotations": {
       "corefinder_function": "other"
@@ -103,7 +102,7 @@
        "score": null,
        "method": "upstream:funbgcex@1.0.1",
        "metadata": {
-        "role": "cluster_member"
+        "role": "core_enzyme"
        }
       }
      ],
@@ -123,8 +122,13 @@
       "similar_bgc": "-",
       "metabolite": "-",
       "similarity_score": "-",
+      "core_labels": {
+       "AFUA_6G00690": [
+        "RiPP PP"
+       ]
+      },
       "core_genes": [
-       "RiPP PP"
+       "AFUA_6G00690"
       ],
       "all_genes": [
        "AFUA_6G00680",
@@ -170,7 +174,7 @@
    "consolidated_id": "BGC_007_NC_007199.1",
    "scaffold": "NC_007199.1",
    "consensus_class": "NRPS",
-   "consensus_tier": "High",
+   "consensus_tier": "Medium",
    "max_start": 2273973,
    "max_end": 2410042,
    "organism": "Aspergillus fumigatus Af293",
@@ -1257,13 +1261,13 @@
        }
       },
       {
-       "tool_name": "SMIPS",
-       "original_id": "AFUA_6G09610",
+       "tool_name": "FunBGCeX",
+       "original_id": "BGC7",
        "raw_class": "NRPS",
        "start": 2339538,
        "end": 2343356,
        "score": null,
-       "method": "upstream:smips@cfbd7fc",
+       "method": "upstream:funbgcex@1.0.1",
        "metadata": {
         "role": "core_enzyme"
        }
@@ -1636,6 +1640,18 @@
        }
       },
       {
+       "tool_name": "FunBGCeX",
+       "original_id": "BGC8",
+       "raw_class": "NRPS, chimeric TS",
+       "start": 2352620,
+       "end": 2359124,
+       "score": null,
+       "method": "upstream:funbgcex@1.0.1",
+       "metadata": {
+        "role": "core_enzyme"
+       }
+      },
+      {
        "tool_name": "f-BGM",
        "original_id": "BGC_1",
        "raw_class": "NRPS",
@@ -1643,18 +1659,6 @@
        "end": 2359124,
        "score": 0.9981,
        "method": "upstream:f-bgm@1d5430b",
-       "metadata": {
-        "role": "core_enzyme"
-       }
-      },
-      {
-       "tool_name": "SMIPS",
-       "original_id": "AFUA_6G09660",
-       "raw_class": "NRPS",
-       "start": 2352620,
-       "end": 2359124,
-       "score": null,
-       "method": "upstream:smips@cfbd7fc",
        "metadata": {
         "role": "core_enzyme"
        }
@@ -2464,7 +2468,7 @@
        "score": null,
        "method": "upstream:funbgcex@1.0.1",
        "metadata": {
-        "role": "cluster_member"
+        "role": "core_enzyme"
        }
       },
       {
@@ -2790,6 +2794,11 @@
       "similar_bgc": "FBGC00341",
       "metabolite": "acetylaszonalenin",
       "similarity_score": "25.6",
+      "core_labels": {
+       "AFUA_6G09610": [
+        "NRPS"
+       ]
+      },
       "mibig_hits": [
        {
         "accession": "BGC0002272.2",
@@ -2798,11 +2807,11 @@
         "compound": "asterrelenin/epi-aszonalenin A",
         "cluster_type": "NRPS:Type I",
         "similarity": 33,
-        "score": 3,
+        "score": 8,
         "hits": 2,
-        "core_gene_hits": 0,
-        "core_bonus": 0,
-        "synteny_score": 1,
+        "core_gene_hits": 1,
+        "core_bonus": 3,
+        "synteny_score": 2,
         "blast_score": 1803.0,
         "synteny_genes": [
          {
@@ -2832,10 +2841,10 @@
         "compound": "acetylaszonalenin",
         "cluster_type": "NRPS:Type I",
         "similarity": 66,
-        "score": 2,
+        "score": 6,
         "hits": 2,
-        "core_gene_hits": 0,
-        "core_bonus": 0,
+        "core_gene_hits": 1,
+        "core_bonus": 3,
         "synteny_score": 0,
         "blast_score": 2175.0,
         "synteny_genes": [
@@ -2860,157 +2869,12 @@
         "method": "upstream:antismash-kcb-algorithm@8.0.4"
        }
       ],
-      "gcf_id": "FAM_00005",
-      "bigscape_family": "FAM_00005",
       "core_genes": [
-       "NRPS"
+       "AFUA_6G09610"
       ],
       "all_genes": [
        "AFUA_6G09580",
        "AFUA_6G09620"
-      ]
-     }
-    },
-    {
-     "tool_name": "SMIPS",
-     "original_id": "AFUA_6G09610",
-     "raw_class": "NRPS",
-     "start": 2339538,
-     "end": 2343356,
-     "score": null,
-     "method": "upstream:smips@cfbd7fc",
-     "metadata": {
-      "anchor": "AFUA_6G09610",
-      "anchor_type": "NRPS",
-      "domain_arrangement": "A-PP-C-C",
-      "strand": -1,
-      "domain_count": 4,
-      "domain_instances": [
-       {
-        "domain": "A",
-        "start": 161,
-        "stop": 487,
-        "ipr": "IPR000873",
-        "type": "NRPS",
-        "annotation": "AMP-dependent synthetase/ligase domain"
-       },
-       {
-        "domain": "A",
-        "start": 297,
-        "stop": 308,
-        "ipr": "IPR020845",
-        "type": "NRPS",
-        "annotation": "AMP-binding, conserved site"
-       },
-       {
-        "domain": "C",
-        "start": 747,
-        "stop": 878,
-        "ipr": "IPR001242",
-        "type": "NRPS",
-        "annotation": "Condensation domain"
-       },
-       {
-        "domain": "C",
-        "start": 960,
-        "stop": 1131,
-        "ipr": "IPR001242",
-        "type": "NRPS",
-        "annotation": "Condensation domain"
-       },
-       {
-        "domain": "PP",
-        "start": 680,
-        "stop": 742,
-        "ipr": "IPR009081",
-        "type": "PKS/NRPS",
-        "annotation": "Phosphopantetheine binding ACP domain"
-       },
-       {
-        "domain": "PP",
-        "start": 704,
-        "stop": 719,
-        "ipr": "IPR006162",
-        "type": "PKS/NRPS",
-        "annotation": "Phosphopantetheine attachment site"
-       }
-      ],
-      "boundary_method": "not_computed",
-      "cassis_anchor_candidate": true,
-      "source_file": "proteins.fasta.tsv.anchor_genes.csv",
-      "interproscan": {
-       "mode": "genome_wide_run",
-       "run": "<results>/NC_007199.1/interproscan",
-       "tsv_sha256": "96ac3d42da68f2a7a2ede9cf0669de2db182744993fd9ff98f2b7fa76f150faf",
-       "release": "6.0.3.0",
-       "interpro": "110.0"
-      },
-      "tool_version": {
-       "smips_script": "<path>/smips.pl",
-       "smips_commit": "cfbd7fce69faaf47ae291b3c2fe4d2e37b15f478",
-       "smips_commit_error": null,
-       "perl": "v5.22.0",
-       "interproscan_install": null,
-       "interproscan": null,
-       "interproscan_run": {
-        "interproscan": "6.0.3.0",
-        "interproscan_commit": "f3dd58b038afaccf6bbe7969f2c22ac10be592b4",
-        "interproscan_install": "<path>/interproscan-6.0.3.0",
-        "interpro": "110.0",
-        "member_data": {
-         "AntiFam": "8.0",
-         "CATH-Gene3D": "4.3.0",
-         "CATH-FunFam": "4.3.0",
-         "CDD": "3.21",
-         "HAMAP": "2026_01",
-         "NCBIFAM": "20.0",
-         "PANTHER": "19.0",
-         "Pfam": "38.2",
-         "PIRSF": "3.10",
-         "PIRSR": "2025_05",
-         "PRINTS": "42.0",
-         "PROSITE-patterns": "2026_01",
-         "PROSITE-profiles": "2026_01",
-         "SFLD": "4",
-         "SMART": "9.0",
-         "SUPERFAMILY": "1.75"
-        },
-        "licensed": {
-         "SignalP-Euk": {
-          "key": "signalp_euk",
-          "tool": "signalp6",
-          "dir": "<path>/signalp6",
-          "mode": "fast"
-         }
-        },
-        "container_engine": "docker",
-        "images": {
-         "interpro/hmmer:3.3": "sha256:666b5537cabbbecd59d970553411e7a4960239b8f7f8c10c07310ddfffee1ea0",
-         "interpro/cath:0.16.10": "sha256:30a6a9152b056d9a095065fe61b7cadb12eca40847db2beb7fb18c03214924ea",
-         "interpro/cdd:1.0": "sha256:f1f2ee3a5485c02bdcf33b6a9b1ea3388fbd9b9596d9f2e8143e13486ce7e2d9",
-         "interpro/ncoils:2.2.1": "sha256:d7b70cd1e1ad381c99d37faa27a704cd57c4c56a8f86c64b0e1f25de6b57ccd5",
-         "interpro/deeptmhmm2:0.1.0-ffccb76": "sha256:597eb21b598514a5c277c313e3df340581264f2a15b6fcf7a37c11d4096b1c70",
-         "interpro/pftools:3.2.12": "sha256:8b71d6c932e0e4ef99a5e4f608231452fb363dbd4d580dee825864cba04a9588",
-         "interpro/idrpred:1.0.3": "sha256:8616cecd6e1cabd652ca70928aa78cb10e6954e601856c1e092ca38a0e15f00e",
-         "interpro/panther:1.0": "sha256:a486b8bcbbc26979d379b1909b793d83aeb7c044c722674546009ad7ef673127",
-         "interpro/fingerprintscan:3.597.ebiftp": "sha256:b33442561fcdd3d4b0f3118a2ad7bc7f999f9fef9bc9d95a268f2cdef7b0fe35",
-         "interpro/sfld:ebiftp": "sha256:b21429397d3ed8d24645ad05fd946cd576ca9a616234b466e51e4aa59fd59d0c",
-         "interpro/smart:1.0": "sha256:766a97a03c556bc7cb42417ef033fb94d4768e6982169f98028b37c9b5f8c4a0",
-         "interpro/tmbed:1.0.2": "sha256:1031a299e650a8d32e3e2a3e4417d63d7e1ae5f752100688dde58283902f32b4",
-         "interpro/signalp:6.0i": "sha256:63398e8184ca2642d4c8114f8ba4c1b6db08a22b1b3725b29112c937d73c2d5f",
-         "interpro/groovy:4.0.27-1": "sha256:b10b3167199dffae6f22728557268af82ccd51624711332983a1e8d41d653c4c"
-        },
-        "nextflow": "26.04.3"
-       }
-      },
-      "citation": "Wolf T, Shelest V, Nath N, Shelest E. CASSIS and SMIPS: promoter-based prediction of secondary metabolite gene clusters in eukaryotic genomes. Bioinformatics. 2016;32(8):1138-1143. doi:10.1093/bioinformatics/btv713",
-      "gcf_id": "FAM_00005",
-      "bigscape_family": "FAM_00005",
-      "core_genes": [
-       "AFUA_6G09610"
-      ],
-      "all_genes": [
-       "AFUA_6G09610"
       ]
      }
     },
@@ -3026,7 +2890,49 @@
       "similar_bgc": "FBGC00058",
       "metabolite": "gliotoxin",
       "similarity_score": "98.8",
+      "core_labels": {
+       "AFUA_6G09660": [
+        "NRPS"
+       ],
+       "AFUA_6G09770": [
+        "chimeric TS"
+       ]
+      },
       "mibig_hits": [
+       {
+        "accession": "BGC0002162.3",
+        "cluster_label": "c1",
+        "description": "sesterfisherol/sesterfisheric acid/compound 6/compound 7a/compound 5/compound 8",
+        "compound": "sesterfisherol/sesterfisheric acid/compound 6/compound 7a/compound 5/compound 8",
+        "cluster_type": "terpene",
+        "similarity": 100,
+        "score": 8,
+        "hits": 2,
+        "core_gene_hits": 1,
+        "core_bonus": 3,
+        "synteny_score": 2,
+        "blast_score": 2059.0,
+        "synteny_genes": [
+         {
+          "source_locus": "AFUA_6G09760",
+          "target_locus": "NFIA_055490",
+          "identity": 76,
+          "target_start": 1,
+          "target_end": 1829,
+          "target_strand": -1
+         },
+         {
+          "source_locus": "AFUA_6G09770",
+          "target_locus": "NFIA_055500",
+          "identity": 87,
+          "target_start": 2989,
+          "target_end": 5465,
+          "target_strand": 1
+         }
+        ],
+        "data_version": "4.0",
+        "method": "upstream:antismash-kcb-algorithm@8.0.4"
+       },
        {
         "accession": "BGC0001609.4",
         "cluster_label": "c1",
@@ -3100,46 +3006,13 @@
         ],
         "data_version": "4.0",
         "method": "upstream:antismash-kcb-algorithm@8.0.4"
-       },
-       {
-        "accession": "BGC0002162.3",
-        "cluster_label": "c1",
-        "description": "sesterfisherol/sesterfisheric acid/compound 6/compound 7a/compound 5/compound 8",
-        "compound": "sesterfisherol/sesterfisheric acid/compound 6/compound 7a/compound 5/compound 8",
-        "cluster_type": "terpene",
-        "similarity": 100,
-        "score": 3,
-        "hits": 2,
-        "core_gene_hits": 0,
-        "core_bonus": 0,
-        "synteny_score": 1,
-        "blast_score": 2059.0,
-        "synteny_genes": [
-         {
-          "source_locus": "AFUA_6G09760",
-          "target_locus": "NFIA_055490",
-          "identity": 76,
-          "target_start": 1,
-          "target_end": 1829,
-          "target_strand": -1
-         },
-         {
-          "source_locus": "AFUA_6G09770",
-          "target_locus": "NFIA_055500",
-          "identity": 87,
-          "target_start": 2989,
-          "target_end": 5465,
-          "target_strand": 1
-         }
-        ],
-        "data_version": "4.0",
-        "method": "upstream:antismash-kcb-algorithm@8.0.4"
        }
       ],
-      "gcf_id": "FAM_00004",
-      "bigscape_family": "FAM_00004",
+      "gcf_id": "FAM_00001",
+      "bigscape_family": "FAM_00001",
       "core_genes": [
-       "NRPS, chimeric TS"
+       "AFUA_6G09660",
+       "AFUA_6G09770"
       ],
       "all_genes": [
        "AFUA_6G09630",
@@ -3242,8 +3115,8 @@
         "method": "upstream:antismash-kcb-algorithm@8.0.4"
        }
       ],
-      "gcf_id": "FAM_00004",
-      "bigscape_family": "FAM_00004",
+      "gcf_id": "FAM_00001",
+      "bigscape_family": "FAM_00001",
       "core_genes": [
        "AFUA_6G09660"
       ],
@@ -3253,205 +3126,6 @@
        "AFUA_6G09660",
        "AFUA_6G09670",
        "AFUA_6G09680"
-      ]
-     }
-    },
-    {
-     "tool_name": "SMIPS",
-     "original_id": "AFUA_6G09660",
-     "raw_class": "NRPS",
-     "start": 2352620,
-     "end": 2359124,
-     "score": null,
-     "method": "upstream:smips@cfbd7fc",
-     "metadata": {
-      "anchor": "AFUA_6G09660",
-      "anchor_type": "NRPS",
-      "domain_arrangement": "A-PP-C-A-PP-C-PP",
-      "strand": -1,
-      "domain_count": 7,
-      "domain_instances": [
-       {
-        "domain": "A",
-        "start": 13,
-        "stop": 359,
-        "ipr": "IPR000873",
-        "type": "NRPS",
-        "annotation": "AMP-dependent synthetase/ligase domain"
-       },
-       {
-        "domain": "A",
-        "start": 1059,
-        "stop": 1385,
-        "ipr": "IPR000873",
-        "type": "NRPS",
-        "annotation": "AMP-dependent synthetase/ligase domain"
-       },
-       {
-        "domain": "A",
-        "start": 1078,
-        "stop": 1459,
-        "ipr": "IPR010071",
-        "type": "NRPS",
-        "annotation": "Amino acid adenylation domain"
-       },
-       {
-        "domain": "A",
-        "start": 156,
-        "stop": 167,
-        "ipr": "IPR020845",
-        "type": "NRPS",
-        "annotation": "AMP-binding, conserved site"
-       },
-       {
-        "domain": "A",
-        "start": 1197,
-        "stop": 1208,
-        "ipr": "IPR020845",
-        "type": "NRPS",
-        "annotation": "AMP-binding, conserved site"
-       },
-       {
-        "domain": "C",
-        "start": 1641,
-        "stop": 2036,
-        "ipr": "IPR001242",
-        "type": "NRPS",
-        "annotation": "Condensation domain"
-       },
-       {
-        "domain": "C",
-        "start": 631,
-        "stop": 927,
-        "ipr": "IPR001242",
-        "type": "NRPS",
-        "annotation": "Condensation domain"
-       },
-       {
-        "domain": "PP",
-        "start": 1550,
-        "stop": 1618,
-        "ipr": "IPR009081",
-        "type": "PKS/NRPS",
-        "annotation": "Phosphopantetheine binding ACP domain"
-       },
-       {
-        "domain": "PP",
-        "start": 2067,
-        "stop": 2130,
-        "ipr": "IPR009081",
-        "type": "PKS/NRPS",
-        "annotation": "Phosphopantetheine binding ACP domain"
-       },
-       {
-        "domain": "PP",
-        "start": 525,
-        "stop": 586,
-        "ipr": "IPR009081",
-        "type": "PKS/NRPS",
-        "annotation": "Phosphopantetheine binding ACP domain"
-       },
-       {
-        "domain": "PP",
-        "start": 1577,
-        "stop": 1592,
-        "ipr": "IPR006162",
-        "type": "PKS/NRPS",
-        "annotation": "Phosphopantetheine attachment site"
-       },
-       {
-        "domain": "PP",
-        "start": 1551,
-        "stop": 1622,
-        "ipr": "IPR020806",
-        "type": "PKS/NRPS",
-        "annotation": "Polyketide synthase-like, phosphopantetheine-binding domain"
-       },
-       {
-        "domain": "PP",
-        "start": 2064,
-        "stop": 2134,
-        "ipr": "IPR020806",
-        "type": "PKS/NRPS",
-        "annotation": "Polyketide synthase-like, phosphopantetheine-binding domain"
-       }
-      ],
-      "boundary_method": "not_computed",
-      "cassis_anchor_candidate": true,
-      "source_file": "proteins.fasta.tsv.anchor_genes.csv",
-      "interproscan": {
-       "mode": "genome_wide_run",
-       "run": "<results>/NC_007199.1/interproscan",
-       "tsv_sha256": "96ac3d42da68f2a7a2ede9cf0669de2db182744993fd9ff98f2b7fa76f150faf",
-       "release": "6.0.3.0",
-       "interpro": "110.0"
-      },
-      "tool_version": {
-       "smips_script": "<path>/smips.pl",
-       "smips_commit": "cfbd7fce69faaf47ae291b3c2fe4d2e37b15f478",
-       "smips_commit_error": null,
-       "perl": "v5.22.0",
-       "interproscan_install": null,
-       "interproscan": null,
-       "interproscan_run": {
-        "interproscan": "6.0.3.0",
-        "interproscan_commit": "f3dd58b038afaccf6bbe7969f2c22ac10be592b4",
-        "interproscan_install": "<path>/interproscan-6.0.3.0",
-        "interpro": "110.0",
-        "member_data": {
-         "AntiFam": "8.0",
-         "CATH-Gene3D": "4.3.0",
-         "CATH-FunFam": "4.3.0",
-         "CDD": "3.21",
-         "HAMAP": "2026_01",
-         "NCBIFAM": "20.0",
-         "PANTHER": "19.0",
-         "Pfam": "38.2",
-         "PIRSF": "3.10",
-         "PIRSR": "2025_05",
-         "PRINTS": "42.0",
-         "PROSITE-patterns": "2026_01",
-         "PROSITE-profiles": "2026_01",
-         "SFLD": "4",
-         "SMART": "9.0",
-         "SUPERFAMILY": "1.75"
-        },
-        "licensed": {
-         "SignalP-Euk": {
-          "key": "signalp_euk",
-          "tool": "signalp6",
-          "dir": "<path>/signalp6",
-          "mode": "fast"
-         }
-        },
-        "container_engine": "docker",
-        "images": {
-         "interpro/hmmer:3.3": "sha256:666b5537cabbbecd59d970553411e7a4960239b8f7f8c10c07310ddfffee1ea0",
-         "interpro/cath:0.16.10": "sha256:30a6a9152b056d9a095065fe61b7cadb12eca40847db2beb7fb18c03214924ea",
-         "interpro/cdd:1.0": "sha256:f1f2ee3a5485c02bdcf33b6a9b1ea3388fbd9b9596d9f2e8143e13486ce7e2d9",
-         "interpro/ncoils:2.2.1": "sha256:d7b70cd1e1ad381c99d37faa27a704cd57c4c56a8f86c64b0e1f25de6b57ccd5",
-         "interpro/deeptmhmm2:0.1.0-ffccb76": "sha256:597eb21b598514a5c277c313e3df340581264f2a15b6fcf7a37c11d4096b1c70",
-         "interpro/pftools:3.2.12": "sha256:8b71d6c932e0e4ef99a5e4f608231452fb363dbd4d580dee825864cba04a9588",
-         "interpro/idrpred:1.0.3": "sha256:8616cecd6e1cabd652ca70928aa78cb10e6954e601856c1e092ca38a0e15f00e",
-         "interpro/panther:1.0": "sha256:a486b8bcbbc26979d379b1909b793d83aeb7c044c722674546009ad7ef673127",
-         "interpro/fingerprintscan:3.597.ebiftp": "sha256:b33442561fcdd3d4b0f3118a2ad7bc7f999f9fef9bc9d95a268f2cdef7b0fe35",
-         "interpro/sfld:ebiftp": "sha256:b21429397d3ed8d24645ad05fd946cd576ca9a616234b466e51e4aa59fd59d0c",
-         "interpro/smart:1.0": "sha256:766a97a03c556bc7cb42417ef033fb94d4768e6982169f98028b37c9b5f8c4a0",
-         "interpro/tmbed:1.0.2": "sha256:1031a299e650a8d32e3e2a3e4417d63d7e1ae5f752100688dde58283902f32b4",
-         "interpro/signalp:6.0i": "sha256:63398e8184ca2642d4c8114f8ba4c1b6db08a22b1b3725b29112c937d73c2d5f",
-         "interpro/groovy:4.0.27-1": "sha256:b10b3167199dffae6f22728557268af82ccd51624711332983a1e8d41d653c4c"
-        },
-        "nextflow": "26.04.3"
-       }
-      },
-      "citation": "Wolf T, Shelest V, Nath N, Shelest E. CASSIS and SMIPS: promoter-based prediction of secondary metabolite gene clusters in eukaryotic genomes. Bioinformatics. 2016;32(8):1138-1143. doi:10.1093/bioinformatics/btv713",
-      "gcf_id": "FAM_00004",
-      "bigscape_family": "FAM_00004",
-      "core_genes": [
-       "AFUA_6G09660"
-      ],
-      "all_genes": [
-       "AFUA_6G09660"
       ]
      }
     },
@@ -3523,20 +3197,20 @@
      "metadata": {
       "core_genes": [
        "AFUA_6G09610",
-       "AFUA_6G09770",
-       "AFUA_6G09660"
+       "AFUA_6G09660",
+       "AFUA_6G09770"
       ],
       "tailoring_genes": [
-       "AFUA_6G09730",
-       "AFUA_6G09690",
-       "AFUA_6G09740",
-       "AFUA_6G09640",
-       "AFUA_6G09760",
-       "AFUA_6G09670",
        "AFUA_6G09600",
-       "AFUA_6G09440",
+       "AFUA_6G09590",
+       "AFUA_6G09740",
+       "AFUA_6G09760",
        "AFUA_6G09680",
-       "AFUA_6G09590"
+       "AFUA_6G09730",
+       "AFUA_6G09670",
+       "AFUA_6G09440",
+       "AFUA_6G09690",
+       "AFUA_6G09640"
       ]
      }
     }
@@ -3555,7 +3229,7 @@
      "method": "funsuite-heuristic:captain-proximity"
     }
    },
-   "gcf_id": "FAM_00005",
+   "gcf_id": "FAM_00001",
    "mibig_top_hit": {
     "accession": "BGC0002162.3",
     "cluster_label": "c1",
@@ -3602,14 +3276,13 @@
    "annotation": null,
    "method": "funsuite-heuristic:consensus-sweep",
    "metadata": {
-    "tool_count": 4,
+    "tool_count": 3,
     "tools": [
      "FunBGCeX",
-     "SMIPS",
      "antiSMASH_8",
      "f-BGM"
     ],
-    "gcf_id": "FAM_00005"
+    "gcf_id": "FAM_00001"
    }
   },
   {
@@ -4378,13 +4051,13 @@
        }
       },
       {
-       "tool_name": "SMIPS",
-       "original_id": "AFUA_6G12050",
-       "raw_class": "NRPS",
+       "tool_name": "FunBGCeX",
+       "original_id": "BGC9",
+       "raw_class": "NRPS, NRPS",
        "start": 3013593,
        "end": 3017507,
        "score": null,
-       "method": "upstream:smips@cfbd7fc",
+       "method": "upstream:funbgcex@1.0.1",
        "metadata": {
         "role": "core_enzyme"
        }
@@ -4606,18 +4279,6 @@
        "end": 3035305,
        "score": null,
        "method": "upstream:funbgcex@1.0.1",
-       "metadata": {
-        "role": "cluster_member"
-       }
-      },
-      {
-       "tool_name": "SMIPS",
-       "original_id": "AFUA_6G12080",
-       "raw_class": "NRPS",
-       "start": 3023316,
-       "end": 3035305,
-       "score": null,
-       "method": "upstream:smips@cfbd7fc",
        "metadata": {
         "role": "core_enzyme"
        }
@@ -5347,6 +5008,14 @@
       "similar_bgc": "FBGC00343",
       "metabolite": "fumiquinazoline C",
       "similarity_score": "99.3",
+      "core_labels": {
+       "AFUA_6G12050": [
+        "NRPS"
+       ],
+       "AFUA_6G12080": [
+        "NRPS"
+       ]
+      },
       "mibig_hits": [
        {
         "accession": "BGC0000355.5",
@@ -5355,11 +5024,11 @@
         "compound": "fumiquinazoline A/fumiquinazoline C/fumiquinazoline D",
         "cluster_type": "NRPS:Type I",
         "similarity": 100,
-        "score": 9,
+        "score": 17,
         "hits": 5,
-        "core_gene_hits": 0,
-        "core_bonus": 0,
-        "synteny_score": 4,
+        "core_gene_hits": 2,
+        "core_bonus": 3,
+        "synteny_score": 7,
         "blast_score": 13042.0,
         "synteny_genes": [
          {
@@ -5413,10 +5082,10 @@
         "compound": "tryptoquialanine",
         "cluster_type": "NRPS:Type I",
         "similarity": 18,
-        "score": 5,
+        "score": 10,
         "hits": 4,
-        "core_gene_hits": 0,
-        "core_bonus": 0,
+        "core_gene_hits": 2,
+        "core_bonus": 3,
         "synteny_score": 1,
         "blast_score": 6150.0,
         "synteny_genes": [
@@ -5457,395 +5126,12 @@
         "method": "upstream:antismash-kcb-algorithm@8.0.4"
        }
       ],
-      "gcf_id": "FAM_00009",
-      "bigscape_family": "FAM_00009",
       "core_genes": [
-       "NRPS, NRPS"
+       "AFUA_6G12050",
+       "AFUA_6G12080"
       ],
       "all_genes": [
        "AFUA_6G12040",
-       "AFUA_6G12080"
-      ]
-     }
-    },
-    {
-     "tool_name": "SMIPS",
-     "original_id": "AFUA_6G12050",
-     "raw_class": "NRPS",
-     "start": 3013593,
-     "end": 3017507,
-     "score": null,
-     "method": "upstream:smips@cfbd7fc",
-     "metadata": {
-      "anchor": "AFUA_6G12050",
-      "anchor_type": "NRPS",
-      "domain_arrangement": "A-PP-C",
-      "strand": 1,
-      "domain_count": 3,
-      "domain_instances": [
-       {
-        "domain": "A",
-        "start": 111,
-        "stop": 448,
-        "ipr": "IPR000873",
-        "type": "NRPS",
-        "annotation": "AMP-dependent synthetase/ligase domain"
-       },
-       {
-        "domain": "A",
-        "start": 132,
-        "stop": 521,
-        "ipr": "IPR010071",
-        "type": "NRPS",
-        "annotation": "Amino acid adenylation domain"
-       },
-       {
-        "domain": "C",
-        "start": 750,
-        "stop": 1079,
-        "ipr": "IPR001242",
-        "type": "NRPS",
-        "annotation": "Condensation domain"
-       },
-       {
-        "domain": "PP",
-        "start": 650,
-        "stop": 715,
-        "ipr": "IPR009081",
-        "type": "PKS/NRPS",
-        "annotation": "Phosphopantetheine binding ACP domain"
-       }
-      ],
-      "boundary_method": "not_computed",
-      "cassis_anchor_candidate": true,
-      "source_file": "proteins.fasta.tsv.anchor_genes.csv",
-      "interproscan": {
-       "mode": "genome_wide_run",
-       "run": "<results>/NC_007199.1/interproscan",
-       "tsv_sha256": "96ac3d42da68f2a7a2ede9cf0669de2db182744993fd9ff98f2b7fa76f150faf",
-       "release": "6.0.3.0",
-       "interpro": "110.0"
-      },
-      "tool_version": {
-       "smips_script": "<path>/smips.pl",
-       "smips_commit": "cfbd7fce69faaf47ae291b3c2fe4d2e37b15f478",
-       "smips_commit_error": null,
-       "perl": "v5.22.0",
-       "interproscan_install": null,
-       "interproscan": null,
-       "interproscan_run": {
-        "interproscan": "6.0.3.0",
-        "interproscan_commit": "f3dd58b038afaccf6bbe7969f2c22ac10be592b4",
-        "interproscan_install": "<path>/interproscan-6.0.3.0",
-        "interpro": "110.0",
-        "member_data": {
-         "AntiFam": "8.0",
-         "CATH-Gene3D": "4.3.0",
-         "CATH-FunFam": "4.3.0",
-         "CDD": "3.21",
-         "HAMAP": "2026_01",
-         "NCBIFAM": "20.0",
-         "PANTHER": "19.0",
-         "Pfam": "38.2",
-         "PIRSF": "3.10",
-         "PIRSR": "2025_05",
-         "PRINTS": "42.0",
-         "PROSITE-patterns": "2026_01",
-         "PROSITE-profiles": "2026_01",
-         "SFLD": "4",
-         "SMART": "9.0",
-         "SUPERFAMILY": "1.75"
-        },
-        "licensed": {
-         "SignalP-Euk": {
-          "key": "signalp_euk",
-          "tool": "signalp6",
-          "dir": "<path>/signalp6",
-          "mode": "fast"
-         }
-        },
-        "container_engine": "docker",
-        "images": {
-         "interpro/hmmer:3.3": "sha256:666b5537cabbbecd59d970553411e7a4960239b8f7f8c10c07310ddfffee1ea0",
-         "interpro/cath:0.16.10": "sha256:30a6a9152b056d9a095065fe61b7cadb12eca40847db2beb7fb18c03214924ea",
-         "interpro/cdd:1.0": "sha256:f1f2ee3a5485c02bdcf33b6a9b1ea3388fbd9b9596d9f2e8143e13486ce7e2d9",
-         "interpro/ncoils:2.2.1": "sha256:d7b70cd1e1ad381c99d37faa27a704cd57c4c56a8f86c64b0e1f25de6b57ccd5",
-         "interpro/deeptmhmm2:0.1.0-ffccb76": "sha256:597eb21b598514a5c277c313e3df340581264f2a15b6fcf7a37c11d4096b1c70",
-         "interpro/pftools:3.2.12": "sha256:8b71d6c932e0e4ef99a5e4f608231452fb363dbd4d580dee825864cba04a9588",
-         "interpro/idrpred:1.0.3": "sha256:8616cecd6e1cabd652ca70928aa78cb10e6954e601856c1e092ca38a0e15f00e",
-         "interpro/panther:1.0": "sha256:a486b8bcbbc26979d379b1909b793d83aeb7c044c722674546009ad7ef673127",
-         "interpro/fingerprintscan:3.597.ebiftp": "sha256:b33442561fcdd3d4b0f3118a2ad7bc7f999f9fef9bc9d95a268f2cdef7b0fe35",
-         "interpro/sfld:ebiftp": "sha256:b21429397d3ed8d24645ad05fd946cd576ca9a616234b466e51e4aa59fd59d0c",
-         "interpro/smart:1.0": "sha256:766a97a03c556bc7cb42417ef033fb94d4768e6982169f98028b37c9b5f8c4a0",
-         "interpro/tmbed:1.0.2": "sha256:1031a299e650a8d32e3e2a3e4417d63d7e1ae5f752100688dde58283902f32b4",
-         "interpro/signalp:6.0i": "sha256:63398e8184ca2642d4c8114f8ba4c1b6db08a22b1b3725b29112c937d73c2d5f",
-         "interpro/groovy:4.0.27-1": "sha256:b10b3167199dffae6f22728557268af82ccd51624711332983a1e8d41d653c4c"
-        },
-        "nextflow": "26.04.3"
-       }
-      },
-      "citation": "Wolf T, Shelest V, Nath N, Shelest E. CASSIS and SMIPS: promoter-based prediction of secondary metabolite gene clusters in eukaryotic genomes. Bioinformatics. 2016;32(8):1138-1143. doi:10.1093/bioinformatics/btv713",
-      "gcf_id": "FAM_00009",
-      "bigscape_family": "FAM_00009",
-      "core_genes": [
-       "AFUA_6G12050"
-      ],
-      "all_genes": [
-       "AFUA_6G12050"
-      ]
-     }
-    },
-    {
-     "tool_name": "SMIPS",
-     "original_id": "AFUA_6G12080",
-     "raw_class": "NRPS",
-     "start": 3023316,
-     "end": 3035305,
-     "score": null,
-     "method": "upstream:smips@cfbd7fc",
-     "metadata": {
-      "anchor": "AFUA_6G12080",
-      "anchor_type": "NRPS",
-      "domain_arrangement": "A-PP-C-A-PP-C-C-A-PP-C",
-      "strand": -1,
-      "domain_count": 10,
-      "domain_instances": [
-       {
-        "domain": "A",
-        "start": 1356,
-        "stop": 1693,
-        "ipr": "IPR000873",
-        "type": "NRPS",
-        "annotation": "AMP-dependent synthetase/ligase domain"
-       },
-       {
-        "domain": "A",
-        "start": 2886,
-        "stop": 3226,
-        "ipr": "IPR000873",
-        "type": "NRPS",
-        "annotation": "AMP-dependent synthetase/ligase domain"
-       },
-       {
-        "domain": "A",
-        "start": 274,
-        "stop": 612,
-        "ipr": "IPR000873",
-        "type": "NRPS",
-        "annotation": "AMP-dependent synthetase/ligase domain"
-       },
-       {
-        "domain": "A",
-        "start": 293,
-        "stop": 683,
-        "ipr": "IPR010071",
-        "type": "NRPS",
-        "annotation": "Amino acid adenylation domain"
-       },
-       {
-        "domain": "A",
-        "start": 1371,
-        "stop": 1766,
-        "ipr": "IPR010071",
-        "type": "NRPS",
-        "annotation": "Amino acid adenylation domain"
-       },
-       {
-        "domain": "A",
-        "start": 2906,
-        "stop": 3298,
-        "ipr": "IPR010071",
-        "type": "NRPS",
-        "annotation": "Amino acid adenylation domain"
-       },
-       {
-        "domain": "A",
-        "start": 1493,
-        "stop": 1504,
-        "ipr": "IPR020845",
-        "type": "NRPS",
-        "annotation": "AMP-binding, conserved site"
-       },
-       {
-        "domain": "A",
-        "start": 3029,
-        "stop": 3040,
-        "ipr": "IPR020845",
-        "type": "NRPS",
-        "annotation": "AMP-binding, conserved site"
-       },
-       {
-        "domain": "C",
-        "start": 916,
-        "stop": 1331,
-        "ipr": "IPR001242",
-        "type": "NRPS",
-        "annotation": "Condensation domain"
-       },
-       {
-        "domain": "C",
-        "start": 2437,
-        "stop": 2865,
-        "ipr": "IPR001242",
-        "type": "NRPS",
-        "annotation": "Condensation domain"
-       },
-       {
-        "domain": "C",
-        "start": 3556,
-        "stop": 3938,
-        "ipr": "IPR001242",
-        "type": "NRPS",
-        "annotation": "Condensation domain"
-       },
-       {
-        "domain": "C",
-        "start": 1971,
-        "stop": 2392,
-        "ipr": "IPR001242",
-        "type": "NRPS",
-        "annotation": "Condensation domain"
-       },
-       {
-        "domain": "PP",
-        "start": 3430,
-        "stop": 3492,
-        "ipr": "IPR009081",
-        "type": "PKS/NRPS",
-        "annotation": "Phosphopantetheine binding ACP domain"
-       },
-       {
-        "domain": "PP",
-        "start": 812,
-        "stop": 874,
-        "ipr": "IPR009081",
-        "type": "PKS/NRPS",
-        "annotation": "Phosphopantetheine binding ACP domain"
-       },
-       {
-        "domain": "PP",
-        "start": 1889,
-        "stop": 1949,
-        "ipr": "IPR009081",
-        "type": "PKS/NRPS",
-        "annotation": "Phosphopantetheine binding ACP domain"
-       },
-       {
-        "domain": "PP",
-        "start": 835,
-        "stop": 850,
-        "ipr": "IPR006162",
-        "type": "PKS/NRPS",
-        "annotation": "Phosphopantetheine attachment site"
-       },
-       {
-        "domain": "PP",
-        "start": 1912,
-        "stop": 1927,
-        "ipr": "IPR006162",
-        "type": "PKS/NRPS",
-        "annotation": "Phosphopantetheine attachment site"
-       },
-       {
-        "domain": "PP",
-        "start": 808,
-        "stop": 879,
-        "ipr": "IPR020806",
-        "type": "PKS/NRPS",
-        "annotation": "Polyketide synthase-like, phosphopantetheine-binding domain"
-       },
-       {
-        "domain": "PP",
-        "start": 1886,
-        "stop": 1956,
-        "ipr": "IPR020806",
-        "type": "PKS/NRPS",
-        "annotation": "Polyketide synthase-like, phosphopantetheine-binding domain"
-       },
-       {
-        "domain": "PP",
-        "start": 3428,
-        "stop": 3498,
-        "ipr": "IPR020806",
-        "type": "PKS/NRPS",
-        "annotation": "Polyketide synthase-like, phosphopantetheine-binding domain"
-       }
-      ],
-      "boundary_method": "not_computed",
-      "cassis_anchor_candidate": true,
-      "source_file": "proteins.fasta.tsv.anchor_genes.csv",
-      "interproscan": {
-       "mode": "genome_wide_run",
-       "run": "<results>/NC_007199.1/interproscan",
-       "tsv_sha256": "96ac3d42da68f2a7a2ede9cf0669de2db182744993fd9ff98f2b7fa76f150faf",
-       "release": "6.0.3.0",
-       "interpro": "110.0"
-      },
-      "tool_version": {
-       "smips_script": "<path>/smips.pl",
-       "smips_commit": "cfbd7fce69faaf47ae291b3c2fe4d2e37b15f478",
-       "smips_commit_error": null,
-       "perl": "v5.22.0",
-       "interproscan_install": null,
-       "interproscan": null,
-       "interproscan_run": {
-        "interproscan": "6.0.3.0",
-        "interproscan_commit": "f3dd58b038afaccf6bbe7969f2c22ac10be592b4",
-        "interproscan_install": "<path>/interproscan-6.0.3.0",
-        "interpro": "110.0",
-        "member_data": {
-         "AntiFam": "8.0",
-         "CATH-Gene3D": "4.3.0",
-         "CATH-FunFam": "4.3.0",
-         "CDD": "3.21",
-         "HAMAP": "2026_01",
-         "NCBIFAM": "20.0",
-         "PANTHER": "19.0",
-         "Pfam": "38.2",
-         "PIRSF": "3.10",
-         "PIRSR": "2025_05",
-         "PRINTS": "42.0",
-         "PROSITE-patterns": "2026_01",
-         "PROSITE-profiles": "2026_01",
-         "SFLD": "4",
-         "SMART": "9.0",
-         "SUPERFAMILY": "1.75"
-        },
-        "licensed": {
-         "SignalP-Euk": {
-          "key": "signalp_euk",
-          "tool": "signalp6",
-          "dir": "<path>/signalp6",
-          "mode": "fast"
-         }
-        },
-        "container_engine": "docker",
-        "images": {
-         "interpro/hmmer:3.3": "sha256:666b5537cabbbecd59d970553411e7a4960239b8f7f8c10c07310ddfffee1ea0",
-         "interpro/cath:0.16.10": "sha256:30a6a9152b056d9a095065fe61b7cadb12eca40847db2beb7fb18c03214924ea",
-         "interpro/cdd:1.0": "sha256:f1f2ee3a5485c02bdcf33b6a9b1ea3388fbd9b9596d9f2e8143e13486ce7e2d9",
-         "interpro/ncoils:2.2.1": "sha256:d7b70cd1e1ad381c99d37faa27a704cd57c4c56a8f86c64b0e1f25de6b57ccd5",
-         "interpro/deeptmhmm2:0.1.0-ffccb76": "sha256:597eb21b598514a5c277c313e3df340581264f2a15b6fcf7a37c11d4096b1c70",
-         "interpro/pftools:3.2.12": "sha256:8b71d6c932e0e4ef99a5e4f608231452fb363dbd4d580dee825864cba04a9588",
-         "interpro/idrpred:1.0.3": "sha256:8616cecd6e1cabd652ca70928aa78cb10e6954e601856c1e092ca38a0e15f00e",
-         "interpro/panther:1.0": "sha256:a486b8bcbbc26979d379b1909b793d83aeb7c044c722674546009ad7ef673127",
-         "interpro/fingerprintscan:3.597.ebiftp": "sha256:b33442561fcdd3d4b0f3118a2ad7bc7f999f9fef9bc9d95a268f2cdef7b0fe35",
-         "interpro/sfld:ebiftp": "sha256:b21429397d3ed8d24645ad05fd946cd576ca9a616234b466e51e4aa59fd59d0c",
-         "interpro/smart:1.0": "sha256:766a97a03c556bc7cb42417ef033fb94d4768e6982169f98028b37c9b5f8c4a0",
-         "interpro/tmbed:1.0.2": "sha256:1031a299e650a8d32e3e2a3e4417d63d7e1ae5f752100688dde58283902f32b4",
-         "interpro/signalp:6.0i": "sha256:63398e8184ca2642d4c8114f8ba4c1b6db08a22b1b3725b29112c937d73c2d5f",
-         "interpro/groovy:4.0.27-1": "sha256:b10b3167199dffae6f22728557268af82ccd51624711332983a1e8d41d653c4c"
-        },
-        "nextflow": "26.04.3"
-       }
-      },
-      "citation": "Wolf T, Shelest V, Nath N, Shelest E. CASSIS and SMIPS: promoter-based prediction of secondary metabolite gene clusters in eukaryotic genomes. Bioinformatics. 2016;32(8):1138-1143. doi:10.1093/bioinformatics/btv713",
-      "gcf_id": "FAM_00009",
-      "bigscape_family": "FAM_00009",
-      "core_genes": [
-       "AFUA_6G12080"
-      ],
-      "all_genes": [
        "AFUA_6G12080"
       ]
      }
@@ -5864,8 +5150,8 @@
        "AFUA_6G12080"
       ],
       "tailoring_genes": [
-       "AFUA_6G12070",
        "AFUA_6G12100",
+       "AFUA_6G12070",
        "AFUA_6G12110"
       ]
      }
@@ -5885,7 +5171,7 @@
      "method": "funsuite-heuristic:captain-proximity"
     }
    },
-   "gcf_id": "FAM_00009",
+   "gcf_id": null,
    "mibig_top_hit": {
     "accession": "BGC0000355.5",
     "cluster_label": "c1",
@@ -5956,13 +5242,11 @@
    "annotation": null,
    "method": "funsuite-heuristic:consensus-sweep",
    "metadata": {
-    "tool_count": 3,
+    "tool_count": 2,
     "tools": [
      "FunBGCeX",
-     "SMIPS",
      "antiSMASH_8"
-    ],
-    "gcf_id": "FAM_00009"
+    ]
    }
   }
  ],
@@ -6026,7 +5310,7 @@
   }
  ],
  "metadata": {
-  "total_raw_predictions": 29,
+  "total_raw_predictions": 19,
   "tool_runs": {
    "antiSMASH_8": {
     "predictions": 6,
@@ -6037,10 +5321,6 @@
     "notes": []
    },
    "FunBGCeX": {
-    "predictions": 10,
-    "notes": []
-   },
-   "SMIPS": {
     "predictions": 10,
     "notes": []
    },
@@ -6061,74 +5341,19 @@
   "bigscape": {
    "status": "completed",
    "method": "upstream:big-scape@2.0.3",
-   "reused": false,
-   "output_dir": "consolidated/bigscape",
-   "run_label": "funsuite_candidates_2026-10-20_15-21-56",
+   "reused": true,
+   "output_dir": "<results>/NC_007199.1/consolidated/bigscape",
+   "run_label": "funsuite_candidates_2026-10-20_13-43-01",
    "cutoff": 0.3,
    "classify": "category",
    "mix": false,
-   "records_staged": 29,
+   "records_staged": 19,
    "cds_skipped": 0,
-   "records_in_gcfs": 18,
-   "gcf_count": 7,
+   "records_in_gcfs": 4,
+   "gcf_count": 2,
    "edges": [
     {
      "source": "f-BGM_NC_007199.1_BGC_1",
-     "target": "FunBGCeX_NC_007199.1_BGC8",
-     "distance": 0.0,
-     "jaccard": 1.0,
-     "adjacency": 1.0,
-     "dss": 1.0,
-     "bin": "Categoryless",
-     "source_bgc": "BGC_007_NC_007199.1",
-     "target_bgc": "BGC_007_NC_007199.1"
-    },
-    {
-     "source": "f-BGM_NC_007199.1_BGC_1",
-     "target": "SMIPS_NC_007199.1_AFUA_6G09660",
-     "distance": 0.0,
-     "jaccard": 1.0,
-     "adjacency": 1.0,
-     "dss": 1.0,
-     "bin": "Categoryless",
-     "source_bgc": "BGC_007_NC_007199.1",
-     "target_bgc": "BGC_007_NC_007199.1"
-    },
-    {
-     "source": "FunBGCeX_NC_007199.1_BGC7",
-     "target": "SMIPS_NC_007199.1_AFUA_6G09610",
-     "distance": 0.0,
-     "jaccard": 1.0,
-     "adjacency": 1.0,
-     "dss": 1.0,
-     "bin": "Categoryless",
-     "source_bgc": "BGC_007_NC_007199.1",
-     "target_bgc": "BGC_007_NC_007199.1"
-    },
-    {
-     "source": "SMIPS_NC_007199.1_AFUA_6G12050",
-     "target": "FunBGCeX_NC_007199.1_BGC9",
-     "distance": 0.0,
-     "jaccard": 1.0,
-     "adjacency": 1.0,
-     "dss": 1.0,
-     "bin": "Categoryless",
-     "source_bgc": "BGC_008_NC_007199.1",
-     "target_bgc": "BGC_008_NC_007199.1"
-    },
-    {
-     "source": "SMIPS_NC_007199.1_AFUA_6G12080",
-     "target": "FunBGCeX_NC_007199.1_BGC9",
-     "distance": 0.0,
-     "jaccard": 1.0,
-     "adjacency": 1.0,
-     "dss": 1.0,
-     "bin": "Categoryless",
-     "source_bgc": "BGC_008_NC_007199.1",
-     "target_bgc": "BGC_008_NC_007199.1"
-    },
-    {
-     "source": "SMIPS_NC_007199.1_AFUA_6G09660",
      "target": "FunBGCeX_NC_007199.1_BGC8",
      "distance": 0.0,
      "jaccard": 1.0,
@@ -6142,9 +5367,9 @@
   },
   "corefinder": {
    "status": "completed",
-   "reused": false,
-   "reused_from": null,
-   "output_dir": "consolidated/corefinder",
+   "reused": true,
+   "reused_from": "<results>/NC_007199.1/consolidated/corefinder",
+   "output_dir": "<results>/NC_007199.1/consolidated/corefinder",
    "bgcs_enriched": 9
   }
  }

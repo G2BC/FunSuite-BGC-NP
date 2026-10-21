@@ -14,9 +14,11 @@ gene rows (on the genes of the consolidated BGCs, spec §1)
   consolidation's own CoreFinder run of the BGC (``funsuite consolidate --run-corefinder``, ``bgc-mining``, a web job);
   ML, E4 (P3); ``biosynthetic`` is an independent core vote (P10);
 * ``miner_core_call``: the core genes the report records for a miner no other annotator reads (f-BGM's
-  ``putative_core_enzyme``, E4: f-BGM's core-enzyme model; icsbgc's PF05141 anchor and co-anchors, E3). antiSMASH's core
-  genes are ``antismash_harvest``'s (T267), SMIPS's anchors ``interproscan_ingest``'s (T268); a ``CASSIS`` cluster's core
-  gene is the anchor it was given, not a call; FunBGCeX's ``core_genes`` hold its class label, not a gene (card T327);
+  ``putative_core_enzyme``, E4: f-BGM's core-enzyme model; icsbgc's PF05141 anchor and co-anchors, E3; FunBGCeX's
+  per-protein core calls, ``core_genes`` with their classes in ``core_labels`` (T327), E3: its own core-enzyme profiles
+  and domain rules, except ``RiPP PP``, E4: a signal-peptide model and a repeat search). antiSMASH's core genes are
+  ``antismash_harvest``'s (T267), SMIPS's anchors ``interproscan_ingest``'s (T268); a ``CASSIS`` cluster's core gene is
+  the anchor it was given, not a call;
 * ``starship_captain``: a starfish candidate captain that is a gene of a consolidated BGC (decision 36: the captain gene
   and its family only; no element, cargo or position inside an element), E3.
 
@@ -61,7 +63,7 @@ from ..consolidation.parsers.antismash import AntiSMASHParser
 from ..consolidation.parsers.cassis import CASSISParser
 from ..consolidation.parsers.corefinder import CoreFinderParser
 from ..consolidation.parsers.fbgm import FBGMParser
-from ..consolidation.parsers.funbgcex import FunBGCeXParser
+from ..consolidation.parsers.funbgcex import CORE_LABELS_KEY, FunBGCeXParser
 from ..consolidation.parsers.icsbgc import ICSBGCParser
 from ..consolidation.parsers.smips import SMIPSParser
 from ..consolidation.parsers.starfish import StarfishParser
@@ -81,7 +83,11 @@ from .annotator import (
 ANNOTATOR = "context_ingest"
 TOOL = "funsuite"
 #: The version of this module's reading of the report: it is in the cache key, so a change ingests every protein again.
-INGEST_VERSION = "1"
+#: 2: FunBGCeX's per-gene core calls (T327).
+INGEST_VERSION = "2"
+
+#: FunBGCeX's class of a RiPP precursor peptide, the one core class it does not name from a profile HMM (``LEVELS``).
+FUNBGCEX_RIPP_PRECURSOR = "RiPP PP"
 
 #: Tool names as the consolidated report writes them (each parser's ``tool_name``).
 COREFINDER = CoreFinderParser.tool_name
@@ -105,7 +111,6 @@ CORE_CALLS_READ_ELSEWHERE: dict[str, str] = {
     ANTISMASH: "antismash_harvest (T267) writes antiSMASH's core genes from its JSON",
     SMIPS: "interproscan_ingest (T268) writes SMIPS's anchors from its anchor table",
     CASSIS: "a cassis.pl cluster's core gene is the anchor it was given (SMIPS's, or the user's), not a call of CASSIS",
-    FUNBGCEX: "the report records FunBGCeX's 'Core enzymes' class label in core_genes, not a gene (card T327)",
     COREFINDER: "its labels are corefinder_gene_role rows: an independent vote (P10), not a miner's core call",
 }
 #: The level hints (spec §5): ML predictions E4 (P3); a profile-HMM family E3; BGC context E4 (as antismash_harvest's
@@ -115,6 +120,12 @@ LEVELS: dict[str, str] = {
     "corefinder_product_class": "E4",
     f"miner_core_call:{FBGM}": "E4",  # f-BGM's CoreEnzymeIdentificationModel (src/model/fbgm/bgc_prediction.py)
     f"miner_core_call:{ICSBGC}": "E3",  # the PF05141 (DIT1_PvcA) profile scan
+    # FunBGCeX 1.0.1 names a protein's core class from a hmmscan against its own core-enzyme profiles
+    # (data/hmm/core/core.hmm) and its domain rules (BGfinder.Core_extractor, CoreAnnotation.Annotation) ...
+    f"miner_core_call:{FUNBGCEX}": "E3",
+    # ... except a RiPP precursor, which a signal-peptide model (data/signal_peptide_model.keras) and a repeat search
+    # name (BGfinder.RiPPppFinder): ML and a heuristic
+    f"miner_core_call:{FUNBGCEX}:{FUNBGCEX_RIPP_PRECURSOR}": "E4",
     "starship_captain": "E3",  # starfish's YR profiles and the YRsuperfams family search
     "gcf_membership": "E4",
     "mibig_hit": "E4",
@@ -417,9 +428,12 @@ class _Reader:
         ingested: dict[str, set[str]] = {}
         elsewhere: dict[str, set[str]] = {}
         not_read: dict[str, set[str]] = {}
+        unrecorded: list[str] = []
         for bgc in self.report.bgcs:
             genes = {gene.locus_tag for gene in bgc.genes}
             for prediction in bgc.tool_predictions:
+                if prediction.tool_name == FUNBGCEX and CORE_LABELS_KEY not in prediction.metadata:
+                    unrecorded.append(f"{prediction.original_id} ({bgc.consolidated_id})")
                 reader = CORE_CALL_READERS.get(prediction.tool_name)
                 if reader is None:
                     called = [str(g) for g in prediction.metadata.get("core_genes") or []]
@@ -440,7 +454,7 @@ class _Reader:
                 f"the consolidated report records core genes of {tool} ({', '.join(sorted(tags)[:10])}), which "
                 "context_ingest has no reading for: not ingested"
             )
-        return {
+        summary: dict[str, Any] = {
             "ingested": {tool: sorted(tags) for tool, tags in sorted(ingested.items())},
             "read_by_another_annotator_or_not_a_call": {
                 tool: {"why": CORE_CALLS_READ_ELSEWHERE[tool], "genes_on_the_scope": len(tags)}
@@ -448,6 +462,15 @@ class _Reader:
             },
             "not_read": {tool: sorted(tags) for tool, tags in sorted(not_read.items())},
         }
+        if unrecorded:
+            summary["funbgcex_core_calls_not_recorded"] = sorted(unrecorded)
+            self.notes.append(
+                f"the consolidated report records no per-gene core calls of FunBGCeX for {len(unrecorded)} prediction(s) "
+                f"({', '.join(sorted(unrecorded)[:10])}): a report written before T327, whose core_genes hold FunBGCeX's "
+                "class label, or a FunBGCeX run without its <genome>_analysis.csv (metadata.tool_runs['FunBGCeX'].notes "
+                "says so); re-run the consolidation to ingest them"
+            )
+        return summary
 
     # -- starfish
 
@@ -785,6 +808,34 @@ def _fbgm_core_calls(prediction: ToolEvidence) -> Iterable[tuple[str, _Fact | No
             )
 
 
+def core_call_level(tool: str, label: str) -> str:
+    """The level hint of a ``miner_core_call`` row of ``tool`` with ``label`` (spec §5; ``LEVELS``)."""
+    return LEVELS.get(f"miner_core_call:{tool}:{label}") or LEVELS[f"miner_core_call:{tool}"]
+
+
+def _funbgcex_core_calls(prediction: ToolEvidence) -> Iterable[tuple[str, _Fact | None]]:
+    """FunBGCeX's per-protein core calls (T327): each gene of ``core_genes`` with each of its classes in ``core_labels``,
+    one fact per gene and class. A report written before T327 has no ``core_labels`` (its ``core_genes`` hold the class
+    label, no gene): nothing is read from it (:meth:`_Reader.core_calls` says so)."""
+    labels_of = prediction.metadata.get(CORE_LABELS_KEY)
+    if not isinstance(labels_of, dict):
+        return
+    for gene in prediction.metadata.get("core_genes") or []:
+        labels = [str(label) for label in labels_of.get(gene) or []]
+        if split_method(prediction.method) is None:
+            yield str(gene), None
+            continue
+        for label in labels:
+            yield str(gene), _Fact(
+                "miner_core_call",
+                f"{FUNBGCEX}:{label}",
+                prediction.method,
+                core_call_level(FUNBGCEX, label),
+                feature_label=label,
+                sources=[{"tool_prediction": prediction.original_id, "labels": labels, "raw_class": prediction.raw_class}],
+            )
+
+
 def _icsbgc_core_calls(prediction: ToolEvidence) -> Iterable[tuple[str, _Fact | None]]:
     """icsbgc's anchor gene (its PF05141 hit) and co-anchors, each with the anchor scan's own method."""
     core = [str(gene) for gene in prediction.metadata.get("core_genes") or []]
@@ -811,6 +862,7 @@ def _icsbgc_core_calls(prediction: ToolEvidence) -> Iterable[tuple[str, _Fact | 
 CORE_CALL_READERS: dict[str, Callable[[ToolEvidence], Iterable[tuple[str, _Fact | None]]]] = {
     FBGM: _fbgm_core_calls,
     ICSBGC: _icsbgc_core_calls,
+    FUNBGCEX: _funbgcex_core_calls,
 }
 
 

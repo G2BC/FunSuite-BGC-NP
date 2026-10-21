@@ -5219,14 +5219,17 @@ class TestFunBGCeXParserNamesTheRowsItDrops:
     second one gave two predictions, no note and ``Parsed 2 prediction(s)``. ``FunBGCeXParser.run_notes()``
     now names the row and the field; the consolidation records the sentence in
     ``metadata.tool_runs["FunBGCeX"].notes`` (T141). The intact file is the real FunBGCeX 1.0.1 output of
-    ``tests/fixtures/funbgcex``; its header is the one every spoiled file here is built on."""
+    ``tests/fixtures/funbgcex``; its header is the one every spoiled file here is built on. Each tool directory also
+    holds the fixture's trimmed real ``<genome>_analysis.csv`` (T327), and a synthetic row has the span and the class of
+    the real ``BGC7`` (one NRPS core protein, ``AFUA_6G09610``), so its core call is a real one and only the spoiled
+    field makes a note."""
 
     REAL = FUNBGCEX_FIXTURES / "allBGCs.csv"
     HEADER = REAL.read_text(encoding="utf-8").splitlines()[0] + "\n"
     LOGGER = "funsuite_bgc_np.consolidation.parsers.funbgcex"
 
     @classmethod
-    def _row(cls, number: int, start: str = "1000", end: str = "9000") -> str:
+    def _row(cls, number: int, start: str = "2334637", end: str = "2344096") -> str:
         return (
             f"{number - 1},Aspergillus fumigatus Af293,B{number},NC_007199,{start},{end},L1,L2,3,NRPS,-,-,-,-,-,"
             '"[L1: none]"\n'
@@ -5238,6 +5241,7 @@ class TestFunBGCeXParserNamesTheRowsItDrops:
         tool_dir.mkdir()
         (tool_dir / "funbgcex_manifest.json").write_text('{"version": "1.0.1"}', encoding="utf-8")
         (tool_dir / "allBGCs.csv").write_text(csv_text, encoding="utf-8")
+        shutil.copytree(FUNBGCEX_FIXTURES / "results", tool_dir / "results")
         return tool_dir
 
     def test_the_real_output_parses_whole_with_no_note_and_no_warning(self, tmp_path, caplog):
@@ -5337,6 +5341,177 @@ class TestFunBGCeXParserNamesTheRowsItDrops:
                 "notes": ["allBGCs.csv row B2 is not a prediction: Start position 'abc' is not an integer"],
             }
         }
+
+
+
+# ------------------------------------------------------------------------------
+# T327: FunBGCeX's core genes are the proteins it calls core, not its class label
+# ------------------------------------------------------------------------------
+
+
+class TestFunBGCeXCoreGenesAreGenes:
+    """Before T327 the parser wrote ``core_genes = [<Core enzymes>]``: the BGC's class label (``NRPS, chimeric TS``),
+    which no gene carries, so the report held no FunBGCeX core gene. FunBGCeX 1.0.1 calls its core proteins one by one in
+    ``results/<genome>_results/CSVs/<genome>_analysis.csv``; the parser now gives each BGC the core proteins of that file
+    inside its span (upstream's ``BGfinder.DefineBoundary`` rule) and keeps the label in ``raw_class``. The intact files
+    are the real FunBGCeX 1.0.1 output of ``tests/fixtures/funbgcex`` (A. fumigatus Af293 chromosome 6; the analysis file
+    trimmed to the proteins of the ten spans and their neighbours, README there)."""
+
+    #: The core proteins of each BGC of the real run, as its analysis file calls them (every one of the 14 the file calls
+    #: core lies in a BGC), with the classes FunBGCeX wrote: they make up each row's ``Core enzymes`` exactly.
+    EXPECTED = {
+        "BGC1": {"AFUA_6G00460": ["TC (Pyr4)"]},
+        "BGC2": {"AFUA_6G00690": ["RiPP PP"]},
+        "BGC3": {"AFUA_6G03480": ["NRPS-like"]},
+        "BGC4": {"AFUA_6G06710": ["TC (SHC/OSC)"]},
+        "BGC5": {"AFUA_6G07240": ["PT (UbiA)"]},
+        "BGC6": {"AFUA_6G08560": ["NRPS-like"]},
+        "BGC7": {"AFUA_6G09610": ["NRPS"]},
+        "BGC8": {"AFUA_6G09660": ["NRPS"], "AFUA_6G09770": ["chimeric TS"]},
+        "BGC9": {"AFUA_6G12050": ["NRPS"], "AFUA_6G12080": ["NRPS"]},
+        "BGC10": {"AFUA_6G13930": ["HR-PKS"], "AFUA_6G13950": ["TC (Pyr4)"], "AFUA_6G13980": ["PT (UbiA)"]},
+    }
+    ANALYSIS = Path("results") / "NC_007199.1_results" / "CSVs" / "NC_007199.1_analysis.csv"
+
+    def _tool_dir(self, tmp_path: Path, allbgcs: str | None = None, analysis: str | None | bool = None) -> Path:
+        """A copy of the real output; ``allbgcs`` / ``analysis`` replace a file's text (``analysis=False``: no file)."""
+        tool_dir = tmp_path / "funbgcex"
+        shutil.copytree(FUNBGCEX_FIXTURES, tool_dir, ignore=shutil.ignore_patterns("*.md", "*.py"))
+        (tool_dir / "funbgcex_manifest.json").write_text('{"version": "1.0.1"}', encoding="utf-8")
+        if allbgcs is not None:
+            (tool_dir / "allBGCs.csv").write_text(allbgcs, encoding="utf-8")
+        if analysis is False:
+            shutil.rmtree(tool_dir / "results")
+        elif analysis is not None:
+            (tool_dir / self.ANALYSIS).write_text(analysis, encoding="utf-8")
+        return tool_dir
+
+    def _analysis_text(self) -> str:
+        return (FUNBGCEX_FIXTURES / self.ANALYSIS).read_text(encoding="utf-8")
+
+    def test_each_bgc_names_its_core_proteins_and_keeps_its_class_label(self, tmp_path):
+        parser = FunBGCeXParser()
+        bgcs = parser.parse(self._tool_dir(tmp_path), "NC_007199.1", known_scaffolds={"NC_007199.1"})
+        assert {b.original_id: b.metadata["core_labels"] for b in bgcs} == self.EXPECTED
+        for bgc in bgcs:
+            assert bgc.core_genes == list(self.EXPECTED[bgc.original_id]), "the file's order: genome order"
+            evidence = bgc.to_evidence()
+            assert evidence.metadata["core_genes"] == bgc.core_genes and evidence.raw_class == bgc.raw_class
+        assert next(b for b in bgcs if b.original_id == "BGC8").raw_class == "NRPS, chimeric TS"
+        assert parser.run_notes() == []
+
+    def test_the_classes_found_are_the_core_enzymes_of_every_row(self, tmp_path):
+        """Upstream builds a row's ``Core enzymes`` from the ``core`` of the CDSs of its GenBank slice: the parser's rule
+        reproduces every row of the real run, duplicates included (``NRPS, NRPS``)."""
+        from collections import Counter
+
+        from funsuite_bgc_np.consolidation.parsers.funbgcex import split_core_labels
+
+        for bgc in FunBGCeXParser().parse(self._tool_dir(tmp_path), "s"):
+            found = [label for labels in bgc.metadata["core_labels"].values() for label in labels]
+            assert Counter(found) == Counter(split_core_labels(bgc.raw_class)), bgc.original_id
+
+    def test_without_the_analysis_file_no_core_gene_and_a_note(self, tmp_path):
+        parser = FunBGCeXParser()
+        bgcs = parser.parse(self._tool_dir(tmp_path, analysis=False), "s")
+        assert len(bgcs) == 10 and all(b.core_genes == [] and "core_labels" not in b.metadata for b in bgcs)
+        assert all("core_genes" not in b.to_evidence().metadata for b in bgcs), "never the class label again"
+        assert parser.run_notes() == [
+            "no <genome>_analysis.csv below funbgcex/results (FunBGCeX writes it with --csv): the core genes of its 10 "
+            "BGC(s) are not recorded; each keeps its 'Core enzymes' class in raw_class"
+        ]
+
+    def test_a_protein_that_crosses_the_span_is_not_a_core_gene_and_the_mismatch_is_said(self, tmp_path):
+        """AFUA_6G09610 ends at 2343356; a BGC7 that ends before it does not hold it (Biopython's slice keeps only the
+        features wholly inside, so upstream would not have counted it either)."""
+        allbgcs = (FUNBGCEX_FIXTURES / "allBGCs.csv").read_text(encoding="utf-8")
+        spoiled = allbgcs.replace(",BGC7,NC_007199,2334637,2344096,", ",BGC7,NC_007199,2334637,2343355,")
+        assert spoiled != allbgcs
+        parser = FunBGCeXParser()
+        bgcs = {b.original_id: b for b in parser.parse(self._tool_dir(tmp_path, allbgcs=spoiled), "s")}
+        assert bgcs["BGC7"].core_genes == [] and bgcs["BGC7"].metadata["core_labels"] == {}
+        assert {k: b.metadata["core_labels"] for k, b in bgcs.items() if k != "BGC7"} == {
+            k: v for k, v in self.EXPECTED.items() if k != "BGC7"
+        }
+        assert parser.run_notes() == [
+            "allBGCs.csv row BGC7 names the core enzymes 'NRPS', but the core proteins of NC_007199.1_analysis.csv "
+            "inside its span give 'none': its core genes are recorded as the analysis file gives them"
+        ]
+
+    def test_a_class_the_analysis_file_changes_is_recorded_as_the_file_gives_it(self, tmp_path):
+        text = self._analysis_text()
+        spoiled = text.replace(",AFUA_6G00460,NC_007199,117858,118698,249,1,TC (Pyr4),", ",AFUA_6G00460,NC_007199,117858,118698,249,1,TC (UbiA),")
+        assert spoiled != text
+        parser = FunBGCeXParser()
+        bgcs = {b.original_id: b for b in parser.parse(self._tool_dir(tmp_path, analysis=spoiled), "s")}
+        assert bgcs["BGC1"].metadata["core_labels"] == {"AFUA_6G00460": ["TC (UbiA)"]}
+        assert parser.run_notes() == [
+            "allBGCs.csv row BGC1 names the core enzymes 'TC (Pyr4)', but the core proteins of NC_007199.1_analysis.csv "
+            "inside its span give 'TC (UbiA)': its core genes are recorded as the analysis file gives them"
+        ]
+
+    def test_a_protein_on_another_scaffold_is_not_a_core_gene(self, tmp_path):
+        """The span is a span on the BGC's scaffold: the same coordinates on another record hold none of its proteins."""
+        text = self._analysis_text()
+        spoiled = text.replace(",AFUA_6G00460,NC_007199,", ",AFUA_6G00460,NC_007198,")
+        assert spoiled != text
+        parser = FunBGCeXParser()
+        bgcs = {b.original_id: b for b in parser.parse(self._tool_dir(tmp_path, analysis=spoiled), "s")}
+        assert bgcs["BGC1"].core_genes == []
+        assert parser.run_notes() == [
+            "allBGCs.csv row BGC1 names the core enzymes 'TC (Pyr4)', but the core proteins of NC_007199.1_analysis.csv "
+            "inside its span give 'none': its core genes are recorded as the analysis file gives them"
+        ]
+
+    def test_a_core_protein_funbgcex_named_itself_is_said(self, tmp_path):
+        """``SeqHandling.AddLocusTag`` names a CDS without a ``/locus_tag`` ``PROTEIN`` + six digits; the consolidation keys
+        genes by ``/locus_tag``, so the call reaches no gene unless the input names a CDS so: a note, the id kept."""
+        text = self._analysis_text().replace("AFUA_6G00690", "PROTEIN000012")
+        parser = FunBGCeXParser()
+        bgcs = {b.original_id: b for b in parser.parse(self._tool_dir(tmp_path, analysis=text), "s")}
+        assert bgcs["BGC2"].core_genes == ["PROTEIN000012"]
+        assert parser.run_notes() == [
+            "core protein PROTEIN000012 (RiPP PP) of BGC2 has the id FunBGCeX gives a CDS without a /locus_tag "
+            "(SeqHandling.AddLocusTag); the consolidation keys its genes by /locus_tag, so unless the input names a CDS "
+            "so, no gene carries this call"
+        ]
+
+    def test_an_unreadable_analysis_file_is_named_not_a_crash(self, tmp_path):
+        header, *rows = self._analysis_text().splitlines(keepends=True)
+        no_core = header.replace(",core,", ",kern,")
+        parser = FunBGCeXParser()
+        bgcs = parser.parse(self._tool_dir(tmp_path, analysis=no_core + "".join(rows)), "s")
+        assert len(bgcs) == 10 and all(b.core_genes == [] for b in bgcs)
+        assert parser.run_notes()[0] == (
+            "FunBGCeX analysis file NC_007199.1_analysis.csv could not be read (ValueError: not a FunBGCeX analysis "
+            "file: the column(s) core are missing); the per-protein core classes and domain orders it holds are missing"
+        )
+        # every BGC then misses its classes, and says so
+        assert len(parser.run_notes()) == 11 and all("give 'none'" in note for note in parser.run_notes()[1:])
+
+    def test_the_core_genes_reach_the_consolidated_genes(self, tmp_path):
+        """Through the merger, as every miner's core genes do: ``is_core``, a ``core_enzyme`` origin with FunBGCeX's method;
+        a gene of the span FunBGCeX does not call core keeps no FunBGCeX core origin."""
+        bgcs = FunBGCeXParser().parse(self._tool_dir(tmp_path), "NC_007199.1", known_scaffolds={"NC_007199.1"})
+        with open(FUNBGCEX_FIXTURES / self.ANALYSIS, encoding="utf-8", newline="") as handle:
+            proteins = list(csv.DictReader(handle))
+        record = _ncbi_record("NC_007199", 1, max(int(p["end"]) for p in proteins) + 10)
+        record.features = [
+            SeqFeature(FeatureLocation(int(p["start"]), int(p["end"]), strand=1), type="CDS", qualifiers={"locus_tag": [p["locus_tag"]]})
+            for p in proteins
+        ]
+        merged = ConsensusMerger().merge(raw_bgcs=bgcs, assembly_record={"NC_007199.1": record})
+        core = {tag for labels in self.EXPECTED.values() for tag in labels}
+        seen: set[str] = set()
+        for bgc in merged:
+            for gene in bgc.genes:
+                fun = [o for o in gene.origins if o.tool_name == "FunBGCeX" and o.metadata.get("role") == "core_enzyme"]
+                if gene.locus_tag in core:
+                    seen.add(gene.locus_tag)
+                    assert gene.is_core and [o.method for o in fun] == ["upstream:funbgcex@1.0.1"], gene.locus_tag
+                else:
+                    assert not fun and not gene.is_core, gene.locus_tag
+        assert seen == core
 
 
 class TestICSBGCParserNamesWhatItCouldNotRead:

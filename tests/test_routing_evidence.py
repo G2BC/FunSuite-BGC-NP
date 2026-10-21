@@ -35,9 +35,8 @@ from funsuite_bgc_np.routing_evidence import (
     count_adjacent_at,
     harvest_core_evidence,
     is_antismash_at_module,
-    split_core_labels,
-    split_domain_order,
 )
+from funsuite_bgc_np.consolidation.parsers.funbgcex import split_core_labels, split_domain_order
 from funsuite_bgc_np.chemical_structure import (
     METHOD_NOT_COMPUTED,
     STACHELHAUS_NN_METHOD,

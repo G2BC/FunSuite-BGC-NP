@@ -14,7 +14,9 @@ tool, opens no network connection, downloads nothing and decides no route, class
   ``nrps_pks`` module's ``region_predictions``, antiSMASH's own core structure of the BGC's region, recorded as
   ``hint_smiles`` (T229, :func:`region_hints`; never from the GenBank ``cand_cluster`` qualifier, which Biopython cuts);
 * FunBGCeX's per-protein ``<genome>_analysis.csv`` (``results/<genome>_results/CSVs/``): ``core`` and
-  ``domain_organization`` (its ``..._analysis_modified.csv`` twin is not read);
+  ``domain_organization`` (its ``..._analysis_modified.csv`` twin is not read), through the one reader of that file,
+  :func:`~funsuite_bgc_np.consolidation.parsers.funbgcex.read_funbgcex_table`, which consolidation also uses for
+  FunBGCeX's per-gene core calls (T327);
 * f-BGM's ``putative_core_enzyme`` map, which the consolidated report keeps on the BGC's ``ToolEvidence``.
 
 The result is one :class:`~funsuite_bgc_np.consolidation.models.CoreEvidence` per protein that at least one
@@ -32,7 +34,6 @@ absent. Coordinates are 1-based inclusive on the scaffold, and a strand nobody r
 
 from __future__ import annotations
 
-import csv
 import json
 import re
 from dataclasses import dataclass, field
@@ -56,6 +57,8 @@ from .consolidation.models import (
     upstream_method,
 )
 from .consolidation.ontology import standardize_scaffold_name
+from .consolidation.parsers.base import EvidenceProblem
+from .consolidation.parsers.funbgcex import FunbgcexRow, FunbgcexTable, read_funbgcex_table
 from .chemical_structure import (
     STRAND_NOT_RECORDED,
     antismash_json_files,
@@ -114,25 +117,12 @@ HINT_WITHHELD_REASON = (
 #: ``<record id>.region<NNN>.gbk``: antiSMASH's name for a region GenBank; the JSON keys ``region_predictions`` by the number.
 _REGION_FILE_NAME = re.compile(r"^(?P<record>.+)\.region(?P<number>\d+)\.gbk$")
 
-#: ``results/<genome>_results/CSVs/<genome>_analysis.csv`` below a FunBGCeX output directory; the pattern does not
-#: match the ``<genome>_analysis_modified.csv`` twin.
-FUNBGCEX_ANALYSIS_PATTERN = "results/*/CSVs/*_analysis.csv"
-FUNBGCEX_ANALYSIS_COLUMNS = ("locus_tag", "scaffold", "start", "end", "core", "domain_organization")
-
 #: ``biosynthetic (rule-based-clusters) <rule>: <component>``: the rule that nominated a core protein. The
 #: ``biosynthetic-additional`` lines (no colon) are components of a pathway, not nominations.
 _RULE_NOMINATION = re.compile(r"^biosynthetic \(rule-based-clusters\) (?P<rule>[^:]+): (?P<component>.+)$")
 _REGION_FILE_NUMBER = re.compile(r"\.region(?P<number>\d+)\.gbk$")
 #: ``<what>: True`` / ``<what>: False`` among the sentences of an ``active_site_finder`` pairing.
 _ACTIVE_SITE_OUTCOME = re.compile(r"^(?P<what>.+): (?P<outcome>True|False)$")
-
-
-@dataclass(frozen=True)
-class EvidenceProblem:
-    """A file that is there and could not be read (a missing file is not one): what to tell the reader."""
-
-    message: str
-    file: str | None = None
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -323,129 +313,13 @@ def is_antismash_at_module(module: RegionModule, names: list[str]) -> bool:
 
 
 # ---------------------------------------------------------------------------------------------------------------
-# FunBGCeX per-protein analysis
+# FunBGCeX per-protein analysis (read by consolidation/parsers/funbgcex.py, T327)
 # ---------------------------------------------------------------------------------------------------------------
-
-
-@dataclass(frozen=True)
-class FunbgcexRow:
-    """One protein of ``<genome>_analysis.csv``; ``start`` is 1-based inclusive (the file writes a 0-based start)."""
-
-    locus_tag: str
-    scaffold: str
-    start: int
-    end: int
-    labels: tuple[str, ...]  # the classes of ``core`` (``ICS,NRPS-like`` is two); empty for ``none``
-    domains: tuple[str, ...]  # the tokens of ``domain_organization`` in order; empty for ``none``
-
-
-@dataclass
-class FunbgcexTable:
-    """Every protein row of the FunBGCeX analysis files of a sample, and what could not be read."""
-
-    rows: list[FunbgcexRow] = field(default_factory=list)
-    by_locus: dict[str, list[FunbgcexRow]] = field(default_factory=dict)
-    files: list[str] = field(default_factory=list)
-    problems: list[EvidenceProblem] = field(default_factory=list)
-
-
-def split_core_labels(core: str) -> tuple[str, ...]:
-    """The classes of a FunBGCeX ``core`` value: split on the commas outside parentheses, ``none`` is no class."""
-    labels: list[str] = []
-    depth, current = 0, ""
-    for char in core:
-        if char == "(":
-            depth += 1
-        elif char == ")":
-            depth = max(0, depth - 1)
-        if char == "," and depth == 0:
-            labels.append(current)
-            current = ""
-        else:
-            current += char
-    labels.append(current)
-    return tuple(label.strip() for label in labels if label.strip() and label.strip().lower() != "none")
-
-
-def split_domain_order(order: str) -> tuple[str, ...]:
-    """The tokens of a FunBGCeX ``domain_organization`` (``A-T-C-A-T-CT``); ``none`` is no order."""
-    order = order.strip()
-    if not order or order.lower() == "none":
-        return ()
-    return tuple(token.strip() for token in order.split("-") if token.strip())
 
 
 def count_adjacent_at(tokens: tuple[str, ...] | list[str]) -> int:
     """The FunBGCeX A-T module count: the adjacent ``A``, ``T`` tokens of a domain order."""
     return sum(1 for first, second in zip(tokens, tokens[1:], strict=False) if first == "A" and second == "T")
-
-
-def funbgcex_analysis_files(funbgcex_dir: Path) -> list[Path]:
-    """The ``<genome>_analysis.csv`` files below a FunBGCeX output directory (the ``_modified.csv`` twin excluded)."""
-    return sorted(funbgcex_dir.glob(FUNBGCEX_ANALYSIS_PATTERN))
-
-
-def read_funbgcex_table(funbgcex_dir: Path | None) -> FunbgcexTable:
-    """Read the FunBGCeX analysis files of a sample; no directory or no file is an empty table, not a problem."""
-    table = FunbgcexTable()
-    if funbgcex_dir is None or not funbgcex_dir.is_dir():
-        return table
-    for path in funbgcex_analysis_files(funbgcex_dir):
-        table.files.append(path.name)
-        try:
-            skipped = _read_funbgcex_file(path, table)
-        except (OSError, ValueError, csv.Error) as exc:
-            table.problems.append(
-                EvidenceProblem(
-                    f"FunBGCeX analysis file {path.name} could not be read ({error_text(exc)}); the per-protein "
-                    "core classes and domain orders it holds are missing",
-                    file=path.name,
-                )
-            )
-            continue
-        if skipped:
-            table.problems.append(
-                EvidenceProblem(
-                    f"FunBGCeX analysis file {path.name}: {len(skipped)} row(s) were read and not kept ("
-                    f"{'; '.join(skipped[:3])}{'; ...' if len(skipped) > 3 else ''}); their proteins carry no "
-                    "FunBGCeX evidence",
-                    file=path.name,
-                )
-            )
-    return table
-
-
-def _read_funbgcex_file(path: Path, table: FunbgcexTable) -> list[str]:
-    """Append the rows of one analysis file to ``table``; the rows that cannot be kept are returned as sentences."""
-    skipped: list[str] = []
-    with open(path, encoding="utf-8", newline="") as handle:  # strict UTF-8: bytes that are not text are a problem
-        reader = csv.DictReader(handle)
-        if reader.fieldnames is None:
-            raise ValueError("empty file (no header)")
-        missing = [column for column in FUNBGCEX_ANALYSIS_COLUMNS if column not in reader.fieldnames]
-        if missing:
-            raise ValueError(f"not a FunBGCeX analysis file: the column(s) {', '.join(missing)} are missing")
-        for row in reader:
-            cut_at = next((column for column in FUNBGCEX_ANALYSIS_COLUMNS if row.get(column) is None), None)
-            if cut_at is not None:
-                skipped.append(f"line {reader.line_num} ends before its '{cut_at}' column")
-                continue
-            try:
-                start, end = int(row["start"]) + 1, int(row["end"])  # the file writes a 0-based start
-            except ValueError:
-                skipped.append(f"line {reader.line_num} has a start or end that is not an integer")
-                continue
-            parsed = FunbgcexRow(
-                locus_tag=row["locus_tag"].strip(),
-                scaffold=row["scaffold"].strip(),
-                start=start,
-                end=end,
-                labels=split_core_labels(row["core"]),
-                domains=split_domain_order(row["domain_organization"]),
-            )
-            table.rows.append(parsed)
-            table.by_locus.setdefault(parsed.locus_tag, []).append(parsed)
-    return skipped
 
 
 # ---------------------------------------------------------------------------------------------------------------
