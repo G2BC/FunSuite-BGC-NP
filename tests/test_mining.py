@@ -1,4 +1,5 @@
 import inspect
+import itertools
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
@@ -60,7 +61,8 @@ ALL_ANALYSIS_TOGGLES = [
     "--tfbs",
     "--cassis",
 ]
-#: The three whose models or data serve bacterial genomes only, which `full` leaves out (T379, decision 43).
+#: The three whose models or data serve bacterial genomes only, which `full` leaves out (T379, decision 43) and no
+#: other profile passes either (T387, decision 44).
 BACTERIAL_ONLY_TOGGLES = ["--cb-subclusters", "--rre", "--tfbs"]
 #: The options of the `full` profile (T258, decisions 35 and 43), written out as the oracle: the 10 other analysis
 #: toggles in the decision's order, then the HMM detection strictness written explicitly (antiSMASH's own default,
@@ -395,11 +397,11 @@ def test_run_antismash_comprehensive_profile(tmp_path: Path) -> None:
 
     command = run.call_args.args[0]
     assert result == tmp_path / "results" / tmp_path.name / "antismash"
-    # All 9 comprehensive automated annotation flags present
+    # All 8 comprehensive automated annotation flags present, and not the bacterial-only --cb-subclusters (T387)
     assert "--clusterhmmer" in command
     assert "--asf" in command
     assert "--cb-knownclusters" in command
-    assert "--cb-subclusters" in command
+    assert "--cb-subclusters" not in command
     assert "--cb-general" in command
     assert "--pfam2go" in command
     assert "--smcog-trees" in command
@@ -424,7 +426,8 @@ def test_run_antismash_standard_profile(tmp_path: Path) -> None:
     command = run.call_args.args[0]
     assert "--clusterhmmer" in command
     assert "--cb-knownclusters" in command
-    assert "--cb-subclusters" in command
+    # The bacterial-only SubClusterBlast is left out of every profile (T387, decision 44)
+    assert "--cb-subclusters" not in command
     # General 4.7 GB clusterblast should be omitted in standard profile
     assert "--cb-general" not in command
 
@@ -514,13 +517,15 @@ def test_full_is_the_default_profile_and_runs_the_10_fungal_toggles_with_relaxed
     assert not any(antismash_runs_cassis(profile) for profile in ("comprehensive", "standard", "minimal"))
 
 
-def test_the_older_profiles_keep_their_toggles_and_write_the_strictness_too() -> None:
+def test_the_older_profiles_keep_their_toggles_but_the_bacterial_only_one_and_write_the_strictness_too() -> None:
+    """Decision 35 keeps `comprehensive`, `standard` and `minimal` selectable; decision 44 (T387) drops from them the
+    one bacterial-only toggle they passed, --cb-subclusters: `comprehensive` runs 8 toggles (9 before T387) and
+    `standard` 7 (8 before), in the order they had."""
     strictness = ["--hmmdetection-strictness", "relaxed"]
     comprehensive = [
         "--clusterhmmer",
         "--asf",
         "--cb-knownclusters",
-        "--cb-subclusters",
         "--cb-general",
         "--pfam2go",
         "--smcog-trees",
@@ -529,23 +534,42 @@ def test_the_older_profiles_keep_their_toggles_and_write_the_strictness_too() ->
     ]
     assert antismash_profile_flags("comprehensive") == [*comprehensive, *strictness]
     assert antismash_profile_flags("standard") == [*(f for f in comprehensive if f != "--cb-general"), *strictness]
+    assert len(comprehensive) == 8
+    # `comprehensive` is `full` without --fullhmmer and --cassis, in its own order.
+    assert sorted(comprehensive) == sorted(f for f in FULL_PROFILE_OPTIONS[:10] if f not in ("--fullhmmer", "--cassis"))
     assert antismash_profile_flags("minimal") == strictness
     assert antismash_profile_flags("minimal", fullhmmer=True) == ["--fullhmmer", *strictness]
     assert antismash_profile_flags("comprehensive", fullhmmer=True)[0] == "--fullhmmer"
+
+
+#: The switches of `antismash_profile_flags` (and `run_antismash`), each a toggle a profile passes. `subclusters` went
+#: in T387: once no profile passed --cb-subclusters (decision 44) it changed nothing.
+PROFILE_SWITCHES = ("fullhmmer", "clusterblast", "knownclusters", "smcog_trees", "asf", "tigrfam", "pfam2go", "cc_mibig")
+
+
+def test_no_profile_passes_a_bacterial_only_toggle_whatever_the_switches() -> None:
+    """Decisions 43 and 44 (T379, T387): no profile passes --cb-subclusters, --rre or --tfbs, under any combination of
+    the switches, and there is no switch that could add one back."""
+    assert [name for name in inspect.signature(antismash_profile_flags).parameters if name != "profile"] == list(
+        PROFILE_SWITCHES
+    )
+    assert "subclusters" not in inspect.signature(run_antismash).parameters
+    assert "subclusters" not in AntiSMASHTool.run_options
+    for profile in ANTISMASH_PROFILES:
+        for values in itertools.product((True, False), repeat=len(PROFILE_SWITCHES)):
+            flags = antismash_profile_flags(profile, **dict(zip(PROFILE_SWITCHES, values, strict=True)))
+            assert not set(BACTERIAL_ONLY_TOGGLES) & set(flags), (profile, values)
 
 
 def test_a_switch_leaves_its_toggle_out_of_full_and_fullhmmer_changes_nothing_there() -> None:
     assert antismash_profile_flags("full", fullhmmer=True) == FULL_PROFILE_OPTIONS
     without = antismash_profile_flags("full", clusterblast=False, smcog_trees=False)
     assert without == [f for f in FULL_PROFILE_OPTIONS if f not in ("--cb-general", "--smcog-trees")]
-    # `full` has no --cb-subclusters (T379), so its switch changes nothing there.
-    assert antismash_profile_flags("full", subclusters=False) == FULL_PROFILE_OPTIONS
     # --fullhmmer, --clusterhmmer and --cassis have no switch: `full` always runs them.
     assert {"--fullhmmer", "--clusterhmmer", "--cassis"} <= set(
         antismash_profile_flags(
             "full",
             clusterblast=False,
-            subclusters=False,
             knownclusters=False,
             smcog_trees=False,
             asf=False,

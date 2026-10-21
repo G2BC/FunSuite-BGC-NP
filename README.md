@@ -1260,7 +1260,7 @@ antiSMASH 8 (Blin et al., *Nucleic Acids Research*, 2025, 53(W1): W32–W38, DOI
 - **Inputs**: Annotated GenBank files (`.gbff`, `.gbk`, `.genbank`) or FASTA (`.fna`, `.fasta`, `.fa`) + GFF3 (`.gff3`, `.gff`) pairs.
 - **Outputs**: Complete antiSMASH interactive HTML reports, GenBank region files (`.region*.gbk`) with rich Pfam, smCOG, GO, and MIBiG annotations in `results/antismash/<sample>/`.
 - **Environment**: antiSMASH 8.0.4 lives only in `workflow/envs/antismash.yaml` (conda env `funsuite-antismash`); the root environment does not carry it. The wrapper runs that env's `antismash` binary, with its `bin/` first on `PATH`, from any funsuite environment through `FUNSUITE_ANTISMASH_ENV` (stored by `funsuite setup`), and passes `--databases third_party/antismash/databases` (or `FUNSUITE_ANTISMASH_DIR`). The pre-flight probes `nrpys` (the NRPS/PKS predictor) with that env's interpreter. The spec pins python 3.11 because bioconda builds `nrpys` natively only up to 3.11; its python 3.12 builds are noarch packages wrapping the Linux x86-64 wheel. There is no osx-arm64 build, so on Apple silicon `funsuite setup` creates the env for osx-64 and antiSMASH runs under Rosetta 2 (bioconda's osx-64 `nrpys` loads there).
-- **Automated Annotation Profiles** (every profile passes `--hmmdetection-strictness relaxed`, antiSMASH's own default, written explicitly; T258):
+- **Automated Annotation Profiles** (every profile passes `--hmmdetection-strictness relaxed`, antiSMASH's own default, written explicitly, T258; none passes a bacterial-only toggle, T379 and T387, decisions 43 and 44):
   - `full` (**default**, decisions 35 and 43): every analysis toggle of antiSMASH 8.0.4 that serves fungal genomes, 10 of its 13, each verified against `antismash --help-showall` of the locked release. The three whose models or data serve bacterial genomes only are left out (T379, decision 43, the user's "drop --tfbs from full and other options that are only related to bacteria"): `--cb-subclusters` (SubClusterBlast's 126 reference subclusters all come from bacterial gene clusters), `--rre` (RREFinder's 28 models are the RiPP recognition elements of bacterial RiPP classes) and `--tfbs` (the TFBS finder's 50 matrices are all bacterial regulators'). `docs/bgc_mining.md` has the table of all 13, with the antiSMASH file each reading rests on; `--taxon fungi` turns none of them off. A completed antiSMASH output is reused whatever options it ran with, so only new samples (or a sample whose `antismash/` directory is removed) run without the three.
     - `--cb-general`, `--cb-knownclusters`: general ClusterBlast against the antiSMASH database of predicted clusters (Aspergillus and other fungal genomes among them), KnownClusterBlast against MIBiG.
     - `--cc-mibig`: ClusterCompare against MIBiG reference clusters.
@@ -1269,8 +1269,8 @@ antiSMASH 8 (Blin et al., *Nucleic Acids Research*, 2025, 53(W1): W32–W38, DOI
     - `--tigrfam`, `--pfam2go`: TIGRFAM profiles across the cluster genes; Pfam domains mapped to Gene Ontology terms.
     - `--smcog-trees`: Secondary Metabolism COG classification and FastTree phylogenetic tree inference.
     - `--cassis`: antiSMASH's own CASSIS, which delimits a cluster around every antiSMASH core gene by promoter motifs (MEME/FIMO; its subregions can widen a region). Consolidation reads every one of its predictions, with its anchor and border genes, into the BGC's `cassis_boundary_evidence` (`method: upstream:antismash-cassis@8.0.4`, T259), beside the `cassis.pl` ones; evidence only, it adds no tool and moves no border. It runs the one MEME Suite 4.11.2 of `FUNSUITE_MEME_DIR` (`workflow/envs/meme.yaml`, T257), given to antiSMASH as `--executable-paths meme=<bin>/meme,fimo=<bin>/fimo`; the pre-flight refuses any other MEME (antiSMASH 8.0.4 accepts no other). antiSMASH runs as the leader of its own process group (its CASSIS calls `os.setpgid(0, 0)`, which a session leader may not).
-  - `comprehensive`: the 9 toggles FunSuite ran by default before T258 (`full` without `--fullhmmer` and `--cassis`, plus SubClusterBlast, `--cb-subclusters`; `--fullhmmer` in place of `--clusterhmmer` with `--fullhmmer`). Needs no MEME.
-  - `standard`: `comprehensive` without general ClusterBlast (`--cb-general`), saving runtime by skipping the 4.7 GB database search while retaining complete gene, domain, active site, and MIBiG annotations.
+  - `comprehensive`: the toggles FunSuite ran by default before T258 without the bacterial-only SubClusterBlast, `--cb-subclusters` (T387, decision 44, which extends decision 43's rule to every profile): 8 toggles, `full` without `--fullhmmer` and `--cassis` (`--fullhmmer` in place of `--clusterhmmer` with `--fullhmmer`). Needs no MEME. A `comprehensive` or `standard` output made before T387 is reused with its SubClusterBlast results, like any completed antiSMASH output.
+  - `standard`: `comprehensive` without general ClusterBlast (`--cb-general`), 7 toggles, saving runtime by skipping the 4.7 GB database search while retaining complete gene, domain, active site, and MIBiG annotations.
   - `minimal`: Bare cluster detection only without automated annotation flags.
 - **CLI Options**:
   ```bash
@@ -1279,7 +1279,8 @@ antiSMASH 8 (Blin et al., *Nucleic Acids Research*, 2025, 53(W1): W32–W38, DOI
   # no MIBiG BLAST or BiG-SCAPE either. Use `funsuite bgc-mining` or `funsuite consolidate` for those.
   funsuite antismash data/genomes/NC_007194.1 --output-dir results --cpus 8
 
-  # Run the 9-toggle profile FunSuite ran before T258 (no CASSIS, no MEME needed)
+  # Run the profile FunSuite ran before T258, without the bacterial-only --cb-subclusters
+  # (8 toggles, no CASSIS, no MEME needed)
   funsuite antismash data/genomes/NC_007194.1 --annotation-profile comprehensive
 
   # Run with standard profile (faster, full gene/domain/MIBiG annotations, skips general blast)
