@@ -154,6 +154,52 @@ never reimplement a wrapped tool's core algorithm; a missing binary/package/weig
    - **SMIPS (answer of 2026-10-20):** SMIPS reads that BGC-protein run. It therefore no longer scans the genome in BGC Mining and adds no SMIPS-only BGC to consolidation; its anchor calls on BGC genes become BGC Annotate evidence (`miner_core_call`, T268). Consequences the implementing card carries out and documents: SMIPS leaves BGC Mining's tool list; standalone CASSIS can no longer take SMIPS anchors in Step 1, so T260's default `cassis.anchors_from_smips: true` goes back to false (standalone CASSIS stays opt-in with explicit anchors); T260's skip of antiSMASH-seeded anchors is unchanged.
    - **T325:** keep only MetaCyc and the Reactome events of fungal species in the pathway rows (option B of the card).
    - **T329, the user's words:** "TMbed and DeepTMHMM2 are complementary or generate the same kind of output. If the output of both tools are complementary keep both, else keep just one and choose it by the best cost-benefit." The implementing card measures it on the BGC proteins of the host samples and records the call.
+42. **The decision sheet of 2026-10-21 (44 answers).** **Decided by the user on 2026-10-21.** The orchestrator's sheet put 34 choices and 10 confirmations of what was built to the user, who answered every one between 11:41 and 12:17. Six choices differ from the sheet's recommendation (marked **against the recommendation**); four confirmations were changed by a note, each now a card (T368–T371). A card on `main` records its answer in a `## Decided` section of its file; the answers for cards that live on open pull requests (T309 #256, T354 #255, T355 #261, T358 #259) are recorded here only. **G1–G4 answer T264's gold-label review, so T282 (benchmark and calibration) is unblocked**; T348 (choice A) still confirms the class map with the PI before T282 runs.
+   - **How evidence is weighed.**
+     - **T340** (MEROPS families from weak partial hits): B, a family from a hit under a unit-coverage floor counts at most E4: switch `reconcile_merops_min_unit_coverage = 0.5` now; T282 calibrates the floor.
+     - **T342** (TCDB families on proteins with no transmembrane helix): A, rule P7 at the family level: switch `reconcile_p7_family_level = true` (a TCDB family counts as transport only with a membrane segment).
+     - **T332** (PIRSF and PIRSR E-values scale with the run size): A, record the search size in each row.
+     - **T330** (the PTS1 Met and PTS2 Phe extensions): A, keep them as built until the T282 benchmark (the card's option C).
+     - **T335** (integrity coverage): A, keep the model-extent reading; nothing to change.
+     - **T337** (eggNOG-mapper's search time): A, keep upstream's sensitive DIAMOND search until T282 measures a faster one.
+     - **T333** (rebuild rows without rerunning a tool): B, a reading key beside the cache key, starting with `interproscan_ingest`.
+     - **T346** (where P4's primary-metabolism KO list comes from): **against the recommendation** (A, ask KEGG first, P4 off meanwhile): B, commit a list drawn from named KEGG maps now (the card's option A), flagged for decision 13's review.
+     - **T354** (do FunBGCeX's core calls vote in P10?; card on PR #255): D, split by class: the classes from FunBGCeX's profile HMMs vote as rule-based core calls, `RiPP PP` as an ML vote (a small code change).
+   - **Data sources and licences.**
+     - **T336** (FunBGCs in the characterized references): A, keep it under its repositories' MIT licence; nothing to change.
+     - **T338** (the dbCAN databases, which state no licence): A, keep them (downloaded at setup for the user's own use, never redistributed); nothing to change.
+     - **T339** (CUPP's offline standalone, CC BY 4.0): A, add it as an opt-in annotator (a `cupp_group` contract change).
+     - **T341** (renewing TCDB's pins): **against the recommendation** (B, deposit the pinned snapshot on Zenodo): A, keep the pins and renew them by a card when TCDB changes; nothing to change now.
+     - **T343** (PANTHER subfamilies): **against the recommendation** (A, wait for an upstream release): B, install upstream's fixed TreeGrafter script (commit `3c7942b`, Apache-2.0) at setup; T344 then measures the P450 subfamilies.
+     - **T324** (gold labels beyond MIBiG; T264's review item 6): A, a second source curated by the user, with the note "future work": not run now.
+   - **Gold set review (T264).** G1–G4 are T264's review items 1 to 5.
+     - **G1** (the 146-label extension tier): A, keep it.
+     - **G2** (the expected role of the 8 negative controls): A, no expected role: any biosynthetic role is a false positive.
+     - **G3** (the `Maturation` and `Precursor` mappings of spec §4.3): A, approve them (`activation_processing`, `scaffold_biosynthesis`).
+     - **G4** (the 10 review notes and the 25 labels without evidence): B, accept them as they are for now.
+     - **T331** (the PI's six TF-list questions): A, accept the six recommendations instead of waiting for the PI; no recommendation is written for question 6 (genome-wide family counts), so the card asks before building one (its Decided section).
+     - **T348** (the reconciliation class map and its twelve choices): A, confirm them as they are, with the PI, before T282.
+   - **Pipeline and web.**
+     - **T349** (a DAG edge from BGC Annotate to Steps 4 and 5): A, keep their inputs until a consumer is specified (decision 30 stands); nothing to change.
+     - **T350** (BGC-level evidence rows in the web dataset): **against the recommendation** (A, measure a whole genome first): B, serve `context_rows` per BGC through an endpoint, out of the merged dataset.
+     - **T352** (a gene's evidence rows in the BGC Annotate drawer): A, decide with T350, so the drawer gets them through an endpoint too (the card's option B).
+     - **T303** (the navigation strip at 1366 and 1440 px): B, drop the step tabs' icons and tighten every tab's padding.
+     - **T305** (does a cancel stop running steps?): A, a cancel terminates the running subprocesses.
+     - **T321** (an anchor both icsbgc and standalone CASSIS list): A, icsbgc reuses the standalone `cassis.pl` run.
+     - **T301** (the default domain source `Step1_Domain`): A, rename it to `BgcMining_Domain`.
+     - **T318** (CASSIS boundary evidence on the BGC page): A, show it; the note that was to say where and how is empty, so the card's step 1 still proposes the display and asks.
+     - **SUBKEYS** (unknown keys inside a step's config section, e.g. `chemical_structure.engin`): A, refuse them at parse time too: new card **T367**.
+     - **ZIP** (downloading a results tree from before the five steps): **against the recommendation** (B, allow old trees as they are): A, keep the refusal (409), as the results view refuses them; nothing to change. Decision 39's one message for old trees thus covers the ZIP download too, as T252 built it.
+   - **BGC Mining and Chemical Structure.**
+     - **T309** (RiPP candidates below the top one change family; its card is updated on PR #256): A, accept the 22 changes (15 to Borosin, 7 to Dikaritin).
+     - **T355** (what the RiPP hunter reads when antiSMASH has no region; card on PR #261): **against the recommendation** (a, keep the warning only): d, a new card shows FunBGCeX's own RiPP PP call (the protein, its repeats and its UstYa neighbour, recorded as `upstream:FunBGCeX@1.0.1`): **T372**. Options b and c are not taken.
+     - **T358** (CoreFinder's gene kinds when it runs inside the consolidation; card on PR #259): A, write `function` the same way on both routes (one backend rule; the JSON, the exports and the web change for those genes).
+   - **Confirm choices already built.**
+     - **Confirmed as built:** C219 (the setup tool names follow the steps, `predict` is gone; PR #219), C235 (COILS, MobiDB-lite and AntiFam rows are E5; PR #235), C247 (MEROPS uses the 2023 `meropsscan.lib`; PR #247), C250 (P450 project groups are their own feature type, `cyp_project_group`; PR #250), C309 (icsBGC runs its own Pfam search, so `funsuite setup --tools icsbgc` installs antiSMASH first; PR #256), C347 (P7's ABC domain-order table covers 11 subfamilies, PF12698 added; PR #260).
+     - **C223** (summaries reach the merged dataset, not the consolidated JSON; PR #223), changed: "BGC annotate results should be incorporated in all upstream outputs (eg: web interface, json, dashboards and zip download)". New card **T368**.
+     - **C231** (an isocyanide anchor takes antiSMASH's kept CASSIS prediction; PR #231), changed: "keep the largest number of genes in the consolidation." New card **T369**.
+     - **C234** (antiSMASH TFBS hits are BGC-level E5 rows; PR #234), changed: "remove TFBS hits, is bacterial." New card **T370**; whether the default antiSMASH profile keeps `--tfbs` would amend decision 35 and is a separate choice.
+     - **C353** (the BGC Mining role reads only the tools' gene kind; PR #259), changed: "different sources can identify role: for example: transcription factor gliZ must stay as Regulator. TCDB + depptmhmm2 hist are transporters. and so on." New card **T371**, stacked on T353; decisions 34 and 38 stand (never the product label).
 
 ## Recommended order
 

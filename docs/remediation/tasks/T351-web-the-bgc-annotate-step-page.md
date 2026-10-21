@@ -2,6 +2,8 @@
 
 **Status:** todo
 
+**Decision made (2026-10-21, decision 42):** T303 is decided, option B (the step tabs lose their icons and every tab's padding goes from `px-3` to `px-2`); task 2 reads it there.
+
 **Feature:** BGC Annotate (Step 2)
 
 BGC Annotate (Step 2) · effort M · depends on: T281 (stacked below) · spec: `docs/pipeline_five_steps.md` §3.8 (the route

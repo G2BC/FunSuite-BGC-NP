@@ -1,6 +1,6 @@
 # T340 · Annotation: a MEROPS family from a weak partial hit (decision card)
 
-**Status:** todo (decision needed: keep every best hit as a `peptidase_family` row, as T273 built it and the card asked, or add a unit-coverage floor below which the row is not written, or only flagged)
+**Status:** todo (decided 2026-10-21, decision 42: option B, a 0.5 unit-coverage floor through `reconcile_merops_min_unit_coverage`)
 
 **Feature:** BGC Annotate (Step 2)
 
@@ -8,6 +8,18 @@ BGC Annotate (Step 2) · effort S · depends on: T273 (stacked below) · helps: 
 
 This file is self-contained. Read only this file, `AGENTS.md`/`CLAUDE.md` and `docs/bgc_annotate.md` §5, §7 (the two
 MEROPS rows) and §20 items 3, 4 and 8.
+
+## Decided (the user, 2026-10-21, decision 42)
+
+- Option B, as the sheet worded it: set `TOOL_DEFAULTS["bgc_annotate"]["reconcile_merops_min_unit_coverage"]` to `0.5` now.
+  That is T279's switch: a MEROPS family from a hit whose unit coverage (`t_coverage`) is under 0.5 counts at most E4, applied by
+  reconciliation alone, so the `peptidase_family` rows are unchanged. T282 calibrates the floor. The Task's route (a hint in
+  `bgc_annotate/merops.py` and `TOOL_DEFAULTS["merops"]`) was written before T279 built the switch; the switch the sheet named
+  replaces it.
+- Files: `src/funsuite_bgc_np/defaults.py`; the tests that pin the switch at `None` (`tests/test_annotation_reconcile.py`,
+  `tests/test_annotation_tf.py`, `tests/test_pipeline_runner.py`); `docs/bgc_annotate.md` §20 and §23 item 9;
+  `docs/data_dictionary.md` §1.C (a web job records the value). The reconciliation version changes with it (the switch is one of
+  `reconcile.THRESHOLD_KEYS`). AFUA_6G09520's `S09` row (22.9 % of its unit) is the measured case.
 
 ## Why this card exists
 

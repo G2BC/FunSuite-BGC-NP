@@ -2,6 +2,8 @@
 
 **Status:** todo
 
+**Decision made (2026-10-21, decision 42):** T343 is decided, option B (upstream's fixed `treegrafter.py` installed at setup); this card still waits for T343 to be carried out.
+
 **Feature:** BGC Annotate (Step 2)
 
 BGC Annotate (Step 2) · effort S · depends on: T343 (its decision carried out: an InterProScan release with the TreeGrafter fix

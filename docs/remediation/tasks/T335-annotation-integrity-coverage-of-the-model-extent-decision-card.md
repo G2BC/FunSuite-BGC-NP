@@ -1,12 +1,17 @@
 # T335 · Annotation: `truncated_model` measures coverage of the model's extent, not of the whole model (decision card)
 
-**Status:** todo (decision needed: keep the extent (T277's choice) or return to the whole model)
+**Status:** done (decided 2026-10-21, decision 42: option A, keep as built; nothing to change)
 
 **Feature:** BGC Annotate (Step 2)
 
 BGC Annotate (Step 2) · effort S · depends on: T277 (stacked below) · helps: T279, T282
 
 This file is self-contained. Read only this file, `AGENTS.md`/`CLAUDE.md` and `docs/bgc_annotate.md` §4.4 and §16 item 4.
+
+## Decided (the user, 2026-10-21, decision 42)
+
+- Option A: keep the extent, as T277 built it (a model's extent is measured, never typed, and written beside its sites; spec
+  §4.4 says so). Option B is not taken, so the Task's changes for B are not made; AFUA_6G13790 (PF00743) stays `competent`.
 
 ## Why this card exists
 

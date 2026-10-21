@@ -1,12 +1,26 @@
 # T321 · CASSIS once per anchor gene: an anchor both icsbgc and SMIPS list, when antiSMASH's CASSIS did not delimit it
 
-**Status:** todo (decision needed: which caller delimits an anchor both icsbgc and standalone CASSIS list; recommendation below)
+**Status:** todo (decided 2026-10-21, decision 42: option A, icsbgc reuses the standalone CASSIS run)
 
 **Feature:** Step 1: one run per tool (follow-up of T260)
 
 Step 1 · effort S–M · depends on: T260 · spec: decision 35 (`docs/remediation/README.md`), `docs/bgc_mining.md` "CASSIS once per anchor gene (T260, decision 35)"
 
 This file is self-contained. Read only this file, `AGENTS.md`/`CLAUDE.md`, the decision and section named above and the files listed under **Files**.
+
+## Decided (the user, 2026-10-21, decision 42)
+
+- Option A: when standalone CASSIS ran `cassis.pl` on the anchor in the same sample with the same cut-offs, icsbgc reads that
+  run's `<anchor>_all_predictions.csv` instead of running `cassis.pl` again and records the skip (`skipped_anchors`, a reason such
+  as `delimited_by_standalone_cassis`); `icsbgc_mining` waits for `cassis_mining` when both are listed (a new Snakemake edge).
+  Steps 1 to 3 of the Task card apply.
+- Since decision 41 (T316, on `main`) SMIPS is no BGC Mining tool and standalone CASSIS takes explicit anchors only
+  (`cassis.anchors` / `cassis.anchors_file`, `funsuite bgc-mining --cassis-anchor`; `--anchors-from-smips` is left only on the
+  standalone `funsuite cassis`, after a standalone `funsuite smips` run). The double run is therefore an anchor named to
+  standalone CASSIS that icsbgc also lists, and step 3 names `A1O5_05364` as a standalone CASSIS anchor with `cassis` and
+  `icsbgc` and no antiSMASH, instead of `--tools smips,cassis,icsbgc`.
+- Card T369 (C231, decision 42) may change which prediction of that table icsbgc keeps (the one with the most genes, not the
+  first row): this card reads the table with whichever rule is current when it runs.
 
 ## Why this card exists (found while running T260, 2026-10-20, base `t259-…` 2ce2d80)
 

@@ -1,12 +1,21 @@
 # T343 · InterProScan: PANTHER subfamilies once TreeGrafter is fixed (decision card)
 
-**Status:** todo (decision needed: wait for an upstream release with the TreeGrafter fix, or install upstream's fixed script at setup)
+**Status:** todo (decided 2026-10-21, decision 42: option B, install upstream's fixed `treegrafter.py` at setup)
 
 **Feature:** BGC Annotate (Step 2): the InterProScan run
 
 BGC Annotate (Step 2) · effort S (option A, when the release exists) or S-M (option B) · depends on: T326 (stacked below) · decisions 32, 39, 41 · blocks: the subfamily part of T278 (P450 clades)
 
 This file is self-contained. Read only this file, `AGENTS.md`/`CLAUDE.md`, `docs/bgc_mining.md` §2.1.2 (*PANTHER subfamilies*), `docs/bgc_annotate.md` §12 and the files listed under **Files**.
+
+## Decided (the user, 2026-10-21, decision 42)
+
+- Option B (the card recommended A): `bootstrap_interproscan` replaces the clone's `bin/treegrafter.py` with the file of
+  upstream commit `3c7942bd927886987d52f1dec06bf46a03521366` (downloaded at setup, pinned by sha256
+  `660ae901220d8430deec3830175960af2743276f88344bc2ccf5ab6a06fb2e1a`, Apache-2.0), the pre-flight refuses any other script, the
+  run records it, and the script's sha256 enters BGC Annotate's cache key (`interproscan_ingest.describe`), so every tree runs
+  InterProScan once more on every BGC protein. Changing a file of a pinned upstream release with an unreleased commit needed the
+  user's go: this answer is it. Steps 1 (B), 2 and 3 of the Task apply; T344 then measures the P450 subfamilies.
 
 ## Why this card exists
 

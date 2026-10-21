@@ -2,6 +2,8 @@
 
 **Status:** todo
 
+**Decision made (2026-10-21, decision 42):** T264's gold-label review is answered (G1–G4, T264's Decided section), so this card is unblocked; T348 (decided A) first confirms the class map with the PI. The answers are not yet applied to `gold/gold_expected.tsv` (every label is still `curation_status=auto`, on which step 5 publishes no metric). Decided cards that wait for this card's measurements: T330 (the PTS1 / PTS2 extensions), T337 (a faster DIAMOND mode for eggNOG-mapper), T340 (calibrate the MEROPS unit-coverage floor, set to 0.5).
+
 **Feature:** BGC Annotate (Step 2)
 
 BGC Annotate (Step 2), phase 3 · effort L · depends on: T279, T264 (gold labels reviewed) · spec: `docs/bgc_annotate.md` (written by T262) §5, §6

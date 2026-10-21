@@ -1,10 +1,16 @@
 # T305 · Web: should a cancel stop the subprocesses that are running? (decision card)
 
-**Status:** todo (decision needed: keep the cancel rule, or stop the running subprocesses at once)
+**Status:** todo (decided 2026-10-21, decision 42: option A, a cancel terminates the running subprocesses)
 
 **Feature:** BGC Annotate (Step 2), web
 
 Web, phase 1 · effort S · depends on: T266 (its branch) · found by T266 (2026-10-19)
+
+## Decided (the user, 2026-10-21, decision 42)
+
+- Option A: a cancel throws the job's `ProcessStop`, so the BGC Annotate and Chemical Structure subprocesses are terminated at
+  once and their cards say "Stopped: the job was cancelled"; an in-process step (BGC Mining's tools, Chemical Classification,
+  Bioactivity & Properties) still ends first. The README's cancel sentence changes. The Task card (option A) applies.
 
 ## Why this card exists
 

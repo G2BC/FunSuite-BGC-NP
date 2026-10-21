@@ -1,6 +1,6 @@
 # T348 · Annotation: review the class map's default roles and the reconciliation choices T279 made (decision card)
 
-**Status:** todo (decision needed: confirm or change each choice below; T282 then calibrates on the reviewed gold set)
+**Status:** todo (decided 2026-10-21, decision 42: confirm the twelve choices as they are, with the PI, before T282)
 
 **Feature:** BGC Annotate (Step 2)
 
@@ -8,6 +8,19 @@ BGC Annotate (Step 2) · effort S · depends on: T279 (stacked below) · helps: 
 
 This file is self-contained. Read only this file, `AGENTS.md`/`CLAUDE.md`, `docs/bgc_annotate.md` §6 and §23, and
 `src/funsuite_bgc_np/resources/annotation_class_map.yaml`.
+
+## Decided (the user, 2026-10-21, decision 42)
+
+- The sheet's answer A: "Confirm them as they are, with the PI, before T282." The twelve choices stand as T279 built them.
+  What remains is the PI's confirmation, then the class map's `curation_status` set to `confirmed` (the Task's last step); no
+  change to `annotation_class_map.yaml`, `annotation_policies.yaml` or `reconcile.py` unless the PI asks for one. T282
+  calibrates after it.
+- Choice 12 (the BGC summary carries every BGC-level row) is about the report; how the web receives those rows is T350's,
+  decided B the same day (served per BGC through an endpoint, out of the merged dataset).
+- Choice 9 meets T342's switch, which decision 42 turns on: a TCDB family alone no longer gives `transport` on a protein with no
+  transmembrane segment (the GRASP AFUA_6G08620).
+- Choice 7 (icsbgc's anchor a rule-based core call, f-BGM's an ML vote) sits beside T354's answer (D, card on PR #255):
+  FunBGCeX's profile-HMM classes count as rule-based core calls, its `RiPP PP` as an ML vote.
 
 ## Why this card exists
 
