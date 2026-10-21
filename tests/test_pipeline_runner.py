@@ -2766,7 +2766,7 @@ def test_bgc_annotate_runs_at_the_same_time_as_chemical_structure_and_reaches_th
         "--output", str(sample_dir / "bgc_annotate" / "bgc_annotate.json"),
         "--cpus", "1",
         "--log-dir", str(log_dir),
-        "--annotators=antismash_harvest,interproscan_ingest,context_ingest,reference_homology,eggnog_mapper,dbcan,merops,tcdb,localization,transcription_factors,catalytic_integrity",
+        "--annotators=antismash_harvest,interproscan_ingest,context_ingest,reference_homology,eggnog_mapper,dbcan,merops,tcdb,localization,transcription_factors,catalytic_integrity,p450",
     ]
     assert log_dir.name == "bgc_annotate"
     env = seen["bgc_annotate"]["env"]
@@ -2793,7 +2793,7 @@ def test_bgc_annotate_runs_at_the_same_time_as_chemical_structure_and_reaches_th
     )
     # The thresholds record names what BGC Annotate ran with (decision 21).
     record = json.loads((sample_dir / CONSOLIDATED).read_text())["metadata"]["parameters"]
-    assert {key: value for key, value in record["bgc_annotate"].items() if key not in ("interproscan", "smips", "eggnog_mapper", "dbcan", "merops", "tcdb")} == {
+    assert {key: value for key, value in record["bgc_annotate"].items() if key not in ("interproscan", "smips", "eggnog_mapper", "dbcan", "merops", "tcdb", "p450")} == {
         "annotators": [
             "antismash_harvest",
             "interproscan_ingest",
@@ -2806,6 +2806,7 @@ def test_bgc_annotate_runs_at_the_same_time_as_chemical_structure_and_reaches_th
             "localization",
             "transcription_factors",
             "catalytic_integrity",
+            "p450",
         ],
         "thresholds": {
             "tf_known_ortholog_min_identity": 0.40,
@@ -2820,6 +2821,10 @@ def test_bgc_annotate_runs_at_the_same_time_as_chemical_structure_and_reaches_th
             "tcdb_subfamily_min_coverage": 0.70,
             "tcdb_substrate_min_identity": 0.60,
             "tcdb_substrate_min_coverage": 0.80,
+            "p450_reference_min_identity": 0.70,
+            "p450_reference_min_coverage": 0.80,
+            "p450_project_group_identities": [0.40, 0.55],
+            "p450_project_group_min_coverage": 0.80,
         },
         "runs_beside": "chemical_structure",
         "cpus": 1,
@@ -2991,7 +2996,7 @@ def test_a_job_whose_annotators_are_not_installed_fails_at_the_preflight_before_
             raise AssertionError("never run")
 
     monkeypatch.setitem(ANNOTATORS, "dbcan", NeedsChamois)
-    for name in ("interproscan_ingest", "reference_homology", "eggnog_mapper", "merops", "tcdb", "localization", "transcription_factors", "catalytic_integrity"):  # verified elsewhere
+    for name in ("interproscan_ingest", "reference_homology", "eggnog_mapper", "merops", "tcdb", "localization", "transcription_factors", "catalytic_integrity", "p450"):  # verified elsewhere
         monkeypatch.delitem(ANNOTATORS, name)
     monkeypatch.setattr(
         pipeline_runner,
@@ -3029,7 +3034,7 @@ def test_a_licensed_tool_of_an_annotator_is_verified_when_installed_and_said_abs
             raise AssertionError("never run")
 
     monkeypatch.setitem(ANNOTATORS, "dbcan", NeedsChamoisMaybeDeepLoc)
-    for name in ("interproscan_ingest", "reference_homology", "eggnog_mapper", "merops", "tcdb", "localization", "transcription_factors", "catalytic_integrity"):  # verified elsewhere
+    for name in ("interproscan_ingest", "reference_homology", "eggnog_mapper", "merops", "tcdb", "localization", "transcription_factors", "catalytic_integrity", "p450"):  # verified elsewhere
         monkeypatch.delitem(ANNOTATORS, name)
     verified: list[list[str]] = []
 
@@ -3054,7 +3059,7 @@ def test_a_licensed_tool_of_an_annotator_is_verified_when_installed_and_said_abs
 
 def test_the_bgc_annotate_record_and_command_name_the_defaults_and_the_jobs_cpus(tmp_path):
     record = _parameters(cpus=3)["bgc_annotate"]
-    assert {key: record[key] for key in record if key not in ("interproscan", "smips", "eggnog_mapper", "dbcan", "merops", "tcdb")} == {
+    assert {key: record[key] for key in record if key not in ("interproscan", "smips", "eggnog_mapper", "dbcan", "merops", "tcdb", "p450")} == {
         "annotators": [
             "antismash_harvest",
             "interproscan_ingest",
@@ -3067,6 +3072,7 @@ def test_the_bgc_annotate_record_and_command_name_the_defaults_and_the_jobs_cpus
             "localization",
             "transcription_factors",
             "catalytic_integrity",
+            "p450",
         ],
         "thresholds": {
             "tf_known_ortholog_min_identity": 0.40,
@@ -3081,6 +3087,10 @@ def test_the_bgc_annotate_record_and_command_name_the_defaults_and_the_jobs_cpus
             "tcdb_subfamily_min_coverage": 0.70,
             "tcdb_substrate_min_identity": 0.60,
             "tcdb_substrate_min_coverage": 0.80,
+            "p450_reference_min_identity": 0.70,
+            "p450_reference_min_coverage": 0.80,
+            "p450_project_group_identities": [0.40, 0.55],
+            "p450_project_group_min_coverage": 0.80,
         },
         "runs_beside": "chemical_structure",
         "cpus": 3,
@@ -3107,6 +3117,19 @@ def test_the_bgc_annotate_record_and_command_name_the_defaults_and_the_jobs_cpus
         "options": TOOL_DEFAULTS["dbcan"],
     }
     assert record["dbcan"]["options"] is not TOOL_DEFAULTS["dbcan"]
+    # T278: the pinned MMseqs2 of the P450 project groups and the housekeeping classes the p450 annotator reads
+    from funsuite_bgc_np.bgc_annotate.p450 import housekeeping_sha256
+
+    assert record["p450"] == {
+        "mmseqs2": "18.8cc5c",
+        "housekeeping": {
+            "file": "resources/p450/housekeeping.yaml",
+            "sha256": housekeeping_sha256(),
+            "version": "1",
+            "read_on": "2026-10-21",
+            "uniprot_release": "2026_03",
+        },
+    }
     # T273: the MEROPS release, its pinned library and the DIAMOND options of every search, copied from the table
     assert record["merops"] == {
         "release": "12.5",
@@ -3132,10 +3155,17 @@ def test_the_bgc_annotate_record_and_command_name_the_defaults_and_the_jobs_cpus
         "tcdb_substrate_min_identity": 0.60,
         "tcdb_substrate_min_coverage": 0.80,
     }
+    # T278: the P450 reference identity and coverage (spec P1) and the project-group identities and coverage
+    assert {key: value for key, value in record["thresholds"].items() if key.startswith("p450_")} == {
+        "p450_reference_min_identity": 0.70,
+        "p450_reference_min_coverage": 0.80,
+        "p450_project_group_identities": [0.40, 0.55],
+        "p450_project_group_min_coverage": 0.80,
+    }
     # A job with antiSMASH among its BGC Mining tools runs every default annotator: interproscan_ingest runs InterProScan
-    # and SMIPS on the BGC proteins (T268, T316, decision 41), localization (T275), transcription_factors (T276) and
-    # catalytic_integrity (T277) read that run, context_ingest reads the consolidated report every job has (T269), and
-    # reference_homology (T270) searches the BGC proteins of that report.
+    # and SMIPS on the BGC proteins (T268, T316, decision 41), localization (T275), transcription_factors (T276),
+    # catalytic_integrity (T277) and p450 (T278) read that run, context_ingest reads the consolidated report every job has
+    # (T269), and reference_homology (T270) searches the BGC proteins of that report.
     with_run = _parameters(mining_tools=ALL_MINING_TOOLS)["bgc_annotate"]["annotators"]
     assert with_run == default_annotator_names() == [
         "antismash_harvest",
@@ -3149,6 +3179,7 @@ def test_the_bgc_annotate_record_and_command_name_the_defaults_and_the_jobs_cpus
         "localization",
         "transcription_factors",
         "catalytic_integrity",
+        "p450",
     ]
     # A job whose BGC Mining runs no antiSMASH has nothing for antismash_harvest to read (T267); the InterProScan
     # annotators need no BGC Mining tool since T316.
@@ -3163,10 +3194,11 @@ def test_the_bgc_annotate_record_and_command_name_the_defaults_and_the_jobs_cpus
         "localization",
         "transcription_factors",
         "catalytic_integrity",
+        "p450",
     ]
     command = pipeline_runner.bgc_annotate_command(Path("python"), tmp_path / "c.json", tmp_path, tmp_path / "logs", 3, record["annotators"])
     assert "--timeout-min" not in command and command[-1] == (
-        "--annotators=antismash_harvest,interproscan_ingest,context_ingest,reference_homology,eggnog_mapper,dbcan,merops,tcdb,localization,transcription_factors,catalytic_integrity"
+        "--annotators=antismash_harvest,interproscan_ingest,context_ingest,reference_homology,eggnog_mapper,dbcan,merops,tcdb,localization,transcription_factors,catalytic_integrity,p450"
     )
     assert pipeline_runner.bgc_annotate_command(Path("python"), tmp_path / "c.json", tmp_path, tmp_path / "logs", 3)[-1] == "--annotators="
     from funsuite_bgc_np.cli import build_parser

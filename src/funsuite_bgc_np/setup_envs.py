@@ -12,8 +12,8 @@ here from the pinned specs in ``workflow/envs/``:
   (KnownClusterBlast), BiG-SCAPE, f-BGM, the perl of ``cassis.pl`` and that of ``smips.pl``
   with Nextflow, FunBGCeX, CoreFinder, ADMET-AI and BGC-MAC/BGC-MAP, plus the helper
   environments without the funsuite package (MEME 4.11.2, the MASPR driver's runtime, the NP-Classifier
-  driver's runtime, the PARAS / PARASECT driver's runtime, eggNOG-mapper's, run_dbcan's, the runtime of the user's own
-  DeepLoc 2.1 copy, the starfish toolkit, CHAMOIS). Each is created with
+  driver's runtime, the PARAS / PARASECT driver's runtime, eggNOG-mapper's, run_dbcan's, MMseqs2's, the runtime of the
+  user's own DeepLoc 2.1 copy, the starfish toolkit, CHAMOIS). Each is created with
   ``conda env create`` (mamba when available), its ``<name>.post-deploy.sh`` runs inside it as
   Snakemake runs it, and the variables are stored with ``conda env config vars`` so every
   later activation sets them;
@@ -67,6 +67,7 @@ from .fbgm import FBGM_ENV_FILE, FBGM_ENV_NAME, FBGM_ENV_VAR
 from .funbgcex import FUNBGCEX_ENV_FILE, FUNBGCEX_ENV_NAME, FUNBGCEX_ENV_VAR
 from .maspr import MASPR_ENV_VAR
 from .mibig_blast import MIBIG_BLAST_ENV_FILE, MIBIG_BLAST_ENV_NAME, MIBIG_BLAST_ENV_VAR
+from .mmseqs2 import MMSEQS2_ENV_FILE, MMSEQS2_ENV_NAME, MMSEQS2_ENV_VAR
 from .mining import ANTISMASH_ENV_FILE, ANTISMASH_ENV_NAME, ANTISMASH_ENV_VAR
 from .npclassifier import NPCLASSIFIER_ENV_FILE, NPCLASSIFIER_ENV_NAME, NPCLASSIFIER_ENV_VAR
 from .paras import PARAS_ENV_FILE, PARAS_ENV_NAME, PARAS_ENV_VAR
@@ -202,6 +203,15 @@ TOOL_ENV_SPECS: tuple[CondaEnvSpec, ...] = (
         DBCAN_ENV_NAME,
         carries_funsuite=False,
         variable=DBCAN_ENV_VAR,
+    ),
+    # MMseqs2 18.8cc5c (T278): bioconda's mmseqs2, nothing else. BGC Annotate's p450 annotator starts its `mmseqs` from any
+    # funsuite environment to group the P450s of a sample. bioconda builds it for osx-arm64, so no Rosetta.
+    CondaEnvSpec(
+        "mmseqs2",
+        MMSEQS2_ENV_FILE,
+        MMSEQS2_ENV_NAME,
+        carries_funsuite=False,
+        variable=MMSEQS2_ENV_VAR,
     ),
     # The runtime of the user's own DeepLoc 2.1 copy (T293, decision 40): torch 2.5.1, fair-esm 2.0.0 and
     # pytorch-lightning 2.4.0, which the DeepLoc 2.1 batch driver imports upstream's DeepLoc2.deeploc2 in.

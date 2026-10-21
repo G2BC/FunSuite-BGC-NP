@@ -673,7 +673,7 @@ BGC_ANNOTATE_STRATEGIES = ("ensemble",)
 #: (`funsuite_bgc_np.bgc_annotate.ANNOTATORS`, which tests/test_annotation_runner.py keeps equal to
 #: this tuple). T267 built antismash_harvest, T268 interproscan_ingest, T269 context_ingest, T270
 #: reference_homology, T271 eggnog_mapper, T272 dbcan, T273 merops, T274 tcdb, T275 localization, T276
-#: transcription_factors, T277 catalytic_integrity; cards T278-T279 add the others.
+#: transcription_factors, T277 catalytic_integrity, T278 p450; card T279 adds reconciliation.
 BGC_ANNOTATE_ANNOTATORS = (
     "antismash_harvest",
     "interproscan_ingest",
@@ -686,6 +686,7 @@ BGC_ANNOTATE_ANNOTATORS = (
     "localization",
     "transcription_factors",
     "catalytic_integrity",
+    "p450",
 )
 #: The built annotators the specification runs by default (`bgc_annotate.default_annotator_names()`; a
 #: test keeps the two equal). A config without `tools.bgc_annotate` runs those whose BGC Mining input
@@ -695,8 +696,11 @@ BGC_ANNOTATE_ANNOTATORS = (
 #: eggnog_mapper (T271: eggNOG-mapper v3 with the eggNOG 7 data on the BGC proteins), dbcan (T272:
 #: run_dbcan on the BGC proteins), merops (T273: DIAMOND against the MEROPS units on the BGC proteins) or
 #: tcdb (T274: DIAMOND against the TCDB proteins on the BGC proteins);
-#: localization, transcription_factors and catalytic_integrity read its run, so a list that names one of
+#: localization, transcription_factors, catalytic_integrity and p450 (T278: P450 clades, project groups
+#: with MMseqs2, housekeeping classes and reductase fusions) read its run, so a list that names one of
 #: them names it too (`resolve_annotators` refuses it otherwise, and so does `_check_bgc_annotate`).
+#: p450 also reads the rows of reference_homology and eggnog_mapper when they run in the same job
+#: (optional: `Annotator.reads_rows`, no refusal).
 BGC_ANNOTATE_DEFAULT_ANNOTATORS = (
     "antismash_harvest",
     "interproscan_ingest",
@@ -709,13 +713,14 @@ BGC_ANNOTATE_DEFAULT_ANNOTATORS = (
     "localization",
     "transcription_factors",
     "catalytic_integrity",
+    "p450",
 )
 #: The BGC Mining tools whose output an annotator reads (`Annotator.reads_bgc_mining_tools`, kept equal
 #: by a test): antismash_harvest reads results/<sample>/antismash (T267). context_ingest (T269) reads the
 #: consolidated report alone, the rule's own input, reference_homology (T270), eggnog_mapper (T271),
 #: dbcan (T272), merops (T273) and tcdb (T274) the BGC proteins of that report, and interproscan_ingest, localization,
-#: transcription_factors and catalytic_integrity read the InterProScan run interproscan_ingest makes in the
-#: same job (decision 41, T316): none has an entry.
+#: transcription_factors, catalytic_integrity and p450 read the InterProScan run interproscan_ingest makes in
+#: the same job (decision 41, T316): none has an entry.
 BGC_ANNOTATE_READS_BGC_MINING = {
     "antismash_harvest": ("antismash",),
 }
@@ -726,6 +731,7 @@ BGC_ANNOTATE_READS_RUNS = {
     "localization": ("interproscan",),
     "transcription_factors": ("interproscan",),
     "catalytic_integrity": ("interproscan",),
+    "p450": ("interproscan",),
 }
 
 

@@ -1,0 +1,17 @@
+# Helper environment of BGC Annotate's P450 annotator (T278): MMseqs2 release 18-8cc5c
+# (https://github.com/soedinglab/MMseqs2, release of 2025-07-27, the newest on 2026-10-21; MIT per its
+# LICENSE.md and the GitHub API), bioconda's `mmseqs2` 18.8cc5c.
+# Not a rule environment and a spec WITHOUT the funsuite package: BGC Annotate's `p450` annotator runs
+# in a funsuite environment and starts this environment's `mmseqs` (`easy-cluster`, `easy-search`,
+# `version`) to group the P450s of a sample at 40 % and 55 % identity. `funsuite setup --tools mmseqs2`
+# creates it and stores FUNSUITE_MMSEQS2_ENV (its prefix) in the funsuite environments. It holds no
+# database: nothing is downloaded at setup or run time. By hand:
+#   conda env create -f workflow/envs/mmseqs2.yaml
+#   export FUNSUITE_MMSEQS2_ENV="$(conda env list | awk '$1=="funsuite-mmseqs2"{print $NF}')"
+# Platforms: bioconda builds 18.8cc5c for linux-64, linux-aarch64, osx-64 and osx-arm64, so no Rosetta.
+name: funsuite-mmseqs2
+channels:
+  - conda-forge
+  - bioconda
+dependencies:
+  - mmseqs2=18.8cc5c

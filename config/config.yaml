@@ -93,8 +93,13 @@ containers:
 # installs; it needs `interproscan_ingest` in this list) and `catalytic_integrity` (T277: the cited
 # catalytic-site rules of resources/catalytic_rules.yaml on HMMER alignments of the Pfam domains of the
 # same run, one integrity label per domain; it needs `interproscan_ingest` in this list and the Pfam
-# models `funsuite setup --tools catalytic_integrity` copies from the InterProScan install); cards
-# T278-T279 add the others.
+# models `funsuite setup --tools catalytic_integrity` copies from the InterProScan install) and `p450`
+# (T278: the PANTHER family of each P450 of the same run, and its subfamily when InterProScan's
+# TreeGrafter assigns one; project groups of the sample's P450s by MMseqs2 at 40 % and 55 % identity,
+# with ids kept stable in bgc_annotate/cache/p450/project_groups.json; the CYP51/CYP61 housekeeping
+# classes and the secondary-metabolite clusters from the rows of reference_homology and eggnog_mapper
+# when they run; P450-reductase fusions; it needs `interproscan_ingest` in this list and the env
+# `funsuite setup --tools mmseqs2` creates); card T279 adds reconciliation.
 tools:
   bgc_mining:
     # InterProScan and SMIPS are no BGC Mining tools (decision 41, T316): `interproscan_ingest` of
@@ -131,6 +136,7 @@ tools:
     - "localization"
     - "transcription_factors"
     - "catalytic_integrity"
+    - "p450"
   chemical_structure:
     - "chemical_structure"
   chemical_classification:

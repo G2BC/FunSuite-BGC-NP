@@ -89,6 +89,10 @@ General Public License, as section 13 of the AGPL-3.0 provides.
   the accessions, entry and sequence versions, entry names, organisms, sequence keys, cited
   residues and feature evidence of 43 UniProtKB entries (the references of the catalytic-site
   rules), and tests/fixtures/annotation/catalytic_integrity/references.faa their 43 sequences.
+  src/funsuite_bgc_np/resources/p450/housekeeping.yaml (T278) copies the accessions, entry and
+  sequence versions, entry names, gene names, organisms and lengths of 27 Swiss-Prot entries (the
+  CYP51 and CYP61 references of the P450 annotator), and tests/fixtures/annotation/p450/controls.faa
+  the sequences of three of them (cyp51B, cyp51A and erg5 of A. fumigatus Af293).
   UniProt's statement, reproduced as its licence asks: "We have chosen to apply the Creative
   Commons Attribution 4.0 International (CC BY 4.0) License
   (https://creativecommons.org/licenses/by/4.0/) to all copyrightable parts of our databases.
@@ -233,9 +237,17 @@ licences. FunSuite's licence does not change any of these terms.
   unchanged, reused under CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/) with this
   attribution; flagged for the AGPL-3.0 public-release review (board decision 13).
 
+- KEGG (Kanehisa Laboratories; https://www.kegg.jp/). src/funsuite_bgc_np/resources/p450/housekeeping.yaml
+  (T278) records six KEGG Orthology identifiers with their one-line definitions (K05917, K09831 and
+  four others its name searches returned), as KEGG's REST API answered the queries it lists on
+  2026-10-21; nothing else of KEGG is copied. KEGG's legal page asks academic service providers and
+  commercial users for a licence and restricts redistributing KEGG data; whether committing these
+  identifiers is allowed is the question card T279 carries for its own KO list (spec P4): flagged
+  for the AGPL-3.0 public-release review (board decision 13).
+
 The programs `funsuite setup` installs in their own environments keep their own licences; several
 are copyleft (antiSMASH, BiG-SCAPE, starfish, PARAS/PARASECT and eggNOG-mapper AGPL; DIAMOND, run_dbcan, CASSIS, SMIPS,
-CHAMOIS, metaeuk, hmmer2 and muscle GPL). They run as separate programs and are not part of this package. If you redistribute a conda
+CHAMOIS, metaeuk, hmmer2 and muscle GPL; MMseqs2 MIT). They run as separate programs and are not part of this package. If you redistribute a conda
 environment or a container image built from workflow/envs/ or workflow/containers/, keep the
 notices and licence texts of what is inside. The web bundle (web/dist, built with `npm run
 build` and not shipped in the sdist or wheel) contains react, react-dom and scheduler (MIT),

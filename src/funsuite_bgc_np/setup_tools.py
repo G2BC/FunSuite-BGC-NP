@@ -345,6 +345,11 @@ SETUP_STEPS: tuple[SetupStep, ...] = (
     # third_party/catalytic_integrity (FUNSUITE_CATALYTIC_INTEGRITY_DIR). It needs the InterProScan install; pyhmmer is in
     # the root environment, where the bgc_annotate rule runs.
     SetupStep("catalytic_integrity", requires=("interproscan",)),
+    # BGC Annotate's P450 annotator (T278): MMseqs2 18.8cc5c in its helper environment funsuite-mmseqs2
+    # (FUNSUITE_MMSEQS2_ENV), which groups the P450s of a sample. Nothing is downloaded: the housekeeping classes are package
+    # data (resources/p450/housekeeping.yaml). The bgc_annotate rule runs in the root environment and reaches it through
+    # the variable.
+    SetupStep("mmseqs2", helpers=("mmseqs2",)),
 )
 SETUP_STEP_BY_TOOL: dict[str, SetupStep] = {step.tool: step for step in SETUP_STEPS}
 
@@ -397,6 +402,7 @@ KNOWN_TOOLS: frozenset[str] = frozenset(
         "deeploc2",
         "tf_known_regulators",
         "catalytic_integrity",
+        "mmseqs2",
         "refhits",
         "eggnog",
         "dbcan",
@@ -1216,6 +1222,13 @@ def check_tool_health(
 
         return check_catalytic_integrity_health()
 
+    elif name == "mmseqs2":
+        # MMseqs2 of BGC Annotate's p450 annotator (T278): its helper env, `mmseqs` in its bin/ and the pinned version
+        # (`mmseqs version`); nothing is downloaded.
+        from .mmseqs2 import check_mmseqs2_health
+
+        return check_mmseqs2_health()
+
     elif name == "refhits":
         # The characterized references of BGC Annotate's reference_homology annotator (T270): DIAMOND (funsuite-mibig-blast)
         # and the four databases and their benchmark copies built from the pinned sources (the manifest's pins, every file
@@ -1681,6 +1694,10 @@ def bootstrap_tool(
     elif name == "admet_ai":
         # ADMET-AI (T40): nothing to download, the Chemprop ensembles and the DrugBank reference
         # set ship inside the admet-ai wheel that workflow/envs/admet_ai.yaml installs.
+        _report_no_assets(name, reporter=reporter)
+        return True
+    elif name == "mmseqs2":
+        # MMseqs2 (T278): nothing to download, the helper environment holds the program and no database.
         _report_no_assets(name, reporter=reporter)
         return True
     elif name == "chamois":

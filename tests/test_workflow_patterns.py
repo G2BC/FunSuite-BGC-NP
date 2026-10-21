@@ -475,6 +475,7 @@ EXPECTED_ENV_EXTRAS: dict[str, set[str]] = {
     "deeploc2.yaml": set(),  # helper env of the user's licensed DeepLoc 2.1 copy, run by the batch driver (T293)
     "eggnog.yaml": set(),  # helper env of eggNOG-mapper v3, whose emapper.py runs as its own process (T271)
     "dbcan.yaml": set(),  # helper env of run_dbcan 5.2.9, which runs as its own process (T272)
+    "mmseqs2.yaml": set(),  # helper env of MMseqs2 18.8cc5c, which the p450 annotator runs as its own process (T278)
     "mibig_blast.yaml": set(),
     # T85: BGC-MAP runs in bgc_mac_map.yaml through its driver, so no torch here.
     "raichu.yaml": {"structure"},
@@ -535,7 +536,7 @@ ROOT_ENV_EXCLUDED = {
 # NP-Classifier (T191) needs the RDKit 2021.03.5 and TensorFlow 2.10 its models were made for, which the
 # package's own requirements (pandas>=2, numpy>=1.26 ...) cannot share.
 # eggNOG-mapper v3 (T271) runs as its own process from its env's emapper.py; FunSuite never imports it; run_dbcan
-# (T272) likewise, from its env's run_dbcan.
+# (T272) likewise, from its env's run_dbcan, and MMseqs2 (T278) from its env's mmseqs.
 HELPER_ENVS = {
     "meme.yaml",
     "maspr.yaml",
@@ -543,6 +544,7 @@ HELPER_ENVS = {
     "paras.yaml",
     "eggnog.yaml",
     "dbcan.yaml",
+    "mmseqs2.yaml",
     "deeploc2.yaml",
     "starfish_toolkit.yaml",
     "starfish_toolkit_macos.yaml",
@@ -2574,6 +2576,7 @@ class TestOnstartBgcAnnotateGate(unittest.TestCase):
             "localization",
             "transcription_factors",
             "catalytic_integrity",
+            "p450",
         ]
         self.assertEqual(seen, required_tools_for_step("bgc_annotate", annotators=defaults))
         self.assertIn("interproscan", seen)

@@ -51,23 +51,25 @@ the upstream source before it is coded (board protocol, rule 3). **References:**
    - `raw/<annotator>/`: the upstream tool's own output files, kept unchanged for provenance (the files a row was parsed from),
      for an annotator that runs a tool (`raw/interproscan_ingest/<chunk>/`: one InterProScan run and its SMIPS run per chunk,
      T316; `raw/catalytic_integrity/<chunk>/alignments.sto`: HMMER's `hmmalign` alignments of the chunk's domains, T277,
-     §16; `raw/reference_homology/<chunk>/diamond_<db>.tsv`: DIAMOND's tables of the four reference databases, T270, §17; `raw/eggnog_mapper/<chunk>/emapper.emapper.*`: eggNOG-mapper's annotations, seed orthologs, hits and dropped queries, T271, §18; `raw/dbcan/<chunk>/`: run_dbcan's `overview.tsv`, `dbCAN_hmm_results.tsv`, `dbCANsub_hmm_results.tsv` (and its `dbCANsub_hmm_raw.tsv`) and `diamond.out`, T272, §19; `raw/merops/<chunk>/diamond_merops.tsv`: DIAMOND's table against the MEROPS units, T273, §20; `raw/tcdb/<chunk>/diamond_tcdb.tsv`: DIAMOND's table against the TCDB proteins, T274, §21). An ingest annotator (T267, T269) copies nothing: its tool-run record (§3.4) names the Step 1 files it read.
+     §16; `raw/reference_homology/<chunk>/diamond_<db>.tsv`: DIAMOND's tables of the four reference databases, T270, §17; `raw/eggnog_mapper/<chunk>/emapper.emapper.*`: eggNOG-mapper's annotations, seed orthologs, hits and dropped queries, T271, §18; `raw/dbcan/<chunk>/`: run_dbcan's `overview.tsv`, `dbCAN_hmm_results.tsv`, `dbCANsub_hmm_results.tsv` (and its `dbCANsub_hmm_raw.tsv`) and `diamond.out`, T272, §19; `raw/merops/<chunk>/diamond_merops.tsv`: DIAMOND's table against the MEROPS units, T273, §20; `raw/tcdb/<chunk>/diamond_tcdb.tsv`: DIAMOND's table against the TCDB proteins, T274, §21; `raw/p450/<chunk>/`: MMseqs2's own `cluster_<level>_cluster.tsv`, `_rep_seq.fasta`, `_all_seqs.fasta` and `search_<level>.m8` with the FASTA sent, when it ran in that chunk, and `assignments.tsv`, the project groups the chunk's rows are made from, T278, §22). An ingest annotator (T267, T269) copies nothing: its tool-run record (§3.4) names the Step 1 files it read.
    - `interproscan/`: the InterProScan run of the scope's proteins that `interproscan_ingest` assembles from its chunks (decision
      41, T316; §12): InterProScan's own results of the scope's sequence keys (`interproscan.json`, `interproscan.tsv`), the
      proteins sent (`proteins.fasta`) and the record (`<sample>_interproscan_run.json`, data dictionary §0d), rewritten on every
-     run (from the cache too) and removed when `interproscan_ingest` does not finish; `localization`, `transcription_factors`
-     and `catalytic_integrity` read it in the same step run.
+     run (from the cache too) and removed when `interproscan_ingest` does not finish; `localization`, `transcription_factors`,
+     `catalytic_integrity` and `p450` read it in the same step run.
    - the step report `bgc_annotate.json` (decision 30's `<step>/<step>.json` pattern; T249's table names it if it differs):
      the per-gene and per-BGC summaries (§2.2), the tool runs (§3.4), the policy and vocabulary versions (§6.1) and the
      step's warnings (the list's name follows T249's table).
    - `tables/<annotator>.<table>.tsv`: derived tables an annotator makes from its rows and its input, written by the
      runner on every run (from the cache too) and removed when the annotator does not run or fails (T276:
      `transcription_factors.family_counts.bgc_genes.tsv` and `.interproscan_run.tsv`, the counts of the PI's TF list in
-     the layout of the PI's workbook, §15.5).
+     the layout of the PI's workbook, §15.5; T278: `p450.candidates.tsv`, one line per P450 gene, §22.7).
    - `cache/<annotator>/`: the runner's cache (T265), not a consumer's input: `manifest.json` (the tool's version, the
      databases with their release and sha256, the parameters, and the cache key made of them) and `chunks/`, the rows of
      every protein each chunk searched (`[]` for a protein with no hit). A chunk is written whole or not at all, so a
      re-run with nothing changed runs no tool, and a re-run after a failure searches only the proteins no chunk holds.
+     One annotator keeps a state of its own there: `cache/p450/project_groups.json`, the representative table that keeps
+     the ids of the P450 project groups stable from run to run (T278, §22.3).
    - `logs/` as for every command (`reporting.resolve_log_root`).
    Exports (TSV/GFF3/GBK columns) are T280's; the web tab is T281's. Every consumer-facing table (the exports) leads with the
    sample id, `locus_tag` and `protein_id` (and `bgc_id` where relevant); the evidence tables are written per sample, so they
@@ -218,7 +220,8 @@ Gene scope unless marked **BGC**. "Owner" is the only card allowed to emit the t
 | `tf_dbd_family`, `tf_subtype`, `tf_candidate` | T276 | rule_based_inference | TF rules on the PI's domain list |
 | `tf_known_ortholog` | T276 | sequence_similarity | DIAMOND to known regulators |
 | `catalytic_site`, `integrity_status` | T277 | rule_based_inference | residue checks on HMM alignments |
-| `cyp_clade`, `cyp_housekeeping`, `cyp_fusion` | T278 | sequence_model_match (clade), rule_based_inference (flags) | P450 grouping and flags |
+| `cyp_clade`, `cyp_housekeeping`, `cyp_fusion` | T278 | sequence_model_match (clade), rule_based_inference (flags) | P450 grouping and flags: the PANTHER family, and subfamily when InterProScan assigns one (§22.2); the housekeeping classes CYP51 and CYP61 and the secondary-metabolism side of the split (§22.4); P450-reductase fusions (§22.5) |
+| `cyp_project_group` | T278 | sequence_similarity | MMseqs2 grouping of the sample's P450s at 40 % and 55 % identity, with stable ids (§22.3; vocabulary 1.2.0, T278: a grouping by identity is no model match and never a family or a CYP clade, so it is not `cyp_clade`) |
 | `fsm_family` | T283 | sequence_model_match | fungal SM family library (opt-in) |
 | `core_subtype` | T284 | rule_based_inference | core-enzyme sub-annotation Step 3 lacks (opt-in) |
 | `structure_hit` | T287 | structural_similarity | Foldseek / ESMFold (opt-in) |
@@ -313,7 +316,7 @@ assigns a gene's level (P16); an annotator writes `level_hint`.
 | Level | Definition |
 |---|---|
 | `E1` | **Characterized reference, integrity competent.** A `ref_hit` (T270) to an experimentally characterized protein with identity ≥ 0.50 and query and target coverage ≥ 0.80 (the pack's A03 thresholds, config `TOOL_DEFAULTS`, calibrated by T282; for a P450 identity ≥ 0.70, P1), class-consistent with the gene's other evidence, and integrity `competent` or `not_applicable`. The only path to a `reaction_class`. |
-| `E2` | **Specialized classifier or curated model, catalytic site verified.** A family or subfamily from a specialized classifier or curated model (dbCAN, MEROPS, TCDB subfamily, the P450 clade, a curated family HMM) **and** T277 integrity `competent` for that family. |
+| `E2` | **Specialized classifier or curated model, catalytic site verified.** A family or subfamily from a specialized classifier or curated model (dbCAN, MEROPS, TCDB subfamily, the P450 clade (`cyp_clade`, never a `cyp_project_group`), a curated family HMM) **and** T277 integrity `competent` for that family. |
 | `E3` | **Family from sequence models or orthology.** A domain or family assignment (InterProScan members, antiSMASH domain-level calls, eggNOG orthology, dbCAN/MEROPS/TCDB family without a verified site, a TF call from a `dbd` domain), or a `ref_hit` with identity ≥ 0.30 that misses E1, or a TF `tf_known_ortholog` match (identity ≥ 0.40, coverages ≥ 0.60): **a known-ortholog TF match is E3, never E2**, because E2 requires a verified catalytic site and a TF has none to verify (P12). |
 | `E4` | **ML, structural or heuristic only.** Evidence only from ML predictors (CoreFinder, ConTP, EC predictors), structural similarity, FunSuite heuristics (PTS rules, the TF coregulator and conditional classes), antiSMASH's bacterial-trained predictions (A-domain and AT specificity, KR stereochemistry, T2PKS, RRE, Resfams, smCOG), the opt-in fungal SM library before it is confirmed (P11), or a `ref_hit` with identity < 0.30. |
 | `E5` | **Nothing informative.** No row, or only rows that never inform a role: antiSMASH TFBS and TTA (P15), identity labels (§1.4). |
@@ -417,6 +420,8 @@ predictions of one property (a gene role, a product class) are separate votes, n
 | Resistance, antiSMASH genefunctions Resfams | FunARTS (T288, opt-in) | P6 |
 | NRPS/PKS active sites, antiSMASH `--asf` | T277 integrity | T277 does not check what `--asf` checks (no rule is written on an NRPS or PKS domain family; a test keeps it so) |
 | P450 active-site cysteine, antiSMASH `--asf` (its `p450` check, on the P450s of its regions only) | T277 `p450_heme_thiolate` | one fact, counted once (P14): the same residue; T277 checks every P450 domain of the InterProScan run. Measured on NC_007199.1 (§16.8): `--asf` says "active site cysteine inconclusive" for AFUA_6G08460, T277 finds its heme cysteine |
+| PANTHER family of a P450, InterProScan (T268: the `domain` row of the PANTHER match) | `cyp_clade` (T278) | one fact, counted once (P14): `cyp_clade` repeats the PANTHER match of a P450 candidate (same accession, same location; the subfamily once TreeGrafter assigns one) so the P450's grouping is read in one place (§22.2) |
+| CYP51/CYP61 KEGG ortholog (T271 `kegg_ko`) and characterized CYP51/CYP61 references (T270 `ref_hit`) | `cyp_housekeeping` (T278) | the class row is made from those rows and names each by its evidence id (`supports`): one fact, counted once (P14); the class is evidence for P4 and P6, never a role by itself (§22.4) |
 | Gene kind, antiSMASH (rule-based, antiSMASH regions only) | CoreFinder gene role (T269) | independent votes (P10, P13); ML ≤ E4 |
 | Product class, consolidation `consensus_class` | CoreFinder product class (T269) | votes recorded; never change the consolidated BGC (BGC-MAC stays in Chemical Classification) |
 | CAZy family, eggNOG-mapper's `CAZy` column (T271: the families eggNOG transfers from the seed ortholog's group) | dbCAN (T272) | dbCAN is the CAZy source: eggNOG-mapper's column is turned into no row (it stays in T271's raw table), so the fact is never counted twice. Measured on NC_007199.1's 177 BGC genes (§19.8): eggNOG-mapper names 7 (gene, family) pairs on 5 genes, 5 of them `cazy_family` rows of `dbcan` (GH3, GH16, GH18, GH55, AA9); its 2 others (CBM1 on the AA9 LPMO AFUA_6G09540, CBM14 on the GH18 chitinase AFUA_6G09780) are families DIAMOND alone (CBM1) or no dbCAN method (CBM14; DIAMOND names CBM18) names, and `dbcan` has 7 families eggNOG names none of (GH75, CBM50, GH128, AA7 twice, GH93, GT32) |
@@ -452,7 +457,7 @@ report). Each annotator is wired on the three paths (CLI, Snakemake adapter +
 | `localization` | T275 | signal peptide and topology from the InterProScan run (SignalP 6 fast, DeepTMHMM2, Phobius), plus PTS1/PTS2 rules, plus DeepLoc 2.1 (Fast) when the user's licensed copy is installed |
 | `transcription_factors` | T276 | TF calls from the PI's domain list |
 | `catalytic_integrity` | T277 | catalytic-site and integrity checks on HMM alignments: 12 cited residue rules on `hmmalign` alignments of the Pfam domains of `interproscan_ingest`'s run, one integrity label per domain (§16; setup tool `catalytic_integrity`: the rules' Pfam models from the InterProScan install) |
-| `p450` | T278 | P450 clades, housekeeping and fusion flags |
+| `p450` | T278 | the P450s of `interproscan_ingest`'s run: their PANTHER family (and subfamily, once InterProScan's TreeGrafter assigns one), project groups by MMseqs2 at 40 % and 55 % identity with stable ids, the CYP51/CYP61 housekeeping classes and the secondary-metabolism side of the split from the rows of `reference_homology` and `eggnog_mapper`, P450-reductase fusions (§22; setup tool `mmseqs2`) |
 | `annotation_reconcile` | T279 | §6: one role, level and summary per gene and per BGC |
 
 **Licensed tools** (decisions 39 and 40): SignalP 6 (fast) and DeepLoc 2.1 are installed only from the user's own copies
@@ -509,7 +514,7 @@ also adds the tool to `docs/third_party_licenses.md` and `NOTICE`. Tools already
 | PI's TF domain list (Shelest 2017, Front. Genet. 8:53, PMID 28523015, 80 InterPro entries; MycoCosm, 109 Pfam families; 189 accessions: 86 `dbd`, 55 `coregulator`, 48 `conditional`) | T276 | primary for `dbd` (E3); `coregulator` / `conditional` capped (E4, P12); a `bacterial_type` DBD hit inside a BGC is flagged for HGT or contamination review (§15) | project data from the PI (the workbook, kept in `resources/tf/`); Shelest 2017 is CC BY (verified by T276: Europe PMC's licence of PMC5415576 and the article's statement; 79 of the 80 InterPro entries are its Table 1, IPR012340 is not and its source is not verified, `docs/tf_list_validation.md`); the MycoCosm names are Pfam's own descriptions (Pfam CC0); the MycoCosm page itself was not reached (login) |
 | Known regulators (UniProtKB/Swiss-Prot entries of the pack's 13 seed names, pinned by entry version and sequence key) | T276 | sequence similarity (DIAMOND): `tf_known_ortholog` E3, never E2 (P12) | UniProtKB CC BY 4.0 (verified: the `LICENSE` of the UniProt FTP site); only accessions, versions and sequence keys are committed, `funsuite setup --tools tf_known_regulators` downloads the sequences |
 | catalytic-site rules | T277 | `funsuite-heuristic:catalytic-site-check` / `enzyme-integrity` on HMMER `hmmalign` alignments (pyhmmer) to Pfam 38.2 models; every residue cited per rule (M-CSA, UniProtKB features with their evidence, papers by PubMed id; §16.1). Why it exists, read by T277 (2026-10-20): the EnzymARC benchmark (Sartori, Guimarães and de Almeida Machado, bioRxiv 2026, doi:10.64898/2026.08.21.746242, its abstract via Europe PMC PPR1303247) built decoys by "structure-guided, systematic disruption of active sites" and found that "Both DIAMOND and CLEAN exhibited false positive rates exceeding 90% for low-perturbation decoys, confidently assigning the original EC numbers despite the destruction of the catalytic machinery" | the rules: FunSuite (AGPL-3.0); the models: Pfam CC0 1.0 (copied from the InterProScan install at setup); the references: UniProtKB CC BY 4.0 (identity in the rules, sequences only in the tests' fixture, `NOTICE`); M-CSA cited by entry id (its About page states no licence; only ids and residue names are copied) |
-| P450 grouping (PANTHER subfamilies of the InterProScan run; housekeeping CYP51/ERG11, CYP61/ERG5; P450–reductase fusion) | T278 | clades are groupings, not functions (P1); no CYP names, no reaction claims. **InterProScan 6.0.3.0 assigns no PANTHER subfamily** (card T326: upstream's `bin/treegrafter.py` pads each query to the summed length of the family's whole reference alignment, so EPA-ng refuses every query; upstream's fix, pull request #360, is in no release; `docs/bgc_mining.md` §2.1.2): until a release carries it the run gives PANTHER **families** only, and every run says so (§12.5) | PANTHER as decision 32 records |
+| P450 grouping (PANTHER families, and subfamilies when assigned, of the InterProScan run; MMseqs2 project groups; housekeeping CYP51/ERG11, CYP61/ERG5; P450–reductase fusion) | T278 | clades are groupings, not functions (P1); no CYP names, no reaction claims. **InterProScan 6.0.3.0 assigns no PANTHER subfamily** (card T326: upstream's `bin/treegrafter.py` pads each query to the summed length of the family's whole reference alignment, so EPA-ng refuses every query; upstream's fix, pull request #360, is in no release; `docs/bgc_mining.md` §2.1.2): until a release carries it the run gives PANTHER **families** only, and every run says so (§12.5, §22.2). Project groups group one sample's P450s and inform no role (E5, §22.3). The housekeeping classes come from KEGG orthologs found by name and characterized Swiss-Prot references at P1's P450 identity; a CYP51 copy a cluster carries as its self-resistance target is told apart only by being closer to such a reference (§22.4) | PANTHER as decision 32 records. MMseqs2 18-8cc5c: MIT (verified: `LICENSE.md` of the tag and the GitHub API, read 2026-10-21), installed by `funsuite setup --tools mmseqs2` from bioconda, never redistributed. `resources/p450/housekeeping.yaml`: UniProtKB accessions and versions only (CC BY 4.0), PubMed ids, and KEGG's ortholog ids and definitions as its REST API answered (Kanehisa Laboratories; whether KEGG's terms allow committing them is the question T279 carries for its KO list, P4) |
 | opt-in tools T283–T291 | each card | measured by each card before it is wired | *unverified*, each card |
 
 ## 10. Benchmark data (T264)
@@ -1960,3 +1965,180 @@ a transporter's consistency with its topology is reconciliation's (P7, T279).
    (precomputed domains). The TC system itself (`2.A.1.2.1`, the transporter) gives no row: the card names the family, the
    subfamily and the substrates. Which TC families are not transporters (enzymes and accessory proteins TCDB counts as
    transport-related) is reconciliation's to weigh with the topology (P7), card T342.
+
+## 22. The P450 annotator (`p450`, T278)
+
+The annotator `p450` (`src/funsuite_bgc_np/bgc_annotate/p450.py`) is a default one (decision 38). "PF00067 hit" says
+little: it gives each cytochrome P450 of the consolidated BGCs (§1) a grouping, says whether it belongs to a
+housekeeping P450 class of fungi and whether it is fused to a P450 reductase. It writes evidence, never a role or a level
+(§3.3), names no CYP family of the nomenclature and claims no reaction (P1: reactions come only from characterized
+references). It reads the InterProScan run of the BGC proteins that `interproscan_ingest` makes in the same step run
+(decision 41, `reads_runs` `interproscan`) and, when they ran in the same step run, the rows of `reference_homology`,
+`eggnog_mapper`, `localization` and `catalytic_integrity` (`Annotator.reads_rows`, T278: the runner hands over, by
+sequence key, the rows of each listed annotator that finished in this step run, from its chunks and its cache alike;
+optional, so an annotator that is not in the list is said not read, never read from an earlier run's tables).
+
+1. **Candidates.** A protein of the scope whose result in the run holds a Pfam `PF00067` (p450) match or a match of a
+   signature InterPro integrates in `IPR001128` (Cytochrome P450: Pfam PF00067 and PRINTS PR00385 in InterPro 110.0),
+   read from the run's JSON one result at a time, as `catalytic_integrity` reads it (a protein the run lacks fails the
+   annotator). `candidate_by` names the signatures.
+2. **PANTHER clades** (`cyp_clade`, `upstream:InterProScan@<version>`, `tool` `InterProScan`, `db_name` `PANTHER` and
+   its release, `sequence_model_match`, level hint E3): one row per PANTHER match of a candidate, as InterProScan wrote
+   it: `feature_id` the subfamily when InterProScan's TreeGrafter assigned one (`model-ac` `PTHR46206:SF10`, a
+   `PTHR<n>:SF<n>` of the match's own family, with its `graft_point` and `ancestral_node`), else the family
+   (`PTHR46206`); `rank`, `family`, `family_name`, `subfamily`, `panther_name`, `protein_class`, `locations`,
+   `panther_release`, `candidate_by` and `not_a_cyp_name` in the qualifiers. A subfamily is never inferred from a family:
+   a match without one, or whose `model-ac` names another family's subfamily, is a family row that says why
+   (`subfamily_reason`: TreeGrafter did not place it, or placed it at a node with no subfamily; `subfamily_known_cause`,
+   the run's diagnosis of card T326 when its record names the defective script). The counts of the run (its
+   `results.panther`, §12.5: `status`, `statement`) are the summary's, so a row depends on its protein alone. InterProScan
+   6.0.3.0 assigns no subfamily (card T326; decision card T343): every row is a family until a release, or the fix, does;
+   then the same code writes the subfamilies, with no change (tested on the PANTHER matches of a real run with
+   upstream's fix of `bin/treegrafter.py`, T326's: four P450s of NC_007199.1 placed, `PTHR24287:SF5`, `PTHR46206:SF10`,
+   `PTHR24305:SF162`, `PTHR46206:SF6`). Card T344 measures it once subfamilies are assigned.
+3. **Project groups** (`cyp_project_group`, `funsuite-heuristic:p450-project-group`, `tool` `funsuite`,
+   `sequence_similarity`, level hint **E5**: a grouping of one sample's P450s by identity informs no role, and is never a
+   family, a CYP clade or E2): the candidates grouped with MMseqs2 (`funsuite-mmseqs2`, `FUNSUITE_MMSEQS2_ENV`; release
+   18-8cc5c, `mmseqs version` checked by the pre-flight) at each identity of `p450_project_group_identities` (40 % and
+   55 %, the card's) with both coverages >= `p450_project_group_min_coverage` (80 %; `TOOL_DEFAULTS["bgc_annotate"]`,
+   calibrated by T282), one row per level, `feature_id` `id<level>:<group>` (`id40:0004`). The ids are **stable** by a
+   persisted representative table, `bgc_annotate/cache/p450/project_groups.json` (per level: each group's
+   representative, its sequence and locus tags; each protein's group, how it was assigned, its identity and coverages to
+   the representative when measured and the MMseqs2 version that assigned it): a protein the table holds keeps its group;
+   a new one joins the group of the representative it matches best (`mmseqs easy-search <new> <representatives>
+   --min-seq-id <identity> -c 0.8 --cov-mode 0 --alignment-mode 3`: highest bit score, then identity, then the lowest
+   group); the rest are clustered among themselves (`mmseqs easy-cluster <new> --min-seq-id <identity> -c 0.8
+   --cov-mode 0 --cluster-reassign 1`, MMseqs2's own correction so every member meets the criteria against its
+   representative) and each cluster opens a group, numbered after the last one in the order of its representative's
+   sequence key. Every other option is MMseqs2's default (options read from `mmseqs easy-cluster -h` and `easy-search -h`
+   of 18.8cc5c). A row is made from the table alone (`assignment` `representative`, `clustered` or
+   `representative_match`, `assigned_with` `upstream:mmseqs2@<version>`), so a protein's rows repeat byte for byte
+   whatever run assigned it; a table made under another definition (identities, coverage, options) is started again and
+   the run says so in a note. The groups are a sample's (one genome per sample, §1.3): no table is shared between samples.
+   A fresh run on the same proteins gives the same ids (sorted input, deterministic MMseqs2; the integration test runs it
+   at 1 and 4 threads); a run that adds proteins keeps every earlier id, which a fresh run on all of them need not give
+   (it may choose other representatives). MMseqs2's own files (`cluster_<level>*`, `search_<level>.m8`, the FASTA sent)
+   are kept in `raw/p450/<chunk>/` with `assignments.tsv`, the table's entries of the chunk's P450s.
+4. **Housekeeping classes and the split** (`cyp_housekeeping`, `funsuite-heuristic:p450-housekeeping-class`, `tool`
+   `funsuite`, `db_name` `p450_housekeeping` and the first 16 digits of the classes file's sha256, `rule_based_inference`,
+   level hint E3). The classes are `src/funsuite_bgc_np/resources/p450/housekeeping.yaml`, written by its
+   `build_housekeeping.py` (read on 2026-10-21; `--check` compares today's answers with the file):
+   - **CYP51** (ERG11, sterol 14alpha-demethylase, EC 1.14.14.154) and **CYP61** (ERG5, sterol 22-desaturase, EC
+     1.14.19.41), both of ergosterol biosynthesis, the card's two;
+   - their **KEGG orthologs, looked up by name** with KEGG's REST API (`find/ko/sterol 14alpha-demethylase`,
+     `find/ko/CYP51`, `find/ko/sterol 22-desaturase`, `find/ko/CYP61`, cross-checked with `link/ko/ec:<EC>`; every query
+     and answer line kept): `K05917` (CYP51) and `K09831` (ERG5, CYP61A); left out with why: `K26422` (a Mimiviridae
+     protein), `K09832` (CYP710A, the plant enzyme), `K21475` and `K21293` (other P450 families the name searches return);
+   - their **characterized references**: every reviewed UniProtKB/Swiss-Prot entry of Fungi with the class's EC number
+     (`(ec:<EC>) AND (reviewed:true) AND (taxonomy_id:4751)`, release 2026_03: 21 for CYP51, 6 for CYP61), pinned by
+     accession, entry version and sequence version, each with its role: `ergosterol`, or `bgc_self_resistance` for the
+     three CYP51 copies a biosynthetic gene cluster carries as the self-resistance target of its CYP51-inhibiting product,
+     restricticin's Rstn2 (A0A0L1JEW4) and lanomycin's ORF1 (P0DXV0) (Liu et al. 2021, J Am Chem Soc 143:6043, PMID
+     33857369: "using colocalizations of genes encoding self-resistant CYP51 as the query, we identified and validated
+     the biosynthetic gene cluster") and *A. sclerotiorum*'s ResB (P0DXU9; Lu et al. 2024, J Agric Food Chem 72:18520,
+     PMID 39105744), a curation the build checks against each entry's FUNCTION comment (an entry that says "part of the
+     gene cluster" and is not curated stops it). The gold set's negative controls (T264: cyp51B E9QY26 and erg5 Q4WK25 of
+     Af293, and cyp51A Q4WNT5, which the CYP51 control's query returned) are references of their class.
+
+   A class row is written when a `kegg_ko` row of `eggnog_mapper` names the class's ortholog, or a `ref_hit` of
+   `reference_homology` to one of its references reaches P1's P450 identity (`p450_reference_min_identity`, 0.70) with
+   query and target coverage >= `p450_reference_min_coverage` (0.80, the E1 coverage) and the reference is experimental
+   (T270's `experimental`, the E1 path). Its `status` is `housekeeping` unless a self-resistance reference passes too:
+   `bgc_self_resistance` when it is closer than every primary enzyme, `undetermined` at the same identity, because
+   identity alone barely tells them apart (measured below: Af293's own CYP51A is 78.6 % identical to *A. flavus* cyp51C
+   and to Rstn2 alike). The qualifiers name each supporting row by its evidence id (`supports`), the closest reference of
+   each role, the sources read and the note that a CYP51 inside a BGC can be the cluster's self-resistance target: the
+   class is evidence for P4 and P6, never a role. The other side of the split is a `secondary_metabolism` row (same
+   method) when a `ref_hit` at the same identity and coverages is a protein of a characterized secondary-metabolite
+   cluster: MIBiG, MITE or FunBGCs (`clusters`, the MIBiG, FunBGCs or MITE entries; `compounds`); a Swiss-Prot reference is
+   never read for it (its FUNCTION text would have to be parsed). A gene with both keeps both rows, each naming the other
+   (`secondary_metabolism_too`, `housekeeping_classes_too`), and the summary lists it (`genes_with_both`): reconciliation
+   decides. Without `eggnog_mapper` or `reference_homology` in the run that route is not taken (`sources_read`).
+5. **P450-reductase fusions** (`cyp_fusion`, `funsuite-heuristic:p450-reductase-fusion`, `tool` `funsuite`,
+   `rule_based_inference`, level hint E3): a candidate whose Pfam matches hold PF00067 and at least one P450-reductase
+   partner domain, `PF00258` (Flavodoxin_1), `PF00667` (FAD_binding_1) or `PF00175` (NAD_binding_1) (the Pfam 38.2 names
+   of the install's `pfam_a.dat`), the architecture of the self-sufficient P450 BM3 (Narhi and Fulco 1986, J Biol Chem
+   261:7160, PMID 3086309) and of the fungal P450foxy (Nakayama, Takemae and Shoun 1996, J Biochem 119:435, PMID
+   8830036: "the same as those of bacterial P450BM3 of Bacillus megaterium, a catalytically self-sufficient fused protein
+   of P450 and its reductase"). `feature_id` the ordered architecture (`PF00067-PF00258-PF00667-PF00175`), the span from
+   the first domain to the last; qualifiers the domains, the partners found and missing, `complete_reductase_module`
+   (all three) and `order` (`p450_first` or `reductase_first`).
+6. **Rows**, by feature type:
+
+   | Feature type | `feature_id` | Method | Level hint |
+   |---|---|---|---|
+   | `cyp_clade` | `PTHR<n>` or `PTHR<n>:SF<n>` | `upstream:InterProScan@<version>` | E3 |
+   | `cyp_project_group` | `id40:<group>`, `id55:<group>` | `funsuite-heuristic:p450-project-group` | E5 |
+   | `cyp_housekeeping` | `CYP51`, `CYP61`, `secondary_metabolism` | `funsuite-heuristic:p450-housekeeping-class` | E3 |
+   | `cyp_fusion` | the ordered Pfam architecture | `funsuite-heuristic:p450-reductase-fusion` | E3 |
+
+7. **The candidate table** (`tables/p450.candidates.tsv`, made on every run, from the cache too): one line per P450
+   gene: `locus_tag`, `bgc_ids`, `length`, `candidate_by`, `p450_domains` (the PF00067 spans), `panther_family`,
+   `panther_subfamily`, `panther_subfamily_status` (`assigned`, else the run's status), `project_group_40`,
+   `project_group_55`, `housekeeping` (`<class>:<status>`), `secondary_metabolism` (the clusters),
+   `characterized_reference` (the closest experimental reference of any of T270's databases at P1's identity and the E1
+   coverage, `<feature id> <name> (<organism>) identity <x>`: a pointer for the reader, never a row or a name given to
+   the gene), `fusion`, `integrity` (the labels of T277's `p450_heme_thiolate` rule on the PF00067 domains) and
+   `tm_helices` / `first_tm_helix` (DeepTMHMM2's helices, T275); a column whose annotator did not run says so
+   (`catalytic_integrity not run`).
+8. **Coverage.** `metadata.annotator_summaries.p450`: `interproscan` (the run read), `candidates` (`rule`, `proteins`,
+   `genes`, `locus_tags`, `by_signature`), `panther` (`subfamilies`: the run's `status`, `statement`, `known_cause`;
+   `rows_by_rank`, `genes_by_family`, `genes_by_subfamily`, `rule`), `project_groups` (`table`, `definition`, its
+   sha256, `reset`, `groups` per level in the scope, and per level `groups_in_scope`, `groups_in_table`,
+   `proteins_in_table`, `largest_group`, `singletons`, `assignments`), `housekeeping` (`classes`, the file, its sha256
+   and release, `genes_by_status`, `genes_by_class`, `supports_by_route`, `candidates_without_either`,
+   `genes_with_both`, `thresholds`), `fusions` (`rule`, `genes`, `list`), `rows_read` (per annotator read: `read`,
+   `what`), `rows_by_feature_type`, `rows` and `mmseqs2` (`version`, `commands_now`, `proteins_assigned_now`,
+   `wall_time_s`). Three tool runs: `InterProScan` (the run read, PANTHER's release; rows `cyp_clade`), `MMseqs2` (its
+   version and the two commands; it writes no row of its own: the groups are `funsuite` rows), `funsuite` (the
+   housekeeping classes file and the group table's definition as databases).
+9. **Cache and wiring.** The cache key holds the InterProScan JSON's sha256, the classes file's sha256, the thresholds,
+   the group table's definition and its contents, MMseqs2's version, which of `reference_homology` and `eggnog_mapper`
+   ran and the sha256 of what their rows say of the candidates, this module's version and the FunSuite version. A run
+   that assigns groups therefore changes the table, and the next run makes the rows again from it (no MMseqs2, the same
+   bytes); the run after that reads the cache. `required_tools` `mmseqs2` (the setup tool `mmseqs2` creates
+   `funsuite-mmseqs2` from `workflow/envs/mmseqs2.yaml` and stores `FUNSUITE_MMSEQS2_ENV`; nothing is downloaded: the
+   classes are package data); `reads_runs` `interproscan`, so `funsuite bgc-annotate` and the Snakemake parse refuse it
+   without `interproscan_ingest` (`BGC_ANNOTATE_READS_RUNS`); `reads_rows` needs no refusal. It reads no BGC Mining tool,
+   so every Snakemake run, CLI run and web job has it; a web job records `metadata.parameters.bgc_annotate.p450` (the
+   pinned MMseqs2 and the classes file) and the `p450_*` thresholds. No standalone command: the card names none.
+10. **Not done.** The PANTHER subfamilies (T343, upstream; card T344 measures them once assigned). A clade scheme of the
+    CYP nomenclature (clans, families by name) is not built: P450Atlas is not available to the project and nothing here
+    names a CYP. A characterized Swiss-Prot P450 of a secondary-metabolite pathway (GliC, Pyr3) is not on the
+    secondary-metabolism side unless MIBiG, MITE or FunBGCs holds it (its FUNCTION text is not parsed): the candidate
+    table points at it. Structural recall (TM-align on predicted structures) is card T287's.
+11. **Measured** (2026-10-21, this host, 10 CPUs; Af293 chromosome 6, `NC_007199.1`, T274's tree, its 9 BGCs and 177
+    proteins, every other annotator served from its cache; MMseqs2 18.8cc5c in a scratch build of
+    `workflow/envs/mmseqs2.yaml`). *Candidates*: 6 P450s (all PF00067, 3 also PRINTS PR00385): AFUA_6G08460 (BGC_006),
+    GliC AFUA_6G09670 and GliF AFUA_6G09730 (gliotoxin, BGC_007), AFUA_6G09760 (BGC_007), Pyr3 AFUA_6G13940 and Pyr9
+    AFUA_6G13945 (pyripyropene, BGC_009); the fumiquinazoline cluster (BGC_008) holds no P450, and fumagillin's lies on
+    chromosome 8. *Clades*: 6 family rows, PANTHER 19.0: PTHR24287 (08460), PTHR24303 (GliC), PTHR24305 (09760),
+    PTHR46206 (GliF, Pyr3, Pyr9); subfamilies `none_placed` (149 PANTHER matches of the run). *Project groups*: six
+    groups of one at 40 % and at 55 % (no two of the six reach 40 % identity over 80 % of both; at 30 % MMseqs2 would join
+    GliF, Pyr3 and Pyr9). *Housekeeping*: no CYP51 or CYP61 (eggNOG names K21294 for GliC, K22122 for GliF, K19511 for
+    Pyr3, K17826 and K23892 for Pyr9, four orthologs of 09760, none for 08460; CYP51A, CYP51B and ERG5 lie on chromosomes
+    4, 7 and 1). *Split*: 5 `secondary_metabolism` rows, GliC and GliF (FunBGCs FBGC00058, 1.0 and 0.996), 09760 (MIBiG
+    BGC0002162, sesterfisheric acid, 0.755; FBGC00426), Pyr3 and Pyr9 (MIBiG BGC0000129 and FunBGCs, 0.992 and 1.0); their
+    closest characterized references are Swiss-Prot's gliC (E9RCR4, 1.0), gliF (Q4WMJ0, 1.0), *A. fischeri*'s
+    sesterfisheric acid synthase (A1DN29, 0.755), pyr3 (A4D9R2, 0.992) and pyr9 (A4D9R3, 1.0); AFUA_6G08460 has none at
+    0.70 (its closest, FunBGCs PvhE, 0.468). *Fusions*: none. *Rows*: 23 (6 + 12 + 5 + 0) on 6 genes. *Integrity and
+    topology* (the table): PF00067 `competent` on 4, `truncated_model` on GliF and Pyr9 (T277); one N-terminal DeepTMHMM2
+    helix on 4 (08460 35-49, GliF 13-27, Pyr3 39-53, Pyr9 12-26), none on GliC and 09760. *Runs*: the twelve default
+    annotators took 8.9 s (the base's eleven 8.4 s), MMseqs2's two `easy-cluster` runs 3.8 s and 0.95 GB of maximum
+    resident memory (the base 0.32 GB); the next run 5.6 s (the rows made again from the grown table, no MMseqs2, the same
+    bytes), the one after 5.5 s (the cache); every evidence and derived table of the other eleven annotators, and
+    `bgc_annotate/interproscan/`, byte-identical to the base's. *One sequence added* (`interproscan_ingest`,
+    `reference_homology`, `eggnog_mapper`, `localization`, `catalytic_integrity` and `p450`): a run without Pyr9's gene,
+    then with it: the five earlier P450s keep their ids (`id40:0001`..`0005` as before) and their 19 rows byte for byte;
+    Pyr9 was searched against the five representatives (`search_<level>.m8`: no match at 40 or 55 %) and opens group
+    `0006` at both levels (each of the two runs took about 345 s because `localization`'s cache key holds the InterProScan
+    JSON's sha256, which a change of the scope changes, so DeepLoc 2.1 ran again on every protein: T275's behaviour).
+    *The gold controls through the real tools* (`funsuite refhits --fasta`, full and benchmark databases, and `funsuite
+    eggnog --fasta` on cyp51B E9QY26, cyp51A Q4WNT5, erg5 Q4WK25 and GliC; eggNOG-mapper 85 s, 5.8 GB): eggNOG names
+    K05917 for cyp51A and cyp51B, K09831 for erg5, K21294 for GliC; cyp51B is `CYP51` `housekeeping` by both routes, and in
+    benchmark mode (its own entry left out as a leakage protein, §5 rule 5) by *A. flavus* cyp51B (B8NFL5, 0.845); erg5's
+    entry carries no experimental evidence ("Probable"), so only the KEGG route names `CYP61`; cyp51A is `housekeeping`
+    (its own entry, 1.0) but its other references put the primary enzymes and the self-resistance copies side by side
+    (B8NUK6 0.786, Rstn2 0.786, B8N2C8 0.779, ResB 0.762), so without its own entry the class would be `undetermined`,
+    and FunBGCs' Rstn2 (restricticin, FBGC00529, 0.786) gives it a `secondary_metabolism` row too: both stand. GliC is no
+    class. The MMseqs2 integration test (the six P450s at 1 and 4 threads, then one added) took 37 s.

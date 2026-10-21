@@ -46,6 +46,7 @@ tools:
     - "localization"
     - "transcription_factors"
     - "catalytic_integrity"
+    - "p450"
   chemical_structure:
     - "chemical_structure"
   chemical_classification:

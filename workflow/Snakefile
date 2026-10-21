@@ -30,8 +30,8 @@ include: "rules/bioactivity_properties.smk"
 # context_ingest, T269; reference_homology, T270, DIAMOND against the characterized references;
 # eggnog_mapper, T271, eggNOG-mapper v3 with the eggNOG 7 data; dbcan, T272, run_dbcan; merops,
 # T273, DIAMOND against the MEROPS units; tcdb, T274, DIAMOND against the TCDB proteins;
-# localization, T275, transcription_factors, T276, and
-# catalytic_integrity, T277, which read interproscan_ingest's run), those whose BGC Mining input
+# localization, T275, transcription_factors, T276, catalytic_integrity, T277, and p450, T278,
+# which read interproscan_ingest's run), those whose BGC Mining input
 # tools.bgc_mining makes (`_bgc_annotate_annotators` of common.smk, the web job's rule:
 # antismash_harvest needs antismash).
 ENABLED_TOOLS = config.get("tools", {})
