@@ -162,6 +162,170 @@
    ]
   },
   {
+   "sequence": "MHFAVIVITLLVASSAVALENPHRKAVRPIKLDHGHLKPRAVTVADDGGYKYLNKQTQRFLVNGTGIPEVDFDVGESYAGTLPNTPAGNSSLFFWFFPSQNPKAHDEITIWLNGGPGCSSLDGLLQENGPFLWQSGTYKPIRNPYSWTNLTNMVYVDQPAGTGFSPGPSTVNNEEDVARQFKSWFKHFVDTFNLHGRKVYITGESYAGQYIPYIASAMLDEKDKKYFNVKGIQINDPSINDDSVMIYAPAVSHLNQYLNVFSLNDTFVKHINKRAEECGYNKFLDEAITYPPPKEFPVAPDPSKNNCALWDDIVEAAYYVNPCFNFYHLTDFCPYLWDEMGFPSLAGGPNNYFNRSDVQKALHVPPTDYSVCGETTIFAKGDQSVPSALGPLPSVIERTNNVLIGHGWLDYLLFVNGSLATIQNMTWNGAQGFQHPPVEPLYVPYHYGLAELVTSTAPNPYTLNAGAGYLGTAHTERGLTFSTVYMAGHEIPQYTPGAAYRQLEFLLGRIDNLSSPGSYTA",
+   "md5": "4C06DC5F80B4945268E2CC34C8EC0606",
+   "matches": [
+    {
+     "signature": {
+      "accession": "PF00450",
+      "name": "Peptidase_S10",
+      "description": "Serine carboxypeptidase",
+      "type": "Domain",
+      "signatureLibraryRelease": {
+       "library": "Pfam",
+       "version": "38.2"
+      },
+      "entry": {
+       "accession": "IPR001563",
+       "name": "Peptidase_S10",
+       "description": "Peptidase S10, serine carboxypeptidase",
+       "type": "Family"
+      }
+     },
+     "model-ac": "PF00450",
+     "evalue": 1.6e-72,
+     "score": 256.9,
+     "source": "Pfam",
+     "locations": [
+      {
+       "start": 75,
+       "end": 503,
+       "representative": false,
+       "hmmStart": 9,
+       "hmmEnd": 414,
+       "hmmLength": 420,
+       "hmmBounds": "INCOMPLETE",
+       "evalue": 2.3e-72,
+       "score": 256.3,
+       "envelopeStart": 68,
+       "envelopeEnd": 508,
+       "location-fragments": [
+        {
+         "start": 75,
+         "end": 503,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "xref": [
+    {
+     "name": "AFUA_6G00310",
+     "id": "AFUA_6G00310"
+    }
+   ]
+  },
+  {
+   "sequence": "MAPGLLENNTLSGTAAPRTEFKAIVNDLRELQAHVQRVQSAIEAPEVQSWLNEQLHHPDQLPDKELEQLALDLVDSMDKLQLQLVPSVSLLTDGFFGYLNSKTLWTVVEAQVADRLAENGPQPVSTLGLRCGIQPERLAQLLDTLVSNGIFAYNPADDTYSNNRASLLLCHDHWTQWHLWADLYPNEFFDVSRAMPQAVRLGESRTAAQIAYGTDLDLFEYLAKEQKLAKFQKTLGAGAVAQARGLTVDYPWEEIGSEPILDIGGGSGAFLASLLRAHPHLRGSLMDIQSVIELITPEFREPHGRFSDIGSRVQQLVVGDFTKQIPPSAVYTMKWCLHDWVDDDVLTILKNVRRSIVPSSVSRFLVVESIKSPGRSGRLPRYGDLIMMITCNGKERSLEDWKRLGELAGWKLYQVHRVRRAWPCIIDFRPM",
+   "md5": "57AA58AC883A6006E6E6A934F5BB7FD9",
+   "matches": [
+    {
+     "signature": {
+      "accession": "PIRSR005739-1",
+      "name": "PIRSR005739-1",
+      "description": null,
+      "type": "Region",
+      "signatureLibraryRelease": {
+       "library": "PIRSR",
+       "version": "2025_05"
+      },
+      "entry": null
+     },
+     "model-ac": "PIRSR005739-1",
+     "evalue": 8.8e-24,
+     "score": 77.5,
+     "source": "PIRSR",
+     "locations": [
+      {
+       "start": 135,
+       "end": 421,
+       "representative": false,
+       "hmmStart": 32,
+       "hmmEnd": 285,
+       "hmmLength": 292,
+       "hmmBounds": "INCOMPLETE",
+       "evalue": 8.8e-24,
+       "score": 77.5,
+       "envelopeStart": 104,
+       "envelopeEnd": 428,
+       "location-fragments": [
+        {
+         "start": 135,
+         "end": 421,
+         "dc-status": "CONTINUOUS"
+        }
+       ],
+       "sites": [
+        {
+         "description": "ACT_SITE: Proton acceptor",
+         "numLocations": 1,
+         "siteLocations": [
+          {
+           "start": 338,
+           "end": 338,
+           "residue": "H"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "PF00891",
+      "name": "Methyltransf_2",
+      "description": "O-methyltransferase domain",
+      "type": "Domain",
+      "signatureLibraryRelease": {
+       "library": "Pfam",
+       "version": "38.2"
+      },
+      "entry": {
+       "accession": "IPR001077",
+       "name": "COMT_C",
+       "description": "O-methyltransferase, C-terminal domain",
+       "type": "Domain"
+      }
+     },
+     "model-ac": "PF00891",
+     "evalue": 2.3e-24,
+     "score": 97.5,
+     "source": "Pfam",
+     "locations": [
+      {
+       "start": 198,
+       "end": 410,
+       "representative": false,
+       "hmmStart": 7,
+       "hmmEnd": 209,
+       "hmmLength": 210,
+       "hmmBounds": "INCOMPLETE",
+       "evalue": 3.3e-24,
+       "score": 96.9,
+       "envelopeStart": 193,
+       "envelopeEnd": 411,
+       "location-fragments": [
+        {
+         "start": 198,
+         "end": 410,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "xref": [
+    {
+     "name": "AFUA_6G09680",
+     "id": "AFUA_6G09680"
+    }
+   ]
+  },
+  {
    "sequence": "MPRSTPVASEQVDFVMKLLGNTTKQITTATYIKLAWAVVISCNTGSNDTVFGITVNGRGAPIDGAGEMTGATIATIPQHGCILRVWSLPRMPAGMISRERVQRLLQHLELVLQDLMADPSCKVGDLPRMSRQEWDQIQRWSGTLPPVSRQCVHEIVNQRSLQFPNACAVSAPDGDLSYAELIRSANAVAAELLVHGVERGNYIPVLFEKCKWSPVAMLGVLKAGAAFVLLDSSYPPQRLHTICGGLKTQIILCSKDMYARAASLGPTAIAIHENAAFLADIPDVTFPVVSPENAAYVVFTSGSTGTPKGAVIDHQSYCSGALAHNRAHVLGRNSRVLQYASYAFDVSIMETLSTLMAGGCVCILSDLERHDHFANSVQRLAVTHAFLTPSTARLLMQRELPSLCVLVLGGEAMSLADRSYWMSRVRLMNEYGIAECSVASTIREVSHVEQKDIGFPMGVVAWVVDQNDHEKLVAIGATGELLLEGPSPPVGRSSSNRAGSGRCAMGSQAGSYKTGDLVRYNEDGSLSFISRKDSQIKIRGQRFELEEVEQHLRRIDEIQEATTVVAAPSDRPKQPYLVAFIVPRARESFCVCSARALIPHPTEEFRLQAATIQTKLHSILPAHMVPAIYLPVNRMPKTSSDKIDRCRLKEEVGKWSWSDLRAYSVSSMSHRAPSNRVEQDLQRVWEQILGILLDSVGVEDSFFHLGGDSIIAMQVVAEARSRGLDHSVQDINQLKTIKAIANKIGDVQRAAIKLVQNHAMLRARYVRQKDGAWKQFFTGYTEQCFRFSVHQVKSAQEMRQIIGESQTSLNPEHGPVFTVDLFHHGGEQSLLMIGHHLVLDLVSWRIILADMEAMILDPQHQPHLTMSFQTWAHLQAEYGTRHLEPPPGQQPCSIDEPSMRQFWGAENNANTGGDSKTRLIRMNDDLTRKLFGPSSQALDVEPVELLHAAILFSFVNTFPQRPALVIFGEAHGRETWDSSVDVTRTIGWFTTLWPVVAQVNPSDSLETVARTVRQARRAMDMHGWTHFTSVYHNTRQTKRSAGAHLMEITFNYAGKFQQVEQDGSLFRMEPMAKQNLFDGAAELGRWAMLEINSVILNGLLEFHVPYNRGTDEARVLTPWMDNLVKCLEGLASGFA",
    "md5": "69C261AF9BF4AEB3A50C89EBA70EFAE1",
    "matches": [
@@ -934,6 +1098,62 @@
     {
      "name": "AFUA_6G09670",
      "id": "AFUA_6G09670"
+    }
+   ]
+  },
+  {
+   "sequence": "MNCSQYPRCGVLSLNSGCSREQIIESLLSKETVAPISSRPIYSQLSFILFTLALEAHTGKNYSQILDETIYEPLDLVNSGVSPGATQRAAVPPGLSGWGAAVSTFGN",
+   "md5": "7266231D912FB0579C10567D8E10EBCE",
+   "matches": [
+    {
+     "signature": {
+      "accession": "PF00144",
+      "name": "Beta-lactamase",
+      "description": "Beta-lactamase",
+      "type": "Domain",
+      "signatureLibraryRelease": {
+       "library": "Pfam",
+       "version": "38.2"
+      },
+      "entry": {
+       "accession": "IPR001466",
+       "name": "Beta-lactam-related",
+       "description": "Beta-lactamase-related",
+       "type": "Domain"
+      }
+     },
+     "model-ac": "PF00144",
+     "evalue": 0.0001,
+     "score": 33.2,
+     "source": "Pfam",
+     "locations": [
+      {
+       "start": 20,
+       "end": 94,
+       "representative": false,
+       "hmmStart": 122,
+       "hmmEnd": 196,
+       "hmmLength": 329,
+       "hmmBounds": "INCOMPLETE",
+       "evalue": 0.00011,
+       "score": 33.1,
+       "envelopeStart": 5,
+       "envelopeEnd": 105,
+       "location-fragments": [
+        {
+         "start": 20,
+         "end": 94,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "xref": [
+    {
+     "name": "AFUA_6G03375",
+     "id": "AFUA_6G03375"
     }
    ]
   },

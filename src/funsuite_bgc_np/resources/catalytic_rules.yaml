@@ -1,9 +1,9 @@
-# The catalytic-site rules of BGC Annotate (T277; docs/bgc_annotate.md §4.4 and §16). Written by
+# The catalytic-site rules of BGC Annotate (T277, T334; docs/bgc_annotate.md §4.4 and §16). Written by
 # src/funsuite_bgc_np/resources/build_catalytic_rules.py from its cited curation: edit the script, not this file.
 # A site's match_state was not typed: the build aligned each reference (UniProtKB, pinned by entry and sequence
 # version and sequence key) to the pinned Pfam model with hmmalign and took the state the cited residue lands on;
 # every reference reads competent and, with any essential residue mutated, degraded. Pfam data: CC0 1.0.
-version: '1'
+version: '2'
 pfam_release: '38.2'
 interproscan: 6.0.3.0
 aligner: hmmalign (pyhmmer 0.12.3)
@@ -20,6 +20,10 @@ pubmed_ids_resolved:
     title: The alpha/beta hydrolase fold
     journal: Protein Eng
     year: '1992'
+  '1540587':
+    title: Structural similarity of D-aminopeptidase to carboxypeptidase DD and beta-lactamases
+    journal: Biochemistry
+    year: '1992'
   '1900195':
     title: cDNA cloning of porcine brain prolyl endopeptidase and identification of the active-site seryl residue
     journal: Biochemistry
@@ -27,6 +31,11 @@ pubmed_ids_resolved:
   '1993208':
     title: Activity and structure of the active-site mutants R386Y and R386F of Escherichia coli aspartate aminotransferase
     journal: Biochemistry
+    year: '1991'
+  '2007546':
+    title: The activities of the Escherichia coli MalK protein in maltose transport, regulation, and inducer exclusion
+      can be separated by mutations
+    journal: J Bacteriol
     year: '1991'
   '2064618':
     title: Inactivation of prolyl endopeptidase by a peptidylchloromethane. Kinetics of inactivation and identification
@@ -70,10 +79,29 @@ pubmed_ids_resolved:
       ATP-requiring enzymes and a common nucleotide binding fold
     journal: EMBO J
     year: '1982'
+  '7727362':
+    title: 2.8-A structure of yeast serine carboxypeptidase
+    journal: Biochemistry
+    year: '1994'
   '7939628':
     title: The mobile flavin of 4-OH benzoate hydroxylase
     journal: Science
     year: '1994'
+  '8312276':
+    title: 'Crystal structures of mutant Pseudomonas aeruginosa p-hydroxybenzoate hydroxylases: the Tyr201Phe, Tyr385Phe,
+      and Asn300Asp variants'
+    journal: Biochemistry
+    year: '1994'
+  '8555229':
+    title: pH-dependent structural changes in the active site of p-hydroxybenzoate hydroxylase point to the importance
+      of proton and water movements during catalysis
+    journal: Biochemistry
+    year: '1996'
+  '8636973':
+    title: 'Peptide aldehyde complexes with wheat serine carboxypeptidase II: implications for the catalytic mechanism
+      and substrate specificity'
+    journal: J Mol Biol
+    year: '1996'
   '8939741':
     title: Crystal structure of the ternary complex of 1,3,8-trihydroxynaphthalene reductase from Magnaporthe grisea
       with NADPH and an active-site inhibitor
@@ -102,6 +130,10 @@ pubmed_ids_resolved:
     title: Crystal structure of the ATP-binding subunit of an ABC transporter
     journal: Nature
     year: '1998'
+  '9888824':
+    title: 'PHA synthase from chromatium vinosum: cysteine 149 is involved in covalent catalysis'
+    journal: Biochemistry
+    year: '1999'
   '9891001':
     title: Redesigning the substrate specificity of an enzyme by cumulative effects of the mutations of non-active
       site residues
@@ -134,10 +166,20 @@ pubmed_ids_resolved:
       in aspartate aminotransferase
     journal: Biochemistry
     year: '2001'
+  '11224575':
+    title: Structures of two natural product methyltransferases reveal the basis for substrate specificity in plant
+      O-methyltransferases
+    journal: Nat Struct Biol
+    year: '2001'
   '11342131':
     title: 'Structures of trihydroxynaphthalene reductase-fungicide complexes: implications for structure-based
       design and catalysis'
     journal: Structure
+    year: '2001'
+  '11472796':
+    title: A novel esterase from Burkholderia gladioli which shows high deacetylation activity on cephalosporins
+      is related to beta-lactamases and DD-peptidases
+    journal: J Biotechnol
     year: '2001'
   '11483494':
     title: 'Structure of human cystathionine beta-synthase: a unique pyridoxal 5''-phosphate-dependent heme protein'
@@ -157,6 +199,11 @@ pubmed_ids_resolved:
     year: '2002'
   '11976334':
     title: Critical residues for structure and catalysis in short-chain dehydrogenases/reductases
+    journal: J Biol Chem
+    year: '2002'
+  '11976340':
+    title: The ATPase activity and the functional domain of PotA, a component of the sermidine-preferential uptake
+      system in Escherichia coli
     journal: J Biol Chem
     year: '2002'
   '11997015':
@@ -199,6 +246,10 @@ pubmed_ids_resolved:
     title: Characterization of YvcC (BmrA), a multidrug ABC transporter constitutively expressed in Bacillus subtilis
     journal: Biochemistry
     year: '2004'
+  '15328411':
+    title: Crystal structure of a Baeyer-Villiger monooxygenase
+    journal: Proc Natl Acad Sci U S A
+    year: '2004'
   '15581900':
     title: 'Drosophila alcohol dehydrogenase: acetate-enzyme interactions and novel insights into the effects of
       electrostatics on catalysis'
@@ -217,10 +268,18 @@ pubmed_ids_resolved:
     title: Role of arginine-304 in the diphosphate-triggered active site closure mechanism of trichodiene synthase
     journal: Biochemistry
     year: '2005'
+  '16331971':
+    title: Lys300 plays a major role in the catalytic mechanism of maize polyamine oxidase
+    journal: Biochemistry
+    year: '2005'
   '16557306':
     title: 'Suicide inhibition of alpha-oxamine synthases: structures of the covalent adducts of 8-amino-7-oxononanoate
       synthase with trifluoroalanine'
     journal: Org Biomol Chem
+    year: '2006'
+  '17113998':
+    title: Biosynthesis of lovastatin analogs with a broadly specific acyltransferase
+    journal: Chem Biol
     year: '2006'
   '17261032':
     title: X-ray crystal structure of aristolochene synthase from Aspergillus terreus and evolution of templates
@@ -249,6 +308,19 @@ pubmed_ids_resolved:
     title: Crystal structure of a homolog of mammalian serine racemase from Schizosaccharomyces pombe
     journal: J Biol Chem
     year: '2009'
+  '19711985':
+    title: Detection of covalent and noncovalent intermediates in the polymerization reaction catalyzed by a C149S
+      class III polyhydroxybutyrate synthase
+    journal: Biochemistry
+    year: '2009'
+  '19875080':
+    title: Directed evolution and structural characterization of a simvastatin synthase
+    journal: Chem Biol
+    year: '2009'
+  '21697090':
+    title: 'Snapshots of enzymatic Baeyer-Villiger catalysis: oxygen activation and intermediate stabilization'
+    journal: J Biol Chem
+    year: '2011'
   '22143761':
     title: Open conformation of human DOPA decarboxylase reveals the mechanism of PLP addition to Group II decarboxylases
     journal: Proc Natl Acad Sci U S A
@@ -261,11 +333,28 @@ pubmed_ids_resolved:
     title: Class of cyclic ribosomal peptide synthetic genes in filamentous fungi
     journal: Fungal Genet Biol
     year: '2016'
+  '28361898':
+    title: Atomic resolution structure of serine protease proteinase K at ambient temperature
+    journal: Sci Rep
+    year: '2017'
   '31639299':
     title: Understanding the Molecular Mechanism Underlying the High Catalytic Activity of p-Hydroxybenzoate Hydroxylase
       Mutants for Producing Gallic Acid
     journal: Biochemistry
     year: '2019'
+  '32275405':
+    title: Molecular Basis for the Biosynthesis of an Unusual Chain-Fused Polyketide, Gregatin A
+    journal: J Am Chem Soc
+    year: '2020'
+  '35475366':
+    title: Characterization and Structural Analysis of Emodin-O-Methyltransferase from Aspergillus terreus
+    journal: J Agric Food Chem
+    year: '2022'
+  '39150221':
+    title: Structural basis for substrate flexibility of the O-methyltransferase MpaG' involved in mycophenolic
+      acid biosynthesis
+    journal: Protein Sci
+    year: '2024'
   '40847539':
     title: Cyclochlorotine Hydroxylase CctR Reveals DUF3328 as a Family of Copper-Dependent Metalloenzymes
     journal: Angew Chem Int Ed Engl
@@ -376,16 +465,17 @@ rules:
       essential: true
       match_state: 77
       residues:
+      - C
       - D
       - S
-      residues_source: the cited residue of every reference (P52279 S110, P22643 D124, O31243 D107)
+      residues_source: the cited residue of every reference (P52279 S110, P22643 D124, O31243 D107, P45370 C149)
     - id: histidine
       label: histidine of the catalytic triad
       essential: true
       match_state: 238
       residues:
       - H
-      residues_source: the cited residue of every reference (P52279 H294, P22643 H289, O31243 H275)
+      residues_source: the cited residue of every reference (P52279 H294, P22643 H289, O31243 H275, P45370 H331)
     - id: acid
       label: acid of the catalytic triad
       essential: false
@@ -596,6 +686,44 @@ rules:
       url: https://www.ebi.ac.uk/thornton-srv/m-csa/entry/437/
       says: Ser111, Asp236, His264 (2,6-dioxo-6-phenylhexa-3-enoate hydrolase)
       read: '2026-10-20'
+  - uniprot: P45370
+    entry_name: PHAC_ALLVD
+    organism: Allochromatium vinosum (strain ATCC 17899 / DSM 180 / NBRC 103801 / NCIMB 10441 / D) (Chromatium vinosum)
+    entry_version: 103
+    sequence_version: 2
+    length: 355
+    seq_key: 01fdaf3c9eacb3e8a604bd1876381d1d78b5be2703e886ecad95fc150c01b582
+    model: PF00561
+    residues:
+      nucleophile: C149
+      histidine: H331
+    aligned_match_states:
+    - 2
+    - 242
+    model_coverage: 0.9837
+    sources:
+    - db: UniProtKB
+      feature: Active site
+      position: 149
+      says: the cysteine of the active site
+      evidence: ECO:0000269 PubMed:9888824
+      read: '2026-10-21'
+    - db: UniProtKB
+      feature: Mutagenesis
+      position: 149
+      says: 'C->A: No PHA synthase activity'
+      evidence: ECO:0000269 PubMed:9888824
+      read: '2026-10-21'
+    - db: PubMed
+      id: '19711985'
+      says: 'PhaEC of Allochromatium vinosum: "the polymerization reaction catalyzed by PhaEC involves covalent
+        catalysis using a catalytic dyad: histidine (H331) and cysteine (C149). H331 activates C149 for nucleophilic
+        attack on HBCoA to form an acylated thiol ester intermediate" (full text, PMC2777943, a PMC author manuscript).'
+      read: '2026-10-21'
+      title: Detection of covalent and noncovalent intermediates in the polymerization reaction catalyzed by a C149S
+        class III polyhydroxybutyrate synthase
+      journal: Biochemistry
+      year: '2009'
   citations:
   - db: PubMed
     id: '1409539'
@@ -612,7 +740,11 @@ rules:
       match state 101, not to the state of the other references'' acid'
     read: '2026-10-20'
   exceptions:
-  - 'A cysteine nucleophile is not allowed: no reference of the three models has one.'
+  - A cysteine nucleophile is allowed on PF00561 only, where a reference has one (PhaC of Allochromatium vinosum,
+    Cys149); no reference of PF07859 or PF12697 has one, so a cysteine there reads degraded.
+  - 'The polyketide transferase GrgF of Penicillium sp. (UniProtKB A0A6F8RQ06; Cys115, Asp240, His269, ECO:0000269
+    PubMed:32275405) is no reference: Pfam matches it to PF00561 over residues 33-144 only, and its alignment to
+    PF00561 spans match states 1-106, 43 % of the model (measured), so it reads truncated_model.'
 - id: sdr_tyr_lys
   family: short-chain dehydrogenase/reductase (SDR)
   kind: catalytic
@@ -855,8 +987,9 @@ rules:
   family: class A flavoprotein monooxygenase (FAD-dependent)
   kind: cofactor_binding_motif
   status: active
-  rationale: The three glycines of the GxGxxG pyrophosphate-binding motif and the conserved Asp-Gly pair, which
-    bind and hold the FAD of a class A flavoprotein monooxygenase.
+  rationale: 'The three FAD-binding motifs of a class A flavoprotein monooxygenase: the three glycines of the GxGxxG
+    pyrophosphate-binding motif, the conserved Asp-Gly pair, and the Gly-Asp of the GD motif (FxxGD), whose aspartate
+    holds the ribityl of the FAD.'
   models:
   - accession: PF01494
     version: PF01494.26
@@ -903,6 +1036,20 @@ rules:
       residues:
       - G
       residues_source: the cited residue of every reference (P20586 G160, P00438 G160)
+    - id: gd_gly
+      label: glycine of the GD motif (FxxGD), the third FAD-binding motif
+      essential: true
+      match_state: 290
+      residues:
+      - G
+      residues_source: the cited residue of every reference (P20586 G285, P00438 G285)
+    - id: gd_asp
+      label: aspartate of the GD motif, hydrogen-bonded to O3' of the FAD's ribityl
+      essential: true
+      match_state: 291
+      residues:
+      - D
+      residues_source: the cited residue of every reference (P20586 D286, P00438 D286)
   references:
   - uniprot: P20586
     entry_name: PHHY_PSEAE
@@ -919,6 +1066,8 @@ rules:
       gxgxxg_gly3: G14
       dg_asp: D159
       dg_gly: G160
+      gd_gly: G285
+      gd_asp: D286
     aligned_match_states:
     - 1
     - 349
@@ -939,6 +1088,23 @@ rules:
       says: FAD (the S of GAGPSG)
       evidence: ECO:0000269 PubMed:11805318, 15924424, 31639299, 7939628
       read: '2026-10-20'
+    - db: PubMed
+      id: '23443084'
+      says: 'The GD motif, numbered as in PHBH of Pseudomonas aeruginosa: "A third conserved motif characteristic
+        of the FAD binding domain is the FxxGD sequence from 282 to 286 ... where the conserved aspartate residue
+        hydrogen bonds to O3'' of the uncyclized ribityl and appears to retain this interaction during catalytic
+        conformational changes"; "three FAD binding motifs: N-terminal tail GxGxxG, DG, and GD" (full text, PMC3546652,
+        CC BY 3.0).'
+      read: '2026-10-21'
+      title: 'Form follows function: structural and catalytic variation in the class a flavoprotein monooxygenases'
+      journal: Int J Mol Sci
+      year: '2012'
+    - db: UniProtKB
+      feature: Binding site
+      position: 286
+      says: FAD
+      evidence: ECO:0000269 PubMed:15924424, 31639299, 7939628, 8312276, 8555229
+      read: '2026-10-21'
   - uniprot: P00438
     entry_name: PHHY_PSEFL
     organism: Pseudomonas fluorescens
@@ -953,6 +1119,8 @@ rules:
       gxgxxg_gly3: G14
       dg_asp: D159
       dg_gly: G160
+      gd_gly: G285
+      gd_asp: D286
     aligned_match_states:
     - 1
     - 349
@@ -973,6 +1141,20 @@ rules:
       says: FAD (the S of GAGPSG)
       evidence: ECO:0000269 PubMed:10025942, 10493859, 2553983, 2819062
       read: '2026-10-20'
+    - db: PubMed
+      id: '23443084'
+      says: 'The GD motif "FxxGD sequence from 282 to 286" of PHBH (full text, PMC3546652, CC BY 3.0): PHBH of Pseudomonas
+        fluorescens reads FLAGD at 282-286 as that of P. aeruginosa does (the two sequences, measured).'
+      read: '2026-10-21'
+      title: 'Form follows function: structural and catalytic variation in the class a flavoprotein monooxygenases'
+      journal: Int J Mol Sci
+      year: '2012'
+    - db: UniProtKB
+      feature: Binding site
+      position: 286
+      says: FAD
+      evidence: ECO:0000269 PubMed:10025942, 10493859, 2553983, 2819062
+      read: '2026-10-21'
   citations: []
   exceptions: []
 - id: bvmo_fmo_motif
@@ -1714,21 +1896,21 @@ rules:
       match_state: 10
       residues:
       - D
-      residues_source: the cited residue of every reference (P00782 D139)
+      residues_source: the cited residue of every reference (P00782 D139, P06873 D144)
     - id: histidine
       label: histidine of the charge-relay triad
       essential: true
       match_state: 56
       residues:
       - H
-      residues_source: the cited residue of every reference (P00782 H171)
+      residues_source: the cited residue of every reference (P00782 H171, P06873 H174)
     - id: serine
       label: serine nucleophile of the charge-relay triad
       essential: true
       match_state: 239
       residues:
       - S
-      residues_source: the cited residue of every reference (P00782 S328)
+      residues_source: the cited residue of every reference (P00782 S328, P06873 S329)
   references:
   - uniprot: P00782
     entry_name: SUBT_BACAM
@@ -1770,6 +1952,40 @@ rules:
       url: https://www.ebi.ac.uk/thornton-srv/m-csa/entry/723/
       says: Asp139, His171, Ser328, Asn262 (subtilisin)
       read: '2026-10-20'
+  - uniprot: P06873
+    entry_name: PRTK_PARAQ
+    organism: Parengyodontium album (Tritirachium album)
+    entry_version: 181
+    sequence_version: 2
+    length: 384
+    seq_key: f2f1eaf3dae2a981698cb28052b6a96c992a73d2f957bf7a09aaff8029bac6ae
+    model: PF00082
+    residues:
+      aspartate: D144
+      histidine: H174
+      serine: S329
+    aligned_match_states:
+    - 1
+    - 274
+    model_coverage: 0.9547
+    sources:
+    - db: PubMed
+      id: '28361898'
+      says: 'Proteinase K, residues numbered from the mature chain: "It is a subtilisin-like serine protease possessing
+        a catalytic triad (Ser-His-Asp)"; "Ser224, which is a member of the catalytic triad"; "the distance between
+        Nδ1 of His69 and Oδ1 of Asp39 was 2.70 Å", under Figure 2, "Electron density maps around catalytic triad"
+        (full text, PMC5374539, CC BY 4.0). Asp39, His69 and Ser224 of the mature chain are residues 144, 174 and
+        329 of the precursor, whose mature chain is residues 106-384.'
+      read: '2026-10-21'
+      title: Atomic resolution structure of serine protease proteinase K at ambient temperature
+      journal: Sci Rep
+      year: '2017'
+    - db: UniProtKB
+      feature: Propeptide
+      position: 16
+      says: 'propeptide 16-105, removed in the mature form: the mature chain starts at residue 106'
+      evidence: ECO:0000269 Reference:Ref.2, Ref.3
+      read: '2026-10-21'
   citations: []
   exceptions:
   - 'Sedolisins (peptidase S53, UniProtKB P42790, M-CSA M0380: Ser-Glu-Asp) align to PF00082 over 65 % of the model
@@ -2387,15 +2603,396 @@ rules:
   - 'GABA aminotransferase (UniProtKB P80147, M-CSA M0854): measured, its Lys357 falls on no match state of PF00202
     (an insertion), so such a protein reads degraded.'
   - 'Kynureninase (UniProtKB P83788, M-CSA M0742): its PF01041 alignment spans 29 % of the model (measured): truncated_model.'
+- id: serine_carboxypeptidase_triad
+  family: serine carboxypeptidase (peptidase S10)
+  kind: catalytic
+  status: active
+  rationale: The Ser-Asp-His catalytic triad of the serine carboxypeptidases; the serine is the nucleophile.
+  models:
+  - accession: PF00450
+    version: PF00450.29
+    name: Peptidase_S10
+    length: 420
+    cksum: 969889469
+    sha256: 5c0b1c5c0dbdebf92618016ded60b1d10cf617e279b0f9d5837c0b467c3e79b4
+    extent:
+    - 1
+    - 420
+    sites:
+    - id: serine
+      label: serine nucleophile of the catalytic triad
+      essential: true
+      match_state: 144
+      residues:
+      - S
+      residues_source: the cited residue of every reference (P08819 S158)
+    - id: aspartate
+      label: aspartate of the catalytic triad
+      essential: true
+      match_state: 345
+      residues:
+      - D
+      residues_source: the cited residue of every reference (P08819 D361)
+    - id: histidine
+      label: histidine of the catalytic triad
+      essential: true
+      match_state: 400
+      residues:
+      - H
+      residues_source: the cited residue of every reference (P08819 H413)
+  references:
+  - uniprot: P08819
+    entry_name: CBP2_WHEAT
+    organism: Triticum aestivum (Wheat)
+    entry_version: 148
+    sequence_version: 2
+    length: 444
+    seq_key: 356247f5cc924ad9adcfbbaf1d8528baf4f2e921baf6637f2368796011206c98
+    model: PF00450
+    residues:
+      serine: S158
+      aspartate: D361
+      histidine: H413
+    aligned_match_states:
+    - 1
+    - 420
+    model_coverage: 1.0
+    sources:
+    - db: UniProtKB
+      feature: Active site
+      position: 158
+      says: catalytic triad residue
+      evidence: ECO:0000269 PubMed:8636973; PDB:1BCR
+      read: '2026-10-21'
+    - db: UniProtKB
+      feature: Active site
+      position: 361
+      says: catalytic triad residue
+      evidence: ECO:0000269 PubMed:8636973; PDB:1BCR
+      read: '2026-10-21'
+    - db: UniProtKB
+      feature: Active site
+      position: 413
+      says: catalytic triad residue
+      evidence: ECO:0000269 PubMed:8636973; PDB:1BCR
+      read: '2026-10-21'
+    - db: M-CSA
+      id: M0005
+      url: https://www.ebi.ac.uk/thornton-srv/m-csa/entry/5/
+      says: 'Ser158 (nucleophile), Asp361, His413, Gly62, Tyr159 (serine carboxypeptidase II of wheat; M-CSA''s
+        name: carboxypeptidase D)'
+      read: '2026-10-21'
+  citations: []
+  exceptions:
+  - 'Carboxypeptidase Y of Saccharomyces cerevisiae (UniProtKB P00729) is no reference: its Asp449 is an active
+    site by curator inference only (ECO:0000305) and the abstract of its structure (PubMed:7727362) names Ser146
+    and His397 but not the aspartate. Measured, its Ser257, Asp449 and His508 lie on the three sites'' match states:
+    it reads competent.'
+- id: beta_lactamase_fold_ser_lys_tyr
+  family: serine beta-lactamase-fold hydrolase and acyltransferase (PBP/beta-lactamase fold)
+  kind: catalytic
+  status: active
+  rationale: 'The serine nucleophile and the lysine of the SxxK motif and the tyrosine general base of the beta-lactamase-fold
+    serine enzymes: every reference cites the three, and replacing any of them abolished the activity where it was
+    tested (EstB Ser75, D-aminopeptidase Ser62 and Lys65, LovD Ser76, Lys79 and Tyr188).'
+  models:
+  - accession: PF00144
+    version: PF00144.30
+    name: Beta-lactamase
+    length: 329
+    cksum: 2875463155
+    sha256: 9fc6cc83264d4fb3b69f1fffbb2fe829c389a1c96a2fbad3c04497b4242b41cd
+    extent:
+    - 1
+    - 328
+    sites:
+    - id: serine
+      label: serine nucleophile of the SxxK motif
+      essential: true
+      match_state: 54
+      residues:
+      - S
+      residues_source: the cited residue of every reference (P05364 S84, Q9KX40 S75, Q9ZBA9 S62, Q9Y7D1 S76)
+    - id: lysine
+      label: lysine of the SxxK motif
+      essential: true
+      match_state: 57
+      residues:
+      - K
+      residues_source: the cited residue of every reference (P05364 K87, Q9KX40 K78, Q9ZBA9 K65, Q9Y7D1 K79)
+    - id: tyrosine
+      label: tyrosine general base
+      essential: true
+      match_state: 144
+      residues:
+      - Y
+      residues_source: the cited residue of every reference (P05364 Y170, Q9KX40 Y181, Q9ZBA9 Y153, Q9Y7D1 Y188)
+  references:
+  - uniprot: P05364
+    entry_name: AMPC_ENTCL
+    organism: Enterobacter cloacae
+    entry_version: 133
+    sequence_version: 1
+    length: 381
+    seq_key: a885e26892754d7496aa83f82feaedf3b8a620e689441747ed77081534b36cc9
+    model: PF00144
+    residues:
+      serine: S84
+      lysine: K87
+      tyrosine: Y170
+    aligned_match_states:
+    - 1
+    - 328
+    model_coverage: 0.997
+    sources:
+    - db: M-CSA
+      id: M0257
+      url: https://www.ebi.ac.uk/thornton-srv/m-csa/entry/257/
+      says: Ser84 (nucleophile), Lys87, Tyr170 (proton acceptor/donor), Lys335, Ser338, Glu292 (class C beta-lactamase
+        of Enterobacter cloacae)
+      read: '2026-10-21'
+  - uniprot: Q9KX40
+    entry_name: ESTB_BURGA
+    organism: Burkholderia gladioli (Pseudomonas marginata) (Phytomonas marginata)
+    entry_version: 88
+    sequence_version: 1
+    length: 392
+    seq_key: b73c92b6a52927b7819916b35dc9e9fa04f0c11f2d32adfe368293d4e62b4472
+    model: PF00144
+    residues:
+      serine: S75
+      lysine: K78
+      tyrosine: Y181
+    aligned_match_states:
+    - 1
+    - 323
+    model_coverage: 0.9818
+    sources:
+    - db: M-CSA
+      id: M0466
+      url: https://www.ebi.ac.uk/thornton-srv/m-csa/entry/466/
+      says: 'Ser75 (covalent catalysis), Lys78, Tyr181 (general acid/base) (esterase EstB of Burkholderia gladioli;
+        M-CSA''s name: fusarinine-C ornithinesterase)'
+      read: '2026-10-21'
+    - db: UniProtKB
+      feature: Mutagenesis
+      position: 75
+      says: 'S->A: Complete loss of esterase activity'
+      evidence: ECO:0000269 PubMed:11472796
+      read: '2026-10-21'
+  - uniprot: Q9ZBA9
+    entry_name: DAP_BRUAN
+    organism: Brucella anthropi (Ochrobactrum anthropi)
+    entry_version: 89
+    sequence_version: 3
+    length: 520
+    seq_key: f9b363a235cbf81d687bb5d3a0dc021dcecd0b03d126d59d220a67a3769d860c
+    model: PF00144
+    residues:
+      serine: S62
+      lysine: K65
+      tyrosine: Y153
+    aligned_match_states:
+    - 2
+    - 326
+    model_coverage: 0.9878
+    sources:
+    - db: M-CSA
+      id: M0782
+      url: https://www.ebi.ac.uk/thornton-srv/m-csa/entry/782/
+      says: Ser62 (covalently attached), Lys65, Tyr153 (general acid/base) (D-aminopeptidase of Brucella anthropi)
+      read: '2026-10-21'
+    - db: UniProtKB
+      feature: Mutagenesis
+      position: 62
+      says: 'S->G: Abolishes enzymatic activity'
+      evidence: ECO:0000269 PubMed:1540587
+      read: '2026-10-21'
+    - db: UniProtKB
+      feature: Mutagenesis
+      position: 65
+      says: 'K->N: Abolishes enzymatic activity'
+      evidence: ECO:0000269 PubMed:1540587
+      read: '2026-10-21'
+  - uniprot: Q9Y7D1
+    entry_name: LOVD_ASPTE
+    organism: Aspergillus terreus
+    entry_version: 88
+    sequence_version: 1
+    length: 413
+    seq_key: 11d85e73e3ccb92abb11e447f453df6af64ba3be3c60277cd361825f57457f79
+    model: PF00144
+    residues:
+      serine: S76
+      lysine: K79
+      tyrosine: Y188
+    aligned_match_states:
+    - 3
+    - 327
+    model_coverage: 0.9878
+    sources:
+    - db: UniProtKB
+      feature: Active site
+      position: 76
+      says: Acyl-ester intermediate
+      evidence: ECO:0000269 PubMed:17113998, 19875080
+      read: '2026-10-21'
+    - db: UniProtKB
+      feature: Mutagenesis
+      position: 76
+      says: 'S->A,N: Abolishes enzyme activity'
+      evidence: ECO:0000269 PubMed:17113998
+      read: '2026-10-21'
+    - db: PubMed
+      id: '19875080'
+      says: 'LovD of Aspergillus terreus (the lovastatin acyltransferase): "the spatial arrangement of the LovD
+        catalytic triad Ser76-Lys79-Tyr188 was captured"; "Site-directed mutation of either Tyr188 or Lys79 to alanine
+        resulted in complete loss of activity" (full text, PMC2798062, a PMC author manuscript).'
+      read: '2026-10-21'
+      title: Directed evolution and structural characterization of a simvastatin synthase
+      journal: Chem Biol
+      year: '2009'
+  citations: []
+  exceptions: []
+- id: methyltransf_2_catalytic_histidine
+  family: O-methyltransferase of the Methyltransf_2 family (class II OMT)
+  kind: catalytic
+  status: active
+  rationale: The histidine that takes the proton from the hydroxyl the enzyme methylates (the general base); replacing
+    it in MpaG' of Penicillium brevicompactum abolished the methylation.
+  models:
+  - accession: PF00891
+    version: PF00891.25
+    name: Methyltransf_2
+    length: 210
+    cksum: 3887340114
+    sha256: e108cbc65e80bc87edb8faf17715927f80e1a709250a3b5b562d1b3886f1549b
+    extent:
+    - 1
+    - 210
+    sites:
+    - id: histidine
+      label: catalytic histidine (general base)
+      essential: true
+      match_state: 138
+      residues:
+      - H
+      residues_source: the cited residue of every reference (P28002 H269, P93324 H278, A0A0B5L781 H306)
+  references:
+  - uniprot: P28002
+    entry_name: COMT1_MEDSA
+    organism: Medicago sativa (Alfalfa)
+    entry_version: 110
+    sequence_version: 1
+    length: 365
+    seq_key: ee6be28e4dd036e24eadd83968f7fbf767f3a6c7a25b6614f09a307d4580a5cd
+    model: PF00891
+    residues:
+      histidine: H269
+    aligned_match_states:
+    - 1
+    - 210
+    model_coverage: 1.0
+    sources:
+    - db: M-CSA
+      id: M0621
+      url: https://www.ebi.ac.uk/thornton-srv/m-csa/entry/621/
+      says: His269 (proton acceptor, proton donor), Asp270, Glu297, Glu329 (caffeate O-methyltransferase of Medicago
+        sativa)
+      read: '2026-10-21'
+  - uniprot: P93324
+    entry_name: CHOMT_MEDSA
+    organism: Medicago sativa (Alfalfa)
+    entry_version: 113
+    sequence_version: 1
+    length: 372
+    seq_key: d25592688c59b8e42a016ea7075c7fe537cff96550102f18bcbf86021de6efee
+    model: PF00891
+    residues:
+      histidine: H278
+    aligned_match_states:
+    - 1
+    - 210
+    model_coverage: 1.0
+    sources:
+    - db: UniProtKB
+      feature: Active site
+      position: 278
+      says: Proton acceptor
+      evidence: ECO:0000269 PubMed:11224575
+      read: '2026-10-21'
+  - uniprot: A0A0B5L781
+    entry_name: MPAG2_PENBR
+    organism: Penicillium brevicompactum
+    entry_version: 41
+    sequence_version: 1
+    length: 398
+    seq_key: 2616afb461b6008ff0092ea03718c1c104cd8e5d11a0d2057c8c6d7ad4cc9f58
+    model: PF00891
+    residues:
+      histidine: H306
+    aligned_match_states:
+    - 51
+    - 209
+    model_coverage: 0.7571
+    sources:
+    - db: UniProtKB
+      feature: Active site
+      position: 306
+      says: Proton acceptor
+      evidence: ECO:0000269 PubMed:39150221
+      read: '2026-10-21'
+    - db: UniProtKB
+      feature: Mutagenesis
+      position: 306
+      says: 'H->A: Completely abolishes the methyltransferase activity'
+      evidence: ECO:0000269 PubMed:39150221
+      read: '2026-10-21'
+  citations: []
+  exceptions:
+  - 'Carminomycin 4-O-methyltransferase DnrK (UniProtKB Q06528) and aclacinomycin 10-hydroxylase RdmB (Q54527) of
+    Streptomyces, both of this family, carry a leucine on the histidine''s match state (Leu256 and Leu259, measured):
+    such a protein reads degraded.'
+  - 'GedA of Aspergillus terreus (UniProtKB Q0CCY5; His373 an active site, ECO:0000269 PubMed:35475366) is no reference:
+    it aligns to match states 65-209, 69 % of the model''s extent (measured), so it reads truncated_model, its His373
+    on the histidine''s state.'
 left_out:
 - what: the Walker B aspartate of ABC nucleotide-binding domains
-  why: no source naming the residue was read here (Walker et al. 1982, PubMed:6329717, was read as its abstract,
-    which does not state it); the catalytic glutamate next to it is checked (abc_nbd_atpase)
-- what: a cysteine nucleophile in the alpha/beta-hydrolase models
-  why: no reference of PF00561, PF07859 or PF12697 has one
-- what: proteinase K (UniProtKB P06873, a fungal subtilase) as a reference of subtilase_triad
-  why: its UniProtKB active sites carry rule-based evidence only (ECO:0000255) and it has no M-CSA entry
+  why: 'sourced in two ABC proteins that cannot be references: PotA (UniProtKB P69874, Asp172; D->N ''Loss of ATPase
+    activity and transport'', ECO:0000269 PubMed:11976340, whose abstract places Asp172 in ''the active center of
+    ATPase'') and MalK (P68187, Asp158; D->N ''Loss of maltose transport'', ECO:0000269 PubMed:2007546) have no
+    experimental source for their Walker A lysine and catalytic glutamate, and the rule''s two references, BmrA
+    (O06967, Asp503) and HisP (P02915, Asp178), have none for their aspartate (BmrA''s paper, PubMed:12968023, is
+    CC BY but its publisher''s site refused the download here; HisP''s, PubMed:9872322, is not open access); the
+    four aspartates all align to PF00005 match state 133 (measured). Walker et al. 1982 (PubMed:6329717) was read
+    as its abstract, which does not name the residue. The catalytic glutamate next to it is checked (abc_nbd_atpase)'
+- what: a cysteine nucleophile in PF07859 and PF12697 (alpha/beta-hydrolase models)
+  why: 'no reference of the two models has one: of the reviewed UniProtKB entries of PF07859 (141) and PF12697 (101),
+    none has a cysteine active site with experimental evidence (the ten of PF07859 are ketosynthase cysteines of
+    polyketide synthases, rule-based; searched 2026-10-21). PF00561 allows one (PhaC Cys149)'
 - what: the catalytic arginine of Baeyer-Villiger monooxygenases (PAMO Arg337)
-  why: 'BVMO-specific: the FMOs PF00743 also models do not share it; the shared FxGxxxH histidine is checked'
-- what: the third FAD motif (GD) of class A flavoprotein monooxygenases
-  why: named by PubMed:23443084 but its residues were not read here at the level of a position
+  why: 'sourced (UniProtKB Q47PU3, site 337 ''Transition state stabilizer'', ECO:0000269 PubMed:15328411, 21697090),
+    but it lies on no match state of PF00743: PAMO aligns to match states 4-216 of the 532 and Arg337 comes after
+    them (measured); and it is BVMO-specific, while PF00743 also models the FMOs. The shared FxGxxxH histidine is
+    checked'
+- what: PF01565 FAD_binding_4 (vanillyl-alcohol oxidase family)
+  why: 'no residue of the model is shared by the family''s M-CSA entries (measured on the model): vanillyl-alcohol
+    oxidase''s Asp170 (M-CSA M0103) and cytokinin dehydrogenase''s Asp169 (M0115) lie on match state 94, where MurB
+    (P08373, M0353) and cholesterol oxidase (Q7SID9, M0822) have an alanine, berberine bridge enzyme (P30986) a
+    tryptophan and both Af293 proteins of the model (AFUA_6G12070, AFUA_6G14050) an arginine; the covalent FAD histidine
+    of cytokinin dehydrogenase and cholesterol oxidase (state 34) is not vanillyl-alcohol oxidase''s, whose own
+    His422 lies outside the model. One model takes one rule, so a subfamily residue cannot be checked on it'
+- what: PF01593 Amino_oxidase (flavin amine oxidase family)
+  why: 'the lysine of match state 286 is sourced (L-amino-acid oxidase Lys344, M-CSA M0555; maize polyamine oxidase
+    Lys328, K->M ''Abolishes enzymatic activity'', UniProtKB O64411, ECO:0000269 PubMed:16331971), but phytoene
+    desaturase CrtI (P21685, M-CSA M0969), an active enzyme of the same model, has a valine there, as AFUA_6G08440
+    has (measured): not a residue of the whole model'
+- what: PF09445 Methyltransf_15 (RNA cap guanine-N2 methyltransferase, Tgs1) and PF10017 Methyltransf_33
+  why: 'no M-CSA entry is modelled by either. PF09445: yeast and human Tgs1 carry UniProtKB mutagenesis features
+    with experimental evidence (yeast Asp103 and Trp178, human Asp696, Asp719 and Trp766: loss of catalytic activity),
+    but their papers were not read here for what each residue does (card T365). PF10017: no reviewed UniProtKB entry
+    of the model has an active site or a mutagenesis feature with experimental evidence (searched 2026-10-21)'
+- what: PF07993 NAD_binding_4 (the thioester reductase domain)
+  why: 'no M-CSA entry is modelled by it, and on Af293 chromosome 6 its one domain is the reductase (R) domain of
+    the NRPS-like A-T-R protein AFUA_6G08560: the rules stay off NRPS and PKS domains (docs/bgc_annotate.md §7 and
+    §16), so whether an R domain gets a rule is the user''s call (card T365)'
