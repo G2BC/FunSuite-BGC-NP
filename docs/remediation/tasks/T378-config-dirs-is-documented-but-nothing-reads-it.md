@@ -1,6 +1,6 @@
 # T378 · Config: `dirs:` is documented but nothing reads it (read it or retire it)
 
-**Status:** todo
+**Status:** todo (decided 2026-10-21, decision 43: option A, retire `dirs:`)
 
 **Feature:** Five steps (follow-up of T367)
 
@@ -10,6 +10,10 @@ unknown keys stop the workflow"
 
 This file is self-contained. Read only this file, `AGENTS.md`/`CLAUDE.md`, `.claude/rules/backend.md`, the skill
 `.claude/skills/snakemake-workflow-best-practices`, decision 42 and the files listed under **Files**.
+
+## Decided (the user, 2026-10-21, decision 43)
+
+- Option A, retire it (the recommendation). `dirs:` leaves `config/config.yaml`, `.tests/integration/config/config.yaml`, `config/README.md` and every doc that describes it. T367's key table drops the section, so a config that sets it is refused at parse with a message that names Snakemake's `--directory` (which relocates a whole run).
 
 ## Why this card exists (found by T367, 2026-10-21)
 

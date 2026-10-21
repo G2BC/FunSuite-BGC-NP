@@ -1,6 +1,6 @@
 # T331 · Annotation: the PI reviews the TF list's validation issues, the transposable-element families and the known regulators (decision card)
 
-**Status:** todo (decided 2026-10-21, decision 42: accept the six recommendations, not wait for the PI; question 6 has no written recommendation)
+**Status:** todo (decided 2026-10-21, decisions 42 and 43: accept the six recommendations; question 6: the BGC-gene counts are enough)
 
 **Feature:** BGC Annotate (Step 2)
 
@@ -8,6 +8,10 @@ BGC Annotate (Step 2) · effort S · depends on: T276 (stacked below) · decisio
 
 This file is self-contained. Read only this file, `AGENTS.md`/`CLAUDE.md`, `docs/bgc_annotate.md` §5, P12 and §15,
 `docs/tf_list_validation.md` and the files listed under **Files**.
+
+## Decided (the user, 2026-10-21, decision 43)
+
+- Question 6: **the BGC-gene counts are enough** (the recommendation). The TF family counts cover the BGC proteins InterProScan reads (decision 41); no genome-wide domain source is added.
 
 ## Decided (the user, 2026-10-21, decision 42)
 

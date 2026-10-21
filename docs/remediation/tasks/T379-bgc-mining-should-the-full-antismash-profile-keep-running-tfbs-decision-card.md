@@ -1,6 +1,6 @@
 # T379 · BGC Mining: should the default antiSMASH profile `full` keep running `--tfbs`? (decision card)
 
-**Status:** todo (a choice for the user: it would amend decision 35)
+**Status:** todo (decided 2026-10-21, decision 43: option B widened: drop `--tfbs` and every other bacteria-only option from the `full` profile; amends decision 35)
 
 **Feature:** BGC Mining (Step 1), antiSMASH
 
@@ -9,6 +9,12 @@ decision 35 (antiSMASH's 13 analysis toggles), decision 42 (C234), `docs/bgc_min
 `docs/bgc_annotate.md` §11 item 2
 
 This file is self-contained. Read only this file, `AGENTS.md`/`CLAUDE.md`, decisions 35 and 42 and the sections named above.
+
+## Decided (the user, 2026-10-21, decision 43)
+
+- Against the recommendation (A, keep it). The user's words: "drop --tfbs from full and other options that are only related to bacteria."
+- So option B applies, widened: `--tfbs` leaves the `full` profile, and so does every other option of that profile whose models, databases or rules serve bacterial genomes only. This amends decision 35 (the default antiSMASH profiles).
+- The card's task (only for option B) applies, extended. First list every option of the `full` profile and, for each, read in the installed antiSMASH 8.0.4 source or its documentation what it runs on, citing the file. Remove only those that are bacterial only. An option that also serves fungal genomes, or whose scope cannot be read from a source, stays, and the card says why. Existing antiSMASH outputs are reused whatever their options, so only new samples change; say so in the docs.
 
 ## Why this card exists
 

@@ -9,6 +9,10 @@ BGC Annotate (Step 2) · effort S · depends on: T274 (stacked below), T275 · h
 This file is self-contained. Read only this file, `AGENTS.md`/`CLAUDE.md` and `docs/bgc_annotate.md` §5, §6.2 (P7), §7
 (the TCDB row) and §21 items 4, 8 and 9.
 
+## Decided (the user, 2026-10-21, decision 43)
+
+- TCDB class 9 among P7's membrane classes, which this card added beyond the switch: **kept** (the recommendation). P7 checks the TC classes the class map counts as transport; class 8 (accessory factors, no role) stays unchecked.
+
 ## Decided (the user, 2026-10-21, decision 42)
 
 - Option A: the TCDB rows stay as built, and P7 is widened to the family level by T279's switch, as the sheet worded it: set
