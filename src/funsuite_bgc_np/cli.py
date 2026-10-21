@@ -822,8 +822,9 @@ def build_parser() -> argparse.ArgumentParser:
         choices=list(ANTISMASH_PROFILES),
         default=TOOL_DEFAULTS["antismash"]["annotation_profile"],
         help=(
-            "Automated annotation profile for antiSMASH: 'full' (the 13 analysis toggles of antiSMASH 8.0.4, "
-            "CASSIS included with the MEME Suite 4.11.2 of $FUNSUITE_MEME_DIR), 'comprehensive', 'standard' or "
+            "Automated annotation profile for antiSMASH: 'full' (10 of the 13 analysis toggles of antiSMASH 8.0.4, "
+            "all but the bacterial-only --cb-subclusters, --rre and --tfbs; CASSIS included with the MEME Suite "
+            "4.11.2 of $FUNSUITE_MEME_DIR), 'comprehensive', 'standard' or "
             "'minimal'; every profile runs --hmmdetection-strictness relaxed. Default: %(default)s."
         ),
     )
@@ -1024,10 +1025,11 @@ def build_parser() -> argparse.ArgumentParser:
         choices=list(ANTISMASH_PROFILES),
         default=TOOL_DEFAULTS["antismash"]["annotation_profile"],
         help=(
-            "Automated annotation depth: 'full' (the 13 analysis toggles of antiSMASH 8.0.4: --cb-general "
-            "--cb-subclusters --cb-knownclusters --cc-mibig --asf --clusterhmmer --fullhmmer --tigrfam --pfam2go "
-            "--rre --smcog-trees --tfbs --cassis, CASSIS with the MEME Suite 4.11.2 of $FUNSUITE_MEME_DIR), "
-            "'comprehensive' (9 of them: no --fullhmmer, --rre, --tfbs or --cassis), 'standard' "
+            "Automated annotation depth: 'full' (10 of the 13 analysis toggles of antiSMASH 8.0.4: --cb-general "
+            "--cb-knownclusters --cc-mibig --asf --clusterhmmer --fullhmmer --tigrfam --pfam2go --smcog-trees "
+            "--cassis, CASSIS with the MEME Suite 4.11.2 of $FUNSUITE_MEME_DIR; the bacterial-only "
+            "--cb-subclusters, --rre and --tfbs are left out), "
+            "'comprehensive' (9 toggles: full without --fullhmmer and --cassis, plus --cb-subclusters), 'standard' "
             "(comprehensive without the general 4.7 GB clusterblast), or 'minimal' (detection only). Every "
             "profile runs --hmmdetection-strictness relaxed. Default: %(default)s."
         ),

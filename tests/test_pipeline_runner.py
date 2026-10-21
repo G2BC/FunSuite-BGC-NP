@@ -2142,18 +2142,20 @@ def test_the_cpus_and_the_esm_limit_are_what_the_steps_use(monkeypatch):
 
 
 def test_the_record_states_what_the_default_antismash_profile_passes():
-    """T258: a web job runs the default profile, `full`, and the record says what that is: the 13 analysis toggles of
+    """T258: a web job runs the default profile, `full`, and the record says what that is: its analysis toggles of
     antiSMASH 8.0.4 in command order (read from the function that writes them into the command, never retyped) and
-    the HMM detection strictness written explicitly."""
+    the HMM detection strictness written explicitly. Since T379 (decision 43) that is 10 of the 13 toggles, without
+    the bacterial-only --cb-subclusters, --rre and --tfbs."""
     from funsuite_bgc_np import mining
 
     record = _parameters()["bgc_mining"]["antismash"]
     assert record == {
         "annotation_profile": "full",
-        "analysis_toggles": list(mining.ANTISMASH_ANALYSIS_TOGGLES),
+        "analysis_toggles": list(mining.ANTISMASH_FULL_PROFILE_TOGGLES),
         "hmmdetection_strictness": "relaxed",
     }
-    assert len(record["analysis_toggles"]) == 13 and record["analysis_toggles"][-1] == "--cassis"
+    assert len(record["analysis_toggles"]) == 10 and record["analysis_toggles"][-1] == "--cassis"
+    assert not {"--cb-subclusters", "--rre", "--tfbs"} & set(record["analysis_toggles"])
     assert "antismash" not in _parameters(mining_tools=["fbgm"])["bgc_mining"]
     lines = pipeline_runner.describe_job_parameters(_parameters())
     assert any(line.startswith('bgc_mining antismash: annotation_profile="full", analysis_toggles=') for line in lines)

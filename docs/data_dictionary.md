@@ -203,7 +203,7 @@ No number is typed into the runner: a tool's section is a copy of its `TOOL_DEFA
 
 | Entry | Keys | Source of the values |
 | :--- | :--- | :--- |
-| `antismash` | `annotation_profile` (`full` since T258), `analysis_toggles` (the antiSMASH 8.0.4 analysis toggles that profile passes, in command order: all 13 for `full`, `--cassis` included) and `hmmdetection_strictness` (`relaxed`, written explicitly on every run) | `TOOL_DEFAULTS["antismash"]`; `mining.antismash_profile_flags`, `mining.ANTISMASH_HMMDETECTION_STRICTNESS` |
+| `antismash` | `annotation_profile` (`full` since T258), `analysis_toggles` (the antiSMASH 8.0.4 analysis toggles that profile passes, in command order: for `full` 10 of the 13, `--cassis` included, without the bacterial-only `--cb-subclusters`, `--rre` and `--tfbs` since T379; a job before T379 recorded all 13) and `hmmdetection_strictness` (`relaxed`, written explicitly on every run) | `TOOL_DEFAULTS["antismash"]`; `mining.antismash_profile_flags`, `mining.ANTISMASH_HMMDETECTION_STRICTNESS` |
 | `fbgm` | `pred_score_top_ratio`, `pred_score_threshold`, `n_submodel` | `TOOL_DEFAULTS["fbgm"]` |
 | `funbgcex` | `mode`, `gap`, `bgc_gap`, `min_length`, `num_checked`, `min_identity`, `additional_genes` | `TOOL_DEFAULTS["funbgcex"]` |
 | `icsbgc` | `evalue`, `skip_cassis` (the launcher's anchor-scan-only box) and, unless it is set, `cassis_parameters` (`gap_length`, `frequency`, `meme_evalue`, `fimo_pvalue` of the `cassis.pl` runs that delimit each anchor) | `TOOL_DEFAULTS["icsbgc"]`; `icsbgc.ICSBGC_CASSIS_PARAMETERS` |
