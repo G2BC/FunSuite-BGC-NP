@@ -212,6 +212,9 @@ never reimplement a wrapped tool's core algorithm; a missing binary/package/weig
    - **T390** (icsbgc's `cassis.pl` per-motif table): option A, as recommended: keep the first row (Fungal_ICSBGCs' rule); xanthocillin stays 8 genes. T369 already keeps it; nothing to change.
    - **T388** (PF00450's catalytic aspartate, which carboxypeptidase Y's Asp449 mutant reportedly does not need): option B, as recommended: a supporting site, not essential, and carboxypeptidase Y a fungal reference.
    - **T387** (`--cb-subclusters` in the `comprehensive` and `standard` antiSMASH profiles): **against the recommendation** (keep it there): drop it from every profile, so every profile follows decision 43's rule. Amends decision 35 again.
+45. **Two answers of 2026-10-22 (T339, T395).** **Decided by the user on 2026-10-22.**
+   - **T339** (which CUPP release): the CUPP 2023 release T339 installed (Zenodo 23248714, the authors' Rust `cupp`, which answers 4.0.0, library 2023.1) is confirmed over the Python 1.0.14 record; hence no conda env (a self-contained binary).
+   - **T395** (CUPP and reconciliation's CAZy classes): **none of the card's options A, B or C**. The user's words: "consensus between dbcan, cupp and eggnog mapper". Asked to make it precise, the user chose: a CAZy family gives the gene its class (GT, GH, CE, PL, AA, and P8 for AA1/AA3/AA7) when **at least two** of dbCAN, CUPP and eggNOG-mapper name the same family; **dbCAN alone still gives it**, as today, so the consensus only adds classes and never removes one. eggNOG-mapper's `CAZy` column, read but not turned into rows since T271, becomes evidence so that it can vote.
 
 ## Recommended order
 
