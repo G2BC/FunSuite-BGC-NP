@@ -1165,6 +1165,38 @@ def test_chemical_structure_cards_say_what_did_not_run():
     assert cards["stachelhaus_nn"][:2] == ("bypassed", "No A domain kept in the report")
     assert cards["ripp"][0] == "bypassed" and cards["bgcmap"][:2] == ("bypassed", "No RAIChU SMILES to score")
     assert cards["raichu"][:2] == ("completed", "0 SMILES and 0 product SVG(s) for 0 BGC(s) (no route recorded)")
+    assert cards["ripp"][1] == "No RiPP BGC with a region GenBank file reached the hunter"
+
+
+def test_the_ripp_card_counts_the_hunts_that_had_no_region_genbank():
+    """T355: a RiPP BGC the route sent to the hunter with no antiSMASH region has a `ripp-hunter` warning; the bypassed card
+    counts it as the completed one does."""
+    jm = JobManager()
+    jm.create_job(job_id="j", sample_name=SAMPLE, input_path="in", output_dir="out")
+    report = pipeline_runner.ChemicalStructureReport.model_validate(
+        {
+            "sample_id": SAMPLE,
+            "created_at": "2026-10-21T00:00:00+00:00",
+            "total_bgcs": 1,
+            "tier_a_eligible_count": 1,
+            "tier_a_bypassed_count": 0,
+            "predictions": [
+                {
+                    "bgc_id": "R",
+                    "consensus_class": "RiPP",
+                    "status": "ok",
+                    "metadata": {"engine": "ensemble", "ripp_hunter_method": "not_computed"},
+                }
+            ],
+            "metadata": {"bgc_map_skipped": True, "bgc_map_warnings": [], "chemical_structure_warnings_by_stage": {"ripp-hunter": 1}},
+        }
+    )
+    pipeline_runner._report_chemical_structure_status(jm, "j", report, Path("r.json"), Path("t.tsv"), Path("svg"))
+    assert _cards(jm.get_job("j"))["ripp"][:2] == (
+        "bypassed",
+        "No RiPP BGC with a region GenBank file reached the hunter; "
+        "1 warning(s) in metadata.chemical_structure_warnings (ripp-hunter 1)",
+    )
 
 
 def test_the_routing_card_says_the_routes_in_plain_words_and_names_the_routes_table(tmp_path):

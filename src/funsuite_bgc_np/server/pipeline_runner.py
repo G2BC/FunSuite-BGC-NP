@@ -1474,8 +1474,12 @@ def _report_chemical_structure_status(
             str(report_json),
         )
     else:
+        # T355: a RiPP BGC the route sent to the hunter without a region GenBank has a `ripp-hunter` warning; counted here too.
         job_manager.update_tool_status(
-            job_id, "ripp", "bypassed", "No RiPP BGC with a region GenBank file reached the hunter"
+            job_id,
+            "ripp",
+            "bypassed",
+            "No RiPP BGC with a region GenBank file reached the hunter" + _problems(ripp_problems),
         )
 
     _report_paras_status(job_manager, job_id, report, report_json)

@@ -4287,6 +4287,17 @@ class ChemicalStructurePredictor:
                         "ripp_hunter_method": RIPP_HUNTER_METHOD,
                         "machinery": hunt_res.get("machinery", []),
                     }
+            elif not kwargs.get("skip_ripp", False):
+                # T355: the route planned the hunter and it has no GenBank to read (it reads an antiSMASH region only). Said
+                # with the region lookup's own reason, never skipped in silence; `ripp_hunter_method` stays not_computed.
+                why = antismash_region_lookup(bgc, antismash_dir)[1] or "no GenBank file was found for it"
+                warnings.append(
+                    chemical_structure_warning(
+                        "ripp-hunter",
+                        f"RiPP precursor search not run, no antiSMASH region GenBank to read: {why}",
+                        bgc_id=bgc.consolidated_id,
+                    )
+                )
 
         metadata: dict[str, Any] = {}
         if plan.substrate_loci:
