@@ -10,7 +10,10 @@ missing data and Nextflow pulls missing images on first use and neither has an o
 download-only mode:
 
 - ``pipeline/``: ``git clone --depth 1 --branch 6.0.3.0`` of ebi-pf-team/interproscan6, refused unless
-  at :data:`INTERPROSCAN_COMMIT`; runs use it as a local script, so Nextflow never contacts GitHub;
+  at :data:`INTERPROSCAN_COMMIT`; runs use it as a local script, so Nextflow never contacts GitHub. Its
+  ``bin/treegrafter.py`` is then replaced by upstream's fix of it (commit 3c7942b, not in a release:
+  :data:`TREEGRAFTER_FIX_COMMIT`, sha256-pinned; card T343, board decision 42), the one file of the release
+  FunSuite changes;
 - ``data/``: the InterPro 110.0 archive (its ``databases.json`` names each member's data release, and
   its ``goterms*.json`` / ``pathways*.json`` are what ``--goterms`` / ``--pathways`` read) and one
   archive per member database, md5-checked against :data:`INTERPROSCAN_DATA_ARCHIVES` and the
@@ -22,7 +25,8 @@ download-only mode:
   licensed member (``docs/licensed_applications.md`` at 6.0.3.0), written only for a member whose
   copy the user installed (SignalP 6 fast, :mod:`funsuite_bgc_np.signalp6`, T293);
 - ``funsuite_install.json``: the applications, every archive (md5, sha256, size, unpacked size, setup
-  time), every image (digest, size, pull time), the licensed members and the container engine.
+  time), every image (digest, size, pull time), the licensed members, the container engine and the
+  TreeGrafter script put in place (``treegrafter_script``: its commit, URL, sha256 and the release's it replaced).
 
 **The member set (decisions 32, 39, 40 and 41).** The default set is every free member the release offers
 but TMbed (:data:`DEFAULT_APPLICATIONS`): the 18 database and sequence-feature members InterProScan runs by
@@ -37,7 +41,8 @@ T329: measured against DeepTMHMM2 on Af293 chromosome 6, its output is a near su
 1.4 to 1.5 times the run time, so DeepTMHMM2 is kept; ``docs/bgc_annotate.md`` §14.8) and InterPro-N
 (listed by the pipeline as licensed software, absent from its analyses table, image not published).
 
-**What a run checks** (:func:`check_interproscan`, nothing downloaded): the pipeline release; for each
+**What a run checks** (:func:`check_interproscan`, nothing downloaded): the pipeline release and, when
+PANTHER runs, upstream's fixed TreeGrafter script in it (card T343); for each
 application asked for, that ``funsuite setup`` installed it, its data directory as ``FIND_DATABASES``
 looks for it (``<dir>/<version>/<subdir>``) and its images present at the pinned digest in the
 recorded engine; that ``licensed.conf`` matches the licensed copies installed; and Nextflow >=
@@ -56,12 +61,15 @@ in ``funsuite-smips``: the env already holds Nextflow 26.04.3 and the Java 17 it
 one more environment for the same two packages. Measured in ``docs/bgc_mining.md`` section 2.1.2 (the genome-wide run
 of Af293 chromosome 6) and ``docs/bgc_annotate.md`` section 12 (the run of its BGC proteins).
 
-**PANTHER subfamilies (card T326).** The release's TreeGrafter step assigns none: its ``bin/treegrafter.py`` pads each
-query to the summed length of every sequence of the family's reference alignment, so EPA-ng refuses every query and the
-task still ends with exit status 0 (:data:`TREEGRAFTER_DEFECT`; upstream's fix, pull request #360, is in no release).
-FunSuite does not patch the pipeline: the pre-flight's health notes the defect when the install's script is that one
-(:func:`treegrafter_defect_note`), and every run records what TreeGrafter gave its PANTHER matches (``results.panther``,
-:class:`PantherSubfamilies`) and says so when it gave none. ``docs/bgc_mining.md`` section 2.1.2 has the diagnosis.
+**PANTHER subfamilies (cards T326, T343).** The release's TreeGrafter step assigns none: its ``bin/treegrafter.py``
+pads each query to the summed length of every sequence of the family's reference alignment, so EPA-ng refuses every
+query and the task still ends with exit status 0 (:data:`TREEGRAFTER_DEFECT`, card T326). Upstream's fix (commit 3c7942b,
+pull request #360) is in no release, so ``funsuite setup`` puts that one file in place of the release's (card T343, board
+decision 42: :func:`_install_treegrafter_fix`, downloaded once and refused unless at :data:`TREEGRAFTER_FIX_SHA256`), and
+the pre-flight of any run with PANTHER refuses every other script (:func:`treegrafter_script_problem`). Every run
+records the script it used (``tool_version.treegrafter_script_sha256`` / ``treegrafter_script_commit``) and what
+TreeGrafter gave its PANTHER matches (``results.panther``, :class:`PantherSubfamilies`), and says so when it gave none.
+``docs/bgc_mining.md`` section 2.1.2 has the diagnosis and the measurement.
 
 **Verified on the macOS/arm64 development host** with Docker Desktop (amd64 emulation), 2026-10-20:
 the installer, the pre-flight and a run of every installed member on proteins of NC_007199.1 with
@@ -677,8 +685,9 @@ def container_engine_remedy(engine: str) -> str:
 
 
 def _interproscan_files_problems(install_dir: str | Path) -> list[str]:
-    """The part of :func:`interproscan_install_problems` that needs no engine: the pipeline clone and
-    its data directories (the images live in the engine and cannot be checked without it)."""
+    """The part of :func:`interproscan_install_problems` that needs no engine: the pipeline clone (its release, and
+    upstream's fixed TreeGrafter script in it, card T343) and its data directories (the images live in the engine and
+    cannot be checked without it)."""
     install = Path(install_dir)
     if not (install / INTERPROSCAN_PIPELINE_DIR / "main.nf").is_file():
         return [f"{install / INTERPROSCAN_PIPELINE_DIR / 'main.nf'} missing"]
@@ -686,6 +695,8 @@ def _interproscan_files_problems(install_dir: str | Path) -> list[str]:
     version = interproscan_pipeline_version(install)
     if version != INTERPROSCAN_VERSION:
         problems.append(f"pipeline release {version}, not {INTERPROSCAN_VERSION}")
+    elif (treegrafter := treegrafter_script_problem(install)) is not None:
+        problems.append(treegrafter)
     versions, problem = _databases_versions(install)
     if versions is None:
         return [*problems, problem or ""]
@@ -900,6 +911,12 @@ def interproscan_install_problems(install_dir: str | Path, licensed: Mapping[str
     wrong = [image for image in interproscan_images(expected) if images.get(image) != INTERPROSCAN_IMAGE_DIGESTS[image]]
     if wrong:
         problems.append(f"{INTERPROSCAN_INSTALL_RECORD} lacks the pinned digest of {', '.join(wrong)}")
+    treegrafter = record.get("treegrafter_script")
+    if not isinstance(treegrafter, dict) or treegrafter.get("sha256") != TREEGRAFTER_FIX_SHA256:
+        problems.append(
+            f"{INTERPROSCAN_INSTALL_RECORD} does not record upstream's fixed TreeGrafter script (commit "
+            f"{TREEGRAFTER_FIX_COMMIT[:7]}, card T343)"
+        )
     problems += licensed_config_problems(install, present)
     return problems + interproscan_container_problems(install, expected)
 
@@ -1008,7 +1025,8 @@ def check_interproscan(
     """InterProScan pre-flight of a run of ``applications``, one problem list per item (all empty: ready).
 
     ``applications`` ``None`` is the full installed set (:func:`expected_applications`). Items:
-    ``interproscan_pipeline`` (the install of :func:`find_interproscan` holds the pinned release),
+    ``interproscan_pipeline`` (the install of :func:`find_interproscan` holds the pinned release and, when
+    ``applications`` hold PANTHER, upstream's fixed TreeGrafter script: :func:`treegrafter_script_problem`, card T343),
     ``interproscan_data`` and ``interproscan_containers`` (everything the pipeline would otherwise
     download for ``applications``: :func:`interproscan_data_problems`,
     :func:`interproscan_container_problems`), ``interproscan_licensed`` (:func:`licensed_config_problems`,
@@ -1040,6 +1058,8 @@ def check_interproscan(
             )
         licensed = licensed_member_settings()
         apps = expected_applications(licensed) if applications is None else list(applications)
+        if version == INTERPROSCAN_VERSION and panther_ran(apps) and (treegrafter := treegrafter_script_problem(install)):
+            checks["interproscan_pipeline"].append(treegrafter)
         checks["interproscan_data"] = interproscan_data_problems(install, apps)
         checks["interproscan_containers"] = interproscan_container_problems(install, apps)
         if applications is None or any((m := member(app)) is not None and m.licensed for app in apps):
@@ -1052,11 +1072,11 @@ def check_interproscan(
 
 def check_interproscan_health() -> dict[str, Any]:
     """Health record of ``interproscan`` (the ``check_tool_health`` shape, plus ``notes``: the licensed
-    members that are not installed, which never make it not ready, decision 39, and the install's TreeGrafter
-    script when it is the one that assigns no PANTHER subfamily, card T326; and ``applications``)."""
+    members that are not installed, which never make it not ready, decision 39; and ``applications``). The
+    release's TreeGrafter script, a note until card T343, is now a problem of ``interproscan_pipeline``:
+    ``funsuite setup`` installs upstream's fix in its place."""
     checks = check_interproscan()
     licensed = licensed_member_settings()
-    treegrafter = treegrafter_defect_note(find_interproscan())
     status: dict[str, Any] = {
         "name": "interproscan",
         "ready": True,
@@ -1066,7 +1086,7 @@ def check_interproscan_health() -> dict[str, Any]:
         "assets": {"interproscan_pipeline": not checks["interproscan_pipeline"]},
         "errors": [],
         "applications": expected_applications(licensed),
-        "notes": [*licensed_member_notes(licensed).values(), *([treegrafter] if treegrafter else [])],
+        "notes": list(licensed_member_notes(licensed).values()),
     }
     for key in ("interproscan_data", "interproscan_containers", "interproscan_licensed"):
         # evaluated only when an install was found; a reported problem always counts
@@ -1412,7 +1432,9 @@ def bootstrap_interproscan(reporter: PipelineReporter | None = None) -> Path | N
 
     Without a usable container engine nothing is downloaded, the routes that remain are reported and
     ``None`` is returned. A complete install of the same set is left untouched; a data directory or an
-    image already present is kept (and its record entry carried over).
+    image already present is kept (and its record entry carried over). An install made before card T343
+    gets upstream's fixed TreeGrafter script (:func:`_install_treegrafter_fix`, one 5 kB download besides the
+    ``versions.json`` every setup reads) and a new record; no archive or image is fetched again.
     """
     target = interproscan_dir()
     previous = interproscan_install_record(target) or {}
@@ -1433,6 +1455,7 @@ def bootstrap_interproscan(reporter: PipelineReporter | None = None) -> Path | N
 
     target.mkdir(parents=True, exist_ok=True)
     _install_interproscan_pipeline(target, reporter)
+    treegrafter = _install_treegrafter_fix(target, previous.get("treegrafter_script"), reporter)
     _check_interpro_data_release()
     data_dir = target / INTERPROSCAN_DATA_DIR
     data_dir.mkdir(exist_ok=True)
@@ -1487,6 +1510,7 @@ def bootstrap_interproscan(reporter: PipelineReporter | None = None) -> Path | N
         "data_archives": archives,
         "container_engine": engine,
         "images": images,
+        "treegrafter_script": treegrafter,
         "installed": datetime.now(UTC).isoformat(),
         "citation": INTERPROSCAN_CITATION,
     }
@@ -1499,7 +1523,8 @@ def bootstrap_interproscan(reporter: PipelineReporter | None = None) -> Path | N
     _announce(
         reporter,
         f"InterProScan {INTERPROSCAN_VERSION} installed in {target}: {len(applications)} members "
-        f"({', '.join(applications)}), data {size / 1e9:.1f} GB on disk, {len(images)} images in {engine}",
+        f"({', '.join(applications)}), data {size / 1e9:.1f} GB on disk, {len(images)} images in {engine}, "
+        f"TreeGrafter script of upstream's fix (commit {TREEGRAFTER_FIX_COMMIT[:7]}, card T343)",
     )
     return target
 
@@ -1715,25 +1740,43 @@ def tsv_summary(tsv_file: str | Path) -> dict[str, Any]:
 
 
 # ==============================================================================
-# PANTHER subfamilies: what TreeGrafter assigned (card T326)
+# PANTHER subfamilies: what TreeGrafter assigned (card T326), with upstream's fixed script (card T343)
 # ==============================================================================
 
 #: The script of the pipeline's ``RUN_TREEGRAFTER`` process (``modules/panther/main.nf``:
-#: ``treegrafter.py --threads N panther.json Tree_MSF > epang.tsv`` in ``interpro/panther:1.0``), under the pipeline dir.
+#: ``treegrafter.py --threads N panther.json Tree_MSF > epang.tsv`` in ``interpro/panther:1.0``, run by name from the
+#: pipeline's own ``bin/``, Nextflow's project ``bin/`` directory), under the pipeline dir.
 TREEGRAFTER_SCRIPT = "bin/treegrafter.py"
 #: sha256 of ``bin/treegrafter.py`` as the releases 6.0.1 to 6.0.3.0 ship it (the file at each tag, read 2026-10-21;
 #: it came with upstream's commit fb37a01 "Consolidate PANTHER", 2026-04-10). It pads each query to the summed length of
 #: every sequence of the family's reference alignment (``Tree_MSF/<family>.AN.fasta``, lines 45-49) instead of the
 #: alignment's width, so EPA-ng refuses every query and the script prints no placement (card T326).
 TREEGRAFTER_DEFECT_SHA256 = "bf30c68aa8782d427a827b73838452f896905136b0dd3f5db61e5bc988dbefe6"
-#: Why a run with that script assigns no PANTHER subfamily, said by the pre-flight and by every run that used it.
+#: Upstream's fix of that script, which ``funsuite setup`` puts in its place (card T343, board decision 42): the file
+#: ``bin/treegrafter.py`` of commit 3c7942b of ebi-pf-team/interproscan6 ("Fix panther alignment width", 2026-09-28, the
+#: only file the commit changes), on the branch ``fix-panther-align`` of pull request #360 ("Fix panther align", open,
+#: held by upstream for the PANTHER 20.0 release; its head, 67ba715 on 2026-10-05, carries the same file byte for byte;
+#: read 2026-10-21). Against the release's file it changes one thing: the expected query length is the width of the
+#: alignment's first sequence (``get_alignment_width``), not the sum of every sequence. No release carries it. The
+#: pipeline is Apache-2.0 (the repository's ``LICENSE``; the file has no header of its own): FunSuite ships no copy of
+#: it, setup downloads it for the user (``NOTICE``, ``docs/third_party_licenses.md``).
+TREEGRAFTER_FIX_COMMIT = "3c7942bd927886987d52f1dec06bf46a03521366"
+TREEGRAFTER_FIX_URL = (
+    f"https://raw.githubusercontent.com/ebi-pf-team/interproscan6/{TREEGRAFTER_FIX_COMMIT}/{TREEGRAFTER_SCRIPT}"
+)
+TREEGRAFTER_FIX_PULL_REQUEST = "https://github.com/ebi-pf-team/interproscan6/pull/360"
+TREEGRAFTER_FIX_SHA256 = "660ae901220d8430deec3830175960af2743276f88344bc2ccf5ab6a06fb2e1a"
+TREEGRAFTER_FIX_BYTES = 4815
+TREEGRAFTER_FIX_LICENSE = "Apache-2.0"
+#: Why a run with the release's script assigns no PANTHER subfamily (card T326): the ``known_cause`` of a run made with
+#: it (a run made before card T343; the pre-flight now refuses that script).
 TREEGRAFTER_DEFECT = (
     f"InterProScan {INTERPROSCAN_VERSION}'s TreeGrafter step assigns no PANTHER subfamily: its {TREEGRAFTER_SCRIPT} pads "
     "each query to the summed length of every sequence of the family's reference alignment (Tree_MSF/<family>.AN.fasta) "
     "instead of the alignment's width, so EPA-ng refuses every query ('The reference and query alignment files do not "
-    "seem to have the same alignment width!') and the task still ends with exit status 0. Upstream's fix (commit 3c7942b "
-    "of ebi-pf-team/interproscan6, pull request #360) is in no release yet; until one carries it, every PANTHER match is "
-    "reported with its family only (card T326)."
+    "seem to have the same alignment width!') and the task still ends with exit status 0 (card T326). Upstream's fix "
+    "(commit 3c7942b of ebi-pf-team/interproscan6, pull request #360) is in no release; 'funsuite setup --tools "
+    "interproscan' installs it in place of the release's script (card T343)."
 )
 #: A PANTHER subfamily accession, the ``model-ac`` InterProScan writes for a match TreeGrafter gave one.
 PANTHER_SUBFAMILY = re.compile(r"PTHR\d+:SF\d+")
@@ -1749,12 +1792,118 @@ def treegrafter_script_sha256(install_dir: str | Path | None) -> str | None:
         return None
 
 
-def treegrafter_defect_note(install_dir: str | Path | None) -> str | None:
-    """The pre-flight's note when the install's TreeGrafter script is the one that places nothing
-    (:data:`TREEGRAFTER_DEFECT_SHA256`): never a failure, the PANTHER families are still searched and reported."""
-    if treegrafter_script_sha256(install_dir) != TREEGRAFTER_DEFECT_SHA256:
+def treegrafter_script_commit(sha256: str | None) -> str | None:
+    """The upstream commit a TreeGrafter script of that sha256 comes from: :data:`TREEGRAFTER_FIX_COMMIT` for upstream's
+    fix, :data:`INTERPROSCAN_COMMIT` for the release's own script, ``None`` for any other (or none)."""
+    if sha256 == TREEGRAFTER_FIX_SHA256:
+        return TREEGRAFTER_FIX_COMMIT
+    if sha256 == TREEGRAFTER_DEFECT_SHA256:
+        return INTERPROSCAN_COMMIT
+    return None
+
+
+def treegrafter_script_problem(install_dir: str | Path) -> str | None:
+    """Why the install's TreeGrafter script is not upstream's fix (:data:`TREEGRAFTER_FIX_SHA256`) that ``funsuite setup``
+    installs (card T343), or ``None``. A run with PANTHER refuses any other script (:func:`check_interproscan`): with
+    the release's, TreeGrafter places nothing (:data:`TREEGRAFTER_DEFECT`), and an unknown one is not the pinned code."""
+    script = Path(install_dir) / INTERPROSCAN_PIPELINE_DIR / TREEGRAFTER_SCRIPT
+    digest = treegrafter_script_sha256(install_dir)
+    if digest == TREEGRAFTER_FIX_SHA256:
         return None
-    return f"PANTHER: {TREEGRAFTER_DEFECT}"
+    if digest is None:
+        found = "is missing or unreadable"
+    elif digest == TREEGRAFTER_DEFECT_SHA256:
+        found = (
+            f"is still the release's own (sha256 {digest}), with which TreeGrafter assigns no PANTHER subfamily "
+            "(card T326)"
+        )
+    else:
+        found = f"has sha256 {digest}: it is neither upstream's fix nor the release's script, so it was changed by hand"
+    return (
+        f"PANTHER's TreeGrafter script {script} {found}. FunSuite runs PANTHER only with upstream's fix of it (commit "
+        f"{TREEGRAFTER_FIX_COMMIT[:7]} of ebi-pf-team/interproscan6, pull request #360, sha256 {TREEGRAFTER_FIX_SHA256}), "
+        "which 'funsuite setup --tools interproscan' installs in its place (card T343); nothing is downloaded at run "
+        "time. Run 'funsuite setup --tools interproscan'."
+    )
+
+
+def _download_treegrafter_fix(target: Path) -> None:
+    """Fetch :data:`TREEGRAFTER_FIX_URL` into ``target`` and refuse any size or sha256 but the pinned ones (the file
+    is deleted then). ``target`` is a temporary name beside the release's script; the caller moves it into place."""
+    manual = (
+        f"Download {TREEGRAFTER_FIX_URL} (sha256 {TREEGRAFTER_FIX_SHA256}) by hand to {target.with_name('treegrafter.py')} "
+        "and rerun 'funsuite setup --tools interproscan'."
+    )
+    digest = hashlib.sha256()
+    data = b""
+    try:
+        request = urllib.request.Request(TREEGRAFTER_FIX_URL, headers={"User-Agent": "FunSuite-BGC-NP"})
+        with urllib.request.urlopen(request, timeout=60) as response, target.open("wb") as out:
+            # one byte past the pin is enough to refuse a file that is not the pinned one
+            while len(data) <= TREEGRAFTER_FIX_BYTES and (block := response.read(TREEGRAFTER_FIX_BYTES + 1 - len(data))):
+                data += block
+            digest.update(data)
+            out.write(data)
+    except OSError as exc:
+        target.unlink(missing_ok=True)
+        raise RuntimeError(f"Failed to download {TREEGRAFTER_FIX_URL}: {exc}. {manual}") from exc
+    if len(data) != TREEGRAFTER_FIX_BYTES or digest.hexdigest() != TREEGRAFTER_FIX_SHA256:
+        target.unlink(missing_ok=True)
+        raise RuntimeError(
+            f"{TREEGRAFTER_FIX_URL} answered {len(data)}{'+' if len(data) > TREEGRAFTER_FIX_BYTES else ''} bytes with "
+            f"sha256 {digest.hexdigest()}, not the pinned {TREEGRAFTER_FIX_BYTES} bytes and {TREEGRAFTER_FIX_SHA256}; "
+            f"the download was deleted and the release's script kept. {manual}"
+        )
+
+
+def _install_treegrafter_fix(
+    install_dir: Path, previous: Any = None, reporter: PipelineReporter | None = None
+) -> dict[str, Any]:
+    """Put upstream's fixed TreeGrafter script (:data:`TREEGRAFTER_FIX_URL`) in place of the release's in the clone of
+    ``install_dir`` (card T343, board decision 42) and return its ``treegrafter_script`` record entry.
+
+    The release's script (:data:`TREEGRAFTER_DEFECT_SHA256`) is replaced by the downloaded file, refused unless at
+    :data:`TREEGRAFTER_FIX_SHA256`, written beside it and moved into place, with the release script's mode (Nextflow runs
+    it by name from ``bin/``). A script that is already the fix is kept (``previous``, the entry an earlier setup
+    recorded, is carried over). Any other script is refused: the clone was changed by hand, nothing is replaced.
+    """
+    script = install_dir / INTERPROSCAN_PIPELINE_DIR / TREEGRAFTER_SCRIPT
+    entry: dict[str, Any] = {
+        "script": f"{INTERPROSCAN_PIPELINE_DIR}/{TREEGRAFTER_SCRIPT}",
+        "source": "upstream's fix, in no release (card T343, board decision 42)",
+        "commit": TREEGRAFTER_FIX_COMMIT,
+        "url": TREEGRAFTER_FIX_URL,
+        "pull_request": TREEGRAFTER_FIX_PULL_REQUEST,
+        "license": TREEGRAFTER_FIX_LICENSE,
+        "sha256": TREEGRAFTER_FIX_SHA256,
+        "bytes": TREEGRAFTER_FIX_BYTES,
+        "replaced_sha256": TREEGRAFTER_DEFECT_SHA256,
+        "installed": None,
+    }
+    current = treegrafter_script_sha256(install_dir)
+    if current == TREEGRAFTER_FIX_SHA256:
+        _announce(reporter, f"Keeping upstream's fixed TreeGrafter script {script} (commit {TREEGRAFTER_FIX_COMMIT[:7]})")
+        kept = previous.get("installed") if isinstance(previous, dict) and previous.get("sha256") == current else None
+        return {**entry, "installed": kept}
+    if current != TREEGRAFTER_DEFECT_SHA256:
+        found = f"has sha256 {current}" if current else "is missing or unreadable"
+        raise RuntimeError(
+            f"{script} {found}: neither the release's TreeGrafter script ({TREEGRAFTER_DEFECT_SHA256}) nor upstream's "
+            f"fix ({TREEGRAFTER_FIX_SHA256}), so the clone was changed. Nothing was replaced; remove "
+            f"{install_dir / INTERPROSCAN_PIPELINE_DIR} and rerun 'funsuite setup --tools interproscan'."
+        )
+    _announce(
+        reporter,
+        f"Replacing the release's {TREEGRAFTER_SCRIPT}, which assigns no PANTHER subfamily (card T326), with upstream's "
+        f"fix (commit {TREEGRAFTER_FIX_COMMIT[:7]}, pull request #360; card T343) from {TREEGRAFTER_FIX_URL}",
+    )
+    part = script.with_name(f".{script.name}.part")
+    _download_treegrafter_fix(part)
+    part.chmod(script.stat().st_mode & 0o7777)
+    os.replace(part, script)
+    if treegrafter_script_sha256(install_dir) != TREEGRAFTER_FIX_SHA256:
+        raise RuntimeError(f"{script} is not upstream's fix after it was put in place; rerun 'funsuite setup --tools interproscan'.")
+    return {**entry, "installed": datetime.now(UTC).isoformat()}
 
 
 @dataclass
@@ -1927,11 +2076,18 @@ def is_interproscan_run_complete(
     run_dir: str | Path, parameters: Mapping[str, Any] | None = None, proteome_digest: str | None = None
 ) -> bool:
     """True when ``run_dir`` holds a finished run with ``parameters`` (the CPU counts aside) on the proteome
-    ``proteome_digest``, its TSV and JSON still there."""
+    ``proteome_digest``, its TSV and JSON still there. A run of PANTHER must also have used the install's TreeGrafter
+    script (card T343: a run made before ``funsuite setup`` put upstream's fix in place has no subfamily)."""
     if interproscan_run_problems(run_dir, proteome_digest=proteome_digest):
         return False
     manifest = load_interproscan_run(run_dir) or {}
-    return parameters is None or _same_run_parameters(manifest.get("parameters"), parameters)
+    if parameters is None:
+        return True
+    if panther_ran(parameters.get("applications") or []):
+        used = (manifest.get("tool_version") or {}).get("treegrafter_script_sha256")
+        if used != treegrafter_script_sha256(find_interproscan()):
+            return False
+    return _same_run_parameters(manifest.get("parameters"), parameters)
 
 
 def prepare_interproscan(
@@ -2054,8 +2210,10 @@ def run_interproscan_on_proteins(
             "container_engine": engine,
             "images": {image: INTERPROSCAN_IMAGE_DIGESTS.get(image) for image in images},
             "nextflow": nextflow_version(nextflow),
-            # The TreeGrafter script the run used (card T326: 6.0.3.0's assigns no PANTHER subfamily).
-            "treegrafter_script_sha256": treegrafter_script_sha256(install),
+            # The TreeGrafter script the run used (card T326: 6.0.3.0's assigns no PANTHER subfamily) and the upstream
+            # commit it comes from (card T343: setup installs upstream's fix, 3c7942b; None for an unknown script).
+            "treegrafter_script_sha256": (treegrafter_sha256 := treegrafter_script_sha256(install)),
+            "treegrafter_script_commit": treegrafter_script_commit(treegrafter_sha256),
         },
         "sample": sample,
         "input": input_label,
@@ -2208,7 +2366,7 @@ def run_interproscan(
 
     Writes ``<output_dir>/<sample>/interproscan/`` (:func:`run_interproscan_on_proteins`; the proteome is the genome's,
     see :data:`RUN_IDENTIFIERS`). A directory is reused when its record shows a finished run with the same members and
-    options on the same proteome. ``timeout_min`` (default ``TOOL_TIMEOUTS_MIN["interproscan"]``) bounds the run.
+    options on the same proteome and, with PANTHER, the install's TreeGrafter script (card T343). ``timeout_min`` (default ``TOOL_TIMEOUTS_MIN["interproscan"]``) bounds the run.
     """
     from .cassis import read_smips_proteins  # the one proteome reader (SMIPS's)
 

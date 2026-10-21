@@ -609,7 +609,7 @@ predictions of one property (a gene role, a product class) are separate votes, n
 | Resistance, antiSMASH genefunctions Resfams | FunARTS (T288, opt-in) | P6 |
 | NRPS/PKS active sites, antiSMASH `--asf` | T277 integrity | T277 does not check what `--asf` checks (no rule is written on an NRPS or PKS domain family but the thioester reductase (R) domain, PF07993, which `--asf` does not check and the user's decision 43 gave a rule, T365; a test keeps it so) |
 | P450 active-site cysteine, antiSMASH `--asf` (its `p450` check, on the P450s of its regions only) | T277 `p450_heme_thiolate` | one fact, counted once (P14): the same residue; T277 checks every P450 domain of the InterProScan run. Measured on NC_007199.1 (§16.8): `--asf` says "active site cysteine inconclusive" for AFUA_6G08460, T277 finds its heme cysteine |
-| PANTHER family of a P450, InterProScan (T268: the `domain` row of the PANTHER match) | `cyp_clade` (T278) | one fact, counted once (P14): `cyp_clade` repeats the PANTHER match of a P450 candidate (same accession, same location; the subfamily once TreeGrafter assigns one) so the P450's grouping is read in one place (§22.2) |
+| PANTHER family of a P450, InterProScan (T268: the `domain` row of the PANTHER match) | `cyp_clade` (T278) | one fact, counted once (P14): `cyp_clade` repeats the PANTHER match of a P450 candidate (same accession, same location; the subfamily when TreeGrafter assigns one, which it does since T343) so the P450's grouping is read in one place (§22.2) |
 | CYP51/CYP61 KEGG ortholog (T271 `kegg_ko`) and characterized CYP51/CYP61 references (T270 `ref_hit`) | `cyp_housekeeping` (T278) | the class row is made from those rows and names each by its evidence id (`supports`): one fact, counted once (P14); the class is evidence for P4 and P6, never a role by itself (§22.4) |
 | Gene kind, antiSMASH (rule-based, antiSMASH regions only) | CoreFinder gene role (T269) | independent votes (P10, P13); ML ≤ E4 |
 | Product class, consolidation `consensus_class` | CoreFinder product class (T269) | votes recorded; never change the consolidated BGC (BGC-MAC stays in Chemical Classification) |
@@ -646,7 +646,7 @@ report). Each annotator is wired on the three paths (CLI, Snakemake adapter +
 | `localization` | T275 | signal peptide and topology from the InterProScan run (SignalP 6 fast, DeepTMHMM2, Phobius), plus PTS1/PTS2 rules, plus DeepLoc 2.1 (Fast) when the user's licensed copy is installed |
 | `transcription_factors` | T276 | TF calls from the PI's domain list |
 | `catalytic_integrity` | T277 | catalytic-site and integrity checks on HMM alignments: 12 cited residue rules on `hmmalign` alignments of the Pfam domains of `interproscan_ingest`'s run, one integrity label per domain (§16; setup tool `catalytic_integrity`: the rules' Pfam models from the InterProScan install) |
-| `p450` | T278 | the P450s of `interproscan_ingest`'s run: their PANTHER family (and subfamily, once InterProScan's TreeGrafter assigns one), project groups by MMseqs2 at 40 % and 55 % identity with stable ids, the CYP51/CYP61 housekeeping classes and the secondary-metabolism side of the split from the rows of `reference_homology` and `eggnog_mapper`, P450-reductase fusions (§22; setup tool `mmseqs2`) |
+| `p450` | T278 | the P450s of `interproscan_ingest`'s run: their PANTHER family (and subfamily, when InterProScan's TreeGrafter assigns one: since T343 setup installs upstream's fixed script), project groups by MMseqs2 at 40 % and 55 % identity with stable ids, the CYP51/CYP61 housekeeping classes and the secondary-metabolism side of the split from the rows of `reference_homology` and `eggnog_mapper`, P450-reductase fusions (§22; setup tool `mmseqs2`) |
 | `annotation_reconcile` | T279 | §6, §23: one role, level and summary per gene and per BGC, from the rows of the annotators that finished; it runs last in every run, is never listed in `--annotators` / `tools.bgc_annotate`, runs no tool and records its own tool run |
 
 **Licensed tools** (decisions 39 and 40): SignalP 6 (fast) and DeepLoc 2.1 are installed only from the user's own copies
@@ -689,7 +689,7 @@ also adds the tool to `docs/third_party_licenses.md` and `NOTICE`. Tools already
 | Tool / data | Card | Applicability on fungi | Licence |
 |---|---|---|---|
 | antiSMASH 8.0.4 (`--taxon fungi`) | T267 | rule detections, Pfam/TIGRFAM, GO, CASSIS motifs: primary/secondary; NRPS/PKS specificity, KR stereochemistry, T2PKS, RRE, Resfams, smCOG: capped (E4); TTA codons: capped (E5, never a role); TFBS (all 50 PWMs bacterial): read and not ingested (T370). Since T379 (decision 43) the default profile `full` runs neither `--tfbs` nor `--rre` nor `--cb-subclusters`, whose models or data are bacterial only (`docs/bgc_mining.md`), so their output is read only from an antiSMASH run made before. Measured by T267 on two 13-toggle runs of A. fumigatus Af293 (chromosomes 5 and 6): the RiPP modules (lanthi-, lasso-, sacti-, thiopeptides), RRE, T2PKS, TTA (antiSMASH skips it below a GC content of 0.65; Af293 is 0.49) and the halogenase, MITE and extra-profile gene functions emit nothing; every other module does (§11) | AGPL-3.0 (verified) |
-| InterProScan 6 and its members | T268, T275 | taxon-agnostic models: primary; SignalP 6 in its eukaryotic mode, DeepTMHMM2, Phobius: secondary (localization: E3 hints, never a role, §5). T255 pins and installs 6.0.3.0, released upstream on 2026-10-15 (decision 39); T268 ingests its run (§12) | InterProScan Apache-2.0 (verified); member licences per decision 32. SignalP 6.0: DTU Health Tech academic licence (verified: the licence file of the user's package, read 2026-10-19), installed only from the user's own copy (decision 40, T293) and never redistributed; DeepTMHMM2: "The downloadable version is free for academic use. Please inquire for commercial licensing." (README of `fteufel/DeepTMHMM2`; no LICENSE file, GitHub API `license: null`; its pyproject classifier says MIT; verified 2026-10-19), run from InterProScan's own image; Phobius run only when installed (decision 39). All three are flagged for the AGPL review (decision 13). TMbed (Apache-2.0, GitHub API `spdx_id`, read 2026-10-20) is not run (decision 41, card T329, §14.8) |
+| InterProScan 6 and its members | T268, T275 | taxon-agnostic models: primary; SignalP 6 in its eukaryotic mode, DeepTMHMM2, Phobius: secondary (localization: E3 hints, never a role, §5). T255 pins and installs 6.0.3.0, released upstream on 2026-10-15 (decision 39), with upstream's fixed `bin/treegrafter.py` in place of the release's since T343 (decision 42, §12.6); T268 ingests its run (§12) | InterProScan Apache-2.0 (verified), the fixed `bin/treegrafter.py` of commit `3c7942b` too (the same repository's `LICENSE`, downloaded at setup, never shipped: `docs/third_party_licenses.md` §3.4.1); member licences per decision 32. SignalP 6.0: DTU Health Tech academic licence (verified: the licence file of the user's package, read 2026-10-19), installed only from the user's own copy (decision 40, T293) and never redistributed; DeepTMHMM2: "The downloadable version is free for academic use. Please inquire for commercial licensing." (README of `fteufel/DeepTMHMM2`; no LICENSE file, GitHub API `license: null`; its pyproject classifier says MIT; verified 2026-10-19), run from InterProScan's own image; Phobius run only when installed (decision 39). All three are flagged for the AGPL review (decision 13). TMbed (Apache-2.0, GitHub API `spdx_id`, read 2026-10-20) is not run (decision 41, card T329, §14.8) |
 | DeepLoc 2.1 (Fast model, ESM-1b) | T275 (install T293) | secondary: a eukaryotic localization predictor, localization evidence only (a hint, never a role, §5); its Fast model reads at most 1022 residues (the first and last 511 of a longer protein). Fungal cells have no plastid: a "Plastid" call and the chloroplast and thylakoid transit-peptide signals are kept as DeepLoc wrote them, marked not applicable on fungi and hinted E5 (§14) | DTU Health Tech academic licence (verified: the licence file of the user's package, read 2026-10-19): use and copies for internal research at one site, no redistribution, no modification; installed only from the user's own copy (decision 40) and never redistributed; flagged for the AGPL review (decision 13). The ESM-1b weights it reads come from fair-esm (`facebookresearch/esm`, MIT), downloaded at setup |
 | SMIPS anchors | T268 | primary (made for fungal NRPS/PKS anchors) | as `docs/third_party_licenses.md` records |
 | CoreFinder, BiG-SCAPE, FunBGCeX, starfish (`find` + `classify`), and the core genes f-BGM, icsbgc and FunBGCeX name | T269, T327 | CoreFinder: ML, capped at E4 (P3); BiG-SCAPE families, FunBGCeX similar BGC: BGC context; starfish: the captain gene only (decision 36); f-BGM's core enzymes: its core-enzyme model, ML, E4; icsbgc's PF05141 anchors: a profile HMM, E3; FunBGCeX's core calls: its own fungal core-enzyme profiles and domain rules, E3, a `RiPP PP` precursor (a signal-peptide model and a repeat search) E4 (§13) | as `docs/third_party_licenses.md` records |
@@ -703,7 +703,7 @@ also adds the tool to `docs/third_party_licenses.md` and `NOTICE`. Tools already
 | PI's TF domain list (Shelest 2017, Front. Genet. 8:53, PMID 28523015, 80 InterPro entries; MycoCosm, 109 Pfam families; 189 accessions: 86 `dbd`, 55 `coregulator`, 48 `conditional`) | T276 | primary for `dbd` (E3); `coregulator` / `conditional` capped (E4, P12); a `bacterial_type` DBD hit inside a BGC is flagged for HGT or contamination review (§15) | project data from the PI (the workbook, kept in `resources/tf/`); Shelest 2017 is CC BY (verified by T276: Europe PMC's licence of PMC5415576 and the article's statement; 79 of the 80 InterPro entries are its Table 1, IPR012340 is not and its source is not verified, `docs/tf_list_validation.md`); the MycoCosm names are Pfam's own descriptions (Pfam CC0); the MycoCosm page itself was not reached (login) |
 | Known regulators (UniProtKB/Swiss-Prot entries of the pack's 13 seed names, pinned by entry version and sequence key) | T276 | sequence similarity (DIAMOND): `tf_known_ortholog` E3, never E2 (P12) | UniProtKB CC BY 4.0 (verified: the `LICENSE` of the UniProt FTP site); only accessions, versions and sequence keys are committed, `funsuite setup --tools tf_known_regulators` downloads the sequences |
 | catalytic-site rules | T277 | `funsuite-heuristic:catalytic-site-check` / `enzyme-integrity` on HMMER `hmmalign` alignments (pyhmmer) to Pfam 38.2 models; every residue cited per rule (M-CSA, UniProtKB features with their evidence, papers by PubMed id; §16.1). Why it exists, read by T277 (2026-10-20): the EnzymARC benchmark (Sartori, Guimarães and de Almeida Machado, bioRxiv 2026, doi:10.64898/2026.08.21.746242, its abstract via Europe PMC PPR1303247) built decoys by "structure-guided, systematic disruption of active sites" and found that "Both DIAMOND and CLEAN exhibited false positive rates exceeding 90% for low-perturbation decoys, confidently assigning the original EC numbers despite the destruction of the catalytic machinery" | the rules: FunSuite (AGPL-3.0); the models: Pfam CC0 1.0 (copied from the InterProScan install at setup); the references: UniProtKB CC BY 4.0 (identity in the rules, sequences only in the tests' fixture, `NOTICE`); M-CSA cited by entry id (its About page states no licence; only ids and residue names are copied) |
-| P450 grouping (PANTHER families, and subfamilies when assigned, of the InterProScan run; MMseqs2 project groups; housekeeping CYP51/ERG11, CYP61/ERG5; P450–reductase fusion) | T278 | clades are groupings, not functions (P1); no CYP names, no reaction claims. **InterProScan 6.0.3.0 assigns no PANTHER subfamily** (card T326: upstream's `bin/treegrafter.py` pads each query to the summed length of the family's whole reference alignment, so EPA-ng refuses every query; upstream's fix, pull request #360, is in no release; `docs/bgc_mining.md` §2.1.2): until a release carries it the run gives PANTHER **families** only, and every run says so (§12.5, §22.2). Project groups group one sample's P450s and inform no role (E5, §22.3). The housekeeping classes come from KEGG orthologs found by name and characterized Swiss-Prot references at P1's P450 identity; a CYP51 copy a cluster carries as its self-resistance target is told apart only by being closer to such a reference (§22.4) | PANTHER as decision 32 records. MMseqs2 18-8cc5c: MIT (verified: `LICENSE.md` of the tag and the GitHub API, read 2026-10-21), installed by `funsuite setup --tools mmseqs2` from bioconda, never redistributed. `resources/p450/housekeeping.yaml`: UniProtKB accessions and versions only (CC BY 4.0), PubMed ids, and KEGG's ortholog ids and definitions as its REST API answered (Kanehisa Laboratories; whether KEGG's terms allow committing them is the question T279 carries for its KO list, P4) |
+| P450 grouping (PANTHER families, and subfamilies when assigned, of the InterProScan run; MMseqs2 project groups; housekeeping CYP51/ERG11, CYP61/ERG5; P450–reductase fusion) | T278 | clades are groupings, not functions (P1); no CYP names, no reaction claims. **InterProScan 6.0.3.0's own `bin/treegrafter.py` assigns no PANTHER subfamily** (card T326: it pads each query to the summed length of the family's whole reference alignment, so EPA-ng refuses every query); upstream's fix (pull request #360) is in no release, so since card T343 (decision 42) `funsuite setup` puts the fixed file in its place and the pre-flight refuses any other (`docs/bgc_mining.md` §2.1.2, §12.6): the run gives PANTHER subfamilies where TreeGrafter places a match, and every run says what it gave (§12.5, §22.2). Project groups group one sample's P450s and inform no role (E5, §22.3). The housekeeping classes come from KEGG orthologs found by name and characterized Swiss-Prot references at P1's P450 identity; a CYP51 copy a cluster carries as its self-resistance target is told apart only by being closer to such a reference (§22.4) | PANTHER as decision 32 records. MMseqs2 18-8cc5c: MIT (verified: `LICENSE.md` of the tag and the GitHub API, read 2026-10-21), installed by `funsuite setup --tools mmseqs2` from bioconda, never redistributed. `resources/p450/housekeeping.yaml`: UniProtKB accessions and versions only (CC BY 4.0), PubMed ids, and KEGG's ortholog ids and definitions as its REST API answered (Kanehisa Laboratories; whether KEGG's terms allow committing them is the question T279 carries for its KO list, P4) |
 | opt-in tools T283–T291 | each card | measured by each card before it is wired | *unverified*, each card |
 
 ## 10. Benchmark data (T264)
@@ -989,52 +989,71 @@ its run is the one `localization` (§14) and `transcription_factors` (§15) read
    scope's `results.panther`: `ran`, `matches`, `sequences`, `placed_by_treegrafter` (an `ancestralNode` written),
    `with_subfamily` (a `model-ac` `PTHR<n>:SF<n>`), `distinct_subfamilies`, `status` (`assigned`, `none_placed`,
    `no_subfamily`, `no_match`, `not_run`), `statement` and `known_cause`, the diagnosis of `docs/bgc_mining.md` §2.1.2 when
-   the run's TreeGrafter script is InterProScan 6.0.3.0's, whose sha256 a chunk run since T326 records; a run that placed no
-   match also writes the statement, with that cause, as a note (`bgc_annotate_warnings`), so a reader of subfamilies (T278)
-   is never left to infer it from qualifiers that are absent), read from the run of the scope, so a cached run says the
-   same. A member the table does not know (a later release's) is ingested as `domain` rows at E3 with a warning.
+   the run's TreeGrafter script is InterProScan 6.0.3.0's own, whose sha256 a chunk run since T326 records (and since T343
+   its upstream commit, `treegrafter_script_commit`: the fix's `3c7942b…` for every chunk run since, so the cause is named
+   only for a chunk made before); a run that placed no match also writes the statement, with that cause, as a note
+   (`bgc_annotate_warnings`), so a reader of subfamilies (T278) is never left to infer it from qualifiers that are absent),
+   read from the run of the scope, so a cached run says the same. A member the table does not know (a later release's) is
+   ingested as `domain` rows at E3 with a warning.
 6. **Cache.** The cache key holds the tool run: the install (InterProScan's release and commit, InterPro and every
-   member's data release, the image digests, the licensed members and their modes), the members asked for, GO terms and
-   pathways, the SMIPS clone's commit and the FunSuite version (which runs the two tools: the command, the run's
-   configuration, SMIPS's input). The **reading key** (card T333, decision 42, §2.1) holds what decides only how a
-   chunk's runs are read (`interproscan_ingest.reading_parameters`): this module's reading version (`ingest_version`),
-   the architecture rule, the pathway rule and its fungal species codes (card T325) and the vocabulary's version (the
-   evidence class of each row). So a re-run with nothing changed runs no InterProScan task and no `smips.pl`, rebuilds
-   `bgc_annotate/interproscan/` from the chunks' raw files (the same bytes) and writes the same tables; a new release,
-   member data or SMIPS commit runs InterProScan again on every protein; a scope that gained proteins runs it on the new
-   ones alone; and a new reading **re-reads** every chunk's kept files (`InterProScanIngest.reread`: the chunk's record,
-   `interproscan.json`, `proteins.fasta` and `smips/`, by the code `annotate` reads a fresh run with), so its rows are
-   the ones a run of InterProScan would give and no InterProScan task or `smips.pl` runs (a chunk whose raw files are
-   gone runs again). **The E-values of PIRSF and PIRSR depend on the
-   number of proteins in the chunk** (and CATH-Gene3D's resolution near its threshold on the proteins searched with it),
-   so a protein keeps those of the chunk it was first run in: two chunks of one run (a scope of more than 1,000
-   proteins), and the run of a scope and the proteins a later run adds, are searches of different sizes, and neither is a
-   genome-wide run of the same release nor the EBI's precalculated matches (measured in item 8). Decision 42 (card
-   T332, option A) keeps the rows as InterProScan writes them and records the size: every PIRSF and PIRSR row carries its
-   chunk's `search_proteins` (item 1), so a reader can rescale or discount its E-values; no reconciliation rule reads an
-   E-value (§6), and T282 (thresholds and calibration) is where a rule that read them would have to account for it.
-   CATH-Gene3D's rows carry no size: InterProScan searches it with a fixed database size (`-Z 65245`), in sub-batches of
-   at most 500 sequences (`params.subBatchSize`), so the chunk's count is not the size of its search. Until card T333
-   the key was one key for the run and its reading: T325 changed the reading (version 3) and a tree annotated before it
-   ran InterProScan once more on every protein (82 min on Af293 chromosome 6's 177 BGC proteins, item 8). **T332 changed
-   it again (version 4):** a chunk made before it, whose PIRSF and PIRSR rows have no `search_proteins`, is never
-   served, so no row is read without its size; since T333 such a chunk is re-read, not run again, and the size is read
-   from its kept files (the chunk's `proteins.fasta`). A cache written before T333 (one key) is re-read too when its
-   manifest shows that its tool run is this one (§2.1), its chunk moving to the chunk id of the tool run's key, so a
-   tree annotated by `main` before T332 (ingest version 3) costs a re-reading, measured in item 8 (7 s on those 177
-   proteins). Card T329 took TMbed out of the
+   member's data release, the image digests, PANTHER's TreeGrafter script (card T343, below), the licensed members and
+   their modes), the members asked for, GO terms and pathways, the SMIPS clone's commit and the FunSuite version (which
+   runs the two tools: the command, the run's configuration, SMIPS's input). The **reading key** (card T333, decision 42,
+   §2.1) holds what decides only how a chunk's runs are read (`interproscan_ingest.reading_parameters`): this module's
+   reading version (`ingest_version`), the architecture rule, the pathway rule and its fungal species codes (card T325)
+   and the vocabulary's version (the evidence class of each row). So a re-run with nothing changed runs no InterProScan
+   task and no `smips.pl`, rebuilds `bgc_annotate/interproscan/` from the chunks' raw files (the same bytes) and writes
+   the same tables; a new release, member data, TreeGrafter script or SMIPS commit runs InterProScan again on every
+   protein; a scope that gained proteins runs it on the new ones alone; and a new reading **re-reads** every chunk's kept
+   files (`InterProScanIngest.reread`: the chunk's record, `interproscan.json`, `proteins.fasta` and `smips/`, by the
+   code `annotate` reads a fresh run with), so its rows are the ones a run of InterProScan would give and no
+   InterProScan task or `smips.pl` runs (a chunk whose raw files are gone runs again). **The E-values of PIRSF and PIRSR
+   depend on the number of proteins in the chunk** (and CATH-Gene3D's resolution near its threshold on the proteins
+   searched with it), so a protein keeps those of the chunk it was first run in: two chunks of one run (a scope of more
+   than 1,000 proteins), and the run of a scope and the proteins a later run adds, are searches of different sizes, and
+   neither is a genome-wide run of the same release nor the EBI's precalculated matches (measured in item 8). Decision
+   42 (card T332, option A) keeps the rows as InterProScan writes them and records the size: every PIRSF and PIRSR row
+   carries its chunk's `search_proteins` (item 1), so a reader can rescale or discount its E-values; no reconciliation
+   rule reads an E-value (§6), and T282 (thresholds and calibration) is where a rule that read them would have to account
+   for it. CATH-Gene3D's rows carry no size: InterProScan searches it with a fixed database size (`-Z 65245`), in
+   sub-batches of at most 500 sequences (`params.subBatchSize`), so the chunk's count is not the size of its search.
+   Until card T333 the key was one key for the run and its reading: T325 changed the reading (version 3) and a tree
+   annotated before it ran InterProScan once more on every protein (82 min on Af293 chromosome 6's 177 BGC proteins,
+   item 8). **T332 changed it again (version 4):** a chunk made before it, whose PIRSF and PIRSR rows have no
+   `search_proteins`, is never served, so no row is read without its size; since T333 such a chunk is re-read, not run
+   again, and the size is read from its kept files (the chunk's `proteins.fasta`). A cache written before T333 (one key)
+   is re-read too when its manifest shows that its tool run is this one (§2.1), its chunk moving to the chunk id of the
+   tool run's key: on T333's code a tree annotated by `main` before T332 (ingest version 3) cost a re-reading, measured
+   in item 8 (7 s on those 177 proteins). Since card T343 no cache written before it shows this tool run (its chunks
+   were made with the release's TreeGrafter script, which its manifest does not name), so such a tree runs InterProScan
+   once more instead (below). Card T329 took TMbed out of the
    members asked for: the members and their images are in the key, so a chunk made with TMbed (its JSON holding TMbed's
    matches) is never served, and a tree annotated before T329 runs InterProScan once more on every protein, without
    TMbed (about 59 min of tasks on those 177 proteins: item 8's 83 min less TMbed's 24). Card T326 changed no row and
    left the key as it was (this module's version stayed 3): `panther_subfamilies` and its note are made by `finish` from the
    run of the scope on every run, cached or not, and `assemble_run` counts the PANTHER matches from the results it writes,
    so a chunk made before T326 (no `results.panther`, no script sha256 in its record) is served and costs no InterProScan
-   run; its `known_cause` stays null, since that chunk's record does not name its script.
+   run; its `known_cause` stays null, since that chunk's record does not name its script. **Card T343 (decision 42) puts
+   PANTHER's TreeGrafter script in the cache key** (`treegrafter_script`: the install's `pipeline/bin/treegrafter.py`,
+   its sha256 and the upstream commit it comes from; this module's reading version, `ingest_version`, stays 4):
+   `funsuite setup` replaces the release's script, with which no match gets a subfamily, by upstream's fix
+   (`docs/bgc_mining.md` §2.1.2), the output changes, so no chunk made with the release's script is served. **What an
+   existing tree pays:** the next `funsuite bgc-annotate` (or a Snakemake run or web job) runs InterProScan and
+   `smips.pl` once more on every protein of the scope, with every member, not PANTHER alone: the cache is per annotator
+   and key, and a chunk is one InterProScan run of all the members asked for (about 59 min of tasks on Af293 chromosome
+   6's 177 BGC proteins on this host, item 8, of which PANTHER is 6 min). Card T333's reading key does not spare it:
+   here the tool's output changes, not only its reading, so the script is in the cache key and not in the reading key (a
+   re-reading of the kept raw files would give the release's script's rows again). The annotators that read the run
+   (`localization`, `transcription_factors`, `catalytic_integrity`, `p450`) read the new run of the scope in the same
+   step run; `localization` runs DeepLoc again only for a protein whose own result in it changed (T345), which a PANTHER
+   placement does not touch.
 7. **Wiring and the pre-flight.** The annotator reads no BGC Mining tool's output (`reads_bgc_mining_tools` is empty):
    every run has it, a config without `tools.bgc_annotate` and a web job run it whatever their BGC Mining tools, and the
    `bgc_annotate` rule declares no InterProScan input. Its `required_tools` are `interproscan` (the install, every
-   member's data and image, `licensed.conf`, Nextflow from `funsuite-smips` and the container engine, which must answer:
-   a stopped Docker Desktop is named before any work) and `smips` (the clone and its perl), verified by
+   member's data and image, `licensed.conf`, Nextflow from `funsuite-smips`, upstream's fixed TreeGrafter script in the
+   pipeline (card T343: the release's own, or any other, fails with `Run 'funsuite setup --tools interproscan'`) and the
+   container engine, which must answer: a stopped Docker Desktop is named before any work) and `smips` (the clone and its
+   perl), verified by
    `funsuite bgc-annotate`, the Snakemake `onstart` gate and the web runner's pre-flight; nothing is downloaded or
    installed at run time. InterProScan and SMIPS are no BGC Mining tools any more: `funsuite bgc-mining`, the web launcher
    and the Snakemake parse refuse them there (`docs/bgc_mining.md` §2.1.2), and `cassis.anchors_from_smips` is refused,
@@ -1100,7 +1119,9 @@ its run is the one `localization` (§14) and `transcription_factors` (§15) read
    The run assigned no PANTHER subfamily: TreeGrafter's three tasks ended with status 0 and an empty `epang.tsv` (EPA-ng:
    "The reference and query alignment files do not seem to have the same alignment width"), so `subfamily` is never
    set. Card T326 found the cause in InterProScan 6.0.3.0's own `bin/treegrafter.py`, on any host (`docs/bgc_mining.md`
-   §2.1.2); since then the summary says it (`panther_subfamilies`, item 5). **Replayed with T326's code** (2026-10-21, a
+   §2.1.2); since then the summary says it (`panther_subfamilies`, item 5), and since card T343 setup installs upstream's
+   fix (item 6), so a run made now places them (measured on four P450s in `docs/bgc_mining.md` §2.1.2; on the BGC proteins
+   of this tree, card T344). **Replayed with T326's code** (2026-10-21, a
    copy of T274's tree of Af293 chromosome 6, the ten annotators of T274's cached run, every one served from its cache):
    the same cache keys, no InterProScan task, every evidence and derived table byte-identical to the base's, and only
    `panther_subfamilies` (149 PANTHER matches on 149 sequences, none placed, `none_placed`), its note and
@@ -2375,10 +2396,12 @@ optional, so an annotator that is not in the list is said not read, never read f
    (`subfamily_reason`: TreeGrafter did not place it, or placed it at a node with no subfamily; `subfamily_known_cause`,
    the run's diagnosis of card T326 when its record names the defective script). The counts of the run (its
    `results.panther`, §12.5: `status`, `statement`) are the summary's, so a row depends on its protein alone. InterProScan
-   6.0.3.0 assigns no subfamily (card T326; decision card T343): every row is a family until a release, or the fix, does;
-   then the same code writes the subfamilies, with no change (tested on the PANTHER matches of a real run with
-   upstream's fix of `bin/treegrafter.py`, T326's: four P450s of NC_007199.1 placed, `PTHR24287:SF5`, `PTHR46206:SF10`,
-   `PTHR24305:SF162`, `PTHR46206:SF6`). Card T344 measures it once subfamilies are assigned.
+   6.0.3.0's own TreeGrafter script assigns no subfamily (card T326); since card T343 (decision 42) `funsuite setup` puts
+   upstream's fix of `bin/treegrafter.py` in its place (§12.6, `docs/bgc_mining.md` §2.1.2), so **subfamilies exist**: the
+   same code writes them, with no change (tested on the PANTHER matches of a real run with that fix, T326's: four P450s
+   of NC_007199.1 placed, `PTHR24287:SF5`, `PTHR46206:SF10`, `PTHR24305:SF162`, `PTHR46206:SF6`; T343 placed the same four
+   with the script setup installed). A tree annotated before T343 has family rows until its next run, which runs
+   InterProScan again (§12.6). Card T344 measures the P450 subfamilies on a real run.
 3. **Project groups** (`cyp_project_group`, `funsuite-heuristic:p450-project-group`, `tool` `funsuite`,
    `sequence_similarity`, level hint **E5**: a grouping of one sample's P450s by identity informs no role, and is never a
    family, a CYP clade or E2): the candidates grouped with MMseqs2 (`funsuite-mmseqs2`, `FUNSUITE_MMSEQS2_ENV`; release
@@ -2485,7 +2508,8 @@ optional, so an annotator that is not in the list is said not read, never read f
    without `interproscan_ingest` (`BGC_ANNOTATE_READS_RUNS`); `reads_rows` needs no refusal. It reads no BGC Mining tool,
    so every Snakemake run, CLI run and web job has it; a web job records `metadata.parameters.bgc_annotate.p450` (the
    pinned MMseqs2 and the classes file) and the `p450_*` thresholds. No standalone command: the card names none.
-10. **Not done.** The PANTHER subfamilies (T343, upstream; card T344 measures them once assigned). A clade scheme of the
+10. **Not done.** The P450 subfamilies measured on a real run (card T344; since T343 setup installs the TreeGrafter fix
+    that assigns them). A clade scheme of the
     CYP nomenclature (clans, families by name) is not built: P450Atlas is not available to the project and nothing here
     names a CYP. A characterized Swiss-Prot P450 of a secondary-metabolite pathway (GliC, Pyr3) is not on the
     secondary-metabolism side unless MIBiG, MITE or FunBGCs holds it (its FUNCTION text is not parsed): the candidate

@@ -90,12 +90,14 @@ The record (`interproscan.load_interproscan_run`): `tool` (`interproscan`), `met
 `citation`; `tool_version` (`interproscan` release, `interproscan_commit`, `interproscan_install` (provenance, §0b),
 `interpro` data release, `member_data` (each member's data release), `licensed` (the licensed members' settings),
 `container_engine`, `images` (image → pinned digest), `nextflow`, `treegrafter_script_sha256` (since T326: the sha256 of the
-install's `pipeline/bin/treegrafter.py`, the script of PANTHER's TreeGrafter step; `null` when it cannot be read)); `sample`, `input`; `scope` (BGC Annotate's runs only:
+install's `pipeline/bin/treegrafter.py`, the script of PANTHER's TreeGrafter step; `null` when it cannot be read) and
+`treegrafter_script_commit` (since T343: the upstream commit of that script, `3c7942bd…` for the fix `funsuite setup`
+installs, `f3dd58b0…` (the release's tag) for the release's own script, `null` for any other)); `sample`, `input`; `scope` (BGC Annotate's runs only:
 what the proteins are and the annotator that ran it); `proteome` (`file`, `proteins`,
 `residues`, `contigs`, `identifiers`, `sha256` of `>id\nsequence\n` per protein, unwrapped: SMIPS compares it with its own
 proteome and refuses a run made on another, `notes`; BGC Annotate's assembled run adds `sequence_keys`); `parameters` (`applications`, `skip_deep_learning`, `goterms`,
 `pathways`, `formats`, `precalc_lookup`, `cpus`, `max_workers`; a run is reused when they match, the CPU counts aside, on the
-same proteome); `members` (`run`: the members asked for, every one of which ran when the run exit status is 0;
+same proteome, and, when PANTHER ran, with the install's TreeGrafter script, T343); `members` (`run`: the members asked for, every one of which ran when the run exit status is 0;
 `deep_learning`: those among them; `not_run`: every other application of the release with why: a licensed copy not installed,
 a deep-learning member left out, not asked for, or not run by FunSuite); `scheduling` (`engine_memory_bytes`,
 `executor_memory_mb`, `container_network`, `config`); `runs` (the command, exit status, start, end, seconds, logs, trace);
@@ -106,7 +108,8 @@ run's JSON: `ran` (PANTHER among the members run), `matches` and `sequences` (th
 with one), `placed_by_treegrafter` (matches with an `ancestralNode`), `with_subfamily` (matches whose `model-ac` is a
 `PTHR<n>:SF<n>` subfamily), `distinct_subfamilies`, `status` (`assigned`, `none_placed`, `no_subfamily`, `no_match`,
 `not_run`), `statement` (the same in words) and `known_cause` (when no match was placed and `treegrafter_script_sha256` is
-InterProScan 6.0.3.0's script, whose TreeGrafter step places nothing: `docs/bgc_mining.md` §2.1.2; else `null`))).
+InterProScan 6.0.3.0's own script, whose TreeGrafter step places nothing: `docs/bgc_mining.md` §2.1.2; else `null`; since
+T343 setup installs upstream's fix and the pre-flight refuses the release's script, so only a run made before names it))).
 
 BGC Annotate's assembled run (`bgc_annotate/interproscan/`, `interproscan_ingest.assemble_run`) holds InterProScan's own
 result objects of the scope's sequence keys, unchanged, taken from the chunks' JSON in a fixed order (each key once), the

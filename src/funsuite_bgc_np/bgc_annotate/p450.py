@@ -12,10 +12,11 @@ P450 reductase. It writes evidence, never a role or a level (spec §3.3), names 
 * ``cyp_clade`` (method ``panther``): each PANTHER match of a candidate, as InterProScan wrote it: its family
   (``PTHR46206``) and, **only when InterProScan's TreeGrafter step assigned one**, its subfamily (``PTHR46206:SF10``,
   InterProScan's ``model-ac``), the feature id being the subfamily when there is one, else the family. A subfamily is
-  never inferred from a family. InterProScan 6.0.3.0's TreeGrafter assigns none (card T326; decision card T343): until a
-  release (or the fix) does, every row is at the family rank and says why, from the run's own record
-  (``results.panther``: ``status``, ``statement``, ``known_cause``). When subfamilies are assigned, the same code writes
-  them, with no change. Level hint E3, ``upstream:InterProScan@<version>``.
+  never inferred from a family. InterProScan 6.0.3.0's own TreeGrafter script assigns none (card T326); since card T343
+  ``funsuite setup`` puts upstream's fixed script in its place, so TreeGrafter assigns subfamilies, and the same code
+  writes them, with no change (card T344 measures them). A match TreeGrafter did not place, or placed at a node with no
+  subfamily, is a row at the family rank that says why, from the run's own record (``results.panther``: ``status``,
+  ``statement``, ``known_cause``). Level hint E3, ``upstream:InterProScan@<version>``.
 * ``cyp_project_group``: the P450 candidates of the sample grouped with MMseqs2 (``funsuite-mmseqs2``,
   :mod:`funsuite_bgc_np.mmseqs2`) at 40 % and 55 % identity with 80 % coverage of both sequences
   (``TOOL_DEFAULTS["bgc_annotate"]``), one row per level. The ids are kept **stable** by a persisted representative

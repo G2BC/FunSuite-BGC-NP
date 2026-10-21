@@ -262,7 +262,8 @@ SETUP_STEPS: tuple[SetupStep, ...] = (
     ),
     # InterProScan 6.0.3.0 (T255): every free member's data and images, and the licensed members whose
     # copy the user installed (SignalP 6 fast, T293: installed first when both are selected, so that
-    # licensed.conf names it). Nextflow and its Java come from funsuite-smips (FUNSUITE_SMIPS_ENV). BGC Annotate runs
+    # licensed.conf names it), with upstream's fixed bin/treegrafter.py (commit 3c7942b, sha256-pinned) in place of
+    # the release's, which assigns no PANTHER subfamily (T326, T343). Nextflow and its Java come from funsuite-smips (FUNSUITE_SMIPS_ENV). BGC Annotate runs
     # InterProScan on the BGC proteins and SMIPS on that run (decision 41, T316) from the root env's bgc_annotate rule, so
     # neither has a Snakemake rule env of its own any more (the rules `interproscan` and `smips_mining` went with T316).
     SetupStep("interproscan", after=("signalp6",), helpers=("smips",)),

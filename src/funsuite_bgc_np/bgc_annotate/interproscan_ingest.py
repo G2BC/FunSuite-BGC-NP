@@ -43,9 +43,11 @@ written as no row, so no localization row is ever made up. TMbed, InterProScan's
 Which members the run had, and why the others did not run, is the record's (``members``), repeated in the run's
 summary.
 
-PANTHER subfamilies (card T326): a ``domain`` row of PANTHER carries ``subfamily``, ``protein_class``, ``graft_point``
-and ``ancestral_node`` only when InterProScan's TreeGrafter step gave them, and InterProScan 6.0.3.0's gives none
-(``interproscan.TREEGRAFTER_DEFECT``). What it gave the run of the scope is the record's ``results.panther``
+PANTHER subfamilies (cards T326, T343): a ``domain`` row of PANTHER carries ``subfamily``, ``protein_class``,
+``graft_point`` and ``ancestral_node`` only when InterProScan's TreeGrafter step gave them. The release's own script
+gives none (``interproscan.TREEGRAFTER_DEFECT``); ``funsuite setup`` puts upstream's fix in its place and the
+pre-flight refuses any other (card T343), and the script's sha256 is in the cache key, so no chunk made with the
+release's script is served. What TreeGrafter gave the run of the scope is the record's ``results.panther``
 (:func:`assemble_run`), repeated in the summary (``panther_subfamilies``) and, when it placed no match, said in a note of
 the run, so a reader of subfamilies is never left to infer it from absent qualifiers.
 
@@ -111,6 +113,8 @@ from ..interproscan import (
     prepare_interproscan,
     run_interproscan_on_proteins,
     run_parameters,
+    treegrafter_script_commit,
+    treegrafter_script_sha256,
     tsv_summary,
 )
 from .annotator import (
@@ -154,6 +158,8 @@ RUN_SCOPE = {
 #: run, cached or not). 4 (T332): a PIRSF or PIRSR ``domain`` row records the size of the search that scored it
 #: (:data:`SEARCH_SIZE_MEMBERS`), so a chunk made before it, whose rows lack it, is never served: it is re-read, and the
 #: size comes from the chunk's own ``proteins.fasta``.
+#: T343 leaves it at 4: the TreeGrafter script it changes is the tool's, so it is a parameter of the cache key
+#: (``treegrafter_script`` in :meth:`describe`): a chunk made with another script runs InterProScan again.
 INGEST_VERSION = "4"
 #: The members whose E-values scale with the number of sequences one InterProScan run searches (card T332, decision 42),
 #: as :func:`~funsuite_bgc_np.interproscan._application_key` names them: InterProScan 6.0.3.0 runs their ``hmmsearch``
@@ -1440,6 +1446,7 @@ class InterProScanIngest(Annotator):
         applications = expected_applications(licensed)
         version = interproscan_pipeline_version(install) or "unknown"
         member_data = {str(k): str(v) for k, v in sorted((installed.get("member_data") or {}).items()) if v}
+        treegrafter_sha256 = treegrafter_script_sha256(install)
         smips_version = _smips_commit()
         with self._lock:
             self._applications = applications
@@ -1494,6 +1501,10 @@ class InterProScanIngest(Annotator):
                 "interproscan_commit": installed.get("commit"),
                 "member_data": member_data,
                 "images": {image: INTERPROSCAN_IMAGE_DIGESTS.get(image) for image in interproscan_images(applications)},
+                # PANTHER's TreeGrafter script (card T343, board decision 42): setup puts upstream's fix in place of the
+                # release's, with which no match gets a subfamily (card T326), so a chunk made with another script is
+                # never served (each tree runs InterProScan once more on every BGC protein).
+                "treegrafter_script": {"sha256": treegrafter_sha256, "commit": treegrafter_script_commit(treegrafter_sha256)},
                 "licensed": {name: settings.get("mode") for name, settings in sorted(licensed.items())},
                 "smips": {"commit": smips_version, "applications": "the five of smips.pl line 305"},
                 # FunSuite runs the two tools (the command, the run's configuration, SMIPS's input): another release is

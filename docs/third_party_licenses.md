@@ -184,6 +184,7 @@ conda for the user and are not linked into FunSuite's code.
 | MEME Suite 4.11.2 (T257; 4.12.0 until then) | **UC custom licence: educational, research and non-profit use only**; commercial use needs a licence from UC San Diego (`info/licenses/COPYING` of bioconda `meme-4.11.2` build 9, "Copyright (c) 1994-2015 The Regents of the University of California", the same terms as 4.12.0's `info/LICENSE.txt`; conda `license: Custom`) | `meme` / `fimo` binaries called by `cassis.pl`, and by antiSMASH's CASSIS (the default profile `full`, T258, `--executable-paths`; one `bin/`, `FUNSUITE_MEME_DIR`) |
 | Nextflow 26.04.3, OpenJDK 17 | Apache-2.0; GPL-2.0-or-later WITH Classpath-exception-2.0 (conda) | InterProScan's runtime |
 | InterProScan 6.0.3.0 (`f3dd58b`, T255) | Apache-2.0 (`LICENSE` in the clone; `manifest.license` of its `nextflow.config`; InterPro documentation, "License": "The included scanning tools and signature collections may be under different license terms") | Nextflow pipeline; every member tool runs in its own container image, pulled at setup at a pinned digest: the members, their data and their images are in section 3.4.1 |
+| InterProScan's `bin/treegrafter.py` of commit `3c7942b` (upstream's fix, pull request #360, in no release; T343, board decision 42) | Apache-2.0 (the repository's `LICENSE`, the same file at that commit; GitHub API `license: Apache-2.0`; the script has no header of its own) | downloaded by `funsuite setup --tools interproscan` (sha256 `660ae901…`, 4,815 bytes) in place of the release's own script in the git-ignored install; the repository ships no copy (section 3.4.1) |
 | starfish 1.1.0 toolkit (`egluckthaler::starfish`) | starfish AGPL-3.0-or-later; metaeuk GPL-3.0 (`LICENCE.md`); mmseqs2 GPLv3; mcl GPL3; circos GPLv2; eggnog-mapper AGPL-3.0-only (conda); prodigal GPL v3; bedtools MIT; HMMER 3.3.2 BSD; mummer4 Artistic-2.0; samtools MIT; minimap2 MIT; mafft BSD-3-Clause; blast public domain; sourmash BSD-3-Clause (conda metadata of `funsuite-starfish-toolkit`) | `starfish`, `metaeuk`, `hmmsearch`, `bedtools` binaries |
 | HMMER 3.4 | BSD-3-Clause (`LICENSE` of EddyRivasLab/hmmer; conda `BSD`) | `hmmsearch` / `hmmpress` binaries |
 | MASPR runtime (`maspr_server.py`, `aden_predict`, `maspr_model.pt`, `bf975f7`) | **no licence** (no LICENSE at `bf975f7`; GitHub API `license: null`) | since T190 a batch driver process in `funsuite-maspr` that imports upstream's `maspr_server.py` and calls its route function (a file of the package run by path, `maspr_driver.py`: no funsuite code is imported in that env, nothing of the upstream file is copied; before T190 the run mode was a local HTTP server, `uvicorn maspr_server:app`, queried over loopback) |
@@ -255,6 +256,17 @@ the same review, not settled here.
 | SUPERFAMILY | `superfamily-1.75`: **own licence agreement**, free for academic and corporate users after registration (`LICENSE` in the archive) | `interpro/hmmer:3.3` |
 | SignalP-Euk (licensed, run when installed) | the user's own SignalP 6 fast copy (section 3.8) | `interpro/signalp:6.0i` (the runtime only: the program comes from the user's copy, mounted at run time) |
 | Phobius (licensed, not installable yet: card T306) | the user's own Phobius 1.01 copy: **licensed by Stockholm University** (https://software.sbc.su.se/phobius.html) | `interpro/phobius:1.01` (digest pinned; not pulled until a copy is installed) |
+
+**One file of the release replaced at setup (card T343, board decision 42).** The release's `pipeline/bin/treegrafter.py`
+(sha256 `bf30c68a…`), the script PANTHER's `RUN_TREEGRAFTER` task runs in `interpro/panther:1.0`, places no PANTHER match
+(card T326). `funsuite setup --tools interproscan` replaces it with upstream's fix, the file of commit
+`3c7942bd927886987d52f1dec06bf46a03521366` of ebi-pf-team/interproscan6 ("Fix panther alignment width", 2026-09-28; pull
+request #360, open, held by upstream for the PANTHER 20.0 release), downloaded from
+`raw.githubusercontent.com` at that commit and refused unless its sha256 is
+`660ae901220d8430deec3830175960af2743276f88344bc2ccf5ab6a06fb2e1a` (4,815 bytes). It is part of the same Apache-2.0
+repository (`LICENSE` at that commit; GitHub API `license: Apache-2.0`; the file has no header of its own); FunSuite ships no copy,
+modifies nothing in it and records it in `funsuite_install.json` (`treegrafter_script`: commit, URL, pull request, licence,
+sha256, the release's sha256 it replaced). The TreeGrafter tool in the image (GPL-3.0, row above) is unchanged.
 
 Not run (recorded in `interproscan.NOT_OFFERED`): SignalP-Prok (the prokaryotic model), DeepTMHMM 1.0 (decision 40),
 TMbed (decision 41, card T329: measured against DeepTMHMM2 on Af293 chromosome 6, its output was a near subset of
