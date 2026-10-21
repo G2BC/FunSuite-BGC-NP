@@ -312,16 +312,18 @@ Decision 35 runs each anchor gene through CASSIS once:
   and `isocyanide-nrp` rule (`DIT1_PvcA and minimum(2, [AMP-binding, PP-binding, Transferase])` within 25 kb: an
   ICS–NRPS cluster) make the PF05141 (`DIT1_PvcA`) gene a core gene (`cluster_rules/strict.txt`, so at every
   strictness), and such an ICS anchor was already delimited by antiSMASH's CASSIS. Its locus takes antiSMASH's CASSIS borders instead of `cassis.pl`'s:
-  the prediction for it in the CASSIS module that antiSMASH kept in its region (`cassis_boundary_evidence`'s
-  `in_antismash_region`: antiSMASH grows its region over the predictions no larger one of the same anchor contains,
-  `filter_subregions`; the first kept in antiSMASH's ranking, most abundant first), the span (0-based start + 1), `gene_left` / `gene_right`, `motif_left` (`<left>/<right>` when they differ),
+  of its predictions in the CASSIS module, the one with the most genes as antiSMASH counted them (its `genes`
+  qualifier), the first of equal ones in antiSMASH's ranking, most abundant first (T369, decision 42, below; until
+  T369 the first prediction antiSMASH kept in its region, `cassis_boundary_evidence`'s `in_antismash_region`): the
+  span (0-based start + 1), `gene_left` / `gene_right`, `motif_left` (`<left>/<right>` when they differ),
   `motif_score` (the sum of the two border motifs' MEME E-values) and the number of predictions, with
-  `boundary_method = upstream:antismash-cassis@<version>` and a `boundary_note` saying the borders come from
-  antiSMASH and deviate from Fungal_ICSBGCs (which delimits every anchor with `cassis.pl` and takes the first
-  row, the best motif score, of its table). An antiSMASH core gene antiSMASH's CASSIS predicted nothing for, or
-  whose prediction lies on another record or misses the anchor CDS, stays an anchor-only locus with
-  `boundary_note` saying so; `cassis.pl` is not run on it a second time. `--skip-cassis` reads no antiSMASH
-  output.
+  `boundary_method = upstream:antismash-cassis@<version>`, `boundary_selection = funsuite-heuristic:most-genes`,
+  `boundary_rank` (the prediction's rank in antiSMASH's order) and a `boundary_note` saying the borders come from
+  antiSMASH, which prediction was kept and why, and that they deviate from Fungal_ICSBGCs (which delimits every
+  anchor with `cassis.pl` and takes the first row, the best motif score, of its table). An antiSMASH core gene
+  antiSMASH's CASSIS predicted nothing for, or one of whose predictions has no gene count, or whose prediction lies
+  on another record or misses the anchor CDS, stays an anchor-only locus with `boundary_note` saying so; `cassis.pl`
+  is not run on it a second time. `--skip-cassis` reads no antiSMASH output.
 - **Standalone CASSIS stays opt-in** (decision 35 as amended: upstream quotes about 40 min per anchor on 2 CPUs).
   `cassis` is not in the default `tools.bgc_mining`; when it is listed its anchors are the ones you give
   (`cassis.anchors` / `anchors_file`), filtered the same way. T260 had made SMIPS's anchors its default
@@ -356,7 +358,8 @@ was shared with another heavy job, so the wall times below are indicative.
   first-row motif, to 0.86, antiSMASH's sum of the two border motifs' E-values), `cassis_predictions` (83 rows of
   `cassis.pl`'s table to antiSMASH's 2 predictions) and the note. antiSMASH's *best* (most abundant) prediction
   for this anchor is the two genes `AFUA_5G02660`-`AFUA_5G02670` (696,501-700,845), which antiSMASH drops for the
-  one it keeps: that is why the locus takes the kept prediction and not the best one. `funsuite bgc-mining
+  one it keeps: that is why the locus takes the kept prediction and not the best one (since T369, the prediction with
+  the most genes: the same one, below). `funsuite bgc-mining
   --tools antismash,icsbgc` (antiSMASH reused) wrote the same summary byte for byte as `funsuite icsbgc
   --antismash-dir`. Consolidated (`funsuite consolidate --skip-mibig-blast --skip-bigscape`, antiSMASH +
   icsbgc): 9 BGCs on both sides, the same spans, genes and tiers (1 Medium, 8 Low); `BGC_004`'s icsbgc
@@ -403,9 +406,8 @@ user chose option A (decision 42): **icsbgc reuses the standalone run.**
   `boundary_method` that run's `upstream:cassis@<commit>` and no `boundary_note` (no deviation from Fungal_ICSBGCs: the
   same `cassis.pl` question, asked once), so icsbgc's loci and summary are those of a run that delimited the anchor
   itself. An anchor for which that run wrote no table, or an empty one, stays an anchor-only locus with a note saying
-  `cassis.pl` is not run a second time. Card T369 (decision 42, C231) may change which prediction of such a table is
-  kept (the one with the most genes, not the first row); icsbgc reads the standalone run's table with the same rule as
-  its own run's, whichever is current.
+  `cassis.pl` is not run a second time. icsbgc reads the standalone run's table with the same rule as its own run's:
+  the first row (T369 left it, below; card T390 asks whether the most-genes rule should replace it).
 - **Recorded**: `skipped_anchors` of `icsbgc/boundaries/<sample>_cassis_runs.json` and of `funsuite_icsbgc_run.json`, one
   entry per anchor (`reason` `delimited_by_standalone_cassis`, `standalone_cassis_dir`, `standalone_manifest`,
   `standalone_method`, `standalone_predictions_csv`, `standalone_log`), and `standalone_cassis` in both manifests (the
@@ -432,6 +434,78 @@ user chose option A (decision 42): **icsbgc reuses the standalone run.**
   4`, `origin/main` `b1bac33` against this branch, the integration config with `cassis` added and
   `icsbgc.skip_cassis: false`): `cassis_mining -> icsbgc_mining` (45 to 46 edges); the integration config itself (39
   edges) and the same config with `skip_cassis: true` (45) are unchanged. `--skip-cassis` reads no standalone run.
+
+#### The CASSIS prediction with the most genes (T369, decision 42)
+
+On 2026-10-21 the user changed what T260 had built for an isocyanide anchor (C231, "an isocyanide anchor takes
+antiSMASH's kept CASSIS prediction, not its 'best' one, which would have shrunk xanthocillin from 8 genes to 2"):
+**"keep the largest number of genes in the consolidation."** Where FunSuite keeps one of several CASSIS predictions of
+one anchor gene, it keeps the one with the most genes, counted in the annotation the prediction was made on, and among
+predictions with as many genes the first in the producer's own order, so nothing changes where the producer's first
+prediction already has the most genes. The kept prediction is always one the tool wrote; FunSuite makes no border. The
+rule is FunSuite's, not the producer's (antiSMASH ranks its predictions by border abundance, `cassis.pl` lists its
+most abundant borders first): it is named `funsuite-heuristic:most-genes`
+(`consolidation/parsers/cassis.MOST_GENES_SELECTION`, one function `most_genes_index`), and every prediction stays in
+`cassis_boundary_evidence` (T259).
+
+The five places in the code that see several CASSIS predictions of one anchor, checked against `origin/main`
+`9815f9a6`:
+
+| Where | What it chose before | Since T369 |
+| --- | --- | --- |
+| `icsbgc.antismash_cassis_border` (an ICS anchor antiSMASH's `--cassis` delimited, T260) | the first prediction antiSMASH kept in its region, in antiSMASH's order | the prediction with the most genes as antiSMASH counted them (`genes` qualifier, `ClusterPrediction.genes`), ties to antiSMASH's order; summary and evidence `boundary_selection` `funsuite-heuristic:most-genes` and `boundary_rank`, its rank; a prediction with no gene count leaves the anchor-only locus and a note (nothing is guessed). The icsbgc run options gain `antismash_cassis_selection` when an antiSMASH output is read, so an output made with T260's rule is not reused |
+| `icsbgc.cassis_boundary_from_predictions` (an ICS anchor `cassis.pl` delimits, in icsbgc's run or, T321, the standalone run's) | the first row of `<anchor>_all_predictions.csv` (Fungal_ICSBGCs' `CassisToClusters.py`) | **unchanged** (`boundary_rank` 1, `boundary_selection` empty): see "Not applied" below and card T390 |
+| `consolidation/parsers/cassis.py` (standalone CASSIS: the `CLUSTER/<first>_to_<last>/` clusters `cassis.pl` reports for one anchor) | one `CASSIS` record per cluster; the merger spanned their union | one `CASSIS` record per anchor, the cluster with the most genes of `annotation.tsv` inside its span, ties to `cassis.pl`'s order (`rank_cassis_clusters`, below); `metadata.boundary_selection` lists every cluster with its genes, abundances and rank; every cluster stays a `CassisBoundaryEvidence` with that record's `source_id`, and a `tool_runs["CASSIS"].notes` sentence names the clusters that are evidence only |
+| `consolidation/merger.py` (`cassis_boundaries`) | the span of the first `CASSIS` record of the BGC, which could be any cluster of an anchor | unchanged code: an anchor has one `CASSIS` record now, so the first record is its cluster with the most genes, and a second one is another anchor's (a choice between anchors, not between predictions of one; card T390 asks about it too) |
+| `consolidation/parsers/antismash.py` (antiSMASH's region) | antiSMASH grows its region over the predictions it keeps | unchanged: antiSMASH's own rule |
+
+**`cassis.pl`'s order of its clusters.** `cassis.pl` prints its results table to stdout only (`cassis.log`, step 8,
+lines 1996-2240): the most abundant upstream and downstream borders first (a less abundant level only when every
+cluster of the level before is too short or spans contigs), and within one abundance the borders by the motif score of
+the first prediction that names them. `rank_cassis_clusters` reads that order back from `<anchor>_all_predictions.csv`
+(sorted by motif score): the number of rows naming each border (the abundances `cassis.pl` prints, `5/12 of 14`), then
+the first row naming it. On the 29 real runs on this host with a log (Af293 chromosomes 5 and 6, GCF_000585535.1; 11 of
+them with 2 to 4 clusters, two clusters of one abundance level among them, `AFUA_6G08560`) it is the printed order,
+cluster for cluster.
+
+**Not applied: the rows of `<anchor>_all_predictions.csv` (card T390).** That table holds one row per motif that passed
+the frequency filter, the cluster that motif's island would give; Fungal_ICSBGCs takes its first row (the best motif
+score) and `cassis.pl` itself reports the most abundant borders over all rows. The row with the most genes is a single
+motif's widest island and is rarely the first: of the host's 22 non-empty tables (xanthocillin's in icsbgc's run, the
+six chromosome 6 anchors of T260's composed run, the 14 of GCF_000585535.1's standalone run and its icsbgc anchor
+`A1O5_06849`) the first row has the most genes in 3 (`AFUA_6G09610`, `A1O5_01207`, `A1O5_03541`). For xanthocillin the first row is the published locus, `AFUA_5G02610`-`AFUA_5G02670` (8 genes); the row with
+the most genes is row 38 of 83, `AFUA_5G02460`-`AFUA_5G02760` (31 genes, motif `+6_-12`, E = 4,500); likewise
+`A1O5_05364` 6 to 19 genes (row 18 of 72), `AFUA_6G07240` 19 to 34, `AFUA_6G09660` 16 to 23. Applying the rule there
+would grow xanthocillin from 8 genes to 31 whenever icsbgc delimits it with `cassis.pl` (an antiSMASH profile other than
+`full`, or no antiSMASH), the opposite of what the user's note protected, so T369 leaves the first row and card T390
+asks the user.
+
+**Measured, `origin/main` `9815f9a6` against this branch (2026-10-21).** APFS clones of the host's trees, `funsuite
+consolidate --skip-mibig-blast --skip-bigscape --cpus 2` with each build's code (asserted), and for chromosome 5 `funsuite
+icsbgc --antismash-dir` rerun with each build (MEME 4.11.2 scratch env; no `cassis.pl` run, the anchor being an antiSMASH
+core gene):
+
+- **Af293 chromosome 5 (`NC_007198.1`), xanthocillin.** icsbgc: antiSMASH's 2 predictions for `AFUA_5G02660` hold 2
+  genes (its best, dropped) and 8 (kept); both builds take `AFUA_5G02610`-`AFUA_5G02670`, 685,654-700,845, **8 genes**;
+  the branch adds `boundary_selection` `funsuite-heuristic:most-genes`, `boundary_rank` 2 and the new note. With the
+  `cassis.pl` run of the same anchor (T260's base run, placed as a standalone CASSIS output) beside antiSMASH and icsbgc:
+  `cassis.pl` reported 2 clusters (`AFUA_5G02660_to_AFUA_5G02670`, 2 genes, rank 1; `AFUA_5G02610_to_AFUA_5G02690`, 9
+  genes, rank 2); CASSIS predictions 2 to 1, the 9-gene one kept, the other evidence only. 9 BGCs on both sides, the same
+  spans, genes, tools and tiers (`BGC_004` 666,714-729,049); the GenBank exports lose the 2-gene `cand_cluster`, the TSV
+  and GFF3 are byte-identical.
+- **Af293 chromosome 6 (`NC_007199.1`)**, T260's composed tree (antiSMASH `full`, f-BGM, FunBGCeX, icsbgc and the six
+  anchors' standalone CASSIS run before T260 skipped five): CASSIS predictions 8 to 6 (`AFUA_6G03480` keeps
+  `AFUA_6G03470_to_AFUA_6G03510`, 5 genes, rank 2, over the one-gene rank 1; `AFUA_6G08560` keeps its rank 1, 15 genes,
+  over 2); 9 BGCs, the same spans, genes, tools, tiers and `cassis_boundaries`; TSV and GFF3 identical. T260's current
+  tree (one standalone anchor): byte-identical exports, no change.
+- **GCF_000585535.1** (antiSMASH without `--cassis`, f-BGM, FunBGCeX, icsbgc, starfish, standalone CASSIS on 16 anchors):
+  CASSIS predictions 23 to 14 (5 anchors reported 2 or 4 clusters each); 45 BGCs on both sides, the same spans, genes,
+  tools and tiers. `cassis_boundaries` (the TSV's `cassis_refined_bounds`) moves to the cluster with the most genes in 3
+  BGCs: `BGC_007` 2,897,629-2,921,051 to 2,897,629-2,927,504 (`A1O5_01018`, 11 to 13 genes), `BGC_008` 3,407,420-3,439,760
+  to 3,407,420-3,446,146 (`A1O5_01207`, 8 to 11), `BGC_019` 1,173,091-1,191,760 to 1,173,091-1,197,619 (`A1O5_05448`, 10
+  to 14). The GenBank exports lose the 9 `cand_cluster` features of the clusters that are evidence only.
+- **No BGC's span or gene count changed** on any of them: on these genomes the cluster with the most genes of an anchor
+  contains its others, so the union the merger spanned before is that cluster.
 
 #### Reading SMIPS output (`consolidation/parsers/smips.py`)
 
@@ -511,12 +585,12 @@ working directory in `boundaries/`:
 | column / file | origin | what the parser takes |
 | --- | --- | --- |
 | `anchor_locus_tag`, `anchor_score`, `anchor_evalue`, `anchor_method` | the pyhmmer `PF05141` scan (`upstream:pyhmmer-PF05141@<version>`) | `core_genes` (plus `co_anchor_locus_tags`, anchors merged into the same locus), `score`, `metadata.anchor_method` |
-| `boundary_start_gene`, `boundary_end_gene`, `boundary_motif`, `boundary_motif_score`, `cassis_predictions`, `boundary_method` | the first row of `boundaries/<anchor>/CLUSTER/<anchor>_all_predictions.csv`, exactly as upstream's `CassisToClusters.py` reads it (`A+B` promoter names reduced to the outer gene), with coordinates from the gene table `cassis.pl` read (`boundaries/annotation.tsv`) | `start` / `end` of the record, `method = boundary_method = upstream:cassis@<clone commit>`, `metadata.boundary_*` and `metadata.boundary_rule` |
+| `boundary_start_gene`, `boundary_end_gene`, `boundary_motif`, `boundary_motif_score`, `cassis_predictions`, `boundary_method`, `boundary_selection`, `boundary_rank` | the first row of `boundaries/<anchor>/CLUSTER/<anchor>_all_predictions.csv`, exactly as upstream's `CassisToClusters.py` reads it (`A+B` promoter names reduced to the outer gene), with coordinates from the gene table `cassis.pl` read (`boundaries/annotation.tsv`); `boundary_rank` 1 and `boundary_selection` empty (upstream's own rule, T369) | `start` / `end` of the record, `method = boundary_method = upstream:cassis@<clone commit>`, `metadata.boundary_*` and `metadata.boundary_rule` |
 | `gene_locus_tags`, `gene_count` | the CDS features of the input inside that span | `all_genes` |
 | the locus GenBank / GFF3 (`<sample>_ics_cluster_NN.gbk` / `.gff`) | every CDS of the locus with its locus tag, protein id, gene name, product and translation; an anchor carries `/gene_kind="biosynthetic"`, `/gene_functions="biosynthetic (rule-based-clusters) isocyanide: PF05141"` and its `/sec_met_domain`; a flanking gene carries `/gene_kind="biosynthetic"` and `/gene_functions="biosynthetic-additional (pfam_biosynthetic.txt) <PFxxxxx> (E-value: …, bitscore: …)"` only when upstream's own Pfam search finds a profile of `pfam_biosynthetic.txt` on it (T309): upstream runs `hmmsearch -E 1e-4` of Pfam-A over every protein of the genome (`ReproducipleScripts.md` step 2) and `AddBiosyntheticFlags.py` flags the CDS; `icsbgc.flank_biosynthetic_pfams` runs it with pyhmmer over the flanking genes against the pressed `Pfam-A.hmm` of the antiSMASH databases, with `Z` the genome's protein count so every E-value equals a whole-proteome search's (deviation recorded in the manifest: the Pfam release is the antiSMASH databases', upstream does not state its own). Until T309 the flag came from `PFxxxxx` tokens of the input's `/db_xref` / `/inference`, which decision 34 rules out | nothing: the parser reads the summary only; these files are BiG-SCAPE's input in the Snakemake `bigscape_clustering` rule and `funsuite bigscape` (`select_bigscape_inputs`), where a `gene_kind="biosynthetic"` CDS is a core gene, as upstream intends |
-| `boundary_note` | why a locus was not delimited (`--skip-cassis`, anchor absent from the `cassis.pl` annotation, no prediction, borders on two contigs; since T260 also an antiSMASH core gene antiSMASH's CASSIS predicted nothing for, or whose prediction lies on another record or misses the anchor CDS; since T321 an anchor the standalone CASSIS run wrote no table, or an empty one, for), or, for a locus delimited by antiSMASH's CASSIS, that its borders come from there and deviate from Fungal_ICSBGCs | `metadata.boundary_note`; a locus not delimited is the anchor CDS alone, `boundary_method = not_computed`, and `method` is the anchor scan's label |
+| `boundary_note` | why a locus was not delimited (`--skip-cassis`, anchor absent from the `cassis.pl` annotation, no prediction, borders on two contigs; since T260 also an antiSMASH core gene antiSMASH's CASSIS predicted nothing for, or whose prediction lies on another record or misses the anchor CDS, and since T369 one of whose antiSMASH predictions has no gene count; since T321 an anchor the standalone CASSIS run wrote no table, or an empty one, for), or, for a locus delimited by antiSMASH's CASSIS, that its borders come from there, which prediction was kept and why (T369), and that they deviate from Fungal_ICSBGCs | `metadata.boundary_note`; a locus not delimited is the anchor CDS alone, `boundary_method = not_computed`, and `method` is the anchor scan's label |
 | the same columns for an anchor the sample's standalone CASSIS run delimited (T321) | the first row of that run's `cassis/<anchor>/CLUSTER/<anchor>_all_predictions.csv`, read exactly as above, with coordinates from that run's `cassis/annotation.tsv` | as above: `method = boundary_method = upstream:cassis@<clone commit>` (that run's), `metadata.boundary_rule` = `BOUNDARY_RULE` |
-| the same columns for an anchor antiSMASH's CASSIS delimited (T260) | the prediction for the anchor in `modules["antismash.detection.cassis"].subregions` of its JSON that antiSMASH kept in its region (the first kept, in antiSMASH's ranking): the span (0-based start + 1), `gene_left` / `gene_right`, `motif_left` (or `<left>/<right>`), `motif_score` (the sum of the two border motifs' MEME E-values), the number of predictions | `method = boundary_method = upstream:antismash-cassis@<version>`, `metadata.boundary_rule` = `BOUNDARY_RULE_ANTISMASH`, `metadata.boundary_motif_score_type` saying the score is antiSMASH's sum |
+| the same columns for an anchor antiSMASH's CASSIS delimited (T260) | of the anchor's predictions in `modules["antismash.detection.cassis"].subregions` of its JSON, the one with the most genes as antiSMASH counted them, the first of equal ones in antiSMASH's ranking (T369; `boundary_selection` `funsuite-heuristic:most-genes`, `boundary_rank` its rank): the span (0-based start + 1), `gene_left` / `gene_right`, `motif_left` (or `<left>/<right>`), `motif_score` (the sum of the two border motifs' MEME E-values), the number of predictions | `method = boundary_method = upstream:antismash-cassis@<version>`, `metadata.boundary_rule` = `BOUNDARY_RULE_ANTISMASH`, `metadata.boundary_motif_score_type` saying the score is antiSMASH's sum |
 | `boundaries/<sample>_cassis_runs.json` | the T32 wrapper's manifest (clone commit `tool_version.cassis_commit` with `cassis_commit_error` beside it, the reason when that commit is `null`, see the SMIPS section; perl, MEME and FIMO versions (`tool_version.meme` / `fimo`, since T257 always 4.11.2: the pre-flight refuses any other), the exact command per anchor) | the clone commit of `boundary_method` |
 | `funsuite_icsbgc_run.json` | the icsbgc run manifest (T71), written last: `options` (`skip_cassis`, `evalue_threshold`, `cassis_parameters`, and since T260 `antismash_cassis_reports`, `{<antiSMASH report>: <sha256>}` of the antiSMASH output whose CASSIS decided which anchors `cassis.pl` skipped, `null` when none was read; since T309 `flank_pfam_search`, the Pfam release and E-value of the flanking genes' search, `null` with `--skip-cassis`), the summary names, `flank_biosynthetic_flags` (T309: `method` `upstream:pyhmmer-Pfam-A@<pyhmmer version>`, `pfam_hmm`, `pfam_release`, `evalue`, `z`, `genes_searched`, `genes_flagged`; `null` when no locus has flanking genes to search), loci per `boundary_method` (`loci_by_boundary_method` since T260), since T183 `notes` (what the run left out of its input, `[]` when nothing: the CDS features with no single strand, below) and since T260 `antismash_cassis` (the antiSMASH output read) and `skipped_anchors` (as `boundaries/` records them; since T321 also the anchors read from the standalone CASSIS run), since T321 `standalone_cassis` (the standalone run read, `null` when none was named) and the option `standalone_cassis_run` (only when one was named) | the `notes`, as the first sentences of `run_notes()` (T183), then one sentence per skipped anchor (T260); otherwise nothing (reuse only): `funsuite icsbgc`, `funsuite bgc-mining` and the web job reuse an output only when these options match the requested ones, so a rerun in the other mode never returns the previous mode's loci |
 
@@ -536,7 +610,8 @@ A TSV is read with `errors="replace"`, as before: a byte that is not UTF-8 becom
 `boundaries/` is deliberately not named `cassis`: consolidation matches tool directories by name
 one level below `results/<sample>/<tool>/`, and the CASSIS parser would otherwise ingest the same
 runs a second time as a standalone `CASSIS` evidence (whose borders are `cassis.pl`'s own
-"most abundant" choice, not the first-row rule of Fungal_ICSBGCs).
+"most abundant" choice, the cluster with the most genes among them since T369, not the first-row rule of
+Fungal_ICSBGCs).
 
 #### Reading antiSMASH 8 output (`consolidation/parsers/antismash.py`)
 
@@ -582,8 +657,8 @@ converted once from antiSMASH's `[<start>:<end>](+)` to 1-based inclusive, every
 (`ConsolidatedBGC.cassis_boundary_evidence`, data dictionary §2.A), beside the record of every
 `cassis.pl` cluster (`upstream:cassis@<commit>`) of the BGC. It is evidence only: no tool is added
 for it, no tier changes and no border moves (the region already spans what antiSMASH kept). Nothing
-is chosen when two predictions delimit one anchor; which one a later step prefers is card T260's
-policy. With no readable JSON the `subregion` features of the region GenBanks are read instead
+is chosen in this list when two predictions delimit one anchor; an icsbgc locus antiSMASH's CASSIS delimited takes the
+one with the most genes (T260, T369). With no readable JSON the `subregion` features of the region GenBanks are read instead
 (`/aStool="cassis"`, located on the region record and shifted by its `Orig. start`); they hold only
 the kept predictions, which a note says. `tests/fixtures/antismash_cassis/` is the real run below,
 trimmed.
@@ -1037,8 +1112,8 @@ Candidate BGC predictions from heterogeneous tools have varying boundaries and n
 ### 4.1 Reciprocal Overlap & Clustering
 - Candidate predictions on the same scaffold with base-pair overlap ($\ge 1\text{ bp}$) are clustered into a single consensus locus.
 - The consensus boundaries are defined by the maximal spanning coordinate interval $[\min(\text{start}), \max(\text{end})]$.
-- If a CASSIS evidence record is part of the cluster, its span (the start of the first and the end of the last gene of the cluster `cassis.pl` reported, read from `CLUSTER/<first>_to_<last>/` and the wrapper's `annotation.tsv`; T33) is recorded in `cassis_boundaries`; `null` otherwise. `cassis.pl` runs only for the anchor genes given to `funsuite cassis`, so most clusters carry `null`.
-- Every CASSIS prediction that came with the cluster's records, antiSMASH's own (`--cassis`, the subregions of its regions, kept or dropped by its containment filter) and each `cassis.pl` cluster, is listed in `cassis_boundary_evidence` (T259, §2.1 "Reading antiSMASH 8 output"), sorted by start, end, anchor and method. The list is evidence: it adds no tool to the tier count and moves no consensus boundary, and nothing in it is chosen over another prediction of the same anchor.
+- If a CASSIS evidence record is part of the cluster, its span (the start of the first and the end of the last gene of the cluster `cassis.pl` reported, read from `CLUSTER/<first>_to_<last>/` and the wrapper's `annotation.tsv`; T33; since T369 an anchor's one `CASSIS` record is its cluster with the most genes) is recorded in `cassis_boundaries`; `null` otherwise. `cassis.pl` runs only for the anchor genes given to `funsuite cassis`, so most clusters carry `null`.
+- Every CASSIS prediction that came with the cluster's records, antiSMASH's own (`--cassis`, the subregions of its regions, kept or dropped by its containment filter) and each `cassis.pl` cluster, is listed in `cassis_boundary_evidence` (T259, §2.1 "Reading antiSMASH 8 output"), sorted by start, end, anchor and method, the `cassis.pl` clusters that are not their anchor's `CASSIS` record included (T369). The list is evidence: it adds no tool to the tier count and moves no consensus boundary, and nothing in it is chosen over another prediction of the same anchor.
 
 ### 4.1.1 Scaffold names: one spelling per assembly record (T107)
 

@@ -86,6 +86,9 @@ from funsuite_bgc_np.consolidation.models import (
 )
 from funsuite_bgc_np.consolidation.parsers.base import BaseParser, RawStarfishCaptain
 from funsuite_bgc_np.consolidation.parsers.cassis import (
+    annotation_gene_count,
+    genes_text,
+    most_genes_index,
     read_cassis_annotation,
     read_cassis_binding_sites,
     read_cassis_predictions,
@@ -4462,6 +4465,10 @@ class TestCASSISParser:
         assert (len(firsts), len(lasts)) == (int(left_abundance), int(right_abundance))
         assert min(p["motif_score"] for p in firsts) == left_score
         assert min(p["motif_score"] for p in lasts) == right_score
+        # The abundances the parser reads back to order cassis.pl's clusters (T369) are the printed ones.
+        [candidate] = meta["boundary_selection"]["candidates"]
+        assert candidate["abundance"] == [int(left_abundance), int(right_abundance)]
+        assert (meta["boundary_selection"]["kept_rank"], meta["boundary_selection"]["kept_genes"]) == (1, 17)
 
     def test_merger_records_cassis_boundaries_from_the_evidence(self):
         [bgc] = CASSISParser().parse(CASSIS_FIXTURES, "NC_007199.1")
@@ -4639,6 +4646,109 @@ class TestCASSISParser:
         assert parser.run_notes() == [
             "anchor G3: cluster G5_to_G6 skipped, its promoters span contigs ctg1, ctg2 (no single interval)"
         ]
+
+    @pytest.mark.parametrize(
+        ("predictions", "result_dirs", "order", "genes", "kept"),
+        [
+            # cassis.pl's first cluster (most abundant borders, 2/2) is too short, so it reported the next level too:
+            # the less abundant one has more genes and is kept.
+            (
+                [
+                    ("+1_-1", "1.0e-003", 2, 3, "G2+G3", "G4", 2),
+                    ("+2_-0", "2.0e-003", 2, 3, "G2+G3", "G4", 2),
+                    ("+0_-1", "3.0e-003", 1, 4, "G1", "G5", 4),
+                ],
+                ("G2_to_G4", "G1_to_G5"),
+                ["G2_to_G4", "G1_to_G5"],
+                [3, 5],
+                "G1_to_G5",
+            ),
+            # Equal gene counts: cassis.pl's first (G2_to_G5, 2/2), although its name sorts second.
+            (
+                [
+                    ("+1_-1", "1.0e-003", 2, 4, "G2+G3", "G5", 3),
+                    ("+2_-0", "2.0e-003", 2, 4, "G2+G3", "G5", 3),
+                    ("+3_-0", "3.0e-003", 1, 3, "G1", "G4", 3),
+                ],
+                ("G1_to_G4", "G2_to_G5"),
+                ["G2_to_G5", "G1_to_G4"],
+                [4, 4],
+                "G2_to_G5",
+            ),
+            # Two first borders of one abundance (1/2 each): cassis.pl lists first the one an earlier row names.
+            (
+                [
+                    ("+1_-1", "1.0e-003", 2, 3, "G2+G3", "G4", 2),
+                    ("+2_-0", "2.0e-003", 1, 3, "G1", "G4", 3),
+                ],
+                ("G1_to_G4", "G2_to_G4"),
+                ["G2_to_G4", "G1_to_G4"],
+                [3, 4],
+                "G1_to_G4",
+            ),
+        ],
+        ids=["less-abundant-has-more-genes", "tie-keeps-cassis-order", "same-abundance-table-order"],
+    )
+    def test_an_anchor_with_several_clusters_keeps_the_one_with_the_most_genes(
+        self, tmp_path, predictions, result_dirs, order, genes, kept
+    ):
+        """T369 (decision 42): one CASSIS prediction per anchor, the cluster with the most genes, the first of equal
+        ones in cassis.pl's order; every cluster stays boundary evidence and the others are named in a note."""
+        tool_dir = _cassis_tool_dir(
+            tmp_path,
+            annotation=SYNTHETIC_ANNOTATION,
+            promoters=SYNTHETIC_PROMOTERS,
+            predictions=_tsv(*predictions),
+            result_dirs={name: {"+1_-1": None} for name in result_dirs},
+            manifest={"tool_version": {"cassis_commit": "0123456789abcdef"}, "annotation_file": "annotation.tsv"},
+        )
+        parser = CASSISParser()
+        [bgc] = parser.parse(tool_dir, "sample")
+        rank = order.index(kept) + 1
+        assert bgc.original_id == f"G3:{kept}" and bgc.metadata["result_dir"] == kept
+        selection = bgc.metadata["boundary_selection"]
+        assert (selection["method"], selection["kept"], selection["kept_rank"], selection["result_dirs"]) == (
+            "funsuite-heuristic:most-genes",
+            kept,
+            rank,
+            2,
+        )
+        assert selection["kept_genes"] == max(genes)
+        assert [c["result_dir"] for c in selection["candidates"]] == order
+        assert [c["genes"] for c in selection["candidates"]] == genes
+        assert len(bgc.all_genes) == max(genes)
+        # Both clusters are evidence of the one prediction, in cassis.pl's order.
+        assert [e.metadata["result_dir"] for e in bgc.cassis_boundary_evidence] == order
+        assert {e.source_id for e in bgc.cassis_boundary_evidence} == {f"G3:{kept}"}
+        [other] = [name for name in order if name != kept]
+        assert parser.run_notes() == [
+            f"anchor G3: cassis.pl reported 2 clusters; the one with the most genes, {kept} ({max(genes)} genes, rank "
+            f"{rank} in cassis.pl's order), is its CASSIS prediction; the other(s) stay boundary evidence only: {other} "
+            f"({min(genes)} genes, rank {order.index(other) + 1}) (funsuite-heuristic:most-genes, decision 42)"
+        ]
+
+        [merged] = ConsensusMerger().merge([bgc])
+        assert merged.cassis_boundaries == (bgc.start, bgc.end) == (merged.max_start, merged.max_end)
+        assert [p.tool_name for p in merged.tool_predictions] == ["CASSIS"]
+        assert len(merged.cassis_boundary_evidence) == 2
+        ConsolidatedBGC.model_validate_json(merged.model_dump_json())
+
+    def test_the_most_genes_rule_needs_every_count(self):
+        assert most_genes_index([]) is None
+        assert most_genes_index([3]) == 0
+        assert most_genes_index([2, 5, 5]) == 1
+        assert most_genes_index([5, None]) is None
+        assert most_genes_index([True, 1]) is None
+        assert (genes_text(1), genes_text(2)) == ("1 gene", "2 genes")
+
+    def test_a_cluster_is_counted_in_the_gene_table_cassis_pl_read(self, tmp_path):
+        annotation_file = tmp_path / "annotation.tsv"
+        annotation_file.write_text("# gene\tcontig\tstart\tstop\tstrand\n" + SYNTHETIC_ANNOTATION)
+        annotation = read_cassis_annotation(annotation_file)
+        assert annotation_gene_count(annotation, "ctg1", 1001, 9800) == 5  # G1..G5
+        assert annotation_gene_count(annotation, "ctg1", 3001, 8000) == 3  # G2, G3, G4
+        assert annotation_gene_count(annotation, "ctg1", 3002, 8000) == 2  # G2 is not wholly inside
+        assert annotation_gene_count(annotation, "ctg2", 1001, 9800) == 1  # G7 only: G6 starts before
 
     @pytest.mark.parametrize(
         ("mutate", "message"),

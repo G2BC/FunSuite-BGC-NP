@@ -178,7 +178,9 @@ class ConsensusMerger:
     ) -> ConsolidatedBGC:
         max_start, max_end = calculate_boundary_span(predictions)
 
-        # Refined CASSIS promoter boundaries: the span of the first cassis.pl (``CASSIS``) record (T33)
+        # Refined CASSIS promoter boundaries: the span of the first cassis.pl (``CASSIS``) record (T33). Since T369
+        # an anchor has one such record, its cluster with the most genes (``parsers/cassis.py``), so a second record
+        # here is another anchor's: the choice below is between anchors, never between two predictions of one.
         cassis_bounds: tuple[int, int] | None = None
         for p in predictions:
             if p.tool_name.lower() == "cassis":
@@ -186,7 +188,8 @@ class ConsensusMerger:
                 break
 
         # Every CASSIS prediction that came with these records, of antiSMASH's own CASSIS and of cassis.pl alike
-        # (T259): boundary evidence, listed and never chosen between; it adds no tool to the tier below.
+        # (T259), the ones FunSuite did not keep as the anchor's prediction too (T369): boundary evidence, listed and
+        # never chosen between here; it adds no tool to the tier below.
         cassis_evidence: list[CassisBoundaryEvidence] = sorted(
             (evidence for p in predictions for evidence in p.cassis_boundary_evidence),
             key=lambda e: (e.start, e.end, e.anchor, e.method, e.source_id),

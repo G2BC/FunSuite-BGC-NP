@@ -32,6 +32,9 @@ What this module does
   one locus (upstream's ``matchingAnchors``). Such loci carry
   ``boundary_method = upstream:cassis@<clone commit>``; nothing here scores a motif, counts a
   binding site or moves a border.
+  The first-row rule stays for these rows (T369): whether the most-genes rule the user set for the
+  consolidation (decision 42) applies to them as well is card T390's question, because the row with the
+  most genes is not the published locus (xanthocillin: 31 genes in row 38 of 83, against the first row's 8).
 * Emits every locus as GenBank / FASTA / GFF3 plus a summary TSV/JSON
   (:data:`SUMMARY_FIELDNAMES`), flagging a flanking gene ``/gene_kind="biosynthetic"`` the way upstream
   does (T309): upstream runs its own Pfam search over every protein of the genome (``ReproducipleScripts.md``
@@ -51,14 +54,17 @@ What this module does
   ran ``--cassis`` (profile ``full``), an anchor that is an antiSMASH core gene (antiSMASH's ``isocyanide``
   rule anchors ICS–TauD fusions, ``isocyanide-nrp`` ICS–NRPS genes) was already delimited by antiSMASH's
   own CASSIS, so ``cassis.pl`` is not run on it (``skipped_anchors`` of ``boundaries/<sample>_cassis_runs
-  .json`` and of the run manifest). Its locus takes antiSMASH's borders instead: the prediction for the
-  anchor in the CASSIS module of the antiSMASH JSON that antiSMASH kept in its region (the first kept in
-  its ranking; :func:`antismash_cassis_border`), with
+  .json`` and of the run manifest). Its locus takes antiSMASH's borders instead: of the anchor's predictions
+  in the CASSIS module of the antiSMASH JSON, the one with the most genes as antiSMASH counted them, the
+  first of equal ones in antiSMASH's ranking (T369, decision 42: the user's rule, recorded as
+  ``boundary_selection = funsuite-heuristic:most-genes`` with ``boundary_rank``, the prediction's place in
+  antiSMASH's ranking; :func:`antismash_cassis_border`), with
   ``boundary_method = upstream:antismash-cassis@<antiSMASH version>`` and a ``boundary_note`` that says the
-  borders come from antiSMASH and deviate from Fungal_ICSBGCs, which delimits every anchor with
-  ``cassis.pl`` and takes the first row of its table. antiSMASH's CASSIS ranks its predictions by border
-  abundance, not by motif score, and is antiSMASH's own Python implementation of CASSIS, so the borders
-  can differ from the ones ``cassis.pl`` would give (T258 observed it on gliotoxin's ``AFUA_6G09660``).
+  borders come from antiSMASH, which prediction FunSuite kept and why, and that they deviate from
+  Fungal_ICSBGCs, which delimits every anchor with ``cassis.pl`` and takes the first row of its table.
+  antiSMASH's CASSIS ranks its predictions by border abundance, not by motif score, and is antiSMASH's own
+  Python implementation of CASSIS, so the borders can differ from the ones ``cassis.pl`` would give (T258
+  observed it on gliotoxin's ``AFUA_6G09660``).
 
 * **An anchor the standalone CASSIS run already delimited (T321, decision 42).** When the sample's standalone
   CASSIS (``funsuite cassis``, opt-in, explicit anchors; ``results/<sample>/cassis/``) also lists an ICS anchor that
@@ -146,9 +152,12 @@ from .consolidation.models import ANTISMASH_CASSIS_TOOL
 from .consolidation.parsers.antismash import AntismashCassisPrediction, antismash_report_files
 from .consolidation.parsers.cassis import (
     CASSIS_PREDICTIONS_SUFFIX,
+    MOST_GENES_SELECTION,
     SKIP_DELIMITED_BY_STANDALONE_CASSIS,
     CassisAnnotationRow,
     cassis_method_label,
+    genes_text,
+    most_genes_index,
     read_cassis_annotation,
     read_cassis_predictions,
 )
@@ -231,6 +240,8 @@ SUMMARY_FIELDNAMES: tuple[str, ...] = (
     "boundary_motif",
     "boundary_motif_score",
     "cassis_predictions",
+    "boundary_selection",
+    "boundary_rank",
     "boundary_note",
     "co_anchor_locus_tags",
     "gene_count",
@@ -606,13 +617,21 @@ class CassisBoundary:
 
 @dataclass(frozen=True)
 class AntismashCassisBorder:
-    """The borders of an anchor antiSMASH's own CASSIS delimited (T260, decision 35): the prediction antiSMASH itself
-    kept in its region for the anchor (:func:`antismash_cassis_border`), one of ``predictions_total``; ``method`` is
-    ``upstream:antismash-cassis@<version>``."""
+    """The borders of an anchor antiSMASH's own CASSIS delimited (T260, decision 35): of its ``predictions_total``
+    predictions for the anchor, the one with the most genes (:func:`antismash_cassis_border`, T369); ``method`` is
+    ``upstream:antismash-cassis@<version>``.
+
+    ``rank`` is the prediction's place in antiSMASH's order (1 is its best, most abundant one) and ``gene_count`` the
+    number of genes antiSMASH counted in it (its ``genes`` qualifier). ``problem`` says why no prediction could be kept
+    (antiSMASH recorded no gene count for one of them): the locus is then the anchor CDS alone, and ``prediction`` is
+    antiSMASH's first, kept for the record."""
 
     prediction: AntismashCassisPrediction
     predictions_total: int
     method: str
+    rank: int = 1
+    gene_count: int | None = None
+    problem: str | None = None
 
 
 @dataclass
@@ -647,7 +666,10 @@ class PredictedCluster:
     delimited the locus (``start_gene`` / ``end_gene`` are then upstream's first / last gene,
     ``boundary_motif`` the MEME promoter set that predicted them and ``cassis_predictions``
     the number of rows of its table), or ``BOUNDARY_NOT_COMPUTED`` with the reason in
-    ``boundary_note`` (the locus is then the anchor CDS alone).
+    ``boundary_note`` (the locus is then the anchor CDS alone). ``boundary_rank`` is the place, in the producer's own
+    order, of the prediction the borders come from (1 for ``cassis.pl``'s first row), and ``boundary_selection`` the
+    FunSuite rule that chose it when one did (:data:`MOST_GENES_SELECTION` for antiSMASH's CASSIS, T369), ``None`` when
+    the producer's own rule did.
     """
 
     cluster_id: str
@@ -663,6 +685,8 @@ class PredictedCluster:
     boundary_motif: str | None = None
     boundary_motif_score: float | None = None
     cassis_predictions: int | None = None
+    boundary_selection: str | None = None
+    boundary_rank: int | None = None
     boundary_note: str | None = None
     co_anchors: list[ICSAnchorHit] = field(default_factory=list)
 
@@ -1080,7 +1104,8 @@ def cassis_boundary_from_predictions(
     ``first gene`` / ``last gene`` read ``A+B`` when two divergent genes share one promoter;
     upstream keeps the outer gene (``split('+')[0]`` / ``split('+')[-1]``). A header-only
     table (no motif passed the frequency filter) yields ``None``. The table itself is read by
-    the T33 reader, pinned to the writer code of ``cassis.pl``.
+    the T33 reader, pinned to the writer code of ``cassis.pl``. T369 left this rule as it is: each row is the cluster of
+    one motif, and whether the most-genes rule of decision 42 replaces the first row here is card T390's question.
     """
     path = Path(predictions_csv)
     predictions = read_cassis_predictions(path)
@@ -1125,8 +1150,8 @@ def delimit_anchors_with_cassis(
     output) an anchor that is an antiSMASH core gene of a run with ``--cassis`` is not given to ``cassis.pl``
     (the wrapper's filter, :func:`funsuite_bgc_np.cassis.split_anchors_by_antismash`, records it in the
     manifest's ``skipped_anchors``) and takes antiSMASH's own CASSIS borders instead
-    (:func:`antismash_cassis_border`, the prediction antiSMASH kept in its region), or keeps the anchor-only locus with a note when
-    antiSMASH's CASSIS predicted nothing for it. Fungal_ICSBGCs delimits every anchor with ``cassis.pl``:
+    (:func:`antismash_cassis_border`, its prediction with the most genes, T369), or keeps the anchor-only locus with a
+    note when antiSMASH's CASSIS predicted nothing for it. Fungal_ICSBGCs delimits every anchor with ``cassis.pl``:
     such a locus deviates from it, and says so (``boundary_method``, ``boundary_note``).
 
     With ``standalone_cassis`` (T321, decision 42: the sample's standalone CASSIS run,
@@ -1246,33 +1271,65 @@ def delimit_anchors_with_cassis(
     )
 
 
-def antismash_cassis_border(predictions: Sequence[AntismashCassisPrediction], method: str) -> AntismashCassisBorder:
-    """antiSMASH's own borders for one anchor: the first of its predictions (in antiSMASH's ranking, most abundant
-    first) that antiSMASH kept in its region, else its first.
+def _antismash_gene_count(prediction: AntismashCassisPrediction) -> int | None:
+    """The genes antiSMASH counted in one of its CASSIS predictions: its ``genes`` qualifier (``ClusterPrediction.genes``
+    of ``antismash/detection/cassis/cluster_prediction.py``, the genes of antiSMASH's record from the left border gene
+    to the right one), ``None`` when it is missing or not a whole number."""
+    value = prediction.metadata.get("genes")
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return value
+    text = str(value).strip() if isinstance(value, str) else ""
+    return int(text) if text.isdigit() else None
 
-    antiSMASH grows its region over the predictions it keeps, and keeps every one that no larger prediction of the same
-    anchor contains (``filter_subregions`` of ``antismash/detection/cassis/__init__.py``, largest first), so at least
-    one is kept. Its "best" (most abundant) prediction can be one it drops: on Af293 chromosome 5 the best one for the
-    xanthocillin anchor ``AFUA_5G02660`` is the two genes ``AFUA_5G02660``-``AFUA_5G02670``, which antiSMASH drops for
-    the alternative it keeps, ``AFUA_5G02610``-``AFUA_5G02670`` (T260).
+
+def antismash_cassis_border(predictions: Sequence[AntismashCassisPrediction], method: str) -> AntismashCassisBorder:
+    """antiSMASH's own borders for one anchor: its prediction with the most genes, the first of equal ones in
+    antiSMASH's order (its best, most abundant one first); :data:`MOST_GENES_SELECTION` (T369, decision 42).
+
+    The genes are counted by antiSMASH, in its record (the ``genes`` qualifier, :func:`_antismash_gene_count`). The rule
+    is the user's ("keep the largest number of genes in the consolidation", 2026-10-21), not antiSMASH's ranking: its
+    "best" prediction can be smaller than another, and on Af293 chromosome 5 the best one for the xanthocillin anchor
+    ``AFUA_5G02660`` is the two genes ``AFUA_5G02660``-``AFUA_5G02670``, where its alternative ``AFUA_5G02610``-
+    ``AFUA_5G02670`` has 8. antiSMASH keeps in its region every prediction no larger one of the same anchor contains
+    (``filter_subregions``), so the prediction with the most genes is one it kept (on that chromosome and on chromosome 6
+    it is the very prediction T260 took, the first one kept). A prediction without a gene count leaves the rule nothing
+    to compare: ``problem`` says so and the locus stays the anchor CDS alone.
     """
-    chosen = next((prediction for prediction in predictions if prediction.in_antismash_region), predictions[0])
-    return AntismashCassisBorder(chosen, len(predictions), method)
+    counts = [_antismash_gene_count(prediction) for prediction in predictions]
+    index = most_genes_index(counts)
+    if index is None:
+        missing = [str(number) for number, count in enumerate(counts, start=1) if count is None]
+        return AntismashCassisBorder(
+            predictions[0],
+            len(predictions),
+            method,
+            problem=(
+                f"antiSMASH's CASSIS ({method}) records no gene count (its 'genes' qualifier) for prediction(s) "
+                f"{', '.join(missing)} of the {len(predictions)} it made for this anchor, so the one with the most genes "
+                f"({MOST_GENES_SELECTION}) cannot be told; cassis.pl is not run on it a second time (decision 35), so "
+                "the anchor-only locus is kept"
+            ),
+        )
+    return AntismashCassisBorder(predictions[index], len(predictions), method, rank=index + 1, gene_count=counts[index])
 
 
 def antismash_border_note(border: AntismashCassisBorder) -> str:
-    """The ``boundary_note`` of a locus delimited by antiSMASH's CASSIS (T260): where its borders come from and why
-    this deviates from Fungal_ICSBGCs."""
-    which = (
-        "the prediction antiSMASH kept in its region"
+    """The ``boundary_note`` of a locus delimited by antiSMASH's CASSIS (T260, T369): where its borders come from, which
+    prediction was kept and why, and why this deviates from Fungal_ICSBGCs."""
+    kept = (
+        "kept in antiSMASH's region"
         if border.prediction.in_antismash_region
-        else "its first prediction (antiSMASH kept none in its region)"
+        else "not kept in antiSMASH's region"
     )
+    rank = "its best (most abundant)" if border.rank == 1 else f"rank {border.rank} in antiSMASH's order"
     return (
-        f"borders from antiSMASH's own CASSIS ({border.method}), {which}, one of {border.predictions_total} for this "
-        "antiSMASH core gene: CASSIS runs once per anchor gene and antiSMASH --cassis already delimited it, so "
-        "cassis.pl is not run on it (decision 35); Fungal_ICSBGCs delimits every anchor with cassis.pl, so these "
-        "borders deviate from it"
+        f"borders from antiSMASH's own CASSIS ({border.method}): of its {border.predictions_total} prediction(s) for this "
+        f"antiSMASH core gene, the one with the most genes ({genes_text(border.gene_count)}; {rank}; {kept}), kept by "
+        f"FunSuite's rule {MOST_GENES_SELECTION} (decision 42), not by antiSMASH's ranking; CASSIS runs once per anchor "
+        "gene and antiSMASH --cassis already delimited it, so cassis.pl is not run on it (decision 35); Fungal_ICSBGCs "
+        "delimits every anchor with cassis.pl and takes the first row of its table, so these borders deviate from it"
     )
 
 
@@ -1285,10 +1342,14 @@ def _optional_number(value: Any) -> float | None:
 
 def _apply_antismash_boundary(locus: PredictedCluster, genome_data: GenomeData, border: AntismashCassisBorder) -> None:
     """Replace the anchor-only span of ``locus`` by antiSMASH's CASSIS borders (T260), as antiSMASH wrote them: the
-    span of its prediction (1-based inclusive), its left and right genes and its motif names and score."""
+    span of the prediction :func:`antismash_cassis_border` kept (1-based inclusive), its left and right genes and its
+    motif names and score."""
     anchor_tag = locus.anchor.cds.locus_tag
     prediction = border.prediction
     locus.cassis_predictions = border.predictions_total
+    if border.problem is not None:
+        locus.boundary_note = border.problem
+        return
     if prediction.record_id != locus.contig_id:
         locus.boundary_note = (
             f"antiSMASH's CASSIS borders of anchor {anchor_tag} lie on record {prediction.record_id}, not on "
@@ -1317,6 +1378,8 @@ def _apply_antismash_boundary(locus: PredictedCluster, genome_data: GenomeData, 
     locus.boundary_method = border.method
     locus.boundary_motif = (str(left) if left == right else f"{left}/{right}") if left or right else None
     locus.boundary_motif_score = _optional_number(prediction.metadata.get("motif_score"))
+    locus.boundary_selection = MOST_GENES_SELECTION
+    locus.boundary_rank = border.rank
     locus.boundary_note = antismash_border_note(border)
 
 
@@ -1377,6 +1440,7 @@ def _apply_cassis_boundary(
     locus.boundary_method = boundary.method or cassis.method
     locus.boundary_motif = boundary.motif
     locus.boundary_motif_score = boundary.motif_score
+    locus.boundary_rank = 1  # upstream's first row (CassisToClusters.py); no FunSuite rule chose it
     locus.boundary_note = None
 
 
@@ -1608,6 +1672,8 @@ def export_cluster_artifacts(
                 "boundary_motif": cluster.boundary_motif,
                 "boundary_motif_score": cluster.boundary_motif_score,
                 "cassis_predictions": cluster.cassis_predictions,
+                "boundary_selection": cluster.boundary_selection,
+                "boundary_rank": cluster.boundary_rank,
                 "boundary_note": cluster.boundary_note,
                 "co_anchor_locus_tags": [h.cds.locus_tag for h in cluster.co_anchors],
                 "gene_count": len(cluster.genes),
@@ -1657,7 +1723,10 @@ def icsbgc_run_options(
     ``standalone_cassis`` (T321) is the sample's standalone CASSIS run whose tables icsbgc reads for the anchors it
     already delimited: the key ``standalone_cassis_run`` (``{manifest name: sha256}``) is written only when one is
     named, so an output read from another standalone run, or from none, is not reused (and an output of a run that
-    names none keeps its options).
+    names none keeps its options). ``antismash_cassis_selection`` (T369) is the rule that keeps one of antiSMASH's
+    CASSIS predictions of an anchor (:data:`MOST_GENES_SELECTION`), written only when an antiSMASH output is named:
+    an output made with the rule before it (T260's first prediction antiSMASH kept) is not reused, and an output of a
+    run that reads no antiSMASH output keeps its options.
     """
     pfam_hmm = None if skip_cassis else antismash_pfam_hmm()
     options = {
@@ -1669,6 +1738,8 @@ def icsbgc_run_options(
         if skip_cassis
         else {"pfam_release": pfam_hmm.parent.name if pfam_hmm else None, "evalue": FLANK_PFAM_EVALUE},
     }
+    if antismash_reports is not None and not skip_cassis:
+        options["antismash_cassis_selection"] = MOST_GENES_SELECTION
     if standalone_cassis is not None and not skip_cassis:
         options["standalone_cassis_run"] = {standalone_cassis.manifest_file.name: standalone_cassis.manifest_sha256}
     return options

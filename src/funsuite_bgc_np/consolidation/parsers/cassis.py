@@ -61,6 +61,16 @@ for such an anchor is not read, and a run that skipped every anchor (no table at
 for an anchor ``funsuite icsbgc`` read from the standalone CASSIS run instead of running ``cassis.pl`` again (T321,
 decision 42; reason :data:`SKIP_DELIMITED_BY_STANDALONE_CASSIS`) is written here too, for the icsbgc parser.
 
+**One prediction per anchor: the cluster with the most genes (T369, decision 42).** ``cassis.pl`` can report more than
+one cluster for an anchor (two borders of the same abundance give every combination, and a less abundant level follows
+when the clusters of the one before are all too short or span contigs). Until T369 each became a :class:`RawBGC`, and the
+merger spanned their union. Now the anchor has one :class:`RawBGC`: the cluster with the most genes, counted in the
+gene table ``cassis.pl`` read (:func:`annotation_gene_count`), the first of equal ones in the order ``cassis.pl`` lists
+them (:func:`rank_cassis_clusters`); the user's rule of 2026-10-21, "keep the largest number of genes in the
+consolidation", a FunSuite rule (:data:`MOST_GENES_SELECTION`) recorded in ``metadata.boundary_selection`` with every
+cluster, its gene count, abundances and rank. Every cluster stays a ``CassisBoundaryEvidence`` of that record, and a
+note names the ones that are evidence only.
+
 Verified against a real run: ``tests/fixtures/cassis`` holds the driver's output for
 *Aspergillus fumigatus* Af293 chromosome 6 (anchor ``AFUA_6G09660``, gliotoxin) produced
 with MEME Suite 4.12.0 (see the fixture ``README.md``).
@@ -70,6 +80,7 @@ from __future__ import annotations
 
 import csv
 import logging
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -131,6 +142,51 @@ SKIP_DELIMITED_BY_ANTISMASH = "delimited_by_antismash_cassis"
 #: unchanged) instead of running it a second time. Recorded per anchor in ``skipped_anchors`` of
 #: ``icsbgc/boundaries/<sample>_cassis_runs.json`` and of the icsbgc run manifest.
 SKIP_DELIMITED_BY_STANDALONE_CASSIS = "delimited_by_standalone_cassis"
+
+#: How FunSuite keeps one of several CASSIS predictions of one anchor gene (T369, decision 42; the user's answer of
+#: 2026-10-21: "keep the largest number of genes in the consolidation"): the prediction with the most genes, counted in
+#: the annotation the prediction was made on, and among predictions with as many genes the first in the producer's own
+#: order, so nothing changes where the producer's first prediction already has the most genes. It is FunSuite's rule,
+#: not the producer's (antiSMASH ranks its predictions by border abundance, ``cassis.pl`` reports its most abundant
+#: borders first), and it never makes a border: the prediction kept is one the producer wrote. Applied to antiSMASH's
+#: own CASSIS predictions of an ICS anchor (``funsuite icsbgc``) and to the clusters ``cassis.pl`` reports for one anchor
+#: (:class:`CASSISParser`).
+MOST_GENES_SELECTION = "funsuite-heuristic:most-genes"
+
+#: What a ``cassis.pl`` motif score is (``motif score`` of the prediction table).
+MOTIF_SCORE_TYPE = "MEME motif E-value (lower is better)"
+
+#: The order :func:`rank_cassis_clusters` puts the clusters of one anchor in, as the record states it.
+CASSIS_RESULT_ORDER = (
+    "cassis.pl's results table (step 8): the more abundant upstream border first, then the more abundant downstream "
+    "border (abundance: the rows of <anchor>_all_predictions.csv that name the border), then the border an earlier "
+    "row of that table names (its rows are sorted by motif score)"
+)
+
+
+def most_genes_index(gene_counts: Sequence[int | None]) -> int | None:
+    """The index of the prediction :data:`MOST_GENES_SELECTION` keeps, given one gene count per prediction in the
+    producer's order: the largest count, the first of equal ones.
+
+    ``None`` when there is no prediction or a count is not recorded (``None``, or anything but an integer): the rule
+    cannot be applied, and no count is guessed.
+    """
+    counts = list(gene_counts)
+    if not counts or any(isinstance(count, bool) or not isinstance(count, int) for count in counts):
+        return None
+    return counts.index(max(counts))
+
+
+def genes_text(count: int | None) -> str:
+    """``"1 gene"``, ``"8 genes"``: a gene count in a sentence of the record (T369)."""
+    return f"{count} gene" if count == 1 else f"{count} genes"
+
+
+def annotation_gene_count(annotation: dict[str, CassisAnnotationRow], contig: str, start: int, end: int) -> int:
+    """The genes of a ``cassis.pl`` gene table (:func:`read_cassis_annotation`) that lie wholly inside ``start``-``end``
+    (1-based inclusive) on ``contig``: the genes a ``cassis.pl`` prediction holds, counted in the annotation it was
+    made on (T369)."""
+    return sum(1 for row in annotation.values() if row.contig == contig and row.start >= start and row.end <= end)
 
 
 def skipped_anchor_note(entry: dict[str, Any]) -> str:
@@ -564,6 +620,39 @@ def read_cassis_anchor_results(
     return clusters
 
 
+def cassis_cluster_abundance(cluster: CassisCluster) -> tuple[int, int]:
+    """How many rows of the anchor's prediction table name each border of ``cluster`` (its first promoter as the first
+    promoter of a row, its last promoter as the last): the abundances ``cassis.pl`` prints for it in its results table
+    (``5/12 of 14``; ``%count_first_number`` / ``%count_last_number``, lines 1975-1993)."""
+    rows = cluster.predictions
+    return (
+        sum(1 for row in rows if row.first_promoter == cluster.first_promoter),
+        sum(1 for row in rows if row.last_promoter == cluster.last_promoter),
+    )
+
+
+def _result_order_key(cluster: CassisCluster) -> tuple[int, int, int, int, str]:
+    rows = cluster.predictions
+    first_abundance, last_abundance = cassis_cluster_abundance(cluster)
+    first_row = next((i for i, row in enumerate(rows) if row.first_promoter == cluster.first_promoter), len(rows))
+    last_row = next((i for i, row in enumerate(rows) if row.last_promoter == cluster.last_promoter), len(rows))
+    return (-first_abundance, -last_abundance, first_row, last_row, cluster.result_dir.name)
+
+
+def rank_cassis_clusters(clusters: Sequence[CassisCluster]) -> list[CassisCluster]:
+    """The clusters ``cassis.pl`` reported for one anchor, in the order its results table lists them (step 8, lines
+    1996-2240; :data:`CASSIS_RESULT_ORDER`).
+
+    ``cassis.pl`` takes the most abundant upstream and downstream borders first (a less abundant level only when every
+    cluster of the level before is too short or spans contigs), and within one abundance the borders by the motif score
+    of the first prediction that names them; its predictions are sorted by motif score, so that is the earlier row of
+    ``<anchor>_all_predictions.csv``. The results table itself goes to stdout only (``cassis.log``), so the order is
+    read back from the prediction table: the abundance of each border (:func:`cassis_cluster_abundance`), then the first
+    row naming it. Nothing is scored here; the order only says which cluster ``cassis.pl`` lists first.
+    """
+    return sorted(clusters, key=_result_order_key)
+
+
 # ------------------------------------------------------------------------------
 # Parser
 # ------------------------------------------------------------------------------
@@ -594,7 +683,8 @@ class CASSISParser(BaseParser):
 
     def run_notes(self) -> list[str]:
         """The anchors ``cassis.pl`` was not run for because antiSMASH's own CASSIS delimited them (T260), then the
-        anchors that gave no cluster and the clusters skipped by the last :meth:`parse` (T141)."""
+        anchors that gave no cluster and the clusters skipped by the last :meth:`parse` (T141), and the clusters that
+        are boundary evidence only because another cluster of their anchor has more genes (T369)."""
         return list(self._notes)
 
     def can_parse(self, tool_dir: Path) -> bool:
@@ -653,9 +743,92 @@ class CASSISParser(BaseParser):
 
         raw_bgcs: list[RawBGC] = []
         for predictions_csv in tables:
-            for cluster in read_cassis_anchor_results(predictions_csv, promoters, annotation, self._notes):
-                raw_bgcs.append(self._to_raw_bgc(cluster, manifest, method, known_scaffolds))
+            clusters = read_cassis_anchor_results(predictions_csv, promoters, annotation, self._notes)
+            if clusters:
+                raw_bgcs.append(self._anchor_record(clusters, annotation, manifest, method, known_scaffolds))
         return raw_bgcs
+
+    def _anchor_record(
+        self,
+        clusters: list[CassisCluster],
+        annotation: dict[str, CassisAnnotationRow],
+        manifest: dict[str, Any],
+        method: str,
+        known_scaffolds: set[str] | None,
+    ) -> RawBGC:
+        """The one ``CASSIS`` prediction of an anchor (T369, decision 42): of the clusters ``cassis.pl`` reported for it,
+        the one with the most genes (:data:`MOST_GENES_SELECTION`, counted in the gene table ``cassis.pl`` read,
+        :func:`annotation_gene_count`), the first of equal ones in ``cassis.pl``'s order (:func:`rank_cassis_clusters`).
+        Every cluster stays boundary evidence of that prediction, and a note names the ones that are evidence only."""
+        ranked = rank_cassis_clusters(clusters)
+        gene_counts = [annotation_gene_count(annotation, c.contig, c.start, c.end) for c in ranked]
+        index = most_genes_index(gene_counts)
+        if index is None:  # every count is an integer; kept for the type checker
+            raise ValueError(f"CASSIS clusters of anchor {ranked[0].anchor!r} have no gene count")
+        kept = ranked[index]
+        original_id = f"{kept.cluster_name}:{kept.result_dir.name}"
+        selection = {
+            "method": MOST_GENES_SELECTION,
+            "kept": kept.result_dir.name,
+            "kept_rank": index + 1,
+            "kept_genes": gene_counts[index],
+            "result_dirs": len(ranked),
+            "order": CASSIS_RESULT_ORDER,
+            "candidates": [
+                {
+                    "result_dir": cluster.result_dir.name,
+                    "first_gene": cluster.first_gene,
+                    "last_gene": cluster.last_gene,
+                    "start": cluster.start,
+                    "end": cluster.end,
+                    "genes": count,
+                    "abundance": list(cassis_cluster_abundance(cluster)),
+                }
+                for cluster, count in zip(ranked, gene_counts, strict=True)
+            ],
+        }
+        if len(ranked) > 1:
+            others = ", ".join(
+                f"{cluster.result_dir.name} ({genes_text(count)}, rank {rank})"
+                for rank, (cluster, count) in enumerate(zip(ranked, gene_counts, strict=True), start=1)
+                if cluster is not kept
+            )
+            self._notes.append(
+                f"anchor {kept.anchor}: cassis.pl reported {len(ranked)} clusters; the one with the most genes, "
+                f"{kept.result_dir.name} ({genes_text(gene_counts[index])}, rank {index + 1} in cassis.pl's order), is its "
+                f"CASSIS prediction; the other(s) stay boundary evidence only: {others} "
+                f"({MOST_GENES_SELECTION}, decision 42)"
+            )
+        evidence = [self._boundary(cluster, method, original_id) for cluster in ranked]
+        return self._to_raw_bgc(kept, manifest, method, known_scaffolds, original_id, selection, evidence)
+
+    @staticmethod
+    def _boundary(cluster: CassisCluster, method: str, source_id: str) -> CassisBoundaryEvidence:
+        """One cluster as boundary evidence (T259): the kind of record antiSMASH's own CASSIS predictions become
+        (``parsers/antismash.py``), so a reader of ``ConsolidatedBGC.cassis_boundary_evidence`` meets both, told apart
+        by ``method``. ``source_id`` is the ``CASSIS`` prediction it comes with: the cluster itself, or for a cluster
+        that is evidence only, the anchor's prediction (T369). The metadata are what ``cassis.pl`` wrote."""
+        return CassisBoundaryEvidence(
+            anchor=cluster.anchor,
+            start=cluster.start,
+            end=cluster.end,
+            first_gene=cluster.first_gene,
+            last_gene=cluster.last_gene,
+            method=method,
+            source_tool="CASSIS",
+            source_id=source_id,
+            metadata={
+                "cluster": cluster.cluster_name,
+                "result_dir": cluster.result_dir.name,
+                "first_promoter": cluster.first_promoter,
+                "last_promoter": cluster.last_promoter,
+                "promoter_count": cluster.promoter_count,
+                "upstream_border_motif": cluster.upstream_border_motif,
+                "downstream_border_motif": cluster.downstream_border_motif,
+                "motif_scores": cluster.motif_scores,
+                "motif_score_type": MOTIF_SCORE_TYPE,
+            },
+        )
 
     def _to_raw_bgc(
         self,
@@ -663,6 +836,9 @@ class CASSISParser(BaseParser):
         manifest: dict[str, Any],
         method: str,
         known_scaffolds: set[str] | None,
+        original_id: str,
+        selection: dict[str, Any],
+        evidence: list[CassisBoundaryEvidence],
     ) -> RawBGC:
         in_range = range(cluster.first_promoter, cluster.last_promoter + 1)
         binding_sites = {
@@ -690,42 +866,15 @@ class CASSISParser(BaseParser):
             "upstream_border_motif": cluster.upstream_border_motif,
             "downstream_border_motif": cluster.downstream_border_motif,
             "motif_scores": cluster.motif_scores,
-            "motif_score_type": "MEME motif E-value (lower is better)",
+            "motif_score_type": MOTIF_SCORE_TYPE,
             "binding_sites_per_promoter": binding_sites,
             "predictions_total": len(cluster.predictions),
             "predictions": [p.as_dict() for p in cluster.predictions],
+            "boundary_selection": selection,
             "parameters": manifest.get("parameters"),
             "tool_version": manifest.get("tool_version"),
             "citation": manifest.get("citation"),
         }
-        original_id = f"{cluster.cluster_name}:{cluster.result_dir.name}"
-        # The same cluster as boundary evidence (T259): the kind of record antiSMASH's own CASSIS predictions become
-        # (``parsers/antismash.py``), so a reader of ``ConsolidatedBGC.cassis_boundary_evidence`` meets both, told
-        # apart by ``method``. The record's ``ToolEvidence`` keeps everything else read here.
-        boundary = CassisBoundaryEvidence(
-            anchor=cluster.anchor,
-            start=cluster.start,
-            end=cluster.end,
-            first_gene=cluster.first_gene,
-            last_gene=cluster.last_gene,
-            method=method,
-            source_tool="CASSIS",
-            source_id=original_id,
-            metadata={
-                key: metadata[key]
-                for key in (
-                    "cluster",
-                    "result_dir",
-                    "first_promoter",
-                    "last_promoter",
-                    "promoter_count",
-                    "upstream_border_motif",
-                    "downstream_border_motif",
-                    "motif_scores",
-                    "motif_score_type",
-                )
-            },
-        )
         return RawBGC(
             tool_name=self.tool_name,
             original_id=original_id,
@@ -737,6 +886,6 @@ class CASSISParser(BaseParser):
             method=method,
             core_genes=[cluster.anchor] if cluster.anchor in cluster.genes else [],
             all_genes=list(cluster.genes),
-            cassis_boundary_evidence=[boundary],
+            cassis_boundary_evidence=evidence,
             metadata=metadata,
         )

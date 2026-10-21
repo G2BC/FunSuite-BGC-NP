@@ -1489,11 +1489,13 @@ class CassisBoundaryEvidence(BaseModel):
     the record came with: the antiSMASH region that holds the subregion, or the ``CASSIS`` cluster itself.
 
     It is boundary evidence, not a tool prediction: it adds no BGC, counts toward no consensus tier and moves no border
-    (an antiSMASH region already spans the subregions antiSMASH kept, and a ``cassis.pl`` cluster is a ``CASSIS`` tool
-    prediction in its own right). Nothing is chosen: where the two implementations, or two predictions of one, delimit
-    the same anchor, every one is listed. Every value is the tool's; coordinates are 1-based inclusive (antiSMASH's
-    0-based, end-exclusive location is converted in its parser). Unknown keys are refused (``extra="forbid"``): the
-    record is new with T259, and reports written before it need not load (decision 30).
+    (an antiSMASH region already spans the subregions antiSMASH kept, and of the clusters ``cassis.pl`` reports for one
+    anchor the one with the most genes is a ``CASSIS`` tool prediction in its own right, T369). Nothing is dropped here:
+    where the two implementations, or two predictions of one, delimit the same anchor, every one is listed, the
+    ``cassis.pl`` clusters that are not the anchor's ``CASSIS`` prediction with that prediction's ``source_id``. Every
+    value is the tool's; coordinates are 1-based inclusive (antiSMASH's 0-based, end-exclusive location is converted in
+    its parser). Unknown keys are refused (``extra="forbid"``): the record is new with T259, and reports written before
+    it need not load (decision 30).
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -1509,8 +1511,8 @@ class CassisBoundaryEvidence(BaseModel):
     method: MethodLabel
     #: ``tool_name`` of the tool prediction it came with: ``antiSMASH_8`` or ``CASSIS``.
     source_tool: Literal["antiSMASH_8", "CASSIS"]
-    #: ``original_id`` of that prediction: the antiSMASH region (``region004``) or the ``CASSIS`` cluster
-    #: (``<anchor>:<first>_to_<last>``).
+    #: ``original_id`` of that prediction: the antiSMASH region (``region004``) or the anchor's ``CASSIS`` prediction
+    #: (``<anchor>:<first>_to_<last>``, the cluster with the most genes, T369; for that cluster its own name).
     source_id: str
     #: antiSMASH only: ``True`` when antiSMASH kept the prediction as a subregion of its region (it is in
     #: ``areas[].subregions`` and carries ``subregion_number``), ``False`` when its containment filter dropped it
@@ -1552,7 +1554,8 @@ class ConsolidatedBGC(BaseModel):
     max_end: int
     organism: str | None = None
     strain: str | None = None
-    # The span of the first ``cassis.pl`` (``CASSIS``) prediction of the BGC (T33); antiSMASH's own CASSIS
+    # The span of the first ``cassis.pl`` (``CASSIS``) prediction of the BGC (T33; an anchor's one prediction is its
+    # cluster with the most genes, T369); antiSMASH's own CASSIS
     # predictions are not copied here: every CASSIS prediction, of either implementation, is in
     # ``cassis_boundary_evidence`` (T259).
     cassis_boundaries: tuple[int, int] | None = None
