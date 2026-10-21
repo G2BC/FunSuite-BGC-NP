@@ -743,6 +743,76 @@ class TestAnAnnotatorOfSeveralTools:
         assert any(w.message == "counted" for w in second.bgc_annotate_warnings)
 
 
+class StandInDigests(StandInSearch):
+    """A stand-in whose rows also read something of each protein besides its sequence that the cache key does not hold
+    (as ``localization`` reads the protein's own result in the step's InterProScan run, T345): ``digests`` gives that
+    digest by translation (``"0"`` when it names none), and ``searched`` lists the translations each chunk was given."""
+
+    chunk_size = 3
+    digests: dict[str, str] = {}
+    searched: list[list[str]]
+
+    def describe(self, context):
+        return replace(
+            super().describe(context),
+            protein_digests={key: self.digests.get(protein.translation, "0") for key, protein in context.proteins.items()},
+        )
+
+    def annotate(self, proteins, workdir, context):
+        self.searched.append(sorted(protein.translation for protein in proteins))
+        return super().annotate(proteins, workdir, context)
+
+
+class TestADigestPerProtein:
+    """T345: an annotator that gives a digest per protein (``AnnotatorDescription.protein_digests``) has a protein
+    searched again, alone, when its digest changes; the others, and every other annotator's cache, are served as before."""
+
+    @staticmethod
+    def _digests(registry: dict, tmp_path: Path, searched: list[list[str]], **digests: str) -> StandInDigests:
+        cls = type("Digests", (StandInDigests,), {"counter": tmp_path / "runs.txt", "digests": digests, "searched": searched})
+        registry[cls.name] = cls
+        return cls()
+
+    @staticmethod
+    def _stored(sample: Path) -> list[dict[str, Any]]:
+        chunks = sorted((sample / "bgc_annotate/cache/reference_homology/chunks").glob("*.json"))
+        return [json.loads(path.read_text(encoding="utf-8")) for path in chunks]
+
+    def test_only_a_protein_whose_digest_changed_is_searched_again(self, sample: Path, tmp_path: Path, registry):
+        searched: list[list[str]] = []
+        table = sample / step_reports.bgc_annotate_evidence_table("reference_homology")
+        _run(sample, [self._digests(registry, tmp_path, searched)])
+        first = table.read_bytes()
+        assert searched == [["MAW", "MKLP", "MWWH"]]
+        [stored] = self._stored(sample)
+        assert stored["digests"] == {sequence_key(t): "0" for t in ("MAW", "MKLP", "MWWH")}  # kept with the chunk
+        report = _run(sample, [self._digests(registry, tmp_path, searched, MWWH="1")])
+        assert searched[1:] == [["MWWH"]]  # the one protein whose digest changed, alone; the cache key is the same
+        cache = report.metadata["cache"]["reference_homology"]
+        assert (cache["chunks_run"], cache["chunks_reused"], cache["proteins_searched_now"], cache["proteins_from_cache"]) == (1, 1, 1, 2)
+        assert table.read_bytes() == first  # the stand-in's rows read the sequence only: the same rows
+        assert len(self._stored(sample)) == 2  # the first chunk still serves the two others, its file unchanged
+        _run(sample, [self._digests(registry, tmp_path, searched, MWWH="1")])
+        assert len(searched) == 2 and table.read_bytes() == first  # nothing changed: nothing searched
+        # back to the first digest: the first chunk holds it again, the second chunk serves no protein and goes
+        _run(sample, [self._digests(registry, tmp_path, searched)])
+        assert len(searched) == 2 and table.read_bytes() == first
+        [stored] = self._stored(sample)
+        assert len(stored["subjects"]) == 3
+        assert len(list((sample / step_reports.BGC_ANNOTATE_RAW_DIR / "reference_homology").iterdir())) == 1
+
+    def test_a_chunk_that_holds_no_digest_is_searched_again(self, sample: Path, tmp_path: Path, registry):
+        _run(sample, [_search(registry, tmp_path)])  # the same cache key, chunks of one protein, no digest
+        stored = self._stored(sample)
+        assert len(stored) == 3 and not any("digests" in chunk for chunk in stored)  # the file it always wrote
+        searched: list[list[str]] = []
+        _run(sample, [self._digests(registry, tmp_path, searched)])
+        assert searched == [["MAW", "MKLP", "MWWH"]]  # a protein whose digest a chunk does not hold is not served
+        [stored] = self._stored(sample)  # the chunks that served nothing are gone, with their raw files
+        assert set(stored["digests"]) == {sequence_key(t) for t in ("MAW", "MKLP", "MWWH")}
+        assert len(list((sample / step_reports.BGC_ANNOTATE_RAW_DIR / "reference_homology").iterdir())) == 1
+
+
 class StandInMaker(Annotator):
     """A stand-in maker of a run (``interproscan_ingest``'s id, in tests only): each chunk writes its keys to its raw
     directory, and :meth:`finish` writes the run of the scope from the chunks it is given (T316)."""

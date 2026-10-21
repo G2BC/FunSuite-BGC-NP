@@ -28,12 +28,18 @@ tool run of its own (data dictionary §8.F):
   marked not applicable on fungi, level hint E5 (it never informs anything), and so are its chloroplast and thylakoid
   transit-peptide signals. Not installed: the tool run says "not installed (licensed, optional)" and no row is made.
 
-The runner caches every protein's rows under one cache key (the InterProScan JSON's sha256, the members, the rules,
-DeepLoc's installed copy and the FunSuite version), so a re-run with nothing changed runs no DeepLoc.
+The runner caches every protein's rows under one cache key (the InterProScan release and members, the rules, DeepLoc's
+installed copy and the FunSuite version) and, per protein, a digest of the rows its own result in the run gives
+(``AnnotatorDescription.protein_digests``, T345): a re-run with nothing changed runs no DeepLoc, and neither does a
+change of the scope for the proteins it keeps (the run of the scope is rewritten, their own results are not), so
+DeepLoc reads only the proteins it has not read, while the rows from the run follow the run (a protein whose own result
+changed is annotated again).
 """
 
 from __future__ import annotations
 
+import hashlib
+import json
 import re
 import threading
 import time
@@ -422,7 +428,6 @@ class _RunReading:
     proteins_on_scope: dict[str, set[str]]
     unknown_accessions: dict[str, set[str]]
     keys_found: set[str]
-    json_sha256: str
     json_bytes: int
     results: int
 
@@ -489,8 +494,8 @@ def _member_rows(
 
 
 def read_run(run_dir: Path, record: Mapping[str, Any], scope: Mapping[str, ProteinInput]) -> _RunReading:
-    """Stream the run's JSON once: its sha256, every identifier's sequence key, the release of every localization
-    library, and the localization rows of the scope's proteins."""
+    """Stream the run's JSON once: every identifier's sequence key, the release of every localization library, and
+    the localization rows of the scope's proteins."""
     json_file = run_dir / RUN_JSON
     stream = RunJsonStream(json_file)
     recorded_version = str((record.get("tool_version") or {}).get("interproscan") or "")
@@ -549,10 +554,18 @@ def read_run(run_dir: Path, record: Mapping[str, Any], scope: Mapping[str, Prote
         proteins_on_scope=proteins,
         unknown_accessions=unknown,
         keys_found=found,
-        json_sha256=stream.sha256 or "",
         json_bytes=stream.bytes,
         results=stream.results,
     )
+
+
+def run_rows_digest(rows: Sequence[Mapping[str, Any]]) -> str:
+    """The sha256 of a protein's rows from the InterProScan run (:func:`read_run`): what those rows read of the run,
+    the protein's own matches, release and InterProScan version, folded through this module's reading. The runner serves
+    the protein's cached rows only while it is the same (T345), so they follow the run, and a change of the scope (which
+    rewrites the run of the scope, never a kept protein's own result) annotates only the proteins it adds."""
+    text = json.dumps(list(rows), sort_keys=True, separators=(",", ":"), ensure_ascii=False, default=str)
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
 def _image_version(record: Mapping[str, Any], source: MemberSource) -> str | None:
@@ -646,17 +659,18 @@ class Localization(Annotator):
                 else f"DeepLoc 2.1 {NOT_INSTALLED}"
             )
         )
+        # What the key holds is what every protein's rows depend on and no change of the scope changes: the run's
+        # JSON (rewritten for every scope, T316) and the releases met in it (a member's release is met only while a
+        # protein of the scope matches it) are not in it. What a protein's rows read of the run is its digest (T345).
         return AnnotatorDescription(
             tool_version=reading.version,
             version_source="live",
             parameters={
-                "interproscan_json_sha256": reading.json_sha256,
                 "members": {
                     "run": list(members.get("run") or []),
                     "not_run": sorted(members.get("not_run") or {}),
                     "deep_learning": list(members.get("deep_learning") or []),
                 },
-                "releases": dict(sorted(reading.releases.items())),
                 "sources": [source.member for source in MEMBER_SOURCES],
                 "pts_rules": {"PTS1": PTS1_RULE_TEXT, "PTS2": PTS2_RULE_TEXT},
                 "deeploc": self._deeploc_parameters(deeploc),
@@ -666,6 +680,7 @@ class Localization(Annotator):
             command=(),
             inputs=inputs,
             tool_runs=tuple(tool_runs),
+            protein_digests={key: run_rows_digest(reading.rows_by_key.get(key, [])) for key in context.proteins},
         )
 
     @staticmethod
