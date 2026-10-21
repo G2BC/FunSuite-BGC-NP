@@ -122,7 +122,7 @@ class TestShippedConfigs(unittest.TestCase):
             with self.subTest(config=str(path.relative_to(REPO_ROOT))):
                 config = _shipped(path)
                 self.assertEqual(tuple(config["tools"]), STEP_IDS)
-                # the built annotators the specification runs by default (T267-T277)
+                # the built annotators the specification runs by default (T267-T278)
                 self.assertEqual(
                     config["tools"]["bgc_annotate"],
                     [
@@ -137,6 +137,7 @@ class TestShippedConfigs(unittest.TestCase):
                         "localization",
                         "transcription_factors",
                         "catalytic_integrity",
+                        "p450",
                     ],
                 )
                 for step in TARGET_STEPS:

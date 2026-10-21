@@ -9,7 +9,7 @@
 # ingestion test reads the entry names of `levels`, `evidence_classes`, `annotators`, `feature_types`,
 # `roles`, `integrity` and `flags` that way, without a YAML parser).
 
-version: "1.1.0"
+version: "1.2.0"
 
 # §5. Only reconciliation (T279) assigns a gene's level; an annotator writes `level_hint`.
 levels:
@@ -377,6 +377,11 @@ feature_types:
     source: P450 grouping
     emitters:
       - {card: T278, annotator: p450, evidence_class: sequence_model_match}
+  cyp_project_group:
+    scope: [gene]
+    source: MMseqs2 grouping of the sample's P450s (1.2.0, T278)
+    emitters:
+      - {card: T278, annotator: p450, evidence_class: sequence_similarity}
   cyp_housekeeping:
     scope: [gene]
     source: P450 housekeeping flag

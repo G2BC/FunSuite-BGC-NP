@@ -1,0 +1,1168 @@
+{
+ "interproscan-version": "6.0.3.0",
+ "interpro-version": "110.0",
+ "results": [
+  {
+   "sequence": "MDDLCDCHMRYLRACDSVTCKMIEELLAQIHSGWAALYVLGALFFACLIRKAQVSMEISKLGYRAPRIRFYLPWAIDFLYEASKANEDGTDHVFLHQAILNAKGATQLDCVKTAELNGGITRRVILTKDPENIKAILTGQFADYGKGEEFHEQWKDFLGDSIFATDGELWSRSRHLIRPMFVRDRIVDTEIFEKHVQNLIPLLEGSNSPSGSKAVDVGSLFFRFTLDAATDYLLGQGTNSLHNPETRFAEAFGYVKHRQSEIFRLGMFSFIVAKRKFRRELKVMDDFFQPYIKRALSLTPSELDQKISKRETFLDALARFTRDPRVLRDQIVAVLLAGRDTTAAVLTFCIFELARNPDVVAKLREEISARLGLGPSAQKSSYNDLKEMKYLNAVLNETMRLYPPVPFNVRYSLRDTTLPRGGGPDGLSPVGVRANTRVIYSTMIMQRSAENYDPPGSPNYFDPEKWLPDRWLSGWQPKPWQYIPFNGGPRICLGQQFATIEMGYTVVRILQAFERIHAMPANGKERVEDPVLKFEVTLSPGSELNCVFVREGEDTLPLKDG",
+   "md5": "09D46DBB965E67454970780194886D64",
+   "matches": [
+    {
+     "signature": {
+      "accession": "PR00385",
+      "name": "P450",
+      "description": null,
+      "type": "Family",
+      "signatureLibraryRelease": {
+       "library": "PRINTS",
+       "version": "42.0"
+      },
+      "entry": {
+       "accession": "IPR001128",
+       "name": "Cyt_P450",
+       "description": "Cytochrome P450",
+       "type": "Family"
+      }
+     },
+     "model-ac": "PR00385",
+     "evalue": 1.1e-13,
+     "graphscan": "I.III",
+     "source": "PRINTS",
+     "locations": [
+      {
+       "start": 337,
+       "end": 354,
+       "representative": false,
+       "pvalue": 3.68e-07,
+       "score": 37.58,
+       "motifNumber": 1,
+       "location-fragments": [
+        {
+         "start": 337,
+         "end": 354,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      },
+      {
+       "start": 393,
+       "end": 404,
+       "representative": false,
+       "pvalue": 4.1e-06,
+       "score": 45.49,
+       "motifNumber": 3,
+       "location-fragments": [
+        {
+         "start": 393,
+         "end": 404,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      },
+      {
+       "start": 483,
+       "end": 492,
+       "representative": false,
+       "pvalue": 8.88e-05,
+       "score": 55.73,
+       "motifNumber": 4,
+       "location-fragments": [
+        {
+         "start": 483,
+         "end": 492,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      },
+      {
+       "start": 492,
+       "end": 503,
+       "representative": false,
+       "pvalue": 0.000513,
+       "score": 40.11,
+       "motifNumber": 5,
+       "location-fragments": [
+        {
+         "start": 492,
+         "end": 503,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "PF00067",
+      "name": "p450",
+      "description": "Cytochrome P450",
+      "type": "Domain",
+      "signatureLibraryRelease": {
+       "library": "Pfam",
+       "version": "38.2"
+      },
+      "entry": {
+       "accession": "IPR001128",
+       "name": "Cyt_P450",
+       "description": "Cytochrome P450",
+       "type": "Family"
+      }
+     },
+     "model-ac": "PF00067",
+     "evalue": 5.4e-53,
+     "score": 192.0,
+     "source": "Pfam",
+     "locations": [
+      {
+       "start": 122,
+       "end": 514,
+       "representative": false,
+       "hmmStart": 44,
+       "hmmEnd": 433,
+       "hmmLength": 462,
+       "hmmBounds": "INCOMPLETE",
+       "evalue": 7.6e-53,
+       "score": 191.5,
+       "envelopeStart": 117,
+       "envelopeEnd": 541,
+       "location-fragments": [
+        {
+         "start": 122,
+         "end": 514,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "PTHR24287",
+      "name": null,
+      "description": "P450, PUTATIVE (EUROFUNG)-RELATED",
+      "type": "Family",
+      "signatureLibraryRelease": {
+       "library": "PANTHER",
+       "version": "19.0"
+      },
+      "entry": {
+       "accession": "IPR047146",
+       "name": "Cyt_P450_E_CYP52_fungi",
+       "description": "Cytochrome P450, E-class, CYP52, fungi",
+       "type": "Family"
+      }
+     },
+     "model-ac": "PTHR24287",
+     "name": "P450, PUTATIVE (EUROFUNG)-RELATED",
+     "evalue": 2e-161,
+     "score": 549.7,
+     "proteinClass": null,
+     "graftPoint": null,
+     "ancestralNode": null,
+     "source": "PANTHER",
+     "locations": [
+      {
+       "start": 35,
+       "end": 550,
+       "representative": true,
+       "evalue": 2.3e-161,
+       "score": 549.4,
+       "hmmStart": 7,
+       "hmmEnd": 505,
+       "hmmLength": 507,
+       "hmmBounds": "INCOMPLETE",
+       "envelopeStart": 22,
+       "envelopeEnd": 552,
+       "location-fragments": [
+        {
+         "start": 35,
+         "end": 550,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "xref": [
+    {
+     "name": "AFUA_6G08460",
+     "id": "AFUA_6G08460"
+    }
+   ]
+  },
+  {
+   "sequence": "MGSSSSVFLTRGVTMVSSFSSKRLGDTMDSLALGSNWAGGVAIVLFLAPLALHLVSSYLFPSTSTVINSGRAWDIFRTTAKKRFRSDAARLLQNGFEKSPDAFRILTDNGPLLVLSPRYAREVRSDDRLSLDHFIASEFHPDIPGFEPFKLILDPRNPLNTILKTSLTQALAYMTEDLSVEVADALSTALTDDSEWHEISPCQTALKLVAQMASKAFIGPEKCRDPKWHNVIITYTHNVYRAAQALHFWPKFLRPIVARFLPACQTLQAQIAEAREILEPLVAQRRADRACRAAQGKPVPSRADVIDWLEDSHGDQPYDPVAAQLLLSFAAIHGTSNLLAQALMDLCTAPDLIRDIRAEITSVLGDAGLTRAALYRLKLMDSALKESQRLAPNRLLSMGRIAQSDMHLSDGLRIPRGTTLMVSAHAMWEPQIYPDPRRYDGYRFYKLRQVPGQEGQHQLVSATEKHMGFGYGKHACPGRFFAAAEIKVALCHILLKYDLEHRGGGPPPRVWSQGIHLFPDPTARIRVRRRKEEISL",
+   "md5": "0CD153F477F1A2968D761AED30B02362",
+   "matches": [
+    {
+     "signature": {
+      "accession": "PF00067",
+      "name": "p450",
+      "description": "Cytochrome P450",
+      "type": "Domain",
+      "signatureLibraryRelease": {
+       "library": "Pfam",
+       "version": "38.2"
+      },
+      "entry": {
+       "accession": "IPR001128",
+       "name": "Cyt_P450",
+       "description": "Cytochrome P450",
+       "type": "Family"
+      }
+     },
+     "model-ac": "PF00067",
+     "evalue": 2.1e-33,
+     "score": 127.4,
+     "source": "Pfam",
+     "locations": [
+      {
+       "start": 168,
+       "end": 513,
+       "representative": false,
+       "hmmStart": 103,
+       "hmmEnd": 449,
+       "hmmLength": 462,
+       "hmmBounds": "INCOMPLETE",
+       "evalue": 3.4e-33,
+       "score": 126.8,
+       "envelopeStart": 146,
+       "envelopeEnd": 526,
+       "location-fragments": [
+        {
+         "start": 168,
+         "end": 513,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "PTHR46206",
+      "name": null,
+      "description": "CYTOCHROME P450",
+      "type": "Family",
+      "signatureLibraryRelease": {
+       "library": "PANTHER",
+       "version": "19.0"
+      },
+      "entry": null
+     },
+     "model-ac": "PTHR46206",
+     "name": "CYTOCHROME P450",
+     "evalue": 4.1e-162,
+     "score": 552.0,
+     "proteinClass": null,
+     "graftPoint": null,
+     "ancestralNode": null,
+     "source": "PANTHER",
+     "locations": [
+      {
+       "start": 35,
+       "end": 532,
+       "representative": true,
+       "evalue": 4.7e-162,
+       "score": 551.8,
+       "hmmStart": 9,
+       "hmmEnd": 498,
+       "hmmLength": 499,
+       "hmmBounds": "INCOMPLETE",
+       "envelopeStart": 15,
+       "envelopeEnd": 533,
+       "location-fragments": [
+        {
+         "start": 35,
+         "end": 532,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "xref": [
+    {
+     "name": "AFUA_6G13940",
+     "id": "AFUA_6G13940"
+    }
+   ]
+  },
+  {
+   "sequence": "MPRSTPVASEQVDFVMKLLGNTTKQITTATYIKLAWAVVISCNTGSNDTVFGITVNGRGAPIDGAGEMTGATIATIPQHGCILRVWSLPRMPAGMISRERVQRLLQHLELVLQDLMADPSCKVGDLPRMSRQEWDQIQRWSGTLPPVSRQCVHEIVNQRSLQFPNACAVSAPDGDLSYAELIRSANAVAAELLVHGVERGNYIPVLFEKCKWSPVAMLGVLKAGAAFVLLDSSYPPQRLHTICGGLKTQIILCSKDMYARAASLGPTAIAIHENAAFLADIPDVTFPVVSPENAAYVVFTSGSTGTPKGAVIDHQSYCSGALAHNRAHVLGRNSRVLQYASYAFDVSIMETLSTLMAGGCVCILSDLERHDHFANSVQRLAVTHAFLTPSTARLLMQRELPSLCVLVLGGEAMSLADRSYWMSRVRLMNEYGIAECSVASTIREVSHVEQKDIGFPMGVVAWVVDQNDHEKLVAIGATGELLLEGPSPPVGRSSSNRAGSGRCAMGSQAGSYKTGDLVRYNEDGSLSFISRKDSQIKIRGQRFELEEVEQHLRRIDEIQEATTVVAAPSDRPKQPYLVAFIVPRARESFCVCSARALIPHPTEEFRLQAATIQTKLHSILPAHMVPAIYLPVNRMPKTSSDKIDRCRLKEEVGKWSWSDLRAYSVSSMSHRAPSNRVEQDLQRVWEQILGILLDSVGVEDSFFHLGGDSIIAMQVVAEARSRGLDHSVQDINQLKTIKAIANKIGDVQRAAIKLVQNHAMLRARYVRQKDGAWKQFFTGYTEQCFRFSVHQVKSAQEMRQIIGESQTSLNPEHGPVFTVDLFHHGGEQSLLMIGHHLVLDLVSWRIILADMEAMILDPQHQPHLTMSFQTWAHLQAEYGTRHLEPPPGQQPCSIDEPSMRQFWGAENNANTGGDSKTRLIRMNDDLTRKLFGPSSQALDVEPVELLHAAILFSFVNTFPQRPALVIFGEAHGRETWDSSVDVTRTIGWFTTLWPVVAQVNPSDSLETVARTVRQARRAMDMHGWTHFTSVYHNTRQTKRSAGAHLMEITFNYAGKFQQVEQDGSLFRMEPMAKQNLFDGAAELGRWAMLEINSVILNGLLEFHVPYNRGTDEARVLTPWMDNLVKCLEGLASGFA",
+   "md5": "69C261AF9BF4AEB3A50C89EBA70EFAE1",
+   "matches": [
+    {
+     "signature": {
+      "accession": "PF00501",
+      "name": "AMP-binding",
+      "description": "AMP-binding enzyme",
+      "type": "Family",
+      "signatureLibraryRelease": {
+       "library": "Pfam",
+       "version": "38.2"
+      },
+      "entry": {
+       "accession": "IPR000873",
+       "name": "AMP-dep_synth/lig_dom",
+       "description": "AMP-dependent synthetase/ligase domain",
+       "type": "Domain"
+      }
+     },
+     "model-ac": "PF00501",
+     "evalue": 2.5e-51,
+     "score": 186.3,
+     "source": "Pfam",
+     "locations": [
+      {
+       "start": 161,
+       "end": 487,
+       "representative": false,
+       "hmmStart": 6,
+       "hmmEnd": 378,
+       "hmmLength": 384,
+       "hmmBounds": "INCOMPLETE",
+       "evalue": 3.8e-51,
+       "score": 185.7,
+       "envelopeStart": 156,
+       "envelopeEnd": 489,
+       "location-fragments": [
+        {
+         "start": 161,
+         "end": 487,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "PF00668",
+      "name": "Condensation",
+      "description": "Condensation domain",
+      "type": "Family",
+      "signatureLibraryRelease": {
+       "library": "Pfam",
+       "version": "38.2"
+      },
+      "entry": {
+       "accession": "IPR001242",
+       "name": "Condensation_dom",
+       "description": "Condensation domain",
+       "type": "Domain"
+      }
+     },
+     "model-ac": "PF00668",
+     "evalue": 4.3e-25,
+     "score": 100.0,
+     "source": "Pfam",
+     "locations": [
+      {
+       "start": 747,
+       "end": 878,
+       "representative": true,
+       "hmmStart": 44,
+       "hmmEnd": 185,
+       "hmmLength": 456,
+       "hmmBounds": "INCOMPLETE",
+       "evalue": 1.5e-07,
+       "score": 42.1,
+       "envelopeStart": 738,
+       "envelopeEnd": 884,
+       "location-fragments": [
+        {
+         "start": 747,
+         "end": 878,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      },
+      {
+       "start": 960,
+       "end": 1131,
+       "representative": true,
+       "hmmStart": 268,
+       "hmmEnd": 434,
+       "hmmLength": 456,
+       "hmmBounds": "INCOMPLETE",
+       "evalue": 3e-07,
+       "score": 41.1,
+       "envelopeStart": 907,
+       "envelopeEnd": 1134,
+       "location-fragments": [
+        {
+         "start": 960,
+         "end": 1131,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "PF00550",
+      "name": "PP-binding",
+      "description": "Phosphopantetheine attachment site",
+      "type": "Domain",
+      "signatureLibraryRelease": {
+       "library": "Pfam",
+       "version": "38.2"
+      },
+      "entry": {
+       "accession": "IPR009081",
+       "name": "PP-bd_ACP",
+       "description": "Phosphopantetheine binding ACP domain",
+       "type": "Domain"
+      }
+     },
+     "model-ac": "PF00550",
+     "evalue": 1.2e-07,
+     "score": 43.2,
+     "source": "Pfam",
+     "locations": [
+      {
+       "start": 680,
+       "end": 742,
+       "representative": false,
+       "hmmStart": 2,
+       "hmmEnd": 65,
+       "hmmLength": 67,
+       "hmmBounds": "INCOMPLETE",
+       "evalue": 2.5e-07,
+       "score": 42.1,
+       "envelopeStart": 679,
+       "envelopeEnd": 744,
+       "location-fragments": [
+        {
+         "start": 680,
+         "end": 742,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "PTHR45527",
+      "name": null,
+      "description": "NONRIBOSOMAL PEPTIDE SYNTHETASE",
+      "type": "Family",
+      "signatureLibraryRelease": {
+       "library": "PANTHER",
+       "version": "19.0"
+      },
+      "entry": null
+     },
+     "model-ac": "PTHR45527",
+     "name": "NONRIBOSOMAL PEPTIDE SYNTHETASE",
+     "evalue": 1.5e-243,
+     "score": 823.1,
+     "proteinClass": null,
+     "graftPoint": null,
+     "ancestralNode": null,
+     "source": "PANTHER",
+     "locations": [
+      {
+       "start": 97,
+       "end": 744,
+       "representative": true,
+       "evalue": 6.1e-213,
+       "score": 721.6,
+       "hmmStart": 947,
+       "hmmEnd": 1594,
+       "hmmLength": 3000,
+       "hmmBounds": "INCOMPLETE",
+       "envelopeStart": 92,
+       "envelopeEnd": 750,
+       "location-fragments": [
+        {
+         "start": 97,
+         "end": 744,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "xref": [
+    {
+     "name": "AFUA_6G09610",
+     "id": "AFUA_6G09610"
+    }
+   ]
+  },
+  {
+   "sequence": "MPRARYTWPNGQGTEKFFNGRSAARQWRQRWGPIYQIWSGWCPEIVLTTPTHAVQFFRNSHRHTKAVNNDSGWLFGEVLGVCVGLLSGTDWKRVRQQVEDGFSRPTAARYTGDLVFLAREYLQNTLLASSEQSLENKGIIHVEPAKTLQFYPFLSVAQILFGRLSPMQRTQLTTLAPLREELFKEVIRGGINRLSIAPWFKSRGVRLLNEFQTQWEQFVEDAYHAAVKRNQSPRPLVIGLWEAYQAGTISKRECLQTLDESLYANLDVTTHALSWNVLLLAENGEAQTELRQEVLSALQSEASESYERYIDRDDTFLAACILESARLRPILPFSNPESAPEDLYVDGYLIPANTNVIVDAQAINIDNPYWVNGTQYNPRRFFSLNKSDVRHNMWRFGFGPRQCLGKHIGERMLKAIVAEIIRQYVISISADSALKNDLQEDSWVGLPATRIQCVPVGREVEKN",
+   "md5": "710AC7894415902CF632584C45115F7E",
+   "matches": [
+    {
+     "signature": {
+      "accession": "PR00385",
+      "name": "P450",
+      "description": null,
+      "type": "Family",
+      "signatureLibraryRelease": {
+       "library": "PRINTS",
+       "version": "42.0"
+      },
+      "entry": {
+       "accession": "IPR001128",
+       "name": "Cyt_P450",
+       "description": "Cytochrome P450",
+       "type": "Family"
+      }
+     },
+     "model-ac": "PR00385",
+     "evalue": 8e-07,
+     "graphscan": "I.IIi",
+     "source": "PRINTS",
+     "locations": [
+      {
+       "start": 264,
+       "end": 281,
+       "representative": false,
+       "pvalue": 1.91e-05,
+       "score": 31.24,
+       "motifNumber": 1,
+       "location-fragments": [
+        {
+         "start": 264,
+         "end": 281,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      },
+      {
+       "start": 319,
+       "end": 330,
+       "representative": false,
+       "pvalue": 0.000906,
+       "score": 40.2,
+       "motifNumber": 3,
+       "location-fragments": [
+        {
+         "start": 319,
+         "end": 330,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      },
+      {
+       "start": 394,
+       "end": 403,
+       "representative": false,
+       "pvalue": 0.00174,
+       "score": 50.25,
+       "motifNumber": 4,
+       "location-fragments": [
+        {
+         "start": 394,
+         "end": 403,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      },
+      {
+       "start": 403,
+       "end": 414,
+       "representative": false,
+       "pvalue": 0.0164,
+       "score": 29.8,
+       "motifNumber": 5,
+       "location-fragments": [
+        {
+         "start": 403,
+         "end": 414,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "PF00067",
+      "name": "p450",
+      "description": "Cytochrome P450",
+      "type": "Domain",
+      "signatureLibraryRelease": {
+       "library": "Pfam",
+       "version": "38.2"
+      },
+      "entry": {
+       "accession": "IPR001128",
+       "name": "Cyt_P450",
+       "description": "Cytochrome P450",
+       "type": "Family"
+      }
+     },
+     "model-ac": "PF00067",
+     "evalue": 1.6e-41,
+     "score": 154.2,
+     "source": "Pfam",
+     "locations": [
+      {
+       "start": 23,
+       "end": 447,
+       "representative": false,
+       "hmmStart": 25,
+       "hmmEnd": 454,
+       "hmmLength": 462,
+       "hmmBounds": "INCOMPLETE",
+       "evalue": 2e-41,
+       "score": 153.9,
+       "envelopeStart": 10,
+       "envelopeEnd": 454,
+       "location-fragments": [
+        {
+         "start": 23,
+         "end": 447,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "PTHR24303",
+      "name": null,
+      "description": "HEME-BINDING MONOOXYGENASE FAMILY",
+      "type": "Family",
+      "signatureLibraryRelease": {
+       "library": "PANTHER",
+       "version": "19.0"
+      },
+      "entry": null
+     },
+     "model-ac": "PTHR24303",
+     "name": "HEME-BINDING MONOOXYGENASE FAMILY",
+     "evalue": 1.1e-38,
+     "score": 144.7,
+     "proteinClass": null,
+     "graftPoint": null,
+     "ancestralNode": null,
+     "source": "PANTHER",
+     "locations": [
+      {
+       "start": 25,
+       "end": 438,
+       "representative": true,
+       "evalue": 1.5e-38,
+       "score": 144.2,
+       "hmmStart": 79,
+       "hmmEnd": 505,
+       "hmmLength": 533,
+       "hmmBounds": "INCOMPLETE",
+       "envelopeStart": 18,
+       "envelopeEnd": 456,
+       "location-fragments": [
+        {
+         "start": 25,
+         "end": 438,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "xref": [
+    {
+     "name": "AFUA_6G09670",
+     "id": "AFUA_6G09670"
+    }
+   ]
+  },
+  {
+   "sequence": "MVRYSPFSRATVALLTCQRDTGPIVRVGPNQLSFATVEAQKMIYNAKPTHTGSDELFGREGTLQDVLLSMILGAANIGSLSNRAEHKKMRKRLQPGFTSKALFEQESLLRLHMDRLLERLAQDTGVIDLTEYFSTFLWDLIGDLSFGEPLTRCGRWLRYTKGVFPSWKLSIMPFRKLKESLGWLCSWCPQRLCARSCPLPHSGSMTILLLFLTHIIPAVILTPEVQHGWKMCSSFCDIKAPLTGGIFSSCIDRQDGRSDFITHITGDKSRNPTELELSYEELHSNATVILIAGYKTTETSLSALFYRLLSTPGVLKKLQSELFRNFPSIDEITGKKLLSLPYLNGCVNESLRLTPPVAGKFASRRSPGAIIEGFYVPKGTEVFTETYTMQRSPQYWHAPDEYRPERWVERGEGSPYAQDVHEAFKPFSSGPRACLGREMALQTLRLTTALLVYRFHMKIVDEKRFVWEQDTDSRMIYSQYQIKAILQDRLT",
+   "md5": "CC11C7C43A5935A8409119DA89EFFEC4",
+   "matches": [
+    {
+     "signature": {
+      "accession": "PR00385",
+      "name": "P450",
+      "description": null,
+      "type": "Family",
+      "signatureLibraryRelease": {
+       "library": "PRINTS",
+       "version": "42.0"
+      },
+      "entry": {
+       "accession": "IPR001128",
+       "name": "Cyt_P450",
+       "description": "Cytochrome P450",
+       "type": "Family"
+      }
+     },
+     "model-ac": "PR00385",
+     "evalue": 1.2e-08,
+     "graphscan": "I.III",
+     "source": "PRINTS",
+     "locations": [
+      {
+       "start": 292,
+       "end": 309,
+       "representative": false,
+       "pvalue": 1.47e-05,
+       "score": 36.66,
+       "motifNumber": 1,
+       "location-fragments": [
+        {
+         "start": 292,
+         "end": 309,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      },
+      {
+       "start": 345,
+       "end": 356,
+       "representative": false,
+       "pvalue": 0.000835,
+       "score": 36.42,
+       "motifNumber": 3,
+       "location-fragments": [
+        {
+         "start": 345,
+         "end": 356,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      },
+      {
+       "start": 425,
+       "end": 434,
+       "representative": false,
+       "pvalue": 0.000154,
+       "score": 56.03,
+       "motifNumber": 4,
+       "location-fragments": [
+        {
+         "start": 425,
+         "end": 434,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      },
+      {
+       "start": 434,
+       "end": 445,
+       "representative": false,
+       "pvalue": 0.00387,
+       "score": 34.31,
+       "motifNumber": 5,
+       "location-fragments": [
+        {
+         "start": 434,
+         "end": 445,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "PF00067",
+      "name": "p450",
+      "description": "Cytochrome P450",
+      "type": "Domain",
+      "signatureLibraryRelease": {
+       "library": "Pfam",
+       "version": "38.2"
+      },
+      "entry": {
+       "accession": "IPR001128",
+       "name": "Cyt_P450",
+       "description": "Cytochrome P450",
+       "type": "Family"
+      }
+     },
+     "model-ac": "PF00067",
+     "evalue": 1.9e-50,
+     "score": 183.7,
+     "source": "Pfam",
+     "locations": [
+      {
+       "start": 254,
+       "end": 465,
+       "representative": false,
+       "hmmStart": 235,
+       "hmmEnd": 442,
+       "hmmLength": 462,
+       "hmmBounds": "INCOMPLETE",
+       "evalue": 3.1e-43,
+       "score": 159.9,
+       "envelopeStart": 219,
+       "envelopeEnd": 484,
+       "location-fragments": [
+        {
+         "start": 254,
+         "end": 465,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "PTHR24305",
+      "name": null,
+      "description": "CYTOCHROME P450",
+      "type": "Family",
+      "signatureLibraryRelease": {
+       "library": "PANTHER",
+       "version": "19.0"
+      },
+      "entry": {
+       "accession": "IPR050121",
+       "name": "Cytochrome_P450_monoxygenase",
+       "description": "Cytochrome P450 monooxygenase",
+       "type": "Family"
+      }
+     },
+     "model-ac": "PTHR24305",
+     "name": "CYTOCHROME P450",
+     "evalue": 3.4e-70,
+     "score": 249.0,
+     "proteinClass": null,
+     "graftPoint": null,
+     "ancestralNode": null,
+     "source": "PANTHER",
+     "locations": [
+      {
+       "start": 11,
+       "end": 464,
+       "representative": true,
+       "evalue": 4.7e-70,
+       "score": 248.6,
+       "hmmStart": 54,
+       "hmmEnd": 470,
+       "hmmLength": 493,
+       "hmmBounds": "INCOMPLETE",
+       "envelopeStart": 2,
+       "envelopeEnd": 484,
+       "location-fragments": [
+        {
+         "start": 11,
+         "end": 464,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "xref": [
+    {
+     "name": "AFUA_6G09760",
+     "id": "AFUA_6G09760"
+    }
+   ]
+  },
+  {
+   "sequence": "MATAMQDVSPSFTSSPTSTMTTISTTTAATAAAAPKPDKPRKLRSACDACHRSKTRCSGGNPCTRCHEYMSPCTYSYSSRCGKPKGARSRKTLEREQRVAAAAESARIAGNPSALASLPATSTCTSTATTAAAAAAATTTTTIATTTAPSQGPAVDSAAAAAAATTSTVASPRADDCLGLFDDDEESNPFFSSGSENTGGTSFSPDWIPPLPSISDSDLSFPLLESCLGPDHDCNDSLFWSTTAEPDCQPTSKEPLDPRSKLLRSCKCLQTLSSLTARDIRRFDATFVFVRNYARAFSAFYHCSHCPKDAGSISMAVTALQLATTALEKTATAGTDAAGFKSGCSGMTAADLDEDLLTPGAEFFLPANGRGASNPAFQLGSYQIAPLPGEPDLEEHSEILNILIRSAVRRLLAVCWQIWDLLRGPASRDGRGHVFEPYDPSSSSSSSSSSFSSGPEIHQLCDLSCSAEAAQFRSTLVQIPARLCNLLAL",
+   "md5": "E3BD5224116A5E322952B8F20E0A145F",
+   "matches": [
+    {
+     "signature": {
+      "accession": "PF00172",
+      "name": "Zn_clus",
+      "description": "Fungal Zn(2)-Cys(6) binuclear cluster domain",
+      "type": "Domain",
+      "signatureLibraryRelease": {
+       "library": "Pfam",
+       "version": "38.2"
+      },
+      "entry": {
+       "accession": "IPR001138",
+       "name": "Zn2Cys6_DnaBD",
+       "description": "Zn(2)Cys(6) fungal-type DNA-binding domain",
+       "type": "Domain"
+      }
+     },
+     "model-ac": "PF00172",
+     "evalue": 0.00023,
+     "score": 32.5,
+     "source": "Pfam",
+     "locations": [
+      {
+       "start": 46,
+       "end": 79,
+       "representative": false,
+       "hmmStart": 2,
+       "hmmEnd": 36,
+       "hmmLength": 39,
+       "hmmBounds": "INCOMPLETE",
+       "evalue": 0.00023,
+       "score": 32.5,
+       "envelopeStart": 45,
+       "envelopeEnd": 81,
+       "location-fragments": [
+        {
+         "start": 46,
+         "end": 79,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "PTHR31069",
+      "name": null,
+      "description": "OLEATE-ACTIVATED TRANSCRIPTION FACTOR 1-RELATED",
+      "type": "Family",
+      "signatureLibraryRelease": {
+       "library": "PANTHER",
+       "version": "19.0"
+      },
+      "entry": null
+     },
+     "model-ac": "PTHR31069",
+     "name": "OLEATE-ACTIVATED TRANSCRIPTION FACTOR 1-RELATED",
+     "evalue": 1.2e-14,
+     "score": 66.1,
+     "proteinClass": null,
+     "graftPoint": null,
+     "ancestralNode": null,
+     "source": "PANTHER",
+     "locations": [
+      {
+       "start": 22,
+       "end": 235,
+       "representative": true,
+       "evalue": 1.2e-14,
+       "score": 66.1,
+       "hmmStart": 14,
+       "hmmEnd": 191,
+       "hmmLength": 591,
+       "hmmBounds": "INCOMPLETE",
+       "envelopeStart": 2,
+       "envelopeEnd": 330,
+       "location-fragments": [
+        {
+         "start": 22,
+         "end": 235,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "xref": [
+    {
+     "name": "AFUA_6G09630",
+     "id": "AFUA_6G09630"
+    }
+   ]
+  },
+  {
+   "sequence": "MIRVEDASIGTVWVTCLLAVGLYFIRSRLLSDQFAGFPSVNSRKPWEVLNVFAHRRFQQNGPEYLKAGFAKSPVFGVVTDLGPKLVVSGAFIEDFKDEKLLDHYRAMVEDFMAEVPGFESMFLGNLHNTVLRDVISVITRELDQFTLPLSDEVSTALGDTWSDSPDWTEVTLLPSMLGLIARVSSLIFVGEPLCRDPAWLETVVNFTIVRHQAILALHMCPAVLRPVLHWFLPPCQKLRREIKTARSLINSALEELRKNPPTDRFSSLAWVDAFASGKKYDATMVQLRLANASIHSSADLLAKVLINLCEQPGLIQDLRDEVISVLEENGWRASTLNQLKLLDSVLKESQRLHPITTGTFSRFTRQNIKLTNGTEIPTGTPVMVTNDVAGDAAIYPDPEVFDGYRYLRMREGADKARAPFTTTGQNHLGFGYGKYACPGRFFAATEIKIALCHMLLKYEWRLVKDSPHDMLTSGFASFRDPRARIEVRRRAPDPQEVVLTIK",
+   "md5": "EC08F3CE17E07443E7E2ECB355D70F0F",
+   "matches": [
+    {
+     "signature": {
+      "accession": "PF00067",
+      "name": "p450",
+      "description": "Cytochrome P450",
+      "type": "Domain",
+      "signatureLibraryRelease": {
+       "library": "Pfam",
+       "version": "38.2"
+      },
+      "entry": {
+       "accession": "IPR001128",
+       "name": "Cyt_P450",
+       "description": "Cytochrome P450",
+       "type": "Family"
+      }
+     },
+     "model-ac": "PF00067",
+     "evalue": 1.2e-30,
+     "score": 118.4,
+     "source": "Pfam",
+     "locations": [
+      {
+       "start": 218,
+       "end": 473,
+       "representative": false,
+       "hmmStart": 188,
+       "hmmEnd": 448,
+       "hmmLength": 462,
+       "hmmBounds": "INCOMPLETE",
+       "evalue": 1.4e-30,
+       "score": 118.1,
+       "envelopeStart": 133,
+       "envelopeEnd": 487,
+       "location-fragments": [
+        {
+         "start": 218,
+         "end": 473,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "PTHR46206",
+      "name": null,
+      "description": "CYTOCHROME P450",
+      "type": "Family",
+      "signatureLibraryRelease": {
+       "library": "PANTHER",
+       "version": "19.0"
+      },
+      "entry": null
+     },
+     "model-ac": "PTHR46206",
+     "name": "CYTOCHROME P450",
+     "evalue": 5.5e-135,
+     "score": 462.5,
+     "proteinClass": null,
+     "graftPoint": null,
+     "ancestralNode": null,
+     "source": "PANTHER",
+     "locations": [
+      {
+       "start": 15,
+       "end": 491,
+       "representative": true,
+       "evalue": 6.1e-135,
+       "score": 462.4,
+       "hmmStart": 11,
+       "hmmEnd": 497,
+       "hmmLength": 499,
+       "hmmBounds": "INCOMPLETE",
+       "envelopeStart": 1,
+       "envelopeEnd": 493,
+       "location-fragments": [
+        {
+         "start": 15,
+         "end": 491,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "xref": [
+    {
+     "name": "AFUA_6G13945",
+     "id": "AFUA_6G13945"
+    }
+   ]
+  },
+  {
+   "sequence": "MDQVYLPQSVRTAVAVSFGVGLLYWVYRLLLQKTKSLKALDLPVLQSVGDQDIVKTLEEGHAKYPDTPFALGVPGQQLVVLPVSEIDTVKALPENQLSIKKHHYNQFLGEYSYMGTKADEFDDAMRYLLVRNTPAVLASFTAEIDYAMSTVLQVPPNSWTRVKPRSIMPKVATILSGRAFVGLPLSREPDWIESNVNYTQDVSRAWMVLRFYPHWIRPLVAPFLREVKTLEQNKALIGRKIAKLLADQEAQKLSPAQEKIPGGDMIDWFKSRYQAQGKTATAQQLTRDQLLATFASIYNLSNALTYVMFDLAANPAAVDELREELDQVLGPNVGAESIDKTALPRLIKLDSFVRESQRLSPTSLVNIPRIVTDPNGLRLKTGHVIPPGYLVMVRAQPINQSPTLYPNPERFDAFRFARLRQQGGANENRWQHTSTGADNINFGHGIWACPGRFFASAEIKVVVAYVIRHYDLRLIEGRPHPKPKYGGLAIFPDAGAEVELKPRV",
+   "md5": "F857109816E30C92F0055F5A9075D8B2",
+   "matches": [
+    {
+     "signature": {
+      "accession": "PF00067",
+      "name": "p450",
+      "description": "Cytochrome P450",
+      "type": "Domain",
+      "signatureLibraryRelease": {
+       "library": "Pfam",
+       "version": "38.2"
+      },
+      "entry": {
+       "accession": "IPR001128",
+       "name": "Cyt_P450",
+       "description": "Cytochrome P450",
+       "type": "Family"
+      }
+     },
+     "model-ac": "PF00067",
+     "evalue": 9.5e-32,
+     "score": 122.0,
+     "source": "Pfam",
+     "locations": [
+      {
+       "start": 194,
+       "end": 485,
+       "representative": false,
+       "hmmStart": 176,
+       "hmmEnd": 447,
+       "hmmLength": 462,
+       "hmmBounds": "INCOMPLETE",
+       "evalue": 1.2e-31,
+       "score": 121.6,
+       "envelopeStart": 140,
+       "envelopeEnd": 499,
+       "location-fragments": [
+        {
+         "start": 194,
+         "end": 485,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "PTHR46206",
+      "name": null,
+      "description": "CYTOCHROME P450",
+      "type": "Family",
+      "signatureLibraryRelease": {
+       "library": "PANTHER",
+       "version": "19.0"
+      },
+      "entry": null
+     },
+     "model-ac": "PTHR46206",
+     "name": "CYTOCHROME P450",
+     "evalue": 1.3e-129,
+     "score": 444.8,
+     "proteinClass": null,
+     "graftPoint": null,
+     "ancestralNode": null,
+     "source": "PANTHER",
+     "locations": [
+      {
+       "start": 9,
+       "end": 503,
+       "representative": true,
+       "evalue": 1.5e-129,
+       "score": 444.6,
+       "hmmStart": 10,
+       "hmmEnd": 496,
+       "hmmLength": 499,
+       "hmmBounds": "INCOMPLETE",
+       "envelopeStart": 1,
+       "envelopeEnd": 504,
+       "location-fragments": [
+        {
+         "start": 9,
+         "end": 503,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "xref": [
+    {
+     "name": "AFUA_6G09730",
+     "id": "AFUA_6G09730"
+    }
+   ]
+  }
+ ]
+}

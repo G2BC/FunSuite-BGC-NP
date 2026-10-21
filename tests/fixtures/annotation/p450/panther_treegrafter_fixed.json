@@ -1,0 +1,195 @@
+{
+ "interproscan-version": "6.0.3.0",
+ "matches": {
+  "AFUA_6G08460": [
+   {
+    "signature": {
+     "accession": "PTHR24287",
+     "name": null,
+     "description": "P450, PUTATIVE (EUROFUNG)-RELATED",
+     "type": "Family",
+     "signatureLibraryRelease": {
+      "library": "PANTHER",
+      "version": "19.0"
+     },
+     "entry": {
+      "accession": "IPR047146",
+      "name": "Cyt_P450_E_CYP52_fungi",
+      "description": "Cytochrome P450, E-class, CYP52, fungi",
+      "type": "Family"
+     }
+    },
+    "model-ac": "PTHR24287:SF5",
+    "name": "P450, PUTATIVE (EUROFUNG)-RELATED",
+    "evalue": 2e-161,
+    "score": 549.7,
+    "proteinClass": null,
+    "graftPoint": "PTN002800988",
+    "ancestralNode": "AN49",
+    "source": "PANTHER",
+    "locations": [
+     {
+      "start": 35,
+      "end": 550,
+      "representative": true,
+      "evalue": 2.3e-161,
+      "score": 549.4,
+      "hmmStart": 7,
+      "hmmEnd": 505,
+      "hmmLength": 507,
+      "hmmBounds": "INCOMPLETE",
+      "envelopeStart": 22,
+      "envelopeEnd": 552,
+      "location-fragments": [
+       {
+        "start": 35,
+        "end": 550,
+        "dc-status": "CONTINUOUS"
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "AFUA_6G09730": [
+   {
+    "signature": {
+     "accession": "PTHR46206",
+     "name": null,
+     "description": "CYTOCHROME P450",
+     "type": "Family",
+     "signatureLibraryRelease": {
+      "library": "PANTHER",
+      "version": "19.0"
+     },
+     "entry": null
+    },
+    "model-ac": "PTHR46206:SF6",
+    "name": "CYTOCHROME P450",
+    "evalue": 1.3e-129,
+    "score": 444.8,
+    "proteinClass": null,
+    "graftPoint": "PTN002920933",
+    "ancestralNode": "AN7",
+    "source": "PANTHER",
+    "locations": [
+     {
+      "start": 9,
+      "end": 503,
+      "representative": true,
+      "evalue": 1.5e-129,
+      "score": 444.6,
+      "hmmStart": 10,
+      "hmmEnd": 496,
+      "hmmLength": 499,
+      "hmmBounds": "INCOMPLETE",
+      "envelopeStart": 1,
+      "envelopeEnd": 504,
+      "location-fragments": [
+       {
+        "start": 9,
+        "end": 503,
+        "dc-status": "CONTINUOUS"
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "AFUA_6G09760": [
+   {
+    "signature": {
+     "accession": "PTHR24305",
+     "name": null,
+     "description": "CYTOCHROME P450",
+     "type": "Family",
+     "signatureLibraryRelease": {
+      "library": "PANTHER",
+      "version": "19.0"
+     },
+     "entry": {
+      "accession": "IPR050121",
+      "name": "Cytochrome_P450_monoxygenase",
+      "description": "Cytochrome P450 monooxygenase",
+      "type": "Family"
+     }
+    },
+    "model-ac": "PTHR24305:SF162",
+    "name": "CYTOCHROME P450",
+    "evalue": 3.4e-70,
+    "score": 249.0,
+    "proteinClass": null,
+    "graftPoint": "PTN002802355",
+    "ancestralNode": "AN157",
+    "source": "PANTHER",
+    "locations": [
+     {
+      "start": 11,
+      "end": 464,
+      "representative": true,
+      "evalue": 4.7e-70,
+      "score": 248.6,
+      "hmmStart": 54,
+      "hmmEnd": 470,
+      "hmmLength": 493,
+      "hmmBounds": "INCOMPLETE",
+      "envelopeStart": 2,
+      "envelopeEnd": 484,
+      "location-fragments": [
+       {
+        "start": 11,
+        "end": 464,
+        "dc-status": "CONTINUOUS"
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "AFUA_6G13940": [
+   {
+    "signature": {
+     "accession": "PTHR46206",
+     "name": null,
+     "description": "CYTOCHROME P450",
+     "type": "Family",
+     "signatureLibraryRelease": {
+      "library": "PANTHER",
+      "version": "19.0"
+     },
+     "entry": null
+    },
+    "model-ac": "PTHR46206:SF10",
+    "name": "CYTOCHROME P450",
+    "evalue": 4.1e-162,
+    "score": 552.0,
+    "proteinClass": null,
+    "graftPoint": "PTN002920944",
+    "ancestralNode": "AN52",
+    "source": "PANTHER",
+    "locations": [
+     {
+      "start": 35,
+      "end": 532,
+      "representative": true,
+      "evalue": 4.7e-162,
+      "score": 551.8,
+      "hmmStart": 9,
+      "hmmEnd": 498,
+      "hmmLength": 499,
+      "hmmBounds": "INCOMPLETE",
+      "envelopeStart": 15,
+      "envelopeEnd": 533,
+      "location-fragments": [
+       {
+        "start": 35,
+        "end": 532,
+        "dc-status": "CONTINUOUS"
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ }
+}

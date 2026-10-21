@@ -291,6 +291,10 @@ class TestTheList:
             "tcdb_subfamily_min_coverage": 0.70,
             "tcdb_substrate_min_identity": 0.60,
             "tcdb_substrate_min_coverage": 0.80,
+            "p450_reference_min_identity": 0.70,  # T278
+            "p450_reference_min_coverage": 0.80,
+            "p450_project_group_identities": [0.40, 0.55],
+            "p450_project_group_min_coverage": 0.80,
         }
         assert "bgc_annotate" in FIXED_SECTIONS
         assert tf.ortholog_thresholds() == {"min_identity": 0.4, "min_coverage": 0.6}

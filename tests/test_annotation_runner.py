@@ -220,7 +220,8 @@ class TestNoAnnotator:
         # reads the same run and the pinned Pfam models of its rules (catalytic_integrity); T270's reference_homology searches
         # the characterized-reference databases with DIAMOND (refhits); T271's eggnog_mapper runs eggNOG-mapper with the
         # eggNOG 7 data (eggnog); T272's dbcan runs run_dbcan with the dbCAN databases (dbcan); T273's merops searches the
-        # MEROPS units with DIAMOND (merops); T274's tcdb searches the TCDB proteins with DIAMOND (tcdb)
+        # MEROPS units with DIAMOND (merops); T274's tcdb searches the TCDB proteins with DIAMOND (tcdb); T278's p450 reads the
+        # same run and groups its P450s with MMseqs2 (mmseqs2)
         built = [
             "antismash_harvest",
             "interproscan_ingest",
@@ -233,13 +234,14 @@ class TestNoAnnotator:
             "localization",
             "transcription_factors",
             "catalytic_integrity",
+            "p450",
         ]
         assert set(ANNOTATORS) == set(built) and default_annotator_names() == built
         assert [annotator.name for annotator in resolve_annotators(None)] == built
         assert resolve_annotators([]) == []
         assert (
             annotator_tools(None)
-            == ["interproscan", "smips", "refhits", "eggnog", "dbcan", "merops", "tcdb", "tf_known_regulators", "catalytic_integrity"]
+            == ["interproscan", "smips", "refhits", "eggnog", "dbcan", "merops", "tcdb", "tf_known_regulators", "catalytic_integrity", "mmseqs2"]
             == required_tools_for_step(BGC_ANNOTATE)
         )
         assert required_tools_for_step(BGC_ANNOTATE, annotators=[]) == []
@@ -265,6 +267,7 @@ class TestNoAnnotator:
             "localization",
             "transcription_factors",
             "catalytic_integrity",
+            "p450",
         ]
         assert annotators_for_bgc_mining(["interproscan", "antismash"]) == built
 
@@ -275,7 +278,6 @@ class TestNoAnnotator:
     @pytest.mark.parametrize(
         ("name", "says"),
         [
-            ("p450", "not built yet (card T278)"),
             ("annotation_reconcile", "is reconciliation"),
             ("blastp", "unknown annotator 'blastp'"),
         ],
@@ -285,6 +287,12 @@ class TestNoAnnotator:
             resolve_annotators([name])
         with pytest.raises(ValueError, match=re.escape(says)):
             required_tools_for_step(BGC_ANNOTATE, annotators=[name])
+
+    def test_an_annotator_of_the_specification_not_built_yet_is_refused_naming_its_card(self, monkeypatch):
+        # every annotator of the specification is built since T278: take one out of the registry
+        monkeypatch.delitem(ANNOTATORS, "p450")
+        with pytest.raises(ValueError, match=re.escape("not built yet (card T278)")):
+            resolve_annotators(["p450"])
 
     def test_the_report_says_no_annotator_ran_and_holds_no_placeholder(self, sample: Path, registry):
         report = _run(sample, [])
@@ -774,6 +782,103 @@ class TestARunMadeForTheAnnotatorsAfterIt:
         assert len((sample / "bgc_annotate" / "toyrun" / "keys.txt").read_text().split()) == 3
 
 
+class StandInRowProvider(Annotator):
+    """A stand-in annotator whose rows a later one reads (``reference_homology``'s id, in tests only): one ``ref_hit``-like
+    row per protein, unless ``fail``."""
+
+    name = "reference_homology"
+    tool = "standin"
+    fail = False
+
+    def describe(self, context):
+        if self.fail:
+            raise RuntimeError("the stand-in provider fails")
+        return AnnotatorDescription(tool_version="1.0", version_source="live")
+
+    def annotate(self, proteins, workdir, context):
+        return {
+            p.seq_key: [
+                {
+                    "tool": "standin",
+                    "tool_version": "1.0",
+                    "method": upstream_method("standin", "1.0"),
+                    "db_name": "refs",
+                    "db_version": "1",
+                    "feature_type": "ref_hit",
+                    "feature_id": f"refs:{p.translation}",
+                    "evidence_class": "sequence_similarity",
+                    "level_hint": "E3",
+                    "qualifiers": {},
+                }
+            ]
+            for p in proteins
+        }
+
+
+class StandInRowReader(Annotator):
+    """A stand-in reader of another annotator's rows (``p450``'s id, in tests only): it records what it was handed."""
+
+    name = "p450"
+    tool = "standin"
+    reads_rows = ("reference_homology", "eggnog_mapper")
+    handed: list[dict[str, Any]]
+
+    def describe(self, context):
+        type(self).handed.append({name: {key: [r["feature_id"] for r in rows] for key, rows in by_key.items()} for name, by_key in context.rows.items()})
+        return AnnotatorDescription(tool_version="1.0", version_source="live")
+
+    def annotate(self, proteins, workdir, context):
+        return {}
+
+
+class TestTheRowsOfAnEarlierAnnotator:
+    """T278: an annotator that reads the rows of annotators before it in the vocabulary's order (``reads_rows``), as
+    ``p450`` reads ``reference_homology``'s and ``eggnog_mapper``'s; optional: the runner hands over the rows of those
+    that finished in the same step run, never a table an earlier run left."""
+
+    @staticmethod
+    def _pair(registry: dict, **provider: Any) -> tuple[StandInRowProvider, StandInRowReader]:
+        provider_cls = type("Provider", (StandInRowProvider,), dict(provider))
+        reader_cls = type("Reader", (StandInRowReader,), {"handed": []})
+        registry[provider_cls.name] = provider_cls
+        registry[reader_cls.name] = reader_cls
+        return provider_cls(), reader_cls()
+
+    def test_the_reader_is_handed_the_rows_by_sequence_key(self, sample: Path, registry):
+        provider, reader = self._pair(registry)
+        _run(sample, [reader, provider])
+        (handed,) = type(reader).handed
+        assert set(handed) == {"reference_homology"}  # eggnog_mapper did not run: absent, not empty
+        assert handed["reference_homology"] == {
+            sequence_key("MKLP"): ["refs:MKLP"],
+            sequence_key("MAW"): ["refs:MAW"],
+            sequence_key("MWWH"): ["refs:MWWH"],
+        }
+        # the provider's rows come from its cache on a second run, and are handed over the same
+        _run(sample, [reader, provider])
+        assert type(reader).handed[1] == handed
+
+    def test_alone_or_after_a_failed_provider_the_reader_gets_nothing(self, sample: Path, registry):
+        provider, reader = self._pair(registry)
+        _run(sample, [provider, reader])
+        assert (sample / step_reports.bgc_annotate_evidence_table("reference_homology")).is_file()
+        report = _run(sample, [reader])  # the provider's table of the earlier run is not read
+        assert type(reader).handed[-1] == {} and {r.annotator: r.status for r in report.tool_runs}["p450"] == "done"
+        failing, reader = self._pair(registry, fail=True)
+        _run(sample, [failing, reader])
+        assert type(reader).handed[-1] == {}
+
+    def test_an_annotator_cannot_read_one_that_runs_after_it(self, registry):
+        from funsuite_bgc_np.bgc_annotate import register_annotator
+
+        late = type("Late", (StandInRowProvider,), {"name": "reference_homology", "reads_rows": ("tcdb",)})
+        with pytest.raises(ValueError, match="reads the rows of tcdb, which runs after it"):
+            register_annotator(late)
+        odd = type("Odd", (StandInRowProvider,), {"name": "tcdb", "reads_rows": ("annotation_reconcile",)})
+        with pytest.raises(ValueError, match="no annotator that writes evidence"):
+            register_annotator(odd)
+
+
 class TestTheCommand:
     def test_the_step_command_exists_with_its_options(self):
         parser = build_parser()
@@ -787,7 +892,8 @@ class TestTheCommand:
         assert _report(sample).status == "no_annotator_run"
         assert {p.parent.name for p in (tmp_path / "logs").rglob("tool_*.log")} == {BGC_ANNOTATE}
 
-    def test_a_named_annotator_that_is_not_built_is_a_usage_error(self, sample: Path, tmp_path: Path, capsys):
+    def test_a_named_annotator_that_is_not_built_is_a_usage_error(self, sample: Path, tmp_path: Path, capsys, monkeypatch):
+        monkeypatch.delitem(ANNOTATORS, "p450")  # every annotator of the specification is built since T278
         with pytest.raises(SystemExit) as stop:
             main(["bgc-annotate", str(sample), "--annotators", "p450", "--log-dir", str(tmp_path / "logs")])
         assert stop.value.code == 2 and "not built yet (card T278)" in capsys.readouterr().err
@@ -870,6 +976,7 @@ class TestTheWorkflow:
                     "localization",
                     "transcription_factors",
                     "catalytic_integrity",
+                    "p450",
                 ],
             ),
             ({"tools": {"bgc_mining": ["antismash"], "bgc_annotate": []}}, []),
@@ -914,7 +1021,7 @@ class TestTheWorkflow:
     @pytest.mark.parametrize(
         ("config", "says"),
         [
-            ({"tools": {"bgc_annotate": ["p450"]}}, "Unknown BGC Annotate annotator(s) in tools.bgc_annotate: p450"),
+            ({"tools": {"bgc_annotate": ["blastp"]}}, "Unknown BGC Annotate annotator(s) in tools.bgc_annotate: blastp"),
             ({"tools": {"bgc_annotate": "antismash_harvest"}}, "must be a list of annotators"),
             ({"bgc_annotate": {"strategy": "consensus"}}, "config key 'bgc_annotate.strategy'"),
             ({"bgc_annotate": {"engine": "ensemble"}}, "Unknown key(s) in the 'bgc_annotate' config section: engine"),
@@ -944,6 +1051,7 @@ class TestTheWorkflow:
                 "localization",
                 "transcription_factors",
                 "catalytic_integrity",
+                "p450",
             ]
             assert config["bgc_annotate"]["strategy"] == "ensemble"
         assert yaml.safe_load((REPO_ROOT / "config" / "config.yaml").read_text())["timeouts"]["bgc_annotate"] == TOOL_TIMEOUTS_MIN[BGC_ANNOTATE]

@@ -77,7 +77,11 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
     # transfers its TC family at `tcdb_family_min_identity` with query coverage >= `tcdb_family_min_q_coverage`, its
     # subfamily at `tcdb_subfamily_min_identity` with query and target coverage >= `tcdb_subfamily_min_coverage`, and its
     # system's substrates at `tcdb_substrate_min_identity` with both coverages >= `tcdb_substrate_min_coverage` (the
-    # annotation pack's card A06).
+    # annotation pack's card A06). The P450 annotator (T278, spec §22): a characterized reference names a P450's
+    # housekeeping class or its secondary-metabolite cluster at `p450_reference_min_identity` (spec P1's P450 identity,
+    # 0.70) with query and target coverage >= `p450_reference_min_coverage` (the E1 coverage); the P450s of a sample are
+    # grouped by MMseqs2 at each identity of `p450_project_group_identities` with both coverages >=
+    # `p450_project_group_min_coverage` (the card's 40 % and 55 %, 80 %).
     "bgc_annotate": {
         "tf_known_ortholog_min_identity": 0.40,
         "tf_known_ortholog_min_coverage": 0.60,
@@ -91,6 +95,10 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
         "tcdb_subfamily_min_coverage": 0.70,
         "tcdb_substrate_min_identity": 0.60,
         "tcdb_substrate_min_coverage": 0.80,
+        "p450_reference_min_identity": 0.70,
+        "p450_reference_min_coverage": 0.80,
+        "p450_project_group_identities": [0.40, 0.55],
+        "p450_project_group_min_coverage": 0.80,
     },
     # BGC Annotate's eggNOG-mapper annotator (T271, decision 33, spec docs/bgc_annotate.md §18): the options of every
     # `emapper.py` run, a constant of the code (see FIXED_SECTIONS). Each is eggNOG-mapper 3.0.0-beta6's own default

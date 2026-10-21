@@ -26,6 +26,10 @@ transcription-factor family counts). Reconciliation (§6, T279) is not built: th
 (status ``no_annotator_run``) and nothing else: no placeholder evidence. Nothing downloads, and the
 consolidated report is never written (Chemical Structure reads it while this step runs).
 
+An annotator may read the rows of annotators earlier in the vocabulary's order (``Annotator.reads_rows``, T278: ``p450``
+reads ``reference_homology``'s and ``eggnog_mapper``'s): the runner hands it (``AnnotatorContext.rows``) the rows, by
+sequence key, of each one that finished in this step run, never a table an earlier step run left.
+
 An annotator that makes a run for the annotators after it (``Annotator.provides_run``, T316: ``interproscan_ingest``'s
 InterProScan run of the BGC proteins, ``bgc_annotate/interproscan/``) runs before them (the vocabulary's order); its
 directory is removed before it starts and whenever it does not finish, and the run is handed to its readers
@@ -356,6 +360,7 @@ class _Outcome:
     summary: Mapping[str, Any] | None = None
     failure: str | None = None
     tables: Mapping[str, str] = field(default_factory=dict)
+    rows_by_key: Mapping[str, list[dict[str, Any]]] = field(default_factory=dict)
 
 
 class _AnnotatorRun:
@@ -576,9 +581,8 @@ class _AnnotatorRun:
             # The annotator's account of the run, now that every row is known (``Annotator.finish``): its notes, its
             # summary and its tool runs; the cache key was taken before any chunk.
             chunk_dirs = tuple(self.raw_dir / chunk_id for chunk_id in sorted(chunks))
-            finished = self.annotator.finish(
-                description, self._rows_by_key(chunks), replace(self.context, chunk_dirs=chunk_dirs)
-            )
+            rows_by_key = self._rows_by_key(chunks)
+            finished = self.annotator.finish(description, rows_by_key, replace(self.context, chunk_dirs=chunk_dirs))
             runs = self._tool_runs(finished, gene_rows, started)
             tables = self._tables(finished)
         except Exception as exc:  # recorded in the annotator's tool run, as a chunk's failure is
@@ -586,7 +590,7 @@ class _AnnotatorRun:
         notes, summary = finished.notes, dict(finished.summary) or None
         if notes:
             self.context.log(f"{self.name}: {len(notes)} note(s): " + " | ".join(notes[:5]))
-        return _Outcome(runs, gene_rows, bgc_rows, cache, notes, summary, tables=tables)
+        return _Outcome(runs, gene_rows, bgc_rows, cache, notes, summary, tables=tables, rows_by_key=rows_by_key)
 
     def _tables(self, description: AnnotatorDescription) -> dict[str, str]:
         """The derived tables of a finished run, checked: each is named ``<annotator>.<table>.tsv`` and is text whose
@@ -835,8 +839,11 @@ def run_bgc_annotate(
         step_dir=output_dir,
     )
     order = {name: index for index, name in enumerate(vocabulary().annotators)}
-    # The runs the annotators of this step run made for the ones after them (T316), by name.
+    # The runs the annotators of this step run made for the ones after them (T316), by name, and the rows of the ones a
+    # later annotator reads (T278, ``Annotator.reads_rows``), by annotator and sequence key.
     made: dict[str, Path] = {}
+    read_rows = {name for annotator in annotators for name in annotator.reads_rows}
+    finished_rows: dict[str, Mapping[str, list[dict[str, Any]]]] = {}
     runs: list[AnnotationToolRun] = []
     warnings: list[AnnotationWarning] = []
     caches: dict[str, Any] = {}
@@ -849,7 +856,8 @@ def run_bgc_annotate(
         product = output_dir / annotator.provides_run if annotator.provides_run else None
         if product is not None:
             _remove(product)  # a run left by an earlier step run is never read
-        outcome = _AnnotatorRun(annotator, scope, output_dir, replace(context, runs=dict(made))).run(cpus)
+        handed = {name: finished_rows[name] for name in annotator.reads_rows if name in finished_rows}
+        outcome = _AnnotatorRun(annotator, scope, output_dir, replace(context, runs=dict(made), rows=handed)).run(cpus)
         if outcome.failure is None and product is not None:
             if product.is_dir():
                 made[str(annotator.provides_run)] = product
@@ -864,6 +872,8 @@ def run_bgc_annotate(
         if outcome.failure is not None:
             warnings.append(AnnotationWarning(annotator=annotator.name, message=outcome.failure))
             continue
+        if annotator.name in read_rows:
+            finished_rows[annotator.name] = outcome.rows_by_key
         table = evidence_dir / f"{annotator.name}.tsv"
         _write_table(table, outcome.gene_rows, GENE_EVIDENCE_COLUMNS)
         tables.add(table)

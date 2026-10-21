@@ -8,7 +8,7 @@ translations, one run per distinct sequence key and cache key, the chunks, the c
 tool-run record. The built annotators register themselves when :mod:`funsuite_bgc_np.bgc_annotate` is imported:
 ``antismash_harvest`` (T267), ``interproscan_ingest`` (T268, T316), ``context_ingest`` (T269), ``reference_homology``
 (T270), ``eggnog_mapper`` (T271), ``dbcan`` (T272), ``merops`` (T273), ``tcdb`` (T274), ``localization`` (T275),
-``transcription_factors`` (T276) and ``catalytic_integrity`` (T277). A run with none writes a report that says no annotator ran (status
+``transcription_factors`` (T276), ``catalytic_integrity`` (T277) and ``p450`` (T278). A run with none writes a report that says no annotator ran (status
 ``no_annotator_run``), never placeholder evidence.
 
 **One annotator's run read by others (T316).** An annotator may make a run of an upstream tool that later annotators of
@@ -17,6 +17,13 @@ decision 41) and an annotator may read such runs (``Annotator.reads_runs``: ``lo
 ``transcription_factors``, ``catalytic_integrity``). The vocabulary's order runs the maker first, :func:`resolve_annotators` refuses a list that
 names a reader without its maker, and the runner hands a reader the run only when its maker finished in the same step
 run (``AnnotatorContext.runs``), so a run left on disk by an earlier step run is never read.
+
+**Another annotator's rows read by a later one (T278).** An annotator may read the rows of annotators that run before it
+in the vocabulary's order (``Annotator.reads_rows``: ``p450`` reads ``reference_homology``'s and ``eggnog_mapper``'s for
+its housekeeping classes, ``localization``'s and ``catalytic_integrity``'s for its candidate table). Such a read is
+optional: the runner hands over (``AnnotatorContext.rows``) the rows of each named annotator that finished in the same
+step run, by sequence key, from its chunks and its cache alike, and the reader says which it was given; an annotator
+the list does not run is absent, never read from an earlier step run's tables.
 """
 
 from __future__ import annotations
@@ -155,7 +162,9 @@ class AnnotatorContext:
     ``step_dir`` is the step's directory (``bgc_annotate/``), where a maker of a run writes it
     (``<step_dir>/<provides_run>/``); ``runs`` the runs made earlier in this step run, by name (``{"interproscan":
     <step_dir>/interproscan}``), which a reader reads (``reads_runs``); ``chunk_dirs``, given to :meth:`Annotator.finish`
-    only, the raw directories of the annotator's chunks that hold the scope's proteins, in a fixed order (T316)."""
+    only, the raw directories of the annotator's chunks that hold the scope's proteins, in a fixed order (T316);
+    ``rows`` the rows of the annotators named in ``Annotator.reads_rows`` that finished earlier in this step run, by
+    annotator and sequence key (:data:`ROW_FIELDS` only; ``[]`` for a protein searched with no row; T278)."""
 
     sample_id: str
     sample_dir: Path
@@ -168,6 +177,7 @@ class AnnotatorContext:
     step_dir: Path | None = None
     runs: Mapping[str, Path] = field(default_factory=dict)
     chunk_dirs: tuple[Path, ...] = ()
+    rows: Mapping[str, Mapping[str, Sequence[Mapping[str, Any]]]] = field(default_factory=dict)
 
 
 class Annotator(ABC):
@@ -191,7 +201,9 @@ class Annotator(ABC):
     raw files (a cached chunk whose raw files are gone is run again); ``reads_runs`` names the runs it reads, which
     :func:`resolve_annotators` requires the list to make and the runner hands over in ``AnnotatorContext.runs`` (T316:
     ``interproscan_ingest`` makes ``interproscan``, the InterProScan run of the BGC proteins; ``localization``,
-    ``transcription_factors`` and ``catalytic_integrity`` read it).
+    ``transcription_factors``, ``catalytic_integrity`` and ``p450`` read it). ``reads_rows`` names annotators earlier
+    in the vocabulary's order whose rows of the same step run it reads when they ran (optional: the runner hands over
+    those that finished, ``AnnotatorContext.rows``; T278's ``p450``).
     """
 
     name: ClassVar[str]
@@ -201,6 +213,7 @@ class Annotator(ABC):
     reads_bgc_mining_tools: ClassVar[tuple[str, ...]] = ()
     provides_run: ClassVar[str | None] = None
     reads_runs: ClassVar[tuple[str, ...]] = ()
+    reads_rows: ClassVar[tuple[str, ...]] = ()
     chunk_size: ClassVar[int] = 1000
     cpus_per_chunk: ClassVar[int | None] = None
     bgc_rows: ClassVar[bool] = False
@@ -253,6 +266,12 @@ def register_annotator(cls: type[Annotator]) -> type[Annotator]:
         raise ValueError(f"annotator {name} is registered twice")
     if not getattr(cls, "tool", None):
         raise ValueError(f"annotator {name} names the tool it runs ('funsuite' for a FunSuite rule)")
+    order = list(vocab.annotators)
+    for read in getattr(cls, "reads_rows", ()) or ():
+        if read not in vocab.annotators or read in vocab.reconciliation_annotators:
+            raise ValueError(f"annotator {name} reads the rows of {read!r}, which is no annotator that writes evidence")
+        if order.index(read) >= order.index(name):
+            raise ValueError(f"annotator {name} reads the rows of {read}, which runs after it in the vocabulary's order")
     ANNOTATORS[name] = cls
     return cls
 

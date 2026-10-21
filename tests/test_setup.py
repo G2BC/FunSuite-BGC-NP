@@ -198,6 +198,7 @@ def test_tool_envs_match_their_specs() -> None:
         "paras",
         "eggnog",
         "dbcan",
+        "mmseqs2",
         "deeploc2",
         "starfish_toolkit",
         "chamois",
@@ -241,6 +242,12 @@ def test_tool_envs_match_their_specs() -> None:
     assert TOOL_ENVS["dbcan"].name == "funsuite-dbcan" and TOOL_ENVS["dbcan"].file == "workflow/envs/dbcan.yaml"
     assert TOOL_ENVS["dbcan"].carries_funsuite is False and TOOL_ENVS["dbcan"].rosetta is False
     assert TOOL_ENVS["dbcan"].post_deploy is None
+    # T278: MMseqs2's helper env carries no funsuite package and builds natively on osx-arm64 (bioconda's mmseqs2
+    # 18.8cc5c has an arm64 build: no Rosetta), with no post-deploy script.
+    assert TOOL_ENVS["mmseqs2"].variable == "FUNSUITE_MMSEQS2_ENV"
+    assert TOOL_ENVS["mmseqs2"].name == "funsuite-mmseqs2" and TOOL_ENVS["mmseqs2"].file == "workflow/envs/mmseqs2.yaml"
+    assert TOOL_ENVS["mmseqs2"].carries_funsuite is False and TOOL_ENVS["mmseqs2"].rosetta is False
+    assert TOOL_ENVS["mmseqs2"].post_deploy is None
     # T293: the runtime of the user's own DeepLoc 2.1 copy, a licensed helper env without the funsuite package.
     assert TOOL_ENVS["deeploc2"].variable == "FUNSUITE_DEEPLOC2_ENV"
     assert TOOL_ENVS["deeploc2"].name == "funsuite-deeploc2" and TOOL_ENVS["deeploc2"].licensed
@@ -341,6 +348,7 @@ def test_install_runs_envs_then_assets_then_rule_envs_then_verification(phases) 
         "FUNSUITE_PARAS_ENV": "/envs/funsuite-paras",
         "FUNSUITE_EGGNOG_ENV": "/envs/funsuite-eggnog",
         "FUNSUITE_DBCAN_ENV": "/envs/funsuite-dbcan",
+        "FUNSUITE_MMSEQS2_ENV": "/envs/funsuite-mmseqs2",
         "FUNSUITE_STARFISH_ENV": "/envs/funsuite-starfish-toolkit",
         "FUNSUITE_CHAMOIS_ENV": "/envs/funsuite-chamois",
         "FUNSUITE_ANTISMASH_ENV": "/envs/funsuite-antismash",

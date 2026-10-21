@@ -1625,13 +1625,17 @@ def build_parser() -> argparse.ArgumentParser:
         "at its own identity and coverage thresholds; needs 'funsuite setup --tools tcdb'), "
         "interproscan_ingest (InterProScan 6 with every installed member, "
         "GO terms and pathways, then SMIPS, on the proteins of the consolidated BGCs, decision 41: needs a container "
-        "engine; its run is written to interproscan/ and read by the next three), localization (signal peptides and "
+        "engine; its run is written to interproscan/ and read by the next four), localization (signal peptides and "
         "topology from the InterProScan run, the "
         "PTS1/PTS2 rules and, when your licensed copy is installed, DeepLoc 2.1 on the BGC genes), "
         "transcription_factors (the PI's TF domain list on the InterProScan run, the Zn2Cys6 subtype rules and DIAMOND "
-        "against the known regulators; writes tables/transcription_factors.family_counts.*.tsv) and catalytic_integrity "
+        "against the known regulators; writes tables/transcription_factors.family_counts.*.tsv), catalytic_integrity "
         "(the cited catalytic-site rules on hmmalign alignments of the run's Pfam domains: competent, degraded, "
-        "truncated_model or not_assessed per domain; needs 'funsuite setup --tools catalytic_integrity'). "
+        "truncated_model or not_assessed per domain; needs 'funsuite setup --tools catalytic_integrity') and p450 (the "
+        "P450s of the run: their PANTHER family, and subfamily when InterProScan assigns one; project groups of the "
+        "sample's P450s by MMseqs2 at 40 and 55 percent identity, with stable ids; the CYP51/CYP61 housekeeping classes "
+        "and the secondary-metabolite clusters from the rows of reference_homology and eggnog_mapper; P450-reductase "
+        "fusions; writes tables/p450.candidates.tsv; needs 'funsuite setup --tools mmseqs2'). "
         "With no annotator the report says that none ran.",
     )
     annotate_parser.add_argument(
@@ -1662,7 +1666,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="Comma-separated annotators to run (tools.bgc_annotate in config/config.yaml); an empty value runs none. "
         "Default: the built annotators the specification runs by default (antismash_harvest, interproscan_ingest, "
         "context_ingest, reference_homology, eggnog_mapper, dbcan, merops, tcdb, localization, transcription_factors, "
-        "catalytic_integrity; cards T278-T279 add the others).",
+        "catalytic_integrity, p450; card T279 adds reconciliation).",
     )
     _add_log_dir_option(annotate_parser, LOGS_BESIDE_REPORT)
 

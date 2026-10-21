@@ -37,6 +37,8 @@ with contextlib.suppress(ImportError, ValueError):
 
 from ..base import extract_sample_name
 from ..bgc_annotate.annotator import ANNOTATORS, absent_optional_tools, annotators_for_bgc_mining
+from ..bgc_annotate.p450 import housekeeping_release as p450_housekeeping_release
+from ..bgc_annotate.p450 import housekeeping_sha256 as p450_housekeeping_sha256
 from ..bgc_mac_map import esm_working_set_limit
 from ..bigscape import BIGSCAPE_HASH_SEED, BIGSCAPE_NUMPY_SEED
 from ..cassis import (
@@ -54,6 +56,7 @@ from ..deeppk import DeepPKConfig, DeepPKError
 from ..dbcan import DATABASE_RELEASE as DBCAN_DATABASE_RELEASE
 from ..dbcan import DBCAN_COMMIT, DBCAN_VERSION
 from ..eggnog import DATA_RELEASE as EGGNOG_DATA_RELEASE
+from ..mmseqs2 import MMSEQS2_VERSION
 from ..eggnog import EGGNOG_DB_VERSION, EMAPPER_COMMIT, EMAPPER_VERSION
 from ..merops_db import LIBRARY as MEROPS_LIBRARY
 from ..merops_db import RELEASE as MEROPS_RELEASE
@@ -1092,7 +1095,7 @@ def bgc_annotate_command(
     annotators the specification runs by default whose BGC Mining input the job has (decision 21: the web job chooses
     none; T267: ``antismash_harvest`` only when antiSMASH is among the job's BGC Mining tools; ``interproscan_ingest``
     (T268, T316: InterProScan and SMIPS on the BGC proteins), ``context_ingest`` (T269), ``reference_homology`` (T270),
-    ``eggnog_mapper`` (T271), ``dbcan`` (T272), ``merops`` (T273), ``tcdb`` (T274), ``localization`` (T275), ``transcription_factors`` (T276) and ``catalytic_integrity`` (T277) always, ``annotators_for_bgc_mining``). It runs on the BGC Mining report this job wrote, writing the output-contract path the
+    ``eggnog_mapper`` (T271), ``dbcan`` (T272), ``merops`` (T273), ``tcdb`` (T274), ``localization`` (T275), ``transcription_factors`` (T276), ``catalytic_integrity`` (T277) and ``p450`` (T278) always, ``annotators_for_bgc_mining``). It runs on the BGC Mining report this job wrote, writing the output-contract path the
     Snakemake rule declares (``bgc_annotate/bgc_annotate.json``). Its own run logs go under ``log_dir``. ``--cpus`` is the
     job's whole allocation (``None``: every available CPU, T100), as Chemical Structure's beside it (decision 39,
     ``docs/pipeline_five_steps.md`` §7 Q4). No ``--timeout-min``: the command bounds its annotators by
@@ -1215,12 +1218,13 @@ def job_parameters(
         # The annotators `funsuite bgc-annotate` runs: the built ones the specification runs by default whose BGC Mining
         # input this job has (T267: antismash_harvest when antiSMASH is among its tools; interproscan_ingest, T268 and
         # T316, context_ingest, T269, reference_homology, T270, eggnog_mapper, T271, dbcan, T272, merops, T273, tcdb, T274, localization, T275, with DeepLoc 2.1 when the user's
-        # licensed copy is installed, transcription_factors, T276, and catalytic_integrity, T277, always). An annotator
-        # card adds its own thresholds.
+        # licensed copy is installed, transcription_factors, T276, catalytic_integrity, T277, and p450, T278, always). An
+        # annotator card adds its own thresholds.
         "annotators": annotators,
         # The annotators' thresholds (constants of the code until T282 calibrates them, spec §5 rule 4), copied from the
         # table: T276's known-ortholog identity and coverage, T277's integrity coverage of the model's extent, T270's
-        # ref_hit level-hint identities and coverage, T274's identity and coverages of each TC level.
+        # ref_hit level-hint identities and coverage, T274's identity and coverages of each TC level, T278's P450 reference
+        # identity and coverage and its project-group identities and coverage.
         "thresholds": defaults("bgc_annotate"),
         # It runs at the same time as Chemical Structure, and each of the two gets the job's whole allocation, not a
         # share of it (decision 39, docs/pipeline_five_steps.md §7 Q4).
@@ -1280,6 +1284,14 @@ def job_parameters(
             "fasta": TCDB_FASTA.url,
             "fasta_sha256": TCDB_FASTA.sha256,
             "options": defaults("tcdb"),
+        }
+    if "p450" in annotators:
+        # The P450 annotator (T278): the pinned MMseqs2 of its project groups and the housekeeping classes it reads (the
+        # file's sha256 and the UniProt release of its references); its identities and coverages are the `p450_*`
+        # entries of `thresholds` above.
+        bgc_annotate["p450"] = {
+            "mmseqs2": MMSEQS2_VERSION,
+            "housekeeping": {"file": "resources/p450/housekeeping.yaml", "sha256": p450_housekeeping_sha256(), **p450_housekeeping_release()},
         }
 
     esm_mb = esm_working_set_limit() // 1_000_000

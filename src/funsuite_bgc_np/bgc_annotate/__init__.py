@@ -37,6 +37,7 @@ from . import tcdb  # noqa: E402,F401  (T274)
 from . import localization  # noqa: E402,F401  (T275)
 from . import tf  # noqa: E402,F401  (T276)
 from . import catalytic  # noqa: E402,F401  (T277)
+from . import p450  # noqa: E402,F401  (T278)
 
 __all__ = [
     "ANNOTATORS",

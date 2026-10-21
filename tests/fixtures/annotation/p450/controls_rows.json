@@ -1,0 +1,4501 @@
+{
+ "eggnog_mapper": {
+  "AFUA_6G09670": [
+   {
+    "db_name": "eggNOG",
+    "db_version": "7.0.0",
+    "evalue": 0.0,
+    "evidence_class": "orthology_transfer",
+    "feature_id": "K21294",
+    "feature_label": null,
+    "feature_type": "kegg_ko",
+    "identity": 1.0,
+    "level_hint": "E3",
+    "method": "upstream:eggnog-mapper@3.0.0-beta6",
+    "q_coverage": 1.0,
+    "q_end": 463,
+    "q_start": 1,
+    "qualifiers": {
+     "basis": "seed_ortholog_alignment",
+     "confidence": "high",
+     "seed_ortholog": "330879.E9RCR4",
+     "seed_s_end": 512,
+     "seed_s_start": 50,
+     "tax_ceiling": "Eukaryota",
+     "value": "K21294"
+    },
+    "score": 944.0,
+    "score_kind": "bitscore",
+    "t_coverage": 0.904,
+    "tool": "eggNOG-mapper",
+    "tool_version": "3.0.0-beta6"
+   }
+  ],
+  "E9QY26": [
+   {
+    "db_name": "eggNOG",
+    "db_version": "7.0.0",
+    "evalue": 0.0,
+    "evidence_class": "orthology_transfer",
+    "feature_id": "K05917",
+    "feature_label": null,
+    "feature_type": "kegg_ko",
+    "identity": 1.0,
+    "level_hint": "E3",
+    "method": "upstream:eggnog-mapper@3.0.0-beta6",
+    "q_coverage": 1.0,
+    "q_end": 524,
+    "q_start": 1,
+    "qualifiers": {
+     "basis": "seed_ortholog_alignment",
+     "confidence": "high",
+     "seed_ortholog": "330879.E9QY26",
+     "seed_s_end": 524,
+     "seed_s_start": 1,
+     "tax_ceiling": "Eukaryota",
+     "value": "K05917"
+    },
+    "score": 1059.0,
+    "score_kind": "bitscore",
+    "t_coverage": 1.0,
+    "tool": "eggNOG-mapper",
+    "tool_version": "3.0.0-beta6"
+   }
+  ],
+  "Q4WK25": [
+   {
+    "db_name": "eggNOG",
+    "db_version": "7.0.0",
+    "evalue": 0.0,
+    "evidence_class": "orthology_transfer",
+    "feature_id": "K09831",
+    "feature_label": null,
+    "feature_type": "kegg_ko",
+    "identity": 1.0,
+    "level_hint": "E3",
+    "method": "upstream:eggnog-mapper@3.0.0-beta6",
+    "q_coverage": 1.0,
+    "q_end": 521,
+    "q_start": 1,
+    "qualifiers": {
+     "basis": "seed_ortholog_alignment",
+     "confidence": "high",
+     "seed_ortholog": "330879.Q4WK25",
+     "seed_s_end": 521,
+     "seed_s_start": 1,
+     "tax_ceiling": "Eukaryota",
+     "value": "K09831"
+    },
+    "score": 1062.0,
+    "score_kind": "bitscore",
+    "t_coverage": 1.0,
+    "tool": "eggNOG-mapper",
+    "tool_version": "3.0.0-beta6"
+   }
+  ],
+  "Q4WNT5": [
+   {
+    "db_name": "eggNOG",
+    "db_version": "7.0.0",
+    "evalue": 0.0,
+    "evidence_class": "orthology_transfer",
+    "feature_id": "K05917",
+    "feature_label": null,
+    "feature_type": "kegg_ko",
+    "identity": 1.0,
+    "level_hint": "E3",
+    "method": "upstream:eggnog-mapper@3.0.0-beta6",
+    "q_coverage": 1.0,
+    "q_end": 515,
+    "q_start": 1,
+    "qualifiers": {
+     "basis": "seed_ortholog_alignment",
+     "confidence": "high",
+     "seed_ortholog": "330879.Q4WNT5",
+     "seed_s_end": 515,
+     "seed_s_start": 1,
+     "tax_ceiling": "Eukaryota",
+     "value": "K05917"
+    },
+    "score": 1040.0,
+    "score_kind": "bitscore",
+    "t_coverage": 1.0,
+    "tool": "eggNOG-mapper",
+    "tool_version": "3.0.0-beta6"
+   }
+  ]
+ },
+ "reference_homology": {
+  "benchmark": {
+   "AFUA_6G09670": [
+    {
+     "db_name": "mibig",
+     "db_version": "4.0",
+     "evalue": 1.24e-146,
+     "evidence_class": "sequence_similarity",
+     "feature_id": "mibig:BGC0001609:EHK22004.1",
+     "feature_label": "hypothetical protein (Trichoderma virens Gv29-8)",
+     "feature_type": "ref_hit",
+     "identity": 0.48,
+     "level_hint": "E3",
+     "method": "upstream:diamond@2.2.8",
+     "q_coverage": 0.978,
+     "q_end": 453,
+     "q_start": 1,
+     "qualifiers": {
+      "accession": "EHK22004.1",
+      "alignment_length": 456,
+      "database": "MIBiG",
+      "e1_candidate": false,
+      "ec": [],
+      "experimental": false,
+      "experimental_basis": [],
+      "function": null,
+      "level_note": "E1 is a candidate until reconciliation (T279: class consistency, the P450 identity of P1) and integrity (T277) confirm it (spec \u00a75)",
+      "level_rule": "E1 candidate: an experimental reference at identity >= 0.5 and query and target coverage >= 0.8; E3: identity >= 0.3; E4: below it",
+      "mibig_accession": "BGC0001609",
+      "mibig_category": [],
+      "mite_accession": null,
+      "mite_reaction": [],
+      "name": "hypothetical protein",
+      "organism": "Trichoderma virens Gv29-8",
+      "q_length": 463,
+      "rank": 1,
+      "reference_id": "BGC0001609:EHK22004.1",
+      "release": "4.0",
+      "s_end": 508,
+      "s_length": 511,
+      "s_start": 59,
+      "source_details": {
+       "compounds": [
+        "gliovirin"
+       ],
+       "function_recorded_without_evidence": false,
+       "gene_id": "TRIVIDRAFT_216161",
+       "gene_name": null,
+       "mibig_entry_version": "4"
+      },
+      "taxon_id": "413071",
+      "taxon_is_fungal": true
+     },
+     "score": 429.0,
+     "score_kind": "bitscore",
+     "t_coverage": 0.881,
+     "tool": "DIAMOND",
+     "tool_version": "2.2.8"
+    },
+    {
+     "db_name": "mibig",
+     "db_version": "4.0",
+     "evalue": 1.11e-117,
+     "evidence_class": "sequence_similarity",
+     "feature_id": "mibig:BGC0001516:XP_002373814.1",
+     "feature_label": "cytochrome P450 oxidoreductase GliC-like, putative (Aspergillus flavus NRRL3357)",
+     "feature_type": "ref_hit",
+     "identity": 0.383,
+     "level_hint": "E3",
+     "method": "upstream:diamond@2.2.8",
+     "q_coverage": 0.981,
+     "q_end": 454,
+     "q_start": 1,
+     "qualifiers": {
+      "accession": "XP_002373814.1",
+      "alignment_length": 459,
+      "database": "MIBiG",
+      "e1_candidate": false,
+      "ec": [],
+      "experimental": false,
+      "experimental_basis": [],
+      "function": null,
+      "level_note": "E1 is a candidate until reconciliation (T279: class consistency, the P450 identity of P1) and integrity (T277) confirm it (spec \u00a75)",
+      "level_rule": "E1 candidate: an experimental reference at identity >= 0.5 and query and target coverage >= 0.8; E3: identity >= 0.3; E4: below it",
+      "mibig_accession": "BGC0001516",
+      "mibig_category": [],
+      "mite_accession": null,
+      "mite_reaction": [],
+      "name": "cytochrome P450 oxidoreductase GliC-like, putative",
+      "organism": "Aspergillus flavus NRRL3357",
+      "q_length": 463,
+      "rank": 2,
+      "reference_id": "BGC0001516:XP_002373814.1",
+      "release": "4.0",
+      "s_end": 510,
+      "s_length": 513,
+      "s_start": 69,
+      "source_details": {
+       "compounds": [
+        "aspergillic acid"
+       ],
+       "function_recorded_without_evidence": false,
+       "gene_id": "AFLA_023030",
+       "gene_name": null,
+       "mibig_entry_version": "5"
+      },
+      "taxon_id": "332952",
+      "taxon_is_fungal": true
+     },
+     "score": 355.0,
+     "score_kind": "bitscore",
+     "t_coverage": 0.862,
+     "tool": "DIAMOND",
+     "tool_version": "2.2.8"
+    },
+    {
+     "db_name": "mite",
+     "db_version": "1.32",
+     "evalue": 1.17e-119,
+     "evidence_class": "sequence_similarity",
+     "feature_id": "mite:MITE0000297",
+     "feature_label": "AsaD (Aspergillus flavus (strain ATCC 200026 / FGSC A1120 / IAM 13836 / NRRL 3357 / JCM 12722 / SRRC 167))",
+     "feature_type": "ref_hit",
+     "identity": 0.383,
+     "level_hint": "E3",
+     "method": "upstream:diamond@2.2.8",
+     "q_coverage": 0.981,
+     "q_end": 454,
+     "q_start": 1,
+     "qualifiers": {
+      "accession": "B8N0E9",
+      "alignment_length": 459,
+      "database": "MITE",
+      "e1_candidate": false,
+      "ec": [],
+      "experimental": true,
+      "experimental_basis": [
+       "MITE reaction evidence: Knock-out studies"
+      ],
+      "function": "Cytochrome P450",
+      "level_note": "E1 is a candidate until reconciliation (T279: class consistency, the P450 identity of P1) and integrity (T277) confirm it (spec \u00a75)",
+      "level_rule": "E1 candidate: an experimental reference at identity >= 0.5 and query and target coverage >= 0.8; E3: identity >= 0.3; E4: below it",
+      "mibig_accession": null,
+      "mibig_category": [],
+      "mite_accession": "MITE0000297",
+      "mite_reaction": [
+       {
+        "description": "Conversion of deoxyaspergillic acid into aspergillic acid via N-hydroxylation",
+        "evidence": [
+         "Knock-out studies"
+        ],
+        "tailoring": [
+         "Hydroxylation"
+        ]
+       }
+      ],
+      "name": "AsaD",
+      "organism": "Aspergillus flavus (strain ATCC 200026 / FGSC A1120 / IAM 13836 / NRRL 3357 / JCM 12722 / SRRC 167)",
+      "q_length": 463,
+      "rank": 1,
+      "reference_id": "MITE0000297",
+      "release": "1.32",
+      "s_end": 516,
+      "s_length": 519,
+      "s_start": 75,
+      "source_details": {
+       "evidence_codes": [
+        "Knock-out studies"
+       ],
+       "genpept": null,
+       "references": [
+        "doi:10.1016/j.fgb.2018.04.009",
+        "doi:10.1038/s41598-025-22432-1",
+        "doi:10.3389/ffunb.2022.1029195"
+       ],
+       "uniprot": "B8N0E9"
+      },
+      "taxon_id": null,
+      "taxon_is_fungal": true
+     },
+     "score": 355.0,
+     "score_kind": "bitscore",
+     "t_coverage": 0.852,
+     "tool": "DIAMOND",
+     "tool_version": "2.2.8"
+    },
+    {
+     "db_name": "mite",
+     "db_version": "1.32",
+     "evalue": 7.92e-43,
+     "evidence_class": "sequence_similarity",
+     "feature_id": "mite:MITE0000321",
+     "feature_label": "LepD (Aspergillus flavus (strain ATCC 200026 / FGSC A1120 / IAM 13836 / NRRL 3357 / JCM 12722 / SRRC 167))",
+     "feature_type": "ref_hit",
+     "identity": 0.285,
+     "level_hint": "E4",
+     "method": "upstream:diamond@2.2.8",
+     "q_coverage": 0.851,
+     "q_end": 428,
+     "q_start": 35,
+     "qualifiers": {
+      "accession": "B8NJG8",
+      "alignment_length": 407,
+      "database": "MITE",
+      "e1_candidate": false,
+      "ec": [],
+      "experimental": true,
+      "experimental_basis": [
+       "MITE reaction evidence: Heterologous expression",
+       "MITE reaction evidence: Knock-out studies"
+      ],
+      "function": "Cytochrome P450",
+      "level_note": "E1 is a candidate until reconciliation (T279: class consistency, the P450 identity of P1) and integrity (T277) confirm it (spec \u00a75)",
+      "level_rule": "E1 candidate: an experimental reference at identity >= 0.5 and query and target coverage >= 0.8; E3: identity >= 0.3; E4: below it",
+      "mibig_accession": "BGC0001445",
+      "mibig_category": [],
+      "mite_accession": "MITE0000321",
+      "mite_reaction": [
+       {
+        "description": "N-hydroxylation of Leporin C to Leporin B",
+        "evidence": [
+         "Heterologous expression",
+         "Knock-out studies"
+        ],
+        "tailoring": [
+         "Hydroxylation"
+        ]
+       }
+      ],
+      "name": "LepD",
+      "organism": "Aspergillus flavus (strain ATCC 200026 / FGSC A1120 / IAM 13836 / NRRL 3357 / JCM 12722 / SRRC 167)",
+      "q_length": 463,
+      "rank": 2,
+      "reference_id": "MITE0000321",
+      "release": "1.32",
+      "s_end": 479,
+      "s_length": 508,
+      "s_start": 87,
+      "source_details": {
+       "evidence_codes": [
+        "Heterologous expression",
+        "Knock-out studies"
+       ],
+       "genpept": "EED49867.1",
+       "references": [
+        "doi:10.1038/nature23882",
+        "doi:10.1016/j.fgb.2015.05.010"
+       ],
+       "uniprot": "B8NJG8"
+      },
+      "taxon_id": null,
+      "taxon_is_fungal": true
+     },
+     "score": 153.0,
+     "score_kind": "bitscore",
+     "t_coverage": 0.774,
+     "tool": "DIAMOND",
+     "tool_version": "2.2.8"
+    },
+    {
+     "db_name": "swissprot_fungi",
+     "db_version": "2026_03",
+     "evalue": 0.0,
+     "evidence_class": "sequence_similarity",
+     "feature_id": "swissprot_fungi:E9RCR4",
+     "feature_label": "Cytochrome P450 monooxygenase gliC (Aspergillus fumigatus (strain ATCC MYA-4609 / CBS 101355 / FGSC A1100 / Af293) (Neosartorya fumigata))",
+     "feature_type": "ref_hit",
+     "identity": 1.0,
+     "level_hint": "E1",
+     "method": "upstream:diamond@2.2.8",
+     "q_coverage": 1.0,
+     "q_end": 463,
+     "q_start": 1,
+     "qualifiers": {
+      "accession": "E9RCR4",
+      "alignment_length": 463,
+      "database": "Swiss-Prot Fungi",
+      "e1_candidate": true,
+      "ec": [
+       "1.-.-.-"
+      ],
+      "experimental": true,
+      "experimental_basis": [
+       "Swiss-Prot FUNCTION with ECO:0000269",
+       "Swiss-Prot EC number with ECO:0000269"
+      ],
+      "function": "Cytochrome P450 monooxygenase; part of the gene cluster that mediates the biosynthesis of gliotoxin, a member of the epipolythiodioxopiperazine (ETP) class of toxins characterized by a disulfide bridged cyclic dipeptide (PubMed:15979823, PubMed:21612254). The first step in gliotoxin biosynthesis is the condensation of serine and phenylalanine to form the cyclo-L-phenylalanyl-L-serine diketopiperazine (DKP) by the NRPS gliP (PubMed:17154540, PubMed:21612254). GliP is also able to produce the DKP cyclo-L- tryptophanyl-L-serine, suggesting that the substrate specificity of the first adenylation (A) domain in gliP is sufficiently relaxed to accommodate both L-Phe and L-Trp (PubMed:23434416). The cytochrome P450 monooxygenase gliC has been shown to catalyze the subsequent hydroxylation of the alpha-carbon of L-Phe in cyclo-L-phenylalanyl-L- serine whereas the second cytochrome P450 enzyme, gliF, is presumably involved in the modification of the DKP side chain (PubMed:23434416, PubMed:24039048). The glutathione S-transferase (GST) gliG then forms a bis-glutathionylated biosynthetic intermediate which is responsible for the sulfurization of gliotoxin (PubMed:21513890, PubMed:21749092). This bis-glutathionylated intermediate is subsequently processed by the gamma-glutamyl cyclotransferase gliK to remove both gamma-glutamyl moieties (PubMed:22903976, PubMed:24039048). Subsequent processing via gliI yields a biosynthetic intermediate, which is N-methylated via the N-methyltransferase gliN, before the gliotoxin oxidoreductase gliT- mediated disulfide bridge closure (PubMed:20548963, PubMed:22936680, PubMed:24039048, PubMed:25062268). GliN-mediated amide methylation confers stability to ETP, damping the spontaneous formation of tri- and tetrasulfides (PubMed:25062268). Intracellular dithiol gliotoxin oxidized by gliT is subsequently effluxed by gliA (PubMed:26150413). Gliotoxin contributes to pathogenesis during invasive aspergillosis (PubMed:17601876, PubMed:18199036). In macrophages and neutrophils, gliotoxin showed inhibition of various different cell functions including cytokine production, antigen presentation, phagocytosis, and production of reactive oxygen species (PubMed:17601876)..",
+      "level_note": "E1 is a candidate until reconciliation (T279: class consistency, the P450 identity of P1) and integrity (T277) confirm it (spec \u00a75)",
+      "level_rule": "E1 candidate: an experimental reference at identity >= 0.5 and query and target coverage >= 0.8; E3: identity >= 0.3; E4: below it",
+      "mibig_accession": null,
+      "mibig_category": [],
+      "mite_accession": null,
+      "mite_reaction": [],
+      "name": "Cytochrome P450 monooxygenase gliC",
+      "organism": "Aspergillus fumigatus (strain ATCC MYA-4609 / CBS 101355 / FGSC A1100 / Af293) (Neosartorya fumigata)",
+      "q_length": 463,
+      "rank": 1,
+      "reference_id": "E9RCR4",
+      "release": "2026_03",
+      "s_end": 512,
+      "s_length": 512,
+      "s_start": 50,
+      "source_details": {
+       "entry_name": "GLIC_ASPFU",
+       "entry_version": "68",
+       "experimental_pubmed": [
+        "17154540",
+        "18199036",
+        "20548963",
+        "21513890",
+        "21612254",
+        "21749092",
+        "22903976",
+        "22936680",
+        "23434416",
+        "24039048",
+        "25062268"
+       ],
+       "gene_names": [
+        "gliC"
+       ],
+       "secondary_accessions": [
+        "Q4WMJ6",
+        "Q5MBU0"
+       ],
+       "sequence_version": "1"
+      },
+      "taxon_id": "330879",
+      "taxon_is_fungal": true
+     },
+     "score": 944.0,
+     "score_kind": "bitscore",
+     "t_coverage": 0.904,
+     "tool": "DIAMOND",
+     "tool_version": "2.2.8"
+    },
+    {
+     "db_name": "swissprot_fungi",
+     "db_version": "2026_03",
+     "evalue": 6.37e-140,
+     "evidence_class": "sequence_similarity",
+     "feature_id": "swissprot_fungi:A0A1U9YHZ9",
+     "feature_label": "Cytochrome P450 monooxygenase verC (Clonostachys rogersoniana)",
+     "feature_type": "ref_hit",
+     "identity": 0.462,
+     "level_hint": "E3",
+     "method": "upstream:diamond@2.2.8",
+     "q_coverage": 0.985,
+     "q_end": 456,
+     "q_start": 1,
+     "qualifiers": {
+      "accession": "A0A1U9YHZ9",
+      "alignment_length": 457,
+      "database": "Swiss-Prot Fungi",
+      "e1_candidate": false,
+      "ec": [
+       "1.-.-.-"
+      ],
+      "experimental": true,
+      "experimental_basis": [
+       "Swiss-Prot FUNCTION with ECO:0000269"
+      ],
+      "function": "Cytochrome P450 monooxygenase; part of the gene cluster that mediates the biosynthesis of 11'-deoxyverticillin A, one of the dimeric epipolythiodioxopiperazines (ETPs) from the verticillin family that act as mycotoxins (PubMed:28376389). 11'-deoxyverticillin A is required for normal conidiation (PubMed:28376389). The nonribosomal peptide synthetase verP is speculated to be responsible for condensation of amino acids to form the carbon skeleton of verticillin, whereas the cluster-specific tailoring enzymes are involved in further modifications leading to the production of 11'-deoxyverticillin A (Probable)..",
+      "level_note": "E1 is a candidate until reconciliation (T279: class consistency, the P450 identity of P1) and integrity (T277) confirm it (spec \u00a75)",
+      "level_rule": "E1 candidate: an experimental reference at identity >= 0.5 and query and target coverage >= 0.8; E3: identity >= 0.3; E4: below it",
+      "mibig_accession": null,
+      "mibig_category": [],
+      "mite_accession": null,
+      "mite_reaction": [],
+      "name": "Cytochrome P450 monooxygenase verC",
+      "organism": "Clonostachys rogersoniana",
+      "q_length": 463,
+      "rank": 2,
+      "reference_id": "A0A1U9YHZ9",
+      "release": "2026_03",
+      "s_end": 498,
+      "s_length": 502,
+      "s_start": 56,
+      "source_details": {
+       "entry_name": "VERC_CLORO",
+       "entry_version": "18",
+       "experimental_pubmed": [
+        "28376389"
+       ],
+       "gene_names": [
+        "verC"
+       ],
+       "secondary_accessions": [],
+       "sequence_version": "2"
+      },
+      "taxon_id": "122658",
+      "taxon_is_fungal": true
+     },
+     "score": 411.0,
+     "score_kind": "bitscore",
+     "t_coverage": 0.882,
+     "tool": "DIAMOND",
+     "tool_version": "2.2.8"
+    },
+    {
+     "db_name": "funbgcs",
+     "db_version": "2026-10-02+654b43f",
+     "evalue": 0.0,
+     "evidence_class": "sequence_similarity",
+     "feature_id": "funbgcs:PROT000625",
+     "feature_label": "cytochrome P450 monooxygenase GliC (Aspergillus fumigatus Af293)",
+     "feature_type": "ref_hit",
+     "identity": 1.0,
+     "level_hint": "E3",
+     "method": "upstream:diamond@2.2.8",
+     "q_coverage": 1.0,
+     "q_end": 463,
+     "q_start": 1,
+     "qualifiers": {
+      "accession": "PROT000625",
+      "alignment_length": 463,
+      "database": "FunBGCs",
+      "e1_candidate": false,
+      "ec": [],
+      "experimental": false,
+      "experimental_basis": [],
+      "function": null,
+      "level_note": "E1 is a candidate until reconciliation (T279: class consistency, the P450 identity of P1) and integrity (T277) confirm it (spec \u00a75)",
+      "level_rule": "E1 candidate: an experimental reference at identity >= 0.5 and query and target coverage >= 0.8; E3: identity >= 0.3; E4: below it",
+      "mibig_accession": null,
+      "mibig_category": [],
+      "mite_accession": null,
+      "mite_reaction": [],
+      "name": "cytochrome P450 monooxygenase GliC",
+      "organism": "Aspergillus fumigatus Af293",
+      "q_length": 463,
+      "rank": 1,
+      "reference_id": "PROT000625",
+      "release": "2026-10-02+654b43f",
+      "s_end": 512,
+      "s_length": 512,
+      "s_start": 50,
+      "source_details": {
+       "experimental_note": "FunBGCs records the BGC's metabolite and a curated protein name, no per-protein evidence",
+       "funbgcs_entry": "FBGC00058",
+       "metabolite": "gliotoxin"
+      },
+      "taxon_id": null,
+      "taxon_is_fungal": true
+     },
+     "score": 944.0,
+     "score_kind": "bitscore",
+     "t_coverage": 0.904,
+     "tool": "DIAMOND",
+     "tool_version": "2.2.8"
+    },
+    {
+     "db_name": "funbgcs",
+     "db_version": "2026-10-02+654b43f",
+     "evalue": 4.64e-147,
+     "evidence_class": "sequence_similarity",
+     "feature_id": "funbgcs:PROT004613",
+     "feature_label": "cytochrome P450 monooxygenase EtpC (Escovopsis weberi)",
+     "feature_type": "ref_hit",
+     "identity": 0.474,
+     "level_hint": "E3",
+     "method": "upstream:diamond@2.2.8",
+     "q_coverage": 0.985,
+     "q_end": 456,
+     "q_start": 1,
+     "qualifiers": {
+      "accession": "PROT004613",
+      "alignment_length": 458,
+      "database": "FunBGCs",
+      "e1_candidate": false,
+      "ec": [],
+      "experimental": false,
+      "experimental_basis": [],
+      "function": null,
+      "level_note": "E1 is a candidate until reconciliation (T279: class consistency, the P450 identity of P1) and integrity (T277) confirm it (spec \u00a75)",
+      "level_rule": "E1 candidate: an experimental reference at identity >= 0.5 and query and target coverage >= 0.8; E3: identity >= 0.3; E4: below it",
+      "mibig_accession": null,
+      "mibig_category": [],
+      "mite_accession": null,
+      "mite_reaction": [],
+      "name": "cytochrome P450 monooxygenase EtpC",
+      "organism": "Escovopsis weberi",
+      "q_length": 463,
+      "rank": 2,
+      "reference_id": "PROT004613",
+      "release": "2026-10-02+654b43f",
+      "s_end": 500,
+      "s_length": 501,
+      "s_start": 51,
+      "source_details": {
+       "experimental_note": "FunBGCs records the BGC's metabolite and a curated protein name, no per-protein evidence",
+       "funbgcs_entry": "FBGC00605",
+       "metabolite": "melinacidin IV"
+      },
+      "taxon_id": null,
+      "taxon_is_fungal": true
+     },
+     "score": 427.0,
+     "score_kind": "bitscore",
+     "t_coverage": 0.898,
+     "tool": "DIAMOND",
+     "tool_version": "2.2.8"
+    }
+   ],
+   "E9QY26": [
+    {
+     "db_name": "mibig",
+     "db_version": "4.0",
+     "evalue": 1.06e-195,
+     "evidence_class": "sequence_similarity",
+     "feature_id": "mibig:BGC0002272:EAU29299.1",
+     "feature_label": "cytochrome P450 51 (Aspergillus terreus NIH2624)",
+     "feature_type": "ref_hit",
+     "identity": 0.558,
+     "level_hint": "E3",
+     "method": "upstream:diamond@2.2.8",
+     "q_coverage": 0.998,
+     "q_end": 523,
+     "q_start": 1,
+     "qualifiers": {
+      "accession": "EAU29299.1",
+      "alignment_length": 523,
+      "database": "MIBiG",
+      "e1_candidate": false,
+      "ec": [],
+      "experimental": false,
+      "experimental_basis": [],
+      "function": null,
+      "level_note": "E1 is a candidate until reconciliation (T279: class consistency, the P450 identity of P1) and integrity (T277) confirm it (spec \u00a75)",
+      "level_rule": "E1 candidate: an experimental reference at identity >= 0.5 and query and target coverage >= 0.8; E3: identity >= 0.3; E4: below it",
+      "mibig_accession": "BGC0002272",
+      "mibig_category": [],
+      "mite_accession": null,
+      "mite_reaction": [],
+      "name": "cytochrome P450 51",
+      "organism": "Aspergillus terreus NIH2624",
+      "q_length": 524,
+      "rank": 1,
+      "reference_id": "BGC0002272:EAU29299.1",
+      "release": "4.0",
+      "s_end": 416,
+      "s_length": 417,
+      "s_start": 1,
+      "source_details": {
+       "compounds": [
+        "asterrelenin",
+        "epi-aszonalenin A"
+       ],
+       "function_recorded_without_evidence": false,
+       "gene_id": "ATEG_10302",
+       "gene_name": null,
+       "mibig_entry_version": "2"
+      },
+      "taxon_id": "341663",
+      "taxon_is_fungal": true
+     },
+     "score": 552.0,
+     "score_kind": "bitscore",
+     "t_coverage": 0.998,
+     "tool": "DIAMOND",
+     "tool_version": "2.2.8"
+    },
+    {
+     "db_name": "mibig",
+     "db_version": "4.0",
+     "evalue": 1.8e-63,
+     "evidence_class": "sequence_similarity",
+     "feature_id": "mibig:BGC0002449:QIJ55910.1",
+     "feature_label": "lanosterol 14-alpha demethylase (uncultured bacterium)",
+     "feature_type": "ref_hit",
+     "identity": 0.304,
+     "level_hint": "E3",
+     "method": "upstream:diamond@2.2.8",
+     "q_coverage": 0.899,
+     "q_end": 522,
+     "q_start": 52,
+     "qualifiers": {
+      "accession": "QIJ55910.1",
+      "alignment_length": 471,
+      "database": "MIBiG",
+      "e1_candidate": false,
+      "ec": [],
+      "experimental": false,
+      "experimental_basis": [],
+      "function": null,
+      "level_note": "E1 is a candidate until reconciliation (T279: class consistency, the P450 identity of P1) and integrity (T277) confirm it (spec \u00a75)",
+      "level_rule": "E1 candidate: an experimental reference at identity >= 0.5 and query and target coverage >= 0.8; E3: identity >= 0.3; E4: below it",
+      "mibig_accession": "BGC0002449",
+      "mibig_category": [],
+      "mite_accession": null,
+      "mite_reaction": [],
+      "name": "lanosterol 14-alpha demethylase",
+      "organism": "uncultured bacterium",
+      "q_length": 524,
+      "rank": 2,
+      "reference_id": "BGC0002449:QIJ55910.1",
+      "release": "4.0",
+      "s_end": 459,
+      "s_length": 462,
+      "s_start": 18,
+      "source_details": {
+       "compounds": [
+        "sarasinoside"
+       ],
+       "function_recorded_without_evidence": false,
+       "gene_id": "msb_00008",
+       "gene_name": null,
+       "mibig_entry_version": "2"
+      },
+      "taxon_id": "77133",
+      "taxon_is_fungal": false
+     },
+     "score": 214.0,
+     "score_kind": "bitscore",
+     "t_coverage": 0.957,
+     "tool": "DIAMOND",
+     "tool_version": "2.2.8"
+    },
+    {
+     "db_name": "mite",
+     "db_version": "1.32",
+     "evalue": 5.25e-28,
+     "evidence_class": "sequence_similarity",
+     "feature_id": "mite:MITE0000332",
+     "feature_label": "AriF (Amycolatopsis arida)",
+     "feature_type": "ref_hit",
+     "identity": 0.252,
+     "level_hint": "E4",
+     "method": "upstream:diamond@2.2.8",
+     "q_coverage": 0.824,
+     "q_end": 491,
+     "q_start": 60,
+     "qualifiers": {
+      "accession": "A0A1I5P2L5",
+      "alignment_length": 448,
+      "database": "MITE",
+      "e1_candidate": false,
+      "ec": [],
+      "experimental": true,
+      "experimental_basis": [
+       "MITE reaction evidence: Heterologous expression",
+       "MITE reaction evidence: In vitro assay",
+       "MITE reaction evidence: Knock-out studies"
+      ],
+      "function": "Cytochrome P450",
+      "level_note": "E1 is a candidate until reconciliation (T279: class consistency, the P450 identity of P1) and integrity (T277) confirm it (spec \u00a75)",
+      "level_rule": "E1 candidate: an experimental reference at identity >= 0.5 and query and target coverage >= 0.8; E3: identity >= 0.3; E4: below it",
+      "mibig_accession": null,
+      "mibig_category": [],
+      "mite_accession": "MITE0000332",
+      "mite_reaction": [
+       {
+        "description": "Formation of tricyclic terpene skeleton by intramolecular cyclization.",
+        "evidence": [
+         "Heterologous expression",
+         "In vitro assay",
+         "Knock-out studies"
+        ],
+        "tailoring": [
+         "Cyclization"
+        ]
+       }
+      ],
+      "name": "AriF",
+      "organism": "Amycolatopsis arida",
+      "q_length": 524,
+      "rank": 1,
+      "reference_id": "MITE0000332",
+      "release": "1.32",
+      "s_end": 432,
+      "s_length": 456,
+      "s_start": 25,
+      "source_details": {
+       "evidence_codes": [
+        "Heterologous expression",
+        "In vitro assay",
+        "Knock-out studies"
+       ],
+       "genpept": "SFP28100.1",
+       "references": [
+        "doi:10.1002/anie.202312490"
+       ],
+       "uniprot": "A0A1I5P2L5"
+      },
+      "taxon_id": null,
+      "taxon_is_fungal": false
+     },
+     "score": 111.0,
+     "score_kind": "bitscore",
+     "t_coverage": 0.895,
+     "tool": "DIAMOND",
+     "tool_version": "2.2.8"
+    },
+    {
+     "db_name": "mite",
+     "db_version": "1.32",
+     "evalue": 9.65e-28,
+     "evidence_class": "sequence_similarity",
+     "feature_id": "mite:MITE0000060",
+     "feature_label": "PntI (Streptomyces arenae)",
+     "feature_type": "ref_hit",
+     "identity": 0.265,
+     "level_hint": "E4",
+     "method": "upstream:diamond@2.2.8",
+     "q_coverage": 0.685,
+     "q_end": 496,
+     "q_start": 138,
+     "qualifiers": {
+      "accession": "E3VWJ1",
+      "alignment_length": 366,
+      "database": "MITE",
+      "e1_candidate": false,
+      "ec": [],
+      "experimental": false,
+      "experimental_basis": [],
+      "function": "Cytochrome P450",
+      "level_note": "E1 is a candidate until reconciliation (T279: class consistency, the P450 identity of P1) and integrity (T277) confirm it (spec \u00a75)",
+      "level_rule": "E1 candidate: an experimental reference at identity >= 0.5 and query and target coverage >= 0.8; E3: identity >= 0.3; E4: below it",
+      "mibig_accession": "BGC0000653",
+      "mibig_category": [],
+      "mite_accession": "MITE0000060",
+      "mite_reaction": [
+       {
+        "description": "Carboxylation of intermediate in pentalenolactone biosynthetic pathway",
+        "evidence": [
+         "Inference from genomic data and chemical structure"
+        ],
+        "tailoring": [
+         "Oxidation"
+        ]
+       }
+      ],
+      "name": "PntI",
+      "organism": "Streptomyces arenae",
+      "q_length": 524,
+      "rank": 2,
+      "reference_id": "MITE0000060",
+      "release": "1.32",
+      "s_end": 427,
+      "s_length": 457,
+      "s_start": 92,
+      "source_details": {
+       "evidence_codes": [
+        "Inference from genomic data and chemical structure"
+       ],
+       "genpept": "ADO85579.1",
+       "references": [
+        "doi:10.1021/ja111279h",
+        "doi:10.1128/jb.02079-12"
+       ],
+       "uniprot": "E3VWJ1"
+      },
+      "taxon_id": null,
+      "taxon_is_fungal": false
+     },
+     "score": 110.0,
+     "score_kind": "bitscore",
+     "t_coverage": 0.735,
+     "tool": "DIAMOND",
+     "tool_version": "2.2.8"
+    },
+    {
+     "db_name": "swissprot_fungi",
+     "db_version": "2026_03",
+     "evalue": 0.0,
+     "evidence_class": "sequence_similarity",
+     "feature_id": "swissprot_fungi:B8NFL5",
+     "feature_label": "Sterol 14-alpha demethylase (Aspergillus flavus (strain ATCC 200026 / FGSC A1120 / IAM 13836 / NRRL 3357 / JCM 12722 / SRRC 167))",
+     "feature_type": "ref_hit",
+     "identity": 0.845,
+     "level_hint": "E1",
+     "method": "upstream:diamond@2.2.8",
+     "q_coverage": 1.0,
+     "q_end": 524,
+     "q_start": 1,
+     "qualifiers": {
+      "accession": "B8NFL5",
+      "alignment_length": 524,
+      "database": "Swiss-Prot Fungi",
+      "e1_candidate": true,
+      "ec": [
+       "1.14.14.154"
+      ],
+      "experimental": true,
+      "experimental_basis": [
+       "Swiss-Prot FUNCTION with ECO:0000269"
+      ],
+      "function": "Sterol 14alpha-demethylase, encoded by cyp51A, cyp51B and cyp51C, that plays a critical role in the third module of ergosterol biosynthesis pathway, being ergosterol the major sterol component in fungal membranes that participates in a variety of functions (By similarity). The third module or late pathway involves the ergosterol synthesis itself through consecutive reactions that mainly occur in the endoplasmic reticulum (ER) membrane (By similarity). In filamentous fungi, during the initial step of this module, lanosterol (lanosta- 8,24-dien-3beta-ol) can be metabolized to eburicol (By similarity). Sterol 14alpha-demethylase catalyzes the three-step oxidative removal of the 14alpha-methyl group (C-32) of both these sterols in the form of formate, and converts eburicol and lanosterol to 14-demethyleburicol (4,4,24-trimethylergosta-8,14,24(28)-trienol) and 4,4-dimethyl-5alpha- cholesta-8,14,24-trien-3beta-ol, respectively, which are further metabolized by other enzymes in the pathway to ergosterol (By similarity). Can also use substrates not intrinsic to fungi, such as 24,25-dihydrolanosterol (DHL), producing 4,4'-dimethyl-8,14- cholestadien-3-beta-ol, but at lower rates than the endogenous substrates (By similarity).. As a target of azole drugs, plays a crucial role in azole susceptibility (PubMed:18775650, PubMed:29311090)..",
+      "level_note": "E1 is a candidate until reconciliation (T279: class consistency, the P450 identity of P1) and integrity (T277) confirm it (spec \u00a75)",
+      "level_rule": "E1 candidate: an experimental reference at identity >= 0.5 and query and target coverage >= 0.8; E3: identity >= 0.3; E4: below it",
+      "mibig_accession": null,
+      "mibig_category": [],
+      "mite_accession": null,
+      "mite_reaction": [],
+      "name": "Sterol 14-alpha demethylase",
+      "organism": "Aspergillus flavus (strain ATCC 200026 / FGSC A1120 / IAM 13836 / NRRL 3357 / JCM 12722 / SRRC 167)",
+      "q_length": 524,
+      "rank": 1,
+      "reference_id": "B8NFL5",
+      "release": "2026_03",
+      "s_end": 524,
+      "s_length": 524,
+      "s_start": 1,
+      "source_details": {
+       "entry_name": "CP51B_ASPFN",
+       "entry_version": "92",
+       "experimental_pubmed": [
+        "18775650",
+        "29311090"
+       ],
+       "gene_names": [
+        "cyp51B"
+       ],
+       "secondary_accessions": [
+        "A0A7U2MLX3"
+       ],
+       "sequence_version": "3"
+      },
+      "taxon_id": "332952",
+      "taxon_is_fungal": true
+     },
+     "score": 917.0,
+     "score_kind": "bitscore",
+     "t_coverage": 1.0,
+     "tool": "DIAMOND",
+     "tool_version": "2.2.8"
+    },
+    {
+     "db_name": "swissprot_fungi",
+     "db_version": "2026_03",
+     "evalue": 3.97e-242,
+     "evidence_class": "sequence_similarity",
+     "feature_id": "swissprot_fungi:O14442",
+     "feature_label": "Eburicol 14-alpha-demethylase (Erysiphe necator (Grape powdery mildew) (Uncinula necator))",
+     "feature_type": "ref_hit",
+     "identity": 0.644,
+     "level_hint": "E3",
+     "method": "upstream:diamond@2.2.8",
+     "q_coverage": 0.983,
+     "q_end": 518,
+     "q_start": 4,
+     "qualifiers": {
+      "accession": "O14442",
+      "alignment_length": 522,
+      "database": "Swiss-Prot Fungi",
+      "e1_candidate": false,
+      "ec": [
+       "1.14.14.154"
+      ],
+      "experimental": false,
+      "experimental_basis": [],
+      "function": "Sterol 14alpha-demethylase that plays a critical role in the third module of ergosterol biosynthesis pathway, being ergosterol the major sterol component in fungal membranes that participates in a variety of functions (By similarity). The third module or late pathway involves the ergosterol synthesis itself through consecutive reactions that mainly occur in the endoplasmic reticulum (ER) membrane (By similarity). In filamentous fungi, during the initial step of this module, lanosterol (lanosta-8,24-dien-3beta-ol) can be metabolized to eburicol (By similarity). Sterol 14alpha-demethylase catalyzes the three-step oxidative removal of the 14alpha-methyl group (C-32) of both these sterols in the form of formate, and converts eburicol and lanosterol to 14-demethyleburicol (4,4,24-trimethylergosta-8,14,24(28)- trienol) and 4,4-dimethyl-5alpha-cholesta-8,14,24-trien-3beta-ol, respectively, which are further metabolized by other enzymes in the pathway to ergosterol (By similarity). Can also use substrates not intrinsic to fungi, such as 24,25-dihydrolanosterol (DHL), producing 4,4-dimethyl-8,14-cholestadien-3-beta-ol, but at lower rates than the endogenous substrates (By similarity)..",
+      "level_note": "E1 is a candidate until reconciliation (T279: class consistency, the P450 identity of P1) and integrity (T277) confirm it (spec \u00a75)",
+      "level_rule": "E1 candidate: an experimental reference at identity >= 0.5 and query and target coverage >= 0.8; E3: identity >= 0.3; E4: below it",
+      "mibig_accession": null,
+      "mibig_category": [],
+      "mite_accession": null,
+      "mite_reaction": [],
+      "name": "Eburicol 14-alpha-demethylase",
+      "organism": "Erysiphe necator (Grape powdery mildew) (Uncinula necator)",
+      "q_length": 524,
+      "rank": 2,
+      "reference_id": "O14442",
+      "release": "2026_03",
+      "s_end": 524,
+      "s_length": 524,
+      "s_start": 3,
+      "source_details": {
+       "entry_name": "CP51_ERYNE",
+       "entry_version": "107",
+       "experimental_pubmed": [],
+       "gene_names": [
+        "CYP51"
+       ],
+       "secondary_accessions": [
+        "O14422"
+       ],
+       "sequence_version": "2"
+      },
+      "taxon_id": "52586",
+      "taxon_is_fungal": true
+     },
+     "score": 674.0,
+     "score_kind": "bitscore",
+     "t_coverage": 0.996,
+     "tool": "DIAMOND",
+     "tool_version": "2.2.8"
+    },
+    {
+     "db_name": "funbgcs",
+     "db_version": "2026-10-02+654b43f",
+     "evalue": 4.28e-224,
+     "evidence_class": "sequence_similarity",
+     "feature_id": "funbgcs:PROT004085",
+     "feature_label": "cytochrome P450 monooxygenase (CYP51) Rstn2 (Aspergillus nomiae NRRL 13137)",
+     "feature_type": "ref_hit",
+     "identity": 0.607,
+     "level_hint": "E3",
+     "method": "upstream:diamond@2.2.8",
+     "q_coverage": 0.952,
+     "q_end": 518,
+     "q_start": 20,
+     "qualifiers": {
+      "accession": "PROT004085",
+      "alignment_length": 507,
+      "database": "FunBGCs",
+      "e1_candidate": false,
+      "ec": [],
+      "experimental": false,
+      "experimental_basis": [],
+      "function": null,
+      "level_note": "E1 is a candidate until reconciliation (T279: class consistency, the P450 identity of P1) and integrity (T277) confirm it (spec \u00a75)",
+      "level_rule": "E1 candidate: an experimental reference at identity >= 0.5 and query and target coverage >= 0.8; E3: identity >= 0.3; E4: below it",
+      "mibig_accession": null,
+      "mibig_category": [],
+      "mite_accession": null,
+      "mite_reaction": [],
+      "name": "cytochrome P450 monooxygenase (CYP51) Rstn2",
+      "organism": "Aspergillus nomiae NRRL 13137",
+      "q_length": 524,
+      "rank": 1,
+      "reference_id": "PROT004085",
+      "release": "2026-10-02+654b43f",
+      "s_end": 508,
+      "s_length": 513,
+      "s_start": 2,
+      "source_details": {
+       "experimental_note": "FunBGCs records the BGC's metabolite and a curated protein name, no per-protein evidence",
+       "funbgcs_entry": "FBGC00529",
+       "metabolite": "restricticin"
+      },
+      "taxon_id": null,
+      "taxon_is_fungal": true
+     },
+     "score": 626.0,
+     "score_kind": "bitscore",
+     "t_coverage": 0.988,
+     "tool": "DIAMOND",
+     "tool_version": "2.2.8"
+    },
+    {
+     "db_name": "funbgcs",
+     "db_version": "2026-10-02+654b43f",
+     "evalue": 1.04e-19,
+     "evidence_class": "sequence_similarity",
+     "feature_id": "funbgcs:PROT000206",
+     "feature_label": "cytochrome P450 monooxygenase PyvB (Aspergillus violaceofuscus CBS 115571)",
+     "feature_type": "ref_hit",
+     "identity": 0.245,
+     "level_hint": "E4",
+     "method": "upstream:diamond@2.2.8",
+     "q_coverage": 0.884,
+     "q_end": 514,
+     "q_start": 52,
+     "qualifiers": {
+      "accession": "PROT000206",
+      "alignment_length": 477,
+      "database": "FunBGCs",
+      "e1_candidate": false,
+      "ec": [],
+      "experimental": false,
+      "experimental_basis": [],
+      "function": null,
+      "level_note": "E1 is a candidate until reconciliation (T279: class consistency, the P450 identity of P1) and integrity (T277) confirm it (spec \u00a75)",
+      "level_rule": "E1 candidate: an experimental reference at identity >= 0.5 and query and target coverage >= 0.8; E3: identity >= 0.3; E4: below it",
+      "mibig_accession": null,
+      "mibig_category": [],
+      "mite_accession": null,
+      "mite_reaction": [],
+      "name": "cytochrome P450 monooxygenase PyvB",
+      "organism": "Aspergillus violaceofuscus CBS 115571",
+      "q_length": 524,
+      "rank": 2,
+      "reference_id": "PROT000206",
+      "release": "2026-10-02+654b43f",
+      "s_end": 474,
+      "s_length": 487,
+      "s_start": 45,
+      "source_details": {
+       "experimental_note": "FunBGCs records the BGC's metabolite and a curated protein name, no per-protein evidence",
+       "funbgcs_entry": "FBGC00024",
+       "metabolite": "pyranoviolin A"
+      },
+      "taxon_id": null,
+      "taxon_is_fungal": true
+     },
+     "score": 90.5,
+     "score_kind": "bitscore",
+     "t_coverage": 0.883,
+     "tool": "DIAMOND",
+     "tool_version": "2.2.8"
+    }
+   ],
+   "Q4WK25": [
+    {
+     "db_name": "mibig",
+     "db_version": "4.0",
+     "evalue": 7.58e-22,
+     "evidence_class": "sequence_similarity",
+     "feature_id": "mibig:BGC0001911:BAR97462.1",
+     "feature_label": "cytochrome P450 (Streptomyces anulatus)",
+     "feature_type": "ref_hit",
+     "identity": 0.238,
+     "level_hint": "E4",
+     "method": "upstream:diamond@2.2.8",
+     "q_coverage": 0.841,
+     "q_end": 506,
+     "q_start": 69,
+     "qualifiers": {
+      "accession": "BAR97462.1",
+      "alignment_length": 442,
+      "database": "MIBiG",
+      "e1_candidate": false,
+      "ec": [],
+      "experimental": false,
+      "experimental_basis": [],
+      "function": null,
+      "level_note": "E1 is a candidate until reconciliation (T279: class consistency, the P450 identity of P1) and integrity (T277) confirm it (spec \u00a75)",
+      "level_rule": "E1 candidate: an experimental reference at identity >= 0.5 and query and target coverage >= 0.8; E3: identity >= 0.3; E4: below it",
+      "mibig_accession": "BGC0001911",
+      "mibig_category": [],
+      "mite_accession": null,
+      "mite_reaction": [],
+      "name": "cytochrome P450",
+      "organism": "Streptomyces anulatus",
+      "q_length": 521,
+      "rank": 1,
+      "reference_id": "BGC0001911:BAR97462.1",
+      "release": "4.0",
+      "s_end": 420,
+      "s_length": 452,
+      "s_start": 14,
+      "source_details": {
+       "compounds": [
+        "raimonol"
+       ],
+       "function_recorded_without_evidence": false,
+       "gene_id": "BAR97462.1",
+       "gene_name": null,
+       "mibig_entry_version": "3"
+      },
+      "taxon_id": "1892",
+      "taxon_is_fungal": false
+     },
+     "score": 99.0,
+     "score_kind": "bitscore",
+     "t_coverage": 0.9,
+     "tool": "DIAMOND",
+     "tool_version": "2.2.8"
+    },
+    {
+     "db_name": "mibig",
+     "db_version": "4.0",
+     "evalue": 6.05e-18,
+     "evidence_class": "sequence_similarity",
+     "feature_id": "mibig:BGC0002402:KNA14400.1",
+     "feature_label": "hypothetical protein (Spinacia oleracea)",
+     "feature_type": "ref_hit",
+     "identity": 0.245,
+     "level_hint": "E4",
+     "method": "upstream:diamond@2.2.8",
+     "q_coverage": 0.679,
+     "q_end": 501,
+     "q_start": 148,
+     "qualifiers": {
+      "accession": "KNA14400.1",
+      "alignment_length": 363,
+      "database": "MIBiG",
+      "e1_candidate": false,
+      "ec": [],
+      "experimental": false,
+      "experimental_basis": [],
+      "function": null,
+      "level_note": "E1 is a candidate until reconciliation (T279: class consistency, the P450 identity of P1) and integrity (T277) confirm it (spec \u00a75)",
+      "level_rule": "E1 candidate: an experimental reference at identity >= 0.5 and query and target coverage >= 0.8; E3: identity >= 0.3; E4: below it",
+      "mibig_accession": "BGC0002402",
+      "mibig_category": [],
+      "mite_accession": null,
+      "mite_reaction": [],
+      "name": "hypothetical protein",
+      "organism": "Spinacia oleracea",
+      "q_length": 521,
+      "rank": 2,
+      "reference_id": "BGC0002402:KNA14400.1",
+      "release": "4.0",
+      "s_end": 412,
+      "s_length": 445,
+      "s_start": 89,
+      "source_details": {
+       "compounds": [
+        "Yossoside I",
+        "Yossoside II",
+        "Yossoside III",
+        "Yossoside IV",
+        "Yossoside V"
+       ],
+       "function_recorded_without_evidence": false,
+       "gene_id": "SOVF_107660",
+       "gene_name": null,
+       "mibig_entry_version": "2"
+      },
+      "taxon_id": "3562",
+      "taxon_is_fungal": false
+     },
+     "score": 87.0,
+     "score_kind": "bitscore",
+     "t_coverage": 0.728,
+     "tool": "DIAMOND",
+     "tool_version": "2.2.8"
+    },
+    {
+     "db_name": "mite",
+     "db_version": "1.32",
+     "evalue": 4.09e-17,
+     "evidence_class": "sequence_similarity",
+     "feature_id": "mite:MITE0000108",
+     "feature_label": "CldC (Streptomyces cyslabdanicus)",
+     "feature_type": "ref_hit",
+     "identity": 0.215,
+     "level_hint": "E4",
+     "method": "upstream:diamond@2.2.8",
+     "q_coverage": 0.797,
+     "q_end": 483,
+     "q_start": 69,
+     "qualifiers": {
+      "accession": "A0A0H5B5M5",
+      "alignment_length": 419,
+      "database": "MITE",
+      "e1_candidate": false,
+      "ec": [],
+      "experimental": true,
+      "experimental_basis": [
+       "MITE reaction evidence: Heterologous expression",
+       "MITE reaction evidence: Knock-out studies"
+      ],
+      "function": "Cytochrome P450",
+      "level_note": "E1 is a candidate until reconciliation (T279: class consistency, the P450 identity of P1) and integrity (T277) confirm it (spec \u00a75)",
+      "level_rule": "E1 candidate: an experimental reference at identity >= 0.5 and query and target coverage >= 0.8; E3: identity >= 0.3; E4: below it",
+      "mibig_accession": "BGC0001910",
+      "mibig_category": [],
+      "mite_accession": "MITE0000108",
+      "mite_reaction": [
+       {
+        "description": null,
+        "evidence": [
+         "Heterologous expression",
+         "Knock-out studies"
+        ],
+        "tailoring": [
+         "Oxidation"
+        ]
+       }
+      ],
+      "name": "CldC",
+      "organism": "Streptomyces cyslabdanicus",
+      "q_length": 521,
+      "rank": 1,
+      "reference_id": "MITE0000108",
+      "release": "1.32",
+      "s_end": 399,
+      "s_length": 454,
+      "s_start": 14,
+      "source_details": {
+       "evidence_codes": [
+        "Heterologous expression",
+        "Knock-out studies"
+       ],
+       "genpept": "BAR97452.1",
+       "references": [
+        "doi:10.1007/s10295-015-1694-6"
+       ],
+       "uniprot": "A0A0H5B5M5"
+      },
+      "taxon_id": null,
+      "taxon_is_fungal": false
+     },
+     "score": 78.2,
+     "score_kind": "bitscore",
+     "t_coverage": 0.85,
+     "tool": "DIAMOND",
+     "tool_version": "2.2.8"
+    },
+    {
+     "db_name": "mite",
+     "db_version": "1.32",
+     "evalue": 1.96e-14,
+     "evidence_class": "sequence_similarity",
+     "feature_id": "mite:MITE0000457",
+     "feature_label": "FogE (Aspergillus ruber (strain CBS 135680))",
+     "feature_type": "ref_hit",
+     "identity": 0.213,
+     "level_hint": "E4",
+     "method": "upstream:diamond@2.2.8",
+     "q_coverage": 0.86,
+     "q_end": 517,
+     "q_start": 70,
+     "qualifiers": {
+      "accession": "A0A017SFB8",
+      "alignment_length": 469,
+      "database": "MITE",
+      "e1_candidate": false,
+      "ec": [],
+      "experimental": true,
+      "experimental_basis": [
+       "MITE reaction evidence: Knock-out studies"
+      ],
+      "function": "Cytochrome P450",
+      "level_note": "E1 is a candidate until reconciliation (T279: class consistency, the P450 identity of P1) and integrity (T277) confirm it (spec \u00a75)",
+      "level_rule": "E1 candidate: an experimental reference at identity >= 0.5 and query and target coverage >= 0.8; E3: identity >= 0.3; E4: below it",
+      "mibig_accession": "BGC0002234",
+      "mibig_category": [],
+      "mite_accession": "MITE0000457",
+      "mite_reaction": [
+       {
+        "description": "aromatic hydroxylation of flavoglaucin biosynthetic intermediate",
+        "evidence": [
+         "Knock-out studies"
+        ],
+        "tailoring": [
+         "Hydroxylation"
+        ]
+       }
+      ],
+      "name": "FogE",
+      "organism": "Aspergillus ruber (strain CBS 135680)",
+      "q_length": 521,
+      "rank": 2,
+      "reference_id": "MITE0000457",
+      "release": "1.32",
+      "s_end": 476,
+      "s_length": 538,
+      "s_start": 37,
+      "source_details": {
+       "evidence_codes": [
+        "Knock-out studies"
+       ],
+       "genpept": "EYE95339.1",
+       "references": [
+        "doi:10.1021/acs.orglett.0c00440"
+       ],
+       "uniprot": "A0A017SFB8"
+      },
+      "taxon_id": null,
+      "taxon_is_fungal": true
+     },
+     "score": 70.1,
+     "score_kind": "bitscore",
+     "t_coverage": 0.818,
+     "tool": "DIAMOND",
+     "tool_version": "2.2.8"
+    },
+    {
+     "db_name": "swissprot_fungi",
+     "db_version": "2026_03",
+     "evalue": 8.68e-246,
+     "evidence_class": "sequence_similarity",
+     "feature_id": "swissprot_fungi:I1RE80",
+     "feature_label": "C-22 sterol desaturase ERG5A (Gibberella zeae (strain ATCC MYA-4620 / CBS 123657 / FGSC 9075 / NRRL 31084 / PH-1) (Wheat head blight fungus) (Fusarium graminearum))",
+     "feature_type": "ref_hit",
+     "identity": 0.656,
+     "level_hint": "E3",
+     "method": "upstream:diamond@2.2.8",
+     "q_coverage": 0.973,
+     "q_end": 519,
+     "q_start": 13,
+     "qualifiers": {
+      "accession": "I1RE80",
+      "alignment_length": 508,
+      "database": "Swiss-Prot Fungi",
+      "e1_candidate": false,
+      "ec": [
+       "1.14.19.41"
+      ],
+      "experimental": false,
+      "experimental_basis": [],
+      "function": "C-22 sterol desaturase; part of the third module of ergosterol biosynthesis pathway that includes the late steps of the pathway (By similarity). ERG5A and ERG5B convert 5-dehydroepisterol into ergosta-5,7,22,24(28)-tetraen-3beta-ol by forming the C-22(23) double bond in the sterol side chain (By similarity). The third module or late pathway involves the ergosterol synthesis itself through consecutive reactions that mainly occur in the endoplasmic reticulum (ER) membrane. Firstly, the squalene synthase ERG9 catalyzes the condensation of 2 farnesyl pyrophosphate moieties to form squalene, which is the precursor of all steroids. Squalene synthase is crucial for balancing the incorporation of farnesyl diphosphate (FPP) into sterol and nonsterol isoprene synthesis. Secondly, squalene is converted into lanosterol by the consecutive action of the squalene epoxidase ERG1 and the lanosterol synthase ERG7. Then, the delta(24)- sterol C-methyltransferase ERG6 methylates lanosterol at C-24 to produce eburicol. Eburicol is the substrate of the sterol 14-alpha demethylase encoded by CYP51A, CYP51B and CYP51C, to yield 4,4,24- trimethyl ergosta-8,14,24(28)-trienol. CYP51B encodes the enzyme primarily responsible for sterol 14-alpha-demethylation, and plays an essential role in ascospore formation. CYP51A encodes an additional sterol 14-alpha-demethylase, induced on ergosterol depletion and responsible for the intrinsic variation in azole sensitivity. The third CYP51 isoform, CYP51C, does not encode a sterol 14-alpha-demethylase, but is required for full virulence on host wheat ears. The C-14 reductase ERG24 then reduces the C14=C15 double bond which leads to 4,4-dimethylfecosterol. A sequence of further demethylations at C-4, involving the C-4 demethylation complex containing the C-4 methylsterol oxidases ERG25, the sterol-4-alpha-carboxylate 3-dehydrogenase ERG26 and the 3-keto-steroid reductase ERG27, leads to the production of fecosterol via 4-methylfecosterol. ERG28 has a role as a scaffold to help anchor ERG25, ERG26 and ERG27 to the endoplasmic reticulum. The C- 8 sterol isomerase ERG2 then catalyzes the reaction which results in unsaturation at C-7 in the B ring of sterols and thus converts fecosterol to episterol. The sterol-C5-desaturases ERG3A and ERG3BB then catalyze the introduction of a C-5 double bond in the B ring to produce 5-dehydroepisterol. The C-22 sterol desaturases ERG5A and ERG5B further convert 5-dehydroepisterol into ergosta-5,7,22,24(28)-tetraen- 3beta-ol by forming the C-22(23) double bond in the sterol side chain. Finally, ergosta-5,7,22,24(28)-tetraen-3beta-ol is substrate of the C- 24(28) sterol reductase ERG4 to produce ergosterol (Probable)..",
+      "level_note": "E1 is a candidate until reconciliation (T279: class consistency, the P450 identity of P1) and integrity (T277) confirm it (spec \u00a75)",
+      "level_rule": "E1 candidate: an experimental reference at identity >= 0.5 and query and target coverage >= 0.8; E3: identity >= 0.3; E4: below it",
+      "mibig_accession": null,
+      "mibig_category": [],
+      "mite_accession": null,
+      "mite_reaction": [],
+      "name": "C-22 sterol desaturase ERG5A",
+      "organism": "Gibberella zeae (strain ATCC MYA-4620 / CBS 123657 / FGSC 9075 / NRRL 31084 / PH-1) (Wheat head blight fungus) (Fusarium graminearum)",
+      "q_length": 521,
+      "rank": 1,
+      "reference_id": "I1RE80",
+      "release": "2026_03",
+      "s_end": 523,
+      "s_length": 536,
+      "s_start": 21,
+      "source_details": {
+       "entry_name": "ERG5A_GIBZE",
+       "entry_version": "74",
+       "experimental_pubmed": [],
+       "gene_names": [
+        "ERG5A"
+       ],
+       "secondary_accessions": [],
+       "sequence_version": "1"
+      },
+      "taxon_id": "229533",
+      "taxon_is_fungal": true
+     },
+     "score": 684.0,
+     "score_kind": "bitscore",
+     "t_coverage": 0.938,
+     "tool": "DIAMOND",
+     "tool_version": "2.2.8"
+    },
+    {
+     "db_name": "swissprot_fungi",
+     "db_version": "2026_03",
+     "evalue": 3.63e-208,
+     "evidence_class": "sequence_similarity",
+     "feature_id": "swissprot_fungi:A0A098DJ84",
+     "feature_label": "C-22 sterol desaturase ERG5B (Gibberella zeae (strain ATCC MYA-4620 / CBS 123657 / FGSC 9075 / NRRL 31084 / PH-1) (Wheat head blight fungus) (Fusarium graminearum))",
+     "feature_type": "ref_hit",
+     "identity": 0.575,
+     "level_hint": "E3",
+     "method": "upstream:diamond@2.2.8",
+     "q_coverage": 0.917,
+     "q_end": 520,
+     "q_start": 43,
+     "qualifiers": {
+      "accession": "A0A098DJ84",
+      "alignment_length": 480,
+      "database": "Swiss-Prot Fungi",
+      "e1_candidate": false,
+      "ec": [
+       "1.14.19.41"
+      ],
+      "experimental": false,
+      "experimental_basis": [],
+      "function": "C-22 sterol desaturase; part of the third module of ergosterol biosynthesis pathway that includes the late steps of the pathway (By similarity). ERG5A and ERG5B convert 5-dehydroepisterol into ergosta-5,7,22,24(28)-tetraen-3beta-ol by forming the C-22(23) double bond in the sterol side chain (By similarity). The third module or late pathway involves the ergosterol synthesis itself through consecutive reactions that mainly occur in the endoplasmic reticulum (ER) membrane. Firstly, the squalene synthase ERG9 catalyzes the condensation of 2 farnesyl pyrophosphate moieties to form squalene, which is the precursor of all steroids. Squalene synthase is crucial for balancing the incorporation of farnesyl diphosphate (FPP) into sterol and nonsterol isoprene synthesis. Secondly, squalene is converted into lanosterol by the consecutive action of the squalene epoxidase ERG1 and the lanosterol synthase ERG7. Then, the delta(24)- sterol C-methyltransferase ERG6 methylates lanosterol at C-24 to produce eburicol. Eburicol is the substrate of the sterol 14-alpha demethylase encoded by CYP51A, CYP51B and CYP51C, to yield 4,4,24- trimethyl ergosta-8,14,24(28)-trienol. CYP51B encodes the enzyme primarily responsible for sterol 14-alpha-demethylation, and plays an essential role in ascospore formation. CYP51A encodes an additional sterol 14-alpha-demethylase, induced on ergosterol depletion and responsible for the intrinsic variation in azole sensitivity. The third CYP51 isoform, CYP51C, does not encode a sterol 14-alpha-demethylase, but is required for full virulence on host wheat ears. The C-14 reductase ERG24 then reduces the C14=C15 double bond which leads to 4,4-dimethylfecosterol. A sequence of further demethylations at C-4, involving the C-4 demethylation complex containing the C-4 methylsterol oxidases ERG25, the sterol-4-alpha-carboxylate 3-dehydrogenase ERG26 and the 3-keto-steroid reductase ERG27, leads to the production of fecosterol via 4-methylfecosterol. ERG28 has a role as a scaffold to help anchor ERG25, ERG26 and ERG27 to the endoplasmic reticulum. The C- 8 sterol isomerase ERG2 then catalyzes the reaction which results in unsaturation at C-7 in the B ring of sterols and thus converts fecosterol to episterol. The sterol-C5-desaturases ERG3A and ERG3BB then catalyze the introduction of a C-5 double bond in the B ring to produce 5-dehydroepisterol. The C-22 sterol desaturases ERG5A and ERG5B further convert 5-dehydroepisterol into ergosta-5,7,22,24(28)-tetraen- 3beta-ol by forming the C-22(23) double bond in the sterol side chain. Finally, ergosta-5,7,22,24(28)-tetraen-3beta-ol is substrate of the C- 24(28) sterol reductase ERG4 to produce ergosterol (Probable)..",
+      "level_note": "E1 is a candidate until reconciliation (T279: class consistency, the P450 identity of P1) and integrity (T277) confirm it (spec \u00a75)",
+      "level_rule": "E1 candidate: an experimental reference at identity >= 0.5 and query and target coverage >= 0.8; E3: identity >= 0.3; E4: below it",
+      "mibig_accession": null,
+      "mibig_category": [],
+      "mite_accession": null,
+      "mite_reaction": [],
+      "name": "C-22 sterol desaturase ERG5B",
+      "organism": "Gibberella zeae (strain ATCC MYA-4620 / CBS 123657 / FGSC 9075 / NRRL 31084 / PH-1) (Wheat head blight fungus) (Fusarium graminearum)",
+      "q_length": 521,
+      "rank": 2,
+      "reference_id": "A0A098DJ84",
+      "release": "2026_03",
+      "s_end": 523,
+      "s_length": 534,
+      "s_start": 46,
+      "source_details": {
+       "entry_name": "ERG5B_GIBZE",
+       "entry_version": "45",
+       "experimental_pubmed": [],
+       "gene_names": [
+        "ERG5B"
+       ],
+       "secondary_accessions": [
+        "A0A0E0S4W0"
+       ],
+       "sequence_version": "1"
+      },
+      "taxon_id": "229533",
+      "taxon_is_fungal": true
+     },
+     "score": 588.0,
+     "score_kind": "bitscore",
+     "t_coverage": 0.895,
+     "tool": "DIAMOND",
+     "tool_version": "2.2.8"
+    },
+    {
+     "db_name": "funbgcs",
+     "db_version": "2026-10-02+654b43f",
+     "evalue": 8.96e-200,
+     "evidence_class": "sequence_similarity",
+     "feature_id": "funbgcs:PROT003520",
+     "feature_label": "cytochrome P450 monooxygenase OblE (Emericella variecolor GF10)",
+     "feature_type": "ref_hit",
+     "identity": 0.556,
+     "level_hint": "E3",
+     "method": "upstream:diamond@2.2.8",
+     "q_coverage": 0.925,
+     "q_end": 519,
+     "q_start": 38,
+     "qualifiers": {
+      "accession": "PROT003520",
+      "alignment_length": 484,
+      "database": "FunBGCs",
+      "e1_candidate": false,
+      "ec": [],
+      "experimental": false,
+      "experimental_basis": [],
+      "function": null,
+      "level_note": "E1 is a candidate until reconciliation (T279: class consistency, the P450 identity of P1) and integrity (T277) confirm it (spec \u00a75)",
+      "level_rule": "E1 candidate: an experimental reference at identity >= 0.5 and query and target coverage >= 0.8; E3: identity >= 0.3; E4: below it",
+      "mibig_accession": null,
+      "mibig_category": [],
+      "mite_accession": null,
+      "mite_reaction": [],
+      "name": "cytochrome P450 monooxygenase OblE",
+      "organism": "Emericella variecolor GF10",
+      "q_length": 521,
+      "rank": 1,
+      "reference_id": "PROT003520",
+      "release": "2026-10-02+654b43f",
+      "s_end": 519,
+      "s_length": 529,
+      "s_start": 38,
+      "source_details": {
+       "experimental_note": "FunBGCs records the BGC's metabolite and a curated protein name, no per-protein evidence",
+       "funbgcs_entry": "FBGC00413",
+       "metabolite": "ophiobolin K"
+      },
+      "taxon_id": null,
+      "taxon_is_fungal": true
+     },
+     "score": 565.0,
+     "score_kind": "bitscore",
+     "t_coverage": 0.911,
+     "tool": "DIAMOND",
+     "tool_version": "2.2.8"
+    },
+    {
+     "db_name": "funbgcs",
+     "db_version": "2026-10-02+654b43f",
+     "evalue": 3.32e-15,
+     "evidence_class": "sequence_similarity",
+     "feature_id": "funbgcs:PROT005962",
+     "feature_label": "cytochrome P450 monooxygenase GihirM (Gloeostereum incarnatum CCMJ2665)",
+     "feature_type": "ref_hit",
+     "identity": 0.251,
+     "level_hint": "E4",
+     "method": "upstream:diamond@2.2.8",
+     "q_coverage": 0.795,
+     "q_end": 483,
+     "q_start": 70,
+     "qualifiers": {
+      "accession": "PROT005962",
+      "alignment_length": 446,
+      "database": "FunBGCs",
+      "e1_candidate": false,
+      "ec": [],
+      "experimental": false,
+      "experimental_basis": [],
+      "function": null,
+      "level_note": "E1 is a candidate until reconciliation (T279: class consistency, the P450 identity of P1) and integrity (T277) confirm it (spec \u00a75)",
+      "level_rule": "E1 candidate: an experimental reference at identity >= 0.5 and query and target coverage >= 0.8; E3: identity >= 0.3; E4: below it",
+      "mibig_accession": null,
+      "mibig_category": [],
+      "mite_accession": null,
+      "mite_reaction": [],
+      "name": "cytochrome P450 monooxygenase GihirM",
+      "organism": "Gloeostereum incarnatum CCMJ2665",
+      "q_length": 521,
+      "rank": 2,
+      "reference_id": "PROT005962",
+      "release": "2026-10-02+654b43f",
+      "s_end": 452,
+      "s_length": 526,
+      "s_start": 54,
+      "source_details": {
+       "experimental_note": "FunBGCs records the BGC's metabolite and a curated protein name, no per-protein evidence",
+       "funbgcs_entry": "FBGC00851",
+       "metabolite": "hirsutene derivative"
+      },
+      "taxon_id": null,
+      "taxon_is_fungal": true
+     },
+     "score": 76.6,
+     "score_kind": "bitscore",
+     "t_coverage": 0.759,
+     "tool": "DIAMOND",
+     "tool_version": "2.2.8"
+    }
+   ],
+   "Q4WNT5": [
+    {
+     "db_name": "mibig",
+     "db_version": "4.0",
+     "evalue": 2.81e-127,
+     "evidence_class": "sequence_similarity",
+     "feature_id": "mibig:BGC0002272:EAU29299.1",
+     "feature_label": "cytochrome P450 51 (Aspergillus terreus NIH2624)",
+     "feature_type": "ref_hit",
+     "identity": 0.435,
+     "level_hint": "E3",
+     "method": "upstream:diamond@2.2.8",
+     "q_coverage": 0.955,
+     "q_end": 509,
+     "q_start": 18,
+     "qualifiers": {
+      "accession": "EAU29299.1",
+      "alignment_length": 492,
+      "database": "MIBiG",
+      "e1_candidate": false,
+      "ec": [],
+      "experimental": false,
+      "experimental_basis": [],
+      "function": null,
+      "level_note": "E1 is a candidate until reconciliation (T279: class consistency, the P450 identity of P1) and integrity (T277) confirm it (spec \u00a75)",
+      "level_rule": "E1 candidate: an experimental reference at identity >= 0.5 and query and target coverage >= 0.8; E3: identity >= 0.3; E4: below it",
+      "mibig_accession": "BGC0002272",
+      "mibig_category": [],
+      "mite_accession": null,
+      "mite_reaction": [],
+      "name": "cytochrome P450 51",
+      "organism": "Aspergillus terreus NIH2624",
+      "q_length": 515,
+      "rank": 1,
+      "reference_id": "BGC0002272:EAU29299.1",
+      "release": "4.0",
+      "s_end": 411,
+      "s_length": 417,
+      "s_start": 35,
+      "source_details": {
+       "compounds": [
+        "asterrelenin",
+        "epi-aszonalenin A"
+       ],
+       "function_recorded_without_evidence": false,
+       "gene_id": "ATEG_10302",
+       "gene_name": null,
+       "mibig_entry_version": "2"
+      },
+      "taxon_id": "341663",
+      "taxon_is_fungal": true
+     },
+     "score": 378.0,
+     "score_kind": "bitscore",
+     "t_coverage": 0.904,
+     "tool": "DIAMOND",
+     "tool_version": "2.2.8"
+    },
+    {
+     "db_name": "mibig",
+     "db_version": "4.0",
+     "evalue": 7.78e-63,
+     "evidence_class": "sequence_similarity",
+     "feature_id": "mibig:BGC0002449:QIJ55910.1",
+     "feature_label": "lanosterol 14-alpha demethylase (uncultured bacterium)",
+     "feature_type": "ref_hit",
+     "identity": 0.286,
+     "level_hint": "E4",
+     "method": "upstream:diamond@2.2.8",
+     "q_coverage": 0.924,
+     "q_end": 509,
+     "q_start": 34,
+     "qualifiers": {
+      "accession": "QIJ55910.1",
+      "alignment_length": 476,
+      "database": "MIBiG",
+      "e1_candidate": false,
+      "ec": [],
+      "experimental": false,
+      "experimental_basis": [],
+      "function": null,
+      "level_note": "E1 is a candidate until reconciliation (T279: class consistency, the P450 identity of P1) and integrity (T277) confirm it (spec \u00a75)",
+      "level_rule": "E1 candidate: an experimental reference at identity >= 0.5 and query and target coverage >= 0.8; E3: identity >= 0.3; E4: below it",
+      "mibig_accession": "BGC0002449",
+      "mibig_category": [],
+      "mite_accession": null,
+      "mite_reaction": [],
+      "name": "lanosterol 14-alpha demethylase",
+      "organism": "uncultured bacterium",
+      "q_length": 515,
+      "rank": 2,
+      "reference_id": "BGC0002449:QIJ55910.1",
+      "release": "4.0",
+      "s_end": 455,
+      "s_length": 462,
+      "s_start": 15,
+      "source_details": {
+       "compounds": [
+        "sarasinoside"
+       ],
+       "function_recorded_without_evidence": false,
+       "gene_id": "msb_00008",
+       "gene_name": null,
+       "mibig_entry_version": "2"
+      },
+      "taxon_id": "77133",
+      "taxon_is_fungal": false
+     },
+     "score": 213.0,
+     "score_kind": "bitscore",
+     "t_coverage": 0.955,
+     "tool": "DIAMOND",
+     "tool_version": "2.2.8"
+    },
+    {
+     "db_name": "mite",
+     "db_version": "1.32",
+     "evalue": 4.88e-28,
+     "evidence_class": "sequence_similarity",
+     "feature_id": "mite:MITE0000332",
+     "feature_label": "AriF (Amycolatopsis arida)",
+     "feature_type": "ref_hit",
+     "identity": 0.258,
+     "level_hint": "E4",
+     "method": "upstream:diamond@2.2.8",
+     "q_coverage": 0.885,
+     "q_end": 499,
+     "q_start": 44,
+     "qualifiers": {
+      "accession": "A0A1I5P2L5",
+      "alignment_length": 465,
+      "database": "MITE",
+      "e1_candidate": false,
+      "ec": [],
+      "experimental": true,
+      "experimental_basis": [
+       "MITE reaction evidence: Heterologous expression",
+       "MITE reaction evidence: In vitro assay",
+       "MITE reaction evidence: Knock-out studies"
+      ],
+      "function": "Cytochrome P450",
+      "level_note": "E1 is a candidate until reconciliation (T279: class consistency, the P450 identity of P1) and integrity (T277) confirm it (spec \u00a75)",
+      "level_rule": "E1 candidate: an experimental reference at identity >= 0.5 and query and target coverage >= 0.8; E3: identity >= 0.3; E4: below it",
+      "mibig_accession": null,
+      "mibig_category": [],
+      "mite_accession": "MITE0000332",
+      "mite_reaction": [
+       {
+        "description": "Formation of tricyclic terpene skeleton by intramolecular cyclization.",
+        "evidence": [
+         "Heterologous expression",
+         "In vitro assay",
+         "Knock-out studies"
+        ],
+        "tailoring": [
+         "Cyclization"
+        ]
+       }
+      ],
+      "name": "AriF",
+      "organism": "Amycolatopsis arida",
+      "q_length": 515,
+      "rank": 1,
+      "reference_id": "MITE0000332",
+      "release": "1.32",
+      "s_end": 448,
+      "s_length": 456,
+      "s_start": 24,
+      "source_details": {
+       "evidence_codes": [
+        "Heterologous expression",
+        "In vitro assay",
+        "Knock-out studies"
+       ],
+       "genpept": "SFP28100.1",
+       "references": [
+        "doi:10.1002/anie.202312490"
+       ],
+       "uniprot": "A0A1I5P2L5"
+      },
+      "taxon_id": null,
+      "taxon_is_fungal": false
+     },
+     "score": 111.0,
+     "score_kind": "bitscore",
+     "t_coverage": 0.932,
+     "tool": "DIAMOND",
+     "tool_version": "2.2.8"
+    },
+    {
+     "db_name": "mite",
+     "db_version": "1.32",
+     "evalue": 2.79e-24,
+     "evidence_class": "sequence_similarity",
+     "feature_id": "mite:MITE0000061",
+     "feature_label": "CotB3 (Streptomyces melanosporofaciens)",
+     "feature_type": "ref_hit",
+     "identity": 0.278,
+     "level_hint": "E4",
+     "method": "upstream:diamond@2.2.8",
+     "q_coverage": 0.604,
+     "q_end": 482,
+     "q_start": 172,
+     "qualifiers": {
+      "accession": "C9K1X6",
+      "alignment_length": 317,
+      "database": "MITE",
+      "e1_candidate": false,
+      "ec": [],
+      "experimental": true,
+      "experimental_basis": [
+       "MITE reaction evidence: Heterologous expression",
+       "MITE reaction evidence: Knock-out studies"
+      ],
+      "function": "Cytochrome P450",
+      "level_note": "E1 is a candidate until reconciliation (T279: class consistency, the P450 identity of P1) and integrity (T277) confirm it (spec \u00a75)",
+      "level_rule": "E1 candidate: an experimental reference at identity >= 0.5 and query and target coverage >= 0.8; E3: identity >= 0.3; E4: below it",
+      "mibig_accession": "BGC0000677",
+      "mibig_category": [],
+      "mite_accession": "MITE0000061",
+      "mite_reaction": [
+       {
+        "description": "Hydroxylation of the substrate pentacycle",
+        "evidence": [
+         "Heterologous expression",
+         "Knock-out studies"
+        ],
+        "tailoring": [
+         "Hydroxylation"
+        ]
+       }
+      ],
+      "name": "CotB3",
+      "organism": "Streptomyces melanosporofaciens",
+      "q_length": 515,
+      "rank": 2,
+      "reference_id": "MITE0000061",
+      "release": "1.32",
+      "s_end": 436,
+      "s_length": 459,
+      "s_start": 149,
+      "source_details": {
+       "evidence_codes": [
+        "Heterologous expression",
+        "Knock-out studies"
+       ],
+       "genpept": "BAI44339.1",
+       "references": [
+        "doi:10.1016/j.chembiol.2009.06.007"
+       ],
+       "uniprot": "C9K1X6"
+      },
+      "taxon_id": null,
+      "taxon_is_fungal": false
+     },
+     "score": 100.0,
+     "score_kind": "bitscore",
+     "t_coverage": 0.627,
+     "tool": "DIAMOND",
+     "tool_version": "2.2.8"
+    },
+    {
+     "db_name": "swissprot_fungi",
+     "db_version": "2026_03",
+     "evalue": 0.0,
+     "evidence_class": "sequence_similarity",
+     "feature_id": "swissprot_fungi:Q4WNT5",
+     "feature_label": "Sterol 14-alpha demethylase cyp51A (Aspergillus fumigatus (strain ATCC MYA-4609 / CBS 101355 / FGSC A1100 / Af293) (Neosartorya fumigata))",
+     "feature_type": "ref_hit",
+     "identity": 1.0,
+     "level_hint": "E1",
+     "method": "upstream:diamond@2.2.8",
+     "q_coverage": 1.0,
+     "q_end": 515,
+     "q_start": 1,
+     "qualifiers": {
+      "accession": "Q4WNT5",
+      "alignment_length": 515,
+      "database": "Swiss-Prot Fungi",
+      "e1_candidate": true,
+      "ec": [
+       "1.14.14.154"
+      ],
+      "experimental": true,
+      "experimental_basis": [
+       "Swiss-Prot FUNCTION with ECO:0000269",
+       "Swiss-Prot EC number with ECO:0000269",
+       "Swiss-Prot CATALYTIC ACTIVITY with ECO:0000269"
+      ],
+      "function": "Sterol 14alpha-demethylase, encoded by cyp51A and cyp51B, that plays a critical role in the third module of ergosterol biosynthesis pathway, being ergosterol the major sterol component in fungal membranes that participates in a variety of functions (PubMed:15215142, PubMed:18191972, PubMed:26459890, PubMed:29439966, PubMed:9184358). The third module or late pathway involves the ergosterol synthesis itself through consecutive reactions that mainly occur in the endoplasmic reticulum (ER) membrane (By similarity). In filamentous fungi, during the initial step of this module, lanosterol (lanosta-8,24-dien-3beta-ol) can be metabolized to eburicol (PubMed:18191972, PubMed:26459890, PubMed:29439966). Sterol 14alpha- demethylase catalyzes the three-step oxidative removal of the 14alpha- methyl group (C-32) of both these sterols in the form of formate, and converts eburicol and lanosterol to 14-demethyleburicol (4,4,24- trimethylergosta-8,14,24(28)-trienol) and 4,4-dimethyl-5alpha-cholesta- 8,14,24-trien-3beta-ol, respectively, which are further metabolized by other enzymes in the pathway to ergosterol (PubMed:18191972, PubMed:26459890, PubMed:29439966). Can also use substrates not intrinsic to fungi, such as 24,25-dihydrolanosterol (DHL), producing 4,4'-dimethyl-8,14-cholestadien-3-beta-ol, but at lower rates than the endogenous substrates (By similarity).. As a target of azole drugs, plays a crucial role in azole susceptibility..",
+      "level_note": "E1 is a candidate until reconciliation (T279: class consistency, the P450 identity of P1) and integrity (T277) confirm it (spec \u00a75)",
+      "level_rule": "E1 candidate: an experimental reference at identity >= 0.5 and query and target coverage >= 0.8; E3: identity >= 0.3; E4: below it",
+      "mibig_accession": null,
+      "mibig_category": [],
+      "mite_accession": null,
+      "mite_reaction": [],
+      "name": "Sterol 14-alpha demethylase cyp51A",
+      "organism": "Aspergillus fumigatus (strain ATCC MYA-4609 / CBS 101355 / FGSC A1100 / Af293) (Neosartorya fumigata)",
+      "q_length": 515,
+      "rank": 1,
+      "reference_id": "Q4WNT5",
+      "release": "2026_03",
+      "s_end": 515,
+      "s_length": 515,
+      "s_start": 1,
+      "source_details": {
+       "entry_name": "CP51A_ASPFU",
+       "entry_version": "146",
+       "experimental_pubmed": [
+        "9184358",
+        "12543662",
+        "12604551",
+        "12709346",
+        "15142553",
+        "15215142",
+        "15563516",
+        "15634974",
+        "15695702",
+        "15855543",
+        "15917566",
+        "17371828",
+        "18191972",
+        "21907818",
+        "26459890",
+        "29439966"
+       ],
+       "gene_names": [
+        "cyp51A"
+       ],
+       "secondary_accessions": [],
+       "sequence_version": "1"
+      },
+      "taxon_id": "330879",
+      "taxon_is_fungal": true
+     },
+     "score": 1040.0,
+     "score_kind": "bitscore",
+     "t_coverage": 1.0,
+     "tool": "DIAMOND",
+     "tool_version": "2.2.8"
+    },
+    {
+     "db_name": "swissprot_fungi",
+     "db_version": "2026_03",
+     "evalue": 1.99e-298,
+     "evidence_class": "sequence_similarity",
+     "feature_id": "swissprot_fungi:B8N2C8",
+     "feature_label": "Sterol 14-alpha demethylase (Aspergillus flavus (strain ATCC 200026 / FGSC A1120 / IAM 13836 / NRRL 3357 / JCM 12722 / SRRC 167))",
+     "feature_type": "ref_hit",
+     "identity": 0.779,
+     "level_hint": "E1",
+     "method": "upstream:diamond@2.2.8",
+     "q_coverage": 0.975,
+     "q_end": 509,
+     "q_start": 8,
+     "qualifiers": {
+      "accession": "B8N2C8",
+      "alignment_length": 502,
+      "database": "Swiss-Prot Fungi",
+      "e1_candidate": true,
+      "ec": [
+       "1.14.14.154"
+      ],
+      "experimental": true,
+      "experimental_basis": [
+       "Swiss-Prot FUNCTION with ECO:0000269"
+      ],
+      "function": "Sterol 14alpha-demethylase, encoded by cyp51A, cyp51B and cyp51C, that plays a critical role in the third module of ergosterol biosynthesis pathway, being ergosterol the major sterol component in fungal membranes that participates in a variety of functions (By similarity). The third module or late pathway involves the ergosterol synthesis itself through consecutive reactions that mainly occur in the endoplasmic reticulum (ER) membrane (By similarity). In filamentous fungi, during the initial step of this module, lanosterol (lanosta- 8,24-dien-3beta-ol) can be metabolized to eburicol (By similarity). Sterol 14alpha-demethylase catalyzes the three-step oxidative removal of the 14alpha-methyl group (C-32) of both these sterols in the form of formate, and converts eburicol and lanosterol to 14-demethyleburicol (4,4,24-trimethylergosta-8,14,24(28)-trienol) and 4,4-dimethyl-5alpha- cholesta-8,14,24-trien-3beta-ol, respectively, which are further metabolized by other enzymes in the pathway to ergosterol (By similarity). Can also use substrates not intrinsic to fungi, such as 24,25-dihydrolanosterol (DHL), producing 4,4'-dimethyl-8,14- cholestadien-3-beta-ol, but at lower rates than the endogenous substrates (By similarity).. As a target of azole drugs, plays a crucial role in azole susceptibility (PubMed:18775650, PubMed:29311090)..",
+      "level_note": "E1 is a candidate until reconciliation (T279: class consistency, the P450 identity of P1) and integrity (T277) confirm it (spec \u00a75)",
+      "level_rule": "E1 candidate: an experimental reference at identity >= 0.5 and query and target coverage >= 0.8; E3: identity >= 0.3; E4: below it",
+      "mibig_accession": null,
+      "mibig_category": [],
+      "mite_accession": null,
+      "mite_reaction": [],
+      "name": "Sterol 14-alpha demethylase",
+      "organism": "Aspergillus flavus (strain ATCC 200026 / FGSC A1120 / IAM 13836 / NRRL 3357 / JCM 12722 / SRRC 167)",
+      "q_length": 515,
+      "rank": 2,
+      "reference_id": "B8N2C8",
+      "release": "2026_03",
+      "s_end": 508,
+      "s_length": 513,
+      "s_start": 14,
+      "source_details": {
+       "entry_name": "CP51A_ASPFN",
+       "entry_version": "90",
+       "experimental_pubmed": [
+        "18775650",
+        "29311090"
+       ],
+       "gene_names": [
+        "cyp51A"
+       ],
+       "secondary_accessions": [
+        "A0A7U2QRW7"
+       ],
+       "sequence_version": "1"
+      },
+      "taxon_id": "332952",
+      "taxon_is_fungal": true
+     },
+     "score": 816.0,
+     "score_kind": "bitscore",
+     "t_coverage": 0.965,
+     "tool": "DIAMOND",
+     "tool_version": "2.2.8"
+    },
+    {
+     "db_name": "swissprot_fungi",
+     "db_version": "2026_03",
+     "evalue": 2.31e-297,
+     "evidence_class": "sequence_similarity",
+     "feature_id": "swissprot_fungi:B8NUK6",
+     "feature_label": "Sterol 14-alpha demethylase (Aspergillus flavus (strain ATCC 200026 / FGSC A1120 / IAM 13836 / NRRL 3357 / JCM 12722 / SRRC 167))",
+     "feature_type": "ref_hit",
+     "identity": 0.786,
+     "level_hint": "E1",
+     "method": "upstream:diamond@2.2.8",
+     "q_coverage": 0.973,
+     "q_end": 509,
+     "q_start": 9,
+     "qualifiers": {
+      "accession": "B8NUK6",
+      "alignment_length": 501,
+      "database": "Swiss-Prot Fungi",
+      "e1_candidate": true,
+      "ec": [
+       "1.14.14.154"
+      ],
+      "experimental": true,
+      "experimental_basis": [
+       "Swiss-Prot FUNCTION with ECO:0000269"
+      ],
+      "function": "Sterol 14alpha-demethylase, encoded by cyp51A, cyp51B and cyp51C, that plays a critical role in the third module of ergosterol biosynthesis pathway, being ergosterol the major sterol component in fungal membranes that participates in a variety of functions (By similarity). The third module or late pathway involves the ergosterol synthesis itself through consecutive reactions that mainly occur in the endoplasmic reticulum (ER) membrane (By similarity). In filamentous fungi, during the initial step of this module, lanosterol (lanosta- 8,24-dien-3beta-ol) can be metabolized to eburicol (By similarity). Sterol 14alpha-demethylase catalyzes the three-step oxidative removal of the 14alpha-methyl group (C-32) of both these sterols in the form of formate, and converts eburicol and lanosterol to 14-demethyleburicol (4,4,24-trimethylergosta-8,14,24(28)-trienol) and 4,4-dimethyl-5alpha- cholesta-8,14,24-trien-3beta-ol, respectively, which are further metabolized by other enzymes in the pathway to ergosterol (By similarity). Can also use substrates not intrinsic to fungi, such as 24,25-dihydrolanosterol (DHL), producing 4,4'-dimethyl-8,14- cholestadien-3-beta-ol, but at lower rates than the endogenous substrates (By similarity).. As a target of azole drugs, plays a crucial role in azole drug susceptibility..",
+      "level_note": "E1 is a candidate until reconciliation (T279: class consistency, the P450 identity of P1) and integrity (T277) confirm it (spec \u00a75)",
+      "level_rule": "E1 candidate: an experimental reference at identity >= 0.5 and query and target coverage >= 0.8; E3: identity >= 0.3; E4: below it",
+      "mibig_accession": null,
+      "mibig_category": [],
+      "mite_accession": null,
+      "mite_reaction": [],
+      "name": "Sterol 14-alpha demethylase",
+      "organism": "Aspergillus flavus (strain ATCC 200026 / FGSC A1120 / IAM 13836 / NRRL 3357 / JCM 12722 / SRRC 167)",
+      "q_length": 515,
+      "rank": 3,
+      "reference_id": "B8NUK6",
+      "release": "2026_03",
+      "s_end": 508,
+      "s_length": 513,
+      "s_start": 8,
+      "source_details": {
+       "entry_name": "CP51C_ASPFN",
+       "entry_version": "87",
+       "experimental_pubmed": [
+        "26248359",
+        "29311090"
+       ],
+       "gene_names": [
+        "cyp51c"
+       ],
+       "secondary_accessions": [
+        "A0A7U2N2R2"
+       ],
+       "sequence_version": "1"
+      },
+      "taxon_id": "332952",
+      "taxon_is_fungal": true
+     },
+     "score": 813.0,
+     "score_kind": "bitscore",
+     "t_coverage": 0.977,
+     "tool": "DIAMOND",
+     "tool_version": "2.2.8"
+    },
+    {
+     "db_name": "swissprot_fungi",
+     "db_version": "2026_03",
+     "evalue": 9.4e-297,
+     "evidence_class": "sequence_similarity",
+     "feature_id": "swissprot_fungi:A0A0L1JEW4",
+     "feature_label": "Sterol 14-alpha demethylase rstn2 (Aspergillus nomiae NRRL (strain ATCC 15546 / NRRL 13137 / CBS 260.88 / M93))",
+     "feature_type": "ref_hit",
+     "identity": 0.786,
+     "level_hint": "E1",
+     "method": "upstream:diamond@2.2.8",
+     "q_coverage": 0.973,
+     "q_end": 509,
+     "q_start": 9,
+     "qualifiers": {
+      "accession": "A0A0L1JEW4",
+      "alignment_length": 501,
+      "database": "Swiss-Prot Fungi",
+      "e1_candidate": true,
+      "ec": [
+       "1.14.14.154"
+      ],
+      "experimental": true,
+      "experimental_basis": [
+       "Swiss-Prot FUNCTION with ECO:0000269",
+       "Swiss-Prot EC number with ECO:0000269"
+      ],
+      "function": "Sterol 14-alpha demethylase; part of the gene cluster that mediates the biosynthesis of the tetrahydropyranyl antifungal agent restricticin that acts as an inhibitor of CYP51 and blocks the ergosterol biosynthesis (PubMed:33857369). Sterol 14-alpha-demethylase plays a critical role in the biosynthesis of ergosterol, the major sterol component in fungal membranes that participates in a variety of functions. Rtsn2 acts as a self-resistant CYP51 that contains mutations found in CYP51s isolated from azole resistance strains and that is not inhibited by the final product of the cluster, restricticin (PubMed:33857369)..",
+      "level_note": "E1 is a candidate until reconciliation (T279: class consistency, the P450 identity of P1) and integrity (T277) confirm it (spec \u00a75)",
+      "level_rule": "E1 candidate: an experimental reference at identity >= 0.5 and query and target coverage >= 0.8; E3: identity >= 0.3; E4: below it",
+      "mibig_accession": null,
+      "mibig_category": [],
+      "mite_accession": null,
+      "mite_reaction": [],
+      "name": "Sterol 14-alpha demethylase rstn2",
+      "organism": "Aspergillus nomiae NRRL (strain ATCC 15546 / NRRL 13137 / CBS 260.88 / M93)",
+      "q_length": 515,
+      "rank": 4,
+      "reference_id": "A0A0L1JEW4",
+      "release": "2026_03",
+      "s_end": 508,
+      "s_length": 513,
+      "s_start": 8,
+      "source_details": {
+       "entry_name": "RSTN2_ASPN3",
+       "entry_version": "40",
+       "experimental_pubmed": [
+        "33857369"
+       ],
+       "gene_names": [
+        "rstn2"
+       ],
+       "secondary_accessions": [],
+       "sequence_version": "1"
+      },
+      "taxon_id": "1509407",
+      "taxon_is_fungal": true
+     },
+     "score": 811.0,
+     "score_kind": "bitscore",
+     "t_coverage": 0.977,
+     "tool": "DIAMOND",
+     "tool_version": "2.2.8"
+    },
+    {
+     "db_name": "swissprot_fungi",
+     "db_version": "2026_03",
+     "evalue": 1.12e-292,
+     "evidence_class": "sequence_similarity",
+     "feature_id": "swissprot_fungi:P0DXU9",
+     "feature_label": "Sterol 14-alpha demethylase resB (Aspergillus sclerotiorum)",
+     "feature_type": "ref_hit",
+     "identity": 0.762,
+     "level_hint": "E1",
+     "method": "upstream:diamond@2.2.8",
+     "q_coverage": 0.981,
+     "q_end": 509,
+     "q_start": 5,
+     "qualifiers": {
+      "accession": "P0DXU9",
+      "alignment_length": 505,
+      "database": "Swiss-Prot Fungi",
+      "e1_candidate": true,
+      "ec": [
+       "1.14.14.154"
+      ],
+      "experimental": true,
+      "experimental_basis": [
+       "Swiss-Prot FUNCTION with ECO:0000269"
+      ],
+      "function": "Sterol 14-alpha demethylase; part of the gene cluster that mediates the biosynthesis of the tetrahydropyranyl antifungal agent restricticin that acts as an inhibitor of CYP51 and blocks the ergosterol biosynthesis (PubMed:39105744). Sterol 14-alpha-demethylase plays a critical role in the biosynthesis of ergosterol, the major sterol component in fungal membranes that participates in a variety of functions. ResB acts as a self-resistant CYP51 that contains mutations found in CYP51s isolated from azole resistance strains and that is not inhibited by the final product of the cluster, restricticin (By similarity)..",
+      "level_note": "E1 is a candidate until reconciliation (T279: class consistency, the P450 identity of P1) and integrity (T277) confirm it (spec \u00a75)",
+      "level_rule": "E1 candidate: an experimental reference at identity >= 0.5 and query and target coverage >= 0.8; E3: identity >= 0.3; E4: below it",
+      "mibig_accession": null,
+      "mibig_category": [],
+      "mite_accession": null,
+      "mite_reaction": [],
+      "name": "Sterol 14-alpha demethylase resB",
+      "organism": "Aspergillus sclerotiorum",
+      "q_length": 515,
+      "rank": 5,
+      "reference_id": "P0DXU9",
+      "release": "2026_03",
+      "s_end": 506,
+      "s_length": 511,
+      "s_start": 4,
+      "source_details": {
+       "entry_name": "RESB_ASPSL",
+       "entry_version": "6",
+       "experimental_pubmed": [
+        "39105744"
+       ],
+       "gene_names": [
+        "resB"
+       ],
+       "secondary_accessions": [],
+       "sequence_version": "1"
+      },
+      "taxon_id": "138282",
+      "taxon_is_fungal": true
+     },
+     "score": 801.0,
+     "score_kind": "bitscore",
+     "t_coverage": 0.984,
+     "tool": "DIAMOND",
+     "tool_version": "2.2.8"
+    },
+    {
+     "db_name": "funbgcs",
+     "db_version": "2026-10-02+654b43f",
+     "evalue": 2.2e-297,
+     "evidence_class": "sequence_similarity",
+     "feature_id": "funbgcs:PROT004085",
+     "feature_label": "cytochrome P450 monooxygenase (CYP51) Rstn2 (Aspergillus nomiae NRRL 13137)",
+     "feature_type": "ref_hit",
+     "identity": 0.786,
+     "level_hint": "E3",
+     "method": "upstream:diamond@2.2.8",
+     "q_coverage": 0.973,
+     "q_end": 509,
+     "q_start": 9,
+     "qualifiers": {
+      "accession": "PROT004085",
+      "alignment_length": 501,
+      "database": "FunBGCs",
+      "e1_candidate": false,
+      "ec": [],
+      "experimental": false,
+      "experimental_basis": [],
+      "function": null,
+      "level_note": "E1 is a candidate until reconciliation (T279: class consistency, the P450 identity of P1) and integrity (T277) confirm it (spec \u00a75)",
+      "level_rule": "E1 candidate: an experimental reference at identity >= 0.5 and query and target coverage >= 0.8; E3: identity >= 0.3; E4: below it",
+      "mibig_accession": null,
+      "mibig_category": [],
+      "mite_accession": null,
+      "mite_reaction": [],
+      "name": "cytochrome P450 monooxygenase (CYP51) Rstn2",
+      "organism": "Aspergillus nomiae NRRL 13137",
+      "q_length": 515,
+      "rank": 1,
+      "reference_id": "PROT004085",
+      "release": "2026-10-02+654b43f",
+      "s_end": 508,
+      "s_length": 513,
+      "s_start": 8,
+      "source_details": {
+       "experimental_note": "FunBGCs records the BGC's metabolite and a curated protein name, no per-protein evidence",
+       "funbgcs_entry": "FBGC00529",
+       "metabolite": "restricticin"
+      },
+      "taxon_id": null,
+      "taxon_is_fungal": true
+     },
+     "score": 811.0,
+     "score_kind": "bitscore",
+     "t_coverage": 0.977,
+     "tool": "DIAMOND",
+     "tool_version": "2.2.8"
+    },
+    {
+     "db_name": "funbgcs",
+     "db_version": "2026-10-02+654b43f",
+     "evalue": 5.39e-22,
+     "evidence_class": "sequence_similarity",
+     "feature_id": "funbgcs:PROT000206",
+     "feature_label": "cytochrome P450 monooxygenase PyvB (Aspergillus violaceofuscus CBS 115571)",
+     "feature_type": "ref_hit",
+     "identity": 0.26,
+     "level_hint": "E4",
+     "method": "upstream:diamond@2.2.8",
+     "q_coverage": 0.917,
+     "q_end": 505,
+     "q_start": 34,
+     "qualifiers": {
+      "accession": "PROT000206",
+      "alignment_length": 485,
+      "database": "FunBGCs",
+      "e1_candidate": false,
+      "ec": [],
+      "experimental": false,
+      "experimental_basis": [],
+      "function": null,
+      "level_note": "E1 is a candidate until reconciliation (T279: class consistency, the P450 identity of P1) and integrity (T277) confirm it (spec \u00a75)",
+      "level_rule": "E1 candidate: an experimental reference at identity >= 0.5 and query and target coverage >= 0.8; E3: identity >= 0.3; E4: below it",
+      "mibig_accession": null,
+      "mibig_category": [],
+      "mite_accession": null,
+      "mite_reaction": [],
+      "name": "cytochrome P450 monooxygenase PyvB",
+      "organism": "Aspergillus violaceofuscus CBS 115571",
+      "q_length": 515,
+      "rank": 2,
+      "reference_id": "PROT000206",
+      "release": "2026-10-02+654b43f",
+      "s_end": 475,
+      "s_length": 487,
+      "s_start": 42,
+      "source_details": {
+       "experimental_note": "FunBGCs records the BGC's metabolite and a curated protein name, no per-protein evidence",
+       "funbgcs_entry": "FBGC00024",
+       "metabolite": "pyranoviolin A"
+      },
+      "taxon_id": null,
+      "taxon_is_fungal": true
+     },
+     "score": 97.4,
+     "score_kind": "bitscore",
+     "t_coverage": 0.891,
+     "tool": "DIAMOND",
+     "tool_version": "2.2.8"
+    }
+   ]
+  },
+  "full": {
+   "AFUA_6G09670": [
+    {
+     "db_name": "mibig",
+     "db_version": "4.0",
+     "evalue": 1.25e-146,
+     "evidence_class": "sequence_similarity",
+     "feature_id": "mibig:BGC0001609:EHK22004.1",
+     "feature_label": "hypothetical protein (Trichoderma virens Gv29-8)",
+     "feature_type": "ref_hit",
+     "identity": 0.48,
+     "level_hint": "E3",
+     "method": "upstream:diamond@2.2.8",
+     "q_coverage": 0.978,
+     "q_end": 453,
+     "q_start": 1,
+     "qualifiers": {
+      "accession": "EHK22004.1",
+      "alignment_length": 456,
+      "database": "MIBiG",
+      "e1_candidate": false,
+      "ec": [],
+      "experimental": false,
+      "experimental_basis": [],
+      "function": null,
+      "level_note": "E1 is a candidate until reconciliation (T279: class consistency, the P450 identity of P1) and integrity (T277) confirm it (spec \u00a75)",
+      "level_rule": "E1 candidate: an experimental reference at identity >= 0.5 and query and target coverage >= 0.8; E3: identity >= 0.3; E4: below it",
+      "mibig_accession": "BGC0001609",
+      "mibig_category": [],
+      "mite_accession": null,
+      "mite_reaction": [],
+      "name": "hypothetical protein",
+      "organism": "Trichoderma virens Gv29-8",
+      "q_length": 463,
+      "rank": 1,
+      "reference_id": "BGC0001609:EHK22004.1",
+      "release": "4.0",
+      "s_end": 508,
+      "s_length": 511,
+      "s_start": 59,
+      "source_details": {
+       "compounds": [
+        "gliovirin"
+       ],
+       "function_recorded_without_evidence": false,
+       "gene_id": "TRIVIDRAFT_216161",
+       "gene_name": null,
+       "mibig_entry_version": "4"
+      },
+      "taxon_id": "413071",
+      "taxon_is_fungal": true
+     },
+     "score": 429.0,
+     "score_kind": "bitscore",
+     "t_coverage": 0.881,
+     "tool": "DIAMOND",
+     "tool_version": "2.2.8"
+    },
+    {
+     "db_name": "mibig",
+     "db_version": "4.0",
+     "evalue": 1.12e-117,
+     "evidence_class": "sequence_similarity",
+     "feature_id": "mibig:BGC0001516:XP_002373814.1",
+     "feature_label": "cytochrome P450 oxidoreductase GliC-like, putative (Aspergillus flavus NRRL3357)",
+     "feature_type": "ref_hit",
+     "identity": 0.383,
+     "level_hint": "E3",
+     "method": "upstream:diamond@2.2.8",
+     "q_coverage": 0.981,
+     "q_end": 454,
+     "q_start": 1,
+     "qualifiers": {
+      "accession": "XP_002373814.1",
+      "alignment_length": 459,
+      "database": "MIBiG",
+      "e1_candidate": false,
+      "ec": [],
+      "experimental": false,
+      "experimental_basis": [],
+      "function": null,
+      "level_note": "E1 is a candidate until reconciliation (T279: class consistency, the P450 identity of P1) and integrity (T277) confirm it (spec \u00a75)",
+      "level_rule": "E1 candidate: an experimental reference at identity >= 0.5 and query and target coverage >= 0.8; E3: identity >= 0.3; E4: below it",
+      "mibig_accession": "BGC0001516",
+      "mibig_category": [],
+      "mite_accession": null,
+      "mite_reaction": [],
+      "name": "cytochrome P450 oxidoreductase GliC-like, putative",
+      "organism": "Aspergillus flavus NRRL3357",
+      "q_length": 463,
+      "rank": 2,
+      "reference_id": "BGC0001516:XP_002373814.1",
+      "release": "4.0",
+      "s_end": 510,
+      "s_length": 513,
+      "s_start": 69,
+      "source_details": {
+       "compounds": [
+        "aspergillic acid"
+       ],
+       "function_recorded_without_evidence": false,
+       "gene_id": "AFLA_023030",
+       "gene_name": null,
+       "mibig_entry_version": "5"
+      },
+      "taxon_id": "332952",
+      "taxon_is_fungal": true
+     },
+     "score": 355.0,
+     "score_kind": "bitscore",
+     "t_coverage": 0.862,
+     "tool": "DIAMOND",
+     "tool_version": "2.2.8"
+    },
+    {
+     "db_name": "mite",
+     "db_version": "1.32",
+     "evalue": 1.18e-119,
+     "evidence_class": "sequence_similarity",
+     "feature_id": "mite:MITE0000297",
+     "feature_label": "AsaD (Aspergillus flavus (strain ATCC 200026 / FGSC A1120 / IAM 13836 / NRRL 3357 / JCM 12722 / SRRC 167))",
+     "feature_type": "ref_hit",
+     "identity": 0.383,
+     "level_hint": "E3",
+     "method": "upstream:diamond@2.2.8",
+     "q_coverage": 0.981,
+     "q_end": 454,
+     "q_start": 1,
+     "qualifiers": {
+      "accession": "B8N0E9",
+      "alignment_length": 459,
+      "database": "MITE",
+      "e1_candidate": false,
+      "ec": [],
+      "experimental": true,
+      "experimental_basis": [
+       "MITE reaction evidence: Knock-out studies"
+      ],
+      "function": "Cytochrome P450",
+      "level_note": "E1 is a candidate until reconciliation (T279: class consistency, the P450 identity of P1) and integrity (T277) confirm it (spec \u00a75)",
+      "level_rule": "E1 candidate: an experimental reference at identity >= 0.5 and query and target coverage >= 0.8; E3: identity >= 0.3; E4: below it",
+      "mibig_accession": null,
+      "mibig_category": [],
+      "mite_accession": "MITE0000297",
+      "mite_reaction": [
+       {
+        "description": "Conversion of deoxyaspergillic acid into aspergillic acid via N-hydroxylation",
+        "evidence": [
+         "Knock-out studies"
+        ],
+        "tailoring": [
+         "Hydroxylation"
+        ]
+       }
+      ],
+      "name": "AsaD",
+      "organism": "Aspergillus flavus (strain ATCC 200026 / FGSC A1120 / IAM 13836 / NRRL 3357 / JCM 12722 / SRRC 167)",
+      "q_length": 463,
+      "rank": 1,
+      "reference_id": "MITE0000297",
+      "release": "1.32",
+      "s_end": 516,
+      "s_length": 519,
+      "s_start": 75,
+      "source_details": {
+       "evidence_codes": [
+        "Knock-out studies"
+       ],
+       "genpept": null,
+       "references": [
+        "doi:10.1016/j.fgb.2018.04.009",
+        "doi:10.1038/s41598-025-22432-1",
+        "doi:10.3389/ffunb.2022.1029195"
+       ],
+       "uniprot": "B8N0E9"
+      },
+      "taxon_id": null,
+      "taxon_is_fungal": true
+     },
+     "score": 355.0,
+     "score_kind": "bitscore",
+     "t_coverage": 0.852,
+     "tool": "DIAMOND",
+     "tool_version": "2.2.8"
+    },
+    {
+     "db_name": "mite",
+     "db_version": "1.32",
+     "evalue": 8.02e-43,
+     "evidence_class": "sequence_similarity",
+     "feature_id": "mite:MITE0000321",
+     "feature_label": "LepD (Aspergillus flavus (strain ATCC 200026 / FGSC A1120 / IAM 13836 / NRRL 3357 / JCM 12722 / SRRC 167))",
+     "feature_type": "ref_hit",
+     "identity": 0.285,
+     "level_hint": "E4",
+     "method": "upstream:diamond@2.2.8",
+     "q_coverage": 0.851,
+     "q_end": 428,
+     "q_start": 35,
+     "qualifiers": {
+      "accession": "B8NJG8",
+      "alignment_length": 407,
+      "database": "MITE",
+      "e1_candidate": false,
+      "ec": [],
+      "experimental": true,
+      "experimental_basis": [
+       "MITE reaction evidence: Heterologous expression",
+       "MITE reaction evidence: Knock-out studies"
+      ],
+      "function": "Cytochrome P450",
+      "level_note": "E1 is a candidate until reconciliation (T279: class consistency, the P450 identity of P1) and integrity (T277) confirm it (spec \u00a75)",
+      "level_rule": "E1 candidate: an experimental reference at identity >= 0.5 and query and target coverage >= 0.8; E3: identity >= 0.3; E4: below it",
+      "mibig_accession": "BGC0001445",
+      "mibig_category": [],
+      "mite_accession": "MITE0000321",
+      "mite_reaction": [
+       {
+        "description": "N-hydroxylation of Leporin C to Leporin B",
+        "evidence": [
+         "Heterologous expression",
+         "Knock-out studies"
+        ],
+        "tailoring": [
+         "Hydroxylation"
+        ]
+       }
+      ],
+      "name": "LepD",
+      "organism": "Aspergillus flavus (strain ATCC 200026 / FGSC A1120 / IAM 13836 / NRRL 3357 / JCM 12722 / SRRC 167)",
+      "q_length": 463,
+      "rank": 2,
+      "reference_id": "MITE0000321",
+      "release": "1.32",
+      "s_end": 479,
+      "s_length": 508,
+      "s_start": 87,
+      "source_details": {
+       "evidence_codes": [
+        "Heterologous expression",
+        "Knock-out studies"
+       ],
+       "genpept": "EED49867.1",
+       "references": [
+        "doi:10.1038/nature23882",
+        "doi:10.1016/j.fgb.2015.05.010"
+       ],
+       "uniprot": "B8NJG8"
+      },
+      "taxon_id": null,
+      "taxon_is_fungal": true
+     },
+     "score": 153.0,
+     "score_kind": "bitscore",
+     "t_coverage": 0.774,
+     "tool": "DIAMOND",
+     "tool_version": "2.2.8"
+    },
+    {
+     "db_name": "swissprot_fungi",
+     "db_version": "2026_03",
+     "evalue": 0.0,
+     "evidence_class": "sequence_similarity",
+     "feature_id": "swissprot_fungi:E9RCR4",
+     "feature_label": "Cytochrome P450 monooxygenase gliC (Aspergillus fumigatus (strain ATCC MYA-4609 / CBS 101355 / FGSC A1100 / Af293) (Neosartorya fumigata))",
+     "feature_type": "ref_hit",
+     "identity": 1.0,
+     "level_hint": "E1",
+     "method": "upstream:diamond@2.2.8",
+     "q_coverage": 1.0,
+     "q_end": 463,
+     "q_start": 1,
+     "qualifiers": {
+      "accession": "E9RCR4",
+      "alignment_length": 463,
+      "database": "Swiss-Prot Fungi",
+      "e1_candidate": true,
+      "ec": [
+       "1.-.-.-"
+      ],
+      "experimental": true,
+      "experimental_basis": [
+       "Swiss-Prot FUNCTION with ECO:0000269",
+       "Swiss-Prot EC number with ECO:0000269"
+      ],
+      "function": "Cytochrome P450 monooxygenase; part of the gene cluster that mediates the biosynthesis of gliotoxin, a member of the epipolythiodioxopiperazine (ETP) class of toxins characterized by a disulfide bridged cyclic dipeptide (PubMed:15979823, PubMed:21612254). The first step in gliotoxin biosynthesis is the condensation of serine and phenylalanine to form the cyclo-L-phenylalanyl-L-serine diketopiperazine (DKP) by the NRPS gliP (PubMed:17154540, PubMed:21612254). GliP is also able to produce the DKP cyclo-L- tryptophanyl-L-serine, suggesting that the substrate specificity of the first adenylation (A) domain in gliP is sufficiently relaxed to accommodate both L-Phe and L-Trp (PubMed:23434416). The cytochrome P450 monooxygenase gliC has been shown to catalyze the subsequent hydroxylation of the alpha-carbon of L-Phe in cyclo-L-phenylalanyl-L- serine whereas the second cytochrome P450 enzyme, gliF, is presumably involved in the modification of the DKP side chain (PubMed:23434416, PubMed:24039048). The glutathione S-transferase (GST) gliG then forms a bis-glutathionylated biosynthetic intermediate which is responsible for the sulfurization of gliotoxin (PubMed:21513890, PubMed:21749092). This bis-glutathionylated intermediate is subsequently processed by the gamma-glutamyl cyclotransferase gliK to remove both gamma-glutamyl moieties (PubMed:22903976, PubMed:24039048). Subsequent processing via gliI yields a biosynthetic intermediate, which is N-methylated via the N-methyltransferase gliN, before the gliotoxin oxidoreductase gliT- mediated disulfide bridge closure (PubMed:20548963, PubMed:22936680, PubMed:24039048, PubMed:25062268). GliN-mediated amide methylation confers stability to ETP, damping the spontaneous formation of tri- and tetrasulfides (PubMed:25062268). Intracellular dithiol gliotoxin oxidized by gliT is subsequently effluxed by gliA (PubMed:26150413). Gliotoxin contributes to pathogenesis during invasive aspergillosis (PubMed:17601876, PubMed:18199036). In macrophages and neutrophils, gliotoxin showed inhibition of various different cell functions including cytokine production, antigen presentation, phagocytosis, and production of reactive oxygen species (PubMed:17601876)..",
+      "level_note": "E1 is a candidate until reconciliation (T279: class consistency, the P450 identity of P1) and integrity (T277) confirm it (spec \u00a75)",
+      "level_rule": "E1 candidate: an experimental reference at identity >= 0.5 and query and target coverage >= 0.8; E3: identity >= 0.3; E4: below it",
+      "mibig_accession": null,
+      "mibig_category": [],
+      "mite_accession": null,
+      "mite_reaction": [],
+      "name": "Cytochrome P450 monooxygenase gliC",
+      "organism": "Aspergillus fumigatus (strain ATCC MYA-4609 / CBS 101355 / FGSC A1100 / Af293) (Neosartorya fumigata)",
+      "q_length": 463,
+      "rank": 1,
+      "reference_id": "E9RCR4",
+      "release": "2026_03",
+      "s_end": 512,
+      "s_length": 512,
+      "s_start": 50,
+      "source_details": {
+       "entry_name": "GLIC_ASPFU",
+       "entry_version": "68",
+       "experimental_pubmed": [
+        "17154540",
+        "18199036",
+        "20548963",
+        "21513890",
+        "21612254",
+        "21749092",
+        "22903976",
+        "22936680",
+        "23434416",
+        "24039048",
+        "25062268"
+       ],
+       "gene_names": [
+        "gliC"
+       ],
+       "secondary_accessions": [
+        "Q4WMJ6",
+        "Q5MBU0"
+       ],
+       "sequence_version": "1"
+      },
+      "taxon_id": "330879",
+      "taxon_is_fungal": true
+     },
+     "score": 944.0,
+     "score_kind": "bitscore",
+     "t_coverage": 0.904,
+     "tool": "DIAMOND",
+     "tool_version": "2.2.8"
+    },
+    {
+     "db_name": "swissprot_fungi",
+     "db_version": "2026_03",
+     "evalue": 6.41e-140,
+     "evidence_class": "sequence_similarity",
+     "feature_id": "swissprot_fungi:A0A1U9YHZ9",
+     "feature_label": "Cytochrome P450 monooxygenase verC (Clonostachys rogersoniana)",
+     "feature_type": "ref_hit",
+     "identity": 0.462,
+     "level_hint": "E3",
+     "method": "upstream:diamond@2.2.8",
+     "q_coverage": 0.985,
+     "q_end": 456,
+     "q_start": 1,
+     "qualifiers": {
+      "accession": "A0A1U9YHZ9",
+      "alignment_length": 457,
+      "database": "Swiss-Prot Fungi",
+      "e1_candidate": false,
+      "ec": [
+       "1.-.-.-"
+      ],
+      "experimental": true,
+      "experimental_basis": [
+       "Swiss-Prot FUNCTION with ECO:0000269"
+      ],
+      "function": "Cytochrome P450 monooxygenase; part of the gene cluster that mediates the biosynthesis of 11'-deoxyverticillin A, one of the dimeric epipolythiodioxopiperazines (ETPs) from the verticillin family that act as mycotoxins (PubMed:28376389). 11'-deoxyverticillin A is required for normal conidiation (PubMed:28376389). The nonribosomal peptide synthetase verP is speculated to be responsible for condensation of amino acids to form the carbon skeleton of verticillin, whereas the cluster-specific tailoring enzymes are involved in further modifications leading to the production of 11'-deoxyverticillin A (Probable)..",
+      "level_note": "E1 is a candidate until reconciliation (T279: class consistency, the P450 identity of P1) and integrity (T277) confirm it (spec \u00a75)",
+      "level_rule": "E1 candidate: an experimental reference at identity >= 0.5 and query and target coverage >= 0.8; E3: identity >= 0.3; E4: below it",
+      "mibig_accession": null,
+      "mibig_category": [],
+      "mite_accession": null,
+      "mite_reaction": [],
+      "name": "Cytochrome P450 monooxygenase verC",
+      "organism": "Clonostachys rogersoniana",
+      "q_length": 463,
+      "rank": 2,
+      "reference_id": "A0A1U9YHZ9",
+      "release": "2026_03",
+      "s_end": 498,
+      "s_length": 502,
+      "s_start": 56,
+      "source_details": {
+       "entry_name": "VERC_CLORO",
+       "entry_version": "18",
+       "experimental_pubmed": [
+        "28376389"
+       ],
+       "gene_names": [
+        "verC"
+       ],
+       "secondary_accessions": [],
+       "sequence_version": "2"
+      },
+      "taxon_id": "122658",
+      "taxon_is_fungal": true
+     },
+     "score": 411.0,
+     "score_kind": "bitscore",
+     "t_coverage": 0.882,
+     "tool": "DIAMOND",
+     "tool_version": "2.2.8"
+    },
+    {
+     "db_name": "funbgcs",
+     "db_version": "2026-10-02+654b43f",
+     "evalue": 0.0,
+     "evidence_class": "sequence_similarity",
+     "feature_id": "funbgcs:PROT000625",
+     "feature_label": "cytochrome P450 monooxygenase GliC (Aspergillus fumigatus Af293)",
+     "feature_type": "ref_hit",
+     "identity": 1.0,
+     "level_hint": "E3",
+     "method": "upstream:diamond@2.2.8",
+     "q_coverage": 1.0,
+     "q_end": 463,
+     "q_start": 1,
+     "qualifiers": {
+      "accession": "PROT000625",
+      "alignment_length": 463,
+      "database": "FunBGCs",
+      "e1_candidate": false,
+      "ec": [],
+      "experimental": false,
+      "experimental_basis": [],
+      "function": null,
+      "level_note": "E1 is a candidate until reconciliation (T279: class consistency, the P450 identity of P1) and integrity (T277) confirm it (spec \u00a75)",
+      "level_rule": "E1 candidate: an experimental reference at identity >= 0.5 and query and target coverage >= 0.8; E3: identity >= 0.3; E4: below it",
+      "mibig_accession": null,
+      "mibig_category": [],
+      "mite_accession": null,
+      "mite_reaction": [],
+      "name": "cytochrome P450 monooxygenase GliC",
+      "organism": "Aspergillus fumigatus Af293",
+      "q_length": 463,
+      "rank": 1,
+      "reference_id": "PROT000625",
+      "release": "2026-10-02+654b43f",
+      "s_end": 512,
+      "s_length": 512,
+      "s_start": 50,
+      "source_details": {
+       "experimental_note": "FunBGCs records the BGC's metabolite and a curated protein name, no per-protein evidence",
+       "funbgcs_entry": "FBGC00058",
+       "metabolite": "gliotoxin"
+      },
+      "taxon_id": null,
+      "taxon_is_fungal": true
+     },
+     "score": 944.0,
+     "score_kind": "bitscore",
+     "t_coverage": 0.904,
+     "tool": "DIAMOND",
+     "tool_version": "2.2.8"
+    },
+    {
+     "db_name": "funbgcs",
+     "db_version": "2026-10-02+654b43f",
+     "evalue": 4.78e-147,
+     "evidence_class": "sequence_similarity",
+     "feature_id": "funbgcs:PROT004613",
+     "feature_label": "cytochrome P450 monooxygenase EtpC (Escovopsis weberi)",
+     "feature_type": "ref_hit",
+     "identity": 0.474,
+     "level_hint": "E3",
+     "method": "upstream:diamond@2.2.8",
+     "q_coverage": 0.985,
+     "q_end": 456,
+     "q_start": 1,
+     "qualifiers": {
+      "accession": "PROT004613",
+      "alignment_length": 458,
+      "database": "FunBGCs",
+      "e1_candidate": false,
+      "ec": [],
+      "experimental": false,
+      "experimental_basis": [],
+      "function": null,
+      "level_note": "E1 is a candidate until reconciliation (T279: class consistency, the P450 identity of P1) and integrity (T277) confirm it (spec \u00a75)",
+      "level_rule": "E1 candidate: an experimental reference at identity >= 0.5 and query and target coverage >= 0.8; E3: identity >= 0.3; E4: below it",
+      "mibig_accession": null,
+      "mibig_category": [],
+      "mite_accession": null,
+      "mite_reaction": [],
+      "name": "cytochrome P450 monooxygenase EtpC",
+      "organism": "Escovopsis weberi",
+      "q_length": 463,
+      "rank": 2,
+      "reference_id": "PROT004613",
+      "release": "2026-10-02+654b43f",
+      "s_end": 500,
+      "s_length": 501,
+      "s_start": 51,
+      "source_details": {
+       "experimental_note": "FunBGCs records the BGC's metabolite and a curated protein name, no per-protein evidence",
+       "funbgcs_entry": "FBGC00605",
+       "metabolite": "melinacidin IV"
+      },
+      "taxon_id": null,
+      "taxon_is_fungal": true
+     },
+     "score": 427.0,
+     "score_kind": "bitscore",
+     "t_coverage": 0.898,
+     "tool": "DIAMOND",
+     "tool_version": "2.2.8"
+    }
+   ],
+   "E9QY26": [
+    {
+     "db_name": "mibig",
+     "db_version": "4.0",
+     "evalue": 1.07e-195,
+     "evidence_class": "sequence_similarity",
+     "feature_id": "mibig:BGC0002272:EAU29299.1",
+     "feature_label": "cytochrome P450 51 (Aspergillus terreus NIH2624)",
+     "feature_type": "ref_hit",
+     "identity": 0.558,
+     "level_hint": "E3",
+     "method": "upstream:diamond@2.2.8",
+     "q_coverage": 0.998,
+     "q_end": 523,
+     "q_start": 1,
+     "qualifiers": {
+      "accession": "EAU29299.1",
+      "alignment_length": 523,
+      "database": "MIBiG",
+      "e1_candidate": false,
+      "ec": [],
+      "experimental": false,
+      "experimental_basis": [],
+      "function": null,
+      "level_note": "E1 is a candidate until reconciliation (T279: class consistency, the P450 identity of P1) and integrity (T277) confirm it (spec \u00a75)",
+      "level_rule": "E1 candidate: an experimental reference at identity >= 0.5 and query and target coverage >= 0.8; E3: identity >= 0.3; E4: below it",
+      "mibig_accession": "BGC0002272",
+      "mibig_category": [],
+      "mite_accession": null,
+      "mite_reaction": [],
+      "name": "cytochrome P450 51",
+      "organism": "Aspergillus terreus NIH2624",
+      "q_length": 524,
+      "rank": 1,
+      "reference_id": "BGC0002272:EAU29299.1",
+      "release": "4.0",
+      "s_end": 416,
+      "s_length": 417,
+      "s_start": 1,
+      "source_details": {
+       "compounds": [
+        "asterrelenin",
+        "epi-aszonalenin A"
+       ],
+       "function_recorded_without_evidence": false,
+       "gene_id": "ATEG_10302",
+       "gene_name": null,
+       "mibig_entry_version": "2"
+      },
+      "taxon_id": "341663",
+      "taxon_is_fungal": true
+     },
+     "score": 552.0,
+     "score_kind": "bitscore",
+     "t_coverage": 0.998,
+     "tool": "DIAMOND",
+     "tool_version": "2.2.8"
+    },
+    {
+     "db_name": "mibig",
+     "db_version": "4.0",
+     "evalue": 1.81e-63,
+     "evidence_class": "sequence_similarity",
+     "feature_id": "mibig:BGC0002449:QIJ55910.1",
+     "feature_label": "lanosterol 14-alpha demethylase (uncultured bacterium)",
+     "feature_type": "ref_hit",
+     "identity": 0.304,
+     "level_hint": "E3",
+     "method": "upstream:diamond@2.2.8",
+     "q_coverage": 0.899,
+     "q_end": 522,
+     "q_start": 52,
+     "qualifiers": {
+      "accession": "QIJ55910.1",
+      "alignment_length": 471,
+      "database": "MIBiG",
+      "e1_candidate": false,
+      "ec": [],
+      "experimental": false,
+      "experimental_basis": [],
+      "function": null,
+      "level_note": "E1 is a candidate until reconciliation (T279: class consistency, the P450 identity of P1) and integrity (T277) confirm it (spec \u00a75)",
+      "level_rule": "E1 candidate: an experimental reference at identity >= 0.5 and query and target coverage >= 0.8; E3: identity >= 0.3; E4: below it",
+      "mibig_accession": "BGC0002449",
+      "mibig_category": [],
+      "mite_accession": null,
+      "mite_reaction": [],
+      "name": "lanosterol 14-alpha demethylase",
+      "organism": "uncultured bacterium",
+      "q_length": 524,
+      "rank": 2,
+      "reference_id": "BGC0002449:QIJ55910.1",
+      "release": "4.0",
+      "s_end": 459,
+      "s_length": 462,
+      "s_start": 18,
+      "source_details": {
+       "compounds": [
+        "sarasinoside"
+       ],
+       "function_recorded_without_evidence": false,
+       "gene_id": "msb_00008",
+       "gene_name": null,
+       "mibig_entry_version": "2"
+      },
+      "taxon_id": "77133",
+      "taxon_is_fungal": false
+     },
+     "score": 214.0,
+     "score_kind": "bitscore",
+     "t_coverage": 0.957,
+     "tool": "DIAMOND",
+     "tool_version": "2.2.8"
+    },
+    {
+     "db_name": "mite",
+     "db_version": "1.32",
+     "evalue": 5.31e-28,
+     "evidence_class": "sequence_similarity",
+     "feature_id": "mite:MITE0000332",
+     "feature_label": "AriF (Amycolatopsis arida)",
+     "feature_type": "ref_hit",
+     "identity": 0.252,
+     "level_hint": "E4",
+     "method": "upstream:diamond@2.2.8",
+     "q_coverage": 0.824,
+     "q_end": 491,
+     "q_start": 60,
+     "qualifiers": {
+      "accession": "A0A1I5P2L5",
+      "alignment_length": 448,
+      "database": "MITE",
+      "e1_candidate": false,
+      "ec": [],
+      "experimental": true,
+      "experimental_basis": [
+       "MITE reaction evidence: Heterologous expression",
+       "MITE reaction evidence: In vitro assay",
+       "MITE reaction evidence: Knock-out studies"
+      ],
+      "function": "Cytochrome P450",
+      "level_note": "E1 is a candidate until reconciliation (T279: class consistency, the P450 identity of P1) and integrity (T277) confirm it (spec \u00a75)",
+      "level_rule": "E1 candidate: an experimental reference at identity >= 0.5 and query and target coverage >= 0.8; E3: identity >= 0.3; E4: below it",
+      "mibig_accession": null,
+      "mibig_category": [],
+      "mite_accession": "MITE0000332",
+      "mite_reaction": [
+       {
+        "description": "Formation of tricyclic terpene skeleton by intramolecular cyclization.",
+        "evidence": [
+         "Heterologous expression",
+         "In vitro assay",
+         "Knock-out studies"
+        ],
+        "tailoring": [
+         "Cyclization"
+        ]
+       }
+      ],
+      "name": "AriF",
+      "organism": "Amycolatopsis arida",
+      "q_length": 524,
+      "rank": 1,
+      "reference_id": "MITE0000332",
+      "release": "1.32",
+      "s_end": 432,
+      "s_length": 456,
+      "s_start": 25,
+      "source_details": {
+       "evidence_codes": [
+        "Heterologous expression",
+        "In vitro assay",
+        "Knock-out studies"
+       ],
+       "genpept": "SFP28100.1",
+       "references": [
+        "doi:10.1002/anie.202312490"
+       ],
+       "uniprot": "A0A1I5P2L5"
+      },
+      "taxon_id": null,
+      "taxon_is_fungal": false
+     },
+     "score": 111.0,
+     "score_kind": "bitscore",
+     "t_coverage": 0.895,
+     "tool": "DIAMOND",
+     "tool_version": "2.2.8"
+    },
+    {
+     "db_name": "mite",
+     "db_version": "1.32",
+     "evalue": 9.77e-28,
+     "evidence_class": "sequence_similarity",
+     "feature_id": "mite:MITE0000060",
+     "feature_label": "PntI (Streptomyces arenae)",
+     "feature_type": "ref_hit",
+     "identity": 0.265,
+     "level_hint": "E4",
+     "method": "upstream:diamond@2.2.8",
+     "q_coverage": 0.685,
+     "q_end": 496,
+     "q_start": 138,
+     "qualifiers": {
+      "accession": "E3VWJ1",
+      "alignment_length": 366,
+      "database": "MITE",
+      "e1_candidate": false,
+      "ec": [],
+      "experimental": false,
+      "experimental_basis": [],
+      "function": "Cytochrome P450",
+      "level_note": "E1 is a candidate until reconciliation (T279: class consistency, the P450 identity of P1) and integrity (T277) confirm it (spec \u00a75)",
+      "level_rule": "E1 candidate: an experimental reference at identity >= 0.5 and query and target coverage >= 0.8; E3: identity >= 0.3; E4: below it",
+      "mibig_accession": "BGC0000653",
+      "mibig_category": [],
+      "mite_accession": "MITE0000060",
+      "mite_reaction": [
+       {
+        "description": "Carboxylation of intermediate in pentalenolactone biosynthetic pathway",
+        "evidence": [
+         "Inference from genomic data and chemical structure"
+        ],
+        "tailoring": [
+         "Oxidation"
+        ]
+       }
+      ],
+      "name": "PntI",
+      "organism": "Streptomyces arenae",
+      "q_length": 524,
+      "rank": 2,
+      "reference_id": "MITE0000060",
+      "release": "1.32",
+      "s_end": 427,
+      "s_length": 457,
+      "s_start": 92,
+      "source_details": {
+       "evidence_codes": [
+        "Inference from genomic data and chemical structure"
+       ],
+       "genpept": "ADO85579.1",
+       "references": [
+        "doi:10.1021/ja111279h",
+        "doi:10.1128/jb.02079-12"
+       ],
+       "uniprot": "E3VWJ1"
+      },
+      "taxon_id": null,
+      "taxon_is_fungal": false
+     },
+     "score": 110.0,
+     "score_kind": "bitscore",
+     "t_coverage": 0.735,
+     "tool": "DIAMOND",
+     "tool_version": "2.2.8"
+    },
+    {
+     "db_name": "swissprot_fungi",
+     "db_version": "2026_03",
+     "evalue": 0.0,
+     "evidence_class": "sequence_similarity",
+     "feature_id": "swissprot_fungi:E9QY26",
+     "feature_label": "Sterol 14-alpha demethylase cyp51B (Aspergillus fumigatus (strain ATCC MYA-4609 / CBS 101355 / FGSC A1100 / Af293) (Neosartorya fumigata))",
+     "feature_type": "ref_hit",
+     "identity": 1.0,
+     "level_hint": "E1",
+     "method": "upstream:diamond@2.2.8",
+     "q_coverage": 1.0,
+     "q_end": 524,
+     "q_start": 1,
+     "qualifiers": {
+      "accession": "E9QY26",
+      "alignment_length": 524,
+      "database": "Swiss-Prot Fungi",
+      "e1_candidate": true,
+      "ec": [
+       "1.14.14.154"
+      ],
+      "experimental": true,
+      "experimental_basis": [
+       "Swiss-Prot FUNCTION with ECO:0000269",
+       "Swiss-Prot EC number with ECO:0000269",
+       "Swiss-Prot CATALYTIC ACTIVITY with ECO:0000269"
+      ],
+      "function": "Sterol 14alpha-demethylase, encoded by cyp51A and cyp51B, that plays a critical role in the third module of ergosterol biosynthesis pathway, being ergosterol the major sterol component in fungal membranes that participates in a variety of functions (PubMed:18191972, PubMed:26269599, PubMed:26459890, PubMed:29439966, PubMed:9184358). The third module or late pathway involves the ergosterol synthesis itself through consecutive reactions that mainly occur in the endoplasmic reticulum (ER) membrane (By similarity). In filamentous fungi, during the initial step of this module, lanosterol (lanosta-8,24-dien-3beta-ol) can be metabolized to eburicol (PubMed:18191972, PubMed:26459890, PubMed:29439966). Sterol 14alpha- demethylase catalyzes the three-step oxidative removal of the 14alpha- methyl group (C-32) of both these sterols in the form of formate, and converts eburicol and lanosterol to 14-demethyleburicol (4,4,24- trimethylergosta-8,14,24(28)-trienol) and 4,4-dimethyl-5alpha-cholesta- 8,14,24-trien-3beta-ol, respectively, which are further metabolized by other enzymes in the pathway to ergosterol (PubMed:18191972, PubMed:26269599, PubMed:26459890, PubMed:28461309, PubMed:29439966). Can also use substrates not intrinsic to fungi, such as 24,25- dihydrolanosterol (DHL), producing 4,4'-dimethyl-8,14-cholestadien-3- beta-ol, but at lower rates than the endogenous substrates (By similarity).. As a target of azole drugs, plays a crucial role in azole susceptibility..",
+      "level_note": "E1 is a candidate until reconciliation (T279: class consistency, the P450 identity of P1) and integrity (T277) confirm it (spec \u00a75)",
+      "level_rule": "E1 candidate: an experimental reference at identity >= 0.5 and query and target coverage >= 0.8; E3: identity >= 0.3; E4: below it",
+      "mibig_accession": null,
+      "mibig_category": [],
+      "mite_accession": null,
+      "mite_reaction": [],
+      "name": "Sterol 14-alpha demethylase cyp51B",
+      "organism": "Aspergillus fumigatus (strain ATCC MYA-4609 / CBS 101355 / FGSC A1100 / Af293) (Neosartorya fumigata)",
+      "q_length": 524,
+      "rank": 1,
+      "reference_id": "E9QY26",
+      "release": "2026_03",
+      "s_end": 524,
+      "s_length": 524,
+      "s_start": 1,
+      "source_details": {
+       "entry_name": "CP51B_ASPFU",
+       "entry_version": "89",
+       "experimental_pubmed": [
+        "9184358",
+        "12543662",
+        "18191972",
+        "26269599",
+        "26459890",
+        "28461309",
+        "29439966",
+        "29894182"
+       ],
+       "gene_names": [
+        "cyp51B"
+       ],
+       "secondary_accessions": [],
+       "sequence_version": "1"
+      },
+      "taxon_id": "330879",
+      "taxon_is_fungal": true
+     },
+     "score": 1059.0,
+     "score_kind": "bitscore",
+     "t_coverage": 1.0,
+     "tool": "DIAMOND",
+     "tool_version": "2.2.8"
+    },
+    {
+     "db_name": "swissprot_fungi",
+     "db_version": "2026_03",
+     "evalue": 0.0,
+     "evidence_class": "sequence_similarity",
+     "feature_id": "swissprot_fungi:B8NFL5",
+     "feature_label": "Sterol 14-alpha demethylase (Aspergillus flavus (strain ATCC 200026 / FGSC A1120 / IAM 13836 / NRRL 3357 / JCM 12722 / SRRC 167))",
+     "feature_type": "ref_hit",
+     "identity": 0.845,
+     "level_hint": "E1",
+     "method": "upstream:diamond@2.2.8",
+     "q_coverage": 1.0,
+     "q_end": 524,
+     "q_start": 1,
+     "qualifiers": {
+      "accession": "B8NFL5",
+      "alignment_length": 524,
+      "database": "Swiss-Prot Fungi",
+      "e1_candidate": true,
+      "ec": [
+       "1.14.14.154"
+      ],
+      "experimental": true,
+      "experimental_basis": [
+       "Swiss-Prot FUNCTION with ECO:0000269"
+      ],
+      "function": "Sterol 14alpha-demethylase, encoded by cyp51A, cyp51B and cyp51C, that plays a critical role in the third module of ergosterol biosynthesis pathway, being ergosterol the major sterol component in fungal membranes that participates in a variety of functions (By similarity). The third module or late pathway involves the ergosterol synthesis itself through consecutive reactions that mainly occur in the endoplasmic reticulum (ER) membrane (By similarity). In filamentous fungi, during the initial step of this module, lanosterol (lanosta- 8,24-dien-3beta-ol) can be metabolized to eburicol (By similarity). Sterol 14alpha-demethylase catalyzes the three-step oxidative removal of the 14alpha-methyl group (C-32) of both these sterols in the form of formate, and converts eburicol and lanosterol to 14-demethyleburicol (4,4,24-trimethylergosta-8,14,24(28)-trienol) and 4,4-dimethyl-5alpha- cholesta-8,14,24-trien-3beta-ol, respectively, which are further metabolized by other enzymes in the pathway to ergosterol (By similarity). Can also use substrates not intrinsic to fungi, such as 24,25-dihydrolanosterol (DHL), producing 4,4'-dimethyl-8,14- cholestadien-3-beta-ol, but at lower rates than the endogenous substrates (By similarity).. As a target of azole drugs, plays a crucial role in azole susceptibility (PubMed:18775650, PubMed:29311090)..",
+      "level_note": "E1 is a candidate until reconciliation (T279: class consistency, the P450 identity of P1) and integrity (T277) confirm it (spec \u00a75)",
+      "level_rule": "E1 candidate: an experimental reference at identity >= 0.5 and query and target coverage >= 0.8; E3: identity >= 0.3; E4: below it",
+      "mibig_accession": null,
+      "mibig_category": [],
+      "mite_accession": null,
+      "mite_reaction": [],
+      "name": "Sterol 14-alpha demethylase",
+      "organism": "Aspergillus flavus (strain ATCC 200026 / FGSC A1120 / IAM 13836 / NRRL 3357 / JCM 12722 / SRRC 167)",
+      "q_length": 524,
+      "rank": 2,
+      "reference_id": "B8NFL5",
+      "release": "2026_03",
+      "s_end": 524,
+      "s_length": 524,
+      "s_start": 1,
+      "source_details": {
+       "entry_name": "CP51B_ASPFN",
+       "entry_version": "92",
+       "experimental_pubmed": [
+        "18775650",
+        "29311090"
+       ],
+       "gene_names": [
+        "cyp51B"
+       ],
+       "secondary_accessions": [
+        "A0A7U2MLX3"
+       ],
+       "sequence_version": "3"
+      },
+      "taxon_id": "332952",
+      "taxon_is_fungal": true
+     },
+     "score": 917.0,
+     "score_kind": "bitscore",
+     "t_coverage": 1.0,
+     "tool": "DIAMOND",
+     "tool_version": "2.2.8"
+    },
+    {
+     "db_name": "funbgcs",
+     "db_version": "2026-10-02+654b43f",
+     "evalue": 4.41e-224,
+     "evidence_class": "sequence_similarity",
+     "feature_id": "funbgcs:PROT004085",
+     "feature_label": "cytochrome P450 monooxygenase (CYP51) Rstn2 (Aspergillus nomiae NRRL 13137)",
+     "feature_type": "ref_hit",
+     "identity": 0.607,
+     "level_hint": "E3",
+     "method": "upstream:diamond@2.2.8",
+     "q_coverage": 0.952,
+     "q_end": 518,
+     "q_start": 20,
+     "qualifiers": {
+      "accession": "PROT004085",
+      "alignment_length": 507,
+      "database": "FunBGCs",
+      "e1_candidate": false,
+      "ec": [],
+      "experimental": false,
+      "experimental_basis": [],
+      "function": null,
+      "level_note": "E1 is a candidate until reconciliation (T279: class consistency, the P450 identity of P1) and integrity (T277) confirm it (spec \u00a75)",
+      "level_rule": "E1 candidate: an experimental reference at identity >= 0.5 and query and target coverage >= 0.8; E3: identity >= 0.3; E4: below it",
+      "mibig_accession": null,
+      "mibig_category": [],
+      "mite_accession": null,
+      "mite_reaction": [],
+      "name": "cytochrome P450 monooxygenase (CYP51) Rstn2",
+      "organism": "Aspergillus nomiae NRRL 13137",
+      "q_length": 524,
+      "rank": 1,
+      "reference_id": "PROT004085",
+      "release": "2026-10-02+654b43f",
+      "s_end": 508,
+      "s_length": 513,
+      "s_start": 2,
+      "source_details": {
+       "experimental_note": "FunBGCs records the BGC's metabolite and a curated protein name, no per-protein evidence",
+       "funbgcs_entry": "FBGC00529",
+       "metabolite": "restricticin"
+      },
+      "taxon_id": null,
+      "taxon_is_fungal": true
+     },
+     "score": 626.0,
+     "score_kind": "bitscore",
+     "t_coverage": 0.988,
+     "tool": "DIAMOND",
+     "tool_version": "2.2.8"
+    },
+    {
+     "db_name": "funbgcs",
+     "db_version": "2026-10-02+654b43f",
+     "evalue": 1.07e-19,
+     "evidence_class": "sequence_similarity",
+     "feature_id": "funbgcs:PROT000206",
+     "feature_label": "cytochrome P450 monooxygenase PyvB (Aspergillus violaceofuscus CBS 115571)",
+     "feature_type": "ref_hit",
+     "identity": 0.245,
+     "level_hint": "E4",
+     "method": "upstream:diamond@2.2.8",
+     "q_coverage": 0.884,
+     "q_end": 514,
+     "q_start": 52,
+     "qualifiers": {
+      "accession": "PROT000206",
+      "alignment_length": 477,
+      "database": "FunBGCs",
+      "e1_candidate": false,
+      "ec": [],
+      "experimental": false,
+      "experimental_basis": [],
+      "function": null,
+      "level_note": "E1 is a candidate until reconciliation (T279: class consistency, the P450 identity of P1) and integrity (T277) confirm it (spec \u00a75)",
+      "level_rule": "E1 candidate: an experimental reference at identity >= 0.5 and query and target coverage >= 0.8; E3: identity >= 0.3; E4: below it",
+      "mibig_accession": null,
+      "mibig_category": [],
+      "mite_accession": null,
+      "mite_reaction": [],
+      "name": "cytochrome P450 monooxygenase PyvB",
+      "organism": "Aspergillus violaceofuscus CBS 115571",
+      "q_length": 524,
+      "rank": 2,
+      "reference_id": "PROT000206",
+      "release": "2026-10-02+654b43f",
+      "s_end": 474,
+      "s_length": 487,
+      "s_start": 45,
+      "source_details": {
+       "experimental_note": "FunBGCs records the BGC's metabolite and a curated protein name, no per-protein evidence",
+       "funbgcs_entry": "FBGC00024",
+       "metabolite": "pyranoviolin A"
+      },
+      "taxon_id": null,
+      "taxon_is_fungal": true
+     },
+     "score": 90.5,
+     "score_kind": "bitscore",
+     "t_coverage": 0.883,
+     "tool": "DIAMOND",
+     "tool_version": "2.2.8"
+    }
+   ],
+   "Q4WK25": [
+    {
+     "db_name": "mibig",
+     "db_version": "4.0",
+     "evalue": 7.63e-22,
+     "evidence_class": "sequence_similarity",
+     "feature_id": "mibig:BGC0001911:BAR97462.1",
+     "feature_label": "cytochrome P450 (Streptomyces anulatus)",
+     "feature_type": "ref_hit",
+     "identity": 0.238,
+     "level_hint": "E4",
+     "method": "upstream:diamond@2.2.8",
+     "q_coverage": 0.841,
+     "q_end": 506,
+     "q_start": 69,
+     "qualifiers": {
+      "accession": "BAR97462.1",
+      "alignment_length": 442,
+      "database": "MIBiG",
+      "e1_candidate": false,
+      "ec": [],
+      "experimental": false,
+      "experimental_basis": [],
+      "function": null,
+      "level_note": "E1 is a candidate until reconciliation (T279: class consistency, the P450 identity of P1) and integrity (T277) confirm it (spec \u00a75)",
+      "level_rule": "E1 candidate: an experimental reference at identity >= 0.5 and query and target coverage >= 0.8; E3: identity >= 0.3; E4: below it",
+      "mibig_accession": "BGC0001911",
+      "mibig_category": [],
+      "mite_accession": null,
+      "mite_reaction": [],
+      "name": "cytochrome P450",
+      "organism": "Streptomyces anulatus",
+      "q_length": 521,
+      "rank": 1,
+      "reference_id": "BGC0001911:BAR97462.1",
+      "release": "4.0",
+      "s_end": 420,
+      "s_length": 452,
+      "s_start": 14,
+      "source_details": {
+       "compounds": [
+        "raimonol"
+       ],
+       "function_recorded_without_evidence": false,
+       "gene_id": "BAR97462.1",
+       "gene_name": null,
+       "mibig_entry_version": "3"
+      },
+      "taxon_id": "1892",
+      "taxon_is_fungal": false
+     },
+     "score": 99.0,
+     "score_kind": "bitscore",
+     "t_coverage": 0.9,
+     "tool": "DIAMOND",
+     "tool_version": "2.2.8"
+    },
+    {
+     "db_name": "mibig",
+     "db_version": "4.0",
+     "evalue": 6.09e-18,
+     "evidence_class": "sequence_similarity",
+     "feature_id": "mibig:BGC0002402:KNA14400.1",
+     "feature_label": "hypothetical protein (Spinacia oleracea)",
+     "feature_type": "ref_hit",
+     "identity": 0.245,
+     "level_hint": "E4",
+     "method": "upstream:diamond@2.2.8",
+     "q_coverage": 0.679,
+     "q_end": 501,
+     "q_start": 148,
+     "qualifiers": {
+      "accession": "KNA14400.1",
+      "alignment_length": 363,
+      "database": "MIBiG",
+      "e1_candidate": false,
+      "ec": [],
+      "experimental": false,
+      "experimental_basis": [],
+      "function": null,
+      "level_note": "E1 is a candidate until reconciliation (T279: class consistency, the P450 identity of P1) and integrity (T277) confirm it (spec \u00a75)",
+      "level_rule": "E1 candidate: an experimental reference at identity >= 0.5 and query and target coverage >= 0.8; E3: identity >= 0.3; E4: below it",
+      "mibig_accession": "BGC0002402",
+      "mibig_category": [],
+      "mite_accession": null,
+      "mite_reaction": [],
+      "name": "hypothetical protein",
+      "organism": "Spinacia oleracea",
+      "q_length": 521,
+      "rank": 2,
+      "reference_id": "BGC0002402:KNA14400.1",
+      "release": "4.0",
+      "s_end": 412,
+      "s_length": 445,
+      "s_start": 89,
+      "source_details": {
+       "compounds": [
+        "Yossoside I",
+        "Yossoside II",
+        "Yossoside III",
+        "Yossoside IV",
+        "Yossoside V"
+       ],
+       "function_recorded_without_evidence": false,
+       "gene_id": "SOVF_107660",
+       "gene_name": null,
+       "mibig_entry_version": "2"
+      },
+      "taxon_id": "3562",
+      "taxon_is_fungal": false
+     },
+     "score": 87.0,
+     "score_kind": "bitscore",
+     "t_coverage": 0.728,
+     "tool": "DIAMOND",
+     "tool_version": "2.2.8"
+    },
+    {
+     "db_name": "mite",
+     "db_version": "1.32",
+     "evalue": 4.14e-17,
+     "evidence_class": "sequence_similarity",
+     "feature_id": "mite:MITE0000108",
+     "feature_label": "CldC (Streptomyces cyslabdanicus)",
+     "feature_type": "ref_hit",
+     "identity": 0.215,
+     "level_hint": "E4",
+     "method": "upstream:diamond@2.2.8",
+     "q_coverage": 0.797,
+     "q_end": 483,
+     "q_start": 69,
+     "qualifiers": {
+      "accession": "A0A0H5B5M5",
+      "alignment_length": 419,
+      "database": "MITE",
+      "e1_candidate": false,
+      "ec": [],
+      "experimental": true,
+      "experimental_basis": [
+       "MITE reaction evidence: Heterologous expression",
+       "MITE reaction evidence: Knock-out studies"
+      ],
+      "function": "Cytochrome P450",
+      "level_note": "E1 is a candidate until reconciliation (T279: class consistency, the P450 identity of P1) and integrity (T277) confirm it (spec \u00a75)",
+      "level_rule": "E1 candidate: an experimental reference at identity >= 0.5 and query and target coverage >= 0.8; E3: identity >= 0.3; E4: below it",
+      "mibig_accession": "BGC0001910",
+      "mibig_category": [],
+      "mite_accession": "MITE0000108",
+      "mite_reaction": [
+       {
+        "description": null,
+        "evidence": [
+         "Heterologous expression",
+         "Knock-out studies"
+        ],
+        "tailoring": [
+         "Oxidation"
+        ]
+       }
+      ],
+      "name": "CldC",
+      "organism": "Streptomyces cyslabdanicus",
+      "q_length": 521,
+      "rank": 1,
+      "reference_id": "MITE0000108",
+      "release": "1.32",
+      "s_end": 399,
+      "s_length": 454,
+      "s_start": 14,
+      "source_details": {
+       "evidence_codes": [
+        "Heterologous expression",
+        "Knock-out studies"
+       ],
+       "genpept": "BAR97452.1",
+       "references": [
+        "doi:10.1007/s10295-015-1694-6"
+       ],
+       "uniprot": "A0A0H5B5M5"
+      },
+      "taxon_id": null,
+      "taxon_is_fungal": false
+     },
+     "score": 78.2,
+     "score_kind": "bitscore",
+     "t_coverage": 0.85,
+     "tool": "DIAMOND",
+     "tool_version": "2.2.8"
+    },
+    {
+     "db_name": "mite",
+     "db_version": "1.32",
+     "evalue": 1.99e-14,
+     "evidence_class": "sequence_similarity",
+     "feature_id": "mite:MITE0000457",
+     "feature_label": "FogE (Aspergillus ruber (strain CBS 135680))",
+     "feature_type": "ref_hit",
+     "identity": 0.213,
+     "level_hint": "E4",
+     "method": "upstream:diamond@2.2.8",
+     "q_coverage": 0.86,
+     "q_end": 517,
+     "q_start": 70,
+     "qualifiers": {
+      "accession": "A0A017SFB8",
+      "alignment_length": 469,
+      "database": "MITE",
+      "e1_candidate": false,
+      "ec": [],
+      "experimental": true,
+      "experimental_basis": [
+       "MITE reaction evidence: Knock-out studies"
+      ],
+      "function": "Cytochrome P450",
+      "level_note": "E1 is a candidate until reconciliation (T279: class consistency, the P450 identity of P1) and integrity (T277) confirm it (spec \u00a75)",
+      "level_rule": "E1 candidate: an experimental reference at identity >= 0.5 and query and target coverage >= 0.8; E3: identity >= 0.3; E4: below it",
+      "mibig_accession": "BGC0002234",
+      "mibig_category": [],
+      "mite_accession": "MITE0000457",
+      "mite_reaction": [
+       {
+        "description": "aromatic hydroxylation of flavoglaucin biosynthetic intermediate",
+        "evidence": [
+         "Knock-out studies"
+        ],
+        "tailoring": [
+         "Hydroxylation"
+        ]
+       }
+      ],
+      "name": "FogE",
+      "organism": "Aspergillus ruber (strain CBS 135680)",
+      "q_length": 521,
+      "rank": 2,
+      "reference_id": "MITE0000457",
+      "release": "1.32",
+      "s_end": 476,
+      "s_length": 538,
+      "s_start": 37,
+      "source_details": {
+       "evidence_codes": [
+        "Knock-out studies"
+       ],
+       "genpept": "EYE95339.1",
+       "references": [
+        "doi:10.1021/acs.orglett.0c00440"
+       ],
+       "uniprot": "A0A017SFB8"
+      },
+      "taxon_id": null,
+      "taxon_is_fungal": true
+     },
+     "score": 70.1,
+     "score_kind": "bitscore",
+     "t_coverage": 0.818,
+     "tool": "DIAMOND",
+     "tool_version": "2.2.8"
+    },
+    {
+     "db_name": "swissprot_fungi",
+     "db_version": "2026_03",
+     "evalue": 0.0,
+     "evidence_class": "sequence_similarity",
+     "feature_id": "swissprot_fungi:Q4WK25",
+     "feature_label": "C-22 sterol desaturase erg5 (Aspergillus fumigatus (strain ATCC MYA-4609 / CBS 101355 / FGSC A1100 / Af293) (Neosartorya fumigata))",
+     "feature_type": "ref_hit",
+     "identity": 1.0,
+     "level_hint": "E3",
+     "method": "upstream:diamond@2.2.8",
+     "q_coverage": 1.0,
+     "q_end": 521,
+     "q_start": 1,
+     "qualifiers": {
+      "accession": "Q4WK25",
+      "alignment_length": 521,
+      "database": "Swiss-Prot Fungi",
+      "e1_candidate": false,
+      "ec": [
+       "1.14.19.41"
+      ],
+      "experimental": false,
+      "experimental_basis": [],
+      "function": "C-22 sterol desaturase; part of the third module of ergosterol biosynthesis pathway that includes the late steps of the pathway (Probable) (PubMed:16110826). Erg5 converts 5-dehydroepisterol into ergosta-5,7,22,24(28)-tetraen-3beta-ol by forming the C-22(23) double bond in the sterol side chain (By similarity). The third module or late pathway involves the ergosterol synthesis itself through consecutive reactions that mainly occur in the endoplasmic reticulum (ER) membrane. Firstly, the squalene synthase erg9 catalyzes the condensation of 2 farnesyl pyrophosphate moieties to form squalene, which is the precursor of all steroids. Squalene synthase is crucial for balancing the incorporation of farnesyl diphosphate (FPP) into sterol and nonsterol isoprene synthesis. Secondly, squalene is converted into lanosterol by the consecutive action of the squalene epoxidase erg1 and the lanosterol synthase erg7. Then, the delta(24)- sterol C-methyltransferase erg6 methylates lanosterol at C-24 to produce eburicol. Eburicol is the substrate of the sterol 14-alpha demethylase encoded by cyp51A and cyp51B, to yield 4,4,24-trimethyl ergosta-8,14,24(28)-trienol. The C-14 reductase erg24 then reduces the C14=C15 double bond which leads to 4,4-dimethylfecosterol. A sequence of further demethylations at C-4, involving the C-4 demethylation complex containing the C-4 methylsterol oxidases erg25A or erg25B, the sterol-4-alpha-carboxylate 3-dehydrogenase erg26 and the 3-keto-steroid reductase erg27, leads to the production of fecosterol via 4- methylfecosterol. The C-8 sterol isomerase erg2 then catalyzes the reaction which results in unsaturation at C-7 in the B ring of sterols and thus converts fecosterol to episterol. The sterol-C5-desaturase erg3B then catalyzes the introduction of a C-5 double bond in the B ring to produce 5-dehydroepisterol. The 2 other sterol-C5-desaturases, erg3A and erg3C, seem to be less important in ergosterol biosynthesis. The C-22 sterol desaturase erg5 further converts 5-dehydroepisterol into ergosta-5,7,22,24(28)-tetraen-3beta-ol by forming the C-22(23) double bond in the sterol side chain. Finally, ergosta-5,7,22,24(28)- tetraen-3beta-ol is substrate of the C-24(28) sterol reductases erg4A and erg4B to produce ergosterol. Possible alternative sterol biosynthetic pathways might exist from fecosterol to ergosterol, depending on the activities of the erg3 isoforms (Probable) (PubMed:16110826, PubMed:18191972)..",
+      "level_note": "E1 is a candidate until reconciliation (T279: class consistency, the P450 identity of P1) and integrity (T277) confirm it (spec \u00a75)",
+      "level_rule": "E1 candidate: an experimental reference at identity >= 0.5 and query and target coverage >= 0.8; E3: identity >= 0.3; E4: below it",
+      "mibig_accession": null,
+      "mibig_category": [],
+      "mite_accession": null,
+      "mite_reaction": [],
+      "name": "C-22 sterol desaturase erg5",
+      "organism": "Aspergillus fumigatus (strain ATCC MYA-4609 / CBS 101355 / FGSC A1100 / Af293) (Neosartorya fumigata)",
+      "q_length": 521,
+      "rank": 1,
+      "reference_id": "Q4WK25",
+      "release": "2026_03",
+      "s_end": 521,
+      "s_length": 521,
+      "s_start": 1,
+      "source_details": {
+       "entry_name": "ERG5_ASPFU",
+       "entry_version": "121",
+       "experimental_pubmed": [],
+       "gene_names": [
+        "erg5"
+       ],
+       "secondary_accessions": [],
+       "sequence_version": "1"
+      },
+      "taxon_id": "330879",
+      "taxon_is_fungal": true
+     },
+     "score": 1062.0,
+     "score_kind": "bitscore",
+     "t_coverage": 1.0,
+     "tool": "DIAMOND",
+     "tool_version": "2.2.8"
+    },
+    {
+     "db_name": "swissprot_fungi",
+     "db_version": "2026_03",
+     "evalue": 8.73e-246,
+     "evidence_class": "sequence_similarity",
+     "feature_id": "swissprot_fungi:I1RE80",
+     "feature_label": "C-22 sterol desaturase ERG5A (Gibberella zeae (strain ATCC MYA-4620 / CBS 123657 / FGSC 9075 / NRRL 31084 / PH-1) (Wheat head blight fungus) (Fusarium graminearum))",
+     "feature_type": "ref_hit",
+     "identity": 0.656,
+     "level_hint": "E3",
+     "method": "upstream:diamond@2.2.8",
+     "q_coverage": 0.973,
+     "q_end": 519,
+     "q_start": 13,
+     "qualifiers": {
+      "accession": "I1RE80",
+      "alignment_length": 508,
+      "database": "Swiss-Prot Fungi",
+      "e1_candidate": false,
+      "ec": [
+       "1.14.19.41"
+      ],
+      "experimental": false,
+      "experimental_basis": [],
+      "function": "C-22 sterol desaturase; part of the third module of ergosterol biosynthesis pathway that includes the late steps of the pathway (By similarity). ERG5A and ERG5B convert 5-dehydroepisterol into ergosta-5,7,22,24(28)-tetraen-3beta-ol by forming the C-22(23) double bond in the sterol side chain (By similarity). The third module or late pathway involves the ergosterol synthesis itself through consecutive reactions that mainly occur in the endoplasmic reticulum (ER) membrane. Firstly, the squalene synthase ERG9 catalyzes the condensation of 2 farnesyl pyrophosphate moieties to form squalene, which is the precursor of all steroids. Squalene synthase is crucial for balancing the incorporation of farnesyl diphosphate (FPP) into sterol and nonsterol isoprene synthesis. Secondly, squalene is converted into lanosterol by the consecutive action of the squalene epoxidase ERG1 and the lanosterol synthase ERG7. Then, the delta(24)- sterol C-methyltransferase ERG6 methylates lanosterol at C-24 to produce eburicol. Eburicol is the substrate of the sterol 14-alpha demethylase encoded by CYP51A, CYP51B and CYP51C, to yield 4,4,24- trimethyl ergosta-8,14,24(28)-trienol. CYP51B encodes the enzyme primarily responsible for sterol 14-alpha-demethylation, and plays an essential role in ascospore formation. CYP51A encodes an additional sterol 14-alpha-demethylase, induced on ergosterol depletion and responsible for the intrinsic variation in azole sensitivity. The third CYP51 isoform, CYP51C, does not encode a sterol 14-alpha-demethylase, but is required for full virulence on host wheat ears. The C-14 reductase ERG24 then reduces the C14=C15 double bond which leads to 4,4-dimethylfecosterol. A sequence of further demethylations at C-4, involving the C-4 demethylation complex containing the C-4 methylsterol oxidases ERG25, the sterol-4-alpha-carboxylate 3-dehydrogenase ERG26 and the 3-keto-steroid reductase ERG27, leads to the production of fecosterol via 4-methylfecosterol. ERG28 has a role as a scaffold to help anchor ERG25, ERG26 and ERG27 to the endoplasmic reticulum. The C- 8 sterol isomerase ERG2 then catalyzes the reaction which results in unsaturation at C-7 in the B ring of sterols and thus converts fecosterol to episterol. The sterol-C5-desaturases ERG3A and ERG3BB then catalyze the introduction of a C-5 double bond in the B ring to produce 5-dehydroepisterol. The C-22 sterol desaturases ERG5A and ERG5B further convert 5-dehydroepisterol into ergosta-5,7,22,24(28)-tetraen- 3beta-ol by forming the C-22(23) double bond in the sterol side chain. Finally, ergosta-5,7,22,24(28)-tetraen-3beta-ol is substrate of the C- 24(28) sterol reductase ERG4 to produce ergosterol (Probable)..",
+      "level_note": "E1 is a candidate until reconciliation (T279: class consistency, the P450 identity of P1) and integrity (T277) confirm it (spec \u00a75)",
+      "level_rule": "E1 candidate: an experimental reference at identity >= 0.5 and query and target coverage >= 0.8; E3: identity >= 0.3; E4: below it",
+      "mibig_accession": null,
+      "mibig_category": [],
+      "mite_accession": null,
+      "mite_reaction": [],
+      "name": "C-22 sterol desaturase ERG5A",
+      "organism": "Gibberella zeae (strain ATCC MYA-4620 / CBS 123657 / FGSC 9075 / NRRL 31084 / PH-1) (Wheat head blight fungus) (Fusarium graminearum)",
+      "q_length": 521,
+      "rank": 2,
+      "reference_id": "I1RE80",
+      "release": "2026_03",
+      "s_end": 523,
+      "s_length": 536,
+      "s_start": 21,
+      "source_details": {
+       "entry_name": "ERG5A_GIBZE",
+       "entry_version": "74",
+       "experimental_pubmed": [],
+       "gene_names": [
+        "ERG5A"
+       ],
+       "secondary_accessions": [],
+       "sequence_version": "1"
+      },
+      "taxon_id": "229533",
+      "taxon_is_fungal": true
+     },
+     "score": 684.0,
+     "score_kind": "bitscore",
+     "t_coverage": 0.938,
+     "tool": "DIAMOND",
+     "tool_version": "2.2.8"
+    },
+    {
+     "db_name": "funbgcs",
+     "db_version": "2026-10-02+654b43f",
+     "evalue": 9.23e-200,
+     "evidence_class": "sequence_similarity",
+     "feature_id": "funbgcs:PROT003520",
+     "feature_label": "cytochrome P450 monooxygenase OblE (Emericella variecolor GF10)",
+     "feature_type": "ref_hit",
+     "identity": 0.556,
+     "level_hint": "E3",
+     "method": "upstream:diamond@2.2.8",
+     "q_coverage": 0.925,
+     "q_end": 519,
+     "q_start": 38,
+     "qualifiers": {
+      "accession": "PROT003520",
+      "alignment_length": 484,
+      "database": "FunBGCs",
+      "e1_candidate": false,
+      "ec": [],
+      "experimental": false,
+      "experimental_basis": [],
+      "function": null,
+      "level_note": "E1 is a candidate until reconciliation (T279: class consistency, the P450 identity of P1) and integrity (T277) confirm it (spec \u00a75)",
+      "level_rule": "E1 candidate: an experimental reference at identity >= 0.5 and query and target coverage >= 0.8; E3: identity >= 0.3; E4: below it",
+      "mibig_accession": null,
+      "mibig_category": [],
+      "mite_accession": null,
+      "mite_reaction": [],
+      "name": "cytochrome P450 monooxygenase OblE",
+      "organism": "Emericella variecolor GF10",
+      "q_length": 521,
+      "rank": 1,
+      "reference_id": "PROT003520",
+      "release": "2026-10-02+654b43f",
+      "s_end": 519,
+      "s_length": 529,
+      "s_start": 38,
+      "source_details": {
+       "experimental_note": "FunBGCs records the BGC's metabolite and a curated protein name, no per-protein evidence",
+       "funbgcs_entry": "FBGC00413",
+       "metabolite": "ophiobolin K"
+      },
+      "taxon_id": null,
+      "taxon_is_fungal": true
+     },
+     "score": 565.0,
+     "score_kind": "bitscore",
+     "t_coverage": 0.911,
+     "tool": "DIAMOND",
+     "tool_version": "2.2.8"
+    },
+    {
+     "db_name": "funbgcs",
+     "db_version": "2026-10-02+654b43f",
+     "evalue": 3.42e-15,
+     "evidence_class": "sequence_similarity",
+     "feature_id": "funbgcs:PROT005962",
+     "feature_label": "cytochrome P450 monooxygenase GihirM (Gloeostereum incarnatum CCMJ2665)",
+     "feature_type": "ref_hit",
+     "identity": 0.251,
+     "level_hint": "E4",
+     "method": "upstream:diamond@2.2.8",
+     "q_coverage": 0.795,
+     "q_end": 483,
+     "q_start": 70,
+     "qualifiers": {
+      "accession": "PROT005962",
+      "alignment_length": 446,
+      "database": "FunBGCs",
+      "e1_candidate": false,
+      "ec": [],
+      "experimental": false,
+      "experimental_basis": [],
+      "function": null,
+      "level_note": "E1 is a candidate until reconciliation (T279: class consistency, the P450 identity of P1) and integrity (T277) confirm it (spec \u00a75)",
+      "level_rule": "E1 candidate: an experimental reference at identity >= 0.5 and query and target coverage >= 0.8; E3: identity >= 0.3; E4: below it",
+      "mibig_accession": null,
+      "mibig_category": [],
+      "mite_accession": null,
+      "mite_reaction": [],
+      "name": "cytochrome P450 monooxygenase GihirM",
+      "organism": "Gloeostereum incarnatum CCMJ2665",
+      "q_length": 521,
+      "rank": 2,
+      "reference_id": "PROT005962",
+      "release": "2026-10-02+654b43f",
+      "s_end": 452,
+      "s_length": 526,
+      "s_start": 54,
+      "source_details": {
+       "experimental_note": "FunBGCs records the BGC's metabolite and a curated protein name, no per-protein evidence",
+       "funbgcs_entry": "FBGC00851",
+       "metabolite": "hirsutene derivative"
+      },
+      "taxon_id": null,
+      "taxon_is_fungal": true
+     },
+     "score": 76.6,
+     "score_kind": "bitscore",
+     "t_coverage": 0.759,
+     "tool": "DIAMOND",
+     "tool_version": "2.2.8"
+    }
+   ],
+   "Q4WNT5": [
+    {
+     "db_name": "mibig",
+     "db_version": "4.0",
+     "evalue": 2.83e-127,
+     "evidence_class": "sequence_similarity",
+     "feature_id": "mibig:BGC0002272:EAU29299.1",
+     "feature_label": "cytochrome P450 51 (Aspergillus terreus NIH2624)",
+     "feature_type": "ref_hit",
+     "identity": 0.435,
+     "level_hint": "E3",
+     "method": "upstream:diamond@2.2.8",
+     "q_coverage": 0.955,
+     "q_end": 509,
+     "q_start": 18,
+     "qualifiers": {
+      "accession": "EAU29299.1",
+      "alignment_length": 492,
+      "database": "MIBiG",
+      "e1_candidate": false,
+      "ec": [],
+      "experimental": false,
+      "experimental_basis": [],
+      "function": null,
+      "level_note": "E1 is a candidate until reconciliation (T279: class consistency, the P450 identity of P1) and integrity (T277) confirm it (spec \u00a75)",
+      "level_rule": "E1 candidate: an experimental reference at identity >= 0.5 and query and target coverage >= 0.8; E3: identity >= 0.3; E4: below it",
+      "mibig_accession": "BGC0002272",
+      "mibig_category": [],
+      "mite_accession": null,
+      "mite_reaction": [],
+      "name": "cytochrome P450 51",
+      "organism": "Aspergillus terreus NIH2624",
+      "q_length": 515,
+      "rank": 1,
+      "reference_id": "BGC0002272:EAU29299.1",
+      "release": "4.0",
+      "s_end": 411,
+      "s_length": 417,
+      "s_start": 35,
+      "source_details": {
+       "compounds": [
+        "asterrelenin",
+        "epi-aszonalenin A"
+       ],
+       "function_recorded_without_evidence": false,
+       "gene_id": "ATEG_10302",
+       "gene_name": null,
+       "mibig_entry_version": "2"
+      },
+      "taxon_id": "341663",
+      "taxon_is_fungal": true
+     },
+     "score": 378.0,
+     "score_kind": "bitscore",
+     "t_coverage": 0.904,
+     "tool": "DIAMOND",
+     "tool_version": "2.2.8"
+    },
+    {
+     "db_name": "mibig",
+     "db_version": "4.0",
+     "evalue": 7.83e-63,
+     "evidence_class": "sequence_similarity",
+     "feature_id": "mibig:BGC0002449:QIJ55910.1",
+     "feature_label": "lanosterol 14-alpha demethylase (uncultured bacterium)",
+     "feature_type": "ref_hit",
+     "identity": 0.286,
+     "level_hint": "E4",
+     "method": "upstream:diamond@2.2.8",
+     "q_coverage": 0.924,
+     "q_end": 509,
+     "q_start": 34,
+     "qualifiers": {
+      "accession": "QIJ55910.1",
+      "alignment_length": 476,
+      "database": "MIBiG",
+      "e1_candidate": false,
+      "ec": [],
+      "experimental": false,
+      "experimental_basis": [],
+      "function": null,
+      "level_note": "E1 is a candidate until reconciliation (T279: class consistency, the P450 identity of P1) and integrity (T277) confirm it (spec \u00a75)",
+      "level_rule": "E1 candidate: an experimental reference at identity >= 0.5 and query and target coverage >= 0.8; E3: identity >= 0.3; E4: below it",
+      "mibig_accession": "BGC0002449",
+      "mibig_category": [],
+      "mite_accession": null,
+      "mite_reaction": [],
+      "name": "lanosterol 14-alpha demethylase",
+      "organism": "uncultured bacterium",
+      "q_length": 515,
+      "rank": 2,
+      "reference_id": "BGC0002449:QIJ55910.1",
+      "release": "4.0",
+      "s_end": 455,
+      "s_length": 462,
+      "s_start": 15,
+      "source_details": {
+       "compounds": [
+        "sarasinoside"
+       ],
+       "function_recorded_without_evidence": false,
+       "gene_id": "msb_00008",
+       "gene_name": null,
+       "mibig_entry_version": "2"
+      },
+      "taxon_id": "77133",
+      "taxon_is_fungal": false
+     },
+     "score": 213.0,
+     "score_kind": "bitscore",
+     "t_coverage": 0.955,
+     "tool": "DIAMOND",
+     "tool_version": "2.2.8"
+    },
+    {
+     "db_name": "mite",
+     "db_version": "1.32",
+     "evalue": 4.94e-28,
+     "evidence_class": "sequence_similarity",
+     "feature_id": "mite:MITE0000332",
+     "feature_label": "AriF (Amycolatopsis arida)",
+     "feature_type": "ref_hit",
+     "identity": 0.258,
+     "level_hint": "E4",
+     "method": "upstream:diamond@2.2.8",
+     "q_coverage": 0.885,
+     "q_end": 499,
+     "q_start": 44,
+     "qualifiers": {
+      "accession": "A0A1I5P2L5",
+      "alignment_length": 465,
+      "database": "MITE",
+      "e1_candidate": false,
+      "ec": [],
+      "experimental": true,
+      "experimental_basis": [
+       "MITE reaction evidence: Heterologous expression",
+       "MITE reaction evidence: In vitro assay",
+       "MITE reaction evidence: Knock-out studies"
+      ],
+      "function": "Cytochrome P450",
+      "level_note": "E1 is a candidate until reconciliation (T279: class consistency, the P450 identity of P1) and integrity (T277) confirm it (spec \u00a75)",
+      "level_rule": "E1 candidate: an experimental reference at identity >= 0.5 and query and target coverage >= 0.8; E3: identity >= 0.3; E4: below it",
+      "mibig_accession": null,
+      "mibig_category": [],
+      "mite_accession": "MITE0000332",
+      "mite_reaction": [
+       {
+        "description": "Formation of tricyclic terpene skeleton by intramolecular cyclization.",
+        "evidence": [
+         "Heterologous expression",
+         "In vitro assay",
+         "Knock-out studies"
+        ],
+        "tailoring": [
+         "Cyclization"
+        ]
+       }
+      ],
+      "name": "AriF",
+      "organism": "Amycolatopsis arida",
+      "q_length": 515,
+      "rank": 1,
+      "reference_id": "MITE0000332",
+      "release": "1.32",
+      "s_end": 448,
+      "s_length": 456,
+      "s_start": 24,
+      "source_details": {
+       "evidence_codes": [
+        "Heterologous expression",
+        "In vitro assay",
+        "Knock-out studies"
+       ],
+       "genpept": "SFP28100.1",
+       "references": [
+        "doi:10.1002/anie.202312490"
+       ],
+       "uniprot": "A0A1I5P2L5"
+      },
+      "taxon_id": null,
+      "taxon_is_fungal": false
+     },
+     "score": 111.0,
+     "score_kind": "bitscore",
+     "t_coverage": 0.932,
+     "tool": "DIAMOND",
+     "tool_version": "2.2.8"
+    },
+    {
+     "db_name": "mite",
+     "db_version": "1.32",
+     "evalue": 2.82e-24,
+     "evidence_class": "sequence_similarity",
+     "feature_id": "mite:MITE0000061",
+     "feature_label": "CotB3 (Streptomyces melanosporofaciens)",
+     "feature_type": "ref_hit",
+     "identity": 0.278,
+     "level_hint": "E4",
+     "method": "upstream:diamond@2.2.8",
+     "q_coverage": 0.604,
+     "q_end": 482,
+     "q_start": 172,
+     "qualifiers": {
+      "accession": "C9K1X6",
+      "alignment_length": 317,
+      "database": "MITE",
+      "e1_candidate": false,
+      "ec": [],
+      "experimental": true,
+      "experimental_basis": [
+       "MITE reaction evidence: Heterologous expression",
+       "MITE reaction evidence: Knock-out studies"
+      ],
+      "function": "Cytochrome P450",
+      "level_note": "E1 is a candidate until reconciliation (T279: class consistency, the P450 identity of P1) and integrity (T277) confirm it (spec \u00a75)",
+      "level_rule": "E1 candidate: an experimental reference at identity >= 0.5 and query and target coverage >= 0.8; E3: identity >= 0.3; E4: below it",
+      "mibig_accession": "BGC0000677",
+      "mibig_category": [],
+      "mite_accession": "MITE0000061",
+      "mite_reaction": [
+       {
+        "description": "Hydroxylation of the substrate pentacycle",
+        "evidence": [
+         "Heterologous expression",
+         "Knock-out studies"
+        ],
+        "tailoring": [
+         "Hydroxylation"
+        ]
+       }
+      ],
+      "name": "CotB3",
+      "organism": "Streptomyces melanosporofaciens",
+      "q_length": 515,
+      "rank": 2,
+      "reference_id": "MITE0000061",
+      "release": "1.32",
+      "s_end": 436,
+      "s_length": 459,
+      "s_start": 149,
+      "source_details": {
+       "evidence_codes": [
+        "Heterologous expression",
+        "Knock-out studies"
+       ],
+       "genpept": "BAI44339.1",
+       "references": [
+        "doi:10.1016/j.chembiol.2009.06.007"
+       ],
+       "uniprot": "C9K1X6"
+      },
+      "taxon_id": null,
+      "taxon_is_fungal": false
+     },
+     "score": 100.0,
+     "score_kind": "bitscore",
+     "t_coverage": 0.627,
+     "tool": "DIAMOND",
+     "tool_version": "2.2.8"
+    },
+    {
+     "db_name": "swissprot_fungi",
+     "db_version": "2026_03",
+     "evalue": 0.0,
+     "evidence_class": "sequence_similarity",
+     "feature_id": "swissprot_fungi:Q4WNT5",
+     "feature_label": "Sterol 14-alpha demethylase cyp51A (Aspergillus fumigatus (strain ATCC MYA-4609 / CBS 101355 / FGSC A1100 / Af293) (Neosartorya fumigata))",
+     "feature_type": "ref_hit",
+     "identity": 1.0,
+     "level_hint": "E1",
+     "method": "upstream:diamond@2.2.8",
+     "q_coverage": 1.0,
+     "q_end": 515,
+     "q_start": 1,
+     "qualifiers": {
+      "accession": "Q4WNT5",
+      "alignment_length": 515,
+      "database": "Swiss-Prot Fungi",
+      "e1_candidate": true,
+      "ec": [
+       "1.14.14.154"
+      ],
+      "experimental": true,
+      "experimental_basis": [
+       "Swiss-Prot FUNCTION with ECO:0000269",
+       "Swiss-Prot EC number with ECO:0000269",
+       "Swiss-Prot CATALYTIC ACTIVITY with ECO:0000269"
+      ],
+      "function": "Sterol 14alpha-demethylase, encoded by cyp51A and cyp51B, that plays a critical role in the third module of ergosterol biosynthesis pathway, being ergosterol the major sterol component in fungal membranes that participates in a variety of functions (PubMed:15215142, PubMed:18191972, PubMed:26459890, PubMed:29439966, PubMed:9184358). The third module or late pathway involves the ergosterol synthesis itself through consecutive reactions that mainly occur in the endoplasmic reticulum (ER) membrane (By similarity). In filamentous fungi, during the initial step of this module, lanosterol (lanosta-8,24-dien-3beta-ol) can be metabolized to eburicol (PubMed:18191972, PubMed:26459890, PubMed:29439966). Sterol 14alpha- demethylase catalyzes the three-step oxidative removal of the 14alpha- methyl group (C-32) of both these sterols in the form of formate, and converts eburicol and lanosterol to 14-demethyleburicol (4,4,24- trimethylergosta-8,14,24(28)-trienol) and 4,4-dimethyl-5alpha-cholesta- 8,14,24-trien-3beta-ol, respectively, which are further metabolized by other enzymes in the pathway to ergosterol (PubMed:18191972, PubMed:26459890, PubMed:29439966). Can also use substrates not intrinsic to fungi, such as 24,25-dihydrolanosterol (DHL), producing 4,4'-dimethyl-8,14-cholestadien-3-beta-ol, but at lower rates than the endogenous substrates (By similarity).. As a target of azole drugs, plays a crucial role in azole susceptibility..",
+      "level_note": "E1 is a candidate until reconciliation (T279: class consistency, the P450 identity of P1) and integrity (T277) confirm it (spec \u00a75)",
+      "level_rule": "E1 candidate: an experimental reference at identity >= 0.5 and query and target coverage >= 0.8; E3: identity >= 0.3; E4: below it",
+      "mibig_accession": null,
+      "mibig_category": [],
+      "mite_accession": null,
+      "mite_reaction": [],
+      "name": "Sterol 14-alpha demethylase cyp51A",
+      "organism": "Aspergillus fumigatus (strain ATCC MYA-4609 / CBS 101355 / FGSC A1100 / Af293) (Neosartorya fumigata)",
+      "q_length": 515,
+      "rank": 1,
+      "reference_id": "Q4WNT5",
+      "release": "2026_03",
+      "s_end": 515,
+      "s_length": 515,
+      "s_start": 1,
+      "source_details": {
+       "entry_name": "CP51A_ASPFU",
+       "entry_version": "146",
+       "experimental_pubmed": [
+        "9184358",
+        "12543662",
+        "12604551",
+        "12709346",
+        "15142553",
+        "15215142",
+        "15563516",
+        "15634974",
+        "15695702",
+        "15855543",
+        "15917566",
+        "17371828",
+        "18191972",
+        "21907818",
+        "26459890",
+        "29439966"
+       ],
+       "gene_names": [
+        "cyp51A"
+       ],
+       "secondary_accessions": [],
+       "sequence_version": "1"
+      },
+      "taxon_id": "330879",
+      "taxon_is_fungal": true
+     },
+     "score": 1040.0,
+     "score_kind": "bitscore",
+     "t_coverage": 1.0,
+     "tool": "DIAMOND",
+     "tool_version": "2.2.8"
+    },
+    {
+     "db_name": "swissprot_fungi",
+     "db_version": "2026_03",
+     "evalue": 2e-298,
+     "evidence_class": "sequence_similarity",
+     "feature_id": "swissprot_fungi:B8N2C8",
+     "feature_label": "Sterol 14-alpha demethylase (Aspergillus flavus (strain ATCC 200026 / FGSC A1120 / IAM 13836 / NRRL 3357 / JCM 12722 / SRRC 167))",
+     "feature_type": "ref_hit",
+     "identity": 0.779,
+     "level_hint": "E1",
+     "method": "upstream:diamond@2.2.8",
+     "q_coverage": 0.975,
+     "q_end": 509,
+     "q_start": 8,
+     "qualifiers": {
+      "accession": "B8N2C8",
+      "alignment_length": 502,
+      "database": "Swiss-Prot Fungi",
+      "e1_candidate": true,
+      "ec": [
+       "1.14.14.154"
+      ],
+      "experimental": true,
+      "experimental_basis": [
+       "Swiss-Prot FUNCTION with ECO:0000269"
+      ],
+      "function": "Sterol 14alpha-demethylase, encoded by cyp51A, cyp51B and cyp51C, that plays a critical role in the third module of ergosterol biosynthesis pathway, being ergosterol the major sterol component in fungal membranes that participates in a variety of functions (By similarity). The third module or late pathway involves the ergosterol synthesis itself through consecutive reactions that mainly occur in the endoplasmic reticulum (ER) membrane (By similarity). In filamentous fungi, during the initial step of this module, lanosterol (lanosta- 8,24-dien-3beta-ol) can be metabolized to eburicol (By similarity). Sterol 14alpha-demethylase catalyzes the three-step oxidative removal of the 14alpha-methyl group (C-32) of both these sterols in the form of formate, and converts eburicol and lanosterol to 14-demethyleburicol (4,4,24-trimethylergosta-8,14,24(28)-trienol) and 4,4-dimethyl-5alpha- cholesta-8,14,24-trien-3beta-ol, respectively, which are further metabolized by other enzymes in the pathway to ergosterol (By similarity). Can also use substrates not intrinsic to fungi, such as 24,25-dihydrolanosterol (DHL), producing 4,4'-dimethyl-8,14- cholestadien-3-beta-ol, but at lower rates than the endogenous substrates (By similarity).. As a target of azole drugs, plays a crucial role in azole susceptibility (PubMed:18775650, PubMed:29311090)..",
+      "level_note": "E1 is a candidate until reconciliation (T279: class consistency, the P450 identity of P1) and integrity (T277) confirm it (spec \u00a75)",
+      "level_rule": "E1 candidate: an experimental reference at identity >= 0.5 and query and target coverage >= 0.8; E3: identity >= 0.3; E4: below it",
+      "mibig_accession": null,
+      "mibig_category": [],
+      "mite_accession": null,
+      "mite_reaction": [],
+      "name": "Sterol 14-alpha demethylase",
+      "organism": "Aspergillus flavus (strain ATCC 200026 / FGSC A1120 / IAM 13836 / NRRL 3357 / JCM 12722 / SRRC 167)",
+      "q_length": 515,
+      "rank": 2,
+      "reference_id": "B8N2C8",
+      "release": "2026_03",
+      "s_end": 508,
+      "s_length": 513,
+      "s_start": 14,
+      "source_details": {
+       "entry_name": "CP51A_ASPFN",
+       "entry_version": "90",
+       "experimental_pubmed": [
+        "18775650",
+        "29311090"
+       ],
+       "gene_names": [
+        "cyp51A"
+       ],
+       "secondary_accessions": [
+        "A0A7U2QRW7"
+       ],
+       "sequence_version": "1"
+      },
+      "taxon_id": "332952",
+      "taxon_is_fungal": true
+     },
+     "score": 816.0,
+     "score_kind": "bitscore",
+     "t_coverage": 0.965,
+     "tool": "DIAMOND",
+     "tool_version": "2.2.8"
+    },
+    {
+     "db_name": "swissprot_fungi",
+     "db_version": "2026_03",
+     "evalue": 2.33e-297,
+     "evidence_class": "sequence_similarity",
+     "feature_id": "swissprot_fungi:B8NUK6",
+     "feature_label": "Sterol 14-alpha demethylase (Aspergillus flavus (strain ATCC 200026 / FGSC A1120 / IAM 13836 / NRRL 3357 / JCM 12722 / SRRC 167))",
+     "feature_type": "ref_hit",
+     "identity": 0.786,
+     "level_hint": "E1",
+     "method": "upstream:diamond@2.2.8",
+     "q_coverage": 0.973,
+     "q_end": 509,
+     "q_start": 9,
+     "qualifiers": {
+      "accession": "B8NUK6",
+      "alignment_length": 501,
+      "database": "Swiss-Prot Fungi",
+      "e1_candidate": true,
+      "ec": [
+       "1.14.14.154"
+      ],
+      "experimental": true,
+      "experimental_basis": [
+       "Swiss-Prot FUNCTION with ECO:0000269"
+      ],
+      "function": "Sterol 14alpha-demethylase, encoded by cyp51A, cyp51B and cyp51C, that plays a critical role in the third module of ergosterol biosynthesis pathway, being ergosterol the major sterol component in fungal membranes that participates in a variety of functions (By similarity). The third module or late pathway involves the ergosterol synthesis itself through consecutive reactions that mainly occur in the endoplasmic reticulum (ER) membrane (By similarity). In filamentous fungi, during the initial step of this module, lanosterol (lanosta- 8,24-dien-3beta-ol) can be metabolized to eburicol (By similarity). Sterol 14alpha-demethylase catalyzes the three-step oxidative removal of the 14alpha-methyl group (C-32) of both these sterols in the form of formate, and converts eburicol and lanosterol to 14-demethyleburicol (4,4,24-trimethylergosta-8,14,24(28)-trienol) and 4,4-dimethyl-5alpha- cholesta-8,14,24-trien-3beta-ol, respectively, which are further metabolized by other enzymes in the pathway to ergosterol (By similarity). Can also use substrates not intrinsic to fungi, such as 24,25-dihydrolanosterol (DHL), producing 4,4'-dimethyl-8,14- cholestadien-3-beta-ol, but at lower rates than the endogenous substrates (By similarity).. As a target of azole drugs, plays a crucial role in azole drug susceptibility..",
+      "level_note": "E1 is a candidate until reconciliation (T279: class consistency, the P450 identity of P1) and integrity (T277) confirm it (spec \u00a75)",
+      "level_rule": "E1 candidate: an experimental reference at identity >= 0.5 and query and target coverage >= 0.8; E3: identity >= 0.3; E4: below it",
+      "mibig_accession": null,
+      "mibig_category": [],
+      "mite_accession": null,
+      "mite_reaction": [],
+      "name": "Sterol 14-alpha demethylase",
+      "organism": "Aspergillus flavus (strain ATCC 200026 / FGSC A1120 / IAM 13836 / NRRL 3357 / JCM 12722 / SRRC 167)",
+      "q_length": 515,
+      "rank": 3,
+      "reference_id": "B8NUK6",
+      "release": "2026_03",
+      "s_end": 508,
+      "s_length": 513,
+      "s_start": 8,
+      "source_details": {
+       "entry_name": "CP51C_ASPFN",
+       "entry_version": "87",
+       "experimental_pubmed": [
+        "26248359",
+        "29311090"
+       ],
+       "gene_names": [
+        "cyp51c"
+       ],
+       "secondary_accessions": [
+        "A0A7U2N2R2"
+       ],
+       "sequence_version": "1"
+      },
+      "taxon_id": "332952",
+      "taxon_is_fungal": true
+     },
+     "score": 813.0,
+     "score_kind": "bitscore",
+     "t_coverage": 0.977,
+     "tool": "DIAMOND",
+     "tool_version": "2.2.8"
+    },
+    {
+     "db_name": "swissprot_fungi",
+     "db_version": "2026_03",
+     "evalue": 9.46e-297,
+     "evidence_class": "sequence_similarity",
+     "feature_id": "swissprot_fungi:A0A0L1JEW4",
+     "feature_label": "Sterol 14-alpha demethylase rstn2 (Aspergillus nomiae NRRL (strain ATCC 15546 / NRRL 13137 / CBS 260.88 / M93))",
+     "feature_type": "ref_hit",
+     "identity": 0.786,
+     "level_hint": "E1",
+     "method": "upstream:diamond@2.2.8",
+     "q_coverage": 0.973,
+     "q_end": 509,
+     "q_start": 9,
+     "qualifiers": {
+      "accession": "A0A0L1JEW4",
+      "alignment_length": 501,
+      "database": "Swiss-Prot Fungi",
+      "e1_candidate": true,
+      "ec": [
+       "1.14.14.154"
+      ],
+      "experimental": true,
+      "experimental_basis": [
+       "Swiss-Prot FUNCTION with ECO:0000269",
+       "Swiss-Prot EC number with ECO:0000269"
+      ],
+      "function": "Sterol 14-alpha demethylase; part of the gene cluster that mediates the biosynthesis of the tetrahydropyranyl antifungal agent restricticin that acts as an inhibitor of CYP51 and blocks the ergosterol biosynthesis (PubMed:33857369). Sterol 14-alpha-demethylase plays a critical role in the biosynthesis of ergosterol, the major sterol component in fungal membranes that participates in a variety of functions. Rtsn2 acts as a self-resistant CYP51 that contains mutations found in CYP51s isolated from azole resistance strains and that is not inhibited by the final product of the cluster, restricticin (PubMed:33857369)..",
+      "level_note": "E1 is a candidate until reconciliation (T279: class consistency, the P450 identity of P1) and integrity (T277) confirm it (spec \u00a75)",
+      "level_rule": "E1 candidate: an experimental reference at identity >= 0.5 and query and target coverage >= 0.8; E3: identity >= 0.3; E4: below it",
+      "mibig_accession": null,
+      "mibig_category": [],
+      "mite_accession": null,
+      "mite_reaction": [],
+      "name": "Sterol 14-alpha demethylase rstn2",
+      "organism": "Aspergillus nomiae NRRL (strain ATCC 15546 / NRRL 13137 / CBS 260.88 / M93)",
+      "q_length": 515,
+      "rank": 4,
+      "reference_id": "A0A0L1JEW4",
+      "release": "2026_03",
+      "s_end": 508,
+      "s_length": 513,
+      "s_start": 8,
+      "source_details": {
+       "entry_name": "RSTN2_ASPN3",
+       "entry_version": "40",
+       "experimental_pubmed": [
+        "33857369"
+       ],
+       "gene_names": [
+        "rstn2"
+       ],
+       "secondary_accessions": [],
+       "sequence_version": "1"
+      },
+      "taxon_id": "1509407",
+      "taxon_is_fungal": true
+     },
+     "score": 811.0,
+     "score_kind": "bitscore",
+     "t_coverage": 0.977,
+     "tool": "DIAMOND",
+     "tool_version": "2.2.8"
+    },
+    {
+     "db_name": "swissprot_fungi",
+     "db_version": "2026_03",
+     "evalue": 1.13e-292,
+     "evidence_class": "sequence_similarity",
+     "feature_id": "swissprot_fungi:P0DXU9",
+     "feature_label": "Sterol 14-alpha demethylase resB (Aspergillus sclerotiorum)",
+     "feature_type": "ref_hit",
+     "identity": 0.762,
+     "level_hint": "E1",
+     "method": "upstream:diamond@2.2.8",
+     "q_coverage": 0.981,
+     "q_end": 509,
+     "q_start": 5,
+     "qualifiers": {
+      "accession": "P0DXU9",
+      "alignment_length": 505,
+      "database": "Swiss-Prot Fungi",
+      "e1_candidate": true,
+      "ec": [
+       "1.14.14.154"
+      ],
+      "experimental": true,
+      "experimental_basis": [
+       "Swiss-Prot FUNCTION with ECO:0000269"
+      ],
+      "function": "Sterol 14-alpha demethylase; part of the gene cluster that mediates the biosynthesis of the tetrahydropyranyl antifungal agent restricticin that acts as an inhibitor of CYP51 and blocks the ergosterol biosynthesis (PubMed:39105744). Sterol 14-alpha-demethylase plays a critical role in the biosynthesis of ergosterol, the major sterol component in fungal membranes that participates in a variety of functions. ResB acts as a self-resistant CYP51 that contains mutations found in CYP51s isolated from azole resistance strains and that is not inhibited by the final product of the cluster, restricticin (By similarity)..",
+      "level_note": "E1 is a candidate until reconciliation (T279: class consistency, the P450 identity of P1) and integrity (T277) confirm it (spec \u00a75)",
+      "level_rule": "E1 candidate: an experimental reference at identity >= 0.5 and query and target coverage >= 0.8; E3: identity >= 0.3; E4: below it",
+      "mibig_accession": null,
+      "mibig_category": [],
+      "mite_accession": null,
+      "mite_reaction": [],
+      "name": "Sterol 14-alpha demethylase resB",
+      "organism": "Aspergillus sclerotiorum",
+      "q_length": 515,
+      "rank": 5,
+      "reference_id": "P0DXU9",
+      "release": "2026_03",
+      "s_end": 506,
+      "s_length": 511,
+      "s_start": 4,
+      "source_details": {
+       "entry_name": "RESB_ASPSL",
+       "entry_version": "6",
+       "experimental_pubmed": [
+        "39105744"
+       ],
+       "gene_names": [
+        "resB"
+       ],
+       "secondary_accessions": [],
+       "sequence_version": "1"
+      },
+      "taxon_id": "138282",
+      "taxon_is_fungal": true
+     },
+     "score": 801.0,
+     "score_kind": "bitscore",
+     "t_coverage": 0.984,
+     "tool": "DIAMOND",
+     "tool_version": "2.2.8"
+    },
+    {
+     "db_name": "funbgcs",
+     "db_version": "2026-10-02+654b43f",
+     "evalue": 2.27e-297,
+     "evidence_class": "sequence_similarity",
+     "feature_id": "funbgcs:PROT004085",
+     "feature_label": "cytochrome P450 monooxygenase (CYP51) Rstn2 (Aspergillus nomiae NRRL 13137)",
+     "feature_type": "ref_hit",
+     "identity": 0.786,
+     "level_hint": "E3",
+     "method": "upstream:diamond@2.2.8",
+     "q_coverage": 0.973,
+     "q_end": 509,
+     "q_start": 9,
+     "qualifiers": {
+      "accession": "PROT004085",
+      "alignment_length": 501,
+      "database": "FunBGCs",
+      "e1_candidate": false,
+      "ec": [],
+      "experimental": false,
+      "experimental_basis": [],
+      "function": null,
+      "level_note": "E1 is a candidate until reconciliation (T279: class consistency, the P450 identity of P1) and integrity (T277) confirm it (spec \u00a75)",
+      "level_rule": "E1 candidate: an experimental reference at identity >= 0.5 and query and target coverage >= 0.8; E3: identity >= 0.3; E4: below it",
+      "mibig_accession": null,
+      "mibig_category": [],
+      "mite_accession": null,
+      "mite_reaction": [],
+      "name": "cytochrome P450 monooxygenase (CYP51) Rstn2",
+      "organism": "Aspergillus nomiae NRRL 13137",
+      "q_length": 515,
+      "rank": 1,
+      "reference_id": "PROT004085",
+      "release": "2026-10-02+654b43f",
+      "s_end": 508,
+      "s_length": 513,
+      "s_start": 8,
+      "source_details": {
+       "experimental_note": "FunBGCs records the BGC's metabolite and a curated protein name, no per-protein evidence",
+       "funbgcs_entry": "FBGC00529",
+       "metabolite": "restricticin"
+      },
+      "taxon_id": null,
+      "taxon_is_fungal": true
+     },
+     "score": 811.0,
+     "score_kind": "bitscore",
+     "t_coverage": 0.977,
+     "tool": "DIAMOND",
+     "tool_version": "2.2.8"
+    },
+    {
+     "db_name": "funbgcs",
+     "db_version": "2026-10-02+654b43f",
+     "evalue": 5.55e-22,
+     "evidence_class": "sequence_similarity",
+     "feature_id": "funbgcs:PROT000206",
+     "feature_label": "cytochrome P450 monooxygenase PyvB (Aspergillus violaceofuscus CBS 115571)",
+     "feature_type": "ref_hit",
+     "identity": 0.26,
+     "level_hint": "E4",
+     "method": "upstream:diamond@2.2.8",
+     "q_coverage": 0.917,
+     "q_end": 505,
+     "q_start": 34,
+     "qualifiers": {
+      "accession": "PROT000206",
+      "alignment_length": 485,
+      "database": "FunBGCs",
+      "e1_candidate": false,
+      "ec": [],
+      "experimental": false,
+      "experimental_basis": [],
+      "function": null,
+      "level_note": "E1 is a candidate until reconciliation (T279: class consistency, the P450 identity of P1) and integrity (T277) confirm it (spec \u00a75)",
+      "level_rule": "E1 candidate: an experimental reference at identity >= 0.5 and query and target coverage >= 0.8; E3: identity >= 0.3; E4: below it",
+      "mibig_accession": null,
+      "mibig_category": [],
+      "mite_accession": null,
+      "mite_reaction": [],
+      "name": "cytochrome P450 monooxygenase PyvB",
+      "organism": "Aspergillus violaceofuscus CBS 115571",
+      "q_length": 515,
+      "rank": 2,
+      "reference_id": "PROT000206",
+      "release": "2026-10-02+654b43f",
+      "s_end": 475,
+      "s_length": 487,
+      "s_start": 42,
+      "source_details": {
+       "experimental_note": "FunBGCs records the BGC's metabolite and a curated protein name, no per-protein evidence",
+       "funbgcs_entry": "FBGC00024",
+       "metabolite": "pyranoviolin A"
+      },
+      "taxon_id": null,
+      "taxon_is_fungal": true
+     },
+     "score": 97.4,
+     "score_kind": "bitscore",
+     "t_coverage": 0.891,
+     "tool": "DIAMOND",
+     "tool_version": "2.2.8"
+    }
+   ]
+  }
+ }
+}

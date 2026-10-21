@@ -1,0 +1,332 @@
+# The housekeeping P450 classes of BGC Annotate's p450 annotator (T278; docs/bgc_annotate.md §22). Written by
+# src/funsuite_bgc_np/resources/p450/build_housekeeping.py from KEGG's REST API, UniProt's REST API and PubMed:
+# edit the script, not this file. The references are identified by accession and version only (UniProtKB, CC BY 4.0);
+# the KEGG ortholog ids and definitions are KEGG's (Kanehisa Laboratories), recorded with the queries that found them.
+version: '1'
+read_on: '2026-10-21'
+uniprot_release: '2026_03'
+roles:
+  ergosterol: the primary enzyme of ergosterol biosynthesis (a housekeeping P450)
+  bgc_self_resistance: a copy of the enzyme that a biosynthetic gene cluster carries as the self-resistance target of its
+    product (an inhibitor of the enzyme); a resistance gene of the cluster, not a housekeeping gene
+pubmed_ids_resolved:
+  '33857369':
+    title: Targeted Genome Mining Reveals the Biosynthetic Gene Clusters of Natural Product CYP51 Inhibitors
+    journal: J Am Chem Soc
+    year: '2021'
+  '39105744':
+    title: Discovery of a Hybrid Molecule with Phytotoxic Activity by Genome Mining, Heterologous Expression, and OSMAC
+      Strategy
+    journal: J Agric Food Chem
+    year: '2024'
+classes:
+  CYP51:
+    name: sterol 14alpha-demethylase
+    gene: ERG11
+    pathway: ergosterol biosynthesis
+    ec: 1.14.14.154
+    kegg_ortholog:
+      id: K05917
+      definition: CYP51; sterol 14alpha-demethylase [EC:1.14.14.154 1.14.15.36]
+    kegg_left_out:
+    - id: K21475
+      why: returned by the name search 'CYP51' (CYP5136A3), another P450 family
+    - id: K26422
+      why: a protein of Mimiviridae (a virus), not the fungal enzyme
+    kegg_queries:
+    - query: https://rest.kegg.jp/find/ko/sterol%2014alpha-demethylase
+      answer:
+      - "K05917\tCYP51; sterol 14alpha-demethylase [EC:1.14.14.154 1.14.15.36]"
+      - "K26422\tL808; Mimiviridae probable sterol 14alpha-demethylase [EC:1.14.14.154]"
+    - query: https://rest.kegg.jp/find/ko/CYP51
+      answer:
+      - "K05917\tCYP51; sterol 14alpha-demethylase [EC:1.14.14.154 1.14.15.36]"
+      - "K21475\tCYP5136A3; alkylphenol/PAH-inducible cytochrome P450 monooxygenase"
+    - query: https://rest.kegg.jp/link/ko/ec:1.14.14.154
+      answer:
+      - "ec:1.14.14.154\tko:K05917"
+      - "ec:1.14.14.154\tko:K26422"
+    uniprot_query: (ec:1.14.14.154) AND (reviewed:true) AND (taxonomy_id:4751)
+    references:
+    - accession: A0A0L1JEW4
+      entry_name: RSTN2_ASPN3
+      genes: rstn2 ANOM_001443
+      organism: Aspergillus nomiae NRRL (strain ATCC 15546 / NRRL 13137 / CBS 260.88 / M93)
+      taxon_id: 1509407
+      entry_version: 40
+      sequence_version: 1
+      length: 513
+      role: bgc_self_resistance
+      pubmed:
+      - '33857369'
+    - accession: B8N2C8
+      entry_name: CP51A_ASPFN
+      genes: cyp51A AFLA_036130 F9C07_2988
+      organism: Aspergillus flavus (strain ATCC 200026 / FGSC A1120 / IAM 13836 / NRRL 3357 / JCM 12722 / SRRC 167)
+      taxon_id: 332952
+      entry_version: 90
+      sequence_version: 1
+      length: 513
+      role: ergosterol
+    - accession: B8NFL5
+      entry_name: CP51B_ASPFN
+      genes: cyp51B AFLA_131060 F9C07_1428495
+      organism: Aspergillus flavus (strain ATCC 200026 / FGSC A1120 / IAM 13836 / NRRL 3357 / JCM 12722 / SRRC 167)
+      taxon_id: 332952
+      entry_version: 92
+      sequence_version: 3
+      length: 524
+      role: ergosterol
+    - accession: B8NUK6
+      entry_name: CP51C_ASPFN
+      genes: cyp51c AFLA_100590 F9C07_11796
+      organism: Aspergillus flavus (strain ATCC 200026 / FGSC A1120 / IAM 13836 / NRRL 3357 / JCM 12722 / SRRC 167)
+      taxon_id: 332952
+      entry_version: 87
+      sequence_version: 1
+      length: 513
+      role: ergosterol
+    - accession: E9QY26
+      entry_name: CP51B_ASPFU
+      genes: cyp51B AFUA_7G03740
+      organism: Aspergillus fumigatus (strain ATCC MYA-4609 / CBS 101355 / FGSC A1100 / Af293) (Neosartorya fumigata)
+      taxon_id: 330879
+      entry_version: 89
+      sequence_version: 1
+      length: 524
+      role: ergosterol
+    - accession: I1RBR4
+      entry_name: CP51B_GIBZE
+      genes: CYP51B FG01000 FGRAMPH1_01T02507
+      organism: Gibberella zeae (strain ATCC MYA-4620 / CBS 123657 / FGSC 9075 / NRRL 31084 / PH-1) (Wheat head blight fungus)
+        (Fusarium graminearum)
+      taxon_id: 229533
+      entry_version: 75
+      sequence_version: 1
+      length: 526
+      role: ergosterol
+    - accession: I1RJR2
+      entry_name: CP51A_GIBZE
+      genes: CYP51A FG04092 FGRAMPH1_01T14465
+      organism: Gibberella zeae (strain ATCC MYA-4620 / CBS 123657 / FGSC 9075 / NRRL 31084 / PH-1) (Wheat head blight fungus)
+        (Fusarium graminearum)
+      taxon_id: 229533
+      entry_version: 82
+      sequence_version: 1
+      length: 507
+      role: ergosterol
+    - accession: O14442
+      entry_name: CP51_ERYNE
+      genes: CYP51
+      organism: Erysiphe necator (Grape powdery mildew) (Uncinula necator)
+      taxon_id: 52586
+      entry_version: 107
+      sequence_version: 2
+      length: 524
+      role: ergosterol
+    - accession: P0DXU9
+      entry_name: RESB_ASPSL
+      genes: resB
+      organism: Aspergillus sclerotiorum
+      taxon_id: 138282
+      entry_version: 6
+      sequence_version: 1
+      length: 511
+      role: bgc_self_resistance
+      pubmed:
+      - '39105744'
+    - accession: P0DXV0
+      entry_name: LAN1_PYRDE
+      genes: ORF1
+      organism: Pyrenophora dematioidea (Helminthosporium dematioideum)
+      taxon_id: 139229
+      entry_version: 6
+      sequence_version: 1
+      length: 540
+      role: bgc_self_resistance
+      pubmed:
+      - '33857369'
+    - accession: P10613
+      entry_name: CP51_CANAL
+      genes: ERG11 CYP51 ERG16 CAALFM_C500660CA CaO19.922
+      organism: Candida albicans (strain SC5314 / ATCC MYA-2876) (Yeast)
+      taxon_id: 237561
+      entry_version: 179
+      sequence_version: 2
+      length: 528
+      role: ergosterol
+    - accession: P10614
+      entry_name: CP51_YEAST
+      genes: ERG11 CYP51 YHR007C
+      organism: Saccharomyces cerevisiae (strain ATCC 204508 / S288c) (Baker's yeast)
+      taxon_id: 559292
+      entry_version: 222
+      sequence_version: 1
+      length: 530
+      role: ergosterol
+    - accession: P14263
+      entry_name: CP51_CANTR
+      genes: ERG11 CYP51
+      organism: Candida tropicalis (Yeast)
+      taxon_id: 5482
+      entry_version: 126
+      sequence_version: 2
+      length: 528
+      role: ergosterol
+    - accession: P49602
+      entry_name: CP51_MYCMD
+      genes: ERG11 CYP51 UMAG_03662
+      organism: Mycosarcoma maydis (Corn smut fungus) (Ustilago maydis)
+      taxon_id: 5270
+      entry_version: 147
+      sequence_version: 1
+      length: 561
+      role: ergosterol
+    - accession: P50859
+      entry_name: CP51_CANGA
+      genes: ERG11 CYP51 CAGL0E04334g
+      organism: Candida glabrata (strain ATCC 2001 / BCRC 20586 / JCM 3761 / NBRC 0622 / NRRL Y-65 / CBS 138) (Yeast) (Nakaseomyces
+        glabratus)
+      taxon_id: 284593
+      entry_version: 162
+      sequence_version: 1
+      length: 533
+      role: ergosterol
+    - accession: Q02315
+      entry_name: CP51_PICKU
+      genes: CYP51
+      organism: Pichia kudriavzevii (Yeast) (Issatchenkia orientalis)
+      taxon_id: 4909
+      entry_version: 106
+      sequence_version: 1
+      length: 414
+      role: ergosterol
+    - accession: Q09736
+      entry_name: CP51_SCHPO
+      genes: erg11 cyp51 SPAC13A11.02c
+      organism: Schizosaccharomyces pombe (strain 972 / ATCC 24843) (Fission yeast)
+      taxon_id: 284812
+      entry_version: 175
+      sequence_version: 1
+      length: 495
+      role: ergosterol
+    - accession: Q12664
+      entry_name: CP51_PENIT
+      genes: CYP51
+      organism: Penicillium italicum (Blue mold)
+      taxon_id: 40296
+      entry_version: 110
+      sequence_version: 1
+      length: 515
+      role: ergosterol
+    - accession: Q4WNT5
+      entry_name: CP51A_ASPFU
+      genes: cyp51A erg11A AFUA_4G06890
+      organism: Aspergillus fumigatus (strain ATCC MYA-4609 / CBS 101355 / FGSC A1100 / Af293) (Neosartorya fumigata)
+      taxon_id: 330879
+      entry_version: 146
+      sequence_version: 1
+      length: 515
+      role: ergosterol
+    - accession: Q759W0
+      entry_name: CP51_EREGS
+      genes: ERG11 CYP51 ADR162W
+      organism: Eremothecium gossypii (strain ATCC 10895 / CBS 109.51 / FGSC 9923 / NRRL Y-1056) (Yeast) (Ashbya gossypii)
+      taxon_id: 284811
+      entry_version: 120
+      sequence_version: 1
+      length: 529
+      role: ergosterol
+    - accession: Q9UVC3
+      entry_name: CP51_CUNEL
+      genes: CYP51
+      organism: Cunninghamella elegans
+      taxon_id: 4853
+      entry_version: 102
+      sequence_version: 1
+      length: 512
+      role: ergosterol
+  CYP61:
+    name: sterol 22-desaturase
+    gene: ERG5
+    pathway: ergosterol biosynthesis
+    ec: 1.14.19.41
+    kegg_ortholog:
+      id: K09831
+      definition: ERG5, CYP61A; sterol 22-desaturase [EC:1.14.19.41]
+    kegg_left_out:
+    - id: K09832
+      why: CYP710A, the plant sterol 22-desaturase family, not the fungal CYP61
+    - id: K21293
+      why: returned by the name search 'CYP61' (CYP619), another P450 family
+    kegg_queries:
+    - query: https://rest.kegg.jp/find/ko/sterol%2022-desaturase
+      answer:
+      - "K09831\tERG5, CYP61A; sterol 22-desaturase [EC:1.14.19.41]"
+      - "K09832\tCYP710A; sterol 22-desaturase [EC:1.14.19.41]"
+    - query: https://rest.kegg.jp/find/ko/CYP61
+      answer:
+      - "K09831\tERG5, CYP61A; sterol 22-desaturase [EC:1.14.19.41]"
+      - "K21293\tCYP619; cytochrome P450 family 619"
+    - query: https://rest.kegg.jp/link/ko/ec:1.14.19.41
+      answer:
+      - "ec:1.14.19.41\tko:K09831"
+      - "ec:1.14.19.41\tko:K09832"
+    uniprot_query: (ec:1.14.19.41) AND (reviewed:true) AND (taxonomy_id:4751)
+    references:
+    - accession: A0A098DJ84
+      entry_name: ERG5B_GIBZE
+      genes: ERG5B FG03686 FGRAMPH1_01T13463
+      organism: Gibberella zeae (strain ATCC MYA-4620 / CBS 123657 / FGSC 9075 / NRRL 31084 / PH-1) (Wheat head blight fungus)
+        (Fusarium graminearum)
+      taxon_id: 229533
+      entry_version: 45
+      sequence_version: 1
+      length: 534
+      role: ergosterol
+    - accession: G1UB11
+      entry_name: ERG5_CANAL
+      genes: ERG5 CYP61 orf19.5178 CAALFM_C702840CA
+      organism: Candida albicans (strain SC5314 / ATCC MYA-2876) (Yeast)
+      taxon_id: 237561
+      entry_version: 76
+      sequence_version: 1
+      length: 517
+      role: ergosterol
+    - accession: I1RE80
+      entry_name: ERG5A_GIBZE
+      genes: ERG5A FG01959 FGRAMPH1_01T04729
+      organism: Gibberella zeae (strain ATCC MYA-4620 / CBS 123657 / FGSC 9075 / NRRL 31084 / PH-1) (Wheat head blight fungus)
+        (Fusarium graminearum)
+      taxon_id: 229533
+      entry_version: 74
+      sequence_version: 1
+      length: 536
+      role: ergosterol
+    - accession: O13820
+      entry_name: ERG5_SCHPO
+      genes: erg5 cyp61 SPAC19A8.04
+      organism: Schizosaccharomyces pombe (strain 972 / ATCC 24843) (Fission yeast)
+      taxon_id: 284812
+      entry_version: 163
+      sequence_version: 3
+      length: 543
+      role: ergosterol
+    - accession: P54781
+      entry_name: ERG5_YEAST
+      genes: ERG5 CYP61 YMR015C YM9711.02C
+      organism: Saccharomyces cerevisiae (strain ATCC 204508 / S288c) (Baker's yeast)
+      taxon_id: 559292
+      entry_version: 193
+      sequence_version: 1
+      length: 538
+      role: ergosterol
+    - accession: Q4WK25
+      entry_name: ERG5_ASPFU
+      genes: erg5 AFUA_1G03950
+      organism: Aspergillus fumigatus (strain ATCC MYA-4609 / CBS 101355 / FGSC A1100 / Af293) (Neosartorya fumigata)
+      taxon_id: 330879
+      entry_version: 121
+      sequence_version: 1
+      length: 521
+      role: ergosterol
