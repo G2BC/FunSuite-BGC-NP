@@ -8,12 +8,13 @@ import { bgcAnnotation, geneAnnotation } from '../../utils/annotationRecord';
 import { AnnotationRoleChip, EvidenceLevelBadge } from '../annotation/AnnotationBadges';
 
 /**
- * What the table holds, said once above it (decision 34, T261, T281): a gene's identity is the input file's, its BGC Mining role
- * the BGC Mining tools', its BGC Annotate role and level the pipeline's own annotation, and the input file's functional
+ * What the table holds, said once above it (decision 34, T261, T281, T353): a gene's identity is the input file's and is never read
+ * for a role; its BGC Mining role is what the BGC Mining tools record (`utils/colorScales.ts` `getGeneRoleColor`: `is_core`, then
+ * the gene kind in `function`), its BGC Annotate role and level the pipeline's own annotation, and the input file's functional
  * annotations (Pfam, InterPro, KEGG, GO, EC ...) are not read.
  */
 export const GENE_IDENTITY_NOTE =
-  'Locus tag, name, product, coordinates and strand as the input file gives them; the BGC Mining role comes from the BGC Mining tools and the BGC Annotate role and level from BGC Annotate, the pipeline\'s own annotation. No functional annotation is read from the input file.';
+  'Locus tag, name, product, coordinates and strand as the input file gives them, never read for a role. The BGC Mining role is what the BGC Mining tools record: Core Biosynthetic for a core gene of any of them, else the gene kind antiSMASH or CoreFinder gives it (tailoring, transport, regulatory), else Unknown. The BGC Annotate role and level come from BGC Annotate, the pipeline\'s own annotation. No functional annotation is read from the input file.';
 
 interface GeneFeatureTableProps {
   bgc: ConsolidatedBGC;
@@ -55,7 +56,9 @@ export const GeneFeatureTable: React.FC<GeneFeatureTableProps> = ({
     <div className="space-y-4">
       {/* Main Table Container */}
       <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-dark-900/80 p-5 shadow-sm dark:shadow-lg backdrop-blur-sm space-y-4">
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+        {/* The note and the search field share a row from 1024 px only, the field at its 18 rem (T353): beside a note this long
+            the field shrank to 77-166 px from 640 to 1280 px (base), 107 px at 1280 px with the T353 note */}
+        <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-3">
           <div className="min-w-0 space-y-1">
             <div className="flex items-center gap-2">
               <Table className="w-4 h-4 shrink-0 text-cyan-600 dark:text-cyan-400" />
@@ -77,7 +80,7 @@ export const GeneFeatureTable: React.FC<GeneFeatureTableProps> = ({
           </div>
 
           {/* Search bar */}
-          <div className="relative w-full sm:w-72">
+          <div className="relative w-full lg:w-72 lg:shrink-0">
             <Search className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" aria-hidden="true" />
             <input
               type="text"
