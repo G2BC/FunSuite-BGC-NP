@@ -122,7 +122,7 @@ class TestShippedConfigs(unittest.TestCase):
             with self.subTest(config=str(path.relative_to(REPO_ROOT))):
                 config = _shipped(path)
                 self.assertEqual(tuple(config["tools"]), STEP_IDS)
-                # the built annotators the specification runs by default (T267-T273, T275, T276, T277)
+                # the built annotators the specification runs by default (T267-T277)
                 self.assertEqual(
                     config["tools"]["bgc_annotate"],
                     [
@@ -133,6 +133,7 @@ class TestShippedConfigs(unittest.TestCase):
                         "eggnog_mapper",
                         "dbcan",
                         "merops",
+                        "tcdb",
                         "localization",
                         "transcription_factors",
                         "catalytic_integrity",

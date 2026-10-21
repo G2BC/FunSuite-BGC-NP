@@ -42,6 +42,7 @@ tools:
     - "eggnog_mapper"
     - "dbcan"
     - "merops"
+    - "tcdb"
     - "localization"
     - "transcription_factors"
     - "catalytic_integrity"

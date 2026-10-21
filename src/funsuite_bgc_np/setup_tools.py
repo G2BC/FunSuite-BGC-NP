@@ -334,6 +334,11 @@ SETUP_STEPS: tuple[SetupStep, ...] = (
     # table (family.sql), each pinned by size and sha256 (about 2 MB), made into one DIAMOND database with the DIAMOND of
     # funsuite-mibig-blast (FUNSUITE_MIBIG_BLAST_ENV, its helper), in third_party/merops (FUNSUITE_MEROPS_DIR).
     SetupStep("merops", helpers=("mibig_blast",)),
+    # BGC Annotate's TCDB annotator (T274): TCDB's FASTA of every protein and its family, substrate and TC-System tables,
+    # as TCDB served them on the pinned date (TCDB has no numbered release; each pinned by size and sha256, about 15 MB),
+    # made into one DIAMOND database and its benchmark copy with the DIAMOND of funsuite-mibig-blast (FUNSUITE_MIBIG_BLAST_ENV,
+    # its helper), in third_party/tcdb (FUNSUITE_TCDB_DIR).
+    SetupStep("tcdb", helpers=("mibig_blast",)),
     # BGC Annotate's catalytic-integrity annotator (T277): the Pfam models its cited residue rules are written on
     # (resources/catalytic_rules.yaml), copied byte for byte from the installed InterProScan's Pfam release
     # (data/pfam/<release>/pfam_a.hmm; nothing is downloaded) and checked against the pinned sha256 of each model, into
@@ -396,6 +401,7 @@ KNOWN_TOOLS: frozenset[str] = frozenset(
         "eggnog",
         "dbcan",
         "merops",
+        "tcdb",
     }
 )
 
@@ -1242,6 +1248,14 @@ def check_tool_health(
 
         return check_merops_health()
 
+    elif name == "tcdb":
+        # The TCDB proteins of BGC Annotate's tcdb annotator (T274): DIAMOND (funsuite-mibig-blast) and the database built
+        # from the pinned snapshot (the manifest's pins, every file at its recorded size, the leakage list of the benchmark
+        # copy); nothing runs.
+        from .tcdb_db import check_tcdb_health
+
+        return check_tcdb_health()
+
     elif name == "tf_known_regulators":
         # The known regulators of the transcription-factor annotator (T276): DIAMOND (funsuite-mibig-blast) and the database
         # built from the package's pinned list (its manifest, the pinned sequence keys); nothing runs.
@@ -1635,6 +1649,11 @@ def bootstrap_tool(
         from .merops_db import bootstrap_merops
 
         bootstrap_merops(reporter=reporter)
+        return True
+    elif name == "tcdb":
+        from .tcdb_db import bootstrap_tcdb
+
+        bootstrap_tcdb(reporter=reporter)
         return True
     elif name == "catalytic_integrity":
         from .catalytic_rules import bootstrap_catalytic_integrity

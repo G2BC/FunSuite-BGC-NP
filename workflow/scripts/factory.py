@@ -37,6 +37,7 @@ try:
         RefHitsAdapter,
         SmipsAdapter,
         StarfishAdapter,
+        TcdbAdapter,
         ToolAdapter,
     )
     from .strategies import (
@@ -79,6 +80,7 @@ except (ImportError, ValueError):
         RefHitsAdapter,
         SmipsAdapter,
         StarfishAdapter,
+        TcdbAdapter,
         ToolAdapter,
     )
     from strategies import (
@@ -175,6 +177,10 @@ class ToolAdapterFactory:
         # `funsuite setup --tools merops` builds, on a sample's BGC proteins or a protein FASTA. Standalone: the bgc_annotate
         # rule runs the same search as its merops annotator.
         "merops": MeropsAdapter,
+        # TCDB (T274): `funsuite tcdb`, DIAMOND (funsuite-mibig-blast) against the TCDB proteins `funsuite setup --tools tcdb`
+        # builds, on a sample's BGC proteins or a protein FASTA. Standalone: the bgc_annotate rule runs the same search as
+        # its tcdb annotator.
+        "tcdb": TcdbAdapter,
         # No "raichu" adapter: Step 2 is a pipeline stage, not an external CLI tool, so
         # it is a Strategy (``_structure_strategies`` below) that shells out to
         # ``funsuite chemical-structure``. A second, never-instantiated adapter duplicating it
