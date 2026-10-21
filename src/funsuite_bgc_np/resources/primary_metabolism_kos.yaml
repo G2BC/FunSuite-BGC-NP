@@ -2,7 +2,8 @@
 # Written by src/funsuite_bgc_np/resources/build_primary_metabolism_kos.py from KEGG's REST API and release notes:
 # edit the script, not this file. Reconciliation (bgc_annotate/reconcile.py) reads `kos`: a gene whose eggNOG KEGG
 # ortholog (eggnog_mapper's kegg_ko rows) is listed, and that no miner calls a core gene, is a housekeeping_candidate,
-# and housekeeping_likely at a BGC edge. The sha256 of this file is part of the reconciliation version (§6.1 rule 2).
+# and housekeeping_likely at a BGC edge unless its own class gives it a role or it is the candidate captain (card
+# T392). The sha256 of this file is part of the reconciliation version (§6.1 rule 2).
 #
 # The map ids, titles and KEGG Orthology identifiers below are KEGG's (Kanehisa Laboratories), copied as KEGG's REST
 # API answered the queries listed under `queries`; nothing else of KEGG is copied. KEGG's terms, read 2026-10-21:

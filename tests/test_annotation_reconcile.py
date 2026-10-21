@@ -14,8 +14,9 @@ import hashlib
 import json
 import random
 import re
+import sys
 from pathlib import Path
-from types import SimpleNamespace
+from types import ModuleType, SimpleNamespace
 from typing import Any
 
 import pytest
@@ -189,8 +190,10 @@ def run(
     bgc_rows: dict[str, list[AnnotationEvidence]] | None = None,
     res: rc.Resources | None = None,
     captain: CaptainProximity | None = None,
+    module: ModuleType | None = None,
 ):
-    """Reconcile ``rows`` for ``genes`` (default: the genes the rows name, in one BGC, in that order)."""
+    """Reconcile ``rows`` for ``genes`` (default: the genes the rows name, in one BGC, in that order); with ``module``, by
+    that module's ``reconcile`` (a mutant of :mod:`rc`, :func:`mutant_reconcile`)."""
     genes = genes or list(dict.fromkeys(row.locus_tag for row in rows)) or ["G1"]
     bgcs = bgcs or {BGC: genes}
     member_of: dict[str, list[str]] = {}
@@ -200,7 +203,7 @@ def run(
     by_key: dict[str, list[AnnotationEvidence]] = {}
     for row in rows:
         by_key.setdefault(str(row.seq_key), []).append(row)
-    result = reconcile(
+    result = (module.reconcile if module is not None else reconcile)(
         [GeneInput(tag, None, tuple(sorted(member_of[tag])), key(tag), None) for tag in genes],
         [BgcContext(bgc_id, tuple(tags), captain) for bgc_id, tags in bgcs.items()],
         by_key,
@@ -210,6 +213,20 @@ def run(
         res=res,
     )
     return result
+
+
+def mutant_reconcile(monkeypatch, old: str, new: str) -> ModuleType:
+    """:mod:`rc` with ``old`` replaced by ``new`` in its source (once), loaded as a module of its own: a mutant a test must
+    catch. The package's module is untouched."""
+    source = Path(rc.__file__).read_text(encoding="utf-8")
+    assert source.count(old) == 1, f"the mutant's text is not in reconcile.py once: {old!r}"
+    name = "funsuite_bgc_np.bgc_annotate._reconcile_mutant"
+    module = ModuleType(name)
+    module.__package__ = "funsuite_bgc_np.bgc_annotate"
+    module.__file__ = rc.__file__
+    monkeypatch.setitem(sys.modules, name, module)
+    exec(compile(source.replace(old, new), rc.__file__, "exec"), module.__dict__)
+    return module
 
 
 def gene_of(result, tag: str = "G1"):
@@ -554,6 +571,166 @@ class TestP4Housekeeping:
         res = resources_with(kos=self.KOS)
         gene = gene_of(run([ev("eggnog_mapper", "kegg_ko", "K00001"), pfam("PF00668"), core("antiSMASH")], res=res))
         assert gene.role == "scaffold_biosynthesis" and not gene.flags
+
+
+class TestP4KeepsAClassRole:
+    """Decision 44 (card T392, option B): P4 keeps a role the gene's own class gives at E3 or stronger, as reconciliation's
+    class vote has it (the class map's role, at the level the class's rows reach, ``role_giving_max_level``), and only
+    adds its flag, which names the KEGG ortholog and its listed maps; at a BGC edge P13 flags the gene too. A gene whose
+    class gives no role at E3 (no class, a class with no role, a class reached at E4 only) becomes housekeeping_likely at
+    an edge, as T346 built it.
+
+    The measured cases are card T346's on NC_007199.1 (spec §23 item 10): each gene's InterProScan Pfam matches, its
+    listed eggNOG KEGG ortholog (the package's list), CoreFinder's label and catalytic_integrity's verdict as that tree has
+    them, at a BGC edge or in the middle as there (a core gene anchors the other side)."""
+
+    #: tag -> (Pfam accessions, the listed KO, CoreFinder's label, at a BGC edge, T346's role, T392's role)
+    MEASURED = {
+        "AFUA_6G00510": (["PF08240", "PF00107"], "K00002", "biosynthetic-additional", True, "housekeeping_likely", "tailoring"),
+        "AFUA_6G09470": (["PF14529", "PF00078", "PF00075"], "K01593", "other", True, "housekeeping_likely", "te_derived"),
+        "AFUA_6G08440": (["PF01593"], "K00231", "other", True, "housekeeping_likely", "tailoring"),
+        "AFUA_6G00300": (["PF00155"], "K00654", "biosynthetic-additional", True, "housekeeping_likely", "other_enzymatic"),
+        "AFUA_6G00260": (["PF12588", "PF02666"], "K01613", "other", True, "housekeeping_likely", "housekeeping_likely"),
+        "AFUA_6G09590": (["PF08240", "PF13602"], "K01113", "biosynthetic-additional", False, "tailoring", "tailoring"),
+        "AFUA_6G00490": (["PF01989", "PF04412"], "K09123", "other", False, "unknown_conserved", "unknown_conserved"),
+    }
+    #: the listed maps of each measured ortholog, as T346's check printed them from the package's KO list
+    MAPS = {
+        "K00002": "map00010, map00561, map00620",
+        "K01593": "map00350, map00360, map00380",
+        "K00231": "map00860",
+        "K00654": "map00600",
+        "K01613": "map00564",
+        "K01113": "map00790",
+        "K09123": "map00330",
+    }
+
+    def measured(self, tag: str, **kw):
+        """Reconcile one measured gene with an anchoring core gene beside it (one side at an edge, both in the middle)."""
+        pfams, ko, label, edge, _, _ = self.MEASURED[tag]
+        rows = [pfam(accession, tag, start=10 + 400 * i, end=300 + 400 * i) for i, accession in enumerate(pfams)]
+        rows += [ev("eggnog_mapper", "kegg_ko", ko, tag), corefinder(label, tag), pfam("PF00668", "CORE1"), core("antiSMASH", "CORE1")]
+        if tag == "AFUA_6G00300":  # E1 from Swiss-Prot's serine palmitoyltransferase LCB2, its PLP domain competent
+            rows += [integrity("PF00155", "competent", tag), ref(tag, accession="P40970", identity=0.53, coverage=0.9, ec=["2.3.1.50"])]
+        genes = [tag, "CORE1"] if edge else ["CORE1", tag, "CORE2"]
+        if not edge:
+            rows += [pfam("PF00668", "CORE2"), core("antiSMASH", "CORE2")]
+        return gene_of(run(rows, genes, **kw), tag)
+
+    def expected_flags(self, tag: str) -> set[str]:
+        _, _, label, edge, _, _ = self.MEASURED[tag]
+        return {"housekeeping_candidate", "membership_support_weak"} if edge else {"housekeeping_candidate"}
+
+    def test_the_measured_cases_keep_the_role_their_class_gives_and_carry_the_flag(self):
+        for tag, (_, ko, _, edge, _, role) in self.MEASURED.items():
+            gene = self.measured(tag)
+            assert (gene.role, gene.flag_names) == (role, self.expected_flags(tag)), tag
+            (flag,) = [f for f in gene.flags if f.flag == "housekeeping_candidate"]
+            assert flag.reason == f"a primary-metabolism KEGG ortholog (P4): {ko} ({self.MAPS[ko]})", tag
+            kept = edge and role != "housekeeping_likely"
+            assert ("(card T392)" in gene.summary) == kept, tag
+            assert ("Role from P4:" in gene.summary) == (role == "housekeeping_likely"), tag
+        tailoring = self.measured("AFUA_6G00510")
+        assert tailoring.level == "E3" and tailoring.protein_class == "medium_chain_dehydrogenase"
+        assert (
+            "Role from the class medium-chain dehydrogenase/reductase. P4 keeps the role: the class medium-chain "
+            "dehydrogenase/reductase gives tailoring at E3 (card T392), at a BGC edge with the primary-metabolism KEGG "
+            "ortholog K00002 (map00010, map00561, map00620)."
+        ) in tailoring.summary
+        (p13,) = [f for f in tailoring.flags if f.flag == "membership_support_weak"]
+        assert p13.reason.startswith("an edge gene with a primary-metabolism KEGG ortholog (P4) or that CoreFinder calls other")
+        spt = self.measured("AFUA_6G00300")  # E1 from its reference; the role is its PLP class's
+        assert (spt.level, spt.protein_class, spt.reaction_class) == ("E1", "plp_dependent_enzyme", "EC 2.3.1.50")
+        assert "the class pyridoxal 5'-phosphate-dependent enzyme gives other_enzymatic at E3 (card T392)" in spt.summary
+        none = self.measured("AFUA_6G00260")
+        assert none.protein_class is None and "Role from P4: a primary-metabolism KEGG ortholog at a BGC edge, K01613 (map00564)." in none.summary
+
+    def test_t346_s_rule_is_the_policy_switched_off(self):
+        """``class_role_kept: false`` gives back T346's measured roles: every edge gene P4 flags is housekeeping_likely."""
+        text = (RESOURCES / rc.POLICIES_FILE).read_text()
+        assert text.count("    class_role_kept: true") == 1
+        res = resources_with(policies=text.replace("    class_role_kept: true", "    class_role_kept: false"))
+        for tag, (_, _, _, _, t346, _) in self.MEASURED.items():
+            gene = self.measured(tag, res=res)
+            assert (gene.role, gene.flag_names) == (t346, self.expected_flags(tag)), tag
+            assert "(card T392)" not in gene.summary, tag
+        with pytest.raises(rc.ReconciliationResourceError, match="class_role_kept"):
+            resources_with(policies=text.replace("    class_role_kept: true", "    class_role_kept: yes please"))
+
+    def test_a_class_reached_at_e4_gives_no_role_so_p4_gives_one(self):
+        """A MEROPS family under T340's floor counts E4: its peptidase class names the protein and gives no role (the gene is
+        E3 by its ortholog alone, malate synthase's K01638), so its role comes from nothing stronger than the ortholog and
+        P4 gives housekeeping_likely."""
+        partial = ev("merops", "peptidase_family", "S09", "G1", identity=0.371, q_coverage=0.073, t_coverage=0.229, qualifiers={"inhibitor": False})
+        rows = [partial, ev("eggnog_mapper", "kegg_ko", "K01638", "G1"), pfam("PF00668", "G2"), core("antiSMASH", "G2")]
+        gene = gene_of(run(rows, ["G1", "G2"]))
+        assert (gene.level, gene.protein_class, gene.role) == ("E3", "peptidase", "housekeeping_likely")
+        # at its unit's floor the family is E3, the class gives other_enzymatic and P4 keeps it
+        whole = ev("merops", "peptidase_family", "S09", "G1", t_coverage=0.97, qualifiers={"inhibitor": False})
+        kept = gene_of(run([whole, *rows[1:]], ["G1", "G2"]))
+        assert (kept.level, kept.role) == ("E3", "other_enzymatic") and "(card T392)" in kept.summary
+
+    def test_a_reference_s_role_with_no_role_giving_class_is_not_a_class_role(self):
+        """Decision 44 keeps a role the gene's own class gives; a characterized MIBiG gene's own category (P1) on a protein
+        whose class gives no role is no class role, so P4 still gives housekeeping_likely at an edge (card T396 asks)."""
+        mibig = ref(database="MIBiG", accession="BGC1:X", category=["Tailoring"])
+        rows = [pfam("PF04082"), mibig, ev("eggnog_mapper", "kegg_ko", "K01638"), pfam("PF00668", "G2"), core("antiSMASH", "G2")]
+        assert gene_of(run(rows[:2])).role == "tailoring"
+        gene = gene_of(run(rows, ["G1", "G2"]))
+        assert gene.role == "housekeeping_likely" and gene.flag_names == {"housekeeping_candidate", "membership_support_weak"}
+
+    def test_the_captain_keeps_its_role_and_carries_both_flags(self):
+        captain = ev("context_ingest", "starship_captain", "captain:YR1")
+        rows = [captain, ev("eggnog_mapper", "kegg_ko", "K01638"), pfam("PF00668", "G2"), core("antiSMASH", "G2")]
+        gene = gene_of(run(rows, ["G1", "G2"]))
+        assert gene.role == "starship_machinery" and gene.flag_names == {"housekeeping_candidate", "membership_support_weak"}
+        assert "P4 keeps the candidate captain's role (P5) at a BGC edge with the primary-metabolism KEGG ortholog K01638" in gene.summary
+
+    MUTANTS = {
+        "P4 takes every class role away (T346 in code)": (
+            'elif is_edge and call.class_vote is not None and p4["class_role_kept"]:',
+            "elif False:",
+        ),
+        "any class protects, whatever its level or role": (
+            'call.class_vote is not None and p4["class_role_kept"]:\n                vote = call.class_vote\n',
+            'call.klass is not None and p4["class_role_kept"]:\n'
+            '                vote = call.class_vote or Vote("class", call.role, call.level, [], f"the class {call.klass.label}")\n',
+        ),
+        "the roles a class keeps listed by hand (P4's biosynthetic roles)": (
+            "call.class_vote is not None and",
+            'call.class_vote is not None and call.role in p4["biosynthetic_roles"] and',
+        ),
+        "P13 only for housekeeping_likely (T346's P13)": (
+            "if (ko_rows or weak) and not coevolution:",
+            'if (role == "housekeeping_likely" or weak) and not coevolution:',
+        ),
+        "the flag without its ortholog and maps": (
+            'f"a primary-metabolism KEGG ortholog (P4): {orthologs}"',
+            '"a primary-metabolism KEGG ortholog (P4)"',
+        ),
+        "housekeeping_likely in the middle of a BGC too": (
+            '            elif is_edge:\n                role = "housekeeping_likely"',
+            '            else:\n                role = "housekeeping_likely"',
+        ),
+    }
+
+    @pytest.mark.parametrize("mutant", sorted(MUTANTS))
+    def test_each_mutant_is_caught(self, mutant, monkeypatch):
+        """Each mutant of reconcile.py changes at least one decision the tests above pin."""
+        module = mutant_reconcile(monkeypatch, *self.MUTANTS[mutant])
+        caught = []
+        for tag, (_, ko, _, _, _, role) in self.MEASURED.items():
+            gene = self.measured(tag, module=module)
+            flag = next((f for f in gene.flags if f.flag == "housekeeping_candidate"), None)
+            if (gene.role, gene.flag_names) != (role, self.expected_flags(tag)) or flag is None or ko not in (flag.reason or ""):
+                caught.append(tag)
+        partial = ev("merops", "peptidase_family", "S09", "G1", identity=0.371, q_coverage=0.073, t_coverage=0.229, qualifiers={"inhibitor": False})
+        rows = [partial, ev("eggnog_mapper", "kegg_ko", "K01638", "G1"), pfam("PF00668", "G2"), core("antiSMASH", "G2")]
+        if gene_of(run(rows, ["G1", "G2"], module=module)).role != "housekeeping_likely":
+            caught.append("the E4 class")
+        assert caught, f"the mutant {mutant!r} changed no decision"
+        # the package's module is untouched by the mutant
+        assert self.measured("AFUA_6G00510").role == "tailoring"
 
 
 class TestP5Captain:
