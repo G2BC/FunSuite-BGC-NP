@@ -10191,7 +10191,7 @@ describe('The structure route is read in one place and said in plain words (T231
   const HELPER = 'utils/structureRoute.ts';
   // T239: the one reader of the record's note that a module took the first drawable call (`metadata.first_drawable_calls`, Chemical Structure guide 4.11), a
   // sibling of the route helper under the same rule: a component gets `FirstDrawableNote` views, never these fields.
-  const HELPERS = [HELPER, 'utils/firstDrawableCall.ts'];
+  const HELPERS = [HELPER, 'utils/firstDrawableCall.ts', 'utils/funbgcexRippCall.ts'];
   // T236 adds the evidence the Chemical Structure tab shows beside the route: the cores and what each one carries, the analog hit, antiSMASH's hint and
   // the predictors' calls. Components receive views (`coreEvidence()`, `analogHits()`, `hintSmiles()`), never these fields.
   const FIELDS = [
@@ -10201,6 +10201,8 @@ describe('The structure route is read in one place and said in plain words (T231
     'first_drawable_calls', 'top_call', 'used_call', 'selection_reason', 'selection_method', 'substrate_source',
     // T245: the hint's drawing (`svg`, `svg_method`) and the markup the server embeds (`svg_content`): the hint block gets a `HintDrawingView`
     'svg', 'svg_method', 'svg_content',
+    // T372: FunBGCeX's own RiPP precursor call, read by `utils/funbgcexRippCall.ts` alone (the RiPP card gets a `FunbgcexRippView`)
+    'funbgcex_ripp_calls', 'usty_homologues', 'repeated_sequence', 'repeat_count', 'funbgcex_bgc', 'funbgcex_pfam',
   ];
   const CODES = /\b(?:A_ASSEMBLE|A_PARTIAL|B_HOMOLOGY|B_CLASS)\b/;
   const files = () =>
@@ -10277,6 +10279,12 @@ describe('The structure route is read in one place and said in plain words (T231
     one(withFile('components/Other.tsx', "export const f = ({ svg_method }) => svg_method;"), 'destructures svg_method');
     one(withFile('components/structure/AssemblyRibbon.tsx', base['components/structure/AssemblyRibbon.tsx'] + "\nexport const g = (p) => p.selection_method;"), 'reads .selection_method');
     assert.deepStrictEqual(readFindings({ 'utils/firstDrawableCall.ts': 'export const f = (p) => p.metadata?.first_drawable_calls?.[0]?.top_call;' }), []);
+    // T372: FunBGCeX's RiPP call is read in its own helper only
+    one(withFile('components/structure/RippPrecursorViewer.tsx', base['components/structure/RippPrecursorViewer.tsx'] + "\nexport const g = (p) => p.funbgcex_ripp_calls;"), 'reads .funbgcex_ripp_calls');
+    one(withFile('components/structure/FunbgcexRippCallBlock.tsx', base['components/structure/FunbgcexRippCallBlock.tsx'] + "\nexport const g = (c) => c.usty_homologues[0];"), 'reads .usty_homologues');
+    one(withFile('components/Other.tsx', "export const f = (p) => p['repeated_sequence'];"), "reads ['repeated_sequence']");
+    one(withFile('components/Other.tsx', "export const f = ({ repeat_count }) => repeat_count;"), 'destructures repeat_count');
+    assert.deepStrictEqual(readFindings({ 'utils/funbgcexRippCall.ts': 'export const f = (p) => p?.funbgcex_ripp_calls?.[0]?.precursors[0]?.repeated_sequence;' }), []);
     assert.ok(withFile('components/Other.tsx', "export const f = (p) => p.x == 'Tier A';").some((f) => f.includes("compares with 'Tier A'")));
     one(withFile('components/Other.tsx', "export const T = () => <span>Tier A</span>;"), 'says "Tier A"');
     one(withFile('components/Other.tsx', "export const T = () => <span>{'Tier B'}</span>;"), 'says "Tier B"');
@@ -10424,6 +10432,100 @@ describe('The structure route is read in one place and said in plain words (T231
     assert.ok(/\{explanation\.reason\}/.test(badge) && !/explanation\.reason\.(?:replace|toLowerCase|slice)/.test(badge));
     // the colour is only a hint: a word is always written
     assert.ok(badge.includes('{label}'));
+  });
+});
+
+describe("The RiPP card shows FunBGCeX's own precursor call where the hunter had no region, as FunBGCeX wrote it (T372)", () => {
+  // T372 (decision 42, T355's option d): a RiPP cluster antiSMASH has no region for gives the precursor hunter nothing to read; the record carries
+  // FunBGCeX's own call instead (`funbgcex_ripp_calls`: the RiPP PP protein, its repeat and count, the cluster's UstY homologues). The record is read
+  // by `utils/funbgcexRippCall.ts` alone (the T231 scan above lists its fields, and `funbgcexRippCall.test.mjs` checks its words), so what this
+  // block pins is what the card does with the view: it shows it under the hunter's sentence, in a labelled section, every line the helper's,
+  // no sentence of its own, no family or core peptide filled from it, recorded text that breaks anywhere and fits 320 px (the T205 scan), both themes.
+  const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+  const strip = (code) => code.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
+  const source = () => ({ viewer: read('components/structure/RippPrecursorViewer.tsx'), block: read('components/structure/FunbgcexRippCallBlock.tsx') });
+  const PAIRS = [
+    ['bg-white', 'dark:bg-dark-950'], ['border-slate-200', 'dark:border-slate-800'], ['text-slate-800', 'dark:text-slate-100'],
+    ['text-slate-600', 'dark:text-slate-400'], ['text-slate-700', 'dark:text-slate-300'], ['bg-slate-50', 'dark:bg-dark-900'],
+    ['text-emerald-800', 'dark:text-emerald-200'], ['text-slate-800', 'dark:text-slate-200'],
+  ];
+
+  function findings({ viewer, block }) {
+    const found = [];
+    const v = strip(viewer);
+    const b = strip(block);
+    // the viewer: the helper's view, the block after the hunter's own box, a heading id from the record's id
+    if (!v.includes("import { funbgcexRippCalls } from '../../utils/funbgcexRippCall';") || !v.includes("import { FunbgcexRippCallBlock } from './FunbgcexRippCallBlock';")) found.push('the RiPP card imports the helper and the block');
+    if (!/const funbgcexCall = funbgcexRippCalls\(prediction\);/.test(v)) found.push('the RiPP card asks the helper for the view');
+    const tag = '<FunbgcexRippCallBlock view={funbgcexCall} headingId={funbgcexHeadingId} />';
+    if (!v.includes(tag)) found.push('the RiPP card renders the block with the view');
+    if (!(v.indexOf("'The RiPP precursor hunter did not run for this cluster.'") < v.indexOf(tag) && v.indexOf(tag) < v.indexOf('Tailoring machinery keywords'))) found.push("the block sits under the hunter's sentence, before the machinery keywords");
+    if (/funbgcexCall\.[a-z]/i.test(v.replace(tag, ''))) found.push('the RiPP card hands the view on and reads nothing of it (no family, core or cleavage filled from it)');
+    // the block: nothing for a record that does not carry the call; a labelled section; the helper's words only
+    if (!/if \(view\.state === 'not_recorded'\) return null;/.test(b)) found.push('the block renders nothing for a record that does not carry the call');
+    if (!/<section\s+aria-labelledby=\{headingId\}\s+data-testid="funbgcex-ripp-call"/.test(b) || !/<h5 id=\{headingId\}[^>]*>\s*\{FUNBGCEX_RIPP_TITLE\}\s*<\/h5>/.test(b)) found.push('the block is a section named by its h5 title');
+    if (!/>\{FUNBGCEX_RIPP_MEANING\}<\/p>/.test(b) || !/>\{view\.text\}<\/p>/.test(b) || !/>\{call\.provenance\}<\/p>/.test(b) || !/>\{call\.ustyNote\}<\/p>/.test(b)) found.push('the block prints the meaning, the empty sentence, the provenance and the UstY note from the view');
+    if (!/\{f\.label\}<\/dt>/.test(b) || !/\{f\.value\}\s*<\/dd>/.test(b)) found.push('each line is the view\'s label and value, in a <dl>');
+    const sf = WRAP_TS.createSourceFile('block.tsx', block, WRAP_TS.ScriptTarget.Latest, true, WRAP_TS.ScriptKind.TSX);
+    const texts = [];
+    const literals = [];
+    const walk = (node) => {
+      if (WRAP_TS.isJsxText(node) && node.text.trim()) texts.push(node.text.trim());
+      if (WRAP_TS.isStringLiteralLike(node)) literals.push(node.text);
+      WRAP_TS.forEachChild(node, walk);
+    };
+    walk(sf);
+    if (texts.length > 0) found.push(`the block spells no words of its own (they are the helper's): ${JSON.stringify(texts)}`);
+    for (const word of ['FunBGCeX', 'RiPP PP', 'Not recorded', 'core peptide', 'UstY', 'repeat']) if (b.replace(/import[\s\S]*?from '[^']+';/g, '').match(new RegExp(`['"\`][^'"\`]*${word}`))) found.push(`the block quotes "${word}" itself: the words are the helper's`);
+    // layout: the label column folds above its value on a phone; a sequence breaks anywhere; recorded text breaks anywhere; nothing is clipped
+    // one column at every width: in the card's narrow column (450 px at 1280) an auto label column beside values that break anywhere took the
+    // width and left each value one character wide (measured on the first render of this block)
+    if (!/<dl className="grid grid-cols-1 [^"]*">/.test(b) || /<dl className="[^"]*grid-cols-\[/.test(b)) found.push('the lines are one column: each label above its value');
+    if (!/f\.sequence\s*\?\s*'font-mono tracking-wider break-all /.test(b)) found.push('a sequence is monospace and breaks anywhere');
+    if (!/<section[\s\S]*?className="[^"]*\[overflow-wrap:anywhere\][^"]*"/.test(b)) found.push('the section breaks every recorded text anywhere');
+    if (/overflow-(?:x-)?(?:hidden|clip)|\btruncate\b|text-ellipsis/.test(b)) found.push('nothing in the block hides or clips its overflow');
+    if (/text-\[\d+px\]|text-\[\d*\.?\d+rem\]/.test(b)) found.push('the block uses the type tokens only');
+    found.push(...textWrapFindings(block, 'FunbgcexRippCallBlock.tsx'));
+    // both themes: every light class of a pair has its dark one in the same class string
+    for (const classes of literals.filter((text) => /(?:^|\s)(?:text|bg|border)-/.test(text))) {
+      const tokens = classes.split(/\s+/);
+      for (const [light, dark] of PAIRS) if (tokens.includes(light) && !tokens.includes(dark) && !(light === 'text-slate-800' && tokens.some((t) => /^dark:text-slate-(100|200)$/.test(t)))) found.push(`${light} without ${dark} in "${classes}"`);
+      for (const token of tokens) if (/^(?:text|bg|border)-(?:slate|emerald|white|dark)/.test(token) && !tokens.some((t) => t.startsWith('dark:') && t.split(':')[1].split('-')[0] === token.split('-')[0])) found.push(`${token} has no dark: pair in "${classes}"`);
+    }
+    return found;
+  }
+
+  it('shows the view under the hunter\'s sentence, in a labelled section of the helper\'s words, that fits 320 px in both themes', () => {
+    assert.deepStrictEqual(findings(source()), []);
+  });
+
+  it('catches the call read, worded, placed, laid out or themed otherwise (mutants)', () => {
+    const base = source();
+    const some = (mutant, text) => {
+      const found = findings(mutant);
+      assert.ok(found.some((f) => f.includes(text)), `expected a finding about "${text}", got ${JSON.stringify(found)}`);
+    };
+    const mutated = (which, from, to) => {
+      assert.ok(base[which].includes(from), `mutation anchor missing in ${which}: ${from}`);
+      return { ...base, [which]: base[which].replace(from, to) };
+    };
+    some(mutated('viewer', '<FunbgcexRippCallBlock view={funbgcexCall} headingId={funbgcexHeadingId} />', ''), 'renders the block');
+    some(mutated('viewer', 'const funbgcexCall = funbgcexRippCalls(prediction);', 'const funbgcexCall = { state: \'not_recorded\' } as const;'), 'asks the helper');
+    some(mutated('viewer', "{rippFamily ? `${rippFamily} (hypothesis)` : 'Family not determined'}", "{rippFamily ? `${rippFamily} (hypothesis)` : funbgcexCall.state === 'calls' ? 'Dikaritin' : 'Family not determined'}"), 'reads nothing of it');
+    some(mutated('block', "if (view.state === 'not_recorded') return null;", ''), 'renders nothing');
+    some(mutated('block', 'aria-labelledby={headingId}', 'aria-label="FunBGCeX"'), 'section named by its h5');
+    some(mutated('block', '{FUNBGCEX_RIPP_MEANING}', 'FunBGCeX says so'), 'prints the meaning');
+    some(mutated('block', '>{call.provenance}</p>', '>FunBGCeX cluster</p>'), 'spells no words');
+    some(mutated('block', '{view.text}', "{'FunBGCeX called none.'}"), 'quotes "FunBGCeX"');
+    some(mutated('block', 'grid grid-cols-1 gap-y-0.5', 'grid grid-cols-1 sm:grid-cols-[auto_minmax(0,1fr)] gap-y-0.5'), 'each label above its value');
+    some(mutated('block', 'grid grid-cols-1 gap-y-0.5', 'grid grid-cols-[auto_minmax(0,1fr)] gap-y-0.5'), 'each label above its value');
+    some(mutated('block', "'font-mono tracking-wider break-all text-emerald-800 dark:text-emerald-200'", "'font-mono tracking-wider text-emerald-800 dark:text-emerald-200'"), 'breaks anywhere');
+    some(mutated('block', 'space-y-2 [overflow-wrap:anywhere]', 'space-y-2'), 'breaks every recorded text anywhere');
+    some(mutated('block', 'space-y-2 [overflow-wrap:anywhere]', 'space-y-2 [overflow-wrap:anywhere] overflow-hidden'), 'hides or clips');
+    some(mutated('block', 'text-xs font-bold text-slate-800 dark:text-slate-100', 'text-[11px] font-bold text-slate-800 dark:text-slate-100'), 'type tokens');
+    some(mutated('block', 'bg-white dark:bg-dark-950 border', 'bg-white border'), 'bg-white without dark:bg-dark-950');
+    some(mutated('block', "'text-slate-600 dark:text-slate-400'", "'text-slate-600'"), 'text-slate-600');
+    some(mutated('block', '<p className="text-caption font-mono text-slate-600 dark:text-slate-400">{call.provenance}</p>', '<p className="flex text-caption"><span>{call.provenance}</span><span>{call.ustyNote}</span></p>'), 'no flex-wrap');
   });
 });
 

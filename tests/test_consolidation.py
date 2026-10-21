@@ -5846,6 +5846,200 @@ class TestFunBGCeXCoreGenesAreGenes:
         assert seen == core
 
 
+
+# ------------------------------------------------------------------------------
+# T372: FunBGCeX's own RiPP precursor call, read from its analysis file value for value
+# ------------------------------------------------------------------------------
+
+
+class TestFunBGCeXRippPrecursorCall:
+    """FunBGCeX 1.0.1 calls a protein ``RiPP PP`` (``BGfinder.RiPPppFinder``) and writes, in the same
+    ``<genome>_analysis.csv`` consolidation reads its core calls from (T327), the repeat it found with its count, and for
+    every protein its ``Pfam`` names and closest FunBGCs protein. ``funbgcex_ripp_call`` turns the proteins of one cluster
+    into the call a RiPP record without an antiSMASH region carries (decision 42): the precursor, its repeat and count,
+    the cluster's UstY homologues (FunBGCeX's own ``withUstY`` test), nothing computed. The intact file is the real run
+    of ``tests/fixtures/funbgcex`` (BGC2 of Af293 chromosome 6 is FunBGCeX's RiPP cluster)."""
+
+    ANALYSIS = TestFunBGCeXCoreGenesAreGenes.ANALYSIS
+    METHOD = "upstream:funbgcex@1.0.1"
+    BGC2 = ("NC_007199", 173570, 176207)  # allBGCs.csv: Scaffold, Start position, End position
+
+    #: What the real file writes for BGC2, as a reader of the CSV sees it (checked against the raw rows below).
+    EXPECTED_BGC2 = {
+        "funbgcex_bgc": "BGC2",
+        "precursors": [
+            {
+                "locus_tag": "AFUA_6G00690",
+                "length": 213,
+                "repeated_sequence": "DEEPSPTTTCTETETPTPANYGDYGDYGNYGQYGDYGHYKR",
+                "repeat_count": 3,
+                "not_recorded": {},
+            }
+        ],
+        "usty_homologues": [
+            {
+                "locus_tag": "AFUA_6G00680",
+                "funbgcex_pfam": ["UstYa"],
+                "homologue": {"name": "DUF3328 protein ApgYe", "accession": "FBGC00813", "identity": 30.0},
+                "not_recorded": {},
+            }
+        ],
+        "not_recorded": {},
+        "source_file": "NC_007199.1_analysis.csv",
+        "method": "upstream:funbgcex@1.0.1",
+    }
+
+    def _table(self, tmp_path: Path, text: str | None = None):
+        from funsuite_bgc_np.consolidation.parsers.funbgcex import read_funbgcex_table
+
+        tool_dir = tmp_path / f"funbgcex{len(list(tmp_path.glob('funbgcex*')))}"  # one copy per call
+        shutil.copytree(FUNBGCEX_FIXTURES, tool_dir, ignore=shutil.ignore_patterns("*.md", "*.py"))
+        if text is not None:
+            (tool_dir / self.ANALYSIS).write_text(text, encoding="utf-8")
+        return read_funbgcex_table(tool_dir)
+
+    def _call(self, table, span=BGC2, name="BGC2"):
+        from funsuite_bgc_np.consolidation.parsers.funbgcex import funbgcex_ripp_call
+
+        scaffold, start, end = span
+        rows = [r for r in table.rows if r.scaffold == scaffold and start <= r.start and r.end <= end]
+        return funbgcex_ripp_call(name, rows, self.METHOD)
+
+    def _text(self) -> str:
+        return (FUNBGCEX_FIXTURES / self.ANALYSIS).read_text(encoding="utf-8")
+
+    def test_the_real_ripp_cluster_gives_the_precursor_its_repeat_and_its_usty_homologue(self, tmp_path):
+        table = self._table(tmp_path)
+        assert table.problems == []
+        assert self._call(table).model_dump() == self.EXPECTED_BGC2
+
+    def test_every_value_is_the_one_the_file_writes(self, tmp_path):
+        """An independent read of the two rows with the csv module: nothing is reworded, rounded or recomputed."""
+        with open(FUNBGCEX_FIXTURES / self.ANALYSIS, encoding="utf-8", newline="") as handle:
+            rows = {row["locus_tag"]: row for row in csv.DictReader(handle)}
+        call = self._call(self._table(tmp_path))
+        (precursor,) = call.precursors
+        raw = rows[precursor.locus_tag]
+        assert raw["core"] == "RiPP PP"
+        assert (str(precursor.length), precursor.repeated_sequence, str(precursor.repeat_count)) == (
+            raw["length"], raw["repeated_sequence"], raw["repeat_count"]
+        )
+        (usty,) = call.usty_homologues
+        raw = rows[usty.locus_tag]
+        assert ", ".join(usty.funbgcex_pfam) == raw["Pfam"]
+        assert (usty.homologue.name, usty.homologue.accession, str(usty.homologue.identity)) == (
+            raw["known_homologue full name"], raw["known_homologue FBGC or FPROT ID"], raw["known_homologue_identity"]
+        )
+
+    def test_no_other_cluster_of_the_real_run_has_a_call(self, tmp_path):
+        """Only BGC2 holds a ``RiPP PP`` protein; every other cluster's call is ``None`` (its UstY-free proteins are not read)."""
+        table = self._table(tmp_path)
+        with open(FUNBGCEX_FIXTURES / "allBGCs.csv", encoding="utf-8", newline="") as handle:
+            spans = {r["BGC no."]: (r["Scaffold"], int(r["Start position"]), int(r["End position"])) for r in csv.DictReader(handle)}
+        calls = {name: self._call(table, span, name) for name, span in spans.items()}
+        assert [name for name, call in calls.items() if call is not None] == ["BGC2"]
+
+    def test_a_precursor_funbgcex_reset_is_no_precursor(self, tmp_path):
+        """``DefineBoundary`` sets ``core`` back to ``none`` for a ``RiPP PP`` without a UstY homologue and leaves its repeat in
+        the file: only the class makes a precursor, never a repeat left behind."""
+        text = self._text()
+        spoiled = text.replace(",213,1,RiPP PP,none,DEEPS", ",213,1,none,none,DEEPS")
+        assert spoiled != text
+        assert self._call(self._table(tmp_path, spoiled)) is None
+
+    def test_funbgcex_s_usty_test_is_its_own(self, tmp_path):
+        """``"UstYa" in Pfam or "PhomB" in Pfam or "VicY" in Pfam`` on the joined value: a PhomB or a VicYx profile counts, as
+        it does for FunBGCeX, and a protein whose Pfam names none of them is not a UstY homologue."""
+        from dataclasses import replace
+
+        from funsuite_bgc_np.consolidation.parsers.funbgcex import FUNBGCEX_USTY_PFAM, is_usty_homologue
+
+        assert FUNBGCEX_USTY_PFAM == ("UstYa", "PhomB", "VicY")
+        (row,) = [r for r in self._table(tmp_path).rows if r.locus_tag == "AFUA_6G00680"]
+        for pfam, expected in (("UstYa", True), ("PhomB", True), ("VicYx", True), ("Tannase, UstYa", True), ("Tannase", False), ("none", False)):
+            assert is_usty_homologue(replace(row, pfam=pfam)) is expected, pfam
+        assert is_usty_homologue(replace(row, pfam=None)) is False
+
+    def test_a_value_the_file_does_not_hold_is_null_with_the_reason(self, tmp_path):
+        text = self._text()
+        spoiled = text.replace(",RiPP PP,none,DEEPSPTTTCTETETPTPANYGDYGDYGNYGQYGDYGHYKR,3,", ",RiPP PP,none,none,three,").replace(
+            ",UstYa,30.0,DUF3328 protein ApgYe,FBGC00813", ",UstYa,none,DUF3328 protein ApgYe,none"
+        )
+        assert spoiled.count("three") == 1 and "FBGC00813" not in spoiled
+        call = self._call(self._table(tmp_path, spoiled))
+        (precursor,) = call.precursors
+        assert (precursor.length, precursor.repeated_sequence, precursor.repeat_count) == (213, None, None)
+        assert precursor.not_recorded == {
+            "repeated_sequence": "FunBGCeX wrote 'none' in 'repeated_sequence'",
+            "repeat_count": "FunBGCeX wrote 'three' in 'repeat_count', not a whole number",
+        }
+        (usty,) = call.usty_homologues
+        assert usty.homologue.model_dump() == {"name": "DUF3328 protein ApgYe", "accession": None, "identity": None}
+        assert usty.not_recorded == {
+            "homologue.accession": "FunBGCeX wrote 'none' in 'known_homologue FBGC or FPROT ID'",
+            "homologue.identity": "FunBGCeX wrote 'none' in 'known_homologue_identity'",
+        }
+        no_hit = self._call(self._table(tmp_path, text.replace(",UstYa,30.0,DUF3328 protein ApgYe,FBGC00813", ",UstYa,none,none,none")))
+        (usty,) = no_hit.usty_homologues
+        assert usty.homologue is None and usty.not_recorded == {"homologue": "FunBGCeX wrote 'none' in 'known_homologue full name'"}
+
+    def test_a_number_is_read_as_written_never_rounded(self, tmp_path):
+        """A count that is not a whole number is no count (never truncated to one), and an identity keeps every decimal written."""
+        text = self._text()
+        spoiled = text.replace("YGDYGHYKR,3,", "YGDYGHYKR,3.5,").replace(",UstYa,30.0,", ",UstYa,27.35,")
+        assert spoiled.count("3.5") == 1 and "27.35" in spoiled
+        call = self._call(self._table(tmp_path, spoiled))
+        (precursor,) = call.precursors
+        assert precursor.repeat_count is None
+        assert precursor.not_recorded == {"repeat_count": "FunBGCeX wrote '3.5' in 'repeat_count', not a whole number"}
+        assert call.usty_homologues[0].homologue.identity == 27.35
+
+    def test_a_file_without_the_ripp_columns_says_which_it_lacks(self, tmp_path):
+        """A file trimmed to T327's columns (no repeat, no homologue, no Pfam) still gives the precursor, and every value it
+        cannot give is null with the column it lacks: the T327 reader's columns stay the only required ones."""
+        with open(FUNBGCEX_FIXTURES / self.ANALYSIS, encoding="utf-8", newline="") as handle:
+            rows = list(csv.DictReader(handle))
+        kept = ["", "locus_tag", "scaffold", "start", "end", "core", "domain_organization"]
+        out = StringIO()
+        writer = csv.writer(out, lineterminator="\n")
+        writer.writerow(kept)
+        writer.writerows([[row[c] for c in kept] for row in rows])
+        table = self._table(tmp_path, out.getvalue())
+        assert table.problems == []
+        call = self._call(table)
+        (precursor,) = call.precursors
+        missing = "NC_007199.1_analysis.csv has no '{}' column"
+        assert precursor.model_dump() == {
+            "locus_tag": "AFUA_6G00690",
+            "length": None,
+            "repeated_sequence": None,
+            "repeat_count": None,
+            "not_recorded": {name: missing.format(name) for name in ("length", "repeated_sequence", "repeat_count")},
+        }
+        assert call.usty_homologues == []
+        assert call.not_recorded == {
+            "usty_homologues": "NC_007199.1_analysis.csv has no 'Pfam' column, so FunBGCeX's UstY homologues cannot be read"
+        }
+
+    def test_a_protein_listed_twice_counts_once(self, tmp_path):
+        """Two analysis files of one genome list a protein twice; the call names it once (the core-gene rule, T327)."""
+        table = self._table(tmp_path)
+        rows = [r for r in table.rows if r.scaffold == "NC_007199" and 173570 <= r.start and r.end <= 176207]
+        from funsuite_bgc_np.consolidation.parsers.funbgcex import funbgcex_ripp_call
+
+        assert funbgcex_ripp_call("BGC2", rows + rows, self.METHOD).model_dump() == self.EXPECTED_BGC2
+
+    def test_the_parser_s_core_genes_are_unchanged(self, tmp_path):
+        """The T327 reading of the same file is what it was: the new columns change no core gene and add no note."""
+        tool_dir = tmp_path / "parse"
+        shutil.copytree(FUNBGCEX_FIXTURES, tool_dir, ignore=shutil.ignore_patterns("*.md", "*.py"))
+        (tool_dir / "funbgcex_manifest.json").write_text('{"version": "1.0.1"}', encoding="utf-8")
+        parser = FunBGCeXParser()
+        bgcs = parser.parse(tool_dir, "NC_007199.1", known_scaffolds={"NC_007199.1"})
+        assert {b.original_id: b.metadata["core_labels"] for b in bgcs} == TestFunBGCeXCoreGenesAreGenes.EXPECTED
+        assert parser.run_notes() == []
+
+
 class TestICSBGCParserNamesWhatItCouldNotRead:
     """A summary that exists and cannot be read gave ``0 predictions`` with no note, indistinguishable from
     the real run whose anchor scan found no anchor gene (T141's note), and a record whose ``start`` is not an

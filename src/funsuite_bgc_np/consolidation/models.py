@@ -1229,6 +1229,79 @@ class HintSmiles(BaseModel):
     svg_method: MethodLabel | None = None  # upstream:pikachu-chem@<version>: who drew it
 
 
+class FunbgcexHomologue(BaseModel):
+    """FunBGCeX's closest FunBGCs protein of one protein (T372): ``BGfinder.AddHomologue`` of FunBGCeX 1.0.1, a DIAMOND
+    search against the FunBGCs proteins the package ships, as its ``<genome>_analysis.csv`` writes it. Its cluster
+    GenBank joins the same three values into the ``/homologue`` qualifier (``<name>|<accession>; <identity>%``).
+    """
+
+    model_config = ConfigDict(extra="ignore")
+
+    name: str  # `known_homologue full name`: "DUF3328 protein ApgYe"
+    accession: str | None = None  # `known_homologue FBGC or FPROT ID`: FBGC00813 (a FunBGCs id, not a MIBiG accession)
+    identity: float | None = None  # `known_homologue_identity`: percent identity, as FunBGCeX rounds it (30.0)
+
+
+class FunbgcexRippPrecursor(BaseModel):
+    """One protein FunBGCeX called a RiPP precursor (``core`` ``RiPP PP``, T372), with what its analysis file writes of it.
+
+    ``BGfinder.RiPPppFinder`` of FunBGCeX 1.0.1 calls a protein ``RiPP PP`` when its signal-peptide model predicts a
+    signal peptide in the first 40 residues and ``RepeatSeqFinder`` splits its first 299 residues at a KexB site (``KR``,
+    ``KK``, ``RK``, ``RR``) into fragments of which one (at least 8 residues, at least 3 distinct) recurs at least twice
+    (``difflib`` similarity above 0.7). ``repeated_sequence`` is the representative fragment FunBGCeX writes, followed by
+    the KexB site it split at (``…YKR``), and ``repeat_count`` the number of fragments it counted as that repeat, both
+    unchanged. FunBGCeX writes no signal-peptide boundary, core peptide, family or cleavage position, and FunSuite
+    computes none. A value the file does not hold is ``None`` and ``not_recorded[<field>]`` says why.
+    """
+
+    model_config = ConfigDict(extra="ignore")
+
+    locus_tag: str
+    length: int | None = None  # `length`: residues of the CDS's /translation as FunBGCeX read it
+    repeated_sequence: str | None = None  # `repeated_sequence`: the repeat and the KexB site it was split at, unchanged
+    repeat_count: int | None = None  # `repeat_count`: how many fragments FunBGCeX counted as that repeat
+    not_recorded: dict[str, str] = Field(default_factory=dict)  # {field: why it is None}
+
+
+class FunbgcexUstyHomologue(BaseModel):
+    """A protein of the same FunBGCeX cluster that FunBGCeX's own test calls a UstY homologue (T372).
+
+    ``BGfinder.DefineBoundary`` keeps a ``RiPP PP`` call only when a protein of its cluster has ``UstYa``, ``PhomB`` or
+    ``VicY`` in its ``Pfam`` (the ``withUstY`` test; ``--no_usty`` drops it, and FunSuite does not pass it): the DUF3328
+    oxidases that process dikaritin precursors. ``funbgcex_pfam`` is that protein's ``Pfam`` value, the names of FunBGCeX's own
+    ``fungalSM.hmm`` profiles ``AddPfam`` kept for it, in FunBGCeX's order; ``homologue`` its FunBGCs hit, ``None`` (with
+    the reason in ``not_recorded``) when FunBGCeX wrote ``none``.
+    """
+
+    model_config = ConfigDict(extra="ignore")
+
+    locus_tag: str
+    funbgcex_pfam: list[str] = Field(default_factory=list)  # FunBGCeX's `Pfam`, split where it joined it (", "): ["UstYa"]
+    homologue: FunbgcexHomologue | None = None
+    not_recorded: dict[str, str] = Field(default_factory=dict)  # {field: why it is None}
+
+
+class FunbgcexRippCall(BaseModel):
+    """FunBGCeX's own RiPP precursor call for one of its clusters (``TierAStructurePrediction.funbgcex_ripp_calls``, T372).
+
+    Read from FunBGCeX 1.0.1's ``results/<genome>_results/CSVs/<genome>_analysis.csv`` (``source_file``), the file
+    consolidation reads its core calls from (T327), never from its cluster GenBank, which carries the input file's own
+    qualifiers beside FunBGCeX's (decision 34). ``funbgcex_bgc`` is the cluster (``allBGCs.csv``'s ``BGC no.``),
+    ``precursors`` its ``RiPP PP`` proteins and ``usty_homologues`` the proteins of its span that pass FunBGCeX's UstY
+    test, both in the file's order. ``method`` is ``upstream:funbgcex@<version>``: every value is FunBGCeX's, none is
+    FunSuite's. ``not_recorded`` names what the file could not give for the cluster as a whole (no ``Pfam`` column).
+    """
+
+    model_config = ConfigDict(extra="ignore")
+
+    funbgcex_bgc: str
+    precursors: list[FunbgcexRippPrecursor] = Field(default_factory=list)
+    usty_homologues: list[FunbgcexUstyHomologue] = Field(default_factory=list)
+    not_recorded: dict[str, str] = Field(default_factory=dict)  # {field: why it is empty}
+    source_file: str
+    method: MethodLabel
+
+
 #: ``AlternativesSearch.method``: FunSuite's choice of which substrate combinations to assemble. The SMILES of each
 #: alternative is RAIChU's (``StructureAlternative.method`` is ``upstream:raichu@<version>``).
 ASSEMBLY_ALTERNATIVES_METHOD = heuristic_method("assembly-alternatives")
@@ -1404,6 +1477,13 @@ class TierAStructurePrediction(BaseModel):
     combinations, whether the cap was exceeded, how many were assembled; ``None`` when there is no assembly to vary). The
     headline ``predicted_structure_smiles`` is unchanged and is rank 1; an alternative is never scored, classified or
     sent to a service (:class:`StructureAlternative`).
+
+    ``funbgcex_ripp_calls`` (T372, decision 42) is FunBGCeX's own RiPP precursor call (:class:`FunbgcexRippCall`: its
+    ``RiPP PP`` protein, the repeat and the count it wrote, the UstY homologues of the cluster), carried by the record of
+    an ``A_PARTIAL`` RiPP for which no antiSMASH region GenBank was found, so the precursor hunter had nothing to read
+    (T355's ``ripp-hunter`` warning says so). Read from FunBGCeX's analysis file, never computed: no core peptide, family
+    or cleavage position comes with it. ``None`` on every other record (the hunter read a region, or the route planned
+    no hunter) and in a report written before T372; ``[]`` when the BGC holds no FunBGCeX cluster with a ``RiPP PP``.
     """
 
     model_config = ConfigDict(extra="ignore")
@@ -1435,6 +1515,7 @@ class TierAStructurePrediction(BaseModel):
     structure_source: Literal["assembled", "none"] | None = None  # where predicted_structure_smiles came from (T233); None = a report written before it
     structure_alternatives: list[StructureAlternative] = Field(default_factory=list)  # other assemblies where predictors disagree (T234); never scored
     alternatives_search: AlternativesSearch | None = None  # the disagreeing domains, the combinations and the cap (T234); None = no assembly to vary
+    funbgcex_ripp_calls: list[FunbgcexRippCall] | None = None  # FunBGCeX's own RiPP precursor call where the hunter had no region (T372); None = not read
     metadata: dict[str, Any] = Field(default_factory=dict)
 
 
