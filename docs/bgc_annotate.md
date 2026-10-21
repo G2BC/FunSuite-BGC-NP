@@ -72,7 +72,23 @@ the upstream source before it is coded (board protocol, rule 3). **References:**
      of it per protein, kept in the chunk (`digests`, by sequence key; T345: `localization`, whose rows read the
      protein's own result in the run of the scope, §14.4): a cached protein is served only while its digest is the
      current one, so a protein whose digest changed is searched again, alone, and the others are served; the chunk file
-     of an annotator that gives no digest is as it was. One annotator keeps a state of its own there: `cache/p450/project_groups.json`, the representative table that keeps
+     of an annotator that gives no digest is as it was. **The reading key** (card T333, decision 42, option B): an
+     annotator whose rows are made from its chunks' kept raw files alone may give apart what decides only how it reads
+     its tool's output (`AnnotatorDescription.reading_parameters`: its module's reading version, a FunSuite rule, a
+     pinned table, the vocabulary) from what decides the tool run (`parameters`, the tool, its version, the databases).
+     The cache key is then the tool run's alone and keys the chunks and their raw files; the reading key (the sha256 of
+     the annotator and its reading parameters) is kept in each chunk (`reading_key`) and the manifest
+     (`reading_key`, `reading_parameters`). A cached chunk of the cache key whose reading key is another is **re-read**
+     from its raw files (`Annotator.reread`, which makes the rows `annotate` makes from the same files), the tool not
+     run, and written again with the current reading; one whose raw files are gone, or whose annotator cannot re-read,
+     runs again (the log says so); rows of another reading are never served. A re-read that fails fails the annotator
+     and keeps the chunk and its raw files, so the next run reads them again (removing the chunk's raw directory runs
+     the tool on its proteins instead). A cache written before the annotator had a reading key (one key for the run and
+     its reading) is re-read too when its `manifest.json` shows its tool run is this one: the manifest's values give the
+     key it records, and without the current reading parameters they give the current cache key; its chunks and raw
+     files then move to the chunk ids of the current key (a failed re-read leaves that manifest as it is, since it is
+     the proof). BGC rows are never re-read: another reading runs them again. Only `interproscan_ingest` has a reading
+     key (§12.6); every other annotator's cache key, chunk files and manifest are as before T333. One annotator keeps a state of its own there: `cache/p450/project_groups.json`, the representative table that keeps
      the ids of the P450 project groups stable from run to run (T278, §22.3).
    - `exports/` (T280, data dictionary §8.K): the summaries in the flat formats, written by the runner last in every
      run (from the cache too) from the report and the BGC Mining report only, and removed when the run has no summary:
@@ -772,8 +788,10 @@ its run is the one `localization` (§14) and `transcription_factors` (§15) read
    (`funsuite_install.json`: the release, the member data releases, the image digests) and the members it holds
    (`interproscan.expected_applications`: the 19 free members FunSuite runs and SignalP-Euk when the user's licensed copy is
    installed; the deep-learning ones, DeepTMHMM2 and SignalP 6, are always run; TMbed is not run, decision 41, card T329,
-   §14.8), which with the SMIPS clone's commit, this module's version, its architecture and pathway rules (item 3) and
-   the FunSuite version make the cache key, so a re-run with nothing changed starts no InterProScan and a scope that gained proteins runs InterProScan on the new ones alone. `annotate` verifies InterProScan again
+   §14.8), which with the SMIPS clone's commit and the FunSuite version make the cache key, while this module's reading
+   version, its architecture and pathway rules (item 3) and the vocabulary's version make the reading key (card T333,
+   item 6), so a re-run with nothing changed starts no InterProScan, a scope that gained proteins runs InterProScan on
+   the new ones alone, and a new reading re-reads the chunks' kept raw files (`reread`) without running it. `annotate` verifies InterProScan again
    (`interproscan.prepare_interproscan`: the container engine must answer), writes one FASTA record per locus tag of each
    sequence key of its chunk (the normalized translation, §1.5) and runs `interproscan.run_interproscan_on_proteins` on it:
    the command and record of `funsuite interproscan` (`build_interproscan_command` with every member, `--goterms --pathways
@@ -919,12 +937,19 @@ its run is the one `localization` (§14) and `transcription_factors` (§15) read
    match also writes the statement, with that cause, as a note (`bgc_annotate_warnings`), so a reader of subfamilies (T278)
    is never left to infer it from qualifiers that are absent), read from the run of the scope, so a cached run says the
    same. A member the table does not know (a later release's) is ingested as `domain` rows at E3 with a warning.
-6. **Cache.** The cache key holds the install (InterProScan's release and commit, InterPro and every member's data
-   release, the image digests, the licensed members and their modes), the members asked for, GO terms and pathways, the
-   SMIPS clone's commit, this module's version, the architecture rule, the pathway rule and its fungal species codes
-   (card T325) and the FunSuite version, so a re-run with nothing changed runs no InterProScan task and no `smips.pl`,
-   rebuilds `bgc_annotate/interproscan/` from the chunks' raw files (the same bytes) and writes the same tables; a new release, member data or SMIPS commit runs InterProScan again on every
-   protein; a scope that gained proteins runs it on the new ones alone. **The E-values of PIRSF and PIRSR depend on the
+6. **Cache.** The cache key holds the tool run: the install (InterProScan's release and commit, InterPro and every
+   member's data release, the image digests, the licensed members and their modes), the members asked for, GO terms and
+   pathways, the SMIPS clone's commit and the FunSuite version (which runs the two tools: the command, the run's
+   configuration, SMIPS's input). The **reading key** (card T333, decision 42, §2.1) holds what decides only how a
+   chunk's runs are read (`interproscan_ingest.reading_parameters`): this module's reading version (`ingest_version`),
+   the architecture rule, the pathway rule and its fungal species codes (card T325) and the vocabulary's version (the
+   evidence class of each row). So a re-run with nothing changed runs no InterProScan task and no `smips.pl`, rebuilds
+   `bgc_annotate/interproscan/` from the chunks' raw files (the same bytes) and writes the same tables; a new release,
+   member data or SMIPS commit runs InterProScan again on every protein; a scope that gained proteins runs it on the new
+   ones alone; and a new reading **re-reads** every chunk's kept files (`InterProScanIngest.reread`: the chunk's record,
+   `interproscan.json`, `proteins.fasta` and `smips/`, by the code `annotate` reads a fresh run with), so its rows are
+   the ones a run of InterProScan would give and no InterProScan task or `smips.pl` runs (a chunk whose raw files are
+   gone runs again). **The E-values of PIRSF and PIRSR depend on the
    number of proteins in the chunk** (and CATH-Gene3D's resolution near its threshold on the proteins searched with it),
    so a protein keeps those of the chunk it was first run in: two chunks of one run (a scope of more than 1,000
    proteins), and the run of a scope and the proteins a later run adds, are searches of different sizes, and neither is a
@@ -933,16 +958,15 @@ its run is the one `localization` (§14) and `transcription_factors` (§15) read
    chunk's `search_proteins` (item 1), so a reader can rescale or discount its E-values; no reconciliation rule reads an
    E-value (§6), and T282 (thresholds and calibration) is where a rule that read them would have to account for it.
    CATH-Gene3D's rows carry no size: InterProScan searches it with a fixed database size (`-Z 65245`), in sub-batches of
-   at most 500 sequences (`params.subBatchSize`), so the chunk's count is not the size of its search. The key is one key
-   for the run and its reading (§2.1): a change of the reading (this module's version, either rule, the species table's
-   fungal codes) changes the key, so rows made by another reading are never served, and the chunks run InterProScan and
-   SMIPS again although the tool run would be the same. T325 changed the reading (version 3): a tree annotated before it
-   runs InterProScan once more on every protein (82 min on Af293 chromosome 6's 177 BGC proteins, item 8); card T333
-   proposes re-reading the chunks' kept raw files instead when only the reading changed. **T332 changed it again (version
-   4):** a chunk made before it, whose PIRSF and PIRSR rows have no `search_proteins`, belongs to another key and is never
-   served, so no row is read without its size and a tree annotated before T332 runs InterProScan once more on every
-   protein (about 59 min of tasks on those 177 proteins, below) until card T333's reading key re-reads the kept raw files
-   instead; the size is read from those files (the chunk's `proteins.fasta`), so a re-reading gives it. Card T329 took TMbed out of the
+   at most 500 sequences (`params.subBatchSize`), so the chunk's count is not the size of its search. Until card T333
+   the key was one key for the run and its reading: T325 changed the reading (version 3) and a tree annotated before it
+   ran InterProScan once more on every protein (82 min on Af293 chromosome 6's 177 BGC proteins, item 8). **T332 changed
+   it again (version 4):** a chunk made before it, whose PIRSF and PIRSR rows have no `search_proteins`, is never
+   served, so no row is read without its size; since T333 such a chunk is re-read, not run again, and the size is read
+   from its kept files (the chunk's `proteins.fasta`). A cache written before T333 (one key) is re-read too when its
+   manifest shows that its tool run is this one (§2.1), its chunk moving to the chunk id of the tool run's key, so a
+   tree annotated by `main` before T332 (ingest version 3) costs a re-reading, measured in item 8 (7 s on those 177
+   proteins). Card T329 took TMbed out of the
    members asked for: the members and their images are in the key, so a chunk made with TMbed (its JSON holding TMbed's
    matches) is never served, and a tree annotated before T329 runs InterProScan once more on every protein, without
    TMbed (about 59 min of tasks on those 177 proteins: item 8's 83 min less TMbed's 24). Card T326 changed no row and
@@ -995,7 +1019,16 @@ its run is the one `localization` (§14) and `transcription_factors` (§15) read
    the new key names, no InterProScan task): the 252 PIRSF (8) and PIRSR (244) rows on 44 genes carry
    `search_proteins` 177 and are otherwise the base's; the other 89 of the step's 94 files, every other annotator's
    table, the exports and the run of the scope's JSON, TSV and FASTA are byte-identical (the run's record differs only by
-   the chunk's name). **SMIPS:** the 10 anchor genes it calls
+   the chunk's name). **T333 re-read** (2026-10-21, a copy of the same tree cached by `main` before T332, ingest version 3, whose
+   `interproscan_ingest` cache key `main` 9815f9a6 computes too; the branch's code with InterProScan's and `smips.pl`'s
+   runs refused, in a sandbox with no network): the cache written before the reading key was recognised from its
+   manifest, its one chunk re-read from its kept files and moved to the tool run's chunk id; no InterProScan task and no
+   `smips.pl` ran (0 calls), the step took 7.4 s (0.40 GB) and every other annotator was served from its cache. Against
+   T332's replay (the rows a run of InterProScan gives T332's reading): 90 of the step's 94 files byte-identical, the
+   evidence table among them (8,149 rows, the 252 PIRSF and PIRSR rows with `search_proteins` 177), every derived
+   table, the exports and the run of the scope's JSON, TSV and FASTA; the four others differ only by the cache keys,
+   the chunk's id and the cache counters (the report, the chunk file, the manifest, and the run's record by the chunk's
+   name). A second run served the re-read chunk (93 of 94 files byte-identical, the report by its date and counters). **SMIPS:** the 10 anchor genes it calls
    on the BGC proteins are exactly T256's genome-wide SMIPS anchors (all 10 of them lay in a BGC), with the same anchor type,
    domain arrangement and domains; T256 called none outside the BGCs on this chromosome, and the consolidation without SMIPS
    gives the same 9 BGCs and 177 genes (no BGC rested on SMIPS alone). The `interproscan_run` family-count table is now the

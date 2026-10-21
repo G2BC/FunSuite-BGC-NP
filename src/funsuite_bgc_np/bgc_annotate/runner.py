@@ -18,6 +18,13 @@ and gives each translation its sequence key (§1.5). Every annotator then runs o
   it per protein (``AnnotatorDescription.protein_digests``, T345: ``localization``, whose rows read the protein's own
   result in the step's InterProScan run): the chunk keeps each protein's digest, and a cached protein is served only
   while its digest is the current one, so a protein whose digest changed is searched again, alone;
+- an annotator whose rows are made from its chunks' kept raw files alone may give what decides only the reading of its
+  tool's output apart (``AnnotatorDescription.reading_parameters``, T333, decision 42: ``interproscan_ingest``): they
+  make the **reading key**, kept in each chunk beside the cache key, which then holds the tool run alone. A cached chunk
+  of the cache key whose reading key is another is **re-read** from its raw files (``Annotator.reread``), the tool not
+  run, and written again with this reading; one whose raw files are gone runs again (the log says so). A cache written
+  before the annotator had a reading key, whose one key held both, is re-read too when its manifest shows that its tool
+  run is this one (:meth:`_AnnotatorRun._legacy_key`); every other annotator's chunks and manifest are as before;
 - a chunk that fails leaves nothing behind, the annotator's run is ``failed`` and its evidence table is not written;
   the next run reuses the chunks that succeeded and runs the others again. A run with nothing changed runs no tool.
 
@@ -108,6 +115,7 @@ from .annotator import (
     BgcInput,
     ProteinInput,
     ToolRunDescription,
+    rereads,
 )
 
 #: Under the report's directory (``bgc_annotate/``): the runner's cache (one directory per annotator), the tools' own
@@ -295,18 +303,38 @@ def load_scope(consolidated_json: Path) -> AnnotationScope:
 # --------------------------------------------------------------------------- the cache
 
 
-def cache_key_of(annotator: Annotator, description: AnnotatorDescription) -> str:
-    """The sha256 of what an annotator's rows depend on besides the protein: the annotator, its tool, the tool's
-    version, the databases (name, release, pinned sha256) and the parameters."""
-    payload = {
-        "annotator": annotator.name,
-        "tool": annotator.tool,
-        "tool_version": description.tool_version,
-        "databases": [database.model_dump(mode="json") for database in description.databases],
-        "parameters": dict(description.parameters),
-    }
+def _sha256_of(payload: Mapping[str, Any]) -> str:
     text = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False, default=str)
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def _key_of(name: str, tool: str, tool_version: Any, databases: Sequence[Any], parameters: Mapping[str, Any]) -> str:
+    """The cache key of these values (``databases`` as their JSON records): one formula, so a key recorded in a
+    manifest can be computed again from the manifest's own values."""
+    return _sha256_of(
+        {"annotator": name, "tool": tool, "tool_version": tool_version, "databases": list(databases), "parameters": dict(parameters)}
+    )
+
+
+def cache_key_of(annotator: Annotator, description: AnnotatorDescription) -> str:
+    """The sha256 of what an annotator's rows depend on besides the protein: the annotator, its tool, the tool's
+    version, the databases (name, release, pinned sha256) and the parameters. For an annotator with a reading key
+    (:func:`reading_key_of`, T333) it is the key of the tool run alone: the reading parameters are not in it."""
+    return _key_of(
+        annotator.name,
+        annotator.tool,
+        description.tool_version,
+        [database.model_dump(mode="json") for database in description.databases],
+        description.parameters,
+    )
+
+
+def reading_key_of(annotator: Annotator, description: AnnotatorDescription) -> str | None:
+    """The sha256 of what decides only how an annotator reads its tool's output (the annotator and its
+    ``reading_parameters``, T333), or ``None`` for an annotator that gives none (its cache key decides alone)."""
+    if not description.reading_parameters:
+        return None
+    return _sha256_of({"annotator": annotator.name, "reading_parameters": dict(description.reading_parameters)})
 
 
 def _chunk_id(cache_key: str, keys: Sequence[str]) -> str:
@@ -336,12 +364,16 @@ def _write_json_atomic(path: Path, data: Any) -> None:
 @dataclass(frozen=True)
 class _Chunk:
     """A chunk in the cache: the subjects it searched (sequence keys, or the BGC ids of the BGC chunk) and their rows,
-    and, for an annotator that gives them (``AnnotatorDescription.protein_digests``, T345), each protein's digest."""
+    and, for an annotator that gives them (``AnnotatorDescription.protein_digests``, T345), each protein's digest;
+    ``key`` the cache key it was stored under and ``reading_key`` the reading its rows were made with (T333; ``None``:
+    a chunk of an annotator without a reading key, or one stored before it had one)."""
 
     subjects: tuple[str, ...]
     rows: Mapping[str, list[dict[str, Any]]]
     fingerprint: str | None = None
     digests: Mapping[str, str] | None = None
+    key: str = ""
+    reading_key: str | None = None
 
     def current(self, digests: Mapping[str, str]) -> _Chunk:
         """The chunk without the proteins whose digest is not the current one (``digests``, by sequence key): their
@@ -353,26 +385,43 @@ class _Chunk:
         stale = {key for key in self.subjects if key in digests and held.get(key) != digests[key]}
         if not stale:
             return self
-        return _Chunk(
-            tuple(key for key in self.subjects if key not in stale),
-            {key: rows for key, rows in self.rows.items() if key not in stale},
-            self.fingerprint,
-            {key: digest for key, digest in held.items() if key not in stale},
+        return replace(
+            self,
+            subjects=tuple(key for key in self.subjects if key not in stale),
+            rows={key: rows for key, rows in self.rows.items() if key not in stale},
+            digests={key: digest for key, digest in held.items() if key not in stale},
         )
 
 
-def _read_chunk(path: Path, cache_key: str) -> _Chunk | None:
-    """The chunk stored in ``path`` when it belongs to ``cache_key``, else ``None``."""
+def _read_chunk(path: Path, *cache_keys: str) -> _Chunk | None:
+    """The chunk stored in ``path`` when it belongs to one of ``cache_keys``, else ``None``."""
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
-    if not isinstance(data, dict) or data.get("cache_key") != cache_key or not isinstance(data.get("rows"), dict):
+    if not isinstance(data, dict) or data.get("cache_key") not in cache_keys or not isinstance(data.get("rows"), dict):
         return None
     digests = data.get("digests")
+    reading_key = data.get("reading_key")
     return _Chunk(
-        tuple(data.get("subjects") or ()), data["rows"], data.get("fingerprint"), digests if isinstance(digests, dict) else None
+        tuple(data.get("subjects") or ()),
+        data["rows"],
+        data.get("fingerprint"),
+        digests if isinstance(digests, dict) else None,
+        key=str(data["cache_key"]),
+        reading_key=reading_key if isinstance(reading_key, str) else None,
     )
+
+
+def _chunk_payload(
+    cache_key: str, reading_key: str | None, subjects: Sequence[str], rows: Mapping[str, Any], **extra: Any
+) -> dict[str, Any]:
+    """A chunk file's content: the reading key only for an annotator that has one (T333), so every other annotator's
+    file is the one it always wrote."""
+    payload: dict[str, Any] = {"cache_key": cache_key, "subjects": list(subjects), "rows": dict(rows), **extra}
+    if reading_key is not None:
+        payload["reading_key"] = reading_key
+    return payload
 
 
 def _remove(path: Path) -> None:
@@ -486,6 +535,7 @@ class _AnnotatorRun:
         cache_key: str,
         context: AnnotatorContext,
         digests: Mapping[str, str],
+        reading_key: str | None = None,
     ) -> tuple[str, _Chunk]:
         chunk_id = _chunk_id(cache_key, keys)
         workdir = self.raw_dir / f".tmp-{chunk_id}-{os.getpid()}-{threading.get_ident()}"
@@ -496,18 +546,51 @@ class _AnnotatorRun:
                 raise TimeoutError(f"the time limit of {context.limit.tool} was reached before this chunk started")
             proteins = [self.scope.proteins[key] for key in keys]
             rows = self._checked(self.annotator.annotate(proteins, workdir, context), keys, self._gene_identity)
-            payload: dict[str, Any] = {"cache_key": cache_key, "chunk_id": chunk_id, "subjects": list(keys), "rows": rows}
+            payload = _chunk_payload(cache_key, reading_key, keys, rows, chunk_id=chunk_id)
             held = {key: digests[key] for key in keys if key in digests} if digests else None
             if held is not None:
                 payload["digests"] = held  # only for an annotator that gives digests: the others' files are unchanged
-            chunk = _Chunk(keys, rows, digests=held)
+            chunk = _Chunk(keys, rows, digests=held, key=cache_key, reading_key=reading_key)
             self._commit(chunk_id, workdir, self.chunks_dir / f"{chunk_id}.json", payload)
             return chunk_id, chunk
         except BaseException:
             _remove(workdir)
             raise
 
-    def _run_bgc_chunk(self, cache_key: str, fingerprint: str) -> _Chunk:
+    def _reread_chunk(
+        self,
+        old_id: str,
+        keys: tuple[str, ...],
+        cache_key: str,
+        reading_key: str | None,
+        context: AnnotatorContext,
+        digests: Mapping[str, str],
+    ) -> tuple[str, _Chunk]:
+        """A cached chunk of this cache key that another reading made (or a cache stored before the annotator had a
+        reading key, :meth:`_legacy_key`), made again with this run's reading from its kept raw files
+        (``Annotator.reread``, T333), the tool not run: ``keys`` are its proteins the scope holds. The raw files stay as
+        they are, under the chunk id of this cache key and these proteins (moved there when the id changes: a cache
+        stored before the reading key, or a chunk some of whose proteins left the scope), and the chunk file is written
+        whole for that id, then the old one is removed. A failure leaves the old chunk and its raw files as they were."""
+        if context.limit.remaining_s() <= 0:
+            raise TimeoutError(f"the time limit of {context.limit.tool} was reached before this chunk was re-read")
+        raw = self.raw_dir / old_id
+        proteins = [self.scope.proteins[key] for key in keys]
+        rows = self._checked(self.annotator.reread(proteins, raw, context), keys, self._gene_identity)
+        chunk_id = _chunk_id(cache_key, keys)
+        payload = _chunk_payload(cache_key, reading_key, keys, rows, chunk_id=chunk_id)
+        held = {key: digests[key] for key in keys if key in digests} if digests else None
+        if held is not None:
+            payload["digests"] = held  # as _run_chunk writes them: the digests the proteins were served under
+        if chunk_id != old_id:
+            _remove(self.raw_dir / chunk_id)
+            raw.rename(self.raw_dir / chunk_id)
+        _write_json_atomic(self.chunks_dir / f"{chunk_id}.json", payload)
+        if chunk_id != old_id:
+            _remove(self.chunks_dir / f"{old_id}.json")
+        return chunk_id, _Chunk(keys, rows, digests=held, key=cache_key, reading_key=reading_key)
+
+    def _run_bgc_chunk(self, cache_key: str, fingerprint: str, reading_key: str | None = None) -> _Chunk:
         subjects = tuple(bgc.bgc_id for bgc in self.scope.bgcs)
         workdir = self.raw_dir / f".tmp-{BGC_CHUNK}-{os.getpid()}"
         _remove(workdir)
@@ -515,32 +598,81 @@ class _AnnotatorRun:
         try:
             result = self.annotator.annotate_bgcs(self.scope.bgcs, workdir, self.context)
             rows = self._checked(result, subjects, self._bgc_identity)
-            payload = {"cache_key": cache_key, "fingerprint": fingerprint, "subjects": list(subjects), "rows": rows}
+            payload = _chunk_payload(cache_key, reading_key, subjects, rows, fingerprint=fingerprint)
             self._commit(BGC_CHUNK, workdir, self.cache_dir / f"{BGC_CHUNK}.json", payload)
-            return _Chunk(subjects, rows, fingerprint)
+            return _Chunk(subjects, rows, fingerprint, key=cache_key, reading_key=reading_key)
         except BaseException:
             _remove(workdir)
             raise
 
-    def _cached_chunks(self, cache_key: str, digests: Mapping[str, str]) -> dict[str, _Chunk]:
+    def _legacy_key(self, description: AnnotatorDescription, cache_key: str) -> str | None:
+        """The one key of a cache stored before this annotator had a reading key (T333), whose key held the tool run
+        and its reading together, when that cache's tool run is this run's: its ``manifest.json`` names the values it
+        was made with, they give the key it records again, and without the parameters this run reads by
+        (``reading_parameters``) they give this run's cache key. ``None`` otherwise (no such manifest, one written with a
+        reading key, another tool run), and then such a cache's chunks belong to no key of this run and are removed."""
+        if not description.reading_parameters or not rereads(self.annotator):
+            return None
+        try:
+            manifest = json.loads((self.cache_dir / "manifest.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return None
+        if not isinstance(manifest, dict) or "reading_key" in manifest:
+            return None
+        if (manifest.get("annotator"), manifest.get("tool")) != (self.name, self.annotator.tool):
+            return None
+        recorded, parameters, databases = manifest.get("cache_key"), manifest.get("parameters"), manifest.get("databases")
+        if not isinstance(recorded, str) or not isinstance(parameters, dict) or not isinstance(databases, list):
+            return None
+        version = manifest.get("tool_version")
+        if _key_of(self.name, self.annotator.tool, version, databases, parameters) != recorded or recorded == cache_key:
+            return None
+        tool_run = {name: value for name, value in parameters.items() if name not in description.reading_parameters}
+        if _key_of(self.name, self.annotator.tool, version, databases, tool_run) != cache_key:
+            return None
+        return recorded
+
+    def _cached_chunks(
+        self, cache_key: str, digests: Mapping[str, str], reading_key: str | None = None, legacy_key: str | None = None
+    ) -> tuple[dict[str, _Chunk], dict[str, _Chunk]]:
         """The protein chunks of this cache key that still cover a protein of the scope, each without the proteins
-        whose digest is not the current one (``digests``, T345: :meth:`_Chunk.current`); every other file of the cache
-        (another key, a chunk the scope no longer needs, a temporary file) is removed, with its raw files."""
+        whose digest is not the current one (``digests``, T345: :meth:`_Chunk.current`): those of this reading, served
+        as they are, and those of another reading (T333: another reading key, or ``legacy_key``'s cache), to re-read
+        from their raw files. Every other file of the cache (another key, a chunk the scope no longer needs, a temporary
+        file) is removed, with its raw files, and so is a chunk to re-read that has no raw files or whose annotator
+        cannot re-read: its proteins run again (the log says so)."""
         valid: dict[str, _Chunk] = {}
+        stale: dict[str, _Chunk] = {}
+        unreadable: list[_Chunk] = []
+        keys = (cache_key,) if legacy_key is None else (cache_key, legacy_key)
         if self.chunks_dir.is_dir():
             for path in sorted(self.chunks_dir.iterdir()):
-                chunk = _read_chunk(path, cache_key) if path.suffix == ".json" and not path.name.startswith(".") else None
-                if chunk is None or path.stem != _chunk_id(cache_key, chunk.subjects):
+                chunk = _read_chunk(path, *keys) if path.suffix == ".json" and not path.name.startswith(".") else None
+                if chunk is None or path.stem != _chunk_id(chunk.key, chunk.subjects):
                     _remove(path)
                     continue
                 chunk = chunk.current(digests)
+                raw = (self.raw_dir / path.stem).is_dir()
                 if not set(chunk.subjects) & set(self.scope.proteins):
                     _remove(path)
-                elif self.annotator.provides_run and not (self.raw_dir / path.stem).is_dir():
+                elif chunk.key != cache_key or chunk.reading_key != reading_key:
+                    if raw and rereads(self.annotator):
+                        stale[path.stem] = chunk
+                    else:
+                        _remove(path)  # read by another reading, and nothing to read it again from: it runs again
+                        unreadable.append(chunk)
+                elif self.annotator.provides_run and not raw:
                     _remove(path)  # the run is made from the chunk's raw files: without them the chunk runs again
                 else:
                     valid[path.stem] = chunk
-        return valid
+        if unreadable:
+            proteins = len({key for chunk in unreadable for key in chunk.subjects if key in self.scope.proteins})
+            why = "their raw files are gone" if rereads(self.annotator) else f"{self.name} cannot re-read raw files"
+            self.context.log(
+                f"{self.name}: {len(unreadable)} cached chunk(s) were read by another reading and {why}: their "
+                f"{proteins} protein(s) are searched again"
+            )
+        return valid, stale
 
     def _prune_raw(self, keep: set[str]) -> None:
         if self.raw_dir.is_dir():
@@ -555,37 +687,74 @@ class _AnnotatorRun:
         except Exception as exc:  # an annotator's failure is recorded in its tool run, never a traceback of the step
             return self._failed(None, f"its versions and parameters could not be read: {type(exc).__name__}: {exc}", started, {})
         cache_key = cache_key_of(self.annotator, description)
+        reading_key = reading_key_of(self.annotator, description)
         digests = dict(description.protein_digests)
-        chunks = self._cached_chunks(cache_key, digests)
+        legacy_key = self._legacy_key(description, cache_key)
+        chunks, stale = self._cached_chunks(cache_key, digests, reading_key, legacy_key)
+        reused = len(chunks)
+        errors: list[str] = []
         covered = {key for chunk in chunks.values() for key in chunk.subjects}
+
+        # T333: a chunk of this tool run that another reading made is read again from its raw files, never run again.
+        kept_raw: set[str] = set()
+        chunks_reread = proteins_reread = 0
+        if stale:
+            self.context.log(
+                f"{self.name}: {len(stale)} cached chunk(s) of this tool run were read by another reading"
+                + (" (a cache stored before its reading key)" if legacy_key is not None else "")
+                + f": re-read from their raw files, {self.annotator.tool} not run on their proteins"
+            )
+        for old_id, chunk in sorted(stale.items()):
+            keys = tuple(key for key in chunk.subjects if key in self.scope.proteins and key not in covered)
+            if not keys:
+                _remove(self.chunks_dir / f"{old_id}.json")
+                continue
+            try:
+                chunk_id, reread = self._reread_chunk(old_id, keys, cache_key, reading_key, self.context, digests)
+            except Exception as exc:  # recorded: the chunk and its raw files are kept, and the next run reads them again
+                kept_raw.add(old_id)
+                errors.append(
+                    f"a cached chunk of {len(keys)} protein(s) could not be re-read from its raw files "
+                    f"({_tree_path(self.raw_dir / old_id, self.scope.sample_dir)}): {type(exc).__name__}: {exc}. The "
+                    f"chunk and its raw files are kept and the next run reads them again; remove that directory to run "
+                    f"{self.annotator.tool} again on its proteins"
+                )
+            else:
+                chunks[chunk_id] = reread
+                chunks_reread += 1
+                proteins_reread += len(keys)
+            covered.update(keys)
+
         missing = [key for key in self.scope.proteins if key not in covered]
         size = max(1, int(self.annotator.chunk_size))
         to_run = [tuple(missing[i : i + size]) for i in range(0, len(missing), size)]
         per_chunk = max(1, min(cpus, self.annotator.cpus_per_chunk or cpus))
         workers = max(1, min(len(to_run), cpus // per_chunk))
         chunk_context = replace(self.context, cpus=per_chunk)
-        reused = len(chunks)
-        errors: list[str] = []
         protein_chunks_run = 0
 
         bgc_chunk: _Chunk | None = None
         fingerprint = _bgc_fingerprint(self.scope.bgcs)
         if self.annotator.bgc_rows:
             bgc_chunk = _read_chunk(self.cache_dir / f"{BGC_CHUNK}.json", cache_key)
-            if bgc_chunk is None or bgc_chunk.fingerprint != fingerprint:
+            # BGC rows are never re-read (no annotator with a reading key writes them yet): another reading runs them again
+            if bgc_chunk is None or bgc_chunk.fingerprint != fingerprint or bgc_chunk.reading_key != reading_key:
                 _remove(self.cache_dir / f"{BGC_CHUNK}.json")
                 bgc_chunk = None
         else:
             _remove(self.cache_dir / f"{BGC_CHUNK}.json")
-        self._prune_raw(set(chunks) | ({BGC_CHUNK} if bgc_chunk is not None else set()))
+        self._prune_raw(set(chunks) | kept_raw | ({BGC_CHUNK} if bgc_chunk is not None else set()))
 
         if to_run:
             self.context.log(
                 f"{self.name}: {len(missing)} of {len(self.scope.proteins)} protein(s) to search in {len(to_run)} chunk(s) "
                 f"({workers} at a time, {per_chunk} CPU(s) each); {reused} chunk(s) reused from the cache"
+                + (f", {chunks_reread} re-read from their raw files" if chunks_reread else "")
             )
         with ThreadPoolExecutor(max_workers=workers) as pool:
-            futures = {pool.submit(self._run_chunk, keys, cache_key, chunk_context, digests): keys for keys in to_run}
+            futures = {
+                pool.submit(self._run_chunk, keys, cache_key, chunk_context, digests, reading_key): keys for keys in to_run
+            }
             for future in as_completed(futures):
                 keys = futures[future]
                 try:
@@ -598,19 +767,24 @@ class _AnnotatorRun:
         bgc_run = False
         if self.annotator.bgc_rows and bgc_chunk is None and not errors:
             try:
-                bgc_chunk = self._run_bgc_chunk(cache_key, fingerprint)
+                bgc_chunk = self._run_bgc_chunk(cache_key, fingerprint, reading_key)
                 bgc_run = True
             except Exception as exc:  # recorded as for a protein chunk
                 errors.append(f"the BGC rows failed: {type(exc).__name__}: {exc}")
 
-        cache = {
+        cache: dict[str, Any] = {
             "cache_key": cache_key,
             "chunks_run": protein_chunks_run + (1 if bgc_run else 0),
             "chunks_reused": reused + (1 if bgc_chunk is not None and not bgc_run else 0),
             "proteins_searched_now": len(missing),
             "proteins_from_cache": len(self.scope.proteins) - len(missing),
         }
-        self._write_manifest(description, cache_key, chunks, bgc_chunk)
+        if reading_key is not None:  # only for an annotator with a reading key: the others' records are as before
+            cache.update(reading_key=reading_key, chunks_reread=chunks_reread, proteins_reread=proteins_reread)
+        if not any(stale[old_id].key == legacy_key for old_id in kept_raw):
+            # A cache stored before the reading key that could not be re-read keeps its manifest: it is what shows the
+            # next run that the cache's tool run is that run's (_legacy_key), so it is read again, never run again.
+            self._write_manifest(description, cache_key, chunks, bgc_chunk, reading_key)
         if errors:
             reason = (
                 f"{len(errors)} chunk(s) failed and no evidence table was written; the chunks that succeeded are kept "
@@ -756,31 +930,39 @@ class _AnnotatorRun:
         ]
 
     def _write_manifest(
-        self, description: AnnotatorDescription, cache_key: str, chunks: Mapping[str, _Chunk], bgc_chunk: _Chunk | None
+        self,
+        description: AnnotatorDescription,
+        cache_key: str,
+        chunks: Mapping[str, _Chunk],
+        bgc_chunk: _Chunk | None,
+        reading_key: str | None = None,
     ) -> None:
-        """``cache/<annotator>/manifest.json``: the versions, databases and parameters of the cache and its chunks."""
-        _write_json_atomic(
-            self.cache_dir / "manifest.json",
-            {
-                "annotator": self.name,
-                "tool": self.annotator.tool,
-                "cache_key": cache_key,
-                "tool_version": description.tool_version,
-                "version_source": description.version_source,
-                "databases": [database.model_dump(mode="json") for database in description.databases],
-                "parameters": json.loads(json.dumps(dict(description.parameters), default=str)),
-                "chunks": {
-                    chunk_id: {
-                        "proteins": len(chunk.subjects),
-                        "proteins_with_rows": sum(1 for key in chunk.subjects if chunk.rows.get(key)),
-                    }
-                    for chunk_id, chunk in sorted(chunks.items())
-                },
-                "bgc_chunk": None
-                if bgc_chunk is None
-                else {"bgcs": len(bgc_chunk.subjects), "bgcs_with_rows": sum(1 for b in bgc_chunk.subjects if bgc_chunk.rows.get(b))},
+        """``cache/<annotator>/manifest.json``: the versions, databases and parameters of the cache and its chunks, and,
+        for an annotator with a reading key (T333), the reading parameters and their key (absent for the others, whose
+        manifest is the one it always was)."""
+        manifest: dict[str, Any] = {
+            "annotator": self.name,
+            "tool": self.annotator.tool,
+            "cache_key": cache_key,
+            "tool_version": description.tool_version,
+            "version_source": description.version_source,
+            "databases": [database.model_dump(mode="json") for database in description.databases],
+            "parameters": json.loads(json.dumps(dict(description.parameters), default=str)),
+            "chunks": {
+                chunk_id: {
+                    "proteins": len(chunk.subjects),
+                    "proteins_with_rows": sum(1 for key in chunk.subjects if chunk.rows.get(key)),
+                }
+                for chunk_id, chunk in sorted(chunks.items())
             },
-        )
+            "bgc_chunk": None
+            if bgc_chunk is None
+            else {"bgcs": len(bgc_chunk.subjects), "bgcs_with_rows": sum(1 for b in bgc_chunk.subjects if bgc_chunk.rows.get(b))},
+        }
+        if reading_key is not None:
+            manifest["reading_key"] = reading_key
+            manifest["reading_parameters"] = json.loads(json.dumps(dict(description.reading_parameters), default=str))
+        _write_json_atomic(self.cache_dir / "manifest.json", manifest)
 
     def _failed(
         self, description: AnnotatorDescription | None, reason: str, started: float, cache: dict[str, Any]
