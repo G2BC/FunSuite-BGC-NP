@@ -1,6 +1,6 @@
 # T340 · Annotation: a MEROPS family from a weak partial hit (decision card)
 
-**Status:** todo (decided 2026-10-21, decision 42: option B, a 0.5 unit-coverage floor through `reconcile_merops_min_unit_coverage`)
+**Status:** done (t340-merops-hits-under-the-unit-coverage-floor-are-e4, this commit; `reconcile_merops_min_unit_coverage` = 0.5 and a summary sentence for a capped family; verified by the unit suite (5,125 passed), 7 of 7 mutants killed, the web suite (1,075 passed, 18 skipped) and a cached `funsuite bgc-annotate` A/B on a real NC_007199.1 tree (1 of 5 MEROPS rows under the floor, no gene level, role, class or flag changed, one summary sentence added); not verified: the whole-proteome effect through reconciliation, and a web render (no web file changed))
 
 **Feature:** BGC Annotate (Step 2)
 
@@ -58,3 +58,42 @@ family could give a hydrolase a protease class.
 Record the answer in a `## Decided` section here; for B or C, make the change in `bgc_annotate/merops.py` and
 `defaults.py` with its tests (the fixture already holds AFUA_6G09520's real hit), and update spec §20 and the data
 dictionary §1.C (the web job records `TOOL_DEFAULTS["merops"]`).
+
+## Outcome
+
+Done on 2026-10-21 (branch `t340-merops-hits-under-the-unit-coverage-floor-are-e4`, off `origin/main` `b1bac33a`).
+
+- **The switch.** `TOOL_DEFAULTS["bgc_annotate"]["reconcile_merops_min_unit_coverage"]` is `0.5` (was `None`). T279's
+  `reconcile.row_level` already applied it: a `peptidase_family` row whose `t_coverage` is under the floor counts at most
+  E4 (a row at the floor, or with no unit coverage recorded, is not capped; a row hinted E4 or E5 keeps its level), so it
+  gives no role and is never P16's E2 source. The rows are unchanged (the annotator still hints E3), so no annotator's
+  cache key moves; the reconciliation version changes (the switch is one of `THRESHOLD_KEYS`). A web job records the
+  value in `metadata.parameters.bgc_annotate.thresholds` (from `TOOL_DEFAULTS`, nothing retyped).
+- **One addition the switch did not have:** the gene's template summary now says why a family counts at most E4, e.g.
+  "MEROPS family S09 counts at most E4: its best hit covers 22.9 % of its MEROPS unit, under the floor of 0.5 (card
+  T340)." (`reconcile.call_protein`, like T342's P7 note). Without it, a gene whose only evidence is the capped row read
+  "Unknown, conserved (E4). Class: peptidase (S09)." with no reason given.
+- **Tests.** `tests/test_annotation_reconcile.py` (the autouse fixture starts each test at 0.5; the floor caps a partial
+  hit with the sentence, not a hit at the floor, with no coverage, of another feature type or already E4/E5; `None` gives
+  E3 and a role back; a capped S09 with PF00326 `competent` stays E3, E2 without the floor; the switch enters the
+  version), `tests/test_annotation_merops.py` (on the real fixture rows, AFUA_6G09520 is E4 `unknown_conserved` with the
+  sentence and the other six genes keep E3), and the pins of `tests/test_annotation_tf.py` and
+  `tests/test_pipeline_runner.py` (two lines, 0.5). Seven mutants of the switch, the comparison, the guard, the feature
+  type and the sentence: 7 killed.
+- **Measured** (cached A/B, `docs/bgc_annotate.md` §23 item 10): a copy of a fully annotated NC_007199.1 tree (T354's,
+  with T345's DeepLoc cache; catalytic integrity re-run once by `origin/main`), every annotator served from its cache,
+  `origin/main` `b1bac33a` against this branch, about 9 s and 0.42 GB a side, network denied. The five MEROPS rows: S10 on
+  AFUA_6G00310 (96.6 % of its unit), M03 on AFUA_6G08640 (94.7 %), M20 on AFUA_6G09600 (89.3 %), M19 on AFUA_6G09650
+  (100 %) and S09 on AFUA_6G09520 (22.9 %, the only one under the floor). **No gene's level, role, class, flags or
+  conflicts change**: AFUA_6G09520 stays E3 `tailoring`, class alpha/beta hydrolase (its PF07859 domain and the rest of
+  its 49 informative rows), and only its summary gains the sentence; the 176 other gene records, the 9 BGC summaries and
+  every evidence table are byte-identical; `reconciliation_version`, `metadata.reconciliation` (`thresholds`, `switches`,
+  the policies' sha256: the header comment of `annotation_policies.yaml` now says T340 is decided) and the exports (the
+  GFF3, the gene table and BGC_007's GenBank, by that summary alone) change. On the merops-only fixture the same protein
+  goes from E3 `other_enzymatic` (class peptidase) to E4 `unknown_conserved`.
+- **Docs.** `docs/bgc_annotate.md` §5 (E4 definition, rule 2), §6.1 rule 3, §6.2 P16 (the decided rule), §7 (the MEROPS
+  and S8/S9 rows), §20 items 3 and 8, §23 items 9 and 10; `docs/data_dictionary.md` §1.C; `CLAUDE.md` (the switches'
+  sentence). `docs/remediation/README.md` and the feature index are not edited (board rule).
+- **Not verified.** The whole-proteome effect through reconciliation (T273 counted 33 of 302 Af293 rows under half of
+  their unit; no annotated whole-proteome tree exists); no web render (no web file changed; the web suite passed).
+  T282 calibrates the floor.

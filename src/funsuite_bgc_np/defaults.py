@@ -99,11 +99,13 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
         "p450_reference_min_coverage": 0.80,
         "p450_project_group_identities": [0.40, 0.55],
         "p450_project_group_min_coverage": 0.80,
-        # Reconciliation (T279, spec §6.2): the switches of the open decision cards, each set to the spec's current
-        # behaviour; flipping one is the card's recommendation, applied by reconciliation alone (the rows are unchanged).
-        # T340: a MEROPS family from a hit whose unit coverage (t_coverage) is below this counts at most E4 (None: no
-        # floor, every best hit is a family at E3, as T273 built it; the card recommends 0.5).
-        "reconcile_merops_min_unit_coverage": None,
+        # Reconciliation (T279, spec §6.2): the switches of the decision cards, each at the spec's behaviour until its card
+        # is decided and then at the user's answer (decision 42: T340); a switch is applied by reconciliation alone (the
+        # rows are unchanged).
+        # T340 (decision 42, option B): a MEROPS family from a hit whose unit coverage (t_coverage) is below this counts
+        # at most E4, so it gives no role and no E2 (None: no floor, every best hit is a family at E3, as T273 built it).
+        # The peptidase_family rows are unchanged; T282 calibrates the floor.
+        "reconcile_merops_min_unit_coverage": 0.5,
         # T342: P7 checks the TM count of TC rows at the subfamily level only (spec P7 as written); True also checks family
         # rows, and a TC family on a protein with no transmembrane segment then gives no transport role (option A).
         "reconcile_p7_family_level": False,

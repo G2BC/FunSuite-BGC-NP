@@ -3,8 +3,9 @@
 Every policy of §6.2 is data (``resources/annotation_policies.yaml``) and has a test here on synthetic evidence rows, built
 through the contract's own model (``AnnotationEvidence.create``), so a row a test uses is a row an annotator could write.
 Two policies whose sources are not built yet (P2's structure hits, T287; P11's fungal SM library, T283) have no annotator a
-row could name: their tests hand reconciliation its own ``Row`` directly. The switches of the open decision cards (T336, T338,
-T340, T342, T332) are flipped one by one. Nothing here runs a tool or reads a results tree.
+row could name: their tests hand reconciliation its own ``Row`` directly. The switches of the decision cards (T336, T338,
+T340, T342, T332) are flipped one by one (T340's MEROPS floor is at the user's answer, decision 42). Nothing here runs a tool
+or reads a results tree.
 """
 
 from __future__ import annotations
@@ -232,9 +233,10 @@ def resources_with(policies: str | None = None, class_map: str | None = None, ko
 
 @pytest.fixture(autouse=True)
 def _defaults(monkeypatch):
-    """Each test starts from the switches at the spec's behaviour (a test that flips one does it with monkeypatch)."""
+    """Each test starts from the switches as the defaults set them: at the spec's behaviour, or at the user's answer once a
+    card is decided (T340, decision 42: a MEROPS floor of 0.5); a test that flips one does it with monkeypatch."""
     for name, value in (
-        ("reconcile_merops_min_unit_coverage", None),
+        ("reconcile_merops_min_unit_coverage", 0.5),
         ("reconcile_p7_family_level", False),
         ("reconcile_ignored_reference_databases", []),
         ("reconcile_ignored_annotators", []),
@@ -870,11 +872,43 @@ class TestP16E2:
 
 class TestSwitches:
     def test_t340_a_merops_floor_caps_a_partial_hit(self, monkeypatch):
-        partial = ev("merops", "peptidase_family", "S09", identity=0.37, q_coverage=0.07, t_coverage=0.23, qualifiers={"inhibitor": False})
-        assert gene_of(run([partial])).level == "E3"
-        monkeypatch.setitem(TOOL_DEFAULTS["bgc_annotate"], "reconcile_merops_min_unit_coverage", 0.5)
+        """Decision 42 (option B): a MEROPS family from a hit under 0.5 of its unit counts at most E4 (AFUA_6G09520's S09
+        row, 22.9 % of the unit, is the measured case), so it gives no role; the row itself keeps its E3 hint."""
+        partial = ev("merops", "peptidase_family", "S09", identity=0.371, q_coverage=0.073, t_coverage=0.229, qualifiers={"inhibitor": False})
         gene = gene_of(run([partial]))
-        assert (gene.level, gene.role) == ("E4", "unknown_conserved")
+        assert (gene.level, gene.role, gene.protein_class, gene.subclass) == ("E4", "unknown_conserved", "peptidase", "S09")
+        assert partial.level_hint == "E3" and partial.evidence_id in gene.evidence_ids
+        assert "MEROPS family S09 counts at most E4: its best hit covers 22.9 % of its MEROPS unit, under the floor of 0.5 (card T340)." in gene.summary
+        # at the floor, or with no unit coverage recorded, a MEROPS family is E3; a row of another type is never capped
+        for t_coverage in (0.5, 0.97, None):
+            whole = ev("merops", "peptidase_family", "S10", t_coverage=t_coverage, qualifiers={"inhibitor": False})
+            called = gene_of(run([whole]))
+            assert (called.level, called.role) == ("E3", "other_enzymatic") and "T340" not in called.summary
+        assert gene_of(run([ev("dbcan", "cazy_family", "GH3", t_coverage=0.1)])).level == "E3"
+        # the floor only lowers: a row hinted E4 or E5 keeps its level, and the summary says nothing of the floor
+        for hint in ("E4", "E5"):
+            weak = gene_of(run([ev("merops", "peptidase_family", "S09", level_hint=hint, t_coverage=0.229, qualifiers={"inhibitor": False})]))
+            assert weak.level == hint and "T340" not in weak.summary
+        # without the floor (the switch at None, T273 as built) the partial hit is an E3 family that gives a role
+        monkeypatch.setitem(TOOL_DEFAULTS["bgc_annotate"], "reconcile_merops_min_unit_coverage", None)
+        gene = gene_of(run([partial]))
+        assert (gene.level, gene.role) == ("E3", "other_enzymatic") and "T340" not in gene.summary
+
+    def test_t340_a_capped_merops_family_never_reaches_e2(self, monkeypatch):
+        """P16's E2 (an S09 family with PF00326 competent) needs the family at E3: under the floor the gene stays at its
+        Pfam domain's E3."""
+        partial = ev("merops", "peptidase_family", "S09", identity=0.6, q_coverage=0.3, t_coverage=0.4, qualifiers={"inhibitor": False})
+        rows = [partial, pfam("PF00326"), integrity("PF00326", "competent")]
+        assert gene_of(run(rows)).level == "E3"
+        monkeypatch.setitem(TOOL_DEFAULTS["bgc_annotate"], "reconcile_merops_min_unit_coverage", None)
+        assert gene_of(run(rows)).level == "E2"
+
+    def test_t340_the_floor_enters_the_reconciliation_version(self, monkeypatch):
+        assert rc.SWITCH_CARDS["reconcile_merops_min_unit_coverage"] == "T340"
+        res = rc.load_resources()
+        decided = rc.reconciliation_version(res, rc.thresholds())
+        monkeypatch.setitem(TOOL_DEFAULTS["bgc_annotate"], "reconcile_merops_min_unit_coverage", None)
+        assert rc.reconciliation_version(res, rc.thresholds()) != decided
 
     def test_t336_and_t338_ignored_sources_are_not_read(self, monkeypatch):
         funbgcs = ref(database="FunBGCs", accession="PROT1", identity=0.9, e1=False, experimental=False)

@@ -4,8 +4,9 @@
 #
 # The numbers are not here: every identity, coverage and switch is read from TOOL_DEFAULTS["bgc_annotate"]
 # (src/funsuite_bgc_np/defaults.py), by the names below, so there is one place for them (spec §5 rule 4) and T282
-# calibrates them there. The switches of the open decision cards (T336, T338, T340, T342, T332) are set there to the spec's
-# behaviour; tests/test_annotation_reconcile.py flips each one.
+# calibrates them there. The switches of the decision cards (T336, T338, T340, T342, T332) are set there, each at the
+# spec's behaviour until its card is decided (decision 42: T340's MEROPS floor, 0.5); tests/test_annotation_reconcile.py
+# flips each one.
 #
 # The first part of the reconciliation version is the sha256 of this file as applied: the file, the values it reads from
 # TOOL_DEFAULTS and the primary-metabolism KO list (§6.1 rule 2; reconcile.reconciliation_version).
