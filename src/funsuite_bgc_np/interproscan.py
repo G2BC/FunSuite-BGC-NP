@@ -56,6 +56,13 @@ in ``funsuite-smips``: the env already holds Nextflow 26.04.3 and the Java 17 it
 one more environment for the same two packages. Measured in ``docs/bgc_mining.md`` section 2.1.2 (the genome-wide run
 of Af293 chromosome 6) and ``docs/bgc_annotate.md`` section 12 (the run of its BGC proteins).
 
+**PANTHER subfamilies (card T326).** The release's TreeGrafter step assigns none: its ``bin/treegrafter.py`` pads each
+query to the summed length of every sequence of the family's reference alignment, so EPA-ng refuses every query and the
+task still ends with exit status 0 (:data:`TREEGRAFTER_DEFECT`; upstream's fix, pull request #360, is in no release).
+FunSuite does not patch the pipeline: the pre-flight's health notes the defect when the install's script is that one
+(:func:`treegrafter_defect_note`), and every run records what TreeGrafter gave its PANTHER matches (``results.panther``,
+:class:`PantherSubfamilies`) and says so when it gave none. ``docs/bgc_mining.md`` section 2.1.2 has the diagnosis.
+
 **Verified on the macOS/arm64 development host** with Docker Desktop (amd64 emulation), 2026-10-20:
 the installer, the pre-flight and a run of every installed member on proteins of NC_007199.1 with
 the containers' network switched off (card T255's Outcome has the sizes and times). The Apptainer,
@@ -74,7 +81,7 @@ import sys
 import time
 import urllib.request
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -1045,9 +1052,11 @@ def check_interproscan(
 
 def check_interproscan_health() -> dict[str, Any]:
     """Health record of ``interproscan`` (the ``check_tool_health`` shape, plus ``notes``: the licensed
-    members that are not installed, which never make it not ready, decision 39, and ``applications``)."""
+    members that are not installed, which never make it not ready, decision 39, and the install's TreeGrafter
+    script when it is the one that assigns no PANTHER subfamily, card T326; and ``applications``)."""
     checks = check_interproscan()
     licensed = licensed_member_settings()
+    treegrafter = treegrafter_defect_note(find_interproscan())
     status: dict[str, Any] = {
         "name": "interproscan",
         "ready": True,
@@ -1057,7 +1066,7 @@ def check_interproscan_health() -> dict[str, Any]:
         "assets": {"interproscan_pipeline": not checks["interproscan_pipeline"]},
         "errors": [],
         "applications": expected_applications(licensed),
-        "notes": list(licensed_member_notes(licensed).values()),
+        "notes": [*licensed_member_notes(licensed).values(), *([treegrafter] if treegrafter else [])],
     }
     for key in ("interproscan_data", "interproscan_containers", "interproscan_licensed"):
         # evaluated only when an install was found; a reported problem always counts
@@ -1705,6 +1714,129 @@ def tsv_summary(tsv_file: str | Path) -> dict[str, Any]:
     }
 
 
+# ==============================================================================
+# PANTHER subfamilies: what TreeGrafter assigned (card T326)
+# ==============================================================================
+
+#: The script of the pipeline's ``RUN_TREEGRAFTER`` process (``modules/panther/main.nf``:
+#: ``treegrafter.py --threads N panther.json Tree_MSF > epang.tsv`` in ``interpro/panther:1.0``), under the pipeline dir.
+TREEGRAFTER_SCRIPT = "bin/treegrafter.py"
+#: sha256 of ``bin/treegrafter.py`` as the releases 6.0.1 to 6.0.3.0 ship it (the file at each tag, read 2026-10-21;
+#: it came with upstream's commit fb37a01 "Consolidate PANTHER", 2026-04-10). It pads each query to the summed length of
+#: every sequence of the family's reference alignment (``Tree_MSF/<family>.AN.fasta``, lines 45-49) instead of the
+#: alignment's width, so EPA-ng refuses every query and the script prints no placement (card T326).
+TREEGRAFTER_DEFECT_SHA256 = "bf30c68aa8782d427a827b73838452f896905136b0dd3f5db61e5bc988dbefe6"
+#: Why a run with that script assigns no PANTHER subfamily, said by the pre-flight and by every run that used it.
+TREEGRAFTER_DEFECT = (
+    f"InterProScan {INTERPROSCAN_VERSION}'s TreeGrafter step assigns no PANTHER subfamily: its {TREEGRAFTER_SCRIPT} pads "
+    "each query to the summed length of every sequence of the family's reference alignment (Tree_MSF/<family>.AN.fasta) "
+    "instead of the alignment's width, so EPA-ng refuses every query ('The reference and query alignment files do not "
+    "seem to have the same alignment width!') and the task still ends with exit status 0. Upstream's fix (commit 3c7942b "
+    "of ebi-pf-team/interproscan6, pull request #360) is in no release yet; until one carries it, every PANTHER match is "
+    "reported with its family only (card T326)."
+)
+#: A PANTHER subfamily accession, the ``model-ac`` InterProScan writes for a match TreeGrafter gave one.
+PANTHER_SUBFAMILY = re.compile(r"PTHR\d+:SF\d+")
+
+
+def treegrafter_script_sha256(install_dir: str | Path | None) -> str | None:
+    """sha256 of the install's TreeGrafter script (:data:`TREEGRAFTER_SCRIPT`), ``None`` when it cannot be read."""
+    if install_dir is None:
+        return None
+    try:
+        return _sha256(Path(install_dir) / INTERPROSCAN_PIPELINE_DIR / TREEGRAFTER_SCRIPT)
+    except OSError:
+        return None
+
+
+def treegrafter_defect_note(install_dir: str | Path | None) -> str | None:
+    """The pre-flight's note when the install's TreeGrafter script is the one that places nothing
+    (:data:`TREEGRAFTER_DEFECT_SHA256`): never a failure, the PANTHER families are still searched and reported."""
+    if treegrafter_script_sha256(install_dir) != TREEGRAFTER_DEFECT_SHA256:
+        return None
+    return f"PANTHER: {TREEGRAFTER_DEFECT}"
+
+
+@dataclass
+class PantherSubfamilies:
+    """What the TreeGrafter step gave the PANTHER matches of a run's results (card T326), counted one InterProScan result
+    object at a time (:meth:`add`; a result is one distinct sequence). A match is ``placed`` when InterProScan wrote its
+    ``ancestralNode`` (the tree node TreeGrafter grafted it to) and has a subfamily when its ``model-ac`` is a
+    ``PTHR<n>:SF<n>`` accession (InterProScan writes the family's accession otherwise: ``ProcessOutputJSON.writePANTHER``)."""
+
+    matches: int = 0
+    sequences: int = 0
+    placed: int = 0
+    with_subfamily: int = 0
+    subfamilies: set[str] = field(default_factory=set)
+
+    def add(self, result: Mapping[str, Any]) -> None:
+        found = False
+        for match in result.get("matches") or []:
+            signature = match.get("signature") or {}
+            library = (signature.get("signatureLibraryRelease") or {}).get("library") or match.get("source") or ""
+            if _application_key(str(library)) != "panther":
+                continue
+            found = True
+            self.matches += 1
+            if match.get("ancestralNode"):
+                self.placed += 1
+            model = str(match.get("model-ac") or "")
+            if PANTHER_SUBFAMILY.fullmatch(model):
+                self.with_subfamily += 1
+                self.subfamilies.add(model)
+        self.sequences += int(found)
+
+    def record(self, *, ran: bool, treegrafter_sha256: str | None) -> dict[str, Any]:
+        """The ``panther`` entry of a run's ``results``: the counts, a ``status`` (``not_run``, ``no_match``,
+        ``none_placed``, ``no_subfamily``, ``assigned``), the ``statement`` that says it in words, and ``known_cause``
+        (:data:`TREEGRAFTER_DEFECT`) when nothing was placed by the script known to place nothing."""
+        counts = {
+            "matches": self.matches,
+            "sequences": self.sequences,
+            "placed_by_treegrafter": self.placed,
+            "with_subfamily": self.with_subfamily,
+            "distinct_subfamilies": len(self.subfamilies),
+        }
+        if not ran:
+            status, statement = "not_run", "PANTHER was not among the members run: no family and no subfamily."
+        elif not self.matches:
+            status, statement = "no_match", "No PANTHER match: TreeGrafter had nothing to place."
+        elif not self.placed and not self.with_subfamily:
+            status = "none_placed"
+            statement = (
+                f"TreeGrafter placed none of the {self.matches} PANTHER match(es) ({self.sequences} sequence(s)) and "
+                "assigned no subfamily: every PANTHER match carries its family only."
+            )
+        elif not self.with_subfamily:
+            status = "no_subfamily"
+            statement = (
+                f"TreeGrafter placed {self.placed} of the {self.matches} PANTHER match(es), none at a node PANTHER "
+                "annotates with a subfamily: every PANTHER match carries its family only."
+            )
+        else:
+            status = "assigned"
+            statement = (
+                f"TreeGrafter assigned a subfamily to {self.with_subfamily} of the {self.matches} PANTHER match(es) "
+                f"({len(self.subfamilies)} distinct subfamily(ies); {self.placed} placed)."
+            )
+        known = status == "none_placed" and treegrafter_sha256 == TREEGRAFTER_DEFECT_SHA256
+        return {"ran": ran, **counts, "status": status, "statement": statement, "known_cause": TREEGRAFTER_DEFECT if known else None}
+
+
+def panther_ran(applications: Sequence[str]) -> bool:
+    """Whether ``applications`` (a run's members) hold PANTHER."""
+    return any(_application_key(str(app)) == "panther" for app in applications)
+
+
+def panther_subfamilies(json_file: str | Path) -> PantherSubfamilies:
+    """:class:`PantherSubfamilies` of a run's ``interproscan.json``, streamed (:class:`RunJsonStream`)."""
+    counts = PantherSubfamilies()
+    for result in RunJsonStream(json_file):
+        counts.add(result)
+    return counts
+
+
 def _sha256(path: Path) -> str:
     return _file_digests(path)[1]
 
@@ -1872,7 +2004,9 @@ def run_interproscan_on_proteins(
     (Nextflow's output), ``interproscan_nextflow.log``, ``interproscan_trace.txt`` (every task: time, CPU and peak
     memory), ``funsuite_run.config`` and ``<sample>_interproscan_run.json``: the release, data, images and engine, the
     members asked for and the ones left out with why, the proteins sent (``scope`` says which, when not a genome's), the
-    command, its exit status and times, and what the outputs hold. The command is :func:`build_interproscan_command`
+    command, its exit status and times, and what the outputs hold, the PANTHER subfamilies TreeGrafter assigned among them
+    (``results.panther``, :class:`PantherSubfamilies`, card T326: a run that assigned none says so in its progress too).
+    The command is :func:`build_interproscan_command`
     with ``--goterms --pathways --formats json,tsv``, ``--cpus`` and ``--max-workers`` both ``parameters["cpus"]``, the
     licensed members' ``licensed.conf`` and :func:`run_config_text`. Nextflow's task directories are removed after a
     successful run and kept after a failed one, which raises ``RuntimeError`` with the log's tail. ``limit`` bounds the
@@ -1920,6 +2054,8 @@ def run_interproscan_on_proteins(
             "container_engine": engine,
             "images": {image: INTERPROSCAN_IMAGE_DIGESTS.get(image) for image in images},
             "nextflow": nextflow_version(nextflow),
+            # The TreeGrafter script the run used (card T326: 6.0.3.0's assigns no PANTHER subfamily).
+            "treegrafter_script_sha256": treegrafter_script_sha256(install),
         },
         "sample": sample,
         "input": input_label,
@@ -2010,6 +2146,15 @@ def run_interproscan_on_proteins(
             f"{'written' if tsv.is_file() else 'missing'}, {RUN_JSON} {'written' if json_file.is_file() else 'missing'}).\n"
             f"Command: {' '.join(cmd)}\nLog: {log} (task directories kept in {work_dir})\n{_log_tail(log)}"
         )
+    try:
+        panther = panther_subfamilies(json_file)
+    except (OSError, RunJsonError) as exc:
+        manifest["results"] = {"tasks_by_label": tasks}
+        manifest_file.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+        raise RuntimeError(
+            f"InterProScan ended with exit code 0 but its {RUN_JSON} cannot be read ({exc}).\n"
+            f"Command: {' '.join(cmd)}\nLog: {log} (task directories kept in {work_dir})"
+        ) from exc
     manifest["results"] = {
         "tsv": RUN_TSV,
         "json": RUN_JSON,
@@ -2018,6 +2163,9 @@ def run_interproscan_on_proteins(
         "json_bytes": json_file.stat().st_size,
         **tsv_summary(tsv),
         "tasks_by_label": tasks,
+        "panther": panther.record(
+            ran=panther_ran(apps), treegrafter_sha256=manifest["tool_version"]["treegrafter_script_sha256"]
+        ),
     }
     manifest_file.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
     # Containers may leave root-owned files behind (Docker on Linux): what cannot be removed stays.
@@ -2031,6 +2179,10 @@ def run_interproscan_on_proteins(
         f"{len(proteins)} proteins ({results['rows_with_go_terms']} with GO terms, "
         f"{results['rows_with_pathways']} with pathways) in {manifest['runs'][-1]['seconds']:.0f} s"
     )
+    if results["panther"]["status"] in ("none_placed", "no_subfamily"):
+        # Never silent (card T326): the PANTHER matches carry their families only.
+        cause = results["panther"]["known_cause"]
+        _progress(f"PANTHER: {results['panther']['statement']}" + (f" {cause}" if cause else ""))
     return manifest
 
 

@@ -79,6 +79,17 @@ FUNGAL_REACTOME = {"CAL": 5476, "PCH": 5076, "SCE": 4932, "SPO": 4896}
 INTERPRO_110_REACTOME_CODES = {
     "BTA", "CEL", "CFA", "DDI", "DME", "DRE", "GGA", "HSA", "MMU", "MTU", "PFA", "RNO", "SCE", "SPO", "SSC", "XTR"
 }
+#: The fixture is a real InterProScan 6.0.3.0 run, whose TreeGrafter step placed none of its 4 PANTHER matches (card
+#: T326): every run of it carries this note. The stand-in install has no TreeGrafter script, so no cause is named.
+FIXTURE_PANTHER_NOTE = (
+    "PANTHER: TreeGrafter placed none of the 4 PANTHER match(es) (4 sequence(s)) and assigned no subfamily: every "
+    "PANTHER match carries its family only."
+)
+
+
+def _other_notes(report: BgcAnnotateReport) -> list[str]:
+    """The run's notes but the PANTHER one every run of the fixture carries (card T326)."""
+    return [w.message for w in report.bgc_annotate_warnings if not w.message.startswith("PANTHER: ")]
 
 
 def _group(xref: dict[str, str]) -> tuple[str, bool]:
@@ -399,7 +410,7 @@ class TestTheRows:
         smips = _summary(report)["smips"]
         assert (smips["anchor_genes"], smips["anchor_types"], smips["genes_with_rows"]) == (1, {"NRPS": 1}, ["AFUA_6G09610"])
         assert smips["method"] == ["upstream:smips@cfbd7fc"]
-        assert report.bgc_annotate_warnings == []
+        assert [w.message for w in report.bgc_annotate_warnings] == [FIXTURE_PANTHER_NOTE]
         # SMIPS read the chunk's run: the rows of its five members, copied from the run's TSV
         (chunk,) = chunk_dirs(sample)
         smips_record = json.loads((chunk / "smips" / f"{SAMPLE}_smips_runs.json").read_text())
@@ -488,7 +499,7 @@ class TestThePathwayRule:
         assert "release 97" in pathways["reactome_species"] and "Fungi (taxid 4751)" in pathways["reactome_species"]
         # the kept groups first, then the others by count
         assert list(pathways["by_group"])[:3] == ["Reactome:SCE", "Reactome:SPO", "MetaCyc"]
-        assert report.bgc_annotate_warnings == []  # every cross-reference of a real run is placed: no note
+        assert _other_notes(report) == []  # every cross-reference of a real run is placed: no pathway note
 
     def test_a_cross_reference_the_rule_cannot_place_is_counted_and_noted(self, tmp_path):
         data = _json()
@@ -507,7 +518,7 @@ class TestThePathwayRule:
         assert (groups["Reactome:XYZ"]["why"], groups["Reactome:XYZ"]["cross_references"]) == (NOT_IN_THE_SPECIES_TABLE, 1)
         assert "species" not in groups["Reactome:XYZ"]
         assert groups["Reactome:?"]["why"] == NOT_A_STABLE_ID and groups["KEGG"]["why"] == NOT_A_KEPT_DATABASE
-        (note,) = [w.message for w in report.bgc_annotate_warnings]
+        (note,) = _other_notes(report)
         assert "cannot place: KEGG (1), Reactome:? (1), Reactome:XYZ (1); they are left out and counted" in note
         assert "Reactome:HSA" not in note  # the rule at work is no note
 
@@ -624,6 +635,112 @@ class TestTheMembers:
             "PANTHER",
             ["PANTHER:PTHR11014:SF63"],
         )
+
+
+# --------------------------------------------------------------------------- PANTHER subfamilies (card T326)
+
+
+class TestPantherSubfamilies:
+    """Card T326: InterProScan 6.0.3.0's TreeGrafter step assigns no PANTHER subfamily (``interproscan.TREEGRAFTER_DEFECT``).
+    The run of the scope records what TreeGrafter gave its PANTHER matches, the summary repeats it, and a run that placed
+    none says so in a note: a reader of subfamilies is never left to infer it from qualifiers that are absent."""
+
+    FIXTURE_PANTHER = {
+        "ran": True,
+        "matches": 4,
+        "sequences": 4,
+        "placed_by_treegrafter": 0,
+        "with_subfamily": 0,
+        "distinct_subfamilies": 0,
+        "status": "none_placed",
+        "statement": FIXTURE_PANTHER_NOTE.removeprefix("PANTHER: "),
+        "known_cause": None,
+    }
+
+    def test_the_fixture_run_placed_nothing_and_says_so(self, ingested):
+        sample, report, _fake = ingested
+        # the oracle: the fixture's own JSON, a real 6.0.3.0 run, read by the test
+        panther = [
+            m for r in _json()["results"] for m in r["matches"] if m["signature"]["signatureLibraryRelease"]["library"] == "PANTHER"
+        ]
+        assert len(panther) == 4
+        assert all(m["model-ac"] == m["signature"]["accession"] and not m.get("ancestralNode") for m in panther)
+        assert _summary(report)["panther_subfamilies"] == self.FIXTURE_PANTHER
+        assert interproscan.load_interproscan_run(_assembled(sample))["results"]["panther"] == self.FIXTURE_PANTHER
+        (chunk,) = chunk_dirs(sample)
+        chunk_record = interproscan.load_interproscan_run(chunk)
+        assert chunk_record["results"]["panther"] == self.FIXTURE_PANTHER
+        assert chunk_record["tool_version"]["treegrafter_script_sha256"] is None  # the stand-in install has no script
+        rows = [json.loads(r["qualifiers"]) for r in _table(sample) if r["feature_type"] == "domain" and r["db_name"] == "PANTHER"]
+        assert len(rows) == 4 and not any(k in q for q in rows for k in ("subfamily", "ancestral_node", "graft_point", "protein_class"))
+        assert [w.message for w in report.bgc_annotate_warnings] == [FIXTURE_PANTHER_NOTE]
+
+    def test_the_script_known_to_place_nothing_is_named_as_the_cause(self, tmp_path, monkeypatch):
+        monkeypatch.setattr(interproscan, "treegrafter_script_sha256", lambda install: interproscan.TREEGRAFTER_DEFECT_SHA256)
+        sample = _tree(tmp_path)
+        report = _run(sample)
+        panther = _summary(report)["panther_subfamilies"]
+        assert panther == {**self.FIXTURE_PANTHER, "known_cause": interproscan.TREEGRAFTER_DEFECT}
+        assert [w.message for w in report.bgc_annotate_warnings] == [f"{FIXTURE_PANTHER_NOTE} {interproscan.TREEGRAFTER_DEFECT}"]
+        (chunk,) = chunk_dirs(sample)
+        sha = interproscan.load_interproscan_run(chunk)["tool_version"]["treegrafter_script_sha256"]
+        assert sha == interproscan.TREEGRAFTER_DEFECT_SHA256
+        assert interproscan.load_interproscan_run(_assembled(sample))["tool_version"]["treegrafter_script_sha256"] == sha
+
+    def test_subfamilies_treegrafter_assigned_are_counted_and_need_no_note(self, tmp_path):
+        data = _json()
+        result = next(r for r in data["results"] if r["xref"][0]["id"] == "AFUA_6G09600")
+        panther = next(m for m in result["matches"] if m["signature"]["signatureLibraryRelease"]["library"] == "PANTHER")
+        panther.update(
+            {
+                "model-ac": "PTHR11014:SF63",
+                "name": "A SUBFAMILY",
+                "ancestralNode": "PTN000123456",
+                "graftPoint": "PTN000123456",
+                "proteinClass": "PC00121",
+            }
+        )
+        sample = _tree(tmp_path)
+        report = _run(sample, FakeInterProScan(data=data))
+        summary = _summary(report)["panther_subfamilies"]
+        assert (summary["status"], summary["with_subfamily"], summary["placed_by_treegrafter"], summary["matches"]) == ("assigned", 1, 1, 4)
+        assert summary["statement"] == (
+            "TreeGrafter assigned a subfamily to 1 of the 4 PANTHER match(es) (1 distinct subfamily(ies); 1 placed)."
+        )
+        assert report.bgc_annotate_warnings == []
+        (row,) = [r for r in _rows(sample, "AFUA_6G09600", "domain") if r["db_name"] == "PANTHER"]
+        q = row["qualifiers"]
+        assert (q["subfamily"], q["subfamily_name"], q["ancestral_node"], q["graft_point"], q["protein_class"]) == (
+            "PTHR11014:SF63",
+            "A SUBFAMILY",
+            "PTN000123456",
+            "PTN000123456",
+            "PC00121",
+        )
+
+    def test_a_cached_re_run_says_the_same_without_running_interproscan(self, tmp_path):
+        sample = _tree(tmp_path)
+        first = _run(sample)
+        fake = FakeInterProScan()
+        second = _run(sample, fake)
+        assert fake.chunks == []
+        assert _summary(second)["panther_subfamilies"] == _summary(first)["panther_subfamilies"] == self.FIXTURE_PANTHER
+        assert [w.message for w in second.bgc_annotate_warnings] == [FIXTURE_PANTHER_NOTE]
+
+    def test_a_chunk_recorded_before_t326_is_served_and_counted_from_its_results(self, tmp_path):
+        # T326 changed no row, so the cache key is the one of T325's chunks: such a chunk (no ``results.panther``, no
+        # script sha256 in its record) is served, and the run of the scope counts its PANTHER matches itself.
+        sample = _tree(tmp_path)
+        first = _run(sample)
+        (chunk,) = chunk_dirs(sample)
+        path = interproscan.interproscan_run_manifest_path(chunk, SAMPLE)
+        record = json.loads(path.read_text())
+        del record["results"]["panther"], record["tool_version"]["treegrafter_script_sha256"]
+        path.write_text(json.dumps(record, indent=2))
+        fake = FakeInterProScan()
+        second = _run(sample, fake)
+        assert fake.chunks == [] and second.metadata["cache"][ANNOTATOR]["cache_key"] == first.metadata["cache"][ANNOTATOR]["cache_key"]
+        assert _summary(second)["panther_subfamilies"] == self.FIXTURE_PANTHER
 
 
 # --------------------------------------------------------------------------- a run that cannot be ingested stops it

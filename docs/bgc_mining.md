@@ -664,13 +664,17 @@ T256's paths were `funsuite interproscan` (alone), the `interproscan` tool of `f
 - **Record.** `<sample>_interproscan_run.json` (`docs/data_dictionary.md` §0d): the release, data and image digests, the engine
   and Nextflow, the proteome, the parameters, the members that ran and every other one with why (a licensed copy not installed, a
   deep-learning member left out, not asked for, not run by FunSuite), the scheduling, the command and its times, and what the
-  outputs hold (rows per analysis, rows with GO terms and pathways, task time and peak memory per member). A directory is reused
+  outputs hold (rows per analysis, rows with GO terms and pathways, task time and peak memory per member, and since T326 what
+  TreeGrafter gave the PANTHER matches, `results.panther`, with the TreeGrafter script the run used,
+  `tool_version.treegrafter_script_sha256`: see *PANTHER subfamilies* below). A directory is reused
   when the record shows a finished run with the same members and options on the same proteome (the CPU count aside).
 - **Pre-flight** (`interproscan.prepare_interproscan`: `funsuite interproscan`; since T316 also `funsuite bgc-annotate`, the
   `onstart` gate and a web job through `check_tool_health("interproscan")`): the install, the data and every image of the members
   asked for, the licensed configuration, Nextflow, and **the container engine**, which must answer: a stopped Docker Desktop fails
   with `'docker info' failed: ...` and `Start Docker Desktop (open -a Docker) ...`, before anything runs. A container engine is
-  therefore a requirement of the default pipeline (decision 32; of BGC Annotate since decision 41).
+  therefore a requirement of the default pipeline (decision 32; of BGC Annotate since decision 41). Its health
+  (`funsuite setup --check-only`) also notes, never as a failure, that the installed release's TreeGrafter assigns no PANTHER
+  subfamily (card T326, *PANTHER subfamilies* below).
 - **`--skip-deep-learning`** (`funsuite interproscan` only since T316; `interproscan.skip_deep_learning` and `funsuite bgc-mining
   --interproscan-skip-deep-learning` went with the BGC Mining run) leaves out DeepTMHMM2 and SignalP 6 (TMbed, run until T329,
   is not run at all now); the record lists them as left out. BGC Annotate's run of the BGC proteins always runs them (decision 41: every installed member).
@@ -756,6 +760,48 @@ the genome-wide run fills the GO terms and pathways of columns 14 and 15, which 
 rows whose order differs within some genes: InterProScan writes a protein's matches member by member in an order that depends on
 the members run (Pfam first in the genome-wide run, SMART first in SMIPS's own), and `smips.pl` lists a gene's domain hits in the
 order it reads them. No anchor, type or domain changed.
+
+**PANTHER subfamilies: InterProScan 6.0.3.0 assigns none (card T326, diagnosed 2026-10-21).** InterProScan gives a PANTHER match
+its **subfamily** with TreeGrafter (`modules/panther/main.nf`: `SEARCH_PANTHER`, `PREPARE_TREEGRAFTER`, then `RUN_TREEGRAFTER`,
+`treegrafter.py --threads N panther.json Tree_MSF > epang.tsv` in `interpro/panther:1.0`, then `PARSE_PANTHER`), and the JSON then
+writes the subfamily as the match's `model-ac` (`PTHR24305:SF162`) with `ancestralNode` and `graftPoint`. Every run on this host
+had none: T256's genome-wide run (1,065 PANTHER matches), T316's run of the 177 BGC proteins (149 matches) and the product runs
+all carry the family as `model-ac` and a null `ancestralNode`. **The cause is upstream's script, not FunSuite's install and not
+the amd64 emulation:**
+
+- *Reproduced* with `-profile docker` (Docker Desktop 29.7.2, the image under emulation) on four Af293 P450s (AFUA_6G08460,
+  AFUA_6G09730, AFUA_6G09760, AFUA_6G13940; PANTHER alone, `--cpus 2`, 4.7 min): `RUN_TREEGRAFTER` ended with exit status 0 in
+  0.7 s, `epang.tsv` empty, and the task's `epa_info.log` (EPA-ng v0.3.8) ends with `ERR  The reference and query alignment
+  files do not seem to have the same alignment width! (493 vs. 206074). Are the query sequences not aligned?`.
+- *Why.* `bin/treegrafter.py` of the release (lines 45-49) takes the "expected length of the sequence" as the sum of every
+  non-header line of `Tree_MSF/<family>.AN.fasta`, which is the family's whole reference alignment, not one sequence of it: for
+  PTHR24305 that is 418 sequences of width 493, so the query is padded to 418 × 493 = 206,074 columns and EPA-ng refuses it.
+  `treegrafter.py` sends EPA-ng's output to `/dev/null` and prints a placement only when EPA-ng succeeds, so the task succeeds
+  with nothing (T268's "431 vs. 85769" is the same arithmetic: 199 × 431).
+- *The data are right.* The `panther-19.0` archive `funsuite setup` installed is the one pinned (md5 and sha256 recorded, 78,416
+  files, 4.9 GB unpacked); `Tree_MSF/` holds 62,732 files, four per family (`.AN.fasta`, `.bifurcate.newick`, `.newick`,
+  `.tree`) for all 15,683 families, the layout the script reads, and each of the 15,683 `.AN.fasta` is a rectangular
+  alignment (one width for every sequence) of at least two sequences (up to 3,226, PTHR11654): the script's sum exceeds the
+  width for **every** family, so no PANTHER match of any protein can be placed.
+- *The image under emulation is right.* The same run with upstream's fixed script (commit 3c7942b of ebi-pf-team/interproscan6,
+  "Fix panther alignment width", 2026-09-28: it reads the width of the first sequence only), from a scratch copy of the pipeline
+  and on the same installed data and image, gave TreeGrafter the same `panther.json` byte for byte and placed all four:
+  PTHR24287:SF5, PTHR46206:SF10, PTHR24305:SF162 and PTHR46206:SF6, each with its `ancestralNode` (AN49, AN52, AN157, AN7) and
+  `graftPoint`.
+- *Upstream.* The script came with commit fb37a01 ("Consolidate PANTHER", 2026-04-10) and is the same file (sha256
+  `bf30c68a…`) in 6.0.1, 6.0.2, 6.0.2.1, 6.0.2.2 and 6.0.3.0; 6.0.0 ran TreeGrafter another way. The fix is pull request #360
+  ("Fix panther align", open since 2026-10-02), which upstream holds for the PANTHER 20.0 release, so no release carries it.
+  FunSuite does not patch the pipeline.
+
+**What FunSuite says meanwhile.** `funsuite setup --check-only` (the `interproscan` health) notes it when the install's
+`bin/treegrafter.py` is that script (`interproscan.treegrafter_defect_note`, keyed on its sha256; a note, never a failure:
+the families are still searched and reported). Every run records `results.panther` (`interproscan.PantherSubfamilies`: the
+PANTHER matches, the sequences, how many TreeGrafter placed (`ancestralNode`) and gave a subfamily (`model-ac`
+`PTHR<n>:SF<n>`), the distinct subfamilies, a `status` (`assigned`, `none_placed`, `no_subfamily`, `no_match` or `not_run`), a
+`statement` and, when nothing was placed by the known script, its `known_cause`), and a run that placed none says so in its
+progress. BGC Annotate repeats it (`docs/bgc_annotate.md` §12) and writes a note. A PANTHER family is unaffected: it comes from
+`hmmsearch`, not from TreeGrafter. The upstream report, for the maintainer to send (a comment on pull request #360), is in the
+card's Outcome (`docs/remediation/tasks/T326-*.md`).
 
 ### 2.2 Pre-Consolidation Homology & Syntenic Clustering
 Before candidate BGCs are merged into consensus clusters, two global analyses run across all candidate BGCs:
