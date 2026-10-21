@@ -87,6 +87,8 @@ SWITCH_CARDS = {
     "reconcile_ignored_annotators": "T338",
     "reconcile_ignored_interproscan_members": "T332",
 }
+#: P7's two ABC domain orders: the protein's first NBD before its first TMD, or after it (``abc_domain_order``, T347).
+ABC_DOMAIN_ORDERS = ("NBD-TMD", "TMD-NBD")
 #: antiSMASH's feature types whose feature id is a profile or domain name (the class map's ``antismash`` identifiers).
 ANTISMASH_NAMED_TYPES = frozenset({"antismash_domain", "antismash_nrps_pks_domain", "antismash_terpene_domain"})
 #: How a role is said in a summary.
@@ -253,6 +255,16 @@ def _matcher(raw: Any, where: str, pfam_tables: Mapping[str, frozenset[str]]) ->
     )
 
 
+def _is_pfam(accession: Any) -> bool:
+    return isinstance(accession, str) and len(accession) == 7 and accession.startswith("PF") and accession[2:].isdigit()
+
+
+def _is_abc_subfamily(tc_id: Any) -> bool:
+    """A TC subfamily of the ABC superfamily, ``3.A.1.<n>`` (the level P7 checks; spec §21.2)."""
+    parts = tc_id.split(".") if isinstance(tc_id, str) else []
+    return len(parts) == 4 and parts[:3] == ["3", "A", "1"] and parts[3].isdigit()
+
+
 def _te_table(text: str) -> frozenset[str]:
     lines = [line.split("\t") for line in text.splitlines() if line.strip()]
     _require(bool(lines) and lines[0][0] == "accession", "tf/te_domains.tsv: expected an accession column first")
@@ -288,9 +300,17 @@ def parse_resources(
     _require(list(policies.get("flags") or ()) == list(vocab.flags), f"{POLICIES_FILE}: flags must be the vocabulary's")
     for key in ("p450_min_identity", "p450_min_coverage", "e3_min_identity"):
         _require(policies["policies"]["P1"].get(key) in TOOL_DEFAULTS["bgc_annotate"], f"P1 {key} names no threshold")
-    _require(
-        policies["policies"]["P7"].get("family_level_switch") in TOOL_DEFAULTS["bgc_annotate"], "P7 names no switch"
-    )
+    p7 = policies["policies"]["P7"]
+    _require(p7.get("family_level_switch") in TOOL_DEFAULTS["bgc_annotate"], "P7 names no switch")
+    for key in ("abc_nbd_pfam", "abc_tmd_pfam"):
+        _require(bool(p7.get(key)) and all(_is_pfam(a) for a in p7[key]), f"P7 {key} lists Pfam accessions")
+    orders = p7.get("abc_domain_order")
+    _require(isinstance(orders, Mapping), "P7 abc_domain_order is a table (TC subfamily -> order)")
+    for subfamily, order in orders.items():
+        _require(
+            _is_abc_subfamily(subfamily) and order in ABC_DOMAIN_ORDERS,
+            f"P7 abc_domain_order {subfamily!r}: {order!r} (a TC subfamily of 3.A.1, then one of {', '.join(ABC_DOMAIN_ORDERS)})",
+        )
 
     _require(isinstance(class_map, Mapping) and class_map.get("classes"), f"{CLASS_MAP_FILE}: no class")
     roles = set(vocab.roles)
@@ -789,11 +809,19 @@ def call_protein(
                 "membrane transport system; the protein has no transmembrane segment",
             )
         )
-    order = _abc_order(rows, p7)
+    order, order_rows = _abc_order(rows, p7)
     for row in tc_rows:
         expected = (p7.get("abc_domain_order") or {}).get(row.feature_id)
         if expected and order and expected != order:
-            conflicts.append(_conflict("P7", [row], f"TC subfamily {row.feature_id} has the domain order {expected}; the protein's is {order}"))
+            conflicts.append(
+                _conflict(
+                    "P7",
+                    [row, *order_rows],
+                    f"TC subfamily {row.feature_id} has the domain order {expected}; the protein's is {order} (its first "
+                    f"NBD {order_rows[0].feature_id} at {order_rows[0].q_start}, first TMD {order_rows[1].feature_id} at "
+                    f"{order_rows[1].q_start})",
+                )
+            )
     if family_switch and mismatched:
         dropped = {row.evidence_id for row in mismatched}
         matches = [m for m in matches if not all(r.evidence_id in dropped for r in m.rows)]
@@ -1102,13 +1130,23 @@ def _localization(rows: Sequence[Row], res: Resources, levels: Mapping[str, str]
     return "; ".join(row.feature_label or row.feature_id.split(":", 1)[-1] for row in ordered), called
 
 
-def _abc_order(rows: Sequence[Row], p7: Mapping[str, Any]) -> str | None:
-    """The protein's ABC domain order (``NBD-TMD`` or ``TMD-NBD``), from its first NBD and first TMD Pfam match."""
-    nbd = [row.q_start for row in rows if row.feature_type == "domain" and row.qualifiers.get("member") == "Pfam" and row.feature_id in set(p7["abc_nbd_pfam"]) and row.q_start]
-    tmd = [row.q_start for row in rows if row.feature_type == "domain" and row.qualifiers.get("member") == "Pfam" and row.feature_id in set(p7["abc_tmd_pfam"]) and row.q_start]
-    if not nbd or not tmd:
-        return None
-    return "NBD-TMD" if min(nbd) < min(tmd) else "TMD-NBD"
+def _abc_order(rows: Sequence[Row], p7: Mapping[str, Any]) -> tuple[str | None, list[Row]]:
+    """The protein's ABC domain order (``NBD-TMD`` or ``TMD-NBD``) from its first NBD and first TMD Pfam match, with those
+    two rows (the evidence of a P7 order conflict); ``(None, [])`` without both."""
+
+    def first(accessions: Iterable[str]) -> Row | None:
+        wanted = set(accessions)
+        found = [
+            row
+            for row in rows
+            if row.feature_type == "domain" and row.qualifiers.get("member") == "Pfam" and row.feature_id in wanted and row.q_start
+        ]
+        return min(found, key=lambda row: (row.q_start, row.evidence_id)) if found else None
+
+    nbd, tmd = first(p7["abc_nbd_pfam"]), first(p7["abc_tmd_pfam"])
+    if nbd is None or tmd is None:
+        return None, []
+    return ("NBD-TMD" if nbd.q_start < tmd.q_start else "TMD-NBD"), [nbd, tmd]
 
 
 def _subclass(rows: Sequence[Row], klass: ProteinClass | None) -> str | None:
@@ -1408,7 +1446,7 @@ def reconcile(
 
 def _run_summary(genes: Sequence[GeneAnnotation], res: Resources, values: Mapping[str, Any], version: str) -> dict[str, Any]:
     """``metadata.reconciliation`` of the report: the version, the resources, the switches in force, the counts, and
-    what a rule could not do (P4's empty KO list, P7's empty ABC order table), said plainly."""
+    what a rule could not do (P4's empty KO list), said plainly, and P7's ABC domain order table (card T347)."""
     vocab = vocabulary()
     flags = {name: sum(1 for gene in genes if name in gene.flag_names) for name in vocab.flags}
     conflicts: dict[str, int] = {}
@@ -1449,9 +1487,13 @@ def _run_summary(genes: Sequence[GeneAnnotation], res: Resources, values: Mappin
         },
         "p7_abc_domain_order": {
             "subfamilies_recorded": len(p7_table),
-            "note": "no TC subfamily's ABC domain order is recorded yet (card T347): P7 compares the TM count only"
+            "orders": dict(sorted(p7_table.items())),
+            "note": "no TC subfamily's ABC domain order is recorded (card T347): P7 compares the TM count only"
             if not p7_table
-            else f"{len(p7_table)} TC subfamily order(s)",
+            else (
+                f"{len(p7_table)} TC subfamily order(s), each with its source in {POLICIES_FILE} (card T347): a protein "
+                "with a TC subfamily row among them is compared by its first NBD and first TMD Pfam match"
+            ),
         },
     }
 

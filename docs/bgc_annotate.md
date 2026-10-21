@@ -440,7 +440,25 @@ E2 (P12, §5); antiSMASH TFBS, TTA and bacterial-trained predictor outputs never
   neither ran) is a P7 conflict; family rows are checked only with card T342's switch
   (`TOOL_DEFAULTS["bgc_annotate"]["reconcile_p7_family_level"]`, `false`), which also takes the transport role from such a
   TC family. The ABC order check compares the protein's first NBD and TMD Pfam match with the order recorded for its TC
-  subfamily: no subfamily's order is recorded with a source yet (card T347), so it compares nothing.
+  subfamily. *The table (T347, read 2026-10-21; each entry quoted with its source in `annotation_policies.yaml`):* TCDB
+  describes no subfamily of `3.A.1` beyond its name, and the name of each eukaryotic exporter subfamily places it in one
+  HUGO subfamily ("3.A.1.205: The Pleiotropic Drug Resistance (PDR) Family (ABCG)"); two reviews of the fungal ABC
+  proteins give each HUGO subfamily its order: ABC-G's "reverse topology, i.e. the nucleotide-binding domain precedes the
+  transmembrane domain", the others' "'forward orientation' where a TMD is most N-terminal" (Kovalchuk and Driessen 2010,
+  BMC Genomics 11:177, PMID 20233411; Claus et al. 2022, BMC Genomics 23:22, PMID 34998388). So `NBD-TMD` for `3.A.1.204`
+  (EPP) and `3.A.1.205` (PDR), and `TMD-NBD` for `3.A.1.201` (MDR), `.202` (CFTR), `.203` (P-FAT), `.206` (STE), `.208`
+  (DCT, the ABC-C/MRP transporters), `.209` (TAP), `.210` (HMT), `.211` (CPR) and `.212` (MPE). TCDB's own descriptions of the
+  systems agree wherever they state an order (M for the membrane domain, C for the ATPase: "CMCM domain order" for AtrF,
+  `3.A.1.205.30`; "a domain order MCMC" for P-glycoprotein, `3.A.1.201.35`): 60 systems of these subfamilies state one,
+  none the other order. No order is inferred from a protein's Pfam architecture, which is what the check compares with.
+  Left out: `3.A.1.207` (E-ABC3: no HUGO subfamily, no description states an order, and its FtsX-like membrane domain is
+  no TMD Pfam of P7) and the prokaryotic subfamilies (`3.A.1.1` to `3.A.1.152`: no HUGO subfamily in their names, no
+  source read). The NBD is PF00005, the TMD PF00664, PF01061 or PF12698 (added by T347: the ABC-A TMD, on human ABCA1,
+  `3.A.1.211.1`, in InterPro's Pfam matches), so an ABC-A protein is compared too; a protein without both has no order.
+  A P7 order conflict names the TC row and the two Pfam rows that gave the order. *Measured* (NC_007199.1, every
+  annotator from its cache, `origin/main` against T347): the one protein of the nine BGCs with a `3.A.1` subfamily,
+  FsqE (`AFUA_6G03470`, `3.A.1.201`, PF00664 at 55 before PF00005 at 396), is `TMD-NBD` as its subfamily: no conflict
+  raised or cleared, no gene record changed; no BGC of any tree read holds an ABC-G with Pfam rows (§23.10).
 - **P8 CAZy labels never override SM oxidoreductase classes** (AA1, AA3, AA7).
 - **P9 Dirigent-like partners.** A `degraded` α/β-hydrolase in a BGC that also holds a multicopper oxidase is flagged
   `dirigent_like_candidate` (a non-catalytic role is possible).
@@ -2261,7 +2279,9 @@ is a `failed` tool run with the reason and a warning, and the report then has no
    applied: the file, the values it reads from `TOOL_DEFAULTS["bgc_annotate"]` and the KO list; the second the sha256 of
    the class map with the TE table it names) and `metadata.reconciliation` (the version, the resources, the thresholds and
    switches in force with their cards, the genes per role, level and class, the flags, the conflicts per policy, the
-   genes with a reaction class, P4's KO list and P7's ABC order table, each saying plainly when it is empty).
+   genes with a reaction class, P4's KO list (saying plainly that it is empty) and P7's ABC order table
+   (`p7_abc_domain_order`: `subfamilies_recorded`, `orders`, the TC subfamily to its order, and a `note`; 11 subfamilies
+   since T347, §6.2 P7).
 9. **The switches of the open decision cards**, in `TOOL_DEFAULTS["bgc_annotate"]`, each at the spec's behaviour:
    `reconcile_merops_min_unit_coverage` (`null`; T340 recommends 0.5: a MEROPS family from a hit under that unit
    coverage counts at most E4), `reconcile_p7_family_level` (`false`; T342's option A), `reconcile_ignored_reference_databases`
@@ -2293,3 +2313,14 @@ is a `failed` tool run with the reason and a warning, and the report then has no
     `unknown_conserved`: the class map names no class for a gamma-glutamyl cyclotransferase or a thioredoxin reductase, and
     GliT's self-resistance role needs MIBiG's label, P6, which gliotoxin's retired entry no longer gives). The misses are
     the class map's proposals, not the evidence (card T348).
+    *P7's ABC order table* (T347, 2026-10-21; T280's copy of this tree, every annotator from its cache, `origin/main`
+    `5769ba7` against T347, 10 s and 0.43 GB a side): two of the 177 proteins carry an NBD or a TMD Pfam match, FsqE
+    (`AFUA_6G03470`: PF00664 55, PF00005 396, PF00664 707, PF00005 1061; TCDB subfamily `3.A.1.201`, so `TMD-NBD` against
+    `TMD-NBD`) and `AFUA_6G03580` (two PF00005, no TMD, no TC row: no order); no P7 conflict is raised or cleared, the 177
+    gene and 9 BGC summaries and every other file of the tree are byte-identical, and only `metadata.reconciliation`
+    changes (the policies' sha256, so the version, and `p7_abc_domain_order`). With `3.A.1.201` recorded as `NBD-TMD` (a
+    mutant of the table, not committed) the same run raises one P7 conflict, on FsqE, naming its TC row and its PF00005
+    and PF00664 rows. No tree of this host holds an ABC-G in a BGC with Pfam rows (chromosome 5, `NC_007198.1`, was
+    annotated without InterProScan and reaches only the family `3.A.1` on `AFUA_5G12720`), so the ABC-G case is tested on
+    a real protein outside any BGC: AtrF (`AFUA_6G04360`, UniProt Q4WDD4, TCDB's own `3.A.1.205.30`), whose Pfam matches
+    in InterPro (PF00005 at 213 before PF01061 at 532) are `NBD-TMD` as `3.A.1.205` (`tests/test_annotation_reconcile.py`).

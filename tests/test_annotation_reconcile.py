@@ -12,6 +12,7 @@ from __future__ import annotations
 import hashlib
 import json
 import random
+import re
 from pathlib import Path
 from typing import Any
 
@@ -211,6 +212,13 @@ def gene_of(result, tag: str = "G1"):
     return next(gene for gene in result.genes if gene.locus_tag == tag)
 
 
+def policies_with_abc_orders(orders: dict[str, str]) -> str:
+    """The package's policies with P7's ABC domain order table replaced by ``orders``."""
+    text = (RESOURCES / rc.POLICIES_FILE).read_text()
+    start, end = text.index("    abc_domain_order:\n"), text.index("  P8:\n")
+    return text[:start] + f"    abc_domain_order: {json.dumps(orders)}\n" + text[end:]
+
+
 def resources_with(policies: str | None = None, class_map: str | None = None, kos: str | None = None) -> rc.Resources:
     """The package's resources with one file's text replaced (a test of a policy that needs other data)."""
     return rc.parse_resources(
@@ -291,6 +299,11 @@ class TestTheResources:
             (("  P16:\n", "  P17:\n"), "every policy P1-P16"),
             (("role_giving_max_level: E3", "role_giving_max_level: E9"), "role_giving_max_level"),
             (("family_level_switch: reconcile_p7_family_level", "family_level_switch: nothing"), "P7 names no switch"),
+            (('"3.A.1.205": NBD-TMD', '"3.A.1.205": NBD_TMD'), "P7 abc_domain_order '3.A.1.205'"),
+            (('"3.A.1.201": TMD-NBD', '"2.A.1.2": TMD-NBD'), "P7 abc_domain_order '2.A.1.2'"),
+            (('"3.A.1.201": TMD-NBD', '"3.A.1": TMD-NBD'), "P7 abc_domain_order '3.A.1'"),
+            (("abc_nbd_pfam: [PF00005]", "abc_nbd_pfam: []"), "P7 abc_nbd_pfam"),
+            (("abc_tmd_pfam: [PF00664, PF01061, PF12698]", "abc_tmd_pfam: [ABC_membrane]"), "P7 abc_tmd_pfam"),
         ],
     )
     def test_a_policies_file_that_breaks_its_rules_is_refused(self, edit, says):
@@ -474,12 +487,93 @@ class TestP7Transporters:
         assert gene.role == "unknown_conserved" and [c.policy for c in gene.conflicts] == ["P7"]
         assert "card T342" in gene.summary
 
-    def test_an_abc_domain_order_the_subfamily_does_not_have_is_a_conflict_once_recorded(self):
+    def test_an_abc_domain_order_the_subfamily_does_not_have_is_a_conflict(self):
         rows = [tc("3.A.1.205", level="subfamily", tc_class="3", family="3.A.1"), pfam("PF00664", start=50, end=300), pfam("PF00005", start=400, end=550), *tm(n=6)]
-        assert not gene_of(run(rows)).conflicts  # no order recorded (card T347)
-        policies = (RESOURCES / rc.POLICIES_FILE).read_text().replace("abc_domain_order: {}", 'abc_domain_order: {"3.A.1.205": NBD-TMD}')
-        gene = gene_of(run(rows, res=resources_with(policies=policies)))
-        assert [c.policy for c in gene.conflicts] == ["P7"] and "NBD-TMD" in gene.conflicts[0].note
+        gene = gene_of(run(rows))  # 3.A.1.205 (PDR, ABCG) is NBD-TMD in the package's table (card T347)
+        assert [c.policy for c in gene.conflicts] == ["P7"]
+        assert gene.conflicts[0].note == (
+            "TC subfamily 3.A.1.205 has the domain order NBD-TMD; the protein's is TMD-NBD "
+            "(its first NBD PF00005 at 400, first TMD PF00664 at 50)"
+        )
+        # the conflict names the TC row and the two Pfam rows that gave the order
+        assert gene.conflicts[0].evidence_ids == sorted(row.evidence_id for row in rows[:3])
+        assert set(gene.conflicts[0].evidence_ids) <= set(gene.evidence_ids)
+        # with no order recorded (the table before card T347) the same rows compare nothing
+        empty = resources_with(policies=policies_with_abc_orders({}))
+        assert not gene_of(run(rows, res=empty)).conflicts
+        # the order is the FIRST NBD's and the FIRST TMD's: a later TMD changes nothing
+        later = gene_of(run([*rows, pfam("PF01061", start=700, end=900)])).conflicts
+        assert [c.policy for c in later] == ["P7"] and "first TMD PF00664 at 50" in later[0].note
+        # a protein with no TMD, or no NBD, among the Pfam rows has no order to compare
+        assert not gene_of(run([rows[0], rows[1], *rows[3:]])).conflicts
+        assert not gene_of(run([rows[0], rows[2], *rows[3:]])).conflicts
+
+    def test_the_abc_order_table_is_each_tcdb_subfamily_s_hugo_subfamily_s_order_with_its_sources(self):
+        """Card T347: an entry is a 3.A.1 subfamily TCDB's own name places in one HUGO subfamily, NBD-TMD for ABCG (the
+        reverse topology) and TMD-NBD for the others, its TCDB name quoted beside it; the reviews are cited once."""
+        table = rc.load_resources().policy("P7")["abc_domain_order"]
+        text = (RESOURCES / rc.POLICIES_FILE).read_text()
+        hugo = dict(re.findall(r'# "(3\.A\.1\.\d+): The [^"]+? Family \((ABC[A-G])\)', text))
+        assert set(table) == set(hugo) and len(table) == 11
+        for subfamily, order in table.items():
+            assert order == ("NBD-TMD" if hugo[subfamily] == "ABCG" else "TMD-NBD"), subfamily
+        assert {k: table[k] for k in ("3.A.1.201", "3.A.1.204", "3.A.1.205", "3.A.1.208", "3.A.1.211")} == {
+            "3.A.1.201": "TMD-NBD",
+            "3.A.1.204": "NBD-TMD",
+            "3.A.1.205": "NBD-TMD",
+            "3.A.1.208": "TMD-NBD",
+            "3.A.1.211": "TMD-NBD",
+        }
+        assert "3.A.1.207" not in table  # E-ABC3: no HUGO subfamily, no source states its order
+        for source in (
+            "https://www.tcdb.org/search/result.php?tc=3.A.1.205",
+            "PMID 20233411",
+            "the nucleotide-binding domain precedes the transmembrane",
+            "PMID 34998388",
+            "where a TMD is most N-terminal",
+            "read 2026-10-21",
+        ):
+            assert source in text, source
+
+    #: Real proteins (Pfam matches with their start positions). FsqE, AFUA_6G03470 of the fumisoquin cluster: its rows in
+    #: the NC_007199.1 BGC Annotate tree (InterProScan's Pfam, DIAMOND's TCDB subfamily 3.A.1.201, DeepTMHMM2's 12
+    #: helices). AtrF, AFUA_6G04360 (UniProt Q4WDD4, TCDB's own system 3.A.1.205.30), a PDR transporter of no BGC of that
+    #: tree, and human ABCA1 (UniProt O95477, TCDB 3.A.1.211.1): InterPro's Pfam matches, read 2026-10-21.
+    FSQE = [("PF00664", 55, 327), ("PF00005", 396, 553), ("PF00664", 707, 981), ("PF00005", 1061, 1212)]
+    ATRF = [("PF14510", 91, 179), ("PF00005", 213, 365), ("PF01061", 532, 745), ("PF06422", 758, 845), ("PF00005", 911, 1058), ("PF01061", 1205, 1417)]
+    ABCA1 = [("PF12698", 640, 841), ("PF00005", 917, 1061), ("PF26955", 1175, 1244), ("PF12698", 1543, 1869), ("PF00005", 1932, 2073), ("PF23321", 2136, 2210)]
+
+    def _protein(self, domains, subfamily: str, helices: int = 12):
+        rows = [tc(subfamily, level="subfamily", tc_class="3", family="3.A.1"), tc("3.A.1", tc_class="3")]
+        return gene_of(run([*rows, *(pfam(acc, start=start, end=end) for acc, start, end in domains), *tm(n=helices)]))
+
+    def test_real_abc_transporters_agree_with_their_subfamily_and_disagree_with_the_other_order(self):
+        fsqe = self._protein(self.FSQE, "3.A.1.201")  # ABC-B: TMD-NBD, as recorded
+        assert not fsqe.conflicts and (fsqe.role, fsqe.subclass) == ("transport", "3.A.1.201")
+        atrf = self._protein(self.ATRF, "3.A.1.205")  # ABC-G (PDR): NBD-TMD, as recorded
+        assert not atrf.conflicts and (atrf.role, atrf.subclass) == ("transport", "3.A.1.205")
+        abca1 = self._protein(self.ABCA1, "3.A.1.211")  # ABC-A: its TMD is PF12698
+        assert not abca1.conflicts and abca1.subclass == "3.A.1.211"
+        # each one's architecture against a subfamily of the other order is a P7 conflict
+        for domains, subfamily, says in (
+            (self.FSQE, "3.A.1.205", "the protein's is TMD-NBD (its first NBD PF00005 at 396, first TMD PF00664 at 55)"),
+            (self.ATRF, "3.A.1.201", "the protein's is NBD-TMD (its first NBD PF00005 at 213, first TMD PF01061 at 532)"),
+            (self.ABCA1, "3.A.1.204", "the protein's is TMD-NBD (its first NBD PF00005 at 917, first TMD PF12698 at 640)"),
+        ):
+            gene = self._protein(domains, subfamily)
+            assert [c.policy for c in gene.conflicts] == ["P7"] and gene.conflicts[0].note.endswith(says), subfamily
+            assert "Conflicts: P7." in gene.summary
+
+    def test_the_run_summary_names_the_table(self):
+        summary = run([tc("3.A.1.201", level="subfamily", tc_class="3", family="3.A.1"), *tm(n=12)]).summary["p7_abc_domain_order"]
+        assert summary["subfamilies_recorded"] == 11 and summary["orders"]["3.A.1.205"] == "NBD-TMD"
+        assert list(summary["orders"]) == sorted(summary["orders"]) and "card T347" in summary["note"]
+        empty = run([tc("3.A.1.201", level="subfamily", tc_class="3")], res=resources_with(policies=policies_with_abc_orders({})))
+        assert empty.summary["p7_abc_domain_order"] == {
+            "subfamilies_recorded": 0,
+            "orders": {},
+            "note": "no TC subfamily's ABC domain order is recorded (card T347): P7 compares the TM count only",
+        }
 
 
 class TestP8Cazy:
