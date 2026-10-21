@@ -27,6 +27,7 @@ from funsuite_bgc_np.consolidation.models import (
     CoreIntegrity,
     CoreModuleCounts,
     CoreSourceLabel,
+    FunbgcexRippCall,
     HintSmiles,
     RouteContribution,
     RouteReason,
@@ -93,19 +94,24 @@ def nrps_like(tag: str) -> CoreEvidence:
     return core(tag, "AS:NRPS-like", "FB:NRPS-like", order="A-T-R", antismash=1, funbgcex=1)
 
 
-def evidence(cores: Sequence[CoreEvidence], hints: Sequence[HintSmiles] = ()) -> chemical_structure._Evidence:
-    """The ``_Evidence`` ``ChemicalStructurePredictor._routing_evidence`` returns: cores, hints, no problems."""
-    return chemical_structure._Evidence(list(cores), list(hints), [], [])
+def evidence(
+    cores: Sequence[CoreEvidence], hints: Sequence[HintSmiles] = (), ripp_calls: Sequence[FunbgcexRippCall] = ()
+) -> chemical_structure._Evidence:
+    """The ``_Evidence`` ``ChemicalStructurePredictor._routing_evidence`` returns: cores, hints, FunBGCeX's RiPP calls (T372), no problems."""
+    return chemical_structure._Evidence(list(cores), list(hints), [], [], list(ripp_calls))
 
 
 def with_evidence(
-    monkeypatch: Any, cores: Sequence[CoreEvidence] | Mapping[str, Sequence[CoreEvidence]], hints: Sequence[HintSmiles] = ()
+    monkeypatch: Any,
+    cores: Sequence[CoreEvidence] | Mapping[str, Sequence[CoreEvidence]],
+    hints: Sequence[HintSmiles] = (),
+    ripp_calls: Sequence[FunbgcexRippCall] = (),
 ) -> None:
     """Make ``ChemicalStructurePredictor`` read ``cores`` as the routing evidence (of every BGC, or of the BGC id's key)."""
 
     def harvested(self: Any, bgc: ConsolidatedBGC, *args: Any, **kwargs: Any) -> chemical_structure._Evidence:
         chosen = cores.get(bgc.consolidated_id, ()) if isinstance(cores, Mapping) else cores
-        return evidence(chosen, hints)
+        return evidence(chosen, hints, ripp_calls)
 
     monkeypatch.setattr(chemical_structure.ChemicalStructurePredictor, "_routing_evidence", harvested)
 

@@ -1502,6 +1502,53 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     assert.deepStrictEqual(readers, ['src/utils/structureRoute.ts'], 'only the route helper reads the analog hit and the hint (T236)');
   });
 
+  // T372 (decision 42): FunBGCeX's own RiPP precursor call, carried by a RiPP record whose hunter had no antiSMASH region. Four new entities in the three
+  // places (models.py, bgc.ts, the dictionary), the record's field optional and null by default (an older report loads), the producer setting it in the
+  // RiPP record only, the reader the one of FunBGCeX's analysis file, and one helper of the web reading it.
+  it("should type, document and produce FunBGCeX's own RiPP precursor call (T372)", () => {
+    const models = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'consolidation', 'models.py'), 'utf-8');
+    const types = fs.readFileSync(path.join(webDir, 'src', 'types', 'bgc.ts'), 'utf-8');
+    const dictionary = fs.readFileSync(path.join(repoRoot, 'docs', 'data_dictionary.md'), 'utf-8');
+    const producer = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'chemical_structure.py'), 'utf-8');
+    const reader = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'consolidation', 'parsers', 'funbgcex.py'), 'utf-8');
+    const evidence = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'routing_evidence.py'), 'utf-8');
+    for (const entity of ['FunbgcexRippCall', 'FunbgcexRippPrecursor', 'FunbgcexUstyHomologue', 'FunbgcexHomologue']) {
+      const fields = pydanticFields(models, entity);
+      assert.ok(fields.length > 0, `no fields found for ${entity} in models.py`);
+      assert.deepStrictEqual([...tsInterfaceFields(types, entity)].sort(), [...fields].sort(), `bgc.ts ${entity} must declare exactly the models.py fields`);
+      const section = dictionarySection(dictionary, entity);
+      for (const field of fields) assert.ok(section.includes(`| \`${field}\` |`), `data dictionary ${entity} must document ${field}`);
+    }
+    assert.match(dictionarySection(dictionary, 'FunbgcexHomologue'), /Reading an older report: before T372/);
+    // the record's field: optional, null by default, typed and documented
+    assert.ok(pydanticFields(models, 'TierAStructurePrediction').includes('funbgcex_ripp_calls'));
+    assert.match(models, /\n {4}funbgcex_ripp_calls: list\[FunbgcexRippCall\] \| None = None {2}#/);
+    assert.match(types, /\n {2}funbgcex_ripp_calls\?: FunbgcexRippCall\[\] \| null;/);
+    assert.ok(dictionarySection(dictionary, 'TierAStructurePrediction').includes('| `funbgcex_ripp_calls` |'));
+    // every value is FunBGCeX's: the method is an upstream label, a missing value carries its reason
+    assert.match(models, /class FunbgcexRippCall\(BaseModel\):[\s\S]*?\n {4}method: MethodLabel\n/);
+    for (const entity of ['FunbgcexRippCall', 'FunbgcexRippPrecursor', 'FunbgcexUstyHomologue']) assert.ok(pydanticFields(models, entity).includes('not_recorded'), `${entity} says why a value is null`);
+    // the producer: set on the RiPP record (the partial one) and nowhere else, from the routing evidence
+    assert.strictEqual(producer.match(/\n {12}funbgcex_ripp_calls=funbgcex_ripp_calls,/g)?.length, 1, 'the Chemical Structure step sets funbgcex_ripp_calls on one record builder');
+    const partial = producer.slice(producer.indexOf('    def _partial_record('), producer.indexOf('    def _assembled_record('));
+    assert.ok(partial.includes('funbgcex_ripp_calls=funbgcex_ripp_calls,') && partial.includes('funbgcex_ripp_calls = list(evidence.funbgcex_ripp_calls)'), 'the RiPP record carries the evidence\'s calls');
+    assert.ok(evidence.includes('call = funbgcex_ripp_call(cluster.original_id, rows, cluster.method or funbgcex_method_label({}))'), 'the routing evidence asks the one reader of the analysis file');
+    // the reader: FunBGCeX's own columns and its own UstY test, nothing searched in a sequence
+    assert.ok(reader.includes('FUNBGCEX_USTY_PFAM = ("UstYa", "PhomB", "VicY")') && reader.includes('"repeated_sequence": "repeated_sequence"') && reader.includes('"homologue_accession": "known_homologue FBGC or FPROT ID"'));
+    assert.doesNotMatch(reader.replace(/"{3}[\s\S]*?"{3}/g, ''), /re\.(?:search|findall|finditer)\([^)]*(?:sequence|repeat)/, 'the reader searches no sequence for a repeat');
+    // one reader in the web
+    const readers = [];
+    const walk = (dir) => {
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) walk(full);
+        else if (/\.tsx?$/.test(entry.name) && entry.name !== 'bgc.ts' && /\bfunbgcex_ripp_calls\b/.test(fs.readFileSync(full, 'utf-8'))) readers.push(path.relative(webDir, full).split(path.sep).join('/'));
+      }
+    };
+    walk(path.join(webDir, 'src'));
+    assert.deepStrictEqual(readers, ['src/utils/funbgcexRippCall.ts'], 'only the helper reads funbgcex_ripp_calls (T372)');
+  });
+
   // T245: antiSMASH's core structure of each hint is drawn by PIKAChU in the Chemical Structure step (decided 2026-10-19), recorded on the hint as a path relative to
   // the results tree with who drew it, embedded by the server as `svg_content`, shown by the hint block only. The three places agree, an older
   // report loads with no drawing, the producer wraps PIKAChU's call and draws nothing itself, and the server reads only a file inside the tree.

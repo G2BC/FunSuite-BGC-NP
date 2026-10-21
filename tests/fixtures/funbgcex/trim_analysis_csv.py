@@ -8,8 +8,10 @@ It reads ``<funbgcex output dir>/allBGCs.csv`` and the one ``results/<genome>_re
 below it, and writes ``results/<genome>_results/CSVs/<genome>_analysis.csv`` under the fixture directory with the rows
 of the proteins of every BGC's span (on its scaffold, wholly inside ``Start position`` .. ``End position``, the rule of
 upstream's ``BGfinder.DefineBoundary``) and the protein just before and just after each span, in the file's order and
-with upstream's index, and the columns ``KEPT_COLUMNS`` only (the ``sequence`` and the homologue and duplication
-columns are left out). Every value kept is the one FunBGCeX wrote; the same input gives the same bytes.
+with upstream's index, and the columns ``KEPT_COLUMNS`` only, in upstream's order (the ``sequence``, the homologue's
+source and metabolite, and the conservation, duplication and housekeeping columns are left out; T372 added the RiPP
+precursor's repeat and count and the homologue's name, id and identity). Every value kept is the one FunBGCeX wrote;
+the same input gives the same bytes.
 """
 
 from __future__ import annotations
@@ -18,7 +20,11 @@ import csv
 import sys
 from pathlib import Path
 
-KEPT_COLUMNS = ("", "locus_tag", "scaffold", "start", "end", "length", "BP", "core", "domain_organization", "Pfam")
+KEPT_COLUMNS = (
+    "", "locus_tag", "scaffold", "start", "end", "length", "BP", "core", "domain_organization",
+    "repeated_sequence", "repeat_count", "Pfam",
+    "known_homologue_identity", "known_homologue full name", "known_homologue FBGC or FPROT ID",
+)
 
 
 def trim(funbgcex_dir: Path, out_dir: Path) -> None:

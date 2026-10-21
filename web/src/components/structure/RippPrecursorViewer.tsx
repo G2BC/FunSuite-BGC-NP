@@ -2,6 +2,8 @@ import React from 'react';
 import { Scissors, ShieldCheck, Cpu, Dna } from 'lucide-react';
 import { TierAStructurePrediction } from '../../types/bgc';
 import { isRippRecord } from '../../utils/structureRoute';
+import { funbgcexRippCalls } from '../../utils/funbgcexRippCall';
+import { FunbgcexRippCallBlock } from './FunbgcexRippCallBlock';
 
 interface RippPrecursorViewerProps {
   prediction: TierAStructurePrediction;
@@ -31,6 +33,9 @@ export const RippPrecursorViewer: React.FC<RippPrecursorViewerProps> = ({ predic
     : null;
   // T233: a record whose hunter did not run (no region GenBank, `--skip-ripp`) says so; it is not "no motif supported a boundary".
   const hunterDidNotRun = prediction.metadata?.ripp_hunter_method === 'not_computed';
+  // T372: where the hunter had no antiSMASH region, FunBGCeX's own precursor call, as FunBGCeX wrote it (read by the helper only).
+  const funbgcexCall = funbgcexRippCalls(prediction);
+  const funbgcexHeadingId = `funbgcex-ripp-call-${prediction.bgc_id.replace(/[^A-Za-z0-9_-]/g, '-')}`;
 
   // The record says whether a structure came out of the candidate; the card never claims a product that was not rendered.
   const productNote = prediction.predicted_structure_smiles
@@ -121,6 +126,8 @@ export const RippPrecursorViewer: React.FC<RippPrecursorViewerProps> = ({ predic
           )}
         </div>
       )}
+
+      <FunbgcexRippCallBlock view={funbgcexCall} headingId={funbgcexHeadingId} />
 
       {/* Detected Machinery Enzymes */}
       {machinery.length > 0 && (

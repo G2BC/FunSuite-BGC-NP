@@ -519,6 +519,7 @@ Represents the overall chemical structure prediction outcome for a single BGC.
 | `structure_source` | `string \| null` | No | Where `predicted_structure_smiles` came from (T233, decision D4: no homology transfer): `"assembled"` when RAIChU assembled the SMILES the record holds (only an `A_ASSEMBLE` locus), `"none"` otherwise (every other route, and an `A_ASSEMBLE` record whose RAIChU failed or was skipped). `null` in a report written before T233 (the source is not inferred). |
 | `structure_alternatives` | `list[StructureAlternative]` | No | The other assemblies of an `A_ASSEMBLE` locus whose A-domain predictors disagree about a substrate (T234, decision D17; [§7.W](#w-sub-entity-structurealternative-tierastructurepredictionstructure_alternatives)): RAIChU's output for each other combination of the options the disagreeing domains offer, ranked from 2 (the headline is rank 1 and is not repeated), at most `assembly_cap` - 1 of them. `[]` when the predictors agree on every A domain, when the combinations exceed the cap (none is assembled), on every other route, with `--skip-raichu`, `--engine maspr` and `--engine antismash`, and in a report written before T234. Never the predicted structure, never scored, no SVG. |
 | `alternatives_search` | `AlternativesSearch \| null` | No | What the search for alternatives did (T234; [§7.U](#u-sub-entity-alternativessearch-tierastructurepredictionalternatives_search)): the disagreeing domains and their options, `combinations`, the cap and `combinatorial_cap_exceeded`, `attempted`, `not_tried`. `domains: []` and `combinations: 1` when the predictors agree. `null` where there is no assembly to vary: every route but `A_ASSEMBLE`, `--skip-raichu`, an engine without RAIChU, RAIChU having assembled nothing for the headline, and a report written before T234. |
+| `funbgcex_ripp_calls` | `list[FunbgcexRippCall] \| null` | No | **FunBGCeX's own RiPP precursor call** (T372, decision 42; [§7.X](#x-sub-entity-funbgcexrippcall-tierastructurepredictionfunbgcex_ripp_calls)), one entry per FunBGCeX cluster of the BGC that holds a `RiPP PP` protein: the precursor, the repeat and the count FunBGCeX wrote, the UstY homologues of the cluster. Carried by the record of an `A_PARTIAL` RiPP whose precursor hunter found no antiSMASH region GenBank to read (the T355 `ripp-hunter` warning stays), also under `--skip-ripp`; read from FunBGCeX's analysis file by the routing evidence, never computed: no core peptide, family or cleavage position comes with it. `null` on every other record (the hunter read a region, or the route planned no hunter) and in a report written before T372; `[]` when no FunBGCeX cluster of the BGC holds a `RiPP PP` protein. |
 | `predicted_monomer_sequence` | `list[string]` | Yes | Collinear synthesized monomer sequence (e.g., `["Malonyl-CoA", "Phe"]`) of an `A_ASSEMBLE` locus: each catalytic domain's call, in assembly order, except that a domain whose module took the first drawable call (T238, `raichu_details.modules[].substrate_source` `chemical-structure-first-drawable-call`) is listed by that call, what RAIChU drew, so the monomers and the SMILES agree; `[]` for every other route (an `A_PARTIAL` record assembles none: its building blocks are in `a_domains`; a RiPP's core peptide is in `raichu_details`). A report written before T233 may hold a RiPP's core residues or a one-residue sequence. |
 | `predicted_structure_smiles` | `string \| null` | No | Primary stereochemically resolved chemical structure (SMILES) synthesized by RAIChU. Since T233 only an `A_ASSEMBLE` locus has one (a whole structure or a flagged fragment, [§7.C](#c-sub-entity-structurecompleteness-tierastructurepredictionstructure_completeness)); no other route does, and `hint_smiles` and the analog hit never fill it. |
 | `predicted_structure_cyclic_smiles` | `list[string]` | No | Candidate cyclic structures (SMILES) resulting from enzymatic cyclization reactions. |
@@ -940,6 +941,54 @@ One alternative assembly (T234). The headline structure is rank 1 and is not rep
 | `withheld` | `dict[string, string]` | No | `{consumer: reason}` for `bgc_map`, `npclassifier`, `classyfire`, `molecular_weight`, `admet_ai` and `deeppk`, the vocabulary of `metadata.withheld` and of `hint_smiles`: no scorer or service is run on an alternative. |
 
 Reading an older report: see [§7.U](#u-sub-entity-alternativessearch-tierastructurepredictionalternatives_search).
+
+### X. Sub-Entity: `FunbgcexRippCall` (`TierAStructurePrediction.funbgcex_ripp_calls`)
+
+FunBGCeX's own RiPP precursor call for one of its clusters (T372, decision 42). When antiSMASH has no region for a RiPP cluster, the FunSuite precursor hunter has nothing to read and does not run (T355); the record then carries what FunBGCeX 1.0.1 itself wrote. Every value comes from FunBGCeX's `results/<genome>_results/CSVs/<genome>_analysis.csv`, the file consolidation reads its per-protein core calls from (T327, [BGC Mining guide, *Reading FunBGCeX output*](bgc_mining.md#reading-funbgcex-output-consolidationparsersfunbgcexpy)), through its one reader (`consolidation/parsers/funbgcex.py`, `read_funbgcex_table` and `funbgcex_ripp_call`); never from FunBGCeX's cluster GenBank, which carries the input file's own qualifiers beside FunBGCeX's (decision 34). FunSuite computes nothing for it: no repeat search, no pattern over a protein, no core peptide, family or cleavage position. The proteins are those of the cluster's span on its scaffold (FunBGCeX's `DefineBoundary` rule, as for its core genes), in the file's order; a locus tag listed twice counts once.
+
+| Field | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `funbgcex_bgc` | `string` | Yes | The cluster: `allBGCs.csv`'s `BGC no.` (`BGC2`), the `original_id` of the BGC's FunBGCeX evidence. |
+| `precursors` | `list[FunbgcexRippPrecursor]` | No | The proteins of the cluster FunBGCeX calls `RiPP PP` (its `core` column), [§7.X2](#x2-sub-entity-funbgcexripprecursor-funbgcexrippcallprecursors). Never empty in a recorded call. |
+| `usty_homologues` | `list[FunbgcexUstyHomologue]` | No | The proteins of the cluster that FunBGCeX's own UstY test passes, [§7.X3](#x3-sub-entity-funbgcexustyhomologue-funbgcexrippcallusty_homologues); `[]` when none does (or the file has no `Pfam` column: then `not_recorded` says so). |
+| `not_recorded` | `dict[string, string]` | No | What the file could not give for the cluster as a whole: `usty_homologues` when the analysis file has no `Pfam` column (`<file> has no 'Pfam' column, so FunBGCeX's UstY homologues cannot be read`). `{}` otherwise. |
+| `source_file` | `string` | Yes | The analysis file's name (`NC_007199.1_analysis.csv`). |
+| `method` | `string` | Yes | `upstream:funbgcex@<version>`, the method of the BGC's FunBGCeX evidence (from `funbgcex_manifest.json`; `upstream:funbgcex@unknown` when the evidence records none). |
+
+### X2. Sub-Entity: `FunbgcexRippPrecursor` (`FunbgcexRippCall.precursors`)
+
+A protein FunBGCeX 1.0.1 called `RiPP PP` (`BGfinder.RiPPppFinder`): its signal-peptide model (`data/signal_peptide_model.keras`) predicts a signal peptide in the first 40 residues, and `RepeatSeqFinder` splits the first 299 residues at a KexB site (`KR`, `KK`, `RK`, `RR`; FunSuite does not pass `--no_kexb`) into fragments of which one, at least 8 residues long with at least 3 distinct residues, recurs at least twice (`difflib` similarity above 0.7). `DefineBoundary` keeps the call only when a protein of the cluster is a UstY homologue (FunSuite does not pass `--no_usty`); a call it drops has `core` `none` again and is not read, although its repeat stays in the file. A value the file does not hold is `null`, and `not_recorded[<field>]` says why: `<file> has no '<column>' column`, `FunBGCeX wrote '<value>' in '<column>'` (FunBGCeX's `none`), or `FunBGCeX wrote '<value>' in '<column>', not a whole number`.
+
+| Field | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `locus_tag` | `string` | Yes | The protein's `locus_tag` (the CDS's own `/locus_tag`; FunBGCeX names one without it `PROTEIN<six digits>`). |
+| `length` | `integer \| null` | No | FunBGCeX's `length`: the residues of the CDS's `/translation` as FunBGCeX read it. |
+| `repeated_sequence` | `string \| null` | No | FunBGCeX's `repeated_sequence`, unchanged: the representative repeat followed by the KexB site FunBGCeX split at (`DEEPSPTTTCTETETPTPANYGDYGDYGNYGQYGDYGHYKR`). Its cluster GenBank writes the same value as `/repeated_seq="<repeat> (<count> repeats)"`. |
+| `repeat_count` | `integer \| null` | No | FunBGCeX's `repeat_count`: the number of fragments it counted as that repeat (the repeat included). |
+| `not_recorded` | `dict[string, string]` | No | `{field: why it is null}`; `{}` when every value is there. |
+
+### X3. Sub-Entity: `FunbgcexUstyHomologue` (`FunbgcexRippCall.usty_homologues`)
+
+A protein of the same cluster whose FunBGCeX `Pfam` value contains `UstYa`, `PhomB` or `VicY`, the test `BGfinder.DefineBoundary` itself makes (`withUstY`; substring tests on the joined value, so FunBGCeX's `VicYx` profile counts): the DUF3328 oxidases that process the dikaritin precursors. The three profiles are FunBGCeX's own `data/hmm/fungalSM/fungalSM.hmm` (`UstYa` is Pfam `PF11807.11`, "Mycotoxin biosynthesis protein UstYa").
+
+| Field | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `locus_tag` | `string` | Yes | The protein's `locus_tag`. |
+| `funbgcex_pfam` | `list[string]` | No | FunBGCeX's `Pfam` value (`AddPfam`, a `hmmscan` against `fungalSM.hmm`), split where FunBGCeX joined the names (`, `), in its order: `["UstYa"]`, `["PhomB"]`. Not the input file's Pfam annotation, which is never read (decision 34). |
+| `homologue` | `FunbgcexHomologue \| null` | No | FunBGCeX's closest FunBGCs protein, [§7.X4](#x4-sub-entity-funbgcexhomologue-funbgcexustyhomologuehomologue); `null` when FunBGCeX wrote `none` (no FunBGCs protein matched), with `not_recorded.homologue` saying so. |
+| `not_recorded` | `dict[string, string]` | No | `{field: why it is null}`: `homologue`, `homologue.accession`, `homologue.identity`. |
+
+### X4. Sub-Entity: `FunbgcexHomologue` (`FunbgcexUstyHomologue.homologue`)
+
+FunBGCeX's `AddHomologue`: a DIAMOND search of the protein against the FunBGCs proteins FunBGCeX ships (`data/DIAMOND/fungal_SM_proteins`, `data/proteins.csv`), its best hit's three columns unchanged. Its cluster GenBank joins them into `/homologue="<name>|<accession>; <identity>%"`.
+
+| Field | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `name` | `string` | Yes | `known_homologue full name`: `DUF3328 protein ApgYe`. |
+| `accession` | `string \| null` | No | `known_homologue FBGC or FPROT ID`: a FunBGCs id (`FBGC00813`), not a MIBiG accession. |
+| `identity` | `float \| null` | No | `known_homologue_identity`: percent identity, as FunBGCeX rounds it (one decimal, `30.0`). |
+
+Reading an older report: before T372 `funbgcex_ripp_calls` is not written and loads as `null` (nothing is inferred from the RiPP record); `funsuite chemical-structure` on the sample writes it from the FunBGCeX analysis file that is still in `results/<sample>/funbgcex/`.
 
 ---
 

@@ -27,6 +27,15 @@ maps each one to its classes. The classes found are checked against ``Core enzym
 A row the parser cannot turn into a prediction, and a core call it cannot record, is never dropped
 silently (T166, T327): :meth:`FunBGCeXParser.run_notes` names it, and the consolidation records the
 sentences in ``metadata.tool_runs["FunBGCeX"].notes`` beside the number of predictions the run gave.
+
+**FunBGCeX's own RiPP precursor call (T372).** The same file writes, for a protein ``BGfinder.RiPPppFinder`` calls
+``RiPP PP``, the repeat it found and its count (``repeated_sequence``, ``repeat_count``), and for every protein of the
+windows FunBGCeX inspected its ``Pfam`` names (``AddPfam``) and its closest FunBGCs protein (``AddHomologue``:
+``known_homologue full name``, ``known_homologue FBGC or FPROT ID``, ``known_homologue_identity``). The reader keeps
+those columns when the file has them (raw, ``None`` when a column is absent) and :func:`funbgcex_ripp_call` turns the
+proteins of one cluster into a :class:`~funsuite_bgc_np.consolidation.models.FunbgcexRippCall`, value for value;
+Chemical Structure's routing evidence calls it (``routing_evidence.harvest_core_evidence``). Nothing is computed:
+no repeat search, no pattern over a protein, no core peptide.
 """
 
 from __future__ import annotations
@@ -35,11 +44,19 @@ import csv
 import logging
 import re
 from collections import Counter
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from ..models import FunbgcsSimilarBgc, upstream_method
+from ..models import (
+    FunbgcexHomologue,
+    FunbgcexRippCall,
+    FunbgcexRippPrecursor,
+    FunbgcexUstyHomologue,
+    FunbgcsSimilarBgc,
+    upstream_method,
+)
 from ..ontology import standardize_scaffold_name
 from .base import BaseParser, EvidenceProblem, RawBGC, error_text, integer_field, safe_read_json
 
@@ -53,6 +70,28 @@ FUNBGCEX_MANIFEST_NAME = "funbgcex_manifest.json"
 #: match the ``<genome>_analysis_modified.csv`` twin.
 FUNBGCEX_ANALYSIS_PATTERN = "results/*/CSVs/*_analysis.csv"
 FUNBGCEX_ANALYSIS_COLUMNS = ("locus_tag", "scaffold", "start", "end", "core", "domain_organization")
+
+#: The analysis-file columns of FunBGCeX's RiPP precursor call (T372), read when the file has them (a file without one
+#: is still read: T327's fixture was trimmed to fewer). ``FunbgcexRow`` attribute -> FunBGCeX's column name.
+FUNBGCEX_RIPP_COLUMNS = {
+    "length": "length",
+    "repeated_sequence": "repeated_sequence",
+    "repeat_count": "repeat_count",
+    "pfam": "Pfam",
+    "homologue_name": "known_homologue full name",
+    "homologue_accession": "known_homologue FBGC or FPROT ID",
+    "homologue_identity": "known_homologue_identity",
+}
+
+#: The class ``BGfinder.RiPPppFinder`` (funbgcex 1.0.1) gives a RiPP precursor protein.
+FUNBGCEX_RIPP_PP = "RiPP PP"
+
+#: FunBGCeX's own UstY test (``BGfinder.DefineBoundary``: ``"UstYa" in Pfam or "PhomB" in Pfam or "VicY" in Pfam``), substring
+#: tests on the protein's joined ``Pfam`` value exactly as upstream makes them (``VicY`` is the start of its ``VicYx`` profile).
+FUNBGCEX_USTY_PFAM = ("UstYa", "PhomB", "VicY")
+
+#: What FunBGCeX writes in a column it set nothing in (its data frame's default, ``"none"``).
+_NOT_SET = {"", "none"}
 
 #: The id ``SeqHandling.AddLocusTag`` (funbgcex 1.0.1) gives a CDS that has no ``/locus_tag``: ``PROTEIN`` and a
 #: six-digit counter. The consolidation keys its genes by ``/locus_tag``, so no gene of such a CDS exists.
@@ -83,6 +122,15 @@ class FunbgcexRow:
     end: int
     labels: tuple[str, ...]  # the classes of ``core`` (``ICS,NRPS-like`` is two); empty for ``none``
     domains: tuple[str, ...]  # the tokens of ``domain_organization`` in order; empty for ``none``
+    file: str = ""  # the analysis file's name (T372: the call's source)
+    # T372: the raw text of the RiPP-call columns (``FUNBGCEX_RIPP_COLUMNS``); ``None`` when the file has no such column.
+    length: str | None = None
+    repeated_sequence: str | None = None
+    repeat_count: str | None = None
+    pfam: str | None = None
+    homologue_name: str | None = None
+    homologue_accession: str | None = None
+    homologue_identity: str | None = None
 
 
 @dataclass
@@ -166,6 +214,7 @@ def _read_funbgcex_file(path: Path, table: FunbgcexTable) -> list[str]:
         missing = [column for column in FUNBGCEX_ANALYSIS_COLUMNS if column not in reader.fieldnames]
         if missing:
             raise ValueError(f"not a FunBGCeX analysis file: the column(s) {', '.join(missing)} are missing")
+        ripp_columns = set(reader.fieldnames) & set(FUNBGCEX_RIPP_COLUMNS.values())
         for row in reader:
             cut_at = next((column for column in FUNBGCEX_ANALYSIS_COLUMNS if row.get(column) is None), None)
             if cut_at is not None:
@@ -183,6 +232,9 @@ def _read_funbgcex_file(path: Path, table: FunbgcexTable) -> list[str]:
                 end=end,
                 labels=split_core_labels(row["core"]),
                 domains=split_domain_order(row["domain_organization"]),
+                file=path.name,
+                # a column of the header is text (a row cut before it reads as ""), one the header lacks is None
+                **{name: (row.get(column) or "") if column in ripp_columns else None for name, column in FUNBGCEX_RIPP_COLUMNS.items()},
             )
             table.rows.append(parsed)
             table.by_locus.setdefault(parsed.locus_tag, []).append(parsed)
@@ -202,6 +254,99 @@ def core_proteins_in_span(table: FunbgcexTable, scaffold: str, start: int, end: 
         if row.labels and row.scaffold == scaffold and start <= row.start and row.end <= end:
             found.setdefault(row.locus_tag, row)
     return list(found.values())
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# FunBGCeX's own RiPP precursor call (T372): read from the analysis table, value for value
+# ---------------------------------------------------------------------------------------------------------------
+
+
+def is_usty_homologue(row: FunbgcexRow) -> bool:
+    """FunBGCeX's UstY test on one protein (``BGfinder.DefineBoundary``, :data:`FUNBGCEX_USTY_PFAM`); ``False`` without a ``Pfam`` column."""
+    return row.pfam is not None and any(name in row.pfam for name in FUNBGCEX_USTY_PFAM)
+
+
+def _text_value(row: FunbgcexRow, name: str, not_recorded: dict[str, str], key: str | None = None) -> str | None:
+    """The text FunBGCeX wrote in the column of ``name``, or ``None`` with the reason under ``key`` (default ``name``)."""
+    column, raw = FUNBGCEX_RIPP_COLUMNS[name], getattr(row, name)
+    if raw is None:
+        not_recorded[key or name] = f"{row.file or 'the analysis file'} has no '{column}' column"
+        return None
+    value = raw.strip()
+    if value.lower() in _NOT_SET:
+        not_recorded[key or name] = f"FunBGCeX wrote '{value}' in '{column}'"
+        return None
+    return value
+
+
+def _number_value(row: FunbgcexRow, name: str, not_recorded: dict[str, str], *, whole: bool, key: str | None = None) -> int | float | None:
+    """A number FunBGCeX wrote (``3``, ``30.0``), or ``None`` with the reason: never rounded, never guessed."""
+    value = _text_value(row, name, not_recorded, key)
+    if value is None:
+        return None
+    try:
+        return int(value) if whole else float(value)
+    except ValueError:
+        kind = "a whole number" if whole else "a number"
+        not_recorded[key or name] = f"FunBGCeX wrote '{value}' in '{FUNBGCEX_RIPP_COLUMNS[name]}', not {kind}"
+        return None
+
+
+def _precursor(row: FunbgcexRow) -> FunbgcexRippPrecursor:
+    not_recorded: dict[str, str] = {}
+    return FunbgcexRippPrecursor(
+        locus_tag=row.locus_tag,
+        length=_number_value(row, "length", not_recorded, whole=True),
+        repeated_sequence=_text_value(row, "repeated_sequence", not_recorded),
+        repeat_count=_number_value(row, "repeat_count", not_recorded, whole=True),
+        not_recorded=not_recorded,
+    )
+
+
+def _usty_homologue(row: FunbgcexRow) -> FunbgcexUstyHomologue:
+    not_recorded: dict[str, str] = {}
+    profiles = [name.strip() for name in (row.pfam or "").split(",") if name.strip()]  # AddPfam joins the names with ", "
+    homologue = None
+    name = _text_value(row, "homologue_name", not_recorded, key="homologue")
+    if name is not None:
+        homologue = FunbgcexHomologue(
+            name=name,
+            accession=_text_value(row, "homologue_accession", not_recorded, key="homologue.accession"),
+            identity=_number_value(row, "homologue_identity", not_recorded, whole=False, key="homologue.identity"),
+        )
+    return FunbgcexUstyHomologue(locus_tag=row.locus_tag, funbgcex_pfam=profiles, homologue=homologue, not_recorded=not_recorded)
+
+
+def funbgcex_ripp_call(funbgcex_bgc: str, cluster_rows: Sequence[FunbgcexRow], method: str) -> FunbgcexRippCall | None:
+    """FunBGCeX's own RiPP precursor call for one of its clusters, or ``None`` when no protein of it is a ``RiPP PP``.
+
+    ``cluster_rows`` are the analysis-file proteins of the cluster ``funbgcex_bgc`` (``allBGCs.csv``'s ``BGC no.``), in
+    the file's order: the caller picks them (on the cluster's scaffold, inside its span). The precursors are the ones
+    with the class :data:`FUNBGCEX_RIPP_PP`, the UstY homologues the ones :func:`is_usty_homologue` passes; a locus tag
+    listed twice counts once. ``method`` is the cluster's ``upstream:funbgcex@<version>``. Every value is the file's
+    (``models.FunbgcexRippPrecursor``); a value it does not hold is ``None`` with the reason.
+    """
+    seen: dict[str, FunbgcexRow] = {}
+    for row in cluster_rows:
+        seen.setdefault(row.locus_tag, row)
+    rows = list(seen.values())
+    precursors = [row for row in rows if FUNBGCEX_RIPP_PP in row.labels]
+    if not precursors:
+        return None
+    source_file = precursors[0].file
+    not_recorded: dict[str, str] = {}
+    if precursors[0].pfam is None:
+        not_recorded["usty_homologues"] = (
+            f"{source_file or 'the analysis file'} has no 'Pfam' column, so FunBGCeX's UstY homologues cannot be read"
+        )
+    return FunbgcexRippCall(
+        funbgcex_bgc=funbgcex_bgc,
+        precursors=[_precursor(row) for row in precursors],
+        usty_homologues=[_usty_homologue(row) for row in rows if is_usty_homologue(row)],
+        not_recorded=not_recorded,
+        source_file=source_file,
+        method=method,
+    )
 
 
 class FunBGCeXParser(BaseParser):

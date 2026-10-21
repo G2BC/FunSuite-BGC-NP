@@ -16,7 +16,9 @@ tool, opens no network connection, downloads nothing and decides no route, class
 * FunBGCeX's per-protein ``<genome>_analysis.csv`` (``results/<genome>_results/CSVs/``): ``core`` and
   ``domain_organization`` (its ``..._analysis_modified.csv`` twin is not read), through the one reader of that file,
   :func:`~funsuite_bgc_np.consolidation.parsers.funbgcex.read_funbgcex_table`, which consolidation also uses for
-  FunBGCeX's per-gene core calls (T327);
+  FunBGCeX's per-gene core calls (T327); for a cluster with a ``RiPP PP`` protein, FunBGCeX's own RiPP precursor call
+  from the same file (T372, :func:`~funsuite_bgc_np.consolidation.parsers.funbgcex.funbgcex_ripp_call`: the protein,
+  its repeat and count, the UstY homologues of the cluster), which a RiPP record without an antiSMASH region carries;
 * f-BGM's ``putative_core_enzyme`` map, which the consolidated report keeps on the BGC's ``ToolEvidence``.
 
 The result is one :class:`~funsuite_bgc_np.consolidation.models.CoreEvidence` per protein that at least one
@@ -51,6 +53,7 @@ from .consolidation.models import (
     CoreModule,
     CoreModuleCounts,
     CoreSourceLabel,
+    FunbgcexRippCall,
     HintSmiles,
     ToolEvidence,
     heuristic_method,
@@ -58,7 +61,13 @@ from .consolidation.models import (
 )
 from .consolidation.ontology import standardize_scaffold_name
 from .consolidation.parsers.base import EvidenceProblem
-from .consolidation.parsers.funbgcex import FunbgcexRow, FunbgcexTable, read_funbgcex_table
+from .consolidation.parsers.funbgcex import (
+    FunbgcexRow,
+    FunbgcexTable,
+    funbgcex_method_label,
+    funbgcex_ripp_call,
+    read_funbgcex_table,
+)
 from .chemical_structure import (
     STRAND_NOT_RECORDED,
     antismash_json_files,
@@ -520,13 +529,15 @@ class RoutingEvidenceSources:
 class CoreHarvest:
     """The result of :func:`harvest_core_evidence` for one BGC.
 
-    ``hints`` are the ``hint_smiles`` of the BGC's antiSMASH region (T229, :func:`region_hints`). ``problems`` concern
+    ``hints`` are the ``hint_smiles`` of the BGC's antiSMASH region (T229, :func:`region_hints`). ``funbgcex_ripp_calls``
+    are FunBGCeX's own RiPP precursor calls of the BGC's FunBGCeX clusters that hold a ``RiPP PP`` protein (T372). ``problems`` concern
     this BGC alone (its region GenBank); ``shared`` are problems of a file the whole sample depends on (the FunBGCeX
     table, the antiSMASH JSON), which the caller lists once for the sample and copies to each BGC that used the file.
     """
 
     cores: list[CoreEvidence] = field(default_factory=list)
     hints: list[HintSmiles] = field(default_factory=list)
+    funbgcex_ripp_calls: list[FunbgcexRippCall] = field(default_factory=list)
     problems: list[EvidenceProblem] = field(default_factory=list)
     shared: list[EvidenceProblem] = field(default_factory=list)
 
@@ -675,6 +686,15 @@ def harvest_core_evidence(bgc: ConsolidatedBGC, sources: RoutingEvidenceSources)
                 continue
             for label in row.labels:
                 _add(nominations, row.locus_tag, CoreSourceLabel(tool=TOOL_FUNBGCEX, label=label, original_id=cluster.original_id))
+        # T372: FunBGCeX's own RiPP precursor call of each of its clusters, read from the proteins of the cluster's span
+        # (upstream's DefineBoundary rule, as for its core genes); a cluster with no `RiPP PP` protein has none.
+        for cluster in funbgcex_clusters:
+            rows = [
+                r for r in table.rows if _same_scaffold(r.scaffold, bgc.scaffold) and cluster.start <= r.start and r.end <= cluster.end
+            ]
+            call = funbgcex_ripp_call(cluster.original_id, rows, cluster.method or funbgcex_method_label({}))
+            if call is not None:
+                harvest.funbgcex_ripp_calls.append(call)
 
     for evidence in evidence_by_tool[TOOL_FBGM]:
         mapping = evidence.metadata.get("putative_core_enzyme")

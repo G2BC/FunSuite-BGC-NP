@@ -785,3 +785,162 @@ class TestChemicalStructureRecordsRippFailures:
         pred = predictor.predict_bgc(_ripp_bgc(), antismash_dir=tmp_path, skip_bgc_map=True)
         assert "chemical_structure_warnings" not in pred.metadata and predictor.chemical_structure_warnings == []
         assert pred.raichu_details["source_mode"] == "fungal_ripp_hunter" and "error" not in pred.raichu_details
+
+
+# ------------------------------------------------------------------------------
+# T372 (decision 42): with no antiSMASH region for the hunter, the record carries FunBGCeX's own RiPP precursor call
+# ------------------------------------------------------------------------------
+
+FUNBGCEX_FIXTURES = Path(__file__).parent / "fixtures" / "funbgcex"
+
+
+def _funbgcex_call():
+    from funsuite_bgc_np.consolidation.models import FunbgcexRippCall
+
+    return FunbgcexRippCall.model_validate(
+        {
+            "funbgcex_bgc": "BGC2",
+            "precursors": [{"locus_tag": "RIPP_PP_1", "length": 213, "repeated_sequence": "DEEPSKR", "repeat_count": 3}],
+            "usty_homologues": [{"locus_tag": "USTY_1", "funbgcex_pfam": ["UstYa"], "homologue": {"name": "DUF3328 protein ApgYe", "accession": "FBGC00813", "identity": 30.0}}],
+            "source_file": "x_analysis.csv",
+            "method": "upstream:funbgcex@1.0.1",
+        }
+    )
+
+
+class TestTheRecordCarriesFunbgcexsOwnRippCall:
+    """A RiPP routed to the hunter (A_PARTIAL, FunBGCeX's `RiPP PP`) for which antiSMASH has no region: the hunter does not run
+    (T355's warning stays), and the record carries FunBGCeX's own call, as the routing evidence read it, under
+    `funbgcex_ripp_calls`. Nothing else of the record changes; a record whose hunter read a region carries none."""
+
+    @pytest.fixture
+    def ripp_with_call(self, monkeypatch):
+        with_evidence(monkeypatch, [core("RIPP_PP_1", "FB:RiPP PP")], ripp_calls=[_funbgcex_call()])
+
+    @staticmethod
+    def _no_hunter(monkeypatch):
+        monkeypatch.setattr(
+            FungalRippPrecursorHunter, "hunt", staticmethod(lambda *a, **k: (_ for _ in ()).throw(AssertionError("no hunter")))
+        )
+
+    def test_no_region_carries_the_call_and_keeps_the_warning(self, tmp_path, monkeypatch, ripp_with_call):
+        self._no_hunter(monkeypatch)
+        pred = ChemicalStructurePredictor(tools=[]).predict_bgc(_ripp_bgc(), antismash_dir=tmp_path, skip_bgc_map=True)
+        assert pred.funbgcex_ripp_calls == [_funbgcex_call()]
+        (warning,) = pred.metadata["chemical_structure_warnings"]
+        assert warning["stage"] == "ripp-hunter" and warning["message"].startswith("RiPP precursor search not run")
+        # FunSuite computes nothing from the call: no hunter field, no engine credited, no structure
+        assert pred.raichu_details == {} and pred.metadata["ripp_hunter_method"] == "not_computed"
+        assert pred.metadata["engine"] == "ensemble" and pred.predicted_structure_smiles is None
+
+    def test_nothing_else_of_the_record_changes(self, tmp_path, monkeypatch):
+        """The same BGC with the same evidence but no FunBGCeX call: the two records differ in `funbgcex_ripp_calls` only."""
+        self._no_hunter(monkeypatch)
+        records = []
+        for calls in ([_funbgcex_call()], []):
+            with_evidence(monkeypatch, [core("RIPP_PP_1", "FB:RiPP PP")], ripp_calls=calls)
+            records.append(ChemicalStructurePredictor(tools=[]).predict_bgc(_ripp_bgc(), antismash_dir=tmp_path, skip_bgc_map=True).model_dump())
+        with_call, without = records
+        assert with_call.pop("funbgcex_ripp_calls") == [_funbgcex_call().model_dump()]
+        assert without.pop("funbgcex_ripp_calls") == []
+        assert with_call == without
+
+    def test_skip_ripp_without_a_region_still_carries_the_call(self, tmp_path, ripp_with_call):
+        """`--skip-ripp` leaves the hunter out; FunBGCeX's call is a Step 1 file read, not the hunter, so it is carried."""
+        predictor = ChemicalStructurePredictor(tools=[])
+        pred = predictor.predict_bgc(_ripp_bgc(), antismash_dir=tmp_path, skip_bgc_map=True, skip_ripp=True)
+        assert pred.funbgcex_ripp_calls == [_funbgcex_call()]
+        assert "chemical_structure_warnings" not in pred.metadata
+
+    @pytest.mark.parametrize("skip_ripp", [False, True])
+    def test_a_region_for_the_hunter_carries_no_call(self, tmp_path, ripp_with_call, skip_ripp):
+        create_synthetic_ripp_genbank(tmp_path)
+        pred = ChemicalStructurePredictor(tools=[]).predict_bgc(_ripp_bgc(), antismash_dir=tmp_path, skip_bgc_map=True, skip_ripp=skip_ripp)
+        assert pred.funbgcex_ripp_calls is None
+
+    def test_a_route_without_the_hunter_carries_no_call(self, tmp_path, monkeypatch):
+        """An NRPS-like A_PARTIAL locus plans no hunter: its record never reads FunBGCeX's call (`None`), whatever the evidence holds."""
+        from routing_testkit import nrps_like
+
+        with_evidence(monkeypatch, [nrps_like("NRPSLIKE_1")], ripp_calls=[_funbgcex_call()])
+        pred = ChemicalStructurePredictor(tools=[]).predict_bgc(_ripp_bgc(), antismash_dir=tmp_path, skip_bgc_map=True)
+        assert pred.structure_route == "A_PARTIAL" and pred.funbgcex_ripp_calls is None
+
+    def test_the_real_funbgcex_run_reaches_the_record(self, tmp_path, monkeypatch):
+        """End to end on the real FunBGCeX 1.0.1 output of `tests/fixtures/funbgcex` (Af293 chromosome 6, its RiPP cluster BGC2):
+        the routing evidence reads the core call and the precursor call from the analysis file, the route is A_PARTIAL, antiSMASH
+        has no directory, and the record carries the call FunBGCeX wrote, word for word."""
+        import shutil
+
+        from funsuite_bgc_np.consolidation.models import MobilomeContext, ToolEvidence
+        from funsuite_bgc_np.routing_evidence import RoutingEvidenceSources
+
+        self._no_hunter(monkeypatch)
+        funbgcex = tmp_path / "funbgcex"
+        shutil.copytree(FUNBGCEX_FIXTURES, funbgcex, ignore=shutil.ignore_patterns("*.md", "*.py"))
+        bgc = ConsolidatedBGC(
+            consolidated_id="BGC_002_NC_007199.1",
+            scaffold="NC_007199.1",
+            max_start=173570,
+            max_end=176207,
+            consensus_tier="Low",
+            consensus_class="RiPP",
+            genes=[],
+            tool_predictions=[
+                ToolEvidence(tool_name="FunBGCeX", original_id="BGC2", raw_class="RiPP PP", start=173570, end=176207, method="upstream:funbgcex@1.0.1")
+            ],
+            mobilome=MobilomeContext(),
+        )
+        predictor = ChemicalStructurePredictor(tools=[])
+        pred = predictor.predict_bgc(bgc, skip_bgc_map=True, routing_sources=RoutingEvidenceSources(funbgcex_dir=funbgcex))
+        assert pred.structure_route == "A_PARTIAL" and pred.status == TractabilityGate.STATUS_RIPP
+        (call,) = pred.funbgcex_ripp_calls
+        assert call.model_dump() == {
+            "funbgcex_bgc": "BGC2",
+            "precursors": [
+                {
+                    "locus_tag": "AFUA_6G00690",
+                    "length": 213,
+                    "repeated_sequence": "DEEPSPTTTCTETETPTPANYGDYGDYGNYGQYGDYGHYKR",
+                    "repeat_count": 3,
+                    "not_recorded": {},
+                }
+            ],
+            "usty_homologues": [
+                {
+                    "locus_tag": "AFUA_6G00680",
+                    "funbgcex_pfam": ["UstYa"],
+                    "homologue": {"name": "DUF3328 protein ApgYe", "accession": "FBGC00813", "identity": 30.0},
+                    "not_recorded": {},
+                }
+            ],
+            "not_recorded": {},
+            "source_file": "NC_007199.1_analysis.csv",
+            "method": "upstream:funbgcex@1.0.1",
+        }
+        (warning,) = pred.metadata["chemical_structure_warnings"]
+        assert warning["message"] == "RiPP precursor search not run, no antiSMASH region GenBank to read: no antiSMASH directory given"
+        # the core the route read is FunBGCeX's precursor, the same protein the call names
+        assert [c.locus_tag for c in pred.cores] == ["AFUA_6G00690"]
+
+    def test_a_cluster_on_another_scaffold_gives_no_call(self, tmp_path, monkeypatch):
+        """The span is a span of the BGC's scaffold: the same coordinates on another record hold none of FunBGCeX's proteins."""
+        import shutil
+
+        from funsuite_bgc_np.consolidation.models import MobilomeContext, ToolEvidence
+        from funsuite_bgc_np.routing_evidence import RoutingEvidenceSources, harvest_core_evidence
+
+        funbgcex = tmp_path / "funbgcex"
+        shutil.copytree(FUNBGCEX_FIXTURES, funbgcex, ignore=shutil.ignore_patterns("*.md", "*.py"))
+        bgc = ConsolidatedBGC(
+            consolidated_id="BGC_X",
+            scaffold="NC_007198.1",
+            max_start=173570,
+            max_end=176207,
+            consensus_tier="Low",
+            consensus_class="RiPP",
+            genes=[],
+            tool_predictions=[ToolEvidence(tool_name="FunBGCeX", original_id="BGC2", raw_class="RiPP PP", start=173570, end=176207)],
+            mobilome=MobilomeContext(),
+        )
+        assert harvest_core_evidence(bgc, RoutingEvidenceSources(funbgcex_dir=funbgcex)).funbgcex_ripp_calls == []

@@ -22,12 +22,12 @@ that cut or change a file name what they spoiled.
 | file | what |
 | --- | --- |
 | `allBGCs.csv` | verbatim, with upstream's pandas index as its first (unnamed) column |
-| `results/NC_007199.1_results/CSVs/NC_007199.1_analysis.csv` | the proteins of every BGC's span (on its scaffold, wholly inside `Start position` .. `End position`) and the protein just before and after each span, 81 of 1,248 rows, with upstream's index and the columns `locus_tag`, `scaffold`, `start` (0-based, as upstream writes it), `end`, `length`, `BP`, `core`, `domain_organization` and `Pfam`; made by `python tests/fixtures/funbgcex/trim_analysis_csv.py <funbgcex output dir> tests/fixtures/funbgcex` (the same input gives the same bytes) from the same run's file (card T269's tree, 2026-10-20). **Tracked with `git add -f`**: `.gitignore` ignores `*.csv` and every directory named `results/` |
+| `results/NC_007199.1_results/CSVs/NC_007199.1_analysis.csv` | the proteins of every BGC's span (on its scaffold, wholly inside `Start position` .. `End position`) and the protein just before and after each span, 81 of 1,248 rows, with upstream's index and the columns `locus_tag`, `scaffold`, `start` (0-based, as upstream writes it), `end`, `length`, `BP`, `core`, `domain_organization`, `repeated_sequence`, `repeat_count`, `Pfam`, `known_homologue_identity`, `known_homologue full name` and `known_homologue FBGC or FPROT ID` (upstream's order; the RiPP repeat and homologue columns were added in T372, the other columns' values are unchanged); made by `python tests/fixtures/funbgcex/trim_analysis_csv.py <funbgcex output dir> tests/fixtures/funbgcex` (the same input gives the same bytes) from the same run's file (card T269's tree, 2026-10-20). **Tracked with `git add -f`**: `.gitignore` ignores `*.csv` and every directory named `results/` |
 | `trim_analysis_csv.py` | the script that made the trimmed analysis file |
 
 Left out: `funbgcex_manifest.json` (its `command` holds the absolute paths of the scratch tree the
 run was made in; the tests write a manifest with the version `1.0.1`), `allBGCs.html`,
-`all_clusters/`, `data/` (the HTML report's assets), `_staged_gbk.log`, the other 1,167 proteins and the other 22
-columns of the analysis file (the `sequence`, the RiPP repeat, homologue, conservation, duplication and housekeeping
-columns), its `<genome>_analysis_modified.csv` twin, and the rest of `results/NC_007199.1_results/` (`BGCs.csv`, the BGC GenBank files,
+`all_clusters/`, `data/` (the HTML report's assets), `_staged_gbk.log`, the other 1,167 proteins and the other 17
+columns of the analysis file (the `sequence`, `known_homologue`, the homologue's source and metabolite, and the
+conservation, duplication and housekeeping columns), its `<genome>_analysis_modified.csv` twin, and the rest of `results/NC_007199.1_results/` (`BGCs.csv`, the BGC GenBank files,
 the HTML pages, the log).

@@ -169,6 +169,7 @@ from .consolidation.models import (
     ConsolidatedSampleReport,
     CoreEvidence,
     DisagreeingDomain,
+    FunbgcexRippCall,
     HintSmiles,
     PredictorAlternative,
     PredictorCall,
@@ -323,12 +324,14 @@ LOW_CONFIDENCE_NRPS_MODULE = (
 
 class _Evidence(NamedTuple):
     """The routing evidence of one BGC (:meth:`ChemicalStructurePredictor._routing_evidence`): the cores, antiSMASH's hint, the
-    ``routing-evidence`` problems of the BGC's own region file and the copies of the sample-wide ones it inherits."""
+    ``routing-evidence`` problems of the BGC's own region file and the copies of the sample-wide ones it inherits, and
+    FunBGCeX's own RiPP precursor calls of its clusters (T372; a RiPP record without an antiSMASH region carries them)."""
 
     cores: list[CoreEvidence]
     hints: list[HintSmiles]
     own: list[dict[str, Any]]
     inherited: list[dict[str, Any]]
+    funbgcex_ripp_calls: Sequence[FunbgcexRippCall] = ()
 
     @property
     def problem_files(self) -> list[str]:
@@ -4208,6 +4211,9 @@ class ChemicalStructurePredictor:
           NRPS-like enzyme has no assembly line to order the calls in, and RAIChU does not run.
         * A fungal RiPP core: the precursor hunter's core-peptide candidates (``raichu_details`` keeps the hunter's
           fields under the key the page reads; RAIChU assembled nothing), a hypothesis of ``funsuite-heuristic:ripp-hunter``.
+          When no antiSMASH region GenBank is found for the BGC, the hunter has nothing to read (T355's ``ripp-hunter``
+          warning) and the record carries FunBGCeX's own RiPP precursor call instead (T372, ``funbgcex_ripp_calls``: read
+          from FunBGCeX's analysis file by the routing evidence, nothing computed; also under ``--skip-ripp``).
         """
         assert result is not None
         domains: list[ADomainFeature] = []
@@ -4219,6 +4225,7 @@ class ChemicalStructurePredictor:
         warnings: list[dict[str, Any]] = []
         raichu_details: dict[str, Any] = {}
         ripp_ran = False
+        funbgcex_ripp_calls: list[FunbgcexRippCall] | None = None
         if plan.ripp:
             logger.info(
                 "Routing RiPP BGC %s (%s) to the precursor hunter (core-peptide candidates, no structure)...",
@@ -4271,6 +4278,15 @@ class ChemicalStructurePredictor:
                         bgc_id=bgc.consolidated_id,
                     )
                 )
+            if not (gbk_file and gbk_file.is_file()):
+                # T372 (decision 42): with no region for the hunter, the record carries FunBGCeX's own RiPP precursor call, as
+                # FunBGCeX wrote it (the routing evidence read it from its analysis file); FunSuite computes nothing from it.
+                funbgcex_ripp_calls = list(evidence.funbgcex_ripp_calls)
+                logger.info(
+                    "BGC %s: no antiSMASH region for the precursor hunter; FunBGCeX's own RiPP precursor call recorded (%d cluster(s))",
+                    bgc.consolidated_id,
+                    len(funbgcex_ripp_calls),
+                )
 
         metadata: dict[str, Any] = {}
         if plan.substrate_loci:
@@ -4306,6 +4322,7 @@ class ChemicalStructurePredictor:
             structure_source=structure_source_for(None),
             hint_smiles=evidence.hints,
             analog_hit=analog_hits(bgc.mibig_top_hit, bgc.funbgcs_similar_bgc),
+            funbgcex_ripp_calls=funbgcex_ripp_calls,
             metadata=metadata,
             **self._route_fields(result, evidence),
         )
@@ -4816,7 +4833,7 @@ class ChemicalStructurePredictor:
             inherited.append(
                 chemical_structure_warning("routing-evidence", problem.message, bgc_id=bgc.consolidated_id, file=problem.file, log=False)
             )
-        return _Evidence(harvest.cores, harvest.hints, own, inherited)
+        return _Evidence(harvest.cores, harvest.hints, own, inherited, harvest.funbgcex_ripp_calls)
 
     @staticmethod
     def _not_already_said(entries: Sequence[dict[str, Any]], said: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:

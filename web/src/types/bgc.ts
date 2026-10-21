@@ -712,6 +712,46 @@ export interface HintSmiles {
   svg_content?: string | null;
 }
 
+// FunBGCeX's own RiPP precursor call (`TierAStructurePrediction.funbgcex_ripp_calls`, T372, decision 42), read from FunBGCeX 1.0.1's
+// `<genome>_analysis.csv` value for value: never computed by FunSuite. A value the file does not hold is null and `not_recorded[<field>]`
+// says why. `utils/funbgcexRippCall.ts` is the one reader of these fields (the T231 scan of `frontendGuidelines.test.mjs`).
+export interface FunbgcexHomologue {
+  /** `known_homologue full name`: FunBGCeX's closest FunBGCs protein ("DUF3328 protein ApgYe"). */
+  name: string;
+  /** `known_homologue FBGC or FPROT ID`: a FunBGCs id, not a MIBiG accession. */
+  accession: string | null;
+  /** `known_homologue_identity`: percent identity as FunBGCeX rounds it. */
+  identity: number | null;
+}
+
+// A protein FunBGCeX called `RiPP PP`: its length, the repeat it wrote (followed by the KexB site it split at) and the count.
+export interface FunbgcexRippPrecursor {
+  locus_tag: string;
+  length: number | null;
+  repeated_sequence: string | null;
+  repeat_count: number | null;
+  not_recorded: Record<string, string>;
+}
+
+// A protein of the same cluster that FunBGCeX's own UstY test passes (`UstYa`, `PhomB` or `VicY` in its `Pfam`).
+export interface FunbgcexUstyHomologue {
+  locus_tag: string;
+  /** FunBGCeX's `Pfam` value: the names of its own `fungalSM.hmm` profiles it kept for the protein, in its order. */
+  funbgcex_pfam: string[];
+  homologue: FunbgcexHomologue | null;
+  not_recorded: Record<string, string>;
+}
+
+// One FunBGCeX cluster's call: `funbgcex_bgc` is its `BGC no.`, `source_file` the analysis file, `method` `upstream:funbgcex@<version>`.
+export interface FunbgcexRippCall {
+  funbgcex_bgc: string;
+  precursors: FunbgcexRippPrecursor[];
+  usty_homologues: FunbgcexUstyHomologue[];
+  not_recorded: Record<string, string>;
+  source_file: string;
+  method: MethodLabel;
+}
+
 // One substrate an A domain whose predictors disagree may take in an alternative assembly (`AlternativesSearch.domains[].options`,
 // T234, decision D17). The options of a domain are in a fixed order: the substrate the headline structure used first (option 0; the
 // first call RAIChU can draw where the top call is one it cannot, T238), then the other predictors' calls in the engine's order of
@@ -829,6 +869,8 @@ export interface TierAStructurePrediction {
   structure_alternatives?: StructureAlternative[];
   /** The disagreeing domains, the number of combinations and whether the cap was exceeded (T234); null = no assembly to vary. */
   alternatives_search?: AlternativesSearch | null;
+  /** FunBGCeX's own RiPP precursor call, carried by a RiPP record whose hunter had no antiSMASH region to read (T372); null/absent = not read (every other record, and a report written before it), [] = no FunBGCeX cluster of the BGC holds a `RiPP PP`. */
+  funbgcex_ripp_calls?: FunbgcexRippCall[] | null;
   predicted_monomer_sequence: string[];
   predicted_structure_smiles?: string | null;
   predicted_structure_cyclic_smiles?: string[];
