@@ -104,24 +104,37 @@ export const ROLE_COLORS: Record<string, { bg: string; border: string; text: str
   },
 };
 
-export function getGeneRoleColor(gene: { function?: string | null; is_core?: boolean; product?: string | null }): {
+/**
+ * The BGC Mining role of each gene kind the consolidation records in `GeneFeature.function` (T353): antiSMASH's own vocabulary
+ * (`GeneFunction` of antiSMASH 8: the `gene_kind` of its region GenBank), which CoreFinder's labels share. The merger writes
+ * `biosynthetic` with `is_core`, `biosynthetic-additional`, `transport`, `regulatory` or `other` (`consolidation/merger.py`); every
+ * value on the host's reports is one of these five. `resistance` is antiSMASH's sixth kind, which the merger does not carry today.
+ * A value outside the vocabulary is no role (`other`, "Unknown"), never a guess.
+ */
+export const BGC_MINING_ROLE_BY_GENE_KIND: ReadonlyMap<string, string> = new Map([
+  ['biosynthetic', 'core'],
+  ['biosynthetic-additional', 'tailoring'],
+  ['transport', 'transport'],
+  ['regulatory', 'regulator'],
+  ['resistance', 'resistance'],
+  ['other', 'other'],
+]);
+
+/**
+ * A gene's BGC Mining role (T353, decisions 34 and 38): what the BGC Mining tools record about it and nothing else. A core gene of
+ * any BGC Mining tool (`is_core`) is Core Biosynthetic; otherwise the gene kind the consolidation recorded (`function`) gives the
+ * role, through `BGC_MINING_ROLE_BY_GENE_KIND`. The input file's `product` and `gene` labels are identity, shown as given and never
+ * read here: until T353 the letters "p450", "methyl", "oxygenase", "mfs", "abc", "transcription", "zinc" or "tf" anywhere in the
+ * product made a gene Tailoring, Transport or Regulator, so its role depended on how the submitter named it.
+ */
+export function getGeneRoleColor(gene: { function?: string | null; is_core?: boolean }): {
   bg: string;
   border: string;
   text: string;
   label: string;
 } {
   if (gene.is_core) return ROLE_COLORS.core;
-  const fn = (gene.function || '').toLowerCase();
-  const prod = (gene.product || '').toLowerCase();
-
-  if (fn.includes('core') || fn.includes('synthase') || fn.includes('synthetase')) return ROLE_COLORS.core;
-  if (fn.includes('tailor') || prod.includes('p450') || prod.includes('methyl') || prod.includes('oxygenase')) return ROLE_COLORS.tailoring;
-  if (fn.includes('transp') || fn.includes('efflux') || prod.includes('mfs') || prod.includes('abc')) return ROLE_COLORS.transport;
-  if (fn.includes('reg') || prod.includes('transcription') || prod.includes('zinc') || prod.includes('tf')) return ROLE_COLORS.regulator;
-  if (fn.includes('resist')) return ROLE_COLORS.resistance;
-  if (fn.includes('bio')) return ROLE_COLORS.tailoring;
-
-  return ROLE_COLORS.other;
+  return ROLE_COLORS[BGC_MINING_ROLE_BY_GENE_KIND.get(gene.function ?? '') ?? 'other'];
 }
 
 export const CLASS_COLORS: Record<string, string> = {

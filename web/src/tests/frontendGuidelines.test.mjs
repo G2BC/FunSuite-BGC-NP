@@ -11030,7 +11030,8 @@ describe('A gene shows what the input file names it and no functional annotation
     }
     if (ANNOTATION_LINKS.test(code) || ANNOTATION_LINKS.test(stripComments(track))) found.push('no link of a gene to an annotation database');
     if (/<a\s/.test(code)) found.push('the gene table and its panel hold no link');
-    if (!/export const GENE_IDENTITY_NOTE =\s*'Locus tag, name, product, coordinates and strand as the input file gives them; the BGC Mining role comes from the BGC Mining tools and the BGC Annotate role and level from BGC Annotate, the pipeline\\'s own annotation\. No functional annotation is read from the input file\.';/.test(code)) {
+    // T353: the note also says what the BGC Mining role is built from, and that the identity is never read for a role
+    if (!/export const GENE_IDENTITY_NOTE =\s*'Locus tag, name, product, coordinates and strand as the input file gives them, never read for a role\. The BGC Mining role is what the BGC Mining tools record: [^']*\. The BGC Annotate role and level come from BGC Annotate, the pipeline\\'s own annotation\. No functional annotation is read from the input file\.';/.test(code)) {
       found.push('GENE_IDENTITY_NOTE says what the table holds and that no functional annotation is read from the input file');
     }
     if (!/<p data-testid="gene-identity-note" className="text-xs text-slate-600 dark:text-slate-400">\s*\{GENE_IDENTITY_NOTE\}\s*<\/p>/.test(code)) {
@@ -11111,6 +11112,308 @@ describe('A gene shows what the input file names it and no functional annotation
   });
 });
 
+
+describe('No view reads a gene\'s identity labels for a decision; the BGC Mining role is the BGC Mining tools\' own (T353, decisions 34 and 38)', () => {
+  // Spec §1.4 of docs/bgc_annotate.md (decision 38): `gene` and `product` are identity labels, "shown as the names the submitter
+  // gave, are never evidence, never set a role, a class or a level, and are not parsed for keywords". Until T353 `getGeneRoleColor`
+  // (the BGC Mining role of the gene table, the gene panel, the MIBiG Synteny tab and the track's BGC Mining colouring) read the
+  // product for "p450", "methyl", "oxygenase", "mfs", "abc", "transcription", "zinc" and "tf": a zinc metallopeptidase that antiSMASH
+  // calls tailoring was a Regulator, and a C6 transcription factor was a Regulator only because its submitter said so. The role is now
+  // `is_core`, then the gene kind the consolidation records in `function` (antiSMASH's vocabulary, which CoreFinder's labels share).
+  //
+  // The scan parses every source file of the running app with the TypeScript compiler and classifies every read of `product` or
+  // `gene_name`. A read may be shown (a JSX child, the value of a text attribute, a template that is shown, a local whose every use is
+  // shown, through a `||` / `??` fallback or a conditional's branch), searched with the person's own words
+  // (`<label>.toLowerCase().includes(<identifier>)`, guarded by `<label> &&`), or be the presence guard of what a JSX child shows
+  // (`{gene.gene_name && (...)}`). Anything else (a keyword test, a comparison, a key into a table, a switch, a class, a colour, a
+  // destructured label) is a decision and fails with file:line.
+  const ts = createRequire(import.meta.url)('typescript');
+  const os = createRequire(import.meta.url)('node:os');
+  const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+  const LABELS = new Set(['product', 'gene_name']);
+  // the attributes whose value is text for a person or a component's name of the gene, never a class, a style or a key
+  const TEXT_ATTRIBUTES = new Set(['title', 'aria-label', 'alt', 'name']);
+  const sources = () => {
+    const out = new Map();
+    for (const file of getAllFiles(webSrcDir, ['.ts', '.tsx'])) {
+      const rel = path.relative(webSrcDir, file);
+      if (!rel.startsWith(`tests${path.sep}`)) out.set(rel, fs.readFileSync(file, 'utf-8'));
+    }
+    return out;
+  };
+
+  function labelReads(files) {
+    const found = [];
+    const reads = [];
+    for (const [rel, code] of files) {
+      const sf = ts.createSourceFile(rel, code, ts.ScriptTarget.Latest, true, rel.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+      const at = (node) => `${rel}:${sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1}: ${node.getText(sf).replace(/\s+/g, ' ')}`;
+      const isFallback = (p) => ts.isBinaryExpression(p) && [ts.SyntaxKind.BarBarToken, ts.SyntaxKind.QuestionQuestionToken].includes(p.operatorToken.kind);
+      // climb through what keeps the value the label's text
+      const up = (node) => {
+        let n = node;
+        for (;;) {
+          const p = n.parent;
+          if (ts.isParenthesizedExpression(p) || ts.isNonNullExpression(p) || isFallback(p)) n = p;
+          else if (ts.isConditionalExpression(p) && p.condition !== n) n = p;
+          else if (ts.isTemplateSpan(p)) n = p.parent;
+          else return n;
+        }
+      };
+      const isUse = (id) => {
+        const p = id.parent;
+        if (ts.isPropertyAccessExpression(p) && p.name === id) return false;
+        if ((ts.isPropertyAssignment(p) || ts.isPropertySignature(p) || ts.isPropertyDeclaration(p) || ts.isMethodDeclaration(p)) && p.name === id) return false;
+        if (ts.isJsxAttribute(p) || ts.isBindingElement(p) || (ts.isVariableDeclaration(p) && p.name === id) || ts.isParameter(p)) return false;
+        return true;
+      };
+      const shown = (n, depth) => {
+        const p = n.parent;
+        if (ts.isJsxExpression(p)) {
+          const holder = p.parent;
+          if (ts.isJsxAttribute(holder)) return TEXT_ATTRIBUTES.has(holder.name.getText(sf));
+          return ts.isJsxElement(holder) || ts.isJsxFragment(holder);
+        }
+        if (ts.isVariableDeclaration(p) && p.initializer === n && ts.isIdentifier(p.name) && depth < 3) {
+          // a local that holds the text: every use of it in its block is shown
+          const name = p.name.text;
+          let scope = p;
+          while (!ts.isBlock(scope) && !ts.isSourceFile(scope)) scope = scope.parent;
+          const uses = [];
+          const collect = (node) => {
+            if (ts.isIdentifier(node) && node.text === name && isUse(node)) uses.push(node);
+            ts.forEachChild(node, collect);
+          };
+          collect(scope);
+          return uses.length > 0 && uses.every((use) => shown(up(use), depth + 1));
+        }
+        return false;
+      };
+      const literalNames = new Set();
+      const collectLiterals = (node) => {
+        if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer && (ts.isStringLiteralLike(node.initializer) || ts.isRegularExpressionLiteral(node.initializer))) {
+          literalNames.add(node.name.text);
+        }
+        ts.forEachChild(node, collectLiterals);
+      };
+      collectLiterals(sf);
+      // `<label>.toLowerCase().includes(<the person's words>)`: an identifier that is not a constant keyword of the file
+      const isSearch = (node) => {
+        const lower = node.parent;
+        if (!ts.isPropertyAccessExpression(lower) || lower.expression !== node || lower.name.text !== 'toLowerCase') return false;
+        const lowered = lower.parent;
+        if (!ts.isCallExpression(lowered) || lowered.expression !== lower || lowered.arguments.length !== 0) return false;
+        const includes = lowered.parent;
+        if (!ts.isPropertyAccessExpression(includes) || includes.name.text !== 'includes') return false;
+        const call = includes.parent;
+        return ts.isCallExpression(call) && call.expression === includes && call.arguments.length === 1 &&
+          ts.isIdentifier(call.arguments[0]) && !literalNames.has(call.arguments[0].text);
+      };
+      const classify = (node) => {
+        if (isSearch(node)) return 'search';
+        const p = node.parent;
+        if (ts.isBinaryExpression(p) && p.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken && p.left === node) {
+          const right = ts.isParenthesizedExpression(p.right) ? p.right.expression : p.right;
+          if (right.getText(sf).startsWith(`${node.getText(sf)}.toLowerCase().includes(`)) return 'search guard';
+          const outer = up(p);
+          if (ts.isJsxExpression(outer.parent) && !ts.isJsxAttribute(outer.parent.parent)) return 'shown if given';
+          return null;
+        }
+        return shown(up(node), 0) ? 'shown' : null;
+      };
+      const visit = (node) => {
+        let label = null;
+        if (ts.isPropertyAccessExpression(node) && LABELS.has(node.name.text)) label = node.name.text;
+        else if (ts.isElementAccessExpression(node) && ts.isStringLiteralLike(node.argumentExpression) && LABELS.has(node.argumentExpression.text)) label = node.argumentExpression.text;
+        if (label) {
+          const kind = classify(node);
+          reads.push({ rel, label, kind });
+          if (kind === null) found.push(`a ${label} read for a decision: ${at(node)}`);
+        } else if (ts.isBindingElement(node) && LABELS.has((node.propertyName ?? node.name).getText(sf))) {
+          found.push(`a destructured ${(node.propertyName ?? node.name).getText(sf)}: read it where it is shown, ${at(node)}`);
+        }
+        ts.forEachChild(node, visit);
+      };
+      visit(sf);
+    }
+    return { found, reads };
+  }
+
+  // Real genes of the host's reports (consolidated by the BGC Mining tools; NC_007199.1 and NC_007198.1 of Af293, Rickiella edulis),
+  // with the role the base drew from their product and the role their tools record.
+  const REAL_GENES = [
+    // locus tag, function, is_core, product, BGC Mining role before T353, after
+    ['AFUA_6G09630', 'other', false, 'Zn(II)2Cys6 domain-containing transcription factor gliZ', 'Regulator / TF', 'Unknown'],
+    ['AFUA_6G07230', 'other', false, 'putative C6 transcription factor', 'Regulator / TF', 'Unknown'],
+    ['AFUA_6G00470', 'other', false, 'putative plasma membrane zinc ion transporter', 'Regulator / TF', 'Unknown'],
+    ['AFUA_5G00160', 'other', false, 'putative MFS polyamine transporter', 'Transport / Efflux', 'Unknown'],
+    ['RICKED_003739', 'other', false, 'Zinc resistance conferring protein', 'Regulator / TF', 'Unknown'],
+    ['AFUA_6G09600', 'biosynthetic-additional', false, 'putative zinc metallopeptidase', 'Regulator / TF', 'Additional / Tailoring'],
+    ['AFUA_5G02490', 'biosynthetic-additional', false, 'zinc-binding alcohol dehydrogenase family protein', 'Regulator / TF', 'Additional / Tailoring'],
+    ['RICKED_000729', 'biosynthetic-additional', false, 'Putative suppressor of disruption of TFIIS', 'Regulator / TF', 'Additional / Tailoring'],
+    ['AFUA_6G08460', 'biosynthetic-additional', false, 'cytochrome P450', 'Additional / Tailoring', 'Additional / Tailoring'],
+    ['AFUA_6G09660', 'biosynthetic', true, 'nonribosomal peptide synthetase gliP', 'Core Biosynthetic', 'Core Biosynthetic'],
+    ['AFUA_6G03470', 'transport', false, 'ABC-type transporter fsqE', 'Transport / Efflux', 'Transport / Efflux'],
+    ['AFUA_6G08590', 'regulatory', false, 'serine/threonine-protein kinase', 'Regulator / TF', 'Regulator / TF'],
+  ];
+  // Every gene kind of antiSMASH's vocabulary and what is not one: the role each must give (a value outside it is no role).
+  const KINDS = [
+    ['biosynthetic', 'Core Biosynthetic'],
+    ['biosynthetic-additional', 'Additional / Tailoring'],
+    ['transport', 'Transport / Efflux'],
+    ['regulatory', 'Regulator / TF'],
+    ['resistance', 'Resistance'],
+    ['other', 'Unknown'],
+    ['', 'Unknown'],
+    [null, 'Unknown'],
+    [undefined, 'Unknown'],
+    ['tailoring', 'Unknown'],
+    ['regulator', 'Unknown'],
+    ['core', 'Unknown'],
+    ['Transport', 'Unknown'],
+    ['biosynthetic ', 'Unknown'],
+    ['nonribosomal peptide synthetase', 'Unknown'],
+    ['constructor', 'Unknown'],
+    ['__proto__', 'Unknown'],
+    ['toString', 'Unknown'],
+  ];
+  const KEYWORDS = ['p450', 'methyl', 'oxygenase', 'mfs', 'abc', 'transcription', 'zinc', 'tf', 'synthase', 'synthetase', 'transporter', 'regulator'];
+
+  function roleFindings(scales) {
+    const found = [];
+    const role = (gene) => {
+      try {
+        return scales.getGeneRoleColor(gene);
+      } catch (error) {
+        return { label: `throws ${error.message}` };
+      }
+    };
+    const label = (gene) => role(gene)?.label ?? 'no role';
+    const own = new Map(scales.BGC_MINING_ROLE_BY_GENE_KIND);
+    for (const [kind, want] of KINDS) {
+      const got = label({ function: kind, is_core: false });
+      if (got !== want) found.push(`function ${JSON.stringify(kind)}: ${got}, not ${want}`);
+      if (label({ function: kind, is_core: true }) !== 'Core Biosynthetic') found.push(`a core gene with function ${JSON.stringify(kind)} is Core Biosynthetic`);
+      if (role({ function: kind, is_core: false }) !== scales.ROLE_COLORS[(own.has(kind) && own.get(kind)) || 'other']) {
+        found.push(`function ${JSON.stringify(kind)}: the colour is ROLE_COLORS' own entry`);
+      }
+      for (const keyword of KEYWORDS) {
+        for (const product of [keyword, keyword.toUpperCase(), `putative ${keyword} protein`]) {
+          const withLabels = label({ function: kind, is_core: false, product, gene_name: product });
+          if (withLabels !== got) found.push(`function ${JSON.stringify(kind)} with product ${JSON.stringify(product)}: ${withLabels}, not ${got}`);
+        }
+      }
+    }
+    for (const [tag, fn, isCore, product, , after] of REAL_GENES) {
+      const got = label({ locus_tag: tag, function: fn, is_core: isCore, product });
+      if (got !== after) found.push(`${tag} (${product}): ${got}, not ${after}`);
+    }
+    return found;
+  }
+
+  it('reads no product or gene name for a decision anywhere in the running app, and sees every read', () => {
+    const { found, reads } = labelReads(sources());
+    assert.deepStrictEqual(found, []);
+    const kinds = new Set(reads.map((r) => r.kind));
+    for (const kind of ['shown', 'search', 'search guard', 'shown if given']) assert.ok(kinds.has(kind), `the scan sees a read that is ${kind}`);
+    const table = reads.filter((r) => r.rel === path.join('components', 'inspector', 'GeneFeatureTable.tsx'));
+    assert.ok(table.filter((r) => r.label === 'product').length >= 6, 'the scan sees the gene table\'s product reads');
+    assert.ok(reads.filter((r) => r.rel === path.join('components', 'visualizer', 'GenomicTrackCanvas.tsx')).length >= 4, 'and the track\'s');
+    assert.ok(reads.some((r) => r.rel === path.join('context', 'BgcDataContext.tsx') && r.kind === 'search'), 'and the global search');
+    assert.deepStrictEqual(reads.filter((r) => r.rel === path.join('utils', 'colorScales.ts')), [], 'colorScales.ts reads no label');
+  });
+
+  it('gives the role from is_core and the gene kind only: every kind of the vocabulary, nothing else, and no product or gene name', async () => {
+    const scales = await import('../utils/colorScales.ts');
+    assert.deepStrictEqual([...scales.BGC_MINING_ROLE_BY_GENE_KIND.entries()], [
+      ['biosynthetic', 'core'],
+      ['biosynthetic-additional', 'tailoring'],
+      ['transport', 'transport'],
+      ['regulatory', 'regulator'],
+      ['resistance', 'resistance'],
+      ['other', 'other'],
+    ]);
+    for (const role of scales.BGC_MINING_ROLE_BY_GENE_KIND.values()) assert.ok(scales.ROLE_COLORS[role], `${role} has a colour`);
+    assert.deepStrictEqual(roleFindings(scales), []);
+    // the signature takes no label, so a caller cannot hand one in for the role
+    assert.match(read('utils/colorScales.ts'), /export function getGeneRoleColor\(gene: \{ function\?: string \| null; is_core\?: boolean \}\)/);
+  });
+
+  it('is the vocabulary the consolidation writes: the merger and the CoreFinder enrichment write no other gene kind', () => {
+    const repo = path.resolve(webDir, '..');
+    const merger = fs.readFileSync(path.join(repo, 'src', 'funsuite_bgc_np', 'consolidation', 'merger.py'), 'utf-8');
+    const etl = fs.readFileSync(path.join(repo, 'src', 'funsuite_bgc_np', 'consolidation', 'etl.py'), 'utf-8');
+    const antismash = fs.readFileSync(path.join(repo, 'src', 'funsuite_bgc_np', 'consolidation', 'parsers', 'antismash.py'), 'utf-8');
+    const written = new Set([...`${merger}\n${etl}`.matchAll(/\["function"\] = "([^"]+)"|\.function = "([^"]+)"|"function": "([^"]+)"/g)].map((m) => m[1] ?? m[2] ?? m[3]));
+    assert.deepStrictEqual([...written].sort(), ['biosynthetic', 'biosynthetic-additional', 'other']);
+    assert.match(merger, /elif func in \("transport", "regulatory"\) and not gene_map\[locus\]\["is_core"\]:\s*gene_map\[locus\]\["function"\] = func/);
+    assert.match(antismash, /_CORE_GENE_KIND = "biosynthetic"\n_TAILORING_GENE_KIND = "biosynthetic-additional"/);
+  });
+
+  it('says in the gene table\'s note what the BGC Mining role is built from', () => {
+    const table = read('components/inspector/GeneFeatureTable.tsx');
+    const note = table.match(/export const GENE_IDENTITY_NOTE =\s*'((?:[^'\\]|\\.)*)';/)?.[1];
+    assert.ok(note, 'the gene table keeps its note');
+    assert.match(note, /^Locus tag, name, product, coordinates and strand as the input file gives them, never read for a role\./);
+    assert.match(note, /The BGC Mining role is what the BGC Mining tools record: Core Biosynthetic for a core gene of any of them, else the gene kind antiSMASH or CoreFinder gives it \(tailoring, transport, regulatory\), else Unknown\./);
+    // beside this note the search field shrank to 77-166 px from 640 to 1280 px (107 px at 1280 px with the T353 note): the two
+    // share a row from 1024 px only, the field at its 18 rem, and the field is under the note below it
+    assert.match(table, /<div className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-3">\s*<div className="min-w-0 space-y-1">/);
+    assert.match(table, /<div className="relative w-full lg:w-72 lg:shrink-0">\s*<Search /);
+  });
+
+  it('catches a label read for a decision, and a role that reads one again (mutants)', async () => {
+    const files = sources();
+    const colours = files.get(path.join('utils', 'colorScales.ts'));
+    const tableRel = path.join('components', 'inspector', 'GeneFeatureTable.tsx');
+    const scan = (rel, code) => labelReads(new Map([[rel, code]])).found;
+    const mutants = [
+      ['the base reading restored', () => scan('utils/colorScales.ts', colours.replace("  if (gene.is_core) return ROLE_COLORS.core;\n", "  if (gene.is_core) return ROLE_COLORS.core;\n  const prod = (gene.product || '').toLowerCase();\n  if (prod.includes('p450')) return ROLE_COLORS.tailoring;\n"))],
+      ['an optional keyword test', () => scan('x.ts', "if (gene.product?.toLowerCase().includes('p450')) return ROLE_COLORS.tailoring;")],
+      ['a regex test', () => scan('x.ts', "const t = /p450|oxygenase/i.test(gene.product ?? '');")],
+      ['a comparison', () => scan('x.ts', "const r = gene.product === 'MFS transporter' ? ROLE_COLORS.transport : ROLE_COLORS.other;")],
+      ['a key into a table', () => scan('x.ts', "const r = ROLE_BY_PRODUCT[gene.product ?? ''];")],
+      ['a switch', () => scan('x.ts', 'switch (gene.product) { default: break; }')],
+      ['an indexed read', () => scan('x.ts', "const z = gene['product'].includes('zinc');")],
+      ['a destructured label', () => scan('x.ts', "const { product } = gene; const t = product.includes('tf');")],
+      ['a search for a keyword', () => scan('x.ts', "const t = g.product && g.product.toLowerCase().includes('abc');")],
+      ['a search for a constant keyword', () => scan('x.ts', "const KEY = 'zinc';\nconst t = g.product && g.product.toLowerCase().includes(KEY);")],
+      ['a class from the label', () => scan('x.tsx', 'const c = <span className={gene.product}>x</span>;')],
+      ['a colour from the label', () => scan('x.tsx', 'const c = <span style={{ backgroundColor: CLASS_COLORS[gene.product] }}>x</span>;')],
+      ['a key from the label', () => scan('x.tsx', 'const c = <Chip key={gene.gene_name} />;')],
+      ['a gene name prefix', () => scan('x.ts', "if (gene.gene_name?.startsWith('gli')) role = 'core';")],
+      ['a local that is also tested', () => scan('x.tsx', "const f = () => { const name = gene.gene_name || gene.locus_tag; const isGli = name.startsWith('gli'); return <b>{name}</b>; };")],
+      ['a presence that picks a role', () => scan('x.ts', 'const r = gene.product ? ROLE_COLORS.tailoring : ROLE_COLORS.other;')],
+      ['a guard that decides', () => scan('x.ts', 'const r = gene.product && ROLE_COLORS.tailoring;')],
+      ['a decision in the gene table', () => scan(tableRel, files.get(tableRel).replace('const role = getGeneRoleColor(gene);', "const role = gene.product?.includes('P450') ? ROLE_COLORS.tailoring : getGeneRoleColor(gene);"))],
+    ];
+    for (const [name, run] of mutants) assert.ok(run().length > 0, `the scan must catch: ${name}`);
+    // the shown reads stay shown: a mutant the scan must let pass, so it does not catch everything
+    assert.deepStrictEqual(scan('x.tsx', "const c = <td title={gene.product || ''}>{gene.product || 'Uncharacterized protein'}{gene.gene_name && <i>{gene.gene_name}</i>}</td>;"), []);
+
+    // and the oracle notices a getGeneRoleColor that reads a label, matches the kind loosely or forgets is_core
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'funsuite-t353-'));
+    try {
+      const role = colours.slice(colours.indexOf('export function getGeneRoleColor'), colours.indexOf('export const CLASS_COLORS'));
+      const moduleMutants = [
+        ['the product read again', role.replace("  if (gene.is_core) return ROLE_COLORS.core;\n", "  if (gene.is_core) return ROLE_COLORS.core;\n  if (((gene as { product?: string }).product ?? '').toLowerCase().includes('p450')) return ROLE_COLORS.tailoring;\n")],
+        ['a loose match on the kind', role.replace("BGC_MINING_ROLE_BY_GENE_KIND.get(gene.function ?? '')", "[...BGC_MINING_ROLE_BY_GENE_KIND.entries()].find(([k]) => (gene.function ?? '').toLowerCase().includes(k.slice(0, 4)))?.[1]")],
+        ['is_core forgotten', role.replace('  if (gene.is_core) return ROLE_COLORS.core;\n', '')],
+        ['a lookup through the prototype', role.replace("BGC_MINING_ROLE_BY_GENE_KIND.get(gene.function ?? '')", "(Object.fromEntries(BGC_MINING_ROLE_BY_GENE_KIND) as Record<string, string>)[gene.function ?? '']")],
+      ];
+      let n = 0;
+      for (const [name, mutated] of moduleMutants) {
+        assert.notStrictEqual(mutated, role, `the mutant applies: ${name}`);
+        const file = path.join(dir, `colorScales.${n++}.ts`);
+        fs.writeFileSync(file, colours.replace(role, mutated));
+        const scales = await import(pathToFileURL(file).href);
+        assert.ok(roleFindings(scales).length > 0, `the oracle must catch: ${name}`);
+      }
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
 
 describe('BGC Annotate runs InterProScan and SMIPS on the BGC proteins in every job; the launcher says whether it can (T316, decision 41)', () => {
   const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');

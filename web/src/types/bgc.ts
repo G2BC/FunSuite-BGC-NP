@@ -201,7 +201,8 @@ export interface GeneFeature {
   start: number;
   end: number;
   strand: number; // 1 or -1; 0, which the consolidation writes since T176, or any other value is "not recorded" (utils/geneStrand.ts, T165)
-  function: string; // "core", "biosynthetic", "tailoring", "transport", "regulator", "other"
+  /** The gene kind the BGC Mining tools record, antiSMASH's vocabulary: "biosynthetic", "biosynthetic-additional", "transport", "regulatory" or "other" (T353: the BGC Mining role reads it, never `product`). */
+  function: string;
   is_core: boolean;
   is_tailoring?: boolean;
   /** What CoreFinder recorded about the gene (`corefinder_role`, `corefinder_function`); nothing of the input file. */
