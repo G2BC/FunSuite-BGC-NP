@@ -16,8 +16,8 @@ eggNOG 7 data `funsuite setup --tools eggnog` installs, read with the taxonomy a
 
 ## What was kept
 
-- `proteins.fasta`: ten BGC proteins, by locus tag, as the BGC Mining GenBank gives them; `bgcs.json`: their consolidated
-  BGCs (BGC_001, BGC_007 the gliotoxin cluster, BGC_009 pyripyropene):
+- `proteins.fasta`: thirteen BGC proteins, by locus tag, as the BGC Mining GenBank gives them; `bgcs.json`: their consolidated
+  BGCs (BGC_001, BGC_003, BGC_007 the gliotoxin cluster, BGC_009 pyripyropene):
   - `AFUA_6G09630`, GliZ: KEGG K21546, GO "positive regulation of gliotoxin biosynthetic process", `COG_category` `S`, two
     groups of one family listed broadest first (`Zn_clus@131567|A-1*`, with a `*` mark, and `Zn_clus@2759|CTq-25`);
   - `AFUA_6G09660`, the NRPS GliP: K22118, GO "gliotoxin biosynthetic process", `COG_category` `COG1020` (NCBI: `Q`), three
@@ -29,7 +29,13 @@ eggNOG 7 data `funsuite setup --tools eggnog` installs, read with the taxonomy a
   - `AFUA_6G09770`: six KEGG orthologs and eight EC numbers (low confidence), groups to leotiomyceta;
   - `AFUA_6G13945`, Pyr9: two KEGG orthologs, its narrowest group at Eurotiales;
   - `AFUA_6G09530`: a seed ortholog but no annotation (`.emapper.dropped`: `no_donor_orthologs`);
-  - `AFUA_6G00380`: no seed ortholog at all ("searched, no row").
+  - `AFUA_6G00380`: no seed ortholog at all ("searched, no row");
+  - three of the five proteins of the run whose `CAZy` column is not `-`, added by T395 (decision 45) so that the
+    `orthology_cazy` rows are tested on what eggNOG-mapper really wrote (the other two are GH55 and GH16 proteins):
+    `AFUA_6G03570`, bglE, a GH3 beta-glucosidase (`GH3|Glycoside Hydrolase Family 3.`); `AFUA_6G09540`, an AA9 LPMO
+    (`AA9|Auxiliary Activities 9.,CBM1|Carbohydrate-Binding Module Family 1.`); `AFUA_6G09780`, a GH18 chitinase
+    (`CBM14|Carbohydrate-Binding Module Family 14.,GH18|Glycoside Hydrolase Family 18.`); the confidence of the
+    column is `low` in all three.
 - `emapper.emapper.annotations`, `.seed_orthologs`, `.dropped`: eggNOG-mapper's own rows for those queries (`query` the
   sequence key), unchanged, from the run's `bgc_annotate/raw/eggnog_mapper/<chunk>/`; of the comment lines only the
   applied-filters block and the `annotation_confidence` legend are kept (the others name the run's time, paths and
@@ -43,7 +49,7 @@ eggNOG 7 data `funsuite setup --tools eggnog` installs, read with the taxonomy a
 ## Licences
 
 eggNOG-mapper is AGPL-3.0; the eggNOG 7 data state no licence (`docs/third_party_licenses.md` §3.4): the fixture holds
-eggNOG-mapper's output for ten proteins (identifiers of eggNOG groups, KEGG orthologs and pathways, COG accessions, GO
+eggNOG-mapper's output for thirteen proteins (identifiers of eggNOG groups, KEGG orthologs and pathways, COG accessions, GO
 terms and EC numbers, and the seed orthologs' names), not the database. The proteins are RefSeq's (NCBI, no restriction);
 NCBI Taxonomy and NCBI COG are NCBI's, which places no restriction on their use; the Gene Ontology is CC BY 4.0
 (geneontology.org). Recorded in `NOTICE` and `docs/third_party_licenses.md` §3.1.

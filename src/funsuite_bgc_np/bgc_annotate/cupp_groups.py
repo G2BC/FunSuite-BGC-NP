@@ -22,9 +22,11 @@ CAZy family):
   the protein's length. An annotation CUPP marks ``!`` (not significant) gives no row: it stays in CUPP's own table
   under ``raw/cupp/<chunk>/`` and is counted in the summary, per family.
 
-No row is a role or a level (§3.3). The class map of reconciliation names no ``cupp_group`` class (card T395 asks
-whether it should), so a CUPP row counts as family evidence at E3 and gives a gene with no other class the role
-``unknown_conserved``. When ``dbcan`` ran in the same step run its families are compared with CUPP's in the summary
+No row is a role or a level (§3.3). The class map of reconciliation names no ``cupp_group`` class (decision 45, card
+T395): a CUPP row is one vote of the CAZy consensus (spec §6.2 P8), the CAZy family of its ``family`` qualifier, and gives
+a gene its CAZy class only when dbCAN or eggNOG-mapper names the same family too; alone it is family evidence at E3 and
+gives a gene with no other class the role ``unknown_conserved``. A row of AA1, AA3 or AA7 carries ``sm_overlap`` as
+dbCAN's does (P8). When ``dbcan`` ran in the same step run its families are compared with CUPP's in the summary
 (``Annotator.reads_rows``, optional); the rows never depend on them.
 """
 
@@ -50,12 +52,14 @@ from .annotator import (
     RowsBySubject,
     register_annotator,
 )
+from .cazy_families import sm_overlap_qualifiers
 
 #: The annotator's id (spec §8).
 ANNOTATOR = "cupp"
 FEATURE_TYPE = "cupp_group"
-#: The version of the row rules below: in the cache key, so a change annotates every protein again.
-ROWS_VERSION = "1"
+#: The version of the row rules below: in the cache key, so a change annotates every protein again (2: the
+#: ``sm_overlap`` qualifier of an AA1, AA3 or AA7 row, T395).
+ROWS_VERSION = "2"
 LEVEL_HINT = "E3"
 DB_NAME = "CUPP library"
 SCORE_KIND = "cupp_score"
@@ -87,7 +91,7 @@ def line_qualifiers(line: cp.CuppLine) -> dict[str, Any]:
     }
     if line.below:
         qualifiers["below_confidence"] = list(line.below)
-    return qualifiers
+    return {**qualifiers, **sm_overlap_qualifiers(line.family)}
 
 
 def protein_rows(lines: Sequence[cp.CuppLine], length: int, version: str, library_version: str) -> list[dict[str, Any]]:

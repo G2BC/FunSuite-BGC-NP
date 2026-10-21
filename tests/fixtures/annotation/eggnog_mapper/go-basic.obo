@@ -52,6 +52,17 @@ name: fungal-type vacuole membrane
 namespace: cellular_component
 
 [Term]
+id: GO:0002532
+name: production of molecular mediator involved in inflammatory response
+namespace: biological_process
+
+[Term]
+id: GO:0003674
+name: molecular_function
+namespace: molecular_function
+alt_id: GO:0005554
+
+[Term]
 id: GO:0004311
 name: geranylgeranyl diphosphate synthase activity
 namespace: molecular_function
@@ -67,15 +78,48 @@ name: monooxygenase activity
 namespace: molecular_function
 
 [Term]
+id: GO:0004553
+name: hydrolase activity, hydrolyzing O-glycosyl compounds
+namespace: molecular_function
+alt_id: GO:0016800
+
+[Term]
+id: GO:0004563
+name: beta-N-acetylhexosaminidase activity
+namespace: molecular_function
+
+[Term]
+id: GO:0004568
+name: chitinase activity
+namespace: molecular_function
+
+[Term]
+id: GO:0005201
+name: extracellular matrix structural constituent
+namespace: molecular_function
+
+[Term]
 id: GO:0005506
 name: iron ion binding
 namespace: molecular_function
+
+[Term]
+id: GO:0005515
+name: protein binding
+namespace: molecular_function
+alt_id: GO:0001948
+alt_id: GO:0045308
 
 [Term]
 id: GO:0005575
 name: cellular_component
 namespace: cellular_component
 alt_id: GO:0008372
+
+[Term]
+id: GO:0005576
+name: extracellular region
+namespace: cellular_component
 
 [Term]
 id: GO:0005634
@@ -120,6 +164,16 @@ alt_id: GO:0005887
 alt_id: GO:0005904
 
 [Term]
+id: GO:0006030
+name: chitin metabolic process
+namespace: biological_process
+
+[Term]
+id: GO:0006032
+name: chitin catabolic process
+namespace: biological_process
+
+[Term]
 id: GO:0006720
 name: isoprenoid metabolic process
 namespace: biological_process
@@ -131,14 +185,146 @@ name: ubiquinone biosynthetic process
 namespace: biological_process
 
 [Term]
+id: GO:0006915
+name: apoptotic process
+namespace: biological_process
+alt_id: GO:0006917
+alt_id: GO:0008632
+
+[Term]
+id: GO:0006954
+name: inflammatory response
+namespace: biological_process
+
+[Term]
+id: GO:0006955
+name: immune response
+namespace: biological_process
+
+[Term]
+id: GO:0007444
+name: imaginal disc development
+namespace: biological_process
+
+[Term]
+id: GO:0007565
+name: female pregnancy
+namespace: biological_process
+
+[Term]
+id: GO:0008061
+name: chitin binding
+namespace: molecular_function
+
+[Term]
+id: GO:0008084
+name: imaginal disc growth factor receptor binding
+namespace: molecular_function
+
+[Term]
+id: GO:0008150
+name: biological_process
+namespace: biological_process
+alt_id: GO:0000004
+alt_id: GO:0007582
+alt_id: GO:0044699
+
+[Term]
 id: GO:0008270
 name: zinc ion binding
 namespace: molecular_function
 
 [Term]
+id: GO:0008284
+name: positive regulation of cell population proliferation
+namespace: biological_process
+
+[Term]
+id: GO:0008362
+name: chitin-based embryonic cuticle biosynthetic process
+namespace: biological_process
+
+[Term]
+id: GO:0008363
+name: larval chitin-based cuticle development
+namespace: biological_process
+
+[Term]
+id: GO:0008843
+name: endochitinase activity
+namespace: molecular_function
+
+[Term]
+id: GO:0009505
+name: plant-type cell wall
+namespace: cellular_component
+
+[Term]
+id: GO:0009612
+name: response to mechanical stimulus
+namespace: biological_process
+
+[Term]
+id: GO:0009617
+name: response to bacterium
+namespace: biological_process
+alt_id: GO:0009618
+alt_id: GO:0009680
+
+[Term]
+id: GO:0009620
+name: response to fungus
+namespace: biological_process
+alt_id: GO:0009621
+
+[Term]
+id: GO:0009624
+name: response to nematode
+namespace: biological_process
+
+[Term]
+id: GO:0009651
+name: response to salt stress
+namespace: biological_process
+
+[Term]
+id: GO:0009737
+name: response to abscisic acid
+namespace: biological_process
+
+[Term]
+id: GO:0009753
+name: response to jasmonic acid
+namespace: biological_process
+
+[Term]
+id: GO:0009877
+name: nodulation
+namespace: biological_process
+alt_id: GO:0009878
+
+[Term]
+id: GO:0010269
+name: response to selenium ion
+namespace: biological_process
+
+[Term]
+id: GO:0015630
+name: microtubule cytoskeleton
+namespace: cellular_component
+
+[Term]
 id: GO:0015802
 name: basic amino acid transport
 namespace: biological_process
+
+[Term]
+id: GO:0016020
+name: membrane
+namespace: cellular_component
+alt_id: GO:0016021
+alt_id: GO:0098589
+alt_id: GO:0098805
 
 [Term]
 id: GO:0016114
@@ -148,6 +334,16 @@ namespace: biological_process
 [Term]
 id: GO:0016117
 name: carotenoid biosynthetic process
+namespace: biological_process
+
+[Term]
+id: GO:0016787
+name: hydrolase activity
+namespace: molecular_function
+
+[Term]
+id: GO:0018990
+name: ecdysis, chitin-based cuticle
 namespace: biological_process
 
 [Term]
@@ -166,6 +362,11 @@ name: secondary metabolic process
 namespace: biological_process
 
 [Term]
+id: GO:0019900
+name: kinase binding
+namespace: molecular_function
+
+[Term]
 id: GO:0020037
 name: heme binding
 namespace: molecular_function
@@ -176,14 +377,55 @@ name: Z disc
 namespace: cellular_component
 
 [Term]
+id: GO:0030246
+name: carbohydrate binding
+namespace: molecular_function
+alt_id: GO:0005529
+
+[Term]
+id: GO:0030324
+name: lung development
+namespace: biological_process
+
+[Term]
+id: GO:0031012
+name: extracellular matrix
+namespace: cellular_component
+alt_id: GO:0005578
+
+[Term]
 id: GO:0031410
 name: cytoplasmic vesicle
 namespace: cellular_component
 alt_id: GO:0016023
 
 [Term]
+id: GO:0032722
+name: positive regulation of chemokine production
+namespace: biological_process
+alt_id: GO:0045080
+alt_id: GO:0090197
+
+[Term]
+id: GO:0032757
+name: positive regulation of interleukin-8 production
+namespace: biological_process
+alt_id: GO:0045416
+alt_id: GO:2000484
+
+[Term]
+id: GO:0032905
+name: transforming growth factor beta1 production
+namespace: biological_process
+
+[Term]
 id: GO:0033386
 name: geranylgeranyl diphosphate biosynthetic process
+namespace: biological_process
+
+[Term]
+id: GO:0034612
+name: response to tumor necrosis factor
 namespace: biological_process
 
 [Term]
@@ -192,8 +434,64 @@ name: embryonic heart tube development
 namespace: biological_process
 
 [Term]
+id: GO:0035151
+name: regulation of tube size, open tracheal system
+namespace: biological_process
+
+[Term]
+id: GO:0035152
+name: regulation of tube architecture, open tracheal system
+namespace: biological_process
+
+[Term]
+id: GO:0035580
+name: specific granule lumen
+namespace: cellular_component
+
+[Term]
+id: GO:0035805
+name: egg coat
+namespace: cellular_component
+
+[Term]
+id: GO:0035885
+name: exochitinase activity
+namespace: molecular_function
+
+[Term]
+id: GO:0036500
+name: ATF6-mediated unfolded protein response
+namespace: biological_process
+
+[Term]
+id: GO:0040003
+name: chitin-based cuticle development
+namespace: biological_process
+
+[Term]
+id: GO:0042060
+name: wound healing
+namespace: biological_process
+
+[Term]
+id: GO:0043066
+name: negative regulation of apoptotic process
+namespace: biological_process
+alt_id: GO:0006916
+
+[Term]
+id: GO:0043235
+name: signaling receptor complex
+namespace: cellular_component
+
+[Term]
 id: GO:0043386
 name: mycotoxin biosynthetic process
+namespace: biological_process
+
+[Term]
+id: GO:0044245
+name: polysaccharide digestion
 namespace: biological_process
 
 [Term]
@@ -204,6 +502,11 @@ namespace: molecular_function
 [Term]
 id: GO:0045117
 name: azole transmembrane transport
+namespace: biological_process
+
+[Term]
+id: GO:0045766
+name: positive regulation of angiogenesis
 namespace: biological_process
 
 [Term]
@@ -219,6 +522,24 @@ alt_id: GO:0009993
 alt_id: GO:0048157
 
 [Term]
+id: GO:0050832
+name: defense response to fungus
+namespace: biological_process
+alt_id: GO:0009623
+alt_id: GO:0009817
+alt_id: GO:0042831
+
+[Term]
+id: GO:0051216
+name: cartilage development
+namespace: biological_process
+
+[Term]
+id: GO:0051897
+name: positive regulation of phosphatidylinositol 3-kinase/protein kinase B signal transduction
+namespace: biological_process
+
+[Term]
 id: GO:0052562
 name: symbiont-mediated suppression of host immune response
 namespace: biological_process
@@ -231,8 +552,58 @@ namespace: biological_process
 alt_id: GO:0090662
 
 [Term]
+id: GO:0070062
+name: extracellular exosome
+namespace: cellular_component
+
+[Term]
+id: GO:0070371
+name: ERK1 and ERK2 cascade
+namespace: biological_process
+
+[Term]
+id: GO:0070374
+name: positive regulation of ERK1 and ERK2 cascade
+namespace: biological_process
+
+[Term]
+id: GO:0070555
+name: response to interleukin-1
+namespace: biological_process
+
+[Term]
+id: GO:0070741
+name: response to interleukin-6
+namespace: biological_process
+
+[Term]
+id: GO:0071347
+name: cellular response to interleukin-1
+namespace: biological_process
+
+[Term]
+id: GO:0071356
+name: cellular response to tumor necrosis factor
+namespace: biological_process
+
+[Term]
 id: GO:0071944
 name: cell periphery
+namespace: cellular_component
+
+[Term]
+id: GO:0098591
+name: external side of apical plasma membrane
+namespace: cellular_component
+
+[Term]
+id: GO:0098595
+name: perivitelline space
+namespace: cellular_component
+
+[Term]
+id: GO:0099503
+name: secretory vesicle
 namespace: cellular_component
 
 [Term]
@@ -268,6 +639,26 @@ alt_id: GO:1903400
 id: GO:1904091
 name: non-ribosomal peptide synthetase activity
 namespace: molecular_function
+
+[Term]
+id: GO:1904724
+name: tertiary granule lumen
+namespace: cellular_component
+
+[Term]
+id: GO:1990399
+name: epithelium regeneration
+namespace: biological_process
+
+[Term]
+id: GO:2000035
+name: regulation of stem cell division
+namespace: biological_process
+
+[Term]
+id: GO:2000360
+name: negative regulation of binding of sperm to zona pellucida
+namespace: biological_process
 
 [Term]
 id: GO:2001310

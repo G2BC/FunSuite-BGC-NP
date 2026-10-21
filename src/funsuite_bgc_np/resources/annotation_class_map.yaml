@@ -40,13 +40,19 @@
 #                 interpro (an InterProScan match of any member integrated in that InterPro entry), antismash (an
 #                 antiSMASH hmm_detection profile, NRPS/PKS domain or terpene domain name), feature (an evidence row of
 #                 that feature type: `ids` its feature ids, `prefixes` their prefixes, `qualifier` a qualifier and its
-#                 allowed values; neither: any row of the type), pfam_table (the Pfam accessions of a package table).
+#                 allowed values; neither: any row of the type), pfam_table (the Pfam accessions of a package table),
+#                 cazy_consensus (T395, decision 45: prefixes of CAZy families; a gene matches when a family with such a
+#                 prefix is named by at least P8's `consensus.min_annotators` of the annotators P8 lists, dbCAN, CUPP and
+#                 eggNOG-mapper; the matching rows are those annotators' rows of the family, so a class names the tools
+#                 that agreed. It is the only way a `cupp_group` or an `orthology_cazy` row reaches a class: no `feature`
+#                 identifier names either type, so neither gives a class alone. dbCAN's own `cazy_family` row keeps its
+#                 `feature` identifier, so dbCAN alone still gives the class, as before the consensus).
 #
 # The classes are in precedence order: when a gene's evidence at its strongest level names several classes, the first
 # listed is its class (§6.1 rule 3); the others are named in its summary. Scaffold classes come first, so a polyketide
 # synthase's ketoreductase or methyltransferase domain never makes it a tailoring enzyme.
 
-version: "1.0.0"
+version: "1.1.0"  # 1.1.0 (T395): the cazy_consensus identifier of the three CAZy classes
 curation_status: proposed
 sources:
   pfam: "InterPro API, entry/pfam, read 2026-10-21 (Pfam 38.2 names as InterProScan 6.0.3.0 wrote them)"
@@ -226,6 +232,7 @@ classes:
       any:
         pfam: [PF00201]  # UDPGT
         feature: [{type: cazy_family, prefixes: [GT]}]
+        cazy_consensus: [GT]
   - id: glutathione_s_transferase
     label: glutathione S-transferase
     role: tailoring
@@ -413,6 +420,7 @@ classes:
     match:
       any:
         feature: [{type: cazy_family, prefixes: [GH, CE, PL]}]
+        cazy_consensus: [GH, CE, PL]
   - id: cazy_auxiliary_activity
     label: CAZy auxiliary-activity enzyme
     role: other_enzymatic
@@ -422,6 +430,7 @@ classes:
     match:
       any:
         feature: [{type: cazy_family, prefixes: [AA]}]
+        cazy_consensus: [AA]
   # ---------------------------------------------------------------- a TCDB family alone (after every domain class: a TC
   # family from DIAMOND's best hit names a transport system, but a domain class of the protein names it more surely, so
   # an enzyme that a TCDB entry holds, an acyl-CoA ligase of 4.C.1 or a P450 of a fusion entry, keeps its enzyme class)

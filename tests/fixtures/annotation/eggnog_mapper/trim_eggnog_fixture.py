@@ -39,7 +39,9 @@ from funsuite_bgc_np.bgc_annotate import load_scope
 #: BGC proteins of A. fumigatus Af293 chromosome 6 (README.md says what each one shows).
 KEEP: tuple[str, ...] = (
     "AFUA_6G00380",
+    "AFUA_6G03570",
     "AFUA_6G09530",
+    "AFUA_6G09540",
     "AFUA_6G09610",
     "AFUA_6G09630",
     "AFUA_6G09660",
@@ -47,6 +49,7 @@ KEEP: tuple[str, ...] = (
     "AFUA_6G09710",
     "AFUA_6G09730",
     "AFUA_6G09770",
+    "AFUA_6G09780",
     "AFUA_6G13945",
 )
 #: The comment lines of the annotations file that are kept: the legend of ``annotation_confidence`` and the

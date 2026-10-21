@@ -380,7 +380,7 @@ class TestTheResources:
         monkeypatch.setitem(TOOL_DEFAULTS["bgc_annotate"], "p450_reference_min_identity", 0.8)
         assert rc.reconciliation_version(res, rc.thresholds()).split("-")[0] != policies_sha
         # the class map and the KO list too
-        edited = (RESOURCES / rc.CLASS_MAP_FILE).read_text().replace('version: "1.0.0"', 'version: "1.0.1"')
+        edited = (RESOURCES / rc.CLASS_MAP_FILE).read_text().replace('version: "1.1.0"', 'version: "1.1.1"')
         assert resources_with(class_map=edited).class_map_sha256 != res.class_map_sha256
         kos = ko_document(sorted(res.kos - {"K00001"}))
         assert rc.reconciliation_version(resources_with(kos=kos), rc.thresholds()).split("-")[0] != policies_sha
@@ -396,6 +396,18 @@ class TestTheResources:
             (('"3.A.1.201": TMD-NBD', '"3.A.1": TMD-NBD'), "P7 abc_domain_order '3.A.1'"),
             (("abc_nbd_pfam: [PF00005]", "abc_nbd_pfam: []"), "P7 abc_nbd_pfam"),
             (("abc_tmd_pfam: [PF00664, PF01061, PF12698]", "abc_tmd_pfam: [ABC_membrane]"), "P7 abc_tmd_pfam"),
+            # P8's CAZy consensus (decision 45, card T395): at least two voters, each an annotator that emits its type
+            (("      min_annotators: 2\n", "      min_annotators: 1\n"), "P8 consensus min_annotators is at least 2 \\(one annotator is no consensus\\)"),
+            (("      min_annotators: 2\n", "      min_annotators: 4\n"), "at most the 3 sources"),
+            (("      min_annotators: 2\n", "      min_annotators: two\n"), "P8 consensus min_annotators"),
+            (("annotator: cupp, label: CUPP,", "annotator: cuppy, label: CUPP,"), "P8 consensus source"),
+            (("feature_type: orthology_cazy}", "feature_type: cazy_family}"), "cazy_family is not a feature type eggnog_mapper emits"),
+            (("feature_type: orthology_cazy}", "feature_type: no_such_type}"), "an annotator and a feature type of the vocabulary"),
+            (
+                ("{annotator: eggnog_mapper, label: eggNOG-mapper, feature_type: orthology_cazy}", "{annotator: dbcan, label: dbCAN, feature_type: cazy_subfamily}"),
+                "an annotator is a source once",
+            ),
+            (("same_cazy_family_from: P8", "same_cazy_family_from: P9"), "P14 same_cazy_family_from names P8"),
         ],
     )
     def test_a_policies_file_that_breaks_its_rules_is_refused(self, edit, says):
@@ -403,6 +415,46 @@ class TestTheResources:
         assert edit[0] in text
         with pytest.raises(rc.ReconciliationResourceError, match=says):
             resources_with(policies=text.replace(*edit))
+
+    @pytest.mark.parametrize("prefixes", ["[gt]", "[G1]", "GT", "[GT, 7]", "[[GT]]"])
+    def test_a_cazy_consensus_identifier_is_the_capital_letters_a_family_name_opens_with(self, prefixes):
+        text = (RESOURCES / rc.CLASS_MAP_FILE).read_text()
+        assert "        cazy_consensus: [GT]\n" in text
+        with pytest.raises(rc.ReconciliationResourceError, match="cazy_consensus lists the letters"):
+            resources_with(class_map=text.replace("        cazy_consensus: [GT]\n", f"        cazy_consensus: {prefixes}\n"))
+
+    def test_a_class_map_that_asks_for_the_consensus_beside_a_policy_that_states_none_is_refused(self):
+        policies = (RESOURCES / rc.POLICIES_FILE).read_text()
+        start, end = policies.index("    consensus:\n      min_annotators"), policies.index("  P9:\n")
+        without = policies[:start] + policies[end:]
+        # the policy file alone is fine: a consensus is optional, no class then names one
+        plain = (RESOURCES / rc.CLASS_MAP_FILE).read_text().replace("        cazy_consensus: [GT]\n", "").replace("        cazy_consensus: [GH, CE, PL]\n", "").replace("        cazy_consensus: [AA]\n", "")
+        assert resources_with(policies=without.replace("    same_cazy_family_from: P8\n", ""), class_map=plain).cazy is None
+        with pytest.raises(rc.ReconciliationResourceError, match="a class names cazy_consensus but P8 states no consensus"):
+            resources_with(policies=without.replace("    same_cazy_family_from: P8\n", ""))
+
+    def test_the_cazy_classes_and_the_consensus_sources_of_the_resources_are_the_ones_the_annotators_write(self):
+        """The three CAZy classes name the family letters, P8 names the three annotators and the one place each writes its
+        family; a feature type the class map names by itself (``cazy_family``) is dbCAN's alone."""
+        res = rc.load_resources()
+        assert {k.id: k.any.cazy_consensus for k in res.classes if k.any.cazy_consensus} == {
+            "glycosyltransferase": ("GT",),
+            "carbohydrate_active_enzyme": ("GH", "CE", "PL"),
+            "cazy_auxiliary_activity": ("AA",),
+        }
+        assert res.cazy is not None and res.cazy.min_annotators == 2
+        assert [(s.annotator, s.feature_type, s.family_qualifier) for s in res.cazy.sources] == [
+            ("dbcan", "cazy_family", None),
+            ("cupp", "cupp_group", "family"),
+            ("eggnog_mapper", "orthology_cazy", None),
+        ]
+        # neither CUPP's nor eggNOG-mapper's feature type is named by a class on its own: no class alone
+        for klass in res.classes:
+            for matcher in (klass.any, *klass.all):
+                assert not {f.type for f in matcher.features} & {"cupp_group", "orthology_cazy"}, klass.id
+        # dbCAN's own family still gives each class by its feature identifier (it gives a class alone, as before)
+        for class_id in ("glycosyltransferase", "carbohydrate_active_enzyme", "cazy_auxiliary_activity"):
+            assert any(f.type == "cazy_family" for f in res.klass(class_id).any.features)
 
     def test_a_class_map_that_gives_regulation_beside_the_tf_class_is_refused(self):
         text = (RESOURCES / rc.CLASS_MAP_FILE).read_text().replace("  - id: halogenase\n    label: flavin-dependent halogenase\n    role: tailoring", "  - id: halogenase\n    label: flavin-dependent halogenase\n    role: regulation")
@@ -976,6 +1028,180 @@ class TestP8Cazy:
         assert [c.policy for c in gene.conflicts] == ["P8"]
         alone = gene_of(run([ev("dbcan", "cazy_family", "AA3")]))
         assert alone.protein_class == "cazy_auxiliary_activity" and not alone.conflicts
+
+
+def dbcan_family(family: str, gene: str = "G1") -> AnnotationEvidence:
+    """A ``cazy_family`` row as dbCAN writes it (its two-of-three-methods rule already applied)."""
+    return ev("dbcan", "cazy_family", family, gene, qualifiers={"family": family})
+
+
+def cupp_group(family: str, gene: str = "G1", *, group: str | None = None, start: int = 10, end: int = 200) -> AnnotationEvidence:
+    """A ``cupp_group`` row as CUPP writes it: the CUPP group is the feature id, the CAZy family a qualifier."""
+    return ev("cupp", "cupp_group", group or f"{family}:36.1", gene, q_start=start, q_end=end, qualifiers={"family": family})
+
+
+def eggnog_cazy(family: str, gene: str = "G1") -> AnnotationEvidence:
+    """An ``orthology_cazy`` row as eggNOG-mapper writes it: the family as it writes it, its description the label."""
+    return ev("eggnog_mapper", "orthology_cazy", family, gene, feature_label=f"{family} family.", qualifiers={"family": family.split("_")[0]})
+
+
+WITH_CUPP = [*ALL_DONE, done("cupp", "CUPP")]
+
+
+class TestP8CazyConsensus:
+    """Decision 45 (card T395): a CAZy family gives its class when at least two of dbCAN, CUPP and eggNOG-mapper name
+    it; dbCAN alone still does; the consensus only adds classes."""
+
+    def test_cupp_and_eggnog_mapper_naming_one_family_give_its_class_with_the_tools_that_agreed(self):
+        rows = [cupp_group("GT31"), eggnog_cazy("GT31")]
+        gene = gene_of(run(rows, tool_runs=WITH_CUPP))
+        assert (gene.protein_class, gene.role, gene.level) == ("glycosyltransferase", "tailoring", "E3")
+        assert {row.evidence_id for row in rows} <= set(gene.evidence_ids)  # the class names the rows of the tools that agreed
+        assert "Class: glycosyltransferase." in gene.summary and "Role from the class glycosyltransferase." in gene.summary
+        assert "CAZy family GT31 is named by CUPP and eggNOG-mapper (at least 2 of dbCAN, CUPP, eggNOG-mapper agree)" in gene.summary
+        assert "gives the class glycosyltransferase (P8, decision 45, card T395)." in gene.summary
+        assert not gene.conflicts
+
+    @pytest.mark.parametrize(
+        "family, klass, role, subclass",
+        [
+            ("GT2", "glycosyltransferase", "tailoring", None),  # the class map names no subclass of a glycosyltransferase
+            ("GH16", "carbohydrate_active_enzyme", "other_enzymatic", "GH16"),
+            ("CE4", "carbohydrate_active_enzyme", "other_enzymatic", "CE4"),
+            ("PL1", "carbohydrate_active_enzyme", "other_enzymatic", "PL1"),
+            ("AA9", "cazy_auxiliary_activity", "other_enzymatic", "AA9"),
+        ],
+    )
+    def test_each_cazy_class_of_the_class_map_is_given_by_its_families(self, family, klass, role, subclass):
+        gene = gene_of(run([cupp_group(family), eggnog_cazy(family)], tool_runs=WITH_CUPP))
+        assert (gene.protein_class, gene.subclass, gene.role, gene.level) == (klass, subclass, role, "E3")
+
+    def test_one_annotator_alone_gives_no_class_whatever_it_names(self):
+        """eggNOG-mapper alone, CUPP alone and a family each names differently: family evidence at E3, no class."""
+        for rows in ([eggnog_cazy("GT31")], [cupp_group("GT31")], [cupp_group("GT31"), eggnog_cazy("GH16")]):
+            gene = gene_of(run(rows, tool_runs=WITH_CUPP))
+            assert (gene.protein_class, gene.role, gene.level) == (None, "unknown_conserved", "E3"), rows
+            assert "CAZy family" not in gene.summary and not gene.conflicts
+        # two domains of one family are one vote (an annotator votes once)
+        twice = gene_of(run([cupp_group("GT31", start=10, end=100), cupp_group("GT31", group="GT31:7.2", start=150, end=250)], tool_runs=WITH_CUPP))
+        assert twice.protein_class is None and twice.role == "unknown_conserved"
+
+    def test_dbcan_alone_still_gives_the_class_as_before(self):
+        gene = gene_of(run([dbcan_family("GT32")]))
+        assert (gene.protein_class, gene.subclass, gene.role, gene.level) == ("glycosyltransferase", None, "tailoring", "E3")
+        assert "CAZy family" not in gene.summary  # no consensus: the summary is what it was
+
+    def test_the_consensus_with_dbcan_names_every_annotator_and_changes_no_class_role_or_level(self):
+        alone = gene_of(run([dbcan_family("GH3")]))
+        for rows, tool_runs, annotators in (
+            ([dbcan_family("GH3"), eggnog_cazy("GH3")], None, "dbCAN and eggNOG-mapper"),
+            ([dbcan_family("GH3"), cupp_group("GH3")], WITH_CUPP, "dbCAN and CUPP"),
+            ([dbcan_family("GH3"), cupp_group("GH3"), eggnog_cazy("GH3")], WITH_CUPP, "dbCAN, CUPP and eggNOG-mapper"),
+        ):
+            gene = gene_of(run(rows, tool_runs=tool_runs))
+            assert (gene.protein_class, gene.subclass, gene.role, gene.level) == (alone.protein_class, alone.subclass, alone.role, alone.level)
+            assert f"CAZy family GH3 is named by {annotators}" in gene.summary and {r.evidence_id for r in rows} <= set(gene.evidence_ids)
+
+    def test_a_family_is_compared_at_the_family_level(self):
+        """eggNOG-mapper's or dbCAN's GH5_7 and CUPP's GH5 are one family; GH5 and GH6 are two."""
+        gene = gene_of(run([cupp_group("GH5"), eggnog_cazy("GH5_7")], tool_runs=WITH_CUPP))
+        assert (gene.protein_class, gene.subclass) == ("carbohydrate_active_enzyme", "GH5")
+        assert gene_of(run([cupp_group("GH5"), eggnog_cazy("GH6")], tool_runs=WITH_CUPP)).protein_class is None
+
+    def test_a_family_with_no_class_in_the_class_map_gives_none_even_when_all_three_agree(self):
+        rows = [dbcan_family("CBM50"), cupp_group("CBM50"), eggnog_cazy("CBM50")]
+        gene = gene_of(run(rows, tool_runs=WITH_CUPP))
+        assert gene.protein_class is None and gene.role == "unknown_conserved" and "CAZy family" not in gene.summary
+
+    def test_the_consensus_adds_a_class_and_takes_none_away_dbcans_family_stands(self):
+        """dbCAN names GH16; CUPP and eggNOG-mapper name GT31. GT precedes GH in the class map, so the consensus class
+        would take the gene's class: it is held back, the disagreement is a P8 conflict, and dbCAN's class stands."""
+        rows = [dbcan_family("GH16"), cupp_group("GT31"), eggnog_cazy("GT31")]
+        gene = gene_of(run(rows, tool_runs=WITH_CUPP))
+        assert (gene.protein_class, gene.subclass, gene.role) == ("carbohydrate_active_enzyme", "GH16", "other_enzymatic")
+        (conflict,) = gene.conflicts
+        assert conflict.policy == "P8" and "GT31 would give the class glycosyltransferase" in conflict.note
+        assert "dbCAN's own family gives the class carbohydrate-active enzyme" in conflict.note
+        assert {r.evidence_id for r in rows} <= set(conflict.evidence_ids)
+        assert "gives the class glycosyltransferase" not in gene.summary  # the consensus gave no class here
+        # without dbCAN's family the same two annotators give the class
+        assert gene_of(run(rows[1:], tool_runs=WITH_CUPP)).protein_class == "glycosyltransferase"
+
+    def test_the_aa1_aa3_and_aa7_consensus_is_a_p8_label_that_never_overrides_an_sm_oxidoreductase(self):
+        for family in ("AA1", "AA3", "AA7"):
+            rows = [cupp_group(family), eggnog_cazy(family), pfam("PF00732")]
+            gene = gene_of(run(rows, tool_runs=WITH_CUPP))
+            assert (gene.protein_class, gene.role) == ("gmc_oxidoreductase", "tailoring")
+            (conflict,) = gene.conflicts
+            assert conflict.policy == "P8" and f"the CAZy label {family} does not override the class" in conflict.note
+            assert {rows[0].evidence_id, rows[1].evidence_id} <= set(conflict.evidence_ids)
+        # one annotator's AA7 is no label of the consensus: the SM class stands with no conflict
+        assert not gene_of(run([cupp_group("AA7"), pfam("PF00732")], tool_runs=WITH_CUPP)).conflicts
+        # AA9 is no overlap (P8 names AA1, AA3 and AA7), and with no SM class the AA family gives its class
+        assert not gene_of(run([cupp_group("AA9"), eggnog_cazy("AA9"), pfam("PF00732")], tool_runs=WITH_CUPP)).conflicts
+        assert gene_of(run([cupp_group("AA7"), eggnog_cazy("AA7")], tool_runs=WITH_CUPP)).protein_class == "cazy_auxiliary_activity"
+
+    def test_dbcans_own_aa_label_is_a_p8_conflict_as_before(self):
+        gene = gene_of(run([dbcan_family("AA7"), pfam("PF00732")]))
+        (conflict,) = gene.conflicts
+        assert conflict.policy == "P8" and "the CAZy label AA7 does not override" in conflict.note
+
+    def test_an_annotator_that_did_not_run_gives_no_vote(self):
+        """The rows of an annotator that is not done in this run are not read (a stale table never votes)."""
+        gene = gene_of(run([cupp_group("GT31"), eggnog_cazy("GT31")]))  # ALL_DONE has no cupp
+        assert gene.protein_class is None and gene.level == "E3" and "cupp" not in gene.tools_run
+
+    def test_an_ignored_annotator_gives_no_vote(self, monkeypatch):
+        """T338's switch ignores dbCAN: the other two still vote, the ignored one does not."""
+        monkeypatch.setitem(TOOL_DEFAULTS["bgc_annotate"], "reconcile_ignored_annotators", ["dbcan"])
+        assert gene_of(run([dbcan_family("GH3"), eggnog_cazy("GH3")])).protein_class is None
+        assert gene_of(run([dbcan_family("GH3"), cupp_group("GH3"), eggnog_cazy("GH3")], tool_runs=WITH_CUPP)).protein_class == "carbohydrate_active_enzyme"
+
+    def test_the_family_is_counted_once_as_a_support_item(self):
+        """P14: the same CAZy family from two annotators is one fact, whatever the feature type each writes it in."""
+        res = rc.load_resources()
+        one = [Row.of(dbcan_family("GH3")), Row.of(cupp_group("GH3")), Row.of(eggnog_cazy("GH3"))]
+        assert rc.support_items(one, res) == 1
+        assert rc.support_items([*one, Row.of(eggnog_cazy("CBM1"))], res) == 2  # another family: another fact
+        assert rc.support_items([Row.of(cupp_group("GH3", start=1, end=50)), Row.of(cupp_group("GH3", group="GH3:2.1", start=60, end=90))], res) == 2
+        gene = gene_of(run([dbcan_family("GH3"), cupp_group("GH3"), eggnog_cazy("GH3")], tool_runs=WITH_CUPP))
+        assert f"1 support item(s) in 3 informative row(s) from {len(gene.tools_run)} annotator(s)." in gene.summary
+
+    def test_p4_keeps_the_role_a_consensus_class_gives_at_a_bgc_edge(self):
+        """Cards T392 and T395 together: the class the consensus gives is a class that gives a role at E3, so P4 (decision
+        44) keeps it at an edge with a listed ortholog and only flags; a family one annotator names gives no class, so P4
+        gives housekeeping_likely; a class held back by the consensus leaves dbCAN's class as the class vote."""
+        ko = ev("eggnog_mapper", "kegg_ko", "K01638", "G1")  # malate synthase, in the package's list
+        anchor_gene = [pfam("PF00668", "G2"), core("antiSMASH", "G2")]
+
+        def edge(*cazy):
+            return gene_of(run([*cazy, ko, *anchor_gene], ["G1", "G2"], tool_runs=WITH_CUPP))
+
+        agreed = edge(cupp_group("GT31"), eggnog_cazy("GT31"))
+        assert (agreed.protein_class, agreed.role, agreed.level) == ("glycosyltransferase", "tailoring", "E3")
+        assert agreed.flag_names == {"housekeeping_candidate", "membership_support_weak"}
+        assert "P4 keeps the role: the class glycosyltransferase gives tailoring at E3 (card T392)" in agreed.summary
+        assert "gives the class glycosyltransferase (P8, decision 45, card T395)." in agreed.summary
+        alone = edge(eggnog_cazy("GT31"))  # one annotator: no consensus, no class, so P4's own role
+        assert (alone.protein_class, alone.role) == (None, "housekeeping_likely") and "Role from P4:" in alone.summary
+        held = edge(dbcan_family("GH16"), cupp_group("GT31"), eggnog_cazy("GT31"))
+        assert (held.protein_class, held.role) == ("carbohydrate_active_enzyme", "other_enzymatic")
+        assert "P4 keeps the role: the class carbohydrate-active enzyme (glycoside hydrolase, carbohydrate esterase or polysaccharide lyase) gives other_enzymatic at E3 (card T392)" in held.summary
+
+    def test_the_run_summary_says_what_the_consensus_found(self):
+        genes = ["G1", "G2", "G3", "G4"]
+        rows = [
+            cupp_group("GT31", "G1"), eggnog_cazy("GT31", "G1"),  # a class the consensus added
+            dbcan_family("GH3", "G2"), eggnog_cazy("GH3", "G2"),  # a class dbCAN gave: nothing added
+            dbcan_family("GH16", "G3"), cupp_group("GT31", "G3"), eggnog_cazy("GT31", "G3"),  # held back
+            cupp_group("GH5", "G4"),  # one annotator
+        ]
+        summary = run(rows, genes, tool_runs=WITH_CUPP).summary["cazy_consensus"]
+        assert summary["min_annotators"] == 2 and [s["annotator"] for s in summary["sources"]] == ["dbcan", "cupp", "eggnog_mapper"]
+        assert summary["genes_with_consensus"] == 3 and summary["genes_by_family"] == {"GH3": 1, "GT31": 2}
+        assert summary["families_by_annotators"] == {"cupp+eggnog_mapper": 2, "dbcan+eggnog_mapper": 1}
+        assert summary["classes_added"] == {"glycosyltransferase": 1}
+        assert "decision 45" in summary["note"]
 
 
 class TestP9Dirigent:
