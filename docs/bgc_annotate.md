@@ -68,7 +68,11 @@ the upstream source before it is coded (board protocol, rule 3). **References:**
      databases with their release and sha256, the parameters, and the cache key made of them) and `chunks/`, the rows of
      every protein each chunk searched (`[]` for a protein with no hit). A chunk is written whole or not at all, so a
      re-run with nothing changed runs no tool, and a re-run after a failure searches only the proteins no chunk holds.
-     One annotator keeps a state of its own there: `cache/p450/project_groups.json`, the representative table that keeps
+     An annotator whose rows also read something of each protein that a change of the scope can change gives a digest
+     of it per protein, kept in the chunk (`digests`, by sequence key; T345: `localization`, whose rows read the
+     protein's own result in the run of the scope, §14.4): a cached protein is served only while its digest is the
+     current one, so a protein whose digest changed is searched again, alone, and the others are served; the chunk file
+     of an annotator that gives no digest is as it was. One annotator keeps a state of its own there: `cache/p450/project_groups.json`, the representative table that keeps
      the ids of the P450 project groups stable from run to run (T278, §22.3).
    - `exports/` (T280, data dictionary §8.K): the summaries in the flat formats, written by the runner last in every
      run (from the cache too) from the report and the BGC Mining report only, and removed when the run has no summary:
@@ -1087,14 +1091,24 @@ gene's level on their own (§5 rule 1, P3). It has three sources, and the report
    **Not applicable on fungi:** fungal cells have no plastid. A `Plastid` call is kept as DeepLoc wrote it, with
    `fungal_applicability` saying so and level hint E5; a chloroplast or thylakoid transit-peptide signal stays in
    `signals` and is listed in `signals_not_applicable_on_fungi` (T293 saw both on AFUA_6G12670).
-4. **Cache and chunks.** The cache key (§2.1) holds the sha256 of the run's JSON (`bgc_annotate/interproscan/`, the
-   same bytes on a re-run with nothing changed, §12.6), the members the record says ran and
-   did not, the releases, the rules, DeepLoc's state (not installed, or its version, the installed copy's manifest
-   sha256, the ESM-1b files and the environment pins), this module's version and the FunSuite version. A re-run with
-   nothing changed runs no DeepLoc and writes the same bytes; a failed chunk fails the annotator (every tool that was to
-   run is `failed`, no table is written) and keeps the chunks that succeeded, so the next run predicts only the others.
-   Installing DeepLoc, a new InterProScan run or another FunSuite version changes the key, and DeepLoc runs again on
-   every protein.
+4. **Cache and chunks.** The cache key (§2.1) holds what every protein's rows depend on and no change of the scope
+   changes: InterProScan's release, the members the run's record says ran and did not, the rules, DeepLoc's state (not
+   installed, or its version, the installed copy's manifest sha256, the ESM-1b files and the environment pins), this
+   module's version and the FunSuite version. What a protein's rows read of the run is a digest per protein (T345): the
+   sha256 of the rows its own result gives (its matches, their release and InterProScan's version, as this module reads
+   them), kept with the chunk (§2.1), so the rows of the run follow the run, while DeepLoc 2.1, which reads the
+   sequence alone, does not run again on a protein it read. Until T345 the key held the sha256 of the whole run's JSON
+   and the releases met in it; since T316 that JSON is the run of the scope (§12.1), which a change of the scope
+   rewrites, so one gene more or less annotated every protein again, DeepLoc included (335 s on the 177 proteins of
+   Af293 chromosome 6, T278). Now a scope that gains a protein predicts that protein alone, one that loses a protein
+   predicts none (the chunk keeps serving the others), and a protein whose own result changed (InterProScan run again
+   on it) is annotated again, alone, DeepLoc included. A protein that leaves the scope and comes back is predicted
+   again when no chunk kept it: a chunk that holds no protein of the scope is removed (§2.1, every annotator), so a
+   protein added alone, in a chunk of its own, is gone once the scope drops it. A re-run with nothing changed runs no DeepLoc and writes the same
+   bytes; a failed chunk fails the annotator (every tool that was to run is `failed`, no table is written) and keeps the
+   chunks that succeeded, so the next run predicts only the others. Installing DeepLoc, another InterProScan release or
+   member set, or another FunSuite version changes the key, and DeepLoc runs again on every protein (the first run of
+   T345's code on a tree annotated before it too: the key changed). Measured in item 7.
 5. **Coverage.** `metadata.annotator_summaries.localization`: the run (the members and deep-learning members run), each
    source (run or not and why, deep learning, version, its locations and proteins on the scope, the
    genes with its rows), the other localization members found in the JSON (counted, no row; none in a run since card
@@ -1128,6 +1142,16 @@ gene's level on their own (§5 rule 1, P3). It has three sources, and the report
    `not_requested` with the record's reason and give no row, and the DeepLoc rows are byte-identical to the full run's;
    with DeepLoc not installed the pre-flight says so, its tool run is `not_requested` and the other rows are the full
    run's.
+   *A change of the scope* (T345, 2026-10-21, the author's host, 10 CPUs shared with another session's test suite, load
+   average 12 to 21): copies of T280's tree of `NC_007199.1` with every annotator cached (177 BGC proteins), the twelve
+   default annotators, AFUA_6G13945 left out of BGC_009's genes and then put back. With the code before T345:
+   DeepLoc 2.1 predicted 176 proteins (374 s; the step 380 s) and then 177 (406 s; 412 s). With T345's code, on a tree
+   annotated before it (the key changed once): 176 (362 s; 371 s), then only the gene put back (1 protein, 14 s: one
+   driver process, ESM-1b loaded once; the step 22 s); a third run without the gene predicted none (the step 7 s), and
+   a fourth with it predicted it again (14 s; its one-protein chunk had served no protein of the third run's scope and
+   was removed, item 4). InterProScan ran on no protein in any run (`interproscan_ingest` served from its cache), and
+   every evidence table (14), derived table (3), export (12) and file of `bgc_annotate/interproscan/` (4) is byte for
+   byte the base's on the same scope (and the whole-scope ones T280's tree's).
 8. **TMbed against DeepTMHMM2: DeepTMHMM2 is kept, TMbed is not run** (decision 41, the user, 2026-10-20: "TMbed and
    DeepTMHMM2 are complementary or generate the same kind of output. If the output of both tools are complementary keep
    both, else keep just one and choose it by the best cost-benefit."; card T329, whose Outcome holds every number).
@@ -2213,8 +2237,9 @@ optional, so an annotator that is not in the list is said not read, never read f
     `reference_homology`, `eggnog_mapper`, `localization`, `catalytic_integrity` and `p450`): a run without Pyr9's gene,
     then with it: the five earlier P450s keep their ids (`id40:0001`..`0005` as before) and their 19 rows byte for byte;
     Pyr9 was searched against the five representatives (`search_<level>.m8`: no match at 40 or 55 %) and opens group
-    `0006` at both levels (each of the two runs took about 345 s because `localization`'s cache key holds the InterProScan
-    JSON's sha256, which a change of the scope changes, so DeepLoc 2.1 ran again on every protein: T275's behaviour).
+    `0006` at both levels (each of the two runs took about 345 s because `localization`'s cache key held the InterProScan
+    JSON's sha256, which a change of the scope changes, so DeepLoc 2.1 ran again on every protein: T275's behaviour,
+    keyed per protein since T345, §14.4).
     *The gold controls through the real tools* (`funsuite refhits --fasta`, full and benchmark databases, and `funsuite
     eggnog --fasta` on cyp51B E9QY26, cyp51A Q4WNT5, erg5 Q4WK25 and GliC; eggNOG-mapper 85 s, 5.8 GB): eggNOG names
     K05917 for cyp51A and cyp51B, K09831 for erg5, K21294 for GliC; cyp51B is `CYP51` `housekeeping` by both routes, and in

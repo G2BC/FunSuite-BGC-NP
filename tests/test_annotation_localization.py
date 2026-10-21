@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import csv
 import json
+import shutil
 import sys
 from pathlib import Path
 from typing import Any
@@ -132,6 +133,18 @@ def _tree(root: Path, *, extra_genes: dict[str, str] | None = None) -> Path:
     }
     (sample / step_reports.BGC_MINING_REPORT).write_text(json.dumps(report), encoding="utf-8")
     return sample
+
+
+def _without(sample: Path, *tags: str) -> None:
+    """The BGC Mining report of ``sample`` with the genes ``tags`` left out of every BGC (none: every gene again), as a
+    BGC Mining run that no longer calls them writes it; the GenBank is left as it is."""
+    full = sample.parent / f"{sample.name}.full_report.json"
+    if not full.exists():
+        shutil.copyfile(sample / step_reports.BGC_MINING_REPORT, full)
+    report = json.loads(full.read_text(encoding="utf-8"))
+    for bgc in report["bgcs"]:
+        bgc["genes"] = [gene for gene in bgc["genes"] if gene["locus_tag"] not in tags]
+    (sample / step_reports.BGC_MINING_REPORT).write_text(json.dumps(report), encoding="utf-8")
 
 
 def _fake(data: dict[str, Any] | None = None, record: dict[str, Any] | None = None, **kwargs: Any) -> FakeInterProScan:
@@ -606,6 +619,63 @@ class TestDeepLoc:
         report = _run(sample)
         assert len(installed.calls) == 1 and _key("AFUA_6G13780") in installed.calls[0]  # only the chunk that failed
         assert _runs(report)["DeepLoc"].status == "done" and _summary(report)["deeploc"]["proteins_from_cache"] == 4
+
+    def test_a_change_of_the_scope_runs_deeploc_on_the_protein_it_adds_alone(self, tmp_path, installed):
+        # T345: the run of the scope is written again for every scope (T316), a kept protein's own result in it is not:
+        # DeepLoc reads only the protein the scope gains, and the table is the bytes a run on that scope from nothing
+        # writes. The gene carries the run's only SignalP 6 match (SYNTHETIC), so SignalP's release leaves the run with it.
+        gained = "AFUA_6G14060"
+        signalp = _synthetic_match("SignalP", "6.0i", "SignalP-Sec-SPI", "Sec/SPI", "SignalP_fast_eukarya", [(1, 18, 0.9997)])
+        data = _with_matches({gained: [signalp]})
+        sample = _tree(tmp_path / "tree")
+        table = sample / step_reports.bgc_annotate_evidence_table(ANNOTATOR)
+        _without(sample, gained)
+        _run(sample, fake=_fake(data))
+        without = table.read_bytes()
+        kept = sorted(_key(tag) for tags in BGCS.values() for tag in tags if tag != gained)
+        assert [sorted(call) for call in installed.calls] == [kept]
+        _without(sample)  # the whole scope again
+        report = _run(sample, fake=_fake(data))
+        assert installed.calls[1:] == [[_key(gained)]]  # one driver process, on the one protein the scope gained
+        summary = _summary(report)["deeploc"]
+        assert (summary["proteins_predicted_now"], summary["proteins_from_cache"], summary["driver_runs"]) == (1, 6, 1)
+        cache = report.metadata["cache"][ANNOTATOR]
+        assert (cache["proteins_searched_now"], cache["proteins_from_cache"], cache["chunks_reused"]) == (1, 6, 1)
+        [row] = _rows(sample, gained, "signal_peptide", tool="SignalP")  # its rows from the run are the run's
+        assert row["method"] == "upstream:signalp@6.0i"
+        whole = table.read_bytes()
+        _without(sample, gained)
+        _run(sample, fake=_fake(data))
+        assert len(installed.calls) == 2 and table.read_bytes() == without  # nothing to predict: the chunks hold all
+        # the same bytes as a run on each scope from nothing
+        fresh = _tree(tmp_path / "fresh")
+        _run(fresh, fake=_fake(data))
+        assert (fresh / step_reports.bgc_annotate_evidence_table(ANNOTATOR)).read_bytes() == whole
+        fresh_without = _tree(tmp_path / "fresh_without")
+        _without(fresh_without, gained)
+        _run(fresh_without, fake=_fake(data))
+        assert (fresh_without / step_reports.bgc_annotate_evidence_table(ANNOTATOR)).read_bytes() == without
+
+    def test_a_proteins_rows_from_the_run_follow_the_run(self, tmp_path, installed):
+        # T345: the digest of what a protein's rows read of the run is kept with its chunk, so when the run gives a protein
+        # other rows (InterProScan run again, answering a SYNTHETIC SignalP 6 match for one gene) that protein alone is
+        # annotated again, DeepLoc included, and the table is a fresh run's
+        changed = "AFUA_6G09530"
+        sample = _tree(tmp_path / "tree")
+        _run(sample)
+        assert _rows(sample, changed, "signal_peptide") == [] and len(installed.calls) == 1
+        shutil.rmtree(sample / step_reports.BGC_ANNOTATE_CACHE_DIR / "interproscan_ingest")  # InterProScan runs again
+        signalp = _synthetic_match("SignalP", "6.0i", "SignalP-Sec-SPI", "Sec/SPI", "SignalP_fast_eukarya", [(1, 22, 0.98)])
+        data = _with_matches({changed: [signalp]})
+        report = _run(sample, fake=_fake(data))
+        assert installed.calls[1:] == [[_key(changed)]]
+        assert [row["feature_id"] for row in _rows(sample, changed, "signal_peptide")] == ["SignalP:SignalP-Sec-SPI"]
+        assert _runs(report)["SignalP"].keys_with_rows == 1
+        fresh = _tree(tmp_path / "fresh")
+        _run(fresh, fake=_fake(data))
+        assert (fresh / step_reports.bgc_annotate_evidence_table(ANNOTATOR)).read_bytes() == (
+            sample / step_reports.bgc_annotate_evidence_table(ANNOTATOR)
+        ).read_bytes()
 
     def test_installing_deeploc_changes_the_cache_key(self, tmp_path, installed, monkeypatch):
         sample = _tree(tmp_path)

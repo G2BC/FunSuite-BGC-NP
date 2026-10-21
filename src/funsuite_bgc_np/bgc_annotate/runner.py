@@ -14,6 +14,10 @@ and gives each translation its sequence key (§1.5). Every annotator then runs o
   rows of every protein it searched, ``[]`` for a protein with no hit (a "no hit" is recorded, never inferred), and the
   tool's own files go to ``bgc_annotate/raw/<annotator>/<chunk>/``; ``cache/<annotator>/manifest.json`` names the
   versions, databases and parameters of the cache and its chunks;
+- an annotator whose rows also read something of each protein that a change of the scope can change gives a digest of
+  it per protein (``AnnotatorDescription.protein_digests``, T345: ``localization``, whose rows read the protein's own
+  result in the step's InterProScan run): the chunk keeps each protein's digest, and a cached protein is served only
+  while its digest is the current one, so a protein whose digest changed is searched again, alone;
 - a chunk that fails leaves nothing behind, the annotator's run is ``failed`` and its evidence table is not written;
   the next run reuses the chunks that succeeded and runs the others again. A run with nothing changed runs no tool.
 
@@ -331,11 +335,30 @@ def _write_json_atomic(path: Path, data: Any) -> None:
 
 @dataclass(frozen=True)
 class _Chunk:
-    """A chunk in the cache: the subjects it searched (sequence keys, or the BGC ids of the BGC chunk) and their rows."""
+    """A chunk in the cache: the subjects it searched (sequence keys, or the BGC ids of the BGC chunk) and their rows,
+    and, for an annotator that gives them (``AnnotatorDescription.protein_digests``, T345), each protein's digest."""
 
     subjects: tuple[str, ...]
     rows: Mapping[str, list[dict[str, Any]]]
     fingerprint: str | None = None
+    digests: Mapping[str, str] | None = None
+
+    def current(self, digests: Mapping[str, str]) -> _Chunk:
+        """The chunk without the proteins whose digest is not the current one (``digests``, by sequence key): their
+        rows read what changed since, so they are searched again; a protein ``digests`` does not name is kept as it is
+        (no digest: its rows depend on its sequence and the cache key only). The file is left as it is."""
+        if not digests:
+            return self
+        held = self.digests or {}
+        stale = {key for key in self.subjects if key in digests and held.get(key) != digests[key]}
+        if not stale:
+            return self
+        return _Chunk(
+            tuple(key for key in self.subjects if key not in stale),
+            {key: rows for key, rows in self.rows.items() if key not in stale},
+            self.fingerprint,
+            {key: digest for key, digest in held.items() if key not in stale},
+        )
 
 
 def _read_chunk(path: Path, cache_key: str) -> _Chunk | None:
@@ -346,7 +369,10 @@ def _read_chunk(path: Path, cache_key: str) -> _Chunk | None:
         return None
     if not isinstance(data, dict) or data.get("cache_key") != cache_key or not isinstance(data.get("rows"), dict):
         return None
-    return _Chunk(tuple(data.get("subjects") or ()), data["rows"], data.get("fingerprint"))
+    digests = data.get("digests")
+    return _Chunk(
+        tuple(data.get("subjects") or ()), data["rows"], data.get("fingerprint"), digests if isinstance(digests, dict) else None
+    )
 
 
 def _remove(path: Path) -> None:
@@ -459,6 +485,7 @@ class _AnnotatorRun:
         keys: tuple[str, ...],
         cache_key: str,
         context: AnnotatorContext,
+        digests: Mapping[str, str],
     ) -> tuple[str, _Chunk]:
         chunk_id = _chunk_id(cache_key, keys)
         workdir = self.raw_dir / f".tmp-{chunk_id}-{os.getpid()}-{threading.get_ident()}"
@@ -469,8 +496,11 @@ class _AnnotatorRun:
                 raise TimeoutError(f"the time limit of {context.limit.tool} was reached before this chunk started")
             proteins = [self.scope.proteins[key] for key in keys]
             rows = self._checked(self.annotator.annotate(proteins, workdir, context), keys, self._gene_identity)
-            chunk = _Chunk(keys, rows)
-            payload = {"cache_key": cache_key, "chunk_id": chunk_id, "subjects": list(keys), "rows": rows}
+            payload: dict[str, Any] = {"cache_key": cache_key, "chunk_id": chunk_id, "subjects": list(keys), "rows": rows}
+            held = {key: digests[key] for key in keys if key in digests} if digests else None
+            if held is not None:
+                payload["digests"] = held  # only for an annotator that gives digests: the others' files are unchanged
+            chunk = _Chunk(keys, rows, digests=held)
             self._commit(chunk_id, workdir, self.chunks_dir / f"{chunk_id}.json", payload)
             return chunk_id, chunk
         except BaseException:
@@ -492,16 +522,19 @@ class _AnnotatorRun:
             _remove(workdir)
             raise
 
-    def _cached_chunks(self, cache_key: str) -> dict[str, _Chunk]:
-        """The protein chunks of this cache key that still cover a protein of the scope; every other file of the
-        cache (another key, a chunk the scope no longer needs, a temporary file) is removed, with its raw files."""
+    def _cached_chunks(self, cache_key: str, digests: Mapping[str, str]) -> dict[str, _Chunk]:
+        """The protein chunks of this cache key that still cover a protein of the scope, each without the proteins
+        whose digest is not the current one (``digests``, T345: :meth:`_Chunk.current`); every other file of the cache
+        (another key, a chunk the scope no longer needs, a temporary file) is removed, with its raw files."""
         valid: dict[str, _Chunk] = {}
         if self.chunks_dir.is_dir():
             for path in sorted(self.chunks_dir.iterdir()):
                 chunk = _read_chunk(path, cache_key) if path.suffix == ".json" and not path.name.startswith(".") else None
                 if chunk is None or path.stem != _chunk_id(cache_key, chunk.subjects):
                     _remove(path)
-                elif not set(chunk.subjects) & set(self.scope.proteins):
+                    continue
+                chunk = chunk.current(digests)
+                if not set(chunk.subjects) & set(self.scope.proteins):
                     _remove(path)
                 elif self.annotator.provides_run and not (self.raw_dir / path.stem).is_dir():
                     _remove(path)  # the run is made from the chunk's raw files: without them the chunk runs again
@@ -522,7 +555,8 @@ class _AnnotatorRun:
         except Exception as exc:  # an annotator's failure is recorded in its tool run, never a traceback of the step
             return self._failed(None, f"its versions and parameters could not be read: {type(exc).__name__}: {exc}", started, {})
         cache_key = cache_key_of(self.annotator, description)
-        chunks = self._cached_chunks(cache_key)
+        digests = dict(description.protein_digests)
+        chunks = self._cached_chunks(cache_key, digests)
         covered = {key for chunk in chunks.values() for key in chunk.subjects}
         missing = [key for key in self.scope.proteins if key not in covered]
         size = max(1, int(self.annotator.chunk_size))
@@ -551,7 +585,7 @@ class _AnnotatorRun:
                 f"({workers} at a time, {per_chunk} CPU(s) each); {reused} chunk(s) reused from the cache"
             )
         with ThreadPoolExecutor(max_workers=workers) as pool:
-            futures = {pool.submit(self._run_chunk, keys, cache_key, chunk_context): keys for keys in to_run}
+            futures = {pool.submit(self._run_chunk, keys, cache_key, chunk_context, digests): keys for keys in to_run}
             for future in as_completed(futures):
                 keys = futures[future]
                 try:

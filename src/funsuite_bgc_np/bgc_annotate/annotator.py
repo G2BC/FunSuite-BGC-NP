@@ -136,7 +136,12 @@ class AnnotatorDescription:
     what the rows depend on). ``tables``: derived tables the annotator writes beside its evidence, by file name
     (``<annotator>.<table>.tsv``, written under ``bgc_annotate/tables/``; ``transcription_factors``, T276: the family
     counts in the PI's workbook layout), made by :meth:`Annotator.finish` on every run, from the cache too; not in the
-    cache key either.
+    cache key either. ``protein_digests``: by sequence key, a digest of what a protein's rows read besides its sequence
+    and what the cache key holds, for an annotator whose rows read something of each protein that changes with the
+    scope (``localization``, T345: the rows the protein's own result in the step's InterProScan run gives, a run that a
+    scope change rewrites); not in the cache key either. The runner keeps each protein's digest with its chunk and
+    serves a cached protein only while its digest is the current one, so a protein whose digest changed is searched
+    again, alone, and the others are served (empty: a protein's rows depend on its sequence and the cache key only).
     """
 
     tool_version: str
@@ -149,6 +154,7 @@ class AnnotatorDescription:
     summary: Mapping[str, Any] = field(default_factory=dict)
     tool_runs: tuple[ToolRunDescription, ...] = ()
     tables: Mapping[str, str] = field(default_factory=dict)
+    protein_digests: Mapping[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
