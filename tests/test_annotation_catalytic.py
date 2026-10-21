@@ -348,8 +348,8 @@ class TestTheRules:
         """T365: the Walker B aspartate (FhuC and MacB, whose three ABC residues all carry an experimental mutant, are the
         references; BmrA and HisP, with no source for their aspartate, are references no more), Tgs1 (yeast and human, the
         acid of the AdoMet ribose a D or, as Giardia Tgs2's Glu-91, an E), the thioester reductase domain of decision 43
-        (the two fungal CARs whose papers source the Tyr and the Lys; ATR12 and the Nocardia CAR are no references) and
-        carboxypeptidase Y, which stays no reference."""
+        (the two fungal CARs whose papers source the Tyr and the Lys; ATR12 and the Nocardia CAR are no references).
+        Carboxypeptidase Y, which T365 left out, is a reference since the user's decision 44 (T388, the next test)."""
         abc = _rule("abc_nbd_atpase")
         model = abc.models[0]
         assert [(s.id, s.match_state, s.residues, s.essential) for s in model.sites] == [
@@ -389,9 +389,47 @@ class TestTheRules:
             assert {s["position"] for s in ref.sources if s["db"] == "UniProtKB"} == set(map(ref.position, ("tyrosine", "lysine")))
         named = " ".join(reductase.exceptions)
         assert "A0A1U8QWA2" in named and "Q6RKB1" in named and "no reference" in named
+
+    def test_what_t388_decided(self):
+        """T388, the user's decision 44 (2026-10-21, option B): the aspartate of the serine carboxypeptidase triad is a
+        supporting site (recorded, never decisive: mutating carboxypeptidase Y's Asp449 "has only a minor effect", Parzych
+        et al. 2018 reporting Stennicke et al. 1996) and carboxypeptidase Y (P00729) is the second, fungal reference: its
+        Ser257 and His508 sourced by experimental UniProtKB features and read texts, its Asp449 by the two read full texts."""
         carboxypeptidase = _rule("serine_carboxypeptidase_triad")
-        assert [ref.uniprot for ref in carboxypeptidase.references] == ["P08819"]
-        assert any("P00729" in text and "PubMed:31173671" in text and "only a minor effect" in text for text in carboxypeptidase.exceptions)
+        (model,) = carboxypeptidase.models
+        assert model.accession == "PF00450"
+        assert [(s.id, s.match_state, s.residues, s.essential) for s in model.sites] == [
+            ("serine", 144, ("S",), True),
+            ("aspartate", 345, ("D",), False),
+            ("histidine", 400, ("H",), True),
+        ]
+        assert {ref.uniprot: ref.residues for ref in carboxypeptidase.references} == {
+            "P08819": {"serine": "S158", "aspartate": "D361", "histidine": "H413"},
+            "P00729": {"serine": "S257", "aspartate": "D449", "histidine": "H508"},
+        }
+        cpy = next(ref for ref in carboxypeptidase.references if ref.uniprot == "P00729")
+        uniprot = [s for s in cpy.sources if s["db"] == "UniProtKB"]
+        # the serine and the histidine carry experimental evidence; the aspartate's active site is a curator inference
+        assert {s["position"] for s in uniprot if s["feature"] in ("Active site", "Mutagenesis") and "ECO:0000269" in s["evidence"]} == {257, 508}
+        assert next(s for s in uniprot if s["position"] == 449)["evidence"].startswith("ECO:0000305")
+        papers = {s["id"]: s["says"] for s in cpy.sources if s["db"] == "PubMed"}
+        assert "only a minor effect" in papers["29514932"] and "Ser257, Asp449, and His508" in papers["29514932"]
+        assert "PMC5921575" in papers["29514932"] and "8679540" in papers["29514932"]  # Stennicke et al. 1996, not read
+        assert "S146, H397, and D338" in papers["31173671"] and "PMC6609556" in papers["31173671"]
+        assert "sole catalytic center" in papers["9685740"] and "His-397" in papers["2639680"]
+        # the papers number the 421-residue mature chain, UniProtKB's chain 112-532: S146, D338, H397 are S257, D449, H508
+        (chain,) = [s for s in uniprot if s["feature"] == "Chain"]
+        assert chain["position"] == 112 and len(REFERENCES["P00729"]) - 111 == 421
+        assert [cpy.position(site) - 111 for site in ("serine", "aspartate", "histidine")] == [146, 338, 397]
+        assert "decision 44" in carboxypeptidase.rationale and carboxypeptidase.exceptions == ()
+        # a domain loses its label only with its serine or its histidine, whichever reference it is
+        for ref in carboxypeptidase.references:
+            sequence = REFERENCES[ref.uniprot]
+            for replacement in "AN":
+                assert _assess(model, mutated(sequence, ref.position("aspartate"), replacement)).status == COMPETENT
+            for site in ("serine", "histidine"):
+                broken = _assess(model, mutated(sequence, ref.position(site), "A"))
+                assert broken.status == DEGRADED and broken.lost == [site], (ref.uniprot, site)
 
     def test_no_rule_checks_an_nrps_or_pks_domain_but_the_one_the_user_decided(self):
         """antiSMASH --asf checks the NRPS/PKS active sites (harvested by T267, §7): no rule repeats them. The one exception
@@ -688,6 +726,20 @@ class TestTheRows:
         assert serine["essential"] is False and serine["state"] == PRESENT
         (status,) = _rows(sample, "AFUA_6G03520", "integrity_status")
         assert [s["site"] for s in status["qualifiers"]["sites"] if not s["essential"]] == ["serine"]
+
+    def test_the_serine_carboxypeptidase_aspartate_is_a_supporting_row(self, annotated):
+        """T388 (decision 44): the Asp410 of AFUA_6G00310 (BGC_001) is a site row that decides nothing; its serine and its
+        histidine decide the label, competent."""
+        sample, _ = annotated
+        rows = _rows(sample, "AFUA_6G00310", "catalytic_site")
+        assert {r["feature_id"]: (int(r["q_start"]), r["qualifiers"]["essential"]) for r in rows} == {
+            "serine_carboxypeptidase_triad:serine": (205, True),
+            "serine_carboxypeptidase_triad:aspartate": (410, False),
+            "serine_carboxypeptidase_triad:histidine": (489, True),
+        }
+        (status,) = _rows(sample, "AFUA_6G00310", "integrity_status")
+        assert status["qualifiers"]["status"] == COMPETENT and status["feature_id"] == "PF00450:competent"
+        assert [s["site"] for s in status["qualifiers"]["sites"] if not s["essential"]] == ["aspartate"]
 
     def test_two_copies_of_a_domain_are_two_labels(self, annotated):
         sample, _ = annotated

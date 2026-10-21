@@ -1,4 +1,4 @@
-# Pfam models, reference proteins and a real InterProScan run for the catalytic-integrity annotator (T277, T334, T365)
+# Pfam models, reference proteins and a real InterProScan run for the catalytic-integrity annotator (T277, T334, T365, T388)
 
 Genuine data, trimmed, not hand-written approximations. It exists so that `catalytic_integrity`
 (`src/funsuite_bgc_np/bgc_annotate/catalytic.py`, spec `docs/bgc_annotate.md` §16) and its rules
@@ -11,7 +11,7 @@ every active rule must pass on each of its cited reference proteins and fail on 
 | File | What it is | Written by |
 | --- | --- | --- |
 | `pfam_rules.hmm.gz` | the 27 Pfam 38.2 models the rules name, each the release's own text from its `HMMER3/f` line to its `//` line (gzip, no time stamp); the tests check each against the version, HMMER checksum and sha256 the rules pin | `src/funsuite_bgc_np/resources/build_catalytic_rules.py --fixture tests/fixtures/annotation/catalytic_integrity` (from the InterProScan 6.0.3.0 install's `data/pfam/38.2/pfam_a.hmm`) |
-| `references.faa` | the 57 reference proteins of the rules, each the UniProtKB sequence of the entry version the rules pin (UniSave), named by accession; the tests check each against its pinned sequence key | the same build |
+| `references.faa` | the 58 reference proteins of the rules, each the UniProtKB sequence of the entry version the rules pin (UniSave), named by accession; the tests check each against its pinned sequence key | the same build |
 | `interproscan/` | T316's InterProScan 6.0.3.0 run of the 177 BGC proteins of `NC_007199.1` (*A. fumigatus* Af293 chromosome 6, RefSeq `GCF_000002655.1`; InterPro 110.0, the free members and SignalP 6 from the user's licensed copy, `--goterms --pathways`), as `interproscan_ingest` assembled it in `bgc_annotate/interproscan/`, trimmed: `interproscan.json`, `interproscan.tsv`, `proteins.fasta` and the record `NC_007199.1_interproscan_run.json` | `python tests/fixtures/annotation/catalytic_integrity/trim_catalytic_run.py <results>/NC_007199.1 tests/fixtures/annotation/catalytic_integrity` (the same input gives the same bytes) |
 
 ## What `interproscan/` keeps
@@ -20,7 +20,8 @@ Nineteen proteins (`KEEP` in the script; T334 added the three domains of its new
 them on the real run (spec §16.8):
 
 - `AFUA_6G00290` (PF00155, PLP Schiff-base lysine, `competent`; PIRSR's and CDD's sites at the same lysine);
-- `AFUA_6G00310` (PF00450, a serine carboxypeptidase, its Ser-Asp-His triad, `competent`; T334);
+- `AFUA_6G00310` (PF00450, a serine carboxypeptidase, its Ser-Asp-His triad, `competent`; T334; since T388 its
+  aspartate is a supporting site, the user's decision 44);
 - `AFUA_6G00680` (PF11807 UstYa, the two HxxHC motifs, `competent`);
 - `AFUA_6G03375` (PF00144, a 107-residue fragment of a beta-lactamase-fold domain, 23 % of the model's extent,
   `truncated_model`; T334);
@@ -53,7 +54,7 @@ unchanged; the record's `proteome` and `results` are recomputed for the trimmed 
 
 ## Licences
 
-Pfam: CC0 1.0. UniProtKB (the 57 reference sequences, Swiss-Prot and TrEMBL entries): CC BY 4.0. UniProt's statement,
+Pfam: CC0 1.0. UniProtKB (the 58 reference sequences, Swiss-Prot and TrEMBL entries): CC BY 4.0. UniProt's statement,
 reproduced as its licence asks: "We have chosen to apply the Creative Commons Attribution 4.0 International (CC BY 4.0)
 License (https://creativecommons.org/licenses/by/4.0/) to all copyrightable parts of our databases. All databases and
 documents in the UniProt FTP directory may be copied and redistributed freely, without advance permission, provided that

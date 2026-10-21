@@ -1,4 +1,4 @@
-"""Build the catalytic-site rules of BGC Annotate (T277, T334, T365) from their cited sources. A maintainer script: nothing imports
+"""Build the catalytic-site rules of BGC Annotate (T277, T334, T365, T388) from their cited sources. A maintainer script: nothing imports
 it and no run reads anything it reads; ``funsuite`` never runs it.
 
 Usage (from the repository root, with the funsuite package importable and the network reachable)::
@@ -10,7 +10,7 @@ It reads, and never changes:
 
 * the curation below (:data:`CURATION`): per rule, the family, the Pfam models, the sites, and the cited reference
   proteins with the residue each cites at each site and the source of that residue (an M-CSA entry, a UniProtKB
-  feature with its evidence code, a paper by PubMed id), read on 2026-10-20 (T277) and 2026-10-21 (T334, T365);
+  feature with its evidence code, a paper by PubMed id), read on 2026-10-20 (T277) and 2026-10-21 (T334, T365, T388);
 * the Pfam models of the installed InterProScan (``data/pfam/<release>/pfam_a.hmm``; default:
   ``interproscan.interproscan_dir()``), the release of the InterProScan run BGC Annotate reads;
 * UniProtKB: each reference's entry from UniSave at the pinned entry version (its flat-file text: entry name, organism,
@@ -62,12 +62,14 @@ REPOSITORY = HERE.parents[2]
 OUTPUT = HERE / cr.RULES_FILE
 FIXTURE = REPOSITORY / "tests" / "fixtures" / "annotation" / "catalytic_integrity"
 PFAM_RELEASE = "38.2"
-RULES_VERSION = "3"
+RULES_VERSION = "4"
 #: When a source was read: T277's on 2026-10-20, T334's (the items T277 left out, and three new families) on 2026-10-21,
-#: T365's (the Walker B aspartate, Tgs1, the thioester reductase domain of decision 43, CPY) on 2026-10-21 too.
+#: T365's (the Walker B aspartate, Tgs1, the thioester reductase domain of decision 43, CPY) on 2026-10-21 too, and T388's
+#: (carboxypeptidase Y as a reference of the serine carboxypeptidase rule, the user's decision 44) the same day.
 READ_ON = "2026-10-20"
 READ_T334 = "2026-10-21"
 READ_T365 = "2026-10-21"
+READ_T388 = "2026-10-21"
 UNISAVE_TEXT = "https://rest.uniprot.org/unisave/{accession}?format=txt&versions={version}"
 UNIPROT_JSON = "https://rest.uniprot.org/uniprotkb/{accession}.json"
 ESUMMARY = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esummary.fcgi?db=pubmed&retmode=json&id={ids}"
@@ -791,11 +793,17 @@ CURATION: list[dict[str, Any]] = [
         "id": "serine_carboxypeptidase_triad",
         "family": "serine carboxypeptidase (peptidase S10)",
         "kind": "catalytic",
-        "rationale": "The Ser-Asp-His catalytic triad of the serine carboxypeptidases; the serine is the nucleophile.",
+        "rationale": "The serine nucleophile and the histidine of the Ser-Asp-His catalytic triad of the serine "
+        "carboxypeptidases; the aspartate is recorded, not decisive (the user's decision 44, 2026-10-21, as the acid of "
+        "alpha_beta_hydrolase_triad): of carboxypeptidase Y, the fungal reference, \"Mutation of either Ser257 or His508 to "
+        "alanine drastically reduces the activity of Prc1 ..., whereas mutating Asp449 has only a minor effect\" (Parzych et "
+        "al. 2018, PubMed:29514932, full text, reporting Stennicke et al. 1996, PubMed:8679540, which is not open access and "
+        "was not read), and \"the proton-relay system composed of Ser146 and His397 is the sole catalytic center of CPY\" "
+        "(PubMed:9685740, abstract). A domain is degraded only without its serine or its histidine.",
         "models": {
             "PF00450": [
                 ("serine", "serine nucleophile of the catalytic triad", True),
-                ("aspartate", "aspartate of the catalytic triad", True),
+                ("aspartate", "aspartate of the catalytic triad", False),
                 ("histidine", "histidine of the catalytic triad", True),
             ]
         },
@@ -812,21 +820,68 @@ CURATION: list[dict[str, Any]] = [
                     _mcsa(5, "Ser158 (nucleophile), Asp361, His413, Gly62, Tyr159 (serine carboxypeptidase II of wheat; M-CSA's "
                           "name: carboxypeptidase D)", read=READ_T334),
                 ],
-            }
+            },
+            {
+                # T388 (decision 44): carboxypeptidase Y (CPY, Prc1) of Saccharomyces cerevisiae, the fungal reference.
+                # UniProtKB numbers the precursor (signal peptide 1-20, propeptide 21-111, chain 112-532); its structure and
+                # Makino et al. 2019 number the 421-residue mature chain, so their Ser146, Asp338 and His397 are Ser257,
+                # Asp449 and His508 here (+111), the numbers Parzych et al. 2018 use.
+                "uniprot": "P00729",
+                "entry_version": 238,
+                "model": "PF00450",
+                "residues": {"serine": "S257", "aspartate": "D449", "histidine": "H508"},
+                "sources": [
+                    _uniprot("Active site", 257, "active site", "ECO:0000269 PubMed:7727362; ECO:0000269 Ref.5", read=READ_T388),
+                    _uniprot("Active site", 449, "active site", "ECO:0000305 PubMed:7727362 (curator inference)", read=READ_T388),
+                    _uniprot("Active site", 508, "active site", "ECO:0000269 PubMed:2639680; ECO:0000305 PubMed:7727362", read=READ_T388),
+                    _uniprot("Mutagenesis", 508, "H->A,R: Inactivates enzyme", "ECO:0000269 PubMed:7904479", read=READ_T388),
+                    _uniprot(
+                        "Chain",
+                        112,
+                        "Carboxypeptidase Y, residues 112-532 (after the signal peptide, 1-20, and the propeptide, 21-111): the "
+                        "mature numbering of the papers is this entry's minus 111",
+                        "none given in the entry",
+                        read=READ_T388,
+                    ),
+                    _paper(
+                        "29514932",
+                        "Prc1, carboxypeptidase Y: \"In Prc1, these residues are at positions Ser257, Asp449, and His508 "
+                        "(Stennicke et al., 1996). Mutation of either Ser257 or His508 to alanine drastically reduces the "
+                        "activity of Prc1 (Bech and Breddam, 1989; Stennicke et al., 1996), whereas mutating Asp449 has only a "
+                        "minor effect (Stennicke et al., 1996).\" (full text, PMC5921575, CC BY-NC-SA 3.0; Stennicke et al. "
+                        "1996 is PubMed:8679540, not open access, not read)",
+                        read=READ_T388,
+                    ),
+                    _paper(
+                        "31173671",
+                        "mature CPY (mCPY, PDB 1YSC): \"The residues that form the catalytic triad, S146, H397, and D338, are "
+                        "all located within the core domain.\" (full text, PMC6609556, CC BY 4.0; mature numbering)",
+                        read=READ_T388,
+                    ),
+                    _paper(
+                        "2639680",
+                        "His-397 (mature numbering) \"was exchanged with Ala and Arg by site-directed mutagenesis of the cloned "
+                        "PRC1 gene. The catalytic efficiency of the mutant enzymes were reduced by a factor of 2 X 10(4) and 7 X "
+                        "10(2), respectively, confirming the key role of His-397 in catalysis.\" (abstract)",
+                        read=READ_T388,
+                    ),
+                    _paper(
+                        "9685740",
+                        "H397A: \"We conclude that the proton-relay system composed of Ser146 and His397 is the sole catalytic "
+                        "center of CPY, and that its destruction leads to complete inactivation.\" (abstract; mature numbering)",
+                        read=READ_T388,
+                    ),
+                    _paper(
+                        "7727362",
+                        "the 2.8 A structure of the mature enzyme (\"all 421 amino acids\"): \"strained main-chain conformational "
+                        "angles for three active site residues (Ser 146, Gly 52, and Gly 53)\" (abstract)",
+                        read=READ_T388,
+                    ),
+                ],
+            },
         ],
         "citations": [],
-        "exceptions": [
-            "Carboxypeptidase Y of Saccharomyces cerevisiae (UniProtKB P00729) is no reference: its Asp449 is an active site "
-            "by curator inference only (ECO:0000305) and the abstract of its structure (PubMed:7727362) names Ser146 and His397 "
-            "but not the aspartate. T365 read two full texts that name it: Makino et al. 2019 (PubMed:31173671, PMC6609556, CC "
-            "BY 4.0; mature numbering): \"The residues that form the catalytic triad, S146, H397, and D338, are all located "
-            "within the core domain\", and Parzych et al. 2018 (PubMed:29514932, PMC5921575, CC BY-NC-SA 3.0): \"In Prc1, these "
-            "residues are at positions Ser257, Asp449, and His508 ... Mutation of either Ser257 or His508 to alanine drastically "
-            "reduces the activity of Prc1 ..., whereas mutating Asp449 has only a minor effect (Stennicke et al., 1996)\" "
-            "(PubMed:8679540, not open access, not read). A reference whose essential aspartate's mutant keeps its activity "
-            "would contradict the rule's essential site, so CPY stays no reference (card T388 asks whether the aspartate stays "
-            "essential). Measured, its Ser257, Asp449 and His508 lie on the three sites' match states: it reads competent.",
-        ],
+        "exceptions": [],
     },
     {
         "id": "beta_lactamase_fold_ser_lys_tyr",
@@ -1394,7 +1449,7 @@ def build(install: Path, cache: Path, fixture: Path) -> None:
                 if result.status != DEGRADED:
                     raise SystemExit(f"{rule.id}: {ref.uniprot} with {site.id} mutated reads {result.status}: {result.reason}")
     header = (
-        "# The catalytic-site rules of BGC Annotate (T277, T334, T365; docs/bgc_annotate.md §4.4 and §16). Written by\n"
+        "# The catalytic-site rules of BGC Annotate (T277, T334, T365, T388; docs/bgc_annotate.md §4.4 and §16). Written by\n"
         "# src/funsuite_bgc_np/resources/build_catalytic_rules.py from its cited curation: edit the script, not this file.\n"
         "# A site's match_state was not typed: the build aligned each reference (UniProtKB, pinned by entry and sequence\n"
         "# version and sequence key) to the pinned Pfam model with hmmalign and took the state the cited residue lands on;\n"
