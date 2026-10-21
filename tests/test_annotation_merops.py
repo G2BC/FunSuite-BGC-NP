@@ -565,6 +565,21 @@ class TestTheRows:
         assert row["feature_id"] == "S09" and (row["q_coverage"], row["t_coverage"]) == ("0.073", "0.229")
         assert row["qualifiers"]["second_best"]["merops_id"] == "S09.945" and row["qualifiers"]["second_best"]["same_family"] is True
 
+    def test_reconciliation_counts_the_weak_partial_hit_at_most_e4(self, annotated):
+        """Decision 42 (card T340): reconciliation counts a MEROPS family from a hit under half of its unit at most E4, so
+        it gives no role; the row keeps its E3 hint. Of the fixture's seven rows only AFUA_6G09520's is under the floor."""
+        sample, report = annotated
+        assert TOOL_DEFAULTS["bgc_annotate"]["reconcile_merops_min_unit_coverage"] == 0.5
+        genes = {gene.locus_tag: gene for gene in report.genes}
+        weak = genes[WEAK_S09]
+        assert (weak.level, weak.role, weak.subclass) == ("E4", "unknown_conserved", "S09")
+        assert "MEROPS family S09 counts at most E4: its best hit covers 22.9 % of its MEROPS unit, under the floor of 0.5 (card T340)." in weak.summary
+        assert _rows(sample, WEAK_S09)[0]["level_hint"] == "E3"
+        for tag in (GLIJ, S10, MIP, M20, KEXIN):
+            assert (genes[tag].level, genes[tag].role, genes[tag].protein_class) == ("E3", "other_enzymatic", "peptidase")
+            assert "T340" not in genes[tag].summary
+        assert (genes[INHIBITOR].level, genes[INHIBITOR].role) == ("E3", "unknown_conserved")
+
     def test_a_protein_with_no_hit_is_searched_and_has_no_row(self, annotated):
         sample, report = annotated
         assert _rows(sample, GLIZ) == [] and _rows(sample, ANKYRIN) == []

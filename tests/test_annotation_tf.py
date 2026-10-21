@@ -295,7 +295,8 @@ class TestTheList:
             "p450_reference_min_coverage": 0.80,
             "p450_project_group_identities": [0.40, 0.55],
             "p450_project_group_min_coverage": 0.80,
-            "reconcile_merops_min_unit_coverage": None,  # T279: the decision cards' switches, at the spec's behaviour
+            # T279: the decision cards' switches, at the spec's behaviour until a card is decided
+            "reconcile_merops_min_unit_coverage": 0.5,  # T340, decision 42
             "reconcile_p7_family_level": False,
             "reconcile_ignored_reference_databases": [],
             "reconcile_ignored_annotators": [],

@@ -824,6 +824,14 @@ def call_protein(
     conflicts: list[AnnotationConflict] = []
     evidence: set[str] = set()
 
+    # T340 (decision 42): the summary says why a MEROPS family counts at most E4 (its row keeps its E3 hint).
+    for row, _level, capped in leveled:
+        if "T340" in capped:
+            notes.append(
+                f"MEROPS family {row.feature_id} counts at most E4: its best hit covers {100 * (row.t_coverage or 0.0):.1f} % "
+                f"of its MEROPS unit, under the floor of {float(values['reconcile_merops_min_unit_coverage']):g} (card T340)."
+            )
+
     matches = class_matches([(row, levels[row.evidence_id]) for row in informing], res, ignored_members)
 
     # P7: the TC rows, the TM count and the ABC domain order. With T342's switch, a TC row of a membrane class on a
