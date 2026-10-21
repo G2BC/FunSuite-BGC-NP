@@ -31,6 +31,7 @@ from interproscan_testkit import executable as _executable
 from interproscan_testkit import fake_interproscan_install as _fake_interproscan_install
 
 from funsuite_bgc_np.base import registry
+from funsuite_bgc_np.pipeline_steps import BGC_MINING
 from funsuite_bgc_np.cassis import (
     ANNOTATION_FILE_NAME,
     CASSIS_COMMIT,
@@ -3016,3 +3017,111 @@ def test_discover_bgcs_names_the_antismash_output_to_cassis_and_icsbgc_only_afte
         assert "antismash_dir" not in seen["icsbgc"]
         with pytest.raises(TypeError, match="sets antismash_dir itself"):
             discover_bgcs([genome], output_dir=tmp_path / "results", tools="icsbgc", consolidate=False, antismash_dir="x")
+
+
+# ------------------------------------------------------------------------------
+# An anchor both icsbgc and standalone CASSIS list (T321, decision 42)
+# ------------------------------------------------------------------------------
+
+
+def test_the_standalone_filter_takes_an_anchor_only_from_a_run_of_the_same_input_and_cut_offs(tmp_path: Path) -> None:
+    from funsuite_bgc_np.cassis import read_standalone_cassis_run, split_anchors_by_standalone_cassis
+    from funsuite_bgc_np.consolidation.parsers.cassis import SKIP_DELIMITED_BY_STANDALONE_CASSIS, skipped_anchor_note
+
+    genome = _synthetic_genome(tmp_path)
+    calls: list[dict] = []
+    with _ready_environment(tmp_path), patch("funsuite_bgc_np.cassis.run_process", side_effect=_fake_cassis_run(calls)):
+        out = run_cassis(genome, output_dir=tmp_path / "results", anchors=["G2", "G3"], cpus=2)
+    standalone = read_standalone_cassis_run(out)
+    assert (standalone.directory, set(standalone.runs), standalone.method) == (out, {"G2", "G3"}, "upstream:cassis@aacb854")
+    assert standalone.input == str(genome.resolve()) and standalone.annotation_file == out / ANNOTATION_FILE_NAME
+    parameters = {**load_cassis_manifest(out)["parameters"], "num_cpus": 8}  # the CPU count is not a cut-off (T100)
+
+    assert split_anchors_by_standalone_cassis(["G3", "G1"], None, parameters=parameters, input_path=genome) == (
+        ["G3", "G1"],
+        [],
+        None,
+    )
+    to_run, reused, why = split_anchors_by_standalone_cassis(["G1", "G3"], standalone, parameters=parameters, input_path=genome)
+    assert (to_run, why) == (["G1"], None)
+    assert reused == [
+        {
+            "anchor": "G3",
+            "reason": SKIP_DELIMITED_BY_STANDALONE_CASSIS,
+            "standalone_cassis_dir": str(out),
+            "standalone_manifest": "sample_cassis_runs.json",
+            "standalone_method": "upstream:cassis@aacb854",
+            "standalone_predictions_csv": "G3/CLUSTER/G3_all_predictions.csv",
+            "standalone_log": "G3/cassis.log",
+        }
+    ]
+    assert skipped_anchor_note(reused[0]).startswith(
+        "anchor G3: cassis.pl not run (delimited_by_standalone_cassis): the standalone CASSIS run of this sample (cassis/,"
+    )
+    other = {**parameters, "gap_length": 3}
+    assert split_anchors_by_standalone_cassis(["G3"], standalone, parameters=other, input_path=genome)[:2] == (["G3"], [])
+    assert "'gap_length': 2" in split_anchors_by_standalone_cassis(["G3"], standalone, parameters=other, input_path=genome)[2]
+    with pytest.raises(ValueError, match="it is not this sample's run"):
+        split_anchors_by_standalone_cassis(["G3"], standalone, parameters=parameters, input_path=tmp_path / "other")
+    # A run cannot stand for itself.
+    with _ready_environment(tmp_path), pytest.raises(ValueError, match="a run cannot stand for itself"):
+        run_cassis(genome, output_dir=tmp_path / "results", anchors=["G3"], standalone_cassis=standalone)
+    # A standalone run whose every anchor antiSMASH's CASSIS had delimited is finished, with no cassis.pl run to read.
+    with _ready_environment(tmp_path), patch("funsuite_bgc_np.cassis.run_process", side_effect=_fake_cassis_run(calls)):
+        skipped_all = run_cassis(
+            genome, output_dir=tmp_path / "all", anchors=["G3"], antismash_dir=_synthetic_antismash(tmp_path)
+        )
+    assert read_standalone_cassis_run(skipped_all).runs == {}
+
+
+def test_discover_bgcs_names_the_standalone_cassis_run_to_icsbgc_after_cassis(tmp_path: Path) -> None:
+    """`funsuite bgc-mining` and the web job (T321, decision 42): standalone CASSIS runs before icsbgc
+    (STEP_TOOL_ORDER), and icsbgc gets that run's directory; without CASSIS in the run it gets none, and a caller
+    cannot name one."""
+    from funsuite_bgc_np.mining import discover_bgcs
+
+    assert [tool.name for tool in registry.resolve_tools_for_step(step=BGC_MINING, requested=["icsbgc", "cassis"])] == [
+        "cassis",
+        "icsbgc",
+    ]
+    genome = tmp_path / "data" / "s1"
+    genome.mkdir(parents=True)
+    seen: dict[str, dict] = {}
+
+    def fake_run(name):
+        def run(input_path, output_dir=None, **kwargs):
+            seen[name] = kwargs
+            return Path(output_dir)
+
+        return run
+
+    tools = {name: registry.get(name) for name in ("antismash", "icsbgc", "cassis")}
+    with ExitStack() as stack:
+        for name, tool in tools.items():
+            stack.enter_context(patch.object(tool, "run", side_effect=fake_run(name)))
+        discover_bgcs([genome], output_dir=tmp_path / "results", tools="icsbgc,cassis", consolidate=False, anchors=["G1"])
+        root = (tmp_path / "results").resolve() / "s1"
+        assert seen["icsbgc"]["standalone_cassis_dir"] == root / "cassis"
+        assert "standalone_cassis_dir" not in seen["cassis"]
+        seen.clear()
+        discover_bgcs([genome], output_dir=tmp_path / "results", tools="antismash,icsbgc", consolidate=False)
+        assert "standalone_cassis_dir" not in seen["icsbgc"] and "standalone_cassis_dir" not in seen["antismash"]
+        with pytest.raises(TypeError, match="sets standalone_cassis_dir itself"):
+            discover_bgcs(
+                [genome], output_dir=tmp_path / "results", tools="icsbgc", consolidate=False, standalone_cassis_dir="x"
+            )
+
+
+def test_cli_icsbgc_takes_the_standalone_cassis_dir(tmp_path: Path) -> None:
+    parser = build_parser()
+    assert parser.parse_args(["icsbgc", "g", "--standalone-cassis-dir", "r/s/cassis"]).standalone_cassis_dir == "r/s/cassis"
+    assert parser.parse_args(["icsbgc", "g"]).standalone_cassis_dir is None
+    from funsuite_bgc_np.cli import main
+
+    with (
+        patch("funsuite_bgc_np.cli.ensure_tool_ready"),
+        patch("funsuite_bgc_np.cli.prepare_icsbgc"),
+        patch("funsuite_bgc_np.cli.run_icsbgc") as run,
+    ):
+        main(["icsbgc", str(tmp_path), "--standalone-cassis-dir", "r/s/cassis", "--log-dir", str(tmp_path / "l")])
+    assert run.call_args.kwargs["standalone_cassis_dir"] == "r/s/cassis"

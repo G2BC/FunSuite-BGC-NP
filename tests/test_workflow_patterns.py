@@ -3571,6 +3571,42 @@ class TestCassisOncePerAnchorWiring(unittest.TestCase):
         kwargs = self._rule_script_config(["data/genomes/s1"], {})
         self.assertEqual(kwargs["config"], {"evalue": 1e-4})
 
+    # T321 (decision 42): icsbgc_mining reads the sample's standalone CASSIS output when cassis is listed.
+
+    def test_the_icsbgc_adapter_passes_the_standalone_cassis_output(self):
+        from funsuite_bgc_np.cli import build_parser
+
+        cmd = self._command("icsbgc", {"standalone_cassis_dir": "results/s1/cassis"})
+        self.assertEqual(cmd[cmd.index("--standalone-cassis-dir") + 1], "results/s1/cassis")
+        self.assertNotIn("--standalone-cassis-dir", self._command("icsbgc", {}))
+        args = build_parser().parse_args(["icsbgc", "g", "--standalone-cassis-dir", "results/s1/cassis"])
+        self.assertEqual(args.standalone_cassis_dir, "results/s1/cassis")
+
+    def test_icsbgc_mining_waits_for_cassis_mining_only_when_both_run(self):
+        mining = (RULES_DIR / "bgc_mining.smk").read_text(encoding="utf-8")
+        body = mining[mining.index("rule icsbgc_mining:") : mining.index("rule cassis_mining:")]
+        self.assertIn("cassis=get_standalone_cassis_input", body)
+        for rule in ("antismash_mining", "fbgm_mining", "funbgcex_mining", "cassis_mining", "starfish_mining"):
+            rule_body = mining[mining.index(f"rule {rule}:") :].split("\nrule ", 1)[0]
+            self.assertNotIn("get_standalone_cassis_input", rule_body, rule)
+        common = (RULES_DIR / "common.smk").read_text(encoding="utf-8")
+        function = common[common.index("def get_standalone_cassis_input") :].split("\ndef ", 1)[0]
+        self.assertIn('"cassis" in _active_bgc_mining_tools()', function)
+        self.assertIn('config.get("icsbgc", {}).get(', function)
+        self.assertIn('"skip_cassis"', function)
+        self.assertIn('return [f"results/{wildcards.sample}/cassis"]', function)
+
+    def test_the_rule_script_sets_standalone_cassis_dir_from_the_declared_input_only(self):
+        kwargs = self._rule_script_config(
+            ["data/genomes/s1", "results/s1/antismash", "results/s1/cassis"], {"antismash": (1, 2), "cassis": (2, None)}
+        )
+        self.assertEqual(
+            kwargs["config"],
+            {"evalue": 1e-4, "antismash_dir": "results/s1/antismash", "standalone_cassis_dir": "results/s1/cassis"},
+        )
+        kwargs = self._rule_script_config(["data/genomes/s1"], {"antismash": (1, 1), "cassis": (1, 1)})
+        self.assertEqual(kwargs["config"], {"evalue": 1e-4})
+
 
 # Values unlike every default, one per TOOL_DEFAULTS key: forwarded, they must come back.
 _CUSTOM_THRESHOLDS = {

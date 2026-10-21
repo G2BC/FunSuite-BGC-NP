@@ -22,7 +22,11 @@ CASSIS runs once per anchor gene (T260, decision 35): an anchor that is a core g
 antiSMASH run with ``--cassis`` is not given to ``cassis.pl``; its locus takes antiSMASH's own CASSIS
 borders (``boundary_method = upstream:antismash-cassis@<version>``, ``metadata.boundary_rule``
 :data:`BOUNDARY_RULE_ANTISMASH`, ``metadata.boundary_note`` saying it deviates from Fungal_ICSBGCs), and
-the run manifest's ``skipped_anchors`` become one note each (:func:`.cassis.skipped_anchor_note`).
+the run manifest's ``skipped_anchors`` become one note each (:func:`.cassis.skipped_anchor_note`). An anchor the
+sample's standalone CASSIS run already gave to ``cassis.pl`` with the same input and cut-offs (T321, decision 42) is
+not run again either: its locus is read from that run's table by the same first-row rule (``boundary_method`` that
+run's ``upstream:cassis@<commit>``, :data:`BOUNDARY_RULE`), and its ``skipped_anchors`` entry (reason
+``delimited_by_standalone_cassis``) becomes a note the same way.
 """
 
 from __future__ import annotations
@@ -182,7 +186,8 @@ class ICSBGCParser(BaseParser):
         notes = manifest.get("notes") if isinstance(manifest, dict) else None
         if isinstance(notes, list):
             self._notes.extend(str(note) for note in notes if note)
-        # T260: the anchors cassis.pl was not run for, because antiSMASH's own CASSIS had delimited them.
+        # T260: the anchors cassis.pl was not run for, because antiSMASH's own CASSIS had delimited them; T321: or
+        # because the sample's standalone CASSIS run had already run cassis.pl on them.
         skipped = manifest.get("skipped_anchors") if isinstance(manifest, dict) else None
         if isinstance(skipped, list):
             self._notes.extend(skipped_anchor_note(entry) for entry in skipped if isinstance(entry, dict))

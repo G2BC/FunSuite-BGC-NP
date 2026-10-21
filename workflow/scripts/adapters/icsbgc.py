@@ -19,8 +19,10 @@ class IcsBgcAdapter(ToolAdapter):
     than on PATH. ``threads`` becomes ``--cpus`` (``cassis.pl --num-cpus``). The cassis.pl
     cut-offs are upstream's and not configurable. ``antismash_dir`` is not a config key: the rule
     script sets it from the rule's ``antismash`` input (the sample's antiSMASH output, declared when
-    antiSMASH is in ``tools.bgc_mining``, T260) and it becomes ``--antismash-dir``. The adapter never
-    imports the package.
+    antiSMASH is in ``tools.bgc_mining``, T260) and it becomes ``--antismash-dir``. Nor is
+    ``standalone_cassis_dir``: the rule script sets it from the rule's ``cassis`` input (the sample's
+    standalone CASSIS output, declared when ``cassis`` is in ``tools.bgc_mining``, T321) and it becomes
+    ``--standalone-cassis-dir``. The adapter never imports the package.
     """
 
     name: str = "icsbgc"
@@ -51,6 +53,9 @@ class IcsBgcAdapter(ToolAdapter):
         if cfg.get("antismash_dir"):
             # The rule's `antismash` input (T260): cassis.pl skips the anchors antiSMASH's CASSIS delimited.
             cmd += ["--antismash-dir", str(cfg["antismash_dir"])]
+        if cfg.get("standalone_cassis_dir"):
+            # The rule's `cassis` input (T321): cassis.pl is not run again on an anchor standalone CASSIS delimited.
+            cmd += ["--standalone-cassis-dir", str(cfg["standalone_cassis_dir"])]
 
         cmd += self.timeout_options()
         cmd += self.log_dir_options(log_file)

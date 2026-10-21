@@ -1,6 +1,6 @@
 # T321 · CASSIS once per anchor gene: an anchor both icsbgc and SMIPS list, when antiSMASH's CASSIS did not delimit it
 
-**Status:** todo (decided 2026-10-21, decision 42: option A, icsbgc reuses the standalone CASSIS run)
+**Status:** done (t321-icsbgc-reuses-the-standalone-cassis-run, this commit; option A built on the three paths, unit/workflow tests, rule graph and dry runs verified; the live base-vs-branch cassis.pl measurement was cut short by the usage quota: see Outcome)
 
 **Feature:** Step 1: one run per tool (follow-up of T260)
 
@@ -57,3 +57,37 @@ python -m pytest tests/test_cassis.py tests/test_icsbgc.py -q
 ```
 
 Commit: `feat(cassis): run cassis.pl once for an anchor both icsbgc and SMIPS list`
+
+## Outcome
+
+Built option A (decision 42) on `origin/main` `b1bac33` (T309 included).
+
+- **Rule** (`cassis.split_anchors_by_standalone_cassis`, applied in `run_cassis` after the antiSMASH filter, so an
+  antiSMASH core gene keeps antiSMASH's borders): an ICS anchor the sample's standalone CASSIS run already gave to
+  `cassis.pl` (manifest invocation, exit 0) on the same input and with the same cut-offs (CPU count aside) is not run
+  again; it is recorded in `skipped_anchors` (reason `delimited_by_standalone_cassis`) of `icsbgc/boundaries/` and of
+  `funsuite_icsbgc_run.json`, with a `standalone_cassis` record (run read, its manifest sha256, anchors reused, or why
+  none were: other cut-offs). icsbgc reads that run's `<anchor>_all_predictions.csv` with the unchanged first-row rule
+  and that run's gene table and `upstream:cassis@<commit>`; no `boundary_note` (no deviation). The consolidation's
+  icsbgc notes get one sentence per such anchor (`parsers/cassis.skipped_anchor_note`).
+- **Never a silent re-run** (`cassis.read_standalone_cassis_run`): a named standalone run that is missing, has no
+  `cassis.pl` manifest, did not finish, was made on another input, or lost a recorded table stops icsbgc. Other
+  cut-offs: icsbgc runs `cassis.pl` itself and records and logs why.
+- **Paths**: `funsuite icsbgc --standalone-cassis-dir`; `discover_bgcs` (CLI `bgc-mining`, web job) names the
+  directory the run's `cassis` tool returned (`STEP_TOOL_ORDER` runs it first; `mining.STANDALONE_CASSIS_READERS`; a
+  caller cannot pass `standalone_cassis_dir`; a sample on which CASSIS had not run before icsbgc stops); Snakemake:
+  `icsbgc_mining` input `cassis=get_standalone_cassis_input` (when `cassis` is listed and `icsbgc.skip_cassis` is
+  false), turned into `--standalone-cassis-dir` by `run_mining_tool.py` and the icsbgc adapter. The web runner needed
+  no change (it calls `discover_bgcs`).
+- **Rule graph** (`snakemake -n --rulegraph --cores 4`, `origin/main` against the branch): the integration config with
+  `cassis` added and `icsbgc.skip_cassis: false` gains `cassis_mining -> icsbgc_mining` (45 to 46 edges); the
+  integration config (39) and the `skip_cassis: true` variant (45) are unchanged.
+- **Live measurement** (GCF_000585535.1, `funsuite bgc-mining --tools cassis,icsbgc --cassis-anchor A1O5_05364
+  --cpus 4 --skip-mibig-blast --skip-bigscape --skip-corefinder`, MEME 4.11.2 scratch build, `funsuite-cassis` perl,
+  host shared with other agents' heavy jobs, load 19-26 on 10 cores): on `origin/main` standalone CASSIS ran
+  `cassis.pl` on `A1O5_05364` (14:05:25-14:35:23 UTC, 1,798 s, exit 0, 72 prediction rows) and icsbgc then started
+  `cassis.pl` on `A1O5_05364` again in `icsbgc/boundaries/` (14:35:26, the double run this card removes; its log holds
+  the same command and cut-offs). That base run was then stopped, and the branch run was not made: the orchestrator
+  asked to stop further runs (usage quota). The branch behaviour is pinned by unit tests instead
+  (`test_icsbgc_reads_the_standalone_cassis_run_instead_of_running_cassis_pl_twice`: cassis.pl once per anchor, the
+  icsbgc summary byte-identical to a run that delimited the anchor itself; a mutant without the filter fails 5 tests).
