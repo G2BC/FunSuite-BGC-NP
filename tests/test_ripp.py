@@ -718,6 +718,67 @@ class TestChemicalStructureRecordsRippFailures:
         assert pred.metadata["engine"] == "ensemble"  # no engine is credited that did not run
         assert pred.status == TractabilityGate.STATUS_RIPP
 
+    @staticmethod
+    def _region_of(as_dir: Path, scaffold: str, orig_start: int, orig_end: int) -> Path:
+        """An antiSMASH region GenBank of ``scaffold`` whose span (antiSMASH's ``Orig.`` structured comment) is elsewhere."""
+        from Bio import SeqIO
+
+        rec = SeqRecord(Seq("ACGT" * 250), id=scaffold, name=scaffold, description="region")
+        rec.annotations["molecule_type"] = "DNA"
+        rec.annotations["structured_comment"] = {
+            "antiSMASH-Data": {"Orig. start": str(orig_start), "Orig. end": str(orig_end)}
+        }
+        path = as_dir / f"{scaffold}.region001.gbk"
+        SeqIO.write([rec], str(path), "genbank")
+        return path
+
+    @pytest.mark.parametrize(
+        ("scaffold", "reason"),
+        [
+            # a region of the BGC's scaffold that does not overlap the BGC's span (1-1000)
+            (
+                "test_ripp_scaffold",
+                "no antiSMASH region of scaffold test_ripp_scaffold overlaps the BGC's span 1-1000 "
+                "(test_ripp_scaffold.region001.gbk 5001-6000; it has no antiSMASH evidence)",
+            ),
+            # a region of another scaffold only
+            ("other_scaffold", "no antiSMASH region file of scaffold test_ripp_scaffold in "),
+        ],
+    )
+    def test_no_region_genbank_says_why_the_hunter_did_not_run(self, tmp_path, monkeypatch, ripp_evidence, scaffold, reason):
+        """T355: the route planned the hunter (A_PARTIAL, a precursor ORF) and antiSMASH has no region for the BGC. The hunter
+        does not run, and the record says so with the region lookup's own reason (no silent skip)."""
+        monkeypatch.setattr(
+            FungalRippPrecursorHunter, "hunt", staticmethod(lambda *a, **k: (_ for _ in ()).throw(AssertionError("no hunter")))
+        )
+        self._region_of(tmp_path, scaffold, 5000, 6000)
+        predictor = ChemicalStructurePredictor(tools=[])
+        pred = predictor.predict_bgc(_ripp_bgc(), antismash_dir=tmp_path, skip_bgc_map=True)
+
+        assert pred.structure_route == "A_PARTIAL" and pred.status == TractabilityGate.STATUS_RIPP  # still routed, never dropped
+        assert pred.metadata["ripp_hunter_method"] == "not_computed" and pred.metadata["engine"] == "ensemble"
+        assert pred.raichu_details == {} and pred.predicted_structure_smiles is None
+        (warning,) = pred.metadata["chemical_structure_warnings"]
+        assert warning["stage"] == "ripp-hunter" and warning["bgc_id"] == "BGC_RIPP_001" and warning["file"] is None
+        assert warning["message"].startswith("RiPP precursor search not run, no antiSMASH region GenBank to read: " + reason)
+        assert predictor.chemical_structure_warnings == [warning]  # and in the report, once
+
+    def test_no_antismash_directory_is_the_reason_given(self, ripp_evidence):
+        pred = ChemicalStructurePredictor(tools=[]).predict_bgc(_ripp_bgc(), skip_bgc_map=True)
+        (warning,) = pred.metadata["chemical_structure_warnings"]
+        assert warning["message"] == (
+            "RiPP precursor search not run, no antiSMASH region GenBank to read: no antiSMASH directory given"
+        )
+        assert pred.metadata["ripp_hunter_method"] == "not_computed"
+
+    def test_skip_ripp_without_a_region_records_no_warning(self, tmp_path, ripp_evidence):
+        """`--skip-ripp` is the person's choice, not a missing input: nothing to warn about."""
+        self._region_of(tmp_path, "other_scaffold", 5000, 6000)
+        predictor = ChemicalStructurePredictor(tools=[])
+        pred = predictor.predict_bgc(_ripp_bgc(), antismash_dir=tmp_path, skip_bgc_map=True, skip_ripp=True)
+        assert "chemical_structure_warnings" not in pred.metadata and predictor.chemical_structure_warnings == []
+        assert pred.metadata["ripp_hunter_method"] == "not_computed"
+
     def test_a_readable_region_records_nothing(self, tmp_path, ripp_evidence):
         create_synthetic_ripp_genbank(tmp_path)
         predictor = ChemicalStructurePredictor(tools=[])
