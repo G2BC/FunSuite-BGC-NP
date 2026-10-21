@@ -444,11 +444,17 @@ ingested at all since T370).
 - **P6 Resistance.** `resistance_immunity` needs an E1 reference labelled resistance, or FunARTS support (T288) when it is
   enabled. antiSMASH Resfams hits (bacterial-trained) never set it.
 - **P7 Transporter consistency.** The TC subfamily, the TM count (T275) and the ABC domain order must agree; a mismatch is a
-  conflict. *As built (T279):* a TC subfamily row of a membrane transport class (TCDB classes 1 to 5) on a protein with
-  no transmembrane segment (DeepTMHMM2's helices and beta strands, Phobius's when DeepTMHMM2 did not run; no check when
-  neither ran) is a P7 conflict; family rows are checked only with card T342's switch
-  (`TOOL_DEFAULTS["bgc_annotate"]["reconcile_p7_family_level"]`, `false`), which also takes the transport role from such a
-  TC family. The ABC order check compares the protein's first NBD and TMD Pfam match with the order recorded for its TC
+  conflict. *As built (T279, T342):* a TC subfamily or family row of a membrane transport class on a protein with no
+  transmembrane segment (DeepTMHMM2's helices and beta strands, Phobius's when DeepTMHMM2 did not run; no check when
+  neither ran) is a P7 conflict, and a class that such rows alone name is not the protein's, so **a TCDB family counts as
+  transport only with a membrane segment** (decision 42, card T342's option A: the switch
+  `TOOL_DEFAULTS["bgc_annotate"]["reconcile_p7_family_level"]` is `true`; `false` checks subfamily rows only and takes no
+  class away, as T279 built it). The membrane transport classes are every TCDB class the class map counts as transport
+  (`tcdb_transport_system`): 1 to 5 and, since T342, 9 (Incompletely Characterized Transport Systems); class 8 (Accessory
+  Factors Involved in Transport) gives no role and is not checked, and a test keeps the two lists equal. A protein that
+  another class makes a transporter (an MFS_1 domain) keeps its role with the conflict; otherwise its summary says "TC
+  family 9.A.48 gives no transport role: the protein has no transmembrane segment (P7, card T342)." The TC rows themselves
+  are unchanged. The ABC order check compares the protein's first NBD and TMD Pfam match with the order recorded for its TC
   subfamily. *The table (T347, read 2026-10-21; each entry quoted with its source in `annotation_policies.yaml`):* TCDB
   describes no subfamily of `3.A.1` beyond its name, and the name of each eukaryotic exporter subfamily places it in one
   HUGO subfamily ("3.A.1.205: The Pleiotropic Drug Resistance (PDR) Family (ABCG)"); two reviews of the fungal ABC
@@ -536,7 +542,7 @@ predictions of one property (a gene role, a product class) are separate votes, n
 | CAZy family, eggNOG-mapper's `CAZy` column (T271: the families eggNOG transfers from the seed ortholog's group) | dbCAN (T272) | dbCAN is the CAZy source: eggNOG-mapper's column is turned into no row (it stays in T271's raw table), so the fact is never counted twice. Measured on NC_007199.1's 177 BGC genes (§19.8): eggNOG-mapper names 7 (gene, family) pairs on 5 genes, 5 of them `cazy_family` rows of `dbcan` (GH3, GH16, GH18, GH55, AA9); its 2 others (CBM1 on the AA9 LPMO AFUA_6G09540, CBM14 on the GH18 chitinase AFUA_6G09780) are families DIAMOND alone (CBM1) or no dbCAN method (CBM14; DIAMOND names CBM18) names, and `dbcan` has 7 families eggNOG names none of (GH75, CBM50, GH128, AA7 twice, GH93, GT32) |
 | Peptidase family, MEROPS (T273: `peptidase_family`, DIAMOND's best hit to a MEROPS unit) | InterProScan's Pfam, PANTHER, CDD and Gene3D peptidase families (T268); eggNOG-mapper's EC 3.4 numbers and GO terms (T271) | independent assignments in different vocabularies (MEROPS family `M19`, Pfam `PF01244`, EC 3.4.13.19): reconciliation (T279) counts agreement as support for one family-level fact, never two, and maps nothing here. Measured on NC_007199.1's 177 BGC genes (§20.8): the 4 MEROPS families with a full-length hit (S10, M03, M20, M19) each have the Pfam peptidase family of the same MEROPS family on the same gene (PF00450, PF01432, PF01546 + PF07687, PF01244), and 3 of them an eggNOG EC 3.4 number; the fifth, S09 on the alpha/beta-hydrolase AFUA_6G09520, has no peptidase domain in any member (its MEROPS hit covers 7.3 % of the protein and 22.9 % of the unit, so reconciliation counts it at most E4: decision 42, card T340, P16); InterProScan's only other peptidase-named Pfam match, PF01828 "Peptidase A4 family" (MEROPS G01) at E 0.046 on the ankyrin-repeat protein AFUA_6G09800, has no MEROPS hit even at E 10 |
 | S8 and S9 catalytic triads | T277 `subtilase_triad` (PF00082) and `prolyl_oligopeptidase_triad` (PF00326) | MEROPS gives the family (E3), T277 the catalytic site: a MEROPS family whose domain T277 labels `competent` is E2 (§5), reconciliation's to decide (T279), unless its hit covers less than half of its unit (then E4, never E2: card T340, P16); T273 checks no residue. No BGC protein of NC_007199.1 has PF00082 or PF00326, so the two never met there; on the whole Af293 proteome MEROPS names 5 S08 and 47 S09 proteins (§20.8), one of them the kexin AFUA_4G12970 (KEX2-type, the RiPP maturation peptidase the card names) |
-| Transporter class, TCDB (T274: `transporter_tc` / `transporter_substrate`, DIAMOND's best hit to a TCDB protein) | DeepTMHMM2's transmembrane helices (T275, `tm_topology`), eggNOG-mapper's `KEGG_TC` column (T271) and InterProScan's transporter families (T268: Pfam's `PF07690` MFS_1, `PF00083` Sugar_tr, `PF00005` / `PF00664` ABC, ...) | independent facts in different vocabularies: reconciliation (T279) counts agreement as support for one transporter fact, never two, and P7 compares the TC family with the TM count and the ABC domain order. eggNOG-mapper's `KEGG_TC` column is turned into no row (T271): a TC number is TCDB's alone. Measured on NC_007199.1's 177 BGC genes (§21.8): `KEGG_TC` is `-` for all 172 genes eggNOG-mapper annotated; the 13 TCDB family rows on proteins with DeepTMHMM2 helices (6 to 14) each sit on the transporter's own Pfam family or domains (`PF07690` or `PF00083` on the six MFS, `PF00005` + `PF00664` on the ABC-B, `PF13520` on the APC permease, `PF02535` on the ZIP, `PF00230` on the MIP, the P-type ATPase's five domains, `PF04479` RTA1 on the LTE, `PF20684` fungal rhodopsin on the 7DCP), and the other 6 are on proteins with no helix and no transporter domain (two SDR oxidoreductases in `1.A.115` Ayr1, a GRASP in `9.A.48`, a P450 in `2.A.57` through a fusion entry, an FKBP in `8.A.11`, a 4-coumarate-CoA ligase in `4.C.1`): P7's case, card T342. Two proteins with a transporter domain have no row: the best hit misses the family's query coverage (the CDF AFUA_6G00440, 6 helices, `2.A.4` at 38.7 % over 55.3 % of it; the ABC-F ATPase AFUA_6G03580, `PF00005` and no helix, `3.A.1.121` at 27.8 % over 47.8 %) |
+| Transporter class, TCDB (T274: `transporter_tc` / `transporter_substrate`, DIAMOND's best hit to a TCDB protein) | DeepTMHMM2's transmembrane helices (T275, `tm_topology`), eggNOG-mapper's `KEGG_TC` column (T271) and InterProScan's transporter families (T268: Pfam's `PF07690` MFS_1, `PF00083` Sugar_tr, `PF00005` / `PF00664` ABC, ...) | independent facts in different vocabularies: reconciliation (T279) counts agreement as support for one transporter fact, never two, and P7 compares the TC family with the TM count and the ABC domain order. eggNOG-mapper's `KEGG_TC` column is turned into no row (T271): a TC number is TCDB's alone. Measured on NC_007199.1's 177 BGC genes (§21.8): `KEGG_TC` is `-` for all 172 genes eggNOG-mapper annotated; the 13 TCDB family rows on proteins with DeepTMHMM2 helices (6 to 14) each sit on the transporter's own Pfam family or domains (`PF07690` or `PF00083` on the six MFS, `PF00005` + `PF00664` on the ABC-B, `PF13520` on the APC permease, `PF02535` on the ZIP, `PF00230` on the MIP, the P-type ATPase's five domains, `PF04479` RTA1 on the LTE, `PF20684` fungal rhodopsin on the 7DCP), and the other 6 are on proteins with no helix and no transporter domain (two SDR oxidoreductases in `1.A.115` Ayr1, a GRASP in `9.A.48`, a P450 in `2.A.57` through a fusion entry, an FKBP in `8.A.11`, a 4-coumarate-CoA ligase in `4.C.1`): P7's case, card T342, decided (decision 42): P7 checks the family level, so the five in a class that counts as transport (all but the FKBP, TCDB class 8) are P7 conflicts and none of the six is a transporter (§23 item 10). Two proteins with a transporter domain have no row: the best hit misses the family's query coverage (the CDF AFUA_6G00440, 6 helices, `2.A.4` at 38.7 % over 55.3 % of it; the ABC-F ATPase AFUA_6G03580, `PF00005` and no helix, `3.A.1.121` at 27.8 % over 47.8 %) |
 | A-domain substrate, antiSMASH NRPS predictions (T267) | Step 3's `predictor_calls` (antiSMASH, Stachelhaus-NN, MASPR, PARAS) | Step 2 records antiSMASH's call as E4 evidence and runs no predictor; Step 3's calls stay Step 3's |
 
 ## 8. Tool list
@@ -2160,10 +2166,12 @@ a transporter's consistency with its topology is reconciliation's (P7, T279).
    two SDR oxidoreductases, `9.A.48` on a GRASP, `8.A.11` with `8.A.11.1` on an FKBP, `4.C.1` (acyl-CoA ligases) on a
    4-coumarate-CoA ligase, and `2.A.57` on a P450 (AFUA_6G09760) whose best hit, `2.A.57.3.3|OXN28687` (746 residues), is
    a TCDB entry that carries a P450 region (query coverage 0.935, target 0.568): what the card's thresholds let through, for
-   P7 and T282 (card T342). The eleven default annotators (the others from their caches) took 5.5 s and left the other
-   twelve evidence tables and the two TF tables byte-identical to T273's. *Determinism*: the evidence table and DIAMOND's
-   table were byte-identical at 10, 2 and 1 CPUs (1.7, 3.3 and 5.7 s), DIAMOND run alone wrote the same lines, and
-   `funsuite tcdb` the same table; a cached re-run took 0.5 s and wrote the same bytes. *The whole Af293 proteome* (9,823
+   P7 and T282 (card T342; since decision 42 the five in a class that counts as transport, all but the FKBP, are P7
+   conflicts, and none of the six is a transporter, §23 item 10). The eleven default annotators (the others from
+   their caches) took 5.5 s and left the other twelve evidence tables and the two TF tables byte-identical to T273's.
+   *Determinism*: the evidence table and DIAMOND's table were byte-identical at 10, 2 and 1 CPUs (1.7, 3.3 and 5.7
+   s), DIAMOND run alone wrote the same lines, and `funsuite tcdb` the same table; a cached re-run took 0.5 s and
+   wrote the same bytes. *The whole Af293 proteome* (9,823
    proteins, `funsuite tcdb --fasta`): 1,543 proteins with a TC family, 563 with a subfamily and 127 with substrates in 3.1
    s at 10 CPUs (DIAMOND alone 2.4 s, 198 MB; identical at 2 CPUs, 8.3 s); classes 2: 563, 3: 289, 1: 241, 9: 211, 8: 186,
    4: 38, 5: 15; MFS `2.A.1` 281 (DHA1 `2.A.1.2` 19, DHA2 `2.A.1.3` 10 at the subfamily's thresholds, of 62 and 26 whose
@@ -2176,7 +2184,8 @@ a transporter's consistency with its topology is reconciliation's (P7, T279).
    `3.A.1.1.1` reads "ArsA ATPase (ArsA) Superfamily"), the accession, RefSeq, GO, PDB and Pfam mappings, and `tcDoms`
    (precomputed domains). The TC system itself (`2.A.1.2.1`, the transporter) gives no row: the card names the family, the
    subfamily and the substrates. Which TC families are not transporters (enzymes and accessory proteins TCDB counts as
-   transport-related) is reconciliation's to weigh with the topology (P7), card T342.
+   transport-related) is reconciliation's to weigh with the topology: P7 at the family level (decision 42, card T342's
+   option A), so a TCDB family counts as transport only with a membrane segment; no annotator change.
 
 ## 22. The P450 annotator (`p450`, T278)
 
@@ -2422,8 +2431,11 @@ is a `failed` tool run with the reason and a warning, and the report then has no
    from a hit whose unit coverage `t_coverage` is under 0.5 counts at most E4, so it gives no role and no E2, and the
    gene's summary says "MEROPS family S09 counts at most E4: its best hit covers 22.9 % of its MEROPS unit, under the
    floor of 0.5 (card T340)."; `null` turns the floor off, every best hit an E3 family as T273 built it; T282 calibrates
-   it), `reconcile_p7_family_level` (`false`; T342's option A), `reconcile_ignored_reference_databases`
-   and `reconcile_ignored_annotators` (`[]`; T336 would ignore `FunBGCs`, T338 `dbcan`),
+   it), `reconcile_p7_family_level` (**true**, decided: decision 42, card T342's option A; P7 checks TC family rows as well
+   as subfamily rows, so a TC family of a class that counts as transport, on a protein with no transmembrane segment, is
+   a P7 conflict and gives no transport role, §6.2 P7; `false` checks subfamily rows only),
+   `reconcile_ignored_reference_databases` and `reconcile_ignored_annotators` (`[]`; T336 would ignore `FunBGCs`, T338
+   `dbcan`),
    `reconcile_ignored_interproscan_members` (`[]`; T332's option C would leave out PIRSF and PIRSR; no rule reads an
    E-value). T330 (the PTS extensions) and T335 (the integrity extent) change no reconciliation rule: a peroxisomal signal
    never informs a role or a level, and integrity labels are read as T277 wrote them.
@@ -2475,3 +2487,21 @@ is a `failed` tool run with the reason and a warning, and the report then has no
     MEROPS's row is the protein's only evidence (the fixture of `tests/test_annotation_merops.py`), the same protein goes
     from E3 `other_enzymatic` (class peptidase) to E4 `unknown_conserved`. On the whole Af293 proteome 33 of MEROPS's 302
     rows cover less than half of their unit (§20 item 8): those are the rows the floor caps.
+    *T342's P7 at the family level* (decision 42, 2026-10-21; this chromosome's tree with every annotator served from its
+    cache, T340's branch `b084cd11` against T342, about 15 s and 0.44 GB a side): of the 25 `transporter_tc` rows on 19
+    genes, the 6 genes with no DeepTMHMM2 helix are T274's six (§21 item 8). Five gain a P7 conflict ("TC family 1.A.115
+    (class 1) is a membrane transport system; the protein has no transmembrane segment") and the summary sentence of §6.2
+    P7: the GRASP AFUA_6G08620 (`9.A.48`, PF04495) goes from E3 `transport` (class `tcdb_transport_system`, subclass
+    `9.A.48`, integrity `not_applicable`) to E3 `unknown_conserved` (no class, integrity `not_assessed`), and its BGC,
+    BGC_006, counts one transporter fewer and lists `1.A.8` alone among its TC families; the two SDRs AFUA_6G03520 and
+    AFUA_6G13830 (`1.A.115`, PF13561), the acyl-CoA ligase AFUA_6G13920 (`4.C.1`, PF00501) and the P450 AFUA_6G09760
+    (`2.A.57`, E1) keep their level, role, class and flags and lose `transport system (TCDB family)` from the other classes
+    of their summary. The FKBP AFUA_6G12170 (`8.A.11`, `8.A.11.1`: class 8, no role) does not change, nor do the 13 genes
+    with 6 to 14 helices, among them the 12-helix MFS AFUA_6G06730 whose best hit covers 42 % of a longer TCDB protein
+    (E3 `transport`, `mfs_transporter`, `2.A.1`). Roles: `transport` 15 to 14, `unknown_conserved` 80 to 81; P7 conflicts
+    0 to 5; no flag changes. The switch alone (TCDB classes 1 to 5) gives the same four conflicts on the enzymes and no
+    role change: the GRASP stays `transport`, which is why class 9 joined P7's classes. Every evidence table is
+    byte-identical; `bgc_annotate.json` (the five gene records, BGC_006, `reconciliation_version`, `metadata.reconciliation`:
+    the policies' version 1.2.0 and sha256, the switch, `by_role`, `by_class`, `conflicts`) and the exports (the gene and
+    BGC tables, the GFF3, and the GenBank files of BGC_003, BGC_006, BGC_007 and BGC_009) change, and a re-run wrote the
+    same gene and BGC records and version.

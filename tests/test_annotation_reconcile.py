@@ -4,8 +4,8 @@ Every policy of §6.2 is data (``resources/annotation_policies.yaml``) and has a
 through the contract's own model (``AnnotationEvidence.create``), so a row a test uses is a row an annotator could write.
 Two policies whose sources are not built yet (P2's structure hits, T287; P11's fungal SM library, T283) have no annotator a
 row could name: their tests hand reconciliation its own ``Row`` directly. The switches of the decision cards (T336, T338,
-T340, T342, T332) are flipped one by one (T340's MEROPS floor is at the user's answer, decision 42). Nothing here runs a tool
-or reads a results tree.
+T340, T342, T332) are flipped one by one (T340's MEROPS floor and T342's P7 at the family level are at the user's answers,
+decision 42). Nothing here runs a tool or reads a results tree.
 """
 
 from __future__ import annotations
@@ -234,10 +234,11 @@ def resources_with(policies: str | None = None, class_map: str | None = None, ko
 @pytest.fixture(autouse=True)
 def _defaults(monkeypatch):
     """Each test starts from the switches as the defaults set them: at the spec's behaviour, or at the user's answer once a
-    card is decided (T340, decision 42: a MEROPS floor of 0.5); a test that flips one does it with monkeypatch."""
+    card is decided (decision 42: T340's MEROPS floor of 0.5, T342's P7 at the TC family level); a test that flips one does
+    it with monkeypatch."""
     for name, value in (
         ("reconcile_merops_min_unit_coverage", 0.5),
-        ("reconcile_p7_family_level", False),
+        ("reconcile_p7_family_level", True),
         ("reconcile_ignored_reference_databases", []),
         ("reconcile_ignored_annotators", []),
         ("reconcile_ignored_interproscan_members", []),
@@ -507,13 +508,114 @@ class TestP7Transporters:
         gene = gene_of(run([tc("2.A.1.3", level="subfamily")], tool_runs=runs))
         assert not gene.conflicts and gene.tm_count is None
 
-    def test_a_tc_family_alone_is_checked_only_with_card_t342_s_switch(self, monkeypatch):
-        gene = gene_of(run([tc("1.A.115", tc_class="1")]))
-        assert gene.role == "transport" and not gene.conflicts  # spec P7: the subfamily level only
-        monkeypatch.setitem(TOOL_DEFAULTS["bgc_annotate"], "reconcile_p7_family_level", True)
-        gene = gene_of(run([tc("1.A.115", tc_class="1")]))
-        assert gene.role == "unknown_conserved" and [c.policy for c in gene.conflicts] == ["P7"]
-        assert "card T342" in gene.summary
+    def test_a_tc_family_counts_as_transport_only_with_a_membrane_segment(self, monkeypatch):
+        """Decision 42 (card T342, option A): P7 checks TC family rows too, so a TC family on a protein with no
+        transmembrane segment is a P7 conflict and gives no transport role; the row is unchanged and stays evidence."""
+        family = tc("1.A.115", tc_class="1")
+        gene = gene_of(run([family]))
+        assert (gene.level, gene.role, gene.protein_class, gene.subclass) == ("E3", "unknown_conserved", None, None)
+        (conflict,) = gene.conflicts
+        assert conflict.policy == "P7" and conflict.evidence_ids == [family.evidence_id]
+        assert conflict.note == "TC family 1.A.115 (class 1) is a membrane transport system; the protein has no transmembrane segment"
+        assert "TC family 1.A.115 gives no transport role: the protein has no transmembrane segment (P7, card T342)." in gene.summary
+        assert family.level_hint == "E3" and family.evidence_id in gene.evidence_ids
+        # the sentence sits where P7 is decided, before the references P1 does not confirm (as on the ligase AFUA_6G13920)
+        ligase = gene_of(run([tc("4.C.1", tc_class="4"), pfam("PF00501"), ref(ec=["6.2.1.-"], accession="Q4WLD5")]))
+        assert (ligase.role, ligase.protein_class) == ("other_enzymatic", "adenylate_forming_enzyme")
+        assert ligase.summary.index("TC family 4.C.1 gives no transport role") < ligase.summary.index("not E1: integrity not_assessed (P16)")
+        # one transmembrane segment is enough: the same family is a transport system
+        gene = gene_of(run([family, *tm(n=1)]))
+        assert (gene.role, gene.protein_class, gene.subclass) == ("transport", "tcdb_transport_system", "1.A.115")
+        assert not gene.conflicts and "T342" not in gene.summary
+        # with no TM source run, P7 checks nothing
+        runs = [r for r in ALL_DONE if r.tool != "DeepTMHMM2"]
+        gene = gene_of(run([family], tool_runs=runs))
+        assert gene.role == "transport" and not gene.conflicts and gene.tm_count is None
+        # the switch off (P7 as T279 built it): the subfamily level only, and the family gives the role
+        monkeypatch.setitem(TOOL_DEFAULTS["bgc_annotate"], "reconcile_p7_family_level", False)
+        gene = gene_of(run([family]))
+        assert (gene.role, gene.protein_class) == ("transport", "tcdb_transport_system") and not gene.conflicts
+        assert "T342" not in gene.summary
+
+    def test_a_mismatched_subfamily_and_family_are_named_and_a_transporter_domain_keeps_its_role(self, monkeypatch):
+        """Both TC rows are conflicts; the summary names them when the gene is no transporter, and says nothing more when
+        another class of the evidence (MFS_1, PF07690) makes it one: the conflict is the record then."""
+        rows = [tc("2.A.1.3", level="subfamily", family="2.A.1"), tc("2.A.1")]
+        gene = gene_of(run(rows))
+        assert (gene.role, gene.protein_class) == ("unknown_conserved", None) and [c.policy for c in gene.conflicts] == ["P7", "P7"]
+        assert "TC family 2.A.1 and TC subfamily 2.A.1.3 give no transport role: the protein has no transmembrane segment (P7, card T342)." in gene.summary
+        domain = gene_of(run([*rows, pfam("PF07690")]))
+        assert (domain.role, domain.protein_class, domain.subclass) == ("transport", "mfs_transporter", "2.A.1.3")
+        assert [c.policy for c in domain.conflicts] == ["P7", "P7"] and "no transport role" not in domain.summary
+        # the switch off: the subfamily alone is a conflict, and with no class dropped the TC rows give the role
+        monkeypatch.setitem(TOOL_DEFAULTS["bgc_annotate"], "reconcile_p7_family_level", False)
+        gene = gene_of(run(rows))
+        assert (gene.role, gene.protein_class) == ("transport", "mfs_transporter") and [c.policy for c in gene.conflicts] == ["P7"]
+        assert "T342" not in gene.summary
+
+    def test_p7_checks_every_tcdb_class_the_class_map_counts_as_transport(self):
+        """Card T342: every TC class a transport class of the class map can match is one P7 checks (TCDB class 9 since
+        T342), so no TCDB family counts as transport without a membrane segment; class 8, whose class gives no role, is
+        not checked."""
+        res = rc.load_resources()
+        membrane = set(res.policy("P7")["membrane_tc_classes"])
+        assert membrane == {"1", "2", "3", "4", "5", "9"}
+        named: dict[str | None, set[str]] = {}
+        for klass in res.classes:
+            for matcher in (klass.any, *klass.all):
+                for feature in matcher.features:
+                    if feature.type != "transporter_tc":
+                        continue
+                    tc_classes = {str(v) for key, values in feature.qualifier if key == "tc_class" for v in values}
+                    tc_classes |= {tc_id.split(".")[0] for tc_id in (*(feature.ids or ()), *feature.prefixes)}
+                    assert tc_classes, f"{klass.id}: a transporter_tc identifier names its TC class"
+                    named.setdefault(klass.role, set()).update(tc_classes)
+        assert named == {"transport": membrane, None: {"8"}}
+        fkbp = gene_of(run([tc("8.A.11", tc_class="8"), tc("8.A.11.1", level="subfamily", tc_class="8", family="8.A.11")]))
+        assert (fkbp.role, fkbp.protein_class, fkbp.subclass) == ("unknown_conserved", "tcdb_accessory_factor", "8.A.11.1")
+        assert not fkbp.conflicts and "T342" not in fkbp.summary
+
+    #: Af293 chromosome 6 (NC_007199.1): the six BGC proteins whose TCDB family (as pinned on 2026-10-21) DeepTMHMM2 calls
+    #: soluble, and the 12-helix MFS whose best hit covers 42 % of a longer TCDB protein (AFUA_6G06730, card T342's option
+    #: C). Their TC rows, InterProScan's Pfam matches and DeepTMHMM2's helices in the BGC Annotate tree of card T342's check;
+    #: the roles are what that tree's reconciliation gives them (the P450's PANTHER family is left out here).
+    CHROMOSOME_6 = {
+        "AFUA_6G03520": ([("1.A.115", "family", "1")], ["PF13561"], 0, ("tailoring", "short_chain_dehydrogenase", ["P7"])),
+        "AFUA_6G13830": ([("1.A.115", "family", "1")], ["PF13561"], 0, ("tailoring", "short_chain_dehydrogenase", ["P7"])),
+        "AFUA_6G08620": ([("9.A.48", "family", "9")], ["PF04495"], 0, ("unknown_conserved", None, ["P7"])),
+        "AFUA_6G12170": ([("8.A.11", "family", "8"), ("8.A.11.1", "subfamily", "8")], ["PF00254"], 0, ("unknown_conserved", "tcdb_accessory_factor", [])),
+        "AFUA_6G13920": ([("4.C.1", "family", "4")], ["PF00501", "PF13193"], 0, ("other_enzymatic", "adenylate_forming_enzyme", ["P7"])),
+        "AFUA_6G09760": ([("2.A.57", "family", "2")], ["PF00067"], 0, ("tailoring", "cytochrome_p450", ["P7"])),
+        "AFUA_6G06730": ([("2.A.1", "family", "2")], ["PF07690"], 12, ("transport", "mfs_transporter", [])),
+    }
+
+    def _chromosome_6(self):
+        rows = []
+        for tag, (tcs, pfams, helices, _) in self.CHROMOSOME_6.items():
+            for tc_id, level, tc_class in tcs:
+                rows.append(tc(tc_id, tag, level=level, tc_class=tc_class, family=tc_id.rsplit(".", 1)[0] if level == "subfamily" else tc_id))
+            rows += [pfam(accession, tag, start=20 + 300 * i, end=250 + 300 * i) for i, accession in enumerate(pfams)]
+            rows += tm(tag, helices)
+        return run(rows)
+
+    def test_the_six_soluble_proteins_of_chromosome_6_and_the_real_mfs(self, monkeypatch):
+        """The measured case of card T342: the GRASP loses the transport role its 9.A.48 family gave it; the two SDRs, the
+        acyl-CoA ligase and the P450 keep their enzyme class and gain the P7 conflict; the FKBP (TCDB class 8) and the
+        12-helix MFS do not change."""
+        genes = {gene.locus_tag: gene for gene in self._chromosome_6().genes}
+        for tag, (_tcs, _pfams, _helices, (role, klass, conflicts)) in self.CHROMOSOME_6.items():
+            gene = genes[tag]
+            assert (gene.role, gene.protein_class, [c.policy for c in gene.conflicts]) == (role, klass, conflicts), tag
+            assert ("(P7, card T342)." in gene.summary) == bool(conflicts), tag
+            # the TCDB class is among the other classes of the MFS's evidence only: the five dropped it
+            assert ("transport system (TCDB family)" in gene.summary) == (tag == "AFUA_6G06730"), tag
+        assert genes["AFUA_6G06730"].subclass == "2.A.1" and genes["AFUA_6G06730"].tm_count == 12
+        # the switch off: the GRASP is a TCDB transport system and nothing is a conflict
+        monkeypatch.setitem(TOOL_DEFAULTS["bgc_annotate"], "reconcile_p7_family_level", False)
+        before = {gene.locus_tag: gene for gene in self._chromosome_6().genes}
+        assert (before["AFUA_6G08620"].role, before["AFUA_6G08620"].protein_class) == ("transport", "tcdb_transport_system")
+        assert not [tag for tag, gene in before.items() if gene.conflicts]
+        assert {tag for tag in self.CHROMOSOME_6 if (before[tag].role, before[tag].protein_class) != (genes[tag].role, genes[tag].protein_class)} == {"AFUA_6G08620"}
 
     def test_an_abc_domain_order_the_subfamily_does_not_have_is_a_conflict(self):
         rows = [tc("3.A.1.205", level="subfamily", tc_class="3", family="3.A.1"), pfam("PF00664", start=50, end=300), pfam("PF00005", start=400, end=550), *tm(n=6)]
@@ -908,6 +1010,14 @@ class TestSwitches:
         res = rc.load_resources()
         decided = rc.reconciliation_version(res, rc.thresholds())
         monkeypatch.setitem(TOOL_DEFAULTS["bgc_annotate"], "reconcile_merops_min_unit_coverage", None)
+        assert rc.reconciliation_version(res, rc.thresholds()) != decided
+
+    def test_t342_the_family_level_enters_the_reconciliation_version(self, monkeypatch):
+        assert rc.SWITCH_CARDS["reconcile_p7_family_level"] == "T342"
+        assert TOOL_DEFAULTS["bgc_annotate"]["reconcile_p7_family_level"] is True
+        res = rc.load_resources()
+        decided = rc.reconciliation_version(res, rc.thresholds())
+        monkeypatch.setitem(TOOL_DEFAULTS["bgc_annotate"], "reconcile_p7_family_level", False)
         assert rc.reconciliation_version(res, rc.thresholds()) != decided
 
     def test_t336_and_t338_ignored_sources_are_not_read(self, monkeypatch):

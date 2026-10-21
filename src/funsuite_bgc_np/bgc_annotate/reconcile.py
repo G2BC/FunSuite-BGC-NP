@@ -834,8 +834,9 @@ def call_protein(
 
     matches = class_matches([(row, levels[row.evidence_id]) for row in informing], res, ignored_members)
 
-    # P7: the TC rows, the TM count and the ABC domain order. With T342's switch, a TC row of a membrane class on a
-    # protein with no transmembrane segment gives no class (so no transport role); the conflict is recorded either way.
+    # P7: the TC rows, the TM count and the ABC domain order. With T342's switch (on since decision 42) family rows are
+    # checked too, and a class that the mismatched TC rows alone name is dropped (so a TCDB family gives no transport role
+    # on a protein with no transmembrane segment); a mismatched TC subfamily is a conflict either way.
     tm_count, tm_rows = _tm_count(rows, res, tool_runs_done)
     p7 = res.policy("P7")
     family_switch = bool(values.get(p7["family_level_switch"]))
@@ -865,10 +866,12 @@ def call_protein(
                     f"{order_rows[1].q_start})",
                 )
             )
-    if family_switch and mismatched:
+    # The summary says which TC rows give no transport role, at this place among the notes, once the role is known: a
+    # protein another class makes a transporter (an MFS_1 domain) keeps the role, and then only the conflict says it.
+    p7_note = (len(notes), sorted(mismatched, key=lambda r: r.feature_id)) if family_switch and mismatched else None
+    if p7_note is not None:
         dropped = {row.evidence_id for row in mismatched}
         matches = [m for m in matches if not all(r.evidence_id in dropped for r in m.rows)]
-        notes.append("Its TC family gives no transport role: the protein has no transmembrane segment (P7, card T342).")
 
     chosen = _choose_class(matches)
     klass = chosen.klass if chosen else None
@@ -1053,6 +1056,12 @@ def call_protein(
         else:
             role = "unknown"
             role_source = "no informative evidence"
+
+    if p7_note is not None and role != "transport":
+        at, tc_named = p7_note
+        named = " and ".join(f"TC {row.qualifiers.get('tc_level')} {row.feature_id}" for row in tc_named)
+        verb = "gives" if len(tc_named) == 1 else "give"
+        notes.insert(at, f"{named} {verb} no transport role: the protein has no transmembrane segment (P7, card T342).")
 
     # P10 flags: an ML core vote with no rule-based call; a rule-based core CoreFinder labels otherwise.
     if (ml_core or corefinder_core) and not rule_core:
