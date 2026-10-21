@@ -51,7 +51,7 @@ the upstream source before it is coded (board protocol, rule 3). **References:**
    - `raw/<annotator>/`: the upstream tool's own output files, kept unchanged for provenance (the files a row was parsed from),
      for an annotator that runs a tool (`raw/interproscan_ingest/<chunk>/`: one InterProScan run and its SMIPS run per chunk,
      T316; `raw/catalytic_integrity/<chunk>/alignments.sto`: HMMER's `hmmalign` alignments of the chunk's domains, T277,
-     §16; `raw/reference_homology/<chunk>/diamond_<db>.tsv`: DIAMOND's tables of the four reference databases, T270, §17; `raw/eggnog_mapper/<chunk>/emapper.emapper.*`: eggNOG-mapper's annotations, seed orthologs, hits and dropped queries, T271, §18; `raw/dbcan/<chunk>/`: run_dbcan's `overview.tsv`, `dbCAN_hmm_results.tsv`, `dbCANsub_hmm_results.tsv` (and its `dbCANsub_hmm_raw.tsv`) and `diamond.out`, T272, §19; `raw/merops/<chunk>/diamond_merops.tsv`: DIAMOND's table against the MEROPS units, T273, §20). An ingest annotator (T267, T269) copies nothing: its tool-run record (§3.4) names the Step 1 files it read.
+     §16; `raw/reference_homology/<chunk>/diamond_<db>.tsv`: DIAMOND's tables of the four reference databases, T270, §17; `raw/eggnog_mapper/<chunk>/emapper.emapper.*`: eggNOG-mapper's annotations, seed orthologs, hits and dropped queries, T271, §18; `raw/dbcan/<chunk>/`: run_dbcan's `overview.tsv`, `dbCAN_hmm_results.tsv`, `dbCANsub_hmm_results.tsv` (and its `dbCANsub_hmm_raw.tsv`) and `diamond.out`, T272, §19; `raw/merops/<chunk>/diamond_merops.tsv`: DIAMOND's table against the MEROPS units, T273, §20; `raw/tcdb/<chunk>/diamond_tcdb.tsv`: DIAMOND's table against the TCDB proteins, T274, §21). An ingest annotator (T267, T269) copies nothing: its tool-run record (§3.4) names the Step 1 files it read.
    - `interproscan/`: the InterProScan run of the scope's proteins that `interproscan_ingest` assembles from its chunks (decision
      41, T316; §12): InterProScan's own results of the scope's sequence keys (`interproscan.json`, `interproscan.tsv`), the
      proteins sent (`proteins.fasta`) and the record (`<sample>_interproscan_run.json`, data dictionary §0d), rewritten on every
@@ -210,8 +210,8 @@ Gene scope unless marked **BGC**. "Owner" is the only card allowed to emit the t
 | `ec_number` | T271, T286 | orthology_transfer (T271), ml_prediction (T286) | EC number (supporting evidence only, §5) |
 | `cazy_family`, `cazy_subfamily` | T272 | sequence_model_match | run_dbcan |
 | `peptidase_family` | T273 | sequence_similarity | MEROPS 12.5: DIAMOND's best hit to a peptidase or inhibitor unit (§20) |
-| `transporter_tc` | T274, T285 | sequence_similarity (T274), ml_prediction (T285) | TCDB family/subfamily |
-| `transporter_substrate` | T274, T285 | sequence_similarity (T274), ml_prediction (T285) | substrate transfer |
+| `transporter_tc` | T274, T285 | sequence_similarity (T274), ml_prediction (T285) | TCDB family/subfamily: DIAMOND's best hit to a TCDB protein, each TC level at its own thresholds (§21) |
+| `transporter_substrate` | T274, T285 | sequence_similarity (T274), ml_prediction (T285) | substrate transfer: a ChEBI substrate TCDB gives the best hit's system (§21) |
 | `signal_peptide`, `tm_topology` | T275 | ml_prediction | the InterProScan run's SignalP 6 (fast, eukaryotic; the user's licensed copy, installed by `funsuite setup --licensed-package`, decisions 39 and 40, T293), DeepTMHMM2 (InterProScan 6.0.3.0's own image, decision 40) and Phobius (run only when the user's licensed archive is installed, decision 39). TMbed, InterProScan's other topology predictor, is not run (decision 41, card T329: its output was a near subset of DeepTMHMM2's, §14.8) |
 | `subcellular_location` | T275 | ml_prediction | DeepLoc 2.1, Fast model (ESM-1b), run on the BGC genes in Step 2 from the user's licensed copy when it is installed (decision 40, T293; `funsuite deeploc2` runs it alone): one row per localization and per membrane type it called, with the probability, every probability and the sorting signals it called in the qualifiers (§14), `method` `upstream:deeploc@2.1` |
 | `peroxisomal_signal` | T275 | rule_based_inference | PTS1 / PTS2 rules (§9, §14) |
@@ -422,6 +422,7 @@ predictions of one property (a gene role, a product class) are separate votes, n
 | CAZy family, eggNOG-mapper's `CAZy` column (T271: the families eggNOG transfers from the seed ortholog's group) | dbCAN (T272) | dbCAN is the CAZy source: eggNOG-mapper's column is turned into no row (it stays in T271's raw table), so the fact is never counted twice. Measured on NC_007199.1's 177 BGC genes (§19.8): eggNOG-mapper names 7 (gene, family) pairs on 5 genes, 5 of them `cazy_family` rows of `dbcan` (GH3, GH16, GH18, GH55, AA9); its 2 others (CBM1 on the AA9 LPMO AFUA_6G09540, CBM14 on the GH18 chitinase AFUA_6G09780) are families DIAMOND alone (CBM1) or no dbCAN method (CBM14; DIAMOND names CBM18) names, and `dbcan` has 7 families eggNOG names none of (GH75, CBM50, GH128, AA7 twice, GH93, GT32) |
 | Peptidase family, MEROPS (T273: `peptidase_family`, DIAMOND's best hit to a MEROPS unit) | InterProScan's Pfam, PANTHER, CDD and Gene3D peptidase families (T268); eggNOG-mapper's EC 3.4 numbers and GO terms (T271) | independent assignments in different vocabularies (MEROPS family `M19`, Pfam `PF01244`, EC 3.4.13.19): reconciliation (T279) counts agreement as support for one family-level fact, never two, and maps nothing here. Measured on NC_007199.1's 177 BGC genes (§20.8): the 4 MEROPS families with a full-length hit (S10, M03, M20, M19) each have the Pfam peptidase family of the same MEROPS family on the same gene (PF00450, PF01432, PF01546 + PF07687, PF01244), and 3 of them an eggNOG EC 3.4 number; the fifth, S09 on the alpha/beta-hydrolase AFUA_6G09520, has no peptidase domain in any member (its MEROPS hit covers 7.3 % of the protein); InterProScan's only other peptidase-named Pfam match, PF01828 "Peptidase A4 family" (MEROPS G01) at E 0.046 on the ankyrin-repeat protein AFUA_6G09800, has no MEROPS hit even at E 10 |
 | S8 and S9 catalytic triads | T277 `subtilase_triad` (PF00082) and `prolyl_oligopeptidase_triad` (PF00326) | MEROPS gives the family (E3), T277 the catalytic site: a MEROPS family whose domain T277 labels `competent` is E2 (§5), reconciliation's to decide (T279); T273 checks no residue. No BGC protein of NC_007199.1 has PF00082 or PF00326, so the two never met there; on the whole Af293 proteome MEROPS names 5 S08 and 47 S09 proteins (§20.8), one of them the kexin AFUA_4G12970 (KEX2-type, the RiPP maturation peptidase the card names) |
+| Transporter class, TCDB (T274: `transporter_tc` / `transporter_substrate`, DIAMOND's best hit to a TCDB protein) | DeepTMHMM2's transmembrane helices (T275, `tm_topology`), eggNOG-mapper's `KEGG_TC` column (T271) and InterProScan's transporter families (T268: Pfam's `PF07690` MFS_1, `PF00083` Sugar_tr, `PF00005` / `PF00664` ABC, ...) | independent facts in different vocabularies: reconciliation (T279) counts agreement as support for one transporter fact, never two, and P7 compares the TC family with the TM count and the ABC domain order. eggNOG-mapper's `KEGG_TC` column is turned into no row (T271): a TC number is TCDB's alone. Measured on NC_007199.1's 177 BGC genes (§21.8): `KEGG_TC` is `-` for all 172 genes eggNOG-mapper annotated; the 13 TCDB family rows on proteins with DeepTMHMM2 helices (6 to 14) each sit on the transporter's own Pfam family or domains (`PF07690` or `PF00083` on the six MFS, `PF00005` + `PF00664` on the ABC-B, `PF13520` on the APC permease, `PF02535` on the ZIP, `PF00230` on the MIP, the P-type ATPase's five domains, `PF04479` RTA1 on the LTE, `PF20684` fungal rhodopsin on the 7DCP), and the other 6 are on proteins with no helix and no transporter domain (two SDR oxidoreductases in `1.A.115` Ayr1, a GRASP in `9.A.48`, a P450 in `2.A.57` through a fusion entry, an FKBP in `8.A.11`, a 4-coumarate-CoA ligase in `4.C.1`): P7's case, card T342. Two proteins with a transporter domain have no row: the best hit misses the family's query coverage (the CDF AFUA_6G00440, 6 helices, `2.A.4` at 38.7 % over 55.3 % of it; the ABC-F ATPase AFUA_6G03580, `PF00005` and no helix, `3.A.1.121` at 27.8 % over 47.8 %) |
 | A-domain substrate, antiSMASH NRPS predictions (T267) | Step 3's `predictor_calls` (antiSMASH, Stachelhaus-NN, MASPR, PARAS) | Step 2 records antiSMASH's call as E4 evidence and runs no predictor; Step 3's calls stay Step 3's |
 
 ## 8. Tool list
@@ -447,7 +448,7 @@ report). Each annotator is wired on the three paths (CLI, Snakemake adapter +
 | `eggnog_mapper` | T271 | orthology, KEGG, COG, GO and EC with the latest eggNOG-mapper and eggNOG database (decision 33): eggNOG-mapper 3.0.0-beta6 with the eggNOG 7 data on the BGC proteins (§18; setup tool `eggnog`) |
 | `dbcan` | T272 | CAZymes with run_dbcan 5.2.9 and its pinned dbCAN databases (`db_v5-2-9_5-5-2026`) on the BGC proteins: a CAZy family when at least two of its three methods (CAZy DIAMOND, dbCAN HMM, dbCAN-sub HMM) name it, the dbCAN-sub subfamilies of such a family with their substrates (§19; setup tool `dbcan`) |
 | `merops` | T273 | peptidase families with DIAMOND against the peptidase and inhibitor units of MEROPS 12.5 (`meropsscan.lib`) on the BGC proteins: one family per protein from its best hit, with its clan, catalytic type, inhibitor flag and second-best target (§20; setup tool `merops`) |
-| `tcdb` | T274 | transporters with TCDB |
+| `tcdb` | T274 | transporter classes with DIAMOND against the TCDB proteins as pinned on 2026-10-21 (TCDB has no numbered release) on the BGC proteins: from each protein's best hit, its TC family (identity >= 0.25, query coverage >= 0.60), subfamily (identity >= 0.40, both coverages >= 0.70) and system's substrates (identity >= 0.60, both coverages >= 0.80), the class, subclass and family names from TCDB's own tables (§21; setup tool `tcdb`) |
 | `localization` | T275 | signal peptide and topology from the InterProScan run (SignalP 6 fast, DeepTMHMM2, Phobius), plus PTS1/PTS2 rules, plus DeepLoc 2.1 (Fast) when the user's licensed copy is installed |
 | `transcription_factors` | T276 | TF calls from the PI's domain list |
 | `catalytic_integrity` | T277 | catalytic-site and integrity checks on HMM alignments: 12 cited residue rules on `hmmalign` alignments of the Pfam domains of `interproscan_ingest`'s run, one integrity label per domain (§16; setup tool `catalytic_integrity`: the rules' Pfam models from the InterProScan install) |
@@ -503,7 +504,7 @@ also adds the tool to `docs/third_party_licenses.md` and `NOTICE`. Tools already
 | eggNOG-mapper v3 with eggNOG 7 | T271 | primary (eukaryotic orthology; `--tax_scope auto` caps a fungal seed's transfer at Eukaryota, curated-only donors); the pinned tag is `v3.0.0-beta6` (2026-08-13, the newest on 2026-10-20), a beta by name; v2.1.15 is the newest 2.x tag (decision 33's risks apply, §18) | eggNOG-mapper AGPL-3.0 (verified: `LICENSE.txt` of the tag and the GitHub API; its `setup.cfg` says GPLv3 and a string of its `common.py` GPL v2, §18.8); eggNOG 7 data: **no licence stated** anywhere upstream (checked by T271 on 2026-10-20: eggnogdb.org, the data server, the eggNOG 7 paper's data-availability statement; the eggNOG 5 data were CC BY-NC 4.0), downloaded at setup, never redistributed, flagged for the AGPL review (decision 13) |
 | run_dbcan and its databases | T272 | secondary: taxon-agnostic CAZy models (E3, §5); AA1/AA3/AA7 overlap SM oxidoreductases (P8, the `sm_overlap` qualifier). The newest release is v5.2.9 (2026-05-27), with its pinned database release `db_v5-2-9_5-5-2026` (dbCAN HMMdb V14, dbCAN-sub 2025, the CAZy DIAMOND database of 4,098,879 sequences, §19) | run_dbcan GPL-3.0 (verified: `LICENSE` of the tag, GitHub API `gpl-3.0`, its `pyproject.toml` classifier; its Docker image's `about.license` label says MIT, a label, not the licence). The dbCAN databases: **no licence stated** (verified by T272 on 2026-10-21: the dbCAN site's footer "Copyright 2012-now © YIN LAB, UNL. All rights reserved.", the dbCAN3 paper's data availability "All the data are free available online at https://bcb.unl.edu/dbCAN2/", the S3 release, the repository); they are built from CAZy, which states no licence either (cazy.org: "© Copyright 1998-2026" AFMB, CNRS, Aix-Marseille Université, INRAE, and a citation request on its "Citing CAZy" page). Nothing forbids downloading and using them, which run_dbcan's own `database` command exists to do; nothing grants redistribution: downloaded at setup by upstream's command, never redistributed, flagged for decision 13's review; card T338 asks the user to confirm (§19.7) |
 | MEROPS 12.5 (`meropsscan.lib`, `family.sql`) | T273 | secondary (all organisms: the units of the family type examples and holotypes); a family without a verified site is E3, with T277 integrity `competent` E2 (§5); active sites belong to T277 (§20) | GNU Library General Public License, no version stated (verified by T273 on 2026-10-21: the MEROPS *Availability* page, linked as its "Terms of use": "The MEROPS database is is [sic] provided under the terms of the GNU Library General Public License and the complete content of the database is referred to as the 'Library'"; EMBL-EBI's terms of use add no restriction and expect attribution; the files carry no header of their own). It permits downloading, using and redistributing the data under its terms: downloaded at setup, the test fixture holds 37 units and 13 family statements with the notice (§20.7), flagged for decision 13's review |
-| TCDB | T274 | secondary: family and subfamily E3; substrate transfer E4 (pack thresholds: family identity ≥ 0.25 and query coverage ≥ 0.60; subfamily identity ≥ 0.40 and both coverages ≥ 0.70; substrate identity ≥ 0.60 and both coverages ≥ 0.80; calibrated by T282) | the tcdb.org home page puts its website text under CC BY-SA 3.0 Unported; the licence of the downloadable sequences and TC assignments is *unverified*, T274 |
+| TCDB (as served on 2026-10-21: the FASTA of every protein, the family, substrate and TC-System tables) | T274 | secondary: family and subfamily E3 (with T277 integrity `competent`, E2: reconciliation's); substrate transfer E4 (pack thresholds: family identity ≥ 0.25 and query coverage ≥ 0.60; subfamily identity ≥ 0.40 and both coverages ≥ 0.70; substrate identity ≥ 0.60 and both coverages ≥ 0.80; calibrated by T282). TCDB holds transport systems of every kingdom and, in classes 4, 8 and 9 and a few families of class 1, enzymes and accessory proteins it counts as transport-related (§21.8) | the one licence tcdb.org states, in the footer of every page: "The text of this website is available for modification and reuse under the terms of the Creative Commons Attribution-Sharealike 3.0 Unported License and the GNU Free Documentation License" (verified by T274 on 2026-10-21: the home, download, FAQ, About and help pages); the downloads carry no header of their own, and the TCDB 2021 update (Nucleic Acids Res. 49:D461, CC BY 4.0) calls TCDB "a freely accessible reference resource". Nothing forbids downloading and using the files, and read as the site's terms CC BY-SA 3.0 lets them be reused with attribution under the same licence: downloaded at setup, the test fixture holds 91 records and 149 table and page lines with the attribution (§21.7), flagged for decision 13's review |
 | PTS1 / PTS2 rules | T275 | `funsuite-heuristic:pts1` / `pts2`, E4. PTS1 = C-terminal `[SAC][KRH][LM]$`; PTS2 = `[RK][LVI].{5}[HQ][LAF]` wholly within the first 30 residues. **Read by T275 (2026-10-20), the patterns are not letter for letter the papers'**: Gould et al. 1989 (J. Cell Biol. 108:1657–1664, PMID 2654139, doi:10.1083/jcb.108.5.1657; the scanned paper, PMC2115556) state the PTS1 consensus Ser/Ala/Cys, Lys/His/Arg, **Leu** (Met was not tested; Ile, Val, Ser, Glu, Lys and Phe at the last position abolished import), so Met is the rule's extension, whose source T275 did not find; Swinkels et al. 1991 (EMBO J. 10:3255–3262, PMID 1680677, doi:10.1002/j.1460-2075.1991.tb04889.x) found the amino-terminal signal of rat thiolase (its full text was not reachable here, only its abstract), the canonical PTS2 consensus (R/K)(L/V/I)X5(H/Q)(L/A) is Glover et al. 1994 (J. Biol. Chem. 269:7558–7563) as Kunze et al. 2011 (J. Biol. Chem. 286:45048–45062, PMID 22057399) cite it, Phe at the last position comes from Petriv et al. 2004's wider consensus (J. Mol. Biol. 341:119–134, PMID 15312767), and the motif `[RK]-[LVI]-x5-[HQ][LAF]` itself is the genome screen of Kechasov et al. 2020 (Front. Cell Dev. Biol. 8:593922, PMID 33330478). Every row says whether its motif is also the classical consensus (`classical_consensus`); card T330 asks whether to keep the two extensions | FunSuite (AGPL-3.0) |
 | PI's TF domain list (Shelest 2017, Front. Genet. 8:53, PMID 28523015, 80 InterPro entries; MycoCosm, 109 Pfam families; 189 accessions: 86 `dbd`, 55 `coregulator`, 48 `conditional`) | T276 | primary for `dbd` (E3); `coregulator` / `conditional` capped (E4, P12); a `bacterial_type` DBD hit inside a BGC is flagged for HGT or contamination review (§15) | project data from the PI (the workbook, kept in `resources/tf/`); Shelest 2017 is CC BY (verified by T276: Europe PMC's licence of PMC5415576 and the article's statement; 79 of the 80 InterPro entries are its Table 1, IPR012340 is not and its source is not verified, `docs/tf_list_validation.md`); the MycoCosm names are Pfam's own descriptions (Pfam CC0); the MycoCosm page itself was not reached (login) |
 | Known regulators (UniProtKB/Swiss-Prot entries of the pack's 13 seed names, pinned by entry version and sequence key) | T276 | sequence similarity (DIAMOND): `tf_known_ortholog` E3, never E2 (P12) | UniProtKB CC BY 4.0 (verified: the `LICENSE` of the UniProt FTP site); only accessions, versions and sequence keys are committed, `funsuite setup --tools tf_known_regulators` downloads the sequences |
@@ -1796,3 +1797,151 @@ catalytic-integrity annotator's (T277, §16).
    metallo 84, cysteine 60, threonine 19, aspartic 9, glutamic 3, mixed 1, and 7 inhibitor units (among them the
    *Aspergillus* elastase inhibitor AFUA_3G14940, I78, at 100 %); S08 5 (the kexin AFUA_4G12970 among them, KEX2-type,
    S08.070 at 56.6 %), S09 47, S10 11; 33 rows cover less than half of their unit.
+
+## 21. The TCDB annotator (`tcdb`, T274)
+
+The annotator `tcdb` (`src/funsuite_bgc_np/bgc_annotate/tcdb.py`) is a default one (decision 38): it names the transporter
+class of every protein of the consolidated BGCs (§1; decision 41's scope) that DIAMOND finds in TCDB, the Transporter
+Classification Database (https://www.tcdb.org/, the Saier Lab, UCSD). It writes evidence, never a role or a level (§3.3);
+a transporter's consistency with its topology is reconciliation's (P7, T279).
+
+1. **The snapshot** (read on 2026-10-21 from tcdb.org and its download page, `download.php`). TCDB has **no numbered
+   release**: the download page serves the database as it is ("The links below run scripts that extract the most recent
+   information available in TCDB, so you will get the most up-to-date data every time you follow the links"). Four of its
+   downloads are pinned by size and sha256 with the date they were downloaded, **2026-10-21**, which every run records as
+   the database's version (`version_source` `pinned`, §3.4). Measured the same day: the static FASTA `/public/tcdb` has
+   `Last-Modified` 2025-08-04 and 24,281 records, while the home page counted 24,776 proteins and 2,294 families; the three
+   tables are written by scripts at each request (no `Last-Modified`), and the substrate script writes its lines in another
+   order at each request (two downloads minutes apart: the same lines, two sha256). In the Internet Archive the family table
+   (`families.py`) has 20 different digests in 23 captures from 2020-10-29 to 2025-11-08 (two captures six days apart, 2023-06-02 and 2023-06-08, already differ), so TCDB changes what FunSuite
+   reads every few weeks to months: when it does, setup fails saying so (card T341 asks how the pins are to be renewed).
+2. **The files and the build** (setup tool `tcdb`, `tcdb_db.bootstrap_tcdb`, `FUNSUITE_TCDB_DIR`, default
+   `third_party/tcdb`; DIAMOND from `funsuite-mibig-blast`, as `reference_homology`'s and `merops`'s):
+
+   | Download (`https://www.tcdb.org/...`) | Pinned digest of | Bytes | sha256 (first 12) | What |
+   |---|---|---|---|---|
+   | `public/tcdb` | the file | 13,590,695 | `b0c74f910da3` | "All proteins in TCDB (FASTA format)": every protein with its accession and TC number |
+   | `cgi-bin/projectv/public/families.py` | its lines, sorted | 141,797 | `a71dbda0d09a` | "Tab-delimited table with TC family definitions": `<family>\t<name>`, 2,294 families |
+   | `cgi-bin/substrates/getSubstrates.py` | its lines, sorted | 449,693 | `b74c28138172` | "Tab-delimited table mapping TC systems to their substrates and ChEBI IDs": `<system>\tCHEBI:<n>;<name>\|...`, 9,224 systems |
+   | `browse.php` (the TC-System page) | the class and subclass names read from it, `<id>\t<name>` lines sorted | 2,862 | `91591fd93b48` | the names of the 8 classes and 56 subclasses, which no table of the download page gives (the page also lists every family, which `families.py` pins already) |
+
+   A FASTA header reads `>gnl|TC-DB|P0A334|1.A.1.1.1 Voltage-gated potassium channel OS=Streptomyces lividans ...`:
+   accession, TC number of the system, description (the organism read from UniProt's `OS=` field or NCBI's trailing
+   `[organism]`; an old Swiss-Prot "NAME - Organism." keeps its whole text and no organism). A TC number `V.W.X.Y.Z` reads,
+   in the TC-System page's own words, V the transporter class, W the subclass, X the family ("sometimes actually a
+   superfamily"), Y the subfamily and Z the substrate or range of substrates transported: so `2.A.1.2.1` is class `2`,
+   subclass `2.A`, family `2.A.1` and subfamily `2.A.1.2`, and each name comes from TCDB's own table (the class and
+   subclass from the TC-System page, the family from `families.py`); TCDB's tables name no subfamily, so none is named.
+   What the pinned files hold that is not as the format says, each kept as TCDB wrote it and recorded in the manifest: 19
+   headers with a space after the accession and 2 with a tab before the description (`>gnl|TC-DB|P00387 |5.B.1.2.11`),
+   two records written twice with the same sequence (`3.A.1.157.1|OLS27678` and `|OLS27679`: kept once), one TC number of
+   six components (`1.A.1.9.2.3`), six families with proteins and no row in the family table (`1.B.162` to `1.B.167`:
+   `family_in_table` false, no name), one substrate line whose id is no TC number (`1.A.165.1..1`: kept as written, it joins
+   no protein) and one whose id has a space after it (`2.A.89.1.13 `), one subclass name that reads `wertwret` (`1.T`) and
+   one substrate line naming a ChEBI id twice (kept once). A header in another layout, or a record named twice with two
+   sequences, fails the build. The build writes `tcdb.faa` (the 24,279 proteins named `<TC number>|<accession>`, since an
+   accession can stand in several systems: 119 do; normalized as §1.5), `tcdb.refs.tsv` (`<id>\t<json>`, the keys of
+   `tcdb_db.METADATA_KEYS`: accession, TC number, class, subclass, family and subfamily with their names, description,
+   name, organism, the system's substrates, length) and `tcdb.dmnd` (`diamond makedb`), the benchmark copy
+   `tcdb_benchmark.faa` / `.dmnd` and `benchmark_excluded.tsv` (item 6), then `manifest.json` (the builder version,
+   DIAMOND's version, the pins with what was downloaded, parse counts, the proteins per class, the sha256 of the FASTA and
+   the metadata, every file's size); everything lands only once all of it is built, and the downloads are deleted. The
+   pre-flight (`tcdb`, the annotator's `required_tools`) verifies DIAMOND and that the manifest names this builder, this
+   snapshot and these pins, that every file has the recorded size and that the benchmark copy was built from the package's
+   leakage list; nothing runs.
+3. **The search** (`TOOL_DEFAULTS["tcdb"]`, a `FIXED_SECTIONS` constant): the card's `diamond blastp --more-sensitive
+   --evalue 1e-5 --max-target-seqs 10 --max-hsps 1 --outfmt 6 qseqid sseqid pident length qlen slen qstart qend sstart send
+   evalue bitscore qcovhsp scovhsp --threads <CPUs>` on chunks of 500 proteins named by sequence key, each chunk with every
+   CPU, under the step's time limit; DIAMOND's table is kept in `raw/tcdb/<chunk>/diamond_tcdb.tsv`. No coverage filter in
+   the search: each TC level has its own.
+4. **Rows** (`method` `upstream:diamond@<version>`, `tool` `DIAMOND`, `db_name` `TCDB`, `db_version` the snapshot date,
+   evidence class `sequence_similarity`). A protein's **best hit** (highest bit score, then lowest E-value, then TCDB id)
+   transfers what its identity and coverages reach (`TOOL_DEFAULTS["bgc_annotate"]`, the annotation pack's card A06,
+   calibrated by T282), each level needing the ones before it: the **family** (`transporter_tc`, `feature_id` `2.A.1`,
+   `feature_label` the family and its name) at identity >= 0.25 with query coverage >= 0.60; the **subfamily**
+   (`transporter_tc`, `feature_id` `2.A.1.2`, labelled "2.A.1.2, a subfamily of 2.A.1 <name>") at identity >= 0.40 with
+   query and target coverage >= 0.70, both level hint **E3** (§5: a TCDB family or subfamily without a verified site; E2
+   is reconciliation's, with T277 `competent`); and the **substrates** of the hit's system, one `transporter_substrate` row
+   per ChEBI id TCDB gives it (`feature_id` `CHEBI:15377`, `feature_label` TCDB's name), at identity >= 0.60 with both
+   coverages >= 0.80, level hint **E4**: TCDB's substrates rarely name a fungal metabolite (drugs, sugars, ions, water).
+   Each row carries the best hit's identity, coverages (DIAMOND's `qcovhsp` and `scovhsp`/100), E-value, bit score and
+   positions. Qualifiers: `database`, `snapshot_date`, the hit's metadata (`ref_id`, `accession`, `tc_id` the hit's
+   system, `tc_class` and `tc_class_name`, `tc_subclass` and `tc_subclass_name`, `tc_family` and `tc_family_name`,
+   `family_in_table`, `tc_subfamily`, `description`, `name`, `organism`, `length`), `hit_system_substrates` (the
+   substrates TCDB gives that system, named apart from a transfer), `tc_number_rule`, `tc_level`, `levels_reached`,
+   `thresholds`, `level_rule`, `rank`, `best_hit_rule`, `s_start`, `s_end`, `q_length`, `s_length`, `alignment_length`,
+   `targets`, `families_hit` and `other_family_hit` (every family among DIAMOND's targets), `second_best` (the next target:
+   its id, accession, TC number, family, subfamily, name, organism, bit score, E-value, identity, coverages,
+   `same_family`, `same_subfamily`; `null` with one target), and on a substrate row `transferred_from`. A protein whose best
+   hit misses the family's thresholds gets no row (§3.3 rule 4), even when another target would reach them: one hit
+   decides, as for MEROPS (§20).
+5. **Coverage and wiring.** `metadata.annotator_summaries.tcdb`: the genes in scope and with a row, the genes per class,
+   subclass, family (with `family_names`) and subfamily, the genes with a substrate row and per substrate, the genes
+   whose targets name another family, the level hints, the thresholds, the rows per feature type, and `diamond`
+   (version, options, snapshot date, `benchmark`, proteins searched now and from the cache, hits now, proteins with hits and
+   with hits below the family's thresholds now, wall time). One tool run, `DIAMOND`, with the database `TCDB` (version the
+   snapshot date, `pinned`, the sha256 of the pinned FASTA). The cache key holds DIAMOND's version, the options, the
+   snapshot date and every pin, the sha256 of the FASTA and metadata built, the thresholds, `benchmark`, the builder
+   version and this module's rows version; a re-run with nothing changed runs no DIAMOND and writes the same bytes. No BGC
+   Mining tool and no other annotator's run is read, so every Snakemake run, CLI run and web job has it; `tcdb` is
+   pre-flighted before BGC Mining in a web job, whose `metadata.parameters.bgc_annotate.tcdb` records the snapshot date,
+   the FASTA's URL and sha256 and the options (the thresholds are the `tcdb_*` entries of `thresholds`). The standalone
+   `funsuite tcdb` (Snakemake adapter `tcdb`, `timeouts.tcdb`) searches a sample's BGC proteins, writing `<sample>/tcdb/`
+   (`tcdb.tsv`: one line per protein with a TC family, its locus tags and BGCs, class, subclass, family and their names, the
+   subfamily when reached, the hit's system, the levels reached, the substrates transferred, the hit, identity, coverages,
+   E-value, bit score, positions, the second-best system and the families hit; `tcdb.json`; DIAMOND's table in `raw/`), or
+   the proteins of `--fasta` into `--output`; `--benchmark` searches the benchmark copy.
+6. **Benchmark mode** (§5 rule 5; T282 drives it: `Tcdb.benchmark`, `funsuite tcdb --benchmark`, the adapter's
+   `config["benchmark"]`; the step itself never sets it). The benchmark copy leaves out the TCDB proteins the gold set's
+   leakage list names (`resources/refhits/leakage.tsv`, T270's, read through `refhits_db`: the same sequence key, or one of
+   its accessions among the protein's) and the proteins DIAMOND aligns to one of them at >= 95 % identity (a search of
+   TCDB with the search's options and every target, `--max-target-seqs 0`), each named in `benchmark_excluded.tsv`, as
+   `reference_homology`'s databases do (§17). Measured on the pinned snapshot: none of the 167 leakage proteins is a TCDB
+   protein, by sequence key or accession, so the benchmark copy holds all 24,279 (the manifest names the 167 as
+   `leakage_not_found`); searched against TCDB with the same options, the 166 distinct leakage sequences (read from T270's
+   reference databases) give 1,588 hits from 57 of them and none at 95 % identity or more (the closest, 69.1 %, a tubulin
+   of `8.A.173.1.2`), so no neighbour would be left out either.
+7. **Licence.** tcdb.org states one licence, in the footer of every page (the home, download, FAQ, About and help pages,
+   read 2026-10-21): "The text of this website is available for modification and reuse under the terms of the Creative
+   Commons Attribution-Sharealike 3.0 Unported License and the GNU Free Documentation License". The downloads carry no
+   header of their own, and the TCDB 2021 update (Nucleic Acids Res. 49:D461, an open-access article under CC BY 4.0) calls
+   TCDB "a freely accessible reference resource" and gives tcdb.org as its data availability. Nothing forbids downloading
+   and using the files (the download page exists for it), and read as the site's terms, CC BY-SA 3.0 lets them be reused and
+   shared with attribution under the same licence: setup downloads them, and the test fixture (`tests/fixtures/annotation/
+   tcdb/`) holds 91 records of the FASTA, 12 family lines, 71 substrate lines and 66 lines of the TC-System page, unchanged,
+   with the attribution in its README and `NOTICE`. Whether the footer covers the data as well as the text is TCDB's to say:
+   flagged for decision 13's review. Cite Saier et al. 2021 (Nucleic Acids Res. 49:D461-D467, doi:10.1093/nar/gkaa1004),
+   the first reference of the TCDB home page.
+8. **Measured** (2026-10-21, this host: Apple M5, 10 CPUs, DIAMOND 2.2.8). *Setup*: the four downloads (14.9 MB; 17 s of
+   the 23 s are the substrate script's answer) parsed and built in 23 s at 141 MB: 24,279 proteins of 19,217 systems and
+   1,548 families (class 1 7,109, 2 4,844, 3 5,168, 4 477, 5 266, 8 2,187, 9 4,228), 8,805 systems with substrates; 58 MB
+   installed (the benchmark copy is half of it). *Run*, on Af293 chromosome 6 (`NC_007199.1`, T273's tree, 9 BGCs, 177
+   proteins, one chunk): 1.7 s for `funsuite bgc-annotate --annotators tcdb` (DIAMOND alone on the 177 proteins 1.0 s, 130
+   MB), with the network and writes into the database denied (`sandbox-exec`); 251 hits on 41 genes, **26 rows on 19 genes**
+   (25 `transporter_tc`, 1 `transporter_substrate`); 22 genes with hits below the family's thresholds. Families: MFS
+   `2.A.1` on six genes, among them the gliotoxin cluster's efflux pump GliA (AFUA_6G09710), the one MFS that reaches a
+   subfamily, `2.A.1.3` (DHA2), at 47.2 % (best hit an *Alternaria alternata* MFS, `2.A.1.3.79`); ABC `3.A.1` with
+   subfamily `3.A.1.201` (ABC-B, MDR) on AFUA_6G03470 at 43.9 % to *A. fumigatus* Mdr1; the P-type ATPase `3.A.3` with
+   `3.A.3.2` (55.2 %), the aquaporin `1.A.8` with `1.A.8.9` and its system's water (77.5 %: the only substrate row), the
+   APC permease `2.A.3`, the ZIP `2.A.5`, the RTA1-like LTE `9.A.26` with `9.A.26.1`, the fungal-rhodopsin 7DCP
+   `9.B.313`; and, on six proteins with no transmembrane helix (§7): `1.A.115` (the pore-forming Ayr1 reductase family) on
+   two SDR oxidoreductases, `9.A.48` on a GRASP, `8.A.11` with `8.A.11.1` on an FKBP, `4.C.1` (acyl-CoA ligases) on a
+   4-coumarate-CoA ligase, and `2.A.57` on a P450 (AFUA_6G09760) whose best hit, `2.A.57.3.3|OXN28687` (746 residues), is
+   a TCDB entry that carries a P450 region (query coverage 0.935, target 0.568): what the card's thresholds let through, for
+   P7 and T282 (card T342). The eleven default annotators (the others from their caches) took 5.5 s and left the other
+   twelve evidence tables and the two TF tables byte-identical to T273's. *Determinism*: the evidence table and DIAMOND's
+   table were byte-identical at 10, 2 and 1 CPUs (1.7, 3.3 and 5.7 s), DIAMOND run alone wrote the same lines, and
+   `funsuite tcdb` the same table; a cached re-run took 0.5 s and wrote the same bytes. *The whole Af293 proteome* (9,823
+   proteins, `funsuite tcdb --fasta`): 1,543 proteins with a TC family, 563 with a subfamily and 127 with substrates in 3.1
+   s at 10 CPUs (DIAMOND alone 2.4 s, 198 MB; identical at 2 CPUs, 8.3 s); classes 2: 563, 3: 289, 1: 241, 9: 211, 8: 186,
+   4: 38, 5: 15; MFS `2.A.1` 281 (DHA1 `2.A.1.2` 19, DHA2 `2.A.1.3` 10 at the subfamily's thresholds, of 62 and 26 whose
+   best hit is in them), ABC `3.A.1` 55 (ABC-G/PDR `3.A.1.205` 12, ABC-B `3.A.1.201` 5, ABC-C `3.A.1.208` 3, of 13, 11
+   and 12); among the substrate rows the azoles of *A. fumigatus*'s PDR transporters (`3.A.1.205.32`, *Trichophyton* MDR3:
+   itraconazole, voriconazole) and the drugs of AtrB (`3.A.1.205.7`); Mdr1 (AFUA_5G06070) and AtrF (AFUA_6G04360) are
+   *A. fumigatus* proteins of TCDB (99.9 and 100 %). FUM19 of the fumonisin cluster of *Gibberella moniliformis* (`3.A.1.208.40`) is
+   the best hit of AFUA_5G00340 at 41.1 %, an ABC-C subfamily without its substrates.
+9. **Not done.** TCDB's other downloads are not read: the superfamily table (`listSuperfamilies.py`, whose superfamily of
+   `3.A.1.1.1` reads "ArsA ATPase (ArsA) Superfamily"), the accession, RefSeq, GO, PDB and Pfam mappings, and `tcDoms`
+   (precomputed domains). The TC system itself (`2.A.1.2.1`, the transporter) gives no row: the card names the family, the
+   subfamily and the substrates. Which TC families are not transporters (enzymes and accessory proteins TCDB counts as
+   transport-related) is reconciliation's to weigh with the topology (P7), card T342.

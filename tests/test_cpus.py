@@ -171,6 +171,7 @@ CPU_COMMANDS = {
     "eggnog": "cpus",
     "cazy": "cpus",
     "merops": "cpus",
+    "tcdb": "cpus",
 }
 
 
@@ -415,6 +416,7 @@ class TestAdaptersAndStrategies:
         "eggnog": ({}, "--cpus"),
         "cazy": ({}, "--cpus"),
         "merops": ({}, "--cpus"),
+        "tcdb": ({}, "--cpus"),
     }
     #: No CPU-bound program: FunBGCeX (-w 1, one genome per process, T74) and the REST clients.
     NO_CPUS = ("funbgcex", "npclassifier", "classyfire", "deeppk")

@@ -57,6 +57,8 @@ from ..eggnog import DATA_RELEASE as EGGNOG_DATA_RELEASE
 from ..eggnog import EGGNOG_DB_VERSION, EMAPPER_COMMIT, EMAPPER_VERSION
 from ..merops_db import LIBRARY as MEROPS_LIBRARY
 from ..merops_db import RELEASE as MEROPS_RELEASE
+from ..tcdb_db import FASTA as TCDB_FASTA
+from ..tcdb_db import SNAPSHOT_DATE as TCDB_SNAPSHOT_DATE
 from ..defaults import TOOL_DEFAULTS, resolve_cpus, thread_environment
 from ..interproscan import (
     INTERPRO_DATA_VERSION,
@@ -1090,7 +1092,7 @@ def bgc_annotate_command(
     annotators the specification runs by default whose BGC Mining input the job has (decision 21: the web job chooses
     none; T267: ``antismash_harvest`` only when antiSMASH is among the job's BGC Mining tools; ``interproscan_ingest``
     (T268, T316: InterProScan and SMIPS on the BGC proteins), ``context_ingest`` (T269), ``reference_homology`` (T270),
-    ``eggnog_mapper`` (T271), ``dbcan`` (T272), ``merops`` (T273), ``localization`` (T275), ``transcription_factors`` (T276) and ``catalytic_integrity`` (T277) always, ``annotators_for_bgc_mining``). It runs on the BGC Mining report this job wrote, writing the output-contract path the
+    ``eggnog_mapper`` (T271), ``dbcan`` (T272), ``merops`` (T273), ``tcdb`` (T274), ``localization`` (T275), ``transcription_factors`` (T276) and ``catalytic_integrity`` (T277) always, ``annotators_for_bgc_mining``). It runs on the BGC Mining report this job wrote, writing the output-contract path the
     Snakemake rule declares (``bgc_annotate/bgc_annotate.json``). Its own run logs go under ``log_dir``. ``--cpus`` is the
     job's whole allocation (``None``: every available CPU, T100), as Chemical Structure's beside it (decision 39,
     ``docs/pipeline_five_steps.md`` §7 Q4). No ``--timeout-min``: the command bounds its annotators by
@@ -1212,13 +1214,13 @@ def job_parameters(
     bgc_annotate: dict[str, Any] = {
         # The annotators `funsuite bgc-annotate` runs: the built ones the specification runs by default whose BGC Mining
         # input this job has (T267: antismash_harvest when antiSMASH is among its tools; interproscan_ingest, T268 and
-        # T316, context_ingest, T269, reference_homology, T270, eggnog_mapper, T271, dbcan, T272, merops, T273, localization, T275, with DeepLoc 2.1 when the user's
+        # T316, context_ingest, T269, reference_homology, T270, eggnog_mapper, T271, dbcan, T272, merops, T273, tcdb, T274, localization, T275, with DeepLoc 2.1 when the user's
         # licensed copy is installed, transcription_factors, T276, and catalytic_integrity, T277, always). An annotator
         # card adds its own thresholds.
         "annotators": annotators,
         # The annotators' thresholds (constants of the code until T282 calibrates them, spec §5 rule 4), copied from the
         # table: T276's known-ortholog identity and coverage, T277's integrity coverage of the model's extent, T270's
-        # ref_hit level-hint identities and coverage.
+        # ref_hit level-hint identities and coverage, T274's identity and coverages of each TC level.
         "thresholds": defaults("bgc_annotate"),
         # It runs at the same time as Chemical Structure, and each of the two gets the job's whole allocation, not a
         # share of it (decision 39, docs/pipeline_five_steps.md §7 Q4).
@@ -1268,6 +1270,16 @@ def job_parameters(
             "library": MEROPS_LIBRARY.name,
             "library_sha256": MEROPS_LIBRARY.sha256,
             "options": defaults("merops"),
+        }
+    if "tcdb" in annotators:
+        # TCDB (T274): the date of the pinned snapshot (TCDB has no release), the pinned FASTA and the DIAMOND options of
+        # every search (a constant of the code, copied from the table); the identity and coverage each TC level needs are
+        # the `tcdb_*` entries of `thresholds` above.
+        bgc_annotate["tcdb"] = {
+            "snapshot_date": TCDB_SNAPSHOT_DATE,
+            "fasta": TCDB_FASTA.url,
+            "fasta_sha256": TCDB_FASTA.sha256,
+            "options": defaults("tcdb"),
         }
 
     esm_mb = esm_working_set_limit() // 1_000_000

@@ -27,6 +27,7 @@ from .paras import ParasAdapter
 from .refhits import RefHitsAdapter
 from .smips import SmipsAdapter
 from .starfish import StarfishAdapter
+from .tcdb import TcdbAdapter
 
 __all__ = [
     "ToolAdapter",
@@ -54,5 +55,6 @@ __all__ = [
     "ParasAdapter",
     "RefHitsAdapter",
     "StarfishAdapter",
+    "TcdbAdapter",
 ]
 

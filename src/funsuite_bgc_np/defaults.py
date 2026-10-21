@@ -72,7 +72,12 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
     # whose alignment spans less of its Pfam model than `integrity_min_model_coverage` is `truncated_model` (the
     # annotation pack's 70 %). The characterized-reference annotator (T270, `ref_hit`, spec §5): a hit to an experimental
     # reference at `ref_hit_e1_min_identity` with query and target coverage >= `ref_hit_e1_min_coverage` is an E1
-    # candidate, another hit at `ref_hit_e3_min_identity` is E3, one below it E4 (the annotation pack's card A03).
+    # candidate, another hit at `ref_hit_e3_min_identity` is E3, one below it E4 (the annotation pack's card A03). The
+    # TCDB annotator (T274, `transporter_tc` / `transporter_substrate`, spec §21): DIAMOND's best hit to a TCDB protein
+    # transfers its TC family at `tcdb_family_min_identity` with query coverage >= `tcdb_family_min_q_coverage`, its
+    # subfamily at `tcdb_subfamily_min_identity` with query and target coverage >= `tcdb_subfamily_min_coverage`, and its
+    # system's substrates at `tcdb_substrate_min_identity` with both coverages >= `tcdb_substrate_min_coverage` (the
+    # annotation pack's card A06).
     "bgc_annotate": {
         "tf_known_ortholog_min_identity": 0.40,
         "tf_known_ortholog_min_coverage": 0.60,
@@ -80,6 +85,12 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
         "ref_hit_e1_min_identity": 0.50,
         "ref_hit_e1_min_coverage": 0.80,
         "ref_hit_e3_min_identity": 0.30,
+        "tcdb_family_min_identity": 0.25,
+        "tcdb_family_min_q_coverage": 0.60,
+        "tcdb_subfamily_min_identity": 0.40,
+        "tcdb_subfamily_min_coverage": 0.70,
+        "tcdb_substrate_min_identity": 0.60,
+        "tcdb_substrate_min_coverage": 0.80,
     },
     # BGC Annotate's eggNOG-mapper annotator (T271, decision 33, spec docs/bgc_annotate.md §18): the options of every
     # `emapper.py` run, a constant of the code (see FIXED_SECTIONS). Each is eggNOG-mapper 3.0.0-beta6's own default
@@ -126,13 +137,22 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
         "max_target_seqs": 5,
         "max_hsps": 1,
     },
+    # BGC Annotate's TCDB annotator (T274, spec docs/bgc_annotate.md §21): the DIAMOND options of every search of the TCDB
+    # proteins, a constant of the code (see FIXED_SECTIONS): the card's `diamond blastp --more-sensitive --evalue 1e-5
+    # --max-target-seqs 10 --max-hsps 1`. The thresholds of each TC level are in `bgc_annotate` above.
+    "tcdb": {
+        "sensitivity": "more-sensitive",
+        "evalue": 1e-5,
+        "max_target_seqs": 10,
+        "max_hsps": 1,
+    },
 }
 
 #: The sections of ``TOOL_DEFAULTS`` that are constants of the code: no ``config/config.yaml`` key, no ``funsuite``
 #: flag and no adapter option reads them (nothing to set, by decision), so the tests that tie every section to a
 #: config key and a flag leave them out. They are still recorded: in the Step 2 report (``routing``) and, for a web
 #: job, in ``metadata["parameters"]`` (T235).
-FIXED_SECTIONS: frozenset[str] = frozenset({"structure_routing", "bgc_annotate", "eggnog_mapper", "dbcan", "merops"})
+FIXED_SECTIONS: frozenset[str] = frozenset({"structure_routing", "bgc_annotate", "eggnog_mapper", "dbcan", "merops", "tcdb"})
 
 # Wall-clock limit of one run of a tool or step on one sample, in minutes (T88). It flows the
 # same way: `timeouts:` in config/config.yaml states these values, the rule scripts pass a set
@@ -192,6 +212,9 @@ TOOL_TIMEOUTS_MIN: dict[str, int] = {
     # `funsuite merops` (T273): DIAMOND against the MEROPS peptidase units on a sample's BGC proteins or a FASTA; inside
     # `funsuite bgc-annotate` (the merops annotator) it runs under bgc_annotate.
     "merops": 1440,
+    # `funsuite tcdb` (T274): DIAMOND against the TCDB proteins on a sample's BGC proteins or a FASTA; inside `funsuite
+    # bgc-annotate` (the tcdb annotator) it runs under bgc_annotate.
+    "tcdb": 1440,
 }
 
 # Short probes (a `--version`, a module lookup in another interpreter, `conda env list`), health

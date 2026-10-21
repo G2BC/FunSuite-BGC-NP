@@ -31,6 +31,7 @@ from .bgc_annotate.annotator import ANNOTATORS, absent_optional_tools, default_a
 from .bgc_annotate.cazy import run_cazy
 from .bgc_annotate.eggnog import run_eggnog
 from .bgc_annotate.merops import run_merops
+from .bgc_annotate.tcdb import run_tcdb
 from .bgc_annotate.refhits import read_query_fasta, run_refhits
 from .bigscape import run_bigscape, stage_sample_inputs
 from .cassis import (
@@ -113,6 +114,8 @@ from .eggnog import DATA_RELEASE as EGGNOG_DATA_RELEASE
 from .eggnog import EGGNOG_DIR, EMAPPER_VERSION
 from .merops_db import MEROPS_DIR
 from .merops_db import RELEASE as MEROPS_RELEASE
+from .tcdb_db import SNAPSHOT_DATE as TCDB_SNAPSHOT_DATE
+from .tcdb_db import TCDB_DIR
 from .refhits_db import REFHITS_DIR
 from .refhits_db import SOURCES as REFHITS_SOURCES
 from .paras import (
@@ -421,6 +424,8 @@ LOGS_BESIDE_EGGNOG_INPUT = LOGS_BESIDE_REFHITS_INPUT
 LOGS_BESIDE_CAZY_INPUT = LOGS_BESIDE_REFHITS_INPUT
 #: ``merops`` (T273) takes the same input too.
 LOGS_BESIDE_MEROPS_INPUT = LOGS_BESIDE_REFHITS_INPUT
+#: ``tcdb`` (T274) takes the same input too.
+LOGS_BESIDE_TCDB_INPUT = LOGS_BESIDE_REFHITS_INPUT
 
 
 def _add_log_dir_option(parser: argparse.ArgumentParser, home: LogHome) -> None:
@@ -1616,6 +1621,8 @@ def build_parser() -> argparse.ArgumentParser:
         "and dbCAN-sub subfamilies with their substrates; needs 'funsuite setup --tools dbcan'), "
         "merops (DIAMOND against the MEROPS 12.5 peptidase and inhibitor units: one peptidase family per protein from its "
         "best hit, with the clan, the catalytic type and the second-best target; needs 'funsuite setup --tools merops'), "
+        "tcdb (DIAMOND against the TCDB proteins: the TC family, subfamily and substrates of each protein's best hit, each "
+        "at its own identity and coverage thresholds; needs 'funsuite setup --tools tcdb'), "
         "interproscan_ingest (InterProScan 6 with every installed member, "
         "GO terms and pathways, then SMIPS, on the proteins of the consolidated BGCs, decision 41: needs a container "
         "engine; its run is written to interproscan/ and read by the next three), localization (signal peptides and "
@@ -1654,8 +1661,8 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="NAME[,NAME...]",
         help="Comma-separated annotators to run (tools.bgc_annotate in config/config.yaml); an empty value runs none. "
         "Default: the built annotators the specification runs by default (antismash_harvest, interproscan_ingest, "
-        "context_ingest, reference_homology, eggnog_mapper, dbcan, merops, localization, transcription_factors, "
-        "catalytic_integrity; cards T274-T279 add the others).",
+        "context_ingest, reference_homology, eggnog_mapper, dbcan, merops, tcdb, localization, transcription_factors, "
+        "catalytic_integrity; cards T278-T279 add the others).",
     )
     _add_log_dir_option(annotate_parser, LOGS_BESIDE_REPORT)
 
@@ -2071,6 +2078,47 @@ def build_parser() -> argparse.ArgumentParser:
         help=f"Output directory (created). Default for a sample: <sample>/{MEROPS_DIR}/.",
     )
     _add_log_dir_option(merops_parser, LOGS_BESIDE_MEROPS_INPUT)
+
+    # TCDB (T274): transporter classes, standalone; BGC Annotate's tcdb annotator runs the same search on every protein of
+    # the consolidated BGCs.
+    tcdb_parser = subparsers.add_parser(
+        "tcdb",
+        help="Assign transporter classes with DIAMOND against the TCDB proteins `funsuite setup --tools tcdb` installs (TCDB "
+        f"as it was on {TCDB_SNAPSHOT_DATE}: every protein with its TC number, the family names, the substrates and the class "
+        "and subclass names): diamond blastp --more-sensitive --evalue 1e-5 --max-target-seqs 10 --max-hsps 1, offline. "
+        "Each protein's best hit gives its TC family at identity >= 0.25 and query coverage >= 0.60, its subfamily at "
+        "identity >= 0.40 and both coverages >= 0.70 and its system's substrates at identity >= 0.60 and both coverages "
+        ">= 0.80. Given a sample directory (or its fungi_bgc_consolidated.json) it searches the proteins of the "
+        f"consolidated BGCs, as BGC Annotate's tcdb annotator does, and writes {TCDB_DIR}/ in the sample; given --fasta, "
+        "the proteins of the FASTA. Writes tcdb.tsv (one line per protein with a TC family), tcdb.json and DIAMOND's own "
+        "table (raw/).",
+    )
+    tcdb_parser.add_argument(
+        "sample_dir_or_json",
+        nargs="?",
+        default=None,
+        help="A sample results directory (e.g. results/NC_007199.1) or its consolidated JSON: its BGC proteins are searched.",
+    )
+    tcdb_parser.add_argument(
+        "--fasta",
+        "-f",
+        default=None,
+        help="A protein FASTA to search instead of a sample (the first word of each header is the identifier); needs --output.",
+    )
+    tcdb_parser.add_argument(
+        "--output",
+        "-o",
+        dest="output_dir",
+        default=None,
+        help=f"Output directory (created). Default for a sample: <sample>/{TCDB_DIR}/.",
+    )
+    tcdb_parser.add_argument(
+        "--benchmark",
+        action="store_true",
+        help="Search the benchmark copy (TCDB without the gold set's leakage proteins and their >= 95 %% identity "
+        "neighbours, spec docs/bgc_annotate.md §5 rule 5) instead of the full one.",
+    )
+    _add_log_dir_option(tcdb_parser, LOGS_BESIDE_TCDB_INPUT)
 
     bootstrap_paras_parser = subparsers.add_parser(
         "bootstrap-paras",
@@ -2708,6 +2756,7 @@ def build_parser() -> argparse.ArgumentParser:
         (eggnog_parser, "eggnog", "the eggNOG-mapper run"),
         (cazy_parser, "cazy", "the run_dbcan run"),
         (merops_parser, "merops", "the DIAMOND search"),
+        (tcdb_parser, "tcdb", "the DIAMOND search"),
     ):
         _add_timeout_option(command_parser, key, what)
 
@@ -2736,6 +2785,7 @@ def build_parser() -> argparse.ArgumentParser:
         (eggnog_parser, "for eggNOG-mapper's --cpu (DIAMOND's threads and its annotation workers)"),
         (cazy_parser, "for run_dbcan's --threads (DIAMOND's threads and pyhmmer's CPUs)"),
         (merops_parser, "for DIAMOND's --threads"),
+        (tcdb_parser, "for DIAMOND's --threads"),
     ):
         _add_cpus_option(command_parser, what)
     _add_cpus_option(deeploc2_parser, "for the DeepLoc 2.1 driver's torch pools", "--threads", "--cpus", dest="threads")
@@ -4533,6 +4583,61 @@ def main(argv: list[str] | None = None) -> int:
             f"{record['tool_version']}, MEROPS {record['release']}; families {record['families']})"
         )
         reporter.progress(f"Saved the MEROPS families to: {out_dir}", log_file=log)
+        reporter.complete_tool(BGC_ANNOTATE, 1, 1, name, details=f"{record['queries_with_family']} protein(s) with a family, {record['wall_time_s']} s")
+        reporter.close()
+
+    elif args.command == "tcdb":
+        if bool(args.sample_dir_or_json) == bool(args.fasta):
+            parser.error("give a sample directory (or its fungi_bgc_consolidated.json) or --fasta, one of the two")
+        tcdb_identities: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] | None = None
+        tcdb_skipped: list[str] = []
+        if args.fasta:
+            if not args.output_dir:
+                parser.error("--fasta needs --output (the directory the results are written to)")
+            try:
+                tcdb_proteins, tcdb_skipped = read_query_fasta(Path(args.fasta).expanduser().resolve())
+            except (OSError, ValueError) as exc:
+                parser.error(str(exc))
+            out_dir = Path(args.output_dir).expanduser().resolve()
+            what = f"{len(tcdb_proteins)} protein(s) of {args.fasta}"
+        else:
+            consolidated_json, tcdb_dir = _resolve_consolidated_input(parser, args.sample_dir_or_json, Path(TCDB_DIR))
+            try:
+                scope = load_scope(consolidated_json)
+            except ReportInputError as exc:
+                parser.error(str(exc))
+            tcdb_proteins = [(key, protein.translation) for key, protein in scope.proteins.items()]
+            tcdb_identities = {
+                key: (
+                    protein.locus_tags,
+                    tuple(sorted({bgc for tag in protein.locus_tags for bgc in scope.genes[tag].bgc_ids})),
+                )
+                for key, protein in scope.proteins.items()
+            }
+            out_dir = Path(args.output_dir).expanduser().resolve() if args.output_dir else tcdb_dir
+            what = f"{len(tcdb_proteins)} distinct protein(s) of the {len(scope.bgcs)} consolidated BGC(s) of {scope.sample_id}"
+        reporter = _reporter(args)
+        ensure_tool_ready("tcdb", reporter=reporter, auto_download=False)
+        reporter.complete_initialization()
+        name = f"TCDB as of {TCDB_SNAPSHOT_DATE} (DIAMOND)"
+        log = reporter.start_tool(BGC_ANNOTATE, 1, 1, name)
+        reporter.progress(f"Searching {what} against the {'benchmark copy of the ' if args.benchmark else ''}TCDB proteins...", log_file=log)
+        for line in tcdb_skipped:
+            reporter.progress(f"Skipped {line}", log_file=log)
+        record = run_tcdb(
+            tcdb_proteins,
+            out_dir,
+            threads=args.cpus,
+            limit=TimeLimit.start("tcdb", args.timeout_min, tool="DIAMOND (funsuite tcdb)"),
+            identities=tcdb_identities,
+            benchmark=args.benchmark,
+        )
+        print(
+            f"tcdb: {record['queries_with_family']} of {record['queries']} protein(s) with a TC family, "
+            f"{record['queries_with_subfamily']} with a subfamily, {record['queries_with_substrate']} with substrates (DIAMOND "
+            f"{record['tool_version']}, {record['database']} as of {record['snapshot_date']}; families {record['families']})"
+        )
+        reporter.progress(f"Saved the TCDB transporter classes to: {out_dir}", log_file=log)
         reporter.complete_tool(BGC_ANNOTATE, 1, 1, name, details=f"{record['queries_with_family']} protein(s) with a family, {record['wall_time_s']} s")
         reporter.close()
 
