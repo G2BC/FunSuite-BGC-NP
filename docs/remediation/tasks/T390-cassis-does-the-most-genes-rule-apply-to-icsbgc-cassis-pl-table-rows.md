@@ -1,6 +1,6 @@
 # T390 · CASSIS: does the most-genes rule apply to the rows of icsbgc's `cassis.pl` table?
 
-**Status:** todo (decision needed: which rule `funsuite icsbgc` uses for an anchor `cassis.pl` delimits, options A/B/C below; recommendation A)
+**Status:** done (decided 2026-10-21, decision 44: option A, keep cassis.pl's first table row; T369 already keeps it, nothing to change)
 
 **Feature:** Step 1: one run per tool (follow-up of T369)
 
@@ -9,6 +9,10 @@ prediction with the most genes (T369, decision 42)"
 
 This file is self-contained. Read only this file, `AGENTS.md`/`CLAUDE.md`, `.claude/rules/backend.md`, the section named
 above and the files listed under **Files**.
+
+## Decided (the user, 2026-10-21, decision 44)
+
+- Option A, keep the first row (the recommendation): icsbgc keeps Fungal_ICSBGCs' first-row rule for `cassis.pl`'s per-motif table, so xanthocillin stays 8 genes. T369 left that rule unchanged, so nothing changes. The optional second question (`cassis_boundaries` taking the record with the most genes when one BGC holds records of different anchors) was not put to the user and stays open here.
 
 ## Why this card exists
 
