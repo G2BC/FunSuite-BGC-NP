@@ -60,12 +60,12 @@
   },
   "proteome": {
     "file": "proteins.fasta",
-    "proteins": 17,
+    "proteins": 19,
     "sequence_keys": 177,
-    "residues": 9491,
+    "residues": 10771,
     "contigs": null,
     "identifiers": "the locus tags of the genes of the consolidated BGCs (BGC Annotate's scope, decision 41): one record per locus tag of each sequence key, its normalized translation (spec \u00a71.5); InterProScan computes each distinct sequence once",
-    "sha256": "8c1dbe9243aa2cdf6e6da8b045f5a12d2e3d5e023fec5238ec872571973fdea0",
+    "sha256": "2f56a850eb3c626ab33ccccfbb5236acefbbbe5a139bd4053a16aabfb58c0deb",
     "notes": []
   },
   "parameters": {
@@ -197,18 +197,18 @@
   "results": {
     "tsv": "interproscan.tsv",
     "json": "interproscan.json",
-    "tsv_sha256": "1882c3625b59a73b9d41eef23a16c91bc8c9324e21a9b0730d389bd003813d57",
-    "tsv_bytes": 40686,
-    "json_bytes": 85189,
-    "rows": 53,
-    "proteins_with_matches": 17,
+    "tsv_sha256": "144f56ad6986de0f186832082dc741018b3d80e5800805c7cd5ad321813ea2a1",
+    "tsv_bytes": 47989,
+    "json_bytes": 92057,
+    "rows": 57,
+    "proteins_with_matches": 19,
     "rows_by_analysis": {
-      "CDD": 7,
-      "PIRSR": 28,
-      "Pfam": 18
+      "CDD": 8,
+      "PIRSR": 29,
+      "Pfam": 20
     },
-    "rows_with_go_terms": 16,
-    "rows_with_pathways": 14,
+    "rows_with_go_terms": 17,
+    "rows_with_pathways": 16,
     "tasks_by_label": null
   },
   "chunks": [
