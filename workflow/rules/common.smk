@@ -426,6 +426,7 @@ TIMEOUT_CONFIG_KEYS = (
     "refhits",
     "eggnog",
     "cazy",
+    "cupp",
     "merops",
     "tcdb",
 )
@@ -445,8 +446,11 @@ CONSOLIDATION_CONFIG_KEYS = (
     "mem_mb",
     "time_min",
 )
-#: Keys of the `bgc_annotate:` section: exactly what the bgc_annotate rule reads.
-BGC_ANNOTATE_CONFIG_KEYS = ("strategy", "threads", "mem_mb", "time_min")
+#: Keys of the `bgc_annotate:` section: exactly what the bgc_annotate rule reads, and the opt-in switch
+#: of each opt-in annotator (`bgc_annotate.cupp.enabled`, T339).
+BGC_ANNOTATE_CONFIG_KEYS = ("strategy", "cupp", "threads", "mem_mb", "time_min")
+#: Keys of the `bgc_annotate.cupp:` section: the opt-in switch (T339).
+BGC_ANNOTATE_CUPP_KEYS = ("enabled",)
 #: Keys of the `chemical_structure.paras:` section: the opt-in switch and the model.
 CHEMICAL_STRUCTURE_PARAS_KEYS = ("enabled", "model")
 #: Keys of every config section that is a mapping, by its path (a nested section such as
@@ -500,6 +504,7 @@ CONFIG_SECTION_KEYS = {
     "bigscape": ("cutoff", "classify", *RULE_CONFIG_KEYS),
     "consolidation": CONSOLIDATION_CONFIG_KEYS,
     "bgc_annotate": BGC_ANNOTATE_CONFIG_KEYS,
+    "bgc_annotate.cupp": BGC_ANNOTATE_CUPP_KEYS,
     "chemical_structure": (
         "engine",
         "maspr_env",
@@ -848,8 +853,8 @@ BGC_ANNOTATE_STRATEGIES = ("ensemble",)
 #: (`funsuite_bgc_np.bgc_annotate.ANNOTATORS`, which tests/test_annotation_runner.py keeps equal to
 #: this tuple). T267 built antismash_harvest, T268 interproscan_ingest, T269 context_ingest, T270
 #: reference_homology, T271 eggnog_mapper, T272 dbcan, T273 merops, T274 tcdb, T275 localization, T276
-#: transcription_factors, T277 catalytic_integrity, T278 p450. Reconciliation (T279) is no annotator a config lists:
-#: it runs last in every BGC Annotate run.
+#: transcription_factors, T277 catalytic_integrity, T278 p450, and T339 the opt-in cupp. Reconciliation (T279) is
+#: no annotator a config lists: it runs last in every BGC Annotate run.
 BGC_ANNOTATE_ANNOTATORS = (
     "antismash_harvest",
     "interproscan_ingest",
@@ -857,6 +862,7 @@ BGC_ANNOTATE_ANNOTATORS = (
     "reference_homology",
     "eggnog_mapper",
     "dbcan",
+    "cupp",
     "merops",
     "tcdb",
     "localization",
@@ -900,6 +906,21 @@ BGC_ANNOTATE_DEFAULT_ANNOTATORS = (
 BGC_ANNOTATE_READS_BGC_MINING = {
     "antismash_harvest": ("antismash",),
 }
+#: The opt-in annotators (`bgc_annotate.opt_in_annotator_names()`, kept equal by a test; decision 38, following
+#: decision 15): none runs unless `bgc_annotate.<name>.enabled` is true (or `tools.bgc_annotate` names it), and
+#: the onstart gate then verifies its tools. T339: cupp (CUPP 4.0.0 with its 2023.1 library on the BGC proteins).
+BGC_ANNOTATE_OPT_IN_ANNOTATORS = ("cupp",)
+
+
+def _opt_in_enabled(value):
+    """An opt-in switch as setup_tools._setting_is_true reads it (a test keeps the two equal): `true`, or
+    the string `"1"`, `"true"`, `"yes"` or `"on"` (case and surrounding space ignored), which
+    `snakemake --config` hands over for a YAML true; anything else is off."""
+    if isinstance(value, str):
+        return value.strip().lower() in ("1", "true", "yes", "on")
+    return value is True
+
+
 #: The annotator that makes a run other annotators of the same job read (`Annotator.provides_run`), and
 #: its readers (`Annotator.reads_runs`), kept equal by a test (T316).
 BGC_ANNOTATE_RUN_MAKERS = {"interproscan": "interproscan_ingest"}
@@ -914,19 +935,36 @@ BGC_ANNOTATE_READS_RUNS = {
 def _bgc_annotate_annotators():
     """The annotators the bgc_annotate rule runs: `tools.bgc_annotate` as written (a listed annotator whose
     BGC Mining tool does not run stops the parse, `_check_bgc_annotate`), or, when the key is absent, the
-    default ones whose BGC Mining input tools.bgc_mining makes (`annotators_for_bgc_mining`, T267).
+    default ones whose BGC Mining input tools.bgc_mining makes (`annotators_for_bgc_mining`, T267); then
+    each opt-in annotator whose `bgc_annotate.<name>.enabled` is true and that the list does not name
+    (T339: `funsuite bgc-annotate --cupp`'s `with_opt_in`).
     """
     tools = config.get("tools") or {}
     if "bgc_annotate" in tools:
-        return tools["bgc_annotate"]
-    return [
+        listed = tools["bgc_annotate"]
+    else:
+        listed = [
+            name
+            for name in BGC_ANNOTATE_DEFAULT_ANNOTATORS
+            if all(
+                tool in _active_bgc_mining_tools()
+                for tool in BGC_ANNOTATE_READS_BGC_MINING.get(name, ())
+            )
+        ]
+    if not isinstance(listed, list):
+        return listed  # `_check_bgc_annotate` refuses it
+    # An opt-in annotator asked for by `bgc_annotate.<name>.enabled` joins the list (T339); a section that
+    # is not a mapping was refused by `_check_config_keys`.
+    section = config.get("bgc_annotate") or {}
+    asked = [
         name
-        for name in BGC_ANNOTATE_DEFAULT_ANNOTATORS
-        if all(
-            tool in _active_bgc_mining_tools()
-            for tool in BGC_ANNOTATE_READS_BGC_MINING.get(name, ())
-        )
+        for name in BGC_ANNOTATE_OPT_IN_ANNOTATORS
+        if isinstance(section, dict)
+        and isinstance(section.get(name), dict)
+        and _opt_in_enabled(section[name].get("enabled"))
+        and name not in listed
     ]
+    return listed + asked
 
 
 def get_bgc_annotate_bgc_mining_inputs(wildcards):

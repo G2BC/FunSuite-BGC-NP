@@ -134,11 +134,17 @@ class TestTheVocabularyIsTheSpec:
             assert {(e.card, e.evidence_class) for e in entry.emitters} == pairs, name
 
     def test_each_owner_card_emits_through_the_annotator_spec_section_8_names(self):
-        default = _table_rows(_spec_section("## 8. Tool list").split("**Opt-in**")[0])
-        named = {re.search(r"`(\w+)`", row[0]).group(1): row[1] for row in default}
+        default_part, opt_in_part = _spec_section("## 8. Tool list").split("**Opt-in**")
+        default = {re.search(r"`(\w+)`", row[0]).group(1): row[1] for row in _table_rows(default_part)}
+        # an opt-in card that is built names its annotator in the opt-in table (T339: `cupp`); the others are descriptions
+        opt_in = {
+            re.search(r"`(\w+)`", row[0]).group(1): row[1] for row in _table_rows(opt_in_part) if re.search(r"`(\w+)`", row[0])
+        }
+        named = {**default, **opt_in}
         vocab = vocabulary()
         assert {name: entry["card"] for name, entry in vocab.annotators.items()} == named
-        assert all(entry["default"] for entry in vocab.annotators.values())
+        assert {name for name, entry in vocab.annotators.items() if entry["default"]} == set(default)
+        assert {name for name, entry in vocab.annotators.items() if not entry["default"]} == set(opt_in) == {"cupp"}
         assert vocab.reconciliation_annotators == {"annotation_reconcile"}
         for entry in vocab.feature_types.values():
             for emitter in entry.emitters:
@@ -718,7 +724,7 @@ class TestARetiredFeatureType:
     def test_antismash_tfbs_is_the_one_retired_type_and_the_spec_and_the_dictionary_say_so(self):
         vocab = vocabulary()
         assert {name: entry.retired for name, entry in vocab.feature_types.items() if entry.retired} == {"antismash_tfbs": "T370"}
-        assert vocab.version == "1.3.0"
+        assert vocab.version == "1.4.0"  # 1.3.0 retired it (T370); 1.4.0 added cupp_group (T339)
         spec_row = next(row for row in _table_rows(_spec_section("### 4.1 Feature types")) if "`antismash_tfbs`" in row[0])
         assert "retired" in spec_row[3].lower() and "T370" in spec_row[3]
         dictionary_row = next(line for line in DICTIONARY.splitlines() if line.startswith("| `antismash_tfbs` |"))

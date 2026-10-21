@@ -80,6 +80,7 @@ ROWS: dict[str, Row] = {
     "refhits": (["{tmp}/results/S1"], _under("results", "S1")),
     "eggnog": (["{tmp}/results/S1"], _under("results", "S1")),
     "cazy": (["{tmp}/results/S1"], _under("results", "S1")),
+    "cupp": (["{tmp}/results/S1"], _under("results", "S1")),
     "merops": (["{tmp}/results/S1"], _under("results", "S1")),
     "tcdb": (["{tmp}/results/S1"], _under("results", "S1")),
     # nothing to be beside: the current directory (setup, bootstrap-*) or each web job's own sample (view)

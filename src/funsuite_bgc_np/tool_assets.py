@@ -20,8 +20,9 @@ The two bases (board decision 23, T131: both stay, and this is the rule that tel
   environment installs it editable): what is tied to the checkout, that is the pinned upstream
   code clones and the data, models and databases ``funsuite setup`` downloads for them (antiSMASH
   databases, BGC-MAC/BGC-MAP, CoreFinder, f-BGM, InterProScan, MASPR, NP-Classifier, Stachelhaus-NN,
-  BGC Annotate's characterized references (``refhits``, T270), its dbCAN databases (``dbcan``, T272), its MEROPS
-  database (``merops``, T273), its TCDB database (``tcdb``, T274), and the CASSIS, SMIPS and starfish clones).
+  BGC Annotate's characterized references (``refhits``, T270), its dbCAN databases (``dbcan``, T272), the CUPP release of
+  its opt-in ``cupp`` annotator (``cupp``, T339: the binaries and library of a Zenodo archive), its MEROPS database
+  (``merops``, T273), its TCDB database (``tcdb``, T274), and the CASSIS, SMIPS and starfish clones).
 * :data:`HOME`, ``~/.funsuite/``: what belongs to the user and is not tied to a checkout, that is
   per-user assets and caches (the ICS BGC assets, starfish's profile HMMs copied from its clone,
   the two REST answer caches, ClassyFire's and Deep-PK's, and the default places of the Pfam, BiG-SCAPE reference and

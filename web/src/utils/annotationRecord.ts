@@ -188,7 +188,10 @@ export const EVIDENCE_CLASS_ECO: Readonly<Record<EvidenceClass, { id: string; la
   genomic_context: { id: 'ECO:0007327', label: 'genomic context evidence used in automatic assertion' },
 };
 
-/** The annotators of `annotation_vocab.yaml` that write evidence, in its order (reconciliation, the last entry, writes none). */
+/**
+ * The annotators of `annotation_vocab.yaml` that write evidence, in its order (reconciliation, the last entry, writes none).
+ * `cupp` (T339) is opt-in: a run that did not ask for it lists it among the annotators not run.
+ */
 export const ANNOTATORS: readonly string[] = [
   'antismash_harvest',
   'interproscan_ingest',
@@ -196,6 +199,7 @@ export const ANNOTATORS: readonly string[] = [
   'reference_homology',
   'eggnog_mapper',
   'dbcan',
+  'cupp',
   'merops',
   'tcdb',
   'localization',

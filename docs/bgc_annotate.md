@@ -51,7 +51,7 @@ the upstream source before it is coded (board protocol, rule 3). **References:**
    - `raw/<annotator>/`: the upstream tool's own output files, kept unchanged for provenance (the files a row was parsed from),
      for an annotator that runs a tool (`raw/interproscan_ingest/<chunk>/`: one InterProScan run and its SMIPS run per chunk,
      T316; `raw/catalytic_integrity/<chunk>/alignments.sto`: HMMER's `hmmalign` alignments of the chunk's domains, T277,
-     §16; `raw/reference_homology/<chunk>/diamond_<db>.tsv`: DIAMOND's tables of the four reference databases, T270, §17; `raw/eggnog_mapper/<chunk>/emapper.emapper.*`: eggNOG-mapper's annotations, seed orthologs, hits and dropped queries, T271, §18; `raw/dbcan/<chunk>/`: run_dbcan's `overview.tsv`, `dbCAN_hmm_results.tsv`, `dbCANsub_hmm_results.tsv` (and its `dbCANsub_hmm_raw.tsv`) and `diamond.out`, T272, §19; `raw/merops/<chunk>/diamond_merops.tsv`: DIAMOND's table against the MEROPS units, T273, §20; `raw/tcdb/<chunk>/diamond_tcdb.tsv`: DIAMOND's table against the TCDB proteins, T274, §21; `raw/p450/<chunk>/`: MMseqs2's own `cluster_<level>_cluster.tsv`, `_rep_seq.fasta`, `_all_seqs.fasta` and `search_<level>.m8` with the FASTA sent, when it ran in that chunk, and `assignments.tsv`, the project groups the chunk's rows are made from, T278, §22). An ingest annotator (T267, T269) copies nothing: its tool-run record (§3.4) names the Step 1 files it read.
+     §16; `raw/reference_homology/<chunk>/diamond_<db>.tsv`: DIAMOND's tables of the four reference databases, T270, §17; `raw/eggnog_mapper/<chunk>/emapper.emapper.*`: eggNOG-mapper's annotations, seed orthologs, hits and dropped queries, T271, §18; `raw/dbcan/<chunk>/`: run_dbcan's `overview.tsv`, `dbCAN_hmm_results.tsv`, `dbCANsub_hmm_results.tsv` (and its `dbCANsub_hmm_raw.tsv`) and `diamond.out`, T272, §19; `raw/cupp/<chunk>/query.faa.tsv` and `.log`: CUPP's own table and log, T339 (opt-in), §24; `raw/merops/<chunk>/diamond_merops.tsv`: DIAMOND's table against the MEROPS units, T273, §20; `raw/tcdb/<chunk>/diamond_tcdb.tsv`: DIAMOND's table against the TCDB proteins, T274, §21; `raw/p450/<chunk>/`: MMseqs2's own `cluster_<level>_cluster.tsv`, `_rep_seq.fasta`, `_all_seqs.fasta` and `search_<level>.m8` with the FASTA sent, when it ran in that chunk, and `assignments.tsv`, the project groups the chunk's rows are made from, T278, §22). An ingest annotator (T267, T269) copies nothing: its tool-run record (§3.4) names the Step 1 files it read.
    - `interproscan/`: the InterProScan run of the scope's proteins that `interproscan_ingest` assembles from its chunks (decision
      41, T316; §12): InterProScan's own results of the scope's sequence keys (`interproscan.json`, `interproscan.tsv`), the
      proteins sent (`proteins.fasta`) and the record (`<sample>_interproscan_run.json`, data dictionary §0d), rewritten on every
@@ -273,6 +273,7 @@ Gene scope unless marked **BGC**. "Owner" is the only card allowed to emit the t
 | `cog_category` | T271 | orthology_transfer | COG functional category |
 | `ec_number` | T271, T286 | orthology_transfer (T271), ml_prediction (T286) | EC number (supporting evidence only, §5) |
 | `cazy_family`, `cazy_subfamily` | T272 | sequence_model_match | run_dbcan |
+| `cupp_group` | T339 | sequence_model_match | CUPP 4.0.0 with its 2023.1 library (opt-in, decision 42): a CUPP group CUPP marks significant on a domain, with its CAZy family, subfamily and EC numbers (§24; vocabulary 1.4.0) |
 | `peptidase_family` | T273 | sequence_similarity | MEROPS 12.5: DIAMOND's best hit to a peptidase or inhibitor unit (§20) |
 | `transporter_tc` | T274, T285 | sequence_similarity (T274), ml_prediction (T285) | TCDB family/subfamily: DIAMOND's best hit to a TCDB protein, each TC level at its own thresholds (§21) |
 | `transporter_substrate` | T274, T285 | sequence_similarity (T274), ml_prediction (T285) | substrate transfer: a ChEBI substrate TCDB gives the best hit's system (§21) |
@@ -292,12 +293,12 @@ Gene scope unless marked **BGC**. "Owner" is the only card allowed to emit the t
 | `coevolution_group` | T290 | genomic_context | FunOrder (opt-in) |
 
 Dropped from the pack: `starship_machinery` / `starship_context` element calls (decision 36), `bgc_mac_class_scores` (BGC-MAC
-stays in Chemical Classification), `cluster_homology` (cblaster dropped: one genome per sample), `cupp_group` (no offline
-licensed CUPP when the pack was written; T272 found one, the CC BY 4.0 standalone CUPP 1.0.14 that its authors put on
-Zenodo on 2026-10-08, and left it to card T339, a contract change and a decision on the default list, §19.9), `transit_peptide` (no standalone transit-peptide tool has a card;
+stays in Chemical Classification), `cluster_homology` (cblaster dropped: one genome per sample), `transit_peptide` (no standalone transit-peptide tool has a card;
 DeepLoc 2.1 reports the sorting signals behind its call; T275 records them in the qualifiers of its `subcellular_location`
 rows, §14),
-`a_domain_specificity` (Step 3's). `subcellular_location` came back with decision 40 (DeepLoc 2.1 from the user's own copy).
+`a_domain_specificity` (Step 3's). `subcellular_location` came back with decision 40 (DeepLoc 2.1 from the user's own copy), and
+`cupp_group`, dropped from the pack because no offline licensed CUPP existed then, with decision 42 (T339: the CC BY 4.0 CUPP
+2023 release its authors put on Zenodo on 2026-10-08, an opt-in annotator, §24).
 
 ### 4.2 Evidence classes
 
@@ -381,7 +382,7 @@ assigns a gene's level (P16); an annotator writes `level_hint`.
 |---|---|
 | `E1` | **Characterized reference, integrity competent.** A `ref_hit` (T270) to an experimentally characterized protein with identity ≥ 0.50 and query and target coverage ≥ 0.80 (the pack's A03 thresholds, config `TOOL_DEFAULTS`, calibrated by T282; for a P450 identity ≥ 0.70, P1), class-consistent with the gene's other evidence, and integrity `competent` or `not_applicable`. The only path to a `reaction_class`. |
 | `E2` | **Specialized classifier or curated model, catalytic site verified.** A family or subfamily from a specialized classifier or curated model (dbCAN, MEROPS, TCDB subfamily, the P450 clade (`cyp_clade`, never a `cyp_project_group`), a curated family HMM) **and** T277 integrity `competent` for that family. |
-| `E3` | **Family from sequence models or orthology.** A domain or family assignment (InterProScan members, antiSMASH domain-level calls, eggNOG orthology, dbCAN/MEROPS/TCDB family without a verified site, a TF call from a `dbd` domain), or a `ref_hit` with identity ≥ 0.30 that misses E1, or a TF `tf_known_ortholog` match (identity ≥ 0.40, coverages ≥ 0.60): **a known-ortholog TF match is E3, never E2**, because E2 requires a verified catalytic site and a TF has none to verify (P12). |
+| `E3` | **Family from sequence models or orthology.** A domain or family assignment (InterProScan members, antiSMASH domain-level calls, eggNOG orthology, dbCAN/MEROPS/TCDB family or CUPP group without a verified site, a TF call from a `dbd` domain), or a `ref_hit` with identity ≥ 0.30 that misses E1, or a TF `tf_known_ortholog` match (identity ≥ 0.40, coverages ≥ 0.60): **a known-ortholog TF match is E3, never E2**, because E2 requires a verified catalytic site and a TF has none to verify (P12). |
 | `E4` | **ML, structural or heuristic only.** Evidence only from ML predictors (CoreFinder, ConTP, EC predictors), structural similarity, FunSuite heuristics (PTS rules, the TF coregulator and conditional classes), antiSMASH's bacterial-trained predictions (A-domain and AT specificity, KR stereochemistry, T2PKS, RRE, Resfams, smCOG), the opt-in fungal SM library before it is confirmed (P11), a `ref_hit` with identity < 0.30, or a MEROPS family from a best hit that covers less than half of its peptidase or inhibitor unit (`reconcile_merops_min_unit_coverage`, 0.5: decision 42, card T340; the row keeps its E3 hint, §23 item 9). |
 | `E5` | **Nothing informative.** No row, or only rows that never inform a role: antiSMASH TTA codons (P15), identity labels (§1.4). antiSMASH's TFBS hits are no rows at all (T370, §11). |
 
@@ -663,10 +664,14 @@ of the step, not annotators.
 
 **Opt-in** (decision 38, following decision 15): off by default on all three paths, switched on by an explicit CLI flag, a
 `bgc_annotate.<tool>.enabled: true` key and a launcher checkbox; a report states "not requested" for a tool left off; the
-pre-flight checks a tool only when it is enabled. Each is opened only on the user's go.
+pre-flight checks a tool only when it is enabled. Each is opened only on the user's go. A built opt-in annotator is named in
+backticks (the vocabulary's `default: false`, decision 42 for T339): `funsuite bgc-annotate --<id>`,
+`bgc_annotate.<id>.enabled: true` and a web job's JSON boolean `<id>` add it to the annotators (an explicit `--annotators` /
+`tools.bgc_annotate` list may also name it), and a run that leaves it off records it `not_requested`, "opt-in, not asked for".
 
 | Annotator | Card |
 |---|---|
+| `cupp`: CUPP 4.0.0 with its 2023.1 library (the CUPP 2023 release, Zenodo record 23248714, CC BY 4.0) on the BGC proteins, the CUPP group, CAZy family, subfamily and EC numbers of each annotation it marks significant (§24; setup tool `cupp`; the launcher's box is card T394) | T339 |
 | fungal SM family HMM library (Pyr4, Fsa2, LepI, MBL thioesterases, dirigent hydrolases, ICS and KEP rules) | T283 |
 | core-enzyme sub-annotation Step 3 does not provide (NR-PKS product-template groups, terpene synthase class) | T284 |
 | ConTP transporter TC and substrate prediction | T285 |
@@ -696,6 +701,7 @@ also adds the tool to `docs/third_party_licenses.md` and `NOTICE`. Tools already
 | DIAMOND | T270 | primary (search engine; the latest release is v2.2.8, 2026-09-20; the repository already runs DIAMOND in `mibig_blast.yaml`) | GPL-3.0 (verified) |
 | MIBiG, MITE, Swiss-Prot Fungi, FunBGCs | T270 | reference (`taxon_is_fungal` on every row; leakage-free: gold-set accessions and their ≥ 95 % identity neighbours are excluded from the benchmark databases, §17.3) | Swiss-Prot: CC BY 4.0 (verified: the `LICENSE` of the UniProt FTP site); MIBiG: CC BY 4.0 (verified by T264 on 2026-10-20: the metadata of Zenodo record 14835872, MIBiG 4.0.1, and the MIBiG site footer); MITE: CC0 1.0 (verified by T270 on 2026-10-20: Zenodo record 23469341's metadata, the `LICENSE` and README of `mite-standard/mite_data`); FunBGCs: MIT (verified by T270 on 2026-10-20: the `LICENSE` of `ydmatsd/funbgcex`, whose `funbgcex/data/proteins.csv` is the table used, and of the data repository `ydmatsd/funbgcex-data`; the FunBGCs site and its Zenodo deposit state no licence of their own; card T336 asks the user to confirm) |
 | eggNOG-mapper v3 with eggNOG 7 | T271 | primary (eukaryotic orthology; `--tax_scope auto` caps a fungal seed's transfer at Eukaryota, curated-only donors); the pinned tag is `v3.0.0-beta6` (2026-08-13, the newest on 2026-10-20), a beta by name; v2.1.15 is the newest 2.x tag (decision 33's risks apply, §18) | eggNOG-mapper AGPL-3.0 (verified: `LICENSE.txt` of the tag and the GitHub API; its `setup.cfg` says GPLv3 and a string of its `common.py` GPL v2, §18.8); eggNOG 7 data: **no licence stated** anywhere upstream (checked by T271 on 2026-10-20: eggnogdb.org, the data server, the eggNOG 7 paper's data-availability statement; the eggNOG 5 data were CC BY-NC 4.0), downloaded at setup, never redistributed, flagged for the AGPL review (decision 13) |
+| CUPP 4.0.0 (the CUPP 2023 release) and its 2023.1 library | T339 | secondary, like dbCAN's: taxon-agnostic CAZy peptide patterns (E3, §5); opt-in. The newest of the two offline releases of 2026-10-08 (§24.1): the authors' prebuilt `cupp` (x86_64 macOS and Linux) with the 2023.1 library | CC BY 4.0 (verified by T339 on 2026-10-21: the metadata of Zenodo records 23248714 and 23248690); the archive's `LICENSE-MIT` (DTU, 2021), `LICENSE-APACHE` and `LICENSE-MPL` apply "through its dependencies" (its readme). Downloaded at setup, never redistributed; attribution in `NOTICE` |
 | run_dbcan and its databases | T272 | secondary: taxon-agnostic CAZy models (E3, §5); AA1/AA3/AA7 overlap SM oxidoreductases (P8, the `sm_overlap` qualifier). The newest release is v5.2.9 (2026-05-27), with its pinned database release `db_v5-2-9_5-5-2026` (dbCAN HMMdb V14, dbCAN-sub 2025, the CAZy DIAMOND database of 4,098,879 sequences, §19) | run_dbcan GPL-3.0 (verified: `LICENSE` of the tag, GitHub API `gpl-3.0`, its `pyproject.toml` classifier; its Docker image's `about.license` label says MIT, a label, not the licence). The dbCAN databases: **no licence stated** (verified by T272 on 2026-10-21: the dbCAN site's footer "Copyright 2012-now © YIN LAB, UNL. All rights reserved.", the dbCAN3 paper's data availability "All the data are free available online at https://bcb.unl.edu/dbCAN2/", the S3 release, the repository); they are built from CAZy, which states no licence either (cazy.org: "© Copyright 1998-2026" AFMB, CNRS, Aix-Marseille Université, INRAE, and a citation request on its "Citing CAZy" page). Nothing forbids downloading and using them, which run_dbcan's own `database` command exists to do; nothing grants redistribution: downloaded at setup by upstream's command, never redistributed, flagged for decision 13's review; card T338 asks the user to confirm (§19.7) |
 | MEROPS 12.5 (`meropsscan.lib`, `family.sql`) | T273 | secondary (all organisms: the units of the family type examples and holotypes); a family without a verified site is E3, with T277 integrity `competent` E2 (§5); active sites belong to T277 (§20) | GNU Library General Public License, no version stated (verified by T273 on 2026-10-21: the MEROPS *Availability* page, linked as its "Terms of use": "The MEROPS database is is [sic] provided under the terms of the GNU Library General Public License and the complete content of the database is referred to as the 'Library'"; EMBL-EBI's terms of use add no restriction and expect attribution; the files carry no header of their own). It permits downloading, using and redistributing the data under its terms: downloaded at setup, the test fixture holds 37 units and 13 family statements with the notice (§20.7), flagged for decision 13's review |
 | TCDB (as served on 2026-10-21: the FASTA of every protein, the family, substrate and TC-System tables) | T274 | secondary: family and subfamily E3 (with T277 integrity `competent`, E2: reconciliation's); substrate transfer E4 (pack thresholds: family identity ≥ 0.25 and query coverage ≥ 0.60; subfamily identity ≥ 0.40 and both coverages ≥ 0.70; substrate identity ≥ 0.60 and both coverages ≥ 0.80; calibrated by T282). TCDB holds transport systems of every kingdom and, in classes 4, 8 and 9 and a few families of class 1, enzymes and accessory proteins it counts as transport-related (§21.8) | the one licence tcdb.org states, in the footer of every page: "The text of this website is available for modification and reuse under the terms of the Creative Commons Attribution-Sharealike 3.0 Unported License and the GNU Free Documentation License" (verified by T274 on 2026-10-21: the home, download, FAQ, About and help pages); the downloads carry no header of their own, and the TCDB 2021 update (Nucleic Acids Res. 49:D461, CC BY 4.0) calls TCDB "a freely accessible reference resource". Nothing forbids downloading and using the files, and read as the site's terms CC BY-SA 3.0 lets them be reused with attribution under the same licence: downloaded at setup, the test fixture holds 91 records and 149 table and page lines with the attribution (§21.7), flagged for decision 13's review |
@@ -2094,13 +2100,10 @@ standalone dbCAN3. It writes evidence, never a role or a level (§3.3); P8 (T279
    genes, 5 shared with `dbcan`'s rows; eggNOG alone gives CBM1 to the AA9 LPMO AFUA_6G09540 (DIAMOND alone names it in
    dbCAN) and CBM14 to the GH18 chitinase AFUA_6G09780 (no dbCAN method; DIAMOND and dbCAN-sub's composition say CBM18);
    `dbcan` alone gives 7 (GH75, CBM50, GH128, AA7 twice, GH93, GT32).
-9. **CUPP.** The card asked for CUPP only if an offline licensed standalone exists. One does since 2026-10-08: the CUPP
-   authors (DTU) put the Python programs `CUPPprediction.py` / `CUPPclustering.py` with their 1.16 GB CUPP library
-   (`CUPP_v1.0.14.tar.gz`, Zenodo record 23248690, 140,768,686 bytes, md5 `eced8ed0...`) and the CUPP 2023 release
-   (record 23248714) on Zenodo under CC BY 4.0 (the scripts need psutil, scipy, numpy and matplotlib; `cupp.info`'s own
-   downloads page points to them). It is not wired here: a `cupp_group` feature type is a contract change (§3.3 rule 3),
-   decision 38's default list names dbCAN, not CUPP, and CUPP's annotation algorithm, library and thresholds need their
-   own measurement. Card T339 holds it for the user's decision.
+9. **CUPP.** The card asked for CUPP only if an offline licensed standalone exists. One does since 2026-10-08 (two Zenodo
+   records of the CUPP authors, CC BY 4.0). T272 left it to card T339, which the user decided on 2026-10-21 (decision 42,
+   option A: an opt-in annotator; decision 38's default list is unchanged): §24, with its comparison with this
+   annotator's families on NC_007199.1 (§24.6).
 
 ## 20. The MEROPS annotator (`merops`, T273)
 
@@ -2751,3 +2754,136 @@ is a `failed` tool run with the reason and a warning, and the report then has no
     `metadata.reconciliation`: `by_role` and `resources`, the policies' version 1.3.0 and the two sha256s) and the exports
     (the gene and BGC tables, the GFF3, and the GenBank files of BGC_001, BGC_003, BGC_006 and BGC_007) change, and a
     re-run wrote the same gene and BGC records and version.
+
+## 24. The CUPP annotator (`cupp`, T339)
+
+The annotator `cupp` (`src/funsuite_bgc_np/bgc_annotate/cupp_groups.py`; the release, setup, pre-flight and run in
+`src/funsuite_bgc_np/cupp.py`) is **opt-in** (decision 42, option A, following decision 38's opt-in pattern and decision
+15): it runs only when asked for, and decision 38's default list is unchanged. It names the CUPP group, CAZy family,
+subfamily and EC numbers of the CAZyme domains of every protein of the consolidated BGCs (§1; decision 41's scope) with
+CUPP, the conserved-unique-peptide-pattern classifier of Barrett and Lange (Biotechnol. Biofuels 12:102, 2019,
+doi:10.1186/s13068-019-1436-5; the online platform: Barrett et al., Nucleic Acids Res. 48:W110, 2020,
+doi:10.1093/nar/gkaa375). It writes evidence, never a role or a level (§3.3).
+
+1. **The release** (read on 2026-10-21 from the two Zenodo records and their archives). The CUPP authors (DTU) put two
+   offline releases on Zenodo on 2026-10-08, both CC BY 4.0, both "isSupplementTo" doi:10.1093/nar/gkad385, which
+   `cupp.info`'s downloads page points to:
+   - record 23248690, "CUPP (Python v1.0.14)", `CUPP_v1.0.14.tar.gz` (140,768,686 bytes, md5 `eced8ed0...`): the Python
+     programs `CUPPprediction.py` / `CUPPclustering.py` (psutil, scipy, numpy, matplotlib) with a 1.16 GB JSON library
+     `8x2_90_v1.0.14_CUPPlibrary.json` whose newest families are GT105 and PL28. Run here on its readme's example (a scratch
+     env of Python 3.12 and scipy 1.18), it answered in 26 s with 9.1 GB of maximum resident memory, and warned that
+     `scipy.ndimage.measurements` goes in SciPy 2.0;
+   - record 23248714, "CUPP 2023 release", `CUPP_2023.tar.gz` (373,084,597 bytes, md5 `91ab072e...`): `cupp`, "the
+     implementation of the CUPP predication algorithm in RUST, offering increased annotation speed with a significant
+     reduction in memory overhead" (its `readme.md`), prebuilt for x86_64 macOS, x86_64 Linux and Windows, with the library
+     and meta files of release 2023.1 and a documented command line and table.
+   FunSuite installs the **2023 release**: the newer library, the authors' current program (the one their readme documents
+   flag by flag), and a table that states its own versions. Its readme calls it "v: 2.0.0 (before, it was called 4.0.0 but
+   changed to 2.0.0)"; the binaries in the archive still answer `CUPP 4.0.0` to `--version` and write `# Version: 4.0.0`
+   in their table, so the version recorded (`live`) is 4.0.0 and the provenance `upstream:cupp@4.0.0`.
+2. **The installation** (setup tool `cupp`, `cupp.bootstrap_cupp`, `FUNSUITE_CUPP_DIR`, default `third_party/cupp`; no
+   conda environment: the macOS binary links only system frameworks and the Linux one the C library). Setup downloads the
+   archive from the Zenodo record, checks its size, the md5 Zenodo publishes and the sha256 pinned in `cupp.ARCHIVE`, and
+   copies out of it, by member name (no path of the archive is ever written), only these files, each checked against its
+   pinned size and sha256 (`cupp.INSTALLED_FILES`) before it replaces anything; it removes the archive and writes
+   `funsuite_cupp_manifest.json` last. A member that does not match fails the setup and leaves nothing of it.
+
+   | Installed as | Member | Bytes | sha256 (first 12) |
+   |---|---|---|---|
+   | `bin/x86_64-apple-darwin/cupp` | `CUPP_2023/x86_64-apple-darwin/cupp` | 2,158,768 | `86452d939867` |
+   | `bin/x86_64-unknown-linux-gnu/cupp` | `CUPP_2023/x86_64-unknown-linux-gnu/cupp` | 6,734,088 | `9f24e07fd35d` |
+   | `lib/2023_CUPP_lib_CUPPlibrary.lib` | `CUPP_2023/lib/2023_CUPP_lib_CUPPlibrary.lib` | 1,773,329,978 | `0b6549fcba5f` |
+   | `lib/2023_CUPP_lib_CUPPlibrary.meta` | `CUPP_2023/lib/2023_CUPP_lib_CUPPlibrary.meta` | 910,236 | `738da0bf0889` |
+   | `readme.md`, `LICENSE-MIT`, `LICENSE-APACHE`, `LICENSE-MPL` | the archive's own | 25,131, 1,087, 11,359, 16,724 | pinned too |
+
+   The Windows binary, the reduced GH30/GH43/GH124 library and the examples stay in the archive. The binaries are x86_64
+   only: Apple silicon runs the macOS one under Rosetta 2, and linux-aarch64 has none. The pre-flight (`cupp`, the
+   annotator's `required_tools`, `cupp.check_cupp_health`) checks that the manifest records these pins, that every file
+   has its pinned size (the sha256 are checked by setup only) and that this platform's binary runs and answers its pinned
+   version; a host that cannot run it (no build, no Rosetta 2) is named with what to do. Setup installs it with every tool
+   (opt-in governs running, never installing, as for Deep-PK and PARAS).
+3. **The run** (`cupp.run_cupp`): `cupp --query <chunk>.faa --library <root>/lib/2023_CUPP_lib_CUPPlibrary.lib --cwd
+   <chunk> --eratio 0.01 --posthreshold 0.2 --domainmin 16 --overlap 0.4 --cratio 0.5 --cuppconfidence 5
+   --subfamilyconfidence 3 --output TABS --nproc <CPUs>`: the defaults `cupp --help` states, written out
+   (`TOOL_DEFAULTS["cupp"]`, a `FIXED_SECTIONS` constant), and `TABS`, the table without the annotated FASTA; no
+   `--genomic`, no `--experimental` groups, no profile mode. The binary reads the meta file beside the library. It writes
+   `<query>.tsv` and `<query>.log` in `--cwd`, kept in `raw/cupp/<chunk>/`. One process loads the library once (about 40
+   s and 10-11 GB here) and annotates every protein of its chunk in under a second, so a chunk holds 10,000 proteins and
+   every CPU (`--nproc`): a sample's BGC proteins are one run. Proteins are named by sequence key. The table (the readme's
+   "TSV" section): four `#` lines (the title, `# Version`, `# Library file version`, `# Meta file version`), a `#`-prefixed
+   column header (`Significant`, `Accession`, `Family`, `CUPP_Group`, `CUPP_Branch`, `Score`, `EC_Best`,
+   `SubFamily_Best`, `Start`, `End`, `Coverage`, `Protein_Length`, `EC_Full`, `SubFamily_Full`) and one line per
+   annotation; a field of several values joins them with `-`, and a group, EC number or subfamily whose score does not
+   pass its confidence threshold is prefixed `!`, as is the line's `Significant`. Positions are on the protein, 1-based
+   inclusive (the readme's example: AAU40201.1's domain 49..326 of its 328 residues are the capitals of its annotated
+   FASTA). A table whose header or versions are not the pinned ones, a line of another width or a line about a protein the
+   run did not ask about fails the chunk. Offline: the run reads its two library files and the query and writes two files
+   (measured below under `sandbox-exec` with every network access and every write into the installation denied).
+4. **Rows** (all `cupp_group`, `sequence_model_match`, `tool` `CUPP`, `method` `upstream:cupp@4.0.0`, `db_name` `CUPP
+   library`, `db_version` `2023.1`, level hint **E3**). One row per annotation CUPP marks significant (`Significant`
+   empty: its score passes `--cuppconfidence`), `feature_id` the CUPP group (`GH16:21.3`), the domain's positions, `score`
+   CUPP's (`score_kind` `cupp_score`), `q_coverage` the domain's share of the protein; qualifiers `family` (the CAZy
+   family), `branch`, `ec_best`, `ec_full`, `subfamily_best`, `subfamily_full` (CUPP's values in its own spelling:
+   `GH18:3.2.1.14`, `GH16_18`, `Unk`), `covered_positions` (CUPP's `Coverage`: the positions its peptides cover in the
+   domain), `protein_length` and `significance_rule`. An annotation CUPP marks `!` gives no row: it stays in CUPP's own
+   table and is counted in the summary, per family (the dbCAN rule's reading, §19.5: what the upstream tool does not stand
+   behind gives no row). **Why E3** (§5): a CUPP group is a family (and subfamily) assignment from a specialized
+   classifier whose models are conserved peptide patterns of each CAZy family's members, a sequence model
+   (`sequence_model_match`, ECO:0000256), with no catalytic site verified, the level §5 gives a dbCAN family; not E2,
+   which needs T277 integrity `competent` for the family and no rule of `resources/catalytic_rules.yaml` covers a CAZy
+   family; not E4, which is for ML predictors, structural similarity and heuristics. EC numbers stay qualifiers
+   (`ec_number` is not this annotator's, §4.1; an EC alone never raises a level, §5 rule 3). Reconciliation's class map
+   names no `cupp_group` class: a CUPP row is family evidence at E3, so a gene CUPP alone annotates is `unknown_conserved`
+   (§6.1 rule 3) and a gene with a dbCAN family keeps its CAZy class from that family. Whether `cupp_group` should feed the
+   CAZy classes of the class map (and P8's `sm_overlap`) is card T395's question for the user.
+5. **Coverage and wiring.** `metadata.annotator_summaries.cupp`: the genes in scope and with a row, rows per feature type,
+   genes per family, group and best subfamily, CUPP's annotations `significant` and `not_significant` (per gene),
+   `not_significant_by_family`, the significance rule, the level hint, `dbcan_comparison` (when `dbcan` finished in the
+   same step run, read through `Annotator.reads_rows`, never an earlier run's tables: genes where both name the same
+   families, where both name families that differ, where only CUPP or only dbCAN names one, by locus tag; else
+   `not_compared` and why) and `cupp` (version, library version, record, options, proteins searched now and from the
+   cache, wall time). One tool run, `CUPP` (live version), with the library and meta files as databases (release 2023.1,
+   stated by every table, `live`; pinned sha256). The cache key holds the version, the options, the record, the archive's
+   and the binaries' sha256 and this module's rows version. **Opt-in on the three paths**: `funsuite bgc-annotate --cupp`
+   adds it to the default annotators or to `--annotators` (`annotator.with_opt_in`); Snakemake's
+   `bgc_annotate.cupp.enabled: true` adds it to `tools.bgc_annotate` or the default list (`common.smk`
+   `_bgc_annotate_annotators`, read like the adapters' switches: `true` or the strings `"true"`, `"yes"`, `"on"`, `"1"`),
+   and the `onstart` gate then verifies `cupp`; a web job's JSON boolean `cupp` (`POST /api/pipeline/start`, anything else
+   refused) adds it and is recorded in `metadata.parameters.bgc_annotate.cupp` (`requested`, and when asked the version,
+   library, record, archive sha256 and options); the launcher has no box for it yet (card T394). Naming `cupp` in an
+   explicit list runs it too. A run that leaves it off records it `not_requested` with "opt-in, not asked for: funsuite
+   bgc-annotate --cupp, bgc_annotate.cupp.enabled: true in the config, or a web job's cupp option". The standalone
+   `funsuite cupp` (Snakemake adapter `cupp`, `timeouts.cupp`) runs it on a sample's BGC proteins, writing `<sample>/cupp/`
+   (`cupp.tsv`: one line per protein with its locus tags and BGCs, its significant CUPP groups, families, subfamilies, EC
+   numbers and positions, and the annotations CUPP marked not significant; `cupp.json`; CUPP's own table and log in
+   `raw/`), or on the proteins of `--fasta` into `--output`.
+6. **Measured** (2026-10-21, this host: Apple M5, 10 CPUs, 32 GB, the macOS binary under Rosetta 2). *Setup*: the 373 MB
+   archive downloaded, checked and installed in 81 s (1.8 GB installed, 192 MB of resident memory). *The Linux binary*, run
+   in a linux/amd64 container (emulated, `--network none`), answers `CUPP 4.0.0` and writes the same lines as the macOS one
+   on the archive's reduced GH30/GH43/GH124 library and its five example proteins (the full library needs more memory than
+   the container's 8 GB). *Run*, on Af293
+   chromosome 6 (`NC_007199.1`, a copy of T342's cached tree, 9 BGCs, 177 proteins, one chunk): 41 s the first time with the
+   library read from disk (9.7 GB of maximum resident memory), 23-26 s with it in the page cache (11.0 GB), the same lines
+   at `--nproc` 1 and 8 in another order (CUPP writes its lines as its threads finish; the rows read them by protein);
+   `funsuite bgc-annotate --cupp` with the twelve default annotators served from their caches took 28.5 s, 22.6 s of it
+   CUPP's. *Rows*: 11 `cupp_group` rows on 11 genes, and 7 annotations marked `!` on 6 genes (no row: GH9 twice, GT4, AA3,
+   AA7 and two secondary GH18 groups of the GH18 chitinase). Groups: GT32:19.1 (AFUA_6G14040, EC 2.4.1.257), GT31:36.1
+   (AFUA_6G00520), GH3:3.1 (AFUA_6G03570, EC 3.2.1.21), GH18:45.1 (AFUA_6G09780, EC 3.2.1.14), GH16:21.3 (AFUA_6G08510,
+   subfamily GH16_18), AA9:17.2 (AFUA_6G09540), GH75:1.1 (AFUA_6G00500, EC 3.2.1.132), AA7:17.1 (AFUA_6G12070, FmqD),
+   GH128:15.1 (AFUA_6G11960), GH55:2.3 (AFUA_6G11980, EC 3.2.1.58), GH93:17.1 (AFUA_6G12120). *Against `dbcan`* (§19.8,
+   the same run): 10 genes with the same families; CUPP alone gives GT31 to AFUA_6G00520, where dbCAN-sub says GT31 and
+   DIAMOND GT0, so dbCAN's agreement rule keeps no row (run_dbcan itself recommends the gene); dbCAN alone gives CBM50 to
+   AFUA_6G09790 (CUPP has no line for it) and AA7 to AFUA_6G14050, the pyripyropene cluster's FAD-binding oxidoreductase,
+   which CUPP marks `!` (score 0.411); both name GH16_18 on AFUA_6G08510. *Reconciliation*: no gene's role, level, class,
+   integrity or evidence ids changed; every gene's `tools_run` and summary name 13 annotators instead of 12, and the 11
+   genes with a CUPP row count one more support item and informative row. *The default run* (A/B on the same tree:
+   `origin/main` 9815f9a6 against this card, no `--cupp`): every evidence table, the tables and every export are
+   byte-identical; `bgc_annotate.json` differs in `vocabulary_version` (1.3.0 to 1.4.0), the vocabulary part of
+   `reconciliation_version` (and `metadata.reconciliation.version`) and one more tool run, `cupp` `not_requested` with the
+   opt-in reason; every gene and BGC summary is identical.
+7. **Licences.** The Zenodo record is CC BY 4.0 (its metadata; record 23248690 says the same); the archive carries
+   `LICENSE-MIT` ("Copyright (c) 2021 Technical University of Denmark"), `LICENSE-APACHE` and `LICENSE-MPL`, which its
+   readme says "apply to this project through its dependencies" (rust-bio's FASTA reader among them). All are compatible
+   with AGPL-3.0 and none is redistributed: setup downloads the release for the user's own use, `NOTICE` and the installed
+   readme give the attribution CC BY asks (Barrett and Lange 2019; Barrett et al. 2020), and the test fixture holds CUPP's
+   output table for thirteen proteins only (`tests/fixtures/annotation/cupp/`).

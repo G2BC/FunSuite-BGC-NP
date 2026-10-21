@@ -39,10 +39,12 @@ from funsuite_bgc_np.bgc_annotate import (
     cache_key_of,
     default_annotator_names,
     load_scope,
+    opt_in_annotator_names,
     proteins_fasta,
     reading_key_of,
     resolve_annotators,
     run_bgc_annotate,
+    with_opt_in,
 )
 from funsuite_bgc_np.cli import build_parser, main
 from funsuite_bgc_np.consolidation.models import BgcAnnotateReport, upstream_method
@@ -230,7 +232,8 @@ class TestNoAnnotator:
         # the characterized-reference databases with DIAMOND (refhits); T271's eggnog_mapper runs eggNOG-mapper with the
         # eggNOG 7 data (eggnog); T272's dbcan runs run_dbcan with the dbCAN databases (dbcan); T273's merops searches the
         # MEROPS units with DIAMOND (merops); T274's tcdb searches the TCDB proteins with DIAMOND (tcdb); T278's p450 reads the
-        # same run and groups its P450s with MMseqs2 (mmseqs2)
+        # same run and groups its P450s with MMseqs2 (mmseqs2). T339's cupp is built and opt-in (decision 38's pattern): not a
+        # default, verified only when a run lists it (the CUPP installation, cupp)
         built = [
             "antismash_harvest",
             "interproscan_ingest",
@@ -245,8 +248,12 @@ class TestNoAnnotator:
             "catalytic_integrity",
             "p450",
         ]
-        assert set(ANNOTATORS) == set(built) and default_annotator_names() == built
+        assert set(ANNOTATORS) == {*built, "cupp"} and default_annotator_names() == built
+        assert opt_in_annotator_names() == ["cupp"]
         assert [annotator.name for annotator in resolve_annotators(None)] == built
+        assert [annotator.name for annotator in resolve_annotators(with_opt_in(None, ["cupp"]))] == [*built[:6], "cupp", *built[6:]]
+        assert required_tools_for_step(BGC_ANNOTATE, annotators=["cupp"]) == ["cupp"]
+        assert "cupp" in required_tools_for_step(BGC_ANNOTATE, annotators=with_opt_in(None, ["cupp"]))
         assert resolve_annotators([]) == []
         assert (
             annotator_tools(None)
@@ -309,7 +316,7 @@ class TestNoAnnotator:
         # T279: reconciliation runs on every run; with no annotator every gene is E5 / unknown with no annotator run
         # on it (the gene with no usable translation says why), never a placeholder role
         assert [(run.annotator, run.status) for run in report.tool_runs] == [("annotation_reconcile", "done")]
-        assert report.reconciliation_version is not None and report.reconciliation_version.endswith("-1.3.0")
+        assert report.reconciliation_version is not None and report.reconciliation_version.endswith("-1.4.0")
         assert {(gene.role, gene.level, tuple(gene.tools_run), tuple(gene.evidence_ids)) for gene in report.genes} == {
             ("unknown", "E5", (), ())
         }

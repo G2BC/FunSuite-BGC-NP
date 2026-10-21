@@ -224,6 +224,17 @@ licences. FunSuite's licence does not change any of these terms.
   licence either. FunSuite never redistributes them; they are flagged for the AGPL-3.0 public-release
   review (board decision 13). tests/fixtures/annotation/dbcan/ holds run_dbcan's output rows for a few
   A. fumigatus proteins (CAZy family and dbCAN-sub names, positions and E-values), not the databases.
+- CUPP, Conserved Unique Peptide Patterns (T339), Technical University of Denmark: the CUPP 2023
+  release (Zenodo record 23248714, DOI 10.5281/zenodo.23248714, Kristian Barrett, 2026-10-08), whose
+  `cupp` binaries and 2023.1 library `funsuite setup --tools cupp` downloads into third_party/cupp. The
+  record is licensed CC BY 4.0; the archive also holds MIT (Copyright (c) 2021 Technical University of
+  Denmark), Apache-2.0 and MPL-2.0 texts that its readme says apply through its dependencies. Please
+  cite Barrett K, Lange L. Peptide-based functional annotation of carbohydrate-active enzymes by
+  conserved unique peptide patterns (CUPP). Biotechnol Biofuels 12, 102 (2019), DOI
+  10.1186/s13068-019-1436-5, and Barrett K, Hunt CJ, Lange L, Meyer AS. Conserved unique peptide
+  patterns (CUPP) online platform. Nucleic Acids Research 48(W1): W110-W115 (2020), DOI
+  10.1093/nar/gkaa375. tests/fixtures/annotation/cupp/ holds CUPP's output table for a few
+  A. fumigatus proteins (CUPP groups, families, EC and subfamily strings, positions), not the library.
 - MEROPS, the peptidase database (T273; https://www.ebi.ac.uk/merops/, hosted by EMBL-EBI; Rawlings et
   al., Nucleic Acids Research 2018, 46(D1): D624-D632, DOI 10.1093/nar/gkx1134), whose release 12.5
   files meropsscan.lib and family.sql `funsuite setup --tools merops` downloads and builds into

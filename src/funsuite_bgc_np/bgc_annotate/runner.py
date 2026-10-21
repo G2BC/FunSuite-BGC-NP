@@ -128,6 +128,19 @@ TABLES_DIR_NAME = BGC_ANNOTATE_TABLES_DIR.name
 BGC_CHUNK = "bgc"
 #: Why a built annotator that is not in a run's list records no row (spec §3.4).
 NOT_REQUESTED_REASON = "not in this run's annotator list (tools.bgc_annotate in the config, --annotators on the CLI)"
+#: The reason of an opt-in annotator left off (decision 38, following decision 15: "a report states 'not requested'").
+OPT_IN_NOT_REQUESTED_REASON = (
+    "opt-in, not asked for: funsuite bgc-annotate --{name}, bgc_annotate.{name}.enabled: true in the config, or a web "
+    "job's {name} option"
+)
+
+
+def not_requested_reason(name: str) -> str:
+    """Why the built annotator ``name`` has a ``not_requested`` tool run: an opt-in one was not asked for, a default one
+    was left out of the run's list."""
+    if vocabulary().annotators.get(name, {}).get("default"):
+        return NOT_REQUESTED_REASON
+    return OPT_IN_NOT_REQUESTED_REASON.format(name=name)
 
 
 @dataclass(frozen=True)
@@ -1128,7 +1141,7 @@ def run_bgc_annotate(
             _remove(output_dir / str(cls.provides_run))  # not made in this step run: nothing stale stays to be read
     ran = {annotator.name for annotator in annotators}
     for name in sorted(set(ANNOTATORS) - ran, key=order.__getitem__):
-        runs.append(AnnotationToolRun(annotator=name, tool=ANNOTATORS[name].tool, status="not_requested", reason=NOT_REQUESTED_REASON))
+        runs.append(AnnotationToolRun(annotator=name, tool=ANNOTATORS[name].tool, status="not_requested", reason=not_requested_reason(name)))
     runs.sort(key=lambda run: order[run.annotator])  # stable: an annotator's tool runs keep its own order
     if evidence_dir.is_dir():
         for stale in evidence_dir.iterdir():

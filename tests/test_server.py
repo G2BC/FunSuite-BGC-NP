@@ -1177,6 +1177,25 @@ class TestAnchorToolsLauncher:
             assert status == 400 and "paras must be true or false" in data["error"], value
         assert len(launched) == count
 
+    def test_pipeline_start_forwards_the_cupp_option_only_as_a_json_boolean(self, server, launched):
+        """T339: BGC Annotate's opt-in CUPP annotator is off unless the request sends true; nothing else is coerced, and no
+        path or library is taken from the client (the server's own installation is used)."""
+        base_url, upload_dir, _, _ = server
+        (upload_dir / "S1").mkdir()
+        start = f"{base_url}/api/pipeline/start"
+        base = {"sample_name": "S1", "input_folder": str(upload_dir / "S1"), "tools": "antismash"}
+
+        assert _request(start, payload=base)[0] == 200
+        assert launched[-1]["cupp"] is False
+        assert _request(start, payload={**base, "cupp": True, "cupp_dir": "/tmp/x"})[0] == 200
+        assert launched[-1]["cupp"] is True and "cupp_dir" not in launched[-1]
+
+        count = len(launched)
+        for value in ("true", 1, 0, None, "yes", [True], {}):
+            status, data = _request(start, payload={**base, "cupp": value})
+            assert status == 400 and "cupp must be true or false" in data["error"], value
+        assert len(launched) == count
+
     def test_pipeline_start_refuses_smips_interproscan_and_cassis_without_anchors(self, server, launched):
         base_url, upload_dir, _, _ = server
         (upload_dir / "S1").mkdir()

@@ -8,8 +8,9 @@ translations, one run per distinct sequence key and cache key, the chunks, the c
 tool-run record. The built annotators register themselves when :mod:`funsuite_bgc_np.bgc_annotate` is imported:
 ``antismash_harvest`` (T267), ``interproscan_ingest`` (T268, T316), ``context_ingest`` (T269), ``reference_homology``
 (T270), ``eggnog_mapper`` (T271), ``dbcan`` (T272), ``merops`` (T273), ``tcdb`` (T274), ``localization`` (T275),
-``transcription_factors`` (T276), ``catalytic_integrity`` (T277) and ``p450`` (T278). A run with none writes a report that says no annotator ran (status
-``no_annotator_run``), never placeholder evidence.
+``transcription_factors`` (T276), ``catalytic_integrity`` (T277) and ``p450`` (T278), run by default (decision 38),
+and the opt-in ``cupp`` (T339), run only when asked for (:func:`opt_in_annotator_names`, :func:`with_opt_in`). A run
+with none writes a report that says no annotator ran (status ``no_annotator_run``), never placeholder evidence.
 
 **One annotator's run read by others (T316).** An annotator may make a run of an upstream tool that later annotators of
 the same step read (``Annotator.provides_run``: ``interproscan_ingest`` makes the InterProScan run of the BGC proteins,
@@ -317,6 +318,34 @@ def default_annotator_names() -> list[str]:
     in the vocabulary's order."""
     vocab = vocabulary()
     return [name for name in vocab.annotators if vocab.annotators[name].get("default") and name in ANNOTATORS]
+
+
+def opt_in_annotator_names() -> list[str]:
+    """The built annotators the vocabulary marks ``default: false``, in its order: opt-in (decision 38, following
+    decision 15), run only when asked for (``funsuite bgc-annotate --<name>``, ``bgc_annotate.<name>.enabled: true``,
+    a web job's ``<name>`` option) or named in an explicit list. T339's ``cupp`` is the first."""
+    vocab = vocabulary()
+    return [
+        name
+        for name in vocab.annotators
+        if name in ANNOTATORS and not vocab.annotators[name].get("default") and name not in vocab.reconciliation_annotators
+    ]
+
+
+def with_opt_in(names: Sequence[str] | None, asked: Iterable[str]) -> list[str] | None:
+    """``names`` (``None``: the defaults) with each opt-in annotator of ``asked`` added once, in the vocabulary's order;
+    ``names`` unchanged (``None`` stays ``None``) when nothing is asked. A name of ``asked`` that is not a built opt-in
+    annotator is a ``ValueError``."""
+    wanted = [str(name).strip() for name in asked if str(name).strip()]
+    if not wanted:
+        return None if names is None else list(names)
+    opt_in = opt_in_annotator_names()
+    unknown = [name for name in wanted if name not in opt_in]
+    if unknown:
+        raise ValueError(f"{', '.join(unknown)} is no opt-in annotator (opt-in: {', '.join(opt_in) or 'none'})")
+    chosen = default_annotator_names() if names is None else [str(name).strip() for name in names if str(name).strip()]
+    chosen += [name for name in wanted if name not in chosen]
+    return _vocabulary_order(chosen) if all(name in vocabulary().annotators for name in chosen) else chosen
 
 
 def resolve_annotators(names: Sequence[str] | None) -> list[Annotator]:

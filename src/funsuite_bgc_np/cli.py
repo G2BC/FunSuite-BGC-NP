@@ -26,10 +26,11 @@ from .bgc_mac_map import (
     bootstrap_bgc_mac_map,
     run_bgc_mac_map_batch,
 )
-from .bgc_annotate import load_scope, resolve_annotators, run_bgc_annotate
+from .bgc_annotate import load_scope, resolve_annotators, run_bgc_annotate, with_opt_in
 from .bgc_annotate.reconcile import RECONCILE_ANNOTATOR, reconciliation_line
 from .bgc_annotate.annotator import ANNOTATORS, absent_optional_tools, default_annotator_names
 from .bgc_annotate.cazy import run_cazy
+from .bgc_annotate.cupp_groups import run_cupp_groups
 from .bgc_annotate.eggnog import run_eggnog
 from .bgc_annotate.merops import run_merops
 from .bgc_annotate.tcdb import run_tcdb
@@ -111,6 +112,8 @@ from .npclassifier import (
 )
 from .dbcan import CAZY_DIR, DATABASE_RELEASE as DBCAN_DATABASE_RELEASE
 from .dbcan import DBCAN_VERSION
+from .cupp import CUPP_DIR, CUPP_VERSION, ZENODO_RECORD as CUPP_ZENODO_RECORD
+from .cupp import LIBRARY_VERSION as CUPP_LIBRARY_VERSION
 from .eggnog import DATA_RELEASE as EGGNOG_DATA_RELEASE
 from .eggnog import EGGNOG_DIR, EMAPPER_VERSION
 from .merops_db import MEROPS_DIR
@@ -424,6 +427,8 @@ LOGS_BESIDE_REFHITS_INPUT = LogHome(
 LOGS_BESIDE_EGGNOG_INPUT = LOGS_BESIDE_REFHITS_INPUT
 #: ``cazy`` (T272) takes the same input too.
 LOGS_BESIDE_CAZY_INPUT = LOGS_BESIDE_REFHITS_INPUT
+#: ``cupp`` (T339) takes the same input too.
+LOGS_BESIDE_CUPP_INPUT = LOGS_BESIDE_REFHITS_INPUT
 #: ``merops`` (T273) takes the same input too.
 LOGS_BESIDE_MEROPS_INPUT = LOGS_BESIDE_REFHITS_INPUT
 #: ``tcdb`` (T274) takes the same input too.
@@ -1683,7 +1688,17 @@ def build_parser() -> argparse.ArgumentParser:
         "Default: the built annotators the specification runs by default (antismash_harvest, interproscan_ingest, "
         "context_ingest, reference_homology, eggnog_mapper, dbcan, merops, tcdb, localization, transcription_factors, "
         "catalytic_integrity, p450). Reconciliation (annotation_reconcile, spec §6) then runs on every run and is never "
-        "listed: it gives each gene one role, level and summary and each BGC its counts.",
+        "listed: it gives each gene one role, level and summary and each BGC its counts. An opt-in annotator (cupp) runs "
+        "when listed here or asked for by its own flag.",
+    )
+    annotate_parser.add_argument(
+        "--cupp",
+        action="store_true",
+        help=f"Also run the opt-in cupp annotator (T339, off by default; bgc_annotate.cupp.enabled in config/config.yaml): CUPP "
+        f"{CUPP_VERSION} with its {CUPP_LIBRARY_VERSION} library (Zenodo record {CUPP_ZENODO_RECORD}, CC BY 4.0), the CUPP "
+        "group, CAZy family, subfamily and EC numbers of each annotation it marks significant, offline; needs 'funsuite setup "
+        "--tools cupp' and about 11 GB of memory while its library is loaded (about 40 s per run). Added to the default "
+        "annotators, or to --annotators.",
     )
     _add_log_dir_option(annotate_parser, LOGS_BESIDE_REPORT)
 
@@ -2066,6 +2081,40 @@ def build_parser() -> argparse.ArgumentParser:
         help=f"Output directory (created). Default for a sample: <sample>/{CAZY_DIR}/.",
     )
     _add_log_dir_option(cazy_parser, LOGS_BESIDE_CAZY_INPUT)
+
+    # CUPP (T339): CUPP groups of the CAZymes, standalone; BGC Annotate's opt-in cupp annotator runs the same search on
+    # every protein of the consolidated BGCs.
+    cupp_parser = subparsers.add_parser(
+        "cupp",
+        help=f"Annotate CAZymes with CUPP {CUPP_VERSION} (Conserved Unique Peptide Patterns) and its {CUPP_LIBRARY_VERSION} "
+        f"library, the CUPP 2023 release of Zenodo record {CUPP_ZENODO_RECORD} that `funsuite setup --tools cupp` installs: "
+        "cupp --query <proteins> --library <lib> with upstream's defaults, offline. Each annotation CUPP marks significant "
+        "gives its CUPP group, CAZy family, subfamily and EC numbers; one it marks '!' is listed apart. Given a sample "
+        "directory (or its fungi_bgc_consolidated.json) it annotates the proteins of the consolidated BGCs, as BGC "
+        f"Annotate's opt-in cupp annotator does, and writes {CUPP_DIR}/ in the sample; given --fasta, the proteins of the "
+        "FASTA. Writes cupp.tsv (one line per protein), cupp.json and CUPP's own table and log (raw/). Loading the library "
+        "takes about 40 s and 11 GB of memory.",
+    )
+    cupp_parser.add_argument(
+        "sample_dir_or_json",
+        nargs="?",
+        default=None,
+        help="A sample results directory (e.g. results/NC_007199.1) or its consolidated JSON: its BGC proteins are annotated.",
+    )
+    cupp_parser.add_argument(
+        "--fasta",
+        "-f",
+        default=None,
+        help="A protein FASTA to annotate instead of a sample (the first word of each header is the identifier); needs --output.",
+    )
+    cupp_parser.add_argument(
+        "--output",
+        "-o",
+        dest="output_dir",
+        default=None,
+        help=f"Output directory (created). Default for a sample: <sample>/{CUPP_DIR}/.",
+    )
+    _add_log_dir_option(cupp_parser, LOGS_BESIDE_CUPP_INPUT)
 
     # MEROPS (T273): peptidase families, standalone; BGC Annotate's merops annotator runs the same search on every protein of
     # the consolidated BGCs.
@@ -2776,6 +2825,7 @@ def build_parser() -> argparse.ArgumentParser:
         (refhits_parser, "refhits", "the DIAMOND searches"),
         (eggnog_parser, "eggnog", "the eggNOG-mapper run"),
         (cazy_parser, "cazy", "the run_dbcan run"),
+        (cupp_parser, "cupp", "the CUPP run"),
         (merops_parser, "merops", "the DIAMOND search"),
         (tcdb_parser, "tcdb", "the DIAMOND search"),
     ):
@@ -2805,6 +2855,7 @@ def build_parser() -> argparse.ArgumentParser:
         (refhits_parser, "for DIAMOND's --threads"),
         (eggnog_parser, "for eggNOG-mapper's --cpu (DIAMOND's threads and its annotation workers)"),
         (cazy_parser, "for run_dbcan's --threads (DIAMOND's threads and pyhmmer's CPUs)"),
+        (cupp_parser, "for CUPP's --nproc"),
         (merops_parser, "for DIAMOND's --threads"),
         (tcdb_parser, "for DIAMOND's --threads"),
     ):
@@ -3528,6 +3579,8 @@ def _main(argv: list[str] | None = None) -> int:
         consolidated_json, annotate_dir = _resolve_consolidated_input(parser, raw_input, BGC_ANNOTATE_DIR)
         out_p = Path(args.output_path).expanduser().resolve() if args.output_path else annotate_dir / BGC_ANNOTATE_REPORT.name
         names = None if args.annotators is None else [name for name in args.annotators.split(",") if name.strip()]
+        # an opt-in annotator asked for by its own flag (decision 38, following decision 15) joins the list (T339)
+        names = with_opt_in(names, ["cupp"] if args.cupp else [])
         try:
             annotators = resolve_annotators(names)
         except ValueError as exc:
@@ -4582,6 +4635,60 @@ def _main(argv: list[str] | None = None) -> int:
         )
         reporter.progress(f"Saved the run_dbcan annotations to: {out_dir}", log_file=log)
         reporter.complete_tool(BGC_ANNOTATE, 1, 1, name, details=f"{record['queries_with_family']} protein(s) with a family, {record['wall_time_s']} s")
+        reporter.close()
+
+    elif args.command == "cupp":
+        if bool(args.sample_dir_or_json) == bool(args.fasta):
+            parser.error("give a sample directory (or its fungi_bgc_consolidated.json) or --fasta, one of the two")
+        cupp_identities: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] | None = None
+        cupp_skipped: list[str] = []
+        if args.fasta:
+            if not args.output_dir:
+                parser.error("--fasta needs --output (the directory the results are written to)")
+            try:
+                cupp_proteins, cupp_skipped = read_query_fasta(Path(args.fasta).expanduser().resolve())
+            except (OSError, ValueError) as exc:
+                parser.error(str(exc))
+            out_dir = Path(args.output_dir).expanduser().resolve()
+            what = f"{len(cupp_proteins)} protein(s) of {args.fasta}"
+        else:
+            consolidated_json, cupp_dir = _resolve_consolidated_input(parser, args.sample_dir_or_json, Path(CUPP_DIR))
+            try:
+                scope = load_scope(consolidated_json)
+            except ReportInputError as exc:
+                parser.error(str(exc))
+            cupp_proteins = [(key, protein.translation) for key, protein in scope.proteins.items()]
+            cupp_identities = {
+                key: (
+                    protein.locus_tags,
+                    tuple(sorted({bgc for tag in protein.locus_tags for bgc in scope.genes[tag].bgc_ids})),
+                )
+                for key, protein in scope.proteins.items()
+            }
+            out_dir = Path(args.output_dir).expanduser().resolve() if args.output_dir else cupp_dir
+            what = f"{len(cupp_proteins)} distinct protein(s) of the {len(scope.bgcs)} consolidated BGC(s) of {scope.sample_id}"
+        reporter = _reporter(args)
+        ensure_tool_ready("cupp", reporter=reporter, auto_download=False)
+        reporter.complete_initialization()
+        name = f"CUPP {CUPP_VERSION} (library {CUPP_LIBRARY_VERSION})"
+        log = reporter.start_tool(BGC_ANNOTATE, 1, 1, name)
+        reporter.progress(f"Annotating {what} with CUPP...", log_file=log)
+        for line in cupp_skipped:
+            reporter.progress(f"Skipped {line}", log_file=log)
+        record = run_cupp_groups(
+            cupp_proteins,
+            out_dir,
+            threads=args.cpus,
+            limit=TimeLimit.start("cupp", args.timeout_min, tool="CUPP (funsuite cupp)"),
+            identities=cupp_identities,
+        )
+        print(
+            f"cupp: {record['queries_with_row']} of {record['queries']} protein(s) with a significant CUPP group "
+            f"({record['rows']} annotation(s); {record['not_significant']} marked not significant, listed apart) "
+            f"(CUPP {record['tool_version']}, library {record['library_version']})"
+        )
+        reporter.progress(f"Saved the CUPP annotations to: {out_dir}", log_file=log)
+        reporter.complete_tool(BGC_ANNOTATE, 1, 1, name, details=f"{record['queries_with_row']} protein(s) with a group, {record['wall_time_s']} s")
         reporter.close()
 
     elif args.command == "merops":
