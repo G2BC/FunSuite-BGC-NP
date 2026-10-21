@@ -4,7 +4,10 @@
 # It starts after BGC Mining, as `chemical_structure` does, and no edge joins the two rules (decision 30): they are
 # independent in the DAG. Each takes every core it is given (decision 17, `rule_cpus`), so under `--cores N` the two
 # jobs of one sample run one after the other; they overlap only with a `threads:` override or on a cluster. No later
-# rule reads its report until a card makes one read its exports (T280). The genes' translations come from the
+# rule reads its report: Steps 4 and 5 keep their inputs (decision 30), so an edge to them waits for the user's answer
+# (card T349); a step that reads the summaries one day does it through `load_annotation_features` (T280), never the
+# evidence tables. The job also writes the exports of the summaries (T280: `bgc_annotate/exports/`, the BGC table, the
+# GFF3, the gene table and one GenBank per BGC) beside the report. The genes' translations come from the
 # GenBank the consolidation writes beside its report (`consolidated/fungi_bgc_consolidated.gbk`); the consolidated
 # report itself is never written by this rule. Since decision 41 (T316) the job runs InterProScan 6 (every installed
 # member, GO terms and pathways) and SMIPS on the proteins of the consolidated BGCs itself (interproscan_ingest): it
@@ -20,9 +23,10 @@ rule bgc_annotate:
         # No InterProScan run: interproscan_ingest makes it in this job (decision 41).
         bgc_mining=get_bgc_annotate_bgc_mining_inputs,
     output:
-        # The evidence tables (evidence/), the tools' own files (raw/), the runner's cache (cache/) and the
-        # InterProScan run of the BGC proteins (interproscan/) are written beside it; only the report is declared,
-        # so the cache outlives a rerun of the job and only new proteins are searched again.
+        # The evidence tables (evidence/), the tools' own files (raw/), the runner's cache (cache/), the
+        # InterProScan run of the BGC proteins (interproscan/) and the exports (exports/, T280) are written beside
+        # it; only the report is declared, so the cache outlives a rerun of the job and only new proteins are
+        # searched again.
         report_json="results/{sample}/bgc_annotate/bgc_annotate.json",
     log:
         "logs/{sample}/bgc_annotate.log",

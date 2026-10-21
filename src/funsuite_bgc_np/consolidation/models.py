@@ -687,6 +687,80 @@ class BgcAnnotationSummary(BaseModel):
         return self
 
 
+# The BGC Annotate summaries in the flat exports (T280, docs/data_dictionary.md §8.K). A gene's summary is the attribute
+# of its ``CDS`` line in the GFF3 and the qualifier of its CDS in the GenBank, under the same names; a BGC's summary is
+# a column of the BGC table (TSV). Every value is the report's, as text, and only the ones it records: a gene with no
+# summary, or a value the summary does not hold (no class, integrity not assessed by the annotator), writes nothing.
+
+#: The names of a gene's summary in the GFF3 (``CDS`` line) and the GenBank (CDS qualifier), in this order.
+GENE_ANNOTATION_EXPORT_FIELDS = ("fs_role", "fs_class", "fs_subclass", "fs_level", "fs_integrity", "fs_method")
+#: What starts the ``Note`` (GFF3) / ``/note`` (GenBank) that carries a gene's template summary.
+GENE_ANNOTATION_NOTE_PREFIX = "BGC Annotate: "
+#: The columns of a BGC's summary in the BGC table, appended after the consolidated ones: its genes counted per role
+#: and per level (every role and level, ``0`` for none), the two fractions, the tailoring profile, the TF and TC
+#: families and the method.
+BGC_ANNOTATION_EXPORT_FIELDS = (
+    *(f"annotation_role_{role}" for role in ANNOTATION_ROLES),
+    *(f"annotation_level_{level}" for level in EVIDENCE_LEVELS),
+    "annotation_integrity_fraction",
+    "annotation_unknown_fraction",
+    "annotation_tailoring_profile",
+    "annotation_tf_families",
+    "annotation_tc_families",
+    "annotation_method",
+)
+
+
+def gene_annotation_export_facts(annotation: GeneAnnotation | None) -> dict[str, str]:
+    """A gene's summary as the export values of ``GENE_ANNOTATION_EXPORT_FIELDS``, in their order.
+
+    Exactly the report's values and only the ones it holds: ``fs_class`` / ``fs_subclass`` are left out when
+    reconciliation gave no class, ``fs_integrity`` when the catalytic-integrity annotator did not run on the gene
+    (``integrity`` ``null``: "not run" is never written as a verdict). ``{}`` for a gene with no summary.
+    """
+    if annotation is None:
+        return {}
+    facts = {"fs_role": annotation.role}
+    if annotation.protein_class is not None:
+        facts["fs_class"] = annotation.protein_class
+    if annotation.subclass is not None:
+        facts["fs_subclass"] = annotation.subclass
+    facts["fs_level"] = annotation.level
+    if annotation.integrity is not None:
+        facts["fs_integrity"] = annotation.integrity
+    facts["fs_method"] = annotation.method
+    return facts
+
+
+def gene_annotation_note(annotation: GeneAnnotation) -> str:
+    """The ``Note`` / ``/note`` text of a gene's summary: :data:`GENE_ANNOTATION_NOTE_PREFIX` and its template summary."""
+    return f"{GENE_ANNOTATION_NOTE_PREFIX}{annotation.summary}"
+
+
+def bgc_annotation_export_facts(summary: BgcAnnotationSummary | None) -> dict[str, str]:
+    """A BGC's summary as the cells of ``BGC_ANNOTATION_EXPORT_FIELDS`` (``{}`` for a BGC with no summary).
+
+    The counts are the report's (every key present); a fraction the report leaves ``null`` (no gene assessed, no gene)
+    is left out, so its cell is empty, never ``0``. The tailoring profile is ``<class>=<count>`` pairs and the TF and TC
+    families their ids, each list ``;``-joined in sorted order; a number is Python's shortest repr.
+    """
+    if summary is None:
+        return {}
+    facts = {f"annotation_role_{role}": str(summary.role_counts[role]) for role in ANNOTATION_ROLES}
+    facts.update({f"annotation_level_{level}": str(summary.level_counts[level]) for level in EVIDENCE_LEVELS})
+    if summary.integrity_fraction is not None:
+        facts["annotation_integrity_fraction"] = str(summary.integrity_fraction)
+    if summary.unknown_fraction is not None:
+        facts["annotation_unknown_fraction"] = str(summary.unknown_fraction)
+    facts["annotation_tailoring_profile"] = ";".join(
+        f"{name}={count}" for name, count in sorted(summary.tailoring_profile.items())
+    )
+    facts["annotation_tf_families"] = ";".join(summary.tf_families)
+    facts["annotation_tc_families"] = ";".join(summary.tc_families)
+    facts["annotation_method"] = summary.method
+    return facts
+
+
 class PredictorAlternative(BaseModel):
     """One substrate a predictor ranked below its call (T243): ``PredictorCall.alternatives``.
 

@@ -25,8 +25,10 @@ are known (``Annotator.finish``), and the derived tables it made then go to ``bg
 transcription-factor family counts). Then reconciliation (§6, T279, :mod:`.reconcile`) turns every row of the annotators
 that finished into one role, level and template summary per gene and one summary per BGC, written in the report with the
 reconciliation version and its own tool run (``annotation_reconcile``). With no annotator the report says so (status
-``no_annotator_run``) and every gene is E5 / ``unknown`` with no annotator run on it: no placeholder evidence. Nothing
-downloads, and the consolidated report is never written (Chemical Structure reads it while this step runs).
+``no_annotator_run``) and every gene is E5 / ``unknown`` with no annotator run on it: no placeholder evidence. The
+exports of the summaries (T280, :mod:`.export`: the BGC table, the GFF3, the gene table and one GenBank per BGC) are
+written last, into ``bgc_annotate/exports/``, and recorded in the report's ``metadata.exports``. Nothing downloads, and
+the consolidated report and its exports are never written (Chemical Structure reads them while this step runs).
 
 An annotator may read the rows of annotators earlier in the vocabulary's order (``Annotator.reads_rows``, T278: ``p450``
 reads ``reference_homology``'s and ``eggnog_mapper``'s): the runner hands it (``AnnotatorContext.rows``) the rows, by
@@ -88,6 +90,7 @@ from ..step_reports import (
     read_report,
     sample_dir_of_report,
 )
+from .export import EXPORTS_DIR_NAME, write_annotation_exports
 from .reconcile import RECONCILE_ANNOTATOR, BgcContext, ReconcileResult, reconcile, resource_databases
 from .reconcile import GeneInput as ReconcileGene
 from .reconcile import load_resources as load_reconcile_resources
@@ -946,8 +949,36 @@ def run_bgc_annotate(
             "reconciliation": result.summary if result else {"status": "failed", "reason": reconciled.warning},
         },
     )
+    report = _export(report, scope, output_dir / EXPORTS_DIR_NAME, say)
     _write_text_atomic(output_json, report.model_dump_json(indent=2) + "\n")
     return report
+
+
+def _export(
+    report: BgcAnnotateReport, scope: AnnotationScope, exports_dir: Path, say: Callable[[str], None]
+) -> BgcAnnotateReport:
+    """Write the exports of ``report`` (T280, :func:`.export.write_annotation_exports`) and record them in its
+    ``metadata.exports``: ``status`` ``written`` with the files, or ``not_written`` (no summary: reconciliation did not
+    finish) or ``failed`` (the reason, also a warning of the step), and then no exports directory is left."""
+    directory = _tree_path(exports_dir, scope.sample_dir)
+    warnings = list(report.bgc_annotate_warnings)
+    if report.reconciliation_version is None:
+        _remove(exports_dir)
+        exports: dict[str, Any] = {
+            "status": "not_written",
+            "dir": directory,
+            "reason": "no gene or BGC summary to export: reconciliation did not finish",
+        }
+    else:
+        try:
+            exports = {"dir": directory, **write_annotation_exports(report, scope.consolidated_report, scope.genbank, exports_dir)}
+        except Exception as exc:  # recorded and warned, as a failed annotator is; the summaries stand
+            _remove(exports_dir)
+            reason = f"exports not written: {type(exc).__name__}: {exc}"
+            exports = {"status": "failed", "dir": directory, "reason": reason}
+            warnings.append(AnnotationWarning(annotator=None, message=reason))
+            say(reason)
+    return report.model_copy(update={"metadata": {**report.metadata, "exports": exports}, "bgc_annotate_warnings": warnings})
 
 
 @dataclass

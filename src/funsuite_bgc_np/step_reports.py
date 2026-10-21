@@ -67,6 +67,9 @@ BGC_ANNOTATE_CACHE_DIR = BGC_ANNOTATE_DIR / "cache"
 #: The derived tables an annotator writes beside its evidence (spec §2.1), named ``<annotator>.<table>.tsv``: T276's
 #: transcription-factor family counts in the PI's workbook layout (``transcription_factors.family_counts.<scope>.tsv``).
 BGC_ANNOTATE_TABLES_DIR = BGC_ANNOTATE_DIR / "tables"
+#: BGC Annotate's exports (T280, ``bgc_annotate.export``): the BGC table and the GFF3 of the consolidation with the
+#: summaries added, the gene table and one GenBank per BGC (``clusters/``), written from the report on every run.
+BGC_ANNOTATE_EXPORTS_DIR = BGC_ANNOTATE_DIR / "exports"
 
 
 def bgc_annotate_evidence_table(annotator: str, *, bgc: bool = False) -> Path:
