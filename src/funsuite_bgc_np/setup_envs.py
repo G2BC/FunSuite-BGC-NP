@@ -12,7 +12,7 @@ here from the pinned specs in ``workflow/envs/``:
   (KnownClusterBlast), BiG-SCAPE, f-BGM, the perl of ``cassis.pl`` and that of ``smips.pl``
   with Nextflow, FunBGCeX, CoreFinder, ADMET-AI and BGC-MAC/BGC-MAP, plus the helper
   environments without the funsuite package (MEME 4.11.2, the MASPR driver's runtime, the NP-Classifier
-  driver's runtime, the PARAS / PARASECT driver's runtime, eggNOG-mapper's, the runtime of the user's own
+  driver's runtime, the PARAS / PARASECT driver's runtime, eggNOG-mapper's, run_dbcan's, the runtime of the user's own
   DeepLoc 2.1 copy, the starfish toolkit, CHAMOIS). Each is created with
   ``conda env create`` (mamba when available), its ``<name>.post-deploy.sh`` runs inside it as
   Snakemake runs it, and the variables are stored with ``conda env config vars`` so every
@@ -60,6 +60,7 @@ from .cassis import (
 from .chamois import CHAMOIS_ENV_FILE, CHAMOIS_ENV_NAME, CHAMOIS_ENV_VAR
 from .corefinder import COREFINDER_ENV_FILE, COREFINDER_ENV_NAME, COREFINDER_ENV_VAR
 from .defaults import HEALTH_CHECK_TIMEOUT_S, PROBE_TIMEOUT_S
+from .dbcan import DBCAN_ENV_FILE, DBCAN_ENV_NAME, DBCAN_ENV_VAR
 from .deeploc2 import DEEPLOC2_ENV_FILE, DEEPLOC2_ENV_NAME, DEEPLOC2_ENV_VAR
 from .eggnog import EGGNOG_ENV_FILE, EGGNOG_ENV_NAME, EGGNOG_ENV_VAR
 from .fbgm import FBGM_ENV_FILE, FBGM_ENV_NAME, FBGM_ENV_VAR
@@ -191,6 +192,16 @@ TOOL_ENV_SPECS: tuple[CondaEnvSpec, ...] = (
         EGGNOG_ENV_NAME,
         carries_funsuite=False,
         variable=EGGNOG_ENV_VAR,
+    ),
+    # run_dbcan 5.2.9 (T272): bioconda's dbcan with the versions its pyproject.toml pins and DIAMOND 2.2.6. BGC Annotate's
+    # dbcan annotator and `funsuite cazy` start its run_dbcan from any funsuite environment. Every package has an osx-arm64
+    # build (dbcan is noarch), so no Rosetta.
+    CondaEnvSpec(
+        "dbcan",
+        DBCAN_ENV_FILE,
+        DBCAN_ENV_NAME,
+        carries_funsuite=False,
+        variable=DBCAN_ENV_VAR,
     ),
     # The runtime of the user's own DeepLoc 2.1 copy (T293, decision 40): torch 2.5.1, fair-esm 2.0.0 and
     # pytorch-lightning 2.4.0, which the DeepLoc 2.1 batch driver imports upstream's DeepLoc2.deeploc2 in.

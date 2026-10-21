@@ -9,6 +9,7 @@ from .bgc_mac_map import BgcMacMapAdapter
 from .bigscape import BigScapeAdapter
 from .cassis import CassisAdapter
 from .chamois import ChamoisAdapter
+from .cazy import CazyAdapter
 from .classyfire import ClassyFireAdapter
 from .corefinder import CoreFinderAdapter
 from .deeploc2 import DeepLoc2Adapter
@@ -36,6 +37,7 @@ __all__ = [
     "ChamoisAdapter",
     "SmipsAdapter",
     "ClassyFireAdapter",
+    "CazyAdapter",
     "CoreFinderAdapter",
     "DeepLoc2Adapter",
     "DeepPKAdapter",

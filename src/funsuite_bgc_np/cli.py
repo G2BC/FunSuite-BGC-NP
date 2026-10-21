@@ -28,6 +28,7 @@ from .bgc_mac_map import (
 )
 from .bgc_annotate import load_scope, resolve_annotators, run_bgc_annotate
 from .bgc_annotate.annotator import ANNOTATORS, absent_optional_tools, default_annotator_names
+from .bgc_annotate.cazy import run_cazy
 from .bgc_annotate.eggnog import run_eggnog
 from .bgc_annotate.refhits import read_query_fasta, run_refhits
 from .bigscape import run_bigscape, stage_sample_inputs
@@ -105,6 +106,8 @@ from .npclassifier import (
     run_npclassifier,
     smiles_from_input,
 )
+from .dbcan import CAZY_DIR, DATABASE_RELEASE as DBCAN_DATABASE_RELEASE
+from .dbcan import DBCAN_VERSION
 from .eggnog import DATA_RELEASE as EGGNOG_DATA_RELEASE
 from .eggnog import EGGNOG_DIR, EMAPPER_VERSION
 from .refhits_db import REFHITS_DIR
@@ -411,6 +414,8 @@ LOGS_BESIDE_REFHITS_INPUT = LogHome(
 )
 #: ``eggnog`` (T271) takes the same input as ``refhits``: a sample (its BGC proteins) or a FASTA with ``--output``.
 LOGS_BESIDE_EGGNOG_INPUT = LOGS_BESIDE_REFHITS_INPUT
+#: ``cazy`` (T272) takes the same input too.
+LOGS_BESIDE_CAZY_INPUT = LOGS_BESIDE_REFHITS_INPUT
 
 
 def _add_log_dir_option(parser: argparse.ArgumentParser, home: LogHome) -> None:
@@ -1602,6 +1607,8 @@ def build_parser() -> argparse.ArgumentParser:
         "MIBiG, MITE, Swiss-Prot Fungi and FunBGCs, the E1 path; needs 'funsuite setup --tools refhits'), "
         "eggnog_mapper (eggNOG-mapper v3 with the eggNOG 7 data: orthologous groups, KEGG orthologs and pathways, COG "
         "categories, GO terms and EC numbers by orthology; needs 'funsuite setup --tools eggnog'), "
+        "dbcan (run_dbcan 5.2.9 with its pinned dbCAN databases: CAZy families named by at least two of its three methods "
+        "and dbCAN-sub subfamilies with their substrates; needs 'funsuite setup --tools dbcan'), "
         "interproscan_ingest (InterProScan 6 with every installed member, "
         "GO terms and pathways, then SMIPS, on the proteins of the consolidated BGCs, decision 41: needs a container "
         "engine; its run is written to interproscan/ and read by the next three), localization (signal peptides and "
@@ -1640,8 +1647,8 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="NAME[,NAME...]",
         help="Comma-separated annotators to run (tools.bgc_annotate in config/config.yaml); an empty value runs none. "
         "Default: the built annotators the specification runs by default (antismash_harvest, interproscan_ingest, "
-        "context_ingest, reference_homology, eggnog_mapper, localization, transcription_factors, catalytic_integrity; "
-        "cards T272-T279 add the others).",
+        "context_ingest, reference_homology, eggnog_mapper, dbcan, localization, transcription_factors, "
+        "catalytic_integrity; cards T273-T279 add the others).",
     )
     _add_log_dir_option(annotate_parser, LOGS_BESIDE_REPORT)
 
@@ -1990,6 +1997,40 @@ def build_parser() -> argparse.ArgumentParser:
         help=f"Output directory (created). Default for a sample: <sample>/{EGGNOG_DIR}/.",
     )
     _add_log_dir_option(eggnog_parser, LOGS_BESIDE_EGGNOG_INPUT)
+
+    # run_dbcan (T272): CAZyme families and subfamilies, standalone; BGC Annotate's dbcan annotator runs the same search on
+    # every protein of the consolidated BGCs.
+    cazy_parser = subparsers.add_parser(
+        "cazy",
+        help=f"Annotate CAZymes with run_dbcan {DBCAN_VERSION} and the dbCAN databases {DBCAN_DATABASE_RELEASE} "
+        "`funsuite setup --tools dbcan` installs: run_dbcan CAZyme_annotation --mode protein with its three methods (CAZy "
+        "DIAMOND, dbCAN HMM, dbCAN-sub HMM) and upstream's thresholds, no SignalP, no topology, no CAZyme gene clusters, "
+        "offline. A CAZy family is kept when at least two of the three methods name it. Given a sample directory (or its "
+        "fungi_bgc_consolidated.json) it annotates the proteins of the consolidated BGCs, as BGC Annotate's dbcan "
+        f"annotator does, and writes {CAZY_DIR}/ in the sample; given --fasta, the proteins of the FASTA. Writes cazy.tsv "
+        "(one line per protein: families, dbCAN-sub subfamilies, substrates, EC numbers, each method's hits), cazy.json "
+        "and run_dbcan's own tables (raw/).",
+    )
+    cazy_parser.add_argument(
+        "sample_dir_or_json",
+        nargs="?",
+        default=None,
+        help="A sample results directory (e.g. results/NC_007199.1) or its consolidated JSON: its BGC proteins are annotated.",
+    )
+    cazy_parser.add_argument(
+        "--fasta",
+        "-f",
+        default=None,
+        help="A protein FASTA to annotate instead of a sample (the first word of each header is the identifier); needs --output.",
+    )
+    cazy_parser.add_argument(
+        "--output",
+        "-o",
+        dest="output_dir",
+        default=None,
+        help=f"Output directory (created). Default for a sample: <sample>/{CAZY_DIR}/.",
+    )
+    _add_log_dir_option(cazy_parser, LOGS_BESIDE_CAZY_INPUT)
 
     bootstrap_paras_parser = subparsers.add_parser(
         "bootstrap-paras",
@@ -2625,6 +2666,7 @@ def build_parser() -> argparse.ArgumentParser:
         (deeploc2_parser, "deeploc2", "the DeepLoc 2.1 driver run"),
         (refhits_parser, "refhits", "the DIAMOND searches"),
         (eggnog_parser, "eggnog", "the eggNOG-mapper run"),
+        (cazy_parser, "cazy", "the run_dbcan run"),
     ):
         _add_timeout_option(command_parser, key, what)
 
@@ -2651,6 +2693,7 @@ def build_parser() -> argparse.ArgumentParser:
         (paras_parser, "for the PARAS driver's BLAS pools (the forests run on one thread and a fixed seed)"),
         (refhits_parser, "for DIAMOND's --threads"),
         (eggnog_parser, "for eggNOG-mapper's --cpu (DIAMOND's threads and its annotation workers)"),
+        (cazy_parser, "for run_dbcan's --threads (DIAMOND's threads and pyhmmer's CPUs)"),
     ):
         _add_cpus_option(command_parser, what)
     _add_cpus_option(deeploc2_parser, "for the DeepLoc 2.1 driver's torch pools", "--threads", "--cpus", dest="threads")
@@ -4342,6 +4385,60 @@ def main(argv: list[str] | None = None) -> int:
         )
         reporter.progress(f"Saved the eggNOG-mapper annotations to: {out_dir}", log_file=log)
         reporter.complete_tool(BGC_ANNOTATE, 1, 1, name, details=f"{record['queries_annotated']} protein(s) annotated, {record['wall_time_s']} s")
+        reporter.close()
+
+    elif args.command == "cazy":
+        if bool(args.sample_dir_or_json) == bool(args.fasta):
+            parser.error("give a sample directory (or its fungi_bgc_consolidated.json) or --fasta, one of the two")
+        cazy_identities: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] | None = None
+        cazy_skipped: list[str] = []
+        if args.fasta:
+            if not args.output_dir:
+                parser.error("--fasta needs --output (the directory the results are written to)")
+            try:
+                cazy_proteins, cazy_skipped = read_query_fasta(Path(args.fasta).expanduser().resolve())
+            except (OSError, ValueError) as exc:
+                parser.error(str(exc))
+            out_dir = Path(args.output_dir).expanduser().resolve()
+            what = f"{len(cazy_proteins)} protein(s) of {args.fasta}"
+        else:
+            consolidated_json, cazy_dir = _resolve_consolidated_input(parser, args.sample_dir_or_json, Path(CAZY_DIR))
+            try:
+                scope = load_scope(consolidated_json)
+            except ReportInputError as exc:
+                parser.error(str(exc))
+            cazy_proteins = [(key, protein.translation) for key, protein in scope.proteins.items()]
+            cazy_identities = {
+                key: (
+                    protein.locus_tags,
+                    tuple(sorted({bgc for tag in protein.locus_tags for bgc in scope.genes[tag].bgc_ids})),
+                )
+                for key, protein in scope.proteins.items()
+            }
+            out_dir = Path(args.output_dir).expanduser().resolve() if args.output_dir else cazy_dir
+            what = f"{len(cazy_proteins)} distinct protein(s) of the {len(scope.bgcs)} consolidated BGC(s) of {scope.sample_id}"
+        reporter = _reporter(args)
+        ensure_tool_ready("dbcan", reporter=reporter, auto_download=False)
+        reporter.complete_initialization()
+        name = f"run_dbcan {DBCAN_VERSION} (dbCAN databases {DBCAN_DATABASE_RELEASE})"
+        log = reporter.start_tool(BGC_ANNOTATE, 1, 1, name)
+        reporter.progress(f"Annotating {what} with run_dbcan...", log_file=log)
+        for line in cazy_skipped:
+            reporter.progress(f"Skipped {line}", log_file=log)
+        record = run_cazy(
+            cazy_proteins,
+            out_dir,
+            threads=args.cpus,
+            limit=TimeLimit.start("cazy", args.timeout_min, tool="run_dbcan (funsuite cazy)"),
+            identities=cazy_identities,
+        )
+        print(
+            f"cazy: {record['queries_with_family']} of {record['queries']} protein(s) with a CAZy family named by at least "
+            f"{record['min_methods_agree']} methods, {record['queries_with_hit']} with any run_dbcan hit (run_dbcan "
+            f"{record['tool_version']}, databases {record['database_release']}; values {record['values_by_feature_type']})"
+        )
+        reporter.progress(f"Saved the run_dbcan annotations to: {out_dir}", log_file=log)
+        reporter.complete_tool(BGC_ANNOTATE, 1, 1, name, details=f"{record['queries_with_family']} protein(s) with a family, {record['wall_time_s']} s")
         reporter.close()
 
     elif args.command == "bootstrap-paras":

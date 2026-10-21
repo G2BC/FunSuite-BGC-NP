@@ -51,6 +51,8 @@ from ..classyfire import ClassyFireConfig
 from ..consolidation.consolidator import CONSENSUS_TIER_MIN_TOOLS
 from ..consolidation.models import BgcAnnotateReport, ChemicalStructureReport
 from ..deeppk import DeepPKConfig, DeepPKError
+from ..dbcan import DATABASE_RELEASE as DBCAN_DATABASE_RELEASE
+from ..dbcan import DBCAN_COMMIT, DBCAN_VERSION
 from ..eggnog import DATA_RELEASE as EGGNOG_DATA_RELEASE
 from ..eggnog import EGGNOG_DB_VERSION, EMAPPER_COMMIT, EMAPPER_VERSION
 from ..defaults import TOOL_DEFAULTS, resolve_cpus, thread_environment
@@ -1086,7 +1088,7 @@ def bgc_annotate_command(
     annotators the specification runs by default whose BGC Mining input the job has (decision 21: the web job chooses
     none; T267: ``antismash_harvest`` only when antiSMASH is among the job's BGC Mining tools; ``interproscan_ingest``
     (T268, T316: InterProScan and SMIPS on the BGC proteins), ``context_ingest`` (T269), ``reference_homology`` (T270),
-    ``eggnog_mapper`` (T271), ``localization`` (T275), ``transcription_factors`` (T276) and ``catalytic_integrity`` (T277) always, ``annotators_for_bgc_mining``). It runs on the BGC Mining report this job wrote, writing the output-contract path the
+    ``eggnog_mapper`` (T271), ``dbcan`` (T272), ``localization`` (T275), ``transcription_factors`` (T276) and ``catalytic_integrity`` (T277) always, ``annotators_for_bgc_mining``). It runs on the BGC Mining report this job wrote, writing the output-contract path the
     Snakemake rule declares (``bgc_annotate/bgc_annotate.json``). Its own run logs go under ``log_dir``. ``--cpus`` is the
     job's whole allocation (``None``: every available CPU, T100), as Chemical Structure's beside it (decision 39,
     ``docs/pipeline_five_steps.md`` §7 Q4). No ``--timeout-min``: the command bounds its annotators by
@@ -1208,7 +1210,7 @@ def job_parameters(
     bgc_annotate: dict[str, Any] = {
         # The annotators `funsuite bgc-annotate` runs: the built ones the specification runs by default whose BGC Mining
         # input this job has (T267: antismash_harvest when antiSMASH is among its tools; interproscan_ingest, T268 and
-        # T316, context_ingest, T269, reference_homology, T270, eggnog_mapper, T271, localization, T275, with DeepLoc 2.1 when the user's
+        # T316, context_ingest, T269, reference_homology, T270, eggnog_mapper, T271, dbcan, T272, localization, T275, with DeepLoc 2.1 when the user's
         # licensed copy is installed, transcription_factors, T276, and catalytic_integrity, T277, always). An annotator
         # card adds its own thresholds.
         "annotators": annotators,
@@ -1246,6 +1248,15 @@ def job_parameters(
             "eggnog": EGGNOG_DB_VERSION,
             "data_release": EGGNOG_DATA_RELEASE,
             "options": defaults("eggnog_mapper"),
+        }
+    if "dbcan" in annotators:
+        # run_dbcan (T272): the pinned release, its database release and the options of every run (a constant of the code,
+        # copied from the table: upstream's defaults written out, and FunSuite's agreement threshold for a CAZy family).
+        bgc_annotate["dbcan"] = {
+            "version": DBCAN_VERSION,
+            "commit": DBCAN_COMMIT,
+            "database_release": DBCAN_DATABASE_RELEASE,
+            "options": defaults("dbcan"),
         }
 
     esm_mb = esm_working_set_limit() // 1_000_000

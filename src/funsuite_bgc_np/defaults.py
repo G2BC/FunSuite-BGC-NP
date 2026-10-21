@@ -100,13 +100,30 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
         "dmnd_block_size": 2.0,
         "dmnd_index_chunks": 4,
     },
+    # BGC Annotate's dbCAN annotator (T272, spec docs/bgc_annotate.md §19): the options of every `run_dbcan
+    # CAZyme_annotation` run, a constant of the code (see FIXED_SECTIONS). Each is run_dbcan 5.2.9's own default (its
+    # `dbcan/parameter.py` click options), written out so the record names it: protein mode, the three methods (CAZy
+    # DIAMOND, dbCAN HMM, dbCAN-sub HMM), DIAMOND's E-value, and the HMM i-Evalue and model coverage of the dbCAN and
+    # dbCAN-sub searches. `min_methods_agree` is FunSuite's: how many of the three methods must name a CAZy family for a
+    # `cazy_family` row, dbCAN's own recommendation of two tools (run_dbcan's MIN_TOOLS_FOR_RECOMMENDATION), applied to
+    # each family where run_dbcan applies it to the whole protein.
+    "dbcan": {
+        "mode": "protein",
+        "methods": ["diamond", "hmm", "dbCANsub"],
+        "e_value_threshold": 1e-102,
+        "e_value_threshold_dbcan": 1e-15,
+        "coverage_threshold_dbcan": 0.35,
+        "e_value_threshold_dbsub": 1e-15,
+        "coverage_threshold_dbsub": 0.35,
+        "min_methods_agree": 2,
+    },
 }
 
 #: The sections of ``TOOL_DEFAULTS`` that are constants of the code: no ``config/config.yaml`` key, no ``funsuite``
 #: flag and no adapter option reads them (nothing to set, by decision), so the tests that tie every section to a
 #: config key and a flag leave them out. They are still recorded: in the Step 2 report (``routing``) and, for a web
 #: job, in ``metadata["parameters"]`` (T235).
-FIXED_SECTIONS: frozenset[str] = frozenset({"structure_routing", "bgc_annotate", "eggnog_mapper"})
+FIXED_SECTIONS: frozenset[str] = frozenset({"structure_routing", "bgc_annotate", "eggnog_mapper", "dbcan"})
 
 # Wall-clock limit of one run of a tool or step on one sample, in minutes (T88). It flows the
 # same way: `timeouts:` in config/config.yaml states these values, the rule scripts pass a set
@@ -160,6 +177,9 @@ TOOL_TIMEOUTS_MIN: dict[str, int] = {
     # `funsuite eggnog` (T271): eggNOG-mapper on a sample's BGC proteins or a FASTA; inside `funsuite bgc-annotate` (the
     # eggnog_mapper annotator) it runs under bgc_annotate.
     "eggnog": 1440,
+    # `funsuite cazy` (T272): run_dbcan on a sample's BGC proteins or a FASTA; inside `funsuite bgc-annotate` (the dbcan
+    # annotator) it runs under bgc_annotate.
+    "cazy": 1440,
 }
 
 # Short probes (a `--version`, a module lookup in another interpreter, `conda env list`), health
