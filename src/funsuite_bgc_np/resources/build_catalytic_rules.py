@@ -1,4 +1,4 @@
-"""Build the catalytic-site rules of BGC Annotate (T277, T334) from their cited sources. A maintainer script: nothing imports
+"""Build the catalytic-site rules of BGC Annotate (T277, T334, T365) from their cited sources. A maintainer script: nothing imports
 it and no run reads anything it reads; ``funsuite`` never runs it.
 
 Usage (from the repository root, with the funsuite package importable and the network reachable)::
@@ -10,7 +10,7 @@ It reads, and never changes:
 
 * the curation below (:data:`CURATION`): per rule, the family, the Pfam models, the sites, and the cited reference
   proteins with the residue each cites at each site and the source of that residue (an M-CSA entry, a UniProtKB
-  feature with its evidence code, a paper by PubMed id), read on 2026-10-20 (T277) and 2026-10-21 (T334);
+  feature with its evidence code, a paper by PubMed id), read on 2026-10-20 (T277) and 2026-10-21 (T334, T365);
 * the Pfam models of the installed InterProScan (``data/pfam/<release>/pfam_a.hmm``; default:
   ``interproscan.interproscan_dir()``), the release of the InterProScan run BGC Annotate reads;
 * UniProtKB: each reference's entry from UniSave at the pinned entry version (its flat-file text: entry name, organism,
@@ -62,10 +62,12 @@ REPOSITORY = HERE.parents[2]
 OUTPUT = HERE / cr.RULES_FILE
 FIXTURE = REPOSITORY / "tests" / "fixtures" / "annotation" / "catalytic_integrity"
 PFAM_RELEASE = "38.2"
-RULES_VERSION = "2"
-#: When a source was read: T277's on 2026-10-20, T334's (the items T277 left out, and three new families) on 2026-10-21.
+RULES_VERSION = "3"
+#: When a source was read: T277's on 2026-10-20, T334's (the items T277 left out, and three new families) on 2026-10-21,
+#: T365's (the Walker B aspartate, Tgs1, the thioester reductase domain of decision 43, CPY) on 2026-10-21 too.
 READ_ON = "2026-10-20"
 READ_T334 = "2026-10-21"
+READ_T365 = "2026-10-21"
 UNISAVE_TEXT = "https://rest.uniprot.org/unisave/{accession}?format=txt&versions={version}"
 UNIPROT_JSON = "https://rest.uniprot.org/uniprotkb/{accession}.json"
 ESUMMARY = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esummary.fcgi?db=pubmed&retmode=json&id={ids}"
@@ -569,37 +571,50 @@ CURATION: list[dict[str, Any]] = [
         "exceptions": [],
     },
     {
+        # T365: the Walker B aspartate T277 and T334 left out. Its references are the two ABC proteins whose Walker A
+        # lysine, Walker B aspartate and catalytic glutamate all carry an experimental mutant (UniProtKB, ECO:0000269);
+        # T277's BmrA and HisP have no read source for their aspartate, so they are references no more (exceptions).
         "id": "abc_nbd_atpase",
         "family": "ABC transporter nucleotide-binding domain",
         "kind": "catalytic",
-        "rationale": "The lysine of the Walker A motif and the catalytic glutamate next to the Walker B motif of each "
-        "nucleotide-binding domain; replacing either left no ATPase activity in BmrA. A domain without them is a degenerate "
-        "site (degraded), which a transporter can carry.",
+        "rationale": "The lysine of the Walker A motif, the aspartate that ends the Walker B motif and the catalytic glutamate "
+        "next to it, in each nucleotide-binding domain; replacing any of them left no activity in FhuC and MacB. A domain "
+        "without them is a degenerate site (degraded), which a transporter can carry.",
         "models": {
             "PF00005": [
                 ("walker_a_lys", "lysine of the Walker A motif", True),
+                ("walker_b_asp", "aspartate of the Walker B motif", True),
                 ("catalytic_glu", "catalytic glutamate next to the Walker B motif", True),
             ]
         },
         "references": [
             {
-                "uniprot": "O06967",
-                "entry_version": 169,
+                "uniprot": "P07821",
+                "entry_version": 194,
                 "model": "PF00005",
-                "residues": {"walker_a_lys": "K380", "catalytic_glu": "E504"},
+                "residues": {"walker_a_lys": "K50", "walker_b_asp": "D172", "catalytic_glu": "E173"},
                 "sources": [
-                    _uniprot("Mutagenesis", 380, "K->A: Complete loss of ATPase activity", "ECO:0000269 PubMed:15182191"),
-                    _uniprot("Mutagenesis", 504, "E->A, C, D, Q, S: Complete loss of ATPase activity", "ECO:0000269 PubMed:12968023"),
+                    _uniprot("Mutagenesis", 50, "K->Q: Lack of activity", "ECO:0000269 PubMed:1551849", read=READ_T365),
+                    _uniprot("Mutagenesis", 172, "D->E: Lack of activity", "ECO:0000269 PubMed:1551849", read=READ_T365),
+                    _uniprot("Mutagenesis", 173, "E->A: Lack of activity", "ECO:0000269 PubMed:34887516", read=READ_T365),
+                    _paper(
+                        "34887516",
+                        "FhuC, the ATPase of the ferrichrome importer FhuCDB of Escherichia coli: \"the ATPase null-mutant (E173A, in "
+                        "the Walker-B domain of FhuC) was used as a negative control as it had no detectable activity\" (full text, "
+                        "PMC8660799, CC BY 4.0).",
+                        read=READ_T365,
+                    ),
                 ],
             },
             {
-                "uniprot": "P02915",
-                "entry_version": 167,
+                "uniprot": "P75831",
+                "entry_version": 192,
                 "model": "PF00005",
-                "residues": {"walker_a_lys": "K45", "catalytic_glu": "E179"},
+                "residues": {"walker_a_lys": "K47", "walker_b_asp": "D169", "catalytic_glu": "E170"},
                 "sources": [
-                    _uniprot("Binding site", 45, "ATP", "ECO:0000269 PubMed:9872322"),
-                    {"db": "motif", "says": "E179 is the glutamate next to HisP's Walker B motif (LLFD178E179), the residue PubMed:12968023 shows to be the catalytic base in BmrA", "read": READ_ON},
+                    _uniprot("Mutagenesis", 47, "K->L: Lack of activity. Abolishes resistance against erythromycin", "ECO:0000269 PubMed:17214741, 29109272", read=READ_T365),
+                    _uniprot("Mutagenesis", 169, "D->N: Lack of activity", "ECO:0000269 PubMed:17214741", read=READ_T365),
+                    _uniprot("Mutagenesis", 170, "E->Q: Abolishes secretion of enterotoxin STII. Abolishes resistance against erythromycin", "ECO:0000269 PubMed:29109272", read=READ_T365),
                 ],
             },
         ],
@@ -607,7 +622,17 @@ CURATION: list[dict[str, Any]] = [
             _paper("12968023", "The conserved glutamate residue adjacent to the Walker-B motif is the catalytic base for ATP hydrolysis in the ATP-binding cassette transporter BmrA (title; Glu504 mutated to Asp, Ala, Gln, Ser and Cys: all fully devoid of ATPase activity, abstract)."),
             _paper("6329717", "Walker et al. 1982: the nucleotide-binding fold of ATP-requiring enzymes (abstract read; the motif's letters are not quoted from it)."),
         ],
-        "exceptions": [],
+        "exceptions": [
+            "BmrA of Bacillus subtilis (UniProtKB O06967; Lys380 and Glu504, K->A and E->A, C, D, Q, S 'Complete loss of ATPase "
+            "activity', ECO:0000269 PubMed:15182191, 12968023) and HisP of Salmonella typhimurium (P02915; Lys45, an ATP binding "
+            "site, ECO:0000269 PubMed:9872322), T277's references, are references no more (T365): no read source names their "
+            "Walker B aspartate (Asp503 and Asp178; BmrA's paper is CC BY but its publisher's site refused the download here, "
+            "HisP's is not open access). Measured, their lysine, aspartate and glutamate lie on the three sites' match states: "
+            "both read competent.",
+            "PotA (UniProtKB P69874, Asp172) and MalK (P68187, Asp158) of Escherichia coli carry a D->N mutant with experimental "
+            "evidence (ECO:0000269 PubMed:11976340, 2007546) on the aspartate's match state, but no experimental source for their "
+            "Walker A lysine and catalytic glutamate: no reference.",
+        ],
     },
     {
         "id": "zn2cys6_zinc_cluster",
@@ -793,8 +818,14 @@ CURATION: list[dict[str, Any]] = [
         "exceptions": [
             "Carboxypeptidase Y of Saccharomyces cerevisiae (UniProtKB P00729) is no reference: its Asp449 is an active site "
             "by curator inference only (ECO:0000305) and the abstract of its structure (PubMed:7727362) names Ser146 and His397 "
-            "but not the aspartate. Measured, its Ser257, Asp449 and His508 lie on the three sites' match states: it reads "
-            "competent.",
+            "but not the aspartate. T365 read two full texts that name it: Makino et al. 2019 (PubMed:31173671, PMC6609556, CC "
+            "BY 4.0; mature numbering): \"The residues that form the catalytic triad, S146, H397, and D338, are all located "
+            "within the core domain\", and Parzych et al. 2018 (PubMed:29514932, PMC5921575, CC BY-NC-SA 3.0): \"In Prc1, these "
+            "residues are at positions Ser257, Asp449, and His508 ... Mutation of either Ser257 or His508 to alanine drastically "
+            "reduces the activity of Prc1 ..., whereas mutating Asp449 has only a minor effect (Stennicke et al., 1996)\" "
+            "(PubMed:8679540, not open access, not read). A reference whose essential aspartate's mutant keeps its activity "
+            "would contradict the rule's essential site, so CPY stays no reference (card T388 asks whether the aspartate stays "
+            "essential). Measured, its Ser257, Asp449 and His508 lie on the three sites' match states: it reads competent.",
         ],
     },
     {
@@ -908,6 +939,176 @@ CURATION: list[dict[str, Any]] = [
             "its His373 on the histidine's state.",
         ],
     },
+    # ---- T365: Tgs1, the RNA cap guanine-N2 methyltransferase T334 left out (its mutants' papers now read) ----
+    {
+        "id": "tgs1_cap_methyltransferase",
+        "family": "RNA cap guanine-N2 methyltransferase (Tgs1, Methyltransf_15)",
+        "kind": "catalytic",
+        "rationale": "The aspartate that contacts the AdoMet amino group, the acidic residue that holds the AdoMet ribose "
+        "hydroxyls and the tryptophan that stacks on the m7G cap (the SPPW motif): their alanine mutants lost the "
+        "methyltransferase activity in human Tgs1 (<1 % of the wild type, purified enzyme) and the cap trimethylation in "
+        "yeast Tgs1.",
+        "models": {
+            "PF09445": [
+                ("adomet_asp", "aspartate contacting the AdoMet amino group (water-mediated)", True),
+                ("ribose_acid", "acidic residue coordinating the AdoMet ribose hydroxyls", True),
+                ("cap_trp", "tryptophan stacking on the m7G cap (SPPW motif)", True),
+            ]
+        },
+        "extra_residues": {
+            ("PF09445", "ribose_acid"): {
+                "E": "PubMed:18775984 (Giardia Tgs2's Glu-91 is the residue equivalent to human Tgs1's Asp-719: \"the "
+                "equivalent conserved amino acids in Giardia Tgs2 (Phe-18, Asp-68, Glu-91, and Trp-143, respectively)\")"
+            },
+        },
+        "references": [
+            {
+                "uniprot": "Q96RS0",
+                "entry_version": 188,
+                "model": "PF09445",
+                "residues": {"adomet_asp": "D696", "ribose_acid": "D719", "cap_trp": "W766"},
+                "sources": [
+                    _uniprot("Mutagenesis", 696, "D->A: Loss of catalytic activity", "ECO:0000269 PubMed:18775984", read=READ_T365),
+                    _uniprot("Mutagenesis", 719, "D->A: Loss of catalytic activity", "ECO:0000269 PubMed:18775984", read=READ_T365),
+                    _uniprot("Mutagenesis", 766, "W->A: Loss of catalytic activity", "ECO:0000269 PubMed:18775984, 19386620", read=READ_T365),
+                    _paper(
+                        "18775984",
+                        "Human Tgs1, its catalytic domain (residues 631-853) purified and assayed with m7GDP: \"Four of the mutants, "
+                        "F655A, D696A, D719A, and W766A, had <1% of wild-type specific activity\"; \"(i) essential hTgs1 residue "
+                        "Asp-719 coordinates the ribose hydroxyls of AdoMet; (ii) essential residue Asp-696 makes water-mediated "
+                        "contacts to the AdoMet α-amino group; (iii) essential residue Trp-766 forms a π stack on the guanine base "
+                        "of the methyl acceptor\" (full text, PMC2581544, a free PMC full text).",
+                        read=READ_T365,
+                    ),
+                    _paper(
+                        "19386620",
+                        "The structure of human TGS1 with m7GTP and AdoHcy: \"substitution of the stacking tryptophan by alanine "
+                        "(Trp766Ala) results in a complete loss of methyltransferase activity (<1% of wild-type activity)\"; "
+                        "\"Asp719, which makes contacts to both ribose hydroxyls and therefore significantly contributes to a "
+                        "binding of AdoHcy, reduces the catalytic activity to <1% when mutated to alanine\"; of Asp696: \"The mutant "
+                        "Asp696Ala, as well as a more conservative mutation to an asparagine (Asp696Asn) resulted in insoluble and "
+                        "precipitating hTGS1, demonstrating the importance of this residue to maintain a structurally stable enzyme "
+                        "and an intact catalytic pocket\" (full text, PMC2709555, CC BY-NC 2.0 UK).",
+                        read=READ_T365,
+                    ),
+                ],
+            },
+            {
+                "uniprot": "Q12052",
+                "entry_version": 156,
+                "model": "PF09445",
+                "residues": {"adomet_asp": "D103", "ribose_acid": "D126", "cap_trp": "W178"},
+                "sources": [
+                    _uniprot("Mutagenesis", 103, "D->A: Loss of catalytic activity, but not required for pre-rRNA processing", "ECO:0000269 PubMed:11983179, 15340060", read=READ_T365),
+                    _uniprot("Mutagenesis", 126, "D->A: Loss of function", "ECO:0000269 PubMed:11983179", read=READ_T365),
+                    _uniprot("Mutagenesis", 178, "W->A: Loss of catalytic activity, but not required for pre-rRNA processing", "ECO:0000269 PubMed:12907733, 15340060, 18840651", read=READ_T365),
+                    _paper(
+                        "15340060",
+                        "Yeast Tgs1 in vivo: \"in the D103A and W178A mutants, the methyl transfer activity of Tgs1p is inactivated "
+                        "in a nonconditional fashion\" (full text, PMC515057, a free PMC full text).",
+                        read=READ_T365,
+                    ),
+                    _paper(
+                        "18775984",
+                        "Yeast Tgs1: \"conserved aspartates of the AdoMet-binding site (Asp-103 and Asp-126 in S. cerevisiae Tgs1) "
+                        "were replaced with alanine\"; \"Here we found that the D103A and D126A alleles failed to complement the "
+                        "mud2Δ tgs1Δ strain\" (full text, PMC2581544, a free PMC full text).",
+                        read=READ_T365,
+                    ),
+                    _paper(
+                        "12907733",
+                        "Yeast Tgs1 in vivo: \"I83R, S175R, S175E and W178A substitutions turned out to be deleterious for "
+                        "catalysis\"; \"The results obtained for the mutant W178A confirm that this aromatic residue from motif IV is "
+                        "indeed involved in cap binding\" (full text, PMC169889, a free PMC full text).",
+                        read=READ_T365,
+                    ),
+                ],
+            },
+        ],
+        "citations": [
+            _paper(
+                "19386620",
+                "Yeast and human Tgs1 numbered alike at the cap tryptophan: \"Trp178 and Trp75 (which correspond to Trp766 and "
+                "Trp669 in hTGS1)\" (full text, PMC2709555, CC BY-NC 2.0 UK).",
+                read=READ_T365,
+            ),
+        ],
+        "exceptions": [
+            "Human Tgs1's Phe655 (F->A, <1 % activity, ECO:0000269 PubMed:18775984) lies on no match state of PF09445 (measured) "
+            "and is structural by PubMed:19386620 (\"part of the hydrophobic core\"); its Asn704 and Asn731 (5 % and 4 % of the "
+            "wild type) have no yeast source: none of the three is a site.",
+        ],
+    },
+    # ---- T365: the thioester reductase (R) domain, an NRPS/PKS domain the user's decision 43 (2026-10-21) checks ----
+    {
+        "id": "thioester_reductase_tyr_lys",
+        "family": "thioester reductase (R) domain of NRPS-like and NRPS/PKS proteins (NAD_binding_4, SDR-like)",
+        "kind": "catalytic",
+        "rationale": "The tyrosine and lysine of the YxxxK motif of the reductase (R) domain, its SDR-like active site: "
+        "replacing either left no (or almost no) carboxylic acid reductase activity in both references, two fungal "
+        "NRPS-like A-T-R proteins. The only rule on an NRPS or PKS domain, by the user's decision 43 (2026-10-21, card "
+        "T365); antiSMASH 8.0.4's --asf checks no reductase domain.",
+        "models": {
+            "PF07993": [
+                ("tyrosine", "catalytic tyrosine of the YxxxK motif", True),
+                ("lysine", "lysine of the YxxxK motif", True),
+            ]
+        },
+        "references": [
+            {
+                "uniprot": "Q0CRQ4",
+                "entry_version": 94,
+                "model": "PF07993",
+                "residues": {"tyrosine": "Y863", "lysine": "K867"},
+                "sources": [
+                    _uniprot("Mutagenesis", 863, "Y->F: Almost completely abolishes the catalytic activity", "ECO:0000269 PubMed:24412543", read=READ_T365),
+                    _uniprot("Mutagenesis", 867, "K->A: Completely abolishes the catalytic activity", "ECO:0000269 PubMed:24412543", read=READ_T365),
+                    _paper(
+                        "24412543",
+                        "ATEG_03630 of Aspergillus terreus, the NRPS-like A-T-R reductase of 5-methylorsellinic acid: \"Multiple "
+                        "sequence alignment of the R domain with short-chain dehydrogenase/reductase family proteins indicates that "
+                        "it contains a conserved TGXXGXXG cofactor binding motif, and a YXXXK active site motif\"; \"we generated "
+                        "three single mutants (T690A, Y863F and K867A) of ATEG_03630\"; \"The substitution of the catalytic residue "
+                        "lysine with alanine completely abolishes its activity, while mutant Y863F still retains 0.060±0.008% "
+                        "activity\"; \"the Tyr residue acts as a catalytic acid/base while the Lys residue can enhance its activity "
+                        "by decreasing the tyrosine hydroxyl pKa\" (full text, PMC3943900, a PMC author manuscript).",
+                        read=READ_T365,
+                    ),
+                ],
+            },
+            {
+                "uniprot": "Q7RW48",
+                "entry_version": 126,
+                "model": "PF07993",
+                "residues": {"tyrosine": "Y844", "lysine": "K848"},
+                "sources": [
+                    _uniprot("Mutagenesis", 844, "Y->A: Abolishes CAR activity", "ECO:0000269 PubMed:29515539", read=READ_T365),
+                    _uniprot("Mutagenesis", 848, "K->A: Abolishes CAR activity", "ECO:0000269 PubMed:29515539", read=READ_T365),
+                    _paper(
+                        "29515539",
+                        "The carboxylic acid reductase of Neurospora crassa (NcCAR): \"In the R-domain, Tyr 844, and Lys 848 of the "
+                        "GYxxxKxxxE(S) motif (Table 2, entry 10) are essential for catalysis, as their substitution with alanine led "
+                        "to complete inactivation of NcCAR\" (full text, PMC5826065, CC BY).",
+                        read=READ_T365,
+                    ),
+                ],
+            },
+        ],
+        "citations": [],
+        "exceptions": [
+            "The glycine betaine reductase ATRR (ATR12) of Aspergillus nidulans (UniProtKB A0A1U8QWA2), a reference decision 43 "
+            "named, is no reference: its paper (PubMed:31061132, read in the published article's eScholarship copy) names the "
+            "tyrosine of its R1 domain and no lysine: \"we inactivated each reductase domain by substituting the conserved "
+            "catalytic tyrosine residue with phenylalanine (Y811F in R1 and Y1178F in R2)\", R1's mutation having \"essentially "
+            "abolished overall carboxylic acid reductase activity\". UniProtKB records it at Tyr812 (Y->F, ECO:0000269), the "
+            "sequence's tyrosine (residue 811 is a glycine). Measured, its Tyr812 and Lys816 lie on the two sites' match "
+            "states: it reads competent.",
+            "The carboxylic acid reductase of Nocardia iowensis (UniProtKB Q6RKB1), the other reference decision 43 named, is no "
+            "reference: its paper (PubMed:17102130; the abstract, the full text could not be downloaded here) mutates Ser689, "
+            "the phosphopantetheine serine of the carrier domain, outside PF07993, and its Tyr956 and Lys960 are NADP(+) binding "
+            "sites by a HAMAP rule only (ECO:0000255). Measured, they lie on the two sites' match states: it reads competent.",
+        ],
+    },
 ]
 
 #: The databases the rules cite, and how to cite them (read on 2026-10-20). FunSuite copies from them only entry ids, the
@@ -923,21 +1124,12 @@ CITED_DATABASES: dict[str, str] = {
     "Pfam": "Pfam 38.2, the release of InterProScan 6.0.3.0's data (InterPro 110.0); CC0 1.0",
 }
 
-#: What the cards (T277, T334) asked for and the build did not write as a rule, and why (the YAML's ``left_out``). T334
-#: resolved two of T277's five (proteinase K is a reference of subtilase_triad; the GD motif is checked by
-#: fad_class_a_monooxygenase) and half of a third (a cysteine nucleophile is allowed on PF00561).
+#: What the cards (T277, T334, T365) asked for and the build did not write as a rule, and why (the YAML's ``left_out``).
+#: T334 resolved two of T277's five (proteinase K is a reference of subtilase_triad; the GD motif is checked by
+#: fad_class_a_monooxygenase) and half of a third (a cysteine nucleophile is allowed on PF00561); T365 resolved the Walker B
+#: aspartate (abc_nbd_atpase), Tgs1 (tgs1_cap_methyltransferase) and, by the user's decision 43, the thioester reductase
+#: domain (thioester_reductase_tyr_lys).
 LEFT_OUT: list[dict[str, str]] = [
-    {
-        "what": "the Walker B aspartate of ABC nucleotide-binding domains",
-        "why": "sourced in two ABC proteins that cannot be references: PotA (UniProtKB P69874, Asp172; D->N 'Loss of ATPase "
-        "activity and transport', ECO:0000269 PubMed:11976340, whose abstract places Asp172 in 'the active center of "
-        "ATPase') and MalK (P68187, Asp158; D->N 'Loss of maltose transport', ECO:0000269 PubMed:2007546) have no "
-        "experimental source for their Walker A lysine and catalytic glutamate, and the rule's two references, BmrA "
-        "(O06967, Asp503) and HisP (P02915, Asp178), have none for their aspartate (BmrA's paper, PubMed:12968023, is CC BY "
-        "but its publisher's site refused the download here; HisP's, PubMed:9872322, is not open access); the four "
-        "aspartates all align to PF00005 match state 133 (measured). Walker et al. 1982 (PubMed:6329717) was read as its "
-        "abstract, which does not name the residue. The catalytic glutamate next to it is checked (abc_nbd_atpase)",
-    },
     {
         "what": "a cysteine nucleophile in PF07859 and PF12697 (alpha/beta-hydrolase models)",
         "why": "no reference of the two models has one: of the reviewed UniProtKB entries of PF07859 (141) and PF12697 (101), "
@@ -967,18 +1159,9 @@ LEFT_OUT: list[dict[str, str]] = [
         "has (measured): not a residue of the whole model",
     },
     {
-        "what": "PF09445 Methyltransf_15 (RNA cap guanine-N2 methyltransferase, Tgs1) and PF10017 Methyltransf_33",
-        "why": "no M-CSA entry is modelled by either. PF09445: yeast and human Tgs1 carry UniProtKB mutagenesis features "
-        "with experimental evidence (yeast Asp103 and Trp178, human Asp696, Asp719 and Trp766: loss of catalytic "
-        "activity), but their papers were not read here for what each residue does (card T365). PF10017: no reviewed "
-        "UniProtKB entry of the model has an active site or a mutagenesis feature with experimental evidence (searched "
-        "2026-10-21)",
-    },
-    {
-        "what": "PF07993 NAD_binding_4 (the thioester reductase domain)",
-        "why": "no M-CSA entry is modelled by it, and on Af293 chromosome 6 its one domain is the reductase (R) domain of "
-        "the NRPS-like A-T-R protein AFUA_6G08560: the rules stay off NRPS and PKS domains (docs/bgc_annotate.md §7 and "
-        "§16), so whether an R domain gets a rule is the user's call (card T365)",
+        "what": "PF10017 Methyltransf_33",
+        "why": "no M-CSA entry is modelled by it, and no reviewed UniProtKB entry of the model has an active site or a "
+        "mutagenesis feature with experimental evidence (searched 2026-10-21)",
     },
 ]
 
@@ -1211,7 +1394,7 @@ def build(install: Path, cache: Path, fixture: Path) -> None:
                 if result.status != DEGRADED:
                     raise SystemExit(f"{rule.id}: {ref.uniprot} with {site.id} mutated reads {result.status}: {result.reason}")
     header = (
-        "# The catalytic-site rules of BGC Annotate (T277, T334; docs/bgc_annotate.md §4.4 and §16). Written by\n"
+        "# The catalytic-site rules of BGC Annotate (T277, T334, T365; docs/bgc_annotate.md §4.4 and §16). Written by\n"
         "# src/funsuite_bgc_np/resources/build_catalytic_rules.py from its cited curation: edit the script, not this file.\n"
         "# A site's match_state was not typed: the build aligned each reference (UniProtKB, pinned by entry and sequence\n"
         "# version and sequence key) to the pinned Pfam model with hmmalign and took the state the cited residue lands on;\n"

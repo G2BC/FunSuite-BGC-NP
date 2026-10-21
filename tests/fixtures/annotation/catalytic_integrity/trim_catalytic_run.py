@@ -27,8 +27,9 @@ from funsuite_bgc_np.bgc_annotate.catalytic import SITE_MEMBERS
 from funsuite_bgc_np.catalytic_rules import load_rules
 from funsuite_bgc_np.interproscan import RUN_JSON, RUN_MANIFEST_SUFFIX, RUN_PROTEOME, RUN_TSV, tsv_summary
 
-#: Seventeen proteins of the consolidated BGCs of A. fumigatus Af293 chromosome 6 (README.md says what each one shows;
-#: T334 added AFUA_6G00310, AFUA_6G03375 and AFUA_6G09680, the domains of its three new rules).
+#: Nineteen proteins of the consolidated BGCs of A. fumigatus Af293 chromosome 6 (README.md says what each one shows;
+#: T334 added AFUA_6G00310, AFUA_6G03375 and AFUA_6G09680, the domains of its three new rules; T365 AFUA_6G08560 and
+#: AFUA_6G08610, the domains of its two).
 KEEP = (
     "AFUA_6G00290",
     "AFUA_6G00310",
@@ -37,6 +38,8 @@ KEEP = (
     "AFUA_6G03470",
     "AFUA_6G03490",
     "AFUA_6G03520",
+    "AFUA_6G08560",
+    "AFUA_6G08610",
     "AFUA_6G09520",
     "AFUA_6G09610",
     "AFUA_6G09630",

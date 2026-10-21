@@ -1,4 +1,4 @@
-"""BGC Annotate: catalytic-site and integrity checks on HMM alignments (T277, T334; ``docs/bgc_annotate.md`` §4.4, §5, §7,
+"""BGC Annotate: catalytic-site and integrity checks on HMM alignments (T277, T334, T365; ``docs/bgc_annotate.md`` §4.4, §5, §7,
 §8, §9 and §16).
 
 The annotator ``catalytic_integrity`` aligns the Pfam domains of the InterProScan run of the BGC proteins (made earlier in
@@ -8,15 +8,16 @@ the same BGC Annotate run by ``interproscan_ingest``, decision 41) to the pinned
 * the rules (``resources/catalytic_rules.yaml``): every residue cited and pinned, every site's match state the one the
   cited reference's residue lands on, **every active rule passing on each of its references and failing on a copy with any
   essential residue mutated** (the card's "Done when"), the allowed alternatives, truncations and deletions, and no rule
-  on an NRPS or PKS domain (antiSMASH ``--asf`` checks those, §7);
+  on an NRPS or PKS domain (antiSMASH ``--asf`` checks those, §7) but the thioester reductase domain the user's decision 43
+  gave one (T365);
 * the asset: ``funsuite setup --tools catalytic_integrity`` copies the pinned models from an InterProScan install and
   refuses any other, and the pre-flight names the setup command;
-* the annotator on a trimmed real InterProScan 6.0.3.0 run of seventeen BGC proteins of Af293 chromosome 6
+* the annotator on a trimmed real InterProScan 6.0.3.0 run of nineteen BGC proteins of Af293 chromosome 6
   (``tests/fixtures/annotation/catalytic_integrity/``, README there), with ``tests/annotation_interproscan_testkit.py``
   standing in for InterProScan's and SMIPS's processes only: its rows, its labels, its summary, the cache and the
   failures; and the wiring.
 
-The models are the rules' 25 Pfam 38.2 models (``pfam_rules.hmm.gz``, Pfam is CC0) and the references their pinned
+The models are the rules' 27 Pfam 38.2 models (``pfam_rules.hmm.gz``, Pfam is CC0) and the references their pinned
 UniProtKB sequences (``references.faa``); nothing here needs ``funsuite setup`` or the network.
 """
 
@@ -79,16 +80,18 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = REPO_ROOT / "tests" / "fixtures" / "annotation" / "catalytic_integrity"
 RULES = REPO_ROOT / "src" / "funsuite_bgc_np" / "resources" / cr.RULES_FILE
 SAMPLE = "NC_007199.1"
-#: The consolidated BGCs of the test tree (the fixture's seventeen proteins; the BGCs of the real tree they come from).
+#: The consolidated BGCs of the test tree (the fixture's nineteen proteins; the BGCs of the real tree they come from).
 BGCS: dict[str, list[str]] = {
     "BGC_001": ["AFUA_6G00290", "AFUA_6G00310"],
     "BGC_002": ["AFUA_6G00680"],
     "BGC_003": ["AFUA_6G03375", "AFUA_6G03470", "AFUA_6G03490", "AFUA_6G03520"],
+    "BGC_006": ["AFUA_6G08560", "AFUA_6G08610"],
     "BGC_007": ["AFUA_6G09520", "AFUA_6G09610", "AFUA_6G09630", "AFUA_6G09670", "AFUA_6G09680", "AFUA_6G09730", "AFUA_6G09770"],
     "BGC_008": ["AFUA_6G12060"],
     "BGC_009": ["AFUA_6G13790", "AFUA_6G13970"],
 }
-#: The Pfam families of the NRPS and PKS domains antiSMASH's --asf checks (§7): no rule may be written on them.
+#: The Pfam families of NRPS and PKS domains (antiSMASH's --asf checks their active sites, §7): no rule may be written on
+#: them but those of :data:`DECIDED_NRPS_PKS_RULES`.
 NRPS_PKS_DOMAINS = {
     "PF00501",  # AMP-binding (A domain)
     "PF13193",  # AMP-binding_C
@@ -103,7 +106,11 @@ NRPS_PKS_DOMAINS = {
     "PF21089",  # PKS_DH_N
     "PF00975",  # Thioesterase
     "PF08242",  # Methyltransf_12
+    "PF07993",  # NAD_binding_4 (the thioester reductase, R, domain)
 }
+#: The NRPS/PKS domain families a rule checks by the user's decision, and the rule (decision 43, card T365: the thioester
+#: reductase domain, which antiSMASH 8.0.4's --asf does not check).
+DECIDED_NRPS_PKS_RULES = {"PF07993": "thioester_reductase_tyr_lys"}
 
 
 # --------------------------------------------------------------------------------------------------------------------
@@ -276,9 +283,11 @@ class TestTheRules:
             "serine_carboxypeptidase_triad",
             "beta_lactamase_fold_ser_lys_tyr",
             "methyltransf_2_catalytic_histidine",
+            "tgs1_cap_methyltransferase",
+            "thioester_reductase_tyr_lys",
         ]
         assert RULE_SET.pfam_release == "38.2" and RULE_SET.interproscan == "6.0.3.0"
-        assert len(RULE_SET.by_model) == 25
+        assert len(RULE_SET.by_model) == 27
         data = yaml.safe_load(RULES.read_text(encoding="utf-8"))
         resolved = data["pubmed_ids_resolved"]
         for rule in RULE_SET.rules:
@@ -287,7 +296,7 @@ class TestTheRules:
                 assert re.fullmatch(r"[0-9a-f]{64}", ref.seq_key) and ref.entry_version > 0 and ref.sequence_version > 0
                 assert ref.sources, ref.uniprot
                 for source in ref.sources:
-                    # read for T277 (2026-10-20) or T334 (2026-10-21)
+                    # read for T277 (2026-10-20) or T334 and T365 (2026-10-21)
                     assert source["db"] in {"M-CSA", "UniProtKB", "PubMed", "motif"} and source["read"] in {"2026-10-20", "2026-10-21"}
                     if source["db"] == "M-CSA":
                         assert re.fullmatch(r"M\d{4}", source["id"]) and source["url"].endswith(f"/entry/{int(source['id'][1:])}/")
@@ -305,13 +314,14 @@ class TestTheRules:
 
     def test_the_rules_left_out_are_listed_with_why(self):
         left = {entry["what"]: entry["why"] for entry in RULE_SET.left_out}
-        assert any("Walker B aspartate" in what for what in left)
+        assert not any("Walker B aspartate" in what for what in left)  # T365: checked by abc_nbd_atpase
         assert all(why for why in left.values())
         # T334 surveyed the families the Af293 chromosome 6 BGC proteins carry without a rule: each is a rule or left out
         written = set(RULE_SET.by_model)
-        for family in ("PF01565", "PF01593", "PF09445", "PF10017", "PF07993"):
+        for family in ("PF01565", "PF01593", "PF10017"):
             assert family not in written and any(family in what for what in left), family
-        assert {"PF00450", "PF00144", "PF00891"} <= written
+        assert {"PF00450", "PF00144", "PF00891", "PF09445", "PF07993"} <= written  # T334's three, T365's two
+        assert not any(family in what for what in left for family in ("PF09445", "PF07993"))
 
     def test_the_items_t277_left_out_that_t334_sourced(self):
         """Proteinase K is a reference of the subtilase triad (Masuda et al. 2017, mature numbering + 105), the GD motif of
@@ -334,9 +344,63 @@ class TestTheRules:
         phac = next(ref for ref in hydrolase.references if ref.uniprot == "P45370")
         assert phac.residues == {"nucleophile": "C149", "histidine": "H331"}  # its Asp302 is no triad acid (the paper)
 
-    def test_no_rule_checks_an_nrps_or_pks_domain(self):
-        """antiSMASH --asf checks the NRPS/PKS active sites (harvested by T267, §7): no rule repeats them."""
-        assert not set(RULE_SET.by_model) & NRPS_PKS_DOMAINS
+    def test_what_t365_sourced(self):
+        """T365: the Walker B aspartate (FhuC and MacB, whose three ABC residues all carry an experimental mutant, are the
+        references; BmrA and HisP, with no source for their aspartate, are references no more), Tgs1 (yeast and human, the
+        acid of the AdoMet ribose a D or, as Giardia Tgs2's Glu-91, an E), the thioester reductase domain of decision 43
+        (the two fungal CARs whose papers source the Tyr and the Lys; ATR12 and the Nocardia CAR are no references) and
+        carboxypeptidase Y, which stays no reference."""
+        abc = _rule("abc_nbd_atpase")
+        model = abc.models[0]
+        assert [(s.id, s.match_state, s.residues, s.essential) for s in model.sites] == [
+            ("walker_a_lys", 24, ("K",), True),
+            ("walker_b_asp", 133, ("D",), True),
+            ("catalytic_glu", 134, ("E",), True),
+        ]
+        assert {ref.uniprot: ref.residues for ref in abc.references} == {
+            "P07821": {"walker_a_lys": "K50", "walker_b_asp": "D172", "catalytic_glu": "E173"},
+            "P75831": {"walker_a_lys": "K47", "walker_b_asp": "D169", "catalytic_glu": "E170"},
+        }
+        for ref in abc.references:  # every residue an experimental mutant of the pinned entry
+            mutants = {s["position"] for s in ref.sources if s["db"] == "UniProtKB" and s["feature"] == "Mutagenesis"}
+            assert mutants == {ref.position(site.id) for site in model.sites}
+            assert all("ECO:0000269" in s["evidence"] for s in ref.sources if s["db"] == "UniProtKB")
+        assert any("O06967" in text and "P02915" in text and "references no more" in text for text in abc.exceptions)
+        tgs1 = _rule("tgs1_cap_methyltransferase").models[0]
+        assert tgs1.accession == "PF09445"
+        assert [(s.id, s.match_state, s.residues, s.essential) for s in tgs1.sites] == [
+            ("adomet_asp", 6, ("D",), True),
+            ("ribose_acid", 29, ("D", "E"), True),
+            ("cap_trp", 81, ("W",), True),
+        ]
+        assert "Glu-91" in tgs1.site("ribose_acid").residues_source and "PubMed:18775984" in tgs1.site("ribose_acid").residues_source
+        assert {ref.uniprot for ref in _rule("tgs1_cap_methyltransferase").references} == {"Q96RS0", "Q12052"}
+        reductase = _rule("thioester_reductase_tyr_lys")
+        assert [(s.id, s.match_state, s.residues, s.essential) for s in reductase.models[0].sites] == [
+            ("tyrosine", 177, ("Y",), True),
+            ("lysine", 181, ("K",), True),
+        ]
+        assert {ref.uniprot: ref.residues for ref in reductase.references} == {
+            "Q0CRQ4": {"tyrosine": "Y863", "lysine": "K867"},
+            "Q7RW48": {"tyrosine": "Y844", "lysine": "K848"},
+        }
+        for ref in reductase.references:  # the paper read in full text, and both mutants with experimental evidence
+            assert any(s["db"] == "PubMed" and "full text" in s["says"] for s in ref.sources)
+            assert {s["position"] for s in ref.sources if s["db"] == "UniProtKB"} == set(map(ref.position, ("tyrosine", "lysine")))
+        named = " ".join(reductase.exceptions)
+        assert "A0A1U8QWA2" in named and "Q6RKB1" in named and "no reference" in named
+        carboxypeptidase = _rule("serine_carboxypeptidase_triad")
+        assert [ref.uniprot for ref in carboxypeptidase.references] == ["P08819"]
+        assert any("P00729" in text and "PubMed:31173671" in text and "only a minor effect" in text for text in carboxypeptidase.exceptions)
+
+    def test_no_rule_checks_an_nrps_or_pks_domain_but_the_one_the_user_decided(self):
+        """antiSMASH --asf checks the NRPS/PKS active sites (harvested by T267, §7): no rule repeats them. The one exception
+        is the user's decision 43 (T365): a rule on the thioester reductase (R) domain, which --asf does not check."""
+        decided = set(RULE_SET.by_model) & NRPS_PKS_DOMAINS
+        assert decided == set(DECIDED_NRPS_PKS_RULES)
+        for accession, rule_id in DECIDED_NRPS_PKS_RULES.items():
+            rule, _ = RULE_SET.by_model[accession]
+            assert rule.id == rule_id and "decision 43" in rule.rationale and "--asf checks no reductase domain" in rule.rationale
         for _, model in RULE_SET.by_model.values():
             assert not re.search(r"AMP-binding|Condensation|PP-binding|ketoacyl|Acyl_transf|PKS|NRPS|^KR$|Thioesterase", model.name), model.name
 
@@ -419,6 +483,10 @@ class TestTheRules:
         assert _assess(abh3, mutated(REFERENCES["O68884"], 202, "C")).status == DEGRADED
         # the acid is recorded, never decisive (Ollis et al. 1992; LinB's acid sits elsewhere, M-CSA M0467)
         assert not abh1.site("acid").essential
+        # T365: Tgs1's AdoMet ribose acid is a D (human Asp-719, yeast Asp-126) or an E (Giardia Tgs2's Glu-91, PubMed 18775984)
+        tgs1 = _rule("tgs1_cap_methyltransferase").models[0]
+        assert _assess(tgs1, mutated(REFERENCES["Q96RS0"], 719, "E")).status == COMPETENT
+        assert _assess(tgs1, mutated(REFERENCES["Q96RS0"], 719, "N")).status == DEGRADED
 
     def test_a_truncation_reads_truncated_model_and_a_deletion_degraded(self):
         p450 = _rule("p450_heme_thiolate").models[0]
@@ -498,9 +566,9 @@ class TestTheRules:
 class TestTheModels:
     def test_setup_copies_the_pinned_models_from_the_interproscan_install(self, installed):
         health = cr.check_catalytic_integrity_health()
-        assert health["ready"] and health["rules"] == {"active": 15, "draft": 0} and health["pfam_release"] == "38.2"
+        assert health["ready"] and health["rules"] == {"active": 17, "draft": 0} and health["pfam_release"] == "38.2"
         manifest = json.loads((installed / cr.MANIFEST_FILE).read_text(encoding="utf-8"))
-        assert manifest["pfam_release"] == "38.2" and len(manifest["models"]) == 25 and manifest["licence"] == "CC0 1.0"
+        assert manifest["pfam_release"] == "38.2" and len(manifest["models"]) == 27 and manifest["licence"] == "CC0 1.0"
         assert sorted(cr.load_models(installed)) == sorted(RULE_SET.by_model)
         before = (installed / cr.MODELS_FILE).stat().st_mtime_ns
         cr.bootstrap_catalytic_integrity()  # complete: kept
@@ -567,6 +635,8 @@ class TestTheRows:
             ("AFUA_6G03470", "PF00005:competent"),
             ("AFUA_6G03490", "PF01494:competent"),
             ("AFUA_6G03520", "PF13561:competent"),
+            ("AFUA_6G08560", "PF07993:competent"),
+            ("AFUA_6G08610", "PF09445:competent"),
             ("AFUA_6G09520", "PF07859:truncated_model"),
             ("AFUA_6G09630", "PF00172:competent"),
             ("AFUA_6G09670", "PF00067:competent"),
@@ -667,6 +737,36 @@ class TestTheRows:
         (status,) = _rows(sample, "AFUA_6G13970", "integrity_status")
         assert status["qualifiers"]["lost_essential_sites"] == ["gxgxxg_gly2"]
 
+    def test_the_rules_t365_added_on_real_domains(self, annotated):
+        """T365 on its real Af293 domains (BGC_006 and BGC_003): the reductase (R) domain of the NRPS-like A-T-R protein
+        AFUA_6G08560 (decision 43), the Tgs1-family methyltransferase AFUA_6G08610 (an E on the ribose acid's state, as in
+        Giardia Tgs2) and the Walker B aspartate of the two ABC domains of AFUA_6G03470."""
+        sample, _ = annotated
+
+        def sites(locus_tag: str) -> dict[str, tuple[int, str, str]]:
+            return {
+                r["feature_id"]: (int(r["q_start"]), r["qualifiers"]["observed"], r["qualifiers"]["state"])
+                for r in _rows(sample, locus_tag, "catalytic_site")
+            }
+
+        assert sites("AFUA_6G08560") == {
+            "thioester_reductase_tyr_lys:tyrosine": (840, "Y", PRESENT),
+            "thioester_reductase_tyr_lys:lysine": (844, "K", PRESENT),
+        }
+        assert _proteins()["AFUA_6G08560"][839:844] == "YAQSK"  # its YxxxK
+        (reductase,) = _rows(sample, "AFUA_6G08560", "integrity_status")
+        assert reductase["qualifiers"]["status"] == COMPETENT and reductase["feature_id"] == "PF07993:competent"
+        assert sites("AFUA_6G08610") == {
+            "tgs1_cap_methyltransferase:adomet_asp": (80, "D", PRESENT),
+            "tgs1_cap_methyltransferase:ribose_acid": (105, "E", PRESENT),
+            "tgs1_cap_methyltransferase:cap_trp": (157, "W", PRESENT),
+        }
+        assert _proteins()["AFUA_6G08610"][153:157] == "SPPW"
+        aspartates = sorted(
+            int(r["q_start"]) for r in _rows(sample, "AFUA_6G03470", "catalytic_site") if r["feature_id"] == "abc_nbd_atpase:walker_b_asp"
+        )
+        assert aspartates == [549, 1208] and all(_proteins()["AFUA_6G03470"][p - 1 : p + 1] == "DE" for p in aspartates)
+
     def test_the_fmo_like_extent(self, annotated):
         sample, _ = annotated
         (fmo,) = _rows(sample, "AFUA_6G13790", "integrity_status")
@@ -684,9 +784,9 @@ class TestTheRows:
     def test_the_summary(self, annotated):
         _, report = annotated
         summary = _summary(report)
-        assert summary["domains"]["by_status"] == {DEGRADED: 1, TRUNCATED_MODEL: 5, NOT_ASSESSED: 0, COMPETENT: 11}
-        assert summary["genes"]["by_most_severe_label"] == {DEGRADED: 1, TRUNCATED_MODEL: 5, NOT_ASSESSED: 0, COMPETENT: 10}
-        assert summary["genes"]["in_scope"] == 17 and summary["genes"]["without_a_rule_domain"] == 1
+        assert summary["domains"]["by_status"] == {DEGRADED: 1, TRUNCATED_MODEL: 5, NOT_ASSESSED: 0, COMPETENT: 13}
+        assert summary["genes"]["by_most_severe_label"] == {DEGRADED: 1, TRUNCATED_MODEL: 5, NOT_ASSESSED: 0, COMPETENT: 12}
+        assert summary["genes"]["in_scope"] == 19 and summary["genes"]["without_a_rule_domain"] == 1
         assert summary["flagged"][DEGRADED] == [
             {
                 "locus_tag": "AFUA_6G13970",
@@ -696,7 +796,7 @@ class TestTheRows:
                 "reason": "essential residue(s) lost: gxgxxg_gly2 (G expected, S at 9)",
             }
         ]
-        assert summary["rules"]["sha256"] == cr.rules_sha256() and len(summary["rules"]["active"]) == 15
+        assert summary["rules"]["sha256"] == cr.rules_sha256() and len(summary["rules"]["active"]) == 17
         assert summary["min_model_coverage"] == 0.70 and summary["interproscan"]["pfam_releases"] == ["38.2"]
         (run,) = [r for r in report.tool_runs if r.annotator == ANNOTATOR]
         assert run.status == "done" and run.tool == "funsuite"
@@ -706,7 +806,7 @@ class TestTheRows:
         sample, _ = annotated
         (chunk,) = [p for p in (sample / step_reports.BGC_ANNOTATE_RAW_DIR / ANNOTATOR).iterdir() if p.is_dir()]
         text = (chunk / "alignments.sto").read_text(encoding="utf-8")
-        assert text.count("# STOCKHOLM 1.0") == 17 and "#=GF ID PF01494.26" in text and "#=GF DE fad_class_a_monooxygenase" in text
+        assert text.count("# STOCKHOLM 1.0") == 19 and "#=GF ID PF01494.26" in text and "#=GF DE fad_class_a_monooxygenase" in text
 
 
 class TestTheRun:
@@ -717,8 +817,8 @@ class TestTheRun:
         fake = _fake()
         second = _run(sample, fake=fake)
         assert fake.chunks == []  # no InterProScan task the second time
-        assert second.metadata["cache"][ANNOTATOR]["proteins_from_cache"] == 17
-        assert _summary(second)["domains"]["aligned_now"] == 0 and _summary(first)["domains"]["aligned_now"] == 17
+        assert second.metadata["cache"][ANNOTATOR]["proteins_from_cache"] == 19
+        assert _summary(second)["domains"]["aligned_now"] == 0 and _summary(first)["domains"]["aligned_now"] == 19
         assert (sample / step_reports.bgc_annotate_evidence_table(ANNOTATOR)).read_bytes() == table
 
     def test_it_reads_the_run_interproscan_ingest_makes(self, tmp_path, installed):
@@ -754,7 +854,7 @@ class TestTheRun:
         _run(sample)
         monkeypatch.setattr(catalytic, "CATALYTIC_VERSION", "test")
         again = _run(sample)
-        assert _summary(again)["domains"]["aligned_now"] == 17
+        assert _summary(again)["domains"]["aligned_now"] == 19
 
 
 # --------------------------------------------------------------------------------------------------------------------

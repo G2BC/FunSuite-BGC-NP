@@ -332,12 +332,14 @@ Gold labels (T264) map MIBiG categories to roles by this table; MIBiG `Other` ma
 alignment covers less than 70 % of the model; the number is the pack's, calibrated by T282), `not_assessed` (no residue rule
 for the family, or no alignment), `not_applicable` (not an enzyme family). `degraded` does not mean nonfunctional:
 non-catalytic partners exist (the viriditoxin dirigent-like α/β-hydrolase VdtD lacks its catalytic serine; P9). antiSMASH
-`--asf` already checks NRPS/PKS active sites (harvested by T267, §7); T277 does not repeat them.
+`--asf` already checks NRPS/PKS active sites (harvested by T267, §7); T277 does not repeat them. The one exception is the
+thioester reductase (R) domain (PF07993), which `--asf` does not check: the user's decision 43 (2026-10-21) gave it a rule
+(T365, §16).
 
 T277 (§16) labels each Pfam domain of a rule, one `integrity_status` row per domain; a gene's one label is reconciliation's
 (T279). Two precisions, measured: "the model" is the model's **extent**, the span of match states the rule's cited
 references align to (Pfam's FMO-like model is covered over its first ~220 of 532 states by every FMO and BVMO, so the whole
-model would make each of them `truncated_model`; for the other 24 models the extent is the whole model, or all but a few
+model would make each of them `truncated_model`; for the other 26 models the extent is the whole model, or all but a few
 states), and an essential site the alignment does not reach is `truncated_model` too (the protein ends first), while one the
 protein had the residues to reach but HMMER left unaligned is lost (`degraded`). "No residue rule" gives no row (§3.3 rule 4):
 T277 writes `not_assessed` only for a domain whose stretch aligns to no match state, and never `not_applicable`. The extent
@@ -533,7 +535,7 @@ predictions of one property (a gene role, a product class) are separate votes, n
 | CASSIS borders, antiSMASH `--cassis` and `cassis.pl` (decision 35) | none in Step 2 | borders are Step 1's; Step 2 harvests only `cassis_motif` |
 | TF binding sites, antiSMASH `--tfbs` (bacterial PWMs) | T289 promoter motifs (opt-in) | antiSMASH's TFBS hits are read and not ingested (T370, §11), so they are never fungal TF evidence |
 | Resistance, antiSMASH genefunctions Resfams | FunARTS (T288, opt-in) | P6 |
-| NRPS/PKS active sites, antiSMASH `--asf` | T277 integrity | T277 does not check what `--asf` checks (no rule is written on an NRPS or PKS domain family; a test keeps it so) |
+| NRPS/PKS active sites, antiSMASH `--asf` | T277 integrity | T277 does not check what `--asf` checks (no rule is written on an NRPS or PKS domain family but the thioester reductase (R) domain, PF07993, which `--asf` does not check and the user's decision 43 gave a rule, T365; a test keeps it so) |
 | P450 active-site cysteine, antiSMASH `--asf` (its `p450` check, on the P450s of its regions only) | T277 `p450_heme_thiolate` | one fact, counted once (P14): the same residue; T277 checks every P450 domain of the InterProScan run. Measured on NC_007199.1 (§16.8): `--asf` says "active site cysteine inconclusive" for AFUA_6G08460, T277 finds its heme cysteine |
 | PANTHER family of a P450, InterProScan (T268: the `domain` row of the PANTHER match) | `cyp_clade` (T278) | one fact, counted once (P14): `cyp_clade` repeats the PANTHER match of a P450 candidate (same accession, same location; the subfamily once TreeGrafter assigns one) so the P450's grouping is read in one place (§22.2) |
 | CYP51/CYP61 KEGG ortholog (T271 `kegg_ko`) and characterized CYP51/CYP61 references (T270 `ref_hit`) | `cyp_housekeeping` (T278) | the class row is made from those rows and names each by its evidence id (`supports`): one fact, counted once (P14); the class is evidence for P4 and P6, never a role by itself (§22.4) |
@@ -1388,10 +1390,13 @@ role or a level (§3.3): reconciliation reads the labels (P9, P16; E2 needs inte
    a UniProtKB feature of the pinned entry with its evidence code (the build checks the feature is at the cited position),
    or a paper by PubMed id whose title, journal and year the build resolved (E-utilities `esummary`, no user identifier
    sent) and whose words the citation quotes (abstracts and two CC BY full texts, read on 2026-10-20 by T277; on
-   2026-10-21 T334 read one more CC BY full text, the GD passage of one of T277's and two PMC author manuscripts; a source
-   whose full text is not open access, or could not be read here, leaves its item in `left_out`). M-CSA is cited as
-   Ribeiro et al. 2018 (Nucleic Acids Res. 46:D618, PMID 29106569), the citation its About page asks for. The fifteen
-   rules (twelve by T277, three by T334), on 25 Pfam 38.2 models with 53 references:
+   2026-10-21 T334 read one more CC BY full text, the GD passage of one of T277's and two PMC author manuscripts, and T365
+   ten more: three CC BY (PMC8660799, PMC5826065, PMC6609556), one CC BY-NC (PMC2709555), one CC BY-NC-SA (PMC5921575), a
+   PMC author manuscript (PMC3943900), three free PMC full texts (PMC2581544, PMC515057, PMC169889) and the eScholarship
+   copy of a PNAS article (PMID 31061132); a source whose full text is not open access, or could not be read here, leaves
+   its item in `left_out`). M-CSA is cited as Ribeiro et al. 2018 (Nucleic Acids Res. 46:D618, PMID 29106569), the
+   citation its About page asks for. The seventeen rules (twelve by T277, three by T334, two by T365), on 27 Pfam 38.2
+   models with 57 references:
 
    | Rule | Models (essential sites; supporting) | References and sources |
    |---|---|---|
@@ -1402,7 +1407,7 @@ role or a level (§3.3): reconciliation reads the labels (P9, P16; E2 needs inte
    | `bvmo_fmo_motif` | PF00743 (His of FxGxxxH; Phe, Gly) | 4-hydroxyacetophenone monooxygenase (Q93TJ5: His296Ala "Almost no activity", ECO:0000269 PMID 11997015), PAMO (Q47PU3) and CHMO (P12015), each located by the motif. Fraaije et al. 2002 (PMID 11997015): the BVMO motif FXGXXXHXXXW(P/D) and the FMO motif FXGXXXHXXX(Y/F) |
    | `class_i_terpene_synthase_metal` | PF19086, PF06330 (first Asp of DDxx(D/E), N, S, E of NSE/DTE; fifth residue of DDxx(D/E)) | aristolochene synthase of *Aspergillus terreus* (Q9UR08; Mg2+ binding sites ECO:0000269), pentalenene synthase (Q55012; M-CSA M0089), trichodiene synthase of *Fusarium sporotrichioides* (P13513; ECO:0000269, M-CSA M0262). Vedula et al. 2008 (PMID 17996718): "D(100)DXX(D/E)" and the "NSE/DTE" motif, whose plant-like DDXXTXXXE form keeps the enzyme active: N or D, S or T are allowed |
    | `duf3328_hxxhc` | PF11807 (the His, His and Cys of each HxxHC) | CctR of *Talaromyces islandicus* (A0A0U1LR74): Huang et al. 2025 (PMID 40847539, full text PMC12435403): alanine at "the conserved histidine and cysteine residues" of the HxxHC(x)nHxxHC motif left no activity; UstYa of *A. flavus* (B8NM67; UniProtKB motifs, ECO:0000305 PMID 26703898) |
-   | `abc_nbd_atpase` | PF00005 (Walker A Lys, the catalytic Glu next to Walker B) | BmrA (O06967: Lys380Ala and Glu504Ala/Cys/Asp/Gln/Ser "Complete loss of ATPase activity", ECO:0000269 PMIDs 15182191, 12968023), HisP (P02915: Lys45, ECO:0000269 PMID 9872322; Glu179 the residue next to its Walker B) |
+   | `abc_nbd_atpase` | PF00005 (Walker A Lys, since T365 the Walker B Asp, the catalytic Glu next to it) | since T365 FhuC of *Escherichia coli* (P07821: K50Q and D172E "Lack of activity", ECO:0000269 PMID 1551849; E173A "Lack of activity", ECO:0000269 PMID 34887516, full text PMC8660799, CC BY 4.0: "the ATPase null-mutant (E173A, in the Walker-B domain of FhuC) was used as a negative control as it had no detectable activity") and MacB of *E. coli* (P75831: K47L and D169N "Lack of activity", ECO:0000269 PMID 17214741; E170Q, ECO:0000269 PMID 29109272). T277's references, BmrA (O06967: Lys380Ala and Glu504Ala/Cys/Asp/Gln/Ser "Complete loss of ATPase activity", ECO:0000269 PMIDs 15182191, 12968023) and HisP (P02915), are references no more: no read source names their Walker B aspartate (both read competent with the three sites, measured); BmrA's paper (PMID 12968023) stays the rule's citation for the catalytic glutamate |
    | `zn2cys6_zinc_cluster` | PF00172 (six Cys) | Gal4 (P04386: the six Zn2+ binding sites, ECO:0000269 PMID 18611375, PDB 3COQ). Not an enzyme: `competent` means the cluster's ligands are there (T276's `tf_subtype` checks the spacing as text) |
    | `subtilase_triad` | PF00082 (Asp, His, Ser) | subtilisin BPN' (P00782; ECO:0000269 PMID 5249818, M-CSA M0723); since T334 proteinase K of *Parengyodontium album* (P06873: Asp144, His174, Ser329, the mature chain's Asp39, His69 and Ser224 of Masuda et al. 2017, PMID 28361898, full text PMC5374539, CC BY 4.0: "a catalytic triad (Ser-His-Asp)", "Ser224, which is a member of the catalytic triad") |
    | `prolyl_oligopeptidase_triad` | PF00326 (Ser, Asp, His) | prolyl oligopeptidase (P23687; ECO:0000269, M-CSA M0901), DPP IV (P27487; M-CSA M0169) |
@@ -1410,36 +1415,49 @@ role or a level (§3.3): reconciliation reads the labels (P9, P16; E2 needs inte
    | `serine_carboxypeptidase_triad` (T334) | PF00450 (Ser, Asp, His) | serine carboxypeptidase II of wheat (P08819: Ser158, Asp361, His413, UniProtKB active sites ECO:0000269 PMID 8636973; M-CSA M0005) |
    | `beta_lactamase_fold_ser_lys_tyr` (T334) | PF00144 (the Ser and Lys of SxxK, the Tyr general base) | class C beta-lactamase (P05364; M-CSA M0257), esterase EstB (Q9KX40; M-CSA M0466, S75A "Complete loss of esterase activity", ECO:0000269), D-aminopeptidase (Q9ZBA9; M-CSA M0782, S62G and K65N "Abolishes enzymatic activity", ECO:0000269), and the lovastatin acyltransferase LovD of *Aspergillus terreus* (Q9Y7D1: Ser76 an active site, ECO:0000269; PMID 19875080, full text: "the LovD catalytic triad Ser76-Lys79-Tyr188", "Site-directed mutation of either Tyr188 or Lys79 to alanine resulted in complete loss of activity") |
    | `methyltransf_2_catalytic_histidine` (T334) | PF00891 (the catalytic His) | caffeate O-methyltransferase of *Medicago sativa* (P28002, His269; M-CSA M0621), chalcone O-methyltransferase (P93324, His278; ECO:0000269 PMID 11224575) and MpaG' of *Penicillium brevicompactum* (A0A0B5L781, His306; ECO:0000269, H306A "Completely abolishes the methyltransferase activity", PMID 39150221) |
+   | `tgs1_cap_methyltransferase` (T365) | PF09445 (the Asp contacting the AdoMet amino group, the acid holding the AdoMet ribose hydroxyls, D or E, and the Trp stacking on the m7G cap) | human TGS1 (Q96RS0: D696A, D719A and W766A "Loss of catalytic activity", ECO:0000269 PMIDs 18775984, 19386620; full texts PMC2581544: "Four of the mutants, F655A, D696A, D719A, and W766A, had <1% of wild-type specific activity", and PMC2709555, CC BY-NC 2.0 UK, which finds Asp696's mutants insoluble) and yeast Tgs1 (Q12052: D103A, D126A and W178A, ECO:0000269 PMIDs 11983179, 12907733, 15340060, 18840651; full texts PMC515057, PMC2581544 and PMC169889, in vivo readouts: "the methyl transfer activity of Tgs1p is inactivated"). The ribose acid may be an E: Giardia Tgs2's Glu-91 is the residue equivalent to human Asp-719 (PMID 18775984, "the equivalent conserved amino acids in Giardia Tgs2 (Phe-18, Asp-68, Glu-91, and Trp-143, respectively)") |
+   | `thioester_reductase_tyr_lys` (T365, decision 43) | PF07993 (the Tyr and Lys of the R domain's YxxxK) | ATEG_03630 of *Aspergillus terreus* (Q0CRQ4: Y863F "Almost completely abolishes" and K867A "Completely abolishes the catalytic activity", ECO:0000269 PMID 24412543; full text PMC3943900, a PMC author manuscript: "The substitution of the catalytic residue lysine with alanine completely abolishes its activity, while mutant Y863F still retains 0.060±0.008% activity") and the carboxylic acid reductase of *Neurospora crassa* (Q7RW48: Y844A and K848A "Abolishes CAR activity", ECO:0000269 PMID 29515539; full text PMC5826065, CC BY: "Tyr 844, and Lys 848 of the GYxxxKxxxE(S) motif (Table 2, entry 10) are essential for catalysis"). The two references the decision named are not references: ATR12 of *A. nidulans* (A0A1U8QWA2; its paper, PMID 31061132, names the R1 tyrosine only, "Y811F", UniProtKB's Tyr812, and no lysine) and the *Nocardia* CAR (Q6RKB1; PMID 17102130 mutates Ser689, the carrier domain's phosphopantetheine serine, and its Tyr956 and Lys960 are HAMAP-rule sites only); both read competent (measured) |
 
    **Left out** (listed in the file's `left_out` with why; T334 sourced three of T277's five: proteinase K, the GD motif
-   and, on PF00561, a cysteine nucleophile): the Walker B aspartate of ABC domains (sourced in PotA, Asp172, and MalK,
-   Asp158, by UniProtKB mutagenesis with experimental evidence, on the same match state 133 as BmrA's Asp503 and HisP's
-   Asp178, but neither PotA nor MalK has a source for its Walker A lysine and catalytic glutamate, and BmrA's CC BY paper
-   could not be downloaded here, its publisher's site answering a browser challenge; card T365), a cysteine nucleophile in
-   PF07859 and PF12697 (no reviewed UniProtKB entry of the two models has an experimental cysteine active site), the BVMO
-   catalytic arginine (sourced, PAMO Arg337, ECO:0000269, but on no match state of PF00743: PAMO aligns to states 4-216),
-   and five families the BGC proteins of Af293 chromosome 6 carry without a rule (T334's survey): PF01565 FAD_binding_4
-   (no residue of the model is shared by its M-CSA entries: vanillyl-alcohol oxidase's Asp170 and cytokinin
-   dehydrogenase's Asp169 are an Ala in MurB and cholesterol oxidase, a Trp in berberine bridge enzyme and an Arg in both
-   Af293 proteins), PF01593 Amino_oxidase (the sourced lysine of state 286, L-amino-acid oxidase Lys344 and polyamine
-   oxidase Lys328, is a Val in phytoene desaturase CrtI, M-CSA M0969, and in AFUA_6G08440), PF09445 and PF10017 (no
-   M-CSA entry; Tgs1's experimental mutants were not read, card T365) and PF07993 (its one Af293 domain is the reductase
-   domain of the NRPS-like A-T-R protein AFUA_6G08560: whether an R domain gets a rule is the user's call, card T365).
+   and, on PF00561, a cysteine nucleophile; T365 the Walker B aspartate, by FhuC and MacB, whose three ABC residues all
+   carry an experimental mutant, and two of T334's families, PF09445 and PF07993): a cysteine nucleophile in PF07859 and
+   PF12697 (no reviewed UniProtKB entry of the two models has an experimental cysteine active site), the BVMO catalytic
+   arginine (sourced, PAMO Arg337, ECO:0000269, but on no match state of PF00743: PAMO aligns to states 4-216), and three
+   families the BGC proteins of Af293 chromosome 6 carry without a rule (T334's survey): PF01565 FAD_binding_4 (no residue
+   of the model is shared by its M-CSA entries: vanillyl-alcohol oxidase's Asp170 and cytokinin dehydrogenase's Asp169 are
+   an Ala in MurB and cholesterol oxidase, a Trp in berberine bridge enzyme and an Arg in both Af293 proteins),
+   PF01593 Amino_oxidase (the sourced lysine of state 286, L-amino-acid oxidase Lys344 and polyamine oxidase Lys328, is a
+   Val in phytoene desaturase CrtI, M-CSA M0969, and in AFUA_6G08440) and PF10017 (no M-CSA entry, no experimental site).
+   A residue of a subfamily of PF01565 or PF01593 would need a rule keyed by more than the Pfam model (one model takes one
+   rule), a design change made only on the user's request (T365, item 4).
    **Known exceptions** (in each rule's `exceptions`, measured): P450cam aligns to
    48 % of PF00067; FabI-type enoyl-ACP reductases (M-CSA M0606) carry Tyr-X6-Lys, so their Tyr is not on the SDR rule's
    state; sedolisins (M-CSA M0380) align to 65 % of PF00082; GABA aminotransferase's Lys357 (M-CSA M0854) falls in an
    insertion of PF00202; kynureninase aligns to 29 % of PF01041; the fungal polyketide transferase GrgF (Cys115) aligns to
-   43 % of PF00561; carboxypeptidase Y reads competent but is no reference (its Asp449 is curator inference only);
+   43 % of PF00561; carboxypeptidase Y reads competent but is no reference: its Asp449 is an active site by curator
+   inference only, and of the two full texts T365 read that name it (Makino et al. 2019, PMID 31173671, CC BY: "The
+   residues that form the catalytic triad, S146, H397, and D338"), the other (Parzych et al. 2018, PMID 29514932) reports
+   from Stennicke et al. 1996 (PMID 8679540, not open access) that "mutating Asp449 has only a minor effect", against the
+   rule's essential aspartate (card T388 asks whether it stays essential);
    the *Streptomyces* methyltransferase DnrK and hydroxylase RdmB have a Leu on PF00891's histidine state (degraded), and
-   GedA of *A. terreus* aligns to 69 % of PF00891's extent (truncated_model, its His373 on the state). **No rule covers an NRPS or PKS domain**: antiSMASH's
-   `--asf` checks those (T267, §7), and a test keeps the rules off the NRPS/PKS domain families.
-2. **The models** (`funsuite setup --tools catalytic_integrity`, `src/funsuite_bgc_np/catalytic_rules.py`). The 25 models
+   GedA of *A. terreus* aligns to 69 % of PF00891's extent (truncated_model, its His373 on the state); T277's ABC
+   references BmrA and HisP, PotA and MalK (their Walker A lysine and catalytic glutamate unsourced), ATR12 and the
+   *Nocardia* CAR, human Tgs1's Phe655 (on no match state of PF09445, structural by PMID 19386620) and its Asn704 and Asn731
+   (no yeast source) are in the exceptions too. **No rule covers an NRPS or PKS domain but one**: antiSMASH's `--asf`
+   checks those (T267, §7), and a test keeps the rules off the NRPS/PKS domain families. The exception is the thioester
+   reductase (R) domain (PF07993), which antiSMASH 8.0.4's `--asf` does not check (its profiles are KS, AT, ACP, KR, DH,
+   ER, thioesterase and P450): the user's decision 43 (2026-10-21, against the recommendation of no rule) gave it
+   `thioester_reductase_tyr_lys`, and the test allows that one rule alone. It labels the R domain of every NRPS-like
+   reductase (A-T-R) and of every PKS or NRPS whose terminal reductase PF07993 models.
+2. **The models** (`funsuite setup --tools catalytic_integrity`, `src/funsuite_bgc_np/catalytic_rules.py`). The 27 models
    come from the Pfam release of the installed InterProScan, the release of the run this annotator reads (decision 41):
    setup copies them byte for byte from `data/pfam/38.2/pfam_a.hmm` of the InterProScan 6.0.3.0 install (2.2 GB, read
    once, 1.7 s here) into `third_party/catalytic_integrity/pfam_rules.hmm` (`FUNSUITE_CATALYTIC_INTEGRITY_DIR`) with a
    `manifest.json`, and refuses a model whose version, checksum or sha256 is not the pinned one, or an install of another
    Pfam release; nothing is downloaded (Pfam is CC0). The pre-flight (`catalytic_integrity`, the annotator's
-   `required_tools`) verifies pyhmmer and that every model of the rules is installed as pinned; nothing runs.
+   `required_tools`) verifies pyhmmer and that every model of the rules is installed as pinned; nothing runs. A rules
+   change that adds a model (T334's three, T365's two) makes it refuse an earlier install ("... holds no PF07993
+   (NAD_binding_4), a model of the rules") until `funsuite setup --tools catalytic_integrity` runs again.
 3. **The domains** (the InterProScan run read as §12.1 says readers read it: the record checked, the JSON streamed, a
    protein of the scope found by its sequence key, a protein the run lacks failing the annotator). §7 makes InterProScan
    the domain source, so the domains assessed are its Pfam matches of a model an active rule names: the same domains as
@@ -1458,7 +1476,7 @@ role or a level (§3.3): reconciliation reads the labels (P9, P16; E2 needs inte
    the pack's number, calibrated by T282) of the **model's extent**, or when an essential site is `not_covered`; else
    `degraded` when an essential site is `substituted` or `deleted`; else `competent`; `not_assessed` when the stretch
    aligns to no match state. The extent is the span of match states the rule's references align to (recorded per model
-   by the build, `extent`): for 24 of the 25 models it is the whole model or all but a few states, but Pfam's FMO-like
+   by the build, `extent`): for 26 of the 27 models it is the whole model or all but a few states, but Pfam's FMO-like
    model (532 states) is covered over its states 3-220 by every reference and by the yeast FMO (P38866, measured), so a
    coverage of the whole model would make every BVMO and FMO `truncated_model`. `degraded` is not "nonfunctional"
    (non-catalytic partners exist, P9): the rows say so. `not_applicable` (a gene with no enzyme family) is reconciliation's:
@@ -1517,6 +1535,22 @@ role or a level (§3.3): reconciliation reads the labels (P9, P16; E2 needs inte
    GliM, Q4WMJ5, identity 1.00; EC 2.1.1.-); AFUA_6G03375's integrity went from `not_assessed` to `truncated_model`
    (role unknown_conserved, E3, unchanged). Levels E1 13 → 15, E3 158 → 156; roles unchanged; `integrity_fraction`
    BGC_003 1.0 → 0.83 and BGC_007 0.625 → 0.667.
+
+   **T365's rules** (2026-10-21; a copy of the same tree, every other annotator from its cache, base `bad22b2` against the
+   branch, its 27 models installed by `bootstrap_catalytic_integrity` into a scratch asset root, no network): 38 domains on
+   35 genes, 153 rows (115 `catalytic_site`, 38 `integrity_status`; 35, 33, 139, 104 and 35 before): 31 `competent`, 6
+   `truncated_model`, 1 `degraded`. The thioester reductase rule found the R domains of the chromosome's two NRPS-like
+   A-T-R proteins, both `competent`: AFUA_6G08560 (BGC_006, the domain decision 43 named: Tyr840 and Lys844 of its YAQSK,
+   coverage 1.0) and FsqF, AFUA_6G03480 (BGC_003: Tyr1064 and Lys1068, coverage 0.94; T334's survey of the genes without
+   a rule domain did not list it, its PLP domain, PF00266, having one). The Tgs1 rule found the Tgs1-family
+   methyltransferase AFUA_6G08610 (BGC_006, `competent`: Asp80, Glu105 on the ribose acid's state, Trp157 of its SPPW
+   motif). The Walker B aspartate is present on the four ABC domains (AFUA_6G03470 Asp549 and Asp1208, AFUA_6G03580 Asp625
+   and Asp970), whose labels stay `competent`. The base's 139 rows are all there with the same labels, residues and
+   reasons; they differ in `db_version` and `evidence_id` (the rules' sha256), and the ABC rows in their
+   `residues_source` (the new references' residues) and the labels' `sites` (the aspartate). Reconciliation: AFUA_6G08560
+   and AFUA_6G08610 go from integrity `not_assessed` to `competent`; no gene's level, role or flag and no BGC record
+   changes (levels E1 15, E2 1, E3 156, E5 5 on both sides). A cached re-run aligned nothing and wrote the same evidence
+   table, byte for byte.
 
 ## 17. The characterized-reference annotator (`reference_homology`, T270)
 

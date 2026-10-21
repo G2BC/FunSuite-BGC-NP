@@ -37,7 +37,8 @@ first 16 digits as ``db_version``, level hint E3, the card's):
   every site's call, the coverage, the lost and uncovered essential sites and the reason in the qualifiers.
 
 antiSMASH ``--asf`` checks NRPS/PKS active sites (harvested as ``antismash_active_site`` by T267, §7): no rule here
-covers an NRPS or PKS domain.
+covers an NRPS or PKS domain but the thioester reductase (R) domain, PF07993, which ``--asf`` does not check and the
+user's decision 43 gave a rule (T365).
 """
 
 from __future__ import annotations

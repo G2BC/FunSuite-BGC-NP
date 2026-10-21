@@ -162,6 +162,218 @@
    ]
   },
   {
+   "sequence": "MASNSTDEAPPEVHHYNYIGEVPWDIQNYWAQRYKIFSRYDEGIWLTDDAWFGVTPEPVANKIAEDIARAAPSGRSILVDAFAGAGGNTIAFARTGKWKRVYAIEKNPAVLQCAKHNAQVYGVADKITWFEGDCFSILKNQLKELAPYSVIFASPPWGGPGYRSDEVFNLRTMEPYSLKTLYTEYSLFTKYIVLYLPRTSDVRQLAKLVRDGEKAPVVHYCMEGASKALCIYYGGFDL",
+   "md5": "431C790511861D062D26574B20C32E9D",
+   "matches": [
+    {
+     "signature": {
+      "accession": "cd02440",
+      "name": "AdoMet_MTases",
+      "description": null,
+      "type": "Domain",
+      "signatureLibraryRelease": {
+       "library": "CDD",
+       "version": "3.21"
+      },
+      "entry": null
+     },
+     "model-ac": "cd02440",
+     "source": "CDD",
+     "locations": [
+      {
+       "start": 78,
+       "end": 168,
+       "representative": false,
+       "evalue": 4.5517e-11,
+       "score": 56.2842,
+       "location-fragments": [
+        {
+         "start": 78,
+         "end": 168,
+         "dc-status": "CONTINUOUS"
+        }
+       ],
+       "sites": [
+        {
+         "description": "S-adenosylmethionine binding site",
+         "numLocations": 13,
+         "siteLocations": [
+          {
+           "residue": "A",
+           "start": 81,
+           "end": 81
+          },
+          {
+           "residue": "F",
+           "start": 82,
+           "end": 82
+          },
+          {
+           "residue": "A",
+           "start": 83,
+           "end": 83
+          },
+          {
+           "residue": "G",
+           "start": 84,
+           "end": 84
+          },
+          {
+           "residue": "A",
+           "start": 85,
+           "end": 85
+          },
+          {
+           "residue": "G",
+           "start": 86,
+           "end": 86
+          },
+          {
+           "residue": "G",
+           "start": 87,
+           "end": 87
+          },
+          {
+           "residue": "E",
+           "start": 105,
+           "end": 105
+          },
+          {
+           "residue": "K",
+           "start": 106,
+           "end": 106
+          },
+          {
+           "residue": "G",
+           "start": 132,
+           "end": 132
+          },
+          {
+           "residue": "D",
+           "start": 133,
+           "end": 133
+          },
+          {
+           "residue": "I",
+           "start": 137,
+           "end": 137
+          },
+          {
+           "residue": "S",
+           "start": 154,
+           "end": 154
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "PIRSR017269-1",
+      "name": "PIRSR017269-1",
+      "description": null,
+      "type": "Region",
+      "signatureLibraryRelease": {
+       "library": "PIRSR",
+       "version": "2025_05"
+      },
+      "entry": null
+     },
+     "model-ac": "PIRSR017269-1",
+     "evalue": 0.0023,
+     "score": 10.9,
+     "source": "PIRSR",
+     "locations": [
+      {
+       "start": 76,
+       "end": 127,
+       "representative": false,
+       "hmmStart": 64,
+       "hmmEnd": 116,
+       "hmmLength": 208,
+       "hmmBounds": "INCOMPLETE",
+       "evalue": 0.0023,
+       "score": 10.9,
+       "envelopeStart": 62,
+       "envelopeEnd": 137,
+       "location-fragments": [
+        {
+         "start": 76,
+         "end": 127,
+         "dc-status": "CONTINUOUS"
+        }
+       ],
+       "sites": [
+        {
+         "description": "BINDING: S-adenosyl-L-methionine",
+         "numLocations": 1,
+         "siteLocations": [
+          {
+           "start": 105,
+           "end": 105,
+           "residue": "E"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "PF09445",
+      "name": "Methyltransf_15",
+      "description": "RNA cap guanine-N2 methyltransferase",
+      "type": "Family",
+      "signatureLibraryRelease": {
+       "library": "Pfam",
+       "version": "38.2"
+      },
+      "entry": {
+       "accession": "IPR019012",
+       "name": "RNA_cap_Gua-N2-MeTrfase",
+       "description": "RNA cap guanine-N2 methyltransferase",
+       "type": "Family"
+      }
+     },
+     "model-ac": "PF09445",
+     "evalue": 4.7e-46,
+     "score": 167.9,
+     "source": "Pfam",
+     "locations": [
+      {
+       "start": 77,
+       "end": 234,
+       "representative": false,
+       "hmmStart": 3,
+       "hmmEnd": 163,
+       "hmmLength": 165,
+       "hmmBounds": "INCOMPLETE",
+       "evalue": 5.8e-46,
+       "score": 167.6,
+       "envelopeStart": 75,
+       "envelopeEnd": 236,
+       "location-fragments": [
+        {
+         "start": 77,
+         "end": 234,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "xref": [
+    {
+     "name": "AFUA_6G08610",
+     "id": "AFUA_6G08610"
+    }
+   ]
+  },
+  {
    "sequence": "MHFAVIVITLLVASSAVALENPHRKAVRPIKLDHGHLKPRAVTVADDGGYKYLNKQTQRFLVNGTGIPEVDFDVGESYAGTLPNTPAGNSSLFFWFFPSQNPKAHDEITIWLNGGPGCSSLDGLLQENGPFLWQSGTYKPIRNPYSWTNLTNMVYVDQPAGTGFSPGPSTVNNEEDVARQFKSWFKHFVDTFNLHGRKVYITGESYAGQYIPYIASAMLDEKDKKYFNVKGIQINDPSINDDSVMIYAPAVSHLNQYLNVFSLNDTFVKHINKRAEECGYNKFLDEAITYPPPKEFPVAPDPSKNNCALWDDIVEAAYYVNPCFNFYHLTDFCPYLWDEMGFPSLAGGPNNYFNRSDVQKALHVPPTDYSVCGETTIFAKGDQSVPSALGPLPSVIERTNNVLIGHGWLDYLLFVNGSLATIQNMTWNGAQGFQHPPVEPLYVPYHYGLAELVTSTAPNPYTLNAGAGYLGTAHTERGLTFSTVYMAGHEIPQYTPGAAYRQLEFLLGRIDNLSSPGSYTA",
    "md5": "4C06DC5F80B4945268E2CC34C8EC0606",
    "matches": [
@@ -2551,6 +2763,62 @@
     {
      "name": "AFUA_6G03520",
      "id": "AFUA_6G03520"
+    }
+   ]
+  },
+  {
+   "sequence": "MLSSPIVPTALPEGHASGNRVRPEVSNREPLTVDELVRHRASLPTSQQPLISYPRTGLDYVDYPLRQLDVFAFRVAKAIAALAPPRVTSSEKPAVVALLGPSDLNYLVMLLALTKLGHAGLLLSTRISVEASVSLLEKTHAKHIFIHSSFRETAAEIKRRIPNLLVDEIPTQEHYDYPITEDVDTNLVPHLDSEAESKHVAWIIHSSGSTGLPKPIFQTQSAVIKNYAGNMNMTGFITLPLYHNHGLSCLFRAVHSCKSLRLYNAELPLTKQYLLDIMRSHEFEIFYGVPYALKLLAESSEGIAVLAKLKAVMFGGSACPDSLGDLLVENGVNLISHYGTTETGQLMTSFRPPEDKGWDWVRPSEQVKKYLVFEERSPGIYELIVLDGWPSKVLSNRPDGSYATKDLFLKHPTMEAYKYYARLDDTIVLVNGEKVNPLDMEGRVRQHDAVSEAVVFGAGKACIGLLVIRAPGTEVISDEELNEAIWPAVTRANQTMPAFGQLSKSMVRILPADTQYPRTDKGTVIRQAFYRTFSKLIEEAYEAENASTGALTLSEAELKDFLREQLHRLLPLKNGHVVTDDADFFTLGMDSLQATQLRSVLLKTLDTKGQKLGLNVAFEHPTINALARYLNGLGSGVSDGPVPVEEQMSALISKYSQFEPHRPIPNGLKGRYVVVTGATGSLGSHVAAKVSTLDDVQKVYCLVRASSTIEAYDRLLKSLRARNVYATMSDTARSKLVALPSDLSQPTLGLDSPTYYTLTSELTDIIHCAWSVNFNMQLSSFEKDSIAGLKHLIDFCLKAQRPTPATFNFCSSASTVFNTAGPDIPEALPKDVKFAQDMGYAQSKLVGEHICIHAAQQTGIRARVLRIGQVIGDQAHGIWNSTEAIPLMLQCAKTIGALPALDESPLWLPVDTVAGTVVDISLCDFPAVPPEHEQVFNVVSPHPFHWTRDLLPYLRAAGLEFDVLEQRAWVARLRQSNPDPAVNPPIKLVEFFASKYDTDAPRRGKNWHTGKTREVSRTLAESKPLSQELVSKIVEYFCKECW",
+   "md5": "D4FEB91A9CB408D8F37F8701160266E5",
+   "matches": [
+    {
+     "signature": {
+      "accession": "PF07993",
+      "name": "NAD_binding_4",
+      "description": "Male sterility protein",
+      "type": "Family",
+      "signatureLibraryRelease": {
+       "library": "Pfam",
+       "version": "38.2"
+      },
+      "entry": {
+       "accession": "IPR013120",
+       "name": "FAR_NAD-bd",
+       "description": "Fatty acyl-CoA reductase-like, NAD-binding domain",
+       "type": "Domain"
+      }
+     },
+     "model-ac": "PF07993",
+     "evalue": 1.7e-35,
+     "score": 134.0,
+     "source": "Pfam",
+     "locations": [
+      {
+       "start": 675,
+       "end": 915,
+       "representative": false,
+       "hmmStart": 1,
+       "hmmEnd": 256,
+       "hmmLength": 258,
+       "hmmBounds": "N_TERMINAL_COMPLETE",
+       "evalue": 2.8e-35,
+       "score": 133.3,
+       "envelopeStart": 675,
+       "envelopeEnd": 917,
+       "location-fragments": [
+        {
+         "start": 675,
+         "end": 915,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "xref": [
+    {
+     "name": "AFUA_6G08560",
+     "id": "AFUA_6G08560"
     }
    ]
   },
