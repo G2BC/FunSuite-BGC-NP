@@ -444,12 +444,31 @@ ingested at all since T370).
 - **P3 ML-only evidence never sets a role alone** (CoreFinder, ConTP, EC predictors); its level stays ≤ E4. Localization rows
   never set a role either (§5).
 - **P4 Primary-metabolism filter (fixed).** A gene whose eggNOG KEGG ortholog (T271 `kegg_ko`) is in
-  `primary_metabolism_kos.yaml` and that no miner calls a core gene is flagged `housekeeping_candidate`. Its role becomes
-  `housekeeping_likely` only when it lies at a BGC edge: no gene with a `miner_core_call` or an E1–E3 biosynthetic role
-  (`scaffold_biosynthesis`, `tailoring`, `precursor_biosynthesis`, as P1–P3 and P5–P12 decide them; P4 and P13 are applied
-  last) lies between it and the end of `ConsolidatedBGC.genes` on its side. EC predictors (T286, opt-in) may add support;
-  they are not needed. The edge is read in every BGC that lists the gene, and a gene a miner calls a core gene anchors its
-  BGC and is never an edge gene (for P4 and P13).
+  `primary_metabolism_kos.yaml` and that no miner calls a core gene is flagged `housekeeping_candidate`; the flag's reason
+  names each such ortholog with the listed KEGG maps that hold it ("a primary-metabolism KEGG ortholog (P4): K00002
+  (map00010, map00561, map00620)", card T392). Its role becomes `housekeeping_likely` only when it lies at a BGC edge: no
+  gene with a `miner_core_call` or an E1–E3 biosynthetic role (`scaffold_biosynthesis`, `tailoring`,
+  `precursor_biosynthesis`, as P1–P3 and P5–P12 decide them; P4 and P13 are applied last) lies between it and the end of
+  `ConsolidatedBGC.genes` on its side; **and only when its own class gives it no role** (below). EC predictors (T286,
+  opt-in) may add support; they are not needed. The edge is read in every BGC that lists the gene, and a gene a miner calls
+  a core gene anchors its BGC and is never an edge gene (for P4 and P13).
+  *A class role is kept (decision 44, the user's choice of 2026-10-21, card T392, option B):* "P4 keeps a role the gene's
+  own class gives at E3 or better and only adds its flag" (it no longer takes that role away on a primary-metabolism KO:
+  an ortholog eggNOG transfers from another enzyme family does not undo the gene's own evidence). "The gene's own class
+  gives a role at E3 or better" is read as reconciliation reads it, not from a list of roles: the gene's class (§6.1 rule
+  3) has a role in the class map and its rows reach `role_giving_max_level` (E3) or stronger, which is exactly when the
+  class casts its role vote. Such a gene keeps its role, whichever vote won it (the class's, or a stronger characterized
+  reference's, P1), and gains the flag and, at an edge, P13's `membership_support_weak`; its summary says "P4 keeps the
+  role: the class medium-chain dehydrogenase/reductase gives tailoring at E3 (card T392), at a BGC edge with the
+  primary-metabolism KEGG ortholog K00002 (map00010, map00561, map00620)." Every role a class gives counts, `te_derived`
+  and `other_enzymatic` included (the class map gives both, §4.3); a class with no role (the TCDB accessory factor) or a
+  class whose rows reach E4 only (a MEROPS family under T340's floor) gives none, so such a gene, like one with no class,
+  whose role came from nothing stronger than the ortholog, becomes `housekeeping_likely` at an edge as before ("Role from
+  P4: a primary-metabolism KEGG ortholog at a BGC edge, K01613 (map00564)."). The candidate captain keeps
+  `starship_machinery` (P5) as before and, at an edge, now carries P13's flag too. A characterized reference's own role
+  (P1) on a gene whose class gives no role is no class role, so P4 still changes it at an edge (no such gene on
+  NC_007199.1; card T396 asks whether it should, and whether `other_enzymatic` should count). The switch is data
+  (`annotation_policies.yaml` P4 `class_role_kept: true`; `false` is T346's rule).
   *The KO list (decision 42, the user's choice of 2026-10-21, card T346, option A).* T279 read KEGG's terms on 2026-10-21:
   the legal page (https://www.kegg.jp/kegg/legal.html) calls KEGG "an original database product, copyright Kanehisa
   Laboratories", requires a commercial licence for non-academic use and says nothing about copying or redistributing its
@@ -484,9 +503,11 @@ ingested at all since T370).
   synthase subunits (K00667, K00668: 00061), CYP51 and CYP61 (K05917, K09831: 00100) and the primary HMG-CoA reductase
   (K00021: 00900) are not (the p450 annotator's housekeeping classes name CYP51 and CYP61), and actin and beta-tubulin are
   in no metabolism map. *Measured on NC_007199.1* (§23 item 10): 15 genes flagged, 9 of
-  them `housekeeping_likely`; no core gene and no gene of a characterized cluster is flagged; the likely false positives
-  (a tailoring and a TE-derived gene whose role P4 changes on an ortholog eggNOG transfers from another enzyme family,
-  and one such flag) are card T392's decision.
+  them `housekeeping_likely` under T346's rule; no core gene and no gene of a characterized cluster is flagged. Since
+  decision 44 (card T392) 5 are `housekeeping_likely`: the medium-chain dehydrogenase AFUA_6G00510 (`tailoring`), the
+  TE-derived AFUA_6G09470 (`te_derived`), the FAD amine oxidase AFUA_6G08440 (`tailoring`, a likely protoporphyrinogen
+  oxidase whose class role is card T348's question) and the serine palmitoyltransferase AFUA_6G00300 (`other_enzymatic`)
+  keep their class's role with both flags.
 - **P5 Captain precedence** (decision 36). A `starship_captain` row (T269) gives the gene the role `starship_machinery`, over
   any other class (FRE, PLP, …). No other gene gets `starship_machinery`. The BGC's captain proximity is context, never a role.
 - **P6 Resistance.** `resistance_immunity` needs an E1 reference labelled resistance, or FunARTS support (T288) when it is
@@ -549,8 +570,9 @@ ingested at all since T370).
   the PI's list; a `te_confusable` DBD does not count when a TE domain is present) or a `tf_known_ortholog`. A known-ortholog
   match is E3, not E2. `tf_coregulator` and `conditional_only` never set `regulation` alone (a GNAT-only protein keeps its
   enzymatic class).
-- **P13 Membership support.** An edge gene (P4's definition) that is `housekeeping_likely`, or that CoreFinder calls `other`, and
-  has no co-evolution support (T290, when enabled) is flagged `membership_support_weak`: a flag, never a change of the BGC.
+- **P13 Membership support.** An edge gene (P4's definition) that P4 flags (whether P4 made it `housekeeping_likely` or kept
+  its role, card T392), or that CoreFinder calls `other`, and has no co-evolution support (T290, when enabled) is flagged
+  `membership_support_weak`: a flag, never a change of the BGC.
   T290 is not built, so no gene has co-evolution support yet.
 - **P14 Declared overlaps are counted once** (§7). The same fact from antiSMASH and another annotator (same accession or GO term
   and overlapping coordinates) is one support item that lists both sources, never counted twice for a level or a role.
@@ -2540,7 +2562,9 @@ is a `failed` tool run with the reason and a warning, and the report then has no
    P1's P450 identity on a P450, integrity `competent` or `not_applicable`) and P16 an E2 source (`cyp_clade` with PF00067,
    a MEROPS S08 or S09 family with PF00082 or PF00326, a TC subfamily of `3.A.1` with PF00005, each `competent`, the gene
    too). The candidates P1 does not confirm are named in the summary with the reason.
-5. **The role**: §6.1 rule 3 as built, with P4, P9 and P13 applied last on the BGCs that list the gene. A
+5. **The role**: §6.1 rule 3 as built, with P4, P9 and P13 applied last on the BGCs that list the gene; P4 changes no
+   role the gene's own class gives at E3 or stronger (the class's role vote), nor the captain's, and only flags such a
+   gene (decision 44, card T392, §6.2 P4). A
    `miner_core_call` row counts for P10 by its feature id `<miner>:<label>` (`core_call_kind`): a rule-based call when
    its miner is in `rule_based_miners` (antiSMASH, SMIPS, icsbgc, FunBGCeX), an ML vote when it is in `ml_miners`
    (f-BGM) or its label is in `ml_labels` for its miner (FunBGCeX's `RiPP PP`: decision 42, card T354, §6.2 P10), no
@@ -2677,3 +2701,25 @@ is a `failed` tool run with the reason and a warning, and the report then has no
     tailoring profiles and unknown fractions, `reconciliation_version`, `metadata.reconciliation`: `by_role`, `flags`,
     `p4`, the KO file's version 1 and sha256) and the exports (the gene and BGC tables, the GFF3, and the GenBank files of
     BGC_001, BGC_003, BGC_006 and BGC_007) change, and a re-run wrote the same gene and BGC records and version.
+    *T392's kept class roles* (decision 44, 2026-10-21; a copy of T346's fully cached tree, T346's tip `7a010691`
+    against T392, every annotator served from its cache, about 7 s and 0.39-0.41 GB of maximum resident memory a side):
+    the 15 flagged genes stay flagged (`housekeeping_candidate` 15, `membership_support_weak` 75) and four edge genes get
+    their class's role back: AFUA_6G00510 `tailoring` (medium-chain dehydrogenase, K00002; BGC_001's tailoring profile
+    regains `medium_chain_dehydrogenase`), AFUA_6G09470 `te_derived` (K01593), AFUA_6G08440 `tailoring` (FAD amine
+    oxidase, K00231; BGC_006's tailoring profile gains `flavin_amine_oxidase`) and AFUA_6G00300 `other_enzymatic` (PLP
+    class; E1 from Swiss-Prot's serine palmitoyltransferase LCB2, K00654). Each keeps P13's flag, now set because P4
+    flags it at an edge. Roles: `housekeeping_likely` 9 to 5 (AFUA_6G00260, AFUA_6G03530, AFUA_6G03540, AFUA_6G03590 and
+    AFUA_6G09440, whose class gives no role), `tailoring` 31 to 33, `other_enzymatic` 18 to 19, `te_derived` 0 to 1; no
+    level, class, integrity, conflict or flag set changes, and the six genes flagged in the middle of their BGC (among
+    them AFUA_6G09590, `tailoring`) keep their role and their one flag. AFUA_6G08440 is the case T346 judged P4 right on
+    (UniProt Q4WMW9, protoporphyrinogen oxidase subfamily; Swiss-Prot's yeast and fission yeast oxidases its references):
+    under decision 44 it is `tailoring` with both flags, as card T392 foresaw, and whether its FAD amine oxidase class
+    should give `tailoring` is card T348's question; AFUA_6G00300's own E1 reference is a primary-metabolism enzyme as
+    well, and whether `other_enzymatic` is a role P4 keeps is card T396's. The words change on more records: the 15
+    `housekeeping_candidate` reasons name their orthologs and maps, the 75 `membership_support_weak` reasons state the
+    new rule and the 9 summaries of the genes P4 acted on at an edge name the ortholog (81 gene records in all, 66 by the
+    P13 reason alone). Every evidence table is byte-identical; `bgc_annotate.json` (those records, BGC_001, BGC_006 and
+    BGC_007's role counts, BGC_001 and BGC_006's tailoring profiles, `reconciliation_version`,
+    `metadata.reconciliation`: `by_role` and `resources`, the policies' version 1.3.0 and the two sha256s) and the exports
+    (the gene and BGC tables, the GFF3, and the GenBank files of BGC_001, BGC_003, BGC_006 and BGC_007) change, and a
+    re-run wrote the same gene and BGC records and version.

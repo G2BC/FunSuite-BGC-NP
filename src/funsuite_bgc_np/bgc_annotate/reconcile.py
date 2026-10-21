@@ -32,7 +32,8 @@ How one gene is decided (§6.1):
 5. **Role**: a captain row first (P5); else the strongest of the role votes at E3 or better (a reference's own role, P1,
    with P6 and P12 applied; a rule-based miner's core call, P10, unless contradicted; the class's role), a reference
    before a core call before a class at the same level; else ``unknown_conserved`` (family or orthology evidence, no
-   role-giving class) or ``unknown`` (E5). Then, with the BGCs that list the gene, P4, P9 and P13.
+   role-giving class) or ``unknown`` (E5). Then, with the BGCs that list the gene, P4 (it keeps a role the gene's own
+   class gives at E3 or stronger, or the captain's, and only flags: decision 44, card T392), P9 and P13.
 
 Every value lists the evidence ids it rests on (``evidence_ids``), a conflict names the rows that disagree and nothing is
 overridden silently (§4.5); the summary is template text (§6.1 rule 4). The result depends on the rows only, so a re-run on
@@ -216,6 +217,8 @@ class Resources:
     ko_sha256: str
     te_table_sha256: str
     versions: Mapping[str, str]
+    #: The KEGG maps of the KO list that list each KO (``maps[].kos``), sorted: what P4's flag names (card T392).
+    ko_maps: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
 
     def klass(self, class_id: str) -> ProteinClass:
         return next(entry for entry in self.classes if entry.id == class_id)
@@ -385,9 +388,18 @@ def parse_resources(
             f"P10 ml_labels {miner!r}: {labels!r} (a miner of rule_based_miners, then the labels of its calls that are ML votes)",
         )
 
+    # P4 (decision 44, card T392): a gene whose class gives a role at role_giving_max_level or stronger keeps it, and P4
+    # only flags it; the switch is data so a reader of the policies sees the rule, and a test flips it (T346's rule).
+    _require(isinstance(policies["policies"]["P4"].get("class_role_kept"), bool), "P4 class_role_kept is true or false (card T392)")
+
     _require(isinstance(kos_document, Mapping) and isinstance(kos_document.get("kos"), list), f"{KO_FILE}: kos is a list")
     kos = frozenset(str(ko) for ko in kos_document["kos"])
     _require(all(ko.startswith("K") and ko[1:].isdigit() for ko in kos), f"{KO_FILE}: a KO is K followed by digits")
+    ko_maps: dict[str, set[str]] = {}
+    for entry in kos_document.get("maps") or ():
+        _require(isinstance(entry, Mapping) and str(entry.get("id", "")).startswith("map"), f"{KO_FILE}: a map has an id mapNNNNN")
+        for ko in entry.get("kos") or ():
+            ko_maps.setdefault(str(ko), set()).add(str(entry["id"]))
     return Resources(
         policies=policies,
         classes=tuple(classes),
@@ -402,6 +414,7 @@ def parse_resources(
             "class_map": str(class_map.get("version")),
             "primary_metabolism_kos": str(kos_document.get("version")),
         },
+        ko_maps={ko: tuple(sorted(maps)) for ko, maps in sorted(ko_maps.items())},
     )
 
 
@@ -617,6 +630,9 @@ class ProteinCall:
     class_matches: list[ClassMatch]
     e1_reference: Row | None
     biosynthetic: bool = False
+    #: The role the gene's own class gives at role_giving_max_level (E3) or stronger, as the class votes it (§6.1 rule 3),
+    #: or None when its class gives no role at that level: P4 keeps such a role and only flags (decision 44, card T392).
+    class_vote: Vote | None = None
 
 
 def _rows_matching(rows: Sequence[Row], matcher: Matcher, ignored_members: frozenset[str]) -> list[Row]:
@@ -987,8 +1003,10 @@ def call_protein(
     core_level = _stronger(*(levels[row.evidence_id] for row in rule_core)) if rule_core else "E5"
     if rule_core and _rank(core_level) <= _rank(role_max):
         votes.append(Vote("core_call", p10["role"], core_level, rule_core, f"the core call {', '.join(sorted(r.feature_id for r in rule_core))}"))
+    class_vote = None
     if chosen and chosen.klass.role and _rank(chosen.level) <= _rank(role_max):
-        votes.append(Vote("class", chosen.klass.role, chosen.level, chosen.rows, f"the class {chosen.klass.label}"))
+        class_vote = Vote("class", chosen.klass.role, chosen.level, chosen.rows, f"the class {chosen.klass.label}")
+        votes.append(class_vote)
     kind_order = {"reference": 0, "core_call": 1, "class": 2}
 
     role_source: str
@@ -1135,6 +1153,7 @@ def call_protein(
         class_matches=matches,
         e1_reference=e1_reference,
         biosynthetic=biosynthetic,
+        class_vote=class_vote,
     )
 
 
@@ -1253,10 +1272,23 @@ def _edge(tag: str, bgc: BgcContext, anchored: set[str]) -> bool:
     return not before or not after
 
 
+def _ko_words(rows: Sequence[Row], res: Resources) -> str:
+    """P4's KEGG orthologs of a gene with the listed maps that hold each: ``K00002 (map00010, map00561, map00620)``."""
+    kos = sorted({row.feature_id for row in rows})
+    return "; ".join(f"{ko} ({', '.join(res.ko_maps[ko])})" if res.ko_maps.get(ko) else ko for ko in kos)
+
+
 def _summary_text(
-    call: ProteinCall | None, gene: GeneInput, role: str, flags: Sequence[AnnotationFlag], conflicts: Sequence[AnnotationConflict], tools_run: Sequence[str]
+    call: ProteinCall | None,
+    gene: GeneInput,
+    role: str,
+    flags: Sequence[AnnotationFlag],
+    conflicts: Sequence[AnnotationConflict],
+    tools_run: Sequence[str],
+    p4: str | None = None,
 ) -> str:
-    """The template text of one gene (§6.1 rule 4): the decided values, in words, never generated."""
+    """The template text of one gene (§6.1 rule 4): the decided values, in words, never generated. ``p4`` is what P4 did at a
+    BGC edge (the role it gave, or the role it kept, card T392), said after the role's source."""
     if call is None:
         if gene.seq_key is None:
             return f"{ROLE_WORDS['unknown']} (E5): no usable translation ({gene.no_key_reason}), so no annotator ran on it (§1.5)."
@@ -1270,10 +1302,12 @@ def _summary_text(
     words = [f"{ROLE_WORDS[role]} ({call.level})."]
     if call.klass is not None:
         words.append(f"Class: {call.klass.label}" + (f" ({call.subclass})" if call.subclass else "") + ".")
-    if role == "housekeeping_likely":
-        words.append("Role from P4: a primary-metabolism KEGG ortholog at a BGC edge.")
+    if role == "housekeeping_likely" and p4:
+        words.append(p4)
     else:
         words.append(f"Role from {call.role_source}.")
+        if p4:
+            words.append(p4)
     if call.e1_reference is not None:
         ref = call.e1_reference
         words.append(
@@ -1377,20 +1411,36 @@ def reconcile(
             and all(_edge(gene.locus_tag, bgc, anchored - {gene.locus_tag}) for bgc in gene_bgcs)
         )
         rows = [Row.of(evidence) for evidence in gene_rows.get(gene.seq_key or "", ()) if evidence.annotator in tools_done]
-        ko_rows = [row for row in rows if row.feature_type == p4["feature_type"] and row.feature_id in kos]
-        if ko_rows and not call.core_rows:
-            flags["housekeeping_candidate"] = _flag("housekeeping_candidate", ko_rows, "a primary-metabolism KEGG ortholog (P4)")
-            if is_edge and role not in ("starship_machinery",):
+        # P4: a listed KEGG ortholog on a gene no miner calls a core gene is flagged with its orthologs and their maps; at a
+        # BGC edge the gene becomes housekeeping_likely unless the candidate captain's role (P5) or a role its own class
+        # gives at E3 or stronger holds (decision 44, card T392): then P4 keeps the role and only flags.
+        ko_rows = [row for row in rows if row.feature_type == p4["feature_type"] and row.feature_id in kos and not call.core_rows]
+        p4_words = None
+        if ko_rows:
+            orthologs = _ko_words(ko_rows, res)
+            flags["housekeeping_candidate"] = _flag("housekeeping_candidate", ko_rows, f"a primary-metabolism KEGG ortholog (P4): {orthologs}")
+            if is_edge and role == res.policy("P5")["role"]:
+                p4_words = f"P4 keeps the candidate captain's role (P5) at a BGC edge with the primary-metabolism KEGG ortholog {orthologs}."
+            elif is_edge and call.class_vote is not None and p4["class_role_kept"]:
+                vote = call.class_vote
+                p4_words = (
+                    f"P4 keeps the role: {vote.what} gives {vote.role} at {vote.level} (card T392), at a BGC edge with the "
+                    f"primary-metabolism KEGG ortholog {orthologs}."
+                )
+            elif is_edge:
                 role = "housekeeping_likely"
+                p4_words = f"Role from P4: a primary-metabolism KEGG ortholog at a BGC edge, {orthologs}."
         if is_edge:
+            # P13: every edge gene P4 flags (whether P4 gave its role or kept one, card T392) or CoreFinder calls other
             p13 = res.policy("P13")
             weak = [row for row in rows if row.feature_type == res.policy("P10")["corefinder_feature_type"] and row.feature_id == p13["corefinder_label"]]
             coevolution = [row for row in rows if row.feature_type == p13["coevolution_feature_type"]]
-            if (role == "housekeeping_likely" or weak) and not coevolution:
+            if (ko_rows or weak) and not coevolution:
                 flags["membership_support_weak"] = _flag(
                     "membership_support_weak",
                     [*weak, *ko_rows],
-                    "an edge gene that is housekeeping_likely or that CoreFinder calls other, with no co-evolution support (P13)",
+                    "an edge gene with a primary-metabolism KEGG ortholog (P4) or that CoreFinder calls other, with no "
+                    "co-evolution support (P13)",
                 )
         p9 = res.policy("P9")
         if call.klass is not None and any(m.klass.id == p9["hydrolase_class"] for m in call.class_matches):
@@ -1431,7 +1481,7 @@ def reconcile(
             conflicts=sorted(call.conflicts, key=lambda c: (int(c.policy[1:]), c.evidence_ids, c.note)),
             evidence_ids=sorted(evidence_ids),
             tools_run=tools_run,
-            summary=_summary_text(call, gene, role, flag_list, call.conflicts, tools_run),
+            summary=_summary_text(call, gene, role, flag_list, call.conflicts, tools_run, p4_words),
             method=ANNOTATION_RECONCILE_METHOD,
         )
         gene_summaries.append(summary)

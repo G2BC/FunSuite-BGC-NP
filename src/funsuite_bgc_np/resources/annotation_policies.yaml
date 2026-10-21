@@ -11,8 +11,9 @@
 # The first part of the reconciliation version is the sha256 of this file as applied: the file, the values it reads from
 # TOOL_DEFAULTS and the primary-metabolism KO list (§6.1 rule 2; reconcile.reconciliation_version).
 
-version: "1.2.0"  # 1.2.0 (T342): P7 checks TCDB class 9 too; 1.1.0 (T370): antismash_tfbs retired, its
-# never_informs_level entry and P15 cap removed
+version: "1.3.0"  # 1.3.0 (T392): P4 keeps a role the gene's class gives and only flags, P13 flags every edge gene P4
+# flags; 1.2.0 (T342): P7 checks TCDB class 9 too; 1.1.0 (T370): antismash_tfbs retired, its never_informs_level entry
+# and P15 cap removed
 
 # §5: the levels, strongest first.
 levels: [E1, E2, E3, E4, E5]
@@ -88,11 +89,15 @@ policies:
   P4:
     rule: >-
       A gene whose eggNOG KEGG ortholog is in the primary-metabolism KO list and that no miner calls a core gene is flagged
-      housekeeping_candidate; its role becomes housekeeping_likely only at a BGC edge: no gene with a miner_core_call or an
-      E1-E3 biosynthetic role lies between it and the end of the BGC's genes on its side, in every BGC that lists it (a
-      gene a miner calls a core gene anchors its BGC and is never an edge gene, for P4 and P13).
+      housekeeping_candidate, the flag naming the ortholog and its listed KEGG maps. At a BGC edge (no gene with a
+      miner_core_call or an E1-E3 biosynthetic role lies between it and the end of the BGC's genes on its side, in every
+      BGC that lists it; a gene a miner calls a core gene anchors its BGC and is never an edge gene, for P4 and P13) its
+      role becomes housekeeping_likely, unless its own class gives it a role at role_giving_max_level (E3) or stronger, as
+      the class votes it, or it is the candidate captain (P5): then P4 keeps the role and only flags (decision 44, card
+      T392: an ortholog eggNOG transfers from another enzyme family does not take a class role away).
     feature_type: kegg_ko
     ko_file: primary_metabolism_kos.yaml
+    class_role_kept: true  # decision 44 (card T392, option B); false is T346's rule (P4 changed every role but the captain's)
     biosynthetic_roles: [scaffold_biosynthesis, tailoring, precursor_biosynthesis]
     biosynthetic_max_level: E3
   P5:
@@ -224,7 +229,7 @@ policies:
     role: regulation
     class: transcription_factor
   P13:
-    rule: An edge gene (P4's definition) that is housekeeping_likely, or that CoreFinder calls other, with no co-evolution support (T290, when built) is flagged membership_support_weak.
+    rule: An edge gene (P4's definition) that P4 flags (whether P4 made it housekeeping_likely or kept its role, card T392), or that CoreFinder calls other, with no co-evolution support (T290, when built) is flagged membership_support_weak.
     corefinder_label: other
     coevolution_feature_type: coevolution_group
   P14:
