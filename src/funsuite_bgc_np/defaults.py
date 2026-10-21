@@ -117,13 +117,22 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
         "coverage_threshold_dbsub": 0.35,
         "min_methods_agree": 2,
     },
+    # BGC Annotate's MEROPS annotator (T273, spec docs/bgc_annotate.md §20): the DIAMOND options of every search of the
+    # MEROPS peptidase units, a constant of the code (see FIXED_SECTIONS): the card's `diamond blastp --sensitive --evalue
+    # 1e-5 --max-target-seqs 5 --max-hsps 1` (MEROPS's own batch BLAST called an E-value of 1e-4 or less significant).
+    "merops": {
+        "sensitivity": "sensitive",
+        "evalue": 1e-5,
+        "max_target_seqs": 5,
+        "max_hsps": 1,
+    },
 }
 
 #: The sections of ``TOOL_DEFAULTS`` that are constants of the code: no ``config/config.yaml`` key, no ``funsuite``
 #: flag and no adapter option reads them (nothing to set, by decision), so the tests that tie every section to a
 #: config key and a flag leave them out. They are still recorded: in the Step 2 report (``routing``) and, for a web
 #: job, in ``metadata["parameters"]`` (T235).
-FIXED_SECTIONS: frozenset[str] = frozenset({"structure_routing", "bgc_annotate", "eggnog_mapper", "dbcan"})
+FIXED_SECTIONS: frozenset[str] = frozenset({"structure_routing", "bgc_annotate", "eggnog_mapper", "dbcan", "merops"})
 
 # Wall-clock limit of one run of a tool or step on one sample, in minutes (T88). It flows the
 # same way: `timeouts:` in config/config.yaml states these values, the rule scripts pass a set
@@ -180,6 +189,9 @@ TOOL_TIMEOUTS_MIN: dict[str, int] = {
     # `funsuite cazy` (T272): run_dbcan on a sample's BGC proteins or a FASTA; inside `funsuite bgc-annotate` (the dbcan
     # annotator) it runs under bgc_annotate.
     "cazy": 1440,
+    # `funsuite merops` (T273): DIAMOND against the MEROPS peptidase units on a sample's BGC proteins or a FASTA; inside
+    # `funsuite bgc-annotate` (the merops annotator) it runs under bgc_annotate.
+    "merops": 1440,
 }
 
 # Short probes (a `--version`, a module lookup in another interpreter, `conda env list`), health

@@ -330,6 +330,10 @@ SETUP_STEPS: tuple[SetupStep, ...] = (
     # `run_dbcan database --aws_s3 --no-cgc` fetches into third_party/dbcan (FUNSUITE_DBCAN_DIR), each file checked against
     # its pinned size and sha256. The bgc_annotate rule runs in the root environment and reaches it through the variable.
     SetupStep("dbcan", helpers=("dbcan",)),
+    # BGC Annotate's MEROPS annotator (T273): MEROPS 12.5's peptidase and inhibitor units (meropsscan.lib) and its family
+    # table (family.sql), each pinned by size and sha256 (about 2 MB), made into one DIAMOND database with the DIAMOND of
+    # funsuite-mibig-blast (FUNSUITE_MIBIG_BLAST_ENV, its helper), in third_party/merops (FUNSUITE_MEROPS_DIR).
+    SetupStep("merops", helpers=("mibig_blast",)),
     # BGC Annotate's catalytic-integrity annotator (T277): the Pfam models its cited residue rules are written on
     # (resources/catalytic_rules.yaml), copied byte for byte from the installed InterProScan's Pfam release
     # (data/pfam/<release>/pfam_a.hmm; nothing is downloaded) and checked against the pinned sha256 of each model, into
@@ -391,6 +395,7 @@ KNOWN_TOOLS: frozenset[str] = frozenset(
         "refhits",
         "eggnog",
         "dbcan",
+        "merops",
     }
 )
 
@@ -1229,6 +1234,14 @@ def check_tool_health(
 
         return check_dbcan_health()
 
+    elif name == "merops":
+        # The MEROPS peptidase units of BGC Annotate's merops annotator (T273): DIAMOND (funsuite-mibig-blast) and the
+        # database built from the pinned library and family table (the manifest's pins, every file at its recorded size);
+        # nothing runs.
+        from .merops_db import check_merops_health
+
+        return check_merops_health()
+
     elif name == "tf_known_regulators":
         # The known regulators of the transcription-factor annotator (T276): DIAMOND (funsuite-mibig-blast) and the database
         # built from the package's pinned list (its manifest, the pinned sequence keys); nothing runs.
@@ -1617,6 +1630,11 @@ def bootstrap_tool(
         from .dbcan import bootstrap_dbcan
 
         bootstrap_dbcan(reporter=reporter)
+        return True
+    elif name == "merops":
+        from .merops_db import bootstrap_merops
+
+        bootstrap_merops(reporter=reporter)
         return True
     elif name == "catalytic_integrity":
         from .catalytic_rules import bootstrap_catalytic_integrity

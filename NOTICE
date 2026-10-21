@@ -213,6 +213,15 @@ licences. FunSuite's licence does not change any of these terms.
   licence either. FunSuite never redistributes them; they are flagged for the AGPL-3.0 public-release
   review (board decision 13). tests/fixtures/annotation/dbcan/ holds run_dbcan's output rows for a few
   A. fumigatus proteins (CAZy family and dbCAN-sub names, positions and E-values), not the databases.
+- MEROPS, the peptidase database (T273; https://www.ebi.ac.uk/merops/, hosted by EMBL-EBI; Rawlings et
+  al., Nucleic Acids Research 2018, 46(D1): D624-D632, DOI 10.1093/nar/gkx1134), whose release 12.5
+  files meropsscan.lib and family.sql `funsuite setup --tools merops` downloads and builds into
+  third_party/merops: "The MEROPS database is is [sic] provided under the terms of the GNU Library
+  General Public License and the complete content of the database is referred to as the 'Library'"
+  (the MEROPS site's Availability page, read 2026-10-21; no version is stated, the page links
+  https://www.gnu.org/copyleft/lgpl.html). tests/fixtures/annotation/merops/ holds 37 peptidase and
+  inhibitor units of meropsscan.lib and 13 statements of family.sql under that licence; flagged for
+  the AGPL-3.0 public-release review (board decision 13).
 
 The programs `funsuite setup` installs in their own environments keep their own licences; several
 are copyleft (antiSMASH, BiG-SCAPE, starfish, PARAS/PARASECT and eggNOG-mapper AGPL; DIAMOND, run_dbcan, CASSIS, SMIPS,

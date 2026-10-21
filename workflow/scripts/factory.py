@@ -30,6 +30,7 @@ try:
         IcsBgcAdapter,
         InterProScanAdapter,
         MasprAdapter,
+        MeropsAdapter,
         MibigBlastAdapter,
         NPClassifierAdapter,
         ParasAdapter,
@@ -71,6 +72,7 @@ except (ImportError, ValueError):
         IcsBgcAdapter,
         InterProScanAdapter,
         MasprAdapter,
+        MeropsAdapter,
         MibigBlastAdapter,
         NPClassifierAdapter,
         ParasAdapter,
@@ -169,6 +171,10 @@ class ToolAdapterFactory:
         # dbcan` installs, on a sample's BGC proteins or a protein FASTA. Standalone: the bgc_annotate rule runs the same
         # search as its dbcan annotator.
         "cazy": CazyAdapter,
+        # MEROPS (T273): `funsuite merops`, DIAMOND (funsuite-mibig-blast) against the MEROPS peptidase and inhibitor units
+        # `funsuite setup --tools merops` builds, on a sample's BGC proteins or a protein FASTA. Standalone: the bgc_annotate
+        # rule runs the same search as its merops annotator.
+        "merops": MeropsAdapter,
         # No "raichu" adapter: Step 2 is a pipeline stage, not an external CLI tool, so
         # it is a Strategy (``_structure_strategies`` below) that shells out to
         # ``funsuite chemical-structure``. A second, never-instantiated adapter duplicating it

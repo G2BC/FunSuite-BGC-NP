@@ -2569,6 +2569,7 @@ class TestOnstartBgcAnnotateGate(unittest.TestCase):
             "reference_homology",
             "eggnog_mapper",
             "dbcan",
+            "merops",
             "localization",
             "transcription_factors",
             "catalytic_integrity",
@@ -4066,6 +4067,7 @@ _TIMEOUT_COMMANDS = {
     "refhits": "refhits",
     "eggnog": "eggnog",
     "cazy": "cazy",
+    "merops": "merops",
 }
 
 # Adapter -> (config its run needs, funsuite subcommand it runs); its name is its timeouts key.
@@ -4091,6 +4093,7 @@ _TIMEOUT_ADAPTERS = {
     "refhits": ({}, "refhits"),
     "eggnog": ({}, "eggnog"),
     "cazy": ({}, "cazy"),
+    "merops": ({}, "merops"),
 }
 
 

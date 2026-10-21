@@ -30,6 +30,7 @@ from .bgc_annotate import load_scope, resolve_annotators, run_bgc_annotate
 from .bgc_annotate.annotator import ANNOTATORS, absent_optional_tools, default_annotator_names
 from .bgc_annotate.cazy import run_cazy
 from .bgc_annotate.eggnog import run_eggnog
+from .bgc_annotate.merops import run_merops
 from .bgc_annotate.refhits import read_query_fasta, run_refhits
 from .bigscape import run_bigscape, stage_sample_inputs
 from .cassis import (
@@ -110,6 +111,8 @@ from .dbcan import CAZY_DIR, DATABASE_RELEASE as DBCAN_DATABASE_RELEASE
 from .dbcan import DBCAN_VERSION
 from .eggnog import DATA_RELEASE as EGGNOG_DATA_RELEASE
 from .eggnog import EGGNOG_DIR, EMAPPER_VERSION
+from .merops_db import MEROPS_DIR
+from .merops_db import RELEASE as MEROPS_RELEASE
 from .refhits_db import REFHITS_DIR
 from .refhits_db import SOURCES as REFHITS_SOURCES
 from .paras import (
@@ -416,6 +419,8 @@ LOGS_BESIDE_REFHITS_INPUT = LogHome(
 LOGS_BESIDE_EGGNOG_INPUT = LOGS_BESIDE_REFHITS_INPUT
 #: ``cazy`` (T272) takes the same input too.
 LOGS_BESIDE_CAZY_INPUT = LOGS_BESIDE_REFHITS_INPUT
+#: ``merops`` (T273) takes the same input too.
+LOGS_BESIDE_MEROPS_INPUT = LOGS_BESIDE_REFHITS_INPUT
 
 
 def _add_log_dir_option(parser: argparse.ArgumentParser, home: LogHome) -> None:
@@ -1609,6 +1614,8 @@ def build_parser() -> argparse.ArgumentParser:
         "categories, GO terms and EC numbers by orthology; needs 'funsuite setup --tools eggnog'), "
         "dbcan (run_dbcan 5.2.9 with its pinned dbCAN databases: CAZy families named by at least two of its three methods "
         "and dbCAN-sub subfamilies with their substrates; needs 'funsuite setup --tools dbcan'), "
+        "merops (DIAMOND against the MEROPS 12.5 peptidase and inhibitor units: one peptidase family per protein from its "
+        "best hit, with the clan, the catalytic type and the second-best target; needs 'funsuite setup --tools merops'), "
         "interproscan_ingest (InterProScan 6 with every installed member, "
         "GO terms and pathways, then SMIPS, on the proteins of the consolidated BGCs, decision 41: needs a container "
         "engine; its run is written to interproscan/ and read by the next three), localization (signal peptides and "
@@ -1647,8 +1654,8 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="NAME[,NAME...]",
         help="Comma-separated annotators to run (tools.bgc_annotate in config/config.yaml); an empty value runs none. "
         "Default: the built annotators the specification runs by default (antismash_harvest, interproscan_ingest, "
-        "context_ingest, reference_homology, eggnog_mapper, dbcan, localization, transcription_factors, "
-        "catalytic_integrity; cards T273-T279 add the others).",
+        "context_ingest, reference_homology, eggnog_mapper, dbcan, merops, localization, transcription_factors, "
+        "catalytic_integrity; cards T274-T279 add the others).",
     )
     _add_log_dir_option(annotate_parser, LOGS_BESIDE_REPORT)
 
@@ -2031,6 +2038,39 @@ def build_parser() -> argparse.ArgumentParser:
         help=f"Output directory (created). Default for a sample: <sample>/{CAZY_DIR}/.",
     )
     _add_log_dir_option(cazy_parser, LOGS_BESIDE_CAZY_INPUT)
+
+    # MEROPS (T273): peptidase families, standalone; BGC Annotate's merops annotator runs the same search on every protein of
+    # the consolidated BGCs.
+    merops_parser = subparsers.add_parser(
+        "merops",
+        help=f"Assign MEROPS peptidase families with DIAMOND against the MEROPS {MEROPS_RELEASE} peptidase and inhibitor units "
+        "`funsuite setup --tools merops` installs (meropsscan.lib, the units of the family type examples and holotypes): "
+        "diamond blastp --sensitive --evalue 1e-5 --max-target-seqs 5 --max-hsps 1, offline. One family per protein from "
+        "its best hit, with the clan, the catalytic type, whether the unit is an inhibitor's and the second-best target. "
+        "Given a sample directory (or its fungi_bgc_consolidated.json) it searches the proteins of the consolidated BGCs, as "
+        f"BGC Annotate's merops annotator does, and writes {MEROPS_DIR}/ in the sample; given --fasta, the proteins of the "
+        "FASTA. Writes merops.tsv (one line per protein with a family), merops.json and DIAMOND's own table (raw/).",
+    )
+    merops_parser.add_argument(
+        "sample_dir_or_json",
+        nargs="?",
+        default=None,
+        help="A sample results directory (e.g. results/NC_007199.1) or its consolidated JSON: its BGC proteins are searched.",
+    )
+    merops_parser.add_argument(
+        "--fasta",
+        "-f",
+        default=None,
+        help="A protein FASTA to search instead of a sample (the first word of each header is the identifier); needs --output.",
+    )
+    merops_parser.add_argument(
+        "--output",
+        "-o",
+        dest="output_dir",
+        default=None,
+        help=f"Output directory (created). Default for a sample: <sample>/{MEROPS_DIR}/.",
+    )
+    _add_log_dir_option(merops_parser, LOGS_BESIDE_MEROPS_INPUT)
 
     bootstrap_paras_parser = subparsers.add_parser(
         "bootstrap-paras",
@@ -2667,6 +2707,7 @@ def build_parser() -> argparse.ArgumentParser:
         (refhits_parser, "refhits", "the DIAMOND searches"),
         (eggnog_parser, "eggnog", "the eggNOG-mapper run"),
         (cazy_parser, "cazy", "the run_dbcan run"),
+        (merops_parser, "merops", "the DIAMOND search"),
     ):
         _add_timeout_option(command_parser, key, what)
 
@@ -2694,6 +2735,7 @@ def build_parser() -> argparse.ArgumentParser:
         (refhits_parser, "for DIAMOND's --threads"),
         (eggnog_parser, "for eggNOG-mapper's --cpu (DIAMOND's threads and its annotation workers)"),
         (cazy_parser, "for run_dbcan's --threads (DIAMOND's threads and pyhmmer's CPUs)"),
+        (merops_parser, "for DIAMOND's --threads"),
     ):
         _add_cpus_option(command_parser, what)
     _add_cpus_option(deeploc2_parser, "for the DeepLoc 2.1 driver's torch pools", "--threads", "--cpus", dest="threads")
@@ -4438,6 +4480,59 @@ def main(argv: list[str] | None = None) -> int:
             f"{record['tool_version']}, databases {record['database_release']}; values {record['values_by_feature_type']})"
         )
         reporter.progress(f"Saved the run_dbcan annotations to: {out_dir}", log_file=log)
+        reporter.complete_tool(BGC_ANNOTATE, 1, 1, name, details=f"{record['queries_with_family']} protein(s) with a family, {record['wall_time_s']} s")
+        reporter.close()
+
+    elif args.command == "merops":
+        if bool(args.sample_dir_or_json) == bool(args.fasta):
+            parser.error("give a sample directory (or its fungi_bgc_consolidated.json) or --fasta, one of the two")
+        merops_identities: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] | None = None
+        merops_skipped: list[str] = []
+        if args.fasta:
+            if not args.output_dir:
+                parser.error("--fasta needs --output (the directory the results are written to)")
+            try:
+                merops_proteins, merops_skipped = read_query_fasta(Path(args.fasta).expanduser().resolve())
+            except (OSError, ValueError) as exc:
+                parser.error(str(exc))
+            out_dir = Path(args.output_dir).expanduser().resolve()
+            what = f"{len(merops_proteins)} protein(s) of {args.fasta}"
+        else:
+            consolidated_json, merops_dir = _resolve_consolidated_input(parser, args.sample_dir_or_json, Path(MEROPS_DIR))
+            try:
+                scope = load_scope(consolidated_json)
+            except ReportInputError as exc:
+                parser.error(str(exc))
+            merops_proteins = [(key, protein.translation) for key, protein in scope.proteins.items()]
+            merops_identities = {
+                key: (
+                    protein.locus_tags,
+                    tuple(sorted({bgc for tag in protein.locus_tags for bgc in scope.genes[tag].bgc_ids})),
+                )
+                for key, protein in scope.proteins.items()
+            }
+            out_dir = Path(args.output_dir).expanduser().resolve() if args.output_dir else merops_dir
+            what = f"{len(merops_proteins)} distinct protein(s) of the {len(scope.bgcs)} consolidated BGC(s) of {scope.sample_id}"
+        reporter = _reporter(args)
+        ensure_tool_ready("merops", reporter=reporter, auto_download=False)
+        reporter.complete_initialization()
+        name = f"MEROPS {MEROPS_RELEASE} (DIAMOND)"
+        log = reporter.start_tool(BGC_ANNOTATE, 1, 1, name)
+        reporter.progress(f"Searching {what} against the MEROPS peptidase and inhibitor units...", log_file=log)
+        for line in merops_skipped:
+            reporter.progress(f"Skipped {line}", log_file=log)
+        record = run_merops(
+            merops_proteins,
+            out_dir,
+            threads=args.cpus,
+            limit=TimeLimit.start("merops", args.timeout_min, tool="DIAMOND (funsuite merops)"),
+            identities=merops_identities,
+        )
+        print(
+            f"merops: {record['queries_with_family']} of {record['queries']} protein(s) with a MEROPS family (DIAMOND "
+            f"{record['tool_version']}, MEROPS {record['release']}; families {record['families']})"
+        )
+        reporter.progress(f"Saved the MEROPS families to: {out_dir}", log_file=log)
         reporter.complete_tool(BGC_ANNOTATE, 1, 1, name, details=f"{record['queries_with_family']} protein(s) with a family, {record['wall_time_s']} s")
         reporter.close()
 

@@ -219,7 +219,8 @@ class TestNoAnnotator:
         # transcription_factors searches the known regulators with DIAMOND (tf_known_regulators); T277's catalytic_integrity
         # reads the same run and the pinned Pfam models of its rules (catalytic_integrity); T270's reference_homology searches
         # the characterized-reference databases with DIAMOND (refhits); T271's eggnog_mapper runs eggNOG-mapper with the
-        # eggNOG 7 data (eggnog); T272's dbcan runs run_dbcan with the dbCAN databases (dbcan)
+        # eggNOG 7 data (eggnog); T272's dbcan runs run_dbcan with the dbCAN databases (dbcan); T273's merops searches the
+        # MEROPS units with DIAMOND (merops)
         built = [
             "antismash_harvest",
             "interproscan_ingest",
@@ -227,6 +228,7 @@ class TestNoAnnotator:
             "reference_homology",
             "eggnog_mapper",
             "dbcan",
+            "merops",
             "localization",
             "transcription_factors",
             "catalytic_integrity",
@@ -236,7 +238,7 @@ class TestNoAnnotator:
         assert resolve_annotators([]) == []
         assert (
             annotator_tools(None)
-            == ["interproscan", "smips", "refhits", "eggnog", "dbcan", "tf_known_regulators", "catalytic_integrity"]
+            == ["interproscan", "smips", "refhits", "eggnog", "dbcan", "merops", "tf_known_regulators", "catalytic_integrity"]
             == required_tools_for_step(BGC_ANNOTATE)
         )
         assert required_tools_for_step(BGC_ANNOTATE, annotators=[]) == []
@@ -244,6 +246,7 @@ class TestNoAnnotator:
         assert required_tools_for_step(BGC_ANNOTATE, annotators=["reference_homology"]) == ["refhits"]
         assert required_tools_for_step(BGC_ANNOTATE, annotators=["eggnog_mapper"]) == ["eggnog"]
         assert required_tools_for_step(BGC_ANNOTATE, annotators=["dbcan"]) == ["dbcan"]
+        assert required_tools_for_step(BGC_ANNOTATE, annotators=["merops"]) == ["merops"]
         assert required_tools_for_step(BGC_ANNOTATE, annotators=["antismash_harvest", "context_ingest"]) == []
         # context_ingest needs no BGC Mining tool (every run has its consolidated report), nor do the InterProScan annotators
         # since decision 41 (T316): interproscan_ingest runs InterProScan itself
@@ -255,6 +258,7 @@ class TestNoAnnotator:
             "reference_homology",
             "eggnog_mapper",
             "dbcan",
+            "merops",
             "localization",
             "transcription_factors",
             "catalytic_integrity",
@@ -268,7 +272,7 @@ class TestNoAnnotator:
     @pytest.mark.parametrize(
         ("name", "says"),
         [
-            ("merops", "not built yet (card T273)"),
+            ("tcdb", "not built yet (card T274)"),
             ("annotation_reconcile", "is reconciliation"),
             ("blastp", "unknown annotator 'blastp'"),
         ],
@@ -782,8 +786,8 @@ class TestTheCommand:
 
     def test_a_named_annotator_that_is_not_built_is_a_usage_error(self, sample: Path, tmp_path: Path, capsys):
         with pytest.raises(SystemExit) as stop:
-            main(["bgc-annotate", str(sample), "--annotators", "merops", "--log-dir", str(tmp_path / "logs")])
-        assert stop.value.code == 2 and "not built yet (card T273)" in capsys.readouterr().err
+            main(["bgc-annotate", str(sample), "--annotators", "tcdb", "--log-dir", str(tmp_path / "logs")])
+        assert stop.value.code == 2 and "not built yet (card T274)" in capsys.readouterr().err
         assert not (tmp_path / "logs").exists() and not (sample / step_reports.BGC_ANNOTATE_REPORT).exists()
 
     def test_a_missing_genbank_is_a_usage_error_before_any_work(self, sample: Path, tmp_path: Path, capsys):
@@ -858,6 +862,7 @@ class TestTheWorkflow:
                     "reference_homology",
                     "eggnog_mapper",
                     "dbcan",
+                    "merops",
                     "localization",
                     "transcription_factors",
                     "catalytic_integrity",
@@ -905,7 +910,7 @@ class TestTheWorkflow:
     @pytest.mark.parametrize(
         ("config", "says"),
         [
-            ({"tools": {"bgc_annotate": ["merops"]}}, "Unknown BGC Annotate annotator(s) in tools.bgc_annotate: merops"),
+            ({"tools": {"bgc_annotate": ["tcdb"]}}, "Unknown BGC Annotate annotator(s) in tools.bgc_annotate: tcdb"),
             ({"tools": {"bgc_annotate": "antismash_harvest"}}, "must be a list of annotators"),
             ({"bgc_annotate": {"strategy": "consensus"}}, "config key 'bgc_annotate.strategy'"),
             ({"bgc_annotate": {"engine": "ensemble"}}, "Unknown key(s) in the 'bgc_annotate' config section: engine"),
@@ -930,6 +935,7 @@ class TestTheWorkflow:
                 "reference_homology",
                 "eggnog_mapper",
                 "dbcan",
+                "merops",
                 "localization",
                 "transcription_factors",
                 "catalytic_integrity",

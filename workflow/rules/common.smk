@@ -672,8 +672,8 @@ BGC_ANNOTATE_STRATEGIES = ("ensemble",)
 #: The annotators `tools.bgc_annotate` may list: the ones that are built
 #: (`funsuite_bgc_np.bgc_annotate.ANNOTATORS`, which tests/test_annotation_runner.py keeps equal to
 #: this tuple). T267 built antismash_harvest, T268 interproscan_ingest, T269 context_ingest, T270
-#: reference_homology, T271 eggnog_mapper, T272 dbcan, T275 localization, T276 transcription_factors,
-#: T277 catalytic_integrity; cards T273-T279 add the others.
+#: reference_homology, T271 eggnog_mapper, T272 dbcan, T273 merops, T275 localization, T276
+#: transcription_factors, T277 catalytic_integrity; cards T274-T279 add the others.
 BGC_ANNOTATE_ANNOTATORS = (
     "antismash_harvest",
     "interproscan_ingest",
@@ -681,6 +681,7 @@ BGC_ANNOTATE_ANNOTATORS = (
     "reference_homology",
     "eggnog_mapper",
     "dbcan",
+    "merops",
     "localization",
     "transcription_factors",
     "catalytic_integrity",
@@ -690,8 +691,8 @@ BGC_ANNOTATE_ANNOTATORS = (
 #: tools.bgc_mining makes (`_bgc_annotate_annotators`, as a web job does). interproscan_ingest runs
 #: InterProScan and SMIPS on the BGC proteins (decision 41, T316) and needs no BGC Mining tool, nor does
 #: reference_homology (T270: DIAMOND against the characterized references on the BGC proteins),
-#: eggnog_mapper (T271: eggNOG-mapper v3 with the eggNOG 7 data on the BGC proteins) or dbcan (T272:
-#: run_dbcan on the BGC proteins);
+#: eggnog_mapper (T271: eggNOG-mapper v3 with the eggNOG 7 data on the BGC proteins), dbcan (T272:
+#: run_dbcan on the BGC proteins) or merops (T273: DIAMOND against the MEROPS units on the BGC proteins);
 #: localization, transcription_factors and catalytic_integrity read its run, so a list that names one of
 #: them names it too (`resolve_annotators` refuses it otherwise, and so does `_check_bgc_annotate`).
 BGC_ANNOTATE_DEFAULT_ANNOTATORS = (
@@ -701,14 +702,15 @@ BGC_ANNOTATE_DEFAULT_ANNOTATORS = (
     "reference_homology",
     "eggnog_mapper",
     "dbcan",
+    "merops",
     "localization",
     "transcription_factors",
     "catalytic_integrity",
 )
 #: The BGC Mining tools whose output an annotator reads (`Annotator.reads_bgc_mining_tools`, kept equal
 #: by a test): antismash_harvest reads results/<sample>/antismash (T267). context_ingest (T269) reads the
-#: consolidated report alone, the rule's own input, reference_homology (T270), eggnog_mapper (T271) and
-#: dbcan (T272) the BGC proteins of that report, and interproscan_ingest, localization,
+#: consolidated report alone, the rule's own input, reference_homology (T270), eggnog_mapper (T271),
+#: dbcan (T272) and merops (T273) the BGC proteins of that report, and interproscan_ingest, localization,
 #: transcription_factors and catalytic_integrity read the InterProScan run interproscan_ingest makes in the
 #: same job (decision 41, T316): none has an entry.
 BGC_ANNOTATE_READS_BGC_MINING = {
@@ -861,6 +863,7 @@ TIMEOUT_CONFIG_KEYS = (
     "refhits",
     "eggnog",
     "cazy",
+    "merops",
 )
 
 

@@ -20,6 +20,7 @@ from .funbgcex import FunBgcExAdapter
 from .icsbgc import IcsBgcAdapter
 from .interproscan import InterProScanAdapter
 from .maspr import MasprAdapter
+from .merops import MeropsAdapter
 from .mibig_blast import MibigBlastAdapter
 from .npclassifier import NPClassifierAdapter
 from .paras import ParasAdapter
@@ -47,6 +48,7 @@ __all__ = [
     "IcsBgcAdapter",
     "InterProScanAdapter",
     "MasprAdapter",
+    "MeropsAdapter",
     "MibigBlastAdapter",
     "NPClassifierAdapter",
     "ParasAdapter",
