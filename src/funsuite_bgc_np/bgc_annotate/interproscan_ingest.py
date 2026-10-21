@@ -13,7 +13,8 @@ that gained proteins runs InterProScan on those alone. Its gene rows:
 
 * ``domain``: one row per location of every member's signature match (``feature_id`` the member's accession; the member,
   its release, the InterPro entry, the signature's type, the model coverage, discontinuous fragments, sites and
-  InterProScan's own ``representative`` flag in the qualifiers);
+  InterProScan's own ``representative`` flag in the qualifiers; a PIRSF or PIRSR row also ``search_proteins``, the
+  number of sequences of the chunk's run, which those members' E-values scale with: card T332, :func:`search_size`);
 * ``domain_architecture``: one row per protein with a Pfam or NCBIfam match, the ordered non-overlapping Pfam and NCBIfam
   matches (a FunSuite rule, :data:`ARCHITECTURE_METHOD`: Pfam first, NCBIfam where no Pfam location lies, the lowest
   E-value first within a member, ordered by start);
@@ -145,8 +146,21 @@ RUN_SCOPE = {
 #: protein. 2 (T316): InterProScan runs here, on the BGC proteins, and SMIPS on that run. 3 (T325): the ``pathway`` rows
 #: keep MetaCyc and the Reactome events of fungal species only (:data:`PATHWAY_RULE_TEXT`). T326 left it at 3: it changed
 #: no row (the summary's ``panther_subfamilies`` and its note are made by :meth:`InterProScanIngest.finish` from the run
-#: of the scope on every run, cached or not), so no chunk runs InterProScan again for it.
-INGEST_VERSION = "3"
+#: of the scope on every run, cached or not), so no chunk runs InterProScan again for it. 4 (T332): a PIRSF or PIRSR
+#: ``domain`` row records the size of the search that scored it (:data:`SEARCH_SIZE_MEMBERS`), so a chunk made before it,
+#: whose rows lack it, is never served.
+INGEST_VERSION = "4"
+#: The members whose E-values scale with the number of sequences one InterProScan run searches (card T332, decision 42),
+#: as :func:`~funsuite_bgc_np.interproscan._application_key` names them: InterProScan 6.0.3.0 runs their ``hmmsearch``
+#: with the run's sequences as the target database and no ``-Z`` (``modules/pirsf/main.nf`` ``SEARCH_PIRSF`` and
+#: ``subworkflows/pirsr/main.nf``: ``-E 0.01 --acc``), so an E-value is a probability times that number, where Pfam,
+#: NCBIfam, PANTHER, CATH-Gene3D and SFLD fix the database size with ``-Z``. Each of their ``domain`` rows carries
+#: ``search_proteins``, the number (:func:`search_size`), so a reader can rescale or discount the E-values.
+SEARCH_SIZE_MEMBERS = ("pirsf", "pirsr")
+#: InterProScan 6.0.3.0's ``params.batchSize`` (``nextflow.config``; FunSuite passes no ``--batchSize``): a run searches
+#: its distinct sequences in batches of this many, each batch alone. A chunk of this annotator holds at most
+#: :attr:`InterProScanIngest.chunk_size` sequences (1,000), fewer than a batch, so one chunk is one search.
+INTERPROSCAN_BATCH_SIZE = 5000
 #: The FunSuite rule that makes ``domain_architecture`` rows.
 ARCHITECTURE_RULE = "domain-architecture"
 ARCHITECTURE_METHOD = heuristic_method(ARCHITECTURE_RULE)
@@ -425,10 +439,18 @@ class ProteinRows:
 class _RowMaker:
     """Turns one InterProScan result object into the rows of :data:`~funsuite_bgc_np.bgc_annotate.annotator.ROW_FIELDS`."""
 
-    def __init__(self, version: str, interpro_version: str, member_data: Mapping[str, Any] | None = None) -> None:
+    def __init__(
+        self,
+        version: str,
+        interpro_version: str,
+        member_data: Mapping[str, Any] | None = None,
+        search_proteins: int | None = None,
+    ) -> None:
         self.version = version
         self.method = upstream_method(TOOL, version)
         self.interpro_version = interpro_version
+        #: The sequences the run searched (:func:`search_size`), written on the rows of :data:`SEARCH_SIZE_MEMBERS`.
+        self.search_proteins = search_proteins
         #: The member releases the run's record names (``tool_version.member_data``), for a match whose JSON gives none.
         self.member_data = {_application_key(str(k)): str(v) for k, v in (member_data or {}).items() if v}
         self.evidence_class = {
@@ -569,6 +591,9 @@ class _RowMaker:
         for source, target in (("evalue", "match_evalue"), ("score", "match_score"), ("graphscan", "graphscan")):
             if match.get(source) is not None:
                 qualifiers[target] = match.get(source)
+        if _application_key(library) in SEARCH_SIZE_MEMBERS:
+            # The size of the search the E-values above scale with (card T332): None (no row kept) writes nothing.
+            qualifiers["search_proteins"] = self.search_proteins
         model = _clean(match.get("model-ac"))
         if _application_key(library) == "panther" and model and model != accession:
             qualifiers["subfamily"] = model  # TreeGrafter's subfamily (InterProScan writes the family otherwise)
@@ -922,12 +947,36 @@ class _Ingest:
     pathways_by_key: dict[str, dict[str, tuple[str, str | None]]] = field(default_factory=dict)
 
 
+def search_size(run_dir: Path) -> int:
+    """The number of sequences one InterProScan run searched (card T332): the distinct sequences of the
+    ``proteins.fasta`` it was given (InterProScan searches each distinct sequence once, a locus tag sharing another's
+    sequence adds none), read from the run's own file, so a reading of a kept run gives it again. The searches of
+    :data:`SEARCH_SIZE_MEMBERS` take exactly these sequences as their target database while they are one InterProScan
+    batch (:data:`INTERPROSCAN_BATCH_SIZE`); more would be split into searches of their own, an
+    :class:`InterProScanRunUnusable`, never a size that is not the search's."""
+    sequences = len(set(_fasta_keys(run_dir / RUN_PROTEOME).values()))
+    if sequences > INTERPROSCAN_BATCH_SIZE:
+        raise InterProScanRunUnusable(
+            f"{run_dir / RUN_PROTEOME} holds {sequences} distinct sequences, more than the {INTERPROSCAN_BATCH_SIZE} "
+            "InterProScan searches together: its PIRSF and PIRSR E-values come from searches of other sizes than the "
+            f"run's (card T332). A chunk of {ANNOTATOR} holds at most {InterProScanIngest.chunk_size}."
+        )
+    return sequences
+
+
 def ingest_run(
-    run_dir: Path, record: Mapping[str, Any], scope: Mapping[str, ProteinInput], *, make_rows: bool = True
+    run_dir: Path,
+    record: Mapping[str, Any],
+    scope: Mapping[str, ProteinInput],
+    *,
+    make_rows: bool = True,
+    search_proteins: int | None = None,
 ) -> _Ingest:
     """Stream the run's JSON once: its sha256, every identifier's sequence key, and the rows of the scope's proteins
     (``make_rows`` ``False``: only what the summary counts, the locations per member and the pathway cross-references of
-    the scope's proteins, from the rows the same code makes and does not keep)."""
+    the scope's proteins, from the rows the same code makes and does not keep). ``search_proteins`` is the size of the
+    run's search (:func:`search_size` of a chunk's run), which every row of :data:`SEARCH_SIZE_MEMBERS` records; the
+    assembled run of the scope is no one search, and its rows are never kept."""
     json_file = run_dir / RUN_JSON
     stream = RunJsonStream(json_file)
     maker: _RowMaker | None = None
@@ -955,7 +1004,7 @@ def ingest_run(
             if maker is None:
                 version = stream.header.get("interproscan-version") or recorded_version
                 interpro = stream.header.get("interpro-version") or recorded_interpro
-                maker = _RowMaker(version, interpro, (record.get("tool_version") or {}).get("member_data"))
+                maker = _RowMaker(version, interpro, (record.get("tool_version") or {}).get("member_data"), search_proteins)
             made = maker.rows(result)
             if make_rows:
                 rows_by_key[key] = made.rows
@@ -1349,7 +1398,8 @@ class InterProScanIngest(Annotator):
     required_tools = (INTERPROSCAN_TOOL, "smips")
     provides_run = INTERPROSCAN_RUN
     # One InterProScan run per chunk: each run has a fixed start-up (the HMM members' database loads, the deep-learning
-    # images), so a chunk is large; chunks run one after the other, each with every CPU of the step.
+    # images), so a chunk is large; chunks run one after the other, each with every CPU of the step. At most
+    # INTERPROSCAN_BATCH_SIZE, so a chunk is one InterProScan search (search_size, card T332).
     chunk_size = 1000
     cpus_per_chunk = None
 
@@ -1470,7 +1520,7 @@ class InterProScanIngest(Annotator):
         )
         smips_seconds = time.monotonic() - started
         chunk = {protein.seq_key: protein for protein in proteins}
-        ingest = ingest_run(workdir, record, chunk)
+        ingest = ingest_run(workdir, record, chunk, search_proteins=search_size(workdir))
         missing = sorted(set(chunk) - ingest.keys_found)
         if missing:
             raise missing_proteins_error(missing, chunk, workdir, context.sample_dir, ingest.results)

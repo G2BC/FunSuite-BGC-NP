@@ -811,8 +811,17 @@ its run is the one `localization` (§14) and `transcription_factors` (§15) read
    `match_evalue` and `match_score`, the model bounds (`hmm_start`, `hmm_end`, `hmm_length`, `hmm_bounds`), the envelope,
    PRINTS' `pvalue`, `motif_number` and `graphscan`, PROSITE's `level`, `fragments` of a discontinuous location,
    `sites` (PIRSR, CDD and SFLD residues), MobiDB-lite's `sequence_features` (two locations of one span, its consensus
-   region and a named sub-feature, are one row with `locations` 2) and PANTHER's `subfamily`, `protein_class`,
-   `graft_point` and `ancestral_node` when TreeGrafter gave them. The score: `score` with its `score_kind`, HMMER's and
+   region and a named sub-feature, are one row with `locations` 2), PANTHER's `subfamily`, `protein_class`,
+   `graft_point` and `ancestral_node` when TreeGrafter gave them, and, on a PIRSF or PIRSR row, `search_proteins`
+   (card T332, decision 42): the number of distinct sequences of the InterProScan run that searched the protein, its
+   chunk's (`interproscan_ingest.search_size`: the sequences of the chunk's own `proteins.fasta`, so a locus tag that
+   shares another's sequence adds none). InterProScan 6.0.3.0 runs those two members' `hmmsearch` with the run's
+   sequences as the target database and no `-Z` (`modules/pirsf/main.nf`, `subworkflows/pirsr/main.nf`; Pfam, NCBIfam,
+   PANTHER, CATH-Gene3D and SFLD fix the database size with `-Z`), so their E-values (`evalue`, `match_evalue`) are a
+   probability times that number: the row keeps them as InterProScan wrote them, and a reader can rescale or discount
+   them (item 6). A run searches its distinct sequences in batches of 5,000 (`params.batchSize`), each batch alone, and
+   a chunk holds at most 1,000, so a chunk is one search; a run of more is refused (`INTERPROSCAN_BATCH_SIZE`), never
+   given a size that is not its search's. The score: `score` with its `score_kind`, HMMER's and
    RPS-BLAST's domain `bitscore` (Pfam, NCBIFAM, PANTHER, CDD, CATH, PIRSF, PIRSR, SFLD, SMART, AntiFam), pfsearch's
    `normalized_score` (HAMAP, PROSITE profiles) and FingerPRINTScan's `motif_id_score` (PRINTS); a score of a member this
    table does not name is kept in the qualifiers (`score`), never given a kind. `evalue` is the location's;
@@ -915,18 +924,29 @@ its run is the one `localization` (§14) and `transcription_factors` (§15) read
    SMIPS clone's commit, this module's version, the architecture rule, the pathway rule and its fungal species codes
    (card T325) and the FunSuite version, so a re-run with nothing changed runs no InterProScan task and no `smips.pl`,
    rebuilds `bgc_annotate/interproscan/` from the chunks' raw files (the same bytes) and writes the same tables; a new release, member data or SMIPS commit runs InterProScan again on every
-   protein; a scope that gained proteins runs it on the new ones alone. The E-values of PIRSF and PIRSR (and CATH-Gene3D's
-   resolution near its threshold) scale with the number of proteins one InterProScan run is given, so a protein keeps those
-   of the chunk it was first run in (measured in item 8; card T332 decides what to do about it). The key is one key for
-   the run and its reading (§2.1): a change of the reading (this module's version, either rule, the species table's
+   protein; a scope that gained proteins runs it on the new ones alone. **The E-values of PIRSF and PIRSR depend on the
+   number of proteins in the chunk** (and CATH-Gene3D's resolution near its threshold on the proteins searched with it),
+   so a protein keeps those of the chunk it was first run in: two chunks of one run (a scope of more than 1,000
+   proteins), and the run of a scope and the proteins a later run adds, are searches of different sizes, and neither is a
+   genome-wide run of the same release nor the EBI's precalculated matches (measured in item 8). Decision 42 (card
+   T332, option A) keeps the rows as InterProScan writes them and records the size: every PIRSF and PIRSR row carries its
+   chunk's `search_proteins` (item 1), so a reader can rescale or discount its E-values; no reconciliation rule reads an
+   E-value (§6), and T282 (thresholds and calibration) is where a rule that read them would have to account for it.
+   CATH-Gene3D's rows carry no size: InterProScan searches it with a fixed database size (`-Z 65245`), in sub-batches of
+   at most 500 sequences (`params.subBatchSize`), so the chunk's count is not the size of its search. The key is one key
+   for the run and its reading (§2.1): a change of the reading (this module's version, either rule, the species table's
    fungal codes) changes the key, so rows made by another reading are never served, and the chunks run InterProScan and
    SMIPS again although the tool run would be the same. T325 changed the reading (version 3): a tree annotated before it
    runs InterProScan once more on every protein (82 min on Af293 chromosome 6's 177 BGC proteins, item 8); card T333
-   proposes re-reading the chunks' kept raw files instead when only the reading changed. Card T329 took TMbed out of the
+   proposes re-reading the chunks' kept raw files instead when only the reading changed. **T332 changed it again (version
+   4):** a chunk made before it, whose PIRSF and PIRSR rows have no `search_proteins`, belongs to another key and is never
+   served, so no row is read without its size and a tree annotated before T332 runs InterProScan once more on every
+   protein (about 59 min of tasks on those 177 proteins, below) until card T333's reading key re-reads the kept raw files
+   instead; the size is read from those files (the chunk's `proteins.fasta`), so a re-reading gives it. Card T329 took TMbed out of the
    members asked for: the members and their images are in the key, so a chunk made with TMbed (its JSON holding TMbed's
    matches) is never served, and a tree annotated before T329 runs InterProScan once more on every protein, without
    TMbed (about 59 min of tasks on those 177 proteins: item 8's 83 min less TMbed's 24). Card T326 changed no row and
-   left the key as it was (this module's version stays 3): `panther_subfamilies` and its note are made by `finish` from the
+   left the key as it was (this module's version stayed 3): `panther_subfamilies` and its note are made by `finish` from the
    run of the scope on every run, cached or not, and `assemble_run` counts the PANTHER matches from the results it writes,
    so a chunk made before T326 (no `results.panther`, no script sha256 in its record) is served and costs no InterProScan
    run; its `known_cause` stays null, since that chunk's record does not name its script.
@@ -969,7 +989,13 @@ its run is the one `localization` (§14) and `transcription_factors` (§15) read
    `match_evalue` / `match_score` of another location of the same match; and **CATH-Gene3D** resolves the domains of 2
    proteins differently (AFUA_6G03440 and AFUA_6G12010: 6 rows replaced by 8), which adds one InterPro entry to the
    qualifiers of 2 `go_term` rows of AFUA_6G12010. The same scaling holds between chunks of one run (at most 1,000 proteins
-   each) and between the run of a scope and the proteins a later run adds: card T332. **SMIPS:** the 10 anchor genes it calls
+   each) and between the run of a scope and the proteins a later run adds: each PIRSF and PIRSR row records the size of
+   its search, `search_proteins` (item 1; card T332, decision 42). **T332 replayed** (2026-10-21, a copy of T280's tree
+   of this chromosome with every default annotator cached, the cached chunk of the 177 proteins copied into the chunk
+   the new key names, no InterProScan task): the 252 PIRSF (8) and PIRSR (244) rows on 44 genes carry
+   `search_proteins` 177 and are otherwise the base's; the other 89 of the step's 94 files, every other annotator's
+   table, the exports and the run of the scope's JSON, TSV and FASTA are byte-identical (the run's record differs only by
+   the chunk's name). **SMIPS:** the 10 anchor genes it calls
    on the BGC proteins are exactly T256's genome-wide SMIPS anchors (all 10 of them lay in a BGC), with the same anchor type,
    domain arrangement and domains; T256 called none outside the BGCs on this chromosome, and the consolidation without SMIPS
    gives the same 9 BGCs and 177 genes (no BGC rested on SMIPS alone). The `interproscan_run` family-count table is now the
