@@ -150,8 +150,12 @@ the upstream source before it is coded (board protocol, rule 3). **References:**
    server sends the summaries, item 5): the drawer lists the ids and says the rows are in `evidence/<annotator>.tsv`; the
    cluster's own BGC-level rows (`context_rows`) are shown in full, grouped by annotator and feature type, with tool, version,
    method, database, level hint and evidence class (whether the web should get a gene's rows is card T352; whether the BGC
-   rows stay in the dataset is card T350, and the tab says so either way). The gene table shows each gene's BGC Annotate role
-   and level, and the track colours genes by BGC Annotate's role when the cluster has a summary of a run with an annotator.
+   rows stay in the dataset is card T350, and the tab says so either way). The role the gene table, the gene panel, the MIBiG
+   Synteny tab and the track show is BGC Annotate's where it has a summary of the gene from a run with an annotator, with its
+   level, and the BGC Mining tools' role otherwise, each named with its source (T371, decision 42: reconciliation already
+   combines the sources the user named, the TF annotator and its known regulators, TCDB with DeepTMHMM2's segments under P7,
+   and the BGC Mining tools' gene kinds and core calls; one helper, `web/src/utils/geneColour.ts` `geneRole`, never a
+   second weighing in the browser); the track can also be coloured by the BGC Mining tools alone.
    One file reads the records, `web/src/utils/annotationRecord.ts`: its words for roles, levels, integrity values, flags,
    policies, evidence classes and protein classes are this file's, `annotation_vocab.yaml`'s, `reconcile.py`'s `ROLE_WORDS`
    and the class map's (`web/src/tests/annotationRecord.test.mjs` compares them), and nothing missing is worded as a finding:

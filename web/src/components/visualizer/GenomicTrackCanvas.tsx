@@ -16,7 +16,7 @@ import {
   formatToolDisplayName,
   readableTextColor,
 } from '../../utils/colorScales';
-import { COLOUR_MODE_WORDS, GeneColour, GeneColourMode, annotateLegend, colourModes, geneColour } from '../../utils/geneColour';
+import { COLOUR_MODE_WORDS, GeneColour, GeneColourMode, MINING_LEGEND_ROLES, colourModes, geneColour, roleLegend } from '../../utils/geneColour';
 import { formatBp } from '../../utils/coordinateMath';
 import { ANCHOR_ONLY_TEXT, boundaryProvenance, boundarySentence, evidenceBasis } from '../../utils/boundaryProvenance';
 import { toolScoreView } from '../../utils/toolScores';
@@ -102,7 +102,7 @@ interface GeneArrowProps {
   trackY: number;
   isSelected: boolean;
   isHovered: boolean;
-  /** The gene's fill, outline and the words of its role in the colour mode the track is in (T281, utils/geneColour). */
+  /** The gene's fill, outline and the words of its role and its source in the colour mode the track is in (T281, T371, utils/geneColour). */
   roleCol: GeneColour;
   /** Roving tabindex: 0 on the one gene that is the tab stop, -1 on the others. */
   tabIndex: 0 | -1;
@@ -210,7 +210,7 @@ const GeneArrow: React.FC<GeneArrowProps> = React.memo(
     const { path: pathData } = geneArrowAt(gene, bpToX, trackY);
 
     const name = gene.gene_name || gene.locus_tag;
-    const label = `${name}, ${roleCol.label}, ${gene.product || NO_PRODUCT_RECORDED}, ${gene.start.toLocaleString()} to ${gene.end.toLocaleString()} bp, ${strandWords(gene.strand)}`;
+    const label = `${name}, ${roleCol.named}, ${gene.product || NO_PRODUCT_RECORDED}, ${gene.start.toLocaleString()} to ${gene.end.toLocaleString()} bp, ${strandWords(gene.strand)}`;
 
     return (
       <g
@@ -832,8 +832,9 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
   // own after every arrow (`GeneFocusRing`), so a neighbour drawn later cannot cover it.
   const [focusRingTag, setFocusRingTag] = useState<string | null>(null);
   const [mousePos, setMousePos] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
-  // T281: what the genes are coloured by. BGC Annotate's role when the BGC has a summary of an annotator run (the first mode, so the one
-  // the track starts in), the BGC Mining role always; a mode chosen on one BGC that the next does not offer falls back to the first it does.
+  // T281, T371: what the genes are coloured by. The role shown (the first mode, so the one the track starts in: BGC Annotate's where it
+  // has a summary of the gene, else the BGC Mining tools', utils/geneColour), and, beside a BGC Annotate summary, the BGC Mining tools'
+  // role alone; a mode chosen on one BGC that the next does not offer falls back to the first it does.
   const [chosenColourMode, setColourMode] = useState<GeneColourMode | null>(null);
   const modes = useMemo(() => colourModes(bgc), [bgc]);
   const colourMode: GeneColourMode = chosenColourMode && modes.includes(chosenColourMode) ? chosenColourMode : modes[0];
@@ -1553,8 +1554,8 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
             )}) • Consensus: ${bgc.consensus_tier || 'High'} (${uniqueTools.length} Tools)`}
             metadata="FunSuite-BGC-Map Multi-Track"
             legend={[
-              ...(colourMode === 'annotate'
-                ? annotateLegend(bgc).map((entry) => ({ ...entry, label: `${COLOUR_MODE_WORDS.annotate}: ${entry.label}` }))
+              ...(colourMode === 'role'
+                ? roleLegend(bgc.genes, bgc).map((entry) => ({ ...entry, label: `${COLOUR_MODE_WORDS.role}: ${entry.label}` }))
                 : [
                     { label: 'Core Biosynthetic', color: '#6366f1' },
                     { label: 'Additional / Tailoring', color: '#06b6d4' },
@@ -1625,6 +1626,10 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
 
             <div className="space-y-1.5 font-sans text-xs">
               <div>
+                <span className="text-slate-500 dark:text-slate-400 font-medium">Role from: </span>
+                <span className="text-slate-800 dark:text-slate-200 font-medium">{colourOf(hoveredGene).sourceWords}</span>
+              </div>
+              <div>
                 <span className="text-slate-500 dark:text-slate-400 font-medium">Product: </span>
                 <span className="text-slate-800 dark:text-slate-200 font-medium">
                   {hoveredGene.product || NO_PRODUCT_RECORDED}
@@ -1650,7 +1655,8 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
           <span className="text-slate-500 dark:text-slate-400 font-bold uppercase tracking-wider text-xs">
             Legend:
           </span>
-          {/* T281: what the gene colours say, chosen when the BGC has a BGC Annotate summary (else the BGC Mining role, said so) */}
+          {/* T281, T371: what the gene colours say: the role shown, each legend entry naming its source; beside a BGC Annotate
+              summary the BGC Mining tools' role alone can be chosen instead */}
           {modes.length > 1 ? (
             <div role="group" aria-label="Colour the genes by" className="flex flex-wrap items-center gap-1.5" data-testid="gene-colour-modes">
               <span className="text-slate-700 dark:text-slate-300 text-xs font-medium">Colour by:</span>
@@ -1675,18 +1681,18 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
             </div>
           ) : (
             <span className="text-slate-700 dark:text-slate-300 text-xs font-medium" data-testid="gene-colour-modes">
-              Coloured by {COLOUR_MODE_WORDS.mining}: BGC Annotate gives this cluster&apos;s genes no role (no summary, or no annotator ran)
+              Coloured by the role the BGC Mining tools record: BGC Annotate gives this cluster&apos;s genes no role (no summary, or no annotator ran)
             </span>
           )}
-          {colourMode === 'annotate'
-            ? annotateLegend(bgc).map((entry) => (
+          {colourMode === 'role'
+            ? roleLegend(bgc.genes, bgc).map((entry) => (
                 <div key={entry.label} className="flex items-center gap-1.5">
                   <span className="w-3.5 h-3.5 rounded-sm" style={{ backgroundColor: entry.color }} />
                   <span className="text-slate-700 dark:text-slate-300 text-xs font-medium">{entry.label}</span>
                 </div>
               ))
             : Object.entries(ROLE_COLORS)
-                .filter(([k]) => ['core', 'tailoring', 'transport', 'regulator', 'other'].includes(k))
+                .filter(([k]) => MINING_LEGEND_ROLES.includes(k))
                 .map(([role, cfg]) => (
                   <div key={role} className="flex items-center gap-1.5">
                     <span className="w-3.5 h-3.5 rounded-sm" style={{ backgroundColor: cfg.bg }} />

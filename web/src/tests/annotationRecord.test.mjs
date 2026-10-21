@@ -310,7 +310,6 @@ const REAL = [
     const view = m.bgcAnnotation(bgc);
     assert.deepStrictEqual(view, { state: 'no_annotator', note: m.ANNOTATION_NO_ANNOTATOR, bgcId: 'BGC_002_NC_007199.1', genes: 2, method: 'funsuite-heuristic:annotation-reconcile' });
     for (const gene of bgc.genes) assert.deepStrictEqual(m.geneAnnotation(gene, bgc), { state: 'no_annotator', note: m.ANNOTATION_NO_ANNOTATOR });
-    assert.strictEqual(m.annotatedRole(bgc.genes[0], bgc), null);
     assert.ok(bgc.genes.every((gene) => gene.annotation.summary === 'Unknown (E5): no annotator ran on this gene.'), 'the real report says so too');
   }],
 ];
@@ -463,34 +462,35 @@ describe('Each role has a fill whose ink holds 4.5:1, and the colour never stand
   });
 });
 
-describe('The track colours a gene by BGC Annotate\'s role when the BGC has a summary, by the BGC Mining role always (T281)', () => {
+describe('The track colours a gene by the role shown, BGC Annotate\'s where it has a summary, and by the BGC Mining tools alone on demand (T281, T371)', () => {
   const g = geneColour;
-  it('offers BGC Annotate\'s role first only for a BGC with a summary of an annotator run', () => {
-    assert.deepStrictEqual(g.colourModes(bgcOf('BGC_005_NC_007199.1')), ['annotate', 'mining']);
-    assert.deepStrictEqual(g.colourModes(clone(FIXTURE.no_annotator_bgc)), ['mining']);
-    assert.deepStrictEqual(g.colourModes({ annotation: null }), ['mining']);
-    assert.strictEqual(g.defaultColourMode(bgcOf('BGC_005_NC_007199.1')), 'annotate');
-    assert.deepStrictEqual(g.COLOUR_MODE_WORDS, { annotate: 'BGC Annotate role', mining: 'BGC Mining role' });
+  it('offers the BGC Mining tools alone only beside a BGC with a summary of an annotator run', () => {
+    assert.deepStrictEqual(g.colourModes(bgcOf('BGC_005_NC_007199.1')), ['role', 'mining']);
+    assert.deepStrictEqual(g.colourModes(clone(FIXTURE.no_annotator_bgc)), ['role']);
+    assert.deepStrictEqual(g.colourModes({ annotation: null }), ['role']);
+    assert.strictEqual(g.defaultColourMode(bgcOf('BGC_005_NC_007199.1')), 'role');
+    assert.deepStrictEqual(g.COLOUR_MODE_WORDS, { role: 'Role', mining: 'BGC Mining tools only' });
   });
-  it('gives a gene its role\'s fill and words, the BGC Mining role\'s unchanged, and a gene with no summary its own neutral mark', () => {
+  it('gives a gene its role\'s fill and words with its source, the BGC Mining tools\' unchanged, and a gene with no summary the tools\' role', () => {
     const bgc = bgcOf('BGC_005_NC_007199.1');
-    const regulator = geneOf(bgc, 'AFUA_6G07230');
-    const annotate = g.geneColour(regulator, bgc, 'annotate');
-    assert.deepStrictEqual(annotate, { ...colours.ANNOTATION_ROLE_COLORS.regulation, label: 'Regulation', hideTag: false });
-    assert.strictEqual(g.geneColour(geneOf(bgc, 'AFUA_6G07220'), bgc, 'annotate').hideTag, true, 'Unknown, conserved carries no tag, as Unknown never did');
+    const regulator = { ...geneOf(bgc, 'AFUA_6G07230'), function: 'other', is_core: false };
+    const shown = g.geneColour(regulator, bgc, 'role');
+    assert.deepStrictEqual(shown, { ...colours.ANNOTATION_ROLE_COLORS.regulation, label: 'Regulation', hideTag: false, source: 'annotate', sourceWords: 'BGC Annotate', named: 'Regulation (BGC Annotate)' });
+    assert.strictEqual(g.geneColour(geneOf(bgc, 'AFUA_6G07220'), bgc, 'role').hideTag, true, 'Unknown, conserved carries no tag, as Unknown never did');
     const mining = g.geneColour(regulator, bgc, 'mining');
     const base = colours.getGeneRoleColor(regulator);
-    assert.deepStrictEqual(mining, { ...base, hideTag: base.label === 'Unknown' });
-    const missing = g.geneColour({ ...regulator, annotation: null }, bgc, 'annotate');
-    assert.strictEqual(missing.label, g.NOT_IN_SUMMARY_LABEL);
-    assert.ok(!Object.values(colours.ANNOTATION_ROLE_COLORS).some((fill) => fill.bg === missing.bg), 'a gene with no summary is not drawn in a role\'s colour');
+    assert.deepStrictEqual(mining, { ...base, hideTag: base.label === 'Unknown', source: 'mining', sourceWords: 'BGC Mining tools', named: `${base.label} (BGC Mining tools)` });
+    const missing = g.geneRole({ ...regulator, annotation: null }, bgc);
+    assert.deepStrictEqual([missing.label, missing.source, missing.noAnnotation, missing.level], ['Unknown', 'mining', 'not_in_summary', null]);
     assert.ok(colours.contrastRatio(missing.text, missing.bg) >= 4.5);
   });
-  it('lists in its legend the roles the BGC\'s genes have, in the vocabulary\'s order, and a gene with no summary when there is one', () => {
+  it('lists in its legend the roles the BGC\'s genes are shown with, each with its source, in the vocabulary\'s order', () => {
     const bgc = bgcOf('BGC_005_NC_007199.1');
-    assert.deepStrictEqual(g.annotateLegend(bgc).map((e) => e.label), ['Scaffold biosynthesis', 'Regulation', 'Unknown, conserved']);
+    for (const gene of bgc.genes) Object.assign(gene, { function: 'other', is_core: false });
+    assert.deepStrictEqual(g.roleLegend(bgc.genes, bgc).map((e) => e.label), ['Scaffold biosynthesis (BGC Annotate)', 'Regulation (BGC Annotate)', 'Unknown, conserved (BGC Annotate)']);
+    // AFUA_6G07220 (Unknown, conserved) dropped from the genes' summaries: the tools' role, said so, after BGC Annotate's
     bgc.genes[0].annotation = null;
-    assert.deepStrictEqual(g.annotateLegend(bgc).map((e) => e.label), ['Scaffold biosynthesis', 'Regulation', g.NOT_IN_SUMMARY_LABEL]);
+    assert.deepStrictEqual(g.roleLegend(bgc.genes, bgc).map((e) => e.label), ['Scaffold biosynthesis (BGC Annotate)', 'Regulation (BGC Annotate)', 'Unknown (BGC Mining tools)']);
   });
 });
 
