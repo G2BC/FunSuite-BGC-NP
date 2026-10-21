@@ -11,8 +11,10 @@ from funsuite_bgc_np.reporting import PipelineReporter, TimeLimit, ToolTimeoutEr
 from funsuite_bgc_np.defaults import TOOL_DEFAULTS
 from funsuite_bgc_np.mining import (
     ANTISMASH_ANALYSIS_TOGGLES,
+    ANTISMASH_BACTERIAL_ONLY_TOGGLES,
     ANTISMASH_DB_DIR_VAR,
     ANTISMASH_ENV_VAR,
+    ANTISMASH_FULL_PROFILE_TOGGLES,
     ANTISMASH_PROFILES,
     AntiSMASHTool,
     GenomeInputs,
@@ -41,10 +43,9 @@ def touch_files(folder: Path, *names: str) -> None:
         (folder / name).touch()
 
 
-#: The options of the `full` profile (T258, decision 35), written out as the oracle: the 13 analysis toggles of
-#: antiSMASH 8.0.4, each listed by `antismash --help-showall` of the locked release, in the decision's order, then the
-#: HMM detection strictness written explicitly (antiSMASH's own default, `relaxed`).
-FULL_PROFILE_OPTIONS = [
+#: antiSMASH 8.0.4's 13 analysis toggles, each listed by `antismash --help-showall` of the locked release, in the
+#: order of decision 35 (T258), written out as the oracle.
+ALL_ANALYSIS_TOGGLES = [
     "--cb-general",
     "--cb-subclusters",
     "--cb-knownclusters",
@@ -57,6 +58,23 @@ FULL_PROFILE_OPTIONS = [
     "--rre",
     "--smcog-trees",
     "--tfbs",
+    "--cassis",
+]
+#: The three whose models or data serve bacterial genomes only, which `full` leaves out (T379, decision 43).
+BACTERIAL_ONLY_TOGGLES = ["--cb-subclusters", "--rre", "--tfbs"]
+#: The options of the `full` profile (T258, decisions 35 and 43), written out as the oracle: the 10 other analysis
+#: toggles in the decision's order, then the HMM detection strictness written explicitly (antiSMASH's own default,
+#: `relaxed`).
+FULL_PROFILE_OPTIONS = [
+    "--cb-general",
+    "--cb-knownclusters",
+    "--cc-mibig",
+    "--asf",
+    "--clusterhmmer",
+    "--fullhmmer",
+    "--tigrfam",
+    "--pfam2go",
+    "--smcog-trees",
     "--cassis",
     "--hmmdetection-strictness",
     "relaxed",
@@ -480,13 +498,18 @@ def test_run_antismash_custom_overrides(tmp_path: Path) -> None:
 _FOUND = {"antismash": "/env/bin/antismash", "download-antismash-databases": "/env/bin/download-antismash-databases"}
 
 
-def test_full_is_the_default_profile_and_runs_the_13_toggles_with_relaxed_strictness() -> None:
-    """T258, decision 35: the default profile runs every analysis toggle of antiSMASH 8.0.4, CASSIS included,
-    with --hmmdetection-strictness relaxed written explicitly; the three older profiles stay selectable."""
+def test_full_is_the_default_profile_and_runs_the_10_fungal_toggles_with_relaxed_strictness() -> None:
+    """T258, decision 35, amended by decision 43 (T379): the default profile runs every analysis toggle of antiSMASH
+    8.0.4 but the three whose models or data are bacterial only, CASSIS included, with --hmmdetection-strictness
+    relaxed written explicitly; the three older profiles stay selectable."""
     assert TOOL_DEFAULTS["antismash"]["annotation_profile"] == "full"
     assert ANTISMASH_PROFILES == ("full", "comprehensive", "standard", "minimal")
-    assert list(ANTISMASH_ANALYSIS_TOGGLES) == FULL_PROFILE_OPTIONS[:13]
+    assert list(ANTISMASH_ANALYSIS_TOGGLES) == ALL_ANALYSIS_TOGGLES
+    assert list(ANTISMASH_BACTERIAL_ONLY_TOGGLES) == BACTERIAL_ONLY_TOGGLES
+    assert list(ANTISMASH_FULL_PROFILE_TOGGLES) == FULL_PROFILE_OPTIONS[:10]
+    assert [t for t in ALL_ANALYSIS_TOGGLES if t not in BACTERIAL_ONLY_TOGGLES] == FULL_PROFILE_OPTIONS[:10]
     assert antismash_profile_flags() == antismash_profile_flags("full") == FULL_PROFILE_OPTIONS
+    assert not set(BACTERIAL_ONLY_TOGGLES) & set(antismash_profile_flags("full"))
     assert antismash_runs_cassis() and antismash_runs_cassis("FULL ")
     assert not any(antismash_runs_cassis(profile) for profile in ("comprehensive", "standard", "minimal"))
 
@@ -515,8 +538,10 @@ def test_a_switch_leaves_its_toggle_out_of_full_and_fullhmmer_changes_nothing_th
     assert antismash_profile_flags("full", fullhmmer=True) == FULL_PROFILE_OPTIONS
     without = antismash_profile_flags("full", clusterblast=False, smcog_trees=False)
     assert without == [f for f in FULL_PROFILE_OPTIONS if f not in ("--cb-general", "--smcog-trees")]
-    # --rre, --tfbs and --cassis have no switch: `full` always runs them.
-    assert {"--rre", "--tfbs", "--cassis"} <= set(
+    # `full` has no --cb-subclusters (T379), so its switch changes nothing there.
+    assert antismash_profile_flags("full", subclusters=False) == FULL_PROFILE_OPTIONS
+    # --fullhmmer, --clusterhmmer and --cassis have no switch: `full` always runs them.
+    assert {"--fullhmmer", "--clusterhmmer", "--cassis"} <= set(
         antismash_profile_flags(
             "full",
             clusterblast=False,
@@ -529,6 +554,117 @@ def test_a_switch_leaves_its_toggle_out_of_full_and_fullhmmer_changes_nothing_th
             cc_mibig=False,
         )
     )
+
+
+#: RREFinder's 28 profile HMMs in antiSMASH 8.0.4 (``modules/rrefinder/data/RREFam.hmm``): each the RiPP recognition
+#: element of a bacterial RiPP class (its ``DESC`` names the class's cluster), read on 2026-10-21 (T379).
+RREFAM_MODELS = (
+    "Bottromycin_Methyltransferase_RRE", "Cyanobactin_D_RRE", "Cytolysin_C_RRE", "Goadsporin_CD_RRE",
+    "Heterocycloanthracin_C_RRE", "Lanthipeptide_LanB_RRE", "Lasso_Fused_RRE", "Mycofactocin_RRE", "NHLP_CD_RRE",
+    "Other_Sactipeptide_rSAM_RRE", "Pantocin_Microcin_RRE", "Plantazolicin_C_RRE", "PlpY_RRE", "PqqD_RRE",
+    "Proteusin_Epimerase_RRE", "Proteusin_Methyltransferase_RRE", "Quinohemoprotein_rSAM_RRE",
+    "Ranthipeptide_rSAM_RRE", "Stand_Alone_Lasso_RRE", "Streptide_RRE", "Subtilosin_rSAM_RRE", "Thiaglutamate_B_RRE",
+    "Thiaglutamate_G_RRE", "Thiaglutamate_I_RRE", "Thiopeptide_F_RRE", "Thuricin_rSAM_RRE", "Thurincin_rSAM_RRE",
+    "Trifolitoxin_RRE",
+)
+#: The genera of the MIBiG 4.0 entries that hold the proteins of 51 of the 67 GenBank records behind SubClusterBlast's
+#: 126 subclusters (T379); the other 16 records are not in MIBiG 4.0 by their proteins, and NCBI names 15 of them as
+#: Streptomyces, Nocardia, Lentzea, Amycolatopsis, Salinispora, Bacillus and Photorhabdus records (the 16th,
+#: GY241466, is the patent sequence of the everninomicin cluster of Micromonospora carbonacea).
+SUBCLUSTER_GENERA = {
+    "Actinomadura", "Actinoplanes", "Actinosynnema", "Aeromicrobium", "Amycolatopsis", "Bacillus",
+    "Cylindrospermopsis", "Micromonospora", "Nonomuraea", "Nostoc", "Pseudomonas", "Saccharopolyspora",
+    "Salinispora", "Streptomyces",
+}
+SUBCLUSTER_RECORDS_NOT_IN_MIBIG = {
+    "AB032523", "AB116234", "AB253364", "AB264550", "AB360380", "AF127374", "AF187532", "AJ414559", "AJ862840",
+    "AP012495", "BX571869", "FN563137", "GU233672", "GY241466", "HE589771", "NC_009380",
+}
+
+
+def _installed_antismash_package() -> Path:
+    """The ``antismash`` package of the env ``FUNSUITE_ANTISMASH_ENV`` names (read, never imported: antiSMASH cannot
+    be imported inside pytest)."""
+    import os
+
+    raw = os.environ.get("FUNSUITE_ANTISMASH_ENV")
+    if not raw:
+        pytest.skip("FUNSUITE_ANTISMASH_ENV is not set (a funsuite setup environment is needed)")
+    prefix = Path(raw).expanduser()
+    prefix = prefix.parent if prefix.name == "bin" else prefix
+    mains = sorted(prefix.glob("lib/python3*/site-packages/antismash/main.py"))
+    if not mains:
+        pytest.skip(f"no antismash package below {prefix}")
+    return mains[-1].parent
+
+
+@pytest.mark.integration
+def test_the_toggles_full_leaves_out_read_bacterial_only_data_in_the_installed_antismash() -> None:
+    """T379, decision 43: what the classification rests on, in antiSMASH 8.0.4's own package. RREFinder's models are
+    the RREs of bacterial RiPP classes; SubClusterBlast's one reference set is 126 subclusters of 67 GenBank records
+    (T370's test reads the TFBS finder's matrices). And ``--taxon fungi`` turns no analysis toggle off: no module of
+    the 13 reads the taxon but CASSIS, which refuses any other."""
+    import re
+
+    package = _installed_antismash_package()
+    assert '__version__ = "8.0.4"' in (package / "main.py").read_text(encoding="utf-8")
+    rrefam = (package / "modules/rrefinder/data/RREFam.hmm").read_text(encoding="utf-8")
+    assert sorted(re.findall(r"^NAME\s+(\S+)", rrefam, flags=re.M)) == sorted(RREFAM_MODELS)
+    assert "bacterial RiPP classes" in (package / "modules/rrefinder/__init__.py").read_text(encoding="utf-8")
+    rows = [
+        line.split("\t")
+        for line in (package / "modules/clusterblast/data/sub/clusters.txt").read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    ]
+    assert len(rows) == 126 and len({row[0] for row in rows}) == 67
+    modules = ("modules/clusterblast", "modules/cluster_compare", "modules/active_site_finder", "detection/cluster_hmmer",
+               "detection/full_hmmer", "detection/tigrfam", "modules/pfam2go", "modules/rrefinder", "modules/smcog_trees",
+               "modules/tfbs_finder", "detection/cassis")
+    reads_taxon = sorted(
+        str(source.relative_to(package))
+        for module in modules
+        for source in (package / module).glob("*.py")
+        if "taxon" in source.read_text(encoding="utf-8")
+    )
+    assert reads_taxon == ["detection/cassis/__init__.py"]
+
+
+@pytest.mark.integration
+def test_every_subcluster_found_in_mibig_is_a_bacterial_one() -> None:
+    """T379: the subclusters' proteins, looked up in the MIBiG 4.0 that ``funsuite setup`` downloads into antiSMASH's
+    database tree (KnownClusterBlast's proteins, ClusterCompare's organisms): every entry they belong to is a
+    bacterium's, and the records not found there are the 16 the card checked at NCBI."""
+    import json
+
+    package = _installed_antismash_package()
+    databases = antismash_database_dir()
+    proteins = databases / "knownclusterblast/4.0/proteins.fasta"
+    entries = databases / "clustercompare/mibig/4.0/data.json"
+    if not (proteins.is_file() and entries.is_file()):
+        pytest.skip(f"no MIBiG 4.0 KnownClusterBlast / ClusterCompare data below {databases}")
+    entry_of: dict[str, str] = {}
+    with proteins.open(encoding="utf-8") as handle:
+        for line in handle:
+            if line.startswith(">"):
+                fields = line[1:].rstrip("\n").split("|")
+                for accession in (fields[4], fields[-1]):
+                    entry_of.setdefault(accession.split(".")[0], fields[0])
+    organism = {
+        entry: (data.get("regions") or [{}])[0].get("organism")
+        for entry, data in json.loads(entries.read_text(encoding="utf-8")).items()
+    }
+    genera: set[str] = set()
+    not_found: set[str] = set()
+    for line in (package / "modules/clusterblast/data/sub/clusters.txt").read_text(encoding="utf-8").splitlines():
+        if not line.strip():
+            continue
+        record, *_middle, members = line.split("\t")
+        found = {entry_of.get(member.split(".")[0]) for member in members.split(";")} - {None}
+        if not found:
+            not_found.add(record)
+        genera |= {str(organism.get(entry) or "?").split()[0] for entry in found}
+    assert not_found == SUBCLUSTER_RECORDS_NOT_IN_MIBIG
+    assert genera == SUBCLUSTER_GENERA
 
 
 def test_run_antismash_full_profile_command(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -546,6 +682,8 @@ def test_run_antismash_full_profile_command(tmp_path: Path, monkeypatch: pytest.
     command = run.call_args.args[0]
     start = command.index("--cb-general")
     assert command[start : start + len(FULL_PROFILE_OPTIONS)] == FULL_PROFILE_OPTIONS
+    # T379, decision 43: the command holds none of the bacterial-only toggles.
+    assert not set(BACTERIAL_ONLY_TOGGLES) & set(command)
     assert command.count("--hmmdetection-strictness") == 1
     assert command[start + len(FULL_PROFILE_OPTIONS) :][:2] == [
         "--executable-paths",

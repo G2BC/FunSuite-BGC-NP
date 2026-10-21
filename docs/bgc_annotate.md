@@ -614,7 +614,7 @@ also adds the tool to `docs/third_party_licenses.md` and `NOTICE`. Tools already
 
 | Tool / data | Card | Applicability on fungi | Licence |
 |---|---|---|---|
-| antiSMASH 8.0.4 (`--taxon fungi`) | T267 | rule detections, Pfam/TIGRFAM, GO, CASSIS motifs: primary/secondary; NRPS/PKS specificity, KR stereochemistry, T2PKS, RRE, Resfams, smCOG: capped (E4); TTA codons: capped (E5, never a role); TFBS (all 50 PWMs bacterial): read and not ingested (T370). Measured by T267 on two 13-toggle runs of A. fumigatus Af293 (chromosomes 5 and 6): the RiPP modules (lanthi-, lasso-, sacti-, thiopeptides), RRE, T2PKS, TTA (antiSMASH skips it below a GC content of 0.65; Af293 is 0.49) and the halogenase, MITE and extra-profile gene functions emit nothing; every other module does (§11) | AGPL-3.0 (verified) |
+| antiSMASH 8.0.4 (`--taxon fungi`) | T267 | rule detections, Pfam/TIGRFAM, GO, CASSIS motifs: primary/secondary; NRPS/PKS specificity, KR stereochemistry, T2PKS, RRE, Resfams, smCOG: capped (E4); TTA codons: capped (E5, never a role); TFBS (all 50 PWMs bacterial): read and not ingested (T370). Since T379 (decision 43) the default profile `full` runs neither `--tfbs` nor `--rre` nor `--cb-subclusters`, whose models or data are bacterial only (`docs/bgc_mining.md`), so their output is read only from an antiSMASH run made before. Measured by T267 on two 13-toggle runs of A. fumigatus Af293 (chromosomes 5 and 6): the RiPP modules (lanthi-, lasso-, sacti-, thiopeptides), RRE, T2PKS, TTA (antiSMASH skips it below a GC content of 0.65; Af293 is 0.49) and the halogenase, MITE and extra-profile gene functions emit nothing; every other module does (§11) | AGPL-3.0 (verified) |
 | InterProScan 6 and its members | T268, T275 | taxon-agnostic models: primary; SignalP 6 in its eukaryotic mode, DeepTMHMM2, Phobius: secondary (localization: E3 hints, never a role, §5). T255 pins and installs 6.0.3.0, released upstream on 2026-10-15 (decision 39); T268 ingests its run (§12) | InterProScan Apache-2.0 (verified); member licences per decision 32. SignalP 6.0: DTU Health Tech academic licence (verified: the licence file of the user's package, read 2026-10-19), installed only from the user's own copy (decision 40, T293) and never redistributed; DeepTMHMM2: "The downloadable version is free for academic use. Please inquire for commercial licensing." (README of `fteufel/DeepTMHMM2`; no LICENSE file, GitHub API `license: null`; its pyproject classifier says MIT; verified 2026-10-19), run from InterProScan's own image; Phobius run only when installed (decision 39). All three are flagged for the AGPL review (decision 13). TMbed (Apache-2.0, GitHub API `spdx_id`, read 2026-10-20) is not run (decision 41, card T329, §14.8) |
 | DeepLoc 2.1 (Fast model, ESM-1b) | T275 (install T293) | secondary: a eukaryotic localization predictor, localization evidence only (a hint, never a role, §5); its Fast model reads at most 1022 residues (the first and last 511 of a longer protein). Fungal cells have no plastid: a "Plastid" call and the chloroplast and thylakoid transit-peptide signals are kept as DeepLoc wrote them, marked not applicable on fungi and hinted E5 (§14) | DTU Health Tech academic licence (verified: the licence file of the user's package, read 2026-10-19): use and copies for internal research at one site, no redistribution, no modification; installed only from the user's own copy (decision 40) and never redistributed; flagged for the AGPL review (decision 13). The ESM-1b weights it reads come from fair-esm (`facebookresearch/esm`, MIT), downloaded at setup |
 | SMIPS anchors | T268 | primary (made for fungal NRPS/PKS anchors) | as `docs/third_party_licenses.md` records |
@@ -664,7 +664,8 @@ nothing in the pipeline reads them or downloads anything for them.
 
 The annotator `antismash_harvest` (`src/funsuite_bgc_np/bgc_annotate/antismash_harvest.py`) is the first built annotator
 and a default one (decision 38). It runs no tool: it reads the antiSMASH JSON report BGC Mining wrote,
-`results/<sample>/antismash/<genome>.json` (decision 35: one 13-toggle antiSMASH 8.0.4 run per sample), and turns each
+`results/<sample>/antismash/<genome>.json` (decisions 35 and 43: one antiSMASH 8.0.4 run per sample with the profile `full`,
+13 toggles until T379 and 10 since, without the bacterial-only `--cb-subclusters`, `--rre` and `--tfbs`), and turns each
 module output into evidence rows. `src/funsuite_bgc_np/bgc_annotate/antismash_module_map.yaml` (package data, from the
 pack's `resources/antismash/antismash_module_map.yaml`, checked on 2026-10-20 against two real 13-toggle JSONs and
 against the antiSMASH 8.0.4 source of each module's `to_json`) maps every key the JSON holds; the code reads it through
@@ -693,12 +694,12 @@ predictions) and has one reader per module for the rest.
    | `active_site_finder` (`--asf`) | `antismash_active_site` | E3 | each checked domain with antiSMASH's findings as written (T277 does not repeat them, §4.4) |
    | `terpene` (always) | `antismash_terpene_domain`; `antismash_bgc_prediction` (**BGC**) | E3; E4 | each terpene domain (subtypes, reactions); each predicted product (`terpene:<product>`) |
    | `t2pks` | `antismash_bgc_prediction` (**BGC**) | E4 | each protocluster prediction (snippet) |
-   | `rrefinder` (`--rre`) | `antismash_rre` | E4 | each RRE hit |
+   | `rrefinder` (`--rre`; not in `full` since T379) | `antismash_rre` | E4 | each RRE hit |
    | `lanthipeptides`, `lassopeptides`, `sactipeptides`, `thiopeptides` | `antismash_ripp_precursor` | E4 | each precursor (`<module>:<core>`); CompaRiPPson hits are kept as `antismash_other` |
    | `tfbs_finder` (`--tfbs`) | none: read and not ingested (T370; `antismash_tfbs` is retired) | — | each binding-site hit is counted (`not_ingested` in the summary, with the map's reason) and none is a row (item 2) |
    | `tta` (always) | `antismash_tta` | E5 | each TTA codon, on the CDS that holds it |
    | `cassis` (`--cassis`) | `cassis_motif` (**BGC**) | E4 | each CASSIS prediction of an anchor a consolidated BGC holds: its span, motifs, scores and abundances; the borders are Step 1's |
-   | `clusterblast` (`--cb-knownclusters`, `--cb-general`, `--cb-subclusters`) | `mibig_similarity`; `antismash_clusterblast` (**BGC**) | E4 | every ranked reference of each region: `knownclusterblast:<MIBiG accession>` (the fields of a `MibigHit`), `clusterblast:` / `subclusterblast:<accession>:<cluster>` (scores, the query genes it pairs) |
+   | `clusterblast` (`--cb-knownclusters`, `--cb-general`, `--cb-subclusters`, the last not in `full` since T379) | `mibig_similarity`; `antismash_clusterblast` (**BGC**) | E4 | every ranked reference of each region: `knownclusterblast:<MIBiG accession>` (the fields of a `MibigHit`), `clusterblast:` / `subclusterblast:<accession>:<cluster>` (scores, the query genes it pairs) |
    | `cluster_compare` (`--cc-mibig`) | `mibig_similarity` (**BGC**) | E4 | every scored MIBiG reference of each region and mode (`clustercompare:<mode>:<reference>`) |
    | `sideloader` (`--sideload`, never passed) and any module the map does not know | `antismash_other` | E5 | one row per consolidated BGC of the record, with the JSON path and a snippet of at most 2 KB, and a warning |
 
@@ -722,8 +723,10 @@ predictions) and has one reader per module for the rest.
    region (`modules["antismash.modules.tfbs_finder"].not_ingested`, the reason under `keys.modules`, the module in
    `coverage.modules_not_ingested`, and the run log) and writes no row. Until T370 each hit was an `antismash_tfbs` BGC
    row at E5 (vocabulary 1.1.0 made it BGC scope); that feature type is retired in vocabulary 1.3.0 and kept so a report
-   written before still loads, with its rows. antiSMASH itself still runs `--tfbs` (decision 35): its JSON, HTML and
-   GenBank keep the matches as antiSMASH writes them (card T379 asks whether the profile should stop running it).
+   written before still loads, with its rows. Since T379 (decision 43) the default profile `full` no longer runs
+   `--tfbs` (nor `--rre` or `--cb-subclusters`, also bacterial only: `docs/bgc_mining.md`): a new antiSMASH run has no
+   `tfbs_finder` module, which the summary then lists `absent`, and an output made before keeps its matches in its
+   JSON, HTML and GenBank, which the harvest counts as above (BGC Mining reuses a completed antiSMASH output).
    Measured on NC_007199.1 (T280's tree, every other annotator from the cache, base `5769ba7` against T370): exactly the
    209 `antismash_tfbs` rows go (30, 38, 17, 66, 31 and 27 on BGC_001, 003, 006, 007, 008 and 009, all E5; 50 of them
    matches of Streptomyces coelicolor matrices), the antiSMASH BGC rows fall from 1,070 to 861 and the BGC summaries'

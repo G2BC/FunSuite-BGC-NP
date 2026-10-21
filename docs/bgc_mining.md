@@ -60,24 +60,76 @@ from whole-genome assemblies:
 | **icsbgc** | PyHMMER `PF05141` anchor-gene scan (upstream Fungal_ICSBGCs step 1), then the upstream `cassis.pl` once per anchor with upstream's cut-offs (`--meme 1.0e+005 --fimo 0.00006 --frequency 14 --gap-length 2`, steps 2–3, T36) in `results/<sample>/icsbgc/boundaries/`; the borders are the first row of each `<anchor>_all_predictions.csv`, as upstream's `CassisToClusters.py` reads them (`boundary_method = upstream:cassis@<commit>`). An anchor that is an antiSMASH core gene of the sample's `--cassis` run (antiSMASH's `isocyanide` / `isocyanide-nrp` rules anchor ICS–TauD fusions and ICS–NRPS genes) is not given to `cassis.pl` and takes antiSMASH's CASSIS borders (`boundary_method = upstream:antismash-cassis@<version>`), a recorded deviation from Fungal_ICSBGCs (T260, below). An anchor the sample's standalone CASSIS run already gave to `cassis.pl` with the same cut-offs is not run again: its locus is read from that run's table by the same first-row rule (T321, below). `--skip-cassis`, an anchor absent from the `cassis.pl` annotation, an empty prediction or borders on two contigs leave a single-gene locus with `boundary_method = not_computed` and the reason in `boundary_note`; the former MEME/FIMO re-implementation and synteny heuristic were removed (T19) | PF05141 isocyanide synthase clusters (xanthocillin-type ICS BGCs) |
 | **Starfish** | Upstream starfish toolkit (`egluckthaler::starfish` 1.1.0: the linux-64 package, or on macOS its recipe replayed on the same commit by `workflow/envs/starfish_toolkit_macos.yaml`), **single-genome scope** (T30): FunSuite formats the one genome (genomeID = sample name without non-alphanumerics, `_` separator, `mRNA` GFF3 of the gene models, ID maps in `input/`) and runs `starfish annotate → consolidate → sketch` plus the tutorial's captain-family `hmmsearch` from `results/<sample>/starfish/`, each with `check=True`; because `bin/starfish` drops its subcommands' exit status, every step must also print its `done` line and leave its outputs (the one exception: when MetaEuk predicts no YR-like gene at all, upstream `annotate` dies at its `hmmsearch` on the empty FASTA, which the wrapper records as `candidate_captains: 0` with a `warnings` entry, not as a failure). `funsuite_starfish_run.json` (written last) records `scope: single-genome`, every argv and the tool versions. `insert`/`flank`/`summarize` need other genomes and never run (§4.3). Run for real on Af293 in a linux/amd64 container (fixture `tests/fixtures/starfish/`). The toolkit lives in the helper env `workflow/envs/starfish_toolkit.yaml`, which `FUNSUITE_STARFISH_ENV` names for the CLI, the web runner and the `starfish_mining` rule (T79). The parser (T31) returns one candidate-captain record per `tyr` row of the `sketch` BED; consolidation copies them into the report's `starfish_captains` and gives each BGC its `nearest_captain` (§4.3, T77) | Candidate Starship captains (YR genes), their captain family and `sketch` neighbourhoods; **no element boundaries** |
 
-#### antiSMASH: the `full` profile, all 13 analysis toggles (T258, decision 35)
+#### antiSMASH: the `full` profile, every analysis toggle that serves fungal genomes (T258, decision 35; T379, decision 43)
 
 `funsuite antismash`, `funsuite bgc-mining`, the Snakemake rule `antismash_mining` and a web job run
 antiSMASH 8.0.4 with the annotation profile `full` by default (`TOOL_DEFAULTS["antismash"]`,
 `antismash.annotation_profile`, `--annotation-profile` / `--antismash-annotation-profile`): every
 analysis toggle antiSMASH 8.0.4 has, each one verified against `antismash --help-showall` of the
-locked release, written in the order of decision 35 (`mining.ANTISMASH_ANALYSIS_TOGGLES`,
-`mining.antismash_profile_flags`):
+locked release (T258), but the three whose models or data serve bacterial genomes only
+(`--cb-subclusters`, `--rre`, `--tfbs`: T379, decision 43, which amends decision 35; the user's
+words: "drop --tfbs from full and other options that are only related to bacteria"), written in the
+order of decision 35 (`mining.ANTISMASH_FULL_PROFILE_TOGGLES`, `mining.antismash_profile_flags`;
+`mining.ANTISMASH_ANALYSIS_TOGGLES` keeps all 13 and `mining.ANTISMASH_BACTERIAL_ONLY_TOGGLES` the
+three left out):
 
 ```
---cb-general --cb-subclusters --cb-knownclusters --cc-mibig --asf --clusterhmmer --fullhmmer
---tigrfam --pfam2go --rre --smcog-trees --tfbs --cassis --hmmdetection-strictness relaxed
+--cb-general --cb-knownclusters --cc-mibig --asf --clusterhmmer --fullhmmer --tigrfam --pfam2go
+--smcog-trees --cassis --hmmdetection-strictness relaxed
 --executable-paths meme=<FUNSUITE_MEME_DIR>/meme,fimo=<FUNSUITE_MEME_DIR>/fimo
 ```
 
+**What each toggle runs on (T379).** Read on 2026-10-21 in the antiSMASH 8.0.4 package of
+`funsuite-antismash` (paths relative to its `lib/python3.11/site-packages/antismash/`) and in the
+database tree `funsuite setup` downloads (`<databases>`, `mining.antismash_database_dir()`). "Af293"
+is the two 13-toggle runs of T258 and T260 (`--taxon fungi`, chromosomes 6 and 5, 6 and 9 regions).
+An option is left out only when its models or data serve bacterial genomes only; an option that also
+serves fungal genomes, or whose scope could not be read, stays (no option was unclear).
+
+| Option | What it runs on (source) | Scope | In `full` |
+| --- | --- | --- | --- |
+| `--cb-general` | antiSMASH's ClusterBlast database of predicted regions (`modules/clusterblast/__init__.py:31`; `<databases>/clusterblast/clusters.txt`: 190,990 regions of NCBI genomes, 1,450 of them Aspergillus regions, with Saccharomyces, Schizosaccharomyces and other fungi). On Af293 the top hit of every one of the 15 regions is an Aspergillus genome | fungal too | yes |
+| `--cb-subclusters` | one reference set shipped in the package, `modules/clusterblast/data/sub/clusters.txt` (`modules/clusterblast/sub.py:33`): 126 "subclusters responsible for synthesising precursors" (`__init__.py:37`) of 67 GenBank records. 51 records are MIBiG 4.0 entries by their proteins, all bacterial (Streptomyces, Amycolatopsis, Micromonospora, Actinomadura, Actinoplanes, Nonomuraea, Saccharopolyspora, Actinosynnema, Aeromicrobium, Salinispora, Nostoc, Cylindrospermopsis, Pseudomonas, Bacillus); NCBI names 15 of the other 16 as Streptomyces, Nocardia, Lentzea, Amycolatopsis, Salinispora, Bacillus and Photorhabdus records, and the 16th, GY241466, is the patent sequence of the everninomicin cluster (Micromonospora carbonacea in MIBiG). None is fungal. No subcluster ranked for any Af293 region | bacterial only | **left out** |
+| `--cb-knownclusters` | MIBiG 4.0 (`modules/clusterblast/__init__.py:44`; `<databases>/knownclusterblast/4.0/`), fungal entries included; Af293 regions rank fumiquinazoline (BGC0000355) and pyripyropene (BGC0000129) | fungal too | yes |
+| `--cc-mibig` | MIBiG 4.0 (`modules/cluster_compare/__init__.py:32`; `<databases>/clustercompare/mibig/4.0/data.json`), fungal entries included | fungal too | yes |
+| `--asf` | 9 HMMER2 profiles of type I PKS domains (KS, AT, ACP, DH, ER, KR), the thioesterase and P450 (`modules/active_site_finder/__init__.py:88`, `analysis.py:25`, `data/*.hmm2`): domains fungal PKSs and NRPSs carry; 9 and 11 checked domains on Af293, and Chemical Structure's routing evidence reads them | fungal too | yes |
+| `--clusterhmmer`, `--fullhmmer` | Pfam-A (`detection/cluster_hmmer/__init__.py:27`, `detection/full_hmmer/__init__.py:27`), every domain of life | fungal too | yes |
+| `--tigrfam` | TIGRFAMs (`detection/tigrfam/__init__.py:29`; `<databases>/tigrfam/TIGRFam.hmm`, 4,488 models). A library built for prokaryotic genome annotation, but 43 descriptions name eukaryotic, fungal or yeast families and many models are domain families; 16 hits on each Af293 chromosome (6 amino acid adenylation domains, a thioester reductase domain, an EasF-family methyltransferase, a squalene cyclase ...) | fungal too | yes |
+| `--pfam2go` | the Pfam-to-GO mapping InterPro2GO gives (`modules/pfam2go/__init__.py:21`, `data/pfam2go.txt`), every domain of life | fungal too | yes |
+| `--rre` | RREFinder's precision mode (`modules/rrefinder/__init__.py:49`) with 28 profile HMMs, `data/RREFam.hmm` (`:108`), each the RiPP recognition element of a bacterial RiPP class (lanthipeptide LanB, lasso peptide, sacti-, thio-, cyanobactin, bottromycin, mycofactocin, ranthipeptide, proteusin ...; the module's docstring, `:4-8`: "found in roughly half of all bacterial RiPP classes"). It scans the genes of every RiPP protocluster (`rrefinder.py:159`), the `fungal-RiPP` rule's too (`detection/hmm_detection/cluster_rules/strict.txt:504`), with these bacterial models only. No Af293 region is a RiPP | bacterial only | **left out** |
+| `--smcog-trees` | 301 smCOG reference alignments (`modules/smcog_trees/__init__.py:75`, `data/smcog*_muscle.fasta`, 25,120 sequences), fungal proteins among them (at least 68 of A. fumigatus A1163 and A. nidulans FGSC A4, in 39 alignments: GliA, Fum15, P450s ...); 28 and 25 trees on Af293 | fungal too | yes |
+| `--tfbs` | `modules/tfbs_finder/data/PWMs.json` (`PWM_PATH`, `tfbs_finder.py:32`; `run_on_record` passes no taxon, `__init__.py:125`): 50 position weight matrices with 24 species strings, every one a bacterium's (16 Streptomyces coelicolor, 6 E. coli K-12, then Pseudomonas, Mycobacterium, Caulobacter, Geobacter, Bacillus, Vibrio ...). 209 and 241 matches on Af293, in 0.64 and 0.86 s | bacterial only | **left out** |
+| `--cassis` | promoter motifs around every antiSMASH core gene, MEME and FIMO (`detection/cassis/__init__.py:94`); refused for any taxon but fungi (`:110`) | fungal only | yes |
+
+The profile's other option, `--hmmdetection-strictness relaxed`, sets antiSMASH's detection rules,
+bacterial and fungal ones; with `--taxon fungi` the fungal cutoff and neighbourhood multipliers apply
+(`detection/hmm_detection/__init__.py:90`). It stays.
+
+- **`--taxon fungi` turns no toggle off.** antiSMASH runs a module when its `is_enabled(options)`
+  says so (`main.py:269`), and among the 13 modules only CASSIS reads the taxon, to refuse any other
+  (`detection/cassis/__init__.py:110`); elsewhere the taxon sets the detection multipliers above and
+  refuses a gene finder (`support/genefinding/__init__.py:68`). So no option of the old `full` was a
+  no-op under `--taxon fungi`: both Af293 JSONs hold `antismash.modules.rrefinder`,
+  `antismash.modules.tfbs_finder` and a ClusterBlast `subcluster` result. Two of the three left out
+  found nothing there (`--rre` had no RiPP gene to scan, SubClusterBlast ranked nothing) and the third
+  wrote bacterial regulators' matches.
+- **Setup is unchanged.** The three read data shipped inside the antiSMASH package (`RREFam.hmm`,
+  `data/sub/`, `PWMs.json`), not the database tree, so `funsuite setup` downloaded nothing for them
+  alone: `download-antismash-databases` fetches the same tree, which the remaining toggles read
+  (`mining.REQUIRED_ANTISMASH_DATABASES` is unchanged). Setup's `antismash --check-prereqs` runs with
+  the options of a default run, now without the three; every module but CASSIS checks its
+  prerequisites whatever the toggles, so the check covers what it covered.
+- **Existing outputs are kept; only new samples change.** BGC Mining reuses a completed antiSMASH
+  directory whatever options it ran with (`mining.is_antismash_complete`), and the Snakemake rule's
+  params (`antismash.annotation_profile`) still say `full`, so a sample run before T379 keeps its
+  13-toggle output, and BGC Annotate reads it as before (TFBS hits counted, not ingested, T370). A new
+  sample, or one whose `antismash/` directory is removed, runs the 10 toggles: its JSON has no
+  `rrefinder` or `tfbs_finder` module (the harvest summary lists them `absent`) and no `subcluster`
+  result, its GenBank files no TFBS `misc_feature` and its HTML no TFBS panel.
+
 | Profile | Toggles | MEME needed |
 | --- | --- | --- |
-| `full` (default) | the 13 above | yes: MEME 4.11.2 for `--cassis` |
+| `full` (default) | the 10 above | yes: MEME 4.11.2 for `--cassis` |
 | `comprehensive` | `--clusterhmmer` (`--fullhmmer` in its place with `--fullhmmer`), `--asf`, `--cb-knownclusters`, `--cb-subclusters`, `--cb-general`, `--pfam2go`, `--smcog-trees`, `--tigrfam`, `--cc-mibig` (the default before T258) | no |
 | `standard` | `comprehensive` without `--cb-general` | no |
 | `minimal` | none (`--fullhmmer` with `--fullhmmer`) | no |
@@ -90,7 +142,8 @@ locked release, written in the order of decision 35 (`mining.ANTISMASH_ANALYSIS_
   JSON): the cluster-limited and the whole-genome Pfam scan each write their own results, so a region
   GenBank carries about twice the `PFAM_domain` features. The switches of the older profiles still subtract their toggle from
   `full` (`--no-clusterblast` leaves out `--cb-general`, `--no-smcog-trees` `--smcog-trees`);
-  `--fullhmmer` changes nothing in `full`. `--rre`, `--tfbs` and `--cassis` have no switch.
+  `--fullhmmer` changes nothing in `full`. `--cassis` has no switch. `comprehensive` and `standard`
+  keep `--cb-subclusters` (decision 43 names `full` only).
 - **MEME.** antiSMASH's CASSIS runs the one MEME Suite 4.11.2 (T257, the section below), passed as
   `--executable-paths meme=<bin>/meme,fimo=<bin>/fimo` with the `bin/` of `FUNSUITE_MEME_DIR` (else
   the `meme` / `fimo` on `PATH`; `funsuite bgc-mining --cassis-meme-bin-dir` sets it for the run).
@@ -107,7 +160,7 @@ locked release, written in the order of decision 35 (`mining.ANTISMASH_ANALYSIS_
   gate the `antismash.annotation_profile` of the config, `funsuite setup` (and `--check-only`) and a
   web job the default. `funsuite setup` creates `funsuite-meme` with antiSMASH (`SetupStep.helpers`),
   and its `antismash --check-prereqs` (T137, installation only) runs with the options of a default
-  run (`mining.antismash_check_prereqs_options`): `--taxon fungi`, the 13 toggles, the strictness and
+  run (`mining.antismash_check_prereqs_options`): `--taxon fungi`, the toggles of `full`, the strictness and
   the `--executable-paths` of the MEME Suite, so antiSMASH checks MEME for its CASSIS as well as every
   database. A MEME that FunSuite's own check refuses is left out of that call (`--cassis` dropped):
   the database downloader cannot repair it, and the health check reports it. Measured on this host
@@ -144,7 +197,8 @@ and `bioactivity-properties` on each, the same f-BGM, FunBGCeX and icsbgc output
   finder hits, e.g. "TFBS match to CatR, H2O2-responsive repressor": antiSMASH's TFBS finder ships
   bacterial regulator PWMs), and twice the `PFAM_domain` features (`--fullhmmer`). No RiPP region,
   so `--rre` found nothing to scan. New JSON modules: `antismash.detection.cassis`, `full_hmmer`,
-  `modules.rrefinder`, `modules.tfbs_finder`.
+  `modules.rrefinder`, `modules.tfbs_finder`. (This is T258's 13-toggle `full`; since T379 a new run
+  has neither `--rre` nor `--tfbs`, so neither the TFBS `misc_feature` nor those two modules.)
 - **Cost.** 172 s and 5.3 GB peak (process tree) for `comprehensive`; 4,365 s (73 min) and 5.8 GB
   for `full`, of which CASSIS took 3,989 s for its 10 anchor genes (about 6.6 min each with 4 CPUs,
   MEME under Rosetta 2, part of it beside a second job) and the whole-genome Pfam scan 204 s; the
@@ -1240,7 +1294,8 @@ funsuite bgc-mining data/genomes/GCA_014839625.1 --tools antismash,fbgm,funbgcex
 # Run antiSMASH on its own. This single-tool command runs the tool only: it does not
 # consolidate, and therefore does not run MIBiG BLAST or BiG-SCAPE either. Use
 # `funsuite bgc-mining` or `funsuite consolidate` for the consensus merge. The default profile,
-# `full` (T258), runs the 13 analysis toggles of antiSMASH 8.0.4 with --hmmdetection-strictness
+# `full` (T258, T379), runs 10 of the 13 analysis toggles of antiSMASH 8.0.4 (not the bacterial-only
+# --cb-subclusters, --rre and --tfbs) with --hmmdetection-strictness
 # relaxed and CASSIS on the MEME Suite 4.11.2 of FUNSUITE_MEME_DIR (the run log shows the command).
 funsuite antismash data/genomes/GCA_014839625.1 --output-dir results --cpus 8
 # ... or one of the older profiles, which run no CASSIS and need no MEME

@@ -24,7 +24,8 @@ from typing import Any
 
 TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
     # `funsuite antismash --annotation-profile` (full, comprehensive, standard or minimal; T258,
-    # decision 35): `full` runs antiSMASH 8.0.4's 13 analysis toggles, CASSIS included.
+    # decisions 35 and 43): `full` runs 10 of antiSMASH 8.0.4's 13 analysis toggles, CASSIS included,
+    # all but the bacterial-only --cb-subclusters, --rre and --tfbs (T379).
     "antismash": {"annotation_profile": "full"},
     # f-BGM (`f-bgm.py` at 1d5430b): upstream sets no default for either score option, so
     # FunSuite picks the top-ratio rule; a threshold, when given, takes precedence over it.
