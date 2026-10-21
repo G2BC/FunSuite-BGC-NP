@@ -1567,6 +1567,7 @@ ASSET_ROOTS = [
     ("FUNSUITE_REFHITS_DIR", "refhits_db:refhits_root", "third_party", "refhits"),
     ("FUNSUITE_EGGNOG_DIR", "eggnog:eggnog_root", "third_party", "eggnog"),
     ("FUNSUITE_DBCAN_DIR", "dbcan:dbcan_root", "third_party", "dbcan"),
+    ("FUNSUITE_MEROPS_DIR", "merops_db:merops_root", "third_party", "merops"),
 ]
 
 

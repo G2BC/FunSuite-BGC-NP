@@ -41,6 +41,7 @@ tools:
     - "reference_homology"
     - "eggnog_mapper"
     - "dbcan"
+    - "merops"
     - "localization"
     - "transcription_factors"
     - "catalytic_integrity"

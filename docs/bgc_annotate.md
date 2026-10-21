@@ -51,7 +51,7 @@ the upstream source before it is coded (board protocol, rule 3). **References:**
    - `raw/<annotator>/`: the upstream tool's own output files, kept unchanged for provenance (the files a row was parsed from),
      for an annotator that runs a tool (`raw/interproscan_ingest/<chunk>/`: one InterProScan run and its SMIPS run per chunk,
      T316; `raw/catalytic_integrity/<chunk>/alignments.sto`: HMMER's `hmmalign` alignments of the chunk's domains, T277,
-     §16; `raw/reference_homology/<chunk>/diamond_<db>.tsv`: DIAMOND's tables of the four reference databases, T270, §17; `raw/eggnog_mapper/<chunk>/emapper.emapper.*`: eggNOG-mapper's annotations, seed orthologs, hits and dropped queries, T271, §18; `raw/dbcan/<chunk>/`: run_dbcan's `overview.tsv`, `dbCAN_hmm_results.tsv`, `dbCANsub_hmm_results.tsv` (and its `dbCANsub_hmm_raw.tsv`) and `diamond.out`, T272, §19). An ingest annotator (T267, T269) copies nothing: its tool-run record (§3.4) names the Step 1 files it read.
+     §16; `raw/reference_homology/<chunk>/diamond_<db>.tsv`: DIAMOND's tables of the four reference databases, T270, §17; `raw/eggnog_mapper/<chunk>/emapper.emapper.*`: eggNOG-mapper's annotations, seed orthologs, hits and dropped queries, T271, §18; `raw/dbcan/<chunk>/`: run_dbcan's `overview.tsv`, `dbCAN_hmm_results.tsv`, `dbCANsub_hmm_results.tsv` (and its `dbCANsub_hmm_raw.tsv`) and `diamond.out`, T272, §19; `raw/merops/<chunk>/diamond_merops.tsv`: DIAMOND's table against the MEROPS units, T273, §20). An ingest annotator (T267, T269) copies nothing: its tool-run record (§3.4) names the Step 1 files it read.
    - `interproscan/`: the InterProScan run of the scope's proteins that `interproscan_ingest` assembles from its chunks (decision
      41, T316; §12): InterProScan's own results of the scope's sequence keys (`interproscan.json`, `interproscan.tsv`), the
      proteins sent (`proteins.fasta`) and the record (`<sample>_interproscan_run.json`, data dictionary §0d), rewritten on every
@@ -209,7 +209,7 @@ Gene scope unless marked **BGC**. "Owner" is the only card allowed to emit the t
 | `cog_category` | T271 | orthology_transfer | COG functional category |
 | `ec_number` | T271, T286 | orthology_transfer (T271), ml_prediction (T286) | EC number (supporting evidence only, §5) |
 | `cazy_family`, `cazy_subfamily` | T272 | sequence_model_match | run_dbcan |
-| `peptidase_family` | T273 | sequence_similarity | MEROPS |
+| `peptidase_family` | T273 | sequence_similarity | MEROPS 12.5: DIAMOND's best hit to a peptidase or inhibitor unit (§20) |
 | `transporter_tc` | T274, T285 | sequence_similarity (T274), ml_prediction (T285) | TCDB family/subfamily |
 | `transporter_substrate` | T274, T285 | sequence_similarity (T274), ml_prediction (T285) | substrate transfer |
 | `signal_peptide`, `tm_topology` | T275 | ml_prediction | the InterProScan run's SignalP 6 (fast, eukaryotic; the user's licensed copy, installed by `funsuite setup --licensed-package`, decisions 39 and 40, T293), DeepTMHMM2 (InterProScan 6.0.3.0's own image, decision 40) and Phobius (run only when the user's licensed archive is installed, decision 39). TMbed, InterProScan's other topology predictor, is not run (decision 41, card T329: its output was a near subset of DeepTMHMM2's, §14.8) |
@@ -420,6 +420,8 @@ predictions of one property (a gene role, a product class) are separate votes, n
 | Gene kind, antiSMASH (rule-based, antiSMASH regions only) | CoreFinder gene role (T269) | independent votes (P10, P13); ML ≤ E4 |
 | Product class, consolidation `consensus_class` | CoreFinder product class (T269) | votes recorded; never change the consolidated BGC (BGC-MAC stays in Chemical Classification) |
 | CAZy family, eggNOG-mapper's `CAZy` column (T271: the families eggNOG transfers from the seed ortholog's group) | dbCAN (T272) | dbCAN is the CAZy source: eggNOG-mapper's column is turned into no row (it stays in T271's raw table), so the fact is never counted twice. Measured on NC_007199.1's 177 BGC genes (§19.8): eggNOG-mapper names 7 (gene, family) pairs on 5 genes, 5 of them `cazy_family` rows of `dbcan` (GH3, GH16, GH18, GH55, AA9); its 2 others (CBM1 on the AA9 LPMO AFUA_6G09540, CBM14 on the GH18 chitinase AFUA_6G09780) are families DIAMOND alone (CBM1) or no dbCAN method (CBM14; DIAMOND names CBM18) names, and `dbcan` has 7 families eggNOG names none of (GH75, CBM50, GH128, AA7 twice, GH93, GT32) |
+| Peptidase family, MEROPS (T273: `peptidase_family`, DIAMOND's best hit to a MEROPS unit) | InterProScan's Pfam, PANTHER, CDD and Gene3D peptidase families (T268); eggNOG-mapper's EC 3.4 numbers and GO terms (T271) | independent assignments in different vocabularies (MEROPS family `M19`, Pfam `PF01244`, EC 3.4.13.19): reconciliation (T279) counts agreement as support for one family-level fact, never two, and maps nothing here. Measured on NC_007199.1's 177 BGC genes (§20.8): the 4 MEROPS families with a full-length hit (S10, M03, M20, M19) each have the Pfam peptidase family of the same MEROPS family on the same gene (PF00450, PF01432, PF01546 + PF07687, PF01244), and 3 of them an eggNOG EC 3.4 number; the fifth, S09 on the alpha/beta-hydrolase AFUA_6G09520, has no peptidase domain in any member (its MEROPS hit covers 7.3 % of the protein); InterProScan's only other peptidase-named Pfam match, PF01828 "Peptidase A4 family" (MEROPS G01) at E 0.046 on the ankyrin-repeat protein AFUA_6G09800, has no MEROPS hit even at E 10 |
+| S8 and S9 catalytic triads | T277 `subtilase_triad` (PF00082) and `prolyl_oligopeptidase_triad` (PF00326) | MEROPS gives the family (E3), T277 the catalytic site: a MEROPS family whose domain T277 labels `competent` is E2 (§5), reconciliation's to decide (T279); T273 checks no residue. No BGC protein of NC_007199.1 has PF00082 or PF00326, so the two never met there; on the whole Af293 proteome MEROPS names 5 S08 and 47 S09 proteins (§20.8), one of them the kexin AFUA_4G12970 (KEX2-type, the RiPP maturation peptidase the card names) |
 | A-domain substrate, antiSMASH NRPS predictions (T267) | Step 3's `predictor_calls` (antiSMASH, Stachelhaus-NN, MASPR, PARAS) | Step 2 records antiSMASH's call as E4 evidence and runs no predictor; Step 3's calls stay Step 3's |
 
 ## 8. Tool list
@@ -444,7 +446,7 @@ report). Each annotator is wired on the three paths (CLI, Snakemake adapter +
 | `reference_homology` | T270 | DIAMOND against characterized references: MIBiG 4.0, MITE 1.32, Swiss-Prot Fungi 2026_03 and FunBGCs, one database each, on the BGC proteins; the E1 path (§17; setup tool `refhits`) |
 | `eggnog_mapper` | T271 | orthology, KEGG, COG, GO and EC with the latest eggNOG-mapper and eggNOG database (decision 33): eggNOG-mapper 3.0.0-beta6 with the eggNOG 7 data on the BGC proteins (§18; setup tool `eggnog`) |
 | `dbcan` | T272 | CAZymes with run_dbcan 5.2.9 and its pinned dbCAN databases (`db_v5-2-9_5-5-2026`) on the BGC proteins: a CAZy family when at least two of its three methods (CAZy DIAMOND, dbCAN HMM, dbCAN-sub HMM) name it, the dbCAN-sub subfamilies of such a family with their substrates (§19; setup tool `dbcan`) |
-| `merops` | T273 | peptidases with MEROPS |
+| `merops` | T273 | peptidase families with DIAMOND against the peptidase and inhibitor units of MEROPS 12.5 (`meropsscan.lib`) on the BGC proteins: one family per protein from its best hit, with its clan, catalytic type, inhibitor flag and second-best target (§20; setup tool `merops`) |
 | `tcdb` | T274 | transporters with TCDB |
 | `localization` | T275 | signal peptide and topology from the InterProScan run (SignalP 6 fast, DeepTMHMM2, Phobius), plus PTS1/PTS2 rules, plus DeepLoc 2.1 (Fast) when the user's licensed copy is installed |
 | `transcription_factors` | T276 | TF calls from the PI's domain list |
@@ -500,7 +502,7 @@ also adds the tool to `docs/third_party_licenses.md` and `NOTICE`. Tools already
 | MIBiG, MITE, Swiss-Prot Fungi, FunBGCs | T270 | reference (`taxon_is_fungal` on every row; leakage-free: gold-set accessions and their ≥ 95 % identity neighbours are excluded from the benchmark databases, §17.3) | Swiss-Prot: CC BY 4.0 (verified: the `LICENSE` of the UniProt FTP site); MIBiG: CC BY 4.0 (verified by T264 on 2026-10-20: the metadata of Zenodo record 14835872, MIBiG 4.0.1, and the MIBiG site footer); MITE: CC0 1.0 (verified by T270 on 2026-10-20: Zenodo record 23469341's metadata, the `LICENSE` and README of `mite-standard/mite_data`); FunBGCs: MIT (verified by T270 on 2026-10-20: the `LICENSE` of `ydmatsd/funbgcex`, whose `funbgcex/data/proteins.csv` is the table used, and of the data repository `ydmatsd/funbgcex-data`; the FunBGCs site and its Zenodo deposit state no licence of their own; card T336 asks the user to confirm) |
 | eggNOG-mapper v3 with eggNOG 7 | T271 | primary (eukaryotic orthology; `--tax_scope auto` caps a fungal seed's transfer at Eukaryota, curated-only donors); the pinned tag is `v3.0.0-beta6` (2026-08-13, the newest on 2026-10-20), a beta by name; v2.1.15 is the newest 2.x tag (decision 33's risks apply, §18) | eggNOG-mapper AGPL-3.0 (verified: `LICENSE.txt` of the tag and the GitHub API; its `setup.cfg` says GPLv3 and a string of its `common.py` GPL v2, §18.8); eggNOG 7 data: **no licence stated** anywhere upstream (checked by T271 on 2026-10-20: eggnogdb.org, the data server, the eggNOG 7 paper's data-availability statement; the eggNOG 5 data were CC BY-NC 4.0), downloaded at setup, never redistributed, flagged for the AGPL review (decision 13) |
 | run_dbcan and its databases | T272 | secondary: taxon-agnostic CAZy models (E3, §5); AA1/AA3/AA7 overlap SM oxidoreductases (P8, the `sm_overlap` qualifier). The newest release is v5.2.9 (2026-05-27), with its pinned database release `db_v5-2-9_5-5-2026` (dbCAN HMMdb V14, dbCAN-sub 2025, the CAZy DIAMOND database of 4,098,879 sequences, §19) | run_dbcan GPL-3.0 (verified: `LICENSE` of the tag, GitHub API `gpl-3.0`, its `pyproject.toml` classifier; its Docker image's `about.license` label says MIT, a label, not the licence). The dbCAN databases: **no licence stated** (verified by T272 on 2026-10-21: the dbCAN site's footer "Copyright 2012-now © YIN LAB, UNL. All rights reserved.", the dbCAN3 paper's data availability "All the data are free available online at https://bcb.unl.edu/dbCAN2/", the S3 release, the repository); they are built from CAZy, which states no licence either (cazy.org: "© Copyright 1998-2026" AFMB, CNRS, Aix-Marseille Université, INRAE, and a citation request on its "Citing CAZy" page). Nothing forbids downloading and using them, which run_dbcan's own `database` command exists to do; nothing grants redistribution: downloaded at setup by upstream's command, never redistributed, flagged for decision 13's review; card T338 asks the user to confirm (§19.7) |
-| MEROPS | T273 | secondary (all organisms); active sites belong to T277 | *unverified*, T273 |
+| MEROPS 12.5 (`meropsscan.lib`, `family.sql`) | T273 | secondary (all organisms: the units of the family type examples and holotypes); a family without a verified site is E3, with T277 integrity `competent` E2 (§5); active sites belong to T277 (§20) | GNU Library General Public License, no version stated (verified by T273 on 2026-10-21: the MEROPS *Availability* page, linked as its "Terms of use": "The MEROPS database is is [sic] provided under the terms of the GNU Library General Public License and the complete content of the database is referred to as the 'Library'"; EMBL-EBI's terms of use add no restriction and expect attribution; the files carry no header of their own). It permits downloading, using and redistributing the data under its terms: downloaded at setup, the test fixture holds 37 units and 13 family statements with the notice (§20.7), flagged for decision 13's review |
 | TCDB | T274 | secondary: family and subfamily E3; substrate transfer E4 (pack thresholds: family identity ≥ 0.25 and query coverage ≥ 0.60; subfamily identity ≥ 0.40 and both coverages ≥ 0.70; substrate identity ≥ 0.60 and both coverages ≥ 0.80; calibrated by T282) | the tcdb.org home page puts its website text under CC BY-SA 3.0 Unported; the licence of the downloadable sequences and TC assignments is *unverified*, T274 |
 | PTS1 / PTS2 rules | T275 | `funsuite-heuristic:pts1` / `pts2`, E4. PTS1 = C-terminal `[SAC][KRH][LM]$`; PTS2 = `[RK][LVI].{5}[HQ][LAF]` wholly within the first 30 residues. **Read by T275 (2026-10-20), the patterns are not letter for letter the papers'**: Gould et al. 1989 (J. Cell Biol. 108:1657–1664, PMID 2654139, doi:10.1083/jcb.108.5.1657; the scanned paper, PMC2115556) state the PTS1 consensus Ser/Ala/Cys, Lys/His/Arg, **Leu** (Met was not tested; Ile, Val, Ser, Glu, Lys and Phe at the last position abolished import), so Met is the rule's extension, whose source T275 did not find; Swinkels et al. 1991 (EMBO J. 10:3255–3262, PMID 1680677, doi:10.1002/j.1460-2075.1991.tb04889.x) found the amino-terminal signal of rat thiolase (its full text was not reachable here, only its abstract), the canonical PTS2 consensus (R/K)(L/V/I)X5(H/Q)(L/A) is Glover et al. 1994 (J. Biol. Chem. 269:7558–7563) as Kunze et al. 2011 (J. Biol. Chem. 286:45048–45062, PMID 22057399) cite it, Phe at the last position comes from Petriv et al. 2004's wider consensus (J. Mol. Biol. 341:119–134, PMID 15312767), and the motif `[RK]-[LVI]-x5-[HQ][LAF]` itself is the genome screen of Kechasov et al. 2020 (Front. Cell Dev. Biol. 8:593922, PMID 33330478). Every row says whether its motif is also the classical consensus (`classical_consensus`); card T330 asks whether to keep the two extensions | FunSuite (AGPL-3.0) |
 | PI's TF domain list (Shelest 2017, Front. Genet. 8:53, PMID 28523015, 80 InterPro entries; MycoCosm, 109 Pfam families; 189 accessions: 86 `dbd`, 55 `coregulator`, 48 `conditional`) | T276 | primary for `dbd` (E3); `coregulator` / `conditional` capped (E4, P12); a `bacterial_type` DBD hit inside a BGC is flagged for HGT or contamination review (§15) | project data from the PI (the workbook, kept in `resources/tf/`); Shelest 2017 is CC BY (verified by T276: Europe PMC's licence of PMC5415576 and the article's statement; 79 of the 80 InterPro entries are its Table 1, IPR012340 is not and its source is not verified, `docs/tf_list_validation.md`); the MycoCosm names are Pfam's own descriptions (Pfam CC0); the MycoCosm page itself was not reached (login) |
@@ -1679,3 +1681,118 @@ standalone dbCAN3. It writes evidence, never a role or a level (§3.3); P8 (T279
    downloads page points to them). It is not wired here: a `cupp_group` feature type is a contract change (§3.3 rule 3),
    decision 38's default list names dbCAN, not CUPP, and CUPP's annotation algorithm, library and thresholds need their
    own measurement. Card T339 holds it for the user's decision.
+
+## 20. The MEROPS annotator (`merops`, T273)
+
+The annotator `merops` (`src/funsuite_bgc_np/bgc_annotate/merops.py`) is a default one (decision 38): it names the MEROPS
+peptidase family of every protein of the consolidated BGCs (§1; decision 41's scope) that DIAMOND finds in MEROPS's
+peptidase and inhibitor units. It writes evidence, never a role or a level (§3.3); the active sites of a family are the
+catalytic-integrity annotator's (T277, §16).
+
+1. **The release** (read on 2026-10-21 from the MEROPS site, `https://www.ebi.ac.uk/merops/`, and its download area,
+   `https://ftp.ebi.ac.uk/pub/databases/merops/`). The site names **Release 12.5** (8 September 2023: "This release is a
+   data update ... Because of computing issues at EBI, at present the sequence, code and family tables have not yet been
+   updated"); nothing newer exists. No file states a release, so it is recorded as `pinned` (§3.4). `current_release/`
+   holds two scan libraries: `merops_scan.lib` (2019-05-17, 5,009 units), the file the download page still links under
+   "MEROPS Scan Sequences" (the site's copy of that page names Release 12.4, the download area's 12.1), and
+   `meropsscan.lib` (2023-01-19, 5,098 units: 101 new, among them eight of family C111, 12 dropped and 192 headers
+   changed, e.g. "CG10872 protein" became "CG10872 g.p."). The newer one is pinned (decision 37: the newest release when
+   a card runs): 5,096 of its units are in `current_release/pepunit.lib`
+   (2023-02-22, the 1,227,939 units of every MEROPS sequence) with the same sequence, the 101 new ones among them; of
+   `merops_scan.lib`'s, 4,993. A scan library holds "the peptidase units for all the family type examples and
+   peptidase/inhibitor holotypes" (the download page), the library MEROPS's own batch BLAST searched, which reported a match
+   at "an E value of e-04 or less".
+2. **The files and the build** (setup tool `merops`, `merops_db.bootstrap_merops`, `FUNSUITE_MEROPS_DIR`, default
+   `third_party/merops`; DIAMOND from `funsuite-mibig-blast`, as `reference_homology`'s):
+
+   | File (`current_release/`) | Bytes | sha256 (first 12) | What |
+   |---|---|---|---|
+   | `meropsscan.lib` | 1,996,257 | `300ef75b1732` | the 5,098 peptidase and inhibitor units (FASTA; Windows-1252, CRLF) |
+   | `database_files/family.sql` | 108,782 | `5283ba2a6cf0` | MEROPS's `family` table (2022-01-12): 594 `INSERT` statements that name their columns (`family, name, clan, subclan, audit_to, published, for_internet, type`), 593 families (`DEL`, the placeholder of deleted families, twice) |
+
+   A header reads `>MER0001944 - carboxypeptidase O (Aspergillus saitoi) [S10.014]#S10#{peptidase unit: 68-512}~source
+   PEPS_ASPSA~`: MERNUM, name, organism (the last parenthesized group; empty for a virus polyprotein's `togavirin ()`),
+   the MEROPS identifier (the last bracketed word before `#`: a name may hold brackets of its own, `ubiquitin-specific
+   peptidase 43 [misleading]`), the subfamily (`S01A`; the family itself when it has none), the peptidase or inhibitor
+   unit's ranges on the source protein (1-based inclusive; `298-652, 690--727, 765-863` and, with Windows-1252's en dash,
+   `34–247` occur once each) and the source accession. A family is a letter and two or three digits (`S10`, `C111`, `I100`),
+   or an unsequenced peptidase's code (`S9G`: the catalytic type, 9 and the kind of activity, MEROPS glossary). A header in
+   another layout fails the build; the pinned library has none. Each unit is joined to its family's row (clan, subclan,
+   name, kind); every family of the library has one but `S9G` (`family_in_table` false, clan `null`). The catalytic type is
+   the family's first letter as the MEROPS glossary names it ("Catalytic type", "Clan"): A aspartic, C cysteine, G
+   glutamic, M metallo, N asparagine, P mixed, S serine, T threonine, U unknown; an `I` family is a family of peptidase
+   inhibitors, with no catalytic type. The build writes `merops.faa` (the units named by MERNUM, normalized as §1.5),
+   `merops.refs.tsv` (`<MERNUM>\t<json>`, the keys of `merops_db.METADATA_KEYS`) and `merops.dmnd` (`diamond makedb`), then
+   `manifest.json` (the builder version, DIAMOND's version, the pins, parse counts, the units per catalytic type, the
+   sha256 of the FASTA and the metadata, every file's size); everything lands only once all of it is built, and the
+   downloads are deleted. The pre-flight (`merops`, the annotator's `required_tools`) verifies DIAMOND and that the manifest
+   names this builder, this release and these pins and that every file has the recorded size; nothing runs. `current_release`
+   is a moving directory: when MEROPS publishes another release the pins stop matching, setup fails saying so, and the
+   upgrade is a card.
+3. **The search** (`TOOL_DEFAULTS["merops"]`, a `FIXED_SECTIONS` constant): the card's `diamond blastp --sensitive --evalue
+   1e-5 --max-target-seqs 5 --max-hsps 1 --outfmt 6 qseqid sseqid pident length qlen slen qstart qend sstart send evalue
+   bitscore qcovhsp scovhsp --threads <CPUs>` on chunks of 500 proteins named by sequence key, each chunk with every CPU,
+   under the step's time limit; DIAMOND's table is kept in `raw/merops/<chunk>/diamond_merops.tsv`. No coverage filter: a
+   peptidase unit is a part of its protein (the query's coverage says little), and the unit's own coverage is recorded
+   (`t_coverage`).
+4. **Rows** (`peptidase_family`, `sequence_similarity`, `tool` `DIAMOND`, `method` `upstream:diamond@<version>`, `db_name`
+   `MEROPS`, `db_version` `12.5`, level hint **E3**, §5: a MEROPS family without a verified catalytic site). One row per
+   protein with a hit, from its **best hit** (highest bit score, then lowest E-value, then MERNUM): `feature_id` the MEROPS
+   family (`S09`), `feature_label` the family and its name when the family table gives one (`S09 prolyl oligopeptidase`),
+   `q_start`/`q_end`, `score` the bit score, `evalue`, `identity`, `q_coverage` and `t_coverage` (DIAMOND's `qcovhsp` and
+   `scovhsp`/100). Qualifiers: `database`, `release`, the unit hit's metadata (`mernum`, `merops_id`, `name`, `organism`,
+   `family`, `subfamily`, `family_name`, `family_kind`, `family_in_table`, `clan`, `subclan`, `catalytic_type`,
+   `inhibitor`, `unit_kind`, `unit_text`, `unit_ranges`, `source_accession`, `length`), `catalytic_type_rule`, `rank`,
+   `best_hit_rule`, `s_start`, `s_end`, `q_length`, `s_length`, `alignment_length`, `targets` (DIAMOND's targets, at most
+   five), `families_hit` and `other_family_hit` (every family among them), `second_best` (the next target: its MERNUM,
+   MEROPS identifier, name, organism, family, clan, catalytic type, inhibitor flag, bit score, E-value, identity, positions,
+   unit coverage and `same_family`; `null` with one target) and `level_rule`. A protein without a hit gets no row (§3.3
+   rule 4).
+5. **Coverage and wiring.** `metadata.annotator_summaries.merops`: the genes in scope and with a row, the genes per family,
+   clan and catalytic type (an inhibitor unit counted as `inhibitor`), the genes with an inhibitor unit, the genes whose
+   targets name another family, the level hint, the rows, and `diamond` (version, options, release, proteins searched now
+   and from the cache, hits now, wall time). One tool run, `DIAMOND`, with the database `MEROPS` (release `12.5`, `pinned`,
+   the sha256 of the pinned `meropsscan.lib`). The cache key holds DIAMOND's version, the options, the release, the sha256
+   of the library, of the FASTA and of the metadata built, the builder version and this module's rows version; a re-run
+   with nothing changed runs no DIAMOND and writes the same bytes. No BGC Mining tool and no other annotator's run is read,
+   so every Snakemake run, CLI run and web job has it; `merops` is pre-flighted before BGC Mining in a web job, whose
+   `metadata.parameters.bgc_annotate.merops` records the release, the library and its sha256 and the options. The
+   standalone `funsuite merops` (Snakemake adapter `merops`, `timeouts.merops`) searches a sample's BGC proteins, writing
+   `<sample>/merops/` (`merops.tsv`: one line per protein with a family, its locus tags and BGCs, family, subfamily, clan,
+   catalytic type, inhibitor flag, the unit hit, identity, coverages, E-value, bit score, positions, the second-best
+   target and the families hit; `merops.json`; DIAMOND's table in `raw/`), or the proteins of `--fasta` into `--output`.
+6. **Not done.** MEROPS's active-site residues (`msd_actsite.txt`, the batch BLAST's "active site residues") are not read:
+   catalytic sites are T277's, on its cited rules. The annotator has no benchmark copy (§5 rule 5): none of the gold set's
+   167 leakage proteins is a unit of the library, by accession or by sequence key (checked 2026-10-21); the ≥ 95 % neighbour
+   search was not run, T282 decides whether it needs one.
+7. **Licence.** "The MEROPS database is is [sic] provided under the terms of the GNU Library General Public License and the complete
+   content of the database is referred to as the 'Library'" (the site's *Availability* page, linked as its "Terms of use";
+   no version is stated, the link goes to `https://www.gnu.org/copyleft/lgpl.html`). EMBL-EBI's terms of use place "no
+   additional restrictions on the use or redistribution of the data available via its Data Resources and Tools other than
+   those provided by the original data owners" and expect attribution; the files carry no header of their own. The licence
+   permits downloading, using and redistributing the data under its terms, so setup downloads them, and the test fixture
+   (`tests/fixtures/annotation/merops/`) holds 37 units of the library and 13 statements of the family table, unchanged but
+   for their line ends, with the notice in its README and `NOTICE` and the licence's text (`COPYING.LIB`: version 2, whose
+   title the page names; the link serves LGPL-3.0 today). A copyleft licence for data is flagged for decision 13's
+   review. Cite Rawlings et al. 2018 (Nucleic Acids Res. 46:D624, doi:10.1093/nar/gkx1134), the reference the MEROPS home
+   page gives.
+8. **Measured** (2026-10-21, this host: Apple M5, 10 CPUs, DIAMOND 2.2.8). *Setup*: the two files (2.1 MB) downloaded and
+   built in 1.6 s at 0.1 GB; 5,098 units of 365 families, 683 inhibitor units, 5.0 MB installed. *Run*, on Af293 chromosome
+   6 (`NC_007199.1`, T272's tree, 9 BGCs, 177 proteins, one chunk): 1.0 s for `funsuite bgc-annotate --annotators merops`
+   (DIAMOND alone on the chromosome's 1,248 proteins 0.27 s, 79 MB), with the network and writes into the database denied
+   (`sandbox-exec`); 24 hits on 5 genes, **5 rows on 5 genes**: M19 (clan MJ, metallo) on AFUA_6G09650, the gliotoxin
+   cluster's dipeptidase GliJ, at 97.4 % identity to MEROPS's own GliJ (M19.013), the full unit; S10 (SC, serine) on
+   AFUA_6G00310, carboxypeptidase O of *A. saitoi* (S10.014) at 79.6 %; M03 (MA, metallo) on AFUA_6G08640, the
+   mitochondrial intermediate peptidase of *S. cerevisiae* (M03.006) at 39.1 %; M20 (MH, metallo) on AFUA_6G09600 at
+   36.0 % (carboxypeptidase Ss1, M20.008); and S09 (SC, serine) on the alpha/beta-hydrolase AFUA_6G09520 at E 3.39e-8,
+   covering 7.3 % of the protein and 22.9 % of the unit, a weak partial match in the fold clan SC shares with the
+   alpha/beta-hydrolases (no InterProScan member calls a peptidase domain there; T277 says `truncated_model` for its
+   PF07859 domain): card T340 asks whether such a row needs a coverage floor. Every second-best target was of the same
+   family. No inhibitor unit and no S8 among the BGC genes. The ten default annotators (the others from their caches)
+   took 6.7 s and left the other eleven evidence tables and the two TF tables byte-identical to T272's. *Determinism*:
+   the evidence table and DIAMOND's table were byte-identical at 10, 2 and 1 CPUs, and `funsuite merops` gave the same
+   table; a cached re-run took 0.5 s and wrote the same bytes. *The whole Af293 proteome* (9,823 proteins, `funsuite merops
+   --fasta`): 302 proteins with a family in 1.1 s at 10 CPUs (identical at 2 CPUs), 70 families of 34 clans: serine 119,
+   metallo 84, cysteine 60, threonine 19, aspartic 9, glutamic 3, mixed 1, and 7 inhibitor units (among them the
+   *Aspergillus* elastase inhibitor AFUA_3G14940, I78, at 100 %); S08 5 (the kexin AFUA_4G12970 among them, KEX2-type,
+   S08.070 at 56.6 %), S09 47, S10 11; 33 rows cover less than half of their unit.
