@@ -381,7 +381,14 @@ def create_records_from_fasta_gff(
     gff_path: Path,
     sample_name: str | None = None,
 ) -> dict[str, SeqRecord]:
-    """Synthesize complete GenBank SeqRecords from FASTA sequences and GFF3 annotations."""
+    """Synthesize GenBank SeqRecords from FASTA sequences and the gene models of a GFF3 annotation.
+
+    Each CDS (its segments joined in transcript order, the attributes of its mRNA and gene merged in) becomes a
+    ``CDS`` feature carrying its identity only (decision 34, T309): ``/locus_tag``, the ``Name`` as ``/gene``, the
+    ``product``, ``/codon_start`` from the GFF3 phase, the derived ``/translation`` and the other
+    :data:`IDENTITY_QUALIFIERS` the GFF3 gives; a ``gene`` feature spans it. The GFF3's functional attributes are
+    not copied.
+    """
     records: dict[str, SeqRecord] = {}
 
     for rec in SeqIO.parse(str(fasta_path), "fasta"):
@@ -497,23 +504,16 @@ def create_records_from_fasta_gff(
             qualifiers["gene"] = merged_attrs["Name"]
         if "product" in merged_attrs:
             qualifiers["product"] = merged_attrs["product"]
-        if "EC_number" in merged_attrs:
-            qualifiers["EC_number"] = merged_attrs["EC_number"]
-        if "Dbxref" in merged_attrs:
-            qualifiers["db_xref"] = merged_attrs["Dbxref"]
-        elif "db_xref" in merged_attrs:
-            qualifiers["db_xref"] = merged_attrs["db_xref"]
-        if "Ontology_term" in merged_attrs:
-            qualifiers.setdefault("Ontology_term", []).extend(merged_attrs["Ontology_term"])
-            qualifiers.setdefault("db_xref", []).extend(merged_attrs["Ontology_term"])
-        if "note" in merged_attrs:
-            qualifiers["note"] = merged_attrs["note"]
         # GFF3 phase of the first coding segment in transcript order -> INSDC /codon_start
         qualifiers["codon_start"] = [str(first_phase + 1)]
 
-        # Preserve all other direct and merged GFF3 attributes (KEGG, EggNog, busco, secreted, transmembrane, etc.)
+        # The other attributes of the gene model's identity (ID, Parent, Name, protein_id, transcript_id, a GFF3
+        # description ...: IDENTITY_QUALIFIERS). The functional attributes an annotator wrote (Dbxref, Ontology_term,
+        # EC_number, note, KEGG, EggNog, busco, secreted, transmembrane ...) are not copied (decision 34, T309): the
+        # records feed consolidation, the MIBiG search, BiG-SCAPE, CASSIS, SMIPS and starfish, which read identity,
+        # coordinates and the protein only.
         for k, v in merged_attrs.items():
-            if k not in qualifiers:
+            if k in IDENTITY_QUALIFIERS and k not in qualifiers:
                 qualifiers[k] = list(v)
 
         cds_feat = SeqFeature(location, type="CDS", qualifiers=qualifiers)

@@ -143,7 +143,8 @@ def test_setup_verifies_deeppk_offline_and_never_contacts_the_service() -> None:
 
 
 def test_a_selection_pulls_in_what_it_requires_but_not_what_it_only_follows() -> None:
-    assert [s.tool for s in setup_plan(["icsbgc"])] == ["cassis", "icsbgc"]
+    # icsbgc runs cassis.pl and flags flanking genes from the antiSMASH databases' Pfam-A.hmm (T309).
+    assert [s.tool for s in setup_plan(["icsbgc"])] == ["antismash", "cassis", "icsbgc"]
     assert [s.tool for s in setup_plan(["bigscape"])] == ["antismash", "bigscape"]
     assert [s.tool for s in setup_plan(["maspr"])] == ["maspr"]  # `after` only orders
     assert [s.tool for s in setup_plan(["maspr", "bgc_mac_map"])] == ["bgc_mac_map", "maspr"]
@@ -368,9 +369,10 @@ def test_install_runs_envs_then_assets_then_rule_envs_then_verification(phases) 
 def test_a_subset_creates_only_its_envs_and_rule_envs(phases) -> None:
     calls, _ = phases
     assert setup_all_tools(tools=["icsbgc"]).ok
-    assert [t for k, t in calls if k == "env"] == ["meme", "cassis", "icsbgc"]
-    assert [t for k, t in calls if k == "install"] == ["cassis", "icsbgc"]
-    assert [t for k, t in calls if k == "rule_env"] == ["cassis.yaml", "icsbgc.yaml"]
+    # icsbgc requires cassis (cassis.pl) and antismash (the Pfam-A.hmm of its databases, T309); nothing else.
+    assert [t for k, t in calls if k == "env"] == ["meme", "antismash", "cassis", "icsbgc"]
+    assert [t for k, t in calls if k == "install"] == ["antismash", "cassis", "icsbgc"]
+    assert [t for k, t in calls if k == "rule_env"] == ["antismash.yaml", "cassis.yaml", "icsbgc.yaml"]
 
 
 def test_npclassifier_creates_its_helper_env_and_stores_its_variable(phases) -> None:
@@ -804,7 +806,7 @@ def test_ensure_tool_ready_with_auto_download_installs_requirements_first() -> N
         patch("funsuite_bgc_np.setup_tools.bootstrap_tool") as boot,
     ):
         ensure_tool_ready("icsbgc", auto_download=True)
-    assert [c.args[0] for c in boot.call_args_list] == ["cassis", "icsbgc"]
+    assert [c.args[0] for c in boot.call_args_list] == ["antismash", "cassis", "icsbgc"]
 
 
 # ---------------------------------------------------------------------------

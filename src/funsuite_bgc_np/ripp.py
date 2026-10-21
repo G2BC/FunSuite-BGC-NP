@@ -3,8 +3,9 @@
 Three components:
 
 1. :class:`FungalRippPrecursorHunter` — a **FunSuite heuristic, not a published
-   tool**. It scans regional GenBank annotation text for hallmark RiPP tailoring
-   enzyme keywords and Pfam accessions, then applies hand-written regular
+   tool**. It scans antiSMASH's own annotation of a region's genes for hallmark RiPP
+   tailoring enzyme keywords and Pfam accessions (:data:`ANTISMASH_ANNOTATION_QUALIFIERS`;
+   never a note the input file carried, decision 34, T309), then applies hand-written regular
    expressions to guess where a precursor peptide is cleaved. Nothing here is
    benchmarked against a curated precursor set, and no upstream predictor is
    consulted, so every family and boundary it emits is a *hypothesis*: the fields
@@ -102,8 +103,8 @@ def read_genbank_records(gbk_path: Path | str) -> list[SeqRecord]:
 #   PF13575 DUF4135        — lanthipeptide synthetase domain, found with PF05147 (LanM)
 #   PF05402 PqqD           — the PqqD-like fold of the RiPP Recognition Element (RRE)
 #   PF04055 Radical_SAM    — radical SAM superfamily
-# Matching a signature only says the keyword is present in the annotation text; it
-# is not an HMM hit and carries no e-value.
+# Matching a signature only says the keyword is present in the annotation text antiSMASH
+# wrote (ANTISMASH_ANNOTATION_QUALIFIERS); the hunter itself runs no HMM and records no e-value.
 RIPP_ENZYME_PATTERNS = {
     "POPB": re.compile(r"\b(pop[b]?|peptidase[_ ]s9|prolyl[_ ]oligopeptidase|prolyl[_ ]endopeptidase|macrocyclase|pf00326)\b", re.I),
     "DUF3328": re.compile(r"\b(duf3328|ustya|ustyb|ustq|pf11807|dikaritin)\b", re.I),
@@ -113,6 +114,41 @@ RIPP_ENZYME_PATTERNS = {
     "METHYLTRANSFERASE": re.compile(r"\b(opha|borosin|methyltransferase|sam_mt)\b", re.I),
     "RADICAL_SAM": re.compile(r"\b(radical[_ ]sam|spasm|twitch|pf04055)\b", re.I),
 }
+
+#: What the machinery scan reads (T309, decisions 34 and 38): antiSMASH's own annotation of the region's genes, by
+#: feature type. On a ``CDS``: the rule-based class of the gene (``/gene_kind``), the detection-rule HMM hits
+#: (``/sec_met_domain``) and antiSMASH's function calls, rule-based and smCOG (``/gene_functions``). On an
+#: ``aSDomain`` (NRPS/PKS domains, TIGRFAM hits, RREFinder's RREs) and a ``PFAM_domain`` (``--clusterhmmer`` /
+#: ``--fullhmmer`` Pfam hits, the accession in ``/db_xref``) feature: the domain name, its description and its
+#: accession. A domain feature counts only when antiSMASH wrote it (``/tool="antismash"``).
+#:
+#: Not read: every qualifier antiSMASH copies from the input file into its region files (``/note``, ``/db_xref`` and
+#: ``/EC_number`` of a ``CDS`` or ``gene``, INSDC's ``/function``, ``/inference``), because an input file gives
+#: identity only (decision 34): the same region used to gain or lose machinery with whoever had annotated the
+#: genome. Not read either: the ``/product`` and ``/gene`` labels, identity labels that are never evidence
+#: (decision 38), and the ``misc_feature`` features (antiSMASH's ``--tfbs`` binding sites of bacterial regulators,
+#: or the input's own).
+ANTISMASH_ANNOTATION_QUALIFIERS: dict[str, tuple[str, ...]] = {
+    "CDS": ("gene_kind", "sec_met_domain", "gene_functions"),
+    "aSDomain": ("aSDomain", "description", "identifier"),
+    "PFAM_domain": ("aSDomain", "description", "db_xref"),
+}
+
+#: The feature types of :data:`ANTISMASH_ANNOTATION_QUALIFIERS` that antiSMASH creates itself, read only with its
+#: ``/tool="antismash"`` (a ``CDS`` is the input's gene model; its three qualifiers above are antiSMASH's own).
+_ANTISMASH_DOMAIN_FEATURES = frozenset({"aSDomain", "PFAM_domain"})
+
+
+def _antismash_annotation_text(feat: Any) -> str:
+    """The text of ``feat`` the machinery scan reads (:data:`ANTISMASH_ANNOTATION_QUALIFIERS`), ``""`` for none."""
+    qualifiers = ANTISMASH_ANNOTATION_QUALIFIERS.get(feat.type)
+    if not qualifiers:
+        return ""
+    if feat.type in _ANTISMASH_DOMAIN_FEATURES and "antismash" not in {
+        str(tool).strip().lower() for tool in feat.qualifiers.get("tool", [])
+    }:
+        return ""
+    return " ".join(str(value) for q in qualifiers for value in feat.qualifiers.get(q, []))
 
 
 class FungalRippPrecursorHunter:
@@ -124,7 +160,10 @@ class FungalRippPrecursorHunter:
 
     @classmethod
     def detect_machinery(cls, gbk_path: Path | str) -> list[str]:
-        """Report which tailoring-enzyme keywords occur in a GenBank file's annotation text.
+        """Report which tailoring-enzyme keywords occur in antiSMASH's annotation of a region file's genes.
+
+        Only :data:`ANTISMASH_ANNOTATION_QUALIFIERS` are read (T309): a note, a cross-reference or a label the
+        input file carried never makes a machinery call.
 
         Raises:
             RippInputError: the file cannot be read (:func:`read_genbank_records`).
@@ -136,14 +175,9 @@ class FungalRippPrecursorHunter:
         detected = set()
         for record in records:
             for feat in record.features:
-                if feat.type not in {"CDS", "gene", "misc_feature"}:
+                joined = _antismash_annotation_text(feat)
+                if not joined:
                     continue
-                text_blocks = []
-                for q in ("product", "gene_kind", "note", "function", "gene", "sec_met_domain", "db_xref"):
-                    vals = feat.qualifiers.get(q, [])
-                    text_blocks.extend(str(v) for v in vals)
-                joined = " ".join(text_blocks)
-
                 for enzyme_name, pattern in RIPP_ENZYME_PATTERNS.items():
                     if pattern.search(joined):
                         detected.add(enzyme_name)

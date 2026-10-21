@@ -1832,7 +1832,7 @@ class TestFastaGffSynthesis:
         gff_content = (
             "##gff-version 3\n"
             "scaffold_01\ttest\tgene\t1\t60\t.\t+\t.\tID=gene01;Name=synthA\n"
-            "scaffold_01\ttest\tmRNA\t1\t60\t.\t+\t.\tID=rna01;Parent=gene01;product=test enzyme;EC_number=1.2.3.4;Dbxref=InterPro:IPR00001,PFAM:PF00001;Ontology_term=GO:0008150;note=BUSCO:EOG092R0001\n"
+            "scaffold_01\ttest\tmRNA\t1\t60\t.\t+\t.\tID=rna01;Parent=gene01;product=test enzyme;EC_number=1.2.3.4;Dbxref=InterPro:IPR00001,PFAM:PF00001;Ontology_term=GO:0008150;note=BUSCO:EOG092R0001;KEGG=K06963;EggNog=S8B5R0;gene_kind=biosynthetic;protein_id=prot01\n"
             "scaffold_01\ttest\tCDS\t1\t60\t.\t+\t0\tID=cds01;Parent=rna01\n"
         )
         gff_file.write_text(gff_content, encoding="utf-8")
@@ -1847,11 +1847,14 @@ class TestFastaGffSynthesis:
         cds = cds_feats[0]
         assert "translation" in cds.qualifiers
         assert cds.qualifiers["product"] == ["test enzyme"]
-        assert cds.qualifiers["EC_number"] == ["1.2.3.4"]
-        assert "IPR00001" in str(cds.qualifiers.get("db_xref", []))
-        assert "PF00001" in str(cds.qualifiers.get("db_xref", []))
+        assert cds.qualifiers["gene"] == ["synthA"]
+        assert cds.qualifiers["protein_id"] == ["prot01"]
         assert cds.qualifiers["codon_start"] == ["1"]
         assert cds.qualifiers["translation"] == [str(Seq(seq).translate()).rstrip("*")]
+        # Identity only (decision 34, T309): the GFF3's functional attributes reach no tool through the synthesis.
+        assert sorted(cds.qualifiers) == [
+            "ID", "Name", "Parent", "codon_start", "gene", "locus_tag", "product", "protein_id", "translation"
+        ]
 
     @staticmethod
     def _synthesize(tmp_path, seq: str, gff_body: str):

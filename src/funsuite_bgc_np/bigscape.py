@@ -563,9 +563,13 @@ def stage_predicted_bgcs(
     - Keeps the exon structure of a slice of the assembly: Biopython record slicing re-bases
       every location (``CompoundLocation`` parts included) and keeps only the CDS lying wholly
       inside the candidate; a CDS crossing its boundary is left out, not clipped.
-    - Keeps ``/gene_kind`` only where the source annotation declares it. BiG-SCAPE treats
-      ``gene_kind="biosynthetic"`` as a core gene (``CDS.is_core``), so FunSuite never
-      adds it: a record without it is compared on its full length, as upstream does.
+    - Marks core genes only where a tool's own record does. BiG-SCAPE treats ``gene_kind="biosynthetic"``
+      as a core gene (``CDS.is_core``; on a record without antiSMASH's structured comment, which it reads
+      as antiSMASH 4, also ``/sec_met="Kind: biosynthetic"``): antiSMASH's region GenBank keeps the
+      ``/gene_kind`` antiSMASH wrote, and a slice of the assembly keeps only the identity of each input
+      gene model (``consolidation.genome_io.keep_identity_qualifiers``, decision 34, T309), so an input
+      ``/gene_kind``, ``/sec_met`` or any other functional note of the input never marks a core gene.
+      FunSuite adds none either: a slice is compared on its full length, as upstream does.
     - Carries the source record's date, or none (Biopython's placeholder) for a slice of
       an undated assembly record.
 
@@ -573,6 +577,9 @@ def stage_predicted_bgcs(
     an earlier staging are removed first. The CDS left out are listed per record in the
     returned :class:`StagingResult`.
     """
+    # Imported here: consolidation.etl imports this module at import time.
+    from .consolidation.genome_io import keep_identity_qualifiers
+
     staging_dir.mkdir(parents=True, exist_ok=True)
     for stale in staging_dir.glob("*.gbk"):
         stale.unlink()
@@ -680,7 +687,10 @@ def stage_predicted_bgcs(
             for feat in window.features:
                 if feat.type != "CDS":
                     continue
-                # _shift copied the qualifier dict: these assignments leave the parent unchanged.
+                # _shift copied the qualifier dict: these assignments leave the parent unchanged. The input gives the
+                # gene model its identity only (decision 34, T309): an input /gene_kind or /sec_met would make
+                # BiG-SCAPE read the gene as a core gene, so every functional qualifier of the input is dropped.
+                keep_identity_qualifiers(feat)
                 lt = feat.qualifiers.get("locus_tag", [None])[0] or f"{file_stem}_cds_{int(feat.location.start)}"
                 feat.qualifiers["locus_tag"] = [lt]
                 reason = _stage_cds(feat, sub_seq)

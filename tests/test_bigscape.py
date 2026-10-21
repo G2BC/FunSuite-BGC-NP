@@ -155,22 +155,47 @@ class TestStaging:
         staged = stage_predicted_bgcs([_raw("fbgm", "bgc_01")], {"scaffold_1": rec}, tmp_path / "staged").files
         assert "01-JAN-2026" not in staged[0].read_text()
 
-    def test_stage_keeps_declared_gene_kind_only(self, tmp_path: Path):
-        rec = SeqRecord(Seq(CODING + CODING), id="scaffold_1", annotations={"molecule_type": "DNA"})
-        rec.features = [
+    def test_stage_keeps_the_tools_gene_kind_and_drops_the_inputs(self, tmp_path: Path):
+        """T309, decision 34: antiSMASH's region GenBank keeps the /gene_kind antiSMASH wrote; a slice of the
+        assembly keeps the identity of each input gene model only, so an input /gene_kind (an antiSMASH GenBank
+        given as the assembly) or an antiSMASH 4 /sec_met never makes BiG-SCAPE read a core gene."""
+        region = SeqRecord(Seq(CODING + CODING), id="scaffold_1", annotations={"molecule_type": "DNA"})
+        region.features = [
             SeqFeature(FeatureLocation(0, 45, strand=1), type="CDS", qualifiers={"locus_tag": ["CORE"], "gene_kind": ["biosynthetic"]}),
             SeqFeature(FeatureLocation(45, 90, strand=1), type="CDS", qualifiers={"locus_tag": ["OTHER"]}),
         ]
         region_gbk = tmp_path / "region.gbk"
-        SeqIO.write(rec, str(region_gbk), "genbank")
+        SeqIO.write(region, str(region_gbk), "genbank")
+        assembly = SeqRecord(Seq(CODING + CODING), id="scaffold_1", annotations={"molecule_type": "DNA"})
+        assembly.features = [
+            SeqFeature(
+                FeatureLocation(0, 45, strand=1),
+                type="CDS",
+                qualifiers={
+                    "locus_tag": ["CORE"],
+                    "gene": ["coreA"],
+                    "product": ["polyketide synthase"],
+                    "gene_kind": ["biosynthetic"],
+                    "sec_met": ["Kind: biosynthetic"],
+                    "note": ["EggNog:ENOG41"],
+                    "db_xref": ["PFAM:PF00109"],
+                    "EC_number": ["2.3.1.94"],
+                },
+            ),
+            SeqFeature(FeatureLocation(45, 90, strand=1), type="CDS", qualifiers={"locus_tag": ["OTHER"], "sec_met": ["Kind: biosynthetic"]}),
+        ]
         raw_from_file = _raw("antiSMASH_8", "region001", end=90, gbk_path=region_gbk)
         raw_slice = _raw("fbgm", "bgc_01", end=90)
 
-        staged = stage_predicted_bgcs([raw_from_file, raw_slice], {"scaffold_1": rec}, tmp_path / "staged").files
-        for path in staged:
-            cds = {f.qualifiers["locus_tag"][0]: f for f in SeqIO.read(str(path), "genbank").features if f.type == "CDS"}
-            assert cds["CORE"].qualifiers["gene_kind"] == ["biosynthetic"], path.name
-            assert "gene_kind" not in cds["OTHER"].qualifiers, path.name
+        own, sliced = stage_predicted_bgcs([raw_from_file, raw_slice], {"scaffold_1": assembly}, tmp_path / "staged").files
+        cds = {f.qualifiers["locus_tag"][0]: f for f in SeqIO.read(str(own), "genbank").features if f.type == "CDS"}
+        assert cds["CORE"].qualifiers["gene_kind"] == ["biosynthetic"]
+        assert "gene_kind" not in cds["OTHER"].qualifiers
+        cds = {f.qualifiers["locus_tag"][0]: f for f in SeqIO.read(str(sliced), "genbank").features if f.type == "CDS"}
+        assert sorted(cds["CORE"].qualifiers) == ["gene", "locus_tag", "product", "translation"]
+        assert sorted(cds["OTHER"].qualifiers) == ["locus_tag", "translation"]
+        # The assembly the slice came from is untouched (the slice copied each feature's qualifier dict).
+        assert assembly.features[0].qualifiers["gene_kind"] == ["biosynthetic"]
 
     def test_stage_excludes_pseudo_and_untranslatable_cds(self, tmp_path: Path):
         """BiG-SCAPE reads /translation: CDS flagged /pseudo or without a protein are left out."""
