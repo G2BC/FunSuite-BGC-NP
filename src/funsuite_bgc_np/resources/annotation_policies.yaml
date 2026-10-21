@@ -185,11 +185,21 @@ policies:
     rule: >-
       A rule-based miner's core call makes the gene scaffold_biosynthesis unless its class (not core_compatible) or a
       reference gives another role at the same or a stronger level (a P10 conflict, nothing overridden). An ML core vote
-      (CoreFinder biosynthetic, f-BGM) with no rule-based call flags core_ml_only; a rule-based core that CoreFinder labels
-      otherwise flags core_disagreement.
+      (CoreFinder biosynthetic, f-BGM, FunBGCeX's RiPP PP) with no rule-based call flags core_ml_only; a rule-based core
+      that CoreFinder labels otherwise flags core_disagreement. A core call is read by its feature id, <miner>:<label>: a
+      call of a miner of rule_based_miners is rule-based and one of ml_miners an ML vote, except the labels ml_labels
+      names for a rule-based miner, which are ML votes (decision 42, card T354).
     feature_type: miner_core_call
-    rule_based_miners: [antiSMASH, SMIPS, icsbgc]
+    rule_based_miners: [antiSMASH, SMIPS, icsbgc, FunBGCeX]
     ml_miners: [f-BGM]
+    # A rule-based miner's labels that are ML votes (decision 42, card T354: split by class). FunBGCeX 1.0.1 names a core
+    # class from a hmmscan against its own core-enzyme profiles (data/hmm/core/core.hmm) and its domain rules
+    # (BGfinder.Core_extractor, CoreAnnotation.Annotation): a profile-HMM call, rule-based as antiSMASH's, SMIPS's and
+    # icsbgc's; it names a RiPP precursor peptide, "RiPP PP", from a signal-peptide model (data/signal_peptide_model.keras)
+    # and a repeat search (BGfinder.RiPPppFinder): an ML vote as f-BGM's. context_ingest hints the same split (E3, and E4
+    # for RiPP PP; tests/test_annotation_reconcile.py keeps the two equal).
+    ml_labels:
+      FunBGCeX: [RiPP PP]
     corefinder_feature_type: corefinder_gene_role
     corefinder_core_label: biosynthetic
     role: scaffold_biosynthesis

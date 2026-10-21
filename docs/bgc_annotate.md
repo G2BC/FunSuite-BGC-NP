@@ -471,9 +471,16 @@ E2 (P12, §5); antiSMASH TFBS, TTA and bacterial-trained predictor outputs never
   is recorded as support; a core called only by CoreFinder stays a ≤ E4 candidate flagged `core_ml_only` (P3); an antiSMASH or
   SMIPS core that CoreFinder labels otherwise is flagged `core_disagreement`. *As built (T279):* icsbgc's PF05141 anchor
   (a profile HMM, E3, §13) counts as antiSMASH's and SMIPS's do, f-BGM's core-enzyme call (ML, E4) as CoreFinder's;
-  FunBGCeX's per-gene core calls (T327: E3, `RiPP PP` E4, §13) are in neither list: like every `miner_core_call` they
-  inform the level and anchor their BGC (P4, P13), but they cast no P10 vote and raise no P10 flag until card T354
-  decides how they count (measured there);
+  FunBGCeX's per-gene core calls (T327, §13) count by class (decision 42, the user's choice of 2026-10-21, card T354,
+  option D): a class FunBGCeX 1.0.1 names from a hmmscan against its own core-enzyme profiles and its domain rules
+  (`NRPS`, `HR-PKS`, `TC (SHC/OSC)`, `PT (UbiA)`, ...; E3) is a rule-based call, as antiSMASH's, SMIPS's and icsbgc's,
+  and `RiPP PP`, which a signal-peptide model and a repeat search name (E4), is an ML vote, as f-BGM's. The policies say
+  it as data (`annotation_policies.yaml` P10: `rule_based_miners` lists FunBGCeX, `ml_labels: {FunBGCeX: [RiPP PP]}`
+  names the labels of a rule-based miner that are ML votes) and reconciliation reads each `miner_core_call` row's kind
+  from its feature id `<miner>:<label>` (`reconcile.core_call_kind`); a malformed entry (a miner in both lists, an
+  `ml_labels` key that is no rule-based miner, a label list that is empty or repeats a label) is refused when the
+  resources are read. A call of a miner neither list names casts no vote and raises no flag; every `miner_core_call`,
+  counted by P10 or not, informs the level and anchors its BGC (P4, P13);
   "contradicts" is a reference vote or the gene's class giving another role at the same or a stronger level, unless the
   class is one a miner may call a core gene (`core_compatible`: a UbiA prenyltransferase SMIPS anchors as `DMATS`, a
   polyprenyl diphosphate synthase); a contradicted call sets no role and is a P10 conflict.
@@ -994,7 +1001,8 @@ outputs consolidation recorded.
    made from the label, and the summary (`funbgcex_core_calls_not_recorded`, the predictions) and a warning say so, as they
    do for a FunBGCeX run without its analysis file. A tool this table does not know whose prediction names a gene of the
    BGC as core is not ingested and is a warning, never a guess. P10 names antiSMASH's and SMIPS's calls; T279 counts
-   icsbgc's as rule-based and f-BGM's as ML (T348, choice 7); FunBGCeX's cast no P10 vote until card T354 decides.
+   icsbgc's as rule-based and f-BGM's as ML (T348, choice 7); FunBGCeX's count by class since T354 (decision 42, §6.2
+   P10): its profile classes (E3) are rule-based calls and `RiPP PP` (E4) an ML vote, the split of the level hints above.
 3. **CoreFinder's method in the report (a Step 1 change of T269).** The `corefinder_annotation` rule's labels reach the
    report as gene `origins`, which had no `method`; consolidation now copies each record's `method` onto the origins it
    makes (`ConsensusMerger._consolidate_genes`), and CoreFinder's parser reads the JSON summary's
@@ -1047,7 +1055,19 @@ outputs consolidation recorded.
    (the MIBiG search scores its core genes since T327). Reconciliation (option A of card T354: no P10 vote): no gene changes
    role, class or level; the 14 genes count one support item more; `AFUA_6G00690` and `AFUA_6G06710`, the BGC_002 and
    BGC_004 genes only FunBGCeX calls core, are no longer edge genes and lose `membership_support_weak` (73 → 71). Twelve
-   of the 14 already had an antiSMASH or SMIPS core call.
+   of the 14 already had an antiSMASH or SMIPS core call. *P10 by class* (T354, decision 42, option D; the A/B of T327
+   `79eb752` against T354 on two copies of T327's annotated tree, every annotator from its cache, `PYTHONHASHSEED=0`, 6 s
+   and 0.40 GB a side): one gene changes role, `AFUA_6G06710` (FunBGCeX `TC (SHC/OSC)` alone, BGC_004)
+   `unknown_conserved` → `scaffold_biosynthesis` (E3) with `core_disagreement` (CoreFinder labels it `other`), so BGC_004
+   counts one scaffold gene and its unknown fraction falls from 0.5 to 0.25; `AFUA_6G00690` (`RiPP PP` alone, BGC_002)
+   keeps `unknown_conserved` and is flagged `core_ml_only`; no level changes (genes per role: `scaffold_biosynthesis` 12 →
+   13, `unknown_conserved` 81 → 80; flags `core_disagreement` 5 → 6, `core_ml_only` 1 → 2, `membership_support_weak` 71).
+   Of the other 12, 11 now name FunBGCeX's call beside antiSMASH's or SMIPS's where the core call is cited: the role's
+   source in 10 summaries, the `core_disagreement` flags of `AFUA_6G00460`, `AFUA_6G07240`, `AFUA_6G13950` and
+   `AFUA_6G13980` and FmqC's (`AFUA_6G12050`) P10 conflict, each with one more evidence id; FmqA (`AFUA_6G12080`), whose
+   role comes from its characterized reference, is unchanged. The evidence tables are byte-identical, the reconciliation
+   version moves with the policies' sha256, and the gene exports follow the summaries; a re-run wrote the same summaries
+   and exports.
 
 ## 14. The localization annotator (`localization`, T275)
 
@@ -2342,7 +2362,12 @@ is a `failed` tool run with the reason and a warning, and the report then has no
    P1's P450 identity on a P450, integrity `competent` or `not_applicable`) and P16 an E2 source (`cyp_clade` with PF00067,
    a MEROPS S08 or S09 family with PF00082 or PF00326, a TC subfamily of `3.A.1` with PF00005, each `competent`, the gene
    too). The candidates P1 does not confirm are named in the summary with the reason.
-5. **The role**: §6.1 rule 3 as built, with P4, P9 and P13 applied last on the BGCs that list the gene.
+5. **The role**: §6.1 rule 3 as built, with P4, P9 and P13 applied last on the BGCs that list the gene. A
+   `miner_core_call` row counts for P10 by its feature id `<miner>:<label>` (`core_call_kind`): a rule-based call when
+   its miner is in `rule_based_miners` (antiSMASH, SMIPS, icsbgc, FunBGCeX), an ML vote when it is in `ml_miners`
+   (f-BGM) or its label is in `ml_labels` for its miner (FunBGCeX's `RiPP PP`: decision 42, card T354, §6.2 P10), no
+   vote otherwise; a rule-based call votes `scaffold_biosynthesis` at its level when that is E3 or stronger, and an ML
+   vote with no rule-based call flags `core_ml_only`.
 6. **The summary** is template text: the role and level, the class and subclass, where the role came from, the support
    items (P14: the facts, a fact two sources report counted once) and the rows, the integrity, the reaction class, the
    other classes the evidence names, the E1 candidates not confirmed and why, the flags and the conflicts by policy.

@@ -1,6 +1,6 @@
 # T354 · Annotation: how P10 counts FunBGCeX's per-gene core calls (decision card)
 
-**Status:** todo (decision needed: FunBGCeX's core calls in P10 as rule-based calls, as ML votes, split by class, or not at all; recommendation: split by class, option D)
+**Status:** done (t354-p10-counts-funbgcex-core-calls-by-class, <this commit>; decision 42 built: option D, P10 counts FunBGCeX's profile classes as rule-based calls and `RiPP PP` as an ML vote, `ml_labels` in `annotation_policies.yaml`; unit tier, ruff and a `funsuite bgc-annotate` A/B from the cache on NC_007199.1 show exactly the two expected changes plus FunBGCeX's call cited beside antiSMASH's/SMIPS's; see Outcome)
 
 **Feature:** BGC Annotate (Step 2)
 
@@ -8,6 +8,12 @@ BGC Annotate (Step 2) · effort S · depends on: T327 · related: T348 (choice 7
 
 This file is self-contained. Read only this file, `AGENTS.md`/`CLAUDE.md`, `docs/bgc_annotate.md` §5, §6.2 (P4, P10, P13),
 §13 and §23, and the files listed under **Files**.
+
+## Decided (the user, 2026-10-21, decision 42)
+
+- Option D, "Split by class": "the classes FunBGCeX names from its profile HMMs count as rule-based calls, `RiPP PP` as
+  an ML vote." This was the card's recommendation. Built below (Outcome); if T348's choice 7 changes how icsbgc and
+  f-BGM count, follow it here too.
 
 ## Why this card exists
 
@@ -61,3 +67,58 @@ Files: `src/funsuite_bgc_np/resources/annotation_policies.yaml`, `src/funsuite_b
 Verify: `python -m pytest -m "not integration" -q && ruff check src workflow tests`; a `funsuite bgc-annotate` rerun from the
 cache on NC_007199.1 (T327's scripts `ann.sh` / `ann_policy.sh` in its scratch directory) shows only the changes the
 decision implies.
+
+## Outcome
+
+Built on `t327-funbgcex-per-gene-core-calls` (T327, `79eb752`), as decision 42 chose (option D).
+
+- **Policy as data** (`src/funsuite_bgc_np/resources/annotation_policies.yaml` P10): `rule_based_miners: [antiSMASH, SMIPS,
+  icsbgc, FunBGCeX]`, `ml_miners: [f-BGM]` and a new entry `ml_labels: {FunBGCeX: [RiPP PP]}`, the labels of a
+  rule-based miner that are ML votes, with FunBGCeX 1.0.1's source cited beside it (`data/hmm/core/core.hmm`,
+  `BGfinder.Core_extractor`, `CoreAnnotation.Annotation` for the profile classes; `data/signal_peptide_model.keras`,
+  `BGfinder.RiPPppFinder` for `RiPP PP`). The rule text names FunBGCeX's `RiPP PP` among the ML votes.
+- **Code** (`bgc_annotate/reconcile.py`): `core_call_kind(feature_id, p10)` reads a `miner_core_call` row's kind from its
+  feature id `<miner>:<label>` (`rule_based`, `ml`, or `None` for a miner neither list names); `call_protein`'s
+  `rule_core` / `ml_core` use it, nothing else of P10 changed. `parse_resources` now checks P10: two lists of miner names
+  (each once, no colon), no miner in both, `ml_labels` a table whose keys are rule-based miners and whose values are
+  non-empty lists of distinct labels; anything else is a `ReconciliationResourceError`. The P10 checks sit after P9's, away
+  from T347's P7 block.
+- **Tests** (`tests/test_annotation_reconcile.py`, 98 pass): option D on the package's policies (the two genes measured
+  here, a FunBGCeX profile class alone and contradicted by a P450 class, the `RiPP PP` vote beside a rule-based call); the
+  four options A-D as P10 data giving the card's measured outcomes; `core_call_kind` over a table of feature ids; a mutant
+  (the miner-only reading of T279, `ml_labels` ignored) that turns `RiPP PP` into option B's `core_disagreement`; the
+  split equal to `context_ingest.LEVELS` (E3 rule-based, E4 ML) and P10's miners equal to every miner whose core calls BGC
+  Annotate ingests; 11 malformed P10 entries refused.
+- **Docs**: `docs/bgc_annotate.md` §6.2 P10 (as built), §13 item 2 and item 8 (the measured change), §23 item 5;
+  `CLAUDE.md`'s sentence that said P10 did not count FunBGCeX's calls.
+
+**Measured** (2026-10-21, *A. fumigatus* Af293 chromosome 6, `NC_007199.1`): `funsuite bgc-annotate` with the twelve default
+annotators, every annotator read from its cache, on two APFS copies of T327's annotated tree (`T327/ann/branch`), base code
+`git archive` of `79eb752` against this branch's worktree code, `PYTHONHASHSEED=0`, network denied; 6.1 s / 6.0 s and
+0.40 GB a side. Every gene whose record changes (13 of 177):
+
+| Gene | BGC | FunBGCeX call | Change |
+| --- | --- | --- | --- |
+| `AFUA_6G06710` | BGC_004 | `TC (SHC/OSC)` (alone) | role `unknown_conserved` → `scaffold_biosynthesis` (E3, level unchanged), flagged `core_disagreement` (CoreFinder `other`), +2 evidence ids |
+| `AFUA_6G00690` | BGC_002 | `RiPP PP` (alone) | flagged `core_ml_only`; role `unknown_conserved` and level E3 unchanged; +1 evidence id |
+| `AFUA_6G00460`, `AFUA_6G13950` | BGC_001, BGC_009 | `TC (Pyr4)` | role source names `FunBGCeX:TC (Pyr4)` beside `antiSMASH:terpene`; existing `core_disagreement` lists its row |
+| `AFUA_6G07240`, `AFUA_6G13980` | BGC_005, BGC_009 | `PT (UbiA)` | role source names it beside `SMIPS:DMATS`; existing `core_disagreement` lists its row |
+| `AFUA_6G03480`, `AFUA_6G08560`, `AFUA_6G09610`, `AFUA_6G09660`, `AFUA_6G09770`, `AFUA_6G13930` | BGC_003, 006, 007, 007, 007, 009 | `NRPS-like`, `NRPS-like`, `NRPS`, `NRPS`, `chimeric TS`, `HR-PKS` | role source names FunBGCeX's call beside antiSMASH's / SMIPS's; +1 evidence id |
+| `AFUA_6G12050` (FmqC) | BGC_008 | `NRPS` | its P10 conflict (the reference gives `tailoring`) names `FunBGCeX:NRPS` too; role `tailoring` unchanged |
+
+`AFUA_6G12080` (FmqA, `FunBGCeX:NRPS`), whose role its characterized reference gives, is unchanged. No level changes.
+Totals: roles `scaffold_biosynthesis` 12 → 13, `unknown_conserved` 81 → 80; flags `core_disagreement` 5 → 6,
+`core_ml_only` 1 → 2, `membership_support_weak` 71 (unchanged); conflicts P1 1, P8 2, P10 1 (unchanged). BGC_004's
+`role_counts` gain one scaffold gene and its `unknown_fraction` goes 0.5 → 0.25; no other BGC summary changes. The evidence
+tables are byte-identical; `metadata.reconciliation` changes only in the counts, the policies' sha256 and so the
+reconciliation version; the exports (`fungi_bgc_annotated*.tsv`, `.gff3`, the cluster GenBank files of BGC_001-007 and
+009) follow the gene records. A second run of the branch wrote the same gene and BGC summaries and byte-identical exports.
+
+**Verified:** `python -m pytest -m "not integration" -q` 5072 passed, 80 deselected (568 subtests); `ruff check src
+workflow tests` 0 findings. No workflow or web file changed (no snakefmt, `snakemake -n` or web gate needed).
+
+Mergeability with open PR #260 (`t347-p7-abc-domain-order-with-a-source`, P7's ABC order table): `git merge-tree
+--write-tree --name-only origin/t347-p7-abc-domain-order-with-a-source HEAD` merges cleanly (no conflicted file); the merged
+tree's `tests/test_annotation_reconcile.py` and `tests/test_annotation_context.py` pass (138). The P10 edits stay out of
+T347's lines: the P10 checks follow P9's in `parse_resources`, `core_call_kind` follows `informs_level`, the new resource
+test is a separate parametrized test, and the docs change §6.2 P10, §13 and §23 item 5, not P7 or §23 items 8 and 10.

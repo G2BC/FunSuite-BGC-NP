@@ -19,6 +19,7 @@ from typing import Any
 import pytest
 
 from funsuite_bgc_np.annotation_contract import vocabulary
+from funsuite_bgc_np.bgc_annotate import context_ingest as ci
 from funsuite_bgc_np.bgc_annotate import reconcile as rc
 from funsuite_bgc_np.bgc_annotate.reconcile import BgcContext, GeneInput, Row, reconcile
 from funsuite_bgc_np.consolidation.models import (
@@ -317,6 +318,31 @@ class TestTheResources:
         with pytest.raises(rc.ReconciliationResourceError, match="P12"):
             resources_with(class_map=text)
 
+    @pytest.mark.parametrize(
+        "edit, says",
+        [
+            (("      FunBGCeX: [RiPP PP]\n", "      CoreFinder: [RiPP PP]\n"), "P10 ml_labels 'CoreFinder'"),
+            (("      FunBGCeX: [RiPP PP]\n", "      f-BGM: [NRPS]\n"), "P10 ml_labels 'f-BGM'"),
+            (("      FunBGCeX: [RiPP PP]\n", "      FunBGCeX: RiPP PP\n"), "P10 ml_labels 'FunBGCeX': 'RiPP PP'"),
+            (("      FunBGCeX: [RiPP PP]\n", "      FunBGCeX: []\n"), "P10 ml_labels 'FunBGCeX': []"),
+            (("      FunBGCeX: [RiPP PP]\n", "      FunBGCeX: [RiPP PP, RiPP PP]\n"), "P10 ml_labels 'FunBGCeX'"),
+            (("      FunBGCeX: [RiPP PP]\n", '      FunBGCeX: ["RiPP PP "]\n'), "P10 ml_labels 'FunBGCeX'"),
+            (("    ml_labels:\n      FunBGCeX: [RiPP PP]\n", "    ml_labels: [RiPP PP]\n"), "P10 ml_labels is a table"),
+            (("    ml_miners: [f-BGM]\n", "    ml_miners: [f-BGM, FunBGCeX]\n"), "P10: a miner is rule-based or ML, not both (FunBGCeX)"),
+            (("    ml_miners: [f-BGM]\n", "    ml_miners: f-BGM\n"), "P10 ml_miners lists miner names"),
+            (("rule_based_miners: [antiSMASH, SMIPS, icsbgc, FunBGCeX]", "rule_based_miners: [antiSMASH, SMIPS, icsbgc, FunBGCeX:NRPS]"), "P10 rule_based_miners"),
+            (("rule_based_miners: [antiSMASH, SMIPS, icsbgc, FunBGCeX]", "rule_based_miners: [antiSMASH, SMIPS, SMIPS, icsbgc, FunBGCeX]"), "P10 rule_based_miners"),
+        ],
+    )
+    def test_a_malformed_p10_miner_entry_is_refused(self, edit, says):
+        """Decision 42 (card T354): two disjoint lists of miner names and, per rule-based miner, the labels that are ML
+        votes; anything else is refused when the resources are read, never applied."""
+        text = (RESOURCES / rc.POLICIES_FILE).read_text()
+        assert edit[0] in text
+        with pytest.raises(rc.ReconciliationResourceError) as refused:
+            resources_with(policies=text.replace(*edit))
+        assert says in str(refused.value)
+
 
 # --------------------------------------------------------------------------- §5 and the level rules
 
@@ -612,6 +638,144 @@ class TestP10CoreCalls:
         agree = gene_of(run([core("antiSMASH"), corefinder("biosynthetic")]))
         assert not agree.flags and "agrees with the core call" in agree.summary
         assert gene_of(run([core("f-BGM"), pfam("PF00668")])).flag_names == {"core_ml_only"}
+
+    # Decision 42 (the user, 2026-10-21; card T354, option D): FunBGCeX's per-gene core calls (T327) count by class. The
+    # classes FunBGCeX names from its own core-enzyme profiles and domain rules are rule-based calls, as antiSMASH's,
+    # SMIPS's and icsbgc's; its RiPP precursor peptide, "RiPP PP", named by a signal-peptide model and a repeat search,
+    # is an ML vote, as f-BGM's.
+
+    @staticmethod
+    def funbgcex(label: str, gene: str = "G1") -> AnnotationEvidence:
+        """A FunBGCeX core call as ``context_ingest`` writes it (T327): ``FunBGCeX:<class>`` at the annotator's own hint."""
+        return ev("context_ingest", "miner_core_call", f"{ci.FUNBGCEX}:{label}", gene, level_hint=ci.core_call_level(ci.FUNBGCEX, label))
+
+    @staticmethod
+    def policies_with(rule_based: str, ml: str, ml_labels: str | None) -> str:
+        """The package's policies with P10's three miner entries replaced (``ml_labels`` left out when ``None``)."""
+        text = (RESOURCES / rc.POLICIES_FILE).read_text()
+        start, end = text.index("    rule_based_miners:"), text.index("    corefinder_feature_type:")
+        entries = f"    rule_based_miners: {rule_based}\n    ml_miners: {ml}\n"
+        return text[:start] + entries + (f"    ml_labels: {ml_labels}\n" if ml_labels is not None else "") + text[end:]
+
+    #: The four options of card T354, as P10's entries (rule_based_miners, ml_miners, ml_labels).
+    OPTIONS = {
+        "A": ("[antiSMASH, SMIPS, icsbgc]", "[f-BGM]", None),
+        "B": ("[antiSMASH, SMIPS, icsbgc, FunBGCeX]", "[f-BGM]", None),
+        "C": ("[antiSMASH, SMIPS, icsbgc]", "[f-BGM, FunBGCeX]", None),
+        "D": ("[antiSMASH, SMIPS, icsbgc, FunBGCeX]", "[f-BGM]", "{FunBGCeX: [RiPP PP]}"),
+    }
+
+    def test_funbgcex_s_profile_classes_are_rule_based_calls_and_its_ripp_precursor_an_ml_vote(self):
+        """Option D, the package's policies: the two NC_007199.1 genes card T354 measured, AFUA_6G06710 (FunBGCeX ``TC
+        (SHC/OSC)`` alone, CoreFinder ``other``) and AFUA_6G00690 (``RiPP PP`` alone, CoreFinder ``other``)."""
+        p10 = rc.load_resources().policy("P10")
+        assert (p10["rule_based_miners"], p10["ml_miners"], p10["ml_labels"]) == (
+            ["antiSMASH", "SMIPS", "icsbgc", "FunBGCeX"],
+            ["f-BGM"],
+            {"FunBGCeX": ["RiPP PP"]},
+        )
+        shc = gene_of(run([self.funbgcex("TC (SHC/OSC)"), corefinder("other")]))
+        assert (shc.role, shc.level, shc.flag_names, shc.conflicts) == ("scaffold_biosynthesis", "E3", {"core_disagreement"}, [])
+        assert "the core call FunBGCeX:TC (SHC/OSC)" in shc.summary
+        ripp = gene_of(run([self.funbgcex("RiPP PP"), corefinder("other")]))
+        assert (ripp.role, ripp.level, ripp.flag_names) == ("unknown_conserved", "E4", {"core_ml_only"})
+        assert ripp.flags[0].evidence_ids == sorted(r.evidence_id for r in [self.funbgcex("RiPP PP")])
+        # a profile class of FunBGCeX is a rule-based call like antiSMASH's: alone it makes the gene a scaffold gene, and
+        # a class of another role contradicts it (P10 conflict, nothing overridden)
+        assert gene_of(run([self.funbgcex("NRPS")])).role == "scaffold_biosynthesis"
+        contradicted = gene_of(run([self.funbgcex("NRPS"), pfam("PF00067")]))
+        assert contradicted.role == "tailoring" and [c.policy for c in contradicted.conflicts] == ["P10"]
+        # the RiPP precursor vote beside a rule-based call (FunBGCeX's own or antiSMASH's) is support, no flag
+        assert not gene_of(run([self.funbgcex("NRPS"), self.funbgcex("RiPP PP")])).flags
+        assert not gene_of(run([core("antiSMASH"), self.funbgcex("RiPP PP")])).flags
+        agree = gene_of(run([self.funbgcex("RiPP PP"), corefinder("biosynthetic")]))
+        assert agree.flag_names == {"core_ml_only"} and agree.role == "unknown_conserved"
+
+    @pytest.mark.parametrize(
+        "option, shc, ripp",
+        [
+            ("A", ("unknown_conserved", set()), ("unknown_conserved", set())),
+            ("B", ("scaffold_biosynthesis", {"core_disagreement"}), ("unknown_conserved", {"core_disagreement"})),
+            ("C", ("unknown_conserved", {"core_ml_only"}), ("unknown_conserved", {"core_ml_only"})),
+            ("D", ("scaffold_biosynthesis", {"core_disagreement"}), ("unknown_conserved", {"core_ml_only"})),
+        ],
+    )
+    def test_the_four_options_of_card_t354_as_measured(self, option, shc, ripp):
+        """Each option as P10 data gives what card T354 measured on NC_007199.1; D is the package's policies."""
+        text = self.policies_with(*self.OPTIONS[option])
+        res = resources_with(policies=text)
+        for label, expected in (("TC (SHC/OSC)", shc), ("RiPP PP", ripp)):
+            gene = gene_of(run([self.funbgcex(label), corefinder("other")], res=res))
+            assert (gene.role, set(gene.flag_names)) == expected, (option, label)
+        if option == "D":
+            package = rc.load_resources().policy("P10")
+            assert {k: res.policy("P10")[k] for k in ("rule_based_miners", "ml_miners", "ml_labels")} == {
+                k: package[k] for k in ("rule_based_miners", "ml_miners", "ml_labels")
+            }
+
+    def test_core_call_kind_reads_the_miner_and_for_a_rule_based_miner_the_label(self):
+        p10 = rc.load_resources().policy("P10")
+        kinds = {
+            feature_id: rc.core_call_kind(feature_id, p10)
+            for feature_id in (
+                "antiSMASH:T1PKS",
+                "SMIPS:NRPS",
+                "icsbgc:Isocyanide",
+                "FunBGCeX:TC (SHC/OSC)",
+                "FunBGCeX:chimeric TS",
+                "FunBGCeX:RiPP PP",
+                "FunBGCeX:RiPP",  # a label is matched whole, as FunBGCeX writes it
+                "FunBGCeX:ripp pp",
+                "f-BGM:NRPS",
+                "f-BGM:RiPP PP",
+                "CoreFinder:biosynthetic",  # no miner of P10: no vote, no flag
+                "RiPP PP",
+            )
+        }
+        assert kinds == {
+            "antiSMASH:T1PKS": "rule_based",
+            "SMIPS:NRPS": "rule_based",
+            "icsbgc:Isocyanide": "rule_based",
+            "FunBGCeX:TC (SHC/OSC)": "rule_based",
+            "FunBGCeX:chimeric TS": "rule_based",
+            "FunBGCeX:RiPP PP": "ml",
+            "FunBGCeX:RiPP": "rule_based",
+            "FunBGCeX:ripp pp": "rule_based",
+            "f-BGM:NRPS": "ml",
+            "f-BGM:RiPP PP": "ml",
+            "CoreFinder:biosynthetic": None,
+            "RiPP PP": None,
+        }
+
+    def test_a_mutant_that_reads_the_miner_alone_is_caught(self, monkeypatch):
+        """T279's reading (the feature id's miner only, ``ml_labels`` ignored) makes the RiPP precursor a rule-based call:
+        option B's flags, which the option D test above refuses."""
+
+        def miner_only(feature_id: str, p10):
+            miner = feature_id.split(":", 1)[0]
+            return "ml" if miner in p10["ml_miners"] else "rule_based" if miner in p10["rule_based_miners"] else None
+
+        rows = [self.funbgcex("RiPP PP"), corefinder("other")]
+        assert gene_of(run(rows)).flag_names == {"core_ml_only"}
+        monkeypatch.setattr(rc, "core_call_kind", miner_only)
+        assert gene_of(run(rows)).flag_names == {"core_disagreement"}
+
+    def test_the_split_is_the_one_the_annotators_hint_and_names_every_miner_they_ingest(self):
+        """A rule-based call is hinted E3 and an ML vote E4 by the annotator that writes it (spec §5, §13 item 1;
+        ``context_ingest.LEVELS``), so P10 and the hints cannot drift apart; every miner whose core calls BGC Annotate
+        ingests (``context_ingest``'s, antiSMASH's and SMIPS's) is one of P10's."""
+        p10 = rc.load_resources().policy("P10")
+        hinted = {key.split(":", 1)[1]: level for key, level in ci.LEVELS.items() if key.startswith("miner_core_call:")}
+        assert hinted == {"f-BGM": "E4", "icsbgc": "E3", "FunBGCeX": "E3", "FunBGCeX:RiPP PP": "E4"}
+        for name, level in hinted.items():
+            feature_id = name if ":" in name else f"{name}:a class"
+            assert rc.core_call_kind(feature_id, p10) == {"E3": "rule_based", "E4": "ml"}[level], name
+        assert p10["ml_labels"] == {ci.FUNBGCEX: [ci.FUNBGCEX_RIPP_PRECURSOR]}
+        from funsuite_bgc_np.bgc_annotate.interproscan_ingest import SMIPS_TOOL
+
+        # antismash_harvest writes antiSMASH's as antiSMASH:<rule>, interproscan_ingest SMIPS's as SMIPS:<anchor type>
+        ingested = {*ci.CORE_CALL_READERS, "antiSMASH", SMIPS_TOOL}
+        assert {*p10["rule_based_miners"], *p10["ml_miners"]} == ingested
 
 
 class TestP11Unconfirmed:
