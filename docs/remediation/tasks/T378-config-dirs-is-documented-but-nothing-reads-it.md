@@ -1,6 +1,6 @@
 # T378 · Config: `dirs:` is documented but nothing reads it (read it or retire it)
 
-**Status:** todo (decided 2026-10-21, decision 43: option A, retire `dirs:`)
+**Status:** done (t378-retire-the-dirs-config-section, <this commit>; option A: `dirs:` left both shipped configs, `CONFIG_TOP_LEVEL_KEYS` and `CONFIG_SECTION_KEYS`, and a config that sets it stops at parse with a removed-key message naming `--directory` (and `--conda-prefix`), checked before the unknown-key check; no reader of `dirs` found (T367's measurement plus a new scan of `workflow/`, both Snakefiles and `src/`); the integration dry run plans the same 13 jobs as the base, identical after normalising dates, ids, the config MD5 and set order; real dry runs of the old integration config and the old `config/config.yaml` show the refusal; `tests/test_config_step_keys.py` 34 passed, `pytest -m "not integration"` 5192 passed, 83 deselected, 0 failed; not verified: a real (non-dry) run under `--directory`, by design of the card)
 
 **Feature:** Five steps (follow-up of T367)
 
@@ -64,4 +64,44 @@ Commit (A): `feat(workflow): retire the dirs config section nothing read`
 
 ## Outcome
 
-(empty until the card is run)
+Option A, as decided (decision 43), on `t379-full-profile-drops-bacteria-only-options` (T379, which also edited
+`config/config.yaml` and `config/README.md`).
+
+- **Readers, checked before removing.** Nothing reads `dirs`: T367's measurement
+  (`test_each_entry_is_exactly_what_its_readers_read`) and a new scan (`TestTheDirsSectionIsRemoved.test_nothing_reads_it`:
+  `.get("dirs"` / `["dirs"]` in `workflow/**/*.smk|py`, `workflow/Snakefile`, the root `Snakefile` and
+  `src/funsuite_bgc_np/**/*.py`, which holds the web runner and the CLI) find none. The paths stay where they were written:
+  `results/{sample}/...`, `logs/{sample}/...` in the rules, `GENOMES_DIR`, the `onstart` `mkdir -p results logs tmp`.
+- **`workflow/rules/common.smk`.** `dirs` left `CONFIG_TOP_LEVEL_KEYS` and `CONFIG_SECTION_KEYS`. New
+  `RETIRED_TOP_LEVEL_KEYS` + `_check_retired_top_level_keys()`, called after the other removed-key checks and before
+  `_check_config_keys()`, refuses a top-level `dirs` whatever it holds (a mapping, `{}`, null, a string), naming the keys it
+  sets (`dirs (dirs.genomes, dirs.logs, dirs.results, dirs.tmp)`), with one message: nothing ever read it, where a run
+  writes, `--directory <dir> (-d)` to run elsewhere (relative config paths then read from `<dir>`), and
+  `--conda-prefix <project>/.snakemake/conda` with `--use-conda`, because Snakemake 9.27's `Env._get_hash` hashes the real
+  path of the conda prefix, so a run in another directory would otherwise build every rule environment again instead of
+  using what `funsuite setup` built (phase 3) under the project's `.snakemake/conda`. Without its own check the generic
+  line would refuse it too (`Unknown key(s) at the top level of the config: dirs.`), which a test pins.
+- **Configs.** `config/config.yaml` loses the section; its comment now says where a run writes and names
+  `snakemake --directory`. `.tests/integration/config/config.yaml` loses its section (its `samples:` and the sheet's
+  relative path are read from the project root, where the dry run starts).
+- **Docs.** `config/README.md`: the key-check paragraph and the removed-key list, and a new section "Where a run writes:
+  the directory Snakemake runs in (`dirs:` removed, T378)" with the message, what `--directory` moves and reads, the
+  `--conda-prefix` need and an example. `README.md`: a "Where a run writes" note under "Canonical Workflow Execution", and
+  the dry-run note now lists an unknown or removed config key among the parse-time refusals.
+- **`--directory`, measured on Snakemake 9.27.0** (dry runs from the worktree into a scratch directory): with a sheet of
+  absolute paths it plans the same 13 jobs and makes `.snakemake/` in `<dir>`; a sheet's relative `path` is refused as
+  `does not exist (read from <dir>)`; with no `--configfile` the workflow's own `configfile: "config/config.yaml"` is looked
+  up in `<dir>` and fails; `--configfile` and `--snakefile` are made absolute at the invocation directory
+  (`ConfigSettings._get_configfiles`, `SnakemakeApi` before `WorkdirHandler.change_to()`).
+- **Tests** (`tests/test_config_step_keys.py`): `NOT_MEASURED` drops `dirs`; the shipped configs must not hold it; the
+  misspelt-key dry run's last line starts at `containers.starfis`; new `TestTheDirsSectionIsRemoved` (no known key, a
+  removed-key entry, no reader with a scan that sees one, the refusal for five values, its message before the unknown keys,
+  `config/README.md` quoting the message's start and end) and a real dry run of the integration config with its old
+  section back (refused, naming `--directory`, no job) and without it (every step planned). Four mutants (the check's call
+  dropped, `dirs` back in the top-level keys, a `config.get("dirs", {})` reader in `common.smk`, `dirs:` back in
+  `config/config.yaml`) each fail the file (8, 3, 2 and 2 tests).
+
+Verify: `python -m pytest tests/test_config_step_keys.py -q` 34 passed, 121 subtests; `pytest -m "not integration"` 5192 passed, 83 deselected, 0 failed; `ruff check src workflow
+tests` all checks passed; `uvx snakefmt==2.0.3 --check workflow Snakefile` 8 files unchanged; `snakemake -n --configfile
+.tests/integration/config/config.yaml` rc 0, 13 jobs, identical to the base's plan after normalisation; the base's
+integration config and `config/config.yaml` (with `dirs:`) stop that dry run with the new message.
