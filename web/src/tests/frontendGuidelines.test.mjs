@@ -2457,6 +2457,11 @@ describe('The progress page shows the server\'s cards, artifacts and times; the 
     assert.strictEqual(cardDetail(card('completed'), running), 'Finished');
     assert.strictEqual(cardDetail(card('bypassed'), running), 'Did not run');
     assert.match(cardDetail(card('failed'), running), /^Failed: the reason is in the log below$/);
+    // T305: a card whose subprocess a cancel terminated is `stopped`: the server's own line says why, else the page says so.
+    const cancelled = cardContext(jobAt(['chemical-structure'], ['bgc-mining'], 'cancelled'), 'cancelled', stages);
+    assert.strictEqual(cardDetail(card('stopped', { logSnippet: 'Stopped: the job was cancelled' }), cancelled), 'Stopped: the job was cancelled');
+    assert.strictEqual(cardDetail(card('stopped'), cancelled), 'Stopped when the job ended');
+    assert.strictEqual(cardStatusLabel(card('stopped'), cancelled), 'stopped');
     // A pending card says what it waits for.
     assert.strictEqual(cardDetail(card('pending', { stage: 'bioactivity-properties' }), running), 'Waiting for an earlier stage');
     assert.strictEqual(cardDetail(card('pending', { stage: 'chemical-classification' }), running), 'Waiting for an earlier tool of this stage');

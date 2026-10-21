@@ -138,7 +138,7 @@ from .pipeline_steps import (
     CHEMICAL_STRUCTURE,
     step_title,
 )
-from .reporting import LOG_DIR_VARIABLE, PipelineReporter, TimeLimit, resolve_log_root
+from .reporting import LOG_DIR_VARIABLE, PipelineReporter, TimeLimit, resolve_log_root, stop_commands_on_sigterm
 from .server import DEFAULT_SOURCE_URL, run_server, validate_source_url
 from .setup_tools import (
     bootstrap_bigscape,
@@ -2938,6 +2938,14 @@ def _apply_interproscan(value: str | None) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
+    """Run one ``funsuite`` command. A SIGTERM while it runs stops the tools it started before it ends (T305,
+    :func:`~funsuite_bgc_np.reporting.stop_commands_on_sigterm`): a web job's cancel, a time limit or a Snakemake adapter
+    that terminates the command never leaves its tools running."""
+    with stop_commands_on_sigterm():
+        return _main(argv)
+
+
+def _main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
 

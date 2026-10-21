@@ -11,6 +11,13 @@ group inside this session instead (:func:`process_group_options`), because it ca
 ``os.setpgid(0, 0)`` itself, which a session leader may not do. Either way the group it leads is
 what a time limit or a stop terminates.
 
+A ``funsuite`` command stops the tools it runs when it is itself stopped (T305): :func:`stop_commands_on_sigterm`, which
+``cli.main`` holds for the whole command, turns a SIGTERM into the termination of the process group of every command
+still running, whatever thread started it, and of any started after it, then ``SystemExit(143)``. A web job's BGC
+Annotate runs its annotators' tools in a thread pool, so a group killed from outside (a time limit, the job's
+:class:`ProcessStop`) would otherwise leave them running in sessions of their own. Whoever stops a ``funsuite`` command
+gives it :data:`FUNSUITE_COMMAND_GRACE_S`, longer than the :data:`TERMINATE_GRACE_S` it gives its own tools.
+
 Both start the command with a closed standard input (``stdin=subprocess.DEVNULL``, T117): no
 wrapped tool is meant to read the terminal, and one that asks a question there (FunBGCeX's "Do
 you want to check the available protein family names? y/n") would otherwise wait for an answer
@@ -47,6 +54,11 @@ from .pipeline_steps import (
 
 # Seconds a terminated process group gets to exit before it is killed.
 TERMINATE_GRACE_S = 10.0
+# Seconds a `funsuite` command started as a subprocess (a web job's BGC Annotate and Chemical Structure) gets once it is
+# terminated (T305): longer than TERMINATE_GRACE_S, which that command gives the tools it runs in process groups of their
+# own (stop_commands_on_sigterm), so they are gone before it is killed. The Snakemake adapters give it the same 30 s
+# (TERMINATE_GRACE_S of workflow/scripts/adapters/base.py).
+FUNSUITE_COMMAND_GRACE_S = 30.0
 
 
 @dataclass(frozen=True)
@@ -128,8 +140,11 @@ class ToolTimeoutError(RuntimeError):
         )
 
 
-# Commands running under guard_process, stopped at interpreter exit (a web job's daemon thread).
-_LIVE_PROCESSES: set[subprocess.Popen[Any]] = set()
+# Commands running under guard_process, with the grace each gets once terminated: stopped by a SIGTERM to this
+# process (stop_commands_on_sigterm) and at interpreter exit (a web job's daemon thread).
+_LIVE_PROCESSES: dict[subprocess.Popen[Any], float] = {}
+# Set by the first SIGTERM stop_commands_on_sigterm receives: a command started after it is terminated at once.
+_TERMINATING = threading.Event()
 
 
 def process_group_options(new_session: bool = True) -> dict[str, Any]:
@@ -151,40 +166,62 @@ def process_group_options(new_session: bool = True) -> dict[str, Any]:
     return {"preexec_fn": os.setpgrp}  # Python 3.10 has no process_group; FunSuite's envs run 3.11 or later
 
 
+def _signal_group(proc: subprocess.Popen[Any], sig: int) -> bool:
+    """Send ``sig`` to the process group led by ``proc``; ``False`` when the group is gone."""
+    try:
+        os.killpg(proc.pid, sig)
+    except (ProcessLookupError, PermissionError):
+        return False
+    return True
+
+
+def terminate_process_groups(procs: Sequence[subprocess.Popen[Any]], grace_s: float = TERMINATE_GRACE_S) -> None:
+    """SIGTERM the process group led by each of ``procs``, all at once; SIGKILL what is left of them after ``grace_s``."""
+    left = [proc for proc in procs if _signal_group(proc, signal.SIGTERM)]
+    deadline = time.monotonic() + grace_s
+    while left and time.monotonic() < deadline:
+        for proc in left:
+            proc.poll()  # reaps the leader when this thread may; never blocks
+        left = [proc for proc in left if _signal_group(proc, 0)]
+        if left:
+            time.sleep(0.1)
+    for proc in left:
+        _signal_group(proc, signal.SIGKILL)
+
+
 def terminate_process_group(proc: subprocess.Popen[Any], grace_s: float = TERMINATE_GRACE_S) -> None:
     """SIGTERM the process group led by ``proc``; SIGKILL what is left after ``grace_s``."""
-    try:
-        os.killpg(proc.pid, signal.SIGTERM)
-    except (ProcessLookupError, PermissionError):
-        return
-    deadline = time.monotonic() + grace_s
-    while time.monotonic() < deadline:
-        proc.poll()  # reaps the leader when this thread may; never blocks
-        try:
-            os.killpg(proc.pid, 0)
-        except (ProcessLookupError, PermissionError):
-            return
-        time.sleep(0.1)
-    try:
-        os.killpg(proc.pid, signal.SIGKILL)
-    except (ProcessLookupError, PermissionError):
-        pass
+    terminate_process_groups([proc], grace_s)
 
 
 @atexit.register
 def _stop_live_processes() -> None:
-    for proc in list(_LIVE_PROCESSES):
-        terminate_process_group(proc, grace_s=2.0)
+    terminate_process_groups(list(_LIVE_PROCESSES), grace_s=2.0)
 
 
-def _raise_system_exit(signum: int, _frame: object) -> None:
+def _stop_commands_and_exit(signum: int, _frame: object) -> None:
+    """The SIGTERM handler of :func:`stop_commands_on_sigterm`: terminate every command still running, then exit."""
+    if _TERMINATING.is_set():
+        return  # a second SIGTERM while the first one stops the commands
+    _TERMINATING.set()
+    live = dict(_LIVE_PROCESSES)
+    if live:
+        terminate_process_groups(list(live), grace_s=max(live.values()))
     raise SystemExit(128 + signum)
 
 
 @contextmanager
-def _sigterm_raises() -> Iterator[None]:
-    """In the main thread, turn a SIGTERM into ``SystemExit`` while a command runs, so the
-    command's process group is stopped on the way out instead of being orphaned."""
+def stop_commands_on_sigterm() -> Iterator[None]:
+    """While the block runs, a SIGTERM to this process stops the commands it runs before it ends (T88, T305).
+
+    The process group of every command still running under :func:`guard_process`, whatever thread started it, is
+    terminated (SIGTERM at once, SIGKILL after its grace), a command started after the signal is terminated as soon as it
+    starts, and ``SystemExit(143)`` is raised in the main thread. Without it a SIGTERM kills this process at once and the
+    commands, each the leader of a session of its own, run on: a web job's ``funsuite bgc-annotate`` runs its annotators'
+    tools in a thread pool. ``cli.main`` holds it for the whole command; :func:`guard_process` holds it while a command
+    runs in the main thread. Only the main thread may install a signal handler, and a handler already in place (another
+    block, the caller's own) is kept: elsewhere the block does nothing.
+    """
     if threading.current_thread() is not threading.main_thread():
         yield
         return
@@ -195,11 +232,12 @@ def _sigterm_raises() -> Iterator[None]:
     if previous is not signal.SIG_DFL:
         yield
         return
-    signal.signal(signal.SIGTERM, _raise_system_exit)
+    signal.signal(signal.SIGTERM, _stop_commands_and_exit)
     try:
         yield
     finally:
         signal.signal(signal.SIGTERM, signal.SIG_DFL)
+        _TERMINATING.clear()
 
 
 class CommandStopped(RuntimeError):
@@ -216,16 +254,18 @@ class ProcessStop:
     """One switch for the commands of a run whose parts end together (T266).
 
     A web job runs BGC Annotate and Chemical Structure at the same time after BGC Mining (decision 30); a failure in
-    either stops the other's processes (``docs/pipeline_five_steps.md`` §5). Each command started by
-    :meth:`PipelineReporter.run_command` with ``stop=`` runs under :meth:`guard`; :meth:`stop` terminates the process
-    group of every one still running (:func:`terminate_process_group`) and of any started after it, and the command
-    then raises :class:`CommandStopped`. Only the first call stops: it records the reason and returns ``True``.
+    either stops the other's processes, and so does a cancel of the job (T305, decision 42; ``docs/pipeline_five_steps.md``
+    §5). Each command started by :meth:`PipelineReporter.run_command` with ``stop=`` runs under :meth:`guard`;
+    :meth:`stop` terminates the process group of every one still running (:func:`terminate_process_groups`, all at once,
+    each given ``grace_s``) and of any started after it, and the command then raises :class:`CommandStopped`. Only the
+    first call stops: it records the reason and returns ``True``.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, grace_s: float = TERMINATE_GRACE_S) -> None:
         self._lock = threading.Lock()
         self._live: set[subprocess.Popen[Any]] = set()
         self._reason: str | None = None
+        self.grace_s = grace_s
 
     @property
     def reason(self) -> str | None:
@@ -233,15 +273,29 @@ class ProcessStop:
         with self._lock:
             return self._reason
 
-    def stop(self, reason: str) -> bool:
-        """Stop every command running under this switch, and every one started later, because ``reason``."""
+    @property
+    def running(self) -> int:
+        """How many commands run under this switch now."""
+        with self._lock:
+            return len(self._live)
+
+    def stop(self, reason: str, *, wait: bool = True) -> bool:
+        """Stop every command running under this switch, and every one started later, because ``reason``.
+
+        The reason is recorded before this returns, so every command it ends raises :class:`CommandStopped`; with
+        ``wait=False`` the process groups are terminated in a thread of their own and this returns at once (a web job's
+        cancel, answered while the processes end)."""
         with self._lock:
             if self._reason is not None:
                 return False
             self._reason = reason
             live = list(self._live)
-        for proc in live:
-            terminate_process_group(proc)
+        if live and wait:
+            terminate_process_groups(live, self.grace_s)
+        elif live:
+            threading.Thread(
+                target=terminate_process_groups, args=(live, self.grace_s), name="funsuite-process-stop", daemon=True
+            ).start()
         return True
 
     @contextmanager
@@ -252,7 +306,7 @@ class ProcessStop:
             self._live.add(proc)
             stopped = self._reason is not None
         if stopped:
-            terminate_process_group(proc)
+            terminate_process_group(proc, self.grace_s)
         try:
             yield
         finally:
@@ -261,36 +315,41 @@ class ProcessStop:
 
 
 @contextmanager
-def guard_process(proc: subprocess.Popen[Any], limit: TimeLimit, command: Sequence[str]) -> Iterator[None]:
+def guard_process(
+    proc: subprocess.Popen[Any], limit: TimeLimit, command: Sequence[str], grace_s: float = TERMINATE_GRACE_S
+) -> Iterator[None]:
     """Bound the wait for ``proc`` (the leader of its own process group) by ``limit``.
 
-    When the limit expires the process group is terminated, the wait inside the block returns,
-    and ``ToolTimeoutError`` is raised on leaving the block. An exception inside the block
-    (Ctrl-C, SIGTERM, an error while reading the output) terminates the group too.
+    When the limit expires the process group is terminated (SIGKILL after ``grace_s``), the wait inside the block
+    returns, and ``ToolTimeoutError`` is raised on leaving the block. An exception inside the block (Ctrl-C, SIGTERM, an
+    error while reading the output) terminates the group too, and so does a SIGTERM to this process under
+    :func:`stop_commands_on_sigterm` from any thread; a command started after that SIGTERM is terminated at once.
     """
     expired = threading.Event()
 
     def expire() -> None:
         expired.set()
-        terminate_process_group(proc)
+        terminate_process_group(proc, grace_s)
 
     timer = threading.Timer(limit.remaining_s(), expire)
     timer.daemon = True
-    _LIVE_PROCESSES.add(proc)
+    _LIVE_PROCESSES[proc] = grace_s
+    if _TERMINATING.is_set():  # this process is being stopped: a command it starts now does not run
+        terminate_process_group(proc, grace_s)
     timer.start()
     try:
-        with _sigterm_raises():
+        with stop_commands_on_sigterm():
             yield
     except BaseException as exc:
         timer.cancel()
-        terminate_process_group(proc)
+        terminate_process_group(proc, grace_s)
         if expired.is_set() and isinstance(exc, Exception):
             timer.join()
             raise ToolTimeoutError(limit, command) from exc  # the stop caused the error
         raise
     finally:
         timer.cancel()
-        _LIVE_PROCESSES.discard(proc)
+        _LIVE_PROCESSES.pop(proc, None)
     if expired.is_set():
         timer.join()  # the group is gone before the error is raised
         raise ToolTimeoutError(limit, command)
@@ -593,6 +652,7 @@ class PipelineReporter:
         stdin: int | IO[Any] | None = subprocess.DEVNULL,
         stop: ProcessStop | None = None,
         new_session: bool = True,
+        grace_s: float = TERMINATE_GRACE_S,
     ) -> None:
         """Run a tool, recording merged stdout/stderr to its dedicated log.
 
@@ -604,7 +664,8 @@ class PipelineReporter:
         ``stop`` (T266) the command runs under that :class:`ProcessStop`: thrown, it terminates the
         command's process group, and a command it ended raises :class:`CommandStopped`.
         ``new_session=False`` starts the command in a process group of its own instead of a session
-        of its own (:func:`process_group_options`, T258: antiSMASH).
+        of its own (:func:`process_group_options`, T258: antiSMASH). ``grace_s`` is how long the terminated command
+        gets before it is killed (:data:`FUNSUITE_COMMAND_GRACE_S` for a ``funsuite`` command, T305).
         """
         command = [str(part) for part in command]
         self.record(log_file, "$ " + " ".join(command))
@@ -623,7 +684,7 @@ class PipelineReporter:
             ) as process:
                 assert process.stdout is not None
                 try:
-                    with guard_process(process, limit, command), (stop.guard(process) if stop is not None else nullcontext()):
+                    with guard_process(process, limit, command, grace_s), (stop.guard(process) if stop is not None else nullcontext()):
                         for line in process.stdout:
                             handle.write(line)
                             tail.append(line)

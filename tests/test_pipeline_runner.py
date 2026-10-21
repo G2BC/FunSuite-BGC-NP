@@ -99,12 +99,12 @@ def _fake_raichu_env(root: Path, *, exit_code: int = 0, hang_pid_file: Path | No
     """A stand-in for conda env funsuite-raichu: its ``bin/python`` answers the health probe
     (every tool ready) and, run as ``-m funsuite_bgc_np.cli chemical-structure``, records its argv and
     environment, prints two lines and writes :data:`CHEMICAL_STRUCTURE_REPORT` to ``--output`` (or fails).
-    With ``hang_pid_file`` it starts a worker, writes the worker's pid there and never ends. With ``wait_for`` it waits (at
-    most 10 s) for that file to hold something before it does any of this."""
+    With ``hang_pid_file`` it starts a worker, writes the worker's pid there, prints ``stand-in worker <pid>`` and never
+    ends. With ``wait_for`` it waits (at most 10 s) for that file to hold something before it does any of this."""
     prefix = root / "funsuite-raichu"
     (prefix / "bin").mkdir(parents=True)
     if hang_pid_file is not None:
-        run = f'sleep 300 &\necho $! > "{hang_pid_file}"\nwait'
+        run = f'sleep 300 &\necho $! > "{hang_pid_file}"\necho "stand-in worker $!"\nwait'
     elif exit_code:
         run = 'echo "Traceback (most recent call last):"\necho "RuntimeError: boom"\nexit ' + str(exit_code)
     else:
@@ -3046,36 +3046,203 @@ def test_a_bgc_annotate_failure_during_a_step_of_this_process_fails_the_job_when
     assert "structure_prediction" not in json.loads((sample_dir / CONSOLIDATED).read_text())["bgcs"][0]
 
 
-def test_a_cancel_while_both_run_lets_both_finish_and_starts_nothing_after_them(worker, monkeypatch):
-    def cancel(reporter):
-        # Made while both subprocesses run, before either branch goes on (T315): made after the meeting, the cancel raced
-        # the Chemical Structure branch, which could end its step first and start Chemical Classification.
-        assert reporter.job_manager.cancel_job(reporter.job_id)
+def _meet_when_the_worker_runs(monkeypatch, side_by_side: _SideBySide) -> None:
+    """Make each real `funsuite` subprocess stand-in reach ``side_by_side`` once its worker runs: when it prints
+    ``stand-in worker <pid>`` (T305). The meeting happens in the thread that reads the command's output, while the
+    subprocess and its worker run, and the second branch to arrive does ``while_both_run`` there."""
+    real_run_command = pipeline_runner.JobPipelineReporter.run_command
 
-    side_by_side = _SideBySide(cancel)
+    def run_command(self, command, *, on_line=None, stop=None, **kwargs):
+        step = "bgc_annotate" if "bgc-annotate" in [str(part) for part in command] else "chemical_structure"
 
-    def cancelling_bgc_annotate(self, command, **kwargs):
-        side_by_side.meet("bgc_annotate", self, kwargs.get("stop"))
-        _bgc_annotate_writes_its_report(self, command, **kwargs)
+        def line(text):
+            if on_line is not None:
+                on_line(text)
+            if text.startswith("stand-in worker "):
+                side_by_side.meet(step, self, stop)
+
+        return real_run_command(self, command, on_line=line, stop=stop, **kwargs)
+
+    monkeypatch.setattr(pipeline_runner.JobPipelineReporter, "run_command", run_command)
+
+
+def _cancel(reporter) -> None:
+    assert reporter.job_manager.cancel_job(reporter.job_id)
+
+
+def test_a_cancel_while_both_run_stops_both_subprocesses_and_starts_nothing_after_them(chemical_structure_job, tmp_path, monkeypatch):
+    """T305 (decision 42, option A): a cancel throws the job's stop switch. The BGC Annotate and Chemical Structure
+    subprocesses are terminated at once, each with the worker it started (the whole process group), their cards say
+    the job was cancelled, nothing after them starts, nothing is merged and the job stays `cancelled`. Before T305 a
+    cancel let both run to their end."""
+    from funsuite_bgc_np.server.job_manager import CANCELLED_SNIPPET
+
+    run, results = chemical_structure_job
+    annotate_pid, structure_pid = tmp_path / "annotate-worker.pid", tmp_path / "structure-worker.pid"
+    monkeypatch.setenv("FUNSUITE_RAICHU_ENV", str(_fake_raichu_env(tmp_path, hang_pid_file=structure_pid)))
+    monkeypatch.setattr(pipeline_runner.JobPipelineReporter, "stream_command", REAL_STREAM_COMMAND)
+    fake = _fake_bgc_annotate_python(tmp_path, f'sleep 300 &\necho $! > "{annotate_pid}"\necho "stand-in worker $!"\nwait')
+    monkeypatch.setattr(pipeline_runner, "bgc_annotate_python", lambda: fake)
+    # The cancel is made while both subprocesses and their workers run (the second branch to arrive makes it): no time
+    # bound decides when.
+    side_by_side = _SideBySide(_cancel)
+    _meet_when_the_worker_runs(monkeypatch, side_by_side)
+
+    job = run()
+
+    assert not side_by_side.problems, "; ".join(side_by_side.problems)
+    assert job.status == "cancelled" and job.error_message is None and job.results_path is None
+    # Both subprocess groups were terminated: the worker each started is gone (each would sleep 300 s).
+    assert _gone(_pid(annotate_pid)), "the BGC Annotate worker outlived the cancel"
+    assert _gone(_pid(structure_pid)), "the Chemical Structure worker outlived the cancel"
+    # Their cards say why they stopped; nothing after them started (Chemical Classification's stub would fail the job).
+    assert (job.tools["bgc_annotate"].status, job.tools["bgc_annotate"].log_snippet) == ("stopped", CANCELLED_SNIPPET)
+    assert set(_cards(job).values()) == {("stopped", CANCELLED_SNIPPET, "")}
+    assert {job.tools[t].status for t in ("bgcmac", "npclassifier", "classyfire", "pikachu", "admet_ai")} == {"pending"}
+    assert job.running_stages == ["bgc-annotate", "chemical-structure"]  # where the job stopped
+    log = "\n".join(job.logs)
+    assert "Stopping the job's 2 running subprocess(es) now, with the tools they started" in log
+    assert "BGC Annotate was stopped: the job was cancelled." in log
+    assert "Chemical Structure was stopped: the job was cancelled." in log
+    assert "Step 3 started" not in log
+    for tool_log in ("bgc_annotate/tool_01_*.log", "chemical_structure/tool_01_*.log"):
+        assert "Stopped: the job was cancelled" in next((results / SAMPLE / "logs").rglob(tool_log)).read_text()
+    # Neither wrote a report, and the dataset is what BGC Mining wrote.
+    assert not (results / SAMPLE / "bgc_annotate" / "bgc_annotate.json").exists()
+    assert not (results / SAMPLE / "chemical_structure" / "chemical_structure.json").exists()
+    assert "structure_prediction" not in json.loads((results / SAMPLE / CONSOLIDATED).read_text())["bgcs"][0]
+
+
+def test_a_cancel_during_a_step_of_this_process_stops_bgc_annotate_at_once_and_that_step_ends_first(worker, tmp_path, monkeypatch):
+    """T305: Chemical Classification runs in this server's process and cannot be stopped midway: it ends, and the job
+    stops after it (Bioactivity & Properties never starts). BGC Annotate's subprocess, running beside it, is terminated at
+    once; the switch the cancel threw is not taken for BGC Annotate's failure."""
+    from funsuite_bgc_np.server.job_manager import CANCELLED_SNIPPET
+
+    annotate_pid = tmp_path / "annotate-worker.pid"
+    fake = _fake_bgc_annotate_python(tmp_path, f'sleep 300 &\necho $! > "{annotate_pid}"\necho "stand-in worker $!"\nwait')
+    monkeypatch.setattr(pipeline_runner, "bgc_annotate_python", lambda: fake)
+    side_by_side = _SideBySide(_cancel)
+    _meet_when_the_worker_runs(monkeypatch, side_by_side)
+    reporters: list[Any] = []
+
+    def chemical_classification_meets_bgc_annotate():
+        reporter = reporters[0]
+        side_by_side.meet("chemical_structure", reporter, reporter.job_manager.get_job(reporter.job_id).stop)
 
     job, sample_dir, written, _constructed, _called = _run_steps_3_and_4(
         worker,
         monkeypatch,
         SimpleNamespace(predictions=[], metadata={}),
-        bgc_annotate=cancelling_bgc_annotate,
-        hooks={"chemical_structure": lambda reporter, _command, **kwargs: side_by_side.meet("chemical_structure", reporter, kwargs.get("stop"))},
+        bgc_annotate=REAL_STREAM_COMMAND,
+        hooks={"chemical_structure": lambda reporter, *_a, **_k: reporters.append(reporter), 3: chemical_classification_meets_bgc_annotate},
     )
 
     assert not side_by_side.problems, "; ".join(side_by_side.problems)
-    assert job.status == "cancelled"
-    # The two steps that ran finished (a cancel never stops a running step), and no step started after them.
-    assert (sample_dir / "bgc_annotate" / "bgc_annotate.json").is_file()
-    assert (sample_dir / "chemical_structure" / "chemical_structure.json").is_file()
-    assert written == {}
-    assert job.running_stages == ["bgc-annotate", "chemical-structure"]  # where the job stopped
-    assert "Pipeline aborted after Step 3/5 — Chemical Structure." in "\n".join(job.logs)
+    assert job.status == "cancelled" and job.error_message is None and job.results_path is None
+    assert _gone(_pid(annotate_pid)), "the BGC Annotate worker outlived the cancel"
+    assert (job.tools["bgc_annotate"].status, job.tools["bgc_annotate"].log_snippet) == ("stopped", CANCELLED_SNIPPET)
+    assert 3 in written and 4 not in written  # Chemical Classification ended first; Bioactivity & Properties never started
+    assert job.tools["bgcmac"].status == "completed"
+    log = "\n".join(job.logs)
+    assert "Stopping the job's 1 running subprocess(es) now" in log
+    assert "BGC Annotate was stopped: the job was cancelled." in log
+    assert "Pipeline aborted after Step 4/5 — Chemical Classification." in log
     assert "structure_prediction" not in json.loads((sample_dir / CONSOLIDATED).read_text())["bgcs"][0]
-    assert job.results_path is None
+
+
+def test_a_cancel_during_the_chemical_structure_preflight_starts_no_subprocess(chemical_structure_job, tmp_path, monkeypatch):
+    """A cancel made before the Chemical Structure subprocess starts (its pre-flight runs a few seconds): it is not
+    started, and its cards say they did not run."""
+    run, _results = chemical_structure_job
+    prefix = _fake_raichu_env(tmp_path)
+    monkeypatch.setenv("FUNSUITE_RAICHU_ENV", str(prefix))
+
+    def cancel_in_the_preflight(jm, jid, rep, step, tools, **kwargs):
+        if step == "chemical_structure":
+            assert jm.cancel_job(jid)
+
+    monkeypatch.setattr(pipeline_runner, "_preflight", cancel_in_the_preflight)
+
+    job = run()
+
+    assert job.status == "cancelled" and job.error_message is None
+    assert not (prefix / "argv.txt").exists(), "funsuite chemical-structure was started after the cancel"
+    assert {status for status, _, _ in _cards(job).values()} == {"pending"}
+    assert "Pipeline aborted before Step 3/5 — Chemical Structure." in "\n".join(job.logs)
+
+
+def test_cancel_job_stops_the_running_cards_of_the_subprocess_stages_and_answers_before_the_processes_end(tmp_path):
+    """T305: `cancel_job` throws the job's switch and returns at once (the HTTP answer of `POST /api/pipeline/stop`); the
+    cards of BGC Annotate and Chemical Structure that were running say the job was cancelled now, before the worker reads
+    the switch (the progress page stops polling at `cancelled`), while a card of a step that runs in this process keeps
+    running until that step ends."""
+    import subprocess
+
+    from funsuite_bgc_np.server.job_manager import CANCELLED_REASON, CANCELLED_SNIPPET
+
+    jm = JobManager()
+    job = jm.create_job(job_id="job-t305", sample_name=SAMPLE, input_path="in", output_dir="out")
+    jm.start_job("job-t305")
+    for stage in ("bgc-mining", "bgc-annotate", "chemical-structure"):
+        jm.set_stage_running("job-t305", stage)
+    for card in ("antismash", "bgc_annotate", "tractability", "raichu"):
+        jm.update_tool_status("job-t305", card, "running")
+    # A command of the job's switch: a `funsuite` subprocess stand-in in a session of its own.
+    worker = subprocess.Popen(["/bin/sleep", "300"], start_new_session=True)
+    with job.stop.guard(worker):
+        assert jm.cancel_job("job-t305") is True
+        assert job.status == "cancelled" and job.stop.reason == CANCELLED_REASON
+        assert {card: (job.tools[card].status, job.tools[card].log_snippet) for card in ("bgc_annotate", "tractability", "raichu")} == {
+            card: ("stopped", CANCELLED_SNIPPET) for card in ("bgc_annotate", "tractability", "raichu")
+        }
+        assert job.tools["antismash"].status == "running"  # BGC Mining runs in this process: its tool ends first
+        assert job.tools["stachelhaus_nn"].status == "pending"  # a card that was not running is left alone
+        assert worker.wait(timeout=60) == -15  # terminated by the thread the cancel started (a hang guard, not a wait)
+    log = "\n".join(job.logs)
+    assert "Pipeline cancellation requested by user." in log
+    assert "Stopping the job's 1 running subprocess(es) now, with the tools they started; a step that runs in this server's process ends first" in log
+    # A job that is no longer running is not cancelled again, and a cancel throws no switch of a finished job.
+    assert jm.cancel_job("job-t305") is False
+    done = jm.create_job(job_id="job-done", sample_name=SAMPLE, input_path="in", output_dir="out")
+    jm.complete_job("job-done", results_path="r")
+    assert jm.cancel_job("job-done") is False and done.stop.reason is None
+
+
+def test_bgc_annotate_stopped_by_a_cancel_says_so_on_its_card_even_if_it_started_after_the_cancel(tmp_path, monkeypatch):
+    """The branch words its card from the reason its command was stopped for (T305): a command started after the cancel
+    is stopped at once by the thrown switch, and its card, set running when it started, ends `stopped` too."""
+    from funsuite_bgc_np.reporting import CommandStopped
+    from funsuite_bgc_np.server.job_manager import CANCELLED_REASON, CANCELLED_SNIPPET
+
+    jm = JobManager()
+    job = jm.create_job(job_id="job-t305", sample_name=SAMPLE, input_path="in", output_dir="out")
+    jm.start_job("job-t305")
+    jm.cancel_job("job-t305")
+    reporter = pipeline_runner.JobPipelineReporter(job_id="job-t305", job_manager=jm, log_root=tmp_path / "logs")
+
+    def stopped_at_once(self, command, **kwargs):
+        assert kwargs["stop"] is job.stop
+        raise CommandStopped(kwargs["stop"].reason, command)
+
+    monkeypatch.setattr(pipeline_runner.JobPipelineReporter, "stream_command", stopped_at_once)
+    branch = pipeline_runner._AnnotateBranch(
+        jm, "job-t305", reporter, consolidated_json=tmp_path / "c.json", sample_out_dir=tmp_path, cpus=1, stop=job.stop
+    )
+    branch.run()
+    assert branch.stopped and branch.error is None and job.stop.reason == CANCELLED_REASON
+    assert (job.tools["bgc_annotate"].status, job.tools["bgc_annotate"].log_snippet) == ("stopped", CANCELLED_SNIPPET)
+    assert "BGC Annotate was stopped: the job was cancelled." in "\n".join(job.logs)
+
+
+def test_the_web_lists_every_card_status_the_server_writes():
+    """`stopped` (T305) joined the card statuses: the progress page's type lists the server's, and words each one."""
+    from funsuite_bgc_np.server.job_manager import TOOL_STATUSES
+
+    api = (Path(__file__).resolve().parents[1] / "web" / "src" / "services" / "api.ts").read_text(encoding="utf-8")
+    union = re.search(r"interface ToolTelemetry \{.*?\n  status: ([^;]+);", api, re.S)
+    assert union is not None
+    assert tuple(re.findall(r"'([a-z]+)'", union.group(1))) == TOOL_STATUSES
 
 
 class _NeedsChamois:

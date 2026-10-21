@@ -409,9 +409,20 @@ lines written in the new numbering by T249–T253 were checked one by one. Left 
   both stages are in `running_stages` at once. The two share one `reporting.ProcessStop`: a failure in either terminates
   the other's subprocess group at once (`CommandStopped`); Steps 4 and 5 run in the server's process and cannot be
   stopped midway, so a BGC Annotate failure during one of them fails the job when it ends, and Step 5 does not start. The
-  job fails with the reason of the branch that failed first, once both have ended. A cancel keeps its rule: the steps that
-  are running finish, no other starts, and nothing is merged. The annotators' tools are verified before Step 1 too. Each
-  branch gets the job's whole `--cpus` (open question 4).
+  job fails with the reason of the branch that failed first, once both have ended. The annotators' tools are verified
+  before Step 1 too. Each branch gets the job's whole `--cpus` (open question 4).
+  **A cancel stops the running subprocesses (T305, decision 42, option A).** The switch is the job's own (`Job.stop`,
+  `server/job_manager.py`), and `JobManager.cancel_job` throws it with the reason `the job was cancelled`
+  (`CANCELLED_REASON`): the Step 2 and Step 3 subprocesses that run are terminated at once, each with every tool it
+  started, their cards that were running turn `stopped` ("Stopped: the job was cancelled"), no step starts after them,
+  and nothing is merged; the job stays `cancelled` (the worker reads the reason and does not take it for a failure).
+  Step 1 (whose tools the server's process starts one after another, outside the switch) and Steps 4 and 5 (in the
+  server's process) still end first. The cancel is answered at once
+  (the groups are terminated in a thread of their own). A `funsuite` command stops its own tools when it is terminated,
+  whatever thread started them (`reporting.stop_commands_on_sigterm`, held by `cli.main`: BGC Annotate runs its
+  annotators' tools in a thread pool, which a SIGTERM to the command used to leave running in sessions of their own);
+  it gives them `TERMINATE_GRACE_S` (10 s) and is given `FUNSUITE_COMMAND_GRACE_S` (30 s). Before T305 a cancel let
+  the running steps finish.
 - **One constraint for T262 and T280.** BGC Annotate must not rewrite `consolidated/fungi_bgc_consolidated.json`, which
   Step 3 reads while Step 2 runs. Its summary block (decision 31) is written in its own report and reaches the
   consolidated dataset through the merge that already exists (`merge_step_reports` / `load_merged_dataset`). Otherwise

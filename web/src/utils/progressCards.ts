@@ -48,6 +48,8 @@ export function cardDetail(tool: ToolTelemetry, ctx: CardContext): string {
       return 'Finished';
     case 'failed':
       return 'Failed: the reason is in the log below';
+    case 'stopped':
+      return 'Stopped when the job ended';
     case 'bypassed':
       return 'Did not run';
     default:

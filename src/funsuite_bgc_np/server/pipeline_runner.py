@@ -115,7 +115,15 @@ from ..pipeline_steps import (
     step_position,
     step_title,
 )
-from ..reporting import CommandStopped, PipelineReporter, ProcessStop, TimeLimit, ToolTimeoutError, resolve_log_root
+from ..reporting import (
+    FUNSUITE_COMMAND_GRACE_S,
+    CommandStopped,
+    PipelineReporter,
+    ProcessStop,
+    TimeLimit,
+    ToolTimeoutError,
+    resolve_log_root,
+)
 from ..setup_envs import RAICHU_ENV_VAR
 from ..setup_tools import (
     check_tool_health,
@@ -142,7 +150,7 @@ from ..chemical_classification import ChemicalClassifier
 from ..bioactivity_properties import BioactivityPropertiesPredictor
 from ..structure_routing import ROUTES_TSV_NAME, route_count_words
 from ..tool_envs import env_bin_dir, tool_subprocess_env
-from .job_manager import JobManager, global_job_manager, stage_of
+from .job_manager import CANCELLED_REASON, CANCELLED_SNIPPET, JobManager, global_job_manager, stage_of
 
 logger = logging.getLogger(__name__)
 
@@ -345,8 +353,10 @@ class JobPipelineReporter(PipelineReporter):
 
         A non-zero exit raises ``CalledProcessError`` whose ``output`` holds the last lines; a
         run past ``limit`` raises ``ToolTimeoutError`` once its process group is killed. ``stop`` is the
-        job's switch for the two branches that run at the same time (T266): thrown by the other branch, it
-        terminates the command's process group and the call raises ``CommandStopped``.
+        job's switch for the two branches that run at the same time (T266): thrown by the other branch's failure or by a
+        cancel of the job (T305), it terminates the command's process group and the call raises ``CommandStopped``.
+        ``command`` is a ``funsuite`` command, which stops the tools it runs when it is terminated: it gets
+        ``FUNSUITE_COMMAND_GRACE_S`` to do so before it is killed.
         """
         self.run_command(
             command,
@@ -355,6 +365,7 @@ class JobPipelineReporter(PipelineReporter):
             env=env,
             on_line=lambda line: self.job_manager.append_log(self.job_id, f"{prefix}{line}"),
             stop=stop,
+            grace_s=FUNSUITE_COMMAND_GRACE_S,
         )
 
 
@@ -1606,10 +1617,11 @@ class _AnnotateBranch:
     in a thread of its own, at the same time as Chemical Structure and the steps after it.
 
     :meth:`run` never raises. When it ends, ``error`` is why the step failed (``None`` when it did not), ``stopped`` says
-    the other branch's failure stopped it, and ``report`` is the report it wrote. A failure here throws the job's
-    :class:`~funsuite_bgc_np.reporting.ProcessStop`, which terminates the Chemical Structure subprocess at once; the steps
-    that run in this server's process (Chemical Classification, Bioactivity & Properties) cannot be stopped midway and end
-    first. The worker fails the job once both branches have ended (``docs/pipeline_five_steps.md`` §5).
+    the job's switch stopped it (the other branch failed, or the job was cancelled: T305), and ``report`` is the report it
+    wrote. A failure here throws the job's :class:`~funsuite_bgc_np.reporting.ProcessStop`, which terminates the Chemical
+    Structure subprocess at once; the steps that run in this server's process (Chemical Classification, Bioactivity &
+    Properties) cannot be stopped midway and end first. The worker fails the job once both branches have ended
+    (``docs/pipeline_five_steps.md`` §5).
     """
 
     def __init__(
@@ -1642,8 +1654,11 @@ class _AnnotateBranch:
         try:
             self._run()
         except CommandStopped as exc:
-            # The other branch failed: this one leaves its card running, and the job's failure turns it `failed`.
+            # The other branch failed: this one leaves its card running, and the job's failure turns it `failed`. A cancel
+            # (T305): its card says so, and the job stays cancelled.
             self.stopped = True
+            if exc.reason == CANCELLED_REASON:
+                self.job_manager.update_tool_status(self.job_id, BGC_ANNOTATE_CARD, "stopped", CANCELLED_SNIPPET)
             self.job_manager.append_log(self.job_id, f"{title} was stopped: {exc.reason}.")
         except Exception as exc:  # anything the step raised fails the job, once the other branch has ended
             self.error = f"{title} failed: {exc}"
@@ -1945,10 +1960,10 @@ def _file_signature(path: Path) -> tuple[int, int, int] | None:
 
 def _branch_ends_after(job_manager: JobManager, job_id: str, stop: ProcessStop, step: str) -> bool:
     """At the end of ``step`` of the Chemical Structure branch (T266): raise :class:`_OtherBranchFailed` when BGC Annotate
-    failed meanwhile (its failure is the job's), ``True`` when the job was cancelled (said in the log: the step that ran
-    finished first, as a cancel always let it), else ``False``."""
+    failed meanwhile (its failure is the job's), ``True`` when the job was cancelled (said in the log: a step that runs in
+    this server's process finishes first; the cancel threw the switch too, T305, and that is no failure), else ``False``."""
     reason = stop.reason
-    if reason is not None:
+    if reason is not None and reason != CANCELLED_REASON:
         raise _OtherBranchFailed(f"{step_heading(step)} ended after {reason}")
     job = job_manager.get_job(job_id)
     if job and job.cancel_requested:
@@ -1973,9 +1988,10 @@ def _run_chemical_steps(
     """Chemical Structure, then Chemical Classification, then Bioactivity & Properties: the branch of a web job that runs
     beside BGC Annotate once BGC Mining has ended (decision 30, T266).
 
-    ``True`` when the three steps ran; ``False`` when the job was cancelled at the end of one of them. Raises what a step
-    raised, ``CommandStopped`` when BGC Annotate's failure stopped the Chemical Structure subprocess, and
-    :class:`_OtherBranchFailed` at the end of a step when BGC Annotate failed while it ran.
+    ``True`` when the three steps ran; ``False`` when the job was cancelled: a cancel stops the Chemical Structure
+    subprocess at once (T305; its cards say so) and is read at the end of the two steps that run in this server's
+    process. Raises what a step raised, ``CommandStopped`` when BGC Annotate's failure stopped the Chemical Structure
+    subprocess, and :class:`_OtherBranchFailed` at the end of a step when BGC Annotate failed while it ran.
     """
     # -------------------------------------------------------------
     # CHEMICAL STRUCTURE PREDICTION & RIPP (its stage was started with BGC Annotate's, by the worker)
@@ -1993,6 +2009,11 @@ def _run_chemical_steps(
         python=python2,
         hint=raichu_env_hint(),
     )
+    job = job_manager.get_job(job_id)
+    if job and job.cancel_requested:
+        # Cancelled while the pre-flight ran (T305): the subprocess is not started, and its cards say they did not run.
+        job_manager.append_log(job_id, f"Pipeline aborted before {step_heading(CHEMICAL_STRUCTURE)}.")
+        return False
 
     chemical_structure_out = sample_out_dir / CHEMICAL_STRUCTURE_JSON
     chemical_structure_tsv = sample_out_dir / CHEMICAL_STRUCTURE_STACHELHAUS_TSV
@@ -2018,9 +2039,17 @@ def _run_chemical_steps(
             limit=TimeLimit.start("chemical_structure", tool=f"{step_title(CHEMICAL_STRUCTURE)} (funsuite chemical-structure with {python2})"),
             env=_chemical_structure_env(cpus),
             prefix=f"[{step_title(CHEMICAL_STRUCTURE)}] ",
-            # BGC Annotate runs beside it: its failure terminates this process group (CommandStopped, T266).
+            # BGC Annotate runs beside it: its failure terminates this process group (CommandStopped, T266), and so does a
+            # cancel of the job (T305).
             stop=stop,
         )
+    except CommandStopped as exc:
+        if exc.reason != CANCELLED_REASON:
+            raise
+        for t_id in chemical_structure_cards:
+            job_manager.update_tool_status(job_id, t_id, "stopped", CANCELLED_SNIPPET)
+        job_manager.append_log(job_id, f"{step_title(CHEMICAL_STRUCTURE)} was stopped: {exc.reason}.")
+        return False
     except ToolTimeoutError as exc:
         chemical_structure_error = f"{exc} (log: {chemical_structure_log})"
     except subprocess.CalledProcessError as exc:
@@ -2195,7 +2224,9 @@ def run_pipeline_worker(
     """The runner of a web job, in a background thread: BGC Mining, then BGC Annotate (``funsuite bgc-annotate``, in a
     thread of its own) beside Chemical Structure, Chemical Classification and Bioactivity & Properties (decision 30, T266),
     then the one merge of their reports into the dataset once both branches have ended. A failure in either branch fails the
-    job and stops the other's subprocess (``ProcessStop``); a cancel lets the steps running finish and starts no other.
+    job and stops the other's subprocess (the job's ``ProcessStop``, ``Job.stop``); a cancel throws the same switch (T305,
+    decision 42): the BGC Annotate and Chemical Structure subprocesses that run are terminated at once with the tools they
+    started, a step that runs in this server's process ends first, no other starts, and nothing is merged.
 
     ``cassis_anchors`` are CASSIS's anchor genes, and ``icsbgc_skip_cassis`` runs icsBGC's anchor scan alone, as the ``funsuite bgc-mining`` options of the
     same names. ``cpus`` is the job's CPU allocation for every step (``None``: every CPU this
@@ -2517,7 +2548,9 @@ def run_pipeline_worker(
         # -------------------------------------------------------------
         # BGC ANNOTATE BESIDE CHEMICAL STRUCTURE (decision 30, T266): both start now, after BGC Mining, each with the
         # job's whole CPU allocation (decision 39). BGC Annotate runs in a thread of its own; Chemical Structure and the
-        # steps after it run here. One switch for the two: a failure in either terminates the other's subprocess.
+        # steps after it run here. One switch for the two, the job's own: a failure in either terminates the other's
+        # subprocess, and a cancel terminates both (T305; a cancel before this point has thrown it already, so a
+        # subprocess started now is stopped at once).
         # -------------------------------------------------------------
         job_manager.set_stage_running(job_id, stage_of(BGC_ANNOTATE), 40)
         job_manager.set_stage_running(job_id, stage_of(CHEMICAL_STRUCTURE), 40)
@@ -2526,7 +2559,8 @@ def run_pipeline_worker(
             job_id, f"▶ {step_heading(BGC_ANNOTATE).upper()} AND {step_heading(CHEMICAL_STRUCTURE).upper()}, SIDE BY SIDE"
         )
         job_manager.append_log(job_id, "═══════════════════════════════════════════════════")
-        stop = ProcessStop()
+        job = job_manager.get_job(job_id)
+        stop = job.stop if job is not None else ProcessStop()
         annotate = _AnnotateBranch(
             job_manager,
             job_id,
@@ -2564,7 +2598,12 @@ def run_pipeline_worker(
             raise
         # The job ends when both branches have ended.
         if annotate_thread.is_alive():
-            job_manager.append_log(job_id, f"Waiting for {step_title(BGC_ANNOTATE)} to end; the reports are merged after it.")
+            job_manager.append_log(
+                job_id,
+                f"Waiting for {step_title(BGC_ANNOTATE)} to end; the reports are merged after it."
+                if chemical_steps_ran
+                else f"Waiting for {step_title(BGC_ANNOTATE)} to stop: the job was cancelled.",
+            )
         annotate_thread.join()
         if annotate.error is not None:
             raise RuntimeError(annotate.error)
