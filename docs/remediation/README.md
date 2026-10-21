@@ -200,6 +200,13 @@ never reimplement a wrapped tool's core algorithm; a missing binary/package/weig
      - **C231** (an isocyanide anchor takes antiSMASH's kept CASSIS prediction; PR #231), changed: "keep the largest number of genes in the consolidation." New card **T369**.
      - **C234** (antiSMASH TFBS hits are BGC-level E5 rows; PR #234), changed: "remove TFBS hits, is bacterial." New card **T370**; whether the default antiSMASH profile keeps `--tfbs` would amend decision 35 and is a separate choice.
      - **C353** (the BGC Mining role reads only the tools' gene kind; PR #259), changed: "different sources can identify role: for example: transcription factor gliZ must stay as Regulator. TCDB + depptmhmm2 hist are transporters. and so on." New card **T371**, stacked on T353; decisions 34 and 38 stand (never the product label).
+43. **Six questions asked directly on the night of 2026-10-21 (T342, T379, T378, T365, T331).** **Decided by the user on 2026-10-21.**
+   - **Merging:** PRs #269–#276 merged into `main`, except #273 (T332), held until T333 (alone it makes every results tree rerun InterProScan once, about 1 h on chr6).
+   - **T342** (TCDB class 9 among P7's checked classes, added by T342 beyond the switch): kept, as recommended. P7 checks the TC classes the class map counts as transport; class 8 stays unchecked.
+   - **T379** (the `full` antiSMASH profile and `--tfbs`): **against the recommendation** (keep it). The user's words: "drop --tfbs from full and other options that are only related to bacteria." This amends decision 35: `--tfbs` leaves the `full` profile, and so does every other option of that profile whose models or data are bacterial only; T379 lists each one with its source before removing it.
+   - **T378** (`dirs:` is documented but nothing reads it): option A, retire it: it leaves `config/config.yaml`, the integration config and the docs, and a config that sets it is refused at parse with a message naming Snakemake's `--directory`.
+   - **T365** item 3 (a catalytic-integrity rule on PF07993, the thioester reductase domain): **against the recommendation** (no rule): option B, add the rule (the SDR-like Tyr and Lys of the R domain, with *A. nidulans* ATR12 and the *Nocardia* CAR as references once their papers are read). Spec §16's sentence that keeps the rules off NRPS and PKS domains gains this exception.
+   - **T331** question 6 (genome-wide TF family counts now that InterProScan runs on BGC proteins only): the BGC-gene counts are enough, as recommended; no genome-wide domain source is added.
 
 ## Recommended order
 

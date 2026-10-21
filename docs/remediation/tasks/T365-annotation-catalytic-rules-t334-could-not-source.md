@@ -1,6 +1,6 @@
 # T365 · Annotation: the catalytic rules T334 could not source, and one decision on the NRPS reductase domain
 
-**Status:** todo (decision needed: item 3)
+**Status:** todo (decided 2026-10-21, decision 43: item 3 option B, add a rule on PF07993; items 1, 2, 4 and 5 as the card says)
 
 **Feature:** BGC Annotate (Step 2)
 
@@ -12,6 +12,11 @@ UniProtKB feature with experimental evidence, or a paper read and quoted by PubM
 the residue is not a source; a full text that is not open access leaves the item out; a catalytic residue is never
 inferred from conservation or from a Pfam model alone. A rule is active only when every reference reads `competent` and
 each essential-residue mutant reads `degraded` (the build refuses it otherwise).
+
+## Decided (the user, 2026-10-21, decision 43)
+
+- Item 3, PF07993: **option B, add a rule**, against the recommendation (A, no rule). The rule checks the SDR-like Tyr and Lys of the thioester reductase (R) domain, with the fungal carboxylic acid reductase ATR12 of *A. nidulans* (A0A1U8QWA2, Tyr812, PMID 31061132) and the *Nocardia* CAR (Q6RKB1, Ser689, PMID 17102130) as references once their papers are read. T334's rules apply: every residue cited from a read source, each reference competent and each essential-residue mutant degraded, or the item stays in `left_out` with the reason.
+- Spec §16 keeps the rules off NRPS and PKS domains: it gains this exception, stated with the user's decision. On Af293 chromosome 6 the rule labels the R domain of the NRPS-like A-T-R protein AFUA_6G08560; measure it.
 
 ## Why this card exists
 
