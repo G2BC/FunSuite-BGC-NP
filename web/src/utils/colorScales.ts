@@ -155,6 +155,34 @@ export const TOOL_COLORS: Record<string, string> = {
   starfish: '#e11d48',
 };
 
+/**
+ * The fill of each BGC Annotate role (T281; the 13 roles of `annotation_vocab.yaml`, decision 38), for the role chips of the
+ * BGC Annotate tab and the gene table and for the track when it colours genes by BGC Annotate's role. A chip always carries the
+ * role's words too (`utils/annotationRecord.ts` `ROLE_WORDS`): the colour is never the only cue. `border` is the -700 of the
+ * hue (the track's arrow outline) and `text` the ink `readableTextColor` gives (4.5:1 on every fill, `frontendGuidelines.test.mjs`).
+ * Where a role has a BGC Mining twin it keeps that hue (scaffold indigo, tailoring cyan, transport amber, regulation emerald,
+ * resistance pink, unknown slate); the starfish captain's gene keeps the purple of the track's captain markers.
+ */
+const annotationRole = (bg: string, border: string) => ({ bg, border, text: readableTextColor(bg) });
+export const ANNOTATION_ROLE_COLORS: Record<string, { bg: string; border: string; text: string }> = {
+  scaffold_biosynthesis: annotationRole('#6366f1', '#4338ca'), // indigo
+  tailoring: annotationRole('#06b6d4', '#0e7490'), // cyan
+  precursor_biosynthesis: annotationRole('#8b5cf6', '#6d28d9'), // violet
+  activation_processing: annotationRole('#14b8a6', '#0f766e'), // teal
+  transport: annotationRole('#f59e0b', '#b45309'), // amber
+  regulation: annotationRole('#10b981', '#047857'), // emerald
+  resistance_immunity: annotationRole('#ec4899', '#be185d'), // pink
+  other_enzymatic: annotationRole('#3b82f6', '#1d4ed8'), // blue
+  starship_machinery: annotationRole('#9333ea', '#6b21a8'), // purple, as the captain markers
+  te_derived: annotationRole('#f43f5e', '#be123c'), // rose
+  housekeeping_likely: annotationRole('#84cc16', '#4d7c0f'), // lime
+  unknown_conserved: annotationRole('#94a3b8', '#475569'), // slate-400
+  unknown: annotationRole('#64748b', '#334155'), // slate-500
+};
+
+/** The fill of a role the palette does not hold (a newer vocabulary): neutral, as the role's words say what it is. */
+export const ANNOTATION_ROLE_FALLBACK = annotationRole('#64748b', '#334155');
+
 export function formatToolDisplayName(tool: string): string {
   if (!tool) return '';
   const lower = tool.toLowerCase().trim();

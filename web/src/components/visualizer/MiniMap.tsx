@@ -1,6 +1,5 @@
 import React from 'react';
 import { formatBp } from '../../utils/coordinateMath';
-import { getGeneRoleColor } from '../../utils/colorScales';
 import { GeneFeature } from '../../types/bgc';
 
 interface MiniMapProps {
@@ -9,6 +8,8 @@ interface MiniMapProps {
   viewStart: number;
   viewEnd: number;
   genes: GeneFeature[];
+  /** A gene's fill: the colour the track below gives it (T281: BGC Annotate's role or the BGC Mining role, utils/geneColour). */
+  fillOf: (gene: GeneFeature) => string;
   onSeek: (start: number, end: number) => void;
   width?: number;
   height?: number;
@@ -20,6 +21,7 @@ export const MiniMap: React.FC<MiniMapProps> = ({
   viewStart,
   viewEnd,
   genes,
+  fillOf,
   onSeek,
   width = 720,
   height = 34,
@@ -66,7 +68,7 @@ export const MiniMap: React.FC<MiniMapProps> = ({
         {genes.map((g) => {
           const gx = scaleX(g.start);
           const gw = Math.max(2, scaleX(g.end) - gx);
-          const color = getGeneRoleColor(g).bg;
+          const color = fillOf(g);
 
           return (
             <rect

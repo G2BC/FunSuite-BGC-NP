@@ -63,7 +63,7 @@ function findings(mod) {
   } catch {
     /* refused, as it must be */
   }
-  // 2. the routes of the step pages (§3.8): the kebab id, `#/dashboard` kept for BGC Mining, BGC Annotate has none yet (T281)
+  // 2. the routes of the step pages (§3.8): the kebab id, `#/dashboard` kept for BGC Mining, BGC Annotate has none yet (card T351)
   const routes = Object.fromEntries(python.map((step) => [step.kebab, mod.stepRoute(step.kebab)]));
   const wantRoutes = {
     'bgc-mining': '#/bgc-mining',

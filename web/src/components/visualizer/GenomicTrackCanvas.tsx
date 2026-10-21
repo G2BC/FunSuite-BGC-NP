@@ -9,7 +9,6 @@ import {
 import { CaptainProximity, ConsolidatedBGC, GeneFeature, StarfishCaptain, ToolEvidence } from '../../types/bgc';
 import {
   DARK_INK_FILL_CLASS,
-  getGeneRoleColor,
   INK_FILL_CLASS,
   INK_LIGHT,
   TOOL_COLORS,
@@ -17,6 +16,7 @@ import {
   formatToolDisplayName,
   readableTextColor,
 } from '../../utils/colorScales';
+import { COLOUR_MODE_WORDS, GeneColour, GeneColourMode, annotateLegend, colourModes, geneColour } from '../../utils/geneColour';
 import { formatBp } from '../../utils/coordinateMath';
 import { ANCHOR_ONLY_TEXT, boundaryProvenance, boundarySentence, evidenceBasis } from '../../utils/boundaryProvenance';
 import { toolScoreView } from '../../utils/toolScores';
@@ -101,6 +101,8 @@ interface GeneArrowProps {
   trackY: number;
   isSelected: boolean;
   isHovered: boolean;
+  /** The gene's fill, outline and the words of its role in the colour mode the track is in (T281, utils/geneColour). */
+  roleCol: GeneColour;
   /** Roving tabindex: 0 on the one gene that is the tab stop, -1 on the others. */
   tabIndex: 0 | -1;
   onSelect: (gene: GeneFeature) => void;
@@ -203,10 +205,8 @@ const geneArrowAt = (gene: GeneFeature, bpToX: (bp: number) => number, trackY: n
 };
 
 const GeneArrow: React.FC<GeneArrowProps> = React.memo(
-  ({ gene, bpToX, trackY, isSelected, isHovered, tabIndex, onSelect, onHover, onFocusGene, onBlurGene, onKeyGene, onNavigate, registerRef }) => {
+  ({ gene, bpToX, trackY, isSelected, isHovered, roleCol, tabIndex, onSelect, onHover, onFocusGene, onBlurGene, onKeyGene, onNavigate, registerRef }) => {
     const { path: pathData } = geneArrowAt(gene, bpToX, trackY);
-
-    const roleCol = getGeneRoleColor(gene);
 
     const name = gene.gene_name || gene.locus_tag;
     const label = `${name}, ${roleCol.label}, ${gene.product || 'uncharacterized protein'}, ${gene.start.toLocaleString()} to ${gene.end.toLocaleString()} bp, ${strandWords(gene.strand)}`;
@@ -831,6 +831,13 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
   // own after every arrow (`GeneFocusRing`), so a neighbour drawn later cannot cover it.
   const [focusRingTag, setFocusRingTag] = useState<string | null>(null);
   const [mousePos, setMousePos] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  // T281: what the genes are coloured by. BGC Annotate's role when the BGC has a summary of an annotator run (the first mode, so the one
+  // the track starts in), the BGC Mining role always; a mode chosen on one BGC that the next does not offer falls back to the first it does.
+  const [chosenColourMode, setColourMode] = useState<GeneColourMode | null>(null);
+  const modes = useMemo(() => colourModes(bgc), [bgc]);
+  const colourMode: GeneColourMode = chosenColourMode && modes.includes(chosenColourMode) ? chosenColourMode : modes[0];
+  const colours = useMemo(() => new Map(bgc.genes.map((gene) => [gene.locus_tag, geneColour(gene, bgc, colourMode)])), [bgc, colourMode]);
+  const colourOf = (gene: GeneFeature): GeneColour => colours.get(gene.locus_tag) ?? geneColour(gene, bgc, colourMode);
 
   // Keyboard access to the gene arrows (T125): a roving tabindex (the selected gene, else the first,
   // is the one tab stop) and Left / Right / Home / End along the cluster in coordinate order.
@@ -1333,6 +1340,7 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
               trackY={consensusTrackY}
               isSelected={selectedGene?.locus_tag === gene.locus_tag}
               isHovered={hoveredGene?.locus_tag === gene.locus_tag}
+              roleCol={colourOf(gene)}
               tabIndex={gene.locus_tag === tabStopTag ? 0 : -1}
               onSelect={onSelectGene}
               onHover={setHoveredGene}
@@ -1359,8 +1367,8 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
         {/* Track 1 Locus Tag Labels - Guaranteed Always in the Front (Occulted for Unknown genes), fitted inside respective genes */}
         <g className="pointer-events-none select-none">
           {bgc.genes.map((gene) => {
-            const role = getGeneRoleColor(gene);
-            if (role.label === 'Unknown') return null;
+            const role = colourOf(gene);
+            if (role.hideTag) return null;
 
             const gx1 = bpToX(gene.start);
             const gx2 = bpToX(gene.end);
@@ -1544,12 +1552,16 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
             )}) • Consensus: ${bgc.consensus_tier || 'High'} (${uniqueTools.length} Tools)`}
             metadata="FunSuite-BGC-Map Multi-Track"
             legend={[
-              { label: 'Core Biosynthetic', color: '#6366f1' },
-              { label: 'Additional / Tailoring', color: '#06b6d4' },
-              { label: 'Transport / Efflux', color: '#f59e0b' },
-              { label: 'Regulator / TF', color: '#10b981' },
-              { label: 'Resistance', color: '#ec4899' },
-              { label: 'Unknown', color: '#64748b' },
+              ...(colourMode === 'annotate'
+                ? annotateLegend(bgc).map((entry) => ({ ...entry, label: `${COLOUR_MODE_WORDS.annotate}: ${entry.label}` }))
+                : [
+                    { label: 'Core Biosynthetic', color: '#6366f1' },
+                    { label: 'Additional / Tailoring', color: '#06b6d4' },
+                    { label: 'Transport / Efflux', color: '#f59e0b' },
+                    { label: 'Regulator / TF', color: '#10b981' },
+                    { label: 'Resistance', color: '#ec4899' },
+                    { label: 'Unknown', color: '#64748b' },
+                  ]),
               ...(captainsInView ? [{ label: CAPTAIN_LABEL, color: '#9333ea' }] : []),
               ...(hasAnchorOnlyEvidence ? [{ label: `Dashed Track 3 marker: ${ANCHOR_ONLY_TEXT}`, color: '#334155' }] : []),
             ]}
@@ -1565,6 +1577,7 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
           viewStart={viewport.start}
           viewEnd={viewport.end}
           genes={bgc.genes}
+          fillOf={(gene) => colourOf(gene).bg}
           onSeek={(s, e) => {
             setViewport({ start: s, end: e });
           }}
@@ -1601,11 +1614,11 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
               <span
                 className="px-2 py-0.5 rounded text-xs font-semibold shadow-sm"
                 style={{
-                  backgroundColor: getGeneRoleColor(hoveredGene).bg,
-                  color: getGeneRoleColor(hoveredGene).text,
+                  backgroundColor: colourOf(hoveredGene).bg,
+                  color: colourOf(hoveredGene).text,
                 }}
               >
-                {getGeneRoleColor(hoveredGene).label}
+                {colourOf(hoveredGene).label}
               </span>
             </div>
 
@@ -1636,14 +1649,49 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
           <span className="text-slate-500 dark:text-slate-400 font-bold uppercase tracking-wider text-xs">
             Legend:
           </span>
-          {Object.entries(ROLE_COLORS)
-            .filter(([k]) => ['core', 'tailoring', 'transport', 'regulator', 'other'].includes(k))
-            .map(([role, cfg]) => (
-              <div key={role} className="flex items-center gap-1.5">
-                <span className="w-3.5 h-3.5 rounded-sm" style={{ backgroundColor: cfg.bg }} />
-                <span className="text-slate-700 dark:text-slate-300 text-xs font-medium">{cfg.label}</span>
-              </div>
-            ))}
+          {/* T281: what the gene colours say, chosen when the BGC has a BGC Annotate summary (else the BGC Mining role, said so) */}
+          {modes.length > 1 ? (
+            <div role="group" aria-label="Colour the genes by" className="flex flex-wrap items-center gap-1.5" data-testid="gene-colour-modes">
+              <span className="text-slate-700 dark:text-slate-300 text-xs font-medium">Colour by:</span>
+              {modes.map((mode) => {
+                const isSelected = colourMode === mode;
+                return (
+                  <button
+                    key={mode}
+                    type="button"
+                    aria-pressed={isSelected}
+                    onClick={() => setColourMode(mode)}
+                    className={`px-2 py-0.5 rounded-md border text-xs transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 ${
+                      isSelected
+                        ? 'bg-cyan-50 dark:bg-cyan-950/40 border-cyan-700 dark:border-cyan-500 text-cyan-800 dark:text-cyan-200 font-bold'
+                        : 'bg-white dark:bg-dark-900 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 font-medium hover:bg-slate-50 dark:hover:bg-dark-800'
+                    }`}
+                  >
+                    {COLOUR_MODE_WORDS[mode]}
+                  </button>
+                );
+              })}
+            </div>
+          ) : (
+            <span className="text-slate-700 dark:text-slate-300 text-xs font-medium" data-testid="gene-colour-modes">
+              Coloured by {COLOUR_MODE_WORDS.mining}: BGC Annotate gives this cluster&apos;s genes no role (no summary, or no annotator ran)
+            </span>
+          )}
+          {colourMode === 'annotate'
+            ? annotateLegend(bgc).map((entry) => (
+                <div key={entry.label} className="flex items-center gap-1.5">
+                  <span className="w-3.5 h-3.5 rounded-sm" style={{ backgroundColor: entry.color }} />
+                  <span className="text-slate-700 dark:text-slate-300 text-xs font-medium">{entry.label}</span>
+                </div>
+              ))
+            : Object.entries(ROLE_COLORS)
+                .filter(([k]) => ['core', 'tailoring', 'transport', 'regulator', 'other'].includes(k))
+                .map(([role, cfg]) => (
+                  <div key={role} className="flex items-center gap-1.5">
+                    <span className="w-3.5 h-3.5 rounded-sm" style={{ backgroundColor: cfg.bg }} />
+                    <span className="text-slate-700 dark:text-slate-300 text-xs font-medium">{cfg.label}</span>
+                  </div>
+                ))}
           {captainRunState === 'captains' && (
             <div className="flex items-center gap-1.5">
               <span className="w-3.5 h-3.5 rounded-sm bg-purple-600 dark:bg-purple-400" />

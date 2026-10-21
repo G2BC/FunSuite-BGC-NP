@@ -1,0 +1,2350 @@
+{
+ "source": "T280 merged dataset of NC_007199.1 (Af293 chromosome 6, every default annotator; load_merged_dataset of t280-annotation-exports-and-reader) and a run of the same tree with --annotators \"\" (no annotator, T281); genes and context rows trimmed as noted",
+ "bgcs": [
+  {
+   "consolidated_id": "BGC_005_NC_007199.1",
+   "genes": [
+    {
+     "locus_tag": "AFUA_6G07220",
+     "gene_name": null,
+     "annotation": {
+      "locus_tag": "AFUA_6G07220",
+      "protein_id": "XP_750615.1",
+      "bgc_ids": [
+       "BGC_005_NC_007199.1"
+      ],
+      "role": "unknown_conserved",
+      "protein_class": null,
+      "subclass": null,
+      "reaction_class": null,
+      "ec": [
+       "EC:7.2.2.8"
+      ],
+      "level": "E3",
+      "integrity": "not_assessed",
+      "localization": "Mitochondrion",
+      "tm_count": 0,
+      "flags": [
+       {
+        "flag": "membership_support_weak",
+        "reason": "an edge gene that is housekeeping_likely or that CoreFinder calls other, with no co-evolution support (P13)",
+        "evidence_ids": [
+         "e92e0238ff83a21a83a9"
+        ]
+       }
+      ],
+      "conflicts": [],
+      "evidence_ids": [
+       "229733bee7a366015596",
+       "7672aa6e2902009c9f0e",
+       "99f14beb9865d891c601",
+       "e92e0238ff83a21a83a9"
+      ],
+      "tools_run": [
+       "antismash_harvest",
+       "catalytic_integrity",
+       "context_ingest",
+       "dbcan",
+       "eggnog_mapper",
+       "interproscan_ingest",
+       "localization",
+       "merops",
+       "p450",
+       "reference_homology",
+       "tcdb",
+       "transcription_factors"
+      ],
+      "summary": "Unknown, conserved (E3). Role from no role-giving class: family, orthology or support evidence only. 23 support item(s) in 25 informative row(s) from 12 annotator(s). Integrity not_assessed. Flags: membership_support_weak.",
+      "method": "funsuite-heuristic:annotation-reconcile"
+     }
+    },
+    {
+     "locus_tag": "AFUA_6G07230",
+     "gene_name": null,
+     "annotation": {
+      "locus_tag": "AFUA_6G07230",
+      "protein_id": "XP_750616.2",
+      "bgc_ids": [
+       "BGC_005_NC_007199.1"
+      ],
+      "role": "regulation",
+      "protein_class": "transcription_factor",
+      "subclass": "IPR001138",
+      "reaction_class": null,
+      "ec": [],
+      "level": "E3",
+      "integrity": "competent",
+      "localization": "Nucleus",
+      "tm_count": 0,
+      "flags": [
+       {
+        "flag": "membership_support_weak",
+        "reason": "an edge gene that is housekeeping_likely or that CoreFinder calls other, with no co-evolution support (P13)",
+        "evidence_ids": [
+         "3fdb9c0b5618d2a51dc4"
+        ]
+       }
+      ],
+      "conflicts": [],
+      "evidence_ids": [
+       "1eed94753d13d78cc5ba",
+       "2bc2432e8d527db66276",
+       "3fdb9c0b5618d2a51dc4",
+       "744fd93b3235579f7840"
+      ],
+      "tools_run": [
+       "antismash_harvest",
+       "catalytic_integrity",
+       "context_ingest",
+       "dbcan",
+       "eggnog_mapper",
+       "interproscan_ingest",
+       "localization",
+       "merops",
+       "p450",
+       "reference_homology",
+       "tcdb",
+       "transcription_factors"
+      ],
+      "summary": "Regulation (E3). Class: transcription factor (IPR001138). Role from the class transcription factor. 91 support item(s) in 99 informative row(s) from 12 annotator(s). Integrity competent. Flags: membership_support_weak.",
+      "method": "funsuite-heuristic:annotation-reconcile"
+     }
+    },
+    {
+     "locus_tag": "AFUA_6G07240",
+     "gene_name": null,
+     "annotation": {
+      "locus_tag": "AFUA_6G07240",
+      "protein_id": "XP_750617.1",
+      "bgc_ids": [
+       "BGC_005_NC_007199.1"
+      ],
+      "role": "scaffold_biosynthesis",
+      "protein_class": "ubia_prenyltransferase",
+      "subclass": null,
+      "reaction_class": null,
+      "ec": [
+       "EC:2.5.1.39"
+      ],
+      "level": "E3",
+      "integrity": "not_assessed",
+      "localization": "Golgi apparatus",
+      "tm_count": 9,
+      "flags": [
+       {
+        "flag": "core_disagreement",
+        "reason": "CoreFinder labels the core gene biosynthetic-additional (P10)",
+        "evidence_ids": [
+         "2da9ccca8e79415220fd",
+         "cb305d526488ebb60552"
+        ]
+       }
+      ],
+      "conflicts": [],
+      "evidence_ids": [
+       "08a3fd981d72959bc3ef",
+       "2da9ccca8e79415220fd",
+       "30b1c203a3f0e506b26a",
+       "31e8a688f2ed30f33121",
+       "33286f0001d85d2cabe5",
+       "4194293decf8274d6c7d",
+       "4f32521af01e63877d50",
+       "67037f13163e15e3a911",
+       "8684b07f4cb2e40d8e05",
+       "88a132dc44c1702dd31d",
+       "8f459047198ef46fccf3",
+       "943da615b1e49d5869ed",
+       "948f9b7cae7706b53eb2",
+       "94e6942fc8af7b53ba31",
+       "cb305d526488ebb60552"
+      ],
+      "tools_run": [
+       "antismash_harvest",
+       "catalytic_integrity",
+       "context_ingest",
+       "dbcan",
+       "eggnog_mapper",
+       "interproscan_ingest",
+       "localization",
+       "merops",
+       "p450",
+       "reference_homology",
+       "tcdb",
+       "transcription_factors"
+      ],
+      "summary": "Scaffold biosynthesis (E3). Class: UbiA-family prenyltransferase. Role from the core call SMIPS:DMATS. 119 support item(s) in 122 informative row(s) from 12 annotator(s). Integrity not_assessed. Flags: core_disagreement.",
+      "method": "funsuite-heuristic:annotation-reconcile"
+     }
+    }
+   ],
+   "annotation": {
+    "bgc_id": "BGC_005_NC_007199.1",
+    "locus_tags": [
+     "AFUA_6G07220",
+     "AFUA_6G07230",
+     "AFUA_6G07240"
+    ],
+    "role_counts": {
+     "scaffold_biosynthesis": 1,
+     "tailoring": 0,
+     "precursor_biosynthesis": 0,
+     "activation_processing": 0,
+     "transport": 0,
+     "regulation": 1,
+     "resistance_immunity": 0,
+     "other_enzymatic": 0,
+     "starship_machinery": 0,
+     "te_derived": 0,
+     "housekeeping_likely": 0,
+     "unknown_conserved": 1,
+     "unknown": 0
+    },
+    "level_counts": {
+     "E1": 0,
+     "E2": 0,
+     "E3": 3,
+     "E4": 0,
+     "E5": 0
+    },
+    "tailoring_profile": {},
+    "tf_families": [
+     "IPR001138",
+     "PF04082"
+    ],
+    "tc_families": [],
+    "integrity_fraction": 1.0,
+    "unknown_fraction": 0.3333333333333333,
+    "context_rows": {
+     "451685ce8900ab5c5f6b": {
+      "bgc_id": "BGC_005_NC_007199.1",
+      "locus_tag": null,
+      "protein_id": null,
+      "bgc_ids": [
+       "BGC_005_NC_007199.1"
+      ],
+      "evidence_id": "451685ce8900ab5c5f6b",
+      "seq_key": null,
+      "annotator": "context_ingest",
+      "tool": "big-scape",
+      "tool_version": "2.0.3",
+      "db_name": null,
+      "db_version": null,
+      "method": "upstream:big-scape@2.0.3",
+      "feature_type": "gcf_membership",
+      "feature_id": "FAM_00003",
+      "feature_label": null,
+      "q_start": null,
+      "q_end": null,
+      "score": null,
+      "score_kind": null,
+      "evalue": null,
+      "identity": null,
+      "q_coverage": null,
+      "t_coverage": null,
+      "evidence_class": "imported_tool_output",
+      "level_hint": "E4",
+      "qualifiers": {
+       "classify": "category",
+       "consolidated_gcf": true,
+       "cutoff": 0.3,
+       "edges_below_cutoff": [
+        {
+         "adjacency": 1.0,
+         "bin": "Categoryless",
+         "distance": 0.0,
+         "dss": 1.0,
+         "jaccard": 1.0,
+         "source": "FunBGCeX_NC_007199.1_BGC5",
+         "source_bgc": "BGC_005_NC_007199.1",
+         "target": "SMIPS_NC_007199.1_AFUA_6G07240",
+         "target_bgc": "BGC_005_NC_007199.1"
+        }
+       ],
+       "family": "FAM_00003",
+       "family_bgcs": [],
+       "mix": false,
+       "records": [
+        {
+         "original_id": "BGC5",
+         "record": "FunBGCeX_NC_007199.1_BGC5",
+         "tool": "FunBGCeX"
+        },
+        {
+         "original_id": "AFUA_6G07240",
+         "record": "SMIPS_NC_007199.1_AFUA_6G07240",
+         "tool": "SMIPS"
+        }
+       ],
+       "run_label": "funsuite_candidates_2026-10-20_15-21-56"
+      }
+     },
+     "d815d6b0956c2f8a9deb": {
+      "bgc_id": "BGC_005_NC_007199.1",
+      "locus_tag": null,
+      "protein_id": null,
+      "bgc_ids": [
+       "BGC_005_NC_007199.1"
+      ],
+      "evidence_id": "d815d6b0956c2f8a9deb",
+      "seq_key": null,
+      "annotator": "context_ingest",
+      "tool": "bgc-finder",
+      "tool_version": "873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+      "db_name": null,
+      "db_version": null,
+      "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+      "feature_type": "corefinder_product_class",
+      "feature_id": "Other",
+      "feature_label": null,
+      "q_start": null,
+      "q_end": null,
+      "score": null,
+      "score_kind": null,
+      "evalue": null,
+      "identity": null,
+      "q_coverage": null,
+      "t_coverage": null,
+      "evidence_class": "ml_prediction",
+      "level_hint": "E4",
+      "qualifiers": {
+       "sources": [
+        {
+         "corefinder_input": "BGC_005_NC_007199.1",
+         "genes_labelled_in_this_bgc": 3,
+         "via": "consolidation --run-corefinder"
+        }
+       ]
+      }
+     },
+     "fefdd038cfa912c1aa58": {
+      "bgc_id": "BGC_005_NC_007199.1",
+      "locus_tag": null,
+      "protein_id": null,
+      "bgc_ids": [
+       "BGC_005_NC_007199.1"
+      ],
+      "evidence_id": "fefdd038cfa912c1aa58",
+      "seq_key": null,
+      "annotator": "context_ingest",
+      "tool": "funbgcex",
+      "tool_version": "1.0.1",
+      "db_name": "FunBGCs",
+      "db_version": "funbgcex-1.0.1",
+      "method": "upstream:funbgcex@1.0.1",
+      "feature_type": "funbgcs_similar_bgc",
+      "feature_id": "FunBGCs:FBGC00814",
+      "feature_label": "asperpentyn",
+      "q_start": null,
+      "q_end": null,
+      "score": 5.1,
+      "score_kind": "funbgcex_similarity_score",
+      "evalue": null,
+      "identity": null,
+      "q_coverage": null,
+      "t_coverage": null,
+      "evidence_class": "imported_tool_output",
+      "level_hint": "E4",
+      "qualifiers": {
+       "accession": "FBGC00814",
+       "db_version_source": "pinned",
+       "metabolite": "asperpentyn",
+       "not_mibig": "an entry of the FunBGCs database FunBGCeX ships (T134)",
+       "similarity_column": "Similarity score"
+      }
+     }
+    },
+    "nearest_captain": null,
+    "tools_run": [
+     "antismash_harvest",
+     "catalytic_integrity",
+     "context_ingest",
+     "dbcan",
+     "eggnog_mapper",
+     "interproscan_ingest",
+     "localization",
+     "merops",
+     "p450",
+     "reference_homology",
+     "tcdb",
+     "transcription_factors"
+    ],
+    "method": "funsuite-heuristic:annotation-reconcile"
+   }
+  },
+  {
+   "consolidated_id": "BGC_002_NC_007199.1",
+   "genes": [
+    {
+     "locus_tag": "AFUA_6G00680",
+     "gene_name": null,
+     "annotation": {
+      "locus_tag": "AFUA_6G00680",
+      "protein_id": "XP_731488.3",
+      "bgc_ids": [
+       "BGC_002_NC_007199.1"
+      ],
+      "role": "tailoring",
+      "protein_class": "ustya_family_oxidase",
+      "subclass": null,
+      "reaction_class": null,
+      "ec": [],
+      "level": "E3",
+      "integrity": "competent",
+      "localization": "Golgi apparatus",
+      "tm_count": 1,
+      "flags": [
+       {
+        "flag": "core_ml_only",
+        "reason": "a core gene called by an ML predictor only (P10, P3)",
+        "evidence_ids": [
+         "aea65030a1db25ced2f8"
+        ]
+       }
+      ],
+      "conflicts": [],
+      "evidence_ids": [
+       "337a08f8310070487e26",
+       "8500ea28fdefdbbf1ff3",
+       "aea65030a1db25ced2f8",
+       "ce00e0776836d2dc4b20",
+       "dc17cc45c7dfaac097e9",
+       "e936ebe2ea5d9e63caa5"
+      ],
+      "tools_run": [
+       "antismash_harvest",
+       "catalytic_integrity",
+       "context_ingest",
+       "dbcan",
+       "eggnog_mapper",
+       "interproscan_ingest",
+       "localization",
+       "merops",
+       "p450",
+       "reference_homology",
+       "tcdb",
+       "transcription_factors"
+      ],
+      "summary": "Tailoring (E3). Class: UstYa-family (DUF3328) oxidase. Role from the class UstYa-family (DUF3328) oxidase. 48 support item(s) in 50 informative row(s) from 12 annotator(s). Integrity competent. Flags: core_ml_only.",
+      "method": "funsuite-heuristic:annotation-reconcile"
+     }
+    },
+    {
+     "locus_tag": "AFUA_6G00690",
+     "gene_name": null,
+     "annotation": {
+      "locus_tag": "AFUA_6G00690",
+      "protein_id": "XP_731487.1",
+      "bgc_ids": [
+       "BGC_002_NC_007199.1"
+      ],
+      "role": "unknown_conserved",
+      "protein_class": null,
+      "subclass": null,
+      "reaction_class": null,
+      "ec": [],
+      "level": "E3",
+      "integrity": "not_assessed",
+      "localization": "Extracellular",
+      "tm_count": 0,
+      "flags": [
+       {
+        "flag": "membership_support_weak",
+        "reason": "an edge gene that is housekeeping_likely or that CoreFinder calls other, with no co-evolution support (P13)",
+        "evidence_ids": [
+         "e19e5053f0c5eff8cd31"
+        ]
+       }
+      ],
+      "conflicts": [],
+      "evidence_ids": [
+       "af0b31d3147af6412e6e",
+       "d3697d3df0bd4887b088",
+       "e19e5053f0c5eff8cd31"
+      ],
+      "tools_run": [
+       "antismash_harvest",
+       "catalytic_integrity",
+       "context_ingest",
+       "dbcan",
+       "eggnog_mapper",
+       "interproscan_ingest",
+       "localization",
+       "merops",
+       "p450",
+       "reference_homology",
+       "tcdb",
+       "transcription_factors"
+      ],
+      "summary": "Unknown, conserved (E3). Role from no role-giving class: family, orthology or support evidence only. 2 support item(s) in 2 informative row(s) from 12 annotator(s). Integrity not_assessed. Flags: membership_support_weak.",
+      "method": "funsuite-heuristic:annotation-reconcile"
+     }
+    }
+   ],
+   "annotation": {
+    "bgc_id": "BGC_002_NC_007199.1",
+    "locus_tags": [
+     "AFUA_6G00680",
+     "AFUA_6G00690"
+    ],
+    "role_counts": {
+     "scaffold_biosynthesis": 0,
+     "tailoring": 1,
+     "precursor_biosynthesis": 0,
+     "activation_processing": 0,
+     "transport": 0,
+     "regulation": 0,
+     "resistance_immunity": 0,
+     "other_enzymatic": 0,
+     "starship_machinery": 0,
+     "te_derived": 0,
+     "housekeeping_likely": 0,
+     "unknown_conserved": 1,
+     "unknown": 0
+    },
+    "level_counts": {
+     "E1": 0,
+     "E2": 0,
+     "E3": 2,
+     "E4": 0,
+     "E5": 0
+    },
+    "tailoring_profile": {
+     "ustya_family_oxidase": 1
+    },
+    "tf_families": [],
+    "tc_families": [],
+    "integrity_fraction": 1.0,
+    "unknown_fraction": 0.5,
+    "context_rows": {
+     "d9f77f8ee8ecb25eab58": {
+      "bgc_id": "BGC_002_NC_007199.1",
+      "locus_tag": null,
+      "protein_id": null,
+      "bgc_ids": [
+       "BGC_002_NC_007199.1"
+      ],
+      "evidence_id": "d9f77f8ee8ecb25eab58",
+      "seq_key": null,
+      "annotator": "context_ingest",
+      "tool": "bgc-finder",
+      "tool_version": "873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+      "db_name": null,
+      "db_version": null,
+      "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+      "feature_type": "corefinder_product_class",
+      "feature_id": "RiPP",
+      "feature_label": null,
+      "q_start": null,
+      "q_end": null,
+      "score": null,
+      "score_kind": null,
+      "evalue": null,
+      "identity": null,
+      "q_coverage": null,
+      "t_coverage": null,
+      "evidence_class": "ml_prediction",
+      "level_hint": "E4",
+      "qualifiers": {
+       "sources": [
+        {
+         "corefinder_input": "BGC_002_NC_007199.1",
+         "genes_labelled_in_this_bgc": 2,
+         "via": "consolidation --run-corefinder"
+        }
+       ]
+      }
+     }
+    },
+    "nearest_captain": null,
+    "tools_run": [
+     "antismash_harvest",
+     "catalytic_integrity",
+     "context_ingest",
+     "dbcan",
+     "eggnog_mapper",
+     "interproscan_ingest",
+     "localization",
+     "merops",
+     "p450",
+     "reference_homology",
+     "tcdb",
+     "transcription_factors"
+    ],
+    "method": "funsuite-heuristic:annotation-reconcile"
+   }
+  },
+  {
+   "consolidated_id": "BGC_001_NC_007199.1",
+   "genes": [
+    {
+     "locus_tag": "AFUA_6G00280",
+     "gene_name": null,
+     "annotation": {
+      "locus_tag": "AFUA_6G00280",
+      "protein_id": "XP_731527.1",
+      "bgc_ids": [
+       "BGC_001_NC_007199.1"
+      ],
+      "role": "unknown_conserved",
+      "protein_class": null,
+      "subclass": null,
+      "reaction_class": null,
+      "ec": [],
+      "level": "E3",
+      "integrity": "not_assessed",
+      "localization": "Cytoplasm",
+      "tm_count": 0,
+      "flags": [
+       {
+        "flag": "membership_support_weak",
+        "reason": "an edge gene that is housekeeping_likely or that CoreFinder calls other, with no co-evolution support (P13)",
+        "evidence_ids": [
+         "dee426ab36b83325ba61"
+        ]
+       }
+      ],
+      "conflicts": [],
+      "evidence_ids": [
+       "297f9f1cc5bbef312f05",
+       "c1ef0297e98cb98a88fe",
+       "dee426ab36b83325ba61"
+      ],
+      "tools_run": [
+       "antismash_harvest",
+       "catalytic_integrity",
+       "context_ingest",
+       "dbcan",
+       "eggnog_mapper",
+       "interproscan_ingest",
+       "localization",
+       "merops",
+       "p450",
+       "reference_homology",
+       "tcdb",
+       "transcription_factors"
+      ],
+      "summary": "Unknown, conserved (E3). Role from no role-giving class: family, orthology or support evidence only. 76 support item(s) in 77 informative row(s) from 12 annotator(s). Integrity not_assessed. Flags: membership_support_weak.",
+      "method": "funsuite-heuristic:annotation-reconcile"
+     }
+    },
+    {
+     "locus_tag": "AFUA_6G00300",
+     "gene_name": null,
+     "annotation": {
+      "locus_tag": "AFUA_6G00300",
+      "protein_id": "XP_731525.1",
+      "bgc_ids": [
+       "BGC_001_NC_007199.1"
+      ],
+      "role": "other_enzymatic",
+      "protein_class": "plp_dependent_enzyme",
+      "subclass": null,
+      "reaction_class": "EC 2.3.1.50",
+      "ec": [
+       "EC:2.3.1.50"
+      ],
+      "level": "E1",
+      "integrity": "competent",
+      "localization": "Endoplasmic reticulum",
+      "tm_count": 0,
+      "flags": [],
+      "conflicts": [],
+      "evidence_ids": [
+       "5f6944c1d06e7ffcaf31",
+       "6b9238551d2739d2e3a7",
+       "985b627cac6995f325bd",
+       "bbf54be354a33d922ecf",
+       "cdd67de121618e8ad763",
+       "ecfd501f5861db754117"
+      ],
+      "tools_run": [
+       "antismash_harvest",
+       "catalytic_integrity",
+       "context_ingest",
+       "dbcan",
+       "eggnog_mapper",
+       "interproscan_ingest",
+       "localization",
+       "merops",
+       "p450",
+       "reference_homology",
+       "tcdb",
+       "transcription_factors"
+      ],
+      "summary": "Other enzymatic (E1). Class: pyridoxal 5'-phosphate-dependent enzyme. Role from the class pyridoxal 5'-phosphate-dependent enzyme. Level E1 from the characterized reference swissprot_fungi:P40970 (Serine palmitoyltransferase 2) (Swiss-Prot Fungi, identity 0.53). 127 support item(s) in 130 informative row(s) from 12 annotator(s). Integrity competent. Reaction class EC 2.3.1.50.",
+      "method": "funsuite-heuristic:annotation-reconcile"
+     }
+    },
+    {
+     "locus_tag": "AFUA_6G00380",
+     "gene_name": null,
+     "annotation": {
+      "locus_tag": "AFUA_6G00380",
+      "protein_id": "XP_077661053.1",
+      "bgc_ids": [
+       "BGC_001_NC_007199.1"
+      ],
+      "role": "unknown",
+      "protein_class": null,
+      "subclass": null,
+      "reaction_class": null,
+      "ec": [],
+      "level": "E5",
+      "integrity": "not_assessed",
+      "localization": "Cytoplasm",
+      "tm_count": 0,
+      "flags": [
+       {
+        "flag": "membership_support_weak",
+        "reason": "an edge gene that is housekeeping_likely or that CoreFinder calls other, with no co-evolution support (P13)",
+        "evidence_ids": [
+         "78633d74e4daa10c5878"
+        ]
+       }
+      ],
+      "conflicts": [],
+      "evidence_ids": [
+       "78633d74e4daa10c5878",
+       "899e4962f5ed7eb7203c"
+      ],
+      "tools_run": [
+       "antismash_harvest",
+       "catalytic_integrity",
+       "context_ingest",
+       "dbcan",
+       "eggnog_mapper",
+       "interproscan_ingest",
+       "localization",
+       "merops",
+       "p450",
+       "reference_homology",
+       "tcdb",
+       "transcription_factors"
+      ],
+      "summary": "Unknown (E5): no row of the 12 annotator(s) that ran informs a role or a level; 1 flag(s): membership_support_weak.",
+      "method": "funsuite-heuristic:annotation-reconcile"
+     }
+    },
+    {
+     "locus_tag": "AFUA_6G00412",
+     "gene_name": null,
+     "annotation": {
+      "locus_tag": "AFUA_6G00412",
+      "protein_id": "XP_001481438.1",
+      "bgc_ids": [
+       "BGC_001_NC_007199.1"
+      ],
+      "role": "transport",
+      "protein_class": "secondary_transporter",
+      "subclass": "2.A.3",
+      "reaction_class": null,
+      "ec": [],
+      "level": "E3",
+      "integrity": "not_applicable",
+      "localization": "Lysosome/Vacuole",
+      "tm_count": 10,
+      "flags": [],
+      "conflicts": [],
+      "evidence_ids": [
+       "03fe7ca6d0ed94196df6",
+       "246dbee0e29b1194cc8e",
+       "2dc9140c5f786c9e276e",
+       "33a399da9aadd0c037a9",
+       "393392d93087940a0a78",
+       "4f675d11429873dccb92",
+       "70e5a220c47f42414af1",
+       "95340f0d15843fd8fb6b",
+       "9978d18eff8e18a2973e",
+       "aab59331eb0ebb3fff68",
+       "b7b327c1f47a2185caab",
+       "cbd52e722340df34b837",
+       "ec740786d1658cf21bff"
+      ],
+      "tools_run": [
+       "antismash_harvest",
+       "catalytic_integrity",
+       "context_ingest",
+       "dbcan",
+       "eggnog_mapper",
+       "interproscan_ingest",
+       "localization",
+       "merops",
+       "p450",
+       "reference_homology",
+       "tcdb",
+       "transcription_factors"
+      ],
+      "summary": "Transport (E3). Class: membrane transporter (permease, channel or cation efflux) (2.A.3). Role from the class membrane transporter (permease, channel or cation efflux). 44 support item(s) in 48 informative row(s) from 12 annotator(s). Integrity not_applicable. Other classes in its evidence: transport system (TCDB family).",
+      "method": "funsuite-heuristic:annotation-reconcile"
+     }
+    }
+   ],
+   "annotation": {
+    "bgc_id": "BGC_001_NC_007199.1",
+    "locus_tags": [
+     "AFUA_6G00250",
+     "AFUA_6G00260",
+     "AFUA_6G00270",
+     "AFUA_6G00280",
+     "AFUA_6G00290",
+     "AFUA_6G00300",
+     "AFUA_6G00310",
+     "AFUA_6G00320",
+     "AFUA_6G00330",
+     "AFUA_6G00340",
+     "AFUA_6G00350",
+     "AFUA_6G00360",
+     "AFUA_6G00370",
+     "AFUA_6G00380",
+     "AFUA_6G00390",
+     "AFUA_6G00400",
+     "AFUA_6G00412",
+     "AFUA_6G00430",
+     "AFUA_6G00440",
+     "AFUA_6G00450",
+     "AFUA_6G00460",
+     "AFUA_6G00470",
+     "AFUA_6G00480",
+     "AFUA_6G00490",
+     "AFUA_6G00500",
+     "AFUA_6G00510",
+     "AFUA_6G00520",
+     "AFUA_6G00530"
+    ],
+    "role_counts": {
+     "scaffold_biosynthesis": 1,
+     "tailoring": 1,
+     "precursor_biosynthesis": 0,
+     "activation_processing": 0,
+     "transport": 3,
+     "regulation": 1,
+     "resistance_immunity": 0,
+     "other_enzymatic": 6,
+     "starship_machinery": 0,
+     "te_derived": 0,
+     "housekeeping_likely": 0,
+     "unknown_conserved": 14,
+     "unknown": 2
+    },
+    "level_counts": {
+     "E1": 1,
+     "E2": 0,
+     "E3": 25,
+     "E4": 0,
+     "E5": 2
+    },
+    "tailoring_profile": {
+     "medium_chain_dehydrogenase": 1
+    },
+    "tf_families": [
+     "PF11951"
+    ],
+    "tc_families": [
+     "2.A.3",
+     "2.A.5"
+    ],
+    "integrity_fraction": 1.0,
+    "unknown_fraction": 0.5714285714285714,
+    "context_rows": {
+     "033e8b81f23b69fe835b": {
+      "bgc_id": "BGC_001_NC_007199.1",
+      "locus_tag": null,
+      "protein_id": null,
+      "bgc_ids": [
+       "BGC_001_NC_007199.1"
+      ],
+      "evidence_id": "033e8b81f23b69fe835b",
+      "seq_key": null,
+      "annotator": "antismash_harvest",
+      "tool": "antiSMASH",
+      "tool_version": "8.0.4",
+      "db_name": "antiSMASH ClusterBlast",
+      "db_version": "antismash-8.0.4",
+      "method": "upstream:antiSMASH@8.0.4",
+      "feature_type": "antismash_clusterblast",
+      "feature_id": "clusterblast:NC_054856:c3727884-3894446",
+      "feature_label": "Aspergillus luchuensis IFO 4308 DNA, chromosome 8, nearly complete sequence",
+      "q_start": null,
+      "q_end": null,
+      "score": 3.0,
+      "score_kind": "clusterblast_similarity_percent",
+      "evalue": null,
+      "identity": null,
+      "q_coverage": null,
+      "t_coverage": null,
+      "evidence_class": "imported_tool_output",
+      "level_hint": "E4",
+      "qualifiers": {
+       "accession": "NC_054856",
+       "blast_score": 404.0,
+       "cluster_label": "c3727884-3894446",
+       "cluster_type": "NI-siderophore,NRPS,fungal-RiPP-like",
+       "core_bonus": 0,
+       "core_gene_hits": 0,
+       "end": 3894446,
+       "hits": 2,
+       "pairings": 2,
+       "query_genes": [
+        "AFUA_6G00310",
+        "AFUA_6G00412"
+       ],
+       "rank": 35,
+       "record": "NC_007199.1",
+       "regions": [
+        "region001"
+       ],
+       "start": 3727884,
+       "synteny_score": 0,
+       "version_source": "pinned"
+      }
+     },
+     "04802b86429237129fed": {
+      "bgc_id": "BGC_001_NC_007199.1",
+      "locus_tag": null,
+      "protein_id": null,
+      "bgc_ids": [
+       "BGC_001_NC_007199.1"
+      ],
+      "evidence_id": "04802b86429237129fed",
+      "seq_key": null,
+      "annotator": "antismash_harvest",
+      "tool": "antiSMASH",
+      "tool_version": "8.0.4",
+      "db_name": null,
+      "db_version": null,
+      "method": "upstream:antiSMASH@8.0.4",
+      "feature_type": "antismash_tfbs",
+      "feature_id": "DasR(+)",
+      "feature_label": "N-acetylglucosamine dependent repressor",
+      "q_start": 131871,
+      "q_end": 131886,
+      "score": 20.829282247499066,
+      "score_kind": "pwm_score",
+      "evalue": null,
+      "identity": null,
+      "q_coverage": null,
+      "t_coverage": null,
+      "evidence_class": "imported_tool_output",
+      "level_hint": "E5",
+      "qualifiers": {
+       "confidence": "weak",
+       "consensus": "ANWGGTCTAGACCANW",
+       "coord_system": "genome",
+       "link": "https://logomotif.bioinformatics.nl/regulator/DasR",
+       "max_score": 27.0358,
+       "policy": "P15: a bacterial regulator's PWM; never a role or a level",
+       "record": "NC_007199.1",
+       "regions": [
+        "region001"
+       ],
+       "species": "Streptomyces coelicolor",
+       "strand": 1
+      }
+     },
+     "076355493554d2e640de": {
+      "bgc_id": "BGC_001_NC_007199.1",
+      "locus_tag": null,
+      "protein_id": null,
+      "bgc_ids": [
+       "BGC_001_NC_007199.1"
+      ],
+      "evidence_id": "076355493554d2e640de",
+      "seq_key": null,
+      "annotator": "antismash_harvest",
+      "tool": "antiSMASH",
+      "tool_version": "8.0.4",
+      "db_name": null,
+      "db_version": null,
+      "method": "upstream:antiSMASH@8.0.4",
+      "feature_type": "antismash_tfbs",
+      "feature_id": "ColR(+)",
+      "feature_label": "Phenol-responsive regulator",
+      "q_start": 88420,
+      "q_end": 88435,
+      "score": 21.24278013921252,
+      "score_kind": "pwm_score",
+      "evalue": null,
+      "identity": null,
+      "q_coverage": null,
+      "t_coverage": null,
+      "evidence_class": "imported_tool_output",
+      "level_hint": "E5",
+      "qualifiers": {
+       "confidence": "weak",
+       "consensus": "TTNACNNTTTTTTCAC",
+       "coord_system": "genome",
+       "link": "http://www.collectf.org/browse/view_motif_reports_by_TF_and_species/111/58/",
+       "max_score": 30.24844,
+       "policy": "P15: a bacterial regulator's PWM; never a role or a level",
+       "record": "NC_007199.1",
+       "regions": [
+        "region001"
+       ],
+       "species": "Pseudomonas putida KT2440",
+       "strand": 1
+      }
+     }
+    },
+    "nearest_captain": null,
+    "tools_run": [
+     "antismash_harvest",
+     "catalytic_integrity",
+     "context_ingest",
+     "dbcan",
+     "eggnog_mapper",
+     "interproscan_ingest",
+     "localization",
+     "merops",
+     "p450",
+     "reference_homology",
+     "tcdb",
+     "transcription_factors"
+    ],
+    "method": "funsuite-heuristic:annotation-reconcile"
+   },
+   "trimmed": "genes and context_rows trimmed for the fixture: the summary counts are the whole BGC's"
+  },
+  {
+   "consolidated_id": "BGC_006_NC_007199.1",
+   "genes": [
+    {
+     "locus_tag": "AFUA_6G08460",
+     "gene_name": null,
+     "annotation": {
+      "locus_tag": "AFUA_6G08460",
+      "protein_id": "XP_077661163.1",
+      "bgc_ids": [
+       "BGC_006_NC_007199.1"
+      ],
+      "role": "tailoring",
+      "protein_class": "cytochrome_p450",
+      "subclass": "PTHR24287",
+      "reaction_class": null,
+      "ec": [],
+      "level": "E2",
+      "integrity": "competent",
+      "localization": "Endoplasmic reticulum",
+      "tm_count": 1,
+      "flags": [],
+      "conflicts": [],
+      "evidence_ids": [
+       "2a47fdf2220ea2afd564",
+       "2bce2a48df88310d4031",
+       "5173c67f46cf452d2060",
+       "79c8ff7e0df1e889f4d8",
+       "805e006e7a9c60fb20ed",
+       "ac7b08aa548fa6ab0c5e",
+       "b90ca4f9881186a8798e",
+       "c2a8b1490d788e5bf760",
+       "c4ab7ac48f105b14b258",
+       "ed0640b2b976f417940a"
+      ],
+      "tools_run": [
+       "antismash_harvest",
+       "catalytic_integrity",
+       "context_ingest",
+       "dbcan",
+       "eggnog_mapper",
+       "interproscan_ingest",
+       "localization",
+       "merops",
+       "p450",
+       "reference_homology",
+       "tcdb",
+       "transcription_factors"
+      ],
+      "summary": "Tailoring (E2). Class: cytochrome P450 (PTHR24287). Role from the class cytochrome P450. 140 support item(s) in 149 informative row(s) from 12 annotator(s). Integrity competent.",
+      "method": "funsuite-heuristic:annotation-reconcile"
+     }
+    }
+   ],
+   "annotation": {
+    "bgc_id": "BGC_006_NC_007199.1",
+    "locus_tags": [
+     "AFUA_6G08420",
+     "AFUA_6G08430",
+     "AFUA_6G08440",
+     "AFUA_6G08450",
+     "AFUA_6G08460",
+     "AFUA_6G08470",
+     "AFUA_6G08480",
+     "AFUA_6G08490",
+     "AFUA_6G08500",
+     "AFUA_6G08510",
+     "AFUA_6G08520",
+     "AFUA_6G08530",
+     "AFUA_6G08540",
+     "AFUA_6G08550",
+     "AFUA_6G08560",
+     "AFUA_6G08570",
+     "AFUA_6G08580",
+     "AFUA_6G08590",
+     "AFUA_6G08600",
+     "AFUA_6G08610",
+     "AFUA_6G08620",
+     "AFUA_6G08630",
+     "AFUA_6G08640",
+     "AFUA_6G08650",
+     "AFUA_6G08660",
+     "AFUA_6G08670",
+     "AFUA_6G08680"
+    ],
+    "role_counts": {
+     "scaffold_biosynthesis": 1,
+     "tailoring": 3,
+     "precursor_biosynthesis": 0,
+     "activation_processing": 0,
+     "transport": 2,
+     "regulation": 2,
+     "resistance_immunity": 0,
+     "other_enzymatic": 2,
+     "starship_machinery": 0,
+     "te_derived": 0,
+     "housekeeping_likely": 0,
+     "unknown_conserved": 17,
+     "unknown": 0
+    },
+    "level_counts": {
+     "E1": 0,
+     "E2": 1,
+     "E3": 26,
+     "E4": 0,
+     "E5": 0
+    },
+    "tailoring_profile": {
+     "cytochrome_p450": 1,
+     "flavin_amine_oxidase": 1,
+     "methyltransferase": 1
+    },
+    "tf_families": [
+     "IPR001138",
+     "PF04082"
+    ],
+    "tc_families": [
+     "1.A.8",
+     "9.A.48"
+    ],
+    "integrity_fraction": 1.0,
+    "unknown_fraction": 0.6296296296296297,
+    "context_rows": {
+     "06f3de8fa04df5afba79": {
+      "bgc_id": "BGC_006_NC_007199.1",
+      "locus_tag": null,
+      "protein_id": null,
+      "bgc_ids": [
+       "BGC_006_NC_007199.1"
+      ],
+      "evidence_id": "06f3de8fa04df5afba79",
+      "seq_key": null,
+      "annotator": "antismash_harvest",
+      "tool": "antiSMASH",
+      "tool_version": "8.0.4",
+      "db_name": null,
+      "db_version": null,
+      "method": "upstream:antiSMASH@8.0.4",
+      "feature_type": "antismash_tfbs",
+      "feature_id": "ClgR(-)",
+      "feature_label": "Caseinolytic protease gene regulator",
+      "q_start": 2001985,
+      "q_end": 2002000,
+      "score": 21.626554412250027,
+      "score_kind": "pwm_score",
+      "evalue": null,
+      "identity": null,
+      "q_coverage": null,
+      "t_coverage": null,
+      "evidence_class": "imported_tool_output",
+      "level_hint": "E5",
+      "qualifiers": {
+       "confidence": "weak",
+       "consensus": "ACGCCGNNAGCGAACA",
+       "coord_system": "genome",
+       "link": "http://www.collectf.org/browse/view_motif_reports_by_TF_and_species/102/77/",
+       "max_score": 30.22426,
+       "policy": "P15: a bacterial regulator's PWM; never a role or a level",
+       "record": "NC_007199.1",
+       "regions": [
+        "region003"
+       ],
+       "species": "Corynebacterium glutamicum ATCC 13032",
+       "strand": -1
+      }
+     },
+     "0868ced9962901e8ddab": {
+      "bgc_id": "BGC_006_NC_007199.1",
+      "locus_tag": null,
+      "protein_id": null,
+      "bgc_ids": [
+       "BGC_006_NC_007199.1"
+      ],
+      "evidence_id": "0868ced9962901e8ddab",
+      "seq_key": null,
+      "annotator": "antismash_harvest",
+      "tool": "antiSMASH",
+      "tool_version": "8.0.4",
+      "db_name": "MIBiG (ClusterCompare)",
+      "db_version": "antismash-8.0.4",
+      "method": "upstream:antiSMASH@8.0.4",
+      "feature_type": "mibig_similarity",
+      "feature_id": "clustercompare:ProtoToRegion_RiQ:BGC0001976.3:11125-46899",
+      "feature_label": "eupenifeldin",
+      "q_start": null,
+      "q_end": null,
+      "score": 0.2958915041123914,
+      "score_kind": "clustercompare_score",
+      "evalue": null,
+      "identity": null,
+      "q_coverage": null,
+      "t_coverage": null,
+      "evidence_class": "imported_tool_output",
+      "level_hint": "E4",
+      "qualifiers": {
+       "accession": "BGC0001976.3",
+       "mode": "ProtoToRegion_RiQ",
+       "organism": "Phoma sp.",
+       "products": [
+        "terpene"
+       ],
+       "query_genes": [
+        "AFUA_6G08560"
+       ],
+       "record": "NC_007199.1",
+       "reference": "BGC0001976.3: 11125-46899",
+       "regions": [
+        "region003"
+       ],
+       "version_source": "pinned"
+      }
+     },
+     "08c10994aee3ac86a5cf": {
+      "bgc_id": "BGC_006_NC_007199.1",
+      "locus_tag": null,
+      "protein_id": null,
+      "bgc_ids": [
+       "BGC_006_NC_007199.1"
+      ],
+      "evidence_id": "08c10994aee3ac86a5cf",
+      "seq_key": null,
+      "annotator": "antismash_harvest",
+      "tool": "antiSMASH",
+      "tool_version": "8.0.4",
+      "db_name": "MIBiG (ClusterCompare)",
+      "db_version": "antismash-8.0.4",
+      "method": "upstream:antiSMASH@8.0.4",
+      "feature_type": "mibig_similarity",
+      "feature_id": "clustercompare:RegionToRegion_RiQ:BGC0001338.4:273-42813",
+      "feature_label": "citrinin",
+      "q_start": null,
+      "q_end": null,
+      "score": 0.3354617191373318,
+      "score_kind": "clustercompare_score",
+      "evalue": null,
+      "identity": null,
+      "q_coverage": null,
+      "t_coverage": null,
+      "evidence_class": "imported_tool_output",
+      "level_hint": "E4",
+      "qualifiers": {
+       "accession": "BGC0001338.4",
+       "mode": "RegionToRegion_RiQ",
+       "organism": "Monascus ruber",
+       "products": [
+        "PKS"
+       ],
+       "query_genes": [
+        "AFUA_6G08560"
+       ],
+       "record": "NC_007199.1",
+       "reference": "BGC0001338.4: 273-42813",
+       "regions": [
+        "region003"
+       ],
+       "version_source": "pinned"
+      }
+     }
+    },
+    "nearest_captain": null,
+    "tools_run": [
+     "antismash_harvest",
+     "catalytic_integrity",
+     "context_ingest",
+     "dbcan",
+     "eggnog_mapper",
+     "interproscan_ingest",
+     "localization",
+     "merops",
+     "p450",
+     "reference_homology",
+     "tcdb",
+     "transcription_factors"
+    ],
+    "method": "funsuite-heuristic:annotation-reconcile"
+   },
+   "trimmed": "genes and context_rows trimmed for the fixture: the summary counts are the whole BGC's"
+  },
+  {
+   "consolidated_id": "BGC_007_NC_007199.1",
+   "genes": [
+    {
+     "locus_tag": "AFUA_6G09470",
+     "gene_name": null,
+     "annotation": {
+      "locus_tag": "AFUA_6G09470",
+      "protein_id": "XP_077661178.1",
+      "bgc_ids": [
+       "BGC_007_NC_007199.1"
+      ],
+      "role": "te_derived",
+      "protein_class": "transposable_element",
+      "subclass": null,
+      "reaction_class": null,
+      "ec": [
+       "EC:3.1.1.79",
+       "EC:4.1.1.105",
+       "EC:4.1.1.28"
+      ],
+      "level": "E3",
+      "integrity": "not_assessed",
+      "localization": "Nucleus; Extracellular; Cytoplasm",
+      "tm_count": 0,
+      "flags": [
+       {
+        "flag": "membership_support_weak",
+        "reason": "an edge gene that is housekeeping_likely or that CoreFinder calls other, with no co-evolution support (P13)",
+        "evidence_ids": [
+         "c0c7aa40dead6b449539"
+        ]
+       }
+      ],
+      "conflicts": [],
+      "evidence_ids": [
+       "0c7c5be27d349d150232",
+       "1eeb0a37ed4299b5cb62",
+       "6eb976d7affb542652d9",
+       "7c41cf4be7fb58a8da44",
+       "89910c3f7e34d01c1766",
+       "90da034479564f137ee8",
+       "9419211cb3723639e901",
+       "c0c7aa40dead6b449539",
+       "c755867c277ae2329537",
+       "d5b0955b8c131b6f3bc3",
+       "e5ef442fee05e263cb14"
+      ],
+      "tools_run": [
+       "antismash_harvest",
+       "catalytic_integrity",
+       "context_ingest",
+       "dbcan",
+       "eggnog_mapper",
+       "interproscan_ingest",
+       "localization",
+       "merops",
+       "p450",
+       "reference_homology",
+       "tcdb",
+       "transcription_factors"
+      ],
+      "summary": "Transposable-element-derived (E3). Class: transposable-element-derived protein (transposase, integrase or reverse transcriptase). Role from the class transposable-element-derived protein (transposase, integrase or reverse transcriptase). 76 support item(s) in 82 informative row(s) from 12 annotator(s). Integrity not_assessed. Flags: membership_support_weak.",
+      "method": "funsuite-heuristic:annotation-reconcile"
+     }
+    },
+    {
+     "locus_tag": "AFUA_6G09520",
+     "gene_name": null,
+     "annotation": {
+      "locus_tag": "AFUA_6G09520",
+      "protein_id": "XP_077661180.1",
+      "bgc_ids": [
+       "BGC_007_NC_007199.1"
+      ],
+      "role": "tailoring",
+      "protein_class": "alpha_beta_hydrolase",
+      "subclass": null,
+      "reaction_class": null,
+      "ec": [
+       "EC:3.1.1.83"
+      ],
+      "level": "E3",
+      "integrity": "truncated_model",
+      "localization": "Cytoplasm",
+      "tm_count": 0,
+      "flags": [
+       {
+        "flag": "membership_support_weak",
+        "reason": "an edge gene that is housekeeping_likely or that CoreFinder calls other, with no co-evolution support (P13)",
+        "evidence_ids": [
+         "9bac000a22b5d7ce6aef"
+        ]
+       }
+      ],
+      "conflicts": [],
+      "evidence_ids": [
+       "24de1e512cffbadd9c2a",
+       "3dc36b6ab0d16c748749",
+       "95d999665c02405eab29",
+       "9bac000a22b5d7ce6aef",
+       "df00b47709b4168d5858",
+       "f233eee8800eed9ef478"
+      ],
+      "tools_run": [
+       "antismash_harvest",
+       "catalytic_integrity",
+       "context_ingest",
+       "dbcan",
+       "eggnog_mapper",
+       "interproscan_ingest",
+       "localization",
+       "merops",
+       "p450",
+       "reference_homology",
+       "tcdb",
+       "transcription_factors"
+      ],
+      "summary": "Tailoring (E3). Class: alpha/beta hydrolase. Role from the class alpha/beta hydrolase. 47 support item(s) in 49 informative row(s) from 12 annotator(s). Integrity truncated_model. Other classes in its evidence: peptidase. Flags: membership_support_weak.",
+      "method": "funsuite-heuristic:annotation-reconcile"
+     }
+    }
+   ],
+   "annotation": {
+    "bgc_id": "BGC_007_NC_007199.1",
+    "locus_tags": [
+     "AFUA_6G09420",
+     "AFUA_6G09430",
+     "AFUA_6G09440",
+     "AFUA_6G09450",
+     "AFUA_6G09470",
+     "AFUA_6G09500",
+     "AFUA_6G09505",
+     "AFUA_6G09520",
+     "AFUA_6G09530",
+     "AFUA_6G09540",
+     "AFUA_6G09550",
+     "AFUA_6G09560",
+     "AFUA_6G09570",
+     "AFUA_6G09580",
+     "AFUA_6G09590",
+     "AFUA_6G09600",
+     "AFUA_6G09610",
+     "AFUA_6G09620",
+     "AFUA_6G09630",
+     "AFUA_6G09640",
+     "AFUA_6G09650",
+     "AFUA_6G09660",
+     "AFUA_6G09670",
+     "AFUA_6G09680",
+     "AFUA_6G09690",
+     "AFUA_6G09700",
+     "AFUA_6G09710",
+     "AFUA_6G09720",
+     "AFUA_6G09730",
+     "AFUA_6G09740",
+     "AFUA_6G09745",
+     "AFUA_6G09760",
+     "AFUA_6G09770",
+     "AFUA_6G09780",
+     "AFUA_6G09785",
+     "AFUA_6G09790",
+     "AFUA_6G09800"
+    ],
+    "role_counts": {
+     "scaffold_biosynthesis": 3,
+     "tailoring": 9,
+     "precursor_biosynthesis": 0,
+     "activation_processing": 0,
+     "transport": 2,
+     "regulation": 2,
+     "resistance_immunity": 0,
+     "other_enzymatic": 5,
+     "starship_machinery": 0,
+     "te_derived": 1,
+     "housekeeping_likely": 0,
+     "unknown_conserved": 13,
+     "unknown": 2
+    },
+    "level_counts": {
+     "E1": 5,
+     "E2": 0,
+     "E3": 30,
+     "E4": 0,
+     "E5": 2
+    },
+    "tailoring_profile": {
+     "acyltransferase": 1,
+     "alpha_beta_hydrolase": 1,
+     "cytochrome_p450": 3,
+     "glutathione_s_transferase": 1,
+     "medium_chain_dehydrogenase": 1,
+     "methyltransferase": 2
+    },
+    "tf_families": [
+     "IPR001138"
+    ],
+    "tc_families": [
+     "2.A.1",
+     "9.A.26"
+    ],
+    "integrity_fraction": 0.625,
+    "unknown_fraction": 0.40540540540540543,
+    "context_rows": {
+     "0170b405501780280b99": {
+      "bgc_id": "BGC_007_NC_007199.1",
+      "locus_tag": null,
+      "protein_id": null,
+      "bgc_ids": [
+       "BGC_007_NC_007199.1"
+      ],
+      "evidence_id": "0170b405501780280b99",
+      "seq_key": null,
+      "annotator": "antismash_harvest",
+      "tool": "antiSMASH",
+      "tool_version": "8.0.4",
+      "db_name": "MIBiG (ClusterCompare)",
+      "db_version": "antismash-8.0.4",
+      "method": "upstream:antiSMASH@8.0.4",
+      "feature_type": "mibig_similarity",
+      "feature_id": "clustercompare:ProtoToRegion_RiQ:BGC0002272.2:0-21220",
+      "feature_label": "asterrelenin, epi-aszonalenin A",
+      "q_start": null,
+      "q_end": null,
+      "score": 0.21585765376932947,
+      "score_kind": "clustercompare_score",
+      "evalue": null,
+      "identity": null,
+      "q_coverage": null,
+      "t_coverage": null,
+      "evidence_class": "imported_tool_output",
+      "level_hint": "E4",
+      "qualifiers": {
+       "accession": "BGC0002272.2",
+       "mode": "ProtoToRegion_RiQ",
+       "organism": "Aspergillus terreus NIH2624",
+       "products": [
+        "NRPS"
+       ],
+       "query_genes": [
+        "AFUA_6G09610",
+        "AFUA_6G09620"
+       ],
+       "record": "NC_007199.1",
+       "reference": "BGC0002272.2: 0-21220",
+       "regions": [
+        "region004"
+       ],
+       "version_source": "pinned"
+      }
+     },
+     "02c69dbb6e3faeded317": {
+      "bgc_id": "BGC_007_NC_007199.1",
+      "locus_tag": null,
+      "protein_id": null,
+      "bgc_ids": [
+       "BGC_007_NC_007199.1"
+      ],
+      "evidence_id": "02c69dbb6e3faeded317",
+      "seq_key": null,
+      "annotator": "antismash_harvest",
+      "tool": "antiSMASH",
+      "tool_version": "8.0.4",
+      "db_name": "MIBiG (ClusterCompare)",
+      "db_version": "antismash-8.0.4",
+      "method": "upstream:antiSMASH@8.0.4",
+      "feature_type": "mibig_similarity",
+      "feature_id": "clustercompare:RegionToRegion_RiQ:BGC0000688.4:696-13661",
+      "feature_label": "copalyl diphosphate",
+      "q_start": null,
+      "q_end": null,
+      "score": 0.5238257217157641,
+      "score_kind": "clustercompare_score",
+      "evalue": null,
+      "identity": null,
+      "q_coverage": null,
+      "t_coverage": null,
+      "evidence_class": "imported_tool_output",
+      "level_hint": "E4",
+      "qualifiers": {
+       "accession": "BGC0000688.4",
+       "mode": "RegionToRegion_RiQ",
+       "organism": "Diaporthe amygdali",
+       "products": [
+        "terpene"
+       ],
+       "query_genes": [
+        "AFUA_6G09710",
+        "AFUA_6G09730",
+        "AFUA_6G09770"
+       ],
+       "record": "NC_007199.1",
+       "reference": "BGC0000688.4: 696-13661",
+       "regions": [
+        "region004"
+       ],
+       "version_source": "pinned"
+      }
+     },
+     "046133759401c814c79d": {
+      "bgc_id": "BGC_007_NC_007199.1",
+      "locus_tag": null,
+      "protein_id": null,
+      "bgc_ids": [
+       "BGC_007_NC_007199.1"
+      ],
+      "evidence_id": "046133759401c814c79d",
+      "seq_key": null,
+      "annotator": "antismash_harvest",
+      "tool": "antiSMASH",
+      "tool_version": "8.0.4",
+      "db_name": "MIBiG (ClusterCompare)",
+      "db_version": "antismash-8.0.4",
+      "method": "upstream:antiSMASH@8.0.4",
+      "feature_type": "mibig_similarity",
+      "feature_id": "clustercompare:RegionToRegion_RiQ:BGC0001969.3:0-7810",
+      "feature_label": "asperterpenoid A",
+      "q_start": null,
+      "q_end": null,
+      "score": 0.5398511246970552,
+      "score_kind": "clustercompare_score",
+      "evalue": null,
+      "identity": null,
+      "q_coverage": null,
+      "t_coverage": null,
+      "evidence_class": "imported_tool_output",
+      "level_hint": "E4",
+      "qualifiers": {
+       "accession": "BGC0001969.3",
+       "mode": "RegionToRegion_RiQ",
+       "organism": "Talaromyces wortmannii",
+       "products": [
+        "terpene"
+       ],
+       "query_genes": [
+        "AFUA_6G09770"
+       ],
+       "record": "NC_007199.1",
+       "reference": "BGC0001969.3: 0-7810",
+       "regions": [
+        "region004"
+       ],
+       "version_source": "pinned"
+      }
+     }
+    },
+    "nearest_captain": {
+     "gene_id": "AFUA_6G09300",
+     "captain_family": "prometheusFam",
+     "contig": "NC_007199.1",
+     "distance_bp": 56506,
+     "bgc_side": "3prime",
+     "captain_strand": 1,
+     "first_gene_id": "AFUA_6G09420",
+     "first_gene_strand": -1,
+     "strand_relation": "opposite",
+     "method": "funsuite-heuristic:captain-proximity"
+    },
+    "tools_run": [
+     "antismash_harvest",
+     "catalytic_integrity",
+     "context_ingest",
+     "dbcan",
+     "eggnog_mapper",
+     "interproscan_ingest",
+     "localization",
+     "merops",
+     "p450",
+     "reference_homology",
+     "tcdb",
+     "transcription_factors"
+    ],
+    "method": "funsuite-heuristic:annotation-reconcile"
+   },
+   "trimmed": "genes and context_rows trimmed for the fixture: the summary counts are the whole BGC's"
+  },
+  {
+   "consolidated_id": "BGC_008_NC_007199.1",
+   "genes": [
+    {
+     "locus_tag": "AFUA_6G12050",
+     "gene_name": "nrps11",
+     "annotation": {
+      "locus_tag": "AFUA_6G12050",
+      "protein_id": "XP_751084.1",
+      "bgc_ids": [
+       "BGC_008_NC_007199.1"
+      ],
+      "role": "tailoring",
+      "protein_class": "nonribosomal_peptide_synthetase",
+      "subclass": null,
+      "reaction_class": null,
+      "ec": [],
+      "level": "E3",
+      "integrity": "not_assessed",
+      "localization": "Cytoplasm; Nucleus",
+      "tm_count": 0,
+      "flags": [],
+      "conflicts": [
+       {
+        "policy": "P1",
+        "evidence_ids": [
+         "606bc678b1a18000dfa0",
+         "a448739ff3a691932f22",
+         "a57a32ba2ddec418b5cd",
+         "af02f2c47f4095dc1f53",
+         "c5b8acf072279235b719"
+        ],
+        "note": "the characterized reference mibig:BGC0000355:EAL89046.1 (nonribosomal peptide synthetase) (MIBiG category Tailoring) gives tailoring; the class nonribosomal peptide synthetase gives scaffold_biosynthesis; the reference decides at E3"
+       },
+       {
+        "policy": "P10",
+        "evidence_ids": [
+         "a57a32ba2ddec418b5cd",
+         "aeb38f28638ec6cd504d",
+         "c8c9f07b62b19068d2ef"
+        ],
+        "note": "the core call SMIPS:NRPS, antiSMASH:NRPS would make the gene scaffold_biosynthesis; the characterized reference mibig:BGC0000355:EAL89046.1 (nonribosomal peptide synthetase) (MIBiG category Tailoring) gives tailoring"
+       }
+      ],
+      "evidence_ids": [
+       "0f142e6f5303d003f3a1",
+       "13f70fc79065b3f2e36f",
+       "606bc678b1a18000dfa0",
+       "a448739ff3a691932f22",
+       "a57a32ba2ddec418b5cd",
+       "aeb38f28638ec6cd504d",
+       "af02f2c47f4095dc1f53",
+       "c5b8acf072279235b719",
+       "c8c9f07b62b19068d2ef"
+      ],
+      "tools_run": [
+       "antismash_harvest",
+       "catalytic_integrity",
+       "context_ingest",
+       "dbcan",
+       "eggnog_mapper",
+       "interproscan_ingest",
+       "localization",
+       "merops",
+       "p450",
+       "reference_homology",
+       "tcdb",
+       "transcription_factors"
+      ],
+      "summary": "Tailoring (E3). Class: nonribosomal peptide synthetase. Role from the characterized reference mibig:BGC0000355:EAL89046.1 (nonribosomal peptide synthetase) (MIBiG category Tailoring). 157 support item(s) in 162 informative row(s) from 12 annotator(s). Integrity not_assessed. Other classes in its evidence: NRPS-like enzyme (adenylation and thiolation domains). Characterized references mibig:BGC0000355:EAL89046.1 (nonribosomal peptide synthetase), swissprot_fungi:Q4WLW8 (Nonribosomal peptide synthetase fmqC) not E1: integrity not_assessed (P16). CoreFinder's biosynthetic label agrees with the core call (P10 support). Conflicts: P10, P1.",
+      "method": "funsuite-heuristic:annotation-reconcile"
+     }
+    }
+   ],
+   "annotation": {
+    "bgc_id": "BGC_008_NC_007199.1",
+    "locus_tags": [
+     "AFUA_6G11920",
+     "AFUA_6G11930",
+     "AFUA_6G11950",
+     "AFUA_6G11960",
+     "AFUA_6G11970",
+     "AFUA_6G11980",
+     "AFUA_6G11990",
+     "AFUA_6G12000",
+     "AFUA_6G12010",
+     "AFUA_6G12020",
+     "AFUA_6G12030",
+     "AFUA_6G12040",
+     "AFUA_6G12050",
+     "AFUA_6G12060",
+     "AFUA_6G12070",
+     "AFUA_6G12080",
+     "AFUA_6G12090",
+     "AFUA_6G12100",
+     "AFUA_6G12110",
+     "AFUA_6G12120",
+     "AFUA_6G12130",
+     "AFUA_6G12140",
+     "AFUA_6G12145",
+     "AFUA_6G12150",
+     "AFUA_6G12160",
+     "AFUA_6G12170",
+     "AFUA_6G12180"
+    ],
+    "role_counts": {
+     "scaffold_biosynthesis": 1,
+     "tailoring": 3,
+     "precursor_biosynthesis": 0,
+     "activation_processing": 0,
+     "transport": 2,
+     "regulation": 4,
+     "resistance_immunity": 0,
+     "other_enzymatic": 3,
+     "starship_machinery": 0,
+     "te_derived": 0,
+     "housekeeping_likely": 0,
+     "unknown_conserved": 13,
+     "unknown": 1
+    },
+    "level_counts": {
+     "E1": 1,
+     "E2": 0,
+     "E3": 25,
+     "E4": 0,
+     "E5": 1
+    },
+    "tailoring_profile": {
+     "fad_monooxygenase": 1,
+     "nonribosomal_peptide_synthetase": 1,
+     "vao_bbe_flavin_oxidase": 1
+    },
+    "tf_families": [
+     "IPR001138",
+     "IPR004827",
+     "PF04082"
+    ],
+    "tc_families": [
+     "2.A.1"
+    ],
+    "integrity_fraction": 0.6666666666666666,
+    "unknown_fraction": 0.5185185185185185,
+    "context_rows": {
+     "007ddbfd781e8cca106a": {
+      "bgc_id": "BGC_008_NC_007199.1",
+      "locus_tag": null,
+      "protein_id": null,
+      "bgc_ids": [
+       "BGC_008_NC_007199.1"
+      ],
+      "evidence_id": "007ddbfd781e8cca106a",
+      "seq_key": null,
+      "annotator": "antismash_harvest",
+      "tool": "antiSMASH",
+      "tool_version": "8.0.4",
+      "db_name": "MIBiG (ClusterCompare)",
+      "db_version": "antismash-8.0.4",
+      "method": "upstream:antiSMASH@8.0.4",
+      "feature_type": "mibig_similarity",
+      "feature_id": "clustercompare:ProtoToRegion_RiQ:BGC0002242.2:982-22850",
+      "feature_label": "oxepinamide D",
+      "q_start": null,
+      "q_end": null,
+      "score": 0.5261232638964219,
+      "score_kind": "clustercompare_score",
+      "evalue": null,
+      "identity": null,
+      "q_coverage": null,
+      "t_coverage": null,
+      "evidence_class": "imported_tool_output",
+      "level_hint": "E4",
+      "qualifiers": {
+       "accession": "BGC0002242.2",
+       "mode": "ProtoToRegion_RiQ",
+       "organism": "Aspergillus ustus",
+       "products": [
+        "NRPS"
+       ],
+       "query_genes": [
+        "AFUA_6G12060",
+        "AFUA_6G12080"
+       ],
+       "record": "NC_007199.1",
+       "reference": "BGC0002242.2: 982-22850",
+       "regions": [
+        "region005"
+       ],
+       "version_source": "pinned"
+      }
+     },
+     "0566b3f0cab4a19217e4": {
+      "bgc_id": "BGC_008_NC_007199.1",
+      "locus_tag": null,
+      "protein_id": null,
+      "bgc_ids": [
+       "BGC_008_NC_007199.1"
+      ],
+      "evidence_id": "0566b3f0cab4a19217e4",
+      "seq_key": null,
+      "annotator": "antismash_harvest",
+      "tool": "antiSMASH",
+      "tool_version": "8.0.4",
+      "db_name": null,
+      "db_version": null,
+      "method": "upstream:antiSMASH@8.0.4",
+      "feature_type": "antismash_tfbs",
+      "feature_id": "ZuR_variant_2(-)",
+      "feature_label": "Zinc-responsive repressor",
+      "q_start": 2999388,
+      "q_end": 2999404,
+      "score": 21.47434590696683,
+      "score_kind": "pwm_score",
+      "evalue": null,
+      "identity": null,
+      "q_coverage": null,
+      "t_coverage": null,
+      "evidence_class": "imported_tool_output",
+      "level_hint": "E5",
+      "qualifiers": {
+       "confidence": "weak",
+       "consensus": "TTGTTATAANATAACAT",
+       "coord_system": "genome",
+       "link": "http://www.collectf.org/browse/view_motif_reports_by_TF_and_species/46/235/",
+       "max_score": 33.14175,
+       "policy": "P15: a bacterial regulator's PWM; never a role or a level",
+       "record": "NC_007199.1",
+       "regions": [
+        "region005"
+       ],
+       "species": "Pseudomonas protegens Pf-5",
+       "strand": -1
+      }
+     },
+     "067ee7753e2cbaa0721d": {
+      "bgc_id": "BGC_008_NC_007199.1",
+      "locus_tag": null,
+      "protein_id": null,
+      "bgc_ids": [
+       "BGC_008_NC_007199.1"
+      ],
+      "evidence_id": "067ee7753e2cbaa0721d",
+      "seq_key": null,
+      "annotator": "antismash_harvest",
+      "tool": "antiSMASH",
+      "tool_version": "8.0.4",
+      "db_name": "antiSMASH ClusterBlast",
+      "db_version": "antismash-8.0.4",
+      "method": "upstream:antiSMASH@8.0.4",
+      "feature_type": "antismash_clusterblast",
+      "feature_id": "clusterblast:NW_023336287:c306945-381472",
+      "feature_label": "Aspergillus tubingensis WU-2223L DNA, scaffold_13, whole genome shotgun sequence",
+      "q_start": null,
+      "q_end": null,
+      "score": 10.0,
+      "score_kind": "clusterblast_similarity_percent",
+      "evalue": null,
+      "identity": null,
+      "q_coverage": null,
+      "t_coverage": null,
+      "evidence_class": "imported_tool_output",
+      "level_hint": "E4",
+      "qualifiers": {
+       "accession": "NW_023336287",
+       "blast_score": 1166.0,
+       "cluster_label": "c306945-381472",
+       "cluster_type": "NRPS,T1PKS",
+       "core_bonus": 3,
+       "core_gene_hits": 2,
+       "end": 381472,
+       "hits": 3,
+       "pairings": 3,
+       "query_genes": [
+        "AFUA_6G12050",
+        "AFUA_6G12070",
+        "AFUA_6G12080"
+       ],
+       "rank": 26,
+       "record": "NC_007199.1",
+       "regions": [
+        "region005"
+       ],
+       "start": 306945,
+       "synteny_score": 0,
+       "version_source": "pinned"
+      }
+     }
+    },
+    "nearest_captain": {
+     "gene_id": "tyr1",
+     "captain_family": "galacticaFam",
+     "contig": "NC_007199.1",
+     "distance_bp": 95650,
+     "bgc_side": "3prime",
+     "captain_strand": 1,
+     "first_gene_id": "AFUA_6G11920",
+     "first_gene_strand": -1,
+     "strand_relation": "opposite",
+     "method": "funsuite-heuristic:captain-proximity"
+    },
+    "tools_run": [
+     "antismash_harvest",
+     "catalytic_integrity",
+     "context_ingest",
+     "dbcan",
+     "eggnog_mapper",
+     "interproscan_ingest",
+     "localization",
+     "merops",
+     "p450",
+     "reference_homology",
+     "tcdb",
+     "transcription_factors"
+    ],
+    "method": "funsuite-heuristic:annotation-reconcile"
+   },
+   "trimmed": "genes and context_rows trimmed for the fixture: the summary counts are the whole BGC's"
+  },
+  {
+   "consolidated_id": "BGC_009_NC_007199.1",
+   "genes": [
+    {
+     "locus_tag": "AFUA_6G13970",
+     "gene_name": "pyr5",
+     "annotation": {
+      "locus_tag": "AFUA_6G13970",
+      "protein_id": "XP_751271.1",
+      "bgc_ids": [
+       "BGC_009_NC_007199.1"
+      ],
+      "role": "tailoring",
+      "protein_class": "fad_monooxygenase",
+      "subclass": null,
+      "reaction_class": null,
+      "ec": [],
+      "level": "E3",
+      "integrity": "degraded",
+      "localization": "Endoplasmic reticulum",
+      "tm_count": 1,
+      "flags": [],
+      "conflicts": [],
+      "evidence_ids": [
+       "2317e8fda7c103696667",
+       "33c2ff5838f71dcfc5ef",
+       "8f663f97e9d68ec4134b",
+       "9664ba456f1b3fc86ccb",
+       "cf53ff43ac188831e3ac"
+      ],
+      "tools_run": [
+       "antismash_harvest",
+       "catalytic_integrity",
+       "context_ingest",
+       "dbcan",
+       "eggnog_mapper",
+       "interproscan_ingest",
+       "localization",
+       "merops",
+       "p450",
+       "reference_homology",
+       "tcdb",
+       "transcription_factors"
+      ],
+      "summary": "Tailoring (E3). Class: FAD-dependent monooxygenase. Role from the class FAD-dependent monooxygenase. 157 support item(s) in 160 informative row(s) from 12 annotator(s). Integrity degraded. Characterized references swissprot_fungi:A0A3G9GX61 (FAD-dependent monooxygenase cdmI), swissprot_fungi:A0A3T0ZHL2 (FAD-dependent monooxygenase cle3), swissprot_fungi:P9WEQ4 (FAD-dependent monooxygenase olcE) and 1 more not E1: integrity degraded (P16).",
+      "method": "funsuite-heuristic:annotation-reconcile"
+     }
+    }
+   ],
+   "annotation": {
+    "bgc_id": "BGC_009_NC_007199.1",
+    "locus_tags": [
+     "AFUA_6G13780",
+     "AFUA_6G13790",
+     "AFUA_6G13800",
+     "AFUA_6G13810",
+     "AFUA_6G13820",
+     "AFUA_6G13830",
+     "AFUA_6G13840",
+     "AFUA_6G13850",
+     "AFUA_6G13860",
+     "AFUA_6G13880",
+     "AFUA_6G13890",
+     "AFUA_6G13900",
+     "AFUA_6G13920",
+     "AFUA_6G13930",
+     "AFUA_6G13940",
+     "AFUA_6G13945",
+     "AFUA_6G13950",
+     "AFUA_6G13970",
+     "AFUA_6G13980",
+     "AFUA_6G13990",
+     "AFUA_6G14000",
+     "AFUA_6G14010",
+     "AFUA_6G14020",
+     "AFUA_6G14030",
+     "AFUA_6G14040",
+     "AFUA_6G14050",
+     "AFUA_6G14060"
+    ],
+    "role_counts": {
+     "scaffold_biosynthesis": 4,
+     "tailoring": 10,
+     "precursor_biosynthesis": 0,
+     "activation_processing": 0,
+     "transport": 3,
+     "regulation": 0,
+     "resistance_immunity": 0,
+     "other_enzymatic": 1,
+     "starship_machinery": 0,
+     "te_derived": 0,
+     "housekeeping_likely": 0,
+     "unknown_conserved": 9,
+     "unknown": 0
+    },
+    "level_counts": {
+     "E1": 2,
+     "E2": 0,
+     "E3": 25,
+     "E4": 0,
+     "E5": 0
+    },
+    "tailoring_profile": {
+     "acyltransferase": 3,
+     "cytochrome_p450": 2,
+     "fad_monooxygenase": 2,
+     "glycosyltransferase": 1,
+     "short_chain_dehydrogenase": 1,
+     "vao_bbe_flavin_oxidase": 1
+    },
+    "tf_families": [],
+    "tc_families": [
+     "2.A.1",
+     "9.B.313"
+    ],
+    "integrity_fraction": 0.6,
+    "unknown_fraction": 0.3333333333333333,
+    "context_rows": {
+     "0121fbfce188a2d6ed1a": {
+      "bgc_id": "BGC_009_NC_007199.1",
+      "locus_tag": null,
+      "protein_id": null,
+      "bgc_ids": [
+       "BGC_009_NC_007199.1"
+      ],
+      "evidence_id": "0121fbfce188a2d6ed1a",
+      "seq_key": null,
+      "annotator": "antismash_harvest",
+      "tool": "antiSMASH",
+      "tool_version": "8.0.4",
+      "db_name": "MIBiG (ClusterCompare)",
+      "db_version": "antismash-8.0.4",
+      "method": "upstream:antiSMASH@8.0.4",
+      "feature_type": "mibig_similarity",
+      "feature_id": "clustercompare:ProtoToRegion_RiQ:BGC0001266.3:10707-26494",
+      "feature_label": "grayanic acid",
+      "q_start": null,
+      "q_end": null,
+      "score": 0.3000098953501365,
+      "score_kind": "clustercompare_score",
+      "evalue": null,
+      "identity": null,
+      "q_coverage": null,
+      "t_coverage": null,
+      "evidence_class": "imported_tool_output",
+      "level_hint": "E4",
+      "qualifiers": {
+       "accession": "BGC0001266.3",
+       "mode": "ProtoToRegion_RiQ",
+       "organism": "Cladonia grayi",
+       "products": [
+        "PKS"
+       ],
+       "query_genes": [
+        "AFUA_6G13930"
+       ],
+       "record": "NC_007199.1",
+       "reference": "BGC0001266.3: 10707-26494",
+       "regions": [
+        "region006"
+       ],
+       "version_source": "pinned"
+      }
+     },
+     "0203c37cd47b6d8b7ee2": {
+      "bgc_id": "BGC_009_NC_007199.1",
+      "locus_tag": null,
+      "protein_id": null,
+      "bgc_ids": [
+       "BGC_009_NC_007199.1"
+      ],
+      "evidence_id": "0203c37cd47b6d8b7ee2",
+      "seq_key": null,
+      "annotator": "antismash_harvest",
+      "tool": "antiSMASH",
+      "tool_version": "8.0.4",
+      "db_name": null,
+      "db_version": null,
+      "method": "upstream:antiSMASH@8.0.4",
+      "feature_type": "antismash_bgc_prediction",
+      "feature_id": "terpene:cyclic_polyketide_sesquiterpenoid",
+      "feature_label": "cyclic_polyketide_sesquiterpenoid",
+      "q_start": null,
+      "q_end": null,
+      "score": null,
+      "score_kind": null,
+      "evalue": null,
+      "identity": null,
+      "q_coverage": null,
+      "t_coverage": null,
+      "evidence_class": "imported_tool_output",
+      "level_hint": "E4",
+      "qualifiers": {
+       "protoclusters": [
+        8
+       ],
+       "record": "NC_007199.1",
+       "regions": [
+        "region006"
+       ]
+      }
+     },
+     "034a1d5ded792a9e39ca": {
+      "bgc_id": "BGC_009_NC_007199.1",
+      "locus_tag": null,
+      "protein_id": null,
+      "bgc_ids": [
+       "BGC_009_NC_007199.1"
+      ],
+      "evidence_id": "034a1d5ded792a9e39ca",
+      "seq_key": null,
+      "annotator": "antismash_harvest",
+      "tool": "antiSMASH",
+      "tool_version": "8.0.4",
+      "db_name": "antiSMASH ClusterBlast",
+      "db_version": "antismash-8.0.4",
+      "method": "upstream:antiSMASH@8.0.4",
+      "feature_type": "antismash_clusterblast",
+      "feature_id": "clusterblast:NW_020291506:c143121-289903",
+      "feature_label": "Aspergillus aculeatinus CBS 121060 unplaced genomic scaffold BO66scaffold_37, whole genome shotgun sequence",
+      "q_start": null,
+      "q_end": null,
+      "score": 6.0,
+      "score_kind": "clusterblast_similarity_percent",
+      "evalue": null,
+      "identity": null,
+      "q_coverage": null,
+      "t_coverage": null,
+      "evidence_class": "imported_tool_output",
+      "level_hint": "E4",
+      "qualifiers": {
+       "accession": "NW_020291506",
+       "blast_score": 1759.0,
+       "cluster_label": "c143121-289903",
+       "cluster_type": "NRPS,T1PKS,indole,terpene",
+       "core_bonus": 3,
+       "core_gene_hits": 1,
+       "end": 289903,
+       "hits": 4,
+       "pairings": 4,
+       "query_genes": [
+        "AFUA_6G13780",
+        "AFUA_6G13930",
+        "AFUA_6G13940",
+        "AFUA_6G13945"
+       ],
+       "rank": 39,
+       "record": "NC_007199.1",
+       "regions": [
+        "region006"
+       ],
+       "start": 143121,
+       "synteny_score": 0,
+       "version_source": "pinned"
+      }
+     }
+    },
+    "nearest_captain": null,
+    "tools_run": [
+     "antismash_harvest",
+     "catalytic_integrity",
+     "context_ingest",
+     "dbcan",
+     "eggnog_mapper",
+     "interproscan_ingest",
+     "localization",
+     "merops",
+     "p450",
+     "reference_homology",
+     "tcdb",
+     "transcription_factors"
+    ],
+    "method": "funsuite-heuristic:annotation-reconcile"
+   },
+   "trimmed": "genes and context_rows trimmed for the fixture: the summary counts are the whole BGC's"
+  }
+ ],
+ "no_annotator_bgc": {
+  "consolidated_id": "BGC_002_NC_007199.1",
+  "genes": [
+   {
+    "locus_tag": "AFUA_6G00680",
+    "gene_name": null,
+    "annotation": {
+     "locus_tag": "AFUA_6G00680",
+     "protein_id": "XP_731488.3",
+     "bgc_ids": [
+      "BGC_002_NC_007199.1"
+     ],
+     "role": "unknown",
+     "protein_class": null,
+     "subclass": null,
+     "reaction_class": null,
+     "ec": [],
+     "level": "E5",
+     "integrity": null,
+     "localization": null,
+     "tm_count": null,
+     "flags": [],
+     "conflicts": [],
+     "evidence_ids": [],
+     "tools_run": [],
+     "summary": "Unknown (E5): no annotator ran on this gene.",
+     "method": "funsuite-heuristic:annotation-reconcile"
+    }
+   },
+   {
+    "locus_tag": "AFUA_6G00690",
+    "gene_name": null,
+    "annotation": {
+     "locus_tag": "AFUA_6G00690",
+     "protein_id": "XP_731487.1",
+     "bgc_ids": [
+      "BGC_002_NC_007199.1"
+     ],
+     "role": "unknown",
+     "protein_class": null,
+     "subclass": null,
+     "reaction_class": null,
+     "ec": [],
+     "level": "E5",
+     "integrity": null,
+     "localization": null,
+     "tm_count": null,
+     "flags": [],
+     "conflicts": [],
+     "evidence_ids": [],
+     "tools_run": [],
+     "summary": "Unknown (E5): no annotator ran on this gene.",
+     "method": "funsuite-heuristic:annotation-reconcile"
+    }
+   }
+  ],
+  "annotation": {
+   "bgc_id": "BGC_002_NC_007199.1",
+   "locus_tags": [
+    "AFUA_6G00680",
+    "AFUA_6G00690"
+   ],
+   "role_counts": {
+    "scaffold_biosynthesis": 0,
+    "tailoring": 0,
+    "precursor_biosynthesis": 0,
+    "activation_processing": 0,
+    "transport": 0,
+    "regulation": 0,
+    "resistance_immunity": 0,
+    "other_enzymatic": 0,
+    "starship_machinery": 0,
+    "te_derived": 0,
+    "housekeeping_likely": 0,
+    "unknown_conserved": 0,
+    "unknown": 2
+   },
+   "level_counts": {
+    "E1": 0,
+    "E2": 0,
+    "E3": 0,
+    "E4": 0,
+    "E5": 2
+   },
+   "tailoring_profile": {},
+   "tf_families": [],
+   "tc_families": [],
+   "integrity_fraction": null,
+   "unknown_fraction": 1.0,
+   "context_rows": {},
+   "nearest_captain": null,
+   "tools_run": [],
+   "method": "funsuite-heuristic:annotation-reconcile"
+  }
+ }
+}

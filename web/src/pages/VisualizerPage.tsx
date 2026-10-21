@@ -11,6 +11,7 @@ import {
   Compass,
   Shield,
   Activity,
+  ClipboardList,
 } from 'lucide-react';
 import { useBgcData } from '../context/BgcDataContext';
 import { ADomainFeature, GeneFeature } from '../types/bgc';
@@ -37,7 +38,8 @@ import { LipinskiAuditCard } from '../components/bioactivity/LipinskiAuditCard';
 import { MechanismTargetChips } from '../components/bioactivity/MechanismTargetChips';
 import { DeepPkProfileCard } from '../components/bioactivity/DeepPkProfileCard';
 import { noEngineWords } from '../utils/chemicalStructureRecord';
-import { BIOACTIVITY_PROPERTIES, CHEMICAL_CLASSIFICATION, CHEMICAL_STRUCTURE, stepLabel } from '../utils/steps';
+import { BGC_ANNOTATE, BIOACTIVITY_PROPERTIES, CHEMICAL_CLASSIFICATION, CHEMICAL_STRUCTURE, stepLabel } from '../utils/steps';
+import { BgcAnnotationPanel } from '../components/annotation/BgcAnnotationPanel';
 import { firstDrawableCalls } from '../utils/firstDrawableCall';
 import { hasStructure } from '../utils/structureRoute';
 import { withheldReason } from '../utils/structureCompleteness';
@@ -49,6 +51,7 @@ interface VisualizerPageProps {
 }
 
 type TabId =
+  | 'annotate'
   | 'structure'
   | 'classification'
   | 'bioactivity'
@@ -140,6 +143,11 @@ export const VisualizerPage: React.FC<VisualizerPageProps> = ({ bgcId, navigate 
     setSelectedGene(gene);
     setActiveTab('genes');
   };
+  // T281: the gene panel's way to the evidence of a gene's BGC Annotate summary, the same one selection on the BGC Annotate tab.
+  const showGeneAnnotation = (gene: GeneFeature) => {
+    setSelectedGene(gene);
+    setActiveTab('annotate');
+  };
 
   const hasChemicalData =
     !!currentBgc.structure_prediction ||
@@ -159,6 +167,12 @@ export const VisualizerPage: React.FC<VisualizerPageProps> = ({ bgcId, navigate 
   const shownTab: TabId = activeTab ?? (hasChemicalData ? 'structure' : 'genes');
 
   const tabs: TabItem[] = [
+    // T281: BGC Annotate first, in the order of the steps; the tab shown first is unchanged (below).
+    {
+      id: 'annotate',
+      label: stepLabel(BGC_ANNOTATE),
+      icon: ClipboardList,
+    },
     {
       id: 'structure',
       label: stepLabel(CHEMICAL_STRUCTURE),
@@ -305,6 +319,10 @@ export const VisualizerPage: React.FC<VisualizerPageProps> = ({ bgcId, navigate 
 
       {/* Active Tab Content */}
       <div>
+        {shownTab === 'annotate' && (
+          <BgcAnnotationPanel bgc={currentBgc} selectedGene={selectedGene} onSelectGene={setSelectedGene} />
+        )}
+
         {shownTab === 'structure' && (
           <div className="space-y-6">
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
@@ -398,6 +416,7 @@ export const VisualizerPage: React.FC<VisualizerPageProps> = ({ bgcId, navigate 
             bgc={currentBgc}
             selectedGene={selectedGene}
             onSelectGene={setSelectedGene}
+            onShowAnnotation={showGeneAnnotation}
           />
         )}
 
