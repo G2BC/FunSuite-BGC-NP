@@ -1322,7 +1322,7 @@ The gate is `check_tool_health` (`src/funsuite_bgc_np/setup_tools.py`), shared b
 | `stachelhaus_nn` | the Stachelhaus-NN A-domain reference table `funsuite setup` downloads, `third_party/stachelhaus_nn/adomain_context_training_data.tsv` (or `FUNSUITE_STACHELHAUS_NN_DIR`), with the pinned sha256 (MASPR's table at `bf975f7`, 2293 rows) and 21 fields per row; no packages or weights |
 | `maspr` | upstream clone `third_party/maspr/` (or `FUNSUITE_MASPR_DIR`) at the pinned commit, `maspr_model.pt`, the platform `aden_predict` binary, ESM-2 650M in the torch hub cache, and the `funsuite-maspr` helper env (`FUNSUITE_MASPR_ENV`) whose packages are probed there (T37) |
 | `raichu` | `raichu`, `pikachu-chem`, `timeout-decorator` packages |
-| `bgc_mac_map` | BGC-MAC / BGC-MAP checkpoints, ESM-2 650M weights, packages |
+| `bgc_mac_map` | upstream clone at its pinned commit (T297), BGC-MAC / BGC-MAP checkpoints, ESM-2 650M weights, packages |
 | `chemical_structure` (Chemical Structure) | `stachelhaus_nn` + `raichu` + `bgc_mac_map` (ensemble engine); `chemical_structure.engine: maspr` gates `maspr` alone |
 | `chemical_classification` (Chemical Classification) | `bgc_mac_map` + `npclassifier` + `classyfire` (+ `chamois` only when asked); the Snakemake gate leaves out a tool the config disables (`npclassifier.enabled: false`, `classyfire.enabled: false`, T118); `npclassifier` is verified as a local install (T191: clone, models, `funsuite-npclassifier`), `classyfire` with its settings |
 | `bioactivity_properties` (Bioactivity & Properties) | `pikachu-chem` package |

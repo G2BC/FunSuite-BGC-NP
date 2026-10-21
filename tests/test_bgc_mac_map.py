@@ -4,7 +4,8 @@ T85: the dedicated environment and its batch driver).
 Two layers:
 
 * Unit tests that need neither the upstream clone, the weights nor torch (paths, pre-flight in
-  the interpreter of ``FUNSUITE_BGC_MAC_MAP_ENV``, md5 gate, bootstrap, upstream CSV parsing,
+  the interpreter of ``FUNSUITE_BGC_MAC_MAP_ENV``, md5 gate, bootstrap and the pinned commit of
+  the clone (T297, against a local bare repository: no network), upstream CSV parsing,
   SMILES canonicalisation, the batch driver and its client, warning bookkeeping in Steps 2
   and 3, the workflow adapter, the subprocess command).
 * Ground-truth tests, skipped unless ``funsuite setup`` installed the assets on this host,
@@ -21,6 +22,8 @@ import importlib.util
 import json
 import logging
 import os
+import re
+import shutil
 import subprocess
 import sys
 import types
@@ -37,6 +40,7 @@ from funsuite_bgc_np import bgc_mac_map_driver as driver
 from funsuite_bgc_np.bgc_mac_map import (
     ASSET_FILES,
     BGC_MAC_MAP_ENV_VAR,
+    BGC_MAC_MAP_PINNED_SHA,
     BIOSYNTHETIC_CLASSES,
     DRIVER_PACKAGES,
     ESM_BATCHING_LENGTH_SORTED,
@@ -113,6 +117,56 @@ def _all_packages(monkeypatch: pytest.MonkeyPatch, present: bool = True) -> None
     monkeypatch.setattr(
         mod, "bgc_mac_map_package_status", lambda: {pip: present for pip in DRIVER_PACKAGES.values()}
     )
+
+
+#: What the test repositories are committed with (the host's git configuration does not apply).
+GIT_CONFIG = (
+    "-c", "user.email=t@example.org", "-c", "user.name=t", "-c", "init.defaultBranch=main",
+    "-c", "commit.gpgsign=false",
+)
+
+
+def _git(cwd: Path, *args: str) -> str:
+    git = shutil.which("git")
+    assert git, "git is a prerequisite of the project (funsuite setup clones with it)"
+    done = subprocess.run([git, *GIT_CONFIG, *args], cwd=cwd, capture_output=True, text=True, check=True, timeout=60)
+    return done.stdout.strip()
+
+
+def _commit_upstream_tree(root: Path, marker: str) -> str:
+    """Commit the files the pre-flight requires (``marker`` in each) and return the commit."""
+    for rel in mod.UPSTREAM_REQUIRED_FILES:
+        (root / rel).parent.mkdir(parents=True, exist_ok=True)
+        (root / rel).write_text(f"# upstream {rel} ({marker})\n")
+    (root / ".gitignore").write_text("ckpt/\ndata/\n")  # as upstream's: the assets stay untracked
+    _git(root, "add", "-A")
+    _git(root, "commit", "-q", "-m", marker)
+    return _git(root, "rev-parse", "HEAD")
+
+
+def _pinned_checkout(root: Path, monkeypatch: pytest.MonkeyPatch) -> str:
+    """Make ``root`` a git checkout of the required files and pin its commit."""
+    root.mkdir(parents=True, exist_ok=True)
+    _git(root, "init", "-q")
+    head = _commit_upstream_tree(root, "pinned")
+    monkeypatch.setattr(mod, "BGC_MAC_MAP_PINNED_SHA", head)
+    return head
+
+
+@pytest.fixture
+def local_upstream(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> types.SimpleNamespace:
+    """A local bare repository playing github.com/EvoCatalysis/BGC_annotation: the pinned commit,
+    then a later one on ``main`` (upstream moved on), so a fresh clone's HEAD is not the pin."""
+    work = tmp_path / "upstream-work"
+    work.mkdir()
+    _git(work, "init", "-q")
+    pinned = _commit_upstream_tree(work, "pinned")
+    later = _commit_upstream_tree(work, "later")
+    bare = tmp_path / "BGC_annotation.git"
+    _git(tmp_path, "clone", "-q", "--bare", str(work), str(bare))
+    monkeypatch.setattr(mod, "UPSTREAM_REPO_URL", str(bare))
+    monkeypatch.setattr(mod, "BGC_MAC_MAP_PINNED_SHA", pinned)
+    return types.SimpleNamespace(bare=bare, pinned=pinned, later=later)
 
 
 def _bare_runner(tmp_path: Path) -> BgcMacMapRunner:
@@ -234,9 +288,7 @@ def test_check_assets_gate_is_the_published_size(tmp_path: Path, monkeypatch: py
     monkeypatch.setattr(mod, "bgc_mac_map_root", lambda: tmp_path)
     _all_packages(monkeypatch)
     contents = _tiny_assets(monkeypatch)
-    for rel in mod.UPSTREAM_REQUIRED_FILES:
-        (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
-        (tmp_path / rel).write_text("# upstream\n")
+    _pinned_checkout(tmp_path, monkeypatch)
     for name, spec in mod.ASSET_FILES.items():
         path = tmp_path / spec["relpath"]
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -271,11 +323,11 @@ def test_verify_asset_checksums_rejects_a_corrupt_file(tmp_path: Path, monkeypat
         verify_asset_checksums(["MAP_default.ckpt"], root=tmp_path / "elsewhere")
 
 
-def test_bootstrap_downloads_links_esm_and_verifies_md5(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_bootstrap_downloads_links_esm_and_verifies_md5(
+    local_upstream: types.SimpleNamespace, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     contents = _tiny_assets(monkeypatch)
     root, hub = tmp_path / "clone", tmp_path / "hub"
-    (root / "experiment").mkdir(parents=True)
-    (root / "experiment" / "predict_new.py").write_text("# upstream\n")  # no git clone needed
     fetched: list[str] = []
 
     def fake_download(url: str, dest: Path, reporter: Any = None) -> None:
@@ -311,6 +363,119 @@ def test_bootstrap_downloads_links_esm_and_verifies_md5(tmp_path: Path, monkeypa
     with pytest.raises(RuntimeError, match="md5"):
         bootstrap_bgc_mac_map(target_dir=root, reporter=None, hub_dir=hub)
     assert not (root / "ckpt/BGC_MAC/MAC_default/MAC_default.ckpt").exists()
+
+
+def test_the_pin_is_the_commit_the_fixtures_and_the_licence_record_name() -> None:
+    """T297: upstream's ``main`` on 2026-10-21 (``git ls-remote``), the commit the ground-truth CSVs
+    were written with and the one ``NOTICE`` and the licence record name."""
+    assert BGC_MAC_MAP_PINNED_SHA == "d6119811d9c1bab2ea45ef77fc5d20dfb6fc3361"
+    short = BGC_MAC_MAP_PINNED_SHA[:7]
+    assert f"clone commit `{short}`" in (FIXTURES / "README.md").read_text(encoding="utf-8")
+    assert f"EvoCatalysis/BGC_annotation, commit {short}" in (REPO_ROOT / "NOTICE").read_text(encoding="utf-8")
+    licences = (REPO_ROOT / "docs" / "third_party_licenses.md").read_text(encoding="utf-8")
+    assert f"| EvoCatalysis/BGC_annotation | `{short}` |" in licences
+
+
+def test_preflight_refuses_a_clone_at_another_commit_and_moves_nothing(
+    local_upstream: types.SimpleNamespace, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = tmp_path / "clone"
+    _git(tmp_path, "clone", "-q", str(local_upstream.bare), str(root))  # upstream's main: the later commit
+    monkeypatch.setattr(mod, "bgc_mac_map_root", lambda: root)
+    _all_packages(monkeypatch)
+    for name in ("_git", "run_installation", "_download"):  # a pre-flight runs nothing and fetches nothing
+        monkeypatch.setattr(mod, name, MagicMock(side_effect=AssertionError(f"{name} called by the pre-flight")))
+
+    def clone_errors() -> list[str]:
+        return [e for e in check_bgc_mac_map_assets()["errors"] if "BGC_annotation clone" in e]
+
+    status = check_bgc_mac_map_assets()
+    assert status["ready"] is False and status["assets"]["upstream_clone"] is False
+    (error,) = clone_errors()
+    assert f"clone at {root} is at commit {local_upstream.later}, not the pinned {local_upstream.pinned}." in error
+    assert "Run 'funsuite setup --tools bgc_mac_map' during installation: it checks out the pinned commit." in error
+    assert mod.clone_commit(root) == local_upstream.later  # reported, never moved
+
+    _git(root, "checkout", "-q", "--detach", local_upstream.pinned)
+    assert check_bgc_mac_map_assets()["assets"]["upstream_clone"] is True and clone_errors() == []
+
+    # A directory the variable names is named in the message (T89), whatever the commit problem.
+    monkeypatch.setenv(mod.BGC_MAC_MAP_DIR_VAR, str(root))
+    _git(root, "checkout", "-q", "--detach", local_upstream.later)
+    (error,) = clone_errors()
+    assert "not the pinned" in error and f"{mod.BGC_MAC_MAP_DIR_VAR} names this directory" in error
+
+    shutil.rmtree(root / ".git")  # the files are there, the commit cannot be read
+    status = check_bgc_mac_map_assets()
+    assert status["assets"]["upstream_clone"] is False
+    (error,) = clone_errors()
+    assert "is not a git checkout" in error and local_upstream.pinned in error and "Move it aside" in error
+
+
+def test_bootstrap_clones_and_checks_out_the_pin_when_upstream_moved_on(
+    local_upstream: types.SimpleNamespace, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    contents = _tiny_assets(monkeypatch)
+
+    def fake_download(url: str, dest: Path, reporter: Any = None) -> None:
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_bytes(contents[dest.name])
+
+    monkeypatch.setattr(mod, "_download", fake_download)
+    root, hub = tmp_path / "third_party" / "bgc_mac_map", tmp_path / "hub"
+    said: list[str] = []
+    assert bootstrap_bgc_mac_map(target_dir=root, reporter=types.SimpleNamespace(initialization=said.append), hub_dir=hub)
+    assert mod.clone_commit(root) == local_upstream.pinned
+    assert (root / "experiment" / "predict_new.py").read_text() == "# upstream experiment/predict_new.py (pinned)\n"
+    assert any(
+        f"is at commit {local_upstream.later}, not the pinned {local_upstream.pinned}: checking out" in line
+        for line in said
+    )
+    monkeypatch.setattr(mod, "bgc_mac_map_root", lambda: root)
+    _all_packages(monkeypatch)
+    status = check_bgc_mac_map_assets()
+    assert status["ready"] is True and status["errors"] == []
+
+    # Ready: a second run makes no git call and downloads nothing.
+    monkeypatch.setattr(mod, "_git", MagicMock(side_effect=AssertionError("no git call expected")))
+    monkeypatch.setattr(mod, "_download", MagicMock(side_effect=AssertionError("no download expected")))
+    assert bootstrap_bgc_mac_map(target_dir=root, reporter=None, hub_dir=hub) is True
+
+
+def test_bootstrap_reports_an_existing_clone_at_another_commit_and_moves_it_to_the_pin(
+    local_upstream: types.SimpleNamespace, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    contents = _tiny_assets(monkeypatch)
+    root, hub = tmp_path / "clone", tmp_path / "hub"
+    _git(tmp_path, "clone", "-q", str(local_upstream.bare), str(root))
+    for name, spec in mod.ASSET_FILES.items():  # installed earlier: untracked, ignored as upstream ignores them
+        (root / spec["relpath"]).parent.mkdir(parents=True, exist_ok=True)
+        (root / spec["relpath"]).write_bytes(contents[name])
+        (hub / name).parent.mkdir(parents=True, exist_ok=True)
+        (hub / name).write_bytes(contents[name])
+    monkeypatch.setattr(mod, "_download", MagicMock(side_effect=AssertionError("no download expected")))
+    said: list[str] = []
+    bootstrap_bgc_mac_map(target_dir=root, reporter=types.SimpleNamespace(initialization=said.append), hub_dir=hub)
+    assert mod.clone_commit(root) == local_upstream.pinned
+    assert any(f"clone at {root} is at commit {local_upstream.later}, not the pinned" in line for line in said)
+    assert (root / mod.ASSET_FILES["MAC_default.ckpt"]["relpath"]).read_bytes() == contents["MAC_default.ckpt"]
+
+    # A clone at the pin whose script was deleted is not taken for an installation.
+    (root / "experiment" / "predict_new.py").unlink()
+    with pytest.raises(RuntimeError, match="has no experiment/predict_new.py at commit"):
+        bootstrap_bgc_mac_map(target_dir=root, reporter=None, hub_dir=hub)
+    _git(root, "checkout", "--", ".")
+
+    # A pin the repository does not hold fails the setup with git's message; the clone stays where it was.
+    monkeypatch.setattr(mod, "BGC_MAC_MAP_PINNED_SHA", "0" * 40)
+    with pytest.raises(RuntimeError, match=re.escape(f"Could not check out BGC_annotation commit {'0' * 40} in {root}:")):
+        bootstrap_bgc_mac_map(target_dir=root, reporter=None, hub_dir=hub)
+    assert mod.clone_commit(root) == local_upstream.pinned
+
+    # A clone that cannot be made fails the setup with git's message.
+    monkeypatch.setattr(mod, "UPSTREAM_REPO_URL", str(tmp_path / "nowhere.git"))
+    with pytest.raises(RuntimeError, match="Failed to clone BGC_annotation into"):
+        bootstrap_bgc_mac_map(target_dir=tmp_path / "fresh", reporter=None, hub_dir=hub)
 
 
 # ---------------------------------------------------------------------------------------------

@@ -66,7 +66,9 @@ there: one call, upstream's batches.
 
 Every asset (two ensemble checkpoints, the ESM-2 650M weights and their contact-regression
 head) is downloaded by ``funsuite setup`` only and md5-verified against the Zenodo records
-before it is loaded; nothing is downloaded at run time. A cluster that upstream cannot score
+before it is loaded; nothing is downloaded at run time. The clone is pinned like MASPR's and
+NP-Classifier's (T297): ``funsuite setup`` checks out :data:`BGC_MAC_MAP_PINNED_SHA`, and the
+pre-flight refuses a clone whose ``HEAD`` is another commit. A cluster that upstream cannot score
 (no CDS translation) yields ``None`` values plus a warning, never a default class or a 0.0.
 
 Upstream quirks that are reproduced deliberately (do not "fix" them here):
@@ -103,6 +105,7 @@ import json
 import logging
 import os
 import pickle
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -168,6 +171,11 @@ DRIVER_MODULE = "funsuite_bgc_np.bgc_mac_map_driver"
 ZENODO_RECORD_ID: str = "20688675"
 ESM_ZENODO_RECORD_ID: str = "7566741"
 UPSTREAM_REPO_URL: str = "https://github.com/EvoCatalysis/BGC_annotation.git"
+#: Commit "latest code", 2025-12-19: upstream's ``main`` (``git ls-remote``, 2026-10-21; the
+#: repository has no releases), the commit the ground-truth CSVs of ``tests/fixtures/bgc_mac``
+#: were written with (T297). :func:`bootstrap_bgc_mac_map` checks it out and
+#: :func:`check_bgc_mac_map_assets` refuses a clone at any other commit.
+BGC_MAC_MAP_PINNED_SHA: str = "d6119811d9c1bab2ea45ef77fc5d20dfb6fc3361"
 
 METHOD_BGC_MAC: str = upstream_method("bgc-mac", f"zenodo-{ZENODO_RECORD_ID}")
 METHOD_BGC_MAP: str = upstream_method("bgc-map", f"zenodo-{ZENODO_RECORD_ID}")
@@ -392,6 +400,27 @@ def _size_ok(path: Path, expected: int) -> bool:
         return False
 
 
+def clone_commit(root: Path | None = None) -> str | None:
+    """Full commit of the clone's HEAD, or ``None`` when it is not a git checkout."""
+    root = root or bgc_mac_map_root()
+    git = shutil.which("git")
+    if git is None or not (root / ".git").exists():
+        return None
+    try:
+        res = subprocess.run(
+            [git, "-C", str(root), "rev-parse", "HEAD"],
+            capture_output=True,
+            text=True,
+            timeout=15,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if res.returncode != 0:
+        return None
+    return res.stdout.strip() or None
+
+
 def verify_asset_checksums(
     names: Sequence[str] | None = None, root: Path | None = None
 ) -> dict[str, str]:
@@ -425,7 +454,8 @@ def verify_asset_checksums(
 
 
 def check_bgc_mac_map_assets(verify_checksums: bool = False) -> dict[str, Any]:
-    """Pre-flight for BGC-MAC and BGC-MAP: packages, clone files and assets. Downloads nothing.
+    """Pre-flight for BGC-MAC and BGC-MAP: packages, the clone (its files and its ``HEAD`` at
+    :data:`BGC_MAC_MAP_PINNED_SHA`) and assets. Downloads nothing.
 
     The packages are probed in the interpreter that will run them (:func:`bgc_mac_map_python`:
     ``funsuite-bgc-mac-map`` through ``FUNSUITE_BGC_MAC_MAP_ENV``, else this one), without
@@ -465,15 +495,34 @@ def check_bgc_mac_map_assets(verify_checksums: bool = False) -> dict[str, Any]:
         status["ready"] = False
         status["errors"].append(str(exc))
 
+    setup_hint = "Run 'funsuite setup --tools bgc_mac_map' during installation."
     missing_files = [rel for rel in UPSTREAM_REQUIRED_FILES if not (root / rel).is_file()]
-    status["assets"]["upstream_clone"] = not missing_files
+    clone_problem: str | None = None
     if missing_files:
-        status["ready"] = False
-        status["errors"].append(
+        clone_problem = (
             f"EvoCatalysis/BGC_annotation clone incomplete at {root} (missing "
-            f"{', '.join(missing_files)}). Run 'funsuite setup --tools bgc_mac_map' during "
-            f"installation.{asset_root_hint('bgc_mac_map')}{retired_root_note(root)}"
+            f"{', '.join(missing_files)}). {setup_hint}{asset_root_hint('bgc_mac_map')}"
+            f"{retired_root_note(root)}"
         )
+    else:
+        head = clone_commit(root)
+        if head is None:
+            clone_problem = (
+                f"EvoCatalysis/BGC_annotation clone at {root} is not a git checkout, so its commit "
+                f"cannot be verified against the pinned {BGC_MAC_MAP_PINNED_SHA}. Move it aside and run "
+                "'funsuite setup --tools bgc_mac_map' during installation: it clones the pinned commit "
+                f"there.{asset_root_hint('bgc_mac_map')}"
+            )
+        elif head != BGC_MAC_MAP_PINNED_SHA:
+            clone_problem = (
+                f"EvoCatalysis/BGC_annotation clone at {root} is at commit {head}, not the pinned "
+                f"{BGC_MAC_MAP_PINNED_SHA}. Run 'funsuite setup --tools bgc_mac_map' during installation: "
+                f"it checks out the pinned commit.{asset_root_hint('bgc_mac_map')}"
+            )
+    status["assets"]["upstream_clone"] = clone_problem is None
+    if clone_problem:
+        status["ready"] = False
+        status["errors"].append(clone_problem)
 
     asset_keys = {
         "MAC_default.ckpt": "mac_default_ckpt",
@@ -516,8 +565,6 @@ def _download(url: str, dest: Path, reporter: Any = None) -> None:
 
 def _link_or_copy(source: Path, dest: Path) -> None:
     """Expose ``source`` at ``dest`` (symlink, else copy) so upstream finds it under ``data/``."""
-    import shutil
-
     if dest.is_symlink() or dest.exists():
         if dest.resolve() == source.resolve():
             return
@@ -545,37 +592,79 @@ def torch_hub_checkpoints_dir() -> Path:
     return base / "torch" / "hub" / "checkpoints"
 
 
+def _git(args: list[str], cwd: Path | None = None) -> subprocess.CompletedProcess[str]:
+    git = shutil.which("git")
+    if git is None:
+        raise RuntimeError("git is required to clone BGC_annotation during installation and is not on PATH.")
+    return run_installation(
+        [git, *args],
+        what=f"The BGC_annotation clone (git {args[0]})",
+        cwd=cwd,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+def _say(message: str, reporter: Any = None) -> None:
+    if reporter:
+        reporter.initialization(message)
+    else:
+        print(f"  ➜ {message}")
+
+
 def bootstrap_bgc_mac_map(
     target_dir: Path | None = None,
     reporter: Any = None,
     hub_dir: Path | None = None,
 ) -> bool:
-    """Clone the upstream code and fetch + md5-verify every asset (``funsuite setup`` only).
+    """Clone the upstream code at the pinned commit and fetch + md5-verify every asset
+    (``funsuite setup`` only).
 
-    The ESM-2 files are downloaded into the torch hub cache (``hub_dir``, default
-    :func:`torch_hub_checkpoints_dir`, where fair-esm keeps them) and linked into the clone's
-    ``data/`` directory, which is where ``predict_new.py`` and the in-process runner read them.
-    A file whose md5 does not match the published record is deleted and the setup fails.
+    Idempotent: an existing clone is fetched and moved to :data:`BGC_MAC_MAP_PINNED_SHA` only when
+    its HEAD differs, and the commit it was at is reported (T297). The ESM-2 files are downloaded
+    into the torch hub cache (``hub_dir``, default :func:`torch_hub_checkpoints_dir`, where
+    fair-esm keeps them) and linked into the clone's ``data/`` directory, which is where
+    ``predict_new.py`` and the in-process runner read them (upstream's ``.gitignore`` ignores
+    ``ckpt/`` and ``data/``, so a checkout leaves them alone). A file whose md5 does not match the
+    published record is deleted and the setup fails.
     """
     root = target_dir or bgc_mac_map_root()
     root.mkdir(parents=True, exist_ok=True)
     hub_dir = hub_dir or torch_hub_checkpoints_dir()
 
-    if reporter:
-        reporter.initialization("Bootstrapping BGC-MAC and BGC-MAP (code, checkpoints, ESM-2 650M)...")
+    _say(
+        f"Bootstrapping BGC-MAC and BGC-MAP (code at {BGC_MAC_MAP_PINNED_SHA[:12]}, checkpoints, ESM-2 650M)...",
+        reporter,
+    )
 
-    if not (root / "experiment" / "predict_new.py").is_file():
-        if reporter:
-            reporter.initialization(f"Cloning {UPSTREAM_REPO_URL} into {root}...")
-        res = run_installation(
-            ["git", "clone", UPSTREAM_REPO_URL, str(root)],
-            what="The BGC_annotation clone",
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        if res.returncode != 0 or not (root / "experiment" / "predict_new.py").is_file():
+    if not (root / ".git").exists():
+        _say(f"Cloning {UPSTREAM_REPO_URL} into {root}...", reporter)
+        res = _git(["clone", UPSTREAM_REPO_URL, str(root)])
+        if res.returncode != 0:
             raise RuntimeError(f"Failed to clone BGC_annotation into {root}: {res.stderr.strip()}")
+    head = clone_commit(root)
+    if head != BGC_MAC_MAP_PINNED_SHA:
+        _say(
+            f"The BGC_annotation clone at {root} is at commit {head or '(unreadable)'}, not the pinned "
+            f"{BGC_MAC_MAP_PINNED_SHA}: checking out the pinned commit...",
+            reporter,
+        )
+        fetch = _git(["fetch", "--quiet", "origin"], cwd=root)
+        if fetch.returncode != 0:
+            logger.warning("git fetch in %s failed: %s", root, fetch.stderr.strip())
+        res = _git(["checkout", "--quiet", "--detach", BGC_MAC_MAP_PINNED_SHA], cwd=root)
+        if res.returncode != 0:
+            raise RuntimeError(
+                f"Could not check out BGC_annotation commit {BGC_MAC_MAP_PINNED_SHA} in {root}: "
+                f"{res.stderr.strip()}"
+            )
+    if not (root / "experiment" / "predict_new.py").is_file():
+        raise RuntimeError(
+            f"The BGC_annotation clone at {root} has no experiment/predict_new.py at commit "
+            f"{BGC_MAC_MAP_PINNED_SHA}: restore the clone's files ('git -C {root} checkout -- .') or delete "
+            "the directory, and rerun 'funsuite setup --tools bgc_mac_map'."
+        )
 
     for name in ("MAC_default.ckpt", "MAP_default.ckpt"):
         spec = ASSET_FILES[name]
@@ -596,8 +685,7 @@ def bootstrap_bgc_mac_map(
         if not _size_ok(dest, spec["size"]) or dest.is_symlink():
             _link_or_copy(hub_file, dest)
 
-    if reporter:
-        reporter.initialization("Verifying md5 checksums against the Zenodo records...")
+    _say("Verifying md5 checksums against the Zenodo records...", reporter)
     try:
         digests = verify_asset_checksums(root=root)
     except RuntimeError as exc:
@@ -608,10 +696,9 @@ def bootstrap_bgc_mac_map(
         raise RuntimeError(f"{exc}\nCorrupt downloads were removed; rerun 'funsuite setup'.") from exc
 
     get_checkpoint_paths(root)["esm_cache_dir"].mkdir(parents=True, exist_ok=True)
-    if reporter:
-        for name, digest in digests.items():
-            reporter.initialization(f"  {name}: md5 {digest} OK")
-        reporter.initialization("BGC-MAC and BGC-MAP assets installed and verified.")
+    for name, digest in digests.items():
+        _say(f"  {name}: md5 {digest} OK", reporter)
+    _say(f"BGC-MAC and BGC-MAP assets installed and verified: {root} @ {BGC_MAC_MAP_PINNED_SHA[:12]}.", reporter)
     return True
 
 

@@ -2,6 +2,8 @@
 
 A real antiSMASH region and the CSVs that the **unmodified** upstream script
 `experiment/predict_new.py` (EvoCatalysis/BGC_annotation, clone commit `d611981`) wrote for it.
+That is the commit `funsuite setup` checks out and the pre-flight requires since T297
+(`bgc_mac_map.BGC_MAC_MAP_PINNED_SHA`), so the clone these tests run is the one that wrote them.
 `tests/test_bgc_mac_map.py::test_driver_equals_upstream_predict_new_csvs` requires the batch
 driver (`run_bgc_mac_map_batch`, run with the interpreter of `FUNSUITE_BGC_MAC_MAP_ENV`, T85) and
 `test_in_process_equals_upstream_predict_new_csvs` the runner itself (`BgcMacMapRunner`, inside
