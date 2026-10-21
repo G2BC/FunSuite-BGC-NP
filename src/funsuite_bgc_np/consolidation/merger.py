@@ -47,6 +47,48 @@ def mibig_hit_score(hit: dict[str, Any]) -> float:
     return float(value) if value is not None else 0.0
 
 
+#: The gene kinds ``GeneFeature.function`` holds: antiSMASH's own vocabulary (its region GenBank's ``gene_kind``),
+#: which CoreFinder's five labels share (``docs/data_dictionary.md`` §3).
+CORE_GENE_KIND = "biosynthetic"
+TAILORING_GENE_KIND = "biosynthetic-additional"
+NO_GENE_KIND = "other"
+#: The kinds a label writes as they are, when it calls the gene neither core nor tailoring.
+CARRIED_GENE_KINDS = ("transport", "regulatory")
+
+
+def gene_kind_after_label(
+    function: str,
+    is_core: bool,
+    *,
+    label_is_core: bool,
+    label_is_tailoring: bool,
+    label_kind: str | None,
+) -> tuple[bool, str]:
+    """``(is_core, function)`` of a gene once one BGC Mining tool's label of it is read: the one rule of both routes (T358).
+
+    A label reaches a gene in two ways, and both apply this rule, in the order the labels are read: the merger
+    (:meth:`ConsensusMerger._consolidate_genes`: prediction by prediction, its core genes then its ``gene_annotations``,
+    antiSMASH's ``gene_kind`` among them; the CoreFinder summary of the ``corefinder_annotation`` rule after the
+    predictions that place a BGC) and the CoreFinder run of ``funsuite consolidate --run-corefinder``
+    (``ConsolidationEngine.integrate_corefinder_results``, read after the merge).
+
+    - A core call makes the gene core and ``biosynthetic``, whatever it was.
+    - A core gene keeps ``biosynthetic`` against any later label.
+    - Otherwise a tailoring call gives ``biosynthetic-additional`` and a ``transport`` or ``regulatory`` kind gives that
+      kind, replacing what an earlier tool gave.
+    - ``other``, no kind, or any other word (antiSMASH's ``resistance`` is not carried) changes nothing.
+    """
+    if label_is_core:
+        return True, CORE_GENE_KIND
+    if is_core:
+        return True, function
+    if label_is_tailoring:
+        return False, TAILORING_GENE_KIND
+    if label_kind in CARRIED_GENE_KINDS:
+        return False, label_kind
+    return False, function
+
+
 class ConsensusMerger:
     """FunSuite sweeping window consensus merger with zero data loss."""
 
@@ -331,7 +373,7 @@ class ConsensusMerger:
                     if locus and identity["start"] <= max_end and identity["end"] >= max_start:
                         gene_map[locus] = {
                             **identity,
-                            "function": "other",
+                            "function": NO_GENE_KIND,
                             "is_core": False,
                             "domains": [],
                             "origins": [],
@@ -343,8 +385,13 @@ class ConsensusMerger:
             # Check core genes
             for cg in p.core_genes:
                 if cg in gene_map:
-                    gene_map[cg]["is_core"] = True
-                    gene_map[cg]["function"] = "biosynthetic"
+                    gene_map[cg]["is_core"], gene_map[cg]["function"] = gene_kind_after_label(
+                        gene_map[cg]["function"],
+                        gene_map[cg]["is_core"],
+                        label_is_core=True,
+                        label_is_tailoring=False,
+                        label_kind=CORE_GENE_KIND,
+                    )
                     gene_map[cg]["origins"].append(
                         ToolEvidence(
                             tool_name=p.tool_name,
@@ -374,20 +421,17 @@ class ConsensusMerger:
                             )
                         )
 
-            # CoreFinder specific gene roles
+            # The gene kinds a tool labelled (antiSMASH's gene_kind, CoreFinder's labels): the rule both routes share
             if p.gene_annotations:
                 for locus, ann in p.gene_annotations.items():
                     if locus in gene_map:
-                        is_core = ann.get("is_core", False)
-                        is_tailoring = ann.get("is_tailoring", False)
-                        func = ann.get("function", "other")
-                        if is_core:
-                            gene_map[locus]["is_core"] = True
-                            gene_map[locus]["function"] = "biosynthetic"
-                        elif is_tailoring and not gene_map[locus]["is_core"]:
-                            gene_map[locus]["function"] = "biosynthetic-additional"
-                        elif func in ("transport", "regulatory") and not gene_map[locus]["is_core"]:
-                            gene_map[locus]["function"] = func
+                        gene_map[locus]["is_core"], gene_map[locus]["function"] = gene_kind_after_label(
+                            gene_map[locus]["function"],
+                            gene_map[locus]["is_core"],
+                            label_is_core=bool(ann.get("is_core", False)),
+                            label_is_tailoring=bool(ann.get("is_tailoring", False)),
+                            label_kind=ann.get("function"),
+                        )
 
                         gene_map[locus]["origins"].append(
                             ToolEvidence(

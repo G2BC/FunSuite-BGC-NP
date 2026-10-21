@@ -11403,14 +11403,65 @@ describe('No view reads a gene\'s identity labels for a decision or shows a prod
     assert.match(read('utils/colorScales.ts'), /export function getGeneRoleColor\(gene: \{ function\?: string \| null; is_core\?: boolean \}\)/);
   });
 
-  it('is the vocabulary the consolidation writes: the merger and the CoreFinder enrichment write no other gene kind', () => {
+  it('is the vocabulary the consolidation writes: one rule writes the gene kind on both CoreFinder routes (T358)', () => {
+    // T358 (decision 42, option A): the merger (antiSMASH's gene_kind and the corefinder_annotation rule's summary) and the
+    // CoreFinder run of `funsuite consolidate --run-corefinder` (integrate_corefinder_results) write `function` through ONE
+    // rule, gene_kind_after_label of merger.py; before it the second route wrote `biosynthetic` for a core gene only, so a
+    // gene it called tailoring, transport or regulatory stayed `other` (Unknown here).
     const repo = path.resolve(webDir, '..');
     const merger = fs.readFileSync(path.join(repo, 'src', 'funsuite_bgc_np', 'consolidation', 'merger.py'), 'utf-8');
     const etl = fs.readFileSync(path.join(repo, 'src', 'funsuite_bgc_np', 'consolidation', 'etl.py'), 'utf-8');
     const antismash = fs.readFileSync(path.join(repo, 'src', 'funsuite_bgc_np', 'consolidation', 'parsers', 'antismash.py'), 'utf-8');
-    const written = new Set([...`${merger}\n${etl}`.matchAll(/\["function"\] = "([^"]+)"|\.function = "([^"]+)"|"function": "([^"]+)"/g)].map((m) => m[1] ?? m[2] ?? m[3]));
-    assert.deepStrictEqual([...written].sort(), ['biosynthetic', 'biosynthetic-additional', 'other']);
-    assert.match(merger, /elif func in \("transport", "regulatory"\) and not gene_map\[locus\]\["is_core"\]:\s*gene_map\[locus\]\["function"\] = func/);
+    const kindFindings = (mergerSource, etlSource) => {
+      const findings = [];
+      // the rule's words are the vocabulary's kinds, and it returns one of them, the label's carried kind or what the gene had
+      const constants = Object.fromEntries([...mergerSource.matchAll(/^([A-Z_]+_GENE_KINDS?) = (.+)$/gm)].map((m) => [m[1], m[2]]));
+      const expected = {
+        CORE_GENE_KIND: '"biosynthetic"',
+        TAILORING_GENE_KIND: '"biosynthetic-additional"',
+        NO_GENE_KIND: '"other"',
+        CARRIED_GENE_KINDS: '("transport", "regulatory")',
+      };
+      if (JSON.stringify(constants) !== JSON.stringify(expected)) findings.push(`merger.py's kinds are ${JSON.stringify(constants)}`);
+      const rule = mergerSource.match(/\ndef gene_kind_after_label\([\s\S]*?\n(?=\n\n\S)/)?.[0] ?? '';
+      if (!rule) findings.push('merger.py has no gene_kind_after_label');
+      const returns = [...rule.matchAll(/^ {4}(?:if (.+):\n {8})?return (.+)$/gm)].map((m) => `${m[1] ?? 'else'} -> ${m[2]}`);
+      const expectedReturns = [
+        'label_is_core -> True, CORE_GENE_KIND',
+        'is_core -> True, function',
+        'label_is_tailoring -> False, TAILORING_GENE_KIND',
+        'label_kind in CARRIED_GENE_KINDS -> False, label_kind',
+        'else -> False, function',
+      ];
+      if (JSON.stringify(returns) !== JSON.stringify(expectedReturns)) findings.push(`the rule reads ${JSON.stringify(returns)}`);
+      // nothing else writes a gene kind: every assignment to `function` in the two files is the rule's result, and the
+      // merger's default is NO_GENE_KIND
+      for (const [name, source] of [['merger.py', mergerSource], ['etl.py', etlSource]]) {
+        for (const m of source.matchAll(/^.*(?:\["function"\]|\.function)\s*=(?!=).*$/gm)) {
+          if (!/(?:\["function"\]|\.function) = gene_kind_after_label\($/.test(m[0])) findings.push(`${name}: ${m[0].trim()}`);
+        }
+        for (const m of source.matchAll(/"function": (?!NO_GENE_KIND,)[^\n]*/g)) findings.push(`${name}: ${m[0]}`);
+      }
+      if (!/"function": NO_GENE_KIND,/.test(mergerSource)) findings.push('the merger\'s default kind is not NO_GENE_KIND');
+      const calls = (source) => (source.match(/= gene_kind_after_label\(/g) ?? []).length;
+      if (calls(mergerSource) !== 2) findings.push(`the merger calls the rule ${calls(mergerSource)} times, not 2 (core genes, labels)`);
+      if (!/gene\.is_core, gene\.function = gene_kind_after_label\(/.test(etlSource)) findings.push('integrate_corefinder_results does not call the rule');
+      return findings;
+    };
+    assert.deepStrictEqual(kindFindings(merger, etl), []);
+    const call = 'gene.is_core, gene.function = gene_kind_after_label(';
+    const mutants = [
+      ['the second route back to core genes only', merger, etl.replace(call, 'gene.is_core, _kind = gene_kind_after_label(').replace('                    elif lt in cf_tailoring:\n', '                        gene.function = "biosynthetic"\n                    elif lt in cf_tailoring:\n')],
+      ['a literal kind in the second route', merger, etl.replace(call, 'gene.function = "transport"\n                    gene.is_core, _kind = gene_kind_after_label(')],
+      ['the merger writing transport itself', merger.replace('gene_map[locus]["is_core"], gene_map[locus]["function"] = gene_kind_after_label(', 'gene_map[locus]["function"] = ann.get("function")\n                        gene_map[locus]["is_core"], _kind = gene_kind_after_label('), etl],
+      ['the rule letting a tailoring call replace a core gene\'s kind', merger.replace('    if is_core:\n        return True, function\n    if label_is_tailoring:\n        return False, TAILORING_GENE_KIND\n', '    if label_is_tailoring:\n        return is_core, TAILORING_GENE_KIND\n    if is_core:\n        return True, function\n'), etl],
+      ['the rule carrying any kind', merger.replace('CARRIED_GENE_KINDS = ("transport", "regulatory")', 'CARRIED_GENE_KINDS = ("transport", "regulatory", "resistance")'), etl],
+      ['a default other than other', merger.replace('"function": NO_GENE_KIND,', '"function": "biosynthetic",'), etl],
+    ];
+    for (const [name, mergerSource, etlSource] of mutants) {
+      assert.ok(mergerSource !== merger || etlSource !== etl, `the mutant applies: ${name}`);
+      assert.ok(kindFindings(mergerSource, etlSource).length > 0, `the scan must catch: ${name}`);
+    }
     assert.match(antismash, /_CORE_GENE_KIND = "biosynthetic"\n_TAILORING_GENE_KIND = "biosynthetic-additional"/);
   });
 

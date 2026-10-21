@@ -72,7 +72,8 @@ from funsuite_bgc_np.consolidation import (
     upstream_method,
 )
 from funsuite_bgc_np.consolidation.consolidator import CAPTAIN_PROXIMITY_METHOD
-from funsuite_bgc_np.consolidation.etl import gff3_attribute_value
+from funsuite_bgc_np.consolidation.etl import gff3_attribute_value, write_consolidated_gff3
+from funsuite_bgc_np.consolidation.merger import gene_kind_after_label
 from funsuite_bgc_np.consolidation.models import (
     CAPTAIN_EXPORT_FIELDS,
     BigscapeMetadata,
@@ -2744,6 +2745,8 @@ class TestPostConsolidationCoreFinder:
         g2 = next(g for g in bgc.genes if g.locus_tag == "g2")
         assert g2.is_tailoring is True
         assert g2.annotations["corefinder_role"] == "biosynthetic-additional"
+        # the gene kind too, by the merger's rule (T358)
+        assert (g2.is_core, g2.function) == (False, "biosynthetic-additional")
 
         # Check consensus class was updated from Other to PKS / Polyketide
         assert bgc.consensus_class in ("PKS", "Polyketide")
@@ -3948,6 +3951,186 @@ class TestRecordsWithoutASpan:
         assert (g1.is_core, [o.tool_name for o in g1.origins]) == (True, ["CoreFinder"])
         # annotations alone never make a BGC
         assert ConsensusMerger().merge([], gene_map_record, annotations=[annotation]) == []
+
+
+# ------------------------------------------------------------------------------
+# T358: one rule writes the gene kind, whichever way CoreFinder's labels reach the gene
+# ------------------------------------------------------------------------------
+
+
+class TestCoreFinderGeneKindsReachTheGeneFunction:
+    """The merger (CoreFinder's summary read from ``corefinder/``) and ``--run-corefinder`` write ``function`` alike."""
+
+    @pytest.mark.parametrize(
+        ("before", "label", "after"),
+        [
+            # (function, is_core) before; the label's (is_core, is_tailoring, kind); (is_core, function) after
+            (("other", False), (True, False, "biosynthetic"), (True, "biosynthetic")),
+            (("regulatory", False), (True, False, "biosynthetic"), (True, "biosynthetic")),
+            (("other", False), (False, True, "biosynthetic-additional"), (False, "biosynthetic-additional")),
+            (("regulatory", False), (False, True, "biosynthetic-additional"), (False, "biosynthetic-additional")),
+            (("biosynthetic", True), (False, True, "biosynthetic-additional"), (True, "biosynthetic")),
+            (("biosynthetic", True), (False, False, "transport"), (True, "biosynthetic")),
+            (("other", False), (False, False, "transport"), (False, "transport")),
+            (("biosynthetic-additional", False), (False, False, "regulatory"), (False, "regulatory")),
+            (("transport", False), (False, False, "other"), (False, "transport")),
+            (("transport", False), (False, False, "resistance"), (False, "transport")),
+            (("other", False), (False, False, None), (False, "other")),
+            (("other", False), (False, False, ""), (False, "other")),
+        ],
+    )
+    def test_the_rule(self, before, label, after):
+        function, is_core = before
+        label_is_core, label_is_tailoring, kind = label
+        assert (
+            gene_kind_after_label(
+                function, is_core, label_is_core=label_is_core, label_is_tailoring=label_is_tailoring, label_kind=kind
+            )
+            == after
+        )
+
+    #: antiSMASH's ``gene_kind`` of the region's genes, read first.
+    ANTISMASH_KINDS = {"G1": "biosynthetic", "G5": "regulatory", "G6": "transport", "G7": "biosynthetic-additional"}
+    #: CoreFinder's ``gene_function`` of every gene, read after antiSMASH's.
+    COREFINDER_KINDS = {
+        "G1": "biosynthetic-additional",
+        "G2": "biosynthetic",
+        "G3": "biosynthetic-additional",
+        "G4": "transport",
+        "G5": "biosynthetic-additional",
+        "G6": "other",
+        "G7": "regulatory",
+        "G8": "other",
+        "G9": "regulatory",
+    }
+    #: (is_core, function) of each gene once both are read.
+    EXPECTED = {
+        "G1": (True, "biosynthetic"),  # a core gene stays core against CoreFinder's tailoring call
+        "G2": (True, "biosynthetic"),
+        "G3": (False, "biosynthetic-additional"),
+        "G4": (False, "transport"),
+        "G5": (False, "biosynthetic-additional"),  # CoreFinder's tailoring call replaces antiSMASH's regulatory
+        "G6": (False, "transport"),  # CoreFinder's "other" replaces nothing
+        "G7": (False, "regulatory"),  # the later kind replaces antiSMASH's tailoring
+        "G8": (False, "other"),
+        "G9": (False, "regulatory"),
+    }
+
+    def _record(self) -> SeqRecord:
+        record = SeqRecord(Seq("a" * 3000), id="s1", name="s1")
+        record.annotations["molecule_type"] = "DNA"
+        record.features = [
+            SeqFeature(FeatureLocation(300 * i, 300 * i + 240, strand=1), type="CDS", qualifiers={"locus_tag": [f"G{i + 1}"]})
+            for i in range(9)
+        ]
+        return record
+
+    def _antismash(self) -> RawBGC:
+        return RawBGC(
+            tool_name="antiSMASH_8",
+            original_id="r1",
+            scaffold="s1",
+            start=1,
+            end=2700,
+            raw_class="NRPS",
+            core_genes=["G1"],
+            all_genes=[f"G{i}" for i in range(1, 10)],
+            gene_annotations={
+                locus: {"is_core": kind == "biosynthetic", "is_tailoring": kind == "biosynthetic-additional", "function": kind}
+                for locus, kind in self.ANTISMASH_KINDS.items()
+            },
+        )
+
+    def _summary(self, directory: Path) -> Path:
+        genes = [
+            {"locus_tag": locus, "gene_function": kind, "is_core": kind == "biosynthetic", "is_tailoring": kind == "biosynthetic-additional"}
+            for locus, kind in self.COREFINDER_KINDS.items()
+        ]
+        summary = {
+            "sample": "s1",
+            "method": "upstream:bgc-finder@0123456789ab",
+            "regions": {
+                "r1": {
+                    "product": "NRP",
+                    "core_genes": [g["locus_tag"] for g in genes if g["is_core"]],
+                    "tailoring_genes": [g["locus_tag"] for g in genes if g["is_tailoring"]],
+                    "genes": genes,
+                }
+            },
+        }
+        directory.mkdir(parents=True, exist_ok=True)
+        path = directory / "s1_corefinder_summary.json"
+        path.write_text(json.dumps(summary), encoding="utf-8")
+        return path
+
+    @staticmethod
+    def _kinds(bgc: ConsolidatedBGC) -> dict[str, tuple[bool, str]]:
+        return {g.locus_tag: (g.is_core, g.function) for g in bgc.genes}
+
+    def test_both_routes_write_the_same_gene_kinds(self, tmp_path):
+        summary = self._summary(tmp_path / "corefinder")
+
+        # route 1: the corefinder_annotation rule's summary, read by the merger as gene roles
+        annotations = CoreFinderParser().parse(tmp_path / "corefinder", "s1", known_scaffolds={"s1"})
+        (merged,) = ConsensusMerger().merge([self._antismash()], self._record(), annotations=annotations)
+
+        # route 2: funsuite consolidate --run-corefinder integrates the same summary after the merge
+        (bgc,) = ConsensusMerger().merge([self._antismash()], self._record())
+        report = ConsolidatedSampleReport(
+            sample_id="s1",
+            created_at="2026-10-21T00:00:00Z",
+            tools_detected=["antiSMASH_8"],
+            total_consolidated_bgcs=1,
+            tier_summary={bgc.consensus_tier: 1},
+            class_summary={bgc.consensus_class: 1},
+            bgcs=[bgc],
+        )
+        assert ConsolidationEngine().integrate_corefinder_results(report, summary) == 1
+
+        assert self._kinds(merged) == self.EXPECTED
+        assert self._kinds(report.bgcs[0]) == self.EXPECTED
+
+        # route 2 keeps what it recorded besides the kind: is_tailoring for each tailoring call, the labels as given
+        genes = {g.locus_tag: g for g in report.bgcs[0].genes}
+        assert sorted(lt for lt, g in genes.items() if g.is_tailoring) == ["G1", "G3", "G5"]
+        assert {lt: g.annotations.get("corefinder_function") for lt, g in genes.items()} == self.COREFINDER_KINDS
+        assert genes["G1"].annotations["corefinder_role"] == "biosynthetic-additional"
+        assert "corefinder_role" not in genes["G4"].annotations
+
+        # and the GFF3 export writes the same kind
+        write_consolidated_gff3(report, tmp_path / "out.gff3")
+        written = {
+            attrs["locus_tag"]: attrs["function"]
+            for line in (tmp_path / "out.gff3").read_text(encoding="utf-8").splitlines()
+            if "locus_tag=" in line
+            for attrs in [dict(field.split("=", 1) for field in line.split("\t")[8].split(";"))]
+        }
+        assert written == {lt: kind for lt, (_core, kind) in self.EXPECTED.items()}
+
+    def test_a_gene_corefinder_does_not_name_keeps_its_kind(self, tmp_path):
+        summary = self._summary(tmp_path / "corefinder")
+        (bgc,) = ConsensusMerger().merge([self._antismash()], self._record())
+        report = ConsolidatedSampleReport(
+            sample_id="s1",
+            created_at="2026-10-21T00:00:00Z",
+            tools_detected=["antiSMASH_8"],
+            total_consolidated_bgcs=1,
+            tier_summary={bgc.consensus_tier: 1},
+            class_summary={bgc.consensus_class: 1},
+            bgcs=[bgc],
+        )
+        data = json.loads(summary.read_text(encoding="utf-8"))
+        region = data["regions"]["r1"]
+        region["genes"] = [g for g in region["genes"] if g["locus_tag"] not in {"G5", "G6", "G7"}]
+        region["tailoring_genes"] = [lt for lt in region["tailoring_genes"] if lt != "G5"]
+        ConsolidationEngine().integrate_corefinder_results(report, data)
+        kinds = self._kinds(report.bgcs[0])
+        assert {lt: kinds[lt] for lt in ("G5", "G6", "G7")} == {
+            "G5": (False, "regulatory"),
+            "G6": (False, "transport"),
+            "G7": (False, "biosynthetic-additional"),
+        }
+        assert all(not report.bgcs[0].genes[i].annotations for i in (4, 5, 6))
 
 
 # ------------------------------------------------------------------------------
