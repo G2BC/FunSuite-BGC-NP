@@ -158,7 +158,6 @@ def mock_nrps_bgc(mock_mobilome: MobilomeContext) -> ConsolidatedBGC:
                     "source": "antiSMASH",
                 },
             ],
-            annotations={"translation": "MKLLV...VALINE_ACTIVATING_SEQ..."},
         ),
         GeneFeature(
             locus_tag="NRPS_GENE_2",
@@ -183,7 +182,6 @@ def mock_nrps_bgc(mock_mobilome: MobilomeContext) -> ConsolidatedBGC:
                     "source": "antiSMASH",
                 },
             ],
-            annotations={"translation": "MVVLL...LEUCINE_ACTIVATING_SEQ..."},
         ),
         GeneFeature(
             locus_tag="TAILORING_GENE",
@@ -2098,6 +2096,34 @@ class FakeMasprClient:
         return [answers[sequence] for sequence in sequences]
 
 
+#: The parent CDS translations a real run's antiSMASH harvest carries for the two NRPS genes of ``mock_nrps_bgc``.
+NRPS_GENE_PROTEINS = {"NRPS_GENE_1": "MKLLV...VALINE_ACTIVATING_SEQ...", "NRPS_GENE_2": "MVVLL...LEUCINE_ACTIVATING_SEQ..."}
+
+
+def protein_harvest(proteins: dict[str, str], *bgcs: ConsolidatedBGC) -> dict[str, list[dict[str, Any]]]:
+    """The Step 1 antiSMASH harvest a real run reads, the one place MASPR and PARAS find a gene's protein (T356: the
+    consolidated gene carries no translation). Each gene of ``proteins`` gets one entry per catalytic domain the extractor
+    isolates from the ``bgcs``' own domain lists (same id, span and strand, so a run that extracts from the harvest finds the
+    same domains), or a single ``<locus>_A1`` entry when no BGC holds one; every entry carries the gene's parent CDS
+    translation as ``protein``, as ``AntiSmashHarvester.harvest_domains`` writes it."""
+    harvest: dict[str, list[dict[str, Any]]] = {}
+    domains = {dom.domain_id: dom for bgc in bgcs for dom in StachelhausNnRunner().extract_features(bgc)}
+    for dom in domains.values():
+        if dom.locus_tag in proteins:
+            harvest.setdefault(dom.locus_tag, []).append({
+                "domain_id": dom.domain_id, "locus_tag": dom.locus_tag, "domain_type": dom.domain_type, "start": dom.start,
+                "end": dom.end, "strand": dom.strand, "sequence": dom.sequence, "protein": proteins[dom.locus_tag],
+            })  # fmt: skip
+    for locus, protein in proteins.items():
+        harvest.setdefault(locus, [{"domain_id": f"{locus}_A1", "locus_tag": locus, "domain_type": "A", "protein": protein}])
+    return harvest
+
+
+def with_protein_harvest(monkeypatch: pytest.MonkeyPatch, harvest: dict[str, list[dict[str, Any]]]) -> None:
+    """Make every ``AntiSmashHarvester.harvest_domains`` call of the run (``process_sample``, ``funsuite maspr``) read ``harvest``."""
+    monkeypatch.setattr(AntiSmashHarvester, "harvest_domains", staticmethod(lambda *_args, **_kwargs: harvest))
+
+
 def _maspr_runner(answers: dict, tmp_path: Path, k: int = 3) -> tuple[MasprRunner, FakeMasprClient]:
     client = FakeMasprClient(answers)
     return MasprRunner(k=k, root=tmp_path, driver=client, smiles_table=MASPR_SMILES), client
@@ -2116,13 +2142,13 @@ class TestMasprRunner:
     """Every substrate labelled MASPR comes from the (mocked) upstream driver; nothing is invented."""
 
     def test_gene_level_query_is_aligned_by_position(self, mock_nrps_bgc: ConsolidatedBGC, tmp_path: Path):
-        gene1 = mock_nrps_bgc.genes[0].annotations["translation"]
-        gene2 = mock_nrps_bgc.genes[1].annotations["translation"]
+        gene1, gene2 = NRPS_GENE_PROTEINS.values()
         runner, client = _maspr_runner(
             {gene1: [["Val", "Leu", "Orn", "Phe"]], gene2: [["Leu", "Val", "Orn", "Phe"]]}, tmp_path
         )
-        domains = StachelhausNnRunner().extract_features(mock_nrps_bgc)
-        out = runner.predict(mock_nrps_bgc, domains)
+        harvest = protein_harvest(NRPS_GENE_PROTEINS, mock_nrps_bgc)
+        domains = StachelhausNnRunner().extract_features(mock_nrps_bgc, antismash_data=harvest)
+        out = runner.predict(mock_nrps_bgc, domains, antismash_data=harvest)
 
         assert [(d.predicted_substrate, d.tool, d.confidence) for d in out] == [
             ("Val", MASPR_TOOL, None), ("Leu", MASPR_TOOL, None)
@@ -2150,8 +2176,7 @@ class TestMasprRunner:
         bgc = ConsolidatedBGC(
             consolidated_id="BGC_M", scaffold="s", consensus_class="NRPS", consensus_tier="High",
             max_start=1, max_end=3000, tool_predictions=[], mobilome=mock_mobilome,
-            genes=[GeneFeature(locus_tag="G1", start=1, end=3000, strand=1, is_core=True,
-                               annotations={"translation": translation})],
+            genes=[GeneFeature(locus_tag="G1", start=1, end=3000, strand=1, is_core=True)],
         )
         win1 = translation[1 : 1 + 400 + 250]
         win2 = translation[701 : 701 + 400 + 250]
@@ -2159,7 +2184,7 @@ class TestMasprRunner:
             {translation: [["Val"]], win1: [["Leu", "Val"]], win2: [["Orn", "Val"]]}, tmp_path, k=2
         )
         d1, d2 = _maspr_a_domain("G1_A1", "G1", sub1), _maspr_a_domain("G1_A2", "G1", sub2)
-        out = runner.predict(bgc, [d1, d2])
+        out = runner.predict(bgc, [d1, d2], antismash_data=protein_harvest({"G1": translation}))
         # MASPR found 1 A-domain in the gene but Step 2 isolated 2 -> each domain is retried on
         # its own window of the SAME protein (the bare 400 aa feature is what upstream rejects).
         assert [d.predicted_substrate for d in out] == ["Leu", "Orn"]
@@ -2185,10 +2210,8 @@ class TestMasprRunner:
             consolidated_id="BGC_TWO", scaffold="s", consensus_class="NRPS", consensus_tier="High",
             max_start=1, max_end=6000, tool_predictions=[], mobilome=mock_mobilome,
             genes=[
-                GeneFeature(locus_tag="G1", start=1, end=3000, strand=1, is_core=True,
-                            annotations={"translation": prot1}),
-                GeneFeature(locus_tag="G2", start=3001, end=6000, strand=1, is_core=True,
-                            annotations={"translation": prot2}),
+                GeneFeature(locus_tag="G1", start=1, end=3000, strand=1, is_core=True),
+                GeneFeature(locus_tag="G2", start=3001, end=6000, strand=1, is_core=True),
             ],
         )
         domains = [
@@ -2201,7 +2224,8 @@ class TestMasprRunner:
             "G2a": prot2[1 : 1 + 400 + 250],
             "G2b": prot2[701 : 701 + 400 + 250],
         }
-        return bgc, {"prot1": prot1, "prot2": prot2, "domains": domains, "win": win}
+        harvest = protein_harvest({"G1": prot1, "G2": prot2})
+        return bgc, {"prot1": prot1, "prot2": prot2, "domains": domains, "win": win, "harvest": harvest}
 
     def test_a_sample_takes_one_driver_process_and_asks_only_the_windows_a_mismatch_needs(
         self, mock_mobilome, tmp_path: Path
@@ -2217,16 +2241,16 @@ class TestMasprRunner:
             },
             tmp_path, k=1,
         )
-        runner.prepare([(bgc, d["domains"])])
+        runner.prepare([(bgc, d["domains"])], d["harvest"])
         assert client.runs == 1
         assert client.batches == [[d["prot1"], d["prot2"], win["G2a"], win["G2b"]]]  # win["G1"] never asked
         assert [(row["sequence"] == d["prot1"], len(row.get("then", []))) for row in client.requests[0][:1]] == [(True, 1)]
-        out = runner.predict(bgc, d["domains"])
+        out = runner.predict(bgc, d["domains"], antismash_data=d["harvest"])
         assert [(x.predicted_substrate, x.metadata["maspr_query"]) for x in out] == [
             ("Val", "gene"), ("Phe", "window"), ("Orn", "window")
         ]
         assert client.runs == 1  # predict found everything it asked for already answered
-        runner.prepare([(bgc, d["domains"])])
+        runner.prepare([(bgc, d["domains"])], d["harvest"])
         assert client.runs == 1  # nothing missing: no process
 
     @pytest.mark.parametrize(
@@ -2250,7 +2274,7 @@ class TestMasprRunner:
         runner, client = _maspr_runner(
             {d["prot2"]: answer, win["G2a"]: [["Phe"]], win["G2b"]: [["Orn"]]}, tmp_path, k=1
         )
-        out = runner.predict(bgc, gene2)
+        out = runner.predict(bgc, gene2, antismash_data=d["harvest"])
         asked = {seq for seq, _k in client.calls}
         assert (win["G2a"] in asked, win["G2b"] in asked) == (windows_asked, windows_asked)
         assert client.runs == 1  # the safety net (`_ensure`) never had to start a process of its own
@@ -2271,7 +2295,7 @@ class TestMasprRunner:
         )
         runner = MasprRunner(k=1, root=tmp_path, driver=client, smiles_table=MASPR_SMILES)
         with caplog.at_level(logging.WARNING, logger="funsuite.chemical_structure"):
-            out = runner.predict(bgc, gene2)
+            out = runner.predict(bgc, gene2, antismash_data=d["harvest"])
         assert [x.predicted_substrate for x in out] == ["Phe", "Orn"]
         assert client.batches == [[d["prot2"]], [win["G2a"], win["G2b"]]]  # the second process is the cost
         assert any("not in the prepared batch" in r.getMessage() for r in caplog.records)
@@ -2283,18 +2307,17 @@ class TestMasprRunner:
         win = d["win"]
         runner, client = _maspr_runner({d["prot1"]: [["Val"]]}, tmp_path, k=1)
         overlapping = bgc.model_copy(update={"consolidated_id": "BGC_TWO_COPY"})  # overlapping BGCs share their genes
-        plan = runner._plan([(bgc, d["domains"]), (overlapping, d["domains"])], None)
+        plan = runner._plan([(bgc, d["domains"]), (overlapping, d["domains"])], d["harvest"])
         assert plan == [
             MasprQuery(d["prot1"], 1, (win["G1"],)),
             MasprQuery(d["prot2"], 2, (win["G2a"], win["G2b"])),
         ]
         # what is answered is left out: G1 matched (its window is never needed), G2's window is asked outright
-        runner.prepare([(bgc, [x for x in d["domains"] if x.locus_tag == "G1"])])
-        assert runner._plan([(bgc, d["domains"])], None) == [MasprQuery(d["prot2"], 2, (win["G2a"], win["G2b"]))]
-        # no protein at all: the domain's own slice is asked outright, there is nothing to compare it with
-        bare = bgc.model_copy(update={"genes": [GeneFeature(locus_tag="G1", start=1, end=3000, strand=1, is_core=True)]})
+        runner.prepare([(bgc, [x for x in d["domains"] if x.locus_tag == "G1"])], d["harvest"])
+        assert runner._plan([(bgc, d["domains"])], d["harvest"]) == [MasprQuery(d["prot2"], 2, (win["G2a"], win["G2b"]))]
+        # no protein in the harvest: the domain's own slice is asked outright, there is nothing to compare it with
         fresh, _ = _maspr_runner({}, tmp_path, k=1)
-        assert fresh._plan([(bare, d["domains"][:1])], None) == [MasprQuery("A" * 400)]
+        assert fresh._plan([(bgc, d["domains"][:1])], None) == [MasprQuery("A" * 400)]
 
     def test_a_window_that_is_the_whole_protein_is_answered_once_in_the_one_process(self, mock_mobilome, tmp_path: Path):
         """A domain at the start of a short protein has a window that covers all of it: upstream is called
@@ -2304,11 +2327,10 @@ class TestMasprRunner:
         bgc = ConsolidatedBGC(
             consolidated_id="BGC_W", scaffold="s", consensus_class="NRPS", consensus_tier="High",
             max_start=1, max_end=2000, tool_predictions=[], mobilome=mock_mobilome,
-            genes=[GeneFeature(locus_tag="G1", start=1, end=2000, strand=1, is_core=True,
-                               annotations={"translation": protein})],
+            genes=[GeneFeature(locus_tag="G1", start=1, end=2000, strand=1, is_core=True)],
         )
         runner, client = _maspr_runner({protein: [["Val"], ["Leu"]]}, tmp_path, k=1)
-        (out,) = runner.predict(bgc, [_maspr_a_domain("G1_A1", "G1", sub)])
+        (out,) = runner.predict(bgc, [_maspr_a_domain("G1_A1", "G1", sub)], antismash_data=protein_harvest({"G1": protein}))
         assert client.batches == [[protein]]  # one process, one call of upstream's route
         assert client.requests[0][0]["then"] == [{"key": "0.0", "sequence": protein, "k": 1}]
         # the retry sees the same two A-domains as the whole protein did: nothing is attributed (as before T194)
@@ -2329,26 +2351,24 @@ class TestMasprRunner:
         bgc = ConsolidatedBGC(
             consolidated_id="BGC_F", scaffold="s", consensus_class="NRPS", consensus_tier="High",
             max_start=1, max_end=500, tool_predictions=[], mobilome=mock_mobilome,
-            genes=[GeneFeature(locus_tag="G1", start=1, end=500, strand=1, is_core=True,
-                               annotations={"translation": translation})],
+            genes=[GeneFeature(locus_tag="G1", start=1, end=500, strand=1, is_core=True)],
         )
+        harvest = protein_harvest({"G1": translation})
         # flank 25 -> window is feature + 25; the gene query returns 2 while Step 2 isolated 1
         runner, client = _maspr_runner({translation: [["Val"], ["Leu"]], translation[1:126]: [["Orn"]]}, tmp_path, k=1)
         runner.flank = 25
-        (out,) = runner.predict(bgc, [_maspr_a_domain("G1_A1", "G1", sub)])
+        (out,) = runner.predict(bgc, [_maspr_a_domain("G1_A1", "G1", sub)], antismash_data=harvest)
         assert out.predicted_substrate == "Orn" and out.metadata["maspr_flank"] == 25
         assert client.calls[-1][0] == translation[1:126]  # feature + 25 residues, nothing more
         # flank larger than the remaining protein is clipped, never an IndexError
         runner2, client2 = _maspr_runner({translation: [["Val"], ["Leu"]], translation[1:]: [["Gly"]]}, tmp_path, k=1)
         runner2.flank = 10_000
-        (out2,) = runner2.predict(bgc, [_maspr_a_domain("G1_A1", "G1", sub)])
+        (out2,) = runner2.predict(bgc, [_maspr_a_domain("G1_A1", "G1", sub)], antismash_data=harvest)
         assert out2.predicted_substrate == "Gly"
         assert client2.calls[-1][0] == translation[1:]
 
-    def test_protein_comes_from_the_antismash_genbank_when_the_record_has_none(
-        self, mock_mobilome, tmp_path: Path
-    ):
-        """A consolidated gene without a translation still reaches MASPR through the harvested CDS."""
+    def test_the_protein_comes_from_the_antismash_harvest(self, mock_mobilome, tmp_path: Path):
+        """The consolidated gene carries no translation (decision 34), so the harvested parent CDS is what MASPR is sent."""
         sub = "A" * 400
         protein = "M" + sub + "K" * 300
         bgc = ConsolidatedBGC(
@@ -2371,10 +2391,8 @@ class TestMasprRunner:
             max_start=1, max_end=3000, tool_predictions=[], mobilome=mock_mobilome,
             genes=[
                 GeneFeature(locus_tag="NOSEQ", start=1, end=1000, strand=1, is_core=True),
-                GeneFeature(locus_tag="ERR", start=1001, end=2000, strand=1, is_core=True,
-                            annotations={"translation": "NONE"}),
-                GeneFeature(locus_tag="TWO", start=2001, end=3000, strand=1, is_core=True,
-                            annotations={"translation": translation}),
+                GeneFeature(locus_tag="ERR", start=1001, end=2000, strand=1, is_core=True),
+                GeneFeature(locus_tag="TWO", start=2001, end=3000, strand=1, is_core=True),
             ],
         )
         runner, _client = _maspr_runner({translation: [["Val"], ["Leu"]]}, tmp_path)
@@ -2382,7 +2400,7 @@ class TestMasprRunner:
             _maspr_a_domain("NOSEQ_A1", "NOSEQ"),                 # nothing to send
             _maspr_a_domain("ERR_A1", "ERR", "NONE"),             # server: no A-domain found
             _maspr_a_domain("TWO_A1", "TWO", translation),        # 2 found, 1 isolated, no distinct slice
-        ])
+        ], antismash_data=protein_harvest({"ERR": "NONE", "TWO": translation}))
         assert all(d.predicted_substrate is None and d.method == METHOD_NOT_COMPUTED for d in out)
         assert all(d.tool == STACHELHAUS_NN_TOOL for d in out)  # never credited to MASPR
         notes = {d.domain_id: d.metadata["maspr_note"] for d in out}
@@ -2402,9 +2420,11 @@ class TestMasprRunner:
         assert runner.name == MASPR_TOOL
 
     def test_a_label_outside_the_upstream_table_is_kept_but_flagged(self, mock_nrps_bgc, tmp_path: Path):
-        gene1 = mock_nrps_bgc.genes[0].annotations["translation"]
+        gene1 = NRPS_GENE_PROTEINS["NRPS_GENE_1"]
         runner, _ = _maspr_runner({gene1: [["Dhpg"]]}, tmp_path)
-        (out,) = runner.predict(mock_nrps_bgc, [_maspr_a_domain("NRPS_GENE_1_A1", "NRPS_GENE_1")])
+        (out,) = runner.predict(
+            mock_nrps_bgc, [_maspr_a_domain("NRPS_GENE_1_A1", "NRPS_GENE_1")], antismash_data=protein_harvest(NRPS_GENE_PROTEINS)
+        )
         assert out.predicted_substrate == "Dhpg" and out.metadata["maspr_smiles"] is None
         assert "substrate_smiles.py" in runner.warnings[0]["message"]
 
@@ -2419,9 +2439,9 @@ class TestMasprRunner:
         assert runner._answers == {}  # close forgets the sample's answers
         assert runner.driver() is client  # an injected driver is never replaced by a real one
 
-    def test_process_sample_engine_maspr_end_to_end(self, tmp_path: Path, mock_nrps_bgc, mock_terpene_bgc):
-        gene1 = mock_nrps_bgc.genes[0].annotations["translation"]
-        gene2 = mock_nrps_bgc.genes[1].annotations["translation"]
+    def test_process_sample_engine_maspr_end_to_end(self, tmp_path: Path, monkeypatch, mock_nrps_bgc, mock_terpene_bgc):
+        gene1, gene2 = NRPS_GENE_PROTEINS.values()
+        with_protein_harvest(monkeypatch, protein_harvest(NRPS_GENE_PROTEINS, mock_nrps_bgc))
         runner, _ = _maspr_runner({gene1: [["Val", "Leu"]], gene2: [["Phe", "Leu"]]}, tmp_path)
         report_in = ConsolidatedSampleReport(
             sample_id="S_MASPR", created_at="2026-09-23T00:00:00Z", bgcs=[mock_nrps_bgc, mock_terpene_bgc]
@@ -2454,14 +2474,14 @@ class TestMasprRunner:
 
     def test_external_predictions_are_not_re_queried_or_overwritten(self, mock_nrps_bgc, tmp_path: Path):
         """--maspr-output is applied first under every engine, including `maspr` itself."""
-        gene2 = mock_nrps_bgc.genes[1].annotations["translation"]
+        gene2 = NRPS_GENE_PROTEINS["NRPS_GENE_2"]
         runner, client = _maspr_runner({gene2: [["Leu", "Val"]]}, tmp_path, k=2)
         supplied = _maspr_a_domain(
             "NRPS_GENE_1_A1", "NRPS_GENE_1", predicted_substrate="Orn", confidence=0.9,
             tool="external_predictions", method=None,
         )
         uncalled = _maspr_a_domain("NRPS_GENE_2_A1", "NRPS_GENE_2")
-        out = runner.predict(mock_nrps_bgc, [supplied, uncalled])
+        out = runner.predict(mock_nrps_bgc, [supplied, uncalled], antismash_data=protein_harvest(NRPS_GENE_PROTEINS))
         assert (out[0].predicted_substrate, out[0].tool, out[0].confidence) == ("Orn", "external_predictions", 0.9)
         assert out[1].predicted_substrate == "Leu" and out[1].tool == MASPR_TOOL
         assert [c[0] for c in client.calls] == [gene2]  # the supplied domain's gene is never queried
@@ -2473,12 +2493,11 @@ class TestMasprRunner:
         bgc = ConsolidatedBGC(
             consolidated_id="BGC_MULTI", scaffold="s", consensus_class="NRPS", consensus_tier="High",
             max_start=1, max_end=2000, tool_predictions=[], mobilome=mock_mobilome,
-            genes=[GeneFeature(locus_tag="G1", start=1, end=2000, strand=1, is_core=True,
-                               annotations={"translation": protein})],
+            genes=[GeneFeature(locus_tag="G1", start=1, end=2000, strand=1, is_core=True)],
         )
         window = protein[1 : 1 + 100 + 250]
         runner, _ = _maspr_runner({protein: [["Val"], ["Leu"]], window: [["Val"], ["Leu"]]}, tmp_path, k=1)
-        (out,) = runner.predict(bgc, [_maspr_a_domain("G1_A1", "G1", sub)])
+        (out,) = runner.predict(bgc, [_maspr_a_domain("G1_A1", "G1", sub)], antismash_data=protein_harvest({"G1": protein}))
         assert out.predicted_substrate is None and out.method == METHOD_NOT_COMPUTED
         assert "found 2 A-domain(s) in the window sequence" in out.metadata["maspr_note"]
         assert "expected exactly 1" in out.metadata["maspr_note"]
@@ -2490,29 +2509,34 @@ class TestMasprRunner:
         bgc = ConsolidatedBGC(
             consolidated_id="BGC_REJ", scaffold="s", consensus_class="NRPS", consensus_tier="High",
             max_start=1, max_end=2000, tool_predictions=[], mobilome=mock_mobilome,
-            genes=[GeneFeature(locus_tag="G1", start=1, end=2000, strand=1, is_core=True,
-                               annotations={"translation": protein})],
+            genes=[GeneFeature(locus_tag="G1", start=1, end=2000, strand=1, is_core=True)],
         )
         # the gene answers 2 while Step 2 isolated 1, and the window query is refused
         runner, _ = _maspr_runner({protein: [["Val"], ["Leu"]]}, tmp_path, k=1)
-        (out,) = runner.predict(bgc, [_maspr_a_domain("G1_A1", "G1", sub)])
+        (out,) = runner.predict(bgc, [_maspr_a_domain("G1_A1", "G1", sub)], antismash_data=protein_harvest({"G1": protein}))
         assert out.predicted_substrate is None and out.method == METHOD_NOT_COMPUTED
         assert "No A-domains found" in out.metadata["maspr_note"]
         assert runner.warnings[0]["domain_id"] == "G1_A1"
 
     def test_without_any_protein_the_bare_antismash_feature_is_sent(self, mock_mobilome, tmp_path: Path):
-        """Third query mode: no consolidated translation and no harvest, so only the feature exists."""
+        """Third query mode: the harvest has no protein for the gene, so only the feature exists. A ``translation`` key in
+        the gene's ``annotations`` is not a protein: no producer writes one (decision 34: the field holds CoreFinder's
+        labels only), and since T356 nothing reads one either."""
         sub = "A" * 120
+        hand_filled = "M" + sub + "K" * 300
         bgc = ConsolidatedBGC(
             consolidated_id="BGC_BARE", scaffold="s", consensus_class="NRPS", consensus_tier="High",
             max_start=1, max_end=2000, tool_predictions=[], mobilome=mock_mobilome,
-            genes=[GeneFeature(locus_tag="G1", start=1, end=2000, strand=1, is_core=True)],
+            genes=[GeneFeature(locus_tag="G1", start=1, end=2000, strand=1, is_core=True,
+                               annotations={"translation": hand_filled})],
         )
-        runner, client = _maspr_runner({sub: [["Orn", "Val"]]}, tmp_path, k=2)
+        runner, client = _maspr_runner({sub: [["Orn", "Val"]], hand_filled: [["Phe"]]}, tmp_path, k=2)
         (out,) = runner.predict(bgc, [_maspr_a_domain("G1_A1", "G1", sub)])
         assert out.predicted_substrate == "Orn"
         assert out.metadata["maspr_query"] == "domain" and out.metadata["maspr_flank"] is None
         assert client.calls == [(sub, 2)]  # the feature itself, no protein to widen it with
+        assert not hasattr(StachelhausNnRunner, "_extract_gene_translation")
+        assert not hasattr(MasprRunner, "_gene_protein")
 
     def test_the_runner_builds_its_driver_from_the_environment_and_the_run_budget(
         self, mock_nrps_bgc, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -2535,18 +2559,21 @@ class TestMasprRunner:
         assert (driver.root, driver.python, driver.threads) == (tmp_path.resolve(), env / "bin" / "python", 4)
         assert driver.time_limit is budget and driver.on_line == lines.append and driver.log is chemical_structure_mod.logger
         # it answers through the (here patched) process: nothing else is started
-        answers = {mock_nrps_bgc.genes[0].annotations["translation"]: [["Val"]],
-                   mock_nrps_bgc.genes[1].annotations["translation"]: [["Leu"]]}
+        gene1, gene2 = NRPS_GENE_PROTEINS.values()
+        answers = {gene1: [["Val"]], gene2: [["Leu"]]}
+        harvest = protein_harvest(NRPS_GENE_PROTEINS, mock_nrps_bgc)
         with patch.object(MasprDriver, "ask", side_effect=lambda queries, k: {q.sequence: answers[q.sequence] for q in queries}) as run:
-            out = runner.predict(mock_nrps_bgc, StachelhausNnRunner().extract_features(mock_nrps_bgc))
+            out = runner.predict(
+                mock_nrps_bgc, StachelhausNnRunner().extract_features(mock_nrps_bgc, antismash_data=harvest), antismash_data=harvest
+            )
         assert [d.predicted_substrate for d in out] == ["Val", "Leu"]
         run.assert_called_once()  # one driver process for the whole BGC
 
-    def test_a_gene_shared_by_overlapping_bgcs_is_queried_once(self, tmp_path: Path, mock_nrps_bgc, mock_mobilome):
+    def test_a_gene_shared_by_overlapping_bgcs_is_queried_once(self, tmp_path: Path, monkeypatch, mock_nrps_bgc, mock_mobilome):
         """Consolidated BGCs overlap; the driver must not re-query or duplicate a shared gene."""
         overlapping = mock_nrps_bgc.model_copy(update={"consolidated_id": "BGC_001_copy"})
-        gene1 = mock_nrps_bgc.genes[0].annotations["translation"]
-        gene2 = mock_nrps_bgc.genes[1].annotations["translation"]
+        gene1, gene2 = NRPS_GENE_PROTEINS.values()
+        with_protein_harvest(monkeypatch, protein_harvest(NRPS_GENE_PROTEINS, mock_nrps_bgc))
         runner, client = _maspr_runner({gene1: [["Val"]], gene2: [["Leu"]]}, tmp_path, k=1)
         report_in = ConsolidatedSampleReport(
             sample_id="S_DUP", created_at="2026-09-23T00:00:00Z", bgcs=[mock_nrps_bgc, overlapping]
@@ -2592,11 +2619,11 @@ class TestMasprRunner:
         counts them: decision D17) and about nothing else. T237: a fused PKS-NRPS routes B_HOMOLOGY, but the NRPS module of its
         protein is an A_PARTIAL contribution, so MASPR is asked about that module's A domain (and the record keeps its call,
         flagged low confidence, with no structure); a gene no routing tool named a core is never asked."""
-        gene1 = mock_nrps_bgc.genes[0].annotations["translation"]
-        gene2 = mock_nrps_bgc.genes[1].annotations["translation"]
+        gene1, gene2 = NRPS_GENE_PROTEINS.values()
         fused = "MKLLV...FUSED_PKS_NRPS_SEQ..."
-        mock_hybrid_bgc = mock_hybrid_bgc.model_copy(deep=True)
-        mock_hybrid_bgc.genes[0].annotations["translation"] = fused
+        with_protein_harvest(
+            monkeypatch, protein_harvest({**NRPS_GENE_PROTEINS, "HYB_GENE_1": fused}, mock_nrps_bgc, mock_hybrid_bgc)
+        )
         runner, client = _maspr_runner({gene1: [["Val", "Leu"]], gene2: [["Phe", "Leu"]], fused: [["Pro", "Ala"]]}, tmp_path)
         # the evidence a real run would read: the NRPS line of the first BGC, a fused PKS-NRPS protein in the second
         with_evidence(
@@ -2626,8 +2653,8 @@ class TestMasprRunner:
     def test_engine_maspr_asks_the_nrps_like_core_of_a_partial_locus_and_flags_the_call(
         self, tmp_path: Path, monkeypatch, real_routing, mock_nrps_bgc
     ):
-        gene1 = mock_nrps_bgc.genes[0].annotations["translation"]
-        gene2 = mock_nrps_bgc.genes[1].annotations["translation"]
+        gene1, gene2 = NRPS_GENE_PROTEINS.values()
+        with_protein_harvest(monkeypatch, protein_harvest(NRPS_GENE_PROTEINS, mock_nrps_bgc))
         runner, client = _maspr_runner({gene1: [["Val", "Leu"]], gene2: [["Phe", "Leu"]]}, tmp_path)
         with_evidence(monkeypatch, [nrps_like("NRPS_GENE_1")])
         report = ChemicalStructurePredictor(maspr=runner).process_sample(
@@ -2644,8 +2671,8 @@ class TestMasprRunner:
     def test_the_standalone_command_and_engine_maspr_ask_the_same_proteins(
         self, tmp_path: Path, monkeypatch, real_routing, mock_nrps_bgc
     ):
-        gene1 = mock_nrps_bgc.genes[0].annotations["translation"]
-        gene2 = mock_nrps_bgc.genes[1].annotations["translation"]
+        gene1, gene2 = NRPS_GENE_PROTEINS.values()
+        with_protein_harvest(monkeypatch, protein_harvest(NRPS_GENE_PROTEINS, mock_nrps_bgc))
         with_evidence(monkeypatch, [])  # unused by the standalone command, which harvests through with_harvest
         from routing_testkit import with_harvest
 
@@ -2675,13 +2702,13 @@ class TestMasprRunner:
         assert MASPR_TOOL not in report.predictions[0].metadata["tools_executed"]
 
     def test_standalone_driver_writes_the_external_predictions_format(
-        self, tmp_path: Path, mock_nrps_bgc, mock_hybrid_bgc, mock_terpene_bgc
+        self, tmp_path: Path, monkeypatch, mock_nrps_bgc, mock_hybrid_bgc, mock_terpene_bgc
     ):
-        gene1 = mock_nrps_bgc.genes[0].annotations["translation"]
-        gene2 = mock_nrps_bgc.genes[1].annotations["translation"]
+        gene1, gene2 = NRPS_GENE_PROTEINS.values()
+        with_protein_harvest(monkeypatch, protein_harvest(NRPS_GENE_PROTEINS, mock_nrps_bgc))
         runner, client = _maspr_runner({gene1: [["Val", "Leu"]], gene2: [["Leu", "Val"]]}, tmp_path)
         # T233: a fused PKS-NRPS is bypassed (B_HOMOLOGY) and sends MASPR nothing; this stand-in is an NRPS whose only
-        # gene has no translation, so MASPR cannot call its A domain
+        # gene has no protein in the harvest, so MASPR cannot call its A domain
         untranslated = mock_hybrid_bgc.model_copy(update={"consensus_class": "NRPS"})
         report_in = ConsolidatedSampleReport(
             sample_id="S_DRV", created_at="2026-09-23T00:00:00Z",
@@ -2701,7 +2728,7 @@ class TestMasprRunner:
         assert result["predictions"][0]["substrate"] == "Val" and result["predictions"][0]["confidence"] is None
         assert result["predictions"][0]["smiles"] == MASPR_SMILES["Val"]
         assert result["predictions"][0]["method"] == runner.method_label
-        # the hybrid A domain has no translation: uncalled, kept out of `predictions`
+        # the hybrid A domain has no protein: uncalled, kept out of `predictions`
         assert [u["domain_id"] for u in result["uncalled"]] == ["HYB_GENE_1_A1"]
         assert result["uncalled"][0]["note"] == "no protein sequence for HYB_GENE_1"
         assert len(client.calls) == 2  # the terpene BGC is bypassed and never queried
@@ -2735,8 +2762,8 @@ class TestMasprRunner:
         of its protein is an A_PARTIAL contribution, so its A domain is asked (T237), unless the locus is class-only (B_CLASS)."""
         from routing_testkit import with_harvest
 
-        gene1 = mock_nrps_bgc.genes[0].annotations["translation"]
-        gene2 = mock_nrps_bgc.genes[1].annotations["translation"]
+        gene1, gene2 = NRPS_GENE_PROTEINS.values()
+        with_protein_harvest(monkeypatch, protein_harvest(NRPS_GENE_PROTEINS, mock_nrps_bgc))
         answers = {gene1: [["Val", "Leu"]], gene2: [["Leu", "Val"]]}
 
         def run(cores: list, name: str):
@@ -3980,9 +4007,11 @@ class TestDomainSequenceIsItsOwnTranslation:
         bgc = self._bgc(gene)
         runner, client = _maspr_runner({self.PROTEIN: [["Val"], ["Leu"]]}, tmp_path)
         specificity = StachelhausNnRunner()
-        domains = specificity.extract_features(bgc, antismash_data=self._harvest("MINUS", 10300, 10900, -1))
+        harvest = self._harvest("MINUS", 10300, 10900, -1)
+        harvest["MINUS"][0]["protein"] = self.PROTEIN  # the parent CDS translation, where MASPR reads the protein (T356)
+        domains = specificity.extract_features(bgc, antismash_data=harvest)
         domains = specificity.predict(bgc, domains, engine="maspr")  # the substrate is MASPR's to call
-        (out,) = runner.predict(bgc, domains)
+        (out,) = runner.predict(bgc, domains, antismash_data=harvest)
         assert client.calls == [(self.PROTEIN, 3)]  # the gene, once; no window of the wrong residues
         assert out.predicted_substrate is None and out.method == METHOD_NOT_COMPUTED
         assert "has no sequence to retry with" in out.metadata["maspr_note"]

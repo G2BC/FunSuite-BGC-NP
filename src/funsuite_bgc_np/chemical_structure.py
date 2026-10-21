@@ -169,7 +169,6 @@ from .consolidation.models import (
     ConsolidatedSampleReport,
     CoreEvidence,
     DisagreeingDomain,
-    GeneFeature,
     HintSmiles,
     PredictorAlternative,
     PredictorCall,
@@ -1261,18 +1260,6 @@ class StachelhausNnRunner(BaseTierATool):
         return catalytic_domains
 
     @staticmethod
-    def _extract_gene_translation(gene: GeneFeature) -> str | None:
-        """Extract amino acid sequence translation from gene annotations if present."""
-        if not gene.annotations:
-            return None
-        trans = gene.annotations.get("translation")
-        if isinstance(trans, list) and trans:
-            return str(trans[0]).strip()
-        if isinstance(trans, str):
-            return trans.strip()
-        return None
-
-    @staticmethod
     def _domain_sequence(own: Any, note: str) -> tuple[str | None, dict[str, str]]:
         """``(sequence, metadata)`` of one catalytic domain: its producer's translation, else ``None`` (T167).
 
@@ -1604,8 +1591,8 @@ class MasprRunner(BaseTierATool):
     query against its reference adenylation domain and returns one A-domain per hit, and
     upstream answers one ranked label list per hit, in protein order. So each gene's protein is
     sent once and the answers are aligned by position with Step 2's A domains of that gene.
-    The protein is the consolidated gene translation, or the parent CDS translation harvested
-    from the antiSMASH GenBank (``metadata.protein``).
+    The protein is the parent CDS translation harvested from the antiSMASH GenBank (the
+    harvest's ``protein``, :meth:`harvested_proteins`); the consolidated gene carries none (T356).
 
     **Why a window is the fallback.** ``aden_predict`` only recognises a *complete* adenylation
     domain: on MASPR's own training records it reproduces their published Stachelhaus codes
@@ -1752,11 +1739,13 @@ class MasprRunner(BaseTierATool):
     def harvested_proteins(
         antismash_data: dict[str, list[dict[str, Any]]] | None,
     ) -> dict[str, str]:
-        """``{locus_tag: parent CDS translation}`` from a Step 1 antiSMASH harvest.
+        """``{locus_tag: parent CDS translation}`` from a Step 1 antiSMASH harvest: the one source of a gene's protein.
 
-        Read straight from the harvest, never stored on the domain records: a multi-modular
-        NRPS protein is thousands of residues and would be repeated into
-        ``chemical_structure.json`` once per domain of every BGC that holds the gene.
+        The protein MASPR and PARAS are sent. The consolidated gene carries no translation (decision 34:
+        ``GeneFeature.annotations`` holds CoreFinder's labels only), so none is read from it (T356). Read
+        straight from the harvest, never stored on the domain records: a multi-modular NRPS protein is
+        thousands of residues and would be repeated into ``chemical_structure.json`` once per domain of
+        every BGC that holds the gene.
         """
         proteins: dict[str, str] = {}
         for locus, entries in (antismash_data or {}).items():
@@ -1766,16 +1755,6 @@ class MasprRunner(BaseTierATool):
                     proteins[locus] = protein.strip()
                     break
         return proteins
-
-    @staticmethod
-    def _gene_protein(gene: GeneFeature | None, harvested: str | None) -> str | None:
-        """Protein of the gene: its consolidated translation, else the harvested parent CDS."""
-        translation = (
-            StachelhausNnRunner._extract_gene_translation(gene) if gene is not None else None
-        )
-        if translation:
-            return translation
-        return harvested.strip() if isinstance(harvested, str) and harvested.strip() else None
 
     def _domain_query(
         self, dom: ADomainFeature, protein: str | None
@@ -1827,25 +1806,26 @@ class MasprRunner(BaseTierATool):
 
     def _gene_groups(
         self,
-        bgc: ConsolidatedBGC,
         domains: Sequence[ADomainFeature],
         antismash_data: dict[str, list[dict[str, Any]]] | None,
     ) -> list[tuple[str, list[ADomainFeature], str | None]]:
-        """``(locus_tag, uncalled A domains, protein)`` per gene of ``bgc`` that holds some.
+        """``(locus_tag, uncalled A domains, protein)`` per gene that holds some of ``domains``.
+
+        The protein is the gene's parent CDS translation in the antiSMASH harvest (:meth:`harvested_proteins`),
+        ``None`` when the harvest has none.
 
         A domain that already carries a substrate was supplied by an external predictions file
         (``--maspr-output``), which every engine applies first: it is never re-queried and never
         overwritten. Under ``engine="maspr"`` the specificity runner has set every other A domain
         to ``None``, so what is left here is exactly what the file did not cover.
         """
-        genes = {g.locus_tag: g for g in bgc.genes}
         proteins = self.harvested_proteins(antismash_data)
         by_gene: dict[str, list[ADomainFeature]] = {}
         for dom in domains:
             if dom.domain_type == "A" and not dom.predicted_substrate:
                 by_gene.setdefault(dom.locus_tag, []).append(dom)
         return [
-            (locus_tag, doms, self._gene_protein(genes.get(locus_tag), proteins.get(locus_tag)))
+            (locus_tag, doms, proteins.get(locus_tag))
             for locus_tag, doms in by_gene.items()
         ]
 
@@ -1876,8 +1856,8 @@ class MasprRunner(BaseTierATool):
         slices); sequences already answered are left out.
         """
         plan: dict[tuple[str, int | None, tuple[str, ...]], MasprQuery] = {}
-        for bgc, domains in items:
-            for _locus_tag, doms, protein in self._gene_groups(bgc, domains, antismash_data):
+        for _bgc, domains in items:
+            for _locus_tag, doms, protein in self._gene_groups(domains, antismash_data):
                 slices = tuple(
                     dict.fromkeys(
                         query
@@ -1923,7 +1903,7 @@ class MasprRunner(BaseTierATool):
 
         Domains an external predictions file already filled keep that file's values.
         ``antismash_data`` is the Step 1 harvest, whose parent CDS translations are the protein
-        sequences sent to upstream when a consolidated gene carries no translation of its own.
+        sequences sent to upstream (the consolidated gene carries none).
         """
         if not domains:
             return []
@@ -1934,7 +1914,7 @@ class MasprRunner(BaseTierATool):
             return list(domains)
 
         self.prepare([(bgc, domains)], antismash_data)
-        groups = self._gene_groups(bgc, domains, antismash_data)
+        groups = self._gene_groups(domains, antismash_data)
         # What the answers call for and the driver did not ask (the safety net: the driver's test and
         # `_whole_protein_rankings` agree, so this finds everything answered) goes in one process.
         self._ensure(
@@ -2042,21 +2022,14 @@ class MasprRunner(BaseTierATool):
 
 
 def locus_proteins(
-    bgc: ConsolidatedBGC,
     loci: Collection[str],
     antismash_data: dict[str, list[dict[str, Any]]] | None,
 ) -> dict[str, str]:
-    """``{locus_tag: protein}`` for the genes ``loci`` of ``bgc`` that have one: the consolidated gene translation, else the
-    parent CDS translation of the antiSMASH harvest. The proteins MASPR is sent (:meth:`MasprRunner._gene_protein`), so
-    PARAS and MASPR are asked about the same whole proteins."""
-    genes = {g.locus_tag: g for g in bgc.genes}
+    """``{locus_tag: protein}`` for the genes ``loci`` that have one: the parent CDS translation of the antiSMASH harvest.
+    The proteins MASPR is sent (:meth:`MasprRunner.harvested_proteins`), so PARAS and MASPR are asked about the same whole
+    proteins."""
     harvested = MasprRunner.harvested_proteins(antismash_data)
-    proteins: dict[str, str] = {}
-    for locus_tag in sorted(set(loci)):
-        protein = MasprRunner._gene_protein(genes.get(locus_tag), harvested.get(locus_tag))
-        if protein:
-            proteins[locus_tag] = protein
-    return proteins
+    return {locus_tag: harvested[locus_tag] for locus_tag in sorted(set(loci)) if locus_tag in harvested}
 
 
 class ParasRunner:
@@ -3991,7 +3964,7 @@ class ChemicalStructurePredictor:
         ``--paras``). The same proteins MASPR is asked about, answered by the driver run :meth:`process_sample` made up front."""
         if self._paras is None or not loci:
             return domains
-        return self._paras.annotate(bgc.consolidated_id, domains, loci, locus_proteins(bgc, loci, antismash_data))
+        return self._paras.annotate(bgc.consolidated_id, domains, loci, locus_proteins(loci, antismash_data))
 
     def _paras_tools(self) -> list[str]:
         """The tool name PARAS adds to a record's ``tools_executed`` (``[]`` without ``--paras``)."""
@@ -5275,7 +5248,7 @@ class ChemicalStructurePredictor:
                 proteins: dict[str, str] = {}
                 for bgc in report.bgcs:
                     loci = {dom.locus_tag for dom in prepass[bgc.consolidated_id]}
-                    for locus_tag, protein in locus_proteins(bgc, loci, antismash_data).items():
+                    for locus_tag, protein in locus_proteins(loci, antismash_data).items():
                         proteins.setdefault(locus_tag, protein)
                 self._paras.prepare(proteins)
             for bgc in report.bgcs:
