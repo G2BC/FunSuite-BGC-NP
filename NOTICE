@@ -242,8 +242,10 @@ licences. FunSuite's licence does not change any of these terms.
   four others its name searches returned), as KEGG's REST API answered the queries it lists on
   2026-10-21; nothing else of KEGG is copied. KEGG's legal page asks academic service providers and
   commercial users for a licence and restricts redistributing KEGG data; whether committing these
-  identifiers is allowed is the question card T279 carries for its own KO list (spec P4): flagged
-  for the AGPL-3.0 public-release review (board decision 13).
+  identifiers is allowed is the question card T279 carried for its own KO list (spec P4): T279 read
+  KEGG's legal page and API terms on 2026-10-21, found them silent on redistribution (and the API
+  for academic users only), and left src/funsuite_bgc_np/resources/primary_metabolism_kos.yaml
+  empty (card T346 asks the user); flagged for the AGPL-3.0 public-release review (board decision 13).
 
 The programs `funsuite setup` installs in their own environments keep their own licences; several
 are copyleft (antiSMASH, BiG-SCAPE, starfish, PARAS/PARASECT and eggNOG-mapper AGPL; DIAMOND, run_dbcan, CASSIS, SMIPS,

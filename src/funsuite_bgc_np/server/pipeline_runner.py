@@ -39,6 +39,7 @@ from ..base import extract_sample_name
 from ..bgc_annotate.annotator import ANNOTATORS, absent_optional_tools, annotators_for_bgc_mining
 from ..bgc_annotate.p450 import housekeeping_release as p450_housekeeping_release
 from ..bgc_annotate.p450 import housekeeping_sha256 as p450_housekeeping_sha256
+from ..bgc_annotate.reconcile import RECONCILE_ANNOTATOR, reconciliation_line
 from ..bgc_mac_map import esm_working_set_limit
 from ..bigscape import BIGSCAPE_HASH_SEED, BIGSCAPE_NUMPY_SEED
 from ..cassis import (
@@ -1546,14 +1547,17 @@ def _report_chemical_structure_status(
 def bgc_annotate_card(report: BgcAnnotateReport) -> str:
     """The line of BGC Annotate's card (T266), from its report and nothing else: which annotators ran and on how many
     proteins they found a row (per tool for an annotator that runs several, T275, with the tools that did not run in
-    this sample and why), or that none ran (and why, when none is built), and the scope the report records."""
-    done = [run for run in report.tool_runs if run.status == "done"]
+    this sample and why), or that none ran (and why, when none is built), the scope the report records and what
+    reconciliation decided (T279: genes per level and role, flags, conflicts; or why it did not)."""
+    evidence_runs = [run for run in report.tool_runs if run.annotator != RECONCILE_ANNOTATOR]
+    reconciliation = next((run for run in report.tool_runs if run.annotator == RECONCILE_ANNOTATOR), None)
+    done = [run for run in evidence_runs if run.status == "done"]
     failed: dict[str, str] = {}
-    for run in report.tool_runs:
+    for run in evidence_runs:
         if run.status == "failed":
             failed.setdefault(run.annotator, run.reason or "failed")
     per_annotator: dict[str, list[Any]] = {}
-    for run in report.tool_runs:
+    for run in evidence_runs:
         per_annotator.setdefault(run.annotator, []).append(run)
     if done:
         annotators_done = list(dict.fromkeys(run.annotator for run in done))
@@ -1584,8 +1588,12 @@ def bgc_annotate_card(report: BgcAnnotateReport) -> str:
             f". Scope: {scope.get('bgcs', 0)} BGC(s), {scope.get('genes', 0)} gene(s), "
             f"{scope.get('distinct_sequence_keys', 0)} distinct protein(s)"
         )
-    if not report.genes and not report.bgcs:
-        line += "; no gene or BGC summary yet (reconciliation, T279)"
+    if reconciliation is not None and reconciliation.status == "done":
+        line += ". " + reconciliation_line(report).rstrip(".")
+    elif reconciliation is not None:
+        line += f"; reconciliation failed, no gene or BGC summary ({reconciliation.reason})"
+    else:
+        line += "; no gene or BGC summary (reconciliation did not run)"
     return line
 
 

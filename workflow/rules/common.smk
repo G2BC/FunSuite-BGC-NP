@@ -673,7 +673,8 @@ BGC_ANNOTATE_STRATEGIES = ("ensemble",)
 #: (`funsuite_bgc_np.bgc_annotate.ANNOTATORS`, which tests/test_annotation_runner.py keeps equal to
 #: this tuple). T267 built antismash_harvest, T268 interproscan_ingest, T269 context_ingest, T270
 #: reference_homology, T271 eggnog_mapper, T272 dbcan, T273 merops, T274 tcdb, T275 localization, T276
-#: transcription_factors, T277 catalytic_integrity, T278 p450; card T279 adds reconciliation.
+#: transcription_factors, T277 catalytic_integrity, T278 p450. Reconciliation (T279) is no annotator a config lists:
+#: it runs last in every BGC Annotate run.
 BGC_ANNOTATE_ANNOTATORS = (
     "antismash_harvest",
     "interproscan_ingest",
@@ -787,7 +788,7 @@ def _check_bgc_annotate():
     if unknown:
         known = (
             ", ".join(BGC_ANNOTATE_ANNOTATORS)
-            or "none is built yet (cards T267-T279 build them)"
+            or "none is built yet (cards T267-T278 build them)"
         )
         raise WorkflowError(
             f"Unknown BGC Annotate annotator(s) in tools.bgc_annotate: {', '.join(unknown)}. "

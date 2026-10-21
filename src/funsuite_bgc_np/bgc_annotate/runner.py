@@ -22,9 +22,11 @@ protein's key, sorted as §2.6 says, and the report ``bgc_annotate.json`` (``Bgc
 runs (one per annotator, or one per tool of an annotator that runs several, T275), with each annotator's notes as
 warnings and its own summary of the run (``metadata.annotator_summaries``), which the annotator may make once its rows
 are known (``Annotator.finish``), and the derived tables it made then go to ``bgc_annotate/tables/`` (T276: the
-transcription-factor family counts). Reconciliation (§6, T279) is not built: the report carries no gene or BGC summary. With no annotator the report says so
-(status ``no_annotator_run``) and nothing else: no placeholder evidence. Nothing downloads, and the
-consolidated report is never written (Chemical Structure reads it while this step runs).
+transcription-factor family counts). Then reconciliation (§6, T279, :mod:`.reconcile`) turns every row of the annotators
+that finished into one role, level and template summary per gene and one summary per BGC, written in the report with the
+reconciliation version and its own tool run (``annotation_reconcile``). With no annotator the report says so (status
+``no_annotator_run``) and every gene is E5 / ``unknown`` with no annotator run on it: no placeholder evidence. Nothing
+downloads, and the consolidated report is never written (Chemical Structure reads it while this step runs).
 
 An annotator may read the rows of annotators earlier in the vocabulary's order (``Annotator.reads_rows``, T278: ``p450``
 reads ``reference_homology``'s and ``eggnog_mapper``'s): the runner hands it (``AnnotatorContext.rows``) the rows, by
@@ -64,11 +66,13 @@ from ..consolidation.genome_io import (
     feature_has_translation,
     feature_is_pseudo,
 )
+from .. import __version__ as FUNSUITE_VERSION
 from ..consolidation.models import (
     AnnotationEvidence,
     AnnotationToolRun,
     AnnotationWarning,
     BgcAnnotateReport,
+    CaptainProximity,
     ConsolidatedSampleReport,
 )
 from ..consolidation.ontology import scaffold_version_stem
@@ -84,6 +88,9 @@ from ..step_reports import (
     read_report,
     sample_dir_of_report,
 )
+from .reconcile import RECONCILE_ANNOTATOR, BgcContext, ReconcileResult, reconcile, resource_databases
+from .reconcile import GeneInput as ReconcileGene
+from .reconcile import load_resources as load_reconcile_resources
 from .annotator import (
     ANNOTATORS,
     IDENTITY_FIELDS,
@@ -106,8 +113,6 @@ TABLES_DIR_NAME = BGC_ANNOTATE_TABLES_DIR.name
 BGC_CHUNK = "bgc"
 #: Why a built annotator that is not in a run's list records no row (spec §3.4).
 NOT_REQUESTED_REASON = "not in this run's annotator list (tools.bgc_annotate in the config, --annotators on the CLI)"
-#: The report's word for the summaries while reconciliation is not built.
-RECONCILIATION_NOT_BUILT = "not built (T279): the report carries no gene or BGC summary"
 
 
 @dataclass(frozen=True)
@@ -134,6 +139,9 @@ class AnnotationScope:
     genes: Mapping[str, GeneInScope]
     bgcs: tuple[BgcInput, ...]
     proteins: Mapping[str, ProteinInput]
+    #: Each BGC's ``mobilome.nearest_captain`` as consolidation recorded it (read, never recomputed; decision 36), for
+    #: the BGC summaries of reconciliation (spec §2.2).
+    nearest_captains: Mapping[str, CaptainProximity | None] = field(default_factory=dict)
 
     def description(self) -> dict[str, Any]:
         """The scope as the report's ``metadata.scope`` records it."""
@@ -273,6 +281,7 @@ def load_scope(consolidated_json: Path) -> AnnotationScope:
         genes=genes,
         bgcs=tuple(bgcs),
         proteins=proteins,
+        nearest_captains={bgc.consolidated_id: bgc.mobilome.nearest_captain for bgc in report.bgcs},
     )
 
 
@@ -812,9 +821,10 @@ def run_bgc_annotate(
     Each annotator runs as the module says (cache, chunks, ``cpus`` CPUs in all); one that fails is a ``failed``
     tool run and writes no table, the others go on. A built annotator not in ``annotators`` is a ``not_requested``
     tool run. The evidence directory holds the tables of this run only. The report validates against
-    ``BgcAnnotateReport``: ``annotated`` when an annotator is done, else ``no_annotator_run``; it carries no gene or
-    BGC summary until reconciliation exists (T279). ``timeout_min`` bounds the whole step
-    (``timeouts.bgc_annotate``).
+    ``BgcAnnotateReport``: ``annotated`` when an annotator is done, else ``no_annotator_run``; it carries every gene and
+    BGC summary of reconciliation (T279), which runs last on the rows of the annotators that finished, with its own tool
+    run; a reconciliation that fails is a ``failed`` tool run, a warning and no summary. ``timeout_min`` bounds the whole
+    step (``timeouts.bgc_annotate``).
     """
     output_json = Path(output_json).expanduser().resolve()
     output_dir = output_json.parent
@@ -850,6 +860,11 @@ def run_bgc_annotate(
     summaries: dict[str, Any] = {}
     tables: set[Path] = set()
     derived: set[Path] = set()
+    # What reconciliation reads (T279): the gene rows of every annotator that finished, by sequence key (one row per
+    # evidence id: the rows of a key at several locus tags are one fact), and the BGC rows by annotator.
+    rows_by_key: dict[str, dict[str, AnnotationEvidence]] = {}
+    bgc_rows_by_annotator: dict[str, list[AnnotationEvidence]] = {}
+    bgc_searchers: set[str] = set()
     evidence_dir = output_dir / EVIDENCE_DIR_NAME
     tables_dir = output_dir / TABLES_DIR_NAME
     for annotator in sorted(annotators, key=lambda a: order[a.name]):
@@ -874,6 +889,11 @@ def run_bgc_annotate(
             continue
         if annotator.name in read_rows:
             finished_rows[annotator.name] = outcome.rows_by_key
+        for row in outcome.gene_rows:
+            rows_by_key.setdefault(str(row.seq_key), {}).setdefault(row.evidence_id, row)
+        if outcome.bgc_rows is not None:
+            bgc_rows_by_annotator[annotator.name] = list(outcome.bgc_rows)
+            bgc_searchers.add(annotator.name)
         table = evidence_dir / f"{annotator.name}.tsv"
         _write_table(table, outcome.gene_rows, GENE_EVIDENCE_COLUMNS)
         tables.add(table)
@@ -901,15 +921,20 @@ def run_bgc_annotate(
                 _remove(stale)
 
     done = any(run.status == "done" for run in runs)
+    reconciled = _reconcile(scope, runs, rows_by_key, bgc_rows_by_annotator, bgc_searchers, say)
+    runs.append(reconciled.run)
+    if reconciled.warning:
+        warnings.append(AnnotationWarning(annotator=RECONCILE_ANNOTATOR, message=reconciled.warning))
+    result = reconciled.result
     report = BgcAnnotateReport(
         sample_id=scope.sample_id,
         created_at=datetime.now(UTC).isoformat(),
         status="annotated" if done else "no_annotator_run",
         vocabulary_version=vocabulary().version,
-        reconciliation_version=None,
+        reconciliation_version=result.version if result else None,
         tool_runs=runs,
-        genes=[],
-        bgcs=[],
+        genes=result.genes if result else [],
+        bgcs=result.bgcs if result else [],
         bgc_annotate_warnings=warnings,
         metadata={
             "consolidated_report": _tree_path(scope.consolidated_report, scope.sample_dir),
@@ -918,8 +943,81 @@ def run_bgc_annotate(
             "scope": scope.description(),
             "cache": caches,
             "annotator_summaries": summaries,
-            "summaries": RECONCILIATION_NOT_BUILT,
+            "reconciliation": result.summary if result else {"status": "failed", "reason": reconciled.warning},
         },
     )
     _write_text_atomic(output_json, report.model_dump_json(indent=2) + "\n")
     return report
+
+
+@dataclass
+class _Reconciled:
+    """Reconciliation's account of a step run: its tool run, its result (``None`` when it failed) and the warning."""
+
+    run: AnnotationToolRun
+    result: ReconcileResult | None
+    warning: str | None = None
+
+
+def _reconcile(
+    scope: AnnotationScope,
+    runs: Sequence[AnnotationToolRun],
+    rows_by_key: Mapping[str, Mapping[str, AnnotationEvidence]],
+    bgc_rows: Mapping[str, Sequence[AnnotationEvidence]],
+    bgc_searchers: set[str],
+    say: Callable[[str], None],
+) -> _Reconciled:
+    """Run reconciliation (spec §6, T279) on the rows of the annotators that finished and record its tool run
+    (``annotation_reconcile``, ``tool`` ``funsuite``, the package's version, the three resources as its databases;
+    ``keys_searched`` the proteins summarised, ``keys_with_rows`` those whose summary rests on at least one row). A
+    failure (a resource that breaks its rules, a summary that breaks the contract) is a ``failed`` run with the reason
+    and leaves the report without summaries; the annotators' tables stand."""
+    started = time.monotonic()
+    try:
+        resources_ = load_reconcile_resources()
+        result = reconcile(
+            [
+                ReconcileGene(gene.locus_tag, gene.protein_id, gene.bgc_ids, gene.seq_key, gene.no_key_reason)
+                for gene in scope.genes.values()
+            ],
+            [BgcContext(bgc.bgc_id, bgc.locus_tags, scope.nearest_captains.get(bgc.bgc_id)) for bgc in scope.bgcs],
+            {key: list(rows.values()) for key, rows in rows_by_key.items()},
+            bgc_rows,
+            runs,
+            bgc_searchers=bgc_searchers,
+            res=resources_,
+        )
+    except Exception as exc:  # recorded in reconciliation's tool run, as an annotator's failure is
+        reason = f"reconciliation failed: {type(exc).__name__}: {exc}"
+        say(reason)
+        return _Reconciled(
+            AnnotationToolRun(
+                annotator=RECONCILE_ANNOTATOR,
+                tool="funsuite",
+                tool_version=FUNSUITE_VERSION,
+                version_source="live",
+                wall_time_s=round(time.monotonic() - started, 3),
+                status="failed",
+                reason=reason,
+            ),
+            None,
+            reason,
+        )
+    by_level = result.summary["by_level"]
+    say(
+        f"{RECONCILE_ANNOTATOR}: {len(result.genes)} gene(s) and {len(result.bgcs)} BGC(s) summarised; levels "
+        + ", ".join(f"{level} {count}" for level, count in by_level.items())
+        + f"; {result.summary['p4']['note']}"
+    )
+    run = AnnotationToolRun(
+        annotator=RECONCILE_ANNOTATOR,
+        tool="funsuite",
+        tool_version=FUNSUITE_VERSION,
+        version_source="live",
+        databases=resource_databases(resources_),
+        keys_searched=result.keys_summarised,
+        keys_with_rows=result.keys_with_evidence,
+        wall_time_s=round(time.monotonic() - started, 3),
+        status="done",
+    )
+    return _Reconciled(run, result)

@@ -27,6 +27,7 @@ from .bgc_mac_map import (
     run_bgc_mac_map_batch,
 )
 from .bgc_annotate import load_scope, resolve_annotators, run_bgc_annotate
+from .bgc_annotate.reconcile import RECONCILE_ANNOTATOR, reconciliation_line
 from .bgc_annotate.annotator import ANNOTATORS, absent_optional_tools, default_annotator_names
 from .bgc_annotate.cazy import run_cazy
 from .bgc_annotate.eggnog import run_eggnog
@@ -1666,7 +1667,8 @@ def build_parser() -> argparse.ArgumentParser:
         help="Comma-separated annotators to run (tools.bgc_annotate in config/config.yaml); an empty value runs none. "
         "Default: the built annotators the specification runs by default (antismash_harvest, interproscan_ingest, "
         "context_ingest, reference_homology, eggnog_mapper, dbcan, merops, tcdb, localization, transcription_factors, "
-        "catalytic_integrity, p450; card T279 adds reconciliation).",
+        "catalytic_integrity, p450). Reconciliation (annotation_reconcile, spec §6) then runs on every run and is never "
+        "listed: it gives each gene one role, level and summary and each BGC its counts.",
     )
     _add_log_dir_option(annotate_parser, LOGS_BESIDE_REPORT)
 
@@ -3552,6 +3554,13 @@ def main(argv: list[str] | None = None) -> int:
         ran = {annotator.name for annotator in annotators}
         reasons: dict[str, str] = {}
         for run in report.tool_runs:
+            if run.annotator == RECONCILE_ANNOTATOR:
+                # reconciliation searches nothing: its line says what it decided (T279), or why it failed
+                if run.status == "done":
+                    reporter.progress(reconciliation_line(report), log_file=log)
+                else:
+                    reasons.setdefault(run.annotator, run.reason or "failed")
+                continue
             if run.status == "done":
                 reporter.progress(
                     f"{run.annotator} ({run.tool} {run.tool_version}): {run.keys_with_rows} of {run.keys_searched} "

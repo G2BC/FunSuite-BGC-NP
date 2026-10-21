@@ -1,0 +1,191 @@
+# The policies of BGC Annotate's reconciliation (docs/bgc_annotate.md §5, §6.2 P1-P16, §7; T279), as data (§6.1 rule 2).
+# Read by src/funsuite_bgc_np/bgc_annotate/reconcile.py, which applies them to every evidence row of a sample and decides one
+# role, one level, the flags, the conflicts and a template summary per gene, and one summary per BGC.
+#
+# The numbers are not here: every identity, coverage and switch is read from TOOL_DEFAULTS["bgc_annotate"]
+# (src/funsuite_bgc_np/defaults.py), by the names below, so there is one place for them (spec §5 rule 4) and T282
+# calibrates them there. The switches of the open decision cards (T336, T338, T340, T342, T332) are set there to the spec's
+# behaviour; tests/test_annotation_reconcile.py flips each one.
+#
+# The first part of the reconciliation version is the sha256 of this file as applied: the file, the values it reads from
+# TOOL_DEFAULTS and the primary-metabolism KO list (§6.1 rule 2; reconcile.reconciliation_version).
+
+version: "1.0.0"
+
+# §5: the levels, strongest first.
+levels: [E1, E2, E3, E4, E5]
+
+# §6.1 rule 3 and §5. A role is given only by evidence at E3 or stronger: E4 evidence (ML predictors, FunSuite heuristics,
+# antiSMASH's bacterial-trained predictions, a reference under the E3 identity) is support and never sets a role alone
+# (P2, P3, P11, P15). A gene whose rows reach E4 or better but name no role-giving class is unknown_conserved; a gene at
+# E5 is unknown.
+role_giving_max_level: E3
+
+# §5 rules 1 and 3 and E5's definition: rows that never raise a gene's level, whatever their hint. Localization says where a
+# protein goes, not what it does; an EC number is supporting evidence only; antiSMASH's TFBS and TTA rows are bacterial
+# (P15); a P450 project group informs nothing (§22.3); CoreFinder's and antiSMASH's "other" says the protein is none of
+# their classes, nothing about what it is.
+never_informs_level:
+  feature_types:
+    - signal_peptide
+    - tm_topology
+    - subcellular_location
+    - peroxisomal_signal
+    - ec_number
+    - antismash_tfbs
+    - antismash_tta
+    - cyp_project_group
+  feature_ids:
+    corefinder_gene_role: [other]
+    antismash_gene_kind: [other]
+
+# Level caps: the most a row can count for, whatever its hint (the annotators' hints already follow them; reconciliation
+# applies them again so a hint that drifts cannot raise a level).
+caps:
+  - {policy: P3, evidence_class: ml_prediction, max: E4}
+  - {policy: P2, feature_type: structure_hit, max: E4}
+  - {policy: P11, feature_type: fsm_family, max: E4}
+  - {policy: P15, feature_type: antismash_tfbs, max: E5}
+  - {policy: P15, feature_type: antismash_tta, max: E5}
+  - {policy: P15, feature_type: antismash_smcog, max: E4}
+  - {policy: P15, feature_type: antismash_rre, max: E4}
+  - {policy: P15, feature_type: antismash_ripp_precursor, max: E4}
+  - {policy: P15, feature_type: antismash_gene_function, qualifier: {genefunctions_tool: [resist, extras]}, max: E4}
+  - {policy: P15, feature_type: antismash_nrps_pks_domain, feature_id_prefixes: ["consensus:", "kr_activity:", "kr_stereochem:", "c_activity:", "c_activesite:"], max: E4}
+
+policies:
+  P1:
+    rule: >-
+      A ref_hit gives a family; a reaction_class is set only from an E1 reference. A characterized reference (T270's E1
+      candidate: experimental, identity and both coverages at the E1 thresholds) is E1 only when it is class-consistent
+      (its EC numbers, when it states any, begin as the gene's class allows), a P450 reference reaches the P450 identity and
+      coverages, and the gene's integrity is competent or not_applicable (P16); otherwise it counts as E3 (identity at the
+      E3 threshold) and a class inconsistency is a P1 conflict. A characterized reference's own role (its MIBiG
+      gene-function category, through the vocabulary's role table, §4.3; a MITE entry's tailoring reaction) is a role
+      vote at the reference's level (E1 when confirmed, else E3), from an E1 candidate only: a weaker hit gives a family,
+      not the reference's role in its own cluster. When it differs from the gene's class role it is a P1 conflict.
+    feature_type: ref_hit
+    e1_candidate_qualifier: e1_candidate
+    p450_class: cytochrome_p450
+    p450_min_identity: p450_reference_min_identity
+    p450_min_coverage: p450_reference_min_coverage
+    e3_min_identity: ref_hit_e3_min_identity
+    require_experimental_for_role: true
+    role_only_from_e1_candidates: true
+    reference_roles:
+      MIBiG: {from_qualifier: mibig_category, through: vocabulary_roles}
+      MITE: {role: tailoring, when_qualifier: mite_reaction, reaction_key: tailoring}
+    reaction_class:
+      Swiss-Prot Fungi: {qualifier: ec, prefix: "EC "}
+      MITE: {qualifier: mite_reaction, reaction_key: tailoring}
+  P2:
+    rule: Structural hits set a class only when no sequence class exists and the probability is at least the threshold; never above E4, never a reaction.
+    feature_type: structure_hit
+    min_probability: 0.9
+  P3:
+    rule: ML-only evidence never sets a role alone and counts at most E4 (caps); localization rows never set a role (never_informs_level).
+    evidence_class: ml_prediction
+  P4:
+    rule: >-
+      A gene whose eggNOG KEGG ortholog is in the primary-metabolism KO list and that no miner calls a core gene is flagged
+      housekeeping_candidate; its role becomes housekeeping_likely only at a BGC edge: no gene with a miner_core_call or an
+      E1-E3 biosynthetic role lies between it and the end of the BGC's genes on its side, in every BGC that lists it (a
+      gene a miner calls a core gene anchors its BGC and is never an edge gene, for P4 and P13).
+    feature_type: kegg_ko
+    ko_file: primary_metabolism_kos.yaml
+    biosynthetic_roles: [scaffold_biosynthesis, tailoring, precursor_biosynthesis]
+    biosynthetic_max_level: E3
+  P5:
+    rule: A starship_captain row gives the gene the role starship_machinery over any other class; no other gene gets it (decision 36).
+    feature_type: starship_captain
+    role: starship_machinery
+  P6:
+    rule: resistance_immunity needs a confirmed E1 reference whose own role is resistance (or FunARTS support, T288, when built).
+    role: resistance_immunity
+  P7:
+    rule: >-
+      The TC subfamily, the TM count and the ABC domain order must agree; a mismatch is a conflict. A TC row of a membrane
+      transport class on a protein with no transmembrane segment is a mismatch (checked when the TM source ran); an ABC
+      transporter whose TC subfamily has a recorded domain order and whose own NBD/TMD order differs is a mismatch.
+    feature_type: transporter_tc
+    levels_checked: [subfamily]
+    family_level_switch: reconcile_p7_family_level
+    membrane_tc_classes: ["1", "2", "3", "4", "5"]
+    abc_nbd_pfam: [PF00005]
+    abc_tmd_pfam: [PF00664, PF01061]
+    # TC subfamily -> NBD/TMD order of its members. Empty: no subfamily's order is recorded with a source yet (card T347),
+    # so the ABC check compares nothing; the reconciliation summary says so.
+    abc_domain_order: {}
+  P8:
+    rule: CAZy labels never override the SM oxidoreductase classes (AA1, AA3, AA7); when both are present the class wins and the CAZy label is a P8 conflict.
+    cazy_families: [AA1, AA3, AA7]
+  P9:
+    rule: A degraded alpha/beta-hydrolase in a BGC that also holds a multicopper oxidase is flagged dirigent_like_candidate.
+    hydrolase_class: alpha_beta_hydrolase
+    hydrolase_integrity_pfams: [PF00561, PF07859, PF12697]
+    partner_class: multicopper_oxidase
+  P10:
+    rule: >-
+      A rule-based miner's core call makes the gene scaffold_biosynthesis unless its class (not core_compatible) or a
+      reference gives another role at the same or a stronger level (a P10 conflict, nothing overridden). An ML core vote
+      (CoreFinder biosynthetic, f-BGM) with no rule-based call flags core_ml_only; a rule-based core that CoreFinder labels
+      otherwise flags core_disagreement.
+    feature_type: miner_core_call
+    rule_based_miners: [antiSMASH, SMIPS, icsbgc]
+    ml_miners: [f-BGM]
+    corefinder_feature_type: corefinder_gene_role
+    corefinder_core_label: biosynthetic
+    role: scaffold_biosynthesis
+  P11:
+    rule: A gene whose only family evidence is the unconfirmed fungal SM library (T283) or that ORF rescue made (T291) stays at most E4 unless its BGC holds a DUF3328 protein and it has a signal peptide.
+    feature_types: [fsm_family]
+    exception_bgc_pfam: PF11807
+    exception_gene_feature_type: signal_peptide
+  P12:
+    rule: regulation needs a tf_candidate tf or a tf_known_ortholog (the transcription_factor class); a known-ortholog match is E3, never E2; no other vote gives regulation.
+    role: regulation
+    class: transcription_factor
+  P13:
+    rule: An edge gene (P4's definition) that is housekeeping_likely, or that CoreFinder calls other, with no co-evolution support (T290, when built) is flagged membership_support_weak.
+    corefinder_label: other
+    coevolution_feature_type: coevolution_group
+  P14:
+    rule: >-
+      A fact two sources report (the same accession or GO term, overlapping coordinates where both have them) is one support
+      item listing both sources; a row a P450 housekeeping class names as its support is part of that item. Items are what a
+      summary counts, never rows.
+    same_accession_feature_types: [domain, antismash_pfam, antismash_tigrfam, cyp_clade]
+    same_term_feature_types: [go_term, antismash_go]
+    supports_qualifier: {cyp_housekeeping: supports}
+  P15:
+    rule: antiSMASH TFBS and TTA rows are E5 and never set a role or a level; its bacterial-trained predictions are at most E4 and never set a role alone (caps).
+  P16:
+    rule: Levels exactly as §5; E1 also needs integrity competent or not_applicable, E2 integrity competent for the family and the gene.
+    e1_integrity: [competent, not_applicable]
+    e2_integrity: [competent]
+    # E2 sources (§5): a specialized classifier's family whose T277 rule (the Pfam of its domain) reads competent.
+    e2_sources:
+      cyp_clade: {integrity_pfams: [PF00067]}
+      peptidase_family: {by_feature_id: {S08: [PF00082], S09: [PF00326]}}
+      transporter_tc: {tc_level: subfamily, by_prefix: {"3.A.1": [PF00005]}}
+
+# What fills GeneAnnotation.integrity (§4.4): the catalytic_integrity rows of the gene, the most severe label first; no row:
+# not_applicable for a class that is no enzyme family, not_assessed otherwise.
+integrity:
+  feature_type: integrity_status
+  severity: [degraded, truncated_model, not_assessed, competent]
+
+# What fills GeneAnnotation.tm_count and localization (T275): the first TM source whose tool run is done counts the gene's
+# transmembrane segments; DeepLoc 2.1's called localizations (those that apply to a fungal cell) are the localization.
+tm_count_sources:
+  - {tool: DeepTMHMM2, feature_ids: ["DeepTMHMM2:TM_HELIX", "DeepTMHMM2:TM_BETA"]}
+  - {tool: Phobius, feature_ids: ["Phobius:TRANSMEMBRANE"]}
+localization:
+  tool: DeepLoc
+  feature_type: subcellular_location
+  call_qualifier: call
+  call_value: localization
+  max_level: E4
+
+# §4.5: where the flag's and the conflict's words come from (the vocabulary names the policy that sets each flag).
+flags: [no_usable_translation, housekeeping_candidate, dirigent_like_candidate, core_ml_only, core_disagreement, membership_support_weak]

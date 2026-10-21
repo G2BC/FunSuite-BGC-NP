@@ -1,0 +1,444 @@
+# The class map of BGC Annotate's reconciliation (docs/bgc_annotate.md §6.1; T279): a domain or family of the evidence
+# rows -> a protein class -> the class's default role (§4.3). Read by src/funsuite_bgc_np/bgc_annotate/reconcile.py.
+#
+# Data, not code (§6.1 rule 2). The sha256 of this file (with the sha256 of the TE table it names) is the second part of
+# the reconciliation version, so any edit gives a new version and reruns with it are told apart.
+#
+# curation_status: proposed. The classes, their accessions and their default roles are FunSuite's proposal (T279),
+# not a measured mapping: which MIBiG gene-function category each family most often carries in fungal BGCs is not
+# measured here. T282 calibrates them on the reviewed gold set (T264); until then every gene summary names the rows
+# behind its class, so a reader can check it.
+#
+# Sources of the identifiers (nothing typed from memory):
+#   - Pfam accessions and names: InterPro's API (https://www.ebi.ac.uk/interpro/api/entry/pfam/<accession>, read
+#     2026-10-21), the same names InterProScan 6.0.3.0 (Pfam 38.2) wrote on the 177 BGC proteins of NC_007199.1.
+#   - antiSMASH profile names: antiSMASH 8.0.4's own profile list,
+#     antismash/detection/hmm_detection/data/hmmdetails.txt (name, description), and the NRPS/PKS domain names its
+#     `nrps_pks_domains` module writes (T267's harvest).
+#   - The transposable-element families: resources/tf/te_domains.tsv (T276; Pfam 38.2 families whose description names a
+#     transposon, an integrase or a reverse transcriptase; `curation_status` proposed there too).
+#   - TC classes: TCDB's own class names (class 8 "Accessory Factors Involved in Transport"), as T274's rows give them.
+#
+# A class:
+#   id:           the protein class a gene summary names (protein_class).
+#   label:        its words in a summary.
+#   role:         the default role (§4.3), or null: a class that names the protein and gives no role (§6.1 rule 3:
+#                 a gene with family evidence and no role-giving class is unknown_conserved).
+#   enzyme:       false for a class that is no enzyme family: a gene of such a class with no integrity row is
+#                 `not_applicable` (§4.4); true otherwise (`not_assessed` without a row).
+#   ec_prefixes:  the EC numbers a characterized reference of this class may name (P1/§5 "class-consistent"); absent:
+#                 no EC check for an enzyme class, and no EC at all for a class that is no enzyme family (a reference
+#                 that names an enzyme is not consistent with a transcription factor). Transporters take EC 7
+#                 (translocases).
+#   core_compatible: true for a class a BGC Mining miner may call a core gene (P10: such a call is not contradicted by it).
+#   sm_oxidoreductase: true for the SM oxidoreductase classes P8 protects from CAZy AA1/AA3/AA7 labels.
+#   subclass_from: the feature type whose feature_id is the gene's subclass (the first such row, sorted).
+#   match:        any: a gene matches when one of its rows carries one of these identifiers;
+#                 all: a list of groups, each must be matched (a multi-domain class);
+#                 none: identifiers the gene must not carry.
+#                 Identifier kinds: pfam (an InterProScan Pfam match or antiSMASH's Pfam hit of that accession),
+#                 interpro (an InterProScan match of any member integrated in that InterPro entry), antismash (an
+#                 antiSMASH hmm_detection profile, NRPS/PKS domain or terpene domain name), feature (an evidence row of
+#                 that feature type: `ids` its feature ids, `prefixes` their prefixes, `qualifier` a qualifier and its
+#                 allowed values; neither: any row of the type), pfam_table (the Pfam accessions of a package table).
+#
+# The classes are in precedence order: when a gene's evidence at its strongest level names several classes, the first
+# listed is its class (§6.1 rule 3); the others are named in its summary. Scaffold classes come first, so a polyketide
+# synthase's ketoreductase or methyltransferase domain never makes it a tailoring enzyme.
+
+version: "1.0.0"
+curation_status: proposed
+sources:
+  pfam: "InterPro API, entry/pfam, read 2026-10-21 (Pfam 38.2 names as InterProScan 6.0.3.0 wrote them)"
+  antismash: "antiSMASH 8.0.4 hmm_detection/data/hmmdetails.txt and its nrps_pks_domains names"
+  te_domains: "resources/tf/te_domains.tsv (T276)"
+  tcdb: "TCDB class names as T274's rows carry them (tc_class, tc_class_name)"
+
+classes:
+  # ---------------------------------------------------------------- scaffold_biosynthesis
+  - id: starship_captain
+    label: candidate Starship captain (tyrosine recombinase)
+    role: starship_machinery
+    enzyme: true
+    match:
+      any:
+        feature: [{type: starship_captain}]
+  - id: polyketide_synthase
+    label: type I polyketide synthase
+    role: scaffold_biosynthesis
+    enzyme: true
+    ec_prefixes: ["2.3.1."]
+    match:
+      any:
+        pfam: [PF00109, PF02801]  # ketoacyl-synt, Ketoacyl-synt_C
+        antismash: [PKS_KS, ketoacyl-synt, itr_KS, mod_KS, hyb_KS, tra_KS]
+  - id: type_iii_polyketide_synthase
+    label: type III polyketide synthase
+    role: scaffold_biosynthesis
+    enzyme: true
+    ec_prefixes: ["2.3.1."]
+    match:
+      any:
+        pfam: [PF00195, PF02797]  # Chal_sti_synt_N, Chal_sti_synt_C
+        antismash: [Chal_sti_synt_N, Chal_sti_synt_C]
+  - id: nonribosomal_peptide_synthetase
+    label: nonribosomal peptide synthetase
+    role: scaffold_biosynthesis
+    enzyme: true
+    ec_prefixes: ["6.", "1.2.1."]
+    match:
+      any:
+        pfam: [PF00668]  # Condensation
+        antismash: [Condensation]
+  - id: nrps_like
+    label: NRPS-like enzyme (adenylation and thiolation domains)
+    role: scaffold_biosynthesis
+    enzyme: true
+    ec_prefixes: ["6.", "1.2.1."]
+    match:
+      all:
+        - {pfam: [PF00501], antismash: [AMP-binding]}  # AMP-binding
+        - {pfam: [PF00550], antismash: [PP-binding, PCP]}  # PP-binding
+  - id: terpene_cyclase
+    label: terpene cyclase
+    role: scaffold_biosynthesis
+    enzyme: true
+    ec_prefixes: ["4.2.3.", "5.4.99."]
+    match:
+      any:
+        # Terpene_syn_C_2, TRI5, Terpene_synth_C, Terpene_synth, SQHop_cyclase_C, SQHop_cyclase_N, Pyr4-TMTC
+        pfam: [PF19086, PF06330, PF03936, PF01397, PF13243, PF13249, PF25129]
+        antismash: [T1TS, T1TS_KS, T2TS, TS_UbiA, TS_Pyr4, Lycopene_cycl_fung]
+  - id: dmats_prenyltransferase
+    label: dimethylallyl tryptophan synthase-type prenyltransferase
+    role: scaffold_biosynthesis
+    enzyme: true
+    ec_prefixes: ["2.5.1."]
+    match:
+      any:
+        pfam: [PF11991]  # Trp_DMAT
+        antismash: [dmat]
+  - id: isocyanide_synthase
+    label: isocyanide synthase
+    role: scaffold_biosynthesis
+    enzyme: true
+    match:
+      any:
+        pfam: [PF05141]  # DIT1_PvcA
+        antismash: [DIT1_PvcA]
+  # ---------------------------------------------------------------- te_derived (§6.1 rule 3)
+  - id: transposable_element
+    label: transposable-element-derived protein (transposase, integrase or reverse transcriptase)
+    role: te_derived
+    enzyme: true
+    match:
+      any:
+        pfam_table: tf/te_domains.tsv
+  # ---------------------------------------------------------------- tailoring
+  - id: cytochrome_p450
+    label: cytochrome P450
+    role: tailoring
+    enzyme: true
+    ec_prefixes: ["1."]
+    subclass_from: cyp_clade
+    match:
+      any:
+        pfam: [PF00067]  # p450
+        interpro: [IPR001128]
+        antismash: [p450]
+        feature: [{type: cyp_clade}]
+  - id: fad_monooxygenase
+    label: FAD-dependent monooxygenase
+    role: tailoring
+    enzyme: true
+    ec_prefixes: ["1."]
+    match:
+      any:
+        pfam: [PF01494, PF00743]  # FAD_binding_3, FMO-like
+  - id: vao_bbe_flavin_oxidase
+    label: flavin oxidase of the vanillyl-alcohol oxidase / berberine bridge enzyme family
+    role: tailoring
+    enzyme: true
+    ec_prefixes: ["1."]
+    sm_oxidoreductase: true
+    match:
+      any:
+        pfam: [PF08031, PF01565]  # BBE, FAD_binding_4
+  - id: gmc_oxidoreductase
+    label: GMC oxidoreductase
+    role: tailoring
+    enzyme: true
+    ec_prefixes: ["1."]
+    sm_oxidoreductase: true
+    match:
+      any:
+        pfam: [PF00732, PF05199]  # GMC_oxred_N, GMC_oxred_C
+  - id: multicopper_oxidase
+    label: multicopper oxidase
+    role: tailoring
+    enzyme: true
+    ec_prefixes: ["1."]
+    sm_oxidoreductase: true
+    match:
+      any:
+        pfam: [PF00394, PF07731, PF07732]  # Cu-oxidase, Cu-oxidase_2, Cu-oxidase_3
+  - id: non_heme_iron_oxygenase
+    label: non-heme iron, 2-oxoglutarate-dependent oxygenase
+    role: tailoring
+    enzyme: true
+    ec_prefixes: ["1."]
+    match:
+      any:
+        pfam: [PF03171, PF14226, PF05721]  # 2OG-FeII_Oxy, DIOX_N, PhyH
+  - id: halogenase
+    label: flavin-dependent halogenase
+    role: tailoring
+    enzyme: true
+    ec_prefixes: ["1."]
+    match:
+      any:
+        pfam: [PF04820]  # Trp_halogenase
+        antismash: [Trp_halogenase]
+  - id: methyltransferase
+    label: SAM-dependent methyltransferase
+    role: tailoring
+    enzyme: true
+    ec_prefixes: ["2.1.1."]
+    match:
+      any:
+        # Methyltransf_11, _12, _25, _31, _23, Methyltransf_2 (O-methyltransferase), Dimerisation, Methyltransf_33
+        pfam: [PF08241, PF08242, PF13649, PF13847, PF13489, PF00891, PF08100, PF10017]
+        interpro: [IPR029063]  # S-adenosyl-L-methionine-dependent methyltransferase superfamily
+  - id: acyltransferase
+    label: acyltransferase
+    role: tailoring
+    enzyme: true
+    ec_prefixes: ["2.3."]
+    match:
+      any:
+        pfam: [PF02458, PF22664, PF13813, PF01757]  # Transferase, TRI-like_N, MBOAT_2, Acyl_transf_3
+  - id: glycosyltransferase
+    label: glycosyltransferase
+    role: tailoring
+    enzyme: true
+    ec_prefixes: ["2.4."]
+    match:
+      any:
+        pfam: [PF00201]  # UDPGT
+        feature: [{type: cazy_family, prefixes: [GT]}]
+  - id: glutathione_s_transferase
+    label: glutathione S-transferase
+    role: tailoring
+    enzyme: true
+    ec_prefixes: ["2.5.1."]
+    match:
+      any:
+        pfam: [PF02798, PF13409, PF13417, PF00043]  # GST_N, GST_N_2, GST_N_3, GST_C
+  - id: short_chain_dehydrogenase
+    label: short-chain dehydrogenase/reductase
+    role: tailoring
+    enzyme: true
+    ec_prefixes: ["1."]
+    match:
+      any:
+        pfam: [PF00106, PF13561]  # adh_short, adh_short_C2
+  - id: medium_chain_dehydrogenase
+    label: medium-chain dehydrogenase/reductase
+    role: tailoring
+    enzyme: true
+    ec_prefixes: ["1."]
+    match:
+      any:
+        pfam: [PF08240, PF00107, PF13602]  # ADH_N, ADH_zinc_N, ADH_zinc_N_2
+  - id: aldo_keto_reductase
+    label: aldo/keto reductase
+    role: tailoring
+    enzyme: true
+    ec_prefixes: ["1."]
+    match:
+      any:
+        pfam: [PF00248]  # Aldo_ket_red
+  - id: flavin_amine_oxidase
+    label: FAD-dependent amine or amino-acid oxidase
+    role: tailoring
+    enzyme: true
+    ec_prefixes: ["1."]
+    match:
+      any:
+        pfam: [PF01593, PF01266]  # Amino_oxidase, DAO
+  - id: ustya_family_oxidase
+    label: UstYa-family (DUF3328) oxidase
+    role: tailoring
+    enzyme: true
+    match:
+      any:
+        pfam: [PF11807]  # UstYa
+  - id: alpha_beta_hydrolase
+    label: alpha/beta hydrolase
+    role: tailoring
+    enzyme: true
+    ec_prefixes: ["3."]
+    match:
+      any:
+        pfam: [PF00561, PF07859, PF12697, PF00975]  # Abhydrolase_1, Abhydrolase_3, Abhydrolase_6, Thioesterase
+  - id: ubia_prenyltransferase
+    label: UbiA-family prenyltransferase
+    role: tailoring
+    enzyme: true
+    ec_prefixes: ["2.5.1."]
+    core_compatible: true
+    match:
+      any:
+        pfam: [PF01040]  # UbiA
+        antismash: [ubiA]
+  # ---------------------------------------------------------------- precursor_biosynthesis
+  - id: polyprenyl_diphosphate_synthase
+    label: polyprenyl diphosphate synthase
+    role: precursor_biosynthesis
+    enzyme: true
+    ec_prefixes: ["2.5.1."]
+    core_compatible: true
+    match:
+      any:
+        pfam: [PF00348]  # polyprenyl_synt
+        antismash: [PT_FPPS_like]
+  # ---------------------------------------------------------------- activation_processing
+  - id: phosphopantetheinyl_transferase
+    label: 4'-phosphopantetheinyl transferase
+    role: activation_processing
+    enzyme: true
+    ec_prefixes: ["2.7.8."]
+    match:
+      any:
+        pfam: [PF01648, PF17837]  # ACPS, 4PPT_N
+  # ---------------------------------------------------------------- regulation (P12: only these two rows)
+  - id: transcription_factor
+    label: transcription factor
+    role: regulation
+    enzyme: false
+    subclass_from: tf_dbd_family
+    match:
+      any:
+        feature:
+          - {type: tf_candidate, ids: [tf]}
+          - {type: tf_known_ortholog}
+  # ---------------------------------------------------------------- transport
+  - id: mfs_transporter
+    label: major facilitator superfamily transporter
+    role: transport
+    enzyme: false
+    ec_prefixes: ["7."]
+    subclass_from: transporter_tc
+    match:
+      any:
+        pfam: [PF07690, PF00083]  # MFS_1, Sugar_tr
+        feature:  # TCDB's 2.A.1, The Major Facilitator Superfamily (MFS), and its subfamilies
+          - {type: transporter_tc, ids: ["2.A.1"]}
+          - {type: transporter_tc, prefixes: ["2.A.1."]}
+  - id: abc_transporter
+    label: ABC transporter
+    role: transport
+    enzyme: false
+    ec_prefixes: ["7."]
+    subclass_from: transporter_tc
+    match:
+      any:
+        pfam: [PF00664, PF01061]  # ABC_membrane, ABC2_membrane
+        feature:  # TCDB's 3.A.1, The ATP-binding Cassette (ABC) Superfamily, and its subfamilies
+          - {type: transporter_tc, ids: ["3.A.1"]}
+          - {type: transporter_tc, prefixes: ["3.A.1."]}
+  - id: secondary_transporter
+    label: membrane transporter (permease, channel or cation efflux)
+    role: transport
+    enzyme: false
+    ec_prefixes: ["7."]
+    subclass_from: transporter_tc
+    match:
+      any:
+        pfam: [PF13520, PF00324, PF02535, PF00230, PF01545]  # AA_permease_2, AA_permease, Zip, MIP, Cation_efflux
+  - id: p_type_atpase
+    label: P-type ATPase
+    role: transport
+    enzyme: true
+    ec_prefixes: ["7."]
+    subclass_from: transporter_tc
+    match:
+      any:
+        pfam: [PF00122, PF00689, PF00690]  # E1-E2_ATPase, Cation_ATPase_C, Cation_ATPase_N
+        feature:  # TCDB's 3.A.3, The P-type ATPase (P-ATPase) Superfamily, and its subfamilies
+          - {type: transporter_tc, ids: ["3.A.3"]}
+          - {type: transporter_tc, prefixes: ["3.A.3."]}
+  # ---------------------------------------------------------------- other_enzymatic (an enzyme family whose role the class does not tell)
+  - id: adenylate_forming_enzyme
+    label: adenylate-forming enzyme (AMP-binding, no thiolation domain)
+    role: other_enzymatic
+    enzyme: true
+    ec_prefixes: ["6.2.1."]
+    match:
+      all:
+        - {pfam: [PF00501], antismash: [AMP-binding]}
+      none:
+        pfam: [PF00550, PF00668]
+        antismash: [PP-binding, PCP, Condensation]
+  - id: plp_dependent_enzyme
+    label: pyridoxal 5'-phosphate-dependent enzyme
+    role: other_enzymatic
+    enzyme: true
+    match:
+      any:
+        pfam: [PF00155, PF00266, PF00202]  # Aminotran_1_2, Aminotran_5, Aminotran_3
+  - id: atp_grasp_enzyme
+    label: ATP-grasp enzyme
+    role: other_enzymatic
+    enzyme: true
+    match:
+      any:
+        pfam: [PF13535, PF18130]  # ATP-grasp_4, ATPgrasp_N
+  - id: peptidase
+    label: peptidase
+    role: other_enzymatic
+    enzyme: true
+    ec_prefixes: ["3.4."]
+    subclass_from: peptidase_family
+    match:
+      any:
+        # Peptidase_S10, Peptidase_M19, Peptidase_M20, Peptidase_M3, Peptidase_S8, Peptidase_S9
+        pfam: [PF00450, PF01244, PF01546, PF01432, PF00082, PF00326]
+        feature: [{type: peptidase_family, qualifier: {inhibitor: [false]}}]
+  - id: carbohydrate_active_enzyme
+    label: carbohydrate-active enzyme (glycoside hydrolase, carbohydrate esterase or polysaccharide lyase)
+    role: other_enzymatic
+    enzyme: true
+    subclass_from: cazy_family
+    match:
+      any:
+        feature: [{type: cazy_family, prefixes: [GH, CE, PL]}]
+  - id: cazy_auxiliary_activity
+    label: CAZy auxiliary-activity enzyme
+    role: other_enzymatic
+    enzyme: true
+    cazy_auxiliary_activity: true
+    subclass_from: cazy_family
+    match:
+      any:
+        feature: [{type: cazy_family, prefixes: [AA]}]
+  # ---------------------------------------------------------------- a TCDB family alone (after every domain class: a TC
+  # family from DIAMOND's best hit names a transport system, but a domain class of the protein names it more surely, so
+  # an enzyme that a TCDB entry holds, an acyl-CoA ligase of 4.C.1 or a P450 of a fusion entry, keeps its enzyme class)
+  - id: tcdb_transport_system
+    label: transport system (TCDB family)
+    role: transport
+    enzyme: false
+    ec_prefixes: ["7."]
+    subclass_from: transporter_tc
+    match:
+      any:
+        feature: [{type: transporter_tc, qualifier: {tc_class: ["1", "2", "3", "4", "5", "9"]}}]
+  - id: tcdb_accessory_factor
+    label: accessory factor of a transport system (TCDB class 8)
+    role: null
+    enzyme: true  # TCDB's class 8 holds enzymes too (8.A.11, FKBP-type peptidyl-prolyl isomerases): no EC check
+    subclass_from: transporter_tc
+    match:
+      any:
+        feature: [{type: transporter_tc, qualifier: {tc_class: ["8"]}}]

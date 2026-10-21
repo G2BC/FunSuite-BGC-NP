@@ -2781,7 +2781,7 @@ def test_bgc_annotate_runs_at_the_same_time_as_chemical_structure_and_reaches_th
     assert card.status == "completed" and card.duration == ""
     assert card.log_snippet == (
         "No annotator ran (status no_annotator_run). "
-        "Scope: 1 BGC(s), 0 gene(s), 0 distinct protein(s); no gene or BGC summary yet (reconciliation, T279)"
+        "Scope: 1 BGC(s), 0 gene(s), 0 distinct protein(s); no gene or BGC summary (reconciliation did not run)"
     )
     assert card.output_artifact == str(sample_dir / "bgc_annotate" / "bgc_annotate.json")
     assert set(job.stage_durations) == {"bgc-mining", "bgc-annotate", "chemical-structure", "chemical-classification", "bioactivity-properties"}
@@ -2825,6 +2825,12 @@ def test_bgc_annotate_runs_at_the_same_time_as_chemical_structure_and_reaches_th
             "p450_reference_min_coverage": 0.80,
             "p450_project_group_identities": [0.40, 0.55],
             "p450_project_group_min_coverage": 0.80,
+            # T279: reconciliation's switches of the open decision cards, at the spec's behaviour
+            "reconcile_merops_min_unit_coverage": None,  # T340
+            "reconcile_p7_family_level": False,  # T342
+            "reconcile_ignored_reference_databases": [],  # T336
+            "reconcile_ignored_annotators": [],  # T338
+            "reconcile_ignored_interproscan_members": [],  # T332
         },
         "runs_beside": "chemical_structure",
         "cpus": 1,
@@ -3091,6 +3097,12 @@ def test_the_bgc_annotate_record_and_command_name_the_defaults_and_the_jobs_cpus
             "p450_reference_min_coverage": 0.80,
             "p450_project_group_identities": [0.40, 0.55],
             "p450_project_group_min_coverage": 0.80,
+            # T279: reconciliation's switches of the open decision cards, at the spec's behaviour
+            "reconcile_merops_min_unit_coverage": None,  # T340
+            "reconcile_p7_family_level": False,  # T342
+            "reconcile_ignored_reference_databases": [],  # T336
+            "reconcile_ignored_annotators": [],  # T338
+            "reconcile_ignored_interproscan_members": [],  # T332
         },
         "runs_beside": "chemical_structure",
         "cpus": 3,
@@ -3235,7 +3247,23 @@ def test_the_bgc_annotate_card_words_what_the_report_records():
     )
     assert pipeline_runner.bgc_annotate_card(ran) == (
         "1 annotator(s) ran (dbcan: 3 of 10 protein(s) with a row). Scope: 2 BGC(s), 12 gene(s), 10 distinct protein(s); "
-        "no gene or BGC summary yet (reconciliation, T279)"
+        "no gene or BGC summary (reconciliation did not run)"
+    )
+    # T279: reconciliation's own tool run is no annotator of the list; its line says what it decided, or that it failed
+    reconcile_run = {
+        "annotator": "annotation_reconcile",
+        "tool": "funsuite",
+        "tool_version": "0.1.0",
+        "version_source": "live",
+        "status": "failed",
+        "reason": "reconciliation failed: ValueError: bad class map",
+    }
+    failed_reconciliation = report(
+        status="annotated", tool_runs=[*[run.model_dump() for run in ran.tool_runs], reconcile_run], metadata={}
+    )
+    assert pipeline_runner.bgc_annotate_card(failed_reconciliation) == (
+        "1 annotator(s) ran (dbcan: 3 of 10 protein(s) with a row); reconciliation failed, no gene or BGC summary "
+        "(reconciliation failed: ValueError: bad class map)"
     )
     assert pipeline_runner.bgc_annotate_card(report(metadata={})).startswith("No annotator ran (status no_annotator_run)")
     failed = report(
