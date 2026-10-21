@@ -83,8 +83,9 @@ FUNGAL_REACTOME = {"CAL": 5476, "PCH": 5076, "SCE": 4932, "SPO": 4896}
 INTERPRO_110_REACTOME_CODES = {
     "BTA", "CEL", "CFA", "DDI", "DME", "DRE", "GGA", "HSA", "MMU", "MTU", "PFA", "RNO", "SCE", "SPO", "SSC", "XTR"
 }
-#: The fixture is a real InterProScan 6.0.3.0 run, whose TreeGrafter step placed none of its 4 PANTHER matches (card
-#: T326): every run of it carries this note. The stand-in install has no TreeGrafter script, so no cause is named.
+#: The fixture is a real InterProScan 6.0.3.0 run made with the release's TreeGrafter script, which placed none of its 4
+#: PANTHER matches (card T326): every run of it carries this note. The stand-in install has no TreeGrafter script, so no
+#: cause is named (card T343's fixed script is installed by setup; the fixture predates it).
 FIXTURE_PANTHER_NOTE = (
     "PANTHER: TreeGrafter placed none of the 4 PANTHER match(es) (4 sequence(s)) and assigned no subfamily: every "
     "PANTHER match carries its family only."
@@ -791,8 +792,9 @@ class TestPantherSubfamilies:
         assert [w.message for w in second.bgc_annotate_warnings] == [FIXTURE_PANTHER_NOTE]
 
     def test_a_chunk_recorded_before_t326_is_served_and_counted_from_its_results(self, tmp_path):
-        # T326 changed no row, so the cache key is the one of T325's chunks: such a chunk (no ``results.panther``, no
-        # script sha256 in its record) is served, and the run of the scope counts its PANTHER matches itself.
+        # T326 changed no row, so it left the cache key as T325's: a chunk whose record lacks ``results.panther`` and the
+        # script's sha256 is served under its key, and the run of the scope counts its PANTHER matches itself. (Card T343
+        # then put the script in the key: the next test.)
         sample = _tree(tmp_path)
         first = _run(sample)
         (chunk,) = chunk_dirs(sample)
@@ -804,6 +806,52 @@ class TestPantherSubfamilies:
         second = _run(sample, fake)
         assert fake.chunks == [] and second.metadata["cache"][ANNOTATOR]["cache_key"] == first.metadata["cache"][ANNOTATOR]["cache_key"]
         assert _summary(second)["panther_subfamilies"] == self.FIXTURE_PANTHER
+
+    def test_the_treegrafter_script_is_in_the_cache_key(self, tmp_path, monkeypatch):
+        """Card T343 (board decision 42): ``funsuite setup`` puts upstream's fixed TreeGrafter script in place of the
+        release's, and the script's sha256 (with its commit) is in the cache key, so no chunk made with the release's
+        script is served: InterProScan runs once more on every protein, and the chunk's record names the fix."""
+        release, fixed = interproscan.TREEGRAFTER_DEFECT_SHA256, interproscan.TREEGRAFTER_FIX_SHA256
+
+        def script(digest: str) -> None:
+            # the install's script, as describe() (the key) and the run's record read it
+            monkeypatch.setattr(interproscan_ingest, "treegrafter_script_sha256", lambda install: digest)
+            monkeypatch.setattr(interproscan, "treegrafter_script_sha256", lambda install: digest)
+
+        sample = _tree(tmp_path)
+        manifest = sample / "bgc_annotate" / "cache" / ANNOTATOR / "manifest.json"
+        script(release)
+        first = _run(sample)
+        stored = json.loads(manifest.read_text())
+        assert stored["parameters"]["treegrafter_script"] == {
+            "sha256": release,
+            "commit": interproscan.INTERPROSCAN_COMMIT,
+        }
+        # the script changes the tool's output, so it is in the tool run's key (card T333's cache key), never in the
+        # reading key: a reading of the kept raw files cannot stand for a run with another script
+        assert "treegrafter_script" not in stored["reading_parameters"]
+        assert "treegrafter_script" not in interproscan_ingest.reading_parameters()
+        assert _summary(first)["panther_subfamilies"]["known_cause"] == interproscan.TREEGRAFTER_DEFECT
+        script(fixed)
+        fake = FakeInterProScan()
+        second = _run(sample, fake)
+        cache = second.metadata["cache"][ANNOTATOR]
+        assert cache["cache_key"] != first.metadata["cache"][ANNOTATOR]["cache_key"]
+        assert cache["reading_key"] == first.metadata["cache"][ANNOTATOR]["reading_key"]
+        assert (cache["chunks_run"], cache["chunks_reused"], cache["chunks_reread"], len(fake.chunks)) == (1, 0, 0, 1)
+        assert sorted(fake.chunks[0]) == sorted(_proteins())  # every protein of the scope, searched again
+        assert json.loads(manifest.read_text())["parameters"]["treegrafter_script"] == {
+            "sha256": fixed,
+            "commit": "3c7942bd927886987d52f1dec06bf46a03521366",
+        }
+        chunk = next(d for d in chunk_dirs(sample) if interproscan.load_interproscan_run(d)["tool_version"]["treegrafter_script_sha256"] == fixed)
+        assert interproscan.load_interproscan_run(chunk)["tool_version"]["treegrafter_script_commit"] == interproscan.TREEGRAFTER_FIX_COMMIT
+        # the fixture's run placed nothing (a real 6.0.3.0 run): said, with no cause named for the fix
+        assert _summary(second)["panther_subfamilies"] == self.FIXTURE_PANTHER
+        # and the same script again: served
+        fake = FakeInterProScan()
+        third = _run(sample, fake)
+        assert fake.chunks == [] and third.metadata["cache"][ANNOTATOR]["cache_key"] == cache["cache_key"]
 
 
 # --------------------------------------------------------------------------- a run that cannot be ingested stops it

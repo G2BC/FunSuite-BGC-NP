@@ -3,14 +3,23 @@
 Used by ``tests/test_interproscan.py`` (the install, the pre-flight, the command) and
 ``tests/test_cassis.py`` (SMIPS runs on an install). Nothing here reaches the network or a real
 engine: the engines are shell scripts made of builtins on a ``PATH`` of their own.
+
+PANTHER's TreeGrafter script (card T343): a fake install holds a stand-in for upstream's fixed
+``bin/treegrafter.py`` (:data:`STAND_IN_FIXED_TREEGRAFTER`), never the upstream file itself, and
+:func:`stand_in_treegrafter_pins` makes the module's pins those of the stand-ins for a test; the real pins
+are kept in :data:`PINNED_TREEGRAFTER` (read when this module is imported, before any test patches them).
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
+import pytest
+
+from funsuite_bgc_np import interproscan
 from funsuite_bgc_np.interproscan import (
     DEFAULT_APPLICATIONS,
     INSTALL_RECORD_FORMAT,
@@ -22,6 +31,38 @@ from funsuite_bgc_np.interproscan import (
     data_archives,
     interproscan_images,
 )
+
+#: Stand-ins for the release's ``bin/treegrafter.py`` (card T326) and for upstream's fix of it (card T343).
+STAND_IN_RELEASE_TREEGRAFTER = b"#!/usr/bin/env python3\n# stand-in for InterProScan 6.0.3.0's own bin/treegrafter.py\n"
+STAND_IN_FIXED_TREEGRAFTER = b"#!/usr/bin/env python3\n# stand-in for upstream's fixed bin/treegrafter.py (3c7942b)\n"
+STAND_IN_RELEASE_SHA256 = hashlib.sha256(STAND_IN_RELEASE_TREEGRAFTER).hexdigest()
+STAND_IN_FIXED_SHA256 = hashlib.sha256(STAND_IN_FIXED_TREEGRAFTER).hexdigest()
+#: The module's real TreeGrafter pins, as imported (a test that patches them can still compare with these).
+PINNED_TREEGRAFTER = {
+    "TREEGRAFTER_DEFECT_SHA256": interproscan.TREEGRAFTER_DEFECT_SHA256,
+    "TREEGRAFTER_FIX_SHA256": interproscan.TREEGRAFTER_FIX_SHA256,
+    "TREEGRAFTER_FIX_BYTES": interproscan.TREEGRAFTER_FIX_BYTES,
+}
+
+
+def stand_in_treegrafter_pins(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Make the module's TreeGrafter pins those of the stand-ins: a fake install's script is then upstream's fix, and
+    the release's stand-in is the script setup replaces (card T343)."""
+    monkeypatch.setattr(interproscan, "TREEGRAFTER_DEFECT_SHA256", STAND_IN_RELEASE_SHA256)
+    monkeypatch.setattr(interproscan, "TREEGRAFTER_FIX_SHA256", STAND_IN_FIXED_SHA256)
+    monkeypatch.setattr(interproscan, "TREEGRAFTER_FIX_BYTES", len(STAND_IN_FIXED_TREEGRAFTER))
+
+
+def write_treegrafter(install: Path, content: bytes | None) -> Path:
+    """Write ``content`` as the install's ``pipeline/bin/treegrafter.py`` (mode 755), or remove it (``None``)."""
+    script = install / "pipeline" / interproscan.TREEGRAFTER_SCRIPT
+    if content is None:
+        script.unlink(missing_ok=True)
+        return script
+    script.parent.mkdir(parents=True, exist_ok=True)
+    script.write_bytes(content)
+    script.chmod(0o755)
+    return script
 
 #: ``databases.json`` of InterPro 110.0 as the EBI archive ships it (verbatim, read 2026-09-24 and
 #: 2026-10-19 in third_party/interproscan-6.0.2.2/data/interpro/110.0/).
@@ -85,6 +126,7 @@ def install_record(
         "images": [
             {"image": image, "digest": INTERPROSCAN_IMAGE_DIGESTS[image]} for image in interproscan_images(applications)
         ],
+        "treegrafter_script": {"sha256": STAND_IN_FIXED_SHA256, "commit": interproscan.TREEGRAFTER_FIX_COMMIT},
     }
 
 
@@ -94,14 +136,17 @@ def fake_interproscan_install(
     data: bool = True,
     engine: str | None = "docker",
     applications: Sequence[str] = DEFAULT_APPLICATIONS,
+    treegrafter: bytes | None = STAND_IN_FIXED_TREEGRAFTER,
 ) -> Path:
-    """An install in the layout ``bootstrap_interproscan`` leaves (data directories are empty)."""
+    """An install in the layout ``bootstrap_interproscan`` leaves (data directories are empty; ``treegrafter`` the
+    content of ``pipeline/bin/treegrafter.py``, by default the stand-in of upstream's fix, card T343)."""
     install = root / f"interproscan-{INTERPROSCAN_VERSION}"
     pipeline = install / "pipeline"
     pipeline.mkdir(parents=True, exist_ok=True)
     (pipeline / ".git").mkdir(exist_ok=True)  # a clone is a checkout: only one with its own .git has a commit
     (pipeline / "main.nf").write_text("workflow {}\n", encoding="utf-8")
     (pipeline / "nextflow.config").write_text(IPR_NEXTFLOW_CONFIG.replace("{version}", version), encoding="utf-8")
+    write_treegrafter(install, treegrafter)
     if data:
         interpro = install / "data" / "interpro" / INTERPRO_DATA_VERSION
         interpro.mkdir(parents=True)

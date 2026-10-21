@@ -27,10 +27,17 @@ from interproscan_testkit import (
     IPR_DATABASES_JSON,
     IPR_NEXTFLOW_CONFIG,
     IPR_VERSIONS,
+    PINNED_TREEGRAFTER,
+    STAND_IN_FIXED_SHA256,
+    STAND_IN_FIXED_TREEGRAFTER,
+    STAND_IN_RELEASE_SHA256,
+    STAND_IN_RELEASE_TREEGRAFTER,
     executable,
     fake_docker,
     fake_interproscan_install,
     install_record,
+    stand_in_treegrafter_pins,
+    write_treegrafter,
 )
 
 from funsuite_bgc_np import cassis, interproscan
@@ -89,6 +96,15 @@ SIGNALP = {
 def _no_licensed_copy(monkeypatch: pytest.MonkeyPatch) -> None:
     """No licensed copy is installed unless a test says so (conftest also hides the checkout's)."""
     monkeypatch.setattr("funsuite_bgc_np.interproscan.licensed_member_settings", lambda: {})
+
+
+@pytest.fixture(autouse=True)
+def _stand_in_treegrafter(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The fake installs hold a stand-in for upstream's fixed TreeGrafter script (card T343): its sha256 is the pin for
+    every unit test of this module (the real pins are ``PINNED_TREEGRAFTER``, checked by their own test). An integration
+    test reads the real install, with the real pins."""
+    if request.node.get_closest_marker("integration") is None:
+        stand_in_treegrafter_pins(monkeypatch)
 
 
 # ------------------------------------------------------------------------------
@@ -590,17 +606,26 @@ def _fake_data_archives() -> dict[tuple[str, str], bytes]:
 
 
 class _FakeEbi:
-    """``urllib.request.urlopen`` over the EBI FTP layout, with the published ``.md5`` files."""
+    """``urllib.request.urlopen`` over the EBI FTP layout, with the published ``.md5`` files, and GitHub's raw file of
+    upstream's fixed TreeGrafter script (``treegrafter``: what it answers, by default the stand-in, card T343)."""
 
-    def __init__(self, archives: dict[tuple[str, str], bytes], versions: str = '["109.0", "110.0"]'):
+    def __init__(
+        self,
+        archives: dict[tuple[str, str], bytes],
+        versions: str = '["109.0", "110.0"]',
+        treegrafter: bytes = STAND_IN_FIXED_TREEGRAFTER,
+    ):
         self.archives = {f"{INTERPROSCAN_DATA_URL}/{d}/{d}-{v}.tar.gz": payload for (d, v), payload in archives.items()}
         self.published = {url: hashlib.md5(p).hexdigest() for url, p in self.archives.items()}
         self.versions = versions
+        self.treegrafter = treegrafter
         self.calls: list[str] = []
 
     def __call__(self, request: urllib.request.Request, timeout: float | None = None) -> io.BytesIO:
         url = request.full_url
         self.calls.append(url)
+        if url == interproscan.TREEGRAFTER_FIX_URL:
+            return io.BytesIO(self.treegrafter)
         if url == f"{INTERPROSCAN_DATA_URL}/versions.json":
             return io.BytesIO(f'{{"interpro": {self.versions}}}'.encode())
         if url.endswith(".md5"):
@@ -629,6 +654,7 @@ class _FakeHost:
             (pipeline / "nextflow.config").write_text(
                 IPR_NEXTFLOW_CONFIG.replace("{version}", INTERPROSCAN_VERSION), encoding="utf-8"
             )
+            write_treegrafter(pipeline.parent, STAND_IN_RELEASE_TREEGRAFTER)  # the release's own script (card T326)
             return subprocess.CompletedProcess(command, 0, "", "")
         if command[:2] == ["git", "-C"]:
             return subprocess.CompletedProcess(command, 0, f"{self.commit}\n", "")
@@ -708,9 +734,11 @@ def test_bootstrap_interproscan_installs_pipeline_data_and_images(
             "git", "clone", "--depth", "1", "--branch", "6.0.3.0",
             "https://github.com/ebi-pf-team/interproscan6.git", str(install / "pipeline"),
         ]
-        # versions.json first, then the InterPro archive, then one archive per database it names
+        # upstream's fixed TreeGrafter script first (card T343), then versions.json, the InterPro archive and one
+        # archive per database it names
         base = INTERPROSCAN_DATA_URL
         assert ebi.calls == [
+            interproscan.TREEGRAFTER_FIX_URL,
             f"{base}/versions.json",
             *(url for a, v in ARCHIVE_ORDER for url in (f"{base}/{a}/{a}-{v}.tar.gz.md5", f"{base}/{a}/{a}-{v}.tar.gz")),
         ]
@@ -743,8 +771,27 @@ def test_bootstrap_interproscan_installs_pipeline_data_and_images(
         assert [i["image"] for i in record["images"]] == interproscan_images()
         assert all(i["digest"] == INTERPROSCAN_IMAGE_DIGESTS[i["image"]] and i["bytes"] == 123456 for i in record["images"])
         assert not (install / LICENSED_CONFIG).exists()
+        script = install / "pipeline" / "bin" / "treegrafter.py"
+        assert script.read_bytes() == STAND_IN_FIXED_TREEGRAFTER and script.stat().st_mode & 0o777 == 0o755
+        assert not list(script.parent.glob(".*.part"))
+        entry = record["treegrafter_script"]
+        assert entry == {
+            "script": "pipeline/bin/treegrafter.py",
+            "source": "upstream's fix, in no release (card T343, board decision 42)",
+            "commit": "3c7942bd927886987d52f1dec06bf46a03521366",
+            "url": "https://raw.githubusercontent.com/ebi-pf-team/interproscan6/3c7942bd927886987d52f1dec06bf46a03521366/"
+            "bin/treegrafter.py",
+            "pull_request": "https://github.com/ebi-pf-team/interproscan6/pull/360",
+            "license": "Apache-2.0",
+            "sha256": STAND_IN_FIXED_SHA256,
+            "bytes": len(STAND_IN_FIXED_TREEGRAFTER),
+            "replaced_sha256": STAND_IN_RELEASE_SHA256,
+            "installed": entry["installed"],
+        }
+        assert entry["installed"]
         assert interproscan_install_problems(install) == []
-        assert "19 members" in capsys.readouterr().out
+        out = capsys.readouterr().out
+        assert "19 members" in out and "Replacing the release's bin/treegrafter.py" in out and "(commit 3c7942b" in out
 
         # idempotent: a complete install is left alone, nothing is fetched, cloned or pulled
         ebi.calls.clear()
@@ -874,7 +921,7 @@ def test_bootstrap_interproscan_refuses_an_unlisted_data_release_and_a_moved_tag
         pytest.raises(RuntimeError, match="not the pinned 110.0"),
     ):
         bootstrap_interproscan()
-    assert ebi.calls == [f"{INTERPROSCAN_DATA_URL}/versions.json"]
+    assert ebi.calls == [interproscan.TREEGRAFTER_FIX_URL, f"{INTERPROSCAN_DATA_URL}/versions.json"]
 
     ebi, host = _FakeEbi(archives), _FakeHost(commit="0" * 40)
     with (
@@ -1400,9 +1447,11 @@ def test_run_interproscan_runs_every_installed_member_once_and_records_it(run_ho
         "tasks": 2, "completed": 2, "realtime_s": 90.0, "peak_rss_bytes": 7000000000
     }
     assert results["tsv_sha256"] == hashlib.sha256((out / "interproscan.tsv").read_bytes()).hexdigest()
-    # what TreeGrafter gave the PANTHER matches (card T326): the fake JSON holds none; the fake install no script
+    # what TreeGrafter gave the PANTHER matches (card T326): the fake JSON holds none; the script the run used is
+    # upstream's fix (card T343: the fake install's stand-in), named by its commit
     assert results["panther"]["ran"] is True and results["panther"]["status"] == "no_match"
-    assert manifest["tool_version"]["treegrafter_script_sha256"] is None
+    assert manifest["tool_version"]["treegrafter_script_sha256"] == STAND_IN_FIXED_SHA256
+    assert manifest["tool_version"]["treegrafter_script_commit"] == interproscan.TREEGRAFTER_FIX_COMMIT
 
     # The same members on the same proteome: reused, whatever the CPU count; other members: run again.
     interproscan.run_interproscan(run_host["genome"], output_dir=run_host["tmp"] / "results", cpus=8)
@@ -1573,32 +1622,158 @@ def test_panther_subfamilies_count_what_treegrafter_gave() -> None:
 
 
 def test_the_treegrafter_defect_is_the_releases_script_and_its_diagnosis() -> None:
-    from funsuite_bgc_np.interproscan import TREEGRAFTER_DEFECT, TREEGRAFTER_DEFECT_SHA256, TREEGRAFTER_SCRIPT
+    from funsuite_bgc_np.interproscan import TREEGRAFTER_DEFECT, TREEGRAFTER_SCRIPT
 
-    assert re.fullmatch(r"[0-9a-f]{64}", TREEGRAFTER_DEFECT_SHA256) and TREEGRAFTER_SCRIPT == "bin/treegrafter.py"
+    assert re.fullmatch(r"[0-9a-f]{64}", PINNED_TREEGRAFTER["TREEGRAFTER_DEFECT_SHA256"]) and TREEGRAFTER_SCRIPT == "bin/treegrafter.py"
+    assert PINNED_TREEGRAFTER["TREEGRAFTER_DEFECT_SHA256"] == "bf30c68aa8782d427a827b73838452f896905136b0dd3f5db61e5bc988dbefe6"
     for words in (INTERPROSCAN_VERSION, "Tree_MSF/<family>.AN.fasta", "summed length", "alignment width", "exit status 0", "#360", "T326"):
         assert words in TREEGRAFTER_DEFECT, words
+    # since card T343 setup installs the fix, which the diagnosis names
+    assert "'funsuite setup --tools interproscan' installs it in place of the release's script (card T343)" in TREEGRAFTER_DEFECT
 
 
-def test_the_health_notes_a_treegrafter_script_that_assigns_no_subfamily(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    from funsuite_bgc_np.interproscan import TREEGRAFTER_DEFECT, treegrafter_defect_note, treegrafter_script_sha256
+def test_upstreams_fixed_treegrafter_script_is_pinned_as_decided() -> None:
+    """Card T343, board decision 42: the file of commit 3c7942b of ebi-pf-team/interproscan6 (pull request #360), by
+    its sha256, its size and its raw URL at that commit; Apache-2.0 like the pipeline. The values were read from GitHub on
+    2026-10-21 (the commit's one file, the pull request's head carrying the same bytes)."""
+    assert interproscan.TREEGRAFTER_FIX_COMMIT == "3c7942bd927886987d52f1dec06bf46a03521366"
+    assert PINNED_TREEGRAFTER["TREEGRAFTER_FIX_SHA256"] == "660ae901220d8430deec3830175960af2743276f88344bc2ccf5ab6a06fb2e1a"
+    assert PINNED_TREEGRAFTER["TREEGRAFTER_FIX_BYTES"] == 4815
+    assert interproscan.TREEGRAFTER_FIX_URL == (
+        "https://raw.githubusercontent.com/ebi-pf-team/interproscan6/3c7942bd927886987d52f1dec06bf46a03521366/bin/treegrafter.py"
+    )
+    assert interproscan.TREEGRAFTER_FIX_PULL_REQUEST == "https://github.com/ebi-pf-team/interproscan6/pull/360"
+    assert interproscan.TREEGRAFTER_FIX_LICENSE == "Apache-2.0"
+    assert interproscan.INTERPROSCAN_REPO_URL.removesuffix(".git") in interproscan.TREEGRAFTER_FIX_PULL_REQUEST
+    # the script a run used is named by its commit: the fix, the release's own, or none for any other
+    assert interproscan.treegrafter_script_commit(STAND_IN_FIXED_SHA256) == interproscan.TREEGRAFTER_FIX_COMMIT
+    assert interproscan.treegrafter_script_commit(STAND_IN_RELEASE_SHA256) == INTERPROSCAN_COMMIT
+    assert interproscan.treegrafter_script_commit("0" * 64) is None and interproscan.treegrafter_script_commit(None) is None
+
+
+def test_the_pre_flight_of_panther_refuses_any_treegrafter_script_but_upstreams_fix(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    from funsuite_bgc_np.interproscan import treegrafter_script_problem, treegrafter_script_sha256
 
     install = fake_interproscan_install(tmp_path)
     monkeypatch.setenv("FUNSUITE_INTERPROSCAN_DIR", str(install))
     monkeypatch.setattr("funsuite_bgc_np.interproscan.nextflow_problem", lambda: None)
     monkeypatch.setattr("funsuite_bgc_np.interproscan.interproscan_container_problems", lambda *_: [])
-    assert treegrafter_script_sha256(install) is None and treegrafter_defect_note(install) is None  # no script
-    assert treegrafter_script_sha256(None) is None
     script = install / "pipeline" / "bin" / "treegrafter.py"
-    script.parent.mkdir(parents=True)
-    script.write_text("#!/usr/bin/env python3\n# a script\n", encoding="utf-8")
-    digest = hashlib.sha256(script.read_bytes()).hexdigest()
-    assert treegrafter_script_sha256(install) == digest and treegrafter_defect_note(install) is None  # another script
-    assert not any(note.startswith("PANTHER:") for note in check_interproscan_health()["notes"])
-    monkeypatch.setattr("funsuite_bgc_np.interproscan.TREEGRAFTER_DEFECT_SHA256", digest)
-    health = check_interproscan_health()
-    assert health["ready"] is True, health["errors"]  # a note, never a failure: the families are still reported
-    assert health["notes"][-1] == f"PANTHER: {TREEGRAFTER_DEFECT}" == treegrafter_defect_note(install)
+    # the fix (the fake install's stand-in): ready, nothing said
+    assert treegrafter_script_sha256(install) == STAND_IN_FIXED_SHA256 and treegrafter_script_problem(install) is None
+    assert check_interproscan()["interproscan_pipeline"] == [] and check_interproscan_health()["ready"] is True
+    assert not any("TreeGrafter" in note for note in check_interproscan_health()["notes"])
+
+    cases = {
+        STAND_IN_RELEASE_TREEGRAFTER: f"is still the release's own (sha256 {STAND_IN_RELEASE_SHA256}), with which "
+        "TreeGrafter assigns no PANTHER subfamily (card T326)",
+        b"# edited by hand\n": f"has sha256 {hashlib.sha256(b'# edited by hand' + bytes([10])).hexdigest()}: it is "
+        "neither upstream's fix nor the release's script, so it was changed by hand",
+        None: "is missing or unreadable",
+    }
+    for content, found in cases.items():
+        write_treegrafter(install, content)
+        problem = treegrafter_script_problem(install)
+        assert problem == (
+            f"PANTHER's TreeGrafter script {script} {found}. FunSuite runs PANTHER only with upstream's fix of it (commit "
+            f"3c7942b of ebi-pf-team/interproscan6, pull request #360, sha256 {STAND_IN_FIXED_SHA256}), which 'funsuite "
+            "setup --tools interproscan' installs in its place (card T343); nothing is downloaded at run time. Run "
+            "'funsuite setup --tools interproscan'."
+        )
+        # a run with PANTHER (the full set, or PANTHER named) is refused, naming the setup step
+        assert check_interproscan()["interproscan_pipeline"] == [problem]
+        assert check_interproscan(applications=["PANTHER"])["interproscan_pipeline"] == [problem]
+        health = check_interproscan_health()
+        assert health["ready"] is False and problem in health["errors"] and health["assets"]["interproscan_pipeline"] is False
+        with pytest.raises(RuntimeError, match=r"TreeGrafter script .* Run 'funsuite setup --tools interproscan'"):
+            interproscan.prepare_interproscan(None)
+        # a run without PANTHER does not need it (SMIPS's five members, for one)
+        assert check_interproscan(applications=["Pfam", "SMART"])["interproscan_pipeline"] == []
+        # setup sees the install as incomplete, so 'funsuite setup --tools interproscan' puts the fix in place
+        assert problem in interproscan_install_problems(install)
+
+
+def test_setup_puts_upstreams_fixed_treegrafter_script_in_an_install_made_before_t343(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """An install complete but for the script (and its record entry), as T255's setup left it: setup downloads that one
+    file and nothing else, keeps every archive and image, and records it. A second setup leaves it alone."""
+    archives = _fake_data_archives()
+    ebi, host = _FakeEbi(archives), _FakeHost()
+    install = tmp_path / "third_party" / f"interproscan-{INTERPROSCAN_VERSION}"
+    with _bootstrap_context(tmp_path, ebi, host, archives), patch(
+        "funsuite_bgc_np.interproscan.detect_container_engine", return_value="docker"
+    ):
+        assert bootstrap_interproscan() == install
+        record = interproscan_install_record(install)
+        # as before card T343: the release's script, no record entry
+        write_treegrafter(install, STAND_IN_RELEASE_TREEGRAFTER)
+        del record["treegrafter_script"]
+        (install / "funsuite_install.json").write_text(json.dumps(record), encoding="utf-8")
+        problems = interproscan_install_problems(install)
+        assert len(problems) == 2 and "is still the release's own" in problems[0] and "does not record upstream's" in problems[1]
+        ebi.calls.clear()
+        host.commands.clear()
+        capsys.readouterr()
+        assert bootstrap_interproscan() == install
+        assert ebi.calls == [interproscan.TREEGRAFTER_FIX_URL, f"{INTERPROSCAN_DATA_URL}/versions.json"]
+        assert not [c for c in host.commands if c[:2] in (["git", "clone"], ["docker", "pull"]) or c[0] == "tar"]
+        assert (install / "pipeline" / "bin" / "treegrafter.py").read_bytes() == STAND_IN_FIXED_TREEGRAFTER
+        after = interproscan_install_record(install)
+        assert after["data_archives"] == record["data_archives"] and after["images"] == record["images"]
+        assert after["treegrafter_script"]["sha256"] == STAND_IN_FIXED_SHA256 and after["treegrafter_script"]["installed"]
+        assert interproscan_install_problems(install) == []
+
+        # a setup that goes through an install whose script is already the fix keeps the file, downloads nothing for
+        # it and keeps the time it was put there
+        kept = after["treegrafter_script"]["installed"]
+        record = {**after, "applications": []}  # any other problem sends setup through the install again
+        (install / "funsuite_install.json").write_text(json.dumps(record), encoding="utf-8")
+        ebi.calls.clear()
+        assert bootstrap_interproscan() == install
+        assert interproscan.TREEGRAFTER_FIX_URL not in ebi.calls
+        assert interproscan_install_record(install)["treegrafter_script"]["installed"] == kept
+        assert "Keeping upstream's fixed TreeGrafter script" in capsys.readouterr().out
+
+
+def test_setup_refuses_a_treegrafter_download_or_a_script_that_is_not_pinned(tmp_path: Path) -> None:
+    archives = _fake_data_archives()
+    # GitHub answers another file: refused, the release's script kept, nothing else downloaded
+    ebi, host = _FakeEbi(archives, treegrafter=STAND_IN_FIXED_TREEGRAFTER + b"# moved\n"), _FakeHost()
+    install = tmp_path / "third_party" / f"interproscan-{INTERPROSCAN_VERSION}"
+    with (
+        _bootstrap_context(tmp_path, ebi, host, archives),
+        patch("funsuite_bgc_np.interproscan.detect_container_engine", return_value="docker"),
+        pytest.raises(RuntimeError, match=r"answered \d+\+ bytes with sha256 [0-9a-f]{64}, not the pinned \d+ bytes"),
+    ):
+        bootstrap_interproscan()
+    script = install / "pipeline" / "bin" / "treegrafter.py"
+    assert script.read_bytes() == STAND_IN_RELEASE_TREEGRAFTER and not list(script.parent.glob(".*.part"))
+    assert ebi.calls == [interproscan.TREEGRAFTER_FIX_URL] and not (install / "data").exists()
+
+    # the same size, other bytes: refused by the sha256
+    same_size = bytes(len(STAND_IN_FIXED_TREEGRAFTER))
+    ebi = _FakeEbi(archives, treegrafter=same_size)
+    with (
+        _bootstrap_context(tmp_path, ebi, host, archives),
+        patch("funsuite_bgc_np.interproscan.detect_container_engine", return_value="docker"),
+        pytest.raises(RuntimeError, match=f"answered {len(same_size)} bytes with sha256 {hashlib.sha256(same_size).hexdigest()}"),
+    ):
+        bootstrap_interproscan()
+    assert script.read_bytes() == STAND_IN_RELEASE_TREEGRAFTER
+
+    # a script changed by hand: nothing is replaced, nothing downloaded
+    write_treegrafter(install, b"# edited by hand\n")
+    ebi = _FakeEbi(archives)
+    with (
+        _bootstrap_context(tmp_path, ebi, host, archives),
+        patch("funsuite_bgc_np.interproscan.detect_container_engine", return_value="docker"),
+        pytest.raises(RuntimeError, match=r"neither the release's TreeGrafter script .* so the clone was changed\. Nothing was replaced"),
+    ):
+        bootstrap_interproscan()
+    assert script.read_bytes() == b"# edited by hand\n" and ebi.calls == []
 
 
 def test_a_run_records_the_panther_subfamilies_and_says_when_treegrafter_placed_none(
@@ -1623,24 +1798,36 @@ def test_a_run_records_the_panther_subfamilies_and_says_when_treegrafter_placed_
         encoding="utf-8",
     )
     _fake_run_nextflow(run_host["tmp"] / "env", json_source=source)
-    script = run_host["install"] / "pipeline" / "bin" / "treegrafter.py"
-    script.parent.mkdir(parents=True)
-    script.write_text("# the release's TreeGrafter script\n", encoding="utf-8")
-    digest = hashlib.sha256(script.read_bytes()).hexdigest()
-    monkeypatch.setattr("funsuite_bgc_np.interproscan.TREEGRAFTER_DEFECT_SHA256", digest)
     apps = interproscan.prepare_interproscan(None)
+    proteins = [SmipsProtein("TAG_1", "MKSA"), SmipsProtein("TAG_2", "MQQQ")]
+
+    def run(out: Path, lines: list[str]) -> dict:
+        return interproscan.run_interproscan_on_proteins(
+            proteins,
+            out,
+            sample="S1",
+            parameters=interproscan.run_parameters(apps, cpus=2),
+            limit=TimeLimit.start("bgc_annotate", None),
+            input_label="2 protein(s)",
+            progress=lines.append,
+        )
+
+    # with upstream's fix (card T343) a run that placed nothing says so, and names no known cause
     lines: list[str] = []
+    record = run(run_host["tmp"] / "fixed", lines)
+    assert record["tool_version"]["treegrafter_script_sha256"] == STAND_IN_FIXED_SHA256
+    assert record["tool_version"]["treegrafter_script_commit"] == interproscan.TREEGRAFTER_FIX_COMMIT
+    panther = record["results"]["panther"]
+    assert (panther["status"], panther["matches"], panther["placed_by_treegrafter"], panther["known_cause"]) == ("none_placed", 1, 0, None)
+    assert [line for line in lines if line.startswith("PANTHER: ")] == [f"PANTHER: {panther['statement']}"]
+
+    # a run made with the release's script (before card T343; the pre-flight refuses it now) names the cause
+    write_treegrafter(run_host["install"], STAND_IN_RELEASE_TREEGRAFTER)
+    lines = []
     out = run_host["tmp"] / "chunk"
-    record = interproscan.run_interproscan_on_proteins(
-        [SmipsProtein("TAG_1", "MKSA"), SmipsProtein("TAG_2", "MQQQ")],
-        out,
-        sample="S1",
-        parameters=interproscan.run_parameters(apps, cpus=2),
-        limit=TimeLimit.start("bgc_annotate", None),
-        input_label="2 protein(s)",
-        progress=lines.append,
-    )
-    assert record["tool_version"]["treegrafter_script_sha256"] == digest
+    record = run(out, lines)
+    assert record["tool_version"]["treegrafter_script_sha256"] == STAND_IN_RELEASE_SHA256
+    assert record["tool_version"]["treegrafter_script_commit"] == INTERPROSCAN_COMMIT
     panther = record["results"]["panther"]
     assert (panther["status"], panther["matches"], panther["placed_by_treegrafter"]) == ("none_placed", 1, 0)
     assert panther["known_cause"] == TREEGRAFTER_DEFECT and record == interproscan.load_interproscan_run(out)
@@ -1661,14 +1848,53 @@ def test_a_run_records_the_panther_subfamilies_and_says_when_treegrafter_placed_
     assert (run_host["tmp"] / "broken" / "interproscan_work").is_dir()
 
 
+def test_a_genome_run_made_with_another_treegrafter_script_is_not_reused(run_host: dict) -> None:
+    """``funsuite interproscan`` reuses a finished run only when PANTHER ran with the install's script (card T343): a run
+    made before setup put upstream's fix in place holds no subfamily, so it runs again; a run without PANTHER is reused."""
+    calls = run_host["nextflow"].parent / "nextflow_calls.txt"
+    results = run_host["tmp"] / "results"
+    out = interproscan.run_interproscan(run_host["genome"], output_dir=results)
+    manifest = interproscan.load_interproscan_run(out)
+    parameters = manifest["parameters"]
+    assert interproscan.is_interproscan_run_complete(out, parameters)
+    # as a run of the release's script recorded it
+    manifest["tool_version"]["treegrafter_script_sha256"] = STAND_IN_RELEASE_SHA256
+    interproscan.interproscan_run_manifest_path(out, "S1").write_text(json.dumps(manifest), encoding="utf-8")
+    assert not interproscan.is_interproscan_run_complete(out, parameters)
+    assert interproscan.is_interproscan_run_complete(out, None)  # SMIPS's reading of it does not depend on PANTHER
+    assert interproscan.is_interproscan_run_complete(out, {**parameters, "applications": []}) is False  # other members
+    interproscan.run_interproscan(run_host["genome"], output_dir=results)
+    assert len(calls.read_text().splitlines()) == 2
+    assert interproscan.load_interproscan_run(out)["tool_version"]["treegrafter_script_sha256"] == STAND_IN_FIXED_SHA256
+    interproscan.run_interproscan(run_host["genome"], output_dir=results)
+    assert len(calls.read_text().splitlines()) == 2  # now reused
+
+    # a run without PANTHER never compares the script
+    pfam = interproscan.run_interproscan(run_host["genome"], output_dir=run_host["tmp"] / "pfam", applications="Pfam")
+    pfam_manifest = interproscan.load_interproscan_run(pfam)
+    pfam_manifest["tool_version"]["treegrafter_script_sha256"] = STAND_IN_RELEASE_SHA256
+    interproscan.interproscan_run_manifest_path(pfam, "S1").write_text(json.dumps(pfam_manifest), encoding="utf-8")
+    assert interproscan.is_interproscan_run_complete(pfam, pfam_manifest["parameters"])
+
+
 @pytest.mark.integration
-def test_the_installed_release_ships_the_treegrafter_script_the_constant_names() -> None:
-    """The constant is the installed 6.0.3.0 release's own script (card T326); skipped without an install."""
+def test_the_install_runs_upstreams_fixed_treegrafter_script() -> None:
+    """The install's TreeGrafter script is upstream's fix that ``funsuite setup`` puts in place (card T343), the file the
+    pinned sha256 names; skipped without an install. An install set up before T343 still has the release's own script:
+    the pre-flight refuses it, and so does this test, naming the setup step."""
     install = interproscan.find_interproscan()
     if install is None:
         pytest.skip("InterProScan is not installed (funsuite setup --tools interproscan)")
     script = Path(install) / "pipeline" / interproscan.TREEGRAFTER_SCRIPT
-    assert interproscan.treegrafter_script_sha256(install) == interproscan.TREEGRAFTER_DEFECT_SHA256, script
-    # the defect itself: the expected length is summed over every line of the alignment that is not a header
+    digest = interproscan.treegrafter_script_sha256(install)
+    assert digest == PINNED_TREEGRAFTER["TREEGRAFTER_FIX_SHA256"], (
+        f"{script} has sha256 {digest}"
+        + (" (the release's own)" if digest == PINNED_TREEGRAFTER["TREEGRAFTER_DEFECT_SHA256"] else "")
+        + ": run 'funsuite setup --tools interproscan'"
+    )
     text = script.read_text(encoding="utf-8")
-    assert 'if line[0] != ">":\n                    length += len(line)' in text
+    # the fix itself: the expected length is the width of the alignment's first sequence, not a sum over every line
+    assert "length = get_alignment_width(fasta_path)" in text and "def get_alignment_width(fasta_path: Path) -> int:" in text
+    assert 'if line[0] != ">":\n                    length += len(line)' not in text
+    assert os.access(script, os.X_OK)  # Nextflow runs it by name from the pipeline's bin/
+    assert interproscan.check_interproscan(applications=["PANTHER"])["interproscan_pipeline"] == []
