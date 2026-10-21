@@ -1,6 +1,6 @@
 # T333 · Annotation runner: re-read the kept raw files when only an annotator's reading changed? (decision card)
 
-**Status:** todo (decided 2026-10-21, decision 42: option B, a reading key beside the cache key, `interproscan_ingest` first)
+**Status:** done (t333-reading-key-remakes-rows-from-kept-raw-files, this commit; option B built: `AnnotatorDescription.reading_parameters` make a reading key kept beside the tool run's cache key, `Annotator.reread` re-makes a chunk's rows from its kept raw files, a cache written before T333 is re-read when its manifest shows the same tool run; only `interproscan_ingest` opts in; verified by 17 new or rewritten unit tests (14 mutants caught), the full unit suite and a live re-read of a copy of T280's NC_007199.1 tree cached by main before T332: no InterProScan task or smips.pl, 7.4 s, evidence table byte-identical to T332's replayed run, 90/94 files identical, the rest cache bookkeeping; unverified: a real InterProScan run, a tree of more than one chunk live)
 
 **Feature:** BGC Annotate (Step 2)
 
@@ -59,4 +59,55 @@ manifest).
 
 ## Outcome
 
-(empty until the card is run)
+Built on `t333-reading-key-remakes-rows-from-kept-raw-files` (off `origin/t332-pirsf-rows-record-their-search-size`
+716d7341, T332's open PR #273, so the two can merge together).
+
+- **Runner** (`bgc_annotate/runner.py`, `annotator.py`): `AnnotatorDescription.reading_parameters` (what decides only
+  the reading) make `reading_key_of` (sha256 of the annotator and those values); `cache_key_of` keeps its formula over
+  the rest, so it is the tool run's key and still keys the chunks and their raw directories. Each chunk file and the
+  manifest record `reading_key` (and the manifest `reading_parameters`) only for an annotator that has one. A cached
+  chunk of the cache key whose reading key differs is re-read (`Annotator.reread(proteins, raw_dir, context)`, new and
+  optional; `annotator.rereads`) from `raw/<annotator>/<chunk>/` and written again; one with no raw files, or of an
+  annotator without `reread`, runs again with a log line saying so; a failed re-read fails the annotator and keeps the
+  chunk, its raw files and (for a pre-T333 cache) its manifest, so the next run reads them again. A chunk some of whose
+  proteins left the scope is re-read for those it still holds and moves to that chunk id. BGC rows are never re-read
+  (another reading runs them again; no annotator with a reading key writes them). `metadata.cache.<annotator>` gains
+  `reading_key`, `chunks_reread`, `proteins_reread` for such an annotator only.
+- **Caches written before T333** (one key): `_AnnotatorRun._legacy_key` reads the annotator's `manifest.json`, checks
+  that its own values give the key it records, and that without the current reading parameters they give the current
+  cache key; then that cache's chunks are re-read and moved (chunk file and raw directory) to the current key's chunk
+  ids. Another tool version, member data or parameter, a manifest whose values do not give its key, or no manifest:
+  the tool runs again as before.
+- **`interproscan_ingest`**: `parameters` keep the tool run (members, GO/pathways, install commit, member data, image
+  digests, licensed modes, SMIPS commit, FunSuite version); `reading_parameters()` hold `ingest_version` (4),
+  the architecture and pathway rules, the fungal Reactome codes and, new, the vocabulary's version (rows carry the
+  vocabulary's evidence class; until now no key held it). `reread` loads the chunk's own record and reads its JSON,
+  `proteins.fasta` (T332's search size) and `smips/` through `_rows_of_run`, the code `annotate` now uses too.
+- **Every other annotator** keeps its cache key (pinned in a test against the T265 formula written out), chunk files
+  and manifest byte for byte; in the live run each of the eleven others was served from the tree's cache.
+- **Tests**: `test_annotation_runner.py::TestAReadingKey` (13 items: a reading change re-reads with no tool and gives a fresh
+  run's table byte for byte; a tool change runs; raw files gone runs and logs; a failed re-read keeps everything; an
+  annotator without `reread` runs; scope shrink; the pre-T333 cache re-read and four ways it is not; a failed pre-T333
+  re-read keeps its manifest; an annotator without a reading key unchanged); `test_annotation_interproscan.py`: the
+  pathway-rule test and T332's search-size test now assert a re-read (no InterProScan, no smips.pl, the table byte for
+  byte a run's), plus a pre-T333 cache of another install and a reading change with its raw files gone (both run
+  InterProScan). 14 mutants of the runner and the annotator, each caught.
+- **Live** (`$SCRATCH/T333`): a copy of `T332/trees/base` (T280's NC_007199.1 tree, every default annotator cached by
+  main b1bac33a, `interproscan_ingest` key `e2490cf...`, which main 9815f9a6 computes too), the branch's code with
+  InterProScan's and `smips.pl`'s runs replaced by functions that raise, in a no-network sandbox: exit 0, 0 tool calls,
+  7.4 s, 0.40 GB; the cache recognised as pre-T333, its one chunk re-read and moved to `54ea648dec38dba9d91a`; every
+  other annotator from its cache. Against T332's replay (`T332/trees/branch`, the rows a run of InterProScan gives
+  T332's reading): 90 of 94 files byte-identical (the evidence table, 8,149 rows with the 252 PIRSF/PIRSR rows
+  carrying `search_proteins` 177, every derived table, the exports, the run of the scope's JSON/TSV/FASTA); the report,
+  the chunk file, the manifest and the run's record differ only by keys, chunk id and cache counters. A second run
+  served the chunk (93/94 identical, the report by date and counters).
+- **Follow-up note (not a card):** other annotators whose rows come from their chunks' kept raw files could opt in
+  the same way, each after checking that its reading needs nothing but those files and its databases: `localization`
+  (DeepLoc 2.1's output, about 6 min a chromosome; its digests of the run of the scope already handle the IPS part),
+  `catalytic_integrity` (the hmmalign alignments; its rule table, which T365 changes, is a reading), `eggnog_mapper`,
+  `dbcan`, `reference_homology`, `merops` and `tcdb` (their tools' tables). `p450` keeps a project-group state across
+  runs and needs design first. The FunSuite version stays in `interproscan_ingest`'s cache key (it runs the tools), so
+  a version bump still runs InterProScan.
+- Not run: a real InterProScan run (none needed: the reading is the code `annotate` uses, tested on the fixture run),
+  a live tree of more than one chunk, the web (nothing of `web/` or the data contract changed), snakemake/snakefmt (no
+  workflow file changed).

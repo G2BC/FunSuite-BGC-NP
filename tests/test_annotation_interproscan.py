@@ -21,6 +21,8 @@ from __future__ import annotations
 import csv
 import json
 import re
+import shutil
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -227,6 +229,26 @@ def _search_sizes(fake: FakeInterProScan, proteins: dict[str, str]) -> dict[str,
     """Per locus tag, the distinct sequences of the InterProScan run it was sent in: the test's own count, from the
     identifiers each run of the stand-in received (``proteins``: locus tag -> translation)."""
     return {tag: len({sequence_key(proteins[sent]) for sent in chunk}) for chunk in fake.chunks for tag in chunk}
+
+
+def _as_before_t333(monkeypatch, ingest_version: str = "3") -> None:
+    """Make ``interproscan_ingest`` describe itself as it did before card T333 (main before card T332: ingest version
+    3): one cache key for the tool run and its reading, the reading's values among the parameters (the vocabulary was
+    in neither), so the runner writes the cache main wrote."""
+    describe = InterProScanIngest.describe
+
+    def one_key(self, context):
+        description = describe(self, context)
+        reading = {name: value for name, value in description.reading_parameters.items() if name != "vocabulary_version"}
+        return replace(
+            description, parameters={**description.parameters, **reading, "ingest_version": ingest_version}, reading_parameters={}
+        )
+
+    monkeypatch.setattr(InterProScanIngest, "describe", one_key)
+
+
+def _raw_files(chunk: Path) -> dict[str, bytes]:
+    return {path.relative_to(chunk).as_posix(): path.read_bytes() for path in sorted(chunk.rglob("*")) if path.is_file()}
 
 
 @pytest.fixture(scope="module")
@@ -547,23 +569,39 @@ class TestThePathwayRule:
         assert "cannot place: KEGG (1), Reactome:? (1), Reactome:XYZ (1); they are left out and counted" in note
         assert "Reactome:HSA" not in note  # the rule at work is no note
 
-    def test_rows_of_another_pathway_rule_are_never_served_from_the_cache(self, tmp_path, monkeypatch):
+    def test_rows_of_another_pathway_rule_are_never_served_and_the_kept_run_is_read_again(self, tmp_path, monkeypatch):
         sample = _tree(tmp_path)
         first = _run(sample)
-        key = first.metadata["cache"][ANNOTATOR]["cache_key"]
+        before = first.metadata["cache"][ANNOTATOR]
         manifest = json.loads((sample / "bgc_annotate" / "cache" / ANNOTATOR / "manifest.json").read_text())
-        assert manifest["parameters"]["pathway_rule"] == interproscan_ingest.PATHWAY_RULE_TEXT
-        assert manifest["parameters"]["fungal_reactome_codes"] == list(FUNGAL_REACTOME_CODES)
-        assert manifest["parameters"]["ingest_version"] == "4"
-        # the same tool run, read by another rule (here: human events kept too): another cache key, the run again
+        reading = manifest["reading_parameters"]
+        assert reading == interproscan_ingest.reading_parameters() and manifest["reading_key"] == before["reading_key"]
+        assert reading["pathway_rule"] == interproscan_ingest.PATHWAY_RULE_TEXT
+        assert reading["fungal_reactome_codes"] == list(FUNGAL_REACTOME_CODES)
+        assert (reading["ingest_version"], reading["vocabulary_version"]) == ("4", vocabulary().version)
+        assert not set(manifest["parameters"]) & set(reading)  # the cache key holds the tool run alone (card T333)
+        (chunk,) = chunk_dirs(sample)
+        raw = _raw_files(chunk)
+        run_files = {name: (_assembled(sample) / name).read_bytes() for name in ("interproscan.json", "interproscan.tsv", "proteins.fasta", RECORD)}
+        # the same tool run, read by another rule (here: human events kept too): the same cache key, another reading
+        # key, so the chunk's kept InterProScan and SMIPS runs are read again and neither tool runs (card T333)
         species = {**REACTOME_SPECIES, "HSA": REACTOME_SPECIES["HSA"]._replace(fungal=True)}
         monkeypatch.setattr(interproscan_ingest, "REACTOME_SPECIES", species)
         monkeypatch.setattr(interproscan_ingest, "FUNGAL_REACTOME_CODES", (*FUNGAL_REACTOME_CODES, "HSA"))
         monkeypatch.setattr(interproscan_ingest, "PATHWAY_RULE_TEXT", interproscan_ingest.PATHWAY_RULE_TEXT + " (and HSA)")
         fake = FakeInterProScan()
         second = _run(sample, fake)
-        assert second.metadata["cache"][ANNOTATOR]["cache_key"] != key and len(fake.chunks) == 1
+        cache = second.metadata["cache"][ANNOTATOR]
+        assert fake.chunks == [] and fake.smips_runs == 0
+        assert cache["cache_key"] == before["cache_key"] and cache["reading_key"] != before["reading_key"]
+        assert (cache["chunks_run"], cache["chunks_reused"], cache["chunks_reread"], cache["proteins_reread"]) == (0, 0, 1, 5)
         assert any(r["qualifiers"]["species_code"] == "HSA" for r in _rows(sample, "AFUA_6G09610", "pathway"))
+        assert chunk_dirs(sample) == [chunk] and _raw_files(chunk) == raw  # read, never rewritten
+        assert {name: (_assembled(sample) / name).read_bytes() for name in run_files} == run_files
+        # the rows a run of InterProScan read by that rule makes, byte for byte
+        fresh = _tree(tmp_path / "fresh")
+        _run(fresh)
+        assert (sample / EVIDENCE).read_bytes() == (fresh / EVIDENCE).read_bytes()
 
 
 # --------------------------------------------------------------------------- the members the run had (T316 open)
@@ -907,6 +945,31 @@ class TestSequencesAndTheCache:
         assert "TMbed" not in fake.applications[0] and tmbed_matches() == 0
         assert _summary(second)["members"]["TMbed"]["status"] == "not_run"
 
+    def test_a_chunk_cached_before_the_reading_key_by_another_install_runs_again(self, tmp_path, monkeypatch):
+        # Card T333: a cache main wrote (one key) is read again only when its tool run is this one; another member's
+        # data is another tool run, so InterProScan runs.
+        sample = _tree(tmp_path)
+        _as_before_t333(monkeypatch)
+        record = _record()
+        record["tool_version"]["member_data"]["Pfam"] = "39.0"
+        _run(sample, FakeInterProScan(record=record))
+        monkeypatch.undo()
+        fake = FakeInterProScan()
+        cache = _run(sample, fake).metadata["cache"][ANNOTATOR]
+        assert len(fake.chunks) == 1 and (cache["chunks_run"], cache["chunks_reread"]) == (1, 0)
+
+    def test_a_reading_change_whose_chunk_lost_its_raw_files_runs_interproscan(self, tmp_path, monkeypatch):
+        sample = _tree(tmp_path)
+        _run(sample)
+        (chunk,) = chunk_dirs(sample)
+        shutil.rmtree(chunk)
+        monkeypatch.setattr(interproscan_ingest, "INGEST_VERSION", "5")
+        fake = FakeInterProScan()
+        report = _run(sample, fake)
+        cache = report.metadata["cache"][ANNOTATOR]
+        assert len(fake.chunks) == 1 and (cache["chunks_run"], cache["chunks_reread"]) == (1, 0)
+        assert _tool_run(report).status == "done"
+
     def test_another_install_changes_the_cache_key(self, tmp_path):
         sample = _tree(tmp_path)
         first = _run(sample).metadata["cache"][ANNOTATOR]["cache_key"]
@@ -990,25 +1053,43 @@ class TestTheSearchSize:
         assert _without_search_size(_table(sample)) == _without_search_size(_table(full_sample))
         assert {r["qualifiers"]["search_proteins"] for r in _sized_rows(full_sample)} == {5}
 
-    def test_a_cached_chunk_without_the_search_size_is_never_served(self, tmp_path, monkeypatch):
-        """A chunk made before card T332 (another reading version, rows without ``search_proteins``) belongs to another
-        cache key: InterProScan runs again and no row is served without its size."""
+    def test_a_chunk_cached_before_the_search_size_is_read_again_and_gains_it(self, tmp_path, monkeypatch, ingested):
+        """A chunk made before cards T332 and T333 (ingest version 3, one cache key for the tool run and its reading,
+        rows without ``search_proteins``: the cache main wrote) is never served. Its tool run is this one, so its kept
+        files are read again (card T333) and every PIRSF and PIRSR row gains its size, read from the chunk's own
+        ``proteins.fasta``; no InterProScan task and no ``smips.pl`` run."""
+        full_sample, _report, _fake = ingested
         sample = _tree(tmp_path)
-        monkeypatch.setattr(interproscan_ingest, "INGEST_VERSION", "3")
+        _as_before_t333(monkeypatch)
         first = _run(sample)
         monkeypatch.undo()
-        for path in (sample / "bgc_annotate" / "cache" / ANNOTATOR / "chunks").glob("*.json"):
+        cache_dir = sample / "bgc_annotate" / "cache" / ANNOTATOR
+        assert "reading_key" not in json.loads((cache_dir / "manifest.json").read_text(encoding="utf-8"))
+        for path in (cache_dir / "chunks").glob("*.json"):  # the rows ingest version 3 made
             chunk = json.loads(path.read_text(encoding="utf-8"))
+            assert "reading_key" not in chunk
             for rows in chunk["rows"].values():
                 for row in rows:
                     row["qualifiers"].pop("search_proteins", None)
             path.write_text(json.dumps(chunk), encoding="utf-8")
+        (old_chunk,) = chunk_dirs(sample)
+        raw = _raw_files(old_chunk)
         fake = FakeInterProScan()
         second = _run(sample, fake)
         cache = second.metadata["cache"][ANNOTATOR]
+        assert fake.chunks == [] and fake.smips_runs == 0
         assert cache["cache_key"] != first.metadata["cache"][ANNOTATOR]["cache_key"]
-        assert (cache["chunks_run"], cache["chunks_reused"], len(fake.chunks)) == (1, 0, 1)
+        assert (cache["chunks_run"], cache["chunks_reused"], cache["chunks_reread"], cache["proteins_reread"]) == (0, 0, 1, 5)
+        assert (sample / EVIDENCE).read_bytes() == (full_sample / EVIDENCE).read_bytes()  # a run's rows, sizes included
         assert len(_sized_rows(sample)) == 3 and {r["qualifiers"]["search_proteins"] for r in _sized_rows(sample)} == {5}
+        (chunk,) = chunk_dirs(sample)
+        assert chunk.name != old_chunk.name and _raw_files(chunk) == raw  # moved under the tool run's chunk id
+        stored = json.loads((cache_dir / "chunks" / f"{chunk.name}.json").read_text(encoding="utf-8"))
+        assert (stored["cache_key"], stored["reading_key"]) == (cache["cache_key"], cache["reading_key"])
+        assert sorted(path.stem for path in (cache_dir / "chunks").glob("*.json")) == [chunk.name]
+        fake = FakeInterProScan()
+        third = _run(sample, fake).metadata["cache"][ANNOTATOR]
+        assert fake.chunks == [] and (third["chunks_reused"], third["chunks_reread"]) == (1, 0)
 
     def test_a_chunk_is_one_interproscan_search(self):
         # InterProScan 6.0.3.0 searches its distinct sequences in batches of params.batchSize (5000; checked against the

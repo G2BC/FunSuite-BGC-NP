@@ -8,8 +8,10 @@ more), through the runner's per-key cache and chunks: each chunk of proteins is 
 deep-learning members included), GO terms and pathways, one FASTA record per locus tag of each sequence key, and then
 one ``smips.pl`` on that run's rows of SMIPS's five members
 (:func:`~funsuite_bgc_np.cassis.run_smips_on_interproscan_run`); InterProScan's and SMIPS's files are kept under
-``bgc_annotate/raw/interproscan_ingest/<chunk>/``. A re-run with nothing changed starts no InterProScan, and a scope
-that gained proteins runs InterProScan on those alone. Its gene rows:
+``bgc_annotate/raw/interproscan_ingest/<chunk>/``. A re-run with nothing changed starts no InterProScan, a scope
+that gained proteins runs InterProScan on those alone, and a change of this module's reading alone
+(:func:`reading_parameters`, the runner's reading key, card T333) re-reads each cached chunk's kept files
+(:meth:`InterProScanIngest.reread`) and runs neither InterProScan nor ``smips.pl``. Its gene rows:
 
 * ``domain``: one row per location of every member's signature match (``feature_id`` the member's accession; the member,
   its release, the InterPro entry, the signature's type, the model coverage, discontinuous fragments, sites and
@@ -142,13 +144,16 @@ RUN_SCOPE = {
     "proteins": "the proteins of the consolidated BGCs (BGC Annotate's scope, decision 41)",
     "annotator": ANNOTATOR,
 }
-#: The version of this module's run and reading: it is in the cache key, so a change runs InterProScan again on every
-#: protein. 2 (T316): InterProScan runs here, on the BGC proteins, and SMIPS on that run. 3 (T325): the ``pathway`` rows
-#: keep MetaCyc and the Reactome events of fungal species only (:data:`PATHWAY_RULE_TEXT`). T326 left it at 3: it changed
-#: no row (the summary's ``panther_subfamilies`` and its note are made by :meth:`InterProScanIngest.finish` from the run
-#: of the scope on every run, cached or not), so no chunk runs InterProScan again for it. 4 (T332): a PIRSF or PIRSR
-#: ``domain`` row records the size of the search that scored it (:data:`SEARCH_SIZE_MEMBERS`), so a chunk made before it,
-#: whose rows lack it, is never served.
+#: The version of this module's reading of a chunk's runs: raise it with any change to the rows made from the same
+#: InterProScan and SMIPS run. It is in the reading key (:func:`reading_parameters`, card T333), not the cache key, so a
+#: change re-reads every cached chunk's kept raw files (:meth:`InterProScanIngest.reread`) and runs no tool; until T333
+#: it was in the one cache key and a change ran InterProScan again on every protein. 2 (T316): InterProScan runs here,
+#: on the BGC proteins, and SMIPS on that run. 3 (T325): the ``pathway`` rows keep MetaCyc and the Reactome events of
+#: fungal species only (:data:`PATHWAY_RULE_TEXT`). T326 left it at 3: it changed no row (the summary's
+#: ``panther_subfamilies`` and its note are made by :meth:`InterProScanIngest.finish` from the run of the scope on every
+#: run, cached or not). 4 (T332): a PIRSF or PIRSR ``domain`` row records the size of the search that scored it
+#: (:data:`SEARCH_SIZE_MEMBERS`), so a chunk made before it, whose rows lack it, is never served: it is re-read, and the
+#: size comes from the chunk's own ``proteins.fasta``.
 INGEST_VERSION = "4"
 #: The members whose E-values scale with the number of sequences one InterProScan run searches (card T332, decision 42),
 #: as :func:`~funsuite_bgc_np.interproscan._application_key` names them: InterProScan 6.0.3.0 runs their ``hmmsearch``
@@ -1375,6 +1380,20 @@ def _pathway_summary(coverage: _Ingest, proteins: Mapping[str, ProteinInput]) ->
 # --------------------------------------------------------------------------- the annotator
 
 
+def reading_parameters() -> dict[str, Any]:
+    """What this annotator's rows depend on besides its chunks' InterProScan and SMIPS runs (the runner's reading key,
+    card T333, decision 42): this module's reading version, the architecture and pathway rules with the fungal species
+    codes (card T325), and the vocabulary that gives each row its evidence class. A change of any of them re-reads the
+    chunks' kept raw files; none decides how a tool runs, which is the cache key's (``describe``'s ``parameters``)."""
+    return {
+        "ingest_version": INGEST_VERSION,
+        "architecture_rule": ARCHITECTURE_RULE_TEXT,
+        "pathway_rule": PATHWAY_RULE_TEXT,
+        "fungal_reactome_codes": list(FUNGAL_REACTOME_CODES),
+        "vocabulary_version": vocabulary().version,
+    }
+
+
 def _smips_commit() -> str:
     """The SMIPS clone's commit, as SMIPS's record names it (``upstream:smips@<7 digits>``; ``unknown`` without one)."""
     from ..cassis import _commit_record, upstream_smips_dir
@@ -1466,6 +1485,7 @@ class InterProScanIngest(Annotator):
             tool_version=version,
             version_source="live",
             databases=databases,
+            # What decides the tool run (the cache key): a change runs InterProScan and SMIPS again on every protein.
             parameters={
                 "applications": applications,
                 "goterms": True,
@@ -1476,18 +1496,42 @@ class InterProScanIngest(Annotator):
                 "images": {image: INTERPROSCAN_IMAGE_DIGESTS.get(image) for image in interproscan_images(applications)},
                 "licensed": {name: settings.get("mode") for name, settings in sorted(licensed.items())},
                 "smips": {"commit": smips_version, "applications": "the five of smips.pl line 305"},
-                "ingest_version": INGEST_VERSION,
-                "architecture_rule": ARCHITECTURE_RULE_TEXT,
-                # What the pathway rows depend on besides the run (card T325): a change runs the annotator again, so
-                # rows chosen by another rule are never served from the cache.
-                "pathway_rule": PATHWAY_RULE_TEXT,
-                "fungal_reactome_codes": list(FUNGAL_REACTOME_CODES),
+                # FunSuite runs the two tools (the command, the run's configuration, SMIPS's input): another release is
+                # another tool run, never a reading of this one.
                 "funsuite_version": FUNSUITE_VERSION,
             },
+            # What decides only how the chunks' kept raw files are read (the reading key, card T333): a change re-reads
+            # every chunk's raw files (reread), InterProScan and SMIPS not run, so rows of another reading are never
+            # served and no tool run is spent on them.
+            reading_parameters=reading_parameters(),
             command=(),
             inputs=(),
             tool_runs=tool_runs,
         )
+
+    def reread(self, proteins: Sequence[ProteinInput], raw_dir: Path, context: AnnotatorContext) -> RowsBySubject:
+        """The rows of ``proteins`` made again from a cached chunk's own InterProScan and SMIPS runs (``raw_dir``: its
+        record, ``interproscan.json``, ``proteins.fasta`` and ``smips/``, read and left as they are), by the same
+        reading as :meth:`annotate` (card T333): the runner calls it when only :func:`reading_parameters` changed, so
+        neither InterProScan nor ``smips.pl`` runs. The search size of a PIRSF or PIRSR row is read from the chunk's own
+        ``proteins.fasta`` (:func:`search_size`), so a chunk made before card T332 gains it."""
+        record = load_interproscan_run(raw_dir)
+        if record is None:
+            raise InterProScanRunUnusable(f"{raw_dir} holds no *{RUN_MANIFEST_SUFFIX}: the chunk's InterProScan run is not there")
+        return self._rows_of_run(proteins, raw_dir, record, context)
+
+    def _rows_of_run(
+        self, proteins: Sequence[ProteinInput], run_dir: Path, record: Mapping[str, Any], context: AnnotatorContext
+    ) -> RowsBySubject:
+        """The rows of ``proteins`` from one chunk's InterProScan run (``run_dir`` and its ``record``) and SMIPS's run on
+        it (``run_dir/smips``): the one reading of :meth:`annotate` and :meth:`reread`."""
+        chunk = {protein.seq_key: protein for protein in proteins}
+        ingest = ingest_run(run_dir, record, chunk, search_proteins=search_size(run_dir))
+        missing = sorted(set(chunk) - ingest.keys_found)
+        if missing:
+            raise missing_proteins_error(missing, chunk, run_dir, context.sample_dir, ingest.results)
+        smips = read_smips(run_dir / SMIPS_DIR, _fasta_keys(run_dir / RUN_PROTEOME), chunk)
+        return {key: [*ingest.rows_by_key.get(key, []), *smips.rows_by_key.get(key, [])] for key in chunk}
 
     def annotate(self, proteins: Sequence[ProteinInput], workdir: Path, context: AnnotatorContext) -> RowsBySubject:
         from ..cassis import SmipsProtein, run_smips_on_interproscan_run
@@ -1519,17 +1563,12 @@ class InterProScanIngest(Annotator):
             progress=lambda message: context.log(f"{ANNOTATOR}: {message}"),
         )
         smips_seconds = time.monotonic() - started
-        chunk = {protein.seq_key: protein for protein in proteins}
-        ingest = ingest_run(workdir, record, chunk, search_proteins=search_size(workdir))
-        missing = sorted(set(chunk) - ingest.keys_found)
-        if missing:
-            raise missing_proteins_error(missing, chunk, workdir, context.sample_dir, ingest.results)
-        smips = read_smips(workdir / SMIPS_DIR, _fasta_keys(workdir / RUN_PROTEOME), chunk)
+        rows = self._rows_of_run(proteins, workdir, record, context)
         with self._lock:
             self._interproscan_seconds += interproscan_seconds
             self._smips_seconds += smips_seconds
             self._chunks_run += 1
-        return {key: [*ingest.rows_by_key.get(key, []), *smips.rows_by_key.get(key, [])] for key in chunk}
+        return rows
 
     def finish(
         self, description: AnnotatorDescription, rows: Mapping[str, Sequence[Mapping[str, Any]]], context: AnnotatorContext

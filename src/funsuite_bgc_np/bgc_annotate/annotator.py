@@ -24,6 +24,12 @@ its housekeeping classes, ``localization``'s and ``catalytic_integrity``'s for i
 optional: the runner hands over (``AnnotatorContext.rows``) the rows of each named annotator that finished in the same
 step run, by sequence key, from its chunks and its cache alike, and the reader says which it was given; an annotator
 the list does not run is absent, never read from an earlier step run's tables.
+
+**A new reading of the same tool run (T333, decision 42).** An annotator whose rows are made from its chunks' kept raw
+files alone may split what its rows depend on into what decides the tool run (``AnnotatorDescription.parameters``,
+in the cache key) and what decides only the reading of its output (``reading_parameters``, the reading key), and
+override :meth:`Annotator.reread`: a change of the reading then re-reads each cached chunk's raw files instead of
+running the tool again (``interproscan_ingest``: InterProScan and SMIPS, about an hour on a chromosome's BGC proteins).
 """
 
 from __future__ import annotations
@@ -142,12 +148,21 @@ class AnnotatorDescription:
     scope change rewrites); not in the cache key either. The runner keeps each protein's digest with its chunk and
     serves a cached protein only while its digest is the current one, so a protein whose digest changed is searched
     again, alone, and the others are served (empty: a protein's rows depend on its sequence and the cache key only).
+
+    ``reading_parameters`` (T333, decision 42): what decides only how the annotator reads its tool's output, never how
+    the tool runs (its module's reading version, a FunSuite rule, a pinned table, the vocabulary), for an annotator that
+    can make its rows again from a chunk's kept raw files (:meth:`Annotator.reread`: ``interproscan_ingest``). They make
+    the **reading key**, apart from the cache key, which ``parameters`` and the rest still make: a cached chunk of the
+    cache key whose reading key is another is re-read from its raw files, the tool not run, and a chunk whose raw files
+    are gone runs again. A value is in one of the two, never both. Empty (every other annotator): there is no reading
+    key, and the cache key alone decides, as before T333.
     """
 
     tool_version: str
     version_source: Literal["live", "pinned"]
     databases: tuple[AnnotationDatabase, ...] = ()
     parameters: Mapping[str, Any] = field(default_factory=dict)
+    reading_parameters: Mapping[str, Any] = field(default_factory=dict)
     command: tuple[str, ...] = ()
     inputs: tuple[str, ...] = ()
     notes: tuple[str, ...] = ()
@@ -236,6 +251,16 @@ class Annotator(ABC):
         ``bgc_annotate/raw/<annotator>/`` when the chunk succeeds (spec §2.1) and removed when it fails. An exception
         fails the chunk: nothing of it is kept, and the next run asks for it again.
         """
+
+    def reread(self, proteins: Sequence[ProteinInput], raw_dir: Path, context: AnnotatorContext) -> RowsBySubject:
+        """The gene rows of ``proteins`` made again, with this run's reading, from the raw files a cached chunk kept
+        (``raw_dir``: ``bgc_annotate/raw/<annotator>/<chunk>/``, the tool's own output for those proteins, read and left
+        as it is), the tool not run (T333, decision 42). The runner calls it for a chunk whose cache key is this run's
+        and whose reading key (``AnnotatorDescription.reading_parameters``) is not, and the rows must be those
+        :meth:`annotate` makes when the tool writes those files. An annotator that does not override it has such a chunk
+        run again, as before T333. An exception fails the annotator's run and keeps the chunk and its raw files, so the
+        next run reads them again."""
+        raise NotImplementedError(f"{self.name} cannot make its rows again from a chunk's raw files")
 
     def annotate_bgcs(self, bgcs: Sequence[BgcInput], workdir: Path, context: AnnotatorContext) -> RowsBySubject:
         """The BGC rows of ``bgcs``, by ``bgc_id`` (spec §3.2), for an annotator with ``bgc_rows``."""
@@ -336,6 +361,12 @@ def resolve_annotators(names: Sequence[str] | None) -> list[Annotator]:
 def run_maker(run: str) -> str | None:
     """The built annotator that makes the run ``run`` (``Annotator.provides_run``), or ``None``."""
     return next((name for name, cls in ANNOTATORS.items() if cls.provides_run == run), None)
+
+
+def rereads(annotator: Annotator) -> bool:
+    """Whether ``annotator`` makes its rows again from a chunk's kept raw files (it overrides :meth:`Annotator.reread`,
+    T333: ``interproscan_ingest``)."""
+    return type(annotator).reread is not Annotator.reread
 
 
 def annotators_for_bgc_mining(bgc_mining_tools: Iterable[str], names: Sequence[str] | None = None) -> list[str]:

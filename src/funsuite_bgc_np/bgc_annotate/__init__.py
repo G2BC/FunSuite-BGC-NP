@@ -23,7 +23,7 @@ from .annotator import (
     register_annotator,
     resolve_annotators,
 )
-from .runner import AnnotationScope, GeneInScope, cache_key_of, load_scope, run_bgc_annotate
+from .runner import AnnotationScope, GeneInScope, cache_key_of, load_scope, reading_key_of, run_bgc_annotate
 
 # The built annotators register themselves on import (``register_annotator``).
 from . import antismash_harvest  # noqa: E402,F401  (T267)
@@ -56,6 +56,7 @@ __all__ = [
     "default_annotator_names",
     "load_scope",
     "proteins_fasta",
+    "reading_key_of",
     "register_annotator",
     "resolve_annotators",
     "run_bgc_annotate",

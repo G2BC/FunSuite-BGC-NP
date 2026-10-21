@@ -9,6 +9,7 @@ ran. The annotators below are stand-ins that exist in these tests only (one runs
 from __future__ import annotations
 
 import ast
+import hashlib
 import json
 import re
 import sys
@@ -35,9 +36,11 @@ from funsuite_bgc_np.bgc_annotate import (
     ToolRunDescription,
     annotator_tools,
     annotators_for_bgc_mining,
+    cache_key_of,
     default_annotator_names,
     load_scope,
     proteins_fasta,
+    reading_key_of,
     resolve_annotators,
     run_bgc_annotate,
 )
@@ -811,6 +814,255 @@ class TestADigestPerProtein:
         [stored] = self._stored(sample)  # the chunks that served nothing are gone, with their raw files
         assert set(stored["digests"]) == {sequence_key(t) for t in ("MAW", "MKLP", "MWWH")}
         assert len(list((sample / step_reports.BGC_ANNOTATE_RAW_DIR / "reference_homology").iterdir())) == 1
+
+
+class StandInReading(StandInSearch):
+    """A stand-in whose rows read its tool's kept output by a rule apart from the tool run (T333, decision 42):
+    ``label``, its reading parameter, is each row's ``feature_label``; :meth:`reread` makes the rows from a chunk's kept
+    ``hits.tsv`` exactly as :meth:`annotate` does, and records the proteins (translations) of each chunk it re-read.
+    ``one_key`` puts the label in the cache key's parameters instead, as every annotator did before T333."""
+
+    label = "first"
+    min_w = 1
+    one_key = False
+    fail_reread = False
+    reread_calls: list[list[str]]
+
+    def describe(self, context):
+        if self.one_key:
+            return AnnotatorDescription(tool_version=self.version, version_source="live", parameters={"min_w": self.min_w, "label": self.label})
+        return AnnotatorDescription(
+            tool_version=self.version, version_source="live", parameters={"min_w": self.min_w}, reading_parameters={"label": self.label}
+        )
+
+    def _read(self, directory: Path, proteins) -> dict[str, list[dict[str, Any]]]:
+        wanted = {protein.seq_key for protein in proteins}
+        rows: dict[str, list[dict[str, Any]]] = {}
+        for line in (directory / "hits.tsv").read_text(encoding="utf-8").splitlines():
+            key, ref, start, end = line.split("\t")
+            if key in wanted:
+                rows.setdefault(key, []).append(
+                    {
+                        "tool": self.tool,
+                        "tool_version": self.version,
+                        "method": upstream_method(self.tool, self.version),
+                        "feature_type": "ref_hit",
+                        "feature_id": ref,
+                        "feature_label": self.label,
+                        "q_start": int(start),
+                        "q_end": int(end),
+                        "evidence_class": "sequence_similarity",
+                        "level_hint": "E4",
+                    }
+                )
+        return rows
+
+    def annotate(self, proteins, workdir, context):
+        super().annotate(proteins, workdir, context)  # the tool runs and writes hits.tsv in the chunk's directory
+        return self._read(workdir, proteins)
+
+    def reread(self, proteins, raw_dir, context):
+        type(self).reread_calls.append(sorted(protein.translation for protein in proteins))
+        if self.fail_reread:
+            raise ValueError("the kept hits.tsv cannot be read")
+        return self._read(raw_dir, proteins)
+
+
+class StandInReadingNoReread(StandInReading):
+    """A stand-in with a reading key that cannot re-read (it does not override :meth:`Annotator.reread`)."""
+
+    reread = Annotator.reread
+
+
+class TestAReadingKey:
+    """T333 (decision 42, option B): an annotator whose rows are made from its kept raw files gives what decides only
+    its reading apart (``reading_parameters``); a change of it re-reads every cached chunk's raw files and runs no tool,
+    a change of the tool run still runs it, a chunk whose raw files are gone runs again, and rows of another reading are
+    never served. Every other annotator's key, chunk files and manifest are as before."""
+
+    TABLE = step_reports.bgc_annotate_evidence_table("reference_homology")
+    CHUNKS = "bgc_annotate/cache/reference_homology/chunks"
+    MANIFEST = "bgc_annotate/cache/reference_homology/manifest.json"
+
+    @staticmethod
+    def _reading(registry: dict, tmp_path: Path, calls: list, base: type = StandInReading, **attributes: Any) -> StandInReading:
+        cls = type("Reading", (base,), {"counter": tmp_path / "runs.txt", "reread_calls": calls, **attributes})
+        registry[cls.name] = cls
+        return cls()
+
+    def _labels(self, sample: Path) -> set[str]:
+        column = GENE_EVIDENCE_COLUMNS.index("feature_label")
+        return {line.split("\t")[column] for line in (sample / self.TABLE).read_text(encoding="utf-8").splitlines()[1:]}
+
+    def _stored(self, sample: Path) -> dict[str, dict[str, Any]]:
+        return {path.stem: json.loads(path.read_text(encoding="utf-8")) for path in sorted((sample / self.CHUNKS).glob("*.json"))}
+
+    @staticmethod
+    def _raw(sample: Path) -> dict[str, bytes]:
+        raw = sample / step_reports.BGC_ANNOTATE_RAW_DIR / "reference_homology"
+        return {path.relative_to(raw).as_posix(): path.read_bytes() for path in sorted(raw.rglob("*")) if path.is_file()}
+
+    def test_a_reading_change_re_reads_the_kept_raw_files_and_runs_no_tool(self, sample: Path, tmp_path: Path, registry):
+        calls: list[list[str]] = []
+        first = _run(sample, [self._reading(registry, tmp_path, calls)])
+        assert _runs(tmp_path) == 3 and calls == [] and self._labels(sample) == {"first"}
+        raw = self._raw(sample)
+        second = _run(sample, [self._reading(registry, tmp_path, calls, label="second")])
+        assert _runs(tmp_path) == 3  # no tool ran: the three chunks were re-read from their raw files
+        assert sorted(calls) == [["MAW"], ["MKLP"], ["MWWH"]]
+        assert self._labels(sample) == {"second"}  # no row of the first reading is served
+        before, after = first.metadata["cache"]["reference_homology"], second.metadata["cache"]["reference_homology"]
+        assert after["cache_key"] == before["cache_key"] and after["reading_key"] != before["reading_key"]
+        assert {name: after[name] for name in ("chunks_run", "chunks_reused", "chunks_reread", "proteins_reread", "proteins_searched_now", "proteins_from_cache")} == {
+            "chunks_run": 0, "chunks_reused": 0, "chunks_reread": 3, "proteins_reread": 3, "proteins_searched_now": 0, "proteins_from_cache": 3
+        }
+        assert self._raw(sample) == raw  # the raw files stay as the tool wrote them, under the same chunk ids
+        stored = self._stored(sample)
+        assert len(stored) == 3 and {chunk["reading_key"] for chunk in stored.values()} == {after["reading_key"]}
+        manifest = json.loads((sample / self.MANIFEST).read_text(encoding="utf-8"))
+        assert (manifest["parameters"], manifest["reading_parameters"], manifest["reading_key"]) == ({"min_w": 1}, {"label": "second"}, after["reading_key"])
+        assert manifest["cache_key"] == after["cache_key"]
+        # the rows a run of the tool with the second reading makes, byte for byte
+        fresh = _write_tree(tmp_path / "fresh")
+        _run(fresh, [self._reading(registry, tmp_path / "fresh", [], label="second")])
+        assert (sample / self.TABLE).read_bytes() == (fresh / self.TABLE).read_bytes()
+        # a re-run with nothing changed serves the re-read chunks: nothing runs, nothing is read again
+        third = _run(sample, [self._reading(registry, tmp_path, calls, label="second")])
+        assert _runs(tmp_path) == 3 and len(calls) == 3
+        cache = third.metadata["cache"]["reference_homology"]
+        assert (cache["chunks_reused"], cache["chunks_reread"], cache["chunks_run"]) == (3, 0, 0)
+
+    def test_a_change_of_the_tool_run_still_runs_the_tool(self, sample: Path, tmp_path: Path, registry):
+        calls: list[list[str]] = []
+        _run(sample, [self._reading(registry, tmp_path, calls)])
+        report = _run(sample, [self._reading(registry, tmp_path, calls, version="1.1", label="second")])
+        assert _runs(tmp_path) == 6 and calls == []  # the tool's version is the cache key's: every protein again
+        cache = report.metadata["cache"]["reference_homology"]
+        assert (cache["chunks_run"], cache["chunks_reread"]) == (3, 0) and self._labels(sample) == {"second"}
+
+    def test_a_chunk_whose_raw_files_are_gone_runs_again_and_the_log_says_so(self, sample: Path, tmp_path: Path, registry):
+        calls: list[list[str]] = []
+        _run(sample, [self._reading(registry, tmp_path, calls)])
+        raw = sample / step_reports.BGC_ANNOTATE_RAW_DIR / "reference_homology"
+        gone = sorted(raw.iterdir())[0]
+        for path in gone.iterdir():
+            path.unlink()
+        gone.rmdir()
+        lines: list[str] = []
+        scope = load_scope(sample / step_reports.BGC_MINING_REPORT)
+        report = run_bgc_annotate(
+            scope, sample / step_reports.BGC_ANNOTATE_REPORT, [self._reading(registry, tmp_path, calls, label="second")], cpus=1, log=lines.append
+        )
+        assert _runs(tmp_path) == 4 and len(calls) == 2  # one chunk ran, the two others were re-read
+        cache = report.metadata["cache"]["reference_homology"]
+        assert (cache["chunks_run"], cache["chunks_reread"], cache["proteins_searched_now"]) == (1, 2, 1)
+        assert any("1 cached chunk(s) were read by another reading and their raw files are gone: their 1 protein(s) are searched again" in line for line in lines)
+        assert self._labels(sample) == {"second"}
+
+    def test_a_re_read_that_fails_keeps_the_chunk_and_runs_no_tool(self, sample: Path, tmp_path: Path, registry):
+        calls: list[list[str]] = []
+        _run(sample, [self._reading(registry, tmp_path, calls)])
+        stored, raw = self._stored(sample), self._raw(sample)
+        report = _run(sample, [self._reading(registry, tmp_path, calls, label="second", fail_reread=True)])
+        (run,) = _searched(report)
+        assert run.status == "failed" and "could not be re-read from its raw files" in run.reason
+        assert "the next run reads them again" in run.reason and "the kept hits.tsv cannot be read" in run.reason
+        assert _runs(tmp_path) == 3 and not (sample / self.TABLE).exists()  # the tool did not run instead
+        assert self._stored(sample) == stored and self._raw(sample) == raw  # nothing of the cache was lost
+        fixed = _run(sample, [self._reading(registry, tmp_path, calls, label="second")])
+        assert _searched(fixed)[0].status == "done" and _runs(tmp_path) == 3 and self._labels(sample) == {"second"}
+
+    def test_an_annotator_that_cannot_re_read_runs_again_as_before(self, sample: Path, tmp_path: Path, registry):
+        calls: list[list[str]] = []
+        _run(sample, [self._reading(registry, tmp_path, calls, base=StandInReadingNoReread)])
+        lines: list[str] = []
+        scope = load_scope(sample / step_reports.BGC_MINING_REPORT)
+        annotator = self._reading(registry, tmp_path, calls, base=StandInReadingNoReread, label="second")
+        run_bgc_annotate(scope, sample / step_reports.BGC_ANNOTATE_REPORT, [annotator], cpus=2, log=lines.append)
+        assert _runs(tmp_path) == 6 and calls == [] and self._labels(sample) == {"second"}
+        assert any("cannot re-read raw files: their 3 protein(s) are searched again" in line for line in lines)
+
+    def test_a_chunk_whose_proteins_left_the_scope_is_re_read_for_those_it_still_holds(self, tmp_path: Path, registry):
+        calls: list[list[str]] = []
+        sample = _write_tree(tmp_path)
+        _run(sample, [self._reading(registry, tmp_path, calls, chunk_size=3)])
+        [(old_id, _chunk)] = self._stored(sample).items()
+        _write_tree(tmp_path, bgcs={BGC_1: ["TST_0001", "TST_0002", "TST_0003"]})  # MWWH (TST_0005) leaves the scope
+        report = _run(sample, [self._reading(registry, tmp_path, calls, chunk_size=3, label="second")])
+        assert _runs(tmp_path) == 1 and calls == [["MAW", "MKLP"]]
+        [(new_id, chunk)] = self._stored(sample).items()
+        assert new_id != old_id and sorted(chunk["subjects"]) == sorted(sequence_key(t) for t in ("MAW", "MKLP"))
+        raw = sample / step_reports.BGC_ANNOTATE_RAW_DIR / "reference_homology"
+        assert [path.name for path in raw.iterdir()] == [new_id]  # the raw files moved to the chunk's new id
+        assert report.metadata["cache"]["reference_homology"]["proteins_reread"] == 2 and self._labels(sample) == {"second"}
+
+    def test_a_cache_stored_before_the_reading_key_is_re_read_when_its_tool_run_is_this_one(self, sample: Path, tmp_path: Path, registry):
+        calls: list[list[str]] = []
+        first = _run(sample, [self._reading(registry, tmp_path, calls, one_key=True)])  # one key, as before T333
+        old_ids = set(self._stored(sample))
+        assert not any("reading_key" in chunk for chunk in self._stored(sample).values())
+        assert "reading_key" not in json.loads((sample / self.MANIFEST).read_text(encoding="utf-8"))
+        report = _run(sample, [self._reading(registry, tmp_path, calls, label="second")])
+        assert _runs(tmp_path) == 3 and len(calls) == 3  # the tool run is this one: re-read, never run again
+        cache = report.metadata["cache"]["reference_homology"]
+        assert cache["cache_key"] != first.metadata["cache"]["reference_homology"]["cache_key"] and cache["chunks_reread"] == 3
+        stored = self._stored(sample)
+        assert not set(stored) & old_ids and all(chunk["cache_key"] == cache["cache_key"] for chunk in stored.values())
+        raw = sample / step_reports.BGC_ANNOTATE_RAW_DIR / "reference_homology"
+        assert sorted(path.name for path in raw.iterdir()) == sorted(stored)  # moved under the ids of this cache key
+        assert self._labels(sample) == {"second"}
+        assert json.loads((sample / self.MANIFEST).read_text(encoding="utf-8"))["reading_key"] == cache["reading_key"]
+        _run(sample, [self._reading(registry, tmp_path, calls, label="second")])
+        assert _runs(tmp_path) == 3 and len(calls) == 3  # served from now on
+
+    def test_a_cache_stored_before_the_reading_key_that_fails_its_re_read_keeps_its_manifest(self, sample: Path, tmp_path: Path, registry):
+        calls: list[list[str]] = []
+        _run(sample, [self._reading(registry, tmp_path, calls, one_key=True)])
+        manifest, stored, raw = (sample / self.MANIFEST).read_bytes(), self._stored(sample), self._raw(sample)
+        report = _run(sample, [self._reading(registry, tmp_path, calls, label="second", fail_reread=True)])
+        assert _searched(report)[0].status == "failed" and _runs(tmp_path) == 3
+        # the manifest is what shows the next run that this cache's tool run is its own: it stays, with the chunks
+        assert (sample / self.MANIFEST).read_bytes() == manifest and self._stored(sample) == stored and self._raw(sample) == raw
+        fixed = _run(sample, [self._reading(registry, tmp_path, calls, label="second")])
+        assert _searched(fixed)[0].status == "done" and _runs(tmp_path) == 3 and self._labels(sample) == {"second"}
+
+    @pytest.mark.parametrize(
+        "change",
+        [
+            pytest.param("version", id="another tool version"),
+            pytest.param("parameter", id="another tool parameter"),
+            pytest.param("manifest", id="a manifest that does not give its key"),
+            pytest.param("no manifest", id="no manifest"),
+        ],
+    )
+    def test_a_cache_stored_before_the_reading_key_of_another_tool_run_runs_again(self, sample: Path, tmp_path: Path, registry, change: str):
+        calls: list[list[str]] = []
+        one_key = {"version": "0.9"} if change == "version" else {"min_w": 2} if change == "parameter" else {}
+        _run(sample, [self._reading(registry, tmp_path, calls, one_key=True, **one_key)])
+        manifest_path = sample / self.MANIFEST
+        if change == "manifest":
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            manifest["parameters"]["label"] = "another"  # the recorded key is no longer the key of its values
+            manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+        elif change == "no manifest":
+            manifest_path.unlink()
+        assert len(self._raw(sample)) == 6  # every chunk kept its raw files: what decides is the tool run alone
+        _run(sample, [self._reading(registry, tmp_path, calls, label="second")])
+        assert _runs(tmp_path) == 6 and calls == [] and self._labels(sample) == {"second"}
+
+    def test_an_annotator_without_a_reading_key_keeps_its_key_and_files(self, sample: Path, tmp_path: Path, registry):
+        search = _search(registry, tmp_path)
+        report = _run(sample, [search])
+        cache = report.metadata["cache"]["reference_homology"]
+        assert set(cache) == {"cache_key", "chunks_run", "chunks_reused", "proteins_searched_now", "proteins_from_cache"}
+        payload = {"annotator": "reference_homology", "tool": "standin", "tool_version": "1.0", "databases": [], "parameters": {"min_w": 1}}
+        text = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+        assert cache["cache_key"] == hashlib.sha256(text.encode("utf-8")).hexdigest()  # the formula of T265, unchanged
+        description = search.describe(None)
+        assert cache_key_of(search, description) == cache["cache_key"] and reading_key_of(search, description) is None
+        assert all(set(chunk) == {"cache_key", "chunk_id", "subjects", "rows"} for chunk in self._stored(sample).values())
+        manifest = json.loads((sample / self.MANIFEST).read_text(encoding="utf-8"))
+        assert set(manifest) == {"annotator", "tool", "cache_key", "tool_version", "version_source", "databases", "parameters", "chunks", "bgc_chunk"}
 
 
 class StandInMaker(Annotator):
