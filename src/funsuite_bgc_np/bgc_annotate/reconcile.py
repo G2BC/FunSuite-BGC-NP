@@ -339,6 +339,28 @@ def parse_resources(
     _require(policies["policies"]["P1"].get("p450_class") in ids, "P1 names the P450 class")
     for key in ("hydrolase_class", "partner_class"):
         _require(policies["policies"]["P9"].get(key) in ids, f"P9 {key} names a class")
+    # P10 (decision 42, T354): two disjoint lists of miners (a core call's feature id is <miner>:<label>, so a miner name
+    # holds no colon), and the labels of a rule-based miner that are ML votes.
+    p10 = policies["policies"]["P10"]
+
+    def names(value: Any, colon: bool = False) -> bool:
+        return (
+            isinstance(value, list)
+            and all(isinstance(name, str) and name.strip() == name and bool(name) and (colon or ":" not in name) for name in value)
+            and len(set(value)) == len(value)
+        )
+
+    for key in ("rule_based_miners", "ml_miners"):
+        _require(names(p10.get(key)), f"P10 {key} lists miner names, each once ({p10.get(key)!r})")
+    both = sorted(set(p10["rule_based_miners"]) & set(p10["ml_miners"]))
+    _require(not both, f"P10: a miner is rule-based or ML, not both ({', '.join(both)})")
+    ml_labels = p10.get("ml_labels", {})
+    _require(isinstance(ml_labels, Mapping), f"P10 ml_labels is a table (rule-based miner -> labels), not {ml_labels!r}")
+    for miner, labels in ml_labels.items():
+        _require(
+            miner in p10["rule_based_miners"] and bool(labels) and names(labels, colon=True),
+            f"P10 ml_labels {miner!r}: {labels!r} (a miner of rule_based_miners, then the labels of its calls that are ML votes)",
+        )
 
     _require(isinstance(kos_document, Mapping) and isinstance(kos_document.get("kos"), list), f"{KO_FILE}: kos is a list")
     kos = frozenset(str(ko) for ko in kos_document["kos"])
@@ -510,6 +532,18 @@ def informs_level(row: Row, level: str, res: Resources) -> bool:
     if row.feature_id in set((never.get("feature_ids") or {}).get(row.feature_type) or ()):
         return False
     return _rank(level) <= _rank("E4")
+
+
+def core_call_kind(feature_id: str, p10: Mapping[str, Any]) -> str | None:
+    """How P10 counts a ``miner_core_call`` row, read from its feature id ``<miner>:<label>``: ``"rule_based"`` (a call
+    of ``rule_based_miners``), ``"ml"`` (a vote of ``ml_miners``, or a label ``ml_labels`` names for a rule-based miner:
+    decision 42, card T354, FunBGCeX's ``RiPP PP``) or ``None`` (a miner P10 does not list: no vote, no flag)."""
+    miner, _, label = feature_id.partition(":")
+    if miner in p10["ml_miners"]:
+        return "ml"
+    if miner in p10["rule_based_miners"]:
+        return "ml" if label in ((p10.get("ml_labels") or {}).get(miner) or ()) else "rule_based"
+    return None
 
 
 # --------------------------------------------------------------------------- one protein
@@ -903,8 +937,8 @@ def call_protein(
         )
     p10 = res.policy("P10")
     core_rows = [row for row in rows if row.feature_type == p10["feature_type"]]
-    rule_core = [row for row in core_rows if row.feature_id.split(":", 1)[0] in set(p10["rule_based_miners"])]
-    ml_core = [row for row in core_rows if row.feature_id.split(":", 1)[0] in set(p10["ml_miners"])]
+    rule_core = [row for row in core_rows if core_call_kind(row.feature_id, p10) == "rule_based"]
+    ml_core = [row for row in core_rows if core_call_kind(row.feature_id, p10) == "ml"]
     corefinder = [row for row in rows if row.feature_type == p10["corefinder_feature_type"]]
     corefinder_core = [row for row in corefinder if row.feature_id == p10["corefinder_core_label"]]
     corefinder_other = [row for row in corefinder if row.feature_id != p10["corefinder_core_label"]]
