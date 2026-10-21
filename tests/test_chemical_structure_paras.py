@@ -53,6 +53,7 @@ from funsuite_bgc_np.chemical_structure import (
     RAICHU_NRPS_UNKNOWN,
     SUBSTRATE_SOURCE_DOMAIN_CALL,
     SUBSTRATE_SOURCE_FIRST_DRAWABLE,
+    AntiSmashHarvester,
     ParasRunner,
     RaichuRunner,
     ChemicalStructurePredictor,
@@ -403,7 +404,17 @@ class TestTheVocabulary:
 # ---------------------------------------------------------------------------------------------
 
 
-def nrps_bgc(translation: str = PROTEIN_A) -> ConsolidatedBGC:
+#: The Step 1 antiSMASH harvest of gene GA: its two A domains, each with the gene's parent CDS translation (``protein``), the
+#: one place PARAS's protein is read from (T356: the consolidated gene carries no translation).
+GA_HARVEST = {
+    "GA": [
+        {"domain_id": f"GA_A{n}", "locus_tag": "GA", "domain_type": "A", "sequence": dom, "protein": PROTEIN_A}
+        for n, dom in ((1, DOM1), (2, DOM2))
+    ]
+}
+
+
+def nrps_bgc() -> ConsolidatedBGC:
     return ConsolidatedBGC(
         consolidated_id="BGC_001_scaffold_1",
         scaffold="scaffold_1",
@@ -411,7 +422,7 @@ def nrps_bgc(translation: str = PROTEIN_A) -> ConsolidatedBGC:
         consensus_tier="High",
         max_start=1000,
         max_end=40000,
-        genes=[GeneFeature(locus_tag="GA", start=1000, end=5000, strand=1, is_core=True, annotations={"translation": translation})],
+        genes=[GeneFeature(locus_tag="GA", start=1000, end=5000, strand=1, is_core=True)],
         mobilome=MobilomeContext(),
     )
 
@@ -433,13 +444,13 @@ def uncalled_line(monkeypatch: pytest.MonkeyPatch) -> list[str]:
 
 class TestTheRecord:
     def test_a_domain_only_paras_calls_passes_gate_g5(self, uncalled_line: list[str]) -> None:
-        without = ChemicalStructurePredictor().predict_bgc(nrps_bgc(), skip_bgc_map=True, defer_bgc_map=True)
+        without = ChemicalStructurePredictor().predict_bgc(nrps_bgc(), antismash_data=GA_HARVEST, skip_bgc_map=True, defer_bgc_map=True)
         assert without.structure_route == REVIEW
         assert routing.A_DOMAIN_UNCALLED in [r.code for r in without.route_reasons]
 
         paras, _ = runner()
         predictor = ChemicalStructurePredictor(paras=paras)
-        record = predictor.predict_bgc(nrps_bgc(), skip_bgc_map=True, defer_bgc_map=True)
+        record = predictor.predict_bgc(nrps_bgc(), antismash_data=GA_HARVEST, skip_bgc_map=True, defer_bgc_map=True)
         assert record.structure_route == A_ASSEMBLE
         assert [(d.tool, d.predicted_substrate) for d in record.a_domains] == [("PARAS", "proline"), ("PARAS", "tryptophan")]
         assert uncalled_line == ["proline", "tryptophan"]  # RAIChU was given PARAS's calls (the first drawable, rank 1)
@@ -448,7 +459,7 @@ class TestTheRecord:
     def test_the_paras_warning_reaches_the_record_and_the_report_once(self, uncalled_line: list[str]) -> None:
         paras, _ = runner({"GA": ROWS["GA"][:1]})
         predictor = ChemicalStructurePredictor(paras=paras)
-        record = predictor.predict_bgc(nrps_bgc(), skip_bgc_map=True, defer_bgc_map=True)
+        record = predictor.predict_bgc(nrps_bgc(), antismash_data=GA_HARVEST, skip_bgc_map=True, defer_bgc_map=True)
         assert record.structure_route == REVIEW  # nobody called the domains: G5 fails, as without PARAS
         assert [w["stage"] for w in record.metadata["chemical_structure_warnings"]] == ["paras"]
         assert [w["stage"] for w in predictor.chemical_structure_warnings] == ["paras"]
@@ -460,7 +471,10 @@ class TestTheRecord:
         path.write_text(report.model_dump_json(), encoding="utf-8")
         return path
 
-    def test_process_sample_asks_paras_once_and_records_what_answered(self, tmp_path: Path, uncalled_line: list[str]) -> None:
+    def test_process_sample_asks_paras_once_and_records_what_answered(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, uncalled_line: list[str]
+    ) -> None:
+        monkeypatch.setattr(AntiSmashHarvester, "harvest_domains", staticmethod(lambda *_args, **_kwargs: GA_HARVEST))
         paras, driver = runner()
         out = tmp_path / "chemical_structure" / "chemical_structure.json"
         report = ChemicalStructurePredictor(paras=paras).process_sample(self._sample(tmp_path), out, skip_bgc_map=True)
