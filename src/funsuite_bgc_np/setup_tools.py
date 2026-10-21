@@ -320,6 +320,11 @@ SETUP_STEPS: tuple[SetupStep, ...] = (
     # gold set's leakage proteins and their >= 95 % neighbours) with the DIAMOND of funsuite-mibig-blast
     # (FUNSUITE_MIBIG_BLAST_ENV, its helper), in third_party/refhits (FUNSUITE_REFHITS_DIR).
     SetupStep("refhits", helpers=("mibig_blast",)),
+    # BGC Annotate's eggNOG-mapper annotator (T271, decision 33): eggNOG-mapper 3.0.0-beta6 in its helper environment
+    # funsuite-eggnog (FUNSUITE_EGGNOG_ENV), and the eggNOG 7 data (about 46 GB) its own download_eggnog_data.py fetches
+    # into third_party/eggnog (FUNSUITE_EGGNOG_DIR), each file checked against its pinned size and sha256. The bgc_annotate
+    # rule runs in the root environment and reaches it through the variable.
+    SetupStep("eggnog", helpers=("eggnog",)),
     # BGC Annotate's catalytic-integrity annotator (T277): the Pfam models its cited residue rules are written on
     # (resources/catalytic_rules.yaml), copied byte for byte from the installed InterProScan's Pfam release
     # (data/pfam/<release>/pfam_a.hmm; nothing is downloaded) and checked against the pinned sha256 of each model, into
@@ -379,6 +384,7 @@ KNOWN_TOOLS: frozenset[str] = frozenset(
         "tf_known_regulators",
         "catalytic_integrity",
         "refhits",
+        "eggnog",
     }
 )
 
@@ -1201,6 +1207,14 @@ def check_tool_health(
 
         return check_refhits_health()
 
+    elif name == "eggnog":
+        # eggNOG-mapper 3.0.0-beta6 of BGC Annotate's eggnog_mapper annotator (T271): its helper env (the package and
+        # DIAMOND 2.1.24, their versions probed there) and the eggNOG 7 data (the manifest's pins, every file at its pinned
+        # size; the sha256 are checked by setup); nothing is downloaded.
+        from .eggnog import check_eggnog_health
+
+        return check_eggnog_health()
+
     elif name == "tf_known_regulators":
         # The known regulators of the transcription-factor annotator (T276): DIAMOND (funsuite-mibig-blast) and the database
         # built from the package's pinned list (its manifest, the pinned sequence keys); nothing runs.
@@ -1579,6 +1593,11 @@ def bootstrap_tool(
         from .refhits_db import bootstrap_refhits
 
         bootstrap_refhits(reporter=reporter)
+        return True
+    elif name == "eggnog":
+        from .eggnog import bootstrap_eggnog
+
+        bootstrap_eggnog(reporter=reporter)
         return True
     elif name == "catalytic_integrity":
         from .catalytic_rules import bootstrap_catalytic_integrity

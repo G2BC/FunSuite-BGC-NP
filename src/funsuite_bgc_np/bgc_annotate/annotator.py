@@ -7,7 +7,7 @@ runner (:mod:`funsuite_bgc_np.bgc_annotate.runner`) does the rest for every anno
 translations, one run per distinct sequence key and cache key, the chunks, the cache, the evidence tables and the
 tool-run record. The built annotators register themselves when :mod:`funsuite_bgc_np.bgc_annotate` is imported:
 ``antismash_harvest`` (T267), ``interproscan_ingest`` (T268, T316), ``context_ingest`` (T269), ``reference_homology``
-(T270), ``localization`` (T275),
+(T270), ``eggnog_mapper`` (T271), ``localization`` (T275),
 ``transcription_factors`` (T276) and ``catalytic_integrity`` (T277). A run with none writes a report that says no annotator ran (status
 ``no_annotator_run``), never placeholder evidence.
 

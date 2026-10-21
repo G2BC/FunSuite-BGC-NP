@@ -1,0 +1,751 @@
+"""BGC Annotate: orthology, KEGG, COG, GO and EC with eggNOG-mapper v3 and eggNOG 7 (T271, decision 33;
+``docs/bgc_annotate.md`` §3, §4.1, §5, §8, §9 and §18).
+
+``funsuite setup --tools eggnog`` (:mod:`funsuite_bgc_np.eggnog`) creates the helper env ``funsuite-eggnog`` (eggNOG-mapper
+3.0.0-beta6 from its hash-checked source archive, DIAMOND 2.1.24) and runs upstream's own ``download_eggnog_data.py``, then
+checks every file of the eggNOG 7 data against its pinned size and sha256; the annotator ``eggnog_mapper``
+(:mod:`funsuite_bgc_np.bgc_annotate.eggnog`) runs ``emapper.py`` on every protein of the consolidated BGCs and writes one row
+per orthologous group, KEGG ortholog, COG category, GO term, EC number and KEGG pathway eggNOG-mapper transfers.
+
+These tests read real data (``tests/fixtures/annotation/eggnog_mapper/``, README there): eggNOG-mapper 3.0.0-beta6's own
+output files for a few BGC proteins of A. fumigatus Af293 chromosome 6 (NC_007199.1) against the installed eggNOG 7 data,
+trimmed to those proteins, and the GO terms they name from the release's ``go-basic.obo``. The unit tier runs no
+eggNOG-mapper: the run is a stand-in that writes the fixture's real files (``FixtureRun``); the integration tests at the
+end run the real one.
+"""
+
+from __future__ import annotations
+
+import csv
+import hashlib
+import json
+import os
+import re
+import shutil
+import sqlite3
+import sys
+from pathlib import Path
+from typing import Any
+
+import pytest
+import yaml
+from Bio import SeqIO
+from Bio.Seq import Seq
+from Bio.SeqFeature import FeatureLocation, SeqFeature
+from Bio.SeqRecord import SeqRecord
+
+from funsuite_bgc_np import eggnog as eg
+from funsuite_bgc_np import step_reports
+from funsuite_bgc_np.annotation_contract import sequence_key
+from funsuite_bgc_np.bgc_annotate import (
+    ANNOTATORS,
+    annotator_tools,
+    annotators_for_bgc_mining,
+    default_annotator_names,
+    load_scope,
+    run_bgc_annotate,
+)
+from funsuite_bgc_np.bgc_annotate import eggnog as annotator
+from funsuite_bgc_np.bgc_annotate.eggnog import ANNOTATOR, EggnogMapper, run_eggnog
+from funsuite_bgc_np.consolidation.models import BgcAnnotateReport
+from funsuite_bgc_np.defaults import FIXED_SECTIONS, TOOL_DEFAULTS, TOOL_TIMEOUTS_MIN
+from funsuite_bgc_np.reporting import TimeLimit
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+FIXTURE = REPO_ROOT / "tests" / "fixtures" / "annotation" / "eggnog_mapper"
+SAMPLE = "NC_007199.1"
+LIMIT = TimeLimit.fixed("test", 600, "test")
+#: The consolidated BGCs of the test tree (README.md says what each protein shows).
+BGCS: dict[str, list[str]] = json.loads((FIXTURE / "bgcs.json").read_text(encoding="utf-8")) if (FIXTURE / "bgcs.json").is_file() else {}
+
+
+def _proteins() -> dict[str, str]:
+    return {r.id: str(r.seq) for r in SeqIO.parse(str(FIXTURE / "proteins.fasta"), "fasta")}
+
+
+def _key(tag: str) -> str:
+    return sequence_key(_proteins()[tag])
+
+
+def _tree(root: Path) -> Path:
+    """A BGC Mining report and GenBank of :data:`BGCS` (synthetic coordinates; the annotator reads the proteins)."""
+    sample = root / SAMPLE
+    (sample / "consolidated").mkdir(parents=True, exist_ok=True)
+    proteins = _proteins()
+    tags = sorted({tag for members in BGCS.values() for tag in members})
+    where: dict[str, tuple[int, int]] = {}
+    features = []
+    for number, tag in enumerate(tags):
+        start = 100 * number
+        where[tag] = (start + 1, start + 30)
+        features.append(
+            SeqFeature(FeatureLocation(start, start + 30, strand=1), type="CDS", qualifiers={"locus_tag": [tag], "translation": [proteins[tag]]})
+        )
+    record = SeqRecord(Seq("N" * (100 * len(tags) + 50)), id=SAMPLE, name=SAMPLE, description="test", features=features)
+    record.annotations["molecule_type"] = "DNA"
+    SeqIO.write([record], str(sample / step_reports.BGC_MINING_GENBANK), "genbank")
+    report = {
+        "sample_id": SAMPLE,
+        "created_at": "2026-10-20T00:00:00Z",
+        "bgcs": [
+            {
+                "consolidated_id": bgc_id,
+                "scaffold": SAMPLE,
+                "consensus_class": "NRPS",
+                "consensus_tier": "Low",
+                "max_start": min(where[tag][0] for tag in members),
+                "max_end": max(where[tag][1] for tag in members),
+                "genes": [{"locus_tag": tag, "start": where[tag][0], "end": where[tag][1], "strand": 1} for tag in members],
+                "tool_predictions": [{"tool_name": "FunBGCeX", "original_id": "BGC1", "raw_class": "NRPS", "start": 1, "end": 2}],
+                "mobilome": {},
+            }
+            for bgc_id, members in BGCS.items()
+        ],
+        "metadata": {"tool_runs": {}},
+    }
+    (sample / step_reports.BGC_MINING_REPORT).write_text(json.dumps(report), encoding="utf-8")
+    return sample
+
+
+def _fixture_lines(name: str, keys: set[str]) -> str:
+    """The fixture's file ``emapper.<name>`` cut to the rows of ``keys`` (comment and header lines kept)."""
+    lines = (FIXTURE / f"{eg.OUTPUT_PREFIX}{name}").read_text(encoding="utf-8").splitlines(keepends=True)
+    return "".join(line for line in lines if line.startswith("#") or line.split("\t", 1)[0] in keys)
+
+
+class FixtureRun:
+    """A stand-in for eggNOG-mapper: it writes the fixture's real output files, cut to the queries asked, into the
+    chunk's directory as the real run does, reads them back with the real readers and counts its calls."""
+
+    calls: list[int] = []
+
+    def __call__(self, proteins, workdir: Path, cpus: int, limit, root: Path | None = None) -> eg.EmapperRun:
+        keys = {name for name, _ in proteins}
+        workdir.mkdir(parents=True, exist_ok=True)
+        for suffix in (eg.ANNOTATIONS_SUFFIX, eg.SEED_ORTHOLOGS_SUFFIX, eg.DROPPED_SUFFIX):
+            (workdir / f"{eg.OUTPUT_PREFIX}{suffix}").write_text(_fixture_lines(suffix, keys), encoding="utf-8")
+        type(self).calls.append(len(keys))
+        return eg.EmapperRun(
+            annotations=eg.read_annotations(workdir / f"{eg.OUTPUT_PREFIX}{eg.ANNOTATIONS_SUFFIX}"),
+            seeds=eg.read_seed_orthologs(workdir / f"{eg.OUTPUT_PREFIX}{eg.SEED_ORTHOLOGS_SUFFIX}"),
+            dropped=eg.read_dropped(workdir / f"{eg.OUTPUT_PREFIX}{eg.DROPPED_SUFFIX}"),
+            command=eg.display_command(cpus),
+        )
+
+
+@pytest.fixture
+def fixture_run(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> type[FixtureRun]:
+    """The annotator and ``funsuite eggnog`` with the stand-in run, the fixture's GO terms as the data directory's and
+    the versions the real env and data state."""
+    FixtureRun.calls = []
+    bin_dir = tmp_path / "env" / "bin"
+    bin_dir.mkdir(parents=True)
+    monkeypatch.setattr(eg, "run_emapper", FixtureRun())
+    monkeypatch.setattr(eg, "env_problem", lambda: None)
+    monkeypatch.setattr(eg, "eggnog_env_bin", lambda: bin_dir)
+    monkeypatch.setattr(eg, "eggnog_root", lambda: FIXTURE)
+    monkeypatch.setattr(eg, "asset_problems", lambda root=None: [])
+    monkeypatch.setattr(eg, "emapper_version", lambda python, bin_dir, limit: (eg.EMAPPER_VERSION, eg.EGGNOG_DB_VERSION))
+    monkeypatch.setattr(eg, "database_version", lambda root: "7.0.0")
+    monkeypatch.setattr(eg, "diamond_version", lambda bin_dir, limit: eg.DIAMOND_VERSION)
+    return FixtureRun
+
+
+def _run(sample: Path, cpus: int = 2) -> BgcAnnotateReport:
+    scope = load_scope(sample / step_reports.BGC_MINING_REPORT)
+    return run_bgc_annotate(scope, sample / step_reports.BGC_ANNOTATE_REPORT, [EggnogMapper()], cpus=cpus)
+
+
+def _table(sample: Path) -> list[dict[str, Any]]:
+    with open(sample / step_reports.bgc_annotate_evidence_table(ANNOTATOR), encoding="utf-8", newline="") as handle:
+        return [{**row, "qualifiers": json.loads(row["qualifiers"])} for row in csv.DictReader(handle, delimiter="\t")]
+
+
+def _rows(sample: Path, locus_tag: str, feature_type: str | None = None) -> list[dict[str, Any]]:
+    return [r for r in _table(sample) if r["locus_tag"] == locus_tag and feature_type in (None, r["feature_type"])]
+
+
+@pytest.fixture
+def annotated(tmp_path: Path, fixture_run) -> tuple[Path, BgcAnnotateReport]:
+    sample = _tree(tmp_path)
+    return sample, _run(sample)
+
+
+# --------------------------------------------------------------------------------------------------------------------
+# The pins
+
+
+class TestThePins:
+    def test_the_release_is_the_newest_tag_pinned_in_the_env_and_its_post_deploy_script(self):
+        assert (eg.EMAPPER_VERSION, eg.EMAPPER_DISTRIBUTION_VERSION, eg.EMAPPER_TAG) == ("3.0.0-beta6", "3.0.0b6", "v3.0.0-beta6")
+        assert eg.EMAPPER_COMMIT == "b3757a6d226047527a729546e58ff530d76a5d7d"
+        assert (eg.EGGNOG_DB_VERSION, eg.DATA_RELEASE) == ("7.0.0", "3.0")
+        assert eg.DATA_URL == "https://data.cgmlab.org/eggnog-mapper/emapper-3.0/data"
+        script = (REPO_ROOT / "workflow" / "envs" / "eggnog.post-deploy.sh").read_text(encoding="utf-8")
+        assert f"eggnog-mapper @ {eg.EMAPPER_SOURCE_URL}" in script
+        assert f"--hash=sha256:{eg.EMAPPER_SOURCE_SHA256}" in script
+        assert "--no-deps --no-build-isolation --require-hashes" in script and "pip check" in script
+        env = yaml.safe_load((REPO_ROOT / eg.EGGNOG_ENV_FILE).read_text(encoding="utf-8"))
+        assert env["name"] == eg.EGGNOG_ENV_NAME
+        deps = [d for d in env["dependencies"] if isinstance(d, str)]
+        assert f"diamond={eg.DIAMOND_VERSION}" in deps and "python=3.12.15" in deps
+        assert not any(isinstance(d, dict) for d in env["dependencies"])  # no pip section: no funsuite package, no Cython
+        assert not any(d.split("=")[0] in ("cython", "mmseqs2", "hmmer", "prodigal") for d in deps)
+
+    def test_every_data_file_of_the_default_download_is_pinned_by_size_and_sha256(self):
+        assert sorted(eg.DATA_FILES) == sorted(
+            [
+                "eggnog.db",
+                "eggnog.db.taxids.bin",
+                "eggnog.db.fieldpresence.bin",
+                "go-basic.obo",
+                "eggnog.taxa.db",
+                "eggnog.taxa.db.traverse.pkl",
+                "eggnog_proteins.dmnd",
+            ]
+        )
+        for name, (size, digest) in eg.DATA_FILES.items():
+            assert size > 0 and re.fullmatch(r"[0-9a-f]{64}", digest), name
+        assert sum(size for size, _ in eg.DATA_FILES.values()) > 45e9  # "about 46 GB"
+
+    def test_the_options_are_upstreams_defaults_and_diamonds_own_resources(self):
+        assert "eggnog_mapper" in FIXED_SECTIONS
+        assert TOOL_DEFAULTS["eggnog_mapper"] == {
+            "mode": "diamond",
+            "itype": "proteins",
+            "tax_scope": "auto",
+            "target_orthologs": "all",
+            "donor_pool": "closest",
+            "evalue": 0.001,
+            "annot_evalue": 0.001,
+            "dmnd_sensmode": "sensitive",
+            "dmnd_iterate": "yes",
+            "dmnd_algo": "auto",
+            "dmnd_block_size": 2.0,
+            "dmnd_index_chunks": 4,
+        }
+        assert eg.option_arguments() == [
+            "-m", "diamond", "--itype", "proteins", "--tax_scope", "auto", "--target_orthologs", "all",
+            "--donor_pool", "closest", "--evalue", "0.001", "--annot_evalue", "0.001", "--dmnd_sensmode", "sensitive",
+            "--dmnd_iterate", "yes", "--dmnd_algo", "auto", "--dmnd_block_size", "2", "--dmnd_index_chunks", "4",
+            "--report_dropped",
+        ]
+        command = eg.emapper_command("py", "emapper.py", "q.faa", "out", "tmp", "data", 0)
+        assert command[:4] == ["py", "emapper.py", "-i", "q.faa"]
+        assert command[command.index("--data_dir") + 1] == "data" and command[command.index("--output_dir") + 1] == "out"
+        assert command[command.index("--temp_dir") + 1] == "tmp"
+        assert command[command.index("--cpu") + 1] == "1" and command[-1] == "--override"
+        assert command[command.index("-o") + 1] == eg.OUTPUT_PREFIX
+        assert eg.display_command(4)[eg.display_command(4).index("--data_dir") + 1] == "<eggnog>"
+        assert TOOL_TIMEOUTS_MIN["eggnog"] == 1440
+
+    def test_a_run_never_inherits_upstreams_own_data_variables(self, tmp_path):
+        base = {"PATH": "/usr/bin", "EGGNOG_DATA_DIR": "/elsewhere", "EGGNOG_DATA_ROOT": "/x", "EGGNOG_SELFTEST_URL": "u", "PYTHONPATH": "/p"}
+        env = eg.run_environment(tmp_path / "bin", base)
+        assert env["PATH"].split(os.pathsep)[0] == str(tmp_path / "bin")
+        assert not set(eg.UPSTREAM_DATA_VARIABLES) & set(env) and "PYTHONPATH" not in env
+
+
+# --------------------------------------------------------------------------------------------------------------------
+# Setup and the pre-flight
+
+
+def _fake_data(root: Path) -> dict[str, tuple[int, str]]:
+    """Seven small files in ``root`` and the pins that name them (stand-ins for the 46 GB of eggNOG 7)."""
+    root.mkdir(parents=True, exist_ok=True)
+    pins = {}
+    for name in eg.DATA_FILES:
+        data = f"{name} of eggNOG 7\n".encode()
+        (root / name).write_bytes(data)
+        pins[name] = (len(data), hashlib.sha256(data).hexdigest())
+    return pins
+
+
+def _cog_bytes(name: str) -> bytes:
+    return f"{name} of NCBI COG 2024\n".encode()
+
+
+@pytest.fixture
+def fake_cog(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """NCBI's two COG tables as small stand-in files, pinned by their size, sha256 and md5; ``urlopen`` answers them
+    and lists the URLs asked."""
+    import io
+
+    pins = {}
+    for name in eg.COG_FILES:
+        data = _cog_bytes(name)
+        pins[name] = (f"https://ncbi.example/{name}", len(data), hashlib.sha256(data).hexdigest(), hashlib.md5(data).hexdigest())
+    monkeypatch.setattr(eg, "COG_FILES", pins)
+    asked: list[str] = []
+
+    def urlopen(request, timeout):
+        asked.append(request.full_url)
+        return io.BytesIO(_cog_bytes(request.full_url.rsplit("/", 1)[1]))
+
+    monkeypatch.setattr(eg.urllib.request, "urlopen", urlopen)
+    return asked
+
+
+def _install_cog(root: Path) -> None:
+    (root / eg.NCBI_COG_DIR).mkdir(parents=True, exist_ok=True)
+    for name in eg.COG_FILES:
+        (root / eg.NCBI_COG_DIR / name).write_bytes(_cog_bytes(name))
+
+
+@pytest.fixture
+def fake_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """A helper env whose bin/ holds the four programs (empty scripts but ``diamond``, which answers its version)."""
+    bin_dir = tmp_path / "funsuite-eggnog" / "bin"
+    bin_dir.mkdir(parents=True)
+    for name in ("python", "emapper.py", "download_eggnog_data.py"):
+        (bin_dir / name).write_text("#!/bin/sh\n", encoding="utf-8")
+        (bin_dir / name).chmod(0o755)
+    (bin_dir / "diamond").write_text(f"#!/bin/sh\necho 'diamond version {eg.DIAMOND_VERSION}'\n", encoding="utf-8")
+    (bin_dir / "diamond").chmod(0o755)
+    monkeypatch.setenv(eg.EGGNOG_ENV_VAR, str(bin_dir.parent))
+    monkeypatch.setattr(eg, "module_status", lambda python, modules: {dist: True for dist in modules.values()})
+    monkeypatch.setattr(eg, "distribution_version", lambda python, dist: eg.EMAPPER_DISTRIBUTION_VERSION)
+    return bin_dir
+
+
+def _sqlite_with_version(path: Path, version: str) -> None:
+    connection = sqlite3.connect(path)
+    connection.execute("CREATE TABLE version (version TEXT)")
+    connection.execute("INSERT INTO version VALUES (?)", (version,))
+    connection.commit()
+    connection.close()
+
+
+class TestSetup:
+    def test_without_the_env_or_the_data_the_preflight_names_setup(self, tmp_path, monkeypatch):
+        monkeypatch.setenv("FUNSUITE_EGGNOG_DIR", str(tmp_path / "eggnog"))
+        health = eg.check_eggnog_health()
+        assert health["ready"] is False and health["assets"] == {"eggnog_data": False}
+        text = " ".join(health["errors"])
+        assert "funsuite_eggnog_manifest.json missing" in text and "funsuite setup --tools eggnog" in text
+        assert "FUNSUITE_EGGNOG_DIR names this directory" in text  # a wrong override is named, never worked around
+        assert "eggNOG-mapper helper environment not configured" in text and "FUNSUITE_EGGNOG_ENV" in text
+
+    def test_setup_runs_upstreams_downloader_checks_every_file_and_writes_the_manifest(self, tmp_path, monkeypatch, fake_env, fake_cog):
+        root = tmp_path / "eggnog"
+        monkeypatch.setenv("FUNSUITE_EGGNOG_DIR", str(root))
+        staged = tmp_path / "server"
+        pins = _fake_data(staged)
+        monkeypatch.setattr(eg, "DATA_FILES", pins)
+        root.mkdir()
+        (root / "eggnog.db").write_bytes(b"cut short")  # an interrupted download: deleted before the downloader runs
+        calls: list[list[str]] = []
+
+        def downloader(command, *, what, env, check):
+            calls.append(list(command))
+            assert env["PATH"].split(os.pathsep)[0] == str(fake_env) and "EGGNOG_DATA_DIR" not in env
+            for name in pins:  # upstream's downloader skips a file that exists
+                if not (root / name).exists():
+                    shutil.copy(staged / name, root / name)
+            return type("Done", (), {"returncode": 0})()
+
+        monkeypatch.setattr(eg, "run_installation", downloader)
+        monkeypatch.setattr(eg, "database_version", lambda root: "7.0.0")
+        assert eg.bootstrap_eggnog() == root
+        assert calls == [[str(fake_env / "python"), str(fake_env / "download_eggnog_data.py"), "-y", "--data_dir", str(root)]]
+        manifest = json.loads((root / eg.MANIFEST_FILE).read_text(encoding="utf-8"))
+        assert manifest["files"] == {name: {"size": size, "sha256": digest} for name, (size, digest) in pins.items()}
+        # NCBI's COG tables, beside the data, each checked against NCBI's md5 and the pinned sha256
+        assert fake_cog == [eg.COG_FILES[name][0] for name in eg.COG_FILES]
+        assert manifest["ncbi_cog"] == {name: dict(zip(("url", "size", "sha256", "md5"), pin, strict=True)) for name, pin in eg.COG_FILES.items()}
+        assert all((root / eg.NCBI_COG_DIR / name).read_bytes() == _cog_bytes(name) for name in eg.COG_FILES)
+        assert (manifest["eggnog_mapper"], manifest["data_release"], manifest["database_release"]) == ("3.0.0-beta6", "3.0", "7.0.0")
+        health = eg.check_eggnog_health()
+        assert health["ready"] is True, health["errors"]
+        assert health["versions"] == {"eggNOG-mapper": "3.0.0-beta6", "DIAMOND": eg.DIAMOND_VERSION}
+        # complete: a second setup downloads nothing
+        assert eg.bootstrap_eggnog() == root and len(calls) == 1 and len(fake_cog) == 2
+
+    def test_a_file_that_is_not_the_pinned_one_is_deleted_and_setup_fails(self, tmp_path, monkeypatch, fake_env, fake_cog):
+        root = tmp_path / "eggnog"
+        monkeypatch.setenv("FUNSUITE_EGGNOG_DIR", str(root))
+        pins = _fake_data(tmp_path / "server")
+        name = "go-basic.obo"
+        pins[name] = (pins[name][0], "0" * 64)  # the server's file changed since the pin
+        monkeypatch.setattr(eg, "DATA_FILES", pins)
+
+        def downloader(command, *, what, env, check):
+            _fake_data(root)
+            return type("Done", (), {"returncode": 0})()
+
+        monkeypatch.setattr(eg, "run_installation", downloader)
+        with pytest.raises(eg.EggnogError, match="go-basic.obo has sha256 .* not the pinned 0000"):
+            eg.bootstrap_eggnog()
+        assert not (root / name).exists() and not (root / eg.MANIFEST_FILE).exists()
+
+    def test_an_ncbi_table_that_is_not_the_pinned_one_installs_nothing(self, tmp_path, monkeypatch, fake_cog):
+        name = eg.COG_DEFINITIONS
+        url, size, digest, md5 = eg.COG_FILES[name]
+        monkeypatch.setitem(eg.COG_FILES, name, (url, size, digest, "0" * 32))  # NCBI's md5 says another file
+        with pytest.raises(eg.EggnogError, match="nothing was installed"):
+            eg.fetch_cog_files(tmp_path)
+        assert not (tmp_path / eg.NCBI_COG_DIR / name).exists()
+        assert [p.name for p in (tmp_path / eg.NCBI_COG_DIR).iterdir()] == []
+
+    def test_a_failed_download_or_a_missing_env_installs_nothing(self, tmp_path, monkeypatch, fake_env):
+        monkeypatch.setenv("FUNSUITE_EGGNOG_DIR", str(tmp_path / "eggnog"))
+        monkeypatch.setattr(eg, "run_installation", lambda command, **kwargs: type("Failed", (), {"returncode": 1})())
+        with pytest.raises(eg.EggnogError, match="download_eggnog_data.py failed"):
+            eg.bootstrap_eggnog()
+        monkeypatch.delenv(eg.EGGNOG_ENV_VAR)
+        with pytest.raises(eg.EggnogError, match="environment is not configured"):
+            eg.bootstrap_eggnog()
+
+    def test_the_preflight_refuses_another_release_or_a_file_of_another_size(self, tmp_path, monkeypatch, fake_env, fake_cog):
+        root = tmp_path / "eggnog"
+        monkeypatch.setenv("FUNSUITE_EGGNOG_DIR", str(root))
+        pins = _fake_data(root)
+        _install_cog(root)
+        monkeypatch.setattr(eg, "DATA_FILES", pins)
+        manifest = {**eg.pinned_manifest(), "database_release": "7.0.0"}
+        (root / eg.MANIFEST_FILE).write_text(json.dumps(manifest), encoding="utf-8")
+        assert eg.asset_problems(root) == []
+        (root / eg.MANIFEST_FILE).write_text(json.dumps({**manifest, "data_release": "3.1"}), encoding="utf-8")
+        assert "another data release" in eg.asset_problems(root)[0]
+        (root / eg.MANIFEST_FILE).write_text(json.dumps(manifest), encoding="utf-8")
+        (root / "eggnog.taxa.db").write_bytes(b"x")
+        assert "eggnog.taxa.db has 1 bytes" in eg.asset_problems(root)[0]
+        (root / "eggnog.taxa.db").unlink()
+        assert "eggnog.taxa.db is missing" in eg.asset_problems(root)[0]
+        _fake_data(root)
+        (root / eg.NCBI_COG_DIR / eg.COG_FUNCTIONS).unlink()
+        assert "ncbi_cog/cog-24.fun.tab is missing" in eg.asset_problems(root)[0]
+
+    def test_the_preflight_refuses_another_eggnog_mapper_or_diamond(self, tmp_path, monkeypatch, fake_env):
+        monkeypatch.setenv("FUNSUITE_EGGNOG_DIR", str(tmp_path / "eggnog"))
+        monkeypatch.setattr(eg, "distribution_version", lambda python, dist: "2.1.15")
+        (fake_env / "diamond").write_text("#!/bin/sh\necho 'diamond version 2.2.8'\n", encoding="utf-8")
+        text = " ".join(eg.check_eggnog_health()["errors"])
+        assert "eggnog-mapper 2.1.15" in text and "3.0.0b6 (v3.0.0-beta6) is pinned (decision 33)" in text
+        assert "DIAMOND 2.2.8" in text and "2.1.24" in text
+        (fake_env / "emapper.py").unlink()
+        assert "'emapper.py' not found" in " ".join(eg.check_eggnog_health()["errors"])
+
+    def test_the_release_is_read_from_the_annotation_databases_own_version_table(self, tmp_path):
+        _sqlite_with_version(tmp_path / "eggnog.db", "7.0.0")
+        before = (tmp_path / "eggnog.db").read_bytes()
+        assert eg.database_version(tmp_path) == "7.0.0"
+        assert (tmp_path / "eggnog.db").read_bytes() == before  # read only
+        with pytest.raises(eg.EggnogError, match="cannot be read"):
+            eg.database_version(tmp_path / "missing")
+
+    def test_the_setup_step_and_the_wiring(self):
+        from funsuite_bgc_np.setup_envs import TOOL_ENVS
+        from funsuite_bgc_np.setup_tools import KNOWN_TOOLS, SETUP_STEP_BY_TOOL
+
+        assert "eggnog" in KNOWN_TOOLS and SETUP_STEP_BY_TOOL["eggnog"].helpers == ("eggnog",)
+        assert TOOL_ENVS["eggnog"].variable == eg.EGGNOG_ENV_VAR and TOOL_ENVS["eggnog"].carries_funsuite is False
+        assert ANNOTATORS[ANNOTATOR] is EggnogMapper and ANNOTATOR in default_annotator_names()
+        assert EggnogMapper.reads_bgc_mining_tools == () and EggnogMapper.reads_runs == () and EggnogMapper.provides_run is None
+        assert ANNOTATOR in annotators_for_bgc_mining(["funbgcex"]) and "eggnog" in annotator_tools(None)
+        assert EggnogMapper.chunk_size == 2000 and EggnogMapper.cpus_per_chunk is None
+        for config in ("config/config.yaml", ".tests/integration/config/config.yaml"):
+            assert '    - "eggnog_mapper"' in (REPO_ROOT / config).read_text(encoding="utf-8")
+
+
+def test_go_terms_are_read_with_their_alternative_ids(tmp_path):
+    obo = tmp_path / "go.obo"
+    obo.write_text(
+        "format-version: 1.2\n\n[Term]\nid: GO:0000001\nname: first\nnamespace: biological_process\nalt_id: GO:0000002\n\n"
+        "[Term]\nid: GO:0000003\nname: third\nnamespace: molecular_function\n\n[Typedef]\nid: part_of\nname: part of\n",
+        encoding="utf-8",
+    )
+    assert eg.read_go_terms(obo, ["GO:0000002", "GO:0000003", "GO:9999999", "part_of"]) == {
+        "GO:0000002": {"id": "GO:0000001", "name": "first", "namespace": "biological_process"},
+        "GO:0000003": {"id": "GO:0000003", "name": "third", "namespace": "molecular_function"},
+    }
+    assert eg.read_go_terms(tmp_path / "none.obo", ["GO:0000001"]) == {}
+
+
+# --------------------------------------------------------------------------------------------------------------------
+# eggNOG-mapper's tables and the rows
+
+
+GLIZ, GLIP, GLIG, GLIA, NRPS9, NO_SEED, DROPPED = (
+    "AFUA_6G09630",
+    "AFUA_6G09660",
+    "AFUA_6G09690",
+    "AFUA_6G09710",
+    "AFUA_6G09610",
+    "AFUA_6G00380",
+    "AFUA_6G09530",
+)
+
+
+class TestTheTables:
+    def test_the_annotations_are_read_with_their_confidence_from_the_files_own_legend(self):
+        found = eg.read_annotations(FIXTURE / f"{eg.OUTPUT_PREFIX}{eg.ANNOTATIONS_SUFFIX}")
+        assert len(found) == 8 and _key(NO_SEED) not in found and _key(DROPPED) not in found
+        glig = found[_key(GLIG)]
+        assert glig.values["Preferred_name"] == "gliG" and glig.values["COG_category"] == "COG0625"
+        assert glig.items("EC") == ["ec:2.5.1.18"] and glig.items("KEGG_ko") == ["K22119"]
+        assert glig.confidence == {
+            "Preferred_name": "high", "GOs": "high", "EC": "low", "KEGG_ko": "high", "KEGG_Pathway": "low", "BRITE": "high", "PFAMs": "high"
+        }
+        assert glig.items("eggNOG_OGs") == ["GST_C@2759|OF-15", "GST_C@131567|CY-10!", "GST_N_2@131567|R-5"]
+
+    def test_a_table_of_another_layout_is_refused(self, tmp_path):
+        text = (FIXTURE / f"{eg.OUTPUT_PREFIX}{eg.ANNOTATIONS_SUFFIX}").read_text(encoding="utf-8")
+        bad = tmp_path / "a.tsv"
+        bad.write_text(text.replace("\tCOG_category\t", "\tCOG_cat\t"), encoding="utf-8")
+        with pytest.raises(eg.EggnogError, match="is not eggNOG-mapper 3.0.0-beta6's"):
+            eg.read_annotations(bad)
+        lines = text.splitlines(keepends=True)
+        row = next(line for line in lines if not line.startswith("#"))
+        bad.write_text("".join(lines) + row, encoding="utf-8")
+        with pytest.raises(eg.EggnogError, match="has two rows"):
+            eg.read_annotations(bad)
+        bad.write_text("".join(lines).replace(row, row.replace("\t", "\t\t", 1)), encoding="utf-8")
+        with pytest.raises(eg.EggnogError, match="23 columns where 22 are expected"):
+            eg.read_annotations(bad)
+
+    def test_the_seeds_and_the_dropped_queries(self):
+        seeds = eg.read_seed_orthologs(FIXTURE / f"{eg.OUTPUT_PREFIX}{eg.SEED_ORTHOLOGS_SUFFIX}")
+        assert len(seeds) == 9 and _key(NO_SEED) not in seeds and _key(DROPPED) in seeds
+        assert (seeds[_key(GLIZ)]["qstart"], seeds[_key(GLIZ)]["qend"], seeds[_key(GLIZ)]["pident"]) == (1, 489, 100.0)
+        assert eg.read_dropped(FIXTURE / f"{eg.OUTPUT_PREFIX}{eg.DROPPED_SUFFIX}") == {_key(DROPPED): "no_donor_orthologs"}
+
+    def test_a_group_name_is_split_in_both_of_its_forms(self):
+        assert annotator.og_parts("GST_C@131567|CY-10!") == {"cluster": "GST_C", "taxid": "131567", "clade": "CY-10", "mark": "!"}
+        assert annotator.og_parts("Zn_clus@2759|CTq-25") == {"cluster": "Zn_clus", "taxid": "2759", "clade": "CTq-25", "mark": None}
+        assert annotator.og_parts("AMP-binding|5O3RR1@131567") == {"cluster": "AMP-binding|5O3RR1", "taxid": "131567", "clade": None, "mark": None}
+        assert annotator.og_parts("no level") == {"cluster": None, "taxid": None, "clade": None, "mark": None}
+
+    def test_the_levels_and_the_cog_tables_are_read_from_the_installed_files(self):
+        levels = eg.read_levels(FIXTURE, ["4751", "2759", "5042", "x"])
+        assert levels["4751"] == {"name": "Fungi", "rank": "kingdom", "depth": 5}
+        assert levels["5042"]["name"] == "Eurotiales" and levels["5042"]["depth"] > levels["4751"]["depth"] > levels["2759"]["depth"]
+        categories, cogs = eg.read_cog_tables(FIXTURE, ["COG1020", "COG9999"])
+        assert len(categories) == 26 and categories["Q"] == "Secondary metabolites biosynthesis, transport and catabolism"
+        assert categories["X"] == "Mobilome: prophages, transposons"  # the line without a colour
+        assert cogs == {"COG1020": {"categories": ["Q"], "name": cogs["COG1020"]["name"], "gene": "EntF"}}
+
+
+class TestTheRows:
+    def test_every_value_is_one_row_and_every_row_rests_on_the_seed_alignment(self, annotated):
+        sample, report = annotated
+        table = _table(sample)
+        run = next(r for r in report.tool_runs if r.annotator == ANNOTATOR)
+        assert (run.status, run.tool, run.tool_version, run.version_source) == ("done", "eggNOG-mapper", "3.0.0-beta6", "live")
+        assert [(db.name, db.version, db.version_source) for db in run.databases] == [
+            ("eggNOG", "7.0.0", "live"),
+            ("eggNOG proteins (DIAMOND, eggnog_proteins.dmnd)", "7.0.0", "pinned"),
+        ]
+        assert {r["method"] for r in table} == {"upstream:eggnog-mapper@3.0.0-beta6"}
+        assert {r["evidence_class"] for r in table} == {"orthology_transfer"} and {r["level_hint"] for r in table} == {"E3"}
+        assert {(r["db_name"], r["db_version"]) for r in table} == {("eggNOG", "7.0.0")}
+        assert {r["feature_type"] for r in table} == set(annotator.FEATURE_TYPES)
+        for r in _rows(sample, GLIZ):
+            assert (r["q_start"], r["q_end"], r["identity"], r["q_coverage"], r["t_coverage"]) == ("1", "489", "1.0", "1.0", "1.0")
+            assert r["qualifiers"]["seed_ortholog"] == "330879.Q4WMK0" and r["qualifiers"]["basis"] == "seed_ortholog_alignment"
+            assert r["qualifiers"]["tax_ceiling"] == "Eukaryota"
+
+    def test_the_narrowest_group_by_taxonomy_is_primary_whatever_the_order(self, annotated):
+        sample, _ = annotated
+        groups = {r["feature_id"]: r for r in _rows(sample, GLIZ, "orthology_og")}
+        assert groups["Zn_clus@2759|CTq-25"]["qualifiers"]["primary"] is True
+        assert groups["Zn_clus@2759|CTq-25"]["feature_label"] == "Eukaryota" and groups["Zn_clus@2759|CTq-25"]["qualifiers"]["preferred_name"] == "gliZ"
+        assert groups["Zn_clus@131567|A-1*"]["qualifiers"]["primary"] is False and groups["Zn_clus@131567|A-1*"]["qualifiers"]["mark"] == "*"
+        # gliG lists its deepest group first: eggNOG-mapper's order is not the levels' order
+        glig = [r for r in _rows(sample, GLIG, "orthology_og")]
+        assert [r["qualifiers"]["primary"] for r in sorted(glig, key=lambda r: r["qualifiers"]["position"])] == [True, False, False]
+        # the NRPS gliP: three domain families, each at cellular organisms: all three are the narrowest
+        assert sorted(r["qualifiers"]["primary"] for r in _rows(sample, GLIP, "orthology_og")) == [True, True, True]
+        nrps9 = [r for r in _rows(sample, NRPS9, "orthology_og") if r["qualifiers"]["primary"]]
+        assert [(r["feature_id"], r["feature_label"]) for r in nrps9] == [("PP-binding@716546|fji-37", "leotiomyceta")]
+
+    def test_a_cog_accession_gives_ncbis_categories_and_a_letter_is_kept_as_written(self, annotated):
+        sample, _ = annotated
+        (glip,) = _rows(sample, GLIP, "cog_category")
+        assert (glip["feature_id"], glip["feature_label"]) == ("Q", "Secondary metabolites biosynthesis, transport and catabolism")
+        assert glip["qualifiers"]["value"] == "COG1020" and glip["qualifiers"]["from"] == "ncbi_cog_definition"
+        assert glip["qualifiers"]["cog_gene"] == "EntF" and glip["qualifiers"]["rank"] == 1
+        (gliz,) = _rows(sample, GLIZ, "cog_category")
+        assert (gliz["feature_id"], gliz["feature_label"], gliz["qualifiers"]["from"]) == ("S", "Function unknown", "eggnog_category")
+
+    def test_kegg_go_ec_and_pathways(self, annotated):
+        sample, _ = annotated
+        assert [r["feature_id"] for r in _rows(sample, GLIP, "kegg_ko")] == ["K22118"]
+        terms = {r["feature_id"]: r for r in _rows(sample, GLIP, "go_term")}
+        assert terms["GO:2001310"]["feature_label"] == "gliotoxin biosynthetic process"
+        assert terms["GO:2001310"]["qualifiers"]["namespace"] == "biological_process" and terms["GO:2001310"]["qualifiers"]["confidence"] == "high"
+        (ec,) = _rows(sample, GLIG, "ec_number")
+        assert ec["feature_id"] == "EC:2.5.1.18" and ec["qualifiers"]["value"] == "ec:2.5.1.18" and ec["qualifiers"]["confidence"] == "low"
+        assert "never raises a level" in ec["qualifiers"]["supporting_only"]
+        assert sorted((r["feature_id"], r["qualifiers"]["value"] if "value" in r["qualifiers"] else None) for r in _rows(sample, GLIG, "pathway")) == [
+            ("map00480", None),
+            ("map01100", None),
+        ]
+        assert sorted(r["qualifiers"]["kegg_ids"] for r in _rows(sample, GLIG, "pathway")) == [["00480"], ["01100"]]
+
+    def test_a_protein_with_no_seed_or_no_donor_is_searched_and_has_no_row(self, annotated):
+        sample, report = annotated
+        assert _rows(sample, NO_SEED) == [] and _rows(sample, DROPPED) == []
+        summary = report.metadata["annotator_summaries"][ANNOTATOR]
+        assert summary["genes"] == 10 and summary["genes_with_seed_ortholog"] == 9 and summary["genes_with_row"] == 8
+        assert summary["genes_dropped"] == {"no_donor_orthologs": 1}
+        run = next(r for r in report.tool_runs if r.annotator == ANNOTATOR)
+        assert (run.keys_searched, run.keys_with_rows) == (10, 8)
+
+    def test_the_summary_counts_the_rows_and_genes_of_each_feature_type(self, annotated):
+        sample, report = annotated
+        summary = report.metadata["annotator_summaries"][ANNOTATOR]
+        table = _table(sample)
+        assert summary["rows"]["gene_rows"] == len(table) == sum(summary["rows_by_feature_type"].values())
+        assert summary["genes_with"]["kegg_ko"] == 8 and summary["genes_with"]["ec_number"] == 5
+        assert summary["genes_with_cog_category_from"] == {"eggnog_category": 5, "ncbi_cog_definition": 3}
+        assert summary["narrowest_group_level"]["4751 Fungi"] == 2
+        assert summary["eggnog_mapper"]["version"] == "3.0.0-beta6" and summary["eggnog_mapper"]["options"] == TOOL_DEFAULTS["eggnog_mapper"]
+        assert set(summary["columns_not_rows"]) == {"CAZy", "PFAMs", "KEGG_Module", "KEGG_Reaction", "KEGG_rclass", "BRITE", "KEGG_TC", "BiGG_Reaction"}
+
+    def test_a_rerun_reads_the_cache_and_writes_the_same_bytes(self, annotated, fixture_run):
+        sample, _ = annotated
+        table = sample / step_reports.bgc_annotate_evidence_table(ANNOTATOR)
+        before = table.read_bytes()
+        assert fixture_run.calls == [10]
+        report = _run(sample, cpus=1)
+        assert table.read_bytes() == before and fixture_run.calls == [10]
+        assert report.metadata["cache"][ANNOTATOR]["chunks_reused"] == 1
+        # the counts that read eggNOG-mapper's own files come from the kept raw files of the cached chunk
+        assert report.metadata["annotator_summaries"][ANNOTATOR]["genes_with_seed_ortholog"] == 9
+
+    def test_another_option_runs_every_protein_again(self, annotated, fixture_run, monkeypatch):
+        sample, _ = annotated
+        monkeypatch.setitem(TOOL_DEFAULTS, "eggnog_mapper", {**TOOL_DEFAULTS["eggnog_mapper"], "dmnd_block_size": 4.0})
+        report = _run(sample)
+        assert fixture_run.calls == [10, 10] and report.metadata["cache"][ANNOTATOR]["chunks_run"] == 1
+
+
+def test_funsuite_eggnog_writes_its_table_and_record(tmp_path, fixture_run):
+    query = tmp_path / "q.faa"
+    query.write_text("".join(f">{sequence_key(seq)} {tag}\n{seq}\n" for tag, seq in _proteins().items()), encoding="utf-8")
+    from funsuite_bgc_np.bgc_annotate.refhits import read_query_fasta
+
+    proteins, skipped = read_query_fasta(query)
+    record = run_eggnog(proteins, tmp_path / "out", 2, LIMIT)
+    assert (record["queries"], record["queries_with_seed_ortholog"], record["queries_annotated"]) == (10, 9, 8)
+    assert record["queries_dropped"] == {"no_donor_orthologs": 1} and record["method"] == "upstream:eggnog-mapper@3.0.0-beta6"
+    assert record["database_release"] == "7.0.0" and record["diamond_version"] == eg.DIAMOND_VERSION
+    rows = list(csv.DictReader((tmp_path / "out" / annotator.STANDALONE_TABLE).open(), delimiter="\t"))
+    assert len(rows) == 10 and list(rows[0]) == list(annotator.STANDALONE_COLUMNS)
+    glip = next(r for r in rows if r["query"] == _key(GLIP))
+    assert glip["kegg_ko"] == "K22118" and glip["cog_category"] == "Q" and "GO:2001310" in glip["go_terms"].split(";")
+    assert glip["narrowest_og"] == "Condensation@131567|CV-10" and glip["preferred_name"] == "gliP"
+    assert next(r for r in rows if r["query"] == _key(DROPPED))["dropped"] == "no_donor_orthologs"
+    assert sorted(p.name for p in (tmp_path / "out" / "raw").iterdir()) == ["emapper.emapper.annotations", "emapper.emapper.dropped", "emapper.emapper.seed_orthologs"]
+    assert json.loads((tmp_path / "out" / annotator.STANDALONE_RECORD).read_text()) == record
+
+
+def test_funsuite_eggnog_on_a_sample_names_the_locus_tags_and_bgcs(tmp_path, fixture_run, capsys):
+    from funsuite_bgc_np.cli import main
+
+    sample = _tree(tmp_path)
+    monkeypatch_ready = pytest.MonkeyPatch()
+    monkeypatch_ready.setattr("funsuite_bgc_np.cli.ensure_tool_ready", lambda *args, **kwargs: None)
+    try:
+        assert main(["eggnog", str(sample), "--cpus", "2", "--log-dir", str(tmp_path / "logs")]) in (0, None)
+    finally:
+        monkeypatch_ready.undo()
+    rows = list(csv.DictReader((sample / eg.EGGNOG_DIR / annotator.STANDALONE_TABLE).open(), delimiter="\t"))
+    gliz = next(r for r in rows if r["query"] == _key(GLIZ))
+    assert gliz["locus_tags"] == GLIZ and gliz["bgc_ids"] == "BGC_007_NC_007199.1"
+    assert "8 of 10 protein(s) annotated" in capsys.readouterr().out
+
+
+# --------------------------------------------------------------------------------------------------------------------
+# The standalone command and the adapter
+
+
+@pytest.mark.parametrize(
+    "argv, says",
+    [
+        (["eggnog"], "one of the two"),
+        (["eggnog", "results/S", "--fasta", "x.faa"], "one of the two"),
+        (["eggnog", "--fasta", "x.faa"], "--fasta needs --output"),
+    ],
+)
+def test_the_command_asks_for_one_input(argv, says, capsys):
+    from funsuite_bgc_np.cli import main
+
+    with pytest.raises(SystemExit) as stop:
+        main(argv)
+    assert stop.value.code == 2 and says in capsys.readouterr().err
+
+
+def test_the_command_verifies_the_tool_before_any_work(tmp_path, monkeypatch, capsys):
+    from funsuite_bgc_np.cli import main
+
+    sample = _tree(tmp_path)
+    monkeypatch.setenv("FUNSUITE_EGGNOG_DIR", str(tmp_path / "no-data"))
+    with pytest.raises(RuntimeError, match="Tool 'eggnog' failed pre-flight verification") as stop:
+        main(["eggnog", str(sample), "--log-dir", str(tmp_path / "logs")])
+    assert "funsuite setup --tools eggnog" in str(stop.value)
+    assert not (sample / eg.EGGNOG_DIR).exists()
+
+
+def test_the_adapter_runs_the_command(tmp_path, monkeypatch):
+    sys.path.insert(0, str(REPO_ROOT / "workflow" / "scripts"))
+    try:
+        from factory import ToolAdapterFactory
+    finally:
+        sys.path.remove(str(REPO_ROOT / "workflow" / "scripts"))
+    adapter = ToolAdapterFactory.get_adapter("eggnog", timeout_min=30)
+    seen: list[list[str]] = []
+    monkeypatch.setattr(adapter, "_execute_command", lambda cmd, log_file=None: seen.append(cmd))
+    assert adapter.run(tmp_path / "S1", tmp_path / "out", threads=3).name == "eggnog.json"
+    assert adapter.run(tmp_path / "p.faa", tmp_path / "out", threads=3)
+    assert seen[0][:3] == ["funsuite", "eggnog", str(tmp_path / "S1")]
+    assert seen[1][:4] == ["funsuite", "eggnog", "--fasta", str(tmp_path / "p.faa")]
+    assert seen[1][seen[1].index("--output") + 1] == str(tmp_path / "out")
+    assert seen[1][seen[1].index("--cpus") + 1] == "3" and seen[1][seen[1].index("--timeout-min") + 1] == "30"
+
+
+# --------------------------------------------------------------------------------------------------------------------
+# Integration: the real eggNOG-mapper (FUNSUITE_EGGNOG_ENV and the data of `funsuite setup --tools eggnog`)
+
+
+def _real_or_skip() -> None:
+    problem = eg.env_problem() or next(iter(eg.asset_problems()), None)
+    if problem:
+        pytest.skip(f"eggNOG-mapper or the eggNOG 7 data is not installed: {problem}")
+
+
+@pytest.mark.integration
+def test_every_option_is_a_flag_of_the_installed_emapper():
+    """Each flag FunSuite passes is one the pinned ``emapper.py`` argument parser declares (its ``--help``)."""
+    if eg.env_problem():
+        pytest.skip(f"eggNOG-mapper is not installed: {eg.env_problem()}")
+    bin_dir = eg.eggnog_env_bin()
+    assert bin_dir is not None
+    result = eg.run_process(
+        [str(bin_dir / "python"), str(bin_dir / "emapper.py"), "--help"],
+        limit=TimeLimit.fixed("emapper.py --help", 300, "test"),
+        capture_output=True,
+        text=True,
+        env=eg.run_environment(bin_dir),
+    )
+    assert result.returncode == 0
+    flags = {word for word in eg.emapper_command("p", "e", "q", "o", "t", "d", 1) if word.startswith("-")}
+    declared = [flag for flag in flags if re.search(rf"(?m)(?:^\s+|, ){re.escape(flag)}[ ,\n]", result.stdout)]
+    assert flags and sorted(declared) == sorted(flags), sorted(set(flags) - set(declared))
+    assert eg.emapper_version(bin_dir / "python", bin_dir, TimeLimit.fixed("version", 300, "test")) == (
+        eg.EMAPPER_VERSION,
+        eg.EGGNOG_DB_VERSION,
+    )
+
+
+@pytest.mark.integration
+def test_the_installed_data_answers_like_the_fixture(tmp_path):
+    """eggNOG-mapper on the fixture's proteins against the installed eggNOG 7 data gives the fixture's annotations and
+    seed orthologs, row for row (minutes: one search of the 23 GB DIAMOND database)."""
+    _real_or_skip()
+    proteins = [(sequence_key(seq), seq) for seq in _proteins().values()]
+    run = eg.run_emapper(proteins, tmp_path / "run", 4, TimeLimit.fixed("eggnog", 3600, "test"))
+    fixture = eg.read_annotations(FIXTURE / f"{eg.OUTPUT_PREFIX}{eg.ANNOTATIONS_SUFFIX}")
+    assert {q: dict(a.values) for q, a in run.annotations.items()} == {q: dict(a.values) for q, a in fixture.items()}
+    assert run.seeds == eg.read_seed_orthologs(FIXTURE / f"{eg.OUTPUT_PREFIX}{eg.SEED_ORTHOLOGS_SUFFIX}")

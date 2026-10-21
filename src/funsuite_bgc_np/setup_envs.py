@@ -12,8 +12,8 @@ here from the pinned specs in ``workflow/envs/``:
   (KnownClusterBlast), BiG-SCAPE, f-BGM, the perl of ``cassis.pl`` and that of ``smips.pl``
   with Nextflow, FunBGCeX, CoreFinder, ADMET-AI and BGC-MAC/BGC-MAP, plus the helper
   environments without the funsuite package (MEME 4.11.2, the MASPR driver's runtime, the NP-Classifier
-  driver's runtime, the PARAS / PARASECT driver's runtime, the runtime of the user's own DeepLoc 2.1
-  copy, the starfish toolkit, CHAMOIS). Each is created with
+  driver's runtime, the PARAS / PARASECT driver's runtime, eggNOG-mapper's, the runtime of the user's own
+  DeepLoc 2.1 copy, the starfish toolkit, CHAMOIS). Each is created with
   ``conda env create`` (mamba when available), its ``<name>.post-deploy.sh`` runs inside it as
   Snakemake runs it, and the variables are stored with ``conda env config vars`` so every
   later activation sets them;
@@ -61,6 +61,7 @@ from .chamois import CHAMOIS_ENV_FILE, CHAMOIS_ENV_NAME, CHAMOIS_ENV_VAR
 from .corefinder import COREFINDER_ENV_FILE, COREFINDER_ENV_NAME, COREFINDER_ENV_VAR
 from .defaults import HEALTH_CHECK_TIMEOUT_S, PROBE_TIMEOUT_S
 from .deeploc2 import DEEPLOC2_ENV_FILE, DEEPLOC2_ENV_NAME, DEEPLOC2_ENV_VAR
+from .eggnog import EGGNOG_ENV_FILE, EGGNOG_ENV_NAME, EGGNOG_ENV_VAR
 from .fbgm import FBGM_ENV_FILE, FBGM_ENV_NAME, FBGM_ENV_VAR
 from .funbgcex import FUNBGCEX_ENV_FILE, FUNBGCEX_ENV_NAME, FUNBGCEX_ENV_VAR
 from .maspr import MASPR_ENV_VAR
@@ -179,6 +180,17 @@ TOOL_ENV_SPECS: tuple[CondaEnvSpec, ...] = (
         PARAS_ENV_NAME,
         carries_funsuite=False,
         variable=PARAS_ENV_VAR,
+    ),
+    # eggNOG-mapper 3.0.0-beta6 (T271, decision 33): Python 3.12.15 and DIAMOND 2.1.24 (its own image's pair); the
+    # tag's source archive is installed hash-checked by eggnog.post-deploy.sh (v3 is on neither PyPI nor bioconda).
+    # BGC Annotate's eggnog_mapper annotator and `funsuite eggnog` start its emapper.py from any funsuite environment.
+    # Every package has an osx-arm64 build, so no Rosetta.
+    CondaEnvSpec(
+        "eggnog",
+        EGGNOG_ENV_FILE,
+        EGGNOG_ENV_NAME,
+        carries_funsuite=False,
+        variable=EGGNOG_ENV_VAR,
     ),
     # The runtime of the user's own DeepLoc 2.1 copy (T293, decision 40): torch 2.5.1, fair-esm 2.0.0 and
     # pytorch-lightning 2.4.0, which the DeepLoc 2.1 batch driver imports upstream's DeepLoc2.deeploc2 in.

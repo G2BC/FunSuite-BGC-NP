@@ -196,6 +196,7 @@ def test_tool_envs_match_their_specs() -> None:
         "maspr",
         "npclassifier",
         "paras",
+        "eggnog",
         "deeploc2",
         "starfish_toolkit",
         "chamois",
@@ -227,6 +228,12 @@ def test_tool_envs_match_their_specs() -> None:
     assert TOOL_ENVS["paras"].file == "workflow/envs/paras.yaml"
     assert TOOL_ENVS["paras"].carries_funsuite is False and TOOL_ENVS["paras"].rosetta is False
     assert TOOL_ENVS["paras"].post_deploy == REPO_ROOT / "workflow/envs/paras.post-deploy.sh"
+    # T271: eggNOG-mapper's helper env carries no funsuite package, builds natively on osx-arm64 (DIAMOND 2.1.24 has an
+    # arm64 build: no Rosetta) and has the post-deploy script that installs the hash-checked v3.0.0-beta6 source archive.
+    assert TOOL_ENVS["eggnog"].variable == "FUNSUITE_EGGNOG_ENV"
+    assert TOOL_ENVS["eggnog"].name == "funsuite-eggnog" and TOOL_ENVS["eggnog"].file == "workflow/envs/eggnog.yaml"
+    assert TOOL_ENVS["eggnog"].carries_funsuite is False and TOOL_ENVS["eggnog"].rosetta is False
+    assert TOOL_ENVS["eggnog"].post_deploy == REPO_ROOT / "workflow/envs/eggnog.post-deploy.sh"
     # T293: the runtime of the user's own DeepLoc 2.1 copy, a licensed helper env without the funsuite package.
     assert TOOL_ENVS["deeploc2"].variable == "FUNSUITE_DEEPLOC2_ENV"
     assert TOOL_ENVS["deeploc2"].name == "funsuite-deeploc2" and TOOL_ENVS["deeploc2"].licensed
@@ -325,6 +332,7 @@ def test_install_runs_envs_then_assets_then_rule_envs_then_verification(phases) 
         "FUNSUITE_MASPR_ENV": "/envs/funsuite-maspr",
         "FUNSUITE_NPCLASSIFIER_ENV": "/envs/funsuite-npclassifier",
         "FUNSUITE_PARAS_ENV": "/envs/funsuite-paras",
+        "FUNSUITE_EGGNOG_ENV": "/envs/funsuite-eggnog",
         "FUNSUITE_STARFISH_ENV": "/envs/funsuite-starfish-toolkit",
         "FUNSUITE_CHAMOIS_ENV": "/envs/funsuite-chamois",
         "FUNSUITE_ANTISMASH_ENV": "/envs/funsuite-antismash",
@@ -373,6 +381,19 @@ def test_paras_creates_its_helper_env_and_stores_its_variable(phases) -> None:
     step = SETUP_STEP_BY_TOOL["paras"]
     assert step.requires == () and step.after == () and step.env is None and step.helpers == ("paras",)
     assert step.rule_envs == ("raichu.yaml",)
+
+
+def test_eggnog_creates_its_helper_env_and_stores_its_variable(phases) -> None:
+    """T271: `funsuite setup --tools eggnog` builds funsuite-eggnog (no Rosetta, no funsuite package), downloads the
+    eggNOG 7 data and stores the variable; the bgc_annotate rule runs in the root environment, so no rule env is built."""
+    calls, mocks = phases
+    assert setup_all_tools(tools=["eggnog"]).ok
+    assert [t for k, t in calls if k == "env"] == ["eggnog"]
+    assert [t for k, t in calls if k == "install"] == ["eggnog"]
+    assert [t for k, t in calls if k == "rule_env"] == []
+    assert mocks.store.call_args.args[0] == {"FUNSUITE_EGGNOG_ENV": "/envs/funsuite-eggnog"}
+    step = SETUP_STEP_BY_TOOL["eggnog"]
+    assert step.requires == () and step.after == () and step.env is None and step.helpers == ("eggnog",)
 
 
 def test_bigscape_creates_its_own_env_and_the_antismash_env_it_requires(phases) -> None:

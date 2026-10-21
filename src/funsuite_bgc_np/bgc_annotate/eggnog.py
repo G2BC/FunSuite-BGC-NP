@@ -1,0 +1,577 @@
+"""BGC Annotate (Step 2): orthology, KEGG, COG, GO and EC with the latest eggNOG-mapper and eggNOG database (T271,
+decision 33; spec ``docs/bgc_annotate.md`` §3, §4.1, §5, §8, §9 and §18, "The eggNOG-mapper annotator").
+
+The annotator ``eggnog_mapper`` runs eggNOG-mapper 3.0.0-beta6 with the eggNOG 7 data (:mod:`funsuite_bgc_np.eggnog`:
+the helper env ``funsuite-eggnog``, the data ``funsuite setup --tools eggnog`` installs) on every protein of the
+consolidated BGCs (spec §1; decision 41: the BGC proteins of every BGC Mining tool), DIAMOND mode, with the options of
+``TOOL_DEFAULTS["eggnog_mapper"]``. Its rows, one per value of a protein's ``.emapper.annotations`` row, all
+``upstream:eggnog-mapper@<version>``, evidence class ``orthology_transfer`` and level hint ``E3`` (spec §5: a family
+from orthology):
+
+* ``orthology_og``: one row per orthologous group of ``eggNOG_OGs`` (``feature_id`` the group as eggNOG-mapper writes
+  it, ``<cluster>@<taxid>|<clade>`` with an optional ``!`` or ``*``, or ``<cluster>|<subfamily>@<taxid>``), labelled
+  with its taxonomic level's name from eggNOG's own taxonomy (``eggnog.taxa.db``); the group(s) whose level lies deepest
+  in that taxonomy are the narrowest and are flagged ``primary`` (eggNOG-mapper's own order is not used: a protein with
+  domains of two families lists each family's groups in turn);
+* ``kegg_ko``: one row per KEGG ortholog of ``KEGG_ko`` (``feature_id`` ``K00001``);
+* ``cog_category``: one row per COG functional category: the letter eggNOG-mapper writes in ``COG_category``, or, where
+  it writes a COG accession (eggNOG 7 gives a group either a COG accession or ``S``), each category NCBI's COG 2024
+  definition gives that COG; labelled with NCBI's COG 2024 description;
+* ``go_term``: one row per GO term of ``GOs``, labelled with its name and namespace from the release's own
+  ``go-basic.obo``;
+* ``ec_number``: one row per EC number of ``EC`` (``feature_id`` ``EC:<number>``, eggNOG-mapper's ``ec:`` prefix dropped;
+  supporting evidence only, spec §5 rule 3);
+* ``pathway``: one row per KEGG pathway of ``KEGG_Pathway`` (``feature_id`` ``map<number>``; eggNOG-mapper writes the
+  bare map number, kept as ``value``).
+
+The seed ortholog's DIAMOND alignment (``.emapper.seed_orthologs``: positions, E-value, bit score, identity, query and
+subject coverage) is the evidence of every row of the protein. The ``CAZy`` and ``PFAMs`` columns are not turned into
+rows (dbCAN, T272, and InterProScan, T268, own those facts), nor are ``KEGG_Module``, ``KEGG_Reaction``,
+``KEGG_rclass``, ``BRITE``, ``KEGG_TC`` and ``BiGG_Reaction`` (no feature type of the vocabulary holds them): they stay
+in eggNOG-mapper's own table under ``raw/eggnog_mapper/<chunk>/``. A protein with no seed ortholog, or whose seed gave
+no annotation (``.emapper.dropped`` says why), has no row. The chunks run through the runner's per-key cache (2,000
+proteins a chunk, each with every CPU: one DIAMOND search of the 23 GB eggNOG database per chunk).
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import shutil
+import threading
+import time
+from collections.abc import Mapping, Sequence
+from dataclasses import replace
+from pathlib import Path
+from typing import Any
+
+from ..annotation_contract import vocabulary
+from ..consolidation.models import AnnotationDatabase, upstream_method
+from .. import eggnog as eg
+from .annotator import (
+    Annotator,
+    AnnotatorContext,
+    AnnotatorDescription,
+    ProteinInput,
+    RowsBySubject,
+    register_annotator,
+)
+
+#: The annotator's id (spec §8).
+ANNOTATOR = "eggnog_mapper"
+#: The feature types it writes, in the order of the rows of one protein.
+FEATURE_TYPES: tuple[str, ...] = ("orthology_og", "kegg_ko", "cog_category", "go_term", "ec_number", "pathway")
+#: The version of the row rules below: in the cache key, so a change annotates every protein again.
+ROWS_VERSION = "1"
+LEVEL_HINT = "E3"
+DB_NAME = "eggNOG"
+#: Which group is the narrowest: the one whose taxonomic level lies deepest in eggNOG's NCBI taxonomy. eggNOG-mapper's
+#: own order of ``eggNOG_OGs`` is not used: a protein with domains of two families lists each family's groups in turn,
+#: not from the broadest level to the deepest (measured, spec §18.5).
+NARROWEST_RULE = "deepest taxonomic level in eggnog.taxa.db (lineage length); every group at that level is primary"
+#: Where a ``cog_category`` letter comes from: the letter eggNOG-mapper writes, or NCBI's categories of the COG it names.
+COG_FROM_EGGNOG = "eggnog_category"
+COG_FROM_NCBI = "ncbi_cog_definition"
+#: What the alignment numbers of every row are: the seed ortholog's DIAMOND alignment (``.emapper.seed_orthologs``).
+SEED_EVIDENCE = "seed_ortholog_alignment"
+#: The ``.emapper.annotations`` columns not turned into rows, and why.
+COLUMNS_NOT_ROWS: dict[str, str] = {
+    "CAZy": "dbCAN owns CAZy families (T272)",
+    "PFAMs": "InterProScan owns Pfam domains (T268)",
+    "KEGG_Module": "no feature type of the vocabulary",
+    "KEGG_Reaction": "no feature type of the vocabulary",
+    "KEGG_rclass": "no feature type of the vocabulary",
+    "BRITE": "no feature type of the vocabulary",
+    "KEGG_TC": "no feature type of the vocabulary (TCDB, T274, owns transporter classes)",
+    "BiGG_Reaction": "no feature type of the vocabulary",
+}
+
+
+def _evidence_class(feature_type: str) -> str:
+    return next(e.evidence_class for e in vocabulary().feature_types[feature_type].emitters if e.annotator == ANNOTATOR)
+
+
+_OG_NAME = re.compile(r"^(?P<cluster>.*)@(?P<taxid>\d+)(?:\|(?P<clade>.*?))?(?P<mark>[!*]?)$")
+
+
+def og_parts(og: str) -> dict[str, str | None]:
+    """The parts of an eggNOG 7 group name as eggNOG-mapper writes it: ``<cluster>@<taxid>|<clade>`` with an optional
+    trailing ``!`` or ``*`` (part of the group's name in ``eggnog.db``; its meaning is not documented upstream, so it
+    is kept as ``mark`` and never read), or ``<cluster>|<subfamily>@<taxid>``. ``None`` where a part is absent."""
+    found = _OG_NAME.match(og)
+    if not found:
+        return {"cluster": None, "taxid": None, "clade": None, "mark": None}
+    return {key: (value or None) for key, value in found.groupdict().items()}
+
+
+def cog_rows_values(value: str, categories: Mapping[str, str], cogs: Mapping[str, Mapping[str, Any]]) -> list[tuple[str, str | None, dict[str, Any]]]:
+    """``(letter, label, qualifiers)`` of a ``COG_category`` value: each letter eggNOG-mapper writes, or, for a COG
+    accession, each category NCBI's COG 2024 definition gives that COG (in its order of importance)."""
+    value = value.strip()
+    if value in ("", "-"):
+        return []
+    if re.fullmatch(r"COG\d{4}", value):
+        definition = cogs.get(value)
+        if not definition:
+            return []
+        return [
+            (
+                letter,
+                categories.get(letter),
+                {"value": value, "from": COG_FROM_NCBI, "cog_name": definition.get("name"), "cog_gene": definition.get("gene"), "rank": rank},
+            )
+            for rank, letter in enumerate(dict.fromkeys(definition["categories"]), start=1)
+        ]
+    return [(letter, categories.get(letter), {"value": value, "from": COG_FROM_EGGNOG}) for letter in dict.fromkeys(value) if letter.isalpha()]
+
+
+def _pathway_groups(values: Sequence[str]) -> dict[str, list[str]]:
+    """KEGG pathway identifiers grouped by pathway: ``ko00230`` and ``map00230`` are one pathway, ``map00230``."""
+    groups: dict[str, list[str]] = {}
+    for value in values:
+        number = value[len(value.rstrip("0123456789")) :]
+        key = f"map{number}" if number else value
+        groups.setdefault(key, [])
+        if value not in groups[key]:
+            groups[key].append(value)
+    return groups
+
+
+def protein_rows(
+    annotation: eg.Annotation,
+    seed: Mapping[str, Any] | None,
+    labels: Mapping[str, Any],
+    version: str,
+    db_version: str,
+) -> list[dict[str, Any]]:
+    """The rows of one protein's ``.emapper.annotations`` row (module docstring), in :data:`FEATURE_TYPES` order."""
+    method = upstream_method(eg.METHOD_TOOL, version)
+    seed_display = annotation.values.get("seed_ortholog") or None
+    evidence: dict[str, Any] = {
+        "score": float(seed["bitscore"]) if seed else float(annotation.values["score"]),
+        "score_kind": "bitscore",
+        "evalue": float(seed["evalue"]) if seed else float(annotation.values["evalue"]),
+    }
+    if seed:
+        evidence.update(
+            q_start=int(seed["qstart"]),
+            q_end=int(seed["qend"]),
+            identity=round(float(seed["pident"]) / 100.0, 6),
+            q_coverage=round(float(seed["qcov"]) / 100.0, 6),
+            t_coverage=round(float(seed["scov"]) / 100.0, 6),
+        )
+    context = {
+        "seed_ortholog": seed_display,
+        "tax_ceiling": annotation.values.get("tax_ceiling") if annotation.values.get("tax_ceiling") not in (None, "-") else None,
+        "basis": SEED_EVIDENCE,
+    }
+    if seed:
+        context["seed_s_start"], context["seed_s_end"] = int(seed["sstart"]), int(seed["send"])
+
+    def row(feature_type: str, feature_id: str, label: str | None, qualifiers: Mapping[str, Any]) -> dict[str, Any]:
+        return {
+            "tool": eg.TOOL_NAME,
+            "tool_version": version,
+            "method": method,
+            "db_name": DB_NAME,
+            "db_version": db_version,
+            "feature_type": feature_type,
+            "feature_id": feature_id,
+            "feature_label": label,
+            **evidence,
+            "evidence_class": _evidence_class(feature_type),
+            "level_hint": LEVEL_HINT,
+            "qualifiers": {**context, **{k: v for k, v in qualifiers.items() if v is not None}},
+        }
+
+    rows: list[dict[str, Any]] = []
+    levels: Mapping[str, Mapping[str, Any]] = labels.get("levels") or {}
+    ogs = annotation.items("eggNOG_OGs")
+    parts = [og_parts(og) for og in ogs]
+    depths = [(levels.get(str(part["taxid"])) or {}).get("depth") for part in parts]
+    deepest = max((depth for depth in depths if depth is not None), default=None)
+    for position, (og, part, depth) in enumerate(zip(ogs, parts, depths, strict=True), start=1):
+        level = levels.get(str(part["taxid"])) or {}
+        primary = deepest is not None and depth == deepest
+        extra: dict[str, Any] = {
+            **part,
+            "level_name": level.get("name"),
+            "level_rank": level.get("rank"),
+            "level_depth": depth,
+            "position": position,
+            "groups": len(ogs),
+            "primary": primary,
+        }
+        if primary:
+            extra["narrowest_rule"] = NARROWEST_RULE
+            extra["preferred_name"] = annotation.items("Preferred_name")[0] if annotation.items("Preferred_name") else None
+            extra["preferred_name_confidence"] = annotation.confidence.get("Preferred_name")
+            lineage = annotation.values.get("farthest_donor_lineage")
+            extra["farthest_donor_lineage"] = lineage if lineage not in (None, "-") else None
+        rows.append(row("orthology_og", og, level.get("name"), extra))
+    for value in annotation.items("KEGG_ko"):
+        ko = value.split(":", 1)[1] if value.startswith("ko:") else value
+        rows.append(row("kegg_ko", ko, None, {"value": value, "confidence": annotation.confidence.get("KEGG_ko")}))
+    for letter, label, qualifiers in cog_rows_values(annotation.values.get("COG_category") or "-", labels.get("cog_categories") or {}, labels.get("cogs") or {}):
+        rows.append(row("cog_category", letter, label, qualifiers))
+    go_terms: Mapping[str, Mapping[str, str]] = labels.get("go_terms") or {}
+    for go in annotation.items("GOs"):
+        term = go_terms.get(go) or {}
+        rows.append(
+            row(
+                "go_term",
+                go,
+                term.get("name") or None,
+                {
+                    "namespace": term.get("namespace") or None,
+                    "obo_primary_id": term.get("id") if term.get("id") and term.get("id") != go else None,
+                    "confidence": annotation.confidence.get("GOs"),
+                },
+            )
+        )
+    for ec in annotation.items("EC"):
+        number = ec.split(":", 1)[1] if ec.lower().startswith("ec:") else ec
+        rows.append(
+            row(
+                "ec_number",
+                f"EC:{number}",
+                None,
+                {"value": ec, "confidence": annotation.confidence.get("EC"), "supporting_only": "an EC number alone never raises a level (spec §5 rule 3)"},
+            )
+        )
+    for pathway, values in _pathway_groups(annotation.items("KEGG_Pathway")).items():
+        rows.append(row("pathway", pathway, None, {"database": "KEGG", "kegg_ids": values, "confidence": annotation.confidence.get("KEGG_Pathway")}))
+    return rows
+
+
+def labels_for(annotations: Mapping[str, eg.Annotation], root: Path) -> dict[str, Any]:
+    """What the rows of ``annotations`` are labelled with, read from the installed data: the GO terms (the release's
+    ``go-basic.obo``), the taxonomic levels of the groups (``eggnog.taxa.db``) and NCBI's COG 2024 tables."""
+    go_ids = {go for annotation in annotations.values() for go in annotation.items("GOs")}
+    taxids = {og_parts(og)["taxid"] for annotation in annotations.values() for og in annotation.items("eggNOG_OGs")}
+    cog_ids = {(annotation.values.get("COG_category") or "").strip() for annotation in annotations.values()}
+    categories, cogs = eg.read_cog_tables(root, {value for value in cog_ids if re.fullmatch(r"COG\d{4}", value)})
+    return {
+        "go_terms": eg.read_go_terms(root / eg.GO_OBO, go_ids),
+        "levels": eg.read_levels(root, {taxid for taxid in taxids if taxid}),
+        "cog_categories": categories,
+        "cogs": cogs,
+    }
+
+
+def rows_from_run(run: eg.EmapperRun, version: str, db_version: str, root: Path) -> dict[str, list[dict[str, Any]]]:
+    """The rows of every annotated query of one run, by query id."""
+    labels = labels_for(run.annotations, root)
+    return {
+        query: protein_rows(annotation, run.seeds.get(query), labels, version, db_version)
+        for query, annotation in run.annotations.items()
+    }
+
+
+@register_annotator
+class EggnogMapper(Annotator):
+    """``eggnog_mapper`` (T271, spec §8 and §18): eggNOG-mapper 3.0.0-beta6 with the eggNOG 7 data."""
+
+    name = ANNOTATOR
+    tool = eg.TOOL_NAME
+    required_tools = (eg.TOOL,)  # the funsuite-eggnog env and the data of funsuite setup --tools eggnog
+    chunk_size = 2000
+    cpus_per_chunk = None
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._version = ""
+        self._db_version = ""
+        self._seconds = 0.0
+        self._searched = 0
+
+    def describe(self, context: AnnotatorContext) -> AnnotatorDescription:
+        problem = eg.env_problem()
+        if problem:
+            raise eg.EggnogError(problem)
+        bin_dir = eg.eggnog_env_bin()
+        assert bin_dir is not None
+        version, target = eg.emapper_version(bin_dir / "python", bin_dir, context.limit)
+        if version != eg.EMAPPER_VERSION or target != eg.EGGNOG_DB_VERSION:
+            raise eg.EggnogError(
+                f"the eggNOG-mapper environment holds {version} for eggNOG {target}, not the pinned {eg.EMAPPER_VERSION} for "
+                f"{eg.EGGNOG_DB_VERSION}. {eg.HELPER_ENV_HINT}."
+            )
+        root = eg.eggnog_root()
+        problems = eg.asset_problems(root)
+        if problems:
+            raise eg.EggnogError(problems[0])
+        db_version = eg.database_version(root)
+        dmnd = eg.diamond_version(bin_dir, context.limit)
+        with self._lock:
+            self._version, self._db_version = version, db_version
+            self._seconds, self._searched = 0.0, 0
+        records = (
+            AnnotationDatabase(name=DB_NAME, version=db_version, sha256=eg.DATA_FILES[eg.ANNOTATION_DB][1], version_source="live"),
+            AnnotationDatabase(
+                name=f"{DB_NAME} proteins (DIAMOND, {eg.DIAMOND_DB})",
+                version=eg.EGGNOG_DB_VERSION,
+                sha256=eg.DATA_FILES[eg.DIAMOND_DB][1],
+                version_source="pinned",
+            ),
+        )
+        context.log(
+            f"{ANNOTATOR}: eggNOG-mapper {version} (DIAMOND {dmnd}) with the eggNOG {db_version} data of release "
+            f"emapper-{eg.DATA_RELEASE} in {root}"
+        )
+        return AnnotatorDescription(
+            tool_version=version,
+            version_source="live",
+            databases=records,
+            parameters={
+                "options": eg.options(),
+                "diamond_version": dmnd,
+                "data_release": eg.DATA_RELEASE,
+                "data_files": {name: digest for name, (_size, digest) in eg.DATA_FILES.items()},
+                "commit": eg.EMAPPER_COMMIT,
+                "rows_version": ROWS_VERSION,
+            },
+            command=tuple(eg.display_command(context.cpus)),
+        )
+
+    def annotate(self, proteins: Sequence[ProteinInput], workdir: Path, context: AnnotatorContext) -> RowsBySubject:
+        with self._lock:
+            version, db_version = self._version, self._db_version
+        assert version, "annotate() before describe()"
+        if not proteins:
+            return {}
+        started = time.monotonic()
+        run = eg.run_emapper([(p.seq_key, p.translation) for p in proteins], workdir, context.cpus, context.limit)
+        rows = rows_from_run(run, version, db_version, eg.eggnog_root())
+        with self._lock:
+            self._seconds += time.monotonic() - started
+            self._searched += len(proteins)
+        return {protein.seq_key: rows.get(protein.seq_key, []) for protein in proteins}
+
+    def finish(
+        self, description: AnnotatorDescription, rows: Mapping[str, Sequence[Mapping[str, Any]]], context: AnnotatorContext
+    ) -> AnnotatorDescription:
+        seeds, dropped, missing_raw = read_raw(context.chunk_dirs, set(context.proteins))
+        with self._lock:
+            seconds, searched = self._seconds, self._searched
+        summary = summarize(rows, context.proteins, seeds, dropped)
+        summary["eggnog_mapper"] = {
+            "version": description.tool_version,
+            "commit": eg.EMAPPER_COMMIT,
+            "data_release": eg.DATA_RELEASE,
+            "database_release": next((db.version for db in description.databases if db.name == DB_NAME), None),
+            "diamond_version": description.parameters.get("diamond_version"),
+            "options": eg.options(),
+            "proteins_searched_now": searched,
+            "proteins_from_cache": len(context.proteins) - searched,
+            "wall_time_s": round(seconds, 3),
+        }
+        summary["columns_not_rows"] = dict(COLUMNS_NOT_ROWS)
+        notes: tuple[str, ...] = ()
+        if missing_raw:
+            notes = (
+                f"{ANNOTATOR}: the raw files of {missing_raw} cached chunk(s) are gone, so the seed and dropped counts of the "
+                "summary leave their proteins out (the rows are complete)",
+            )
+        context.log(
+            f"{ANNOTATOR}: {summary['rows']['gene_rows']} row(s) on {summary['genes_with_row']} of {summary['genes']} gene(s); "
+            f"{summary['genes_with']['kegg_ko']} with a KEGG ortholog, {summary['genes_with']['cog_category']} with a COG "
+            f"category, {summary['genes_with']['ec_number']} with an EC number, {summary['genes_with']['go_term']} with a GO term"
+        )
+        return replace(description, summary=summary, notes=description.notes + notes)
+
+
+def read_raw(chunk_dirs: Sequence[Path], keys: set[str]) -> tuple[dict[str, dict[str, Any]], dict[str, str], int]:
+    """The seed hits and dropped queries of the scope's proteins from the chunks' own files, and how many chunk
+    directories are gone (a cache whose raw files were removed)."""
+    seeds: dict[str, dict[str, Any]] = {}
+    dropped: dict[str, str] = {}
+    missing = 0
+    for directory in chunk_dirs:
+        if not directory.is_dir():
+            missing += 1
+            continue
+        for query, hit in eg.read_seed_orthologs(directory / f"{eg.OUTPUT_PREFIX}{eg.SEED_ORTHOLOGS_SUFFIX}").items():
+            if query in keys:
+                seeds[query] = hit
+        for query, reason in eg.read_dropped(directory / f"{eg.OUTPUT_PREFIX}{eg.DROPPED_SUFFIX}").items():
+            if query in keys:
+                dropped[query] = reason
+    return seeds, dropped, missing
+
+
+def summarize(
+    rows: Mapping[str, Sequence[Mapping[str, Any]]],
+    proteins: Mapping[str, ProteinInput],
+    seeds: Mapping[str, Mapping[str, Any]],
+    dropped: Mapping[str, str],
+) -> dict[str, Any]:
+    """``metadata.annotator_summaries.eggnog_mapper``: the genes with a seed ortholog and with a row, per feature type the
+    rows and the genes, the dropped proteins by reason, and how often each level is the narrowest group's and each COG
+    category is given."""
+    def tags(key: str) -> tuple[str, ...]:
+        return proteins[key].locus_tags if key in proteins else ()
+
+    per_type: dict[str, dict[str, Any]] = {ft: {"gene_rows": 0, "genes": set()} for ft in FEATURE_TYPES}
+    genes_with_row: set[str] = set()
+    narrowest: dict[str, int] = {}
+    cog: dict[str, int] = {}
+    cog_from: dict[str, set[str]] = {COG_FROM_EGGNOG: set(), COG_FROM_NCBI: set()}
+    gene_rows = 0
+    for key, protein_rows_ in rows.items():
+        for row in protein_rows_:
+            entry = per_type[row["feature_type"]]
+            entry["gene_rows"] += len(tags(key))
+            entry["genes"].update(tags(key))
+            gene_rows += len(tags(key))
+            genes_with_row.update(tags(key))
+            qualifiers = row.get("qualifiers") or {}
+            if row["feature_type"] == "orthology_og" and qualifiers.get("primary"):
+                level = f"{qualifiers.get('taxid')} {qualifiers.get('level_name')}"
+                narrowest[level] = narrowest.get(level, 0) + len(tags(key))
+            if row["feature_type"] == "cog_category":
+                cog[row["feature_id"]] = cog.get(row["feature_id"], 0) + len(tags(key))
+                cog_from.setdefault(str(qualifiers.get("from")), set()).update(tags(key))
+    reasons: dict[str, int] = {}
+    for key, reason in dropped.items():
+        reasons[reason] = reasons.get(reason, 0) + len(tags(key))
+    return {
+        "genes": len({tag for protein in proteins.values() for tag in protein.locus_tags}),
+        "genes_with_seed_ortholog": len({tag for key in seeds for tag in tags(key)}),
+        "genes_with_row": len(genes_with_row),
+        "genes_dropped": dict(sorted(reasons.items())),
+        "rows_by_feature_type": {ft: per_type[ft]["gene_rows"] for ft in FEATURE_TYPES},
+        "genes_with": {ft: len(per_type[ft]["genes"]) for ft in FEATURE_TYPES},
+        "narrowest_group_level": dict(sorted(narrowest.items(), key=lambda item: (-item[1], item[0]))),
+        "cog_categories": dict(sorted(cog.items())),
+        "genes_with_cog_category_from": {source: len(genes) for source, genes in sorted(cog_from.items())},
+        "level_hint": LEVEL_HINT,
+        "rows": {"gene_rows": gene_rows, "genes": len(genes_with_row)},
+    }
+
+
+# --------------------------------------------------------------------------------------------------------------------
+# The standalone command (`funsuite eggnog`)
+
+#: The table `funsuite eggnog` writes: one line per protein, the query first.
+STANDALONE_TABLE = "eggnog.tsv"
+STANDALONE_RECORD = "eggnog.json"
+STANDALONE_COLUMNS: tuple[str, ...] = (
+    "query",
+    "locus_tags",
+    "bgc_ids",
+    "seed_ortholog",
+    "evalue",
+    "bitscore",
+    "identity",
+    "q_coverage",
+    "t_coverage",
+    "narrowest_og",
+    "eggnog_ogs",
+    "tax_ceiling",
+    "preferred_name",
+    "cog_category",
+    "kegg_ko",
+    "ec",
+    "go_terms",
+    "kegg_pathways",
+    "dropped",
+)
+
+
+def _cell(value: Any) -> str:
+    if value is None:
+        return ""
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, (list, tuple)):
+        return ";".join(str(item) for item in value)
+    return str(value).replace("\t", " ").replace("\n", " ")
+
+
+def run_eggnog(
+    proteins: Sequence[tuple[str, str]],
+    out_dir: Path,
+    threads: int,
+    limit: Any,
+    identities: Mapping[str, tuple[Sequence[str], Sequence[str]]] | None = None,
+) -> dict[str, Any]:
+    """``funsuite eggnog``: run eggNOG-mapper on ``proteins`` and write :data:`STANDALONE_TABLE`,
+    :data:`STANDALONE_RECORD` and eggNOG-mapper's own files (``raw/``) in ``out_dir``. The values are the annotator's
+    rows. ``identities`` maps a query (a sequence key) to its locus tags and BGC ids, for a sample's BGC proteins.
+    Returns the record."""
+    out_dir.mkdir(parents=True, exist_ok=True)
+    raw = out_dir / "raw"
+    if raw.exists():
+        shutil.rmtree(raw)
+    python_problem = eg.env_problem()
+    if python_problem:
+        raise eg.EggnogError(python_problem)
+    bin_dir = eg.eggnog_env_bin()
+    assert bin_dir is not None
+    version, _target = eg.emapper_version(bin_dir / "python", bin_dir, limit)
+    root = eg.eggnog_root()
+    db_version = eg.database_version(root)
+    dmnd = eg.diamond_version(bin_dir, limit)
+    started = time.monotonic()
+    run = eg.run_emapper(list(proteins), raw, threads, limit, root)
+    seconds = round(time.monotonic() - started, 3)
+    rows = rows_from_run(run, version, db_version, root)
+    lines = ["\t".join(STANDALONE_COLUMNS)]
+    counts = {ft: 0 for ft in FEATURE_TYPES}
+    for query, _sequence in proteins:
+        tags, bgcs = (identities or {}).get(query, ((), ()))
+        annotation = run.annotations.get(query)
+        seed = run.seeds.get(query)
+        query_rows = rows.get(query, [])
+        for row in query_rows:
+            counts[row["feature_type"]] += 1
+
+        def ids(feature_type: str, rows_: Sequence[Mapping[str, Any]] = query_rows) -> list[str]:
+            return [str(r["feature_id"]) for r in rows_ if r["feature_type"] == feature_type]
+
+        primary = next((r for r in query_rows if r["feature_type"] == "orthology_og" and r["qualifiers"].get("primary")), None)
+        values = {
+            "query": query,
+            "locus_tags": list(tags),
+            "bgc_ids": list(bgcs),
+            "seed_ortholog": annotation.values.get("seed_ortholog") if annotation else (seed or {}).get("sseqid"),
+            "evalue": (seed or {}).get("evalue"),
+            "bitscore": (seed or {}).get("bitscore"),
+            "identity": round(float(seed["pident"]) / 100.0, 6) if seed else None,
+            "q_coverage": round(float(seed["qcov"]) / 100.0, 6) if seed else None,
+            "t_coverage": round(float(seed["scov"]) / 100.0, 6) if seed else None,
+            "narrowest_og": primary["feature_id"] if primary else None,
+            "eggnog_ogs": ids("orthology_og"),
+            "tax_ceiling": (primary or {}).get("qualifiers", {}).get("tax_ceiling") if primary else None,
+            "preferred_name": (primary or {}).get("qualifiers", {}).get("preferred_name") if primary else None,
+            "cog_category": "".join(ids("cog_category")) or None,
+            "kegg_ko": ids("kegg_ko"),
+            "ec": [i.removeprefix("EC:") for i in ids("ec_number")],
+            "go_terms": ids("go_term"),
+            "kegg_pathways": ids("pathway"),
+            "dropped": run.dropped.get(query),
+        }
+        lines.append("\t".join(_cell(values[column]) for column in STANDALONE_COLUMNS))
+    (out_dir / STANDALONE_TABLE).write_text("\n".join(lines) + "\n", encoding="utf-8")
+    record = {
+        "tool": eg.TOOL_NAME,
+        "tool_version": version,
+        "method": upstream_method(eg.METHOD_TOOL, version),
+        "commit": eg.EMAPPER_COMMIT,
+        "diamond_version": dmnd,
+        "database_release": db_version,
+        "data_release": eg.DATA_RELEASE,
+        "data_files": {name: digest for name, (_size, digest) in eg.DATA_FILES.items()},
+        "options": eg.options(),
+        "command": run.command,
+        "queries": len(proteins),
+        "queries_with_seed_ortholog": sum(1 for query, _ in proteins if query in run.seeds),
+        "queries_annotated": sum(1 for query, _ in proteins if rows.get(query)),
+        "queries_dropped": dict(sorted({reason: sum(1 for r in run.dropped.values() if r == reason) for reason in set(run.dropped.values())}.items())),
+        "values_by_feature_type": counts,
+        "wall_time_s": seconds,
+        "table": STANDALONE_TABLE,
+    }
+    (out_dir / STANDALONE_RECORD).write_text(json.dumps(record, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    return record

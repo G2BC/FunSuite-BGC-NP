@@ -13,6 +13,7 @@ from .classyfire import ClassyFireAdapter
 from .corefinder import CoreFinderAdapter
 from .deeploc2 import DeepLoc2Adapter
 from .deeppk import DeepPKAdapter
+from .eggnog import EggnogAdapter
 from .fbgm import FbgmAdapter
 from .funbgcex import FunBgcExAdapter
 from .icsbgc import IcsBgcAdapter
@@ -38,6 +39,7 @@ __all__ = [
     "CoreFinderAdapter",
     "DeepLoc2Adapter",
     "DeepPKAdapter",
+    "EggnogAdapter",
     "FbgmAdapter",
     "FunBgcExAdapter",
     "IcsBgcAdapter",

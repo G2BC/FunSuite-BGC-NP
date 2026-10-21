@@ -169,6 +169,9 @@ UNPREFIXED_HOST_VARIABLES = (
     "TORCH_HOME",  # maspr.py, bgc_mac_map.py: where the ESM-2 weights are looked for
     "XDG_CACHE_HOME",  # the same lookup, when TORCH_HOME is unset
     "DOCKER_HOST",  # cassis.py: the daemon `docker info` reaches; named in the remedy of a failed probe
+    "EGGNOG_DATA_DIR",  # eggnog.py: eggNOG-mapper's own data directory, dropped from every run (FunSuite names --data_dir)
+    "EGGNOG_DATA_ROOT",  # eggnog.py: eggNOG-mapper's backend root, dropped from every run likewise
+    "EGGNOG_SELFTEST_URL",  # eggnog.py: where eggNOG-mapper's --selftest downloads from, dropped from every run likewise
 )
 
 

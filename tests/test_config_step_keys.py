@@ -130,6 +130,7 @@ class TestShippedConfigs(unittest.TestCase):
                         "interproscan_ingest",
                         "context_ingest",
                         "reference_homology",
+                        "eggnog_mapper",
                         "localization",
                         "transcription_factors",
                         "catalytic_integrity",

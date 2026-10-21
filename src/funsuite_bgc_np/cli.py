@@ -28,6 +28,7 @@ from .bgc_mac_map import (
 )
 from .bgc_annotate import load_scope, resolve_annotators, run_bgc_annotate
 from .bgc_annotate.annotator import ANNOTATORS, absent_optional_tools, default_annotator_names
+from .bgc_annotate.eggnog import run_eggnog
 from .bgc_annotate.refhits import read_query_fasta, run_refhits
 from .bigscape import run_bigscape, stage_sample_inputs
 from .cassis import (
@@ -104,6 +105,8 @@ from .npclassifier import (
     run_npclassifier,
     smiles_from_input,
 )
+from .eggnog import DATA_RELEASE as EGGNOG_DATA_RELEASE
+from .eggnog import EGGNOG_DIR, EMAPPER_VERSION
 from .refhits_db import REFHITS_DIR
 from .refhits_db import SOURCES as REFHITS_SOURCES
 from .paras import (
@@ -406,6 +409,8 @@ LOGS_BESIDE_REFHITS_INPUT = LogHome(
     "<sample>/logs for a sample directory or its consolidated report, else <output-dir>/logs",
     _beside_refhits_input,
 )
+#: ``eggnog`` (T271) takes the same input as ``refhits``: a sample (its BGC proteins) or a FASTA with ``--output``.
+LOGS_BESIDE_EGGNOG_INPUT = LOGS_BESIDE_REFHITS_INPUT
 
 
 def _add_log_dir_option(parser: argparse.ArgumentParser, home: LogHome) -> None:
@@ -1595,6 +1600,8 @@ def build_parser() -> argparse.ArgumentParser:
         "context_ingest (the CoreFinder, BiG-SCAPE, MIBiG, FunBGCeX, miner core-gene and starfish captain context of "
         "the consolidated report), which run no tool, reference_homology (DIAMOND against the characterized references "
         "MIBiG, MITE, Swiss-Prot Fungi and FunBGCs, the E1 path; needs 'funsuite setup --tools refhits'), "
+        "eggnog_mapper (eggNOG-mapper v3 with the eggNOG 7 data: orthologous groups, KEGG orthologs and pathways, COG "
+        "categories, GO terms and EC numbers by orthology; needs 'funsuite setup --tools eggnog'), "
         "interproscan_ingest (InterProScan 6 with every installed member, "
         "GO terms and pathways, then SMIPS, on the proteins of the consolidated BGCs, decision 41: needs a container "
         "engine; its run is written to interproscan/ and read by the next three), localization (signal peptides and "
@@ -1633,8 +1640,8 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="NAME[,NAME...]",
         help="Comma-separated annotators to run (tools.bgc_annotate in config/config.yaml); an empty value runs none. "
         "Default: the built annotators the specification runs by default (antismash_harvest, interproscan_ingest, "
-        "context_ingest, reference_homology, localization, transcription_factors, catalytic_integrity; cards T271-T279 "
-        "add the others).",
+        "context_ingest, reference_homology, eggnog_mapper, localization, transcription_factors, catalytic_integrity; "
+        "cards T272-T279 add the others).",
     )
     _add_log_dir_option(annotate_parser, LOGS_BESIDE_REPORT)
 
@@ -1950,6 +1957,39 @@ def build_parser() -> argparse.ArgumentParser:
         "neighbours, spec docs/bgc_annotate.md §5 rule 5) instead of the full ones.",
     )
     _add_log_dir_option(refhits_parser, LOGS_BESIDE_REFHITS_INPUT)
+
+    # eggNOG-mapper (T271, decision 33): orthology, KEGG, COG, GO and EC, standalone; BGC Annotate's eggnog_mapper annotator
+    # runs the same search on every protein of the consolidated BGCs.
+    eggnog_parser = subparsers.add_parser(
+        "eggnog",
+        help=f"Annotate proteins with eggNOG-mapper {EMAPPER_VERSION} and the eggNOG 7 data (release "
+        f"emapper-{EGGNOG_DATA_RELEASE}) `funsuite setup --tools eggnog` installs: emapper.py -m diamond --itype proteins "
+        "with upstream's defaults (--tax_scope auto ...; DIAMOND's own block size and index chunks), offline. Given a "
+        "sample directory (or its fungi_bgc_consolidated.json) it annotates the proteins of the consolidated BGCs, as "
+        f"BGC Annotate's eggnog_mapper annotator does, and writes {EGGNOG_DIR}/ in the sample; given --fasta, the "
+        "proteins of the FASTA. Writes eggnog.tsv (one line per protein: seed ortholog, orthologous groups, COG "
+        "category, KEGG orthologs and pathways, EC numbers, GO terms), eggnog.json and eggNOG-mapper's own files (raw/).",
+    )
+    eggnog_parser.add_argument(
+        "sample_dir_or_json",
+        nargs="?",
+        default=None,
+        help="A sample results directory (e.g. results/NC_007199.1) or its consolidated JSON: its BGC proteins are annotated.",
+    )
+    eggnog_parser.add_argument(
+        "--fasta",
+        "-f",
+        default=None,
+        help="A protein FASTA to annotate instead of a sample (the first word of each header is the identifier); needs --output.",
+    )
+    eggnog_parser.add_argument(
+        "--output",
+        "-o",
+        dest="output_dir",
+        default=None,
+        help=f"Output directory (created). Default for a sample: <sample>/{EGGNOG_DIR}/.",
+    )
+    _add_log_dir_option(eggnog_parser, LOGS_BESIDE_EGGNOG_INPUT)
 
     bootstrap_paras_parser = subparsers.add_parser(
         "bootstrap-paras",
@@ -2584,6 +2624,7 @@ def build_parser() -> argparse.ArgumentParser:
         (paras_parser, "paras", "the PARAS driver run"),
         (deeploc2_parser, "deeploc2", "the DeepLoc 2.1 driver run"),
         (refhits_parser, "refhits", "the DIAMOND searches"),
+        (eggnog_parser, "eggnog", "the eggNOG-mapper run"),
     ):
         _add_timeout_option(command_parser, key, what)
 
@@ -2609,6 +2650,7 @@ def build_parser() -> argparse.ArgumentParser:
         (np_parser, "for the NP-Classifier driver's TensorFlow pools"),
         (paras_parser, "for the PARAS driver's BLAS pools (the forests run on one thread and a fixed seed)"),
         (refhits_parser, "for DIAMOND's --threads"),
+        (eggnog_parser, "for eggNOG-mapper's --cpu (DIAMOND's threads and its annotation workers)"),
     ):
         _add_cpus_option(command_parser, what)
     _add_cpus_option(deeploc2_parser, "for the DeepLoc 2.1 driver's torch pools", "--threads", "--cpus", dest="threads")
@@ -4246,6 +4288,60 @@ def main(argv: list[str] | None = None) -> int:
         )
         reporter.progress(f"Saved the characterized-reference hits to: {out_dir}", log_file=log)
         reporter.complete_tool(BGC_ANNOTATE, 1, 1, name, details=f"{record['hits']} hit(s), {record['wall_time_s']} s")
+        reporter.close()
+
+    elif args.command == "eggnog":
+        if bool(args.sample_dir_or_json) == bool(args.fasta):
+            parser.error("give a sample directory (or its fungi_bgc_consolidated.json) or --fasta, one of the two")
+        eggnog_identities: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] | None = None
+        eggnog_skipped: list[str] = []
+        if args.fasta:
+            if not args.output_dir:
+                parser.error("--fasta needs --output (the directory the results are written to)")
+            try:
+                eggnog_proteins, eggnog_skipped = read_query_fasta(Path(args.fasta).expanduser().resolve())
+            except (OSError, ValueError) as exc:
+                parser.error(str(exc))
+            out_dir = Path(args.output_dir).expanduser().resolve()
+            what = f"{len(eggnog_proteins)} protein(s) of {args.fasta}"
+        else:
+            consolidated_json, eggnog_dir = _resolve_consolidated_input(parser, args.sample_dir_or_json, Path(EGGNOG_DIR))
+            try:
+                scope = load_scope(consolidated_json)
+            except ReportInputError as exc:
+                parser.error(str(exc))
+            eggnog_proteins = [(key, protein.translation) for key, protein in scope.proteins.items()]
+            eggnog_identities = {
+                key: (
+                    protein.locus_tags,
+                    tuple(sorted({bgc for tag in protein.locus_tags for bgc in scope.genes[tag].bgc_ids})),
+                )
+                for key, protein in scope.proteins.items()
+            }
+            out_dir = Path(args.output_dir).expanduser().resolve() if args.output_dir else eggnog_dir
+            what = f"{len(eggnog_proteins)} distinct protein(s) of the {len(scope.bgcs)} consolidated BGC(s) of {scope.sample_id}"
+        reporter = _reporter(args)
+        ensure_tool_ready("eggnog", reporter=reporter, auto_download=False)
+        reporter.complete_initialization()
+        name = f"eggNOG-mapper {EMAPPER_VERSION} (eggNOG 7, emapper-{EGGNOG_DATA_RELEASE})"
+        log = reporter.start_tool(BGC_ANNOTATE, 1, 1, name)
+        reporter.progress(f"Annotating {what} with eggNOG-mapper...", log_file=log)
+        for line in eggnog_skipped:
+            reporter.progress(f"Skipped {line}", log_file=log)
+        record = run_eggnog(
+            eggnog_proteins,
+            out_dir,
+            threads=args.cpus,
+            limit=TimeLimit.start("eggnog", args.timeout_min, tool="eggNOG-mapper (funsuite eggnog)"),
+            identities=eggnog_identities,
+        )
+        print(
+            f"eggnog: {record['queries_annotated']} of {record['queries']} protein(s) annotated, "
+            f"{record['queries_with_seed_ortholog']} with a seed ortholog (eggNOG-mapper {record['tool_version']}, eggNOG "
+            f"{record['database_release']}; values {record['values_by_feature_type']})"
+        )
+        reporter.progress(f"Saved the eggNOG-mapper annotations to: {out_dir}", log_file=log)
+        reporter.complete_tool(BGC_ANNOTATE, 1, 1, name, details=f"{record['queries_annotated']} protein(s) annotated, {record['wall_time_s']} s")
         reporter.close()
 
     elif args.command == "bootstrap-paras":

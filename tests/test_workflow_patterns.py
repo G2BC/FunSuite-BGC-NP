@@ -473,6 +473,7 @@ EXPECTED_ENV_EXTRAS: dict[str, set[str]] = {
     "npclassifier.yaml": set(),  # helper env of upstream NP-Classifier, run by the batch driver (T191)
     "paras.yaml": set(),  # helper env of upstream PARAS / PARASECT, run by the batch driver (T232)
     "deeploc2.yaml": set(),  # helper env of the user's licensed DeepLoc 2.1 copy, run by the batch driver (T293)
+    "eggnog.yaml": set(),  # helper env of eggNOG-mapper v3, whose emapper.py runs as its own process (T271)
     "mibig_blast.yaml": set(),
     # T85: BGC-MAP runs in bgc_mac_map.yaml through its driver, so no torch here.
     "raichu.yaml": {"structure"},
@@ -532,11 +533,13 @@ ROOT_ENV_EXCLUDED = {
 # CHAMOIS (T51) is GPL-3.0-or-later and FunSuite never imports it: its env carries no funsuite.
 # NP-Classifier (T191) needs the RDKit 2021.03.5 and TensorFlow 2.10 its models were made for, which the
 # package's own requirements (pandas>=2, numpy>=1.26 ...) cannot share.
+# eggNOG-mapper v3 (T271) runs as its own process from its env's emapper.py; FunSuite never imports it.
 HELPER_ENVS = {
     "meme.yaml",
     "maspr.yaml",
     "npclassifier.yaml",
     "paras.yaml",
+    "eggnog.yaml",
     "deeploc2.yaml",
     "starfish_toolkit.yaml",
     "starfish_toolkit_macos.yaml",
@@ -2561,6 +2564,7 @@ class TestOnstartBgcAnnotateGate(unittest.TestCase):
             "interproscan_ingest",
             "context_ingest",
             "reference_homology",
+            "eggnog_mapper",
             "localization",
             "transcription_factors",
             "catalytic_integrity",
@@ -4056,6 +4060,7 @@ _TIMEOUT_COMMANDS = {
     "paras": "paras",
     "deeploc2": "deeploc2",
     "refhits": "refhits",
+    "eggnog": "eggnog",
 }
 
 # Adapter -> (config its run needs, funsuite subcommand it runs); its name is its timeouts key.
@@ -4079,6 +4084,7 @@ _TIMEOUT_ADAPTERS = {
     "paras": ({}, "paras"),
     "deeploc2": ({}, "deeploc2"),
     "refhits": ({}, "refhits"),
+    "eggnog": ({}, "eggnog"),
 }
 
 

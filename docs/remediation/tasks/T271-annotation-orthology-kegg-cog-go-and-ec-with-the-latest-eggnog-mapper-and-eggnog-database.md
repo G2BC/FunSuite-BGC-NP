@@ -1,6 +1,6 @@
 # T271 · Annotation: orthology, KEGG, COG, GO and EC with the latest eggNOG-mapper and eggNOG database
 
-**Status:** todo
+**Status:** done (t271-annotation-eggnog-mapper, this commit; eggNOG-mapper 3.0.0-beta6 + eggNOG 7 installed for real (data in the main checkout's third_party/eggnog, env in a scratch prefix) and run for real on NC_007199.1's 177 BGC proteins three times, offline, deterministic; unit tests on a trimmed real fixture; the named env funsuite-eggnog, a live Snakemake job and a live web job of the step not run; new decision card T337 on the search time)
 
 **Feature:** BGC Annotate (Step 2)
 
@@ -56,7 +56,70 @@ Commit: `feat(annotation): wrap the latest eggNOG-mapper v3 with eggNOG 7`
 
 ## Outcome
 
-(empty until the card is run)
+Built on `t270-annotation-characterized-references` (`bbb25e0`), 2026-10-20/21. Decision 33's stop point did **not** fire:
+the pinned v3 beta and the eggNOG 7 download both worked on this host.
+
+**Step 0, the release.** The newest tag of `eggnogdb/eggnog-mapper` on 2026-10-20 is `v3.0.0-beta6` (2026-08-13, commit
+`b3757a6`, the head of `main`; the GitHub release is not flagged a pre-release, its notes call it a beta "For testing");
+newest 2.x: `v2.1.15`. It targets eggNOG `7.0.0` (`__DB_VERSION__`), data release `emapper-3.0` on
+`data.cgmlab.org/eggnog-mapper/emapper-3.0/data/`. Not on PyPI (2.1.13) or bioconda (2.1.15): `workflow/envs/eggnog.yaml`
+(Python 3.12.15 + DIAMOND 2.1.24, the pair of upstream's own Apptainer image) and `eggnog.post-deploy.sh` (the tag's source
+archive, sha256 `dd01913f...`, `--no-deps --no-build-isolation --require-hashes`, no Cython: upstream's documented
+byte-identical pure-Python codec). Every flag passed was checked in the installed `emapper.py --help` (an integration test).
+
+**The 404** of issue #604 came from an earlier beta's downloader (`downloads.eggnogdb.org/emapper/emapperdb-7.0.0/`);
+beta6's downloader reads `data.cgmlab.org`, which serves every file; its `manifest.json` answers 404, which beta6 handles by
+warning "downloads will NOT be checksum-verified", so FunSuite pins every file's size and sha256 itself (from the files of
+2026-10-20). **One upstream packaging bug, worked around without touching upstream's code**: the pip-installed
+`download_eggnog_data.py` sets its default data directory (`site-packages/data`) before reading `--data_dir` and stops when it
+does not exist; `eggnog.post-deploy.sh` creates that empty directory (as upstream's source checkout has it).
+
+**What was built.** `src/funsuite_bgc_np/eggnog.py`: helper env (`FUNSUITE_EGGNOG_ENV`), the setup tool `eggnog` (upstream's
+downloader into `FUNSUITE_EGGNOG_DIR`, default `third_party/eggnog`; every file checked; NCBI's COG 2024 `cog-24.def.tab` /
+`cog-24.fun.tab` into `ncbi_cog/`, NCBI's md5 + a pinned sha256; `funsuite_eggnog_manifest.json` last), the pre-flight
+(env, package 3.0.0b6, DIAMOND 2.1.24, manifest pins, every file's size), the run (`emapper.py -m diamond --itype proteins`,
+upstream's defaults written out as `TOOL_DEFAULTS["eggnog_mapper"]`, a `FIXED_SECTIONS` constant, with DIAMOND's own block
+size 2 / 4 index chunks so a run does not depend on host memory) and the readers. `src/funsuite_bgc_np/bgc_annotate/eggnog.py`:
+the default annotator `eggnog_mapper` (2,000 proteins a chunk, every CPU), rows `orthology_og`, `kegg_ko`, `cog_category`,
+`go_term`, `ec_number`, `pathway` (all already in the vocabulary: no contract change), E3, `orthology_transfer`, the seed
+alignment as their evidence; CAZy and Pfam left to T272 and T268; the standalone `funsuite eggnog` (sample or `--fasta`),
+adapter `eggnog`, `timeouts.eggnog`; wired like T270 (registration, default lists, configs, CLI help, web job record
+`metadata.parameters.bgc_annotate.eggnog_mapper`, launcher and About texts).
+
+**Measured findings that changed the design** (spec §18.5): eggNOG-mapper's own order of `eggNOG_OGs` is not broadest to
+deepest for multi-family proteins (FsqD, GliG), so the narrowest group is read from eggNOG's own taxonomy
+(`eggnog.taxa.db` lineage depth), every group at the deepest level flagged `primary`; and eggNOG 7's `COG_category` is
+either `S` (3,056,542 of 3,182,553 groups) or a COG accession (126,011), never another letter, so a COG accession's
+categories come from NCBI's COG 2024 definition of that COG. Group names carry an undocumented trailing `!` / `*` (kept as
+`mark`) and a second form `<cluster>|<subfamily>@<taxid>`.
+
+**Measured** (details in spec §18.9): download 46.43 GB in 66 min (43 GiB installed), setup's checks 20 s; on NC_007199.1
+(177 proteins): 2,220 s at 10 CPUs, 6.1 GB peak (DIAMOND), 2,257 rows on 172 genes (KO 100 genes, COG 167, EC 65, GO 99,
+pathway 64; 4 dropped, 1 without seed); three real runs (10, 5 and 5 CPUs; annotator and `funsuite eggnog`) gave identical
+eggNOG-mapper data lines, and the fixture's ten proteins searched alone (the integration test, 59 min at 4 CPUs) the same
+rows as in the 177-protein chunk; cached re-run 0.9 s, same bytes; the eight default annotators from their caches 7.2 s, the other
+seven tables byte-identical to T270's; offline (`sandbox-exec` denying network and writes to the data directory, whose
+mtimes did not change). Gliotoxin: all 12 gli genes named and given gli-specific KOs, 10 of 12 a gliotoxin/mycotoxin GO
+term; fumiquinazoline fmqA-D K23665-K23668; questionable transfers recorded (GliM "glutathione transferase activity", GliA
+EC 6.3.5.3, animal GO terms on AFUA_6G09770, 16 numeric `Preferred_name`).
+
+**Licences**: eggNOG-mapper AGPL-3.0 (its `setup.cfg` and a code string disagree: GPLv3, GPL v2); eggNOG 7 data **state no
+licence** anywhere upstream (eggNOG 5 was CC BY-NC 4.0; eggNOG 7 integrates KEGG cross-references): downloaded at setup,
+never redistributed, flagged for decision 13's review; NCBI COG and Taxonomy unrestricted; GO CC BY 4.0. KEGG's legal page
+(2024-10-01) lets academic users use the website freely and asks licences of service providers and non-academic users; it
+says nothing of identifier lists, so whether T279 may commit its primary-metabolism KO list stays T279's (P4).
+
+**Real install, as the prompt allowed** (46 GB < 150 GB; 536 GiB free after): the data and NCBI's tables were installed for
+real in the main checkout's `third_party/eggnog/` (a new directory; nothing else touched) with this branch's setup code,
+manifest included, so the user only needs `funsuite setup --tools eggnog` to create the named env (the data is found
+complete and not downloaded again). The env was built in a scratch prefix only.
+
+**Not verified.** The named env `funsuite-eggnog` built by `funsuite setup` (the same spec and script were built in a scratch
+prefix), a live Snakemake job and a live web job of BGC Annotate with `eggnog_mapper` (unit tests of the wiring,
+`snakemake -n`), linux-64 and osx-64 solves of the env, and Cython-accelerated eggNOG-mapper (left out by design).
+
+**New card.** T337 (decision: the eggNOG search costs ~37 min per sample at 10 CPUs on the default path; keep upstream's
+sensitive iterative search or measure a faster mode on the gold set).
 
 ## Reporting
 
