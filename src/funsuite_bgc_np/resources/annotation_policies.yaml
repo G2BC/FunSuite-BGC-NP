@@ -112,10 +112,67 @@ policies:
     family_level_switch: reconcile_p7_family_level
     membrane_tc_classes: ["1", "2", "3", "4", "5"]
     abc_nbd_pfam: [PF00005]
-    abc_tmd_pfam: [PF00664, PF01061]
-    # TC subfamily -> NBD/TMD order of its members. Empty: no subfamily's order is recorded with a source yet (card T347),
-    # so the ABC check compares nothing; the reconciliation summary says so.
-    abc_domain_order: {}
+    # PF12698 (ABC-2 family transporter protein) is the TMD of the ABC-A transporters of 3.A.1.211 (T347): InterPro's Pfam
+    # matches of that subfamily's first system, human ABCA1 (TCDB 3.A.1.211.1, UniProt O95477; read 2026-10-21 at
+    # https://www.ebi.ac.uk/interpro/api/entry/pfam/protein/uniprot/O95477/), are PF12698 at 640, PF00005 at 917, PF12698
+    # at 1543 and PF00005 at 1932: with PF00664 and PF01061 alone a CPR protein shows no TMD and is never compared.
+    abc_tmd_pfam: [PF00664, PF01061, PF12698]
+    # TC subfamily -> the order of its members' first NBD and first TMD (T347, spec §6.2 P7). Recorded for the eukaryotic
+    # exporter subfamilies whose TCDB name places them in one HUGO subfamily (ABCA to ABCG), with the order two reviews of
+    # the fungal ABC proteins give that HUGO subfamily; never inferred from a protein's Pfam architecture, which is what the
+    # check compares against. The sources, read 2026-10-21:
+    # - TCDB's names of the subfamilies, in the listing of family 3.A.1 (https://www.tcdb.org/search/result.php?tc=3.A.1.205;
+    #   TCDB describes no subfamily beyond its name), quoted at each entry below.
+    # - Kovalchuk A, Driessen AJM (2010) Phylogenetic analysis of fungal ABC transporters. BMC Genomics 11:177, PMID 20233411
+    #   (PMC2848647), section "Subfamily G": "The characteristic feature distinguishing ABC-G transporters from other
+    #   subfamilies discussed above is their reverse topology, i.e. the nucleotide-binding domain precedes the transmembrane
+    #   domain" (the subfamilies discussed above it are A, B, C, D and the soluble E and F).
+    # - Claus S, Jezierska S, Elbourne LDH, Van Bogaert I (2022) Exploring the transportome of the biosurfactant producing
+    #   yeast Starmerella bombicola. BMC Genomics 23:22, PMID 34998388 (PMC8742932): "The ABC-G subfamily can be
+    #   distinguished from the others on regard of their 'reverse orientation': the signature NBD precedes the TMD domains
+    #   instead of the more common 'forward orientation' where a TMD is most N-terminal."
+    # So ABCG is NBD-TMD and ABCA, ABCB, ABCC and ABCD are TMD-NBD. TCDB's own descriptions of the systems of each
+    # subfamily agree wherever they state an order (TCDB writes M for the membrane domain and C for the cytoplasmic ATPase:
+    # Wang B et al. (2009) J Membr Biol 231:1-10, PMID 19806386, Saier's group: "the membrane (M) and cytoplasmic (C) (ATP
+    # hydrolyzing) domains"); each entry counts the systems whose description states one (a scan of the listing for M-C,
+    # MCMC, C-M, CMCM, N- or C-terminal TMSs and the like), and no description in these subfamilies states the other order.
+    # Left out: 3.A.1.207 ("The Eukaryotic ABC3 (E-ABC3) Family (None in animals or plants)": no HUGO subfamily, none of its
+    # 15 systems states an order, and its FtsX-like membrane domain is no TMD above) and the prokaryotic subfamilies 3.A.1.1
+    # to 3.A.1.152 (no HUGO subfamily in their names; no source read states their order).
+    abc_domain_order:
+      # "3.A.1.201: The Multidrug Resistance Exporter (MDR) Family (ABCB)". 17 of its 52 systems state the order, e.g.
+      # 3.A.1.201.35: "P-glycoprotein, Pgp, ABCB1, of 1241 aas and 12 TMSs with a domain order MCMC".
+      "3.A.1.201": TMD-NBD
+      # "3.A.1.202: The Cystic Fibrosis Transmembrane Conductance Exporter (CFTR) Family (ABCC)".
+      # None of its 2 systems states it.
+      "3.A.1.202": TMD-NBD
+      # "3.A.1.203: The Peroxysomal Fatty Acyl CoA Transporter (P-FAT) Family (ABCD)". 2 of its 15 systems state it, e.g.
+      # 3.A.1.203.13: "Glycosomal ABC transporter of 683 aas and 6 N-terminal TMSs followed by the ATPase domain".
+      "3.A.1.203": TMD-NBD
+      # "3.A.1.204: The Eye Pigment Precursor Transporter (EPP) Family (ABCG)". 18 of its 47 systems state it, e.g.
+      # 3.A.1.204.22: "Each protein has an ATPase domain followed by a 6 TMS membrane domain."
+      "3.A.1.204": NBD-TMD
+      # "3.A.1.205: The Pleiotropic Drug Resistance (PDR) Family (ABCG)". 8 of its 34 systems state it, e.g. 3.A.1.205.30,
+      # AtrF of A. fumigatus: "Multidrug exporter, AtrF, of 1547 aas and 14 TMSs in a CMCM domain order".
+      "3.A.1.205": NBD-TMD
+      # "3.A.1.206: The a-Factor Sex Pheromone Exporter (STE) Family (ABCB)". None of its 2 systems states it.
+      "3.A.1.206": TMD-NBD
+      # "3.A.1.208: The Drug Conjugate Transporter (DCT) Family (ABCC) (Dębska et al., 2011)". 7 of its 52 systems state it,
+      # e.g. 3.A.1.208.17: "This protein appears to have an M-M-C-M-C domain order, possibly a characteristic of this ABC
+      # subfamily."
+      "3.A.1.208": TMD-NBD
+      # "3.A.1.209: The MHC Peptide Transporter (TAP) Family (ABCB)". None of its 4 systems states it.
+      "3.A.1.209": TMD-NBD
+      # "3.A.1.210: The Heavy Metal Transporter (HMT) Family (ABCB)". 4 of its 17 systems state it, e.g. 3.A.1.210.13:
+      # "ABCB6 of 585 aas and about 6 TMSs with an M-C domain order."
+      "3.A.1.210": TMD-NBD
+      # "3.A.1.211: The Cholesterol/Phospholipid/Retinal (CPR) Flippase Family (ABCA)". 3 of its 29 systems state it, e.g.
+      # 3.A.1.211.26: "ABCA17 or ABCAH or 1733 aas and 12 TMSs in a MCMC domain arrangement"; 3.A.1.211.25 (OptrA, "0 TMSs,
+      # having the domain order of C-C") has no TMD, so no order to compare.
+      "3.A.1.211": TMD-NBD
+      # "3.A.1.212: The Mitochondrial Peptide Exporter (MPE) Family (ABCB)". 1 of its 4 systems states it, 3.A.1.212.4:
+      # "Mitochondrial inner membrane ABC transporter of 805 aas and 6 TMSs near the N-terminus of the protein, MDL1".
+      "3.A.1.212": TMD-NBD
   P8:
     rule: CAZy labels never override the SM oxidoreductase classes (AA1, AA3, AA7); when both are present the class wins and the CAZy label is a P8 conflict.
     cazy_families: [AA1, AA3, AA7]
