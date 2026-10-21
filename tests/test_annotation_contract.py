@@ -45,6 +45,7 @@ from funsuite_bgc_np.server import pipeline_runner
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SPEC = (REPO_ROOT / "docs" / "bgc_annotate.md").read_text(encoding="utf-8")
+DICTIONARY = (REPO_ROOT / "docs" / "data_dictionary.md").read_text(encoding="utf-8")
 VOCAB_RAW = yaml.safe_load((REPO_ROOT / "src" / "funsuite_bgc_np" / "annotation_vocab.yaml").read_text(encoding="utf-8"))
 
 # The `function.name` enum of schemas/mibig/gene/function.json at mibig-secmet/schema commit 1af03a0, as read on
@@ -192,6 +193,7 @@ class TestTheVocabularyIsTheSpec:
             (lambda raw: raw["roles"]["tailoring"]["mibig"].append("Transport"), "every MIBiG gene-function category exactly once"),
             (lambda raw: raw.update(levels=["T1", "T2", "T3", "T4", "T5"]), "E1 to E5"),
             (lambda raw: raw["evidence_classes"]["ml_prediction"].update(eco_id="ECO:8004"), "is not an ECO id"),
+            (lambda raw: raw["feature_types"]["antismash_tfbs"].update(retired="yesterday"), "retired names the card"),
         ],
     )
     def test_a_broken_vocabulary_is_refused(self, mutate, message):
@@ -687,3 +689,53 @@ class TestTheSummariesReachTheDataset:
         assert first == second and first["bgc_ids"] == ["BGC_001_NC_007199.1", "BGC_002_NC_007199.1"]
         assert first is not second  # each gene of the dataset holds its own copy
         assert bgc_map["BGC_002_NC_007199.1"]["annotation"]["locus_tags"] == [shared]
+
+
+# --------------------------------------------------------------------------- a retired feature type (T370)
+
+
+def tfbs_row_written_before_t370() -> dict[str, Any]:
+    """An ``antismash_tfbs`` BGC row as the harvest wrote it before T370 (the shape of T280's NC_007199.1 report)."""
+    fields: dict[str, Any] = dict(
+        bgc_id="BGC_001_NC_007199.1", bgc_ids=["BGC_001_NC_007199.1"], annotator="antismash_harvest", tool="antiSMASH",
+        tool_version="8.0.4", method="upstream:antiSMASH@8.0.4", feature_type="antismash_tfbs", feature_id="DasR(+)",
+        feature_label="N-acetylglucosamine dependent repressor", q_start=131871, q_end=131886, score=20.83,
+        score_kind="pwm_score", evidence_class="imported_tool_output", level_hint="E5",
+        qualifiers={"coord_system": "genome", "species": "Streptomyces coelicolor", "regions": ["region001"],
+                    "policy": "P15: a bacterial regulator's PWM; never a role or a level"},
+    )
+    fields["evidence_id"] = evidence_id_for(
+        annotator="antismash_harvest", subject=fields["bgc_id"], feature_type="antismash_tfbs", feature_id="DasR(+)",
+        q_start=131871, q_end=131886, tool_version="8.0.4", db_version=None,
+    )
+    return fields
+
+
+class TestARetiredFeatureType:
+    """T370 (decision 42): antiSMASH's TFBS hits are no longer written (every PWM of its finder is bacterial). The term
+    stays in the vocabulary, retired, so a report written before still loads; no annotator writes one again."""
+
+    def test_antismash_tfbs_is_the_one_retired_type_and_the_spec_and_the_dictionary_say_so(self):
+        vocab = vocabulary()
+        assert {name: entry.retired for name, entry in vocab.feature_types.items() if entry.retired} == {"antismash_tfbs": "T370"}
+        assert vocab.version == "1.3.0"
+        spec_row = next(row for row in _table_rows(_spec_section("### 4.1 Feature types")) if "`antismash_tfbs`" in row[0])
+        assert "retired" in spec_row[3].lower() and "T370" in spec_row[3]
+        dictionary_row = next(line for line in DICTIONARY.splitlines() if line.startswith("| `antismash_tfbs` |"))
+        assert "retired" in dictionary_row.lower() and "T370" in dictionary_row
+
+    def test_a_new_row_of_it_is_refused(self):
+        fields = tfbs_row_written_before_t370()
+        fields.pop("evidence_id")
+        with pytest.raises(ValueError, match="antismash_tfbs was retired by T370"):
+            AnnotationEvidence.create(**fields)
+
+    def test_a_report_written_before_still_validates_and_merges(self, tmp_path):
+        row = AnnotationEvidence.model_validate(tfbs_row_written_before_t370())
+        data = report(bgcs=[bgc_summary(context_rows={row.evidence_id: row.model_dump()})])
+        parsed = BgcAnnotateReport.model_validate(data)
+        assert parsed.bgcs[0].context_rows[row.evidence_id].feature_type == "antismash_tfbs"
+        sample = TestTheSummariesReachTheDataset._tree(tmp_path, json.loads(parsed.model_dump_json()))
+        enrichment = pipeline_runner.load_merged_dataset(sample / step_reports.BGC_MINING_REPORT)
+        assert enrichment.failures == []
+        assert enrichment.data["bgcs"][0]["annotation"]["context_rows"][row.evidence_id]["feature_id"] == "DasR(+)"

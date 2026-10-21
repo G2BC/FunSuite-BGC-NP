@@ -27,6 +27,7 @@ from ..annotation_contract import (
     SCOPE_GENE,
     SEQUENCE_KEY_PATTERN,
     check_feature_type,
+    check_not_retired,
     evidence_id_for,
 )
 from ..annotation_contract import vocabulary as annotation_vocabulary
@@ -295,7 +296,9 @@ class AnnotationEvidence(BaseModel):
 
     @classmethod
     def create(cls, **fields: Any) -> AnnotationEvidence:
-        """A row with its ``evidence_id`` computed from ``fields`` (spec §3.1)."""
+        """A new row with its ``evidence_id`` computed from ``fields`` (spec §3.1). A retired feature type is refused
+        here, where rows are written, and only here: a report written before keeps its rows and still validates."""
+        check_not_retired(str(fields.get("feature_type") or ""))
         subject = fields.get("bgc_id") if fields.get("bgc_id") is not None else fields.get("seq_key")
         fields["evidence_id"] = evidence_id_for(
             annotator=fields.get("annotator", ""),

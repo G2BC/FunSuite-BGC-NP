@@ -10,7 +10,7 @@
 # The first part of the reconciliation version is the sha256 of this file as applied: the file, the values it reads from
 # TOOL_DEFAULTS and the primary-metabolism KO list (§6.1 rule 2; reconcile.reconciliation_version).
 
-version: "1.0.0"
+version: "1.1.0"  # 1.1.0 (T370): antismash_tfbs retired, its never_informs_level entry and P15 cap removed
 
 # §5: the levels, strongest first.
 levels: [E1, E2, E3, E4, E5]
@@ -22,9 +22,9 @@ levels: [E1, E2, E3, E4, E5]
 role_giving_max_level: E3
 
 # §5 rules 1 and 3 and E5's definition: rows that never raise a gene's level, whatever their hint. Localization says where a
-# protein goes, not what it does; an EC number is supporting evidence only; antiSMASH's TFBS and TTA rows are bacterial
-# (P15); a P450 project group informs nothing (§22.3); CoreFinder's and antiSMASH's "other" says the protein is none of
-# their classes, nothing about what it is.
+# protein goes, not what it does; an EC number is supporting evidence only; antiSMASH's TTA rows are bacterial (P15; its
+# TFBS hits are not ingested at all since T370, decision 42); a P450 project group informs nothing (§22.3); CoreFinder's
+# and antiSMASH's "other" says the protein is none of their classes, nothing about what it is.
 never_informs_level:
   feature_types:
     - signal_peptide
@@ -32,7 +32,6 @@ never_informs_level:
     - subcellular_location
     - peroxisomal_signal
     - ec_number
-    - antismash_tfbs
     - antismash_tta
     - cyp_project_group
   feature_ids:
@@ -45,7 +44,6 @@ caps:
   - {policy: P3, evidence_class: ml_prediction, max: E4}
   - {policy: P2, feature_type: structure_hit, max: E4}
   - {policy: P11, feature_type: fsm_family, max: E4}
-  - {policy: P15, feature_type: antismash_tfbs, max: E5}
   - {policy: P15, feature_type: antismash_tta, max: E5}
   - {policy: P15, feature_type: antismash_smcog, max: E4}
   - {policy: P15, feature_type: antismash_rre, max: E4}
@@ -225,7 +223,7 @@ policies:
     same_term_feature_types: [go_term, antismash_go]
     supports_qualifier: {cyp_housekeeping: supports}
   P15:
-    rule: antiSMASH TFBS and TTA rows are E5 and never set a role or a level; its bacterial-trained predictions are at most E4 and never set a role alone (caps).
+    rule: antiSMASH TTA rows are E5 and never set a role or a level (its TFBS hits, every PWM bacterial, are not ingested, T370); its bacterial-trained predictions are at most E4 and never set a role alone (caps).
   P16:
     rule: Levels exactly as §5; E1 also needs integrity competent or not_applicable, E2 integrity competent for the family and the gene.
     e1_integrity: [competent, not_applicable]

@@ -205,7 +205,10 @@ missing binary, database or model is a pre-flight failure.
 
 ## 4. Vocabulary
 
-The machine-readable copy is `src/funsuite_bgc_np/annotation_vocab.yaml` (T263), versioned. Only a card adds a term.
+The machine-readable copy is `src/funsuite_bgc_np/annotation_vocab.yaml` (T263), versioned. Only a card adds a term. A card
+retires a feature type by naming itself in the entry's `retired` (T370, vocabulary 1.3.0): the type stays in the vocabulary,
+so a report written before still loads with its rows, and no annotator writes one again (`AnnotationEvidence.create` refuses
+it).
 
 ### 4.1 Feature types
 
@@ -225,7 +228,7 @@ Gene scope unless marked **BGC**. "Owner" is the only card allowed to emit the t
 | `antismash_rre` | T267 | imported_tool_output | `--rre` |
 | `antismash_gene_kind` | T267 | imported_tool_output | gene kind (biosynthetic, additional, transport, regulatory, other) |
 | `antismash_ripp_precursor` | T267 | imported_tool_output | RiPP precursor predictions |
-| `antismash_tfbs` (**BGC**) | T267 | imported_tool_output | `--tfbs` (bacterial PWMs; §5, P15); a hit lies between genes, so its rows are BGC rows in genome coordinates (T267) |
+| `antismash_tfbs` (**BGC**) | T267 | imported_tool_output | `--tfbs` (bacterial PWMs). **Retired** by T370 in vocabulary 1.3.0 (decision 42): every PWM of antiSMASH 8.0.4's TFBS finder is a bacterial regulator's, so the harvest counts the hits and writes no row (§11); kept so a report written before still loads (BGC scope since 1.1.0, T267: a hit lies between genes) |
 | `antismash_tta` | T267 | imported_tool_output | TTA codons (bacterial; §5, P15) |
 | `antismash_other` | T267 | imported_tool_output | any module output not mapped above, gene or **BGC** scope, never dropped |
 | `cassis_motif` (**BGC**) | T267 | genomic_context | `--cassis` motifs and sites (the borders are Step 1's) |
@@ -358,7 +361,7 @@ assigns a gene's level (P16); an annotator writes `level_hint`.
 | `E2` | **Specialized classifier or curated model, catalytic site verified.** A family or subfamily from a specialized classifier or curated model (dbCAN, MEROPS, TCDB subfamily, the P450 clade (`cyp_clade`, never a `cyp_project_group`), a curated family HMM) **and** T277 integrity `competent` for that family. |
 | `E3` | **Family from sequence models or orthology.** A domain or family assignment (InterProScan members, antiSMASH domain-level calls, eggNOG orthology, dbCAN/MEROPS/TCDB family without a verified site, a TF call from a `dbd` domain), or a `ref_hit` with identity ≥ 0.30 that misses E1, or a TF `tf_known_ortholog` match (identity ≥ 0.40, coverages ≥ 0.60): **a known-ortholog TF match is E3, never E2**, because E2 requires a verified catalytic site and a TF has none to verify (P12). |
 | `E4` | **ML, structural or heuristic only.** Evidence only from ML predictors (CoreFinder, ConTP, EC predictors), structural similarity, FunSuite heuristics (PTS rules, the TF coregulator and conditional classes), antiSMASH's bacterial-trained predictions (A-domain and AT specificity, KR stereochemistry, T2PKS, RRE, Resfams, smCOG), the opt-in fungal SM library before it is confirmed (P11), or a `ref_hit` with identity < 0.30. |
-| `E5` | **Nothing informative.** No row, or only rows that never inform a role: antiSMASH TFBS and TTA (P15), identity labels (§1.4). |
+| `E5` | **Nothing informative.** No row, or only rows that never inform a role: antiSMASH TTA codons (P15), identity labels (§1.4). antiSMASH's TFBS hits are no rows at all (T370, §11). |
 
 Rules:
 
@@ -403,7 +406,8 @@ Rules:
 
 Renumbered P1–P16 in the pack's order (I01), with three fixes: the primary-metabolism filter reads eggNOG KEGG orthologs (P4;
 in the pack it needed both EC predictors, which are opt-in, so it never fired by default); a known-ortholog TF match is E3, not
-E2 (P12, §5); antiSMASH TFBS, TTA and bacterial-trained predictor outputs never set a role (P15).
+E2 (P12, §5); antiSMASH TTA codons and bacterial-trained predictor outputs never set a role (P15; its TFBS hits are not
+ingested at all since T370).
 
 - **P1 Sequence similarity is family evidence.** A `ref_hit` gives a family; a `reaction_class` is set only from an E1 reference
   (T270's characterized labels from MIBiG, MITE and Swiss-Prot). For a P450 the reference needs identity ≥ 0.70 (config).
@@ -495,9 +499,10 @@ E2 (P12, §5); antiSMASH TFBS, TTA and bacterial-trained predictor outputs never
   T290 is not built, so no gene has co-evolution support yet.
 - **P14 Declared overlaps are counted once** (§7). The same fact from antiSMASH and another annotator (same accession or GO term
   and overlapping coordinates) is one support item that lists both sources, never counted twice for a level or a role.
-- **P15 Bacterial-only outputs never set a role (fixed).** antiSMASH TFBS and TTA rows are E5 and never set a role or a level;
+- **P15 Bacterial-only outputs never set a role (fixed).** antiSMASH TTA rows are E5 and never set a role or a level;
   antiSMASH's bacterial-trained predictions (A-domain and AT specificity, KR stereochemistry, T2PKS, RRE, Resfams, smCOG) are
-  ≤ E4 and never set a role alone.
+  ≤ E4 and never set a role alone. antiSMASH's TFBS hits are not ingested (T370, decision 42: every PWM of its finder is a
+  bacterial regulator's; §11), so no row of them reaches reconciliation.
 - **P16 Levels exactly as §5**; `E1` additionally needs integrity `competent` or `not_applicable`.
 
 ## 7. Declared overlaps
@@ -514,7 +519,7 @@ predictions of one property (a gene role, a product class) are separate votes, n
 | BGC similarity to MIBiG, antiSMASH `--cb-knownclusters` / `--cc-mibig` (T267) | consolidation's MIBiG search and BiG-SCAPE families (T269); protein-level MIBiG hits (T270) | BGC context only; never a protein function. A `mibig_hit` row (T269) whose `method` is antiSMASH's is the KnownClusterBlast hit T267's `mibig_similarity` rows also hold for the BGC's region (same accession): one item (§13) |
 | ClusterBlast general, antiSMASH `--cb-general` | none (cblaster dropped) | BGC context only |
 | CASSIS borders, antiSMASH `--cassis` and `cassis.pl` (decision 35) | none in Step 2 | borders are Step 1's; Step 2 harvests only `cassis_motif` |
-| TF binding sites, antiSMASH `--tfbs` (bacterial PWMs) | T289 promoter motifs (opt-in) | antiSMASH TFBS is E5 and never fungal TF evidence (P15) |
+| TF binding sites, antiSMASH `--tfbs` (bacterial PWMs) | T289 promoter motifs (opt-in) | antiSMASH's TFBS hits are read and not ingested (T370, §11), so they are never fungal TF evidence |
 | Resistance, antiSMASH genefunctions Resfams | FunARTS (T288, opt-in) | P6 |
 | NRPS/PKS active sites, antiSMASH `--asf` | T277 integrity | T277 does not check what `--asf` checks (no rule is written on an NRPS or PKS domain family; a test keeps it so) |
 | P450 active-site cysteine, antiSMASH `--asf` (its `p450` check, on the P450s of its regions only) | T277 `p450_heme_thiolate` | one fact, counted once (P14): the same residue; T277 checks every P450 domain of the InterProScan run. Measured on NC_007199.1 (§16.8): `--asf` says "active site cysteine inconclusive" for AFUA_6G08460, T277 finds its heme cysteine |
@@ -597,7 +602,7 @@ also adds the tool to `docs/third_party_licenses.md` and `NOTICE`. Tools already
 
 | Tool / data | Card | Applicability on fungi | Licence |
 |---|---|---|---|
-| antiSMASH 8.0.4 (`--taxon fungi`) | T267 | rule detections, Pfam/TIGRFAM, GO, CASSIS motifs: primary/secondary; NRPS/PKS specificity, KR stereochemistry, T2PKS, RRE, Resfams, smCOG: capped (E4); TFBS (bacterial PWMs) and TTA codons: capped (E5, never a role). Measured by T267 on two 13-toggle runs of A. fumigatus Af293 (chromosomes 5 and 6): the RiPP modules (lanthi-, lasso-, sacti-, thiopeptides), RRE, T2PKS, TTA (antiSMASH skips it below a GC content of 0.65; Af293 is 0.49) and the halogenase, MITE and extra-profile gene functions emit nothing; every other module does (§11) | AGPL-3.0 (verified) |
+| antiSMASH 8.0.4 (`--taxon fungi`) | T267 | rule detections, Pfam/TIGRFAM, GO, CASSIS motifs: primary/secondary; NRPS/PKS specificity, KR stereochemistry, T2PKS, RRE, Resfams, smCOG: capped (E4); TTA codons: capped (E5, never a role); TFBS (all 50 PWMs bacterial): read and not ingested (T370). Measured by T267 on two 13-toggle runs of A. fumigatus Af293 (chromosomes 5 and 6): the RiPP modules (lanthi-, lasso-, sacti-, thiopeptides), RRE, T2PKS, TTA (antiSMASH skips it below a GC content of 0.65; Af293 is 0.49) and the halogenase, MITE and extra-profile gene functions emit nothing; every other module does (§11) | AGPL-3.0 (verified) |
 | InterProScan 6 and its members | T268, T275 | taxon-agnostic models: primary; SignalP 6 in its eukaryotic mode, DeepTMHMM2, Phobius: secondary (localization: E3 hints, never a role, §5). T255 pins and installs 6.0.3.0, released upstream on 2026-10-15 (decision 39); T268 ingests its run (§12) | InterProScan Apache-2.0 (verified); member licences per decision 32. SignalP 6.0: DTU Health Tech academic licence (verified: the licence file of the user's package, read 2026-10-19), installed only from the user's own copy (decision 40, T293) and never redistributed; DeepTMHMM2: "The downloadable version is free for academic use. Please inquire for commercial licensing." (README of `fteufel/DeepTMHMM2`; no LICENSE file, GitHub API `license: null`; its pyproject classifier says MIT; verified 2026-10-19), run from InterProScan's own image; Phobius run only when installed (decision 39). All three are flagged for the AGPL review (decision 13). TMbed (Apache-2.0, GitHub API `spdx_id`, read 2026-10-20) is not run (decision 41, card T329, §14.8) |
 | DeepLoc 2.1 (Fast model, ESM-1b) | T275 (install T293) | secondary: a eukaryotic localization predictor, localization evidence only (a hint, never a role, §5); its Fast model reads at most 1022 residues (the first and last 511 of a longer protein). Fungal cells have no plastid: a "Plastid" call and the chloroplast and thylakoid transit-peptide signals are kept as DeepLoc wrote them, marked not applicable on fungi and hinted E5 (§14) | DTU Health Tech academic licence (verified: the licence file of the user's package, read 2026-10-19): use and copies for internal research at one site, no redistribution, no modification; installed only from the user's own copy (decision 40) and never redistributed; flagged for the AGPL review (decision 13). The ESM-1b weights it reads come from fair-esm (`facebookresearch/esm`, MIT), downloaded at setup |
 | SMIPS anchors | T268 | primary (made for fungal NRPS/PKS anchors) | as `docs/third_party_licenses.md` records |
@@ -678,7 +683,7 @@ predictions) and has one reader per module for the rest.
    | `t2pks` | `antismash_bgc_prediction` (**BGC**) | E4 | each protocluster prediction (snippet) |
    | `rrefinder` (`--rre`) | `antismash_rre` | E4 | each RRE hit |
    | `lanthipeptides`, `lassopeptides`, `sactipeptides`, `thiopeptides` | `antismash_ripp_precursor` | E4 | each precursor (`<module>:<core>`); CompaRiPPson hits are kept as `antismash_other` |
-   | `tfbs_finder` (`--tfbs`) | `antismash_tfbs` (**BGC**) | E5 | each binding-site hit, in genome coordinates (`coord_system: genome`), with the regulator's species |
+   | `tfbs_finder` (`--tfbs`) | none: read and not ingested (T370; `antismash_tfbs` is retired) | — | each binding-site hit is counted (`not_ingested` in the summary, with the map's reason) and none is a row (item 2) |
    | `tta` (always) | `antismash_tta` | E5 | each TTA codon, on the CDS that holds it |
    | `cassis` (`--cassis`) | `cassis_motif` (**BGC**) | E4 | each CASSIS prediction of an anchor a consolidated BGC holds: its span, motifs, scores and abundances; the borders are Step 1's |
    | `clusterblast` (`--cb-knownclusters`, `--cb-general`, `--cb-subclusters`) | `mibig_similarity`; `antismash_clusterblast` (**BGC**) | E4 | every ranked reference of each region: `knownclusterblast:<MIBiG accession>` (the fields of a `MibigHit`), `clusterblast:` / `subclusterblast:<accession>:<cluster>` (scores, the query genes it pairs) |
@@ -694,11 +699,26 @@ predictions) and has one reader per module for the rest.
    `promoter`, `subregion`), Step 1's catalogue (`region`, `protocluster`, `proto_core`, `cand_cluster`, read by
    consolidation) or the input's (`gene`, `mRNA`, `tRNA` ...); one antiSMASH made that the map does not know is kept as
    `antismash_other`.
-2. **TFBS hits on a fungus (P15).** antiSMASH 8.0.4's TFBS finder holds 50 position weight matrices, every one a bacterial
-   regulator's (`modules/tfbs_finder/data/PWMs.json`: Streptomyces, E. coli, Bacillus, Pseudomonas ...; card T258 saw
-   CatR, LexA and RutR matches on Af293). A hit is recorded as antiSMASH wrote it, with the regulator's species and
-   `policy` "P15: a bacterial regulator's PWM; never a role or a level", at level E5. A hit lies between genes, so
-   `antismash_tfbs` is a BGC-scope feature type (vocabulary 1.1.0, T267; it was gene scope in 1.0.0).
+2. **TFBS hits on a fungus: read and not ingested (T370, decision 42).** antiSMASH 8.0.4's TFBS finder reads one matrix
+   file, `antismash/modules/tfbs_finder/data/PWMs.json` (`PWM_PATH` of its `tfbs_finder.py`; its `run_on_record` passes no
+   taxon and `--tfbs` takes no other file), whose 50 position weight matrices carry 24 species strings, every one a
+   bacterium's (16 matrices of Streptomyces coelicolor, 6 of E. coli K-12, then Pseudomonas, Mycobacterium, Caulobacter,
+   Geobacter, Bacillus, Vibrio, Listeria ...; read in the `funsuite-antismash` env on 2026-10-21, and by the integration
+   test `test_every_pwm_of_the_installed_tfbs_finder_is_bacterial_as_the_map_says`). A hit on a fungal genome is a match
+   of a bacterial regulator's model, evidence of nothing, so the user decided to leave it out ("remove TFBS hits, is
+   bacterial"). The map gives the module `status: not_ingested` with that reason; the harvest counts every hit of every
+   region (`modules["antismash.modules.tfbs_finder"].not_ingested`, the reason under `keys.modules`, the module in
+   `coverage.modules_not_ingested`, and the run log) and writes no row. Until T370 each hit was an `antismash_tfbs` BGC
+   row at E5 (vocabulary 1.1.0 made it BGC scope); that feature type is retired in vocabulary 1.3.0 and kept so a report
+   written before still loads, with its rows. antiSMASH itself still runs `--tfbs` (decision 35): its JSON, HTML and
+   GenBank keep the matches as antiSMASH writes them (card T379 asks whether the profile should stop running it).
+   Measured on NC_007199.1 (T280's tree, every other annotator from the cache, base `5769ba7` against T370): exactly the
+   209 `antismash_tfbs` rows go (30, 38, 17, 66, 31 and 27 on BGC_001, 003, 006, 007, 008 and 009, all E5; 50 of them
+   matches of Streptomyces coelicolor matrices), the antiSMASH BGC rows fall from 1,070 to 861 and the BGC summaries'
+   `context_rows` from 1,097 to 888, every gene's role, level, class, integrity, flags, conflicts and summary is
+   unchanged (177 of 177), every other evidence table is byte-identical, the report shrinks from 2,228,679 to 1,909,986
+   bytes and the merged dataset from 1,663,471 to 1,455,503; the harvest ran again (its cache key holds the harvest
+   version, now 2) in 0.37 s, the whole cached step in 8.5 s.
 3. **Provenance.** Every row carries `tool` `antiSMASH`, `tool_version` and `method` `upstream:antiSMASH@<version>`
    from the JSON's own `version`. A row of a database search names it: `Pfam-A` with the release in the path antiSMASH
    records (35.0), `MIBiG` with KnownClusterBlast's `data_version` (4.0), `MITE` with its version (1.3); the databases
@@ -708,11 +728,14 @@ predictions) and has one reader per module for the rest.
    smCOGs, terpene, halogenase and extra profiles, the Pfam-to-GO map) are named by the tool's version alone.
 4. **Coverage.** The report's `metadata.annotator_summaries.antismash_harvest` lists every key of the JSON (modules, CDS
    qualifiers, feature types, record and top-level keys) with what became of it, the rows per feature type and, per
-   module, the rows on the consolidated BGCs' genes, the entries on other genes and the BGC rows. The coverage is 100 %
-   by construction: a key is harvested, declared or kept as `antismash_other`, never dropped.
-5. **Re-harvest.** The cache key holds the sha256 of the JSON, the map's version and sha256 and a fingerprint of the
-   scope (the proteins' locus tags and the BGCs' antiSMASH regions), so a run on an unchanged JSON and scope reads the
-   cache and writes the same bytes; any change harvests again (nothing runs either way).
+   module, the rows on the consolidated BGCs' genes, the entries on other genes, the BGC rows and the entries read and
+   not ingested (`not_ingested`; `coverage` counts such modules apart: `harvested`, `not_ingested`, `antismash_other`). The
+   coverage is 100 % by construction: a key is harvested, read and not ingested with its reason, declared or kept as
+   `antismash_other`, never dropped unseen.
+5. **Re-harvest.** The cache key holds the sha256 of the JSON, the map's version and sha256, the harvest's own version
+   (`HARVEST_VERSION`, 2 since T370) and a fingerprint of the scope (the proteins' locus tags and the BGCs' antiSMASH
+   regions), so a run on an unchanged JSON and scope reads the cache and writes the same bytes; any change harvests again
+   (nothing runs either way).
 6. **No antiSMASH in BGC Mining.** The annotator then has nothing to read (`Annotator.reads_bgc_mining_tools`): Snakemake
    refuses `antismash_harvest` in `tools.bgc_annotate` without `antismash` in `tools.bgc_mining` when it parses the
    config, a config without `tools.bgc_annotate` and a web job run the default annotators whose BGC Mining input they
@@ -1259,8 +1282,8 @@ fungal regulators among them. It writes evidence, never the role: `regulation` i
    of a deleted one, or two Pfam families integrated in one InterPro entry) are one family, keyed by its InterPro entry
    (`tf.tf_families`; 149 families of the 189 entries; one, IPR007087's C2H2 family, mixes `dbd` and `conditional`
    entries, PF12874 being `conditional`). The annotator reads InterProScan's matches only: §7 makes InterProScan the
-   domain source and antiSMASH's Pfam a confirmation, and antiSMASH's TFBS rows are bacterial (P15) and never TF
-   evidence.
+   domain source and antiSMASH's Pfam a confirmation, and antiSMASH's TFBS hits (bacterial PWMs) are not ingested at all
+   (T370, §11), so they are never TF evidence.
 3. **Rows**, by FunSuite's rules (`tool` `funsuite`, `rule_based_inference`, `db_name` `tf_domains` and its sha256's first
    16 digits as `db_version`, so a new list gives new evidence ids):
 
@@ -2345,8 +2368,9 @@ is a `failed` tool run with the reason and a warning, and the report then has no
    less the sources a switch ignores. A row counts at its hint, capped (`caps` of the policies: P2, P3, P11, P15, and
    card T340's MEROPS floor); only a `ref_hit` can reach E1 and only a specialized family with its site verified E2 (§5),
    so every other hint counts at most E3; a `ref_hit` counts E3 at the E3 identity and E4 below until P1 confirms an E1
-   candidate. A row that never raises a level (`never_informs_level`: localization, EC numbers, antiSMASH TFBS and TTA,
-   P450 project groups, CoreFinder's and antiSMASH's `other`) is evidence of nothing for the level.
+   candidate. A row that never raises a level (`never_informs_level`: localization, EC numbers, antiSMASH TTA codons,
+   P450 project groups, CoreFinder's and antiSMASH's `other`) is evidence of nothing for the level. antiSMASH's TFBS hits
+   are no rows (T370), so the policies name them no more (`annotation_policies.yaml` 1.1.0).
 2. **The class** (§6.1 rule 3): the class map's classes the gene's rows match, at the level each reaches (an `all` class:
    the weakest of its groups); the gene's class is the first in precedence order at the strongest level. Scaffold classes
    come first, so a polyketide synthase's ketoreductase or methyltransferase domain never makes it a tailoring enzyme; the
@@ -2403,7 +2427,9 @@ is a `failed` tool run with the reason and a warning, and the report then has no
     `truncated_model` 5, `degraded` 1 (Pyr5's FAD domain); 8 genes with a reaction class; flags `membership_support_weak`
     73, `core_disagreement` 5, `core_ml_only` 1; conflicts P8 2 (FmqD and AFUA_6G14050: AA7 beside a VAO/BBE oxidase),
     P1 1 and P10 1 (both on FmqC). The report grew from 107 KB to 2.2 MB, nearly all of it the 1,097 BGC-level rows the
-    BGC summaries carry (`context_rows`, §2.2); the merged dataset carries every gene's and BGC's block (177 and 9).
+    BGC summaries carry (`context_rows`, §2.2); the merged dataset carries every gene's and BGC's block (177 and 9). Since
+    T370 the 209 antiSMASH TFBS rows among them are not written: 888 rows, a 1.9 MB report (§11 item 2), every gene's
+    decision the same.
     *The known clusters, gene by gene* (the gold set, T264, labels FmqA and FmqC only; the others against the function
     their characterized Swiss-Prot entries state): fumiquinazoline 5 of 5 (FmqA `scaffold_biosynthesis`; FmqC `tailoring`,
     MIBiG's own category for it, with the P1 and P10 conflicts its NRPS class and its antiSMASH and SMIPS core calls

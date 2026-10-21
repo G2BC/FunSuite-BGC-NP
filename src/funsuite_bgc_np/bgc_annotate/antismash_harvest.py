@@ -10,11 +10,12 @@ evidence rows of the vocabulary's antiSMASH feature types, as ``antismash_module
   active-site checks, the gene kind, RRE hits, RiPP precursors and TTA codons;
 * BGC rows (``evidence/antismash_harvest.bgc.tsv``) for the consolidated BGCs that hold an antiSMASH region (the
   consolidated report's own link: a ``tool_predictions`` entry of ``antiSMASH_8`` with the region's id): the
-  KnownClusterBlast, ClusterCompare and ClusterBlast rankings, the NRPS/PKS, terpene and T2PKS product predictions, the
-  TFBS hits (between genes, so in genome coordinates) and the motif facts of each CASSIS prediction (the borders are Step
-  1's).
+  KnownClusterBlast, ClusterCompare and ClusterBlast rankings, the NRPS/PKS, terpene and T2PKS product predictions and the
+  motif facts of each CASSIS prediction (the borders are Step 1's).
 
-What the map does not know is kept as ``antismash_other`` rows with the JSON path and a snippet of at most 2 KB, and a
+A module the map marks ``not_ingested`` is read and gives no row: its entries are counted in the summary with the map's
+reason. That is the TFBS finder since T370 (decision 42): every one of its position weight matrices is a bacterial
+regulator's. What the map does not know is kept as ``antismash_other`` rows with the JSON path and a snippet of at most 2 KB, and a
 warning; what is not antiSMASH's output (the input file's own qualifiers, decision 34), Step 1's catalogue (regions,
 protoclusters, candidate clusters) and the projections of a module into features are declared and counted. The run's
 summary (``metadata.annotator_summaries.antismash_harvest`` of the report) says, for every key the JSON holds, what
@@ -75,7 +76,8 @@ ANTISMASH_TOOL_RUN = AntiSMASHParser.tool_name
 #: The longest snippet an ``antismash_other`` row (or a qualifier kept whole) carries, in characters (card T267).
 SNIPPET_CHARS = 2048
 #: The version of this module's reading of the map: it is in the cache key, so a change re-harvests every protein.
-HARVEST_VERSION = "1"
+#: 2 (T370): the TFBS finder's hits are counted, not written as ``antismash_tfbs`` rows.
+HARVEST_VERSION = "2"
 #: The level an ``antismash_other`` row carries: content the harvest has no reader for never informs a level.
 OTHER_LEVEL = "E5"
 #: The qualifiers two copies of one fact (one feature, same positions) merge as sorted unions.
@@ -117,8 +119,9 @@ class HarvestMap:
 
 
 def parse_harvest_map(raw: Any, sha256: str) -> HarvestMap:
-    """Check the map against the vocabulary: every feature type it names belongs to ``antismash_harvest`` and every
-    level hint is one of E1-E5. A broken map is a programming error of the card that edited it (``ValueError``)."""
+    """Check the map against the vocabulary: every feature type it names belongs to ``antismash_harvest`` and is not
+    retired, every level hint is one of E1-E5, and a ``not_ingested`` module states its reason and maps no part. A broken
+    map is a programming error of the card that edited it (``ValueError``)."""
     if not isinstance(raw, dict):
         raise ValueError(f"{MAP_FILE}: expected a mapping")
     vocab = vocabulary()
@@ -127,13 +130,17 @@ def parse_harvest_map(raw: Any, sha256: str) -> HarvestMap:
         entry = vocab.feature_types.get(feature_type)
         if entry is None or ANNOTATOR not in {emitter.annotator for emitter in entry.emitters}:
             raise ValueError(f"{MAP_FILE}: {where} maps to {feature_type!r}, which {ANNOTATOR} does not emit")
+        if entry.retired:
+            raise ValueError(f"{MAP_FILE}: {where} maps to {feature_type!r}, which {entry.retired} retired: no row of it is written")
         if level not in _LEVELS:
             raise ValueError(f"{MAP_FILE}: {where} has level hint {level!r}, not one of E1-E5")
 
     modules = dict(raw.get("modules") or {})
     for name, entry in modules.items():
-        if entry.get("status") not in ("harvested", "other"):
+        if entry.get("status") not in ("harvested", "not_ingested", "other"):
             raise ValueError(f"{MAP_FILE}: module {name} has status {entry.get('status')!r}")
+        if entry["status"] == "not_ingested" and (entry.get("parts") or not str(entry.get("reason") or "").strip()):
+            raise ValueError(f"{MAP_FILE}: module {name} is not_ingested: it states its reason and maps no part")
         for part, spec in (entry.get("parts") or {}).items():
             if spec.get("feature_type") == "by genefunction_tools":
                 continue
@@ -323,15 +330,23 @@ class DomainEntry:
 @dataclass
 class ModuleCount:
     """What one module (or qualifier) gave: rows on genes of the consolidated BGCs, entries on other genes (counted, not
-    ingested, spec §1.2), BGC rows, and entries the harvest could not tie to a gene or a consolidated BGC."""
+    ingested, spec §1.2), BGC rows, entries the harvest could not tie to a gene or a consolidated BGC, and the entries of
+    a module the map marks ``not_ingested`` (read, counted, never a row)."""
 
     gene_rows: int = 0
     outside_scope: int = 0
     bgc_rows: int = 0
     unlinked: int = 0
+    not_ingested: int = 0
 
     def as_dict(self) -> dict[str, int]:
-        return {"gene_rows": self.gene_rows, "outside_scope": self.outside_scope, "bgc_rows": self.bgc_rows, "unlinked": self.unlinked}
+        return {
+            "gene_rows": self.gene_rows,
+            "outside_scope": self.outside_scope,
+            "bgc_rows": self.bgc_rows,
+            "unlinked": self.unlinked,
+            "not_ingested": self.not_ingested,
+        }
 
 
 @dataclass
@@ -608,11 +623,12 @@ class _Reader:
         # pfam2go last: it reads the Pfam rows of the two hmmer modules
         for name in sorted(modules, key=lambda module: (module == "antismash.modules.pfam2go", module)):
             entry = self.map.modules.get(name)
-            harvested = bool(entry) and entry.get("status") == "harvested" and name in readers
+            status = (entry or {}).get("status")
+            harvested = status in ("harvested", "not_ingested") and name in readers
             seen = coverage.setdefault(
                 name,
                 {
-                    "status": "harvested" if harvested else "other",
+                    "status": status if harvested else "other",
                     "option": (entry or {}).get("option"),
                     "feature_types": sorted(
                         {part["feature_type"] for part in ((entry or {}).get("parts") or {}).values() if not part["feature_type"].startswith("by ")}
@@ -621,6 +637,7 @@ class _Reader:
                     if harvested
                     else ["antismash_other"],
                     "records": 0,
+                    **({"reason": " ".join(str(entry["reason"]).split())} if harvested and status == "not_ingested" else {}),
                 },
             )
             seen["records"] += 1
@@ -1064,29 +1081,17 @@ class _Reader:
                     self.other(record, name, f"{path}.{key}.db_results[{number}]", result, "CompaRiPPson hits of a precursor core")
 
     def _tfbs(self, record: _Record, module: Any, path: str, **_: Any) -> None:
-        """``--tfbs``: each binding-site hit of a region, a BGC row in genome coordinates (a hit lies between genes). Every
-        PWM of antiSMASH 8.0.4's TFBS finder is a bacterial regulator's, so the rows are E5 and never a role (P15)."""
+        """``--tfbs``: read and not ingested (T370, decision 42). Every PWM of antiSMASH 8.0.4's TFBS finder is a bacterial
+        regulator's, so a hit on a fungal genome is evidence of nothing: each binding-site hit of every region is counted
+        (``not_ingested``, the map's reason beside it in the summary) and none becomes a row."""
         name = "antismash.modules.tfbs_finder"
-        kind, level = self.map.part(name, "binding_site")
-        for region, hits in ((module or {}).get("hits_by_region") or {}).items():
-            for hit in hits or []:
-                start = _int((hit or {}).get("start"))
-                length = len(str((hit or {}).get("consensus") or "")) or None
-                strand = _int((hit or {}).get("strand"))
-                if start is None:
-                    self.harvest.count(name).unlinked += 1
-                    continue
-                self.add_region(
-                    record, _int(region),
-                    Fact(
-                        kind, f"{hit.get('name')}({'+' if strand == 1 else '-' if strand == -1 else '?'})", level, name,
-                        feature_label=str(hit.get("description") or "") or None, q_start=start + 1,
-                        q_end=start + (length or 1), score=_float(hit.get("score")), score_kind="pwm_score",
-                        qualifiers={"coord_system": "genome", "strand": strand, "species": hit.get("species"), "consensus": hit.get("consensus"),
-                                    "confidence": hit.get("confidence"), "max_score": hit.get("max_score"), "link": hit.get("link"),
-                                    "policy": "P15: a bacterial regulator's PWM; never a role or a level"}),
-                    name,
-                )
+        by_region = (module or {}).get("hits_by_region")
+        if by_region is None:
+            return
+        if not isinstance(by_region, dict) or not all(isinstance(hits, list) for hits in by_region.values()):
+            self.harvest.notes.append(f"{path}.hits_by_region: TFBS hits of an unknown shape; not ingested and not counted")
+            return
+        self.harvest.count(name).not_ingested += sum(len(hits) for hits in by_region.values())
 
     def _tta(self, record: _Record, module: Any, path: str, **_: Any) -> None:
         """TTA codons (a bacterial regulation mark; antiSMASH looks for them only when the GC content reaches its
@@ -1311,6 +1316,10 @@ class AntismashHarvest(Annotator):
             f"{summary['coverage']['module_keys']} module key(s), {summary['coverage']['percent']} % mapped "
             f"({summary['coverage']['antismash_other']} kept as antismash_other); {summary['rows']['gene_rows']} gene row(s) on "
             f"{summary['rows']['genes']} gene(s), {summary['rows']['bgc_rows']} BGC row(s) on {summary['rows']['bgcs']} BGC(s)"
+            + "".join(
+                f"; {summary['modules'][name]['not_ingested']} {name} entr(ies) read and not ingested"
+                for name in summary["coverage"]["modules_not_ingested"]
+            )
         )
         reports = [{"file": file, "sha256": harvest.report_sha256[file]} for file in harvest.reports]
         return AnnotatorDescription(
@@ -1358,16 +1367,18 @@ class AntismashHarvest(Annotator):
         modules = harvest.keys.get("modules", {})
         present = {name: entry for name, entry in modules.items() if entry["status"] != "absent"}
         other = sorted(name for name, entry in present.items() if entry["status"] == "other")
-        mapped = len(present) - len(other)
+        left_out = sorted(name for name, entry in present.items() if entry["status"] == "not_ingested")
         return {
             "antismash_version": harvest.version,
             "reports": list(harvest.reports),
             "harvest_map": {"map_version": harvest_map().map_version, "checked_against": harvest_map().antismash_version},
             "coverage": {
                 "module_keys": len(present),
-                "harvested": mapped,
+                "harvested": len(present) - len(other) - len(left_out),
+                "not_ingested": len(left_out),
                 "antismash_other": len(other),
                 "modules_kept_as_other": other,
+                "modules_not_ingested": left_out,
                 "percent": 100.0 if present else 0.0,
             },
             "keys": {

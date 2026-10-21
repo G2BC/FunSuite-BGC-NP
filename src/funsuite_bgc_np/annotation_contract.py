@@ -8,7 +8,9 @@ needs it (:func:`vocabulary`), so importing the models reads no file. Nothing he
 
 Only a card adds a term (spec §3.3 rule 3): a contract change, made in the YAML file, in the spec's §4, in the models,
 in ``web/src/types/bgc.ts`` and in ``docs/data_dictionary.md`` §8 together (``tests/test_annotation_contract.py`` and
-``web/src/tests/dataIngestion.test.mjs`` keep them equal).
+``web/src/tests/dataIngestion.test.mjs`` keep them equal). A card retires a feature type by naming itself in the entry's
+``retired`` (T370 retired ``antismash_tfbs``): a row of it in a report written before still validates, and no annotator
+writes one again (``AnnotationEvidence.create`` refuses it).
 """
 
 from __future__ import annotations
@@ -144,6 +146,8 @@ class FeatureType:
     scopes: tuple[str, ...]
     source: str
     emitters: tuple[Emitter, ...]
+    #: The card that retired the type (``retired`` in the YAML): its rows are read, never written. ``None``: in use.
+    retired: str | None = None
 
 
 @dataclass(frozen=True)
@@ -212,7 +216,12 @@ def parse_vocabulary(raw: Any) -> AnnotationVocabulary:
         _require(bool(emitters), f"feature type {name}: no emitter")
         named = [e.annotator for e in emitters if e.annotator is not None]
         _require(len(named) == len(set(named)), f"feature type {name}: an annotator is listed twice")
-        feature_types[name] = FeatureType(name, scopes, str(entry.get("source") or ""), tuple(emitters))
+        retired = entry.get("retired")
+        _require(
+            retired is None or (isinstance(retired, str) and re.fullmatch(r"T\d+", retired) is not None),
+            f"feature type {name}: retired names the card that retired it, not {retired!r}",
+        )
+        feature_types[name] = FeatureType(name, scopes, str(entry.get("source") or ""), tuple(emitters), retired)
     _require(bool(feature_types), "no feature type")
     schema = raw.get("mibig_gene_function_schema") or {}
     mibig_names = tuple(schema.get("names") or ())
@@ -249,7 +258,8 @@ def vocabulary() -> AnnotationVocabulary:
 def check_feature_type(*, annotator: str, feature_type: str, evidence_class: str, scope: str) -> None:
     """Spec §3.1 and §3.3: ``feature_type`` exists in the vocabulary, has the row's ``scope``, belongs to
     ``annotator`` (the only annotator allowed to emit it, with its owner card), and its rows from that annotator are
-    of ``evidence_class``. Raises ``ValueError`` naming what does not hold."""
+    of ``evidence_class``. Raises ``ValueError`` naming what does not hold. A retired feature type passes: a report
+    written before it was retired holds its rows; :func:`check_not_retired` refuses a new one."""
     vocab = vocabulary()
     if annotator not in vocab.annotators:
         raise ValueError(f"unknown annotator {annotator!r}; the vocabulary lists {', '.join(sorted(vocab.annotators))}")
@@ -267,4 +277,15 @@ def check_feature_type(*, annotator: str, feature_type: str, evidence_class: str
     if evidence_class != emitter.evidence_class:
         raise ValueError(
             f"feature type {feature_type} from {annotator} is {emitter.evidence_class} evidence, not {evidence_class}"
+        )
+
+
+def check_not_retired(feature_type: str) -> None:
+    """A new evidence row is never of a retired feature type (spec §4.1: its ``retired`` card). Raises ``ValueError``
+    naming the card; an unknown feature type is :func:`check_feature_type`'s to refuse."""
+    entry = vocabulary().feature_types.get(feature_type)
+    if entry is not None and entry.retired:
+        raise ValueError(
+            f"feature type {feature_type} was retired by {entry.retired}: no annotator writes it; a report written before "
+            "keeps its rows"
         )

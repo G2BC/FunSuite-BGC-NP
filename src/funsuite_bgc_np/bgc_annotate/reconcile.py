@@ -18,7 +18,8 @@ How one gene is decided (§6.1):
    sources a switch ignores (cards T336, T338, T332). Each row counts at the level its hint gives, capped by the policies
    (P2, P3, P11, P15; T340's MEROPS floor); only a ``ref_hit`` can be E1 and only a specialized family with a verified
    site E2 (§5), so every other hint counts at most E3. A row that never informs a level (localization, EC numbers,
-   antiSMASH TFBS/TTA, P450 project groups, CoreFinder's and antiSMASH's "other") is evidence of nothing for the level.
+   antiSMASH TTA codons, P450 project groups, CoreFinder's and antiSMASH's "other") is evidence of nothing for the level;
+   antiSMASH's TFBS hits are not rows at all (T370: every PWM of its finder is bacterial).
 2. **Class.** The class map's classes the rows match; the gene's class is the first in precedence order among those at
    the strongest level (§6.1 rule 3).
 3. **Integrity** (§4.4): the most severe label of its ``integrity_status`` rows; without a row, ``not_applicable`` for a

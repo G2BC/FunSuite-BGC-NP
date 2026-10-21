@@ -128,7 +128,7 @@ export const LEVEL_DEFINITIONS: Readonly<Record<EvidenceLevel, string>> = {
   E2: 'A family or subfamily from a specialized classifier or curated model and integrity competent for that family.',
   E3: 'A domain or family assignment, a ref_hit that misses E1 at identity of at least 0.30, or a TF known-ortholog match (never E2).',
   E4: "Evidence only from ML predictors, structural similarity, FunSuite heuristics, antiSMASH's bacterial-trained predictions, the unconfirmed fungal SM library, or a ref_hit under 0.30 identity.",
-  E5: 'No row, or only rows that never inform a role (antiSMASH TFBS and TTA, identity labels).',
+  E5: 'No row, or only rows that never inform a role (antiSMASH TTA codons, identity labels).',
 };
 
 /** The integrity values of `annotation_vocab.yaml`, in its order (spec §4.4). */
