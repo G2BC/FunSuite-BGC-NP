@@ -202,9 +202,20 @@ licences. FunSuite's licence does not change any of these terms.
   tests/fixtures/annotation/eggnog_mapper/ holds eggNOG-mapper's output rows for a few A. fumigatus
   proteins (orthologous group names, KEGG, COG, GO, EC and pathway identifiers the data transfer)
   and the Gene Ontology terms they name (go-basic.obo, CC BY 4.0, geneontology.org).
+- dbCAN databases (T272), which `funsuite setup --tools dbcan` downloads into third_party/dbcan with
+  run_dbcan's own `run_dbcan database --aws_s3 --no-cgc` (release db_v5-2-9_5-5-2026 of run_dbcan 5.2.9:
+  CAZy.dmnd, dbCAN.hmm (HMMdb V14), dbCAN-sub.hmm, fam-substrate-mapping.tsv): no licence is stated for
+  them (the dbCAN site says "Copyright 2012-now (c) YIN LAB, UNL. All rights reserved."; the dbCAN3
+  paper, Zheng et al., Nucleic Acids Research 2023, 51(W1): W115-W121, DOI 10.1093/nar/gkad328, says
+  the data are freely available online, checked 2026-10-21). They are built from the CAZy database
+  (www.cazy.org; Drula et al., Nucleic Acids Research 2022, 50(D1): D571-D577, DOI
+  10.1093/nar/gkab1045), (c) 1998-2026 AFMB, CNRS, Aix-Marseille Universite, INRAE, which states no
+  licence either. FunSuite never redistributes them; they are flagged for the AGPL-3.0 public-release
+  review (board decision 13). tests/fixtures/annotation/dbcan/ holds run_dbcan's output rows for a few
+  A. fumigatus proteins (CAZy family and dbCAN-sub names, positions and E-values), not the databases.
 
 The programs `funsuite setup` installs in their own environments keep their own licences; several
-are copyleft (antiSMASH, BiG-SCAPE, starfish, PARAS/PARASECT and eggNOG-mapper AGPL; DIAMOND, CASSIS, SMIPS,
+are copyleft (antiSMASH, BiG-SCAPE, starfish, PARAS/PARASECT and eggNOG-mapper AGPL; DIAMOND, run_dbcan, CASSIS, SMIPS,
 CHAMOIS, metaeuk, hmmer2 and muscle GPL). They run as separate programs and are not part of this package. If you redistribute a conda
 environment or a container image built from workflow/envs/ or workflow/containers/, keep the
 notices and licence texts of what is inside. The web bundle (web/dist, built with `npm run

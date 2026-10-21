@@ -74,7 +74,10 @@ containers:
 # the E1 path; it needs no BGC Mining tool and the databases `funsuite setup --tools refhits` builds),
 # `eggnog_mapper` (T271, decision 33: eggNOG-mapper v3.0.0-beta6 with the eggNOG 7 data on the same
 # proteins: orthologous groups, KEGG orthologs and pathways, COG categories, GO terms and EC numbers by
-# orthology; it needs no BGC Mining tool, the env and the data `funsuite setup --tools eggnog` installs)
+# orthology; it needs no BGC Mining tool, the env and the data `funsuite setup --tools eggnog` installs),
+# `dbcan` (T272: run_dbcan 5.2.9 with the dbCAN databases of its pinned release on the same proteins: CAZy
+# families named by at least two of its three methods, dbCAN-sub subfamilies with their substrates; it
+# needs no BGC Mining tool, the env and the databases `funsuite setup --tools dbcan` installs)
 # and `localization` (T275: the signal-peptide and topology members of
 # interproscan_ingest's run, SignalP 6 when installed, DeepTMHMM2, Phobius when installed; the
 # PTS1/PTS2 rules; and DeepLoc 2.1 on the BGC genes when the user's licensed copy is installed, else
@@ -85,7 +88,7 @@ containers:
 # catalytic-site rules of resources/catalytic_rules.yaml on HMMER alignments of the Pfam domains of the
 # same run, one integrity label per domain; it needs `interproscan_ingest` in this list and the Pfam
 # models `funsuite setup --tools catalytic_integrity` copies from the InterProScan install); cards
-# T272-T279 add the others.
+# T273-T279 add the others.
 tools:
   bgc_mining:
     # InterProScan and SMIPS are no BGC Mining tools (decision 41, T316): `interproscan_ingest` of
@@ -116,6 +119,7 @@ tools:
     - "context_ingest"
     - "reference_homology"
     - "eggnog_mapper"
+    - "dbcan"
     - "localization"
     - "transcription_factors"
     - "catalytic_integrity"
@@ -170,6 +174,7 @@ timeouts:
   paras: 1440 # standalone `funsuite paras` (PARAS / PARASECT driver); no Chemical Structure run calls it yet (T243)
   refhits: 1440 # standalone `funsuite refhits` (DIAMOND against the characterized references, T270); inside `funsuite bgc-annotate` (the reference_homology annotator) it runs under bgc_annotate
   eggnog: 1440 # standalone `funsuite eggnog` (eggNOG-mapper v3 with eggNOG 7, T271); inside `funsuite bgc-annotate` (the eggnog_mapper annotator) it runs under bgc_annotate
+  cazy: 1440 # standalone `funsuite cazy` (run_dbcan 5.2.9, T272); inside `funsuite bgc-annotate` (the dbcan annotator) it runs under bgc_annotate
   deeploc2: 1440 # standalone `funsuite deeploc2` (DeepLoc 2.1 driver, licensed, T293); inside `funsuite bgc-annotate` (the localization annotator, T275) it runs under bgc_annotate
 
 # ------------------------------------------------------------------------------

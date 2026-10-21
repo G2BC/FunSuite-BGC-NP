@@ -20,6 +20,7 @@ try:
         CassisAdapter,
         ChamoisAdapter,
         ClassyFireAdapter,
+        CazyAdapter,
         CoreFinderAdapter,
         DeepLoc2Adapter,
         DeepPKAdapter,
@@ -60,6 +61,7 @@ except (ImportError, ValueError):
         CassisAdapter,
         ChamoisAdapter,
         ClassyFireAdapter,
+        CazyAdapter,
         CoreFinderAdapter,
         DeepLoc2Adapter,
         DeepPKAdapter,
@@ -163,6 +165,10 @@ class ToolAdapterFactory:
         # data `funsuite setup --tools eggnog` installs, on a sample's BGC proteins or a protein FASTA. Standalone: the
         # bgc_annotate rule runs the same search as its eggnog_mapper annotator.
         "eggnog": EggnogAdapter,
+        # run_dbcan (T272): `funsuite cazy`, run_dbcan 5.2.9 (funsuite-dbcan) with the dbCAN databases `funsuite setup --tools
+        # dbcan` installs, on a sample's BGC proteins or a protein FASTA. Standalone: the bgc_annotate rule runs the same
+        # search as its dbcan annotator.
+        "cazy": CazyAdapter,
         # No "raichu" adapter: Step 2 is a pipeline stage, not an external CLI tool, so
         # it is a Strategy (``_structure_strategies`` below) that shells out to
         # ``funsuite chemical-structure``. A second, never-instantiated adapter duplicating it

@@ -1,0 +1,48 @@
+# Helper environment of the run_dbcan wrapper (T272): run_dbcan v5.2.9
+# (https://github.com/bcb-unl/run_dbcan, release v5.2.9 of 2026-05-27 = commit 614c93f, the newest on
+# 2026-10-21; GPL-3.0 per its LICENSE), bioconda's noarch `dbcan` 5.2.9 (pyhdfd78af_0).
+# Not a rule environment and a spec WITHOUT the funsuite package: `funsuite cazy` and BGC Annotate's
+# `dbcan` annotator run in a funsuite environment and start this environment's `run_dbcan`, `bin/`
+# first on PATH (run_dbcan starts `diamond` by name). `funsuite setup --tools dbcan` creates it,
+# stores FUNSUITE_DBCAN_ENV (its prefix) in the funsuite environments and downloads the dbCAN
+# databases of the release 5.2.9 pins (db_v5-2-9_5-5-2026) with upstream's own
+# `run_dbcan database --aws_s3 --no-cgc` into third_party/dbcan (FUNSUITE_DBCAN_DIR), checked against
+# pinned sizes and sha256. Nothing is downloaded at run time. By hand:
+#   conda env create -f workflow/envs/dbcan.yaml
+#   export FUNSUITE_DBCAN_ENV="$(conda env list | awk '$1=="funsuite-dbcan"{print $NF}')"
+#
+# Why these pins (2026-10-21):
+# - dbcan 5.2.9 and the exact versions of its pyproject.toml `dependencies` (pyhmmer 0.11.0,
+#   pandas 2.2.3, biopython 1.85, ...; bioconda's recipe leaves them open), conda-forge's
+#   matplotlib-base / seaborn-base for matplotlib / seaborn, psutil within its `~=6.0`.
+# - diamond 2.2.6: upstream pins none (its own Docker image takes whatever bioconda solves); the
+#   newest release bioconda builds for osx-arm64, osx-64 and linux-64 (2.2.7 and 2.2.8 have no osx-64
+#   build). 2.2.8 wrote byte-identical tables on the 177 BGC proteins of NC_007199.1 (measured).
+# - python 3.12.15, numpy 2.5.4, scipy 1.18.1: what the solve gave with the pins above, written down.
+# Platforms: solved and run on osx-arm64 (dbcan is noarch; every compiled package has an osx-arm64
+# build, so no Rosetta); solved for linux-64 and osx-64.
+name: funsuite-dbcan
+channels:
+  - conda-forge
+  - bioconda
+dependencies:
+  - python=3.12.15
+  - dbcan=5.2.9
+  - diamond=2.2.6
+  - pyhmmer=0.11.0
+  - pandas=2.2.3
+  - numpy=2.5.4
+  - scipy=1.18.1
+  - biopython=1.85
+  - bcbio-gff=0.7.1
+  - pyrodigal=3.6.3
+  - pysam=0.23.0
+  - psutil=6.1.1
+  - tqdm=4.67.1
+  - requests=2.32.3
+  - matplotlib-base=3.10.1
+  - seaborn-base=0.13.2
+  - openpyxl=3.1.5
+  - rich-click=1.8.8
+  - pycirclize=1.9.0
+  - session-info=1.0.0

@@ -325,6 +325,11 @@ SETUP_STEPS: tuple[SetupStep, ...] = (
     # into third_party/eggnog (FUNSUITE_EGGNOG_DIR), each file checked against its pinned size and sha256. The bgc_annotate
     # rule runs in the root environment and reaches it through the variable.
     SetupStep("eggnog", helpers=("eggnog",)),
+    # BGC Annotate's dbCAN annotator (T272): run_dbcan 5.2.9 in its helper environment funsuite-dbcan
+    # (FUNSUITE_DBCAN_ENV), and the four CAZyme databases of its pinned release db_v5-2-9_5-5-2026 (about 7.4 GB) its own
+    # `run_dbcan database --aws_s3 --no-cgc` fetches into third_party/dbcan (FUNSUITE_DBCAN_DIR), each file checked against
+    # its pinned size and sha256. The bgc_annotate rule runs in the root environment and reaches it through the variable.
+    SetupStep("dbcan", helpers=("dbcan",)),
     # BGC Annotate's catalytic-integrity annotator (T277): the Pfam models its cited residue rules are written on
     # (resources/catalytic_rules.yaml), copied byte for byte from the installed InterProScan's Pfam release
     # (data/pfam/<release>/pfam_a.hmm; nothing is downloaded) and checked against the pinned sha256 of each model, into
@@ -385,6 +390,7 @@ KNOWN_TOOLS: frozenset[str] = frozenset(
         "catalytic_integrity",
         "refhits",
         "eggnog",
+        "dbcan",
     }
 )
 
@@ -1215,6 +1221,14 @@ def check_tool_health(
 
         return check_eggnog_health()
 
+    elif name == "dbcan":
+        # run_dbcan 5.2.9 of BGC Annotate's dbcan annotator (T272): its helper env (dbcan, pyhmmer and DIAMOND, their
+        # versions probed there) and the dbCAN databases (the manifest's pins, every file at its pinned size; the sha256 are
+        # checked by setup); nothing is downloaded.
+        from .dbcan import check_dbcan_health
+
+        return check_dbcan_health()
+
     elif name == "tf_known_regulators":
         # The known regulators of the transcription-factor annotator (T276): DIAMOND (funsuite-mibig-blast) and the database
         # built from the package's pinned list (its manifest, the pinned sequence keys); nothing runs.
@@ -1598,6 +1612,11 @@ def bootstrap_tool(
         from .eggnog import bootstrap_eggnog
 
         bootstrap_eggnog(reporter=reporter)
+        return True
+    elif name == "dbcan":
+        from .dbcan import bootstrap_dbcan
+
+        bootstrap_dbcan(reporter=reporter)
         return True
     elif name == "catalytic_integrity":
         from .catalytic_rules import bootstrap_catalytic_integrity

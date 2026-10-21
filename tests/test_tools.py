@@ -1566,6 +1566,7 @@ ASSET_ROOTS = [
     ("FUNSUITE_CATALYTIC_INTEGRITY_DIR", "catalytic_rules:catalytic_models_root", "third_party", "catalytic_integrity"),
     ("FUNSUITE_REFHITS_DIR", "refhits_db:refhits_root", "third_party", "refhits"),
     ("FUNSUITE_EGGNOG_DIR", "eggnog:eggnog_root", "third_party", "eggnog"),
+    ("FUNSUITE_DBCAN_DIR", "dbcan:dbcan_root", "third_party", "dbcan"),
 ]
 
 

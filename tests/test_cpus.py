@@ -169,6 +169,7 @@ CPU_COMMANDS = {
     "deeploc2": "threads",
     "refhits": "cpus",
     "eggnog": "cpus",
+    "cazy": "cpus",
 }
 
 
@@ -411,6 +412,7 @@ class TestAdaptersAndStrategies:
         "deeploc2": ({}, "--cpus"),
         "refhits": ({}, "--cpus"),
         "eggnog": ({}, "--cpus"),
+        "cazy": ({}, "--cpus"),
     }
     #: No CPU-bound program: FunBGCeX (-w 1, one genome per process, T74) and the REST clients.
     NO_CPUS = ("funbgcex", "npclassifier", "classyfire", "deeppk")

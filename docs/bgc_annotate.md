@@ -51,7 +51,7 @@ the upstream source before it is coded (board protocol, rule 3). **References:**
    - `raw/<annotator>/`: the upstream tool's own output files, kept unchanged for provenance (the files a row was parsed from),
      for an annotator that runs a tool (`raw/interproscan_ingest/<chunk>/`: one InterProScan run and its SMIPS run per chunk,
      T316; `raw/catalytic_integrity/<chunk>/alignments.sto`: HMMER's `hmmalign` alignments of the chunk's domains, T277,
-     §16; `raw/reference_homology/<chunk>/diamond_<db>.tsv`: DIAMOND's tables of the four reference databases, T270, §17; `raw/eggnog_mapper/<chunk>/emapper.emapper.*`: eggNOG-mapper's annotations, seed orthologs, hits and dropped queries, T271, §18). An ingest annotator (T267, T269) copies nothing: its tool-run record (§3.4) names the Step 1 files it read.
+     §16; `raw/reference_homology/<chunk>/diamond_<db>.tsv`: DIAMOND's tables of the four reference databases, T270, §17; `raw/eggnog_mapper/<chunk>/emapper.emapper.*`: eggNOG-mapper's annotations, seed orthologs, hits and dropped queries, T271, §18; `raw/dbcan/<chunk>/`: run_dbcan's `overview.tsv`, `dbCAN_hmm_results.tsv`, `dbCANsub_hmm_results.tsv` (and its `dbCANsub_hmm_raw.tsv`) and `diamond.out`, T272, §19). An ingest annotator (T267, T269) copies nothing: its tool-run record (§3.4) names the Step 1 files it read.
    - `interproscan/`: the InterProScan run of the scope's proteins that `interproscan_ingest` assembles from its chunks (decision
      41, T316; §12): InterProScan's own results of the scope's sequence keys (`interproscan.json`, `interproscan.tsv`), the
      proteins sent (`proteins.fasta`) and the record (`<sample>_interproscan_run.json`, data dictionary §0d), rewritten on every
@@ -228,7 +228,8 @@ Gene scope unless marked **BGC**. "Owner" is the only card allowed to emit the t
 
 Dropped from the pack: `starship_machinery` / `starship_context` element calls (decision 36), `bgc_mac_class_scores` (BGC-MAC
 stays in Chemical Classification), `cluster_homology` (cblaster dropped: one genome per sample), `cupp_group` (no offline
-licensed CUPP; T272 may add it as a contract change), `transit_peptide` (no standalone transit-peptide tool has a card;
+licensed CUPP when the pack was written; T272 found one, the CC BY 4.0 standalone CUPP 1.0.14 that its authors put on
+Zenodo on 2026-10-08, and left it to card T339, a contract change and a decision on the default list, §19.9), `transit_peptide` (no standalone transit-peptide tool has a card;
 DeepLoc 2.1 reports the sorting signals behind its call; T275 records them in the qualifiers of its `subcellular_location`
 rows, §14),
 `a_domain_specificity` (Step 3's). `subcellular_location` came back with decision 40 (DeepLoc 2.1 from the user's own copy).
@@ -418,6 +419,7 @@ predictions of one property (a gene role, a product class) are separate votes, n
 | P450 active-site cysteine, antiSMASH `--asf` (its `p450` check, on the P450s of its regions only) | T277 `p450_heme_thiolate` | one fact, counted once (P14): the same residue; T277 checks every P450 domain of the InterProScan run. Measured on NC_007199.1 (§16.8): `--asf` says "active site cysteine inconclusive" for AFUA_6G08460, T277 finds its heme cysteine |
 | Gene kind, antiSMASH (rule-based, antiSMASH regions only) | CoreFinder gene role (T269) | independent votes (P10, P13); ML ≤ E4 |
 | Product class, consolidation `consensus_class` | CoreFinder product class (T269) | votes recorded; never change the consolidated BGC (BGC-MAC stays in Chemical Classification) |
+| CAZy family, eggNOG-mapper's `CAZy` column (T271: the families eggNOG transfers from the seed ortholog's group) | dbCAN (T272) | dbCAN is the CAZy source: eggNOG-mapper's column is turned into no row (it stays in T271's raw table), so the fact is never counted twice. Measured on NC_007199.1's 177 BGC genes (§19.8): eggNOG-mapper names 7 (gene, family) pairs on 5 genes, 5 of them `cazy_family` rows of `dbcan` (GH3, GH16, GH18, GH55, AA9); its 2 others (CBM1 on the AA9 LPMO AFUA_6G09540, CBM14 on the GH18 chitinase AFUA_6G09780) are families DIAMOND alone (CBM1) or no dbCAN method (CBM14; DIAMOND names CBM18) names, and `dbcan` has 7 families eggNOG names none of (GH75, CBM50, GH128, AA7 twice, GH93, GT32) |
 | A-domain substrate, antiSMASH NRPS predictions (T267) | Step 3's `predictor_calls` (antiSMASH, Stachelhaus-NN, MASPR, PARAS) | Step 2 records antiSMASH's call as E4 evidence and runs no predictor; Step 3's calls stay Step 3's |
 
 ## 8. Tool list
@@ -441,7 +443,7 @@ report). Each annotator is wired on the three paths (CLI, Snakemake adapter +
 | `context_ingest` | T269 | ingests CoreFinder, BiG-SCAPE, the MIBiG hits, FunBGCeX and the starfish captains (decision 36); runs no tool |
 | `reference_homology` | T270 | DIAMOND against characterized references: MIBiG 4.0, MITE 1.32, Swiss-Prot Fungi 2026_03 and FunBGCs, one database each, on the BGC proteins; the E1 path (§17; setup tool `refhits`) |
 | `eggnog_mapper` | T271 | orthology, KEGG, COG, GO and EC with the latest eggNOG-mapper and eggNOG database (decision 33): eggNOG-mapper 3.0.0-beta6 with the eggNOG 7 data on the BGC proteins (§18; setup tool `eggnog`) |
-| `dbcan` | T272 | CAZymes with run_dbcan |
+| `dbcan` | T272 | CAZymes with run_dbcan 5.2.9 and its pinned dbCAN databases (`db_v5-2-9_5-5-2026`) on the BGC proteins: a CAZy family when at least two of its three methods (CAZy DIAMOND, dbCAN HMM, dbCAN-sub HMM) name it, the dbCAN-sub subfamilies of such a family with their substrates (§19; setup tool `dbcan`) |
 | `merops` | T273 | peptidases with MEROPS |
 | `tcdb` | T274 | transporters with TCDB |
 | `localization` | T275 | signal peptide and topology from the InterProScan run (SignalP 6 fast, DeepTMHMM2, Phobius), plus PTS1/PTS2 rules, plus DeepLoc 2.1 (Fast) when the user's licensed copy is installed |
@@ -497,7 +499,7 @@ also adds the tool to `docs/third_party_licenses.md` and `NOTICE`. Tools already
 | DIAMOND | T270 | primary (search engine; the latest release is v2.2.8, 2026-09-20; the repository already runs DIAMOND in `mibig_blast.yaml`) | GPL-3.0 (verified) |
 | MIBiG, MITE, Swiss-Prot Fungi, FunBGCs | T270 | reference (`taxon_is_fungal` on every row; leakage-free: gold-set accessions and their ≥ 95 % identity neighbours are excluded from the benchmark databases, §17.3) | Swiss-Prot: CC BY 4.0 (verified: the `LICENSE` of the UniProt FTP site); MIBiG: CC BY 4.0 (verified by T264 on 2026-10-20: the metadata of Zenodo record 14835872, MIBiG 4.0.1, and the MIBiG site footer); MITE: CC0 1.0 (verified by T270 on 2026-10-20: Zenodo record 23469341's metadata, the `LICENSE` and README of `mite-standard/mite_data`); FunBGCs: MIT (verified by T270 on 2026-10-20: the `LICENSE` of `ydmatsd/funbgcex`, whose `funbgcex/data/proteins.csv` is the table used, and of the data repository `ydmatsd/funbgcex-data`; the FunBGCs site and its Zenodo deposit state no licence of their own; card T336 asks the user to confirm) |
 | eggNOG-mapper v3 with eggNOG 7 | T271 | primary (eukaryotic orthology; `--tax_scope auto` caps a fungal seed's transfer at Eukaryota, curated-only donors); the pinned tag is `v3.0.0-beta6` (2026-08-13, the newest on 2026-10-20), a beta by name; v2.1.15 is the newest 2.x tag (decision 33's risks apply, §18) | eggNOG-mapper AGPL-3.0 (verified: `LICENSE.txt` of the tag and the GitHub API; its `setup.cfg` says GPLv3 and a string of its `common.py` GPL v2, §18.8); eggNOG 7 data: **no licence stated** anywhere upstream (checked by T271 on 2026-10-20: eggnogdb.org, the data server, the eggNOG 7 paper's data-availability statement; the eggNOG 5 data were CC BY-NC 4.0), downloaded at setup, never redistributed, flagged for the AGPL review (decision 13) |
-| run_dbcan and its databases | T272 | secondary: taxon-agnostic CAZy models; AA1/AA3/AA7 overlap SM oxidoreductases (P8). The newest release is v5.2.9 (2026-05-27) | run_dbcan GPL-3.0 (verified); the CAZy-derived databases *unverified*, T272 |
+| run_dbcan and its databases | T272 | secondary: taxon-agnostic CAZy models (E3, §5); AA1/AA3/AA7 overlap SM oxidoreductases (P8, the `sm_overlap` qualifier). The newest release is v5.2.9 (2026-05-27), with its pinned database release `db_v5-2-9_5-5-2026` (dbCAN HMMdb V14, dbCAN-sub 2025, the CAZy DIAMOND database of 4,098,879 sequences, §19) | run_dbcan GPL-3.0 (verified: `LICENSE` of the tag, GitHub API `gpl-3.0`, its `pyproject.toml` classifier; its Docker image's `about.license` label says MIT, a label, not the licence). The dbCAN databases: **no licence stated** (verified by T272 on 2026-10-21: the dbCAN site's footer "Copyright 2012-now © YIN LAB, UNL. All rights reserved.", the dbCAN3 paper's data availability "All the data are free available online at https://bcb.unl.edu/dbCAN2/", the S3 release, the repository); they are built from CAZy, which states no licence either (cazy.org: "© Copyright 1998-2026" AFMB, CNRS, Aix-Marseille Université, INRAE, and a citation request on its "Citing CAZy" page). Nothing forbids downloading and using them, which run_dbcan's own `database` command exists to do; nothing grants redistribution: downloaded at setup by upstream's command, never redistributed, flagged for decision 13's review; card T338 asks the user to confirm (§19.7) |
 | MEROPS | T273 | secondary (all organisms); active sites belong to T277 | *unverified*, T273 |
 | TCDB | T274 | secondary: family and subfamily E3; substrate transfer E4 (pack thresholds: family identity ≥ 0.25 and query coverage ≥ 0.60; subfamily identity ≥ 0.40 and both coverages ≥ 0.70; substrate identity ≥ 0.60 and both coverages ≥ 0.80; calibrated by T282) | the tcdb.org home page puts its website text under CC BY-SA 3.0 Unported; the licence of the downloadable sequences and TC assignments is *unverified*, T274 |
 | PTS1 / PTS2 rules | T275 | `funsuite-heuristic:pts1` / `pts2`, E4. PTS1 = C-terminal `[SAC][KRH][LM]$`; PTS2 = `[RK][LVI].{5}[HQ][LAF]` wholly within the first 30 residues. **Read by T275 (2026-10-20), the patterns are not letter for letter the papers'**: Gould et al. 1989 (J. Cell Biol. 108:1657–1664, PMID 2654139, doi:10.1083/jcb.108.5.1657; the scanned paper, PMC2115556) state the PTS1 consensus Ser/Ala/Cys, Lys/His/Arg, **Leu** (Met was not tested; Ile, Val, Ser, Glu, Lys and Phe at the last position abolished import), so Met is the rule's extension, whose source T275 did not find; Swinkels et al. 1991 (EMBO J. 10:3255–3262, PMID 1680677, doi:10.1002/j.1460-2075.1991.tb04889.x) found the amino-terminal signal of rat thiolase (its full text was not reachable here, only its abstract), the canonical PTS2 consensus (R/K)(L/V/I)X5(H/Q)(L/A) is Glover et al. 1994 (J. Biol. Chem. 269:7558–7563) as Kunze et al. 2011 (J. Biol. Chem. 286:45048–45062, PMID 22057399) cite it, Phe at the last position comes from Petriv et al. 2004's wider consensus (J. Mol. Biol. 341:119–134, PMID 15312767), and the motif `[RK]-[LVI]-x5-[HQ][LAF]` itself is the genome screen of Kechasov et al. 2020 (Front. Cell Dev. Biol. 8:593922, PMID 33330478). Every row says whether its motif is also the classical consensus (`classical_consensus`); card T330 asks whether to keep the two extensions | FunSuite (AGPL-3.0) |
@@ -1539,3 +1541,141 @@ its `kegg_ko` rows.
    GliM carries GO "glutathione transferase activity", the MFS transporter GliA the EC 6.3.5.3 (low confidence), the
    GGPP-synthase-terpene-synthase AFUA_6G09770 animal terms ("oogenesis", "Z disc", "embryonic heart tube development")
    at high confidence, and 16 proteins a number as `Preferred_name` (`20340736`), all as eggNOG-mapper wrote them.
+
+## 19. The dbCAN annotator (`dbcan`, T272)
+
+The annotator `dbcan` (`src/funsuite_bgc_np/bgc_annotate/cazy.py`) is a default one (decision 38): it names the CAZy
+families and dbCAN-sub subfamilies of every protein of the consolidated BGCs (§1; decision 41's scope) with run_dbcan, the
+standalone dbCAN3. It writes evidence, never a role or a level (§3.3); P8 (T279) reads its `sm_overlap` qualifier.
+
+1. **The release** (read on 2026-10-21 from the GitHub API, PyPI, bioconda and the tag's sources). The newest release of
+   `bcb-unl/run_dbcan` is `v5.2.9` (2026-05-27, commit `614c93f`; PyPI and bioconda `dbcan` 5.2.9; the repository's
+   default branch moved on to 2026-07-28 without a release). Its `dbcan/constants/databases_constants.py` pins the
+   database release `S3_DATABASE_RELEASE = "db_v5-2-9_5-5-2026"`, which its own `run_dbcan database --aws_s3` fetches
+   from `https://dbcan.s3.us-west-2.amazonaws.com/db_v5-2-9_5-5-2026/`; without `--aws_s3` the command reads the moving
+   HTTP `db_current` snapshot, which FunSuite never uses. The dbCAN site released HMMdb V15 (built on CAZyDB 07/24/2026)
+   on 2026-08-06; no run_dbcan release pins it yet, so it is not used (an upgrade is a card, decision 37).
+2. **The environment** (`workflow/envs/dbcan.yaml`, conda env `funsuite-dbcan`, `FUNSUITE_DBCAN_ENV`, a helper env
+   without the funsuite package): bioconda's noarch `dbcan` 5.2.9 with the exact versions its `pyproject.toml` pins
+   (pyhmmer 0.11.0, pandas 2.2.3, biopython 1.85 ...; bioconda's recipe leaves them open), DIAMOND 2.2.6 (upstream pins
+   none; the newest release bioconda builds for osx-arm64, osx-64 and linux-64: 2.2.7 and 2.2.8 have no osx-64 build, and
+   2.2.8 wrote byte-identical tables on the 177 proteins of 8.), Python 3.12.15. Native on osx-arm64, solved for osx-64 and
+   linux-64; no post-deploy script.
+3. **The databases** (setup tool `dbcan`, `dbcan.bootstrap_dbcan`, `FUNSUITE_DBCAN_DIR`, default `third_party/dbcan`):
+   upstream's own `run_dbcan database --db_dir <root> --aws_s3 --no-cgc`, run in the helper env, fetches the four files
+   of the CAZyme annotation (`--no-cgc` leaves out the TCDB, TF, STP, PUL, peptidase and sulfatase databases of CAZyme
+   gene clusters, which FunSuite does not run); every file is then checked against the size and sha256 pinned in
+   `dbcan.DATA_FILES` (the bucket's own listing and the sha256 of the files downloaded on 2026-10-21; the bucket publishes
+   no checksum, and its ETags are md5 sums only for single-part uploads: they match the files for the three small ones);
+   a file that does not match is deleted and setup fails; `funsuite_dbcan_manifest.json` is written last. No file states
+   a release of its own, so each is identified once and recorded as `pinned` (§3.4):
+
+   | File | Bytes | sha256 (first 12) | What |
+   |---|---|---|---|
+   | `CAZy.dmnd` | 2,177,198,564 | `aed31a864ee6` | CAZy's sequences for DIAMOND: 4,098,879 (`diamond dbinfo`), the count the dbCAN site gives HMMdb V14's CAZyDB |
+   | `dbCAN.hmm` | 129,842,960 | `396c791fb13d` | dbCAN HMMdb **V14** (2025-08-26, built on CAZyDB 07/10/2025): byte for byte the site's `dbCAN-HMMdb-V14.txt`, 875 models (514 family, 356 CAZy-subfamily, 5 cellulosome) |
+   | `dbCAN-sub.hmm` | 5,132,429,983 | `8e58b9441082` | dbCAN-sub: 53,411 eCAMI subfamily models, the size of the site's `dbCAN_sub_2025.hmm` |
+   | `fam-substrate-mapping.tsv` | 94,399 | `6d31a84cac27` | dbCAN-sub's family-and-EC to substrate table, 1,017 rows |
+
+   The pre-flight (`dbcan`, the annotator's `required_tools`) checks the env (`python`, `run_dbcan`, `diamond`, the
+   packages, `dbcan` 5.2.9, pyhmmer 0.11.0, DIAMOND 2.2.6) and that the manifest records these pins with every file at
+   its pinned size; the sha256 are checked by setup only.
+4. **The run** (`dbcan.run_cazyme_annotation`): `run_dbcan CAZyme_annotation --input_raw_data <query>.faa --output_dir
+   <chunk> --db_dir <root> --mode protein --methods diamond,hmm,dbCANsub --e_value_threshold 1e-102
+   --e_value_threshold_dbcan 1e-15 --coverage_threshold_dbcan 0.35 --e_value_threshold_dbsub 1e-15
+   --coverage_threshold_dbsub 0.35 --no-run_signalp --no-run_deeptmhmm --threads <CPUs>`: upstream's defaults written out
+   (`TOOL_DEFAULTS["dbcan"]`, a `FIXED_SECTIONS` constant, with FunSuite's `min_methods_agree`), no SignalP and no
+   topology (the localization annotator owns them, T275), no CAZyme gene clusters (`gff_process`, `cgc_finder` are never
+   called). The three methods: DIAMOND `blastp --max-target-seqs 1` against `CAZy.dmnd`, pyhmmer `hmmsearch` of the dbCAN
+   and the dbCAN-sub models with Z fixed to the number of models (run_dbcan 5.2.9's "Z parameter" fix: an E-value does
+   not depend on how many proteins a run holds), and the overview run_dbcan writes from them. The process gets the env's
+   `bin/` first on `PATH` (run_dbcan starts `diamond` by name); run_dbcan 5.2.9 exits non-zero when a method fails, which
+   fails the chunk. Proteins are named by sequence key, 2,000 a chunk, each with every CPU, under the step's time limit;
+   run_dbcan's own tables are kept in `raw/dbcan/<chunk>/` (its copy of the input, `uniInput.faa`, is removed). Offline:
+   `CAZyme_annotation` has no network code. Measured below: the runs ran under `sandbox-exec` with every network access
+   and every write into the database directory denied, and the database files kept their modification times.
+5. **Rows** (all `sequence_model_match`, `tool` `run_dbcan`, `method` `upstream:run_dbcan@5.2.9`, `db_name` `dbCAN`,
+   `db_version` the database release, level hint **E3**, §5: a dbCAN family without a verified catalytic site). The four
+   tables are checked against run_dbcan 5.2.9's headers. A method's family is run_dbcan's own reading of a name, the part
+   before the first `_` (`process_dbcan_sub.get_substrates`): a dbCAN HMM of a CAZy subfamily (`GH16_18`), a dbCAN-sub
+   model (`GH16_e150`) and DIAMOND's subject (run_dbcan's `extract_cazy_id` reading of it, its overview's `DIAMOND`
+   column: `GH16_18+GH16_18`) all name `GH16`.
+   - `cazy_family`: one row per family that at least `min_methods_agree` (2) of the three methods name on the protein:
+     dbCAN's own recommendation of two tools, which run_dbcan applies to a whole protein (`#ofTools` >= 2, `Recommend
+     Results`), applied to each family. Its position, i-Evalue and model coverage (`t_coverage`) are those of the
+     family's best dbCAN HMM domain (lowest i-Evalue), else its best dbCAN-sub domain, else the DIAMOND alignment
+     (`score` the bit score, `identity`); qualifiers: `methods`, `methods_agreeing`, `min_methods_agree`,
+     `agreement_rule`, `family_rule`, `position_from`, `position_model`, every method's hits of the family (`hmm_hits`,
+     `dbcan_sub_hits` with their substrates, `diamond_hit` with its subject, identity and positions), the CAZy
+     subfamilies named (`cazy_subfamilies`, e.g. `GH16_18`), and run_dbcan's own `upstream_tools` (`#ofTools`) and
+     `upstream_recommendation` for the protein.
+   - `cazy_subfamily`: one row per dbCAN-sub domain whose family has a `cazy_family` row, `feature_id` the dbCAN-sub
+     model (`GH3_e265`: an eCAMI group of a CAZy family, `subfamily_kind`), with `family`, `substrates`, `ec` (each EC
+     number and how many members carry it) and `composition` (the CAZy families and subfamilies of its members) as
+     run_dbcan derives them from the model and its substrate table.
+   - `sm_overlap` (`true`, with `sm_overlap_policy`) on every row of AA1, AA3 or AA7 (P8: a CAZy label never overrides an
+     SM oxidoreductase class; reconciliation reads it, T279).
+   A family only one method names and a dbCAN-sub domain whose family has no row give no row (they stay in the raw
+   tables and are counted in the summary): EC numbers stay qualifiers (`ec_number` is not this annotator's, §4.1).
+6. **Coverage and wiring.** `metadata.annotator_summaries.dbcan`: the genes in scope and with a row; per feature type the
+   gene rows and genes; per method the genes with a hit and its hits; the families kept per combination of methods; the
+   family names only one method gave, per method; the dbCAN-sub hits left out; the genes run_dbcan itself recommends;
+   genes per family, subfamily and substrate; the `sm_overlap` genes; and `dbcan` (version, commit, database release,
+   DIAMOND's and pyhmmer's versions, the options, proteins searched now and from the cache, wall time). One tool run,
+   `run_dbcan`, with the four databases (identity, `pinned`, sha256). The cache key holds the version, the options,
+   `min_methods_agree`, DIAMOND's and pyhmmer's versions, the database release, every file's sha256, the commit and this
+   module's rows version. No BGC Mining tool and no other annotator's run is read, so every Snakemake run, CLI run and web
+   job has it; `dbcan` is pre-flighted before BGC Mining in a web job, whose `metadata.parameters.bgc_annotate.dbcan`
+   records the version, commit, database release and options. The standalone `funsuite cazy` (Snakemake adapter `cazy`,
+   `timeouts.cazy`) runs it on a sample's BGC proteins, writing `<sample>/cazy/` (`cazy.tsv`: one line per protein with
+   its locus tags and BGCs, the families kept, the dbCAN-sub subfamilies, substrates and EC numbers, each method's hits,
+   the methods behind each family, run_dbcan's `#ofTools` and recommendation, `sm_overlap`; `cazy.json`; run_dbcan's own
+   tables in `raw/`), or on the proteins of `--fasta` into `--output`.
+7. **Licences.** run_dbcan: GPL-3.0 (`LICENSE` of the tag, the GitHub API and the `pyproject.toml` classifier; the
+   `about.license` label of its Docker image says MIT, a label, not the licence). The dbCAN databases state **no licence**:
+   the dbCAN site's footer says "Copyright 2012-now © YIN LAB, UNL. All rights reserved.", the dbCAN3 paper (Zheng et
+   al., Nucleic Acids Res. 51:W115, 2023, PMC10320055) says "All the data are free available online at
+   https://bcb.unl.edu/dbCAN2/", and neither the S3 release nor the repository holds a licence file. They are built from
+   CAZy (`dbCAN.hmm` and `dbCAN-sub.hmm` model CAZy families; `CAZy.dmnd` holds GenBank and JGI proteins with their CAZy
+   families), which states no licence either: cazy.org says "© Copyright 1998-2026" (AFMB, CNRS, Aix-Marseille Université,
+   INRAE) and asks to be cited ("Citing CAZy"); a HUBzero listing of CAZy (sciencegateways.org) shows a CC BY-NC-SA 2.5
+   badge, the listing site's own, not a statement of CAZy's. Nothing forbids downloading and using the databases, which
+   run_dbcan's own `database` command exists to do; nothing grants their redistribution. So `funsuite setup` downloads
+   them with upstream's command, they are never committed, vendored or redistributed, the test fixture holds only
+   run_dbcan's per-protein output for thirteen RefSeq proteins (no model, sequence or table of the databases), and they
+   are flagged for decision 13's review; card T338 asks the user to confirm this reading.
+8. **Measured** (2026-10-21, this host: Apple M5, 10 CPUs, 32 GB). *Setup*: the committed env solves and builds in 20 s
+   from conda's package cache (dry-run solves for linux-64 and osx-64 pass); upstream's downloader fetched the 7,439,565,906 bytes of the four files in 654 s (11 min,
+   11.4 MB/s, 53 MB of resident memory) and setup's checks of every sha256 took 5 s; 7.4 GB installed. *Run*, on Af293
+   chromosome 6 (`NC_007199.1`, T271's tree, 9 BGCs, 177 proteins, one chunk): 54 s at 10 CPUs the first time (the 7.4 GB
+   read from disk), 35 s at 10 CPUs and 38 s at 4 CPUs with the databases in the page cache, 4.1 GB of maximum resident
+   memory. *Rows*: 25 rows on 12 genes, 12 `cazy_family` and 13 `cazy_subfamily`. The dbCAN HMMs hit 11 genes, dbCAN-sub
+   14 (15 domains), DIAMOND 48; 9 families are named by all three methods, 2 by the dbCAN HMM and dbCAN-sub (AA7 twice), 1
+   by dbCAN-sub and DIAMOND (CBM50); 43 family names come from DIAMOND alone and 2 from dbCAN-sub alone (GT31, CBM67),
+   which give no row. run_dbcan's own per-protein rule recommends 14 genes: the 12 plus AFUA_6G00520 (dbCAN-sub GT31,
+   DIAMOND GT0) and AFUA_6G12030 (dbCAN-sub CBM67, DIAMOND GH78), whose methods name different families. Families: AA7
+   2 genes, AA9, CBM50, GH3, GH16, GH18, GH55, GH75, GH93, GH128 and GT32 one each; substrates (dbCAN-sub): beta-glucan 2,
+   arabinan, chitin and chitosan 1 each. **The DIAMOND-only names are mostly false transfers**, which the agreement rule
+   keeps out: DIAMOND's single top hit, at E-values under 1e-102 because the alignments are long, labels the
+   fumiquinazoline NRPS FmqA (AFUA_6G12080, 3,955 residues) GH45 and CBM1 from a JGI *Trichoderma gamsii* gene model
+   (29.2 % identity over 3,693 residues), the gliotoxin NRPS GliP (AFUA_6G09660) GT1 (26.9 % over 2,071) and the
+   pyripyropene NR-PKS Pyr2 (AFUA_6G13930) GH75 (34.4 % over 1,032). **`sm_overlap`**: both AA7 genes are SM
+   oxidoreductases, the FAD-dependent monooxygenase FmqD of the fumiquinazoline cluster (AFUA_6G12070, BGC_008) and a
+   FAD-binding oxidoreductase of the pyripyropene cluster (AFUA_6G14050, BGC_009): P8's case. *Determinism*: the runs at
+   10 and 4 CPUs, `funsuite cazy`, and DIAMOND 2.2.8 against the pinned 2.2.6 wrote the same bytes in every run_dbcan table
+   and the same evidence table; the
+   fixture's 13 proteins run alone (the integration test, 4 CPUs, 35 s) gave the same overview, dbCAN and dbCAN-sub
+   tables and the same DIAMOND rows in another order (DIAMOND writes in its own order; the rows read them by protein), so
+   a protein's rows do not depend on its chunk; a cached re-run took 0.7 s and wrote the same bytes; the nine default
+   annotators (the others from their caches) took 7.2 s and left the other ten evidence tables and the two TF tables
+   byte-identical to T271's. *eggNOG-mapper's CAZy column* (T271, not turned into rows, §7): 7 (gene, family) pairs on 5
+   genes, 5 shared with `dbcan`'s rows; eggNOG alone gives CBM1 to the AA9 LPMO AFUA_6G09540 (DIAMOND alone names it in
+   dbCAN) and CBM14 to the GH18 chitinase AFUA_6G09780 (no dbCAN method; DIAMOND and dbCAN-sub's composition say CBM18);
+   `dbcan` alone gives 7 (GH75, CBM50, GH128, AA7 twice, GH93, GT32).
+9. **CUPP.** The card asked for CUPP only if an offline licensed standalone exists. One does since 2026-10-08: the CUPP
+   authors (DTU) put the Python programs `CUPPprediction.py` / `CUPPclustering.py` with their 1.16 GB CUPP library
+   (`CUPP_v1.0.14.tar.gz`, Zenodo record 23248690, 140,768,686 bytes, md5 `eced8ed0...`) and the CUPP 2023 release
+   (record 23248714) on Zenodo under CC BY 4.0 (the scripts need psutil, scipy, numpy and matplotlib; `cupp.info`'s own
+   downloads page points to them). It is not wired here: a `cupp_group` feature type is a contract change (§3.3 rule 3),
+   decision 38's default list names dbCAN, not CUPP, and CUPP's annotation algorithm, library and thresholds need their
+   own measurement. Card T339 holds it for the user's decision.

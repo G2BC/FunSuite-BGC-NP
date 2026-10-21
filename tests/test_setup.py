@@ -197,6 +197,7 @@ def test_tool_envs_match_their_specs() -> None:
         "npclassifier",
         "paras",
         "eggnog",
+        "dbcan",
         "deeploc2",
         "starfish_toolkit",
         "chamois",
@@ -234,6 +235,12 @@ def test_tool_envs_match_their_specs() -> None:
     assert TOOL_ENVS["eggnog"].name == "funsuite-eggnog" and TOOL_ENVS["eggnog"].file == "workflow/envs/eggnog.yaml"
     assert TOOL_ENVS["eggnog"].carries_funsuite is False and TOOL_ENVS["eggnog"].rosetta is False
     assert TOOL_ENVS["eggnog"].post_deploy == REPO_ROOT / "workflow/envs/eggnog.post-deploy.sh"
+    # T272: run_dbcan's helper env carries no funsuite package, builds natively on osx-arm64 (bioconda's noarch dbcan,
+    # DIAMOND 2.2.6 and pyhmmer 0.11.0 have arm64 builds: no Rosetta) and has no post-deploy script.
+    assert TOOL_ENVS["dbcan"].variable == "FUNSUITE_DBCAN_ENV"
+    assert TOOL_ENVS["dbcan"].name == "funsuite-dbcan" and TOOL_ENVS["dbcan"].file == "workflow/envs/dbcan.yaml"
+    assert TOOL_ENVS["dbcan"].carries_funsuite is False and TOOL_ENVS["dbcan"].rosetta is False
+    assert TOOL_ENVS["dbcan"].post_deploy is None
     # T293: the runtime of the user's own DeepLoc 2.1 copy, a licensed helper env without the funsuite package.
     assert TOOL_ENVS["deeploc2"].variable == "FUNSUITE_DEEPLOC2_ENV"
     assert TOOL_ENVS["deeploc2"].name == "funsuite-deeploc2" and TOOL_ENVS["deeploc2"].licensed
@@ -333,6 +340,7 @@ def test_install_runs_envs_then_assets_then_rule_envs_then_verification(phases) 
         "FUNSUITE_NPCLASSIFIER_ENV": "/envs/funsuite-npclassifier",
         "FUNSUITE_PARAS_ENV": "/envs/funsuite-paras",
         "FUNSUITE_EGGNOG_ENV": "/envs/funsuite-eggnog",
+        "FUNSUITE_DBCAN_ENV": "/envs/funsuite-dbcan",
         "FUNSUITE_STARFISH_ENV": "/envs/funsuite-starfish-toolkit",
         "FUNSUITE_CHAMOIS_ENV": "/envs/funsuite-chamois",
         "FUNSUITE_ANTISMASH_ENV": "/envs/funsuite-antismash",
@@ -394,6 +402,20 @@ def test_eggnog_creates_its_helper_env_and_stores_its_variable(phases) -> None:
     assert mocks.store.call_args.args[0] == {"FUNSUITE_EGGNOG_ENV": "/envs/funsuite-eggnog"}
     step = SETUP_STEP_BY_TOOL["eggnog"]
     assert step.requires == () and step.after == () and step.env is None and step.helpers == ("eggnog",)
+
+
+def test_dbcan_creates_its_helper_env_and_stores_its_variable(phases) -> None:
+    """T272: `funsuite setup --tools dbcan` builds funsuite-dbcan (no Rosetta, no funsuite package), downloads the dbCAN
+    databases with upstream's own command and stores the variable; the bgc_annotate rule runs in the root environment, so
+    no rule env is built."""
+    calls, mocks = phases
+    assert setup_all_tools(tools=["dbcan"]).ok
+    assert [t for k, t in calls if k == "env"] == ["dbcan"]
+    assert [t for k, t in calls if k == "install"] == ["dbcan"]
+    assert [t for k, t in calls if k == "rule_env"] == []
+    assert mocks.store.call_args.args[0] == {"FUNSUITE_DBCAN_ENV": "/envs/funsuite-dbcan"}
+    step = SETUP_STEP_BY_TOOL["dbcan"]
+    assert step.requires == () and step.after == () and step.env is None and step.helpers == ("dbcan",)
 
 
 def test_bigscape_creates_its_own_env_and_the_antismash_env_it_requires(phases) -> None:
