@@ -207,6 +207,11 @@ never reimplement a wrapped tool's core algorithm; a missing binary/package/weig
    - **T378** (`dirs:` is documented but nothing reads it): option A, retire it: it leaves `config/config.yaml`, the integration config and the docs, and a config that sets it is refused at parse with a message naming Snakemake's `--directory`.
    - **T365** item 3 (a catalytic-integrity rule on PF07993, the thioester reductase domain): **against the recommendation** (no rule): option B, add the rule (the SDR-like Tyr and Lys of the R domain, with *A. nidulans* ATR12 and the *Nocardia* CAR as references once their papers are read). Spec §16's sentence that keeps the rules off NRPS and PKS domains gains this exception.
    - **T331** question 6 (genome-wide TF family counts now that InterProScan runs on BGC proteins only): the BGC-gene counts are enough, as recommended; no genome-wide domain source is added.
+44. **Four questions asked directly on the night of 2026-10-21 (T392, T390, T388, T387).** **Decided by the user on 2026-10-21.**
+   - **T392** (P4, with T346's KEGG list, took away roles a gene's own class gave, e.g. AFUA_6G00510's tailoring on an aldo-keto reductase KO from eggNOG): option B, as recommended: P4 keeps a role the gene's own class gives at E3 or better and only adds its flag.
+   - **T390** (icsbgc's `cassis.pl` per-motif table): option A, as recommended: keep the first row (Fungal_ICSBGCs' rule); xanthocillin stays 8 genes. T369 already keeps it; nothing to change.
+   - **T388** (PF00450's catalytic aspartate, which carboxypeptidase Y's Asp449 mutant reportedly does not need): option B, as recommended: a supporting site, not essential, and carboxypeptidase Y a fungal reference.
+   - **T387** (`--cb-subclusters` in the `comprehensive` and `standard` antiSMASH profiles): **against the recommendation** (keep it there): drop it from every profile, so every profile follows decision 43's rule. Amends decision 35 again.
 
 ## Recommended order
 
