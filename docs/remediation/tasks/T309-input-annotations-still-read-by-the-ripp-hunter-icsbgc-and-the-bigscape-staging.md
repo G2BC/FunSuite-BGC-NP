@@ -1,12 +1,17 @@
 # T309 · Input annotations still read outside the consolidation: the RiPP hunter, icsBGC's flanking-gene flag and the BiG-SCAPE staging
 
-**Status:** done, awaiting the user's decision on the changed RiPP calls (no top call and no recorded Chemical Structure call changes; 22 of the 1,150 lower-ranked candidates that `funsuite ripp` lists in `all_candidates` change their family hypothesis in 11 regions of 4 real runs, Ribosomal Peptide to Borosin (15) or Dikaritin (7), each because the hunter now reads antiSMASH's own Pfam / smCOG annotation; every one listed in Outcome; recommendation: accept) (t309-input-annotations-identity-only-everywhere, <this commit>; verified: unit suite 5,043 passed, ruff 0, snakemake -n, live base/branch A/B on real samples of the RiPP hunter (115 regions), Chemical Structure (3 samples), the BiG-SCAPE staging (2 samples, families as partitions), the FASTA+GFF3 synthesis consumers (13,836 CDS) and icsBGC with the real cassis.pl plus BiG-SCAPE on its loci (Rickiella edulis, GCF_000585535.1); not verified: the Snakemake icsbgc rule env and a web job, run here through the CLI only)
+**Status:** done; decided 2026-10-21 (decision 42): the user accepted the changed RiPP calls and confirmed that icsbgc needs antiSMASH's Pfam-A (no top call and no recorded Chemical Structure call changes; 22 of the 1,150 lower-ranked candidates that `funsuite ripp` lists in `all_candidates` change their family hypothesis in 11 regions of 4 real runs, Ribosomal Peptide to Borosin (15) or Dikaritin (7), each because the hunter now reads antiSMASH's own Pfam / smCOG annotation; every one listed in Outcome; recommendation was: accept) (t309-input-annotations-identity-only-everywhere, 34ccab7; verified: unit suite 5,043 passed, ruff 0, snakemake -n, live base/branch A/B on real samples of the RiPP hunter (115 regions), Chemical Structure (3 samples), the BiG-SCAPE staging (2 samples, families as partitions), the FASTA+GFF3 synthesis consumers (13,836 CDS) and icsBGC with the real cassis.pl plus BiG-SCAPE on its loci (Rickiella edulis, GCF_000585535.1); not verified: the Snakemake icsbgc rule env and a web job, run here through the CLI only)
 
 **Feature:** Step 1: one run per tool (follow-up of T261)
 
 Step 1 / Chemical Structure · effort M · depends on: T261 · spec: decisions 34 and 38 (`docs/remediation/README.md`), `docs/bgc_mining.md` §3.2 (written by T261)
 
 This file is self-contained. Read only this file, `AGENTS.md`/`CLAUDE.md`, the decisions named above and the files listed under **Files**.
+
+## Decided (the user, 2026-10-21, decision 42)
+
+- **T309 (decision sheet):** accept. The 22 lower-ranked RiPP candidates of `funsuite ripp`'s `all_candidates` that change family hypothesis (15 to Borosin, 7 to Dikaritin, listed in Outcome) are accepted as they are; no top candidate and no Chemical Structure record changed.
+- **C309 (decision sheet):** confirmed. icsBGC flags flanking genes from its own Pfam-A search, as upstream Fungal_ICSBGCs does, so `funsuite setup --tools icsbgc` requires `antismash` and the pre-flight requires the pressed Pfam-A.hmm unless `--skip-cassis`.
 
 ## Why this card exists (found while running T261, 2026-10-20, base `t266-…` 152a1c5)
 
