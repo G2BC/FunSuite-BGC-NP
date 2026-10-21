@@ -35,7 +35,7 @@ its own answer does not match what Step 2 expects (:class:`MasprQuery`).
 
 What FunSuite adds is plumbing only: launching that process, choosing which slice of a protein
 to send, and aligning the answers to Step 2's domain records
-(``step2_structure_predictor.MasprRunner``). Nothing is downloaded at run time:
+(``chemical_structure.MasprRunner``). Nothing is downloaded at run time:
 :func:`bootstrap_maspr` (``funsuite setup`` / ``funsuite bootstrap-maspr``) clones the
 repository, checks out the pinned commit and prefetches the ESM-2 files into the torch hub
 cache; :func:`check_maspr_health` is the pre-flight that every execution path runs first.
@@ -48,7 +48,7 @@ and ``funsuite maspr`` called 19 of the 28 distinct Tier A A-domains of *Penicil
 ("No A-domains found in the input sequence.", "no alignment to a domain found"): ``aden_predict``
 recognises only a complete adenylation domain and is lossy on long multi-modular fungal NRPS
 proteins. T190 (2026-10-06) then checked that the driver answers every query exactly as that
-server did (``docs/step_02_structure_prediction.md`` §4.3). Untested anywhere: linux-x86-64
+server did (``docs/chemical_structure.md`` §4.3). Untested anywhere: linux-x86-64
 (where ``aden_predict`` is the ELF build) and CUDA.
 """
 
@@ -167,18 +167,18 @@ MASPR_DRIVER_NAME = "maspr_driver.py"
 MASPR_HELPER_ENV_HINT = (
     "'funsuite setup' creates workflow/envs/maspr.yaml (conda env 'funsuite-maspr') and stores "
     f"{MASPR_ENV_VAR} in the funsuite environments; otherwise point {MASPR_ENV_VAR} (or "
-    "--maspr-env / step2.maspr_env) at that environment's prefix or bin/ directory; nothing is "
+    "--maspr-env / chemical_structure.maspr_env) at that environment's prefix or bin/ directory; nothing is "
     "installed at run time"
 )
 
-#: Why ``--maspr-startup-timeout`` / ``step2.maspr_startup_timeout`` / the adapter's
+#: Why ``--maspr-startup-timeout`` / ``chemical_structure.maspr_startup_timeout`` / the adapter's
 #: ``startup_timeout`` are refused (T190): refused, never read as an alias or ignored.
 RETIRED_STARTUP_TIMEOUT_MESSAGE = (
-    "--maspr-startup-timeout (step2.maspr_startup_timeout) was removed in T190: MASPR no longer "
+    "--maspr-startup-timeout (chemical_structure.maspr_startup_timeout) was removed in T190: MASPR no longer "
     "runs a server, so there is no start-up to wait for; upstream's predictor is called by a "
     "batch driver process in the funsuite-maspr environment. Drop it: the driver run is bounded "
-    "by --timeout-min (timeouts.maspr in config/config.yaml for `funsuite maspr`, timeouts.step2 "
-    "for `funsuite structure --engine maspr`)."
+    "by --timeout-min (timeouts.maspr in config/config.yaml for `funsuite maspr`, timeouts.chemical_structure "
+    "for `funsuite chemical-structure --engine maspr`)."
 )
 
 
@@ -222,7 +222,7 @@ def platform_aden_binary(system: str | None = None) -> tuple[str, int, str] | No
 def maspr_env_python(explicit: str | Path | None = None) -> Path | None:
     """Interpreter of the helper environment, or ``None`` when none is configured.
 
-    An explicit value (``--maspr-env`` / ``step2.maspr_env``) beats ``FUNSUITE_MASPR_ENV``.
+    An explicit value (``--maspr-env`` / ``chemical_structure.maspr_env``) beats ``FUNSUITE_MASPR_ENV``.
     Both may name the environment prefix or its ``bin/`` directory. Without either, the
     current interpreter is used only when it can already import ``fastapi``, ``esm`` and
     ``torch`` (a single environment that carries everything).

@@ -1,0 +1,67 @@
+tier	card_compound	mibig_accession	status	fungal	compounds	organism	completeness	gene_annotations	labelled_genes	proteins	chosen	reason
+card	gliotoxin										no	no pick in MIBiG 4.0: 1 entries match, none active and fungal /gliotoxin/i
+card	gliotoxin	BGC0000361	retired	unknown	gliotoxin; bisdethiobis(methylthio)gliotoxin	Aspergillus fumigatus Af293	complete	14	0	0	no	status retired (only active entries are used)
+card	viriditoxin	BGC0001866	active	yes	viriditoxin	Byssochlamys spectabilis	complete	9	5	9	yes	the card's rule: most gene annotations, then labelled genes, complete, proteins, accession
+card	viriditoxin	BGC0002030	retired	unknown	viriditoxin	Byssochlamys spectabilis	unknown	0	0	0	no	status retired (only active entries are used)
+card	lovastatin	BGC0000088	active	yes	lovastatin	Aspergillus terreus	unknown	0	0	17	yes	the card's rule: most gene annotations, then labelled genes, complete, proteins, accession
+card	lovastatin	BGC0000089	retired	unknown	lovastatin	Aspergillus terreus	unknown	0	0	0	no	status retired (only active entries are used)
+card	lovastatin	BGC0000098	active	yes	monacolin K	Monascus pilosus	unknown	0	0	9	no	another candidate ranks first by the card's rule
+card	compactin (ML-236B)	BGC0000039	active	yes	compactin	Penicillium citrinum	unknown	0	0	9	yes	the card's rule: most gene annotations, then labelled genes, complete, proteins, accession
+card	paxilline	BGC0001082	active	yes	Paxilline; 21,22-diprenylated paxilline	Penicillium paxilli	complete	8	0	8	yes	the card's rule: most gene annotations, then labelled genes, complete, proteins, accession
+card	paxilline	BGC0003163	pending	yes	Paspaline; Paspaline B; Paxilline; Terpendole E; Terpendole I; Terpendole J; Terpendole C; Terpendole K; Terpendole M; Terpendole N; Terpendole A	Periglandula ipomoeae IasaF13	unknown	0	0	9	no	status pending (only active entries are used)
+card	ustiloxin B	BGC0000627	active	yes	ustiloxin B	Aspergillus flavus NRRL3357	unknown	0	0	19	yes	the card's rule: most gene annotations, then labelled genes, complete, proteins, accession
+card	a trichothecene	BGC0000930	active	yes	nivalenol; 4-acetylnivalenol	Fusarium graminearum	unknown	0	0	9	no	another candidate ranks first by the card's rule
+card	a trichothecene	BGC0000931	retired	unknown	trichothecene	Fusarium graminearum	unknown	0	0	0	no	status retired (only active entries are used)
+card	a trichothecene	BGC0001277	active	yes	15-acetyldeoxynivalenol; 3-decalonectrin	Fusarium graminearum	unknown	0	0	22	no	another candidate ranks first by the card's rule
+card	a trichothecene	BGC0001278	active	yes	T-2 toxin	Fusarium sporotrichioides	unknown	0	0	24	yes	the card's rule: most gene annotations, then labelled genes, complete, proteins, accession
+card	a trichothecene	BGC0001811	active	yes	trichodiene-11-one	Fusarium asiaticum	unknown	0	0	11	no	another candidate ranks first by the card's rule
+card	a trichothecene	BGC0002176	active	yes	culmorin; (+)-juniperol(longiborneol); 15-acetyldeoxynivalenol	Fusarium graminearum PH-1	unknown	0	0	1	no	another candidate ranks first by the card's rule
+card	aflatoxin or sterigmatocystin	BGC0000004	active	yes	aflatoxin G1	Aspergillus oryzae	unknown	0	0	23	no	another candidate ranks first by the card's rule
+card	aflatoxin or sterigmatocystin	BGC0000005	retired	unknown	aflatoxin	Aspergillus parasiticus	unknown	0	0	0	no	status retired (only active entries are used)
+card	aflatoxin or sterigmatocystin	BGC0000006	active	yes	aflatoxin B1; aflatoxin B2	Aspergillus flavus	unknown	0	0	23	no	another candidate ranks first by the card's rule
+card	aflatoxin or sterigmatocystin	BGC0000007	active	yes	aflatoxin G1; aflatoxin B1	Aspergillus flavus	unknown	0	0	25	no	another candidate ranks first by the card's rule
+card	aflatoxin or sterigmatocystin	BGC0000008	active	yes	aflatoxin B1; aflatoxin B2	Aspergillus flavus	unknown	0	0	23	no	another candidate ranks first by the card's rule
+card	aflatoxin or sterigmatocystin	BGC0000009	active	yes	aflatoxin B1; aflatoxin G1	Aspergillus nomius	unknown	0	0	25	no	another candidate ranks first by the card's rule
+card	aflatoxin or sterigmatocystin	BGC0000010	active	yes	aflatoxin	Aspergillus flavus	unknown	0	0	22	no	another candidate ranks first by the card's rule
+card	aflatoxin or sterigmatocystin	BGC0000011	active	yes	Sterigmatocystin; Aflatoxin B1; Aflatoxin B2	Aspergillus ochraceoroseus	unknown	0	0	26	yes	the card's rule: most gene annotations, then labelled genes, complete, proteins, accession
+card	aflatoxin or sterigmatocystin	BGC0000152	active	yes	sterigmatocystin	Aspergillus nidulans	unknown	0	0	17	no	another candidate ranks first by the card's rule
+card	fumigermin										no	no pick in MIBiG 4.0: no entry matches /fumigermin/i
+card	xanthocillin										no	no pick in MIBiG 4.0: no entry matches /xanthocillin/i
+card	mycophenolic acid	BGC0000104	active	yes	mycophenolic acid	Penicillium brevicompactum	complete	0	0	8	yes	the card's rule: most gene annotations, then labelled genes, complete, proteins, accession
+card	mycophenolic acid	BGC0001360	active	yes	mycophenolic acid	Penicillium roqueforti FM164	unknown	0	0	8	no	another candidate ranks first by the card's rule
+card	mycophenolic acid	BGC0001677	active	yes	mycophenolic acid	Penicillium roqueforti	unknown	0	0	7	no	another candidate ranks first by the card's rule
+card	mycophenolic acid	BGC0002616	active	yes	mycophenolic acid	Penicillium roqueforti	unknown	0	0	7	no	another candidate ranks first by the card's rule
+card	mycophenolic acid	BGC0002619	active	yes	mycophenolic acid	Penicillium brevicompactum	unknown	0	0	11	no	another candidate ranks first by the card's rule
+card	aspterric acid	BGC0001475	active	yes	aspterric acid	Aspergillus terreus NIH2624	unknown	0	0	4	yes	the card's rule: most gene annotations, then labelled genes, complete, proteins, accession
+card	fellutamide B	BGC0001399	active	yes	fellutamide B	Aspergillus nidulans FGSC A4	unknown	0	0	7	yes	the card's rule: most gene annotations, then labelled genes, complete, proteins, accession
+extension		BGC0000046	active	yes	depudecin	Alternaria brassicicola	complete	4	4	6	yes	active fungal entry whose genes carry MIBiG functions (beyond the card's compounds; for review)
+extension		BGC0000057	active	yes	F9775A; F9775B; orsellinic acid	Aspergillus nidulans FGSC A4	partial	7	3	10	yes	active fungal entry whose genes carry MIBiG functions (beyond the card's compounds; for review)
+extension		BGC0000120	active	yes	patulin	Penicillium expansum	complete	5	5	15	yes	active fungal entry whose genes carry MIBiG functions (beyond the card's compounds; for review)
+extension		BGC0000154	active	yes	stipitatic acid	Talaromyces stipitatus ATCC 10500	complete	9	9	14	yes	active fungal entry whose genes carry MIBiG functions (beyond the card's compounds; for review)
+extension		BGC0000156	active	yes	TAN-1612; 1-(2,3,5,10-tetrahydroxy-7-methoxy-4-oxo-1,2,3,4-tetrahydroanthracen-2-yl)pentane-2,4-dione; desmethyl TAN-1612	Aspergillus niger	complete	2	2	5	yes	active fungal entry whose genes carry MIBiG functions (beyond the card's compounds; for review)
+extension		BGC0000161	active	yes	isoterrein	Aspergillus terreus NIH2624	complete	2	2	11	yes	active fungal entry whose genes carry MIBiG functions (beyond the card's compounds; for review)
+extension		BGC0000355	active	yes	fumiquinazoline A; fumiquinazoline C; fumiquinazoline D	Aspergillus fumigatus Af293	complete	5	4	5	yes	active fungal entry whose genes carry MIBiG functions (beyond the card's compounds; for review)
+extension		BGC0000357	active	yes	cyclo-(D-Phe-L-Phe-D-Val-L-Val); cyclo-(D-Tyr-L-Phe-D-Val-L-Val); cyclo-(D-Tyr-L-Trp-D-Val-L-Val); cyclo-(D-Phe-L-Trp-D-Val-L-Val); cyclo-(D-Phe-L-Phe-D-Val-L-Ile); cyclo-(D-Phe-L-Phe-D-Ile-L-Val); cyclo-(D-Tyr-L-Trp-D-Val-L-Ile); cyclo-(D-Tyr-L-Trp-D-Ile-L-Val); cyclo-(D-Tyr-L-Phe-D-Val-L-Ile); cyclo-(D-Tyr-L-Phe-D-Ile-L-Val)	Penicillium rubens Wisconsin 54-1255	complete	1	1	1	yes	active fungal entry whose genes carry MIBiG functions (beyond the card's compounds; for review)
+extension		BGC0000372	active	yes	hexadehydroastechrome; terezine-D; astechrome	Aspergillus fumigatus Af293	unknown	8	6	8	yes	active fungal entry whose genes carry MIBiG functions (beyond the card's compounds; for review)
+extension		BGC0000405	active	yes	δ-(L-α-aminoadipyl)-L-cysteine-D-valine; isopenicillin N; benzylpenicillin; phenoxymethylpenicillin	Penicillium chrysogenum	complete	3	3	16	yes	active fungal entry whose genes carry MIBiG functions (beyond the card's compounds; for review)
+extension		BGC0000676	active	yes	aphidicolin; aphidicolan-16β-ol; 3-deoxyaphidicolin; 17-deoxyaphidicolin	Phoma betae	complete	6	6	6	yes	active fungal entry whose genes carry MIBiG functions (beyond the card's compounds; for review)
+extension		BGC0000816	active	yes	malbrancheamide A	Malbranchea aurantiaca	complete	7	7	7	yes	active fungal entry whose genes carry MIBiG functions (beyond the card's compounds; for review)
+extension		BGC0000959	active	yes	aspyridone A; aspyridone B	Aspergillus nidulans FGSC A4	complete	2	2	9	yes	active fungal entry whose genes carry MIBiG functions (beyond the card's compounds; for review)
+extension		BGC0000968	active	yes	chaetoglobosin A; chaetoglobosin C	Penicillium expansum	complete	1	1	7	yes	active fungal entry whose genes carry MIBiG functions (beyond the card's compounds; for review)
+extension		BGC0001035	active	yes	pneumocandin B0; pneumocandin A0	Glarea lozoyensis ATCC 20868	complete	16	13	31	yes	active fungal entry whose genes carry MIBiG functions (beyond the card's compounds; for review)
+extension		BGC0001037	active	yes	pseurotin; azaspirene	Aspergillus fumigatus Af293	complete	5	2	5	yes	active fungal entry whose genes carry MIBiG functions (beyond the card's compounds; for review)
+extension		BGC0001049	active	yes	tenellin	Beauveria bassiana	complete	4	4	4	yes	active fungal entry whose genes carry MIBiG functions (beyond the card's compounds; for review)
+extension		BGC0001118	active	yes	endocrocin	Aspergillus fumigatus Af293	complete	4	4	9	yes	active fungal entry whose genes carry MIBiG functions (beyond the card's compounds; for review)
+extension		BGC0001136	active	yes	desmethylbassianin	Beauveria bassiana	complete	4	4	5	yes	active fungal entry whose genes carry MIBiG functions (beyond the card's compounds; for review)
+extension		BGC0001166	active	yes	HC-toxin	Alternaria jesenskae	partial	1	1	1	yes	active fungal entry whose genes carry MIBiG functions (beyond the card's compounds; for review)
+extension		BGC0001338	active	yes	citrinin	Monascus ruber	complete	16	5	16	yes	active fungal entry whose genes carry MIBiG functions (beyond the card's compounds; for review)
+extension		BGC0001339	active	yes	squalestatin S1	Phoma sp. MF5453	complete	16	3	22	yes	active fungal entry whose genes carry MIBiG functions (beyond the card's compounds; for review)
+extension		BGC0001340	active	yes	byssochlamic acid; agnestadride A; agnestadride B; Triketide maleidride monomer type A	Byssochlamys fulva	complete	20	14	20	yes	active fungal entry whose genes carry MIBiG functions (beyond the card's compounds; for review)
+extension		BGC0001445	active	yes	leporin B	Aspergillus flavus NRRL3357	complete	1	1	11	yes	active fungal entry whose genes carry MIBiG functions (beyond the card's compounds; for review)
+extension		BGC0001446	active	yes	asparasone A	Aspergillus flavus NRRL3357	complete	2	2	4	yes	active fungal entry whose genes carry MIBiG functions (beyond the card's compounds; for review)
+extension		BGC0001854	active	yes	tricholignan A	Trichoderma harzianum	complete	7	7	9	yes	active fungal entry whose genes carry MIBiG functions (beyond the card's compounds; for review)
+extension		BGC0001857	active	yes	burnettramic acid A	Aspergillus sp. CLMG-2019a	complete	9	5	9	yes	active fungal entry whose genes carry MIBiG functions (beyond the card's compounds; for review)
+extension		BGC0001865	active	yes	elsinochrome C	Parastagonospora nodorum SN15	complete	15	7	16	yes	active fungal entry whose genes carry MIBiG functions (beyond the card's compounds; for review)
+extension		BGC0002063	active	yes	cryptosporioptide B; cryptosporioptide A; cryptosporioptide C	Cryptosporiopsis sp. 8999	unknown	6	6	26	yes	active fungal entry whose genes carry MIBiG functions (beyond the card's compounds; for review)
+extension		BGC0002066	active	yes	harzianopyridone	Trichoderma harzianum	complete	10	6	10	yes	active fungal entry whose genes carry MIBiG functions (beyond the card's compounds; for review)
+extension		BGC0002067	active	yes	atpenin B	Penicillium oxalicum 114-2	complete	11	7	11	yes	active fungal entry whose genes carry MIBiG functions (beyond the card's compounds; for review)

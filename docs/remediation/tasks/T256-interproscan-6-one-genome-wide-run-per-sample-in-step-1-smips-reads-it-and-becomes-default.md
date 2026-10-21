@@ -1,6 +1,6 @@
 # T256 · InterProScan 6: one genome-wide run per sample in Step 1; SMIPS reads it and becomes default
 
-**Status:** todo
+**Status:** done (t256-interproscan-genome-wide-run-in-step-1, 3a11d92 before this status amend; `funsuite interproscan` / the `interproscan` tool of BGC Mining / Snakemake rule `interproscan` / first web card run InterProScan 6.0.3.0 once per sample with every installed member, GO terms and pathways, and record which members ran; SMIPS reads it (`--interproscan-run`) and both are default tools; measured for real on NC_007199.1 with all 21 members: exit 0, about 8.0 h wall at `--cpus 4`, 68 % in the deep-learning members, so 53-80 h per whole genome here, kept as decided with `--skip-deep-learning` and decision card T316; SMIPS anchors identical (anchor_genes.csv byte-identical, domain rows the same set, order differs within genes, cause explained); the product run, the Snakemake rules and the dead-engine gate run for real on a 37-protein slice; launcher rendered; unit 4214 passed, web 995 passed; unverified: the other host genomes (extrapolated, not run), Podman/Apptainer routes, a web job end to end)
 
 **Feature:** Step 1: one run per tool
 
@@ -15,6 +15,7 @@ This file is self-contained. Read only this file, `AGENTS.md`/`CLAUDE.md`, the s
 - **32 (D3)** InterProScan 6 runs **once** per genome, genome-wide, at the start of Step 1, with every member the release offers (FunFam, PANTHER and the licensed SignalP 6, DeepTMHMM and Phobius included); SMIPS reads it and Step 2 ingests it; a container engine and the licences become required.
 - **35 (D6)** antiSMASH runs all 13 analysis toggles of 8.0.4 with `--hmmdetection-strictness relaxed` (old profiles stay selectable); CASSIS runs once per anchor gene (antiSMASH `--cassis` for antiSMASH core genes, `cassis.pl` only for other anchors; standalone CASSIS opt-in); SMIPS runs once; one MEME Suite (4.11.2).
 - **Answer of 2026-10-19 (decision 39).** The genome-wide run uses every free member of the pinned release (6.0.3.0, T255) and adds SignalP 6 (`fast`), DeepTMHMM and Phobius only when T255 found their archives installed; the run records which members ran.
+- **Answer of 2026-10-19, later in the evening (decision 40).** The genome-wide run includes DeepTMHMM2 (default member of 6.0.3.0) and SignalP 6 `signalp_euk` in `fast` mode when T293 installed it (InterProScan's `--run-ml` or an explicit `--applications` list: verify which in the pinned release); it records which members ran.
 
 ## Protocol
 
@@ -58,7 +59,74 @@ Commit: `feat(mining): run InterProScan once per genome with the extended set an
 
 ## Outcome
 
-(empty until the card is run)
+**What was done** (branch `t256-interproscan-genome-wide-run-in-step-1`, off T255 `4ed3b07`).
+
+- **The run** (`src/funsuite_bgc_np/interproscan.py`, section "The genome-wide run of BGC Mining"): `run_interproscan` writes the
+  proteome (SMIPS's reader: one protein per locus tag, the `/translation` or `derive_cds_translation`, longest isoform; its sha256
+  recorded), runs `build_interproscan_command` with every installed member (`run_applications`: the 20 free ones plus SignalP-Euk
+  from the user's copy), `--goterms --pathways --formats json,tsv --outprefix interproscan --cpus N --max-workers N
+  --no-matches-api`, the licensed `licensed.conf` and a FunSuite Nextflow config (raw trace of every task; `--network none` for
+  Docker/Podman containers; `executor.memory` = the engine's memory, floored at the 8 GB a deep-learning task asks), into
+  `results/<sample>/interproscan/`, and writes `<sample>_interproscan_run.json` (release, data, image digests, engine, Nextflow,
+  proteome, parameters, the members run and every other one with why, scheduling, command, times, rows per analysis, task time
+  and peak memory per member label). Reuse on the same members, options and proteome; `--skip-deep-learning` leaves DeepTMHMM2,
+  TMbed and SignalP 6 out and records it. `prepare_interproscan` is the pre-flight (install, data, images, licensed config,
+  Nextflow and the container engine, named with its remedy). `InterProScanTool` registers it as the first BGC Mining tool
+  (`base.STEP_TOOL_ORDER`); `NON_MINING_RESULT_DIRS` gains `interproscan` (consolidation and BiG-SCAPE never read it).
+- **SMIPS reads it** (`cassis.py`): `run_smips(interproscan_run=True | <dir>)` checks the run (finished, its TSV and JSON there, SMIPS's
+  members asked for, the same proteome sha256), copies its members' rows for the genome's proteins (`copy_run_rows`) and runs
+  `smips.pl`; it starts no InterProScan. `smips_reads_interproscan_run` is the one rule: `smips` without `interproscan` and
+  without a TSV is refused by `funsuite bgc-mining` (usage error), `discover_bgcs`, the Snakemake parser and the web runner/API.
+  Standalone `funsuite smips` keeps its own five-member run and `--interproscan-tsv`.
+- **CLI** (`cli.py`): `funsuite interproscan` (`--applications`, `--skip-deep-learning`, `--precalc-lookup`, `--install-dir`,
+  `--cpus`, `--timeout-min`, `--log-dir`); `funsuite smips --interproscan-run`; `funsuite bgc-mining` `--interproscan-dir` (replaces
+  `--smips-interproscan`), `--interproscan-applications`, `--interproscan-skip-deep-learning`, `--interproscan-precalc-lookup`.
+  `TOOL_TIMEOUTS_MIN["interproscan"]` = 10080 (a week: 53-80 h measured-and-extrapolated per whole genome here).
+- **Snakemake**: rule `interproscan` (in `smips.yaml`), `smips_mining` takes the run as input and `interproscan_run` through
+  `get_smips_config`; `common.smk` refuses smips without interproscan or a TSV and the retired `smips.interproscan` /
+  `smips.precalc_lookup` keys; `interproscan` and `smips` in the default `tools.bgc_mining` and in the integration config; the
+  `onstart` gate verifies the run (`prepare_interproscan(**interproscan_options_from_config(config))`) and SMIPS on it;
+  `InterProScanAdapter` + `ToolAdapterFactory`; the SMIPS adapter passes `--interproscan-run`.
+- **Web**: the runner runs the tool first (pre-flight `check_tool_health("interproscan")`, SMIPS on the run `prepare_smips(
+  interproscan_run=True)`), its card is filled from the record (`interproscan_card_status`), `metadata.parameters.bgc_mining.
+  interproscan` records what ran; `job_manager` has the card first; `POST /api/pipeline/start` refuses SMIPS on the job's run
+  without the InterProScan tool; the availability endpoint reports `interproscan` and SMIPS-on-the-run; the launcher has an
+  InterProScan card (gated by the server pre-flight) selected by default with SMIPS, and blocks SMIPS on the run without it.
+- **Nextflow** stays in `funsuite-smips`: it already holds Nextflow 26.04.3 and Java 17, `smips` requires the `interproscan` setup
+  step so both are always installed, and a separate env would add one more environment build per host for the same packages.
+- Docs: `docs/bgc_mining.md` 2.1.2 (the run, measurements, extrapolation, verification, SMIPS comparison), the roster, CLI and
+  pre-flight rows; `docs/data_dictionary.md` §0d (the run's files and record) and §1.C (`bgc_mining.interproscan`, `smips`);
+  `config/README.md` (`interproscan`, `smips` sections, tools, threads, timeouts); `config/config.yaml`; README (tools, tree, setup,
+  pre-flight, CLI, launcher, the genome-wide run section); `CLAUDE.md`. Cards: T315 (flaky T266 test, todo) and T316 (decision:
+  the deep-learning members by default).
+
+**Measured** (NC_007199.1, 1,248 proteins; every installed member; `--cpus 4`; Docker Desktop VM 8.3 GB, amd64 emulation): exit 0,
+133 tasks; wall about 8.0 h after removing 1 h 43 min the run was frozen at the user's request; task time 488 min: TMbed 181,
+DeepTMHMM2 132, CATH 96 (FunFam 67, Gene3D 28), PANTHER 20, SignalP 6 18, the 15 others 40; peak 7.7 GB per deep-learning task
+(Docker 7.1 GiB, Nextflow 2.3 GB on the host); TSV 55 MB, JSON 384 MB. Extrapolated by residues: 53-80 h per whole genome of
+`data/genomes/` (17-26 h without the deep-learning members), 480 h for the nine. The default was kept (decision 32), with
+`--skip-deep-learning`; the question is T316 (recommendation: run the deep-learning members on the consolidated BGCs' proteins
+only, at the end of BGC Mining). The card asked for "the four host samples": one was run (the others would take days each here)
+and the rest extrapolated.
+
+**Base against branch (SMIPS)**: the run's 4,076 rows of SMIPS's five members equal those of SMIPS's own run (T255), columns 11, 14
+and 15 aside (date, GO terms, pathways); `smips.pl` writes a byte-identical `anchor_genes.csv` and an `anchor_gene_domains.csv`
+with the same rows in another order within some genes, because InterProScan orders a protein's matches by member differently
+when more members ran and `smips.pl` keeps its input order.
+
+**Verified live**: the product CLI on a 37-protein slice with all 21 members (2,801 s) and SMIPS on it (2 NRPS anchors, as before);
+the Snakemake rules `interproscan` (skip-deep-learning, 1,590 s) and `smips_mining` for real through a shim prefix (the adapters
+drop PYTHONPATH); the `onstart` gate and the CLI refusing a Docker daemon that does not answer; `funsuite setup --check-only
+--tools interproscan,smips` ready; the launcher in headless Chrome at 1280 and 390 px, light and dark (InterProScan first and
+ticked, SMIPS reading the job's run, the blocker when InterProScan is unticked, no sideways scroll at 390 px).
+
+**Not verified**: the other eight host genomes (extrapolated), a web job end to end (the runner is covered by unit tests and the
+launcher was rendered), Podman/Apptainer/Singularity (`podman.runOptions` is set but untested), the product run of NC_007199.1
+with `--skip-deep-learning` (the SMIPS comparison used the measurement's TSV through the same `copy_run_rows`).
+
+**Noticed, not done**: a web job's cancel waits for the running tool, which can now be days (card T305 covers the cancel); the
+run's JSON is about 4 GB for a whole genome; `bgc-mining --smips-interproscan` (removed) is accepted by argparse as an
+abbreviation of `--smips-interproscan-tsv`.
 
 ## Reporting
 

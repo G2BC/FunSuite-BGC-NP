@@ -1,6 +1,7 @@
 import React from 'react';
 import { Cpu, Layers } from 'lucide-react';
 import { ConsolidatedBGC } from '../../types/bgc';
+import { CHEMICAL_CLASSIFICATION, stepBadge } from '../../utils/steps';
 
 interface BgcMacEnsembleChartProps {
   bgcs: ConsolidatedBGC[];
@@ -95,7 +96,7 @@ export const BgcMacEnsembleChart: React.FC<BgcMacEnsembleChartProps> = ({ bgcs }
 
       <div className="pt-2 border-t border-slate-100 dark:border-slate-800 text-caption text-slate-500 dark:text-slate-400 flex items-center justify-between">
         <span>Attention Transformer Ensemble</span>
-        <span className="font-semibold text-cyan-700 dark:text-cyan-400">Step 3 Classifier</span>
+        <span className="font-semibold text-cyan-700 dark:text-cyan-400">{stepBadge(CHEMICAL_CLASSIFICATION)} Classifier</span>
       </div>
     </div>
   );

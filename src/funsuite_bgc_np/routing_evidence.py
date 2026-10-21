@@ -1,12 +1,12 @@
 """Step 2 routing evidence: the per-core facts the structure routing reads, parsed from files on disk (T227).
 
-Structure routing (``docs/step_02_structure_routing.md``) needs, for every core enzyme of a BGC, what the Step 1
+Structure routing (``docs/chemical_structure_routing.md``) needs, for every core enzyme of a BGC, what the Step 1
 tools already wrote and the repository parsers do not keep. This module only **parses those files**: it runs no
 tool, opens no network connection, downloads nothing and decides no route, class or gate.
 
 * the antiSMASH **region GenBank** of the BGC, chosen exactly as RAIChU chooses it
-  (:func:`~funsuite_bgc_np.step2_structure_predictor.antismash_region_lookup`) and shifted by its origin
-  (:func:`~funsuite_bgc_np.step2_structure_predictor.antismash_region_origin`, T150): per CDS the rule that
+  (:func:`~funsuite_bgc_np.chemical_structure.antismash_region_lookup`) and shifted by its origin
+  (:func:`~funsuite_bgc_np.chemical_structure.antismash_region_origin`, T150): per CDS the rule that
   nominated the protein (``gene_functions``: ``biosynthetic (rule-based-clusters) NRPS: Condensation``), the
   ``aSModule`` records, the NRPS/PKS ``aSDomain`` features with their subtypes and the ``region`` qualifier
   ``contig_edge``;
@@ -26,7 +26,7 @@ Absent and unreadable are different things. A file that is not there (a tool tha
 antiSMASH run that wrote no JSON) leaves its evidence empty and says so in the evidence (``region_file`` ``None``,
 a count ``None``); nothing is guessed and nothing is downloaded. A file that is there and cannot be read (cut,
 empty, not UTF-8, not the expected layout) is an :class:`EvidenceProblem`, which the Step 2 orchestrator records as
-a ``routing-evidence`` entry of ``step2_warnings`` (T115); the BGC is still written and that evidence stays
+a ``routing-evidence`` entry of ``chemical_structure_warnings`` (T115); the BGC is still written and that evidence stays
 absent. Coordinates are 1-based inclusive on the scaffold, and a strand nobody recorded is ``0``, never forward.
 """
 
@@ -56,7 +56,7 @@ from .consolidation.models import (
     upstream_method,
 )
 from .consolidation.ontology import standardize_scaffold_name
-from .step2_structure_predictor import (
+from .chemical_structure import (
     STRAND_NOT_RECORDED,
     antismash_json_files,
     antismash_region_lookup,

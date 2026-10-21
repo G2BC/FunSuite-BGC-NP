@@ -1,6 +1,6 @@
 # T266 · BGC Annotate: the web runner and the Step 2 stage of a job
 
-**Status:** todo
+**Status:** done (t266-bgc-annotate-the-web-runner-and-stage, this commit; verified: unit 4152 passed (base 4137), ruff 0, snakefmt and snakemake -n clean, web 990 passed / 18 skipped / 0 failed and build; two real web jobs on this host (a completed one on a 120 kb slice of NC_007199.1 with both stages running at once and the report merged; a cancel while both ran on the full chromosome), memory of the overlap measured, Progress page rendered from the live records at 1280/390/320 px light and dark against the base build; unverified: an annotator's own memory and run time (none is built), a live failure of either branch (unit tests with real process groups only))
 
 **Feature:** BGC Annotate (Step 2)
 
@@ -53,7 +53,79 @@ Commit: `feat(web): run the functional annotation step in web jobs and show its 
 
 ## Outcome
 
-(empty until the card is run)
+**What a web job does now (decision 30).** After BGC Mining the runner (`server/pipeline_runner.py`) marks BGC Annotate and
+Chemical Structure running together, starts `funsuite bgc-annotate <consolidated json> --output <sample>/bgc_annotate/bgc_annotate.json
+--cpus N --log-dir <run>/bgc_annotate` with the server's own interpreter (`bgc_annotate_python()`: the root environment, where the
+CLI and the rule `bgc_annotate` run it) in a thread of its own (`_AnnotateBranch`), and runs Chemical Structure → Chemical
+Classification → Bioactivity & Properties in the worker (`_run_chemical_steps`, the old inline code moved, unchanged but for the
+stop switch and the end-of-step checks). No `--annotators` (the defaults, decision 21), no `--timeout-min` (the command bounds
+itself by `timeouts.bgc_annotate`; the runner's `TimeLimit` is the same table value). Each of the two gets the job's whole
+`--cpus` (decision 39, T249 §7 Q4; the card's older "split them" is superseded). The job ends when both branches have ended and
+merges the reports once, after both (`enrich_consolidated_json(..., bgc_annotate_json_path=...)`; a report that breaks the
+contract fails the job as the other reports do).
+
+- **Failure.** The two branches share one `reporting.ProcessStop` (new, with `CommandStopped`; `run_command(..., stop=)`): a
+  failure in either terminates the other's subprocess group at once (tested with real process groups: the stand-in worker pid
+  is gone). An in-process step (Chemical Classification, Bioactivity & Properties) cannot be stopped midway: a BGC Annotate
+  failure during one of them fails the job when it ends, and Bioactivity & Properties does not start. The job fails with the
+  reason of the branch that failed first; the stopped branch's cards turn `failed` with the usual interrupted snippet, and both
+  stages stay in `running_stages` (where the job stopped).
+- **Cancel** keeps its rule: the steps that are running finish, no other starts, nothing is merged. A cancel that arrives during
+  the last step no longer lets the job end `completed` (the old code merged and completed after Bioactivity & Properties
+  whatever the cancel); it stays `cancelled`. Whether a cancel should now terminate the running subprocesses is decision card
+  T305.
+- **Pre-flight.** The annotators' tools (`required_tools_for_step("bgc_annotate")`, `[]` while none is built) are verified
+  before BGC Mining starts (log line "Pre-flight verification (Step 2/5): ..."), and again by the command when it starts. A
+  job whose default annotator's tool is missing fails there, naming the tool and `funsuite setup` (tested with a stand-in
+  default annotator that needs CHAMOIS).
+- **Record (T126 pattern).** `metadata.parameters.bgc_annotate` = `{annotators: default_annotator_names(), runs_beside:
+  "chemical_structure", cpus}`; data dictionary §1.C, `JobParameters` in `bgc.ts`, `dataIngestion.test.mjs` updated together.
+- **Stage and card.** `job_manager.ALL_PIPELINE_TOOLS` has one BGC Annotate card, `bgc_annotate` ("Annotation runner (FunSuite:
+  scope, per-protein cache, evidence tables)"), set running by the reporter (`_map_tool_id`) and completed with
+  `bgc_annotate_card(report)`: which annotators ran and on how many proteins, or "No annotator ran: none is built yet (cards
+  T267-T279 build them); the report says so (status no_annotator_run)", plus the scope; it is stage-timed. Every stage has a card
+  now, so the Progress page says "5 of 5 pipeline steps run in a web job" and no stage is "Not run in a web job" (the generic rule
+  stays in `progressCards.stageRuns`). Launcher, About page and the completion dialog say a job runs BGC Annotate beside Chemical
+  Structure and that no annotator is built yet. `app.py`: the start response's message names the five steps; the ZIP already
+  archives `bgc_annotate/` whole and `GET /api/results` merges the report (both now tested).
+
+**Live check (2026-10-19, branch code, `funsuite view` on port 8266, every `FUNSUITE_*_ENV` passed on the command line, the
+`funsuite-raichu` and `funsuite-bgc-mac-map` interpreters shimmed to the worktree's `src`; tools `antismash`, `--cpus 8`).**
+
+1. A 120 kb slice of NC_007199.1 (2,300,001-2,420,000, 37 CDS): completed in 3 min 23 s (BGC Mining 1m15s, BGC Annotate 1s,
+   Chemical Structure 1s: its one BGC is Class only, Chemical Classification 2m06s, Bioactivity & Properties 1s). The job record
+   held `running_stages: ["bgc-annotate", "chemical-structure"]` for 0.5 s; the report (`no_annotator_run`, scope 1 BGC, 32 genes,
+   32 distinct proteins) was merged ("Merged the BGC Annotate report (bgc_annotate.json, status no_annotator_run, 0 gene and 0
+   BGC summaries) into the dataset."), every `annotation` of the dataset stays `null`, `metadata.parameters.bgc_annotate` is
+   `{annotators: [], runs_beside: chemical_structure, cpus: 8}`, `GET /api/results` serves it and the ZIP carries
+   `bgc_annotate/bgc_annotate.json` and the step's logs.
+2. The full NC_007199.1 chromosome (3.78 Mb, 1,248 CDS), cancelled 0.14 s after both stages appeared: BGC Annotate ended 0.4 s
+   later (6 BGCs, 142 genes, 142 distinct proteins), Chemical Structure ran to its end 2 min 4 s later (1 Assembled, 2 Partial,
+   3 Class only; RAIChU and BGC-MAP on the Assembled one), no later step started, the job stayed `cancelled` with both stages
+   stopped, and the log ends "Pipeline aborted after Step 3/5 — Chemical Structure.".
+
+**Memory of the overlap (spec §7 Q4, process trees sampled every 0.1 s with `ps`).** BGC Annotate's process tree peaked at 90
+MiB (slice) and 107 MiB (chromosome) and lived under a second, so both subprocess trees were alive together in one sample per
+job: whole job tree 223 MiB and 385 MiB then. Chemical Structure alone peaked at 11.0 GiB on the chromosome (BGC-MAP's ESM-2),
+the job tree at 11.2 GiB; summed, the two branches stay near 11.4 GiB even if they overlapped entirely, well under this 32 GB
+host. The overlap will grow with the annotators: each annotator card should measure its own peak and add it to Chemical
+Structure's (DeepLoc 2.1's ESM-1b and eggNOG-mapper are the ones to watch).
+
+**Render (headless Chrome 155, base build `d8e0250` on port 8267 against the branch).** The Progress page for the live records
+(both running, the cancel's both-running moment, completed, cancelled) and a failed-in-BGC-Annotate record built by the real
+`JobManager`, the launcher and the About page, at 1280 px and at 390 and 320 px in desktop and mobile emulation, light and dark:
+140 states (80 branch, 60 base), 0 sideways scroll, smallest text 12.33 px, 0 console errors; the completion dialog in 10 more
+states, 0 sideways scroll. The base build shows BGC Annotate as "Not run in a web job" and "4 of 5"; the branch shows its card
+running beside Chemical Structure and "5 of 5". The live Progress page itself polls every 1.5 s and missed the 0.5 s overlap of
+job 1 (a watcher found 0 frames with both running); the overlap is shown from the record captured live.
+
+**Not verified.** An annotator's memory and time (none is built); a live failure of either branch (unit tests with real process
+groups cover it: both directions, and a BGC Annotate failure during Chemical Classification). The stage time of a step a cancel
+caught stops at the cancel (existing rule), though its process ran on.
+
+**New cards.** T304 (the completion dialog's fixed sentence claims structures and molecular weights a job may not have
+produced), T305 (decision: should a cancel stop the running subprocesses now that `ProcessStop` exists; recommendation A). The
+renumbering train T250-T254 + T265 + T266 is complete with this card.
 
 ## Reporting
 

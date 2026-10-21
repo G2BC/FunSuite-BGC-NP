@@ -4,6 +4,7 @@
  */
 
 import { ConsolidatedSampleReport } from '../types/bgc';
+import { PREDATES_FIVE_STEPS, predatesFiveSteps, readStages, type StageInfo, type StepId } from '../utils/steps';
 
 export interface StagedUploadResult {
   success: boolean;
@@ -15,10 +16,11 @@ export interface StagedUploadResult {
   files: string[];
 }
 
-/** SMIPS input: InterProScan installed on the server, or a TSV uploaded for the staged genome. */
-export type SmipsInput = 'interproscan' | 'uploaded_tsv';
-/** CASSIS anchor genes: those SMIPS lists in the same run, or IDs typed by the user. */
-export type CassisAnchorSource = 'smips' | 'ids';
+/**
+ * CASSIS anchor genes: IDs typed by the user. SMIPS lists no anchor in BGC Mining since decision 41 (T316): it runs in
+ * BGC Annotate on the proteins of the consolidated BGCs.
+ */
+export type CassisAnchorSource = 'ids';
 
 export interface PipelineStartOptions {
   sample_name: string;
@@ -30,21 +32,20 @@ export interface PipelineStartOptions {
   skip_mibig_blast?: boolean;
   // The launcher names inputs by kind only: the server resolves every location itself and
   // refuses a request that names a tool installation or a path (T70).
-  smips_input?: SmipsInput;
   cassis_anchor_source?: CassisAnchorSource;
   cassis_anchors?: string[];
   // icsBGC's anchor scan alone (T71): true skips cassis.pl and leaves every locus with
   // boundary_method = not_computed. Off unless the user ticks it; never a MEME location.
   icsbgc_skip_cassis?: boolean;
-  // Deep-PK (T95, decision 15): true sends the unique predicted SMILES of Step 4 to the Deep-PK
+  // Deep-PK (T95, decision 15): true sends the unique predicted SMILES of Bioactivity & Properties to the Deep-PK
   // server (University of Queensland). Off unless the user ticks the box; a JSON boolean only,
   // and never an endpoint or a cache path.
   deeppk?: boolean;
-  // CHAMOIS (T101, decision 15): true runs the upstream chamois predict in Step 3, locally (nothing is
+  // CHAMOIS (T101, decision 15): true runs the upstream chamois predict in Chemical Classification, locally (nothing is
   // sent anywhere), to predict ChemOnt classes from each region's genes. Off unless the user ticks the
   // box; a JSON boolean only, and never a binary, environment or path.
   chamois?: boolean;
-  // PARAS (T243): true adds upstream PARAS's standard model as a fourth A-domain predictor of Step 2, run locally
+  // PARAS (T243): true adds upstream PARAS's standard model as a fourth A-domain predictor of Chemical Structure, run locally
   // (nothing is sent anywhere). Off unless the user ticks the box; a JSON boolean only, never a model, environment or path.
   paras?: boolean;
 }
@@ -52,12 +53,11 @@ export interface PipelineStartOptions {
 /** What the server can run for the tools whose inputs or modes the launcher collects (T70, T71). */
 export interface LauncherToolAvailability {
   cassis: { ready: boolean; errors: string[] };
-  smips: {
-    interproscan_ready: boolean;
-    interproscan_errors: string[];
-    tsv_ready: boolean;
-    tsv_errors: string[];
-  };
+  /**
+   * BGC Annotate's InterProScan and SMIPS (decision 41, T316), which every job runs on the proteins of the consolidated BGCs:
+   * the install with every member, its images in a container engine that answers, Nextflow, and smips.pl.
+   */
+  bgc_annotate: { ready: boolean; errors: string[] };
   /** icsBGC's two modes: every anchor delimited by cassis.pl, or the PF05141 anchor scan alone. */
   icsbgc: {
     delimit_ready: boolean;
@@ -73,14 +73,6 @@ export interface LauncherToolAvailability {
   paras: { ready: boolean; errors: string[] };
 }
 
-export interface InterproscanTsvUploadResult {
-  success: boolean;
-  sample_name: string;
-  filename: string;
-  rows: number;
-  proteins: number;
-}
-
 export interface PipelineStartResult {
   success: boolean;
   job_id: string;
@@ -92,12 +84,12 @@ export interface PipelineStartResult {
 export interface ToolTelemetry {
   id: string;
   name: string;
-  step: number;
-  stageName: string;
+  /** The stage the card belongs to: a step id (T253). Its badge and title are the catalogue's (`utils/steps.ts`). */
+  stage: StepId;
   status: 'pending' | 'running' | 'completed' | 'bypassed' | 'failed';
   /**
-   * The card's own run time. Empty for the cards of a stage that runs as one process (Steps 2-4):
-   * the stage's time is in `JobState.step_durations`, never repeated on each card (T122).
+   * The card's own run time. Empty for the cards of a stage that runs as one process (every stage but BGC Mining):
+   * the stage's time is in `JobState.stage_durations`, never repeated on each card (T122).
    */
   duration?: string;
   /** The real file or folder the card produced, as the runner wrote it (absolute); empty until then. */
@@ -107,22 +99,16 @@ export interface ToolTelemetry {
   optIn?: boolean;
 }
 
-/** One stage of a job, from `GET /api/pipeline/tools`. */
-export interface PipelineStepInfo {
-  step: number;
-  title: string;
-  badge: string;
-  /** What the stage runs without a card of its own. */
-  alsoRuns: string[];
-}
-
 /**
- * The cards and stages every job has (`GET /api/pipeline/tools`, T122): what the progress page shows
- * before a job exists. The same list a job is built from, so the page keeps none of its own.
+ * The cards and stages every job has (`GET /api/pipeline/tools`, T122, T253): what the progress page shows
+ * before a job exists. The same list a job is built from, so the page keeps none of its own; the stages are
+ * the five steps, read through `readStages()` (`utils/steps.ts`).
  */
 export interface PipelineCatalogue {
-  tools: Pick<ToolTelemetry, 'id' | 'name' | 'step' | 'stageName' | 'optIn'>[];
-  steps: PipelineStepInfo[];
+  /** `5` (`utils/steps.ts` `PIPELINE_LAYOUT`); a server that predates the five-step layout sends none. */
+  pipeline_layout?: number;
+  tools: Pick<ToolTelemetry, 'id' | 'name' | 'stage' | 'optIn'>[];
+  stages: StageInfo[];
 }
 
 export interface JobState {
@@ -131,7 +117,16 @@ export interface JobState {
   input_path: string;
   output_dir: string;
   status: 'pending' | 'running' | 'completed' | 'failed' | 'cancelled';
-  current_step: number;
+  /**
+   * `5` for a job of the five-step layout (decision 39). A server that predates the renumbering sends no such key: the
+   * page reads it through `predatesFiveSteps()` before anything else and shows `PREDATES_FIVE_STEPS` instead of its stages.
+   */
+  pipeline_layout: number;
+  /**
+   * The stages running now (step ids, in the order they started): two at once while BGC Annotate and Chemical Structure
+   * run side by side. A failed or cancelled job keeps the stages it stopped in; a completed one has none.
+   */
+  running_stages: StepId[];
   progress_percent: number;
   created_at: string;
   duration: string;
@@ -141,12 +136,15 @@ export interface JobState {
   /**
    * Problems a job survived (T116): it finished and its results are in the dataset, but something
    * they should hold is missing or was not saved (a RAIChU diagram that exists and cannot be read,
-   * the run logs that could not be written). A job whose Step 2-4 results did not reach the dataset
+   * the run logs that could not be written). A job whose step results did not reach the dataset
    * is `failed` with its `error_message`, not `completed` with a warning.
    */
   warnings: string[];
-  /** How long each finished stage took, keyed by its number ("1".."4"); a stage still running is absent. */
-  step_durations: Record<string, string>;
+  /**
+   * How long each stage that ended took, keyed by its step id: a stage that finished, or the one the job stopped in (it
+   * stays in `running_stages`). A stage still running is absent.
+   */
+  stage_durations: Partial<Record<StepId, string>>;
   tools: ToolTelemetry[];
   total_logs: number;
 }
@@ -163,7 +161,7 @@ export interface PipelineLogsResult {
   total_logs: number;
   status: string;
   progress_percent?: number;
-  current_step?: number;
+  running_stages?: StepId[];
 }
 
 export interface SampleItem {
@@ -269,7 +267,7 @@ export async function fetchServerInfo(): Promise<ServerInfo | null> {
 }
 
 /**
- * Upload a genome file or archive with strict Step 1 validation
+ * Upload a genome file or archive with strict BGC Mining validation
  */
 export async function uploadGenomeFile(file: File): Promise<StagedUploadResult> {
   const formData = new FormData();
@@ -289,39 +287,20 @@ export async function uploadGenomeFile(file: File): Promise<StagedUploadResult> 
 }
 
 /**
- * Readiness of CASSIS and SMIPS on the server, from the checks a job's pre-flight runs
+ * Readiness of the tools the launcher offers or every job needs (CASSIS, icsBGC, BGC Annotate's InterProScan and SMIPS,
+ * Deep-PK, CHAMOIS, PARAS) on the server, from the checks a job's pre-flight runs
  */
 export async function fetchLauncherToolAvailability(): Promise<LauncherToolAvailability> {
   const res = await fetch(`${BASE_URL}/api/tools/availability`);
   if (!res.ok) {
-    throw new Error(`Failed to check the server's CASSIS/SMIPS installation (HTTP ${res.status})`);
+    throw new Error(`Failed to check the server's tool installation (HTTP ${res.status})`);
   }
   const data = await res.json();
   return data.tools as LauncherToolAvailability;
 }
 
 /**
- * Upload an InterProScan TSV for a staged genome (SMIPS then skips InterProScan)
- */
-export async function uploadInterproscanTsv(
-  stagedSample: string,
-  file: File
-): Promise<InterproscanTsvUploadResult> {
-  const formData = new FormData();
-  formData.append('file', file, file.name);
-  const res = await fetch(
-    `${BASE_URL}/api/upload/interproscan-tsv?sample=${encodeURIComponent(stagedSample)}`,
-    { method: 'POST', body: formData }
-  );
-  const data = await res.json();
-  if (!res.ok) {
-    throw new Error(data.error || `InterProScan TSV upload failed with status ${res.status}`);
-  }
-  return data as InterproscanTsvUploadResult;
-}
-
-/**
- * Launch full 4-step pipeline execution
+ * Launch a web job: every pipeline step the server runs
  */
 export async function startPipeline(options: PipelineStartOptions): Promise<PipelineStartResult> {
   const res = await fetch(`${BASE_URL}/api/pipeline/start`, {
@@ -347,10 +326,12 @@ export async function getPipelineCatalogue(): Promise<PipelineCatalogue> {
     throw new Error(`Failed to fetch the pipeline's tool list: HTTP ${res.status}`);
   }
   const data = await res.json();
-  if (!Array.isArray(data?.tools) || !Array.isArray(data?.steps)) {
-    throw new Error("The server's tool list is not in the expected shape (tools and steps).");
+  // A server that predates the five-step layout sends numbered `steps` and no layout: the one message (decision 39).
+  if (data && typeof data === 'object' && predatesFiveSteps(data)) throw new Error(PREDATES_FIVE_STEPS);
+  if (!Array.isArray(data?.tools)) {
+    throw new Error("The server's tool list is not in the expected shape (tools and stages).");
   }
-  return data as PipelineCatalogue;
+  return { pipeline_layout: data.pipeline_layout, tools: data.tools, stages: readStages(data.stages) };
 }
 
 /**

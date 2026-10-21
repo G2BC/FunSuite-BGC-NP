@@ -1,6 +1,6 @@
 # T275 · Annotation: localization and topology from the InterProScan run plus peroxisomal-signal rules
 
-**Status:** todo
+**Status:** done (t275-annotation-localization-and-topology, <this commit>; the default annotator `localization` built and wired on the CLI, Snakemake and web paths; verified by 36 new tests (14 of 14 mutants caught), the full unit suite (4,444 passed), ruff, snakefmt, `snakemake -n`, the web gates, and live `funsuite bgc-annotate` runs on Af293 chromosome 6 (177 BGC genes) with the user's DeepLoc 2.1, without it, and on a real `--skip-deep-learning` run; not verified: a live Snakemake job and a live web job of the step, Phobius on real output (not installed), and a source for the PTS1 Met / PTS2 Phe extensions, card T330)
 
 **Feature:** BGC Annotate (Step 2)
 
@@ -16,6 +16,7 @@ This file is self-contained. Read only this file, `AGENTS.md`/`CLAUDE.md`, the s
 - **32 (D3)** InterProScan 6 runs **once** per genome, genome-wide, at the start of Step 1, with every member the release offers (FunFam, PANTHER and the licensed SignalP 6, DeepTMHMM and Phobius included); SMIPS reads it and Step 2 ingests it; a container engine and the licences become required.
 - **34 (D5)** no functional annotation is read from input files any more; every annotation is computed by the pipeline. Input files give identity and gene models only.
 - **38** levels E1–E5; approved role list; scope = consolidated-BGC genes, no flanks; default tool list approved; `gene`/`product` kept as identity labels.
+- **Answer of 2026-10-19, later in the evening (decision 40).** Localization evidence comes from the genome-wide InterProScan run (SignalP 6 when installed, DeepTMHMM2 by default) and from **DeepLoc 2.1** (Fast model), which T293 installs from the user's licensed copy with a standalone `funsuite deeploc2` command: this card runs it on the BGC genes in Step 2 when it is installed (wired in the CLI, Snakemake and the web runner), reports "not installed" otherwise, and records its 10 localization and 4 membrane-type probabilities as `subcellular_location` / membrane-type hints (never a role, spec §5). Step 2 below ("TMbed or DTU standalones are later cards") no longer applies to DeepLoc 2.1.
 
 ## Protocol
 
@@ -54,7 +55,64 @@ Commit: `feat(annotation): add localization and topology from InterProScan and p
 
 ## Outcome
 
-(empty until the card is run)
+**Built** (`src/funsuite_bgc_np/bgc_annotate/localization.py`, spec `docs/bgc_annotate.md` §14): the default annotator
+`localization`, which reads `interproscan` like T268 (`reads_bgc_mining_tools`, parse-time check, rule input, web
+`--annotators` only with InterProScan) and has three sources:
+
+- the genome-wide InterProScan run's SignalP 6 (when the user's licensed copy is installed), DeepTMHMM2 and Phobius (when
+  installed) matches, streamed with `RunJsonStream`, never re-run: one `signal_peptide` or `tm_topology` row per location,
+  `feature_id` `<tool>:<accession>`, the member's own `tool`, release and `method` (`upstream:deeptmhmm2@0.1.0`), E3,
+  SignalP's probability as `score`; the accession tables come from InterProScan 6.0.3.0's own parsers
+  (`modules/{signalp,deeptmhmm2,phobius}/main.nf`, read in the installed release); DeepTMHMM2's `TRANSIT_PEPTIDE` is a
+  `tm_topology` row (its README names no organelle);
+- the PTS1 / PTS2 rules (`funsuite-heuristic:pts1` / `pts2`, E4), with `classical_consensus` per row;
+- DeepLoc 2.1 (Fast) when installed, through T293's `DeepLoc2Driver` (one process per runner chunk of 500 proteins, the
+  step's time limit, upstream's table kept in `raw/localization/<chunk>/`): one `subcellular_location` row per localization
+  (`DeepLoc:<label>`) and per membrane type (`DeepLoc:membrane_type:<label>`) upstream called, with its probability, E4;
+  every probability and the sorting signals in the qualifiers; a `Plastid` call E5 and marked not applicable on fungi,
+  chloroplast and thylakoid transit-peptide signals listed as such. Not installed: "not installed (licensed, optional)" in
+  the pre-flight (CLI and web log) and the tool run, no row.
+
+**Decisions taken here, by the spec.** (1) TMbed, a member of the run that spec §4.1 does not name, gives no row (counted
+in both annotators' summaries); card T329 asks the user. (2) The runner gained one tool run per tool for an annotator that
+runs several (`AnnotatorDescription.tool_runs`, as data dictionary §8.F and T263's test anticipated; `not_requested` with
+the reason for a member the run left out or a licensed tool not installed) and `Annotator.finish` (the summary made once
+every row, cached or new, is known); an annotator's licensed tool is `optional_licensed_tools` (verified by the pre-flight
+only when installed). (3) The rows of an InterProScan member name the member as `tool` (not InterProScan) so that each
+tool run counts its own proteins; their qualifiers say `source: interproscan6`. (4) DeepLoc's hint level E4, its signals
+in the qualifiers (they carry no probability), and its membrane types as `subcellular_location` rows: no new feature type,
+so no contract change (the four types exist since T263). (5) `bgc_annotate.mem_mb` 8000 → 12000 (DeepLoc's driver peaked
+at 6.3-10.6 GB here).
+
+**The PTS citations, read** (spec §9 updated): Gould et al. 1989 (scanned PDF of PMC2115556, read) state the PTS1
+consensus Ser/Ala/Cys, Lys/His/Arg, **Leu**; Met was not tested, and T275 found no source for it. Swinkels et al. 1991's
+full text was not reachable (abstract only, no consensus); Kunze et al. 2011 (PMC3247985) give the canonical PTS2
+`(R/K)(L/V/I)X5(Q/H)(L/A)` (citing Glover et al. 1994) and Petriv et al. 2004's wider consensus ending `(L/A/F)`; the exact
+`[RK]-[LVI]-x5-[HQ][LAF]` is Kechasov et al. 2020's screen motif. The card's patterns are kept; card T330 asks whether to
+keep, cite or restrict the extensions.
+
+**Fixture.** `tests/fixtures/annotation/localization/`: T269's real genome-wide run trimmed to seven BGC genes and to
+DeepTMHMM2's and TMbed's matches (`trim_localization_run.py`, byte-reproducible). SignalP 6's predictions are not
+committed (decision 40, as T268), nor any DeepLoc output: DeepLoc 2.1's licence (`deeploc-2.1_license.txt`, read) forbids
+redistribution and publishing benchmark results and says nothing explicit about predictions, so the tests' SignalP,
+Phobius and DeepLoc answers are synthetic and say so.
+
+**Measured** (spec §14.7; T269's tree of Af293 chromosome 6, 177 BGC genes, four annotators, 8 CPUs): 1,000 localization
+rows on all 177 genes (538 `tm_topology`, 416 `subcellular_location`, 43 `signal_peptide`, 3 `peroxisomal_signal`;
+SignalP 21 proteins, DeepTMHMM2 66, DeepLoc 177, rules 3; TMbed's 243 locations on 56 proteins counted, no row); 332 s,
+325 s of it DeepLoc's one driver process (177 proteins), maximum resident set 6.3 GB (runner 0.8 GB); DeepLoc's answers
+equal `funsuite deeploc2`'s on the same proteins; a re-run read the cache and wrote the same bytes in 5.3 s; the other
+three annotators' tables are byte-identical to T269's. On T256's real 37-protein gliotoxin runs: 72 s each, DeepLoc peak
+9.8 / 10.6 GB; the `--skip-deep-learning` run gives no SignalP or DeepTMHMM2 row (both `not_requested` with the record's
+reason) and DeepLoc rows byte-identical to the full run's; with DeepLoc not installed the rows are the full run's minus
+DeepLoc's. No Plastid call occurred on these genes (AFUA_6G12670, where T293 saw one, is no BGC gene).
+
+**Not verified.** A live Snakemake job of the `bgc_annotate` rule (`snakemake -n` only) and a live web job (unit tests of
+the pre-flight log and the card line); Phobius on real output (not installed on this host, card T306): its table is
+InterProScan's parser's, tested on synthetic matches; the decision that DeepLoc reruns whenever the InterProScan JSON
+changes (one cache key per annotator).
+
+**New cards.** T329 (decision: TMbed rows or TMbed out of the default set) and T330 (decision: the PTS extensions).
 
 ## Reporting
 

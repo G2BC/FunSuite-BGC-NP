@@ -26,7 +26,7 @@ import {
   chamoisState,
   chamoisStateCounts,
 } from '../utils/chamois.ts';
-import { step2Problems, STEP2_STAGE_LABELS } from '../utils/step2Problems.ts';
+import { chemicalStructureProblems, CHEMICAL_STRUCTURE_STAGE_LABELS } from '../utils/chemicalStructureProblems.ts';
 import { bypassNote, isBypassed, iterativePksEvidence, DOCUMENTED_BYPASS_REASONS, NO_STRUCTURE_PREDICTED, normalizeGateClass } from '../utils/bypassReason.ts';
 import {
   BGC_MAP_BYPASSED,
@@ -43,15 +43,24 @@ import {
   noEngineWords,
   structureSubtitle,
   synthesisEngineCell,
-} from '../utils/step2Record.ts';
+} from '../utils/chemicalStructureRecord.ts';
 import {
   artifactLabel,
+  cardContext,
   cardDetail,
   cardStatusLabel,
+  finishedStages,
+  followedStage,
   sampleResultsDir,
   shortToolName,
-  stepSummary,
+  sideBySideNote,
+  STAGE_NOT_RUN,
+  STAGE_NOT_RUN_SUMMARY,
+  stageRuns,
+  stageState,
+  stageSummary,
 } from '../utils/progressCards.ts';
+import { STEPS as WEB_STEPS, stageColumns } from '../utils/steps.ts';
 import {
   bgcPartialStructure,
   countPartialStructures,
@@ -504,7 +513,7 @@ describe('Frontend Guidelines & WCAG 2.2 AA Compliance Suite', () => {
     );
   });
 
-  it('should render Step 4 not_computed values as empty states, never as numeric fallbacks (T67)', () => {
+  it('should render the Bioactivity & Properties step not_computed values as empty states, never as numeric fallbacks (T67)', () => {
     // The five bioactivity scores are null since T11 (`metadata.provenance.bioactivity_scores`:
     // not_computed) and QED / Lipinski are null whenever ADMET-AI did not profile the SMILES (T40).
     // A numeric fallback on one of them drew a zero radar, a 0.00 QED ring or "0 Violations" from a
@@ -527,10 +536,10 @@ describe('Frontend Guidelines & WCAG 2.2 AA Compliance Suite', () => {
     assert.strictEqual(
       violations.length,
       0,
-      `Found ${violations.length} numeric fallbacks on nullable Step 4 values:\n` + JSON.stringify(violations, null, 2)
+      `Found ${violations.length} numeric fallbacks on nullable Bioactivity & Properties values:\n` + JSON.stringify(violations, null, 2)
     );
 
-    // Every Step 4 consumer shows the shared empty state where a value is not computed.
+    // Every Bioactivity & Properties consumer shows the shared empty state where a value is not computed.
     for (const consumer of [
       'components/bioactivity/BioactivityRadar.tsx',
       'components/bioactivity/LipinskiAuditCard.tsx',
@@ -544,7 +553,7 @@ describe('Frontend Guidelines & WCAG 2.2 AA Compliance Suite', () => {
       assert.match(
         fs.readFileSync(path.join(webSrcDir, consumer), 'utf-8'),
         /<BioactivityNotComputed\b/,
-        `${consumer} must render <BioactivityNotComputed> for a not_computed Step 4 value`
+        `${consumer} must render <BioactivityNotComputed> for a not_computed Bioactivity & Properties value`
       );
     }
   });
@@ -610,7 +619,7 @@ describe('removed Pfam-window classifier', () => {
   });
 });
 
-describe('SMIPS and CASSIS in the launcher (T70)', () => {
+describe('CASSIS in the launcher (T70); SMIPS and InterProScan left BGC Mining (T316, decision 41)', () => {
   const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
   const toolBlock = (source, id) => {
     const start = source.indexOf(`id: '${id}'`);
@@ -618,12 +627,13 @@ describe('SMIPS and CASSIS in the launcher (T70)', () => {
     return source.slice(start, source.indexOf('}', start));
   };
 
-  it('offers SMIPS and CASSIS as two cards, gated by the server check, never hard-disabled', () => {
+  it('offers CASSIS as a card gated by the server check, never hard-disabled, and no SMIPS or InterProScan card', () => {
     const home = read('pages/HomePage.tsx');
-    for (const id of ['smips', 'cassis']) {
-      const block = toolBlock(home, id);
-      assert.match(block, /gated:\s*true/, `${id} must be gated by the server pre-flight`);
-      assert.doesNotMatch(block, /disabled:\s*true/, `${id} must be selectable when the server is ready`);
+    const block = toolBlock(home, 'cassis');
+    assert.match(block, /gated:\s*true/, 'cassis must be gated by the server pre-flight');
+    assert.doesNotMatch(block, /disabled:\s*true/, 'cassis must be selectable when the server is ready');
+    for (const id of ['smips', 'interproscan']) {
+      assert.ok(!home.includes(`id: '${id}'`), `${id} is no BGC Mining engine any more (decision 41)`);
     }
     assert.match(home, /fetchLauncherToolAvailability\(/, 'the cards must read /api/tools/availability');
     // The About page keeps one reference entry for the paper both tools come from.
@@ -635,49 +645,59 @@ describe('SMIPS and CASSIS in the launcher (T70)', () => {
     }
   });
 
-  it('never sends a tool location or a server path to the pipeline start', () => {
-    const forbidden = /\b(smips_interproscan|interproscan_tsv|interproscan_dir|anchors_file|meme_bin_dir|icsbgc_meme_bin_dir|meme_dir)\b/;
+  it('never sends a tool location or a server path to the pipeline start, nor a SMIPS input', () => {
+    const forbidden = /\b(smips_interproscan|interproscan_tsv|interproscan_dir|anchors_file|meme_bin_dir|icsbgc_meme_bin_dir|meme_dir|smips_input)\b/;
     for (const rel of ['pages/HomePage.tsx', 'services/api.ts']) {
       assert.doesNotMatch(read(rel), forbidden, `${rel} must name inputs by kind only`);
     }
     const api = read('services/api.ts');
-    assert.match(api, /smips_input\?: SmipsInput/);
     assert.match(api, /cassis_anchor_source\?: CassisAnchorSource/);
-    assert.match(api, /\/api\/upload\/interproscan-tsv\?sample=/);
+    assert.match(api, /export type CassisAnchorSource = 'ids';/);
+    assert.doesNotMatch(api, /\/api\/upload\/interproscan-tsv/, 'SMIPS reads no uploaded TSV in a web job any more');
   });
 
-  it('blocks the launch until SMIPS and CASSIS have their inputs', () => {
+  it('blocks the launch until CASSIS has its anchor gene IDs, and sends them as IDs', () => {
     const home = read('pages/HomePage.tsx');
     assert.match(home, /disabled=\{isLaunching \|\| anchorToolsBlocker !== null\}/);
     assert.match(home, /if \(!stagedInfo \|\| anchorToolsBlocker\) return;/);
-    assert.match(home, /cassisAnchorSource === 'smips' && !isSelected\('smips'\)/);
-    assert.match(home, /smipsInput === 'uploaded_tsv' && !tsvUpload/);
+    assert.match(home, /if \(isSelected\('cassis'\) && cassisAnchorIds\.length === 0\) \{/);
+    assert.match(home, /options\.cassis_anchor_source = 'ids';\n\s*options\.cassis_anchors = cassisAnchorIds;/);
+    assert.doesNotMatch(home, /cassisAnchorSource|smipsInput|tsvUpload/);
   });
 
-  it('tracks SMIPS and CASSIS as separate tools in the progress telemetry', () => {
-    // The progress page keeps no list of its own (T122): its cards are the server's, so the two
-    // tools are two entries of the server's list.
+  it('tracks CASSIS in the progress telemetry, and no SMIPS or InterProScan mining card', () => {
+    // The progress page keeps no list of its own (T122): its cards are the server's.
     const jobManager = fs.readFileSync(path.resolve(webDir, '..', 'src/funsuite_bgc_np/server/job_manager.py'), 'utf-8');
-    for (const id of ['smips', 'cassis']) {
-      assert.ok(jobManager.split('\n').some((l) => l.includes(`"id": "${id}"`)), `job_manager.py must list ${id}`);
+    assert.ok(jobManager.split('\n').some((l) => l.includes('"id": "cassis"')), 'job_manager.py must list cassis');
+    for (const id of ['smips', 'interproscan']) {
+      assert.ok(!jobManager.split('\n').some((l) => l.includes(`"id": "${id}"`)), `job_manager.py must not list ${id} (decision 41)`);
     }
     assert.doesNotMatch(read('pages/ProgressPage.tsx'), /id: 'smips'|id: 'cassis'/);
   });
 });
 
-describe('Step 3/4 artifacts carry the output-contract file names (T84, T122)', () => {
+// The results tree's names live in `step_reports.py` (T252): the runner's constants point at them.
+function stepReportsSource() {
+  return fs.readFileSync(path.join(webDir, '..', 'src/funsuite_bgc_np/step_reports.py'), 'utf-8');
+}
+
+describe('The Chemical Classification and Bioactivity & Properties artifacts carry the output-contract file names (T84, T122)', () => {
   const repoRoot = path.resolve(webDir, '..');
   const runner = fs.readFileSync(path.join(repoRoot, 'src/funsuite_bgc_np/server/pipeline_runner.py'), 'utf-8');
 
-  it('hands the cards the files funsuite classify, funsuite bioactivity and Snakemake write', () => {
+  it('hands the cards the files funsuite chemical-classification, funsuite bioactivity-properties and Snakemake write', () => {
     // The page names no file (T122): the runner gives each finished card the path it really wrote.
-    assert.match(runner, /STEP3_CLASSIFICATION_JSON = Path\("classification"\) \/ "step3_classification\.json"/);
-    assert.match(runner, /STEP4_BIOACTIVITY_JSON = Path\("bioactivity"\) \/ "step4_bioactivity\.json"/);
-    assert.match(runner, /f"\{mac_count\} BGC-MAC attention scored", str\(step3_out\)/);
-    assert.match(runner, /_report_npclassifier_status\(job_manager, job_id, report3\.metadata, step3_out\)/);
-    assert.match(runner, /_report_classyfire_status\(job_manager, job_id, report3\.metadata, step3_out\)/);
-    assert.match(runner, /_report_admet_ai_status\(job_manager, job_id, report4\.metadata, step4_out\)/);
-    assert.match(runner, /\n\s+str\(step4_out\),\n\s+\)\n\s+_report_admet_ai_status/, 'the PIKAChU card names the Step 4 report');
+    assert.match(runner, /CHEMICAL_CLASSIFICATION_JSON = CHEMICAL_CLASSIFICATION_REPORT\n/);
+    assert.match(stepReportsSource(), /CHEMICAL_CLASSIFICATION_DIR = Path\("chemical_classification"\)\n/);
+    assert.match(stepReportsSource(), /CHEMICAL_CLASSIFICATION_REPORT = CHEMICAL_CLASSIFICATION_DIR \/ "chemical_classification\.json"\n/);
+    assert.match(runner, /BIOACTIVITY_PROPERTIES_JSON = BIOACTIVITY_PROPERTIES_REPORT\n/);
+    assert.match(stepReportsSource(), /BIOACTIVITY_PROPERTIES_DIR = Path\("bioactivity_properties"\)\n/);
+    assert.match(stepReportsSource(), /BIOACTIVITY_PROPERTIES_REPORT = BIOACTIVITY_PROPERTIES_DIR \/ "bioactivity_properties\.json"\n/);
+    assert.match(runner, /f"\{mac_count\} BGC-MAC attention scored", str\(chemical_classification_out\)/);
+    assert.match(runner, /_report_npclassifier_status\(job_manager, job_id, report3\.metadata, chemical_classification_out\)/);
+    assert.match(runner, /_report_classyfire_status\(job_manager, job_id, report3\.metadata, chemical_classification_out\)/);
+    assert.match(runner, /_report_admet_ai_status\(job_manager, job_id, report4\.metadata, bioactivity_properties_out\)/);
+    assert.match(runner, /\n\s+str\(bioactivity_properties_out\),\n\s+\)\n\s+_report_admet_ai_status/, 'the PIKAChU card names the Bioactivity & Properties report');
   });
 
   it('keeps none of the names web runs wrote before T84', () => {
@@ -787,7 +807,7 @@ describe('icsBGC anchor-scan-only toggle and truthful boundaries (T71)', () => {
     assert.match(home, /<label htmlFor="icsbgc-anchor-scan-only"/);
     assert.match(home, /id="icsbgc-mode-status"/);
     // Defaults puts cassis.pl boundaries back.
-    assert.match(home, /corefinder: false,\n\s*\}\);\n\s*setIcsbgcAnchorScanOnly\(false\);/);
+    assert.match(home, /setSelectedTools\(DEFAULT_SELECTED_TOOLS\);\n\s*setIcsbgcAnchorScanOnly\(false\);/);
   });
 
   it('sends the toggle as a boolean only with icsBGC, never a MEME location', () => {
@@ -924,7 +944,7 @@ describe('the launcher sizes its CPU slider from the server (T100)', () => {
   });
 });
 
-describe('Deep-PK is opt-in everywhere: launcher box, stage card and Step 4 views (T95)', () => {
+describe('Deep-PK is opt-in everywhere: launcher box, stage card and Bioactivity & Properties views (T95)', () => {
   const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
   const repoRoot = path.resolve(webDir, '..');
   const home = read('pages/HomePage.tsx');
@@ -954,8 +974,8 @@ describe('Deep-PK is opt-in everywhere: launcher box, stage card and Step 4 view
   });
 
   it('untick it on Defaults and on a replaced genome, and send it only when ticked, as a boolean', () => {
-    assert.match(home, /corefinder: false,\n\s*\}\);\n\s*setIcsbgcAnchorScanOnly\(false\);\n\s*setDeeppk\(false\);/);
-    assert.match(home, /setTsvError\(null\);\n\s*setDeeppk\(false\);/);
+    assert.match(home, /setSelectedTools\(DEFAULT_SELECTED_TOOLS\);\n\s*setIcsbgcAnchorScanOnly\(false\);\n\s*setDeeppk\(false\);/);
+    assert.match(home, /setStagedInfo\(null\);\n\s*setDeeppk\(false\);/);
     assert.match(home, /if \(deeppk\) options\.deeppk = true;/);
     assert.match(api, /deeppk\?: boolean;/);
     // Select All picks mining engines only: it must never tick the external service.
@@ -990,12 +1010,14 @@ describe('Deep-PK is opt-in everywhere: launcher box, stage card and Step 4 view
 
   it('gives Deep-PK a stage card whose artifact is a file the runner really writes', () => {
     const entry = jobManager.split('\n').find((l) => l.includes('"id": "deeppk"'));
-    assert.ok(entry && /"step": 4/.test(entry), 'job_manager.py must have a Step 4 deeppk card');
+    assert.ok(entry && /"stage": _BIOACTIVITY\b/.test(entry), 'job_manager.py must have a Bioactivity & Properties deeppk card');
     // The page lists no card of its own (T122): the card is the server's, and the file it names is
     // what the runner writes and hands to the card, never an invented name.
     assert.doesNotMatch(progress, /id: 'deeppk'/);
-    assert.match(runner, /STEP4_BIOACTIVITY_JSON = Path\("bioactivity"\) \/ "step4_bioactivity\.json"/);
-    assert.match(runner, /_report_deeppk_status\(job_manager, job_id, report4\.metadata, step4_out\)/);
+    assert.match(runner, /BIOACTIVITY_PROPERTIES_JSON = BIOACTIVITY_PROPERTIES_REPORT\n/);
+    assert.match(stepReportsSource(), /BIOACTIVITY_PROPERTIES_DIR = Path\("bioactivity_properties"\)\n/);
+    assert.match(stepReportsSource(), /BIOACTIVITY_PROPERTIES_REPORT = BIOACTIVITY_PROPERTIES_DIR \/ "bioactivity_properties\.json"\n/);
+    assert.match(runner, /_report_deeppk_status\(job_manager, job_id, report4\.metadata, bioactivity_properties_out\)/);
     assert.doesNotMatch(progress + jobManager, /deeppk_results\.json|deeppk_predictions|deeppk\/</);
   });
 
@@ -1162,10 +1184,10 @@ describe('Deep-PK is opt-in everywhere: launcher box, stage card and Step 4 view
     const util = read('utils/deeppk.ts');
     assert.match(util, /the University of Queensland[\s\S]*7 days/);
     assert.match(util, /set deeppk\.enabled: true in config\/config\.yaml/);
-    assert.match(util, /funsuite bioactivity --deeppk/);
+    assert.match(util, /funsuite bioactivity-properties --deeppk/);
   });
 
-  it('puts the card in the BGC page and the one-line summary above the Step 4 table', () => {
+  it('puts the card in the BGC page and the one-line summary above the Bioactivity & Properties table', () => {
     assert.match(read('pages/VisualizerPage.tsx'), /<DeepPkProfileCard bioactivity=\{[^}]+\} \/>/, 'the BGC page must render the Deep-PK card');
     const discovery = read('pages/DiscoveryPage.tsx');
     assert.match(discovery, /<DeepPkSampleSummary records=\{bgcs\.map\(\(b\) => b\.bioactivity_properties\)\} \/>/);
@@ -1174,9 +1196,9 @@ describe('Deep-PK is opt-in everywhere: launcher box, stage card and Step 4 view
   });
 
   it('reads the request flag the Python side writes and documents, in all three places', () => {
-    const step4 = fs.readFileSync(path.join(repoRoot, 'src/funsuite_bgc_np/step4_bioactivity_properties.py'), 'utf-8');
+    const bioactivityProperties = fs.readFileSync(path.join(repoRoot, 'src/funsuite_bgc_np/bioactivity_properties.py'), 'utf-8');
     const dictionary = fs.readFileSync(path.join(repoRoot, 'docs/data_dictionary.md'), 'utf-8');
-    assert.match(step4, /"deeppk_requested": deeppk_requested/);
+    assert.match(bioactivityProperties, /"deeppk_requested": deeppk_requested/);
     assert.match(read('utils/deeppk.ts'), /bp\.metadata\?\.deeppk_requested/);
     assert.match(dictionary, /`deeppk_requested`/);
     assert.match(dictionary, /opt-in/);
@@ -1197,7 +1219,7 @@ describe('Deep-PK is opt-in everywhere: launcher box, stage card and Step 4 view
   });
 });
 
-describe('CHAMOIS is opt-in everywhere: launcher box, stage card and Step 3 views (T101)', () => {
+describe('CHAMOIS is opt-in everywhere: launcher box, stage card and Chemical Classification views (T101)', () => {
   const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
   const repoRoot = path.resolve(webDir, '..');
   const home = read('pages/HomePage.tsx');
@@ -1264,10 +1286,12 @@ describe('CHAMOIS is opt-in everywhere: launcher box, stage card and Step 3 view
 
   it('gives CHAMOIS a stage card whose artifact is a file the runner really writes', () => {
     const entry = jobManager.split('\n').find((l) => l.includes('"id": "chamois"'));
-    assert.ok(entry && /"step": 3/.test(entry), 'job_manager.py must have a Step 3 chamois card');
+    assert.ok(entry && /"stage": _CLASSIFICATION\b/.test(entry), 'job_manager.py must have a Chemical Classification chamois card');
     assert.doesNotMatch(progress, /id: 'chamois'/, 'the page lists no card of its own (T122)');
-    assert.match(runner, /STEP3_CLASSIFICATION_JSON = Path\("classification"\) \/ "step3_classification\.json"/);
-    assert.match(runner, /_report_chamois_status\(job_manager, job_id, report3\.metadata, step3_out\)/);
+    assert.match(runner, /CHEMICAL_CLASSIFICATION_JSON = CHEMICAL_CLASSIFICATION_REPORT\n/);
+    assert.match(stepReportsSource(), /CHEMICAL_CLASSIFICATION_DIR = Path\("chemical_classification"\)\n/);
+    assert.match(stepReportsSource(), /CHEMICAL_CLASSIFICATION_REPORT = CHEMICAL_CLASSIFICATION_DIR \/ "chemical_classification\.json"\n/);
+    assert.match(runner, /_report_chamois_status\(job_manager, job_id, report3\.metadata, chemical_classification_out\)/);
     assert.doesNotMatch(progress + jobManager, /chamois_results\.json|chamois_predictions\.tsv/);
     // The completion text names an opt-in tool only when its card completed.
     assert.match(progress, /t\.id in OPTIONAL_TOOL_LABELS && t\.status === 'completed'/);
@@ -1369,13 +1393,22 @@ describe('CHAMOIS is opt-in everywhere: launcher box, stage card and Step 3 view
     assert.doesNotMatch(card, /\?\?\s*-?\d|\|\|\s*-?\d/);
     assert.match(util, /Larralde & Zeller \(2025\) bioRxiv, doi:10\.1101\/2025\.03\.13\.642868/);
     assert.match(util, /nothing is sent to any external service/);
-    assert.match(util, /set step3\.chamois\.enabled: true in config\/config\.yaml/);
-    assert.match(util, /funsuite classify --chamois/);
+    assert.match(util, /set chemical_classification\.chamois\.enabled: true in config\/config\.yaml/);
+    // T250: that sentence names a config key of 40 characters with no space; the two notes that print it let it
+    // break anywhere, or it pushes a 320 px page sideways (measured: 338 and 334 px wide without it).
+    for (const note of [
+      /<div className="min-w-0 space-y-1 text-xs leading-relaxed text-slate-700 dark:text-slate-300 \[overflow-wrap:anywhere\]">/,
+      /<p className="min-w-0 text-xs leading-relaxed text-slate-700 dark:text-slate-300 \[overflow-wrap:anywhere\]">\s*<span className="font-semibold text-slate-900 dark:text-slate-100">CHAMOIS \(local, optional\): <\/span>/,
+    ]) {
+      assert.match(card, note);
+    }
+    assert.equal((card.match(/\{CHAMOIS_HOW_TO_ENABLE\}|\$\{CHAMOIS_HOW_TO_ENABLE\}/g) || []).length, 2, 'the two notes above are the only places that print it');
+    assert.match(util, /funsuite chemical-classification --chamois/);
   });
 
-  it('puts the card in the BGC page and the one-line summary above the Step 3 table', () => {
+  it('puts the card in the BGC page and the one-line summary above the Chemical Classification table', () => {
     assert.match(read('pages/VisualizerPage.tsx'), /<ChamoisClassesCard classification=\{[^}]+\} \/>/, 'the BGC page must render the CHAMOIS card');
-    // In the visualizer it sits in the Step 3 tab, after (never inside) the ClassyFire tree.
+    // In the visualizer it sits in the Chemical Classification tab, after (never inside) the ClassyFire tree.
     const visualizer = read('pages/VisualizerPage.tsx');
     const tab = visualizer.slice(visualizer.indexOf("shownTab === 'classification'"));
     assert.ok(tab.indexOf('<ChemotaxonomyTree') < tab.indexOf('<ChamoisClassesCard'));
@@ -1386,13 +1419,13 @@ describe('CHAMOIS is opt-in everywhere: launcher box, stage card and Step 3 view
   });
 
   it('reads the request flags the Python side writes and documents, in all three places', () => {
-    const step3 = fs.readFileSync(path.join(repoRoot, 'src/funsuite_bgc_np/step3_chemical_classifier.py'), 'utf-8');
+    const chemicalClassification = fs.readFileSync(path.join(repoRoot, 'src/funsuite_bgc_np/chemical_classification.py'), 'utf-8');
     const dictionary = fs.readFileSync(path.join(repoRoot, 'docs/data_dictionary.md'), 'utf-8');
     const models = fs.readFileSync(path.join(repoRoot, 'src/funsuite_bgc_np/consolidation/models.py'), 'utf-8');
     const types = read('types/bgc.ts');
-    assert.match(step3, /"chamois_requested": chamois_requested/);
-    assert.match(step3, /meta\["chamois_error"\] = chamois_error/);
-    assert.match(step3, /"chamois_skipped": not chamois/);
+    assert.match(chemicalClassification, /"chamois_requested": chamois_requested/);
+    assert.match(chemicalClassification, /meta\["chamois_error"\] = chamois_error/);
+    assert.match(chemicalClassification, /"chamois_skipped": not chamois/);
     assert.match(util, /cc\.metadata\?\.chamois_requested/);
     assert.match(util, /cc\.metadata\?\.chamois_error/);
     for (const key of ['chamois_requested', 'chamois_error', 'chamois_reason', 'chamois_skipped']) {
@@ -1464,7 +1497,7 @@ describe('PARAS is opt-in everywhere: launcher box, stage card and the call as r
     if (/text-\[(?:[0-9]|1[01])px\]|text-slate-[45]00(?! dark)/.test(section.replace(/dark:text-slate-[45]00/g, ''))) found.push('no text under 12.33px and no bare slate-400/500');
     // the web asks the standard model only: the all-substrates model is never offered
     if (/paras-all-substrates|all-substrates|parasect/i.test(section)) found.push('the launcher offers no other model');
-    if (!/STEP2_PARAS_MODEL = PARAS_DEFAULT_MODEL/.test(runner) || !/\["--paras", "--paras-model", STEP2_PARAS_MODEL\] if paras else \[\]/.test(runner)) found.push('the web job asks the standard model only');
+    if (!/CHEMICAL_STRUCTURE_PARAS_MODEL = PARAS_DEFAULT_MODEL/.test(runner) || !/\["--paras", "--paras-model", CHEMICAL_STRUCTURE_PARAS_MODEL\] if paras else \[\]/.test(runner)) found.push('the web job asks the standard model only');
     // reset with the other opt-in boxes, sent only when ticked, as a boolean, and never a location or a model
     if ((home.match(/setParas\(false\)/g) || []).length !== 2) found.push('unticked on Defaults and on a replaced genome');
     if (/setParas\(true\)/.test(home)) found.push('nothing ticks it but the user');
@@ -1473,10 +1506,10 @@ describe('PARAS is opt-in everywhere: launcher box, stage card and the call as r
     // readiness from the server, and a ticked box that would fail its pre-flight blocks the launch
     if (!/paras: \{ ready: boolean; errors: string\[\] \};/.test(api)) found.push('the server says whether PARAS can run');
     if (!/paras && availability && !availability\.paras\.ready/.test(home) || !home.includes("run 'funsuite setup --tools paras' on the server")) found.push('a ticked box that cannot run blocks the launch, naming the setup command');
-    // the stage card: opt-in, Step 2, filled from the report the runner really wrote; the page keeps no list of its own
+    // the stage card: opt-in, the Chemical Structure step, filled from the report the runner really wrote; the page keeps no list of its own
     const entry = jobManager.split('\n').find((l) => l.includes('"id": "paras"'));
-    if (!entry || !/"step": 2/.test(entry) || !/"optIn": True/.test(entry)) found.push('a Step 2 opt-in card in job_manager.py');
-    if (!/_report_paras_status\(job_manager, job_id, report, report_json\)/.test(runner)) found.push('the card is filled from the Step 2 report');
+    if (!entry || !/"stage": _STRUCTURE\b/.test(entry) || !/"optIn": True/.test(entry)) found.push('a Chemical Structure opt-in card in job_manager.py');
+    if (!/_report_paras_status\(job_manager, job_id, report, report_json\)/.test(runner)) found.push('the card is filled from the Chemical Structure report');
     if (/id: 'paras'/.test(progress) || !/paras: 'PARAS A-domain substrate calls'/.test(progress)) found.push('the completion text names it from the card, no list of its own');
     // the About page names the opt-in and the rank
     if (!about.includes("name: 'PARAS / PARASECT (tool id: paras)'") || !about.includes('Opt-in:')) found.push('the About page says it is opt-in');
@@ -1510,13 +1543,13 @@ describe('PARAS is opt-in everywhere: launcher box, stage card and the call as r
     some(mutated('home', 'id="paras-status" role="status" className="pl-6 space-y-1 text-caption ', 'id="paras-status" role="status" className="pl-6 space-y-1 text-[10px] '), '12.33px');
     some(mutated('home', 'Checking whether PARAS can run on this server…</p>', 'Checking whether PARAS can run on this server…</p><p className="text-slate-400">x</p>'), 'bare slate-400/500');
     some(mutated('home', '<span>Add PARAS substrate calls', '<select aria-label="model"><option>paras-all-substrates</option></select><span>Add PARAS substrate calls'), 'offers no other model');
-    some(mutated('runner', 'STEP2_PARAS_MODEL = PARAS_DEFAULT_MODEL', 'STEP2_PARAS_MODEL = "paras-all-substrates"'), 'standard model only');
+    some(mutated('runner', 'CHEMICAL_STRUCTURE_PARAS_MODEL = PARAS_DEFAULT_MODEL', 'CHEMICAL_STRUCTURE_PARAS_MODEL = "paras-all-substrates"'), 'standard model only');
     some(mutated('home', '                    setChamois(false);\n                    setParas(false);', '                    setChamois(false);'), 'replaced genome');
     some(mutated('home', 'if (paras) options.paras = true;', 'options.paras = paras;'), 'only when ticked');
     some(mutated('api', '  paras?: boolean;\n', '  paras?: boolean;\n  paras_model?: string;\n'), 'no PARAS location or model');
     some(mutated('home', 'paras && availability && !availability.paras.ready', 'false'), 'blocks the launch');
-    some(mutated('jobManager', '"stageName": "Step 2: Structure Prediction", "optIn": True},\n', '"stageName": "Step 2: Structure Prediction"},\n'), 'opt-in card');
-    some(mutated('runner', '_report_paras_status(job_manager, job_id, report, report_json)', 'pass'), 'filled from the Step 2 report');
+    some(mutated('jobManager', '"stage": _STRUCTURE, "optIn": True},\n', '"stage": _STRUCTURE},\n'), 'opt-in card');
+    some(mutated('runner', '_report_paras_status(job_manager, job_id, report, report_json)', 'pass'), 'filled from the Chemical Structure report');
     some(mutated('progress', "  paras: 'PARAS A-domain substrate calls',\n", ''), 'completion text');
     some(mutated('route', '...(scoreKind !== null ? { scoreKind } : {})', 'scoreKind'), 'reads as before');
     some(mutated('table', 'as the predictor gave it{call.scoreKind ? `; score kind ${call.scoreKind}` : \'\'}', 'as the predictor gave it'), 'score kind is printed');
@@ -1567,7 +1600,7 @@ describe('the MIBiG class is the hit\'s biosynthetic cluster_type, with the reas
   const repoRoot = path.resolve(webDir, '..');
   const tree = read('components/classification/ChemotaxonomyTree.tsx');
   const discovery = read('pages/DiscoveryPage.tsx');
-  const step3 = fs.readFileSync(path.join(repoRoot, 'src/funsuite_bgc_np/step3_chemical_classifier.py'), 'utf-8');
+  const chemicalClassification = fs.readFileSync(path.join(repoRoot, 'src/funsuite_bgc_np/chemical_classification.py'), 'utf-8');
   const dictionary = fs.readFileSync(path.join(repoRoot, 'docs/data_dictionary.md'), 'utf-8');
   const models = fs.readFileSync(path.join(repoRoot, 'src/funsuite_bgc_np/consolidation/models.py'), 'utf-8');
 
@@ -1585,7 +1618,7 @@ describe('the MIBiG class is the hit\'s biosynthetic cluster_type, with the reas
   });
 
   it('reads the reason key the Python side writes, and documents it in the dictionary', () => {
-    assert.match(step3, /meta\["mibig_chemical_class_reason"\] = mibig_class_reason/);
+    assert.match(chemicalClassification, /meta\["mibig_chemical_class_reason"\] = mibig_class_reason/);
     assert.ok(dictionary.includes('`mibig_chemical_class_reason`'), 'the data dictionary must document the reason key');
     assert.match(dictionary, /biosynthetic class, not a ChemOnt or NPClassifier class/);
     assert.match(models, /mibig_chemical_class: str \| None = None {2}# .*cluster_type/);
@@ -1623,7 +1656,7 @@ describe('tool cards keep their own first sentence when the banner explains the 
     "Perl modules required by cassis.pl are missing: Bio::SeqIO, Roman. They are installed when workflow/envs/cassis.yaml is created; nothing is installed at run time. FUNSUITE_CASSIS_ENV is stored in this conda environment (/e/funsuite-bgc-np) but this process does not have it: run 'conda deactivate && conda activate funsuite-bgc-np'.";
   const availability = {
     cassis: { ready: false, errors: [long, 'second'] },
-    smips: { interproscan_ready: false, interproscan_errors: [long], tsv_ready: false, tsv_errors: [long] },
+    bgc_annotate: { ready: false, errors: [long] },
     icsbgc: { delimit_ready: false, delimit_errors: [long], anchor_scan_ready: true, anchor_scan_errors: [] },
     deeppk: { ready: true, errors: [] },
     chamois: { ready: false, errors: [long] },
@@ -1639,7 +1672,7 @@ describe('tool cards keep their own first sentence when the banner explains the 
     assert.doesNotMatch(brief, /conda deactivate/, 'the remedy is stated once, in the banner');
     const out = briefAvailability(availability, 'the server warning');
     assert.deepStrictEqual(out.cassis.errors, [brief, briefReason('second')]);
-    assert.deepStrictEqual(out.smips.tsv_errors, [brief]);
+    assert.deepStrictEqual(out.bgc_annotate.errors, [brief]);
     assert.deepStrictEqual(out.icsbgc.delimit_errors, [brief]);
     assert.deepStrictEqual(out.chamois.errors, [brief]);
     assert.deepStrictEqual(out.paras.errors, [brief]);
@@ -1760,7 +1793,7 @@ describe('the launcher asks the server about its installation when the page open
     assert.equal(
       home.split('fetchLauncherToolAvailability()').length - 1,
       1,
-      'one request site: the cards, the SMIPS default and the error text all come from it'
+      'one request site: the cards, the BGC Annotate status and the error text all come from it'
     );
   });
 
@@ -1773,9 +1806,9 @@ describe('the launcher asks the server about its installation when the page open
     assert.match(retry.deps, /\[isConfiguring\]/);
   });
 
-  it('keeps the error text of a failed check and the SMIPS default from the server answer', () => {
-    assert.match(home, /Could not check this server's CASSIS\/SMIPS\/icsBGC installation\./);
-    assert.match(home, /setSmipsInput\(result\.smips\.interproscan_ready \? 'interproscan' : 'uploaded_tsv'\)/);
+  it('keeps the error text of a failed check and the answer as the server gave it', () => {
+    assert.match(home, /Could not check this server's tool installation\./);
+    assert.match(home, /if \(!cancelled\) setAvailability\(result\);/);
     assert.match(home, /Checking this server's installation…/, 'the card still says so while the request is in flight');
   });
 });
@@ -2072,7 +2105,7 @@ describe('a SMILES with a wildcard atom is a partial structure: flagged, kept, n
     assert.doesNotMatch(notice, /<button/);
 
     const viewer = read('components/structure/ChemicalStructureViewer.tsx');
-    assert.match(viewer, /<PartialStructureNotice completeness=\{partial\} consequence=\{PARTIAL_STRUCTURE_CONSEQUENCE\.step2\} \/>/);
+    assert.match(viewer, /<PartialStructureNotice completeness=\{partial\} consequence=\{PARTIAL_STRUCTURE_CONSEQUENCE\.chemicalStructure\} \/>/);
     assert.match(viewer, /<WithheldValue reason=\{mapWithheld\} label="Not scored" \/>/);
     const scorecard = read('components/structure/BgcMapScorecard.tsx');
     assert.match(scorecard, /BGC-MAP was not run on this structure: \{withheldReason\}/);
@@ -2086,16 +2119,16 @@ describe('a SMILES with a wildcard atom is a partial structure: flagged, kept, n
     assert.match(tree, /withheldReason\(classification, 'npclassifier'\)/);
     assert.match(tree, /ClassyFire was not asked: /);
     assert.match(tree, /NPClassifier was not asked: /);
-    assert.match(tree, /PARTIAL_STRUCTURE_CONSEQUENCE\.step3/);
+    assert.match(tree, /PARTIAL_STRUCTURE_CONSEQUENCE\.chemicalClassification/);
     // The generic empty states are still there for every other cause.
     assert.match(tree, /No ClassyFire classification: the BGC has no predicted SMILES/);
     assert.match(tree, /No NPClassifier ontology: the BGC has no predicted SMILES/);
   });
 
-  it('replaces the Step 4 values of a fragment with their reason, never a zero or an "N/A"', () => {
+  it('replaces the Bioactivity & Properties values of a fragment with their reason, never a zero or an "N/A"', () => {
     const metrics = read('components/bioactivity/PhysicochemicalMetrics.tsx');
     assert.match(metrics, /partialStructure\(bioactivity\)/);
-    assert.match(metrics, /<PartialStructureNotice completeness=\{partial\} consequence=\{PARTIAL_STRUCTURE_CONSEQUENCE\.step4\} \/>/);
+    assert.match(metrics, /<PartialStructureNotice completeness=\{partial\} consequence=\{PARTIAL_STRUCTURE_CONSEQUENCE\.bioactivityProperties\} \/>/);
     assert.match(metrics, /withheldReason\(bioactivity, 'molecular_weight'\)/);
     const lipinski = read('components/bioactivity/LipinskiAuditCard.tsx');
     assert.match(lipinski, /withheldReason\(bioactivity, 'admet_ai'\)/);
@@ -2108,7 +2141,7 @@ describe('a SMILES with a wildcard atom is a partial structure: flagged, kept, n
     assert.doesNotMatch(deeppk, /partial structure\(s\) \(a wildcard atom\) not sent/);
     const discovery = read('pages/DiscoveryPage.tsx');
     for (const consumer of ['molecular_weight', 'admet_ai']) {
-      assert.match(discovery, new RegExp(`withheldReason\\(bp, '${consumer}'\\)`), `the Step 4 table must read ${consumer}`);
+      assert.match(discovery, new RegExp(`withheldReason\\(bp, '${consumer}'\\)`), `the Bioactivity & Properties table must read ${consumer}`);
     }
     assert.match(discovery, /<WithheldValue reason=\{mwWithheld\} \/>/);
     assert.match(discovery, /<WithheldValue reason=\{admetWithheld\} \/>/);
@@ -2121,7 +2154,7 @@ describe('a SMILES with a wildcard atom is a partial structure: flagged, kept, n
 
   it('counts a fragment in no aggregate as a zero: the summaries and the scatter say how many are left out', () => {
     const discovery = read('pages/DiscoveryPage.tsx');
-    for (const step of ['step2', 'step3']) {
+    for (const step of ['chemicalStructure', 'chemicalClassification']) {
       assert.match(discovery, new RegExp(`PARTIAL_STRUCTURE_CONSEQUENCE\\.${step}`));
     }
     assert.match(discovery, /countPartialStructures\(bgcs\)/);
@@ -2146,16 +2179,16 @@ describe('a SMILES with a wildcard atom is a partial structure: flagged, kept, n
 });
 
 
-describe('Step 2 says what it could not read, parse or draw for a BGC instead of hiding it (T115)', () => {
+describe('The Chemical Structure step says what it could not read, parse or draw for a BGC instead of hiding it (T115)', () => {
   const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
 
   it('lists the recorded warnings, then the raichu_details reasons no warning already says', () => {
-    assert.deepStrictEqual(step2Problems(null), []);
-    assert.deepStrictEqual(step2Problems({ metadata: {}, raichu_details: {} }), []);
+    assert.deepStrictEqual(chemicalStructureProblems(null), []);
+    assert.deepStrictEqual(chemicalStructureProblems({ metadata: {}, raichu_details: {} }), []);
     // New report: each warning once, labelled; the details that repeat a warning are not listed twice.
     const recorded = {
       metadata: {
-        step2_warnings: [
+        chemical_structure_warnings: [
           { stage: 'antismash-json', bgc_id: 'B', file: 'x.json', message: 'antiSMASH JSON x.json could not be read (JSONDecodeError: cut)' },
           { stage: 'raichu-svg', bgc_id: 'B', message: 'product SVG: ValueError: no coordinates; the SMILES is kept' },
           { stage: 'not-a-known-stage', message: 'kept as written' },
@@ -2165,7 +2198,7 @@ describe('Step 2 says what it could not read, parse or draw for a BGC instead of
       },
       raichu_details: { svg_error: 'product SVG: ValueError: no coordinates', error: 'no collinear module could be assembled' },
     };
-    const problems = step2Problems(recorded);
+    const problems = chemicalStructureProblems(recorded);
     assert.deepStrictEqual(
       problems.map((p) => [p.stage, p.label, p.file]),
       [
@@ -2177,26 +2210,26 @@ describe('Step 2 says what it could not read, parse or draw for a BGC instead of
     );
     assert.strictEqual(problems[3].message, 'no collinear module could be assembled');
     // Older report: only the details exist, and they are still shown as written.
-    const older = step2Problems({ raichu_details: { region_parse_error: 'ValueError: cut', error: 'RuntimeError: boom' } });
+    const older = chemicalStructureProblems({ raichu_details: { region_parse_error: 'ValueError: cut', error: 'RuntimeError: boom' } });
     assert.deepStrictEqual(older.map((p) => [p.stage, p.message]), [
       ['raichu-region', 'ValueError: cut'],
       ['raichu-structure', 'RuntimeError: boom'],
     ]);
     // Nothing is invented for a clean BGC, and every label is a word, not the raw stage.
-    assert.deepStrictEqual(step2Problems({ raichu_details: { source_mode: 'antismash_region', error: null, svg_error: '' } }), []);
-    for (const [stage, label] of Object.entries(STEP2_STAGE_LABELS)) assert.notStrictEqual(label, stage);
+    assert.deepStrictEqual(chemicalStructureProblems({ raichu_details: { source_mode: 'antismash_region', error: null, svg_error: '' } }), []);
+    for (const [stage, label] of Object.entries(CHEMICAL_STRUCTURE_STAGE_LABELS)) assert.notStrictEqual(label, stage);
   });
 
   it('draws a dual-theme note above the structure and says the RiPP search did not run when it did not', () => {
-    const notice = read('components/common/Step2Problems.tsx');
+    const notice = read('components/common/ChemicalStructureProblems.tsx');
     assert.match(notice, /if \(problems.length === 0\) return null;/);
     assert.match(notice, /role="note"/);
     assert.match(notice, /border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950\/30/);
     assert.match(notice, /text-amber-900 dark:text-amber-200/);
     assert.doesNotMatch(notice, /<button/);
     const viewer = read('components/structure/ChemicalStructureViewer.tsx');
-    assert.match(viewer, /const problems = step2Problems\(prediction\);/);
-    assert.match(viewer, /<Step2ProblemsNotice problems=\{problems\} \/>/);
+    assert.match(viewer, /const problems = chemicalStructureProblems\(prediction\);/);
+    assert.match(viewer, /<ChemicalStructureProblemsNotice problems=\{problems\} \/>/);
     const ripp = read('components/structure/RippPrecursorViewer.tsx');
     assert.match(ripp, /details\.source_mode === 'none' && details\.error/);
     assert.match(ripp, /The precursor search did not run: /);
@@ -2230,12 +2263,12 @@ describe('A job that finished with problems, or failed, says so; an unreadable s
     assert.match(progress, /const jobWarnings = activeJob\?\.warnings \?\? \[\];/);
     assert.match(progress, /const hasWarnings = jobWarnings\.length > 0;/);
     // The clean wording exists only on the branch where there is no warning.
-    for (const clean of ['All 4 Pipeline Steps Completed Successfully!', 'Execution Finished Successfully!']) {
+    for (const clean of ['All Steps of This Job Completed Successfully!', 'Execution Finished Successfully!']) {
       const at = progress.indexOf(clean);
       assert.ok(at > 0, `the clean wording "${clean}" must remain for a clean run`);
       assert.match(progress.slice(Math.max(0, at - 260), at), /hasWarnings[\s\S]*\?[\s\S]*:\s*'$/, `"${clean}" must sit on the no-warning branch of a hasWarnings conditional`);
     }
-    assert.match(progress, /All 4 Pipeline Steps Ran, With \$\{warningCount\}/);
+    assert.match(progress, /All Steps of This Job Ran, With \$\{warningCount\}/);
     assert.match(progress, /Execution Finished With \$\{warningCount\}/);
     assert.match(progress, /<JobWarningList warnings=\{jobWarnings\} \/>/);
     // The warnings are listed where they are read, in both themes.
@@ -2299,8 +2332,11 @@ describe('A job that finished with problems, or failed, says so; an unreadable s
     // The words of the server name a file path: the error screen wraps them at 390px instead of widening the page.
     assert.match(read('App.tsx'), /<p className="text-xs text-slate-600 dark:text-slate-400 break-words \[overflow-wrap:anywhere\]">\{error\}<\/p>/);
     assert.match(context, /throw new Error\(reason \?\? `The server returned HTTP \$\{res\.status\} while loading sample/);
-    // The server answers 500 with {error, status} for a dataset it cannot read or merge, never a 404.
-    assert.match(app, /except SampleResultsError as err:\s+self\.send_error_json\(str\(err\), status=500\)/);
+    // The server answers 500 with {error, status} for a dataset it cannot read or merge, never a 404; 409 with the one
+    // message of a tree written before the five-step renumbering (T252), which the page shows in the same words.
+    assert.match(app, /except SampleResultsError as err:\s+self\.send_error_json\(str\(err\), status=err\.status\)/);
+    assert.match(app, /def __init__\(self, message: str, status: int = HTTPStatus\.INTERNAL_SERVER_ERROR\) -> None:/);
+    assert.match(app, /except PreFiveStepTreeDataset as err:[\s\S]{0,300}status=HTTPStatus\.CONFLICT/);
   });
 });
 
@@ -2406,63 +2442,97 @@ describe('The progress page shows the server\'s cards, artifacts and times; the 
     for (const rel of getAllFiles(webSrcDir, ['.tsx', '.ts']).filter((f) => !path.relative(webSrcDir, f).startsWith('tests'))) {
       assert.doesNotMatch(withoutComments(fs.readFileSync(rel, 'utf-8')), /Awaiting stage execution trigger/);
     }
-    const card = (status, extra = {}) => ({ id: 'x', name: 'X', step: 3, stageName: 'Step 3', status, ...extra });
-    const running = { hasJob: true, jobStatus: 'running', currentStep: 3 };
+    // T253: a card waits while a stage its own stage starts after has not finished (the catalogue's `after`), not while a
+    // number is smaller: BGC Annotate and Chemical Structure both wait for BGC Mining only.
+    const stages = WEB_STEPS.map((step) => ({ id: step.id, order: step.order, badge: `Step ${step.order}`, title: step.title, after: [...step.after], alsoRuns: [] }));
+    const card = (status, extra = {}) => ({ id: 'x', name: 'X', stage: 'chemical-classification', status, ...extra });
+    const jobAt = (running, finished, status = 'running') => ({
+      status,
+      running_stages: running,
+      stage_durations: Object.fromEntries([...finished, ...(status === 'running' ? [] : running)].map((stage) => [stage, '1s'])),
+    });
+    const running = cardContext(jobAt(['chemical-classification'], ['bgc-mining', 'chemical-structure']), 'running', stages);
     assert.strictEqual(cardDetail(card('running'), running), 'Running');
     assert.strictEqual(cardDetail(card('running', { logSnippet: '  Running X...  ' }), running), 'Running X...');
     assert.strictEqual(cardDetail(card('completed'), running), 'Finished');
     assert.strictEqual(cardDetail(card('bypassed'), running), 'Did not run');
     assert.match(cardDetail(card('failed'), running), /^Failed: the reason is in the log below$/);
     // A pending card says what it waits for.
-    assert.strictEqual(cardDetail(card('pending', { step: 4 }), running), 'Waiting for an earlier stage');
-    assert.strictEqual(cardDetail(card('pending', { step: 3 }), running), 'Waiting for an earlier tool of this stage');
+    assert.strictEqual(cardDetail(card('pending', { stage: 'bioactivity-properties' }), running), 'Waiting for an earlier stage');
+    assert.strictEqual(cardDetail(card('pending', { stage: 'chemical-classification' }), running), 'Waiting for an earlier tool of this stage');
+    // A Chemical Structure card waits for BGC Mining only, never for BGC Annotate, the stage beside it.
+    const mining = cardContext(jobAt(['bgc-mining'], []), 'running', stages);
+    assert.strictEqual(cardDetail(card('pending', { stage: 'chemical-structure' }), mining), 'Waiting for an earlier stage');
+    const beside = cardContext(jobAt(['bgc-annotate'], ['bgc-mining']), 'running', stages);
+    assert.strictEqual(cardDetail(card('pending', { stage: 'chemical-structure' }), beside), 'Waiting for an earlier tool of this stage');
     // ...and a card of a job that ended before it was reached says so; with no job at all it is "not run yet".
-    assert.strictEqual(
-      cardDetail(card('pending', { step: 4 }), { hasJob: true, jobStatus: 'failed', currentStep: 2 }),
-      'Did not run: the job ended before this card'
-    );
-    assert.strictEqual(cardDetail(card('pending'), { hasJob: false, jobStatus: 'idle', currentStep: 1 }), 'Not run yet');
-    assert.strictEqual(cardStatusLabel(card('pending'), { hasJob: false, jobStatus: 'idle', currentStep: 1 }), 'not run yet');
+    const failed = cardContext(jobAt(['chemical-structure'], ['bgc-mining'], 'failed'), 'failed', stages);
+    assert.strictEqual(cardDetail(card('pending', { stage: 'bioactivity-properties' }), failed), 'Did not run: the job ended before this card');
+    const none = cardContext(null, 'idle', stages);
+    assert.strictEqual(cardDetail(card('pending'), none), 'Not run yet');
+    assert.strictEqual(cardStatusLabel(card('pending'), none), 'not run yet');
     assert.strictEqual(cardStatusLabel(card('pending'), running), 'pending');
     assert.strictEqual(cardStatusLabel(card('completed'), running), 'completed');
     // The page words every card through these functions.
     assert.match(progress, /\{cardDetail\(tool, cardContext\)\}/);
     assert.match(progress, /\{cardStatusLabel\(tool, cardContext\)\}/);
+    assert.match(progress, /const cardContext = contextOfCards\(activeJob, jobStatus, stages\);/);
   });
 
   it('describes a stage by what the job runs, from the server\'s list', () => {
     const tools = [
-      { id: 'bgcmac', name: 'BGC-MAC (Biosynthetic Ensemble)', step: 3, stageName: 's', status: 'pending' },
-      { id: 'npclassifier', name: 'NPClassifier (upstream, local)', step: 3, stageName: 's', status: 'pending' },
-      { id: 'classyfire', name: 'ClassyFire (ChemOnt REST service)', step: 3, stageName: 's', status: 'pending' },
-      { id: 'chamois', name: 'CHAMOIS (ChemOnt classes from the BGC genes, local; optional)', step: 3, stageName: 's', status: 'pending', optIn: true },
-      { id: 'pikachu', name: 'PIKAChU (molecular weight from SMILES)', step: 4, stageName: 's', status: 'pending' },
+      { id: 'bgcmac', name: 'BGC-MAC (Biosynthetic Ensemble)', stage: 'chemical-classification', status: 'pending' },
+      { id: 'npclassifier', name: 'NPClassifier (upstream, local)', stage: 'chemical-classification', status: 'pending' },
+      { id: 'classyfire', name: 'ClassyFire (ChemOnt REST service)', stage: 'chemical-classification', status: 'pending' },
+      { id: 'chamois', name: 'CHAMOIS (ChemOnt classes from the BGC genes, local; optional)', stage: 'chemical-classification', status: 'pending', optIn: true },
+      { id: 'pikachu', name: 'PIKAChU (molecular weight from SMILES)', stage: 'bioactivity-properties', status: 'pending' },
     ];
-    const step3 = { step: 3, title: 'Chemical Classification', badge: 'Step 3', alsoRuns: ['MIBiG-hit class', 'FunSuite rule class'] };
+    const classification = { id: 'chemical-classification', order: 4, title: 'Chemical Classification', badge: 'Step 4', after: ['chemical-structure'], alsoRuns: ['MIBiG-hit class', 'FunSuite rule class'] };
     // Before a job: every card, the opt-in one marked.
     assert.strictEqual(
-      stepSummary(step3, tools),
+      stageSummary(classification, tools),
       'BGC-MAC, NPClassifier, ClassyFire, CHAMOIS (opt-in), MIBiG-hit class, FunSuite rule class'
     );
     // A job that did not ask for CHAMOIS has it bypassed: the stage no longer claims to run it.
     const bypassed = tools.map((t) => (t.id === 'chamois' ? { ...t, status: 'bypassed' } : t));
-    assert.strictEqual(stepSummary(step3, bypassed), 'BGC-MAC, NPClassifier, ClassyFire, MIBiG-hit class, FunSuite rule class');
-    // T168: the MIBiG DIAMOND search is a card of the server's list (Step 1's `alsoRuns` is empty), so the
+    assert.strictEqual(stageSummary(classification, bypassed), 'BGC-MAC, NPClassifier, ClassyFire, MIBiG-hit class, FunSuite rule class');
+    // T168: the MIBiG DIAMOND search is a card of the server's list (BGC Mining's `alsoRuns` is empty), so the
     // stage names it once, from the cards, and the page keeps no card or tool name of its own for it.
-    const step1 = { step: 1, title: 'BGC Mining & Mobilome', badge: 'Step 1', alsoRuns: [] };
+    const miningStage = { id: 'bgc-mining', order: 1, title: 'BGC Mining', badge: 'Step 1', after: [], alsoRuns: [] };
     const mining = [
-      { id: 'antismash', name: 'antiSMASH 8.0', step: 1, stageName: 's', status: 'completed' },
-      { id: 'mibig_blast', name: 'MIBiG DIAMOND search (KnownClusterBlast scoring)', step: 1, stageName: 's', status: 'running' },
-      { id: 'bigscape', name: 'BiG-SCAPE 2.0 (GCF Networks)', step: 1, stageName: 's', status: 'pending' },
+      { id: 'antismash', name: 'antiSMASH 8.0', stage: 'bgc-mining', status: 'completed' },
+      { id: 'mibig_blast', name: 'MIBiG DIAMOND search (KnownClusterBlast scoring)', stage: 'bgc-mining', status: 'running' },
+      { id: 'bigscape', name: 'BiG-SCAPE 2.0 (GCF Networks)', stage: 'bgc-mining', status: 'pending' },
     ];
-    assert.strictEqual(stepSummary(step1, mining), 'antiSMASH 8.0, MIBiG DIAMOND search, BiG-SCAPE 2.0');
+    assert.strictEqual(stageSummary(miningStage, mining), 'antiSMASH 8.0, MIBiG DIAMOND search, BiG-SCAPE 2.0');
     // A skipped search is bypassed from the start: the stage no longer claims to run it.
     const skipped = mining.map((t) => (t.id === 'mibig_blast' ? { ...t, status: 'bypassed' } : t));
-    assert.strictEqual(stepSummary(step1, skipped), 'antiSMASH 8.0, BiG-SCAPE 2.0');
+    assert.strictEqual(stageSummary(miningStage, skipped), 'antiSMASH 8.0, BiG-SCAPE 2.0');
+    // T253: a stage with no card and nothing it runs without one (BGC Annotate was one until its runner joined the job, T266)
+    // is one a web job does not run, and says so; it is never "waiting" or "finished".
+    const annotate = { id: 'bgc-annotate', order: 2, title: 'BGC Annotate', badge: 'Step 2', after: ['bgc-mining'], alsoRuns: [] };
+    assert.strictEqual(stageRuns(annotate, [...tools, ...mining]), false);
+    assert.strictEqual(stageSummary(annotate, [...tools, ...mining]), STAGE_NOT_RUN_SUMMARY);
+    assert.match(STAGE_NOT_RUN, /^Not run: /);
+    assert.strictEqual(stageState(annotate, { status: 'completed', running_stages: [], stage_durations: { 'bgc-mining': '1s' } }, mining), 'not-run');
+    // T266: BGC Annotate's runner has a card in every job, so the stage runs, runs beside Chemical Structure and lists its
+    // runner; the server's list gives every stage a card, so no stage of a web job is "not run" any more.
+    const runner = { id: 'bgc_annotate', name: 'Annotation runner (FunSuite: scope, per-protein cache, evidence tables)', stage: 'bgc-annotate', status: 'running' };
+    assert.strictEqual(stageRuns(annotate, [...tools, ...mining, runner]), true);
+    assert.strictEqual(stageSummary(annotate, [runner]), 'Annotation runner');
+    const both = { status: 'running', running_stages: ['bgc-annotate', 'chemical-structure'], stage_durations: { 'bgc-mining': '1s' } };
+    assert.strictEqual(stageState(annotate, both, [runner]), 'running');
+    const jobManager = fs.readFileSync(path.resolve(webDir, '..', 'src', 'funsuite_bgc_np', 'server', 'job_manager.py'), 'utf-8');
+    const cardStages = new Set([...jobManager.matchAll(/"stage": (_[A-Z]+)\}/g)].map((m) => m[1]));
+    const stageConstants = [...jobManager.matchAll(/^(_[A-Z]+) = stage_of\(/gm)].map((m) => m[1]);
+    assert.deepStrictEqual(stageConstants, ['_MINING', '_ANNOTATE', '_STRUCTURE', '_CLASSIFICATION', '_BIOACTIVITY']);
+    for (const stage of stageConstants) assert.ok(cardStages.has(stage), `job_manager.py lists a card for ${stage}: a web job runs every stage`);
+    assert.match(jobManager, /\{"id": "bgc_annotate", "name": "Annotation runner \(FunSuite: scope, per-protein cache, evidence tables\)", "stage": _ANNOTATE\}/);
     assert.doesNotMatch(progress, /mibig_blast|MIBiG DIAMOND/, 'the page keeps no card or tool name of its own (T122, T168)');
     assert.strictEqual(shortToolName('f-BGM (Deep Learning)'), 'f-BGM');
     assert.strictEqual(shortToolName('antiSMASH 8.0'), 'antiSMASH 8.0');
-    assert.match(progress, /\{stepSummary\(s, cards\)\}/);
+    assert.match(progress, /\{stageSummary\(s, cards\)\}/);
+    assert.match(progress, /\{STAGE_NOT_RUN\}/);
     assert.doesNotMatch(progress, /BGC-MAC Multi-Attention Ensemble/);
   });
 
@@ -2472,26 +2542,56 @@ describe('The progress page shows the server\'s cards, artifacts and times; the 
     // A results root that is the sample's own directory (`funsuite view <results>/<sample>`).
     assert.strictEqual(sampleResultsDir('/data/results/NC_007199.1', 'NC_007199.1'), '/data/results/NC_007199.1');
     assert.strictEqual(sampleResultsDir('', 'S'), null);
-    assert.strictEqual(artifactLabel('/data/results/NC_007199.1/structures/step2_predictions.json', dir), 'structures/step2_predictions.json');
+    assert.strictEqual(artifactLabel('/data/results/NC_007199.1/chemical_structure/chemical_structure.json', dir), 'chemical_structure/chemical_structure.json');
     assert.strictEqual(artifactLabel('/elsewhere/x.json', dir), '/elsewhere/x.json');
     assert.strictEqual(artifactLabel('', dir), null);
     assert.strictEqual(artifactLabel(undefined, dir), null);
     // The path is wrapped at 390px and its colours are paired for both themes.
     assert.match(progress, /text-slate-700 dark:text-slate-300 break-words \[overflow-wrap:anywhere\]">\s*<span className="font-bold">Output:<\/span> \{output\}/);
     // The stage time sits in the matrix header and under each finished stage's button; a card shows its own time only.
-    assert.match(api, /step_durations: Record<string, string>;/);
-    assert.match(progress, /stage time \$\{stepTime\(activeStepIndex\)\}/);
+    assert.match(api, /stage_durations: Partial<Record<StepId, string>>;/);
+    assert.match(progress, /stage time \$\{stageTime\(shownStage\.id\)\}/);
     assert.match(progress, /Stage time \{took\}/);
     assert.match(progress, /\{tool\.duration && \(/);
   });
 
-  it('marks a stopped stage, not a spinner, and the stage the job is really in', () => {
-    // The icon follows the job's stage and status, not the stage being viewed.
-    assert.match(progress, /const isPassed = jobStep > s\.step \|\| jobStatus === 'completed';/);
-    assert.match(progress, /const isRunning = hasJob && jobStatus === 'running' && jobStep === s\.step;/);
-    assert.match(progress, /const isStopped = hasJob && \(jobStatus === 'failed' \|\| jobStatus === 'cancelled'\) && jobStep === s\.step;/);
+  it('marks a stopped stage, not a spinner, and the stages the job is really in, two at once when they run side by side (T253)', () => {
+    // The icon follows the job's stages and status (`stageState`), not the stage being viewed.
+    assert.match(progress, /const state = stageState\(s, activeJob, cards\);/);
+    assert.match(progress, /const isPassed = state === 'finished';/);
+    assert.match(progress, /const isRunning = state === 'running';/);
+    assert.match(progress, /const isStopped = state === 'stopped';/);
     assert.match(progress, /isStopped \? \(\s*<AlertCircle className="w-4 h-4 text-rose-700 dark:text-rose-400"/);
     assert.match(progress, /aria-pressed=\{isViewed\}/);
+    const stages = WEB_STEPS.map((step) => ({ id: step.id, order: step.order, badge: `Step ${step.order}`, title: step.title, after: [...step.after], alsoRuns: [] }));
+    const cards = stages.map((stage) => ({ id: `c-${stage.id}`, name: 'C', stage: stage.id, status: 'pending' }));
+    const job = (status, running, finished) => ({ status, running_stages: running, stage_durations: Object.fromEntries([...finished, ...(status === 'running' ? [] : running)].map((x) => [x, '2s'])) });
+    // Two stages running at once: both spin; the stages after them wait.
+    const both = job('running', ['bgc-annotate', 'chemical-structure'], ['bgc-mining']);
+    assert.deepStrictEqual(stages.map((stage) => stageState(stage, both, cards)), ['finished', 'running', 'running', 'waiting', 'waiting']);
+    // A failed job: the stage it stopped in is stopped, keeps its time, and is not finished.
+    const failed = job('failed', ['chemical-structure'], ['bgc-mining']);
+    assert.deepStrictEqual(stages.map((stage) => stageState(stage, failed, cards)), ['finished', 'waiting', 'stopped', 'waiting', 'waiting']);
+    assert.deepStrictEqual(finishedStages(failed), ['bgc-mining']);
+    // A completed job: every stage that ran finished.
+    const done = job('completed', [], stages.map((stage) => stage.id));
+    assert.deepStrictEqual(stages.map((stage) => stageState(stage, done, cards)), ['finished', 'finished', 'finished', 'finished', 'finished']);
+    // The view follows the first running stage in the catalogue's order, else the last stage the job reached.
+    assert.strictEqual(followedStage(both, stages), 'bgc-annotate');
+    assert.strictEqual(followedStage(failed, stages), 'chemical-structure');
+    assert.strictEqual(followedStage(done, stages), 'bioactivity-properties');
+    assert.strictEqual(followedStage(null, stages), 'bgc-mining');
+    // The stages that start together are one column, under the sentence that says so, from the catalogue's `after`.
+    assert.deepStrictEqual(stageColumns(stages).map((column) => column.map((stage) => stage.id)), [
+      ['bgc-mining'],
+      ['bgc-annotate', 'chemical-structure'],
+      ['chemical-classification'],
+      ['bioactivity-properties'],
+    ]);
+    assert.strictEqual(sideBySideNote(stageColumns(stages)[1], stages), 'Both start after BGC Mining and run side by side.');
+    assert.strictEqual(sideBySideNote(stageColumns(stages)[0], stages), null);
+    assert.match(progress, /\{stageColumns\(stages\)\.map\(\(column\) => \{/);
+    assert.match(progress, /role="group"\s+aria-labelledby=\{noteId\}/);
   });
 
   it('polls the job once per interval: the effect does not depend on the app\'s navigate, and the view keeps the stage the reader picked', () => {
@@ -2502,8 +2602,9 @@ describe('The progress page shows the server\'s cards, artifacts and times; the 
     assert.match(progress, /\}, \[activeJobId, loadSampleById\]\);/);
     assert.doesNotMatch(progress, /\}, \[activeJobId, loadSampleById, navigate\]\);/);
     // The view follows the job to its next stage and is otherwise left where the reader put it.
-    assert.match(progress, /if \(job\.current_step !== lastJobStepRef\.current\) \{\s*lastJobStepRef\.current = job\.current_step;\s*setActiveStepIndex\(job\.current_step \|\| 1\);/);
-    assert.doesNotMatch(progress, /\n\s+setActiveStepIndex\(job\.current_step \|\| 1\);\n\s+setProgressPercent/);
+    assert.match(progress, /const followed = followedStage\(activeJob, stages\);/);
+    assert.match(progress, /if \(followed !== lastFollowedStageRef\.current\) \{\s*lastFollowedStageRef\.current = followed;\s*setViewedStage\(followed\);/);
+    assert.match(progress, /\}, \[followed\]\);/);
   });
 
   it('says so when the server has no record of the job this tab remembers, instead of showing it as running', () => {
@@ -2530,10 +2631,10 @@ describe('Genome upload: the accepted extensions are one table, the server\'s (T
   const home = fs.readFileSync(path.join(webSrcDir, 'pages', 'HomePage.tsx'), 'utf-8');
   const serverApp = fs.readFileSync(path.join(repoDir, 'src', 'funsuite_bgc_np', 'server', 'app.py'), 'utf-8');
 
-  // `kind -> [extensions]` of the server's STEP1_EXTENSION_GROUPS tuple of pairs
+  // `kind -> [extensions]` of the server's BGC_MINING_EXTENSION_GROUPS tuple of pairs
   const serverGroups = () => {
-    const block = serverApp.match(/STEP1_EXTENSION_GROUPS = \(\n([\s\S]*?)\n\)\n/);
-    assert.ok(block, 'server/app.py must define STEP1_EXTENSION_GROUPS');
+    const block = serverApp.match(/BGC_MINING_EXTENSION_GROUPS = \(\n([\s\S]*?)\n\)\n/);
+    assert.ok(block, 'server/app.py must define BGC_MINING_EXTENSION_GROUPS');
     const groups = {};
     for (const [, kind, list] of block[1].matchAll(/\("([A-Za-z]+)", \(([^)]*)\)\)/g)) {
       groups[kind.toLowerCase()] = [...list.matchAll(/"(\.[a-z0-9.]+)"/g)].map((m) => m[1]);
@@ -2542,8 +2643,8 @@ describe('Genome upload: the accepted extensions are one table, the server\'s (T
   };
   // the same table in HomePage.tsx
   const pageGroups = () => {
-    const block = home.match(/const STEP1_EXTENSION_GROUPS = \{\n([\s\S]*?)\n\};/);
-    assert.ok(block, 'HomePage.tsx must define STEP1_EXTENSION_GROUPS');
+    const block = home.match(/const BGC_MINING_EXTENSION_GROUPS = \{\n([\s\S]*?)\n\};/);
+    assert.ok(block, 'HomePage.tsx must define BGC_MINING_EXTENSION_GROUPS');
     const groups = {};
     for (const [, kind, list] of block[1].matchAll(/(\w+): \[([^\]]*)\]/g)) {
       groups[kind] = [...list.matchAll(/'(\.[a-z0-9.]+)'/g)].map((m) => m[1]);
@@ -2559,14 +2660,14 @@ describe('Genome upload: the accepted extensions are one table, the server\'s (T
   });
 
   it('builds the picker filter, the check and the refusal text from that table, not from typed lists', () => {
-    assert.match(home, /accept=\{ALLOWED_STEP1_EXTENSIONS\.join\(','\)\}/);
-    assert.match(home, /ALLOWED_STEP1_EXTENSIONS\.some\(\(ext\) => lower\.endsWith\(ext\)\)/);
+    assert.match(home, /accept=\{ALLOWED_BGC_MINING_EXTENSIONS\.join\(','\)\}/);
+    assert.match(home, /ALLOWED_BGC_MINING_EXTENSIONS\.some\(\(ext\) => lower\.endsWith\(ext\)\)/);
     assert.match(home, /GenBank \(\$\{g\.genbank\.join\(', '\)\}\)/);
     assert.match(home, /FASTA \(\$\{g\.fasta\.join\(', '\)\}\) with optional GFF \(\$\{g\.gff\.join\(', '\)\}\)/);
     assert.match(home, /compressed archive \(\$\{g\.archive\.join\(', '\)\}\)/);
-    assert.match(home, /setUploadError\(step1RejectionMessage\(file\.name\)\)/);
+    assert.match(home, /setUploadError\(bgcMiningRejectionMessage\(file\.name\)\)/);
     // No extension is typed again outside the table (an `accept=".gbk,..."` or a message listing them).
-    const withoutTable = home.replace(/const STEP1_EXTENSION_GROUPS = \{[\s\S]*?\n\};/, '');
+    const withoutTable = home.replace(/const BGC_MINING_EXTENSION_GROUPS = \{[\s\S]*?\n\};/, '');
     assert.doesNotMatch(withoutTable, /accept="[^"]*\.gbk/);
     assert.doesNotMatch(withoutTable, /\(\.gbk, \.gbff\)/);
   });
@@ -2587,7 +2688,7 @@ describe('Pages fit a 390 px and a 320 px viewport: nothing out of sight widens 
 
   it('positions every scroll container, so text hidden with sr-only scrolls with its table instead of widening the page', () => {
     // Measured at 390 px: a `sr-only` span (position: absolute) in a table cell of an unpositioned `overflow-x-auto`
-    // wrapper escaped the wrapper's clip and set the page's scroll width (630 px dashboard, 751 px Step 4, 1021 px explorer).
+    // wrapper escaped the wrapper's clip and set the page's scroll width (630 px dashboard, 751 px Bioactivity & Properties page, 1021 px explorer).
     const block = css.match(/@layer components \{([\s\S]*?)\n\}/);
     assert.ok(block, 'index.css must keep the components-layer rule that positions scroll containers');
     for (const cls of ['overflow-auto', 'overflow-x-auto', 'overflow-y-auto', 'overflow-scroll', 'overflow-x-scroll', 'overflow-y-scroll']) {
@@ -4179,7 +4280,7 @@ describe('The About page says the web app sets no threshold and where each job r
     assert.match(section, /\[parameters\]/);
     // Results of the CLI, of Snakemake and from before the record do not have it, and the page says so.
     assert.match(section, /do not carry it/);
-    assert.match(section, /funsuite mine data\/genomes\/&lt;sample&gt; --bigscape-cutoff 0\.5 --mibig-evalue 1e-10 --output-dir results/);
+    assert.match(section, /funsuite bgc-mining data\/genomes\/&lt;sample&gt; --bigscape-cutoff 0\.5 --mibig-evalue 1e-10 --output-dir results/);
     assert.match(section, /funsuite view results/);
   });
 
@@ -4189,7 +4290,7 @@ describe('The About page says the web app sets no threshold and where each job r
     assert.match(runner, /JOB_PARAMETERS_KEY = "parameters"/);
     assert.match(runner, /job_manager\.append_log\(job_id, f"\[parameters\] \{line\}"\)/);
     for (const flag of ['--bigscape-cutoff', '--mibig-evalue']) {
-      assert.ok(cli.includes(`"${flag}"`), `funsuite mine must take ${flag}, which the page tells the reader to use`);
+      assert.ok(cli.includes(`"${flag}"`), `funsuite bgc-mining must take ${flag}, which the page tells the reader to use`);
     }
   });
 
@@ -4248,7 +4349,7 @@ describe('recorded reasons reach the views: why a service has no answer for a BG
     }
   });
 
-  it('reads only what Step 3 recorded: the keys, never the SMILES', () => {
+  it('reads only what the Chemical Classification step recorded: the keys, never the SMILES', () => {
     assert.match(reasons, /`\$\{service\}_error`/);
     assert.match(reasons, /`\$\{service\}_http_status`/);
     assert.doesNotMatch(reasons, /predicted_structure_smiles|\|\|\s*['"`]|\?\?\s*['"`]/, 'no message of its own: absent means no reason');
@@ -5563,7 +5664,7 @@ describe('Accent text, text on a fill, the skip link (T142) and the keyboard foc
     it('flags a dimmed element that holds text or an informative icon, and nothing that is not (the scan itself)', () => {
       const tokens = (code) => scanOpacity(code).map((f) => f.token);
       // the card: opacity-60 on the stage card took its text to 2.82:1
-      assert.deepStrictEqual(tokens('const A = () => <button type="button" className="p-4 border opacity-60 focus-visible:opacity-100"><span>Step 3</span></button>;'), ['opacity-60']);
+      assert.deepStrictEqual(tokens('const A = () => <button type="button" className="p-4 border opacity-60 focus-visible:opacity-100"><span>the Chemical Classification step</span></button>;'), ['opacity-60']);
       assert.deepStrictEqual(tokens('const A = () => <div className={`p-3 ${done ? "bg-white" : "bg-slate-50 opacity-70"}`}>{label}</div>;'), ['opacity-70'], 'a conditional string of the className');
       assert.deepStrictEqual(tokens('const A = () => <div className={cn("p-3", dim && "opacity-[0.6]")}><p>text</p></div>;'), ['opacity-[0.6]'], 'a cn() call and an arbitrary value');
       assert.deepStrictEqual(tokens('const A = () => <div className="sm:opacity-50 dark:opacity-40"><p>text</p></div>;'), ['sm:opacity-50', 'dark:opacity-40'], 'responsive and dark variants always apply');
@@ -6117,10 +6218,6 @@ describe('Accent text, text on a fill, the skip link (T142) and the keyboard foc
         ['components/explorer/BgcDataGrid.tsx', 'Inspect BGC ${bgc.consolidated_id}', 'tr', 'the explorer\'s rows'],
         ['components/structure/CatalyticDomainTable.tsx', 'Domain ${dom.domain_id}, predicted substrate', 'tr', 'the domain table\'s rows'],
         ['components/inspector/GeneFeatureTable.tsx', 'Inspect gene ${gene.gene_name', 'tr', 'the gene table\'s rows'],
-        ['components/inspector/GeneFeatureTable.tsx', 'enzyme.expasy.org/EC/${gene.ec_numbers[0]}', 'a', 'the EC chip of the gene table'],
-        ['components/inspector/GeneFeatureTable.tsx', 'www.cazy.org', 'a', 'the CAZy chip of the gene table'],
-        ['components/inspector/GeneFeatureTable.tsx', 'research/cog', 'a', 'the COG chip of the gene table'],
-        ['components/inspector/GeneFeatureTable.tsx', 'medial_search?q=${encodeURIComponent(goId)}', 'a', 'the GO links of the gene panel'],
       ]) {
         const t = tag(read(rel), needle, name);
         assert.match(t, /focus-visible:-outline-offset-2/, `${label}: the outline inside`);
@@ -6450,9 +6547,9 @@ describe('Accent text, text on a fill, the skip link (T142) and the keyboard foc
         if (rel.startsWith('tests')) continue;
         scanAccents(fs.readFileSync(file, 'utf-8'), rel, seen).forEach((f) => found.push(f));
       }
-      // the launcher's seven checkboxes and its slider, and the explorer's slider
+      // the launcher's checkboxes and its slider, and the explorer's slider (T316 removed the SMIPS-input and CASSIS-source radios)
       const inputs = seen.filter((w) => !w.startsWith('dark:')).length;
-      assert.ok(inputs >= 9, `the launcher's checkboxes and sliders and the explorer's slider: ${inputs} inputs with an accent found`);
+      assert.ok(inputs >= 7, `the launcher's checkboxes and sliders and the explorer's slider: ${inputs} inputs with an accent found`);
       assert.deepStrictEqual(found.map((f) => `${f.file}:${f.line} ${f.token} ${f.ratio}/${f.need} on ${f.on}`), [], 'accent-cyan-500 is 2.43:1 on white: the pair is accent-cyan-700 dark:accent-cyan-500');
     });
 
@@ -7481,7 +7578,7 @@ describe('Accent text, text on a fill, the skip link (T142) and the keyboard foc
 
 describe('The Chemotaxonomy tab fits a phone: a ChemOnt chip shrinks and wraps instead of widening the page (T165)', () => {
   // Measured on the base build at 390 and at 320 px, mobile emulation on and off, both themes: `#/bgcs/BGC_003_NC_007199.1`,
-  // Step 3 tab, the page was 435 px wide (51 px past the viewport at 390 px, 121 px at 320 px). The chip of the ClassyFire
+  // Chemical Classification tab, the page was 435 px wide (51 px past the viewport at 390 px, 121 px at 320 px). The chip of the ClassyFire
   // Superclass held "Organoheterocyclic compounds" beside "CHEMONTID:0000002", a `flex-1` item whose minimum width was its
   // longest unbreakable run, so the column could not shrink below it.
   const tree = fs.readFileSync(path.join(webSrcDir, 'components', 'classification', 'ChemotaxonomyTree.tsx'), 'utf-8');
@@ -8898,14 +8995,14 @@ describe("The genomic track's canvas is as wide as its card, so a unit is a CSS 
   });
 });
 
-describe('A Bypassed cluster says why it has no structure, from what Step 2 recorded and what the Step 2 guide says (T188)', () => {
-  // Step 2 records a cluster whose route runs no structure engine as tier "Bypassed" (T233: the derived alias of its structure route;
-  // before it, the Tractability Gate's decision), with the class and `metadata.reason`. The BGC page's Step 2 tab said "bypassed" and never why. The note is worded from those recorded values and
-  // from the Step 2 guide's section 2.1 (quoted word for word, labelled as the guide's), never from what the page could guess (T125).
+describe('A Bypassed cluster says why it has no structure, from what the Chemical Structure step recorded and what the Chemical Structure guide says (T188)', () => {
+  // The Chemical Structure step records a cluster whose route runs no structure engine as tier "Bypassed" (T233: the derived alias of its structure route;
+  // before it, the Tractability Gate's decision), with the class and `metadata.reason`. The BGC page's Chemical Structure tab said "bypassed" and never why. The note is worded from those recorded values and
+  // from the Chemical Structure guide's section 2.1 (quoted word for word, labelled as the guide's), never from what the page could guess (T125).
   const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
   const repoRoot = path.resolve(webDir, '..');
-  const guideSource = fs.readFileSync(path.join(repoRoot, 'docs', 'step_02_structure_prediction.md'), 'utf-8');
-  const producerSource = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'step2_structure_predictor.py'), 'utf-8');
+  const guideSource = fs.readFileSync(path.join(repoRoot, 'docs', 'chemical_structure.md'), 'utf-8');
+  const producerSource = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'chemical_structure.py'), 'utf-8');
   const notice = read('components/common/BypassedNotice.tsx');
   const viewer = read('components/structure/ChemicalStructureViewer.tsx');
   const page = read('pages/VisualizerPage.tsx');
@@ -8925,22 +9022,22 @@ describe('A Bypassed cluster says why it has no structure, from what Step 2 reco
     if (!/\btext-xs\b/.test(noticeSource) || /\btext-(caption|nav)\b/.test(noticeSource)) found.push('the note text is text-xs (13.33 px), not smaller');
     if (/<button|<a\b|onClick/.test(noticeSource)) found.push('the note is not a control');
     if (!/\{note\.documented && \(/.test(noticeSource)) found.push("the guide's sentence is drawn only for a class the guide explains");
-    if (!/note\.recordedReason\s*\?\s*`Reason recorded by Step 2: \$\{note\.recordedReason\.replace\(/.test(noticeSource)) found.push('the reason is the record\'s metadata.reason, with its provenance named');
-    if (!noticeSource.includes("'Step 2 recorded no reason for it.'")) found.push('a record with no reason says so, it does not invent one');
-    if (/does not follow collinear|Non-tractable/.test(noticeSource)) found.push('the note must not hard-code what Step 2 recorded');
-    if (!/Step 2 guide, section 2\.1 \(\{note\.documented\.subject\}\)/.test(noticeSource)) found.push("the guide's sentence is labelled as the guide's, with its section");
+    if (!/note\.recordedReason\s*\?\s*`Reason recorded by the Chemical Structure step: \$\{note\.recordedReason\.replace\(/.test(noticeSource)) found.push('the reason is the record\'s metadata.reason, with its provenance named');
+    if (!noticeSource.includes("'The Chemical Structure step recorded no reason for it.'")) found.push('a record with no reason says so, it does not invent one');
+    if (/does not follow collinear|Non-tractable/.test(noticeSource)) found.push('the note must not hard-code what the Chemical Structure step recorded');
+    if (!/Chemical Structure guide, section 2\.1 \(\{note\.documented\.subject\}\)/.test(noticeSource)) found.push("the guide's sentence is labelled as the guide's, with its section");
     if (!/const bypass = bypassNote\(prediction\);/.test(viewerSource)) found.push('the viewer reads the note from the prediction it shows');
     if (!/\{bypass && \(\s*<div className="pt-4">\s*<BypassedNotice note=\{bypass\} \/>\s*<\/div>\s*\)\}/.test(viewerSource)) found.push('the note is drawn only while bypassNote() gives one (the Bypassed tier)');
     if (!viewerSource.includes('{noEngine?.canvas ?? CANVAS_EMPTY}') || !viewerSource.includes('const noEngine = noEngineWords(prediction);')) found.push('the empty canvas says why only for a record no structure engine ran for (in its route\'s word, T244), as one text node');
     // T244: the note's first line is the helper's (the route's word, or the sentence alone for an older report); the component spells no
     // route sentence and no route word, and says "bypassed" only in the older report's branches.
     if (!/<p className="font-semibold">\{note\.heading\}<\/p>/.test(noticeSource)) found.push('the note opens with note.heading, worded by utils/bypassReason.ts');
-    if (/Step 2 did not predict|runs no structure engine|Homology analog|Class only|Needs review|Skipped/.test(noticeSource.replace(/\/\*[\s\S]*?\*\//g, ''))) found.push('the note spells a route sentence or a route word of its own: it comes from the helper');
+    if (/the Chemical Structure step did not predict|runs no structure engine|Homology analog|Class only|Needs review|Skipped/.test(noticeSource.replace(/\/\*[\s\S]*?\*\//g, ''))) found.push('the note spells a route sentence or a route word of its own: it comes from the helper');
     const routedBranch = noticeSource.match(/\{note\.route !== null \? \(([\s\S]*?)\) : note\.iterativePks\.length > 0 \? \(/)?.[1] ?? '';
     if (!routedBranch) found.push('the note asks for the route first: a record that carries one is worded apart from an older report');
     else if (/bypass|Tractability Gate/i.test(routedBranch)) found.push('a record that carries its route says "bypassed" or names the Tractability Gate: only an older report does');
     const noRecord = viewerSource.match(/No Chemical Structure Prediction Available[\s\S]*?<\/p>/)?.[0] ?? '';
-    if (!noRecord || /bypass/i.test(noRecord)) found.push('a BGC with no Step 2 record is not "bypassed": Step 2 records every bypassed cluster');
+    if (!noRecord || /bypass/i.test(noRecord)) found.push('a BGC with no Chemical Structure record is not "bypassed": the Chemical Structure step records every bypassed cluster');
     // One place, not two: the page and every other file leave the note and its helper alone.
     for (const [name, source] of Object.entries(otherSources)) {
       if (/<BypassedNotice\b|\bbypassNote\(/.test(source)) found.push(`${name} draws the bypass note too: it belongs to ChemicalStructureViewer only`);
@@ -8958,7 +9055,7 @@ describe('A Bypassed cluster says why it has no structure, from what Step 2 reco
   function groundsFindings(guide, producer, mapping = mappingSource) {
     const found = [];
     const section = guide.slice(guide.indexOf('### 2.1'), guide.indexOf('### 2.2')).replaceAll('**', '');
-    if (!section) return ['docs/step_02_structure_prediction.md has no section 2.1 before 2.2'];
+    if (!section) return ['docs/chemical_structure.md has no section 2.1 before 2.2'];
     for (const reason of new Set(Object.values(DOCUMENTED_BYPASS_REASONS))) {
       if (!section.includes(reason.subject)) found.push(`section 2.1 has no "${reason.subject}"`);
       if (!section.includes(reason.quote)) found.push(`section 2.1 no longer says: ${reason.quote}`);
@@ -8973,19 +9070,19 @@ describe('A Bypassed cluster says why it has no structure, from what Step 2 reco
     // The Bypassed record's metadata comes from the route (T233; T204's keys derived from the route evidence): the reason in the route's
     // words, or the reason, the rule and the evidence of an iterative PKS core.
     const record = producer.match(/    def _bypassed_record\([\s\S]*?\n(?=    def )/)?.[0] ?? '';
-    if (!record) return [...found, '_bypassed_record not found in step2_structure_predictor.py'];
+    if (!record) return [...found, '_bypassed_record not found in chemical_structure.py'];
     if (!/tractability_tier=tractability_tier_for\([^)]*\),\s*status=TractabilityGate\.STATUS_BYPASSED,\s*a_domains=list\(domains\),[\s\S]*?metadata=metadata,/.test(record)) {
-      found.push('Step 2 no longer records a Bypassed prediction with metadata.reason as the page reads it');
+      found.push('The Chemical Structure step no longer records a Bypassed prediction with metadata.reason as the page reads it');
     }
     if (!/REASON_ITERATIVE_PKS = \(\s*"A tool's class names an iterative PKS \(HR-PKS, NR-PKS or PR-PKS\), which has no collinear domain order"\s*\)/.test(producer)) found.push('the producer no longer records the iterative PKS reason the page shows as recorded');
     if (!record.includes('metadata = {"reason": bypass_reason(result)}')) found.push('a locus with no iterative PKS core no longer records the route\'s own words as metadata.reason (bypass_reason)');
     for (const key of ['"reason": TractabilityGate.REASON_ITERATIVE_PKS', '"gate_rule": ROUTE_METHOD', '"iterative_pks_evidence": [entry.model_dump() for entry in iterative]']) {
-      if (!record.includes(key)) found.push(`Step 2 no longer records ${key} for a locus with an iterative PKS core`);
+      if (!record.includes(key)) found.push(`The Chemical Structure step no longer records ${key} for a locus with an iterative PKS core`);
     }
     return found;
   }
 
-  it('words the note from the class and metadata.reason Step 2 recorded, and quotes the guide only for the classes it explains', () => {
+  it('words the note from the class and metadata.reason the Chemical Structure step recorded, and quotes the guide only for the classes it explains', () => {
     const terpene = bypassNote(bypassed('Terpene'));
     assert.deepStrictEqual(terpene, {
       consensusClass: 'Terpene',
@@ -8993,7 +9090,7 @@ describe('A Bypassed cluster says why it has no structure, from what Step 2 reco
       documented: DOCUMENTED_BYPASS_REASONS.TERPENE,
       iterativePks: [],
       route: null,
-      heading: 'Step 2 did not predict a structure for this cluster.',
+      heading: 'The Chemical Structure step did not predict a structure for this cluster.',
     });
     assert.match(terpene.documented.quote, /cyclases, prenyltransferases, and decorating monooxygenases/);
     // The guide's groups: terpenes, indoles and alkaloids share a sentence, the iterative PKS have their own.
@@ -9008,7 +9105,7 @@ describe('A Bypassed cluster says why it has no structure, from what Step 2 reco
     }
   });
 
-  it('draws nothing for a Tier A cluster, a cluster with no Step 2 record or an older record, and shows no reason a record lacks', () => {
+  it('draws nothing for a Tier A cluster, a cluster with no Chemical Structure record or an older record, and shows no reason a record lacks', () => {
     assert.strictEqual(bypassNote(null), null);
     assert.strictEqual(bypassNote(undefined), null);
     for (const tier of ['Tier A', 'tier a', 'bypassed', '', 'Eligible - Processed']) {
@@ -9035,7 +9132,7 @@ describe('A Bypassed cluster says why it has no structure, from what Step 2 reco
     for (const [code, word] of Object.entries(words)) {
       const note = bypassNote(routed(code));
       assert.strictEqual(note.route, word, code);
-      assert.strictEqual(note.heading, `${word}: Step 2 did not predict a structure for this cluster.`, code);
+      assert.strictEqual(note.heading, `${word}: the Chemical Structure step did not predict a structure for this cluster.`, code);
       assert.doesNotMatch(note.heading, /bypass|Tractability Gate/i, code);
       assert.strictEqual(note.consensusClass, 'Terpene', code);
       assert.strictEqual(note.recordedReason, REASON, code);
@@ -9051,7 +9148,7 @@ describe('A Bypassed cluster says why it has no structure, from what Step 2 reco
       assert.strictEqual(note.route, null, JSON.stringify(extra));
       assert.strictEqual(note.heading, NO_STRUCTURE_PREDICTED, JSON.stringify(extra));
     }
-    assert.strictEqual(NO_STRUCTURE_PREDICTED, 'Step 2 did not predict a structure for this cluster.');
+    assert.strictEqual(NO_STRUCTURE_PREDICTED, 'The Chemical Structure step did not predict a structure for this cluster.');
   });
 
   it('compares a class the way the gate does (TractabilityGate.normalize_class)', () => {
@@ -9121,20 +9218,20 @@ describe('A Bypassed cluster says why it has no structure, from what Step 2 reco
     expectOne(mutated('noticeSource', 'text-xs leading-relaxed', 'text-caption leading-relaxed'), 'text-xs');
     expectOne(mutated('noticeSource', '        {note.recordedReason\n', '        <button type="button" />{note.recordedReason\n'), 'not a control');
     expectOne(mutated('noticeSource', '{note.documented && (', '{(true) && ('), "only for a class the guide explains");
-    expectOne(mutated('noticeSource', "'Step 2 recorded no reason for it.'", "'No reason is known.'"), 'invent');
+    expectOne(mutated('noticeSource', "'The Chemical Structure step recorded no reason for it.'", "'No reason is known.'"), 'invent');
     expectOne(mutated('noticeSource', 'The Tractability Gate bypassed this cluster.', 'Class does not follow collinear assembly-line logic.'), 'hard-code');
-    expectOne(mutated('noticeSource', 'Reason recorded by Step 2: ', 'Reason: '), 'provenance');
-    expectOne(mutated('noticeSource', 'Step 2 guide, section 2.1 (', 'Why ('), "labelled as the guide's");
+    expectOne(mutated('noticeSource', 'Reason recorded by the Chemical Structure step: ', 'Reason: '), 'provenance');
+    expectOne(mutated('noticeSource', 'Chemical Structure guide, section 2.1 (', 'Why ('), "labelled as the guide's");
     expectOne(mutated('viewerSource', '{bypass && (', '{(true) && ('), 'only while bypassNote()');
     expectOne(mutated('viewerSource', 'const bypass = bypassNote(prediction);', 'const bypass = null as null;'), 'reads the note');
     expectOne(mutated('viewerSource', '{noEngine?.canvas ?? CANVAS_EMPTY}', "{'No chemical scaffold was generated for this bypassed cluster.'}"), 'only for a record no structure engine ran for');
     // T244: the note words the route itself, says "bypassed" for a routed record, or skips the route's branch.
     const expectSome = (findings, text) => assert.ok(findings.some((f) => f.includes(text)), `expected a finding about "${text}", got ${JSON.stringify(findings)}`);
-    expectSome(mutated('noticeSource', '<p className="font-semibold">{note.heading}</p>', '<p className="font-semibold">Step 2 did not predict a structure for this cluster.</p>'), 'spells a route sentence');
+    expectSome(mutated('noticeSource', '<p className="font-semibold">{note.heading}</p>', '<p className="font-semibold">the Chemical Structure step did not predict a structure for this cluster.</p>'), 'spells a route sentence');
     expectSome(mutated('noticeSource', '<p className="font-semibold">{note.heading}</p>', '<p className="font-semibold">{note.route}: no structure engine</p>'), 'opens with note.heading');
-    expectOne(mutated('noticeSource', '              Its consolidated class is', '              Step 2 bypassed this cluster; its consolidated class is'), 'says "bypassed"');
+    expectOne(mutated('noticeSource', '              Its consolidated class is', '              The Chemical Structure step bypassed this cluster; its consolidated class is'), 'says "bypassed"');
     expectOne(mutated('noticeSource', '{note.route !== null ? (', '{false ? ('), 'asks for the route first');
-    expectOne(mutated('viewerSource', 'This BGC has no Step 2 structure prediction record.', 'This BGC has not been processed through Step 2 structure prediction or is bypassed by the Tractability Gate.'), 'is not "bypassed"');
+    expectOne(mutated('viewerSource', 'This BGC has no Chemical Structure record.', 'This BGC has not been processed through Chemical Structure prediction or is bypassed by the Tractability Gate.'), 'is not "bypassed"');
     // A second place that draws the note, or reads the helper, is refused whichever file it is in.
     const second = { ...base.otherSources, 'pages/VisualizerPage.tsx': `${page}\n<BypassedNotice note={bypassNote(sp)} />` };
     expectOne(pageFindings({ ...base, otherSources: second }), 'pages/VisualizerPage.tsx draws the bypass note too');
@@ -9195,7 +9292,7 @@ describe('A cluster whose locus holds an iterative PKS core names the tools that
       documented: DOCUMENTED_BYPASS_REASONS['HR-PKS'],
       iterativePks: [EVIDENCE],
       route: 'Class only',
-      heading: 'Class only: Step 2 did not predict a structure for this cluster.',
+      heading: 'Class only: the Chemical Structure step did not predict a structure for this cluster.',
     });
     // a report written by the T204 gate still reads: the same evidence and sentence, and the note says the gate did it, as it was written
     const legacy = bypassNote(T204_BGC_009);
@@ -9279,7 +9376,7 @@ describe('A cluster whose locus holds an iterative PKS core names the tools that
       return evidenceFindings({ noticeSource: notice, helperSource: helper.replace(from, to) });
     };
     expectOne(mutatedNotice(') : note.iterativePks.length > 0 ? (', ') : note.consensusClass ? (\n          <>x</>\n        ) : note.iterativePks.length > 0 ? ('), 'only after it has asked');
-    expectOne(mutatedNotice('Its consolidated class is <span', 'Step 2 bypassed it; class <span'), 'carries its route is given its consolidated class');
+    expectOne(mutatedNotice('Its consolidated class is <span', 'The Chemical Structure step bypassed it; class <span'), 'carries its route is given its consolidated class');
     expectOne(mutatedNotice(', whose consolidated class is ', ', its class is '), 'not "its class was bypassed"');
     expectOne(mutatedNotice('{note.iterativePks.length > 0 && (\n        <p className="break-words" data-testid="bypassed-iterative-pks-evidence">', '{(\n        <p className="break-words" data-testid="bypassed-iterative-pks-evidence">'), 'only when the record has evidence');
     expectOne(mutatedNotice('Tool classes that name an iterative PKS: ', 'Iterative PKS: '), 'labelled');
@@ -9301,16 +9398,16 @@ describe('A cluster whose locus holds an iterative PKS core names the tools that
   });
 });
 
-describe('The Step 2 tab states only values Step 2 recorded, and says why a Bypassed cluster has none (T203)', () => {
+describe('The Chemical Structure tab states only values the Chemical Structure step recorded, and says why a Bypassed cluster has none (T203)', () => {
   // T188 made the tab say why a Bypassed cluster has no structure. The rest of the tab still stated values nothing had produced: the
   // subtitle "Stereochemically resolved structure synthesized by RAIChU ensemble", "Cyclization: Linear" (a fallback), "Synthesis Engine:
   // RAIChU + Stachelhaus-NN" (a constant), and an empty domain list and monomer list worded as a search that found nothing, for a cluster
-  // `TractabilityGate` routed past every engine. The words are `utils/step2Record.ts`'s (checked by `step2Record.test.mjs`); this block
-  // pins that the components use them, that "bypassed" is defined once, and what the words rest on in the producer and the Step 2 guide.
+  // `TractabilityGate` routed past every engine. The words are `utils/chemicalStructureRecord.ts`'s (checked by `chemicalStructureRecord.test.mjs`); this block
+  // pins that the components use them, that "bypassed" is defined once, and what the words rest on in the producer and the Chemical Structure guide.
   const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
   const repoRoot = path.resolve(webDir, '..');
-  const guideSource = fs.readFileSync(path.join(repoRoot, 'docs', 'step_02_structure_prediction.md'), 'utf-8');
-  const producerSource = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'step2_structure_predictor.py'), 'utf-8');
+  const guideSource = fs.readFileSync(path.join(repoRoot, 'docs', 'chemical_structure.md'), 'utf-8');
+  const producerSource = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'chemical_structure.py'), 'utf-8');
   const rippSource = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'ripp.py'), 'utf-8');
   const modelsSource = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'consolidation', 'models.py'), 'utf-8');
   const routingSource = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'structure_routing.py'), 'utf-8');
@@ -9321,7 +9418,7 @@ describe('The Step 2 tab states only values Step 2 recorded, and says why a Bypa
     table: read('components/structure/CatalyticDomainTable.tsx'),
     scorecard: read('components/structure/BgcMapScorecard.tsx'),
     page: read('pages/VisualizerPage.tsx'),
-    record: read('utils/step2Record.ts'),
+    record: read('utils/chemicalStructureRecord.ts'),
     others: Object.fromEntries(
       getAllFiles(webSrcDir, ['.ts', '.tsx'])
         .map((file) => [path.relative(webSrcDir, file), fs.readFileSync(file, 'utf-8')])
@@ -9336,8 +9433,8 @@ describe('The Step 2 tab states only values Step 2 recorded, and says why a Bypa
     for (const [name, source] of Object.entries({ viewer, ribbon, table, scorecard, page })) {
       for (const text of dead) if (source.includes(text)) found.push(`${name} still states ${text} as a constant or a fallback`);
     }
-    if (/No collinear assembly monomers/.test(ribbon)) found.push('the ribbon words its empty text in the component: it comes from utils/step2Record.ts');
-    if (/detected in this cluster/.test(table)) found.push('the domain table words its empty text in the component: it comes from utils/step2Record.ts');
+    if (/No collinear assembly monomers/.test(ribbon)) found.push('the ribbon words its empty text in the component: it comes from utils/chemicalStructureRecord.ts');
+    if (/detected in this cluster/.test(table)) found.push('the domain table words its empty text in the component: it comes from utils/chemicalStructureRecord.ts');
     // The viewer words each statement from the record, through the helpers.
     if (!viewer.includes('{structureSubtitle(prediction)}')) found.push('the viewer subtitle comes from structureSubtitle(prediction)');
     if (!viewer.includes('<CellValue cell={monomersCell(prediction)} />')) found.push('the Monomers cell comes from monomersCell(prediction)');
@@ -9361,23 +9458,23 @@ describe('The Step 2 tab states only values Step 2 recorded, and says why a Bypa
     if (!/\n\s+noEngine: NoEngineWords \| null;\n/.test(scorecard)) found.push('scorecard: the noEngine prop is required (a missing one is a tsc error)');
     if (!/!hasScore && withheldReason \? \([\s\S]*?\) : !hasScore && noEngine \? \(\s*<p[^>]*data-testid="bgc-map-bypassed">\s*\{noEngine\.bgcMap\}/.test(scorecard)) found.push('scorecard: a record no structure engine ran for says BGC-MAP was not run, after the withheld reason');
     if (!scorecard.includes("{hasScore ? ratingLabel : withheldReason ? 'Not Scored' : noEngine ? 'Not Run' : 'Not Evaluated'}")) found.push("scorecard: the badge says 'Not Run' for a record no structure engine ran for");
-    // T244: no component spells a sentence of the route or of "bypassed": every one comes from utils/step2Record.ts or utils/bypassReason.ts.
+    // T244: no component spells a sentence of the route or of "bypassed": every one comes from utils/chemicalStructureRecord.ts or utils/bypassReason.ts.
     for (const [name, source] of Object.entries({ viewer, ribbon, table, scorecard, page })) {
       const code = source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
-      const own = code.match(/route runs no structure engine|route predicts none|Not run: |Not predicted: |bypassed cluster|it was bypassed|Step 2 bypassed/);
+      const own = code.match(/route runs no structure engine|route predicts none|Not run: |Not predicted: |bypassed cluster|it was bypassed|the Chemical Structure step bypassed/);
       if (own) found.push(`${name} spells "${own[0]}" itself: the words come from noEngineWords()`);
     }
     // The page defines nothing: one `noEngineWords()` (built on `isBypassed()`), handed down three times, and the count of a search that
     // did not happen is not drawn.
     if (!page.includes('const noEngine = noEngineWords(currentBgc.structure_prediction);')) found.push('the page reads the words from noEngineWords(), built on isBypassed(), the one definition');
     if ((page.match(/noEngine=\{noEngine\}/g) ?? []).length !== 3) found.push('the page hands noEngine to the BGC-MAP card, the ribbon and the domain table, and to nothing else');
-    if (!page.includes('count: noEngine ? undefined : currentBgc.structure_prediction?.a_domains?.length,')) found.push('the Step 2 tab shows no domain count for a record no structure engine ran for (Step 2 did not count any)');
+    if (!page.includes('count: noEngine ? undefined : currentBgc.structure_prediction?.a_domains?.length,')) found.push('the Chemical Structure tab shows no domain count for a record no structure engine ran for (the Chemical Structure step did not count any)');
     if (/\bbypassNote\(/.test(page)) found.push('the page leaves the note and its helper to the viewer');
     // The one definition: the tier is read in utils/structureRoute.ts only (T231), and the words module reads it through isBypassed().
     for (const [name, source] of Object.entries(others)) {
       if (/tractability_tier\s*[!=]==?\s*['"]Bypassed['"]/.test(source)) found.push(`${name} compares the tier to 'Bypassed' itself: use isBypassed()`);
     }
-    if (/tractability_tier/.test(record)) found.push('utils/step2Record.ts reads the tier itself: use isBypassed()');
+    if (/tractability_tier/.test(record)) found.push('utils/chemicalStructureRecord.ts reads the tier itself: use isBypassed()');
     return found;
   }
 
@@ -9397,7 +9494,7 @@ describe('The Step 2 tab states only values Step 2 recorded, and says why a Bypa
     const partial = methodBody('_partial_record');
     const assembled = methodBody('_assembled_record');
     const routed = methodBody('_predict_routed');
-    if (!bypassed || !partial || !assembled || !routed) return ['_predict_routed or one of its three record builders (_bypassed_record, _partial_record, _assembled_record) not found in step2_structure_predictor.py'];
+    if (!bypassed || !partial || !assembled || !routed) return ['_predict_routed or one of its three record builders (_bypassed_record, _partial_record, _assembled_record) not found in chemical_structure.py'];
     for (const [what, needle] of [
       ['the domain harvest', '_specificity_domains('],
       ['the RiPP hunter', 'FungalRippPrecursorHunter.hunt('],
@@ -9424,7 +9521,7 @@ describe('The Step 2 tab states only values Step 2 recorded, and says why a Bypa
       ['metadata["engine"] = RIPP_ENGINE if ripp_ran else engine', partial],
       ['metadata["ripp_hunter_method"] = RIPP_HUNTER_METHOD if ripp_ran else METHOD_NOT_COMPUTED', partial],
       ['"source_mode": "fungal_ripp_hunter",', partial],
-    ]) if (!where.includes(needle)) found.push(`Step 2 no longer records ${needle}`);
+    ]) if (!where.includes(needle)) found.push(`The Chemical Structure step no longer records ${needle}`);
     // The RiPP record reports candidates: it claims no field of RAIChU, which does not run for it.
     for (const claimed of ['"is_cyclic"', '"raichu_version"', '"substrate_source"', 'RaichuRippRunner', 'self._raichu.']) {
       if (partial.includes(claimed)) found.push(`the RiPP record claims ${claimed}, which belongs to RAIChU: RAIChU does not run for it`);
@@ -9434,7 +9531,7 @@ describe('The Step 2 tab states only values Step 2 recorded, and says why a Bypa
     if (!/METHOD_NOT_COMPUTED = "not_computed"/.test(models)) found.push("METHOD_NOT_COMPUTED is no longer 'not_computed'");
     const start = guide.indexOf('### 2.3');
     const section = start < 0 ? '' : guide.slice(start, guide.indexOf('\n---', start));
-    if (!section) return [...found, 'docs/step_02_structure_prediction.md has no section 2.3'];
+    if (!section) return [...found, 'docs/chemical_structure.md has no section 2.3'];
     for (const [name, text] of Object.entries(record)) if (!section.includes(text)) found.push(`section 2.3 of the guide no longer quotes ${name}: "${text}"`);
     return found;
   }
@@ -9460,14 +9557,14 @@ describe('The Step 2 tab states only values Step 2 recorded, and says why a Bypa
     CLASS_ONLY_NOTE_HEADING: bypassNote(routedRecord('B_CLASS')).heading,
   };
 
-  it('words every value of the Step 2 tab from the record, through utils/step2Record.ts, and defines "bypassed" once', () => {
+  it('words every value of the Chemical Structure tab from the record, through utils/chemicalStructureRecord.ts, and defines "bypassed" once', () => {
     assert.deepStrictEqual(tabFindings(sources()), []);
-    assert.match(read('components/structure/AssemblyRibbon.tsx'), /import \{ RIBBON_EMPTY, type NoEngineWords \} from '..\/..\/utils\/step2Record';/);
-    assert.match(read('components/structure/CatalyticDomainTable.tsx'), /import \{ DOMAINS_EMPTY, type NoEngineWords \} from '..\/..\/utils\/step2Record';/);
-    assert.match(read('components/structure/BgcMapScorecard.tsx'), /import type \{ NoEngineWords \} from '..\/..\/utils\/step2Record';/);
-    assert.match(read('pages/VisualizerPage.tsx'), /import \{ noEngineWords \} from '..\/utils\/step2Record';/);
+    assert.match(read('components/structure/AssemblyRibbon.tsx'), /import \{ RIBBON_EMPTY, type NoEngineWords \} from '..\/..\/utils\/chemicalStructureRecord';/);
+    assert.match(read('components/structure/CatalyticDomainTable.tsx'), /import \{ DOMAINS_EMPTY, type NoEngineWords \} from '..\/..\/utils\/chemicalStructureRecord';/);
+    assert.match(read('components/structure/BgcMapScorecard.tsx'), /import type \{ NoEngineWords \} from '..\/..\/utils\/chemicalStructureRecord';/);
+    assert.match(read('pages/VisualizerPage.tsx'), /import \{ noEngineWords \} from '..\/utils\/chemicalStructureRecord';/);
     // the words are built on the one definition of "no structure engine ran" (T203) and the route's word (T231, T244)
-    const words = read('utils/step2Record.ts');
+    const words = read('utils/chemicalStructureRecord.ts');
     assert.ok(/export function noEngineWords\(prediction\?: TierAStructurePrediction \| null\): NoEngineWords \| null \{\s*if \(!prediction \|\| !isBypassed\(prediction\)\) return null;\s*const route = noEngineRoute\(prediction\);\s*if \(route === null\) return BYPASSED_WORDS;/.test(words), 'noEngineWords asks isBypassed() first, then the route helper, and keeps the old words for an older report');
   });
 
@@ -9511,10 +9608,10 @@ describe('The Step 2 tab states only values Step 2 recorded, and says why a Bypa
     expectOne(mutated('scorecard', ') : !hasScore && noEngine ? (', ') : false ? ('), 'says BGC-MAP was not run');
     expectOne(mutated('scorecard', "noEngine ? 'Not Run' : 'Not Evaluated'", "'Not Evaluated'"), "'Not Run'");
     // T244: a component that spells the words itself (a route sentence, a "Not run:" cell, the old "bypassed" ones)
-    expectSome(mutated('ribbon', '{noEngine ? noEngine.ribbon : RIBBON_EMPTY}', '{noEngine ? `Step 2 assembled no monomers for this cluster: the ${noEngine.route} route runs no structure engine.` : RIBBON_EMPTY}'), 'ribbon spells "route runs no structure engine"');
+    expectSome(mutated('ribbon', '{noEngine ? noEngine.ribbon : RIBBON_EMPTY}', '{noEngine ? `The Chemical Structure step assembled no monomers for this cluster: the ${noEngine.route} route runs no structure engine.` : RIBBON_EMPTY}'), 'ribbon spells "route runs no structure engine"');
     expectSome(mutated('viewer', '{noEngine.notRun}', '{`Not run: ${noEngine.route}`}'), 'viewer spells "Not run: "');
-    expectSome(mutated('scorecard', '{noEngine.bgcMap}', "{'BGC-MAP was not run on this cluster: it scores a predicted structure, and Step 2 predicted none for this bypassed cluster.'}"), 'scorecard spells "bypassed cluster"');
-    expectSome(mutated('viewer', '{noEngine?.canvas ?? CANVAS_EMPTY}', "{noEngine ? 'No chemical scaffold was generated: Step 2 bypassed it.' : CANVAS_EMPTY}"), 'viewer spells "Step 2 bypassed"');
+    expectSome(mutated('scorecard', '{noEngine.bgcMap}', "{'BGC-MAP was not run on this cluster: it scores a predicted structure, and the Chemical Structure step predicted none for this bypassed cluster.'}"), 'scorecard spells "bypassed cluster"');
+    expectSome(mutated('viewer', '{noEngine?.canvas ?? CANVAS_EMPTY}', "{noEngine ? 'No chemical scaffold was generated: the Chemical Structure step bypassed it.' : CANVAS_EMPTY}"), 'viewer spells "the Chemical Structure step bypassed"');
     expectOne(mutated('table', 'noEngine ? noEngine.domains : DOMAINS_EMPTY}', "noEngine ? noEngine.domains : DOMAINS_EMPTY}{noEngine && ' (it was bypassed)'}"), 'table spells "it was bypassed"');
     // The page: one definition handed down, no count of a search that did not happen.
     const ownDefinition = base.page.replace('const noEngine = noEngineWords(currentBgc.structure_prediction);', "const noEngine = currentBgc.structure_prediction?.tractability_tier === 'Bypassed' ? null : null;");
@@ -9649,7 +9746,7 @@ function textWrapFindings(source, label) {
 
 describe('The RiPP precursor viewer wraps every row that holds text and breaks every recorded text anywhere, so the BGC page of a RiPP cluster fits 320 px (T205)', () => {
   // Measured on the base build (headless Chrome, `documentElement.scrollWidth` against `clientWidth`, mobile emulation on and off): the
-  // Step 2 tab of the demo's Tier A RiPP cluster (BGC_002) was 335 px wide at 320 px. The viewer's header was ONE nowrap flex row:
+  // Chemical Structure tab of the demo's Tier A RiPP cluster (BGC_002) was 335 px wide at 320 px. The viewer's header was ONE nowrap flex row:
   // [icon + title + family pill] [cleavage text]. The title wrapped to four lines and the pill to two (each at its longest word), the
   // cleavage text to four (88 px), and 209 + 88 px of minimum widths do not fit the card's 240 px, so the row ended at 335. With a
   // long recorded token (a family or cleavage name, a core peptide, an error path, a machinery keyword) the page went to 850-1,413 px:
@@ -9794,7 +9891,7 @@ describe('A gene whose arrow has no room for its locus tag has none, selected, h
     if (!/\{hoveredGene && \(\s*<div\s+className="absolute z-50 pointer-events-none/.test(track)) found.push('a hovered or focused gene shows its popover');
     if (!/\{hoveredGene\.gene_name \|\| hoveredGene\.locus_tag\}/.test(track)) found.push('the popover is titled with the gene name, or the locus tag when it has none');
     if (!/\(gene: GeneFeature, element: SVGGElement\) => \{\s*setHoveredGene\(gene\);/.test(track)) found.push('a focused gene shows the popover a hovered one shows (handleGeneFocus sets hoveredGene)');
-    if (!/<h4[^>]*>\s*<span>\{selectedGene\.locus_tag\}<\/span>/.test(table)) found.push('the gene panel\'s heading starts with the selected gene\'s locus tag');
+    if (!/<h4[^>]*>\s*<span[^>]*>\{selectedGene\.locus_tag\}<\/span>/.test(table)) found.push('the gene panel\'s heading starts with the selected gene\'s locus tag');
     if (!/\{gene\.gene_name && \(\s*<div className="text-xs text-slate-600 dark:text-slate-400 font-normal">\{gene\.locus_tag\}<\/div>\s*\)\}/.test(table)) found.push('the gene table prints the locus tag of a named gene under its name');
     return found;
   }
@@ -9840,7 +9937,7 @@ describe('A gene whose arrow has no room for its locus tag has none, selected, h
     only(mutate('track', 'aria-label={label}\n', ''), 'role="button"');
     only(mutate('track', '{hoveredGene.gene_name || hoveredGene.locus_tag}', '{hoveredGene.gene_name}'), 'popover is titled');
     only(mutate('track', '      setHoveredGene(gene);\n      setFocusRingTag', '      setFocusRingTag'), 'focused gene shows the popover');
-    only(mutate('table', '<span>{selectedGene.locus_tag}</span>', '<span>{selectedGene.gene_name}</span>'), 'gene panel');
+    only(mutate('table', '<span className="[overflow-wrap:anywhere]">{selectedGene.locus_tag}</span>', '<span className="[overflow-wrap:anywhere]">{selectedGene.gene_name}</span>'), 'gene panel');
     only(mutate('table', '<div className="text-xs text-slate-600 dark:text-slate-400 font-normal">{gene.locus_tag}</div>', ''), 'gene table prints');
     // A tag written a second time, outside the placement, is refused.
     only(mutate('track', '{gene.locus_tag}\n              </text>', '{gene.locus_tag}\n              </text>\n              <text x={0}>{gene.locus_tag}</text>'), 'one <text>');
@@ -10017,10 +10114,10 @@ describe('A figure that follows the screen is exported at one reference frame, n
   });
 });
 
-describe('The Step 2 tab and the pages say nothing false about a record the structure route made (T233)', () => {
+describe('The Chemical Structure tab and the pages say nothing false about a record the structure route made (T233)', () => {
   // T233: the structure route decides the engines, and `tractability_tier` is only its alias: "Tier A" now includes records that hold building
   // blocks and no SMILES (A_PARTIAL), and no PKS is Tier A. Every sentence the pages used to say about Tier A or about the bypass is worded from
-  // what Step 2 recorded, and the pages that described the old gate are corrected (the plain words of the route are phase 3).
+  // what the Chemical Structure step recorded, and the pages that described the old gate are corrected (the plain words of the route are phase 3).
   const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
   const ripp = read('components/structure/RippPrecursorViewer.tsx');
   const funnel = read('components/discovery/TractabilityFunnel.tsx');
@@ -10041,7 +10138,7 @@ describe('The Step 2 tab and the pages say nothing false about a record the stru
     }
     // No page says that a polyketide synthase, or every RiPP, goes to structure generation.
     for (const [name, source] of Object.entries({ funnel: funnelSource, help: helpSource, about: aboutSource })) {
-      if (/Collinear NRPS\/PKS|modular Type I PKS|NRPS, Type I PKS|NRPS, Type I PKS, Hybrids/.test(source)) found.push(`${name} still says a PKS is a collinear assembly line that Step 2 predicts a structure for`);
+      if (/Collinear NRPS\/PKS|modular Type I PKS|NRPS, Type I PKS|NRPS, Type I PKS, Hybrids/.test(source)) found.push(`${name} still says a PKS is a collinear assembly line that the Chemical Structure step predicts a structure for`);
       if (/Tractability Gate/.test(source)) found.push(`${name} still describes the retired Tractability Gate`);
     }
     // The alias is documented as an alias in the types, and the source is typed.
@@ -10077,14 +10174,14 @@ describe('The structure route is read in one place and said in plain words (T231
   // decides "has a structure" by comparing the derived alias `tractability_tier` any more (since T233 "Tier A" includes Partial, which has none).
   // `utils/structureRoute.ts` (checked by `structureRoute.test.mjs`, which reads the producer and the design) is the only file that reads the
   // route fields; an older report (no `structure_route`) keeps its two old words and says its route is not recorded. This block pins the
-  // scan that keeps it so, the funnel's route row, the grid's column, the Step 2 tab, the Help entry, and runs each over mutated sources.
+  // scan that keeps it so, the funnel's route row, the grid's column, the Chemical Structure tab, the Help entry, and runs each over mutated sources.
   const ts = createRequire(import.meta.url)('typescript');
   const repoRoot = path.resolve(webDir, '..');
   const HELPER = 'utils/structureRoute.ts';
-  // T239: the one reader of the record's note that a module took the first drawable call (`metadata.first_drawable_calls`, Step 2 guide 4.11), a
+  // T239: the one reader of the record's note that a module took the first drawable call (`metadata.first_drawable_calls`, Chemical Structure guide 4.11), a
   // sibling of the route helper under the same rule: a component gets `FirstDrawableNote` views, never these fields.
   const HELPERS = [HELPER, 'utils/firstDrawableCall.ts'];
-  // T236 adds the evidence the Step 2 tab shows beside the route: the cores and what each one carries, the analog hit, antiSMASH's hint and
+  // T236 adds the evidence the Chemical Structure tab shows beside the route: the cores and what each one carries, the analog hit, antiSMASH's hint and
   // the predictors' calls. Components receive views (`coreEvidence()`, `analogHits()`, `hintSmiles()`), never these fields.
   const FIELDS = [
     'tractability_tier', 'structure_route', 'route_reasons', 'mixed_locus',
@@ -10125,7 +10222,7 @@ describe('The structure route is read in one place and said in plain words (T231
             if (ts.isStringLiteralLike(side) && OLD_WORDS.has(side.text)) found.push(`${at(node)} compares with '${side.text}': use hasStructure() / isBypassed() / routeLabel()`);
           }
         }
-        // T244: a Step 2 record's `status` is display text: searching it decides nothing (`isRippRecord()` reads the record).
+        // T244: a Chemical Structure record's `status` is display text: searching it decides nothing (`isRippRecord()` reads the record).
         if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) && STRING_SEARCHES.has(node.expression.name.text)) {
           const target = node.expression.expression;
           if (ts.isPropertyAccessExpression(target) && target.name.text === 'status') found.push(`${at(node)} searches .status with .${node.expression.name.text}(): the status is display text, ask utils/structureRoute.ts`);
@@ -10219,7 +10316,7 @@ describe('The structure route is read in one place and said in plain words (T231
     if (!funnel.includes('const stageId = routeFilterId(group.id);') || !funnel.includes('onSelectStage(isSelected ? null : stageId)')) found.push('a route chip toggles the filter named by routeFilterId()');
     if (!/aria-label=\{`Filter by \$\{group\.word\}: \$\{group\.count\}/.test(funnel)) found.push('the chip\'s name starts with the visible word (SC 2.5.3)');
     if (!funnel.includes('<RouteNotRecordedNote unrouted={routes.unrouted} />')) found.push('an older report says its route is not recorded');
-    if (!/data-testid="route-strip-empty"/.test(funnel) || !funnel.includes("routes.groups[0].id === 'NO_STEP2_RECORD'")) found.push('a dataset with no Step 2 record says so instead of counting zeros');
+    if (!/data-testid="route-strip-empty"/.test(funnel) || !funnel.includes("routes.groups[0].id === 'NO_CHEMICAL_STRUCTURE_RECORD'")) found.push('a dataset with no Chemical Structure record says so instead of counting zeros');
     if (!/isSelected\s*\?\s*'bg-cyan-50 dark:bg-cyan-950\/40 border-cyan-700 dark:border-cyan-500 ring-2 ring-cyan-700 dark:ring-cyan-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-dark-900/.test(funnel)) found.push('the selected chip draws the T162 selected state');
     if (/Translational Tractability/.test(funnel)) found.push('the funnel heading still says Tractability');
     // the filter and the gallery
@@ -10229,14 +10326,14 @@ describe('The structure route is read in one place and said in plain words (T231
     // the grid
     if (!/<th scope="col" className="py-3\.5">Structure route<\/th>/.test(grid)) found.push('the grid column is "Structure route"');
     if (!/<StructureRouteBadge prediction=\{bgc\.structure_prediction\} variant="chip" \/>/.test(grid)) found.push('the grid cell is the route badge');
-    if (!grid.includes('No Step 2 record')) found.push('a cluster with no Step 2 record is not "bypassed" in the grid');
+    if (!grid.includes('No Chemical Structure record')) found.push('a cluster with no Chemical Structure record is not "bypassed" in the grid');
     if (!grid.includes('const unrouted = routeGroups(effectiveBgcs).unrouted;') || !grid.includes('<RouteNotRecordedNote unrouted={unrouted} />')) found.push('the grid says once that older clusters carry no route');
-    // the Step 2 tab
+    // the Chemical Structure tab
     if (!viewer.includes('<StructureRouteBadge prediction={prediction} variant="badge" />')) found.push('the viewer draws the route badge');
     if (!/\{structureSubtitle\(prediction\)\}<\/p>\s*<StructureRouteNote prediction=\{prediction\} \/>/.test(viewer)) found.push('the route note follows the subtitle');
-    if (!visualizer.includes('const structureHeld = hasStructure(currentBgc.structure_prediction);') || !visualizer.includes('highlight: structureHeld,')) found.push('the Step 2 tab is marked when Step 2 holds a structure, not when the alias says Tier A');
+    if (!visualizer.includes('const structureHeld = hasStructure(currentBgc.structure_prediction);') || !visualizer.includes('highlight: structureHeld,')) found.push('the Chemical Structure tab is marked when the Chemical Structure step holds a structure, not when the alias says Tier A');
     // the badge: a word, a tone with a dark pair, an older report apart (the tab keeps the status it stored)
-    if (!badge.includes("((variant === 'badge' ? status : null) ?? routeLabel(prediction))")) found.push('an older report keeps the status it stored in the Step 2 tab badge, and the old word in the chip');
+    if (!badge.includes("((variant === 'badge' ? status : null) ?? routeLabel(prediction))")) found.push('an older report keeps the status it stored in the Chemical Structure tab badge, and the old word in the chip');
     for (const route of ['A_ASSEMBLE', 'A_PARTIAL', 'B_HOMOLOGY', 'B_CLASS', 'REVIEW', 'SKIP', 'legacy']) {
       const tone = badge.match(new RegExp(`\\b${route}:\\s*\\n?\\s*'([^']*)'`))?.[1] ?? '';
       if (!/\bbg-[a-z]+-\d+\b/.test(tone) || !/\bdark:bg-/.test(tone) || !/\bborder-/.test(tone) || !/\bdark:border-/.test(tone) || !/\btext-[a-z]+-\d+\b/.test(tone) || !/\bdark:text-/.test(tone)) found.push(`the tone of ${route} has no complete light and dark pair: ${tone}`);
@@ -10259,7 +10356,7 @@ describe('The structure route is read in one place and said in plain words (T231
     return found;
   }
 
-  it('shows the route in the funnel, the grid, the Step 2 tab and Help in the six words, with an older report apart', () => {
+  it('shows the route in the funnel, the grid, the Chemical Structure tab and Help in the six words, with an older report apart', () => {
     assert.deepStrictEqual(pageFindings(source()), []);
   });
 
@@ -10277,7 +10374,7 @@ describe('The structure route is read in one place and said in plain words (T231
     some(mutated('funnel', 'onSelectStage(isSelected ? null : stageId)', 'onSelectStage(null)'), 'toggles the filter');
     some(mutated('funnel', 'aria-label={`Filter by ${group.word}:', 'aria-label={`Filter:'), 'visible word');
     some(mutated('funnel', '<RouteNotRecordedNote unrouted={routes.unrouted} />', ''), 'route is not recorded');
-    some(mutated('funnel', "routes.groups[0].id === 'NO_STEP2_RECORD'", 'false'), 'no Step 2 record');
+    some(mutated('funnel', "routes.groups[0].id === 'NO_CHEMICAL_STRUCTURE_RECORD'", 'false'), 'no Chemical Structure record');
     some(mutated('funnel', 'border-cyan-700 dark:border-cyan-500 ring-2 ring-cyan-700 dark:ring-cyan-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-dark-900 shadow-md\'\n                      : \'bg-slate', 'border-cyan-500 ring-2 ring-cyan-500 shadow-md\'\n                      : \'bg-slate'), 'selected state');
     some(mutated('funnel', 'Structure Routes &amp; Discovery Funnel', 'Translational Tractability &amp; Discovery Funnel'), 'Tractability');
     some(mutated('discovery', 'return matchesRouteFilter(b, activeStage);', "return b.structure_prediction?.tractability_tier === 'Tier A';"), 'matchesRouteFilter()');
@@ -10285,7 +10382,7 @@ describe('The structure route is read in one place and said in plain words (T231
     some(mutated('gallery', '{emptyReason ?? ', '{'), 'route reason');
     some(mutated('grid', '>Structure route</th>', '>Tractability</th>'), 'Structure route');
     some(mutated('grid', 'variant="chip" />', 'variant="badge" />'), 'route badge');
-    some(mutated('grid', 'No Step 2 record', 'Bypassed'), 'no Step 2 record');
+    some(mutated('grid', 'No Chemical Structure record', 'Bypassed'), 'no Chemical Structure record');
     some(mutated('grid', '<RouteNotRecordedNote unrouted={unrouted} />', ''), 'older clusters');
     some(mutated('viewer', 'variant="badge"', 'variant="chip"'), 'route badge');
     some(mutated('badge', "((variant === 'badge' ? status : null) ?? routeLabel(prediction))", 'routeLabel(prediction)'), 'status it stored');
@@ -10312,15 +10409,15 @@ describe('The structure route is read in one place and said in plain words (T231
     assert.ok(badge.includes("const label = route !== null ? ROUTE_WORDS[route] : ((variant === 'badge' ? status : null) ?? routeLabel(prediction));"));
     assert.ok(badge.includes("title={reason ?? (route === null ? ROUTE_NOT_RECORDED_NOTE : undefined)}"));
     // the reason is the producer's, verbatim and labelled
-    assert.ok(badge.includes('<span className="font-semibold">Reason recorded by Step 2: </span>'));
+    assert.ok(badge.includes('<span className="font-semibold">Reason recorded by the Chemical Structure step: </span>'));
     assert.ok(/\{explanation\.reason\}/.test(badge) && !/explanation\.reason\.(?:replace|toLowerCase|slice)/.test(badge));
     // the colour is only a hint: a word is always written
     assert.ok(badge.includes('{label}'));
   });
 });
 
-describe('The Step 2 tab shows the cores, their routes and reasons, the analog hit and antiSMASH\'s hint as what they are (T236)', () => {
-  // T236 (`docs/step_02_structure_routing.md` 3.3 and 7.2): beside the route, the tab lists the cores with the route and the reasons of each, the closest
+describe('The Chemical Structure tab shows the cores, their routes and reasons, the analog hit and antiSMASH\'s hint as what they are (T236)', () => {
+  // T236 (`docs/chemical_structure_routing.md` 3.3 and 7.2): beside the route, the tab lists the cores with the route and the reasons of each, the closest
   // characterised cluster by name only (D4) and antiSMASH's own core structure as a hint (D15). The record is read by `utils/structureRoute.ts` alone (the
   // T231 scan above, now with these fields), so what this block pins is what the components DO with a view: the reasons are printed as recorded, the
   // deciding one first, the full list one button away; the analog hit holds no structure; the hint is text, labelled, and never reaches the structure
@@ -10328,7 +10425,7 @@ describe('The Step 2 tab shows the cores, their routes and reasons, the analog h
   const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
   const source = () => ({
     page: read('pages/VisualizerPage.tsx'),
-    panel: read('components/structure/Step2RoutingPanel.tsx'),
+    panel: read('components/structure/ChemicalStructureRoutingPanel.tsx'),
     table: read('components/structure/CoreRouteTable.tsx'),
     analog: read('components/structure/AnalogHitBlock.tsx'),
     hint: read('components/structure/HintSmilesBlock.tsx'),
@@ -10340,9 +10437,9 @@ describe('The Step 2 tab shows the cores, their routes and reasons, the analog h
   function findings({ page, panel, table, analog, hint, viewer }) {
     const found = [];
     // the page: one panel, keyed by the cluster so an open row does not follow the reader to the next one, between the viewer and the ribbon
-    if (!page.includes("import { Step2RoutingPanel } from '../components/structure/Step2RoutingPanel';")) found.push('the page imports Step2RoutingPanel');
-    const tag = '<Step2RoutingPanel key={currentBgc.consolidated_id} prediction={currentBgc.structure_prediction} />';
-    if (!page.includes(tag)) found.push('the page renders the panel keyed by the cluster, from the Step 2 record');
+    if (!page.includes("import { ChemicalStructureRoutingPanel } from '../components/structure/ChemicalStructureRoutingPanel';")) found.push('the page imports ChemicalStructureRoutingPanel');
+    const tag = '<ChemicalStructureRoutingPanel key={currentBgc.consolidated_id} prediction={currentBgc.structure_prediction} />';
+    if (!page.includes(tag)) found.push('the page renders the panel keyed by the cluster, from the Chemical Structure record');
     const at = (needle) => page.indexOf(needle);
     if (!(at('<ChemicalStructureViewer') < at(tag) && at(tag) < at('<AssemblyRibbon'))) found.push('the panel sits between the structure viewer and the assembly ribbon');
     // the panel: nothing for a record with no route (an older report renders as T231 left it); the three blocks otherwise
@@ -10373,7 +10470,7 @@ describe('The Step 2 tab shows the cores, their routes and reasons, the analog h
     if (/<a\b|href=|dangerouslySetInnerHTML|<svg|<img/.test(strip(analog))) found.push('the analog hit block draws nothing but text');
     if (!analog.includes('view.state === \'none\' ? ANALOG_NONE : ANALOG_NOT_RECORDED')) found.push('no analog hit and analog hit not recorded are told apart');
     if (!/\{hit\.similarity\}<\/span>\s*\{hit\.basis &&/.test(analog)) found.push('a similarity is printed with the number it is');
-    // the hint: text, titled, labelled, flagged, never the canvas; since T245 PIKAChU's drawing that Step 2 made and the server embedded, under the title
+    // the hint: text, titled, labelled, flagged, never the canvas; since T245 PIKAChU's drawing that the Chemical Structure step made and the server embedded, under the title
     const code = strip(hint);
     if (!hint.includes('hintSmiles(prediction)') || !/\{HINT_TITLE\}/.test(hint) || !hint.includes('<p data-testid="hint-smiles-not-drawn">{HINT_NOT_DRAWN}</p>')) found.push('the hint carries the title "not a prediction" and says it is not drawn');
     if (!hint.includes('Hint, not a prediction')) found.push('each hint is labelled as one');
@@ -10390,14 +10487,14 @@ describe('The Step 2 tab shows the cores, their routes and reasons, the analog h
     if (!/data-testid="hint-drawing-image"[^>]*className="[^"]*dark:filter dark:invert dark:hue-rotate-180/.test(code)) found.push('the dark theme inverts the drawing as it inverts the structure canvas');
     if (!/\{group\.completeness === 'fragment' && \(\s*<p[^>]*data-testid="hint-drawing-wildcard">\s*\{HINT_WILDCARD_KEY\}/.test(code)) found.push('a fragment\'s drawing says what its * is');
     if (!/\{view\.drawingsRecorded \? \(\s*<p data-testid="hint-smiles-drawn">\{HINT_DRAWN\}<\/p>\s*\) : \(\s*<p data-testid="hint-smiles-not-drawn">\{HINT_NOT_DRAWN\}<\/p>\s*\)\}/.test(code)) found.push('the block says "shown as text" for a report with no drawing, and that the hints are drawn otherwise');
-    if (!code.includes("group.drawing.state === 'none' && (") || !code.includes('{HINT_DRAWING_NONE}') || !code.includes('{hintDrawingNotFound(group.drawing.file)}')) found.push('a hint Step 2 did not draw, or whose file is not found, says so');
+    if (!code.includes("group.drawing.state === 'none' && (") || !code.includes('{HINT_DRAWING_NONE}') || !code.includes('{hintDrawingNotFound(group.drawing.file)}')) found.push('a hint the Chemical Structure step did not draw, or whose file is not found, says so');
     if (!/<code\s+data-testid="hint-smiles-text"[^>]*select-all[^>]*>\s*\{group\.smiles\}\s*<\/code>/.test(hint)) found.push('the hint\'s SMILES is text, as the report holds it');
     if (!hint.includes('data-testid="hint-fragment"') || !hint.includes("group.completeness === 'fragment'") || !hint.includes('wildcard atom')) found.push('a wildcard fragment is flagged as one (T113)');
     if (!hint.includes('Wildcard check not recorded') || !hint.includes("group.completeness === 'whole'")) found.push('a hint with no wildcard check is not called whole');
     if (!hint.includes('No scorer or service was run on it: ') || !hint.includes('group.withheldFrom.length > 0')) found.push('the hint says what was not run on it, only when the record says so');
     if (!hint.includes('view.state === \'none\' ? HINT_NONE : HINT_NOT_RECORDED')) found.push('no hint and hint not recorded are told apart');
     // the structure canvas knows nothing of either object
-    if (/hint|analog|Step2RoutingPanel|CoreRouteTable/i.test(strip(viewer))) found.push('the structure viewer must not read or draw the hint or the analog hit');
+    if (/hint|analog|ChemicalStructureRoutingPanel|CoreRouteTable/i.test(strip(viewer))) found.push('the structure viewer must not read or draw the hint or the analog hit');
     // none of the new files says "Tier" (the T231 scan fails it as well) or prints an engine's name as a finding of the page's own
     for (const [name, text] of Object.entries({ panel, table, analog, hint })) if (/\bTier\b/.test(strip(text))) found.push(`${name} says "Tier"`);
     return found;
@@ -10414,10 +10511,10 @@ describe('The Step 2 tab shows the cores, their routes and reasons, the analog h
       return findings({ ...base, [key]: base[key].replace(from, to) });
     };
     const some = (found, text) => assert.ok(found.some((f) => f.includes(text)), `expected a finding about "${text}", got ${JSON.stringify(found)}`);
-    const TAG = '<Step2RoutingPanel key={currentBgc.consolidated_id} prediction={currentBgc.structure_prediction} />';
+    const TAG = '<ChemicalStructureRoutingPanel key={currentBgc.consolidated_id} prediction={currentBgc.structure_prediction} />';
     some(mutated('page', TAG, ''), 'renders the panel');
     some(mutated('page', 'key={currentBgc.consolidated_id} prediction={currentBgc.structure_prediction} />\n\n            {currentBgc.structure_prediction?.predicted_monomer_sequence', 'prediction={currentBgc.structure_prediction} />\n\n            {currentBgc.structure_prediction?.predicted_monomer_sequence'), 'keyed by the cluster');
-    some(mutated('page', "import { Step2RoutingPanel } from '../components/structure/Step2RoutingPanel';", ''), 'imports Step2RoutingPanel');
+    some(mutated('page', "import { ChemicalStructureRoutingPanel } from '../components/structure/ChemicalStructureRoutingPanel';", ''), 'imports ChemicalStructureRoutingPanel');
     some(mutated('panel', 'if (!prediction || recordedRoute(prediction) === null) return null;', 'if (!prediction) return null;'), 'no route');
     some(mutated('panel', '<AnalogHitBlock prediction={prediction} />', ''), 'renders AnalogHitBlock');
     some(mutated('panel', '<HintSmilesBlock prediction={prediction} />', ''), 'renders HintSmilesBlock');
@@ -10482,7 +10579,7 @@ describe('The Step 2 tab shows the cores, their routes and reasons, the analog h
 });
 
 describe('The BGC page says when a module of the structure took the first drawable call and not the tool\'s top call (T239)', () => {
-  // T239 (Step 2 guide 2.3 and 4.11, decision D19): where the headline took the first call RAIChU can draw for an A domain whose top call it cannot,
+  // T239 (Chemical Structure guide 2.3 and 4.11, decision D19): where the headline took the first call RAIChU can draw for an A domain whose top call it cannot,
   // the ribbon prints the call drawn and the domain table the top call, each true; the page says why they differ, in both places, in the record's words.
   // The record is read by `utils/firstDrawableCall.ts` alone (the T231 scan above lists its fields), so what this block pins is what the components DO with
   // its notes: the page reads them once and hands them to both views as a required prop, the ribbon's module and the table's row say it (the module's
@@ -10516,8 +10613,8 @@ describe('The BGC page says when a module of the structure took the first drawab
     const found = [];
     // the page reads the notes once, after `noEngine`, and hands the same map to the two views
     if (!page.includes("import { firstDrawableCalls } from '../utils/firstDrawableCall';")) found.push('the page imports firstDrawableCalls');
-    if (page.split('const firstDrawable = firstDrawableCalls(currentBgc.structure_prediction);').length !== 2) found.push('the page reads the notes once, from the Step 2 record of the cluster on screen');
-    if (page.indexOf('const noEngine = noEngineWords(') < 0 || !(page.indexOf('const noEngine = noEngineWords(') < page.indexOf('const firstDrawable = '))) found.push('the notes are read after noEngine, with the other Step 2 views of the page');
+    if (page.split('const firstDrawable = firstDrawableCalls(currentBgc.structure_prediction);').length !== 2) found.push('the page reads the notes once, from the Chemical Structure record of the cluster on screen');
+    if (page.indexOf('const noEngine = noEngineWords(') < 0 || !(page.indexOf('const noEngine = noEngineWords(') < page.indexOf('const firstDrawable = '))) found.push('the notes are read after noEngine, with the other Chemical Structure views of the page');
     for (const name of ['AssemblyRibbon', 'CatalyticDomainTable']) {
       const instances = attributesOf(page, name);
       if (instances.length !== 1 || instances[0].firstDrawable !== '{firstDrawable}') found.push(`<${name}> must get firstDrawable={firstDrawable} (the same notes as the other view)`);
@@ -10755,3 +10852,282 @@ describe('The BGC page header lets a long cluster id and sample name wrap, so ev
     only(mutated('aria-label="Back to BGC Explorer"', 'aria-label="Back"'), 'no header row');
   });
 });
+
+describe('A step number is spelled in utils/steps.ts only; the stages and labels come from one catalogue (T253)', () => {
+  // Decision 30 (`docs/pipeline_five_steps.md` §1, §3.7, §3.8): a step is named by its function everywhere in the interface, and its
+  // number appears only in a badge ("Step 3"), which `utils/steps.ts` spells (`stepBadge`, `stepLabel`) from the catalogue that
+  // `steps.test.mjs` keeps equal to `pipeline_steps.py`. A "Step <digit>" anywhere else in the app (a JSX text, a string, a comment:
+  // the old numbering in a comment misleads as surely) is the old numbering, or a number that would drift from the step map; so
+  // is a name such as `step2Record` (§3.1 renames them by function), and so is a number put after "Step " at run time
+  // (`Step {st.step}`: the funnel's stages printed the old numbers that way). A docs path names the step by function since T254
+  // (`docs/chemical_structure.md`), so it holds no number either.
+  const STEP_NUMBER = /steps? ?\d|\bsteps? \$?\{/i;
+  const appFiles = () =>
+    getAllFiles(webSrcDir, ['.ts', '.tsx']).filter((file) => !path.relative(webSrcDir, file).startsWith('tests'));
+  const stepNumberFindings = (sources) => {
+    const found = [];
+    for (const [rel, code] of Object.entries(sources)) {
+      if (rel === path.join('utils', 'steps.ts')) continue;
+      code.split('\n').forEach((line, index) => {
+        if (STEP_NUMBER.test(line)) found.push(`${rel}:${index + 1}: ${line.trim().slice(0, 120)}`);
+      });
+    }
+    return found;
+  };
+  const sources = Object.fromEntries(appFiles().map((file) => [path.relative(webSrcDir, file), fs.readFileSync(file, 'utf-8')]));
+  const read = (rel) => sources[rel];
+
+  it('writes no "Step <digit>" outside utils/steps.ts', () => {
+    assert.ok(Object.keys(sources).length > 50, 'the app sources must be found');
+    assert.deepStrictEqual(stepNumberFindings(sources), []);
+  });
+
+  it('flags a step number written anywhere else (the scan itself)', () => {
+    const viewer = path.join('components', 'structure', 'ChemicalStructureViewer.tsx');
+    const mutated = (rel, from, to) => {
+      assert.ok(sources[rel].includes(from), `mutation anchor missing in ${rel}: ${from}`);
+      return { ...sources, [rel]: sources[rel].replace(from, to) };
+    };
+    const one = (src, where) => {
+      const found = stepNumberFindings(src);
+      assert.ok(found.length === 1 && found[0].startsWith(where), `expected one finding in ${where}, got ${JSON.stringify(found)}`);
+    };
+    one(mutated(viewer, 'This BGC has no Chemical Structure record.', 'This BGC has no Step 3 record.'), viewer);
+    one(mutated('App.tsx', '// Match #/discovery (Unified Discovery Studio)', '// Match #/discovery (Steps 3-5)'), 'App.tsx');
+    one(mutated(path.join('pages', 'VisualizerPage.tsx'), 'label: stepLabel(CHEMICAL_STRUCTURE),', "label: 'Step 3: Chemical Structure',"), path.join('pages', 'VisualizerPage.tsx'));
+    one(mutated(path.join('pages', 'AboutPipelinePage.tsx'), '{stepBadge(BGC_MINING)}', 'STEP 1'), path.join('pages', 'AboutPipelinePage.tsx'));
+    one(mutated(path.join('components', 'discovery', 'TractabilityFunnel.tsx'), '<span>{stepBadge(st.step)}</span>', '<span>Step {st.step}</span>'), path.join('components', 'discovery', 'TractabilityFunnel.tsx'));
+    one(mutated(path.join('pages', 'DiscoveryPage.tsx'), '{stepBadge(CHEMICAL_CLASSIFICATION)} &bull;', '{`Step ${order}`} &bull;'), path.join('pages', 'DiscoveryPage.tsx'));
+    one(mutated(path.join('pages', 'VisualizerPage.tsx'), "import { noEngineWords } from '../utils/chemicalStructureRecord';", "import { noEngineWords } from '../utils/step2Record';"), path.join('pages', 'VisualizerPage.tsx'));
+    // the catalogue itself spells the badge
+    assert.deepStrictEqual(stepNumberFindings({ [path.join('utils', 'steps.ts')]: 'export const x = `Step ${n}`; // "Step 3"' }), []);
+  });
+
+  it('labels the navigation, the BGC page tabs, the step pages and the launcher from the catalogue', () => {
+    const navbar = read(path.join('components', 'layout', 'Navbar.tsx'));
+    assert.match(navbar, /label: stepLabel\(step\.id\),/);
+    assert.match(navbar, /path: stepRoute\(step\.id\) \?\? '#\/',/);
+    const visualizer = read(path.join('pages', 'VisualizerPage.tsx'));
+    for (const id of ['CHEMICAL_STRUCTURE', 'CHEMICAL_CLASSIFICATION', 'BIOACTIVITY_PROPERTIES']) {
+      assert.ok(visualizer.includes(`label: stepLabel(${id}),`), `the BGC page's ${id} tab is labelled from the catalogue`);
+    }
+    const discovery = read(path.join('pages', 'DiscoveryPage.tsx'));
+    assert.match(discovery, /\{stepBadge\(CHEMICAL_CLASSIFICATION\)\} &bull; \{stepTitle\(CHEMICAL_CLASSIFICATION\)\}/);
+    assert.match(discovery, /\{stepBadge\(BIOACTIVITY_PROPERTIES\)\} &bull; \{stepTitle\(BIOACTIVITY_PROPERTIES\)\}/);
+    assert.match(read(path.join('components', 'discovery', 'TractabilityFunnel.tsx')), /\{stepBadge\(CHEMICAL_STRUCTURE\)\} &middot; Structure route of each cluster/);
+    // the funnel's stages carry the badge of the step that produces what they count
+    const funnel = read(path.join('components', 'discovery', 'TractabilityFunnel.tsx'));
+    assert.deepStrictEqual([...funnel.matchAll(/\n {6}step: ([A-Z_]+),/g)].map((m) => m[1]), ['BGC_MINING', 'CHEMICAL_STRUCTURE', 'BIOACTIVITY_PROPERTIES', 'BIOACTIVITY_PROPERTIES']);
+    assert.strictEqual(funnel.split('{stepBadge(st.step)}').length, 3);
+    const home = read(path.join('pages', 'HomePage.tsx'));
+    assert.match(home, /\{STEPS\.map\(\(st\) => \{\n\s+const \{ icon: Icon, color, desc \} = STEP_OVERVIEW\[st\.id\];/);
+    assert.match(home, /\{stepBadge\(st\.id\)\}/);
+    // T266, T316: the launcher says a job runs BGC Annotate beside Chemical Structure and which annotators it has, InterProScan and
+    // SMIPS on the BGC proteins only (decision 41): the step is never presented as skipped
+    assert.match(home, /\[BGC_ANNOTATE\]: \{[\s\S]{0,300}beside \$\{stepTitle\(CHEMICAL_STRUCTURE\)\}: the antiSMASH and consolidation context, InterProScan 6 \(every member installed on this server, GO terms and pathways\) and SMIPS run on the BGC proteins only, characterized references \(DIAMOND against MIBiG, MITE, Swiss-Prot Fungi and FunBGCs\), localization, transcription factors and the integrity of catalytic sites\./);
+    assert.doesNotMatch(home, /no runner for it|a job skips it/);
+    const about = read(path.join('pages', 'AboutPipelinePage.tsx'));
+    // T266, T316: the About page's BGC Annotate card says every job runs it, which annotators write evidence (InterProScan and
+    // SMIPS on the BGC proteins only, decision 41) and that no gene carries a role until reconciliation, and names its outputs
+    assert.match(about, /Annotators so far:<\/strong> every job runs <code className="font-mono">funsuite bgc-annotate<\/code> beside \{stepTitle\(CHEMICAL_STRUCTURE\)\}: the antiSMASH harvest, InterProScan 6 with every member installed \(GO terms and pathways\) and SMIPS on the proteins of the consolidated BGCs only \(no genome-wide run\)/);
+    // T277: the catalytic-integrity annotator is among them; T270: the characterized-reference search too
+    assert.match(about, /the consolidation context, characterized references \(DIAMOND against MIBiG, MITE, Swiss-Prot Fungi and FunBGCs\), localization, transcription factors and the integrity of catalytic sites \(cited residue rules on HMM alignments\) write evidence tables;/);
+    assert.match(about, /so no gene carries a role/);
+    assert.match(about, /Outputs: bgc_annotate\.json, evidence\/\*\.tsv, interproscan\//);
+    assert.doesNotMatch(about, /no runner for it|Outputs: none yet/);
+    for (const id of ['BGC_MINING', 'BGC_ANNOTATE', 'CHEMICAL_STRUCTURE', 'CHEMICAL_CLASSIFICATION', 'BIOACTIVITY_PROPERTIES']) {
+      assert.ok(about.includes(`{stepBadge(${id})}`) && about.includes(`{stepTitle(${id})}`), `the About page's ${id} card reads the catalogue`);
+    }
+    assert.match(about, /\{STEPS\.filter\(\(s\) => TOOLS_DATA\.some\(\(tool\) => tool\.step === s\.id\)\)\.map\(\(s\) => \(/);
+    assert.match(read(path.join('components', 'layout', 'Footer.tsx')), /\{STEPS\.length\} steps &bull; \{STEPS\.map\(\(step\) => step\.title\)\.join\(' · '\)\}/);
+  });
+
+  it('shows the stages the server sends, two side by side, a stage a web job does not run as not run, and one message for a job of the old layout', () => {
+    const progress = read(path.join('pages', 'ProgressPage.tsx'));
+    const api = read(path.join('services', 'api.ts'));
+    // the stages are the server's, read through the catalogue's reader; a server of the old layout gets the one message
+    assert.match(api, /if \(data && typeof data === 'object' && predatesFiveSteps\(data\)\) throw new Error\(PREDATES_FIVE_STEPS\);/);
+    assert.match(api, /stages: readStages\(data\.stages\)/);
+    assert.match(progress, /const stages: StageInfo\[\] = catalogue\?\.stages \?\? \[\];/);
+    assert.match(progress, /if \(message === PREDATES_FIVE_STEPS\) setPredatesLayout\(true\);/);
+    assert.match(progress, /if \(statusRes\.job && predatesFiveSteps\(statusRes\.job\)\) \{/);
+    const notice = progress.slice(progress.indexOf('{predatesLayout ? ('), progress.indexOf(') : !catalogue ? ('));
+    assert.match(notice, /role="status"/);
+    assert.match(notice, /\{PREDATES_FIVE_STEPS\}/);
+    assert.match(notice, /bg-amber-50 dark:bg-amber-950\/40 border-2 border-amber-500 dark:border-amber-500\/50/);
+    assert.match(notice, /text-amber-900 dark:text-amber-200 break-words \[overflow-wrap:anywhere\]/);
+    // the stages that start together stand in one labelled group, under the sentence that says so
+    const group = progress.slice(progress.indexOf('return note ? ('), progress.indexOf(') : (', progress.indexOf('return note ? (')));
+    assert.match(group, /role="group"\s+aria-labelledby=\{noteId\}/);
+    assert.match(group, /border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-dark-900\/60/);
+    assert.match(group, /<p id=\{noteId\} className="px-1 text-caption font-semibold text-slate-700 dark:text-slate-300">/);
+    // a stage a web job does not run: its own icon, the outline of a stage that has not started, its sentence under the title
+    assert.match(progress, /isNotRun \? \(\s*<MinusCircle className="w-4 h-4 text-slate-500 dark:text-slate-400" aria-hidden="true" \/>/);
+    assert.match(progress, /const isPending = !isPassed && !isRunning && !isStopped;/);
+    assert.match(progress, /\) : shownStage && !stageRuns\(shownStage, cards\) \? \(\s*<p className="text-xs text-slate-700 dark:text-slate-300">\{STAGE_NOT_RUN\}<\/p>/);
+    // the state of a stage is said in words too, the icon being decorative
+    assert.match(progress, /\{hasJob && <span className="sr-only">\{`, \$\{STAGE_STATE_WORDS\[state\]\}`\}<\/span>\}/);
+    // the completion text names the steps a web job does not run, never implies them; since T266 it says BGC Annotate's report
+    // was written, the step's title from the catalogue
+    assert.match(progress, /Not run in a web job: \{stagesNotRun\.map\(\(stage\) => stage\.title\)\.join\(', '\)\}\./);
+    assert.match(progress, /BGC coordinates consolidated, the \{stepTitle\(BGC_ANNOTATE\)\} report written, 2D RAIChU chemical structures synthesized/);
+    assert.match(progress, /\{stagesRun\} of \{stages\.length\} pipeline steps run in a web job/);
+  });
+});
+
+describe('A gene shows what the input file names it and no functional annotation of that file (T261, decision 34)', () => {
+  // Until T261 the consolidation read the InterPro, Pfam, KEGG, eggNOG, COG, GO, EC, BUSCO, secreted, membrane, MEROPS, CAZy and
+  // db_xref notes of the input GenBank into thirteen GeneFeature lists, and the BGC page showed them: six columns and a three-card
+  // panel in the gene table, four rows of the track's gene popover, two terms of the global search. The same gene had them or not
+  // depending on who annotated the input. The fields left the contract (models.py, bgc.ts, the data dictionary), and every view of a
+  // gene now shows its identity: locus tag, name, product, coordinates, strand, and the BGC Mining role. No placeholder stands where a
+  // column was: BGC Annotate's own tab is card T281.
+  const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+  const REMOVED = ['ec_numbers', 'busco', 'pfam', 'interpro', 'kegg', 'eggnog', 'cog', 'go_terms', 'secreted', 'membrane', 'protease', 'cazyme', 'db_xrefs'];
+  const FIELD_READ = new RegExp(`(?:\\?\\.|\\.)(?:${REMOVED.join('|')})\\b|\\[\\s*['"](?:${REMOVED.join('|')})['"]\\s*\\]|^\\s*(?:${REMOVED.join('|')})\\??:`);
+  // The databases the removed chips linked to; a link to one from a gene would be an annotation of the input file again.
+  const ANNOTATION_LINKS = /genome\.jp\/entry|uniprot\.org\/uniprotkb\?query|orthodb\.org|amigo\.geneontology|ebi\.ac\.uk\/interpro\/entry|enzyme\.expasy\.org|cazy\.org|research\/cog/;
+  const stripComments = (source) => source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+  const sources = () => {
+    const out = new Map();
+    for (const file of getAllFiles(webSrcDir, ['.ts', '.tsx'])) {
+      const rel = path.relative(webSrcDir, file);
+      if (!rel.startsWith(`tests${path.sep}`)) out.set(rel, fs.readFileSync(file, 'utf-8'));
+    }
+    return out;
+  };
+
+  function fieldFindings(files) {
+    const found = [];
+    for (const [rel, code] of files) {
+      stripComments(code).split('\n').forEach((line, i) => {
+        if (FIELD_READ.test(line)) found.push(`${rel}:${i + 1}: ${line.trim()}`);
+      });
+    }
+    return found;
+  }
+
+  function viewFindings({ table, track, context, filters, help }) {
+    const found = [];
+    const code = stripComments(table);
+    const headers = [...code.matchAll(/<th scope="col"[^>]*>([^<]+)<\/th>/g)].map((m) => m[1].trim());
+    if (JSON.stringify(headers) !== JSON.stringify(['Locus Tag / Name', 'Role', 'Coordinates (Strand)', 'Product'])) {
+      found.push(`the gene table has the four identity columns only, got ${JSON.stringify(headers)}`);
+    }
+    if (!/<td /.test(code) || (code.match(/<td /g) ?? []).length !== 4) found.push('one cell per column: four <td>');
+    if (ANNOTATION_LINKS.test(code) || ANNOTATION_LINKS.test(stripComments(track))) found.push('no link of a gene to an annotation database');
+    if (/<a\s/.test(code)) found.push('the gene table and its panel hold no link');
+    if (!/export const GENE_IDENTITY_NOTE =\s*'Locus tag, name, product, coordinates and strand as the input file gives them; the role comes from the BGC Mining tools\. No functional annotation is read from the input file\.';/.test(code)) {
+      found.push('GENE_IDENTITY_NOTE says what the table holds and that no functional annotation is read from the input file');
+    }
+    if (!/<p data-testid="gene-identity-note" className="text-xs text-slate-600 dark:text-slate-400">\s*\{GENE_IDENTITY_NOTE\}\s*<\/p>/.test(code)) {
+      found.push('the note is shown under the heading, 13.33 px, slate-600 / slate-400');
+    }
+    if (!/Consolidated Gene Catalog\s*<\/h4>/.test(code) || /Biological Annotations/.test(code)) found.push('the heading names a gene catalog, not annotations');
+    if (!/placeholder="Search locus tag, gene name, product\.\.\."\s*aria-label="Search locus tag, gene name, product"/.test(code)) {
+      found.push('the table search says what it searches: the identity');
+    }
+    if (!/g\.locus_tag\.toLowerCase\(\)\.includes\(term\) \|\|\s*\(g\.gene_name && g\.gene_name\.toLowerCase\(\)\.includes\(term\)\) \|\|\s*\(g\.product && g\.product\.toLowerCase\(\)\.includes\(term\)\)\s*\);/.test(code)) {
+      found.push('the table search reads the locus tag, the gene name and the product, and nothing else');
+    }
+    if (/Pathway & Orthology|Structural & Transport|Gene Ontology|No KEGG|No EggNOG|No BUSCO|No GO terms|No secretory|No transmembrane/.test(code)) {
+      found.push('the gene panel holds no annotation card and no empty-state sentence about an annotation of the input file');
+    }
+    // the gene panel's heading wraps at 320 px (one nowrap row was 331 px wide there, on the base too) and its recorded names break
+    if (!/<div className="flex min-w-0 items-center gap-2">\s*<Dna className="w-5 h-5 shrink-0 text-cyan-600 dark:text-cyan-400" \/>\s*<div className="min-w-0">\s*<h4 className="text-sm font-bold text-slate-900 dark:text-slate-100 flex flex-wrap items-center gap-x-2 gap-y-1">\s*<span className="\[overflow-wrap:anywhere\]">\{selectedGene\.locus_tag\}<\/span>/.test(code)) {
+      found.push('the gene panel heading is a flex-wrap row in a min-w-0 block, its locus tag breaking anywhere');
+    }
+    if (!/font-normal \[overflow-wrap:anywhere\]">\(\{selectedGene\.gene_name\}\)/.test(code) || !/mt-0\.5 \[overflow-wrap:anywhere\]">\s*\{selectedGene\.product/.test(code)) {
+      found.push('the gene name and the product line of the panel break anywhere');
+    }
+    const popover = stripComments(track).slice(stripComments(track).indexOf('{hoveredGene.gene_name || hoveredGene.locus_tag}'));
+    const rows = [...popover.slice(0, popover.indexOf('</div>\n          </div>\n        )}')).matchAll(/font-medium">([A-Za-z ]+): <\/span>/g)].map((m) => m[1]);
+    if (JSON.stringify(rows) !== JSON.stringify(['Product'])) found.push(`the track popover says the product (and the coordinates) only, got ${JSON.stringify(rows)}`);
+    if (!/\(g\.product && g\.product\.toLowerCase\(\)\.includes\(q\)\)\s*\);/.test(stripComments(context))) found.push('the global search reads a gene\'s identity only');
+    if (!/placeholder="Search BGC, gene, product, GCF\.\.\."\s*aria-label="Search BGC, gene, product, GCF"/.test(filters) || /Pfam|CAZyme/.test(filters)) {
+      found.push('the explorer search names what it searches, no Pfam or CAZyme');
+    }
+    if (!/Search by BGC id, consensus class, scaffold, a gene&apos;s locus tag, name or product, or GCF family ID\. A gene is found by what the input file names it: FunSuite reads no functional annotation \(Pfam, CAZyme, GO \.\.\.\) from the input file\./.test(help)) {
+      found.push('the Help page says what the global search reads');
+    }
+    return found;
+  }
+
+  const views = () => ({
+    table: read('components/inspector/GeneFeatureTable.tsx'),
+    track: read('components/visualizer/GenomicTrackCanvas.tsx'),
+    context: read('context/BgcDataContext.tsx'),
+    filters: read('components/explorer/FacetedFilters.tsx'),
+    help: read('pages/HelpPage.tsx'),
+  });
+
+  it('reads none of the thirteen fields anywhere in the running app, types included', () => {
+    assert.deepStrictEqual(fieldFindings(sources()), []);
+    const types = read('types/bgc.ts');
+    const gene = types.slice(types.indexOf('export interface GeneFeature {'), types.indexOf('\n}', types.indexOf('export interface GeneFeature {')));
+    assert.ok(gene.length > 100, 'bgc.ts declares GeneFeature');
+    for (const field of REMOVED) assert.doesNotMatch(gene, new RegExp(`\\n  ${field}\\??:`), `GeneFeature.${field} is gone from bgc.ts`);
+  });
+
+  it('shows a gene by its identity in the table, the panel, the popover and the searches, and says so once', () => {
+    assert.deepStrictEqual(viewFindings(views()), []);
+  });
+
+  it('catches a field read back, a column or a chip put back, and the searches or wording undone (mutants)', () => {
+    const v = views();
+    const mutants = [
+      ['a field read in a component', () => fieldFindings(new Map([['x.tsx', 'const k = gene.kegg ?? [];']]))],
+      ['an optional read', () => fieldFindings(new Map([['x.tsx', 'return g?.pfam;']]))],
+      ['an indexed read', () => fieldFindings(new Map([['x.ts', "const v = gene['go_terms'];"]]))],
+      ['a type field', () => fieldFindings(new Map([['x.ts', '  cazyme?: string[];']]))],
+      ['a column back', () => viewFindings({ ...v, table: v.table.replace('<th scope="col" className="py-3">Product</th>', '<th scope="col" className="py-3">Product</th>\n<th scope="col" className="py-3">KEGG</th>') })],
+      ['a cell back', () => viewFindings({ ...v, table: v.table.replace('                  </tr>', '<td className="py-3">-</td>\n                  </tr>') })],
+      ['a chip link back', () => viewFindings({ ...v, table: v.table.replace('{gene.product || ', '<a href="https://enzyme.expasy.org/EC/1">EC</a>{gene.product || ') })],
+      ['the note gone', () => viewFindings({ ...v, table: v.table.replace('{GENE_IDENTITY_NOTE}', '') })],
+      ['the heading back', () => viewFindings({ ...v, table: v.table.replace('Consolidated Gene Catalog\n', 'Consolidated Gene Catalog & Biological Annotations\n') })],
+      ['a panel card back', () => viewFindings({ ...v, table: v.table.replace('Selected Gene Feature', 'Selected Gene Feature</span><span>Pathway & Orthology Databases') })],
+      ['the table search wider', () => viewFindings({ ...v, table: v.table.replace('(g.product && g.product.toLowerCase().includes(term))\n', '(g.product && g.product.toLowerCase().includes(term)) || (g.annotations !== undefined)\n') })],
+      ['a popover row back', () => viewFindings({ ...v, track: v.track.replace('<div className="font-mono text-slate-700 dark:text-slate-300">', '<div><span className="text-slate-500 dark:text-slate-400 font-medium">Pfam: </span></div>\n              <div className="font-mono text-slate-700 dark:text-slate-300">') })],
+      ['the panel heading on one line again', () => viewFindings({ ...v, table: v.table.replace('flex flex-wrap items-center gap-x-2 gap-y-1', 'flex items-center gap-2') })],
+      ['the product line unbreakable', () => viewFindings({ ...v, table: v.table.replace('mt-0.5 [overflow-wrap:anywhere]', 'mt-0.5') })],
+      ['the global search wider', () => viewFindings({ ...v, context: v.context.replace('(g.product && g.product.toLowerCase().includes(q))\n', '(g.product && g.product.toLowerCase().includes(q)) || (g.annotations !== undefined)\n') })],
+      ['the explorer placeholder back', () => viewFindings({ ...v, filters: v.filters.replace('Search BGC, gene, product, GCF...', 'Search BGC, gene, Pfam, CAZyme...') })],
+      ['the Help sentence back', () => viewFindings({ ...v, help: v.help.replace('a gene&apos;s locus tag, name or product', 'a gene&apos;s locus tag, name, product, Pfam accession') })],
+    ];
+    for (const [name, run] of mutants) assert.ok(run().length > 0, `the scan must catch: ${name}`);
+  });
+});
+
+
+describe('BGC Annotate runs InterProScan and SMIPS on the BGC proteins in every job; the launcher says whether it can (T316, decision 41)', () => {
+  const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+  const home = read('pages/HomePage.tsx');
+
+  it('selects no InterProScan or SMIPS mining engine: neither is a BGC Mining tool any more', () => {
+    const defaults = home.match(/const DEFAULT_SELECTED_TOOLS: Record<string, boolean> = \{([^}]*)\};/);
+    assert.ok(defaults, 'the launcher keeps its default selection in one constant');
+    assert.doesNotMatch(defaults[1], /interproscan|smips/);
+    assert.match(defaults[1], /cassis: false,/, 'standalone CASSIS stays opt-in (decision 35)');
+    assert.match(home, /useState<Record<string, boolean>>\(DEFAULT_SELECTED_TOOLS\)/);
+    assert.doesNotMatch(home, /if \(id === 'interproscan'\)|if \(id === 'smips'\)/);
+  });
+
+  it('shows BGC Annotate\'s InterProScan readiness from the server in a labelled status, in both themes', () => {
+    assert.match(read('services/api.ts'), /bgc_annotate: \{ ready: boolean; errors: string\[\] \};/);
+    const section = home.slice(home.indexOf('aria-labelledby="bgc-annotate-interproscan-heading"'), home.indexOf('{/* Chemical Structure option (T243)'));
+    assert.match(section, /<h4 id="bgc-annotate-interproscan-heading" className="text-xs font-bold text-slate-900 dark:text-white">/);
+    assert.match(section, /id="bgc-annotate-interproscan-status" role="status"/);
+    for (const text of ['availability.bgc_annotate.ready', 'availability.bgc_annotate.errors[0]', 'on the proteins of the consolidated BGCs only']) {
+      assert.ok(section.includes(text), `the BGC Annotate status must mention ${text}`);
+    }
+    for (const pair of [/text-emerald-800 dark:text-emerald-300/, /text-rose-700 dark:text-rose-300/, /text-slate-600 dark:text-slate-400/, /bg-slate-50 dark:bg-dark-950\/60/]) {
+      assert.match(section, pair);
+    }
+  });
+
+  it('blocks the launch when the server cannot run BGC Annotate\'s InterProScan and SMIPS (the job would stop at its pre-flight)', () => {
+    assert.match(home, /if \(availability && !availability\.bgc_annotate\.ready\) \{\n\s*return `\$\{stepTitle\(BGC_ANNOTATE\)\}: InterProScan and SMIPS cannot run on this server:/);
+    assert.match(home, /run 'funsuite setup --tools interproscan,smips' on the server, or start its container engine\./);
+  });
+});
+

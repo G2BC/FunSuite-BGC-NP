@@ -21,10 +21,11 @@ from pathlib import Path
 import pytest
 
 from funsuite_bgc_np.defaults import available_cpus
+from funsuite_bgc_np.pipeline_steps import STEPS, pipeline_step
 from funsuite_bgc_np.server import (
     FunSuiteServerHandler,
     JobManager,
-    is_allowed_step1_file,
+    is_allowed_bgc_mining_file,
 )
 from funsuite_bgc_np.server.job_manager import INTERRUPTED_SNIPPET
 from funsuite_bgc_np.server.pipeline_runner import _preflight as REAL_PREFLIGHT
@@ -56,7 +57,7 @@ class TestExtensionValidation:
             "DATASET.ZIP",
         ]
         for fn in valid:
-            assert is_allowed_step1_file(fn) is True, f"Expected {fn} to be allowed"
+            assert is_allowed_bgc_mining_file(fn) is True, f"Expected {fn} to be allowed"
 
     def test_rejected_extensions(self):
         invalid = [
@@ -72,7 +73,7 @@ class TestExtensionValidation:
             "data.xml",
         ]
         for fn in invalid:
-            assert is_allowed_step1_file(fn) is False, f"Expected {fn} to be rejected"
+            assert is_allowed_bgc_mining_file(fn) is False, f"Expected {fn} to be rejected"
 
 
 class TestJobManager:
@@ -87,30 +88,35 @@ class TestJobManager:
             output_dir=str(tmp_path / "results"),
         )
         assert job.status == "pending"
-        assert job.current_step == 1
-        assert len(job.tools) == 24
+        # The job record names its stages by step id and says its layout (T253, decision 39); no stage runs yet.
+        assert job.pipeline_layout == 5 and job.running_stages == []
+        assert len(job.tools) == 24  # InterProScan and SMIPS left BGC Mining's cards (decision 41, T316)
+        assert "interproscan" not in job.tools and "smips" not in job.tools
         assert "toucan" not in job.tools  # the Pfam-window classifier was removed
-        # The MIBiG DIAMOND search has a Step 1 card of its own (T168), before BiG-SCAPE's.
-        assert job.tools["mibig_blast"].step == 1 and job.tools["mibig_blast"].status == "pending"
+        # BGC Annotate's runner has a card of its own (T266): the stage a web job runs beside Chemical Structure.
+        assert job.tools["bgc_annotate"].stage == "bgc-annotate" and job.tools["bgc_annotate"].status == "pending"
+        assert job.tools["bgc_annotate"].name.startswith("Annotation runner")
+        # The MIBiG DIAMOND search has a BGC Mining card of its own (T168), before BiG-SCAPE's.
+        assert job.tools["mibig_blast"].stage == "bgc-mining" and job.tools["mibig_blast"].status == "pending"
         assert job.tools["mibig_blast"].name == "MIBiG DIAMOND search (KnownClusterBlast scoring)"
         assert "icsbgc" in job.tools
         assert "bgcmac" in job.tools
         # NPClassifier (T38, a local run since T191) and ClassyFire (T39, a REST service) get a card each.
         assert "npclassifier" in job.tools
-        assert job.tools["npclassifier"].step == 3
+        assert job.tools["npclassifier"].stage == "chemical-classification"
         assert "classyfire" in job.tools
-        assert job.tools["classyfire"].step == 3
-        # Step 4 runs PIKAChU and ADMET-AI (T40). Deep-PK (T95) has a card in every job, but it runs
+        assert job.tools["classyfire"].stage == "chemical-classification"
+        # Bioactivity & Properties runs PIKAChU and ADMET-AI (T40). Deep-PK (T95) has a card in every job, but it runs
         # only when the launcher's box is ticked: the runner turns the card `bypassed` ("not
         # requested") otherwise, so a card never claims it ran when nothing was sent.
         assert "pikachu" in job.tools
         assert "admet_ai" in job.tools
-        assert job.tools["admet_ai"].step == 4
-        assert "deeppk" in job.tools and job.tools["deeppk"].step == 4
+        assert job.tools["admet_ai"].stage == "bioactivity-properties"
+        assert "deeppk" in job.tools and job.tools["deeppk"].stage == "bioactivity-properties"
         assert job.tools["deeppk"].status == "pending"
         assert job.tools["deeppk"].name.startswith("Deep-PK")
-        # CHAMOIS (T101) has a Step 3 card in every job too; it runs only when the box is ticked.
-        assert "chamois" in job.tools and job.tools["chamois"].step == 3
+        # CHAMOIS (T101) has a Chemical Classification card in every job too; it runs only when the box is ticked.
+        assert "chamois" in job.tools and job.tools["chamois"].stage == "chemical-classification"
         assert job.tools["chamois"].status == "pending"
         assert job.tools["chamois"].name.startswith("CHAMOIS")
 
@@ -119,10 +125,19 @@ class TestJobManager:
         assert job.status == "running"
         assert len(job.logs) >= 1
 
-        # Advance step & update tools
-        jm.set_current_step("test-job-01", 2, 45)
-        assert job.current_step == 2
+        # Start and end stages & update tools: two stages may run at once (BGC Annotate and Chemical Structure, §5)
+        jm.set_stage_running("test-job-01", "bgc-mining", 10)
+        jm.set_stage_done("test-job-01", "bgc-mining", 35)
+        jm.set_stage_running("test-job-01", "chemical-structure", 45)
+        jm.set_stage_running("test-job-01", "bgc-annotate")
+        assert job.running_stages == ["chemical-structure", "bgc-annotate"]
         assert job.progress_percent == 45
+        assert set(job.stage_durations) == {"bgc-mining"}
+        with pytest.raises(ValueError, match="unknown pipeline stage"):
+            jm.set_stage_running("test-job-01", "step2")
+        jm.set_stage_done("test-job-01", "bgc-annotate")
+        jm.set_stage_done("test-job-01", "chemical-structure", 65)
+        assert job.running_stages == [] and job.progress_percent == 65
 
         jm.update_tool_status(
             "test-job-01",
@@ -161,14 +176,15 @@ class TestJobManager:
         assert job.cancel_requested is True
 
     def test_stage_cards_have_no_duration_of_their_own_and_the_stage_has_its_time(self, tmp_path):
-        """T122: Step 2 runs as one process and Steps 3 and 4 as one call each, so their cards start
-        and end together: none carries a duration (five equal numbers would read as five runs); the
-        stage's own time is in `step_durations`. A Step 1 mining tool is timed by its own run, and a
-        later update of the same card does not re-time it."""
+        """T122: Chemical Structure runs as one process and the two steps after it as one call each, so their cards
+        start and end together: none carries a duration (five equal numbers would read as five runs); the stage's own
+        time is in `stage_durations` (T253: by stage id). A BGC Mining tool is timed by its own run, and a later update of
+        the same card does not re-time it."""
         jm = JobManager()
         job = jm.create_job("job-t", "S", str(tmp_path), str(tmp_path))
         jm.start_job("job-t")
-        job.step_started[1] -= 90  # Step 1 has been running for 90 s
+        jm.set_stage_running("job-t", "bgc-mining", 10)
+        job.stage_started["bgc-mining"] -= 90  # BGC Mining has been running for 90 s
         jm.update_tool_status("job-t", "antismash", "running")
         job.tools["antismash"].start_time -= 65
         jm.update_tool_status("job-t", "antismash", "completed")
@@ -178,30 +194,35 @@ class TestJobManager:
         assert job.tools["antismash"].duration == "1m 05s", "a later update never re-times a card"
         assert job.tools["antismash"].log_snippet == "final marking"
 
-        jm.set_current_step("job-t", 2, 40)
-        assert job.step_durations == {1: "1m 30s"}
+        jm.set_stage_done("job-t", "bgc-mining", 35)
+        jm.set_stage_running("job-t", "chemical-structure", 40)
+        assert job.stage_durations == {"bgc-mining": "1m 30s"}
         for tool in ("tractability", "raichu"):
             jm.update_tool_status("job-t", tool, "running")
             job.tools[tool].start_time -= 200
             jm.update_tool_status("job-t", tool, "completed")
         assert job.tools["tractability"].duration == job.tools["raichu"].duration == ""
-        job.step_started[2] -= 125
-        jm.set_current_step("job-t", 3, 70)
-        assert job.step_durations == {1: "1m 30s", 2: "2m 05s"}
+        job.stage_started["chemical-structure"] -= 125
+        jm.set_stage_done("job-t", "chemical-structure", 65)
+        jm.set_stage_running("job-t", "chemical-classification", 70)
+        assert job.stage_durations == {"bgc-mining": "1m 30s", "chemical-structure": "2m 05s"}
         sent = job.to_dict()
-        assert sent["step_durations"] == {"1": "1m 30s", "2": "2m 05s"}
+        assert sent["stage_durations"] == {"bgc-mining": "1m 30s", "chemical-structure": "2m 05s"}
+        assert sent["running_stages"] == ["chemical-classification"] and sent["pipeline_layout"] == 5
         assert {t["id"]: t["duration"] for t in sent["tools"] if t["id"] in ("antismash", "raichu")} == {
             "antismash": "1m 05s",
             "raichu": "",
         }
-        # A stage that is still running has no time yet; a failure closes it.
-        assert "3" not in sent["step_durations"]
+        # A stage that is still running has no time yet; a failure closes it and keeps it where the job stopped.
+        assert "chemical-classification" not in sent["stage_durations"]
         jm.fail_job("job-t", "boom")
-        assert set(job.step_durations) == {1, 2, 3}
-        # A closed stage keeps its time when the job is cancelled afterwards (the worker may go on).
-        before = dict(job.step_durations)
-        jm.set_current_step("job-t", 4, 88)
-        assert job.step_durations[3] == before[3]
+        assert set(job.stage_durations) == {"bgc-mining", "chemical-structure", "chemical-classification"}
+        assert job.running_stages == ["chemical-classification"]
+        # A job that stopped keeps its stages and their times when its worker goes on (it may finish a step).
+        before = dict(job.stage_durations)
+        jm.set_stage_done("job-t", "chemical-classification", 85)
+        jm.set_stage_running("job-t", "bioactivity-properties", 88)
+        assert job.stage_durations == before and job.running_stages == ["chemical-classification"]
 
     def test_cards_carry_the_opt_in_flag_only_for_chamois_deeppk_and_paras(self, tmp_path):
         job = JobManager().create_job("job-o", "S", str(tmp_path), str(tmp_path))
@@ -378,17 +399,17 @@ class TestServerEndpoints:
                 urllib.request.urlopen(f"{base_url}/api/results{query}")
             assert exc_info.value.code == 404, query
 
-    def test_results_serve_the_step3_and_step4_files_the_cli_writes(self, server):
-        """A sample laid out by `funsuite classify` + `funsuite bioactivity` (the paths the Snakemake
+    def test_results_serve_the_chemical_classification_and_bioactivity_properties_files_the_cli_writes(self, server):
+        """A sample laid out by `funsuite chemical-classification` + `funsuite bioactivity-properties` (the paths the Snakemake
         rules declare too) is served with its Step 3 and Step 4 records, no file renamed (T84)."""
-        from funsuite_bgc_np.step3_chemical_classifier import Step3ChemicalClassifier
-        from funsuite_bgc_np.step4_bioactivity_properties import Step4BioactivityPropertiesPredictor
+        from funsuite_bgc_np.chemical_classification import ChemicalClassifier
+        from funsuite_bgc_np.bioactivity_properties import BioactivityPropertiesPredictor
 
         base_url, _, _, results_dir = server
         sample = "GCA_000084.1"
         sample_dir = results_dir / sample
         (sample_dir / "consolidated").mkdir(parents=True)
-        (sample_dir / "structures").mkdir()
+        (sample_dir / "chemical_structure").mkdir()
         (sample_dir / "consolidated" / "fungi_bgc_consolidated.json").write_text(
             json.dumps(
                 {
@@ -401,7 +422,7 @@ class TestServerEndpoints:
             ),
             encoding="utf-8",
         )
-        (sample_dir / "structures" / "step2_predictions.json").write_text(
+        (sample_dir / "chemical_structure" / "chemical_structure.json").write_text(
             json.dumps(
                 {
                     "sample_id": sample,
@@ -414,20 +435,20 @@ class TestServerEndpoints:
             encoding="utf-8",
         )
         # The CLI defaults, offline: no BGC-MAC, CHAMOIS, NPClassifier, ClassyFire or ADMET-AI call.
-        Step3ChemicalClassifier().process_sample(
+        ChemicalClassifier().process_sample(
             sample_dir, skip_bgc_mac=True, skip_npclassifier=True, skip_classyfire=True
         )
-        Step4BioactivityPropertiesPredictor(skip_admet_ai=True).process_sample(sample_dir)
-        step3 = json.loads((sample_dir / "classification" / "step3_classification.json").read_text(encoding="utf-8"))
-        step4 = json.loads((sample_dir / "bioactivity" / "step4_bioactivity.json").read_text(encoding="utf-8"))
-        assert (sample_dir / "bioactivity" / "bioactivity_predictions.tsv").is_file()
+        BioactivityPropertiesPredictor(skip_admet_ai=True).process_sample(sample_dir)
+        chemical_classification = json.loads((sample_dir / "chemical_classification" / "chemical_classification.json").read_text(encoding="utf-8"))
+        bioactivity_properties = json.loads((sample_dir / "bioactivity_properties" / "bioactivity_properties.json").read_text(encoding="utf-8"))
+        assert (sample_dir / "bioactivity_properties" / "bioactivity_predictions.tsv").is_file()
 
         with urllib.request.urlopen(f"{base_url}/api/results?sample={sample}") as resp:
             served = {b["consolidated_id"]: b for b in json.loads(resp.read().decode("utf-8"))["bgcs"]}
 
-        for record in step3["classifications"]:
+        for record in chemical_classification["classifications"]:
             assert served[record["bgc_id"]]["chemical_classification"] == record
-        for record in step4["predictions"]:
+        for record in bioactivity_properties["predictions"]:
             assert served[record["bgc_id"]]["bioactivity_properties"] == record
         assert served["BGC_1"]["bioactivity_properties"]["molecular_weight"] == 146.15
         assert served["BGC_1"]["bioactivity_properties"]["method"].startswith("upstream:pikachu-chem@")
@@ -480,9 +501,9 @@ class TestServerEndpoints:
             json.dumps({"sample_id": "zip_logs_sample", "bgcs": []}), encoding="utf-8"
         )
         run_dir = sample_dir / "logs" / "run-20261001T000000Z-1"
-        (run_dir / "step_01_bgc_mining").mkdir(parents=True)
+        (run_dir / "bgc_mining").mkdir(parents=True)
         (run_dir / "initialization.log").write_text("started\n", encoding="utf-8")
-        (run_dir / "step_01_bgc_mining" / "tool_01_antismash.log").write_text("antismash output\n", encoding="utf-8")
+        (run_dir / "bgc_mining" / "tool_01_antismash.log").write_text("antismash output\n", encoding="utf-8")
         jm.create_job(job_id="job-zip-logs", sample_name="zip_logs_sample", input_path="/tmp/in", output_dir=str(sample_dir))
         jm.append_log("job-zip-logs", "Pipeline initialized")
 
@@ -490,7 +511,7 @@ class TestServerEndpoints:
             with zipfile.ZipFile(io.BytesIO(resp.read()), "r") as zf:
                 names = set(zf.namelist())
                 assert "zip_logs_sample/logs/run-20261001T000000Z-1/initialization.log" in names
-                assert "zip_logs_sample/logs/run-20261001T000000Z-1/step_01_bgc_mining/tool_01_antismash.log" in names
+                assert "zip_logs_sample/logs/run-20261001T000000Z-1/bgc_mining/tool_01_antismash.log" in names
                 # the job's own log is added when the run did not save it
                 assert "zip_logs_sample/logs/pipeline_execution.log" in names
 
@@ -542,21 +563,35 @@ class TestServerEndpoints:
             with zipfile.ZipFile(io.BytesIO(resp.read())) as zf:
                 assert zf.namelist() == ["S3/a.txt"]
 
-    def test_download_zip_carries_the_step2_outputs_including_the_routes_table(self, server):
-        """T235: the results ZIP archives every file of the sample, so `structures/structure_routes.tsv` (a file the Step 2
+    def test_download_zip_carries_the_chemical_structure_outputs_including_the_routes_table(self, server):
+        """T235: the results ZIP archives every file of the sample, so `chemical_structure/structure_routes.tsv` (a file the Step 2
         run wrote beside its report, with no list anywhere naming it) is in it, byte for byte."""
         from funsuite_bgc_np.structure_routing import ROUTES_TSV_NAME
 
         base_url, _, _, results_dir = server
-        structures = results_dir / "S4" / "structures"
+        structures = results_dir / "S4" / "chemical_structure"
         structures.mkdir(parents=True)
-        for name in ("step2_predictions.json", "stachelhaus_nn_predictions.tsv", ROUTES_TSV_NAME):
+        for name in ("chemical_structure.json", "stachelhaus_nn_predictions.tsv", ROUTES_TSV_NAME):
             (structures / name).write_bytes(f"{name}\n".encode())
         with urllib.request.urlopen(f"{base_url}/api/results/download?sample=S4") as resp:
             with zipfile.ZipFile(io.BytesIO(resp.read())) as zf:
-                assert f"S4/structures/{ROUTES_TSV_NAME}" in zf.namelist()
-                assert zf.read(f"S4/structures/{ROUTES_TSV_NAME}") == b"structure_routes.tsv\n"
-                assert {f"S4/structures/{n}" for n in ("step2_predictions.json", "stachelhaus_nn_predictions.tsv")} <= set(zf.namelist())
+                assert f"S4/chemical_structure/{ROUTES_TSV_NAME}" in zf.namelist()
+                assert zf.read(f"S4/chemical_structure/{ROUTES_TSV_NAME}") == b"structure_routes.tsv\n"
+                assert {f"S4/chemical_structure/{n}" for n in ("chemical_structure.json", "stachelhaus_nn_predictions.tsv")} <= set(zf.namelist())
+
+    def test_download_zip_carries_the_bgc_annotate_outputs(self, server):
+        """T266: a web job writes BGC Annotate's report, evidence tables, tools' own files and cache under
+        `bgc_annotate/`; the results ZIP archives every file of the sample, so all of them are in it, byte for byte."""
+        base_url, _, _, results_dir = server
+        annotate = results_dir / "S5" / "bgc_annotate"
+        files = ("bgc_annotate.json", "evidence/dbcan.tsv", "raw/dbcan/chunk/out.txt", "cache/dbcan/manifest.json")
+        for name in files:
+            (annotate / name).parent.mkdir(parents=True, exist_ok=True)
+            (annotate / name).write_bytes(f"{name}\n".encode())
+        with urllib.request.urlopen(f"{base_url}/api/results/download?sample=S5") as resp:
+            with zipfile.ZipFile(io.BytesIO(resp.read())) as zf:
+                for name in files:
+                    assert zf.read(f"S5/bgc_annotate/{name}") == f"{name}\n".encode()
 
     def test_upload_rejects_json(self, server):
         base_url, _, _, _ = server
@@ -640,6 +675,7 @@ class TestServerEndpoints:
             data = json.loads(resp.read().decode("utf-8"))
             assert data["status"] == "running"
             assert data["job"]["id"] == "job-live"
+            assert data["job"]["pipeline_layout"] == 5
 
         with urllib.request.urlopen(f"{base_url}/api/pipeline/logs?job_id=job-live&offset=0") as resp:
             assert resp.status == 200
@@ -656,20 +692,29 @@ class TestServerEndpoints:
         job = jm.create_job("job-cat", "S", "/in", "/out")
         sent = job.to_dict()["tools"]
         # The same cards, in the same order, with the same names and stages.
-        assert [(t["id"], t["name"], t["step"], t["stageName"]) for t in data["tools"]] == [
-            (t["id"], t["name"], t["step"], t["stageName"]) for t in sent
-        ]
+        assert [(t["id"], t["name"], t["stage"]) for t in data["tools"]] == [(t["id"], t["name"], t["stage"]) for t in sent]
         ids = {t["id"] for t in data["tools"]}
         assert {"npclassifier", "classyfire", "chamois", "deeppk", "stachelhaus_nn"} <= ids
         assert next(t for t in data["tools"] if t["id"] == "ripp")["name"] == "Fungal RiPP Hunter (FunSuite heuristic)"
         assert {t["id"] for t in data["tools"] if t.get("optIn")} == {"chamois", "deeppk", "paras"}
-        # Four stages, each with the extra things it runs that have no card of their own.
-        assert [s["step"] for s in data["steps"]] == [1, 2, 3, 4]
-        assert {t["step"] for t in data["tools"]} == {s["step"] for s in data["steps"]}
-        assert data["steps"][2]["alsoRuns"] == ["MIBiG-hit class", "FunSuite rule class"]
-        # Step 1 runs nothing without a card: the MIBiG DIAMOND search it used to list has one (T168),
+        # Five stages, one per pipeline step, from the one step map (T253, `pipeline_steps.STEPS`): the kebab id, the
+        # number as the order and the badge, the title, what each waits for, and what it runs without a card.
+        assert data["pipeline_layout"] == 5 and "steps" not in data
+        assert [(s["id"], s["order"], s["badge"], s["title"], s["after"]) for s in data["stages"]] == [
+            (step.kebab, step.number, f"Step {step.number}", step.title, [pipeline_step(a).kebab for a in step.after])
+            for step in STEPS
+        ]
+        # BGC Annotate and Chemical Structure wait for BGC Mining only: they run side by side (§5).
+        after = {s["id"]: s["after"] for s in data["stages"]}
+        assert after["bgc-annotate"] == after["chemical-structure"] == ["bgc-mining"]
+        # Every card belongs to a stage, and every stage has a card: a web job runs the five steps (BGC Annotate since T266).
+        assert {t["stage"] for t in data["tools"]} == {s["id"] for s in data["stages"]}
+        assert [t["id"] for t in data["tools"] if t["stage"] == "bgc-annotate"] == ["bgc_annotate"]
+        also = {s["id"]: s["alsoRuns"] for s in data["stages"]}
+        assert also["chemical-classification"] == ["MIBiG-hit class", "FunSuite rule class"]
+        # BGC Mining runs nothing without a card: the MIBiG DIAMOND search it used to list has one (T168),
         # so the page lists it once, from the cards, and a new card needs no web list.
-        assert data["steps"][0]["alsoRuns"] == []
+        assert also["bgc-mining"] == [] and also["bgc-annotate"] == []
         assert "mibig_blast" in ids
 
     def test_pipeline_tools_endpoint_answers_get_only(self, server):
@@ -762,7 +807,7 @@ class TestServerEndpoints:
 class TestEnrichmentAndEmptyServe:
     """Test clean empty serve initialization and Step 2-4 JSON enrichment."""
 
-    def test_enrich_consolidated_json_with_step2_3_4(self, tmp_path):
+    def test_enrich_consolidated_json_with_chemical_structure_chemical_classification_bioactivity_properties(self, tmp_path):
         sample_dir = tmp_path / "results" / "test_fungus"
         cons_dir = sample_dir / "consolidated"
         cons_dir.mkdir(parents=True)
@@ -789,14 +834,14 @@ class TestEnrichmentAndEmptyServe:
         cons_file.write_text(json.dumps(cons_data), encoding="utf-8")
 
         # Step 2 structure prediction
-        struct_dir = sample_dir / "structures"
+        struct_dir = sample_dir / "chemical_structure"
         svg_dir = struct_dir / "raichu"
         svg_dir.mkdir(parents=True)
         prod_svg = svg_dir / "BGC_001_scaffold_1_raichu_product.svg"
         prod_svg.write_text('<svg id="prod">Product SVG</svg>', encoding="utf-8")
 
-        step2_file = struct_dir / "step2_predictions.json"
-        step2_data = {
+        chemical_structure_file = struct_dir / "chemical_structure.json"
+        chemical_structure_data = {
             "sample_id": "test_fungus",
             "predictions": [
                 {
@@ -810,13 +855,13 @@ class TestEnrichmentAndEmptyServe:
                 }
             ],
         }
-        step2_file.write_text(json.dumps(step2_data), encoding="utf-8")
+        chemical_structure_file.write_text(json.dumps(chemical_structure_data), encoding="utf-8")
 
         # Step 3 chemical classification
-        class_dir = sample_dir / "classification"
+        class_dir = sample_dir / "chemical_classification"
         class_dir.mkdir(parents=True)
-        step3_file = class_dir / "step3_classification.json"
-        step3_data = {
+        chemical_classification_file = class_dir / "chemical_classification.json"
+        chemical_classification_data = {
             "sample_id": "test_fungus",
             "classifications": [
                 {
@@ -829,13 +874,13 @@ class TestEnrichmentAndEmptyServe:
                 }
             ],
         }
-        step3_file.write_text(json.dumps(step3_data), encoding="utf-8")
+        chemical_classification_file.write_text(json.dumps(chemical_classification_data), encoding="utf-8")
 
         # Step 4 bioactivity
-        bio_dir = sample_dir / "bioactivity"
+        bio_dir = sample_dir / "bioactivity_properties"
         bio_dir.mkdir(parents=True)
-        step4_file = bio_dir / "step4_bioactivity.json"
-        step4_data = {
+        bioactivity_properties_file = bio_dir / "bioactivity_properties.json"
+        bioactivity_properties_data = {
             "sample_id": "test_fungus",
             "predictions": [
                 {
@@ -849,7 +894,7 @@ class TestEnrichmentAndEmptyServe:
                 }
             ],
         }
-        step4_file.write_text(json.dumps(step4_data), encoding="utf-8")
+        bioactivity_properties_file.write_text(json.dumps(bioactivity_properties_data), encoding="utf-8")
 
         # Execute enrichment
         enrich_consolidated_json(cons_file)
@@ -885,8 +930,8 @@ class TestEnrichmentAndEmptyServe:
             encoding="utf-8",
         )
         for rel, key, record in (
-            ("classification/step3_chemical_classifications.json", "classifications", {"bgc_id": "BGC_1", "funsuite_rule_based_class": "NRP"}),
-            ("bioactivity/step4_bioactivity_properties.json", "predictions", {"bgc_id": "BGC_1", "molecular_weight": 999.0}),
+            ("chemical_classification/step3_chemical_classifications.json", "classifications", {"bgc_id": "BGC_1", "funsuite_rule_based_class": "NRP"}),
+            ("bioactivity_properties/step4_bioactivity_properties.json", "predictions", {"bgc_id": "BGC_1", "molecular_weight": 999.0}),
         ):
             legacy = sample_dir / rel
             legacy.parent.mkdir(parents=True)
@@ -989,24 +1034,11 @@ class TestAnchorToolsLauncher:
         monkeypatch.setattr("funsuite_bgc_np.server.app.launch_pipeline_async", mock_launch)
         return calls
 
-    def _upload_tsv(self, base_url: str, sample: str, content: bytes, filename: str = "proteins.fasta.tsv"):
-        body, ctype = _multipart(filename, content)
-        return _request(
-            f"{base_url}/api/upload/interproscan-tsv?sample={urllib.parse.quote(sample)}",
-            body=body,
-            content_type=ctype,
-        )
-
     def test_availability_endpoint_reports_the_server_checks(self, server, monkeypatch):
         base_url, _, _, _ = server
         report = {
             "cassis": {"ready": True, "errors": []},
-            "smips": {
-                "interproscan_ready": False,
-                "interproscan_errors": ["no container engine"],
-                "tsv_ready": True,
-                "tsv_errors": [],
-            },
+            "bgc_annotate": {"ready": False, "errors": ["no container engine"]},
             "icsbgc": {
                 "delimit_ready": False,
                 "delimit_errors": ["meme not found"],
@@ -1020,33 +1052,14 @@ class TestAnchorToolsLauncher:
         status, data = _request(f"{base_url}/api/tools/availability")
         assert status == 200 and data == {"tools": report}
 
-    def test_interproscan_tsv_is_stored_outside_the_genome_folder(self, server):
+    def test_the_interproscan_tsv_upload_route_is_gone(self, server):
+        """SMIPS's uploaded TSV went with SMIPS's place in BGC Mining (decision 41, T316)."""
         base_url, upload_dir, _, _ = server
         (upload_dir / "S1").mkdir()
-        status, data = self._upload_tsv(base_url, "S1", (IPR_ROW + "\n" + IPR_ROW + "\n").encode("utf-8"))
-        assert status == 200, data
-        assert (data["rows"], data["proteins"], data["sample_name"]) == (2, 1, "S1")
-        assert (upload_dir / ".launcher_inputs" / "S1" / "interproscan.tsv").is_file()
-        assert list((upload_dir / "S1").iterdir()) == []  # no mining tool ever sees it
-
-    def test_interproscan_tsv_upload_rejections(self, server):
-        base_url, upload_dir, _, _ = server
-        (upload_dir / "S1").mkdir()
-        good = (IPR_ROW + "\n").encode("utf-8")
-        assert self._upload_tsv(base_url, "missing", good)[0] == 404
-        assert self._upload_tsv(base_url, "../S1", good)[0] == 400
-        assert self._upload_tsv(base_url, "S1", good, filename="proteins.txt")[0] == 400
-        status, data = self._upload_tsv(base_url, "S1", b"G1\tPfam\tPF00109\n")
-        assert status == 400 and "11 to 15" in data["error"]
+        body, ctype = _multipart("proteins.fasta.tsv", (IPR_ROW + "\n").encode("utf-8"))
+        status, _data = _request(f"{base_url}/api/upload/interproscan-tsv?sample=S1", body=body, content_type=ctype)
+        assert status == 404
         assert not (upload_dir / ".launcher_inputs").exists()
-
-    def test_a_new_genome_upload_drops_the_tsv_of_an_earlier_one(self, server):
-        base_url, upload_dir, _, _ = server
-        body, ctype = _multipart("S2.gbk", b"LOCUS       S2 100 bp DNA linear BCT 01-JAN-2026\n//\n")
-        assert _request(f"{base_url}/api/upload", body=body, content_type=ctype)[0] == 200
-        assert self._upload_tsv(base_url, "S2", (IPR_ROW + "\n").encode("utf-8"))[0] == 200
-        assert _request(f"{base_url}/api/upload", body=body, content_type=ctype)[0] == 200
-        assert not (upload_dir / ".launcher_inputs" / "S2" / "interproscan.tsv").exists()
 
     def test_pipeline_start_refuses_tool_locations_and_paths(self, server, launched, tmp_path):
         base_url, upload_dir, _, _ = server
@@ -1058,33 +1071,24 @@ class TestAnchorToolsLauncher:
             ("icsbgc_meme_bin_dir", "/tmp/evil/bin"),
             ("cassis_anchors_file", "/etc/hosts"),
         ):
-            payload = {"sample_name": "S1", "input_folder": str(upload_dir / "S1"), "tools": "smips", field: value}
+            payload = {"sample_name": "S1", "input_folder": str(upload_dir / "S1"), "tools": "antismash", field: value}
             status, data = _request(f"{base_url}/api/pipeline/start", payload=payload)
             assert status == 400 and field in data["error"], field
         assert launched == []
 
-    def test_pipeline_start_forwards_the_smips_and_cassis_inputs(self, server, launched):
+    def test_pipeline_start_forwards_the_cassis_anchor_ids(self, server, launched):
         base_url, upload_dir, _, _ = server
         (upload_dir / "S1").mkdir()
-        assert self._upload_tsv(base_url, "S1", (IPR_ROW + "\n").encode("utf-8"))[0] == 200
         start = f"{base_url}/api/pipeline/start"
         base = {"sample_name": "Renamed", "input_folder": str(upload_dir / "S1")}
-
-        status, _ = _request(start, payload={**base, "tools": "antismash,smips,cassis",
-                                             "smips_input": "uploaded_tsv", "cassis_anchor_source": "smips"})
-        assert status == 200
-        assert launched[-1]["tools"] == "antismash,cassis,smips"
-        assert launched[-1]["smips_interproscan_tsv"] == (upload_dir / ".launcher_inputs" / "S1" / "interproscan.tsv").resolve()
-        assert launched[-1]["cassis_anchors_from_smips"] is True and launched[-1]["cassis_anchors"] is None
-
         status, _ = _request(start, payload={**base, "tools": "cassis", "cassis_anchor_source": "ids",
                                              "cassis_anchors": "AFUA_6G09660, AFUA_5G02660\nAFUA_1G00010"})
         assert status == 200
         assert launched[-1]["cassis_anchors"] == ["AFUA_6G09660", "AFUA_5G02660", "AFUA_1G00010"]
-        assert launched[-1]["cassis_anchors_from_smips"] is False
-
-        status, _ = _request(start, payload={**base, "tools": "smips"})  # the server's InterProScan
-        assert status == 200 and launched[-1]["smips_interproscan_tsv"] is None
+        assert "cassis_anchors_from_smips" not in launched[-1] and "smips_interproscan_tsv" not in launched[-1]
+        # `ids` is the source when none is named
+        status, _ = _request(start, payload={**base, "tools": "antismash,cassis", "cassis_anchors": ["AFUA_6G09660"]})
+        assert status == 200 and launched[-1]["cassis_anchors"] == ["AFUA_6G09660"]
 
     def test_pipeline_start_forwards_the_icsbgc_anchor_scan_toggle(self, server, launched):
         """T71: off unless the request sends true; only a JSON boolean; only with icsbgc."""
@@ -1173,16 +1177,18 @@ class TestAnchorToolsLauncher:
             assert status == 400 and "paras must be true or false" in data["error"], value
         assert len(launched) == count
 
-    def test_pipeline_start_refuses_smips_and_cassis_without_their_inputs(self, server, launched):
+    def test_pipeline_start_refuses_smips_interproscan_and_cassis_without_anchors(self, server, launched):
         base_url, upload_dir, _, _ = server
         (upload_dir / "S1").mkdir()
         start = f"{base_url}/api/pipeline/start"
         base = {"sample_name": "S1", "input_folder": str(upload_dir / "S1")}
         refusals = [
-            ({"tools": "smips", "smips_input": "uploaded_tsv"}, "none was uploaded"),
-            ({"tools": "smips", "smips_input": "/opt/ipr"}, "smips_input must be one of"),
-            ({"tools": "cassis"}, "CASSIS needs anchor genes"),
-            ({"tools": "cassis", "cassis_anchor_source": "smips"}, "select SMIPS too"),
+            # SMIPS and InterProScan run in every job's BGC Annotate on the BGC proteins (decision 41, T316)
+            ({"tools": "antismash,smips"}, "no longer run in BGC Mining (decision 41)"),
+            ({"tools": "interproscan,antismash"}, "no longer run in BGC Mining (decision 41)"),
+            ({"tools": ["smips"]}, "no longer run in BGC Mining (decision 41)"),
+            ({"tools": "cassis"}, "at least one anchor"),
+            ({"tools": "cassis", "cassis_anchor_source": "smips"}, "SMIPS lists no anchor in BGC Mining"),
             ({"tools": "cassis", "cassis_anchor_source": "ids", "cassis_anchors": ""}, "at least one anchor"),
             ({"tools": "cassis", "cassis_anchor_source": "ids", "cassis_anchors": ["bad__id"]}, "rejected by cassis.pl"),
         ]
@@ -1192,24 +1198,27 @@ class TestAnchorToolsLauncher:
         assert launched == []
 
 
-def test_tool_ids_of_smips_and_cassis_are_separate_cards() -> None:
+def test_cassis_has_a_card_and_smips_and_interproscan_none() -> None:
+    """Decision 41 (T316): SMIPS and InterProScan run inside BGC Annotate's runner, whose card says what they did."""
     from funsuite_bgc_np.server.pipeline_runner import JobPipelineReporter
 
     reporter = JobPipelineReporter.__new__(JobPipelineReporter)
-    assert reporter._map_tool_id("SMIPS (S1)") == "smips"
     assert reporter._map_tool_id("CASSIS (S1)") == "cassis"
+    assert reporter._map_tool_id("SMIPS (S1)") is None
+    assert reporter._map_tool_id("InterProScan (S1)") is None
     job = JobManager().create_job("j", "S1", "/in", "/out")
-    assert {"smips", "cassis"} <= set(job.tools)
+    assert "cassis" in job.tools and not {"smips", "interproscan"} & set(job.tools)
+    assert list(job.tools)[0] == "antismash"
 
 
-def test_step2_log_names_reach_the_matcher_card_never_a_maspr_one() -> None:
+def test_chemical_structure_log_names_reach_the_matcher_card_never_a_maspr_one() -> None:
     """The Stachelhaus-NN matcher has its own card (T68); upstream MASPR has none, so a MASPR
     name is credited to no card, neither the matcher's nor RAIChU's."""
     from funsuite_bgc_np.server.pipeline_runner import JobPipelineReporter
 
     reporter = JobPipelineReporter.__new__(JobPipelineReporter)
     assert reporter._map_tool_id("Stachelhaus-NN matcher") == "stachelhaus_nn"
-    assert reporter._map_tool_id("Structure Prediction (funsuite structure)") == "raichu"
+    assert reporter._map_tool_id("Structure Prediction (funsuite chemical-structure)") == "raichu"
     assert reporter._map_tool_id("MASPR (upstream maspr_server.py)") is None
     job = JobManager().create_job("j", "S1", "/in", "/out")
     assert "stachelhaus_nn" in job.tools and "maspr" not in job.tools
@@ -1221,7 +1230,8 @@ def test_launcher_availability_comes_from_the_preflight_checks(monkeypatch) -> N
 
     health = {
         "cassis": {"ready": False, "errors": ["perl modules missing"]},
-        "smips": {"ready": False, "errors": ["InterProScan not installed"]},
+        "interproscan": {"ready": False, "errors": ["InterProScan not installed"]},
+        "smips": {"ready": False, "errors": ["smips.pl does not compile", "InterProScan not installed"]},
         "icsbgc": {"ready": False, "errors": ["CASSIS boundary calling: meme not found"]},
         "deeppk": {"ready": False, "errors": ["Deep-PK cache directory /ro is not writable"]},
         "chamois": {"ready": False, "errors": ["chamois: env FUNSUITE_CHAMOIS_ENV names a missing prefix"]},
@@ -1230,18 +1240,13 @@ def test_launcher_availability_comes_from_the_preflight_checks(monkeypatch) -> N
     asked: list[str] = []
     scan_only: list[bool] = []
     monkeypatch.setattr(pipeline_runner, "check_tool_health", lambda tool: asked.append(tool) or health[tool])
-    monkeypatch.setattr(pipeline_runner, "smips_perl_problems", lambda: [])
     monkeypatch.setattr(
         pipeline_runner, "verify_icsbgc_dependencies", lambda skip_cassis: scan_only.append(skip_cassis) or []
     )
     assert pipeline_runner.launcher_tool_availability() == {
         "cassis": {"ready": False, "errors": ["perl modules missing"]},
-        "smips": {
-            "interproscan_ready": False,
-            "interproscan_errors": ["InterProScan not installed"],
-            "tsv_ready": True,
-            "tsv_errors": [],
-        },
+        # BGC Annotate's InterProScan and SMIPS on the BGC proteins (decision 41, T316): both checks, each error once
+        "bgc_annotate": {"ready": False, "errors": ["InterProScan not installed", "smips.pl does not compile"]},
         # icsbgc's two modes: its full gate (with the CASSIS stack) and the anchor scan alone (T71).
         "icsbgc": {
             "delimit_ready": False,
@@ -1257,7 +1262,10 @@ def test_launcher_availability_comes_from_the_preflight_checks(monkeypatch) -> N
         "paras": {"ready": False, "errors": ["PARAS file missing or truncated: model.paras.gz"]},
     }
     assert scan_only == [True]
-    assert "deeppk" in asked and "chamois" in asked and "paras" in asked
+    assert {"deeppk", "chamois", "paras", "interproscan", "smips"} <= set(asked)
+    health["interproscan"] = {"ready": True, "errors": []}
+    health["smips"] = {"ready": True, "errors": []}
+    assert pipeline_runner.launcher_tool_availability()["bgc_annotate"] == {"ready": True, "errors": []}
 
 
 class TestLauncherAvailabilityCache:
@@ -1359,11 +1367,13 @@ class TestWorkerAnchorTools:
     def worker(self, tmp_path, monkeypatch):
         from funsuite_bgc_np.server import pipeline_runner
 
-        record: dict = {"preflight": [], "prepare_smips": [], "prepare_icsbgc": [], "discover": []}
+        record: dict = {"preflight": [], "prepare_icsbgc": [], "discover": []}
+        # BGC Mining's gate only (BGC Annotate's follows it: its tools are its annotators', T316's InterProScan and SMIPS).
         monkeypatch.setattr(
-            pipeline_runner, "_preflight", lambda jm, jid, rep, step, tools: record["preflight"].append(list(tools))
+            pipeline_runner,
+            "_preflight",
+            lambda jm, jid, rep, step, tools: record["preflight"].append(list(tools)) if step == "bgc_mining" else None,
         )
-        monkeypatch.setattr(pipeline_runner, "prepare_smips", lambda **kw: record["prepare_smips"].append(kw))
         monkeypatch.setattr(pipeline_runner, "prepare_icsbgc", lambda **kw: record["prepare_icsbgc"].append(kw))
 
         def fake_discover(genomes, **kwargs):
@@ -1372,8 +1382,8 @@ class TestWorkerAnchorTools:
             from funsuite_bgc_np import mining
 
             options = inspect.signature(mining.discover_bgcs).bind(genomes, **kwargs).arguments
-            mining.register_step1_tools()
-            mining.check_step1_options(options.get("kwargs", {}))
+            mining.register_bgc_mining_tools()
+            mining.check_bgc_mining_options(options.get("kwargs", {}))
             raise RuntimeError("stopped after the Step 1 dispatch")
 
         monkeypatch.setattr(pipeline_runner, "discover_bgcs", fake_discover)
@@ -1393,37 +1403,23 @@ class TestWorkerAnchorTools:
 
         return run, record
 
-    def test_smips_on_a_tsv_is_verified_without_interproscan_and_forwarded(self, worker, tmp_path):
+    def test_smips_and_interproscan_are_no_mining_tools_of_a_job(self, worker):
+        """Decision 41 (T316): the runner drops them from BGC Mining (the server refuses them before a job exists)."""
         run, record = worker
-        tsv = tmp_path / "interproscan.tsv"
-        tsv.write_text(IPR_ROW + "\n", encoding="utf-8")
-        job = run("j1", tools="smips,cassis", smips_interproscan_tsv=tsv, cassis_anchors_from_smips=True)
-        assert record["preflight"] == [["cassis", "consolidate"]]  # no InterProScan gate for smips
-        assert record["prepare_smips"][0]["interproscan_tsv"] == tsv
-        kwargs = record["discover"][0]
-        assert kwargs["tools"] == "smips,cassis"
-        assert kwargs["smips_interproscan_tsv"] == str(tsv)
-        assert kwargs["cassis_anchors_from_smips"] is True and kwargs["cassis_anchors"] is None
-        assert job.status == "failed" and "stopped after the Step 1 dispatch" in job.error_message
-
-    def test_smips_on_the_server_interproscan_is_gated_like_the_cli(self, worker):
-        run, record = worker
-        run("j2", tools="smips")
-        assert record["preflight"] == [["smips", "consolidate"]] and record["prepare_smips"] == []
-        assert record["discover"][0]["smips_interproscan_tsv"] is None
+        run("j2", tools="antismash,interproscan,smips")
+        assert record["preflight"] == [["antismash", "consolidate"]]
+        assert record["discover"][0]["tools"] == "antismash"
 
     def test_cassis_without_anchors_fails_before_any_tool_runs(self, worker):
         run, record = worker
         job = run("j3", tools="cassis")
         assert job.status == "failed" and "CASSIS needs anchor genes" in job.error_message
-        job = run("j4", tools="cassis", cassis_anchors_from_smips=True)
-        assert job.status == "failed" and "SMIPS is not part of this run" in job.error_message
         assert record["discover"] == []
         job = run("j5", tools="cassis", cassis_anchors=["AFUA_6G09660"])
         assert record["discover"][0]["cassis_anchors"] == ["AFUA_6G09660"]
 
     def test_icsbgc_keeps_the_cassis_stack_in_its_gate_unless_asked(self, worker):
-        """T71: like `funsuite mine`, icsbgc is gated with cassis.pl unless the toggle is on."""
+        """T71: like `funsuite bgc-mining`, icsbgc is gated with cassis.pl unless the toggle is on."""
         run, record = worker
         run("j6", tools="antismash,icsbgc")
         assert record["preflight"] == [["antismash", "icsbgc", "consolidate"]]
@@ -1865,7 +1861,7 @@ def test_the_corefinder_card_links_the_run_consolidation_integrated(tmp_path, mo
         (own.parent / "fungi_bgc_consolidated.json").write_text(json.dumps({"metadata": metadata}), encoding="utf-8")
 
     def preflight(jm, jid, rep, step, tools, **kwargs):
-        if step == 2:
+        if step == "chemical_structure":
             raise RuntimeError("stopped before Step 2")
 
     monkeypatch.setattr(pipeline_runner, "discover_bgcs", fake_discover)
@@ -2132,11 +2128,11 @@ class TestSourceOffer:
 # ------------------------------------------------------------------------------
 
 STEP_REPORTS = {
-    "structures/step2_predictions.json": {"predictions": [{"bgc_id": "BGC_1", "predicted_structure_smiles": "CC(=O)O"}]},
-    "classification/step3_classification.json": {
+    "chemical_structure/chemical_structure.json": {"predictions": [{"bgc_id": "BGC_1", "predicted_structure_smiles": "CC(=O)O"}]},
+    "chemical_classification/chemical_classification.json": {
         "classifications": [{"bgc_id": "BGC_1", "funsuite_rule_based_class": "NRP"}]
     },
-    "bioactivity/step4_bioactivity.json": {"predictions": [{"bgc_id": "BGC_1", "molecular_weight": 60.05}]},
+    "bioactivity_properties/bioactivity_properties.json": {"predictions": [{"bgc_id": "BGC_1", "molecular_weight": 60.05}]},
 }
 
 
@@ -2161,11 +2157,11 @@ class TestEnrichmentIsNeverSilent:
     @pytest.mark.parametrize(
         ("report", "content", "label", "reason"),
         [
-            ("classification/step3_classification.json", b'{"classifications": [{"bgc_id": ', "Step 3 classifications", "Expecting"),
-            ("classification/step3_classification.json", b"\xff\xfe\x00 not utf-8", "Step 3 classifications", "codec"),
-            ("structures/step2_predictions.json", b'{"predictions": "BGC_1"}', "Step 2 predictions", "not a list"),
-            ("bioactivity/step4_bioactivity.json", b'{"predictions": [7]}', "Step 4 bioactivity", "entry 0 of 'predictions' is a int"),
-            ("bioactivity/step4_bioactivity.json", b"", "Step 4 bioactivity", "Expecting"),
+            ("chemical_classification/chemical_classification.json", b'{"classifications": [{"bgc_id": ', "Chemical Classification", "Expecting"),
+            ("chemical_classification/chemical_classification.json", b"\xff\xfe\x00 not utf-8", "Chemical Classification", "codec"),
+            ("chemical_structure/chemical_structure.json", b'{"predictions": "BGC_1"}', "Chemical Structure", "not a list"),
+            ("bioactivity_properties/bioactivity_properties.json", b'{"predictions": [7]}', "Bioactivity & Properties", "entry 0 of 'predictions' is a int"),
+            ("bioactivity_properties/bioactivity_properties.json", b"", "Bioactivity & Properties", "Expecting"),
         ],
     )
     def test_a_report_that_exists_and_cannot_be_merged_is_a_failure_and_nothing_is_written(
@@ -2186,15 +2182,15 @@ class TestEnrichmentIsNeverSilent:
 
     def test_every_failing_report_is_named_and_the_others_are_not_blamed(self, tmp_path):
         sample_dir, consolidated = _sample_tree(tmp_path)
-        (sample_dir / "structures/step2_predictions.json").write_text("{", encoding="utf-8")
-        (sample_dir / "bioactivity/step4_bioactivity.json").write_text("[1]", encoding="utf-8")
+        (sample_dir / "chemical_structure/chemical_structure.json").write_text("{", encoding="utf-8")
+        (sample_dir / "bioactivity_properties/bioactivity_properties.json").write_text("[1]", encoding="utf-8")
         enrichment = enrich_consolidated_json(consolidated)
-        assert [f.split(" report ")[0] for f in enrichment.failures] == ["Step 2 predictions", "Step 4 bioactivity"]
+        assert [f.split(" report ")[0] for f in enrichment.failures] == ["Chemical Structure", "Bioactivity & Properties"]
 
     def test_a_report_that_does_not_exist_is_a_step_that_has_not_run_not_a_failure(self, tmp_path):
         sample_dir, consolidated = _sample_tree(tmp_path)
-        (sample_dir / "classification/step3_classification.json").unlink()
-        (sample_dir / "bioactivity/step4_bioactivity.json").unlink()
+        (sample_dir / "chemical_classification/chemical_classification.json").unlink()
+        (sample_dir / "bioactivity_properties/bioactivity_properties.json").unlink()
         enrichment = enrich_consolidated_json(consolidated)
         assert enrichment.failures == [] and enrichment.warnings == []
         bgc = json.loads(consolidated.read_text(encoding="utf-8"))["bgcs"][0]
@@ -2247,7 +2243,7 @@ class TestEnrichmentIsNeverSilent:
 
     def test_a_diagram_that_exists_and_cannot_be_read_is_a_warning_and_the_structure_stays(self, tmp_path):
         sample_dir, consolidated = _sample_tree(tmp_path)
-        svg_dir = sample_dir / "structures" / "raichu"
+        svg_dir = sample_dir / "chemical_structure" / "raichu"
         svg_dir.mkdir()
         (svg_dir / "BGC_1_raichu_product.svg").write_bytes(b"\xff\xfe\x00<svg")  # not UTF-8
         (svg_dir / "BGC_1_raichu_pathway.svg").write_bytes(b"\xff\xfe\x00<svg")
@@ -2266,8 +2262,8 @@ class TestEnrichmentIsNeverSilent:
 
     def test_a_diagram_that_is_not_there_is_no_warning(self, tmp_path):
         sample_dir, consolidated = _sample_tree(tmp_path)
-        prediction = STEP_REPORTS["structures/step2_predictions.json"]["predictions"][0]
-        (sample_dir / "structures/step2_predictions.json").write_text(
+        prediction = STEP_REPORTS["chemical_structure/chemical_structure.json"]["predictions"][0]
+        (sample_dir / "chemical_structure/chemical_structure.json").write_text(
             json.dumps({"predictions": [{**prediction, "raichu_product_svg": str(tmp_path / "gone.svg")}]}), encoding="utf-8"
         )
         enrichment = enrich_consolidated_json(consolidated)
@@ -2339,22 +2335,43 @@ class TestUnreadableSamples:
     def test_opening_a_sample_with_a_report_it_cannot_merge_is_a_500_not_a_dataset_with_an_empty_step(self, server):
         base_url, _, _, results_dir = server
         sample_dir, consolidated = _sample_tree(results_dir, "half")
-        (sample_dir / "classification/step3_classification.json").write_text('{"classifications": [', encoding="utf-8")
+        (sample_dir / "chemical_classification/chemical_classification.json").write_text('{"classifications": [', encoding="utf-8")
         before = consolidated.read_bytes()
         status, data, _ = _send(f"{base_url}/api/results?sample=half")
         assert status == 500
-        assert "Step 3 classifications report" in data["error"] and "step3_classification.json" in data["error"]
+        assert "Chemical Classification report" in data["error"] and "chemical_classification.json" in data["error"]
         assert consolidated.read_bytes() == before
 
-        (sample_dir / "classification/step3_classification.json").unlink()  # the step has not run: served
+        (sample_dir / "chemical_classification/chemical_classification.json").unlink()  # the step has not run: served
         status, data, _ = _send(f"{base_url}/api/results?sample=half")
         assert status == 200 and data["bgcs"][0]["structure_prediction"]["bgc_id"] == "BGC_1"
+
+    def test_the_bgc_annotate_report_a_web_job_writes_is_merged_when_the_sample_opens(self, server):
+        """T266: `GET /api/results` reads the BGC Annotate report beside the other step reports. A report of no annotator
+        (what every job writes until an annotator is built) is served and places nothing; one that breaks the contract is
+        a 500 naming it, never a dataset that silently lacks the step."""
+        base_url, _, _, results_dir = server
+        sample_dir, consolidated = _sample_tree(results_dir, "annotated")
+        report = sample_dir / "bgc_annotate" / "bgc_annotate.json"
+        report.parent.mkdir(parents=True)
+        report.write_text(
+            json.dumps({"sample_id": "annotated", "created_at": "2026-10-19T00:00:00+00:00", "status": "no_annotator_run", "vocabulary_version": "1.0.0"}),
+            encoding="utf-8",
+        )
+        before = consolidated.read_bytes()
+        status, data, _ = _send(f"{base_url}/api/results?sample=annotated")
+        assert status == 200 and data["bgcs"][0]["structure_prediction"]["bgc_id"] == "BGC_1"
+        assert "annotation" not in data["bgcs"][0]
+        report.write_text('{"sample_id": "annotated", "status": "annotated"}', encoding="utf-8")
+        status, data, _ = _send(f"{base_url}/api/results?sample=annotated")
+        assert status == 500 and "BGC Annotate report" in data["error"] and "bgc_annotate.json" in data["error"]
+        assert consolidated.read_bytes() == before
 
     def test_a_diagram_that_cannot_be_read_is_logged_at_warning_and_the_sample_is_served(self, server, caplog):
         base_url, _, _, results_dir = server
         sample_dir, _ = _sample_tree(results_dir, "svg")
-        (sample_dir / "structures" / "raichu").mkdir()
-        (sample_dir / "structures" / "raichu" / "BGC_1_raichu_product.svg").write_bytes(b"\xff\xfe\x00")
+        (sample_dir / "chemical_structure" / "raichu").mkdir()
+        (sample_dir / "chemical_structure" / "raichu" / "BGC_1_raichu_product.svg").write_bytes(b"\xff\xfe\x00")
         with caplog.at_level("WARNING"):
             status, data, _ = _send(f"{base_url}/api/results?sample=svg")
         assert status == 200 and data["bgcs"][0]["structure_prediction"]["predicted_structure_smiles"] == "CC(=O)O"
@@ -2557,14 +2574,14 @@ class TestUploadMessageFromTheAllowList:
     def test_the_message_lists_exactly_the_extensions_the_allow_list_accepts(self):
         import re
 
-        from funsuite_bgc_np.server.app import STEP1_ALLOWED_EXTENSIONS, step1_rejection_message
+        from funsuite_bgc_np.server.app import BGC_MINING_ALLOWED_EXTENSIONS, bgc_mining_rejection_message
 
-        message = step1_rejection_message("notes.txt")
+        message = bgc_mining_rejection_message("notes.txt")
         listed = {ext.strip() for group in re.findall(r"\(([^)]*)\)", message) for ext in group.split(",")}
-        assert listed == set(STEP1_ALLOWED_EXTENSIONS), "the message and the allow-list disagree"
+        assert listed == set(BGC_MINING_ALLOWED_EXTENSIONS), "the message and the allow-list disagree"
         assert {".gb", ".genbank", ".tgz"} <= listed  # accepted since T61, never named before T123
-        for extension in STEP1_ALLOWED_EXTENSIONS:
-            assert is_allowed_step1_file(f"genome{extension}"), extension
+        for extension in BGC_MINING_ALLOWED_EXTENSIONS:
+            assert is_allowed_bgc_mining_file(f"genome{extension}"), extension
         # By kind: GenBank, FASTA with optional GFF, archive.
         assert "GenBank (.gbk, .gbff, .gb, .genbank)" in message
         assert "FASTA (.fasta, .fna, .fa) with optional GFF (.gff, .gff3)" in message
@@ -2573,22 +2590,22 @@ class TestUploadMessageFromTheAllowList:
     def test_the_message_follows_the_table_it_is_built_from(self, monkeypatch):
         from funsuite_bgc_np.server import app
 
-        monkeypatch.setattr(app, "STEP1_EXTENSION_GROUPS", (*app.STEP1_EXTENSION_GROUPS, ("other", (".new",))))
-        assert ".new" not in app.step1_rejection_message("x.txt"), "only the four kinds are worded"
+        monkeypatch.setattr(app, "BGC_MINING_EXTENSION_GROUPS", (*app.BGC_MINING_EXTENSION_GROUPS, ("other", (".new",))))
+        assert ".new" not in app.bgc_mining_rejection_message("x.txt"), "only the four kinds are worded"
         monkeypatch.setattr(
-            app, "STEP1_EXTENSION_GROUPS",
-            tuple((kind, (*exts, ".extra") if kind == "GFF" else exts) for kind, exts in app.STEP1_EXTENSION_GROUPS),
+            app, "BGC_MINING_EXTENSION_GROUPS",
+            tuple((kind, (*exts, ".extra") if kind == "GFF" else exts) for kind, exts in app.BGC_MINING_EXTENSION_GROUPS),
         )
-        assert "GFF (.gff, .gff3, .extra)" in app.step1_rejection_message("x.txt")
+        assert "GFF (.gff, .gff3, .extra)" in app.bgc_mining_rejection_message("x.txt")
 
     def test_the_refusal_over_http_names_every_accepted_extension(self, server):
-        from funsuite_bgc_np.server.app import STEP1_ALLOWED_EXTENSIONS
+        from funsuite_bgc_np.server.app import BGC_MINING_ALLOWED_EXTENSIONS
 
         base_url, upload_dir, _, _ = server
         body, headers = _multipart_body([("results.json", b'{"a": 1}')])
         status, data = _raw_post(base_url, "/api/upload", headers, body)
         assert status == 400 and data["error"].startswith("Invalid file format 'results.json'.")
-        assert all(ext in data["error"] for ext in STEP1_ALLOWED_EXTENSIONS)
+        assert all(ext in data["error"] for ext in BGC_MINING_ALLOWED_EXTENSIONS)
         assert data["error"].endswith("Raw JSON and other formats cannot be mined.")
         assert list(upload_dir.iterdir()) == []
 
@@ -2839,53 +2856,6 @@ class TestUploadStreaming:
         assert status == 200 and not any(k.lower().startswith("access-control-") for k in response_headers)
 
 
-class TestInterproscanTsvStreaming:
-    server = TestServerEndpoints.server
-
-    @staticmethod
-    def _tsv(base_url: str, sample: str, parts: list[tuple[str, bytes]]):
-        body, headers = _multipart_body(parts)
-        return _raw_post(base_url, f"/api/upload/interproscan-tsv?sample={sample}", headers, body)
-
-    def test_the_tsv_is_summarised_from_disk_and_stored_whole(self, server):
-        base_url, upload_dir, _, _ = server
-        (upload_dir / "S1").mkdir()
-        rows = "".join(f"G{i % 50}\t" + IPR_ROW.split("\t", 1)[1] + "\n" for i in range(30_000))  # ~ 5 MiB, > 1 chunk
-        payload = ("# header\n\n" + rows).encode()
-        status, data = self._tsv(base_url, "S1", [("proteins.tsv", payload)])
-        assert status == 200 and (data["rows"], data["proteins"]) == (30_000, 50), data
-        stored = upload_dir / ".launcher_inputs" / "S1" / "interproscan.tsv"
-        assert stored.read_bytes() == payload
-        assert sorted(p.name for p in upload_dir.iterdir()) == [".launcher_inputs", "S1"], "no temporary file left"
-
-    def test_crlf_rows_and_a_bad_line_are_read_as_before(self, server):
-        base_url, upload_dir, _, _ = server
-        (upload_dir / "S1").mkdir()
-        good = IPR_ROW.encode()
-        assert self._tsv(base_url, "S1", [("a.tsv", good + b"\r\n" + good + b"\r\n")])[1]["rows"] == 2
-        status, data = self._tsv(base_url, "S1", [("b.tsv", good + b"\n" + good + b"\nshort\tline\n")])
-        assert status == 400 and "line 3 has 2 TAB-separated column(s)" in data["error"], data
-
-    def test_one_file_only_and_a_tsv_extension(self, server):
-        base_url, upload_dir, _, _ = server
-        (upload_dir / "S1").mkdir()
-        good = IPR_ROW.encode() + b"\n"
-        for parts in ([("a.tsv", good), ("b.tsv", good)], [("a.txt", good), ("b.tsv", good)]):
-            status, data = self._tsv(base_url, "S1", parts)
-            assert (status, data["error"]) == (400, "Upload exactly one InterProScan TSV file"), parts
-        status, data = self._tsv(base_url, "S1", [("a.txt", good)])
-        assert status == 400 and "SMIPS reads an InterProScan TSV" in data["error"]
-        assert not (upload_dir / ".launcher_inputs").exists()
-        assert sorted(p.name for p in upload_dir.iterdir()) == ["S1"]
-
-    def test_a_line_that_is_not_a_row_is_refused_without_holding_it(self, server, monkeypatch):
-        monkeypatch.setattr("funsuite_bgc_np.server.app.MAX_TSV_LINE_CHARS", 200)
-        base_url, upload_dir, _, _ = server
-        (upload_dir / "S1").mkdir()
-        status, data = self._tsv(base_url, "S1", [("a.tsv", IPR_ROW.encode() + b"\n" + b"x" * 5000)])
-        assert status == 400 and "line 2 is longer than 200 characters" in data["error"], data
-
-
 class TestStaleIncomingDirectories:
     def test_a_directory_left_by_a_server_that_is_gone_is_removed_at_start(self, tmp_path):
         import os
@@ -2942,8 +2912,8 @@ class TestOpeningASampleWritesNothing:
     def test_opening_a_sample_serves_the_merged_dataset_and_changes_no_file_under_it(self, server):
         base_url, _, _, results_dir = server
         sample_dir, consolidated = _sample_tree(results_dir, "S1")
-        (sample_dir / "structures" / "raichu").mkdir()
-        (sample_dir / "structures" / "raichu" / "BGC_1_raichu_product.svg").write_text("<svg>p</svg>", encoding="utf-8")
+        (sample_dir / "chemical_structure" / "raichu").mkdir()
+        (sample_dir / "chemical_structure" / "raichu" / "BGC_1_raichu_product.svg").write_text("<svg>p</svg>", encoding="utf-8")
         _age(consolidated)
         before = _snapshot(sample_dir)
         before_results_root = _snapshot(results_dir)
@@ -2965,12 +2935,12 @@ class TestOpeningASampleWritesNothing:
         `GET /api/results` send any UTF-8 file the user can read."""
         base_url, _, _, results_dir = server
         sample_dir, _ = _sample_tree(results_dir, "S1")
-        (sample_dir / "structures" / "raichu").mkdir()
-        (sample_dir / "structures" / "raichu" / "BGC_1_raichu_product.svg").write_text("<svg>p</svg>", encoding="utf-8")
+        (sample_dir / "chemical_structure" / "raichu").mkdir()
+        (sample_dir / "chemical_structure" / "raichu" / "BGC_1_raichu_product.svg").write_text("<svg>p</svg>", encoding="utf-8")
         secret = tmp_path / "secret.txt"
         secret.write_text("TOP SECRET", encoding="utf-8")
-        prediction = STEP_REPORTS["structures/step2_predictions.json"]["predictions"][0]
-        (sample_dir / "structures/step2_predictions.json").write_text(
+        prediction = STEP_REPORTS["chemical_structure/chemical_structure.json"]["predictions"][0]
+        (sample_dir / "chemical_structure/chemical_structure.json").write_text(
             json.dumps({"predictions": [{**prediction, "raichu_product_svg": str(secret), "raichu_pathway_svg": str(secret)}]}),
             encoding="utf-8",
         )
@@ -3052,11 +3022,11 @@ class TestOpeningASampleWritesNothing:
     def test_a_report_that_cannot_be_merged_is_still_a_500_and_still_writes_nothing(self, server):
         base_url, _, _, results_dir = server
         sample_dir, consolidated = _sample_tree(results_dir, "half")
-        (sample_dir / "classification/step3_classification.json").write_text('{"classifications": [', encoding="utf-8")
+        (sample_dir / "chemical_classification/chemical_classification.json").write_text('{"classifications": [', encoding="utf-8")
         _age(consolidated)
         before = _snapshot(sample_dir)
         status, data, _ = _send(f"{base_url}/api/results?sample=half")
-        assert status == 500 and "Step 3 classifications report" in data["error"]
+        assert status == 500 and "Chemical Classification report" in data["error"]
         assert _snapshot(sample_dir) == before
 
     def test_a_payload_embedded_by_an_older_web_run_is_kept_when_no_report_is_found(self, server):
@@ -3076,16 +3046,16 @@ class TestOpeningASampleWritesNothing:
         from funsuite_bgc_np.server.pipeline_runner import EnrichmentError
 
         sample_dir, consolidated = _sample_tree(tmp_path)
-        svg_dir = sample_dir / "structures" / "raichu"
+        svg_dir = sample_dir / "chemical_structure" / "raichu"
         svg_dir.mkdir()
         (svg_dir / "BGC_1_raichu_product.svg").write_bytes(b"\xff\xfe\x00<svg")  # exists, not UTF-8
-        (sample_dir / "classification/step3_classification.json").write_text("{", encoding="utf-8")
+        (sample_dir / "chemical_classification/chemical_classification.json").write_text("{", encoding="utf-8")
         _age(consolidated)
         before = _snapshot(sample_dir)
 
         enrichment = load_merged_dataset(consolidated)
 
-        assert [f.split(" report ")[0] for f in enrichment.failures] == ["Step 3 classifications"]  # exists, cannot be merged
+        assert [f.split(" report ")[0] for f in enrichment.failures] == ["Chemical Classification"]  # exists, cannot be merged
         assert len(enrichment.warnings) == 1 and "product diagram" in enrichment.warnings[0]  # unreadable diagram
         assert enrichment.save_error is None
         bgc = enrichment.data["bgcs"][0]
@@ -3094,7 +3064,7 @@ class TestOpeningASampleWritesNothing:
         assert bgc["bioactivity_properties"]["molecular_weight"] == 60.05
         assert _snapshot(sample_dir) == before
 
-        (sample_dir / "classification/step3_classification.json").unlink()  # the step has not run: no failure
+        (sample_dir / "chemical_classification/chemical_classification.json").unlink()  # the step has not run: no failure
         assert load_merged_dataset(consolidated).failures == []
         assert load_merged_dataset(tmp_path / "gone.json").data == {}  # no file, nothing to merge
 

@@ -1,6 +1,6 @@
 # T251 · Five steps: code, rules and CLI named by function; numbers only in orchestration
 
-**Status:** todo
+**Status:** done (t251-five-steps-code-rules-and-cli-named-by-function, <this commit>; step modules, rule files, rules, classes, functions, constants and the step commands named by function per `docs/pipeline_five_steps.md` §3.1, §3.3-§3.5, `pipeline_steps.py` the one Python place a step number lives; verified: unit tier 3935 passed (base 3926: -4 alias tests +3 old-names-are-gone tests, -2 `annotate` log-dir rows, +12 `test_pipeline_steps.py`), ruff 0, snakefmt clean, `snakemake -n` the same 12 jobs as the base with rule names mapped, web 982 tests 964 pass 0 fail 18 skipped, build ok, live `funsuite chemical-classification` on a copy of the demo; not verified: no real Snakemake job, no web job, no headless render (no web source changed); the web job record keeps its numbered stages for T253; follow-up T300)
 
 **Feature:** Five steps
 
@@ -58,7 +58,125 @@ Commit: `refactor(pipeline): name step modules, rules and commands by function a
 
 ## Outcome
 
-(empty until the card is run)
+Done on 2026-10-19 on `t251-five-steps-code-rules-and-cli-named-by-function` (base `t250-five-steps-config-keys-by-function`
+`73d8907`), applying §3.1, §3.3, §3.4 and §3.5 of `docs/pipeline_five_steps.md` (decision 39). 117 paths change: 14
+`git mv` (3 modules, 4 rule files, 7 test files), 3 new (`pipeline_steps.py`, `tests/test_pipeline_steps.py`, card
+T300), 1 removed (`annotation.py`), 99 edited (38 under `src/`, 18 under `workflow/`, 41 under `tests/`, 15 docs, 4 web
+tests); most of it is the mechanical rename. The files whose logic changed: `pipeline_steps.py`, `reporting.py`,
+`base.py`, `setup_tools.py`, `cli.py`, `server/pipeline_runner.py`, `server/job_manager.py` (one map),
+`workflow/Snakefile` and the four rule files.
+
+**What changed.**
+- **The step map** (`src/funsuite_bgc_np/pipeline_steps.py`, §3.4's recommended name; the card says `steps.py`): the five
+  steps (`STEPS`: snake id, kebab id, number, display title, the steps it waits for), the five id constants and
+  `pipeline_step` / `step_number` / `step_title` / `step_position` / `step_heading`. It is the only Python place a step's
+  number lives: `reporting.PipelineReporter.start_tool(step_id | None, ...)` / `complete_tool` / `complete_step(step_id)`
+  print `Step 3/5 — Chemical Structure` and `✓ Step 3/5 complete — Chemical Structure` (§3.4); `STEP_DIR_NAMES` is keyed by
+  step id (its values, the run-log directories, are T252's); `base.STEP_TOOL_ORDER`, a tool's `step` and
+  `ToolRegistry.list_tools` / `resolve_tools_for_step` take step ids and sort by the catalogue's order (`STEP_NAMES` was
+  unused and is gone); `setup_tools.required_tools_for_step(step_id, ...)` refuses an int; `consolidation.etl` and the
+  mining tools pass `BGC_MINING`; the loggers are `funsuite.chemical_structure`, `funsuite.chemical_classification`,
+  `funsuite.bioactivity_properties` (`.deeppk`) with the display titles as labels; the step commands' `--help` titles are
+  `f"{step_title(...)}: ..."`.
+- **The four `bootstrap-*` commands** that passed step `0` to the reporter (PARAS, NP-Classifier, BGC-MAC/MAP, MASPR)
+  pass `None`: no step heading, the log in the run directory itself. Before, `STEPS[0 - 1]` printed `Step 0/4 —
+  Bioactivity and Properties` and logged in `step_00_bioactivity_and_properties/` (a bug).
+- **CLI (§3.3).** `funsuite bgc-mining`, `chemical-structure`, `chemical-classification`, `bioactivity-properties`; `mine`,
+  `structure`, `classify`, `bioactivity`, the aliases `step1`-`step4`, `predict-structure`, `classify-chemical`,
+  `predict`, `predict-bioactivity` and the deprecated `annotate` are removed with no alias and no message of their own
+  (argparse `invalid choice`, exit 2, measured for each). `annotation.py` served only `annotate` and is removed.
+  `consolidate`, `mine-consolidate` and the per-tool commands keep their names. Every caller changed with them: the
+  strategies, `pipeline_runner.chemical_structure_command`, the tests, `README.md`, `config/README.md`, `docs/` (519 `funsuite <old command>` mentions in 59 files; the alias examples of the step guides removed), `CLAUDE.md`.
+- **Composite tool names (question raised by T250, answered by §7 Q2's rule "the removed command names are not kept
+  anywhere"):** `KNOWN_TOOLS`, `check_tool_health`, `bootstrap_tool` and `funsuite setup --tools` take
+  `chemical_structure`, `chemical_classification`, `bioactivity_properties` in place of `structure`, `classify`,
+  `bioactivity`; `predict` is gone. So the step's own tool-list entry (`tools.chemical_structure: [chemical_structure]`)
+  and its composite check have one name; `bioactivity_properties` remains the step's own PIKAChU check, as `bioactivity`
+  was.
+- **Modules, classes, functions, constants (§3.4, §3.1):** `chemical_structure.py` (`ChemicalStructurePredictor`,
+  `chemical_structure_warning`), `chemical_classification.py` (`ChemicalClassifier`, `ChemicalClassificationInput`),
+  `bioactivity_properties.py` (`BioactivityPropertiesPredictor`, `BioactivityPropertiesInput`,
+  `read_bioactivity_properties_input`), `ChemicalStructureReport` / `ChemicalClassificationReport` /
+  `BioactivityPropertiesReport`, `step_reports.BGC_MINING_REPORT` ..., the runner's `CHEMICAL_STRUCTURE_JSON` ...
+  `BIOACTIVITY_PROPERTIES_TSV` (values unchanged: T252), `server/app.py`'s `BGC_MINING_EXTENSION_GROUPS` /
+  `is_allowed_bgc_mining_file` ..., `mining.register_bgc_mining_tools` ..., `setup_tools.chemical_structure_python` /
+  `chemical_structure_paras_from_config` / `chemical_classification_options_from_config` /
+  `bioactivity_properties_options_from_config`, `ProteinInput(kind="chemical_structure")`, and the rest of the 286 step-numbered compound names (helpers, locals,
+  test functions and test classes) by the fragment rule (a `tokenize` pass renamed the bare `step1`..`step4` locals
+  and aliases only, never a string). One name is not the mechanical one: `STEP1_MINING_TOOLS` (common.smk) is
+  `BGC_MINING_MINING_TOOLS`, because dropping the repeated word gives `BGC_MINING_TOOLS`, which §3.5 gives to the
+  Snakefile's `STEP1_TOOLS` in the same namespace.
+- **Snakemake (§3.5).** `workflow/rules/bgc_mining.smk`, `chemical_structure.smk`, `chemical_classification.smk`,
+  `bioactivity_properties.smk`; rules `chemical_structure`, `chemical_classification`, `bioactivity_properties`;
+  `BGC_MINING_TOOLS` ..., `bgc_mining_gate` ..., `params: chemical_structure_config`, `RETIRED_CHEMICAL_STRUCTURE_KEYS`,
+  `_check_chemical_structure_paras`; the `onstart` gate's groups are the step ids and it asks
+  `required_tools_for_step("chemical_structure", ...)` etc. `rule all` asks for the same files (T252 renames them).
+- **Web job (`server/`).** The reporter calls take the step id; the runner's `_preflight` and its `TimeLimit` text
+  (`Chemical Structure (funsuite chemical-structure with ...)`, §3.4), the job log's `Started Tool: X (Step 1/5, Tool
+  1/2)` and the stream prefix `[Chemical Structure]` come from the catalogue. **Not changed, on purpose:** the job record
+  (`job_manager.py`: `ALL_PIPELINE_TOOLS`, `PIPELINE_STEPS`, `STAGE_TIMED_STEPS`, `Job.current_step`, its stage names
+  and badges) is T253's (§3.7 "It changes with the web, in T253"), and the web tests read that file's
+  text (18 mentions in `frontendGuidelines.test.mjs` and `starfishScope.test.mjs`); the runner reaches its four numbered stages only through one map, `job_manager.JOB_STAGE_OF_STEP`. Until T253 the
+  progress page's stage tabs say "Step 2" for the structure stage while its log says "Step 3/5".
+- **Forced edits outside T251's area (decision 39 boundaries).** `web/src/tests/dataIngestion.test.mjs`,
+  `firstDrawableCall.test.mjs`, `structureRoute.test.mjs`, `frontendGuidelines.test.mjs`: the Python file paths and names
+  they read (`chemical_structure.py`, `chemical_structure_warning(`, `ChemicalStructureReport`, `CHEMICAL_CLASSIFICATION_JSON`,
+  `BGC_MINING_EXTENSION_GROUPS = (` of the server; `HomePage.tsx`'s own `STEP1_EXTENSION_GROUPS` is T253's) and nothing
+  else; no web source changed. `docs/data_dictionary.md`: the three report headings and two anchors carry the new class
+  names (the web test finds the sections by them). Docs, README, CLAUDE.md, config/README and the Snakemake skill: only
+  the command names, renamed identifiers, module and rule-file paths, logger names and log labels (no "Step N" prose:
+  T254, T300). `tests/test_config_step_keys.py` (T250's test of the removed config keys) was edited by hand: its old key
+  spellings stay, its rule names are new and its "no job planned" check reads the job-stats table (the rule name is now
+  also a config key the refusal message lists).
+- **Docs.** `CLAUDE.md` (Architecture: the step names, `pipeline_steps.py`, what stays numbered and why), `README.md`
+  (package tree, commands, composite tool table), `config/README.md`, `docs/step_0*.md` (commands, loggers, labels,
+  test file names), `docs/data_dictionary.md`.
+
+**DAG (Do 5), `snakemake -n --dag --configfile .tests/integration/config/config.yaml`, base and branch:** 12 nodes and 35
+edges each, the same graph with the rule names mapped. The step edges, before: `bgc_consolidation ->
+step2_structure_prediction`, `bgc_consolidation -> step3_chemical_classification`, `step2_structure_prediction ->
+step3_chemical_classification`, `step2_structure_prediction -> step4_bioactivity_and_properties`,
+`step3_chemical_classification -> step4_bioactivity_and_properties`; after: `bgc_consolidation -> chemical_structure`,
+`bgc_consolidation -> chemical_classification`, `chemical_structure -> chemical_classification`, `chemical_structure ->
+bioactivity_properties`, `chemical_classification -> bioactivity_properties` (each step rule also `-> root_all`).
+`chemical_structure` reads Step 1's output only, so nothing orders it against `bgc_annotate` (T265 adds that rule).
+`snakemake -n`: 12 jobs both, every job's inputs, outputs, logs, wildcards and resources equal after mapping the three
+rule names (only set order, column widths, dates and workflow ids differ).
+
+**Verified.**
+- `python -m pytest -m "not integration" -q`: 3935 passed, 64 deselected, 494 subtests (base `73d8907`: 3926 passed, 64
+  deselected, 494 subtests, 0 failed). Collected ids compared base against branch with the fragment rule applied: the
+  differences are the 4 alias tests replaced by 3 `test_the_old_command_names_are_gone`, the 2 `annotate` rows of the
+  log-directory tests, the 12 tests of `tests/test_pipeline_steps.py` (the catalogue, the commands and the removed names,
+  the reporter, `required_tools_for_step`, and a scan that fails a step number passed to the reporter, the registry or the
+  pre-flight and a module, class, function, rule file or rule name with one), and parametrize ids that carry a command
+  name.
+- `ruff check src workflow tests`: 0. (`--isolated`, advisory: 286 against 266 on the base, longer names.)
+- `uvx snakefmt==2.0.3 --check workflow Snakefile`: clean (the Snakefile and `common.smk` were reformatted).
+- `npm --prefix web ci && npm --prefix web test`: 982 tests, 964 pass, 0 fail, 18 skipped (as on the base);
+  `npm --prefix web run build`: ok.
+- CLI: `funsuite step2|structure|mine|step1|classify|bioactivity|predict|annotate --help`: exit 2, argparse's `invalid
+  choice`; `funsuite bgc-mining|chemical-structure|chemical-classification|bioactivity-properties --help`: exit 0.
+- Live: `funsuite chemical-classification <copy of ~/funsuite-demo/results-full/NC_007199.1> --skip-bgc-mac
+  --skip-npclassifier --skip-classyfire --log-dir <scratch>` with the branch's code: exit 0, 9 BGCs, terminal `Step 4/5 —
+  Chemical Classification`, logger label `[Chemical Classification]`, tool log under `step_03_chemical_classification/`
+  (T252 renames it).
+
+**Not verified.** No real (non-dry) Snakemake job and no web job ran (the rule and command renames are exercised by the
+dry run, the strategy and adapter tests and the runner tests); no headless-Chrome render (no web source changed; the
+progress page's log text changed, see above).
+
+**Left, on purpose.**
+- Persisted names (`step2_predictions.json`, `metadata.step2_warnings`, `metadata.parameters.step1`..., the
+  `step_0N_*` run-log directories, `step2-domain-call`, the `step2_prediction_before_T227` fixture) and the default
+  domain `source` value `Step1_Domain` (`chemical_structure.py`, written into reports): T252.
+- The web job record and web sources: T253. Six web sources still tell the reader to run a removed command
+  (`utils/chamois.ts`, `utils/deeppk.ts`, `ChamoisClassesCard.tsx`, `DeepPkProfileCard.tsx`, `AboutPipelinePage.tsx`,
+  `HelpPage.tsx`), pinned by three `frontendGuidelines.test.mjs` assertions; listed in T300 in case T253 does not take
+  them.
+- "Step N" prose in the package (521 lines), the workflow (75) and the tests (291), and the comments of 10 rule-env files
+  (`workflow/envs/*.yaml`) that name an old rule or command (a comment-only edit renames Snakemake's rule env): new card
+  **T300**. `funsuite deeploc2` still logs under BGC Mining, as T293 chose, until T275.
 
 ## Reporting
 

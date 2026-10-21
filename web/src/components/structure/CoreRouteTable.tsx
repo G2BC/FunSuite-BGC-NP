@@ -16,8 +16,8 @@ import {
 } from '../../utils/structureRoute';
 
 /**
- * The cores of a cluster and the route of each (T236, `docs/step_02_structure_routing.md` 3.3 and 7.2): what Step 2 found in each
- * core protein and why it routed the cluster as it did. Every word of a core, a reason and a label is what Step 2 recorded
+ * The cores of a cluster and the route of each (T236, `docs/chemical_structure_routing.md` 3.3 and 7.2): what the Chemical Structure step found in each
+ * core protein and why it routed the cluster as it did. Every word of a core, a reason and a label is what the Chemical Structure step recorded
  * (`utils/structureRoute.ts` is the one reader of the record, T231; nothing here is worded from a class, a status or a SMILES, and
  * a reason is never made up). An older report has no route and gets nothing from this component: its tab is the one T231 left.
  */
@@ -32,7 +32,7 @@ const integrityTone = (flag: string | null): string =>
 const CHIP =
   'inline-block max-w-full border font-semibold px-2 py-0.5 rounded-xl text-caption break-words [overflow-wrap:anywhere]';
 
-/** One reason as Step 2 recorded it: the code, the gate and the core it is about, and the sentence, unchanged. */
+/** One reason as the Chemical Structure step recorded it: the code, the gate and the core it is about, and the sentence, unchanged. */
 export const ReasonLine: React.FC<{ reason: RouteReason; marked?: boolean }> = ({ reason, marked = false }) => (
   <span className="min-w-0 break-words [overflow-wrap:anywhere]" data-testid="route-reason">
     <code className="font-mono text-caption font-semibold text-slate-800 dark:text-slate-200">{reason.code}</code>
@@ -110,7 +110,7 @@ const LocusReasons: React.FC<{ prediction: TierAStructurePrediction }> = ({ pred
           </ToggleButton>
           {open && (
             <div id={listId} className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-dark-950/60 p-3">
-              <ReasonList reasons={reasons.all} deciding={reasons.deciding} label="Every reason Step 2 recorded for this cluster" />
+              <ReasonList reasons={reasons.all} deciding={reasons.deciding} label="Every reason the Chemical Structure step recorded for this cluster" />
             </div>
           )}
         </div>
@@ -158,7 +158,7 @@ const CoreDetails: React.FC<{ core: CoreView; id: string }> = ({ core, id }) => 
       {core.reasons.length === 0 ? (
         <p>{NO_REASON_RECORDED}</p>
       ) : (
-        <ReasonList reasons={core.reasons} deciding={core.deciding} label="Every reason Step 2 recorded for this core" />
+        <ReasonList reasons={core.reasons} deciding={core.deciding} label="Every reason the Chemical Structure step recorded for this core" />
       )}
       {core.iterativeRisk && (
         <p className="mt-1">
@@ -285,7 +285,7 @@ export const CoreRouteTable: React.FC<{ prediction?: TierAStructurePrediction | 
         >
           <table className="w-full min-w-[46rem] text-left text-xs border-collapse">
             <caption className="sr-only">
-              Core enzymes of this cluster with the route Step 2 gave each one, the A-T modules each tool counted, the KS subtype, the catalytic
+              Core enzymes of this cluster with the route the Chemical Structure step gave each one, the A-T modules each tool counted, the KS subtype, the catalytic
               integrity and the reason that decided the route
             </caption>
             <thead>

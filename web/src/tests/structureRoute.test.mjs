@@ -7,11 +7,11 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import * as route from '../utils/structureRoute.ts';
 
-// T231: `utils/structureRoute.ts` is the one place the pages learn the route of a Step 2 record, its plain words, whether it holds a
-// structure, whether Step 2 ran no engine for it, and why. This file checks it three ways:
+// T231: `utils/structureRoute.ts` is the one place the pages learn the route of a Chemical Structure record, its plain words, whether it holds a
+// structure, whether the Chemical Structure step ran no engine for it, and why. This file checks it three ways:
 //   1. against its sources of truth: the words, the short reasons and the reason codes are mirrors of `structure_routing.py`, the
-//      meanings and the words of the design table are `docs/step_02_structure_routing.md`, so none of them can drift unseen;
-//   2. against real records: the reason that decided the route of eight Step 2 records of the author's host (the demo NC_007199.1
+//      meanings and the words of the design table are `docs/chemical_structure_routing.md`, so none of them can drift unseen;
+//   2. against real records: the reason that decided the route of eight Chemical Structure records of the author's host (the demo NC_007199.1
 //      and GCF_000585535.1) is the one Python's `deciding_reason` gives, entry for entry (a live run over all 116 BGCs agreed 116 of
 //      116; the fixture keeps the cases that tell the rules apart: a flag listed first, a mixed locus, a gate-6 flag, a core-level
 //      reason);
@@ -22,16 +22,16 @@ const webDir = path.resolve(here, '..', '..');
 const repoRoot = path.resolve(webDir, '..');
 const read = (...parts) => fs.readFileSync(path.join(repoRoot, ...parts), 'utf-8');
 const pythonRouting = read('src', 'funsuite_bgc_np', 'structure_routing.py');
-const designDoc = read('docs', 'step_02_structure_routing.md');
+const designDoc = read('docs', 'chemical_structure_routing.md');
 const FIXTURE = JSON.parse(fs.readFileSync(path.join(here, 'structureRoute.records.json'), 'utf-8'));
-// T236: eleven real Step 2 records (the demo NC_007199.1, Rickiella_edulis and GCF_000585535.1 of the author's host), trimmed to the
-// fields the Step 2 tab reads: the cores with their routes and reasons, the A domains with their predictors' calls, the analog
+// T236: eleven real Chemical Structure records (the demo NC_007199.1, Rickiella_edulis and GCF_000585535.1 of the author's host), trimmed to the
+// fields the Chemical Structure tab reads: the cores with their routes and reasons, the A domains with their predictors' calls, the analog
 // hit and antiSMASH's hint. `NC_007199.1/BGC_007` is a mixed locus, `Rickiella_edulis/BGC_007` a fused PKS-NRPS, `/BGC_027` holds a
 // siderophore component with no route, `GCF_000585535.1/BGC_052` two tools that count different modules.
 const EVIDENCE = JSON.parse(fs.readFileSync(path.join(here, 'structureRoute.evidence.json'), 'utf-8'));
 
 const ROUTES = ['A_ASSEMBLE', 'A_PARTIAL', 'B_HOMOLOGY', 'B_CLASS', 'REVIEW', 'SKIP'];
-// T245: the real drawing Step 2 wrote for the demo's BGC_009 (`structures/hints/BGC_009_NC_007199.1_hint_1.svg`, PIKAChU 1.1.6
+// T245: the real drawing the Chemical Structure step wrote for the demo's BGC_009 (`chemical_structure/hints/BGC_009_NC_007199.1_hint_1.svg`, PIKAChU 1.1.6
 // `svg_from_smiles('C([*])C(-O)')`), as the server embeds it in `hint_smiles[].svg_content`.
 const REAL_HINT_SVG = "<svg width=\"68\" height=\"98\" viewBox=\"8 1 76 99\" xmlns=\"http://www.w3.org/2000/svg\"><g id=\"unlabeled\">\n<g id=\"atom_C_0\">\n<line x1=\"38.0\" y1=\"56.0\" x2=\"42.0\" y2=\"62.5\" stroke-width=\"1\" stroke=\"black\"/>\n<line x1=\"38.0\" y1=\"56.0\" x2=\"41.5\" y2=\"49.5\" stroke-width=\"1\" stroke=\"black\"/>\n</g>\n<g id=\"atom_*_1\">\n<line x1=\"44.0\" y1=\"65.75\" x2=\"42.0\" y2=\"62.5\" stroke-width=\"1\" stroke=\"black\"/>\n<g id=\"atom_*_1_text\">\n<text x=\"46\" y=\"69\" text-anchor=\"middle\" font-family=\"verdana\" fill=\"black\" font-size=\"8\"><tspan y=\"69\" dy=\"0.35em\">*</tspan></text>\n</g>\n</g>\n<g id=\"atom_C_2\">\n<line x1=\"45.0\" y1=\"43.0\" x2=\"41.5\" y2=\"49.5\" stroke-width=\"1\" stroke=\"black\"/>\n<line x1=\"45.0\" y1=\"43.0\" x2=\"41.5\" y2=\"37.0\" stroke-width=\"1\" stroke=\"black\"/>\n</g>\n<g id=\"atom_O_3\">\n<line x1=\"39.75\" y1=\"34.0\" x2=\"41.5\" y2=\"37.0\" stroke-width=\"1\" stroke=\"black\"/>\n<g id=\"atom_O_3_text\">\n<text x=\"38\" y=\"31\" text-anchor=\"middle\" font-family=\"verdana\" fill=\"black\" font-size=\"8\"><tspan y=\"31\" dy=\"0.35em\">O</tspan></text>\n<text x=\"32.0\" y=\"31.0\" text-anchor=\"middle\" font-family=\"verdana\" fill=\"black\" font-size=\"8\"><tspan y=\"31.0\" dy=\"0.35em\">H</tspan></text>\n</g>\n</g>\n</g>\n</svg>";
 
@@ -233,7 +233,7 @@ function battery(mod) {
   eq('excluded core', mod.decidingReason(REC({ structure_route: 'B_CLASS', route_reasons: [left, excluded, terpene], cores: [core('B_CLASS', [left, excluded]), core('B_CLASS', [terpene])] })), terpene);
   eq('cores null', mod.decidingReason(REC({ structure_route: 'B_CLASS', route_reasons: [flag, terpene], cores: null })), terpene);
 
-  // what the Step 2 tab says under the badge
+  // what the Chemical Structure tab says under the badge
   const bypassed = REC({ structure_route: 'B_CLASS', mixed_locus: false, route_reasons: [decided, flag] });
   eq('explanation bypassed', mod.routeExplanation(bypassed), { reason: null, mixed: false, notRecordedNote: null, noStructureWhy: mod.NO_STRUCTURE_WHY.B_CLASS });
   const partial = REC({ structure_route: 'A_PARTIAL', route_reasons: [flag, other] });
@@ -250,7 +250,7 @@ function battery(mod) {
   const bgc = (p) => ({ structure_prediction: p });
   const routed = ROUTES.map((r) => bgc(REC({ structure_route: r })));
   let g = mod.routeGroups([...routed, bgc(REC({ structure_route: 'SKIP' })), bgc(REC({ tractability_tier: 'Tier A' })), bgc(REC({ tractability_tier: 'Bypassed' })), bgc(REC({ tractability_tier: '?' })), bgc(null), { structure_prediction: undefined }]);
-  eq('groups ids', g.groups.map((x) => x.id), [...ROUTES, 'LEGACY_TIER_A', 'LEGACY_BYPASSED', 'NOT_RECORDED', 'NO_STEP2_RECORD']);
+  eq('groups ids', g.groups.map((x) => x.id), [...ROUTES, 'LEGACY_TIER_A', 'LEGACY_BYPASSED', 'NOT_RECORDED', 'NO_CHEMICAL_STRUCTURE_RECORD']);
   eq('groups counts', g.groups.map((x) => x.count), [1, 1, 1, 1, 1, 2, 1, 1, 1, 2]);
   eq('groups sum is the total', g.groups.reduce((n, x) => n + x.count, 0), g.total);
   eq('groups unrouted', [g.unrouted, g.noRecord, g.anyRouted, g.total], [3, 2, true, 12]);
@@ -259,7 +259,7 @@ function battery(mod) {
   eq('older report: only its old words', g.groups.map((x) => [x.id, x.count]), [['LEGACY_TIER_A', 1], ['LEGACY_BYPASSED', 2]]);
   eq('older report flags', [g.anyRouted, g.unrouted], [false, 3]);
   g = mod.routeGroups([bgc(null), bgc(undefined)]);
-  eq('no Step 2 record at all', g.groups.map((x) => [x.id, x.count]), [['NO_STEP2_RECORD', 2]]);
+  eq('no Chemical Structure record at all', g.groups.map((x) => [x.id, x.count]), [['NO_CHEMICAL_STRUCTURE_RECORD', 2]]);
   eq('empty dataset', mod.routeGroups([]).groups, []);
   g = mod.routeGroups(routed.slice(0, 1));
   eq('zeros are listed', g.groups.map((x) => x.count), [1, 0, 0, 0, 0, 0]);
@@ -271,7 +271,7 @@ function battery(mod) {
   eq('matches', mod.matchesRouteFilter(bgc(REC({ structure_route: 'REVIEW' })), 'route:REVIEW'), true);
   eq('does not match another', mod.matchesRouteFilter(bgc(REC({ structure_route: 'REVIEW' })), 'route:SKIP'), false);
   eq('no filter matches nothing', mod.matchesRouteFilter(bgc(REC({ structure_route: 'REVIEW' })), 'all'), false);
-  eq('no record matches its group', mod.matchesRouteFilter(bgc(null), 'route:NO_STEP2_RECORD'), true);
+  eq('no record matches its group', mod.matchesRouteFilter(bgc(null), 'route:NO_CHEMICAL_STRUCTURE_RECORD'), true);
   eq('an older Tier A matches its old group', mod.matchesRouteFilter(bgc(REC({ tractability_tier: 'Tier A' })), 'route:LEGACY_TIER_A'), true);
   eq('empty note, none', mod.routeFilterEmptyNote('route:SKIP', 0), 'No cluster of this dataset is Skipped.');
   eq('empty note, one', mod.routeFilterEmptyNote('route:A_PARTIAL', 1), '1 cluster is Partial and holds no structure (building blocks only, no SMILES).');
@@ -408,20 +408,20 @@ function battery(mod) {
   eq('hint: unknown consumer keys are passed on; one reason is said once', [oddHints[2].withheldFrom, oddHints[2].withheldReasons], [['BGC-MAP', 'somebody_new'], ['a']]);
   eq('hint: odd values are not read', [oddHints[3].dockingUsed, oddHints[3].ordering], [null, ['g']]);
 
-  // T245: PIKAChU's drawing, made by Step 2 and embedded by the server; a report written before it reads exactly as it did
+  // T245: PIKAChU's drawing, made by the Chemical Structure step and embedded by the server; a report written before it reads exactly as it did
   const drawingOf = (view) => view.groups.map((g) => g.drawing);
   const h7view = mod.hintSmiles(ev('NC_007199.1/BGC_007'));
   eq('drawing: a real record of a report before T245 records none', [drawingOf(h7view), h7view.drawingsRecorded], [[{ state: 'not_recorded' }], false]);
   const drawnHint = {
     smiles: 'C([*])C(-O)', candidate_cluster: 8, region: 'region006', structure_completeness: { status: 'partial', wildcard_atoms: 1, reason: 'r' },
-    svg: 'structures/hints/BGC_009_NC_007199.1_hint_1.svg', svg_method: 'upstream:pikachu-chem@1.1.6', svg_content: REAL_HINT_SVG,
+    svg: 'chemical_structure/hints/BGC_009_NC_007199.1_hint_1.svg', svg_method: 'upstream:pikachu-chem@1.1.6', svg_content: REAL_HINT_SVG,
   };
   const drawn = mod.hintSmiles(withRoute({ hint_smiles: [drawnHint] }));
   eq('drawing: drawn as the server embedded it', [drawingOf(drawn), drawn.drawingsRecorded], [
-    [{ state: 'drawn', file: 'structures/hints/BGC_009_NC_007199.1_hint_1.svg', markup: REAL_HINT_SVG, drawnBy: 'upstream:pikachu-chem@1.1.6' }], true,
+    [{ state: 'drawn', file: 'chemical_structure/hints/BGC_009_NC_007199.1_hint_1.svg', markup: REAL_HINT_SVG, drawnBy: 'upstream:pikachu-chem@1.1.6' }], true,
   ]);
   eq('drawing: no method recorded is no method', drawingOf(mod.hintSmiles(withRoute({ hint_smiles: [{ ...drawnHint, svg_method: null }] })))[0].drawnBy, null);
-  eq('drawing: Step 2 recorded none', [drawingOf(mod.hintSmiles(withRoute({ hint_smiles: [{ ...drawnHint, svg: null, svg_method: null, svg_content: undefined }] }))), mod.hintSmiles(withRoute({ hint_smiles: [{ ...drawnHint, svg: null }] })).drawingsRecorded], [[{ state: 'none' }], true]);
+  eq('drawing: the Chemical Structure step recorded none', [drawingOf(mod.hintSmiles(withRoute({ hint_smiles: [{ ...drawnHint, svg: null, svg_method: null, svg_content: undefined }] }))), mod.hintSmiles(withRoute({ hint_smiles: [{ ...drawnHint, svg: null }] })).drawingsRecorded], [[{ state: 'none' }], true]);
   eq('drawing: a blank path is none', drawingOf(mod.hintSmiles(withRoute({ hint_smiles: [{ ...drawnHint, svg: '  ' }] }))), [{ state: 'none' }]);
   eq('drawing: recorded and not embedded', drawingOf(mod.hintSmiles(withRoute({ hint_smiles: [{ ...drawnHint, svg_content: undefined }] }))), [{ state: 'not_found', file: drawnHint.svg }]);
   eq('drawing: embedded text that is not an SVG is not drawn', drawingOf(mod.hintSmiles(withRoute({ hint_smiles: [{ ...drawnHint, svg_content: '<html><svg/></html>' }] }))), [{ state: 'not_found', file: drawnHint.svg }]);
@@ -435,12 +435,12 @@ function battery(mod) {
   eq('drawing name: whole and unchecked say no fragment', [named({ completeness: 'whole' }), named({ completeness: 'unchecked' })], [
     `${mod.HINT_TITLE}. Drawn by PIKAChU from the SMILES C([*])C(-O).`, `${mod.HINT_TITLE}. Drawn by PIKAChU from the SMILES C([*])C(-O).`,
   ]);
-  eq('drawing: the not-found sentence names the file', mod.hintDrawingNotFound('structures/hints/x.svg'), 'The drawing Step 2 recorded (structures/hints/x.svg) is not beside the report, so the SMILES is shown as text.');
+  eq('drawing: the not-found sentence names the file', mod.hintDrawingNotFound('chemical_structure/hints/x.svg'), 'The drawing the Chemical Structure step recorded (chemical_structure/hints/x.svg) is not beside the report, so the SMILES is shown as text.');
   return fail;
 }
 
 describe('The words of a record no structure engine ran for, and the RiPP record, rest on what the producer writes (T244)', () => {
-  const producer = read('src', 'funsuite_bgc_np', 'step2_structure_predictor.py');
+  const producer = read('src', 'funsuite_bgc_np', 'chemical_structure.py');
   const method = (name) => producer.match(new RegExp(`    def ${name}\\([\\s\\S]*?\\n(?=    def )`))?.[0] ?? '';
 
   it('gives the record of the four routes that run no structure engine to _bypassed_record, and the fused module\'s calls to Homology analog alone', () => {
@@ -495,11 +495,11 @@ describe('The route helper answers every question the pages ask, from the record
   });
 });
 
-describe('The words of the Step 2 tab\'s evidence blocks are the producer\'s and the design\'s (T236)', () => {
+describe('The words of the Chemical Structure tab\'s evidence blocks are the producer\'s and the design\'s (T236)', () => {
   const models = read('src', 'funsuite_bgc_np', 'consolidation', 'models.py');
   const completenessPy = read('src', 'funsuite_bgc_np', 'structure_completeness.py');
   const evidencePy = read('src', 'funsuite_bgc_np', 'routing_evidence.py');
-  const guide = read('docs', 'step_02_structure_prediction.md');
+  const guide = read('docs', 'chemical_structure.md');
   const literalOf = (source, re, what) => {
     const m = source.match(re);
     assert.ok(m, `the producer no longer has ${what}`);
@@ -549,7 +549,7 @@ describe('The words of the Step 2 tab\'s evidence blocks are the producer\'s and
 
   it('prints the fixed sentences the guide quotes, word for word, and says "no structure" for the analog hit (D4)', () => {
     for (const text of [route.HINT_TITLE, route.HINT_MEANING, route.HINT_NOT_DRAWN, route.HINT_DRAWN, route.HINT_WILDCARD_KEY, route.HINT_DRAWING_NONE, route.HINT_DRAWING_REGION, route.hintDrawingNotFound('<file>'), route.HINT_NONE, route.HINT_NOT_RECORDED, route.ANALOG_NO_STRUCTURE, route.ANALOG_NONE, route.ANALOG_NOT_RECORDED, route.CORES_NONE, route.CORES_NOT_RECORDED, route.NO_REASON_RECORDED, route.assembledNoStructureNote(['<locus tag>'])]) {
-      assert.ok(guide.includes(text), `the Step 2 guide does not quote: ${text}`);
+      assert.ok(guide.includes(text), `the Chemical Structure guide does not quote: ${text}`);
     }
     assert.match(route.HINT_TITLE, /^antiSMASH's core structure, assuming collinear assembly: not a prediction$/);
     assert.match(route.ANALOG_NO_STRUCTURE, /^No structure is recorded for it/);
@@ -574,7 +574,7 @@ describe('The battery can fail: mutated copies of utils/structureRoute.ts disagr
     ['an odd tier is worded Tier A', "return 'Route not recorded';", "return 'Tier A';"],
     ['a blank SMILES is a structure', "if (!prediction || nonEmptyString(prediction.predicted_structure_smiles) === null) return false;", 'if (!prediction) return false;'],
     ['Partial holds a structure', "route !== null ? route === 'A_ASSEMBLE' : prediction.tractability_tier === LEGACY_TIER_A", "route !== null ? route === 'A_ASSEMBLE' || route === 'A_PARTIAL' : prediction.tractability_tier === LEGACY_TIER_A"],
-    ['an older Tier A holds no structure', "prediction.tractability_tier === LEGACY_TIER_A;\n}\n\n/**\n * Did Step 2 run no", "false;\n}\n\n/**\n * Did Step 2 run no"],
+    ['an older Tier A holds no structure', "prediction.tractability_tier === LEGACY_TIER_A;\n}\n\n/**\n * Did the Chemical Structure step run no", "false;\n}\n\n/**\n * Did the Chemical Structure step run no"],
     ['the alias beats the route', "return route !== null ? route !== 'A_ASSEMBLE' && route !== 'A_PARTIAL' : prediction.tractability_tier === LEGACY_BYPASSED;", "return prediction.tractability_tier === LEGACY_BYPASSED;"],
     ['Partial is bypassed', "route !== 'A_ASSEMBLE' && route !== 'A_PARTIAL'", "route !== 'A_ASSEMBLE'"],
     ['a record with no record is bypassed', "export function isBypassedRecord(prediction?: TierAStructurePrediction | null): boolean {\n  if (!prediction) return false;", "export function isBypassedRecord(prediction?: TierAStructurePrediction | null): boolean {\n  if (!prediction) return true;"],
@@ -595,7 +595,7 @@ describe('The battery can fail: mutated copies of utils/structureRoute.ts disagr
     ['an older report gets no note', "if (route === null) return { reason: null, mixed: false, notRecordedNote: ROUTE_NOT_RECORDED_NOTE, noStructureWhy: null };", "if (route === null) return { reason: null, mixed: false, notRecordedNote: null, noStructureWhy: null };"],
     ['the six words are listed for an older report', "...(anyRouted ? STRUCTURE_ROUTES : []),", "...STRUCTURE_ROUTES,"],
     ['zeros are left out', "...(anyRouted ? STRUCTURE_ROUTES : []),", "...STRUCTURE_ROUTES.filter((route) => (tally.get(route) ?? 0) > 0),"],
-    ['a record with no Step 2 record is routed', "if (!prediction) return 'NO_STEP2_RECORD';", "if (!prediction) return 'SKIP';"],
+    ['a record with no Chemical Structure record is routed', "if (!prediction) return 'NO_CHEMICAL_STRUCTURE_RECORD';", "if (!prediction) return 'SKIP';"],
     ['an older Tier A is Bypassed', "if (prediction.tractability_tier === LEGACY_TIER_A) return 'LEGACY_TIER_A';", "if (prediction.tractability_tier === LEGACY_TIER_A) return 'LEGACY_BYPASSED';"],
     ['an unrouted record is counted routed', "const unrouted = LEGACY_GROUPS.reduce((sum, id) => sum + (tally.get(id) ?? 0), 0);", 'const unrouted = 0;'],
     ['a prototype key is a filter', "Object.prototype.hasOwnProperty.call(GROUP_WORDS, id)", '(id in GROUP_WORDS)'],

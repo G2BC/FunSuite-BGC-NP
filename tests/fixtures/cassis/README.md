@@ -17,6 +17,7 @@ from different motifs (`upstream_border_+4_-0`, `downstream_border_+10_-1`).
 | anchor | `AFUA_6G09660` (`gliP`, the gliotoxin NRPS; the upstream `README` uses this very gene, spelled `Afu6g09660`, as its example) |
 | command (run from `results/NC_007199.1/cassis/`) | `perl third_party/cassis/cassis.pl --annotation annotation.tsv --genome genome.fasta --dir . --anchor AFUA_6G09660 --cluster AFUA_6G09660 --prediction --meme 1.0e+005 --fimo 0.00006 --frequency 14 --gap-length 2 --num-cpus 8 --verbose` (every cut-off at its upstream default) |
 | run date / runtime | 2026-09-23; 2 min 55 s with 8 CPUs (250 MEME promoter sets, 220 FIMO searches) |
+| MEME Suite 4.11.2 (T257) | since T257 every CASSIS run uses MEME 4.11.2 (`workflow/envs/meme.yaml`, bioconda build 9). The same anchor re-run on 2026-10-20 with it (osx-64 under Rosetta 2, `--cpus 3`, 8 min 48 s) wrote every file of this fixture byte for byte, apart from the log and the manifest (which records the MEME version); the manifest kept here is the 4.12.0 run's, as recorded |
 
 Reproduce with the wrapper on a host where `funsuite setup --check-only` reports `cassis` ready:
 

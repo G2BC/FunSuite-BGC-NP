@@ -143,20 +143,22 @@ def _subparsers() -> dict[str, object]:
 
 #: Commands that run a CPU-bound program and so take a CPU count (`cpus`, or `threads` for starfish).
 CPU_COMMANDS = {
-    "mine": "cpus",
+    "bgc-mining": "cpus",
     "antismash": "cpus",
     "fbgm": "cpus",
     "icsbgc": "cpus",
     "cassis": "cpus",
     "smips": "cpus",
+    "interproscan": "cpus",
     "starfish": "threads",
     "corefinder": "cpus",
     "consolidate": "cpus",
     "bigscape": "cpus",
     "mibig-blast": "cpus",
-    "structure": "cpus",
-    "classify": "cpus",
-    "bioactivity": "cpus",
+    "bgc-annotate": "cpus",
+    "chemical-structure": "cpus",
+    "chemical-classification": "cpus",
+    "bioactivity-properties": "cpus",
     "bgc-mac": "cpus",
     "bgc-map": "cpus",
     "admet-ai": "cpus",
@@ -164,6 +166,8 @@ CPU_COMMANDS = {
     "maspr": "cpus",
     "npclassifier": "cpus",
     "paras": "cpus",
+    "deeploc2": "threads",
+    "refhits": "cpus",
 }
 
 
@@ -179,7 +183,7 @@ class TestCommandLine:
         """A new `--cpus`/`--threads`/`--jobs` option joins CPU_COMMANDS, so this test covers it."""
         names_of: dict[int, set[str]] = {}
         parsers: dict[int, object] = {}
-        for name, parser in _subparsers().items():  # aliases (step1, step2, ...) share a parser
+        for name, parser in _subparsers().items():  # aliases (serve, server, ...) share a parser
             names_of.setdefault(id(parser), set()).add(name)
             parsers[id(parser)] = parser
         for key, parser in parsers.items():
@@ -330,7 +334,7 @@ class TestRuleThreads:
     def test_a_rule_takes_every_core_snakemake_was_given(self):
         rule_cpus, _ = _load_rule_cpus({}, cores=12)
         assert rule_cpus("antismash") == 12
-        assert rule_cpus("step3") == 12
+        assert rule_cpus("chemical_classification") == 12
         assert rule_cpus("consolidation") == 12
 
     def test_a_tool_that_cannot_use_more_reserves_one_core(self):
@@ -359,18 +363,18 @@ class TestRuleThreads:
             "funbgcex_mining": "funbgcex",
             "icsbgc_mining": "icsbgc",
             "cassis_mining": "cassis",
-            "smips_mining": "smips",
             "starfish_mining": "starfish",
             "corefinder_annotation": "corefinder",
             "mibig_blast": "mibig_blast",
             "bigscape_clustering": "bigscape",
             "bgc_consolidation": "consolidation",
-            "step2_structure_prediction": "step2",
-            "step3_chemical_classification": "step3",
-            "step4_bioactivity_and_properties": "step4",
+            "bgc_annotate": "bgc_annotate",
+            "chemical_structure": "chemical_structure",
+            "chemical_classification": "chemical_classification",
+            "bioactivity_properties": "bioactivity_properties",
         }
         found: dict[str, tuple[str, bool]] = {}
-        for smk in sorted(RULES_DIR.glob("step_0*.smk")):
+        for smk in sorted(p for p in RULES_DIR.glob("*.smk") if p.name != "common.smk"):
             rule = None
             for line in smk.read_text(encoding="utf-8").splitlines():
                 if match := re.match(r"rule (\w+):", line):
@@ -393,6 +397,7 @@ class TestAdaptersAndStrategies:
         "icsbgc": ({}, "--cpus"),
         "cassis": ({"anchors": ["G1"]}, "--cpus"),
         "smips": ({}, "--cpus"),
+        "interproscan": ({}, "--cpus"),
         "starfish": ({}, "--threads"),
         "corefinder": ({}, "--cpus"),
         "mibig_blast": ({}, "--cpus"),
@@ -402,6 +407,8 @@ class TestAdaptersAndStrategies:
         "chamois": ({}, "--cpus"),
         "maspr": ({}, "--cpus"),
         "paras": ({}, "--cpus"),
+        "deeploc2": ({}, "--cpus"),
+        "refhits": ({}, "--cpus"),
     }
     #: No CPU-bound program: FunBGCeX (-w 1, one genome per process, T74) and the REST clients.
     NO_CPUS = ("funbgcex", "npclassifier", "classyfire", "deeppk")
@@ -438,11 +445,11 @@ class TestAdaptersAndStrategies:
     @pytest.mark.parametrize(
         ("strategy", "getter", "method", "command", "kwargs"),
         [
-            ("ensemble", "get_structure_strategy", "predict", "structure", {}),
-            ("raichu", "get_structure_strategy", "predict", "structure", {}),
-            ("maspr", "get_structure_strategy", "predict", "structure", {}),
-            ("bgc_mac", "get_classification_strategy", "classify", "classify", {}),
-            ("ensemble", "get_bioactivity_strategy", "predict_bioactivity", "bioactivity", {"classification_json": Path("c.json")}),
+            ("ensemble", "get_structure_strategy", "predict", "chemical-structure", {}),
+            ("raichu", "get_structure_strategy", "predict", "chemical-structure", {}),
+            ("maspr", "get_structure_strategy", "predict", "chemical-structure", {}),
+            ("bgc_mac", "get_classification_strategy", "classify", "chemical-classification", {}),
+            ("ensemble", "get_bioactivity_strategy", "predict_bioactivity", "bioactivity-properties", {"classification_json": Path("c.json")}),
         ],
     )
     def test_steps_2_to_4_forward_threads_as_cpus(self, tmp_path, strategy, getter, method, command, kwargs):
@@ -455,7 +462,7 @@ class TestAdaptersAndStrategies:
             return 0
 
         impl = getattr(StrategyFactory, getter)(strategy)
-        first = "consolidated_json" if command == "structure" else "structures_json"
+        first = "consolidated_json" if command == "chemical-structure" else "structures_json"
         args = {first: Path("in.json"), "output_json": tmp_path / "o.json", "output_tsv": tmp_path / "o.tsv", **kwargs}
         with patch("strategies.base.run_logged_command", side_effect=fake):
             getattr(impl, method)(**args, threads=6)
@@ -560,15 +567,15 @@ class TestLibraryThreadPools:
             assert seen["request"]["threads"] == int(expected)
 
     def test_steps_2_3_4_hand_their_cpus_to_the_tools_they_run(self, tmp_path):
-        from funsuite_bgc_np.step2_structure_predictor import Step2StructurePredictor
-        from funsuite_bgc_np.step3_chemical_classifier import Step3ChemicalClassifier
-        from funsuite_bgc_np.step4_bioactivity_properties import Step4BioactivityPropertiesPredictor
+        from funsuite_bgc_np.chemical_structure import ChemicalStructurePredictor
+        from funsuite_bgc_np.chemical_classification import ChemicalClassifier
+        from funsuite_bgc_np.bioactivity_properties import BioactivityPropertiesPredictor
 
-        assert Step2StructurePredictor(cpus=6).cpus == 6
-        assert Step2StructurePredictor().cpus is None
-        assert Step3ChemicalClassifier(cpus=6).cpus == 6
-        assert Step4BioactivityPropertiesPredictor(cpus=6).cpus == 6
-        assert Step2StructurePredictor(cpus=6).maspr_runner().threads == 6
+        assert ChemicalStructurePredictor(cpus=6).cpus == 6
+        assert ChemicalStructurePredictor().cpus is None
+        assert ChemicalClassifier(cpus=6).cpus == 6
+        assert BioactivityPropertiesPredictor(cpus=6).cpus == 6
+        assert ChemicalStructurePredictor(cpus=6).maspr_runner().threads == 6
 
 
 class TestWebJobs:
@@ -577,12 +584,12 @@ class TestWebJobs:
 
         assert max_job_cpus() == available_cpus()
 
-    def test_step2_runs_with_the_jobs_cpus(self, tmp_path):
+    def test_chemical_structure_runs_with_the_jobs_cpus(self, tmp_path):
         from funsuite_bgc_np.server import pipeline_runner
 
-        cmd = pipeline_runner.step2_command(Path("py"), Path("c.json"), tmp_path, tmp_path / "logs", 3)
+        cmd = pipeline_runner.chemical_structure_command(Path("py"), Path("c.json"), tmp_path, tmp_path / "logs", 3)
         assert cmd[cmd.index("--cpus") + 1] == "3"
-        cmd = pipeline_runner.step2_command(Path("py"), Path("c.json"), tmp_path, tmp_path / "logs")
+        cmd = pipeline_runner.chemical_structure_command(Path("py"), Path("c.json"), tmp_path, tmp_path / "logs")
         assert cmd[cmd.index("--cpus") + 1] == str(available_cpus())
-        env = pipeline_runner._step2_env(3)
+        env = pipeline_runner._chemical_structure_env(3)
         assert {env[name] for name in THREAD_ENV_VARS} == {"3"}

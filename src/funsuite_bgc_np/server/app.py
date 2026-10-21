@@ -41,7 +41,9 @@ from .. import __version__
 from ..base import extract_sample_name
 from ..cassis import resolve_anchors
 from ..defaults import available_cpus
+from ..pipeline_steps import BGC_ANNOTATE, BGC_MINING, CHEMICAL_STRUCTURE, STEPS, step_title
 from ..setup_envs import env_variables_warning
+from ..step_reports import pre_five_step_problem
 from .job_manager import JobManager, global_job_manager, pipeline_catalogue
 from .multipart import (
     BodyReader,
@@ -49,11 +51,11 @@ from .multipart import (
     ReceivedFile,
     UploadRefused,
     boundary_of,
-    iter_text_lines,
     receive_files,
 )
 from .pipeline_runner import (
     EnrichmentError,
+    PreFiveStepTreeDataset,
     cached_launcher_tool_availability,
     launch_pipeline_async,
     load_merged_dataset,
@@ -63,9 +65,9 @@ from .pipeline_runner import (
 logger = logging.getLogger(__name__)
 
 #: The extensions of a Step 1 upload, by kind. The allow-list below and the text a refused upload is
-#: answered with (``step1_rejection_message``) both come from this table, so they cannot disagree
+#: answered with (``bgc_mining_rejection_message``) both come from this table, so they cannot disagree
 #: (T123); ``web/src/pages/HomePage.tsx`` keeps the same table, which a frontend test compares.
-STEP1_EXTENSION_GROUPS = (
+BGC_MINING_EXTENSION_GROUPS = (
     ("GenBank", (".gbk", ".gbff", ".gb", ".genbank")),
     ("FASTA", (".fasta", ".fna", ".fa")),
     ("GFF", (".gff", ".gff3")),
@@ -73,25 +75,25 @@ STEP1_EXTENSION_GROUPS = (
 )
 
 # Valid extensions strictly required to start Step 1
-STEP1_ALLOWED_EXTENSIONS = frozenset(ext for _, extensions in STEP1_EXTENSION_GROUPS for ext in extensions)
+BGC_MINING_ALLOWED_EXTENSIONS = frozenset(ext for _, extensions in BGC_MINING_EXTENSION_GROUPS for ext in extensions)
 
 
-def step1_rejection_message(filename: str) -> str:
-    """The answer to an upload whose extension is not in ``STEP1_ALLOWED_EXTENSIONS``."""
-    kinds = {kind: ", ".join(extensions) for kind, extensions in STEP1_EXTENSION_GROUPS}
+def bgc_mining_rejection_message(filename: str) -> str:
+    """The answer to an upload whose extension is not in ``BGC_MINING_ALLOWED_EXTENSIONS``."""
+    kinds = {kind: ", ".join(extensions) for kind, extensions in BGC_MINING_EXTENSION_GROUPS}
     return (
-        f"Invalid file format '{filename}'. Step 1 requires genome sequences in GenBank ({kinds['GenBank']}), "
+        f"Invalid file format '{filename}'. {step_title(BGC_MINING)} requires genome sequences in GenBank ({kinds['GenBank']}), "
         f"FASTA ({kinds['FASTA']}) with optional GFF ({kinds['GFF']}), or a compressed archive ({kinds['archive']}). "
         "Raw JSON and other formats cannot be mined."
     )
 
 
-def is_allowed_step1_file(filename: str) -> bool:
+def is_allowed_bgc_mining_file(filename: str) -> bool:
     fn_lower = filename.lower()
     if fn_lower.endswith(".tar.gz") or fn_lower.endswith(".tgz"):
         return True
     _, ext = os.path.splitext(fn_lower)
-    return ext in STEP1_ALLOWED_EXTENSIONS
+    return ext in BGC_MINING_ALLOWED_EXTENSIONS
 
 
 #: Request and archive bounds (T61). A request body larger than ``MAX_UPLOAD_BYTES`` is refused with
@@ -109,8 +111,6 @@ UPLOAD_READ_TIMEOUT_SECONDS = 60
 #: Where an upload is written until it is known to be acceptable: ``<upload dir>/.incoming-<pid>-*``,
 #: removed when the request ends (a name that is not a ``plain_name``, so no run can take it as a genome).
 INCOMING_PREFIX = ".incoming-"
-#: An InterProScan TSV row is a few hundred bytes; a line past this is not one (and is not held whole).
-MAX_TSV_LINE_CHARS = 4 * 1024**2
 MAX_ARCHIVE_MEMBERS = 10_000
 MAX_ARCHIVE_UNCOMPRESSED_BYTES = 8 * 1024**3
 
@@ -139,14 +139,14 @@ def upload_file_name(filename: str) -> str | None:
     return name
 
 
-def _check_step1_upload(raw_name: str) -> None:
+def _check_bgc_mining_upload(raw_name: str) -> None:
     """Refuse (``UploadRefused``, a 400) an uploaded file that cannot be stored under a usable name
     or is not Step 1 input. It runs on the first byte of the file, before any of it is kept."""
     name = upload_file_name(raw_name)
     if name is None:
         raise UploadRefused(f"Invalid upload file name {raw_name!r}")
-    if not is_allowed_step1_file(name):
-        raise UploadRefused(step1_rejection_message(name))
+    if not is_allowed_bgc_mining_file(name):
+        raise UploadRefused(bgc_mining_rejection_message(name))
 
 
 def _check_archive_bounds(members: int, uncompressed: int) -> None:
@@ -343,18 +343,16 @@ def _header_hostname(host_header: str) -> str:
         return ""
 
 
-#: Launcher inputs other than the genome (T70), kept per staged genome under
-#: ``<upload_dir>/.launcher_inputs/<staged sample>/`` so no mining tool ever sees them in the
-#: genome folder. The client names a kind, never a path: the server derives every location.
+#: Launcher inputs other than the genome (T70) were kept per staged genome under
+#: ``<upload_dir>/.launcher_inputs/<staged sample>/``: the InterProScan TSV SMIPS could read, which went with SMIPS's
+#: place in BGC Mining (decision 41, T316). Staging a genome still removes what an older server left there.
 LAUNCHER_INPUTS_DIR = ".launcher_inputs"
-INTERPROSCAN_TSV_NAME = "interproscan.tsv"
 
 #: Request fields that would name a tool installation or a server path. The server is
 #: unauthenticated (it binds 127.0.0.1 by default, but ``--host`` can expose it to a network), so
 #: an executable location from a request would let any client that reaches it make it run a
 #: program of its choosing: InterProScan, MEME and the perl environments come only from the
-#: server's own installation (``funsuite setup``), and an InterProScan TSV only from
-#: ``POST /api/upload/interproscan-tsv``.
+#: server's own installation (``funsuite setup``).
 LAUNCHER_PATH_FIELDS = frozenset(
     {
         "interproscan",
@@ -370,34 +368,9 @@ LAUNCHER_PATH_FIELDS = frozenset(
         "icsbgc_meme_bin_dir",
     }
 )
-SMIPS_INPUTS = ("interproscan", "uploaded_tsv")
-CASSIS_ANCHOR_SOURCES = ("smips", "ids")
-
-
-def interproscan_tsv_summary(path: Path) -> tuple[int, int]:
-    """``(rows, proteins)`` of an InterProScan TSV file, or ``ValueError`` naming the first bad row.
-
-    ``smips.pl`` reads TAB-separated rows of 11 to 15 columns (lines 355-391; InterProScan 5 and 6
-    write 15, without a header). Only the shape is checked here; the SMIPS wrapper keeps the rows
-    of this genome's proteins and refuses a TSV that matches none of them. The file is read one
-    line at a time (T123): an upload is never held in memory.
-    """
-    rows = 0
-    proteins: set[str] = set()
-    for number, line in enumerate(iter_text_lines(path, max_line_chars=MAX_TSV_LINE_CHARS), start=1):
-        if not line.strip() or line.startswith("#"):
-            continue
-        columns = line.split("\t")
-        if not 11 <= len(columns) <= 15:
-            raise ValueError(
-                f"line {number} has {len(columns)} TAB-separated column(s); an InterProScan TSV "
-                "has 11 to 15 (protein ID, MD5, length, analysis, signature, ...)"
-            )
-        rows += 1
-        proteins.add(columns[0].strip())
-    if rows == 0:
-        raise ValueError("the file holds no InterProScan row")
-    return rows, len(proteins)
+#: The BGC Mining tools that left BGC Mining (decision 41, T316): BGC Annotate runs them on the proteins of the
+#: consolidated BGCs in every job, so a launch that lists one is refused, naming why.
+MOVED_TO_BGC_ANNOTATE = ("interproscan", "smips")
 
 
 def parse_anchor_ids(raw: Any) -> list[str]:
@@ -409,8 +382,13 @@ def parse_anchor_ids(raw: Any) -> list[str]:
 
 
 class SampleResultsError(RuntimeError):
-    """A sample's results exist on disk and cannot be served (``GET /api/results`` answers 500 with
-    the message): the consolidated dataset cannot be read, or a Step 2-4 report cannot be merged."""
+    """A sample's results exist on disk and cannot be served (``GET /api/results`` answers ``status`` with
+    the message): the consolidated dataset cannot be read, or a Step 2-4 report cannot be merged (500), or
+    the tree was written before the five-step renumbering and must be re-run (409, T252)."""
+
+    def __init__(self, message: str, status: int = HTTPStatus.INTERNAL_SERVER_ERROR) -> None:
+        super().__init__(message)
+        self.status = int(status)
 
 
 class FunSuiteServerHandler(SimpleHTTPRequestHandler):
@@ -601,8 +579,8 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
             return
 
         if path == "/api/pipeline/tools":
-            # The cards and stages every job has (T122): the progress page shows them, and the
-            # stage descriptions, from this list instead of one of its own before a job exists.
+            # The cards and stages every job has (T122, T253): the progress page shows them, and the
+            # stage badges, titles and descriptions, from this list instead of one of its own before a job exists.
             self.send_json_response(pipeline_catalogue())
             return
 
@@ -637,7 +615,7 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
                     "total_logs": len(job.logs),
                     "status": job.status,
                     "progress_percent": job.progress_percent,
-                    "current_step": job.current_step,
+                    "running_stages": list(job.running_stages),
                 }
             )
             return
@@ -659,7 +637,7 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
             try:
                 result_json = self._load_sample_results(sample_id)
             except SampleResultsError as err:
-                self.send_error_json(str(err), status=500)
+                self.send_error_json(str(err), status=err.status)
                 return
             if result_json is None:
                 self.send_error_json(
@@ -705,10 +683,6 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
 
         if path == "/api/upload":
             self._handle_upload()
-            return
-
-        if path == "/api/upload/interproscan-tsv":
-            self._handle_interproscan_tsv_upload(urllib.parse.parse_qs(parsed_url.query))
             return
 
         if path == "/api/pipeline/start":
@@ -798,72 +772,12 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
     def _launcher_inputs_dir(self, staged_sample: str) -> Path:
         return self.upload_dir / LAUNCHER_INPUTS_DIR / staged_sample
 
-    def _staged_launcher_input(self, input_path: Path, name: str) -> Path | None:
-        """A launcher input stored for the staged genome ``input_path`` (a directory directly
-        under the upload root), or ``None``."""
-        if input_path.parent != self.upload_dir.resolve():
-            return None
-        candidate = (self._launcher_inputs_dir(input_path.name) / name).resolve()
-        if self.upload_dir.resolve() not in candidate.parents or not candidate.is_file():
-            return None
-        return candidate
-
-    def _handle_interproscan_tsv_upload(self, query: dict[str, list[str]]) -> None:
-        """Store an InterProScan TSV for a staged genome: SMIPS then runs smips.pl on it instead
-        of InterProScan (T70). ``sample`` is the staged sample name ``/api/upload`` returned."""
-        staged = plain_name((query.get("sample", [""])[0] or "").strip())
-        if staged is None:
-            self.send_error_json("Missing or invalid 'sample' query parameter (the staged sample name)", status=400)
-            return
-        staging_dir = (self.upload_dir / staged).resolve()
-        if staging_dir.parent != self.upload_dir.resolve() or not staging_dir.is_dir():
-            self.send_error_json(
-                f"No staged genome named '{staged}': upload the genome first (POST /api/upload)",
-                status=404,
-            )
-            return
-
-        named: list[str] = []
-
-        def check_file(name: str) -> None:
-            if named:  # a second file with content
-                raise UploadRefused("Upload exactly one InterProScan TSV file")
-            named.append(name)
-
-        try:
-            body = self._open_multipart_body()
-            with self._incoming_files() as incoming:
-                received = self._receive_multipart_files(body, incoming, check_file)[0]
-                if not received.filename.lower().endswith(".tsv"):
-                    raise UploadRefused(
-                        f"Invalid file '{received.filename}': SMIPS reads an InterProScan TSV (.tsv, --formats tsv)"
-                    )
-                try:
-                    rows, proteins = interproscan_tsv_summary(received.path)
-                except ValueError as err:
-                    raise UploadRefused(f"'{received.filename}' is not an InterProScan TSV: {err}") from err
-                target_dir = self._launcher_inputs_dir(staged)
-                target_dir.mkdir(parents=True, exist_ok=True)
-                os.replace(received.path, target_dir / INTERPROSCAN_TSV_NAME)
-        except UploadRefused as err:  # sent once the request's files are gone, never before
-            self.send_error_json(err.message, status=err.status)
-            return
-        self.send_json_response(
-            {
-                "success": True,
-                "sample_name": staged,
-                "filename": received.filename,
-                "rows": rows,
-                "proteins": proteins,
-            }
-        )
-
     def _handle_upload(self) -> None:
         """Handle file upload with strict Step 1 extension validation."""
         try:
             body = self._open_multipart_body()
             with self._incoming_files() as incoming:
-                received = self._receive_multipart_files(body, incoming, _check_step1_upload)
+                received = self._receive_multipart_files(body, incoming, _check_bgc_mining_upload)
                 result = self._stage_upload(received)
         except UploadRefused as err:  # sent once the request's files are gone, never before
             self.send_error_json(err.message, status=err.status)
@@ -945,7 +859,7 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
         }
 
     def _handle_pipeline_start(self) -> None:
-        """Start execution of full 4-step pipeline in a background thread."""
+        """Start a web job of the five steps in a background thread (BGC Annotate beside Chemical Structure, T266)."""
         data = self._read_json_object()
         if data is None:
             return
@@ -954,7 +868,7 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
             self.send_error_json(
                 f"The launcher never takes a tool location or a server path ({', '.join(path_fields)}): "
                 "InterProScan, MEME and the perl environments come from this server's installation "
-                "('funsuite setup'), and an InterProScan TSV from POST /api/upload/interproscan-tsv.",
+                "('funsuite setup').",
                 status=400,
             )
             return
@@ -968,6 +882,14 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
             tool_set = set(tools)
         else:
             self.send_error_json("tools must be a comma-separated string or a list of tool names", status=400)
+            return
+        moved = sorted(tool_set & set(MOVED_TO_BGC_ANNOTATE))
+        if moved:
+            self.send_error_json(
+                f"{', '.join(moved)} no longer run in BGC Mining (decision 41): every job's BGC Annotate runs InterProScan "
+                "and SMIPS on the proteins of the consolidated BGCs. Remove them from tools.",
+                status=400,
+            )
             return
         # Threads: a positive integer, capped at this machine's CPU count (T61); a request that
         # names none uses every CPU this server may use (T100).
@@ -1024,51 +946,22 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
             )
             return
 
-        # SMIPS and CASSIS run only with their inputs (T70), as `funsuite mine` requires them.
-        smips_tsv: Path | None = None
-        if "smips" in mining_tools_list:
-            smips_input = data.get("smips_input", "interproscan")
-            if smips_input not in SMIPS_INPUTS:
+        # CASSIS runs only with its anchor gene IDs (T70), as `funsuite bgc-mining` requires them. SMIPS lists no anchor
+        # in BGC Mining any more (decision 41, T316): `cassis_anchor_source` 'smips' is refused.
+        cassis_anchors: list[str] | None = None
+        if "cassis" in mining_tools_list:
+            source = data.get("cassis_anchor_source", "ids")
+            if source != "ids":
                 self.send_error_json(
-                    f"smips_input must be one of {', '.join(SMIPS_INPUTS)}: InterProScan installed "
-                    "on this server, or a TSV uploaded for the staged genome",
+                    "CASSIS needs anchor genes: cassis_anchor_source 'ids' with cassis_anchors (locus tags of the genome "
+                    "annotation); SMIPS lists no anchor in BGC Mining (decision 41) and cassis.pl has no genome-wide mode",
                     status=400,
                 )
                 return
-            if smips_input == "uploaded_tsv":
-                smips_tsv = self._staged_launcher_input(input_path, INTERPROSCAN_TSV_NAME)
-                if smips_tsv is None:
-                    self.send_error_json(
-                        "SMIPS on an uploaded InterProScan TSV, but none was uploaded for this "
-                        "staged genome (POST /api/upload/interproscan-tsv?sample=<staged sample>)",
-                        status=400,
-                    )
-                    return
-        cassis_anchors: list[str] | None = None
-        cassis_from_smips = False
-        if "cassis" in mining_tools_list:
-            source = data.get("cassis_anchor_source")
-            if source == "smips":
-                if "smips" not in mining_tools_list:
-                    self.send_error_json(
-                        "CASSIS takes its anchors from SMIPS: select SMIPS too (it runs first)",
-                        status=400,
-                    )
-                    return
-                cassis_from_smips = True
-            elif source == "ids":
-                try:
-                    cassis_anchors = parse_anchor_ids(data.get("cassis_anchors"))
-                except ValueError as err:
-                    self.send_error_json(f"CASSIS anchor genes: {err}", status=400)
-                    return
-            else:
-                self.send_error_json(
-                    "CASSIS needs anchor genes: cassis_anchor_source 'smips' (with SMIPS selected) "
-                    "or 'ids' with cassis_anchors (locus tags of the genome annotation); cassis.pl "
-                    "has no genome-wide mode",
-                    status=400,
-                )
+            try:
+                cassis_anchors = parse_anchor_ids(data.get("cassis_anchors"))
+            except ValueError as err:
+                self.send_error_json(f"CASSIS anchor genes: {err}", status=400)
                 return
 
         # icsBGC's anchor scan alone (T71): an explicit JSON boolean, off unless sent. With it the
@@ -1116,9 +1009,7 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
             skip_corefinder=skip_corefinder,
             skip_bigscape=skip_bigscape,
             skip_mibig_blast=skip_mibig_blast,
-            smips_interproscan_tsv=smips_tsv,
             cassis_anchors=cassis_anchors,
-            cassis_anchors_from_smips=cassis_from_smips,
             icsbgc_skip_cassis=icsbgc_skip_cassis,
             deeppk=deeppk,
             chamois=chamois,
@@ -1137,7 +1028,7 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
                 "sample_name": sample_name,
                 "cpus": cpus,
                 "status": "running",
-                "message": "FunSuite-BGC-NP pipeline started across Steps 1, 2, 3, and 4.",
+                "message": f"FunSuite-BGC-NP pipeline started: its {len(STEPS)} steps, {step_title(BGC_ANNOTATE)} beside {step_title(CHEMICAL_STRUCTURE)}.",
             }
         )
 
@@ -1164,7 +1055,8 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
         A sample whose consolidated JSON cannot be read (missing permissions, cut, not JSON, not a
         JSON object) is listed with ``unreadable: true`` and the reason in ``error`` (T116), not as
         a normal sample without an organism; a readable one has ``unreadable: false`` and
-        ``error: null``.
+        ``error: null``. A tree written before the five-step renumbering is listed the same way, with
+        the one message every reader gives it (T252): opening it is refused until it is re-run.
         """
         samples: list[dict[str, Any]] = []
         seen_ids: set[str] = set()
@@ -1197,6 +1089,10 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
                                 error = f"the file holds a JSON {type(data).__name__}, not a BGC report (an object)"
                         if error is not None:
                             logger.warning("Sample '%s': consolidated JSON %s cannot be read: %s", p.name, cand, error)
+                        else:
+                            # The list names the sample and the web shows it in a row of buttons: the sentence alone, without
+                            # the tree's path and file names (a 390 px row could not hold them); opening the sample gives them.
+                            error = pre_five_step_problem(p, detail=False)
                         samples.append(
                             {
                                 "id": p.name,
@@ -1254,6 +1150,10 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
 
         try:
             enrichment = load_merged_dataset(cand)
+        except PreFiveStepTreeDataset as err:
+            # Not a server fault: the tree is read only once it is re-run (decisions 30 and 39, T252).
+            logger.warning("Sample '%s' is not served: %s", target, err)
+            raise SampleResultsError(f"Sample '{target}' cannot be loaded: {err}", status=HTTPStatus.CONFLICT) from err
         except EnrichmentError as err:
             logger.error("Sample '%s' cannot be served: %s", target, err)
             raise SampleResultsError(f"Sample '{target}' cannot be loaded: {err}") from err
@@ -1295,6 +1195,12 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
             self.send_error_json(
                 f"No results directory found for sample '{sample_id}'", status=404
             )
+            return
+        # A tree written before the five-step renumbering is not served in any form (T252): the same message as
+        # `GET /api/results` gives it, before anything is archived.
+        problem = pre_five_step_problem(sample_dir)
+        if problem:
+            self.send_error_json(f"Sample '{safe_sample}' cannot be downloaded: {problem}", status=HTTPStatus.CONFLICT)
             return
 
         # Build in-memory zip archive containing results and logs

@@ -13,10 +13,13 @@ import pytest
 
 from funsuite_bgc_np.defaults import INSTALL_TIMEOUT_S, PROBE_TIMEOUT_S, TOOL_TIMEOUTS_MIN
 from funsuite_bgc_np.reporting import (
+    CommandStopped,
     PipelineReporter,
+    ProcessStop,
     TimeLimit,
     ToolTimeoutError,
     configure_step_logger,
+    process_group_options,
     run_installation,
     run_process,
 )
@@ -26,12 +29,12 @@ REPO = Path(__file__).resolve().parents[1]
 
 def test_reporter_captures_tool_output_in_a_structured_log(tmp_path: Path) -> None:
     reporter = PipelineReporter(tmp_path)
-    log = reporter.start_tool(1, 1, 2, "example")
+    log = reporter.start_tool("bgc_mining", 1, 2, "example")
 
     reporter.run_command(
         [sys.executable, "-c", "print('tool output')"], log_file=log, limit=TimeLimit.start("funbgcex")
     )
-    reporter.complete_tool(1, 1, 2, "example")
+    reporter.complete_tool("bgc_mining", 1, 2, "example")
     reporter.close()
 
     assert "tool output" in log.read_text()
@@ -46,17 +49,17 @@ def test_reporter_progress_and_initialization_separation(
     reporter.initialization("Verifying binaries...")
     reporter.complete_initialization()
 
-    log1 = reporter.start_tool(1, 1, 2, "antiSMASH (sample_01)")
+    log1 = reporter.start_tool("bgc_mining", 1, 2, "antiSMASH (sample_01)")
     reporter.progress("Scanned 1 contig(s)", log_file=log1)
     reporter.progress("Identified 3 BGC region(s)", log_file=log1)
-    reporter.complete_tool(1, 1, 2, "antiSMASH (sample_01)", details="results/antismash/sample_01")
+    reporter.complete_tool("bgc_mining", 1, 2, "antiSMASH (sample_01)", details="results/antismash/sample_01")
 
-    log2 = reporter.start_tool(1, 2, 2, "CASSIS (sample_01)")
+    log2 = reporter.start_tool("bgc_mining", 2, 2, "CASSIS (sample_01)")
     reporter.progress("SMIPS: detected 2 anchor gene(s)", log_file=log2)
     reporter.progress("CASSIS: delimited 2 BGC cluster(s)", log_file=log2)
-    reporter.complete_tool(1, 2, 2, "CASSIS (sample_01)", details="results/cassis/sample_01")
+    reporter.complete_tool("bgc_mining", 2, 2, "CASSIS (sample_01)", details="results/cassis/sample_01")
 
-    reporter.complete_step(1)
+    reporter.complete_step("bgc_mining")
     reporter.close()
 
     init_text = reporter.initialization_log.read_text()
@@ -264,7 +267,7 @@ def test_run_command_past_its_limit_kills_the_whole_process_group(tmp_path: Path
     """The tool and the worker it started are both gone, the error names the tool, the limit
     and the setting that raises it, and the log says the run was stopped."""
     reporter = PipelineReporter(tmp_path / "logs")
-    log = reporter.start_tool(1, 1, 1, "toy")
+    log = reporter.start_tool("bgc_mining", 1, 1, "toy")
     pid_file = tmp_path / "worker.pid"
     started = time.monotonic()
     with pytest.raises(ToolTimeoutError) as excinfo:
@@ -281,6 +284,57 @@ def test_run_command_past_its_limit_kills_the_whole_process_group(tmp_path: Path
     assert "started" in text and "Stopped: time limit of 1.2 s reached" in text
 
 
+def test_a_thrown_process_stop_kills_the_whole_process_group_and_says_why(tmp_path: Path) -> None:
+    """T266: a web job runs BGC Annotate and Chemical Structure at the same time, and a failure in either stops the other's
+    process. `stop()` from another thread terminates the command's group (the tool and the worker it started); the
+    command raises CommandStopped with the reason, and its log says it was stopped and why."""
+    import threading
+
+    reporter = PipelineReporter(tmp_path / "logs")
+    log = reporter.start_tool("chemical_structure", 1, 1, "toy")
+    pid_file = tmp_path / "worker.pid"
+    stop = ProcessStop()
+    thrower = threading.Thread(target=lambda: (_worker_pid(pid_file), stop.stop("BGC Annotate failed")))
+    thrower.start()
+    started = time.monotonic()
+    with pytest.raises(CommandStopped) as excinfo:
+        reporter.run_command(_worker_tool(pid_file), log_file=log, limit=TimeLimit.start("chemical_structure"), stop=stop)
+    thrower.join()
+    assert time.monotonic() - started < 15
+    assert excinfo.value.reason == "BGC Annotate failed" and stop.reason == "BGC Annotate failed"
+    assert str(excinfo.value).startswith("stopped because BGC Annotate failed; its process group was terminated")
+    assert _gone(_worker_pid(pid_file))
+    text = log.read_text()
+    assert "started" in text and "Stopped: BGC Annotate failed" in text
+    # Only the first call stops and keeps its reason.
+    assert stop.stop("another reason") is False and stop.reason == "BGC Annotate failed"
+
+
+def test_a_command_started_under_a_thrown_stop_is_stopped_at_once(tmp_path: Path) -> None:
+    reporter = PipelineReporter(tmp_path / "logs")
+    log = reporter.start_tool("bgc_annotate", 1, 1, "toy")
+    stop = ProcessStop()
+    assert stop.reason is None and stop.stop("the other branch failed") is True
+    started = time.monotonic()
+    with pytest.raises(CommandStopped, match="the other branch failed"):
+        reporter.run_command(["/bin/sleep", "30"], log_file=log, limit=TimeLimit.start("bgc_annotate"), stop=stop)
+    assert time.monotonic() - started < 15
+
+
+def test_a_command_under_a_stop_that_is_never_thrown_runs_as_before(tmp_path: Path) -> None:
+    """The switch changes nothing while it is not thrown: the output, the exit code and a failure are the command's."""
+    reporter = PipelineReporter(tmp_path / "logs")
+    log = reporter.start_tool("bgc_annotate", 1, 1, "toy")
+    stop = ProcessStop()
+    reporter.run_command([sys.executable, "-c", "print('ok')"], log_file=log, limit=TimeLimit.start("bgc_annotate"), stop=stop)
+    assert "ok" in log.read_text() and "Exit code: 0" in log.read_text()
+    with pytest.raises(subprocess.CalledProcessError):
+        reporter.run_command(
+            [sys.executable, "-c", "raise SystemExit(3)"], log_file=log, limit=TimeLimit.start("bgc_annotate"), stop=stop
+        )
+    assert stop.reason is None
+
+
 def test_run_process_past_its_limit_kills_the_whole_process_group(tmp_path: Path) -> None:
     pid_file = tmp_path / "worker.pid"
     limit = TimeLimit.fixed("toy tool", 1.0, "the toy setting")
@@ -288,6 +342,41 @@ def test_run_process_past_its_limit_kills_the_whole_process_group(tmp_path: Path
         run_process(_worker_tool(pid_file), limit=limit, capture_output=True, text=True)
     assert "raise the toy setting" in str(excinfo.value)
     assert excinfo.value.command[:2] == ["/bin/sh", "-c"]
+    assert _gone(_worker_pid(pid_file))
+
+
+#: What antiSMASH 8.0.4's `parallel_execute` (`antismash/common/subprocessing/base.py`) does before its CASSIS starts
+#: MEME and FIMO: make itself the leader of a process group. A session leader may not (EPERM).
+_SETPGID = "import os; os.setpgid(0, 0); print(os.getpgid(0) == os.getpid(), os.getsid(0) == os.getpid())"
+
+
+def test_new_session_false_lets_the_command_lead_its_own_group_inside_this_session(tmp_path: Path) -> None:
+    """T258: a command started with new_session=False is the leader of its own process group but not of a session, so
+    it may call os.setpgid(0, 0) as antiSMASH's CASSIS does; the default (a session of its own) may not."""
+    limit = TimeLimit.start("antismash")
+    led = run_process([sys.executable, "-c", _SETPGID], limit=limit, capture_output=True, text=True, new_session=False)
+    assert (led.returncode, led.stdout) == (0, "True False\n")
+    refused = run_process([sys.executable, "-c", _SETPGID], limit=limit, capture_output=True, text=True)
+    assert refused.returncode == 1 and "PermissionError" in refused.stderr
+    reporter = PipelineReporter(tmp_path / "logs")
+    log = reporter.start_tool("bgc_mining", 1, 1, "toy")
+    reporter.run_command([sys.executable, "-c", _SETPGID], log_file=log, limit=limit, new_session=False)
+    assert "True False" in log.read_text()
+    assert process_group_options() == {"start_new_session": True}
+    assert process_group_options(False) == ({"process_group": 0} if sys.version_info >= (3, 11) else {"preexec_fn": os.setpgrp})
+
+
+@pytest.mark.parametrize("via", ["run_process", "run_command"])
+def test_a_command_in_its_own_group_is_killed_whole_past_its_limit(tmp_path: Path, via: str) -> None:
+    pid_file = tmp_path / "worker.pid"
+    limit = TimeLimit.fixed("toy tool", 1.0, "the toy setting")
+    with pytest.raises(ToolTimeoutError, match="toy tool did not finish within its time limit of 1 s"):
+        if via == "run_process":
+            run_process(_worker_tool(pid_file), limit=limit, capture_output=True, text=True, new_session=False)
+        else:
+            reporter = PipelineReporter(tmp_path / "logs")
+            log = reporter.start_tool("bgc_mining", 1, 1, "toy")
+            reporter.run_command(_worker_tool(pid_file), log_file=log, limit=limit, new_session=False)
     assert _gone(_worker_pid(pid_file))
 
 
@@ -393,7 +482,7 @@ def _terminal(log: logging.Logger) -> io.StringIO:
 
 def test_a_step_logger_writes_each_record_once_even_with_a_root_handler(step_logger_name: str) -> None:
     """PIKAChU's module-level `logging.info()` installs a root handler; a propagating step logger
-    printed every later record a second time, as `INFO:funsuite.step2:...` (T119)."""
+    printed every later record a second time, as `INFO:funsuite.chemical_structure:...` (T119)."""
     log = configure_step_logger(step_logger_name, "Step 9")
     terminal = _terminal(log)
     root_output = io.StringIO()
@@ -444,7 +533,7 @@ def test_no_file_drops_the_previous_file_handler(step_logger_name: str, tmp_path
 
 
 def test_a_child_logger_reaches_the_step_handlers_once(step_logger_name: str, tmp_path: Path) -> None:
-    """Deep-PK's logger is `funsuite.step4.deeppk`: its records use the file and terminal of Step 4."""
+    """Deep-PK's logger is `funsuite.bioactivity_properties.deeppk`: its records use the file and terminal of Step 4."""
     log_file = tmp_path / "step.log"
     parent = configure_step_logger(step_logger_name, "Step 9", log_file)
     terminal = _terminal(parent)

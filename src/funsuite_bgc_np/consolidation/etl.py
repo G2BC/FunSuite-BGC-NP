@@ -23,6 +23,7 @@ from ..bigscape import (
 )
 from ..defaults import TOOL_DEFAULTS
 from ..mibig_blast import annotate_raw_bgcs_with_mibig, describe_mibig_search, mibig_summary_paths
+from ..pipeline_steps import BGC_MINING
 from ..reporting import PipelineReporter, TimeLimit
 from .genome_io import (
     CLUSTERS_DIR,
@@ -52,7 +53,6 @@ from .parsers import (
     FunBGCeXParser,
     ICSBGCParser,
     RawBGC,
-    SMIPSParser,
     StarfishParser,
 )
 
@@ -103,7 +103,7 @@ class ConsolidationStages:
     (BiG-SCAPE with nothing it can stage, CoreFinder with a reusable run) is simply never started.
     ``tools_before`` is how many tools of the same step already ran when this consolidation began
     (``discover_bgcs`` passes its mining tools, T168): the numbers continue after them
-    (``Tool 1/1: ANTISMASH``, ``Tool 2/4: MIBiG DIAMOND search``, ...), so a ``funsuite mine`` run does
+    (``Tool 1/1: ANTISMASH``, ``Tool 2/4: MIBiG DIAMOND search``, ...), so a ``funsuite bgc-mining`` run does
     not seem to start again at 1; ``0`` (``funsuite consolidate``, the Snakemake rule) numbers the
     consolidation's own stages from 1. Only the numbers change: no reporter is asked for anything new.
     Each stage is started right before its program runs and completed right after it succeeded:
@@ -113,7 +113,7 @@ class ConsolidationStages:
     consolidate``, whose reporter is a :class:`~funsuite_bgc_np.reporting.PipelineReporter`).
     """
 
-    STEP = 1
+    STEP = BGC_MINING
 
     def __init__(
         self, reporter: PipelineReporter | None, planned: Sequence[str] = (), tools_before: int = 0
@@ -307,12 +307,12 @@ class ConsolidationEngine:
         )
         # The producers of candidate BGCs. CoreFinder is not one: its summaries label the genes
         # of antiSMASH regions and locate nothing (T108), so they are read separately by
-        # extract_corefinder_annotations and only set gene roles.
+        # extract_corefinder_annotations and only set gene roles. SMIPS is not one any more
+        # (decision 41, T316): it runs in BGC Annotate on the BGC proteins and adds no BGC.
         self.parsers = [
             AntiSMASHParser(),
             FBGMParser(),
             FunBGCeXParser(),
-            SMIPSParser(),
             CASSISParser(),
             ICSBGCParser(),
             StarfishParser(),
@@ -378,7 +378,7 @@ class ConsolidationEngine:
         ``tools_before`` (T168) is how many tools of Step 1 the caller already ran: ``discover_bgcs``
         passes its mining tools so the stages' ``Tool i/n`` lines continue their numbers
         (:class:`ConsolidationStages`). It is a keyword of the calling code and never a user option:
-        ``funsuite mine`` refuses it (``mining.CONSOLIDATION_ARGUMENTS``) and ``funsuite consolidate``
+        ``funsuite bgc-mining`` refuses it (``mining.CONSOLIDATION_ARGUMENTS``) and ``funsuite consolidate``
         and the ``bgc_consolidation`` rule leave it at ``0``. With several genomes every
         consolidation continues from the same mining tools.
 
@@ -1081,20 +1081,8 @@ class ConsolidationEngine:
                         f"function={g.function}",
                         f"is_core={g.is_core}",
                     ]
-                    if g.kegg:
-                        g_attrs.append(f"KEGG={','.join(g.kegg)}")
-                    if g.eggnog:
-                        g_attrs.append(f"EggNog={','.join(g.eggnog)}")
-                    if g.secreted:
-                        g_attrs.append(f"secreted={','.join(g.secreted)}")
-                    if g.membrane:
-                        g_attrs.append(f"transmembrane={','.join(g.membrane)}")
-                    if g.ec_numbers:
-                        g_attrs.append(f"ec_number={','.join(g.ec_numbers)}")
-                    if g.pfam:
-                        g_attrs.append(f"pfam={','.join(g.pfam)}")
-                    if g.interpro:
-                        g_attrs.append(f"interpro={','.join(g.interpro)}")
+                    # Identity and the consolidation's own role only: no functional annotation of the input file
+                    # is exported (decision 34, T261)
                     fh.write(
                         f"{b.scaffold}\tFungiBGC-Consolidate\tCDS\t{g.start}\t{g.end}\t.\t{g_strand}\t.\t{';'.join(g_attrs)}\n"
                     )

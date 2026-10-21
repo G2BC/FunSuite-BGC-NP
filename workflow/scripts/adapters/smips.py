@@ -1,4 +1,5 @@
-"""Adapter for SMIPS: the upstream ``smips.pl`` over InterProScan output (T35)."""
+"""Adapter for standalone SMIPS: the upstream ``smips.pl`` over InterProScan output of a genome (T35). No rule uses it
+since decision 41: SMIPS runs in BGC Annotate on the InterProScan run of the BGC proteins (T316)."""
 
 from __future__ import annotations
 
@@ -9,17 +10,14 @@ from .base import ToolAdapter
 
 
 class SmipsAdapter(ToolAdapter):
-    """Shell out to ``funsuite smips``, which runs InterProScan and then the upstream ``smips.pl``.
+    """Shell out to ``funsuite smips``, which runs the upstream ``smips.pl`` on InterProScan's TSV.
 
-    Config keys (``config/config.yaml`` -> ``smips:``): ``interproscan`` (the InterProScan 6
-    install directory made by ``funsuite setup``, when it is neither ``FUNSUITE_INTERPROSCAN_DIR``
-    nor the default ``third_party/interproscan-6.0.2.2``), ``interproscan_tsv`` (an InterProScan
-    TSV computed elsewhere for this genome's proteins; the InterProScan step is then skipped),
-    ``applications`` (list or comma-separated string of InterProScan member databases; default:
-    the set ``smips.pl`` uses) and ``precalc_lookup`` (``true`` re-enables InterProScan's online
-    Matches API lookup, off by default so a run stays local). ``threads`` becomes ``--cpus``
-    (InterProScan ``--max-workers``). The adapter never imports the package: validation happens
-    in the CLI.
+    Config keys (a standalone adapter's mapping; the workflow has no ``smips:`` section since T316):
+    ``interproscan_tsv`` (an InterProScan TSV computed elsewhere for this genome's proteins),
+    ``applications`` (list or comma-separated string of the InterProScan members whose rows ``smips.pl``
+    reads; default: the set ``smips.pl`` uses) and ``interproscan_run`` (``--interproscan-run``: read the run
+    ``funsuite interproscan`` made for the genome). ``threads`` becomes ``--cpus``. The adapter never imports
+    the package: validation happens in the CLI.
     """
 
     name: str = "smips"
@@ -43,18 +41,17 @@ class SmipsAdapter(ToolAdapter):
             *self.cpus_options(threads),
         ]
 
-        if cfg.get("interproscan"):
-            cmd += ["--interproscan", str(cfg["interproscan"])]
         if cfg.get("interproscan_tsv"):
             cmd += ["--interproscan-tsv", str(cfg["interproscan_tsv"])]
+        elif cfg.get("interproscan_run"):
+            # <output parent>/interproscan: the run `funsuite interproscan` made for the genome (T256)
+            cmd.append("--interproscan-run")
 
         applications = cfg.get("applications")
         if isinstance(applications, (list, tuple)):
             applications = ",".join(str(a).strip() for a in applications if str(a).strip())
         if applications:
             cmd += ["--applications", str(applications)]
-        if cfg.get("precalc_lookup"):
-            cmd.append("--precalc-lookup")
 
         cmd += self.timeout_options()
         cmd += self.log_dir_options(log_file)

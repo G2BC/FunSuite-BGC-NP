@@ -11,7 +11,7 @@ import type { ConsolidatedSampleReport } from '../types/bgc';
  *
  * The report's own `sample_id` is NOT a key: it is what the pipeline wrote inside the file, and it
  * differs from the directory for a copied or renamed results directory, for a directory named like
- * a Step 1 tool and for a report written by another version. Keyed by it, a reload asked for a
+ * a BGC Mining tool and for a report written by another version. Keyed by it, a reload asked for a
  * directory that does not exist, got a 404 and emptied the app. `sample_id` and the organism are
  * display fields only.
  */

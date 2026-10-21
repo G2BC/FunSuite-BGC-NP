@@ -89,7 +89,7 @@ INPUT_DIR = "funsuite_input"
 #: distance is not symmetric in. Python draws string hashes at random per process, so without a fixed
 #: seed the same input gave different distances (about 7 % of the pairs), edges and families on every
 #: run, at 1 core as at every core count. A fixed value costs nothing and leaves ``--cores`` alone.
-#: Part of the cache key and the run manifest; see ``docs/step_01_bgc_mining.md`` (Reproducibility).
+#: Part of the cache key and the run manifest; see ``docs/bgc_mining.md`` (Reproducibility).
 BIGSCAPE_HASH_SEED = "0"
 #: Seed of numpy's global random generator in every BiG-SCAPE process (T135, decision 26). BiG-SCAPE
 #: 2.0.3 groups the records of a bin into families with scikit-learn's ``AffinityPropagation`` and
@@ -100,7 +100,7 @@ BIGSCAPE_HASH_SEED = "0"
 #: (:data:`BIGSCAPE_LAUNCHER`). The value is FunSuite's reproducibility choice (``AGENTS.md``: a fixed
 #: seed for every stochastic step): it selects one reproducible outcome among the equally valid ones
 #: upstream may draw, not a better one. No option, source file or algorithm of BiG-SCAPE is changed.
-#: Part of the cache key and the run manifest; see ``docs/step_01_bgc_mining.md`` (Reproducibility).
+#: Part of the cache key and the run manifest; see ``docs/bgc_mining.md`` (Reproducibility).
 BIGSCAPE_NUMPY_SEED = 0
 #: Program of the ``python -c`` launcher (``{seed}`` is :data:`BIGSCAPE_NUMPY_SEED`): seed numpy's global
 #: generator, then run ``big_scape``'s ``__main__`` as ``python -m big_scape`` would (``runpy`` sets
@@ -869,8 +869,9 @@ def select_bigscape_inputs(
     Every ``.gbk`` below ``input_dir`` (BiG-SCAPE's recursive mode) except:
 
     * files below a directory named in ``base.NON_MINING_RESULT_DIRS`` (``consolidated/``,
-      ``bigscape/``, ``predicted_bgcs/``, ``mibig_blast/``, ``corefinder/``, ``logs/``,
-      ``structures/``, ``classification/``, ``bioactivity/``; matched by lower-cased name at any
+      ``bigscape/``, ``predicted_bgcs/``, ``mibig_blast/``, ``corefinder/``, ``logs/``, ``bgc_annotate/``,
+      ``chemical_structure/``, ``chemical_classification/``, ``bioactivity_properties/``, and the last three's names before
+      the five-step renumbering; matched by lower-cased name at any
       depth below ``input_dir``) or below a path in ``exclude`` (the output directory): they are
       the results of other steps and of consolidation, so the selection is the same before and
       after the sample was consolidated, and never includes this run's own staged copies;
@@ -1058,7 +1059,7 @@ def run_bigscape(
     families, which BiG-SCAPE calls with an Affinity Propagation that has no ``random_state``, are
     reproducible because the launcher seeds numpy's global generator with ``BIGSCAPE_NUMPY_SEED``
     (T135): one reproducible tie-breaking outcome, FunSuite's choice, not a better one (see
-    ``docs/step_01_bgc_mining.md``, *Reproducibility*).
+    ``docs/bgc_mining.md``, *Reproducibility*).
 
     ``pfam_path`` and ``reference_dir`` are used alone when given, like ``FUNSUITE_PFAM_PATH``
     and ``FUNSUITE_BIGSCAPE_REFERENCE_DIR`` (:func:`find_pfam_database`,

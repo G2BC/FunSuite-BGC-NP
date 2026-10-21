@@ -12,7 +12,7 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from ..models import FunbgcsSimilarBgc, MethodLabel, StarfishCaptain, ToolEvidence
+from ..models import CassisBoundaryEvidence, FunbgcsSimilarBgc, MethodLabel, StarfishCaptain, ToolEvidence
 from ..ontology import standardize_product_class
 
 logger = logging.getLogger(__name__)
@@ -139,6 +139,11 @@ class RawBGC(BaseModel):
     #: FunBGCeX's own "Similar BGC", an entry of the FunBGCs database (not MIBiG): kept apart so
     #: that the MIBiG search still covers the BGC (T134).
     funbgcs_similar_bgc: FunbgcsSimilarBgc | None = None
+    #: The CASSIS predictions that come with this record (T259): the subregions antiSMASH's own CASSIS predicted
+    #: inside an antiSMASH region, or the one cluster a ``CASSIS`` (``cassis.pl``) record is. Boundary evidence
+    #: only: the merger lists them on the consolidated BGC (``ConsolidatedBGC.cassis_boundary_evidence``) and never
+    #: counts them as a tool prediction; ``to_evidence`` leaves them out of the record's ``ToolEvidence``.
+    cassis_boundary_evidence: list[CassisBoundaryEvidence] = Field(default_factory=list)
     metadata: dict[str, Any] = Field(default_factory=dict)
     gbk_path: Path | None = None
 

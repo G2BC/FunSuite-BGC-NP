@@ -1,6 +1,6 @@
 # Data Management Plan (DMP): Fungal Biosynthetic Gene Cluster Pipeline
 
-This document outlines the Research Data Management Plan (DMP) for the Step 1 BGC Mining, Consensus Merging, and Visualization suite, complying with international bioinformatics FAIR (Findable, Accessible, Interoperable, Reusable) data stewardship standards.
+This document outlines the Research Data Management Plan (DMP) for the FunSuite-BGC-NP pipeline (five steps: BGC Mining with its consensus merging, BGC Annotate, Chemical Structure, Chemical Classification, and Bioactivity & Properties) and its visualization suite, complying with international bioinformatics FAIR (Findable, Accessible, Interoperable, Reusable) data stewardship standards.
 
 ---
 
@@ -24,34 +24,35 @@ FunSuite-BGC-NP/
 │       ├── funbgcex/         # Raw FunBGCeX predictions
 │       ├── cassis/           # Raw CASSIS motif co-regulation islands
 │       ├── icsbgc/           # Raw ICSBGC isocyanide predictions
-│       ├── smips/            # Raw SMIPS anchor predictions
+│       ├── smips/            # only from a standalone `funsuite smips` (since T316 SMIPS runs in BGC Annotate, bgc_annotate/raw/interproscan_ingest/<chunk>/smips/)
 │       ├── mibig_blast/      # funsuite mibig-blast / the mibig_blast rule: <sample_id>_mibig_blast.tsv/.json only, from the declared mining directories (--only)
-│       ├── consolidated/     # Step 1 Final consolidated consensus outputs
-│       │   ├── fungi_bgc_consolidated.json  # Primary database schema for FungiBGC-View (Step 1; a web job also embeds Steps 2–4, the web server merges them in memory when it serves a sample)
+│       ├── consolidated/     # BGC Mining: final consolidated consensus outputs
+│       │   ├── fungi_bgc_consolidated.json  # Primary database schema for FungiBGC-View (BGC Mining; a web job also embeds the structure, classification and bioactivity reports, the web server merges them in memory when it serves a sample)
 │       │   ├── fungi_bgc_consolidated.gbk   # Full multi-record GenBank with consensus annotations
 │       │   ├── fungi_bgc_consolidated.tsv   # Tabular summary for downstream statistical analysis
 │       │   ├── <sample_id>_mibig_blast.tsv/.json  # The MIBiG search behind the consolidated hits (searched here, or reused from mibig_blast/)
 │       │   ├── predicted_bgcs/ + bigscape/  # The consolidation's staged candidates and BiG-SCAPE 2 run (T105)
 │       │   ├── corefinder/                  # The consolidation's CoreFinder run over clusters/ (--run-corefinder; T105)
 │       │   └── clusters/                    # Extracted per-BGC GenBank records (the CoreFinder input, --run-corefinder); exactly the last export, each file's DEFINITION names its BGC (T108)
-│       ├── structures/       # Step 2 Structure predictions (step2_predictions.json, stachelhaus_nn_predictions.tsv, structure_routes.tsv, raichu/*.svg, hints/*.svg: PIKAChU's drawings of antiSMASH's core structure hints, T245)
-│       ├── classification/   # Step 3 Chemical classifications (step3_classification.json, chemical_classification.tsv, chamois/ = the CHAMOIS run)
-│       ├── bioactivity/      # Step 4 Bioactivity & physicochemical properties (step4_bioactivity.json, bioactivity_predictions.tsv)
-│       └── logs/             # Structured execution logs of this sample (T129): run-<timestamp>-<pid>/ per command or web job (initialization.log, step_*/tool_*.log) and pipeline_execution.log of a web job
+│       ├── chemical_structure/      # Chemical Structure predictions (chemical_structure.json, stachelhaus_nn_predictions.tsv, structure_routes.tsv, raichu/*.svg, hints/*.svg: PIKAChU's drawings of antiSMASH's core structure hints, T245)
+│       ├── chemical_classification/ # Chemical Classification labels (chemical_classification.json, chemical_classification.tsv, chamois/ = the CHAMOIS run)
+│       ├── bioactivity_properties/  # Bioactivity & Properties: bioactivity & physicochemical properties (bioactivity_properties.json, bioactivity_predictions.tsv)
+│       └── logs/                    # Structured execution logs of this sample (T129): run-<timestamp>-<pid>/ per command or web job (initialization.log, <step id>/tool_*.log, e.g. bgc_mining/ or chemical_structure/) and pipeline_execution.log of a web job
 ├── logs/                     # Snakemake's rule logs (logs/<sample>/<rule>.log, with the run-<timestamp>-<pid>/ of each command) and the logs of funsuite setup
 ├── docs/
-│   ├── step_01_bgc_mining.md                  # Step 1: BGC Mining (Identification and Annotation)
-│   ├── step_02_structure_prediction.md        # Step 2: Chemical Structure Prediction
-│   ├── step_03_chemical_classification.md     # Step 3: Chemical Classification
-│   ├── step_04_bioactivity_and_properties.md  # Step 4: Bioactivity and Properties
+│   ├── bgc_mining.md                # Step 1 — BGC Mining
+│   ├── bgc_annotate.md              # Step 2 — BGC Annotate (specification; the step is not built yet)
+│   ├── chemical_structure.md        # Step 3 — Chemical Structure (and chemical_structure_routing*.md, its routing design)
+│   ├── chemical_classification.md   # Step 4 — Chemical Classification
+│   ├── bioactivity_properties.md    # Step 5 — Bioactivity & Properties
 │   ├── data_dictionary.md                     # Formal JSON schema entity & attribute dictionary
 │   └── data_management_plan.md                # This DMP document
 └── tests/
     ├── test_consolidator.py  # Unit & integration tests for consensus engine
     ├── test_consolidation.py # Full pipeline backward compatibility tests
-    ├── test_step2.py         # Step 2 structure prediction tests
-    ├── test_step3.py         # Step 3 chemical classification tests
-    └── test_step4.py         # Step 4 bioactivity and property tests
+    ├── test_chemical_structure.py         # Chemical Structure tests
+    ├── test_chemical_classification.py         # Chemical Classification tests
+    └── test_bioactivity_properties.py         # Bioactivity & Properties tests
 ```
 
 ---

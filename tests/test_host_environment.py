@@ -98,7 +98,7 @@ def test_a_unit_test_starts_without_any_host_variable(unprefixed_host_variables)
     hostile values exported to see it work (T120).
     """
     from funsuite_bgc_np.mining import ANTISMASH_DB_DIR_VAR
-    from funsuite_bgc_np.step2_structure_predictor import STACHELHAUS_NN_DIR_VAR
+    from funsuite_bgc_np.chemical_structure import STACHELHAUS_NN_DIR_VAR
     from funsuite_bgc_np.tool_assets import asset_dir_variable
 
     set_by_fixtures = {ANTISMASH_DB_DIR_VAR, STACHELHAUS_NN_DIR_VAR, asset_dir_variable("starfish")}

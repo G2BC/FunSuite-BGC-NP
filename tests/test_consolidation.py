@@ -57,10 +57,12 @@ from funsuite_bgc_np.consolidation import (
     derive_cds_translation,
     export_cluster_genbanks,
     export_consolidated_genbank,
-    extract_comprehensive_gene_annotations,
+    extract_gene_identity,
     extract_taxonomic_metadata,
     genome_io,
     heuristic_method,
+    keep_identity_qualifiers,
+    mark_translation_unavailable,
     resolve_sample_genome_sources,
     standardize_product_class,
     standardize_scaffold_name,
@@ -73,6 +75,7 @@ from funsuite_bgc_np.consolidation.models import (
     CAPTAIN_EXPORT_FIELDS,
     BigscapeMetadata,
     CaptainProximity,
+    CassisBoundaryEvidence,
     FunbgcsSimilarBgc,
     StarfishCaptain,
     captain_export_facts,
@@ -95,6 +98,7 @@ from funsuite_bgc_np.consolidation.parsers.smips import (
 )
 
 ANTISMASH_FIXTURES = Path(__file__).parent / "fixtures" / "antismash"
+ANTISMASH_CASSIS_FIXTURES = Path(__file__).parent / "fixtures" / "antismash_cassis"
 BIGSCAPE_FIXTURES = Path(__file__).parent / "fixtures" / "bigscape"
 CASSIS_FIXTURES = Path(__file__).parent / "fixtures" / "cassis"
 FUNBGCEX_FIXTURES = Path(__file__).parent / "fixtures" / "funbgcex"
@@ -1496,15 +1500,15 @@ class TestCliIntegration:
 
     def test_cli_mine_no_consolidate_flag(self):
         parser = build_parser()
-        args = parser.parse_args(["mine", "data/genomes/NC_007194.1", "--no-consolidate"])
-        assert args.command == "mine"
+        args = parser.parse_args(["bgc-mining", "data/genomes/NC_007194.1", "--no-consolidate"])
+        assert args.command == "bgc-mining"
         assert args.no_consolidate is True
 
-    @pytest.mark.parametrize("command", [["consolidate", "results/S1"], ["mine", "data/genomes/S1"]])
+    @pytest.mark.parametrize("command", [["consolidate", "results/S1"], ["bgc-mining", "data/genomes/S1"]])
     def test_the_captain_distance_threshold_defaults_to_the_table_and_refuses_what_is_not_whole_bp(
         self, command, capsys
     ):
-        """T192: `--captain-max-distance-bp BP` on `consolidate` and `mine`; 1000 unless given."""
+        """T192: `--captain-max-distance-bp BP` on `consolidate` and `bgc-mining`; 1000 unless given."""
         parser = build_parser()
         default = TOOL_DEFAULTS["consolidation"]["captain_max_distance_bp"]
         assert default == 1000
@@ -1551,18 +1555,18 @@ class TestCliIntegration:
             patch.object(cli, "ensure_tool_ready"),
             patch.object(cli, "prepare_antismash"),
         ):
-            assert cli.main(["mine", str(genome), "--captain-max-distance-bp", "5000", "--log-dir", "l1"]) == 0
+            assert cli.main(["bgc-mining", str(genome), "--captain-max-distance-bp", "5000", "--log-dir", "l1"]) == 0
             assert seen["captain_max_distance_bp"] == 5000
-            assert cli.main(["mine", str(genome), "--log-dir", "l2"]) == 0
+            assert cli.main(["bgc-mining", str(genome), "--log-dir", "l2"]) == 0
             assert seen["captain_max_distance_bp"] == 1000
 
     def test_the_option_reaches_consolidate_sample_through_discover_bgcs(self):
         """`discover_bgcs` forwards the consolidation's own options, so the threshold is one of them."""
         from funsuite_bgc_np.consolidation.etl import CONSOLIDATE_SAMPLE_OPTIONS
-        from funsuite_bgc_np.mining import step1_option_names
+        from funsuite_bgc_np.mining import bgc_mining_option_names
 
         assert "captain_max_distance_bp" in CONSOLIDATE_SAMPLE_OPTIONS
-        assert "captain_max_distance_bp" in step1_option_names()
+        assert "captain_max_distance_bp" in bgc_mining_option_names()
 
     def test_cli_view_args(self):
         parser = build_parser()
@@ -1573,80 +1577,189 @@ class TestCliIntegration:
         assert args.no_browser is True
 
 
-class TestAnnotationExtraction:
-    """Test extraction of all 13+ annotation categories from CDS and gene features."""
+class TestInputFilesGiveIdentityOnly:
+    """Decision 34 (T261): an input annotation file gives identifiers, coordinates, strand, gene models, translations
+    and the ``gene`` / ``product`` labels only. Its functional notes (InterPro, Pfam, KEGG, eggNOG, COG, GO, EC,
+    BUSCO, secreted, membrane, MEROPS, CAZy, ``db_xref``) reach no gene, report or export."""
 
-    def test_extract_all_14_annotation_categories(self):
-        feat = SeqFeature(
-            FeatureLocation(100, 2000, strand=1),
+    #: The ``GeneFeature`` fields the consolidation filled from the input's notes until T261.
+    REMOVED = (
+        "ec_numbers", "busco", "pfam", "interpro", "kegg", "eggnog", "cog", "go_terms",
+        "secreted", "membrane", "protease", "cazyme", "db_xrefs",
+    )
+    #: A funannotate-style CDS: every kind of note the removed extractor read, plus the identity.
+    NOTES = (
+        "BUSCO:EOG092R0510; CAZy:GT22; COG:S; EggNog:S8B5R0; KEGG:K06963; "
+        "GO_component: GO:0016586 (nucleus); GO_function: GO:0003682 (chromatin binding); "
+        "MEROPS:MER0045095; SECRETED:SignalP(1-21); TransMembrane:1 (i12-30o); custom_tag:special"
+    )
+
+    @classmethod
+    def _annotated_cds(cls, start: int = 100, end: int = 2000, strand: int = 1) -> SeqFeature:
+        return SeqFeature(
+            FeatureLocation(start, end, strand=strand),
             type="CDS",
             qualifiers={
+                "locus_tag": ["PKS_1"],
                 "gene": ["pksA"],
                 "product": ["polyketide synthase"],
+                "protein_id": ["XP_000001.1"],
+                "codon_start": ["1"],
                 "EC_number": ["2.3.1.225"],
-                "db_xref": ["PFAM:PF00109", "InterPro:IPR001234"],
-                "note": [
-                    (
-                        "BUSCO:EOG092R0510; CAZy:GT22; COG:S; EggNog:S8B5R0; KEGG:K06963; "
-                        "GO_component: GO:0016586 (nucleus); GO_function: GO:0003682 (chromatin binding); "
-                        "MEROPS:MER0045095; SECRETED:SignalP(1-21); TransMembrane:1 (i12-30o); custom_tag:special"
-                    )
-                ],
+                "db_xref": ["PFAM:PF00109", "InterPro:IPR001234", "GeneID:42"],
+                "Ontology_term": ["GO:0008150"],
+                "inference": ["protein motif:PFAM:PF00109"],
+                "function": ["polyketide biosynthesis"],
+                "KEGG": ["K06963"],
+                "note": [cls.NOTES],
             },
         )
-        extracted = extract_comprehensive_gene_annotations(feat)
 
-        assert extracted["gene_name"] == "pksA"
-        assert extracted["product"] == "polyketide synthase"
-        assert extracted["ec_numbers"] == ["2.3.1.225"]
-        assert extracted["busco"] == ["EOG092R0510"]
-        assert extracted["pfam"] == ["PF00109"]
-        assert extracted["interpro"] == ["IPR001234"]
-        assert extracted["kegg"] == ["K06963"]
-        assert extracted["eggnog"] == ["S8B5R0"]
-        assert extracted["cog"] == ["S"]
-        assert any("GO:0016586" in g for g in extracted["go_terms"])
-        assert any("SignalP" in s for s in extracted["secreted"])
-        assert any("1" in m for m in extracted["membrane"])
-        assert any("MER0045095" in p for p in extracted["protease"])
-        assert any("GT22" in c for c in extracted["cazyme"])
-        assert "custom_tag" in extracted["annotations"]["note"][0]
-
-        # Verify GeneFeature schema validation
-        gene = GeneFeature(
-            locus_tag="TEST_LOCUS_1",
-            start=100,
-            end=2000,
-            strand=1,
-            is_core=True,
-            **extracted,
-        )
-        assert gene.gene_name == "pksA"
-        assert gene.busco == ["EOG092R0510"]
-        assert gene.cazyme == ["GT22"]
+    def test_the_gene_feature_has_no_field_for_an_input_annotation(self):
+        assert not set(self.REMOVED) & set(GeneFeature.model_fields)
+        gene = GeneFeature(locus_tag="G", start=1, end=30, strand=1, **{field: ["x"] for field in self.REMOVED})
         dumped = gene.model_dump()
-        assert dumped["busco"] == ["EOG092R0510"]
-        assert dumped["cazyme"] == ["GT22"]
+        assert not set(self.REMOVED) & set(dumped)
+        assert dumped["annotations"] == {}
 
-    def test_extract_annotations_with_separate_gene_feature(self):
+    def test_identity_is_the_locus_tag_the_labels_the_coordinates_and_the_strand(self):
+        assert extract_gene_identity(self._annotated_cds()) == {
+            "locus_tag": "PKS_1",
+            "gene_name": "pksA",
+            "product": "polyketide synthase",
+            "start": 101,
+            "end": 2000,
+            "strand": 1,
+        }
+        cds = self._annotated_cds()
+        cds.location = CompoundLocation([FeatureLocation(10, 30, strand=-1), FeatureLocation(50, 90, strand=1)])
+        assert extract_gene_identity(cds)["strand"] == 0  # no single strand: not recorded, never forward (T176)
+
+    def test_the_labels_come_from_the_gene_feature_when_the_cds_has_none(self):
         gene_feat = SeqFeature(
-            FeatureLocation(100, 2000, strand=1),
-            type="gene",
-            qualifiers={"gene": ["nrps1"], "note": ["COG:Q"]},
+            FeatureLocation(100, 2000, strand=1), type="gene",
+            qualifiers={"locus_tag": ["NRPS_1"], "gene": ["nrps1"], "note": ["COG:Q"], "db_xref": ["InterPro:IPR000873"]},
         )
         cds_feat = SeqFeature(
-            FeatureLocation(100, 2000, strand=1),
-            type="CDS",
-            qualifiers={
-                "product": ["nonribosomal peptide synthetase"],
-                "db_xref": ["InterPro:IPR000873"],
-            },
+            FeatureLocation(100, 2000, strand=1), type="CDS",
+            qualifiers={"locus_tag": ["NRPS_1"], "product": ["nonribosomal peptide synthetase"]},
         )
-        extracted = extract_comprehensive_gene_annotations(cds_feat, related_gene_feat=gene_feat)
-        assert extracted["gene_name"] == "nrps1"
-        assert extracted["product"] == "nonribosomal peptide synthetase"
-        assert extracted["cog"] == ["Q"]
-        assert extracted["interpro"] == ["IPR000873"]
+        identity = extract_gene_identity(cds_feat, related_gene_feat=gene_feat)
+        assert (identity["gene_name"], identity["product"]) == ("nrps1", "nonribosomal peptide synthetase")
+
+    def test_a_function_or_a_note_is_never_a_label(self):
+        """``/function`` is INSDC's functional annotation, not the product label: a CDS with no ``/product`` has none."""
+        cds = SeqFeature(
+            FeatureLocation(0, 300, strand=1), type="CDS",
+            qualifiers={"locus_tag": ["X"], "function": ["oxidoreductase"], "note": ["EggNog:ENOG1"]},
+        )
+        identity = extract_gene_identity(cds)
+        assert (identity["gene_name"], identity["product"]) == (None, None)
+        gff_cds = SeqFeature(
+            FeatureLocation(0, 300, strand=1), type="CDS",
+            qualifiers={"locus_tag": ["Y"], "Name": ["abcA"], "description": ["ABC transporter"]},
+        )
+        assert extract_gene_identity(gff_cds)["gene_name"] == "abcA"  # a GFF3 Name and description are labels
+        assert extract_gene_identity(gff_cds)["product"] == "ABC transporter"
+
+    def test_the_consolidated_gene_carries_its_identity_and_no_input_note(self):
+        rec = SeqRecord(Seq("ATG" + "GCC" * 700 + "TAA"), id="scaf")
+        rec.features.append(self._annotated_cds(0, 2106))
+        raw = RawBGC(tool_name="antiSMASH", original_id="r1", scaffold="scaf", start=1, end=2106, raw_class="T1PKS",
+                     core_genes=["PKS_1"], all_genes=["PKS_1"])
+        (gene,) = ConsensusMerger()._consolidate_genes("scaf", 1, 2106, [raw], {"scaf": rec}, [])
+        dumped = gene.model_dump()
+        assert (gene.locus_tag, gene.gene_name, gene.product) == ("PKS_1", "pksA", "polyketide synthase")
+        assert (gene.start, gene.end, gene.strand, gene.is_core) == (1, 2106, 1, True)
+        assert not set(self.REMOVED) & set(dumped)
+        assert dumped["annotations"] == {}  # the input's qualifiers are not copied
+        text = json.dumps(dumped)
+        for token in ("PF00109", "IPR001234", "GeneID", "2.3.1.225", "EOG092R0510", "GT22", "K06963", "GO:", "MER0045"):
+            assert token not in text, token
+
+    def test_a_gene_model_keeps_its_identity_and_the_notes_this_module_wrote(self):
+        cds = self._annotated_cds()
+        cds.qualifiers["translation"] = ["MAAA"]
+        mark_translation_unavailable(cds, "internal stop codon")  # FunSuite's own note and /pseudo
+        keep_identity_qualifiers(cds)
+        assert set(cds.qualifiers) == {"locus_tag", "gene", "product", "protein_id", "codon_start", "pseudo", "note"}
+        assert cds.qualifiers["note"] == [f"{TRANSLATION_UNAVAILABLE_NOTE}: internal stop codon"]
+        assert set(cds.qualifiers) <= genome_io.IDENTITY_QUALIFIERS | {"note"}
+        for kind in ("source", "tRNA", "assembly_gap"):  # not a gene model: copied as the input wrote it
+            other = SeqFeature(FeatureLocation(0, 10, strand=1), type=kind, qualifiers={"db_xref": ["taxon:1"], "note": ["x"]})
+            keep_identity_qualifiers(other)
+            assert other.qualifiers == {"db_xref": ["taxon:1"], "note": ["x"]}
+
+    def _record_and_report(self) -> tuple[dict[str, SeqRecord], ConsolidatedSampleReport]:
+        rec = SeqRecord(Seq("ATG" + "GCC" * 700 + "TAA" + "A" * 300), id="scaf", name="scaf")
+        rec.annotations["molecule_type"] = "DNA"
+        source = SeqFeature(FeatureLocation(0, len(rec.seq), strand=1), type="source",
+                            qualifiers={"organism": ["Fungus sp."], "db_xref": ["taxon:5052"]})
+        gene = SeqFeature(FeatureLocation(0, 2106, strand=1), type="gene",
+                          qualifiers={"locus_tag": ["PKS_1"], "gene": ["pksA"], "db_xref": ["GeneID:42"]})
+        mrna = SeqFeature(FeatureLocation(0, 2106, strand=1), type="mRNA",
+                          qualifiers={"locus_tag": ["PKS_1"], "product": ["polyketide synthase"], "note": ["EggNog:S8B5R0"]})
+        cds = self._annotated_cds(0, 2106)
+        cds.qualifiers["translation"] = [str(Seq("ATG" + "GCC" * 700).translate())]
+        rec.features = [source, gene, mrna, cds]
+        raw = RawBGC(tool_name="antiSMASH", original_id="r1", scaffold="scaf", start=1, end=2106, raw_class="T1PKS",
+                     core_genes=["PKS_1"], all_genes=["PKS_1"])
+        # the gene as the consolidation makes it from this record, as a run writes it to every export
+        genes = ConsensusMerger()._consolidate_genes("scaf", 1, 2106, [raw], {"scaf": rec}, [])
+        bgc = ConsolidatedBGC(
+            consolidated_id="BGC_001", scaffold="scaf", consensus_class="PKS", consensus_tier="High",
+            max_start=1, max_end=2106,
+            genes=genes,
+            tool_predictions=[ToolEvidence(tool_name="antiSMASH", original_id="r1", raw_class="T1PKS", start=1, end=2106)],
+            mobilome=MobilomeContext(),
+        )
+        report = ConsolidatedSampleReport(
+            sample_id="S", assembly_id="scaf", created_at="2026-10-20T00:00:00Z", tools_detected=["antiSMASH"],
+            total_consolidated_bgcs=1, tier_summary={"High": 1}, class_summary={"PKS": 1}, bgcs=[bgc],
+        )
+        return {"scaf": rec}, report
+
+    def _assert_identity_only(self, record: SeqRecord, added: set[str], whole_record: bool = True) -> None:
+        models = [f for f in record.features if f.type in genome_io.GENE_MODEL_FEATURE_TYPES]
+        assert {f.type for f in models} == {"gene", "mRNA", "CDS"}
+        for feat in models:
+            assert set(feat.qualifiers) <= genome_io.IDENTITY_QUALIFIERS | added, (feat.type, set(feat.qualifiers))
+        text = "\n".join(str(v) for f in models for vals in f.qualifiers.values() for v in vals)
+        for token in ("PF00109", "IPR001234", "GeneID", "2.3.1.225", "EOG092R0510", "S8B5R0", "K06963", "GO:", "MER0045"):
+            assert token not in text, token
+        (cds,) = [f for f in models if f.type == "CDS"]
+        assert cds.qualifiers["translation"][0].startswith("MAAA")  # the protein BGC Annotate reads is kept
+        assert (cds.qualifiers["gene"], cds.qualifiers["product"], cds.qualifiers["protein_id"]) == (
+            ["pksA"], ["polyketide synthase"], ["XP_000001.1"]
+        )
+        if whole_record:  # a slice holds only the features lying wholly inside it: not the record's source
+            (source,) = [f for f in record.features if f.type == "source"]
+            assert source.qualifiers["db_xref"] == ["taxon:5052"]  # the organism's identity, not a gene annotation
+
+    def test_the_consolidated_genbank_exports_the_gene_models_with_their_identity_only(self, tmp_path):
+        records, report = self._record_and_report()
+        out = export_consolidated_genbank(records, report, tmp_path / "fungi_bgc_consolidated.gbk")
+        (exported,) = SeqIO.parse(str(out), "genbank")
+        self._assert_identity_only(exported, {"cluster", "core_gene", "gene_kind", "tool_evidence"})
+        assert "db_xref" in records["scaf"].features[3].qualifiers  # the loaded record itself is left as it was
+
+    def test_the_cluster_genbank_carries_the_gene_models_with_their_identity_only(self, tmp_path):
+        records, report = self._record_and_report()
+        result = export_cluster_genbanks(records, report.bgcs, tmp_path)
+        (path,) = result.usable
+        (sliced,) = SeqIO.parse(str(path), "genbank")
+        self._assert_identity_only(sliced, set(), whole_record=False)
+
+    def test_the_gff3_export_writes_no_input_annotation(self, tmp_path):
+        _records, report = self._record_and_report()
+        ConsolidationEngine()._export_gff3(report, tmp_path / "x.gff3")
+        (cds_line,) = [line for line in (tmp_path / "x.gff3").read_text().splitlines() if "\tCDS\t" in line]
+        attributes = dict(item.split("=", 1) for item in cds_line.split("\t")[8].split(";"))
+        assert set(attributes) == {"ID", "Parent", "locus_tag", "function", "is_core"}
+
+
+class TestTaxonomicMetadata:
+    """Organism, lineage, strain and taxon id of a sample."""
 
     def test_extract_taxonomic_metadata(self):
         rec = SeqRecord(
@@ -3079,12 +3192,12 @@ class TestPostConsolidationCoreFinder:
 # T105: consolidation's BiG-SCAPE and CoreFinder runs stay out of the rules' outputs
 # ------------------------------------------------------------------------------
 
-STEP1_RULES = Path(__file__).resolve().parents[1] / "workflow" / "rules" / "step_01_bgc_mining.smk"
+BGC_MINING_RULES = Path(__file__).resolve().parents[1] / "workflow" / "rules" / "bgc_mining.smk"
 
 
-def _step1_rule_outputs() -> set[str]:
+def _bgc_mining_rule_outputs() -> set[str]:
     """The ``results/{sample}/<name>`` directories the Step 1 rules declare as their output."""
-    text = STEP1_RULES.read_text(encoding="utf-8")
+    text = BGC_MINING_RULES.read_text(encoding="utf-8")
     return set(re.findall(r'directory\("results/\{sample\}/([^"/]+)"\)', text))
 
 
@@ -3195,7 +3308,7 @@ class TestConsolidationKeepsOutOfTheBigscapeAndCorefinderOutputs:
     def test_its_runs_go_under_consolidated_and_no_rule_output_is_created(self, env):
         report = self._consolidate(env.sample)
 
-        rule_outputs = _step1_rule_outputs()
+        rule_outputs = _bgc_mining_rule_outputs()
         assert {"antismash", "bigscape", "corefinder", "mibig_blast"} <= rule_outputs
         assert sorted(p.name for p in env.sample.iterdir()) == ["antismash", "consolidated", "genome.gbk"]
         out = env.sample / "consolidated"
@@ -3379,7 +3492,7 @@ class TestConsolidationReportsItsStages:
         ]
 
     def test_the_numbers_continue_after_the_tools_the_caller_already_ran(self, env):
-        """T168: `discover_bgcs` passes how many mining tools it ran, so a `funsuite mine` run prints
+        """T168: `discover_bgcs` passes how many mining tools it ran, so a `funsuite bgc-mining` run prints
         `Tool 1/1: ANTISMASH` and then `Tool 2/5: MIBiG...` instead of starting again at 1; the stage logs
         are numbered the same way. The reporter is asked for nothing new: only the numbers change."""
         self._consolidate(env, run_corefinder=True, tools_before=1)
@@ -3393,8 +3506,8 @@ class TestConsolidationReportsItsStages:
             ("start", 5, 5, self.COREFINDER),
             ("complete", 5, 5, self.COREFINDER),
         ]
-        step1 = env.reporter.run_dir / "step_01_bgc_mining"
-        assert sorted(f.name for f in step1.glob("tool_*.log")) == [
+        bgc_mining = env.reporter.run_dir / "bgc_mining"
+        assert sorted(f.name for f in bgc_mining.glob("tool_*.log")) == [
             "tool_02_mibig_diamond_search_knownclusterblast_scoring.log",
             "tool_03_big-scape_clustering.log",
             "tool_04_funsuite_consensus_merge.log",
@@ -3418,12 +3531,12 @@ class TestConsolidationReportsItsStages:
         self._consolidate(env, run_corefinder=True, skip_bigscape=True, skip_mibig_blast=True)
         assert [name for kind, _, _, name in env.reporter.events if kind == "start"] == [self.MERGE, self.COREFINDER]
         assert (env.sample / "consolidated" / "corefinder" / f"{self.SAMPLE}_corefinder_summary.json").is_file()
-        step1 = env.reporter.run_dir / "step_01_bgc_mining"
-        assert sorted(f.name for f in step1.glob("tool_*.log")) == [
+        bgc_mining = env.reporter.run_dir / "bgc_mining"
+        assert sorted(f.name for f in bgc_mining.glob("tool_*.log")) == [
             "tool_01_funsuite_consensus_merge.log",
             "tool_02_corefinder.log",
         ]
-        assert "CoreFinder: annotated 1 BGC cluster(s)" in (step1 / "tool_02_corefinder.log").read_text()
+        assert "CoreFinder: annotated 1 BGC cluster(s)" in (bgc_mining / "tool_02_corefinder.log").read_text()
 
     def test_a_stage_the_options_skip_is_not_reported(self, env):
         self._consolidate(env, skip_bigscape=True, skip_mibig_blast=True)
@@ -3500,15 +3613,24 @@ class TestCorefinderRuleOutputIsNotACandidate:
             "bigscape",
             "mibig_blast",
             "corefinder",
+            "interproscan",  # a standalone `funsuite interproscan` run (T256): protein annotations, no BGC
+            "smips",  # a standalone `funsuite smips` run: SMIPS is no BGC Mining tool since decision 41 (T316)
             "logs",
+            "bgc_annotate",
+            "chemical_structure",
+            "chemical_classification",
+            "bioactivity_properties",
+            # the last three before the five-step renumbering (T252): a tree re-run in place keeps them on disk
             "structures",
             "classification",
             "bioactivity",
         }
         # every directory the Step 1 annotation rules write is one of them, the mining rules' are not
-        rules = _step1_rule_outputs()
+        rules = _bgc_mining_rule_outputs()
         assert {"corefinder", "mibig_blast", "bigscape"} <= NON_MINING_RESULT_DIRS
-        assert not ({"antismash", "fbgm", "funbgcex", "icsbgc", "cassis", "smips", "starfish"} & NON_MINING_RESULT_DIRS)
+        assert not ({"antismash", "fbgm", "funbgcex", "icsbgc", "cassis", "starfish"} & NON_MINING_RESULT_DIRS)
+        # decision 41 (T316): SMIPS and InterProScan are no BGC Mining tools; a standalone run's directory is never read
+        assert {"smips", "interproscan"} <= NON_MINING_RESULT_DIRS
         assert {"antismash", "corefinder", "bigscape", "mibig_blast"} <= rules
 
     def test_extract_predictions_does_not_read_the_rule_output(self, env):
@@ -3772,8 +3894,8 @@ class TestClusterDirectoriesHoldTheLastExport:
         assert not (clusters / "BGC_014_scaffold_1.gbk").exists()
         assert not (excluded / "BGC_015_scaffold_1.gbk").exists()
 
-    def test_the_clusters_directory_name_is_the_constant_the_writer_and_step_3_share(self, tmp_path):
-        from funsuite_bgc_np.step3_chemical_classifier import CLUSTER_SLICES_DIR
+    def test_the_clusters_directory_name_is_the_constant_the_writer_and_chemical_classification_share(self, tmp_path):
+        from funsuite_bgc_np.chemical_classification import CLUSTER_SLICES_DIR
 
         assert (genome_io.CLUSTERS_DIR, genome_io.CLUSTERS_EXCLUDED_DIR) == ("clusters", "clusters_excluded")
         assert CLUSTER_SLICES_DIR == Path("consolidated") / genome_io.CLUSTERS_DIR
@@ -4022,6 +4144,24 @@ class TestCASSISParser:
         [evidence] = merged.tool_predictions
         assert (evidence.tool_name, evidence.method) == ("CASSIS", "upstream:cassis@aacb854")
         assert evidence.score is None
+        # The same cluster as CASSIS boundary evidence (T259), the kind antiSMASH's own CASSIS predictions become.
+        [boundary] = merged.cassis_boundary_evidence
+        assert boundary.model_dump(exclude={"metadata"}) == {
+            "anchor": "AFUA_6G09660",
+            "start": 2346513,
+            "end": 2406212,
+            "first_gene": "AFUA_6G09630",
+            "last_gene": "AFUA_6G09785",
+            "method": "upstream:cassis@aacb854",
+            "source_tool": "CASSIS",
+            "source_id": "AFUA_6G09660:AFUA_6G09630_to_AFUA_6G09785",
+            "in_antismash_region": None,
+        }
+        assert boundary.metadata["result_dir"] == "AFUA_6G09630_to_AFUA_6G09785"
+        assert (boundary.metadata["first_promoter"], boundary.metadata["last_promoter"]) == (588, 599)
+        assert boundary.metadata["motif_scores"] == {"+10_-1": 7.7e-4, "+4_-0": 8.5e-2}
+        # It is not part of the tool prediction's own record, which keeps everything else.
+        assert "cassis_boundary_evidence" not in evidence.metadata
         assert evidence.metadata["core_genes"] == ["AFUA_6G09660"]
         assert evidence.metadata["all_genes"] == GLIOTOXIN_CLUSTER_GENES
         ConsolidatedBGC.model_validate_json(merged.model_dump_json())
@@ -4206,6 +4346,265 @@ class TestCASSISParser:
             CASSISParser().parse(tool_dir, "sample")
 
 
+#: antiSMASH's own CASSIS predictions in tests/fixtures/antismash_cassis (README there): per region, the
+#: (anchor, 1-based start, end, first gene, last gene, kept in the region) of each, in the module's order.
+ANTISMASH_CASSIS_PREDICTIONS = {
+    "region001": [("AFUA_6G00460", 75194, 124652, "AFUA_6G00250", "AFUA_6G00500", True)],
+    "region002": [
+        ("AFUA_6G03480", 748327, 753617, "AFUA_6G03480", "AFUA_6G03480", False),
+        ("AFUA_6G03480", 748327, 761190, "AFUA_6G03480", "AFUA_6G03510", True),
+    ],
+    "region003": [("AFUA_6G08560", 1971541, 2026507, "AFUA_6G08420", "AFUA_6G08560", True)],
+    "region004": [
+        ("AFUA_6G09610", 2273973, 2361541, "AFUA_6G09420", "AFUA_6G09670", True),
+        ("AFUA_6G09660", 2327495, 2367679, "AFUA_6G09560", "AFUA_6G09710", True),
+        ("AFUA_6G09770", 2389601, 2406212, "AFUA_6G09760", "AFUA_6G09785", True),
+    ],
+    "region005": [
+        ("AFUA_6G12050", 3001362, 3056265, "AFUA_6G12000", "AFUA_6G12150", True),
+        ("AFUA_6G12080", 3001362, 3056265, "AFUA_6G12000", "AFUA_6G12150", True),
+    ],
+    "region006": [
+        ("AFUA_6G13930", 3551060, 3566752, "AFUA_6G13930", "AFUA_6G13970", True),
+        ("AFUA_6G13950", 3542110, 3566752, "AFUA_6G13880", "AFUA_6G13970", True),
+    ],
+}
+#: The 1-based spans of the six antiSMASH regions of that run (three of them widened by CASSIS, T258).
+ANTISMASH_CASSIS_REGIONS = {
+    "region001": (75194, 133698),
+    "region002": (718395, 783511),
+    "region003": (1971541, 2056507),
+    "region004": (2273973, 2410042),
+    "region005": (2983593, 3065305),
+    "region006": (3521104, 3588495),
+}
+ANTISMASH_CASSIS_METHOD = "upstream:antismash-cassis@8.0.4"
+
+
+def _cassis_rows(bgc: RawBGC | ConsolidatedBGC) -> list[tuple]:
+    return [
+        (e.anchor, e.start, e.end, e.first_gene, e.last_gene, e.in_antismash_region)
+        for e in bgc.cassis_boundary_evidence
+    ]
+
+
+class TestAntiSMASHCassisSubregions:
+    """antiSMASH's own CASSIS predictions read as boundary evidence (T259), against the real ``full``-profile run of
+    ``tests/fixtures/antismash_cassis`` (Af293 chromosome 6, README there) and, beside it, the ``cassis.pl`` run of
+    ``tests/fixtures/cassis`` on the same chromosome."""
+
+    @pytest.fixture
+    def as_dir(self, tmp_path: Path) -> Path:
+        target = tmp_path / "antismash"
+        shutil.copytree(ANTISMASH_CASSIS_FIXTURES, target, ignore=shutil.ignore_patterns("README.md"))
+        return target
+
+    @staticmethod
+    def _json(as_dir: Path) -> dict:
+        return json.loads((as_dir / "NC_007199.1.json").read_text(encoding="utf-8"))
+
+    def test_every_prediction_of_the_cassis_module_is_evidence_of_its_region(self):
+        parser = AntiSMASHParser()
+        bgcs = parser.parse(ANTISMASH_CASSIS_FIXTURES, "NC_007199.1", known_scaffolds={"NC_007199.1"})
+        assert parser.run_notes() == []
+        assert {b.original_id: (b.start, b.end) for b in bgcs} == ANTISMASH_CASSIS_REGIONS
+        assert {b.original_id: _cassis_rows(b) for b in bgcs} == ANTISMASH_CASSIS_PREDICTIONS
+        evidence = [e for b in bgcs for e in b.cassis_boundary_evidence]
+        assert len(evidence) == 11 and sum(e.in_antismash_region for e in evidence) == 10
+        for bgc in bgcs:
+            for e in bgc.cassis_boundary_evidence:
+                assert (e.method, e.source_tool, e.source_id) == (ANTISMASH_CASSIS_METHOD, "antiSMASH_8", bgc.original_id)
+                # Each prediction lies inside the antiSMASH region that holds it: CASSIS widened the region over it.
+                assert bgc.start <= e.start <= e.end <= bgc.end
+                # The record's ToolEvidence does not repeat it.
+                assert "cassis_boundary_evidence" not in bgc.to_evidence().metadata
+
+    def test_the_location_is_converted_once_and_kept_as_antismash_wrote_it(self):
+        [region001, *_] = AntiSMASHParser().parse(ANTISMASH_CASSIS_FIXTURES, "NC_007199.1")
+        [e] = region001.cassis_boundary_evidence
+        # [<75193:>124652](+): 0-based start, end exclusive, partial markers of the border genes' features.
+        assert e.metadata["location"] == "[<75193:>124652](+)"
+        assert (e.start, e.end) == (75194, 124652)
+        # Every qualifier antiSMASH wrote, one-element lists unwrapped, numbers as numbers.
+        assert e.metadata["aStool"] == "cassis"
+        assert (e.metadata["label"], e.metadata["gene_left"], e.metadata["gene_right"]) == (
+            "AFUA_6G00460",
+            "AFUA_6G00250",
+            "AFUA_6G00500",
+        )
+        assert (e.metadata["abundance"], e.metadata["genes"], e.metadata["promoters"]) == (29, 25, 20)
+        assert (e.metadata["motif_left"], e.metadata["motif_score"]) == ("+04_-14", "1.6e+03")
+        assert e.metadata["note"] == "best prediction (most abundant) for anchor gene AFUA_6G00460"
+        assert e.metadata["subregion_number"] == "1"
+
+    def test_kept_is_what_the_areas_list_and_what_antismash_numbered(self, as_dir):
+        """``in_antismash_region`` is the area's own list, and a kept prediction is the one antiSMASH numbered."""
+        data = self._json(as_dir)
+        bgcs = AntiSMASHParser().parse(as_dir, "NC_007199.1")
+        for area, bgc in zip(data["records"][0]["areas"], bgcs, strict=True):
+            listed = {(s["start"] + 1, s["end"], s["label"]) for s in area["subregions"] if s["tool"] == "cassis"}
+            kept = {(e.start, e.end, e.anchor) for e in bgc.cassis_boundary_evidence if e.in_antismash_region}
+            assert kept == listed
+            for e in bgc.cassis_boundary_evidence:
+                assert e.in_antismash_region is ("subregion_number" in e.metadata)
+        # The one dropped: the best prediction for AFUA_6G03480 lies inside its alternative prediction.
+        [dropped] = [e for b in bgcs for e in b.cassis_boundary_evidence if not e.in_antismash_region]
+        assert dropped.metadata["note"] == "best prediction (most abundant) for anchor gene AFUA_6G03480"
+        [container] = [e for e in bgcs[1].cassis_boundary_evidence if e.in_antismash_region]
+        assert container.start <= dropped.start <= dropped.end <= container.end
+
+    def test_without_cassis_the_parser_records_no_boundary(self):
+        """The ``--minimal`` run of tests/fixtures/antismash has no CASSIS module: no evidence, no note."""
+        parser = AntiSMASHParser()
+        [bgc] = parser.parse(ANTISMASH_FIXTURES, "AF293")
+        assert bgc.cassis_boundary_evidence == [] and parser.run_notes() == []
+
+    def test_the_region_genbanks_give_the_kept_predictions_when_the_json_cannot_be_read(self, as_dir):
+        from_json = {b.original_id: b for b in AntiSMASHParser().parse(as_dir, "NC_007199.1")}
+        (as_dir / "NC_007199.1.json").unlink()
+        parser = AntiSMASHParser()
+        from_gbk = parser.parse(as_dir, "NC_007199.1")
+        assert len(from_gbk) == 6
+        for bgc in from_gbk:
+            region = bgc.original_id.removeprefix("NC_007199.1.")
+            # The region's span from `Orig. start :: <2273972` too: the fuzzy marker is not part of the number.
+            assert (bgc.start, bgc.end) == ANTISMASH_CASSIS_REGIONS[region]
+            kept = [row for row in _cassis_rows(from_json[region]) if row[-1]]
+            assert sorted(_cassis_rows(bgc)) == sorted(kept)
+            for e in bgc.cassis_boundary_evidence:
+                assert (e.method, e.source_tool, e.source_id) == (ANTISMASH_CASSIS_METHOD, "antiSMASH_8", bgc.original_id)
+                assert "location" not in e.metadata  # a region GenBank locates the feature on the region record
+        assert parser.run_notes() == [
+            "the 10 CASSIS prediction(s) were read from the region GenBank files, which hold only the subregions "
+            "antiSMASH kept in its regions: a prediction its containment filter dropped (one lying wholly inside a "
+            "larger one for the same anchor) is in the antiSMASH JSON alone"
+        ]
+
+    def test_a_fuzzy_orig_start_is_read_as_its_number(self):
+        """Region 4 starts at a partial gene feature (`Orig. start :: <2273972`); until T259 the marker made the
+        number unreadable and the GenBank-only route placed the region at 1-2410042."""
+        records = list(SeqIO.parse(ANTISMASH_CASSIS_FIXTURES / "NC_007199.1.region004.gbk", "genbank"))
+        assert records[0].annotations["structured_comment"]["antiSMASH-Data"]["Orig. start"] == "<2273972"
+        assert AntiSMASHParser._region_span(records[0]) == (2273973, 2410042)
+
+    def test_merger_lists_the_evidence_and_counts_no_new_tool(self):
+        raw = AntiSMASHParser().parse(ANTISMASH_CASSIS_FIXTURES, "NC_007199.1", known_scaffolds={"NC_007199.1"})
+        merged = ConsensusMerger().merge(raw)
+        assert len(merged) == 6
+        for bgc, region in zip(merged, ANTISMASH_CASSIS_REGIONS, strict=True):
+            # The span is the antiSMASH region's (CASSIS already widened it); no tool is added for CASSIS.
+            assert (bgc.max_start, bgc.max_end) == ANTISMASH_CASSIS_REGIONS[region]
+            assert bgc.metadata["tools"] == ["antiSMASH_8"] and bgc.consensus_tier == "Low"
+            assert [p.tool_name for p in bgc.tool_predictions] == ["antiSMASH_8"]
+            # Sorted by start, end, anchor, method; the cassis.pl span stays empty.
+            assert _cassis_rows(bgc) == sorted(ANTISMASH_CASSIS_PREDICTIONS[region], key=lambda r: (r[1], r[2], r[0]))
+            assert bgc.cassis_boundaries is None
+
+    def test_both_implementations_are_listed_for_one_anchor_and_none_is_chosen(self):
+        """antiSMASH's CASSIS and cassis.pl delimit AFUA_6G09660 differently on this chromosome; both are kept."""
+        raw = AntiSMASHParser().parse(ANTISMASH_CASSIS_FIXTURES, "NC_007199.1", known_scaffolds={"NC_007199.1"})
+        raw += CASSISParser().parse(CASSIS_FIXTURES, "NC_007199.1", known_scaffolds={"NC_007199.1"})
+        merged = ConsensusMerger().merge(raw)
+        assert len(merged) == 6
+        [gliotoxin] = [b for b in merged if b.max_start == 2273973]
+        assert gliotoxin.metadata["tools"] == ["CASSIS", "antiSMASH_8"]
+        assert (gliotoxin.max_start, gliotoxin.max_end) == (2273973, 2410042)
+        assert gliotoxin.cassis_boundaries == (2346513, 2406212)
+        assert [(e.anchor, e.start, e.end, e.first_gene, e.last_gene, e.method) for e in gliotoxin.cassis_boundary_evidence] == [
+            ("AFUA_6G09610", 2273973, 2361541, "AFUA_6G09420", "AFUA_6G09670", ANTISMASH_CASSIS_METHOD),
+            ("AFUA_6G09660", 2327495, 2367679, "AFUA_6G09560", "AFUA_6G09710", ANTISMASH_CASSIS_METHOD),
+            ("AFUA_6G09660", 2346513, 2406212, "AFUA_6G09630", "AFUA_6G09785", "upstream:cassis@aacb854"),
+            ("AFUA_6G09770", 2389601, 2406212, "AFUA_6G09760", "AFUA_6G09785", ANTISMASH_CASSIS_METHOD),
+        ]
+        sources = {(e.source_tool, e.source_id) for e in gliotoxin.cassis_boundary_evidence}
+        assert sources == {("antiSMASH_8", "region004"), ("CASSIS", "AFUA_6G09660:AFUA_6G09630_to_AFUA_6G09785")}
+        # The report round-trips through its JSON.
+        again = ConsolidatedBGC.model_validate_json(gliotoxin.model_dump_json())
+        assert again.cassis_boundary_evidence == gliotoxin.cassis_boundary_evidence
+
+    @pytest.mark.parametrize(
+        ("mutate", "note"),
+        [
+            (
+                lambda module, areas: module["subregions"][0]["qualifiers"].pop("label"),
+                "NC_007199.1.json: CASSIS prediction 1 of record NC_007199.1 at [<75193:>124652](+) names no anchor "
+                "gene (no label qualifier), so it is not recorded as boundary evidence",
+            ),
+            (
+                lambda module, areas: module["subregions"][0].update(location="join{[1:5](+), [9:20](+)}"),
+                "NC_007199.1.json: CASSIS prediction 1 of record NC_007199.1 has no single-interval location "
+                "('join{[1:5](+), [9:20](+)}'), so it is not recorded as boundary evidence",
+            ),
+            (
+                lambda module, areas: module["subregions"][0]["qualifiers"].pop("gene_right"),
+                "NC_007199.1.json: CASSIS prediction 1 of record NC_007199.1 of anchor AFUA_6G00460 names no border "
+                "gene (gene_left / gene_right), so it is not recorded as boundary evidence",
+            ),
+            (
+                lambda module, areas: module["subregions"][0].update(location="[10:20](+)"),
+                "NC_007199.1.json: CASSIS prediction 1 of record NC_007199.1 (anchor AFUA_6G00460, 11-20) lies in no "
+                "antiSMASH region, so it is not recorded as boundary evidence",
+            ),
+        ],
+        ids=["no-anchor", "compound-location", "no-border-gene", "outside-every-region"],
+    )
+    def test_a_prediction_it_cannot_use_is_named(self, as_dir, mutate, note):
+        data = self._json(as_dir)
+        record = data["records"][0]
+        mutate(record["modules"]["antismash.detection.cassis"], record["areas"])
+        (as_dir / "NC_007199.1.json").write_text(json.dumps(data), encoding="utf-8")
+        parser = AntiSMASHParser()
+        bgcs = parser.parse(as_dir, "NC_007199.1")
+        notes = parser.run_notes()
+        assert note in notes
+        # region001's area still lists the prediction the module no longer gives: that is named too.
+        assert any(n.startswith("NC_007199.1.json: region001 of record NC_007199.1 lists a CASSIS subregion of anchor AFUA_6G00460") for n in notes)
+        assert bgcs[0].cassis_boundary_evidence == []
+        assert sum(len(b.cassis_boundary_evidence) for b in bgcs) == 10
+
+    def test_a_listed_subregion_the_module_does_not_hold_is_named(self, as_dir):
+        data = self._json(as_dir)
+        data["records"][0]["areas"][3]["subregions"].append(
+            {"start": 2300000, "end": 2310000, "label": "AFUA_6G09999", "tool": "cassis"}
+        )
+        (as_dir / "NC_007199.1.json").write_text(json.dumps(data), encoding="utf-8")
+        parser = AntiSMASHParser()
+        bgcs = parser.parse(as_dir, "NC_007199.1")
+        assert parser.run_notes() == [
+            "NC_007199.1.json: region004 of record NC_007199.1 lists a CASSIS subregion of anchor AFUA_6G09999 "
+            "(2300001-2310000) that the CASSIS module does not hold, so it is not recorded as boundary evidence "
+            "(its border genes are not known)"
+        ]
+        assert sum(len(b.cassis_boundary_evidence) for b in bgcs) == 11
+
+    @pytest.mark.parametrize(
+        ("change", "message"),
+        [
+            ({"method": "upstream:antiSMASH@8.0.4"}, "CASSIS boundary's method"),
+            ({"method": "funsuite-heuristic:cassis"}, "CASSIS boundary's method"),
+            ({"method": "upstream:cassis"}, "invalid method label"),
+            ({"start": 20, "end": 10}, "start 20 > end 10"),
+            ({"start": 0}, "greater than or equal to 1"),
+            ({"source_tool": "FunBGCeX"}, "source_tool"),
+            ({"extra": 1}, "Extra inputs are not permitted"),
+        ],
+    )
+    def test_the_model_refuses_what_no_cassis_wrote(self, change, message):
+        record = {
+            "anchor": "A",
+            "start": 10,
+            "end": 20,
+            "first_gene": "A",
+            "last_gene": "B",
+            "method": ANTISMASH_CASSIS_METHOD,
+            "source_tool": "antiSMASH_8",
+            "source_id": "region001",
+        }
+        CassisBoundaryEvidence.model_validate(record)
+        with pytest.raises(ValueError, match=message):
+            CassisBoundaryEvidence.model_validate({**record, **change})
+
+
 #: The six anchor genes of the real run in fixtures/smips, in smips.pl's natural sort order.
 SMIPS_REAL_ANCHORS = ["AFUA_6G03480", "AFUA_6G09610", "AFUA_6G09660", "AFUA_6G12050", "AFUA_6G12080", "AFUA_6G13930"]
 
@@ -4295,7 +4694,7 @@ class TestSMIPSParser:
 
     @pytest.mark.integration
     def test_reads_the_real_interproscan6_run(self, interproscan6_fixture):
-        """InterProScan 6.0.2.2 + smips.pl on the same chromosome (fixtures/smips/interproscan6, T80).
+        """InterProScan 6 + smips.pl on the same chromosome (fixtures/smips/interproscan6, T80; 6.0.3.0 since T255).
 
         The run's TSV and tables are not tracked (T121: PROSITE and SMART rows), so this runs on a
         host that has them; the tracked runs above are the unit-tier coverage of the parser."""
@@ -4313,9 +4712,9 @@ class TestSMIPSParser:
         assert glip.domains[0]["ipr"] == ["IPR000873", "IPR020845"]
         # The InterProScan release and data behind the anchor travel with every record.
         assert glip.metadata["interproscan"] == {
-            "mode": "run", "tsv": None, "release": "6.0.2.2", "interpro": "110.0",
+            "mode": "run", "tsv": None, "release": "6.0.3.0", "interpro": "110.0",
         }
-        assert glip.metadata["tool_version"]["interproscan"] == "6.0.2.2"
+        assert glip.metadata["tool_version"]["interproscan"] == "6.0.3.0"
         assert glip.metadata["tool_version"]["member_databases"]["SMART"] == "9.0"
         pyr2 = by_id["AFUA_6G13930"]
         assert (pyr2.raw_class, pyr2.metadata["domain_arrangement"]) == ("PKS", "KS-AT-DH-MT-KR-PP")
@@ -5008,7 +5407,7 @@ class TestConsolidationReadsOnlyTheDirectoriesItIsGiven:
     """``consolidate --only DIR[,DIR...]`` limits the predictions that are read to the directories
     it names, as ``funsuite bigscape --only`` does (T133): a tool directory an earlier run left
     under the sample and the rule does not declare is not read as a current result. Without
-    ``--only`` (``funsuite consolidate <dir>``, ``funsuite mine``, the web runner) every tool
+    ``--only`` (``funsuite consolidate <dir>``, ``funsuite bgc-mining``, the web runner) every tool
     directory present is read, as before. The real parsers run on real files here."""
 
     SAMPLE = "SAMPLE_T146"
@@ -5016,7 +5415,7 @@ class TestConsolidationReadsOnlyTheDirectoriesItIsGiven:
     @pytest.fixture
     def env(self, tmp_path: Path, monkeypatch) -> SimpleNamespace:
         """antiSMASH's region file and an icsBGC summary left by an earlier run (the rule's
-        ``tools.step1`` lists antismash only): the isocyanide locus overlaps the region."""
+        ``tools.bgc_mining`` lists antismash only): the isocyanide locus overlaps the region."""
         env = _consolidation_env(tmp_path, monkeypatch, self.SAMPLE)
         leftover = env.sample / "icsbgc"
         leftover.mkdir()
@@ -5210,10 +5609,10 @@ class TestConsolidationReadsOnlyTheDirectoriesItIsGiven:
         assert not (env.sample / "consolidated").exists()
 
     def test_the_other_paths_still_read_every_directory(self):
-        """``funsuite mine`` and the web runner (``discover_bgcs``) give ``consolidate_sample`` no
+        """``funsuite bgc-mining`` and the web runner (``discover_bgcs``) give ``consolidate_sample`` no
         ``only``: reading every directory present is the default the card leaves alone."""
         parser = build_parser()
         with pytest.raises(SystemExit):
-            parser.parse_args(["mine", "genome.gbk", "--only", "antismash"])
+            parser.parse_args(["bgc-mining", "genome.gbk", "--only", "antismash"])
         signature = inspect.signature(consolidate_sample)
         assert signature.parameters["only"].default is None

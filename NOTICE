@@ -63,7 +63,67 @@ General Public License, as section 13 of the AGPL-3.0 provides.
   rows of antiSMASH's KnownClusterBlast database 4.0, verbatim, a subset of the file) and in the
   KnownClusterBlast descriptions of the antiSMASH fixtures under tests/fixtures/antismash/.
   mibig_blast reads the same database at run time from the antiSMASH databases that
-  `funsuite setup` downloads; FunSuite does not redistribute it.
+  `funsuite setup` downloads; FunSuite does not redistribute it. The BGC Annotate gold set,
+  tests/fixtures/annotation/, copies MIBiG 4.0 accessions, compound and gene names, products and
+  gene-function categories of 32 entries, and 11 of its protein translations in tiny.faa
+  (selected, mapped to FunSuite roles and keyed by sequence). `funsuite setup --tools refhits` (T270) downloads the
+  MIBiG 4.0 JSON, GenBank and protein FASTA files of that Zenodo record and builds a DIAMOND
+  database of the active entries' proteins in third_party/refhits; FunSuite does not
+  redistribute it. tests/fixtures/annotation/reference_homology/ copies three MIBiG 4.0 entries
+  (JSON, GenBank header, protein FASTA records) and the metadata of the MIBiG proteins DIAMOND
+  matched to nine Af293 proteins.
+
+- UniProt, licensed CC BY 4.0. The UniProt Consortium, "UniProt: the Universal Protein
+  Knowledgebase in 2025", Nucleic Acids Research 2025, 53(D1): D609-D617, DOI
+  10.1093/nar/gkae1010. tests/fixtures/annotation/ copies 16 UniProtKB/Swiss-Prot entries'
+  accessions, entry versions, names and organisms, and 10 of their sequences in tiny.faa.
+  src/funsuite_bgc_np/resources/tf/known_regulators.tsv copies the accessions, entry and sequence
+  versions, gene and protein names, organisms and PubMed citations of 93 Swiss-Prot entries (the
+  known regulators of the transcription-factor annotator, T276), and sequence keys (sha256) of
+  the 59 it keeps; `funsuite setup --tools tf_known_regulators` downloads their sequences, which
+  FunSuite does not redistribute. `funsuite setup --tools refhits` (T270) downloads the fungal
+  division of UniProtKB/Swiss-Prot release 2026_03 and builds a DIAMOND database of it in
+  third_party/refhits, not redistributed; tests/fixtures/annotation/reference_homology/ copies
+  three Swiss-Prot entries whole and the metadata (names, functions, EC numbers, evidence) of the
+  Swiss-Prot entries DIAMOND matched to nine Af293 proteins. src/funsuite_bgc_np/resources/catalytic_rules.yaml (T277) copies
+  the accessions, entry and sequence versions, entry names, organisms, sequence keys, cited
+  residues and feature evidence of 43 UniProtKB entries (the references of the catalytic-site
+  rules), and tests/fixtures/annotation/catalytic_integrity/references.faa their 43 sequences.
+  UniProt's statement, reproduced as its licence asks: "We have chosen to apply the Creative
+  Commons Attribution 4.0 International (CC BY 4.0) License
+  (https://creativecommons.org/licenses/by/4.0/) to all copyrightable parts of our databases.
+  All databases and documents in the UniProt FTP directory may be copied and redistributed
+  freely, without advance permission, provided that this copyright statement is reproduced with
+  each copy."
+
+- MITE (Minimum Information about a Tailoring Enzyme), release 1.32, Zenodo 10.5281/zenodo.23469341,
+  dedicated to the public domain under CC0 1.0 (no attribution required; cited as Zdouc et al.,
+  Nucleic Acids Research 2025, DOI 10.1093/nar/gkaf969). `funsuite setup --tools refhits` (T270)
+  downloads it; tests/fixtures/annotation/reference_homology/ copies four of its entries.
+
+- FunBGCs (the Matsuda group's manually curated fungal BGCs; Tang and Matsuda, Nature
+  Communications 2024, 15: 4312, DOI 10.1038/s41467-024-48771-7), as the protein table
+  funbgcex/data/proteins.csv of github.com/ydmatsd/funbgcex (commit 654b43f), MIT licensed:
+  "Copyright (c) 2025 Yudai Matsuda. Permission is hereby granted, free of charge, to any person
+  obtaining a copy of this software and associated documentation files (the "Software"), to deal
+  in the Software without restriction, including without limitation the rights to use, copy,
+  modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to
+  permit persons to whom the Software is furnished to do so, subject to the following conditions:
+  The above copyright notice and this permission notice shall be included in all copies or
+  substantial portions of the Software." (the full text, warranty disclaimer included, is
+  tests/fixtures/annotation/reference_homology/sources/LICENSE). `funsuite setup --tools refhits`
+  (T270) downloads it; the fixture copies five of its rows.
+
+- The PI's transcription-factor domain list (src/funsuite_bgc_np/resources/tf/, T276): 80 InterPro
+  entries of Shelest E., "Transcription Factors in Fungi: TFome Dynamics, Three Major Families,
+  and Dual-Specificity TFs", Frontiers in Genetics 2017, 8: 53, DOI 10.3389/fgene.2017.00053
+  (licensed CC BY; 79 of them are its Table 1), and 109 Pfam families of JGI MycoCosm's
+  transcription-factor families, whose names are Pfam's descriptions (Pfam: CC0). The validation
+  columns copy InterPro 110.0's entry names and types: "InterPro - Integrated Resource Of Protein
+  Domains And Functional Sites. Copyright (C) 2026 The InterPro Consortium. This manual and the
+  accompanying database may be copied and redistributed freely, without advance permission,
+  provided that this Copyright statement is reproduced with each copy." te_domains.tsv lists
+  Pfam 38.2 families (CC0).
 
 - NP-Classifier models (NP_classifier_{class,pathway,superclass}_V1.hdf5), Zenodo record 5068687
   (DOI 10.26434/chemrxiv.12885494.v1, creator Hyunwoo Kim): CC BY 4.0 in the record's metadata
@@ -102,7 +162,8 @@ licences. FunSuite's licence does not change any of these terms.
   California licence (bioconda package meme-4.12.0, info/LICENSE.txt): educational, research and
   non-profit use without fee; anyone wanting commercial use should contact the Technology
   Transfer Office of UC San Diego.
-- PROSITE (part of the InterPro data InterProScan uses for SMIPS): copyrighted by the SIB Swiss
+- PROSITE (part of the InterPro data of InterProScan 6.0.3.0, which `funsuite setup --tools
+  interproscan` installs with every free member): copyrighted by the SIB Swiss
   Institute of Bioinformatics, CC BY-NC-ND 4.0 (prosite.expasy.org/prosite_license.html).
 - SMART (same data): the Hidden Markov Models, alignments and thresholds are "available via a
   license ... free to academics, but not commercial users" (smart.embl.de, "Usage terms and
@@ -115,6 +176,22 @@ licences. FunSuite's licence does not change any of these terms.
   Fixtures of the CHAMOIS output use ChemOnt, ClassyFire's taxonomy.
 - The repository's test fixtures under tests/fixtures/smips/ hold a few InterProScan match rows
   that name PROSITE, SMART and SUPERFAMILY signatures (match records, not the databases).
+- SignalP 6.0 and DeepLoc 2.1 (DTU Health Tech): academic software licences that forbid giving the
+  programs to third parties and modifying them. FunSuite contains nothing of them and downloads
+  nothing of them: `funsuite setup --licensed-package <tool>=<dir>` installs the copy each user
+  downloaded from DTU under their own licence into third_party/ (git-ignored), and without it the
+  tools are "not installed (licensed, optional)". DeepTMHMM2, run by InterProScan 6.0.3.0 from its
+  own image as a member of the default set, is "free for academic use" per its README (no LICENSE
+  file). Phobius 1.01 (Stockholm University licence) is an InterProScan member FunSuite runs only
+  from a user's own copy, which it cannot install yet (card T306). See
+  docs/third_party_licenses.md, sections 3.4.1 and 3.8.
+- The other InterProScan 6.0.3.0 members (T255): InterPro, Pfam, PRINTS and SFLD data are CC0 1.0
+  and CATH's CC BY 4.0; the member tools in its images are GPL-2.0 (pftools, idrpred), GPL-3.0
+  (cath-tools, TreeGrafter) or BSD (HMMER) (TMbed, Apache-2.0, is not installed or run since card
+  T329); the terms of the AntiFam, CDD, HAMAP, NCBIfam, PANTHER, PIRSF and PIRSR data and of five
+  images were not found and are flagged, with the licensed members, for the AGPL-3.0 public-release
+  review (board decision 13).
+  docs/third_party_licenses.md, section 3.4.1, lists each one.
 
 The programs `funsuite setup` installs in their own environments keep their own licences; several
 are copyleft (antiSMASH, BiG-SCAPE, starfish and PARAS/PARASECT AGPL; DIAMOND, CASSIS, SMIPS,

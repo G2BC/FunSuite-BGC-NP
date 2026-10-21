@@ -27,17 +27,21 @@ from .cassis import (
     CASSIS_ENV_FILE,
     CASSIS_ENV_NAME,
     CASSIS_ENV_VAR,
+    MEME_DIR_VAR,
+    MEME_ENV_FILE,
+    MEME_ENV_NAME,
     MEME_SUPPORTED_VERSION,
     SMIPS_ENV_FILE,
     SMIPS_ENV_NAME,
     SMIPS_ENV_VAR,
     SMIPS_PERL_MAX_VERSION,
+    SMIPS_APPLICATIONS,
     SMIPS_PERL_MODULES,
     bootstrap_cassis,
-    bootstrap_interproscan,
     check_cassis_perl_modules,
-    check_interproscan,
     find_meme_binaries,
+    meme_suite_version_problems,
+    meme_suite_versions,
     perl_env_hint,
     perl_executable,
     retired_cassis_dir_problem,
@@ -74,21 +78,38 @@ from .funbgcex import (
     funbgcex_package_status,
     funbgcex_python,
 )
+from .deeploc2 import bootstrap_deeploc2, check_deeploc2_health, esm1b_problems
 from .icsbgc import bootstrap_icsbgc, check_icsbgc_assets, icsbgc_assets_dir
+from .interproscan import bootstrap_interproscan, check_interproscan, check_interproscan_health
+from .licensed_tools import (
+    LICENSED_TOOLS,
+    NOT_INSTALLED,
+    installed_problems,
+    install_or_verify,
+    is_optional_absence,
+    not_installed_note,
+    source_from,
+)
 from .maspr import bootstrap_maspr, check_maspr_health
 from .npclassifier import bootstrap_npclassifier, check_npclassifier_health
 from .paras import PARAS_DEFAULT_MODEL, bootstrap_paras, check_paras_health
+from .signalp6 import check_signalp6_health
 from .mining import (
     REQUIRED_ANTISMASH_DATABASES,
     antismash_binaries_problem,
     antismash_database_dir,
+    antismash_meme_binaries,
+    antismash_meme_problems,
+    antismash_profile,
     antismash_python,
+    antismash_runs_cassis,
     check_antismash_databases,
     check_nrpys_import,
     find_antismash_binaries,
     setup_antismash,
 )
 from .defaults import PROBE_TIMEOUT_S
+from .pipeline_steps import BGC_ANNOTATE, BIOACTIVITY_PROPERTIES, CHEMICAL_CLASSIFICATION, CHEMICAL_STRUCTURE
 from .reporting import PipelineReporter, TimeLimit, ToolTimeoutError, run_process
 from .setup_envs import (
     RAICHU_ENV_FILE,
@@ -145,8 +166,14 @@ OPTIONAL_BINARIES: dict[str, tuple[str, ...]] = {
 }
 
 _BINARY_INSTALL_HINTS: dict[str, str] = {
-    "meme": "the MEME Suite 4.12.0 (workflow/envs/meme.yaml, conda env 'funsuite-meme'; set FUNSUITE_MEME_DIR to its bin/)",
-    "fimo": "the MEME Suite 4.12.0 (workflow/envs/meme.yaml, conda env 'funsuite-meme'; set FUNSUITE_MEME_DIR to its bin/)",
+    "meme": (
+        f"the MEME Suite {MEME_SUPPORTED_VERSION} ({MEME_ENV_FILE}, conda env '{MEME_ENV_NAME}'; "
+        f"set {MEME_DIR_VAR} to its bin/)"
+    ),
+    "fimo": (
+        f"the MEME Suite {MEME_SUPPORTED_VERSION} ({MEME_ENV_FILE}, conda env '{MEME_ENV_NAME}'; "
+        f"set {MEME_DIR_VAR} to its bin/)"
+    ),
     "perl": (
         "perl >= 5.30 with the cassis.pl modules (workflow/envs/cassis.yaml + cassis.post-deploy.sh, "
         "conda env 'funsuite-cassis', reached through FUNSUITE_CASSIS_ENV)"
@@ -181,6 +208,9 @@ class SetupStep:
     environments its runtime reaches through a variable from the environment it runs in: the
     tool's own dedicated environment (antiSMASH, DIAMOND, BiG-SCAPE, f-BGM) or a helper such as
     MEME. ``rule_envs``: the ``workflow/envs/`` specs of the Snakemake rules that run it.
+    ``licensed``: a tool installed only from the user's own licensed copy (decision 40,
+    :mod:`~funsuite_bgc_np.licensed_tools`); without one it is "not installed (licensed, optional)",
+    which no default run needs, and its environment and assets are not set up.
     """
 
     tool: str
@@ -189,6 +219,7 @@ class SetupStep:
     env: str | None = None
     helpers: tuple[str, ...] = ()
     rule_envs: tuple[str, ...] = ()
+    licensed: bool = False
 
 
 #: Every tool ``funsuite setup`` installs. Where ``requires`` / ``after`` leave the order free,
@@ -198,7 +229,9 @@ SETUP_STEPS: tuple[SetupStep, ...] = (
     # MIBiG data that the next tools read, into the database root outside every environment.
     # antiSMASH, DIAMOND, BiG-SCAPE and f-BGM each live in their own environment, which the
     # wrappers reach through its FUNSUITE_<TOOL>_ENV variable from any funsuite environment.
-    SetupStep("antismash", helpers=("antismash",), rule_envs=("antismash.yaml",)),
+    # Its default profile (`full`, T258) runs antiSMASH's CASSIS with the one MEME Suite 4.11.2
+    # (T257), given through --executable-paths: the MEME env is one of its helpers.
+    SetupStep("antismash", helpers=("antismash", "meme"), rule_envs=("antismash.yaml",)),
     SetupStep(
         "mibig_blast",
         requires=("antismash",),
@@ -226,7 +259,13 @@ SETUP_STEPS: tuple[SetupStep, ...] = (
         helpers=("cassis", "meme"),
         rule_envs=("icsbgc.yaml",),
     ),
-    SetupStep("smips", helpers=("smips",), rule_envs=("smips.yaml",)),
+    # InterProScan 6.0.3.0 (T255): every free member's data and images, and the licensed members whose
+    # copy the user installed (SignalP 6 fast, T293: installed first when both are selected, so that
+    # licensed.conf names it). Nextflow and its Java come from funsuite-smips (FUNSUITE_SMIPS_ENV). BGC Annotate runs
+    # InterProScan on the BGC proteins and SMIPS on that run (decision 41, T316) from the root env's bgc_annotate rule, so
+    # neither has a Snakemake rule env of its own any more (the rules `interproscan` and `smips_mining` went with T316).
+    SetupStep("interproscan", after=("signalp6",), helpers=("smips",)),
+    SetupStep("smips", requires=("interproscan",), helpers=("smips",)),
     SetupStep("starfish", helpers=("starfish_toolkit",), rule_envs=("starfish.yaml",)),
     # Step 2 runs in the raichu rule env, Step 3 in bgc_mac_map.yaml. The web runner runs Step 2
     # in funsuite-raichu too, through FUNSUITE_RAICHU_ENV (T87), and checks all three Step 2 tools
@@ -248,7 +287,7 @@ SETUP_STEPS: tuple[SetupStep, ...] = (
     # PARAS / PARASECT (T232): upstream's A-domain predictors run in the helper environment
     # funsuite-paras (FUNSUITE_PARAS_ENV) from any funsuite environment, on the four Zenodo models
     # (and their metadata file) setup installs in third_party/paras. Step 2 calls them when asked
-    # (`--paras`, `step2.paras.enabled`; opt-in, T243): its rule runs in raichu.yaml and only
+    # (`--paras`, `chemical_structure.paras.enabled`; opt-in, T243): its rule runs in raichu.yaml and only
     # launches the driver. Opt-in governs running, never installing: setup installs and verifies it.
     SetupStep("paras", helpers=("paras",), rule_envs=("raichu.yaml",)),
     SetupStep("classyfire", rule_envs=("bgc_mac_map.yaml",)),
@@ -263,6 +302,30 @@ SETUP_STEPS: tuple[SetupStep, ...] = (
     # It is opt-in at run time (T95) but still set up and verified offline here: `funsuite setup`
     # never contacts the service, and opt-in governs running, never installing.
     SetupStep("deeppk", rule_envs=("admet_ai.yaml",)),
+    # Licensed tools from the user's own copies (T293, decision 40): installed only when a copy is given
+    # (`--licensed-package <tool>=<dir>` or FUNSUITE_<TOOL>_PACKAGE) or already installed, else reported
+    # "not installed (licensed, optional)". SignalP 6 (fast) has no env: InterProScan 6.0.3.0 runs it in its
+    # own container, from the licensed.conf the `interproscan` step writes (T255). DeepLoc 2.1 runs in
+    # funsuite-deeploc2 (FUNSUITE_DEEPLOC2_ENV) with ESM-1b in torch's hub cache; no Snakemake rule runs either
+    # yet (T275 wires DeepLoc 2.1).
+    SetupStep("signalp6", licensed=True),
+    SetupStep("deeploc2", helpers=("deeploc2",), licensed=True),
+    # BGC Annotate's transcription-factor annotator (T276): the known regulators of the PI's pack, pinned UniProtKB entries
+    # downloaded from UniSave and made into a DIAMOND database with the DIAMOND of funsuite-mibig-blast
+    # (FUNSUITE_MIBIG_BLAST_ENV, its helper), in third_party/tf_known_regulators (FUNSUITE_TF_KNOWN_REGULATORS_DIR). The
+    # bgc_annotate rule runs in the root environment and reaches DIAMOND the same way.
+    SetupStep("tf_known_regulators", helpers=("mibig_blast",)),
+    # BGC Annotate's characterized-reference annotator (T270): MIBiG 4.0, MITE 1.32, Swiss-Prot Fungi 2026_03 and FunBGCs,
+    # each pinned by sha256, downloaded and made into one DIAMOND database per source (and a benchmark copy without the
+    # gold set's leakage proteins and their >= 95 % neighbours) with the DIAMOND of funsuite-mibig-blast
+    # (FUNSUITE_MIBIG_BLAST_ENV, its helper), in third_party/refhits (FUNSUITE_REFHITS_DIR).
+    SetupStep("refhits", helpers=("mibig_blast",)),
+    # BGC Annotate's catalytic-integrity annotator (T277): the Pfam models its cited residue rules are written on
+    # (resources/catalytic_rules.yaml), copied byte for byte from the installed InterProScan's Pfam release
+    # (data/pfam/<release>/pfam_a.hmm; nothing is downloaded) and checked against the pinned sha256 of each model, into
+    # third_party/catalytic_integrity (FUNSUITE_CATALYTIC_INTEGRITY_DIR). It needs the InterProScan install; pyhmmer is in
+    # the root environment, where the bgc_annotate rule runs.
+    SetupStep("catalytic_integrity", requires=("interproscan",)),
 )
 SETUP_STEP_BY_TOOL: dict[str, SetupStep] = {step.tool: step for step in SETUP_STEPS}
 
@@ -276,9 +339,11 @@ def package_env_hint(tool: str) -> str:
     return f"{ROOT_ENV_FILE} (conda env '{ROOT_ENV_NAME}')"
 
 
-#: Every name ``check_tool_health`` / ``preflight_check_tools`` accept. Pipeline steps
-#: (``structure``, ``classify``, ``bioactivity``, ``consolidate``) are composite entries
-#: that expand to the real tools the step calls.
+#: Every name ``check_tool_health`` / ``preflight_check_tools`` accept. The pipeline steps are entries
+#: named by their step id (``chemical_structure``, ``chemical_classification``,
+#: ``bioactivity_properties``) plus ``consolidate``: the first two expand to the real tools the step
+#: calls, ``bioactivity_properties`` is the step's own PIKAChU check (T251; the old command names
+#: ``structure``, ``classify``, ``bioactivity`` and ``predict`` are gone, decision 30).
 KNOWN_TOOLS: frozenset[str] = frozenset(
     {
         "antismash",
@@ -288,6 +353,7 @@ KNOWN_TOOLS: frozenset[str] = frozenset(
         "icsbgc",
         "cassis",
         "smips",
+        "interproscan",
         "starfish",
         "bigscape",
         "mibig_blast",
@@ -295,21 +361,24 @@ KNOWN_TOOLS: frozenset[str] = frozenset(
         "maspr",
         "paras",
         "raichu",
-        "structure",
-        "classify",
-        "bioactivity",
-        "predict",
+        "chemical_structure",
+        "chemical_classification",
+        "bioactivity_properties",
         "consolidate",
         "consolidation",
         "bgc_mac_map",
         "bgc_mac",
         "bgc_map",
-        "bgc_annotation",
         "npclassifier",
         "classyfire",
         "chamois",
         "admet_ai",
         "deeppk",
+        "signalp6",
+        "deeploc2",
+        "tf_known_regulators",
+        "catalytic_integrity",
+        "refhits",
     }
 )
 
@@ -321,7 +390,7 @@ REST_SETTINGS_TOOLS: tuple[str, ...] = ("classyfire", "deeppk")
 
 
 def required_tools_for_step(
-    step: int,
+    step: str,
     *,
     engine: str = "ensemble",
     skip_raichu: bool = False,
@@ -333,15 +402,28 @@ def required_tools_for_step(
     skip_admet_ai: bool = False,
     deeppk: bool = False,
     paras: bool = False,
+    annotators: Sequence[str] | None = None,
 ) -> list[str]:
     """Names of the tools a pipeline step will call with the given options.
 
-    Shared by the CLI (``funsuite structure|classify|bioactivity``), the web runner and the
-    composite ``structure`` / ``classify`` health checks used by the Snakemake pre-flight, so
-    every execution path gates on the same real tools. Each name must pass ``ensure_tool_ready``.
+    ``step`` is a step id of :mod:`~funsuite_bgc_np.pipeline_steps`: ``bgc_annotate``, ``chemical_structure``,
+    ``chemical_classification`` or ``bioactivity_properties``. Shared by the CLI (``funsuite
+    bgc-annotate|chemical-structure|chemical-classification|bioactivity-properties``), the web runner and the
+    composite ``chemical_structure`` / ``chemical_classification`` health checks used by the
+    Snakemake pre-flight, so every execution path gates on the same real tools. Each name must pass
+    ``ensure_tool_ready``.
+
+    ``bgc_annotate`` (T265) lists the tools of the annotators the run will use (``annotators``: the
+    ``tools.bgc_annotate`` list, ``--annotators``; ``None``: the default annotators), each once: ``[]``
+    while no annotator is built, so a run with none verifies nothing. A name that is not a built
+    annotator is a ``ValueError`` saying why.
     """
-    if step == 2:
-        # PARAS / PARASECT (T243) only when the run asks for it (`--paras`, `step2.paras.enabled: true`, the
+    if step == BGC_ANNOTATE:
+        from .bgc_annotate.annotator import annotator_tools
+
+        return annotator_tools(annotators)
+    if step == CHEMICAL_STRUCTURE:
+        # PARAS / PARASECT (T243) only when the run asks for it (`--paras`, `chemical_structure.paras.enabled: true`, the
         # launcher's box; opt-in): a fourth A-domain predictor, under any engine.
         extra = ["paras"] if paras else []
         if engine == "maspr":
@@ -357,28 +439,31 @@ def required_tools_for_step(
         if not skip_bgc_map:
             tools.append("bgc_mac_map")
         return tools
-    if step == 3:
+    if step == CHEMICAL_CLASSIFICATION:
         tools = [] if skip_bgc_mac else ["bgc_mac_map"]
         if not skip_npclassifier:
             tools.append("npclassifier")
         if not skip_classyfire:
             tools.append("classyfire")
-        # CHAMOIS (T51) only when the run asks for it (`--chamois`, `step3.chamois.enabled: true`,
+        # CHAMOIS (T51) only when the run asks for it (`--chamois`, `chemical_classification.chamois.enabled: true`,
         # the launcher's box; opt-in, T101): a run that does not use it has nothing to verify.
         if chamois:
             tools.append("chamois")
         return tools
-    if step == 4:
+    if step == BIOACTIVITY_PROPERTIES:
         # PIKAChU (molecular weight) always; ADMET-AI (T40) unless --skip-admet-ai; the Deep-PK
         # REST adapter (T91) only when the run asks for it (`--deeppk`, `deeppk.enabled: true`,
         # the launcher's box; opt-in, T95): a run that sends nothing has nothing to verify.
-        tools = ["bioactivity"]
+        tools = [BIOACTIVITY_PROPERTIES]
         if not skip_admet_ai:
             tools.append("admet_ai")
         if deeppk:
             tools.append("deeppk")
         return tools
-    raise ValueError(f"required_tools_for_step: step must be 2, 3 or 4, got {step!r}")
+    raise ValueError(
+        "required_tools_for_step: step must be one of "
+        f"{BGC_ANNOTATE!r}, {CHEMICAL_STRUCTURE!r}, {CHEMICAL_CLASSIFICATION!r} or {BIOACTIVITY_PROPERTIES!r}, got {step!r}"
+    )
 
 
 def required_tools_for_consolidation(
@@ -392,7 +477,7 @@ def required_tools_for_consolidation(
     Consolidation runs the MIBiG DIAMOND search and then BiG-SCAPE over the candidate BGCs, each
     unless its ``skip_*`` switch is set, and CoreFinder only when asked (``--run-corefinder``), in
     that order (``consolidation/etl.py``). A search that is skipped is not verified: it does not
-    run. Shared by ``funsuite consolidate``, ``funsuite mine``, the web runner and the Snakemake
+    run. Shared by ``funsuite consolidate``, ``funsuite bgc-mining``, the web runner and the Snakemake
     ``onstart`` gate, so every execution path verifies the same searches before the first tool
     runs; the BiG-SCAPE checks would otherwise fail after the MIBiG search (T73).
 
@@ -433,18 +518,18 @@ def _setting_is_false(value: Any) -> bool:
     return value is False
 
 
-def step3_options_from_config(config: Mapping[str, Any]) -> dict[str, bool]:
-    """Keyword arguments of ``required_tools_for_step(3, ...)`` that a Snakemake config asks for (T118).
+def chemical_classification_options_from_config(config: Mapping[str, Any]) -> dict[str, bool]:
+    """Keyword arguments of ``required_tools_for_step("chemical_classification", ...)`` that a Snakemake config asks for (T118).
 
-    The same settings the Step 3 strategy turns into ``funsuite classify`` flags
+    The same settings the Step 3 strategy turns into ``funsuite chemical-classification`` flags
     (``workflow/scripts/strategies/classification_strategies.py``): ``npclassifier.enabled: false``
     becomes ``--skip-npclassifier`` and ``classyfire.enabled: false`` ``--skip-classyfire`` (only a
-    literal ``false`` counts), and ``step3.chamois.enabled`` becomes ``--chamois`` (opt-in, T101:
+    literal ``false`` counts), and ``chemical_classification.chamois.enabled`` becomes ``--chamois`` (opt-in, T101:
     ``true``, ``"true"``, ``"yes"``, ``"on"`` or ``"1"``, as ``chamois_enabled`` of the adapter reads
     it). The ``onstart`` gate therefore verifies the services the rule will use and no other one.
     ``tests/test_workflow_patterns.py`` fails when the two read different flags.
     """
-    chamois_setting = ((config.get("step3") or {}).get("chamois") or {}).get("enabled", False)
+    chamois_setting = ((config.get("chemical_classification") or {}).get("chamois") or {}).get("enabled", False)
     return {
         "skip_npclassifier": (config.get("npclassifier") or {}).get("enabled", True) is False,
         "skip_classyfire": (config.get("classyfire") or {}).get("enabled", True) is False,
@@ -452,27 +537,27 @@ def step3_options_from_config(config: Mapping[str, Any]) -> dict[str, bool]:
     }
 
 
-def step2_paras_from_config(config: Mapping[str, Any]) -> tuple[bool, str]:
+def chemical_structure_paras_from_config(config: Mapping[str, Any]) -> tuple[bool, str]:
     """``(asked, model)``: whether a Snakemake config asks Step 2 for PARAS and which model (T243).
 
-    The ``step2.paras`` section the Step 2 strategy turns into ``funsuite structure --paras --paras-model <model>``:
+    The ``chemical_structure.paras`` section the Step 2 strategy turns into ``funsuite chemical-structure --paras --paras-model <model>``:
     ``enabled`` of ``true``, ``"true"``, ``"yes"``, ``"on"`` or ``"1"`` asks for it (opt-in, like ``deeppk.enabled``:
     ``snakemake --config`` gives the rule a string), anything else does not; ``model`` defaults to the standard PARAS model.
     The ``onstart`` gate verifies PARAS exactly when the rule will ask for it; ``tests/test_workflow_patterns.py`` keeps the
     strategy and this equal.
     """
-    section = (config.get("step2") or {}).get("paras") or {}
+    section = (config.get("chemical_structure") or {}).get("paras") or {}
     if not isinstance(section, Mapping):
-        raise ValueError(f"step2.paras must be a mapping (enabled, model), got {type(section).__name__}")
+        raise ValueError(f"chemical_structure.paras must be a mapping (enabled, model), got {type(section).__name__}")
     return _setting_is_true(section.get("enabled")), str(section.get("model") or PARAS_DEFAULT_MODEL)
 
 
-def step4_options_from_config(config: Mapping[str, Any]) -> dict[str, bool]:
-    """Keyword arguments of ``required_tools_for_step(4, ...)`` that a Snakemake config asks for (T152).
+def bioactivity_properties_options_from_config(config: Mapping[str, Any]) -> dict[str, bool]:
+    """Keyword arguments of ``required_tools_for_step("bioactivity_properties", ...)`` that a Snakemake config asks for (T152).
 
-    The same two switches the Step 4 rule's adapters turn into ``funsuite bioactivity`` flags
+    The same two switches the Step 4 rule's adapters turn into ``funsuite bioactivity-properties`` flags
     (``workflow/scripts/adapters/admet_ai.py`` and ``deeppk.py``, run by the strategy in
-    ``bioactivity_strategies.py``), with their spellings: ``step4.admet_ai.enabled`` of ``false``,
+    ``bioactivity_strategies.py``), with their spellings: ``bioactivity_properties.admet_ai.enabled`` of ``false``,
     ``"false"``, ``"no"``, ``"off"`` or ``"0"`` becomes ``--skip-admet-ai`` (``_is_false``), and
     ``deeppk.enabled`` of ``true``, ``"true"``, ``"yes"``, ``"on"`` or ``"1"`` becomes ``--deeppk``
     (opt-in, T95: ``deeppk_enabled``). That matters because ``snakemake --config 'deeppk={enabled:
@@ -480,7 +565,7 @@ def step4_options_from_config(config: Mapping[str, Any]) -> dict[str, bool]:
     must verify Deep-PK then, as it does for a boolean ``true``. ``tests/test_workflow_patterns.py``
     fails when this and the adapters read a value differently.
     """
-    admet_ai_setting = ((config.get("step4") or {}).get("admet_ai") or {}).get("enabled")
+    admet_ai_setting = ((config.get("bioactivity_properties") or {}).get("admet_ai") or {}).get("enabled")
     return {
         "skip_admet_ai": _setting_is_false(admet_ai_setting),
         "deeppk": _setting_is_true((config.get("deeppk") or {}).get("enabled")),
@@ -491,7 +576,7 @@ def rest_settings_from_config(config: Mapping[str, Any]) -> dict[str, dict[str, 
     """The settings of the REST services as the workflow rules read them (T119).
 
     ``classyfire:`` and ``deeppk:`` of the workflow config: the sections
-    ``step_03_chemical_classification.smk`` and ``step_04_bioactivity_and_properties.smk`` hand to
+    ``chemical_classification.smk`` and ``bioactivity_properties.smk`` hand to
     the strategies, which turn them into ``--classyfire-*`` and ``--deeppk-*`` flags, so the
     ``onstart`` gate verifies the endpoint, parameters and cache directory the job will use instead
     of the package defaults. Only the tools the gate lists are verified; this reads both, as the
@@ -623,19 +708,27 @@ def _check_cassis_stack(status: dict[str, Any]) -> None:
                 + perl_env_hint(CASSIS_ENV_VAR, CASSIS_ENV_NAME)
             )
 
-    # MEME/FIMO motif discovery is the CASSIS algorithm: required, not optional.
-    for binary, found in find_meme_binaries().items():
+    # MEME/FIMO motif discovery is the CASSIS algorithm: required, not optional. One MEME
+    # Suite, 4.11.2, serves every CASSIS run (T257): its versions are verified and recorded.
+    binaries = find_meme_binaries()
+    for binary, found in binaries.items():
         status["binaries"][binary] = found is not None
         if found is None:
             status["ready"] = False
             status["errors"].append(
                 f"Required binary '{binary}' (MEME Suite {MEME_SUPPORTED_VERSION}) not found "
-                "on PATH or in FUNSUITE_MEME_DIR: 'funsuite setup' creates workflow/envs/meme.yaml "
-                "(conda env 'funsuite-meme', linux-64 only) and stores FUNSUITE_MEME_DIR; on "
-                "other hosts point FUNSUITE_MEME_DIR at the bin/ of a MEME 4.12.0 build. "
-                "cassis.pl needs MEME < 5 (FIMO must write fimo.txt)."
-                + unset_variable_note("FUNSUITE_MEME_DIR")
+                f"on PATH or in {MEME_DIR_VAR}: 'funsuite setup' creates {MEME_ENV_FILE} "
+                f"(conda env '{MEME_ENV_NAME}'; osx-64 under Rosetta 2 on Apple silicon) and stores "
+                f"{MEME_DIR_VAR}; or point {MEME_DIR_VAR} at the bin/ of a MEME Suite "
+                f"{MEME_SUPPORTED_VERSION}."
+                + unset_variable_note(MEME_DIR_VAR)
             )
+    versions = meme_suite_versions(binaries)
+    status["versions"] = {binary: version for binary, version in versions.items() if version}
+    version_problems = meme_suite_version_problems(binaries, versions)
+    if version_problems:
+        status["ready"] = False
+        status["errors"].extend(version_problems)
 
 
 def _rest_health(
@@ -665,7 +758,11 @@ def _rest_health(
 
 
 def check_tool_health(
-    tool_name: str, *, host_only: bool = False, settings: Mapping[str, Any] | None = None
+    tool_name: str,
+    *,
+    host_only: bool = False,
+    settings: Mapping[str, Any] | None = None,
+    annotation_profile: str | None = None,
 ) -> dict[str, Any]:
     """Inspect dependencies, binaries, and asset files for a given tool.
 
@@ -678,6 +775,12 @@ def check_tool_health(
     config section the run will use, so the endpoint, the parameters and the cache directory that
     are verified are the run's own. Without it their defaults are checked, which is what
     ``funsuite setup`` and the web launcher (no such options yet) run with.
+
+    ``annotation_profile`` (T258) applies to antiSMASH only: the profile the run will use
+    (``--annotation-profile``, ``antismash.annotation_profile``; ``None``: ``TOOL_DEFAULTS``,
+    ``full``, which ``funsuite setup``, ``--check-only`` and a web job run). A profile that runs
+    antiSMASH's CASSIS (``full``) needs the MEME Suite 4.11.2 too, which is then verified
+    (:func:`mining.antismash_meme_problems`) and its versions recorded.
     """
     name = tool_name.lower().strip()
     status = _new_status(name)
@@ -690,6 +793,11 @@ def check_tool_health(
         raise ValueError(
             f"check_tool_health: '{tool_name}' reads no settings, so settings does not apply "
             f"(REST services: {', '.join(REST_SETTINGS_TOOLS)})"
+        )
+    if annotation_profile is not None and name != "antismash":
+        raise ValueError(
+            f"check_tool_health: '{tool_name}' has no annotation profile, so annotation_profile does not "
+            "apply (antismash only)"
         )
 
     if name == "antismash":
@@ -720,6 +828,24 @@ def check_tool_health(
                 "them, or point FUNSUITE_ANTISMASH_DIR at an existing antiSMASH database root."
                 + asset_root_hint("antismash")
             )
+
+        # The default profile (`full`, T258) runs antiSMASH's CASSIS with the one MEME Suite 4.11.2
+        # (T257), given to antiSMASH through --executable-paths: verified, and its versions recorded.
+        try:
+            runs_cassis = antismash_runs_cassis(antismash_profile(annotation_profile))
+        except ValueError as exc:
+            status["ready"] = False
+            status["errors"].append(str(exc))
+            runs_cassis = False
+        if runs_cassis:
+            meme = antismash_meme_binaries()
+            status["binaries"].update({binary: path is not None for binary, path in meme.items()})
+            versions = meme_suite_versions(meme)
+            status["versions"] = {binary: version for binary, version in versions.items() if version}
+            meme_problems = antismash_meme_problems(meme, versions)
+            if meme_problems:
+                status["ready"] = False
+                status["errors"].extend(meme_problems)
 
     elif name == "corefinder":
         # The driver's runtime, probed in the interpreter of FUNSUITE_COREFINDER_ENV (the
@@ -864,10 +990,10 @@ def check_tool_health(
         # The wrapper (T35) runs InterProScan on the proteome and the upstream smips.pl on its
         # TSV: ready only with biopython, the smips.pl clone, a perl that loads the modules
         # smips.pl imports and compiles it (perl < 5.24, workflow/envs/smips.yaml), and
-        # InterProScan 6 (T80): the install of FUNSUITE_INTERPROSCAN_DIR or funsuite setup at
-        # release 6.0.2.2, every data directory and image a run would otherwise download, and
-        # Nextflow >= 25.10.4 on a Java its launcher accepts. A TSV computed elsewhere
-        # (--interproscan-tsv) is verified by prepare_smips instead.
+        # InterProScan 6 (T80, T255): the install of FUNSUITE_INTERPROSCAN_DIR or funsuite setup at
+        # release 6.0.3.0, every data directory and image a run of SMIPS's five members would
+        # otherwise download, and Nextflow >= 25.10.4 on a Java its launcher accepts. A TSV computed
+        # elsewhere (--interproscan-tsv) is verified by prepare_smips instead.
         _check_packages(status, {"Bio": "biopython"})
 
         retired = retired_cassis_dir_problem()
@@ -921,11 +1047,12 @@ def check_tool_health(
                         + perl_env_hint(SMIPS_ENV_VAR, SMIPS_ENV_NAME)
                     )
 
-        interproscan = check_interproscan()
+        interproscan = check_interproscan(applications=SMIPS_APPLICATIONS)
         status["binaries"]["nextflow"] = not interproscan["nextflow"]
         status["assets"]["interproscan_pipeline"] = not interproscan["interproscan_pipeline"]
         for key in ("interproscan_data", "interproscan_containers"):
-            # evaluated only when an install was found; a reported problem always counts
+            # evaluated only when an install was found; a reported problem always counts (SMIPS runs
+            # no licensed member, so the licensed configuration is the `interproscan` tool's check)
             if not interproscan["interproscan_pipeline"] or interproscan[key]:
                 status["assets"][key] = not interproscan[key]
         for problems in interproscan.values():
@@ -1044,11 +1171,48 @@ def check_tool_health(
         # versions (paras, scikit-learn), probed in its interpreter; nothing runs.
         return check_paras_health()
 
+    elif name == "interproscan":
+        # InterProScan 6.0.3.0 (T255): the release, every free member's data and images at their pinned
+        # digests, licensed.conf matching the licensed copies installed, and Nextflow. A licensed member
+        # that is not installed is a note, never a failure (decision 39).
+        return check_interproscan_health()
+    elif name == "signalp6":
+        # SignalP 6.0 fast from the user's licensed copy (T293): the installed copy's manifest, layout and
+        # file sizes. Not installed: "not installed (licensed, optional)" (`optional` in the record).
+        return check_signalp6_health()
+
+    elif name == "deeploc2":
+        # DeepLoc 2.1 from the user's licensed copy (T293): the copy, funsuite-deeploc2's packages and
+        # pinned versions (probed in its interpreter) and the ESM-1b files in torch's hub cache (sizes).
+        return check_deeploc2_health()
+
+    elif name == "catalytic_integrity":
+        # The catalytic-integrity annotator (T277): the rules parse, pyhmmer imports and the installed Pfam models are
+        # exactly the pinned ones (version, checksum, sha256); nothing runs.
+        from .catalytic_rules import check_catalytic_integrity_health
+
+        return check_catalytic_integrity_health()
+
+    elif name == "refhits":
+        # The characterized references of BGC Annotate's reference_homology annotator (T270): DIAMOND (funsuite-mibig-blast)
+        # and the four databases and their benchmark copies built from the pinned sources (the manifest's pins, every file
+        # at its recorded size); nothing runs.
+        from .refhits_db import check_refhits_health
+
+        return check_refhits_health()
+
+    elif name == "tf_known_regulators":
+        # The known regulators of the transcription-factor annotator (T276): DIAMOND (funsuite-mibig-blast) and the database
+        # built from the package's pinned list (its manifest, the pinned sequence keys); nothing runs.
+        from .tf_known_regulators import check_tf_known_regulators_health
+
+        return check_tf_known_regulators_health()
+
     elif name == "stachelhaus_nn":
         # The FunSuite Stachelhaus-NN matcher: its only asset is the A-domain reference table
         # `funsuite setup` downloads from MASPR (T72; no packages, no weights). It must carry
         # the pinned sha256 and 21 fields per row.
-        from .step2_structure_predictor import stachelhaus_reference_problem
+        from .chemical_structure import stachelhaus_reference_problem
 
         problem = stachelhaus_reference_problem()
         status["assets"]["reference_tsv"] = problem is None
@@ -1066,12 +1230,12 @@ def check_tool_health(
             },
         )
 
-    elif name == "structure":
-        # Step 2 (ensemble engine): Stachelhaus-NN matcher + RAIChU + BGC-MAP. The Snakemake
-        # gate substitutes `required_tools_for_step(2, engine=...)` for another engine.
-        return _composite_health(name, required_tools_for_step(2))
+    elif name == CHEMICAL_STRUCTURE:
+        # Chemical Structure (ensemble engine): Stachelhaus-NN matcher + RAIChU + BGC-MAP. The Snakemake
+        # gate substitutes `required_tools_for_step("chemical_structure", engine=...)` for another engine.
+        return _composite_health(name, required_tools_for_step(CHEMICAL_STRUCTURE))
 
-    elif name == "classify":
+    elif name == CHEMICAL_CLASSIFICATION:
         # Step 3 (bgc_mac method): BGC-MAC checkpoints and ESM-2 650M weights (packages probed in
         # FUNSUITE_BGC_MAC_MAP_ENV's interpreter), the NP-Classifier clone, models and helper
         # environment (FUNSUITE_NPCLASSIFIER_ENV's interpreter, T191) and the ClassyFire REST
@@ -1079,12 +1243,12 @@ def check_tool_health(
         # environment; no local assets). CHAMOIS (FUNSUITE_CHAMOIS_ENV) is opt-in
         # (T101) and so not part of this gate; a run that asks for it verifies `chamois` too, and
         # `funsuite setup` installs and checks it as its own step.
-        return _composite_health(name, required_tools_for_step(3))
+        return _composite_health(name, required_tools_for_step(CHEMICAL_CLASSIFICATION))
 
-    elif name in ("bioactivity", "predict"):
+    elif name == BIOACTIVITY_PROPERTIES:
         # Step 4's PIKAChU molecular weight and its RDKit check for a SMILES with a wildcard atom
         # (T113: such a fragment is withheld from every scorer); ADMET-AI is the separate
-        # "admet_ai" gate that ``required_tools_for_step(4)`` adds unless --skip-admet-ai.
+        # "admet_ai" gate that ``required_tools_for_step("bioactivity_properties")`` adds unless --skip-admet-ai.
         _check_packages(status, {"pikachu": "pikachu-chem", "rdkit": "rdkit"})
 
     elif name == "admet_ai":
@@ -1134,12 +1298,12 @@ def check_tool_health(
     elif name in ("consolidate", "consolidation"):
         _check_packages(status, {"Bio": "biopython", "pydantic": "pydantic"})
 
-    elif name in ("bgc_mac_map", "bgc_mac", "bgc_map", "bgc_annotation"):
+    elif name in ("bgc_mac_map", "bgc_mac", "bgc_map"):
         # The clone and the published weights here; the packages in the interpreter of
         # FUNSUITE_BGC_MAC_MAP_ENV (the funsuite-bgc-mac-map env; unset, this one), T85.
-        from .bgc_mac_map import check_bgc_annotation_assets
+        from .bgc_mac_map import check_bgc_mac_map_assets
 
-        return check_bgc_annotation_assets()
+        return check_bgc_mac_map_assets()
 
     elif name == "npclassifier":
         # Upstream NP-Classifier (T191): pinned clone, the three Zenodo models (size and sha256),
@@ -1197,9 +1361,17 @@ def _run_setup_instruction() -> str:
     return "Please run 'funsuite setup' during installation before starting the pipeline."
 
 
-def _health_for(tool_name: str, settings: Mapping[str, Any] | None) -> dict[str, Any]:
-    """``check_tool_health`` of ``tool_name``, given ``settings`` only when there are some (T119)."""
-    return check_tool_health(tool_name) if settings is None else check_tool_health(tool_name, settings=settings)
+def _health_for(
+    tool_name: str, settings: Mapping[str, Any] | None, annotation_profile: str | None = None
+) -> dict[str, Any]:
+    """``check_tool_health`` of ``tool_name``, given ``settings`` (T119) and antiSMASH's
+    ``annotation_profile`` (T258) only when there are some."""
+    options: dict[str, Any] = {}
+    if settings is not None:
+        options["settings"] = settings
+    if annotation_profile is not None:
+        options["annotation_profile"] = annotation_profile
+    return check_tool_health(tool_name, **options)
 
 
 def ensure_tool_ready(
@@ -1207,6 +1379,7 @@ def ensure_tool_ready(
     reporter: PipelineReporter | None = None,
     auto_download: bool = False,
     settings: Mapping[str, Any] | None = None,
+    annotation_profile: str | None = None,
 ) -> None:
     """Pre-flight check: guarantee that a tool's dependencies and assets are 100% set.
 
@@ -1216,8 +1389,11 @@ def ensure_tool_ready(
 
     ``settings`` (T119, the REST services only) are the workflow config section the run will use;
     the failure then also says that a value of that section may be the cause.
+
+    ``annotation_profile`` (T258, antiSMASH only) is the profile the run will use: the MEME Suite of
+    antiSMASH's CASSIS is verified only for one that runs it (``None``: the default, ``full``).
     """
-    health = _health_for(tool_name, settings)
+    health = _health_for(tool_name, settings, annotation_profile)
     if not health["ready"]:
         errors_str = "\n  - ".join(health["errors"])
         if auto_download:
@@ -1229,7 +1405,7 @@ def ensure_tool_ready(
             )
             for tool in order:
                 bootstrap_tool(tool, reporter=reporter)
-            health_after = _health_for(tool_name, settings)
+            health_after = _health_for(tool_name, settings, annotation_profile)
             if not health_after["ready"]:
                 err_after = "\n  - ".join(health_after["errors"])
                 raise RuntimeError(f"Tool '{tool_name}' setup failed:\n  - {err_after}")
@@ -1250,8 +1426,8 @@ def ensure_tool_ready(
         )
 
 
-def step2_python() -> Path:
-    """Interpreter that runs Step 2 (``funsuite structure``) for the web runner (T87).
+def chemical_structure_python() -> Path:
+    """Interpreter that runs Step 2 (``funsuite chemical-structure``) for the web runner (T87).
 
     Step 2 imports RAIChU in-process, and RAIChU exists only in conda env ``funsuite-raichu``
     (BGC-MAP runs from there in ``funsuite-bgc-mac-map``, T85): the interpreter of the environment ``FUNSUITE_RAICHU_ENV`` names when it
@@ -1308,12 +1484,19 @@ def ensure_tools_ready_with(python: Path, tools: Sequence[str], hint: str | None
 
 
 def bootstrap_tool(
-    tool_name: str, reporter: PipelineReporter | None = None, force: bool = False
+    tool_name: str,
+    reporter: PipelineReporter | None = None,
+    force: bool = False,
+    package: str | Path | None = None,
 ) -> bool:
     """Bootstrap assets and databases for a tool during installation.
 
     ``force`` is read by :data:`FORCEABLE_TOOLS` only: ``antismash`` skips its downloader when
     antiSMASH's own check calls the databases complete, unless it is forced (T137).
+
+    ``package`` is read by the licensed tools only (:data:`~funsuite_bgc_np.licensed_tools.LICENSED_TOOLS`,
+    T293): the directory of the user's own copy (``--licensed-package``; else ``FUNSUITE_<TOOL>_PACKAGE``),
+    copied into the tool's asset root. Without one the copy already installed is verified.
     """
     name = tool_name.lower().strip()
     if reporter:
@@ -1340,9 +1523,13 @@ def bootstrap_tool(
         bootstrap_cassis(reporter=reporter, clones=("cassis",))
         return True
     elif name == "smips":
-        # The smips.pl clone, then InterProScan 6 with its data and images (T80; needs a
-        # container engine, otherwise nothing is downloaded).
+        # The smips.pl clone; InterProScan 6 is the `interproscan` step, which SETUP_STEPS makes a
+        # requirement (T255).
         bootstrap_cassis(reporter=reporter, clones=("smips",))
+        return True
+    elif name == "interproscan":
+        # InterProScan 6.0.3.0 with every free member's data and images and the licensed members installed
+        # (T80, T255; needs a container engine, otherwise nothing is downloaded).
         bootstrap_interproscan(reporter=reporter)
         return True
     elif name == "starfish":
@@ -1360,10 +1547,10 @@ def bootstrap_tool(
             reporter,
         )
         return True
-    elif name in ("bgc_mac_map", "bgc_mac", "bgc_map", "bgc_annotation"):
-        from .bgc_mac_map import bootstrap_bgc_annotation
+    elif name in ("bgc_mac_map", "bgc_mac", "bgc_map"):
+        from .bgc_mac_map import bootstrap_bgc_mac_map
 
-        bootstrap_bgc_annotation(reporter=reporter)
+        bootstrap_bgc_mac_map(reporter=reporter)
         return True
     elif name == "maspr":
         bootstrap_maspr(reporter=reporter)
@@ -1374,19 +1561,44 @@ def bootstrap_tool(
     elif name == "paras":
         bootstrap_paras(reporter=reporter)
         return True
+    elif name == "signalp6":
+        install_or_verify(name, source_from(name, package), say=lambda message: _say(message, reporter))
+        return True
+    elif name == "deeploc2":
+        bootstrap_deeploc2(source_from(name, package), reporter=reporter)
+        return True
     elif name == "stachelhaus_nn":
         bootstrap_stachelhaus_nn(reporter=reporter)
+        return True
+    elif name == "tf_known_regulators":
+        from .tf_known_regulators import bootstrap_tf_known_regulators
+
+        bootstrap_tf_known_regulators(reporter=reporter)
+        return True
+    elif name == "refhits":
+        from .refhits_db import bootstrap_refhits
+
+        bootstrap_refhits(reporter=reporter)
+        return True
+    elif name == "catalytic_integrity":
+        from .catalytic_rules import bootstrap_catalytic_integrity
+
+        bootstrap_catalytic_integrity(reporter=reporter)
         return True
     elif name == "raichu":
         bootstrap_raichu(reporter=reporter)
         return True
-    elif name in ("structure", "classify"):
-        # Step 3's setup covers CHAMOIS although a run only verifies it when asked (opt-in, T101).
-        components = required_tools_for_step(2) if name == "structure" else required_tools_for_step(3, chamois=True)
+    elif name in (CHEMICAL_STRUCTURE, CHEMICAL_CLASSIFICATION):
+        # Chemical Classification's setup covers CHAMOIS although a run only verifies it when asked (opt-in, T101).
+        components = (
+            required_tools_for_step(CHEMICAL_STRUCTURE)
+            if name == CHEMICAL_STRUCTURE
+            else required_tools_for_step(CHEMICAL_CLASSIFICATION, chamois=True)
+        )
         for component in components:
             bootstrap_tool(component, reporter=reporter)
         return True
-    elif name in ("bioactivity", "predict", "consolidate", "consolidation", "deeppk"):
+    elif name in (BIOACTIVITY_PROPERTIES, "consolidate", "consolidation", "deeppk"):
         # Pure-Python pipeline steps and the Deep-PK REST adapter: nothing to download; packages
         # come from environment.yml (the client uses the stdlib; its cache keys use rdkit).
         _report_no_assets(name, reporter=reporter)
@@ -1475,14 +1687,14 @@ def bootstrap_stachelhaus_nn(reporter: PipelineReporter | None = None) -> Path:
     """Download the Stachelhaus-NN A-domain reference table (T72, decision 8).
 
     The table is MASPR's ``adomain_context_training_data.tsv`` at the pinned commit
-    (``step2_structure_predictor.STACHELHAUS_REFERENCE_URL``, 2293 records). The MASPR
+    (``chemical_structure.STACHELHAUS_REFERENCE_URL``, 2293 records). The MASPR
     repository declares no licence, so FunSuite downloads it for the user instead of shipping
     it. It goes to ``third_party/stachelhaus_nn/`` (``FUNSUITE_STACHELHAUS_NN_DIR``). A table
     already there with the pinned sha256 is kept; otherwise it is fetched through a ``.part``
     file, and a download with any other sha256 is deleted and fails the installation.
     Nothing of the ``maspr`` step (clone, model, helper environment) is needed.
     """
-    from .step2_structure_predictor import (
+    from .chemical_structure import (
         STACHELHAUS_REFERENCE_SHA256,
         file_sha256,
         load_stachelhaus_reference,
@@ -1508,7 +1720,7 @@ def bootstrap_stachelhaus_nn(reporter: PipelineReporter | None = None) -> Path:
 
 def _download_stachelhaus_reference(target: Path, reporter: PipelineReporter | None) -> None:
     """Fetch the pinned table into ``target`` through a ``.part`` file; refuse any other sha256."""
-    from .step2_structure_predictor import (
+    from .chemical_structure import (
         STACHELHAUS_REFERENCE_SHA256,
         STACHELHAUS_REFERENCE_URL,
         file_sha256,
@@ -1536,7 +1748,7 @@ def _download_stachelhaus_reference(target: Path, reporter: PipelineReporter | N
         raise RuntimeError(
             f"{STACHELHAUS_REFERENCE_URL} has sha256 {actual}, not the pinned "
             f"{STACHELHAUS_REFERENCE_SHA256}; the download was deleted and nothing was installed. "
-            "Review the pin in src/funsuite_bgc_np/step2_structure_predictor.py."
+            "Review the pin in src/funsuite_bgc_np/chemical_structure.py."
         )
     os.replace(part, target)
 
@@ -1575,18 +1787,20 @@ READY = "ready"
 NOT_READY = "not ready"
 FAILED = "installation failed"
 BLOCKED = "blocked"
+#: A licensed tool the user has not installed (decision 39): reported, never a failure.
+OPTIONAL = NOT_INSTALLED
 
 
 def _expand_setup_name(name: str) -> list[str]:
     """``--tools`` names besides SETUP_STEPS: the BGC-MAC/BGC-MAP aliases and pipeline steps."""
-    if name in ("bgc_mac", "bgc_map", "bgc_annotation"):
+    if name in ("bgc_mac", "bgc_map"):
         return ["bgc_mac_map"]
-    if name == "structure":
-        return required_tools_for_step(2)
-    if name == "classify":
-        # CHAMOIS is opt-in when running (T101), but Step 3's setup still installs and checks it.
-        return required_tools_for_step(3, chamois=True)
-    if name in ("bioactivity", "predict"):
+    if name == CHEMICAL_STRUCTURE:
+        return required_tools_for_step(CHEMICAL_STRUCTURE)
+    if name == CHEMICAL_CLASSIFICATION:
+        # CHAMOIS is opt-in when running (T101), but Chemical Classification's setup still installs and checks it.
+        return required_tools_for_step(CHEMICAL_CLASSIFICATION, chamois=True)
+    if name == BIOACTIVITY_PROPERTIES:
         # Deep-PK is opt-in when running (T95), but Step 4's setup still verifies it (offline).
         return ["admet_ai", "deeppk"]
     return [name]
@@ -1688,7 +1902,10 @@ class SetupReport:
 
     @property
     def ok(self) -> bool:
-        return all(o.ready for o in self.outcomes.values()) and not self.rule_env_problems
+        """Every tool ready, a licensed tool the user has not installed aside (decision 39)."""
+        return (
+            all(o.ready or o.state == OPTIONAL for o in self.outcomes.values()) and not self.rule_env_problems
+        )
 
 
 def verify_tool(step: SetupStep, env_problems: Mapping[str, str] | None = None) -> dict[str, Any]:
@@ -1710,17 +1927,44 @@ def verify_tool(step: SetupStep, env_problems: Mapping[str, str] | None = None) 
         return status
     if step.env is not None and not running_in(TOOL_ENVS[step.env]):
         return check_tool_health_in_env(step.tool, TOOL_ENVS[step.env])
-    return check_tool_health(step.tool)
+    health = check_tool_health(step.tool)
+    if step.licensed and health.get("ready"):
+        # Setup and --check-only compare every sha256 the run-time pre-flight only sizes (T293).
+        deep = deep_licensed_problems(step.tool)
+        if deep:
+            health = {**health, "ready": False, "errors": [*health.get("errors", []), *deep]}
+    return health
+
+
+def deep_licensed_problems(tool: str) -> list[str]:
+    """The sha256 checks of a licensed tool's installed files (every file of the manifest; DeepLoc 2.1's
+    ESM-1b weights too): what ``funsuite setup`` and ``--check-only`` add to the sizes a run checks."""
+    problems = installed_problems(tool, deep=True)
+    if tool == "deeploc2":
+        problems += esm1b_problems(deep=True)
+    return problems
 
 
 def _print_health(step: SetupStep, health: Mapping[str, Any]) -> None:
     where = f" (checked in conda env '{health['environment']}')" if health.get("environment") else ""
     if health.get("ready"):
-        print(f"  ✓ {step.tool}: ready{where}")
+        version = f" {health['version']}" if step.licensed and health.get("version") else ""
+        # The versions a check verified of the programs a tool calls (MEME / FIMO of cassis.pl, T257).
+        programs = health.get("versions") or {}
+        verified = f" ({', '.join(f'{name} {value}' for name, value in programs.items())})" if programs else ""
+        print(f"  ✓ {step.tool}{version}: ready{verified}{where}")
+        for note in health.get("notes", []):
+            # what is optional and absent (a licensed InterProScan member, T255): never a failure
+            print(f"    - {note}")
+        return
+    if health.get("optional"):
+        print(f"  - {step.tool}: {not_installed_note(step.tool)}")
         return
     print(f"  ✗ {step.tool}: NOT ready{where}")
     for err in health.get("errors", []):
         print(f"    - {err}")
+    for note in health.get("notes", []):
+        print(f"    - {note}")
     if step.env is not None:
         spec = TOOL_ENVS[step.env]
         print(
@@ -1797,7 +2041,7 @@ def _setup_tool_envs(plan: Sequence[SetupStep], reporter: PipelineReporter | Non
         print(f"\n[Environment: {spec.name}] {spec.file}")
         preset = os.environ.get(spec.variable) if spec.variable else None
         if spec.variable and preset and not _names_managed_env(spec, preset):
-            # Set by the user to an installation of their own, e.g. a MEME 4.12.0 built from
+            # Set by the user to an installation of their own, e.g. a MEME 4.11.2 built from
             # source. One stored by an earlier `funsuite setup` names the managed env, which is
             # checked (and rebuilt if needed) below like any other.
             variables[spec.variable] = preset
@@ -1829,10 +2073,12 @@ def _install_assets(
     report: SetupReport,
     reporter: PipelineReporter | None,
     forced: frozenset[str] = frozenset(),
+    packages: Mapping[str, Path] | None = None,
 ) -> None:
     """Phase 2: every tool's assets in plan order. A failure is recorded and blocks the tools
     that require the failed one; the others go on. A tool of ``forced`` (the ``FORCEABLE_TOOLS``
-    that ``--tools`` names) is installed even when its assets are complete."""
+    that ``--tools`` names) is installed even when its assets are complete; a licensed tool of
+    ``packages`` is installed from the user's copy that names (T293)."""
     for step in plan:
         outcome = report.outcomes[step.tool]
         print(f"\n[Install: {step.tool}]")
@@ -1847,6 +2093,8 @@ def _install_assets(
         try:
             if step.tool in forced:
                 bootstrap_tool(step.tool, reporter=reporter, force=True)
+            elif packages and step.tool in packages:
+                bootstrap_tool(step.tool, reporter=reporter, package=packages[step.tool])
             else:
                 bootstrap_tool(step.tool, reporter=reporter)
         except Exception as exc:  # noqa: BLE001  (reported per tool; setup fails at the end)
@@ -1892,9 +2140,12 @@ def _verify_plan(plan: Sequence[SetupStep], report: SetupReport) -> None:
         if outcome.state in (FAILED, BLOCKED):
             print(f"  ✗ {step.tool}: {outcome.errors[0]}")
             continue
+        if outcome.state == OPTIONAL:
+            print(f"  - {step.tool}: {outcome.errors[0]}")
+            continue
         health = verify_tool(step, report.env_problems)
         outcome.environment = health.get("environment")
-        outcome.state = READY if health.get("ready") else NOT_READY
+        outcome.state = READY if health.get("ready") else OPTIONAL if health.get("optional") else NOT_READY
         outcome.errors = list(health.get("errors", []))
         _print_health(step, health)
 
@@ -1939,18 +2190,25 @@ def _print_reactivation(unset: Sequence[str]) -> None:
 def _print_summary(report: SetupReport, check_only: bool) -> None:
     print("\n" + "=" * 70)
     ready = [tool for tool, outcome in report.outcomes.items() if outcome.ready]
-    print(f"Ready ({len(ready)}/{len(report.outcomes)}): {', '.join(ready) or 'none'}")
+    optional = [tool for tool, outcome in report.outcomes.items() if outcome.state == OPTIONAL]
+    print(f"Ready ({len(ready)}/{len(report.outcomes) - len(optional)}): {', '.join(ready) or 'none'}")
+    if optional:
+        print(
+            f"{NOT_INSTALLED.capitalize()}: {', '.join(optional)}. Nothing needs them unless you ask for "
+            "them; to install your own copy: 'funsuite setup --tools <tool> --licensed-package <tool>=<dir>'."
+        )
     for tool, outcome in report.outcomes.items():
-        if not outcome.ready:
+        if not outcome.ready and outcome.state != OPTIONAL:
             reason = outcome.errors[0] if outcome.errors else "no detail"
             print(f"  ✗ {tool} ({outcome.state}): {_first_line(reason)}")
     for env_file, problem in report.rule_env_problems.items():
         print(f"  ✗ Snakemake env workflow/envs/{env_file} not built: {_first_line(problem)}")
     if report.ok:
+        aside = " (the licensed tools above are not installed: optional)" if optional else ""
         print(
-            "Pre-flight audit passed: every tool is ready."
+            f"Pre-flight audit passed: every tool is ready{aside}."
             if check_only
-            else "All tools are installed and verified; the pipeline runs offline from here."
+            else f"All tools are installed and verified{aside}; the pipeline runs offline from here."
         )
     elif check_only:
         print("Pre-flight audit failed: run 'funsuite setup' to install what is missing.")
@@ -1962,11 +2220,39 @@ def _print_summary(report: SetupReport, check_only: bool) -> None:
     print("=" * 70)
 
 
+def licensed_sources(
+    plan: Sequence[SetupStep], packages: Mapping[str, str | Path] | None = None
+) -> dict[str, Path]:
+    """The user's copy of each planned licensed tool: ``packages`` (``--licensed-package``), else
+    ``FUNSUITE_<TOOL>_PACKAGE``. Raises ``ValueError`` for a name that is not a licensed tool or that
+    the plan does not select (``--tools`` left it out)."""
+    given = {name.lower().strip(): value for name, value in (packages or {}).items()}
+    unknown = sorted(set(given) - set(LICENSED_TOOLS))
+    if unknown:
+        raise ValueError(
+            f"--licensed-package names {', '.join(unknown)}, which is not a licensed tool "
+            f"(licensed tools: {', '.join(LICENSED_TOOLS)})"
+        )
+    planned = {step.tool for step in plan if step.licensed}
+    left_out = sorted(set(given) - planned)
+    if left_out:
+        raise ValueError(
+            f"--licensed-package names {', '.join(left_out)}, which --tools does not select: add it to --tools"
+        )
+    sources: dict[str, Path] = {}
+    for tool in sorted(planned):
+        source = source_from(tool, given.get(tool))
+        if source is not None:
+            sources[tool] = source
+    return sources
+
+
 def setup_all_tools(
     reporter: PipelineReporter | None = None,
     check_only: bool = False,
     tools: Sequence[str] | None = None,
     snakemake_envs: bool = True,
+    licensed_packages: Mapping[str, str | Path] | None = None,
 ) -> SetupReport:
     """Install (or, with ``check_only``, only verify) the selected tools and their requirements.
 
@@ -1991,9 +2277,24 @@ def setup_all_tools(
     A failure does not stop the other tools: it is reported, the tools that require the failed
     one are blocked, and the returned report is not ``ok``. Python packages come only from the
     environment specs. After a complete run the pipeline runs offline.
+
+    Licensed tools (T293, decision 40: SignalP 6 fast, DeepLoc 2.1) are installed from the user's own
+    copy, ``licensed_packages`` (``--licensed-package <tool>=<dir>``) or ``FUNSUITE_<TOOL>_PACKAGE``,
+    and verified when installed. One with neither a copy nor an installation (in its default location)
+    is reported "not installed (licensed, optional)" and skipped in every phase, its environment
+    included; the report stays ``ok`` (decision 39). ``licensed_packages`` with ``check_only`` is a
+    ``ValueError``: an audit installs nothing.
     """
     plan = setup_plan(tools)
+    if check_only and licensed_packages:
+        raise ValueError("--licensed-package installs a copy: it cannot be combined with --check-only")
+    sources = {} if check_only else licensed_sources(plan, licensed_packages)
     report = SetupReport(outcomes={step.tool: ToolOutcome(step.tool) for step in plan})
+    for step in plan:
+        if step.licensed and step.tool not in sources and is_optional_absence(step.tool):
+            report.outcomes[step.tool].state = OPTIONAL
+            report.outcomes[step.tool].errors = [not_installed_note(step.tool)]
+    active = [step for step in plan if report.outcomes[step.tool].state != OPTIONAL]
     # Phase 1 exports the variables it stores into this process, so remember what the shell had.
     environment_at_start = dict(os.environ)
     print("=" * 70)
@@ -2003,14 +2304,17 @@ def setup_all_tools(
     )
     print("=" * 70)
     print("Installation order: " + " -> ".join(step.tool for step in plan))
+    skipped = [step.tool for step in plan if step not in active]
+    if skipped:
+        print(f"{NOT_INSTALLED.capitalize()}, skipped: {', '.join(skipped)}")
     if not check_only:
         _phase("1/4", "tool environments (workflow/envs/, created with conda)")
-        report.env_problems = _setup_tool_envs(plan, reporter)
+        report.env_problems = _setup_tool_envs(active, reporter)
         _phase("2/4", "tool assets: databases, models, upstream code (dependency order)")
-        _install_assets(plan, report, reporter, forced=_forced_tools(tools))
+        _install_assets(active, report, reporter, forced=_forced_tools(tools), packages=sources)
         if snakemake_envs:
             _phase("3/4", "Snakemake rule environments (<repo>/.snakemake/conda)")
-            report.rule_env_problems = _prebuild_rule_envs(plan, reporter)
+            report.rule_env_problems = _prebuild_rule_envs(active, reporter)
         else:
             _phase(
                 "3/4",
@@ -2242,6 +2546,7 @@ def preflight_check_tools(
     container_images: Mapping[str, str] | None = None,
     apptainer_args: str = "",
     tool_settings: Mapping[str, Mapping[str, Any]] | None = None,
+    antismash_annotation_profile: str | None = None,
 ) -> None:
     """Validate all tools requested by the pipeline before any job execution.
 
@@ -2262,6 +2567,10 @@ def preflight_check_tools(
     must be a local file, which is checked before any probe runs; the image of a tool ``tools``
     does not list is not probed. Every other tool is verified by :func:`ensure_tool_ready`, as
     without it.
+
+    ``antismash_annotation_profile`` (T258: the gate, from ``antismash.annotation_profile``) is the
+    profile the antiSMASH rule will run; antiSMASH, when ``tools`` lists it, is verified for it
+    (the MEME Suite of its CASSIS only for ``full``). ``None``: the default profile.
     """
     tool_set: set[str] = set()
     if tools:
@@ -2307,5 +2616,12 @@ def preflight_check_tools(
             ensure_containerized_tool_ready(name, images[name], apptainer_args)
         elif name in settings:
             ensure_tool_ready(name, reporter=reporter, auto_download=auto_download, settings=settings[name])
+        elif name == "antismash":
+            ensure_tool_ready(
+                name,
+                reporter=reporter,
+                auto_download=auto_download,
+                annotation_profile=antismash_annotation_profile,
+            )
         else:
             ensure_tool_ready(name, reporter=reporter, auto_download=auto_download)

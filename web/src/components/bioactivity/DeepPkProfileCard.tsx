@@ -106,7 +106,7 @@ const EmptyState: React.FC<{ state: Exclude<DeepPkState, { kind: 'available' }> 
           <p>
             <span className="font-semibold text-slate-900 dark:text-slate-100">No Deep-PK block in this report. </span>
             It was written before Deep-PK became opt-in, so it does not record whether Deep-PK was requested. To add
-            it, run funsuite bioactivity --deeppk on the sample.
+            it, run funsuite bioactivity-properties --deeppk on the sample.
           </p>
         )}
       </div>
@@ -115,7 +115,7 @@ const EmptyState: React.FC<{ state: Exclude<DeepPkState, { kind: 'available' }> 
 };
 
 /**
- * Step 4 Deep-PK block of one BGC (T95): the service's own endpoints grouped by the categories it
+ * The Bioactivity & Properties Deep-PK block of one BGC (T95): the service's own endpoints grouped by the categories it
  * reports, apart from ADMET-AI's fields (same-named properties keep both producers' labels), or
  * a truthful empty state that tells "not requested" (the default, opt-in) from a failure and from
  * a cluster with no structure. Every value is shown as the service returned it.
@@ -212,7 +212,7 @@ export const DeepPkProfileCard: React.FC<{ bioactivity?: BioactivityProperties |
 };
 
 /**
- * One line above the Step 4 table (T95): how many clusters carry Deep-PK predictions, and why the
+ * One line above the Bioactivity & Properties table (T95): how many clusters carry Deep-PK predictions, and why the
  * others do not. When no cluster has any it says Deep-PK was not requested, never "0 profiled".
  */
 export const DeepPkSampleSummary: React.FC<{ records: Array<BioactivityProperties | null | undefined> }> = ({ records }) => {
@@ -236,7 +236,7 @@ export const DeepPkSampleSummary: React.FC<{ records: Array<BioactivityPropertie
         <span className="font-semibold text-slate-900 dark:text-slate-100">Deep-PK (external service, optional): </span>
         {notRequested
           ? `not requested for this sample, so nothing was sent and no pharmacokinetic or toxicity endpoints were predicted. To add them, ${DEEPPK_HOW_TO_ENABLE}.`
-          : `${clauses.join('; ')}${counts.not_requested ? `; ${counts.not_requested} not requested` : ''} (of ${total} clusters). Open a cluster's Step 4 tab for its endpoints.`}
+          : `${clauses.join('; ')}${counts.not_requested ? `; ${counts.not_requested} not requested` : ''} (of ${total} clusters). Open a cluster's Bioactivity & Properties tab for its endpoints.`}
       </p>
     </div>
   );

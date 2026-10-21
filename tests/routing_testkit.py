@@ -4,7 +4,7 @@ Since T233 the structure route decides which engines run, so a test of an engine
 RiPP hunter) needs the route that lets it run. Two ways to get one, both here:
 
 * :func:`nrps_line` / :func:`core` build the **evidence** (the cores a real run reads from antiSMASH's region GenBank and
-  FunBGCeX's table) and :func:`with_evidence` hands it to ``Step2StructurePredictor``; the real router then decides. The
+  FunBGCeX's table) and :func:`with_evidence` hands it to ``ChemicalStructurePredictor``; the real router then decides. The
   route is then a consequence of the evidence, as in a run.
 * :func:`force_route` fabricates the router's **result** for a BGC (a locus route and one core per locus tag), for the tests
   whose subject is what an engine does *given* a route (the route itself is tested in ``test_structure_routing.py``).
@@ -18,7 +18,7 @@ from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
 from funsuite_bgc_np import routing_mapping as mapping
-from funsuite_bgc_np import step2_structure_predictor as step2
+from funsuite_bgc_np import chemical_structure
 from funsuite_bgc_np import structure_routing as routing
 from funsuite_bgc_np.consolidation.models import (
     ConsolidatedBGC,
@@ -93,21 +93,21 @@ def nrps_like(tag: str) -> CoreEvidence:
     return core(tag, "AS:NRPS-like", "FB:NRPS-like", order="A-T-R", antismash=1, funbgcex=1)
 
 
-def evidence(cores: Sequence[CoreEvidence], hints: Sequence[HintSmiles] = ()) -> step2._Evidence:
-    """The ``_Evidence`` ``Step2StructurePredictor._routing_evidence`` returns: cores, hints, no problems."""
-    return step2._Evidence(list(cores), list(hints), [], [])
+def evidence(cores: Sequence[CoreEvidence], hints: Sequence[HintSmiles] = ()) -> chemical_structure._Evidence:
+    """The ``_Evidence`` ``ChemicalStructurePredictor._routing_evidence`` returns: cores, hints, no problems."""
+    return chemical_structure._Evidence(list(cores), list(hints), [], [])
 
 
 def with_evidence(
     monkeypatch: Any, cores: Sequence[CoreEvidence] | Mapping[str, Sequence[CoreEvidence]], hints: Sequence[HintSmiles] = ()
 ) -> None:
-    """Make ``Step2StructurePredictor`` read ``cores`` as the routing evidence (of every BGC, or of the BGC id's key)."""
+    """Make ``ChemicalStructurePredictor`` read ``cores`` as the routing evidence (of every BGC, or of the BGC id's key)."""
 
-    def harvested(self: Any, bgc: ConsolidatedBGC, *args: Any, **kwargs: Any) -> step2._Evidence:
+    def harvested(self: Any, bgc: ConsolidatedBGC, *args: Any, **kwargs: Any) -> chemical_structure._Evidence:
         chosen = cores.get(bgc.consolidated_id, ()) if isinstance(cores, Mapping) else cores
         return evidence(chosen, hints)
 
-    monkeypatch.setattr(step2.Step2StructurePredictor, "_routing_evidence", harvested)
+    monkeypatch.setattr(chemical_structure.ChemicalStructurePredictor, "_routing_evidence", harvested)
 
 
 def routed_core(tag: str, route: str, canonical_class: str | None = None, *, scaffold: bool = True) -> CoreEvidence:
@@ -145,7 +145,7 @@ def force_route(
     *,
     tags_of: Callable[[ConsolidatedBGC], Sequence[str]] | None = None,
 ) -> None:
-    """Make ``Step2StructurePredictor._route`` answer ``routes`` (a route per consolidated id, or one route for every BGC).
+    """Make ``ChemicalStructurePredictor._route`` answer ``routes`` (a route per consolidated id, or one route for every BGC).
 
     A route given as a string becomes one routed core per gene of the BGC that holds a domain (``tags_of`` overrides which
     genes). A BGC the mapping does not name is ``SKIP``. For the tests whose subject is an engine given a route.
@@ -162,7 +162,7 @@ def force_route(
             return chosen(bgc)
         return result_of(chosen, (tags_of or default_tags)(bgc) if chosen != SKIP else ())
 
-    monkeypatch.setattr(step2.Step2StructurePredictor, "_route", routed)
+    monkeypatch.setattr(chemical_structure.ChemicalStructurePredictor, "_route", routed)
 
 
 def with_harvest(monkeypatch: Any, cores: Sequence[CoreEvidence] | Mapping[str, Sequence[CoreEvidence]]) -> None:
@@ -206,8 +206,8 @@ def simulate_routes(monkeypatch: Any) -> None:
     def routed(self: Any, bgc: ConsolidatedBGC, *args: Any, **kwargs: Any) -> routing.RoutingResult:
         return route_by_class(bgc)
 
-    monkeypatch.setattr(step2.Step2StructurePredictor, "_route", routed)
-    monkeypatch.setattr(step2, "_maspr_loci_for", lambda bgc, sources: set(route_by_class(bgc).maspr_loci))
+    monkeypatch.setattr(chemical_structure.ChemicalStructurePredictor, "_route", routed)
+    monkeypatch.setattr(chemical_structure, "_maspr_loci_for", lambda bgc, sources: set(route_by_class(bgc).maspr_loci))
 
 
 def called_domains(*tags: str, per_gene: int = 2) -> list[Any]:
@@ -231,4 +231,4 @@ def called_domains(*tags: str, per_gene: int = 2) -> list[Any]:
 
 def with_calls(monkeypatch: Any, *tags: str) -> None:
     """Make the specificity step return :func:`called_domains` for ``tags``."""
-    monkeypatch.setattr(step2.Step2StructurePredictor, "_specificity_domains", lambda self, *a, **k: called_domains(*tags))
+    monkeypatch.setattr(chemical_structure.ChemicalStructurePredictor, "_specificity_domains", lambda self, *a, **k: called_domains(*tags))

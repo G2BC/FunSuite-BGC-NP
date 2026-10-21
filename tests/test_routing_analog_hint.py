@@ -27,7 +27,7 @@ from funsuite_bgc_np.consolidation.models import (
     ConsolidatedBGC,
     FunbgcsSimilarBgc,
     HintSmiles,
-    Step2StructureReport,
+    ChemicalStructureReport,
     TierAStructurePrediction,
 )
 from funsuite_bgc_np.routing_evidence import (
@@ -35,9 +35,9 @@ from funsuite_bgc_np.routing_evidence import (
     RoutingEvidenceSources,
     harvest_core_evidence,
 )
-from funsuite_bgc_np.step2_structure_predictor import Step2StructurePredictor, TractabilityGate
-from funsuite_bgc_np.step3_chemical_classifier import Step3ChemicalClassifier
-from funsuite_bgc_np.step4_bioactivity_properties import _records_from_report
+from funsuite_bgc_np.chemical_structure import ChemicalStructurePredictor, TractabilityGate
+from funsuite_bgc_np.chemical_classification import ChemicalClassifier
+from funsuite_bgc_np.bioactivity_properties import _records_from_report
 from funsuite_bgc_np.structure_completeness import (
     CONSUMER_ADMET_AI,
     CONSUMER_BGC_MAP,
@@ -336,7 +336,7 @@ class TestTheRecordCarriesBothOnEveryRoute:
 
     @staticmethod
     def _predict(bgc: ConsolidatedBGC, sample: str = DEMO) -> TierAStructurePrediction:
-        return Step2StructurePredictor().predict_bgc(
+        return ChemicalStructurePredictor().predict_bgc(
             bgc,
             antismash_dir=FIXTURES / sample / "antismash",
             routing_sources=sources_of(sample),
@@ -383,31 +383,23 @@ class TestTheRecordCarriesBothOnEveryRoute:
         antismash = tmp_path / "antismash"
         shutil.copytree(FIXTURES / DEMO / "antismash", antismash)
         (antismash / "NC_007199.1.json").write_text("not json", encoding="utf-8")
-        predictor = Step2StructurePredictor()
+        predictor = ChemicalStructurePredictor()
         record = predictor.predict_bgc(
             bgc_of(DEMO, "BGC_009"), antismash_dir=antismash, routing_sources=RoutingEvidenceSources(antismash, None),
             skip_raichu=True, skip_bgc_map=True,
         )
         assert record.hint_smiles == []
-        warnings = [w for w in record.metadata["step2_warnings"] if w["file"] == "NC_007199.1.json"]
+        warnings = [w for w in record.metadata["chemical_structure_warnings"] if w["file"] == "NC_007199.1.json"]
         assert [w["stage"] for w in warnings] == ["routing-evidence"] and "hint_smiles" in warnings[0]["message"]
-        assert [w["file"] for w in predictor.step2_warnings] == ["NC_007199.1.json"]  # once for the sample
+        assert [w["file"] for w in predictor.chemical_structure_warnings] == ["NC_007199.1.json"]  # once for the sample
 
         good = self._predict(with_references(bgc_of(DEMO, "BGC_007"), DEMO, "007"))
-        report = Step2StructureReport(sample_id="s", created_at="now", predictions=[good])
-        again = Step2StructureReport.model_validate_json(report.model_dump_json())
+        report = ChemicalStructureReport(sample_id="s", created_at="now", predictions=[good])
+        again = ChemicalStructureReport.model_validate_json(report.model_dump_json())
         assert again == report and len(again.predictions[0].hint_smiles) == 2
 
 
 class TestOlderReportsLoad:
-    def test_a_report_written_before_t229_loads_with_empty_lists(self) -> None:
-        stored = json.loads((FIXTURES / DEMO / "step2_prediction_before_T227.json").read_text(encoding="utf-8"))
-        assert "analog_hit" not in stored and "hint_smiles" not in stored
-        record = TierAStructurePrediction.model_validate(stored)
-        assert record.analog_hit == [] and record.hint_smiles == []
-        again = json.loads(record.model_dump_json())
-        assert again["analog_hit"] == [] and again["hint_smiles"] == []
-
     def test_a_hint_with_a_missing_completeness_still_loads(self) -> None:
         hint = HintSmiles.model_validate(
             {"smiles": "C", "region": "region001", "candidate_cluster": 1, "method": "upstream:antiSMASH@8.0.4"}
@@ -432,19 +424,19 @@ class TestNeitherReachesAConsumer:
             bgc_id="BGC_007", consensus_class="NRPS", tractability_tier="Bypassed", status="Bypassed",
             hint_smiles=[hint], analog_hit=analog_hits(real_case(DEMO, "007")["mibig_top_hit"], None),
         )
-        return json.loads(Step2StructureReport(sample_id="s", created_at="now", predictions=[record]).model_dump_json())
+        return json.loads(ChemicalStructureReport(sample_id="s", created_at="now", predictions=[record]).model_dump_json())
 
-    def test_step_3_and_step_4_read_no_hint_and_no_analog_as_a_structure(self, tmp_path: Path) -> None:
+    def test_chemical_classification_and_bioactivity_properties_read_no_hint_and_no_analog_as_a_structure(self, tmp_path: Path) -> None:
         report = self._report_with_a_whole_hint()
-        source = tmp_path / "step2_predictions.json"
-        for records in (Step3ChemicalClassifier._record_inputs(report, source), _records_from_report(report, source)):
+        source = tmp_path / "chemical_structure.json"
+        for records in (ChemicalClassifier._record_inputs(report, source), _records_from_report(report, source)):
             (record,) = records
             assert record["smiles"] is None and record.get("structure_completeness") is None
             assert DEMO_REGION_4_SMILES not in json.dumps(record, default=str)
             assert "sesterfisherol" not in json.dumps(record, default=str)  # the analog hit is no input either
 
     def test_bgc_map_is_not_queued_for_a_hint(self) -> None:
-        predictor = Step2StructurePredictor()
+        predictor = ChemicalStructurePredictor()
         record = predictor.predict_bgc(
             bgc_of(DEMO, "BGC_007"), antismash_dir=FIXTURES / DEMO / "antismash", routing_sources=sources_of(DEMO),
             skip_raichu=True, skip_bgc_map=False, defer_bgc_map=True,
@@ -457,21 +449,21 @@ class TestNeitherReachesAConsumer:
 
         T245 adds one reader, the web server's ``_embed_hint_svgs`` (``server/pipeline_runner.py``), which reads the drawing
         Step 2 recorded on each hint and embeds it for the hint block: it names the field once, in that function, and hands
-        the hint to nothing else (Steps 3 and 4 read their inputs from the Step 2 report, ``test_step_3_and_step_4_...``).
+        the hint to nothing else (Steps 3 and 4 read their inputs from the Step 2 report, ``test_chemical_classification_and_bioactivity_properties_...``).
         """
         named = sorted(
             path.relative_to(SRC).as_posix()
             for path in SRC.rglob("*.py")
             if re.search(r"hint_smiles|HintSmiles", path.read_text(encoding="utf-8"))
         )
-        assert named == ["consolidation/models.py", "routing_evidence.py", "server/pipeline_runner.py", "step2_structure_predictor.py"]
+        assert named == ["chemical_structure.py", "consolidation/models.py", "routing_evidence.py", "server/pipeline_runner.py"]
         server = (SRC / "server" / "pipeline_runner.py").read_text(encoding="utf-8")
         body = server[server.index("def _embed_hint_svgs(") : server.index("\ndef ", server.index("def _embed_hint_svgs(") + 1)]
         assert server.count('"hint_smiles"') == body.count('"hint_smiles"') == 1, "the server reads the hints in _embed_hint_svgs only"
         assert re.findall(r"hint\[\"(\w+)\"\]\s*=", body) == ["svg_content"], "it adds the drawing and changes nothing else"
 
-    def test_step_2_hands_the_hint_and_the_analog_hit_to_the_record_constructors_only(self) -> None:
-        source = (SRC / "step2_structure_predictor.py").read_text(encoding="utf-8")
+    def test_chemical_structure_hands_the_hint_and_the_analog_hit_to_the_record_constructors_only(self) -> None:
+        source = (SRC / "chemical_structure.py").read_text(encoding="utf-8")
         # the Bypassed, RiPP and Tier A records each take them; no engine call, scorer queue or SMILES variable does
         assert source.count("hint_smiles=evidence.hints,") == 3 and source.count("analog_hit=analog_hits(bgc.mibig_top_hit, bgc.funbgcs_similar_bgc),") == 3
         assert not re.search(r"predicted_smiles\s*=\s*[^\n]*(?:hints|analog)", source)

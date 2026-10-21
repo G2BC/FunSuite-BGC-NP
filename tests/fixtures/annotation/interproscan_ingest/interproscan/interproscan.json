@@ -1,0 +1,5688 @@
+{
+ "interproscan-version": "6.0.3.0",
+ "interpro-version": "110.0",
+ "results": [
+  {
+   "sequence": "MEFPLMSHQGPRPITQLVIFAELAADGAIPDNIPDLTGPPCRQHNDHGQIRLWSTTLIAEINLTMRLVEGRESGCG",
+   "md5": "096188C72F99AC5D9D68103C584BBA22",
+   "matches": [],
+   "xref": [
+    {
+     "name": "AFUA_6G09530",
+     "id": "AFUA_6G09530"
+    }
+   ]
+  },
+  {
+   "sequence": "MQMRAPTSLNGLIERYRPDLTPFEETYRQIHRSPELSGHEEQTSTIAASHLQGLGFDVHTHIGGYGLAGVLRNGPGPTVLLRADMDALPVEEKTGLPYASTKTATGPDGETVPVMHACGHDSHVVGLLAGASLLQAAREHWSGTLICLFQPAEEHVRGARAMIEDGLYDKVPQPDVVLAQHLVRMKAGTVSVRAGRLLTAADAIDVRVYGRGGHGSAPQSCIDPIVIGAAIVTRLQSIVSREVTPGELAVVTCGSIHAGHKANIIPDQLDLKLSVRTYDADTRARVIAGIKRIVEAECAAAGAVETPSVDIVSSTPATINDEATVRALQETFGAYFGENLVDSEPIAASEDFSLLATAVGAPYVMWTYGGVDDKTWADAVARGTVNELPSNHSPFFAPCIQPTLRTAVDAMSLGALTFLRQ",
+   "md5": "0CC00B4DA960A9A6BDE48D360B13A1F6",
+   "matches": [
+    {
+     "signature": {
+      "accession": "PIRSF005962",
+      "name": "Pept_M20D_amidohydro",
+      "description": "Metal-dependent amidase/aminoacylase/carboxypeptidase",
+      "type": "Family",
+      "signatureLibraryRelease": {
+       "library": "PIRSF",
+       "version": "3.10"
+      },
+      "entry": {
+       "accession": "IPR017439",
+       "name": "Amidohydrolase",
+       "description": "Amidohydrolase",
+       "type": "Family",
+       "goXRefs": [
+        {
+         "name": "hydrolase activity",
+         "databaseName": "GO",
+         "category": "MOLECULAR_FUNCTION",
+         "id": "GO:0016787"
+        }
+       ],
+       "pathwayXRefs": [
+        {
+         "name": "L-lysine biosynthesis II",
+         "databaseName": "MetaCyc",
+         "id": "PWY-2941"
+        }
+       ]
+      }
+     },
+     "model-ac": "PIRSF005962",
+     "evalue": 2.3e-102,
+     "score": 333.7,
+     "source": "PIRSF",
+     "locations": [
+      {
+       "start": 20,
+       "end": 374,
+       "representative": false,
+       "hmmStart": 14,
+       "hmmEnd": 361,
+       "hmmLength": 398,
+       "hmmBounds": "INCOMPLETE",
+       "evalue": 2.3e-102,
+       "score": 333.7,
+       "envelopeStart": 9,
+       "envelopeEnd": 408,
+       "location-fragments": [
+        {
+         "start": 20,
+         "end": 374,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "PIRSR005962-1",
+      "name": "PIRSR005962-1",
+      "description": null,
+      "type": "Region",
+      "signatureLibraryRelease": {
+       "library": "PIRSR",
+       "version": "2025_05"
+      },
+      "entry": null
+     },
+     "model-ac": "PIRSR005962-1",
+     "evalue": 4e-88,
+     "score": 287.1,
+     "source": "PIRSR",
+     "locations": [
+      {
+       "start": 23,
+       "end": 371,
+       "representative": false,
+       "hmmStart": 15,
+       "hmmEnd": 354,
+       "hmmLength": 394,
+       "hmmBounds": "INCOMPLETE",
+       "evalue": 4e-88,
+       "score": 287.1,
+       "envelopeStart": 7,
+       "envelopeEnd": 380,
+       "location-fragments": [
+        {
+         "start": 23,
+         "end": 371,
+         "dc-status": "CONTINUOUS"
+        }
+       ],
+       "sites": [
+        {
+         "description": "BINDING: Mn(2+)",
+         "numLocations": 4,
+         "siteLocations": [
+          {
+           "start": 118,
+           "end": 118,
+           "residue": "C"
+          },
+          {
+           "start": 120,
+           "end": 120,
+           "residue": "H"
+          },
+          {
+           "start": 154,
+           "end": 154,
+           "residue": "E"
+          },
+          {
+           "start": 181,
+           "end": 181,
+           "residue": "H"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "TIGR01891",
+      "name": "amidohydrolases",
+      "description": "amidohydrolase",
+      "type": "Family",
+      "signatureLibraryRelease": {
+       "library": "NCBIFAM",
+       "version": "20.0"
+      },
+      "entry": {
+       "accession": "IPR017439",
+       "name": "Amidohydrolase",
+       "description": "Amidohydrolase",
+       "type": "Family",
+       "goXRefs": [
+        {
+         "name": "hydrolase activity",
+         "databaseName": "GO",
+         "category": "MOLECULAR_FUNCTION",
+         "id": "GO:0016787"
+        }
+       ],
+       "pathwayXRefs": [
+        {
+         "name": "L-lysine biosynthesis II",
+         "databaseName": "MetaCyc",
+         "id": "PWY-2941"
+        }
+       ]
+      }
+     },
+     "model-ac": "TIGR01891",
+     "evalue": 3.2e-72,
+     "score": 255.2,
+     "source": "NCBIFAM",
+     "locations": [
+      {
+       "start": 26,
+       "end": 371,
+       "representative": false,
+       "hmmStart": 4,
+       "hmmEnd": 343,
+       "hmmLength": 366,
+       "hmmBounds": "INCOMPLETE",
+       "evalue": 4.4e-72,
+       "score": 254.8,
+       "envelopeStart": 24,
+       "envelopeEnd": 381,
+       "location-fragments": [
+        {
+         "start": 26,
+         "end": 371,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "PF01546",
+      "name": "Peptidase_M20",
+      "description": "Peptidase family M20/M25/M40",
+      "type": "Family",
+      "signatureLibraryRelease": {
+       "library": "Pfam",
+       "version": "38.2"
+      },
+      "entry": {
+       "accession": "IPR002933",
+       "name": "Peptidase_M20",
+       "description": "Peptidase M20",
+       "type": "Family",
+       "goXRefs": [
+        {
+         "name": "hydrolase activity",
+         "databaseName": "GO",
+         "category": "MOLECULAR_FUNCTION",
+         "id": "GO:0016787"
+        }
+       ],
+       "pathwayXRefs": [
+        {
+         "name": "Aflatoxin activation and detoxification",
+         "databaseName": "Reactome",
+         "id": "R-HSA-5423646"
+        },
+        {
+         "name": "Oleoyl-phe metabolism",
+         "databaseName": "Reactome",
+         "id": "R-MMU-9673163"
+        },
+        {
+         "name": "Oleoyl-phe metabolism",
+         "databaseName": "Reactome",
+         "id": "R-XTR-9673163"
+        },
+        {
+         "name": "Paracetamol ADME",
+         "databaseName": "Reactome",
+         "id": "R-SPO-9753281"
+        },
+        {
+         "name": "Glutathione synthesis and recycling",
+         "databaseName": "Reactome",
+         "id": "R-BTA-174403"
+        },
+        {
+         "name": "Paracetamol ADME",
+         "databaseName": "Reactome",
+         "id": "R-RNO-9753281"
+        },
+        {
+         "name": "Glutathione synthesis and recycling",
+         "databaseName": "Reactome",
+         "id": "R-MMU-174403"
+        },
+        {
+         "name": "Paracetamol ADME",
+         "databaseName": "Reactome",
+         "id": "R-DDI-9753281"
+        },
+        {
+         "name": "Paracetamol ADME",
+         "databaseName": "Reactome",
+         "id": "R-SCE-9753281"
+        },
+        {
+         "name": "Oleoyl-phe metabolism",
+         "databaseName": "Reactome",
+         "id": "R-DRE-9673163"
+        },
+        {
+         "name": "Glutathione synthesis and recycling",
+         "databaseName": "Reactome",
+         "id": "R-RNO-174403"
+        },
+        {
+         "name": "Defective ACY1 causes encephalopathy",
+         "databaseName": "Reactome",
+         "id": "R-HSA-5579007"
+        },
+        {
+         "name": "Paracetamol ADME",
+         "databaseName": "Reactome",
+         "id": "R-BTA-9753281"
+        },
+        {
+         "name": "Paracetamol ADME",
+         "databaseName": "Reactome",
+         "id": "R-MMU-9753281"
+        },
+        {
+         "name": "Glutathione synthesis and recycling",
+         "databaseName": "Reactome",
+         "id": "R-SCE-174403"
+        },
+        {
+         "name": "Oleoyl-phe metabolism",
+         "databaseName": "Reactome",
+         "id": "R-SPO-9673163"
+        },
+        {
+         "name": "Oleoyl-phe metabolism",
+         "databaseName": "Reactome",
+         "id": "R-DDI-9673163"
+        },
+        {
+         "name": "Aflatoxin activation and detoxification",
+         "databaseName": "Reactome",
+         "id": "R-DDI-5423646"
+        },
+        {
+         "name": "Aflatoxin activation and detoxification",
+         "databaseName": "Reactome",
+         "id": "R-RNO-5423646"
+        },
+        {
+         "name": "Aflatoxin activation and detoxification",
+         "databaseName": "Reactome",
+         "id": "R-MMU-5423646"
+        },
+        {
+         "name": "Paracetamol ADME",
+         "databaseName": "Reactome",
+         "id": "R-HSA-9753281"
+        },
+        {
+         "name": "Glutathione synthesis and recycling",
+         "databaseName": "Reactome",
+         "id": "R-HSA-174403"
+        },
+        {
+         "name": "Oleoyl-phe metabolism",
+         "databaseName": "Reactome",
+         "id": "R-HSA-9673163"
+        },
+        {
+         "name": "Glutathione synthesis and recycling",
+         "databaseName": "Reactome",
+         "id": "R-SPO-174403"
+        },
+        {
+         "name": "Oleoyl-phe metabolism",
+         "databaseName": "Reactome",
+         "id": "R-SCE-9673163"
+        }
+       ]
+      }
+     },
+     "model-ac": "PF01546",
+     "evalue": 2.5e-27,
+     "score": 107.6,
+     "source": "Pfam",
+     "locations": [
+      {
+       "start": 80,
+       "end": 372,
+       "representative": false,
+       "hmmStart": 1,
+       "hmmEnd": 177,
+       "hmmLength": 206,
+       "hmmBounds": "N_TERMINAL_COMPLETE",
+       "evalue": 3.9e-27,
+       "score": 107.0,
+       "envelopeStart": 80,
+       "envelopeEnd": 384,
+       "location-fragments": [
+        {
+         "start": 80,
+         "end": 204,
+         "dc-status": "C_TERMINAL_DISC"
+        },
+        {
+         "start": 299,
+         "end": 372,
+         "dc-status": "N_TERMINAL_DISC"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "PF07687",
+      "name": "M20_dimer",
+      "description": "Peptidase dimerisation domain",
+      "type": "Domain",
+      "signatureLibraryRelease": {
+       "library": "Pfam",
+       "version": "38.2"
+      },
+      "entry": {
+       "accession": "IPR011650",
+       "name": "Peptidase_M20_dimer",
+       "description": "Peptidase M20, dimerisation domain",
+       "type": "Domain",
+       "goXRefs": [],
+       "pathwayXRefs": [
+        {
+         "name": "Aflatoxin activation and detoxification",
+         "databaseName": "Reactome",
+         "id": "R-HSA-5423646"
+        },
+        {
+         "name": "Oleoyl-phe metabolism",
+         "databaseName": "Reactome",
+         "id": "R-MMU-9673163"
+        },
+        {
+         "name": "Oleoyl-phe metabolism",
+         "databaseName": "Reactome",
+         "id": "R-XTR-9673163"
+        },
+        {
+         "name": "Paracetamol ADME",
+         "databaseName": "Reactome",
+         "id": "R-SPO-9753281"
+        },
+        {
+         "name": "Glutathione synthesis and recycling",
+         "databaseName": "Reactome",
+         "id": "R-BTA-174403"
+        },
+        {
+         "name": "Paracetamol ADME",
+         "databaseName": "Reactome",
+         "id": "R-RNO-9753281"
+        },
+        {
+         "name": "Glutathione synthesis and recycling",
+         "databaseName": "Reactome",
+         "id": "R-MMU-174403"
+        },
+        {
+         "name": "Paracetamol ADME",
+         "databaseName": "Reactome",
+         "id": "R-DDI-9753281"
+        },
+        {
+         "name": "Paracetamol ADME",
+         "databaseName": "Reactome",
+         "id": "R-SCE-9753281"
+        },
+        {
+         "name": "Oleoyl-phe metabolism",
+         "databaseName": "Reactome",
+         "id": "R-DRE-9673163"
+        },
+        {
+         "name": "Glutathione synthesis and recycling",
+         "databaseName": "Reactome",
+         "id": "R-RNO-174403"
+        },
+        {
+         "name": "Defective ACY1 causes encephalopathy",
+         "databaseName": "Reactome",
+         "id": "R-HSA-5579007"
+        },
+        {
+         "name": "Paracetamol ADME",
+         "databaseName": "Reactome",
+         "id": "R-BTA-9753281"
+        },
+        {
+         "name": "Paracetamol ADME",
+         "databaseName": "Reactome",
+         "id": "R-MMU-9753281"
+        },
+        {
+         "name": "Glutathione synthesis and recycling",
+         "databaseName": "Reactome",
+         "id": "R-SCE-174403"
+        },
+        {
+         "name": "Oleoyl-phe metabolism",
+         "databaseName": "Reactome",
+         "id": "R-SPO-9673163"
+        },
+        {
+         "name": "Oleoyl-phe metabolism",
+         "databaseName": "Reactome",
+         "id": "R-DDI-9673163"
+        },
+        {
+         "name": "Aflatoxin activation and detoxification",
+         "databaseName": "Reactome",
+         "id": "R-DDI-5423646"
+        },
+        {
+         "name": "Aflatoxin activation and detoxification",
+         "databaseName": "Reactome",
+         "id": "R-RNO-5423646"
+        },
+        {
+         "name": "Aflatoxin activation and detoxification",
+         "databaseName": "Reactome",
+         "id": "R-MMU-5423646"
+        },
+        {
+         "name": "Paracetamol ADME",
+         "databaseName": "Reactome",
+         "id": "R-HSA-9753281"
+        },
+        {
+         "name": "Glutathione synthesis and recycling",
+         "databaseName": "Reactome",
+         "id": "R-HSA-174403"
+        },
+        {
+         "name": "Oleoyl-phe metabolism",
+         "databaseName": "Reactome",
+         "id": "R-HSA-9673163"
+        },
+        {
+         "name": "Glutathione synthesis and recycling",
+         "databaseName": "Reactome",
+         "id": "R-SPO-174403"
+        },
+        {
+         "name": "Oleoyl-phe metabolism",
+         "databaseName": "Reactome",
+         "id": "R-SCE-9673163"
+        }
+       ]
+      }
+     },
+     "model-ac": "PF07687",
+     "evalue": 1.5e-09,
+     "score": 49.1,
+     "source": "Pfam",
+     "locations": [
+      {
+       "start": 205,
+       "end": 298,
+       "representative": false,
+       "hmmStart": 10,
+       "hmmEnd": 103,
+       "hmmLength": 107,
+       "hmmBounds": "INCOMPLETE",
+       "evalue": 3.1e-09,
+       "score": 48.1,
+       "envelopeStart": 201,
+       "envelopeEnd": 301,
+       "location-fragments": [
+        {
+         "start": 205,
+         "end": 298,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "G3DSA:3.40.630.10",
+      "name": null,
+      "description": "Zn peptidases",
+      "type": "Homologous_superfamily",
+      "signatureLibraryRelease": {
+       "library": "CATH-Gene3D",
+       "version": "4.3.0"
+      },
+      "entry": null
+     },
+     "model-ac": "4ewtA01",
+     "evalue": 5.9e-109,
+     "score": 366.2,
+     "source": "CATH-Gene3D",
+     "locations": [
+      {
+       "start": 25,
+       "end": 368,
+       "representative": false,
+       "hmmStart": 3,
+       "hmmEnd": 336,
+       "hmmLength": 358,
+       "hmmBounds": "INCOMPLETE",
+       "evalue": 7.2e-109,
+       "score": 365.9,
+       "envelopeStart": 23,
+       "envelopeEnd": 387,
+       "location-fragments": [
+        {
+         "start": 25,
+         "end": 198,
+         "dc-status": "C_TERMINAL_DISC"
+        },
+        {
+         "start": 316,
+         "end": 368,
+         "dc-status": "N_TERMINAL_DISC"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "G3DSA:3.30.70.360",
+      "name": null,
+      "description": null,
+      "type": "Homologous_superfamily",
+      "signatureLibraryRelease": {
+       "library": "CATH-Gene3D",
+       "version": "4.3.0"
+      },
+      "entry": null
+     },
+     "model-ac": "4ewtA02",
+     "evalue": 5.9e-109,
+     "score": 366.2,
+     "source": "CATH-Gene3D",
+     "locations": [
+      {
+       "start": 199,
+       "end": 315,
+       "representative": true,
+       "hmmStart": 3,
+       "hmmEnd": 336,
+       "hmmLength": 358,
+       "hmmBounds": "INCOMPLETE",
+       "evalue": 7.2e-109,
+       "score": 365.9,
+       "envelopeStart": 23,
+       "envelopeEnd": 387,
+       "location-fragments": [
+        {
+         "start": 199,
+         "end": 315,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "SSF53187",
+      "name": null,
+      "description": "Zn-dependent exopeptidases",
+      "type": "Homologous_superfamily",
+      "signatureLibraryRelease": {
+       "library": "SUPERFAMILY",
+       "version": "1.75"
+      },
+      "entry": null
+     },
+     "model-ac": "0053284",
+     "source": "SUPERFAMILY",
+     "locations": [
+      {
+       "start": 13,
+       "end": 419,
+       "representative": true,
+       "hmmLength": 274,
+       "evalue": 3.59e-66,
+       "location-fragments": [
+        {
+         "start": 13,
+         "end": 215,
+         "dc-status": "C_TERMINAL_DISC"
+        },
+        {
+         "start": 318,
+         "end": 419,
+         "dc-status": "N_TERMINAL_DISC"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "SSF55031",
+      "name": null,
+      "description": "Bacterial exopeptidase dimerisation domain",
+      "type": "Homologous_superfamily",
+      "signatureLibraryRelease": {
+       "library": "SUPERFAMILY",
+       "version": "1.75"
+      },
+      "entry": {
+       "accession": "IPR036264",
+       "name": "Bact_exopeptidase_dim_dom",
+       "description": "Bacterial exopeptidase dimerisation domain",
+       "type": "Homologous_superfamily",
+       "goXRefs": [],
+       "pathwayXRefs": [
+        {
+         "name": "Aflatoxin activation and detoxification",
+         "databaseName": "Reactome",
+         "id": "R-HSA-5423646"
+        },
+        {
+         "name": "Paracetamol ADME",
+         "databaseName": "Reactome",
+         "id": "R-MMU-9753281"
+        },
+        {
+         "name": "Oleoyl-phe metabolism",
+         "databaseName": "Reactome",
+         "id": "R-MMU-9673163"
+        },
+        {
+         "name": "Oleoyl-phe metabolism",
+         "databaseName": "Reactome",
+         "id": "R-SPO-9673163"
+        },
+        {
+         "name": "Oleoyl-phe metabolism",
+         "databaseName": "Reactome",
+         "id": "R-XTR-9673163"
+        },
+        {
+         "name": "Oleoyl-phe metabolism",
+         "databaseName": "Reactome",
+         "id": "R-DDI-9673163"
+        },
+        {
+         "name": "Aflatoxin activation and detoxification",
+         "databaseName": "Reactome",
+         "id": "R-DDI-5423646"
+        },
+        {
+         "name": "Aflatoxin activation and detoxification",
+         "databaseName": "Reactome",
+         "id": "R-RNO-5423646"
+        },
+        {
+         "name": "Paracetamol ADME",
+         "databaseName": "Reactome",
+         "id": "R-RNO-9753281"
+        },
+        {
+         "name": "Aflatoxin activation and detoxification",
+         "databaseName": "Reactome",
+         "id": "R-MMU-5423646"
+        },
+        {
+         "name": "Paracetamol ADME",
+         "databaseName": "Reactome",
+         "id": "R-HSA-9753281"
+        },
+        {
+         "name": "Paracetamol ADME",
+         "databaseName": "Reactome",
+         "id": "R-DDI-9753281"
+        },
+        {
+         "name": "Oleoyl-phe metabolism",
+         "databaseName": "Reactome",
+         "id": "R-DRE-9673163"
+        },
+        {
+         "name": "Oleoyl-phe metabolism",
+         "databaseName": "Reactome",
+         "id": "R-HSA-9673163"
+        },
+        {
+         "name": "Defective ACY1 causes encephalopathy",
+         "databaseName": "Reactome",
+         "id": "R-HSA-5579007"
+        },
+        {
+         "name": "Oleoyl-phe metabolism",
+         "databaseName": "Reactome",
+         "id": "R-SCE-9673163"
+        }
+       ]
+      }
+     },
+     "model-ac": "0050177",
+     "source": "SUPERFAMILY",
+     "locations": [
+      {
+       "start": 203,
+       "end": 303,
+       "representative": false,
+       "hmmLength": 113,
+       "evalue": 9.29e-26,
+       "location-fragments": [
+        {
+         "start": 203,
+         "end": 303,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "PTHR11014",
+      "name": null,
+      "description": "PEPTIDASE M20 FAMILY MEMBER",
+      "type": "Family",
+      "signatureLibraryRelease": {
+       "library": "PANTHER",
+       "version": "19.0"
+      },
+      "entry": {
+       "accession": "IPR017439",
+       "name": "Amidohydrolase",
+       "description": "Amidohydrolase",
+       "type": "Family",
+       "goXRefs": [
+        {
+         "name": "hydrolase activity",
+         "databaseName": "GO",
+         "category": "MOLECULAR_FUNCTION",
+         "id": "GO:0016787"
+        }
+       ],
+       "pathwayXRefs": [
+        {
+         "name": "L-lysine biosynthesis II",
+         "databaseName": "MetaCyc",
+         "id": "PWY-2941"
+        }
+       ]
+      }
+     },
+     "model-ac": "PTHR11014",
+     "name": "PEPTIDASE M20 FAMILY MEMBER",
+     "evalue": 4.7e-86,
+     "score": 300.6,
+     "proteinClass": null,
+     "graftPoint": null,
+     "ancestralNode": null,
+     "goXRefs": [],
+     "source": "PANTHER",
+     "locations": [
+      {
+       "start": 23,
+       "end": 397,
+       "representative": true,
+       "evalue": 5.5e-86,
+       "score": 300.4,
+       "hmmStart": 35,
+       "hmmEnd": 389,
+       "hmmLength": 421,
+       "hmmBounds": "INCOMPLETE",
+       "envelopeStart": 10,
+       "envelopeEnd": 421,
+       "location-fragments": [
+        {
+         "start": 23,
+         "end": 397,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "G3DSA:3.30.70.360:FF:000017",
+      "name": null,
+      "description": "Amidohydrolase, putative",
+      "type": "Region",
+      "signatureLibraryRelease": {
+       "library": "CATH-FunFam",
+       "version": "4.3.0"
+      },
+      "entry": null
+     },
+     "model-ac": "3.30.70.360-FF-000017",
+     "evalue": 1.2e-55,
+     "score": 188.3,
+     "source": "CATH-FunFam",
+     "locations": [
+      {
+       "start": 199,
+       "end": 315,
+       "representative": false,
+       "hmmStart": 1,
+       "hmmEnd": 116,
+       "hmmLength": 117,
+       "hmmBounds": "N_TERMINAL_COMPLETE",
+       "evalue": 1.9e-55,
+       "score": 187.6,
+       "envelopeStart": 199,
+       "envelopeEnd": 315,
+       "location-fragments": [
+        {
+         "start": 199,
+         "end": 315,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "xref": [
+    {
+     "name": "AFUA_6G09600",
+     "id": "AFUA_6G09600"
+    }
+   ]
+  },
+  {
+   "sequence": "MDVWDHSRPIDDETIKKTPSFTTLPIRINKENDVADAATRRALRDWDHCLHDGLAQKVQISISDLGNLGAFAYPEVPPERLAILTYLTDLGMLHDDGYEAMDMDQARTEHREFGSLFDPNEQLPLRRGTRAPKLKKLVSQILLEAIRIDRDMGMYMFDMYNKGWLSVAGGEGKVPQFKSLEEYQAYRRDDFGIRYTPTNVNCPHLDSLSTNLTTPIRAFWPMVEFGMAMQLSDEDKRLIEPVMEPINKAIIWTNDYWSFDREYHESITNGSRLTNVVDVVRQIENKSIDEAKAAVRQLLVDLEQQYLERKRAIYAQNPSLPSHLRKWIEVVGITVAGTHFWASCSPRHHAWRKNSGNGLELANHAAVPTLTTPSNNHNLSNGSDEQMQDWGSGTRTRICPIAGQEVLQPNAKLSLGKQDSGNTMRAALALLARAAEQCESLFNGMEHERAMLLQSDDKKARLSWEDRSKGSDELDHSWHKPARTALQGPIHYICSMPSKGVRSRMIEAFNYWLEVDETSLTKIRRLVDLLHNASLILDDIEDNSPKRRGRPATHTIFGHSQAINSANFMFVQAVQVARQFRNPNVVDILLEELENLHLGQSWDLDWKYKLRCPSPSEYLNMVDNKTGGLFRLLLRLMQAEKKGTTEVDLDRLTVLFGRFFQIRDDYMNLRSGLYTEQKGFCEDLDEGKFSYPIVVCVANDAHFRDIINGVFRQRPTAITSGMQALAPEIKQYVVEYLSTSGAFQHCQEFLMQLENSIVTEIDRIEKVTNEANPMLRLLLEKLSVKEN",
+   "md5": "15C4C26EC5F5A7AF37AE7213F4016B45",
+   "matches": [
+    {
+     "signature": {
+      "accession": "Coil",
+      "name": null,
+      "description": "Coil",
+      "type": "Region",
+      "signatureLibraryRelease": {
+       "library": "COILS",
+       "version": "2.2.1"
+      },
+      "entry": null
+     },
+     "model-ac": "Coil",
+     "source": "COILS",
+     "locations": [
+      {
+       "start": 285,
+       "end": 308,
+       "representative": false,
+       "location-fragments": [
+        {
+         "start": 285,
+         "end": 308,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      },
+      {
+       "start": 750,
+       "end": 770,
+       "representative": false,
+       "location-fragments": [
+        {
+         "start": 750,
+         "end": 770,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "SFLDS00005",
+      "name": "Isoprenoid_Synthase_Type_I",
+      "description": "Isoprenoid Synthase Type I",
+      "type": "Family",
+      "signatureLibraryRelease": {
+       "library": "SFLD",
+       "version": "4"
+      },
+      "entry": null
+     },
+     "model-ac": "SFLDS00005",
+     "evalue": 9.9e-40,
+     "score": 131.4,
+     "source": "SFLD",
+     "locations": [
+      {
+       "start": 490,
+       "end": 781,
+       "representative": false,
+       "hmmStart": 5,
+       "hmmEnd": 265,
+       "hmmLength": 271,
+       "hmmBounds": "INCOMPLETE",
+       "evalue": 3.2e-39,
+       "score": 129.7,
+       "envelopeStart": 486,
+       "envelopeEnd": 785,
+       "location-fragments": [
+        {
+         "start": 490,
+         "end": 781,
+         "dc-status": "CONTINUOUS"
+        }
+       ],
+       "sites": []
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "mobidb-lite",
+      "name": "disorder_prediction",
+      "description": "Consensus disorder prediction",
+      "type": "Region",
+      "signatureLibraryRelease": {
+       "library": "MobiDB-lite",
+       "version": "4.0"
+      },
+      "entry": null
+     },
+     "model-ac": "mobidb-lite",
+     "source": "MobiDB-lite",
+     "locations": [
+      {
+       "start": 369,
+       "end": 391,
+       "representative": false,
+       "location-fragments": [
+        {
+         "start": 369,
+         "end": 391,
+         "dc-status": "CONTINUOUS"
+        }
+       ],
+       "sequence-feature": null
+      },
+      {
+       "start": 369,
+       "end": 391,
+       "representative": false,
+       "location-fragments": [
+        {
+         "start": 369,
+         "end": 391,
+         "dc-status": "CONTINUOUS"
+        }
+       ],
+       "sequence-feature": "Polar"
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "PF00348",
+      "name": "polyprenyl_synt",
+      "description": "Polyprenyl synthetase",
+      "type": "Domain",
+      "signatureLibraryRelease": {
+       "library": "Pfam",
+       "version": "38.2"
+      },
+      "entry": {
+       "accession": "IPR000092",
+       "name": "Polyprenyl_synt",
+       "description": "Polyprenyl synthetase-like",
+       "type": "Family",
+       "goXRefs": [
+        {
+         "name": "isoprenoid biosynthetic process",
+         "databaseName": "GO",
+         "category": "BIOLOGICAL_PROCESS",
+         "id": "GO:0008299"
+        },
+        {
+         "name": "prenyltransferase activity",
+         "databaseName": "GO",
+         "category": "MOLECULAR_FUNCTION",
+         "id": "GO:0004659"
+        }
+       ],
+       "pathwayXRefs": [
+        {
+         "name": "Lanosterol biosynthesis",
+         "databaseName": "Reactome",
+         "id": "R-MMU-9969896"
+        },
+        {
+         "name": "Ubiquinol biosynthesis",
+         "databaseName": "Reactome",
+         "id": "R-HSA-2142789"
+        },
+        {
+         "name": "Ubiquinol biosynthesis",
+         "databaseName": "Reactome",
+         "id": "R-SPO-2142789"
+        },
+        {
+         "name": "Lanosterol biosynthesis",
+         "databaseName": "Reactome",
+         "id": "R-RNO-9969896"
+        },
+        {
+         "name": "Lanosterol biosynthesis",
+         "databaseName": "Reactome",
+         "id": "R-SCE-9969896"
+        },
+        {
+         "name": "Ubiquinol biosynthesis",
+         "databaseName": "Reactome",
+         "id": "R-SCE-2142789"
+        },
+        {
+         "name": "Ubiquinol biosynthesis",
+         "databaseName": "Reactome",
+         "id": "R-MMU-2142789"
+        },
+        {
+         "name": "Lanosterol biosynthesis",
+         "databaseName": "Reactome",
+         "id": "R-DDI-9969896"
+        },
+        {
+         "name": "Ubiquinol biosynthesis",
+         "databaseName": "Reactome",
+         "id": "R-DDI-2142789"
+        },
+        {
+         "name": "Ubiquinol biosynthesis",
+         "databaseName": "Reactome",
+         "id": "R-RNO-2142789"
+        },
+        {
+         "name": "Lanosterol biosynthesis",
+         "databaseName": "Reactome",
+         "id": "R-HSA-9969896"
+        },
+        {
+         "name": "Lanosterol biosynthesis",
+         "databaseName": "Reactome",
+         "id": "R-BTA-9969896"
+        },
+        {
+         "name": "Activation of gene expression by SREBF (SREBP)",
+         "databaseName": "Reactome",
+         "id": "R-HSA-2426168"
+        },
+        {
+         "name": "Lanosterol biosynthesis",
+         "databaseName": "Reactome",
+         "id": "R-SPO-9969896"
+        }
+       ]
+      }
+     },
+     "model-ac": "PF00348",
+     "evalue": 7.4e-56,
+     "score": 200.7,
+     "source": "Pfam",
+     "locations": [
+      {
+       "start": 485,
+       "end": 718,
+       "representative": false,
+       "hmmStart": 3,
+       "hmmEnd": 242,
+       "hmmLength": 252,
+       "hmmBounds": "INCOMPLETE",
+       "evalue": 1.2e-55,
+       "score": 200.0,
+       "envelopeStart": 483,
+       "envelopeEnd": 726,
+       "location-fragments": [
+        {
+         "start": 485,
+         "end": 718,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "PF19086",
+      "name": "Terpene_syn_C_2",
+      "description": "Terpene synthase family 2, C-terminal metal binding",
+      "type": "Domain",
+      "signatureLibraryRelease": {
+       "library": "Pfam",
+       "version": "38.2"
+      },
+      "entry": null
+     },
+     "model-ac": "PF19086",
+     "evalue": 1.9e-11,
+     "score": 55.6,
+     "source": "Pfam",
+     "locations": [
+      {
+       "start": 217,
+       "end": 303,
+       "representative": false,
+       "hmmStart": 114,
+       "hmmEnd": 197,
+       "hmmLength": 199,
+       "hmmBounds": "INCOMPLETE",
+       "evalue": 4.3e-05,
+       "score": 34.9,
+       "envelopeStart": 208,
+       "envelopeEnd": 305,
+       "location-fragments": [
+        {
+         "start": 217,
+         "end": 303,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "G3DSA:1.10.600.10",
+      "name": null,
+      "description": "Farnesyl Diphosphate Synthase",
+      "type": "Homologous_superfamily",
+      "signatureLibraryRelease": {
+       "library": "CATH-Gene3D",
+       "version": "4.3.0"
+      },
+      "entry": {
+       "accession": "IPR008949",
+       "name": "Isoprenoid_synthase_dom_sf",
+       "description": "Isoprenoid synthase domain superfamily",
+       "type": "Homologous_superfamily",
+       "goXRefs": [],
+       "pathwayXRefs": [
+        {
+         "name": "Complex I biogenesis",
+         "databaseName": "Reactome",
+         "id": "R-BTA-6799198"
+        },
+        {
+         "name": "Ubiquinol biosynthesis",
+         "databaseName": "Reactome",
+         "id": "R-HSA-2142789"
+        },
+        {
+         "name": "Complex I biogenesis",
+         "databaseName": "Reactome",
+         "id": "R-RNO-6799198"
+        },
+        {
+         "name": "Lanosterol biosynthesis",
+         "databaseName": "Reactome",
+         "id": "R-RNO-9969896"
+        },
+        {
+         "name": "Lanosterol biosynthesis",
+         "databaseName": "Reactome",
+         "id": "R-DDI-9969896"
+        },
+        {
+         "name": "Ubiquinol biosynthesis",
+         "databaseName": "Reactome",
+         "id": "R-MMU-2142789"
+        },
+        {
+         "name": "Complex I biogenesis",
+         "databaseName": "Reactome",
+         "id": "R-MMU-6799198"
+        },
+        {
+         "name": "Lanosterol biosynthesis",
+         "databaseName": "Reactome",
+         "id": "R-HSA-9969896"
+        },
+        {
+         "name": "Lanosterol biosynthesis",
+         "databaseName": "Reactome",
+         "id": "R-BTA-9969896"
+        },
+        {
+         "name": "Complex I biogenesis",
+         "databaseName": "Reactome",
+         "id": "R-DME-6799198"
+        },
+        {
+         "name": "Lanosterol biosynthesis",
+         "databaseName": "Reactome",
+         "id": "R-SCE-9969896"
+        },
+        {
+         "name": "Activation of gene expression by SREBF (SREBP)",
+         "databaseName": "Reactome",
+         "id": "R-HSA-2426168"
+        },
+        {
+         "name": "PPARA activates gene expression",
+         "databaseName": "Reactome",
+         "id": "R-HSA-1989781"
+        },
+        {
+         "name": "Lanosterol biosynthesis",
+         "databaseName": "Reactome",
+         "id": "R-MMU-9969896"
+        },
+        {
+         "name": "Lanosterol biosynthesis",
+         "databaseName": "Reactome",
+         "id": "R-SPO-9969896"
+        },
+        {
+         "name": "Ubiquinol biosynthesis",
+         "databaseName": "Reactome",
+         "id": "R-SPO-2142789"
+        },
+        {
+         "name": "Ubiquinol biosynthesis",
+         "databaseName": "Reactome",
+         "id": "R-DDI-2142789"
+        },
+        {
+         "name": "Complex I biogenesis",
+         "databaseName": "Reactome",
+         "id": "R-HSA-6799198"
+        },
+        {
+         "name": "Ubiquinol biosynthesis",
+         "databaseName": "Reactome",
+         "id": "R-RNO-2142789"
+        },
+        {
+         "name": "Ubiquinol biosynthesis",
+         "databaseName": "Reactome",
+         "id": "R-SCE-2142789"
+        }
+       ]
+      }
+     },
+     "model-ac": "5ermB00",
+     "evalue": 2.9e-68,
+     "score": 232.6,
+     "source": "CATH-Gene3D",
+     "locations": [
+      {
+       "start": 3,
+       "end": 357,
+       "representative": true,
+       "hmmStart": 2,
+       "hmmEnd": 327,
+       "hmmLength": 343,
+       "hmmBounds": "INCOMPLETE",
+       "evalue": 2.5e-67,
+       "score": 229.5,
+       "envelopeStart": 3,
+       "envelopeEnd": 357,
+       "location-fragments": [
+        {
+         "start": 3,
+         "end": 357,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "G3DSA:1.10.600.10",
+      "name": null,
+      "description": "Farnesyl Diphosphate Synthase",
+      "type": "Homologous_superfamily",
+      "signatureLibraryRelease": {
+       "library": "CATH-Gene3D",
+       "version": "4.3.0"
+      },
+      "entry": {
+       "accession": "IPR008949",
+       "name": "Isoprenoid_synthase_dom_sf",
+       "description": "Isoprenoid synthase domain superfamily",
+       "type": "Homologous_superfamily",
+       "goXRefs": [],
+       "pathwayXRefs": [
+        {
+         "name": "Complex I biogenesis",
+         "databaseName": "Reactome",
+         "id": "R-BTA-6799198"
+        },
+        {
+         "name": "Ubiquinol biosynthesis",
+         "databaseName": "Reactome",
+         "id": "R-HSA-2142789"
+        },
+        {
+         "name": "Complex I biogenesis",
+         "databaseName": "Reactome",
+         "id": "R-RNO-6799198"
+        },
+        {
+         "name": "Lanosterol biosynthesis",
+         "databaseName": "Reactome",
+         "id": "R-RNO-9969896"
+        },
+        {
+         "name": "Lanosterol biosynthesis",
+         "databaseName": "Reactome",
+         "id": "R-DDI-9969896"
+        },
+        {
+         "name": "Ubiquinol biosynthesis",
+         "databaseName": "Reactome",
+         "id": "R-MMU-2142789"
+        },
+        {
+         "name": "Complex I biogenesis",
+         "databaseName": "Reactome",
+         "id": "R-MMU-6799198"
+        },
+        {
+         "name": "Lanosterol biosynthesis",
+         "databaseName": "Reactome",
+         "id": "R-HSA-9969896"
+        },
+        {
+         "name": "Lanosterol biosynthesis",
+         "databaseName": "Reactome",
+         "id": "R-BTA-9969896"
+        },
+        {
+         "name": "Complex I biogenesis",
+         "databaseName": "Reactome",
+         "id": "R-DME-6799198"
+        },
+        {
+         "name": "Lanosterol biosynthesis",
+         "databaseName": "Reactome",
+         "id": "R-SCE-9969896"
+        },
+        {
+         "name": "Activation of gene expression by SREBF (SREBP)",
+         "databaseName": "Reactome",
+         "id": "R-HSA-2426168"
+        },
+        {
+         "name": "PPARA activates gene expression",
+         "databaseName": "Reactome",
+         "id": "R-HSA-1989781"
+        },
+        {
+         "name": "Lanosterol biosynthesis",
+         "databaseName": "Reactome",
+         "id": "R-MMU-9969896"
+        },
+        {
+         "name": "Lanosterol biosynthesis",
+         "databaseName": "Reactome",
+         "id": "R-SPO-9969896"
+        },
+        {
+         "name": "Ubiquinol biosynthesis",
+         "databaseName": "Reactome",
+         "id": "R-SPO-2142789"
+        },
+        {
+         "name": "Ubiquinol biosynthesis",
+         "databaseName": "Reactome",
+         "id": "R-DDI-2142789"
+        },
+        {
+         "name": "Complex I biogenesis",
+         "databaseName": "Reactome",
+         "id": "R-HSA-6799198"
+        },
+        {
+         "name": "Ubiquinol biosynthesis",
+         "databaseName": "Reactome",
+         "id": "R-RNO-2142789"
+        },
+        {
+         "name": "Ubiquinol biosynthesis",
+         "databaseName": "Reactome",
+         "id": "R-SCE-2142789"
+        }
+       ]
+      }
+     },
+     "model-ac": "5eroA00",
+     "evalue": 3e-80,
+     "score": 271.6,
+     "source": "CATH-Gene3D",
+     "locations": [
+      {
+       "start": 481,
+       "end": 784,
+       "representative": false,
+       "hmmStart": 8,
+       "hmmEnd": 306,
+       "hmmLength": 307,
+       "hmmBounds": "INCOMPLETE",
+       "evalue": 1e-79,
+       "score": 269.8,
+       "envelopeStart": 481,
+       "envelopeEnd": 784,
+       "location-fragments": [
+        {
+         "start": 481,
+         "end": 784,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "SSF48576",
+      "name": null,
+      "description": "Terpenoid synthases",
+      "type": "Homologous_superfamily",
+      "signatureLibraryRelease": {
+       "library": "SUPERFAMILY",
+       "version": "1.75"
+      },
+      "entry": {
+       "accession": "IPR008949",
+       "name": "Isoprenoid_synthase_dom_sf",
+       "description": "Isoprenoid synthase domain superfamily",
+       "type": "Homologous_superfamily",
+       "goXRefs": [],
+       "pathwayXRefs": [
+        {
+         "name": "Complex I biogenesis",
+         "databaseName": "Reactome",
+         "id": "R-BTA-6799198"
+        },
+        {
+         "name": "Ubiquinol biosynthesis",
+         "databaseName": "Reactome",
+         "id": "R-HSA-2142789"
+        },
+        {
+         "name": "Complex I biogenesis",
+         "databaseName": "Reactome",
+         "id": "R-RNO-6799198"
+        },
+        {
+         "name": "Lanosterol biosynthesis",
+         "databaseName": "Reactome",
+         "id": "R-RNO-9969896"
+        },
+        {
+         "name": "Lanosterol biosynthesis",
+         "databaseName": "Reactome",
+         "id": "R-DDI-9969896"
+        },
+        {
+         "name": "Ubiquinol biosynthesis",
+         "databaseName": "Reactome",
+         "id": "R-MMU-2142789"
+        },
+        {
+         "name": "Complex I biogenesis",
+         "databaseName": "Reactome",
+         "id": "R-MMU-6799198"
+        },
+        {
+         "name": "Lanosterol biosynthesis",
+         "databaseName": "Reactome",
+         "id": "R-HSA-9969896"
+        },
+        {
+         "name": "Lanosterol biosynthesis",
+         "databaseName": "Reactome",
+         "id": "R-BTA-9969896"
+        },
+        {
+         "name": "Complex I biogenesis",
+         "databaseName": "Reactome",
+         "id": "R-DME-6799198"
+        },
+        {
+         "name": "Lanosterol biosynthesis",
+         "databaseName": "Reactome",
+         "id": "R-SCE-9969896"
+        },
+        {
+         "name": "Activation of gene expression by SREBF (SREBP)",
+         "databaseName": "Reactome",
+         "id": "R-HSA-2426168"
+        },
+        {
+         "name": "PPARA activates gene expression",
+         "databaseName": "Reactome",
+         "id": "R-HSA-1989781"
+        },
+        {
+         "name": "Lanosterol biosynthesis",
+         "databaseName": "Reactome",
+         "id": "R-MMU-9969896"
+        },
+        {
+         "name": "Lanosterol biosynthesis",
+         "databaseName": "Reactome",
+         "id": "R-SPO-9969896"
+        },
+        {
+         "name": "Ubiquinol biosynthesis",
+         "databaseName": "Reactome",
+         "id": "R-SPO-2142789"
+        },
+        {
+         "name": "Ubiquinol biosynthesis",
+         "databaseName": "Reactome",
+         "id": "R-DDI-2142789"
+        },
+        {
+         "name": "Complex I biogenesis",
+         "databaseName": "Reactome",
+         "id": "R-HSA-6799198"
+        },
+        {
+         "name": "Ubiquinol biosynthesis",
+         "databaseName": "Reactome",
+         "id": "R-RNO-2142789"
+        },
+        {
+         "name": "Ubiquinol biosynthesis",
+         "databaseName": "Reactome",
+         "id": "R-SCE-2142789"
+        }
+       ]
+      }
+     },
+     "model-ac": "0049855",
+     "source": "SUPERFAMILY",
+     "locations": [
+      {
+       "start": 478,
+       "end": 782,
+       "representative": true,
+       "hmmLength": 348,
+       "evalue": 1.19e-65,
+       "location-fragments": [
+        {
+         "start": 478,
+         "end": 782,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "SSF48576",
+      "name": null,
+      "description": "Terpenoid synthases",
+      "type": "Homologous_superfamily",
+      "signatureLibraryRelease": {
+       "library": "SUPERFAMILY",
+       "version": "1.75"
+      },
+      "entry": {
+       "accession": "IPR008949",
+       "name": "Isoprenoid_synthase_dom_sf",
+       "description": "Isoprenoid synthase domain superfamily",
+       "type": "Homologous_superfamily",
+       "goXRefs": [],
+       "pathwayXRefs": [
+        {
+         "name": "Complex I biogenesis",
+         "databaseName": "Reactome",
+         "id": "R-BTA-6799198"
+        },
+        {
+         "name": "Ubiquinol biosynthesis",
+         "databaseName": "Reactome",
+         "id": "R-HSA-2142789"
+        },
+        {
+         "name": "Complex I biogenesis",
+         "databaseName": "Reactome",
+         "id": "R-RNO-6799198"
+        },
+        {
+         "name": "Lanosterol biosynthesis",
+         "databaseName": "Reactome",
+         "id": "R-RNO-9969896"
+        },
+        {
+         "name": "Lanosterol biosynthesis",
+         "databaseName": "Reactome",
+         "id": "R-DDI-9969896"
+        },
+        {
+         "name": "Ubiquinol biosynthesis",
+         "databaseName": "Reactome",
+         "id": "R-MMU-2142789"
+        },
+        {
+         "name": "Complex I biogenesis",
+         "databaseName": "Reactome",
+         "id": "R-MMU-6799198"
+        },
+        {
+         "name": "Lanosterol biosynthesis",
+         "databaseName": "Reactome",
+         "id": "R-HSA-9969896"
+        },
+        {
+         "name": "Lanosterol biosynthesis",
+         "databaseName": "Reactome",
+         "id": "R-BTA-9969896"
+        },
+        {
+         "name": "Complex I biogenesis",
+         "databaseName": "Reactome",
+         "id": "R-DME-6799198"
+        },
+        {
+         "name": "Lanosterol biosynthesis",
+         "databaseName": "Reactome",
+         "id": "R-SCE-9969896"
+        },
+        {
+         "name": "Activation of gene expression by SREBF (SREBP)",
+         "databaseName": "Reactome",
+         "id": "R-HSA-2426168"
+        },
+        {
+         "name": "PPARA activates gene expression",
+         "databaseName": "Reactome",
+         "id": "R-HSA-1989781"
+        },
+        {
+         "name": "Lanosterol biosynthesis",
+         "databaseName": "Reactome",
+         "id": "R-MMU-9969896"
+        },
+        {
+         "name": "Lanosterol biosynthesis",
+         "databaseName": "Reactome",
+         "id": "R-SPO-9969896"
+        },
+        {
+         "name": "Ubiquinol biosynthesis",
+         "databaseName": "Reactome",
+         "id": "R-SPO-2142789"
+        },
+        {
+         "name": "Ubiquinol biosynthesis",
+         "databaseName": "Reactome",
+         "id": "R-DDI-2142789"
+        },
+        {
+         "name": "Complex I biogenesis",
+         "databaseName": "Reactome",
+         "id": "R-HSA-6799198"
+        },
+        {
+         "name": "Ubiquinol biosynthesis",
+         "databaseName": "Reactome",
+         "id": "R-RNO-2142789"
+        },
+        {
+         "name": "Ubiquinol biosynthesis",
+         "databaseName": "Reactome",
+         "id": "R-SCE-2142789"
+        }
+       ]
+      }
+     },
+     "model-ac": "0047573",
+     "source": "SUPERFAMILY",
+     "locations": [
+      {
+       "start": 32,
+       "end": 352,
+       "representative": false,
+       "hmmLength": 354,
+       "evalue": 7.19e-39,
+       "location-fragments": [
+        {
+         "start": 32,
+         "end": 352,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "PTHR12001",
+      "name": null,
+      "description": "GERANYLGERANYL PYROPHOSPHATE SYNTHASE",
+      "type": "Family",
+      "signatureLibraryRelease": {
+       "library": "PANTHER",
+       "version": "19.0"
+      },
+      "entry": null
+     },
+     "model-ac": "PTHR12001",
+     "name": "GERANYLGERANYL PYROPHOSPHATE SYNTHASE",
+     "evalue": 2.3e-78,
+     "score": 275.7,
+     "proteinClass": null,
+     "graftPoint": null,
+     "ancestralNode": null,
+     "goXRefs": [],
+     "source": "PANTHER",
+     "locations": [
+      {
+       "start": 460,
+       "end": 783,
+       "representative": true,
+       "evalue": 5.3e-78,
+       "score": 274.5,
+       "hmmStart": 92,
+       "hmmEnd": 399,
+       "hmmLength": 403,
+       "hmmBounds": "INCOMPLETE",
+       "envelopeStart": 342,
+       "envelopeEnd": 786,
+       "location-fragments": [
+        {
+         "start": 460,
+         "end": 783,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "xref": [
+    {
+     "name": "AFUA_6G09770",
+     "id": "AFUA_6G09770"
+    }
+   ]
+  },
+  {
+   "sequence": "MKLTASILFSLASVTPLVSGHYVFSKLIVDGKPTQDFEYIRRNTNNYMPTLPSEILSNDFRCNKGSMQSAANTKVYKVAPGTELGFQLAYGAEMKHPGPLQIYMSKAPGDVRSYDGSGDWFKVHQEGLCADTSKGIKDEDWCTWGKDTASFKIPQDTPAGQYLVRVEHIGLHRGFLGEAEFYFTCAQIEVTGSGSGSPSPTVKIPGVYKPDDPNVHFNIWYPTPTAYSLPGPSVWTGGSAGGASPTAPAVNNNAVQAAPTTMTTVSSPANPTAGAEAEADCGSSESSSAVAPEGTLKKWEQCGGLNWTGSGSCEARTTCHQYNPYYYQCI",
+   "md5": "2923DE34A005B55D6E761CFCA5C84021",
+   "matches": [
+    {
+     "signature": {
+      "accession": "cd21175",
+      "name": "LPMO_AA9",
+      "description": "lytic polysaccharide monooxygenase (LPMO) auxiliary activity family 9 (AA9)",
+      "type": "Domain",
+      "signatureLibraryRelease": {
+       "library": "CDD",
+       "version": "3.21"
+      },
+      "entry": {
+       "accession": "IPR005103",
+       "name": "AA9_LPMO",
+       "description": "Auxiliary Activity family 9, catalytic domain",
+       "type": "Domain",
+       "goXRefs": [],
+       "pathwayXRefs": []
+      }
+     },
+     "model-ac": "cd21175",
+     "source": "CDD",
+     "locations": [
+      {
+       "start": 21,
+       "end": 235,
+       "representative": false,
+       "evalue": 2.85e-84,
+       "score": 252.13,
+       "location-fragments": [
+        {
+         "start": 21,
+         "end": 235,
+         "dc-status": "CONTINUOUS"
+        }
+       ],
+       "sites": [
+        {
+         "description": "putative chemical substrate binding site",
+         "numLocations": 8,
+         "siteLocations": [
+          {
+           "residue": "H",
+           "start": 21,
+           "end": 21
+          },
+          {
+           "residue": "Y",
+           "start": 47,
+           "end": 47
+          },
+          {
+           "residue": "Y",
+           "start": 90,
+           "end": 90
+          },
+          {
+           "residue": "G",
+           "start": 91,
+           "end": 91
+          },
+          {
+           "residue": "H",
+           "start": 96,
+           "end": 96
+          },
+          {
+           "residue": "H",
+           "start": 172,
+           "end": 172
+          },
+          {
+           "residue": "R",
+           "start": 173,
+           "end": 173
+          },
+          {
+           "residue": "W",
+           "start": 220,
+           "end": 220
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "mobidb-lite",
+      "name": "disorder_prediction",
+      "description": "Consensus disorder prediction",
+      "type": "Region",
+      "signatureLibraryRelease": {
+       "library": "MobiDB-lite",
+       "version": "4.0"
+      },
+      "entry": null
+     },
+     "model-ac": "mobidb-lite",
+     "source": "MobiDB-lite",
+     "locations": [
+      {
+       "start": 263,
+       "end": 292,
+       "representative": false,
+       "location-fragments": [
+        {
+         "start": 263,
+         "end": 292,
+         "dc-status": "CONTINUOUS"
+        }
+       ],
+       "sequence-feature": null
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "SIGNAL_PEPTIDE",
+      "name": null,
+      "description": "Signal Peptide",
+      "type": "Region",
+      "signatureLibraryRelease": {
+       "library": "DeepTMHMM2",
+       "version": "0.1.0"
+      },
+      "entry": null
+     },
+     "model-ac": "SIGNAL_PEPTIDE",
+     "source": "DeepTMHMM2",
+     "locations": [
+      {
+       "start": 1,
+       "end": 20,
+       "representative": false,
+       "location-fragments": [
+        {
+         "start": 1,
+         "end": 20,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "Signal_peptide",
+      "name": null,
+      "description": "Signal peptide",
+      "type": "Region",
+      "signatureLibraryRelease": {
+       "library": "TMbed",
+       "version": "1.0.2"
+      },
+      "entry": null
+     },
+     "model-ac": "Signal_peptide",
+     "source": "TMbed",
+     "locations": [
+      {
+       "start": 1,
+       "end": 20,
+       "representative": false,
+       "location-fragments": [
+        {
+         "start": 1,
+         "end": 20,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "PF03443",
+      "name": "AA9",
+      "description": "Auxiliary Activity family 9 (formerly GH61)",
+      "type": "Family",
+      "signatureLibraryRelease": {
+       "library": "Pfam",
+       "version": "38.2"
+      },
+      "entry": {
+       "accession": "IPR005103",
+       "name": "AA9_LPMO",
+       "description": "Auxiliary Activity family 9, catalytic domain",
+       "type": "Domain",
+       "goXRefs": [],
+       "pathwayXRefs": []
+      }
+     },
+     "model-ac": "PF03443",
+     "evalue": 8.1e-50,
+     "score": 181.1,
+     "source": "Pfam",
+     "locations": [
+      {
+       "start": 21,
+       "end": 227,
+       "representative": false,
+       "hmmStart": 1,
+       "hmmEnd": 207,
+       "hmmLength": 207,
+       "hmmBounds": "COMPLETE",
+       "evalue": 1.4e-49,
+       "score": 180.4,
+       "envelopeStart": 21,
+       "envelopeEnd": 227,
+       "location-fragments": [
+        {
+         "start": 21,
+         "end": 227,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "PF00734",
+      "name": "CBM_1",
+      "description": "Fungal cellulose binding domain",
+      "type": "Domain",
+      "signatureLibraryRelease": {
+       "library": "Pfam",
+       "version": "38.2"
+      },
+      "entry": {
+       "accession": "IPR000254",
+       "name": "CBD",
+       "description": "Cellulose-binding domain",
+       "type": "Domain",
+       "goXRefs": [
+        {
+         "name": "extracellular region",
+         "databaseName": "GO",
+         "category": "CELLULAR_COMPONENT",
+         "id": "GO:0005576"
+        },
+        {
+         "name": "carbohydrate metabolic process",
+         "databaseName": "GO",
+         "category": "BIOLOGICAL_PROCESS",
+         "id": "GO:0005975"
+        },
+        {
+         "name": "cellulose binding",
+         "databaseName": "GO",
+         "category": "MOLECULAR_FUNCTION",
+         "id": "GO:0030248"
+        }
+       ],
+       "pathwayXRefs": []
+      }
+     },
+     "model-ac": "PF00734",
+     "evalue": 2.5e-07,
+     "score": 41.8,
+     "source": "Pfam",
+     "locations": [
+      {
+       "start": 298,
+       "end": 326,
+       "representative": false,
+       "hmmStart": 1,
+       "hmmEnd": 29,
+       "hmmLength": 29,
+       "hmmBounds": "COMPLETE",
+       "evalue": 7.2e-07,
+       "score": 40.3,
+       "envelopeStart": 298,
+       "envelopeEnd": 326,
+       "location-fragments": [
+        {
+         "start": 298,
+         "end": 326,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "G3DSA:2.70.50.70",
+      "name": null,
+      "description": null,
+      "type": "Homologous_superfamily",
+      "signatureLibraryRelease": {
+       "library": "CATH-Gene3D",
+       "version": "4.3.0"
+      },
+      "entry": null
+     },
+     "model-ac": "4qi8A00",
+     "evalue": 4.3e-69,
+     "score": 234.5,
+     "source": "CATH-Gene3D",
+     "locations": [
+      {
+       "start": 21,
+       "end": 237,
+       "representative": true,
+       "hmmStart": 1,
+       "hmmEnd": 213,
+       "hmmLength": 214,
+       "hmmBounds": "N_TERMINAL_COMPLETE",
+       "evalue": 7e-69,
+       "score": 233.8,
+       "envelopeStart": 21,
+       "envelopeEnd": 237,
+       "location-fragments": [
+        {
+         "start": 21,
+         "end": 237,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "SSF57180",
+      "name": null,
+      "description": "Cellulose-binding domain",
+      "type": "Homologous_superfamily",
+      "signatureLibraryRelease": {
+       "library": "SUPERFAMILY",
+       "version": "1.75"
+      },
+      "entry": {
+       "accession": "IPR035971",
+       "name": "CBD_sf",
+       "description": "Cellulose-binding domain superfamily",
+       "type": "Homologous_superfamily",
+       "goXRefs": [
+        {
+         "name": "extracellular region",
+         "databaseName": "GO",
+         "category": "CELLULAR_COMPONENT",
+         "id": "GO:0005576"
+        },
+        {
+         "name": "carbohydrate metabolic process",
+         "databaseName": "GO",
+         "category": "BIOLOGICAL_PROCESS",
+         "id": "GO:0005975"
+        },
+        {
+         "name": "cellulose binding",
+         "databaseName": "GO",
+         "category": "MOLECULAR_FUNCTION",
+         "id": "GO:0030248"
+        }
+       ],
+       "pathwayXRefs": []
+      }
+     },
+     "model-ac": "0045846",
+     "source": "SUPERFAMILY",
+     "locations": [
+      {
+       "start": 296,
+       "end": 330,
+       "representative": false,
+       "hmmLength": 36,
+       "evalue": 1.96e-10,
+       "location-fragments": [
+        {
+         "start": 296,
+         "end": 330,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "PTHR33353",
+      "name": null,
+      "description": "PUTATIVE (AFU_ORTHOLOGUE AFUA_1G12560)-RELATED",
+      "type": "Family",
+      "signatureLibraryRelease": {
+       "library": "PANTHER",
+       "version": "19.0"
+      },
+      "entry": {
+       "accession": "IPR049892",
+       "name": "AA9",
+       "description": "Auxiliary Activity family 9",
+       "type": "Family",
+       "goXRefs": [],
+       "pathwayXRefs": []
+      }
+     },
+     "model-ac": "PTHR33353",
+     "name": "PUTATIVE (AFU_ORTHOLOGUE AFUA_1G12560)-RELATED",
+     "evalue": 1.4e-80,
+     "score": 283.2,
+     "proteinClass": null,
+     "graftPoint": null,
+     "ancestralNode": null,
+     "goXRefs": [],
+     "source": "PANTHER",
+     "locations": [
+      {
+       "start": 1,
+       "end": 330,
+       "representative": true,
+       "evalue": 1.6e-80,
+       "score": 283.0,
+       "hmmStart": 1,
+       "hmmEnd": 339,
+       "hmmLength": 341,
+       "hmmBounds": "N_TERMINAL_COMPLETE",
+       "envelopeStart": 1,
+       "envelopeEnd": 330,
+       "location-fragments": [
+        {
+         "start": 1,
+         "end": 330,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "xref": [
+    {
+     "name": "AFUA_6G09540",
+     "id": "AFUA_6G09540"
+    }
+   ]
+  },
+  {
+   "sequence": "MPRSTPVASEQVDFVMKLLGNTTKQITTATYIKLAWAVVISCNTGSNDTVFGITVNGRGAPIDGAGEMTGATIATIPQHGCILRVWSLPRMPAGMISRERVQRLLQHLELVLQDLMADPSCKVGDLPRMSRQEWDQIQRWSGTLPPVSRQCVHEIVNQRSLQFPNACAVSAPDGDLSYAELIRSANAVAAELLVHGVERGNYIPVLFEKCKWSPVAMLGVLKAGAAFVLLDSSYPPQRLHTICGGLKTQIILCSKDMYARAASLGPTAIAIHENAAFLADIPDVTFPVVSPENAAYVVFTSGSTGTPKGAVIDHQSYCSGALAHNRAHVLGRNSRVLQYASYAFDVSIMETLSTLMAGGCVCILSDLERHDHFANSVQRLAVTHAFLTPSTARLLMQRELPSLCVLVLGGEAMSLADRSYWMSRVRLMNEYGIAECSVASTIREVSHVEQKDIGFPMGVVAWVVDQNDHEKLVAIGATGELLLEGPSPPVGRSSSNRAGSGRCAMGSQAGSYKTGDLVRYNEDGSLSFISRKDSQIKIRGQRFELEEVEQHLRRIDEIQEATTVVAAPSDRPKQPYLVAFIVPRARESFCVCSARALIPHPTEEFRLQAATIQTKLHSILPAHMVPAIYLPVNRMPKTSSDKIDRCRLKEEVGKWSWSDLRAYSVSSMSHRAPSNRVEQDLQRVWEQILGILLDSVGVEDSFFHLGGDSIIAMQVVAEARSRGLDHSVQDINQLKTIKAIANKIGDVQRAAIKLVQNHAMLRARYVRQKDGAWKQFFTGYTEQCFRFSVHQVKSAQEMRQIIGESQTSLNPEHGPVFTVDLFHHGGEQSLLMIGHHLVLDLVSWRIILADMEAMILDPQHQPHLTMSFQTWAHLQAEYGTRHLEPPPGQQPCSIDEPSMRQFWGAENNANTGGDSKTRLIRMNDDLTRKLFGPSSQALDVEPVELLHAAILFSFVNTFPQRPALVIFGEAHGRETWDSSVDVTRTIGWFTTLWPVVAQVNPSDSLETVARTVRQARRAMDMHGWTHFTSVYHNTRQTKRSAGAHLMEITFNYAGKFQQVEQDGSLFRMEPMAKQNLFDGAAELGRWAMLEINSVILNGLLEFHVPYNRGTDEARVLTPWMDNLVKCLEGLASGFA",
+   "md5": "69C261AF9BF4AEB3A50C89EBA70EFAE1",
+   "matches": [
+    {
+     "signature": {
+      "accession": "Coil",
+      "name": null,
+      "description": "Coil",
+      "type": "Region",
+      "signatureLibraryRelease": {
+       "library": "COILS",
+       "version": "2.2.1"
+      },
+      "entry": null
+     },
+     "model-ac": "Coil",
+     "source": "COILS",
+     "locations": [
+      {
+       "start": 98,
+       "end": 118,
+       "representative": false,
+       "location-fragments": [
+        {
+         "start": 98,
+         "end": 118,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "cd05918",
+      "name": "A_NRPS_SidN3_like",
+      "description": "The adenylation (A) domain of siderophore-synthesizing nonribosomal peptide synthetases (NRPS)",
+      "type": "Domain",
+      "signatureLibraryRelease": {
+       "library": "CDD",
+       "version": "3.21"
+      },
+      "entry": null
+     },
+     "model-ac": "cd05918",
+     "source": "CDD",
+     "locations": [
+      {
+       "start": 152,
+       "end": 656,
+       "representative": false,
+       "evalue": 0.0,
+       "score": 618.403,
+       "location-fragments": [
+        {
+         "start": 152,
+         "end": 656,
+         "dc-status": "CONTINUOUS"
+        }
+       ],
+       "sites": [
+        {
+         "description": "AMP binding site",
+         "numLocations": 15,
+         "siteLocations": [
+          {
+           "residue": "T",
+           "start": 300,
+           "end": 300
+          },
+          {
+           "residue": "S",
+           "start": 301,
+           "end": 301
+          },
+          {
+           "residue": "G",
+           "start": 410,
+           "end": 410
+          },
+          {
+           "residue": "E",
+           "start": 411,
+           "end": 411
+          },
+          {
+           "residue": "N",
+           "start": 429,
+           "end": 429
+          },
+          {
+           "residue": "E",
+           "start": 430,
+           "end": 430
+          },
+          {
+           "residue": "Y",
+           "start": 431,
+           "end": 431
+          },
+          {
+           "residue": "G",
+           "start": 432,
+           "end": 432
+          },
+          {
+           "residue": "I",
+           "start": 433,
+           "end": 433
+          },
+          {
+           "residue": "A",
+           "start": 434,
+           "end": 434
+          },
+          {
+           "residue": "I",
+           "start": 453,
+           "end": 453
+          },
+          {
+           "residue": "D",
+           "start": 516,
+           "end": 516
+          },
+          {
+           "residue": "F",
+           "start": 528,
+           "end": 528
+          },
+          {
+           "residue": "R",
+           "start": 531,
+           "end": 531
+          },
+          {
+           "residue": "K",
+           "start": 642,
+           "end": 642
+          }
+         ]
+        },
+        {
+         "description": "acyl-activating enzyme (AAE) consensus motif",
+         "numLocations": 9,
+         "siteLocations": [
+          {
+           "residue": "V",
+           "start": 297,
+           "end": 297
+          },
+          {
+           "residue": "T",
+           "start": 300,
+           "end": 300
+          },
+          {
+           "residue": "S",
+           "start": 301,
+           "end": 301
+          },
+          {
+           "residue": "G",
+           "start": 302,
+           "end": 302
+          },
+          {
+           "residue": "S",
+           "start": 303,
+           "end": 303
+          },
+          {
+           "residue": "T",
+           "start": 304,
+           "end": 304
+          },
+          {
+           "residue": "G",
+           "start": 305,
+           "end": 305
+          },
+          {
+           "residue": "P",
+           "start": 307,
+           "end": 307
+          },
+          {
+           "residue": "K",
+           "start": 308,
+           "end": 308
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "cd19534",
+      "name": "E_NRPS",
+      "description": "Epimerization domain of nonribosomal peptide synthetases (NRPSs); belongs to the Condensation-domain family",
+      "type": "Domain",
+      "signatureLibraryRelease": {
+       "library": "CDD",
+       "version": "3.21"
+      },
+      "entry": null
+     },
+     "model-ac": "cd19534",
+     "source": "CDD",
+     "locations": [
+      {
+       "start": 747,
+       "end": 1134,
+       "representative": true,
+       "evalue": 4.41851e-126,
+       "score": 391.23,
+       "location-fragments": [
+        {
+         "start": 747,
+         "end": 1134,
+         "dc-status": "CONTINUOUS"
+        }
+       ],
+       "sites": []
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "mobidb-lite",
+      "name": "disorder_prediction",
+      "description": "Consensus disorder prediction",
+      "type": "Region",
+      "signatureLibraryRelease": {
+       "library": "MobiDB-lite",
+       "version": "4.0"
+      },
+      "entry": null
+     },
+     "model-ac": "mobidb-lite",
+     "source": "MobiDB-lite",
+     "locations": [
+      {
+       "start": 485,
+       "end": 507,
+       "representative": false,
+       "location-fragments": [
+        {
+         "start": 485,
+         "end": 507,
+         "dc-status": "CONTINUOUS"
+        }
+       ],
+       "sequence-feature": null
+      },
+      {
+       "start": 491,
+       "end": 502,
+       "representative": false,
+       "location-fragments": [
+        {
+         "start": 491,
+         "end": 502,
+         "dc-status": "CONTINUOUS"
+        }
+       ],
+       "sequence-feature": "Low complexity"
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "PIRSR001111-50",
+      "name": "PIRSR001111-50",
+      "description": null,
+      "type": "Region",
+      "signatureLibraryRelease": {
+       "library": "PIRSR",
+       "version": "2025_05"
+      },
+      "entry": null
+     },
+     "model-ac": "PIRSR001111-50",
+     "evalue": 0.00013,
+     "score": 12.3,
+     "source": "PIRSR",
+     "locations": [
+      {
+       "start": 678,
+       "end": 745,
+       "representative": false,
+       "hmmStart": 219,
+       "hmmEnd": 286,
+       "hmmLength": 292,
+       "hmmBounds": "INCOMPLETE",
+       "evalue": 0.00013,
+       "score": 12.3,
+       "envelopeStart": 661,
+       "envelopeEnd": 751,
+       "location-fragments": [
+        {
+         "start": 678,
+         "end": 745,
+         "dc-status": "CONTINUOUS"
+        }
+       ],
+       "sites": [
+        {
+         "description": "MOD_RES: O-(pantetheine 4'-phosphoryl)serine",
+         "numLocations": 1,
+         "siteLocations": [
+          {
+           "start": 709,
+           "end": 709,
+           "residue": "S"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "PF00501",
+      "name": "AMP-binding",
+      "description": "AMP-binding enzyme",
+      "type": "Family",
+      "signatureLibraryRelease": {
+       "library": "Pfam",
+       "version": "38.2"
+      },
+      "entry": {
+       "accession": "IPR000873",
+       "name": "AMP-dep_synth/lig_dom",
+       "description": "AMP-dependent synthetase/ligase domain",
+       "type": "Domain",
+       "goXRefs": [],
+       "pathwayXRefs": [
+        {
+         "name": "Synthesis of Ketone Bodies",
+         "databaseName": "Reactome",
+         "id": "R-RNO-77111"
+        },
+        {
+         "name": "Peroxisomal protein import",
+         "databaseName": "Reactome",
+         "id": "R-HSA-9033241"
+        },
+        {
+         "name": "Synthesis of very long-chain fatty acyl-CoAs",
+         "databaseName": "Reactome",
+         "id": "R-DDI-75876"
+        },
+        {
+         "name": "Arachidonate metabolism",
+         "databaseName": "Reactome",
+         "id": "R-HSA-2142753"
+        },
+        {
+         "name": "Conjugation of benzoate with glycine",
+         "databaseName": "Reactome",
+         "id": "R-MMU-177135"
+        },
+        {
+         "name": "Synthesis of bile acids and bile salts via 24-hydroxycholesterol",
+         "databaseName": "Reactome",
+         "id": "R-HSA-193775"
+        },
+        {
+         "name": "Synthesis of bile acids and bile salts via 7alpha-hydroxycholesterol",
+         "databaseName": "Reactome",
+         "id": "R-RNO-193368"
+        },
+        {
+         "name": "Conjugation of salicylate with glycine",
+         "databaseName": "Reactome",
+         "id": "R-MMU-177128"
+        },
+        {
+         "name": "Recycling of bile acids and salts",
+         "databaseName": "Reactome",
+         "id": "R-HSA-159418"
+        },
+        {
+         "name": "Neutrophil degranulation",
+         "databaseName": "Reactome",
+         "id": "R-MMU-6798695"
+        },
+        {
+         "name": "Mitochondrial Fatty Acid Beta-Oxidation",
+         "databaseName": "Reactome",
+         "id": "R-HSA-77289"
+        },
+        {
+         "name": "alpha-linolenic acid (ALA) metabolism",
+         "databaseName": "Reactome",
+         "id": "R-RNO-2046106"
+        },
+        {
+         "name": "Synthesis of Ketone Bodies",
+         "databaseName": "Reactome",
+         "id": "R-DRE-77111"
+        },
+        {
+         "name": "Dimycocersyl phthiocerol biosynthesis",
+         "databaseName": "Reactome",
+         "id": "R-MTU-9635470"
+        },
+        {
+         "name": "Linoleic acid (LA) metabolism",
+         "databaseName": "Reactome",
+         "id": "R-DDI-2046105"
+        },
+        {
+         "name": "Linoleic acid (LA) metabolism",
+         "databaseName": "Reactome",
+         "id": "R-RNO-2046105"
+        },
+        {
+         "name": "Ethanol oxidation",
+         "databaseName": "Reactome",
+         "id": "R-MMU-71384"
+        },
+        {
+         "name": "Conjugation of phenylacetate with glutamine",
+         "databaseName": "Reactome",
+         "id": "R-MMU-177162"
+        },
+        {
+         "name": "Mitochondrial Fatty Acid Beta-Oxidation",
+         "databaseName": "Reactome",
+         "id": "R-RNO-77289"
+        },
+        {
+         "name": "Beta-oxidation of very long chain fatty acids",
+         "databaseName": "Reactome",
+         "id": "R-HSA-390247"
+        },
+        {
+         "name": "Aspirin ADME",
+         "databaseName": "Reactome",
+         "id": "R-HSA-9749641"
+        },
+        {
+         "name": "Linoleic acid (LA) metabolism",
+         "databaseName": "Reactome",
+         "id": "R-SCE-2046105"
+        },
+        {
+         "name": "Beta oxidation of butanoyl-CoA to acetyl-CoA",
+         "databaseName": "Reactome",
+         "id": "R-HSA-77352"
+        },
+        {
+         "name": "Transport of fatty acids",
+         "databaseName": "Reactome",
+         "id": "R-MMU-804914"
+        },
+        {
+         "name": "Synthesis of Ketone Bodies",
+         "databaseName": "Reactome",
+         "id": "R-BTA-77111"
+        },
+        {
+         "name": "Linoleic acid (LA) metabolism",
+         "databaseName": "Reactome",
+         "id": "R-HSA-2046105"
+        },
+        {
+         "name": "Synthesis of very long-chain fatty acyl-CoAs",
+         "databaseName": "Reactome",
+         "id": "R-MMU-75876"
+        },
+        {
+         "name": "Mitochondrial Fatty Acid Beta-Oxidation",
+         "databaseName": "Reactome",
+         "id": "R-BTA-77289"
+        },
+        {
+         "name": "Ethanol oxidation",
+         "databaseName": "Reactome",
+         "id": "R-SPO-71384"
+        },
+        {
+         "name": "Fatty acyl-CoA biosynthesis",
+         "databaseName": "Reactome",
+         "id": "R-RNO-75105"
+        },
+        {
+         "name": "Intracellular metabolism of fatty acids regulates insulin secretion",
+         "databaseName": "Reactome",
+         "id": "R-SPO-434313"
+        },
+        {
+         "name": "alpha-linolenic acid (ALA) metabolism",
+         "databaseName": "Reactome",
+         "id": "R-DDI-2046106"
+        },
+        {
+         "name": "Alpha-oxidation of phytanate",
+         "databaseName": "Reactome",
+         "id": "R-HSA-389599"
+        },
+        {
+         "name": "Conjugation of phenylacetate with glutamine",
+         "databaseName": "Reactome",
+         "id": "R-HSA-177162"
+        },
+        {
+         "name": "Synthesis of Ketone Bodies",
+         "databaseName": "Reactome",
+         "id": "R-DDI-77111"
+        },
+        {
+         "name": "Defective SLC27A4 causes ichthyosis prematurity syndrome (IPS)",
+         "databaseName": "Reactome",
+         "id": "R-HSA-5619108"
+        },
+        {
+         "name": "Synthesis of bile acids and bile salts via 7alpha-hydroxycholesterol",
+         "databaseName": "Reactome",
+         "id": "R-MMU-193368"
+        },
+        {
+         "name": "Transport of fatty acids",
+         "databaseName": "Reactome",
+         "id": "R-HSA-804914"
+        },
+        {
+         "name": "Recycling of bile acids and salts",
+         "databaseName": "Reactome",
+         "id": "R-RNO-159418"
+        },
+        {
+         "name": "Beta-oxidation of very long chain fatty acids",
+         "databaseName": "Reactome",
+         "id": "R-MMU-390247"
+        },
+        {
+         "name": "Ethanol oxidation",
+         "databaseName": "Reactome",
+         "id": "R-DDI-71384"
+        },
+        {
+         "name": "Conjugation of phenylacetate with glutamine",
+         "databaseName": "Reactome",
+         "id": "R-RNO-177162"
+        },
+        {
+         "name": "Synthesis of very long-chain fatty acyl-CoAs",
+         "databaseName": "Reactome",
+         "id": "R-DME-75876"
+        },
+        {
+         "name": "Fatty acyl-CoA biosynthesis",
+         "databaseName": "Reactome",
+         "id": "R-HSA-75105"
+        },
+        {
+         "name": "Intracellular metabolism of fatty acids regulates insulin secretion",
+         "databaseName": "Reactome",
+         "id": "R-HSA-434313"
+        },
+        {
+         "name": "Ethanol oxidation",
+         "databaseName": "Reactome",
+         "id": "R-SCE-71384"
+        },
+        {
+         "name": "Transport of fatty acids",
+         "databaseName": "Reactome",
+         "id": "R-RNO-804914"
+        },
+        {
+         "name": "Ethanol oxidation",
+         "databaseName": "Reactome",
+         "id": "R-HSA-71384"
+        },
+        {
+         "name": "Synthesis of bile acids and bile salts via 24-hydroxycholesterol",
+         "databaseName": "Reactome",
+         "id": "R-MMU-193775"
+        },
+        {
+         "name": "Transcriptional activation of mitochondrial biogenesis",
+         "databaseName": "Reactome",
+         "id": "R-HSA-2151201"
+        },
+        {
+         "name": "Alpha-oxidation of phytanate",
+         "databaseName": "Reactome",
+         "id": "R-RNO-389599"
+        },
+        {
+         "name": "Intracellular metabolism of fatty acids regulates insulin secretion",
+         "databaseName": "Reactome",
+         "id": "R-SCE-434313"
+        },
+        {
+         "name": "Synthesis of very long-chain fatty acyl-CoAs",
+         "databaseName": "Reactome",
+         "id": "R-RNO-75876"
+        },
+        {
+         "name": "Ethanol oxidation",
+         "databaseName": "Reactome",
+         "id": "R-DME-71384"
+        },
+        {
+         "name": "Recycling of bile acids and salts",
+         "databaseName": "Reactome",
+         "id": "R-MMU-159418"
+        },
+        {
+         "name": "Intracellular metabolism of fatty acids regulates insulin secretion",
+         "databaseName": "Reactome",
+         "id": "R-MMU-434313"
+        },
+        {
+         "name": "Synthesis of bile acids and bile salts via 7alpha-hydroxycholesterol",
+         "databaseName": "Reactome",
+         "id": "R-HSA-193368"
+        },
+        {
+         "name": "Neutrophil degranulation",
+         "databaseName": "Reactome",
+         "id": "R-HSA-6798695"
+        },
+        {
+         "name": "Beta-oxidation of very long chain fatty acids",
+         "databaseName": "Reactome",
+         "id": "R-RNO-390247"
+        },
+        {
+         "name": "alpha-linolenic acid (ALA) metabolism",
+         "databaseName": "Reactome",
+         "id": "R-HSA-2046106"
+        },
+        {
+         "name": "Synthesis of very long-chain fatty acyl-CoAs",
+         "databaseName": "Reactome",
+         "id": "R-SCE-75876"
+        },
+        {
+         "name": "MLL4 and MLL3 complexes regulate expression of PPARG target genes in adipogenesis and hepatic steatosis",
+         "databaseName": "Reactome",
+         "id": "R-HSA-9841922"
+        },
+        {
+         "name": "alpha-linolenic acid (ALA) metabolism",
+         "databaseName": "Reactome",
+         "id": "R-SCE-2046106"
+        },
+        {
+         "name": "Conjugation of salicylate with glycine",
+         "databaseName": "Reactome",
+         "id": "R-RNO-177128"
+        },
+        {
+         "name": "Fatty acyl-CoA biosynthesis",
+         "databaseName": "Reactome",
+         "id": "R-MMU-75105"
+        },
+        {
+         "name": "Synthesis of very long-chain fatty acyl-CoAs",
+         "databaseName": "Reactome",
+         "id": "R-HSA-75876"
+        },
+        {
+         "name": "Aspirin ADME",
+         "databaseName": "Reactome",
+         "id": "R-MMU-9749641"
+        },
+        {
+         "name": "Linoleic acid (LA) metabolism",
+         "databaseName": "Reactome",
+         "id": "R-MMU-2046105"
+        },
+        {
+         "name": "Synthesis of very long-chain fatty acyl-CoAs",
+         "databaseName": "Reactome",
+         "id": "R-SPO-75876"
+        },
+        {
+         "name": "Conjugation of salicylate with glycine",
+         "databaseName": "Reactome",
+         "id": "R-HSA-177128"
+        },
+        {
+         "name": "alpha-linolenic acid (ALA) metabolism",
+         "databaseName": "Reactome",
+         "id": "R-MMU-2046106"
+        },
+        {
+         "name": "Mitochondrial Fatty Acid Beta-Oxidation",
+         "databaseName": "Reactome",
+         "id": "R-MMU-77289"
+        },
+        {
+         "name": "Intracellular metabolism of fatty acids regulates insulin secretion",
+         "databaseName": "Reactome",
+         "id": "R-RNO-434313"
+        },
+        {
+         "name": "Mitochondrial Fatty Acid Beta-Oxidation",
+         "databaseName": "Reactome",
+         "id": "R-DRE-77289"
+        },
+        {
+         "name": "Synthesis of Ketone Bodies",
+         "databaseName": "Reactome",
+         "id": "R-CEL-77111"
+        },
+        {
+         "name": "Synthesis of very long-chain fatty acyl-CoAs",
+         "databaseName": "Reactome",
+         "id": "R-BTA-75876"
+        },
+        {
+         "name": "Transcriptional activation of mitochondrial biogenesis",
+         "databaseName": "Reactome",
+         "id": "R-MMU-2151201"
+        },
+        {
+         "name": "PPARA activates gene expression",
+         "databaseName": "Reactome",
+         "id": "R-HSA-1989781"
+        },
+        {
+         "name": "Conjugation of benzoate with glycine",
+         "databaseName": "Reactome",
+         "id": "R-HSA-177135"
+        },
+        {
+         "name": "Aspirin ADME",
+         "databaseName": "Reactome",
+         "id": "R-RNO-9749641"
+        },
+        {
+         "name": "Alpha-oxidation of phytanate",
+         "databaseName": "Reactome",
+         "id": "R-MMU-389599"
+        },
+        {
+         "name": "Peroxisomal protein import",
+         "databaseName": "Reactome",
+         "id": "R-RNO-9033241"
+        },
+        {
+         "name": "Peroxisomal protein import",
+         "databaseName": "Reactome",
+         "id": "R-MMU-9033241"
+        },
+        {
+         "name": "Synthesis of Ketone Bodies",
+         "databaseName": "Reactome",
+         "id": "R-MMU-77111"
+        },
+        {
+         "name": "Neutrophil degranulation",
+         "databaseName": "Reactome",
+         "id": "R-RNO-6798695"
+        },
+        {
+         "name": "Synthesis of Ketone Bodies",
+         "databaseName": "Reactome",
+         "id": "R-HSA-77111"
+        },
+        {
+         "name": "Conjugation of benzoate with glycine",
+         "databaseName": "Reactome",
+         "id": "R-RNO-177135"
+        },
+        {
+         "name": "Synthesis of bile acids and bile salts via 24-hydroxycholesterol",
+         "databaseName": "Reactome",
+         "id": "R-RNO-193775"
+        }
+       ]
+      }
+     },
+     "model-ac": "PF00501",
+     "evalue": 2.5e-51,
+     "score": 186.3,
+     "source": "Pfam",
+     "locations": [
+      {
+       "start": 161,
+       "end": 487,
+       "representative": false,
+       "hmmStart": 6,
+       "hmmEnd": 378,
+       "hmmLength": 384,
+       "hmmBounds": "INCOMPLETE",
+       "evalue": 3.8e-51,
+       "score": 185.7,
+       "envelopeStart": 156,
+       "envelopeEnd": 489,
+       "location-fragments": [
+        {
+         "start": 161,
+         "end": 487,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "PF00668",
+      "name": "Condensation",
+      "description": "Condensation domain",
+      "type": "Family",
+      "signatureLibraryRelease": {
+       "library": "Pfam",
+       "version": "38.2"
+      },
+      "entry": {
+       "accession": "IPR001242",
+       "name": "Condensation_dom",
+       "description": "Condensation domain",
+       "type": "Domain",
+       "goXRefs": [
+        {
+         "name": "catalytic activity",
+         "databaseName": "GO",
+         "category": "MOLECULAR_FUNCTION",
+         "id": "GO:0003824"
+        }
+       ],
+       "pathwayXRefs": []
+      }
+     },
+     "model-ac": "PF00668",
+     "evalue": 4.3e-25,
+     "score": 100.0,
+     "source": "Pfam",
+     "locations": [
+      {
+       "start": 747,
+       "end": 878,
+       "representative": true,
+       "hmmStart": 44,
+       "hmmEnd": 185,
+       "hmmLength": 456,
+       "hmmBounds": "INCOMPLETE",
+       "evalue": 1.5e-07,
+       "score": 42.1,
+       "envelopeStart": 738,
+       "envelopeEnd": 884,
+       "location-fragments": [
+        {
+         "start": 747,
+         "end": 878,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      },
+      {
+       "start": 960,
+       "end": 1131,
+       "representative": true,
+       "hmmStart": 268,
+       "hmmEnd": 434,
+       "hmmLength": 456,
+       "hmmBounds": "INCOMPLETE",
+       "evalue": 3e-07,
+       "score": 41.1,
+       "envelopeStart": 907,
+       "envelopeEnd": 1134,
+       "location-fragments": [
+        {
+         "start": 960,
+         "end": 1131,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "PF00550",
+      "name": "PP-binding",
+      "description": "Phosphopantetheine attachment site",
+      "type": "Domain",
+      "signatureLibraryRelease": {
+       "library": "Pfam",
+       "version": "38.2"
+      },
+      "entry": {
+       "accession": "IPR009081",
+       "name": "PP-bd_ACP",
+       "description": "Phosphopantetheine binding ACP domain",
+       "type": "Domain",
+       "goXRefs": [],
+       "pathwayXRefs": [
+        {
+         "name": "Mitochondrial Fatty Acid Beta-Oxidation",
+         "databaseName": "Reactome",
+         "id": "R-SCE-77289"
+        },
+        {
+         "name": "Protein lipoylation",
+         "databaseName": "Reactome",
+         "id": "R-HSA-9857492"
+        },
+        {
+         "name": "Mitochondrial Fatty Acid Beta-Oxidation",
+         "databaseName": "Reactome",
+         "id": "R-DDI-77289"
+        },
+        {
+         "name": "Mitochondrial Fatty Acid Beta-Oxidation",
+         "databaseName": "Reactome",
+         "id": "R-DME-77289"
+        },
+        {
+         "name": "Protein lipoylation",
+         "databaseName": "Reactome",
+         "id": "R-SPO-9857492"
+        },
+        {
+         "name": "Fatty acyl-CoA biosynthesis",
+         "databaseName": "Reactome",
+         "id": "R-HSA-75105"
+        },
+        {
+         "name": "Metabolism of folate and pterines",
+         "databaseName": "Reactome",
+         "id": "R-MMU-196757"
+        },
+        {
+         "name": "NR1H2 & NR1H3 regulate gene expression linked to lipogenesis",
+         "databaseName": "Reactome",
+         "id": "R-HSA-9029558"
+        },
+        {
+         "name": "Mitochondrial Fatty Acid Beta-Oxidation",
+         "databaseName": "Reactome",
+         "id": "R-HSA-77289"
+        },
+        {
+         "name": "Complex I biogenesis",
+         "databaseName": "Reactome",
+         "id": "R-DME-6799198"
+        },
+        {
+         "name": "Metabolism of folate and pterines",
+         "databaseName": "Reactome",
+         "id": "R-XTR-196757"
+        },
+        {
+         "name": "Activation of gene expression by SREBF (SREBP)",
+         "databaseName": "Reactome",
+         "id": "R-HSA-2426168"
+        },
+        {
+         "name": "Metabolism of folate and pterines",
+         "databaseName": "Reactome",
+         "id": "R-HSA-196757"
+        },
+        {
+         "name": "Dimycocersyl phthiocerol biosynthesis",
+         "databaseName": "Reactome",
+         "id": "R-MTU-9635470"
+        },
+        {
+         "name": "Fatty acyl-CoA biosynthesis",
+         "databaseName": "Reactome",
+         "id": "R-DDI-75105"
+        },
+        {
+         "name": "Dengue Virus-Host Interactions",
+         "databaseName": "Reactome",
+         "id": "R-HSA-9918481"
+        },
+        {
+         "name": "Respiratory electron transport",
+         "databaseName": "Reactome",
+         "id": "R-HSA-611105"
+        },
+        {
+         "name": "Respiratory electron transport",
+         "databaseName": "Reactome",
+         "id": "R-MMU-611105"
+        },
+        {
+         "name": "Fatty acyl-CoA biosynthesis",
+         "databaseName": "Reactome",
+         "id": "R-MMU-75105"
+        },
+        {
+         "name": "Mitochondrial Fatty Acid Beta-Oxidation",
+         "databaseName": "Reactome",
+         "id": "R-SPO-77289"
+        },
+        {
+         "name": "Protein lipoylation",
+         "databaseName": "Reactome",
+         "id": "R-MMU-9857492"
+        },
+        {
+         "name": "Mitochondrial ribosome-associated quality control",
+         "databaseName": "Reactome",
+         "id": "R-MMU-9937383"
+        },
+        {
+         "name": "Protein lipoylation",
+         "databaseName": "Reactome",
+         "id": "R-SCE-9857492"
+        },
+        {
+         "name": "Mitochondrial ribosome-associated quality control",
+         "databaseName": "Reactome",
+         "id": "R-HSA-9937383"
+        },
+        {
+         "name": "Complex I biogenesis",
+         "databaseName": "Reactome",
+         "id": "R-MMU-6799198"
+        },
+        {
+         "name": "Mitochondrial Fatty Acid Beta-Oxidation",
+         "databaseName": "Reactome",
+         "id": "R-MMU-77289"
+        },
+        {
+         "name": "Protein lipoylation",
+         "databaseName": "Reactome",
+         "id": "R-DME-9857492"
+        },
+        {
+         "name": "Vitamin B5 (pantothenate) metabolism",
+         "databaseName": "Reactome",
+         "id": "R-MMU-199220"
+        },
+        {
+         "name": "Metabolism of folate and pterines",
+         "databaseName": "Reactome",
+         "id": "R-RNO-196757"
+        },
+        {
+         "name": "Protein lipoylation",
+         "databaseName": "Reactome",
+         "id": "R-DDI-9857492"
+        },
+        {
+         "name": "Vitamin B5 (pantothenate) metabolism",
+         "databaseName": "Reactome",
+         "id": "R-DDI-199220"
+        },
+        {
+         "name": "Complex I biogenesis",
+         "databaseName": "Reactome",
+         "id": "R-HSA-6799198"
+        },
+        {
+         "name": "Vitamin B5 (pantothenate) metabolism",
+         "databaseName": "Reactome",
+         "id": "R-HSA-199220"
+        },
+        {
+         "name": "Fatty acyl-CoA biosynthesis",
+         "databaseName": "Reactome",
+         "id": "R-RNO-75105"
+        },
+        {
+         "name": "Dengue Virus Genome Translation and Replication",
+         "databaseName": "Reactome",
+         "id": "R-HSA-9918487"
+        },
+        {
+         "name": "Respiratory electron transport",
+         "databaseName": "Reactome",
+         "id": "R-DME-611105"
+        },
+        {
+         "name": "Vitamin B5 (pantothenate) metabolism",
+         "databaseName": "Reactome",
+         "id": "R-RNO-199220"
+        },
+        {
+         "name": "ChREBP activates metabolic gene expression",
+         "databaseName": "Reactome",
+         "id": "R-HSA-163765"
+        }
+       ]
+      }
+     },
+     "model-ac": "PF00550",
+     "evalue": 1.2e-07,
+     "score": 43.2,
+     "source": "Pfam",
+     "locations": [
+      {
+       "start": 680,
+       "end": 742,
+       "representative": false,
+       "hmmStart": 2,
+       "hmmEnd": 65,
+       "hmmLength": 67,
+       "hmmBounds": "INCOMPLETE",
+       "evalue": 2.5e-07,
+       "score": 42.1,
+       "envelopeStart": 679,
+       "envelopeEnd": 744,
+       "location-fragments": [
+        {
+         "start": 680,
+         "end": 742,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "G3DSA:3.30.559.30",
+      "name": null,
+      "description": "Nonribosomal peptide synthetase, condensation domain",
+      "type": "Homologous_superfamily",
+      "signatureLibraryRelease": {
+       "library": "CATH-Gene3D",
+       "version": "4.3.0"
+      },
+      "entry": null
+     },
+     "model-ac": "2vsqA02",
+     "evalue": 5.1e-30,
+     "score": 106.5,
+     "source": "CATH-Gene3D",
+     "locations": [
+      {
+       "start": 17,
+       "end": 80,
+       "representative": true,
+       "hmmStart": 57,
+       "hmmEnd": 110,
+       "hmmLength": 239,
+       "hmmBounds": "INCOMPLETE",
+       "evalue": 2.9e-08,
+       "score": 35.3,
+       "envelopeStart": 17,
+       "envelopeEnd": 80,
+       "location-fragments": [
+        {
+         "start": 17,
+         "end": 80,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "G3DSA:3.40.50.12780",
+      "name": null,
+      "description": "N-terminal domain of ligase-like",
+      "type": "Homologous_superfamily",
+      "signatureLibraryRelease": {
+       "library": "CATH-Gene3D",
+       "version": "4.3.0"
+      },
+      "entry": {
+       "accession": "IPR042099",
+       "name": "ANL_N_sf",
+       "description": "ANL, N-terminal domain",
+       "type": "Homologous_superfamily",
+       "goXRefs": [],
+       "pathwayXRefs": [
+        {
+         "name": "Synthesis of Ketone Bodies",
+         "databaseName": "Reactome",
+         "id": "R-RNO-77111"
+        },
+        {
+         "name": "Peroxisomal protein import",
+         "databaseName": "Reactome",
+         "id": "R-HSA-9033241"
+        },
+        {
+         "name": "Synthesis of very long-chain fatty acyl-CoAs",
+         "databaseName": "Reactome",
+         "id": "R-DDI-75876"
+        },
+        {
+         "name": "Arachidonate metabolism",
+         "databaseName": "Reactome",
+         "id": "R-HSA-2142753"
+        },
+        {
+         "name": "Conjugation of benzoate with glycine",
+         "databaseName": "Reactome",
+         "id": "R-MMU-177135"
+        },
+        {
+         "name": "Synthesis of bile acids and bile salts via 24-hydroxycholesterol",
+         "databaseName": "Reactome",
+         "id": "R-HSA-193775"
+        },
+        {
+         "name": "Synthesis of bile acids and bile salts via 7alpha-hydroxycholesterol",
+         "databaseName": "Reactome",
+         "id": "R-RNO-193368"
+        },
+        {
+         "name": "Conjugation of salicylate with glycine",
+         "databaseName": "Reactome",
+         "id": "R-MMU-177128"
+        },
+        {
+         "name": "Recycling of bile acids and salts",
+         "databaseName": "Reactome",
+         "id": "R-HSA-159418"
+        },
+        {
+         "name": "Neutrophil degranulation",
+         "databaseName": "Reactome",
+         "id": "R-MMU-6798695"
+        },
+        {
+         "name": "alpha-linolenic acid (ALA) metabolism",
+         "databaseName": "Reactome",
+         "id": "R-RNO-2046106"
+        },
+        {
+         "name": "Synthesis of Ketone Bodies",
+         "databaseName": "Reactome",
+         "id": "R-DRE-77111"
+        },
+        {
+         "name": "Dimycocersyl phthiocerol biosynthesis",
+         "databaseName": "Reactome",
+         "id": "R-MTU-9635470"
+        },
+        {
+         "name": "Linoleic acid (LA) metabolism",
+         "databaseName": "Reactome",
+         "id": "R-DDI-2046105"
+        },
+        {
+         "name": "Linoleic acid (LA) metabolism",
+         "databaseName": "Reactome",
+         "id": "R-RNO-2046105"
+        },
+        {
+         "name": "Ethanol oxidation",
+         "databaseName": "Reactome",
+         "id": "R-MMU-71384"
+        },
+        {
+         "name": "Conjugation of phenylacetate with glutamine",
+         "databaseName": "Reactome",
+         "id": "R-MMU-177162"
+        },
+        {
+         "name": "Mitochondrial Fatty Acid Beta-Oxidation",
+         "databaseName": "Reactome",
+         "id": "R-RNO-77289"
+        },
+        {
+         "name": "Beta-oxidation of very long chain fatty acids",
+         "databaseName": "Reactome",
+         "id": "R-HSA-390247"
+        },
+        {
+         "name": "Aspirin ADME",
+         "databaseName": "Reactome",
+         "id": "R-HSA-9749641"
+        },
+        {
+         "name": "Linoleic acid (LA) metabolism",
+         "databaseName": "Reactome",
+         "id": "R-SCE-2046105"
+        },
+        {
+         "name": "Beta oxidation of butanoyl-CoA to acetyl-CoA",
+         "databaseName": "Reactome",
+         "id": "R-HSA-77352"
+        },
+        {
+         "name": "Transport of fatty acids",
+         "databaseName": "Reactome",
+         "id": "R-MMU-804914"
+        },
+        {
+         "name": "Synthesis of Ketone Bodies",
+         "databaseName": "Reactome",
+         "id": "R-BTA-77111"
+        },
+        {
+         "name": "Linoleic acid (LA) metabolism",
+         "databaseName": "Reactome",
+         "id": "R-HSA-2046105"
+        },
+        {
+         "name": "Synthesis of very long-chain fatty acyl-CoAs",
+         "databaseName": "Reactome",
+         "id": "R-MMU-75876"
+        },
+        {
+         "name": "Mitochondrial Fatty Acid Beta-Oxidation",
+         "databaseName": "Reactome",
+         "id": "R-BTA-77289"
+        },
+        {
+         "name": "Ethanol oxidation",
+         "databaseName": "Reactome",
+         "id": "R-SPO-71384"
+        },
+        {
+         "name": "Fatty acyl-CoA biosynthesis",
+         "databaseName": "Reactome",
+         "id": "R-RNO-75105"
+        },
+        {
+         "name": "Intracellular metabolism of fatty acids regulates insulin secretion",
+         "databaseName": "Reactome",
+         "id": "R-SPO-434313"
+        },
+        {
+         "name": "alpha-linolenic acid (ALA) metabolism",
+         "databaseName": "Reactome",
+         "id": "R-DDI-2046106"
+        },
+        {
+         "name": "Alpha-oxidation of phytanate",
+         "databaseName": "Reactome",
+         "id": "R-HSA-389599"
+        },
+        {
+         "name": "Conjugation of phenylacetate with glutamine",
+         "databaseName": "Reactome",
+         "id": "R-HSA-177162"
+        },
+        {
+         "name": "Synthesis of Ketone Bodies",
+         "databaseName": "Reactome",
+         "id": "R-DDI-77111"
+        },
+        {
+         "name": "Defective SLC27A4 causes ichthyosis prematurity syndrome (IPS)",
+         "databaseName": "Reactome",
+         "id": "R-HSA-5619108"
+        },
+        {
+         "name": "Synthesis of bile acids and bile salts via 7alpha-hydroxycholesterol",
+         "databaseName": "Reactome",
+         "id": "R-MMU-193368"
+        },
+        {
+         "name": "Transport of fatty acids",
+         "databaseName": "Reactome",
+         "id": "R-HSA-804914"
+        },
+        {
+         "name": "Recycling of bile acids and salts",
+         "databaseName": "Reactome",
+         "id": "R-RNO-159418"
+        },
+        {
+         "name": "Beta-oxidation of very long chain fatty acids",
+         "databaseName": "Reactome",
+         "id": "R-MMU-390247"
+        },
+        {
+         "name": "Ethanol oxidation",
+         "databaseName": "Reactome",
+         "id": "R-DDI-71384"
+        },
+        {
+         "name": "Conjugation of phenylacetate with glutamine",
+         "databaseName": "Reactome",
+         "id": "R-RNO-177162"
+        },
+        {
+         "name": "Synthesis of very long-chain fatty acyl-CoAs",
+         "databaseName": "Reactome",
+         "id": "R-DME-75876"
+        },
+        {
+         "name": "Fatty acyl-CoA biosynthesis",
+         "databaseName": "Reactome",
+         "id": "R-HSA-75105"
+        },
+        {
+         "name": "Intracellular metabolism of fatty acids regulates insulin secretion",
+         "databaseName": "Reactome",
+         "id": "R-HSA-434313"
+        },
+        {
+         "name": "Ethanol oxidation",
+         "databaseName": "Reactome",
+         "id": "R-SCE-71384"
+        },
+        {
+         "name": "Transport of fatty acids",
+         "databaseName": "Reactome",
+         "id": "R-RNO-804914"
+        },
+        {
+         "name": "Ethanol oxidation",
+         "databaseName": "Reactome",
+         "id": "R-HSA-71384"
+        },
+        {
+         "name": "Synthesis of bile acids and bile salts via 24-hydroxycholesterol",
+         "databaseName": "Reactome",
+         "id": "R-MMU-193775"
+        },
+        {
+         "name": "Transcriptional activation of mitochondrial biogenesis",
+         "databaseName": "Reactome",
+         "id": "R-HSA-2151201"
+        },
+        {
+         "name": "Alpha-oxidation of phytanate",
+         "databaseName": "Reactome",
+         "id": "R-RNO-389599"
+        },
+        {
+         "name": "Intracellular metabolism of fatty acids regulates insulin secretion",
+         "databaseName": "Reactome",
+         "id": "R-SCE-434313"
+        },
+        {
+         "name": "Synthesis of very long-chain fatty acyl-CoAs",
+         "databaseName": "Reactome",
+         "id": "R-RNO-75876"
+        },
+        {
+         "name": "Ethanol oxidation",
+         "databaseName": "Reactome",
+         "id": "R-DME-71384"
+        },
+        {
+         "name": "Recycling of bile acids and salts",
+         "databaseName": "Reactome",
+         "id": "R-MMU-159418"
+        },
+        {
+         "name": "Intracellular metabolism of fatty acids regulates insulin secretion",
+         "databaseName": "Reactome",
+         "id": "R-MMU-434313"
+        },
+        {
+         "name": "Synthesis of bile acids and bile salts via 7alpha-hydroxycholesterol",
+         "databaseName": "Reactome",
+         "id": "R-HSA-193368"
+        },
+        {
+         "name": "Neutrophil degranulation",
+         "databaseName": "Reactome",
+         "id": "R-HSA-6798695"
+        },
+        {
+         "name": "Beta-oxidation of very long chain fatty acids",
+         "databaseName": "Reactome",
+         "id": "R-RNO-390247"
+        },
+        {
+         "name": "alpha-linolenic acid (ALA) metabolism",
+         "databaseName": "Reactome",
+         "id": "R-HSA-2046106"
+        },
+        {
+         "name": "Synthesis of very long-chain fatty acyl-CoAs",
+         "databaseName": "Reactome",
+         "id": "R-SCE-75876"
+        },
+        {
+         "name": "MLL4 and MLL3 complexes regulate expression of PPARG target genes in adipogenesis and hepatic steatosis",
+         "databaseName": "Reactome",
+         "id": "R-HSA-9841922"
+        },
+        {
+         "name": "alpha-linolenic acid (ALA) metabolism",
+         "databaseName": "Reactome",
+         "id": "R-SCE-2046106"
+        },
+        {
+         "name": "Conjugation of salicylate with glycine",
+         "databaseName": "Reactome",
+         "id": "R-RNO-177128"
+        },
+        {
+         "name": "Fatty acyl-CoA biosynthesis",
+         "databaseName": "Reactome",
+         "id": "R-MMU-75105"
+        },
+        {
+         "name": "Synthesis of very long-chain fatty acyl-CoAs",
+         "databaseName": "Reactome",
+         "id": "R-HSA-75876"
+        },
+        {
+         "name": "Aspirin ADME",
+         "databaseName": "Reactome",
+         "id": "R-MMU-9749641"
+        },
+        {
+         "name": "Linoleic acid (LA) metabolism",
+         "databaseName": "Reactome",
+         "id": "R-MMU-2046105"
+        },
+        {
+         "name": "Synthesis of very long-chain fatty acyl-CoAs",
+         "databaseName": "Reactome",
+         "id": "R-SPO-75876"
+        },
+        {
+         "name": "Conjugation of salicylate with glycine",
+         "databaseName": "Reactome",
+         "id": "R-HSA-177128"
+        },
+        {
+         "name": "alpha-linolenic acid (ALA) metabolism",
+         "databaseName": "Reactome",
+         "id": "R-MMU-2046106"
+        },
+        {
+         "name": "Mitochondrial Fatty Acid Beta-Oxidation",
+         "databaseName": "Reactome",
+         "id": "R-MMU-77289"
+        },
+        {
+         "name": "Intracellular metabolism of fatty acids regulates insulin secretion",
+         "databaseName": "Reactome",
+         "id": "R-RNO-434313"
+        },
+        {
+         "name": "Mitochondrial Fatty Acid Beta-Oxidation",
+         "databaseName": "Reactome",
+         "id": "R-DRE-77289"
+        },
+        {
+         "name": "Synthesis of Ketone Bodies",
+         "databaseName": "Reactome",
+         "id": "R-CEL-77111"
+        },
+        {
+         "name": "Synthesis of very long-chain fatty acyl-CoAs",
+         "databaseName": "Reactome",
+         "id": "R-BTA-75876"
+        },
+        {
+         "name": "Transcriptional activation of mitochondrial biogenesis",
+         "databaseName": "Reactome",
+         "id": "R-MMU-2151201"
+        },
+        {
+         "name": "PPARA activates gene expression",
+         "databaseName": "Reactome",
+         "id": "R-HSA-1989781"
+        },
+        {
+         "name": "Conjugation of benzoate with glycine",
+         "databaseName": "Reactome",
+         "id": "R-HSA-177135"
+        },
+        {
+         "name": "Aspirin ADME",
+         "databaseName": "Reactome",
+         "id": "R-RNO-9749641"
+        },
+        {
+         "name": "Alpha-oxidation of phytanate",
+         "databaseName": "Reactome",
+         "id": "R-MMU-389599"
+        },
+        {
+         "name": "Peroxisomal protein import",
+         "databaseName": "Reactome",
+         "id": "R-RNO-9033241"
+        },
+        {
+         "name": "Peroxisomal protein import",
+         "databaseName": "Reactome",
+         "id": "R-MMU-9033241"
+        },
+        {
+         "name": "Synthesis of Ketone Bodies",
+         "databaseName": "Reactome",
+         "id": "R-MMU-77111"
+        },
+        {
+         "name": "Neutrophil degranulation",
+         "databaseName": "Reactome",
+         "id": "R-RNO-6798695"
+        },
+        {
+         "name": "Synthesis of Ketone Bodies",
+         "databaseName": "Reactome",
+         "id": "R-HSA-77111"
+        },
+        {
+         "name": "Conjugation of benzoate with glycine",
+         "databaseName": "Reactome",
+         "id": "R-RNO-177135"
+        },
+        {
+         "name": "Synthesis of bile acids and bile salts via 24-hydroxycholesterol",
+         "databaseName": "Reactome",
+         "id": "R-RNO-193775"
+        }
+       ]
+      }
+     },
+     "model-ac": "3iteB01",
+     "evalue": 1.4e-84,
+     "score": 286.1,
+     "source": "CATH-Gene3D",
+     "locations": [
+      {
+       "start": 149,
+       "end": 537,
+       "representative": false,
+       "hmmStart": 16,
+       "hmmEnd": 418,
+       "hmmLength": 419,
+       "hmmBounds": "INCOMPLETE",
+       "evalue": 2.3e-84,
+       "score": 285.3,
+       "envelopeStart": 149,
+       "envelopeEnd": 541,
+       "location-fragments": [
+        {
+         "start": 149,
+         "end": 537,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "G3DSA:3.30.300.30",
+      "name": null,
+      "description": null,
+      "type": "Homologous_superfamily",
+      "signatureLibraryRelease": {
+       "library": "CATH-Gene3D",
+       "version": "4.3.0"
+      },
+      "entry": {
+       "accession": "IPR045851",
+       "name": "AMP-b_sf",
+       "description": "AMP-binding enzyme domain superfamily",
+       "type": "Homologous_superfamily",
+       "goXRefs": [],
+       "pathwayXRefs": [
+        {
+         "name": "Synthesis of Ketone Bodies",
+         "databaseName": "Reactome",
+         "id": "R-RNO-77111"
+        },
+        {
+         "name": "Peroxisomal protein import",
+         "databaseName": "Reactome",
+         "id": "R-HSA-9033241"
+        },
+        {
+         "name": "Arachidonate metabolism",
+         "databaseName": "Reactome",
+         "id": "R-HSA-2142753"
+        },
+        {
+         "name": "Defective SLC27A4 causes ichthyosis prematurity syndrome (IPS)",
+         "databaseName": "Reactome",
+         "id": "R-HSA-5619108"
+        },
+        {
+         "name": "Synthesis of bile acids and bile salts via 7alpha-hydroxycholesterol",
+         "databaseName": "Reactome",
+         "id": "R-MMU-193368"
+        },
+        {
+         "name": "Transport of fatty acids",
+         "databaseName": "Reactome",
+         "id": "R-HSA-804914"
+        },
+        {
+         "name": "Conjugation of benzoate with glycine",
+         "databaseName": "Reactome",
+         "id": "R-MMU-177135"
+        },
+        {
+         "name": "Synthesis of bile acids and bile salts via 24-hydroxycholesterol",
+         "databaseName": "Reactome",
+         "id": "R-HSA-193775"
+        },
+        {
+         "name": "Synthesis of bile acids and bile salts via 7alpha-hydroxycholesterol",
+         "databaseName": "Reactome",
+         "id": "R-RNO-193368"
+        },
+        {
+         "name": "Conjugation of salicylate with glycine",
+         "databaseName": "Reactome",
+         "id": "R-MMU-177128"
+        },
+        {
+         "name": "Beta-oxidation of very long chain fatty acids",
+         "databaseName": "Reactome",
+         "id": "R-MMU-390247"
+        },
+        {
+         "name": "Ethanol oxidation",
+         "databaseName": "Reactome",
+         "id": "R-DDI-71384"
+        },
+        {
+         "name": "Conjugation of phenylacetate with glutamine",
+         "databaseName": "Reactome",
+         "id": "R-RNO-177162"
+        },
+        {
+         "name": "Recycling of bile acids and salts",
+         "databaseName": "Reactome",
+         "id": "R-RNO-159418"
+        },
+        {
+         "name": "Neutrophil degranulation",
+         "databaseName": "Reactome",
+         "id": "R-MMU-6798695"
+        },
+        {
+         "name": "Fatty acyl-CoA biosynthesis",
+         "databaseName": "Reactome",
+         "id": "R-HSA-75105"
+        },
+        {
+         "name": "Synthesis of Ketone Bodies",
+         "databaseName": "Reactome",
+         "id": "R-DDI-77111"
+        },
+        {
+         "name": "Intracellular metabolism of fatty acids regulates insulin secretion",
+         "databaseName": "Reactome",
+         "id": "R-HSA-434313"
+        },
+        {
+         "name": "Recycling of bile acids and salts",
+         "databaseName": "Reactome",
+         "id": "R-HSA-159418"
+        },
+        {
+         "name": "Mitochondrial Fatty Acid Beta-Oxidation",
+         "databaseName": "Reactome",
+         "id": "R-HSA-77289"
+        },
+        {
+         "name": "Ethanol oxidation",
+         "databaseName": "Reactome",
+         "id": "R-SCE-71384"
+        },
+        {
+         "name": "Transport of fatty acids",
+         "databaseName": "Reactome",
+         "id": "R-RNO-804914"
+        },
+        {
+         "name": "Synthesis of Ketone Bodies",
+         "databaseName": "Reactome",
+         "id": "R-DRE-77111"
+        },
+        {
+         "name": "Ethanol oxidation",
+         "databaseName": "Reactome",
+         "id": "R-HSA-71384"
+        },
+        {
+         "name": "Synthesis of bile acids and bile salts via 24-hydroxycholesterol",
+         "databaseName": "Reactome",
+         "id": "R-MMU-193775"
+        },
+        {
+         "name": "Dimycocersyl phthiocerol biosynthesis",
+         "databaseName": "Reactome",
+         "id": "R-MTU-9635470"
+        },
+        {
+         "name": "Transcriptional activation of mitochondrial biogenesis",
+         "databaseName": "Reactome",
+         "id": "R-HSA-2151201"
+        },
+        {
+         "name": "Alpha-oxidation of phytanate",
+         "databaseName": "Reactome",
+         "id": "R-RNO-389599"
+        },
+        {
+         "name": "Ethanol oxidation",
+         "databaseName": "Reactome",
+         "id": "R-MMU-71384"
+        },
+        {
+         "name": "Synthesis of very long-chain fatty acyl-CoAs",
+         "databaseName": "Reactome",
+         "id": "R-RNO-75876"
+        },
+        {
+         "name": "Ethanol oxidation",
+         "databaseName": "Reactome",
+         "id": "R-DME-71384"
+        },
+        {
+         "name": "Recycling of bile acids and salts",
+         "databaseName": "Reactome",
+         "id": "R-MMU-159418"
+        },
+        {
+         "name": "Intracellular metabolism of fatty acids regulates insulin secretion",
+         "databaseName": "Reactome",
+         "id": "R-MMU-434313"
+        },
+        {
+         "name": "Synthesis of bile acids and bile salts via 7alpha-hydroxycholesterol",
+         "databaseName": "Reactome",
+         "id": "R-HSA-193368"
+        },
+        {
+         "name": "Neutrophil degranulation",
+         "databaseName": "Reactome",
+         "id": "R-HSA-6798695"
+        },
+        {
+         "name": "Beta-oxidation of very long chain fatty acids",
+         "databaseName": "Reactome",
+         "id": "R-RNO-390247"
+        },
+        {
+         "name": "Mitochondrial Fatty Acid Beta-Oxidation",
+         "databaseName": "Reactome",
+         "id": "R-RNO-77289"
+        },
+        {
+         "name": "Conjugation of phenylacetate with glutamine",
+         "databaseName": "Reactome",
+         "id": "R-MMU-177162"
+        },
+        {
+         "name": "MLL4 and MLL3 complexes regulate expression of PPARG target genes in adipogenesis and hepatic steatosis",
+         "databaseName": "Reactome",
+         "id": "R-HSA-9841922"
+        },
+        {
+         "name": "Beta-oxidation of very long chain fatty acids",
+         "databaseName": "Reactome",
+         "id": "R-HSA-390247"
+        },
+        {
+         "name": "Conjugation of salicylate with glycine",
+         "databaseName": "Reactome",
+         "id": "R-RNO-177128"
+        },
+        {
+         "name": "Fatty acyl-CoA biosynthesis",
+         "databaseName": "Reactome",
+         "id": "R-MMU-75105"
+        },
+        {
+         "name": "Aspirin ADME",
+         "databaseName": "Reactome",
+         "id": "R-HSA-9749641"
+        },
+        {
+         "name": "Beta oxidation of butanoyl-CoA to acetyl-CoA",
+         "databaseName": "Reactome",
+         "id": "R-HSA-77352"
+        },
+        {
+         "name": "Transport of fatty acids",
+         "databaseName": "Reactome",
+         "id": "R-MMU-804914"
+        },
+        {
+         "name": "Synthesis of very long-chain fatty acyl-CoAs",
+         "databaseName": "Reactome",
+         "id": "R-HSA-75876"
+        },
+        {
+         "name": "Aspirin ADME",
+         "databaseName": "Reactome",
+         "id": "R-MMU-9749641"
+        },
+        {
+         "name": "Synthesis of Ketone Bodies",
+         "databaseName": "Reactome",
+         "id": "R-BTA-77111"
+        },
+        {
+         "name": "Conjugation of salicylate with glycine",
+         "databaseName": "Reactome",
+         "id": "R-HSA-177128"
+        },
+        {
+         "name": "Synthesis of very long-chain fatty acyl-CoAs",
+         "databaseName": "Reactome",
+         "id": "R-MMU-75876"
+        },
+        {
+         "name": "Mitochondrial Fatty Acid Beta-Oxidation",
+         "databaseName": "Reactome",
+         "id": "R-MMU-77289"
+        },
+        {
+         "name": "Intracellular metabolism of fatty acids regulates insulin secretion",
+         "databaseName": "Reactome",
+         "id": "R-RNO-434313"
+        },
+        {
+         "name": "Mitochondrial Fatty Acid Beta-Oxidation",
+         "databaseName": "Reactome",
+         "id": "R-BTA-77289"
+        },
+        {
+         "name": "Mitochondrial Fatty Acid Beta-Oxidation",
+         "databaseName": "Reactome",
+         "id": "R-DRE-77289"
+        },
+        {
+         "name": "Ethanol oxidation",
+         "databaseName": "Reactome",
+         "id": "R-SPO-71384"
+        },
+        {
+         "name": "Synthesis of Ketone Bodies",
+         "databaseName": "Reactome",
+         "id": "R-CEL-77111"
+        },
+        {
+         "name": "Synthesis of very long-chain fatty acyl-CoAs",
+         "databaseName": "Reactome",
+         "id": "R-BTA-75876"
+        },
+        {
+         "name": "Transcriptional activation of mitochondrial biogenesis",
+         "databaseName": "Reactome",
+         "id": "R-MMU-2151201"
+        },
+        {
+         "name": "PPARA activates gene expression",
+         "databaseName": "Reactome",
+         "id": "R-HSA-1989781"
+        },
+        {
+         "name": "Conjugation of benzoate with glycine",
+         "databaseName": "Reactome",
+         "id": "R-HSA-177135"
+        },
+        {
+         "name": "Aspirin ADME",
+         "databaseName": "Reactome",
+         "id": "R-RNO-9749641"
+        },
+        {
+         "name": "Alpha-oxidation of phytanate",
+         "databaseName": "Reactome",
+         "id": "R-MMU-389599"
+        },
+        {
+         "name": "Fatty acyl-CoA biosynthesis",
+         "databaseName": "Reactome",
+         "id": "R-RNO-75105"
+        },
+        {
+         "name": "Peroxisomal protein import",
+         "databaseName": "Reactome",
+         "id": "R-RNO-9033241"
+        },
+        {
+         "name": "Peroxisomal protein import",
+         "databaseName": "Reactome",
+         "id": "R-MMU-9033241"
+        },
+        {
+         "name": "Synthesis of Ketone Bodies",
+         "databaseName": "Reactome",
+         "id": "R-MMU-77111"
+        },
+        {
+         "name": "Alpha-oxidation of phytanate",
+         "databaseName": "Reactome",
+         "id": "R-HSA-389599"
+        },
+        {
+         "name": "Neutrophil degranulation",
+         "databaseName": "Reactome",
+         "id": "R-RNO-6798695"
+        },
+        {
+         "name": "Synthesis of Ketone Bodies",
+         "databaseName": "Reactome",
+         "id": "R-HSA-77111"
+        },
+        {
+         "name": "Conjugation of phenylacetate with glutamine",
+         "databaseName": "Reactome",
+         "id": "R-HSA-177162"
+        },
+        {
+         "name": "Conjugation of benzoate with glycine",
+         "databaseName": "Reactome",
+         "id": "R-RNO-177135"
+        },
+        {
+         "name": "Synthesis of bile acids and bile salts via 24-hydroxycholesterol",
+         "databaseName": "Reactome",
+         "id": "R-RNO-193775"
+        }
+       ]
+      }
+     },
+     "model-ac": "3e7wA02",
+     "evalue": 1.1e-27,
+     "score": 98.6,
+     "source": "CATH-Gene3D",
+     "locations": [
+      {
+       "start": 538,
+       "end": 657,
+       "representative": false,
+       "hmmStart": 1,
+       "hmmEnd": 103,
+       "hmmLength": 114,
+       "hmmBounds": "N_TERMINAL_COMPLETE",
+       "evalue": 4.9e-27,
+       "score": 96.5,
+       "envelopeStart": 533,
+       "envelopeEnd": 657,
+       "location-fragments": [
+        {
+         "start": 538,
+         "end": 657,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "G3DSA:1.10.1200.10",
+      "name": null,
+      "description": "ACP-like",
+      "type": "Homologous_superfamily",
+      "signatureLibraryRelease": {
+       "library": "CATH-Gene3D",
+       "version": "4.3.0"
+      },
+      "entry": {
+       "accession": "IPR036736",
+       "name": "ACP-like_sf",
+       "description": "ACP-like superfamily",
+       "type": "Homologous_superfamily",
+       "goXRefs": [],
+       "pathwayXRefs": [
+        {
+         "name": "Mitochondrial Fatty Acid Beta-Oxidation",
+         "databaseName": "Reactome",
+         "id": "R-SCE-77289"
+        },
+        {
+         "name": "Protein lipoylation",
+         "databaseName": "Reactome",
+         "id": "R-HSA-9857492"
+        },
+        {
+         "name": "Mitochondrial Fatty Acid Beta-Oxidation",
+         "databaseName": "Reactome",
+         "id": "R-DDI-77289"
+        },
+        {
+         "name": "Mitochondrial Fatty Acid Beta-Oxidation",
+         "databaseName": "Reactome",
+         "id": "R-DME-77289"
+        },
+        {
+         "name": "Protein lipoylation",
+         "databaseName": "Reactome",
+         "id": "R-SPO-9857492"
+        },
+        {
+         "name": "Fatty acyl-CoA biosynthesis",
+         "databaseName": "Reactome",
+         "id": "R-HSA-75105"
+        },
+        {
+         "name": "Metabolism of folate and pterines",
+         "databaseName": "Reactome",
+         "id": "R-MMU-196757"
+        },
+        {
+         "name": "NR1H2 & NR1H3 regulate gene expression linked to lipogenesis",
+         "databaseName": "Reactome",
+         "id": "R-HSA-9029558"
+        },
+        {
+         "name": "Mitochondrial Fatty Acid Beta-Oxidation",
+         "databaseName": "Reactome",
+         "id": "R-HSA-77289"
+        },
+        {
+         "name": "Complex I biogenesis",
+         "databaseName": "Reactome",
+         "id": "R-DME-6799198"
+        },
+        {
+         "name": "Metabolism of folate and pterines",
+         "databaseName": "Reactome",
+         "id": "R-XTR-196757"
+        },
+        {
+         "name": "Activation of gene expression by SREBF (SREBP)",
+         "databaseName": "Reactome",
+         "id": "R-HSA-2426168"
+        },
+        {
+         "name": "Metabolism of folate and pterines",
+         "databaseName": "Reactome",
+         "id": "R-HSA-196757"
+        },
+        {
+         "name": "Dimycocersyl phthiocerol biosynthesis",
+         "databaseName": "Reactome",
+         "id": "R-MTU-9635470"
+        },
+        {
+         "name": "Fatty acyl-CoA biosynthesis",
+         "databaseName": "Reactome",
+         "id": "R-DDI-75105"
+        },
+        {
+         "name": "Dengue Virus-Host Interactions",
+         "databaseName": "Reactome",
+         "id": "R-HSA-9918481"
+        },
+        {
+         "name": "Respiratory electron transport",
+         "databaseName": "Reactome",
+         "id": "R-HSA-611105"
+        },
+        {
+         "name": "Respiratory electron transport",
+         "databaseName": "Reactome",
+         "id": "R-MMU-611105"
+        },
+        {
+         "name": "Fatty acyl-CoA biosynthesis",
+         "databaseName": "Reactome",
+         "id": "R-MMU-75105"
+        },
+        {
+         "name": "Mitochondrial Fatty Acid Beta-Oxidation",
+         "databaseName": "Reactome",
+         "id": "R-SPO-77289"
+        },
+        {
+         "name": "Protein lipoylation",
+         "databaseName": "Reactome",
+         "id": "R-MMU-9857492"
+        },
+        {
+         "name": "Mitochondrial ribosome-associated quality control",
+         "databaseName": "Reactome",
+         "id": "R-MMU-9937383"
+        },
+        {
+         "name": "Protein lipoylation",
+         "databaseName": "Reactome",
+         "id": "R-SCE-9857492"
+        },
+        {
+         "name": "Mitochondrial ribosome-associated quality control",
+         "databaseName": "Reactome",
+         "id": "R-HSA-9937383"
+        },
+        {
+         "name": "Complex I biogenesis",
+         "databaseName": "Reactome",
+         "id": "R-MMU-6799198"
+        },
+        {
+         "name": "Mitochondrial Fatty Acid Beta-Oxidation",
+         "databaseName": "Reactome",
+         "id": "R-MMU-77289"
+        },
+        {
+         "name": "Protein lipoylation",
+         "databaseName": "Reactome",
+         "id": "R-DME-9857492"
+        },
+        {
+         "name": "Vitamin B5 (pantothenate) metabolism",
+         "databaseName": "Reactome",
+         "id": "R-MMU-199220"
+        },
+        {
+         "name": "Metabolism of folate and pterines",
+         "databaseName": "Reactome",
+         "id": "R-RNO-196757"
+        },
+        {
+         "name": "Protein lipoylation",
+         "databaseName": "Reactome",
+         "id": "R-DDI-9857492"
+        },
+        {
+         "name": "Vitamin B5 (pantothenate) metabolism",
+         "databaseName": "Reactome",
+         "id": "R-DDI-199220"
+        },
+        {
+         "name": "Complex I biogenesis",
+         "databaseName": "Reactome",
+         "id": "R-HSA-6799198"
+        },
+        {
+         "name": "Vitamin B5 (pantothenate) metabolism",
+         "databaseName": "Reactome",
+         "id": "R-HSA-199220"
+        },
+        {
+         "name": "Fatty acyl-CoA biosynthesis",
+         "databaseName": "Reactome",
+         "id": "R-RNO-75105"
+        },
+        {
+         "name": "Dengue Virus Genome Translation and Replication",
+         "databaseName": "Reactome",
+         "id": "R-HSA-9918487"
+        },
+        {
+         "name": "Respiratory electron transport",
+         "databaseName": "Reactome",
+         "id": "R-DME-611105"
+        },
+        {
+         "name": "Vitamin B5 (pantothenate) metabolism",
+         "databaseName": "Reactome",
+         "id": "R-RNO-199220"
+        },
+        {
+         "name": "ChREBP activates metabolic gene expression",
+         "databaseName": "Reactome",
+         "id": "R-HSA-163765"
+        }
+       ]
+      }
+     },
+     "model-ac": "4neoA00",
+     "evalue": 4.9e-19,
+     "score": 70.3,
+     "source": "CATH-Gene3D",
+     "locations": [
+      {
+       "start": 664,
+       "end": 746,
+       "representative": false,
+       "hmmStart": 9,
+       "hmmEnd": 84,
+       "hmmLength": 93,
+       "hmmBounds": "INCOMPLETE",
+       "evalue": 1.7e-18,
+       "score": 68.5,
+       "envelopeStart": 664,
+       "envelopeEnd": 749,
+       "location-fragments": [
+        {
+         "start": 664,
+         "end": 746,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "G3DSA:3.30.559.10",
+      "name": null,
+      "description": "Chloramphenicol acetyltransferase-like domain",
+      "type": "Homologous_superfamily",
+      "signatureLibraryRelease": {
+       "library": "CATH-Gene3D",
+       "version": "4.3.0"
+      },
+      "entry": {
+       "accession": "IPR023213",
+       "name": "CAT-like_dom_sf",
+       "description": "Chloramphenicol acetyltransferase-like domain superfamily",
+       "type": "Homologous_superfamily",
+       "goXRefs": [],
+       "pathwayXRefs": [
+        {
+         "name": "Glycine degradation",
+         "databaseName": "Reactome",
+         "id": "R-HSA-6783984"
+        },
+        {
+         "name": "Peroxisomal protein import",
+         "databaseName": "Reactome",
+         "id": "R-HSA-9033241"
+        },
+        {
+         "name": "Glycine degradation",
+         "databaseName": "Reactome",
+         "id": "R-SPO-6783984"
+        },
+        {
+         "name": "OGDH complex synthesizes succinyl-CoA from 2-OG",
+         "databaseName": "Reactome",
+         "id": "R-DDI-9853506"
+        },
+        {
+         "name": "Synthesis of PC",
+         "databaseName": "Reactome",
+         "id": "R-SSC-1483191"
+        },
+        {
+         "name": "PDH complex synthesizes acetyl-CoA from PYR",
+         "databaseName": "Reactome",
+         "id": "R-SCE-9861559"
+        },
+        {
+         "name": "Synthesis of PC",
+         "databaseName": "Reactome",
+         "id": "R-DRE-1483191"
+        },
+        {
+         "name": "Carnitine shuttle",
+         "databaseName": "Reactome",
+         "id": "R-DRE-200425"
+        },
+        {
+         "name": "Synthesis of PC",
+         "databaseName": "Reactome",
+         "id": "R-RNO-1483191"
+        },
+        {
+         "name": "Glycine degradation",
+         "databaseName": "Reactome",
+         "id": "R-DDI-6783984"
+        },
+        {
+         "name": "BCKDH synthesizes BCAA-CoA from KIC, KMVA, KIV",
+         "databaseName": "Reactome",
+         "id": "R-MMU-9859138"
+        },
+        {
+         "name": "PDH complex synthesizes acetyl-CoA from PYR",
+         "databaseName": "Reactome",
+         "id": "R-RNO-9861559"
+        },
+        {
+         "name": "Peroxisomal protein import",
+         "databaseName": "Reactome",
+         "id": "R-SCE-9033241"
+        },
+        {
+         "name": "RHOH GTPase cycle",
+         "databaseName": "Reactome",
+         "id": "R-BTA-9013407"
+        },
+        {
+         "name": "Acetylcholine Neurotransmitter Release Cycle",
+         "databaseName": "Reactome",
+         "id": "R-DME-264642"
+        },
+        {
+         "name": "Mitochondrial protein degradation",
+         "databaseName": "Reactome",
+         "id": "R-MMU-9837999"
+        },
+        {
+         "name": "Dimycocersyl phthiocerol biosynthesis",
+         "databaseName": "Reactome",
+         "id": "R-MTU-9635470"
+        },
+        {
+         "name": "BCKDH synthesizes BCAA-CoA from KIC, KMVA, KIV",
+         "databaseName": "Reactome",
+         "id": "R-CEL-9859138"
+        },
+        {
+         "name": "Branched-chain amino acid catabolism",
+         "databaseName": "Reactome",
+         "id": "R-MMU-70895"
+        },
+        {
+         "name": "RORA,B,C and NR1D1 (REV-ERBA) regulate gene expression",
+         "databaseName": "Reactome",
+         "id": "R-HSA-9933387"
+        },
+        {
+         "name": "Acetylcholine Neurotransmitter Release Cycle",
+         "databaseName": "Reactome",
+         "id": "R-DRE-264642"
+        },
+        {
+         "name": "Carnitine shuttle",
+         "databaseName": "Reactome",
+         "id": "R-HSA-200425"
+        },
+        {
+         "name": "Beta-oxidation of pristanoyl-CoA",
+         "databaseName": "Reactome",
+         "id": "R-SCE-389887"
+        },
+        {
+         "name": "Signaling by Retinoic Acid",
+         "databaseName": "Reactome",
+         "id": "R-BTA-5362517"
+        },
+        {
+         "name": "Regulation of pyruvate dehydrogenase (PDH) complex",
+         "databaseName": "Reactome",
+         "id": "R-HSA-204174"
+        },
+        {
+         "name": "Cell redox homeostasis",
+         "databaseName": "Reactome",
+         "id": "R-HSA-1222541"
+        },
+        {
+         "name": "Carnitine shuttle",
+         "databaseName": "Reactome",
+         "id": "R-BTA-200425"
+        },
+        {
+         "name": "Glycine degradation",
+         "databaseName": "Reactome",
+         "id": "R-SCE-6783984"
+        },
+        {
+         "name": "Beta-oxidation of pristanoyl-CoA",
+         "databaseName": "Reactome",
+         "id": "R-RNO-389887"
+        },
+        {
+         "name": "Signaling by Retinoic Acid",
+         "databaseName": "Reactome",
+         "id": "R-MMU-5362517"
+        },
+        {
+         "name": "Carnitine shuttle",
+         "databaseName": "Reactome",
+         "id": "R-RNO-200425"
+        },
+        {
+         "name": "Protein lipoylation",
+         "databaseName": "Reactome",
+         "id": "R-SCE-9857492"
+        },
+        {
+         "name": "PDH complex synthesizes acetyl-CoA from PYR",
+         "databaseName": "Reactome",
+         "id": "R-BTA-9861559"
+        },
+        {
+         "name": "Synthesis of PC",
+         "databaseName": "Reactome",
+         "id": "R-DME-1483191"
+        },
+        {
+         "name": "Signaling by Retinoic Acid",
+         "databaseName": "Reactome",
+         "id": "R-RNO-5362517"
+        },
+        {
+         "name": "OGDH complex synthesizes succinyl-CoA from 2-OG",
+         "databaseName": "Reactome",
+         "id": "R-SPO-9853506"
+        },
+        {
+         "name": "Beta-oxidation of pristanoyl-CoA",
+         "databaseName": "Reactome",
+         "id": "R-BTA-389887"
+        },
+        {
+         "name": "Acetylcholine Neurotransmitter Release Cycle",
+         "databaseName": "Reactome",
+         "id": "R-RNO-264642"
+        },
+        {
+         "name": "Glycine degradation",
+         "databaseName": "Reactome",
+         "id": "R-RNO-6783984"
+        },
+        {
+         "name": "Branched-chain ketoacid dehydrogenase kinase deficiency",
+         "databaseName": "Reactome",
+         "id": "R-HSA-9912481"
+        },
+        {
+         "name": "Synthesis of PC",
+         "databaseName": "Reactome",
+         "id": "R-MMU-1483191"
+        },
+        {
+         "name": "Regulation of pyruvate dehydrogenase (PDH) complex",
+         "databaseName": "Reactome",
+         "id": "R-BTA-204174"
+        },
+        {
+         "name": "Protein lipoylation",
+         "databaseName": "Reactome",
+         "id": "R-BTA-9857492"
+        },
+        {
+         "name": "Peroxisomal protein import",
+         "databaseName": "Reactome",
+         "id": "R-BTA-9033241"
+        },
+        {
+         "name": "Branched-chain amino acid catabolism",
+         "databaseName": "Reactome",
+         "id": "R-BTA-70895"
+        },
+        {
+         "name": "PDH complex synthesizes acetyl-CoA from PYR",
+         "databaseName": "Reactome",
+         "id": "R-SPO-9861559"
+        },
+        {
+         "name": "Loss-of-function mutations in DLD cause MSUD3/DLDD",
+         "databaseName": "Reactome",
+         "id": "R-HSA-9907570"
+        },
+        {
+         "name": "Signaling by Retinoic Acid",
+         "databaseName": "Reactome",
+         "id": "R-HSA-5362517"
+        },
+        {
+         "name": "PDH complex synthesizes acetyl-CoA from PYR",
+         "databaseName": "Reactome",
+         "id": "R-DDI-9861559"
+        },
+        {
+         "name": "Carnitine shuttle",
+         "databaseName": "Reactome",
+         "id": "R-MMU-200425"
+        },
+        {
+         "name": "RHOH GTPase cycle",
+         "databaseName": "Reactome",
+         "id": "R-CEL-9013407"
+        },
+        {
+         "name": "H139Hfs13* PPM1K causes a mild variant of MSUD",
+         "databaseName": "Reactome",
+         "id": "R-HSA-9912529"
+        },
+        {
+         "name": "Protein lipoylation",
+         "databaseName": "Reactome",
+         "id": "R-HSA-9857492"
+        },
+        {
+         "name": "RHOH GTPase cycle",
+         "databaseName": "Reactome",
+         "id": "R-HSA-9013407"
+        },
+        {
+         "name": "Synthesis of PC",
+         "databaseName": "Reactome",
+         "id": "R-SCE-1483191"
+        },
+        {
+         "name": "Regulation of pyruvate dehydrogenase (PDH) complex",
+         "databaseName": "Reactome",
+         "id": "R-RNO-204174"
+        },
+        {
+         "name": "OADH complex synthesizes glutaryl-CoA from 2-OA",
+         "databaseName": "Reactome",
+         "id": "R-RNO-9858328"
+        },
+        {
+         "name": "Mitochondrial protein degradation",
+         "databaseName": "Reactome",
+         "id": "R-BTA-9837999"
+        },
+        {
+         "name": "Protein lipoylation",
+         "databaseName": "Reactome",
+         "id": "R-SPO-9857492"
+        },
+        {
+         "name": "Regulation of pyruvate dehydrogenase (PDH) complex",
+         "databaseName": "Reactome",
+         "id": "R-MMU-204174"
+        },
+        {
+         "name": "Loss-of-function mutations in BCKDHA or BCKDHB cause MSUD",
+         "databaseName": "Reactome",
+         "id": "R-HSA-9865125"
+        },
+        {
+         "name": "Acetylcholine Neurotransmitter Release Cycle",
+         "databaseName": "Reactome",
+         "id": "R-CEL-264642"
+        },
+        {
+         "name": "Acetylcholine Neurotransmitter Release Cycle",
+         "databaseName": "Reactome",
+         "id": "R-SCE-264642"
+        },
+        {
+         "name": "Branched-chain amino acid catabolism",
+         "databaseName": "Reactome",
+         "id": "R-SCE-70895"
+        },
+        {
+         "name": "BCKDH synthesizes BCAA-CoA from KIC, KMVA, KIV",
+         "databaseName": "Reactome",
+         "id": "R-HSA-9859138"
+        },
+        {
+         "name": "BCKDH synthesizes BCAA-CoA from KIC, KMVA, KIV",
+         "databaseName": "Reactome",
+         "id": "R-BTA-9859138"
+        },
+        {
+         "name": "Mitochondrial protein degradation",
+         "databaseName": "Reactome",
+         "id": "R-HSA-9837999"
+        },
+        {
+         "name": "Loss-of-function mutations in DBT cause MSUD2",
+         "databaseName": "Reactome",
+         "id": "R-HSA-9865113"
+        },
+        {
+         "name": "OADH complex synthesizes glutaryl-CoA from 2-OA",
+         "databaseName": "Reactome",
+         "id": "R-MMU-9858328"
+        },
+        {
+         "name": "Carnitine shuttle",
+         "databaseName": "Reactome",
+         "id": "R-XTR-200425"
+        },
+        {
+         "name": "PDH complex synthesizes acetyl-CoA from PYR",
+         "databaseName": "Reactome",
+         "id": "R-HSA-9861559"
+        },
+        {
+         "name": "Beta-oxidation of pristanoyl-CoA",
+         "databaseName": "Reactome",
+         "id": "R-MMU-389887"
+        },
+        {
+         "name": "OGDH complex synthesizes succinyl-CoA from 2-OG",
+         "databaseName": "Reactome",
+         "id": "R-RNO-9853506"
+        },
+        {
+         "name": "OGDH complex synthesizes succinyl-CoA from 2-OG",
+         "databaseName": "Reactome",
+         "id": "R-HSA-9853506"
+        },
+        {
+         "name": "Protein lipoylation",
+         "databaseName": "Reactome",
+         "id": "R-RNO-9857492"
+        },
+        {
+         "name": "Branched-chain amino acid catabolism",
+         "databaseName": "Reactome",
+         "id": "R-RNO-70895"
+        },
+        {
+         "name": "Protein lipoylation",
+         "databaseName": "Reactome",
+         "id": "R-MMU-9857492"
+        },
+        {
+         "name": "Acetylcholine Neurotransmitter Release Cycle",
+         "databaseName": "Reactome",
+         "id": "R-MMU-264642"
+        },
+        {
+         "name": "Glycine degradation",
+         "databaseName": "Reactome",
+         "id": "R-MMU-6783984"
+        },
+        {
+         "name": "Signaling by Retinoic Acid",
+         "databaseName": "Reactome",
+         "id": "R-SPO-5362517"
+        },
+        {
+         "name": "RHOH GTPase cycle",
+         "databaseName": "Reactome",
+         "id": "R-MMU-9013407"
+        },
+        {
+         "name": "Synthesis of PC",
+         "databaseName": "Reactome",
+         "id": "R-CEL-1483191"
+        },
+        {
+         "name": "Mitochondrial protein degradation",
+         "databaseName": "Reactome",
+         "id": "R-CEL-9837999"
+        },
+        {
+         "name": "OADH complex synthesizes glutaryl-CoA from 2-OA",
+         "databaseName": "Reactome",
+         "id": "R-HSA-9858328"
+        },
+        {
+         "name": "PDH complex synthesizes acetyl-CoA from PYR",
+         "databaseName": "Reactome",
+         "id": "R-MMU-9861559"
+        },
+        {
+         "name": "OGDH complex synthesizes succinyl-CoA from 2-OG",
+         "databaseName": "Reactome",
+         "id": "R-SCE-9853506"
+        },
+        {
+         "name": "PPARA activates gene expression",
+         "databaseName": "Reactome",
+         "id": "R-HSA-1989781"
+        },
+        {
+         "name": "OGDH complex synthesizes succinyl-CoA from 2-OG",
+         "databaseName": "Reactome",
+         "id": "R-MMU-9853506"
+        },
+        {
+         "name": "Protein lipoylation",
+         "databaseName": "Reactome",
+         "id": "R-DDI-9857492"
+        },
+        {
+         "name": "Acetylcholine Neurotransmitter Release Cycle",
+         "databaseName": "Reactome",
+         "id": "R-SSC-264642"
+        },
+        {
+         "name": "Acetylcholine Neurotransmitter Release Cycle",
+         "databaseName": "Reactome",
+         "id": "R-HSA-264642"
+        },
+        {
+         "name": "Synthesis of PC",
+         "databaseName": "Reactome",
+         "id": "R-HSA-1483191"
+        },
+        {
+         "name": "Regulation of pyruvate dehydrogenase (PDH) complex",
+         "databaseName": "Reactome",
+         "id": "R-SPO-204174"
+        },
+        {
+         "name": "Beta-oxidation of pristanoyl-CoA",
+         "databaseName": "Reactome",
+         "id": "R-HSA-389887"
+        },
+        {
+         "name": "Peroxisomal protein import",
+         "databaseName": "Reactome",
+         "id": "R-RNO-9033241"
+        },
+        {
+         "name": "Protein lipoylation",
+         "databaseName": "Reactome",
+         "id": "R-CEL-9857492"
+        },
+        {
+         "name": "Peroxisomal protein import",
+         "databaseName": "Reactome",
+         "id": "R-MMU-9033241"
+        },
+        {
+         "name": "OADH complex synthesizes glutaryl-CoA from 2-OA",
+         "databaseName": "Reactome",
+         "id": "R-DDI-9858328"
+        },
+        {
+         "name": "Branched-chain amino acid catabolism",
+         "databaseName": "Reactome",
+         "id": "R-HSA-70895"
+        }
+       ]
+      }
+     },
+     "model-ac": "2xhgA01",
+     "evalue": 3.4e-19,
+     "score": 71.4,
+     "source": "CATH-Gene3D",
+     "locations": [
+      {
+       "start": 747,
+       "end": 866,
+       "representative": false,
+       "hmmStart": 55,
+       "hmmEnd": 166,
+       "hmmLength": 183,
+       "hmmBounds": "INCOMPLETE",
+       "evalue": 6.6e-19,
+       "score": 70.4,
+       "envelopeStart": 743,
+       "envelopeEnd": 866,
+       "location-fragments": [
+        {
+         "start": 747,
+         "end": 866,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "G3DSA:3.30.559.30",
+      "name": null,
+      "description": "Nonribosomal peptide synthetase, condensation domain",
+      "type": "Homologous_superfamily",
+      "signatureLibraryRelease": {
+       "library": "CATH-Gene3D",
+       "version": "4.3.0"
+      },
+      "entry": null
+     },
+     "model-ac": "2xhgA02",
+     "evalue": 3e-40,
+     "score": 140.6,
+     "source": "CATH-Gene3D",
+     "locations": [
+      {
+       "start": 868,
+       "end": 1134,
+       "representative": false,
+       "hmmStart": 2,
+       "hmmEnd": 272,
+       "hmmLength": 283,
+       "hmmBounds": "INCOMPLETE",
+       "evalue": 1.8e-35,
+       "score": 124.9,
+       "envelopeStart": 868,
+       "envelopeEnd": 1134,
+       "location-fragments": [
+        {
+         "start": 868,
+         "end": 1134,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "SSF56801",
+      "name": null,
+      "description": "Acetyl-CoA synthetase-like",
+      "type": "Homologous_superfamily",
+      "signatureLibraryRelease": {
+       "library": "SUPERFAMILY",
+       "version": "1.75"
+      },
+      "entry": null
+     },
+     "model-ac": "0043409",
+     "source": "SUPERFAMILY",
+     "locations": [
+      {
+       "start": 115,
+       "end": 691,
+       "representative": true,
+       "hmmLength": 640,
+       "evalue": 6.02e-118,
+       "location-fragments": [
+        {
+         "start": 115,
+         "end": 691,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "SSF52777",
+      "name": null,
+      "description": "CoA-dependent acyltransferases",
+      "type": "Homologous_superfamily",
+      "signatureLibraryRelease": {
+       "library": "SUPERFAMILY",
+       "version": "1.75"
+      },
+      "entry": null
+     },
+     "model-ac": "0047936",
+     "source": "SUPERFAMILY",
+     "locations": [
+      {
+       "start": 905,
+       "end": 1132,
+       "representative": false,
+       "hmmLength": 250,
+       "evalue": 8.78e-25,
+       "location-fragments": [
+        {
+         "start": 905,
+         "end": 1132,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      },
+      {
+       "start": 24,
+       "end": 77,
+       "representative": false,
+       "hmmLength": 250,
+       "evalue": 4.11e-07,
+       "location-fragments": [
+        {
+         "start": 24,
+         "end": 77,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "SSF52777",
+      "name": null,
+      "description": "CoA-dependent acyltransferases",
+      "type": "Homologous_superfamily",
+      "signatureLibraryRelease": {
+       "library": "SUPERFAMILY",
+       "version": "1.75"
+      },
+      "entry": null
+     },
+     "model-ac": "0047935",
+     "source": "SUPERFAMILY",
+     "locations": [
+      {
+       "start": 746,
+       "end": 877,
+       "representative": false,
+       "hmmLength": 174,
+       "evalue": 7.11e-19,
+       "location-fragments": [
+        {
+         "start": 746,
+         "end": 877,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "SSF47336",
+      "name": null,
+      "description": "ACP-like",
+      "type": "Homologous_superfamily",
+      "signatureLibraryRelease": {
+       "library": "SUPERFAMILY",
+       "version": "1.75"
+      },
+      "entry": {
+       "accession": "IPR036736",
+       "name": "ACP-like_sf",
+       "description": "ACP-like superfamily",
+       "type": "Homologous_superfamily",
+       "goXRefs": [],
+       "pathwayXRefs": [
+        {
+         "name": "Mitochondrial Fatty Acid Beta-Oxidation",
+         "databaseName": "Reactome",
+         "id": "R-SCE-77289"
+        },
+        {
+         "name": "Protein lipoylation",
+         "databaseName": "Reactome",
+         "id": "R-HSA-9857492"
+        },
+        {
+         "name": "Mitochondrial Fatty Acid Beta-Oxidation",
+         "databaseName": "Reactome",
+         "id": "R-DDI-77289"
+        },
+        {
+         "name": "Mitochondrial Fatty Acid Beta-Oxidation",
+         "databaseName": "Reactome",
+         "id": "R-DME-77289"
+        },
+        {
+         "name": "Protein lipoylation",
+         "databaseName": "Reactome",
+         "id": "R-SPO-9857492"
+        },
+        {
+         "name": "Fatty acyl-CoA biosynthesis",
+         "databaseName": "Reactome",
+         "id": "R-HSA-75105"
+        },
+        {
+         "name": "Metabolism of folate and pterines",
+         "databaseName": "Reactome",
+         "id": "R-MMU-196757"
+        },
+        {
+         "name": "NR1H2 & NR1H3 regulate gene expression linked to lipogenesis",
+         "databaseName": "Reactome",
+         "id": "R-HSA-9029558"
+        },
+        {
+         "name": "Mitochondrial Fatty Acid Beta-Oxidation",
+         "databaseName": "Reactome",
+         "id": "R-HSA-77289"
+        },
+        {
+         "name": "Complex I biogenesis",
+         "databaseName": "Reactome",
+         "id": "R-DME-6799198"
+        },
+        {
+         "name": "Metabolism of folate and pterines",
+         "databaseName": "Reactome",
+         "id": "R-XTR-196757"
+        },
+        {
+         "name": "Activation of gene expression by SREBF (SREBP)",
+         "databaseName": "Reactome",
+         "id": "R-HSA-2426168"
+        },
+        {
+         "name": "Metabolism of folate and pterines",
+         "databaseName": "Reactome",
+         "id": "R-HSA-196757"
+        },
+        {
+         "name": "Dimycocersyl phthiocerol biosynthesis",
+         "databaseName": "Reactome",
+         "id": "R-MTU-9635470"
+        },
+        {
+         "name": "Fatty acyl-CoA biosynthesis",
+         "databaseName": "Reactome",
+         "id": "R-DDI-75105"
+        },
+        {
+         "name": "Dengue Virus-Host Interactions",
+         "databaseName": "Reactome",
+         "id": "R-HSA-9918481"
+        },
+        {
+         "name": "Respiratory electron transport",
+         "databaseName": "Reactome",
+         "id": "R-HSA-611105"
+        },
+        {
+         "name": "Respiratory electron transport",
+         "databaseName": "Reactome",
+         "id": "R-MMU-611105"
+        },
+        {
+         "name": "Fatty acyl-CoA biosynthesis",
+         "databaseName": "Reactome",
+         "id": "R-MMU-75105"
+        },
+        {
+         "name": "Mitochondrial Fatty Acid Beta-Oxidation",
+         "databaseName": "Reactome",
+         "id": "R-SPO-77289"
+        },
+        {
+         "name": "Protein lipoylation",
+         "databaseName": "Reactome",
+         "id": "R-MMU-9857492"
+        },
+        {
+         "name": "Mitochondrial ribosome-associated quality control",
+         "databaseName": "Reactome",
+         "id": "R-MMU-9937383"
+        },
+        {
+         "name": "Protein lipoylation",
+         "databaseName": "Reactome",
+         "id": "R-SCE-9857492"
+        },
+        {
+         "name": "Mitochondrial ribosome-associated quality control",
+         "databaseName": "Reactome",
+         "id": "R-HSA-9937383"
+        },
+        {
+         "name": "Complex I biogenesis",
+         "databaseName": "Reactome",
+         "id": "R-MMU-6799198"
+        },
+        {
+         "name": "Mitochondrial Fatty Acid Beta-Oxidation",
+         "databaseName": "Reactome",
+         "id": "R-MMU-77289"
+        },
+        {
+         "name": "Protein lipoylation",
+         "databaseName": "Reactome",
+         "id": "R-DME-9857492"
+        },
+        {
+         "name": "Vitamin B5 (pantothenate) metabolism",
+         "databaseName": "Reactome",
+         "id": "R-MMU-199220"
+        },
+        {
+         "name": "Metabolism of folate and pterines",
+         "databaseName": "Reactome",
+         "id": "R-RNO-196757"
+        },
+        {
+         "name": "Protein lipoylation",
+         "databaseName": "Reactome",
+         "id": "R-DDI-9857492"
+        },
+        {
+         "name": "Vitamin B5 (pantothenate) metabolism",
+         "databaseName": "Reactome",
+         "id": "R-DDI-199220"
+        },
+        {
+         "name": "Complex I biogenesis",
+         "databaseName": "Reactome",
+         "id": "R-HSA-6799198"
+        },
+        {
+         "name": "Vitamin B5 (pantothenate) metabolism",
+         "databaseName": "Reactome",
+         "id": "R-HSA-199220"
+        },
+        {
+         "name": "Fatty acyl-CoA biosynthesis",
+         "databaseName": "Reactome",
+         "id": "R-RNO-75105"
+        },
+        {
+         "name": "Dengue Virus Genome Translation and Replication",
+         "databaseName": "Reactome",
+         "id": "R-HSA-9918487"
+        },
+        {
+         "name": "Respiratory electron transport",
+         "databaseName": "Reactome",
+         "id": "R-DME-611105"
+        },
+        {
+         "name": "Vitamin B5 (pantothenate) metabolism",
+         "databaseName": "Reactome",
+         "id": "R-RNO-199220"
+        },
+        {
+         "name": "ChREBP activates metabolic gene expression",
+         "databaseName": "Reactome",
+         "id": "R-HSA-163765"
+        }
+       ]
+      }
+     },
+     "model-ac": "0036515",
+     "source": "SUPERFAMILY",
+     "locations": [
+      {
+       "start": 671,
+       "end": 744,
+       "representative": false,
+       "hmmLength": 76,
+       "evalue": 6.15e-14,
+       "location-fragments": [
+        {
+         "start": 671,
+         "end": 744,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "PTHR45527",
+      "name": null,
+      "description": "NONRIBOSOMAL PEPTIDE SYNTHETASE",
+      "type": "Family",
+      "signatureLibraryRelease": {
+       "library": "PANTHER",
+       "version": "19.0"
+      },
+      "entry": null
+     },
+     "model-ac": "PTHR45527",
+     "name": "NONRIBOSOMAL PEPTIDE SYNTHETASE",
+     "evalue": 1.5e-243,
+     "score": 823.1,
+     "proteinClass": null,
+     "graftPoint": null,
+     "ancestralNode": null,
+     "goXRefs": [],
+     "source": "PANTHER",
+     "locations": [
+      {
+       "start": 97,
+       "end": 744,
+       "representative": true,
+       "evalue": 6.1e-213,
+       "score": 721.6,
+       "hmmStart": 947,
+       "hmmEnd": 1594,
+       "hmmLength": 3000,
+       "hmmBounds": "INCOMPLETE",
+       "envelopeStart": 92,
+       "envelopeEnd": 750,
+       "location-fragments": [
+        {
+         "start": 97,
+         "end": 744,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "G3DSA:3.40.50.12780:FF:000110",
+      "name": null,
+      "description": "Nonribosomal peptide synthase, putative",
+      "type": "Region",
+      "signatureLibraryRelease": {
+       "library": "CATH-FunFam",
+       "version": "4.3.0"
+      },
+      "entry": null
+     },
+     "model-ac": "3.40.50.12780-FF-000110",
+     "evalue": 4.2e-278,
+     "score": 923.1,
+     "source": "CATH-FunFam",
+     "locations": [
+      {
+       "start": 149,
+       "end": 535,
+       "representative": false,
+       "hmmStart": 1,
+       "hmmEnd": 389,
+       "hmmLength": 389,
+       "hmmBounds": "COMPLETE",
+       "evalue": 5.5e-278,
+       "score": 922.7,
+       "envelopeStart": 149,
+       "envelopeEnd": 537,
+       "location-fragments": [
+        {
+         "start": 149,
+         "end": 535,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "G3DSA:3.30.300.30:FF:000015",
+      "name": null,
+      "description": "Nonribosomal peptide synthase SidD",
+      "type": "Region",
+      "signatureLibraryRelease": {
+       "library": "CATH-FunFam",
+       "version": "4.3.0"
+      },
+      "entry": null
+     },
+     "model-ac": "3.30.300.30-FF-000015",
+     "evalue": 7e-34,
+     "score": 119.1,
+     "source": "CATH-FunFam",
+     "locations": [
+      {
+       "start": 536,
+       "end": 661,
+       "representative": false,
+       "hmmStart": 1,
+       "hmmEnd": 131,
+       "hmmLength": 133,
+       "hmmBounds": "N_TERMINAL_COMPLETE",
+       "evalue": 4.9e-33,
+       "score": 116.3,
+       "envelopeStart": 533,
+       "envelopeEnd": 661,
+       "location-fragments": [
+        {
+         "start": 536,
+         "end": 661,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "G3DSA:1.10.1200.10:FF:000005",
+      "name": null,
+      "description": "Nonribosomal peptide synthetase 1",
+      "type": "Region",
+      "signatureLibraryRelease": {
+       "library": "CATH-FunFam",
+       "version": "4.3.0"
+      },
+      "entry": null
+     },
+     "model-ac": "1.10.1200.10-FF-000005",
+     "evalue": 3.3e-22,
+     "score": 80.0,
+     "source": "CATH-FunFam",
+     "locations": [
+      {
+       "start": 669,
+       "end": 746,
+       "representative": false,
+       "hmmStart": 2,
+       "hmmEnd": 74,
+       "hmmLength": 77,
+       "hmmBounds": "INCOMPLETE",
+       "evalue": 8.7e-22,
+       "score": 78.6,
+       "envelopeStart": 669,
+       "envelopeEnd": 746,
+       "location-fragments": [
+        {
+         "start": 669,
+         "end": 746,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "G3DSA:3.30.559.30:FF:000002",
+      "name": null,
+      "description": "Nonribosomal peptide synthase Pes1",
+      "type": "Region",
+      "signatureLibraryRelease": {
+       "library": "CATH-FunFam",
+       "version": "4.3.0"
+      },
+      "entry": null
+     },
+     "model-ac": "3.30.559.30-FF-000002",
+     "evalue": 2.8e-88,
+     "score": 297.6,
+     "source": "CATH-FunFam",
+     "locations": [
+      {
+       "start": 868,
+       "end": 1135,
+       "representative": false,
+       "hmmStart": 1,
+       "hmmEnd": 269,
+       "hmmLength": 271,
+       "hmmBounds": "N_TERMINAL_COMPLETE",
+       "evalue": 4.4e-88,
+       "score": 297.0,
+       "envelopeStart": 868,
+       "envelopeEnd": 1135,
+       "location-fragments": [
+        {
+         "start": 868,
+         "end": 1135,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "xref": [
+    {
+     "name": "AFUA_6G09610",
+     "id": "AFUA_6G09610"
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,13 @@
+## NRPS, PKS, and DMATS genes:
+# NRPS 2
+#
+#
+# A: Adenylation, AMP-dependent synthetase/ligase
+# C: Condensation
+# PP: Phosphopantetheine
+#
+# 'X-Y': depiction of distinct domains
+# 'X:Y': depiction of overlapping domains
+#
+## Gene ID	Anchor gene type	Domain arrangement	Domains
+AFUA_6G09610	NRPS	A-PP-C-C	"name=A, type=NRPS, start=161, stop=487, ipr=IPR000873|IPR020845, annotation=AMP-binding, conserved site | AMP-dependent synthetase/ligase domain"	"name=PP, type=PKS/NRPS, start=680, stop=742, ipr=IPR006162|IPR009081, annotation=Phosphopantetheine attachment site | Phosphopantetheine binding ACP domain"	"name=C, type=NRPS, start=747, stop=878, ipr=IPR001242, annotation=Condensation domain"	"name=C, type=NRPS, start=960, stop=1131, ipr=IPR001242, annotation=Condensation domain"

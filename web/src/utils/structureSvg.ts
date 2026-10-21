@@ -4,7 +4,7 @@ import { SVG_TEXT_PX } from './svgText.ts';
 export const STRUCTURE_IMAGE_PREFIX = 'data:image/svg+xml;charset=utf-8,';
 
 /**
- * The `src` of the `<img>` that shows a structure drawing of Step 2 (T246): RAIChU's product on the structure canvas and in the molecule
+ * The `src` of the `<img>` that shows a structure drawing of the Chemical Structure step (T246): RAIChU's product on the structure canvas and in the molecule
  * gallery, PIKAChU's drawing of antiSMASH's core structure in the hint block. Those drawings are SVG files of the results tree that the
  * server embeds in the report it serves (`raichu_product_svg_content`, the `svg_content` of each antiSMASH hint), so a file planted in a
  * shared, downloaded or edited tree reaches the page as it was written. Injected into the page as markup (`dangerouslySetInnerHTML`, until T246)

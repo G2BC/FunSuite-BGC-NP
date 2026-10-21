@@ -16,7 +16,7 @@ authors = [{ name = "FunSuite-BGC-NP contributors" }]
 license = "AGPL-3.0-or-later"
 license-files = ["LICENSE", "NOTICE"]
 keywords = ["bioinformatics", "fungi", "biosynthetic-gene-clusters", "machine-learning"]
-# Base runtime: what `funsuite --help`, the CLI dispatcher, Step 1 wrappers that only shell
+# Base runtime: what `funsuite --help`, the CLI dispatcher, BGC Mining wrappers that only shell
 # out to a binary, consolidation and the web server need. Heavy stacks live in the extras
 # below so a per-tool conda env (workflow/envs/*.yaml) can install `-e ../..[<extra>]`.
 # biopython has no upper bound here: antiSMASH 8.0.4 pins biopython==1.81 itself and every
@@ -56,7 +56,7 @@ ml = [
 #     the predictors and the SMILES tokenizer live behind (upstream environment.yml pins
 #     rdkit 2024.09.6 and gradnorm-pytorch 0.0.26); scikit-learn by experiment/trainer.py
 #     and experiment/dataloaders.py. Installed only by workflow/envs/bgc_mac_map.yaml (conda env
-#     funsuite-bgc-mac-map), where Steps 2 and 3 run BGC-MAC / BGC-MAP through their batch
+#     funsuite-bgc-mac-map), where Chemical Structure and Chemical Classification run BGC-MAC / BGC-MAP through their batch
 #     driver (T85); the root environment.yml declares conda-forge rdkit itself for ClassyFire.
 bgcmac = [
   "rdkit>=2024.3",
@@ -79,7 +79,7 @@ corefinder = [
   "numpy>=1.26,<2",
   "pandas>=2.0",
 ]
-# structure: chemoinformatics for Step 2 (RAIChU drawing) and Step 4 (PIKAChU properties).
+# structure: chemoinformatics for Chemical Structure (RAIChU drawing) and Bioactivity & Properties (PIKAChU properties).
 # `raichu` itself is not listed: the pin is exactly `raichu==1.0.2` (1.0.3 and 1.0.4
 # require python <3.10 and cannot be used here), and that release pins biopython==1.76,
 # which conflicts with the base pin. workflow/envs/raichu.post-deploy.sh therefore

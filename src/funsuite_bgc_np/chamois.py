@@ -53,7 +53,7 @@ Environment: ``chamois`` and its stack live only in ``workflow/envs/chamois.yaml
 ``funsuite-chamois``, a helper environment without the funsuite package). ``funsuite setup``
 stores its prefix as ``FUNSUITE_CHAMOIS_ENV``; when it is set, ``chamois`` is taken from that
 environment's ``bin/`` only and the AnnData file is read with its interpreter, so the root
-environment (``funsuite classify``, ``funsuite chamois``) and the Step 3 rule run CHAMOIS.
+environment (``funsuite chemical-classification``, ``funsuite chamois``) and the Step 3 rule run CHAMOIS.
 Unset, the running environment must carry it.
 """
 

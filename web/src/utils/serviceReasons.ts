@@ -1,7 +1,7 @@
 import type { ChemicalClassification } from '../types/bgc';
 
 /**
- * Why a Step 3 record has no answer from ClassyFire or NPClassifier (T141). Step 3 writes it into
+ * Why a Chemical Classification record has no answer from ClassyFire or NPClassifier (T141). The Chemical Classification step writes it into
  * the record's `metadata` in the way of `chamois_error`: `<service>_error` is the report's own
  * warning for this BGC's SMILES (the tool's failure message, e.g. `HTTP 500 from ClassyFire ...` or
  * upstream NP-Classifier's own exception text),

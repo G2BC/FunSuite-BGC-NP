@@ -52,7 +52,7 @@ export const DashboardPage: React.FC<{ navigate: (route: string) => void }> = ({
             No Consolidated Dataset Loaded
           </h2>
           <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed max-w-lg mx-auto">
-            To explore the Step 1 BGC mining overview, multi-tool consensus, and mobilome statistics, please upload a fungal genome sequence or launch the pipeline from the Home page.
+            To explore the BGC mining overview, multi-tool consensus, and mobilome statistics, please upload a fungal genome sequence or launch the pipeline from the Home page.
           </p>
         </div>
         <div>

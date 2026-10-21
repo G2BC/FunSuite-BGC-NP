@@ -3,7 +3,7 @@
 ``structure_routing.py`` is pure, so most of this is table tests and properties on ``route_locus``. The real cases are
 trimmed excerpts of the host's own reports (``tests/fixtures/routing/routing_cases.json``, README there): the cores are
 the T227 evidence harvested from the real antiSMASH region GenBank files and FunBGCeX tables, and each case carries the
-route the approved appendix (``docs/step_02_structure_routing_impact.md`` section 10) gives its BGC. Nothing here runs a
+route the approved appendix (``docs/chemical_structure_routing_impact.md`` section 10) gives its BGC. Nothing here runs a
 tool, needs ``funsuite setup`` or opens the network.
 """
 
@@ -31,12 +31,11 @@ from funsuite_bgc_np.consolidation.models import (
     FunbgcsSimilarBgc,
     MobilomeContext,
     PredictorCall,
-    Step2StructureReport,
     TierAStructurePrediction,
     ToolEvidence,
 )
 from funsuite_bgc_np.defaults import TOOL_DEFAULTS
-from funsuite_bgc_np.step2_structure_predictor import STACHELHAUS_NN_TOOL, Step2StructurePredictor
+from funsuite_bgc_np.chemical_structure import STACHELHAUS_NN_TOOL, ChemicalStructurePredictor
 
 from routing_testkit import with_evidence
 
@@ -855,8 +854,8 @@ class TestProperties:
             )
             before = bgc.model_dump(exclude={"structure_prediction"})
             with_evidence(monkeypatch, cores)
-            with mock.patch.object(Step2StructurePredictor, "_specificity_domains", lambda self, *a, calls=domains, **k: calls):
-                prediction = Step2StructurePredictor().predict_bgc(bgc, skip_raichu=True, skip_bgc_map=True)
+            with mock.patch.object(ChemicalStructurePredictor, "_specificity_domains", lambda self, *a, calls=domains, **k: calls):
+                prediction = ChemicalStructurePredictor().predict_bgc(bgc, skip_raichu=True, skip_bgc_map=True)
             assert bgc.model_dump(exclude={"structure_prediction"}) == before, case["case"]
             assert prediction.consensus_class == case["consensus_class"] and prediction.structure_route is not None
 
@@ -1084,7 +1083,7 @@ A_DOMAIN_GENES = {
 
 def with_calls(*genes: str):
     """Patch the specificity step so that every A domain of ``genes`` is called by antiSMASH, as in the real JSON."""
-    return mock.patch.object(Step2StructurePredictor, "_specificity_domains", lambda self, *a, **k: a_domains_for(*genes))
+    return mock.patch.object(ChemicalStructurePredictor, "_specificity_domains", lambda self, *a, **k: a_domains_for(*genes))
 
 
 def predict(sample: str, prefix: str, **kwargs: Any) -> TierAStructurePrediction:
@@ -1095,7 +1094,7 @@ def predict(sample: str, prefix: str, **kwargs: Any) -> TierAStructurePrediction
 def _predict(sample: str, prefix: str, **kwargs: Any) -> TierAStructurePrediction:
     from funsuite_bgc_np.routing_evidence import RoutingEvidenceSources
 
-    return Step2StructurePredictor().predict_bgc(
+    return ChemicalStructurePredictor().predict_bgc(
         fixture_bgc(sample, prefix),
         antismash_dir=FIXTURES / sample / "antismash",
         routing_sources=RoutingEvidenceSources(FIXTURES / sample / "antismash", FIXTURES / sample / "funbgcex"),
@@ -1162,8 +1161,8 @@ class TestTheRecordFollowsTheRoute:
             asked.append(engine)
             return a_domains_for(*A_DOMAIN_GENES["BGC_007"])
 
-        with mock.patch.object(Step2StructurePredictor, "_specificity_domains", calls), mock.patch(
-            "funsuite_bgc_np.step2_structure_predictor.RaichuRunner.predict_structure",
+        with mock.patch.object(ChemicalStructurePredictor, "_specificity_domains", calls), mock.patch(
+            "funsuite_bgc_np.chemical_structure.RaichuRunner.predict_structure",
             side_effect=AssertionError("RAIChU must not run for a mixed locus"),
         ):
             record = _predict("NC_007199.1", "BGC_007", skip_raichu=False)
@@ -1192,27 +1191,27 @@ class TestTheRecordFollowsTheRoute:
         cores = [CoreEvidence.model_validate(json.loads(c.model_dump_json())) for c in predict("NC_007199.1", "BGC_009").cores or []]
         cores[0].source_labels.append(CoreSourceLabel(tool=AS, label="a-rule-of-antismash-9", original_id="r"))
         with_evidence(monkeypatch, cores)
-        predictor = Step2StructurePredictor()
+        predictor = ChemicalStructurePredictor()
         record = predictor.predict_bgc(fixture_bgc("NC_007199.1", "BGC_009"), skip_raichu=True, skip_bgc_map=True)
         assert record.structure_route == REVIEW and record.tractability_tier == "Bypassed"
-        (warning,) = record.metadata["step2_warnings"]
+        (warning,) = record.metadata["chemical_structure_warnings"]
         assert warning["stage"] == "routing-mapping" and "a-rule-of-antismash-9" in warning["message"]
-        assert predictor.step2_warnings == [warning]
+        assert predictor.chemical_structure_warnings == [warning]
 
     def test_a_failure_of_the_route_is_recorded_and_no_engine_runs_for_it(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        import funsuite_bgc_np.step2_structure_predictor as step2
+        from funsuite_bgc_np import chemical_structure
 
-        predictor = Step2StructurePredictor()
+        predictor = ChemicalStructurePredictor()
         bgc = fixture_bgc("NC_007199.1", "BGC_008")
         with_evidence(monkeypatch, [nrps("N1")])
-        with mock.patch.object(step2, "route_locus", side_effect=ValueError("the table is gone")):
+        with mock.patch.object(chemical_structure, "route_locus", side_effect=ValueError("the table is gone")):
             record = predictor.predict_bgc(bgc, skip_bgc_map=True)
-        (warning,) = record.metadata["step2_warnings"]
+        (warning,) = record.metadata["chemical_structure_warnings"]
         assert warning["stage"] == "routing" and "the table is gone" in warning["message"] and "no engine ran" in warning["message"]
         assert record.structure_route is None  # empty, not a wrong value
         assert record.tractability_tier == "Bypassed" and record.a_domains == [] and record.predicted_structure_smiles is None
-        assert record.metadata["reason"] == step2.TractabilityGate.REASON_ROUTE_FAILED
-        assert predictor.step2_warnings == [warning]
+        assert record.metadata["reason"] == chemical_structure.TractabilityGate.REASON_ROUTE_FAILED
+        assert predictor.chemical_structure_warnings == [warning]
 
     def test_the_report_counts_the_routes_and_names_the_table_and_the_parameters(self, tmp_path: Path) -> None:
         import shutil
@@ -1224,9 +1223,9 @@ class TestTheRecordFollowsTheRoute:
         (sample / "consolidated" / "fungi_bgc_consolidated.json").write_text(json.dumps(excerpt), encoding="utf-8")
         shutil.copytree(FIXTURES / "NC_007199.1" / "antismash", sample / "antismash")
         shutil.copytree(FIXTURES / "NC_007199.1" / "funbgcex", sample / "funbgcex")
-        report = Step2StructurePredictor().process_sample(
+        report = ChemicalStructurePredictor().process_sample(
             sample / "consolidated" / "fungi_bgc_consolidated.json",
-            output_path=sample / "structures" / "step2_predictions.json",
+            output_path=sample / "chemical_structure" / "chemical_structure.json",
             skip_raichu=True,
             skip_bgc_map=True,
         )
@@ -1238,17 +1237,11 @@ class TestTheRecordFollowsTheRoute:
         assert (routing_record.mapping_sha256, routing_record.iterative_list_sha256) == (mapping.MAPPING_SHA256, mapping.ITERATIVE_LIST_SHA256)
         assert (routing_record.min_at_modules, routing_record.assembly_cap) == (2, 8)
         assert routing_record.method == routing.ROUTE_METHOD and routing_record.mapping_source == mapping.MAPPING_SOURCE
-        on_disk = json.loads((sample / "structures" / "step2_predictions.json").read_text(encoding="utf-8"))
+        on_disk = json.loads((sample / "chemical_structure" / "chemical_structure.json").read_text(encoding="utf-8"))
         assert on_disk["routing"]["mapping_sha256"] == mapping.MAPPING_SHA256
         assert on_disk["route_counts"] == report.route_counts
 
-    def test_a_report_written_before_t228_loads_with_the_route_unset_and_a_consumer_infers_nothing(self) -> None:
-        stored = json.loads((FIXTURES / "NC_007199.1" / "step2_prediction_before_T227.json").read_text(encoding="utf-8"))
-        record = TierAStructurePrediction.model_validate(stored)
-        assert (record.structure_route, record.mixed_locus, record.route_method, record.route_reasons) == (None, None, None, [])
-        assert record.tailoring_modelled is False and record.cores is None
-        report = Step2StructureReport.model_validate({"sample_id": "s", "created_at": "t", "predictions": [stored]})
-        assert report.route_counts is None and report.routing is None
+    def test_an_unset_route_stays_unset_and_a_report_written_by_this_version_round_trips(self) -> None:
         core = CoreEvidence(locus_tag="L")  # a T227 core: no route field is set
         assert (core.canonical_class, core.structure_route, core.iterative_risk, core.contributions, core.route_reasons) == (None, None, None, [], [])
         # and a report written by this version round-trips with its route

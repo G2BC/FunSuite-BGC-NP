@@ -3,13 +3,13 @@ import { Info } from 'lucide-react';
 import type { BypassNote } from '../../utils/bypassReason';
 
 /**
- * Says why a cluster Step 2 ran no structure engine for has no predicted structure (T188). A note, not an alert:
- * nothing failed, the route assembles nothing on purpose. The class and the reason are what Step 2 recorded; a
- * record that carries its structure route opens with the route's word (T244: "Class only: Step 2 did not predict a
+ * Says why a cluster the Chemical Structure step ran no structure engine for has no predicted structure (T188). A note, not an alert:
+ * nothing failed, the route assembles nothing on purpose. The class and the reason are what the Chemical Structure step recorded; a
+ * record that carries its structure route opens with the route's word (T244: "Class only: the Chemical Structure step did not predict a
  * structure for this cluster.", `note.heading`, worded by `utils/bypassReason.ts`), and a record of an older report
  * says the Tractability Gate bypassed it, as it was written. For a cluster whose locus holds an iterative PKS core
- * (T204: its consolidated class is `PKS`) the tools and strings Step 2 recorded are listed as written, instead of
- * saying the class was bypassed. The last paragraph is the Step 2 guide's own sentence for the class or the iterative
+ * (T204: its consolidated class is `PKS`) the tools and strings the Chemical Structure step recorded are listed as written, instead of
+ * saying the class was bypassed. The last paragraph is the Chemical Structure guide's own sentence for the class or the iterative
  * PKS, labelled as such, and exists only for what the guide explains. Drawn by `ChemicalStructureViewer` only, and only
  * while `isBypassed()` (the code keeps the name "bypassed" for "no structure engine ran"; the words say the route).
  */
@@ -47,8 +47,8 @@ export const BypassedNotice: React.FC<{ note: BypassNote }> = ({ note }) => (
           'The Tractability Gate bypassed this cluster.'
         )}{' '}
         {note.recordedReason
-          ? `Reason recorded by Step 2: ${note.recordedReason.replace(/[.\s]+$/, '')}.`
-          : 'Step 2 recorded no reason for it.'}
+          ? `Reason recorded by the Chemical Structure step: ${note.recordedReason.replace(/[.\s]+$/, '')}.`
+          : 'The Chemical Structure step recorded no reason for it.'}
       </p>
       {note.iterativePks.length > 0 && (
         <p className="break-words" data-testid="bypassed-iterative-pks-evidence">
@@ -59,7 +59,7 @@ export const BypassedNotice: React.FC<{ note: BypassNote }> = ({ note }) => (
       {note.documented && (
         <p className="break-words">
           <span className="font-semibold">
-            Step 2 guide, section 2.1 ({note.documented.subject}):{' '}
+            Chemical Structure guide, section 2.1 ({note.documented.subject}):{' '}
           </span>
           {note.documented.quote}
         </p>

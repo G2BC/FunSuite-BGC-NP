@@ -11,14 +11,17 @@ from .cassis import CassisAdapter
 from .chamois import ChamoisAdapter
 from .classyfire import ClassyFireAdapter
 from .corefinder import CoreFinderAdapter
+from .deeploc2 import DeepLoc2Adapter
 from .deeppk import DeepPKAdapter
 from .fbgm import FbgmAdapter
 from .funbgcex import FunBgcExAdapter
 from .icsbgc import IcsBgcAdapter
+from .interproscan import InterProScanAdapter
 from .maspr import MasprAdapter
 from .mibig_blast import MibigBlastAdapter
 from .npclassifier import NPClassifierAdapter
 from .paras import ParasAdapter
+from .refhits import RefHitsAdapter
 from .smips import SmipsAdapter
 from .starfish import StarfishAdapter
 
@@ -33,14 +36,17 @@ __all__ = [
     "SmipsAdapter",
     "ClassyFireAdapter",
     "CoreFinderAdapter",
+    "DeepLoc2Adapter",
     "DeepPKAdapter",
     "FbgmAdapter",
     "FunBgcExAdapter",
     "IcsBgcAdapter",
+    "InterProScanAdapter",
     "MasprAdapter",
     "MibigBlastAdapter",
     "NPClassifierAdapter",
     "ParasAdapter",
+    "RefHitsAdapter",
     "StarfishAdapter",
 ]
 

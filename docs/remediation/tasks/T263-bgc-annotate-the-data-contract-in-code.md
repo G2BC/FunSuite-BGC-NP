@@ -1,6 +1,6 @@
 # T263 · BGC Annotate: the data contract in code
 
-**Status:** todo
+**Status:** done (t263-bgc-annotate-the-data-contract, <this commit>; verified: `tests/test_annotation_contract.py` 117 passed (the vocabulary against the spec's tables §4.1-§4.5 and §8, the sequence key and evidence id against hashlib, every model rule with its mutant, the merge on a tmp results tree), full unit tier green, ruff 0, `npm test` 990 pass / 0 fail / 18 skipped (the real-sample tests, no local results), `npm run build` ok, snakefmt and `snakemake -n` ok, 8 of 8 hand mutants of the four contract places caught by the ingestion test, the wheel carries `annotation_vocab.yaml`; unverified: nothing writes a BGC Annotate report yet (T265+), so the merge ran only on synthetic reports, and no UI reads `annotation` (T281), so no render was made)
 
 **Feature:** BGC Annotate (Step 2)
 
@@ -52,7 +52,75 @@ Commit: `feat(annotation): add the functional annotation data contract and vocab
 
 ## Outcome
 
-(empty until the card is run)
+Done on 2026-10-19 on `t263-bgc-annotate-the-data-contract` (stacked on `t254-five-steps-docs-renamed-by-function`).
+
+**What is in code.**
+- `src/funsuite_bgc_np/annotation_vocab.yaml` (package data, `version` `1.0.0`): the 5 levels, the 8 evidence classes with their
+  ECO ids and labels (re-read in OLS4 on 2026-10-19: all 8 match the spec, none obsolete), the 13 annotators of spec §8 with their
+  cards (`annotation_reconcile` marked as the one that writes no row), the 61 feature types of §4.1 with their scope and, per owner
+  card, the annotator it builds and the evidence class of its rows, the 13 roles with the MIBiG categories, the pinned MIBiG
+  gene-function schema, the 5 integrity values and the 6 flags. The wheel includes it with no `pyproject.toml` change (hatchling's
+  `packages` takes every non-ignored file; checked by building the wheel).
+- `src/funsuite_bgc_np/annotation_contract.py`: the vocabulary loader (lazy, so importing the models reads no file; the YAML is
+  checked against its own rules on load), `check_feature_type` (a feature type exists, has the row's scope, belongs to the annotator
+  that writes it, with the evidence class of that pair), `sequence_key` / `NoUsableTranslation` (spec §1.5), `evidence_id_for`
+  (§3.1; a value not recorded hashes as the empty string), the two column orders of the evidence tables.
+- `consolidation/models.py`: `AnnotationEvidence` (gene and BGC rows; the model refuses a row whose `evidence_id` is not the hash
+  of its own fields, a `not_computed` method, a `funsuite` tool without a `funsuite-heuristic` method, an upstream method whose
+  version is not `tool_version`, a database without its version, a BGC position without `coord_system: genome`, and any feature
+  type the vocabulary does not give that annotator), `AnnotationFlag`, `AnnotationConflict`, `GeneAnnotation` (the single-record
+  rules of §5/§6: E5 exactly when `unknown`, no row means E5, `reaction_class` only at E1, E1 needs integrity competent or
+  not_applicable, E2 needs competent, `housekeeping_likely` needs its flag, `no_usable_translation` means E5 and nothing ran),
+  `BgcAnnotationSummary`, `AnnotationToolRun`, `AnnotationDatabase`, `AnnotationWarning`, `BgcAnnotateReport` (its validator
+  checks that the BGC counts and fractions are those of its gene summaries, that membership is consistent both ways, and that a
+  `tools_run` only names annotators that are `done`); `GeneFeature.annotation` and `ConsolidatedBGC.annotation` (default `null`).
+  The new models use `extra="forbid"` (the older ones ignore unknown keys): the contract is new, so an unknown key is a writer's
+  mistake.
+- `step_reports.py`: `BGC_ANNOTATE_REPORT` (`bgc_annotate/bgc_annotate.json`), `BGC_ANNOTATE_EVIDENCE_DIR`, `BGC_ANNOTATE_RAW_DIR`,
+  `bgc_annotate_evidence_table(annotator, bgc=)`.
+- `server/pipeline_runner.py`: `merge_step_reports` looks up `BGC_ANNOTATE_JSON`, validates it whole against `BgcAnnotateReport`
+  (a broken report is a merge failure, nothing of it merged) and `attach_bgc_annotation` puts each gene summary on its gene in every
+  BGC it names and each BGC summary on its BGC (a summary for a gene or BGC the dataset does not hold is one warning).
+- `web/src/types/bgc.ts`: the five unions and the five entities that reach the dataset, and `annotation` on `GeneFeature` and
+  `ConsolidatedBGC`; the report-level entities are not typed (the web receives the merged dataset, never the report).
+- `docs/data_dictionary.md`: new §8 BGC Annotate (A-I the entities, J the vocabulary, generated from the YAML), rows in §2 and §3,
+  §0 and §0c; the old §8-§11 are now §9-§12 (every reference updated: the dictionary itself, `chemical_classification.md`,
+  `chemical_structure_routing.md`, `chemical_structure_routing_impact.md`, `ontology.py`).
+- `web/src/tests/dataIngestion.test.mjs`: one test (T263) that compares the five dataset entities across `models.py`, `bgc.ts` and
+  the dictionary, documents the four report-level ones, checks `annotation` in the three places, the five vocabulary lists across
+  the YAML, `models.py` and `bgc.ts`, and every term of the YAML in §8.J (8 of 8 hand mutants caught).
+
+**The constraint of `docs/pipeline_five_steps.md` §5 against spec §2.2.** No conflict once "the consolidated report" is read as
+the dataset the web reads: §2.1 already puts the summaries in the step report, and the existing merge already brings Steps 3-5's
+records into the dataset the same way (`structure_prediction`, `chemical_classification`, `bioactivity_properties`). Implemented
+that way: BGC Annotate never writes `consolidated/fungi_bgc_consolidated.json` (its genes and BGCs hold `annotation: null` on
+disk), the server's merge sets the blocks, and a web job's one final write of the merged dataset (`enrich_consolidated_json`, after
+every step, T266 keeps it after both branches) carries them as it carries the other steps' records. Spec §2.2 says so in one added
+paragraph ("Where the blocks are written (T263)").
+
+**Choices the spec left open (each recorded in the YAML, the dictionary or the models).**
+1. `promoter_motif_hit` and `tf_motif` share one row of §4.1 marked **BGC**: read as both BGC scope (every column of a row applies
+   to every name in it); T289 may change it as a contract change.
+2. The opt-in cards T283-T291 name no annotator id in §8, so their feature types are reserved with `annotator: null` and no row of
+   them is valid until their card names one (a contract change).
+3. `BgcAnnotationSummary.tools_run` is an addition to §2.2's per-BGC list, with the gene's meaning ("searched, no hit" differs from
+   "not run"), so the dataset says when a run ran no annotator (`[]`); and `BgcAnnotateReport.status`
+   (`annotated` / `no_annotator_run`) is how the report says so (card item 2).
+4. `GeneAnnotation` and `BgcAnnotationSummary` carry `method` (`funsuite-heuristic:annotation-reconcile`), the standing rule for
+   values not produced by an upstream tool; a flag is an object (`flag`, `reason`, `evidence_ids`) because §1.5 asks for the reason
+   of `no_usable_translation`; a BGC row's `bgc_ids` is `[bgc_id]` (§3.2 empties only `locus_tag`, `protein_id`, `seq_key`).
+5. `integrity` is `null` when `catalytic_integrity` did not run on the gene and set exactly when it did; the integrity fraction's
+   denominator is `competent`, `degraded` and `truncated_model`.
+
+**Unverified item resolved.** §4.3's MIBiG schema: `schemas/mibig/gene/function.json` at `1af03a0` has the ten names the spec maps
+(sha256 `b497be63...`, pinned in the YAML with the full commit); the file was last changed by `a7db6d9` (2024-02-27), before the
+MIBiG 4.0 publication (Nucleic Acids Res. 2025, doi:10.1093/nar/gkae1115), and the repository has no release tags. Spec §4.3 now
+says so.
+
+**Not done here, on purpose.** `TOOL_DEFAULTS["bgc_annotate"]` (spec §5 rule 4): no code reads a threshold before T270, T276 and
+T279, and an unused `defaults` section would enter the config and `JobParameters` contracts; the first card that reads one adds it.
+The report-level facts (status, tool runs, versions) do not reach the dataset: T280/T281 decide whether the web tab needs them
+(the merge would put them in the dataset's `metadata`). No new card.
 
 ## Reporting
 

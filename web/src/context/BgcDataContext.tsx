@@ -166,7 +166,7 @@ export const BgcDataProvider: React.FC<{ children: React.ReactNode }> = ({ child
         );
       }
       if (!res.ok) {
-        // The server says why (an unreadable dataset, a Step 2-4 report it cannot merge): show its words.
+        // The server says why (an unreadable dataset, a step report it cannot merge): show its words.
         const reason = await responseErrorMessage(res);
         throw new Error(reason ?? `The server returned HTTP ${res.status} while loading sample "${targetId}".`);
       }
@@ -323,12 +323,11 @@ export const BgcDataProvider: React.FC<{ children: React.ReactNode }> = ({ child
         const matchesId = b.consolidated_id.toLowerCase().includes(q);
         const matchesClass = b.consensus_class.toLowerCase().includes(q);
         const matchesScaff = b.scaffold.toLowerCase().includes(q);
+        // A gene is found by its identity only: the input file's functional annotations are not read (decision 34, T261)
         const matchesGene = b.genes.some((g) =>
           (g.locus_tag && g.locus_tag.toLowerCase().includes(q)) ||
           (g.gene_name && g.gene_name.toLowerCase().includes(q)) ||
-          (g.product && g.product.toLowerCase().includes(q)) ||
-          (g.pfam && g.pfam.some((p) => p.toLowerCase().includes(q))) ||
-          (g.cazyme && g.cazyme.some((c) => c.toLowerCase().includes(q)))
+          (g.product && g.product.toLowerCase().includes(q))
         );
         const matchesGcf = b.gcf_id?.toLowerCase().includes(q);
         if (!matchesId && !matchesClass && !matchesScaff && !matchesGene && !matchesGcf) {

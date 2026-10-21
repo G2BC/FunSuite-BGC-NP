@@ -20,25 +20,34 @@ containers:
   starfish: "containers/starfish.sif"
 
 tools:
-  step1:
+  bgc_mining:
+    # InterProScan and SMIPS run in the bgc_annotate job on the BGC proteins since decision 41 (T316):
+    # no BGC Mining job (a real run needs the InterProScan install and a container engine).
     - "antismash"
     - "fbgm"
     - "funbgcex"
     - "icsbgc"
-    # "cassis" (needs anchor gene IDs) and "smips" (needs InterProScan 6 and a container engine) are
-    # wrapped (T32, T35) but not part of the integration dry run.
+    # "cassis" (needs anchor gene IDs) is wrapped (T32) but not part of the integration dry run.
     # "starfish" (T30) needs the egluckthaler::starfish toolkit env, reached through
     # FUNSUITE_STARFISH_ENV (T79); it is not part of the integration dry run.
     - "corefinder"
     - "mibig_blast"
     - "bigscape"
     - "consolidate"
-  step2:
-    - "structure"
-  step3:
-    - "classify"
-  step4:
-    - "bioactivity"
+  bgc_annotate:
+    - "antismash_harvest"
+    - "interproscan_ingest"
+    - "context_ingest"
+    - "reference_homology"
+    - "localization"
+    - "transcription_factors"
+    - "catalytic_integrity"
+  chemical_structure:
+    - "chemical_structure"
+  chemical_classification:
+    - "chemical_classification"
+  bioactivity_properties:
+    - "bioactivity_properties"
 
 antismash:
   annotation_profile: "minimal"
@@ -64,10 +73,6 @@ icsbgc:
   time_min: 10
 
 cassis:
-  mem_mb: 2000
-  time_min: 10
-
-smips:
   mem_mb: 2000
   time_min: 10
 
@@ -100,12 +105,19 @@ consolidation:
   skip_mibig_blast: false
   skip_corefinder: false
 
-step2:
+# BGC Annotate (T265) runs with no annotator until one is built (`tools.bgc_annotate: []`): its job writes a
+# report that says no annotator ran.
+bgc_annotate:
+  strategy: "ensemble"
+  mem_mb: 2000
+  time_min: 10
+
+chemical_structure:
   engine: "ensemble"
   mem_mb: 2000
   time_min: 10
 
-step3:
+chemical_classification:
   method: "bgc_mac"
   mem_mb: 2000
   time_min: 10
@@ -114,7 +126,7 @@ step3:
   chamois:
     enabled: false
 
-step4:
+bioactivity_properties:
   model: "ensemble"
   mem_mb: 2000
   time_min: 10

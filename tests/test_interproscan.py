@@ -1,0 +1,1502 @@
+"""InterProScan 6.0.3.0: the member set, the install at setup, the pre-flight and the command (T80, T255).
+
+``funsuite_bgc_np.interproscan`` installs every free member's data and images and the licensed members
+whose copy the user installed, and verifies all of it offline before a run. The tests replace the
+network (``urllib``), the clone (``git``) and the container engine (shell scripts on a ``PATH`` of their
+own); ``tar`` is the real one. Nothing leaves the host.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import io
+import json
+import os
+import re
+import subprocess
+import sys
+import tarfile
+import urllib.request
+from contextlib import ExitStack
+from pathlib import Path
+from unittest.mock import patch
+
+import pytest
+from interproscan_testkit import (
+    IPR_DATA_DIRS,
+    IPR_DATABASES_JSON,
+    IPR_NEXTFLOW_CONFIG,
+    IPR_VERSIONS,
+    executable,
+    fake_docker,
+    fake_interproscan_install,
+    install_record,
+)
+
+from funsuite_bgc_np import cassis, interproscan
+from funsuite_bgc_np.interproscan import (
+    DEFAULT_APPLICATIONS,
+    INTERPRO_DATA_VERSION,
+    INTERPROSCAN_COMMIT,
+    INTERPROSCAN_CONTAINER_ENGINES,
+    INTERPROSCAN_DATA_ARCHIVES,
+    INTERPROSCAN_DATA_URL,
+    INTERPROSCAN_IMAGE_DIGESTS,
+    INTERPROSCAN_VERSION,
+    LICENSED_CONFIG,
+    LICENSED_MEMBERS,
+    MEMBERS,
+    NOT_OFFERED,
+    bootstrap_interproscan,
+    build_interproscan_command,
+    canonical_interproscan_application,
+    check_interproscan,
+    check_interproscan_health,
+    container_engine_problem,
+    container_engine_problems,
+    container_engine_remedy,
+    data_archives,
+    detect_container_engine,
+    expected_applications,
+    find_interproscan,
+    interproscan_container_problems,
+    interproscan_data_problems,
+    interproscan_dir,
+    interproscan_images,
+    interproscan_install_problems,
+    interproscan_install_record,
+    interproscan_no_engine_hint,
+    interproscan_pipeline_version,
+    interproscan_run_environment,
+    licensed_config_files,
+    licensed_config_problems,
+    licensed_config_text,
+    licensed_member_notes,
+    managed_interproscan_dir,
+    nextflow_image_file,
+    nextflow_problem,
+    nextflow_version,
+    normalise_applications,
+)
+
+#: The settings of an installed SignalP 6 copy, as :func:`interproscan.licensed_member_settings` gives them.
+SIGNALP = {
+    "SignalP-Euk": {"key": "signalp_euk", "tool": "signalp6", "dir": "/opt/third_party/signalp6", "mode": "fast"}
+}
+
+
+@pytest.fixture(autouse=True)
+def _no_licensed_copy(monkeypatch: pytest.MonkeyPatch) -> None:
+    """No licensed copy is installed unless a test says so (conftest also hides the checkout's)."""
+    monkeypatch.setattr("funsuite_bgc_np.interproscan.licensed_member_settings", lambda: {})
+
+
+# ------------------------------------------------------------------------------
+# The member set of 6.0.3.0 (decisions 32, 39, 40)
+# ------------------------------------------------------------------------------
+
+
+def test_the_default_set_is_every_free_member_of_the_release_but_tmbed() -> None:
+    # docs/analyses.md at 6.0.3.0: every analysis without a separately licensed application, TMbed aside (card T329)
+    assert DEFAULT_APPLICATIONS == (
+        "AntiFam", "CATH-Gene3D", "CATH-FunFam", "CDD", "COILS", "DeepTMHMM2", "HAMAP", "MobiDB-lite",
+        "NCBIFAM", "PANTHER", "Pfam", "PIRSF", "PIRSR", "PRINTS", "PROSITE-patterns", "PROSITE-profiles",
+        "SFLD", "SMART", "SUPERFAMILY",
+    )
+    # FunFam and PANTHER included (decision 32); DeepTMHMM2, the free deep-learning member FunSuite runs, too
+    assert {"CATH-FunFam", "PANTHER", "DeepTMHMM2"} <= set(DEFAULT_APPLICATIONS)
+    assert {m.name for m in MEMBERS if m.ml} == {"DeepTMHMM2"}
+    # TMbed is not run (decision 41, card T329: a near subset of DeepTMHMM2's output at 1.4-1.5 times its run time):
+    # no member, no image pinned or pulled, and the record of a run or an install says why
+    assert interproscan.member("TMbed") is None and canonical_interproscan_application("tmbed") is None
+    assert "TMbed" not in DEFAULT_APPLICATIONS and "TMbed" in NOT_OFFERED and "card T329" in NOT_OFFERED["TMbed"]
+    assert not any("tmbed" in image for image in INTERPROSCAN_IMAGE_DIGESTS)
+    # the licensed members are wired, never in the default set
+    assert [m.name for m in LICENSED_MEMBERS] == ["SignalP-Euk", "Phobius"]
+    assert all(m.licensed and m.name not in DEFAULT_APPLICATIONS for m in LICENSED_MEMBERS)
+    assert [m.licensed_tool for m in LICENSED_MEMBERS] == ["signalp6", None]  # Phobius: card T306
+    assert set(NOT_OFFERED) == {"SignalP-Prok", "DeepTMHMM", "TMbed", "InterPro-N"}
+    # DeepTMHMM2 is InterProScan's own image (decision 40), not DeepTMHMM 1.0
+    deeptmhmm2 = next(m for m in MEMBERS if m.name == "DeepTMHMM2")
+    assert deeptmhmm2.images == ("interpro/deeptmhmm2:0.1.0-ffccb76",) and deeptmhmm2.data is None
+
+
+def test_every_archive_and_image_the_set_needs_is_pinned() -> None:
+    needed = {("interpro", INTERPRO_DATA_VERSION), *data_archives(DEFAULT_APPLICATIONS, IPR_VERSIONS)}
+    assert needed == set(INTERPROSCAN_DATA_ARCHIVES)
+    assert all(re.fullmatch(r"[0-9a-f]{32}", md5) and size > 0 for md5, size in INTERPROSCAN_DATA_ARCHIVES.values())
+    # CATH-Gene3D and CATH-FunFam share one archive, PROSITE patterns and profiles another
+    assert data_archives(["CATH-Gene3D", "CATH-FunFam"], IPR_VERSIONS) == [("cath", "4.3.0")]
+    assert data_archives(["PROSITE-patterns", "PROSITE-profiles"], IPR_VERSIONS) == [("prosite", "2026_01")]
+    assert INTERPROSCAN_DATA_URL == "https://ftp.ebi.ac.uk/pub/software/unix/iprscan/6/6.0"
+    images = interproscan_images([*DEFAULT_APPLICATIONS, *(m.name for m in LICENSED_MEMBERS)])
+    assert set(images) == set(INTERPROSCAN_IMAGE_DIGESTS)
+    assert all(re.fullmatch(r"sha256:[0-9a-f]{64}", digest) for digest in INTERPROSCAN_IMAGE_DIGESTS.values())
+    # the FIND_DATABASES directories of the default set under InterPro 110.0
+    assert "cath/4.3.0/gene3d" in IPR_DATA_DIRS and "cath/4.3.0/funfam" in IPR_DATA_DIRS
+    assert "prosite/2026_01" in IPR_DATA_DIRS and "panther/19.0" in IPR_DATA_DIRS
+
+
+def test_the_nextflow_env_is_the_smips_env() -> None:
+    assert interproscan.NEXTFLOW_ENV_VAR == cassis.SMIPS_ENV_VAR
+    assert interproscan.NEXTFLOW_ENV_FILE == cassis.SMIPS_ENV_FILE
+    assert interproscan.NEXTFLOW_ENV_NAME == cassis.SMIPS_ENV_NAME
+    assert set(cassis.SMIPS_APPLICATIONS) <= set(DEFAULT_APPLICATIONS)
+
+
+@pytest.mark.parametrize(
+    ("name", "canonical"),
+    [
+        ("PROSITE-patterns", "PROSITE-patterns"),
+        ("PROSITE patterns", "PROSITE-patterns"),  # the name in conf/applications.config
+        ("ProSitePatterns", "PROSITE-patterns"),  # InterProScan 5
+        ("prosite_patterns", "PROSITE-patterns"),
+        ("NCBIfam", "NCBIFAM"),
+        ("superfamily", "SUPERFAMILY"),
+        ("PANTHER", "PANTHER"),
+        ("gene3d", "CATH-Gene3D"),  # an appsConfig alias
+        ("funfam", "CATH-FunFam"),
+        ("MobiDB Lite", "MobiDB-lite"),  # the databases.json spelling
+        ("signalp_euk", "SignalP-Euk"),
+        ("deeptmhmm2", "DeepTMHMM2"),
+        ("PfamA", None),  # smips.pl's InterProScan 5.19-5.33 name is not an InterProScan 6 name
+        ("SignalP-Prok", None),  # offered by the release, not run by FunSuite
+        ("DeepTMHMM", None),
+        ("InterPro-N", None),
+    ],
+)
+def test_canonical_application_names_follow_the_upstream_normalisation(name: str, canonical: str | None) -> None:
+    assert canonical_interproscan_application(name) == canonical
+
+
+def test_normalise_applications() -> None:
+    assert normalise_applications(None) == list(DEFAULT_APPLICATIONS)
+    assert normalise_applications(None, default=("Pfam",)) == ["Pfam"]
+    assert normalise_applications(" Pfam, gene3d ,funfam") == ["Pfam", "CATH-Gene3D", "CATH-FunFam"]
+    assert normalise_applications("Pfam,NoSuchThing") == ["Pfam", "NoSuchThing"]  # refused at pre-flight
+    with pytest.raises(ValueError, match="must not be empty"):
+        normalise_applications(" , ")
+
+
+# ------------------------------------------------------------------------------
+# Locations and the install record
+# ------------------------------------------------------------------------------
+
+
+def test_find_interproscan_resolution(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.delenv("FUNSUITE_INTERPROSCAN_DIR", raising=False)
+    third_party = tmp_path / "third_party"
+    monkeypatch.setattr("funsuite_bgc_np.tool_assets.third_party_dir", lambda: third_party)
+    # The default is the install of `funsuite setup`, named after the pinned release.
+    managed = third_party / "interproscan-6.0.3.0"
+    assert managed_interproscan_dir() == managed
+    assert interproscan_dir() == managed
+    assert find_interproscan() is None
+    install = fake_interproscan_install(tmp_path / "elsewhere")
+    # explicit directory; an install needs pipeline/main.nf
+    assert find_interproscan(install) == str(install.resolve())
+    assert find_interproscan(tmp_path / "nowhere") is None
+    # FUNSUITE_INTERPROSCAN_DIR beats the managed install
+    fake_interproscan_install(third_party)
+    assert find_interproscan() == str(managed)
+    monkeypatch.setenv("FUNSUITE_INTERPROSCAN_DIR", str(install))
+    assert interproscan_dir() == install.resolve()
+    assert find_interproscan() == str(install.resolve())
+    monkeypatch.setenv("FUNSUITE_INTERPROSCAN_DIR", str(tmp_path / "empty"))
+    assert find_interproscan() is None
+    # InterProScan 6 has no executable of its own: nothing is looked up on PATH
+    with patch("funsuite_bgc_np.interproscan.shutil.which", return_value="/usr/bin/interproscan.sh"):
+        assert find_interproscan() is None
+
+
+def test_interproscan_pipeline_version_reads_the_manifest(tmp_path: Path) -> None:
+    install = fake_interproscan_install(tmp_path)
+    assert interproscan_pipeline_version(install) == INTERPROSCAN_VERSION == "6.0.3.0"
+    old = fake_interproscan_install(tmp_path / "old", version="6.0.2.2")
+    assert interproscan_pipeline_version(old) == "6.0.2.2"
+    (old / "pipeline" / "nextflow.config").write_text('params {\n    version = "1"\n}\n')
+    assert interproscan_pipeline_version(old) is None  # a version outside manifest {} is not it
+    assert interproscan_pipeline_version(tmp_path / "nowhere") is None
+
+
+# ------------------------------------------------------------------------------
+# Pre-flight: data, images, licensed members, Nextflow
+# ------------------------------------------------------------------------------
+
+
+def test_interproscan_data_problems_mirror_find_databases(tmp_path: Path) -> None:
+    install = fake_interproscan_install(tmp_path)
+    assert interproscan_data_problems(install) == []
+    assert interproscan_data_problems(install, ["pfam", "NCBIfam", "COILS", "DeepTMHMM2"]) == []
+    # TMbed is no member FunSuite runs (card T329): asked for by name, it is refused, saying so
+    [refused] = interproscan_data_problems(install, ["Pfam", "tmbed"])
+    assert refused.startswith("TMbed: an application of InterProScan 6.0.3.0 that FunSuite does not run: TMbed 1.0.2")
+    assert "card T329" in refused and refused.endswith("Remove it from --applications / smips.applications.")
+
+    # a missing database directory is named with its member, CATH's at its subdirectory
+    (install / "data" / "pfam" / "38.2").rmdir()
+    (install / "data" / "cath" / "4.3.0" / "funfam").rmdir()
+    [problem] = interproscan_data_problems(install)
+    assert f"Pfam: {install / 'data' / 'pfam' / '38.2'}" in problem
+    assert f"CATH-FunFam: {install / 'data' / 'cath' / '4.3.0' / 'funfam'}" in problem
+    assert "CATH-Gene3D" not in problem
+    assert "funsuite setup --tools interproscan" in problem and "--interproscan-tsv" in problem
+    assert interproscan_data_problems(install, ["SUPERFAMILY", "CATH-Gene3D"]) == []
+
+    # a member the install does not hold (a licensed one without its copy) is refused, with the reason
+    [problem] = interproscan_data_problems(install, ["SUPERFAMILY", "SignalP-Euk"])
+    assert "not installed by 'funsuite setup'" in problem and "SignalP-Euk" in problem
+    assert "not installed (licensed, optional until T306)" in problem
+    # a member another install did not record is refused too (it would be downloaded)
+    partial = fake_interproscan_install(tmp_path / "partial", applications=["Pfam"])
+    [problem] = interproscan_data_problems(partial, ["Pfam", "PANTHER"])
+    assert "not installed by 'funsuite setup'" in problem and "PANTHER" in problem
+    # a name that is no application of the release
+    [problem] = interproscan_data_problems(install, ["SUPERFAMILY", "PfamA"])
+    assert "PfamA: not an application of InterProScan 6.0.3.0" in problem and "SignalP-Prok" in problem
+
+    # without the InterPro release nothing else can be resolved
+    bare = fake_interproscan_install(tmp_path / "bare", data=False)
+    [problem] = interproscan_data_problems(bare)
+    assert f"InterPro {INTERPRO_DATA_VERSION} data missing" in problem
+    assert str(bare / "data" / "interpro" / INTERPRO_DATA_VERSION / "databases.json") in problem
+
+    # a release that does not list a member
+    listing = install / "data" / "interpro" / INTERPRO_DATA_VERSION / "databases.json"
+    listing.write_text(json.dumps({"Pfam": "38.2"}), encoding="utf-8")
+    assert "NCBIFAM: no entry in databases.json" in interproscan_data_problems(install, ["NCBIFAM"])[0]
+    listing.write_text("not json", encoding="utf-8")
+    assert "Unreadable" in interproscan_data_problems(install)[0]
+
+
+def test_interproscan_images_and_nextflow_image_names() -> None:
+    assert interproscan_images(DEFAULT_APPLICATIONS) == [
+        "interpro/hmmer:3.3",
+        "interpro/cath:0.16.10",
+        "interpro/cdd:1.0",
+        "interpro/ncoils:2.2.1",
+        "interpro/deeptmhmm2:0.1.0-ffccb76",
+        "interpro/pftools:3.2.12",
+        "interpro/idrpred:1.0.3",
+        "interpro/panther:1.0",
+        "interpro/fingerprintscan:3.597.ebiftp",
+        "interpro/sfld:ebiftp",
+        "interpro/smart:1.0",
+        "interpro/groovy:4.0.27-1",
+    ]
+    assert interproscan_images(["Pfam", "ncbifam"]) == ["interpro/hmmer:3.3", "interpro/groovy:4.0.27-1"]
+    assert interproscan_images(["SignalP-Euk"]) == ["interpro/signalp:6.0i", "interpro/groovy:4.0.27-1"]
+    assert interproscan_images(["NoSuchThing"]) == ["interpro/groovy:4.0.27-1"]
+    # Nextflow's SingularityCache.simpleName
+    assert nextflow_image_file("interpro/hmmer:3.3") == "interpro-hmmer-3.3.img"
+    assert nextflow_image_file("interpro/groovy:4.0.27-1") == "interpro-groovy-4.0.27-1.img"
+
+
+def test_container_engine_problem_and_detection(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    monkeypatch.setenv("PATH", str(bin_dir))
+    assert container_engine_problem("docker") == "'docker' not found on PATH"
+    assert detect_container_engine() is None
+    assert "Docker, Podman, Apptainer or SingularityCE" in interproscan_no_engine_hint()
+    executable(
+        bin_dir / "docker",
+        'echo "Cannot connect to the Docker daemon at unix:///var/run/docker.sock." >&2\nexit 1\n',
+    )
+    assert container_engine_problem("docker") == (
+        "'docker info' failed: Cannot connect to the Docker daemon at unix:///var/run/docker.sock."
+    )
+    assert detect_container_engine() is None
+    executable(bin_dir / "apptainer", '[ "$1" = --version ] && echo "apptainer version 1.3.4"\n')
+    assert container_engine_problem("apptainer") is None
+    assert detect_container_engine() == "apptainer"
+    executable(bin_dir / "podman", '[ "$1" = info ] && echo "host: {}"\n')
+    assert detect_container_engine() == "podman"  # docker (down) < podman < apptainer
+
+
+def test_interproscan_container_problems(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    bin_dir = tmp_path / "bin"
+    monkeypatch.setenv("PATH", str(bin_dir))
+    fake_docker(bin_dir, ["interpro/hmmer:3.3", "interpro/groovy:4.0.27-1"])
+    install = fake_interproscan_install(tmp_path)
+    [problem] = interproscan_container_problems(install)
+    assert "interpro/cath:0.16.10 (not in the local docker images)" in problem
+    assert "interpro/deeptmhmm2:0.1.0-ffccb76 (not in the local docker images)" in problem
+    assert "tmbed" not in problem  # TMbed is not run (card T329): its image is never expected
+    assert "interpro/hmmer:3.3" not in problem and "Nextflow would pull them" in problem
+    assert interproscan_container_problems(install, ["Pfam", "NCBIFAM"]) == []
+    fake_docker(bin_dir, interproscan_images())
+    assert interproscan_container_problems(install) == []
+
+    # an image at another digest than the pin is the tag moved upstream: Nextflow would not pull it,
+    # but the run would not be the pinned one
+    other = "sha256:" + "1" * 64
+    fake_docker(bin_dir, interproscan_images(), digests={"interpro/panther:1.0": other})
+    [problem] = interproscan_container_problems(install)
+    assert f"interpro/panther:1.0 (local image is {other}, not the pinned " in problem
+
+    # the engine the images were pulled with must still run
+    executable(bin_dir / "docker", "echo 'Cannot connect to the Docker daemon' >&2; exit 1\n")
+    [problem] = interproscan_container_problems(install)
+    assert "docker containers" in problem and "Cannot connect to the Docker daemon" in problem
+
+    # Apptainer/Singularity: image files in the install's library directory
+    executable(bin_dir / "apptainer", "echo 'apptainer version 1.3.4'\n")
+    appt = fake_interproscan_install(tmp_path / "appt", engine="apptainer")
+    [problem] = interproscan_container_problems(appt)
+    assert str(appt / "containers") in problem
+    (appt / "containers").mkdir()
+    for image in interproscan_images():
+        (appt / "containers" / nextflow_image_file(image)).touch()
+    assert interproscan_container_problems(appt) == []
+    assert interproscan_run_environment(appt, "apptainer")["NXF_APPTAINER_LIBRARYDIR"] == str(appt / "containers")
+    assert interproscan_run_environment(appt, "docker")["NXF_OFFLINE"] == "true"
+
+    # no record: the install was not made by funsuite setup
+    unrecorded = fake_interproscan_install(tmp_path / "manual", engine=None)
+    [problem] = interproscan_container_problems(unrecorded)
+    assert "No container engine recorded" in problem and "funsuite setup" in problem
+
+
+def test_licensed_config_follows_the_copies_installed(tmp_path: Path) -> None:
+    text = licensed_config_text(SIGNALP)
+    # the layout of docs/licensed_applications.md, in single-quoted Groovy strings (no $ interpolation)
+    assert "params {\n  appsConfig {\n    signalp_euk {\n" in text
+    assert "      dir = '/opt/third_party/signalp6'\n      mode = 'fast'\n" in text
+    assert licensed_config_text({"SignalP-Euk": {**SIGNALP["SignalP-Euk"], "dir": "/a'b\\$c"}}).count(
+        "dir = '/a\\'b\\\\$c'"
+    ) == 1
+
+    install = fake_interproscan_install(tmp_path)
+    assert licensed_config_problems(install, {}) == []
+    # a copy installed after InterProScan was set up: a run would silently skip it
+    [problem] = licensed_config_problems(install, SIGNALP)
+    assert "SignalP-Euk: your copy is installed (/opt/third_party/signalp6)" in problem
+    assert "funsuite setup --tools interproscan" in problem
+    # set up with it: record and licensed.conf agree
+    record = install_record([*DEFAULT_APPLICATIONS, "SignalP-Euk"], licensed=SIGNALP)
+    (install / "funsuite_install.json").write_text(json.dumps(record), encoding="utf-8")
+    (install / LICENSED_CONFIG).write_text(text, encoding="utf-8")
+    assert licensed_config_problems(install, SIGNALP) == []
+    # edited by hand, or gone
+    (install / LICENSED_CONFIG).write_text(text.replace("fast", "slow"), encoding="utf-8")
+    [problem] = licensed_config_problems(install, SIGNALP)
+    assert "missing or was changed by hand" in problem
+    (install / LICENSED_CONFIG).unlink()
+    assert "missing or was changed by hand" in licensed_config_problems(install, SIGNALP)[0]
+    # the copy was removed after setup: the install names a directory without it
+    [problem, *_] = licensed_config_problems(install, {})
+    assert "SignalP-Euk: the InterProScan install" in problem and "no longer holds a usable installed copy" in problem
+    # a licensed.conf without any licensed copy
+    plain = fake_interproscan_install(tmp_path / "plain")
+    (plain / LICENSED_CONFIG).write_text(text, encoding="utf-8")
+    assert "exists although no licensed member is installed" in licensed_config_problems(plain, {})[0]
+    # a run of a licensed member reads licensed.conf with -c; a run without one does not
+    (install / LICENSED_CONFIG).write_text(text, encoding="utf-8")
+    assert licensed_config_files(install, ["Pfam", "SignalP-Euk"]) == [install / LICENSED_CONFIG]
+    assert licensed_config_files(install, ["Pfam"]) == []
+
+
+def test_licensed_member_notes_say_optional_until_the_follow_up_card() -> None:
+    notes = licensed_member_notes({})
+    assert set(notes) == {"SignalP-Euk", "Phobius"}
+    assert notes["SignalP-Euk"].startswith("SignalP-Euk: not installed (licensed, optional until T306): ")
+    assert "--licensed-package signalp6=" in notes["SignalP-Euk"]
+    assert notes["Phobius"].startswith("Phobius: not installed (licensed, optional until T306): ")
+    assert "software.sbc.su.se/phobius.html" in notes["Phobius"]
+    assert set(licensed_member_notes(SIGNALP)) == {"Phobius"}
+    assert expected_applications({}) == list(DEFAULT_APPLICATIONS)
+    assert expected_applications(SIGNALP) == [*DEFAULT_APPLICATIONS, "SignalP-Euk"]
+
+
+@pytest.mark.parametrize(
+    ("script", "expected"),
+    [
+        ('echo "      N E X T F L O W"; echo "      version 26.04.3 build 12259"\n', None),
+        ('echo "      version 25.10.4 build 10000"\n', None),
+        ('echo "      version 24.10.5 build 5935"\n', "is Nextflow 24.10.5; InterProScan 6.0.3.0 requires >= 25.10.4"),
+        (
+            (
+                "echo 'Cannot find Java or it'\"'\"'s a wrong version -- please make sure that Java 17 "
+                "or later (up to 26) is installed' >&2; exit 1\n"
+            ),
+            "Java 17 or later (up to 26) is installed",
+        ),
+    ],
+)
+def test_nextflow_problem(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, script: str, expected: str | None) -> None:
+    monkeypatch.setenv("PATH", str(tmp_path / "bin"))
+    executable(tmp_path / "bin" / "nextflow", script)
+    problem = nextflow_problem()
+    if expected is None:
+        assert problem is None
+    else:
+        assert expected in problem and "workflow/envs/smips.yaml" in problem
+
+
+def test_nextflow_problem_without_nextflow_and_its_version(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setenv("PATH", str(tmp_path / "bin"))
+    problem = nextflow_problem()
+    assert "'nextflow' (>= 25.10.4) not found on PATH" in problem and "funsuite-smips" in problem
+    assert nextflow_version() is None
+    # probed offline, as the pre-flight never lets Nextflow reach the network
+    executable(tmp_path / "bin" / "nextflow", 'echo "version 26.04.3 build 12259 offline=$NXF_OFFLINE"\n')
+    assert nextflow_version() == "26.04.3"
+
+
+def test_check_interproscan_items(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.delenv("FUNSUITE_INTERPROSCAN_DIR", raising=False)
+    monkeypatch.setattr("funsuite_bgc_np.tool_assets.third_party_dir", lambda: tmp_path / "third_party")
+    monkeypatch.setattr("funsuite_bgc_np.interproscan.nextflow_problem", lambda: None)
+    managed = tmp_path / "third_party" / f"interproscan-{INTERPROSCAN_VERSION}"
+
+    checks = check_interproscan()
+    [problem] = checks["interproscan_pipeline"]
+    assert f"not installed in {managed}" in problem and "Run 'funsuite setup --tools interproscan'" in problem
+    assert "6.4 GB" in problem and "--interproscan-tsv" in problem
+    assert checks["interproscan_data"] == checks["interproscan_containers"] == checks["nextflow"] == []
+    [problem] = check_interproscan(tmp_path / "elsewhere")["interproscan_pipeline"]
+    assert f"not installed in {tmp_path / 'elsewhere'}" in problem
+
+    fake_interproscan_install(tmp_path / "third_party")
+    with patch("funsuite_bgc_np.interproscan.interproscan_container_problems", return_value=[]) as images:
+        assert all(problems == [] for problems in check_interproscan().values())
+        images.assert_called_with(str(managed), list(DEFAULT_APPLICATIONS))
+        assert all(problems == [] for problems in check_interproscan(applications=["Pfam"]).values())
+    images.assert_called_with(str(managed), ["Pfam"])
+    # the release, the data, the licensed members and Nextflow are each reported
+    (managed / "pipeline" / "nextflow.config").write_text(
+        IPR_NEXTFLOW_CONFIG.replace("{version}", "6.0.2.2"), encoding="utf-8"
+    )
+    (managed / "data" / "ncbifam" / "20.0").rmdir()
+    (managed / LICENSED_CONFIG).write_text("params {}\n", encoding="utf-8")
+    monkeypatch.setattr("funsuite_bgc_np.interproscan.nextflow_problem", lambda: "no nextflow")
+    with patch("funsuite_bgc_np.interproscan.interproscan_container_problems", return_value=[]):
+        checks = check_interproscan()
+        smips = check_interproscan(applications=["Pfam", "NCBIFAM"])
+    assert "has release 6.0.2.2; FunSuite requires 6.0.3.0" in checks["interproscan_pipeline"][0]
+    assert "NCBIFAM: " in checks["interproscan_data"][0]
+    assert "exists although no licensed member is installed" in checks["interproscan_licensed"][0]
+    assert checks["nextflow"] == ["no nextflow"]
+    # a run of free members only is not concerned by the licensed configuration
+    assert smips["interproscan_licensed"] == []
+
+
+def test_check_interproscan_health_notes_the_licensed_members_and_stays_ready(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setenv("FUNSUITE_INTERPROSCAN_DIR", str(fake_interproscan_install(tmp_path)))
+    monkeypatch.setattr("funsuite_bgc_np.interproscan.nextflow_problem", lambda: None)
+    monkeypatch.setattr("funsuite_bgc_np.interproscan.interproscan_container_problems", lambda *_: [])
+    health = check_interproscan_health()
+    assert health["ready"] is True, health["errors"]
+    assert health["version"] == "6.0.3.0" and health["applications"] == list(DEFAULT_APPLICATIONS)
+    assert [note.split(":")[0] for note in health["notes"]] == ["SignalP-Euk", "Phobius"]
+    assert health["assets"] == {
+        "interproscan_pipeline": True,
+        "interproscan_data": True,
+        "interproscan_containers": True,
+        "interproscan_licensed": True,
+    }
+    # an installed copy the install does not run makes it not ready, with the remedy
+    monkeypatch.setattr("funsuite_bgc_np.interproscan.licensed_member_settings", lambda: SIGNALP)
+    health = check_interproscan_health()
+    assert health["ready"] is False and health["assets"]["interproscan_licensed"] is False
+    assert any("SignalP-Euk: your copy is installed" in error for error in health["errors"])
+    assert [note.split(":")[0] for note in health["notes"]] == ["Phobius"]
+
+
+# ------------------------------------------------------------------------------
+# The command line of a run
+# ------------------------------------------------------------------------------
+
+
+def test_build_interproscan_command_for_the_full_set(tmp_path: Path) -> None:
+    install = "/opt/interproscan-6.0.3.0"
+    cmd = build_interproscan_command(
+        install,
+        "/run/proteins.faa",
+        "/run/ips",
+        engine="docker",
+        cpus=4,
+        applications=[*DEFAULT_APPLICATIONS, "SignalP-Euk"],
+        work_dir="/run/work",
+        log_file="/run/nextflow.log",
+        formats=("tsv", "json"),
+        outprefix="sample",
+        goterms=True,
+        pathways=True,
+        max_workers=2,
+        config_files=[f"{install}/licensed.conf"],
+    )
+    assert cmd == [
+        "nextflow", "-log", "/run/nextflow.log",
+        "run", f"{install}/pipeline/main.nf",
+        "-profile", "docker",
+        "-c", f"{install}/licensed.conf",
+        "-work-dir", "/run/work",
+        "--input", "/run/proteins.faa",
+        "--datadir", f"{install}/data",
+        "--interpro", "110.0",
+        "--skip-interpro-version-check",
+        "--applications", ",".join([*DEFAULT_APPLICATIONS, "SignalP-Euk"]),
+        "--formats", "tsv,json",
+        "--outdir", "/run/ips",
+        "--outprefix", "sample",
+        "--goterms",
+        "--pathways",
+        "--cpus", "4",
+        "--max-workers", "2",
+        "--no-matches-api",
+    ]
+    # never --run-ml: the deep-learning members run because --applications names them
+    assert "--run-ml" not in cmd
+    default = build_interproscan_command(install, "p.faa", ".", engine="docker", cpus=1)
+    assert default[default.index("--applications") + 1] == ",".join(DEFAULT_APPLICATIONS)
+    assert "--goterms" not in default and "-c" not in default and "--cpus" not in default
+
+
+# ------------------------------------------------------------------------------
+# bootstrap_interproscan: downloads, clone and engine are mocked; nothing leaves the host
+# ------------------------------------------------------------------------------
+
+
+def _tarball(files: dict[str, bytes]) -> bytes:
+    buffer = io.BytesIO()
+    with tarfile.open(fileobj=buffer, mode="w:gz") as tar:
+        for name, content in files.items():
+            info = tarfile.TarInfo(name)
+            info.size = len(content)
+            tar.addfile(info, io.BytesIO(content))
+    return buffer.getvalue()
+
+
+def _fake_data_archives() -> dict[tuple[str, str], bytes]:
+    """One tarball per pinned archive, laid out as the EBI archives unpack (``<archive>/<version>/``)."""
+    archives = {
+        ("interpro", INTERPRO_DATA_VERSION): _tarball(
+            {
+                f"interpro/{INTERPRO_DATA_VERSION}/databases.json": json.dumps(IPR_DATABASES_JSON).encode(),
+                f"interpro/{INTERPRO_DATA_VERSION}/goterms.json": b"{}",
+            }
+        )
+    }
+    files: dict[tuple[str, str], dict[str, bytes]] = {}
+    for rel in IPR_DATA_DIRS:
+        archive, version = rel.split("/")[:2]
+        files.setdefault((archive, version), {})[f"{rel}/README"] = b"data\n"
+    archives.update({key: _tarball(content) for key, content in files.items()})
+    return archives
+
+
+class _FakeEbi:
+    """``urllib.request.urlopen`` over the EBI FTP layout, with the published ``.md5`` files."""
+
+    def __init__(self, archives: dict[tuple[str, str], bytes], versions: str = '["109.0", "110.0"]'):
+        self.archives = {f"{INTERPROSCAN_DATA_URL}/{d}/{d}-{v}.tar.gz": payload for (d, v), payload in archives.items()}
+        self.published = {url: hashlib.md5(p).hexdigest() for url, p in self.archives.items()}
+        self.versions = versions
+        self.calls: list[str] = []
+
+    def __call__(self, request: urllib.request.Request, timeout: float | None = None) -> io.BytesIO:
+        url = request.full_url
+        self.calls.append(url)
+        if url == f"{INTERPROSCAN_DATA_URL}/versions.json":
+            return io.BytesIO(f'{{"interpro": {self.versions}}}'.encode())
+        if url.endswith(".md5"):
+            return io.BytesIO(f"{self.published[url[:-4]]}  {url.rsplit('/', 1)[1][:-4]}\n".encode())
+        return io.BytesIO(self.archives[url])
+
+
+class _FakeHost:
+    """``subprocess.run`` for git, tar (real) and a docker holding the images it pulled."""
+
+    def __init__(self, commit: str = INTERPROSCAN_COMMIT, digests: dict[str, str] | None = None):
+        self.commit = commit
+        self.digests = {**INTERPROSCAN_IMAGE_DIGESTS, **(digests or {})}
+        self.images: set[str] = set()
+        self.commands: list[list[str]] = []
+        self.real_run = subprocess.run
+
+    def __call__(self, command: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+        command = [str(c) for c in command]
+        self.commands.append(command)
+        if command[:2] == ["git", "clone"]:
+            pipeline = Path(command[-1])
+            pipeline.mkdir(parents=True)
+            (pipeline / ".git").mkdir()  # what a real clone has
+            (pipeline / "main.nf").write_text("workflow {}\n", encoding="utf-8")
+            (pipeline / "nextflow.config").write_text(
+                IPR_NEXTFLOW_CONFIG.replace("{version}", INTERPROSCAN_VERSION), encoding="utf-8"
+            )
+            return subprocess.CompletedProcess(command, 0, "", "")
+        if command[:2] == ["git", "-C"]:
+            return subprocess.CompletedProcess(command, 0, f"{self.commit}\n", "")
+        if command[0] == "tar":
+            return self.real_run(command, **kwargs)
+        if command[:3] == ["docker", "image", "inspect"]:
+            image = command[-1]
+            if image not in self.images:
+                return subprocess.CompletedProcess(command, 1, "", "No such image")
+            if "RepoDigests" in command[4]:
+                repository = image.split(":", 1)[0]
+                return subprocess.CompletedProcess(command, 0, json.dumps([f"{repository}@{self.digests[image]}"]), "")
+            return subprocess.CompletedProcess(command, 0, "123456\n", "")
+        if command[:2] == ["docker", "pull"]:
+            self.images.add(command[-1])
+            return subprocess.CompletedProcess(command, 0, "", "")
+        raise AssertionError(f"unexpected command {command}")
+
+
+def _pinned(archives: dict[tuple[str, str], bytes]) -> dict[tuple[str, str], tuple[str, int]]:
+    return {key: (hashlib.md5(p).hexdigest(), len(p)) for key, p in archives.items()}
+
+
+def _bootstrap_context(tmp_path: Path, ebi: _FakeEbi, host: _FakeHost, archives) -> ExitStack:
+    stack = ExitStack()
+    stack.enter_context(patch("funsuite_bgc_np.tool_assets.third_party_dir", lambda: tmp_path / "third_party"))
+    stack.enter_context(patch.dict(os.environ, {}, clear=False))
+    os.environ.pop("FUNSUITE_INTERPROSCAN_DIR", None)
+    stack.enter_context(patch("funsuite_bgc_np.interproscan.container_engine_problem", return_value=None))
+    stack.enter_context(patch("funsuite_bgc_np.interproscan.INTERPROSCAN_DATA_ARCHIVES", _pinned(archives)))
+    stack.enter_context(patch("funsuite_bgc_np.interproscan.urllib.request.urlopen", side_effect=ebi))
+    stack.enter_context(patch("funsuite_bgc_np.interproscan.subprocess.run", side_effect=host))
+    return stack
+
+
+#: The archives of the default set, in the order setup installs them (InterPro first, then by member).
+ARCHIVE_ORDER = [
+    ("interpro", "110.0"), ("antifam", "8.0"), ("cath", "4.3.0"), ("cdd", "3.21"), ("hamap", "2026_01"),
+    ("ncbifam", "20.0"), ("panther", "19.0"), ("pfam", "38.2"), ("pirsf", "3.10"), ("pirsr", "2025_05"),
+    ("prints", "42.0"), ("prosite", "2026_01"), ("sfld", "4"), ("smart", "9.0"), ("superfamily", "1.75"),
+]
+
+
+def test_bootstrap_interproscan_downloads_nothing_without_a_container_engine(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.delenv("FUNSUITE_INTERPROSCAN_DIR", raising=False)
+    monkeypatch.setattr("funsuite_bgc_np.tool_assets.third_party_dir", lambda: tmp_path / "third_party")
+    nothing_found = {engine: f"'{engine}' not found on PATH" for engine in INTERPROSCAN_CONTAINER_ENGINES}
+    with (
+        patch("funsuite_bgc_np.interproscan.detect_container_engine", return_value=None),
+        patch("funsuite_bgc_np.interproscan.container_engine_problems", return_value=nothing_found),
+        patch("funsuite_bgc_np.interproscan.urllib.request.urlopen") as urlopen,
+        patch("funsuite_bgc_np.interproscan.subprocess.run") as run,
+    ):
+        assert bootstrap_interproscan() is None
+    urlopen.assert_not_called()
+    run.assert_not_called()
+    assert not (tmp_path / "third_party").exists()
+    out = capsys.readouterr().out
+    assert "needs Docker, Podman, Apptainer or SingularityCE" in out and "--interproscan-tsv" in out
+
+
+def test_bootstrap_interproscan_installs_pipeline_data_and_images(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    archives = _fake_data_archives()
+    assert list(archives) == ARCHIVE_ORDER
+    ebi, host = _FakeEbi(archives), _FakeHost()
+    install = tmp_path / "third_party" / f"interproscan-{INTERPROSCAN_VERSION}"
+    with _bootstrap_context(tmp_path, ebi, host, archives), patch(
+        "funsuite_bgc_np.interproscan.detect_container_engine", return_value="docker"
+    ):
+        assert bootstrap_interproscan() == install
+        clone = host.commands[0]
+        assert clone == [
+            "git", "clone", "--depth", "1", "--branch", "6.0.3.0",
+            "https://github.com/ebi-pf-team/interproscan6.git", str(install / "pipeline"),
+        ]
+        # versions.json first, then the InterPro archive, then one archive per database it names
+        base = INTERPROSCAN_DATA_URL
+        assert ebi.calls == [
+            f"{base}/versions.json",
+            *(url for a, v in ARCHIVE_ORDER for url in (f"{base}/{a}/{a}-{v}.tar.gz.md5", f"{base}/{a}/{a}-{v}.tar.gz")),
+        ]
+        tars = [c for c in host.commands if c[0] == "tar"]
+        # each archive unpacks into a staging directory moved into place once complete
+        assert tars[0] == ["tar", "-C", str(install / "data" / ".staging-interpro-110.0"), "-zxf",
+                           str(install / "data" / "interpro-110.0.tar.gz")]
+        assert len(tars) == 15 and not list((install / "data").glob("*.tar.gz*"))
+        assert not list((install / "data").glob(".staging-*"))
+        assert (install / "data" / "cath" / "4.3.0" / "funfam" / "README").is_file()
+        pulls = [c for c in host.commands if c[:2] == ["docker", "pull"]]
+        assert pulls == [["docker", "pull", "--platform", "linux/amd64", i] for i in interproscan_images()]
+        record = interproscan_install_record(install)
+        assert record["format"] == 2 and record["interproscan"] == "6.0.3.0"
+        assert record["container_engine"] == "docker" and record["commit"] == INTERPROSCAN_COMMIT
+        assert record["interpro"] == INTERPRO_DATA_VERSION
+        assert record["applications"] == list(DEFAULT_APPLICATIONS)
+        assert record["licensed"] == {} and record["licensed_config"] is None
+        assert set(record["not_installed"]) == {"SignalP-Euk", "Phobius"}
+        assert set(record["not_offered"]) == set(NOT_OFFERED)
+        assert record["member_data"]["CATH-FunFam"] == "4.3.0" and record["member_data"]["PANTHER"] == "19.0"
+        entries = record["data_archives"]
+        assert [(e["archive"], e["version"]) for e in entries] == ARCHIVE_ORDER
+        cath = entries[2]
+        payload = archives[("cath", "4.3.0")]
+        assert cath["md5"] == hashlib.md5(payload).hexdigest()
+        assert cath["sha256"] == hashlib.sha256(payload).hexdigest()
+        assert cath["bytes"] == len(payload) and cath["files"] == 2 and cath["unpacked_bytes"] == 10
+        assert cath["download_seconds"] >= 0 and cath["extract_seconds"] >= 0
+        assert [i["image"] for i in record["images"]] == interproscan_images()
+        assert all(i["digest"] == INTERPROSCAN_IMAGE_DIGESTS[i["image"]] and i["bytes"] == 123456 for i in record["images"])
+        assert not (install / LICENSED_CONFIG).exists()
+        assert interproscan_install_problems(install) == []
+        assert "19 members" in capsys.readouterr().out
+
+        # idempotent: a complete install is left alone, nothing is fetched, cloned or pulled
+        ebi.calls.clear()
+        host.commands.clear()
+        assert bootstrap_interproscan() == install
+        assert ebi.calls == []
+        assert all(c[:3] == ["docker", "image", "inspect"] for c in host.commands)
+        assert "already installed" in capsys.readouterr().out
+
+
+def test_bootstrap_interproscan_writes_licensed_conf_for_an_installed_copy(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    archives = _fake_data_archives()
+    ebi, host = _FakeEbi(archives), _FakeHost()
+    install = tmp_path / "third_party" / f"interproscan-{INTERPROSCAN_VERSION}"
+    with _bootstrap_context(tmp_path, ebi, host, archives), patch(
+        "funsuite_bgc_np.interproscan.detect_container_engine", return_value="docker"
+    ):
+        bootstrap_interproscan()
+        assert not (install / LICENSED_CONFIG).exists()
+        # the user installs their SignalP 6 copy afterwards: the next setup configures it
+        monkeypatch.setattr("funsuite_bgc_np.interproscan.licensed_member_settings", lambda: SIGNALP)
+        assert interproscan_install_problems(install)  # stale until setup runs again
+        ebi.calls.clear()
+        host.commands.clear()
+        assert bootstrap_interproscan() == install
+        assert [url for url in ebi.calls if url.endswith(".tar.gz")] == []  # no data downloaded again
+        assert [c[-1] for c in host.commands if c[:2] == ["docker", "pull"]] == ["interpro/signalp:6.0i"]
+        assert (install / LICENSED_CONFIG).read_text(encoding="utf-8") == licensed_config_text(SIGNALP)
+        record = interproscan_install_record(install)
+        assert record["applications"] == [*DEFAULT_APPLICATIONS, "SignalP-Euk"]
+        assert record["licensed"] == SIGNALP and record["licensed_config"] == LICENSED_CONFIG
+        assert set(record["not_installed"]) == {"Phobius"}
+        assert interproscan_install_problems(install) == []
+        # and removed again: licensed.conf goes with it
+        monkeypatch.setattr("funsuite_bgc_np.interproscan.licensed_member_settings", lambda: {})
+        bootstrap_interproscan()
+        assert not (install / LICENSED_CONFIG).exists()
+        assert interproscan_install_record(install)["applications"] == list(DEFAULT_APPLICATIONS)
+
+
+def test_bootstrap_interproscan_keeps_present_data_and_reuses_the_recorded_engine(tmp_path: Path) -> None:
+    archives = _fake_data_archives()
+    ebi, host = _FakeEbi(archives), _FakeHost()
+    host.images.update(interproscan_images())
+    install = fake_interproscan_install(tmp_path / "third_party", engine="docker")
+    for rel in ("pfam/38.2", "cath/4.3.0/gene3d", "cath/4.3.0/funfam", "cath/4.3.0", "cath"):
+        (install / "data" / rel).rmdir()
+    with _bootstrap_context(tmp_path, ebi, host, archives), patch(
+        "funsuite_bgc_np.interproscan.detect_container_engine"
+    ) as detect:
+        bootstrap_interproscan()
+    detect.assert_not_called()  # the engine of the install record still works
+    assert [url for url in ebi.calls if url.endswith(".tar.gz")] == [
+        f"{INTERPROSCAN_DATA_URL}/cath/cath-4.3.0.tar.gz",
+        f"{INTERPROSCAN_DATA_URL}/pfam/pfam-38.2.tar.gz",
+    ]
+    assert not any(c[:2] == ["git", "clone"] for c in host.commands)
+    assert not any(c[:2] == ["docker", "pull"] for c in host.commands)
+
+
+def test_bootstrap_interproscan_refuses_an_image_whose_tag_moved(tmp_path: Path) -> None:
+    archives = _fake_data_archives()
+    moved = "sha256:" + "2" * 64
+    ebi, host = _FakeEbi(archives), _FakeHost(digests={"interpro/cdd:1.0": moved})
+    with (
+        _bootstrap_context(tmp_path, ebi, host, archives),
+        patch("funsuite_bgc_np.interproscan.detect_container_engine", return_value="docker"),
+        pytest.raises(RuntimeError, match=f"interpro/cdd:1.0 \\(local image is {moved}, not the pinned"),
+    ):
+        bootstrap_interproscan()
+    install = tmp_path / "third_party" / f"interproscan-{INTERPROSCAN_VERSION}"
+    assert interproscan_install_record(install) is None  # nothing recorded as installed
+
+
+def test_bootstrap_interproscan_refuses_a_changed_published_md5(tmp_path: Path) -> None:
+    archives = _fake_data_archives()
+    ebi, host = _FakeEbi(archives), _FakeHost()
+    interpro = f"{INTERPROSCAN_DATA_URL}/interpro/interpro-{INTERPRO_DATA_VERSION}.tar.gz"
+    ebi.published[interpro] = "0" * 32
+    with (
+        _bootstrap_context(tmp_path, ebi, host, archives),
+        patch("funsuite_bgc_np.interproscan.detect_container_engine", return_value="docker"),
+        pytest.raises(RuntimeError, match="not the pinned md5"),
+    ):
+        bootstrap_interproscan()
+    assert interpro not in ebi.calls  # the archive itself was never requested
+
+
+def test_bootstrap_interproscan_refuses_an_archive_with_another_md5(tmp_path: Path) -> None:
+    archives = _fake_data_archives()
+    ebi, host = _FakeEbi(archives), _FakeHost()
+    interpro = f"{INTERPROSCAN_DATA_URL}/interpro/interpro-{INTERPRO_DATA_VERSION}.tar.gz"
+    ebi.archives[interpro] = b"tampered"
+    with (
+        _bootstrap_context(tmp_path, ebi, host, archives),
+        patch("funsuite_bgc_np.interproscan.detect_container_engine", return_value="docker"),
+        pytest.raises(RuntimeError, match="the download was deleted"),
+    ):
+        bootstrap_interproscan()
+    data = tmp_path / "third_party" / f"interproscan-{INTERPROSCAN_VERSION}" / "data"
+    assert list(data.iterdir()) == []
+    assert not any(c[0] == "tar" for c in host.commands)
+
+
+def test_bootstrap_interproscan_refuses_an_archive_with_another_layout(tmp_path: Path) -> None:
+    archives = _fake_data_archives()
+    archives[("antifam", "8.0")] = _tarball({"antifam/8.0/AntiFam.hmm": b"x", "elsewhere/file": b"y"})
+    ebi, host = _FakeEbi(archives), _FakeHost()
+    with (
+        _bootstrap_context(tmp_path, ebi, host, archives),
+        patch("funsuite_bgc_np.interproscan.detect_container_engine", return_value="docker"),
+        pytest.raises(RuntimeError, match="unpacked into elsewhere besides antifam/8.0/"),
+    ):
+        bootstrap_interproscan()
+    data = tmp_path / "third_party" / f"interproscan-{INTERPROSCAN_VERSION}" / "data"
+    assert not (data / "antifam").exists()  # nothing half-installed where the pipeline looks
+
+
+def test_bootstrap_interproscan_refuses_an_unlisted_data_release_and_a_moved_tag(tmp_path: Path) -> None:
+    archives = _fake_data_archives()
+    ebi, host = _FakeEbi(archives, versions='["111.0"]'), _FakeHost()
+    with (
+        _bootstrap_context(tmp_path, ebi, host, archives),
+        patch("funsuite_bgc_np.interproscan.detect_container_engine", return_value="docker"),
+        pytest.raises(RuntimeError, match="not the pinned 110.0"),
+    ):
+        bootstrap_interproscan()
+    assert ebi.calls == [f"{INTERPROSCAN_DATA_URL}/versions.json"]
+
+    ebi, host = _FakeEbi(archives), _FakeHost(commit="0" * 40)
+    with (
+        _bootstrap_context(tmp_path / "moved", ebi, host, archives),
+        patch("funsuite_bgc_np.interproscan.detect_container_engine", return_value="docker"),
+        pytest.raises(RuntimeError, match=f"not {INTERPROSCAN_COMMIT}"),
+    ):
+        bootstrap_interproscan()
+    assert ebi.calls == []
+
+
+def test_bootstrap_interproscan_pulls_apptainer_images_where_nextflow_looks(tmp_path: Path) -> None:
+    archives = _fake_data_archives()
+    ebi, host = _FakeEbi(archives), _FakeHost()
+    install = tmp_path / "third_party" / f"interproscan-{INTERPROSCAN_VERSION}"
+
+    def run(command: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+        if command[:2] == ["apptainer", "pull"]:
+            Path(command[3]).touch()
+            host.commands.append(list(command))
+            return subprocess.CompletedProcess(command, 0, "", "")
+        return host(command, **kwargs)
+
+    with (
+        _bootstrap_context(tmp_path, ebi, host, archives),
+        patch("funsuite_bgc_np.interproscan.detect_container_engine", return_value="apptainer"),
+        patch("funsuite_bgc_np.interproscan.subprocess.run", side_effect=run),
+    ):
+        bootstrap_interproscan()
+    pulls = [c for c in host.commands if c[:2] == ["apptainer", "pull"]]
+    # the file Nextflow looks up by tag, built from the pinned digest
+    assert pulls[0] == [
+        "apptainer", "pull", "--force", str(install / "containers" / "interpro-hmmer-3.3.img"),
+        f"docker://interpro/hmmer@{INTERPROSCAN_IMAGE_DIGESTS['interpro/hmmer:3.3']}",
+    ]
+    assert len(pulls) == len(interproscan_images())
+    assert interproscan_install_record(install)["container_engine"] == "apptainer"
+
+
+# --- a container engine that is missing, down or fine: each message names the engine, its own reason
+# and the remedy of the platform (T144). The engines are shell scripts on a PATH of their own, the
+# platform is patched, and an install action (download, clone, pull) is made impossible. ---
+
+DOCKER_DOWN = (
+    "echo 'Cannot connect to the Docker daemon at unix:///var/run/docker.sock. "
+    "Is the docker daemon running?' >&2\nexit 1\n"
+)
+DOCKER_DOWN_REASON = (
+    "'docker info' failed: Cannot connect to the Docker daemon at unix:///var/run/docker.sock. "
+    "Is the docker daemon running?"
+)
+
+
+@pytest.fixture
+def engine_host(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
+    """An empty ``PATH`` directory (no engine anywhere), macOS, and no ``DOCKER_HOST``; returns it."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    monkeypatch.setenv("PATH", str(bin_dir))
+    monkeypatch.delenv("DOCKER_HOST", raising=False)
+    monkeypatch.setattr(sys, "platform", "darwin")
+    return bin_dir
+
+
+def _no_install_actions(stack: ExitStack) -> None:
+    """Anything that would download, clone or pull fails the test: the engine probes (``docker
+    info``) are the only commands these scenarios may run."""
+    forbidden = AssertionError("an install action ran without a usable container engine")
+    stack.enter_context(patch("funsuite_bgc_np.interproscan.run_installation", side_effect=forbidden))
+    stack.enter_context(patch("funsuite_bgc_np.interproscan.urllib.request.urlopen", side_effect=forbidden))
+
+
+def test_container_engine_problems_name_each_engine_with_its_own_reason(engine_host: Path) -> None:
+    # nothing installed: every engine is "not found", never "not running"
+    assert container_engine_problems() == {
+        engine: f"'{engine}' not found on PATH" for engine in INTERPROSCAN_CONTAINER_ENGINES
+    }
+    hint = interproscan_no_engine_hint()
+    assert (
+        "none is usable here (docker: 'docker' not found on PATH; podman: 'podman' not found on PATH; "
+        "apptainer: 'apptainer' not found on PATH; singularity: 'singularity' not found on PATH)"
+    ) in hint
+    assert "not on PATH or not running" not in hint
+    assert "Nothing was downloaded. To fix it, install Docker (Docker Desktop on macOS), Podman" in hint
+    assert hint.endswith("(smips.interproscan_tsv / --interproscan-tsv).")
+
+    # docker installed and its daemon down, apptainer installed and broken, podman and singularity absent
+    executable(engine_host / "docker", DOCKER_DOWN)
+    executable(engine_host / "apptainer", "echo 'apptainer: bad ELF' >&2\nexit 126\n")
+    problems = container_engine_problems()
+    assert problems == {
+        "docker": DOCKER_DOWN_REASON,
+        "podman": "'podman' not found on PATH",
+        "apptainer": "'apptainer --version' failed: apptainer: bad ELF",
+        "singularity": "'singularity' not found on PATH",
+    }
+    hint = interproscan_no_engine_hint()
+    assert f"docker: {DOCKER_DOWN_REASON}; podman: 'podman' not found on PATH; apptainer: " in hint
+    # the engines that are installed and do not answer get a remedy each; the absent ones do not
+    assert (
+        "To fix it, start Docker Desktop (`open -a Docker`) and wait until `docker info` answers; "
+        "or fix apptainer: `apptainer --version` must run, then rerun 'funsuite setup'"
+    ) in hint
+    assert "Install" not in hint and "install Docker" not in hint
+
+    # one usable engine is the answer of detect_container_engine, and is shown as such
+    executable(engine_host / "podman", '[ "$1" = info ] && echo "host: {}"\n')
+    assert container_engine_problems()["podman"] is None
+    assert detect_container_engine() == "podman"
+
+
+@pytest.mark.parametrize(
+    ("platform", "expected"),
+    [
+        ("darwin", "start Docker Desktop (`open -a Docker`) and wait until `docker info` answers"),
+        ("linux", "start the Docker daemon (`sudo systemctl start docker`) and wait until `docker info` answers"),
+        ("freebsd14", "start the Docker daemon and wait until `docker info` answers"),
+    ],
+)
+def test_container_engine_remedy_of_a_docker_daemon_that_is_down(
+    monkeypatch: pytest.MonkeyPatch, engine_host: Path, platform: str, expected: str
+) -> None:
+    monkeypatch.setattr(sys, "platform", platform)
+    # not installed: the remedy is to install it, on any platform
+    assert container_engine_remedy("docker") == "install docker or put it on the PATH of this shell"
+    executable(engine_host / "docker", DOCKER_DOWN)
+    assert container_engine_remedy("docker") == expected
+    assert ("open -a Docker" in expected) is (platform == "darwin")
+    # a DOCKER_HOST that names another daemon is said, because starting Docker would not help
+    monkeypatch.setenv("DOCKER_HOST", "unix:///elsewhere.sock")
+    assert container_engine_remedy("docker") == (
+        f"{expected} (this shell sets DOCKER_HOST=unix:///elsewhere.sock: unset it if that is not the "
+        "daemon to use)"
+    )
+
+
+def test_container_engine_remedy_of_podman_apptainer_and_singularity(
+    monkeypatch: pytest.MonkeyPatch, engine_host: Path
+) -> None:
+    for engine in ("podman", "apptainer", "singularity"):
+        assert container_engine_remedy(engine) == f"install {engine} or put it on the PATH of this shell"
+        executable(engine_host / engine, "exit 1\n")
+    assert container_engine_remedy("podman") == (
+        "start the Podman machine (`podman machine start`) and wait until `podman info` answers"
+    )
+    monkeypatch.setattr(sys, "platform", "linux")
+    assert "`systemctl --user start podman.socket`" in container_engine_remedy("podman")
+    assert "podman machine" not in container_engine_remedy("podman")
+    for engine in ("apptainer", "singularity"):
+        assert container_engine_remedy(engine) == f"fix {engine}: `{engine} --version` must run"
+
+
+@pytest.mark.parametrize(
+    ("platform", "remedy"),
+    [
+        ("darwin", "Start Docker Desktop (`open -a Docker`) and wait until `docker info` answers"),
+        ("linux", "Start the Docker daemon (`sudo systemctl start docker`) and wait until `docker info` answers"),
+    ],
+)
+def test_preflight_message_of_a_recorded_engine_that_is_down_names_the_remedy(
+    monkeypatch: pytest.MonkeyPatch, engine_host: Path, tmp_path: Path, platform: str, remedy: str
+) -> None:
+    monkeypatch.setattr(sys, "platform", platform)
+    install = fake_interproscan_install(tmp_path, engine="docker")
+
+    # recorded, installed, and the daemon does not answer
+    executable(engine_host / "docker", DOCKER_DOWN)
+    [problem] = interproscan_container_problems(install)
+    assert problem == (
+        "InterProScan runs its member tools in docker containers ('funsuite setup' pulled them with "
+        f"docker), but {DOCKER_DOWN_REASON}. {remedy}, or rerun 'funsuite setup' with another engine "
+        "available."
+    )
+
+    # recorded, and no longer on this shell's PATH: told apart from a daemon that is down
+    (engine_host / "docker").unlink()
+    [problem] = interproscan_container_problems(install)
+    assert problem == (
+        "InterProScan runs its member tools in docker containers ('funsuite setup' pulled them with "
+        "docker), but 'docker' not found on PATH. Install docker or put it on the PATH of this shell, "
+        "or rerun 'funsuite setup' with another engine available."
+    )
+
+
+def test_bootstrap_interproscan_names_the_recorded_engine_that_is_down_and_the_intact_install(
+    monkeypatch: pytest.MonkeyPatch,
+    engine_host: Path,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    install = fake_interproscan_install(tmp_path / "third_party", engine="docker")
+    monkeypatch.setenv("FUNSUITE_INTERPROSCAN_DIR", str(install))
+    executable(engine_host / "docker", DOCKER_DOWN)
+    before = sorted(install.rglob("*"))
+    with ExitStack() as stack:
+        _no_install_actions(stack)
+        assert bootstrap_interproscan() is None
+    assert sorted(install.rglob("*")) == before  # nothing was written
+    out = capsys.readouterr().out
+    assert (
+        f"none is usable here (docker: {DOCKER_DOWN_REASON}; podman: 'podman' not found on PATH; "
+        "apptainer: 'apptainer' not found on PATH; singularity: 'singularity' not found on PATH)"
+    ) in out
+    assert (
+        f"InterProScan {INTERPROSCAN_VERSION} is installed in {install} (its pipeline and data are "
+        "intact; 'funsuite setup' pulled its images with docker): only a working container engine is "
+        "missing"
+    ) in out
+    assert (
+        "Nothing was downloaded. To fix it, start Docker Desktop (`open -a Docker`) and wait until "
+        "`docker info` answers, then rerun 'funsuite setup'; or run SMIPS on an InterProScan TSV"
+    ) in out
+    assert "not on PATH or not running" not in out
+    # the engine is the only thing the install check still reports
+    assert interproscan_data_problems(install) == []
+    [problem] = interproscan_install_problems(install)
+    assert "docker containers" in problem and DOCKER_DOWN_REASON in problem
+
+    # the recorded engine is gone from the PATH and another one is installed but down: both remedies,
+    # the recorded engine's first
+    (engine_host / "docker").unlink()
+    executable(engine_host / "podman", "echo 'Cannot connect to Podman' >&2\nexit 125\n")
+    with ExitStack() as stack:
+        _no_install_actions(stack)
+        assert bootstrap_interproscan() is None
+    out = capsys.readouterr().out
+    assert "podman: 'podman info' failed: Cannot connect to Podman;" in out
+    assert (
+        "To fix it, install docker or put it on the PATH of this shell; or start the Podman machine "
+        "(`podman machine start`) and wait until `podman info` answers, then rerun"
+    ) in out
+
+
+def test_bootstrap_interproscan_says_when_the_install_is_incomplete_or_absent_and_no_engine_answers(
+    monkeypatch: pytest.MonkeyPatch,
+    engine_host: Path,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    executable(engine_host / "docker", DOCKER_DOWN)
+    # the pipeline clone is there but a data directory is gone: not called intact
+    install = fake_interproscan_install(tmp_path / "partial", engine="docker")
+    (install / "data" / "pfam" / "38.2").rmdir()
+    monkeypatch.setenv("FUNSUITE_INTERPROSCAN_DIR", str(install))
+    with ExitStack() as stack:
+        _no_install_actions(stack)
+        assert bootstrap_interproscan() is None
+    out = capsys.readouterr().out
+    assert f"The InterProScan install in {install} is also incomplete: " in out and "Pfam: " in out
+    assert "are intact" not in out and "To fix it, start Docker Desktop" in out
+
+    # nothing installed yet (no clone): the install is not described at all
+    empty = tmp_path / "nothing"
+    monkeypatch.setenv("FUNSUITE_INTERPROSCAN_DIR", str(empty))
+    with ExitStack() as stack:
+        _no_install_actions(stack)
+        assert bootstrap_interproscan() is None
+    out = capsys.readouterr().out
+    assert "installed in" not in out and "incomplete" not in out and "intact" not in out
+    assert "none is usable here (docker: 'docker info' failed" in out
+    assert "To fix it, start Docker Desktop (`open -a Docker`)" in out
+    assert not empty.exists()
+
+
+def test_a_working_engine_is_never_reported_as_a_problem(
+    monkeypatch: pytest.MonkeyPatch,
+    engine_host: Path,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    install = fake_interproscan_install(tmp_path / "third_party", engine="docker")
+    monkeypatch.setenv("FUNSUITE_INTERPROSCAN_DIR", str(install))
+    fake_docker(engine_host, interproscan_images())
+    assert container_engine_problems()["docker"] is None
+    assert detect_container_engine() == "docker"
+    assert interproscan_container_problems(install) == []
+    assert interproscan_install_problems(install) == []
+    with ExitStack() as stack:
+        _no_install_actions(stack)
+        assert bootstrap_interproscan() == install
+    out = capsys.readouterr().out
+    assert f"InterProScan {INTERPROSCAN_VERSION} already installed in {install} (19 members)" in out
+    assert "none is usable" not in out and "To fix it" not in out
+
+
+def test_an_install_set_up_before_t329_passes_the_pre_flight_and_setup_rewrites_its_record(
+    monkeypatch: pytest.MonkeyPatch, engine_host: Path, tmp_path: Path
+) -> None:
+    # Card T329: an install set up while TMbed was a member records it among its applications and holds its image.
+    # A run never asks for TMbed, so the pre-flight of a run has nothing to say; the record no longer matches the set
+    # setup installs, so the next 'funsuite setup --tools interproscan' writes it again (nothing deletes the image).
+    old_tmbed = ("interpro/tmbed:1.0.2", "sha256:1031a299e650a8d32e3e2a3e4417d63d7e1ae5f752100688dde58283902f32b4")
+    install = fake_interproscan_install(tmp_path / "third_party", engine="docker")
+    record = json.loads((install / "funsuite_install.json").read_text(encoding="utf-8"))
+    record["applications"].append("TMbed")
+    record["images"].append({"image": old_tmbed[0], "digest": old_tmbed[1]})
+    (install / "funsuite_install.json").write_text(json.dumps(record), encoding="utf-8")
+    fake_docker(engine_host, [*interproscan_images(), old_tmbed[0]], digests={old_tmbed[0]: old_tmbed[1]})
+    assert expected_applications({}) == list(DEFAULT_APPLICATIONS) and "TMbed" not in expected_applications({})
+    assert interproscan_data_problems(install) == []
+    assert interproscan_container_problems(install) == []
+    [stale] = interproscan_install_problems(install, {})
+    assert stale.startswith("funsuite_install.json records the applications") and "'TMbed'" in stale
+
+
+
+# ------------------------------------------------------------------------------
+# funsuite setup: the `interproscan` step
+# ------------------------------------------------------------------------------
+
+
+def test_interproscan_is_a_setup_step_that_smips_requires(capsys: pytest.CaptureFixture[str]) -> None:
+    from funsuite_bgc_np.setup_tools import (
+        KNOWN_TOOLS,
+        SETUP_STEP_BY_TOOL,
+        _print_health,
+        check_tool_health,
+        setup_plan,
+    )
+
+    step = SETUP_STEP_BY_TOOL["interproscan"]
+    assert "interproscan" in KNOWN_TOOLS
+    # Nextflow comes from funsuite-smips; SignalP 6 is installed first when both are selected; no Snakemake rule env since
+    # decision 41 (T316): the bgc_annotate rule runs InterProScan from the root env
+    assert step.helpers == ("smips",) and step.rule_envs == () and step.after == ("signalp6",)
+    assert not step.licensed and step.env is None
+    assert SETUP_STEP_BY_TOOL["smips"].requires == ("interproscan",)
+    assert [s.tool for s in setup_plan(["smips"])] == ["interproscan", "smips"]
+    assert [s.tool for s in setup_plan(["interproscan", "signalp6"])] == ["signalp6", "interproscan"]
+    plan = [s.tool for s in setup_plan()]
+    assert plan.index("signalp6") < plan.index("interproscan") < plan.index("smips")
+
+    health = {"name": "interproscan", "ready": True, "errors": [], "notes": ["Phobius: not installed (...)"]}
+    with patch("funsuite_bgc_np.setup_tools.check_interproscan_health", return_value=health) as probe:
+        assert check_tool_health("interproscan") is health
+    probe.assert_called_once_with()
+    _print_health(step, health)
+    out = capsys.readouterr().out
+    assert "✓ interproscan: ready" in out and "    - Phobius: not installed (...)" in out
+
+
+# ------------------------------------------------------------------------------
+# The genome-wide run of funsuite interproscan (T256; BGC Mining's until decision 41, T316)
+# ------------------------------------------------------------------------------
+
+
+def _genome(root: Path, name: str = "S1") -> Path:
+    """A one-contig GenBank genome with three CDS (two with a /translation, one translated from the sequence)."""
+    from Bio import SeqIO
+    from Bio.Seq import Seq
+    from Bio.SeqFeature import FeatureLocation, SeqFeature
+    from Bio.SeqRecord import SeqRecord
+
+    orf = "ATG" + "GCT" * 20 + "TAA"
+    seq = "C" * 100 + orf + "C" * 300
+    record = SeqRecord(Seq(seq), id="c1", name="c1", description="", annotations={"molecule_type": "DNA"})
+    record.features = [
+        SeqFeature(FeatureLocation(10, 40, strand=1), type="CDS", qualifiers={"locus_tag": ["G1"], "translation": ["MKSAVLTGGA"]}),
+        SeqFeature(FeatureLocation(100, 100 + len(orf), strand=1), type="CDS", qualifiers={"locus_tag": ["G2"]}),
+        SeqFeature(FeatureLocation(300, 360, strand=-1), type="CDS", qualifiers={"locus_tag": ["G3"], "translation": ["MWWWWW*"]}),
+    ]
+    folder = root / name
+    folder.mkdir(parents=True)
+    SeqIO.write([record], str(folder / f"{name}.gbk"), "genbank")
+    return folder
+
+
+#: The rows the fake pipeline writes: three members of SMIPS's set, two that are not, and a protein of no genome.
+RUN_ROWS = (
+    "G1\tmd5\t10\tPfam\tPF00109\tKS\t1\t9\t1.0E-9\tPfam\t20-10-2026\tIPR014030\tKS\tGO:0003824(InterPro)\t-\n"
+    "G1\tmd5\t10\tCDD\tcd00833\tPKS\t1\t9\t1.0E-9\tCDD\t20-10-2026\t-\t-\t-\t-\n"
+    "G2\tmd5\t21\tSUPERFAMILY\tSSF53901\tThiolase\t2\t20\t1.0E-9\tSUPERFAMILY\t20-10-2026\tIPR016039\tThiolase\t-\t-\n"
+    "G2\tmd5\t21\tPROSITE patterns\tPS00606\tKS\t3\t19\t-\tPROSITE patterns\t20-10-2026\tIPR018201\tKS AS\t-\tReactome: R-1\n"
+    "G3\tmd5\t6\tDeepTMHMM2\tTM\tTM\t1\t6\t-\tDeepTMHMM2\t20-10-2026\t-\t-\t-\t-\n"
+    "ELSEWHERE\tmd5\t9\tPfam\tPF00109\tKS\t1\t9\t1.0E-9\tPfam\t20-10-2026\tIPR014030\tKS\t-\t-\n"
+)
+
+
+def _fake_run_nextflow(tmp_path: Path, returncode: int = 0) -> Path:
+    """A nextflow that records its argv and, as the pipeline does, writes <outdir>/<outprefix>.tsv and .json, the trace the
+    run config names (raw: realtime in ms, peak_rss in bytes) and a task directory in -work-dir."""
+    trace = (
+        "task_id\tname\tstatus\texit\trealtime\t%cpu\tpeak_rss\n"
+        "1\tINTERPROSCAN:SCAN_SEQUENCES:PFAM:SEARCH_PFAM (1)\tCOMPLETED\t0\t1500\t99.0\t1048576\n"
+        "2\tINTERPROSCAN:SCAN_SEQUENCES:DEEPTMHMM2:RUN_DEEPTMHMM2_CPU (1)\tCOMPLETED\t0\t60000\t380.0\t6442450944\n"
+        "3\tINTERPROSCAN:SCAN_SEQUENCES:DEEPTMHMM2:RUN_DEEPTMHMM2_CPU (2)\tCOMPLETED\t0\t30000\t380.0\t7000000000\n"
+        "4\tINTERPROSCAN:INIT_SEQUENCES:LOAD_SEQUENCES (1)\tCOMPLETED\t0\t100\t50.0\t-\n"
+    )
+    return executable(
+        tmp_path / "bin" / "nextflow",
+        'if [ "$1" = -version ]; then echo "      version 26.04.3 build 12259"; exit 0; fi\n'
+        'echo "NXF_OFFLINE=$NXF_OFFLINE $@" >> "$(dirname "$0")/nextflow_calls.txt"\n'
+        'out=""; prefix=""; work=""\n'
+        'while [ $# -gt 0 ]; do case "$1" in --outdir) out="$2";; --outprefix) prefix="$2";; -work-dir) work="$2";; esac; shift; done\n'
+        'mkdir -p "$work/ab/cdef12"; echo task > "$work/ab/cdef12/.command.sh"\n'
+        f"printf '{trace}' > \"$out/interproscan_trace.txt\"\n"
+        f"if [ {returncode} -ne 0 ]; then echo \"ERROR ~ Error executing process > 'RUN_DEEPTMHMM2_CPU'\" >&2; exit {returncode}; fi\n"
+        f"printf '{RUN_ROWS}' > \"$out/$prefix.tsv\"\n"
+        "printf '{\"results\": []}' > \"$out/$prefix.json\"\n",
+    )
+
+
+@pytest.fixture
+def run_host(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> dict:
+    """An install with every free member, a fake nextflow on FUNSUITE_SMIPS_ENV, images and engine taken as present."""
+    install = fake_interproscan_install(tmp_path / "ipr")
+    nextflow = _fake_run_nextflow(tmp_path / "env")
+    monkeypatch.setenv("FUNSUITE_INTERPROSCAN_DIR", str(install))
+    monkeypatch.setenv("FUNSUITE_SMIPS_ENV", str(nextflow.parent.parent))
+    monkeypatch.setattr("funsuite_bgc_np.interproscan.interproscan_container_problems", lambda *a, **k: [])
+    monkeypatch.setattr("funsuite_bgc_np.interproscan.engine_memory_bytes", lambda engine: 8_319_504_384)
+    return {"install": install.resolve(), "nextflow": nextflow, "genome": _genome(tmp_path / "data"), "tmp": tmp_path}
+
+
+def test_the_members_of_a_run_and_the_ones_left_out(monkeypatch: pytest.MonkeyPatch) -> None:
+    assert interproscan.deep_learning_members() == ["DeepTMHMM2", "SignalP-Euk"]
+    assert interproscan.run_applications(None, licensed={}) == list(DEFAULT_APPLICATIONS)
+    assert interproscan.run_applications(None, licensed=SIGNALP) == [*DEFAULT_APPLICATIONS, "SignalP-Euk"]
+    free_of_ml = interproscan.run_applications(None, skip_deep_learning=True, licensed=SIGNALP)
+    assert free_of_ml == [app for app in DEFAULT_APPLICATIONS if app != "DeepTMHMM2"]
+    assert interproscan.run_applications("pfam,deeptmhmm2", skip_deep_learning=True) == ["Pfam"]
+    with pytest.raises(ValueError, match="leaves no InterProScan member"):
+        interproscan.run_applications("DeepTMHMM2", skip_deep_learning=True)
+
+    left = interproscan.members_not_run(free_of_ml, skip_deep_learning=True, licensed={})
+    assert left["DeepTMHMM2"].startswith("deep-learning member left out")
+    # TMbed is never run, whatever the run asks (card T329): the record says why
+    assert left["TMbed"].startswith("not run by FunSuite: TMbed 1.0.2 predicts the same kinds of segments as DeepTMHMM2")
+    assert interproscan.members_not_run(list(DEFAULT_APPLICATIONS), licensed={})["TMbed"] == left["TMbed"]
+    assert "SignalP-Euk" in left and "until T306" in left["Phobius"]  # licensed copies not installed, with why
+    assert set(NOT_OFFERED) <= set(left) and all(left[name].startswith("not run by FunSuite") for name in NOT_OFFERED)
+    only_pfam = interproscan.members_not_run(["Pfam"], licensed={})
+    assert only_pfam["CDD"].startswith("not in the applications asked for") and "Pfam" not in only_pfam
+
+
+def test_the_run_config_sizes_the_executor_and_cuts_the_network(tmp_path: Path) -> None:
+    # Docker Desktop's VM of the author's host is 8.3 GB: never less than the 8 GB a DeepTMHMM2 task asks
+    assert interproscan.executor_memory_mb(8_319_504_384) == 8192
+    assert interproscan.executor_memory_mb(64 * 1024**3) == 65536
+    assert interproscan.executor_memory_mb(None) is None
+    text = interproscan.run_config_text("docker", tmp_path / "it's" / "trace.txt", 8192)
+    assert "docker.runOptions = '--network none'" in text and "memory = '8192 MB'" in text
+    assert "raw = true" in text and "overwrite = true" in text and "fields = 'task_id,name,status,exit,realtime,%cpu,peak_rss'" in text
+    assert f"file = '{tmp_path}/it\\'s/trace.txt'" in text  # a Groovy string, quotes escaped
+    assert "podman.runOptions = '--network none'" in interproscan.run_config_text("podman", "t", None)
+    apptainer = interproscan.run_config_text("apptainer", "t", None)
+    assert "runOptions" not in apptainer and "executor" not in apptainer
+
+
+def test_trace_and_tsv_summaries(tmp_path: Path) -> None:
+    trace = tmp_path / "trace.txt"
+    trace.write_text(
+        "task_id\tname\tstatus\texit\trealtime\t%cpu\tpeak_rss\n"
+        "1\tINTERPROSCAN:SCAN_SEQUENCES:CATH:SEARCH_GENE3D (1)\tCOMPLETED\t0\t599000\t390.0\t98238464\n"
+        "2\tINTERPROSCAN:SCAN_SEQUENCES:CATH:SEARCH_FUNFAM (1)\tFAILED\t137\t1000\t10.0\t-\n"
+        "3\tINTERPROSCAN:INIT_SEQUENCES:SPLIT_FASTA (1)\tCOMPLETED\t0\t181\t-\t-\n",
+        encoding="utf-8",
+    )
+    assert interproscan.trace_summary(trace) == {
+        "CATH": {"tasks": 2, "completed": 1, "realtime_s": 600.0, "peak_rss_bytes": 98238464},
+        "INIT_SEQUENCES": {"tasks": 1, "completed": 1, "realtime_s": 0.181, "peak_rss_bytes": None},
+    }
+    assert interproscan.trace_summary(tmp_path / "none.txt") == {}
+    tsv = tmp_path / "run.tsv"
+    tsv.write_text(RUN_ROWS, encoding="utf-8")
+    assert interproscan.tsv_summary(tsv) == {
+        "rows": 6,
+        "proteins_with_matches": 4,
+        "rows_by_analysis": {"CDD": 1, "DeepTMHMM2": 1, "PROSITE patterns": 1, "Pfam": 2, "SUPERFAMILY": 1},
+        "rows_with_go_terms": 1,
+        "rows_with_pathways": 1,
+    }
+
+
+def test_run_interproscan_runs_every_installed_member_once_and_records_it(run_host: dict) -> None:
+    from funsuite_bgc_np.cassis import read_smips_proteins
+
+    out = interproscan.run_interproscan(run_host["genome"], output_dir=run_host["tmp"] / "results", cpus=3)
+    assert out == (run_host["tmp"] / "results" / "S1" / "interproscan").resolve()
+    calls = (run_host["nextflow"].parent / "nextflow_calls.txt").read_text(encoding="utf-8").splitlines()
+    assert len(calls) == 1 and calls[0].startswith("NXF_OFFLINE=true -log ")  # nothing may reach GitHub
+    argv = calls[0].split()[1:]
+    assert argv[argv.index("--applications") + 1] == ",".join(DEFAULT_APPLICATIONS)
+    assert argv[argv.index("--formats") + 1] == "json,tsv" and argv[argv.index("--outprefix") + 1] == "interproscan"
+    assert "--goterms" in argv and "--pathways" in argv and "--no-matches-api" in argv
+    assert (argv[argv.index("--cpus") + 1], argv[argv.index("--max-workers") + 1]) == ("3", "3")
+    assert argv[argv.index("-c") + 1] == str(out / "funsuite_run.config")  # no licensed copy: no licensed.conf
+    config = (out / "funsuite_run.config").read_text(encoding="utf-8")
+    assert "docker.runOptions = '--network none'" in config and "memory = '8192 MB'" in config
+    assert not (out / "interproscan_work").exists() and (out / "interproscan.tsv").is_file()
+
+    manifest = interproscan.load_interproscan_run(out)
+    assert manifest["tool"] == "interproscan" and manifest["method"] == f"upstream:interproscan@{INTERPROSCAN_VERSION}"
+    assert manifest["tool_version"]["interproscan"] == INTERPROSCAN_VERSION
+    assert manifest["tool_version"]["nextflow"] == "26.04.3" and manifest["tool_version"]["container_engine"] == "docker"
+    assert manifest["tool_version"]["images"]["interpro/deeptmhmm2:0.1.0-ffccb76"] == INTERPROSCAN_IMAGE_DIGESTS[
+        "interpro/deeptmhmm2:0.1.0-ffccb76"
+    ]
+    proteome = read_smips_proteins(run_host["genome"])
+    assert manifest["proteome"]["proteins"] == 3 and manifest["proteome"]["contigs"] == 1
+    assert manifest["proteome"]["sha256"] == interproscan.proteome_sha256(proteome.proteins)
+    assert [line[1:] for line in (out / "proteins.fasta").read_text().splitlines() if line.startswith(">")] == ["G1", "G2", "G3"]
+    assert manifest["members"]["run"] == list(DEFAULT_APPLICATIONS)
+    assert manifest["members"]["deep_learning"] == ["DeepTMHMM2"]
+    assert "SignalP-Euk" in manifest["members"]["not_run"] and "Phobius" in manifest["members"]["not_run"]
+    assert manifest["members"]["not_run"]["TMbed"].startswith("not run by FunSuite")  # card T329
+    assert manifest["scheduling"] == {
+        "engine_memory_bytes": 8_319_504_384,
+        "executor_memory_mb": 8192,
+        "container_network": "none",
+        "config": "funsuite_run.config",
+    }
+    run = manifest["runs"][0]
+    assert run["returncode"] == 0 and run["log"] == "interproscan.log" and run["trace"] == "interproscan_trace.txt"
+    results = manifest["results"]
+    assert (results["rows"], results["proteins_with_matches"], results["rows_with_go_terms"]) == (6, 4, 1)
+    assert results["tasks_by_label"]["DEEPTMHMM2"] == {
+        "tasks": 2, "completed": 2, "realtime_s": 90.0, "peak_rss_bytes": 7000000000
+    }
+    assert results["tsv_sha256"] == hashlib.sha256((out / "interproscan.tsv").read_bytes()).hexdigest()
+
+    # The same members on the same proteome: reused, whatever the CPU count; other members: run again.
+    interproscan.run_interproscan(run_host["genome"], output_dir=run_host["tmp"] / "results", cpus=8)
+    assert len((run_host["nextflow"].parent / "nextflow_calls.txt").read_text().splitlines()) == 1
+    interproscan.run_interproscan(run_host["genome"], output_dir=run_host["tmp"] / "results", skip_deep_learning=True)
+    calls = (run_host["nextflow"].parent / "nextflow_calls.txt").read_text().splitlines()
+    assert len(calls) == 2 and "DeepTMHMM2" not in calls[1] and "TMbed" not in calls[0] + calls[1]
+    manifest = interproscan.load_interproscan_run(out)
+    assert manifest["parameters"]["skip_deep_learning"] is True
+    assert manifest["members"]["not_run"]["DeepTMHMM2"].startswith("deep-learning member left out")
+
+
+def test_run_interproscan_fails_loudly_and_keeps_the_task_directories(run_host: dict) -> None:
+    _fake_run_nextflow(run_host["tmp"] / "env", returncode=1)
+    with pytest.raises(RuntimeError, match=r"InterProScan failed \(exit code 1; interproscan.tsv missing") as failure:
+        interproscan.run_interproscan(run_host["genome"], output_dir=run_host["tmp"] / "results", cpus=1)
+    assert "RUN_DEEPTMHMM2_CPU" in str(failure.value)  # the log tail
+    out = run_host["tmp"] / "results" / "S1" / "interproscan"
+    assert (out / "interproscan_work" / "ab" / "cdef12").is_dir()
+    manifest = interproscan.load_interproscan_run(out)
+    assert manifest["runs"][0]["returncode"] == 1 and manifest["results"]["tasks_by_label"]["PFAM"]["tasks"] == 1
+    assert interproscan.interproscan_run_problems(out) == [
+        f"The InterProScan run in {out} did not finish (see interproscan.log there).",
+        f"{out / 'interproscan.tsv'} is missing: the run in {out} is incomplete.",
+        f"{out / 'interproscan.json'} is missing: the run in {out} is incomplete.",
+    ]
+
+
+def test_run_interproscan_preflight_names_the_engine_and_downloads_nothing(run_host: dict, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        "funsuite_bgc_np.interproscan.interproscan_container_problems",
+        lambda *a, **k: ["InterProScan runs its member tools in docker containers ..., but 'docker info' failed: down."],
+    )
+    with pytest.raises(RuntimeError, match="'docker info' failed") as failure:
+        interproscan.run_interproscan(run_host["genome"], output_dir=run_host["tmp"] / "results")
+    assert "funsuite setup --tools interproscan" in str(failure.value)
+    assert not (run_host["nextflow"].parent / "nextflow_calls.txt").exists()
+    with pytest.raises(RuntimeError, match="not an application of InterProScan"):
+        interproscan.prepare_interproscan(None, "Pfam,NotAMember")
+
+
+def test_the_run_problems_smips_checks_and_the_rows_it_copies(run_host: dict) -> None:
+    from funsuite_bgc_np.cassis import read_smips_proteins
+
+    out = interproscan.run_interproscan(run_host["genome"], output_dir=run_host["tmp"] / "results")
+    digest = interproscan.proteome_sha256(read_smips_proteins(run_host["genome"]).proteins)
+    assert interproscan.interproscan_run_problems(out, applications=["Pfam", "PROSITE-patterns"], proteome_digest=digest) == []
+    [other] = interproscan.interproscan_run_problems(out, proteome_digest="0" * 64)
+    assert "was made on another proteome" in other
+    [missing] = interproscan.interproscan_run_problems(out, applications=["SignalP-Euk"])
+    assert "did not run SignalP-Euk" in missing
+    [none] = interproscan.interproscan_run_problems(run_host["tmp"] / "nowhere")
+    assert "No InterProScan run in" in none and "'funsuite interproscan'" in none and "interproscan_ingest" in none
+
+    target = run_host["tmp"] / "smips.tsv"
+    counts = interproscan.copy_run_rows(out / "interproscan.tsv", target, {"G1", "G2", "G3"}, cassis.SMIPS_APPLICATIONS)
+    assert counts == {"rows": 3, "rows_other_members": 2, "rows_other_proteins": 1, "proteins": 2}
+    assert [line.split("\t")[3] for line in target.read_text().splitlines()] == ["Pfam", "SUPERFAMILY", "PROSITE patterns"]
+
+
+def test_interproscan_is_no_bgc_mining_tool_and_runs_on_a_list_of_proteins(run_host: dict) -> None:
+    """Decision 41 (T316): InterProScan left BGC Mining's registry; ``run_interproscan_on_proteins`` is the one run of the
+    standalone command and of BGC Annotate's chunks (the proteins of the consolidated BGCs, one record per locus tag)."""
+    from funsuite_bgc_np.base import registry
+    from funsuite_bgc_np.cassis import SmipsProtein
+    from funsuite_bgc_np.reporting import TimeLimit
+
+    with pytest.raises(KeyError, match="is not registered"):
+        registry.get("interproscan")
+    apps = interproscan.prepare_interproscan(None)
+    out = run_host["tmp"] / "chunk"
+    lines: list[str] = []
+    proteins = [SmipsProtein("TAG_1", "MKSA"), SmipsProtein("TAG_2", "MKSA"), SmipsProtein("TAG_3", "MQQQ")]
+    record = interproscan.run_interproscan_on_proteins(
+        proteins,
+        out,
+        sample="S1",
+        parameters=interproscan.run_parameters(apps, cpus=2),
+        limit=TimeLimit.start("bgc_annotate", None),
+        input_label="3 protein(s) of the consolidated BGCs of S1",
+        identifiers="the locus tags of the BGC genes",
+        scope={"proteins": "the proteins of the consolidated BGCs"},
+        progress=lines.append,
+    )
+    calls = (run_host["nextflow"].parent / "nextflow_calls.txt").read_text(encoding="utf-8").splitlines()
+    argv = calls[-1].split()[1:]
+    assert argv[argv.index("--applications") + 1] == ",".join(DEFAULT_APPLICATIONS)  # every member, deep learning included
+    assert (argv[argv.index("--cpus") + 1], argv[argv.index("--max-workers") + 1]) == ("2", "2")
+    assert record == interproscan.load_interproscan_run(out)
+    assert record["scope"] == {"proteins": "the proteins of the consolidated BGCs"}
+    assert record["proteome"]["proteins"] == 3 and record["proteome"]["contigs"] is None
+    assert record["proteome"]["identifiers"] == "the locus tags of the BGC genes"
+    assert record["proteome"]["sha256"] == interproscan.proteome_sha256(proteins)
+    assert record["members"]["deep_learning"] == ["DeepTMHMM2"]
+    assert interproscan.interproscan_run_problems(out) == []
+    assert not (out / "interproscan_work").exists() and any("InterProScan wrote 6 matches" in line for line in lines)
+    # a record that sent no protein (an empty scope) needs no run to be readable
+    empty = run_host["tmp"] / "empty"
+    empty.mkdir()
+    (empty / "interproscan.tsv").write_text("", encoding="utf-8")
+    (empty / "interproscan.json").write_text('{"results": []}', encoding="utf-8")
+    (empty / "S1_interproscan_run.json").write_text(
+        json.dumps({"tool": "interproscan", "proteome": {"proteins": 0}, "runs": []}), encoding="utf-8"
+    )
+    assert interproscan.interproscan_run_problems(empty) == []

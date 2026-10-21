@@ -21,7 +21,7 @@ runs (``funsuite consolidate --timeout-min``, T88).
 The rule reads the directories it declares (``--only``, T146): ``main_snakemake`` passes the names
 of its ``input:`` directories below ``results/<sample>/`` (the active mining tools plus the
 annotation tools' outputs, ``get_sample_mining_dirs``) to ``funsuite consolidate --only``, so the
-predictions of a tool that is no longer in ``tools.step1`` but whose directory an earlier run left
+predictions of a tool that is no longer in ``tools.bgc_mining`` but whose directory an earlier run left
 under the sample are not read as current results. The annotation tools' directories
 (``corefinder/``, ``mibig_blast/``, ``bigscape/``) hold no candidate BGC and are skipped by the
 command whether named or not. The standalone ``--only`` is the same option; without it every tool

@@ -20,7 +20,7 @@ from typing import Any
 from .base import ToolAdapter
 
 #: ``config/config.yaml`` ``classyfire:`` key -> CLI option suffix of ``funsuite classyfire``
-#: (``--endpoint``) and of ``funsuite classify`` (``--classyfire-endpoint``).
+#: (``--endpoint``) and of ``funsuite chemical-classification`` (``--classyfire-endpoint``).
 CLASSYFIRE_OPTION_KEYS: tuple[tuple[str, str], ...] = (
     ("mirror", "mirror"),
     ("endpoint", "endpoint"),

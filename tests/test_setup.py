@@ -24,6 +24,7 @@ from funsuite_bgc_np.setup_tools import (
     FAILED,
     KNOWN_TOOLS,
     NOT_READY,
+    OPTIONAL,
     READY,
     SETUP_STEP_BY_TOOL,
     SETUP_STEPS,
@@ -33,7 +34,7 @@ from funsuite_bgc_np.setup_tools import (
     raichu_env_hint,
     setup_all_tools,
     setup_plan,
-    step2_python,
+    chemical_structure_python,
     verify_tool,
 )
 
@@ -96,6 +97,7 @@ THIRD_PARTY_TOOLS = (
     "cassis",
     "icsbgc",  # cassis.pl
     "smips",
+    "interproscan",
     "starfish",
     "raichu",
     "maspr",
@@ -116,7 +118,8 @@ def test_every_third_party_tool_is_installed_in_a_dedicated_env() -> None:
         "antismash", "mibig_blast", "bigscape", "fbgm", "funbgcex", "corefinder", "admet_ai", "bgc_mac_map",
     ):
         step = SETUP_STEP_BY_TOOL[tool]
-        assert step.env is None and step.helpers == (tool,)
+        # antiSMASH's default profile runs its CASSIS with the one MEME Suite (T258): the MEME env is its helper too.
+        assert step.env is None and step.helpers == ((tool, "meme") if tool == "antismash" else (tool,))
         assert Path(TOOL_ENVS[tool].file).name in step.rule_envs
 
 
@@ -145,11 +148,11 @@ def test_a_selection_pulls_in_what_it_requires_but_not_what_it_only_follows() ->
     assert [s.tool for s in setup_plan(["maspr"])] == ["maspr"]  # `after` only orders
     assert [s.tool for s in setup_plan(["maspr", "bgc_mac_map"])] == ["bgc_mac_map", "maspr"]
     assert [s.tool for s in setup_plan(["icsbgc", "antismash"])] == ["antismash", "cassis", "icsbgc"]
-    assert [s.tool for s in setup_plan(["structure"])] == ["stachelhaus_nn", "raichu", "bgc_mac_map"]
+    assert [s.tool for s in setup_plan(["chemical_structure"])] == ["stachelhaus_nn", "raichu", "bgc_mac_map"]
     # Deep-PK is opt-in when running (T95), but installing governs setup, never running: it stays.
-    assert [s.tool for s in setup_plan(["BGC_MAP", " bioactivity "])] == ["bgc_mac_map", "admet_ai", "deeppk"]
+    assert [s.tool for s in setup_plan(["BGC_MAP", " bioactivity_properties "])] == ["bgc_mac_map", "admet_ai", "deeppk"]
     # Step 3's tools, CHAMOIS included (T51).
-    assert [s.tool for s in setup_plan(["classify"])] == ["bgc_mac_map", "npclassifier", "classyfire", "chamois"]
+    assert [s.tool for s in setup_plan(["chemical_classification"])] == ["bgc_mac_map", "npclassifier", "classyfire", "chamois"]
     assert [s.tool for s in setup_plan(["chamois"])] == ["chamois"]
     with pytest.raises(ValueError, match="no-such-tool"):
         setup_plan(["no-such-tool"])
@@ -193,6 +196,7 @@ def test_tool_envs_match_their_specs() -> None:
         "maspr",
         "npclassifier",
         "paras",
+        "deeploc2",
         "starfish_toolkit",
         "chamois",
         "antismash",
@@ -223,6 +227,11 @@ def test_tool_envs_match_their_specs() -> None:
     assert TOOL_ENVS["paras"].file == "workflow/envs/paras.yaml"
     assert TOOL_ENVS["paras"].carries_funsuite is False and TOOL_ENVS["paras"].rosetta is False
     assert TOOL_ENVS["paras"].post_deploy == REPO_ROOT / "workflow/envs/paras.post-deploy.sh"
+    # T293: the runtime of the user's own DeepLoc 2.1 copy, a licensed helper env without the funsuite package.
+    assert TOOL_ENVS["deeploc2"].variable == "FUNSUITE_DEEPLOC2_ENV"
+    assert TOOL_ENVS["deeploc2"].name == "funsuite-deeploc2" and TOOL_ENVS["deeploc2"].licensed
+    assert TOOL_ENVS["deeploc2"].carries_funsuite is False and TOOL_ENVS["deeploc2"].rosetta is False
+    assert TOOL_ENVS["deeploc2"].post_deploy is None
     assert TOOL_ENVS["antismash"].variable == "FUNSUITE_ANTISMASH_ENV"
     assert TOOL_ENVS["antismash"].variable_value(Path("/p")) == "/p"
     assert TOOL_ENVS["antismash"].file == "workflow/envs/antismash.yaml"
@@ -301,10 +310,13 @@ def test_install_runs_envs_then_assets_then_rule_envs_then_verification(phases) 
     assert report.ok
     kinds = [kind for kind, _ in calls]
     assert kinds == sorted(kinds, key=["env", "install", "rule_env", "verify"].index)
-    plan = [step.tool for step in setup_plan()]
+    # The licensed tools (T293) have no copy on a fresh checkout: "not installed (licensed, optional)",
+    # skipped in every phase, their environment included.
+    plan = [step.tool for step in setup_plan() if not step.licensed]
+    assert {t for t, o in report.outcomes.items() if o.state == OPTIONAL} == {"signalp6", "deeploc2"}
     assert [t for k, t in calls if k == "install"] == plan
     assert [t for k, t in calls if k == "verify"] == plan
-    assert [t for k, t in calls if k == "env"] == list(TOOL_ENVS)  # helpers first
+    assert [t for k, t in calls if k == "env"] == [k for k, spec in TOOL_ENVS.items() if not spec.licensed]
     rule_envs = [t for k, t in calls if k == "rule_env"]
     assert len(rule_envs) == len(set(rule_envs)) == len({e for s in SETUP_STEPS for e in s.rule_envs})
     stored = mocks.store.call_args.args[0]
@@ -350,7 +362,7 @@ def test_npclassifier_creates_its_helper_env_and_stores_its_variable(phases) -> 
 
 def test_paras_creates_its_helper_env_and_stores_its_variable(phases) -> None:
     """T232: `funsuite setup --tools paras` builds funsuite-paras (no Rosetta, no funsuite package), installs
-    the four models and stores the variable; since T243 the Step 2 rule runs it when `step2.paras.enabled` is true, so
+    the four models and stores the variable; since T243 the Step 2 rule runs it when `chemical_structure.paras.enabled` is true, so
     the rule's environment (raichu.yaml) is built too, as MASPR's is."""
     calls, mocks = phases
     assert setup_all_tools(tools=["paras"]).ok
@@ -366,12 +378,13 @@ def test_paras_creates_its_helper_env_and_stores_its_variable(phases) -> None:
 def test_bigscape_creates_its_own_env_and_the_antismash_env_it_requires(phases) -> None:
     calls, mocks = phases
     assert setup_all_tools(tools=["bigscape"]).ok
-    assert [t for k, t in calls if k == "env"] == ["antismash", "bigscape"]
+    # antiSMASH's helpers include the MEME env its CASSIS runs (T258), created with it.
+    assert sorted(t for k, t in calls if k == "env") == ["antismash", "bigscape", "meme"]
     assert [t for k, t in calls if k == "install"] == ["antismash", "bigscape"]
-    assert mocks.store.call_args.args[0] == {
-        "FUNSUITE_ANTISMASH_ENV": "/envs/funsuite-antismash",
-        "FUNSUITE_BIGSCAPE_ENV": "/envs/funsuite-bigscape",
-    }
+    stored = mocks.store.call_args.args[0]
+    assert stored["FUNSUITE_ANTISMASH_ENV"] == "/envs/funsuite-antismash"
+    assert stored["FUNSUITE_BIGSCAPE_ENV"] == "/envs/funsuite-bigscape"
+    assert set(stored) == {"FUNSUITE_ANTISMASH_ENV", "FUNSUITE_BIGSCAPE_ENV", "FUNSUITE_MEME_DIR"}
 
 
 def test_check_only_installs_nothing_and_verifies_every_tool(phases, capsys) -> None:
@@ -380,6 +393,21 @@ def test_check_only_installs_nothing_and_verifies_every_tool(phases, capsys) -> 
     assert report.ok
     assert {kind for kind, _ in calls} == {"verify"}
     assert "Pre-flight audit passed" in capsys.readouterr().out
+
+
+def test_a_ready_tool_prints_the_program_versions_its_check_verified(capsys) -> None:
+    """T257: `funsuite setup --check-only --tools cassis` says which MEME Suite it verified."""
+    from funsuite_bgc_np.setup_tools import _print_health
+
+    meme = {"meme": "4.11.2", "fimo": "4.11.2"}
+    _print_health(SETUP_STEP_BY_TOOL["cassis"], {"ready": True, "versions": meme})
+    _print_health(SETUP_STEP_BY_TOOL["icsbgc"], {"ready": True, "environment": "funsuite-icsbgc", "versions": meme})
+    _print_health(SETUP_STEP_BY_TOOL["smips"], {"ready": True})
+    assert capsys.readouterr().out.splitlines() == [
+        "  ✓ cassis: ready (meme 4.11.2, fimo 4.11.2)",
+        "  ✓ icsbgc: ready (meme 4.11.2, fimo 4.11.2) (checked in conda env 'funsuite-icsbgc')",
+        "  ✓ smips: ready",
+    ]
 
 
 def _stored_state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, stored: dict[str, str]) -> None:
@@ -458,7 +486,7 @@ def test_an_env_that_cannot_be_created_makes_its_tools_not_ready(phases, capsys)
     def env(spec: CondaEnvSpec, reporter=None) -> Path:
         calls.append(("env", spec.key))
         if spec.key == "meme":
-            raise RuntimeError("meme =4.12.0 does not exist")
+            raise RuntimeError("meme =4.11.2 does not exist")
         return Path(f"/envs/{spec.name}")
 
     mocks.ensure_tool_env.side_effect = env
@@ -478,11 +506,11 @@ def test_an_env_that_cannot_be_created_makes_its_tools_not_ready(phases, capsys)
 
 def test_a_helper_variable_already_set_is_used_instead_of_creating_its_env(phases, monkeypatch) -> None:
     calls, mocks = phases
-    monkeypatch.setenv("FUNSUITE_MEME_DIR", "/opt/meme-4.12.0/bin")
+    monkeypatch.setenv("FUNSUITE_MEME_DIR", "/opt/meme-4.11.2/bin")
     assert setup_all_tools(tools=["cassis"]).ok
     assert [t for k, t in calls if k == "env"] == ["cassis"]
     assert mocks.store.call_args.args[0] == {
-        "FUNSUITE_MEME_DIR": "/opt/meme-4.12.0/bin",
+        "FUNSUITE_MEME_DIR": "/opt/meme-4.11.2/bin",
         "FUNSUITE_CASSIS_ENV": "/envs/funsuite-cassis",
     }
 
@@ -550,12 +578,12 @@ def test_only_antismash_asks_for_its_download_to_be_forced() -> None:
 def test_a_rule_env_that_cannot_be_built_fails_setup(phases, capsys) -> None:
     _, mocks = phases
     mocks.prebuild_snakemake_env.side_effect = lambda env_file, reporter=None: (
-        (_ for _ in ()).throw(RuntimeError("solve failed")) if env_file == "smips.yaml" else None
+        (_ for _ in ()).throw(RuntimeError("solve failed")) if env_file == "cassis.yaml" else None
     )
     report = setup_all_tools()
-    assert not report.ok and report.rule_env_problems == {"smips.yaml": "solve failed"}
-    assert all(o.ready for o in report.outcomes.values())
-    assert "Snakemake env workflow/envs/smips.yaml not built: solve failed" in capsys.readouterr().out
+    assert not report.ok and report.rule_env_problems == {"cassis.yaml": "solve failed"}
+    assert all(o.ready or o.state == OPTIONAL for o in report.outcomes.values())
+    assert "Snakemake env workflow/envs/cassis.yaml not built: solve failed" in capsys.readouterr().out
 
 
 def test_verify_tool_checks_each_tool_where_it_runs(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -651,8 +679,10 @@ def test_each_clone_is_installed_by_its_own_tool() -> None:
         bootstrap_tool("cassis")
         assert clone.call_args.kwargs["clones"] == ("cassis",)
         ips.assert_not_called()
-        bootstrap_tool("smips")
+        bootstrap_tool("smips")  # InterProScan is the `interproscan` step smips requires (T255)
         assert clone.call_args.kwargs["clones"] == ("smips",)
+        ips.assert_not_called()
+        bootstrap_tool("interproscan")
         ips.assert_called_once()
 
 
@@ -997,14 +1027,14 @@ def test_ensure_tools_ready_with_fails_naming_the_interpreter_and_the_hint(tmp_p
     here.assert_called_once_with("raichu")
 
 
-def test_step2_runs_with_the_interpreter_of_funsuite_raichu_env(tmp_path: Path, monkeypatch) -> None:
+def test_chemical_structure_runs_with_the_interpreter_of_funsuite_raichu_env(tmp_path: Path, monkeypatch) -> None:
     monkeypatch.delenv("FUNSUITE_RAICHU_ENV", raising=False)
-    assert step2_python() == Path(sys.executable)
+    assert chemical_structure_python() == Path(sys.executable)
     assert "FUNSUITE_RAICHU_ENV is not set" in raichu_env_hint()
     prefix = tmp_path / "funsuite-raichu"
     (prefix / "bin").mkdir(parents=True)
     monkeypatch.setenv("FUNSUITE_RAICHU_ENV", str(prefix))
-    assert step2_python() == prefix.resolve() / "bin" / "python"
+    assert chemical_structure_python() == prefix.resolve() / "bin" / "python"
     hint = raichu_env_hint()
     assert f"FUNSUITE_RAICHU_ENV names {prefix.resolve() / 'bin'}" in hint
     assert "funsuite setup --tools raichu" in hint
@@ -1220,7 +1250,7 @@ def test_an_env_created_from_another_version_of_its_spec_is_rebuilt(tmp_path: Pa
     assert setup_envs.fingerprint_file(prefix).read_text().split()[0] == setup_envs.spec_fingerprint(spec)
     # Same spec: reused.
     assert _ensure_existing(spec, prefix, None) == (False, [])
-    # The spec changed since (here: meme.yaml gained its icu=58 pin).
+    # The spec changed since (here: meme.yaml moved from MEME 4.12.0 to 4.11.2, T257).
     setup_envs.fingerprint_file(prefix).write_text("0" * 64 + "  workflow/envs/meme.yaml\n")
     removed, commands = _ensure_existing(spec, prefix, None)
     assert removed and commands[0][:3] == ["mamba", "env", "create"]

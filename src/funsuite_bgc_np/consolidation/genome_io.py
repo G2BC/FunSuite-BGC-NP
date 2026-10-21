@@ -9,6 +9,13 @@ and is excluded from the CoreFinder and BiG-SCAPE inputs, which both require ``/
 Strand policy (T176): a gene's strand is ``1``, ``-1`` or ``0``, "not recorded". A GFF3 ``.`` or ``?``
 and a CDS whose parts lie on both strands are ``0`` and are never read as forward; such a CDS has no
 derivable translation (:func:`location_strand_unknown`).
+
+Identity policy (decision 34, T261): an input annotation file gives identifiers, coordinates, strand,
+gene models, translations and the ``gene`` / ``product`` labels only (:data:`IDENTITY_QUALIFIERS`).
+Its functional notes (InterPro, Pfam, KEGG, eggNOG, COG, GO, EC, BUSCO, secreted, membrane, MEROPS,
+CAZy, ``db_xref``) are never read into a gene (:func:`extract_gene_identity`) and the GenBank exports
+cut the gene models they copy from the input to those qualifiers (:func:`keep_identity_qualifiers`).
+Every functional annotation is computed by the pipeline (BGC Annotate).
 """
 
 from __future__ import annotations
@@ -46,6 +53,32 @@ TRANSLATION_UNAVAILABLE_NOTE = "translation unavailable"
 SYNTHETIC_PLACEHOLDER_NOTE = "synthetic placeholder"
 # Sample-sheet columns / CLI flags accepted as explicit taxonomic metadata.
 SAMPLE_METADATA_KEYS = ("organism", "strain", "taxonomy", "tax_id")
+
+#: Where a gene's labels are read, in order (decision 38: ``gene`` and ``product`` are identity labels, never
+#: evidence). ``Name`` is the GFF3 attribute a FASTA+GFF3 synthesis also copies to ``/gene``; ``description`` a
+#: GFF3 product label. INSDC's ``/function`` is a functional annotation and is not read (decision 34).
+GENE_NAME_QUALIFIERS = ("gene", "gene_name", "Name", "gene_synonym")
+PRODUCT_QUALIFIERS = ("product", "description")
+
+#: The qualifiers of an input gene model that the pipeline keeps (decision 34, T261): its identifiers, its labels
+#: and what defines its protein. Everything else an annotation file writes on a gene model (``/note``,
+#: ``/db_xref``, ``/EC_number``, ``/function``, ``/inference``, ``/Ontology_term``, a GFF3 attribute such as
+#: ``KEGG`` or ``EggNog``) is a functional annotation of the input and is dropped.
+IDENTITY_QUALIFIERS = frozenset(
+    {
+        # identifiers
+        "locus_tag", "old_locus_tag", "protein_id", "transcript_id", "ID", "Parent",
+        # labels
+        *GENE_NAME_QUALIFIERS, *PRODUCT_QUALIFIERS,
+        # gene model and translation
+        "codon_start", "transl_table", "transl_except", "translation", "pseudo", "pseudogene",
+        "exception", "artificial_location", "ribosomal_slippage", "trans_splicing", "partial", "start_range",
+        "end_range",
+    }
+)
+#: The feature types of a gene model: the ones :func:`keep_identity_qualifiers` cuts to
+#: :data:`IDENTITY_QUALIFIERS`. Other features (``source``, RNAs, gaps) are copied as the input wrote them.
+GENE_MODEL_FEATURE_TYPES = frozenset({"gene", "mRNA", "CDS"})
 
 
 @dataclass
@@ -135,183 +168,64 @@ def _search_folder_for_sources(folder: Path, sources: GenomeSources) -> None:
             sources.gff_path = item
 
 
-def extract_comprehensive_gene_annotations(
+def extract_gene_identity(
     feat: SeqFeature,
     related_gene_feat: SeqFeature | None = None,
 ) -> dict[str, Any]:
-    """Extract all available biological annotations from a CDS (and matching gene) feature.
+    """The identity of one input CDS: locus tag, labels, 1-based inclusive coordinates and strand (T261).
 
-    Captures:
-    - Name / symbol
-    - Product
-    - EC numbers
-    - BUSCO
-    - PFAM
-    - InterPro
-    - EggNog
-    - COG
-    - GO Terms (component, function, process)
-    - Secreted (SignalP)
-    - Membrane (TransMembrane, TMHMM, Phobius)
-    - Protease (MEROPS)
-    - CAZyme (CAZy, dbCAN)
-    - All other qualifiers losslessly preserved in 'annotations'
+    Decision 34: an input annotation file gives identity and gene models only. The ``locus_tag`` is the CDS's
+    own; ``gene_name`` and ``product`` are its first label among :data:`GENE_NAME_QUALIFIERS` and
+    :data:`PRODUCT_QUALIFIERS`, read on the CDS and then on its ``gene`` feature (``related_gene_feat``), as the
+    input wrote them (identity labels, never evidence: decision 38). The strand is ``1`` / ``-1`` as the location
+    says, and ``0``, "not recorded", for a CDS with no single strand (Biopython gives ``None`` for
+    ``join(complement(10..30),50..90)``), never forward (T176). No other qualifier is read: the functional notes
+    of the input (InterPro, Pfam, KEGG, eggNOG, COG, GO, EC, BUSCO, secreted, membrane, MEROPS, CAZy,
+    ``db_xref``) never reach a gene. The translation stays on the GenBank the consolidation writes
+    (:func:`export_consolidated_genbank`), where BGC Annotate reads it; the consolidated gene carries none.
     """
-    qualifiers = dict(feat.qualifiers)
-    if related_gene_feat:
-        for k, v in related_gene_feat.qualifiers.items():
-            if k not in qualifiers:
-                qualifiers[k] = list(v)
+    qualifiers = {key: list(values) for key, values in feat.qualifiers.items() if key in IDENTITY_QUALIFIERS}
+    if related_gene_feat is not None:
+        for key, values in related_gene_feat.qualifiers.items():
+            if key in IDENTITY_QUALIFIERS and key not in qualifiers:
+                qualifiers[key] = list(values)
 
-    # 1. Gene name / symbol
-    gene_name = (
-        _first_qualifier(qualifiers, "gene")
-        or _first_qualifier(qualifiers, "gene_name")
-        or _first_qualifier(qualifiers, "Name")
-        or _first_qualifier(qualifiers, "gene_synonym")
-    )
-
-    # 2. Product
-    product = (
-        _first_qualifier(qualifiers, "product")
-        or _first_qualifier(qualifiers, "description")
-        or _first_qualifier(qualifiers, "function")
-    )
-
-    # All notes and xref text combined for regex parsing
-    notes = qualifiers.get("note", [])
-    xrefs = qualifiers.get("db_xref", []) + qualifiers.get("Dbxref", [])
-    combined_notes = "; ".join(notes)
-    combined_xrefs = "; ".join(xrefs)
-    all_text = f"{combined_notes}; {combined_xrefs}"
-
-    # 3. EC Number
-    ec_numbers: set[str] = set()
-    for ec in qualifiers.get("EC_number", []) + qualifiers.get("ec_number", []):
-        ec_numbers.add(str(ec).strip())
-    for ec_match in re.findall(r"(?:EC[:\s]+)?(\d+\.\d+\.\d+\.(?:\d+|-))", all_text):
-        ec_numbers.add(ec_match)
-
-    # 4. BUSCO
-    busco: set[str] = set()
-    for m in re.findall(r"(?:BUSCO[:\s]+)?([A-Za-z0-9_]+at\d+|EOG[A-Za-z0-9_]+)", all_text):
-        busco.add(m)
-
-    # 5. PFAM
-    pfam: set[str] = set()
-    for x in xrefs:
-        for m in re.findall(r"(?:PFAM|Pfam|pfam)[:\s]+(PF\d{5})", x):
-            pfam.add(m)
-    for m in re.findall(r"\b(PF\d{5})\b", combined_notes):
-        pfam.add(m)
-
-    # 6. InterPro
-    interpro: set[str] = set()
-    for x in xrefs:
-        for m in re.findall(r"(?:InterPro|interpro|INTERPRO)[:\s]+(IPR\d{6})", x):
-            interpro.add(m)
-    for m in re.findall(r"\b(IPR\d{6})\b", combined_notes):
-        interpro.add(m)
-
-    # 6.5 KEGG (Orthology / Pathway)
-    kegg: set[str] = set()
-    for k in qualifiers.get("KEGG", []) + qualifiers.get("kegg", []):
-        kegg.add(str(k).strip())
-    for m in re.findall(r"(?:KEGG|kegg)[:\s]+([A-Za-z0-9_]+)", all_text):
-        kegg.add(m)
-
-    # 7. EggNOG
-    eggnog: set[str] = set()
-    for m in re.findall(r"(?:EggNog|EggNOG|eggnog)[:\s]+([A-Za-z0-9_]+)", combined_notes):
-        eggnog.add(m)
-
-    # 8. COG
-    cog: set[str] = set()
-    for m in re.findall(r"(?:COG)[:\s]+([A-Za-z0-9_]+)", combined_notes):
-        cog.add(m)
-
-    # 9. GO Terms (prioritize descriptive annotations over bare duplicate accessions)
-    raw_go_ids: set[str] = set()
-    for m in re.findall(r"(GO:\d{7})", all_text, re.IGNORECASE):
-        raw_go_ids.add(m.upper())
-    for term in qualifiers.get("Ontology_term", []) + qualifiers.get("ontology_term", []):
-        for m in re.findall(r"(GO:\d{7})", str(term), re.IGNORECASE):
-            raw_go_ids.add(m.upper())
-
-    descriptive_go: set[str] = set()
-    for part in re.split(r"[;\n]", combined_notes):
-        part = part.strip()
-        if any(part.startswith(prefix) for prefix in ("GO_component:", "GO_function:", "GO_process:")):
-            descriptive_go.add(part)
-
-    covered_go_ids = set()
-    for d in descriptive_go:
-        for gid in re.findall(r"(GO:\d{7})", d, re.IGNORECASE):
-            covered_go_ids.add(gid.upper())
-
-    go_terms: set[str] = set(descriptive_go)
-    for gid in raw_go_ids:
-        if gid not in covered_go_ids:
-            go_terms.add(gid)
-
-    # 10. Secreted / Signal Peptide
-    secreted: set[str] = set()
-    for part in re.split(r"[;\n]", combined_notes):
-        part = part.strip()
-        if re.match(r"(?:SECRETED|Secreted|signal_peptide)", part, re.IGNORECASE):
-            val = re.sub(r"^(?:SECRETED|Secreted)[:\s]*", "", part).strip()
-            secreted.add(val if val else "true")
-
-    # 11. Membrane / TransMembrane
-    membrane: set[str] = set()
-    for part in re.split(r"[;\n]", combined_notes):
-        part = part.strip()
-        if re.match(r"(?:TransMembrane|Transmembrane|TMHMM|Phobius)", part, re.IGNORECASE):
-            val = re.sub(r"^(?:TransMembrane|Transmembrane)[:\s]*", "", part).strip()
-            membrane.add(val if val else "true")
-
-    # 12. Protease (MEROPS)
-    protease: set[str] = set()
-    for part in re.split(r"[;\n]", all_text):
-        part = part.strip()
-        if re.match(r"(?:MEROPS|merops)", part, re.IGNORECASE):
-            val = re.sub(r"^(?:MEROPS|merops)[:\s]*", "", part).strip()
-            protease.add(val if val else "true")
-
-    # 13. CAZyme (CAZy / dbCAN)
-    cazyme: set[str] = set()
-    for part in re.split(r"[;\n]", all_text):
-        part = part.strip()
-        if re.match(r"(?:CAZy|CAZyme|dbCAN)", part, re.IGNORECASE):
-            val = re.sub(r"^(?:CAZy|CAZyme|dbCAN)[:\s]*", "", part).strip()
-            cazyme.add(val if val else "true")
-
-    # 14. Lossless preservation of all other qualifiers
-    cleaned_annotations: dict[str, Any] = {}
-    for k, v in qualifiers.items():
-        if k in ("translation",):
-            continue
-        values = v if isinstance(v, list) else [v]
-        cleaned_annotations[k] = ["" if item is None else str(item) for item in values]
+    def first_of(keys: tuple[str, ...]) -> str | None:
+        for key in keys:
+            value = _first_qualifier(qualifiers, key)
+            if value:
+                return value
+        return None
 
     return {
-        "gene_name": gene_name,
-        "product": product,
-        "ec_numbers": sorted(ec_numbers),
-        "busco": sorted(busco),
-        "pfam": sorted(pfam),
-        "interpro": sorted(interpro),
-        "kegg": sorted(kegg),
-        "eggnog": sorted(eggnog),
-        "cog": sorted(cog),
-        "go_terms": sorted(go_terms),
-        "secreted": sorted(secreted),
-        "membrane": sorted(membrane),
-        "protease": sorted(protease),
-        "cazyme": sorted(cazyme),
-        "db_xrefs": sorted(set(xrefs)),
-        "annotations": cleaned_annotations,
+        "locus_tag": feat.qualifiers.get("locus_tag", [None])[0],
+        "gene_name": first_of(GENE_NAME_QUALIFIERS),
+        "product": first_of(PRODUCT_QUALIFIERS),
+        "start": int(feat.location.start) + 1,
+        "end": int(feat.location.end),
+        "strand": feat.location.strand or 0,
     }
+
+
+def keep_identity_qualifiers(feature: SeqFeature) -> None:
+    """Cut an input gene model to its identity (decision 34, T261), in place.
+
+    A feature whose type is in :data:`GENE_MODEL_FEATURE_TYPES` keeps only :data:`IDENTITY_QUALIFIERS` and the
+    ``/note`` lines this module wrote itself (``translation unavailable: <reason>``, :func:`mark_translation_unavailable`,
+    which BGC Annotate and the cluster export read back); any other feature is left as the input wrote it.
+    """
+    if feature.type not in GENE_MODEL_FEATURE_TYPES:
+        return
+    own_notes = [
+        note
+        for note in feature.qualifiers.get("note", [])
+        if str(note).startswith(f"{TRANSLATION_UNAVAILABLE_NOTE}:")
+    ]
+    kept = {key: values for key, values in feature.qualifiers.items() if key in IDENTITY_QUALIFIERS}
+    if own_notes:
+        kept["note"] = own_notes
+    feature.qualifiers.clear()
+    feature.qualifiers.update(kept)
 
 
 def _first_qualifier(qualifiers: dict[str, list[Any]], key: str) -> str | None:
@@ -749,6 +663,9 @@ def export_consolidated_genbank(
       one lies within the threshold, the nearest candidate captain (``captain_export_facts``, T195).
     - type="cand_cluster": Individual tool prediction intervals with detection class and score.
     - Enriches CDS features inside clusters with /core_gene="true", /gene_kind="biosynthetic", /cluster.
+
+    The input's gene models are copied with their identity only (decision 34, T261:
+    :func:`keep_identity_qualifiers`): their functional notes are not exported.
     """
     # De-duplicate records across alias keys
     seen_ids: set[int] = set()
@@ -757,7 +674,10 @@ def export_consolidated_genbank(
         if id(r) not in seen_ids:
             seen_ids.add(id(r))
             # Deep copy to leave original records pristine
-            distinct_records.append(copy.deepcopy(r))
+            record = copy.deepcopy(r)
+            for feat in record.features:
+                keep_identity_qualifiers(feat)
+            distinct_records.append(record)
 
     # Keyed by record id; the unversioned aliases are lookup keys only, for a report whose BGC
     # names its scaffold without the version (written before T107)
@@ -1065,7 +985,8 @@ def export_cluster_genbanks(
     file and listed in the record's ``COMMENT`` block (upstream BGC-Finder reads
     ``/translation`` unconditionally). A BGC whose scaffold has no sequence, or no CDS with a
     derivable translation, is written to ``<output_dir>/clusters_excluded/`` instead and is not
-    reported as usable. No translation is ever fabricated.
+    reported as usable. No translation is ever fabricated. The input's gene models keep their identity
+    only (decision 34, T261: :func:`keep_identity_qualifiers`).
 
     Both directories are consolidation's: the ``*.gbk`` files an earlier export left in them are
     removed first, so they hold exactly this run's files (consolidated ids are renumbered on every
@@ -1114,6 +1035,9 @@ def export_cluster_genbanks(
             # Biopython slicing keeps only features fully inside the window and re-bases their
             # locations (CompoundLocation parts included).
             sub_rec = copy.deepcopy(rec[start_0:end_0])
+            # The input's gene models with their identity only (decision 34, T261)
+            for feat in sub_rec.features:
+                keep_identity_qualifiers(feat)
             sub_rec.id = bgc.consolidated_id
             sub_rec.name = bgc.consolidated_id[:16]
             sub_rec.description = cluster_record_description(bgc)

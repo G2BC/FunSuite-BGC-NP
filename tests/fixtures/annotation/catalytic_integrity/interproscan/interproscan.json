@@ -1,0 +1,3421 @@
+{
+ "interproscan-version": "6.0.3.0",
+ "interpro-version": "110.0",
+ "results": [
+  {
+   "sequence": "MDVWDHSRPIDDETIKKTPSFTTLPIRINKENDVADAATRRALRDWDHCLHDGLAQKVQISISDLGNLGAFAYPEVPPERLAILTYLTDLGMLHDDGYEAMDMDQARTEHREFGSLFDPNEQLPLRRGTRAPKLKKLVSQILLEAIRIDRDMGMYMFDMYNKGWLSVAGGEGKVPQFKSLEEYQAYRRDDFGIRYTPTNVNCPHLDSLSTNLTTPIRAFWPMVEFGMAMQLSDEDKRLIEPVMEPINKAIIWTNDYWSFDREYHESITNGSRLTNVVDVVRQIENKSIDEAKAAVRQLLVDLEQQYLERKRAIYAQNPSLPSHLRKWIEVVGITVAGTHFWASCSPRHHAWRKNSGNGLELANHAAVPTLTTPSNNHNLSNGSDEQMQDWGSGTRTRICPIAGQEVLQPNAKLSLGKQDSGNTMRAALALLARAAEQCESLFNGMEHERAMLLQSDDKKARLSWEDRSKGSDELDHSWHKPARTALQGPIHYICSMPSKGVRSRMIEAFNYWLEVDETSLTKIRRLVDLLHNASLILDDIEDNSPKRRGRPATHTIFGHSQAINSANFMFVQAVQVARQFRNPNVVDILLEELENLHLGQSWDLDWKYKLRCPSPSEYLNMVDNKTGGLFRLLLRLMQAEKKGTTEVDLDRLTVLFGRFFQIRDDYMNLRSGLYTEQKGFCEDLDEGKFSYPIVVCVANDAHFRDIINGVFRQRPTAITSGMQALAPEIKQYVVEYLSTSGAFQHCQEFLMQLENSIVTEIDRIEKVTNEANPMLRLLLEKLSVKEN",
+   "md5": "15C4C26EC5F5A7AF37AE7213F4016B45",
+   "matches": [
+    {
+     "signature": {
+      "accession": "PF19086",
+      "name": "Terpene_syn_C_2",
+      "description": "Terpene synthase family 2, C-terminal metal binding",
+      "type": "Domain",
+      "signatureLibraryRelease": {
+       "library": "Pfam",
+       "version": "38.2"
+      },
+      "entry": null
+     },
+     "model-ac": "PF19086",
+     "evalue": 1.9e-11,
+     "score": 55.6,
+     "source": "Pfam",
+     "locations": [
+      {
+       "start": 217,
+       "end": 303,
+       "representative": false,
+       "hmmStart": 114,
+       "hmmEnd": 197,
+       "hmmLength": 199,
+       "hmmBounds": "INCOMPLETE",
+       "evalue": 4.3e-05,
+       "score": 34.9,
+       "envelopeStart": 208,
+       "envelopeEnd": 305,
+       "location-fragments": [
+        {
+         "start": 217,
+         "end": 303,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "xref": [
+    {
+     "name": "AFUA_6G09770",
+     "id": "AFUA_6G09770"
+    }
+   ]
+  },
+  {
+   "sequence": "MPSKESFSASNGHLQDGWSVDPSQFAFTPRKLRVVCIGAGFSGLILAYKLKHERPIDFVDYTIYEKNPEVGGTWYENVYPGVGCDIPAHSYVFPFEPNPNWSKFYVSGPEIQDYIVKTTDKYGLRDKITFNTKLLQVAWDEGDGKWKLTLEQGGSLIEDVADIVVDGSGILNQWKWPDVEGLNLFQGKLLHSARWDPDYDWTGKGIAVIGNGSSALQIVPELQPKAAKIVNYIRRATWVSTNLCGNLTKDGMGTNFEFTKEDKQRFKDDPEEFLKYRKVVEASVNSVFRLMLSGSEENRFLFKLVDSVMRARLSKDPELADKLIPKYEIGCRRLSPGDGYLEALQADNAEIRFDSIQRITETGIQTDKGIEEFDLIVCATGFNASFIPAWDLVGRDGRRLDEEWKEKPEAYFSVCAAGIPNYFMFAGPNCPIGHGSVPQMLAWTADYVLDWVQKIASEDIKSVVVKDSVVSDYNIYAQENLKRAVWSKGCHAWYSKKTTGEGVTVTAMYPGSVLHYKAVLRTIRGEHFDIRYNTTNPFRYLGNGELAFEREKGADLAFYLK",
+   "md5": "2A125F6E3450447D569E6542C6444C17",
+   "matches": [
+    {
+     "signature": {
+      "accession": "PIRSR601613-1",
+      "name": "PIRSR601613-1",
+      "description": null,
+      "type": "Region",
+      "signatureLibraryRelease": {
+       "library": "PIRSR",
+       "version": "2025_05"
+      },
+      "entry": null
+     },
+     "model-ac": "PIRSR601613-1",
+     "evalue": 0.0014,
+     "score": 11.0,
+     "source": "PIRSR",
+     "locations": [
+      {
+       "start": 34,
+       "end": 53,
+       "representative": false,
+       "hmmStart": 2,
+       "hmmEnd": 21,
+       "hmmLength": 450,
+       "hmmBounds": "INCOMPLETE",
+       "evalue": 0.0014,
+       "score": 11.0,
+       "envelopeStart": 33,
+       "envelopeEnd": 88,
+       "location-fragments": [
+        {
+         "start": 34,
+         "end": 53,
+         "dc-status": "CONTINUOUS"
+        }
+       ],
+       "sites": [
+        {
+         "description": "BINDING: FAD",
+         "numLocations": 1,
+         "siteLocations": [
+          {
+           "start": 42,
+           "end": 42,
+           "residue": "S"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "PF00743",
+      "name": "FMO-like",
+      "description": "Flavin-binding monooxygenase-like",
+      "type": "Family",
+      "signatureLibraryRelease": {
+       "library": "Pfam",
+       "version": "38.2"
+      },
+      "entry": {
+       "accession": "IPR020946",
+       "name": "Flavin_mOase-like",
+       "description": "Flavin monooxygenase-like",
+       "type": "Family"
+      }
+     },
+     "model-ac": "PF00743",
+     "evalue": 9.6e-11,
+     "score": 52.4,
+     "source": "Pfam",
+     "locations": [
+      {
+       "start": 33,
+       "end": 242,
+       "representative": false,
+       "hmmStart": 3,
+       "hmmEnd": 222,
+       "hmmLength": 532,
+       "hmmBounds": "INCOMPLETE",
+       "evalue": 6.1e-10,
+       "score": 49.8,
+       "envelopeStart": 31,
+       "envelopeEnd": 289,
+       "location-fragments": [
+        {
+         "start": 33,
+         "end": 242,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "xref": [
+    {
+     "name": "AFUA_6G13790",
+     "id": "AFUA_6G13790"
+    }
+   ]
+  },
+  {
+   "sequence": "MPRSTPVASEQVDFVMKLLGNTTKQITTATYIKLAWAVVISCNTGSNDTVFGITVNGRGAPIDGAGEMTGATIATIPQHGCILRVWSLPRMPAGMISRERVQRLLQHLELVLQDLMADPSCKVGDLPRMSRQEWDQIQRWSGTLPPVSRQCVHEIVNQRSLQFPNACAVSAPDGDLSYAELIRSANAVAAELLVHGVERGNYIPVLFEKCKWSPVAMLGVLKAGAAFVLLDSSYPPQRLHTICGGLKTQIILCSKDMYARAASLGPTAIAIHENAAFLADIPDVTFPVVSPENAAYVVFTSGSTGTPKGAVIDHQSYCSGALAHNRAHVLGRNSRVLQYASYAFDVSIMETLSTLMAGGCVCILSDLERHDHFANSVQRLAVTHAFLTPSTARLLMQRELPSLCVLVLGGEAMSLADRSYWMSRVRLMNEYGIAECSVASTIREVSHVEQKDIGFPMGVVAWVVDQNDHEKLVAIGATGELLLEGPSPPVGRSSSNRAGSGRCAMGSQAGSYKTGDLVRYNEDGSLSFISRKDSQIKIRGQRFELEEVEQHLRRIDEIQEATTVVAAPSDRPKQPYLVAFIVPRARESFCVCSARALIPHPTEEFRLQAATIQTKLHSILPAHMVPAIYLPVNRMPKTSSDKIDRCRLKEEVGKWSWSDLRAYSVSSMSHRAPSNRVEQDLQRVWEQILGILLDSVGVEDSFFHLGGDSIIAMQVVAEARSRGLDHSVQDINQLKTIKAIANKIGDVQRAAIKLVQNHAMLRARYVRQKDGAWKQFFTGYTEQCFRFSVHQVKSAQEMRQIIGESQTSLNPEHGPVFTVDLFHHGGEQSLLMIGHHLVLDLVSWRIILADMEAMILDPQHQPHLTMSFQTWAHLQAEYGTRHLEPPPGQQPCSIDEPSMRQFWGAENNANTGGDSKTRLIRMNDDLTRKLFGPSSQALDVEPVELLHAAILFSFVNTFPQRPALVIFGEAHGRETWDSSVDVTRTIGWFTTLWPVVAQVNPSDSLETVARTVRQARRAMDMHGWTHFTSVYHNTRQTKRSAGAHLMEITFNYAGKFQQVEQDGSLFRMEPMAKQNLFDGAAELGRWAMLEINSVILNGLLEFHVPYNRGTDEARVLTPWMDNLVKCLEGLASGFA",
+   "md5": "69C261AF9BF4AEB3A50C89EBA70EFAE1",
+   "matches": [
+    {
+     "signature": {
+      "accession": "cd05918",
+      "name": "A_NRPS_SidN3_like",
+      "description": "The adenylation (A) domain of siderophore-synthesizing nonribosomal peptide synthetases (NRPS)",
+      "type": "Domain",
+      "signatureLibraryRelease": {
+       "library": "CDD",
+       "version": "3.21"
+      },
+      "entry": null
+     },
+     "model-ac": "cd05918",
+     "source": "CDD",
+     "locations": [
+      {
+       "start": 152,
+       "end": 656,
+       "representative": false,
+       "evalue": 0.0,
+       "score": 618.403,
+       "location-fragments": [
+        {
+         "start": 152,
+         "end": 656,
+         "dc-status": "CONTINUOUS"
+        }
+       ],
+       "sites": [
+        {
+         "description": "AMP binding site",
+         "numLocations": 15,
+         "siteLocations": [
+          {
+           "residue": "T",
+           "start": 300,
+           "end": 300
+          },
+          {
+           "residue": "S",
+           "start": 301,
+           "end": 301
+          },
+          {
+           "residue": "G",
+           "start": 410,
+           "end": 410
+          },
+          {
+           "residue": "E",
+           "start": 411,
+           "end": 411
+          },
+          {
+           "residue": "N",
+           "start": 429,
+           "end": 429
+          },
+          {
+           "residue": "E",
+           "start": 430,
+           "end": 430
+          },
+          {
+           "residue": "Y",
+           "start": 431,
+           "end": 431
+          },
+          {
+           "residue": "G",
+           "start": 432,
+           "end": 432
+          },
+          {
+           "residue": "I",
+           "start": 433,
+           "end": 433
+          },
+          {
+           "residue": "A",
+           "start": 434,
+           "end": 434
+          },
+          {
+           "residue": "I",
+           "start": 453,
+           "end": 453
+          },
+          {
+           "residue": "D",
+           "start": 516,
+           "end": 516
+          },
+          {
+           "residue": "F",
+           "start": 528,
+           "end": 528
+          },
+          {
+           "residue": "R",
+           "start": 531,
+           "end": 531
+          },
+          {
+           "residue": "K",
+           "start": 642,
+           "end": 642
+          }
+         ]
+        },
+        {
+         "description": "acyl-activating enzyme (AAE) consensus motif",
+         "numLocations": 9,
+         "siteLocations": [
+          {
+           "residue": "V",
+           "start": 297,
+           "end": 297
+          },
+          {
+           "residue": "T",
+           "start": 300,
+           "end": 300
+          },
+          {
+           "residue": "S",
+           "start": 301,
+           "end": 301
+          },
+          {
+           "residue": "G",
+           "start": 302,
+           "end": 302
+          },
+          {
+           "residue": "S",
+           "start": 303,
+           "end": 303
+          },
+          {
+           "residue": "T",
+           "start": 304,
+           "end": 304
+          },
+          {
+           "residue": "G",
+           "start": 305,
+           "end": 305
+          },
+          {
+           "residue": "P",
+           "start": 307,
+           "end": 307
+          },
+          {
+           "residue": "K",
+           "start": 308,
+           "end": 308
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "PIRSR001111-50",
+      "name": "PIRSR001111-50",
+      "description": null,
+      "type": "Region",
+      "signatureLibraryRelease": {
+       "library": "PIRSR",
+       "version": "2025_05"
+      },
+      "entry": null
+     },
+     "model-ac": "PIRSR001111-50",
+     "evalue": 0.00064,
+     "score": 12.3,
+     "source": "PIRSR",
+     "locations": [
+      {
+       "start": 678,
+       "end": 745,
+       "representative": false,
+       "hmmStart": 219,
+       "hmmEnd": 286,
+       "hmmLength": 292,
+       "hmmBounds": "INCOMPLETE",
+       "evalue": 0.00064,
+       "score": 12.3,
+       "envelopeStart": 661,
+       "envelopeEnd": 751,
+       "location-fragments": [
+        {
+         "start": 678,
+         "end": 745,
+         "dc-status": "CONTINUOUS"
+        }
+       ],
+       "sites": [
+        {
+         "description": "MOD_RES: O-(pantetheine 4'-phosphoryl)serine",
+         "numLocations": 1,
+         "siteLocations": [
+          {
+           "start": 709,
+           "end": 709,
+           "residue": "S"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "xref": [
+    {
+     "name": "AFUA_6G09610",
+     "id": "AFUA_6G09610"
+    }
+   ]
+  },
+  {
+   "sequence": "MPRARYTWPNGQGTEKFFNGRSAARQWRQRWGPIYQIWSGWCPEIVLTTPTHAVQFFRNSHRHTKAVNNDSGWLFGEVLGVCVGLLSGTDWKRVRQQVEDGFSRPTAARYTGDLVFLAREYLQNTLLASSEQSLENKGIIHVEPAKTLQFYPFLSVAQILFGRLSPMQRTQLTTLAPLREELFKEVIRGGINRLSIAPWFKSRGVRLLNEFQTQWEQFVEDAYHAAVKRNQSPRPLVIGLWEAYQAGTISKRECLQTLDESLYANLDVTTHALSWNVLLLAENGEAQTELRQEVLSALQSEASESYERYIDRDDTFLAACILESARLRPILPFSNPESAPEDLYVDGYLIPANTNVIVDAQAINIDNPYWVNGTQYNPRRFFSLNKSDVRHNMWRFGFGPRQCLGKHIGERMLKAIVAEIIRQYVISISADSALKNDLQEDSWVGLPATRIQCVPVGREVEKN",
+   "md5": "710AC7894415902CF632584C45115F7E",
+   "matches": [
+    {
+     "signature": {
+      "accession": "cd20615",
+      "name": "CYP_GliC-like",
+      "description": "cytochrome P450 monooxygenases similar to gliotoxin biosynthesis protein C",
+      "type": "Domain",
+      "signatureLibraryRelease": {
+       "library": "CDD",
+       "version": "3.21"
+      },
+      "entry": null
+     },
+     "model-ac": "cd20615",
+     "source": "CDD",
+     "locations": [
+      {
+       "start": 32,
+       "end": 451,
+       "representative": false,
+       "evalue": 0.0,
+       "score": 595.42,
+       "location-fragments": [
+        {
+         "start": 32,
+         "end": 451,
+         "dc-status": "CONTINUOUS"
+        }
+       ],
+       "sites": [
+        {
+         "description": "heme binding site",
+         "numLocations": 25,
+         "siteLocations": [
+          {
+           "residue": "W",
+           "start": 91,
+           "end": 91
+          },
+          {
+           "residue": "R",
+           "start": 95,
+           "end": 95
+          },
+          {
+           "residue": "F",
+           "start": 102,
+           "end": 102
+          },
+          {
+           "residue": "V",
+           "start": 156,
+           "end": 156
+          },
+          {
+           "residue": "E",
+           "start": 260,
+           "end": 260
+          },
+          {
+           "residue": "S",
+           "start": 261,
+           "end": 261
+          },
+          {
+           "residue": "A",
+           "start": 264,
+           "end": 264
+          },
+          {
+           "residue": "N",
+           "start": 265,
+           "end": 265
+          },
+          {
+           "residue": "V",
+           "start": 268,
+           "end": 268
+          },
+          {
+           "residue": "T",
+           "start": 269,
+           "end": 269
+          },
+          {
+           "residue": "A",
+           "start": 272,
+           "end": 272
+          },
+          {
+           "residue": "A",
+           "start": 325,
+           "end": 325
+          },
+          {
+           "residue": "N",
+           "start": 335,
+           "end": 335
+          },
+          {
+           "residue": "E",
+           "start": 337,
+           "end": 337
+          },
+          {
+           "residue": "A",
+           "start": 360,
+           "end": 360
+          },
+          {
+           "residue": "R",
+           "start": 395,
+           "end": 395
+          },
+          {
+           "residue": "F",
+           "start": 396,
+           "end": 396
+          },
+          {
+           "residue": "G",
+           "start": 397,
+           "end": 397
+          },
+          {
+           "residue": "R",
+           "start": 401,
+           "end": 401
+          },
+          {
+           "residue": "Q",
+           "start": 402,
+           "end": 402
+          },
+          {
+           "residue": "C",
+           "start": 403,
+           "end": 403
+          },
+          {
+           "residue": "L",
+           "start": 404,
+           "end": 404
+          },
+          {
+           "residue": "G",
+           "start": 405,
+           "end": 405
+          },
+          {
+           "residue": "I",
+           "start": 408,
+           "end": 408
+          },
+          {
+           "residue": "G",
+           "start": 409,
+           "end": 409
+          }
+         ]
+        },
+        {
+         "description": "putative chemical substrate binding pocket",
+         "numLocations": 10,
+         "siteLocations": [
+          {
+           "residue": "L",
+           "start": 182,
+           "end": 182
+          },
+          {
+           "residue": "F",
+           "start": 183,
+           "end": 183
+          },
+          {
+           "residue": "E",
+           "start": 260,
+           "end": 260
+          },
+          {
+           "residue": "Y",
+           "start": 263,
+           "end": 263
+          },
+          {
+           "residue": "A",
+           "start": 264,
+           "end": 264
+          },
+          {
+           "residue": "V",
+           "start": 268,
+           "end": 268
+          },
+          {
+           "residue": "F",
+           "start": 333,
+           "end": 333
+          },
+          {
+           "residue": "S",
+           "start": 334,
+           "end": 334
+          },
+          {
+           "residue": "N",
+           "start": 335,
+           "end": 335
+          },
+          {
+           "residue": "P",
+           "start": 336,
+           "end": 336
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "PIRSR000209-1",
+      "name": "PIRSR000209-1",
+      "description": null,
+      "type": "Region",
+      "signatureLibraryRelease": {
+       "library": "PIRSR",
+       "version": "2025_05"
+      },
+      "entry": null
+     },
+     "model-ac": "PIRSR000209-1",
+     "evalue": 3.5e-09,
+     "score": 28.2,
+     "source": "PIRSR",
+     "locations": [
+      {
+       "start": 262,
+       "end": 420,
+       "representative": false,
+       "hmmStart": 266,
+       "hmmEnd": 424,
+       "hmmLength": 1059,
+       "hmmBounds": "INCOMPLETE",
+       "evalue": 3.5e-09,
+       "score": 28.2,
+       "envelopeStart": 246,
+       "envelopeEnd": 437,
+       "location-fragments": [
+        {
+         "start": 262,
+         "end": 420,
+         "dc-status": "CONTINUOUS"
+        }
+       ],
+       "sites": [
+        {
+         "description": "METAL: Iron (heme axial ligand)",
+         "numLocations": 1,
+         "siteLocations": [
+          {
+           "start": 403,
+           "end": 403,
+           "residue": "C"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "PIRSR602399-1",
+      "name": "PIRSR602399-1",
+      "description": null,
+      "type": "Region",
+      "signatureLibraryRelease": {
+       "library": "PIRSR",
+       "version": "2025_05"
+      },
+      "entry": null
+     },
+     "model-ac": "PIRSR602399-1",
+     "evalue": 3.3e-16,
+     "score": 52.2,
+     "source": "PIRSR",
+     "locations": [
+      {
+       "start": 264,
+       "end": 426,
+       "representative": false,
+       "hmmStart": 314,
+       "hmmEnd": 470,
+       "hmmLength": 500,
+       "hmmBounds": "INCOMPLETE",
+       "evalue": 3.3e-16,
+       "score": 52.2,
+       "envelopeStart": 23,
+       "envelopeEnd": 439,
+       "location-fragments": [
+        {
+         "start": 264,
+         "end": 426,
+         "dc-status": "CONTINUOUS"
+        }
+       ],
+       "sites": [
+        {
+         "description": "BINDING: 21-hydroxyprogesterone",
+         "numLocations": 1,
+         "siteLocations": [
+          {
+           "start": 333,
+           "end": 333,
+           "residue": "F"
+          }
+         ]
+        },
+        {
+         "description": "BINDING: heme",
+         "numLocations": 1,
+         "siteLocations": [
+          {
+           "start": 403,
+           "end": 403,
+           "residue": "C"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "PIRSR602401-1",
+      "name": "PIRSR602401-1",
+      "description": null,
+      "type": "Region",
+      "signatureLibraryRelease": {
+       "library": "PIRSR",
+       "version": "2025_05"
+      },
+      "entry": null
+     },
+     "model-ac": "PIRSR602401-1",
+     "evalue": 2.8e-54,
+     "score": 178.0,
+     "source": "PIRSR",
+     "locations": [
+      {
+       "start": 3,
+       "end": 446,
+       "representative": false,
+       "hmmStart": 62,
+       "hmmEnd": 506,
+       "hmmLength": 520,
+       "hmmBounds": "INCOMPLETE",
+       "evalue": 2.8e-54,
+       "score": 178.0,
+       "envelopeStart": 1,
+       "envelopeEnd": 455,
+       "location-fragments": [
+        {
+         "start": 3,
+         "end": 446,
+         "dc-status": "CONTINUOUS"
+        }
+       ],
+       "sites": [
+        {
+         "description": "BINDING: heme",
+         "numLocations": 1,
+         "siteLocations": [
+          {
+           "start": 403,
+           "end": 403,
+           "residue": "C"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "PIRSR602402-1",
+      "name": "PIRSR602402-1",
+      "description": null,
+      "type": "Region",
+      "signatureLibraryRelease": {
+       "library": "PIRSR",
+       "version": "2025_05"
+      },
+      "entry": null
+     },
+     "model-ac": "PIRSR602402-1",
+     "evalue": 7.3e-22,
+     "score": 71.1,
+     "source": "PIRSR",
+     "locations": [
+      {
+       "start": 78,
+       "end": 424,
+       "representative": false,
+       "hmmStart": 21,
+       "hmmEnd": 378,
+       "hmmLength": 378,
+       "hmmBounds": "C_TERMINAL_COMPLETE",
+       "evalue": 7.3e-22,
+       "score": 71.1,
+       "envelopeStart": 61,
+       "envelopeEnd": 424,
+       "location-fragments": [
+        {
+         "start": 78,
+         "end": 424,
+         "dc-status": "CONTINUOUS"
+        }
+       ],
+       "sites": [
+        {
+         "description": "BINDING: heme",
+         "numLocations": 1,
+         "siteLocations": [
+          {
+           "start": 403,
+           "end": 403,
+           "residue": "C"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "PIRSR602403-1",
+      "name": "PIRSR602403-1",
+      "description": null,
+      "type": "Region",
+      "signatureLibraryRelease": {
+       "library": "PIRSR",
+       "version": "2025_05"
+      },
+      "entry": null
+     },
+     "model-ac": "PIRSR602403-1",
+     "evalue": 4.4e-22,
+     "score": 71.6,
+     "source": "PIRSR",
+     "locations": [
+      {
+       "start": 264,
+       "end": 424,
+       "representative": false,
+       "hmmStart": 261,
+       "hmmEnd": 430,
+       "hmmLength": 435,
+       "hmmBounds": "INCOMPLETE",
+       "evalue": 4.4e-22,
+       "score": 71.6,
+       "envelopeStart": 236,
+       "envelopeEnd": 428,
+       "location-fragments": [
+        {
+         "start": 264,
+         "end": 424,
+         "dc-status": "CONTINUOUS"
+        }
+       ],
+       "sites": [
+        {
+         "description": "BINDING: heme",
+         "numLocations": 1,
+         "siteLocations": [
+          {
+           "start": 403,
+           "end": 403,
+           "residue": "C"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "PF00067",
+      "name": "p450",
+      "description": "Cytochrome P450",
+      "type": "Domain",
+      "signatureLibraryRelease": {
+       "library": "Pfam",
+       "version": "38.2"
+      },
+      "entry": {
+       "accession": "IPR001128",
+       "name": "Cyt_P450",
+       "description": "Cytochrome P450",
+       "type": "Family"
+      }
+     },
+     "model-ac": "PF00067",
+     "evalue": 1.6e-41,
+     "score": 154.2,
+     "source": "Pfam",
+     "locations": [
+      {
+       "start": 23,
+       "end": 447,
+       "representative": false,
+       "hmmStart": 25,
+       "hmmEnd": 454,
+       "hmmLength": 462,
+       "hmmBounds": "INCOMPLETE",
+       "evalue": 2e-41,
+       "score": 153.9,
+       "envelopeStart": 10,
+       "envelopeEnd": 454,
+       "location-fragments": [
+        {
+         "start": 23,
+         "end": 447,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "xref": [
+    {
+     "name": "AFUA_6G09670",
+     "id": "AFUA_6G09670"
+    }
+   ]
+  },
+  {
+   "sequence": "MVKQLLSPQRKKKKKKKNQMARSESDKDIDANYGLLNNEEAQNWSHDEKPRTRSHGQWLKALLYIATVIVSCLVGLFIGRQVQDLDRACARHVSHYSPVTSDVDITFQPQRFNGSLLKENIYRQDASPEVDAAWEALGVNYRSLRVPAEVAEKSGLARDQVKINQKYGGGYPANVEGFHHLHCLNLLRQTLYYNYDYYHKLGQGAFKNDDFIVRRHVSHCLDILRQQLMCTIDTGVLGQVWIHPDHPEAYVDFNTEHQCKNFEAIRQYAEKNQLPAQIPKDFLEPPKPGDRVYDEIP",
+   "md5": "77AE3A260B5AEB68784E8218CF7C45DE",
+   "matches": [
+    {
+     "signature": {
+      "accession": "PF11807",
+      "name": "UstYa",
+      "description": "Mycotoxin biosynthesis protein UstYa",
+      "type": "Family",
+      "signatureLibraryRelease": {
+       "library": "Pfam",
+       "version": "38.2"
+      },
+      "entry": {
+       "accession": "IPR021765",
+       "name": "UstYa-like",
+       "description": "Mycotoxin biosynthesis protein UstYa-like",
+       "type": "Family"
+      }
+     },
+     "model-ac": "PF11807",
+     "evalue": 6.2e-64,
+     "score": 227.3,
+     "source": "Pfam",
+     "locations": [
+      {
+       "start": 50,
+       "end": 272,
+       "representative": false,
+       "hmmStart": 2,
+       "hmmEnd": 220,
+       "hmmLength": 220,
+       "hmmBounds": "C_TERMINAL_COMPLETE",
+       "evalue": 7.1e-64,
+       "score": 227.1,
+       "envelopeStart": 49,
+       "envelopeEnd": 272,
+       "location-fragments": [
+        {
+         "start": 50,
+         "end": 272,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "xref": [
+    {
+     "name": "AFUA_6G00680",
+     "id": "AFUA_6G00680"
+    }
+   ]
+  },
+  {
+   "sequence": "MVKLDTFEIDHWILTRSPGARHNLAHSYSLPVTIQELGSLGTGPEEHVDNPLATTLSLPMNYGPSFTGLETLRMNIAALYGSESEAVISPSNIITTPGASLANFIVFFALVGPGDHVIVQNPTYPQLYSLPSGLGAEVSLWQASESNHWQLDLDELERLIQPNTKMIVLNNPQNPTGAIITKSALGKIVDLARRHSITIFSDEIYRALFHSIPPTDPEYPPSLLAFGYEKTVVTCSLSKTFSLAGIRVGWIASHSSSIIDLCLNARSYTVITVSQIDEQVAAMALEPVRLRELTKRNLGLATHNIEIVQSFIDRHAAVCEWVRPAAGPVGFVKFSRNGVTVDDLELCILLLEKKGVLLVPGQKCFGEEFKGYVRLGFGQSTQALEAALEALTTFISEDYEMVPLAERK",
+   "md5": "8C2F109EBDB226F4F84123F254D0B6D2",
+   "matches": [
+    {
+     "signature": {
+      "accession": "cd00609",
+      "name": "AAT_like",
+      "description": null,
+      "type": "Domain",
+      "signatureLibraryRelease": {
+       "library": "CDD",
+       "version": "3.21"
+      },
+      "entry": null
+     },
+     "model-ac": "cd00609",
+     "source": "CDD",
+     "locations": [
+      {
+       "start": 57,
+       "end": 391,
+       "representative": false,
+       "evalue": 2.8656e-77,
+       "score": 241.477,
+       "location-fragments": [
+        {
+         "start": 57,
+         "end": 391,
+         "dc-status": "CONTINUOUS"
+        }
+       ],
+       "sites": [
+        {
+         "description": "catalytic residue",
+         "numLocations": 1,
+         "siteLocations": [
+          {
+           "residue": "K",
+           "start": 239,
+           "end": 239
+          }
+         ]
+        },
+        {
+         "description": "pyridoxal 5'-phosphate binding site",
+         "numLocations": 10,
+         "siteLocations": [
+          {
+           "residue": "G",
+           "start": 98,
+           "end": 98
+          },
+          {
+           "residue": "A",
+           "start": 99,
+           "end": 99
+          },
+          {
+           "residue": "S",
+           "start": 100,
+           "end": 100
+          },
+          {
+           "residue": "Y",
+           "start": 124,
+           "end": 124
+          },
+          {
+           "residue": "N",
+           "start": 174,
+           "end": 174
+          },
+          {
+           "residue": "Y",
+           "start": 205,
+           "end": 205
+          },
+          {
+           "residue": "S",
+           "start": 236,
+           "end": 236
+          },
+          {
+           "residue": "S",
+           "start": 238,
+           "end": 238
+          },
+          {
+           "residue": "K",
+           "start": 239,
+           "end": 239
+          },
+          {
+           "residue": "R",
+           "start": 247,
+           "end": 247
+          }
+         ]
+        },
+        {
+         "description": "homodimer interface",
+         "numLocations": 8,
+         "siteLocations": [
+          {
+           "residue": "L",
+           "start": 101,
+           "end": 101
+          },
+          {
+           "residue": "L",
+           "start": 134,
+           "end": 134
+          },
+          {
+           "residue": "T",
+           "start": 198,
+           "end": 198
+          },
+          {
+           "residue": "G",
+           "start": 245,
+           "end": 245
+          },
+          {
+           "residue": "I",
+           "start": 246,
+           "end": 246
+          },
+          {
+           "residue": "R",
+           "start": 247,
+           "end": 247
+          },
+          {
+           "residue": "D",
+           "start": 277,
+           "end": 277
+          },
+          {
+           "residue": "V",
+           "start": 280,
+           "end": 280
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "PIRSR000517-1",
+      "name": "PIRSR000517-1",
+      "description": null,
+      "type": "Region",
+      "signatureLibraryRelease": {
+       "library": "PIRSR",
+       "version": "2025_05"
+      },
+      "entry": null
+     },
+     "model-ac": "PIRSR000517-1",
+     "evalue": 2.9e-39,
+     "score": 128.5,
+     "source": "PIRSR",
+     "locations": [
+      {
+       "start": 61,
+       "end": 376,
+       "representative": false,
+       "hmmStart": 88,
+       "hmmEnd": 402,
+       "hmmLength": 404,
+       "hmmBounds": "INCOMPLETE",
+       "evalue": 2.9e-39,
+       "score": 128.5,
+       "envelopeStart": 45,
+       "envelopeEnd": 378,
+       "location-fragments": [
+        {
+         "start": 61,
+         "end": 376,
+         "dc-status": "CONTINUOUS"
+        }
+       ],
+       "sites": [
+        {
+         "description": "MOD_RES: N6-(pyridoxal phosphate)lysine",
+         "numLocations": 1,
+         "siteLocations": [
+          {
+           "start": 239,
+           "end": 239,
+           "residue": "K"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "PF00155",
+      "name": "Aminotran_1_2",
+      "description": "Aminotransferase class I and II",
+      "type": "Domain",
+      "signatureLibraryRelease": {
+       "library": "Pfam",
+       "version": "38.2"
+      },
+      "entry": {
+       "accession": "IPR004839",
+       "name": "Aminotransferase_I/II_large",
+       "description": "Aminotransferase, class I/classII, large domain",
+       "type": "Domain"
+      }
+     },
+     "model-ac": "PF00155",
+     "evalue": 1.2e-44,
+     "score": 164.6,
+     "source": "Pfam",
+     "locations": [
+      {
+       "start": 64,
+       "end": 391,
+       "representative": false,
+       "hmmStart": 39,
+       "hmmEnd": 361,
+       "hmmLength": 361,
+       "hmmBounds": "C_TERMINAL_COMPLETE",
+       "evalue": 1.5e-44,
+       "score": 164.3,
+       "envelopeStart": 57,
+       "envelopeEnd": 391,
+       "location-fragments": [
+        {
+         "start": 64,
+         "end": 391,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "xref": [
+    {
+     "name": "AFUA_6G00290",
+     "id": "AFUA_6G00290"
+    }
+   ]
+  },
+  {
+   "sequence": "MRVLIIGGSIAGLTLAHCLEKAKIDYVLLEKKEEIAPQEGASIGILPNGGRIMEQLGLYHQIEQLIEPLARAHVTYPDGFHFTSQYPALLQQRFGYPLAFLDRQKLLQILAAGPVQSGRVKLGHQVVNIESTPDGVTVRTSHGHVYQGDLVVGADGVHSRVRAEMWRLATASQGEIFRSEYNKLTIDYACIFGISSPVDQLEPGEQITCYNDGWSILSVIGQNGRVFWFLFIKLDKESVYDGSRKNGPRFSPADARAHCERLAHEPVWNGVKFGHVWAQCEVFQMTPLEEGLFSKWYWRNIVCIGDSMHKFAPHIGQGANCAIEDAAQLSNRLQAWLYGCGPNDPPTASDLSEILAGFVEDRLRRLGPVAVAARSAMRLHARQGVKNWILGRYLLPYAGDKPADWASQGIAGGGVTLDFVEPPERSGPGWVQFSQPRKRPTFPLTVAGLCLVAIVIRMLHSTLTV",
+   "md5": "B7B1ED3BBB9592F5F1A4C2C14BFB9BE0",
+   "matches": [
+    {
+     "signature": {
+      "accession": "PIRSR601613-1",
+      "name": "PIRSR601613-1",
+      "description": null,
+      "type": "Region",
+      "signatureLibraryRelease": {
+       "library": "PIRSR",
+       "version": "2025_05"
+      },
+      "entry": null
+     },
+     "model-ac": "PIRSR601613-1",
+     "evalue": 0.0039,
+     "score": 9.5,
+     "source": "PIRSR",
+     "locations": [
+      {
+       "start": 117,
+       "end": 154,
+       "representative": false,
+       "hmmStart": 224,
+       "hmmEnd": 262,
+       "hmmLength": 450,
+       "hmmBounds": "INCOMPLETE",
+       "evalue": 0.0039,
+       "score": 9.5,
+       "envelopeStart": 104,
+       "envelopeEnd": 162,
+       "location-fragments": [
+        {
+         "start": 117,
+         "end": 154,
+         "dc-status": "CONTINUOUS"
+        }
+       ],
+       "sites": [
+        {
+         "description": "BINDING: FAD",
+         "numLocations": 1,
+         "siteLocations": [
+          {
+           "start": 126,
+           "end": 126,
+           "residue": "V"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "PF01494",
+      "name": "FAD_binding_3",
+      "description": "FAD binding domain",
+      "type": "Domain",
+      "signatureLibraryRelease": {
+       "library": "Pfam",
+       "version": "38.2"
+      },
+      "entry": {
+       "accession": "IPR002938",
+       "name": "FAD-bd",
+       "description": "FAD-binding domain",
+       "type": "Domain"
+      }
+     },
+     "model-ac": "PF01494",
+     "evalue": 7e-19,
+     "score": 79.9,
+     "source": "Pfam",
+     "locations": [
+      {
+       "start": 2,
+       "end": 342,
+       "representative": false,
+       "hmmStart": 3,
+       "hmmEnd": 327,
+       "hmmLength": 349,
+       "hmmBounds": "INCOMPLETE",
+       "evalue": 4.8e-18,
+       "score": 77.1,
+       "envelopeStart": 1,
+       "envelopeEnd": 345,
+       "location-fragments": [
+        {
+         "start": 2,
+         "end": 342,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "xref": [
+    {
+     "name": "AFUA_6G13970",
+     "id": "AFUA_6G13970"
+    }
+   ]
+  },
+  {
+   "sequence": "MKLPAAAGDAIVIGPNAVRLIKSWGEQLCEEIEPHLSNATHAEMLDHHDRFIVRHELAGRGKGWFTNRGRLISILYEHARKLGIDIRLGSRVTKYWEEDGRAGVIVNDRERLAADCVICADGVHSAARAWLTGQVDTQQHSGWANFRAHMTTEQLAKDPEASWVLQGTREKDRVYVWFGDGINLAIMTMKRGQELAWALMHTDKFNAHESWAGGRASIDDALATLSPWPGRLRPSSVIRHTLPEKLVDHALIYRPPLDTWVSAGGRVMLIGDAAHPYFPVVGQGGSQAIEDGVVVATALELAGKENVPLALRVAEKIRYPRATVIQLGSSTLQEHLFWPDWEAVAKDPSVFAFPNPEWILGHDCREYTHQVFDTVVRAVRGEGEYIPRNIPADGAYRVEDTYSPE",
+   "md5": "C157198EF40975199433A31A620FF7FD",
+   "matches": [
+    {
+     "signature": {
+      "accession": "PF01494",
+      "name": "FAD_binding_3",
+      "description": "FAD binding domain",
+      "type": "Domain",
+      "signatureLibraryRelease": {
+       "library": "Pfam",
+       "version": "38.2"
+      },
+      "entry": {
+       "accession": "IPR002938",
+       "name": "FAD-bd",
+       "description": "FAD-binding domain",
+       "type": "Domain"
+      }
+     },
+     "model-ac": "PF01494",
+     "evalue": 3.6e-12,
+     "score": 57.8,
+     "source": "Pfam",
+     "locations": [
+      {
+       "start": 69,
+       "end": 174,
+       "representative": false,
+       "hmmStart": 100,
+       "hmmEnd": 213,
+       "hmmLength": 349,
+       "hmmBounds": "INCOMPLETE",
+       "evalue": 0.0018,
+       "score": 29.2,
+       "envelopeStart": 26,
+       "envelopeEnd": 211,
+       "location-fragments": [
+        {
+         "start": 69,
+         "end": 174,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      },
+      {
+       "start": 265,
+       "end": 307,
+       "representative": false,
+       "hmmStart": 284,
+       "hmmEnd": 327,
+       "hmmLength": 349,
+       "hmmBounds": "INCOMPLETE",
+       "evalue": 0.011,
+       "score": 26.6,
+       "envelopeStart": 259,
+       "envelopeEnd": 326,
+       "location-fragments": [
+        {
+         "start": 265,
+         "end": 307,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "xref": [
+    {
+     "name": "AFUA_6G12060",
+     "id": "AFUA_6G12060"
+    }
+   ]
+  },
+  {
+   "sequence": "MASRGRLQGKNAIITGAAGGIGLETSILFAREGANVLMADISAPALEKALAKVKEVVPNAPRVETIKCDVSKESEVQAMVESQDSWGGTDVMFNNAGIMHADDADAVDTPEKIWDLTQNINVKGVWFGCKHAVLSLRRHKKTRGSIINTASVVALVGSATPQLAYTASKGAVLALTRELAIVHAREGFRFNALCPAPLNTPLLQDWLGDDQPKRHRREVHFPTGRFGEAIEQAHAVVFLASDESSFVNGSDFVVDGGMTKAYVTPEGPATAAPKNLGH",
+   "md5": "C76C367B250BC2B1F5181DDE2F9C9E73",
+   "matches": [
+    {
+     "signature": {
+      "accession": "cd05233",
+      "name": "SDR_c",
+      "description": "classical (c) SDRs",
+      "type": "Domain",
+      "signatureLibraryRelease": {
+       "library": "CDD",
+       "version": "3.21"
+      },
+      "entry": null
+     },
+     "model-ac": "cd05233",
+     "source": "CDD",
+     "locations": [
+      {
+       "start": 12,
+       "end": 255,
+       "representative": false,
+       "evalue": 5.75486e-67,
+       "score": 206.366,
+       "location-fragments": [
+        {
+         "start": 12,
+         "end": 255,
+         "dc-status": "CONTINUOUS"
+        }
+       ],
+       "sites": [
+        {
+         "description": "active site",
+         "numLocations": 4,
+         "siteLocations": [
+          {
+           "residue": "N",
+           "start": 121,
+           "end": 121
+          },
+          {
+           "residue": "S",
+           "start": 151,
+           "end": 151
+          },
+          {
+           "residue": "Y",
+           "start": 165,
+           "end": 165
+          },
+          {
+           "residue": "K",
+           "start": 169,
+           "end": 169
+          }
+         ]
+        },
+        {
+         "description": "NAD(P) binding site",
+         "numLocations": 26,
+         "siteLocations": [
+          {
+           "residue": "G",
+           "start": 16,
+           "end": 16
+          },
+          {
+           "residue": "A",
+           "start": 18,
+           "end": 18
+          },
+          {
+           "residue": "G",
+           "start": 19,
+           "end": 19
+          },
+          {
+           "residue": "G",
+           "start": 20,
+           "end": 20
+          },
+          {
+           "residue": "I",
+           "start": 21,
+           "end": 21
+          },
+          {
+           "residue": "D",
+           "start": 40,
+           "end": 40
+          },
+          {
+           "residue": "I",
+           "start": 41,
+           "end": 41
+          },
+          {
+           "residue": "S",
+           "start": 42,
+           "end": 42
+          },
+          {
+           "residue": "C",
+           "start": 68,
+           "end": 68
+          },
+          {
+           "residue": "D",
+           "start": 69,
+           "end": 69
+          },
+          {
+           "residue": "V",
+           "start": 70,
+           "end": 70
+          },
+          {
+           "residue": "N",
+           "start": 95,
+           "end": 95
+          },
+          {
+           "residue": "A",
+           "start": 96,
+           "end": 96
+          },
+          {
+           "residue": "G",
+           "start": 97,
+           "end": 97
+          },
+          {
+           "residue": "I",
+           "start": 120,
+           "end": 120
+          },
+          {
+           "residue": "T",
+           "start": 149,
+           "end": 149
+          },
+          {
+           "residue": "A",
+           "start": 150,
+           "end": 150
+          },
+          {
+           "residue": "S",
+           "start": 151,
+           "end": 151
+          },
+          {
+           "residue": "Y",
+           "start": 165,
+           "end": 165
+          },
+          {
+           "residue": "K",
+           "start": 169,
+           "end": 169
+          },
+          {
+           "residue": "P",
+           "start": 195,
+           "end": 195
+          },
+          {
+           "residue": "A",
+           "start": 196,
+           "end": 196
+          },
+          {
+           "residue": "P",
+           "start": 197,
+           "end": 197
+          },
+          {
+           "residue": "L",
+           "start": 198,
+           "end": 198
+          },
+          {
+           "residue": "T",
+           "start": 200,
+           "end": 200
+          },
+          {
+           "residue": "P",
+           "start": 201,
+           "end": 201
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "PIRSR000094-3",
+      "name": "PIRSR000094-3",
+      "description": null,
+      "type": "Region",
+      "signatureLibraryRelease": {
+       "library": "PIRSR",
+       "version": "2025_05"
+      },
+      "entry": null
+     },
+     "model-ac": "PIRSR000094-3",
+     "evalue": 1.3e-10,
+     "score": 34.3,
+     "source": "PIRSR",
+     "locations": [
+      {
+       "start": 5,
+       "end": 258,
+       "representative": false,
+       "hmmStart": 2,
+       "hmmEnd": 250,
+       "hmmLength": 260,
+       "hmmBounds": "INCOMPLETE",
+       "evalue": 1.3e-10,
+       "score": 34.3,
+       "envelopeStart": 4,
+       "envelopeEnd": 265,
+       "location-fragments": [
+        {
+         "start": 5,
+         "end": 258,
+         "dc-status": "CONTINUOUS"
+        }
+       ],
+       "sites": [
+        {
+         "description": "NP_BIND: NAD",
+         "numLocations": 1,
+         "siteLocations": [
+          {
+           "start": 69,
+           "end": 70,
+           "residue": "DV"
+          }
+         ]
+        },
+        {
+         "description": "BINDING: NAD",
+         "numLocations": 1,
+         "siteLocations": [
+          {
+           "start": 169,
+           "end": 169,
+           "residue": "K"
+          }
+         ]
+        },
+        {
+         "description": "BINDING: NAD; via carbonyl oxygen",
+         "numLocations": 1,
+         "siteLocations": [
+          {
+           "start": 16,
+           "end": 16,
+           "residue": "G"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "PIRSR000095-1",
+      "name": "PIRSR000095-1",
+      "description": null,
+      "type": "Region",
+      "signatureLibraryRelease": {
+       "library": "PIRSR",
+       "version": "2025_05"
+      },
+      "entry": null
+     },
+     "model-ac": "PIRSR000095-1",
+     "evalue": 1.2e-14,
+     "score": 47.6,
+     "source": "PIRSR",
+     "locations": [
+      {
+       "start": 13,
+       "end": 211,
+       "representative": false,
+       "hmmStart": 1,
+       "hmmEnd": 188,
+       "hmmLength": 268,
+       "hmmBounds": "N_TERMINAL_COMPLETE",
+       "evalue": 1.2e-14,
+       "score": 47.6,
+       "envelopeStart": 13,
+       "envelopeEnd": 236,
+       "location-fragments": [
+        {
+         "start": 13,
+         "end": 211,
+         "dc-status": "CONTINUOUS"
+        }
+       ],
+       "sites": [
+        {
+         "description": "ACT_SITE: Proton acceptor",
+         "numLocations": 1,
+         "siteLocations": [
+          {
+           "start": 165,
+           "end": 165,
+           "residue": "Y"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "PIRSR000102-3",
+      "name": "PIRSR000102-3",
+      "description": null,
+      "type": "Region",
+      "signatureLibraryRelease": {
+       "library": "PIRSR",
+       "version": "2025_05"
+      },
+      "entry": null
+     },
+     "model-ac": "PIRSR000102-3",
+     "evalue": 0.00079,
+     "score": 12.1,
+     "source": "PIRSR",
+     "locations": [
+      {
+       "start": 14,
+       "end": 57,
+       "representative": false,
+       "hmmStart": 4,
+       "hmmEnd": 49,
+       "hmmLength": 320,
+       "hmmBounds": "INCOMPLETE",
+       "evalue": 0.00079,
+       "score": 12.1,
+       "envelopeStart": 12,
+       "envelopeEnd": 100,
+       "location-fragments": [
+        {
+         "start": 14,
+         "end": 57,
+         "dc-status": "CONTINUOUS"
+        }
+       ],
+       "sites": [
+        {
+         "description": "BINDING: NAD(+)",
+         "numLocations": 2,
+         "siteLocations": [
+          {
+           "start": 16,
+           "end": 22,
+           "residue": "GAAGGIG"
+          },
+          {
+           "start": 40,
+           "end": 40,
+           "residue": "D"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "PIRSR611284-1",
+      "name": "PIRSR611284-1",
+      "description": null,
+      "type": "Region",
+      "signatureLibraryRelease": {
+       "library": "PIRSR",
+       "version": "2025_05"
+      },
+      "entry": null
+     },
+     "model-ac": "PIRSR611284-1",
+     "evalue": 7e-47,
+     "score": 153.4,
+     "source": "PIRSR",
+     "locations": [
+      {
+       "start": 6,
+       "end": 259,
+       "representative": false,
+       "hmmStart": 3,
+       "hmmEnd": 246,
+       "hmmLength": 247,
+       "hmmBounds": "INCOMPLETE",
+       "evalue": 7e-47,
+       "score": 153.4,
+       "envelopeStart": 4,
+       "envelopeEnd": 260,
+       "location-fragments": [
+        {
+         "start": 6,
+         "end": 259,
+         "dc-status": "CONTINUOUS"
+        }
+       ],
+       "sites": [
+        {
+         "description": "ACT_SITE: Proton acceptor",
+         "numLocations": 1,
+         "siteLocations": [
+          {
+           "start": 165,
+           "end": 165,
+           "residue": "Y"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "PIRSR611284-2",
+      "name": "PIRSR611284-2",
+      "description": null,
+      "type": "Region",
+      "signatureLibraryRelease": {
+       "library": "PIRSR",
+       "version": "2025_05"
+      },
+      "entry": null
+     },
+     "model-ac": "PIRSR611284-2",
+     "evalue": 7e-47,
+     "score": 153.4,
+     "source": "PIRSR",
+     "locations": [
+      {
+       "start": 6,
+       "end": 259,
+       "representative": false,
+       "hmmStart": 3,
+       "hmmEnd": 246,
+       "hmmLength": 247,
+       "hmmBounds": "INCOMPLETE",
+       "evalue": 7e-47,
+       "score": 153.4,
+       "envelopeStart": 4,
+       "envelopeEnd": 260,
+       "location-fragments": [
+        {
+         "start": 6,
+         "end": 259,
+         "dc-status": "CONTINUOUS"
+        }
+       ],
+       "sites": [
+        {
+         "description": "BINDING: NADP; via carbonyl oxygen",
+         "numLocations": 1,
+         "siteLocations": [
+          {
+           "start": 95,
+           "end": 95,
+           "residue": "N"
+          }
+         ]
+        },
+        {
+         "description": "NP_BIND: NADP",
+         "numLocations": 1,
+         "siteLocations": [
+          {
+           "start": 165,
+           "end": 169,
+           "residue": "YTASK"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "PIRSR614007-1",
+      "name": "PIRSR614007-1",
+      "description": null,
+      "type": "Region",
+      "signatureLibraryRelease": {
+       "library": "PIRSR",
+       "version": "2025_05"
+      },
+      "entry": null
+     },
+     "model-ac": "PIRSR614007-1",
+     "evalue": 1.1e-37,
+     "score": 123.1,
+     "source": "PIRSR",
+     "locations": [
+      {
+       "start": 10,
+       "end": 259,
+       "representative": false,
+       "hmmStart": 3,
+       "hmmEnd": 254,
+       "hmmLength": 256,
+       "hmmBounds": "INCOMPLETE",
+       "evalue": 1.1e-37,
+       "score": 123.1,
+       "envelopeStart": 8,
+       "envelopeEnd": 261,
+       "location-fragments": [
+        {
+         "start": 10,
+         "end": 259,
+         "dc-status": "CONTINUOUS"
+        }
+       ],
+       "sites": [
+        {
+         "description": "ACT_SITE: Proton acceptor",
+         "numLocations": 1,
+         "siteLocations": [
+          {
+           "start": 165,
+           "end": 165,
+           "residue": "Y"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "PIRSR614007-2",
+      "name": "PIRSR614007-2",
+      "description": null,
+      "type": "Region",
+      "signatureLibraryRelease": {
+       "library": "PIRSR",
+       "version": "2025_05"
+      },
+      "entry": null
+     },
+     "model-ac": "PIRSR614007-2",
+     "evalue": 1.1e-37,
+     "score": 123.1,
+     "source": "PIRSR",
+     "locations": [
+      {
+       "start": 10,
+       "end": 259,
+       "representative": false,
+       "hmmStart": 3,
+       "hmmEnd": 254,
+       "hmmLength": 256,
+       "hmmBounds": "INCOMPLETE",
+       "evalue": 1.1e-37,
+       "score": 123.1,
+       "envelopeStart": 8,
+       "envelopeEnd": 261,
+       "location-fragments": [
+        {
+         "start": 10,
+         "end": 259,
+         "dc-status": "CONTINUOUS"
+        }
+       ],
+       "sites": [
+        {
+         "description": "BINDING: NAD",
+         "numLocations": 3,
+         "siteLocations": [
+          {
+           "start": 40,
+           "end": 40,
+           "residue": "D"
+          },
+          {
+           "start": 165,
+           "end": 165,
+           "residue": "Y"
+          },
+          {
+           "start": 169,
+           "end": 169,
+           "residue": "K"
+          }
+         ]
+        },
+        {
+         "description": "NP_BIND: NAD",
+         "numLocations": 2,
+         "siteLocations": [
+          {
+           "start": 69,
+           "end": 70,
+           "residue": "DV"
+          },
+          {
+           "start": 195,
+           "end": 200,
+           "residue": "PAPLNT"
+          }
+         ]
+        },
+        {
+         "description": "BINDING: NAD; via carbonyl oxygen",
+         "numLocations": 1,
+         "siteLocations": [
+          {
+           "start": 95,
+           "end": 95,
+           "residue": "N"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "PIRSR614058-1",
+      "name": "PIRSR614058-1",
+      "description": null,
+      "type": "Region",
+      "signatureLibraryRelease": {
+       "library": "PIRSR",
+       "version": "2025_05"
+      },
+      "entry": null
+     },
+     "model-ac": "PIRSR614058-1",
+     "evalue": 2.2e-10,
+     "score": 33.5,
+     "source": "PIRSR",
+     "locations": [
+      {
+       "start": 150,
+       "end": 259,
+       "representative": false,
+       "hmmStart": 174,
+       "hmmEnd": 284,
+       "hmmLength": 288,
+       "hmmBounds": "INCOMPLETE",
+       "evalue": 2.2e-10,
+       "score": 33.5,
+       "envelopeStart": 130,
+       "envelopeEnd": 262,
+       "location-fragments": [
+        {
+         "start": 150,
+         "end": 259,
+         "dc-status": "CONTINUOUS"
+        }
+       ],
+       "sites": [
+        {
+         "description": "ACT_SITE: Proton acceptor",
+         "numLocations": 1,
+         "siteLocations": [
+          {
+           "start": 165,
+           "end": 165,
+           "residue": "Y"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "PIRSR614058-2",
+      "name": "PIRSR614058-2",
+      "description": null,
+      "type": "Region",
+      "signatureLibraryRelease": {
+       "library": "PIRSR",
+       "version": "2025_05"
+      },
+      "entry": null
+     },
+     "model-ac": "PIRSR614058-2",
+     "evalue": 2.2e-10,
+     "score": 33.5,
+     "source": "PIRSR",
+     "locations": [
+      {
+       "start": 150,
+       "end": 259,
+       "representative": false,
+       "hmmStart": 174,
+       "hmmEnd": 284,
+       "hmmLength": 288,
+       "hmmBounds": "INCOMPLETE",
+       "evalue": 2.2e-10,
+       "score": 33.5,
+       "envelopeStart": 130,
+       "envelopeEnd": 262,
+       "location-fragments": [
+        {
+         "start": 150,
+         "end": 259,
+         "dc-status": "CONTINUOUS"
+        }
+       ],
+       "sites": [
+        {
+         "description": "BINDING: Substrate",
+         "numLocations": 1,
+         "siteLocations": [
+          {
+           "start": 151,
+           "end": 151,
+           "residue": "S"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "PIRSR617711-1",
+      "name": "PIRSR617711-1",
+      "description": null,
+      "type": "Region",
+      "signatureLibraryRelease": {
+       "library": "PIRSR",
+       "version": "2025_05"
+      },
+      "entry": null
+     },
+     "model-ac": "PIRSR617711-1",
+     "evalue": 8.5e-19,
+     "score": 61.1,
+     "source": "PIRSR",
+     "locations": [
+      {
+       "start": 6,
+       "end": 259,
+       "representative": false,
+       "hmmStart": 2,
+       "hmmEnd": 256,
+       "hmmLength": 277,
+       "hmmBounds": "INCOMPLETE",
+       "evalue": 8.5e-19,
+       "score": 61.1,
+       "envelopeStart": 5,
+       "envelopeEnd": 269,
+       "location-fragments": [
+        {
+         "start": 6,
+         "end": 259,
+         "dc-status": "CONTINUOUS"
+        }
+       ],
+       "sites": [
+        {
+         "description": "ACT_SITE: Proton acceptor",
+         "numLocations": 1,
+         "siteLocations": [
+          {
+           "start": 165,
+           "end": 165,
+           "residue": "Y"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "PIRSR617711-2",
+      "name": "PIRSR617711-2",
+      "description": null,
+      "type": "Region",
+      "signatureLibraryRelease": {
+       "library": "PIRSR",
+       "version": "2025_05"
+      },
+      "entry": null
+     },
+     "model-ac": "PIRSR617711-2",
+     "evalue": 8.5e-19,
+     "score": 61.1,
+     "source": "PIRSR",
+     "locations": [
+      {
+       "start": 6,
+       "end": 259,
+       "representative": false,
+       "hmmStart": 2,
+       "hmmEnd": 256,
+       "hmmLength": 277,
+       "hmmBounds": "INCOMPLETE",
+       "evalue": 8.5e-19,
+       "score": 61.1,
+       "envelopeStart": 5,
+       "envelopeEnd": 269,
+       "location-fragments": [
+        {
+         "start": 6,
+         "end": 259,
+         "dc-status": "CONTINUOUS"
+        }
+       ],
+       "sites": [
+        {
+         "description": "BINDING: NAD",
+         "numLocations": 2,
+         "siteLocations": [
+          {
+           "start": 69,
+           "end": 69,
+           "residue": "D"
+          },
+          {
+           "start": 169,
+           "end": 169,
+           "residue": "K"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "PF13561",
+      "name": "adh_short_C2",
+      "description": "Enoyl-(Acyl carrier protein) reductase",
+      "type": "Domain",
+      "signatureLibraryRelease": {
+       "library": "Pfam",
+       "version": "38.2"
+      },
+      "entry": {
+       "accession": "IPR002347",
+       "name": "SDR_fam",
+       "description": "Short-chain dehydrogenase/reductase SDR",
+       "type": "Family"
+      }
+     },
+     "model-ac": "PF13561",
+     "evalue": 1.5e-53,
+     "score": 193.3,
+     "source": "Pfam",
+     "locations": [
+      {
+       "start": 16,
+       "end": 259,
+       "representative": false,
+       "hmmStart": 1,
+       "hmmEnd": 236,
+       "hmmLength": 236,
+       "hmmBounds": "COMPLETE",
+       "evalue": 1.7e-53,
+       "score": 193.1,
+       "envelopeStart": 16,
+       "envelopeEnd": 259,
+       "location-fragments": [
+        {
+         "start": 16,
+         "end": 259,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "xref": [
+    {
+     "name": "AFUA_6G03520",
+     "id": "AFUA_6G03520"
+    }
+   ]
+  },
+  {
+   "sequence": "MTPPQMVSQLDDARLDERQRAILDRQLHGLGGETKQRKNVFAYATVSDRIVLSVSSICAVLAGALNPLVPVIYGLLVSVYDGFAAGTVSASELRSKTATFSLYYVYLSIGLFAFTYVATVGFYYTGERMARALRTTYLAAILRQNMAFFDLLGPGEITSRIMSDMGTVQEAVTSKLAVMLTAIATFCAAFVVAFIMYWKTALIISPFFVIMIVTETLGGAYMVRHHKRAMELYSQAAGIAEEAIAAIKHVTAFGIQTLLSQRYLSVLEQAAKADRKAENMVAGMIAWMNAMPNLIYALAFWAGSIYLTRGQMSVAEVSATTLAVTIGSFAIIRIAPSAQALLSGIAITGEILKSIARRSPQDPLVKEGDEPSTVVGDIVLDRVGLIYPSRDDVDILQDVSLRCAAMKKTAIVGSSGSGKSSILGLVERFYEPTSGTVLLDGRDIQSLNLRWLRRQIALVDQMPVLFNATILENILYGCSDMVSQWSESEQLDRVVQASKKANAHDFISALPDGYHTHVGEKGLQLSGGQRQRVAIARALIRDPKILLLDEATSALDSKSEAMVQEALDAAAEHRTTIIVAHRLSTIQNADHIIVLDHGKVVEEGTHHALVAQNGAYAALVQKQQIGDTHDHKAPDGARLSIEDDDDEDSRYGGNTEYVDEKDIRTEEVALSSAAHDEGTQRDSLKLSALQTIAFIARLSKRDWKVLLFGLANAILAGLTIPVQSVFFAKILTVIGFPPPQYPQLRSEVDFWSGLYVMLTGTTFLFWMGVEIALSYATQKLARRVREVCFRSILVQDMAFFDVPGNSPSALSSVLSKSTNDLAGLGGPVMGGILTFLSTILAGIVLALAIGWKLALVCTATIPIVVACGWLRLQVLSTFDSKVRQSGIESAAYAGELVRTVRTVASLGLEEHALARYEGILAKQAAKSLRSILLASALYAASASVVYLCAALAFWYGGTLIASHEYSTFQVYICFVSLISGSQIAGSIFTYAPDASKAMHASREIQDIMNLKPSINKVAPTGPPPAHEGTEKNQPQQNLSACRVEFEHVSFTYPSRPTRRALDNLHITVEPGQTLALVGQSGSGKSTCVSLLERFYDPDQGRILIDGQDIKLRDVDEYRRDISLVSQETIIFSGTIRDNITVGLAGQEVSDDEILEACKQANILEFVQSLPDGLSTLVGTGGSMLSGGQKQRIAIARAFLRKPKILLLDEATSALDSQSEAIVQEAMDAIRKDRTTIMVAHRLSTVQNADVICVLQDGKLLEIGTHEQLLGKRGKYWEMVSMQSLH",
+   "md5": "DFF64215AC82765E5E160500D70B2ECF",
+   "matches": [
+    {
+     "signature": {
+      "accession": "PF00005",
+      "name": "ABC_tran",
+      "description": "ABC transporter",
+      "type": "Domain",
+      "signatureLibraryRelease": {
+       "library": "Pfam",
+       "version": "38.2"
+      },
+      "entry": {
+       "accession": "IPR003439",
+       "name": "ABC_transporter-like_ATP-bd",
+       "description": "ABC transporter-like, ATP-binding domain",
+       "type": "Domain"
+      }
+     },
+     "model-ac": "PF00005",
+     "evalue": 1.3e-65,
+     "score": 231.5,
+     "source": "Pfam",
+     "locations": [
+      {
+       "start": 1061,
+       "end": 1212,
+       "representative": false,
+       "hmmStart": 1,
+       "hmmEnd": 137,
+       "hmmLength": 137,
+       "hmmBounds": "COMPLETE",
+       "evalue": 7.2e-30,
+       "score": 115.8,
+       "envelopeStart": 1061,
+       "envelopeEnd": 1212,
+       "location-fragments": [
+        {
+         "start": 1061,
+         "end": 1212,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      },
+      {
+       "start": 396,
+       "end": 553,
+       "representative": false,
+       "hmmStart": 1,
+       "hmmEnd": 137,
+       "hmmLength": 137,
+       "hmmBounds": "COMPLETE",
+       "evalue": 3.9e-29,
+       "score": 113.4,
+       "envelopeStart": 396,
+       "envelopeEnd": 553,
+       "location-fragments": [
+        {
+         "start": 396,
+         "end": 553,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "xref": [
+    {
+     "name": "AFUA_6G03470",
+     "id": "AFUA_6G03470"
+    }
+   ]
+  },
+  {
+   "sequence": "MRENSRDEYLHVSYARATEYRMTAKLYDLAEYRLAPQFPFPCALQDCLAAYLFLLNEHDPTEIIFAGDSAGGGMVLSMLVTIRDQGLPLPAGAILISPWVDLTHSFPSVLSDSPGDYIPPSGFRYRPSAAWPPPNADELRSIKDAKQESPESAVEKAVPGEDTPAQETAVQGYTVEKDGSDRTEPTPAALQHSEDDETKLVEIPIDGHTVVVKDQIQMYTPNHLISHPLVSPVLQPSLGGLPPLQILVGGGERLRDEQFYIAHKAANPTAYPPSDKTLDEYDPKREILHKYPGTYVQLQVWDDLCHVAPTLSFTRPAKYMYRSIAQFGAWALACSQTSEIAILDDNDISSISSSSETDPREAETHGENKGSSRPPVASVGKAGDPLPAFRDRMIRQRVDKRGRIYPLNPPSSYSVLQFPRDKIGVANPELVRKWMAGKEEWDKKFAKEKLRVQKQRMKELAHGFQDFDGDTAPPSSVAARRLAPGILPQKGGKHRKSYQMTLWSRMASKHDKKTLAREQAMQKEEGRSRLTSVDGGRAWASMDRPSSRDHVGPSPTEESNQGTQGNGGQADGDPREDQEQSNSAGDTNQSGVSRPASANWGKAAGPMILLPEYESRQFNADNASTTTLLHAAGIIPARSEQPRPVSQAGSGTIRSAMTADREDASLLDDARSLPVTTITALDNASTRAVRNSTGVVGVVNDKNSINGSAETLSAPQPSEDLESFYSVNANSEVDTHCVRPRPGMPDREVFKTADEHL",
+   "md5": "E2BA3EEDE0D4C2215DE5521EE863232F",
+   "matches": [
+    {
+     "signature": {
+      "accession": "PF07859",
+      "name": "Abhydrolase_3",
+      "description": "alpha/beta hydrolase fold",
+      "type": "Domain",
+      "signatureLibraryRelease": {
+       "library": "Pfam",
+       "version": "38.2"
+      },
+      "entry": {
+       "accession": "IPR013094",
+       "name": "AB_hydrolase_3",
+       "description": "Alpha/beta hydrolase fold-3",
+       "type": "Domain"
+      }
+     },
+     "model-ac": "PF07859",
+     "evalue": 3.8e-25,
+     "score": 100.4,
+     "source": "Pfam",
+     "locations": [
+      {
+       "start": 31,
+       "end": 109,
+       "representative": false,
+       "hmmStart": 36,
+       "hmmEnd": 120,
+       "hmmLength": 210,
+       "hmmBounds": "INCOMPLETE",
+       "evalue": 6e-17,
+       "score": 73.6,
+       "envelopeStart": 10,
+       "envelopeEnd": 134,
+       "location-fragments": [
+        {
+         "start": 31,
+         "end": 109,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "xref": [
+    {
+     "name": "AFUA_6G09520",
+     "id": "AFUA_6G09520"
+    }
+   ]
+  },
+  {
+   "sequence": "MATAMQDVSPSFTSSPTSTMTTISTTTAATAAAAPKPDKPRKLRSACDACHRSKTRCSGGNPCTRCHEYMSPCTYSYSSRCGKPKGARSRKTLEREQRVAAAAESARIAGNPSALASLPATSTCTSTATTAAAAAAATTTTTIATTTAPSQGPAVDSAAAAAAATTSTVASPRADDCLGLFDDDEESNPFFSSGSENTGGTSFSPDWIPPLPSISDSDLSFPLLESCLGPDHDCNDSLFWSTTAEPDCQPTSKEPLDPRSKLLRSCKCLQTLSSLTARDIRRFDATFVFVRNYARAFSAFYHCSHCPKDAGSISMAVTALQLATTALEKTATAGTDAAGFKSGCSGMTAADLDEDLLTPGAEFFLPANGRGASNPAFQLGSYQIAPLPGEPDLEEHSEILNILIRSAVRRLLAVCWQIWDLLRGPASRDGRGHVFEPYDPSSSSSSSSSSFSSGPEIHQLCDLSCSAEAAQFRSTLVQIPARLCNLLAL",
+   "md5": "E3BD5224116A5E322952B8F20E0A145F",
+   "matches": [
+    {
+     "signature": {
+      "accession": "cd00067",
+      "name": "GAL4",
+      "description": null,
+      "type": "Domain",
+      "signatureLibraryRelease": {
+       "library": "CDD",
+       "version": "3.21"
+      },
+      "entry": {
+       "accession": "IPR001138",
+       "name": "Zn2Cys6_DnaBD",
+       "description": "Zn(2)Cys(6) fungal-type DNA-binding domain",
+       "type": "Domain"
+      }
+     },
+     "model-ac": "cd00067",
+     "source": "CDD",
+     "locations": [
+      {
+       "start": 42,
+       "end": 76,
+       "representative": false,
+       "evalue": 2.41873e-07,
+       "score": 45.347,
+       "location-fragments": [
+        {
+         "start": 42,
+         "end": 76,
+         "dc-status": "CONTINUOUS"
+        }
+       ],
+       "sites": [
+        {
+         "description": "Zn2+ binding site",
+         "numLocations": 6,
+         "siteLocations": [
+          {
+           "residue": "C",
+           "start": 47,
+           "end": 47
+          },
+          {
+           "residue": "C",
+           "start": 50,
+           "end": 50
+          },
+          {
+           "residue": "C",
+           "start": 57,
+           "end": 57
+          },
+          {
+           "residue": "C",
+           "start": 63,
+           "end": 63
+          },
+          {
+           "residue": "C",
+           "start": 66,
+           "end": 66
+          },
+          {
+           "residue": "C",
+           "start": 73,
+           "end": 73
+          }
+         ]
+        },
+        {
+         "description": "DNA binding site",
+         "numLocations": 9,
+         "siteLocations": [
+          {
+           "residue": "K",
+           "start": 42,
+           "end": 42
+          },
+          {
+           "residue": "A",
+           "start": 46,
+           "end": 46
+          },
+          {
+           "residue": "H",
+           "start": 51,
+           "end": 51
+          },
+          {
+           "residue": "R",
+           "start": 52,
+           "end": 52
+          },
+          {
+           "residue": "S",
+           "start": 53,
+           "end": 53
+          },
+          {
+           "residue": "K",
+           "start": 54,
+           "end": 54
+          },
+          {
+           "residue": "R",
+           "start": 56,
+           "end": 56
+          },
+          {
+           "residue": "G",
+           "start": 59,
+           "end": 59
+          },
+          {
+           "residue": "E",
+           "start": 68,
+           "end": 68
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "PF00172",
+      "name": "Zn_clus",
+      "description": "Fungal Zn(2)-Cys(6) binuclear cluster domain",
+      "type": "Domain",
+      "signatureLibraryRelease": {
+       "library": "Pfam",
+       "version": "38.2"
+      },
+      "entry": {
+       "accession": "IPR001138",
+       "name": "Zn2Cys6_DnaBD",
+       "description": "Zn(2)Cys(6) fungal-type DNA-binding domain",
+       "type": "Domain"
+      }
+     },
+     "model-ac": "PF00172",
+     "evalue": 0.00023,
+     "score": 32.5,
+     "source": "Pfam",
+     "locations": [
+      {
+       "start": 46,
+       "end": 79,
+       "representative": false,
+       "hmmStart": 2,
+       "hmmEnd": 36,
+       "hmmLength": 39,
+       "hmmBounds": "INCOMPLETE",
+       "evalue": 0.00023,
+       "score": 32.5,
+       "envelopeStart": 45,
+       "envelopeEnd": 81,
+       "location-fragments": [
+        {
+         "start": 46,
+         "end": 79,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "xref": [
+    {
+     "name": "AFUA_6G09630",
+     "id": "AFUA_6G09630"
+    }
+   ]
+  },
+  {
+   "sequence": "MSNASDHVDVLIIGAGPAGLTTANSFNGSNCRVRLIDWKPAPLETGRADGLKSISLEVLDSFGIGDRVLNDCQPCEEIVLWNPGKDGVIARTMTIPDKVEELGKAREVTLDQGQIERVMVENLYRHKTVQVNWNTQPVRLHIAPVTKDEPEAHPLTITVQNKETLGQETIRAKYVVGADGAHSWLRKYLNIGFSGDVTDSTWGVMNLVPKTDFPDIRKVFVVHSRAGTVMGVPREDKLVRLYISMDGGNRHTSIDAKSITAENLLQAARAILAPYRLDAARIPWWSAYCVGQRVADEFARHNRIFLAGDAVHTHSPKAGQGMNTSIQDGYNIGWKLRYCLEQKASPALLSTYQTERRPIAQALIDFDRKYLESFTRRDITHQEFLEAYLAGQRFTTGIQIQYPPSLIVTAKHLHAPSHPLATNLAPGKRLPDFQMVNQSDAVPIQAYHRFTSDGRFRLLVFPGDISQALAFGRFSRLGDWLTSHLPPSSGLEIITIHGARRADVELMDLHPAFRPWSDEEGWNYWTVYADDDSYHKGHGHVYERCGISKEDGVLVLLRPDGYISLIASFDETHELIDFFDGLQSGPRTVPQPERRANL",
+   "md5": "E4A3D8B042DB9BCF141B6C4B3FA19541",
+   "matches": [
+    {
+     "signature": {
+      "accession": "cd02979",
+      "name": "PHOX_C",
+      "description": null,
+      "type": "Domain",
+      "signatureLibraryRelease": {
+       "library": "CDD",
+       "version": "3.21"
+      },
+      "entry": null
+     },
+     "model-ac": "cd02979",
+     "source": "CDD",
+     "locations": [
+      {
+       "start": 427,
+       "end": 582,
+       "representative": false,
+       "evalue": 7.84854e-63,
+       "score": 202.903,
+       "location-fragments": [
+        {
+         "start": 427,
+         "end": 582,
+         "dc-status": "CONTINUOUS"
+        }
+       ],
+       "sites": [
+        {
+         "description": "dimer interface",
+         "numLocations": 7,
+         "siteLocations": [
+          {
+           "residue": "D",
+           "start": 440,
+           "end": 440
+          },
+          {
+           "residue": "V",
+           "start": 442,
+           "end": 442
+          },
+          {
+           "residue": "R",
+           "start": 501,
+           "end": 501
+          },
+          {
+           "residue": "A",
+           "start": 502,
+           "end": 502
+          },
+          {
+           "residue": "E",
+           "start": 505,
+           "end": 505
+          },
+          {
+           "residue": "L",
+           "start": 506,
+           "end": 506
+          },
+          {
+           "residue": "Y",
+           "start": 524,
+           "end": 524
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "PF01494",
+      "name": "FAD_binding_3",
+      "description": "FAD binding domain",
+      "type": "Domain",
+      "signatureLibraryRelease": {
+       "library": "Pfam",
+       "version": "38.2"
+      },
+      "entry": {
+       "accession": "IPR002938",
+       "name": "FAD-bd",
+       "description": "FAD-binding domain",
+       "type": "Domain"
+      }
+     },
+     "model-ac": "PF01494",
+     "evalue": 5.2e-65,
+     "score": 231.6,
+     "source": "Pfam",
+     "locations": [
+      {
+       "start": 8,
+       "end": 366,
+       "representative": false,
+       "hmmStart": 2,
+       "hmmEnd": 348,
+       "hmmLength": 349,
+       "hmmBounds": "INCOMPLETE",
+       "evalue": 6.6e-65,
+       "score": 231.2,
+       "envelopeStart": 7,
+       "envelopeEnd": 367,
+       "location-fragments": [
+        {
+         "start": 8,
+         "end": 366,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "xref": [
+    {
+     "name": "AFUA_6G03490",
+     "id": "AFUA_6G03490"
+    }
+   ]
+  },
+  {
+   "sequence": "MDQVYLPQSVRTAVAVSFGVGLLYWVYRLLLQKTKSLKALDLPVLQSVGDQDIVKTLEEGHAKYPDTPFALGVPGQQLVVLPVSEIDTVKALPENQLSIKKHHYNQFLGEYSYMGTKADEFDDAMRYLLVRNTPAVLASFTAEIDYAMSTVLQVPPNSWTRVKPRSIMPKVATILSGRAFVGLPLSREPDWIESNVNYTQDVSRAWMVLRFYPHWIRPLVAPFLREVKTLEQNKALIGRKIAKLLADQEAQKLSPAQEKIPGGDMIDWFKSRYQAQGKTATAQQLTRDQLLATFASIYNLSNALTYVMFDLAANPAAVDELREELDQVLGPNVGAESIDKTALPRLIKLDSFVRESQRLSPTSLVNIPRIVTDPNGLRLKTGHVIPPGYLVMVRAQPINQSPTLYPNPERFDAFRFARLRQQGGANENRWQHTSTGADNINFGHGIWACPGRFFASAEIKVVVAYVIRHYDLRLIEGRPHPKPKYGGLAIFPDAGAEVELKPRV",
+   "md5": "F857109816E30C92F0055F5A9075D8B2",
+   "matches": [
+    {
+     "signature": {
+      "accession": "cd11041",
+      "name": "CYP503A1-like",
+      "description": "cytochrome P450 family 503, subfamily A, polypeptide 1 and similar cytochrome P450s",
+      "type": "Domain",
+      "signatureLibraryRelease": {
+       "library": "CDD",
+       "version": "3.21"
+      },
+      "entry": null
+     },
+     "model-ac": "cd11041",
+     "source": "CDD",
+     "locations": [
+      {
+       "start": 58,
+       "end": 503,
+       "representative": false,
+       "evalue": 2.7197e-151,
+       "score": 437.495,
+       "location-fragments": [
+        {
+         "start": 58,
+         "end": 503,
+         "dc-status": "CONTINUOUS"
+        }
+       ],
+       "sites": [
+        {
+         "description": "heme binding site",
+         "numLocations": 25,
+         "siteLocations": [
+          {
+           "residue": "A",
+           "start": 118,
+           "end": 118
+          },
+          {
+           "residue": "D",
+           "start": 122,
+           "end": 122
+          },
+          {
+           "residue": "L",
+           "start": 129,
+           "end": 129
+          },
+          {
+           "residue": "S",
+           "start": 176,
+           "end": 176
+          },
+          {
+           "residue": "L",
+           "start": 291,
+           "end": 291
+          },
+          {
+           "residue": "A",
+           "start": 292,
+           "end": 292
+          },
+          {
+           "residue": "A",
+           "start": 295,
+           "end": 295
+          },
+          {
+           "residue": "S",
+           "start": 296,
+           "end": 296
+          },
+          {
+           "residue": "N",
+           "start": 299,
+           "end": 299
+          },
+          {
+           "residue": "L",
+           "start": 300,
+           "end": 300
+          },
+          {
+           "residue": "A",
+           "start": 303,
+           "end": 303
+          },
+          {
+           "residue": "Q",
+           "start": 357,
+           "end": 357
+          },
+          {
+           "residue": "I",
+           "start": 367,
+           "end": 367
+          },
+          {
+           "residue": "R",
+           "start": 369,
+           "end": 369
+          },
+          {
+           "residue": "A",
+           "start": 395,
+           "end": 395
+          },
+          {
+           "residue": "N",
+           "start": 441,
+           "end": 441
+          },
+          {
+           "residue": "F",
+           "start": 442,
+           "end": 442
+          },
+          {
+           "residue": "G",
+           "start": 443,
+           "end": 443
+          },
+          {
+           "residue": "W",
+           "start": 447,
+           "end": 447
+          },
+          {
+           "residue": "A",
+           "start": 448,
+           "end": 448
+          },
+          {
+           "residue": "C",
+           "start": 449,
+           "end": 449
+          },
+          {
+           "residue": "P",
+           "start": 450,
+           "end": 450
+          },
+          {
+           "residue": "G",
+           "start": 451,
+           "end": 451
+          },
+          {
+           "residue": "F",
+           "start": 454,
+           "end": 454
+          },
+          {
+           "residue": "A",
+           "start": 455,
+           "end": 455
+          }
+         ]
+        },
+        {
+         "description": "putative chemical substrate binding pocket",
+         "numLocations": 10,
+         "siteLocations": [
+          {
+           "residue": "F",
+           "start": 223,
+           "end": 223
+          },
+          {
+           "residue": "L",
+           "start": 224,
+           "end": 224
+          },
+          {
+           "residue": "L",
+           "start": 291,
+           "end": 291
+          },
+          {
+           "residue": "F",
+           "start": 294,
+           "end": 294
+          },
+          {
+           "residue": "A",
+           "start": 295,
+           "end": 295
+          },
+          {
+           "residue": "N",
+           "start": 299,
+           "end": 299
+          },
+          {
+           "residue": "V",
+           "start": 365,
+           "end": 365
+          },
+          {
+           "residue": "N",
+           "start": 366,
+           "end": 366
+          },
+          {
+           "residue": "I",
+           "start": 367,
+           "end": 367
+          },
+          {
+           "residue": "P",
+           "start": 368,
+           "end": 368
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "PIRSR000047-1",
+      "name": "PIRSR000047-1",
+      "description": null,
+      "type": "Region",
+      "signatureLibraryRelease": {
+       "library": "PIRSR",
+       "version": "2025_05"
+      },
+      "entry": null
+     },
+     "model-ac": "PIRSR000047-1",
+     "evalue": 4.1e-22,
+     "score": 72.1,
+     "source": "PIRSR",
+     "locations": [
+      {
+       "start": 264,
+       "end": 479,
+       "representative": false,
+       "hmmStart": 253,
+       "hmmEnd": 474,
+       "hmmLength": 504,
+       "hmmBounds": "INCOMPLETE",
+       "evalue": 4.1e-22,
+       "score": 72.1,
+       "envelopeStart": 213,
+       "envelopeEnd": 489,
+       "location-fragments": [
+        {
+         "start": 264,
+         "end": 479,
+         "dc-status": "CONTINUOUS"
+        }
+       ],
+       "sites": [
+        {
+         "description": "METAL: Iron (heme axial ligand)",
+         "numLocations": 1,
+         "siteLocations": [
+          {
+           "start": 449,
+           "end": 449,
+           "residue": "C"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "PIRSR000047-2",
+      "name": "PIRSR000047-2",
+      "description": null,
+      "type": "Region",
+      "signatureLibraryRelease": {
+       "library": "PIRSR",
+       "version": "2025_05"
+      },
+      "entry": null
+     },
+     "model-ac": "PIRSR000047-2",
+     "evalue": 3.9e-22,
+     "score": 72.1,
+     "source": "PIRSR",
+     "locations": [
+      {
+       "start": 238,
+       "end": 479,
+       "representative": false,
+       "hmmStart": 234,
+       "hmmEnd": 471,
+       "hmmLength": 501,
+       "hmmBounds": "INCOMPLETE",
+       "evalue": 3.9e-22,
+       "score": 72.1,
+       "envelopeStart": 213,
+       "envelopeEnd": 491,
+       "location-fragments": [
+        {
+         "start": 238,
+         "end": 479,
+         "dc-status": "CONTINUOUS"
+        }
+       ],
+       "sites": [
+        {
+         "description": "BINDING: Substrate",
+         "numLocations": 1,
+         "siteLocations": [
+          {
+           "start": 299,
+           "end": 299,
+           "residue": "N"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "PIRSR000209-1",
+      "name": "PIRSR000209-1",
+      "description": null,
+      "type": "Region",
+      "signatureLibraryRelease": {
+       "library": "PIRSR",
+       "version": "2025_05"
+      },
+      "entry": null
+     },
+     "model-ac": "PIRSR000209-1",
+     "evalue": 2.6e-12,
+     "score": 38.6,
+     "source": "PIRSR",
+     "locations": [
+      {
+       "start": 301,
+       "end": 474,
+       "representative": false,
+       "hmmStart": 274,
+       "hmmEnd": 432,
+       "hmmLength": 1059,
+       "hmmBounds": "INCOMPLETE",
+       "evalue": 2.6e-12,
+       "score": 38.6,
+       "envelopeStart": 269,
+       "envelopeEnd": 480,
+       "location-fragments": [
+        {
+         "start": 301,
+         "end": 474,
+         "dc-status": "CONTINUOUS"
+        }
+       ],
+       "sites": [
+        {
+         "description": "METAL: Iron (heme axial ligand)",
+         "numLocations": 1,
+         "siteLocations": [
+          {
+           "start": 449,
+           "end": 449,
+           "residue": "C"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "PIRSR602399-1",
+      "name": "PIRSR602399-1",
+      "description": null,
+      "type": "Region",
+      "signatureLibraryRelease": {
+       "library": "PIRSR",
+       "version": "2025_05"
+      },
+      "entry": null
+     },
+     "model-ac": "PIRSR602399-1",
+     "evalue": 9e-11,
+     "score": 34.3,
+     "source": "PIRSR",
+     "locations": [
+      {
+       "start": 294,
+       "end": 472,
+       "representative": false,
+       "hmmStart": 313,
+       "hmmEnd": 470,
+       "hmmLength": 500,
+       "hmmBounds": "INCOMPLETE",
+       "evalue": 9e-11,
+       "score": 34.3,
+       "envelopeStart": 276,
+       "envelopeEnd": 478,
+       "location-fragments": [
+        {
+         "start": 294,
+         "end": 472,
+         "dc-status": "CONTINUOUS"
+        }
+       ],
+       "sites": [
+        {
+         "description": "BINDING: heme",
+         "numLocations": 1,
+         "siteLocations": [
+          {
+           "start": 449,
+           "end": 449,
+           "residue": "C"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "PIRSR602401-1",
+      "name": "PIRSR602401-1",
+      "description": null,
+      "type": "Region",
+      "signatureLibraryRelease": {
+       "library": "PIRSR",
+       "version": "2025_05"
+      },
+      "entry": null
+     },
+     "model-ac": "PIRSR602401-1",
+     "evalue": 1.1e-34,
+     "score": 113.3,
+     "source": "PIRSR",
+     "locations": [
+      {
+       "start": 188,
+       "end": 472,
+       "representative": false,
+       "hmmStart": 217,
+       "hmmEnd": 490,
+       "hmmLength": 520,
+       "hmmBounds": "INCOMPLETE",
+       "evalue": 1.1e-34,
+       "score": 113.3,
+       "envelopeStart": 141,
+       "envelopeEnd": 503,
+       "location-fragments": [
+        {
+         "start": 188,
+         "end": 472,
+         "dc-status": "CONTINUOUS"
+        }
+       ],
+       "sites": [
+        {
+         "description": "BINDING: heme",
+         "numLocations": 1,
+         "siteLocations": [
+          {
+           "start": 449,
+           "end": 449,
+           "residue": "C"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "PIRSR602402-1",
+      "name": "PIRSR602402-1",
+      "description": null,
+      "type": "Region",
+      "signatureLibraryRelease": {
+       "library": "PIRSR",
+       "version": "2025_05"
+      },
+      "entry": null
+     },
+     "model-ac": "PIRSR602402-1",
+     "evalue": 2.9e-16,
+     "score": 52.7,
+     "source": "PIRSR",
+     "locations": [
+      {
+       "start": 239,
+       "end": 470,
+       "representative": false,
+       "hmmStart": 161,
+       "hmmEnd": 378,
+       "hmmLength": 378,
+       "hmmBounds": "C_TERMINAL_COMPLETE",
+       "evalue": 2.9e-16,
+       "score": 52.7,
+       "envelopeStart": 194,
+       "envelopeEnd": 470,
+       "location-fragments": [
+        {
+         "start": 239,
+         "end": 470,
+         "dc-status": "CONTINUOUS"
+        }
+       ],
+       "sites": [
+        {
+         "description": "BINDING: heme",
+         "numLocations": 1,
+         "siteLocations": [
+          {
+           "start": 449,
+           "end": 449,
+           "residue": "C"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "PIRSR602403-1",
+      "name": "PIRSR602403-1",
+      "description": null,
+      "type": "Region",
+      "signatureLibraryRelease": {
+       "library": "PIRSR",
+       "version": "2025_05"
+      },
+      "entry": null
+     },
+     "model-ac": "PIRSR602403-1",
+     "evalue": 3.2e-24,
+     "score": 78.6,
+     "source": "PIRSR",
+     "locations": [
+      {
+       "start": 264,
+       "end": 474,
+       "representative": false,
+       "hmmStart": 227,
+       "hmmEnd": 434,
+       "hmmLength": 435,
+       "hmmBounds": "INCOMPLETE",
+       "evalue": 3.2e-24,
+       "score": 78.6,
+       "envelopeStart": 195,
+       "envelopeEnd": 475,
+       "location-fragments": [
+        {
+         "start": 264,
+         "end": 474,
+         "dc-status": "CONTINUOUS"
+        }
+       ],
+       "sites": [
+        {
+         "description": "BINDING: heme",
+         "numLocations": 1,
+         "siteLocations": [
+          {
+           "start": 449,
+           "end": 449,
+           "residue": "C"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "PF00067",
+      "name": "p450",
+      "description": "Cytochrome P450",
+      "type": "Domain",
+      "signatureLibraryRelease": {
+       "library": "Pfam",
+       "version": "38.2"
+      },
+      "entry": {
+       "accession": "IPR001128",
+       "name": "Cyt_P450",
+       "description": "Cytochrome P450",
+       "type": "Family"
+      }
+     },
+     "model-ac": "PF00067",
+     "evalue": 9.5e-32,
+     "score": 122.0,
+     "source": "Pfam",
+     "locations": [
+      {
+       "start": 194,
+       "end": 485,
+       "representative": false,
+       "hmmStart": 176,
+       "hmmEnd": 447,
+       "hmmLength": 462,
+       "hmmBounds": "INCOMPLETE",
+       "evalue": 1.2e-31,
+       "score": 121.6,
+       "envelopeStart": 140,
+       "envelopeEnd": 499,
+       "location-fragments": [
+        {
+         "start": 194,
+         "end": 485,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "xref": [
+    {
+     "name": "AFUA_6G09730",
+     "id": "AFUA_6G09730"
+    }
+   ]
+  }
+ ]
+}

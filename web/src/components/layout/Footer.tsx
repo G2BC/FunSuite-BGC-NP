@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Dna } from 'lucide-react';
 import { fetchServerInfo, ServerInfo } from '../../services/api';
+import { STEPS } from '../../utils/steps';
 
 export const Footer: React.FC = () => {
   // The source offer of AGPL-3.0 section 13: the address, version and licence come from the server
@@ -36,7 +37,7 @@ export const Footer: React.FC = () => {
 
         <div className="text-xs text-slate-600 dark:text-slate-400 text-center sm:text-right space-y-1">
           <div className="font-mono">
-            Steps 1–4 &bull; BGC Mining · Structure Prediction · Classification · Bioactivity
+            {STEPS.length} steps &bull; {STEPS.map((step) => step.title).join(' · ')}
           </div>
           {info && (
             <div id="source-offer">

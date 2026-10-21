@@ -5,7 +5,7 @@ not a compound. These tests cover the shared helper (``structure_completeness``)
 contract (``StructureCompleteness``, older reports still load) and the entry point of every
 scorer and service that could receive such a SMILES: BGC-MAP (``canonical_smiles`` and the
 runner), NPClassifier, ClassyFire, ADMET-AI and Deep-PK. The orchestrators (Steps 2, 3 and 4) are
-tested in ``test_step2.py`` / ``test_step3.py`` / ``test_step4.py``. No network and no model is
+tested in ``test_chemical_structure.py`` / ``test_chemical_classification.py`` / ``test_bioactivity_properties.py``. No network and no model is
 used: every transport raises when it is called, which is how "no request reaches a service" is
 checked.
 """
@@ -36,7 +36,7 @@ from funsuite_bgc_np.classyfire import (
 from funsuite_bgc_np.cli import main
 from funsuite_bgc_np.consolidation.models import (
     ConsolidatedSampleReport,
-    Step2StructureReport,
+    ChemicalStructureReport,
     StructureCompleteness,
     TierAStructurePrediction,
 )
@@ -86,7 +86,7 @@ class TestCountingAtoms:
         assert count_wildcard_atoms("not-a-smiles", toolkit) is None
         assert count_wildcard_atoms("   ", toolkit) is None
 
-    def test_both_toolkits_agree_on_what_step2_and_the_consumers_see(self) -> None:
+    def test_both_toolkits_agree_on_what_chemical_structure_and_the_consumers_see(self) -> None:
         """Step 2 counts with PIKAChU (funsuite-raichu has no RDKit), every consumer with RDKit."""
         corpus = [FRAGMENT, WHOLE, TWO_WILDCARDS, "OC(=O)C*", "NCC(=O)NC(C)C(=O)O", "C[*:1]", "c1ccccc1[*]"]
         for smiles in corpus:
@@ -201,7 +201,7 @@ class TestGuards:
 
 
 class TestDataContract:
-    def test_an_older_step2_report_loads_with_no_flag(self) -> None:
+    def test_an_older_chemical_structure_report_loads_with_no_flag(self) -> None:
         older = {
             "sample_id": "S",
             "created_at": "2026-09-01T00:00:00Z",
@@ -215,7 +215,7 @@ class TestDataContract:
                 }
             ],
         }
-        report = Step2StructureReport.model_validate(older)
+        report = ChemicalStructureReport.model_validate(older)
         prediction = report.predictions[0]
         assert prediction.structure_completeness is None  # not assessed: loading changes nothing
         assert prediction.predicted_structure_smiles == FRAGMENT and prediction.bgc_map_match_score == 0.0196

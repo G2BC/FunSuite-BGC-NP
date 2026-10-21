@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+from ..models import validate_method_label
 from ..ontology import standardize_scaffold_name
 from .base import BaseParser, RawBGC, safe_read_json, safe_read_tabular
 
@@ -19,6 +20,11 @@ class CoreFinderParser(BaseParser):
     among the candidate producers of ``extract_predictions``; it reads the sample's ``corefinder/``
     directory once, through ``extract_corefinder_annotations``, and hands the records to the merger
     as annotations (T108).
+
+    A record of the JSON summary carries the summary's ``method`` (``upstream:bgc-finder@<commit>``, written by
+    ``annotate_with_corefinder``), which the merger copies onto the gene origins it makes from the record, so the
+    consolidated report says which CoreFinder labelled a gene (T269: BGC Annotate's ``context_ingest`` reads it there).
+    The TSV summary and the pickles record no version: their records have no ``method``.
     """
 
     tool_name = "CoreFinder"
@@ -61,6 +67,11 @@ class CoreFinderParser(BaseParser):
         self, data: dict[str, Any], default_scaffold: str
     ) -> list[RawBGC]:
         regions_dict = data.get("regions", {})
+        method = data.get("method")
+        try:
+            method = validate_method_label(method) if isinstance(method, str) else None
+        except ValueError:
+            method = None  # a label outside the vocabulary is no provenance
         raw_bgcs: list[RawBGC] = []
         for reg_id, rdata in regions_dict.items():
             product = str(rdata.get("product", "Other"))
@@ -85,6 +96,7 @@ class CoreFinderParser(BaseParser):
                     start=0,
                     end=0,
                     raw_class=product,
+                    method=method,
                     core_genes=core_genes,
                     all_genes=all_genes,
                     gene_annotations=gene_annotations,

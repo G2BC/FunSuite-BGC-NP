@@ -13,6 +13,7 @@ import { AboutPipelinePage } from './pages/AboutPipelinePage';
 import { HelpPage } from './pages/HelpPage';
 import { AlertCircle, Loader2 } from 'lucide-react';
 import { ThemeProvider } from './context/ThemeContext';
+import { BGC_MINING, BIOACTIVITY_PROPERTIES, CHEMICAL_CLASSIFICATION, CHEMICAL_STRUCTURE, stepOfRoute } from './utils/steps';
 
 const AppContent: React.FC = () => {
   const [currentRoute, setCurrentRoute] = useState<string>(window.location.hash || '#/');
@@ -87,29 +88,20 @@ const AppContent: React.FC = () => {
       );
     }
 
-    // Match #/dashboard or #/step1 (Step 1: BGC Mining Overview)
-    if (currentRoute === '#/dashboard' || currentRoute === '#/step1') {
+    // The step pages, by the step's id (utils/steps.ts, T253): the BGC Mining overview (also at #/dashboard), then the
+    // Chemical Structure, Chemical Classification and Bioactivity & Properties views of the discovery page. BGC Annotate has
+    // no page yet (T281); the old numbered routes are gone and fall to the Home fallback below.
+    const stepPage = stepOfRoute(currentRoute);
+    if (stepPage === BGC_MINING) {
       return <DashboardPage navigate={navigate} />;
     }
-
-    // Match #/step2 (Step 2: Chemical Structure Prediction & RiPPs)
-    if (currentRoute === '#/step2' || currentRoute === '#/structures') {
-      return <DiscoveryPage navigate={navigate} stepFocus={2} />;
-    }
-
-    // Match #/step3 (Step 3: Chemical Classification & BGC-MAC)
-    if (currentRoute === '#/step3' || currentRoute === '#/classification') {
-      return <DiscoveryPage navigate={navigate} stepFocus={3} />;
-    }
-
-    // Match #/step4 (Step 4: Bioactivity & ADMET Properties)
-    if (currentRoute === '#/step4' || currentRoute === '#/bioactivity') {
-      return <DiscoveryPage navigate={navigate} stepFocus={4} />;
+    if (stepPage === CHEMICAL_STRUCTURE || stepPage === CHEMICAL_CLASSIFICATION || stepPage === BIOACTIVITY_PROPERTIES) {
+      return <DiscoveryPage navigate={navigate} stageFocus={stepPage} />;
     }
 
     // Match #/discovery (Unified Discovery Studio)
     if (currentRoute === '#/discovery' || currentRoute === '#/molecules') {
-      return <DiscoveryPage navigate={navigate} stepFocus="all" />;
+      return <DiscoveryPage navigate={navigate} stageFocus="all" />;
     }
 
     // Match #/bgcs/:id

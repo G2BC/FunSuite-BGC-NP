@@ -1,6 +1,6 @@
 # T253 · Five steps: web stages and labels from one catalogue
 
-**Status:** todo
+**Status:** done (t253-five-steps-web-stages-and-labels-from-one-catalogue, <this commit>; pytest 3955 passed + ruff 0, web 989 passed / 18 skipped (base 964 / 18) + build, snakemake -n and snakefmt clean; headless Chrome 155 renders of base and branch at 1280/390/320 px, light and dark: navbar, the four step pages, three BGC tabs, the progress page as running / completed / failed / two stages running / an old job record (job records from the real JobManager of each tree, served through CDP interception), 0 sideways overflow, 0 console errors, no text under 12.33 px but the 12 px nav tabs; not verified: a real web job, Firefox/Safari, a keyboard sweep of the new stage group; the nav strip no longer fits at 1366/1440 px: card T303)
 
 **Feature:** Five steps
 
@@ -56,7 +56,78 @@ Commit: `refactor(web): read step numbers and titles from one catalogue `
 
 ## Outcome
 
-(empty until the card is run)
+Run on 2026-10-19 on `t253-five-steps-web-stages-and-labels-from-one-catalogue` (base `t252` `176d400`). Step 0: T252 is the base of
+the branch (and T251, T250 below it).
+
+**Backend (§3.7).** `server/job_manager.py`: `PIPELINE_STAGES` (five entries `{id, order, badge, title, after, alsoRuns}`) built from
+`pipeline_steps.STEPS`, with the new `pipeline_steps.step_badge()` ("Step 3"); a card's `stage` (kebab id; no `step`, no `stageName`);
+`STAGE_TIMED_STAGES`; `Job.pipeline_layout = 5`, `running_stages`, `stage_started` / `stage_durations` by id; `set_stage_running()` /
+`set_stage_done()` replace `set_current_step()`, and `JOB_STAGE_OF_STEP` is gone. `GET /api/pipeline/tools` sends `{pipeline_layout, tools,
+stages}`, the status sends the new fields, `GET /api/pipeline/logs` sends `running_stages` instead of `current_step`. Read where the table
+was silent: a stage has finished when it has a time and is not running (no separate list); `fail_job` / `cancel_job` close the running
+stages' times and leave them in `running_stages`, so the page says where the job stopped; once a job is not running the two setters change
+nothing (its worker may still finish a step). The runner's stage banners read `▶ STEP 3/5 — CHEMICAL STRUCTURE PREDICTION & RIPP`
+(`step_heading`), and the job texts the progress page shows that named a step by its old number now name it by its title: the card
+snippets ("see the BGC Mining log"), the merge labels ("Chemical Classification report ... cannot be merged"), the job errors, the opt-in
+pre-flight lines and the completion lines ("Every step of this job completed successfully!"; a web job runs four of the five steps). The
+rest of the server's prose (docstrings, comments) is T300's.
+
+**Web catalogue (§3.8).** `web/src/utils/steps.ts` is the one place of `web/src` that spells a step number: `STEPS` (equal to
+`pipeline_steps.py`, `steps.test.mjs` reads the Python file), `stepBadge` / `stepTitle` / `stepLabel`, the routes `#/bgc-mining`
+(`#/dashboard` kept), `#/chemical-structure`, `#/chemical-classification`, `#/bioactivity-properties` (BGC Annotate has no page until T281,
+so the navigation lists four steps), `readStages()` for the server's stages, `predatesFiveSteps()` and the one message of decision 39
+(`This job predates the five-step layout; re-run the pipeline on this sample.`, keyed on `pipeline_layout` of the job and of the catalogue),
+and `stageColumns()`. The old routes `#/step1`-`#/step4`, `#/structures`, `#/classification`, `#/bioactivity` fall to the Home page (measured).
+
+**Progress page.** The server's five stages in columns by `after`: BGC Mining, then BGC Annotate and Chemical Structure in one labelled
+group ("Both start after BGC Mining and run side by side.", `role="group"`, 12.33 px, 9.45:1 light / 12.92:1 dark), then the two others.
+Several stages can run at once (`utils/progressCards.ts` `stageState`, `followedStage`, `finishedStages`; a card waits for the stages its own
+stage starts after, not for a smaller number). BGC Annotate has no card and no runner: it shows its badge and title, "Not run in a web job",
+a minus icon and the outline of a stage that has not started, and its tool panel says "Not run: the server runs no tool for this step, so a
+web job skips it." (no fake stage, no mock data). The header says "4 of 5 pipeline steps run in a web job", the completion texts name the
+steps a web job does not run, and each stage button carries its state in words for a screen reader. A job or catalogue without
+`pipeline_layout` gets the one message instead of any stage.
+
+**Labels and prose.** The navigation, the BGC page's step tabs ("Step 3: Chemical Structure" ...), the Discovery headings and the funnel's
+stage badges (which printed `Step {st.step}` with the old numbers 1, 2, 4, 4), the launcher's overview (five cards; BGC Annotate "Not run
+yet"), the opt-in boxes, the About page (five step cards, the tool table's stage badge and filter from the catalogue) and the footer read
+the catalogue. Every web sentence that named a step by its old number names it by its title in one pass (a TypeScript-AST pass over
+strings, JSX text and comments, reviewed by hand): "The Chemical Structure step did not predict a structure for this cluster.", "Reason
+recorded by the Chemical Structure step: ", "No Chemical Structure record", "Chemical Structure guide, section 2.1" ...; the guide's §2.3
+quotes them, so it moved with them, and `bypassNote()` lower-cases the sentence after the route's word ("Class only: the Chemical
+Structure step did not ..."). The six web texts that named a removed command name `funsuite bgc-mining`, `chemical-structure --paras`,
+`chemical-classification --chamois` and `bioactivity-properties --deeppk`. Renamed by function: `chemicalStructureRecord.ts`,
+`chemicalStructureProblems.ts`, `ChemicalStructureProblems.tsx` (`ChemicalStructureProblemsNotice`), `ChemicalStructureRoutingPanel.tsx`,
+`chemicalStructureRecord.test.mjs`, `ChemicalStructureWarning` (and its data-dictionary section), `CHEMICAL_STRUCTURE_STAGE_LABELS`,
+`NO_CHEMICAL_STRUCTURE_RECORD`, `PARTIAL_STRUCTURE_CONSEQUENCE.chemicalStructure` ..., `BGC_MINING_EXTENSION_GROUPS` ... of the launcher,
+`stageFocus` of the Discovery page, the two test ids. Left: the `docs/step_0N_...` paths in comments and test readers (T254 moves the
+files) and the BGC page's tab ids (`structure`, `classification`, `bioactivity`: no number).
+
+**Tests.** `steps.test.mjs` (new: the catalogue against `pipeline_steps.py` and the catalogue `job_manager.py` builds, routes, `readStages`,
+the layout, the columns; 18 mutants). `frontendGuidelines.test.mjs`: no `Step <digit>`, `Steps <digit>`, `step<digit>` or run-time
+`Step {...}` in any app file but `utils/steps.ts` (with mutants), the labels from the catalogue, the progress page's stages, group, not-run
+stage, old-job message and completion texts; the T122 card and stage tests rewritten for stage ids. pytest: the job record, the catalogue
+endpoint, the runner's stage times and texts, `step_badge`.
+
+**Measured (headless Chrome 155, demo NC_007199.1 re-run by T252 into the five-step layout, a scratch copy).** Base `176d400` and the branch
+served side by side from archive copies, 1280 / 390 / 320 px, light and dark: no state of either scrolls the page sideways (0 of 66 base,
+0 of 78 branch), 0 console errors, no text under 12.33 px but the 12 px navigation tabs. What moved: the navigation strip is 106 px wider
+(1318 against 1212 at 1280 px): it already scrolled by 4 px at 1280 px and below, and now also scrolls at 1366 and 1440 px where the base fit
+(card T303, a decision); the header's height is unchanged at 1280 / 1024 / 768 px (155 / 155 / 210 px). The BGC page's tab strip is 51 px
+wider at 1280 px (it scrolls on both). The progress page is 155 to 236 px taller (the two-stage column); the structure tab 20 to 43 px taller
+at 390 and 320 px (the longer sentences); the Chemical Classification page 22 and 42 px taller at 390 and 320 px (its heading
+wraps). Home, About and Help fit
+at the three widths in both themes. The progress page states were rendered from job records built with each tree's own `JobManager` and
+served through CDP interception (`scratchpad/t253/jobs.py`): running (Chemical Structure running, BGC Annotate not run), completed (with and
+without the completion dialog), failed in Chemical Structure (its stage stopped, its time kept), a verification-only record where BGC
+Annotate and Chemical Structure both run (a card added to that record only, as T266 will make it: both spin), and the base code's record
+served to the new page (the one message).
+
+**Not verified.** A real web job (nothing ran a tool); Firefox and Safari; a Tab sweep of the new group (the buttons are unchanged
+`<button aria-pressed>` with the T143 ring); the launcher's configuration studio after an upload (its three opt-in headings now
+read `Step 3: Chemical Structure — optional A-domain predictor` ...: an upload through CDP answered "Failed to fetch" on the scratch
+server, so only the landing view, with the five-step overview, was rendered). `npm --prefix web test -- --test-name-pattern "steps"` runs every test (the option after the
+globs does not filter); the named tests pass. New card: T303 (the navigation strip at 1366/1440 px).
 
 ## Reporting
 

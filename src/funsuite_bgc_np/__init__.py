@@ -17,11 +17,11 @@ _bin_dir = str(Path(sys.prefix) / "bin")
 if _bin_dir not in os.environ.get("PATH", "").split(os.pathsep):
     os.environ["PATH"] = f"{_bin_dir}{os.pathsep}{os.environ.get('PATH', '')}"
 
-from .step2_structure_predictor import (
+from .chemical_structure import (
     BaseTierATool,
     RaichuRunner,
     StachelhausNnRunner,
-    Step2StructurePredictor,
+    ChemicalStructurePredictor,
     TractabilityGate,
 )
 
@@ -30,7 +30,7 @@ __all__ = [
     "BaseTierATool",
     "RaichuRunner",
     "StachelhausNnRunner",
-    "Step2StructurePredictor",
+    "ChemicalStructurePredictor",
     "TractabilityGate",
 ]
 __version__ = "0.1.0"

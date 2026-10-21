@@ -5,10 +5,12 @@
   "tool_version": {
     "smips_script": "/Users/alexandre/Documents/work/dev/FunSuite-BGC-NP/third_party/smips/smips.pl",
     "smips_commit": "cfbd7fce69faaf47ae291b3c2fe4d2e37b15f478",
+    "smips_commit_error": null,
     "perl": "v5.22.0",
-    "interproscan_install": "/Users/alexandre/Documents/work/dev/FunSuite-BGC-NP/third_party/interproscan-6.0.2.2",
-    "interproscan": "6.0.2.2",
-    "interproscan_commit": "d431542d5583393669fba1c32dcdf1eac00c9d73",
+    "interproscan_install": "/Users/alexandre/Documents/work/dev/FunSuite-BGC-NP/third_party/interproscan-6.0.3.0",
+    "interproscan": "6.0.3.0",
+    "interproscan_commit": "f3dd58b038afaccf6bbe7969f2c22ac10be592b4",
+    "interproscan_commit_error": null,
     "interpro": "110.0",
     "member_databases": {
       "SFLD": "4",
@@ -67,7 +69,7 @@
     "interproscan": {
       "mode": "run",
       "tsv": null,
-      "release": "6.0.2.2",
+      "release": "6.0.3.0",
       "interpro": "110.0"
     }
   },
@@ -76,19 +78,19 @@
       "step": "interproscan",
       "mode": "run",
       "command": [
-        "nextflow",
+        "/Users/alexandre/miniforge3/envs/funsuite-smips/bin/nextflow",
         "-log",
-        "/private/tmp/claude-501/-Users-alexandre-Documents-work-dev-FunSuite-BGC-NP/2f47217c-9661-44e7-8f4f-6814859ffdcf/scratchpad/results/NC_007199.1/smips/interproscan_nextflow.log",
+        "/private/tmp/claude-501/-Users-alexandre-Documents-work-dev-FunSuite-BGC-NP/9f8b3219-4593-4be6-a6bb-7ba62a79c294/scratchpad/T255/smips/results/NC_007199.1/smips/interproscan_nextflow.log",
         "run",
-        "/Users/alexandre/Documents/work/dev/FunSuite-BGC-NP/third_party/interproscan-6.0.2.2/pipeline/main.nf",
+        "/Users/alexandre/Documents/work/dev/FunSuite-BGC-NP/third_party/interproscan-6.0.3.0/pipeline/main.nf",
         "-profile",
         "docker",
         "-work-dir",
-        "/private/tmp/claude-501/-Users-alexandre-Documents-work-dev-FunSuite-BGC-NP/2f47217c-9661-44e7-8f4f-6814859ffdcf/scratchpad/results/NC_007199.1/smips/interproscan_work",
+        "/private/tmp/claude-501/-Users-alexandre-Documents-work-dev-FunSuite-BGC-NP/9f8b3219-4593-4be6-a6bb-7ba62a79c294/scratchpad/T255/smips/results/NC_007199.1/smips/interproscan_work",
         "--input",
-        "/private/tmp/claude-501/-Users-alexandre-Documents-work-dev-FunSuite-BGC-NP/2f47217c-9661-44e7-8f4f-6814859ffdcf/scratchpad/results/NC_007199.1/smips/proteins.fasta",
+        "/private/tmp/claude-501/-Users-alexandre-Documents-work-dev-FunSuite-BGC-NP/9f8b3219-4593-4be6-a6bb-7ba62a79c294/scratchpad/T255/smips/results/NC_007199.1/smips/proteins.fasta",
         "--datadir",
-        "/Users/alexandre/Documents/work/dev/FunSuite-BGC-NP/third_party/interproscan-6.0.2.2/data",
+        "/Users/alexandre/Documents/work/dev/FunSuite-BGC-NP/third_party/interproscan-6.0.3.0/data",
         "--interpro",
         "110.0",
         "--skip-interpro-version-check",
@@ -97,7 +99,7 @@
         "--formats",
         "tsv",
         "--outdir",
-        "/private/tmp/claude-501/-Users-alexandre-Documents-work-dev-FunSuite-BGC-NP/2f47217c-9661-44e7-8f4f-6814859ffdcf/scratchpad/results/NC_007199.1/smips",
+        "/private/tmp/claude-501/-Users-alexandre-Documents-work-dev-FunSuite-BGC-NP/9f8b3219-4593-4be6-a6bb-7ba62a79c294/scratchpad/T255/smips/results/NC_007199.1/smips",
         "--outprefix",
         "proteins.fasta",
         "--max-workers",
@@ -105,8 +107,8 @@
         "--no-matches-api"
       ],
       "returncode": 0,
-      "started": "2026-09-24T14:33:56.776133+00:00",
-      "finished": "2026-09-24T14:43:07.922398+00:00",
+      "started": "2026-10-20T00:10:11.708136+00:00",
+      "finished": "2026-10-20T00:21:18.219073+00:00",
       "log": "interproscan.log",
       "nextflow_log": "interproscan_nextflow.log",
       "output": "proteins.fasta.tsv"
@@ -114,13 +116,13 @@
     {
       "step": "smips",
       "command": [
-        "/private/tmp/claude-501/-Users-alexandre-Documents-work-dev-FunSuite-BGC-NP/2f47217c-9661-44e7-8f4f-6814859ffdcf/scratchpad/smips-env/bin/perl",
+        "/Users/alexandre/miniforge3/envs/funsuite-smips/bin/perl",
         "/Users/alexandre/Documents/work/dev/FunSuite-BGC-NP/third_party/smips/smips.pl",
-        "/private/tmp/claude-501/-Users-alexandre-Documents-work-dev-FunSuite-BGC-NP/2f47217c-9661-44e7-8f4f-6814859ffdcf/scratchpad/results/NC_007199.1/smips/proteins.fasta.tsv"
+        "/private/tmp/claude-501/-Users-alexandre-Documents-work-dev-FunSuite-BGC-NP/9f8b3219-4593-4be6-a6bb-7ba62a79c294/scratchpad/T255/smips/results/NC_007199.1/smips/proteins.fasta.tsv"
       ],
       "returncode": 0,
-      "started": "2026-09-24T14:43:07.931577+00:00",
-      "finished": "2026-09-24T14:43:08.316029+00:00",
+      "started": "2026-10-20T00:21:18.228470+00:00",
+      "finished": "2026-10-20T00:21:18.655324+00:00",
       "log": "smips.log",
       "outputs": [
         "proteins.fasta.tsv.anchor_gene_domains.csv",

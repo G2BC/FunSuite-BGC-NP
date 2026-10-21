@@ -12,6 +12,7 @@ import {
   Sliders,
   RotateCcw,
   Database,
+  ScrollText,
 } from 'lucide-react';
 import { useBgcData } from '../context/BgcDataContext';
 import { briefAvailability } from '../utils/availabilityReasons';
@@ -21,83 +22,90 @@ import {
   fetchLauncherToolAvailability,
   fetchServerCpus,
   fetchServerEnvWarning,
-  uploadInterproscanTsv,
   StagedUploadResult,
   LauncherToolAvailability,
-  InterproscanTsvUploadResult,
   PipelineStartOptions,
-  SmipsInput,
-  CassisAnchorSource,
 } from '../services/api';
+import {
+  BGC_ANNOTATE,
+  BGC_MINING,
+  BIOACTIVITY_PROPERTIES,
+  CHEMICAL_CLASSIFICATION,
+  CHEMICAL_STRUCTURE,
+  STEPS,
+  stepBadge,
+  stepLabel,
+  stepTitle,
+  type StepId,
+} from '../utils/steps';
 
 interface HomePageProps {
   navigate: (route: string) => void;
 }
 
-// The extensions of a Step 1 upload, by kind: the same table as STEP1_EXTENSION_GROUPS in
+// The extensions of a BGC Mining upload, by kind: the same table as BGC_MINING_EXTENSION_GROUPS in
 // src/funsuite_bgc_np/server/app.py (a frontend test compares the two), so the file picker, the
 // check below and the refusal text are all built from one list.
-const STEP1_EXTENSION_GROUPS = {
+const BGC_MINING_EXTENSION_GROUPS = {
   genbank: ['.gbk', '.gbff', '.gb', '.genbank'],
   fasta: ['.fasta', '.fna', '.fa'],
   gff: ['.gff', '.gff3'],
   archive: ['.zip', '.tar.gz', '.tgz'],
 };
 
-const ALLOWED_STEP1_EXTENSIONS = [
-  ...STEP1_EXTENSION_GROUPS.genbank,
-  ...STEP1_EXTENSION_GROUPS.fasta,
-  ...STEP1_EXTENSION_GROUPS.gff,
-  ...STEP1_EXTENSION_GROUPS.archive,
+const ALLOWED_BGC_MINING_EXTENSIONS = [
+  ...BGC_MINING_EXTENSION_GROUPS.genbank,
+  ...BGC_MINING_EXTENSION_GROUPS.fasta,
+  ...BGC_MINING_EXTENSION_GROUPS.gff,
+  ...BGC_MINING_EXTENSION_GROUPS.archive,
 ];
 
-function isAllowedStep1(filename: string): boolean {
+function isAllowedBgcMining(filename: string): boolean {
   const lower = filename.toLowerCase();
-  return ALLOWED_STEP1_EXTENSIONS.some((ext) => lower.endsWith(ext));
+  return ALLOWED_BGC_MINING_EXTENSIONS.some((ext) => lower.endsWith(ext));
 }
 
-function step1RejectionMessage(filename: string): string {
-  const g = STEP1_EXTENSION_GROUPS;
+function bgcMiningRejectionMessage(filename: string): string {
+  const g = BGC_MINING_EXTENSION_GROUPS;
   return (
-    `Invalid format "${filename}". Step 1 requires genome sequences in GenBank (${g.genbank.join(', ')}), ` +
+    `Invalid format "${filename}". ${stepTitle(BGC_MINING)} requires genome sequences in GenBank (${g.genbank.join(', ')}), ` +
     `FASTA (${g.fasta.join(', ')}) with optional GFF (${g.gff.join(', ')}), ` +
     `or a compressed archive (${g.archive.join(', ')}). ` +
     `Raw JSON reports cannot be used to start genome mining.`
   );
 }
 
-const PIPELINE_STEPS = [
-  {
-    step: 'Step 1',
-    title: 'BGC Mining & Mobilome',
+// What each step of the pipeline does, for the launcher's overview; its badge and title are the catalogue's (utils/steps.ts,
+// T253), in the catalogue's order.
+const STEP_OVERVIEW: Record<StepId, { icon: typeof Dna; color: string; desc: string }> = {
+  [BGC_MINING]: {
     icon: Dna,
     color: 'border-cyan-500/40 text-cyan-700 dark:text-cyan-400',
     desc: 'Multi-model cluster discovery, starfish candidate captains & BiG-SCAPE GCF clustering.',
   },
-  {
-    step: 'Step 2',
-    title: 'Structure Prediction',
+  [BGC_ANNOTATE]: {
+    icon: ScrollText,
+    color: 'border-slate-500/40 text-slate-600 dark:text-slate-400',
+    desc: `Annotates every gene of each consolidated BGC with the evidence of its annotators, beside ${stepTitle(CHEMICAL_STRUCTURE)}: the antiSMASH and consolidation context, InterProScan 6 (every member installed on this server, GO terms and pathways) and SMIPS run on the BGC proteins only, characterized references (DIAMOND against MIBiG, MITE, Swiss-Prot Fungi and FunBGCs), localization, transcription factors and the integrity of catalytic sites. Needs the server's container engine.`,
+  },
+  [CHEMICAL_STRUCTURE]: {
     icon: Binary,
     color: 'border-emerald-500/40 text-emerald-700 dark:text-emerald-400',
     desc: 'Structure routing, Stachelhaus-NN A-domain code matching, RiPP precursor cleavage & RAIChU 2D synthesis.',
   },
-  {
-    step: 'Step 3',
-    title: 'Chemical Classification',
+  [CHEMICAL_CLASSIFICATION]: {
     icon: Layers,
     color: 'border-purple-500/40 text-purple-600 dark:text-purple-400',
     desc: 'BGC-MAC 6-class attention ensemble, NPClassifier (local) and ClassyFire ChemOnt (REST) taxonomies of predicted SMILES, MIBiG-hit class & FunSuite rule-based class; CHAMOIS ChemOnt classes from the BGC genes only if you opt in (local).',
   },
-  {
-    step: 'Step 4',
-    title: 'Bioactivity & Properties',
+  [BIOACTIVITY_PROPERTIES]: {
     icon: Activity,
     color: 'border-amber-500/40 text-amber-700 dark:text-amber-400',
     desc: 'PIKAChU molecular weight and ADMET-AI logP, TPSA, QED and Lipinski per predicted structure; Deep-PK pharmacokinetics and toxicity only if you opt in (external server). Bioactivity scores are not computed: no predictor is wired.',
   },
-];
+};
 
-interface Step1ToolDef {
+interface BgcMiningToolDef {
   id: string;
   name: string;
   badge: string;
@@ -107,7 +115,9 @@ interface Step1ToolDef {
   gated?: boolean;
 }
 
-const STEP1_TOOL_DEFINITIONS: Step1ToolDef[] = [
+// InterProScan and SMIPS are no BGC Mining engines (decision 41, T316): every job's BGC Annotate runs them on the proteins
+// of the consolidated BGCs, so they have no card here (the BGC Annotate note below says whether this server can run them).
+const BGC_MINING_TOOL_DEFINITIONS: BgcMiningToolDef[] = [
   {
     id: 'antismash',
     name: 'antiSMASH 8.0',
@@ -131,7 +141,7 @@ const STEP1_TOOL_DEFINITIONS: Step1ToolDef[] = [
     id: 'icsbgc',
     name: 'icsBGC',
     badge: 'Isocyanide Synthases',
-    desc: 'PF05141 anchor-gene scan for isocyanide synthases; each anchor is delimited by the upstream cassis.pl (MEME/FIMO required), or, if you ask for the anchor scan only, kept as the anchor gene alone with no boundaries.',
+    desc: "PF05141 anchor-gene scan for isocyanide synthases; each anchor is delimited by the upstream cassis.pl (MEME/FIMO required), except one antiSMASH's own CASSIS already delimited (an antiSMASH core gene, when antiSMASH runs), which keeps antiSMASH's borders; or, if you ask for the anchor scan only, each is kept as the anchor gene alone with no boundaries.",
   },
   {
     id: 'fbgm',
@@ -140,17 +150,10 @@ const STEP1_TOOL_DEFINITIONS: Step1ToolDef[] = [
     desc: 'Deep learning protein representations (ESM-2) for fungal genome window mining.',
   },
   {
-    id: 'smips',
-    name: 'SMIPS',
-    badge: 'Anchor Genes',
-    desc: 'Upstream smips.pl on InterProScan 6 domains: PKS, NRPS, DMATS and hybrid anchor genes (single-gene loci). Needs InterProScan on this server, or an InterProScan TSV you upload.',
-    gated: true,
-  },
-  {
     id: 'cassis',
     name: 'CASSIS',
     badge: 'Cluster Borders',
-    desc: 'Upstream cassis.pl (MEME/FIMO promoter motifs) delimits the cluster around each anchor gene, one run per anchor. Needs anchor genes: those SMIPS lists, or IDs you give.',
+    desc: "Upstream cassis.pl (MEME/FIMO promoter motifs) delimits the cluster around each anchor gene, one run per anchor, except antiSMASH core genes antiSMASH's own CASSIS already delimited. Needs the anchor gene IDs you give.",
     gated: true,
   },
   {
@@ -161,7 +164,18 @@ const STEP1_TOOL_DEFINITIONS: Step1ToolDef[] = [
   },
 ];
 
-const GATED_TOOL_IDS = new Set(STEP1_TOOL_DEFINITIONS.filter((t) => t.gated).map((t) => t.id));
+const GATED_TOOL_IDS = new Set(BGC_MINING_TOOL_DEFINITIONS.filter((t) => t.gated).map((t) => t.id));
+
+/** The tools a job runs unless the user changes them (the launcher's first state and its Defaults button). */
+const DEFAULT_SELECTED_TOOLS: Record<string, boolean> = {
+  antismash: true,
+  starfish: false,
+  funbgcex: true,
+  icsbgc: true,
+  fbgm: false,
+  cassis: false,
+  corefinder: false,
+};
 
 export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
   const { loadSampleById, availableSamples } = useBgcData();
@@ -180,29 +194,15 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
   // The FUNSUITE_* variables `funsuite setup` stored that this server's shell lacks, with the remedy
   // (from GET /api/health): without them the tools below are reported as missing.
   const [envWarning, setEnvWarning] = useState<string | null>(null);
-  const [selectedTools, setSelectedTools] = useState<Record<string, boolean>>({
-    antismash: true,
-    starfish: false,
-    funbgcex: true,
-    icsbgc: true,
-    fbgm: false,
-    smips: false,
-    cassis: false,
-    corefinder: false,
-  });
+  const [selectedTools, setSelectedTools] = useState<Record<string, boolean>>(DEFAULT_SELECTED_TOOLS);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  // SMIPS and CASSIS (T70): selectable only when the server's own pre-flight passes, and started
-  // only with their inputs. The launcher sends input kinds, never a path or a tool location.
+  // CASSIS (T70): selectable only when the server's own pre-flight passes, and started only with its
+  // anchor gene IDs. The launcher sends input kinds, never a path or a tool location.
   const [serverAvailability, setAvailability] = useState<LauncherToolAvailability | null>(null);
   // With the server warning above, each card keeps its tool's own first sentence (utils/availabilityReasons.ts).
   const availability = useMemo(() => briefAvailability(serverAvailability, envWarning), [serverAvailability, envWarning]);
   const [availabilityError, setAvailabilityError] = useState<string | null>(null);
-  const [smipsInput, setSmipsInput] = useState<SmipsInput>('interproscan');
-  const [tsvUpload, setTsvUpload] = useState<InterproscanTsvUploadResult | null>(null);
-  const [tsvError, setTsvError] = useState<string | null>(null);
-  const [isUploadingTsv, setIsUploadingTsv] = useState(false);
-  const [cassisAnchorSource, setCassisAnchorSource] = useState<CassisAnchorSource>('smips');
   const [cassisAnchorText, setCassisAnchorText] = useState<string>('');
   // icsBGC (T71): cassis.pl delimits every anchor unless the user explicitly asks for the anchor
   // scan alone. Off by default: a server without the CASSIS stack blocks the launch instead of
@@ -214,7 +214,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
   // CHAMOIS (T101, decision 15): optional and local (nothing is sent anywhere), still opt-in: the
   // box starts unticked for every job and the Defaults button and a replaced genome untick it.
   const [chamois, setChamois] = useState<boolean>(false);
-  // PARAS (T243): a fourth A-domain predictor of Step 2, local (nothing is sent anywhere), opt-in like CHAMOIS: the box
+  // PARAS (T243): a fourth A-domain predictor of Chemical Structure, local (nothing is sent anywhere), opt-in like CHAMOIS: the box
   // starts unticked for every job and the Defaults button and a replaced genome untick it. The web job asks the standard
   // model only (the all-substrates model needs about 7.3 GB of memory and is a command-line choice).
   const [paras, setParas] = useState<boolean>(false);
@@ -242,7 +242,8 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
     };
   }, []);
 
-  // What this server can run (SMIPS, CASSIS, icsBGC, Deep-PK, CHAMOIS) is asked for when the page
+  // What this server can run (CASSIS, icsBGC, BGC Annotate's InterProScan and SMIPS, Deep-PK, CHAMOIS, PARAS) is asked for
+  // when the page
   // opens, beside the CPU count and the environment warning, not once a genome is staged: the checks
   // are the job pre-flight's own and take a moment on a full installation, so asking late left the
   // cards on "Checking this server's installation…" while the user was already choosing tools (T140).
@@ -254,14 +255,11 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
     setAvailabilityError(null);
     fetchLauncherToolAvailability()
       .then((result) => {
-        if (cancelled) return;
-        setAvailability(result);
-        // Default SMIPS input: the server's InterProScan when it is ready, else an uploaded TSV.
-        setSmipsInput(result.smips.interproscan_ready ? 'interproscan' : 'uploaded_tsv');
+        if (!cancelled) setAvailability(result);
       })
       .catch((err: unknown) => {
         if (!cancelled) {
-          setAvailabilityError(err instanceof Error ? err.message : "Could not check this server's CASSIS/SMIPS/icsBGC installation.");
+          setAvailabilityError(err instanceof Error ? err.message : "Could not check this server's tool installation.");
         }
       });
     return () => {
@@ -281,9 +279,6 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
     if (id === 'cassis') {
       return availability.cassis.ready ? null : availability.cassis.errors[0] ?? 'CASSIS is not ready on this server.';
     }
-    if (id === 'smips') {
-      return availability.smips.tsv_ready ? null : availability.smips.tsv_errors[0] ?? 'SMIPS is not ready on this server.';
-    }
     return null;
   };
 
@@ -293,8 +288,12 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
 
   const cassisAnchorIds = cassisAnchorText.split(/[\s,;]+/).filter(Boolean);
 
-  /** What still blocks the launch for the selected SMIPS / CASSIS inputs or icsBGC mode, or null. */
+  /** What still blocks the launch (BGC Annotate's InterProScan, the CASSIS anchors, the icsBGC mode, an opt-in box), or null. */
   const anchorToolsBlocker = ((): string | null => {
+    // BGC Annotate runs InterProScan and SMIPS on the BGC proteins in every job (decision 41): the job would stop at its pre-flight.
+    if (availability && !availability.bgc_annotate.ready) {
+      return `${stepTitle(BGC_ANNOTATE)}: InterProScan and SMIPS cannot run on this server: ${availability.bgc_annotate.errors[0] ?? 'their pre-flight failed.'} Every job runs them on the BGC proteins; run 'funsuite setup --tools interproscan,smips' on the server, or start its container engine.`;
+    }
     // icsBGC: the mode asked for must pass the server's pre-flight (the job would fail there).
     if (isSelected('icsbgc') && availability) {
       if (!icsbgcAnchorScanOnly && !availability.icsbgc.delimit_ready) {
@@ -304,51 +303,23 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
         return "icsBGC: the PF05141 anchor scan is not ready on this server. Deselect icsBGC or run 'funsuite setup' on the server.";
       }
     }
-    // Deep-PK: ticked, it must pass the server's offline pre-flight (the job would fail at Step 4).
+    // Deep-PK: ticked, it must pass the server's offline pre-flight (the job would fail at Bioactivity & Properties).
     if (deeppk && availability && !availability.deeppk.ready) {
       return `Deep-PK: this server cannot run it: ${availability.deeppk.errors[0] ?? 'its pre-flight failed.'} Untick "Predict pharmacokinetics/toxicity with Deep-PK" or run 'funsuite setup' on the server.`;
     }
-    // PARAS: ticked, it must pass the server's local pre-flight (the job would fail before Step 1).
+    // PARAS: ticked, it must pass the server's local pre-flight (the job would fail before BGC Mining).
     if (paras && availability && !availability.paras.ready) {
       return `PARAS: this server cannot run it: ${availability.paras.errors[0] ?? 'its pre-flight failed.'} Untick "Add PARAS substrate calls for the A domains" or run 'funsuite setup --tools paras' on the server.`;
     }
-    // CHAMOIS: ticked, it must pass the server's local pre-flight (the job would fail before Step 1).
+    // CHAMOIS: ticked, it must pass the server's local pre-flight (the job would fail before BGC Mining).
     if (chamois && availability && !availability.chamois.ready) {
       return `CHAMOIS: this server cannot run it: ${availability.chamois.errors[0] ?? 'its pre-flight failed.'} Untick "Predict ChemOnt classes from the BGC sequence with CHAMOIS" or run 'funsuite setup --tools chamois' on the server.`;
     }
-    if (isSelected('smips')) {
-      if (smipsInput === 'interproscan' && !availability?.smips.interproscan_ready) {
-        return 'InterProScan is not ready on this server: upload an InterProScan TSV for SMIPS instead.';
-      }
-      if (smipsInput === 'uploaded_tsv' && !tsvUpload) {
-        return 'Upload the InterProScan TSV that SMIPS should read.';
-      }
-    }
-    if (isSelected('cassis')) {
-      if (cassisAnchorSource === 'smips' && !isSelected('smips')) {
-        return 'CASSIS takes its anchors from SMIPS: select SMIPS too, or give anchor gene IDs.';
-      }
-      if (cassisAnchorSource === 'ids' && cassisAnchorIds.length === 0) {
-        return 'Give at least one CASSIS anchor gene ID (locus tag of the genome annotation).';
-      }
+    if (isSelected('cassis') && cassisAnchorIds.length === 0) {
+      return 'Give at least one CASSIS anchor gene ID (locus tag of the genome annotation).';
     }
     return null;
   })();
-
-  const handleTsvChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files && e.target.files.length > 0 ? e.target.files[0] : null;
-    if (!file || !stagedInfo) return;
-    setTsvError(null);
-    setTsvUpload(null);
-    setIsUploadingTsv(true);
-    try {
-      setTsvUpload(await uploadInterproscanTsv(stagedInfo.sample_name, file));
-    } catch (err: unknown) {
-      setTsvError(err instanceof Error ? err.message : 'InterProScan TSV upload failed.');
-    } finally {
-      setIsUploadingTsv(false);
-    }
-  };
 
   const handleDragOver = (e: React.DragEvent<HTMLDivElement>) => {
     e.preventDefault();
@@ -364,8 +335,8 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
 
   const processFile = async (file: File) => {
     setUploadError(null);
-    if (!isAllowedStep1(file.name)) {
-      setUploadError(step1RejectionMessage(file.name));
+    if (!isAllowedBgcMining(file.name)) {
+      setUploadError(bgcMiningRejectionMessage(file.name));
       return;
     }
 
@@ -373,8 +344,6 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
     try {
       const staged = await uploadGenomeFile(file);
       setStagedInfo(staged);
-      setTsvUpload(null);
-      setTsvError(null);
       setSampleName(staged.sample_name);
       setUploadError(null);
     } catch (err: unknown) {
@@ -415,15 +384,14 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
       };
       // No thread count is named when the server reported none: it then uses every CPU it has.
       if (cpus !== null) options.cpus = cpus;
-      if (isSelected('smips')) options.smips_input = smipsInput;
       if (isSelected('icsbgc')) options.icsbgc_skip_cassis = icsbgcAnchorScanOnly;
       // Sent only when ticked: an unticked box leaves the server's default (nothing is sent).
       if (deeppk) options.deeppk = true;
       if (chamois) options.chamois = true;
       if (paras) options.paras = true;
       if (isSelected('cassis')) {
-        options.cassis_anchor_source = cassisAnchorSource;
-        if (cassisAnchorSource === 'ids') options.cassis_anchors = cassisAnchorIds;
+        options.cassis_anchor_source = 'ids';
+        options.cassis_anchors = cassisAnchorIds;
       }
       const res = await startPipeline(options);
       sessionStorage.setItem('funsuite_active_job_id', res.job_id);
@@ -479,27 +447,27 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                   </h1>
 
                   <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed max-w-xl">
-                    Upload a raw fungal genome to launch automated multi-model BGC mining, algorithmic chemical structure prediction, natural product taxonomy, and translational bioactivity scoring — all in a single 4-step pipeline.
+                    Upload a raw fungal genome to launch automated multi-model BGC mining, algorithmic chemical structure prediction, natural product taxonomy, and translational bioactivity scoring — all in one pipeline.
                   </p>
                 </div>
 
-                {/* Automated 4-step chain */}
+                {/* The pipeline's steps, in the catalogue's order (utils/steps.ts) */}
                 <div className="grid grid-cols-2 gap-2">
-                  {PIPELINE_STEPS.map((st) => {
-                    const Icon = st.icon;
+                  {STEPS.map((st) => {
+                    const { icon: Icon, color, desc } = STEP_OVERVIEW[st.id];
                     return (
                       <div
-                        key={st.step}
-                        className={`rounded-xl border bg-slate-50 dark:bg-dark-950/60 p-2.5 space-y-1 ${st.color}`}
+                        key={st.id}
+                        className={`rounded-xl border bg-slate-50 dark:bg-dark-950/60 p-2.5 space-y-1 ${color}`}
                       >
                         <div className="flex items-center justify-between">
                           <span className="text-caption font-mono font-bold uppercase px-1.5 py-0.5 rounded bg-slate-200 dark:bg-dark-900/80 border border-slate-300 dark:border-white/10 text-slate-700 dark:text-slate-300">
-                            {st.step}
+                            {stepBadge(st.id)}
                           </span>
                           <Icon className="w-3.5 h-3.5" aria-hidden="true" />
                         </div>
-                        <div className="text-xs font-bold text-slate-900 dark:text-white leading-tight">{st.title}</div>
-                        <p className="text-caption text-slate-600 dark:text-slate-400 leading-snug">{st.desc}</p>
+                        <div className="text-xs font-bold text-slate-900 dark:text-white leading-tight">{stepTitle(st.id)}</div>
+                        <p className="text-caption text-slate-600 dark:text-slate-400 leading-snug">{desc}</p>
                       </div>
                     );
                   })}
@@ -532,7 +500,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                     type="file"
                     ref={fileInputRef}
                     onChange={handleFileInputChange}
-                    accept={ALLOWED_STEP1_EXTENSIONS.join(',')}
+                    accept={ALLOWED_BGC_MINING_EXTENSIONS.join(',')}
                     className="hidden"
                     aria-label="Select genome sequence file"
                   />
@@ -647,8 +615,6 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                   type="button"
                   onClick={() => {
                     setStagedInfo(null);
-                    setTsvUpload(null);
-                    setTsvError(null);
                     setDeeppk(false);
                     setChamois(false);
                     setParas(false);
@@ -710,13 +676,13 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                 </div>
               </div>
 
-              {/* Step 1 Mining Tool Selection (Checkboxes) */}
+              {/* BGC Mining Tool Selection (Checkboxes) */}
               <div className="space-y-3">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                   <div>
                     <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
                       <Sliders className="w-4 h-4 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
-                      Step 1: BGC Mining Engines
+                      {stepLabel(BGC_MINING)} Engines
                     </h3>
                     <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
                       Select mining engines to execute. The FunSuite Consensus Merger merges consensus coordinates across all active tools.
@@ -726,16 +692,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                     <button
                       type="button"
                       onClick={() => {
-                        setSelectedTools({
-                          antismash: true,
-                          starfish: false,
-                          funbgcex: true,
-                          icsbgc: true,
-                          fbgm: false,
-                          smips: false,
-                          cassis: false,
-                          corefinder: false,
-                        });
+                        setSelectedTools(DEFAULT_SELECTED_TOOLS);
                         setIcsbgcAnchorScanOnly(false);
                         setDeeppk(false);
                         setChamois(false);
@@ -755,7 +712,6 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                           funbgcex: true,
                           icsbgc: true,
                           fbgm: true,
-                          smips: false,
                           cassis: false,
                           corefinder: true,
                         })
@@ -768,7 +724,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                  {STEP1_TOOL_DEFINITIONS.map((tool) => {
+                  {BGC_MINING_TOOL_DEFINITIONS.map((tool) => {
                     const lockReason = tool.gated ? gatedToolLock(tool.id) : null;
                     const isLocked = !!tool.disabled || lockReason !== null;
                     // T162: the native checkbox below (accent-cyan-700 / dark cyan-500, with its check mark) is what tells a checked
@@ -876,143 +832,73 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                   </section>
                 )}
 
-                {/* SMIPS & CASSIS inputs (T70): nothing starts without them */}
-                {(isSelected('smips') || isSelected('cassis')) && (
+                {/* CASSIS inputs (T70): nothing starts without its anchor gene IDs */}
+                {isSelected('cassis') && (
                   <section
                     aria-labelledby="anchor-tools-heading"
                     className="space-y-3 p-3.5 rounded-2xl bg-slate-50 dark:bg-dark-950/60 border border-slate-200 dark:border-slate-800"
                   >
                     <h4 id="anchor-tools-heading" className="text-xs font-bold text-slate-900 dark:text-white">
-                      SMIPS &amp; CASSIS inputs
+                      CASSIS inputs
                     </h4>
-
-                    {isSelected('smips') && (
-                      <fieldset className="space-y-2">
-                        <legend className="text-caption font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">
-                          SMIPS: InterProScan domains of the proteome
-                        </legend>
-                        <label className="flex items-start gap-2 text-xs text-slate-800 dark:text-slate-200 cursor-pointer">
-                          <input
-                            type="radio"
-                            name="smips-input"
-                            value="interproscan"
-                            checked={smipsInput === 'interproscan'}
-                            disabled={!availability?.smips.interproscan_ready}
-                            onChange={() => setSmipsInput('interproscan')}
-                            className="mt-0.5 w-4 h-4 border-slate-400 dark:border-slate-600 accent-cyan-700 dark:accent-cyan-500 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none disabled:cursor-not-allowed"
-                          />
-                          <span>
-                            Run InterProScan 6 installed on this server (offline; a whole proteome can take an hour or more)
-                            {availability && !availability.smips.interproscan_ready && (
-                              <span className="block mt-0.5 text-caption text-rose-700 dark:text-rose-300 break-words">
-                                Not ready: {availability.smips.interproscan_errors[0] ?? 'InterProScan pre-flight failed.'}
-                              </span>
-                            )}
-                          </span>
-                        </label>
-                        <label className="flex items-start gap-2 text-xs text-slate-800 dark:text-slate-200 cursor-pointer">
-                          <input
-                            type="radio"
-                            name="smips-input"
-                            value="uploaded_tsv"
-                            checked={smipsInput === 'uploaded_tsv'}
-                            onChange={() => setSmipsInput('uploaded_tsv')}
-                            className="mt-0.5 w-4 h-4 border-slate-400 dark:border-slate-600 accent-cyan-700 dark:accent-cyan-500 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none disabled:cursor-not-allowed"
-                          />
-                          <span>Use an InterProScan TSV computed for this genome&apos;s proteins (IDs = locus tags)</span>
-                        </label>
-                        {smipsInput === 'uploaded_tsv' && (
-                          <div className="pl-6 space-y-1.5">
-                            <label htmlFor="smips-tsv-input" className="block text-caption font-semibold text-slate-700 dark:text-slate-300">
-                              InterProScan TSV file (.tsv)
-                            </label>
-                            <input
-                              id="smips-tsv-input"
-                              type="file"
-                              accept=".tsv"
-                              onChange={handleTsvChange}
-                              disabled={isUploadingTsv}
-                              className="block w-full text-caption text-slate-700 dark:text-slate-300 file:mr-3 file:px-3 file:py-1.5 file:rounded-lg file:border file:border-slate-300 dark:file:border-slate-700 file:bg-white dark:file:bg-dark-900 file:text-slate-800 dark:file:text-slate-200 file:font-semibold rounded-lg focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
-                            />
-                            {isUploadingTsv && (
-                              <p className="text-caption text-slate-600 dark:text-slate-400" role="status">Uploading and checking the TSV…</p>
-                            )}
-                            {tsvUpload && (
-                              <p className="text-caption text-emerald-800 dark:text-emerald-300" role="status">
-                                {tsvUpload.filename}: {tsvUpload.rows} row(s) for {tsvUpload.proteins} protein(s)
-                              </p>
-                            )}
-                            {tsvError && (
-                              <p className="text-caption text-rose-700 dark:text-rose-300 break-words" role="alert">{tsvError}</p>
-                            )}
-                          </div>
-                        )}
-                      </fieldset>
-                    )}
-
-                    {isSelected('cassis') && (
-                      <fieldset className="space-y-2">
-                        <legend className="text-caption font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">
-                          CASSIS: anchor genes (one cassis.pl run each)
-                        </legend>
-                        <label className="flex items-start gap-2 text-xs text-slate-800 dark:text-slate-200 cursor-pointer">
-                          <input
-                            type="radio"
-                            name="cassis-anchor-source"
-                            value="smips"
-                            checked={cassisAnchorSource === 'smips'}
-                            onChange={() => setCassisAnchorSource('smips')}
-                            className="mt-0.5 w-4 h-4 border-slate-400 dark:border-slate-600 accent-cyan-700 dark:accent-cyan-500 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none disabled:cursor-not-allowed"
-                          />
-                          <span>
-                            The anchors SMIPS lists in this run (PKS, NRPS, hybrids, DMATS; SMIPS runs first)
-                            {!isSelected('smips') && (
-                              <span className="block mt-0.5 text-caption text-amber-800 dark:text-amber-300">Select SMIPS above to use this.</span>
-                            )}
-                          </span>
-                        </label>
-                        <label className="flex items-start gap-2 text-xs text-slate-800 dark:text-slate-200 cursor-pointer">
-                          <input
-                            type="radio"
-                            name="cassis-anchor-source"
-                            value="ids"
-                            checked={cassisAnchorSource === 'ids'}
-                            onChange={() => setCassisAnchorSource('ids')}
-                            className="mt-0.5 w-4 h-4 border-slate-400 dark:border-slate-600 accent-cyan-700 dark:accent-cyan-500 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none disabled:cursor-not-allowed"
-                          />
-                          <span>Anchor gene IDs I give</span>
-                        </label>
-                        {cassisAnchorSource === 'ids' && (
-                          <div className="pl-6 space-y-1">
-                            <label htmlFor="cassis-anchor-ids" className="block text-caption font-semibold text-slate-700 dark:text-slate-300">
-                              Anchor gene IDs (locus tags; separated by commas, spaces or new lines)
-                            </label>
-                            <textarea
-                              id="cassis-anchor-ids"
-                              rows={3}
-                              value={cassisAnchorText}
-                              onChange={(e) => setCassisAnchorText(e.target.value)}
-                              className="w-full bg-white dark:bg-dark-900 border border-slate-400 dark:border-slate-600 rounded-xl px-3 py-2 text-xs font-mono text-slate-900 dark:text-slate-100 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
-                              placeholder="e.g. AFUA_5G02660, AFUA_6G09660"
-                            />
-                            <p className="text-caption text-slate-600 dark:text-slate-400">{cassisAnchorIds.length} anchor gene(s)</p>
-                          </div>
-                        )}
-                        <p className="text-caption text-amber-800 dark:text-amber-300 leading-snug">
-                          cassis.pl runs MEME and FIMO once per anchor gene; with the anchors SMIPS finds in a whole genome, CASSIS can take hours.
-                        </p>
-                      </fieldset>
-                    )}
+                    <div className="space-y-1">
+                      <label htmlFor="cassis-anchor-ids" className="block text-caption font-semibold text-slate-700 dark:text-slate-300">
+                        CASSIS anchor gene IDs, one cassis.pl run each (locus tags; separated by commas, spaces or new lines)
+                      </label>
+                      <textarea
+                        id="cassis-anchor-ids"
+                        rows={3}
+                        value={cassisAnchorText}
+                        onChange={(e) => setCassisAnchorText(e.target.value)}
+                        className="w-full bg-white dark:bg-dark-900 border border-slate-400 dark:border-slate-600 rounded-xl px-3 py-2 text-xs font-mono text-slate-900 dark:text-slate-100 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
+                        placeholder="e.g. AFUA_5G02660, AFUA_6G09660"
+                      />
+                      <p className="text-caption text-slate-600 dark:text-slate-400">{cassisAnchorIds.length} anchor gene(s)</p>
+                    </div>
+                    <p className="text-caption text-amber-800 dark:text-amber-300 leading-snug">
+                      cassis.pl runs MEME and FIMO once per anchor gene (about 40 minutes per anchor upstream).
+                    </p>
                   </section>
                 )}
 
-                {/* Step 2 option (T243): PARAS adds a fourth A-domain predictor, locally; optional, so opt-in */}
+                {/* BGC Annotate (decision 41, T316): every job runs InterProScan and SMIPS on the BGC proteins; no box, a status */}
+                <section
+                  aria-labelledby="bgc-annotate-interproscan-heading"
+                  className="space-y-2 p-3.5 rounded-2xl bg-slate-50 dark:bg-dark-950/60 border border-slate-200 dark:border-slate-800"
+                >
+                  <h4 id="bgc-annotate-interproscan-heading" className="text-xs font-bold text-slate-900 dark:text-white">
+                    {stepLabel(BGC_ANNOTATE)} &mdash; InterProScan and SMIPS on the BGC proteins
+                  </h4>
+                  <p className="text-caption text-slate-700 dark:text-slate-300 leading-snug">
+                    Every job runs InterProScan 6 with every member installed on this server (the deep-learning ones included), GO terms and
+                    pathways, and then SMIPS, on the proteins of the consolidated BGCs only, inside {stepTitle(BGC_ANNOTATE)}: measured at
+                    about 80 minutes for 177 proteins on a laptop, half of it in the deep-learning members, and more for more proteins. A re-run
+                    searches only proteins it has not seen. Their calls are evidence of the BGC genes; SMIPS adds no BGC.
+                  </p>
+                  <p id="bgc-annotate-interproscan-status" role="status" className="text-caption leading-snug break-words">
+                    {availabilityError ? (
+                      <span className="text-slate-600 dark:text-slate-400">
+                        Could not check this server&apos;s InterProScan installation; the job&apos;s pre-flight still verifies it.
+                      </span>
+                    ) : !availability ? (
+                      <span className="text-slate-600 dark:text-slate-400">Checking whether InterProScan can run on this server…</span>
+                    ) : availability.bgc_annotate.ready ? (
+                      <span className="text-emerald-800 dark:text-emerald-300">InterProScan and SMIPS are ready on this server.</span>
+                    ) : (
+                      <span className="text-rose-700 dark:text-rose-300">
+                        Not ready on this server: {availability.bgc_annotate.errors[0] ?? 'their pre-flight failed.'}
+                      </span>
+                    )}
+                  </p>
+                </section>
+
+                {/* Chemical Structure option (T243): PARAS adds a fourth A-domain predictor, locally; optional, so opt-in */}
                 <section
                   aria-labelledby="paras-option-heading"
                   className="space-y-2 p-3.5 rounded-2xl bg-slate-50 dark:bg-dark-950/60 border border-slate-200 dark:border-slate-800"
                 >
                   <h4 id="paras-option-heading" className="text-xs font-bold text-slate-900 dark:text-white">
-                    Step 2: optional A-domain predictor
+                    {stepLabel(CHEMICAL_STRUCTURE)} &mdash; optional A-domain predictor
                   </h4>
                   <label htmlFor="paras-opt-in" className="flex items-start gap-2 min-h-6 py-0.5 text-xs text-slate-800 dark:text-slate-200 cursor-pointer">
                     <input
@@ -1028,14 +914,14 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                   <div id="paras-status" role="status" className="pl-6 space-y-1 text-caption leading-snug break-words">
                     {paras ? (
                       <p className="text-slate-700 dark:text-slate-300">
-                        Step 2 will ask PARAS (standard model, 37 substrates) about the whole proteins whose A domains the structure route lets
+                        The Chemical Structure step will ask PARAS (standard model, 37 substrates) about the whole proteins whose A domains the structure route lets
                         a predictor read, in one local run of about 1 GB of memory. Its call is recorded after antiSMASH&apos;s call and the
                         Stachelhaus-NN match, with its own number (the share of its trees that vote for the substrate) and its top 5; a drawn
                         structure takes it only where no earlier call can be drawn.
                       </p>
                     ) : (
                       <p className="text-slate-700 dark:text-slate-300">
-                        Off by default: PARAS does not run. Step 2 then records antiSMASH&apos;s and the Stachelhaus-NN calls only, and the
+                        Off by default: PARAS does not run. The Chemical Structure step then records antiSMASH&apos;s and the Stachelhaus-NN calls only, and the
                         PARAS card says &quot;not requested&quot;.
                       </p>
                     )}
@@ -1057,13 +943,13 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                   </div>
                 </section>
 
-                {/* Step 3 option (T101): CHAMOIS predicts ChemOnt classes from the BGC genes, locally; optional, so opt-in */}
+                {/* Chemical Classification option (T101): CHAMOIS predicts ChemOnt classes from the BGC genes, locally; optional, so opt-in */}
                 <section
                   aria-labelledby="chamois-option-heading"
                   className="space-y-2 p-3.5 rounded-2xl bg-slate-50 dark:bg-dark-950/60 border border-slate-200 dark:border-slate-800"
                 >
                   <h4 id="chamois-option-heading" className="text-xs font-bold text-slate-900 dark:text-white">
-                    Step 3: optional prediction from the genes
+                    {stepLabel(CHEMICAL_CLASSIFICATION)} &mdash; optional prediction from the genes
                   </h4>
                   <label htmlFor="chamois-opt-in" className="flex items-start gap-2 min-h-6 py-0.5 text-xs text-slate-800 dark:text-slate-200 cursor-pointer">
                     <input
@@ -1079,13 +965,13 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                   <div id="chamois-status" role="status" className="pl-6 space-y-1 text-caption leading-snug break-words">
                     {chamois ? (
                       <p className="text-slate-700 dark:text-slate-300">
-                        Step 3 will run the upstream CHAMOIS command on each BGC&apos;s antiSMASH region (a region shared by several BGCs is
+                        The Chemical Classification step will run the upstream CHAMOIS command on each BGC&apos;s antiSMASH region (a region shared by several BGCs is
                         predicted once), on this server: nothing is uploaded and no external service is called. It typically takes a few
                         seconds per sample.
                       </p>
                     ) : (
                       <p className="text-slate-700 dark:text-slate-300">
-                        Off by default: CHAMOIS does not run. Step 3 then reports BGC-MAC, NPClassifier and ClassyFire only, and the CHAMOIS
+                        Off by default: CHAMOIS does not run. The Chemical Classification step then reports BGC-MAC, NPClassifier and ClassyFire only, and the CHAMOIS
                         card says &quot;not requested&quot;.
                       </p>
                     )}
@@ -1107,13 +993,13 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                   </div>
                 </section>
 
-                {/* Step 4 option (T95): Deep-PK sends the predicted structures to an external server, so it is opt-in */}
+                {/* Bioactivity & Properties option (T95): Deep-PK sends the predicted structures to an external server, so it is opt-in */}
                 <section
                   aria-labelledby="deeppk-option-heading"
                   className="space-y-2 p-3.5 rounded-2xl bg-slate-50 dark:bg-dark-950/60 border border-slate-200 dark:border-slate-800"
                 >
                   <h4 id="deeppk-option-heading" className="text-xs font-bold text-slate-900 dark:text-white">
-                    Step 4: optional external prediction
+                    {stepLabel(BIOACTIVITY_PROPERTIES)} &mdash; optional external prediction
                   </h4>
                   <label htmlFor="deeppk-opt-in" className="flex items-start gap-2 min-h-6 py-0.5 text-xs text-slate-800 dark:text-slate-200 cursor-pointer">
                     <input
@@ -1129,13 +1015,13 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                   <div id="deeppk-status" role="status" className="pl-6 space-y-1 text-caption leading-snug break-words">
                     {deeppk ? (
                       <p className="text-amber-800 dark:text-amber-300">
-                        Step 4 will send this sample&apos;s unique predicted SMILES to the Deep-PK server at the University of Queensland
+                        The Bioactivity &amp; Properties step will send this sample&apos;s unique predicted SMILES to the Deep-PK server at the University of Queensland
                         (biosig.lab.uq.edu.au/deeppk), which deletes stored data 7 days after the results are ready. If the service cannot be
-                        reached the job fails at Step 4.
+                        reached the job fails at that step.
                       </p>
                     ) : (
                       <p className="text-slate-700 dark:text-slate-300">
-                        Off by default: nothing is sent to Deep-PK. Step 4 then reports ADMET-AI and PIKAChU only, and the Deep-PK card
+                        Off by default: nothing is sent to Deep-PK. The Bioactivity &amp; Properties step then reports ADMET-AI and PIKAChU only, and the Deep-PK card
                         says &quot;not requested&quot;.
                       </p>
                     )}

@@ -1,11 +1,11 @@
 import React from 'react';
 import { Info } from 'lucide-react';
 
-/** Why the five Step 4 bioactivity scores are null (T11): the one place this sentence lives. */
+/** Why the five Bioactivity & Properties scores are null (T11): the one place this sentence lives. */
 export const BIOACTIVITY_NOT_COMPUTED_REASON = 'no bioactivity predictor is wired';
 
 /**
- * Step 4 empty state for a value the JSON holds as `null` (`not_computed`), shown instead of a
+ * Bioactivity & Properties empty state for a value the JSON holds as `null` (`not_computed`), shown instead of a
  * zero radar, gauge or badge (T67). `reason` defaults to the bioactivity-score one; `inline`
  * fits a table cell or a metric tile, keeping the reason for screen readers and the tooltip.
  */

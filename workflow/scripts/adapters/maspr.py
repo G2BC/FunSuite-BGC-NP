@@ -15,7 +15,7 @@ class MasprAdapter(ToolAdapter):
     helper environment (``workflow/envs/maspr.yaml``) that loads ESM-2 650M once and answers every
     gene holding A domains by calling the route function of the upstream ``maspr_server.py``
     in-process (T190: no server, no port), and writes the calls as the predictions JSON that
-    ``funsuite structure --maspr-output`` consumes. Nothing is downloaded at run time: the pinned
+    ``funsuite chemical-structure --maspr-output`` consumes. Nothing is downloaded at run time: the pinned
     clone, ``maspr_model.pt``, the ``aden_predict`` binary and the ESM-2 650M files must have
     been installed by ``funsuite setup``.
 

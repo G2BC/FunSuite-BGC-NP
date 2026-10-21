@@ -1,0 +1,912 @@
+"""BGC Annotate (Step 2): ingest the Step 1 context the consolidated report records (T269; spec §3, §4.1, §5, §7 and §13,
+"The context ingest").
+
+The annotator ``context_ingest`` runs no tool and reads one file: BGC Mining's consolidated report
+(``consolidated/fungi_bgc_consolidated.json``), never a tool's own output again. Consolidation already read CoreFinder,
+BiG-SCAPE, the MIBiG search, FunBGCeX and starfish into it; this module turns what the report records about the
+consolidated BGCs and their genes into evidence rows, each with the ``method`` its Step 1 source recorded:
+
+gene rows (on the genes of the consolidated BGCs, spec §1)
+
+* ``corefinder_gene_role``: CoreFinder's label of a gene (``biosynthetic``, ``biosynthetic-additional``, ``transport``,
+  ``regulatory``, ``other``), from either way the report records it: the gene's ``origins`` from the
+  ``corefinder_annotation`` rule's run on the antiSMASH regions (Snakemake), or ``annotations.corefinder_function`` from
+  consolidation's own CoreFinder run of the BGC (``funsuite consolidate --run-corefinder``, ``bgc-mining``, a web job);
+  ML, E4 (P3); ``biosynthetic`` is an independent core vote (P10);
+* ``miner_core_call``: the core genes the report records for a miner no other annotator reads (f-BGM's
+  ``putative_core_enzyme``, E4: f-BGM's core-enzyme model; icsbgc's PF05141 anchor and co-anchors, E3). antiSMASH's core
+  genes are ``antismash_harvest``'s (T267), SMIPS's anchors ``interproscan_ingest``'s (T268); a ``CASSIS`` cluster's core
+  gene is the anchor it was given, not a call; FunBGCeX's ``core_genes`` hold its class label, not a gene (card T327);
+* ``starship_captain``: a starfish candidate captain that is a gene of a consolidated BGC (decision 36: the captain gene
+  and its family only; no element, cargo or position inside an element), E3.
+
+BGC rows (spec §3.2)
+
+* ``corefinder_product_class``: CoreFinder's product class of the input it labelled (ML, E4);
+* ``gcf_membership``: each BiG-SCAPE family a tool prediction of the BGC was put in, with the other consolidated BGCs
+  of the family and the below-cutoff edges of the BGC's records (E4, BGC context);
+* ``mibig_hit``: the BGC's ``mibig_top_hit`` (antiSMASH's KnownClusterBlast, or consolidation's MIBiG search; names
+  only), E4;
+* ``funbgcs_similar_bgc``: FunBGCeX's "Similar BGC", an entry of the FunBGCs database (names only), E4;
+* ``captain_proximity``: the BGC's ``mobilome.nearest_captain`` as consolidation recorded it (read, never recomputed;
+  ``boundary_method`` ``not_computed``), E5: context, never a role (P5).
+
+A source the run did not have is not an error: the report's ``metadata.annotator_summaries.context_ingest`` says, per
+source, what the consolidated report records (ingested, not run, skipped with its reason, failed), so "not run" never
+reads as "nothing found". A value the report records without a ``method`` gives no row (spec §3.3 rule 2) and a
+warning.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import threading
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+from .. import __version__ as FUNSUITE_VERSION
+from ..annotation_contract import vocabulary
+from ..consolidation.models import (
+    METHOD_LABEL_PATTERN,
+    AnnotationDatabase,
+    ConsolidatedBGC,
+    ConsolidatedSampleReport,
+    ToolEvidence,
+    is_funbgcs_accession,
+)
+from ..consolidation.parsers.antismash import AntiSMASHParser
+from ..consolidation.parsers.cassis import CASSISParser
+from ..consolidation.parsers.corefinder import CoreFinderParser
+from ..consolidation.parsers.fbgm import FBGMParser
+from ..consolidation.parsers.funbgcex import FunBGCeXParser
+from ..consolidation.parsers.icsbgc import ICSBGCParser
+from ..consolidation.parsers.smips import SMIPSParser
+from ..consolidation.parsers.starfish import StarfishParser
+from ..step_reports import read_report
+from .annotator import (
+    Annotator,
+    AnnotatorContext,
+    AnnotatorDescription,
+    BgcInput,
+    ProteinInput,
+    RowsBySubject,
+    register_annotator,
+)
+
+#: The annotator's id (spec §8). It runs no tool and reads FunSuite's own consolidated report: its tool is ``funsuite``
+#: and its version the package's; each row names the upstream tool its value came from.
+ANNOTATOR = "context_ingest"
+TOOL = "funsuite"
+#: The version of this module's reading of the report: it is in the cache key, so a change ingests every protein again.
+INGEST_VERSION = "1"
+
+#: Tool names as the consolidated report writes them (each parser's ``tool_name``).
+COREFINDER = CoreFinderParser.tool_name
+FBGM = FBGMParser.tool_name
+ICSBGC = ICSBGCParser.tool_name
+FUNBGCEX = FunBGCeXParser.tool_name
+ANTISMASH = AntiSMASHParser.tool_name
+SMIPS = SMIPSParser.tool_name
+CASSIS = CASSISParser.tool_name
+STARFISH = StarfishParser.tool_name
+
+#: The ways the report records CoreFinder's labels (``via`` of a row's source).
+VIA_COREFINDER_RULE = "corefinder_annotation"  # results/<sample>/corefinder read as gene roles (T108)
+VIA_COREFINDER_CONSOLIDATION = "consolidation --run-corefinder"  # consolidation's own run of the BGC (T105)
+#: CoreFinder's per-gene labels (``gene_function`` of its summary; ``corefinder_function`` of a gene's annotations).
+COREFINDER_FUNCTION_KEY = "function"
+COREFINDER_ANNOTATION_KEY = "corefinder_function"
+
+#: Why a miner's core genes, which the report records per gene, are not this annotator's ``miner_core_call`` rows.
+CORE_CALLS_READ_ELSEWHERE: dict[str, str] = {
+    ANTISMASH: "antismash_harvest (T267) writes antiSMASH's core genes from its JSON",
+    SMIPS: "interproscan_ingest (T268) writes SMIPS's anchors from its anchor table",
+    CASSIS: "a cassis.pl cluster's core gene is the anchor it was given (SMIPS's, or the user's), not a call of CASSIS",
+    FUNBGCEX: "the report records FunBGCeX's 'Core enzymes' class label in core_genes, not a gene (card T327)",
+    COREFINDER: "its labels are corefinder_gene_role rows: an independent vote (P10), not a miner's core call",
+}
+#: The level hints (spec §5): ML predictions E4 (P3); a profile-HMM family E3; BGC context E4 (as antismash_harvest's
+#: KnownClusterBlast and ClusterBlast rows); the captain's proximity never informs a role (P5), E5.
+LEVELS: dict[str, str] = {
+    "corefinder_gene_role": "E4",
+    "corefinder_product_class": "E4",
+    f"miner_core_call:{FBGM}": "E4",  # f-BGM's CoreEnzymeIdentificationModel (src/model/fbgm/bgc_prediction.py)
+    f"miner_core_call:{ICSBGC}": "E3",  # the PF05141 (DIT1_PvcA) profile scan
+    "starship_captain": "E3",  # starfish's YR profiles and the YRsuperfams family search
+    "gcf_membership": "E4",
+    "mibig_hit": "E4",
+    "funbgcs_similar_bgc": "E4",
+    "captain_proximity": "E5",
+}
+#: Spec §6.2 P5, written on the starfish rows.
+CAPTAIN_POLICY = "P5: the candidate captain gene alone gets starship_machinery (decision 36); no element, cargo or position inside one"
+PROXIMITY_POLICY = "P5: the BGC's captain proximity is context, never a role (decision 36)"
+#: The database a captain's family comes from: the profiles the starfish package ships (``YRsuperfams.p1-512.hmm``).
+STARFISH_FAMILY_DB = "YRsuperfams.p1-512.hmm"
+#: The database of FunBGCeX's "Similar BGC": the FunBGCs database its package ships.
+FUNBGCS_DB = "FunBGCs"
+MIBIG_DB = "MIBiG"
+#: Who made a MIBiG hit, by the ``<tool>`` of its method (``mibig_blast.KCB_METHOD`` for consolidation's search).
+MIBIG_SOURCES: dict[str, str] = {
+    "antiSMASH": "antiSMASH's KnownClusterBlast of the BGC's antiSMASH region",
+    "antismash-kcb-algorithm": "consolidation's MIBiG search (mibig_blast: DIAMOND, ranked by antiSMASH's KnownClusterBlast scoring)",
+}
+
+
+class ContextReportUnusable(ValueError):
+    """The consolidated report cannot be read as a BGC Mining report; the message names the file."""
+
+
+def _evidence_class(feature_type: str) -> str:
+    """The evidence class the vocabulary gives ``feature_type`` from this annotator (spec §4.1)."""
+    return next(e.evidence_class for e in vocabulary().feature_types[feature_type].emitters if e.annotator == ANNOTATOR)
+
+
+def _clean(text: Any) -> str:
+    """One line of text: a run of whitespace (tabs and line breaks included) is one space."""
+    return " ".join(str(text if text is not None else "").split())
+
+
+def _float(value: Any) -> float | None:
+    try:
+        return float(value) if value is not None else None
+    except (TypeError, ValueError):
+        return None
+
+
+def _jsonable(value: Any) -> Any:
+    return json.loads(json.dumps(value, sort_keys=True, default=str))
+
+
+def _sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with open(path, "rb") as handle:
+        for block in iter(lambda: handle.read(1 << 20), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def _tree_path(path: Path, sample_dir: Path) -> str:
+    try:
+        return path.resolve().relative_to(sample_dir.resolve()).as_posix()
+    except ValueError:
+        return str(path)
+
+
+def split_method(method: Any) -> tuple[str, str] | None:
+    """``(tool, version)`` of an ``upstream:<tool>@<version>`` label, ``("funsuite", <this package's version>)`` of a
+    ``funsuite-heuristic:<name>`` one; ``None`` for anything else (no method, ``not_computed``, a malformed label)."""
+    if not isinstance(method, str) or not METHOD_LABEL_PATTERN.match(method):
+        return None
+    if method.startswith("upstream:"):
+        tool, version = method.removeprefix("upstream:").split("@", 1)
+        return tool, version
+    if method.startswith("funsuite-heuristic:"):
+        return TOOL, FUNSUITE_VERSION
+    return None
+
+
+# --------------------------------------------------------------------------- facts and rows
+
+
+@dataclass
+class _Fact:
+    """One fact the report records, before it is a row: the fields of the row, and the provenance lists that two
+    records of one fact are merged on (``locus_tags``, ``sources``)."""
+
+    feature_type: str
+    feature_id: str
+    method: str
+    level_hint: str
+    feature_label: str | None = None
+    score: float | None = None
+    score_kind: str | None = None
+    evalue: float | None = None
+    database: tuple[str, str, str] | None = None  # (name, version, version source)
+    qualifiers: dict[str, Any] = field(default_factory=dict)
+    locus_tags: set[str] = field(default_factory=set)
+    sources: list[dict[str, Any]] = field(default_factory=list)
+
+    def key(self) -> tuple[Any, ...]:
+        """What the row's evidence id hashes besides the subject (spec §3.1): two facts with one key are one row."""
+        _tool, version = split_method(self.method) or ("", "")
+        return (self.feature_type, self.feature_id, version, self.database[1] if self.database else None)
+
+    def row(self) -> dict[str, Any]:
+        tool, version = split_method(self.method) or ("", "")
+        qualifiers = dict(self.qualifiers)
+        if self.locus_tags:
+            qualifiers["locus_tags"] = sorted(self.locus_tags)
+        if self.sources:
+            qualifiers["sources"] = sorted(
+                {json.dumps(_jsonable(s), sort_keys=True): s for s in self.sources}.values(),
+                key=lambda s: json.dumps(_jsonable(s), sort_keys=True),
+            )
+        if tool == TOOL:
+            qualifiers["version_source"] = (
+                "this FunSuite: the consolidated report records no version of the consolidation that computed it"
+            )
+        if self.database is not None and self.database[2] == "pinned":
+            qualifiers["db_version_source"] = "pinned"
+        return {
+            "tool": tool,
+            "tool_version": version,
+            "db_name": self.database[0] if self.database else None,
+            "db_version": self.database[1] if self.database else None,
+            "method": self.method,
+            "feature_type": self.feature_type,
+            "feature_id": _clean(self.feature_id),
+            "feature_label": _clean(self.feature_label) if self.feature_label else None,
+            "q_start": None,
+            "q_end": None,
+            "score": self.score,
+            "score_kind": self.score_kind if self.score is not None else None,
+            "evalue": self.evalue,
+            "identity": None,
+            "q_coverage": None,
+            "t_coverage": None,
+            "evidence_class": _evidence_class(self.feature_type),
+            "level_hint": self.level_hint,
+            "qualifiers": _jsonable(qualifiers),
+        }
+
+
+class _Facts:
+    """The facts of one subject kind (sequence keys or BGC ids), merged by evidence identity."""
+
+    def __init__(self, notes: list[str]) -> None:
+        self.by_subject: dict[str, dict[tuple[Any, ...], _Fact]] = {}
+        self.notes = notes
+
+    def add(self, subject: str, fact: _Fact) -> None:
+        facts = self.by_subject.setdefault(subject, {})
+        kept = facts.get(fact.key())
+        if kept is None:
+            facts[fact.key()] = fact
+        elif kept.method != fact.method:
+            self.notes.append(
+                f"{fact.feature_type} {fact.feature_id} of {subject} is recorded with two methods ({kept.method}, "
+                f"{fact.method}) and one version: only the first is written"
+            )
+        else:
+            kept.locus_tags |= fact.locus_tags
+            kept.sources.extend(fact.sources)
+
+    def rows(self) -> dict[str, list[dict[str, Any]]]:
+        return {
+            subject: [facts[key].row() for key in sorted(facts, key=lambda k: json.dumps(k, default=str))]
+            for subject, facts in self.by_subject.items()
+        }
+
+
+# --------------------------------------------------------------------------- the reading
+
+
+@dataclass
+class _Reading:
+    """What :func:`read_context` made of the report: rows by sequence key and by BGC id, and the summary."""
+
+    gene_rows: dict[str, list[dict[str, Any]]]
+    bgc_rows: dict[str, list[dict[str, Any]]]
+    summary: dict[str, Any]
+    notes: list[str]
+    databases: list[AnnotationDatabase]
+
+
+class _Reader:
+    """One pass over the consolidated report."""
+
+    def __init__(self, report: ConsolidatedSampleReport, proteins: Mapping[str, ProteinInput]) -> None:
+        self.report = report
+        self.key_of = {tag: key for key, protein in proteins.items() for tag in protein.locus_tags}
+        self.notes: list[str] = []
+        self.genes = _Facts(self.notes)
+        self.bgcs = _Facts(self.notes)
+        self.no_method: dict[str, set[str]] = {}
+        self.no_key: dict[str, set[str]] = {}
+        self.tools = set(report.tools_detected) | set((report.metadata or {}).get("tool_runs") or {})
+
+    # -- helpers
+
+    def _skip_no_method(self, what: str, where: str) -> None:
+        self.no_method.setdefault(what, set()).add(where)
+
+    def _gene(self, bgc: ConsolidatedBGC, tag: str, fact: _Fact) -> bool:
+        """Add a gene fact on ``tag`` (a gene of ``bgc``); ``False`` when the gene carries no sequence key."""
+        key = self.key_of.get(tag)
+        if key is None:
+            self.no_key.setdefault(fact.feature_type, set()).add(tag)
+            return False
+        fact.locus_tags.add(tag)
+        self.genes.add(key, fact)
+        return True
+
+    # -- CoreFinder
+
+    def corefinder(self) -> dict[str, Any]:
+        labels: dict[str, set[str]] = {}
+        products: dict[str, set[str]] = {}
+        routes: dict[str, int] = {}
+        for bgc in self.report.bgcs:
+            genes = {gene.locus_tag: gene for gene in bgc.genes}
+            # The corefinder_annotation rule's run on the antiSMASH regions (T108): the merger's gene origins.
+            inputs: dict[tuple[str, str, str | None], set[str]] = {}
+            for gene in bgc.genes:
+                for origin in gene.origins:
+                    if origin.tool_name != COREFINDER or COREFINDER_FUNCTION_KEY not in origin.metadata:
+                        continue
+                    label = str(origin.metadata.get(COREFINDER_FUNCTION_KEY) or "")
+                    source = {"via": VIA_COREFINDER_RULE, "bgc": bgc.consolidated_id, "corefinder_input": origin.original_id,
+                              "product": origin.raw_class}
+                    if origin.method is None or split_method(origin.method) is None:
+                        self._skip_no_method("corefinder_gene_role", gene.locus_tag)
+                        continue
+                    flags = {k: origin.metadata[k] for k in ("is_core", "is_tailoring") if k in origin.metadata}
+                    fact = _Fact("corefinder_gene_role", label, origin.method, LEVELS["corefinder_gene_role"],
+                                 sources=[{**source, **flags}])
+                    if label and self._gene(bgc, gene.locus_tag, fact):
+                        labels.setdefault(label, set()).add(gene.locus_tag)
+                        routes[VIA_COREFINDER_RULE] = routes.get(VIA_COREFINDER_RULE, 0) + 1
+                    inputs.setdefault((origin.original_id, origin.raw_class, origin.method), set()).add(gene.locus_tag)
+            for (region, product, method), tags in inputs.items():
+                self._product(bgc, product, method, {"via": VIA_COREFINDER_RULE, "corefinder_input": region,
+                                                     "genes_labelled_in_this_bgc": len(tags)}, products)
+            # Consolidation's own CoreFinder run of the BGC (--run-corefinder): a tool prediction and gene annotations.
+            for prediction in bgc.tool_predictions:
+                if prediction.tool_name != COREFINDER:
+                    continue
+                method = prediction.method
+                if method is None or split_method(method) is None:
+                    self._skip_no_method("corefinder_product_class", bgc.consolidated_id)
+                    self._skip_no_method("corefinder_gene_role", bgc.consolidated_id)
+                    continue
+                labelled = 0
+                for tag, gene in genes.items():
+                    label = str((gene.annotations or {}).get(COREFINDER_ANNOTATION_KEY) or "")
+                    if not label:
+                        continue
+                    fact = _Fact("corefinder_gene_role", label, method, LEVELS["corefinder_gene_role"],
+                                 sources=[{"via": VIA_COREFINDER_CONSOLIDATION, "bgc": bgc.consolidated_id,
+                                           "corefinder_input": prediction.original_id, "product": prediction.raw_class}])
+                    if self._gene(bgc, tag, fact):
+                        labels.setdefault(label, set()).add(tag)
+                        routes[VIA_COREFINDER_CONSOLIDATION] = routes.get(VIA_COREFINDER_CONSOLIDATION, 0) + 1
+                        labelled += 1
+                self._product(bgc, prediction.raw_class, method, {"via": VIA_COREFINDER_CONSOLIDATION,
+                                                                  "corefinder_input": prediction.original_id,
+                                                                  "genes_labelled_in_this_bgc": labelled}, products)
+        recorded = (self.report.metadata or {}).get("corefinder")
+        recorded = recorded if isinstance(recorded, dict) else {}
+        if labels or products:
+            status = "ingested"
+        elif recorded.get("status"):
+            status = str(recorded["status"])  # a consolidation run that was skipped, failed or labelled nothing here
+        elif COREFINDER in self.tools:
+            status = "in the report, nothing on the scope"
+        else:
+            status = "not_run"
+        if recorded.get("status") == "failed":
+            self.notes.append(f"the consolidated report records a failed CoreFinder run: {recorded.get('error') or 'no message'}")
+        summary: dict[str, Any] = {
+            "status": status,
+            "routes": dict(sorted(routes.items())),
+            "labels": {label: len(tags) for label, tags in sorted(labels.items())},
+            "genes_labelled": len({tag for tags in labels.values() for tag in tags}),
+            "bgcs_with_a_product_class": len(products),
+            "product_classes": dict(sorted((p, len(b)) for p, b in _invert(products).items())),
+        }
+        if recorded:
+            summary["consolidation_run"] = {k: recorded[k] for k in ("status", "reason", "error", "reused", "bgcs_enriched") if k in recorded}
+        if summary["status"] == "not_run":
+            summary["why"] = "the consolidated report records no CoreFinder label (corefinder was not part of this sample's BGC Mining)"
+        return summary
+
+    def _product(self, bgc: ConsolidatedBGC, product: str, method: str, source: dict[str, Any], products: dict[str, set[str]]) -> None:
+        if not product:
+            return
+        self.bgcs.add(bgc.consolidated_id, _Fact("corefinder_product_class", product, method, LEVELS["corefinder_product_class"],
+                                                 sources=[source]))
+        products.setdefault(bgc.consolidated_id, set()).add(product)
+
+    # -- the miners' core calls
+
+    def core_calls(self) -> dict[str, Any]:
+        ingested: dict[str, set[str]] = {}
+        elsewhere: dict[str, set[str]] = {}
+        not_read: dict[str, set[str]] = {}
+        for bgc in self.report.bgcs:
+            genes = {gene.locus_tag for gene in bgc.genes}
+            for prediction in bgc.tool_predictions:
+                reader = CORE_CALL_READERS.get(prediction.tool_name)
+                if reader is None:
+                    called = [str(g) for g in prediction.metadata.get("core_genes") or []]
+                    if prediction.tool_name in CORE_CALLS_READ_ELSEWHERE:
+                        elsewhere.setdefault(prediction.tool_name, set()).update(g for g in called if g in genes)
+                    elif any(g in genes for g in called):
+                        not_read.setdefault(prediction.tool_name, set()).update(g for g in called if g in genes)
+                    continue
+                for tag, fact in reader(prediction):
+                    if tag not in genes:
+                        continue
+                    if fact is None:
+                        self._skip_no_method(f"miner_core_call:{prediction.tool_name}", tag)
+                    elif self._gene(bgc, tag, fact):
+                        ingested.setdefault(prediction.tool_name, set()).add(tag)
+        for tool, tags in sorted(not_read.items()):
+            self.notes.append(
+                f"the consolidated report records core genes of {tool} ({', '.join(sorted(tags)[:10])}), which "
+                "context_ingest has no reading for: not ingested"
+            )
+        return {
+            "ingested": {tool: sorted(tags) for tool, tags in sorted(ingested.items())},
+            "read_by_another_annotator_or_not_a_call": {
+                tool: {"why": CORE_CALLS_READ_ELSEWHERE[tool], "genes_on_the_scope": len(tags)}
+                for tool, tags in sorted(elsewhere.items())
+            },
+            "not_read": {tool: sorted(tags) for tool, tags in sorted(not_read.items())},
+        }
+
+    # -- starfish
+
+    def starfish(self) -> dict[str, Any]:
+        captains = list(self.report.starfish_captains)
+        threshold = (self.report.metadata or {}).get("captain_max_distance_bp")
+        scaffold_of: dict[str, set[str]] = {}
+        bgc_of: dict[str, ConsolidatedBGC] = {}
+        for bgc in self.report.bgcs:
+            for gene in bgc.genes:
+                scaffold_of.setdefault(gene.locus_tag, set()).add(bgc.scaffold)
+                bgc_of.setdefault(gene.locus_tag, bgc)
+        on_scope: list[str] = []
+        predicted: list[str] = []
+        elsewhere: list[str] = []
+        for captain in captains:
+            if captain.gene_origin != "existing":
+                predicted.append(captain.gene_id)
+                continue
+            if captain.gene_id not in bgc_of:
+                elsewhere.append(captain.gene_id)
+                continue
+            if captain.contig not in scaffold_of[captain.gene_id]:
+                self.notes.append(
+                    f"starfish captain {captain.gene_id} is on {captain.contig}, the consolidated gene of that locus tag "
+                    f"on {', '.join(sorted(scaffold_of[captain.gene_id]))}: no starship_captain row"
+                )
+                continue
+            if split_method(captain.method) is None:
+                self._skip_no_method("starship_captain", captain.gene_id)
+                continue
+            _tool, version = split_method(captain.method)
+            fact = _Fact(
+                "starship_captain",
+                f"captain:{captain.captain_family or 'no_family_hit'}",
+                captain.method,
+                LEVELS["starship_captain"],
+                feature_label=captain.captain_family,
+                score=captain.family_bitscore,
+                score_kind="bitscore",
+                evalue=captain.family_evalue,
+                database=(STARFISH_FAMILY_DB, f"starfish-{version}", "pinned") if captain.captain_family else None,
+                qualifiers={
+                    "captain_gene": captain.gene_id,
+                    "contig": captain.contig,
+                    "start": captain.start,
+                    "end": captain.end,
+                    "strand": captain.strand,
+                    "coord_source": "starfish (metaeuk's gene model, renamed to the input gene it overlaps)",
+                    "gene_origin": captain.gene_origin,
+                    "captain_family": captain.captain_family,
+                    "scope": captain.scope,
+                    "boundary_method": captain.boundary_method,
+                    "policy": CAPTAIN_POLICY,
+                },
+            )
+            if self._gene(bgc_of[captain.gene_id], captain.gene_id, fact):
+                on_scope.append(captain.gene_id)
+        near = 0
+        for bgc in self.report.bgcs:
+            proximity = bgc.mobilome.nearest_captain
+            if proximity is None:
+                continue
+            if split_method(proximity.method) is None:
+                self._skip_no_method("captain_proximity", bgc.consolidated_id)
+                continue
+            near += 1
+            self.bgcs.add(
+                bgc.consolidated_id,
+                _Fact(
+                    "captain_proximity",
+                    f"captain:{proximity.gene_id}",
+                    proximity.method,
+                    LEVELS["captain_proximity"],
+                    feature_label=proximity.captain_family,
+                    qualifiers={
+                        "captain_gene": proximity.gene_id,
+                        "captain_family": proximity.captain_family,
+                        "contig": proximity.contig,
+                        "distance_bp": proximity.distance_bp,
+                        "bgc_side": proximity.bgc_side,
+                        "captain_strand": proximity.captain_strand,
+                        "first_gene_id": proximity.first_gene_id,
+                        "first_gene_strand": proximity.first_gene_strand,
+                        "strand_relation": proximity.strand_relation,
+                        "captain_max_distance_bp": threshold,
+                        "boundary_method": "not_computed",
+                        "computed_by": "BGC Mining's consolidation (consolidator.nearest_captain_proximity), read, never recomputed",
+                        "policy": PROXIMITY_POLICY,
+                    },
+                ),
+            )
+        ran = STARFISH in self.tools or bool(captains)
+        summary: dict[str, Any] = {
+            "status": "ingested" if ran else "not_run",
+            "captains": len(captains),
+            "captains_on_scope_genes": sorted(on_scope),
+            "captains_predicted_by_metaeuk": sorted(predicted),
+            "captains_outside_every_bgc": sorted(elsewhere),
+            "bgcs_with_a_captain_within_the_threshold": near,
+            "captain_max_distance_bp": threshold,
+        }
+        if not ran:
+            summary["why"] = "the consolidated report records no starfish run (starfish was not part of this sample's BGC Mining)"
+        if predicted:
+            summary["predicted_note"] = (
+                "a captain metaeuk predicted is a gene model the input does not have, so it is no gene of a consolidated BGC "
+                "(spec §1): no starship_captain row"
+            )
+        return summary
+
+    # -- BiG-SCAPE
+
+    def bigscape(self) -> dict[str, Any]:
+        from ..bigscape import staged_record_stem
+
+        meta = (self.report.metadata or {}).get("bigscape")
+        if not isinstance(meta, dict):
+            return {
+                "status": "not_run",
+                "why": "the consolidated report records no BiG-SCAPE run (--skip-bigscape, or bigscape not in BGC Mining)",
+            }
+        if meta.get("status") != "completed":
+            return {"status": meta.get("status") or "unknown", "why": meta.get("reason")}
+        method = meta.get("method")
+        if split_method(method) is None:
+            self._skip_no_method("gcf_membership", "the BiG-SCAPE run")
+            return {"status": "completed", "why": "the run records no method: no gcf_membership row"}
+        members: dict[str, set[str]] = {}  # family -> consolidated BGCs with a record in it
+        for bgc in self.report.bgcs:
+            for prediction in bgc.tool_predictions:
+                family = prediction.metadata.get("gcf_id")
+                if family:
+                    members.setdefault(str(family), set()).add(bgc.consolidated_id)
+        edges = [edge for edge in meta.get("edges") or [] if isinstance(edge, dict)]
+        families_on: dict[str, int] = {}
+        without: list[str] = []
+        unplaced = 0
+        for bgc in self.report.bgcs:
+            records: dict[str, list[dict[str, Any]]] = {}
+            for prediction in bgc.tool_predictions:
+                family = prediction.metadata.get("gcf_id")
+                stem = staged_record_stem(prediction.tool_name, bgc.scaffold, prediction.original_id)
+                if not family:
+                    if prediction.tool_name != COREFINDER:  # CoreFinder's own run is not staged for BiG-SCAPE
+                        unplaced += 1
+                    continue
+                records.setdefault(str(family), []).append(
+                    {"tool": prediction.tool_name, "original_id": prediction.original_id, "record": stem}
+                )
+            if not records:
+                without.append(bgc.consolidated_id)
+            for family, recs in records.items():
+                stems = {rec["record"] for rec in recs}
+                linked = [
+                    {key: edge.get(key) for key in ("source", "target", "distance", "jaccard", "adjacency", "dss", "bin",
+                                                    "source_bgc", "target_bgc")}
+                    for edge in edges
+                    if edge.get("source") in stems or edge.get("target") in stems
+                ]
+                self.bgcs.add(
+                    bgc.consolidated_id,
+                    _Fact(
+                        "gcf_membership",
+                        family,
+                        method,
+                        LEVELS["gcf_membership"],
+                        qualifiers={
+                            "family": family,
+                            "records": sorted(recs, key=lambda r: r["record"]),
+                            "family_bgcs": sorted(members[family] - {bgc.consolidated_id}),
+                            "consolidated_gcf": bgc.gcf_id == family,
+                            "edges_below_cutoff": sorted(linked, key=lambda e: (str(e["source"]), str(e["target"]))),
+                            **{key: meta.get(key) for key in ("run_label", "cutoff", "classify", "mix")},
+                        },
+                    ),
+                )
+                families_on[family] = families_on.get(family, 0) + 1
+        return {
+            "status": "completed",
+            "method": method,
+            **{key: meta.get(key) for key in ("run_label", "cutoff", "classify", "mix", "records_staged", "records_in_gcfs", "gcf_count")},
+            "families_on_the_bgcs": dict(sorted(families_on.items())),
+            "tool_predictions_without_a_family": unplaced,
+            "bgcs_without_a_family": sorted(without),
+        }
+
+    # -- MIBiG and FunBGCs
+
+    def mibig(self) -> dict[str, Any]:
+        sources: dict[str, int] = {}
+        without: list[str] = []
+        for bgc in self.report.bgcs:
+            hit = bgc.mibig_top_hit
+            if not isinstance(hit, dict) or not hit.get("accession"):
+                without.append(bgc.consolidated_id)
+                continue
+            accession = str(hit["accession"])
+            if is_funbgcs_accession(accession):  # a report written before T134; never a MIBiG hit
+                self.notes.append(f"{bgc.consolidated_id}: mibig_top_hit holds the FunBGCs entry {accession}, not a MIBiG hit: no row")
+                without.append(bgc.consolidated_id)
+                continue
+            method = hit.get("method")
+            parts = split_method(method)
+            if parts is None:
+                self._skip_no_method("mibig_hit", bgc.consolidated_id)
+                continue
+            carried_by = sorted(
+                prediction.original_id for prediction in bgc.tool_predictions if _ranked_first(prediction) == accession
+            )
+            qualifiers = {key: value for key, value in hit.items() if key not in ("method", "data_version")}
+            qualifiers["source"] = MIBIG_SOURCES.get(parts[0], parts[0])
+            if carried_by:
+                qualifiers["tool_predictions_ranked_first"] = carried_by
+            self.bgcs.add(
+                bgc.consolidated_id,
+                _Fact(
+                    "mibig_hit",
+                    f"{MIBIG_DB}:{accession}",
+                    method,
+                    LEVELS["mibig_hit"],
+                    feature_label=str(hit.get("description") or "") or None,
+                    score=_float(hit.get("similarity")),
+                    score_kind="kcb_similarity_percent",
+                    database=(MIBIG_DB, str(hit.get("data_version") or "not recorded"), "live"),
+                    qualifiers=qualifiers,
+                ),
+            )
+            sources[parts[0]] = sources.get(parts[0], 0) + 1
+        return {
+            "bgcs_with_a_hit": sum(sources.values()),
+            "by_source": {MIBIG_SOURCES.get(tool, tool): count for tool, count in sorted(sources.items())},
+            "bgcs_without_a_hit": sorted(without),
+            "note": "the consolidated report records a BGC's top MIBiG hit, not whether the search ran for it",
+        }
+
+    def funbgcs(self) -> dict[str, Any]:
+        with_entry = 0
+        for bgc in self.report.bgcs:
+            entry = bgc.funbgcs_similar_bgc
+            if entry is None:
+                continue
+            parts = split_method(entry.method)
+            if parts is None:
+                self._skip_no_method("funbgcs_similar_bgc", bgc.consolidated_id)
+                continue
+            self.bgcs.add(
+                bgc.consolidated_id,
+                _Fact(
+                    "funbgcs_similar_bgc",
+                    f"{FUNBGCS_DB}:{entry.accession}",
+                    entry.method,
+                    LEVELS["funbgcs_similar_bgc"],
+                    feature_label=entry.description or None,
+                    score=entry.similarity,
+                    score_kind="funbgcex_similarity_score",
+                    database=(FUNBGCS_DB, f"{parts[0]}-{parts[1]}", "pinned"),
+                    qualifiers={
+                        "accession": entry.accession,
+                        "metabolite": entry.description,
+                        "similarity_column": "Similarity score",
+                        "not_mibig": "an entry of the FunBGCs database FunBGCeX ships (T134)",
+                    },
+                ),
+            )
+            with_entry += 1
+        ran = FUNBGCEX in self.tools
+        summary: dict[str, Any] = {"status": "ingested" if ran or with_entry else "not_run", "bgcs_with_an_entry": with_entry}
+        if not (ran or with_entry):
+            summary["why"] = "the consolidated report records no FunBGCeX run (funbgcex was not part of this sample's BGC Mining)"
+        return summary
+
+    # -- the whole
+
+    def read(self) -> _Reading:
+        summary: dict[str, Any] = {
+            "corefinder": self.corefinder(),
+            "core_calls": self.core_calls(),
+            "bigscape": self.bigscape(),
+            "mibig": self.mibig(),
+            "funbgcs": self.funbgcs(),
+            "starfish": self.starfish(),
+        }
+        if self.no_method:
+            summary["not_written_without_a_method"] = {kind: sorted(where) for kind, where in sorted(self.no_method.items())}
+            for kind, where in sorted(self.no_method.items()):
+                self.notes.append(
+                    f"{kind}: the consolidated report records it without a method on {', '.join(sorted(where)[:10])}: "
+                    "no row (spec §3.3 rule 2)"
+                )
+        if self.no_key:
+            summary["genes_without_a_sequence_key"] = {kind: sorted(tags) for kind, tags in sorted(self.no_key.items())}
+        gene_rows, bgc_rows = self.genes.rows(), self.bgcs.rows()
+        databases: dict[tuple[str, str], AnnotationDatabase] = {}
+        for rows in (*gene_rows.values(), *bgc_rows.values()):
+            for row in rows:
+                if row["db_name"]:
+                    source = "pinned" if row["qualifiers"].get("db_version_source") == "pinned" else "live"
+                    databases.setdefault((row["db_name"], row["db_version"]), AnnotationDatabase(
+                        name=row["db_name"], version=row["db_version"], version_source=source))
+        return _Reading(gene_rows, bgc_rows, summary, self.notes, [databases[k] for k in sorted(databases)])
+
+
+def _ranked_first(prediction: ToolEvidence) -> str | None:
+    """The accession consolidation's MIBiG search ranked first for a tool prediction (``metadata.mibig_hits``)."""
+    hits = prediction.metadata.get("mibig_hits")
+    first = hits[0] if isinstance(hits, list) and hits else None
+    return str(first.get("accession")) if isinstance(first, dict) and first.get("accession") else None
+
+
+def _invert(by_bgc: Mapping[str, set[str]]) -> dict[str, set[str]]:
+    out: dict[str, set[str]] = {}
+    for bgc, values in by_bgc.items():
+        for value in values:
+            out.setdefault(value, set()).add(bgc)
+    return out
+
+
+def _fbgm_core_calls(prediction: ToolEvidence) -> Iterable[tuple[str, _Fact | None]]:
+    """f-BGM's ``putative_core_enzyme`` (gene -> its core-enzyme labels), one fact per gene and label."""
+    if split_method(prediction.method) is None:
+        for gene in prediction.metadata.get("putative_core_enzyme") or {}:
+            yield str(gene), None
+        return
+    for gene, labels in sorted((prediction.metadata.get("putative_core_enzyme") or {}).items()):
+        for label in labels or [prediction.raw_class]:
+            yield str(gene), _Fact(
+                "miner_core_call",
+                f"{FBGM}:{label}",
+                prediction.method,
+                LEVELS[f"miner_core_call:{FBGM}"],
+                feature_label=str(label),
+                sources=[{"tool_prediction": prediction.original_id, "labels": list(labels or []),
+                          "raw_class": prediction.raw_class}],
+            )
+
+
+def _icsbgc_core_calls(prediction: ToolEvidence) -> Iterable[tuple[str, _Fact | None]]:
+    """icsbgc's anchor gene (its PF05141 hit) and co-anchors, each with the anchor scan's own method."""
+    core = [str(gene) for gene in prediction.metadata.get("core_genes") or []]
+    co_anchors = {str(gene) for gene in prediction.metadata.get("co_anchor_locus_tags") or []}
+    method = prediction.metadata.get("anchor_method")
+    for gene in core:
+        if split_method(method) is None:
+            yield gene, None
+            continue
+        source = {"tool_prediction": prediction.original_id, "anchor": gene not in co_anchors}
+        if gene not in co_anchors and prediction.metadata.get("anchor_evalue") is not None:
+            source["anchor_evalue"] = prediction.metadata.get("anchor_evalue")
+        yield gene, _Fact(
+            "miner_core_call",
+            f"{ICSBGC}:{prediction.raw_class}",
+            method,
+            LEVELS[f"miner_core_call:{ICSBGC}"],
+            feature_label=prediction.raw_class,
+            sources=[source],
+        )
+
+
+#: The miners whose per-gene core calls this annotator reads from the report (spec §4.1 ``miner_core_call``, T269).
+CORE_CALL_READERS: dict[str, Callable[[ToolEvidence], Iterable[tuple[str, _Fact | None]]]] = {
+    FBGM: _fbgm_core_calls,
+    ICSBGC: _icsbgc_core_calls,
+}
+
+
+def read_context(report: ConsolidatedSampleReport, proteins: Mapping[str, ProteinInput]) -> _Reading:
+    """The rows and the summary of the consolidated ``report`` for the scope's ``proteins`` (by sequence key)."""
+    return _Reader(report, proteins).read()
+
+
+def _rows_summary(reading: _Reading, proteins: Mapping[str, ProteinInput]) -> dict[str, Any]:
+    by_type: dict[str, dict[str, Any]] = {}
+    genes: dict[str, set[str]] = {}
+    for key, rows in reading.gene_rows.items():
+        for row in rows:
+            entry = by_type.setdefault(row["feature_type"], {"gene_rows": 0})
+            entry["gene_rows"] += len(proteins[key].locus_tags)
+            genes.setdefault(row["feature_type"], set()).update(proteins[key].locus_tags)
+    for feature_type, tags in genes.items():
+        by_type[feature_type]["genes"] = len(tags)
+    for bgc_id, rows in reading.bgc_rows.items():
+        for row in rows:
+            entry = by_type.setdefault(row["feature_type"], {"bgc_rows": 0, "bgcs": set()})
+            entry["bgc_rows"] = entry.get("bgc_rows", 0) + 1
+            entry.setdefault("bgcs", set()).add(bgc_id)
+    for entry in by_type.values():
+        if "bgcs" in entry:
+            entry["bgcs"] = len(entry["bgcs"])
+    return dict(sorted(by_type.items()))
+
+
+@register_annotator
+class ContextIngest(Annotator):
+    """``context_ingest`` (T269, spec §8, §13): the Step 1 context the consolidated report records, as evidence rows.
+    Runs no tool: :meth:`describe` reads the report once (its sha256 is in the cache key); :meth:`annotate` and
+    :meth:`annotate_bgcs` hand out the rows."""
+
+    name = ANNOTATOR
+    tool = TOOL
+    required_tools = ()  # reads the consolidated report only; nothing to verify at pre-flight
+    # Every source is optional and the consolidated report, which the bgc_annotate rule already waits for, holds them
+    # all: no BGC Mining tool is required, so a run whose BGC Mining lacks one ingests what exists (spec §13).
+    reads_bgc_mining_tools = ()
+    chunk_size = 1_000_000  # a lookup: every protein in one chunk
+    cpus_per_chunk = 1
+    bgc_rows = True
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._reading: _Reading | None = None
+
+    def describe(self, context: AnnotatorContext) -> AnnotatorDescription:
+        path = context.consolidated_report
+        try:
+            report = ConsolidatedSampleReport.model_validate(read_report(path))
+        except ValueError as exc:  # ReportInputError and pydantic's ValidationError are ValueErrors
+            raise ContextReportUnusable(f"{path} is not a BGC Mining report: {exc}") from exc
+        reading = read_context(report, context.proteins)
+        with self._lock:
+            self._reading = reading
+        summary = {
+            "consolidated_report": _tree_path(path, context.sample_dir),
+            "tools_detected": sorted(report.tools_detected),
+            "sources": reading.summary,
+            "rows_by_feature_type": _rows_summary(reading, context.proteins),
+        }
+        rows = summary["rows_by_feature_type"]
+        per_type = ", ".join(f"{kind}: {entry.get('gene_rows', entry.get('bgc_rows', 0))}" for kind, entry in rows.items())
+        context.log(
+            f"{ANNOTATOR}: {sum(e.get('gene_rows', 0) for e in rows.values())} gene row(s) and "
+            f"{sum(e.get('bgc_rows', 0) for e in rows.values())} BGC row(s) from the consolidated report "
+            f"({per_type or 'none'})"
+        )
+        return AnnotatorDescription(
+            tool_version=FUNSUITE_VERSION,
+            version_source="live",
+            databases=tuple(reading.databases),
+            parameters={
+                "consolidated_report_sha256": _sha256_file(path),
+                "ingest_version": INGEST_VERSION,
+                "funsuite_version": FUNSUITE_VERSION,
+            },
+            command=(),
+            inputs=(_tree_path(path, context.sample_dir),),
+            notes=tuple(reading.notes),
+            summary=summary,
+        )
+
+    def _rows(self) -> _Reading:
+        with self._lock:
+            if self._reading is None:
+                raise RuntimeError("describe() reads the report before any chunk")
+            return self._reading
+
+    def annotate(self, proteins: Sequence[ProteinInput], workdir: Path, context: AnnotatorContext) -> RowsBySubject:
+        reading = self._rows()
+        return {protein.seq_key: list(reading.gene_rows.get(protein.seq_key, [])) for protein in proteins}
+
+    def annotate_bgcs(self, bgcs: Sequence[BgcInput], workdir: Path, context: AnnotatorContext) -> RowsBySubject:
+        reading = self._rows()
+        return {bgc.bgc_id: list(reading.bgc_rows.get(bgc.bgc_id, [])) for bgc in bgcs}

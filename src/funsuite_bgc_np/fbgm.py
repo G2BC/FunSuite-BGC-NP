@@ -29,6 +29,7 @@ from pathlib import Path
 from typing import Any
 
 from .base import BaseTool, keyword_options, own_options, registry, resolve_tool_output_dir
+from .pipeline_steps import BGC_MINING
 from .consolidation.parsers.fbgm import (
     FBGM_CSV_NAME,
     FBGM_MANIFEST_NAME,
@@ -694,7 +695,7 @@ def run_fbgm(
 
     own_tool_lifecycle = False
     if log_file is None and reporter is not None:
-        log_file = reporter.start_tool(1, tool_idx, total_tools, display_name)
+        log_file = reporter.start_tool(BGC_MINING, tool_idx, total_tools, display_name)
         own_tool_lifecycle = True
 
     # Idempotency check: reuse the newest run only when it completed
@@ -706,7 +707,7 @@ def run_fbgm(
             )
             if own_tool_lifecycle:
                 reporter.complete_tool(
-                    1,
+                    BGC_MINING,
                     tool_idx,
                     total_tools,
                     display_name,
@@ -822,7 +823,7 @@ def run_fbgm(
         )
         if own_tool_lifecycle:
             reporter.complete_tool(
-                1,
+                BGC_MINING,
                 tool_idx,
                 total_tools,
                 display_name,
@@ -836,7 +837,7 @@ class FBGMTool(BaseTool):
     """f-BGM: fungi-specific BGC mining tool."""
 
     name = "fbgm"
-    step = 1
+    step = BGC_MINING
     step_name = "BGC Identification"
     description = "Fungi-specific BGC detection and core enzyme identification using deep learning (f-DLC)"
 

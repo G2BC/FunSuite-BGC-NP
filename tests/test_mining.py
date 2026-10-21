@@ -8,15 +8,23 @@ import pytest
 
 from funsuite_bgc_np.cli import build_parser
 from funsuite_bgc_np.reporting import PipelineReporter, TimeLimit, ToolTimeoutError
+from funsuite_bgc_np.defaults import TOOL_DEFAULTS
 from funsuite_bgc_np.mining import (
+    ANTISMASH_ANALYSIS_TOGGLES,
     ANTISMASH_DB_DIR_VAR,
     ANTISMASH_ENV_VAR,
+    ANTISMASH_PROFILES,
     AntiSMASHTool,
     GenomeInputs,
     antismash_binaries_problem,
+    antismash_check_prereqs_options,
     antismash_database_dir,
     antismash_databases_complete,
+    antismash_executable_paths,
+    antismash_meme_problems,
+    antismash_profile_flags,
     antismash_python,
+    antismash_runs_cassis,
     check_antismash_databases,
     check_nrpys_import,
     discover_bgcs,
@@ -31,6 +39,42 @@ from funsuite_bgc_np.mining import (
 def touch_files(folder: Path, *names: str) -> None:
     for name in names:
         (folder / name).touch()
+
+
+#: The options of the `full` profile (T258, decision 35), written out as the oracle: the 13 analysis toggles of
+#: antiSMASH 8.0.4, each listed by `antismash --help-showall` of the locked release, in the decision's order, then the
+#: HMM detection strictness written explicitly (antiSMASH's own default, `relaxed`).
+FULL_PROFILE_OPTIONS = [
+    "--cb-general",
+    "--cb-subclusters",
+    "--cb-knownclusters",
+    "--cc-mibig",
+    "--asf",
+    "--clusterhmmer",
+    "--fullhmmer",
+    "--tigrfam",
+    "--pfam2go",
+    "--rre",
+    "--smcog-trees",
+    "--tfbs",
+    "--cassis",
+    "--hmmdetection-strictness",
+    "relaxed",
+]
+
+
+def _fake_meme_suite(
+    root: Path, monkeypatch: pytest.MonkeyPatch, *, meme: str = "4.11.2", fimo: str = "4.11.2"
+) -> Path:
+    """A `funsuite-meme` bin/ whose `meme -version` / `fimo --version` print ``meme`` / ``fimo``, named by
+    FUNSUITE_MEME_DIR, as `funsuite setup` stores it (T257)."""
+    bin_dir = root / "funsuite-meme" / "bin"
+    bin_dir.mkdir(parents=True)
+    for name, version in (("meme", meme), ("fimo", fimo)):
+        (bin_dir / name).write_text(f"#!/bin/sh\necho {version}\n")
+        (bin_dir / name).chmod(0o755)
+    monkeypatch.setenv("FUNSUITE_MEME_DIR", str(bin_dir))
+    return bin_dir
 
 
 def test_genbank_takes_priority_over_fasta_and_gff(tmp_path: Path) -> None:
@@ -189,6 +233,7 @@ def test_run_antismash_runs_the_env_binary_with_its_bin_first(
     monkeypatch.setenv(ANTISMASH_ENV_VAR, str(env_bin.parent))
     monkeypatch.setenv(ANTISMASH_DB_DIR_VAR, str(tmp_path / "db"))
     monkeypatch.setenv("PYTHONPATH", "/root/env/site-packages")
+    meme_bin = _fake_meme_suite(tmp_path, monkeypatch)
     genome = tmp_path / "genome"
     genome.mkdir()
     touch_files(genome, "genome.gbff")
@@ -201,6 +246,10 @@ def test_run_antismash_runs_the_env_binary_with_its_bin_first(
     assert command[command.index("--databases") + 1] == str(tmp_path / "db")
     assert kwargs["env"]["PATH"].split(":")[0] == str(env_bin)
     assert "PYTHONPATH" not in kwargs["env"]
+    # The default profile (`full`) gives antiSMASH's CASSIS the MEME Suite of FUNSUITE_MEME_DIR, by absolute path;
+    # every other program stays the one on the antiSMASH env's PATH (T258).
+    paths = command[command.index("--executable-paths") + 1]
+    assert paths == f"meme={meme_bin / 'meme'},fimo={meme_bin / 'fimo'}"
 
 
 def test_check_nrpys_import_probes_antismash_interpreter(tmp_path: Path) -> None:
@@ -256,6 +305,8 @@ def test_prepare_antismash_does_not_download_during_initialization() -> None:
             side_effect=["antismash", "download-antismash-databases"],
         ),
         patch("funsuite_bgc_np.mining.check_antismash_databases", return_value=True),
+        patch("funsuite_bgc_np.mining.antismash_meme_binaries", return_value={"meme": "/m/meme", "fimo": "/m/fimo"}),
+        patch("funsuite_bgc_np.mining.antismash_meme_problems", return_value=[]),
         patch("funsuite_bgc_np.mining.subprocess.run") as run,
     ):
         prepare_antismash()
@@ -425,6 +476,192 @@ def test_run_antismash_custom_overrides(tmp_path: Path) -> None:
     assert "0.70" in command
 
 
+#: find_antismash_binaries() of an installed antiSMASH (patched instead of shutil.which, which the MEME lookup uses too).
+_FOUND = {"antismash": "/env/bin/antismash", "download-antismash-databases": "/env/bin/download-antismash-databases"}
+
+
+def test_full_is_the_default_profile_and_runs_the_13_toggles_with_relaxed_strictness() -> None:
+    """T258, decision 35: the default profile runs every analysis toggle of antiSMASH 8.0.4, CASSIS included,
+    with --hmmdetection-strictness relaxed written explicitly; the three older profiles stay selectable."""
+    assert TOOL_DEFAULTS["antismash"]["annotation_profile"] == "full"
+    assert ANTISMASH_PROFILES == ("full", "comprehensive", "standard", "minimal")
+    assert list(ANTISMASH_ANALYSIS_TOGGLES) == FULL_PROFILE_OPTIONS[:13]
+    assert antismash_profile_flags() == antismash_profile_flags("full") == FULL_PROFILE_OPTIONS
+    assert antismash_runs_cassis() and antismash_runs_cassis("FULL ")
+    assert not any(antismash_runs_cassis(profile) for profile in ("comprehensive", "standard", "minimal"))
+
+
+def test_the_older_profiles_keep_their_toggles_and_write_the_strictness_too() -> None:
+    strictness = ["--hmmdetection-strictness", "relaxed"]
+    comprehensive = [
+        "--clusterhmmer",
+        "--asf",
+        "--cb-knownclusters",
+        "--cb-subclusters",
+        "--cb-general",
+        "--pfam2go",
+        "--smcog-trees",
+        "--tigrfam",
+        "--cc-mibig",
+    ]
+    assert antismash_profile_flags("comprehensive") == [*comprehensive, *strictness]
+    assert antismash_profile_flags("standard") == [*(f for f in comprehensive if f != "--cb-general"), *strictness]
+    assert antismash_profile_flags("minimal") == strictness
+    assert antismash_profile_flags("minimal", fullhmmer=True) == ["--fullhmmer", *strictness]
+    assert antismash_profile_flags("comprehensive", fullhmmer=True)[0] == "--fullhmmer"
+
+
+def test_a_switch_leaves_its_toggle_out_of_full_and_fullhmmer_changes_nothing_there() -> None:
+    assert antismash_profile_flags("full", fullhmmer=True) == FULL_PROFILE_OPTIONS
+    without = antismash_profile_flags("full", clusterblast=False, smcog_trees=False)
+    assert without == [f for f in FULL_PROFILE_OPTIONS if f not in ("--cb-general", "--smcog-trees")]
+    # --rre, --tfbs and --cassis have no switch: `full` always runs them.
+    assert {"--rre", "--tfbs", "--cassis"} <= set(
+        antismash_profile_flags(
+            "full",
+            clusterblast=False,
+            subclusters=False,
+            knownclusters=False,
+            smcog_trees=False,
+            asf=False,
+            tigrfam=False,
+            pfam2go=False,
+            cc_mibig=False,
+        )
+    )
+
+
+def test_run_antismash_full_profile_command(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    meme_bin = _fake_meme_suite(tmp_path, monkeypatch)
+    genome = tmp_path / "genome"
+    genome.mkdir()
+    touch_files(genome, "genome.gbff")
+
+    with (
+        patch("funsuite_bgc_np.mining.find_antismash_binaries", return_value=_FOUND),
+        patch("funsuite_bgc_np.mining.run_process") as run,
+    ):
+        run_antismash(genome, output_dir=tmp_path / "results", cpus=4)
+
+    command = run.call_args.args[0]
+    start = command.index("--cb-general")
+    assert command[start : start + len(FULL_PROFILE_OPTIONS)] == FULL_PROFILE_OPTIONS
+    assert command.count("--hmmdetection-strictness") == 1
+    assert command[start + len(FULL_PROFILE_OPTIONS) :][:2] == [
+        "--executable-paths",
+        f"meme={meme_bin / 'meme'},fimo={meme_bin / 'fimo'}",
+    ]
+    assert command[-2:] == ["--genefinding-tool", "none"]
+    # antiSMASH leads its own process group, not a session: its CASSIS calls os.setpgid(0, 0) (T258).
+    assert run.call_args.kwargs["new_session"] is False
+
+
+def test_run_antismash_with_a_reporter_runs_it_in_its_own_process_group(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _fake_meme_suite(tmp_path, monkeypatch)
+    touch_files(tmp_path, "genome.gbff")
+    reporter = MagicMock()
+    with patch("funsuite_bgc_np.mining.find_antismash_binaries", return_value=_FOUND):
+        run_antismash(tmp_path, output_dir=tmp_path / "results", reporter=reporter, log_file=tmp_path / "a.log")
+    assert reporter.run_command.call_args.kwargs["new_session"] is False
+
+
+@pytest.mark.parametrize("profile", ["comprehensive", "standard", "minimal"])
+def test_a_profile_without_cassis_needs_no_meme(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, profile: str) -> None:
+    monkeypatch.setenv("PATH", str(tmp_path / "nothing-here"))
+    touch_files(tmp_path, "genome.gbff")
+
+    with (
+        patch("funsuite_bgc_np.mining.find_antismash_binaries", return_value=_FOUND),
+        patch("funsuite_bgc_np.mining.run_process") as run,
+    ):
+        run_antismash(tmp_path, output_dir=tmp_path / "results", cpus=4, annotation_profile=profile)
+
+    command = run.call_args.args[0]
+    assert "--cassis" not in command and "--executable-paths" not in command
+    assert command[command.index("--hmmdetection-strictness") + 1] == "relaxed"
+
+
+def test_full_without_a_meme_suite_stops_before_antismash_writes_anything(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("PATH", str(tmp_path / "nothing-here"))
+    touch_files(tmp_path, "genome.gbff")
+
+    with (
+        patch("funsuite_bgc_np.mining.find_antismash_binaries", return_value=_FOUND),
+        patch("funsuite_bgc_np.mining.run_process") as run,
+        pytest.raises(RuntimeError, match=r"antiSMASH's CASSIS \(--cassis\) cannot be given the MEME Suite"),
+    ):
+        run_antismash(tmp_path, output_dir=tmp_path / "results", cpus=4)
+
+    run.assert_not_called()
+    # Nothing is written: the empty directory the run starts with does not stop a later run.
+    assert not any((tmp_path / "results" / tmp_path.name / "antismash").iterdir())
+
+
+def test_an_unknown_profile_is_refused_before_antismash_writes_anything(tmp_path: Path) -> None:
+    touch_files(tmp_path, "genome.gbff")
+    with (
+        patch("funsuite_bgc_np.mining.find_antismash_binaries", return_value=_FOUND),
+        patch("funsuite_bgc_np.mining.run_process") as run,
+        pytest.raises(ValueError, match="Choose from: 'full', 'comprehensive', 'standard', 'minimal'"),
+    ):
+        run_antismash(tmp_path, output_dir=tmp_path / "results", annotation_profile="everything")
+    run.assert_not_called()
+    # Nothing is written: the empty directory the run starts with does not stop a later run.
+    assert not any((tmp_path / "results" / tmp_path.name / "antismash").iterdir())
+
+
+def test_the_meme_of_antismash_cassis_is_held_to_antismash_s_own_rule(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """T258: the same MEME 4.11.2 rule as cassis.pl (T257), on the binaries FUNSUITE_MEME_DIR names."""
+    _fake_meme_suite(tmp_path / "good", monkeypatch)
+    assert antismash_meme_problems() == []
+
+    _fake_meme_suite(tmp_path / "old", monkeypatch, meme="4.12.0")
+    problems = antismash_meme_problems()
+    assert len(problems) == 1 and "is MEME 4.12.0, but CASSIS runs with MEME 4.11.2 exactly" in problems[0]
+
+    monkeypatch.delenv("FUNSUITE_MEME_DIR")
+    monkeypatch.setenv("PATH", str(tmp_path / "nothing-here"))
+    problems = antismash_meme_problems()
+    assert len(problems) == 2
+    assert all("FUNSUITE_MEME_DIR" in problem and "workflow/envs/meme.yaml" in problem for problem in problems)
+    assert all("comprehensive, standard and minimal do not run CASSIS" in problem for problem in problems)
+
+
+def test_a_meme_path_executable_paths_cannot_carry_is_refused(tmp_path: Path) -> None:
+    """antiSMASH splits --executable-paths on ',' and '=' (`get_executable_paths`, 8.0.4)."""
+    for odd in ("a,b", "a=b"):
+        binaries = {"meme": f"/x/{odd}/bin/meme", "fimo": "/x/bin/fimo"}
+        assert any("cannot carry the path" in problem for problem in antismash_meme_problems(binaries, {"meme": "4.11.2", "fimo": "4.11.2"}))
+        with pytest.raises(RuntimeError, match="cannot be given the MEME Suite"):
+            antismash_executable_paths(binaries)
+    assert antismash_executable_paths({"meme": "/m/bin/meme", "fimo": "/m/bin/fimo"}) == [
+        "--executable-paths",
+        "meme=/m/bin/meme,fimo=/m/bin/fimo",
+    ]
+
+
+def test_prepare_antismash_verifies_the_meme_only_for_a_profile_that_runs_cassis(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _fake_meme_suite(tmp_path, monkeypatch, meme="4.12.0")
+    with (
+        patch("funsuite_bgc_np.mining.find_antismash_binaries", return_value={"antismash": "a", "download-antismash-databases": "d"}),
+        patch("funsuite_bgc_np.mining.check_antismash_databases", return_value=True),
+    ):
+        with pytest.raises(RuntimeError, match="antiSMASH failed pre-flight verification:\n  - .* is MEME 4.12.0"):
+            prepare_antismash()
+        with pytest.raises(RuntimeError, match="is MEME 4.12.0"):
+            prepare_antismash(annotation_profile="full")
+        for profile in ("comprehensive", "standard", "minimal"):
+            prepare_antismash(annotation_profile=profile)
+
+
 def test_check_antismash_databases_comprehensive(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     # The databases live in their own root, never inside an environment's antismash package.
     db_dir = tmp_path / "databases"
@@ -462,13 +699,18 @@ def test_antismash_cli_annotation_options() -> None:
     )
     assert args_anti.command == "antismash"
     assert args_anti.annotation_profile == "standard"
+    assert parser.parse_args(["antismash", "genome"]).annotation_profile == "full"
+    assert parser.parse_args(["bgc-mining", "genome"]).antismash_annotation_profile == "full"
+    assert parser.parse_args(["antismash", "genome", "--annotation-profile", "full"]).annotation_profile == "full"
+    with pytest.raises(SystemExit):
+        parser.parse_args(["antismash", "genome", "--annotation-profile", "everything"])
     assert args_anti.fullhmmer is True
     assert args_anti.clusterblast is False
     assert args_anti.smcog_trees is False
 
     args_mine = parser.parse_args(
         [
-            "mine",
+            "bgc-mining",
             "data/genomes/NC_007194.1",
             "--tools",
             "antismash",
@@ -478,7 +720,7 @@ def test_antismash_cli_annotation_options() -> None:
             "--antismash-no-clusterblast",
         ]
     )
-    assert args_mine.command == "mine"
+    assert args_mine.command == "bgc-mining"
     assert args_mine.antismash_annotation_profile == "minimal"
     assert args_mine.antismash_fullhmmer is True
     assert args_mine.antismash_no_clusterblast is True
@@ -539,7 +781,7 @@ def test_discover_bgcs_multi_tool_reporting_and_log_isolation(tmp_path: Path) ->
 
     class MockToolA(BaseTool):
         name = "mocka"
-        step = 1
+        step = "bgc_mining"
         step_name = "BGC Identification"
         description = "Mock Tool A"
 
@@ -558,7 +800,7 @@ def test_discover_bgcs_multi_tool_reporting_and_log_isolation(tmp_path: Path) ->
 
     class MockToolB(BaseTool):
         name = "mockb"
-        step = 1
+        step = "bgc_mining"
         step_name = "BGC Identification"
         description = "Mock Tool B"
 
@@ -589,7 +831,7 @@ def test_discover_bgcs_multi_tool_reporting_and_log_isolation(tmp_path: Path) ->
         reporter=reporter,
     )
 
-    reporter.complete_step(1)
+    reporter.complete_step("bgc_mining")
     reporter.close()
 
     assert "mocka" in res
@@ -602,9 +844,9 @@ def test_discover_bgcs_multi_tool_reporting_and_log_isolation(tmp_path: Path) ->
     assert "MockToolB detected anchors" not in init_content
 
     # Check that tool log files were created separately
-    step1_dir = reporter.run_dir / "step_01_bgc_mining"
-    assert step1_dir.is_dir()
-    tool_logs = list(step1_dir.glob("tool_*.log"))
+    bgc_mining_dir = reporter.run_dir / "bgc_mining"
+    assert bgc_mining_dir.is_dir()
+    tool_logs = list(bgc_mining_dir.glob("tool_*.log"))
     # One log per mining tool, and the consolidation's own: it reports each stage it runs as a tool
     # (here only the consensus merge: no candidate to search or cluster, T153), with a log of its own.
     assert sorted(f.name for f in tool_logs if "mock" in f.name) == [
@@ -629,7 +871,7 @@ def test_discover_bgcs_multi_tool_reporting_and_log_isolation(tmp_path: Path) ->
 
 
 def test_discover_bgcs_numbers_the_consolidation_stages_after_the_mining_tools(tmp_path: Path) -> None:
-    """T168: `funsuite mine` printed `Tool 1/1: ANTISMASH` and then `Tool 1/4: MIBiG ...`, as if it started
+    """T168: `funsuite bgc-mining` printed `Tool 1/1: ANTISMASH` and then `Tool 1/4: MIBiG ...`, as if it started
     again. The consolidation's stages continue the numbers of the mining tools, and the reporter is asked for
     nothing new (a reporter that only knows start_tool / complete_tool keeps working)."""
     from funsuite_bgc_np.base import BaseTool, registry
@@ -641,7 +883,7 @@ def test_discover_bgcs_numbers_the_consolidation_stages_after_the_mining_tools(t
 
     class MockNumbered(BaseTool):
         name = "mocknum"
-        step = 1
+        step = "bgc_mining"
         step_name = "BGC Identification"
         description = "Mock tool"
 
@@ -687,16 +929,16 @@ def test_discover_bgcs_numbers_the_consolidation_stages_after_the_mining_tools(t
 
 
 def test_tools_before_is_set_by_discover_bgcs_and_is_no_option_of_mine(capsys: pytest.CaptureFixture[str]) -> None:
-    """The number of mining tools reaches the consolidation as a reserved keyword, never as an option: `mine`
+    """The number of mining tools reaches the consolidation as a reserved keyword, never as an option: `bgc-mining`
     (and a direct `discover_bgcs` call) refuse it by name, like `reporter` and `log_file`."""
-    from funsuite_bgc_np.mining import CONSOLIDATION_ARGUMENTS, check_step1_options, step1_option_names
+    from funsuite_bgc_np.mining import CONSOLIDATION_ARGUMENTS, check_bgc_mining_options, bgc_mining_option_names
 
     assert "tools_before" in CONSOLIDATION_ARGUMENTS
-    assert "tools_before" not in step1_option_names()
+    assert "tools_before" not in bgc_mining_option_names()
     with pytest.raises(TypeError, match="sets tools_before itself"):
-        check_step1_options({"tools_before": 3})
+        check_bgc_mining_options({"tools_before": 3})
     with pytest.raises(SystemExit):
-        build_parser().parse_args(["mine", "genome.gbk", "--tools-before", "3"])
+        build_parser().parse_args(["bgc-mining", "genome.gbk", "--tools-before", "3"])
     assert "--tools-before" not in build_parser().format_help()
     capsys.readouterr()
 
@@ -711,7 +953,7 @@ def test_discover_bgcs_filters_non_mining_tools(tmp_path: Path) -> None:
 
     class MockMiningTool(BaseTool):
         name = "mockmining"
-        step = 1
+        step = "bgc_mining"
         step_name = "BGC Identification"
         description = "Mock Mining Tool"
 
@@ -802,7 +1044,7 @@ def test_discover_bgcs_consolidates_every_genome_before_raising(tmp_path: Path) 
 
 
 def test_discover_bgcs_reads_every_tool_directory_present_when_it_consolidates(tmp_path: Path) -> None:
-    """T146: ``funsuite mine`` and the web runner give the consolidation no ``only``, so it reads every
+    """T146: ``funsuite bgc-mining`` and the web runner give the consolidation no ``only``, so it reads every
     tool directory of the sample (incremental use: mine with one tool, later with another, consolidate
     both). Only the ``bgc_consolidation`` rule restricts it, through ``funsuite consolidate --only``."""
     sample_dir = tmp_path / "sample_01"
@@ -821,7 +1063,7 @@ def test_discover_bgcs_reads_every_tool_directory_present_when_it_consolidates(t
 
 # ------------------------------------------------------------------------------
 # T104: every option discover_bgcs takes belongs to a Step 1 tool or the consolidation, and
-# the consolidation gets each keyword once (the `funsuite mine` regression found in T98).
+# the consolidation gets each keyword once (the `funsuite bgc-mining` regression found in T98).
 # ------------------------------------------------------------------------------
 
 
@@ -850,7 +1092,7 @@ def _recording_consolidation(calls: list[dict]):
 def test_mine_reaches_the_consolidation_with_each_option_once(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, flags: list[str], run_corefinder: bool
 ) -> None:
-    """The real `funsuite mine` argument path down to consolidate_sample. It used to pass both
+    """The real `funsuite bgc-mining` argument path down to consolidate_sample. It used to pass both
     run_corefinder and skip_corefinder, and discover_bgcs forwarded the second one again:
     `consolidate_sample() got multiple values for keyword argument 'skip_corefinder'`."""
     from funsuite_bgc_np import cli
@@ -864,7 +1106,7 @@ def test_mine_reaches_the_consolidation_with_each_option_once(
     genome = tmp_path / "NC_000001.1"
     genome.mkdir()
     touch_files(genome, "genome.gbff")
-    argv = ["mine", str(genome), "--output-dir", str(tmp_path / "results"), "--log-dir", str(tmp_path / "logs")]
+    argv = ["bgc-mining", str(genome), "--output-dir", str(tmp_path / "results"), "--log-dir", str(tmp_path / "logs")]
     argv += ["--cpus", "3", "--skip-bigscape", "--mibig-evalue", "1e-7", *flags]
 
     assert cli.main(argv) == 0
@@ -883,7 +1125,7 @@ def test_mine_reaches_the_consolidation_with_each_option_once(
 def test_mine_timeout_min_reaches_every_tool_and_the_consolidation(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, flags: list[str], expected: float | None
 ) -> None:
-    """T117: `funsuite mine --timeout-min N` is one limit per tool run: the Step 1 tools and the
+    """T117: `funsuite bgc-mining --timeout-min N` is one limit per tool run: the Step 1 tools and the
     consolidation all get N; left out, `None` reaches them and each keeps its own
     TOOL_TIMEOUTS_MIN limit (antiSMASH 2880, f-BGM 1440, ...), as before the option existed."""
     from funsuite_bgc_np import cli
@@ -902,7 +1144,7 @@ def test_mine_timeout_min_reaches_every_tool_and_the_consolidation(
     genome = tmp_path / "NC_000001.1"
     genome.mkdir()
     touch_files(genome, "genome.gbff")
-    argv = ["mine", str(genome), "--output-dir", str(tmp_path / "results"), "--log-dir", str(tmp_path / "logs")]
+    argv = ["bgc-mining", str(genome), "--output-dir", str(tmp_path / "results"), "--log-dir", str(tmp_path / "logs")]
 
     assert cli.main([*argv, *flags]) == 0
 
@@ -910,29 +1152,30 @@ def test_mine_timeout_min_reaches_every_tool_and_the_consolidation(
     assert [call["timeout_min"] for call in calls] == [expected]
 
 
-def test_every_step_1_tool_takes_the_timeout_that_mine_passes_on() -> None:
+def test_every_bgc_mining_tool_takes_the_timeout_that_mine_passes_on() -> None:
     """`discover_bgcs(timeout_min=N)` gives N to each tool only if the tool names it."""
     from funsuite_bgc_np.base import registry
     from funsuite_bgc_np.consolidation.etl import CONSOLIDATE_SAMPLE_OPTIONS
-    from funsuite_bgc_np.mining import register_step1_tools
+    from funsuite_bgc_np.mining import register_bgc_mining_tools
 
-    register_step1_tools()
-    tools = registry.list_tools(step=1)
-    assert {tool.name for tool in tools} >= {"antismash", "fbgm", "funbgcex", "icsbgc", "cassis", "smips", "starfish"}
+    register_bgc_mining_tools()
+    tools = registry.list_tools(step="bgc_mining")
+    assert {tool.name for tool in tools} >= {"antismash", "fbgm", "funbgcex", "icsbgc", "cassis", "starfish"}
+    assert not {"smips", "interproscan"} & {tool.name for tool in tools}  # decision 41 (T316)
     assert [tool.name for tool in tools if "timeout_min" not in tool.run_options] == []
     assert "timeout_min" in CONSOLIDATE_SAMPLE_OPTIONS
 
 
 def test_mine_timeout_min_is_validated_and_says_what_it_bounds(capsys: pytest.CaptureFixture[str]) -> None:
     parser = build_parser()
-    assert parser.parse_args(["mine", "g"]).timeout_min is None  # no limit of its own: each tool keeps its own
-    assert parser.parse_args(["mine", "g", "--timeout-min", "90"]).timeout_min == 90.0
+    assert parser.parse_args(["bgc-mining", "g"]).timeout_min is None  # no limit of its own: each tool keeps its own
+    assert parser.parse_args(["bgc-mining", "g", "--timeout-min", "90"]).timeout_min == 90.0
     for bad in ("0", "-5", "soon"):
         with pytest.raises(SystemExit):
-            parser.parse_args(["mine", "g", "--timeout-min", bad])
+            parser.parse_args(["bgc-mining", "g", "--timeout-min", bad])
     capsys.readouterr()
     with pytest.raises(SystemExit):
-        parser.parse_args(["mine", "--help"])
+        parser.parse_args(["bgc-mining", "--help"])
     help_text = " ".join(capsys.readouterr().out.split())
     assert "--timeout-min" in help_text
     assert "each Step 1 tool run" in help_text and "not one limit for the whole command" in help_text
@@ -960,7 +1203,7 @@ def test_mine_refuses_a_bad_funbgcex_pfam_name_before_any_tool_runs(
     genome = tmp_path / "NC_000001.1"
     genome.mkdir()
     touch_files(genome, "genome.gbff")
-    argv = ["mine", str(genome), "--tools", "antismash,funbgcex", "--output-dir", str(tmp_path / "results")]
+    argv = ["bgc-mining", str(genome), "--tools", "antismash,funbgcex", "--output-dir", str(tmp_path / "results")]
     argv += ["--log-dir", str(tmp_path / "logs"), "--funbgcex-mode", "pfam"]
 
     with pytest.raises(ValueError, match="Closest names: PKS_KS"):
@@ -969,7 +1212,7 @@ def test_mine_refuses_a_bad_funbgcex_pfam_name_before_any_tool_runs(
 
 
 def test_mine_icsbgc_evalue_reaches_the_anchor_scan(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """`funsuite mine --icsbgc-evalue` is the PF05141 threshold of `funsuite icsbgc --evalue`;
+    """`funsuite bgc-mining --icsbgc-evalue` is the PF05141 threshold of `funsuite icsbgc --evalue`;
     left out, the scan runs on TOOL_DEFAULTS["icsbgc"]["evalue"]."""
     from funsuite_bgc_np import cli, icsbgc
     from funsuite_bgc_np.defaults import TOOL_DEFAULTS
@@ -987,7 +1230,7 @@ def test_mine_icsbgc_evalue_reaches_the_anchor_scan(tmp_path: Path, monkeypatch:
     genome = tmp_path / "NC_000001.1"
     genome.mkdir()
     touch_files(genome, "genome.gbff")
-    argv = ["mine", str(genome), "--tools", "icsbgc", "--icsbgc-skip-cassis", "--no-consolidate"]
+    argv = ["bgc-mining", str(genome), "--tools", "icsbgc", "--icsbgc-skip-cassis", "--no-consolidate"]
     argv += ["--output-dir", str(tmp_path / "results")]
 
     assert cli.main([*argv, "--log-dir", str(tmp_path / "logs1"), "--icsbgc-evalue", "1e-3"]) == 0
@@ -1068,22 +1311,22 @@ def test_discover_bgcs_refuses_contradicting_switches_before_any_tool_runs(tmp_p
     tool_run.assert_not_called()
 
 
-def test_every_step1_tool_declares_the_options_its_run_takes() -> None:
+def test_every_bgc_mining_tool_declares_the_options_its_run_takes() -> None:
     """Each Step 1 tool names the options it picks out of discover_bgcs's shared bag; a picked
     name is one its run function takes, and every run takes the time limit (T88)."""
     from funsuite_bgc_np import cassis, corefinder, fbgm, funbgcex, icsbgc, mining, starfish
     from funsuite_bgc_np.base import TOOL_RUN_ARGUMENTS, registry
 
-    mining.register_step1_tools()
-    tools = {tool.name: tool for tool in registry.list_tools(step=1)}
-    assert set(mining.STEP1_TOOL_MODULES) | {"antismash", "smips"} <= set(tools)
+    mining.register_bgc_mining_tools()
+    tools = {tool.name: tool for tool in registry.list_tools(step="bgc_mining")}
+    assert set(mining.BGC_MINING_TOOL_MODULES) | {"antismash"} <= set(tools)
+    assert "smips" not in tools and "interproscan" not in tools  # decision 41 (T316)
     runs = {
         "antismash": mining.run_antismash,
         "fbgm": fbgm.run_fbgm,
         "funbgcex": funbgcex.run_funbgcex,
         "icsbgc": icsbgc.run_icsbgc,
         "cassis": cassis.run_cassis,
-        "smips": cassis.run_smips,
         "starfish": starfish.run_starfish,
         "corefinder": corefinder.annotate_with_corefinder,
     }
@@ -1095,7 +1338,6 @@ def test_every_step1_tool_declares_the_options_its_run_takes() -> None:
     for kwarg_map, run in (
         (icsbgc._ICSBGC_KWARG_MAP, icsbgc.run_icsbgc),
         (cassis._CASSIS_KWARG_MAP, cassis.run_cassis),
-        (cassis._SMIPS_KWARG_MAP, cassis.run_smips),
     ):
         # run_icsbgc reads sample_name from its **kwargs; every other target is a named parameter.
         assert set(kwarg_map.values()) - {"sample_name"} <= set(inspect.signature(run).parameters), run.__name__
@@ -1178,15 +1420,53 @@ def test_complete_databases_skip_the_downloader_and_say_so(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     stub = _stub_antismash(tmp_path, monkeypatch)
+    meme_bin = _fake_meme_suite(tmp_path, monkeypatch)
 
     setup_antismash()
 
-    # upstream's own check, then upstream's own lookup of antismash.js; the downloader never ran
-    assert stub.calls() == [f"antismash --check-prereqs --databases {stub.db}", f"probe {stub.db}"]
+    # upstream's own check with the options of a default run (T258: the `full` profile, CASSIS with the MEME Suite
+    # of FUNSUITE_MEME_DIR), then upstream's own lookup of antismash.js; the downloader never ran
+    check = " ".join(
+        [
+            "antismash --check-prereqs --databases",
+            str(stub.db),
+            "--taxon fungi",
+            *FULL_PROFILE_OPTIONS,
+            f"--executable-paths meme={meme_bin / 'meme'},fimo={meme_bin / 'fimo'}",
+        ]
+    )
+    assert stub.calls() == [check, f"probe {stub.db}"]
     out = capsys.readouterr().out
     assert f"antiSMASH databases complete in {stub.db}" in out
-    assert "antismash --check-prereqs: All prerequisites satisfied" in out
+    assert "the options of a default run, CASSIS with MEME" in out
+    assert "All prerequisites satisfied" in out
     assert "nothing to download" in out
+
+
+@pytest.mark.parametrize(("meme", "why"), [(None, "not on PATH"), ("4.12.0", "is MEME 4.12.0")])
+def test_a_meme_that_cannot_run_is_left_out_of_the_check_and_never_downloads(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    meme: str | None,
+    why: str,
+) -> None:
+    """T258: a MEME Suite antiSMASH's CASSIS cannot run with is no database problem. The check runs without
+    --cassis, so a complete database tree is still called complete and the downloader (which cannot repair a MEME)
+    is not run; the antiSMASH health check is what reports the MEME."""
+    stub = _stub_antismash(tmp_path, monkeypatch)
+    if meme is None:
+        monkeypatch.setenv("PATH", str(tmp_path / "nothing-here"))
+    else:
+        _fake_meme_suite(tmp_path, monkeypatch, meme=meme)
+    assert any(why in problem for problem in antismash_meme_problems())
+
+    setup_antismash()
+
+    without_cassis = [option for option in FULL_PROFILE_OPTIONS if option != "--cassis"]
+    assert stub.checks == [" ".join(["antismash --check-prereqs --databases", str(stub.db), "--taxon fungi", *without_cassis])]
+    assert stub.downloads == []
+    assert "without --cassis: its MEME Suite is not usable here" in capsys.readouterr().out
 
 
 def test_complete_databases_are_reported_to_the_installation_log(
@@ -1209,7 +1489,7 @@ def test_incomplete_databases_run_the_downloader_and_name_why(
     setup_antismash()
 
     assert stub.downloads == [f"download --database-dir {stub.db}"]
-    assert stub.checks == [f"antismash --check-prereqs --databases {stub.db}"]
+    assert len(stub.checks) == 1 and stub.checks[0].startswith(f"antismash --check-prereqs --databases {stub.db} --taxon fungi ")
     out = capsys.readouterr().out
     assert "not confirmed complete" in out and "exited 1" in out
     assert "Some module prerequisites not satisfied" in out and "Failed to locate svm" in out
@@ -1345,7 +1625,8 @@ def test_the_check_is_run_with_the_antismash_env_first_and_no_inherited_python(
     assert complete and "All prerequisites satisfied" in detail
     bin_dir = str(tmp_path / "funsuite-antismash" / "bin")
     assert [args[0] for args, _ in seen] == [f"{bin_dir}/antismash", f"{bin_dir}/python"]
-    assert seen[0][0][1:] == ["--check-prereqs", "--databases", str(stub.db)]
+    assert seen[0][0][1:4] == ["--check-prereqs", "--databases", str(stub.db)]
+    assert seen[0][0][4:] == antismash_check_prereqs_options()[0]
     for _, env in seen:
         assert env["PATH"].split(":")[0] == bin_dir
         assert "PYTHONPATH" not in env
@@ -1356,6 +1637,7 @@ def test_the_check_is_never_part_of_the_pre_flight(
 ) -> None:
     # --check-prereqs may rebuild derived files (a DIAMOND index, a pressed HMM): installation only.
     stub = _stub_antismash(tmp_path, monkeypatch)
+    _fake_meme_suite(tmp_path, monkeypatch)
     for db in ("pfam", "knownclusterblast", "clusterblast", "tigrfam", "nrps_pks"):
         (stub.db / db).mkdir(exist_ok=True)
 

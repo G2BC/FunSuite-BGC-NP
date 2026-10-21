@@ -17,6 +17,15 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(me
 logger = logging.getLogger("run_mining_tool")
 
 
+def _named_input(smk: object, name: str) -> str | None:
+    """The path of the rule's named input ``name``, or ``None`` when the rule has none or its input function gave
+    an empty list."""
+    value = getattr(getattr(smk, "input", None), name, None)
+    if isinstance(value, (list, tuple)):
+        value = value[0] if value else None
+    return str(value) if value else None
+
+
 def main_snakemake(snakemake_obj: object) -> None:
     """Execute tool adapter using Snakemake execution context."""
     smk = snakemake_obj
@@ -40,6 +49,13 @@ def main_snakemake(snakemake_obj: object) -> None:
         extra_config = params["extra_config"]
     elif hasattr(params, "extra_config"):
         extra_config = params.extra_config
+
+    # icsbgc_mining / cassis_mining declare the sample's antiSMASH output as their input `antismash` when antiSMASH
+    # is in tools.bgc_mining (T260, decision 35): the adapter passes it as --antismash-dir, so cassis.pl skips the
+    # anchors antiSMASH's own CASSIS delimited. It is set here from the declared input, never from config.yaml.
+    antismash_input = _named_input(smk, "antismash")
+    if antismash_input:
+        extra_config = {**dict(extra_config or {}), "antismash_dir": antismash_input}
 
     logger.info(f"Initializing adapter for '{tool_name}'...")
     # threads: the rule's `threads` (Snakemake's value); the adapter passes it to the tool's
@@ -71,12 +87,19 @@ def main_cli() -> None:
         help="Stop the tool past this many minutes (timeouts.<tool>); default: the funsuite command's own",
     )
     parser.add_argument("--log", type=Path, default=None, help="Log file")
+    parser.add_argument(
+        "--antismash-dir",
+        type=Path,
+        default=None,
+        help="icsbgc / cassis: the sample's antiSMASH output, whose CASSIS-delimited core genes cassis.pl skips (T260)",
+    )
     args = parser.parse_args()
 
     adapter = ToolAdapterFactory.get_adapter(args.tool, timeout_min=args.timeout_min)
     adapter.run(
         input_path=args.input,
         output_dir=args.output,
+        config={"antismash_dir": str(args.antismash_dir)} if args.antismash_dir else None,
         threads=args.threads,
         log_file=args.log,
     )

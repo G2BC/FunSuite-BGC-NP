@@ -1,8 +1,8 @@
 """Step 3 Chemical Classification runner using StrategyFactory.
 
-The rule's ``threads`` become ``funsuite classify --cpus``: the BGC-MAC driver's torch/BLAS pools
+The rule's ``threads`` become ``funsuite chemical-classification --cpus``: the BGC-MAC driver's torch/BLAS pools
 the NP-Classifier driver's TensorFlow pools and CHAMOIS' ``--jobs`` (its HMMER search) run with that
-many threads; the ClassyFire web service uses none (T100, T191). The time limit is ``timeouts.step3`` of the workflow
+many threads; the ClassyFire web service uses none (T100, T191). The time limit is ``timeouts.chemical_classification`` of the workflow
 config, passed as ``--timeout-min`` (T88).
 """
 
@@ -51,7 +51,7 @@ def main_snakemake(smk: object) -> None:
             "npclassifier": dict(npclassifier_cfg),
             "classyfire": dict(classyfire_cfg),
             "chamois": dict(chamois_cfg),
-            "timeout_min": rule_timeout_min(smk, "step3"),
+            "timeout_min": rule_timeout_min(smk, "chemical_classification"),
         },
         log_file=log_file,
         threads=rule_threads(smk),
@@ -65,8 +65,8 @@ def main_cli() -> None:
     parser.add_argument("--output-tsv", type=Path, required=True, help="Output TSV path")
     parser.add_argument("--method", default="bgc_mac", choices=StrategyFactory.list_classification_strategies(), help="Classification method")
     parser.add_argument("--log", type=Path, default=None, help="Log file")
-    parser.add_argument("--threads", type=int, default=None, help="CPUs (funsuite classify --cpus; default: every available CPU)")
-    parser.add_argument("--timeout-min", type=float, default=None, help="Stop Step 3 past this many minutes (timeouts.step3; default: funsuite classify's own)")
+    parser.add_argument("--threads", type=int, default=None, help="CPUs (funsuite chemical-classification --cpus; default: every available CPU)")
+    parser.add_argument("--timeout-min", type=float, default=None, help="Stop Step 3 past this many minutes (timeouts.chemical_classification; default: funsuite chemical-classification's own)")
     parser.add_argument(
         "--skip-npclassifier",
         action="store_true",
@@ -91,7 +91,7 @@ def main_cli() -> None:
         "--chamois",
         action="store_true",
         help="Also predict ChemOnt classes with CHAMOIS (opt-in, off by default; runs locally: "
-        "funsuite classify --chamois).",
+        "funsuite chemical-classification --chamois).",
     )
     args = parser.parse_args()
 

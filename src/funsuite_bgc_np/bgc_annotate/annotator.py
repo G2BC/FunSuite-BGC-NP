@@ -1,0 +1,356 @@
+"""BGC Annotate (Step 2): what an annotator is, and the registry of the annotators that are built (T265).
+
+An annotator turns the proteins of the consolidated BGCs (``docs/bgc_annotate.md`` §1) into evidence rows (§3): it
+emits evidence, never a role or a level (§3.3). Each card of T267-T279 builds one, as a subclass of :class:`Annotator`
+registered with :func:`register_annotator` under its id of the vocabulary (``annotation_vocab.yaml``, §8). The
+runner (:mod:`funsuite_bgc_np.bgc_annotate.runner`) does the rest for every annotator alike: the scope, the
+translations, one run per distinct sequence key and cache key, the chunks, the cache, the evidence tables and the
+tool-run record. The built annotators register themselves when :mod:`funsuite_bgc_np.bgc_annotate` is imported:
+``antismash_harvest`` (T267), ``interproscan_ingest`` (T268, T316), ``context_ingest`` (T269), ``reference_homology``
+(T270), ``localization`` (T275),
+``transcription_factors`` (T276) and ``catalytic_integrity`` (T277). A run with none writes a report that says no annotator ran (status
+``no_annotator_run``), never placeholder evidence.
+
+**One annotator's run read by others (T316).** An annotator may make a run of an upstream tool that later annotators of
+the same step read (``Annotator.provides_run``: ``interproscan_ingest`` makes the InterProScan run of the BGC proteins,
+decision 41) and an annotator may read such runs (``Annotator.reads_runs``: ``localization``,
+``transcription_factors``, ``catalytic_integrity``). The vocabulary's order runs the maker first, :func:`resolve_annotators` refuses a list that
+names a reader without its maker, and the runner hands a reader the run only when its maker finished in the same step
+run (``AnnotatorContext.runs``), so a run left on disk by an earlier step run is never read.
+"""
+
+from __future__ import annotations
+
+from abc import ABC, abstractmethod
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, ClassVar, Literal
+
+from ..annotation_contract import vocabulary
+from ..consolidation.models import AnnotationDatabase
+from ..licensed_tools import is_optional_absence
+from ..reporting import TimeLimit
+
+#: The fields of an evidence row (spec §3.1) an annotator fills. The runner fills the identity of the row
+#: (:data:`IDENTITY_FIELDS`) and computes its ``evidence_id``, so an annotator never writes a locus tag.
+ROW_FIELDS: frozenset[str] = frozenset(
+    {
+        "tool",
+        "tool_version",
+        "db_name",
+        "db_version",
+        "method",
+        "feature_type",
+        "feature_id",
+        "feature_label",
+        "q_start",
+        "q_end",
+        "score",
+        "score_kind",
+        "evalue",
+        "identity",
+        "q_coverage",
+        "t_coverage",
+        "evidence_class",
+        "level_hint",
+        "qualifiers",
+    }
+)
+#: The fields of a row the runner sets: who the row is about (spec §3.1, §3.2) and its id.
+IDENTITY_FIELDS: frozenset[str] = frozenset(
+    {"bgc_id", "locus_tag", "protein_id", "bgc_ids", "evidence_id", "seq_key", "annotator"}
+)
+
+#: Rows by subject: by sequence key for gene rows, by ``bgc_id`` for BGC rows. A subject the annotator was given and
+#: that is absent, or maps to ``[]``, was searched and gave no row ("no hit"): the runner records it as searched.
+RowsBySubject = Mapping[str, Sequence[Mapping[str, Any]]]
+
+
+@dataclass(frozen=True)
+class ProteinInput:
+    """One distinct protein of the scope (spec §1.5): its sequence key, its normalized translation and every locus
+    tag that carries it (sorted). An annotator runs once per key; its rows are reported at every one of the tags."""
+
+    seq_key: str
+    translation: str
+    locus_tags: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class BgcInput:
+    """One consolidated BGC of the scope (spec §1.1): its id, its consensus span (1-based inclusive) on its
+    scaffold, and its genes' locus tags in the BGC's order."""
+
+    bgc_id: str
+    scaffold: str
+    start: int
+    end: int
+    locus_tags: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class ToolRunDescription:
+    """One tool of an annotator that runs several (spec §3.4, data dictionary §8.F: one tool run per tool).
+
+    ``tool`` is the name the rows of that tool carry in their ``tool`` column: the runner counts the proteins with a row
+    of the tool from them. ``not_run_reason`` set: the tool did not run in this sample (a licensed tool the user has
+    not installed, "not installed (licensed, optional)"; a member the InterProScan run left out), recorded as
+    ``not_requested`` with that reason. ``wall_time_s`` is the tool's own time in this run, when the annotator measured
+    it (``None``: not measured apart)."""
+
+    tool: str
+    tool_version: str | None = None
+    version_source: Literal["live", "pinned"] | None = None
+    databases: tuple[AnnotationDatabase, ...] = ()
+    command: tuple[str, ...] = ()
+    inputs: tuple[str, ...] = ()
+    not_run_reason: str | None = None
+    wall_time_s: float | None = None
+
+
+@dataclass(frozen=True)
+class AnnotatorDescription:
+    """What an annotator runs and on what (spec §3.4), read once per run before any chunk.
+
+    ``tool_version`` is captured from the running tool (``version_source`` ``live``), or is the version pinned at
+    setup when the tool exposes none (``pinned``); a FunSuite rule records the package's version. ``databases`` are
+    the databases searched, with their release and the sha256 ``funsuite setup`` pinned. ``parameters`` is
+    everything else the rows depend on: options, thresholds and, for an ingest annotator, the sha256 of each BGC
+    Mining file it reads. The tool, its version, the databases and the parameters make the cache key, so a change in
+    any of them runs the annotator again on every protein. ``command`` is the command line (``()`` for an annotator
+    that runs no tool) and ``inputs`` the BGC Mining files an ingest annotator reads (relative to the results tree).
+    ``notes`` are the problems of the run worth a reader's attention (the report's ``bgc_annotate_warnings``) and
+    ``summary`` what the annotator says of its run (``metadata.annotator_summaries.<annotator>`` of the report, e.g. the
+    coverage of an ingest annotator's input, T267); neither is in the cache key, and both are made on every run, from
+    the cache too. ``tool_runs``: an annotator that runs several tools (``localization``, T275: the InterProScan members
+    it reads, DeepLoc 2.1, FunSuite's rules) names each, and the report records one tool run per tool instead of one
+    under the annotator's ``tool`` (:class:`ToolRunDescription`); not in the cache key either (``parameters`` holds
+    what the rows depend on). ``tables``: derived tables the annotator writes beside its evidence, by file name
+    (``<annotator>.<table>.tsv``, written under ``bgc_annotate/tables/``; ``transcription_factors``, T276: the family
+    counts in the PI's workbook layout), made by :meth:`Annotator.finish` on every run, from the cache too; not in the
+    cache key either.
+    """
+
+    tool_version: str
+    version_source: Literal["live", "pinned"]
+    databases: tuple[AnnotationDatabase, ...] = ()
+    parameters: Mapping[str, Any] = field(default_factory=dict)
+    command: tuple[str, ...] = ()
+    inputs: tuple[str, ...] = ()
+    notes: tuple[str, ...] = ()
+    summary: Mapping[str, Any] = field(default_factory=dict)
+    tool_runs: tuple[ToolRunDescription, ...] = ()
+    tables: Mapping[str, str] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class AnnotatorContext:
+    """What an annotator is given besides its proteins: the sample, the consolidated report the scope was read from,
+    the CPUs of its chunk, the step's time limit (every subprocess goes through ``reporting.run_process`` /
+    ``run_command`` with it), ``log``, a line for the run's log, and the whole scope (``proteins`` by sequence key,
+    ``bgcs``), which an ingest annotator reads to tie its BGC Mining file to the genes and to count what lies outside
+    them (T267).
+
+    ``step_dir`` is the step's directory (``bgc_annotate/``), where a maker of a run writes it
+    (``<step_dir>/<provides_run>/``); ``runs`` the runs made earlier in this step run, by name (``{"interproscan":
+    <step_dir>/interproscan}``), which a reader reads (``reads_runs``); ``chunk_dirs``, given to :meth:`Annotator.finish`
+    only, the raw directories of the annotator's chunks that hold the scope's proteins, in a fixed order (T316)."""
+
+    sample_id: str
+    sample_dir: Path
+    consolidated_report: Path
+    cpus: int
+    limit: TimeLimit
+    log: Callable[[str], None]
+    proteins: Mapping[str, ProteinInput] = field(default_factory=dict)
+    bgcs: tuple[BgcInput, ...] = ()
+    step_dir: Path | None = None
+    runs: Mapping[str, Path] = field(default_factory=dict)
+    chunk_dirs: tuple[Path, ...] = ()
+
+
+class Annotator(ABC):
+    """One annotator of BGC Annotate (spec §8).
+
+    ``name`` is its id in the vocabulary (snake_case, the ``annotator`` column of its rows) and ``tool`` the upstream
+    tool it runs or ingests (``funsuite`` for a FunSuite rule). ``required_tools`` are the names the pre-flight
+    verifies with ``setup_tools.ensure_tool_ready`` before any work (``required_tools_for_step("bgc_annotate")``).
+    The runner hands it the distinct proteins in chunks of at most ``chunk_size``; ``cpus_per_chunk`` ``None`` gives
+    each chunk every CPU of the run (a tool with its own threads: chunks run one after the other), a number lets
+    ``cpus // cpus_per_chunk`` chunks run side by side (a single-threaded tool). ``bgc_rows`` says the annotator also
+    writes BGC rows (spec §3.2, :meth:`annotate_bgcs`). ``reads_bgc_mining_tools`` are the BGC Mining tools whose
+    output an ingest annotator reads (``antismash_harvest``: ``antismash``): a run whose BGC Mining did not run them
+    has nothing for it (:func:`annotators_for_bgc_mining`, the Snakemake parse-time check, the web job).
+    ``context_ingest`` reads the consolidated report alone and lists none: every run has it. ``optional_licensed_tools``
+    are licensed tools the annotator runs only when the user installed their own copy (decisions 39 and 40;
+    ``localization``: ``deeploc2``): the pre-flight verifies one only when it is installed (:func:`annotator_tools`) and
+    says "not installed (licensed, optional)" of the others (:func:`absent_optional_tools`); the annotator records the
+    tool as not run, never a row in its place. ``provides_run`` names the run of an upstream tool the annotator makes in
+    the step for the annotators after it, written by :meth:`finish` to ``<step_dir>/<provides_run>/`` from its chunks'
+    raw files (a cached chunk whose raw files are gone is run again); ``reads_runs`` names the runs it reads, which
+    :func:`resolve_annotators` requires the list to make and the runner hands over in ``AnnotatorContext.runs`` (T316:
+    ``interproscan_ingest`` makes ``interproscan``, the InterProScan run of the BGC proteins; ``localization``,
+    ``transcription_factors`` and ``catalytic_integrity`` read it).
+    """
+
+    name: ClassVar[str]
+    tool: ClassVar[str]
+    required_tools: ClassVar[tuple[str, ...]] = ()
+    optional_licensed_tools: ClassVar[tuple[str, ...]] = ()
+    reads_bgc_mining_tools: ClassVar[tuple[str, ...]] = ()
+    provides_run: ClassVar[str | None] = None
+    reads_runs: ClassVar[tuple[str, ...]] = ()
+    chunk_size: ClassVar[int] = 1000
+    cpus_per_chunk: ClassVar[int | None] = None
+    bgc_rows: ClassVar[bool] = False
+
+    @abstractmethod
+    def describe(self, context: AnnotatorContext) -> AnnotatorDescription:
+        """The versions, databases and parameters of this run (spec §3.4); may run the tool's version command."""
+
+    @abstractmethod
+    def annotate(self, proteins: Sequence[ProteinInput], workdir: Path, context: AnnotatorContext) -> RowsBySubject:
+        """The gene rows of ``proteins``, by sequence key: the fields of :data:`ROW_FIELDS` only.
+
+        ``workdir`` is an empty directory for the tool's own output files, kept unchanged under
+        ``bgc_annotate/raw/<annotator>/`` when the chunk succeeds (spec §2.1) and removed when it fails. An exception
+        fails the chunk: nothing of it is kept, and the next run asks for it again.
+        """
+
+    def annotate_bgcs(self, bgcs: Sequence[BgcInput], workdir: Path, context: AnnotatorContext) -> RowsBySubject:
+        """The BGC rows of ``bgcs``, by ``bgc_id`` (spec §3.2), for an annotator with ``bgc_rows``."""
+        raise NotImplementedError(f"{self.name} writes no BGC rows")
+
+    def finish(
+        self, description: AnnotatorDescription, rows: Mapping[str, Sequence[Mapping[str, Any]]], context: AnnotatorContext
+    ) -> AnnotatorDescription:
+        """What to record of a run whose chunks all succeeded, once its rows are known.
+
+        ``rows`` are the gene rows of every protein of the scope by sequence key, from this run's chunks and from the
+        cache alike (:data:`ROW_FIELDS` only). Only ``notes``, ``summary``, ``tool_runs`` and ``tables`` of the
+        description returned are read: the cache key was taken from ``description`` before any chunk. The default returns
+        ``description``; an annotator whose summary counts its rows (``localization``, T275, whose tool runs some
+        chunks only when they are not cached) overrides it. An exception fails the annotator's run.
+        """
+        return description
+
+
+#: The annotators that are built, by id. Each card of T267-T279 registers its own (``antismash_harvest``, T267).
+ANNOTATORS: dict[str, type[Annotator]] = {}
+
+
+def register_annotator(cls: type[Annotator]) -> type[Annotator]:
+    """Register ``cls`` under its ``name`` (a class decorator). The name must be an annotator of the vocabulary that
+    writes evidence (not reconciliation), registered once."""
+    vocab = vocabulary()
+    name = getattr(cls, "name", None)
+    if name not in vocab.annotators:
+        raise ValueError(f"{name!r} is not an annotator of the vocabulary ({', '.join(vocab.annotators)})")
+    if name in vocab.reconciliation_annotators:
+        raise ValueError(f"{name} is reconciliation (spec §6), not an annotator that writes evidence")
+    if name in ANNOTATORS and ANNOTATORS[name] is not cls:
+        raise ValueError(f"annotator {name} is registered twice")
+    if not getattr(cls, "tool", None):
+        raise ValueError(f"annotator {name} names the tool it runs ('funsuite' for a FunSuite rule)")
+    ANNOTATORS[name] = cls
+    return cls
+
+
+def _vocabulary_order(names: Sequence[str]) -> list[str]:
+    order = {name: index for index, name in enumerate(vocabulary().annotators)}
+    return sorted(names, key=lambda name: order[name])
+
+
+def default_annotator_names() -> list[str]:
+    """The annotators a run uses when none are named: the built ones the vocabulary marks ``default`` (decision 38),
+    in the vocabulary's order."""
+    vocab = vocabulary()
+    return [name for name in vocab.annotators if vocab.annotators[name].get("default") and name in ANNOTATORS]
+
+
+def resolve_annotators(names: Sequence[str] | None) -> list[Annotator]:
+    """The annotators named (``None``: :func:`default_annotator_names`), in the vocabulary's order.
+
+    A name that is not a built annotator is a ``ValueError`` saying why: an annotator of the specification whose card
+    has not built it yet, reconciliation, or no annotator at all. A name given twice is refused too.
+    """
+    chosen = default_annotator_names() if names is None else [str(name).strip() for name in names if str(name).strip()]
+    if len(chosen) != len(set(chosen)):
+        raise ValueError(f"an annotator is named twice: {', '.join(chosen)}")
+    vocab = vocabulary()
+    built = ", ".join(_vocabulary_order(list(ANNOTATORS))) or "none"
+    for name in chosen:
+        if name in ANNOTATORS:
+            continue
+        if name in vocab.reconciliation_annotators:
+            raise ValueError(f"{name} is reconciliation (spec §6), not an annotator a run lists. Built annotators: {built}.")
+        if name in vocab.annotators:
+            card = vocab.annotators[name].get("card")
+            raise ValueError(
+                f"{name} is an annotator of the BGC Annotate specification that is not built yet (card {card}). "
+                f"Built annotators: {built}."
+            )
+        raise ValueError(f"unknown annotator {name!r}. Built annotators: {built}.")
+    ordered = _vocabulary_order(chosen)
+    made: set[str] = set()
+    for name in ordered:
+        for run in ANNOTATORS[name].reads_runs:
+            if run not in made:
+                maker = run_maker(run)
+                raise ValueError(
+                    f"{name} reads the {run} run that {maker or 'no built annotator'} makes earlier in the same BGC Annotate "
+                    f"run: list {maker} too" + (" (decision 41: InterProScan runs on the BGC proteins in this step)" if maker else "")
+                    + "."
+                )
+        if ANNOTATORS[name].provides_run:
+            made.add(str(ANNOTATORS[name].provides_run))
+    return [ANNOTATORS[name]() for name in ordered]
+
+
+def run_maker(run: str) -> str | None:
+    """The built annotator that makes the run ``run`` (``Annotator.provides_run``), or ``None``."""
+    return next((name for name, cls in ANNOTATORS.items() if cls.provides_run == run), None)
+
+
+def annotators_for_bgc_mining(bgc_mining_tools: Iterable[str], names: Sequence[str] | None = None) -> list[str]:
+    """The annotators named (``None``: the defaults) whose BGC Mining input the run has: those whose
+    ``reads_bgc_mining_tools`` are all in ``bgc_mining_tools``. A web job runs these (T267: ``antismash_harvest`` only
+    when antiSMASH is among its BGC Mining tools; since T316 the InterProScan annotators read no BGC Mining tool's output
+    and always run); a name that is not a built annotator is a ``ValueError``."""
+    tools = {str(tool).strip().lower() for tool in bgc_mining_tools}
+    return [
+        annotator.name
+        for annotator in resolve_annotators(names)
+        if all(tool in tools for tool in annotator.reads_bgc_mining_tools)
+    ]
+
+
+def annotator_tools(names: Sequence[str] | None) -> list[str]:
+    """The tool names the pre-flight verifies for the annotators named (``None``: the defaults), each once, in the
+    order of the annotators: their required tools, and their optional licensed tools the user installed (a copy that
+    is there must work: T275's ``deeploc2``)."""
+    tools: list[str] = []
+    for annotator in resolve_annotators(names):
+        tools.extend(tool for tool in annotator.required_tools if tool not in tools)
+        tools.extend(
+            tool for tool in annotator.optional_licensed_tools if tool not in tools and not is_optional_absence(tool)
+        )
+    return tools
+
+
+def absent_optional_tools(names: Sequence[str] | None) -> list[str]:
+    """The optional licensed tools of the annotators named (``None``: the defaults) that the user has not installed,
+    each once: the pre-flight reports each as "not installed (licensed, optional)" and the run goes on without it
+    (decision 39)."""
+    absent: list[str] = []
+    for annotator in resolve_annotators(names):
+        absent.extend(
+            tool for tool in annotator.optional_licensed_tools if tool not in absent and is_optional_absence(tool)
+        )
+    return absent
+
+
+def proteins_fasta(proteins: Sequence[ProteinInput]) -> str:
+    """``proteins`` as FASTA, each named by its sequence key (a tool's hits then name the key directly)."""
+    return "".join(f">{protein.seq_key}\n{protein.translation}\n" for protein in proteins)

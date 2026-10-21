@@ -21,19 +21,21 @@ except ImportError:
 
 from .admet_ai import AdmetAiError, run_admet_ai_payload
 from .chamois import ChamoisError, run_chamois_payload
-from .annotation import annotate_bgc
 from .base import declared_directories, extract_sample_name, registry, sample_root_dir, tool_output_path
 from .bgc_mac_map import (
-    bootstrap_bgc_annotation,
+    bootstrap_bgc_mac_map,
     run_bgc_mac_map_batch,
 )
+from .bgc_annotate import load_scope, resolve_annotators, run_bgc_annotate
+from .bgc_annotate.annotator import ANNOTATORS, absent_optional_tools, default_annotator_names
+from .bgc_annotate.refhits import read_query_fasta, run_refhits
 from .bigscape import run_bigscape, stage_sample_inputs
 from .cassis import (
     CASSIS_DEFAULT_FIMO_PVALUE,
     CASSIS_DEFAULT_FREQUENCY,
     CASSIS_DEFAULT_GAP_LENGTH,
     CASSIS_DEFAULT_MEME_EVALUE,
-    INTERPROSCAN_APPLICATIONS,
+    SMIPS_APPLICATIONS,
     bootstrap_cassis,
     prepare_cassis,
     prepare_smips,
@@ -53,6 +55,7 @@ from .classyfire import (
     run_classyfire,
 )
 from .consolidation import consolidate_sample
+from .interproscan import prepare_interproscan, run_interproscan
 from .corefinder import (
     annotate_with_corefinder,
     bootstrap_corefinder,
@@ -82,7 +85,18 @@ from .maspr import (
     RETIRED_STARTUP_TIMEOUT_MESSAGE,
     bootstrap_maspr,
 )
-from .mining import discover_bgcs, prepare_antismash
+from .deeploc2 import (
+    ACCURATE_REFUSAL,
+    DEEPLOC2_MODEL,
+    DEEPLOC2_MODELS,
+    DeepLoc2Driver,
+    DeepLoc2Error,
+    deeploc2_root,
+    read_proteins,
+    run_deeploc2,
+)
+from .licensed_tools import LICENSED_TOOLS, not_installed_note
+from .mining import ANTISMASH_PROFILES, discover_bgcs, prepare_antismash
 from .npclassifier import (
     RETIRED_REST_MESSAGE,
     NPClassifierDriver,
@@ -90,6 +104,8 @@ from .npclassifier import (
     run_npclassifier,
     smiles_from_input,
 )
+from .refhits_db import REFHITS_DIR
+from .refhits_db import SOURCES as REFHITS_SOURCES
 from .paras import (
     PARAS_DEFAULT_MODEL,
     PARAS_DEFAULT_TOP_N,
@@ -100,6 +116,14 @@ from .paras import (
     collect_proteins,
     paras_root,
     run_paras,
+)
+from .pipeline_steps import (
+    BGC_ANNOTATE,
+    BGC_MINING,
+    BIOACTIVITY_PROPERTIES,
+    CHEMICAL_CLASSIFICATION,
+    CHEMICAL_STRUCTURE,
+    step_title,
 )
 from .reporting import LOG_DIR_VARIABLE, PipelineReporter, TimeLimit, resolve_log_root
 from .server import DEFAULT_SOURCE_URL, run_server, validate_source_url
@@ -116,23 +140,32 @@ from .starfish import (
     prepare_starfish,
     run_starfish,
 )
-from .step2_structure_predictor import (
+from .chemical_structure import (
     HINT_SVG_DIR_NAME,
     MasprRunner,
     ParasRunner,
-    Step2StructurePredictor,
+    ChemicalStructurePredictor,
     predict_sample_with_maspr,
 )
-from .step3_chemical_classifier import Step3ChemicalClassifier
-from .step4_bioactivity_properties import Step4BioactivityPropertiesPredictor, read_step4_input
-from .step_reports import ReportInputError
+from .chemical_classification import ChemicalClassifier
+from .bioactivity_properties import BioactivityPropertiesPredictor, read_bioactivity_properties_input
+from .step_reports import (
+    BGC_ANNOTATE_DIR,
+    BGC_ANNOTATE_REPORT,
+    BGC_MINING_DIR,
+    BGC_MINING_REPORT,
+    CHEMICAL_STRUCTURE_DIR,
+    CHEMICAL_STRUCTURE_REPORT,
+    ReportInputError,
+    sample_dir_of_report,
+)
 from .structure_routing import ROUTES_TSV_NAME, no_structure_words, route_count_words
 
 SAMPLE_METADATA_FLAGS = ("organism", "strain", "taxonomy", "tax_id")
 
 
 def _add_sample_metadata_args(parser: argparse.ArgumentParser) -> None:
-    """Explicit taxonomic metadata flags shared by `mine` and `mine-consolidate`."""
+    """Explicit taxonomic metadata flags shared by `bgc-mining` and `mine-consolidate`."""
     group = parser.add_argument_group(
         "sample metadata",
         "Organism metadata for the consolidated report. These values take precedence over the "
@@ -196,7 +229,7 @@ def _non_negative_bp(value: str) -> int:
 
 
 def _add_captain_distance_option(parser: argparse.ArgumentParser) -> None:
-    """The distance threshold of the nearest candidate captain (T192; `mine`, `consolidate`).
+    """The distance threshold of the nearest candidate captain (T192; `bgc-mining`, `consolidate`).
 
     The `consolidation.captain_max_distance_bp` value of config/config.yaml. A threshold is a
     filter: a BGC with no starfish candidate captain within it has no `mobilome.nearest_captain`.
@@ -264,12 +297,12 @@ def _no_directory(args: argparse.Namespace) -> Path | None:
 
 
 def _report_sample_dir(raw: str) -> Path:
-    """The sample directory of a Step 2-4 input: the directory itself, or the one a report in
-    ``consolidated/``, ``structures/`` or ``classification/`` belongs to (as the steps resolve it)."""
+    """The sample directory of a Step 2-4 input: the directory itself, or the one a report in a step
+    directory (``consolidated/``, ``chemical_structure/`` ...) belongs to (as the steps resolve it)."""
     path = Path(raw).expanduser().resolve()
     if not (path.is_file() or path.suffix.lower() == ".json"):
         return path
-    return path.parent.parent if path.parent.name in ("structures", "classification", "consolidated") else path.parent
+    return sample_dir_of_report(path)
 
 
 def _existing(path: Path) -> Path | None:
@@ -279,14 +312,14 @@ def _existing(path: Path) -> Path | None:
 
 
 def _beside_report(args: argparse.Namespace) -> Path | None:
-    """``structure``, ``maspr``, ``classify``, ``bioactivity``: the sample the report belongs to."""
+    """``chemical-structure``, ``maspr``, ``chemical-classification``, ``bioactivity-properties``: the sample the report belongs to."""
     raw = next(
         (
             getattr(args, name)
             for name in ("input_path", "sample_dir_or_json", "sample_dir_or_input", "input_file")
             if getattr(args, name, None)
         ),
-        "results",  # `funsuite classify` / `bioactivity` without an input read the results directory
+        "results",  # `funsuite chemical-classification` / `bioactivity-properties` without an input read the results directory
     )
     return _existing(_report_sample_dir(raw))
 
@@ -302,7 +335,7 @@ def _beside_output_file(args: argparse.Namespace) -> Path | None:
 
 
 def _beside_mining_sample(args: argparse.Namespace) -> Path | None:
-    """``mine``, ``antismash``: ``<output-dir>/<sample>``, where ``discover_bgcs`` writes the sample."""
+    """``bgc-mining``, ``antismash``: ``<output-dir>/<sample>``, where ``discover_bgcs`` writes the sample."""
     if _existing(Path(args.genome_folder).expanduser()) is None:
         return None
     return sample_root_dir(args.output_dir, extract_sample_name(args.genome_folder))
@@ -360,6 +393,21 @@ LOGS_BESIDE_OUTPUT_FILE = LogHome(
 )
 
 
+def _beside_refhits_input(args: argparse.Namespace) -> Path | None:
+    """``refhits``: the sample of a sample directory or its consolidated report, else the ``--output`` directory of
+    a FASTA search."""
+    if getattr(args, "sample_dir_or_json", None):
+        return _beside_report(args)
+    output = getattr(args, "output_dir", None)
+    return Path(output).expanduser().resolve() if output else None
+
+
+LOGS_BESIDE_REFHITS_INPUT = LogHome(
+    "<sample>/logs for a sample directory or its consolidated report, else <output-dir>/logs",
+    _beside_refhits_input,
+)
+
+
 def _add_log_dir_option(parser: argparse.ArgumentParser, home: LogHome) -> None:
     """``--log-dir`` of one command (T129): no default of its own, the command resolves it.
 
@@ -393,7 +441,7 @@ def _reporter(args: argparse.Namespace, stage: str = "Initialization") -> Pipeli
 def _add_timeout_option(parser: argparse.ArgumentParser, key: str | None, what: str) -> None:
     """``--timeout-min`` of one command (T88), its default read from ``TOOL_TIMEOUTS_MIN[key]``.
 
-    ``key=None`` is ``funsuite mine`` (T117): it runs several tools, and ``TOOL_TIMEOUTS_MIN``
+    ``key=None`` is ``funsuite bgc-mining`` (T117): it runs several tools, and ``TOOL_TIMEOUTS_MIN``
     has one limit per tool and none for the command, so the option has no default of its own
     (``None``: every tool and the consolidation keep their own limit). A value is one limit
     *per tool run*, the same number for each, which is how ``funsuite consolidate --timeout-min``
@@ -414,7 +462,7 @@ def _add_timeout_option(parser: argparse.ArgumentParser, key: str | None, what: 
 
 
 def _add_consolidation_search_args(parser: argparse.ArgumentParser) -> None:
-    """Settings of the BiG-SCAPE run and MIBiG search inside consolidation (`mine`, `consolidate`).
+    """Settings of the BiG-SCAPE run and MIBiG search inside consolidation (`bgc-mining`, `consolidate`).
 
     They are the `bigscape:` and `mibig_blast:` values of config/config.yaml, the same ones
     `funsuite bigscape` and `funsuite mibig-blast` take, so one config value sets both (T62).
@@ -469,7 +517,7 @@ _NPCLASSIFIER_RETIRED_OPTIONS: tuple[tuple[str, str], ...] = (
 
 
 def _add_npclassifier_options(parser: argparse.ArgumentParser, prefix: str) -> None:
-    """The retired REST options of ``funsuite classify`` (``--npclassifier-*``) and ``funsuite npclassifier`` (``--*``).
+    """The retired REST options of ``funsuite chemical-classification`` (``--npclassifier-*``) and ``funsuite npclassifier`` (``--*``).
 
     NP-Classifier runs locally since T191 (``funsuite-npclassifier``, ``FUNSUITE_NPCLASSIFIER_ENV``),
     so it has no endpoint, timeout, retries, request rate or answer cache: the old flags stay hidden
@@ -498,7 +546,7 @@ def _refuse_retired_npclassifier_options(
 
 
 def _add_deeppk_options(parser: argparse.ArgumentParser, prefix: str) -> None:
-    """Deep-PK REST options of ``funsuite bioactivity`` (``--deeppk-*``) and ``funsuite deeppk`` (``--*``)."""
+    """Deep-PK REST options of ``funsuite bioactivity-properties`` (``--deeppk-*``) and ``funsuite deeppk`` (``--*``)."""
     group = parser.add_argument_group(
         "Deep-PK REST service (Myung et al. 2024; default: the University of Queensland server)"
     )
@@ -582,7 +630,7 @@ def _ensure_deeppk_ready(config: DeepPKConfig) -> None:
 
 
 def _add_classyfire_options(parser: argparse.ArgumentParser, prefix: str) -> None:
-    """ClassyFire REST options of ``funsuite classify`` (``--classyfire-*``) and ``funsuite classyfire`` (``--*``)."""
+    """ClassyFire REST options of ``funsuite chemical-classification`` (``--classyfire-*``) and ``funsuite classyfire`` (``--*``)."""
     group = parser.add_argument_group(
         "ClassyFire REST service (Djoumbou Feunang et al. 2016; entity lookup by RDKit InChIKey "
         "on the Fiehn HTTPS mirror, then the Wishart origin, then a query submission)"
@@ -691,11 +739,10 @@ def build_parser() -> argparse.ArgumentParser:
     )
     subparsers = parser.add_subparsers(dest="command", required=True)
 
-    # Step 1: BGC Mining (Identification and Annotation)
+    # BGC Mining (decision 30: the step commands are named by function, T251)
     mine_parser = subparsers.add_parser(
-        "mine",
-        aliases=["step1"],
-        help="Step 1: BGC Mining (Identification and Annotation) — identify candidate BGCs across 8 mining tools and annotate via consensus consolidation.",
+        "bgc-mining",
+        help=f"{step_title(BGC_MINING)}: identify candidate BGCs across 6 mining tools and merge them by consensus consolidation.",
     )
     mine_parser.add_argument(
         "genome_folder",
@@ -704,10 +751,10 @@ def build_parser() -> argparse.ArgumentParser:
     mine_parser.add_argument(
         "--tools",
         default="antismash",
-        help="Comma-separated cluster mining tools to run in Step 1 ('antismash', 'fbgm', 'funbgcex', 'smips', 'cassis', 'icsbgc', 'starfish', or 'all'). Default: antismash. Note: CoreFinder is an optional post-consolidation token classifier (enable via --run-corefinder or by including 'corefinder' in --tools).",
+        help="Comma-separated BGC Mining tools to run ('antismash', 'fbgm', 'funbgcex', 'cassis', 'icsbgc', 'starfish', or 'all'). Default: antismash. InterProScan and SMIPS are no BGC Mining tools (decision 41): BGC Annotate runs them on the proteins of the consolidated BGCs (funsuite bgc-annotate). Note: CoreFinder is an optional post-consolidation token classifier (enable via --run-corefinder or by including 'corefinder' in --tools).",
     )
     mine_parser.add_argument(
-        "--output-dir", default="results", help="Root directory for Step 1 outputs."
+        "--output-dir", default="results", help="Root directory for the BGC Mining outputs."
     )
     mine_parser.add_argument(
         "--no-consolidate",
@@ -750,21 +797,28 @@ def build_parser() -> argparse.ArgumentParser:
     )
     mine_parser.add_argument(
         "--antismash-annotation-profile",
-        choices=["comprehensive", "standard", "minimal"],
+        choices=list(ANTISMASH_PROFILES),
         default=TOOL_DEFAULTS["antismash"]["annotation_profile"],
-        help="Automated annotation profile for antiSMASH ('comprehensive', 'standard', 'minimal'). Default: %(default)s.",
+        help=(
+            "Automated annotation profile for antiSMASH: 'full' (the 13 analysis toggles of antiSMASH 8.0.4, "
+            "CASSIS included with the MEME Suite 4.11.2 of $FUNSUITE_MEME_DIR), 'comprehensive', 'standard' or "
+            "'minimal'; every profile runs --hmmdetection-strictness relaxed. Default: %(default)s."
+        ),
     )
     mine_parser.add_argument(
         "--antismash-fullhmmer",
         action="store_true",
         default=False,
-        help="Run whole-genome Pfam HMMER scanning instead of cluster-limited scanning.",
+        help=(
+            "Run whole-genome Pfam HMMER scanning instead of cluster-limited scanning (comprehensive, "
+            "standard, minimal; 'full' runs both)."
+        ),
     )
     mine_parser.add_argument(
         "--antismash-no-clusterblast",
         action="store_true",
         default=False,
-        help="Disable general ClusterBlast against antiSMASH database in antiSMASH.",
+        help="Leave out antiSMASH's general ClusterBlast (--cb-general) from the profile.",
     )
     mine_parser.add_argument(
         "--cassis-anchor",
@@ -778,11 +832,6 @@ def build_parser() -> argparse.ArgumentParser:
         "--cassis-anchors-file",
         default=None,
         help="Text file with one CASSIS anchor gene ID per line (first column of a TSV/CSV; '#' lines are comments).",
-    )
-    mine_parser.add_argument(
-        "--cassis-anchors-from-smips",
-        action="store_true",
-        help="CASSIS: also take the anchors SMIPS listed for the sample (<output-dir>/<sample>/smips/<sample>_smips_anchors.txt); with 'smips' in --tools it runs first.",
     )
     mine_parser.add_argument(
         "--cassis-gap-length",
@@ -817,7 +866,7 @@ def build_parser() -> argparse.ArgumentParser:
     mine_parser.add_argument(
         "--cassis-meme-bin-dir",
         default=None,
-        help="Directory holding the MEME Suite binaries (bin/ of the funsuite-meme env, workflow/envs/meme.yaml) when meme/fimo are not on PATH; used by cassis and by the icsbgc boundary calling. Default: $FUNSUITE_MEME_DIR.",
+        help="Directory holding the MEME Suite binaries (bin/ of the funsuite-meme env, workflow/envs/meme.yaml) when meme/fimo are not on PATH; used by cassis, by the icsbgc boundary calling and by antiSMASH's CASSIS (profile 'full'). Default: $FUNSUITE_MEME_DIR.",
     )
     mine_parser.add_argument(
         "--icsbgc-evalue",
@@ -829,16 +878,6 @@ def build_parser() -> argparse.ArgumentParser:
         "--icsbgc-skip-cassis",
         action="store_true",
         help="icsbgc: do not run cassis.pl per PF05141 anchor; emit anchor-only loci with boundary_method=not_computed (perl, the CASSIS clone and MEME/FIMO are then not required).",
-    )
-    mine_parser.add_argument(
-        "--smips-interproscan",
-        default=None,
-        help="InterProScan 6 install directory made by 'funsuite setup' (holding pipeline/, data/ and funsuite_install.json) for the SMIPS tool. Default: $FUNSUITE_INTERPROSCAN_DIR, else third_party/interproscan-6.0.2.2.",
-    )
-    mine_parser.add_argument(
-        "--smips-interproscan-tsv",
-        default=None,
-        help="InterProScan TSV computed elsewhere for this genome's proteins (IDs = locus tags); SMIPS then runs smips.pl on it without InterProScan.",
     )
     mine_parser.add_argument(
         "--starfish-sketch-merge-bp",
@@ -960,33 +999,39 @@ def build_parser() -> argparse.ArgumentParser:
     _add_cpus_option(antismash_parser, "passed to antiSMASH (--cpus)")
     antismash_parser.add_argument(
         "--annotation-profile",
-        choices=["comprehensive", "standard", "minimal"],
+        choices=list(ANTISMASH_PROFILES),
         default=TOOL_DEFAULTS["antismash"]["annotation_profile"],
         help=(
-            "Automated annotation depth: 'comprehensive' (all gene, domain, active site, and comparative "
-            "annotations), 'standard' (all annotations except general 4.7 GB clusterblast), or 'minimal' "
-            "(detection only). Default: %(default)s."
+            "Automated annotation depth: 'full' (the 13 analysis toggles of antiSMASH 8.0.4: --cb-general "
+            "--cb-subclusters --cb-knownclusters --cc-mibig --asf --clusterhmmer --fullhmmer --tigrfam --pfam2go "
+            "--rre --smcog-trees --tfbs --cassis, CASSIS with the MEME Suite 4.11.2 of $FUNSUITE_MEME_DIR), "
+            "'comprehensive' (9 of them: no --fullhmmer, --rre, --tfbs or --cassis), 'standard' "
+            "(comprehensive without the general 4.7 GB clusterblast), or 'minimal' (detection only). Every "
+            "profile runs --hmmdetection-strictness relaxed. Default: %(default)s."
         ),
     )
     antismash_parser.add_argument(
         "--fullhmmer",
         action="store_true",
         default=False,
-        help="Run whole-genome Pfam HMMER scanning instead of cluster-limited scanning.",
+        help=(
+            "Run whole-genome Pfam HMMER scanning instead of cluster-limited scanning (comprehensive, "
+            "standard, minimal; 'full' runs both)."
+        ),
     )
     antismash_parser.add_argument(
         "--no-clusterblast",
         dest="clusterblast",
         action="store_false",
         default=True,
-        help="Disable general ClusterBlast against the 4.7 GB antiSMASH database.",
+        help="Leave out the general ClusterBlast against the 4.7 GB antiSMASH database (--cb-general).",
     )
     antismash_parser.add_argument(
         "--no-smcog-trees",
         dest="smcog_trees",
         action="store_false",
         default=True,
-        help="Disable smCOG phylogenetic tree inference.",
+        help="Leave out smCOG phylogenetic tree inference (--smcog-trees).",
     )
     _add_log_dir_option(antismash_parser, LOGS_BESIDE_MINING)
 
@@ -1160,6 +1205,13 @@ def build_parser() -> argparse.ArgumentParser:
     )
     _add_cpus_option(icsbgc_parser, "for cassis.pl --num-cpus: parallel MEME/FIMO processes per anchor")
     icsbgc_parser.add_argument(
+        "--antismash-dir",
+        default=None,
+        help=(
+            "The sample's antiSMASH output directory (<output-dir>/<sample>/antismash, with its JSON report). CASSIS runs once per anchor gene (decision 35): an anchor that is a core gene of an antiSMASH run with --cassis (profile 'full') was already delimited by antiSMASH's own CASSIS, so cassis.pl skips it and records why; its locus takes antiSMASH's CASSIS borders (boundary_method upstream:antismash-cassis@<version>), a recorded deviation from Fungal_ICSBGCs. Not read with --skip-cassis. 'funsuite bgc-mining', the Snakemake rule and a web job name it themselves when antiSMASH is part of the run. Default: none (cassis.pl delimits every anchor)."
+        ),
+    )
+    icsbgc_parser.add_argument(
         "--meme-bin-dir",
         default=None,
         help="Directory holding the MEME Suite binaries (bin/ of the funsuite-meme env, workflow/envs/meme.yaml) when meme/fimo are not on PATH. Default: $FUNSUITE_MEME_DIR.",
@@ -1202,7 +1254,7 @@ def build_parser() -> argparse.ArgumentParser:
     cassis_parser.add_argument(
         "--anchors-from-smips",
         action="store_true",
-        help="Also take the anchors 'funsuite smips' listed for this sample (<output-dir>/<sample>/smips/<sample>_smips_anchors.txt); run smips first.",
+        help="Also take the anchors a standalone 'funsuite smips' run listed for this sample (<output-dir>/<sample>/smips/<sample>_smips_anchors.txt); run it first. SMIPS is no BGC Mining tool (decision 41).",
     )
     cassis_parser.add_argument(
         "--gap-length",
@@ -1239,6 +1291,11 @@ def build_parser() -> argparse.ArgumentParser:
         "for cassis.pl --num-cpus: parallel MEME/FIMO processes (about 40 min per anchor with 2 CPUs upstream)",
     )
     cassis_parser.add_argument(
+        "--antismash-dir",
+        default=None,
+        help="The sample's antiSMASH output directory (<output-dir>/<sample>/antismash, with its JSON report). CASSIS runs once per anchor gene (decision 35): an anchor that is a core gene of an antiSMASH run with --cassis (profile 'full') was already delimited by antiSMASH's own CASSIS, so cassis.pl skips it and records why in <sample>_cassis_runs.json (skipped_anchors). 'funsuite bgc-mining', the Snakemake rule and a web job name it themselves when antiSMASH is part of the run. Default: none (cassis.pl delimits every anchor).",
+    )
+    cassis_parser.add_argument(
         "--meme-bin-dir",
         default=None,
         help="Directory holding the MEME Suite binaries (bin/ of the funsuite-meme env, workflow/envs/meme.yaml) when meme/fimo are not on PATH. Default: $FUNSUITE_MEME_DIR.",
@@ -1253,7 +1310,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     smips_parser = subparsers.add_parser(
         "smips",
-        help="Step 1: secondary metabolite anchor genes (PKS, NRPS, DMATS, hybrids) with the upstream smips.pl on InterProScan 6 output (funsuite-smips env: Nextflow + a container engine; the install of 'funsuite setup', FUNSUITE_INTERPROSCAN_DIR or --interproscan, or a TSV computed elsewhere via --interproscan-tsv).",
+        help="Standalone: secondary metabolite anchor genes (PKS, NRPS, DMATS, hybrids) of a genome with the upstream smips.pl on InterProScan 6 output: the run of 'funsuite interproscan' on the genome (--interproscan-run), a TSV computed elsewhere (--interproscan-tsv), or InterProScan run here on SMIPS's five members (funsuite-smips env: Nextflow + a container engine). In the pipeline SMIPS runs in BGC Annotate on the InterProScan run of the BGC proteins (decision 41) and adds no BGC.",
     )
     smips_parser.add_argument(
         "genome_folder",
@@ -1265,7 +1322,7 @@ def build_parser() -> argparse.ArgumentParser:
     smips_parser.add_argument(
         "--interproscan",
         default=None,
-        help="InterProScan 6 install directory made by 'funsuite setup' (holding pipeline/, data/ and funsuite_install.json). Default: $FUNSUITE_INTERPROSCAN_DIR, else third_party/interproscan-6.0.2.2.",
+        help="InterProScan 6 install directory made by 'funsuite setup' (holding pipeline/, data/ and funsuite_install.json). Default: $FUNSUITE_INTERPROSCAN_DIR, else third_party/interproscan-6.0.3.0.",
     )
     smips_parser.add_argument(
         "--interproscan-tsv",
@@ -1273,9 +1330,14 @@ def build_parser() -> argparse.ArgumentParser:
         help="InterProScan TSV computed elsewhere for this genome's proteins (IDs = locus tags, e.g. from proteins.fasta of a previous run); skips the InterProScan step.",
     )
     smips_parser.add_argument(
+        "--interproscan-run",
+        action="store_true",
+        help="Read the InterProScan run of this sample's genome (<output-dir>/<sample>/interproscan/, written by 'funsuite interproscan' for the same --output-dir; T256) instead of running InterProScan: the rows of the --applications members for this genome's proteins. The run must have finished on this genome's proteome with those members.",
+    )
+    smips_parser.add_argument(
         "--applications",
-        default=",".join(INTERPROSCAN_APPLICATIONS),
-        help="Comma-separated InterProScan member databases (--applications; InterProScan 5 spellings are accepted). Only the smips.pl set is installed by 'funsuite setup': %(default)s.",
+        default=",".join(SMIPS_APPLICATIONS),
+        help="Comma-separated InterProScan member databases smips.pl reads (InterProScan 5 spellings are accepted): the --applications of the run made here, or the members whose rows are read from --interproscan-run. Default: the smips.pl set, %(default)s; 'funsuite setup --tools interproscan' installs every free member (T255), and a member it did not install is refused.",
     )
     smips_parser.add_argument(
         "--precalc-lookup",
@@ -1284,6 +1346,40 @@ def build_parser() -> argparse.ArgumentParser:
     )
     _add_cpus_option(smips_parser, "for InterProScan: the most tasks run in parallel (--max-workers)")
     _add_log_dir_option(smips_parser, _logs_beside_tool_sample("smips"))
+
+    interproscan_parser = subparsers.add_parser(
+        "interproscan",
+        help="Standalone: InterProScan 6.0.3.0 once over every protein of a genome (T256): the installed member set (every free member, plus SignalP 6 when your licensed copy is installed), GO terms and pathways, JSON and TSV in <output-dir>/<sample>/interproscan/; 'funsuite smips --interproscan-run' can read it. In the pipeline BGC Annotate runs InterProScan on the proteins of the consolidated BGCs only (decision 41). Needs the install of 'funsuite setup --tools interproscan', Nextflow (funsuite-smips env) and the container engine it pulled the images with; nothing is downloaded.",
+    )
+    interproscan_parser.add_argument(
+        "genome_folder",
+        help="Folder containing either a GenBank file (.gbff/.gbk), or FASTA (.fna) and GFF (.gff3) files.",
+    )
+    interproscan_parser.add_argument(
+        "--output-dir", default="results", help="Root directory of the results (<output-dir>/<sample>/interproscan/)."
+    )
+    interproscan_parser.add_argument(
+        "--applications",
+        default=None,
+        help="Comma-separated members to run (default: every member 'funsuite setup' installed). A member the install lacks is refused.",
+    )
+    interproscan_parser.add_argument(
+        "--skip-deep-learning",
+        action="store_true",
+        help="Leave out the deep-learning members (DeepTMHMM2 and SignalP 6; FunSuite does not run TMbed, card T329), which take hours per thousand proteins on a CPU (docs/bgc_mining.md 2.1.2). The run records them as not run.",
+    )
+    interproscan_parser.add_argument(
+        "--precalc-lookup",
+        action="store_true",
+        help="Allow InterProScan's online Matches API lookup of precalculated matches (default: off, --no-matches-api, fully local).",
+    )
+    interproscan_parser.add_argument(
+        "--install-dir",
+        default=None,
+        help="InterProScan 6 install directory made by 'funsuite setup' (holding pipeline/, data/ and funsuite_install.json). Default: $FUNSUITE_INTERPROSCAN_DIR, else third_party/interproscan-6.0.3.0.",
+    )
+    _add_cpus_option(interproscan_parser, "for InterProScan: the threads of each task (--cpus) and the CPUs its tasks share (--max-workers)")
+    _add_log_dir_option(interproscan_parser, _logs_beside_tool_sample("interproscan"))
 
     starfish_parser = subparsers.add_parser(
         "starfish",
@@ -1490,11 +1586,62 @@ def build_parser() -> argparse.ArgumentParser:
     )
     _add_log_dir_option(view_parser, LOGS_PER_WEB_JOB)
 
-    # Step 2: Chemical Structure Prediction
+    # BGC Annotate (T265, decision 30): the runner every annotator plugs into (docs/bgc_annotate.md)
+    annotate_parser = subparsers.add_parser(
+        "bgc-annotate",
+        help=f"{step_title(BGC_ANNOTATE)}: annotate every gene of the consolidated BGCs with the evidence of each annotator, "
+        "run once per distinct protein (sequence key) and cached. Writes bgc_annotate.json and, per annotator, "
+        "evidence/<annotator>.tsv. Built: antismash_harvest (every annotation of the BGC Mining antiSMASH run) and "
+        "context_ingest (the CoreFinder, BiG-SCAPE, MIBiG, FunBGCeX, miner core-gene and starfish captain context of "
+        "the consolidated report), which run no tool, reference_homology (DIAMOND against the characterized references "
+        "MIBiG, MITE, Swiss-Prot Fungi and FunBGCs, the E1 path; needs 'funsuite setup --tools refhits'), "
+        "interproscan_ingest (InterProScan 6 with every installed member, "
+        "GO terms and pathways, then SMIPS, on the proteins of the consolidated BGCs, decision 41: needs a container "
+        "engine; its run is written to interproscan/ and read by the next three), localization (signal peptides and "
+        "topology from the InterProScan run, the "
+        "PTS1/PTS2 rules and, when your licensed copy is installed, DeepLoc 2.1 on the BGC genes), "
+        "transcription_factors (the PI's TF domain list on the InterProScan run, the Zn2Cys6 subtype rules and DIAMOND "
+        "against the known regulators; writes tables/transcription_factors.family_counts.*.tsv) and catalytic_integrity "
+        "(the cited catalytic-site rules on hmmalign alignments of the run's Pfam domains: competent, degraded, "
+        "truncated_model or not_assessed per domain; needs 'funsuite setup --tools catalytic_integrity'). "
+        "With no annotator the report says that none ran.",
+    )
+    annotate_parser.add_argument(
+        "sample_dir_or_json",
+        nargs="?",
+        default=None,
+        help="Path to sample results directory (e.g. results/NC_007199.1) or its consolidated JSON file.",
+    )
+    annotate_parser.add_argument(
+        "-i",
+        "--input",
+        dest="input_path",
+        default=None,
+        help="Explicit path to fungi_bgc_consolidated.json or sample directory.",
+    )
+    annotate_parser.add_argument(
+        "-o",
+        "--output",
+        dest="output_path",
+        default=None,
+        help="Output path for bgc_annotate.json (defaults to <sample_dir>/bgc_annotate/bgc_annotate.json). The evidence "
+        "tables (evidence/), the tools' own files (raw/) and the runner's cache (cache/) are written beside it.",
+    )
+    annotate_parser.add_argument(
+        "--annotators",
+        default=None,
+        metavar="NAME[,NAME...]",
+        help="Comma-separated annotators to run (tools.bgc_annotate in config/config.yaml); an empty value runs none. "
+        "Default: the built annotators the specification runs by default (antismash_harvest, interproscan_ingest, "
+        "context_ingest, reference_homology, localization, transcription_factors, catalytic_integrity; cards T271-T279 "
+        "add the others).",
+    )
+    _add_log_dir_option(annotate_parser, LOGS_BESIDE_REPORT)
+
+    # Chemical Structure
     structure_parser = subparsers.add_parser(
-        "structure",
-        aliases=["predict-structure", "step2"],
-        help="Step 2: Chemical Structure Prediction — route each core enzyme of the consolidated BGCs (structure routing: Assembled, Partial, Homology analog, Class only, Needs review, Skipped) and run the engines the route allows. Writes step2_predictions.json, stachelhaus_nn_predictions.tsv and structure_routes.tsv.",
+        "chemical-structure",
+        help=f"{step_title(CHEMICAL_STRUCTURE)}: route each core enzyme of the consolidated BGCs (structure routing: Assembled, Partial, Homology analog, Class only, Needs review, Skipped) and run the engines the route allows. Writes chemical_structure.json, stachelhaus_nn_predictions.tsv and structure_routes.tsv.",
     )
     structure_parser.add_argument(
         "sample_dir_or_json",
@@ -1514,13 +1661,13 @@ def build_parser() -> argparse.ArgumentParser:
         "--output",
         dest="output_path",
         default=None,
-        help="Output path for step2_predictions.json (defaults to <sample_dir>/structures/step2_predictions.json). structure_routes.tsv (one row per BGC and one per core enzyme, with the structure route) is written beside it.",
+        help="Output path for chemical_structure.json (defaults to <sample_dir>/chemical_structure/chemical_structure.json). structure_routes.tsv (one row per BGC and one per core enzyme, with the structure route) is written beside it.",
     )
     structure_parser.add_argument(
         "--output-tsv",
         dest="output_tsv",
         default=None,
-        help="Custom output path for stachelhaus_nn_predictions.tsv (defaults to <structures_dir>/stachelhaus_nn_predictions.tsv).",
+        help="Custom output path for stachelhaus_nn_predictions.tsv (defaults to <sample_dir>/chemical_structure/stachelhaus_nn_predictions.tsv).",
     )
     structure_parser.add_argument(
         "--maspr-output",
@@ -1544,7 +1691,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--svg-dir",
         dest="svg_dir",
         default=None,
-        help="Custom output directory for RAIChU pathway and product SVG diagrams (defaults to <structures_dir>/raichu).",
+        help="Custom output directory for RAIChU pathway and product SVG diagrams (defaults to <sample_dir>/chemical_structure/raichu).",
     )
     structure_parser.add_argument(
         "--skip-raichu",
@@ -1628,7 +1775,7 @@ def build_parser() -> argparse.ArgumentParser:
     # MASPR Standalone Command (T37)
     maspr_parser = subparsers.add_parser(
         "maspr",
-        help="MASPR (upstream): predict NRPS A-domain substrates for the A domains the structure route allows (the NRPS assembly line that passed gates G1, G3, G4 and G6, and the NRPS-like cores) of a Step 1 sample with upstream's predictor (maspr_server.py's route function, called by a local batch driver in the funsuite-maspr env: no server, no port); writes a predictions JSON that `funsuite structure --maspr-output` consumes.",
+        help="MASPR (upstream): predict NRPS A-domain substrates for the A domains the structure route allows (the NRPS assembly line that passed gates G1, G3, G4 and G6, and the NRPS-like cores) of a Step 1 sample with upstream's predictor (maspr_server.py's route function, called by a local batch driver in the funsuite-maspr env: no server, no port); writes a predictions JSON that `funsuite chemical-structure --maspr-output` consumes.",
     )
     maspr_parser.add_argument(
         "sample_dir_or_json",
@@ -1639,13 +1786,13 @@ def build_parser() -> argparse.ArgumentParser:
         "--output",
         dest="output_path",
         default=None,
-        help="Output JSON path (defaults to <sample_dir>/structures/maspr_predictions.json).",
+        help="Output JSON path (defaults to <sample_dir>/chemical_structure/maspr_predictions.json).",
     )
     maspr_parser.add_argument(
         "--antismash-dir",
         dest="antismash_dir",
         default=None,
-        help="antiSMASH output directory used to isolate the A domains exactly as `funsuite structure` does (default: <sample_dir>/antismash).",
+        help="antiSMASH output directory used to isolate the A domains exactly as `funsuite chemical-structure` does (default: <sample_dir>/antismash).",
     )
     maspr_parser.add_argument(
         "--k",
@@ -1667,7 +1814,7 @@ def build_parser() -> argparse.ArgumentParser:
         default=MASPR_DEFAULT_FLANK,
         help=flank_help_text,
     )
-    # Removed in T190 (see the same flag of `structure`).
+    # Removed in T190 (see the same flag of `chemical-structure`).
     maspr_parser.add_argument(
         "--maspr-startup-timeout",
         dest="maspr_startup_timeout_removed",
@@ -1702,7 +1849,7 @@ def build_parser() -> argparse.ArgumentParser:
         "-o",
         "--output",
         default=None,
-        help="Output JSON path (default: <sample_dir>/structures/paras_predictions.json for a sample, else stdout).",
+        help="Output JSON path (default: <sample_dir>/chemical_structure/paras_predictions.json for a sample, else stdout).",
     )
     paras_parser.add_argument(
         "--model",
@@ -1731,6 +1878,79 @@ def build_parser() -> argparse.ArgumentParser:
     )
     _add_log_dir_option(paras_parser, LOGS_BESIDE_PARAS_INPUT)
 
+    # DeepLoc 2.1 Standalone Command (T293): the user's own licensed copy, Fast model only
+    deeploc2_parser = subparsers.add_parser(
+        "deeploc2",
+        help="DeepLoc 2.1 (DTU Health Tech, Odum et al. 2024; licensed, installed from your own copy by `funsuite "
+        "setup --tools deeploc2 --licensed-package deeploc2=<dir>`): predict the subcellular localization(s), "
+        "sorting signals and membrane type(s) of the proteins of a FASTA with upstream's Fast model (ESM-1b), run "
+        "in the funsuite-deeploc2 environment (one driver process, no network). Writes upstream's own table "
+        "(deeploc2_results.csv) and deeploc2_predictions.json into --output.",
+    )
+    deeploc2_parser.add_argument(
+        "--fasta",
+        "-f",
+        required=True,
+        help="Protein FASTA (the first word of each header is the identifier; no commas: upstream writes an "
+        "unquoted comma-separated table).",
+    )
+    deeploc2_parser.add_argument(
+        "--output",
+        "-o",
+        dest="output_dir",
+        required=True,
+        help="Output directory (created): deeploc2_results.csv, deeploc2_predictions.json.",
+    )
+    deeploc2_parser.add_argument(
+        "--model",
+        "-m",
+        choices=DEEPLOC2_MODELS,
+        default=DEEPLOC2_MODEL,
+        help="Upstream's model (default: %(default)s, ESM-1b). Accurate (ProtT5, about 32 GB of memory) is refused: "
+        "its weights would download at run time.",
+    )
+    _add_log_dir_option(deeploc2_parser, LOGS_BESIDE_OUTPUT_DIR)
+
+    # Characterized references (T270): DIAMOND against MIBiG, MITE, Swiss-Prot Fungi and FunBGCs, standalone; BGC Annotate's
+    # reference_homology annotator runs the same search on every protein of the consolidated BGCs.
+    refhits_parser = subparsers.add_parser(
+        "refhits",
+        help="Search proteins against the characterized-reference databases `funsuite setup --tools refhits` installs "
+        "(MIBiG 4.0, MITE 1.32, Swiss-Prot Fungi 2026_03, FunBGCs; one DIAMOND database each): diamond blastp "
+        "--ultra-sensitive --evalue 1e-5 --max-target-seqs 25 --max-hsps 1 --query-cover 50 --subject-cover 50. Given a "
+        "sample directory (or its fungi_bgc_consolidated.json) it searches the proteins of the consolidated BGCs, as "
+        "BGC Annotate's reference_homology annotator does, and writes refhits/ in the sample; given --fasta, the "
+        "proteins of the FASTA. Writes refhits.tsv (one line per hit with the reference's name, function, EC, MIBiG "
+        "accession and category, MITE reactions, taxon_is_fungal, experimental and the level hint), refhits.json and "
+        "DIAMOND's own tables (raw/).",
+    )
+    refhits_parser.add_argument(
+        "sample_dir_or_json",
+        nargs="?",
+        default=None,
+        help="A sample results directory (e.g. results/NC_007199.1) or its consolidated JSON: its BGC proteins are searched.",
+    )
+    refhits_parser.add_argument(
+        "--fasta",
+        "-f",
+        default=None,
+        help="A protein FASTA to search instead of a sample (the first word of each header is the identifier); needs --output.",
+    )
+    refhits_parser.add_argument(
+        "--output",
+        "-o",
+        dest="output_dir",
+        default=None,
+        help=f"Output directory (created). Default for a sample: <sample>/{REFHITS_DIR}/.",
+    )
+    refhits_parser.add_argument(
+        "--benchmark",
+        action="store_true",
+        help="Search the benchmark databases (each without the gold set's leakage proteins and their >= 95 %% identity "
+        "neighbours, spec docs/bgc_annotate.md §5 rule 5) instead of the full ones.",
+    )
+    _add_log_dir_option(refhits_parser, LOGS_BESIDE_REFHITS_INPUT)
+
     bootstrap_paras_parser = subparsers.add_parser(
         "bootstrap-paras",
         help="Download the PARAS / PARASECT models of Zenodo record 18682178 into third_party/paras and verify their "
@@ -1744,37 +1964,36 @@ def build_parser() -> argparse.ArgumentParser:
     )
     _add_log_dir_option(bootstrap_npclassifier_parser, LOGS_IN_CWD)
 
-    # Step 3: Chemical Classification
+    # Chemical Classification
     classify_parser = subparsers.add_parser(
-        "classify",
-        aliases=["classify-chemical", "step3"],
-        help="Step 3: Chemical Classification — BGC-MAC biosynthetic class ensemble, NPClassifier pathway/superclass/class (upstream NP-Classifier, run locally in funsuite-npclassifier) and ClassyFire ChemOnt kingdom/superclass/class/subclass (REST service, RDKit InChIKey) of the predicted SMILES, MIBiG-hit chemical class and a FunSuite rule-based class label per BGC, plus, only with --chamois, the CHAMOIS ChemOnt classes predicted from the genes of each region (opt-in; upstream chamois predict, run locally).",
+        "chemical-classification",
+        help=f"{step_title(CHEMICAL_CLASSIFICATION)}: BGC-MAC biosynthetic class ensemble, NPClassifier pathway/superclass/class (upstream NP-Classifier, run locally in funsuite-npclassifier) and ClassyFire ChemOnt kingdom/superclass/class/subclass (REST service, RDKit InChIKey) of the predicted SMILES, MIBiG-hit chemical class and a FunSuite rule-based class label per BGC, plus, only with --chamois, the CHAMOIS ChemOnt classes predicted from the genes of each region (opt-in; upstream chamois predict, run locally).",
     )
     classify_parser.add_argument(
         "sample_dir_or_json",
         nargs="?",
         default=None,
-        help="Path to sample results directory (e.g. results/GCA_014839625.1), step2_predictions.json, or consolidated JSON.",
+        help="Path to sample results directory (e.g. results/GCA_014839625.1), chemical_structure.json, or consolidated JSON.",
     )
     classify_parser.add_argument(
         "-i",
         "--input",
         dest="input_path",
         default=None,
-        help="Explicit path to step2_predictions.json, fungi_bgc_consolidated.json, or sample directory.",
+        help="Explicit path to chemical_structure.json, fungi_bgc_consolidated.json, or sample directory.",
     )
     classify_parser.add_argument(
         "-o",
         "--output",
         dest="output_path",
         default=None,
-        help="Output path for step3_classification.json (defaults to <sample_dir>/classification/step3_classification.json).",
+        help="Output path for chemical_classification.json (defaults to <sample_dir>/chemical_classification/chemical_classification.json).",
     )
     classify_parser.add_argument(
         "--output-tsv",
         dest="output_tsv",
         default=None,
-        help="Custom output path for chemical_classification.tsv (defaults to <sample_dir>/classification/chemical_classification.tsv).",
+        help="Custom output path for chemical_classification.tsv (defaults to <sample_dir>/chemical_classification/chemical_classification.tsv).",
     )
     classify_parser.add_argument(
         "--skip-bgc-mac",
@@ -1817,12 +2036,11 @@ def build_parser() -> argparse.ArgumentParser:
     )
     _add_log_dir_option(classify_parser, LOGS_BESIDE_REPORT)
 
-    # Step 4: Bioactivity and Properties
+    # Bioactivity & Properties
     bioactivity_parser = subparsers.add_parser(
-        "bioactivity",
-        aliases=["predict", "predict-bioactivity", "step4"],
+        "bioactivity-properties",
         help=(
-            "Step 4: Bioactivity and Properties — ADMET-AI (upstream admet_predict: logP, TPSA, "
+            f"{step_title(BIOACTIVITY_PROPERTIES)}: ADMET-AI (upstream admet_predict: logP, TPSA, "
             "HBD/HBA, QED, Lipinski and the TDC ADMET endpoints) and PIKAChU molecular weight per "
             "predicted SMILES, plus, only with --deeppk, the Deep-PK web service's 73 "
             "pharmacokinetic and toxicity endpoints (opt-in: the SMILES are sent to the University "
@@ -1834,7 +2052,7 @@ def build_parser() -> argparse.ArgumentParser:
         "sample_dir_or_input",
         nargs="?",
         default=None,
-        help="Path to a sample results directory or to a step1/step2/step3 JSON report.",
+        help="Path to a sample results directory or to its BGC Mining, Chemical Structure or Chemical Classification JSON report.",
     )
     bioactivity_parser.add_argument(
         "-i",
@@ -1848,7 +2066,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--output",
         dest="output_path",
         default=None,
-        help="Output path for step4_bioactivity.json or predictions.tsv.",
+        help="Output path for bioactivity_properties.json or predictions.tsv.",
     )
     bioactivity_parser.add_argument(
         "--output-tsv",
@@ -1885,21 +2103,6 @@ def build_parser() -> argparse.ArgumentParser:
     _add_deeppk_options(bioactivity_parser, prefix="--deeppk-")
     _add_log_dir_option(bioactivity_parser, LOGS_BESIDE_REPORT)
 
-    # Legacy shims (deprecated)
-    annotate_parser = subparsers.add_parser(
-        "annotate",
-        help="[Deprecated alias] Step 1 BGC consolidation & annotation.",
-    )
-    annotate_parser.add_argument(
-        "input_dir", help="Directory containing BGC mining outputs."
-    )
-    annotate_parser.add_argument(
-        "--output-dir",
-        default="results/annotations",
-        help="Directory for annotation outputs.",
-    )
-    _add_log_dir_option(annotate_parser, LOGS_BESIDE_OUTPUT_DIR)
-
     bigscape_parser = subparsers.add_parser(
         "bigscape",
         help="Run BiG-SCAPE 2 GCF clustering on the GenBank files of a directory or sample.",
@@ -1909,8 +2112,9 @@ def build_parser() -> argparse.ArgumentParser:
         help=(
             "Directory containing BGC GenBank (.gbk) files, or a sample results directory. Every "
             ".gbk below it is read except those in the results directories of other steps "
-            "(consolidated/, bigscape/, predicted_bgcs/, mibig_blast/, corefinder/, logs/, "
-            "structures/, classification/, bioactivity/), antiSMASH's combined GenBank of the "
+            "(consolidated/, bigscape/, predicted_bgcs/, mibig_blast/, corefinder/, logs/, bgc_annotate/, "
+            "chemical_structure/, chemical_classification/, bioactivity_properties/, and the last three's names before "
+            "the five-step renumbering: structures/, classification/, bioactivity/), antiSMASH's combined GenBank of the "
             "annotated input (its name is the input file's; BiG-SCAPE refuses it when it holds "
             "several regions and reads its first record only), and any file whose bytes equal "
             "those of one already selected (FunBGCeX writes each BGC twice); the files read are "
@@ -2290,7 +2494,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     # Bootstrap BGC-MAC/BGC-MAP Command
     bootstrap_mac_parser = subparsers.add_parser(
-        "bootstrap-bgc-annotation",
+        "bootstrap-bgc-mac-map",
         aliases=["bootstrap-bgc-mac", "bootstrap-bgc-map"],
         help="Download and install BGC-MAC/BGC-MAP ensemble checkpoints and ESM-2 weights.",
     )
@@ -2321,6 +2525,21 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
     setup_parser.add_argument(
+        "--licensed-package",
+        dest="licensed_packages",
+        action="append",
+        default=[],
+        metavar="TOOL=DIR",
+        help=(
+            "Install a licensed tool from your own copy (repeatable): "
+            + ", ".join(LICENSED_TOOLS)
+            + ". DIR is the directory you extracted from DTU's archive (SignalP 6: the one holding "
+            "signalp-6-package/; DeepLoc 2.1: deeploc2_package). It is copied into third_party/<tool> with a "
+            "manifest; never shipped or downloaded by FunSuite. Default: FUNSUITE_<TOOL>_PACKAGE if set. Without "
+            "a copy a licensed tool is 'not installed (licensed, optional)' and setup still succeeds."
+        ),
+    )
+    setup_parser.add_argument(
         "--skip-snakemake-envs",
         action="store_true",
         help=(
@@ -2346,14 +2565,16 @@ def build_parser() -> argparse.ArgumentParser:
         (icsbgc_parser, "icsbgc", "the cassis.pl runs of every anchor"),
         (cassis_parser, "cassis", "the cassis.pl runs of every anchor"),
         (smips_parser, "smips", "InterProScan and smips.pl"),
+        (interproscan_parser, "interproscan", "the genome-wide InterProScan run"),
         (starfish_parser, "starfish", "the starfish chain"),
         (corefinder_parser, "corefinder", "CoreFinder"),
         (consolidate_parser, "consolidation", "the DIAMOND, BiG-SCAPE and CoreFinder runs of the consolidation"),
         (bigscape_parser, "bigscape", "BiG-SCAPE"),
         (mibig_parser, "mibig_blast", "the DIAMOND search"),
-        (structure_parser, "step2", "the BGC-MAP runs of Step 2 and, with --engine maspr, its MASPR driver runs"),
-        (classify_parser, "step3", "the BGC-MAC, CHAMOIS and NP-Classifier runs of Step 3 (each)"),
-        (bioactivity_parser, "step4", "the ADMET-AI run of Step 4"),
+        (annotate_parser, "bgc_annotate", "every annotator run of BGC Annotate"),
+        (structure_parser, "chemical_structure", "the BGC-MAP runs of Step 2 and, with --engine maspr, its MASPR driver runs"),
+        (classify_parser, "chemical_classification", "the BGC-MAC, CHAMOIS and NP-Classifier runs of Step 3 (each)"),
+        (bioactivity_parser, "bioactivity_properties", "the ADMET-AI run of Step 4"),
         (mac_parser, "bgc_mac_map", "BGC-MAC"),
         (map_parser, "bgc_mac_map", "BGC-MAP"),
         (admet_parser, "admet_ai", "admet_predict"),
@@ -2361,6 +2582,8 @@ def build_parser() -> argparse.ArgumentParser:
         (maspr_parser, "maspr", "the MASPR driver run"),
         (np_parser, "npclassifier", "the NP-Classifier driver run"),
         (paras_parser, "paras", "the PARAS driver run"),
+        (deeploc2_parser, "deeploc2", "the DeepLoc 2.1 driver run"),
+        (refhits_parser, "refhits", "the DIAMOND searches"),
     ):
         _add_timeout_option(command_parser, key, what)
 
@@ -2368,6 +2591,10 @@ def build_parser() -> argparse.ArgumentParser:
     # own (T100): the count reaches its OpenMP/BLAS pools (and torch's own) instead of a library
     # default below the allocation.
     for command_parser, what in (
+        (
+            annotate_parser,
+            "for the annotators: each chunk of proteins gets every CPU, or one each when its tool runs on one CPU and the chunks run side by side",
+        ),
         (corefinder_parser, "for CoreFinder's torch/OpenMP thread pools"),
         (
             structure_parser,
@@ -2381,8 +2608,10 @@ def build_parser() -> argparse.ArgumentParser:
         (maspr_parser, "for the MASPR driver's torch pools"),
         (np_parser, "for the NP-Classifier driver's TensorFlow pools"),
         (paras_parser, "for the PARAS driver's BLAS pools (the forests run on one thread and a fixed seed)"),
+        (refhits_parser, "for DIAMOND's --threads"),
     ):
         _add_cpus_option(command_parser, what)
+    _add_cpus_option(deeploc2_parser, "for the DeepLoc 2.1 driver's torch pools", "--threads", "--cpus", dest="threads")
 
     return parser
 
@@ -2420,7 +2649,7 @@ def _apply_meme_bin_dir(value: str | None) -> None:
 def _apply_maspr_env(value: str | None) -> None:
     """Make ``--maspr-env`` visible to the shared health gate and the MASPR runner.
 
-    Both resolve the helper environment through ``FUNSUITE_MASPR_ENV`` (``step2.maspr_env``),
+    Both resolve the helper environment through ``FUNSUITE_MASPR_ENV`` (``chemical_structure.maspr_env``),
     so the flag is exported into the environment of this process only; nothing is installed
     or downloaded.
     """
@@ -2459,7 +2688,7 @@ def _sample_directory_argument(parser: argparse.ArgumentParser, value: str) -> P
     """The sample directory of ``consolidate``, ``bigscape`` and ``mibig-blast``, as an absolute path.
 
     A path that does not exist (a mistyped sample name) or is not a directory is a usage error
-    naming it (exit 2), worded as ``funsuite structure``, ``classify`` and ``bioactivity`` word a
+    naming it (exit 2), worded as ``funsuite chemical-structure``, ``chemical-classification`` and ``bioactivity-properties`` word a
     missing input (T136) and raised before the reporter, the pre-flight and any work, so it makes
     nothing: no ``logs/``, no ``<sample>/consolidated/``. Before, ``consolidate`` reported
     "Consolidated 0 BGC(s) across 0 tool(s)." and exited 0 after making the directory, and
@@ -2493,18 +2722,19 @@ def _only_argument(
 
 
 def _resolve_consolidated_input(
-    parser: argparse.ArgumentParser, raw_input: str
+    parser: argparse.ArgumentParser, raw_input: str, step_dir: Path = CHEMICAL_STRUCTURE_DIR
 ) -> tuple[Path, Path]:
-    """``(fungi_bgc_consolidated.json, <sample>/structures)`` for a sample directory or a JSON path."""
+    """``(fungi_bgc_consolidated.json, <sample>/<step_dir>)`` for a sample directory or a JSON path (``step_dir``:
+    the directory of the step that reads it, ``chemical_structure`` or ``bgc_annotate``)."""
     in_p = Path(raw_input).expanduser().resolve()
     if in_p.is_dir():
-        for candidate in (in_p / "consolidated" / "fungi_bgc_consolidated.json", in_p / "fungi_bgc_consolidated.json"):
+        for candidate in (in_p / BGC_MINING_REPORT, in_p / BGC_MINING_REPORT.name):
             if candidate.is_file():
-                return candidate, in_p / "structures"
+                return candidate, in_p / step_dir
         parser.error(f"Could not locate fungi_bgc_consolidated.json in {in_p}")
     if in_p.is_file():
-        sample_dir = in_p.parent.parent if in_p.parent.name == "consolidated" else in_p.parent
-        return in_p, sample_dir / "structures"
+        sample_dir = in_p.parent.parent if in_p.parent.name == BGC_MINING_DIR.name else in_p.parent
+        return in_p, sample_dir / step_dir
     parser.error(f"Input path does not exist: {in_p}")
     raise AssertionError("unreachable")  # parser.error exits
 
@@ -2523,11 +2753,19 @@ def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
 
-    if args.command == "mine":
-        reporter = _reporter(args)
+    if args.command == "bgc-mining":
         tool_names = [t.strip().lower() for t in args.tools.split(",") if t.strip()]
+        # InterProScan and SMIPS left BGC Mining (decision 41, T316): BGC Annotate runs them on the BGC proteins.
+        moved = sorted({"interproscan", "smips"} & set(tool_names))
+        if moved:
+            parser.error(
+                f"--tools: {', '.join(moved)} no longer run in BGC Mining (decision 41): BGC Annotate runs InterProScan "
+                "and SMIPS on the proteins of the consolidated BGCs (funsuite bgc-annotate); 'funsuite interproscan' "
+                "and 'funsuite smips' run them alone on a genome."
+            )
+        reporter = _reporter(args)
         if len(tool_names) == 1 and tool_names[0] == "all":
-            tool_names = [t.name for t in registry.list_tools(step=1) if t.name != "corefinder"]
+            tool_names = [t.name for t in registry.list_tools(step=BGC_MINING) if t.name != "corefinder"]
 
         # CoreFinder is an optional post-consolidation token classifier (not run by default)
         run_cf = (getattr(args, "run_corefinder", False) or ("corefinder" in tool_names)) and not getattr(args, "skip_corefinder", False)
@@ -2535,32 +2773,28 @@ def main(argv: list[str] | None = None) -> int:
         tool_names = [t for t in tool_names if t != "corefinder"]
 
         _apply_meme_bin_dir(getattr(args, "cassis_meme_bin_dir", None))
-        smips_interproscan = getattr(args, "smips_interproscan", None)
-        smips_interproscan_tsv = getattr(args, "smips_interproscan_tsv", None)
-        _apply_interproscan(smips_interproscan)
-
         icsbgc_skip_cassis = bool(getattr(args, "icsbgc_skip_cassis", False))
 
         # cassis.pl runs once per anchor gene and has no genome-wide mode: refuse before any
         # tool runs, instead of failing after the others (run_cassis still validates the IDs).
         if "cassis" in tool_names and not (
-            getattr(args, "cassis_anchors", None)
-            or getattr(args, "cassis_anchors_file", None)
-            or getattr(args, "cassis_anchors_from_smips", False)
+            getattr(args, "cassis_anchors", None) or getattr(args, "cassis_anchors_file", None)
         ):
-            parser.error(
-                "cassis needs anchor genes: --cassis-anchor, --cassis-anchors-file or "
-                "--cassis-anchors-from-smips (with 'smips' in --tools)."
-            )
+            parser.error("cassis needs anchor genes: --cassis-anchor or --cassis-anchors-file.")
 
         # Pre-flight check: ensure all requested tools are verified (no downloads during initialization)
         for t in tool_names:
-            if t == "smips" and smips_interproscan_tsv:
-                # InterProScan itself is not needed when its TSV is supplied: prepare_smips
-                # below verifies perl, the smips.pl clone and the TSV instead.
-                continue
             if t == "icsbgc" and icsbgc_skip_cassis:
                 # cassis.pl is not run: prepare_icsbgc below verifies the PF05141 assets alone.
+                continue
+            if t == "antismash":
+                # The MEME Suite of antiSMASH's CASSIS is verified only for a profile that runs it.
+                ensure_tool_ready(
+                    t,
+                    reporter=reporter,
+                    auto_download=False,
+                    annotation_profile=args.antismash_annotation_profile,
+                )
                 continue
             ensure_tool_ready(t, reporter=reporter, auto_download=False)
         if not args.no_consolidate:
@@ -2574,7 +2808,7 @@ def main(argv: list[str] | None = None) -> int:
                 ensure_tool_ready(t, reporter=reporter, auto_download=False)
 
         if "antismash" in tool_names:
-            prepare_antismash(reporter=reporter)
+            prepare_antismash(reporter=reporter, annotation_profile=args.antismash_annotation_profile)
         if not args.no_consolidate and run_cf:
             prepare_corefinder(reporter=reporter)
         if "fbgm" in tool_names:
@@ -2593,12 +2827,6 @@ def main(argv: list[str] | None = None) -> int:
             prepare_icsbgc(reporter=reporter, skip_cassis=icsbgc_skip_cassis)
         if "cassis" in tool_names:
             prepare_cassis(reporter=reporter)
-        if "smips" in tool_names:
-            prepare_smips(
-                reporter=reporter,
-                interproscan=smips_interproscan,
-                interproscan_tsv=smips_interproscan_tsv,
-            )
         if "starfish" in tool_names:
             prepare_starfish(reporter=reporter)
 
@@ -2616,7 +2844,6 @@ def main(argv: list[str] | None = None) -> int:
             model_dir=getattr(args, "corefinder_model_dir", None),
             cassis_anchors=getattr(args, "cassis_anchors", None),
             cassis_anchors_file=getattr(args, "cassis_anchors_file", None),
-            cassis_anchors_from_smips=bool(getattr(args, "cassis_anchors_from_smips", False)),
             cassis_gap_length=getattr(args, "cassis_gap_length", CASSIS_DEFAULT_GAP_LENGTH),
             cassis_frequency=getattr(args, "cassis_frequency", CASSIS_DEFAULT_FREQUENCY),
             cassis_max_frequency=getattr(args, "cassis_max_frequency", None),
@@ -2624,8 +2851,6 @@ def main(argv: list[str] | None = None) -> int:
             cassis_fimo_pvalue=getattr(args, "cassis_fimo_pvalue", CASSIS_DEFAULT_FIMO_PVALUE),
             icsbgc_evalue=args.icsbgc_evalue,
             icsbgc_skip_cassis=icsbgc_skip_cassis,
-            smips_interproscan=getattr(args, "smips_interproscan", None),
-            smips_interproscan_tsv=getattr(args, "smips_interproscan_tsv", None),
             starfish_sketch_merge_bp=getattr(
                 args, "starfish_sketch_merge_bp", STARFISH_DEFAULT_SKETCH_MERGE_BP
             ),
@@ -2662,16 +2887,18 @@ def main(argv: list[str] | None = None) -> int:
             # None: every tool and the consolidation run on their own limit (TOOL_TIMEOUTS_MIN).
             timeout_min=args.timeout_min,
         )
-        reporter.complete_step(1)
+        reporter.complete_step(BGC_MINING)
         reporter.close()
 
     elif args.command == "antismash":
         reporter = _reporter(args)
-        ensure_tool_ready("antismash", reporter=reporter, auto_download=False)
-        prepare_antismash(reporter=reporter)
+        ensure_tool_ready(
+            "antismash", reporter=reporter, auto_download=False, annotation_profile=args.annotation_profile
+        )
+        prepare_antismash(reporter=reporter, annotation_profile=args.annotation_profile)
         reporter.complete_initialization()
         # Single-tool command: run antiSMASH only. Consensus merging across tools is
-        # what `funsuite step1` / `funsuite consolidate` are for, and running it here
+        # what `funsuite bgc-mining` / `funsuite consolidate` are for, and running it here
         # would silently pull in MIBiG BLAST and BiG-SCAPE as well.
         discover_bgcs(
             [args.genome_folder],
@@ -2686,7 +2913,7 @@ def main(argv: list[str] | None = None) -> int:
             smcog_trees=args.smcog_trees,
             timeout_min=args.timeout_min,
         )
-        reporter.complete_step(1)
+        reporter.complete_step(BGC_MINING)
         reporter.close()
 
     elif args.command == "fbgm":
@@ -2705,7 +2932,7 @@ def main(argv: list[str] | None = None) -> int:
             reporter=reporter,
             timeout_min=args.timeout_min,
         )
-        reporter.complete_step(1)
+        reporter.complete_step(BGC_MINING)
         reporter.close()
 
     elif args.command == "bootstrap-fbgm":
@@ -2742,7 +2969,7 @@ def main(argv: list[str] | None = None) -> int:
             reporter=reporter,
             timeout_min=args.timeout_min,
         )
-        reporter.complete_step(1)
+        reporter.complete_step(BGC_MINING)
         reporter.close()
 
     elif args.command == "icsbgc":
@@ -2763,8 +2990,9 @@ def main(argv: list[str] | None = None) -> int:
             cpus=args.cpus,
             meme_dir=args.meme_bin_dir,
             timeout_min=args.timeout_min,
+            antismash_dir=args.antismash_dir,
         )
-        reporter.complete_step(1)
+        reporter.complete_step(BGC_MINING)
         reporter.close()
 
     elif args.command == "bootstrap-icsbgc":
@@ -2795,8 +3023,9 @@ def main(argv: list[str] | None = None) -> int:
             cpus=args.cpus,
             reporter=reporter,
             timeout_min=args.timeout_min,
+            antismash_dir=args.antismash_dir,
         )
-        reporter.complete_step(1)
+        reporter.complete_step(BGC_MINING)
         reporter.close()
 
     elif args.command == "bootstrap-cassis":
@@ -2807,7 +3036,8 @@ def main(argv: list[str] | None = None) -> int:
     elif args.command == "smips":
         reporter = _reporter(args)
         _apply_interproscan(args.interproscan)
-        if args.interproscan_tsv is None:
+        if args.interproscan_tsv is None and not args.interproscan_run:
+            # InterProScan runs here (SMIPS's five members): its install, images and Nextflow too.
             ensure_tool_ready("smips", reporter=reporter, auto_download=False)
         # With a supplied TSV InterProScan is not needed: the pre-flight verifies perl, the
         # smips.pl clone and the TSV instead (nothing is downloaded either way).
@@ -2816,6 +3046,7 @@ def main(argv: list[str] | None = None) -> int:
             interproscan=args.interproscan,
             interproscan_tsv=args.interproscan_tsv,
             applications=args.applications,
+            interproscan_run=args.interproscan_run,
         )
         reporter.complete_initialization()
         run_smips(
@@ -2823,13 +3054,34 @@ def main(argv: list[str] | None = None) -> int:
             output_dir=Path(args.output_dir),
             interproscan=args.interproscan,
             interproscan_tsv=args.interproscan_tsv,
+            interproscan_run=args.interproscan_run,
             applications=args.applications,
             precalc_lookup=args.precalc_lookup,
             cpus=args.cpus,
             reporter=reporter,
             timeout_min=args.timeout_min,
         )
-        reporter.complete_step(1)
+        reporter.complete_step(BGC_MINING)
+        reporter.close()
+
+    elif args.command == "interproscan":
+        reporter = _reporter(args)
+        _apply_interproscan(args.install_dir)
+        # The members this run asks for, checked against the install, its images in the engine `funsuite setup`
+        # used (which must answer) and Nextflow; nothing is downloaded (T256).
+        prepare_interproscan(reporter, args.applications, skip_deep_learning=args.skip_deep_learning)
+        reporter.complete_initialization()
+        run_interproscan(
+            args.genome_folder,
+            output_dir=Path(args.output_dir),
+            applications=args.applications,
+            skip_deep_learning=args.skip_deep_learning,
+            precalc_lookup=args.precalc_lookup,
+            cpus=args.cpus,
+            reporter=reporter,
+            timeout_min=args.timeout_min,
+        )
+        reporter.complete_step(BGC_MINING)
         reporter.close()
 
     elif args.command == "starfish":
@@ -2845,7 +3097,7 @@ def main(argv: list[str] | None = None) -> int:
             reporter=reporter,
             timeout_min=args.timeout_min,
         )
-        reporter.complete_step(1)
+        reporter.complete_step(BGC_MINING)
         reporter.close()
 
     elif args.command == "bootstrap-starfish":
@@ -2874,7 +3126,7 @@ def main(argv: list[str] | None = None) -> int:
             timeout_min=args.timeout_min,
             threads=args.cpus,
         )
-        reporter.complete_step(1)
+        reporter.complete_step(BGC_MINING)
         reporter.close()
 
     elif args.command == "setup":
@@ -2882,12 +3134,19 @@ def main(argv: list[str] | None = None) -> int:
             args, stage="Pre-flight" if args.check_only else "Installation"
         )
         tools = [t.strip() for t in args.tools.split(",") if t.strip()] if args.tools else None
+        packages: dict[str, str] = {}
+        for item in args.licensed_packages:
+            tool_name, sep, directory = item.partition("=")
+            if not sep or not tool_name.strip() or not directory.strip():
+                parser.error(f"--licensed-package takes TOOL=DIR, got {item!r}")
+            packages[tool_name.strip().lower()] = directory.strip()
         try:
             report = setup_all_tools(
                 reporter=reporter,
                 check_only=args.check_only,
                 tools=tools,
                 snakemake_envs=not args.skip_snakemake_envs,
+                licensed_packages=packages or None,
             )
         except ValueError as exc:
             parser.error(str(exc))
@@ -2919,7 +3178,7 @@ def main(argv: list[str] | None = None) -> int:
         if run_cf:
             prepare_corefinder(reporter=reporter)
         reporter.complete_initialization()
-        log = reporter.start_tool(1, 1, 1, "Consensus Consolidation")
+        log = reporter.start_tool(BGC_MINING, 1, 1, "Consensus Consolidation")
         reporter.progress(
             f"Consolidating Step 1 multi-tool predictions in {args.sample_dir}...",
             log_file=log,
@@ -2955,9 +3214,9 @@ def main(argv: list[str] | None = None) -> int:
             log_file=log,
         )
         reporter.complete_tool(
-            1, 1, 1, "Consensus Consolidation", details=str(args.sample_dir)
+            BGC_MINING, 1, 1, "Consensus Consolidation", details=str(args.sample_dir)
         )
-        reporter.complete_step(1)
+        reporter.complete_step(BGC_MINING)
         reporter.close()
 
     elif args.command == "bigscape":
@@ -2974,7 +3233,7 @@ def main(argv: list[str] | None = None) -> int:
             if args.output_dir
             else in_p / "bigscape"
         )
-        log = reporter.start_tool(1, 1, 1, "BiG-SCAPE Clustering")
+        log = reporter.start_tool(BGC_MINING, 1, 1, "BiG-SCAPE Clustering")
         # Only the selected files reach BiG-SCAPE (T108): the same set before and after the
         # sample was consolidated, whatever else lies under the directory; with --only, only the
         # directories the rule declared (T133).
@@ -2991,8 +3250,8 @@ def main(argv: list[str] | None = None) -> int:
             log_file=log,
             timeout_min=args.timeout_min,
         )
-        reporter.complete_tool(1, 1, 1, "BiG-SCAPE Clustering", details=str(bs_run.cutoff_dir))
-        reporter.complete_step(1)
+        reporter.complete_tool(BGC_MINING, 1, 1, "BiG-SCAPE Clustering", details=str(bs_run.cutoff_dir))
+        reporter.complete_step(BGC_MINING)
         reporter.close()
 
     elif args.command == "bootstrap-bigscape":
@@ -3014,7 +3273,7 @@ def main(argv: list[str] | None = None) -> int:
             if args.output_dir
             else in_p / "mibig_blast"
         )
-        log = reporter.start_tool(1, 1, 1, "MIBiG DIAMOND search (KnownClusterBlast scoring)")
+        log = reporter.start_tool(BGC_MINING, 1, 1, "MIBiG DIAMOND search (KnownClusterBlast scoring)")
         from .consolidation import ConsolidationEngine
 
         # Single-tool command (T73): parse the raw predictions, search and write only the
@@ -3033,9 +3292,9 @@ def main(argv: list[str] | None = None) -> int:
             only=only,
         )
         reporter.complete_tool(
-            1, 1, 1, "MIBiG DIAMOND search (KnownClusterBlast scoring)", details=str(summary_json)
+            BGC_MINING, 1, 1, "MIBiG DIAMOND search (KnownClusterBlast scoring)", details=str(summary_json)
         )
-        reporter.complete_step(1)
+        reporter.complete_step(BGC_MINING)
         reporter.close()
 
     elif args.command in ("view", "serve", "server"):
@@ -3052,7 +3311,95 @@ def main(argv: list[str] | None = None) -> int:
             source_url=getattr(args, "source_url", DEFAULT_SOURCE_URL),
         )
 
-    elif args.command in ("structure", "predict-structure", "step2"):
+    elif args.command == "bgc-annotate":
+        raw_input = args.input_path or args.sample_dir_or_json
+        if not raw_input:
+            parser.error(
+                "Please provide a sample directory (e.g. results/NC_007199.1) "
+                "or explicit path to fungi_bgc_consolidated.json"
+            )
+        consolidated_json, annotate_dir = _resolve_consolidated_input(parser, raw_input, BGC_ANNOTATE_DIR)
+        out_p = Path(args.output_path).expanduser().resolve() if args.output_path else annotate_dir / BGC_ANNOTATE_REPORT.name
+        names = None if args.annotators is None else [name for name in args.annotators.split(",") if name.strip()]
+        try:
+            annotators = resolve_annotators(names)
+        except ValueError as exc:
+            parser.error(f"--annotators: {exc}")
+        # A missing or unreadable BGC Mining report or GenBank is a usage error (exit 2), raised before the reporter,
+        # the pre-flight or any work, as for the other steps (T136).
+        try:
+            scope = load_scope(consolidated_json)
+        except ReportInputError as exc:
+            parser.error(str(exc))
+        reporter = _reporter(args)
+        # Pre-flight: the tools of every annotator this run will use are verified before any work starts (no
+        # downloads during initialization), an optional licensed tool only when it is installed (T275: DeepLoc 2.1);
+        # one that is not installed is said so, and the run goes on without it (decision 39).
+        annotator_names = [annotator.name for annotator in annotators]
+        for tool in required_tools_for_step(BGC_ANNOTATE, annotators=annotator_names):
+            ensure_tool_ready(tool, reporter=reporter, auto_download=False)
+        for tool in absent_optional_tools(annotator_names):
+            reporter.initialization(f"{tool}: {not_installed_note(tool)}")
+        reporter.complete_initialization()
+        label = (
+            f"Annotation runner ({', '.join(annotator.name for annotator in annotators)})"
+            if annotators
+            else "Annotation runner (no annotator)"
+        )
+        log = reporter.start_tool(BGC_ANNOTATE, 1, 1, label)
+        reporter.progress(
+            f"Scope: {len(scope.bgcs)} consolidated BGC(s), {len(scope.genes)} gene(s), {len(scope.proteins)} distinct "
+            f"protein(s) (sequence keys); {sum(1 for gene in scope.genes.values() if gene.seq_key is None)} gene(s) "
+            "without a usable translation are annotated by no annotator.",
+            log_file=log,
+        )
+        if not annotators:
+            why = (
+                f"none was listed (built: {', '.join(sorted(ANNOTATORS))}; default: {', '.join(default_annotator_names()) or 'none'})"
+                if ANNOTATORS
+                else "none is built"
+            )
+            reporter.progress(f"No annotator runs: {why}. The report records that no annotator ran.", log_file=log)
+        report = run_bgc_annotate(
+            scope,
+            out_p,
+            annotators,
+            cpus=args.cpus,
+            timeout_min=args.timeout_min,
+            log=lambda line: reporter.progress(line, log_file=log),
+        )
+        ran = {annotator.name for annotator in annotators}
+        reasons: dict[str, str] = {}
+        for run in report.tool_runs:
+            if run.status == "done":
+                reporter.progress(
+                    f"{run.annotator} ({run.tool} {run.tool_version}): {run.keys_with_rows} of {run.keys_searched} "
+                    "protein(s) with at least one row.",
+                    log_file=log,
+                )
+            elif run.status == "failed":
+                reasons.setdefault(run.annotator, run.reason or "failed")
+            elif run.annotator in ran:
+                # a tool of an annotator this run used that did not run here (a licensed tool not installed, a member
+                # the InterProScan run left out, T275): said, never replaced by a row
+                reporter.progress(f"{run.annotator} ({run.tool}): not run: {run.reason}", log_file=log)
+        for name, reason in reasons.items():
+            reporter.warn(f"{name} failed: {reason}", log_file=log)
+        reporter.progress(f"BGC Annotate report: {out_p} (status {report.status}).", log_file=log)
+        failed = list(reasons)
+        if failed:
+            reporter.warn(
+                f"{len(failed)} annotator(s) failed ({', '.join(failed)}): their chunks that succeeded are cached, so a "
+                "re-run searches only the others.",
+                log_file=log,
+            )
+            reporter.close(ok=False)
+            return 1
+        reporter.complete_tool(BGC_ANNOTATE, 1, 1, label, details=out_p.name)
+        reporter.complete_step(BGC_ANNOTATE)
+        reporter.close()
+
+    elif args.command == "chemical-structure":
         if getattr(args, "maspr_startup_timeout_removed", None) is not None:
             parser.error(RETIRED_STARTUP_TIMEOUT_MESSAGE)
         raw_input = args.input_path or args.sample_dir_or_json
@@ -3062,8 +3409,8 @@ def main(argv: list[str] | None = None) -> int:
                 "or explicit path to fungi_bgc_consolidated.json"
             )
 
-        consolidated_json, structures_dir = _resolve_consolidated_input(parser, raw_input)
-        default_out = structures_dir / "step2_predictions.json"
+        consolidated_json, chemical_structure_dir = _resolve_consolidated_input(parser, raw_input)
+        default_out = chemical_structure_dir / CHEMICAL_STRUCTURE_REPORT.name
 
         out_p = (
             Path(args.output_path).expanduser().resolve()
@@ -3090,7 +3437,7 @@ def main(argv: list[str] | None = None) -> int:
         skip_raichu = getattr(args, "skip_raichu", False)
         skip_bgc_map = getattr(args, "skip_bgc_map", False)
         _apply_maspr_env(getattr(args, "maspr_env", None))
-        step2_label = (
+        chemical_structure_label = (
             "Structure Prediction (routed: MASPR)"
             if engine == "maspr"
             else "Structure Prediction (routed: Stachelhaus-NN & RAIChU)"
@@ -3098,11 +3445,11 @@ def main(argv: list[str] | None = None) -> int:
         # Pre-flight: every engine this run will call is verified before any work starts
         # (no downloads during initialization).
         for tool in required_tools_for_step(
-            2, engine=engine, skip_raichu=skip_raichu, skip_bgc_map=skip_bgc_map, paras=paras_asked
+            CHEMICAL_STRUCTURE, engine=engine, skip_raichu=skip_raichu, skip_bgc_map=skip_bgc_map, paras=paras_asked
         ):
             ensure_tool_ready(tool, reporter=reporter, auto_download=False)
         reporter.complete_initialization()
-        log = reporter.start_tool(2, 1, 1, step2_label)
+        log = reporter.start_tool(CHEMICAL_STRUCTURE, 1, 1, chemical_structure_label)
         paras_runner = (
             ParasRunner(
                 model=paras_model or PARAS_DEFAULT_MODEL,
@@ -3137,7 +3484,7 @@ def main(argv: list[str] | None = None) -> int:
             if engine == "maspr"
             else None
         )
-        predictor = Step2StructurePredictor(
+        predictor = ChemicalStructurePredictor(
             maspr=maspr_runner, timeout_min=args.timeout_min, cpus=args.cpus, paras=paras_runner
         )
         report = predictor.process_sample(
@@ -3153,7 +3500,7 @@ def main(argv: list[str] | None = None) -> int:
             skip_ripp=getattr(args, "skip_ripp", False),
         )
 
-        # The routes in plain words (decision D3; the codes are in step2_predictions.json and structure_routes.tsv), then how
+        # The routes in plain words (decision D3; the codes are in chemical_structure.json and structure_routes.tsv), then how
         # many records carry a structure and why the others carry none.
         reporter.progress(f"Step 2 Complete: {report.total_bgcs} BGC(s) evaluated.", log_file=log)
         reporter.progress(
@@ -3181,7 +3528,7 @@ def main(argv: list[str] | None = None) -> int:
                 f"{paras_meta['tool']} ({paras_meta['model']}, {paras_meta['score_kind']}): {paras_meta['proteins_asked']} "
                 f"protein(s) asked in {paras_meta['driver_runs']} driver run(s), {paras_meta['domains_found']} A domain(s) "
                 f"found; joined to {paras_meta['domains_joined']} of Step 2's A domains, {paras_meta['domains_not_joined']} "
-                f"could not be joined (metadata.step2_warnings, stage paras); {paras_meta['calls_recorded']} A-domain "
+                f"could not be joined (metadata.chemical_structure_warnings, stage paras); {paras_meta['calls_recorded']} A-domain "
                 "record(s) carry its call.",
                 log_file=log,
             )
@@ -3206,21 +3553,21 @@ def main(argv: list[str] | None = None) -> int:
             reporter.progress(
                 f"antiSMASH's core structure hints drawn by PIKAChU: {hints_drawn} of {hints_drawn + hints_failed} hint "
                 f"entries, in {HINT_SVG_DIR_NAME}/ beside {out_p.name} (recorded as the svg of each hint; a hint is never scored)"
-                + (f"; {hints_failed} could not be drawn (metadata.step2_warnings, stage routing-evidence)" if hints_failed else "")
+                + (f"; {hints_failed} could not be drawn (metadata.chemical_structure_warnings, stage routing-evidence)" if hints_failed else "")
                 + ".",
                 log_file=log,
             )
         reporter.complete_tool(
-            2,
+            CHEMICAL_STRUCTURE,
             1,
             1,
-            step2_label,
+            chemical_structure_label,
             details=f"{out_p.name}, {tsv_p.name}, {ROUTES_TSV_NAME}",
         )
-        reporter.complete_step(2)
+        reporter.complete_step(CHEMICAL_STRUCTURE)
         reporter.close()
 
-    elif args.command in ("classify", "classify-chemical", "step3"):
+    elif args.command == "chemical-classification":
         raw_input = getattr(args, "input_path", None) or getattr(args, "sample_dir_or_json", None) or "results"
         in_p = Path(raw_input).expanduser().resolve()
         if not in_p.exists():
@@ -3234,10 +3581,10 @@ def main(argv: list[str] | None = None) -> int:
                 "funsuite-chamois env and sends nothing anywhere)."
             )
         # A sample with no report, a file that is not JSON and JSON of another shape are usage
-        # errors (exit 2, as `funsuite structure` answers a missing input), raised before the
+        # errors (exit 2, as `funsuite chemical-structure` answers a missing input), raised before the
         # reporter, the pre-flight or any work (T136).
         try:
-            step3_input = Step3ChemicalClassifier.read_input(in_p)
+            chemical_classification_input = ChemicalClassifier.read_input(in_p)
         except ReportInputError as exc:
             parser.error(str(exc))
         reporter = _reporter(args)
@@ -3256,7 +3603,7 @@ def main(argv: list[str] | None = None) -> int:
         # The ClassyFire REST adapter is checked with the flags given here rather than with the
         # package defaults.
         for tool in required_tools_for_step(
-            3,
+            CHEMICAL_CLASSIFICATION,
             skip_bgc_mac=skip_bgc_mac,
             skip_npclassifier=skip_npclassifier,
             skip_classyfire=skip_classyfire,
@@ -3272,7 +3619,7 @@ def main(argv: list[str] | None = None) -> int:
             + ("CHAMOIS / " if chamois else "")
             + "NPClassifier / ClassyFire / FunSuite class rule)"
         )
-        log = reporter.start_tool(3, 1, 1, tool_label)
+        log = reporter.start_tool(CHEMICAL_CLASSIFICATION, 1, 1, tool_label)
         reporter.progress(
             "Assigning BGC-MAC, "
             + ("CHAMOIS, " if chamois else "")
@@ -3282,7 +3629,7 @@ def main(argv: list[str] | None = None) -> int:
             log_file=log,
         )
 
-        classifier = Step3ChemicalClassifier(timeout_min=args.timeout_min, cpus=args.cpus)
+        classifier = ChemicalClassifier(timeout_min=args.timeout_min, cpus=args.cpus)
         report = classifier.process_sample(
             input_path=in_p,
             output_path=Path(args.output_path).expanduser().resolve() if args.output_path else None,
@@ -3297,52 +3644,52 @@ def main(argv: list[str] | None = None) -> int:
 
         raichu_classified = int(report.metadata.get("raichu_structures_classified", 0) or 0)
         no_bgc = report.total_classified_bgcs == 0
-        step3_msg = (
-            f"0 BGCs in {step3_input.source_json}: nothing to classify (a genome with no BGC is a result, "
+        chemical_classification_msg = (
+            f"0 BGCs in {chemical_classification_input.source_json}: nothing to classify (a genome with no BGC is a result, "
             "not an error: exit status 0)."
             if no_bgc
             else f"Step 3 Complete: {report.total_classified_bgcs} BGC(s) processed."
         )
         if raichu_classified > 0:
-            step3_msg += f" ({raichu_classified} RAIChU synthesized structure(s) parsed)"
+            chemical_classification_msg += f" ({raichu_classified} RAIChU synthesized structure(s) parsed)"
         partial_count = int(report.metadata.get("structures_partial", 0) or 0)
         if partial_count > 0:
-            step3_msg += (
+            chemical_classification_msg += (
                 f" ({partial_count} partial structure(s) with a wildcard atom: sent to no service, "
                 "see metadata.withheld)"
             )
         mac_count = sum(1 for c in report.classifications if c.bgc_mac_prediction)
         if mac_count > 0:
-            step3_msg += f" ({mac_count} BGC-MAC classified)"
+            chemical_classification_msg += f" ({mac_count} BGC-MAC classified)"
         chamois_count = int(report.metadata.get("chamois_classified", 0) or 0)
         chamois_missed = len(report.metadata.get("chamois_warnings", []) or [])
         if chamois_count > 0:
-            step3_msg += f" ({chamois_count} CHAMOIS predicted)"
+            chemical_classification_msg += f" ({chamois_count} CHAMOIS predicted)"
         if chamois_missed > 0:
-            step3_msg += (
+            chemical_classification_msg += (
                 f" ({chamois_missed} CHAMOIS miss(es): blocks left null, see "
                 "metadata.chamois_warnings)"
             )
         np_count = int(report.metadata.get("npclassifier_classified", 0) or 0)
         np_failed = len(report.metadata.get("npclassifier_warnings", []) or [])
         if np_count > 0:
-            step3_msg += f" ({np_count} NPClassifier classified)"
+            chemical_classification_msg += f" ({np_count} NPClassifier classified)"
         if np_failed > 0:
-            step3_msg += (
+            chemical_classification_msg += (
                 f" ({np_failed} NPClassifier failure(s): fields left null, see "
                 "metadata.npclassifier_warnings)"
             )
         cf_count = int(report.metadata.get("classyfire_classified", 0) or 0)
         cf_failed = len(report.metadata.get("classyfire_warnings", []) or [])
         if cf_count > 0:
-            step3_msg += f" ({cf_count} ClassyFire classified)"
+            chemical_classification_msg += f" ({cf_count} ClassyFire classified)"
         if cf_failed > 0:
-            step3_msg += (
+            chemical_classification_msg += (
                 f" ({cf_failed} ClassyFire miss(es)/failure(s): fields left null, see "
                 "metadata.classyfire_warnings)"
             )
         reporter.progress(
-            step3_msg,
+            chemical_classification_msg,
             log_file=log,
         )
         services = [
@@ -3355,20 +3702,20 @@ def main(argv: list[str] | None = None) -> int:
                 log_file=log,
             )
         reporter.complete_tool(
-            3,
+            CHEMICAL_CLASSIFICATION,
             1,
             1,
             tool_label,
             details=(
-                f"0 BGCs in {step3_input.source_json.name}"
+                f"0 BGCs in {chemical_classification_input.source_json.name}"
                 if no_bgc
                 else f"Processed {report.total_classified_bgcs} BGCs"
             ),
         )
-        reporter.complete_step(3)
+        reporter.complete_step(CHEMICAL_CLASSIFICATION)
         reporter.close()
 
-    elif args.command in ("bioactivity", "predict", "predict-bioactivity", "step4"):
+    elif args.command == "bioactivity-properties":
         raw_input = (
             getattr(args, "input_path", None)
             or getattr(args, "sample_dir_or_input", None)
@@ -3382,7 +3729,7 @@ def main(argv: list[str] | None = None) -> int:
         if not (in_p.is_dir() or in_p.suffix == ".json"):
             # Step 4 has no feature-file mode: it only reads the JSON reports of Steps 1-3.
             parser.error(
-                f"Step 4 expects a sample results directory or a step1/step2/step3 JSON report, got: {in_p}"
+                f"Bioactivity & Properties expects a sample results directory or a BGC Mining, Chemical Structure or Chemical Classification JSON report, got: {in_p}"
             )
 
         if getattr(args, "skip_deeppk_removed", False):
@@ -3410,14 +3757,14 @@ def main(argv: list[str] | None = None) -> int:
         # No report, a file that is not JSON or JSON of another shape: a usage error (exit 2), raised
         # before the reporter, the pre-flight or any work (T136).
         try:
-            step4_input = read_step4_input(in_p)
+            bioactivity_properties_input = read_bioactivity_properties_input(in_p)
         except ReportInputError as exc:
             parser.error(str(exc))
         reporter = _reporter(args)
         # Pre-flight: PIKAChU and, unless skipped, the upstream admet_predict command are verified
         # before any work starts, and the Deep-PK settings only when --deeppk asks for it (no
         # network); nothing is installed at run time.
-        for tool in required_tools_for_step(4, skip_admet_ai=skip_admet_ai, deeppk=deeppk):
+        for tool in required_tools_for_step(BIOACTIVITY_PROPERTIES, skip_admet_ai=skip_admet_ai, deeppk=deeppk):
             if tool == "deeppk":
                 _ensure_deeppk_ready(deeppk_config)
                 continue
@@ -3429,7 +3776,7 @@ def main(argv: list[str] | None = None) -> int:
         if deeppk:
             engines.append("Deep-PK")
         tool_label = f"Bioactivity and Properties ({' + '.join(engines)})"
-        log = reporter.start_tool(4, 1, 1, tool_label)
+        log = reporter.start_tool(BIOACTIVITY_PROPERTIES, 1, 1, tool_label)
         reporter.progress(
             f"Profiling the predicted SMILES in {in_p.name}: PIKAChU molecular weight"
             + (
@@ -3447,7 +3794,7 @@ def main(argv: list[str] | None = None) -> int:
             log_file=log,
         )
 
-        predictor = Step4BioactivityPropertiesPredictor(
+        predictor = BioactivityPropertiesPredictor(
             skip_admet_ai=skip_admet_ai,
             deeppk=deeppk,
             deeppk_client=DeepPKClient(deeppk_config) if deeppk_config is not None else None,
@@ -3504,8 +3851,8 @@ def main(argv: list[str] | None = None) -> int:
             else ""
         )
         no_bgc = report.total_evaluated_bgcs == 0
-        step4_msg = (
-            f"0 BGCs in {step4_input.source_json}: nothing to profile (a genome with no BGC is a result, "
+        bioactivity_properties_msg = (
+            f"0 BGCs in {bioactivity_properties_input.source_json}: nothing to profile (a genome with no BGC is a result, "
             "not an error: exit status 0)."
             if no_bgc
             else (
@@ -3515,7 +3862,7 @@ def main(argv: list[str] | None = None) -> int:
             )
         )
         reporter.progress(
-            step4_msg,
+            bioactivity_properties_msg,
             log_file=log,
         )
         if (
@@ -3530,28 +3877,8 @@ def main(argv: list[str] | None = None) -> int:
                 log_file=log,
             )
 
-        reporter.complete_tool(4, 1, 1, tool_label, details=str(in_p))
-        reporter.complete_step(4)
-        reporter.close()
-
-    elif args.command == "annotate":
-        reporter = _reporter(args)
-        reporter.complete_initialization()
-        log = reporter.start_tool(1, 1, 1, "FunSuite consolidation/annotation")
-        reporter.progress(
-            f"Consolidating BGC clusters from {args.input_dir}...", log_file=log
-        )
-        annotate_bgc(
-            Path(args.input_dir),
-            output_dir=Path(args.output_dir),
-            reporter=reporter,
-            log_file=log,
-        )
-        reporter.progress(f"Consolidation complete in {args.output_dir}", log_file=log)
-        reporter.complete_tool(
-            1, 1, 1, "FunSuite consolidation/annotation", details=str(args.output_dir)
-        )
-        reporter.complete_step(1)
+        reporter.complete_tool(BIOACTIVITY_PROPERTIES, 1, 1, tool_label, details=str(in_p))
+        reporter.complete_step(BIOACTIVITY_PROPERTIES)
         reporter.close()
 
     elif args.command == "admet-ai":
@@ -3580,7 +3907,7 @@ def main(argv: list[str] | None = None) -> int:
             if getattr(args, "workdir", None)
             else Path(tempfile.mkdtemp(prefix="funsuite-admet-ai-"))
         )
-        log = reporter.start_tool(4, 1, 1, "ADMET-AI (admet_predict)")
+        log = reporter.start_tool(BIOACTIVITY_PROPERTIES, 1, 1, "ADMET-AI (admet_predict)")
         reporter.progress(
             f"Profiling {len(admet_smiles)} unique SMILES with admet_predict (work directory {admet_workdir})...",
             log_file=log,
@@ -3624,7 +3951,7 @@ def main(argv: list[str] | None = None) -> int:
 
         n_ok, n_failed = len(payload["results"]), len(payload["failures"])
         reporter.complete_tool(
-            4,
+            BIOACTIVITY_PROPERTIES,
             1,
             1,
             "ADMET-AI (admet_predict)",
@@ -3648,7 +3975,7 @@ def main(argv: list[str] | None = None) -> int:
             if getattr(args, "workdir", None)
             else Path(tempfile.mkdtemp(prefix="funsuite-chamois-"))
         )
-        log = reporter.start_tool(3, 1, 1, "CHAMOIS (chamois predict)")
+        log = reporter.start_tool(CHEMICAL_CLASSIFICATION, 1, 1, "CHAMOIS (chamois predict)")
         reporter.progress(
             f"Predicting ChemOnt classes for {len(gbk_files)} GenBank file(s) with chamois predict "
             f"(work directory {chamois_workdir})...",
@@ -3688,7 +4015,7 @@ def main(argv: list[str] | None = None) -> int:
 
         n_ok, n_failed = len(payload["results"]), len(payload["failures"])
         reporter.complete_tool(
-            3,
+            CHEMICAL_CLASSIFICATION,
             1,
             1,
             "CHAMOIS (chamois predict)",
@@ -3717,7 +4044,7 @@ def main(argv: list[str] | None = None) -> int:
         reporter = _reporter(args)
         ensure_tool_ready("npclassifier", reporter=reporter, auto_download=False)
         reporter.complete_initialization()
-        log = reporter.start_tool(3, 1, 1, "NPClassifier (upstream, local driver)")
+        log = reporter.start_tool(CHEMICAL_CLASSIFICATION, 1, 1, "NPClassifier (upstream, local driver)")
         reporter.progress(
             f"Classifying {len(smiles_list)} unique SMILES with upstream NP-Classifier in the "
             "funsuite-npclassifier env (one driver process, no service, no network)...",
@@ -3754,7 +4081,7 @@ def main(argv: list[str] | None = None) -> int:
         n_ok, n_failed = len(payload["results"]), len(payload["failures"])
         n_withheld = sum(1 for f_rec in payload["failures"] if f_rec.get("withheld"))
         reporter.complete_tool(
-            3,
+            CHEMICAL_CLASSIFICATION,
             1,
             1,
             "NPClassifier (upstream, local driver)",
@@ -3777,13 +4104,13 @@ def main(argv: list[str] | None = None) -> int:
             out_p: Path | None = Path(args.output).expanduser().resolve()
         elif proteins.kind == "sample":
             out_p = _report_sample_dir(args.input_path)
-            out_p = (out_p.parent if out_p.name == "antismash" else out_p) / "structures" / "paras_predictions.json"
+            out_p = (out_p.parent if out_p.name == "antismash" else out_p) / CHEMICAL_STRUCTURE_DIR / "paras_predictions.json"
         else:
             out_p = None
         reporter = _reporter(args)
         ensure_tool_ready("paras", reporter=reporter, auto_download=False)
         reporter.complete_initialization()
-        log = reporter.start_tool(2, 1, 1, "PARAS / PARASECT A-domain specificity (upstream predictor, local driver)")
+        log = reporter.start_tool(CHEMICAL_STRUCTURE, 1, 1, "PARAS / PARASECT A-domain specificity (upstream predictor, local driver)")
         reporter.progress(
             f"Running upstream's {args.model} model in the funsuite-paras env (one driver process, the model from "
             f"{paras_root()}, no network) on {len(proteins.proteins)} protein(s) from {input_p.name}...",
@@ -3816,7 +4143,7 @@ def main(argv: list[str] | None = None) -> int:
         else:
             print(json.dumps(payload, indent=2))
         reporter.complete_tool(
-            2,
+            CHEMICAL_STRUCTURE,
             1,
             1,
             "PARAS / PARASECT A-domain specificity (upstream predictor, local driver)",
@@ -3829,24 +4156,116 @@ def main(argv: list[str] | None = None) -> int:
             # the file holds the empty list and the note, and the exit status is 0.
             print(f"PARAS: {payload['note']} in {input_p.name}", file=sys.stderr)
 
+    elif args.command == "deeploc2":
+        if args.model != DEEPLOC2_MODEL:
+            parser.error(ACCURATE_REFUSAL)
+        try:
+            proteins = read_proteins(args.fasta)
+        except DeepLoc2Error as exc:
+            parser.error(str(exc))
+        out_dir = Path(args.output_dir).expanduser().resolve()
+        reporter = _reporter(args)
+        ensure_tool_ready("deeploc2", reporter=reporter, auto_download=False)
+        reporter.complete_initialization()
+        name = "DeepLoc 2.1 subcellular localization (your licensed copy, local driver)"
+        # Logged under BGC Mining, as before T251, until T275 makes it BGC Annotate's localization evidence.
+        log = reporter.start_tool(BGC_MINING, 1, 1, name)
+        reporter.progress(
+            f"Running DeepLoc 2.1 ({DEEPLOC2_MODEL} model, ESM-1b) from {deeploc2_root()} in the funsuite-deeploc2 env "
+            f"(one driver process, no network) on {len(proteins.proteins)} protein(s) from {proteins.path}...",
+            log_file=log,
+        )
+        driver = DeepLoc2Driver(
+            threads=args.threads,
+            time_limit=TimeLimit.start("deeploc2", args.timeout_min, tool="the DeepLoc 2.1 driver (funsuite deeploc2)"),
+            on_line=lambda line: reporter.progress(f"[deeploc2 driver] {line}", log_file=log, stdout=False),
+        )
+        payload = run_deeploc2(proteins, driver, out_dir)
+        for record in payload["proteins"]:
+            print(
+                f"{record['protein']}: {', '.join(record['localizations'])} | signals: "
+                f"{', '.join(record['signals']) or '-'} | membrane: {', '.join(record['membrane_types'])}"
+            )
+        for skipped in proteins.skipped:
+            print(f"DeepLoc 2.1: skipped {skipped}", file=sys.stderr)
+        reporter.progress(f"Saved DeepLoc 2.1 results to: {out_dir}", log_file=log)
+        reporter.complete_tool(BGC_MINING, 1, 1, name, details=f"{len(payload['proteins'])} protein(s), 1 driver run")
+        reporter.close()
+
+    elif args.command == "refhits":
+        if bool(args.sample_dir_or_json) == bool(args.fasta):
+            parser.error("give a sample directory (or its fungi_bgc_consolidated.json) or --fasta, one of the two")
+        identities: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] | None = None
+        skipped: list[str] = []
+        if args.fasta:
+            if not args.output_dir:
+                parser.error("--fasta needs --output (the directory the results are written to)")
+            try:
+                proteins, skipped = read_query_fasta(Path(args.fasta).expanduser().resolve())
+            except (OSError, ValueError) as exc:
+                parser.error(str(exc))
+            out_dir = Path(args.output_dir).expanduser().resolve()
+            what = f"{len(proteins)} protein(s) of {args.fasta}"
+        else:
+            consolidated_json, refhits_dir = _resolve_consolidated_input(parser, args.sample_dir_or_json, Path(REFHITS_DIR))
+            try:
+                scope = load_scope(consolidated_json)
+            except ReportInputError as exc:
+                parser.error(str(exc))
+            proteins = [(key, protein.translation) for key, protein in scope.proteins.items()]
+            identities = {
+                key: (
+                    protein.locus_tags,
+                    tuple(sorted({bgc for tag in protein.locus_tags for bgc in scope.genes[tag].bgc_ids})),
+                )
+                for key, protein in scope.proteins.items()
+            }
+            out_dir = Path(args.output_dir).expanduser().resolve() if args.output_dir else refhits_dir
+            what = f"{len(proteins)} distinct protein(s) of the {len(scope.bgcs)} consolidated BGC(s) of {scope.sample_id}"
+        reporter = _reporter(args)
+        ensure_tool_ready("refhits", reporter=reporter, auto_download=False)
+        reporter.complete_initialization()
+        name = "Characterized references (DIAMOND: " + ", ".join(source.title for source in REFHITS_SOURCES) + ")"
+        log = reporter.start_tool(BGC_ANNOTATE, 1, 1, name)
+        reporter.progress(
+            f"Searching {what} against the {'benchmark ' if args.benchmark else ''}reference databases...", log_file=log
+        )
+        for line in skipped:
+            reporter.progress(f"Skipped {line}", log_file=log)
+        record = run_refhits(
+            proteins,
+            out_dir,
+            threads=args.cpus,
+            limit=TimeLimit.start("refhits", args.timeout_min, tool="DIAMOND (funsuite refhits)"),
+            benchmark=args.benchmark,
+            identities=identities,
+        )
+        print(
+            f"refhits: {record['hits']} hit(s) on {record['queries_with_hit']} of {record['queries']} protein(s) "
+            f"(DIAMOND {record['tool_version']}; level hints {record['level_hints']})"
+        )
+        reporter.progress(f"Saved the characterized-reference hits to: {out_dir}", log_file=log)
+        reporter.complete_tool(BGC_ANNOTATE, 1, 1, name, details=f"{record['hits']} hit(s), {record['wall_time_s']} s")
+        reporter.close()
+
     elif args.command == "bootstrap-paras":
         reporter = _reporter(args, stage="Installation")
         reporter.complete_initialization()
-        log = reporter.start_tool(0, 1, 1, "Bootstrap PARAS / PARASECT Assets")
+        log = reporter.start_tool(None, 1, 1, "Bootstrap PARAS / PARASECT Assets")
         reporter.progress("Downloading the four PARAS / PARASECT models of Zenodo record 18682178...", log_file=log)
         bootstrap_paras(reporter=reporter)
         reporter.progress("PARAS / PARASECT models verified and ready.", log_file=log)
-        reporter.complete_tool(0, 1, 1, "Bootstrap PARAS / PARASECT Assets")
+        reporter.complete_tool(None, 1, 1, "Bootstrap PARAS / PARASECT Assets")
         reporter.close()
 
     elif args.command == "bootstrap-npclassifier":
         reporter = _reporter(args)
         reporter.complete_initialization()
-        log = reporter.start_tool(0, 1, 1, "Bootstrap NP-Classifier Assets")
+        log = reporter.start_tool(None, 1, 1, "Bootstrap NP-Classifier Assets")
         reporter.progress("Cloning NP-Classifier at its pinned commit and downloading its three Zenodo models...", log_file=log)
         bootstrap_npclassifier(reporter=reporter)
         reporter.progress("NP-Classifier assets verified and ready.", log_file=log)
-        reporter.complete_tool(0, 1, 1, "Bootstrap NP-Classifier Assets")
+        reporter.complete_tool(None, 1, 1, "Bootstrap NP-Classifier Assets")
         reporter.close()
 
     elif args.command == "deeppk":
@@ -3871,7 +4290,7 @@ def main(argv: list[str] | None = None) -> int:
 
         reporter = _reporter(args)
         reporter.complete_initialization()
-        log = reporter.start_tool(4, 1, 1, "Deep-PK (REST service)")
+        log = reporter.start_tool(BIOACTIVITY_PROPERTIES, 1, 1, "Deep-PK (REST service)")
         reporter.progress(
             f"Sending {len(dp_smiles)} unique SMILES to Deep-PK at {dp_config.endpoint} "
             f"(pred_type {dp_config.pred_type}, poll every {dp_config.poll_interval_s:.0f} s, "
@@ -3904,7 +4323,7 @@ def main(argv: list[str] | None = None) -> int:
         n_ok, n_failed = len(dp_payload["results"]), len(dp_payload["failures"])
         n_withheld = sum(1 for f_rec in dp_payload["failures"] if f_rec.get("withheld"))
         reporter.complete_tool(
-            4,
+            BIOACTIVITY_PROPERTIES,
             1,
             1,
             "Deep-PK (REST service)",
@@ -3938,7 +4357,7 @@ def main(argv: list[str] | None = None) -> int:
 
         reporter = _reporter(args)
         reporter.complete_initialization()
-        log = reporter.start_tool(3, 1, 1, "ClassyFire (REST service)")
+        log = reporter.start_tool(CHEMICAL_CLASSIFICATION, 1, 1, "ClassyFire (REST service)")
         reporter.progress(
             f"Looking up {len(cf_smiles)} unique SMILES on {', '.join(cf_config.hosts())} "
             f"(query submission {'on' if cf_config.submit_queries else 'off'}, cache {cf_config.cache_dir})...",
@@ -3975,7 +4394,7 @@ def main(argv: list[str] | None = None) -> int:
         n_ok, n_failed = len(cf_payload["results"]), len(cf_payload["failures"])
         n_withheld = sum(1 for f_rec in cf_payload["failures"] if f_rec.get("withheld"))
         reporter.complete_tool(
-            3,
+            CHEMICAL_CLASSIFICATION,
             1,
             1,
             "ClassyFire (REST service)",
@@ -3996,7 +4415,7 @@ def main(argv: list[str] | None = None) -> int:
 
         reporter = _reporter(args)
         reporter.complete_initialization()
-        log = reporter.start_tool(3, 1, 1, "BGC-MAC Biosynthetic Classification")
+        log = reporter.start_tool(CHEMICAL_CLASSIFICATION, 1, 1, "BGC-MAC Biosynthetic Classification")
 
         cache_dir = getattr(args, "cache_dir", None)
         upstream_cli = getattr(args, "upstream_cli", False)
@@ -4063,7 +4482,7 @@ def main(argv: list[str] | None = None) -> int:
                     json.dump(results, jf, indent=2)
             reporter.progress(f"Saved BGC-MAC predictions to: {out_path}", log_file=log)
 
-        reporter.complete_tool(3, 1, 1, "BGC-MAC Biosynthetic Classification", details=f"{len(results)} clusters evaluated")
+        reporter.complete_tool(CHEMICAL_CLASSIFICATION, 1, 1, "BGC-MAC Biosynthetic Classification", details=f"{len(results)} clusters evaluated")
         reporter.close()
 
     elif args.command == "bgc-map":
@@ -4103,7 +4522,7 @@ def main(argv: list[str] | None = None) -> int:
 
         reporter = _reporter(args)
         reporter.complete_initialization()
-        log = reporter.start_tool(2, 1, 1, "BGC-MAP Cross-Modal Structure Matching")
+        log = reporter.start_tool(CHEMICAL_STRUCTURE, 1, 1, "BGC-MAP Cross-Modal Structure Matching")
         reporter.progress(f"Scoring {len(smiles_list)} candidate structure(s) against {gbk_p.name} with BGC-MAP...", log_file=log)
 
         cache_dir = getattr(args, "cache_dir", None)
@@ -4160,14 +4579,14 @@ def main(argv: list[str] | None = None) -> int:
                     json.dump(results, jf, indent=2)
             reporter.progress(f"Saved BGC-MAP results to: {out_path}", log_file=log)
 
-        reporter.complete_tool(2, 1, 1, "BGC-MAP Cross-Modal Structure Matching", details=f"{len(results)} SMILES matched")
+        reporter.complete_tool(CHEMICAL_STRUCTURE, 1, 1, "BGC-MAP Cross-Modal Structure Matching", details=f"{len(results)} SMILES matched")
         reporter.close()
 
     elif args.command == "ripp":
         reporter = _reporter(args)
         reporter.complete_initialization()
         log = reporter.start_tool(
-            2, 1, 1, "Fungal RiPP precursor hunter (heuristic) & RAIChU linear assembly"
+            CHEMICAL_STRUCTURE, 1, 1, "Fungal RiPP precursor hunter (heuristic) & RAIChU linear assembly"
         )
 
         gbk_p = Path(args.gbk).expanduser().resolve()
@@ -4197,34 +4616,34 @@ def main(argv: list[str] | None = None) -> int:
             print(json.dumps(res, indent=2))
 
         reporter.complete_tool(
-            2, 1, 1, "Fungal RiPP precursor hunter", details=f"Status: {res.get('status')}"
+            CHEMICAL_STRUCTURE, 1, 1, "Fungal RiPP precursor hunter", details=f"Status: {res.get('status')}"
         )
         reporter.close()
 
-    elif args.command in ("bootstrap-bgc-annotation", "bootstrap-bgc-mac", "bootstrap-bgc-map"):
+    elif args.command in ("bootstrap-bgc-mac-map", "bootstrap-bgc-mac", "bootstrap-bgc-map"):
         reporter = _reporter(args, stage="Installation")
         reporter.complete_initialization()
-        log = reporter.start_tool(0, 1, 1, "Bootstrap BGC-MAC and BGC-MAP Assets")
+        log = reporter.start_tool(None, 1, 1, "Bootstrap BGC-MAC and BGC-MAP Assets")
         reporter.progress("Bootstrapping BGC-MAC and BGC-MAP ensemble checkpoints & ESM-2 weights...", log_file=log)
-        bootstrap_bgc_annotation(reporter=reporter)
+        bootstrap_bgc_mac_map(reporter=reporter)
         reporter.progress("BGC-MAC and BGC-MAP assets verified and ready.", log_file=log)
-        reporter.complete_tool(0, 1, 1, "Bootstrap BGC-MAC and BGC-MAP Assets")
+        reporter.complete_tool(None, 1, 1, "Bootstrap BGC-MAC and BGC-MAP Assets")
         reporter.close()
 
     elif args.command == "maspr":
         if getattr(args, "maspr_startup_timeout_removed", None) is not None:
             parser.error(RETIRED_STARTUP_TIMEOUT_MESSAGE)
-        consolidated_json, structures_dir = _resolve_consolidated_input(parser, args.sample_dir_or_json)
+        consolidated_json, chemical_structure_dir = _resolve_consolidated_input(parser, args.sample_dir_or_json)
         out_p = (
             Path(args.output_path).expanduser().resolve()
             if args.output_path
-            else structures_dir / "maspr_predictions.json"
+            else chemical_structure_dir / "maspr_predictions.json"
         )
         _apply_maspr_env(getattr(args, "maspr_env", None))
         reporter = _reporter(args)
         ensure_tool_ready("maspr", reporter=reporter, auto_download=False)
         reporter.complete_initialization()
-        log = reporter.start_tool(2, 1, 1, "MASPR A-domain specificity (upstream predictor, local driver)")
+        log = reporter.start_tool(CHEMICAL_STRUCTURE, 1, 1, "MASPR A-domain specificity (upstream predictor, local driver)")
         reporter.progress(
             f"Running upstream's MASPR predictor in the funsuite-maspr env (batch driver, no server) on every "
             f"A-domain the structure route allows in {consolidated_json.name} (k={args.k})...",
@@ -4248,21 +4667,21 @@ def main(argv: list[str] | None = None) -> int:
         )
         for warning in result["warnings"]:
             reporter.progress(f"  warning: {warning['domain_id']}: {warning['message']}", log_file=log)
-        reporter.complete_tool(2, 1, 1, "MASPR A-domain specificity (upstream predictor, local driver)", details=out_p.name)
+        reporter.complete_tool(CHEMICAL_STRUCTURE, 1, 1, "MASPR A-domain specificity (upstream predictor, local driver)", details=out_p.name)
         reporter.close()
         print(
             f"MASPR: {len(result['predictions'])} A-domain call(s), {len(result['uncalled'])} uncalled -> {out_p}\n"
-            f"Feed them into Step 2 with: funsuite structure {consolidated_json} --maspr-output {out_p}"
+            f"Feed them into Step 2 with: funsuite chemical-structure {consolidated_json} --maspr-output {out_p}"
         )
 
     elif args.command == "bootstrap-maspr":
         reporter = _reporter(args, stage="Installation")
         reporter.complete_initialization()
-        log = reporter.start_tool(0, 1, 1, "Bootstrap MASPR Assets")
+        log = reporter.start_tool(None, 1, 1, "Bootstrap MASPR Assets")
         reporter.progress("Cloning MASPR at its pinned commit and prefetching ESM-2 650M...", log_file=log)
         bootstrap_maspr(reporter=reporter)
         reporter.progress("MASPR assets verified and ready.", log_file=log)
-        reporter.complete_tool(0, 1, 1, "Bootstrap MASPR Assets")
+        reporter.complete_tool(None, 1, 1, "Bootstrap MASPR Assets")
         reporter.close()
 
     else:

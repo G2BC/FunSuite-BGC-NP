@@ -21,7 +21,7 @@ logger = logging.getLogger(__name__)
 
 
 class BgcMacClassificationStrategy(ChemicalClassificationStrategy):
-    """Step 3 via ``funsuite classify``: BGC-MAC ensemble, CHAMOIS ChemOnt classes per region,
+    """Step 3 via ``funsuite chemical-classification``: BGC-MAC ensemble, CHAMOIS ChemOnt classes per region,
     MIBiG-hit class, FunSuite class rule, upstream NP-Classifier (run locally, T191) and the
     ClassyFire REST answers per unique Step 2 SMILES.
 
@@ -29,7 +29,7 @@ class BgcMacClassificationStrategy(ChemicalClassificationStrategy):
     as ``--classyfire-*`` flags; ``enabled: false`` of that section or of ``config["npclassifier"]``
     passes ``--skip-classyfire`` / ``--skip-npclassifier`` (NP-Classifier has no other setting:
     the removed REST keys are refused).
-    CHAMOIS is opt-in (T101): only ``config["chamois"]`` (the ``step3.chamois:`` section) with
+    CHAMOIS is opt-in (T101): only ``config["chamois"]`` (the ``chemical_classification.chamois:`` section) with
     ``enabled: true`` passes ``--chamois``; otherwise no flag is passed and no CHAMOIS run happens.
     """
 
@@ -51,7 +51,7 @@ class BgcMacClassificationStrategy(ChemicalClassificationStrategy):
         output_json.parent.mkdir(parents=True, exist_ok=True)
         cmd = [
             "funsuite",
-            "classify",
+            "chemical-classification",
             str(structures_json),
             "--output",
             str(output_json),
@@ -66,6 +66,6 @@ class BgcMacClassificationStrategy(ChemicalClassificationStrategy):
             cmd.extend(classyfire_cli_options(cf_cfg, prefix="--classyfire-"))
         cmd.extend(chamois_cli_options(cfg.get("chamois") or {}))
 
-        run_step_command(cmd, name="BgcMacClassificationStrategy", timeout_key="step3", config=config, log_file=log_file, threads=threads)
+        run_step_command(cmd, name="BgcMacClassificationStrategy", timeout_key="chemical_classification", config=config, log_file=log_file, threads=threads)
 
         return output_json, output_tsv

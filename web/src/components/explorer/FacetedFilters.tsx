@@ -69,8 +69,8 @@ export const FacetedFilters: React.FC = () => {
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search BGC, gene, Pfam, CAZyme..."
-            aria-label="Search BGC, gene, Pfam, CAZyme"
+            placeholder="Search BGC, gene, product, GCF..."
+            aria-label="Search BGC, gene, product, GCF"
             className="w-full pl-9 pr-3 py-2 bg-slate-100 dark:bg-dark-950 border border-slate-300 dark:border-slate-700/80 rounded-xl text-xs sm:text-sm text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus:border-cyan-700 dark:focus:border-cyan-400 transition-colors shadow-sm"
           />
         </div>

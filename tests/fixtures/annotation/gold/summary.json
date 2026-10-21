@@ -1,0 +1,78 @@
+{
+  "by_control": {
+    "class_exemplar": 8,
+    "negative": 8,
+    "positive": 151
+  },
+  "card_compounds": {
+    "a trichothecene": "BGC0001278",
+    "aflatoxin or sterigmatocystin": "BGC0000011",
+    "aspterric acid": "BGC0001475",
+    "compactin (ML-236B)": "BGC0000039",
+    "fellutamide B": "BGC0001399",
+    "fumigermin": null,
+    "gliotoxin": null,
+    "lovastatin": "BGC0000088",
+    "mycophenolic acid": "BGC0000104",
+    "paxilline": "BGC0001082",
+    "ustiloxin B": "BGC0000627",
+    "viriditoxin": "BGC0001866",
+    "xanthocillin": null
+  },
+  "mibig": {
+    "doi": "10.5281/zenodo.14835872",
+    "files": {
+      "mibig_gbk_4.0.tar.gz": "43543f9c85316bc44e555dd2c6c37331b1a56150218b204dc14e623ea66e834b",
+      "mibig_json_4.0.tar.gz": "d02a387c7d62f8e54d7bcdc03984301e513ce56c1782ecbc9ce957a76039444f",
+      "mibig_prot_seqs_4.0.fasta": "4b196343ed82d49f2b8f3babe89d512b92f0e026040fa50b15eeb97950717e8b"
+    },
+    "release": "4.0",
+    "release_date": "2024-11-15",
+    "zenodo_record": "14835872",
+    "zenodo_version": "4.0.1"
+  },
+  "positive_entries": 32,
+  "positives_by_evidence": {
+    "(none recorded)": 25,
+    "Activity assay": 26,
+    "Heterologous expression": 8,
+    "Knock-out": 56,
+    "Other in vivo study": 52
+  },
+  "positives_by_role": {
+    "activation_processing": 2,
+    "precursor_biosynthesis": 13,
+    "regulation": 12,
+    "scaffold_biosynthesis": 39,
+    "tailoring": 78,
+    "transport": 7
+  },
+  "positives_by_tier": {
+    "card": 5,
+    "extension": 146
+  },
+  "review": {
+    "no_evidence_recorded": 25,
+    "review_note": 10
+  },
+  "rows": 167,
+  "tiny_proteins": 21,
+  "uniprot_entries": {
+    "A4GYZ0": 92,
+    "B6RAL1": 60,
+    "B8NM67": 62,
+    "B8NM72": 76,
+    "E3UBL6": 24,
+    "E9QY26": 89,
+    "P07149": 231,
+    "P19097": 242,
+    "P28296": 165,
+    "P60010": 209,
+    "P9WEN5": 11,
+    "Q00856": 79,
+    "Q4WA70": 118,
+    "Q4WHZ1": 126,
+    "Q4WHZ9": 120,
+    "Q4WK25": 121
+  }
+}

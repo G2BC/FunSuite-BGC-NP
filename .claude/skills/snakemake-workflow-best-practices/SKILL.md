@@ -20,10 +20,11 @@ FunSuite-BGC-NP/
 │   ├── Snakefile                      # Canonical workflow entrypoint
 │   ├── rules/                         # Modular rule files (*.smk)
 │   │   ├── common.smk                 # Shared helpers, sample sheet parsing, wildcards
-│   │   ├── step_01_bgc_mining.smk     # Identification, annotation & consolidation rules
-│   │   ├── step_02_structure_prediction.smk # Structure prediction rules
-│   │   ├── step_03_chemical_classification.smk # Chemical classification rules
-│   │   └── step_04_bioactivity_and_properties.smk # Bioactivity and property prediction rules
+│   │   ├── bgc_mining.smk     # Identification, annotation & consolidation rules
+│   │   ├── bgc_annotate.smk   # BGC Annotate rule (T265)
+│   │   ├── chemical_structure.smk # Structure prediction rules
+│   │   ├── chemical_classification.smk # Chemical classification rules
+│   │   └── bioactivity_properties.smk # Bioactivity and property prediction rules
 │   ├── envs/                          # Modular Conda environment specifications (*.yaml)
 │   │   ├── antismash.yaml
 │   │   ├── bigscape.yaml
@@ -50,6 +51,7 @@ FunSuite-BGC-NP/
 │       ├── strategies/                # Strategy Pattern: swappable stage algorithms
 │       │   ├── base.py                # Abstract Strategy base classes
 │       │   ├── mining_strategies.py
+│       │   ├── annotation_strategies.py
 │       │   ├── structure_strategies.py
 │       │   ├── classification_strategies.py
 │       │   └── bioactivity_strategies.py
@@ -58,9 +60,10 @@ FunSuite-BGC-NP/
 │       ├── run_bigscape.py            # BiG-SCAPE rule script
 │       ├── run_mibig_blast.py         # MIBiG BLAST rule script
 │       ├── run_consolidation.py       # Consensus consolidation rule script
-│       ├── run_structure_prediction.py # Step 2 prediction rule script
-│       ├── run_chemical_classification.py # Step 3 classification rule script
-│       └── run_bioactivity_prediction.py  # Step 4 bioactivity rule script
+│       ├── run_bgc_annotate.py        # BGC Annotate rule script
+│       ├── run_structure_prediction.py # Chemical Structure rule script
+│       ├── run_chemical_classification.py # Chemical Classification rule script
+│       └── run_bioactivity_prediction.py  # Bioactivity & Properties rule script
 ├── config/
 │   ├── config.yaml                    # Centralized parameters, resources, and tool toggles
 │   ├── samples.example.tsv            # Tracked sample-sheet example (sample_id, path, format, ...); copy to the git-ignored samples.tsv
@@ -98,11 +101,12 @@ class ToolAdapter(ABC):
 - Subprocess execution routed through protected helper `_execute_command()`.
 
 ### B. Strategy Pattern (`workflow/scripts/strategies/`)
-Pipelines for Steps 1 through 4 must allow swappable algorithms selected directly via `config/config.yaml`:
-- **Step 1 (Consolidation)**: `ConsensusMiningStrategy` (`consolidation.strategy`; the `bgc_consolidation` rule runs the configured one through `StrategyFactory`, and an unknown name stops the workflow when it is parsed).
-- **Step 2 (Structures)**: `EnsembleStructureStrategy`, `RaichuStructureStrategy`, `MasprStructureStrategy` (`step2.engine`).
-- **Step 3 (Classification)**: `BgcMacClassificationStrategy` (`step3.method`).
-- **Step 4 (Bioactivity)**: `EnsembleBioactivityStrategy` (`step4.model`).
+Pipelines for Steps 1 through 5 must allow swappable algorithms selected directly via `config/config.yaml`:
+- **BGC Mining (consolidation)**: `ConsensusMiningStrategy` (`consolidation.strategy`; the `bgc_consolidation` rule runs the configured one through `StrategyFactory`, and an unknown name stops the workflow when it is parsed).
+- **BGC Annotate**: `EnsembleAnnotationStrategy` (`bgc_annotate.strategy`, T265; it runs `funsuite bgc-annotate` with the annotators of `tools.bgc_annotate`).
+- **Chemical Structure**: `EnsembleStructureStrategy`, `RaichuStructureStrategy`, `MasprStructureStrategy` (`chemical_structure.engine`).
+- **Chemical Classification**: `BgcMacClassificationStrategy` (`chemical_classification.method`).
+- **Bioactivity & Properties**: `EnsembleBioactivityStrategy` (`bioactivity_properties.model`).
 
 Every registered strategy name maps to distinct code. Never register an alias that silently substitutes another strategy; an unknown name must raise `ValueError` naming the valid choices.
 
@@ -110,6 +114,7 @@ Every registered strategy name maps to distinct code. Never register an alias th
 Decouples rule definitions from specific tool or strategy implementations:
 - `ToolAdapterFactory.get_adapter(tool_name: str) -> ToolAdapter`
 - `StrategyFactory.get_mining_strategy(strategy_name: str) -> MiningStrategy` (called by `run_consolidation.py` with `consolidation.strategy`; a strategy shells out to its `funsuite` command, the workflow scripts never import the package)
+- `StrategyFactory.get_annotate_strategy(name: str) -> BgcAnnotateStrategy`
 - `StrategyFactory.get_structure_strategy(engine_name: str) -> StructurePredictionStrategy`
 - `StrategyFactory.get_classification_strategy(method_name: str) -> ChemicalClassificationStrategy`
 - `StrategyFactory.get_bioactivity_strategy(model_name: str) -> BioactivityPredictionStrategy`

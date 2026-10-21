@@ -107,7 +107,7 @@ class TestWorkflowPatterns(unittest.TestCase):
 
         with self.assertRaises(ValueError) as ctx:
             StrategyFactory.get_structure_strategy("invalid_engine")
-        self.assertIn("step2.engine", str(ctx.exception))
+        self.assertIn("chemical_structure.engine", str(ctx.exception))
         self.assertIn("maspr", str(ctx.exception))
 
     def test_classification_strategy_reads_only_the_npclassifier_enabled_switch(self):
@@ -132,7 +132,7 @@ class TestWorkflowPatterns(unittest.TestCase):
                 self.assertIn(key, str(ctx.exception))
                 self.assertIn("funsuite setup --tools npclassifier", str(ctx.exception))
         self.assertEqual(len(calls), 3)  # the refused configs started no command
-        self.assertEqual(calls[0][:3], ["funsuite", "classify", "s.json"])
+        self.assertEqual(calls[0][:3], ["funsuite", "chemical-classification", "s.json"])
         self.assertFalse([a for a in calls[0] if a.startswith("--npclassifier-")])
         self.assertNotIn("--skip-npclassifier", calls[0])
         self.assertIn("--skip-npclassifier", calls[1])
@@ -172,14 +172,14 @@ class TestWorkflowPatterns(unittest.TestCase):
         captured = {}
         with mock.patch.object(adapter, "_execute_command", side_effect=lambda cmd, log_file=None, **kw: captured.update(cmd=cmd)):
             out = adapter.run(
-                Path("results/s1/structures/step2_predictions.json"),
+                Path("results/s1/chemical_structure/chemical_structure.json"),
                 Path("results/s1/classyfire"),
                 config={"endpoint": "http://cf.local:3000", "max_retries": 2, "requests_per_second": 0, "submit_queries": "false"},
             )
         self.assertEqual(out, Path("results/s1/classyfire/classyfire_results.json"))
         cmd = captured["cmd"]
         self.assertEqual(cmd[:2], ["funsuite", "classyfire"])
-        self.assertEqual(cmd[cmd.index("--input") + 1], "results/s1/structures/step2_predictions.json")
+        self.assertEqual(cmd[cmd.index("--input") + 1], "results/s1/chemical_structure/chemical_structure.json")
         self.assertEqual(cmd[cmd.index("--endpoint") + 1], "http://cf.local:3000")
         self.assertEqual(cmd[cmd.index("--retries") + 1], "2")
         self.assertEqual(cmd[cmd.index("--rate") + 1], "0")
@@ -192,7 +192,7 @@ class TestWorkflowPatterns(unittest.TestCase):
         captured = {}
         with mock.patch.object(adapter, "_execute_command", side_effect=lambda cmd, log_file=None, **kw: captured.update(cmd=cmd)):
             out = adapter.run(
-                Path("results/s1/structures/step2_predictions.json"),
+                Path("results/s1/chemical_structure/chemical_structure.json"),
                 Path("results/s1/npclassifier"),
                 config={"output_name": "np.json"},
                 threads=3,
@@ -200,7 +200,7 @@ class TestWorkflowPatterns(unittest.TestCase):
         self.assertEqual(out, Path("results/s1/npclassifier/np.json"))
         cmd = captured["cmd"]
         self.assertEqual(cmd[:2], ["funsuite", "npclassifier"])
-        self.assertEqual(cmd[cmd.index("--input") + 1], "results/s1/structures/step2_predictions.json")
+        self.assertEqual(cmd[cmd.index("--input") + 1], "results/s1/chemical_structure/chemical_structure.json")
         self.assertEqual(cmd[cmd.index("--output") + 1], "results/s1/npclassifier/np.json")
         self.assertEqual(cmd[cmd.index("--cpus") + 1], "3")
         self.assertEqual(cmd[cmd.index("--timeout-min") + 1], "90")
@@ -224,7 +224,7 @@ class TestWorkflowPatterns(unittest.TestCase):
             with self.assertRaises(ValueError) as ctx:
                 StrategyFactory.get_classification_strategy(alias)
             self.assertIn(alias, str(ctx.exception))
-            self.assertIn("step3.method", str(ctx.exception))
+            self.assertIn("chemical_classification.method", str(ctx.exception))
             self.assertIn("bgc_mac", str(ctx.exception))
 
     def test_bioactivity_strategy_forwards_deeppk_config_only_when_enabled(self):
@@ -249,7 +249,7 @@ class TestWorkflowPatterns(unittest.TestCase):
                 )
             strat.predict_bioactivity(Path("s.json"), Path("c.json"), Path("out/b.json"), Path("out/b.tsv"))
         on = calls[0]
-        self.assertEqual(on[:3], ["funsuite", "bioactivity", "s.json"])
+        self.assertEqual(on[:3], ["funsuite", "bioactivity-properties", "s.json"])
         self.assertEqual(on.count("--deeppk"), 1)
         self.assertLess(on.index("--deeppk"), on.index("--deeppk-endpoint"))
         self.assertEqual(on[on.index("--deeppk-endpoint") + 1], "http://dp.local/api/predict")
@@ -265,7 +265,7 @@ class TestWorkflowPatterns(unittest.TestCase):
         self.assertEqual(len(calls), len(configs) + 1)
 
     def test_deeppk_flags_the_workflow_emits_exist_in_the_funsuite_cli(self):
-        """The strategy's flags are options `funsuite bioactivity` really has, and `--skip-deeppk`
+        """The strategy's flags are options `funsuite bioactivity-properties` really has, and `--skip-deeppk`
         (removed, T95) is not among the ones it advertises."""
         from adapters.deeppk import deeppk_bioactivity_options
 
@@ -273,9 +273,9 @@ class TestWorkflowPatterns(unittest.TestCase):
             "endpoint": "http://x/y", "pred_type": "admet", "timeout_s": 1, "max_retries": 2,
             "poll_interval_s": 3, "job_timeout_s": 4, "cache_dir": "/c"}})
         self.assertEqual(flags[0], "--deeppk")
-        options = TestMasprWrapperWiring._cli_options("bioactivity")
+        options = TestMasprWrapperWiring._cli_options("bioactivity-properties")
         for token in (t for t in flags if t.startswith("--")):
-            self.assertIn(token, options, f"`funsuite bioactivity` has no option {token}")
+            self.assertIn(token, options, f"`funsuite bioactivity-properties` has no option {token}")
         self.assertEqual(deeppk_bioactivity_options({"enabled": False}), [])
         self.assertEqual(deeppk_bioactivity_options({}), [])
         self.assertEqual(deeppk_bioactivity_options(None), [])
@@ -298,7 +298,7 @@ class TestWorkflowPatterns(unittest.TestCase):
         self.assertIn('"deeppk": {"enabled": args.deeppk}', text)
 
     def test_classification_strategy_forwards_chamois_only_when_enabled(self):
-        """CHAMOIS is opt-in (T101): `step3.chamois.enabled: true` passes --chamois; a missing,
+        """CHAMOIS is opt-in (T101): `chemical_classification.chamois.enabled: true` passes --chamois; a missing,
         false or null `enabled` passes no CHAMOIS flag at all (never the removed --skip-chamois)."""
         strat = StrategyFactory.get_classification_strategy("bgc_mac")
         calls = []
@@ -315,7 +315,7 @@ class TestWorkflowPatterns(unittest.TestCase):
             for config in configs:
                 strat.classify(Path("s.json"), Path("out/c.json"), Path("out/c.tsv"), config=config)
             strat.classify(Path("s.json"), Path("out/c.json"), Path("out/c.tsv"))
-        self.assertEqual(calls[0][:3], ["funsuite", "classify", "s.json"])
+        self.assertEqual(calls[0][:3], ["funsuite", "chemical-classification", "s.json"])
         self.assertEqual(calls[0].count("--chamois"), 1)
         for call in calls[1:]:
             self.assertNotIn("--chamois", call)
@@ -323,11 +323,11 @@ class TestWorkflowPatterns(unittest.TestCase):
         self.assertEqual(len(calls), len(configs) + 1)
 
     def test_chamois_flag_the_workflow_emits_exists_in_the_funsuite_cli(self):
-        """The strategy's flag is an option `funsuite classify` really has; the removed one is hidden."""
+        """The strategy's flag is an option `funsuite chemical-classification` really has; the removed one is hidden."""
         from adapters.chamois import CHAMOIS_ENABLE_FLAG, chamois_cli_options
 
         self.assertEqual(chamois_cli_options({"enabled": True}), [CHAMOIS_ENABLE_FLAG])
-        self.assertIn(CHAMOIS_ENABLE_FLAG, TestMasprWrapperWiring._cli_options("classify"))
+        self.assertIn(CHAMOIS_ENABLE_FLAG, TestMasprWrapperWiring._cli_options("chemical-classification"))
         self.assertEqual(chamois_cli_options({"enabled": False}), [])
         self.assertEqual(chamois_cli_options({}), [])
         self.assertEqual(chamois_cli_options(None), [])
@@ -360,7 +360,7 @@ class TestWorkflowPatterns(unittest.TestCase):
             with self.assertRaises(ValueError) as ctx:
                 StrategyFactory.get_bioactivity_strategy(alias)
             self.assertIn(alias, str(ctx.exception))
-            self.assertIn("step4.model", str(ctx.exception))
+            self.assertIn("bioactivity_properties.model", str(ctx.exception))
             self.assertIn("ensemble", str(ctx.exception))
 
     def test_config_yaml_validity(self):
@@ -369,10 +369,8 @@ class TestWorkflowPatterns(unittest.TestCase):
         self.assertTrue(prod_config_path.is_file(), f"Missing {prod_config_path}")
         prod_text = prod_config_path.read_text(encoding="utf-8")
         self.assertIn("tools:", prod_text)
-        self.assertIn("step1:", prod_text)
-        self.assertIn("step2:", prod_text)
-        self.assertIn("step3:", prod_text)
-        self.assertIn("step4:", prod_text)
+        for step in ("bgc_mining", "bgc_annotate", "chemical_structure", "chemical_classification", "bioactivity_properties"):
+            self.assertIn(f"  {step}:", prod_text)
 
         int_config_path = REPO_ROOT / ".tests" / "integration" / "config" / "config.yaml"
         self.assertTrue(int_config_path.is_file(), f"Missing {int_config_path}")
@@ -439,10 +437,10 @@ def _parse_rule_blocks(smk_path: Path) -> dict[str, str]:
     return blocks
 
 
-def _load_step1_input_functions(config: dict):
+def _load_bgc_mining_input_functions(config: dict):
     """Execute the Step 1 producer helpers and parse-time checks of common.smk against a config."""
     text = (RULES_DIR / "common.smk").read_text(encoding="utf-8")
-    start = text.index("STEP1_MINING_TOOLS = [")
+    start = text.index("BGC_MINING_MINING_TOOLS = [")
     namespace = {"config": config, "WorkflowError": _FakeWorkflowError}
     exec(compile(text[start:], str(RULES_DIR / "common.smk"), "exec"), namespace)
     return namespace
@@ -469,11 +467,12 @@ EXPECTED_ENV_EXTRAS: dict[str, set[str]] = {
     "fbgm.yaml": {"ml", "web"},
     "funbgcex.yaml": set(),
     "icsbgc.yaml": set(),
-    # T32: MEME 4.12.0 helper env for cassis.pl; see HELPER_ENVS (no pip section, no funsuite).
+    # T32, T257: MEME 4.11.2 helper env for cassis.pl and antiSMASH's CASSIS; see HELPER_ENVS.
     "meme.yaml": set(),
     "maspr.yaml": set(),  # helper env of the upstream MASPR predictor, run by the batch driver (T37, T190)
     "npclassifier.yaml": set(),  # helper env of upstream NP-Classifier, run by the batch driver (T191)
     "paras.yaml": set(),  # helper env of upstream PARAS / PARASECT, run by the batch driver (T232)
+    "deeploc2.yaml": set(),  # helper env of the user's licensed DeepLoc 2.1 copy, run by the batch driver (T293)
     "mibig_blast.yaml": set(),
     # T85: BGC-MAP runs in bgc_mac_map.yaml through its driver, so no torch here.
     "raichu.yaml": {"structure"},
@@ -526,9 +525,8 @@ ROOT_ENV_EXCLUDED = {
     "chamois-tool",
 }
 #: Helper envs in workflow/envs/ that hold only a non-Python tool a wrapper reaches through
-#: FUNSUITE_<TOOL>_DIR: no pip section and no funsuite package. T32: the MEME Suite 4.12.0
-#: that cassis.pl calls (bioconda builds MEME < 5 on Python 3.6 / Perl 5.26, which cannot
-#: share an environment with the funsuite package).
+#: FUNSUITE_<TOOL>_DIR: no pip section and no funsuite package. T32, T257: the MEME Suite 4.11.2
+#: that cassis.pl and antiSMASH's CASSIS call (FUNSUITE_MEME_DIR names its bin/).
 # Helper envs (no funsuite package): the MEME Suite for cassis.pl (T32) and the upstream
 # maspr_server.py runtime the driver imports, whose numpy/pandas/scikit-learn pins exclude the package (T37, T190).
 # CHAMOIS (T51) is GPL-3.0-or-later and FunSuite never imports it: its env carries no funsuite.
@@ -539,6 +537,7 @@ HELPER_ENVS = {
     "maspr.yaml",
     "npclassifier.yaml",
     "paras.yaml",
+    "deeploc2.yaml",
     "starfish_toolkit.yaml",
     "starfish_toolkit_macos.yaml",
     "chamois.yaml",
@@ -675,9 +674,9 @@ class TestEnvFilesInstallFunsuite(unittest.TestCase):
         needs = {
             "corefinder_annotation": {"corefinder"},
             "fbgm_mining": {"ml", "web"},
-            "step2_structure_prediction": {"structure"},
-            "step3_chemical_classification": {"ml"},
-            "step4_bioactivity_and_properties": {"structure"},
+            "chemical_structure": {"structure"},
+            "chemical_classification": {"ml"},
+            "bioactivity_properties": {"structure"},
         }
         rules: dict[str, str] = {}
         for smk in sorted(RULES_DIR.glob("*.smk")):
@@ -744,27 +743,27 @@ class TestSnakemakeRuleWiring(unittest.TestCase):
     def test_package_level_rules_use_the_root_environment_by_name(self):
         _smk, block = self.rules["bgc_consolidation"]
         self.assertEqual(CONDA_RE.search(block).group(1), ROOT_ENV_NAME, "bgc_consolidation")
-        _smk, block = self.rules["step2_structure_prediction"]
+        _smk, block = self.rules["chemical_structure"]
         self.assertEqual(Path(CONDA_RE.search(block).group(1)).name, "raichu.yaml")
         # T40: Step 4 needs the upstream admet_predict command, which lives only in admet_ai.yaml.
-        _smk, block = self.rules["step4_bioactivity_and_properties"]
+        _smk, block = self.rules["bioactivity_properties"]
         self.assertEqual(Path(CONDA_RE.search(block).group(1)).name, "admet_ai.yaml")
 
-    def test_the_step2_rule_declares_the_routes_table_beside_the_report(self):
-        """T235: `funsuite structure` writes `structure_routes.tsv` beside `step2_predictions.json` (no option names it), so the
+    def test_the_chemical_structure_rule_declares_the_routes_table_beside_the_report(self):
+        """T235: `funsuite chemical-structure` writes `structure_routes.tsv` beside `chemical_structure.json` (no option names it), so the
         rule declares it there, under the name the package uses, and the rule script refuses a rule that says otherwise."""
         import run_structure_prediction
 
         from funsuite_bgc_np.structure_routing import ROUTES_TSV_NAME
 
-        _smk, block = self.rules["step2_structure_prediction"]
-        declared = dict(re.findall(r'^\s+(\w+)="(results/\{sample\}/structures/[^"]+)"', block, re.MULTILINE))
+        _smk, block = self.rules["chemical_structure"]
+        declared = dict(re.findall(r'^\s+(\w+)="(results/\{sample\}/chemical_structure/[^"]+)"', block, re.MULTILINE))
         self.assertEqual(
             declared,
             {
-                "predictions_json": "results/{sample}/structures/step2_predictions.json",
-                "predictions_tsv": "results/{sample}/structures/stachelhaus_nn_predictions.tsv",
-                "routes_tsv": f"results/{{sample}}/structures/{ROUTES_TSV_NAME}",
+                "predictions_json": "results/{sample}/chemical_structure/chemical_structure.json",
+                "predictions_tsv": "results/{sample}/chemical_structure/stachelhaus_nn_predictions.tsv",
+                "routes_tsv": f"results/{{sample}}/chemical_structure/{ROUTES_TSV_NAME}",
             },
         )
         self.assertEqual(run_structure_prediction.ROUTES_TSV_NAME, ROUTES_TSV_NAME)  # the adapters do not import the package
@@ -773,15 +772,15 @@ class TestSnakemakeRuleWiring(unittest.TestCase):
             return types.SimpleNamespace(
                 input={"consolidated_json": "c.json"},
                 output={
-                    "predictions_json": "results/s/structures/step2_predictions.json",
-                    "predictions_tsv": "results/s/structures/t.tsv",
+                    "predictions_json": "results/s/chemical_structure/chemical_structure.json",
+                    "predictions_tsv": "results/s/chemical_structure/t.tsv",
                     "routes_tsv": routes_tsv,
                 },
                 log=[], params={}, threads=1, config={},
             )
 
         with mock.patch.object(run_structure_prediction.StrategyFactory, "get_structure_strategy") as get_strategy:
-            run_structure_prediction.main_snakemake(smk(f"results/s/structures/{ROUTES_TSV_NAME}"))
+            run_structure_prediction.main_snakemake(smk(f"results/s/chemical_structure/{ROUTES_TSV_NAME}"))
             self.assertTrue(get_strategy.return_value.predict.called)
             get_strategy.reset_mock()
             with self.assertRaises(ValueError) as refused:
@@ -789,7 +788,7 @@ class TestSnakemakeRuleWiring(unittest.TestCase):
             self.assertIn("declare it there", str(refused.exception))
             self.assertFalse(get_strategy.return_value.predict.called)  # refused before the run, not after it
 
-    def test_the_step2_strategies_pass_no_routing_option_and_do_not_speak_of_tiers(self):
+    def test_the_chemical_structure_strategies_pass_no_routing_option_and_do_not_speak_of_tiers(self):
         """T235 (answer 8): the routing's two constants have no option, so the strategies forward nothing for them; the
         docstrings say the route, not the Tier A of the retired gate."""
         source = (REPO_ROOT / "workflow" / "scripts" / "strategies" / "structure_strategies.py").read_text(encoding="utf-8")
@@ -802,8 +801,8 @@ class TestSnakemakeRuleWiring(unittest.TestCase):
         for name in (
             "mibig_blast",
             "bgc_consolidation",
-            "step2_structure_prediction",
-            "step4_bioactivity_and_properties",
+            "chemical_structure",
+            "bioactivity_properties",
         ):
             self.assertIn(name, self.rules)
 
@@ -817,7 +816,7 @@ class TestSnakemakeRuleWiring(unittest.TestCase):
             for tool in GET_ADAPTER_RE.findall(script_text):
                 self.assertIn(tool, registered, f"rule {name}: adapter '{tool}' not registered")
 
-    def test_step1_annotation_rules_do_not_depend_on_themselves(self):
+    def test_bgc_mining_annotation_rules_do_not_depend_on_themselves(self):
         for name in ("corefinder_annotation", "mibig_blast", "bigscape_clustering"):
             _smk, block = self.rules[name]
             self.assertIn("get_primary_mining_dirs", block, name)
@@ -827,8 +826,8 @@ class TestSnakemakeRuleWiring(unittest.TestCase):
 
     def test_consolidation_inputs_include_annotation_and_clustering_outputs(self):
         wc = types.SimpleNamespace(sample="s1")
-        ns = _load_step1_input_functions(
-            {"tools": {"step1": ["antismash", "starfish", "corefinder", "mibig_blast", "bigscape", "consolidate"]}}
+        ns = _load_bgc_mining_input_functions(
+            {"tools": {"bgc_mining": ["antismash", "starfish", "corefinder", "mibig_blast", "bigscape", "consolidate"]}}
         )
         self.assertEqual(ns["get_primary_mining_dirs"](wc), ["results/s1/antismash", "results/s1/starfish"])
         self.assertEqual(
@@ -841,7 +840,7 @@ class TestSnakemakeRuleWiring(unittest.TestCase):
                 "results/s1/bigscape",
             ],
         )
-        ns = _load_step1_input_functions({"tools": {"step1": ["consolidate"]}})
+        ns = _load_bgc_mining_input_functions({"tools": {"bgc_mining": ["consolidate"]}})
         self.assertEqual(ns["get_primary_mining_dirs"](wc), ["results/s1/antismash"])
         self.assertEqual(ns["get_sample_mining_dirs"](wc), ["results/s1/antismash"])
 
@@ -859,27 +858,30 @@ class TestBigscapeRuleInputScope(unittest.TestCase):
         from funsuite_bgc_np.base import NON_MINING_RESULT_DIRS
 
         self.non_mining = NON_MINING_RESULT_DIRS
-        self.ns = _load_step1_input_functions({"tools": {"step1": []}})
-        self.rules_text = (RULES_DIR / "step_01_bgc_mining.smk").read_text(encoding="utf-8")
+        self.ns = _load_bgc_mining_input_functions({"tools": {"bgc_mining": []}})
+        self.rules_text = (RULES_DIR / "bgc_mining.smk").read_text(encoding="utf-8")
 
-    def test_every_step1_output_that_is_not_a_mining_tool_is_outside_the_scope(self):
+    def test_every_bgc_mining_output_that_is_not_a_mining_tool_is_outside_the_scope(self):
         """The directories the annotation and consolidation rules write are the ones BiG-SCAPE skips."""
         outputs = set(re.findall(r'"results/\{sample\}/([^"/]+)(?:/[^"]*)?"', self.rules_text))
-        mining = set(self.ns["STEP1_MINING_TOOLS"])
+        mining = set(self.ns["BGC_MINING_MINING_TOOLS"])
         self.assertLessEqual(mining, outputs)
+        # no BGC Mining rule writes InterProScan's or SMIPS's run since decision 41 (T316): BGC Annotate does, under
+        # bgc_annotate/, which is outside the scope (as the standalone commands' interproscan/ and smips/ are)
         self.assertEqual(outputs - mining, {"corefinder", "mibig_blast", "bigscape", "consolidated"})
+        self.assertLessEqual({"interproscan", "smips", "bgc_annotate"}, self.non_mining)
         self.assertLessEqual(outputs - mining, self.non_mining)
         self.assertFalse(mining & self.non_mining)
 
     def test_the_rule_declares_only_mining_outputs_whatever_else_is_active(self):
         wc = types.SimpleNamespace(sample="s1")
-        block = _parse_rule_blocks(RULES_DIR / "step_01_bgc_mining.smk")["bigscape_clustering"]
+        block = _parse_rule_blocks(RULES_DIR / "bgc_mining.smk")["bigscape_clustering"]
         self.assertIn("get_primary_mining_dirs", block)
         self.assertNotIn("get_sample_mining_dirs", block)
-        everything = ["antismash", "fbgm", "funbgcex", "icsbgc", "cassis", "smips", "starfish"]
-        ns = _load_step1_input_functions(
+        everything = ["antismash", "fbgm", "funbgcex", "icsbgc", "cassis", "starfish"]
+        ns = _load_bgc_mining_input_functions(
             {
-                "tools": {"step1": [*everything, "corefinder", "mibig_blast", "bigscape", "consolidate"]},
+                "tools": {"bgc_mining": [*everything, "corefinder", "mibig_blast", "bigscape", "consolidate"]},
                 "cassis": {"anchors": ["AFUA_6G09610"]},
             }
         )
@@ -928,11 +930,11 @@ class TestBigscapeRuleInputScope(unittest.TestCase):
 
     def test_the_rule_reads_the_directories_it_declares_and_not_the_whole_sample(self):
         """T133: `funsuite bigscape results/<sample> --only <declared directories>`; a mining tool
-        that is not in `tools.step1` (its directory left by an earlier run) is not named."""
+        that is not in `tools.bgc_mining` (its directory left by an earlier run) is not named."""
         from funsuite_bgc_np.cli import build_parser
 
-        # the declared inputs of a sample whose tools.step1 lists antismash and funbgcex only
-        ns = _load_step1_input_functions({"tools": {"step1": ["antismash", "funbgcex", "bigscape", "consolidate"]}})
+        # the declared inputs of a sample whose tools.bgc_mining lists antismash and funbgcex only
+        ns = _load_bgc_mining_input_functions({"tools": {"bgc_mining": ["antismash", "funbgcex", "bigscape", "consolidate"]}})
         inputs = ns["get_primary_mining_dirs"](types.SimpleNamespace(sample="s1"))
         self.assertEqual(inputs, ["results/s1/antismash", "results/s1/funbgcex"])
 
@@ -1032,7 +1034,7 @@ class TestConsolidationStrategyWiring(unittest.TestCase):
     which shells out to `funsuite consolidate`. Every flag it emits must be one that command's real
     parser accepts (the check that pinned `consolidate_sample`'s keyword names, T03, now that the
     workflow reaches the package only through the command), and the package's own paths (`funsuite
-    consolidate`, `funsuite mine`, the web runner) never import the strategy."""
+    consolidate`, `funsuite bgc-mining`, the web runner) never import the strategy."""
 
     #: One value per option the rule forwards, each unlike its default (checked below).
     FULL_CONFIG = {
@@ -1227,7 +1229,7 @@ class TestConsolidationStrategyWiring(unittest.TestCase):
         self.assertIn("habitat", str(ctx.exception))
 
     def test_package_paths_never_import_the_strategy(self):
-        """`funsuite consolidate`, `funsuite mine` and the web runner keep calling
+        """`funsuite consolidate`, `funsuite bgc-mining` and the web runner keep calling
         `consolidate_sample` in-process (T96); only the workflow reaches them through a strategy."""
         for path in sorted((REPO_ROOT / "src").rglob("*.py")):
             text = path.read_text(encoding="utf-8")
@@ -1408,12 +1410,12 @@ class TestConsolidationRuleScript(unittest.TestCase):
 
     def test_the_rule_reads_the_directories_it_declares_and_not_the_whole_sample(self):
         """T146: `funsuite consolidate results/<sample> --only <declared directories>`. A mining tool that
-        is not in `tools.step1` (its directory left by an earlier run, e.g. `icsbgc/`) is not named; the
+        is not in `tools.bgc_mining` (its directory left by an earlier run, e.g. `icsbgc/`) is not named; the
         annotation tools' directories are (they are skipped by the command, T108)."""
         from funsuite_bgc_np.base import NON_MINING_RESULT_DIRS
 
-        step1 = ["antismash", "funbgcex", "corefinder", "mibig_blast", "bigscape", "consolidate"]
-        ns = _load_step1_input_functions({"tools": {"step1": step1}})
+        bgc_mining = ["antismash", "funbgcex", "corefinder", "mibig_blast", "bigscape", "consolidate"]
+        ns = _load_bgc_mining_input_functions({"tools": {"bgc_mining": bgc_mining}})
         wc = types.SimpleNamespace(sample="s1")
         declared = ns["get_sample_mining_dirs"](wc)
         self.assertEqual(
@@ -1424,7 +1426,7 @@ class TestConsolidationRuleScript(unittest.TestCase):
         beyond = {Path(d).name for d in declared} - {Path(d).name for d in ns["get_primary_mining_dirs"](wc)}
         self.assertEqual(beyond, {"corefinder", "mibig_blast", "bigscape"})
         self.assertLessEqual(beyond, NON_MINING_RESULT_DIRS)
-        block = _parse_rule_blocks(RULES_DIR / "step_01_bgc_mining.smk")["bgc_consolidation"]
+        block = _parse_rule_blocks(RULES_DIR / "bgc_mining.smk")["bgc_consolidation"]
         self.assertIn("get_sample_mining_dirs", block)
 
         smk = self._smk({**self.UNSET})
@@ -1520,7 +1522,7 @@ class TestConsolidationRuleScript(unittest.TestCase):
                 self.assertEqual(run_consolidation.main_cli(), 1)
 
     def test_the_rule_declares_the_strategy_param(self):
-        block = _parse_rule_blocks(RULES_DIR / "step_01_bgc_mining.smk")["bgc_consolidation"]
+        block = _parse_rule_blocks(RULES_DIR / "bgc_mining.smk")["bgc_consolidation"]
         self.assertIn('strategy=config.get("consolidation", {}).get("strategy", "consensus"),', block)
         self.assertIn("run_consolidation.py", block)
 
@@ -1532,10 +1534,10 @@ class TestConsolidationConfigKeys(unittest.TestCase):
 
     def _check(self, config: dict):
         """Run the parse-time checks of common.smk (the key check among them) on a config."""
-        return _load_step1_input_functions(config)
+        return _load_bgc_mining_input_functions(config)
 
     def test_known_keys_are_exactly_what_the_rule_reads(self):
-        block = _parse_rule_blocks(RULES_DIR / "step_01_bgc_mining.smk")["bgc_consolidation"]
+        block = _parse_rule_blocks(RULES_DIR / "bgc_mining.smk")["bgc_consolidation"]
         read = set(self.RULE_KEY_RE.findall(block))
         self.assertIn("min_overlap_fraction", read)  # the regex also reads a call snakefmt splits
         # `threads` is read through rule_cpus("consolidation") (T100): the optional override
@@ -1584,7 +1586,7 @@ class TestConsolidationStrategyConfig(unittest.TestCase):
     when it is parsed, naming the key (T96)."""
 
     def _check(self, config: dict):
-        return _load_step1_input_functions(config)
+        return _load_bgc_mining_input_functions(config)
 
     def test_common_smk_lists_exactly_the_registered_strategies(self):
         self.assertEqual(
@@ -1669,20 +1671,20 @@ class TestContainerSupport(unittest.TestCase):
 
     def test_empty_entry_keeps_the_rule_out_of_a_container(self):
         namespace = self._container_namespace(
-            {"use_container": True, "containers": {"starfish": ""}, "tools": {"step1": ["starfish"]}}
+            {"use_container": True, "containers": {"starfish": ""}, "tools": {"bgc_mining": ["starfish"]}}
         )
         self.assertIsNone(namespace["get_container"]("starfish"))
 
     def test_missing_entry_for_an_active_tool_aborts(self):
         namespace = self._container_namespace(
-            {"use_container": True, "containers": {}, "tools": {"step1": ["starfish"]}}
+            {"use_container": True, "containers": {}, "tools": {"bgc_mining": ["starfish"]}}
         )
         with self.assertRaises(_FakeWorkflowError):
             namespace["get_container"]("starfish")
 
     def test_missing_entry_for_an_inactive_tool_is_ignored(self):
         namespace = self._container_namespace(
-            {"use_container": True, "containers": {}, "tools": {"step1": ["antismash"]}}
+            {"use_container": True, "containers": {}, "tools": {"bgc_mining": ["antismash"]}}
         )
         self.assertIsNone(namespace["get_container"]("starfish"))
 
@@ -1695,7 +1697,7 @@ class TestContainerSupport(unittest.TestCase):
             ("containers/absent.sif", "does not exist"),
         ):
             namespace = self._container_namespace(
-                {"use_container": True, "containers": {"starfish": entry}, "tools": {"step1": ["starfish"]}}
+                {"use_container": True, "containers": {"starfish": entry}, "tools": {"bgc_mining": ["starfish"]}}
             )
             with self.subTest(entry=entry), self.assertRaises(_FakeWorkflowError) as ctx:
                 namespace["get_container"]("starfish")
@@ -1706,9 +1708,9 @@ class TestContainerSupport(unittest.TestCase):
 
     def test_images_are_not_checked_when_off_or_inactive(self):
         # The shipped configs name .sif files that are not built: harmless while containers are
-        # off or the tool is not in tools.step1.
+        # off or the tool is not in tools.bgc_mining.
         namespace = self._container_namespace(
-            {"containers": {"starfish": "docker://x/y"}, "tools": {"step1": ["starfish"]}}
+            {"containers": {"starfish": "docker://x/y"}, "tools": {"bgc_mining": ["starfish"]}}
         )
         self.assertIsNone(namespace["get_container"]("starfish"))
         namespace = self._container_namespace(
@@ -1724,7 +1726,7 @@ class TestContainerSupport(unittest.TestCase):
             config = {
                 "use_container": True,
                 "containers": {"starfish": image},
-                "tools": {"step1": ["antismash", "starfish", "icsbgc", "cassis"]},
+                "tools": {"bgc_mining": ["antismash", "starfish", "icsbgc", "cassis"]},
                 "cassis": {"anchors": ["AN0001"]},
             }
             namespace = self._container_namespace(config)
@@ -2091,11 +2093,24 @@ class TestSampleSheetDryRun(unittest.TestCase):
             self.assertIn(f"Samples (1): gen_a (from {good})", output)
 
 
+def _bgc_annotate_annotators_of(config: dict) -> list[str]:
+    """common.smk's `_bgc_annotate_annotators` for ``config``: `tools.bgc_annotate`, else the default annotators whose
+    BGC Mining input the config's tools.bgc_mining makes."""
+    from funsuite_bgc_np.bgc_annotate import annotators_for_bgc_mining
+
+    tools = config.get("tools") or {}
+    if "bgc_annotate" in tools:
+        return tools["bgc_annotate"]
+    return annotators_for_bgc_mining(tools.get("bgc_mining", ["antismash", "consolidate"]))
+
+
 def _run_onstart(config: dict) -> None:
     """Execute the real `onstart:` body of workflow/Snakefile against ``config``.
 
     The per-step tool lists come from the Snakefile's own lines; Snakemake's `shell`, `workflow`
-    and `logger` and common.smk's `gate_container_images` are stand-ins (no image, no apptainer).
+    and `logger` and common.smk's `gate_container_images` and `_bgc_annotate_annotators` are stand-ins
+    (no image, no apptainer; the annotators as the package chooses them, which
+    test_annotation_antismash_harvest.py keeps equal to common.smk's).
     """
     text = (REPO_ROOT / "workflow" / "Snakefile").read_text(encoding="utf-8")
     steps = text[text.index("ENABLED_TOOLS = ") : text.index("# Build pipeline target list")]
@@ -2107,6 +2122,7 @@ def _run_onstart(config: dict) -> None:
         "shell": lambda command: None,
         "logger": mock.Mock(),
         "gate_container_images": lambda use_apptainer: {},
+        "_bgc_annotate_annotators": lambda: _bgc_annotate_annotators_of(config),
         "workflow": types.SimpleNamespace(
             deployment_settings=types.SimpleNamespace(deployment_method=set(), apptainer_args="")
         ),
@@ -2115,24 +2131,24 @@ def _run_onstart(config: dict) -> None:
     exec(compile(onstart, "workflow/Snakefile (onstart)", "exec"), namespace)
 
 
-class TestOnstartStep2Gate(unittest.TestCase):
+class TestOnstartChemicalStructureGate(unittest.TestCase):
     """T93: the Snakemake `onstart` gate checks the Step 2 tools with the interpreter Step 2 runs
-    in (`step2_python()`, FUNSUITE_RAICHU_ENV), as the web runner does (T87); the other steps
+    in (`chemical_structure_python()`, FUNSUITE_RAICHU_ENV), as the web runner does (T87); the other steps
     and the container gate (T81) stay with `preflight_check_tools` in Snakemake's environment."""
 
-    NO_STEP4 = {"step1": [], "step3": ["classify"], "step4": []}
+    NO_BIOACTIVITY_PROPERTIES = {"bgc_mining": [], "chemical_classification": ["chemical_classification"], "bioactivity_properties": []}
 
     def _gate(self, config: dict):
         with mock.patch("funsuite_bgc_np.setup_tools.preflight_check_tools") as preflight, mock.patch(
             "funsuite_bgc_np.setup_tools.ensure_tools_ready_with"
         ) as with_python, mock.patch(
-            "funsuite_bgc_np.setup_tools.step2_python", return_value=Path("/envs/funsuite-raichu/bin/python")
+            "funsuite_bgc_np.setup_tools.chemical_structure_python", return_value=Path("/envs/funsuite-raichu/bin/python")
         ), mock.patch("funsuite_bgc_np.setup_tools.raichu_env_hint", return_value="RAICHU HINT"):
             _run_onstart(config)
         return preflight, with_python
 
-    def test_ensemble_tools_are_checked_with_the_step2_interpreter_only(self):
-        preflight, with_python = self._gate({"tools": {**self.NO_STEP4, "step2": ["structure"]}})
+    def test_ensemble_tools_are_checked_with_the_chemical_structure_interpreter_only(self):
+        preflight, with_python = self._gate({"tools": {**self.NO_BIOACTIVITY_PROPERTIES, "chemical_structure": ["chemical_structure"]}})
         with_python.assert_called_once_with(
             Path("/envs/funsuite-raichu/bin/python"),
             ["stachelhaus_nn", "raichu", "bgc_mac_map"],
@@ -2141,20 +2157,21 @@ class TestOnstartStep2Gate(unittest.TestCase):
         preflight.assert_called_once()
         gated = preflight.call_args.kwargs["tools"]
         self.assertNotIn("step2", gated)
-        self.assertEqual(gated["step3"], ["bgc_mac_map", "npclassifier", "classyfire"])  # T118: expanded, not "classify"
+        self.assertEqual(gated["chemical_classification"], ["bgc_mac_map", "npclassifier", "classyfire"])  # T118: expanded, not "chemical_classification"
         self.assertEqual(preflight.call_args.kwargs["container_images"], {})
         self.assertIs(preflight.call_args.kwargs["auto_download"], False)
 
     def test_maspr_engine_gates_maspr_alone_with_the_same_interpreter(self):
-        for entry in ("structure", "maspr"):
-            with self.subTest(entry=entry):
-                _, with_python = self._gate(
-                    {"tools": {**self.NO_STEP4, "step2": [entry]}, "step2": {"engine": "maspr"}}
-                )
-                self.assertEqual(with_python.call_args.args[1], ["maspr"])
+        _, with_python = self._gate(
+            {
+                "tools": {**self.NO_BIOACTIVITY_PROPERTIES, "chemical_structure": ["chemical_structure"]},
+                "chemical_structure": {"engine": "maspr"},
+            }
+        )
+        self.assertEqual(with_python.call_args.args[1], ["maspr"])
 
-    def test_no_step2_target_runs_no_step2_probe(self):
-        preflight, with_python = self._gate({"tools": {**self.NO_STEP4, "step2": []}})
+    def test_no_chemical_structure_target_runs_no_chemical_structure_probe(self):
+        preflight, with_python = self._gate({"tools": {**self.NO_BIOACTIVITY_PROPERTIES, "chemical_structure": []}})
         with_python.assert_not_called()
         preflight.assert_called_once()
 
@@ -2166,7 +2183,7 @@ class TestOnstartStep2Gate(unittest.TestCase):
                 "funsuite_bgc_np.setup_tools.preflight_check_tools"
             ) as preflight:
                 with self.assertRaises(RuntimeError) as ctx:
-                    _run_onstart({"tools": {**self.NO_STEP4, "step2": ["structure"]}})
+                    _run_onstart({"tools": {**self.NO_BIOACTIVITY_PROPERTIES, "chemical_structure": ["chemical_structure"]}})
             preflight.assert_called_once()
         message = str(ctx.exception)
         for expected in (
@@ -2182,15 +2199,20 @@ class TestDeepPKOptIn(unittest.TestCase):
     """T95 (decision 15): Deep-PK sends the predicted SMILES to an external server, so Snakemake
     runs it only with `deeppk.enabled: true`, and the `onstart` gate verifies it only then."""
 
-    NO_STEP2 = {"step1": [], "step2": [], "step3": [], "step4": ["bioactivity"]}
+    NO_CHEMICAL_STRUCTURE = {
+        "bgc_mining": [],
+        "chemical_structure": [],
+        "chemical_classification": [],
+        "bioactivity_properties": ["bioactivity_properties"],
+    }
 
     @staticmethod
-    def _step4_gate(config: dict) -> list[str]:
+    def _bioactivity_properties_gate(config: dict) -> list[str]:
         with mock.patch("funsuite_bgc_np.setup_tools.preflight_check_tools") as preflight, mock.patch(
             "funsuite_bgc_np.setup_tools.ensure_tools_ready_with"
-        ), mock.patch("funsuite_bgc_np.setup_tools.step2_python", return_value=Path("/envs/py")):
+        ), mock.patch("funsuite_bgc_np.setup_tools.chemical_structure_python", return_value=Path("/envs/py")):
             _run_onstart(config)
-        return preflight.call_args.kwargs["tools"]["step4"]
+        return preflight.call_args.kwargs["tools"]["bioactivity_properties"]
 
     def test_both_shipped_configs_leave_deeppk_off(self):
         self.assertIsNotNone(yaml, "PyYAML is needed to read the config files")
@@ -2206,24 +2228,24 @@ class TestDeepPKOptIn(unittest.TestCase):
 
     def test_the_gate_leaves_deeppk_out_unless_it_is_enabled(self):
         for config in (
-            {"tools": self.NO_STEP2},
-            {"tools": self.NO_STEP2, "deeppk": {}},
-            {"tools": self.NO_STEP2, "deeppk": {"enabled": False}},
-            {"tools": self.NO_STEP2, "deeppk": {"enabled": None}},
+            {"tools": self.NO_CHEMICAL_STRUCTURE},
+            {"tools": self.NO_CHEMICAL_STRUCTURE, "deeppk": {}},
+            {"tools": self.NO_CHEMICAL_STRUCTURE, "deeppk": {"enabled": False}},
+            {"tools": self.NO_CHEMICAL_STRUCTURE, "deeppk": {"enabled": None}},
         ):
             with self.subTest(config=config):
-                gated = self._step4_gate(config)
+                gated = self._bioactivity_properties_gate(config)
                 self.assertNotIn("deeppk", gated)
-                self.assertEqual(gated, ["bioactivity", "admet_ai"])
+                self.assertEqual(gated, ["bioactivity_properties", "admet_ai"])
 
     def test_the_gate_adds_deeppk_when_it_is_enabled(self):
-        gated = self._step4_gate({"tools": self.NO_STEP2, "deeppk": {"enabled": True}})
-        self.assertEqual(gated, ["bioactivity", "admet_ai", "deeppk"])
+        gated = self._bioactivity_properties_gate({"tools": self.NO_CHEMICAL_STRUCTURE, "deeppk": {"enabled": True}})
+        self.assertEqual(gated, ["bioactivity_properties", "admet_ai", "deeppk"])
 
     def test_the_production_config_gates_no_deeppk(self):
         self.assertIsNotNone(yaml)
         config = yaml.safe_load((REPO_ROOT / "config" / "config.yaml").read_text(encoding="utf-8"))
-        self.assertNotIn("deeppk", self._step4_gate({**config, "tools": {**config["tools"], "step1": [], "step2": []}}))
+        self.assertNotIn("deeppk", self._bioactivity_properties_gate({**config, "tools": {**config["tools"], "bgc_mining": [], "chemical_structure": []}}))
 
     def test_the_gate_adds_deeppk_for_every_spelling_the_rule_enables(self):
         """`snakemake --config 'deeppk={enabled: true}'` hands the rule the string "true", which the
@@ -2231,31 +2253,31 @@ class TestDeepPKOptIn(unittest.TestCase):
         for value in ("true", "True", " TRUE ", "yes", "on", "1"):
             with self.subTest(enabled=value):
                 self.assertEqual(
-                    self._step4_gate({"tools": self.NO_STEP2, "deeppk": {"enabled": value}}),
-                    ["bioactivity", "admet_ai", "deeppk"],
+                    self._bioactivity_properties_gate({"tools": self.NO_CHEMICAL_STRUCTURE, "deeppk": {"enabled": value}}),
+                    ["bioactivity_properties", "admet_ai", "deeppk"],
                 )
 
     def test_the_gate_leaves_deeppk_out_for_every_spelling_the_rule_leaves_off(self):
         for value in ("false", "no", "off", "0", "", "enabled", 1, 0, [], {}):
             with self.subTest(enabled=value):
                 self.assertEqual(
-                    self._step4_gate({"tools": self.NO_STEP2, "deeppk": {"enabled": value}}),
-                    ["bioactivity", "admet_ai"],
+                    self._bioactivity_properties_gate({"tools": self.NO_CHEMICAL_STRUCTURE, "deeppk": {"enabled": value}}),
+                    ["bioactivity_properties", "admet_ai"],
                 )
 
     def test_the_rule_and_snakefile_describe_the_opt_in(self):
         snakefile = (REPO_ROOT / "workflow" / "Snakefile").read_text(encoding="utf-8")
-        rule = (REPO_ROOT / "workflow" / "rules" / "step_04_bioactivity_and_properties.smk").read_text(encoding="utf-8")
+        rule = (REPO_ROOT / "workflow" / "rules" / "bioactivity_properties.smk").read_text(encoding="utf-8")
         for text in (snakefile, rule):
             self.assertNotIn("skip-deeppk", text)
         # One function reads the switch, with the adapter's spellings (T152); the literal-true test is gone.
-        self.assertIn("step4_options_from_config(config)", snakefile)
+        self.assertIn("bioactivity_properties_options_from_config(config)", snakefile)
         self.assertNotIn('.get("enabled", False) is True', snakefile)
-        self.assertNotIn('"deeppk" not in STEP4_TOOLS', snakefile)
+        self.assertNotIn('"deeppk" not in BIOACTIVITY_PROPERTIES_TOOLS', snakefile)
 
 
-class TestOnstartStep4Flags(unittest.TestCase):
-    """T152: the Step 4 gate verifies the tools the rule will use, reading `step4.admet_ai.enabled`
+class TestOnstartBioactivityPropertiesFlags(unittest.TestCase):
+    """T152: the Step 4 gate verifies the tools the rule will use, reading `bioactivity_properties.admet_ai.enabled`
     and `deeppk.enabled` with the spellings the rule's adapters read them with (`_is_false`,
     `deeppk_enabled`), by one function that a test keeps equal to them. Snakemake's
     `--config 'deeppk={enabled: true}'` gives the string "true": the adapter enables Deep-PK (the
@@ -2277,21 +2299,21 @@ class TestOnstartStep4Flags(unittest.TestCase):
         {"deeppk": {"enabled": "false"}},
         {"deeppk": {"enabled": 1}},
         {"deeppk": None},
-        {"step4": {"admet_ai": {"enabled": False}}},
-        {"step4": {"admet_ai": {"enabled": "false"}}},
-        {"step4": {"admet_ai": {"enabled": "off"}}},
-        {"step4": {"admet_ai": {"enabled": "0"}}},
-        {"step4": {"admet_ai": {"enabled": True}}},
-        {"step4": {"admet_ai": {"enabled": "true"}}},
-        {"step4": {"admet_ai": {"enabled": 0}}},  # not a false spelling: ADMET-AI stays on
-        {"step4": {"admet_ai": None}},
-        {"step4": None},
-        {"step4": {"admet_ai": {"enabled": "false"}}, "deeppk": {"enabled": "true"}},
+        {"bioactivity_properties": {"admet_ai": {"enabled": False}}},
+        {"bioactivity_properties": {"admet_ai": {"enabled": "false"}}},
+        {"bioactivity_properties": {"admet_ai": {"enabled": "off"}}},
+        {"bioactivity_properties": {"admet_ai": {"enabled": "0"}}},
+        {"bioactivity_properties": {"admet_ai": {"enabled": True}}},
+        {"bioactivity_properties": {"admet_ai": {"enabled": "true"}}},
+        {"bioactivity_properties": {"admet_ai": {"enabled": 0}}},  # not a false spelling: ADMET-AI stays on
+        {"bioactivity_properties": {"admet_ai": None}},
+        {"bioactivity_properties": None},
+        {"bioactivity_properties": {"admet_ai": {"enabled": "false"}}, "deeppk": {"enabled": "true"}},
     ]
 
     @staticmethod
     def _flags_the_strategy_passes(settings: dict) -> dict:
-        """What `funsuite bioactivity` is given for ``settings``: the strategy run with the params the rule builds."""
+        """What `funsuite bioactivity-properties` is given for ``settings``: the strategy run with the params the rule builds."""
         strat = StrategyFactory.get_bioactivity_strategy("ensemble")
         calls: list[list[str]] = []
         with tempfile.TemporaryDirectory() as tmp, mock.patch(
@@ -2302,8 +2324,8 @@ class TestOnstartStep4Flags(unittest.TestCase):
                 Path("c.json"),
                 Path(tmp) / "b.json",
                 Path(tmp) / "b.tsv",
-                config={  # the rule's params (step_04_bioactivity_and_properties.smk) and run_bioactivity_prediction.py
-                    "admet_ai": dict(((settings.get("step4") or {}).get("admet_ai")) or {}),
+                config={  # the rule's params (bioactivity_properties.smk) and run_bioactivity_prediction.py
+                    "admet_ai": dict(((settings.get("bioactivity_properties") or {}).get("admet_ai")) or {}),
                     "deeppk": dict(settings.get("deeppk") or {}),
                 },
             )
@@ -2311,37 +2333,37 @@ class TestOnstartStep4Flags(unittest.TestCase):
         return {"skip_admet_ai": "--skip-admet-ai" in command, "deeppk": "--deeppk" in command}
 
     @staticmethod
-    def _gate_step4(settings: dict, step4=("bioactivity",)) -> list[str]:
-        return _gate({"tools": _no_step1(step4=list(step4)), **settings})["tools"]["step4"]
+    def _gate_bioactivity_properties(settings: dict, bioactivity_properties=("bioactivity_properties",)) -> list[str]:
+        return _gate({"tools": _no_bgc_mining(bioactivity_properties=list(bioactivity_properties)), **settings})["tools"]["bioactivity_properties"]
 
     def test_the_gate_reads_the_flags_the_strategy_passes(self):
-        from funsuite_bgc_np.setup_tools import required_tools_for_step, step4_options_from_config
+        from funsuite_bgc_np.setup_tools import required_tools_for_step, bioactivity_properties_options_from_config
 
         for settings in self.SETTINGS:
             with self.subTest(settings=settings):
                 flags = self._flags_the_strategy_passes(settings)
-                self.assertEqual(step4_options_from_config(settings), flags)
-                self.assertEqual(self._gate_step4(settings), required_tools_for_step(4, **flags))
+                self.assertEqual(bioactivity_properties_options_from_config(settings), flags)
+                self.assertEqual(self._gate_bioactivity_properties(settings), required_tools_for_step("bioactivity_properties", **flags))
 
     def test_the_deeppk_spelling_is_the_adapters(self):
         from adapters.deeppk import deeppk_bioactivity_options, deeppk_enabled
-        from funsuite_bgc_np.setup_tools import step4_options_from_config
+        from funsuite_bgc_np.setup_tools import bioactivity_properties_options_from_config
 
         for value in self.VALUES:
             with self.subTest(value=value):
                 expected = deeppk_enabled({"enabled": value})
-                self.assertEqual(step4_options_from_config({"deeppk": {"enabled": value}})["deeppk"], expected)
+                self.assertEqual(bioactivity_properties_options_from_config({"deeppk": {"enabled": value}})["deeppk"], expected)
                 self.assertEqual(bool(deeppk_bioactivity_options({"enabled": value})), expected)
 
     def test_the_admet_ai_spelling_is_the_adapters(self):
         from adapters.admet_ai import _is_false, admet_ai_cli_options
-        from funsuite_bgc_np.setup_tools import step4_options_from_config
+        from funsuite_bgc_np.setup_tools import bioactivity_properties_options_from_config
 
         for value in self.VALUES:
             with self.subTest(value=value):
                 expected = _is_false(value)
                 self.assertEqual(
-                    step4_options_from_config({"step4": {"admet_ai": {"enabled": value}}})["skip_admet_ai"], expected
+                    bioactivity_properties_options_from_config({"bioactivity_properties": {"admet_ai": {"enabled": value}}})["skip_admet_ai"], expected
                 )
                 self.assertEqual(bool(admet_ai_cli_options({"enabled": value})), expected)
 
@@ -2350,72 +2372,80 @@ class TestOnstartStep4Flags(unittest.TestCase):
         checking a tool the run does not use (or skipping one it does)."""
         from adapters.admet_ai import ADMET_AI_SKIP_FLAG
         from adapters.deeppk import DEEPPK_ENABLE_FLAG
-        from funsuite_bgc_np.setup_tools import step4_options_from_config
+        from funsuite_bgc_np.setup_tools import bioactivity_properties_options_from_config
 
         self.assertEqual((ADMET_AI_SKIP_FLAG, DEEPPK_ENABLE_FLAG), ("--skip-admet-ai", "--deeppk"))
-        self.assertEqual(set(step4_options_from_config({})), {"skip_admet_ai", "deeppk"})
+        self.assertEqual(set(bioactivity_properties_options_from_config({})), {"skip_admet_ai", "deeppk"})
         source = (SCRIPTS_DIR / "strategies" / "bioactivity_strategies.py").read_text(encoding="utf-8")
         self.assertEqual(set(re.findall(r'"--skip-([a-z-]+)"', source)), set())  # the flags come from the two adapters
 
     def test_the_rule_hands_the_strategy_the_sections_the_gate_reads(self):
-        rule = (RULES_DIR / "step_04_bioactivity_and_properties.smk").read_text(encoding="utf-8")
-        for expected in ('config.get("step4", {}).get("admet_ai", {})', 'config.get("deeppk", {})'):
+        rule = (RULES_DIR / "bioactivity_properties.smk").read_text(encoding="utf-8")
+        rule = re.sub(r"\s+", "", rule)  # snakefmt may wrap a call over several lines
+        for expected in ('config.get("bioactivity_properties",{}).get("admet_ai",{})', 'config.get("deeppk",{})'):
             self.assertIn(expected, rule)
 
     def test_a_string_true_gates_deeppk_and_a_string_false_does_not_gate_admet_ai(self):
-        # the two values `snakemake --config 'deeppk={enabled: true}' 'step4={admet_ai: {enabled: false}}'` produces
-        self.assertEqual(self._gate_step4({"deeppk": {"enabled": "true"}}), ["bioactivity", "admet_ai", "deeppk"])
-        self.assertEqual(self._gate_step4({"step4": {"admet_ai": {"enabled": "false"}}}), ["bioactivity"])
+        # the two values `snakemake --config 'deeppk={enabled: true}' 'bioactivity_properties={admet_ai: {enabled: false}}'` produces
+        self.assertEqual(self._gate_bioactivity_properties({"deeppk": {"enabled": "true"}}), ["bioactivity_properties", "admet_ai", "deeppk"])
+        self.assertEqual(self._gate_bioactivity_properties({"bioactivity_properties": {"admet_ai": {"enabled": "false"}}}), ["bioactivity_properties"])
         self.assertEqual(
-            self._gate_step4({"step4": {"admet_ai": {"enabled": "false"}}, "deeppk": {"enabled": "true"}}),
-            ["bioactivity", "deeppk"],
+            self._gate_bioactivity_properties({"bioactivity_properties": {"admet_ai": {"enabled": "false"}}, "deeppk": {"enabled": "true"}}),
+            ["bioactivity_properties", "deeppk"],
         )
 
     def test_the_booleans_and_the_strings_give_one_gate(self):
         for boolean, string in ((True, "true"), (False, "false")):
             with self.subTest(enabled=boolean):
                 self.assertEqual(
-                    self._gate_step4({"deeppk": {"enabled": boolean}, "step4": {"admet_ai": {"enabled": boolean}}}),
-                    self._gate_step4({"deeppk": {"enabled": string}, "step4": {"admet_ai": {"enabled": string}}}),
+                    self._gate_bioactivity_properties({"deeppk": {"enabled": boolean}, "bioactivity_properties": {"admet_ai": {"enabled": boolean}}}),
+                    self._gate_bioactivity_properties({"deeppk": {"enabled": string}, "bioactivity_properties": {"admet_ai": {"enabled": string}}}),
                 )
 
     def test_the_default_gate_is_what_it_was(self):
-        for settings in ({}, {"deeppk": {}}, {"deeppk": {"enabled": False}}, {"step4": {"admet_ai": {"enabled": True}}}):
+        for settings in ({}, {"deeppk": {}}, {"deeppk": {"enabled": False}}, {"bioactivity_properties": {"admet_ai": {"enabled": True}}}):
             with self.subTest(settings=settings):
-                self.assertEqual(self._gate_step4(settings), ["bioactivity", "admet_ai"])
+                self.assertEqual(self._gate_bioactivity_properties(settings), ["bioactivity_properties", "admet_ai"])
 
-    def test_listed_names_are_kept_and_the_predict_alias_is_one_tool_with_bioactivity(self):
-        # An explicitly listed tool stays gated whatever the switches say (STEP4_TOOLS means the listed names).
+    def test_listed_names_are_kept_and_only_the_step_name_expands(self):
+        # An explicitly listed tool stays gated whatever the switches say (BIOACTIVITY_PROPERTIES_TOOLS means the listed names); the
+        # step's own name is replaced, where it stands, by the tools it needs (T250).
         self.assertEqual(
-            self._gate_step4({"step4": {"admet_ai": {"enabled": "false"}}}, step4=("bioactivity", "admet_ai")),
-            ["bioactivity", "admet_ai"],
+            self._gate_bioactivity_properties(
+                {"bioactivity_properties": {"admet_ai": {"enabled": "false"}}},
+                bioactivity_properties=("bioactivity_properties", "admet_ai"),
+            ),
+            ["bioactivity_properties", "admet_ai"],
         )
-        self.assertEqual(self._gate_step4({}, step4=("deeppk", "bioactivity")), ["deeppk", "bioactivity", "admet_ai"])
-        # `predict` is `bioactivity`'s alias (TARGETS accepts either): checked once, as before.
-        self.assertEqual(self._gate_step4({}, step4=("predict",)), ["predict", "admet_ai"])
-        self.assertEqual(
-            self._gate_step4({"deeppk": {"enabled": "true"}}, step4=("predict",)), ["predict", "admet_ai", "deeppk"]
-        )
+        self.assertEqual(self._gate_bioactivity_properties({}, bioactivity_properties=("deeppk", "bioactivity_properties")), ["deeppk", "bioactivity_properties", "admet_ai"])
+        # Any other name selects no step (T250): it is gated as listed and nothing is added for it.
+        self.assertEqual(self._gate_bioactivity_properties({}, bioactivity_properties=("admet_ai",)), ["admet_ai"])
+        self.assertEqual(self._gate_bioactivity_properties({"deeppk": {"enabled": "true"}}, bioactivity_properties=("admet_ai",)), ["admet_ai"])
 
-    def test_a_config_that_does_not_run_step_4_gates_nothing_of_it(self):
+    def test_a_config_that_does_not_run_bioactivity_properties_gates_nothing_of_it(self):
         for settings in ({}, {"deeppk": {"enabled": "true"}}, {"deeppk": {"enabled": True}}):
             with self.subTest(settings=settings):
-                self.assertEqual(self._gate_step4(settings, step4=()), [])
+                self.assertEqual(self._gate_bioactivity_properties(settings, bioactivity_properties=()), [])
 
 
 class TestChamoisOptIn(unittest.TestCase):
-    """T101 (decision 15): CHAMOIS runs only with `step3.chamois.enabled: true`, and the `onstart`
-    gate verifies it only then (the composite `classify` gate stays as it was when it is off)."""
+    """T101 (decision 15): CHAMOIS runs only with `chemical_classification.chamois.enabled: true`, and the `onstart`
+    gate verifies it only then (the composite `chemical_classification` gate stays as it was when it is off)."""
 
-    NO_OTHER_STEPS = {"step1": [], "step2": [], "step3": ["classify"], "step4": []}
+    NO_OTHER_STEPS = {
+        "bgc_mining": [],
+        "chemical_structure": [],
+        "chemical_classification": ["chemical_classification"],
+        "bioactivity_properties": [],
+    }
 
     @staticmethod
-    def _step3_gate(config: dict) -> list[str]:
+    def _chemical_classification_gate(config: dict) -> list[str]:
         with mock.patch("funsuite_bgc_np.setup_tools.preflight_check_tools") as preflight, mock.patch(
             "funsuite_bgc_np.setup_tools.ensure_tools_ready_with"
-        ), mock.patch("funsuite_bgc_np.setup_tools.step2_python", return_value=Path("/envs/py")):
+        ), mock.patch("funsuite_bgc_np.setup_tools.chemical_structure_python", return_value=Path("/envs/py")):
             _run_onstart(config)
-        return preflight.call_args.kwargs["tools"]["step3"]
+        return preflight.call_args.kwargs["tools"]["chemical_classification"]
 
     def test_both_shipped_configs_leave_chamois_off(self):
         self.assertIsNotNone(yaml, "PyYAML is needed to read the config files")
@@ -2423,47 +2453,47 @@ class TestChamoisOptIn(unittest.TestCase):
             REPO_ROOT / "config" / "config.yaml",
             REPO_ROOT / ".tests" / "integration" / "config" / "config.yaml",
         ):
-            chamois = yaml.safe_load(path.read_text(encoding="utf-8"))["step3"]["chamois"]
+            chamois = yaml.safe_load(path.read_text(encoding="utf-8"))["chemical_classification"]["chamois"]
             self.assertIs(chamois["enabled"], False, path)
         prod = (REPO_ROOT / "config" / "config.yaml").read_text(encoding="utf-8")
         self.assertIn("OPT-IN", prod)
         self.assertNotIn("--skip-chamois", prod)
 
     def test_the_gate_leaves_chamois_out_unless_it_is_enabled(self):
-        for step3 in (None, {}, {"chamois": {}}, {"chamois": {"enabled": False}}, {"chamois": {"enabled": None}},
+        for chemical_classification in (None, {}, {"chamois": {}}, {"chamois": {"enabled": False}}, {"chamois": {"enabled": None}},
                       {"chamois": {"enabled": "no"}}, {"chamois": {"enabled": 1}}):
-            with self.subTest(step3=step3):
-                config = {"tools": self.NO_OTHER_STEPS, **({"step3": step3} if step3 is not None else {})}
-                # Step 3 without CHAMOIS: what the composite `classify` gate covered (T118 lists its tools).
-                self.assertEqual(self._step3_gate(config), ["bgc_mac_map", "npclassifier", "classyfire"])
+            with self.subTest(chemical_classification=chemical_classification):
+                config = {"tools": self.NO_OTHER_STEPS, **({"chemical_classification": chemical_classification} if chemical_classification is not None else {})}
+                # Step 3 without CHAMOIS: what the composite `chemical_classification` gate covered (T118 lists its tools).
+                self.assertEqual(self._chemical_classification_gate(config), ["bgc_mac_map", "npclassifier", "classyfire"])
 
     def test_the_composite_classify_gate_holds_no_chamois(self):
         from funsuite_bgc_np.setup_tools import required_tools_for_step
 
-        self.assertEqual(required_tools_for_step(3), ["bgc_mac_map", "npclassifier", "classyfire"])
+        self.assertEqual(required_tools_for_step("chemical_classification"), ["bgc_mac_map", "npclassifier", "classyfire"])
 
     def test_the_gate_adds_chamois_when_it_is_enabled(self):
         for enabled in (True, "true", "yes"):
             with self.subTest(enabled=enabled):
-                gated = self._step3_gate(
-                    {"tools": self.NO_OTHER_STEPS, "step3": {"chamois": {"enabled": enabled}}}
+                gated = self._chemical_classification_gate(
+                    {"tools": self.NO_OTHER_STEPS, "chemical_classification": {"chamois": {"enabled": enabled}}}
                 )
                 self.assertEqual(gated, ["bgc_mac_map", "npclassifier", "classyfire", "chamois"])
 
     def test_the_production_config_gates_no_chamois(self):
         self.assertIsNotNone(yaml)
         config = yaml.safe_load((REPO_ROOT / "config" / "config.yaml").read_text(encoding="utf-8"))
-        gated = self._step3_gate(
-            {**config, "tools": {**config["tools"], "step1": [], "step2": [], "step4": []}}
+        gated = self._chemical_classification_gate(
+            {**config, "tools": {**config["tools"], "bgc_mining": [], "chemical_structure": [], "bioactivity_properties": []}}
         )
         self.assertNotIn("chamois", gated)
 
     def test_the_rule_and_snakefile_describe_the_opt_in(self):
         snakefile = (REPO_ROOT / "workflow" / "Snakefile").read_text(encoding="utf-8")
-        rule = (REPO_ROOT / "workflow" / "rules" / "step_03_chemical_classification.smk").read_text(encoding="utf-8")
+        rule = (REPO_ROOT / "workflow" / "rules" / "chemical_classification.smk").read_text(encoding="utf-8")
         for text in (snakefile, rule):
             self.assertNotIn("skip-chamois", text)
-        self.assertIn("step3_options_from_config", snakefile)  # one function reads the flag (T118)
+        self.assertIn("chemical_classification_options_from_config", snakefile)  # one function reads the flag (T118)
 
 
 def _gate(
@@ -2481,26 +2511,96 @@ def _gate(
     def record(**kwargs):
         seen["tools"] = {step: list(tools) for step, tools in kwargs["tools"].items()}
         seen["tool_settings"] = kwargs.get("tool_settings")
+        seen["antismash_annotation_profile"] = kwargs.get("antismash_annotation_profile")
         seen["env"] = {variable: os.environ.get(variable) for variable in variables}
         seen["probe"] = probe() if probe is not None else None
 
     with (
         mock.patch.dict(os.environ),
         mock.patch("funsuite_bgc_np.setup_tools.preflight_check_tools", side_effect=record),
-        mock.patch("funsuite_bgc_np.setup_tools.ensure_tools_ready_with") as step2_probe,
-        mock.patch("funsuite_bgc_np.setup_tools.step2_python", return_value=Path("/envs/py")),
+        mock.patch("funsuite_bgc_np.setup_tools.ensure_tools_ready_with") as chemical_structure_probe,
+        mock.patch("funsuite_bgc_np.setup_tools.chemical_structure_python", return_value=Path("/envs/py")),
         mock.patch("funsuite_bgc_np.icsbgc.prepare_icsbgc") as scan_only,
-        mock.patch("funsuite_bgc_np.cassis.prepare_smips"),
+        mock.patch("funsuite_bgc_np.cassis.prepare_smips") as smips,
+        mock.patch("funsuite_bgc_np.interproscan.prepare_interproscan") as interproscan,
     ):
         _run_onstart(config)
-    seen["step2_probe"] = [call.args[1] for call in step2_probe.call_args_list]
+    seen["chemical_structure_probe"] = [call.args[1] for call in chemical_structure_probe.call_args_list]
     seen["icsbgc_scan_only"] = scan_only.call_count
+    seen["smips"] = [call.kwargs for call in smips.call_args_list]
+    seen["interproscan"] = [call.kwargs for call in interproscan.call_args_list]
     return seen
 
 
-def _no_step1(**tools: list[str]) -> dict:
+def _no_bgc_mining(**tools: list[str]) -> dict:
     """A `tools:` section with every step empty unless named."""
-    return {"step1": [], "step2": [], "step3": [], "step4": [], **tools}
+    return {
+        "bgc_mining": [],
+        "bgc_annotate": [],
+        "chemical_structure": [],
+        "chemical_classification": [],
+        "bioactivity_properties": [],
+        **tools,
+    }
+
+
+class TestOnstartBgcAnnotateGate(unittest.TestCase):
+    """T265: the gate verifies the tools of the annotators `tools.bgc_annotate` lists, read by the function the
+    command asks (`required_tools_for_step("bgc_annotate", annotators=...)`), in the environment Snakemake runs in."""
+
+    def test_an_empty_list_verifies_nothing(self):
+        self.assertEqual(_gate({"tools": _no_bgc_mining()})["tools"]["bgc_annotate"], [])
+
+    def test_with_no_list_the_defaults_whose_bgc_mining_input_runs_are_verified(self):
+        """With no `tools.bgc_annotate`, the default annotators whose BGC Mining input runs are asked: since decision
+        41 (T316) interproscan_ingest needs none, so InterProScan and SMIPS are verified whatever BGC Mining lists."""
+        from funsuite_bgc_np.setup_tools import required_tools_for_step
+
+        seen = _gate({"tools": {"bgc_mining": []}})["tools"]["bgc_annotate"]
+        defaults = [
+            "interproscan_ingest",
+            "context_ingest",
+            "reference_homology",
+            "localization",
+            "transcription_factors",
+            "catalytic_integrity",
+        ]
+        self.assertEqual(seen, required_tools_for_step("bgc_annotate", annotators=defaults))
+        self.assertIn("interproscan", seen)
+        self.assertIn("smips", seen)
+
+    def test_the_listed_annotators_tools_are_handed_to_the_gate(self):
+        with mock.patch(
+            "funsuite_bgc_np.bgc_annotate.annotator.annotator_tools", return_value=["diamond"]
+        ) as tools_of:
+            seen = _gate({"tools": _no_bgc_mining(bgc_annotate=["reference_homology"])})
+        tools_of.assert_called_once_with(["reference_homology"])
+        self.assertEqual(seen["tools"]["bgc_annotate"], ["diamond"])
+
+
+class TestOnstartAntismashProfile(unittest.TestCase):
+    """T258: the gate verifies antiSMASH for the `antismash.annotation_profile` its rule passes, so the MEME Suite of
+    antiSMASH's CASSIS is verified for `full` (the default) and not for a profile that runs no CASSIS."""
+
+    def test_the_configured_profile_is_handed_to_the_gate(self):
+        tools = _no_bgc_mining(bgc_mining=["antismash"])
+        self.assertIsNone(_gate({"tools": tools})["antismash_annotation_profile"])
+        for profile in ("full", "comprehensive", "standard", "minimal"):
+            seen = _gate({"tools": tools, "antismash": {"annotation_profile": profile}})
+            self.assertEqual(seen["antismash_annotation_profile"], profile)
+
+    def test_the_shipped_config_runs_the_full_profile(self):
+        config = yaml.safe_load((REPO_ROOT / "config" / "config.yaml").read_text(encoding="utf-8"))
+        self.assertEqual(config["antismash"]["annotation_profile"], "full")
+        self.assertEqual(_gate({"tools": _no_bgc_mining(bgc_mining=["antismash"]), "antismash": config["antismash"]})["antismash_annotation_profile"], "full")
+
+    def test_preflight_check_tools_verifies_antismash_for_that_profile(self):
+        from funsuite_bgc_np.setup_tools import preflight_check_tools
+
+        with mock.patch("funsuite_bgc_np.setup_tools.ensure_tool_ready") as ensure:
+            preflight_check_tools(tools={"bgc_mining": ["antismash", "fbgm"]}, antismash_annotation_profile="comprehensive")
+        ensure.assert_any_call("antismash", reporter=None, auto_download=False, annotation_profile="comprehensive")
+        ensure.assert_any_call("fbgm", reporter=None, auto_download=False)
 
 
 class TestOnstartConsolidationSearches(unittest.TestCase):
@@ -2508,15 +2608,15 @@ class TestOnstartConsolidationSearches(unittest.TestCase):
     verifies both whenever `consolidate` is listed, unless the rule is told to skip them."""
 
     @staticmethod
-    def _step1(config: dict) -> list[str]:
-        return _gate(config)["tools"]["step1"]
+    def _bgc_mining(config: dict) -> list[str]:
+        return _gate(config)["tools"]["bgc_mining"]
 
     def test_a_consolidate_only_config_gates_both_searches(self):
-        gated = self._step1({"tools": _no_step1(step1=["consolidate"])})
+        gated = self._bgc_mining({"tools": _no_bgc_mining(bgc_mining=["consolidate"])})
         self.assertEqual(sorted(gated), ["bigscape", "consolidate", "mibig_blast"])
 
     def test_the_alias_spelling_gates_them_too(self):
-        gated = self._step1({"tools": _no_step1(step1=["consolidation"])})
+        gated = self._bgc_mining({"tools": _no_bgc_mining(bgc_mining=["consolidation"])})
         self.assertEqual(sorted(gated), ["bigscape", "consolidation", "mibig_blast"])
 
     def test_the_skip_flags_the_rule_passes_leave_the_search_out(self):
@@ -2528,35 +2628,35 @@ class TestOnstartConsolidationSearches(unittest.TestCase):
             ({"skip_corefinder": True}, ["bigscape", "mibig_blast"]),  # no CoreFinder run inside the rule
         ):
             with self.subTest(skips=skips):
-                gated = self._step1({"tools": _no_step1(step1=["consolidate"]), "consolidation": skips})
+                gated = self._bgc_mining({"tools": _no_bgc_mining(bgc_mining=["consolidate"]), "consolidation": skips})
                 self.assertEqual(sorted(set(gated) - {"consolidate"}), expected)
 
     def test_a_search_that_is_listed_stays_gated_when_the_consolidation_skips_it(self):
-        """`mibig_blast` in tools.step1 also runs its own rule: that is gated by its own entry."""
-        gated = self._step1(
+        """`mibig_blast` in tools.bgc_mining also runs its own rule: that is gated by its own entry."""
+        gated = self._bgc_mining(
             {
-                "tools": _no_step1(step1=["mibig_blast", "consolidate"]),
+                "tools": _no_bgc_mining(bgc_mining=["mibig_blast", "consolidate"]),
                 "consolidation": {"skip_mibig_blast": True, "skip_bigscape": True},
             }
         )
         self.assertEqual(sorted(gated), ["consolidate", "mibig_blast"])
 
     def test_without_consolidate_nothing_is_added(self):
-        for step1 in (["antismash"], ["antismash", "funbgcex"], []):
-            with self.subTest(step1=step1):
-                self.assertEqual(self._step1({"tools": _no_step1(step1=step1)}), step1)
+        for bgc_mining in (["antismash"], ["antismash", "funbgcex"], []):
+            with self.subTest(bgc_mining=bgc_mining):
+                self.assertEqual(self._bgc_mining({"tools": _no_bgc_mining(bgc_mining=bgc_mining)}), bgc_mining)
 
     def test_corefinder_is_never_added_by_the_consolidation(self):
         """The rule never passes --run-corefinder (the corefinder_annotation rule runs it)."""
         for consolidation in ({}, {"skip_corefinder": False}, {"skip_corefinder": True}):
             with self.subTest(consolidation=consolidation):
-                gated = self._step1({"tools": _no_step1(step1=["consolidate"]), "consolidation": consolidation})
+                gated = self._bgc_mining({"tools": _no_bgc_mining(bgc_mining=["consolidate"]), "consolidation": consolidation})
                 self.assertNotIn("corefinder", gated)
 
     def test_the_database_dir_reaches_the_gate_as_the_variable_the_search_reads(self):
-        config = {"tools": _no_step1(step1=["consolidate"]), "mibig_blast": {"database_dir": "/data/kcb"}}
+        config = {"tools": _no_bgc_mining(bgc_mining=["consolidate"]), "mibig_blast": {"database_dir": "/data/kcb"}}
         seen = _gate(config)
-        self.assertIn("mibig_blast", seen["tools"]["step1"])
+        self.assertIn("mibig_blast", seen["tools"]["bgc_mining"])
         self.assertEqual(seen["env"]["FUNSUITE_MIBIG_DIR"], str(Path("/data/kcb").resolve()))
 
     def test_the_shipped_default_config_gates_exactly_what_it_lists(self):
@@ -2565,10 +2665,17 @@ class TestOnstartConsolidationSearches(unittest.TestCase):
         self.assertIsNotNone(yaml, "PyYAML is needed to read the config files")
         config = yaml.safe_load((REPO_ROOT / "config" / "config.yaml").read_text(encoding="utf-8"))
         seen = _gate(config)
-        self.assertEqual(seen["tools"]["step1"], config["tools"]["step1"])
-        self.assertEqual(seen["tools"]["step3"], ["bgc_mac_map", "npclassifier", "classyfire"])
-        self.assertEqual(seen["tools"]["step4"], ["bioactivity", "admet_ai"])
-        self.assertEqual(seen["step2_probe"], [["stachelhaus_nn", "raichu", "bgc_mac_map"]])
+        # InterProScan and SMIPS are no BGC Mining tools since decision 41 (T316): nothing prepares a genome-wide run,
+        # and the BGC Annotate gate verifies both, because interproscan_ingest (a default annotator) runs them.
+        self.assertFalse({"interproscan", "smips"} & set(config["tools"]["bgc_mining"]))
+        self.assertEqual(seen["tools"]["bgc_mining"], config["tools"]["bgc_mining"])
+        self.assertEqual(seen["interproscan"], [])
+        self.assertEqual(seen["smips"], [])
+        self.assertIn("interproscan_ingest", config["tools"]["bgc_annotate"])
+        self.assertLessEqual({"interproscan", "smips"}, set(seen["tools"]["bgc_annotate"]))
+        self.assertEqual(seen["tools"]["chemical_classification"], ["bgc_mac_map", "npclassifier", "classyfire"])
+        self.assertEqual(seen["tools"]["bioactivity_properties"], ["bioactivity_properties", "admet_ai"])
+        self.assertEqual(seen["chemical_structure_probe"], [["stachelhaus_nn", "raichu", "bgc_mac_map"]])
         self.assertIsNone(seen["env"]["FUNSUITE_MEME_DIR"])  # no meme_bin_dir configured: nothing exported
 
     def test_the_integration_config_gates_what_it_lists(self):
@@ -2577,8 +2684,13 @@ class TestOnstartConsolidationSearches(unittest.TestCase):
         )
         # icsbgc runs as the anchor scan alone there (`skip_cassis`): it is prepared apart, not gated
         self.assertTrue(config["icsbgc"]["skip_cassis"])
-        listed = [tool for tool in config["tools"]["step1"] if tool != "icsbgc"]
-        self.assertEqual(_gate(config)["tools"]["step1"], listed)
+        listed = [tool for tool in config["tools"]["bgc_mining"] if tool != "icsbgc"]
+        seen = _gate(config)
+        self.assertEqual(seen["tools"]["bgc_mining"], listed)
+        # decision 41 (T316): no genome-wide run is prepared; BGC Annotate's gate verifies InterProScan and SMIPS
+        self.assertEqual(seen["interproscan"], [])
+        self.assertEqual(seen["smips"], [])
+        self.assertLessEqual({"interproscan", "smips"}, set(seen["tools"]["bgc_annotate"]))
 
 
 class TestOnstartMemeDirectory(unittest.TestCase):
@@ -2586,8 +2698,8 @@ class TestOnstartMemeDirectory(unittest.TestCase):
     `funsuite cassis|icsbgc --meme-bin-dir` exports it (`_apply_meme_bin_dir`)."""
 
     @staticmethod
-    def _config(step1: list[str], **sections: dict) -> dict:
-        return {"tools": _no_step1(step1=step1), **sections}
+    def _config(bgc_mining: list[str], **sections: dict) -> dict:
+        return {"tools": _no_bgc_mining(bgc_mining=bgc_mining), **sections}
 
     def _meme_dir(self, config: dict) -> str | None:
         return _gate(config)["env"]["FUNSUITE_MEME_DIR"]
@@ -2622,7 +2734,7 @@ class TestOnstartMemeDirectory(unittest.TestCase):
         seen = _gate(config)
         self.assertIsNone(seen["env"]["FUNSUITE_MEME_DIR"])
         self.assertEqual(seen["icsbgc_scan_only"], 1)
-        self.assertNotIn("icsbgc", seen["tools"]["step1"])
+        self.assertNotIn("icsbgc", seen["tools"]["bgc_mining"])
 
     def test_two_different_directories_are_refused_naming_both(self):
         config = self._config(
@@ -2677,7 +2789,7 @@ class TestOnstartMemeDirectory(unittest.TestCase):
         )
 
 
-class TestOnstartStep3Flags(unittest.TestCase):
+class TestOnstartChemicalClassificationFlags(unittest.TestCase):
     """T118 (22): the Step 3 gate verifies the services the rule will use (`--skip-npclassifier`,
     `--skip-classyfire`, `--chamois`), read by one function, and a test keeps it equal to the strategy."""
 
@@ -2693,22 +2805,22 @@ class TestOnstartStep3Flags(unittest.TestCase):
         {"classyfire": {"enabled": "no"}},
         {"classyfire": {"submit_queries": False}},
         {"npclassifier": {"enabled": False}, "classyfire": {"enabled": False}},
-        {"step3": {"chamois": {"enabled": True}}},
-        {"step3": {"chamois": {"enabled": "yes"}}},
-        {"step3": {"chamois": {"enabled": "off"}}},
-        {"step3": {"chamois": {"enabled": 1}}},
-        {"step3": {"chamois": None}},
-        {"step3": None},
+        {"chemical_classification": {"chamois": {"enabled": True}}},
+        {"chemical_classification": {"chamois": {"enabled": "yes"}}},
+        {"chemical_classification": {"chamois": {"enabled": "off"}}},
+        {"chemical_classification": {"chamois": {"enabled": 1}}},
+        {"chemical_classification": {"chamois": None}},
+        {"chemical_classification": None},
         {
             "npclassifier": {"enabled": False},
             "classyfire": {"enabled": False},
-            "step3": {"chamois": {"enabled": "1"}},
+            "chemical_classification": {"chamois": {"enabled": "1"}},
         },
     ]
 
     @staticmethod
     def _flags_the_strategy_passes(settings: dict) -> dict:
-        """What `funsuite classify` is given for ``settings``: the strategy run with the params the rule builds."""
+        """What `funsuite chemical-classification` is given for ``settings``: the strategy run with the params the rule builds."""
         strat = StrategyFactory.get_classification_strategy("bgc_mac")
         calls: list[list[str]] = []
         with tempfile.TemporaryDirectory() as tmp, mock.patch(
@@ -2718,10 +2830,10 @@ class TestOnstartStep3Flags(unittest.TestCase):
                 Path("s.json"),
                 Path(tmp) / "c.json",
                 Path(tmp) / "c.tsv",
-                config={  # the rule's params (step_03_chemical_classification.smk) and run_chemical_classification.py
+                config={  # the rule's params (chemical_classification.smk) and run_chemical_classification.py
                     "npclassifier": dict(settings.get("npclassifier", {}) or {}),
                     "classyfire": dict(settings.get("classyfire", {}) or {}),
-                    "chamois": dict((settings.get("step3") or {}).get("chamois", {}) or {}),
+                    "chamois": dict((settings.get("chemical_classification") or {}).get("chamois", {}) or {}),
                 },
             )
         (command,) = calls
@@ -2732,62 +2844,63 @@ class TestOnstartStep3Flags(unittest.TestCase):
         }
 
     def test_the_gate_reads_the_flags_the_strategy_passes(self):
-        from funsuite_bgc_np.setup_tools import required_tools_for_step, step3_options_from_config
+        from funsuite_bgc_np.setup_tools import required_tools_for_step, chemical_classification_options_from_config
 
         for settings in self.SETTINGS:
             with self.subTest(settings=settings):
                 flags = self._flags_the_strategy_passes(settings)
-                self.assertEqual(step3_options_from_config(settings), flags)
-                gated = _gate({"tools": _no_step1(step3=["classify"]), **settings})["tools"]["step3"]
-                self.assertEqual(gated, required_tools_for_step(3, **flags))
+                self.assertEqual(chemical_classification_options_from_config(settings), flags)
+                gated = _gate({"tools": _no_bgc_mining(chemical_classification=["chemical_classification"]), **settings})["tools"]["chemical_classification"]
+                self.assertEqual(gated, required_tools_for_step("chemical_classification", **flags))
 
     def test_every_skip_flag_the_strategy_can_pass_is_one_the_gate_reads(self):
-        """A new `--skip-*` in the strategy (or an option `required_tools_for_step(3)` learns) that the
+        """A new `--skip-*` in the strategy (or an option `required_tools_for_step("chemical_classification")` learns) that the
         gate does not read fails here, instead of the gate checking a service the run does not use."""
-        from funsuite_bgc_np.setup_tools import step3_options_from_config
+        from funsuite_bgc_np.setup_tools import chemical_classification_options_from_config
 
         source = (SCRIPTS_DIR / "strategies" / "classification_strategies.py").read_text(encoding="utf-8")
         skip_flags = set(re.findall(r'"--skip-([a-z-]+)"', source))
         self.assertEqual(skip_flags, {"npclassifier", "classyfire"})
-        gate_options = set(step3_options_from_config({}))
+        gate_options = set(chemical_classification_options_from_config({}))
         self.assertEqual({flag.replace("-", "_") for flag in skip_flags} | {"chamois"}, {o.replace("skip_", "") for o in gate_options})
         from adapters.chamois import CHAMOIS_ENABLE_FLAG
 
         self.assertEqual(CHAMOIS_ENABLE_FLAG, "--chamois")
 
     def test_the_rule_hands_the_strategy_the_sections_the_gate_reads(self):
-        rule = (RULES_DIR / "step_03_chemical_classification.smk").read_text(encoding="utf-8")
+        rule = (RULES_DIR / "chemical_classification.smk").read_text(encoding="utf-8")
+        rule = re.sub(r"\s+", "", rule)  # snakefmt may wrap a call over several lines
         for expected in (
-            'config.get("npclassifier", {})',
-            'config.get("classyfire", {})',
-            'config.get("step3", {}).get("chamois", {})',
+            'config.get("npclassifier",{})',
+            'config.get("classyfire",{})',
+            'config.get("chemical_classification",{}).get("chamois",{})',
         ):
             self.assertIn(expected, rule)
 
     def test_the_chamois_spelling_is_the_adapters(self):
         from adapters.chamois import chamois_enabled
-        from funsuite_bgc_np.setup_tools import step3_options_from_config
+        from funsuite_bgc_np.setup_tools import chemical_classification_options_from_config
 
         for value in (True, False, None, 0, 1, "true", " TRUE ", "yes", "on", "1", "no", "off", "0", "", [], "enabled"):
             with self.subTest(value=value):
                 self.assertEqual(
-                    step3_options_from_config({"step3": {"chamois": {"enabled": value}}})["chamois"],
+                    chemical_classification_options_from_config({"chemical_classification": {"chamois": {"enabled": value}}})["chamois"],
                     chamois_enabled({"enabled": value}),
                 )
 
     def test_a_disabled_service_is_not_gated_and_the_others_still_are(self):
-        steps = lambda **settings: _gate({"tools": _no_step1(step3=["classify"]), **settings})["tools"]["step3"]  # noqa: E731
+        steps = lambda **settings: _gate({"tools": _no_bgc_mining(chemical_classification=["chemical_classification"]), **settings})["tools"]["chemical_classification"]  # noqa: E731
         self.assertEqual(steps(), ["bgc_mac_map", "npclassifier", "classyfire"])
         self.assertEqual(steps(classyfire={"enabled": False}), ["bgc_mac_map", "npclassifier"])
         self.assertEqual(steps(npclassifier={"enabled": False}), ["bgc_mac_map", "classyfire"])
         self.assertEqual(steps(npclassifier={"enabled": False}, classyfire={"enabled": False}), ["bgc_mac_map"])
         self.assertEqual(
-            steps(classyfire={"enabled": False}, step3={"chamois": {"enabled": True}}),
+            steps(classyfire={"enabled": False}, chemical_classification={"chamois": {"enabled": True}}),
             ["bgc_mac_map", "npclassifier", "chamois"],
         )
 
-    def test_a_step3_target_that_is_not_classify_adds_nothing(self):
-        self.assertEqual(_gate({"tools": _no_step1(step3=[])})["tools"]["step3"], [])
+    def test_a_chemical_classification_target_that_is_not_classify_adds_nothing(self):
+        self.assertEqual(_gate({"tools": _no_bgc_mining(chemical_classification=[])})["tools"]["chemical_classification"], [])
 
     def test_a_disabled_classyfire_fails_no_run_on_its_own_check(self):
         """With ClassyFire off the gate never calls its health check, so a broken ClassyFire setup
@@ -2803,9 +2916,9 @@ class TestOnstartStep3Flags(unittest.TestCase):
             with (
                 mock.patch("funsuite_bgc_np.setup_tools.check_tool_health", side_effect=health),
                 mock.patch("funsuite_bgc_np.setup_tools.ensure_tools_ready_with"),
-                mock.patch("funsuite_bgc_np.setup_tools.step2_python", return_value=Path("/envs/py")),
+                mock.patch("funsuite_bgc_np.setup_tools.chemical_structure_python", return_value=Path("/envs/py")),
             ):
-                config = {"tools": _no_step1(step3=["classify"]), "classyfire": {"enabled": enabled}}
+                config = {"tools": _no_bgc_mining(chemical_classification=["chemical_classification"]), "classyfire": {"enabled": enabled}}
                 with mock.patch.dict(os.environ):
                     try:
                         _run_onstart(config)
@@ -2817,36 +2930,36 @@ class TestOnstartStep3Flags(unittest.TestCase):
 
 
 class TestCorefinderNeedsAntismash(unittest.TestCase):
-    """T118 (23): `corefinder` in tools.step1 without `antismash` fails inside its job (it reads
+    """T118 (23): `corefinder` in tools.bgc_mining without `antismash` fails inside its job (it reads
     `results/<sample>/antismash`), so the workflow stops when it is parsed, a dry run included."""
 
     @staticmethod
-    def _parse(step1: list[str] | None):
-        config = {} if step1 is None else {"tools": {"step1": step1}}
-        return _load_step1_input_functions(config)
+    def _parse(bgc_mining: list[str] | None):
+        config = {} if bgc_mining is None else {"tools": {"bgc_mining": bgc_mining}}
+        return _load_bgc_mining_input_functions(config)
 
     def test_corefinder_without_antismash_is_refused_naming_both(self):
-        for step1 in (
+        for bgc_mining in (
             ["funbgcex", "corefinder", "consolidate"],  # the end-to-end run that failed inside the job
             ["corefinder"],
             ["fbgm", "icsbgc", "corefinder", "mibig_blast", "bigscape", "consolidate"],
         ):
-            with self.subTest(step1=step1), self.assertRaises(_FakeWorkflowError) as ctx:
-                self._parse(step1)
+            with self.subTest(bgc_mining=bgc_mining), self.assertRaises(_FakeWorkflowError) as ctx:
+                self._parse(bgc_mining)
             message = str(ctx.exception)
             self.assertIn("corefinder reads antiSMASH's region GenBank files (results/<sample>/antismash)", message)
-            self.assertIn("add antismash to tools.step1 or drop corefinder", message)
+            self.assertIn("add antismash to tools.bgc_mining or drop corefinder", message)
 
     def test_corefinder_with_antismash_and_every_other_list_parses(self):
-        for step1 in (
+        for bgc_mining in (
             ["antismash", "corefinder", "consolidate"],
             ["funbgcex", "antismash", "corefinder"],
             ["funbgcex", "consolidate"],  # no corefinder: nothing to check
             [],
             ["antismash"],
         ):
-            with self.subTest(step1=step1):
-                self._parse(step1)
+            with self.subTest(bgc_mining=bgc_mining):
+                self._parse(bgc_mining)
         self._parse(None)  # no `tools:` section: the workflow's own default list
 
     @unittest.skipIf(yaml is None, "PyYAML not installed")
@@ -2857,14 +2970,14 @@ class TestCorefinderNeedsAntismash(unittest.TestCase):
         ):
             with self.subTest(config=str(config_path.relative_to(REPO_ROOT))):
                 config = yaml.safe_load(config_path.read_text(encoding="utf-8"))
-                self.assertIn("corefinder", config["tools"]["step1"])
-                self.assertIn("antismash", config["tools"]["step1"])
-                _load_step1_input_functions(config)
+                self.assertIn("corefinder", config["tools"]["bgc_mining"])
+                self.assertIn("antismash", config["tools"]["bgc_mining"])
+                _load_bgc_mining_input_functions(config)
 
     def test_the_check_is_part_of_the_parsed_workflow_and_the_rule_still_reads_the_mining_dirs(self):
         text = (RULES_DIR / "common.smk").read_text(encoding="utf-8")
         self.assertIn("_check_corefinder_reads_antismash()", text)
-        block = _parse_rule_blocks(RULES_DIR / "step_01_bgc_mining.smk")["corefinder_annotation"]
+        block = _parse_rule_blocks(RULES_DIR / "bgc_mining.smk")["corefinder_annotation"]
         self.assertIn("get_primary_mining_dirs", block)  # not widened to antiSMASH: that would add a tool unasked
 
 
@@ -2893,7 +3006,7 @@ class TestMasprWrapperWiring(unittest.TestCase):
         ):
             out = adapter.run(
                 Path("results/s1/consolidated/fungi_bgc_consolidated.json"),
-                Path("results/s1/structures"),
+                Path("results/s1/chemical_structure"),
                 config={
                     "k": 4,
                     "flank": 300,
@@ -2903,7 +3016,7 @@ class TestMasprWrapperWiring(unittest.TestCase):
                 log_file=Path("logs/s1/maspr.log"),
             )
         cmd = captured["cmd"]
-        self.assertEqual(out, Path("results/s1/structures/maspr_predictions.json"))
+        self.assertEqual(out, Path("results/s1/chemical_structure/maspr_predictions.json"))
         self.assertEqual(cmd[:2], ["funsuite", "maspr"])
         self.assertEqual(cmd[cmd.index("--k") + 1], "4")
         self.assertEqual(cmd[cmd.index("--maspr-flank") + 1], "300")
@@ -2928,15 +3041,15 @@ class TestMasprWrapperWiring(unittest.TestCase):
         self.assertIn("startup_timeout was removed in T190", str(ctx.exception))
         self.assertIn("timeouts.maspr", str(ctx.exception))
 
-    def test_maspr_structure_strategy_forwards_every_step2_config_key(self):
-        """`step2:` keys reach `funsuite structure --engine maspr` as options it really accepts."""
+    def test_maspr_structure_strategy_forwards_every_chemical_structure_config_key(self):
+        """`chemical_structure:` keys reach `funsuite chemical-structure --engine maspr` as options it really accepts."""
         strategy = StrategyFactory.get_structure_strategy("maspr")
         captured = {}
         with mock.patch("strategies.base.run_logged_command", side_effect=lambda cmd, **kw: captured.update(cmd=cmd) or 0):
             strategy.predict(
                 consolidated_json=Path("results/s1/consolidated/fungi_bgc_consolidated.json"),
-                output_json=Path("results/s1/structures/step2_predictions.json"),
-                output_tsv=Path("results/s1/structures/spec.tsv"),
+                output_json=Path("results/s1/chemical_structure/chemical_structure.json"),
+                output_tsv=Path("results/s1/chemical_structure/spec.tsv"),
                 config={
                     "maspr_env": "/envs/funsuite-maspr",
                     "maspr_k": 6,
@@ -2944,26 +3057,26 @@ class TestMasprWrapperWiring(unittest.TestCase):
                 },
             )
         cmd = captured["cmd"]
-        self.assertEqual(cmd[:2], ["funsuite", "structure"])
+        self.assertEqual(cmd[:2], ["funsuite", "chemical-structure"])
         self.assertEqual(cmd[cmd.index("--engine") + 1], "maspr")
         self.assertEqual(cmd[cmd.index("--maspr-env") + 1], "/envs/funsuite-maspr")
         self.assertEqual(cmd[cmd.index("--maspr-k") + 1], "6")
         self.assertEqual(cmd[cmd.index("--maspr-flank") + 1], "400")
         self.assertNotIn("--maspr-startup-timeout", cmd)
-        options = self._cli_options("structure")
+        options = self._cli_options("chemical-structure")
         for token in (t for t in cmd if t.startswith("--")):
-            self.assertIn(token, options, f"`funsuite structure` has no option {token}")
+            self.assertIn(token, options, f"`funsuite chemical-structure` has no option {token}")
 
     def test_the_retired_startup_timeout_is_refused_in_every_workflow_entry_point(self):
-        """T190: a `step2.maspr_startup_timeout` is refused at parse time, by the strategy and the script CLI."""
+        """T190: a `chemical_structure.maspr_startup_timeout` is refused at parse time, by the strategy and the script CLI."""
         with self.assertRaises(_FakeWorkflowError) as ctx:
-            _load_step1_input_functions({"step2": {"engine": "maspr", "maspr_startup_timeout": 900}})
+            _load_bgc_mining_input_functions({"chemical_structure": {"engine": "maspr", "maspr_startup_timeout": 900}})
         message = str(ctx.exception)
-        self.assertIn("step2.maspr_startup_timeout", message)
+        self.assertIn("chemical_structure.maspr_startup_timeout", message)
         self.assertIn("no longer runs a server", message)
-        self.assertIn("timeouts.step2", message)
-        _load_step1_input_functions({"step2": {"engine": "maspr", "maspr_k": 5}})
-        _load_step1_input_functions({})
+        self.assertIn("timeouts.chemical_structure", message)
+        _load_bgc_mining_input_functions({"chemical_structure": {"engine": "maspr", "maspr_k": 5}})
+        _load_bgc_mining_input_functions({})
 
         strategy = StrategyFactory.get_structure_strategy("maspr")
         with mock.patch("strategies.base.run_logged_command") as run:
@@ -2973,21 +3086,21 @@ class TestMasprWrapperWiring(unittest.TestCase):
                     config={"maspr_startup_timeout": 900},
                 )
         run.assert_not_called()
-        self.assertIn("step2.maspr_startup_timeout was removed in T190", str(strategy_error.exception))
-        self.assertIn("timeouts.step2", str(strategy_error.exception))
+        self.assertIn("chemical_structure.maspr_startup_timeout was removed in T190", str(strategy_error.exception))
+        self.assertIn("timeouts.chemical_structure", str(strategy_error.exception))
 
-    def test_config_yaml_step2_keys_match_the_strategy(self):
-        """Every `step2.maspr_*` key in config/config.yaml is one the strategy forwards."""
+    def test_config_yaml_chemical_structure_keys_match_the_strategy(self):
+        """Every `chemical_structure.maspr_*` key in config/config.yaml is one the strategy forwards."""
         import yaml
 
         config = yaml.safe_load((REPO_ROOT / "config" / "config.yaml").read_text(encoding="utf-8"))
-        step2 = config["step2"]
-        self.assertEqual(step2["engine"], "ensemble")
+        chemical_structure = config["chemical_structure"]
+        self.assertEqual(chemical_structure["engine"], "ensemble")
         for key in ("maspr_env", "maspr_k", "maspr_flank"):
-            self.assertIn(key, step2, f"config/config.yaml step2 lacks {key}")
-        self.assertNotIn("maspr_startup_timeout", step2)  # removed in T190
-        self.assertEqual(step2["maspr_k"], 5)
-        self.assertEqual(step2["maspr_flank"], 250)
+            self.assertIn(key, chemical_structure, f"config/config.yaml step2 lacks {key}")
+        self.assertNotIn("maspr_startup_timeout", chemical_structure)  # removed in T190
+        self.assertEqual(chemical_structure["maspr_k"], 5)
+        self.assertEqual(chemical_structure["maspr_flank"], 250)
 
 
 class TestNPClassifierIsLocalInTheWorkflow(unittest.TestCase):
@@ -3001,20 +3114,20 @@ class TestNPClassifierIsLocalInTheWorkflow(unittest.TestCase):
 
         self.assertEqual(set(RETIRED_NPCLASSIFIER_KEYS), set(RETIRED_REST_SETTINGS))
         self.assertEqual(
-            set(_load_step1_input_functions({})["RETIRED_NPCLASSIFIER_KEYS"]), set(RETIRED_REST_SETTINGS)
+            set(_load_bgc_mining_input_functions({})["RETIRED_NPCLASSIFIER_KEYS"]), set(RETIRED_REST_SETTINGS)
         )
 
     def test_a_retired_key_stops_the_workflow_when_it_is_parsed(self):
         for key in ("endpoint", "timeout_s", "max_retries", "requests_per_second", "cache_dir"):
             with self.subTest(key=key), self.assertRaises(_FakeWorkflowError) as ctx:
-                _load_step1_input_functions({"npclassifier": {"enabled": True, key: "x"}})
+                _load_bgc_mining_input_functions({"npclassifier": {"enabled": True, key: "x"}})
             message = str(ctx.exception)
             self.assertIn(f"npclassifier.{key}", message)
             self.assertIn("funsuite setup --tools npclassifier", message)
-            self.assertIn("timeouts.step3", message)
-        _load_step1_input_functions({"npclassifier": {"enabled": False}})
-        _load_step1_input_functions({"npclassifier": None})
-        _load_step1_input_functions({})
+            self.assertIn("timeouts.chemical_classification", message)
+        _load_bgc_mining_input_functions({"npclassifier": {"enabled": False}})
+        _load_bgc_mining_input_functions({"npclassifier": None})
+        _load_bgc_mining_input_functions({})
 
     def test_the_shipped_configs_keep_only_the_enabled_switch(self):
         self.assertIsNotNone(yaml)
@@ -3029,7 +3142,7 @@ class TestNPClassifierIsLocalInTheWorkflow(unittest.TestCase):
     def test_the_rule_declares_the_conda_env_that_only_launches_the_driver(self):
         """The Step 3 rule keeps bgc_mac_map.yaml (BGC-MAC, RDKit for the wildcard rule); NP-Classifier's
         own environment is reached through FUNSUITE_NPCLASSIFIER_ENV, which `funsuite setup` stores."""
-        rule = (REPO_ROOT / "workflow" / "rules" / "step_03_chemical_classification.smk").read_text(encoding="utf-8")
+        rule = (REPO_ROOT / "workflow" / "rules" / "chemical_classification.smk").read_text(encoding="utf-8")
         self.assertIn('"../envs/bgc_mac_map.yaml"', rule)
         self.assertNotIn("npclassifier.yaml", rule)
         from funsuite_bgc_np.setup_tools import SETUP_STEP_BY_TOOL
@@ -3037,12 +3150,12 @@ class TestNPClassifierIsLocalInTheWorkflow(unittest.TestCase):
         step = SETUP_STEP_BY_TOOL["npclassifier"]
         self.assertEqual((step.helpers, step.rule_envs), (("npclassifier",), ("bgc_mac_map.yaml",)))
 
-    def test_the_gate_of_step3_lists_npclassifier_and_hands_it_no_settings(self):
-        gate = _gate({"tools": _no_step1(step3=["classify"])})
-        self.assertIn("npclassifier", gate["tools"]["step3"])
+    def test_the_gate_of_chemical_classification_lists_npclassifier_and_hands_it_no_settings(self):
+        gate = _gate({"tools": _no_bgc_mining(chemical_classification=["chemical_classification"])})
+        self.assertIn("npclassifier", gate["tools"]["chemical_classification"])
         self.assertNotIn("npclassifier", gate["tool_settings"])
-        gate = _gate({"tools": _no_step1(step3=["classify"]), "npclassifier": {"enabled": False}})
-        self.assertNotIn("npclassifier", gate["tools"]["step3"])
+        gate = _gate({"tools": _no_bgc_mining(chemical_classification=["chemical_classification"]), "npclassifier": {"enabled": False}})
+        self.assertNotIn("npclassifier", gate["tools"]["chemical_classification"])
 
 
 class TestMibigBlastWiring(unittest.TestCase):
@@ -3130,14 +3243,14 @@ class TestMibigBlastWiring(unittest.TestCase):
 
     def test_rule_searches_the_directories_it_declares_and_not_the_whole_sample(self):
         """T148: `funsuite mibig-blast results/<sample> --only <declared directories>`; a mining tool
-        that is not in `tools.step1` (its directory left by an earlier run) is not named."""
+        that is not in `tools.bgc_mining` (its directory left by an earlier run) is not named."""
         from funsuite_bgc_np.cli import build_parser
 
-        block = _parse_rule_blocks(RULES_DIR / "step_01_bgc_mining.smk")["mibig_blast"]
+        block = _parse_rule_blocks(RULES_DIR / "bgc_mining.smk")["mibig_blast"]
         self.assertIn("get_primary_mining_dirs", block)
         self.assertNotIn("get_sample_mining_dirs", block)
-        # the declared inputs of a sample whose tools.step1 lists antismash and funbgcex only
-        ns = _load_step1_input_functions({"tools": {"step1": ["antismash", "funbgcex", "mibig_blast", "consolidate"]}})
+        # the declared inputs of a sample whose tools.bgc_mining lists antismash and funbgcex only
+        ns = _load_bgc_mining_input_functions({"tools": {"bgc_mining": ["antismash", "funbgcex", "mibig_blast", "consolidate"]}})
         inputs = ns["get_primary_mining_dirs"](types.SimpleNamespace(sample="s1"))
         self.assertEqual(inputs, ["results/s1/antismash", "results/s1/funbgcex"])
 
@@ -3195,7 +3308,7 @@ class TestMibigBlastWiring(unittest.TestCase):
         self.assertEqual(cmd[cmd.index("--only") + 1], "antismash,fbgm")
 
     def test_rule_passes_the_config_key_and_onstart_exports_it_for_the_gate(self):
-        block = _parse_rule_blocks(RULES_DIR / "step_01_bgc_mining.smk")["mibig_blast"]
+        block = _parse_rule_blocks(RULES_DIR / "bgc_mining.smk")["mibig_blast"]
         self.assertIn('database_dir=config.get("mibig_blast", {}).get("database_dir", "")', block)
         self.assertIn('directory("results/{sample}/mibig_blast")', block)
         snakefile = (REPO_ROOT / "workflow" / "Snakefile").read_text(encoding="utf-8")
@@ -3209,7 +3322,7 @@ class TestMibigBlastWiring(unittest.TestCase):
     def test_consolidation_rule_passes_the_database_dir_explicitly(self):
         """T98: bgc_consolidation receives mibig_blast.database_dir as a param, not only through
         the FUNSUITE_MIBIG_DIR that onstart exports (a cluster executor may not pass it on)."""
-        block = _parse_rule_blocks(RULES_DIR / "step_01_bgc_mining.smk")["bgc_consolidation"]
+        block = _parse_rule_blocks(RULES_DIR / "bgc_mining.smk")["bgc_consolidation"]
         self.assertIn('mibig_db_dir=config.get("mibig_blast", {}).get("database_dir", ""),', block)
 
     def test_consolidation_rule_script_forwards_the_database_dir(self):
@@ -3240,7 +3353,7 @@ class TestMibigBlastWiring(unittest.TestCase):
 
 
 class TestCassisWrapperWiring(unittest.TestCase):
-    """T32: cassis.pl runs from workflow/envs/cassis.yaml with MEME 4.12.0 in a helper env."""
+    """T32: cassis.pl runs from workflow/envs/cassis.yaml with MEME 4.11.2 (T257) in a helper env."""
 
     def _run_adapter(self, config, threads=4):
         adapter = ToolAdapterFactory.get_adapter("cassis")
@@ -3288,25 +3401,37 @@ class TestCassisWrapperWiring(unittest.TestCase):
         _out, cmd = self._run_adapter({}, threads=2)
         self.assertEqual(cmd, ["funsuite", "cassis", "data/genomes/s1", "--output-dir", "results/s1", "--cpus", "2"])
 
-    def test_cassis_adapter_takes_the_smips_anchors_of_the_sample(self):
-        """`cassis.anchors_from_smips` -> --anchors-from-smips, and the rule waits for smips_mining."""
-        _out, cmd = self._run_adapter({"anchors_from_smips": True}, threads=2)
-        self.assertIn("--anchors-from-smips", cmd)
-        _out, cmd = self._run_adapter({"anchors_from_smips": False}, threads=2)
-        self.assertNotIn("--anchors-from-smips", cmd)
-        mining = (RULES_DIR / "step_01_bgc_mining.smk").read_text(encoding="utf-8")
-        cassis_rule = mining[mining.index("rule cassis_mining:") : mining.index("rule smips_mining:")]
-        self.assertIn("smips=get_cassis_smips_input", cassis_rule)
+    def test_cassis_takes_no_smips_anchors_in_the_workflow(self):
+        """Decision 41 (T316): SMIPS runs in BGC Annotate, after BGC Mining, so no SMIPS anchor exists before
+        cassis_mining: the adapter never passes --anchors-from-smips, the rule waits for no SMIPS output and
+        `cassis.anchors_from_smips: true` stops the parse."""
+        for value in (True, False):
+            _out, cmd = self._run_adapter({"anchors_from_smips": value}, threads=2)
+            self.assertNotIn("--anchors-from-smips", cmd)
+        mining = (RULES_DIR / "bgc_mining.smk").read_text(encoding="utf-8")
+        cassis_rule = mining[mining.index("rule cassis_mining:") : mining.index("rule starfish_mining:")]
+        self.assertNotIn("smips", cassis_rule)
         common = (RULES_DIR / "common.smk").read_text(encoding="utf-8")
-        self.assertIn('return [f"results/{wildcards.sample}/smips"]', common)
+        self.assertNotIn("get_cassis_smips_input", common)
         self.assertIn("_check_cassis_anchor_source()", common)
+        with self.assertRaises(_FakeWorkflowError) as ctx:
+            _load_bgc_mining_input_functions(
+                {"tools": {"bgc_mining": ["antismash", "cassis"]}, "cassis": {"anchors_from_smips": True, "anchors": ["X1"]}}
+            )
+        self.assertIn("cassis.anchors_from_smips", str(ctx.exception))
+        self.assertIn("decision 41", str(ctx.exception))
 
     @unittest.skipIf(yaml is None, "PyYAML not installed")
-    def test_meme_helper_env_pins_meme_4_12_without_the_package(self):
-        """cassis.pl reads FIMO's fimo.txt, which only MEME < 5 writes; no pip/funsuite there."""
+    def test_meme_helper_env_pins_the_one_meme_4_11_2_without_the_package(self):
+        """T257: one MEME Suite, 4.11.2 (antiSMASH 8.0.4's CASSIS takes no other; cassis.pl reads the
+        fimo.txt FIMO < 5 writes), build 9 for Python 3.11 / Perl 5.32, no ICU pin; no pip/funsuite."""
+        from funsuite_bgc_np.cassis import MEME_SUPPORTED_VERSION
+
         env = yaml.safe_load((ENVS_DIR / "meme.yaml").read_text(encoding="utf-8"))
         self.assertEqual(env["name"], "funsuite-meme")
-        self.assertIn("meme=4.12.0", [str(d) for d in env["dependencies"]])
+        self.assertEqual(MEME_SUPPORTED_VERSION, "4.11.2")
+        self.assertEqual([str(d) for d in env["dependencies"]], [f"meme={MEME_SUPPORTED_VERSION}=py311pl5321*_9"])
+        self.assertEqual(env["channels"], ["conda-forge", "bioconda"])
         self.assertFalse(any(isinstance(d, dict) for d in env["dependencies"]), "meme.yaml must not have a pip section")
 
     @unittest.skipIf(yaml is None, "PyYAML not installed")
@@ -3364,6 +3489,76 @@ class TestCassisWrapperWiring(unittest.TestCase):
             self.assertIn(module, cassis_script)
 
 
+
+class TestCassisOncePerAnchorWiring(unittest.TestCase):
+    """T260 (decision 35): icsbgc_mining and cassis_mining read the sample's antiSMASH output when antiSMASH is
+    in tools.bgc_mining, so that cassis.pl skips the anchors antiSMASH's own CASSIS already delimited."""
+
+    def _command(self, tool, config):
+        adapter = ToolAdapterFactory.get_adapter(tool)
+        captured = {}
+        with mock.patch.object(
+            adapter, "_execute_command", side_effect=lambda cmd, log_file=None, **kw: captured.update(cmd=cmd)
+        ):
+            adapter.run(Path("data/genomes/s1"), Path(f"results/s1/{tool}"), config=config, threads=2)
+        return captured["cmd"]
+
+    def test_the_adapters_pass_the_antismash_output_as_antismash_dir(self):
+        for tool, config in (("icsbgc", {}), ("cassis", {"anchors_from_smips": True})):
+            with self.subTest(tool=tool):
+                cmd = self._command(tool, {**config, "antismash_dir": "results/s1/antismash"})
+                self.assertEqual(cmd[cmd.index("--antismash-dir") + 1], "results/s1/antismash")
+                self.assertNotIn("--antismash-dir", self._command(tool, config))
+
+    def test_the_two_rules_declare_the_antismash_output_only_when_antismash_runs(self):
+        mining = (RULES_DIR / "bgc_mining.smk").read_text(encoding="utf-8")
+        for rule, following in (("icsbgc_mining", "cassis_mining"), ("cassis_mining", "starfish_mining")):
+            body = mining[mining.index(f"rule {rule}:") : mining.index(f"rule {following}:")]
+            self.assertIn("antismash=get_antismash_cassis_input", body, rule)
+        for rule in ("antismash_mining", "fbgm_mining", "funbgcex_mining", "starfish_mining"):
+            body = mining[mining.index(f"rule {rule}:") :].split("\nrule ", 1)[0]
+            self.assertNotIn("get_antismash_cassis_input", body, rule)
+        common = (RULES_DIR / "common.smk").read_text(encoding="utf-8")
+        function = common[common.index("def get_antismash_cassis_input") :].split("\ndef ", 1)[0]
+        self.assertIn('if "antismash" in _active_bgc_mining_tools():', function)
+        self.assertIn('return [f"results/{wildcards.sample}/antismash"]', function)
+
+    def _rule_script_config(self, inputs, names):
+        import run_mining_tool
+
+        try:
+            from snakemake.iocontainers import InputFiles
+        except ImportError:  # pragma: no cover - older Snakemake
+            from snakemake.io import InputFiles
+        files = InputFiles(inputs)
+        for name, (start, end) in names.items():
+            files._set_name(name, start, end)
+        smk = types.SimpleNamespace(
+            wildcards=types.SimpleNamespace(sample="s1"),
+            input=files,
+            output=["results/s1/icsbgc"],
+            log=["logs/s1/icsbgc.log"],
+            threads=2,
+            params={"tool_name": "icsbgc", "extra_config": {"evalue": 1e-4}},
+        )
+        adapter = ToolAdapterFactory.get_adapter("icsbgc")
+        with mock.patch.object(ToolAdapterFactory, "get_adapter", return_value=adapter), mock.patch.object(
+            adapter, "run"
+        ) as run:
+            run_mining_tool.main_snakemake(smk)
+        return run.call_args.kwargs
+
+    def test_the_rule_script_sets_antismash_dir_from_the_declared_input_only(self):
+        kwargs = self._rule_script_config(["data/genomes/s1", "results/s1/antismash"], {"antismash": (1, None)})
+        self.assertEqual(kwargs["input_path"], Path("data/genomes/s1"))
+        self.assertEqual(kwargs["config"], {"evalue": 1e-4, "antismash_dir": "results/s1/antismash"})
+        # antiSMASH not in tools.bgc_mining: the input function gave [] and nothing is added.
+        kwargs = self._rule_script_config(["data/genomes/s1"], {"antismash": (1, 1)})
+        self.assertEqual(kwargs["config"], {"evalue": 1e-4})
+        kwargs = self._rule_script_config(["data/genomes/s1"], {})
+        self.assertEqual(kwargs["config"], {"evalue": 1e-4})
+
+
 # Values unlike every default, one per TOOL_DEFAULTS key: forwarded, they must come back.
 _CUSTOM_THRESHOLDS = {
     "antismash": {"annotation_profile": "minimal"},
@@ -3386,24 +3581,24 @@ _CUSTOM_THRESHOLDS = {
 # (funsuite subcommand, argparse dest) -> (TOOL_DEFAULTS section, key)
 _CLI_THRESHOLD_FLAGS = {
     ("antismash", "annotation_profile"): ("antismash", "annotation_profile"),
-    ("mine", "antismash_annotation_profile"): ("antismash", "annotation_profile"),
+    ("bgc-mining", "antismash_annotation_profile"): ("antismash", "annotation_profile"),
     **{("fbgm", key): ("fbgm", key) for key in _CUSTOM_THRESHOLDS["fbgm"]},
-    **{("mine", key): ("fbgm", key) for key in _CUSTOM_THRESHOLDS["fbgm"]},
+    **{("bgc-mining", key): ("fbgm", key) for key in _CUSTOM_THRESHOLDS["fbgm"]},
     **{("funbgcex", key): ("funbgcex", key) for key in _CUSTOM_THRESHOLDS["funbgcex"]},
-    **{("mine", f"funbgcex_{key}"): ("funbgcex", key) for key in _CUSTOM_THRESHOLDS["funbgcex"]},
+    **{("bgc-mining", f"funbgcex_{key}"): ("funbgcex", key) for key in _CUSTOM_THRESHOLDS["funbgcex"]},
     ("icsbgc", "evalue"): ("icsbgc", "evalue"),
-    ("mine", "icsbgc_evalue"): ("icsbgc", "evalue"),
+    ("bgc-mining", "icsbgc_evalue"): ("icsbgc", "evalue"),
     ("mibig-blast", "evalue"): ("mibig_blast", "evalue"),
     ("bigscape", "cutoff"): ("bigscape", "cutoff"),
     ("bigscape", "classify"): ("bigscape", "classify"),
     ("consolidate", "min_overlap_bp"): ("consolidation", "min_overlap_bp"),
     ("consolidate", "min_overlap_fraction"): ("consolidation", "min_overlap_fraction"),
-    # T192: the captain distance threshold is a consolidation setting of `consolidate` and `mine`
+    # T192: the captain distance threshold is a consolidation setting of `consolidate` and `bgc-mining`
     ("consolidate", "captain_max_distance_bp"): ("consolidation", "captain_max_distance_bp"),
-    ("mine", "captain_max_distance_bp"): ("consolidation", "captain_max_distance_bp"),
+    ("bgc-mining", "captain_max_distance_bp"): ("consolidation", "captain_max_distance_bp"),
     **{
         (command, dest): target
-        for command in ("consolidate", "mine")
+        for command in ("consolidate", "bgc-mining")
         for dest, target in (
             ("bigscape_cutoff", ("bigscape", "cutoff")),
             ("bigscape_classify", ("bigscape", "classify")),
@@ -3448,6 +3643,7 @@ _THRESHOLD_PARAMETER_NAMES = {
 # "<module>.<qualname>:<parameter>" (or "<module>.<constant>") -> the TOOL_DEFAULTS key it reads
 _LIBRARY_DEFAULT_READS = {
     "mining.run_antismash:annotation_profile": "antismash.annotation_profile",
+    "mining.prepare_antismash:annotation_profile": "antismash.annotation_profile",
     **{f"fbgm.run_fbgm:{key}": f"fbgm.{key}" for key in _CUSTOM_THRESHOLDS["fbgm"]},
     **{f"funbgcex.run_funbgcex:{key}": f"funbgcex.{key}" for key in _CUSTOM_THRESHOLDS["funbgcex"]},
     "icsbgc.DEFAULT_EVALUE_THRESHOLD": "icsbgc.evalue",
@@ -3607,8 +3803,8 @@ class TestThresholdsDefinedOnce(unittest.TestCase):
             ("cassis", "meme_evalue"): cassis.CASSIS_DEFAULT_MEME_EVALUE,
             ("cassis", "fimo_pvalue"): cassis.CASSIS_DEFAULT_FIMO_PVALUE,
             ("starfish", "sketch_merge_bp"): starfish.STARFISH_DEFAULT_SKETCH_MERGE_BP,
-            ("step2", "maspr_k"): maspr.MASPR_DEFAULT_K,
-            ("step2", "maspr_flank"): maspr.MASPR_DEFAULT_FLANK,
+            ("chemical_structure", "maspr_k"): maspr.MASPR_DEFAULT_K,
+            ("chemical_structure", "maspr_flank"): maspr.MASPR_DEFAULT_FLANK,
         }
         for (section, key), value in expected.items():
             with self.subTest(key=f"{section}.{key}"):
@@ -3661,7 +3857,7 @@ class TestThresholdsDefinedOnce(unittest.TestCase):
     def test_rules_forward_the_config_without_a_fallback(self):
         from funsuite_bgc_np.defaults import TOOL_DEFAULTS
 
-        blocks = _parse_rule_blocks(RULES_DIR / "step_01_bgc_mining.smk")
+        blocks = _parse_rule_blocks(RULES_DIR / "bgc_mining.smk")
         for rule, section in (
             ("antismash_mining", "antismash"),
             ("fbgm_mining", "fbgm"),
@@ -3841,14 +4037,16 @@ _TIMEOUT_COMMANDS = {
     "icsbgc": "icsbgc",
     "cassis": "cassis",
     "smips": "smips",
+    "interproscan": "interproscan",
     "starfish": "starfish",
     "corefinder": "corefinder",
     "consolidate": "consolidation",
     "bigscape": "bigscape",
     "mibig-blast": "mibig_blast",
-    "structure": "step2",
-    "classify": "step3",
-    "bioactivity": "step4",
+    "bgc-annotate": "bgc_annotate",
+    "chemical-structure": "chemical_structure",
+    "chemical-classification": "chemical_classification",
+    "bioactivity-properties": "bioactivity_properties",
     "bgc-mac": "bgc_mac_map",
     "bgc-map": "bgc_mac_map",
     "admet-ai": "admet_ai",
@@ -3856,6 +4054,8 @@ _TIMEOUT_COMMANDS = {
     "maspr": "maspr",
     "npclassifier": "npclassifier",
     "paras": "paras",
+    "deeploc2": "deeploc2",
+    "refhits": "refhits",
 }
 
 # Adapter -> (config its run needs, funsuite subcommand it runs); its name is its timeouts key.
@@ -3866,6 +4066,7 @@ _TIMEOUT_ADAPTERS = {
     "icsbgc": ({}, "icsbgc"),
     "cassis": ({"anchors": ["G1"]}, "cassis"),
     "smips": ({}, "smips"),
+    "interproscan": ({}, "interproscan"),
     "starfish": ({}, "starfish"),
     "corefinder": ({}, "corefinder"),
     "mibig_blast": ({}, "mibig-blast"),
@@ -3876,6 +4077,8 @@ _TIMEOUT_ADAPTERS = {
     "maspr": ({}, "maspr"),
     "npclassifier": ({}, "npclassifier"),
     "paras": ({}, "paras"),
+    "deeploc2": ({}, "deeploc2"),
+    "refhits": ({}, "refhits"),
 }
 
 
@@ -3919,19 +4122,19 @@ class TestTimeLimitsDefinedOnce(unittest.TestCase):
             self.assertIs(type(value), type(TOOL_TIMEOUTS_MIN[key]), key)
         # common.smk accepts exactly these keys
         self.assertEqual(
-            set(_load_step1_input_functions({})["TIMEOUT_CONFIG_KEYS"]), set(TOOL_TIMEOUTS_MIN)
+            set(_load_bgc_mining_input_functions({})["TIMEOUT_CONFIG_KEYS"]), set(TOOL_TIMEOUTS_MIN)
         )
 
     def test_common_smk_refuses_unknown_keys_and_non_positive_limits(self):
         with self.assertRaises(_FakeWorkflowError) as ctx:
-            _load_step1_input_functions({"timeouts": {"antismsh": 60}})
+            _load_bgc_mining_input_functions({"timeouts": {"antismsh": 60}})
         self.assertIn("Unknown key(s) in the 'timeouts' config section: antismsh.", str(ctx.exception))
         for bad in (0, -5, "1h", True):
             with self.subTest(value=bad), self.assertRaises(_FakeWorkflowError) as ctx:
-                _load_step1_input_functions({"timeouts": {"antismash": bad}})
+                _load_bgc_mining_input_functions({"timeouts": {"antismash": bad}})
             self.assertIn("positive numbers of minutes", str(ctx.exception))
-        _load_step1_input_functions({"timeouts": {"antismash": 0.5, "step3": None}})
-        _load_step1_input_functions({"timeouts": None})
+        _load_bgc_mining_input_functions({"timeouts": {"antismash": 0.5, "chemical_classification": None}})
+        _load_bgc_mining_input_functions({"timeouts": None})
 
     def test_cli_time_limits_are_read_from_the_table(self):
         from funsuite_bgc_np.defaults import TOOL_TIMEOUTS_MIN
@@ -3998,11 +4201,11 @@ class TestTimeLimitsDefinedOnce(unittest.TestCase):
             StrategyFactory.get_bioactivity_strategy("ensemble").predict_bioactivity(
                 Path("s.json"), Path("c.json"), Path("out/b.json"), Path("out/b.tsv"), config={}
             )
-        (step3, kw3), (step4, kw4) = calls
-        self.assertEqual(step3[-2:], ["--timeout-min", "30"])
-        self.assertEqual((kw3["timeout_min"], kw3["timeout_key"]), (30, "step3"))
-        self.assertNotIn("--timeout-min", step4)
-        self.assertEqual((kw4["timeout_min"], kw4["timeout_key"]), (None, "step4"))
+        (chemical_classification, kw3), (bioactivity_properties, kw4) = calls
+        self.assertEqual(chemical_classification[-2:], ["--timeout-min", "30"])
+        self.assertEqual((kw3["timeout_min"], kw3["timeout_key"]), (30, "chemical_classification"))
+        self.assertNotIn("--timeout-min", bioactivity_properties)
+        self.assertEqual((kw4["timeout_min"], kw4["timeout_key"]), (None, "bioactivity_properties"))
 
         with tempfile.TemporaryDirectory() as tmp:
             pid_file = Path(tmp) / "worker.pid"
@@ -4016,7 +4219,7 @@ class TestTimeLimitsDefinedOnce(unittest.TestCase):
                     StrategyFactory.get_structure_strategy("ensemble").predict(
                         Path("c.json"), Path(tmp) / "p.json", Path(tmp) / "p.tsv", config={"timeout_min": 0.02}
                     )
-            self.assertIn("timeouts.step2", str(ctx.exception))
+            self.assertIn("timeouts.chemical_structure", str(ctx.exception))
             self.assertTrue(_process_gone(pid_file))
 
     def test_rule_scripts_read_threads_and_the_configured_limit(self):
@@ -4032,7 +4235,15 @@ class TestTimeLimitsDefinedOnce(unittest.TestCase):
         except ImportError:  # Snakemake 8
             from snakemake.io import Params
 
-        config = {"timeouts": {"funbgcex": 45, "consolidation": 99, "step2": 11, "step3": 12, "step4": 13}}
+        config = {
+            "timeouts": {
+                "funbgcex": 45,
+                "consolidation": 99,
+                "chemical_structure": 11,
+                "chemical_classification": 12,
+                "bioactivity_properties": 13,
+            }
+        }
 
         # Step 1 tools: the adapter gets timeouts.<tool> and Snakemake's threads.
         smk = types.SimpleNamespace(
@@ -4087,12 +4298,12 @@ class TestTimeLimitsDefinedOnce(unittest.TestCase):
 
         # Steps 2-4: the strategy gets timeout_min in its config (None when unset).
         for module, key, inputs, outputs, factory in (
-            (run_structure_prediction, "step2", {"consolidated_json": "c.json"},
+            (run_structure_prediction, "chemical_structure", {"consolidated_json": "c.json"},
              {"predictions_json": "p.json", "predictions_tsv": "p.tsv", "routes_tsv": "structure_routes.tsv"},
              "get_structure_strategy"),
-            (run_chemical_classification, "step3", {"structures": "p.json"},
+            (run_chemical_classification, "chemical_classification", {"structures": "p.json"},
              {"classification_json": "c.json", "classification_tsv": "c.tsv"}, "get_classification_strategy"),
-            (run_bioactivity_prediction, "step4", {"structures": "p.json", "classification": "c.json"},
+            (run_bioactivity_prediction, "bioactivity_properties", {"structures": "p.json", "classification": "c.json"},
              {"bioactivity_json": "b.json", "bioactivity_tsv": "b.tsv"}, "get_bioactivity_strategy"),
         ):
             for smk_config, expected in ((config, config["timeouts"][key]), ({}, None)):
@@ -4119,6 +4330,7 @@ class TestTimeLimitsDefinedOnce(unittest.TestCase):
             ("src/funsuite_bgc_np/maspr.py", "ask"),
             ("src/funsuite_bgc_np/npclassifier.py", "_run"),
             ("src/funsuite_bgc_np/paras.py", "predict"),
+            ("src/funsuite_bgc_np/deeploc2.py", "predict"),
             ("workflow/scripts/adapters/base.py", "run_logged_command"),
         }
         unbounded, popen_sites, popen_with_open_stdin = [], set(), []
@@ -4150,15 +4362,15 @@ class TestTimeLimitsDefinedOnce(unittest.TestCase):
         self.assertEqual(popen_with_open_stdin, [])
 
     def test_mine_has_a_timeout_option_without_a_table_key(self):
-        """T117: `funsuite mine` runs several tools, so its --timeout-min has no TOOL_TIMEOUTS_MIN
+        """T117: `funsuite bgc-mining` runs several tools, so its --timeout-min has no TOOL_TIMEOUTS_MIN
         key and no `timeouts.` entry (Snakemake and the web runner bound each tool themselves):
         unset, every tool and the consolidation keep their own limit."""
         parser, commands = self._subparsers()
-        self.assertIsNone(commands["mine"].get_default("timeout_min"))
-        self.assertNotIn("mine", _TIMEOUT_COMMANDS)
-        self.assertEqual(parser.parse_args(["mine", "g", "--timeout-min", "45"]).timeout_min, 45.0)
+        self.assertIsNone(commands["bgc-mining"].get_default("timeout_min"))
+        self.assertNotIn("bgc-mining", _TIMEOUT_COMMANDS)
+        self.assertEqual(parser.parse_args(["bgc-mining", "g", "--timeout-min", "45"]).timeout_min, 45.0)
         with self.assertRaises(SystemExit):
-            parser.parse_args(["mine", "g", "--timeout-min", "0"])
+            parser.parse_args(["bgc-mining", "g", "--timeout-min", "0"])
 
 
 class TestGateVerifiesTheConfiguredRestSettings(unittest.TestCase):
@@ -4169,7 +4381,7 @@ class TestGateVerifiesTheConfiguredRestSettings(unittest.TestCase):
     locally and reads no setting."""
 
     CACHE_SETTING = {"classyfire": "cache_dir", "deeppk": "cache_dir"}
-    LISTED = {"step1": [], "step3": ["classyfire"], "step4": ["deeppk"]}
+    LISTED = {"bgc_mining": [], "chemical_classification": ["classyfire"], "bioactivity_properties": ["deeppk"]}
 
     def _tmp(self) -> Path:
         directory = tempfile.TemporaryDirectory()
@@ -4187,7 +4399,10 @@ class TestGateVerifiesTheConfiguredRestSettings(unittest.TestCase):
 
     def test_onstart_hands_the_two_sections_to_the_gate(self):
         config = {
-            "tools": _no_step1(step3=["classify"], step4=["bioactivity"]),
+            "tools": _no_bgc_mining(
+                chemical_classification=["chemical_classification"],
+                bioactivity_properties=["bioactivity_properties"],
+            ),
             "npclassifier": {"enabled": True},
             "classyfire": {"cache_dir": "/cf", "enabled": False},
             "deeppk": {"enabled": True, "cache_dir": "/dpk"},
@@ -4201,7 +4416,7 @@ class TestGateVerifiesTheConfiguredRestSettings(unittest.TestCase):
             },
         )
         # A config without the sections still gives the two (empty: the defaults).
-        self.assertEqual(_gate({"tools": _no_step1()})["tool_settings"], {tool: {} for tool in self.CACHE_SETTING})
+        self.assertEqual(_gate({"tools": _no_bgc_mining()})["tool_settings"], {tool: {} for tool in self.CACHE_SETTING})
 
     def test_onstart_reads_them_with_the_one_function_and_passes_them_to_the_gate(self):
         snakefile = (REPO_ROOT / "workflow" / "Snakefile").read_text(encoding="utf-8")
@@ -4225,7 +4440,7 @@ class TestGateVerifiesTheConfiguredRestSettings(unittest.TestCase):
                 bad = self._unwritable()
                 with self.assertRaises(RuntimeError) as caught:
                     preflight_check_tools(
-                        tools={"step3": [tool] if tool != "deeppk" else [], "step4": [tool] if tool == "deeppk" else []},
+                        tools={"chemical_classification": [tool] if tool != "deeppk" else [], "bioactivity_properties": [tool] if tool == "deeppk" else []},
                         tool_settings={tool: {key: bad}},
                     )
                 message = str(caught.exception)
@@ -4243,11 +4458,11 @@ class TestGateVerifiesTheConfiguredRestSettings(unittest.TestCase):
         )
 
     def test_a_service_the_gate_does_not_list_is_not_checked(self):
-        """`deeppk.enabled: false` leaves deeppk out of `tools.step4`: its settings are read, not verified."""
+        """`deeppk.enabled: false` leaves deeppk out of the gate's `step4` list: its settings are read, not verified."""
         from funsuite_bgc_np.setup_tools import preflight_check_tools
 
         preflight_check_tools(
-            tools={"step1": [], "step3": [], "step4": []},
+            tools={"bgc_mining": [], "chemical_classification": [], "bioactivity_properties": []},
             tool_settings={tool: {"cache_dir": self._unwritable()} for tool in self.CACHE_SETTING},
         )
 
@@ -4280,12 +4495,12 @@ class TestGateVerifiesTheConfiguredRestSettings(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "reads no settings"):
             check_tool_health("antismash", settings={})
         with self.assertRaisesRegex(ValueError, "do not apply"):
-            preflight_check_tools(tools={"step1": []}, tool_settings={"antismash": {}})
+            preflight_check_tools(tools={"bgc_mining": []}, tool_settings={"antismash": {}})
         # NP-Classifier ran through a REST section until T191 and reads none now.
         with self.assertRaisesRegex(ValueError, "reads no settings"):
             check_tool_health("npclassifier", settings={})
         with self.assertRaisesRegex(ValueError, "do not apply"):
-            preflight_check_tools(tools={"step3": []}, tool_settings={"npclassifier": {}})
+            preflight_check_tools(tools={"chemical_classification": []}, tool_settings={"npclassifier": {}})
 
     def test_without_settings_the_defaults_are_checked_as_before(self):
         from funsuite_bgc_np import setup_tools
@@ -4331,7 +4546,7 @@ class TestGateVerifiesTheConfiguredRestSettings(unittest.TestCase):
         for section in sections:
             with self.subTest(section=section):
                 args = parser.parse_args(
-                    ["classify", "results/s",
+                    ["chemical-classification", "results/s",
                      *classyfire_cli_options({**section, "submit_queries": False}, prefix="--classyfire-")]
                 )
                 self.assertEqual(
@@ -4339,7 +4554,7 @@ class TestGateVerifiesTheConfiguredRestSettings(unittest.TestCase):
                     ClassyFireConfig.from_mapping({**section, "submit_queries": False}),
                 )
                 dpk = {k: v for k, v in section.items() if k not in ("requests_per_second",)}
-                args = parser.parse_args(["bioactivity", "results/s", *deeppk_bioactivity_options({"enabled": True, **dpk})])
+                args = parser.parse_args(["bioactivity-properties", "results/s", *deeppk_bioactivity_options({"enabled": True, **dpk})])
                 self.assertEqual(cli._deeppk_config_from_args(args), DeepPKConfig.from_mapping(dpk))
 
 
@@ -4476,3 +4691,102 @@ class TestRuleCommandsPassTheirLogDirectory(unittest.TestCase):
                     directory = cmd[cmd.index("--log-dir") + 1]
                     self.assertEqual(directory, str(log_file.parent))
                     self.assertEqual(parser.parse_args(cmd[1:]).log_dir, directory)
+
+
+class TestInterProScanRunsInBgcAnnotate(unittest.TestCase):
+    """Decision 41 (T316): InterProScan runs only on the proteins of the consolidated BGCs, inside the bgc_annotate job
+    (interproscan_ingest), and SMIPS reads that run there. No BGC Mining rule runs either, a config that lists one in
+    tools.bgc_mining stops the parse, and the standalone adapters keep wrapping `funsuite interproscan` /
+    `funsuite smips` on a genome."""
+
+    def test_no_bgc_mining_rule_runs_interproscan_or_smips(self):
+        blocks = _parse_rule_blocks(RULES_DIR / "bgc_mining.smk")
+        self.assertNotIn("interproscan", blocks)
+        self.assertNotIn("smips_mining", blocks)
+        snakefile = (REPO_ROOT / "workflow" / "Snakefile").read_text(encoding="utf-8")
+        self.assertNotIn('expand("results/{sample}/interproscan"', snakefile)
+        self.assertNotIn('expand("results/{sample}/smips"', snakefile)
+        self.assertNotIn("prepare_interproscan", snakefile)
+        self.assertNotIn("prepare_smips", snakefile)
+        common = (RULES_DIR / "common.smk").read_text(encoding="utf-8")
+        for gone in ("get_smips_interproscan_input", "get_smips_config", "get_cassis_smips_input"):
+            self.assertNotIn(gone, common)
+        self.assertNotIn("interproscan", common[common.index("BGC_MINING_MINING_TOOLS = [") :].split("]", 1)[0])
+
+    def test_listing_them_in_bgc_mining_stops_the_parse(self):
+        for tools in (["antismash", "interproscan"], ["antismash", "smips"], ["interproscan", "smips"]):
+            with self.subTest(tools=tools), self.assertRaises(_FakeWorkflowError) as ctx:
+                _load_bgc_mining_input_functions({"tools": {"bgc_mining": tools}})
+            self.assertIn("no longer run in BGC Mining (decision 41)", str(ctx.exception))
+            self.assertIn("interproscan_ingest", str(ctx.exception))
+        # the sections the genome-wide rules read are gone with them
+        for section in ("interproscan", "smips"):
+            with self.subTest(section=section), self.assertRaises(_FakeWorkflowError) as ctx:
+                _load_bgc_mining_input_functions({"tools": {"bgc_mining": ["antismash"]}, section: {}})
+            self.assertIn(section, str(ctx.exception))
+
+    def test_the_bgc_annotate_rule_takes_no_interproscan_input(self):
+        rule = _parse_rule_blocks(RULES_DIR / "bgc_annotate.smk")["bgc_annotate"]
+        self.assertNotIn("results/{sample}/interproscan", rule)
+        self.assertNotIn("smips", rule.split("output:", 1)[0].split("input:", 1)[1])
+        self.assertIn("bgc_mining=get_bgc_annotate_bgc_mining_inputs", rule)
+        wc = types.SimpleNamespace(sample="s1")
+        for listed in (["interproscan_ingest"], ["interproscan_ingest", "localization", "transcription_factors"]):
+            with self.subTest(listed=listed):
+                ns = _load_bgc_mining_input_functions({"tools": {"bgc_mining": ["antismash"], "bgc_annotate": listed}})
+                self.assertEqual(ns["get_bgc_annotate_bgc_mining_inputs"](wc), [])
+
+    def test_a_reader_of_the_run_needs_its_maker_in_the_same_job(self):
+        for reader in ("localization", "transcription_factors"):
+            with self.subTest(reader=reader), self.assertRaises(_FakeWorkflowError) as ctx:
+                _load_bgc_mining_input_functions({"tools": {"bgc_mining": [], "bgc_annotate": [reader]}})
+            self.assertIn("add interproscan_ingest to tools.bgc_annotate", str(ctx.exception))
+
+    def test_the_run_makers_and_readers_equal_the_annotators(self):
+        from funsuite_bgc_np.bgc_annotate import ANNOTATORS
+
+        ns = _load_bgc_mining_input_functions({"tools": {"bgc_mining": []}})
+        makers = {annotator.provides_run: name for name, annotator in ANNOTATORS.items() if annotator.provides_run}
+        readers = {name: tuple(annotator.reads_runs) for name, annotator in ANNOTATORS.items() if annotator.reads_runs}
+        self.assertEqual(ns["BGC_ANNOTATE_RUN_MAKERS"], makers)
+        self.assertEqual(ns["BGC_ANNOTATE_READS_RUNS"], readers)
+
+    def test_the_standalone_adapters(self):
+        adapter = ToolAdapterFactory.get_adapter("interproscan", timeout_min=600)
+        captured = {}
+        with mock.patch.object(adapter, "_execute_command", side_effect=lambda cmd, log_file=None, **kw: captured.update(cmd=cmd)):
+            out = adapter.run(
+                Path("data/genomes/s1"),
+                Path("results/s1/interproscan"),
+                config={"applications": ["Pfam", "DeepTMHMM2"], "skip_deep_learning": "true", "install_dir": "/ips", "precalc_lookup": "false"},
+                threads=4,
+                log_file=Path("logs/s1/interproscan.log"),
+            )
+        self.assertEqual(out, Path("results/s1/interproscan"))
+        self.assertEqual(
+            captured["cmd"],
+            [
+                "funsuite", "interproscan", "data/genomes/s1", "--output-dir", "results/s1", "--cpus", "4",
+                "--install-dir", "/ips", "--applications", "Pfam,DeepTMHMM2", "--skip-deep-learning",
+                "--timeout-min", "600", "--log-dir", "logs/s1",
+            ],
+        )
+        smips = ToolAdapterFactory.get_adapter("smips")
+        for config, expected in (
+            ({"interproscan_run": True, "applications": ["Pfam"]}, ["--interproscan-run", "--applications", "Pfam"]),
+            ({"interproscan_tsv": "/t.tsv", "interproscan_run": True}, ["--interproscan-tsv", "/t.tsv"]),
+        ):
+            with self.subTest(config=config), mock.patch.object(
+                smips, "_execute_command", side_effect=lambda cmd, log_file=None, **kw: captured.update(cmd=cmd)
+            ):
+                smips.run(Path("data/genomes/s1"), Path("results/s1/smips"), config=config)
+                self.assertEqual(captured["cmd"][5:], expected)
+
+    def test_the_adapter_reads_a_switch_as_the_package_does(self):
+        from adapters.interproscan import _is_true
+
+        from funsuite_bgc_np.setup_tools import _setting_is_true
+
+        for value in (True, False, None, "true", "TRUE ", "yes", "on", "1", "false", "no", 0, 1, [], "maybe"):
+            with self.subTest(value=value):
+                self.assertEqual(_is_true(value), _setting_is_true(value))

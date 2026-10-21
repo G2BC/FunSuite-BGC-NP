@@ -54,7 +54,10 @@ warning; a run whose table has rows but no result directory, a promoter table th
 match the predictions, or a missing annotation are inconsistent runs and raise. What the parser
 reads and does not turn into a :class:`RawBGC` (an anchor whose table holds only its header: no
 cluster prediction; a skipped cluster) is also returned by :meth:`CASSISParser.run_notes`, which
-the consolidation records in ``metadata.tool_runs.CASSIS.notes`` (T141).
+the consolidation records in ``metadata.tool_runs.CASSIS.notes`` (T141). Since T260 (CASSIS once per anchor gene,
+decision 35) the notes start with one sentence per anchor the run did not give to ``cassis.pl`` because antiSMASH's own
+CASSIS had delimited it (the manifest's ``skipped_anchors``, :func:`skipped_anchor_note`), a table an earlier run left
+for such an anchor is not read, and a run that skipped every anchor (no table at all) is still detected.
 
 Verified against a real run: ``tests/fixtures/cassis`` holds the driver's output for
 *Aspergillus fumigatus* Af293 chromosome 6 (anchor ``AFUA_6G09660``, gliotoxin) produced
@@ -69,14 +72,14 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from ..models import upstream_method
+from ..models import CASSIS_PL_TOOL, CassisBoundaryEvidence, upstream_method
 from ..ontology import standardize_scaffold_name
 from .base import BaseParser, RawBGC, safe_read_json
 
 logger = logging.getLogger(__name__)
 
 #: Upstream tool name used in ``method`` labels (``upstream:cassis@<commit>``).
-CASSIS_TOOL = "cassis"
+CASSIS_TOOL = CASSIS_PL_TOOL
 #: Suffix of the per-anchor prediction table (``<anchor>_all_predictions.csv``, cassis.pl 1719).
 CASSIS_PREDICTIONS_SUFFIX = "_all_predictions.csv"
 #: Sub-directory of ``<dir>/<cluster>/`` holding the table and the result directories (1718).
@@ -112,6 +115,35 @@ CASSIS_BS_PER_PROMOTER_HEADERS: dict[tuple[str, ...], str] = {
 CASSIS_ANNOTATION_COLUMNS = ("gene", "contig", "start", "stop", "strand")  # 533-537
 #: Value cassis.pl writes when a promoter has no binding site (1622) or SiTaR has no score.
 CASSIS_NO_VALUE = "-"
+
+#: Why the wrapper did not give an anchor gene to ``cassis.pl`` (T260, decision 35): the anchor is a core gene of an
+#: antiSMASH run with ``--cassis`` on the same sample, and antiSMASH's own CASSIS delimits every core gene, so a
+#: ``cassis.pl`` run would be the anchor's second CASSIS run. Recorded per anchor in ``skipped_anchors`` of
+#: ``<sample>_cassis_runs.json`` (``funsuite cassis``, and ``boundaries/`` of ``funsuite icsbgc``) whether or not
+#: antiSMASH's CASSIS predicted anything for it.
+SKIP_DELIMITED_BY_ANTISMASH = "delimited_by_antismash_cassis"
+
+
+def skipped_anchor_note(entry: dict[str, Any]) -> str:
+    """The sentence the consolidation records (``metadata.tool_runs[...].notes``) for one entry of a manifest's
+    ``skipped_anchors``, from what the entry records."""
+    anchor = entry.get("anchor")
+    reason = entry.get("reason")
+    if reason != SKIP_DELIMITED_BY_ANTISMASH:
+        return f"anchor {anchor}: cassis.pl not run ({reason})"
+    predictions = entry.get("antismash_predictions")
+    kept = entry.get("antismash_predictions_kept")
+    if predictions == 0:
+        outcome = "which predicted no subregion for it"
+    elif isinstance(predictions, int):
+        outcome = f"which made {predictions} prediction(s) for it, {kept} kept in an antiSMASH region"
+    else:
+        outcome = "whose predictions are not recorded"
+    return (
+        f"anchor {anchor}: cassis.pl not run ({reason}): it is the antiSMASH core gene "
+        f"{entry.get('antismash_core_gene')} of record {entry.get('antismash_record')}, already delimited by "
+        f"antiSMASH's own CASSIS ({entry.get('antismash_method')}), {outcome}; CASSIS runs once per anchor gene"
+    )
 
 
 @dataclass(frozen=True)
@@ -539,16 +571,33 @@ class CASSISParser(BaseParser):
         self._notes: list[str] = []
 
     def run_notes(self) -> list[str]:
-        """The anchors that gave no cluster and the clusters skipped by the last :meth:`parse` (T141)."""
+        """The anchors ``cassis.pl`` was not run for because antiSMASH's own CASSIS delimited them (T260), then the
+        anchors that gave no cluster and the clusters skipped by the last :meth:`parse` (T141)."""
         return list(self._notes)
 
     def can_parse(self, tool_dir: Path) -> bool:
+        """A directory with a ``cassis.pl`` prediction table, or whose manifest records anchors it skipped (T260: a
+        run whose every anchor antiSMASH's CASSIS had delimited ran ``cassis.pl`` on none, and says so)."""
         if not tool_dir.is_dir():
             return False
-        return any(
+        if any(
             entry.is_file()
             for entry in tool_dir.glob(f"*/{CASSIS_CLUSTER_SUBDIR}/*{CASSIS_PREDICTIONS_SUFFIX}")
-        )
+        ):
+            return True
+        return bool(_load_manifest(tool_dir).get("skipped_anchors"))
+
+    @staticmethod
+    def _prediction_tables(tool_dir: Path, manifest: dict[str, Any]) -> list[Path]:
+        """The ``<anchor>/CLUSTER/<anchor>_all_predictions.csv`` tables of the directory, less those of the anchors
+        the manifest says this run skipped (T260): such a table was left by an earlier run that gave the anchor to
+        ``cassis.pl``, and reading it would count the anchor's CASSIS twice (antiSMASH's and that one)."""
+        tables = sorted(tool_dir.glob(f"*/{CASSIS_CLUSTER_SUBDIR}/*{CASSIS_PREDICTIONS_SUFFIX}"))
+        skipped = manifest.get("skipped_anchors")
+        excluded = {
+            str(entry.get("anchor")) for entry in (skipped if isinstance(skipped, list) else []) if isinstance(entry, dict)
+        }
+        return [table for table in tables if table.parent.parent.name not in excluded]
 
     def parse(
         self,
@@ -560,6 +609,13 @@ class CASSISParser(BaseParser):
         if not self.can_parse(tool_dir):
             return []
         manifest = _load_manifest(tool_dir)
+        skipped = manifest.get("skipped_anchors")
+        self._notes.extend(
+            skipped_anchor_note(entry) for entry in (skipped if isinstance(skipped, list) else []) if isinstance(entry, dict)
+        )
+        tables = self._prediction_tables(tool_dir, manifest)
+        if not tables:
+            return []
         annotation_file = tool_dir / str(manifest.get("annotation_file") or CASSIS_ANNOTATION_FILE)
         promoter_file = tool_dir / CASSIS_PROMOTER_POSITIONS
         for required, what in ((annotation_file, "annotation"), (promoter_file, "promoter table")):
@@ -574,9 +630,7 @@ class CASSISParser(BaseParser):
         method = cassis_method_label(manifest)
 
         raw_bgcs: list[RawBGC] = []
-        for predictions_csv in sorted(
-            tool_dir.glob(f"*/{CASSIS_CLUSTER_SUBDIR}/*{CASSIS_PREDICTIONS_SUFFIX}")
-        ):
+        for predictions_csv in tables:
             for cluster in read_cassis_anchor_results(predictions_csv, promoters, annotation, self._notes):
                 raw_bgcs.append(self._to_raw_bgc(cluster, manifest, method, known_scaffolds))
         return raw_bgcs
@@ -622,9 +676,37 @@ class CASSISParser(BaseParser):
             "tool_version": manifest.get("tool_version"),
             "citation": manifest.get("citation"),
         }
+        original_id = f"{cluster.cluster_name}:{cluster.result_dir.name}"
+        # The same cluster as boundary evidence (T259): the kind of record antiSMASH's own CASSIS predictions become
+        # (``parsers/antismash.py``), so a reader of ``ConsolidatedBGC.cassis_boundary_evidence`` meets both, told
+        # apart by ``method``. The record's ``ToolEvidence`` keeps everything else read here.
+        boundary = CassisBoundaryEvidence(
+            anchor=cluster.anchor,
+            start=cluster.start,
+            end=cluster.end,
+            first_gene=cluster.first_gene,
+            last_gene=cluster.last_gene,
+            method=method,
+            source_tool="CASSIS",
+            source_id=original_id,
+            metadata={
+                key: metadata[key]
+                for key in (
+                    "cluster",
+                    "result_dir",
+                    "first_promoter",
+                    "last_promoter",
+                    "promoter_count",
+                    "upstream_border_motif",
+                    "downstream_border_motif",
+                    "motif_scores",
+                    "motif_score_type",
+                )
+            },
+        )
         return RawBGC(
             tool_name=self.tool_name,
-            original_id=f"{cluster.cluster_name}:{cluster.result_dir.name}",
+            original_id=original_id,
             scaffold=standardize_scaffold_name(cluster.contig, known_scaffolds),
             start=cluster.start,
             end=cluster.end,
@@ -633,5 +715,6 @@ class CASSISParser(BaseParser):
             method=method,
             core_genes=[cluster.anchor] if cluster.anchor in cluster.genes else [],
             all_genes=list(cluster.genes),
+            cassis_boundary_evidence=[boundary],
             metadata=metadata,
         )

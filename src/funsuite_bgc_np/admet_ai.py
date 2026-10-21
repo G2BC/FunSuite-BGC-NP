@@ -38,7 +38,7 @@ Environment (T86): ``admet_predict`` and its stack live only in ``workflow/envs/
 (conda env ``funsuite-admet-ai``). ``funsuite setup`` stores its prefix as
 ``FUNSUITE_ADMET_AI_ENV``; when it is set, ``admet_predict`` is taken from that environment's
 ``bin/`` only and the version and package checks probe its interpreter, so the root environment
-(``funsuite bioactivity``, the web runner, the Snakemake ``onstart`` gate) runs ADMET-AI. Unset,
+(``funsuite bioactivity-properties``, the web runner, the Snakemake ``onstart`` gate) runs ADMET-AI. Unset,
 the running environment must carry it (inside ``funsuite-admet-ai`` or the Step 4 rule env).
 """
 

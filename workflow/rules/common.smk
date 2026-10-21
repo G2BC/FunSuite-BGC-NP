@@ -159,7 +159,7 @@ def get_genome_input(wildcards):
 # cores Snakemake was given (`--cores N`, `--cores all` or `-j N`; a dry run without `--cores`
 # counts 1), which Snakemake caps a rule's threads at anyway, so the tool and the rule run on
 # every core the run may use. The `threads:` key of a rule's config section (`antismash:`,
-# `fbgm:`, ..., `step2:`) is an optional override, absent by default: set it to run several
+# `fbgm:`, ..., `chemical_structure:`) is an optional override, absent by default: set it to run several
 # rules side by side, or on a cluster, where `workflow.cores` is the local `--cores` and not
 # what a node gives one job. The rule script hands `threads` to the adapter or strategy, which
 # passes it to the command's `--cpus`, and the command to the tool's own parallelism option or
@@ -212,10 +212,10 @@ def get_sample_metadata(wildcards):
 # linux-64). Without it `starfish_mining` runs on the conda env `funsuite setup` builds, on
 # Linux and on macOS (osx-64 under Rosetta 2 on Apple silicon). Every other rule
 # always runs on its conda env: CASSIS and icsbgc have no image (T103, board decision 18;
-# they run from `funsuite-cassis` / `funsuite-icsbgc` / `funsuite-meme`) and `smips` has
-# none (T80): InterProScan 6 is a Nextflow pipeline that starts every member tool in its
-# own container itself, so the rule runs on its conda env and drives the host's container
-# engine.
+# they run from `funsuite-cassis` / `funsuite-icsbgc` / `funsuite-meme`) and InterProScan
+# has none (T80): InterProScan 6 is a Nextflow pipeline that starts every member tool in its
+# own container itself, so the bgc_annotate rule that runs it (decision 41) drives the host's
+# container engine.
 #
 # `use_container: true` in the config attaches the image configured under `containers:`
 # to `starfish_mining`; the default (false) leaves every rule on its conda env alone and the
@@ -254,7 +254,7 @@ def _check_removed_container_keys():
 
 _check_removed_container_keys()
 
-#: Rules that accept a `container:` directive, keyed by their `tools.step1` name.
+#: Rules that accept a `container:` directive, keyed by their `tools.bgc_mining` name.
 CONTAINERIZED_TOOLS = ("starfish",)
 
 
@@ -270,16 +270,16 @@ def get_container(tool):
     """
     if not USE_CONTAINER:
         return None
-    if tool not in CONTAINER_IMAGES and tool in _active_step1_tools():
+    if tool not in CONTAINER_IMAGES and tool in _active_bgc_mining_tools():
         raise WorkflowError(
             f"use_container is enabled but config['containers'] has no entry for the "
             f"active tool '{tool}'. Add containers.{tool} (the definitions in "
             f"workflow/containers/ and config/README.md list the images), set it to an "
             f"empty string to run '{tool}' outside a container, or drop it from "
-            f"tools.step1."
+            f"tools.bgc_mining."
         )
     image = str(CONTAINER_IMAGES.get(tool) or "").strip() or None
-    if image and tool in _active_step1_tools():
+    if image and tool in _active_bgc_mining_tools():
         problems = _container_image_problems(tool, image)
         if problems:
             raise WorkflowError(
@@ -315,7 +315,7 @@ def gate_container_images(use_apptainer):
     """
     images = {}
     for tool in CONTAINERIZED_TOOLS:
-        if tool in _active_step1_tools():
+        if tool in _active_bgc_mining_tools():
             image = get_container(tool)
             if image:
                 images[tool] = image
@@ -334,40 +334,137 @@ def gate_container_images(use_apptainer):
 # Step 1 producers. Mining tools read the genome; corefinder, mibig_blast and bigscape
 # read the mining outputs (and must therefore never depend on their own directory);
 # bgc_consolidation reads all of them.
-STEP1_MINING_TOOLS = [
+BGC_MINING_MINING_TOOLS = [
     "antismash",
     "fbgm",
     "funbgcex",
     "icsbgc",
     "cassis",
-    "smips",
     "starfish",
 ]
-STEP1_ANNOTATION_TOOLS = ["corefinder", "mibig_blast", "bigscape"]
+BGC_MINING_ANNOTATION_TOOLS = ["corefinder", "mibig_blast", "bigscape"]
 
 
-def _active_step1_tools():
-    return config.get("tools", {}).get("step1", ["antismash", "consolidate"])
+def _active_bgc_mining_tools():
+    return config.get("tools", {}).get("bgc_mining", ["antismash", "consolidate"])
+
+
+# ------------------------------------------------------------------------------
+# Known config keys (T250): steps are named by their function
+# ------------------------------------------------------------------------------
+# The workflow reads only the keys below. A key it does not know (a typo, or a key it no longer
+# reads) would be ignored silently and the defaults would run in its place, so it stops the
+# workflow when it is parsed, a dry run included, with one generic message per section that lists
+# the known keys (the `timeouts:` section has its own check, `_check_timeouts` below). There is
+# no alias: a key is renamed in the config, never translated here.
+#: Top-level keys of the config: the sections the workflow (Snakefile, rules, rule scripts and the
+#: onstart gate) reads. tests/test_config_step_keys.py keeps this equal to what the workflow reads.
+CONFIG_TOP_LEVEL_KEYS = (
+    "samples",
+    "dirs",
+    "use_container",
+    "containers",
+    "tools",
+    "timeouts",
+    "antismash",
+    "fbgm",
+    "funbgcex",
+    "icsbgc",
+    "cassis",
+    "starfish",
+    "corefinder",
+    "mibig_blast",
+    "bigscape",
+    "consolidation",
+    "bgc_annotate",
+    "chemical_structure",
+    "chemical_classification",
+    "bioactivity_properties",
+    "npclassifier",
+    "classyfire",
+    "deeppk",
+)
+#: Keys of the `tools:` section: one tool list per step, named by the step's function.
+#: `bgc_annotate` lists BGC Annotate's annotators (T265; antismash_harvest since T267).
+TOOLS_CONFIG_KEYS = (
+    "bgc_mining",
+    "bgc_annotate",
+    "chemical_structure",
+    "chemical_classification",
+    "bioactivity_properties",
+)
+
+
+def _unknown_keys(section, known, where):
+    """The line naming the keys of `section` that are not in `known`, or None when there is none."""
+    unknown = sorted(str(key) for key in set(section or {}) - set(known))
+    if not unknown:
+        return None
+    return (
+        f"Unknown key(s) {where}: {', '.join(unknown)}. Known keys: {', '.join(known)}."
+    )
+
+
+def _check_config_keys():
+    """An unknown top-level key or `tools:` key stops the workflow when it is parsed (T250)."""
+    problems = [
+        line
+        for line in (
+            _unknown_keys(
+                config, CONFIG_TOP_LEVEL_KEYS, "at the top level of the config"
+            ),
+            _unknown_keys(
+                config.get("tools"), TOOLS_CONFIG_KEYS, "in the 'tools' config section"
+            ),
+        )
+        if line
+    ]
+    if problems:
+        raise WorkflowError(
+            "\n".join(problems)
+            + "\nRemove or rename them: the workflow would not read them (config/README.md)."
+        )
+
+
+_check_config_keys()
+
+
+def _check_bgc_mining_tools_moved():
+    """InterProScan and SMIPS are no BGC Mining tools since decision 41 (T316): the bgc_annotate rule
+    runs them on the proteins of the consolidated BGCs. Listing them in tools.bgc_mining stops the
+    workflow when it is parsed, instead of a list that silently runs neither."""
+    moved = sorted({"interproscan", "smips"} & set(_active_bgc_mining_tools()))
+    if moved:
+        raise WorkflowError(
+            f"tools.bgc_mining lists {', '.join(moved)}, which no longer run in BGC Mining (decision 41): "
+            "the bgc_annotate rule runs InterProScan and SMIPS on the proteins of the consolidated BGCs "
+            "(interproscan_ingest in tools.bgc_annotate). Remove them from tools.bgc_mining (config/README.md)."
+        )
+
+
+_check_bgc_mining_tools_moved()
 
 
 def _check_cassis_anchor_source():
     """cassis.pl runs once per anchor gene and has no genome-wide mode: an active cassis needs
-    `cassis.anchors`, `cassis.anchors_file` or `cassis.anchors_from_smips`, and the last one
-    needs smips listed too, so that the onstart gate verifies it. Checked when the workflow is
-    parsed, before any job runs (as `funsuite mine` refuses cassis without anchors)."""
-    if "cassis" not in _active_step1_tools():
-        return
+    `cassis.anchors` or `cassis.anchors_file`. `cassis.anchors_from_smips` stays false (decision 41,
+    T316: SMIPS no longer runs in BGC Mining, so no rule lists its anchors before cassis_mining).
+    Checked when the workflow is parsed, before any job runs (as `funsuite bgc-mining` refuses cassis
+    without anchors).
+    """
     cfg = config.get("cassis") or {}
     if cfg.get("anchors_from_smips"):
-        if "smips" not in _active_step1_tools():
-            raise WorkflowError(
-                "cassis.anchors_from_smips reads results/<sample>/smips/<sample>_smips_anchors.txt: "
-                "add 'smips' to tools.step1 (the onstart gate verifies only the listed tools)."
-            )
-    elif not (cfg.get("anchors") or cfg.get("anchors_file")):
         raise WorkflowError(
-            "'cassis' is in tools.step1 but has no anchor genes: set cassis.anchors, "
-            "cassis.anchors_file or cassis.anchors_from_smips (with 'smips' in tools.step1)."
+            "cassis.anchors_from_smips: SMIPS no longer runs in BGC Mining (decision 41: it runs in "
+            "bgc_annotate on the BGC proteins), so no SMIPS anchor exists before cassis_mining. Set "
+            "cassis.anchors_from_smips: false and give cassis.anchors or cassis.anchors_file."
+        )
+    if "cassis" not in _active_bgc_mining_tools():
+        return
+    if not (cfg.get("anchors") or cfg.get("anchors_file")):
+        raise WorkflowError(
+            "'cassis' is in tools.bgc_mining but has no anchor genes: set cassis.anchors or "
+            "cassis.anchors_file."
         )
 
 
@@ -375,7 +472,7 @@ _check_cassis_anchor_source()
 
 
 def _check_corefinder_reads_antismash():
-    """`corefinder` in tools.step1 needs `antismash` there too (T118). The corefinder_annotation rule
+    """`corefinder` in tools.bgc_mining needs `antismash` there too (T118). The corefinder_annotation rule
     declares the active mining tools' directories as its input, but its job is handed
     `results/<sample>` and `corefinder.find_corefinder_inputs` reads the region GenBank files of
     antiSMASH by convention (`results/<sample>/antismash/*.region*.gbk`); without that directory
@@ -384,11 +481,11 @@ def _check_corefinder_reads_antismash():
     Declaring `results/{sample}/antismash` as the rule's input instead would add antiSMASH to the
     run without being asked, so the workflow stops when it is parsed, a dry run included.
     """
-    tools = _active_step1_tools()
+    tools = _active_bgc_mining_tools()
     if "corefinder" in tools and "antismash" not in tools:
         raise WorkflowError(
             "corefinder reads antiSMASH's region GenBank files (results/<sample>/antismash): add "
-            "antismash to tools.step1 or drop corefinder (config/README.md)."
+            "antismash to tools.bgc_mining or drop corefinder (config/README.md)."
         )
 
 
@@ -446,65 +543,71 @@ def _check_captain_max_distance():
 
 _check_captain_max_distance()
 
-#: `step2:` keys that were removed, with what replaced them. A workflow that still sets one stops
-#: when it is parsed, naming the replacement: refused, never ignored and never read as an alias
-#: (the retired-setting pattern of T130 / T131).
-RETIRED_STEP2_KEYS = {
+#: `chemical_structure:` keys that were removed, with what replaced them. A workflow that still
+#: sets one stops when it is parsed, naming the replacement: refused, never ignored and never read
+#: as an alias (the retired-setting pattern of T130 / T131).
+RETIRED_CHEMICAL_STRUCTURE_KEYS = {
     "maspr_startup_timeout": (
         "MASPR no longer runs a server (T190), so there is no start-up to wait for: upstream's "
         "predictor is called by a batch driver process in the funsuite-maspr environment. The "
-        "driver run is bounded by `timeouts.step2` (`funsuite structure --timeout-min`), and "
+        "driver run is bounded by `timeouts.chemical_structure` (`funsuite chemical-structure --timeout-min`), and "
         "`timeouts.maspr` for the standalone `funsuite maspr`"
     ),
 }
 
 
-def _check_step2_retired_keys():
-    """A removed `step2:` key (see RETIRED_STEP2_KEYS) stops the workflow when it is parsed."""
-    retired = sorted(set(config.get("step2") or {}) & set(RETIRED_STEP2_KEYS))
+def _check_chemical_structure_retired_keys():
+    """A removed `chemical_structure:` key (see RETIRED_CHEMICAL_STRUCTURE_KEYS) stops the workflow when it is parsed."""
+    retired = sorted(
+        set(config.get("chemical_structure") or {})
+        & set(RETIRED_CHEMICAL_STRUCTURE_KEYS)
+    )
     if retired:
         raise WorkflowError(
-            "Removed key(s) in the 'step2' config section: "
-            + "; ".join(f"step2.{key}: {RETIRED_STEP2_KEYS[key]}" for key in retired)
+            "Removed key(s) in the 'chemical_structure' config section: "
+            + "; ".join(
+                f"chemical_structure.{key}: {RETIRED_CHEMICAL_STRUCTURE_KEYS[key]}"
+                for key in retired
+            )
             + ". Remove the key (config/README.md)."
         )
 
 
-_check_step2_retired_keys()
+_check_chemical_structure_retired_keys()
 
-#: Models `step2.paras.model` may name (T243): the `funsuite structure --paras-model` choices,
+#: Models `chemical_structure.paras.model` may name (T243): the `funsuite chemical-structure --paras-model` choices,
 #: `funsuite_bgc_np.paras.PARAS_MODEL_KEYS`, which tests/test_workflow_patterns.py keeps equal to this tuple.
 PARAS_MODEL_KEYS = ("paras", "paras-all-substrates", "parasect", "parasect-bacterial")
-#: Keys of the `step2.paras:` section: the opt-in switch and the model.
-STEP2_PARAS_KEYS = ("enabled", "model")
+#: Keys of the `chemical_structure.paras:` section: the opt-in switch and the model.
+CHEMICAL_STRUCTURE_PARAS_KEYS = ("enabled", "model")
 
 
-def _check_step2_paras():
-    """`step2.paras` (T243, opt-in): a mapping of `enabled` and `model`, the model one of PARAS_MODEL_KEYS.
+def _check_chemical_structure_paras():
+    """`chemical_structure.paras` (T243, opt-in): a mapping of `enabled` and `model`, the model one of PARAS_MODEL_KEYS.
     A misspelt key or an unknown model stops the workflow when it is parsed, instead of a job that runs
     without PARAS or fails after Steps 1."""
-    section = (config.get("step2") or {}).get("paras")
+    section = (config.get("chemical_structure") or {}).get("paras")
     if section is None:
         return
     if not isinstance(section, dict):
         raise WorkflowError(
-            f"'step2.paras' must be a mapping of {', '.join(STEP2_PARAS_KEYS)}; got {section!r} (config/README.md)."
+            f"'chemical_structure.paras' must be a mapping of {', '.join(CHEMICAL_STRUCTURE_PARAS_KEYS)}; got {section!r} (config/README.md)."
         )
-    unknown = sorted(set(section) - set(STEP2_PARAS_KEYS))
+    unknown = sorted(set(section) - set(CHEMICAL_STRUCTURE_PARAS_KEYS))
     if unknown:
         raise WorkflowError(
-            f"Unknown key(s) in 'step2.paras': {', '.join(unknown)}. Known: {', '.join(STEP2_PARAS_KEYS)} "
+            f"Unknown key(s) in 'chemical_structure.paras': {', '.join(unknown)}. Known: {', '.join(CHEMICAL_STRUCTURE_PARAS_KEYS)} "
             "(config/README.md)."
         )
     model = section.get("model")
     if model not in (None, "") and model not in PARAS_MODEL_KEYS:
         raise WorkflowError(
-            f"Unknown PARAS model {model!r} (config key 'step2.paras.model'). Valid choices: "
+            f"Unknown PARAS model {model!r} (config key 'chemical_structure.paras.model'). Valid choices: "
             f"[{', '.join(PARAS_MODEL_KEYS)}] (config/README.md)."
         )
 
 
-_check_step2_paras()
+_check_chemical_structure_paras()
 
 #: `npclassifier:` keys of the REST call NP-Classifier no longer makes (T191): the endpoint, request
 #: timeout, retries, request rate and answer cache. Only `enabled` is left. A workflow that still sets
@@ -531,7 +634,7 @@ def _check_npclassifier_retired_keys():
             + ". NP-Classifier no longer runs through the GNPS2 REST service (T191), so there is no "
             "endpoint, request timeout, retry count, request rate or answer cache to set: upstream's "
             "classifier runs locally in the funsuite-npclassifier environment that "
-            "'funsuite setup --tools npclassifier' installs, bounded by `timeouts.step3` "
+            "'funsuite setup --tools npclassifier' installs, bounded by `timeouts.chemical_classification` "
             "(`timeouts.npclassifier` for the standalone `funsuite npclassifier`). Only "
             "`npclassifier.enabled` is read. Remove the key(s) (config/README.md)."
         )
@@ -562,6 +665,167 @@ def _check_consolidation_strategy():
 
 _check_consolidation_strategy()
 
+#: Values of `bgc_annotate.strategy` (T265): the BGC Annotate strategies registered in
+#: workflow/scripts/factory.py (`StrategyFactory.list_annotate_strategies()`), which
+#: tests/test_workflow_patterns.py keeps equal to this tuple.
+BGC_ANNOTATE_STRATEGIES = ("ensemble",)
+#: The annotators `tools.bgc_annotate` may list: the ones that are built
+#: (`funsuite_bgc_np.bgc_annotate.ANNOTATORS`, which tests/test_annotation_runner.py keeps equal to
+#: this tuple). T267 built antismash_harvest, T268 interproscan_ingest, T269 context_ingest, T270
+#: reference_homology, T275 localization, T276 transcription_factors, T277 catalytic_integrity; cards
+#: T271-T279 add the others.
+BGC_ANNOTATE_ANNOTATORS = (
+    "antismash_harvest",
+    "interproscan_ingest",
+    "context_ingest",
+    "reference_homology",
+    "localization",
+    "transcription_factors",
+    "catalytic_integrity",
+)
+#: The built annotators the specification runs by default (`bgc_annotate.default_annotator_names()`; a
+#: test keeps the two equal). A config without `tools.bgc_annotate` runs those whose BGC Mining input
+#: tools.bgc_mining makes (`_bgc_annotate_annotators`, as a web job does). interproscan_ingest runs
+#: InterProScan and SMIPS on the BGC proteins (decision 41, T316) and needs no BGC Mining tool, nor does
+#: reference_homology (T270: DIAMOND against the characterized references on the BGC proteins);
+#: localization, transcription_factors and catalytic_integrity read its run, so a list that names one of
+#: them names it too (`resolve_annotators` refuses it otherwise, and so does `_check_bgc_annotate`).
+BGC_ANNOTATE_DEFAULT_ANNOTATORS = (
+    "antismash_harvest",
+    "interproscan_ingest",
+    "context_ingest",
+    "reference_homology",
+    "localization",
+    "transcription_factors",
+    "catalytic_integrity",
+)
+#: The BGC Mining tools whose output an annotator reads (`Annotator.reads_bgc_mining_tools`, kept equal
+#: by a test): antismash_harvest reads results/<sample>/antismash (T267). context_ingest (T269) reads the
+#: consolidated report alone, the rule's own input, reference_homology (T270) the BGC proteins of that
+#: report, and interproscan_ingest, localization,
+#: transcription_factors and catalytic_integrity read the InterProScan run interproscan_ingest makes in the
+#: same job (decision 41, T316): none has an entry.
+BGC_ANNOTATE_READS_BGC_MINING = {
+    "antismash_harvest": ("antismash",),
+}
+#: The annotator that makes a run other annotators of the same job read (`Annotator.provides_run`), and
+#: its readers (`Annotator.reads_runs`), kept equal by a test (T316).
+BGC_ANNOTATE_RUN_MAKERS = {"interproscan": "interproscan_ingest"}
+BGC_ANNOTATE_READS_RUNS = {
+    "localization": ("interproscan",),
+    "transcription_factors": ("interproscan",),
+    "catalytic_integrity": ("interproscan",),
+}
+
+
+def _bgc_annotate_annotators():
+    """The annotators the bgc_annotate rule runs: `tools.bgc_annotate` as written (a listed annotator whose
+    BGC Mining tool does not run stops the parse, `_check_bgc_annotate`), or, when the key is absent, the
+    default ones whose BGC Mining input tools.bgc_mining makes (`annotators_for_bgc_mining`, T267).
+    """
+    tools = config.get("tools") or {}
+    if "bgc_annotate" in tools:
+        return tools["bgc_annotate"]
+    return [
+        name
+        for name in BGC_ANNOTATE_DEFAULT_ANNOTATORS
+        if all(
+            tool in _active_bgc_mining_tools()
+            for tool in BGC_ANNOTATE_READS_BGC_MINING.get(name, ())
+        )
+    ]
+
+
+def get_bgc_annotate_bgc_mining_inputs(wildcards):
+    """The BGC Mining outputs the listed annotators read beside the consolidated report (T267):
+    results/{sample}/antismash for antismash_harvest. Declared so that the rule waits for them and is
+    re-run when they change; `_check_bgc_annotate` has already refused a list whose BGC Mining tool is
+    not in tools.bgc_mining."""
+    tools = sorted(
+        {
+            tool
+            for name in _bgc_annotate_annotators()
+            for tool in BGC_ANNOTATE_READS_BGC_MINING.get(name, ())
+        }
+    )
+    return [f"results/{wildcards.sample}/{tool}" for tool in tools]
+
+
+#: Keys of the `bgc_annotate:` section: exactly what the bgc_annotate rule reads.
+BGC_ANNOTATE_CONFIG_KEYS = ("strategy", "threads", "mem_mb", "time_min")
+
+
+def _check_bgc_annotate():
+    """BGC Annotate (T265): `tools.bgc_annotate` is a list of built annotators, `bgc_annotate.strategy` a
+    registered strategy and the `bgc_annotate:` section holds only the keys the rule reads. Anything else
+    stops the workflow when it is parsed, naming the key, instead of a job that runs other annotators than
+    the ones asked for or fails after BGC Mining."""
+    annotators = _bgc_annotate_annotators()
+    if not isinstance(annotators, list):
+        raise WorkflowError(
+            f"'tools.bgc_annotate' must be a list of annotators (empty: none runs); got {annotators!r} "
+            "(config/README.md)."
+        )
+    unknown = [str(name) for name in annotators if name not in BGC_ANNOTATE_ANNOTATORS]
+    if unknown:
+        known = (
+            ", ".join(BGC_ANNOTATE_ANNOTATORS)
+            or "none is built yet (cards T267-T279 build them)"
+        )
+        raise WorkflowError(
+            f"Unknown BGC Annotate annotator(s) in tools.bgc_annotate: {', '.join(unknown)}. "
+            f"Built annotators: {known} (config/README.md)."
+        )
+    if len(set(annotators)) != len(annotators):
+        raise WorkflowError(
+            f"'tools.bgc_annotate' names an annotator twice: {', '.join(map(str, annotators))}."
+        )
+    for name in annotators:
+        for run in BGC_ANNOTATE_READS_RUNS.get(name, ()):
+            maker = BGC_ANNOTATE_RUN_MAKERS[run]
+            if maker not in annotators:
+                raise WorkflowError(
+                    f"The BGC Annotate annotator {name} reads the {run} run that {maker} makes in the same "
+                    f"job (decision 41): add {maker} to tools.bgc_annotate or drop {name} (config/README.md)."
+                )
+        missing = [
+            tool
+            for tool in BGC_ANNOTATE_READS_BGC_MINING.get(name, ())
+            if tool not in _active_bgc_mining_tools()
+        ]
+        if missing:
+            raise WorkflowError(
+                f"The BGC Annotate annotator {name} reads the output of {', '.join(missing)} "
+                f"(results/<sample>/{missing[0]}), which tools.bgc_mining does not run: add "
+                f"{', '.join(missing)} to tools.bgc_mining or drop {name} from tools.bgc_annotate "
+                "(config/README.md)."
+            )
+    section = config.get("bgc_annotate") or {}
+    if not isinstance(section, dict):
+        raise WorkflowError(
+            f"'bgc_annotate' must be a mapping of {', '.join(BGC_ANNOTATE_CONFIG_KEYS)}; got {section!r} "
+            "(config/README.md)."
+        )
+    unknown = sorted(str(key) for key in set(section) - set(BGC_ANNOTATE_CONFIG_KEYS))
+    if unknown:
+        raise WorkflowError(
+            f"Unknown key(s) in the 'bgc_annotate' config section: {', '.join(unknown)}. "
+            f"The bgc_annotate rule reads only {', '.join(BGC_ANNOTATE_CONFIG_KEYS)} (config/README.md); "
+            "remove the other keys."
+        )
+    strategy = section.get("strategy", "ensemble")
+    if (
+        not isinstance(strategy, str)
+        or strategy.lower().strip() not in BGC_ANNOTATE_STRATEGIES
+    ):
+        raise WorkflowError(
+            f"Unknown BGC Annotate strategy {strategy!r} (config key 'bgc_annotate.strategy'). "
+            f"Valid choices: [{', '.join(BGC_ANNOTATE_STRATEGIES)}] (config/README.md)."
+        )
+
+
+_check_bgc_annotate()
+
 #: Keys of the `timeouts:` section (T88): the tools and steps whose rule script applies one.
 #: tests/test_workflow_patterns.py keeps them equal to funsuite_bgc_np.defaults.TOOL_TIMEOUTS_MIN.
 TIMEOUT_CONFIG_KEYS = (
@@ -570,21 +834,25 @@ TIMEOUT_CONFIG_KEYS = (
     "funbgcex",
     "icsbgc",
     "cassis",
+    "interproscan",
     "smips",
     "starfish",
     "corefinder",
     "mibig_blast",
     "bigscape",
     "consolidation",
-    "step2",
-    "step3",
-    "step4",
+    "bgc_annotate",
+    "chemical_structure",
+    "chemical_classification",
+    "bioactivity_properties",
     "bgc_mac_map",
     "admet_ai",
     "chamois",
     "maspr",
     "npclassifier",
     "paras",
+    "deeploc2",
+    "refhits",
 )
 
 
@@ -616,12 +884,14 @@ def _check_timeouts():
 _check_timeouts()
 
 
-def get_cassis_smips_input(wildcards):
-    """The sample's SMIPS output when `cassis.anchors_from_smips` is set: cassis_mining reads its
-    <sample>_smips_anchors.txt (`funsuite cassis --anchors-from-smips`), so smips runs first.
+def get_antismash_cassis_input(wildcards):
+    """The sample's antiSMASH output when antiSMASH is in tools.bgc_mining (T260, decision 35): icsbgc_mining and
+    cassis_mining read its JSON report (the adapter passes `--antismash-dir`) so that cassis.pl skips the anchors
+    antiSMASH's own CASSIS already delimited, its core genes. CASSIS then runs once per anchor gene, and the two rules
+    wait for antismash_mining.
     """
-    if (config.get("cassis") or {}).get("anchors_from_smips"):
-        return [f"results/{wildcards.sample}/smips"]
+    if "antismash" in _active_bgc_mining_tools():
+        return [f"results/{wildcards.sample}/antismash"]
     return []
 
 
@@ -630,8 +900,10 @@ def get_primary_mining_dirs(wildcards):
 
     Inputs of corefinder_annotation, mibig_blast and bigscape_clustering.
     """
-    tools = _active_step1_tools()
-    deps = [f"results/{wildcards.sample}/{t}" for t in STEP1_MINING_TOOLS if t in tools]
+    tools = _active_bgc_mining_tools()
+    deps = [
+        f"results/{wildcards.sample}/{t}" for t in BGC_MINING_MINING_TOOLS if t in tools
+    ]
     if not deps:
         deps.append(f"results/{wildcards.sample}/antismash")
     return deps
@@ -642,9 +914,11 @@ def get_sample_mining_dirs(wildcards):
 
     Input of bgc_consolidation, so annotation and GCF clustering run before consolidation.
     """
-    tools = _active_step1_tools()
+    tools = _active_bgc_mining_tools()
     deps = get_primary_mining_dirs(wildcards)
     deps.extend(
-        f"results/{wildcards.sample}/{t}" for t in STEP1_ANNOTATION_TOOLS if t in tools
+        f"results/{wildcards.sample}/{t}"
+        for t in BGC_MINING_ANNOTATION_TOOLS
+        if t in tools
     )
     return deps

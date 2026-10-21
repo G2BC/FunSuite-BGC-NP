@@ -1,6 +1,6 @@
 """Which tool sees which record, and what Steps 3 and 4 carry of the Step 2 route (T230; decisions D1, D4, D11, D12, D14).
 
-The tools of Steps 3 and 4 are of two kinds (``docs/step_02_structure_routing.md`` section 3.2):
+The tools of Steps 3 and 4 are of two kinds (``docs/chemical_structure_routing.md`` section 3.2):
 
 * **Compound-level** tools score or classify a structure: NP-Classifier and ClassyFire (Step 3), the PIKAChU
   molecular weight, ADMET-AI and Deep-PK (Step 4). They run **only on a non-empty, non-partial SMILES**
@@ -56,18 +56,18 @@ NOT_RECORDED = "not_recorded"
 ROUTE_REASON_PREFIX = "route "
 
 #: Compound-level consumers by step: the keys of ``metadata.withheld`` a record may carry for a missing structure.
-STEP3_COMPOUND_TOOLS: tuple[str, ...] = (CONSUMER_NPCLASSIFIER, CONSUMER_CLASSYFIRE)
-STEP4_COMPOUND_TOOLS: tuple[str, ...] = (CONSUMER_MOLECULAR_WEIGHT, CONSUMER_ADMET_AI, CONSUMER_DEEPPK)
+CHEMICAL_CLASSIFICATION_COMPOUND_TOOLS: tuple[str, ...] = (CONSUMER_NPCLASSIFIER, CONSUMER_CLASSYFIRE)
+BIOACTIVITY_PROPERTIES_COMPOUND_TOOLS: tuple[str, ...] = (CONSUMER_MOLECULAR_WEIGHT, CONSUMER_ADMET_AI, CONSUMER_DEEPPK)
 
 #: BGC-level tools by step: the ``ChemicalClassification`` fields they fill. They run for every route (decision D14).
-STEP3_BGC_TOOLS: tuple[str, ...] = (
+CHEMICAL_CLASSIFICATION_BGC_TOOLS: tuple[str, ...] = (
     "bgc_mac_prediction",
     "bgc_mac_probabilities",
     "chamois",
     "mibig_chemical_class",
     "funsuite_rule_based_class",
 )
-STEP4_BGC_TOOLS: tuple[str, ...] = ()
+BIOACTIVITY_PROPERTIES_BGC_TOOLS: tuple[str, ...] = ()
 
 
 def reaches_compound_tools(smiles: str | None, completeness: StructureCompleteness | Mapping[str, Any] | None) -> bool:
@@ -144,7 +144,7 @@ def _as_reasons(raw: Any) -> list[RouteReason]:
 def deciding_reason_of(record: Mapping[str, Any], route: str | None) -> RouteReason | None:
     """The reason that decided ``route`` in a stored Step 2 record (T240, option 2 of the card), or ``None``.
 
-    Runs on the record as ``step2_predictions.json`` holds it: its ``route_reasons`` and, when it lists them, its ``cores``
+    Runs on the record as ``chemical_structure.json`` holds it: its ``route_reasons`` and, when it lists them, its ``cores``
     (their route and reasons tell a gate-6 conflict that made an assembly line ``REVIEW`` from the flag recorded beside a
     route the class decided). It is :func:`~funsuite_bgc_np.structure_routing.deciding_reason`, the notion
     ``bypass_reason`` words a bypassed record from. ``None`` for a record that lists no reason (a report written before

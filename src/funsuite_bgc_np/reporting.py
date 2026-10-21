@@ -5,6 +5,12 @@ Every external command a FunSuite step runs goes through :func:`run_process` or
 own process group, and when the limit expires the whole group is terminated and
 :class:`ToolTimeoutError` names the tool, the limit and how to raise it.
 
+A command runs in a session of its own, which makes it the leader of its process group; a
+command started with ``new_session=False`` (antiSMASH, T258) is the leader of its own process
+group inside this session instead (:func:`process_group_options`), because it calls
+``os.setpgid(0, 0)`` itself, which a session leader may not do. Either way the group it leads is
+what a time limit or a stop terminates.
+
 Both start the command with a closed standard input (``stdin=subprocess.DEVNULL``, T117): no
 wrapped tool is meant to read the terminal, and one that asks a question there (FunBGCeX's "Do
 you want to check the available protein family names? y/n") would otherwise wait for an answer
@@ -25,27 +31,19 @@ import threading
 import time
 from collections import deque
 from collections.abc import Callable, Iterator, Mapping, Sequence
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import IO, Any
 
 from .defaults import INSTALL_TIMEOUT_S, PROBE_TIMEOUT_S, TOOL_TIMEOUTS_MIN
-
-STEPS = (
-    "BGC Mining (Identification and Annotation)",
-    "Chemical Structure Prediction",
-    "Chemical Classification",
-    "Bioactivity and Properties",
+from .pipeline_steps import (
+    pipeline_step,
+    step_heading,
+    step_position,
+    step_title,
 )
-
-STEP_DIR_NAMES = {
-    1: "step_01_bgc_mining",
-    2: "step_02_structure_prediction",
-    3: "step_03_chemical_classification",
-    4: "step_04_bioactivity_and_properties",
-}
 
 # Seconds a terminated process group gets to exit before it is killed.
 TERMINATE_GRACE_S = 10.0
@@ -134,6 +132,25 @@ class ToolTimeoutError(RuntimeError):
 _LIVE_PROCESSES: set[subprocess.Popen[Any]] = set()
 
 
+def process_group_options(new_session: bool = True) -> dict[str, Any]:
+    """The ``subprocess.Popen`` keywords that make a command the leader of a process group of its own.
+
+    ``new_session`` (the default): a session of its own (``start_new_session=True``), as every
+    command has run since T88. ``False`` (T258): a process group of its own inside this session
+    (``process_group=0``; ``preexec_fn=os.setpgrp`` before Python 3.11). antiSMASH 8.0.4 needs it:
+    its CASSIS starts MEME and FIMO through ``parallel_execute``
+    (``antismash/common/subprocessing/base.py``), which first calls ``os.setpgid(0, 0)``, and
+    ``setpgid`` refuses a session leader (``PermissionError: [Errno 1] Operation not permitted``,
+    seen on the first ``--cassis`` run). A group leader that is not a session leader may make that
+    call (it already leads its group), and :func:`terminate_process_group` kills the group the same way.
+    """
+    if new_session:
+        return {"start_new_session": True}
+    if sys.version_info >= (3, 11):
+        return {"process_group": 0}
+    return {"preexec_fn": os.setpgrp}  # Python 3.10 has no process_group; FunSuite's envs run 3.11 or later
+
+
 def terminate_process_group(proc: subprocess.Popen[Any], grace_s: float = TERMINATE_GRACE_S) -> None:
     """SIGTERM the process group led by ``proc``; SIGKILL what is left after ``grace_s``."""
     try:
@@ -185,9 +202,67 @@ def _sigterm_raises() -> Iterator[None]:
         signal.signal(signal.SIGTERM, signal.SIG_DFL)
 
 
+class CommandStopped(RuntimeError):
+    """A command that a :class:`ProcessStop` stopped before it ended: its process group was terminated, and
+    ``reason`` says why (another part of the same run failed)."""
+
+    def __init__(self, reason: str, command: Sequence[str]) -> None:
+        self.reason = reason
+        self.command = [str(part) for part in command]
+        super().__init__(f"stopped because {reason}; its process group was terminated. Command: {' '.join(self.command)}")
+
+
+class ProcessStop:
+    """One switch for the commands of a run whose parts end together (T266).
+
+    A web job runs BGC Annotate and Chemical Structure at the same time after BGC Mining (decision 30); a failure in
+    either stops the other's processes (``docs/pipeline_five_steps.md`` §5). Each command started by
+    :meth:`PipelineReporter.run_command` with ``stop=`` runs under :meth:`guard`; :meth:`stop` terminates the process
+    group of every one still running (:func:`terminate_process_group`) and of any started after it, and the command
+    then raises :class:`CommandStopped`. Only the first call stops: it records the reason and returns ``True``.
+    """
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._live: set[subprocess.Popen[Any]] = set()
+        self._reason: str | None = None
+
+    @property
+    def reason(self) -> str | None:
+        """Why the run was stopped, or ``None`` while it was not."""
+        with self._lock:
+            return self._reason
+
+    def stop(self, reason: str) -> bool:
+        """Stop every command running under this switch, and every one started later, because ``reason``."""
+        with self._lock:
+            if self._reason is not None:
+                return False
+            self._reason = reason
+            live = list(self._live)
+        for proc in live:
+            terminate_process_group(proc)
+        return True
+
+    @contextmanager
+    def guard(self, proc: subprocess.Popen[Any]) -> Iterator[None]:
+        """Keep ``proc`` (the leader of its own process group) under this switch while the block runs; a switch that
+        was already thrown terminates it at once."""
+        with self._lock:
+            self._live.add(proc)
+            stopped = self._reason is not None
+        if stopped:
+            terminate_process_group(proc)
+        try:
+            yield
+        finally:
+            with self._lock:
+                self._live.discard(proc)
+
+
 @contextmanager
 def guard_process(proc: subprocess.Popen[Any], limit: TimeLimit, command: Sequence[str]) -> Iterator[None]:
-    """Bound the wait for ``proc`` (started with ``start_new_session=True``) by ``limit``.
+    """Bound the wait for ``proc`` (the leader of its own process group) by ``limit``.
 
     When the limit expires the process group is terminated, the wait inside the block returns,
     and ``ToolTimeoutError`` is raised on leaving the block. An exception inside the block
@@ -228,6 +303,7 @@ def run_process(
     check: bool = False,
     capture_output: bool = False,
     stdin: int | IO[Any] | None = subprocess.DEVNULL,
+    new_session: bool = True,
     **popen_kwargs: Any,
 ) -> subprocess.CompletedProcess[Any]:
     """``subprocess.run`` bounded by ``limit`` (T88), with a closed standard input (T117).
@@ -237,12 +313,14 @@ def run_process(
     is ``/dev/null`` unless the caller passes another value (``None`` inherits this process's
     input): a program that reads it gets end-of-file instead of waiting for a terminal. ``check``,
     ``capture_output`` and the other keyword arguments (``cwd``, ``env``, ``stdout``,
-    ``stderr``, ``text``) behave as for ``subprocess.run``.
+    ``stderr``, ``text``) behave as for ``subprocess.run``. ``new_session=False`` starts the
+    command in a process group of its own instead of a session of its own
+    (:func:`process_group_options`, T258).
     """
     args = [str(part) for part in command]
     if capture_output:
         popen_kwargs["stdout"] = popen_kwargs["stderr"] = subprocess.PIPE
-    with subprocess.Popen(args, start_new_session=True, stdin=stdin, **popen_kwargs) as proc:
+    with subprocess.Popen(args, stdin=stdin, **process_group_options(new_session), **popen_kwargs) as proc:
         with guard_process(proc, limit, args):
             stdout, stderr = proc.communicate()
     result = subprocess.CompletedProcess(args, proc.returncode, stdout, stderr)
@@ -271,13 +349,13 @@ def run_installation(command: Sequence[str], *, what: str, **kwargs: Any) -> sub
 
 
 def configure_step_logger(name: str, label: str, log_file: str | Path | None = None) -> logging.Logger:
-    """The logger of a pipeline step (``funsuite.step2`` to ``funsuite.step4``): stderr and ``log_file``, each record once (T119).
+    """The logger of a pipeline step (``funsuite.chemical_structure`` ...): stderr and ``log_file``, each record once (T119).
 
     The handlers of this logger write a record and nothing else does: ``propagate`` is off. PIKAChU
     calls the module-level ``logging.info()`` / ``logging.error()`` (``pikachu/chem/kekulisation.py``),
     which run ``logging.basicConfig()`` the first time the root logger has no handler; a propagating
     step logger would then print every later record a second time, in the root handler's own format
-    (``INFO:funsuite.step2:...``), which is what ``funsuite structure`` used to do from its first
+    (``INFO:funsuite.chemical_structure:...``), which is what ``funsuite chemical-structure`` used to do from its first
     RAIChU structure on.
 
     The logger keeps one handler on stderr and at most one on a file: the one of ``log_file``. A
@@ -370,7 +448,7 @@ class PipelineReporter:
                 f"directory you can write with --log-dir or {LOG_DIR_VARIABLE}.",
             ) from exc
         self.initialization_log = self.run_dir / "initialization.log"
-        self.current_step: int | None = None
+        self.current_step: str | None = None
         self._write(
             self.initialization_log,
             f"FunSuite run started: {datetime.now(UTC).isoformat()}\n",
@@ -420,10 +498,14 @@ class PipelineReporter:
         output = (result.stdout or result.stderr).strip().replace("\n", " | ")
         self.initialization(f"{label} version: {output or 'unavailable'}")
 
-    def start_tool(self, step: int, tool: int, tool_count: int, name: str) -> Path:
-        step_name = STEPS[step - 1]
-        if self.current_step != step:
-            print(f"\nStep {step}/4 — {step_name}")
+    def start_tool(self, step: str | None, tool: int, tool_count: int, name: str) -> Path:
+        """Announce a tool of ``step`` (a step id of :mod:`~funsuite_bgc_np.pipeline_steps`) and return its log file.
+
+        ``step=None`` is a command that belongs to no pipeline step (a ``bootstrap-*`` command): it
+        prints no step heading and logs in the run directory itself.
+        """
+        if step is not None and self.current_step != step:
+            print(f"\n{step_heading(step)}")
             self.current_step = step
         print(f"  → Tool {tool}/{tool_count}: {name}")
 
@@ -434,17 +516,13 @@ class PipelineReporter:
             clean_name = clean_name.replace("__", "_")
         clean_name = clean_name.strip("_")
 
-        step_folder = STEP_DIR_NAMES.get(
-            step, f"step_{step:02d}_{step_name.lower().replace(' ', '_')}"
-        )
-        log_file = (
-            self.run_dir
-            / step_folder
-            / f"tool_{tool:02d}_{clean_name}.log"
-        )
+        # Each step logs in a directory named after its id (``run-*/chemical_structure/tool_NN_<tool>.log``, T252).
+        step_folder = self.run_dir if step is None else self.run_dir / pipeline_step(step).id
+        log_file = step_folder / f"tool_{tool:02d}_{clean_name}.log"
+        where = "" if step is None else f"{step_position(step)}, "
         self.record(
             log_file,
-            f"Started tool: {name} (Step {step}/4, Tool {tool}/{tool_count})",
+            f"Started tool: {name} ({where}Tool {tool}/{tool_count})",
         )
         return log_file
 
@@ -486,7 +564,7 @@ class PipelineReporter:
 
     def complete_tool(
         self,
-        step: int,
+        step: str | None,
         tool: int,
         tool_count: int,
         name: str,
@@ -495,8 +573,9 @@ class PipelineReporter:
         suffix = f" -> {details}" if details else ""
         print(f"  ✓ Tool {tool}/{tool_count}: {name}{suffix}")
 
-    def complete_step(self, step: int) -> None:
-        print(f"✓ Step {step}/4 complete — {STEPS[step - 1]}")
+    def complete_step(self, step: str) -> None:
+        """Close ``step`` (a step id): ``✓ Step 3/5 complete — Chemical Structure``."""
+        print(f"✓ {step_position(step)} complete — {step_title(step)}")
         self.current_step = None
 
     def record(self, log_file: Path, message: str) -> None:
@@ -512,6 +591,8 @@ class PipelineReporter:
         env: Mapping[str, str] | None = None,
         on_line: Callable[[str], None] | None = None,
         stdin: int | IO[Any] | None = subprocess.DEVNULL,
+        stop: ProcessStop | None = None,
+        new_session: bool = True,
     ) -> None:
         """Run a tool, recording merged stdout/stderr to its dedicated log.
 
@@ -519,7 +600,11 @@ class PipelineReporter:
         non-zero exit raises ``CalledProcessError`` whose ``output`` holds the last lines; a run
         past ``limit`` raises :class:`ToolTimeoutError` once its process group is killed.
         ``stdin`` is ``/dev/null`` unless given (T117, as for :func:`run_process`): the output
-        is captured, so a question the tool asked on the terminal would never be seen.
+        is captured, so a question the tool asked on the terminal would never be seen. With
+        ``stop`` (T266) the command runs under that :class:`ProcessStop`: thrown, it terminates the
+        command's process group, and a command it ended raises :class:`CommandStopped`.
+        ``new_session=False`` starts the command in a process group of its own instead of a session
+        of its own (:func:`process_group_options`, T258: antiSMASH).
         """
         command = [str(part) for part in command]
         self.record(log_file, "$ " + " ".join(command))
@@ -534,11 +619,11 @@ class PipelineReporter:
                 stderr=subprocess.STDOUT,
                 text=True,
                 bufsize=1,
-                start_new_session=True,
+                **process_group_options(new_session),
             ) as process:
                 assert process.stdout is not None
                 try:
-                    with guard_process(process, limit, command):
+                    with guard_process(process, limit, command), (stop.guard(process) if stop is not None else nullcontext()):
                         for line in process.stdout:
                             handle.write(line)
                             tail.append(line)
@@ -550,6 +635,10 @@ class PipelineReporter:
                     self.record(log_file, f"Stopped: time limit of {format_limit(limit.minutes)} reached")
                     raise
         self.record(log_file, f"Exit code: {exit_code}")
+        reason = stop.reason if stop is not None else None
+        if exit_code and reason is not None:
+            self.record(log_file, f"Stopped: {reason}")
+            raise CommandStopped(reason, command)
         if exit_code:
             raise subprocess.CalledProcessError(exit_code, command, output="".join(tail))
 

@@ -23,11 +23,7 @@ export function briefAvailability(
   if (availability === null || !serverWarning) return availability;
   return {
     cassis: { ...availability.cassis, errors: brief(availability.cassis.errors) },
-    smips: {
-      ...availability.smips,
-      interproscan_errors: brief(availability.smips.interproscan_errors),
-      tsv_errors: brief(availability.smips.tsv_errors),
-    },
+    bgc_annotate: { ...availability.bgc_annotate, errors: brief(availability.bgc_annotate.errors) },
     icsbgc: {
       ...availability.icsbgc,
       delimit_errors: brief(availability.icsbgc.delimit_errors),

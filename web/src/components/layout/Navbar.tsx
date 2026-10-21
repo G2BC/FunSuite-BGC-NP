@@ -1,10 +1,20 @@
 import React from 'react';
-import { type LucideIcon, Dna, Home, LayoutDashboard, Atom, TableProperties, Binary, Network, Activity, BookOpen, HelpCircle, Sun, Moon, Layers } from 'lucide-react';
+import { type LucideIcon, Dna, Home, LayoutDashboard, Atom, TableProperties, Binary, Network, Activity, BookOpen, HelpCircle, Sun, Moon, Layers, ScrollText } from 'lucide-react';
 import { useBgcData } from '../../context/BgcDataContext';
 import { useTheme } from '../../context/ThemeContext';
 import { getPipelineStatus } from '../../services/api';
 import { revealFocused } from '../../utils/focusScroll';
 import { useHeightVariable } from '../../utils/useHeightVariable';
+import { stepLabel, stepOfRoute, stepRoute, stepsWithPages, type StepId } from '../../utils/steps';
+
+// The icon of each step page's tab: the label is the catalogue's badge and title (utils/steps.ts, T253).
+const STEP_ICONS: Record<StepId, LucideIcon> = {
+  'bgc-mining': LayoutDashboard,
+  'bgc-annotate': ScrollText,
+  'chemical-structure': Binary,
+  'chemical-classification': Layers,
+  'bioactivity-properties': Atom,
+};
 
 interface NavbarProps {
   currentRoute: string;
@@ -51,13 +61,14 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, navigate }) => {
   // Always-visible home item
   const homeItem = { id: 'home', label: 'Home', icon: Home, path: '#/' };
 
-  // Dashboard step items — visible only when a run is loaded
-  const dashboardItems = [
-    { id: 'step1', label: 'Step 1: BGC Mining', icon: LayoutDashboard, path: '#/dashboard' },
-    { id: 'step2', label: 'Step 2: Chemical Structures', icon: Binary, path: '#/step2' },
-    { id: 'step3', label: 'Step 3: Chemotaxonomy', icon: Layers, path: '#/step3' },
-    { id: 'step4', label: 'Step 4: Bioactivity', icon: Atom, path: '#/step4' },
-  ];
+  // The step pages — visible only when a run is loaded. Ids, labels and routes are the catalogue's (utils/steps.ts, T253): a
+  // step with no page of its own (BGC Annotate, until T281) has no tab.
+  const dashboardItems = stepsWithPages().map((step) => ({
+    id: step.id,
+    label: stepLabel(step.id),
+    icon: STEP_ICONS[step.id],
+    path: stepRoute(step.id) ?? '#/',
+  }));
 
   // Additional page items — visible only when a run is loaded
   const additionalItems = [
@@ -83,10 +94,9 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, navigate }) => {
 
   const getIsActive = (id: string, path: string): boolean => {
     if (id === 'home') return currentRoute === '#/' || currentRoute === '';
-    if (id === 'step1') return currentRoute === '#/dashboard' || currentRoute === '#/step1';
-    if (id === 'step2') return currentRoute === '#/step2' || currentRoute === '#/structures';
-    if (id === 'step3') return currentRoute === '#/step3' || currentRoute === '#/classification';
-    if (id === 'step4') return currentRoute === '#/step4' || currentRoute === '#/bioactivity';
+    // A step's tab is current on its page, the BGC Mining one on `#/dashboard` too.
+    const stepOfPage = stepOfRoute(currentRoute);
+    if (stepOfPage !== null || dashboardItems.some((item) => item.id === id)) return stepOfPage === id;
     if (id === 'explorer') return currentRoute === '#/bgcs';
     if (id === 'visualizer') return currentRoute.startsWith('#/bgcs/') || currentRoute === '#/visualizer';
     return currentRoute.startsWith(path);

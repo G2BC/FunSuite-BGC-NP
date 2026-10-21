@@ -21,23 +21,28 @@ try:
         ChamoisAdapter,
         ClassyFireAdapter,
         CoreFinderAdapter,
+        DeepLoc2Adapter,
         DeepPKAdapter,
         FbgmAdapter,
         FunBgcExAdapter,
         IcsBgcAdapter,
+        InterProScanAdapter,
         MasprAdapter,
         MibigBlastAdapter,
         NPClassifierAdapter,
         ParasAdapter,
+        RefHitsAdapter,
         SmipsAdapter,
         StarfishAdapter,
         ToolAdapter,
     )
     from .strategies import (
+        BgcAnnotateStrategy,
         BgcMacClassificationStrategy,
         BioactivityPredictionStrategy,
         ChemicalClassificationStrategy,
         ConsensusMiningStrategy,
+        EnsembleAnnotationStrategy,
         EnsembleBioactivityStrategy,
         EnsembleStructureStrategy,
         MasprStructureStrategy,
@@ -55,23 +60,28 @@ except (ImportError, ValueError):
         ChamoisAdapter,
         ClassyFireAdapter,
         CoreFinderAdapter,
+        DeepLoc2Adapter,
         DeepPKAdapter,
         FbgmAdapter,
         FunBgcExAdapter,
         IcsBgcAdapter,
+        InterProScanAdapter,
         MasprAdapter,
         MibigBlastAdapter,
         NPClassifierAdapter,
         ParasAdapter,
+        RefHitsAdapter,
         SmipsAdapter,
         StarfishAdapter,
         ToolAdapter,
     )
     from strategies import (
+        BgcAnnotateStrategy,
         BgcMacClassificationStrategy,
         BioactivityPredictionStrategy,
         ChemicalClassificationStrategy,
         ConsensusMiningStrategy,
+        EnsembleAnnotationStrategy,
         EnsembleBioactivityStrategy,
         EnsembleStructureStrategy,
         MasprStructureStrategy,
@@ -89,7 +99,7 @@ class ToolAdapterFactory:
     _adapters: dict[str, Type[ToolAdapter]] = {
         # ADMET-AI (T40): `funsuite admet-ai`, the upstream `admet_predict` command over the unique
         # SMILES of any Step 1/2/3 report (workflow/envs/admet_ai.yaml). Step 4 itself
-        # (`funsuite bioactivity`) runs the same command in-process; this adapter is the
+        # (`funsuite bioactivity-properties`) runs the same command in-process; this adapter is the
         # standalone tool for any SMILES list.
         "admet_ai": AdmetAiAdapter,
         "antismash": AntiSmashAdapter,
@@ -101,20 +111,23 @@ class ToolAdapterFactory:
         "cassis": CassisAdapter,
         # CHAMOIS (T51): `funsuite chamois`, the upstream `chamois predict --cds` command over
         # region GenBank files (FUNSUITE_CHAMOIS_ENV, workflow/envs/chamois.yaml). Step 3 itself
-        # (`funsuite classify`) runs the same command in-process; this adapter is the standalone
+        # (`funsuite chemical-classification`) runs the same command in-process; this adapter is the standalone
         # tool for any region GenBank files.
         "chamois": ChamoisAdapter,
-        # SMIPS (T35): `funsuite smips`, InterProScan 6 on the proteome then the upstream
-        # smips.pl on its TSV (workflow/envs/smips.yaml; T80: Nextflow + a container engine).
+        # InterProScan 6 over a genome's proteome (T256): `funsuite interproscan`, standalone. Since decision 41
+        # (T316) no rule uses it: the bgc_annotate rule runs InterProScan on the BGC proteins (interproscan_ingest).
+        "interproscan": InterProScanAdapter,
+        # SMIPS (T35): `funsuite smips`, the upstream smips.pl on InterProScan's TSV of a genome, standalone.
+        # Since decision 41 (T316) no rule uses it: SMIPS runs in the bgc_annotate rule on the BGC proteins.
         "smips": SmipsAdapter,
         # ClassyFire REST service (T39): `funsuite classyfire`, RDKit InChIKey -> entity lookup on
         # the Fiehn HTTPS mirror then the Wishart origin, query submission + poll on a miss. Step 3
-        # itself (`funsuite classify`) calls the service in-process; this adapter is the standalone
+        # itself (`funsuite chemical-classification`) calls the service in-process; this adapter is the standalone
         # tool for any SMILES list.
         "classyfire": ClassyFireAdapter,
         "corefinder": CoreFinderAdapter,
         # Deep-PK REST service (T91): `funsuite deeppk`, one job over the unique SMILES, polled
-        # to a deadline. Step 4 itself (`funsuite bioactivity`) calls the service in-process;
+        # to a deadline. Step 4 itself (`funsuite bioactivity-properties`) calls the service in-process;
         # this adapter is the standalone tool for any SMILES list.
         "deeppk": DeepPKAdapter,
         "fbgm": FbgmAdapter,
@@ -122,13 +135,13 @@ class ToolAdapterFactory:
         "icsbgc": IcsBgcAdapter,
         # MASPR (T37, T190): `funsuite maspr`, upstream's predictor (maspr_server.py's route
         # function) called by a batch driver in the funsuite-maspr helper env, one query per gene,
-        # written as the predictions JSON that `funsuite structure --maspr-output` reads (no
-        # server, no port). `funsuite structure --engine maspr` (the "maspr" structure strategy
+        # written as the predictions JSON that `funsuite chemical-structure --maspr-output` reads (no
+        # server, no port). `funsuite chemical-structure --engine maspr` (the "maspr" structure strategy
         # below) runs the same driver.
         "maspr": MasprAdapter,
         "mibig_blast": MibigBlastAdapter,
         # Upstream NP-Classifier (T38, T191): `funsuite npclassifier`, one local driver process in
-        # the funsuite-npclassifier env (no service). Step 3 itself (`funsuite classify`) runs the
+        # the funsuite-npclassifier env (no service). Step 3 itself (`funsuite chemical-classification`) runs the
         # same driver; this adapter is the standalone tool for any SMILES list.
         "npclassifier": NPClassifierAdapter,
         # PARAS / PARASECT (T232): `funsuite paras`, upstream's A-domain predictors (parasect.api's run_paras /
@@ -136,9 +149,17 @@ class ToolAdapterFactory:
         # `funsuite setup --tools paras` installs (no network, no re-training). Standalone for now: Step 2
         # does not call it yet (T243).
         "paras": ParasAdapter,
+        # DeepLoc 2.1 (T293, decision 40): `funsuite deeploc2`, the user's own licensed copy run by a batch
+        # driver in the funsuite-deeploc2 helper env (Fast model, ESM-1b; no network). Licensed and optional:
+        # standalone for now, no rule runs it (T275 wires it into BGC Annotate).
+        "deeploc2": DeepLoc2Adapter,
+        # Characterized references (T270): `funsuite refhits`, DIAMOND (funsuite-mibig-blast) against the MIBiG, MITE,
+        # Swiss-Prot Fungi and FunBGCs databases `funsuite setup --tools refhits` builds, on a sample's BGC proteins or a
+        # protein FASTA. Standalone: the bgc_annotate rule runs the same search as its reference_homology annotator.
+        "refhits": RefHitsAdapter,
         # No "raichu" adapter: Step 2 is a pipeline stage, not an external CLI tool, so
         # it is a Strategy (``_structure_strategies`` below) that shells out to
-        # ``funsuite structure``. A second, never-instantiated adapter duplicating it
+        # ``funsuite chemical-structure``. A second, never-instantiated adapter duplicating it
         # was deleted in T44.
         "starfish": StarfishAdapter,
     }
@@ -191,6 +212,13 @@ class StrategyFactory:
         "consensus": ConsensusMiningStrategy,
     }
 
+    # BGC Annotate (T265): the `bgc_annotate` rule runs run_bgc_annotate.py, which asks get_annotate_strategy for the
+    # strategy named by `bgc_annotate.strategy`; common.smk repeats these names (BGC_ANNOTATE_STRATEGIES) to refuse an
+    # unknown one when the workflow is parsed, and a test keeps the two equal.
+    _annotate_strategies: dict[str, Type[BgcAnnotateStrategy]] = {
+        "ensemble": EnsembleAnnotationStrategy,
+    }
+
     _structure_strategies: dict[str, Type[StructurePredictionStrategy]] = {
         "ensemble": EnsembleStructureStrategy,
         "raichu": RaichuStructureStrategy,
@@ -225,13 +253,18 @@ class StrategyFactory:
         return sorted(cls._mining_strategies)
 
     @classmethod
+    def list_annotate_strategies(cls) -> list[str]:
+        """Return sorted valid values for ``bgc_annotate.strategy``."""
+        return sorted(cls._annotate_strategies)
+
+    @classmethod
     def list_classification_strategies(cls) -> list[str]:
-        """Return sorted valid values for ``step3.method``."""
+        """Return sorted valid values for ``chemical_classification.method``."""
         return sorted(cls._classification_strategies)
 
     @classmethod
     def list_bioactivity_strategies(cls) -> list[str]:
-        """Return sorted valid values for ``step4.model``."""
+        """Return sorted valid values for ``bioactivity_properties.model``."""
         return sorted(cls._bioactivity_strategies)
 
     @classmethod
@@ -239,17 +272,21 @@ class StrategyFactory:
         return cls._lookup(cls._mining_strategies, name, "mining", "consolidation.strategy")()
 
     @classmethod
+    def get_annotate_strategy(cls, name: str = "ensemble") -> BgcAnnotateStrategy:
+        return cls._lookup(cls._annotate_strategies, name, "BGC Annotate", "bgc_annotate.strategy")()
+
+    @classmethod
     def get_structure_strategy(cls, engine: str = "ensemble") -> StructurePredictionStrategy:
-        return cls._lookup(cls._structure_strategies, engine, "structure engine", "step2.engine")()
+        return cls._lookup(cls._structure_strategies, engine, "structure engine", "chemical_structure.engine")()
 
     @classmethod
     def get_classification_strategy(cls, method: str = "bgc_mac") -> ChemicalClassificationStrategy:
         return cls._lookup(
-            cls._classification_strategies, method, "chemical classification", "step3.method"
+            cls._classification_strategies, method, "chemical classification", "chemical_classification.method"
         )()
 
     @classmethod
     def get_bioactivity_strategy(cls, model: str = "ensemble") -> BioactivityPredictionStrategy:
         return cls._lookup(
-            cls._bioactivity_strategies, model, "bioactivity prediction", "step4.model"
+            cls._bioactivity_strategies, model, "bioactivity prediction", "bioactivity_properties.model"
         )()

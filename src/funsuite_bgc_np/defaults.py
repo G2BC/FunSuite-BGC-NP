@@ -23,8 +23,9 @@ from pathlib import Path
 from typing import Any
 
 TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
-    # `funsuite antismash --annotation-profile` (comprehensive, standard or minimal).
-    "antismash": {"annotation_profile": "comprehensive"},
+    # `funsuite antismash --annotation-profile` (full, comprehensive, standard or minimal; T258,
+    # decision 35): `full` runs antiSMASH 8.0.4's 13 analysis toggles, CASSIS included.
+    "antismash": {"annotation_profile": "full"},
     # f-BGM (`f-bgm.py` at 1d5430b): upstream sets no default for either score option, so
     # FunSuite picks the top-ratio rule; a threshold, when given, takes precedence over it.
     # `n_submodel` 16 is upstream's default.
@@ -64,21 +65,38 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
     # predictors disagree about a substrate, the top (headline) assembly included (T234): up to it every combination of
     # the options is assembled; above it none is, the top assembly stands and the record says so.
     "structure_routing": {"min_at_modules": 2, "assembly_cap": 8},
+    # BGC Annotate (spec docs/bgc_annotate.md §5 rule 4): the thresholds of the annotators, constants of the code (see
+    # FIXED_SECTIONS) until T282 calibrates them on the gold set. A known-ortholog TF match (T276, `tf_known_ortholog`):
+    # the DIAMOND identity and the query and target coverage a match to a known regulator needs (the annotation pack's
+    # card B02; spec §5: such a match is E3, never E2). The catalytic-integrity annotator (T277, spec §4.4): a domain
+    # whose alignment spans less of its Pfam model than `integrity_min_model_coverage` is `truncated_model` (the
+    # annotation pack's 70 %). The characterized-reference annotator (T270, `ref_hit`, spec §5): a hit to an experimental
+    # reference at `ref_hit_e1_min_identity` with query and target coverage >= `ref_hit_e1_min_coverage` is an E1
+    # candidate, another hit at `ref_hit_e3_min_identity` is E3, one below it E4 (the annotation pack's card A03).
+    "bgc_annotate": {
+        "tf_known_ortholog_min_identity": 0.40,
+        "tf_known_ortholog_min_coverage": 0.60,
+        "integrity_min_model_coverage": 0.70,
+        "ref_hit_e1_min_identity": 0.50,
+        "ref_hit_e1_min_coverage": 0.80,
+        "ref_hit_e3_min_identity": 0.30,
+    },
 }
 
 #: The sections of ``TOOL_DEFAULTS`` that are constants of the code: no ``config/config.yaml`` key, no ``funsuite``
 #: flag and no adapter option reads them (nothing to set, by decision), so the tests that tie every section to a
 #: config key and a flag leave them out. They are still recorded: in the Step 2 report (``routing``) and, for a web
 #: job, in ``metadata["parameters"]`` (T235).
-FIXED_SECTIONS: frozenset[str] = frozenset({"structure_routing"})
+FIXED_SECTIONS: frozenset[str] = frozenset({"structure_routing", "bgc_annotate"})
 
 # Wall-clock limit of one run of a tool or step on one sample, in minutes (T88). It flows the
 # same way: `timeouts:` in config/config.yaml states these values, the rule scripts pass a set
 # key as `--timeout-min` and stop the job past it, and each `funsuite` command takes its
 # `--timeout-min` default from here. The limit covers every external program the command runs
 # (`consolidation` covers the BiG-SCAPE, DIAMOND and CoreFinder runs made inside
-# `funsuite consolidate`; `step2`/`step3`/`step4` the BGC-MAP, BGC-MAC + CHAMOIS and ADMET-AI runs
-# made by `funsuite structure`/`classify`/`bioactivity`). Past it the program's whole process group
+# `funsuite consolidate`; `chemical_structure`/`chemical_classification`/`bioactivity_properties` the
+# BGC-MAP, BGC-MAC + CHAMOIS and ADMET-AI runs made by `funsuite chemical-structure`/`chemical-classification`/`bioactivity-properties`;
+# `bgc_annotate` every annotator run by `funsuite bgc-annotate`, T265; the keys are the steps' names, T250). Past it the program's whole process group
 # is killed and the run fails naming the tool, the limit and this key. The values are hang
 # guards, far above the slowest runs measured (antiSMASH, cassis.pl ~40 min per anchor
 # upstream, BGC-MAC ~1 h and Step 2 ~1 h on a 30-BGC genome).
@@ -89,28 +107,37 @@ TOOL_TIMEOUTS_MIN: dict[str, int] = {
     # cassis.pl runs once per anchor: the limit covers every anchor of the sample.
     "icsbgc": 2880,
     "cassis": 2880,
+    # The standalone genome-wide `funsuite interproscan` (T256; no pipeline run since decision 41, T316, where BGC
+    # Annotate's run on the BGC proteins counts in "bgc_annotate"): about 8 h for the 1,248 proteins of Af293 chromosome 6 at --cpus 4
+    # under amd64 emulation, two thirds of it in the deep-learning members, so 53 to 80 h for a whole fungal genome
+    # of 8,000 to 14,000 proteins (docs/bgc_mining.md 2.1.2); its hang guard is a week.
+    "interproscan": 10080,
     "smips": 1440,
     "starfish": 1440,
     "corefinder": 1440,
     "mibig_blast": 1440,
     "bigscape": 1440,
     "consolidation": 2880,
-    "step2": 1440,
-    "step3": 1440,
-    "step4": 1440,
+    "bgc_annotate": 1440,
+    "chemical_structure": 1440,
+    "chemical_classification": 1440,
+    "bioactivity_properties": 1440,
     # The standalone `funsuite bgc-mac` / `bgc-map`, `funsuite admet-ai`, `funsuite chamois`,
-    # `funsuite maspr`, `funsuite npclassifier` and `funsuite paras` commands (CHAMOIS takes about a
-    # second for 31 regions: its limit is a hang guard; so is MASPR's, ~20 s on 36 queries once ESM-2
-    # is in the page cache, T190, NP-Classifier's, ~4 s for 75 SMILES, T191, and PARAS's, ~15 s for the
-    # 136 proteins of six antiSMASH regions, 10 A domains, T232).
-    # `funsuite structure --engine maspr` runs its MASPR driver under `step2`, `funsuite classify`
-    # its NP-Classifier driver under `step3`.
+    # `funsuite maspr`, `funsuite npclassifier`, `funsuite paras` and `funsuite deeploc2` commands (CHAMOIS
+    # takes about a second for 31 regions: its limit is a hang guard; so is MASPR's, ~20 s on 36 queries
+    # once ESM-2 is in the page cache, T190, NP-Classifier's, ~4 s for 75 SMILES, T191, PARAS's, ~15 s for
+    # the 136 proteins of six antiSMASH regions, 10 A domains, T232, and DeepLoc 2.1's, T293), and `funsuite refhits`
+    # (T270: DIAMOND against the four characterized-reference databases, seconds for a sample's BGC proteins).
+    # `funsuite chemical-structure --engine maspr` runs its MASPR driver (and `--paras` its PARAS driver) under
+    # `chemical_structure`, `funsuite chemical-classification` its NP-Classifier driver under `chemical_classification`.
     "bgc_mac_map": 1440,
     "admet_ai": 1440,
     "chamois": 1440,
     "maspr": 1440,
     "npclassifier": 1440,
     "paras": 1440,
+    "deeploc2": 1440,
+    "refhits": 1440,
 }
 
 # Short probes (a `--version`, a module lookup in another interpreter, `conda env list`), health

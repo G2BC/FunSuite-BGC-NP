@@ -10,17 +10,17 @@ from .base import run_step_command, StructurePredictionStrategy
 
 logger = logging.getLogger(__name__)
 
-#: The model ``funsuite structure --paras`` asks when ``step2.paras.model`` names none (``paras.PARAS_DEFAULT_MODEL``,
+#: The model ``funsuite chemical-structure --paras`` asks when ``chemical_structure.paras.model`` names none (``paras.PARAS_DEFAULT_MODEL``,
 #: which the strategies do not import: a test keeps the two equal).
 PARAS_DEFAULT_MODEL = "paras"
 
 
 def paras_enabled(config: dict[str, Any] | None) -> bool:
-    """Whether ``step2.paras.enabled`` asks Step 2 for PARAS (opt-in, T243): only a true value does.
+    """Whether ``chemical_structure.paras.enabled`` asks Step 2 for PARAS (opt-in, T243): only a true value does.
 
     ``true`` and the strings ``"1"``, ``"true"``, ``"yes"`` and ``"on"`` (case and surrounding space ignored:
     ``snakemake --config`` gives a string) enable it; a missing key, ``false``, ``null`` and every other value mean off.
-    The ``onstart`` gate reads the switch with ``setup_tools.step2_paras_from_config``, which a test keeps equal to this.
+    The ``onstart`` gate reads the switch with ``setup_tools.chemical_structure_paras_from_config``, which a test keeps equal to this.
     """
     value = ((config or {}).get("paras") or {}).get("enabled")
     if isinstance(value, str):
@@ -29,7 +29,7 @@ def paras_enabled(config: dict[str, Any] | None) -> bool:
 
 
 def paras_cli_options(config: dict[str, Any] | None) -> list[str]:
-    """``--paras --paras-model <model>`` for a ``step2:`` section that asks for PARAS, else nothing (T243)."""
+    """``--paras --paras-model <model>`` for a ``chemical_structure:`` section that asks for PARAS, else nothing (T243)."""
     if not paras_enabled(config):
         return []
     model = ((config or {}).get("paras") or {}).get("model") or PARAS_DEFAULT_MODEL
@@ -40,8 +40,8 @@ class EnsembleStructureStrategy(StructurePredictionStrategy):
     """Default Step 2: antiSMASH harvest, Stachelhaus-NN for uncalled A domains, RAIChU, BGC-MAP.
 
     MASPR is not part of the ensemble run itself; its calls enter it through
-    ``funsuite structure --maspr-output <funsuite maspr JSON>`` (see the ``maspr`` strategy). PARAS joins any of the three
-    strategies when ``step2.paras.enabled`` is true (``--paras --paras-model``, :func:`paras_cli_options`; opt-in, T243).
+    ``funsuite chemical-structure --maspr-output <funsuite maspr JSON>`` (see the ``maspr`` strategy). PARAS joins any of the three
+    strategies when ``chemical_structure.paras.enabled`` is true (``--paras --paras-model``, :func:`paras_cli_options`; opt-in, T243).
     """
 
     name: str = "ensemble"
@@ -58,7 +58,7 @@ class EnsembleStructureStrategy(StructurePredictionStrategy):
         output_json.parent.mkdir(parents=True, exist_ok=True)
         cmd = [
             "funsuite",
-            "structure",
+            "chemical-structure",
             str(consolidated_json),
             "--output",
             str(output_json),
@@ -69,7 +69,7 @@ class EnsembleStructureStrategy(StructurePredictionStrategy):
             *paras_cli_options(config),
         ]
 
-        run_step_command(cmd, name="EnsembleStructureStrategy", timeout_key="step2", config=config, log_file=log_file, threads=threads)
+        run_step_command(cmd, name="EnsembleStructureStrategy", timeout_key="chemical_structure", config=config, log_file=log_file, threads=threads)
 
         return output_json, output_tsv
 
@@ -91,7 +91,7 @@ class RaichuStructureStrategy(StructurePredictionStrategy):
         output_json.parent.mkdir(parents=True, exist_ok=True)
         cmd = [
             "funsuite",
-            "structure",
+            "chemical-structure",
             str(consolidated_json),
             "--output",
             str(output_json),
@@ -102,7 +102,7 @@ class RaichuStructureStrategy(StructurePredictionStrategy):
             *paras_cli_options(config),
         ]
 
-        run_step_command(cmd, name="RaichuStructureStrategy", timeout_key="step2", config=config, log_file=log_file, threads=threads)
+        run_step_command(cmd, name="RaichuStructureStrategy", timeout_key="chemical_structure", config=config, log_file=log_file, threads=threads)
 
         return output_json, output_tsv
 
@@ -110,13 +110,13 @@ class RaichuStructureStrategy(StructurePredictionStrategy):
 class MasprStructureStrategy(StructurePredictionStrategy):
     """A-domain substrates from upstream MASPR, no RAIChU synthesis (T37, T190).
 
-    Runs ``funsuite structure --engine maspr``: every A domain the structure route allows (the NRPS assembly
+    Runs ``funsuite chemical-structure --engine maspr``: every A domain the structure route allows (the NRPS assembly
     line that passed gates G1 to G6, the NRPS-like cores; T233) is answered by upstream's predictor
     (``maspr_server.py``'s route function), called in-process by a batch driver in the ``funsuite-maspr``
     helper environment named by ``config["maspr_env"]`` / ``$FUNSUITE_MASPR_ENV`` (no server, no port);
     AT domains keep their antiSMASH values.
     ``config["maspr_k"]`` and ``config["maspr_flank"]`` are forwarded; the driver runs under
-    ``timeouts.step2``. ``config["maspr_startup_timeout"]`` (the wait for the server that no
+    ``timeouts.chemical_structure``. ``config["maspr_startup_timeout"]`` (the wait for the server that no
     longer exists) was removed in T190 and is refused.
     """
 
@@ -134,7 +134,7 @@ class MasprStructureStrategy(StructurePredictionStrategy):
         output_json.parent.mkdir(parents=True, exist_ok=True)
         cmd = [
             "funsuite",
-            "structure",
+            "chemical-structure",
             str(consolidated_json),
             "--output",
             str(output_json),
@@ -146,10 +146,10 @@ class MasprStructureStrategy(StructurePredictionStrategy):
         cfg = config or {}
         if cfg.get("maspr_startup_timeout") is not None:
             raise ValueError(
-                "step2.maspr_startup_timeout was removed in T190: MASPR no longer runs a server, so "
+                "chemical_structure.maspr_startup_timeout was removed in T190: MASPR no longer runs a server, so "
                 "there is no start-up to wait for; upstream's predictor is called by a batch driver "
                 "process in the funsuite-maspr environment. Drop the key: the driver run is bounded "
-                "by timeouts.step2 (--timeout-min)."
+                "by timeouts.chemical_structure (--timeout-min)."
             )
         if cfg.get("maspr_env"):
             cmd += ["--maspr-env", str(cfg["maspr_env"])]
@@ -159,7 +159,7 @@ class MasprStructureStrategy(StructurePredictionStrategy):
             cmd += ["--maspr-flank", str(cfg["maspr_flank"])]
         cmd += paras_cli_options(cfg)
 
-        run_step_command(cmd, name="MasprStructureStrategy", timeout_key="step2", config=config, log_file=log_file, threads=threads)
+        run_step_command(cmd, name="MasprStructureStrategy", timeout_key="chemical_structure", config=config, log_file=log_file, threads=threads)
 
         return output_json, output_tsv
 

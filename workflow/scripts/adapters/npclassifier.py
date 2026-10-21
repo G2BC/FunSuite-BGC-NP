@@ -34,7 +34,7 @@ RETIRED_NPCLASSIFIER_MESSAGE = (
     "the GNPS2 REST service, so there is no endpoint, request timeout, retry count, request rate or "
     "answer cache to set. Upstream's classifier runs locally in the funsuite-npclassifier environment "
     "that 'funsuite setup --tools npclassifier' installs; the run is bounded by timeouts.npclassifier "
-    "(`funsuite npclassifier --timeout-min`) and, inside Step 3, by timeouts.step3. Drop the key(s)."
+    "(`funsuite npclassifier --timeout-min`) and, inside Step 3, by timeouts.chemical_classification. Drop the key(s)."
 )
 
 

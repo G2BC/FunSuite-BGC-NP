@@ -677,7 +677,7 @@ def test_setup_downloads_nothing_for_funbgcex(capsys: pytest.CaptureFixture[str]
         ["bootstrap-funbgcex"],
         ["funbgcex", "genome", "-w", "2"],
         ["funbgcex", "genome", "--workers", "2"],
-        ["mine", "genome", "--funbgcex-workers", "2"],
+        ["bgc-mining", "genome", "--funbgcex-workers", "2"],
     ],
 )
 def test_cli_has_no_funbgcex_clone_or_workers_option(argv: list[str]):

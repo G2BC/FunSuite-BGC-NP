@@ -1,6 +1,6 @@
-// T245: antiSMASH's core structure of each hint is drawn by PIKAChU in Step 2 and shown in the hint block at its own size, its smallest
+// T245: antiSMASH's core structure of each hint is drawn by PIKAChU in the Chemical Structure step and shown in the hint block at its own size, its smallest
 // text at the 12.33 px floor of AGENTS.md (`drawingBox` of `utils/structureSvg.ts`). These are its oracles, checked on the drawings
-// Step 2 wrote for the demo (PIKAChU 1.1.6 `svg_from_smiles`: atom labels 8 units, subscripts 6, a `viewBox` wider than `width`),
+// The Chemical Structure step wrote for the demo (PIKAChU 1.1.6 `svg_from_smiles`: atom labels 8 units, subscripts 6, a `viewBox` wider than `width`),
 // and mutants of the module.
 // T246: every structure drawing is shown as an <img> whose `src` is `structureImageSrc(markup)` (an SVG image runs no script), RAIChU's
 // in the box the injected <svg> had (`naturalSize`). Their oracles and mutants are here too; the wiring is pinned by frontendGuidelines.
@@ -16,7 +16,7 @@ import { SVG_TEXT_PX } from '../utils/svgText.ts';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
-// The whole drawing of the demo's BGC_009 (`structures/hints/BGC_009_NC_007199.1_hint_1.svg`, `C([*])C(-O)`), and the root and font sizes
+// The whole drawing of the demo's BGC_009 (`chemical_structure/hints/BGC_009_NC_007199.1_hint_1.svg`, `C([*])C(-O)`), and the root and font sizes
 // of two others: BGC_007 (a whole tetrapeptide) and BGC_008 (a fragment with an NH2 subscript), as PIKAChU wrote them.
 const BGC_009 = "<svg width=\"68\" height=\"98\" viewBox=\"8 1 76 99\" xmlns=\"http://www.w3.org/2000/svg\"><g id=\"unlabeled\">\n<g id=\"atom_C_0\">\n<line x1=\"38.0\" y1=\"56.0\" x2=\"42.0\" y2=\"62.5\" stroke-width=\"1\" stroke=\"black\"/>\n<line x1=\"38.0\" y1=\"56.0\" x2=\"41.5\" y2=\"49.5\" stroke-width=\"1\" stroke=\"black\"/>\n</g>\n<g id=\"atom_*_1\">\n<line x1=\"44.0\" y1=\"65.75\" x2=\"42.0\" y2=\"62.5\" stroke-width=\"1\" stroke=\"black\"/>\n<g id=\"atom_*_1_text\">\n<text x=\"46\" y=\"69\" text-anchor=\"middle\" font-family=\"verdana\" fill=\"black\" font-size=\"8\"><tspan y=\"69\" dy=\"0.35em\">*</tspan></text>\n</g>\n</g>\n<g id=\"atom_C_2\">\n<line x1=\"45.0\" y1=\"43.0\" x2=\"41.5\" y2=\"49.5\" stroke-width=\"1\" stroke=\"black\"/>\n<line x1=\"45.0\" y1=\"43.0\" x2=\"41.5\" y2=\"37.0\" stroke-width=\"1\" stroke=\"black\"/>\n</g>\n<g id=\"atom_O_3\">\n<line x1=\"39.75\" y1=\"34.0\" x2=\"41.5\" y2=\"37.0\" stroke-width=\"1\" stroke=\"black\"/>\n<g id=\"atom_O_3_text\">\n<text x=\"38\" y=\"31\" text-anchor=\"middle\" font-family=\"verdana\" fill=\"black\" font-size=\"8\"><tspan y=\"31\" dy=\"0.35em\">O</tspan></text>\n<text x=\"32.0\" y=\"31.0\" text-anchor=\"middle\" font-family=\"verdana\" fill=\"black\" font-size=\"8\"><tspan y=\"31.0\" dy=\"0.35em\">H</tspan></text>\n</g>\n</g>\n</g>\n</svg>";
 const withRoot = (root, sizes) => `${root}<g>${sizes.map((s) => `<text x="1" y="1" font-size="${s}"><tspan>N</tspan></text>`).join('')}</g></svg>`;

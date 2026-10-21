@@ -69,7 +69,7 @@ export const RippPrecursorViewer: React.FC<RippPrecursorViewerProps> = ({ predic
         cluster annotation, not from a published RiPP predictor, and are unbenchmarked
         hypotheses{hunterMethod ? ` (${hunterMethod})` : ''}.
       </p>
-      {/* T233: Step 2 no longer assembles the candidate (decision D11); a report written before it holds the linear peptide RAIChU drew. */}
+      {/* T233: the Chemical Structure step no longer assembles the candidate (decision D11); a report written before it holds the linear peptide RAIChU drew. */}
       <p className="text-caption text-slate-600 dark:text-slate-400 [overflow-wrap:anywhere]">{productNote}</p>
 
       {/* Precursor Sequence Visualizer */}

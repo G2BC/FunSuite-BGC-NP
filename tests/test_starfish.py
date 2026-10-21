@@ -531,7 +531,7 @@ _FORBIDDEN_FLAG = re.compile(
 )
 
 
-@pytest.mark.parametrize("command", ["starfish", "mine"])
+@pytest.mark.parametrize("command", ["starfish", "bgc-mining"])
 def test_help_exposes_no_comparison_or_element_finder_flag(
     command: str, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -554,7 +554,7 @@ def test_cli_options_are_exactly_the_single_genome_ones() -> None:
         "--log-dir",
         "--timeout-min",  # the chain's time limit (T88)
     }
-    assert {s for s in _option_strings(_subparser("mine")) if "starfish" in s} == {
+    assert {s for s in _option_strings(_subparser("bgc-mining")) if "starfish" in s} == {
         "--starfish-sketch-merge-bp"
     }
     args = build_parser().parse_args(
@@ -565,7 +565,7 @@ def test_cli_options_are_exactly_the_single_genome_ones() -> None:
         8,
         20000,
     )
-    mine = build_parser().parse_args(["mine", "data/genomes/X", "--tools", "starfish"])
+    mine = build_parser().parse_args(["bgc-mining", "data/genomes/X", "--tools", "starfish"])
     assert mine.starfish_sketch_merge_bp == 10000
 
 
@@ -958,7 +958,7 @@ def test_starfish_tool_registry() -> None:
     tool = registry.get("starfish")
     assert isinstance(tool, StarfishTool)
     assert tool.name == "starfish"
-    assert tool.step == 1
+    assert tool.step == "bgc_mining"
     assert tool.step_name == "BGC Identification"
     assert "no element boundaries" in tool.description
     assert "disabled" not in tool.description

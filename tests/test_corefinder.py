@@ -690,7 +690,7 @@ def test_corefinder_tool_run_and_is_complete(
     output = tmp_path / "results" / "corefinder"
 
     tool = CoreFinderTool()
-    assert tool.step == 1
+    assert tool.step == "bgc_mining"
     assert tool.step_name == "BGC Identification"
 
     with patch("funsuite_bgc_np.corefinder.run_process", side_effect=upstream_stub()):
@@ -748,10 +748,10 @@ class TestRunRecordReuse:
         before = {p.name: p.stat().st_mtime_ns for p in manifest.parent.iterdir()}
 
         reporter = PipelineReporter(tmp_path / "logs")
-        log_file = reporter.start_tool(1, 1, 1, "CoreFinder (sample)")
+        log_file = reporter.start_tool("bgc_mining", 1, 1, "CoreFinder (sample)")
         again = upstream_stub()
         assert self._annotate(region, again, reporter=reporter, log_file=log_file) == manifest
-        reporter.complete_tool(1, 1, 1, "CoreFinder (sample)")
+        reporter.complete_tool("bgc_mining", 1, 1, "CoreFinder (sample)")
         reporter.close()
 
         assert (len(first.commands), len(again.commands)) == (1, 0)

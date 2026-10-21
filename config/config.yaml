@@ -1,6 +1,10 @@
 # ==============================================================================
 # FunSuite-BGC-NP Pipeline Configuration
 # ==============================================================================
+# Steps are named by their function (T250): the top-level sections, the keys of `tools:` and the
+# keys of `timeouts:` below are the only ones the workflow knows. Any other key (a typo, or a
+# name the workflow no longer reads) stops it when it is parsed, a dry run included, with the
+# list of the known keys (config/README.md).
 
 # Path to the sample sheet (tab-separated: sample_id, path, format and optional organism, strain,
 # taxonomy, tax_id). It is your own list, git-ignored: copy config/samples.example.tsv to
@@ -29,7 +33,7 @@ dirs:
 # The default `false` leaves every rule on its conda env alone.
 #
 # The entry below is a local `.sif` path because the image is built during installation and
-# never during a run (AGENTS.md mandatory rule): while `starfish` is in `tools.step1`, a
+# never during a run (AGENTS.md mandatory rule): while `starfish` is in `tools.bgc_mining`, a
 # `docker://` URI (Snakemake would pull it) or a `.sif` that does not exist stops the
 # workflow when it is parsed, and the onstart gate verifies the toolkit's programs inside the
 # image (T81). An empty entry means "this rule needs no container" and keeps it on its conda
@@ -39,8 +43,10 @@ dirs:
 #   apptainer build containers/starfish.sif      workflow/containers/starfish.def
 #
 # Only starfish has an image. `cassis` and `icsbgc` always run from their conda envs
-# (`funsuite-cassis`, `funsuite-icsbgc`, `funsuite-meme`), and `smips` from its own: InterProScan 6
-# starts its member tools in their own containers (images pulled by `funsuite setup`). A
+# (`funsuite-cassis`, `funsuite-icsbgc`, `funsuite-meme`), and the InterProScan and SMIPS runs of
+# the bgc_annotate rule (decision 41) take Nextflow and SMIPS's perl from `funsuite-smips`:
+# InterProScan 6 starts its member tools in their own containers (images pulled by `funsuite
+# setup`). A
 # `containers.cassis` or `containers.icsbgc` entry (the route was retired in T103) stops the
 # workflow when it is parsed: delete it.
 use_container: false
@@ -49,19 +55,47 @@ containers:
   # Built from workflow/containers/starfish.def; no image is published upstream.
   starfish: "containers/starfish.sif"
 
-# Active tools configuration across the 4 stages
+# Active tools of each step, keyed by the step's name (T250). `bgc_mining` lists the BGC Mining
+# tools. `chemical_structure`, `chemical_classification` and `bioactivity_properties` each run
+# their step when they list the step's own name (an empty list skips the step); another tool name
+# listed there is only verified by the pre-flight. BGC Annotate runs on every sample (T265):
+# `bgc_annotate` lists its annotators, and an empty list runs none and writes a report that says
+# no annotator ran. Built: `antismash_harvest` (T267: every annotation of the BGC Mining antiSMASH
+# run, no tool runs; it needs "antismash" in `bgc_mining`) and `interproscan_ingest` (T268, T316:
+# InterProScan 6.0.3.0 with every member `funsuite setup --tools interproscan` installed, the
+# deep-learning ones included, GO terms and pathways, then SMIPS on that run, over the proteins of
+# the consolidated BGCs only (decision 41: no genome-wide InterProScan run any more), cached per
+# protein so a re-run searches only new proteins; it needs a container engine that answers, which
+# the onstart gate verifies, and writes bgc_annotate/interproscan/) and `context_ingest` (T269: the
+# CoreFinder labels, BiG-SCAPE families, MIBiG and FunBGCs hits, miners' core genes and starfish
+# captains the consolidated report records, no tool runs; it needs no BGC Mining tool and ingests the
+# sources the run had) and `reference_homology` (T270: DIAMOND against the characterized references
+# MIBiG 4.0, MITE 1.32, Swiss-Prot Fungi 2026_03 and FunBGCs on the proteins of the consolidated BGCs,
+# the E1 path; it needs no BGC Mining tool and the databases `funsuite setup --tools refhits` builds)
+# and `localization` (T275: the signal-peptide and topology members of
+# interproscan_ingest's run, SignalP 6 when installed, DeepTMHMM2, Phobius when installed; the
+# PTS1/PTS2 rules; and DeepLoc 2.1 on the BGC genes when the user's licensed copy is installed, else
+# "not installed (licensed, optional)"; it needs `interproscan_ingest` in this list) and
+# `transcription_factors` (T276: the PI's TF domain list on the same run, the Zn(2)Cys(6) subtype
+# rules, and DIAMOND against the known regulators `funsuite setup --tools tf_known_regulators`
+# installs; it needs `interproscan_ingest` in this list) and `catalytic_integrity` (T277: the cited
+# catalytic-site rules of resources/catalytic_rules.yaml on HMMER alignments of the Pfam domains of the
+# same run, one integrity label per domain; it needs `interproscan_ingest` in this list and the Pfam
+# models `funsuite setup --tools catalytic_integrity` copies from the InterProScan install); cards
+# T271-T279 add the others.
 tools:
-  step1:
+  bgc_mining:
+    # InterProScan and SMIPS are no BGC Mining tools (decision 41, T316): `interproscan_ingest` of
+    # `bgc_annotate` runs them on the proteins of the consolidated BGCs, and SMIPS adds no BGC to the
+    # consolidation. Listing "interproscan" or "smips" here stops the workflow when it is parsed.
     - "antismash"
     - "fbgm"
     - "funbgcex"
     - "icsbgc"
     # "cassis" (the upstream cassis.pl, wrapped in T32; consolidation reads the clusters it
     # reports since T33) is not listed by default because it needs anchor gene IDs
-    # (`cassis.anchors` below). "smips" (the upstream smips.pl on InterProScan 6 output, T35,
-    # T80) is not listed by default because InterProScan 6 needs a container engine on the
-    # host and about 1.9 GB of data that `funsuite setup` installs (`smips` below); its
-    # `<sample>_smips_anchors.txt` feeds `cassis.anchors_file`.
+    # (`cassis.anchors` below): standalone CASSIS stays opt-in (decision 35: about 40 min per
+    # anchor upstream).
     # "starfish" (the upstream Gene Finder chain, wrapped in T30; `starfish` below) is not
     # listed by default: it needs the toolkit helper env (workflow/envs/starfish_toolkit.yaml,
     # starfish_toolkit_macos.yaml on macOS) and FUNSUITE_STARFISH_ENV, which `funsuite setup`
@@ -73,12 +107,20 @@ tools:
     - "mibig_blast"
     - "bigscape"
     - "consolidate"
-  step2:
-    - "structure"
-  step3:
-    - "classify"
-  step4:
-    - "bioactivity"
+  bgc_annotate:
+    - "antismash_harvest"
+    - "interproscan_ingest"
+    - "context_ingest"
+    - "reference_homology"
+    - "localization"
+    - "transcription_factors"
+    - "catalytic_integrity"
+  chemical_structure:
+    - "chemical_structure"
+  chemical_classification:
+    - "chemical_classification"
+  bioactivity_properties:
+    - "bioactivity_properties"
 
 # ------------------------------------------------------------------------------
 # Time limits (T88), in minutes
@@ -88,9 +130,10 @@ tools:
 # command runs, and stops the job itself past it. Past the limit the program and every process
 # it started (its process group) are killed and the job fails with an error naming the tool,
 # the limit and this key: a stopped run never yields a partial result. `consolidation` covers
-# the DIAMOND, BiG-SCAPE and CoreFinder runs made inside bgc_consolidation; `step2`/`step3`/
-# `step4` the BGC-MAP, BGC-MAC + CHAMOIS + NP-Classifier and ADMET-AI runs of Steps 2-4 (the MASPR
-# driver of `step2.engine: maspr` runs under `step2`; ClassyFire and Deep-PK have their own
+# the DIAMOND, BiG-SCAPE and CoreFinder runs made inside bgc_consolidation; `chemical_structure`/
+# `chemical_classification`/`bioactivity_properties` the BGC-MAP, BGC-MAC + CHAMOIS + NP-Classifier
+# and ADMET-AI runs of those steps (the MASPR driver of `chemical_structure.engine: maspr` and the PARAS
+# driver run under `chemical_structure`; ClassyFire and Deep-PK have their own
 # request timeouts). The values state the
 # defaults of src/funsuite_bgc_np/defaults.py (TOOL_TIMEOUTS_MIN), far above the slowest runs
 # measured; a key left out adds no job limit and the command applies that default. Raise a
@@ -102,21 +145,27 @@ timeouts:
   funbgcex: 1440
   icsbgc: 2880 # every cassis.pl anchor of the sample together
   cassis: 2880 # every cassis.pl anchor of the sample together
+  # `interproscan` and `smips` bound the standalone `funsuite interproscan` / `funsuite smips` commands (no
+  # rule runs them since decision 41): in the workflow BGC Annotate's InterProScan run counts in `bgc_annotate`.
+  interproscan: 10080 # a genome-wide standalone run, deep-learning members included: 53-80 h on a whole genome here
   smips: 1440
   starfish: 1440
   corefinder: 1440
   mibig_blast: 1440
   bigscape: 1440
   consolidation: 2880
-  step2: 1440
-  step3: 1440
-  step4: 1440
+  bgc_annotate: 1440 # every annotator run of `funsuite bgc-annotate` together (T265), InterProScan on the BGC proteins included (T316)
+  chemical_structure: 1440
+  chemical_classification: 1440
+  bioactivity_properties: 1440
   bgc_mac_map: 1440 # standalone `funsuite bgc-mac` / `bgc-map` (run_mining_tool.py bgc_mac_map)
   admet_ai: 1440 # standalone `funsuite admet-ai` (run_mining_tool.py admet_ai)
   chamois: 1440 # standalone `funsuite chamois` (run_mining_tool.py chamois)
-  maspr: 1440 # standalone `funsuite maspr` (MASPR driver); `funsuite structure --engine maspr` runs under step2
-  npclassifier: 1440 # standalone `funsuite npclassifier` (NP-Classifier driver); inside Step 3 it runs under step3
-  paras: 1440 # standalone `funsuite paras` (PARAS / PARASECT driver); no Step 2 run calls it yet (T243)
+  maspr: 1440 # standalone `funsuite maspr` (MASPR driver); `funsuite chemical-structure --engine maspr` runs under chemical_structure
+  npclassifier: 1440 # standalone `funsuite npclassifier` (NP-Classifier driver); inside `funsuite chemical-classification` it runs under chemical_classification
+  paras: 1440 # standalone `funsuite paras` (PARAS / PARASECT driver); no Chemical Structure run calls it yet (T243)
+  refhits: 1440 # standalone `funsuite refhits` (DIAMOND against the characterized references, T270); inside `funsuite bgc-annotate` (the reference_homology annotator) it runs under bgc_annotate
+  deeploc2: 1440 # standalone `funsuite deeploc2` (DeepLoc 2.1 driver, licensed, T293); inside `funsuite bgc-annotate` (the localization annotator, T275) it runs under bgc_annotate
 
 # ------------------------------------------------------------------------------
 # Threads (T100, board decision 17): every available core by default
@@ -124,21 +173,27 @@ timeouts:
 # No section below sets `threads`: a rule's `threads` is `workflow.cores`, the cores Snakemake was
 # given (`snakemake --cores N`, `--cores all`, `-j N`), which the rule hands to the tool's own
 # parallelism option (config/README.md, "Threads reach the tool"). Cap the run with `--cores N`.
-# A `threads: N` key in a tool's section (`antismash:`, `fbgm:`, ..., `step2:`, `step3:`, `step4:`)
+# A `threads: N` key in a tool's section (`antismash:`, `fbgm:`, ..., `chemical_structure:`,
+# `chemical_classification:`, `bioactivity_properties:`)
 # is an optional override of that one rule, for running several rules side by side or on a
 # cluster, where `workflow.cores` is not what a node gives one job. `mem_mb` (below) is what
 # `--resources mem_mb=<RAM in MB>` counts, so that rules running side by side never exceed the
 # host's memory: it does not change with the thread count.
 #
 # ------------------------------------------------------------------------------
-# Step 1: Tool-specific Parameters & Resource Allocations
+# Step 1 — BGC Mining: Tool-specific Parameters & Resource Allocations
 # ------------------------------------------------------------------------------
 # The tool thresholds below (antismash.annotation_profile, fbgm, funbgcex, icsbgc.evalue,
 # mibig_blast.evalue, bigscape.cutoff/classify, consolidation.min_overlap_*) state the defaults
 # of src/funsuite_bgc_np/defaults.py (TOOL_DEFAULTS), the one table the `funsuite` flags read;
 # a test keeps both equal. A key left out is not passed, so the same default applies (T62).
+# annotation_profile (T258, decision 35): `full` runs antiSMASH 8.0.4's 13 analysis toggles
+# (--cb-general --cb-subclusters --cb-knownclusters --cc-mibig --asf --clusterhmmer --fullhmmer
+# --tigrfam --pfam2go --rre --smcog-trees --tfbs --cassis), CASSIS with the MEME Suite 4.11.2 of
+# FUNSUITE_MEME_DIR; `comprehensive` (9 of them), `standard` (comprehensive without --cb-general)
+# and `minimal` (detection only) stay selectable. Every profile runs --hmmdetection-strictness relaxed.
 antismash:
-  annotation_profile: "comprehensive" # Options: comprehensive, standard, minimal
+  annotation_profile: "full" # Options: full, comprehensive, standard, minimal
   extra_args: ""
   mem_mb: 12000
   time_min: 240
@@ -177,6 +232,14 @@ funbgcex:
 # <anchor>_all_predictions.csv, as upstream's CassisToClusters.py takes them
 # (boundary_method = upstream:cassis@<commit>); an anchor cassis.pl could not delimit stays a
 # single-gene locus with boundary_method = not_computed and the reason in boundary_note.
+# CASSIS runs once per anchor gene (T260, decision 35): with "antismash" in tools.bgc_mining the
+# rule waits for antismash_mining and reads its JSON report, and an anchor that is an antiSMASH core
+# gene (antiSMASH's `isocyanide` / `isocyanide-nrp` rules anchor ICS-TauD fusions and ICS-NRPS genes)
+# is not given to cassis.pl: antiSMASH's own CASSIS (profile `full`) already delimited it, so the
+# locus takes antiSMASH's CASSIS borders (boundary_method = upstream:antismash-cassis@<version>,
+# a recorded deviation from Fungal_ICSBGCs) and boundaries/<sample>_cassis_runs.json lists the
+# anchor under `skipped_anchors` with reason `delimited_by_antismash_cassis`. With a profile
+# without CASSIS, or without antiSMASH, cassis.pl delimits every anchor as before.
 # `skip_cassis: true` emits anchor-only loci for every anchor and drops perl, the CASSIS clone
 # and MEME/FIMO from the pre-flight. `meme_bin_dir` is the bin/ of the funsuite-meme env
 # (workflow/envs/meme.yaml) when meme/fimo are not on PATH (same as FUNSUITE_MEME_DIR); the rule's
@@ -188,27 +251,21 @@ icsbgc:
   mem_mb: 8000
   time_min: 120
 
-# SMIPS: the upstream smips.pl (Wolf et al. 2016, doi:10.1093/bioinformatics/btv713) on
-# InterProScan 6 output (T35, T80). The wrapper writes the proteome and runs the
-# InterProScan 6.0.2.2 Nextflow pipeline that `funsuite setup` installed, offline
-# (`nextflow run <install>/pipeline/main.nf -profile <engine> --input proteins.fasta
-# --datadir <install>/data --interpro 110.0 --skip-interpro-version-check --applications
-# <applications> --formats tsv --outprefix proteins.fasta --max-workers <rule threads>
-# --no-matches-api`), then `perl third_party/smips/smips.pl proteins.fasta.tsv`; anchor
-# genes come only from the tables smips.pl writes, which the
-# consolidation parser reads into single-gene loci (`boundary_method: not_computed`). See
-# the `smips:` block below for the keys.
 # CASSIS: the upstream cassis.pl (Wolf et al. 2016, doi:10.1093/bioinformatics/btv713) run
 # once per anchor gene; cluster borders come only from its output, which the consolidation
 # parser reads (CLUSTER/<first>_to_<last>/ and the PROMOTERS table, T33) into
-# `cassis_boundaries` and a `CASSIS` evidence record.
-# cassis.pl has no genome-wide mode: list the anchor gene IDs (locus tags of the genome
-# annotation) in `anchors` and/or `anchors_file` (one ID per line), or set
-# `anchors_from_smips: true` to take, per sample, the anchors SMIPS (T35) lists in
-# results/<sample>/smips/<sample>_smips_anchors.txt (needs "smips" in tools.step1; the
-# smips_mining rule then runs first). An active cassis without any of them stops the workflow
-# when it is parsed. icsbgc runs cassis.pl on its own PF05141 anchors
-# itself (T36) and does not use this block. The cut-offs are the upstream defaults
+# `cassis_boundaries`, a `CASSIS` evidence record and one entry of `cassis_boundary_evidence` (T259).
+# Standalone CASSIS stays opt-in (decision 35): "cassis" is not in the default tools.bgc_mining.
+# cassis.pl has no genome-wide mode: when "cassis" is listed its anchors are `anchors` and/or
+# `anchors_file` (one ID per line; locus tags of the genome annotation). `anchors_from_smips` stays
+# false (decision 41, T316: SMIPS runs in BGC Annotate on the BGC proteins, so no SMIPS anchor
+# exists before cassis_mining; `true` stops the workflow when it is parsed). An active cassis
+# without anchors stops the workflow when it is parsed. CASSIS runs once per anchor gene (T260):
+# with "antismash" in tools.bgc_mining the rule waits for antismash_mining, and every anchor that
+# is an antiSMASH core gene (already delimited by antiSMASH's own CASSIS, profile `full`) is skipped, recorded in <sample>_cassis_runs.json
+# (`skipped_anchors`, reason `delimited_by_antismash_cassis`); explicit anchors are filtered the
+# same way. icsbgc runs cassis.pl on its own PF05141 anchors itself (T36) and does not use this
+# block. The cut-offs are the upstream defaults
 # and are passed verbatim: --gap-length 0-5, --frequency as an integer percentage 1-99
 # (the former fraction `max_frequency` is still accepted and converted), --meme E-value,
 # --fimo p-value. `meme_bin_dir` names the bin/ of the funsuite-meme env (workflow/envs/
@@ -225,31 +282,6 @@ cassis:
   meme_bin_dir: ""
   mem_mb: 8000
   time_min: 120
-
-smips:
-  # InterProScan 6.0.2.2 install directory made by `funsuite setup` (pipeline/, data/,
-  # funsuite_install.json). Leave empty to use FUNSUITE_INTERPROSCAN_DIR, else
-  # third_party/interproscan-6.0.2.2/. The Snakemake pre-flight (onstart) exports it as
-  # FUNSUITE_INTERPROSCAN_DIR. InterProScan 6 needs a container engine (Docker, Podman,
-  # Apptainer or SingularityCE) on the host; Nextflow comes from workflow/envs/smips.yaml.
-  interproscan: ""
-  # An InterProScan TSV computed elsewhere for this genome's proteins (IDs = locus tags of
-  # the annotation, e.g. from proteins.fasta of a previous run; InterProScan 5 and 6 TSVs
-  # both work): the InterProScan step is skipped and smips.pl runs on that file, so
-  # InterProScan, Nextflow and a container engine are not required (also at onstart).
-  # Leave empty to run InterProScan.
-  interproscan_tsv: ""
-  # InterProScan member databases (--applications). Default: the set smips.pl uses (its line
-  # 305 names them PrositePatterns,SuperFamily,PfamA,SMART,TIGRFAM for InterProScan
-  # 5.19-5.33), in the InterProScan 6 spellings (NCBIFAM includes TIGRFAMs). `funsuite setup`
-  # installs the data and images of this set only; other databases are refused at pre-flight
-  # because InterProScan 6 would download their data at run time.
-  applications: ["PROSITE-patterns", "SUPERFAMILY", "Pfam", "SMART", "NCBIFAM"]
-  # true re-enables InterProScan's online Matches API lookup of precalculated matches
-  # (default off: --no-matches-api, every analysis runs locally).
-  precalc_lookup: false
-  mem_mb: 4000
-  time_min: 60
 
 # starfish runs the single-genome Gene Finder chain of the upstream toolkit on the sample's
 # one genome: annotate -> consolidate -> sketch, plus the tutorial's captain-family hmmsearch.
@@ -304,7 +336,7 @@ bigscape:
   mem_mb: 8000
   time_min: 120
 
-# consolidation: `strategy` selects the Step 1 strategy the bgc_consolidation rule runs through
+# consolidation: `strategy` selects the BGC Mining strategy the bgc_consolidation rule runs through
 # StrategyFactory (T96, workflow/scripts/strategies/mining_strategies.py): "consensus" is the
 # only one registered (it runs `funsuite consolidate`); any other name, or a null, stops the
 # workflow when it is parsed. The rule's threads are the cores of the BiG-SCAPE run, the DIAMOND
@@ -325,9 +357,24 @@ consolidation:
   skip_corefinder: false
 
 # ------------------------------------------------------------------------------
-# Step 2: Chemical Structure Prediction
+# Step 2 — BGC Annotate (T265; docs/bgc_annotate.md)
 # ------------------------------------------------------------------------------
-step2:
+# `strategy` selects the BGC Annotate strategy the bgc_annotate rule runs through StrategyFactory
+# (workflow/scripts/strategies/annotation_strategies.py): "ensemble" (it runs `funsuite bgc-annotate`
+# with the annotators of `tools.bgc_annotate`) is the only one registered; any other name stops the
+# workflow when it is parsed. The rule starts after BGC Mining, beside chemical_structure (no edge joins
+# the two); both take every core (`--cores N` runs them one after the other). Each annotator runs once
+# per distinct protein and its results are cached under results/<sample>/bgc_annotate/cache/, so a
+# rerun with nothing changed runs no tool.
+bgc_annotate:
+  strategy: "ensemble"
+  mem_mb: 12000 # DeepLoc 2.1's driver (localization, when your licensed copy is installed) peaks at 6-11 GB (T275)
+  time_min: 1440 # InterProScan with every member on the BGC proteins takes hours on a CPU (T316)
+
+# ------------------------------------------------------------------------------
+# Step 3 — Chemical Structure
+# ------------------------------------------------------------------------------
+chemical_structure:
   engine: "ensemble" # Options: ensemble, raichu, maspr (upstream MASPR for every A domain, run by a local batch driver, no RAIChU; T37, T190)
   # `maspr` engine only: prefix or bin/ of the funsuite-maspr helper env (workflow/envs/maspr.yaml;
   # same as FUNSUITE_MASPR_ENV, used when empty), ranked labels per A-domain (upstream default 5)
@@ -354,9 +401,9 @@ step2:
   time_min: 60
 
 # ------------------------------------------------------------------------------
-# Step 3: Chemical Classification
+# Step 4 — Chemical Classification
 # ------------------------------------------------------------------------------
-step3:
+chemical_classification:
   method: "bgc_mac" # Options: bgc_mac (any other name aborts the run)
   # BGC-MAC embeds every protein of a region with ESM-2 650M on the CPU. The peak is set by the
   # longest protein of an ESM-2 batch, not by the thread count (T100) or the sample size: upstream
@@ -372,30 +419,30 @@ step3:
   # GenBank (no predicted structure needed), in workflow/envs/chamois.yaml, reached through
   # FUNSUITE_CHAMOIS_ENV; its model and HMMs ship inside the package, so nothing is downloaded and
   # nothing leaves the machine. OPT-IN (decision 15, T101): `enabled: false` is the default and no
-  # CHAMOIS run happens. `enabled: true` passes `funsuite classify --chamois` and adds `chamois` to
+  # CHAMOIS run happens. `enabled: true` passes `funsuite chemical-classification --chamois` and adds `chamois` to
   # the pre-flight (a missing one fails it). With `enabled: false` no flag is passed, the
   # pre-flight does not check it, every `chamois` block stays null and the report says "not
   # requested". `funsuite setup` installs the environment either way.
   chamois:
     enabled: false
 
-# NP-Classifier (Step 3, T38, T191; Kim et al. 2021, doi:10.1021/acs.jnatprod.1c00399): upstream's
+# NP-Classifier (Chemical Classification, T38, T191; Kim et al. 2021, doi:10.1021/acs.jnatprod.1c00399): upstream's
 # classifier (mwang87/NP-Classifier at the pinned commit and its three Zenodo models) runs LOCALLY.
-# `funsuite classify` starts one driver process of the funsuite-npclassifier environment
+# `funsuite chemical-classification` starts one driver process of the funsuite-npclassifier environment
 # (FUNSUITE_NPCLASSIFIER_ENV, stored by `funsuite setup --tools npclassifier`), which loads the
-# models once and answers every unique Step 2 SMILES by calling upstream's own function, and fills
+# models once and answers every unique Chemical Structure SMILES by calling upstream's own function, and fills
 # npclassifier_pathway/superclass/class (method upstream:npclassifier@<commit>-zenodo-5068687). There
 # is no service, no network, no endpoint, no request rate and no answer cache, so the only setting
 # is `enabled`: `false` passes --skip-npclassifier and nothing is run. A SMILES upstream raises on
 # leaves the fields null with the reason in the report's metadata.npclassifier_warnings. The
 # `endpoint`, `timeout_s`, `max_retries`, `requests_per_second` and `cache_dir` keys of the
 # GNPS2 REST call were removed in T191 and stop the workflow when it is parsed. The run is
-# bounded by `timeouts.step3` (`timeouts.npclassifier` for the standalone `funsuite npclassifier`).
+# bounded by `timeouts.chemical_classification` (`timeouts.npclassifier` for the standalone `funsuite npclassifier`).
 npclassifier:
   enabled: true
 
-# ClassyFire REST service (Step 3, T39; Djoumbou Feunang et al. 2016, doi:10.1186/s13321-016-0174-y).
-# `funsuite classify` computes the standard InChIKey of each unique Step 2 SMILES with RDKit,
+# ClassyFire REST service (Chemical Classification, T39; Djoumbou Feunang et al. 2016, doi:10.1186/s13321-016-0174-y).
+# `funsuite chemical-classification` computes the standard InChIKey of each unique Chemical Structure SMILES with RDKit,
 # asks GET {mirror}/entities/{InChIKey}.json (Fiehn lab HTTPS cache of ClassyFire), then
 # GET {endpoint}/entities/{InChIKey}.json (Wishart origin, HTTP only), and, when neither holds
 # the structure, POSTs a STRUCTURE query to {endpoint}/queries.json and polls
@@ -423,14 +470,14 @@ classyfire:
   cache_dir: "~/.funsuite/classyfire/cache"
 
 # ------------------------------------------------------------------------------
-# Step 4: Bioactivity & ADMET Properties
+# Step 5 — Bioactivity & Properties
 # ------------------------------------------------------------------------------
-step4:
+bioactivity_properties:
   model: "ensemble" # Options: ensemble (any other name aborts the run)
   mem_mb: 8000
   time_min: 60
   # ADMET-AI (T40, Swanson et al. 2024): the upstream `admet_predict` command profiles every
-  # unique Step 2 SMILES (RDKit logP, TPSA, HBD/HBA, QED, Lipinski, stereo centres, PAINS/BRENK/
+  # unique Chemical Structure SMILES (RDKit logP, TPSA, HBD/HBA, QED, Lipinski, stereo centres, PAINS/BRENK/
   # NIH alerts and the TDC ADMET endpoints). It runs in workflow/envs/admet_ai.yaml, where the
   # weights ship inside the admet-ai wheel; a missing `admet_predict` fails the pre-flight.
   # `enabled: false` passes --skip-admet-ai: those fields stay null (not_computed) and only
@@ -439,10 +486,10 @@ step4:
     enabled: true
 
 
-# Deep-PK REST service (Step 4, T91; Myung, de Sá & Ascher 2024, doi:10.1093/nar/gkae254).
+# Deep-PK REST service (Bioactivity & Properties, T91; Myung, de Sá & Ascher 2024, doi:10.1093/nar/gkae254).
 # OPT-IN (decision 15, T95): `enabled: false` is the default and NOTHING is sent. Set
 # `enabled: true` only if the predicted structures may leave this machine: the rule then passes
-# `funsuite bioactivity --deeppk`, which submits the unique Step 2 SMILES as one job to the
+# `funsuite bioactivity-properties --deeppk`, which submits the unique Chemical Structure SMILES as one job to the
 # University of Queensland server (POST {endpoint}, then GET {endpoint} with the job id every
 # `poll_interval_s` until the answer or `job_timeout_s`; the server keeps submitted molecules
 # for 7 days) and records, per BGC, the service's own prediction, probability and
@@ -452,7 +499,7 @@ step4:
 # service also accepts absorption, distribution, metabolism, excretion and toxicity. Answers are
 # cached under `cache_dir` by canonical SMILES; a molecule the service refuses or cannot process
 # keeps `deeppk: null` with the reason in metadata.deeppk_error, while an unreachable service, a
-# job past `job_timeout_s` or a malformed answer stops Step 4. No rate limit is published:
+# job past `job_timeout_s` or a malformed answer stops Bioactivity & Properties. No rate limit is published:
 # requests are sequential and polls `poll_interval_s` apart (jobs took 1-2 minutes on
 # 2026-09-28). With `enabled: false` no flag is passed, the pre-flight does not check Deep-PK,
 # nothing is sent and every `deeppk` block stays null (the report says "not requested").

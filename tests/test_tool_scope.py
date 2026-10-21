@@ -1,7 +1,7 @@
 """The scoping rule of Steps 3 and 4 and what they carry of the Step 2 route (T230; decisions D1, D4, D11, D12, D14).
 
 Pure unit tests of ``funsuite_bgc_np.tool_scope``. The behaviour of the two steps on top of it is in
-``tests/test_step3.py`` (``TestStructureRouteInStep3``) and ``tests/test_step4.py`` (``TestStructureRouteInStep4``).
+``tests/test_chemical_classification.py`` (``TestStructureRouteInChemicalClassification``) and ``tests/test_bioactivity_properties.py`` (``TestStructureRouteInBioactivityProperties``).
 """
 
 from __future__ import annotations
@@ -42,18 +42,18 @@ def _flag(smiles: str) -> StructureCompleteness:
 
 
 class TestTheVocabularyIsTheStepTwoOne:
-    def test_the_six_routes_are_the_ones_step_2_records(self) -> None:
+    def test_the_six_routes_are_the_ones_chemical_structure_records(self) -> None:
         assert ROUTES == routing_mapping.ROUTES == typing.get_args(StructureRoute)
         assert ROUTE_WITH_STRUCTURE == structure_routing.A_ASSEMBLE == ROUTES[0]
 
-    def test_the_two_sources_are_the_ones_step_2_records(self) -> None:
+    def test_the_two_sources_are_the_ones_chemical_structure_records(self) -> None:
         from funsuite_bgc_np.consolidation.models import TierAStructurePrediction
 
         annotation = TierAStructurePrediction.model_fields["structure_source"].annotation
         assert set(tool_scope.SOURCES) == {a for a in typing.get_args(typing.get_args(annotation)[0])}
         assert set(tool_scope.SOURCES) == {structure_routing.STRUCTURE_ASSEMBLED, structure_routing.STRUCTURE_NONE}
 
-    def test_a_record_of_step_3_and_of_step_4_has_the_three_fields_with_the_step_2_types(self) -> None:
+    def test_a_record_of_chemical_classification_and_of_bioactivity_properties_has_the_three_fields_with_the_chemical_structure_types(self) -> None:
         for model in (ChemicalClassification, BioactivityProperties):
             fields = model.model_fields
             assert fields["structure_route"].default is None and fields["structure_source"].default is None
@@ -67,16 +67,16 @@ class TestWhichToolsSeeWhat:
     def test_the_compound_level_consumers_are_the_ones_that_withhold(self) -> None:
         from funsuite_bgc_np import structure_completeness as sc
 
-        assert tool_scope.STEP3_COMPOUND_TOOLS == (sc.CONSUMER_NPCLASSIFIER, sc.CONSUMER_CLASSYFIRE)
-        assert tool_scope.STEP4_COMPOUND_TOOLS == (sc.CONSUMER_MOLECULAR_WEIGHT, sc.CONSUMER_ADMET_AI, sc.CONSUMER_DEEPPK)
+        assert tool_scope.CHEMICAL_CLASSIFICATION_COMPOUND_TOOLS == (sc.CONSUMER_NPCLASSIFIER, sc.CONSUMER_CLASSYFIRE)
+        assert tool_scope.BIOACTIVITY_PROPERTIES_COMPOUND_TOOLS == (sc.CONSUMER_MOLECULAR_WEIGHT, sc.CONSUMER_ADMET_AI, sc.CONSUMER_DEEPPK)
 
-    def test_the_bgc_level_tools_are_step_3_fields_that_no_structure_fills(self) -> None:
-        assert set(tool_scope.STEP3_BGC_TOOLS) <= set(ChemicalClassification.model_fields)
-        assert not set(tool_scope.STEP3_BGC_TOOLS) & {
+    def test_the_bgc_level_tools_are_chemical_classification_fields_that_no_structure_fills(self) -> None:
+        assert set(tool_scope.CHEMICAL_CLASSIFICATION_BGC_TOOLS) <= set(ChemicalClassification.model_fields)
+        assert not set(tool_scope.CHEMICAL_CLASSIFICATION_BGC_TOOLS) & {
             "classyfire_kingdom", "classyfire_superclass", "classyfire_class", "classyfire_subclass",
             "npclassifier_pathway", "npclassifier_superclass", "npclassifier_class",
         }
-        assert tool_scope.STEP4_BGC_TOOLS == ()  # Step 4 has no BGC-level tool today
+        assert tool_scope.BIOACTIVITY_PROPERTIES_BGC_TOOLS == ()  # Step 4 has no BGC-level tool today
 
     @pytest.mark.parametrize("smiles", [None, "", "   ", "\n"])
     def test_a_missing_or_blank_smiles_reaches_no_compound_tool(self, smiles: str | None) -> None:
@@ -134,7 +134,7 @@ class TestCarryingTheRouteOfAStepTwoRecord:
         {"code": "class_route", "gate": None, "core": "g1", "message": "antiSMASH NRPS -> NRPS_MODULAR: A_ASSEMBLE"},
     ]
 
-    def test_a_step_2_record_gives_its_route_its_source_and_the_reason_that_decided_it(self) -> None:
+    def test_a_chemical_structure_record_gives_its_route_its_source_and_the_reason_that_decided_it(self) -> None:
         carry = carried_route(
             {"structure_route": "A_ASSEMBLE", "structure_source": "assembled", "route_reasons": self.REASONS, "mixed_locus": False}
         )
@@ -143,7 +143,7 @@ class TestCarryingTheRouteOfAStepTwoRecord:
         assert carry.reason == RouteReason.model_validate(self.REASONS[1])
         assert carry.count_key() == "A_ASSEMBLE"
 
-    def test_a_step_3_record_gives_the_same_back(self) -> None:
+    def test_a_chemical_classification_record_gives_the_same_back(self) -> None:
         record = {"structure_route": "B_CLASS", "structure_source": "none", "structure_route_reason": self.REASONS[1]}
         carry = carried_route(record)
         assert carry == RouteCarry("B_CLASS", "none", RouteReason.model_validate(self.REASONS[1]))
@@ -202,7 +202,7 @@ _FLAG = _reason(
 
 
 def _stored(route: str, locus: list[dict], *cores: tuple[str, str | None, list[dict]], mixed: bool = False) -> dict:
-    """A Step 2 record as ``step2_predictions.json`` holds it: ``route_reasons`` is the locus-level reasons and then those of
+    """A Step 2 record as ``chemical_structure.json`` holds it: ``route_reasons`` is the locus-level reasons and then those of
     each core in order, a repeat once (``structure_routing._unique``); ``cores`` repeat the cores' own reasons."""
     listed: list[dict] = []
     for reason in [*locus, *(r for _, _, reasons in cores for r in reasons)]:
@@ -492,8 +492,8 @@ class TestTheReasonThatDecidedTheRoute:
         }
         assert carried_route(record).reason == RouteReason.model_validate(_line("A", "x", "NRPS_LIKE", "A_PARTIAL"))
 
-    def test_a_step_3_record_carries_what_it_was_given_and_the_record_is_not_recomputed(self) -> None:
+    def test_a_chemical_classification_record_carries_what_it_was_given_and_the_record_is_not_recomputed(self) -> None:
         record, _, _ = ORACLE["demo BGC_008, A_ASSEMBLE, first reason integrity_not_assessed"]
-        step3 = {"structure_route": "A_ASSEMBLE", "structure_source": "assembled", "structure_route_reason": record["route_reasons"][0]}
+        chemical_classification = {"structure_route": "A_ASSEMBLE", "structure_source": "assembled", "structure_route_reason": record["route_reasons"][0]}
         # a report written by the T230 build holds the first entry; Step 4 copies it as it is (it cannot know better)
-        assert carried_route({**step3, **{k: record[k] for k in ("route_reasons", "cores")}}).reason == RouteReason.model_validate(record["route_reasons"][0])
+        assert carried_route({**chemical_classification, **{k: record[k] for k in ("route_reasons", "cores")}}).reason == RouteReason.model_validate(record["route_reasons"][0])

@@ -14,7 +14,7 @@ score it with a random forest of 1000 trees (scikit-learn):
   not sum to 1), asked for the 38 default substrates (``parasect``; ``parasect-bacterial`` is the model
   trained on bacterial domains only).
 
-Fungal numbers in the paper (design ``docs/step_02_structure_routing.md`` E28): on an independent
+Fungal numbers in the paper (design ``docs/chemical_structure_routing.md`` E28): on an independent
 130-domain fungal benchmark PARAS about 70 % and PARASECT about 66 %; for the standard PARAS model upstream
 states that a confidence of 0.5 or more is 96.9 % reliable (``Interpreting output`` wiki page), and gives no
 such figure for the all-substrates model.
@@ -40,7 +40,7 @@ code paths are never reached. The layout is flat, the one upstream's ``--model_d
 under the names of the Zenodo record, next to ``model_metadata.txt``. :func:`check_paras_health` is the
 pre-flight that every execution path runs first; it verifies and downloads nothing.
 
-Measured on this host (darwin/arm64, CPU, 2026-10-16, ``docs/step_02_structure_prediction.md`` §4.3b):
+Measured on this host (darwin/arm64, CPU, 2026-10-16, ``docs/chemical_structure.md`` §4.3b):
 the four models load under scikit-learn 1.8.0 on Python 3.12 (peak resident memory of a run 0.94 GB for
 ``paras``, 7.3 GB for ``paras-all-substrates``); on the 10 A domains of ``NC_007199.1`` PARAS finds the same ten
 domains as antiSMASH, in about 2 s once the model is loaded.
@@ -68,6 +68,7 @@ from .consolidation.models import upstream_method
 from .defaults import resolve_cpus, thread_environment
 from .paras_driver import METADATA_FILE, MODELS, PROTOCOL_VERSION
 from .reporting import TimeLimit, guard_process
+from .step_reports import sample_dir_of_report
 from .tool_assets import asset_dir_variable, asset_root_hint, tool_asset_root
 from .tool_envs import (
     distribution_version,
@@ -501,7 +502,8 @@ class ProteinInput:
 
     #: ``(identifier, sequence)`` in first-seen order, each identifier once.
     proteins: list[tuple[str, str]] = field(default_factory=list)
-    #: ``"sample"`` (the antiSMASH region files of a sample), ``"genbank"`` or ``"fasta"``.
+    #: ``"sample"`` (the antiSMASH region files of a sample), ``"genbank"``, ``"fasta"`` or ``"chemical_structure"``
+    #: (the A domains of a Chemical Structure run, T243).
     kind: str = "fasta"
     #: The files the proteins were read from.
     files: list[Path] = field(default_factory=list)
@@ -598,10 +600,10 @@ def sample_region_files(path: Path) -> list[Path]:
     """The antiSMASH region GenBank files of a sample: ``<sample>/antismash/*.region*.gbk``.
 
     ``path`` is the sample's results directory, its ``antismash`` directory, or a report in it
-    (``consolidated/fungi_bgc_consolidated.json``, ``structures/step2_predictions.json``...).
+    (``consolidated/fungi_bgc_consolidated.json``, ``chemical_structure/chemical_structure.json``...).
     """
     if path.is_file():
-        path = path.parent.parent if path.parent.name in ("consolidated", "structures", "classification") else path.parent
+        path = sample_dir_of_report(path)
     candidates = [path / "antismash", path] if path.name != "antismash" else [path]
     for directory in candidates:
         files = sorted(directory.glob("*.region*.gbk")) if directory.is_dir() else []

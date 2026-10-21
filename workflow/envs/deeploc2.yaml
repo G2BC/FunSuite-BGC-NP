@@ -1,0 +1,47 @@
+# Helper environment of the DeepLoc 2.1 wrapper (T293, board decision 40): the runtime of the user's own
+# licensed copy of DeepLoc 2.1 (DTU Health Tech, https://services.healthtech.dtu.dk/services/DeepLoc-2.1/,
+# Odum et al., Nucleic Acids Res. 2024, doi:10.1093/nar/gkae237). The program itself is NOT in this
+# environment and is never pip-installed: its academic licence forbids giving it to third parties, so each
+# user downloads it under their own licence and `funsuite setup --tools deeploc2 --licensed-package
+# deeploc2=<dir>` copies it into third_party/deeploc2 (FUNSUITE_DEEPLOC2_DIR). The funsuite batch driver
+# (src/funsuite_bgc_np/deeploc2_driver.py) runs with this environment's interpreter, by path, puts that
+# copy on sys.path and calls upstream's own DeepLoc2.deeploc2.main (what its `deeploc2` command runs).
+# Not a rule environment and a spec WITHOUT the funsuite package. `funsuite setup --tools deeploc2` creates
+# it (only when a DeepLoc 2.1 copy is given or already installed), stores FUNSUITE_DEEPLOC2_ENV (its prefix)
+# and fetches the ESM-1b weights of the Fast model into torch's hub cache. By hand:
+#   conda env create -f workflow/envs/deeploc2.yaml
+#   export FUNSUITE_DEEPLOC2_ENV="$(conda env list | awk '$1=="funsuite-deeploc2"{print $NF}')"
+#
+# Why these packages (upstream setup.py install_requires: numpy, matplotlib, pandas, scipy, Bio, torch>=1.6,
+# onnxruntime>=1.7.0, fair-esm, transformers, pytorch_lightning, sentencepiece):
+# - "Bio" on PyPI is not Biopython; the code imports `from Bio import SeqIO`, which is Biopython's.
+# - fair-esm 2.0.0 comes from PyPI: conda-forge's fair-esm 2.0.0 requires torch-scatter, which forces
+#   pytorch >= 2.7 on osx-arm64 (measured 2026-10-19).
+# - pytorch 2.5.1: below 2.6, whose torch.load defaults to weights_only=True; upstream loads its
+#   Lightning checkpoints and fair-esm its ESM-1b checkpoint with plain torch.load calls.
+# - pytorch-lightning 2.4.0, transformers 4.46.3, onnxruntime 1.20.1, sentencepiece 0.2.0: what upstream
+#   imports (transformers' ProtT5 classes and sentencepiece serve only the Accurate model, which FunSuite
+#   refuses; onnxruntime is imported and unused); 2024 releases, the year of the package.
+# - setuptools 75.8.2: upstream reads its model files with pkg_resources.resource_filename, which
+#   setuptools >= 81 no longer ships.
+# Platforms: solved for osx-arm64 (built and run), linux-64 and osx-64 (solved only), 2026-10-19; every
+# package has a native osx-arm64 build, so no Rosetta.
+name: funsuite-deeploc2
+channels:
+  - conda-forge
+dependencies:
+  - python=3.12.15
+  - pytorch=2.5.1
+  - pytorch-lightning=2.4.0
+  - transformers=4.46.3
+  - onnxruntime=1.20.1
+  - sentencepiece=0.2.0
+  - biopython=1.84
+  - pandas=2.2.3
+  - numpy=2.1.3
+  - scipy=1.14.1
+  - matplotlib-base=3.9.4
+  - setuptools=75.8.2
+  - pip
+  - pip:
+      - fair-esm==2.0.0

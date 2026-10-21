@@ -1,0 +1,1092 @@
+"""Build the BGC Annotate gold set and the tiny protein set (card T264; ``docs/bgc_annotate.md`` §4.3, §5 and §10).
+
+Every value written comes from two pinned sources, never from memory:
+
+* **MIBiG 4.0** (the newest release, 2024-11-15; Zenodo record 14835872, version 4.0.1, CC BY 4.0): the JSON entries give
+  the compounds, the status and the per-gene ``functions``; the GenBank archive gives each entry's lineage (fungal or
+  not); the protein FASTA gives each gene's protein accession and translation. Each file is pinned by sha256 (and by
+  the md5 Zenodo lists) and checked before it is read.
+* **UniProtKB/Swiss-Prot** (CC BY 4.0): the negative controls and the class exemplars of the tiny protein set, each
+  pinned by accession and entry version and fetched from UniSave at that version; the sequence is checked against the
+  pinned sequence key. The query that chose each entry is recorded beside it (``--requery`` re-runs them).
+
+Rules (spec §4.3): a gene's expected role is the role ``annotation_vocab.yaml`` maps its MIBiG function category to;
+``Other`` maps to ``other_enzymatic`` only when its ``details`` name an enzymatic activity (a word in ``-ase``), else the
+gene is left out; a gene whose categories map to two roles is left out as a conflict. Every label is
+``curation_status=auto`` until the user reviews it (T264 stops for that review; T282 publishes no metric on ``auto``).
+
+Run from the repository root, with the package importable (nothing here is a pipeline step; it downloads):
+
+    PYTHONPATH=src python tests/fixtures/annotation/make_gold_set.py --download-dir <a scratch directory>
+
+It writes ``tiny.faa`` and ``gold/`` next to this file (``--out`` elsewhere). The outputs are sorted and carry no date,
+so a second run gives the same bytes. ``tests/test_annotation_fixtures.py`` checks them without the network.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import re
+import sys
+import tarfile
+import urllib.parse
+import urllib.request
+from collections import Counter, defaultdict
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from funsuite_bgc_np.annotation_contract import NoUsableTranslation, normalize_translation, sequence_key, vocabulary
+from funsuite_bgc_np.bgc_annotate.annotator import ProteinInput, proteins_fasta
+
+HERE = Path(__file__).resolve().parent
+USER_AGENT = "FunSuite-BGC-NP gold-set builder (T264)"
+TIMEOUT_S = 300
+
+# --------------------------------------------------------------------------------------------------------------------
+# Sources
+
+
+@dataclass(frozen=True)
+class PinnedFile:
+    name: str
+    url: str
+    size: int
+    sha256: str
+    md5: str  # the checksum the Zenodo record lists
+
+
+MIBIG_RELEASE = "4.0"
+MIBIG_RELEASE_DATE = "2024-11-15"
+MIBIG_ZENODO_RECORD = "14835872"
+MIBIG_ZENODO_VERSION = "4.0.1"
+MIBIG_DOI = "10.5281/zenodo.14835872"
+MIBIG_LICENCE = "CC BY 4.0 (Zenodo record metadata; the MIBiG site footer)"
+_ZENODO_FILES = f"https://zenodo.org/records/{MIBIG_ZENODO_RECORD}/files"
+MIBIG_FILES: tuple[PinnedFile, ...] = (
+    PinnedFile(
+        "mibig_json_4.0.tar.gz",
+        f"{_ZENODO_FILES}/mibig_json_4.0.tar.gz?download=1",
+        10004480,
+        "d02a387c7d62f8e54d7bcdc03984301e513ce56c1782ecbc9ce957a76039444f",
+        "ce1736f4fac7168d85dae3b37c77d3d2",
+    ),
+    PinnedFile(
+        "mibig_gbk_4.0.tar.gz",
+        f"{_ZENODO_FILES}/mibig_gbk_4.0.tar.gz?download=1",
+        83652126,
+        "43543f9c85316bc44e555dd2c6c37331b1a56150218b204dc14e623ea66e834b",
+        "4e905ea01e4d8990e24c36161aea5fbd",
+    ),
+    PinnedFile(
+        "mibig_prot_seqs_4.0.fasta",
+        f"{_ZENODO_FILES}/mibig_prot_seqs_4.0.fasta?download=1",
+        31833799,
+        "4b196343ed82d49f2b8f3babe89d512b92f0e026040fa50b15eeb97950717e8b",
+        "1dd73356e63d6ba3507f9199cfd22e1c",
+    ),
+)
+
+UNISAVE_URL = "https://rest.uniprot.org/unisave/{accession}?format=txt&versions={version}"
+UNIPROT_SEARCH_URL = "https://rest.uniprot.org/uniprotkb/search"
+UNIPROT_LICENCE = "CC BY 4.0 (https://ftp.uniprot.org/pub/databases/uniprot/LICENSE)"
+
+# --------------------------------------------------------------------------------------------------------------------
+# Selections
+
+
+@dataclass(frozen=True)
+class CardCompound:
+    """A compound the card names; ``pattern`` is matched (case-insensitive) against each MIBiG compound name."""
+
+    label: str
+    pattern: str
+
+
+#: The card's compounds, in its order. A trichothecene and "aflatoxin or sterigmatocystin" are classes: every member
+#: name below is a match, and the rule picks one entry.
+CARD_COMPOUNDS: tuple[CardCompound, ...] = (
+    CardCompound("gliotoxin", r"gliotoxin"),
+    CardCompound("viriditoxin", r"viriditoxin"),
+    CardCompound("lovastatin", r"lovastatin|monacolin k"),
+    CardCompound("compactin (ML-236B)", r"compactin|ml-236|mevastatin"),
+    CardCompound("paxilline", r"paxilline"),
+    CardCompound("ustiloxin B", r"ustiloxin b"),
+    CardCompound(
+        "a trichothecene",
+        r"trichothec|deoxynivalenol|nivalenol|t-2 toxin|ht-2 toxin|trichodermin|harzianum a|isotrichodermol"
+        r"|diacetoxyscirpenol|calonectrin|trichodiene|acetyldeoxynivalenol",
+    ),
+    CardCompound("aflatoxin or sterigmatocystin", r"aflatoxin|sterigmatocystin"),
+    CardCompound("fumigermin", r"fumigermin"),
+    CardCompound("xanthocillin", r"xanthocillin"),
+    CardCompound("mycophenolic acid", r"mycophenolic"),
+    CardCompound("aspterric acid", r"aspterric"),
+    CardCompound("fellutamide B", r"fellutamide b"),
+)
+
+
+@dataclass(frozen=True)
+class UniProtPick:
+    """One UniProtKB/Swiss-Prot entry, pinned by accession and entry version.
+
+    ``queries`` are tried in order (UniProtKB search syntax); the first that returns entries decides, and ``take``
+    keeps its lowest accession (``lowest``) or all of them (``all``). ``evidence`` is what the pinned entry must carry
+    for its class: ``pfam:PFxxxxx``, ``ec:<number>``, ``keyword:<text>`` or ``zinc_finger:<note>``, all required.
+    """
+
+    name: str
+    accession: str
+    entry_version: int
+    seq_key: str
+    queries: tuple[str, ...]
+    take: str
+    evidence: tuple[str, ...]
+    observed: str  # what the queries returned when the pin was made (UniProt release 2026_03)
+
+
+_REVIEWED_AF293 = "(reviewed:true) AND (organism_id:330879)"
+_REVIEWED_S288C = "(reviewed:true) AND (organism_id:559292)"
+
+#: The card's negative controls: housekeeping proteins with a fungal SM paralogue. A. fumigatus Af293 (the demo
+#: genome) first, S. cerevisiae S288C when Af293 has no reviewed entry.
+NEGATIVE_CONTROLS: tuple[UniProtPick, ...] = (
+    UniProtPick(
+        "CYP51 (sterol 14-alpha demethylase)",
+        "E9QY26",
+        89,
+        "3b478bb9d082692923d8275aa216b5e3d1ce4c4647184f56777deffea42299e5",
+        (f"(ec:1.14.14.154) AND {_REVIEWED_AF293}",),
+        "lowest",
+        ("pfam:PF00067", "ec:1.14.14.154"),
+        "E9QY26 (cyp51B), Q4WNT5 (cyp51A)",
+    ),
+    UniProtPick(
+        "CYP61 (C-22 sterol desaturase, ERG5)",
+        "Q4WK25",
+        121,
+        "4d8df248f381ed5397061612f64782daef13541a66109564ce94d101c92ab4c0",
+        (f"(ec:1.14.19.41) AND {_REVIEWED_AF293}",),
+        "lowest",
+        ("pfam:PF00067", "ec:1.14.19.41"),
+        "Q4WK25 (erg5)",
+    ),
+    UniProtPick(
+        "beta-tubulin",
+        "Q4WA70",
+        118,
+        "b9527159ee5e434a4a32a51fbfd497110a28ac96600fffffd093841ce6157e0b",
+        (f'(protein_name:"tubulin beta chain") AND {_REVIEWED_AF293}',),
+        "lowest",
+        ("pfam:PF00091",),
+        "Q4WA70",
+    ),
+    UniProtPick(
+        "actin",
+        "P60010",
+        209,
+        "16c7e46d7d232b1fae7203ffd31df01f0ef58fb5880884599ed7cb1f8d0ede19",
+        (f"(gene_exact:act1 OR gene_exact:actA) AND {_REVIEWED_AF293}", f"(gene_exact:ACT1) AND {_REVIEWED_S288C}"),
+        "lowest",
+        ("pfam:PF00022",),
+        "Af293: none; S288C: P60010 (ACT1)",
+    ),
+    UniProtPick(
+        "primary HMG-CoA reductase",
+        "Q4WHZ1",
+        126,
+        "fa51a351a810872060ea8a98847d35f6595f6c44a4e85dd1c3c4cd12f311d6f2",
+        (f"(ec:1.1.1.34) AND {_REVIEWED_AF293}",),
+        "lowest",
+        ("ec:1.1.1.34",),
+        "Q4WHZ1 (hmg1), Q4WSY2 (hmg2)",
+    ),
+    UniProtPick(
+        "primary IMP dehydrogenase",
+        "Q4WHZ9",
+        120,
+        "e6dff786ca98ccc4d9ead4b520b46f9d6d7b1238020a2cac548efc2fe2494a72",
+        (f"(ec:1.1.1.205) AND {_REVIEWED_AF293}",),
+        "lowest",
+        ("ec:1.1.1.205",),
+        "Q4WHZ9",
+    ),
+    UniProtPick(
+        "fatty acid synthase subunit beta (FAS1)",
+        "P07149",
+        231,
+        "14b091cbb7b47647f1622e43f0ec8874fff5776fdd630da5164b6aa2cd0e643a",
+        (f"(ec:2.3.1.86) AND {_REVIEWED_AF293}", f"(ec:2.3.1.86) AND {_REVIEWED_S288C}"),
+        "all",
+        ("ec:2.3.1.86",),
+        "Af293: none; S288C: P07149 (FAS1), P19097 (FAS2)",
+    ),
+    UniProtPick(
+        "fatty acid synthase subunit alpha (FAS2)",
+        "P19097",
+        242,
+        "f22a300523e7f2878f209955fa20c9617c2756b050a52aef25659194ac7886ee",
+        (f"(ec:2.3.1.86) AND {_REVIEWED_AF293}", f"(ec:2.3.1.86) AND {_REVIEWED_S288C}"),
+        "all",
+        ("ec:2.3.1.86",),
+        "Af293: none; S288C: P07149 (FAS1), P19097 (FAS2)",
+    ),
+)
+
+#: Class exemplars: tiny-set classes that no MIBiG-labelled gene of the selection names. A protein of one of the card's
+#: compounds when Swiss-Prot has one reviewed, else the named query. They carry no expected role (no MIBiG function).
+CLASS_EXEMPLARS: tuple[UniProtPick, ...] = (
+    UniProtPick(
+        "c2h2_tf",
+        "Q00856",
+        79,
+        "0fbf5c502bc7598b7f0a20186e684fcce48ce6b6c7b9dccbd9ef28940b6a7ee4",
+        ("(gene_exact:TRI6) AND (ft_zn_fing:C2H2) AND (reviewed:true) AND (organism_id:5514)",),
+        "lowest",
+        ("zinc_finger:C2H2-type",),
+        "Q00856 (TRI6, trichothecene T-2 toxin cluster)",
+    ),
+    UniProtPick(
+        "abc_g_transporter",
+        "B6RAL1",
+        60,
+        "0d049a8c8c44137bf5eba930aa48324c906b3b23a6d107f6a6ddb9ab6737dff8",
+        ("(gene_exact:patM) AND (reviewed:true) AND (organism_id:27334)",),
+        "lowest",
+        ("pfam:PF00005", "pfam:PF01061"),
+        "B6RAL1 (patM, P. expansum, the organism of the patulin entry BGC0000120)",
+    ),
+    UniProtPick(
+        "gst",
+        "A4GYZ0",
+        92,
+        "f56266346dc3b95def1c997ca44b0f0f975b711324278b5e64b433ce3b9fee27",
+        (f"(gene_exact:gliG) AND {_REVIEWED_AF293}",),
+        "lowest",
+        ("pfam:PF00043",),
+        "A4GYZ0 (gliG, gliotoxin cluster)",
+    ),
+    UniProtPick(
+        "s8_peptidase",
+        "P28296",
+        165,
+        "2e66c51941a0a9d339a477cc0f5f84357553425979c2df161d1a302ad0fd44d6",
+        (f"(gene_exact:alp1) AND {_REVIEWED_AF293}",),
+        "lowest",
+        ("pfam:PF00082",),
+        "P28296 (alp1); no reviewed fungal S8 protein with a secondary-metabolite pathway",
+    ),
+    UniProtPick(
+        "s9_peptidase",
+        "P9WEN5",
+        11,
+        "45f2c4e08195adfde4e1c1126fab9b23c225298f6181e09b5f8bbb98fe328ef7",
+        ("(gene_exact:ophP) AND (reviewed:true) AND (taxonomy_id:4751)",),
+        "lowest",
+        ("pfam:PF00326",),
+        "P9WEN5 (ophP, omphalotin cluster)",
+    ),
+    UniProtPick(
+        "duf3328",
+        "B8NM67",
+        62,
+        "d69ea494cccb194b291f7f85585e44c007d141e01f841aca3c6468cfdfeb247e",
+        ("(gene_exact:ustYa) AND (reviewed:true) AND (taxonomy_id:4751)",),
+        "lowest",
+        ("pfam:PF11807",),
+        "B8NM67 (ustYa, ustiloxin B cluster)",
+    ),
+    UniProtPick(
+        "pyr4_family_cyclase",
+        "E3UBL6",
+        24,
+        "7d9bc4a1dc99de69f4d260e62da21bd5b7866eddd22e7906b656e75c76a062db",
+        ("(gene_exact:paxB) AND (reviewed:true) AND (taxonomy_id:4751)",),
+        "lowest",
+        ("pfam:PF25129",),
+        "E3UBL6 (paxB, paxilline cluster)",
+    ),
+    UniProtPick(
+        "plp_enzyme",
+        "B8NM72",
+        76,
+        "04456b3e5e85d9415b2ae45b7fe4acf3949a9edac054e54223fd63b8767eec87",
+        ("(gene_exact:ustD) AND (reviewed:true) AND (taxonomy_id:4751)",),
+        "lowest",
+        ("keyword:Pyridoxal phosphate",),
+        "B8NM72 (ustD, ustiloxin B cluster)",
+    ),
+)
+
+
+@dataclass(frozen=True)
+class TinyPick:
+    """One protein of ``tiny.faa``: a class the annotator cards need and the gold-table protein that stands for it.
+
+    ``source`` is ``mibig`` (``mibig_accession`` + ``protein``: a labelled gene whose MIBiG ``product`` matches
+    ``evidence``, a regular expression), ``negative`` or ``exemplar`` (``protein`` names a UniProt pick by name).
+    """
+
+    tiny_class: str
+    source: str
+    protein: str
+    mibig_accession: str = ""
+    evidence: str = ""
+
+
+TINY: tuple[TinyPick, ...] = (
+    TinyPick("p450", "mibig", "EAL92287.1", "BGC0000372", r"P450"),
+    TinyPick("zn2cys6_tf", "mibig", "EAL92294.1", "BGC0000372", r"\bC6 transcription factor\b"),
+    TinyPick("c2h2_tf", "exemplar", "c2h2_tf"),
+    TinyPick("mfs_transporter", "mibig", "ANF07276.1", "BGC0001340", r"\bMFS\b"),
+    TinyPick("abc_g_transporter", "exemplar", "abc_g_transporter"),
+    TinyPick("gst", "exemplar", "gst"),
+    TinyPick("s8_peptidase", "exemplar", "s8_peptidase"),
+    TinyPick("s9_peptidase", "exemplar", "s9_peptidase"),
+    TinyPick("duf3328", "exemplar", "duf3328"),
+    TinyPick("pyr4_family_cyclase", "exemplar", "pyr4_family_cyclase"),
+    TinyPick("nr_pks", "mibig", "EED18001.1", "BGC0000154", r"\bNR-PKS\b"),
+    TinyPick("hr_pks", "mibig", "ANF07288.1", "BGC0001340", r"\bhrPKS\b"),
+    TinyPick("nrps", "mibig", "EAL92291.2", "BGC0000372", r"nonribosomal peptide synth"),
+    TinyPick("ab_hydrolase", "mibig", "EAL85114.1", "BGC0001037", r"alpha/beta hydrolase"),
+    TinyPick("sdr", "mibig", "XP_028481816.1", "BGC0001866", r"short chain dehydrogenase"),
+    TinyPick("o_methyltransferase", "mibig", "EAL92292.1", "BGC0000372", r"O-methyltransferase"),
+    TinyPick("fad_monooxygenase", "mibig", "EAL89047.1", "BGC0000355", r"FAD-dependent monooxygenase"),
+    TinyPick("multicopper_oxidase", "mibig", "XP_028481812.1", "BGC0001866", r"multi-copper oxidase"),
+    TinyPick("plp_enzyme", "exemplar", "plp_enzyme"),
+    TinyPick("cyp51", "negative", "CYP51 (sterol 14-alpha demethylase)"),
+    TinyPick("actin", "negative", "actin"),
+)
+
+# --------------------------------------------------------------------------------------------------------------------
+# Output layout
+
+GOLD_COLUMNS: tuple[str, ...] = (
+    "mibig_accession",
+    "compound",
+    "gene",
+    "protein_accession",
+    "seq_key",
+    "expected_role",
+    "curation_status",
+    "control",
+    "selection",
+    "mibig_entry_version",
+    "mibig_gene_id",
+    "mibig_functions",
+    "mibig_function_details",
+    "mibig_evidence",
+    "role_rule",
+    "uniprot_accession",
+    "uniprot_entry_version",
+    "organism",
+    "length",
+    "product",
+    "tiny_class",
+)
+LEAKAGE_COLUMNS: tuple[str, ...] = (
+    "seq_key",
+    "protein_accession",
+    "uniprot_accession",
+    "mibig_accession",
+    "control",
+    "source",
+)
+SELECTION_COLUMNS: tuple[str, ...] = (
+    "tier",
+    "card_compound",
+    "mibig_accession",
+    "status",
+    "fungal",
+    "compounds",
+    "organism",
+    "completeness",
+    "gene_annotations",
+    "labelled_genes",
+    "proteins",
+    "chosen",
+    "reason",
+)
+REVIEW_COLUMNS: tuple[str, ...] = ("kind", "mibig_accession", "gene", "protein_accession", "seq_key", "detail")
+
+CONTROLS = ("positive", "negative", "class_exemplar")
+#: The evidence bucket of a MIBiG function recorded with an empty evidence list (the schema asks for one at least).
+NO_EVIDENCE = "(none recorded)"
+CURATION_AUTO = "auto"
+TIER_CARD = "card"
+TIER_EXTENSION = "extension"
+
+#: The ``Other`` rule of spec §4.3: its details must name an enzymatic activity (a word ending in -ase).
+ENZYME_WORD = re.compile(r"\b[a-z]{3,}ases?\b", re.IGNORECASE)
+NOT_ENZYME_WORDS = frozenset({"base", "bases", "case", "cases", "database", "databases", "decrease", "disease",
+                              "increase", "phase", "phases", "purchase", "release", "releases", "lease"})
+
+#: Review aids (``funsuite-heuristic:gold-review-note``): a product name and a MIBiG category that point at different
+#: roles. They change no label; the user reads them in the review. Each entry is ``(role, product pattern, both ways)``:
+#: a product that matches the pattern under another role is noted; with ``both ways`` a gene of that role whose product
+#: does not match is noted too (not for scaffold_biosynthesis, whose enzymes have too many names: cyclases, DMATS, ...).
+REVIEW_HINTS: tuple[tuple[str, re.Pattern[str], bool], ...] = (
+    (
+        "scaffold_biosynthesis",
+        re.compile(
+            r"polyketide synthase|\b(?:nr|hr|pr)?-?pks\b|pks-nrps|nrps-pks|non-?ribosomal peptide|\bnrps\b"
+            r"|peptide synth(?:et)?ase|ketide synthase",
+            re.IGNORECASE,
+        ),
+        False,
+    ),
+    ("transport", re.compile(r"transporter|\bmfs\b|\babc\b|symporter|permease|efflux", re.IGNORECASE), True),
+    ("regulation", re.compile(r"transcription|regulator", re.IGNORECASE), True),
+)
+
+
+# --------------------------------------------------------------------------------------------------------------------
+# Pure rules (tested by tests/test_annotation_fixtures.py)
+
+
+def names_enzymatic_activity(details: str) -> bool:
+    """True when ``details`` name an enzymatic activity: a word ending in -ase that is not a common non-enzyme word."""
+    return any(match.group(0).lower() not in NOT_ENZYME_WORDS for match in ENZYME_WORD.finditer(details or ""))
+
+
+def category_role_map() -> dict[str, str]:
+    """MIBiG gene-function category -> role, from ``annotation_vocab.yaml`` (spec §4.3; the one place it is written)."""
+    return {category: role for role, categories in vocabulary().roles.items() for category in categories}
+
+
+def role_for_functions(functions: Sequence[tuple[str, str]]) -> tuple[str | None, str, str]:
+    """The expected role of a gene from its MIBiG ``(category, details)`` pairs.
+
+    Returns ``(role, rule, why_none)``: ``role`` is None when the gene is left out, with the reason in ``why_none``.
+    """
+    mapping = category_role_map()
+    roles: set[str] = set()
+    rules: set[str] = set()
+    for category, details in functions:
+        if category not in mapping:
+            return None, "", f"MIBiG category {category!r} is not in the pinned schema"
+        if category == "Other":
+            if not names_enzymatic_activity(details):
+                return None, "", "MIBiG Other whose details name no enzymatic activity (spec §4.3)"
+            rules.add("mibig:Other+enzymatic-details")
+        else:
+            rules.add(f"mibig:{category}")
+        roles.add(mapping[category])
+    if not roles:
+        return None, "", "no MIBiG function"
+    if len(roles) > 1:
+        return None, "", "MIBiG categories map to more than one role: " + ", ".join(sorted(roles))
+    return roles.pop(), ";".join(sorted(rules)), ""
+
+
+def review_hint(product: str, role: str) -> str:
+    """A review note when the product name points at another role than the MIBiG category (no label changes)."""
+    notes = []
+    for hinted_role, pattern, both_ways in REVIEW_HINTS:
+        named = bool(product) and pattern.search(product) is not None
+        if named and role != hinted_role:
+            notes.append(f"the product name suggests {hinted_role}; MIBiG's category gives {role}")
+        elif both_ways and role == hinted_role and product and not named:
+            notes.append(f"MIBiG's category gives {role}; the product name does not say so")
+    return "; ".join(notes)
+
+
+def is_fungal(lineage: str) -> bool:
+    return "Fungi" in [part.strip(" .") for part in lineage.split(";")]
+
+
+def choose_entry(candidates: Sequence[dict]) -> dict | None:
+    """The card's rule: among the active fungal entries, the most gene annotations; ties go to the most labelled
+    genes, then a complete entry, then the most proteins, then the lowest accession."""
+    eligible = [c for c in candidates if c["status"] == "active" and c["fungal"]]
+    if not eligible:
+        return None
+    return min(
+        eligible,
+        key=lambda c: (
+            -c["gene_annotations"],
+            -c["labelled_genes"],
+            c["completeness"] != "complete",
+            -c["proteins"],
+            c["accession"],
+        ),
+    )
+
+
+# --------------------------------------------------------------------------------------------------------------------
+# Downloads
+
+
+def _sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for block in iter(lambda: handle.read(1 << 20), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def _get(url: str) -> bytes:
+    request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+    with urllib.request.urlopen(request, timeout=TIMEOUT_S) as response:
+        return response.read()
+
+
+def fetch_pinned(pinned: PinnedFile, download_dir: Path) -> Path:
+    """The pinned file in ``download_dir``, downloaded when absent; refused when its size or sha256 differs."""
+    target = download_dir / pinned.name
+    if not target.exists():
+        print(f"downloading {pinned.url}", file=sys.stderr)
+        partial = target.with_name(target.name + ".part")
+        request = urllib.request.Request(pinned.url, headers={"User-Agent": USER_AGENT})
+        with urllib.request.urlopen(request, timeout=TIMEOUT_S) as response, partial.open("wb") as out:
+            for block in iter(lambda: response.read(1 << 20), b""):
+                out.write(block)
+        partial.replace(target)
+    size, digest = target.stat().st_size, _sha256(target)
+    if size != pinned.size or digest != pinned.sha256:
+        raise SystemExit(
+            f"{target}: size {size} sha256 {digest}, pinned {pinned.size} {pinned.sha256}; delete it to download again"
+        )
+    return target
+
+
+# --------------------------------------------------------------------------------------------------------------------
+# MIBiG
+
+
+@dataclass(frozen=True)
+class MibigProtein:
+    accession: str  # BGC0000001
+    entry_version: str
+    gene_id: str  # FASTA field 5: locus tag or protein id
+    product: str
+    protein_id: str  # FASTA field 7
+    translation: str
+
+
+def read_mibig_json(path: Path) -> dict[str, dict]:
+    entries: dict[str, dict] = {}
+    with tarfile.open(path, mode="r:*") as archive:
+        for member in archive:
+            if member.isfile() and member.name.endswith(".json"):
+                handle = archive.extractfile(member)
+                assert handle is not None
+                entry = json.load(handle)
+                entries[entry["accession"]] = entry
+    return entries
+
+
+_ORGANISM_BLOCK = re.compile(r"\n  ORGANISM  [^\n]*\n((?: {12}[^\n]*\n)+)")
+
+
+def read_mibig_lineages(path: Path) -> dict[str, str]:
+    lineages: dict[str, str] = {}
+    with tarfile.open(path, mode="r:*") as archive:
+        for member in archive:
+            if member.isfile() and member.name.endswith(".gbk"):
+                handle = archive.extractfile(member)
+                assert handle is not None
+                text = handle.read().decode("utf-8", "replace")
+                match = _ORGANISM_BLOCK.search(text)
+                lineage = " ".join(line.strip() for line in match.group(1).splitlines()) if match else ""
+                lineages[Path(member.name).stem] = lineage
+    return lineages
+
+
+def read_mibig_proteins(path: Path) -> dict[str, list[MibigProtein]]:
+    proteins: dict[str, list[MibigProtein]] = defaultdict(list)
+
+    def flush(header: str | None, chunks: list[str]) -> None:
+        if header is None:
+            return
+        fields = header.split("|")
+        accession_version, gene_id, protein_id = fields[0], fields[4], fields[-1]
+        product = "|".join(fields[5:-1]).replace("_", " ")
+        accession, _, version = accession_version.partition(".")
+        proteins[accession].append(MibigProtein(accession, version, gene_id, product, protein_id, "".join(chunks)))
+
+    header: str | None = None
+    chunks: list[str] = []
+    with path.open(encoding="utf-8") as handle:
+        for line in handle:
+            line = line.rstrip("\n")
+            if line.startswith(">"):
+                flush(header, chunks)
+                header, chunks = line[1:], []
+            elif line:
+                chunks.append(line.strip())
+    flush(header, chunks)
+    return dict(proteins)
+
+
+def _bare(identifier: str) -> str:
+    return identifier.split(".")[0]
+
+
+def match_protein(gene_id: str, proteins: Sequence[MibigProtein]) -> tuple[MibigProtein | None, str]:
+    """The FASTA record of a MIBiG gene annotation ``id`` (a locus tag or a protein id), and why none."""
+    for test in (
+        lambda p: p.gene_id == gene_id,
+        lambda p: p.protein_id == gene_id,
+        lambda p: _bare(p.protein_id) == _bare(gene_id) or _bare(p.gene_id) == _bare(gene_id),
+    ):
+        hits = [p for p in proteins if test(p)]
+        if hits:
+            translations = {normalize_translation(p.translation) for p in hits}
+            if len(translations) > 1:
+                return None, f"{len(hits)} FASTA records with different translations match {gene_id}"
+            return min(hits, key=lambda p: (p.gene_id, p.protein_id)), ""
+    return None, f"no record of the MIBiG protein FASTA matches {gene_id}"
+
+
+def entry_summary(entry: dict, lineages: dict[str, str], proteins: dict[str, list[MibigProtein]]) -> dict:
+    accession = entry["accession"]
+    annotations = (entry.get("genes") or {}).get("annotations") or []
+    return {
+        "accession": accession,
+        "version": str(entry.get("version", "")),
+        "status": entry.get("status", ""),
+        "fungal": is_fungal(lineages.get(accession, "")),
+        "lineage_known": accession in lineages,
+        "compounds": [compound.get("name", "") for compound in entry.get("compounds") or []],
+        "organism": (entry.get("taxonomy") or {}).get("name", ""),
+        "completeness": entry.get("completeness", ""),
+        "gene_annotations": len(annotations),
+        "labelled_genes": sum(1 for annotation in annotations if annotation.get("functions")),
+        "proteins": len(proteins.get(accession, [])),
+    }
+
+
+# --------------------------------------------------------------------------------------------------------------------
+# UniProt
+
+
+@dataclass
+class UniProtEntry:
+    accession: str
+    entry_version: int
+    reviewed: bool
+    name: str
+    gene: str
+    organism: str
+    lineage: str
+    pfam: set[str] = field(default_factory=set)
+    ec: set[str] = field(default_factory=set)
+    keywords: set[str] = field(default_factory=set)
+    zinc_fingers: set[str] = field(default_factory=set)
+    sequence: str = ""
+
+
+def parse_uniprot_flatfile(text: str) -> UniProtEntry:
+    """The fields of one UniProtKB flat-file entry this builder reads."""
+    lines = text.splitlines()
+    ident = next(line for line in lines if line.startswith("ID   "))
+    accession = next(line for line in lines if line.startswith("AC   "))[5:].split(";")[0].strip()
+    entry = UniProtEntry(accession, 0, "Reviewed;" in ident, "", "", "", "")
+    organism, lineage, keywords, sequence, in_sequence, last_feature = [], [], [], [], False, ""
+    gene_names: dict[str, str] = {}
+    for line in lines:
+        code, body = line[:5], line[5:]
+        if in_sequence:
+            if line.startswith("//"):
+                break
+            sequence.append(body.replace(" ", "") if code == "     " else "")
+            continue
+        if code == "DE   " and not entry.name and "RecName: Full=" in body:
+            entry.name = body.split("Full=", 1)[1].split(";")[0].split(" {")[0].strip()
+        elif code == "DE   " and "EC=" in body:
+            entry.ec.add(body.split("EC=", 1)[1].split(";")[0].split(" {")[0].strip())
+        elif code == "GN   ":
+            for part in body.split(";"):
+                label, _, value = part.strip().partition("=")
+                if label in ("Name", "OrderedLocusNames", "ORFNames") and value:
+                    gene_names.setdefault(label, value.split(",")[0].split(" {")[0].strip())
+        elif code == "OS   ":
+            organism.append(body.strip())
+        elif code == "OC   ":
+            lineage.append(body.strip())
+        elif code == "DR   " and body.startswith("Pfam;"):
+            entry.pfam.add(body.split(";")[1].strip())
+        elif code == "KW   ":
+            keywords.append(body.strip())
+        elif code == "FT   ":
+            if body[:16].strip():
+                last_feature = body.split()[0]
+            elif last_feature == "ZN_FING" and "/note=" in body:
+                entry.zinc_fingers.add(body.split('/note="', 1)[1].rstrip('"'))
+        elif code == "SQ   ":
+            in_sequence = True
+    entry.gene = next((gene_names[label] for label in ("Name", "OrderedLocusNames", "ORFNames") if label in gene_names), "")
+    entry.organism = " ".join(organism).rstrip(".")
+    entry.lineage = " ".join(lineage)
+    entry.keywords = {word.strip(" .").split(" {")[0] for word in " ".join(keywords).split(";") if word.strip(" .")}
+    entry.sequence = "".join(sequence)
+    return entry
+
+
+def check_evidence(entry: UniProtEntry, evidence: Iterable[str]) -> list[str]:
+    """The evidence items of ``evidence`` that ``entry`` does not carry."""
+    missing = []
+    for item in evidence:
+        kind, _, value = item.partition(":")
+        carried = {
+            "pfam": entry.pfam,
+            "ec": entry.ec,
+            "keyword": entry.keywords,
+            "zinc_finger": entry.zinc_fingers,
+        }[kind]
+        if value not in carried:
+            missing.append(item)
+    return missing
+
+
+def fetch_uniprot(pick: UniProtPick, download_dir: Path) -> UniProtEntry:
+    cache = download_dir / "uniprot" / f"{pick.accession}.v{pick.entry_version}.txt"
+    if not cache.exists():
+        cache.parent.mkdir(parents=True, exist_ok=True)
+        url = UNISAVE_URL.format(accession=pick.accession, version=pick.entry_version)
+        print(f"downloading {url}", file=sys.stderr)
+        cache.write_bytes(_get(url))
+    entry = parse_uniprot_flatfile(cache.read_text(encoding="utf-8"))
+    entry.entry_version = pick.entry_version
+    problems = []
+    if entry.accession != pick.accession:
+        problems.append(f"primary accession {entry.accession}")
+    if not entry.reviewed:
+        problems.append("not a reviewed (Swiss-Prot) entry")
+    if not is_fungal(entry.lineage):
+        problems.append(f"lineage {entry.lineage!r} is not fungal")
+    missing = check_evidence(entry, pick.evidence)
+    if missing:
+        problems.append("missing evidence " + ", ".join(missing))
+    key = sequence_key(entry.sequence)
+    if key != pick.seq_key:
+        problems.append(f"sequence key {key}, pinned {pick.seq_key}")
+    if problems:
+        raise SystemExit(f"UniProt {pick.accession} v{pick.entry_version} ({pick.name}): " + "; ".join(problems))
+    return entry
+
+
+def requery(picks: Sequence[UniProtPick]) -> None:
+    """Re-run each pick's queries today and print what the rule picks now, next to the pin."""
+    for pick in picks:
+        for query in pick.queries:
+            url = UNIPROT_SEARCH_URL + "?" + urllib.parse.urlencode(
+                {"query": query, "fields": "accession,version", "format": "tsv", "size": "50"}
+            )
+            rows = _get(url).decode("utf-8").splitlines()[1:]
+            found = sorted((row.split("\t")[0], int(row.split("\t")[1])) for row in rows if row.strip())
+            if found:
+                taken = found if pick.take == "all" else found[:1]
+                print(f"{pick.name}: {query} -> {found}; the rule takes {taken}; pinned {pick.accession} "
+                      f"v{pick.entry_version}")
+                break
+        else:
+            print(f"{pick.name}: no query returns an entry today; pinned {pick.accession} v{pick.entry_version}")
+
+
+# --------------------------------------------------------------------------------------------------------------------
+# Building
+
+
+def _clean(value: object) -> str:
+    return re.sub(r"\s+", " ", str(value if value is not None else "")).strip()
+
+
+def write_tsv(path: Path, columns: Sequence[str], rows: Iterable[dict]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    lines = ["\t".join(columns)]
+    lines += ["\t".join(_clean(row.get(column, "")) for column in columns) for row in rows]
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def select_entries(summaries: dict[str, dict]) -> tuple[dict[str, tuple[str, str]], dict[str, str | None], list[dict]]:
+    """The MIBiG entries the gold set reads: ``accession -> (tier, card compound)``, the entry chosen for each card
+    compound (None: no active fungal entry), and the rows of ``gold/selection.tsv``."""
+    chosen: dict[str, tuple[str, str]] = {}
+    card_choice: dict[str, str | None] = {}
+    rows: list[dict] = []
+    for compound in CARD_COMPOUNDS:
+        pattern = re.compile(compound.pattern, re.IGNORECASE)
+        candidates = sorted(
+            (s for s in summaries.values() if any(pattern.search(name) for name in s["compounds"])),
+            key=lambda s: s["accession"],
+        )
+        pick = choose_entry(candidates)
+        card_choice[compound.label] = pick["accession"] if pick else None
+        if pick:
+            chosen[pick["accession"]] = (TIER_CARD, compound.label)
+        else:
+            found = f"{len(candidates)} entries match, none active and fungal" if candidates else "no entry matches"
+            rows.append({"tier": TIER_CARD, "card_compound": compound.label, "chosen": "no",
+                         "reason": f"no pick in MIBiG {MIBIG_RELEASE}: {found} /{compound.pattern}/i"})
+        for candidate in candidates:
+            picked = pick is not None and candidate["accession"] == pick["accession"]
+            if picked:
+                reason = "the card's rule: most gene annotations, then labelled genes, complete, proteins, accession"
+            elif candidate["status"] != "active":
+                reason = f"status {candidate['status']} (only active entries are used)"
+            elif not candidate["fungal"]:
+                reason = "lineage not fungal" if candidate["lineage_known"] else "no GenBank record to read a lineage"
+            else:
+                reason = "another candidate ranks first by the card's rule"
+            rows.append(_selection_row(TIER_CARD, compound.label, candidate, picked, reason))
+    for summary in sorted(summaries.values(), key=lambda s: s["accession"]):
+        if summary["accession"] in chosen or summary["status"] != "active" or not summary["fungal"]:
+            continue
+        if summary["labelled_genes"]:
+            chosen[summary["accession"]] = (TIER_EXTENSION, "")
+            rows.append(_selection_row(
+                TIER_EXTENSION, "", summary, True,
+                "active fungal entry whose genes carry MIBiG functions (beyond the card's compounds; for review)"))
+    return chosen, card_choice, rows
+
+
+def label_genes(
+    chosen: dict[str, tuple[str, str]],
+    entries: dict[str, dict],
+    summaries: dict[str, dict],
+    proteins: dict[str, list[MibigProtein]],
+) -> tuple[list[dict], list[dict]]:
+    """The positive rows of the gold table (one per labelled gene of the chosen entries) and their review rows."""
+    gold_rows: list[dict] = []
+    review_rows: list[dict] = []
+    for accession in sorted(chosen):
+        tier, card_label = chosen[accession]
+        summary = summaries[accession]
+        for annotation in (entries[accession].get("genes") or {}).get("annotations") or []:
+            functions = annotation.get("functions") or []
+            if not functions:
+                continue
+            gene_id = annotation["id"]
+            gene = annotation.get("name") or gene_id
+            pairs = [
+                (f["function"]["name"], f["function"].get("details", "")) if isinstance(f["function"], dict)
+                else (str(f["function"]), "")
+                for f in functions
+            ]
+            categories = sorted({category for category, _ in pairs})
+            evidence = sorted({e.get("method", "") for f in functions for e in f.get("evidence") or [] if e})
+            role, rule, why_none = role_for_functions(pairs)
+            protein, why_no_protein = match_protein(gene_id, proteins.get(accession, []))
+            key, why_no_key = "", ""
+            if protein is not None:
+                try:
+                    key = sequence_key(protein.translation)
+                except NoUsableTranslation as error:
+                    why_no_key = str(error)
+            identity = {"mibig_accession": accession, "gene": gene,
+                        "protein_accession": protein.protein_id if protein else "", "seq_key": key}
+            reason = why_none or why_no_protein or why_no_key
+            if reason:
+                review_rows.append({**identity, "kind": "left_out_gene",
+                                    "detail": f"{reason} (categories: {', '.join(categories)})"})
+                continue
+            assert protein is not None and role is not None
+            product = annotation.get("product") or protein.product
+            gold_rows.append({
+                **identity,
+                "compound": summary["compounds"][0] if summary["compounds"] else "",
+                "expected_role": role,
+                "curation_status": CURATION_AUTO,
+                "control": "positive",
+                "selection": f"{TIER_CARD}:{card_label}" if tier == TIER_CARD else TIER_EXTENSION,
+                "mibig_entry_version": summary["version"],
+                "mibig_gene_id": gene_id,
+                "mibig_functions": ";".join(categories),
+                "mibig_function_details": ";".join(sorted({d for _, d in pairs if d})),
+                "mibig_evidence": ";".join(evidence),
+                "role_rule": rule,
+                "organism": summary["organism"],
+                "length": len(normalize_translation(protein.translation)),
+                "product": product,
+                "_sequence": normalize_translation(protein.translation),
+            })
+            if not evidence:
+                review_rows.append({**identity, "kind": "no_evidence_recorded",
+                                    "detail": "MIBiG records the function with an empty evidence list"})
+            hint = review_hint(product, role)
+            if hint:
+                review_rows.append({**identity, "kind": "review_note",
+                                    "detail": f"funsuite-heuristic:gold-review-note: {hint} (product: {product})"})
+    return gold_rows, review_rows
+
+
+def uniprot_rows(download_dir: Path) -> list[dict]:
+    """The negative controls and class exemplars, each fetched at its pinned entry version and checked."""
+    rows = []
+    for control, picks in (("negative", NEGATIVE_CONTROLS), ("class_exemplar", CLASS_EXEMPLARS)):
+        for pick in picks:
+            entry = fetch_uniprot(pick, download_dir)
+            rows.append({
+                "gene": entry.gene or pick.accession,
+                "protein_accession": entry.accession,
+                "seq_key": pick.seq_key,
+                "expected_role": "",
+                "curation_status": CURATION_AUTO,
+                "control": control,
+                "selection": f"uniprot_{control}:{pick.name}",
+                "role_rule": "",
+                "uniprot_accession": entry.accession,
+                "uniprot_entry_version": entry.entry_version,
+                "organism": entry.organism,
+                "length": len(entry.sequence),
+                "product": entry.name,
+                "_sequence": entry.sequence,
+                "_pick": pick.name,
+            })
+    return rows
+
+
+def conflicts(positives: Sequence[dict], others: Sequence[dict]) -> list[dict]:
+    """Review rows for one protein (sequence key) with two expected roles, and for a control that is also labelled."""
+    roles_by_key: dict[str, set[str]] = defaultdict(set)
+    for row in positives:
+        roles_by_key[row["seq_key"]].add(row["expected_role"])
+    rows = []
+    for row in positives:
+        roles = roles_by_key[row["seq_key"]]
+        if len(roles) > 1:
+            rows.append({"kind": "conflict", "mibig_accession": row["mibig_accession"], "gene": row["gene"],
+                         "protein_accession": row["protein_accession"], "seq_key": row["seq_key"],
+                         "detail": "one protein, two expected roles: " + ", ".join(sorted(roles))})
+    for row in others:
+        if row["seq_key"] in roles_by_key:
+            rows.append({"kind": "conflict", "gene": row["gene"], "protein_accession": row["protein_accession"],
+                         "seq_key": row["seq_key"], "detail": f"a {row['control']} protein is also a labelled gene"})
+    return rows
+
+
+def tiny_set(positives: Sequence[dict], others: Sequence[dict]) -> list[ProteinInput]:
+    """The proteins of ``tiny.faa`` (one per class of ``TINY``); marks each one's gold row with its ``tiny_class``."""
+    by_pick = {row["_pick"]: row for row in others}
+    tiny: list[ProteinInput] = []
+    for pick in TINY:
+        if pick.source == "mibig":
+            matches = [row for row in positives
+                       if row["mibig_accession"] == pick.mibig_accession and row["protein_accession"] == pick.protein]
+            if len(matches) != 1:
+                raise SystemExit(f"tiny {pick.tiny_class}: {pick.mibig_accession} {pick.protein} is not one gold row")
+            row = matches[0]
+            if not re.search(pick.evidence, row["product"]):
+                raise SystemExit(f"tiny {pick.tiny_class}: product {row['product']!r} does not match /{pick.evidence}/")
+        else:
+            row = by_pick[pick.protein]
+        if row.get("tiny_class"):
+            raise SystemExit(f"tiny {pick.tiny_class}: the protein already stands for {row['tiny_class']}")
+        row["tiny_class"] = pick.tiny_class
+        tiny.append(ProteinInput(seq_key=row["seq_key"], translation=row["_sequence"], locus_tags=()))
+    if len({protein.seq_key for protein in tiny}) != len(tiny):
+        raise SystemExit("tiny.faa: one protein stands for two classes")
+    return tiny
+
+
+def leakage_rows(rows: Sequence[dict]) -> list[dict]:
+    """One row per protein of the gold table (spec §5 rule 5)."""
+    leakage = {}
+    for row in rows:
+        leakage[(row["seq_key"], row["protein_accession"])] = {
+            "seq_key": row["seq_key"],
+            "protein_accession": row["protein_accession"],
+            "uniprot_accession": row.get("uniprot_accession", ""),
+            "mibig_accession": row.get("mibig_accession", ""),
+            "control": row["control"],
+            "source": "uniprot" if row.get("uniprot_accession") else f"mibig-{MIBIG_RELEASE}",
+        }
+    return [leakage[key] for key in sorted(leakage)]
+
+
+def build(download_dir: Path, out_dir: Path) -> dict:
+    json_path, gbk_path, fasta_path = (fetch_pinned(pinned, download_dir) for pinned in MIBIG_FILES)
+    entries = read_mibig_json(json_path)
+    lineages = read_mibig_lineages(gbk_path)
+    proteins = read_mibig_proteins(fasta_path)
+    summaries = {accession: entry_summary(entry, lineages, proteins) for accession, entry in entries.items()}
+
+    chosen, card_choice, selection = select_entries(summaries)
+    positives, review = label_genes(chosen, entries, summaries, proteins)
+    positives.sort(key=lambda row: (row["mibig_accession"], row["mibig_gene_id"]))
+    others = uniprot_rows(download_dir)
+    review += conflicts(positives, others)
+    tiny = tiny_set(positives, others)
+    rows = [*positives, *others]
+
+    gold_dir = out_dir / "gold"
+    write_tsv(gold_dir / "gold_expected.tsv", GOLD_COLUMNS, rows)
+    write_tsv(gold_dir / "leakage.tsv", LEAKAGE_COLUMNS, leakage_rows(rows))
+    write_tsv(gold_dir / "selection.tsv", SELECTION_COLUMNS, selection)
+    write_tsv(gold_dir / "review.tsv", REVIEW_COLUMNS,
+              sorted(review, key=lambda row: (row["kind"], row.get("mibig_accession", ""), row["gene"])))
+    (out_dir / "tiny.faa").write_text(proteins_fasta(tiny), encoding="utf-8")
+    summary = summarize(rows, card_choice, review, len(tiny))
+    (gold_dir / "summary.json").write_text(json.dumps(summary, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    return summary
+
+
+def _selection_row(tier: str, card_label: str, summary: dict, picked: bool, reason: str) -> dict:
+    return {
+        "tier": tier,
+        "card_compound": card_label,
+        "mibig_accession": summary["accession"],
+        "status": summary["status"],
+        "fungal": "yes" if summary["fungal"] else ("no" if summary["lineage_known"] else "unknown"),
+        "compounds": "; ".join(summary["compounds"]),
+        "organism": summary["organism"],
+        "completeness": summary["completeness"],
+        "gene_annotations": summary["gene_annotations"],
+        "labelled_genes": summary["labelled_genes"],
+        "proteins": summary["proteins"],
+        "chosen": "yes" if picked else "no",
+        "reason": reason,
+    }
+
+
+def summarize(rows: Sequence[dict], card_choice: dict, review_rows: Sequence[dict], tiny_count: int) -> dict:
+    """The counts of the gold table (``tests/test_annotation_fixtures.py`` recomputes them from the TSV)."""
+    positives = [row for row in rows if row["control"] == "positive"]
+    evidence = Counter(method for row in positives for method in row["mibig_evidence"].split(";") if method)
+    evidence[NO_EVIDENCE] = sum(1 for row in positives if not row["mibig_evidence"])
+    return {
+        "mibig": {
+            "release": MIBIG_RELEASE,
+            "release_date": MIBIG_RELEASE_DATE,
+            "zenodo_record": MIBIG_ZENODO_RECORD,
+            "zenodo_version": MIBIG_ZENODO_VERSION,
+            "doi": MIBIG_DOI,
+            "files": {pinned.name: pinned.sha256 for pinned in MIBIG_FILES},
+        },
+        "uniprot_entries": {row["uniprot_accession"]: int(row["uniprot_entry_version"])
+                            for row in rows if row.get("uniprot_accession")},
+        "card_compounds": card_choice,
+        "rows": len(rows),
+        "by_control": dict(sorted(Counter(row["control"] for row in rows).items())),
+        "positives_by_role": dict(sorted(Counter(row["expected_role"] for row in positives).items())),
+        "positives_by_evidence": dict(sorted(evidence.items())),
+        "positives_by_tier": dict(sorted(Counter(row["selection"].split(":")[0] for row in positives).items())),
+        "positive_entries": len({row["mibig_accession"] for row in positives}),
+        "review": dict(sorted(Counter(row["kind"] for row in review_rows).items())),
+        "tiny_proteins": tiny_count,
+    }
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.add_argument("--download-dir", type=Path, required=True,
+                        help="where the pinned files are downloaded (reused when present and checksums match)")
+    parser.add_argument("--out", type=Path, default=HERE, help="output directory (default: next to this script)")
+    parser.add_argument("--requery", action="store_true",
+                        help="re-run the UniProt queries today and print what they pick next to the pins; write nothing")
+    args = parser.parse_args(argv)
+    if args.requery:
+        requery([*NEGATIVE_CONTROLS, *CLASS_EXEMPLARS])
+        return 0
+    args.download_dir.mkdir(parents=True, exist_ok=True)
+    summary = build(args.download_dir, args.out)
+    print(json.dumps({k: v for k, v in summary.items() if k not in ("mibig", "uniprot_entries")}, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

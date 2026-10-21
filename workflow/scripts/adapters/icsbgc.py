@@ -17,7 +17,10 @@ class IcsBgcAdapter(ToolAdapter):
     ``boundary_method = not_computed`` instead of running the upstream ``cassis.pl`` per
     anchor); ``meme_bin_dir`` when the MEME Suite lives in the ``funsuite-meme`` env rather
     than on PATH. ``threads`` becomes ``--cpus`` (``cassis.pl --num-cpus``). The cassis.pl
-    cut-offs are upstream's and not configurable. The adapter never imports the package.
+    cut-offs are upstream's and not configurable. ``antismash_dir`` is not a config key: the rule
+    script sets it from the rule's ``antismash`` input (the sample's antiSMASH output, declared when
+    antiSMASH is in ``tools.bgc_mining``, T260) and it becomes ``--antismash-dir``. The adapter never
+    imports the package.
     """
 
     name: str = "icsbgc"
@@ -45,6 +48,9 @@ class IcsBgcAdapter(ToolAdapter):
             cmd.append("--skip-cassis")
         if cfg.get("meme_bin_dir"):
             cmd += ["--meme-bin-dir", str(cfg["meme_bin_dir"])]
+        if cfg.get("antismash_dir"):
+            # The rule's `antismash` input (T260): cassis.pl skips the anchors antiSMASH's CASSIS delimited.
+            cmd += ["--antismash-dir", str(cfg["antismash_dir"])]
 
         cmd += self.timeout_options()
         cmd += self.log_dir_options(log_file)

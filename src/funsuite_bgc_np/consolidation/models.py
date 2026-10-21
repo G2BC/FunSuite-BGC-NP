@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+import json
 import re
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, get_args
 
 from pydantic import (
     AfterValidator,
@@ -15,6 +16,20 @@ from pydantic import (
     model_serializer,
     model_validator,
 )
+
+from ..annotation_contract import (
+    BGC_EVIDENCE_COLUMNS,
+    EVIDENCE_ID_PATTERN,
+    GENE_EVIDENCE_COLUMNS,
+    POLICY_PATTERN,
+    RECONCILIATION_VERSION_PATTERN,
+    SCOPE_BGC,
+    SCOPE_GENE,
+    SEQUENCE_KEY_PATTERN,
+    check_feature_type,
+    evidence_id_for,
+)
+from ..annotation_contract import vocabulary as annotation_vocabulary
 
 # ---------------------------------------------------------------------------
 # Provenance (`method`) vocabulary
@@ -73,8 +88,384 @@ class ToolEvidence(BaseModel):
     metadata: dict[str, Any] = Field(default_factory=dict)
 
 
+# ---------------------------------------------------------------------------
+# BGC Annotate (Step 2): the evidence row and the per-gene summary (T263)
+#
+# docs/bgc_annotate.md §2-§5 and docs/data_dictionary.md §8. The vocabulary (feature types and the annotator that
+# owns each, evidence classes, roles, integrity values, flags, levels) is ``annotation_vocab.yaml``, read through
+# :mod:`funsuite_bgc_np.annotation_contract`; the ``Literal`` types below are the same lists, kept equal to the
+# file by ``tests/test_annotation_contract.py``. Unlike the older models, these refuse an unknown key
+# (``extra="forbid"``): the contract is new, so a key it does not declare is a writer's mistake, never an older
+# report. The per-gene and per-BGC summaries are written by BGC Annotate in its own report and reach the dataset
+# through the server's merge (``merge_step_reports``): BGC Annotate never rewrites the consolidated report, which
+# Chemical Structure reads while it runs (``docs/pipeline_five_steps.md`` §5).
+# ---------------------------------------------------------------------------
+
+#: The evidence levels (spec §5, decision 38). Only reconciliation sets a gene's level; an annotator writes a hint.
+EvidenceLevel = Literal["E1", "E2", "E3", "E4", "E5"]
+#: The evidence classes (spec §4.2), each mapped to an ECO term in ``annotation_vocab.yaml``.
+EvidenceClass = Literal[
+    "sequence_model_match",
+    "sequence_similarity",
+    "orthology_transfer",
+    "structural_similarity",
+    "ml_prediction",
+    "rule_based_inference",
+    "imported_tool_output",
+    "genomic_context",
+]
+#: The approved roles (spec §4.3, decision 38). Only reconciliation assigns one.
+AnnotationRole = Literal[
+    "scaffold_biosynthesis",
+    "tailoring",
+    "precursor_biosynthesis",
+    "activation_processing",
+    "transport",
+    "regulation",
+    "resistance_immunity",
+    "other_enzymatic",
+    "starship_machinery",
+    "te_derived",
+    "housekeeping_likely",
+    "unknown_conserved",
+    "unknown",
+]
+#: Catalytic integrity (spec §4.4, T277).
+IntegrityStatus = Literal["competent", "degraded", "truncated_model", "not_assessed", "not_applicable"]
+#: The flags reconciliation sets (spec §4.5).
+AnnotationFlagName = Literal[
+    "no_usable_translation",
+    "housekeeping_candidate",
+    "dirigent_like_candidate",
+    "core_ml_only",
+    "core_disagreement",
+    "membership_support_weak",
+]
+#: The status of one annotator's tool run (spec §3.4).
+AnnotationToolRunStatus = Literal["done", "failed", "not_requested"]
+#: The status of a BGC Annotate run: ``no_annotator_run`` is a valid report of a run in which no annotator ran.
+BgcAnnotateStatus = Literal["annotated", "no_annotator_run"]
+
+#: The values of the four lists above, in their order (``typing.get_args`` of each).
+EVIDENCE_LEVELS: tuple[str, ...] = get_args(EvidenceLevel)
+ANNOTATION_ROLES: tuple[str, ...] = get_args(AnnotationRole)
+INTEGRITY_STATUSES: tuple[str, ...] = get_args(IntegrityStatus)
+#: The integrity values that are a verdict on the family's residues: the denominator of a BGC's integrity fraction.
+INTEGRITY_ASSESSED = frozenset({"competent", "degraded", "truncated_model"})
+
+#: The provenance of every summary: reconciliation (T279) is a FunSuite rule, not an upstream tool.
+ANNOTATION_RECONCILE_METHOD = heuristic_method("annotation-reconcile")
+#: The annotator whose run fills ``GeneAnnotation.integrity`` (spec §4.4) and the one that fills
+#: ``localization`` / ``tm_count`` (T275).
+INTEGRITY_ANNOTATOR = "catalytic_integrity"
+LOCALIZATION_ANNOTATOR = "localization"
+
+
+def _require_ids(values: list[str], where: str, pattern: re.Pattern[str] | None = None) -> None:
+    """``values`` is sorted, without duplicates, and (with ``pattern``) every entry matches it: lists of ids are
+    written in one order so that a re-run writes the same bytes (spec §2.6)."""
+    if any(not isinstance(value, str) or not value for value in values):
+        raise ValueError(f"{where} must hold non-empty strings")
+    if pattern is not None:
+        bad = [value for value in values if not pattern.match(value)]
+        if bad:
+            raise ValueError(f"{where}: {bad[0]!r} is not a valid id")
+    if values != sorted(set(values)):
+        raise ValueError(f"{where} must be sorted and hold each value once")
+
+
+def _require_annotators(values: list[str], where: str) -> None:
+    """Each of ``values`` is an annotator of the vocabulary that writes evidence (not reconciliation)."""
+    _require_ids(values, where)
+    vocab = annotation_vocabulary()
+    unknown = [value for value in values if value not in vocab.annotators]
+    if unknown:
+        raise ValueError(f"{where}: {unknown[0]!r} is not an annotator of the vocabulary")
+    if any(value in vocab.reconciliation_annotators for value in values):
+        raise ValueError(f"{where} lists the annotators that searched; reconciliation searches nothing")
+
+
+def _upstream_version(method: str) -> str | None:
+    """The ``<version>`` of an ``upstream:<tool>@<version>`` label, else ``None``."""
+    return method.split("@", 1)[1] if method.startswith("upstream:") else None
+
+
+class AnnotationEvidence(BaseModel):
+    """One row of an evidence table of BGC Annotate (spec §3.1, §3.2): one feature an annotator found.
+
+    A gene row (``evidence/<annotator>.tsv``, ``locus_tag`` first) is written once per locus tag that carries the
+    protein's sequence key; a BGC row (``evidence/<annotator>.bgc.tsv``) has ``bgc_id`` first and no
+    ``locus_tag`` / ``protein_id`` / ``seq_key``. A value that is not recorded is ``null`` (empty in the TSV), never
+    an invented default, and a row exists only when something was computed (§3.3): its ``method`` is never
+    ``not_computed``. The feature type must be in the vocabulary, have the row's scope and belong to the annotator
+    (``annotation_contract.check_feature_type``); ``evidence_id`` is the hash of §3.1 over the row's own fields.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    bgc_id: str | None = None  # a BGC row's BGC (§3.2); null on a gene row
+    locus_tag: str | None = None  # a gene row's identity; null on a BGC row
+    protein_id: str | None = None
+    bgc_ids: list[str] = Field(default_factory=list)
+    evidence_id: str
+    seq_key: str | None = None
+    annotator: str
+    tool: str
+    tool_version: str
+    db_name: str | None = None
+    db_version: str | None = None
+    method: MethodLabel
+    feature_type: str
+    feature_id: str
+    feature_label: str | None = None
+    q_start: int | None = Field(default=None, ge=1)
+    q_end: int | None = Field(default=None, ge=1)
+    score: float | None = None
+    score_kind: str | None = None
+    evalue: float | None = Field(default=None, ge=0.0)
+    identity: float | None = Field(default=None, ge=0.0, le=1.0)
+    q_coverage: float | None = Field(default=None, ge=0.0, le=1.0)
+    t_coverage: float | None = Field(default=None, ge=0.0, le=1.0)
+    evidence_class: EvidenceClass
+    level_hint: EvidenceLevel
+    qualifiers: dict[str, Any] = Field(default_factory=dict)
+
+    @property
+    def scope(self) -> str:
+        """``bgc`` for a BGC row, ``gene`` for a gene row."""
+        return SCOPE_BGC if self.bgc_id is not None else SCOPE_GENE
+
+    @model_validator(mode="after")
+    def _check_row(self) -> AnnotationEvidence:
+        for name in ("evidence_id", "annotator", "tool", "tool_version", "feature_type", "feature_id"):
+            if not getattr(self, name):
+                raise ValueError(f"an evidence row needs a non-empty {name}")
+        if self.bgc_id is not None:
+            if not self.bgc_id:
+                raise ValueError("a BGC row needs a non-empty bgc_id")
+            if self.locus_tag is not None or self.protein_id is not None or self.seq_key is not None:
+                raise ValueError("a BGC row has no locus_tag, protein_id or seq_key (spec §3.2)")
+            if self.bgc_ids != [self.bgc_id]:
+                raise ValueError("a BGC row's bgc_ids is its own bgc_id")
+            if self.q_start is not None and self.qualifiers.get("coord_system") != "genome":
+                raise ValueError('a BGC row with a position carries the qualifier "coord_system": "genome" (spec §3.2)')
+            subject = self.bgc_id
+        else:
+            if not self.locus_tag:
+                raise ValueError("a gene row needs its locus_tag (spec §3.1)")
+            if self.seq_key is None or not SEQUENCE_KEY_PATTERN.match(self.seq_key):
+                raise ValueError("a gene row needs its seq_key, the 64-digit sha256 of spec §1.5")
+            if not self.bgc_ids:
+                raise ValueError("a gene row names the BGCs that list the gene (bgc_ids)")
+            _require_ids(self.bgc_ids, "bgc_ids")
+            if self.qualifiers.get("coord_system") == "genome":
+                raise ValueError("a gene row's positions are on the protein, not the genome")
+            subject = self.seq_key
+        if (self.q_start is None) != (self.q_end is None):
+            raise ValueError("q_start and q_end are given together")
+        if self.q_start is not None and self.q_end is not None and self.q_start > self.q_end:
+            raise ValueError("q_start must not exceed q_end (1-based inclusive)")
+        if (self.db_name is None) != (self.db_version is None):
+            raise ValueError("a database search records db_name and db_version together (spec §3.3)")
+        if (self.score is None) != (self.score_kind is None):
+            raise ValueError("a score is recorded with its score_kind")
+        if self.method == METHOD_NOT_COMPUTED:
+            raise ValueError("a row exists only when something was computed (spec §3.3): method is never not_computed")
+        if self.method.startswith("funsuite-heuristic:") != (self.tool == "funsuite"):
+            raise ValueError("a FunSuite rule's row has tool 'funsuite' and a funsuite-heuristic method, and only it")
+        version = _upstream_version(self.method)
+        if version is not None and version != self.tool_version:
+            raise ValueError(f"method {self.method} names version {version}, the row's tool_version is {self.tool_version}")
+        check_feature_type(
+            annotator=self.annotator, feature_type=self.feature_type, evidence_class=self.evidence_class, scope=self.scope
+        )
+        expected = evidence_id_for(
+            annotator=self.annotator,
+            subject=subject,
+            feature_type=self.feature_type,
+            feature_id=self.feature_id,
+            q_start=self.q_start,
+            q_end=self.q_end,
+            tool_version=self.tool_version,
+            db_version=self.db_version,
+        )
+        if self.evidence_id != expected:
+            raise ValueError(f"evidence_id {self.evidence_id!r} is not the hash of the row (spec §3.1): {expected!r}")
+        return self
+
+    @classmethod
+    def create(cls, **fields: Any) -> AnnotationEvidence:
+        """A row with its ``evidence_id`` computed from ``fields`` (spec §3.1)."""
+        subject = fields.get("bgc_id") if fields.get("bgc_id") is not None else fields.get("seq_key")
+        fields["evidence_id"] = evidence_id_for(
+            annotator=fields.get("annotator", ""),
+            subject=subject or "",
+            feature_type=fields.get("feature_type", ""),
+            feature_id=fields.get("feature_id", ""),
+            q_start=fields.get("q_start"),
+            q_end=fields.get("q_end"),
+            tool_version=fields.get("tool_version", ""),
+            db_version=fields.get("db_version"),
+        )
+        return cls(**fields)
+
+    def tsv_values(self) -> tuple[str, ...]:
+        """The row as the cells of its table, in the order of ``GENE_EVIDENCE_COLUMNS`` (a gene row) or
+        ``BGC_EVIDENCE_COLUMNS`` (a BGC row): ``null`` is the empty cell, ``bgc_ids`` is ``;``-joined, a number is
+        Python's shortest repr and ``qualifiers`` is compact JSON with sorted keys, so a re-run writes the same bytes
+        (spec §2.6)."""
+        columns = BGC_EVIDENCE_COLUMNS if self.scope == SCOPE_BGC else GENE_EVIDENCE_COLUMNS
+        cells = []
+        for column in columns:
+            value = getattr(self, column)
+            if value is None:
+                cells.append("")
+            elif column == "bgc_ids":
+                cells.append(";".join(value))
+            elif column == "qualifiers":
+                cells.append(json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False))
+            else:
+                cells.append(str(value))
+        return tuple(cells)
+
+    def sort_key(self) -> tuple[Any, ...]:
+        """The order of spec §2.6: ``locus_tag``, ``annotator``, ``feature_type``, ``feature_id``, ``q_start``
+        (BGC rows: ``bgc_id`` first); a row with no position sorts before the positioned ones of the same feature."""
+        return (
+            self.bgc_id or "",
+            self.locus_tag or "",
+            self.annotator,
+            self.feature_type,
+            self.feature_id,
+            -1 if self.q_start is None else self.q_start,
+        )
+
+
+class AnnotationFlag(BaseModel):
+    """A flag reconciliation set on a gene (spec §4.5), with the reason (required for ``no_usable_translation``,
+    spec §1.5) and the evidence rows it rests on."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    flag: AnnotationFlagName
+    reason: str | None = None
+    evidence_ids: list[str] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _check_flag(self) -> AnnotationFlag:
+        if self.flag == "no_usable_translation" and not self.reason:
+            raise ValueError("the flag no_usable_translation records its reason (spec §1.5)")
+        _require_ids(self.evidence_ids, "flag evidence_ids", EVIDENCE_ID_PATTERN)
+        return self
+
+
+class AnnotationConflict(BaseModel):
+    """Two sources that disagree, recorded by the policy that met them and never resolved by overriding one
+    silently (spec §4.5)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    policy: str
+    evidence_ids: list[str]
+    note: str
+
+    @model_validator(mode="after")
+    def _check_conflict(self) -> AnnotationConflict:
+        if not POLICY_PATTERN.match(self.policy):
+            raise ValueError(f"policy {self.policy!r} is not one of P1 to P16 (spec §6.2)")
+        if not self.evidence_ids:
+            raise ValueError("a conflict names the evidence rows that disagree")
+        _require_ids(self.evidence_ids, "conflict evidence_ids", EVIDENCE_ID_PATTERN)
+        if not self.note:
+            raise ValueError("a conflict carries a note")
+        return self
+
+
+class GeneAnnotation(BaseModel):
+    """The summary of one gene that reconciliation (T279) decided: ``GeneFeature.annotation`` (spec §2.2).
+
+    It holds only what reconciliation decides, each value traceable to the rows in ``evidence_ids``.
+    ``tools_run`` lists the annotators that searched the gene's protein, so "searched, no hit" (the annotator is
+    listed, no row) differs from "not run" (not listed). ``integrity`` is ``null`` when the catalytic-integrity
+    annotator did not run on the gene, ``localization`` / ``tm_count`` when nothing set them.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    locus_tag: str
+    protein_id: str | None = None
+    bgc_ids: list[str]
+    role: AnnotationRole
+    protein_class: str | None = None
+    subclass: str | None = None
+    reaction_class: str | None = None
+    ec: list[str] = Field(default_factory=list)
+    level: EvidenceLevel
+    integrity: IntegrityStatus | None = None
+    localization: str | None = None
+    tm_count: int | None = Field(default=None, ge=0)
+    flags: list[AnnotationFlag] = Field(default_factory=list)
+    conflicts: list[AnnotationConflict] = Field(default_factory=list)
+    evidence_ids: list[str] = Field(default_factory=list)
+    tools_run: list[str] = Field(default_factory=list)
+    summary: str
+    method: MethodLabel
+
+    @property
+    def flag_names(self) -> frozenset[str]:
+        return frozenset(flag.flag for flag in self.flags)
+
+    @model_validator(mode="after")
+    def _check_gene(self) -> GeneAnnotation:
+        if not self.locus_tag:
+            raise ValueError("a gene summary needs its locus_tag")
+        if not self.bgc_ids:
+            raise ValueError("a gene summary names the BGCs that list the gene (spec §1.1)")
+        _require_ids(self.bgc_ids, "bgc_ids")
+        _require_ids(self.evidence_ids, "evidence_ids", EVIDENCE_ID_PATTERN)
+        _require_annotators(self.tools_run, "tools_run")
+        if any(not value for value in self.ec):
+            raise ValueError("ec must hold non-empty EC numbers")
+        if not self.summary:
+            raise ValueError("a gene summary carries its template text (spec §6.1)")
+        if not self.method.startswith("funsuite-heuristic:"):
+            raise ValueError("a gene summary is reconciliation's, a FunSuite rule: its method is funsuite-heuristic")
+        names = [flag.flag for flag in self.flags]
+        if len(names) != len(set(names)):
+            raise ValueError("a flag is set once")
+        # §5 and §6.1: a gene at E5 is unknown, and an unknown gene has nothing informative (E5); a gene with no
+        # evidence row is E5.
+        if (self.level == "E5") != (self.role == "unknown"):
+            raise ValueError("a gene is at E5 exactly when its role is unknown (spec §5, §6.1)")
+        if not self.evidence_ids and self.level != "E5":
+            raise ValueError("a gene with no evidence row is at E5 (spec §5)")
+        if self.reaction_class is not None and self.level != "E1":
+            raise ValueError("a reaction_class is set only from an E1 reference (P1)")
+        if self.subclass is not None and self.protein_class is None:
+            raise ValueError("a subclass is a subclass of the gene's protein_class")
+        if self.level == "E1" and self.integrity not in ("competent", "not_applicable"):
+            raise ValueError("E1 needs integrity competent or not_applicable (P16)")
+        if self.level == "E2" and self.integrity != "competent":
+            raise ValueError("E2 needs integrity competent (spec §5)")
+        if (self.integrity is not None) != (INTEGRITY_ANNOTATOR in self.tools_run):
+            raise ValueError(f"integrity is set exactly when {INTEGRITY_ANNOTATOR} ran on the gene (spec §4.4)")
+        if (self.localization is not None or self.tm_count is not None) and LOCALIZATION_ANNOTATOR not in self.tools_run:
+            raise ValueError(f"localization and tm_count come from the {LOCALIZATION_ANNOTATOR} annotator (T275)")
+        if self.role == "housekeeping_likely" and "housekeeping_candidate" not in names:
+            raise ValueError("housekeeping_likely is given only to a housekeeping_candidate (P4)")
+        if "no_usable_translation" in names:
+            if self.level != "E5" or self.tools_run or self.evidence_ids:
+                raise ValueError("a gene with no usable translation is E5 / unknown and no annotator ran on it (spec §1.5)")
+        return self
+
+
 class GeneFeature(BaseModel):
-    """Consolidated gene feature inside a biosynthetic gene cluster."""
+    """Consolidated gene feature inside a biosynthetic gene cluster.
+
+    Its identity is the input file's (decision 34, T261): ``locus_tag``, the ``gene_name`` and ``product``
+    labels (identity, never evidence: decision 38), the coordinates and the strand. No functional annotation
+    of the input file is read into it; BGC Annotate's ``annotation`` is the pipeline's own.
+    """
 
     model_config = ConfigDict(extra="ignore")
 
@@ -87,22 +478,13 @@ class GeneFeature(BaseModel):
     function: str = "biosynthetic"
     is_core: bool = False
     is_tailoring: bool = False
-    ec_numbers: list[str] = Field(default_factory=list)
-    busco: list[str] = Field(default_factory=list)
-    pfam: list[str] = Field(default_factory=list)
-    interpro: list[str] = Field(default_factory=list)
-    kegg: list[str] = Field(default_factory=list)
-    eggnog: list[str] = Field(default_factory=list)
-    cog: list[str] = Field(default_factory=list)
-    go_terms: list[str] = Field(default_factory=list)
-    secreted: list[str] = Field(default_factory=list)
-    membrane: list[str] = Field(default_factory=list)
-    protease: list[str] = Field(default_factory=list)
-    cazyme: list[str] = Field(default_factory=list)
-    db_xrefs: list[str] = Field(default_factory=list)
+    # What CoreFinder recorded about the gene (``corefinder_role``, ``corefinder_function``); nothing of the input file.
     annotations: dict[str, Any] = Field(default_factory=dict)
     domains: list[dict[str, Any]] = Field(default_factory=list)
     origins: list[ToolEvidence] = Field(default_factory=list)
+    # BGC Annotate's summary of the gene (T263, spec §2.2): never written by the consolidation (``null`` in
+    # ``fungi_bgc_consolidated.json``); the server's merge puts it here from ``bgc_annotate/bgc_annotate.json``.
+    annotation: GeneAnnotation | None = None
 
 
 class StarfishCaptain(BaseModel):
@@ -239,6 +621,70 @@ class MobilomeContext(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
     nearest_captain: CaptainProximity | None = None
+
+
+class BgcAnnotationSummary(BaseModel):
+    """The summary of one BGC that reconciliation (T279) decided: ``ConsolidatedBGC.annotation`` (spec §2.2).
+
+    ``locus_tags`` are the BGC's genes (``ConsolidatedBGC.genes``, in their order); ``role_counts`` and
+    ``level_counts`` count them by role and by level, every key present (``0`` for none); ``tailoring_profile``
+    counts the genes of role ``tailoring`` by their protein class; ``tf_families`` and ``tc_families`` are the TF
+    families and transporter TC families of its genes. ``integrity_fraction`` is the genes ``competent`` over the
+    genes assessed (``competent``, ``degraded``, ``truncated_model``), ``null`` when none was assessed;
+    ``unknown_fraction`` is the genes ``unknown`` or ``unknown_conserved`` over all its genes, ``null`` for a BGC
+    with no gene. ``context_rows`` holds the BGC-level evidence rows (§3.2) by evidence id, and ``nearest_captain``
+    is the BGC's ``mobilome.nearest_captain`` as the consolidation recorded it (read, never recomputed; decision 36).
+    ``tools_run`` lists the annotators that searched the BGC or any of its genes, as ``GeneAnnotation.tools_run``
+    does for a gene: ``[]`` when the run ran no annotator.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    bgc_id: str
+    locus_tags: list[str] = Field(default_factory=list)
+    role_counts: dict[AnnotationRole, int]
+    level_counts: dict[EvidenceLevel, int]
+    tailoring_profile: dict[str, int] = Field(default_factory=dict)
+    tf_families: list[str] = Field(default_factory=list)
+    tc_families: list[str] = Field(default_factory=list)
+    integrity_fraction: float | None = Field(default=None, ge=0.0, le=1.0)
+    unknown_fraction: float | None = Field(default=None, ge=0.0, le=1.0)
+    context_rows: dict[str, AnnotationEvidence] = Field(default_factory=dict)
+    nearest_captain: CaptainProximity | None = None
+    tools_run: list[str] = Field(default_factory=list)
+    method: MethodLabel
+
+    @model_validator(mode="after")
+    def _check_bgc(self) -> BgcAnnotationSummary:
+        if not self.bgc_id:
+            raise ValueError("a BGC summary needs its bgc_id")
+        if any(not tag for tag in self.locus_tags) or len(self.locus_tags) != len(set(self.locus_tags)):
+            raise ValueError("locus_tags lists each gene of the BGC once")
+        for name, counts, keys in (
+            ("role_counts", self.role_counts, ANNOTATION_ROLES),
+            ("level_counts", self.level_counts, EVIDENCE_LEVELS),
+        ):
+            if set(counts) != set(keys):
+                raise ValueError(f"{name} has every key, 0 for none")
+            if any(count < 0 for count in counts.values()) or sum(counts.values()) != len(self.locus_tags):
+                raise ValueError(f"{name} counts each gene of the BGC once")
+        if any(count < 1 for count in self.tailoring_profile.values()):
+            raise ValueError("tailoring_profile counts the classes present (each at least 1)")
+        if sum(self.tailoring_profile.values()) > self.role_counts["tailoring"]:
+            raise ValueError("tailoring_profile counts genes of role tailoring only")
+        _require_ids(self.tf_families, "tf_families")
+        _require_ids(self.tc_families, "tc_families")
+        unknown = self.role_counts["unknown"] + self.role_counts["unknown_conserved"]
+        expected_unknown = unknown / len(self.locus_tags) if self.locus_tags else None
+        if self.unknown_fraction != expected_unknown:
+            raise ValueError(f"unknown_fraction is (unknown + unknown_conserved) / genes: {expected_unknown}")
+        for key, row in self.context_rows.items():
+            if key != row.evidence_id or row.scope != SCOPE_BGC or row.bgc_id != self.bgc_id:
+                raise ValueError("context_rows holds this BGC's own BGC-level rows, each under its evidence_id")
+        _require_annotators(self.tools_run, "tools_run")
+        if not self.method.startswith("funsuite-heuristic:"):
+            raise ValueError("a BGC summary is reconciliation's, a FunSuite rule: its method is funsuite-heuristic")
+        return self
 
 
 class PredictorAlternative(BaseModel):
@@ -496,7 +942,7 @@ class CoreIntegrity(BaseModel):
     checks: list[CoreIntegrityCheck] = Field(default_factory=list)
 
 
-#: The six structure routes (T228, ``docs/step_02_structure_routing.md`` section 3): what Step 2 does with a core
+#: The six structure routes (T228, ``docs/chemical_structure_routing.md`` section 3): what Step 2 does with a core
 #: enzyme and, rolled up, with a BGC. The interface says them in plain words (Assembled, Partial, Homology analog,
 #: Class only, Needs review, Skipped); the code values are fixed by decision D3.
 StructureRoute = Literal["A_ASSEMBLE", "A_PARTIAL", "B_HOMOLOGY", "B_CLASS", "REVIEW", "SKIP"]
@@ -595,7 +1041,7 @@ class CoreEvidence(BaseModel):
 
 
 class RoutingProvenance(BaseModel):
-    """Which table and which parameters routed a Step 2 report (``Step2StructureReport.routing``, T228).
+    """Which table and which parameters routed a Step 2 report (``ChemicalStructureReport.routing``, T228).
 
     ``mapping_sha256`` and ``iterative_list_sha256`` are digests of the code data that classified the labels
     (``routing_mapping.MAPPING_SHA256``) and of the iterative-NRPS lists of gate G3
@@ -683,9 +1129,9 @@ class HintSmiles(BaseModel):
 
     ``svg`` (T245) is PIKAChU's drawing of ``smiles`` (``pikachu.general.svg_from_smiles``, upstream's call, never a
     depiction of FunSuite's), drawn once per distinct SMILES of the BGC beside the report and recorded as a POSIX path
-    relative to the sample's results tree (the parent of the report's directory: ``structures/hints/<bgc>_hint_<n>.svg``,
+    relative to the sample's results tree (the parent of the report's directory: ``chemical_structure/hints/<bgc>_hint_<n>.svg``,
     T138); ``svg_method`` is ``upstream:pikachu-chem@<version>``. Both are ``None`` when the drawing failed (the reason is
-    a ``routing-evidence`` entry of ``step2_warnings``), when Step 2 wrote no report to draw beside, and in a report
+    a ``routing-evidence`` entry of ``chemical_structure_warnings``), when Step 2 wrote no report to draw beside, and in a report
     written before T245 (where the keys are absent). Drawing is not scoring: the hint stays withheld from every consumer.
     """
 
@@ -702,7 +1148,7 @@ class HintSmiles(BaseModel):
     structure_completeness: StructureCompleteness | None = None
     withheld: dict[str, str] = Field(default_factory=dict)
     method: MethodLabel
-    svg: str | None = None  # structures/hints/<bgc>_hint_<n>.svg, relative to the sample's results tree (T245)
+    svg: str | None = None  # chemical_structure/hints/<bgc>_hint_<n>.svg, relative to the sample's results tree (T245)
     svg_method: MethodLabel | None = None  # upstream:pikachu-chem@<version>: who drew it
 
 
@@ -783,7 +1229,7 @@ class StructureAlternative(BaseModel):
     disagreeing domain in genomic and protein order. ``choices`` has one entry per disagreeing domain (the headline's
     option for a domain this alternative leaves alone). ``smiles`` is RAIChU's output for those substrates (cyclic product
     first, else linear, as the headline); ``None`` with ``error`` when RAIChU could not assemble that combination
-    (recorded as a ``raichu-alternative`` entry of ``step2_warnings``, T115). ``structure_completeness`` is the T113 flag of
+    (recorded as a ``raichu-alternative`` entry of ``chemical_structure_warnings``, T115). ``structure_completeness`` is the T113 flag of
     this SMILES, counted on the structure PIKAChU parses; a fragment is kept and flagged. An alternative is **not the
     predicted structure**: ``withheld`` states, per consumer, that no scorer or service is run on it (BGC-MAP,
     NP-Classifier, ClassyFire, the PIKAChU mass, ADMET-AI, Deep-PK), and it draws no SVG.
@@ -945,6 +1391,77 @@ class FunbgcsSimilarBgc(BaseModel):
     method: MethodLabel | None = None
 
 
+#: The ``<tool>`` of the ``method`` of a CASSIS prediction antiSMASH made itself (``--cassis``, T258, T259):
+#: ``upstream:antismash-cassis@<antiSMASH version>``. Named apart from the standalone ``cassis.pl``
+#: (``upstream:cassis@<clone commit>``, T33): both implement CASSIS (Wolf et al. 2016), and they do not always agree.
+ANTISMASH_CASSIS_TOOL = "antismash-cassis"
+#: The ``<tool>`` of the standalone ``cassis.pl`` (``upstream:cassis@<clone commit>``, ``parsers/cassis.py``).
+CASSIS_PL_TOOL = "cassis"
+#: The two ``<tool>`` parts a ``CassisBoundaryEvidence.method`` may carry.
+CASSIS_BOUNDARY_TOOLS = (ANTISMASH_CASSIS_TOOL, CASSIS_PL_TOOL)
+
+
+class CassisBoundaryEvidence(BaseModel):
+    """One CASSIS prediction of a gene cluster's borders around one anchor gene (T259).
+
+    Two implementations write it, told apart by ``method``: antiSMASH's own CASSIS module (``--cassis``, the
+    ``full`` profile, T258), which takes every antiSMASH core gene as an anchor
+    (``upstream:antismash-cassis@<antiSMASH version>``, read from ``records[].modules["antismash.detection.cassis"]``),
+    and the standalone ``cassis.pl`` (``upstream:cassis@<clone commit>``, T33), run for the anchors given to
+    ``funsuite cassis``. ``source_tool`` and ``source_id`` name the tool prediction of ``ConsolidatedBGC.tool_predictions``
+    the record came with: the antiSMASH region that holds the subregion, or the ``CASSIS`` cluster itself.
+
+    It is boundary evidence, not a tool prediction: it adds no BGC, counts toward no consensus tier and moves no border
+    (an antiSMASH region already spans the subregions antiSMASH kept, and a ``cassis.pl`` cluster is a ``CASSIS`` tool
+    prediction in its own right). Nothing is chosen: where the two implementations, or two predictions of one, delimit
+    the same anchor, every one is listed. Every value is the tool's; coordinates are 1-based inclusive (antiSMASH's
+    0-based, end-exclusive location is converted in its parser). Unknown keys are refused (``extra="forbid"``): the
+    record is new with T259, and reports written before it need not load (decision 30).
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    #: Locus tag of the anchor gene: antiSMASH's ``label`` qualifier, ``cassis.pl``'s ``--anchor``.
+    anchor: str
+    start: int = Field(ge=1)
+    end: int = Field(ge=1)
+    #: Outer gene of each border: antiSMASH's ``gene_left`` / ``gene_right``; ``cassis.pl``'s ``<first>`` / ``<last>``
+    #: (a promoter shared by two divergent genes cut to its outer gene, cassis.pl lines 2027-2028).
+    first_gene: str
+    last_gene: str
+    method: MethodLabel
+    #: ``tool_name`` of the tool prediction it came with: ``antiSMASH_8`` or ``CASSIS``.
+    source_tool: Literal["antiSMASH_8", "CASSIS"]
+    #: ``original_id`` of that prediction: the antiSMASH region (``region004``) or the ``CASSIS`` cluster
+    #: (``<anchor>:<first>_to_<last>``).
+    source_id: str
+    #: antiSMASH only: ``True`` when antiSMASH kept the prediction as a subregion of its region (it is in
+    #: ``areas[].subregions`` and carries ``subregion_number``), ``False`` when its containment filter dropped it
+    #: (``filter_subregions``: a prediction lying wholly inside a larger one for the same anchor); ``None`` for a
+    #: ``cassis.pl`` prediction, which belongs to no antiSMASH region.
+    in_antismash_region: bool | None = None
+    #: What the tool wrote beyond the fields above, unchanged: antiSMASH's qualifiers (``abundance``, ``motif_score``,
+    #: ``note``, ...) and its serialised ``location``; ``cassis.pl``'s promoter numbers and border motifs.
+    metadata: dict[str, Any] = Field(default_factory=dict)
+
+    @field_validator("method")
+    @classmethod
+    def _cassis_method(cls, value: str) -> str:
+        tool = value.split("@", 1)[0].removeprefix("upstream:")
+        if not value.startswith("upstream:") or tool not in CASSIS_BOUNDARY_TOOLS:
+            raise ValueError(
+                f"a CASSIS boundary's method is upstream:{ANTISMASH_CASSIS_TOOL}@<version> or "
+                f"upstream:{CASSIS_PL_TOOL}@<commit>, not {value!r}"
+            )
+        return value
+
+    @model_validator(mode="after")
+    def _check_span(self) -> CassisBoundaryEvidence:
+        if self.start > self.end:
+            raise ValueError(f"CASSIS boundary of anchor {self.anchor}: start {self.start} > end {self.end}")
+        return self
+
+
 class ConsolidatedBGC(BaseModel):
     """Unified consensus BGC synthesizing predictions from across the tool ensemble."""
 
@@ -958,7 +1475,12 @@ class ConsolidatedBGC(BaseModel):
     max_end: int
     organism: str | None = None
     strain: str | None = None
+    # The span of the first ``cassis.pl`` (``CASSIS``) prediction of the BGC (T33); antiSMASH's own CASSIS
+    # predictions are not copied here: every CASSIS prediction, of either implementation, is in
+    # ``cassis_boundary_evidence`` (T259).
     cassis_boundaries: tuple[int, int] | None = None
+    # Every CASSIS prediction that came with the BGC's tool predictions, sorted by start, end, anchor and method (T259).
+    cassis_boundary_evidence: list[CassisBoundaryEvidence] = Field(default_factory=list)
     genes: list[GeneFeature] = Field(default_factory=list)
     tool_predictions: list[ToolEvidence] = Field(default_factory=list)
     mobilome: MobilomeContext
@@ -974,6 +1496,9 @@ class ConsolidatedBGC(BaseModel):
     structure_prediction: TierAStructurePrediction | None = None
     chemical_classification: ChemicalClassification | None = None
     bioactivity_properties: BioactivityProperties | None = None
+    # BGC Annotate's summary of the BGC (T263, spec §2.2): never written by the consolidation (``null`` in
+    # ``fungi_bgc_consolidated.json``); the server's merge puts it here from ``bgc_annotate/bgc_annotate.json``.
+    annotation: BgcAnnotationSummary | None = None
     method: MethodLabel | None = None
     metadata: dict[str, Any] = Field(default_factory=dict)
 
@@ -1092,7 +1617,164 @@ class ConsolidatedSampleReport(BaseModel):
         return value
 
 
-class Step2StructureReport(BaseModel):
+class AnnotationDatabase(BaseModel):
+    """A database an annotator searched (spec §3.4): its release as installed by ``funsuite setup`` and the sha256
+    that setup pinned. ``version_source`` is ``live`` when the version was read from the database's own release
+    file, ``pinned`` when the database exposes none and the version pinned at setup is recorded."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: str
+    version: str
+    sha256: str | None = None
+    version_source: Literal["live", "pinned"]
+
+    @field_validator("sha256")
+    @classmethod
+    def _check_sha256(cls, value: str | None) -> str | None:
+        if value is not None and not SEQUENCE_KEY_PATTERN.match(value):
+            raise ValueError("sha256 is 64 lower-case hexadecimal digits")
+        return value
+
+
+class AnnotationToolRun(BaseModel):
+    """One annotator's run on a sample (spec §3.4): what ran, on what, with which versions, and how it ended.
+
+    ``status`` is ``done``, ``failed`` (``reason`` says why) or ``not_requested`` (an opt-in tool left off;
+    ``reason`` says so). ``tool_version`` is captured from the running tool (``version_source`` ``live``), or the
+    version pinned at setup when the tool exposes none (``pinned``). ``command`` is the command line (``[]`` for an
+    annotator that runs no tool), ``inputs`` the BGC Mining files an ingest annotator read (relative to the sample's
+    results tree), ``keys_searched`` the distinct sequence keys searched and ``keys_with_rows`` those with at least
+    one row. An annotator that runs several tools records one entry per tool.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    annotator: str
+    tool: str
+    tool_version: str | None = None
+    version_source: Literal["live", "pinned"] | None = None
+    databases: list[AnnotationDatabase] = Field(default_factory=list)
+    command: list[str] = Field(default_factory=list)
+    inputs: list[str] = Field(default_factory=list)
+    keys_searched: int | None = Field(default=None, ge=0)
+    keys_with_rows: int | None = Field(default=None, ge=0)
+    wall_time_s: float | None = Field(default=None, ge=0.0)
+    status: AnnotationToolRunStatus
+    reason: str | None = None
+
+    @model_validator(mode="after")
+    def _check_run(self) -> AnnotationToolRun:
+        if self.annotator not in annotation_vocabulary().annotators:
+            raise ValueError(f"{self.annotator!r} is not an annotator of the vocabulary")
+        if not self.tool:
+            raise ValueError("a tool run names its tool ('funsuite' for a FunSuite rule)")
+        if (self.tool_version is None) != (self.version_source is None):
+            raise ValueError("tool_version and version_source are recorded together")
+        if self.status == "done":
+            if self.tool_version is None:
+                raise ValueError("a run that is done records the tool's version (spec §3.4)")
+            if self.keys_searched is None or self.keys_with_rows is None:
+                raise ValueError("a run that is done records the keys searched and the keys with rows")
+            if self.keys_with_rows > self.keys_searched:
+                raise ValueError("keys_with_rows cannot exceed keys_searched")
+        else:
+            if not self.reason:
+                raise ValueError(f"a {self.status} run says why (reason)")
+            if self.status == "not_requested" and (self.keys_searched or self.keys_with_rows):
+                raise ValueError("a run that was not requested searched nothing")
+        return self
+
+
+class AnnotationWarning(BaseModel):
+    """A problem of a BGC Annotate run, named by the annotator it concerns (``null``: the step itself)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    annotator: str | None = None
+    message: str
+
+
+class BgcAnnotateReport(BaseModel):
+    """The report of BGC Annotate (Step 2), ``bgc_annotate/bgc_annotate.json`` (spec §2.1).
+
+    It carries the per-gene and per-BGC summaries (spec §2.2), the tool runs (§3.4), the vocabulary and
+    reconciliation versions (§6.1) and the step's warnings. The evidence rows are the tables under
+    ``bgc_annotate/evidence/``; a BGC's own BGC-level rows are also in its summary's ``context_rows``. The summaries
+    reach the dataset the web reads (``GeneFeature.annotation``, ``ConsolidatedBGC.annotation``) through the
+    server's merge; the consolidated report on disk is never rewritten by this step.
+
+    ``status`` says whether any annotator that writes evidence ran: ``no_annotator_run`` is a valid report of a run
+    in which none did (every run ``not_requested`` or ``failed``, or none at all); its genes, if reconciliation
+    summarised them, are all ``E5`` / ``unknown`` with ``tools_run`` ``[]``. ``reconciliation_version`` is ``null``
+    when reconciliation did not run, and then there is no summary.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    sample_id: str
+    created_at: str
+    status: BgcAnnotateStatus
+    vocabulary_version: str
+    reconciliation_version: str | None = None
+    tool_runs: list[AnnotationToolRun] = Field(default_factory=list)
+    genes: list[GeneAnnotation] = Field(default_factory=list)
+    bgcs: list[BgcAnnotationSummary] = Field(default_factory=list)
+    bgc_annotate_warnings: list[AnnotationWarning] = Field(default_factory=list)
+    metadata: dict[str, Any] = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def _check_report(self) -> BgcAnnotateReport:
+        if not self.vocabulary_version:
+            raise ValueError("a BGC Annotate report records its vocabulary version")
+        runs = [(run.annotator, run.tool) for run in self.tool_runs]
+        if len(runs) != len(set(runs)):
+            raise ValueError("one tool run per annotator and tool")
+        reconciliation = annotation_vocabulary().reconciliation_annotators
+        searched = {run.annotator for run in self.tool_runs if run.status == "done" and run.annotator not in reconciliation}
+        if (self.status == "annotated") != bool(searched):
+            raise ValueError("status is 'annotated' exactly when an annotator that writes evidence is done")
+        if self.reconciliation_version is not None:
+            if not RECONCILIATION_VERSION_PATTERN.match(self.reconciliation_version):
+                raise ValueError("reconciliation_version is <sha256 of policies>-<sha256 of class map>-<vocabulary version>")
+            if not self.reconciliation_version.endswith(f"-{self.vocabulary_version}"):
+                raise ValueError("reconciliation_version ends with the report's vocabulary_version")
+        elif self.genes or self.bgcs:
+            raise ValueError("summaries are reconciliation's: a report with summaries records its reconciliation_version")
+        genes = {gene.locus_tag: gene for gene in self.genes}
+        if len(genes) != len(self.genes):
+            raise ValueError("one gene summary per locus tag")
+        bgcs = {bgc.bgc_id: bgc for bgc in self.bgcs}
+        if len(bgcs) != len(self.bgcs):
+            raise ValueError("one BGC summary per bgc_id")
+        for summary in (*self.genes, *self.bgcs):
+            ran = set(summary.tools_run) - searched
+            if ran:
+                raise ValueError(f"{sorted(ran)[0]} is in a tools_run but did not run (no tool run 'done')")
+        for gene in self.genes:
+            for bgc_id in gene.bgc_ids:
+                if bgc_id not in bgcs or gene.locus_tag not in bgcs[bgc_id].locus_tags:
+                    raise ValueError(f"gene {gene.locus_tag} names BGC {bgc_id}, whose summary does not list it")
+        for bgc in self.bgcs:
+            members = []
+            for tag in bgc.locus_tags:
+                if tag not in genes or bgc.bgc_id not in genes[tag].bgc_ids:
+                    raise ValueError(f"BGC {bgc.bgc_id} lists gene {tag}, which has no summary naming the BGC")
+                members.append(genes[tag])
+            for name, counts, values in (
+                ("role_counts", bgc.role_counts, [gene.role for gene in members]),
+                ("level_counts", bgc.level_counts, [gene.level for gene in members]),
+            ):
+                if any(counts[key] != values.count(key) for key in counts):
+                    raise ValueError(f"BGC {bgc.bgc_id}: {name} must count its gene summaries")
+            assessed = [gene.integrity for gene in members if gene.integrity in INTEGRITY_ASSESSED]
+            expected = assessed.count("competent") / len(assessed) if assessed else None
+            if bgc.integrity_fraction != expected:
+                raise ValueError(f"BGC {bgc.bgc_id}: integrity_fraction is competent / assessed genes: {expected}")
+        return self
+
+
+class ChemicalStructureReport(BaseModel):
     """Top-level database container for Step 2 Structure Prediction results."""
 
     model_config = ConfigDict(extra="ignore")
@@ -1207,7 +1889,7 @@ class ChemicalClassification(BaseModel):
     metadata: dict[str, Any] = Field(default_factory=dict)
 
 
-class Step3ClassificationReport(BaseModel):
+class ChemicalClassificationReport(BaseModel):
     """Top-level database container for Step 3 Chemical Classification results."""
 
     model_config = ConfigDict(extra="ignore")
@@ -1321,7 +2003,7 @@ class BioactivityProperties(BaseModel):
     metadata: dict[str, Any] = Field(default_factory=dict)
 
 
-class Step4BioactivityReport(BaseModel):
+class BioactivityPropertiesReport(BaseModel):
     """Top-level database container for Step 4 Bioactivity and Properties results."""
 
     model_config = ConfigDict(extra="ignore")

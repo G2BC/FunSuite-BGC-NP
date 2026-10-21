@@ -240,7 +240,7 @@ describe('the distance threshold of a report (T193)', () => {
       assert.strictEqual(captainThresholdBp(metadata), null, JSON.stringify(metadata));
     }
     // the nested record of a web job is not read: the flat key is on every path (T192)
-    assert.strictEqual(captainThresholdBp({ parameters: { step1: { consolidation: { captain_max_distance_bp: 1000 } } } }), null);
+    assert.strictEqual(captainThresholdBp({ parameters: { bgc_mining: { consolidation: { captain_max_distance_bp: 1000 } } } }), null);
   });
 
   it('formats a distance the way the views write it', () => {

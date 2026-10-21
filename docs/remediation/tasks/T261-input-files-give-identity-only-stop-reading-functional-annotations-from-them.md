@@ -1,6 +1,6 @@
 # T261 · Input files give identity only: stop reading functional annotations from them
 
-**Status:** todo
+**Status:** done (t261-input-files-give-identity-only, <this commit>; consolidation A/B on 3 real samples identical but for the removed fields, labels of 105,226 CDS of the 9 genomes identical, base-vs-branch renders at 1280/390/320 px light and dark; not verified: a web job, Tab sweeps, the sample-based dataIngestion tests (no five-step results tree here))
 
 **Feature:** Step 1: one run per tool
 
@@ -54,7 +54,33 @@ Commit: `refactor(consolidation): take only identity and gene models from input 
 
 ## Outcome
 
-(empty until the card is run)
+Done on 2026-10-20 (branch `t261-input-files-give-identity-only`, off `t266-bgc-annotate-the-web-runner-and-stage` 152a1c5).
+
+**What changed.**
+- `consolidation/genome_io.py`: `extract_comprehensive_gene_annotations` is `extract_gene_identity` (locus tag, `gene_name`, `product`, 1-based coordinates, strand). Labels come from `GENE_NAME_QUALIFIERS` (`gene`, `gene_name`, `Name`, `gene_synonym`) and `PRODUCT_QUALIFIERS` (`product`, `description`); INSDC's `/function` is no product fallback any more (no CDS of the 9 genomes carries one). New `IDENTITY_QUALIFIERS` / `GENE_MODEL_FEATURE_TYPES` and `keep_identity_qualifiers`: `export_consolidated_genbank` and `export_cluster_genbanks` cut the input's `gene` / `mRNA` / `CDS` features to identifiers, labels and gene-model / translation qualifiers (plus the `translation unavailable:` note this module writes), so the GenBank exports carry no input `/note`, `/db_xref`, `/EC_number` etc.; `source`, RNAs and gaps are copied as before. The translation is not put on the consolidated gene (it never was; adding it would change Chemical Structure's domain path): it stays on the GenBank, where BGC Annotate reads it.
+- `merger.py`: genes are built from `extract_gene_identity`; `annotations` is no longer a copy of every input qualifier (it holds CoreFinder's `corefinder_role` / `corefinder_function` only).
+- `models.py` → `web/src/types/bgc.ts` → `docs/data_dictionary.md` §3 → `dataIngestion.test.mjs`: the thirteen lists (`ec_numbers`, `busco`, `pfam`, `interpro`, `kegg`, `eggnog`, `cog`, `go_terms`, `secreted`, `membrane`, `protease`, `cazyme`, `db_xrefs`) are gone; `gene_name` / `product` documented as identity labels (decision 38); `annotations` documented (it was undocumented); a new test keeps GeneFeature's fields equal in the three places. §12 documents the GenBank cut, §7.A the end of the Pfam domain path.
+- `etl.py`: the GFF3 CDS lines write no `KEGG`, `EggNog`, `secreted`, `transmembrane`, `ec_number`, `pfam`, `interpro` attribute. The TSV had no gene annotation column and is unchanged.
+- `chemical_structure.py`: the third domain source, a Pfam accession `PF00501` / `PF00698` of the gene (`gene.pfam`, i.e. the input's notes), is gone with the field (`SEQUENCE_NOTE_PFAM_ACCESSION` too); antiSMASH's harvest and the BGC Mining domain entries are unchanged.
+- Web: the gene table has four columns (Locus Tag / Name, Role, Coordinates (Strand), Product), a sentence under its heading (`GENE_IDENTITY_NOTE`: identity as the input file gives it, the role from the BGC Mining tools, no functional annotation read from the input file), an identity-only search; the gene panel keeps its header (locus tag, name, role, product, coordinates) and loses the three annotation cards; the track popover loses its EC / Pfam / CAZyme / Secreted rows; the global search (`BgcDataContext`) no longer matches Pfam / CAZyme, and the explorer placeholder and the Help page say what it searches. No placeholder stands where a column was (BGC Annotate's tab is T281). The gene panel's heading now wraps (`flex-wrap`, `min-w-0`, `[overflow-wrap:anywhere]`) and the count chip stays on one line: the page was 331 px wide at 320 px with a gene selected, on the base too.
+- Tests: `tests/test_consolidation.py` `TestInputFilesGiveIdentityOnly` (9 tests; 8 fail on the base code), the taxonomy tests moved to `TestTaxonomicMetadata`; `tests/test_chemical_structure.py` reworked for the gone Pfam path (+1 test that an input Pfam accession isolates no domain); `frontendGuidelines.test.mjs` T261 block (no read of the thirteen fields anywhere in `web/src`, the table / panel / popover / searches / wording, 17 mutants), the four removed chip entries of T161 dropped, the T207 heading regex updated; `dataIngestion.test.mjs` GeneFeature parity test replaces the old list-shape tests.
+- Docs: `docs/bgc_mining.md` §3.2 (was "Comprehensive Gene Annotations (14 Categories)") and the dashboard items, `docs/chemical_structure.md`, `docs/data_dictionary.md`, `README.md` (outputs), `CLAUDE.md` (data contract).
+
+**Base against branch (measured).** `funsuite consolidate --skip-bigscape --skip-mibig-blast --skip-corefinder` on scratch clones of the Step 1 outputs, base (`git archive 152a1c5`) and branch code (module path asserted), then `export_cluster_genbanks` on each report:
+
+| Sample | BGCs / genes | Genes with a removed list on base (per field) | JSON, TSV, GFF3 beyond the removed fields | GenBank qualifiers cut (whole assembly; `clusters/`) |
+|---|---|---|---|---|
+| Rickiella_edulis (funannotate) | 39 / 488, same | 393 (eggnog 352, db_xrefs 341, interpro 330, cog 302, pfam 297, go_terms 277, membrane 118, ec 67, secreted 60, busco 37, cazyme 18, protease 6) | identical; TSV byte-identical; GFF3 lost EggNog 352, interpro 330, pfam 297, transmembrane 118, ec_number 67, secreted 60 | note 9,306, db_xref 8,033, EC_number 1,708 of 40,157 features; 39 files: note 459, db_xref 321, EC 63; nothing else differs |
+| GCF_000219625.1 (a few) | 66 / 769, same | 769 (db_xrefs 769, interpro 418, ec 10, pfam 2, secreted 2) | identical; TSV byte-identical; GFF3 lost interpro 418, ec_number 10, pfam 2, secreted 2 | db_xref 32,824, note 1,289, EC_number 97 of 33,093; 66 files: db_xref 2,174, note 154, EC 10 |
+| NC_007199.1 (RefSeq, no funannotate notes) | 9 / 165, same | 165 (db_xrefs 165, ec 45) | identical; TSV byte-identical; GFF3 lost ec_number 45 | db_xref 3,773, EC_number 248, note 126 of 3,851; 9 files: db_xref 476, EC 44, note 33 |
+
+BGC ids, spans, classes, tiers and every gene's locus tag, name, product, coordinates, strand, role and `is_core` are identical on all three. A first branch run cut 2 `/artificial_location` qualifiers of NC_007199.1 (a gene-model qualifier): it was added to `IDENTITY_QUALIFIERS` and the rerun cut none. Palbidus_MPD161 has no Step 1 results on this host, so its consolidation was not run; instead the labels the consolidation reads were compared over every CDS of all 9 genomes and of the 2 FASTA+GFF3 syntheses (Palbidus and Af293 GFF3): 105,226 CDS, 0 `gene_name` / `product` differences (on the base 94,403 of them carried a removed list: every RefSeq CDS through `db_xref` GeneID, 11,044 of 13,836 Palbidus CDS, 9,472 of 13,078 Rickiella CDS).
+
+**Renders (headless Chrome 155, port 8261, base build and report against branch build and report, Rickiella_edulis BGC_020, gene BUB1 selected and hovered; 1280, 390 and 320 px, light and dark, 390/320 also with `mobile: false`; 10 states each).** Base: 10 columns, 79 links in the table body, 94 in the gene panel (403 px high at 1280), popover with EC Number and Pfam rows, page 331 px wide at 320 px. Branch: 4 columns, 0 links in table and panel (88 px high at 1280), the identity sentence, popover Product + Coordinates only, page 320 / 390 / 1280 px wide at every state; 0 console errors on either.
+
+**Not verified.** No web job was run; no Tab / Shift+Tab sweep (the rows are unchanged, the links are gone); the 18 sample-based `dataIngestion` tests skip in the worktree (no five-step `results/` tree); CoreFinder did not run live (its `annotations` labels are covered by the existing unit test).
+
+**Follow-up cards.** T309 (todo): the RiPP hunter's machinery scan reads the input's `/note` / `/db_xref` (and `/product`) through antiSMASH's region files, which copy them (58 input notes in one Rickiella region file, one `PFAM:PF04055`); icsBGC's flanking-gene flag reads input Pfam tokens; the BiG-SCAPE staging keeps an input `/gene_kind`; the FASTA+GFF3 synthesis still copies every GFF3 attribute onto the records other tools read. T310 (todo): a gene with no product is shown as "Uncharacterized protein" and a rebuilt cluster CDS gets `/product="hypothetical protein"`.
 
 ## Reporting
 

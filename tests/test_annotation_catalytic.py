@@ -1,0 +1,724 @@
+"""BGC Annotate: catalytic-site and integrity checks on HMM alignments (T277; ``docs/bgc_annotate.md`` §4.4, §5, §7, §8,
+§9 and §16).
+
+The annotator ``catalytic_integrity`` aligns the Pfam domains of the InterProScan run of the BGC proteins (made earlier in
+the same BGC Annotate run by ``interproscan_ingest``, decision 41) to the pinned Pfam models of its rules with HMMER's
+``hmmalign`` (pyhmmer) and reads the residues its cited rules make essential. These tests check:
+
+* the rules (``resources/catalytic_rules.yaml``): every residue cited and pinned, every site's match state the one the
+  cited reference's residue lands on, **every active rule passing on each of its references and failing on a copy with any
+  essential residue mutated** (the card's "Done when"), the allowed alternatives, truncations and deletions, and no rule
+  on an NRPS or PKS domain (antiSMASH ``--asf`` checks those, §7);
+* the asset: ``funsuite setup --tools catalytic_integrity`` copies the pinned models from an InterProScan install and
+  refuses any other, and the pre-flight names the setup command;
+* the annotator on a trimmed real InterProScan 6.0.3.0 run of fourteen BGC proteins of Af293 chromosome 6
+  (``tests/fixtures/annotation/catalytic_integrity/``, README there), with ``tests/annotation_interproscan_testkit.py``
+  standing in for InterProScan's and SMIPS's processes only: its rows, its labels, its summary, the cache and the
+  failures; and the wiring.
+
+The models are the rules' 22 Pfam 38.2 models (``pfam_rules.hmm.gz``, Pfam is CC0) and the references their pinned
+UniProtKB sequences (``references.faa``); nothing here needs ``funsuite setup`` or the network.
+"""
+
+from __future__ import annotations
+
+import csv
+import gzip
+import io
+import json
+import re
+from pathlib import Path
+from typing import Any
+
+import pytest
+import yaml
+from Bio import SeqIO
+from Bio.Seq import Seq
+from Bio.SeqFeature import FeatureLocation, SeqFeature
+from Bio.SeqRecord import SeqRecord
+from annotation_interproscan_testkit import FakeInterProScan
+from pyhmmer.plan7 import HMMFile
+
+from funsuite_bgc_np import catalytic_rules as cr
+from funsuite_bgc_np import step_reports
+from funsuite_bgc_np.annotation_contract import sequence_key, vocabulary
+from funsuite_bgc_np.bgc_annotate import (
+    ANNOTATORS,
+    annotator_tools,
+    default_annotator_names,
+    load_scope,
+    resolve_annotators,
+    run_bgc_annotate,
+)
+from funsuite_bgc_np.bgc_annotate import catalytic
+from funsuite_bgc_np.bgc_annotate.catalytic import (
+    ANNOTATOR,
+    COMPETENT,
+    DEGRADED,
+    DELETED,
+    INTEGRITY_METHOD,
+    NOT_ASSESSED,
+    NOT_COVERED,
+    PRESENT,
+    SITE_METHOD,
+    SUBSTITUTED,
+    TRUNCATED_MODEL,
+    Alignment,
+    CatalyticIntegrity,
+    Location,
+    align_to_model,
+    assess,
+    domains_of,
+    mutated,
+)
+from funsuite_bgc_np.bgc_annotate.interproscan_ingest import InterProScanIngest
+from funsuite_bgc_np.consolidation.models import BgcAnnotateReport
+from funsuite_bgc_np.defaults import FIXED_SECTIONS, TOOL_DEFAULTS
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+FIXTURE = REPO_ROOT / "tests" / "fixtures" / "annotation" / "catalytic_integrity"
+RULES = REPO_ROOT / "src" / "funsuite_bgc_np" / "resources" / cr.RULES_FILE
+SAMPLE = "NC_007199.1"
+#: The consolidated BGCs of the test tree (the fixture's fourteen proteins; the BGCs of the real tree they come from).
+BGCS: dict[str, list[str]] = {
+    "BGC_001": ["AFUA_6G00290"],
+    "BGC_002": ["AFUA_6G00680"],
+    "BGC_003": ["AFUA_6G03470", "AFUA_6G03490", "AFUA_6G03520"],
+    "BGC_007": ["AFUA_6G09520", "AFUA_6G09610", "AFUA_6G09630", "AFUA_6G09670", "AFUA_6G09730", "AFUA_6G09770"],
+    "BGC_008": ["AFUA_6G12060"],
+    "BGC_009": ["AFUA_6G13790", "AFUA_6G13970"],
+}
+#: The Pfam families of the NRPS and PKS domains antiSMASH's --asf checks (§7): no rule may be written on them.
+NRPS_PKS_DOMAINS = {
+    "PF00501",  # AMP-binding (A domain)
+    "PF13193",  # AMP-binding_C
+    "PF00668",  # Condensation
+    "PF00550",  # PP-binding (T / ACP)
+    "PF00109",  # ketoacyl-synt (KS)
+    "PF02801",  # Ketoacyl-synt_C
+    "PF16197",  # KAsynt_C_assoc
+    "PF00698",  # Acyl_transf_1 (AT)
+    "PF08659",  # KR
+    "PF14765",  # PS-DH
+    "PF21089",  # PKS_DH_N
+    "PF00975",  # Thioesterase
+    "PF08242",  # Methyltransf_12
+}
+
+
+# --------------------------------------------------------------------------------------------------------------------
+# Fixtures
+
+
+def _models() -> dict[str, Any]:
+    with gzip.open(FIXTURE / "pfam_rules.hmm.gz", "rb") as handle:
+        data = handle.read()
+    with HMMFile(io.BytesIO(data)) as hmms:
+        return {str(hmm.accession).split(".")[0]: hmm for hmm in hmms}
+
+
+MODELS = _models()
+
+
+def _model_texts() -> dict[str, bytes]:
+    with gzip.open(FIXTURE / "pfam_rules.hmm.gz", "rb") as handle:
+        return dict(cr.split_models(handle.read().splitlines(keepends=True)))
+
+
+def _references() -> dict[str, str]:
+    return {r.id: str(r.seq) for r in SeqIO.parse(str(FIXTURE / "references.faa"), "fasta")}
+
+
+REFERENCES = _references()
+RULE_SET = cr.load_rules()
+
+
+def _cases() -> list[tuple[str, str]]:
+    return [(rule.id, ref.uniprot) for rule in RULE_SET.active_rules() for ref in rule.references]
+
+
+def _rule(rule_id: str) -> cr.Rule:
+    return next(rule for rule in RULE_SET.rules if rule.id == rule_id)
+
+
+def _model_of(rule: cr.Rule, ref: cr.Reference) -> cr.ModelRule:
+    return next(model for model in rule.models if model.accession == ref.model)
+
+
+def _assess(model: cr.ModelRule, sequence: str) -> catalytic.Assessment:
+    return assess(model, align_to_model(MODELS[model.accession], sequence), 0.70)
+
+
+def _proteins() -> dict[str, str]:
+    return {r.id: str(r.seq) for r in SeqIO.parse(str(FIXTURE / "interproscan" / "proteins.fasta"), "fasta")}
+
+
+def _fake_install(root: Path, release: str = "38.2", texts: dict[str, bytes] | None = None) -> Path:
+    """An InterProScan install holding a Pfam release with the rules' models (the fixture's, or ``texts``)."""
+    install = root / "interproscan-6.0.3.0"
+    (install / "pipeline").mkdir(parents=True)
+    (install / "pipeline" / "main.nf").write_text("// stand-in\n", encoding="utf-8")
+    (install / "funsuite_install.json").write_text(json.dumps({"interproscan": "6.0.3.0", "member_data": {"Pfam": release}}), encoding="utf-8")
+    pfam = install / "data" / "pfam" / release
+    pfam.mkdir(parents=True)
+    texts = texts if texts is not None else _model_texts()
+    (pfam / "pfam_a.hmm").write_bytes(b"".join(texts[accession] for accession in sorted(texts)))
+    return install
+
+
+@pytest.fixture
+def installed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """The rules' models installed by ``funsuite setup --tools catalytic_integrity`` from a stand-in InterProScan
+    install, in a temporary asset root."""
+    install = _fake_install(tmp_path / "ips")
+    root = tmp_path / "catalytic_integrity"
+    monkeypatch.setenv("FUNSUITE_INTERPROSCAN_DIR", str(install))
+    monkeypatch.setenv("FUNSUITE_CATALYTIC_INTEGRITY_DIR", str(root))
+    cr.bootstrap_catalytic_integrity()
+    return root
+
+
+def _tree(root: Path, bgcs: dict[str, list[str]] | None = None) -> Path:
+    """A BGC Mining report and GenBank of ``bgcs`` (:data:`BGCS`) and no InterProScan run: ``interproscan_ingest`` makes
+    it in the same BGC Annotate run. The genes sit at synthetic coordinates (the annotators find a protein by its key)."""
+    sample = root / SAMPLE
+    (sample / "consolidated").mkdir(parents=True, exist_ok=True)
+    bgcs = bgcs or BGCS
+    proteins = _proteins()
+    tags = sorted({tag for members in bgcs.values() for tag in members})
+    where: dict[str, tuple[int, int]] = {}
+    features = []
+    for number, tag in enumerate(tags):
+        start = 100 * number
+        where[tag] = (start + 1, start + 30)
+        features.append(
+            SeqFeature(FeatureLocation(start, start + 30, strand=1), type="CDS", qualifiers={"locus_tag": [tag], "translation": [proteins[tag]]})
+        )
+    record = SeqRecord(Seq("N" * (100 * len(tags) + 50)), id=SAMPLE, name=SAMPLE, description="test", features=features)
+    record.annotations["molecule_type"] = "DNA"
+    SeqIO.write([record], str(sample / step_reports.BGC_MINING_GENBANK), "genbank")
+    report = {
+        "sample_id": SAMPLE,
+        "created_at": "2026-10-20T00:00:00Z",
+        "bgcs": [
+            {
+                "consolidated_id": bgc_id,
+                "scaffold": SAMPLE,
+                "consensus_class": "NRPS",
+                "consensus_tier": "Low",
+                "max_start": min(where[tag][0] for tag in members),
+                "max_end": max(where[tag][1] for tag in members),
+                "genes": [{"locus_tag": tag, "start": where[tag][0], "end": where[tag][1], "strand": 1} for tag in members],
+                "tool_predictions": [{"tool_name": "FunBGCeX", "original_id": "BGC1", "raw_class": "NRPS", "start": 1, "end": 2}],
+                "mobilome": {},
+            }
+            for bgc_id, members in bgcs.items()
+        ],
+        "metadata": {"tool_runs": {}},
+    }
+    (sample / step_reports.BGC_MINING_REPORT).write_text(json.dumps(report), encoding="utf-8")
+    return sample
+
+
+def _fake(data: dict[str, Any] | None = None, **kwargs: Any) -> FakeInterProScan:
+    return FakeInterProScan(FIXTURE / "interproscan", data=data, smips_table=None, **kwargs)
+
+
+def _json() -> dict[str, Any]:
+    return json.loads((FIXTURE / "interproscan" / "interproscan.json").read_text(encoding="utf-8"))
+
+
+def _run(sample: Path, fake: FakeInterProScan | None = None, maker: bool = True, cpus: int = 2) -> BgcAnnotateReport:
+    scope = load_scope(sample / step_reports.BGC_MINING_REPORT)
+    annotators = [*([InterProScanIngest()] if maker else []), CatalyticIntegrity()]
+    with (fake or _fake()).active():
+        return run_bgc_annotate(scope, sample / step_reports.BGC_ANNOTATE_REPORT, annotators, cpus=cpus)
+
+
+def _table(sample: Path) -> list[dict[str, Any]]:
+    with open(sample / step_reports.bgc_annotate_evidence_table(ANNOTATOR), encoding="utf-8", newline="") as handle:
+        return [{**row, "qualifiers": json.loads(row["qualifiers"])} for row in csv.DictReader(handle, delimiter="\t")]
+
+
+def _rows(sample: Path, locus_tag: str, feature_type: str | None = None) -> list[dict[str, Any]]:
+    return [r for r in _table(sample) if r["locus_tag"] == locus_tag and (feature_type is None or r["feature_type"] == feature_type)]
+
+
+def _summary(report: BgcAnnotateReport) -> dict[str, Any]:
+    return report.metadata["annotator_summaries"][ANNOTATOR]
+
+
+@pytest.fixture
+def annotated(tmp_path: Path, installed: Path) -> tuple[Path, BgcAnnotateReport]:
+    sample = _tree(tmp_path)
+    return sample, _run(sample)
+
+
+# --------------------------------------------------------------------------------------------------------------------
+# The rules
+
+
+class TestTheRules:
+    def test_the_rules_are_active_cited_and_pinned(self):
+        assert [rule.id for rule in RULE_SET.active_rules()] == [
+            "p450_heme_thiolate",
+            "alpha_beta_hydrolase_triad",
+            "sdr_tyr_lys",
+            "fad_class_a_monooxygenase",
+            "bvmo_fmo_motif",
+            "class_i_terpene_synthase_metal",
+            "duf3328_hxxhc",
+            "abc_nbd_atpase",
+            "zn2cys6_zinc_cluster",
+            "subtilase_triad",
+            "prolyl_oligopeptidase_triad",
+            "plp_schiff_base_lysine",
+        ]
+        assert RULE_SET.pfam_release == "38.2" and RULE_SET.interproscan == "6.0.3.0"
+        assert len(RULE_SET.by_model) == 22
+        data = yaml.safe_load(RULES.read_text(encoding="utf-8"))
+        resolved = data["pubmed_ids_resolved"]
+        for rule in RULE_SET.rules:
+            assert rule.references and {ref.model for ref in rule.references} == {m.accession for m in rule.models}, rule.id
+            for ref in rule.references:
+                assert re.fullmatch(r"[0-9a-f]{64}", ref.seq_key) and ref.entry_version > 0 and ref.sequence_version > 0
+                assert ref.sources, ref.uniprot
+                for source in ref.sources:
+                    assert source["db"] in {"M-CSA", "UniProtKB", "PubMed", "motif"} and source["read"] == "2026-10-20"
+                    if source["db"] == "M-CSA":
+                        assert re.fullmatch(r"M\d{4}", source["id"]) and source["url"].endswith(f"/entry/{int(source['id'][1:])}/")
+                    if source["db"] == "PubMed":
+                        assert source["id"] in resolved and source["title"] == resolved[source["id"]]["title"]
+            for model in rule.models:
+                assert re.fullmatch(r"PF\d{5}\.\d+", model.version) and model.version.startswith(model.accession)
+                for site in model.sites:
+                    assert site.residues and all(len(r) == 1 for r in site.residues) and site.residues_source, (rule.id, site.id)
+        # every PubMed id an evidence or a source names was resolved (title, journal, year) when the rules were built
+        named = set(re.findall(r"PubMed:(\d+)", RULES.read_text(encoding="utf-8")))
+        named |= {n for group in re.findall(r"PubMed:([\d, ]+)", RULES.read_text(encoding="utf-8")) for n in re.findall(r"\d+", group)}
+        assert named <= set(resolved)
+        assert all(entry["title"] and entry["year"].isdigit() for entry in resolved.values())
+
+    def test_the_rules_left_out_are_listed_with_why(self):
+        left = {entry["what"]: entry["why"] for entry in RULE_SET.left_out}
+        assert any("Walker B aspartate" in what for what in left)
+        assert all(why for why in left.values())
+
+    def test_no_rule_checks_an_nrps_or_pks_domain(self):
+        """antiSMASH --asf checks the NRPS/PKS active sites (harvested by T267, §7): no rule repeats them."""
+        assert not set(RULE_SET.by_model) & NRPS_PKS_DOMAINS
+        for _, model in RULE_SET.by_model.values():
+            assert not re.search(r"AMP-binding|Condensation|PP-binding|ketoacyl|Acyl_transf|PKS|NRPS|^KR$|Thioesterase", model.name), model.name
+
+    def test_every_reference_is_the_pinned_sequence_and_holds_its_cited_residues(self):
+        for rule in RULE_SET.rules:
+            for ref in rule.references:
+                sequence = REFERENCES[ref.uniprot]
+                assert sequence_key(sequence) == ref.seq_key and len(sequence) == ref.length, ref.uniprot
+                for cited in ref.residues.values():
+                    assert sequence[int(cited[1:]) - 1] == cited[0], (ref.uniprot, cited)
+
+    def test_the_models_are_the_pinned_pfam_models(self):
+        texts = _model_texts()
+        for accession, (_, model) in RULE_SET.by_model.items():
+            assert not cr.model_problems(texts[accession], model), accession
+            assert MODELS[accession].M == model.length and MODELS[accession].checksum == model.cksum
+
+    @pytest.mark.parametrize("rule_id, uniprot", _cases())
+    def test_each_site_is_the_match_state_its_cited_residue_aligns_to(self, rule_id, uniprot):
+        """The positions were not typed: aligning the reference to the model puts each cited residue on the site's state."""
+        rule = _rule(rule_id)
+        ref = next(r for r in rule.references if r.uniprot == uniprot)
+        model = _model_of(rule, ref)
+        alignment = align_to_model(MODELS[model.accession], REFERENCES[uniprot])
+        on_state = {value[0]: state for state, value in alignment.states.items() if value}
+        for site_id in ref.residues:
+            assert on_state[ref.position(site_id)] == model.site(site_id).match_state, (rule_id, uniprot, site_id)
+        assert model.extent[0] <= alignment.first and alignment.last <= model.extent[1]
+
+    def test_each_extent_is_the_span_its_references_align_to(self):
+        for rule in RULE_SET.rules:
+            for model in rule.models:
+                spans = [align_to_model(MODELS[model.accession], REFERENCES[r.uniprot]) for r in rule.references if r.model == model.accession]
+                assert model.extent == (min(a.first for a in spans), max(a.last for a in spans)), model.accession
+        # Pfam's FMO-like model has 532 states and every reference aligns to its first ~220 (measured; the yeast FMO too)
+        assert cr.load_rules().by_model["PF00743"][1].extent == (3, 220)
+
+    @pytest.mark.parametrize("rule_id, uniprot", _cases())
+    def test_every_active_rule_passes_on_its_reference_and_fails_on_a_mutated_copy(self, rule_id, uniprot):
+        """The card's "Done when": each reference reads competent, and a copy with any essential residue mutated reads
+        degraded (a supporting residue mutated leaves it competent)."""
+        rule = _rule(rule_id)
+        ref = next(r for r in rule.references if r.uniprot == uniprot)
+        model = _model_of(rule, ref)
+        sequence = REFERENCES[uniprot]
+        result = _assess(model, sequence)
+        assert result.status == COMPETENT, result.reason
+        assert all(call.state == PRESENT for call in result.calls if call.site.id in ref.residues)
+        essential = [site for site in model.sites if site.essential]
+        assert essential
+        for site in model.sites:
+            if site.id not in ref.residues:
+                continue
+            replacement = "G" if ref.residue(site.id) == "A" else "A"
+            broken = _assess(model, mutated(sequence, ref.position(site.id), replacement))
+            if site.essential:
+                assert broken.status == DEGRADED, (site.id, broken.reason)
+                assert broken.lost == [site.id]
+                call = next(c for c in broken.calls if c.site.id == site.id)
+                assert call.state in (SUBSTITUTED, DELETED)
+            else:
+                assert broken.status == COMPETENT, (site.id, broken.reason)
+
+    def test_the_cited_alternatives_keep_a_domain_competent(self):
+        # the plant-like DTE form of the NSE/DTE motif (PubMed 17996718) in A. terreus aristolochene synthase
+        terpene = _rule("class_i_terpene_synthase_metal")
+        model = terpene.models[0]
+        sequence = mutated(mutated(REFERENCES["Q9UR08"], 219, "D"), 223, "T")
+        assert _assess(model, sequence).status == COMPETENT
+        assert _assess(model, mutated(REFERENCES["Q9UR08"], 223, "A")).status == DEGRADED
+        # an aspartate nucleophile in PF00561 (haloalkane dehalogenase and epoxide hydrolase references, M-CSA)
+        hydrolase = _rule("alpha_beta_hydrolase_triad")
+        abh1 = next(m for m in hydrolase.models if m.accession == "PF00561")
+        assert abh1.site("nucleophile").residues == ("D", "S")
+        assert _assess(abh1, mutated(REFERENCES["P52279"], 110, "D")).status == COMPETENT
+        assert _assess(abh1, mutated(REFERENCES["P52279"], 110, "C")).status == DEGRADED  # no reference has a Cys
+        # the acid is recorded, never decisive (Ollis et al. 1992; LinB's acid sits elsewhere, M-CSA M0467)
+        assert not abh1.site("acid").essential
+
+    def test_a_truncation_reads_truncated_model_and_a_deletion_degraded(self):
+        p450 = _rule("p450_heme_thiolate").models[0]
+        bm3 = REFERENCES["P14779"]  # heme Cys401 on match state 411
+        # the C-terminal part of the domain gone: under 70 % of the model's extent
+        short = _assess(p450, bm3[:250])
+        assert short.status == TRUNCATED_MODEL and "under 70%" in short.reason
+        # enough of the model, but the protein ends before the heme cysteine
+        ends = _assess(p450, bm3[:395])
+        assert ends.status == TRUNCATED_MODEL and ends.not_covered == ["heme_cys"] and "does not reach" in ends.reason
+        assert next(c for c in ends.calls if c.site.id == "heme_cys").state == NOT_COVERED
+        # the cysteine deleted in a whole protein: lost, not truncated
+        deleted = _assess(p450, bm3[:400] + bm3[401:])
+        assert deleted.status == DEGRADED and deleted.lost == ["heme_cys"]
+
+    def test_a_site_past_the_aligned_span_is_deleted_when_the_protein_could_hold_it(self):
+        model = _rule("abc_nbd_atpase").models[0]
+        states = {s: (100 + s, "X", "*") for s in range(1, 121)}  # states 1-120 hold residues 101-220
+        alignment = Alignment(model="PF00005", length=137, states=states, first=1, last=120, region=(1, 400))
+        calls = {c.site.id: c.state for c in catalytic.call_sites(model, alignment)}
+        assert calls["catalytic_glu"] == DELETED  # state 134: the protein has 180 residues left to hold it
+        ending = Alignment(model="PF00005", length=137, states=states, first=1, last=120, region=(1, 225))
+        assert {c.site.id: c.state for c in catalytic.call_sites(model, ending)}["catalytic_glu"] == NOT_COVERED
+
+    def test_nothing_aligned_is_not_assessed(self):
+        model = _rule("abc_nbd_atpase").models[0]
+        empty = Alignment(model="PF00005", length=137, states={s: None for s in range(1, 138)}, first=None, last=None)
+        assert assess(model, empty, 0.7).status == NOT_ASSESSED
+
+    def test_split_locations_are_one_domain_and_a_restart_is_another_copy(self):
+        split = domains_of(
+            "PF01494",
+            [Location(265, 307, 284, 327, 259, 326, 26.6, None), Location(69, 174, 100, 213, 26, 211, 29.2, None)],
+            405,
+        )
+        assert len(split) == 1 and split[0].region == (1, 405) and [loc.start for loc in split[0].locations] == [69, 265]
+        copies = domains_of(
+            "PF00005", [Location(1061, 1212, 1, 137, 1061, 1212, 115.8, None), Location(396, 553, 1, 137, 396, 553, 113.4, None)], 1285
+        )
+        assert [d.region for d in copies] == [(1, 807), (808, 1285)]
+
+    def test_malformed_rules_are_refused(self):
+        data = yaml.safe_load(RULES.read_text(encoding="utf-8"))
+        assert cr.parse_rules(data).rules
+        bad = json.loads(json.dumps(data))
+        bad["rules"][0]["status"] = "maybe"
+        with pytest.raises(cr.CatalyticRulesError, match="status"):
+            cr.parse_rules(bad)
+        bad = json.loads(json.dumps(data))
+        bad["rules"][1]["models"].append(bad["rules"][0]["models"][0])
+        with pytest.raises(cr.CatalyticRulesError, match="belongs to two rules|has a model without a cited reference"):
+            cr.parse_rules(bad)
+        bad = json.loads(json.dumps(data))
+        bad["rules"][0]["models"][0]["sites"][0]["match_state"] = 1
+        with pytest.raises(cr.CatalyticRulesError, match="outside the model's extent"):
+            cr.parse_rules(bad)
+        bad = json.loads(json.dumps(data))
+        bad["rules"][0]["references"][0]["residues"] = {}
+        with pytest.raises(cr.CatalyticRulesError, match="gives no residue"):
+            cr.parse_rules(bad)
+        bad = json.loads(json.dumps(data))
+        for site in bad["rules"][0]["models"][0]["sites"]:
+            site["essential"] = False
+        with pytest.raises(cr.CatalyticRulesError, match="no essential site"):
+            cr.parse_rules(bad)
+
+    def test_the_threshold_is_a_fixed_default(self):
+        assert TOOL_DEFAULTS["bgc_annotate"]["integrity_min_model_coverage"] == 0.70
+        assert "bgc_annotate" in FIXED_SECTIONS
+        assert catalytic.min_model_coverage() == 0.70
+
+
+# --------------------------------------------------------------------------------------------------------------------
+# The asset
+
+
+class TestTheModels:
+    def test_setup_copies_the_pinned_models_from_the_interproscan_install(self, installed):
+        health = cr.check_catalytic_integrity_health()
+        assert health["ready"] and health["rules"] == {"active": 12, "draft": 0} and health["pfam_release"] == "38.2"
+        manifest = json.loads((installed / cr.MANIFEST_FILE).read_text(encoding="utf-8"))
+        assert manifest["pfam_release"] == "38.2" and len(manifest["models"]) == 22 and manifest["licence"] == "CC0 1.0"
+        assert sorted(cr.load_models(installed)) == sorted(RULE_SET.by_model)
+        before = (installed / cr.MODELS_FILE).stat().st_mtime_ns
+        cr.bootstrap_catalytic_integrity()  # complete: kept
+        assert (installed / cr.MODELS_FILE).stat().st_mtime_ns == before
+
+    def test_setup_refuses_a_model_that_is_not_the_pinned_one(self, tmp_path, monkeypatch):
+        texts = _model_texts()
+        texts["PF00067"] = texts["PF00067"].replace(b"NAME  p450", b"NAME  p451")
+        install = _fake_install(tmp_path / "ips", texts=texts)
+        root = tmp_path / "assets"
+        monkeypatch.setenv("FUNSUITE_INTERPROSCAN_DIR", str(install))
+        monkeypatch.setenv("FUNSUITE_CATALYTIC_INTEGRITY_DIR", str(root))
+        with pytest.raises(RuntimeError, match="PF00067: the model's sha256 is not the pinned one"):
+            cr.bootstrap_catalytic_integrity()
+        assert not (root / cr.MODELS_FILE).exists()
+
+    def test_setup_refuses_another_pfam_release(self, tmp_path, monkeypatch):
+        install = _fake_install(tmp_path / "ips", release="39.0")
+        monkeypatch.setenv("FUNSUITE_INTERPROSCAN_DIR", str(install))
+        monkeypatch.setenv("FUNSUITE_CATALYTIC_INTEGRITY_DIR", str(tmp_path / "assets"))
+        with pytest.raises(RuntimeError, match="holds Pfam 39.0; the catalytic rules were written on Pfam 38.2"):
+            cr.bootstrap_catalytic_integrity()
+
+    def test_setup_needs_interproscan(self, tmp_path, monkeypatch):
+        monkeypatch.setenv("FUNSUITE_INTERPROSCAN_DIR", str(tmp_path / "nowhere"))
+        monkeypatch.setenv("FUNSUITE_CATALYTIC_INTEGRITY_DIR", str(tmp_path / "assets"))
+        with pytest.raises(RuntimeError, match="copies its Pfam models from the installed InterProScan"):
+            cr.bootstrap_catalytic_integrity()
+
+    def test_the_preflight_names_the_setup_command(self, tmp_path, monkeypatch):
+        monkeypatch.setenv("FUNSUITE_CATALYTIC_INTEGRITY_DIR", str(tmp_path / "assets"))
+        health = cr.check_catalytic_integrity_health()
+        assert not health["ready"] and "funsuite setup --tools catalytic_integrity" in health["errors"][0]
+        assert "FUNSUITE_CATALYTIC_INTEGRITY_DIR names this directory" in health["errors"][0]
+
+    def test_a_changed_installed_model_is_refused(self, installed):
+        path = installed / cr.MODELS_FILE
+        path.write_bytes(path.read_bytes().replace(b"NAME  Zn_clus", b"NAME  Zn_club"))
+        health = cr.check_catalytic_integrity_health()
+        assert not health["ready"] and "is not the file its manifest records" in health["errors"][0]
+
+    def test_the_setup_step_and_the_preflight_are_wired(self):
+        from funsuite_bgc_np.setup_tools import KNOWN_TOOLS, SETUP_STEP_BY_TOOL, check_tool_health
+
+        assert "catalytic_integrity" in KNOWN_TOOLS
+        assert SETUP_STEP_BY_TOOL["catalytic_integrity"].requires == ("interproscan",)
+        assert check_tool_health("catalytic_integrity")["name"] == "catalytic_integrity"
+
+
+# --------------------------------------------------------------------------------------------------------------------
+# The annotator on a real run
+
+
+class TestTheRows:
+    def test_the_labels_of_the_real_domains(self, annotated):
+        sample, report = annotated
+        labels = sorted((r["locus_tag"], r["feature_id"]) for r in _table(sample) if r["feature_type"] == "integrity_status")
+        assert labels == [
+            ("AFUA_6G00290", "PF00155:competent"),
+            ("AFUA_6G00680", "PF11807:competent"),
+            ("AFUA_6G03470", "PF00005:competent"),
+            ("AFUA_6G03470", "PF00005:competent"),
+            ("AFUA_6G03490", "PF01494:competent"),
+            ("AFUA_6G03520", "PF13561:competent"),
+            ("AFUA_6G09520", "PF07859:truncated_model"),
+            ("AFUA_6G09630", "PF00172:competent"),
+            ("AFUA_6G09670", "PF00067:competent"),
+            ("AFUA_6G09730", "PF00067:truncated_model"),
+            ("AFUA_6G09770", "PF19086:truncated_model"),
+            ("AFUA_6G12060", "PF01494:truncated_model"),
+            ("AFUA_6G13790", "PF00743:competent"),
+            ("AFUA_6G13970", "PF01494:degraded"),
+        ]
+        assert not _rows(sample, "AFUA_6G09610")  # the NRPS: no rule domain (its sites are antiSMASH --asf's)
+
+    def test_a_degraded_fad_monooxygenase(self, annotated):
+        sample, _ = annotated
+        (status,) = _rows(sample, "AFUA_6G13970", "integrity_status")
+        q = status["qualifiers"]
+        assert q["status"] == DEGRADED and q["lost_essential_sites"] == ["gxgxxg_gly2"]
+        assert q["reason"] == "essential residue(s) lost: gxgxxg_gly2 (G expected, S at 9)"
+        assert "not a call that the protein is nonfunctional" in q["degraded_means"]
+        assert _proteins()["AFUA_6G13970"][6:12] == "GGSIAG"  # its motif reads GxSxxG
+        site = next(r for r in _rows(sample, "AFUA_6G13970", "catalytic_site") if r["feature_id"] == "fad_class_a_monooxygenase:gxgxxg_gly2")
+        assert (site["q_start"], site["q_end"]) == ("9", "9")
+        assert site["qualifiers"]["state"] == SUBSTITUTED and site["qualifiers"]["observed"] == "S" and site["qualifiers"]["expected"] == ["G"]
+        assert site["qualifiers"]["essential"] is True and site["qualifiers"]["posterior_probability"]
+
+    def test_the_rows_carry_their_provenance(self, annotated):
+        sample, _ = annotated
+        rows = _table(sample)
+        for row in rows:
+            assert row["tool"] == "funsuite" and row["annotator"] == ANNOTATOR
+            assert row["evidence_class"] == "rule_based_inference" and row["level_hint"] == "E3"
+            assert row["db_name"] == cr.DATABASE_NAME and row["db_version"] == cr.rules_sha256()[:16]
+            assert row["method"] == (SITE_METHOD if row["feature_type"] == "catalytic_site" else INTEGRITY_METHOD)
+            assert row["qualifiers"]["pfam_release"] == "38.2" and row["qualifiers"]["aligner"].startswith("hmmalign (pyhmmer ")
+        for row in rows:
+            if row["feature_type"] == "catalytic_site":
+                assert row["q_start"] == row["q_end"] and re.fullmatch(r"[a-z0-9_]+:[a-z0-9_]+", row["feature_id"])
+                position = int(row["q_start"])
+                assert _proteins()[row["locus_tag"]][position - 1] == row["qualifiers"]["observed"]
+        # the vocabulary gives both feature types to this annotator
+        for feature_type in ("catalytic_site", "integrity_status"):
+            assert [e.annotator for e in vocabulary().feature_types[feature_type].emitters] == [ANNOTATOR]
+
+    def test_a_supporting_site_is_a_row_that_decides_nothing(self, annotated):
+        sample, _ = annotated
+        sites = {r["feature_id"]: r for r in _rows(sample, "AFUA_6G03520", "catalytic_site")}
+        assert set(sites) == {"sdr_tyr_lys:serine", "sdr_tyr_lys:tyrosine", "sdr_tyr_lys:lysine"}
+        serine = sites["sdr_tyr_lys:serine"]["qualifiers"]
+        assert serine["essential"] is False and serine["state"] == PRESENT
+        (status,) = _rows(sample, "AFUA_6G03520", "integrity_status")
+        assert [s["site"] for s in status["qualifiers"]["sites"] if not s["essential"]] == ["serine"]
+
+    def test_two_copies_of_a_domain_are_two_labels(self, annotated):
+        sample, _ = annotated
+        statuses = _rows(sample, "AFUA_6G03470", "integrity_status")
+        assert [(int(r["q_start"]), int(r["q_end"])) for r in statuses] == [(396, 553), (1061, 1212)]
+        lysines = [int(r["q_start"]) for r in _rows(sample, "AFUA_6G03470", "catalytic_site") if r["feature_id"].endswith(":walker_a_lys")]
+        assert len(lysines) == 2 and all(_proteins()["AFUA_6G03470"][p - 1] == "K" for p in lysines)
+
+    def test_a_split_domain_is_one_label_and_a_short_one_is_truncated(self, annotated):
+        sample, _ = annotated
+        (split,) = _rows(sample, "AFUA_6G12060", "integrity_status")
+        q = split["qualifiers"]
+        assert len(q["interproscan_locations"]) == 2 and q["status"] == TRUNCATED_MODEL and q["coverage"] < 0.70
+        assert set(q["uncovered_essential_sites"]) == {"gxgxxg_gly1", "gxgxxg_gly2", "gxgxxg_gly3"}
+        (p450,) = _rows(sample, "AFUA_6G09730", "integrity_status")
+        assert p450["qualifiers"]["status"] == TRUNCATED_MODEL and "under 70%" in p450["qualifiers"]["reason"]
+        # its heme cysteine is there all the same, as a site row
+        (cys,) = _rows(sample, "AFUA_6G09730", "catalytic_site")
+        assert cys["qualifiers"]["state"] == PRESENT and cys["qualifiers"]["observed"] == "C"
+
+    def test_the_fmo_like_extent(self, annotated):
+        sample, _ = annotated
+        (fmo,) = _rows(sample, "AFUA_6G13790", "integrity_status")
+        q = fmo["qualifiers"]
+        assert q["status"] == COMPETENT and q["model_extent"] == [3, 220] and q["model_coverage"] < 0.5 <= q["coverage"]
+
+    def test_upstream_sites_at_the_same_residue_are_cross_referenced(self, annotated):
+        sample, report = annotated
+        (lys,) = _rows(sample, "AFUA_6G00290", "catalytic_site")
+        members = {(s["member"], s["description"]) for s in lys["qualifiers"]["upstream_sites"]}
+        assert ("PIRSR", "MOD_RES: N6-(pyridoxal phosphate)lysine") in members
+        assert all(s["start"] <= int(lys["q_start"]) <= s["end"] for s in lys["qualifiers"]["upstream_sites"])
+        assert _summary(report)["catalytic_sites"]["with_an_upstream_site"] > 0
+
+    def test_the_summary(self, annotated):
+        _, report = annotated
+        summary = _summary(report)
+        assert summary["domains"]["by_status"] == {DEGRADED: 1, TRUNCATED_MODEL: 4, NOT_ASSESSED: 0, COMPETENT: 9}
+        assert summary["genes"]["by_most_severe_label"] == {DEGRADED: 1, TRUNCATED_MODEL: 4, NOT_ASSESSED: 0, COMPETENT: 8}
+        assert summary["genes"]["in_scope"] == 14 and summary["genes"]["without_a_rule_domain"] == 1
+        assert summary["flagged"][DEGRADED] == [
+            {
+                "locus_tag": "AFUA_6G13970",
+                "rule": "fad_class_a_monooxygenase",
+                "model": "PF01494",
+                "span": ["2", "342"] if isinstance(summary["flagged"][DEGRADED][0]["span"][0], str) else [2, 342],
+                "reason": "essential residue(s) lost: gxgxxg_gly2 (G expected, S at 9)",
+            }
+        ]
+        assert summary["rules"]["sha256"] == cr.rules_sha256() and len(summary["rules"]["active"]) == 12
+        assert summary["min_model_coverage"] == 0.70 and summary["interproscan"]["pfam_releases"] == ["38.2"]
+        (run,) = [r for r in report.tool_runs if r.annotator == ANNOTATOR]
+        assert run.status == "done" and run.tool == "funsuite"
+        assert {db.name for db in run.databases} == {cr.DATABASE_NAME, "Pfam"}
+
+    def test_the_alignments_are_kept(self, annotated):
+        sample, _ = annotated
+        (chunk,) = [p for p in (sample / step_reports.BGC_ANNOTATE_RAW_DIR / ANNOTATOR).iterdir() if p.is_dir()]
+        text = (chunk / "alignments.sto").read_text(encoding="utf-8")
+        assert text.count("# STOCKHOLM 1.0") == 14 and "#=GF ID PF01494.26" in text and "#=GF DE fad_class_a_monooxygenase" in text
+
+
+class TestTheRun:
+    def test_a_rerun_reads_the_cache_and_writes_the_same_bytes(self, tmp_path, installed):
+        sample = _tree(tmp_path)
+        first = _run(sample)
+        table = (sample / step_reports.bgc_annotate_evidence_table(ANNOTATOR)).read_bytes()
+        fake = _fake()
+        second = _run(sample, fake=fake)
+        assert fake.chunks == []  # no InterProScan task the second time
+        assert second.metadata["cache"][ANNOTATOR]["proteins_from_cache"] == 14
+        assert _summary(second)["domains"]["aligned_now"] == 0 and _summary(first)["domains"]["aligned_now"] == 14
+        assert (sample / step_reports.bgc_annotate_evidence_table(ANNOTATOR)).read_bytes() == table
+
+    def test_it_reads_the_run_interproscan_ingest_makes(self, tmp_path, installed):
+        with pytest.raises(ValueError, match="reads the interproscan run that interproscan_ingest makes"):
+            resolve_annotators(["catalytic_integrity"])
+        sample = _tree(tmp_path)
+        report = _run(sample, maker=False)
+        (run,) = [r for r in report.tool_runs if r.annotator == ANNOTATOR]
+        assert run.status == "failed" and "interproscan_ingest makes earlier in the same BGC Annotate run" in run.reason
+
+    def test_another_pfam_release_in_the_run_stops_it(self, tmp_path, installed):
+        data = _json()
+        for result in data["results"]:
+            for match in result["matches"]:
+                release = match["signature"]["signatureLibraryRelease"]
+                if release["library"] == "Pfam":
+                    release["version"] = "39.0"
+        sample = _tree(tmp_path)
+        report = _run(sample, fake=_fake(data=data))
+        (run,) = [r for r in report.tool_runs if r.annotator == ANNOTATOR]
+        assert run.status == "failed" and "matched Pfam 39.0" in run.reason
+        assert not (sample / step_reports.bgc_annotate_evidence_table(ANNOTATOR)).exists()
+
+    def test_without_the_models_it_fails_naming_setup(self, tmp_path, monkeypatch):
+        monkeypatch.setenv("FUNSUITE_CATALYTIC_INTEGRITY_DIR", str(tmp_path / "assets"))
+        sample = _tree(tmp_path)
+        report = _run(sample)
+        (run,) = [r for r in report.tool_runs if r.annotator == ANNOTATOR]
+        assert run.status == "failed" and "funsuite setup --tools catalytic_integrity" in run.reason
+
+    def test_a_rules_change_is_a_new_cache_key(self, tmp_path, installed, monkeypatch):
+        sample = _tree(tmp_path)
+        _run(sample)
+        monkeypatch.setattr(catalytic, "CATALYTIC_VERSION", "test")
+        again = _run(sample)
+        assert _summary(again)["domains"]["aligned_now"] == 14
+
+
+# --------------------------------------------------------------------------------------------------------------------
+# Wiring
+
+
+def test_the_annotator_is_built_default_and_reads_interproscan_ingests_run():
+    assert ANNOTATORS[ANNOTATOR] is CatalyticIntegrity
+    assert ANNOTATOR in default_annotator_names()
+    assert CatalyticIntegrity.reads_bgc_mining_tools == () and CatalyticIntegrity.reads_runs == ("interproscan",)
+    assert "catalytic_integrity" in annotator_tools(None)
+
+
+def test_the_workflow_lists_the_annotator():
+    common = (REPO_ROOT / "workflow" / "rules" / "common.smk").read_text(encoding="utf-8")
+    assert '"catalytic_integrity": ("interproscan",),' in common
+    for config in ("config/config.yaml", ".tests/integration/config/config.yaml"):
+        assert '- "catalytic_integrity"' in (REPO_ROOT / config).read_text(encoding="utf-8"), config
+
+
+@pytest.mark.integration
+def test_the_installed_interproscan_holds_the_pinned_models(tmp_path, monkeypatch):
+    """With InterProScan 6.0.3.0 installed (``funsuite setup --tools interproscan``), its Pfam release holds every model
+    of the rules exactly as pinned, and setup installs them."""
+    from funsuite_bgc_np.interproscan import find_interproscan, interproscan_dir
+
+    if find_interproscan() is None or not cr.pfam_source_file(interproscan_dir(), "38.2").is_file():
+        pytest.skip("InterProScan 6.0.3.0 with Pfam 38.2 is not installed (funsuite setup --tools interproscan)")
+    monkeypatch.setenv("FUNSUITE_CATALYTIC_INTEGRITY_DIR", str(tmp_path / "assets"))
+    cr.bootstrap_catalytic_integrity()
+    assert cr.check_catalytic_integrity_health()["ready"]
+    installed = dict(cr.split_models((tmp_path / "assets" / cr.MODELS_FILE).read_bytes().splitlines(keepends=True)))
+    assert installed == _model_texts()  # the fixture is the release's own text

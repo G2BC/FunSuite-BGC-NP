@@ -1,6 +1,6 @@
 # Root FunSuite environment and the only root-level spec (T05). It serves development,
 # the CLI, the web server and the Snakemake rule `bgc_consolidation`, which references it by
-# name (`conda: "funsuite-bgc-np"`). Step 4 runs in workflow/envs/admet_ai.yaml since T40.
+# name (`conda: "funsuite-bgc-np"`). Bioactivity & Properties runs in workflow/envs/admet_ai.yaml since T40.
 # Create it once with `mamba env create -f environment.yml`; the pip section installs the
 # package in editable mode with the `structure` and `dev` extras (pyproject.toml).
 #
@@ -11,12 +11,12 @@
 # FUNSUITE_MIBIG_BLAST_ENV, FUNSUITE_BIGSCAPE_ENV and FUNSUITE_FBGM_ENV variables that setup
 # stores here. raichu 1.0.2 (biopython==1.76) -> raichu.yaml, funbgcex 1.0.1 (biopython>=1.85,
 # tensorflow) -> funbgcex.yaml, CoreFinder (transformers) -> corefinder.yaml, ADMET-AI 2.0.1
-# (torch>=2.8, chemprop, lightning, PyPI rdkit) -> admet_ai.yaml (T40; Step 4 runs there), and
+# (torch>=2.8, chemprop, lightning, PyPI rdkit) -> admet_ai.yaml (T40; Bioactivity & Properties runs there), and
 # the cassis.pl / smips.pl perl stacks -> cassis.yaml, icsbgc.yaml, smips.yaml, BGC-MAC /
 # BGC-MAP (torch, fair-esm and the `ml` / `bgcmac` extras) -> bgc_mac_map.yaml, reached through
-# FUNSUITE_BGC_MAC_MAP_ENV (T85): Steps 2 and 3 run its batch driver with that environment's
+# FUNSUITE_BGC_MAC_MAP_ENV (T85): Chemical Structure and Chemical Classification run its batch driver with that environment's
 # interpreter, and CHAMOIS 0.2.2 (anndata, pyhmmer, gb-io) -> chamois.yaml, reached through
-# FUNSUITE_CHAMOIS_ENV (T51): Step 3 runs its `chamois` command from there.
+# FUNSUITE_CHAMOIS_ENV (T51): Chemical Classification runs its `chamois` command from there.
 # The antiSMASH databases live outside every environment (third_party/antismash/databases, or
 # FUNSUITE_ANTISMASH_DIR).
 #
@@ -25,7 +25,7 @@
 # the solver picks 3.12); pyhmmer >=0.12 (HMMER 3.4), because `funsuite setup` presses the
 # Pfam-A.hmm that BiG-SCAPE 2.0.3 (pyhmmer >=0.12) reads. matplotlib-base: PIKAChU requires it
 # and the RAIChU/PIKAChU drawings use it (headless Agg backend). rdkit (conda-forge) is a library
-# FunSuite's own code calls, not a wrapped tool: ClassyFire, which Step 3 runs in-process here,
+# FunSuite's own code calls, not a wrapped tool: ClassyFire, which Chemical Classification runs in-process here,
 # keys every SMILES by its RDKit InChIKey (decision 11 of docs/remediation/README.md, T85).
 # Nothing is pip-installed at run time: `funsuite setup` only downloads assets.
 name: funsuite-bgc-np

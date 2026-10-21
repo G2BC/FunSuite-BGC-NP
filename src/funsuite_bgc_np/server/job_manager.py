@@ -8,100 +8,146 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 
+from ..pipeline_steps import (
+    BGC_ANNOTATE,
+    BGC_MINING,
+    BIOACTIVITY_PROPERTIES,
+    CHEMICAL_CLASSIFICATION,
+    CHEMICAL_STRUCTURE,
+    STEPS,
+    pipeline_step,
+    step_badge,
+)
+
+#: The layout of the job record (T253, decision 39): ``5`` since the five-step renumbering, sent with every job and with
+#: the catalogue. The web reads a job without it as one written before the renumbering (a server that predates it) and
+#: says so with one message instead of drawing stages it would misname (``web/src/utils/steps.ts``).
+PIPELINE_LAYOUT = 5
+
+
+def stage_of(step_id: str) -> str:
+    """The id of a pipeline step's stage in the job record and the web: the step's kebab-case id
+    (``"chemical-structure"``, ``docs/pipeline_five_steps.md`` §3.7). Its badge and title are the catalogue's."""
+    return pipeline_step(step_id).kebab
+
+
+_MINING = stage_of(BGC_MINING)
+_ANNOTATE = stage_of(BGC_ANNOTATE)
+_STRUCTURE = stage_of(CHEMICAL_STRUCTURE)
+_CLASSIFICATION = stage_of(CHEMICAL_CLASSIFICATION)
+_BIOACTIVITY = stage_of(BIOACTIVITY_PROPERTIES)
+
 
 ALL_PIPELINE_TOOLS = [
-    # Step 1
-    {"id": "antismash", "name": "antiSMASH 8.0", "step": 1, "stageName": "Step 1: BGC Mining"},
-    {"id": "fbgm", "name": "f-BGM (Deep Learning)", "step": 1, "stageName": "Step 1: BGC Mining"},
-    {"id": "funbgcex", "name": "funbgcex (Domain-Less)", "step": 1, "stageName": "Step 1: BGC Mining"},
-    # smips (upstream smips.pl on InterProScan 6 output, T35/T80) and cassis (upstream cassis.pl
-    # once per anchor gene, T32/T33) run only with their inputs (T70): InterProScan installed on
-    # the server or an uploaded TSV; anchor gene IDs or the anchors SMIPS lists in the same run.
-    {"id": "smips", "name": "SMIPS (anchor genes from InterProScan domains)", "step": 1, "stageName": "Step 1: BGC Mining"},
-    {"id": "cassis", "name": "CASSIS (cluster borders around anchor genes)", "step": 1, "stageName": "Step 1: BGC Mining"},
+    # BGC Mining. InterProScan and SMIPS are no BGC Mining tools since decision 41 (T316): BGC Annotate runs them on the
+    # proteins of the consolidated BGCs, and its "Annotation runner" card says what its report records.
+    {"id": "antismash", "name": "antiSMASH 8.0", "stage": _MINING},
+    {"id": "fbgm", "name": "f-BGM (Deep Learning)", "stage": _MINING},
+    {"id": "funbgcex", "name": "funbgcex (Domain-Less)", "stage": _MINING},
+    # cassis (upstream cassis.pl once per anchor gene, T32/T33) runs only with its anchor gene IDs (T70).
+    {"id": "cassis", "name": "CASSIS (cluster borders around anchor genes)", "stage": _MINING},
     # starfish (T30, single-genome scope): the upstream Gene Finder chain finds and classifies
     # candidate captains; element boundaries need other genomes and are never computed. Optional
     # in the launcher (T78); the pre-flight fails without its toolkit env (FUNSUITE_STARFISH_ENV).
-    {"id": "starfish", "name": "starfish (candidate captains, one genome)", "step": 1, "stageName": "Step 1: BGC Mining"},
+    {"id": "starfish", "name": "starfish (candidate captains, one genome)", "stage": _MINING},
     # icsbgc (T36): every PF05141 anchor delimited by cassis.pl, or the anchor scan alone when the
     # launcher's toggle asks for it (T71); its card counts the loci per boundary_method.
-    {"id": "icsbgc", "name": "icsBGC (PF05141 anchors; cassis.pl borders or anchor scan only)", "step": 1, "stageName": "Step 1: BGC Mining"},
-    {"id": "consensus", "name": "FunSuite Consensus Merger (FunSuite heuristic)", "step": 1, "stageName": "Step 1: BGC Mining"},
+    {"id": "icsbgc", "name": "icsBGC (PF05141 anchors; cassis.pl borders or anchor scan only)", "stage": _MINING},
+    {"id": "consensus", "name": "FunSuite Consensus Merger (FunSuite heuristic)", "stage": _MINING},
     # The MIBiG DIAMOND search of `consolidate_sample` (T168; its name is `consolidation.etl.STAGE_MIBIG`,
     # so the job log and the card say the same) runs before BiG-SCAPE: each consolidation card is
-    # `running` only while its own stage runs (T153), so a Step 1 card reads `running` as long as the
+    # `running` only while its own stage runs (T153), so a BGC Mining card reads `running` as long as the
     # job is busy. CoreFinder stays right after BiG-SCAPE (a test pins it).
-    {"id": "mibig_blast", "name": "MIBiG DIAMOND search (KnownClusterBlast scoring)", "step": 1, "stageName": "Step 1: BGC Mining"},
-    {"id": "bigscape", "name": "BiG-SCAPE 2.0 (GCF Networks)", "step": 1, "stageName": "Step 1: BGC Mining"},
-    {"id": "corefinder", "name": "CoreFinder (ESM-2/RoBERTa)", "step": 1, "stageName": "Step 1: BGC Mining"},
-    # Step 2. The matcher's card carries its tool id `stachelhaus_nn` (T68); `maspr` names only the
+    {"id": "mibig_blast", "name": "MIBiG DIAMOND search (KnownClusterBlast scoring)", "stage": _MINING},
+    {"id": "bigscape", "name": "BiG-SCAPE 2.0 (GCF Networks)", "stage": _MINING},
+    {"id": "corefinder", "name": "CoreFinder (ESM-2/RoBERTa)", "stage": _MINING},
+    # BGC Annotate (T266): `funsuite bgc-annotate`, run beside Chemical Structure. One card for the runner (the scope, one run
+    # of each annotator per distinct protein, the cache and the evidence tables), filled from its report; no annotator is
+    # built yet (cards T267-T279), so the card says that no annotator ran.
+    {"id": "bgc_annotate", "name": "Annotation runner (FunSuite: scope, per-protein cache, evidence tables)", "stage": _ANNOTATE},
+    # Chemical Structure. The matcher's card carries its tool id `stachelhaus_nn` (T68); `maspr` names only the
     # upstream MASPR wrapper, which has no card: web jobs run the ensemble engine without it.
     # The card of the structure routing (T228, T233, T235). Its id stays `tractability`, the key the runner and its tests use;
     # the retired Tractability Gate gave it that name, and the card says the routes in plain words (decision D3).
-    {"id": "tractability", "name": "Structure routing (FunSuite rule)", "step": 2, "stageName": "Step 2: Structure Prediction"},
-    {"id": "stachelhaus_nn", "name": "Stachelhaus-NN (A-domain code matcher, FunSuite heuristic)", "step": 2, "stageName": "Step 2: Structure Prediction"},
-    {"id": "ripp", "name": "Fungal RiPP Hunter (FunSuite heuristic)", "step": 2, "stageName": "Step 2: Structure Prediction"},
-    {"id": "raichu", "name": "RAIChU Enzymatic Synthesis", "step": 2, "stageName": "Step 2: Structure Prediction"},
-    {"id": "bgcmap", "name": "BGC-MAP Cross-Modal Match", "step": 2, "stageName": "Step 2: Structure Prediction"},
+    {"id": "tractability", "name": "Structure routing (FunSuite rule)", "stage": _STRUCTURE},
+    {"id": "stachelhaus_nn", "name": "Stachelhaus-NN (A-domain code matcher, FunSuite heuristic)", "stage": _STRUCTURE},
+    {"id": "ripp", "name": "Fungal RiPP Hunter (FunSuite heuristic)", "stage": _STRUCTURE},
+    {"id": "raichu", "name": "RAIChU Enzymatic Synthesis", "stage": _STRUCTURE},
+    {"id": "bgcmap", "name": "BGC-MAP Cross-Modal Match", "stage": _STRUCTURE},
     # PARAS (T243, opt-in): upstream's standard PARAS model as a fourth A-domain predictor, run locally in funsuite-paras;
     # its card is `bypassed` ("not requested") unless the launcher's box was ticked (no card may claim it ran, T11).
-    {"id": "paras", "name": "PARAS (A-domain substrates, local; optional)", "step": 2, "stageName": "Step 2: Structure Prediction", "optIn": True},
-    # Step 3
-    {"id": "bgcmac", "name": "BGC-MAC (Biosynthetic Ensemble)", "step": 3, "stageName": "Step 3: Chemical Classification"},
+    {"id": "paras", "name": "PARAS (A-domain substrates, local; optional)", "stage": _STRUCTURE, "optIn": True},
+    # Chemical Classification
+    {"id": "bgcmac", "name": "BGC-MAC (Biosynthetic Ensemble)", "stage": _CLASSIFICATION},
     # NPClassifier (T38, T191): upstream NP-Classifier run locally in funsuite-npclassifier on every
-    # unique Step 2 SMILES (no service, no network); a failed or skipped run leaves the
+    # unique Chemical Structure SMILES (no service, no network); a failed or skipped run leaves the
     # npclassifier_* fields null (see metadata.npclassifier_warnings).
-    {"id": "npclassifier", "name": "NPClassifier (upstream, local)", "step": 3, "stageName": "Step 3: Chemical Classification"},
+    {"id": "npclassifier", "name": "NPClassifier (upstream, local)", "stage": _CLASSIFICATION},
     # ClassyFire (T39): REST entity lookup by RDKit InChIKey (Fiehn HTTPS mirror, then the Wishart
-    # origin, then a query submission) once per unique Step 2 SMILES; a missing or failed answer
+    # origin, then a query submission) once per unique Chemical Structure SMILES; a missing or failed answer
     # leaves the classyfire_* fields null (see metadata.classyfire_warnings).
-    {"id": "classyfire", "name": "ClassyFire (ChemOnt REST service)", "step": 3, "stageName": "Step 3: Chemical Classification"},
+    {"id": "classyfire", "name": "ClassyFire (ChemOnt REST service)", "stage": _CLASSIFICATION},
     # CHAMOIS (T51, opt-in since T101): ChemOnt classes predicted from the genes of each region
     # GenBank by the upstream `chamois predict --cds`, run locally; its card is `bypassed`
     # ("not requested") unless the launcher's box was ticked (no card may claim it ran, T11).
-    {"id": "chamois", "name": "CHAMOIS (ChemOnt classes from the BGC genes, local; optional)", "step": 3, "stageName": "Step 3: Chemical Classification", "optIn": True},
-    # Step 4: PIKAChU (molecular weight from the predicted SMILES) and ADMET-AI (T40: the upstream
+    {"id": "chamois", "name": "CHAMOIS (ChemOnt classes from the BGC genes, local; optional)", "stage": _CLASSIFICATION, "optIn": True},
+    # Bioactivity & Properties: PIKAChU (molecular weight from the predicted SMILES) and ADMET-AI (T40: the upstream
     # admet_predict command, RDKit physicochemical block + TDC ADMET endpoints per unique SMILES).
     # Deep-PK (T91, opt-in since T95) sends the SMILES to an external server, so its card is
     # `bypassed` ("not requested") unless the launcher's box was ticked; no card may claim it ran
     # when it did not (T11).
-    {"id": "pikachu", "name": "PIKAChU (molecular weight from SMILES)", "step": 4, "stageName": "Step 4: Bioactivity & Properties"},
-    {"id": "admet_ai", "name": "ADMET-AI (physicochemical & ADMET endpoints from SMILES)", "step": 4, "stageName": "Step 4: Bioactivity & Properties"},
-    {"id": "deeppk", "name": "Deep-PK (pharmacokinetics & toxicity, external server; optional)", "step": 4, "stageName": "Step 4: Bioactivity & Properties", "optIn": True},
+    {"id": "pikachu", "name": "PIKAChU (molecular weight from SMILES)", "stage": _BIOACTIVITY},
+    {"id": "admet_ai", "name": "ADMET-AI (physicochemical & ADMET endpoints from SMILES)", "stage": _BIOACTIVITY},
+    {"id": "deeppk", "name": "Deep-PK (pharmacokinetics & toxicity, external server; optional)", "stage": _BIOACTIVITY, "optIn": True},
 ]
 
 
-#: The four stages of a web job, as the progress page names them (T122: the page keeps no list of
-#: its own). ``alsoRuns`` names what the stage runs without a card of its own, so the stage's
-#: description is everything the runner runs: the tools of ``ALL_PIPELINE_TOOLS`` plus these.
-PIPELINE_STEPS = [
-    {"step": 1, "title": "BGC Mining & Mobilome", "badge": "Step 1", "alsoRuns": []},
-    {"step": 2, "title": "Chemical Structure Prediction", "badge": "Step 2", "alsoRuns": []},
+#: What a stage runs without a card of its own, so the stage's description is everything the runner runs: the tools of
+#: ``ALL_PIPELINE_TOOLS`` plus these.
+_ALSO_RUNS: dict[str, tuple[str, ...]] = {CHEMICAL_CLASSIFICATION: ("MIBiG-hit class", "FunSuite rule class")}
+
+#: The five stages of a web job, one per pipeline step, in their order (T253, ``docs/pipeline_five_steps.md`` §3.7): the
+#: one catalogue the progress page reads (T122: the page keeps no list of its own). ``id`` is the step's kebab-case id,
+#: ``order`` its number, ``badge`` and ``title`` come from ``pipeline_steps`` (the one place they live), ``after`` names
+#: the stages it waits for (§5: BGC Annotate and Chemical Structure both wait for BGC Mining only, so they run at the same
+#: time), and ``alsoRuns`` what it runs without a card. A stage with no card and nothing in ``alsoRuns`` would be one the
+#: web job does not run, and the page would say so; every stage has a card since BGC Annotate's runner joined the job
+#: (T266).
+PIPELINE_STAGES: list[dict[str, Any]] = [
     {
-        "step": 3,
-        "title": "Chemical Classification",
-        "badge": "Step 3",
-        "alsoRuns": ["MIBiG-hit class", "FunSuite rule class"],
-    },
-    {"step": 4, "title": "Bioactivity & Properties", "badge": "Step 4", "alsoRuns": []},
+        "id": step.kebab,
+        "order": step.number,
+        "badge": step_badge(step.id),
+        "title": step.title,
+        "after": [stage_of(prior) for prior in step.after],
+        "alsoRuns": list(_ALSO_RUNS.get(step.id, ())),
+    }
+    for step in STEPS
 ]
+
+#: The stage ids, in their order.
+STAGE_IDS: tuple[str, ...] = tuple(stage["id"] for stage in PIPELINE_STAGES)
 
 #: What a card says when its job failed while it was running (:meth:`JobManager.fail_job`).
 INTERRUPTED_SNIPPET = "Stopped: the job failed while this tool was running; the reason is in the log below"
 
-#: Stages that run as ONE process or call (Step 2: ``funsuite structure``; Steps 3 and 4: one
-#: ``process_sample`` call each). Their cards start and end together, so a card's own duration
-#: would be the stage's, repeated on every card: they get none, and ``Job.step_durations`` carries
-#: the stage's. Step 1 runs its mining tools one after another and each one is timed.
-STAGE_TIMED_STEPS = frozenset({2, 3, 4})
+#: Stages that run as ONE process or call (Chemical Structure: ``funsuite chemical-structure``; Chemical Classification and
+#: Bioactivity & Properties: one ``process_sample`` call each; BGC Annotate: ``funsuite bgc-annotate``, T266). Their cards start and
+#: end together, so a card's own duration would be the stage's, repeated on every card: they get none, and
+#: ``Job.stage_durations`` carries the stage's. BGC Mining runs its mining tools one after another and each one is timed.
+STAGE_TIMED_STAGES = frozenset(
+    {stage_of(BGC_ANNOTATE), stage_of(CHEMICAL_STRUCTURE), stage_of(CHEMICAL_CLASSIFICATION), stage_of(BIOACTIVITY_PROPERTIES)}
+)
 
 
 def pipeline_catalogue() -> dict[str, Any]:
     """The cards and stages every web job has, for ``GET /api/pipeline/tools``: what the progress
-    page shows before a job exists, from the list the job itself is built from."""
+    page shows before a job exists, from the list the job itself is built from, with the layout of
+    the job record (``pipeline_layout``)."""
     return {
+        "pipeline_layout": PIPELINE_LAYOUT,
         "tools": [dict(tool) for tool in ALL_PIPELINE_TOOLS],
-        "steps": [{**step, "alsoRuns": list(step["alsoRuns"])} for step in PIPELINE_STEPS],
+        "stages": [{**stage, "after": list(stage["after"]), "alsoRuns": list(stage["alsoRuns"])} for stage in PIPELINE_STAGES],
     }
 
 
@@ -116,8 +162,9 @@ def format_elapsed(seconds: float) -> str:
 class ToolState:
     id: str
     name: str
-    step: int
-    stageName: str
+    #: The stage the card belongs to: a stage id of ``PIPELINE_STAGES`` (the step's kebab-case id). Its badge and title
+    #: are the catalogue's, so a card stores neither (§3.7).
+    stage: str
     status: str = "pending"  # "pending" | "running" | "completed" | "bypassed" | "failed"
     duration: str = ""
     output_artifact: str = ""
@@ -133,7 +180,13 @@ class Job:
     input_path: str
     output_dir: str
     status: str = "pending"  # "pending" | "running" | "completed" | "failed" | "cancelled"
-    current_step: int = 1
+    #: The layout of this record (``PIPELINE_LAYOUT``): the web refuses a job without it as one written before the
+    #: five-step renumbering (decision 39).
+    pipeline_layout: int = PIPELINE_LAYOUT
+    #: The stages running now (stage ids, in the order they started): two at once while BGC Annotate and Chemical
+    #: Structure run side by side (§5). A job that failed or was cancelled keeps the stages that were running when it
+    #: stopped, so the page can say where it stopped; a completed job has none.
+    running_stages: list[str] = field(default_factory=list)
     progress_percent: int = 0
     created_at: str = field(default_factory=lambda: datetime.now(UTC).isoformat())
     start_time: float | None = None
@@ -145,20 +198,26 @@ class Job:
     logs: list[str] = field(default_factory=list)
     #: Problems a job survived (T116): it finished, but something its results should hold is
     #: missing or was not saved (a RAIChU diagram that exists and cannot be read, the run logs
-    #: that could not be written to the results directory). A job whose Step 2-4 results did not
+    #: that could not be written to the results directory). A job whose step results did not
     #: reach the dataset is not "completed with warnings": it is ``failed`` with the reason.
     warnings: list[str] = field(default_factory=list)
     cancel_requested: bool = False
-    #: When each stage began (epoch seconds) and how long each finished stage took (T122): the
-    #: stage's own time, for the stages whose cards share one process (``STAGE_TIMED_STEPS``).
-    step_started: dict[int, float] = field(default_factory=dict)
-    step_durations: dict[int, str] = field(default_factory=dict)
+    #: When each stage began (epoch seconds) and how long each stage that ended took (T122), by stage id: the stage's
+    #: own time, for the stages whose cards share one process (``STAGE_TIMED_STAGES``). A stage that finished has a
+    #: time and is not running; a stage the job stopped in has a time and stays in ``running_stages``.
+    stage_started: dict[str, float] = field(default_factory=dict)
+    stage_durations: dict[str, str] = field(default_factory=dict)
 
-    def close_step(self, now: float) -> None:
-        """End the timing of the current stage at ``now`` (once: a stage already closed keeps its time)."""
-        started = self.step_started.get(self.current_step)
-        if started is not None and self.current_step not in self.step_durations:
-            self.step_durations[self.current_step] = format_elapsed(now - started)
+    def close_stage(self, stage: str, now: float) -> None:
+        """End the timing of ``stage`` at ``now`` (once: a stage already closed keeps its time)."""
+        started = self.stage_started.get(stage)
+        if started is not None and stage not in self.stage_durations:
+            self.stage_durations[stage] = format_elapsed(now - started)
+
+    def close_running_stages(self, now: float) -> None:
+        """End the timing of every stage running at ``now`` (the job completed, failed or was cancelled)."""
+        for stage in self.running_stages:
+            self.close_stage(stage, now)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -167,20 +226,20 @@ class Job:
             "input_path": self.input_path,
             "output_dir": self.output_dir,
             "status": self.status,
-            "current_step": self.current_step,
+            "pipeline_layout": self.pipeline_layout,
+            "running_stages": list(self.running_stages),
             "progress_percent": self.progress_percent,
             "created_at": self.created_at,
             "duration": self.duration_str,
             "error_message": self.error_message,
             "results_path": self.results_path,
             "warnings": list(self.warnings),
-            "step_durations": {str(step): text for step, text in sorted(self.step_durations.items())},
+            "stage_durations": {stage: self.stage_durations[stage] for stage in STAGE_IDS if stage in self.stage_durations},
             "tools": [
                 {
                     "id": t.id,
                     "name": t.name,
-                    "step": t.step,
-                    "stageName": t.stageName,
+                    "stage": t.stage,
                     "status": t.status,
                     "duration": t.duration,
                     "outputArtifact": t.output_artifact,
@@ -214,8 +273,7 @@ class JobManager:
                 t["id"]: ToolState(
                     id=t["id"],
                     name=t["name"],
-                    step=t["step"],
-                    stageName=t["stageName"],
+                    stage=t["stage"],
                     status="pending",
                     opt_in=bool(t.get("optIn", False)),
                 )
@@ -251,8 +309,6 @@ class JobManager:
             if job:
                 job.status = "running"
                 job.start_time = time.time()
-                job.current_step = 1
-                job.step_started[1] = job.start_time
                 job.progress_percent = 5
                 self.append_log_unlocked(job, f"Pipeline execution started for sample '{job.sample_name}'.")
 
@@ -261,10 +317,11 @@ class JobManager:
             job = self._jobs.get(job_id)
             if job:
                 job.status = "completed"
-                job.current_step = 4
                 job.progress_percent = 100
                 job.end_time = time.time()
-                job.close_step(job.end_time)
+                # A completed job has no stage running: one the runner did not close ends here.
+                job.close_running_stages(job.end_time)
+                job.running_stages = []
                 if job.start_time:
                     elapsed = int(job.end_time - job.start_time)
                     m, s = divmod(elapsed, 60)
@@ -282,7 +339,8 @@ class JobManager:
                 job.status = "failed"
                 job.error_message = error_message
                 job.end_time = time.time()
-                job.close_step(job.end_time)
+                # The stages that were running keep their place in `running_stages`: the page shows where the job stopped.
+                job.close_running_stages(job.end_time)
                 # A job that failed has no tool still running (T153): the one that was running when
                 # it failed (a BiG-SCAPE run that exited non-zero) is `failed`, never left `running`
                 # beside a failed job; its reason is the job's own error and log.
@@ -311,22 +369,44 @@ class JobManager:
                 job.cancel_requested = True
                 job.status = "cancelled"
                 job.end_time = time.time()
-                job.close_step(job.end_time)
+                job.close_running_stages(job.end_time)
                 self.append_log_unlocked(job, "Pipeline cancellation requested by user.")
                 return True
             return False
 
-    def set_current_step(self, job_id: str, step: int, progress: int) -> None:
+    def set_stage_running(self, job_id: str, stage: str, progress: int | None = None) -> None:
+        """Mark ``stage`` running (from now, the first time) beside any stage already running (§5: BGC Annotate and Chemical
+        Structure run at the same time), and raise the job's progress to ``progress``. A job that is no longer running
+        (completed, failed, cancelled) keeps the stages it ended with: its worker may still be finishing a step."""
+        self._check_stage(stage)
         with self._lock:
             job = self._jobs.get(job_id)
-            if job:
-                if step != job.current_step:
-                    # The stage that was running ends where the next one begins (T122).
-                    now = time.time()
-                    job.close_step(now)
-                    job.step_started[step] = now
-                job.current_step = step
-                job.progress_percent = min(100, max(job.progress_percent, progress))
+            if job and job.status in ("pending", "running"):
+                if stage not in job.running_stages:
+                    job.running_stages.append(stage)
+                job.stage_started.setdefault(stage, time.time())
+                self._raise_progress(job, progress)
+
+    def set_stage_done(self, job_id: str, stage: str, progress: int | None = None) -> None:
+        """Mark ``stage`` finished: it leaves ``running_stages`` with its time (T122), and the job's progress rises to
+        ``progress``. A job that is no longer running keeps the stages it ended with (see :meth:`set_stage_running`)."""
+        self._check_stage(stage)
+        with self._lock:
+            job = self._jobs.get(job_id)
+            if job and job.status in ("pending", "running"):
+                job.close_stage(stage, time.time())
+                job.running_stages = [running for running in job.running_stages if running != stage]
+                self._raise_progress(job, progress)
+
+    @staticmethod
+    def _check_stage(stage: str) -> None:
+        if stage not in STAGE_IDS:
+            raise ValueError(f"unknown pipeline stage {stage!r}; the stages are {', '.join(STAGE_IDS)}")
+
+    @staticmethod
+    def _raise_progress(job: Job, progress: int | None) -> None:
+        if progress is not None:
+            job.progress_percent = min(100, max(job.progress_percent, progress))
 
     def update_tool_status(
         self,
@@ -354,11 +434,11 @@ class JobManager:
             status in ("completed", "bypassed", "failed")
             and tool.start_time
             and not tool.duration
-            and tool.step not in STAGE_TIMED_STEPS
+            and tool.stage not in STAGE_TIMED_STAGES
         ):
             # The first end of a card that was timed on its own (T122): a later update of the
             # same card (its final status, its summary line) never re-times it, and the cards of
-            # a stage that runs as one process (STAGE_TIMED_STEPS) have no time of their own.
+            # a stage that runs as one process (STAGE_TIMED_STAGES) have no time of their own.
             tool.duration = format_elapsed(now - tool.start_time)
 
         tool.status = status

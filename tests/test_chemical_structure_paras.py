@@ -1,0 +1,690 @@
+"""T243: PARAS / PARASECT as a fourth A-domain predictor of Step 2 (``predictor_calls``), opt-in.
+
+What is pinned here (the user's three answers of 2026-10-19, recorded in the card):
+
+* **Opt-in.** Nothing asks PARAS unless the run does (``funsuite chemical-structure --paras``, ``chemical_structure.paras.enabled``, the launcher's
+  box): ``required_tools_for_step("chemical_structure")`` lists it only then, and a predictor without a :class:`ParasRunner` writes the report it
+  wrote before T243 (no ``paras`` key, no new field on any call).
+* **The join.** One driver process per sample, whole proteins, joined to Step 2's A domains by ``(locus_tag, domain_nr)`` with
+  the coordinate check; a protein whose PARAS domains are not exactly Step 2's gets no PARAS call and a ``paras`` warning,
+  never a pairing by order.
+* **The rank.** PARAS's call goes last in ``predictor_calls`` (after antiSMASH, the Stachelhaus-NN match and MASPR), so the
+  first-drawable headline (D19) takes it only where no earlier call can be drawn; it is the headline of a domain nobody else
+  called.
+* **The vocabulary.** ``Pro`` against ``proline`` is no disagreement (one mapping, ``RaichuRunner.map_substrate``, over all 37
+  names of the standard model); a real difference is one for ``assembly_alternatives``, and PARAS's top 5 enter it after the
+  headline tool's, only while the combinations fit the cap (D19).
+* **Gate G5** counts a call PARAS alone made.
+
+The driver is a stand-in (nothing here needs ``funsuite setup``, a network or the ``funsuite-paras`` env); the real driver is
+tested in ``test_paras.py`` and run live in the card's verification. The last section runs the guards against mutated copies
+of the code, so each fails without the rule it guards.
+"""
+
+from __future__ import annotations
+
+import importlib
+import json
+import re
+import sys
+import types
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+import pytest
+from routing_testkit import nrps_line, with_evidence
+
+from funsuite_bgc_np import setup_tools
+from funsuite_bgc_np import structure_routing as routing
+from funsuite_bgc_np.assembly_alternatives import DomainCalls, choose_options
+from funsuite_bgc_np.consolidation.models import (
+    ADomainFeature,
+    ConsolidatedBGC,
+    ConsolidatedSampleReport,
+    GeneFeature,
+    MobilomeContext,
+    PredictorAlternative,
+    PredictorCall,
+    ChemicalStructureReport,
+)
+from funsuite_bgc_np.paras import PARAS_MODEL_KEYS, validate_domain
+from funsuite_bgc_np.chemical_structure import (
+    RAICHU_NRPS_UNKNOWN,
+    SUBSTRATE_SOURCE_DOMAIN_CALL,
+    SUBSTRATE_SOURCE_FIRST_DRAWABLE,
+    ParasRunner,
+    RaichuRunner,
+    ChemicalStructurePredictor,
+)
+
+A_ASSEMBLE, REVIEW = routing.A_ASSEMBLE, routing.REVIEW
+METHOD = "upstream:paras@2.0.2-zenodo-18682178"
+
+#: The 37 substrates of the standard PARAS model (``parasect/data/included_substrates/paras.txt`` of ``paras`` 2.0.2).
+PARAS_STANDARD_SUBSTRATES = (
+    "2,3-diaminopropionic acid", "2,3-dihydroxybenzoic acid", "2,4-diaminobutyric acid", "2-aminoadipic acid",
+    "2-aminoisobutyric acid", "3,5-dihydroxyphenylglycine", "4-hydroxyphenylglycine", "4R-hydroxyproline", "D-alanine",
+    "N5-acetyl-N5-hydroxyornithine", "N5-formyl-N5-hydroxyornithine", "N5-hydroxyornithine", "R-beta-hydroxytyrosine",
+    "alanine", "anthranilic acid", "arginine", "asparagine", "aspartic acid", "beta-alanine", "cysteine", "glutamic acid",
+    "glutamine", "glycine", "histidine", "homoserine", "isoleucine", "leucine", "lysine", "ornithine", "phenylalanine",
+    "pipecolic acid", "proline", "serine", "threonine", "tryptophan", "tyrosine", "valine",
+)  # fmt: skip
+#: antiSMASH's / MASPR's three-letter code of the PARAS names that have one (the spellings Step 2 meets for the same substrate).
+THREE_LETTER = {
+    "alanine": "Ala", "arginine": "Arg", "asparagine": "Asn", "aspartic acid": "Asp", "cysteine": "Cys",
+    "glutamic acid": "Glu", "glutamine": "Gln", "glycine": "Gly", "histidine": "His", "isoleucine": "Ile",
+    "leucine": "Leu", "lysine": "Lys", "ornithine": "Orn", "phenylalanine": "Phe", "pipecolic acid": "Pip",
+    "proline": "Pro", "serine": "Ser", "threonine": "Thr", "tryptophan": "Trp", "tyrosine": "Tyr", "valine": "Val",
+    "D-alanine": "D-Ala",
+}  # fmt: skip
+
+# Two A domains in one protein (their own sequences, as antiSMASH translates an aSDomain) and a second one-domain protein.
+DOM1 = "MKLVDWEQRTSYPAHG" * 20  # 320 residues
+DOM2 = "WQEDRTLKSPHYGMNC" * 20
+DOM3 = "TYHGKLMNPQRSWDEV" * 20
+PROTEIN_A = "M" + "G" * 99 + DOM1 + "S" * 200 + DOM2 + "E" * 80  # DOM1 at 101-420, DOM2 at 621-940
+PROTEIN_B = "M" + "A" * 49 + DOM3 + "K" * 40  # DOM3 at 51-370
+
+
+# ---------------------------------------------------------------------------------------------
+# Stand-ins
+# ---------------------------------------------------------------------------------------------
+
+
+def paras_row(protein: str, nr: int, start0: int, end: int, *calls: tuple[str, float]) -> dict[str, Any]:
+    """One A domain as the PARAS driver answers it (upstream's 0-based slice start)."""
+    return {
+        "protein": protein,
+        "domain_nr": nr,
+        "start": start0,
+        "end": end,
+        "sequence": "X" * (end - start0),
+        "signature": "DVWHVSLIDK",
+        "extended_signature": "S" * 34,
+        "predictions": [{"substrate": s, "probability": p, "smiles": f"SMILES[{s}]"} for s, p in calls],
+        "n_substrates": 37,
+    }
+
+
+TOP5_A1 = (("proline", 0.41), ("leucine", 0.2), ("valine", 0.15), ("serine", 0.09), ("alanine", 0.05), ("tyrosine", 0.04))
+ROWS = {
+    "GA": [paras_row("GA", 1, 90, 430, *TOP5_A1), paras_row("GA", 2, 615, 950, ("tryptophan", 0.88), ("phenylalanine", 0.07))],
+    "GB": [paras_row("GB", 1, 45, 380, ("anthranilic acid", 0.92), ("tryptophan", 0.05))],
+}
+
+
+class FakeParasDriver:
+    """The ``ParasDriver`` interface, answering from ``rows`` (validated as the real launcher validates them)."""
+
+    def __init__(self, rows: dict[str, list[dict[str, Any]]] | None = None) -> None:
+        self.rows = rows if rows is not None else ROWS
+        self.batches: list[list[str]] = []
+        self.runs = 0
+        self.versions = {"paras": "2.0.2", "sklearn": "1.8.0"}
+        self.time_limit = None
+
+    def predict(self, proteins: Any, model: str = "paras", top_n: int | None = 5, profile_alignment: bool = False):
+        self.runs += 1
+        self.batches.append([name for name, _ in proteins.proteins])
+        answer = [json.loads(json.dumps(row)) for name, _ in proteins.proteins for row in self.rows.get(name, [])]
+        for row in answer:
+            row["predictions"] = row["predictions"][:top_n]
+        return [validate_domain(row) for row in answer], None if answer else "no adenylation domains found"
+
+
+def runner(rows: dict[str, list[dict[str, Any]]] | None = None, model: str = "paras") -> tuple[ParasRunner, FakeParasDriver]:
+    driver = FakeParasDriver(rows)
+    return ParasRunner(model=model, driver=driver), driver
+
+
+def a_domain(domain_id: str, locus_tag: str, sequence: str | None, *calls: tuple[str, str], **extra: Any) -> ADomainFeature:
+    """An A domain with ``calls`` ((tool, substrate), in rank order); the first is the headline."""
+    head = calls[0] if calls else None
+    return ADomainFeature(
+        domain_id=domain_id,
+        locus_tag=locus_tag,
+        domain_type="A",
+        sequence=sequence,
+        predicted_substrate=head[1] if head else None,
+        tool=head[0] if head else "Stachelhaus-NN",
+        method=None if head else "not_computed",
+        predictor_calls=[PredictorCall(tool=t, substrate=s, rank=r) for r, (t, s) in enumerate(calls, start=1)],
+        **extra,
+    )
+
+
+AS, NN, MASPR = "antiSMASH_NRPSPredictor", "Stachelhaus-NN", "MASPR"
+PROTEINS = {"GA": PROTEIN_A, "GB": PROTEIN_B}
+
+
+def ga_domains(*calls_per_domain: tuple[tuple[str, str], ...]) -> list[ADomainFeature]:
+    first, second = (calls_per_domain + ((), ()))[:2]
+    return [a_domain("GA_A1", "GA", DOM1, *first), a_domain("GA_A2", "GA", DOM2, *second)]
+
+
+# ---------------------------------------------------------------------------------------------
+# The join
+# ---------------------------------------------------------------------------------------------
+
+
+class TestTheJoin:
+    def test_each_a_domain_gets_the_paras_domain_it_overlaps_with_upstreams_own_numbers(self) -> None:
+        paras, driver = runner()
+        out = paras.annotate("BGC_1", ga_domains(((AS, "Pro"),), ((AS, "Trp"),)), {"GA"}, PROTEINS)
+        first, second = out
+        call = first.predictor_calls[-1]
+        assert (call.tool, call.method, call.substrate, call.confidence, call.rank, call.score_kind) == (
+            "PARAS", METHOD, "proline", 0.41, 2, "vote_fraction"
+        )
+        # the rest of the top 5, as upstream ranked them (the sixth substrate is past --top-n 5)
+        assert [(a.substrate, a.confidence, a.rank) for a in call.alternatives] == [
+            ("leucine", 0.2, 2), ("valine", 0.15, 3), ("serine", 0.09, 4), ("alanine", 0.05, 5)
+        ]
+        assert second.predictor_calls[-1].substrate == "tryptophan"
+        # what upstream said about the domain, and where Step 2's own domain lies in the protein (1-based inclusive)
+        assert first.metadata["paras_domain"] == {
+            "model": "paras", "protein": "GA", "domain_nr": 1, "domain_start": 91, "domain_end": 430,
+            "chemical_structure_start": 101, "chemical_structure_end": 420, "signature": "DVWHVSLIDK", "extended_signature": "S" * 34,
+            "substrate_smiles": "SMILES[proline]",
+        }  # fmt: skip
+        # the headline is untouched: PARAS is one more call, not a new producer of the domain's substrate
+        assert (first.predicted_substrate, first.tool) == ("Pro", AS)
+        assert driver.runs == 1 and paras.called == {"GA_A1", "GA_A2"}
+
+    def test_the_domains_are_numbered_by_where_they_lie_in_the_protein_not_by_list_order(self) -> None:
+        paras, _ = runner()
+        out = paras.annotate("BGC_1", list(reversed(ga_domains(((AS, "Pro"),), ((AS, "Trp"),)))), {"GA"}, PROTEINS)
+        assert [(d.domain_id, d.predictor_calls[-1].substrate) for d in out] == [("GA_A2", "tryptophan"), ("GA_A1", "proline")]
+
+    @pytest.mark.parametrize(
+        ("rows", "why"),
+        [
+            ({"GA": ROWS["GA"][:1]}, "PARAS found 1 A domain(s) in GA, Step 2 isolated 2"),
+            ({"GA": [*ROWS["GA"], paras_row("GA", 3, 960, 990, ("glycine", 0.5))]}, "PARAS found 3 A domain(s) in GA"),
+            ({"GA": []}, "PARAS found 0 A domain(s) in GA"),
+            # the counts agree and the first pair does not overlap: no pairing by order alone
+            ({"GA": [paras_row("GA", 1, 450, 600, ("proline", 0.4)), ROWS["GA"][1]]}, "does not overlap Step 2's A domain 1"),
+        ],
+    )
+    def test_a_protein_whose_paras_domains_are_not_chemical_structures_gets_no_call_and_a_warning(self, rows: dict, why: str) -> None:
+        paras, _ = runner(rows)
+        out = paras.annotate("BGC_1", ga_domains(((AS, "Pro"),), ((AS, "Trp"),)), {"GA"}, PROTEINS)
+        for dom in out:
+            assert [c.tool for c in dom.predictor_calls] == [AS]  # no PARAS call on any domain of the protein
+            assert why in dom.metadata["paras_note"]
+        warnings = paras.take_warnings("BGC_1")
+        assert [w["stage"] for w in warnings] == ["paras"] and why in warnings[0]["message"]
+        assert paras.called == set() and paras.not_called == {"GA_A1", "GA_A2"}
+
+    @pytest.mark.parametrize(
+        ("sequence", "why"),
+        [(None, "has no sequence that lies exactly once"), ("NOTINTHEPROTEIN", "has no sequence that lies exactly once")],
+    )
+    def test_a_domain_that_cannot_be_placed_in_the_protein_blocks_the_protein(self, sequence: str | None, why: str) -> None:
+        paras, _ = runner()
+        domains = [a_domain("GA_A1", "GA", sequence, (AS, "Pro")), a_domain("GA_A2", "GA", DOM2, (AS, "Trp"))]
+        out = paras.annotate("BGC_1", domains, {"GA"}, PROTEINS)
+        assert all(len(d.predictor_calls) == 1 and why in d.metadata["paras_note"] for d in out)
+
+    def test_a_protein_with_no_sequence_is_not_asked(self) -> None:
+        paras, driver = runner()
+        out = paras.annotate("BGC_1", ga_domains(((AS, "Pro"),), ((AS, "Trp"),)), {"GA"}, {})
+        assert driver.runs == 0
+        assert all("no protein sequence for GA" in d.metadata["paras_note"] for d in out)
+
+    def test_only_the_a_domains_of_the_proteins_the_route_allows_are_touched(self) -> None:
+        paras, driver = runner()
+        at = ADomainFeature(domain_id="GA_AT1", locus_tag="GA", domain_type="AT", tool=AS, predicted_substrate="mal")
+        other = a_domain("GB_A1", "GB", DOM3, (AS, "Ala"))
+        out = paras.annotate("BGC_1", [*ga_domains(((AS, "Pro"),), ((AS, "Trp"),)), at, other], {"GA"}, PROTEINS)
+        assert out[2] is at and out[3] is other
+        assert driver.batches == [["GA"]]
+
+    def test_one_driver_process_per_sample_and_none_for_what_is_answered(self) -> None:
+        paras, driver = runner()
+        paras.prepare(PROTEINS)
+        paras.annotate("BGC_1", ga_domains(((AS, "Pro"),), ((AS, "Trp"),)), {"GA"}, PROTEINS)
+        paras.annotate("BGC_2", [a_domain("GB_A1", "GB", DOM3, (AS, "Ala"))], {"GB"}, PROTEINS)
+        paras.prepare(PROTEINS)
+        assert driver.runs == 1 and driver.batches == [["GA", "GB"]]
+
+    def test_joining_twice_adds_the_call_once(self) -> None:
+        paras, _ = runner()
+        once = paras.annotate("BGC_1", ga_domains(((AS, "Pro"),), ((AS, "Trp"),)), {"GA"}, PROTEINS)
+        twice = paras.annotate("BGC_1", once, {"GA"}, PROTEINS)
+        assert [len(d.predictor_calls) for d in twice] == [2, 2]
+
+    def test_a_warning_is_handed_out_once_per_bgc(self) -> None:
+        paras, _ = runner({"GA": []})
+        for _ in range(3):  # the route's gate G5 and the record read the same domains
+            paras.annotate("BGC_1", ga_domains(((AS, "Pro"),), ((AS, "Trp"),)), {"GA"}, PROTEINS)
+        assert len(paras.take_warnings("BGC_1")) == 1 and paras.take_warnings("BGC_1") == []
+
+    def test_parasect_calls_are_labelled_parasect_with_their_own_number(self) -> None:
+        paras, _ = runner(model="parasect")
+        out = paras.annotate("BGC_1", [a_domain("GB_A1", "GB", DOM3, (AS, "Ala"))], {"GB"}, PROTEINS)
+        call = out[0].predictor_calls[-1]
+        assert (call.tool, call.method, call.score_kind) == (
+            "PARASECT", "upstream:parasect@2.0.2-zenodo-18682178", "interaction_probability"
+        )
+
+    def test_the_report_names_what_answered(self) -> None:
+        paras, _ = runner()
+        paras.annotate("BGC_1", ga_domains(((AS, "Pro"),), ((AS, "Trp"),)), {"GA"}, PROTEINS)
+        meta = paras.report_metadata()
+        assert {k: meta[k] for k in ("tool", "model", "method", "model_file", "score_kind", "top_n", "driver_runs")} == {
+            "tool": "PARAS", "model": "paras", "method": METHOD, "model_file": "model.paras.gz",
+            "score_kind": "vote_fraction", "top_n": 5, "driver_runs": 1,
+        }  # fmt: skip
+        assert meta["model_sha256"] == "07afc27ababce8bc37f6621ac59d9f4609f024080b36d81be92d10286fc38198"
+        assert (meta["proteins_asked"], meta["domains_found"], meta["domains_joined"], meta["domains_not_joined"]) == (1, 2, 2, 0)
+        assert "after every call the run already made" in meta["rank_rule"]
+
+    @pytest.mark.parametrize(("model", "top_n"), [("paras-bogus", 5), ("paras", 0)])
+    def test_an_unknown_model_or_no_top_n_is_refused(self, model: str, top_n: int) -> None:
+        with pytest.raises(ValueError):
+            ParasRunner(model=model, top_n=top_n, driver=FakeParasDriver())
+
+
+# ---------------------------------------------------------------------------------------------
+# The rank: after antiSMASH and MASPR, and the first-drawable headline
+# ---------------------------------------------------------------------------------------------
+
+
+class TestTheRank:
+    @pytest.mark.parametrize(
+        "calls",
+        [
+            ((MASPR, "Leu"), (AS, "Pro"), (NN, "Phe")),  # a --maspr-output file first, then antiSMASH and the matcher
+            ((AS, "Pro"), (NN, "Phe")),  # the ensemble
+            ((MASPR, "Leu"),),  # --engine maspr
+            ((AS, "Pro"),),  # --engine antismash
+        ],
+    )
+    def test_paras_is_ranked_after_every_call_the_run_already_made(self, calls: tuple) -> None:
+        paras, _ = runner()
+        dom = paras.annotate("BGC_1", [a_domain("GA_A1", "GA", DOM1, *calls), a_domain("GA_A2", "GA", DOM2)], {"GA"}, PROTEINS)[0]
+        assert [(c.tool, c.rank) for c in dom.predictor_calls] == [
+            *((tool, rank) for rank, (tool, _s) in enumerate(calls, start=1)),
+            ("PARAS", len(calls) + 1),
+        ]
+        assert (dom.predicted_substrate, dom.tool) == (calls[0][1], calls[0][0])  # the headline is the first call's
+
+    def test_a_domain_no_other_predictor_called_takes_paras_as_its_headline(self) -> None:
+        paras, _ = runner()
+        dom = paras.annotate("BGC_1", [a_domain("GB_A1", "GB", DOM3)], {"GB"}, PROTEINS)[0]
+        assert [(c.tool, c.rank) for c in dom.predictor_calls] == [("PARAS", 1)]
+        assert (dom.predicted_substrate, dom.tool, dom.method, dom.confidence) == ("anthranilic acid", "PARAS", METHOD, 0.92)
+        assert dom.alternative_substrates == [{"substrate": "tryptophan", "confidence": 0.05, "rank": 2}]
+
+    def test_the_headline_takes_paras_only_when_no_earlier_call_can_be_drawn(self) -> None:
+        paras, _ = runner({"GB": [paras_row("GB", 1, 45, 380, ("proline", 0.6), ("leucine", 0.2))]})
+
+        def headline(*calls: tuple[str, str]) -> tuple[str, dict[str, Any]]:
+            dom = paras.annotate("B", [a_domain("GB_A1", "GB", DOM3, *calls)], {"GB"}, PROTEINS)[0]
+            return RaichuRunner.resolve_substrate(dom, is_pks=False)
+
+        # antiSMASH's top call is one RAIChU cannot draw and the matcher's is: the matcher's, never PARAS's
+        drawn, provenance = headline((AS, "4clBza"), (NN, "Ala"))
+        assert (drawn, provenance["substrate_tool"], provenance["selection_rank"]) == ("alanine", NN, 2)
+        assert provenance["substrate_source"] == SUBSTRATE_SOURCE_FIRST_DRAWABLE
+        # no earlier call can be drawn: PARAS's (rank 3)
+        drawn, provenance = headline((AS, "4clBza"), (NN, "2clBza"))
+        assert (drawn, provenance["substrate_tool"], provenance["selection_rank"]) == ("proline", "PARAS", 3)
+        # a drawable top call: PARAS changes nothing
+        drawn, provenance = headline((AS, "Leu"), (NN, "Phe"))
+        assert (drawn, provenance["substrate_tool"], provenance["substrate_source"]) == ("leucine", AS, SUBSTRATE_SOURCE_DOMAIN_CALL)
+
+
+# ---------------------------------------------------------------------------------------------
+# Vocabulary and the alternative assemblies (T234, D19)
+# ---------------------------------------------------------------------------------------------
+
+
+def disagreeing(calls: list[PredictorCall], recorded: list[dict[str, Any]] | None = None, cap: int = 8) -> list:
+    return choose_options(
+        [DomainCalls("D1", "G", calls, recorded or [], None)], cap, RaichuRunner.map_substrate, RAICHU_NRPS_UNKNOWN
+    )
+
+
+class TestTheVocabulary:
+    def test_the_standard_model_has_37_substrates_and_22_have_a_raichu_name(self) -> None:
+        assert len(PARAS_STANDARD_SUBSTRATES) == 37 == len(set(PARAS_STANDARD_SUBSTRATES))
+        named = {name for name in PARAS_STANDARD_SUBSTRATES if RaichuRunner.map_substrate(name) is not None}
+        assert named == set(THREE_LETTER) and len(named) == 22
+
+    @pytest.mark.parametrize("name", PARAS_STANDARD_SUBSTRATES)
+    def test_a_paras_word_and_the_three_letter_code_of_the_same_substrate_are_no_disagreement(self, name: str) -> None:
+        code = THREE_LETTER.get(name)
+        if code is None:
+            # no RAIChU name and no three-letter code: told apart by spelling, drawn with the sentinel either way (one option)
+            assert RaichuRunner.map_substrate(name) is None
+            calls = [PredictorCall(tool=AS, substrate="4clBza", rank=1), PredictorCall(tool="PARAS", substrate=name, rank=2)]
+            assert disagreeing(calls) == []
+            return
+        assert RaichuRunner.map_substrate(code) == RaichuRunner.map_substrate(name) is not None
+        calls = [PredictorCall(tool=AS, substrate=code, rank=1), PredictorCall(tool="PARAS", substrate=name, rank=2)]
+        assert disagreeing(calls) == []
+
+    def test_a_real_difference_between_paras_and_masprs_call_is_one_for_the_alternatives(self) -> None:
+        calls = [PredictorCall(tool=MASPR, substrate="Pro", rank=1), PredictorCall(tool="PARAS", substrate="leucine", rank=2)]
+        (domain,) = disagreeing(calls)
+        assert [(o.substrate, o.raichu_substrate, [p.tool for p in o.predictors]) for o in domain.options] == [
+            ("Pro", "proline", [MASPR]), ("leucine", "leucine", ["PARAS"])
+        ]
+
+    def test_paras_top_k_follows_the_headline_tools_and_enters_only_while_it_fits_the_cap(self) -> None:
+        paras_call = PredictorCall(
+            tool="PARAS",
+            substrate="leucine",
+            rank=2,
+            alternatives=[
+                PredictorAlternative(substrate=s, confidence=c, rank=r)
+                for r, (s, c) in enumerate((("valine", 0.2), ("Pro", 0.1), ("serine", 0.05), ("glycine", 0.01)), start=2)
+            ],
+        )
+        calls = [PredictorCall(tool=AS, substrate="Pro", rank=1), paras_call]
+        recorded = [{"substrate": "Tyr", "confidence": 1.0}]  # the headline tool's (antiSMASH's) own top-k comes first
+        (domain,) = disagreeing(calls, recorded, cap=4)
+        # Pro (the headline's, PARAS's "Pro" folded into it), leucine (PARAS's call), then the top-k while it fits 4:
+        # antiSMASH's Tyr first, then PARAS's valine; serine and glycine would exceed the cap
+        assert [o.substrate for o in domain.options] == ["Pro", "leucine", "Tyr", "valine"]
+        assert domain.top_k_skipped == ["serine", "glycine"]
+
+    def test_a_domain_whose_calls_record_no_alternatives_reads_the_headline_tools_top_k_only(self) -> None:
+        calls = [PredictorCall(tool=AS, substrate="Pro", rank=1), PredictorCall(tool=NN, substrate="Leu", rank=2)]
+        recorded = [{"substrate": "Tyr"}, {"substrate": "Phe"}]
+        assert DomainCalls("D1", "G", calls, recorded).top_k() == recorded
+
+
+# ---------------------------------------------------------------------------------------------
+# The record: gate G5, the report, and a run without --paras
+# ---------------------------------------------------------------------------------------------
+
+
+def nrps_bgc(translation: str = PROTEIN_A) -> ConsolidatedBGC:
+    return ConsolidatedBGC(
+        consolidated_id="BGC_001_scaffold_1",
+        scaffold="scaffold_1",
+        consensus_class="NRPS",
+        consensus_tier="High",
+        max_start=1000,
+        max_end=40000,
+        genes=[GeneFeature(locus_tag="GA", start=1000, end=5000, strand=1, is_core=True, annotations={"translation": translation})],
+        mobilome=MobilomeContext(),
+    )
+
+
+@pytest.fixture
+def uncalled_line(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """An NRPS line (gene GA, two A domains) that passes G1 to G4 and G6 and whose A domains no in-process predictor calls."""
+    with_evidence(monkeypatch, nrps_line("GA"))
+    monkeypatch.setattr(ChemicalStructurePredictor, "_specificity_domains", lambda self, *a, **k: ga_domains())
+    drawn: list[str] = []
+
+    def structure(self: Any, bgc: ConsolidatedBGC, domains: Any, **kwargs: Any) -> dict[str, Any]:
+        drawn.extend(str(d.predicted_substrate) for d in domains)
+        return {"smiles": None, "details": {"source_mode": "none"}}
+
+    monkeypatch.setattr(RaichuRunner, "predict_structure", structure)
+    return drawn
+
+
+class TestTheRecord:
+    def test_a_domain_only_paras_calls_passes_gate_g5(self, uncalled_line: list[str]) -> None:
+        without = ChemicalStructurePredictor().predict_bgc(nrps_bgc(), skip_bgc_map=True, defer_bgc_map=True)
+        assert without.structure_route == REVIEW
+        assert routing.A_DOMAIN_UNCALLED in [r.code for r in without.route_reasons]
+
+        paras, _ = runner()
+        predictor = ChemicalStructurePredictor(paras=paras)
+        record = predictor.predict_bgc(nrps_bgc(), skip_bgc_map=True, defer_bgc_map=True)
+        assert record.structure_route == A_ASSEMBLE
+        assert [(d.tool, d.predicted_substrate) for d in record.a_domains] == [("PARAS", "proline"), ("PARAS", "tryptophan")]
+        assert uncalled_line == ["proline", "tryptophan"]  # RAIChU was given PARAS's calls (the first drawable, rank 1)
+        assert record.metadata["tools_executed"][-2:] == ["PARAS", "RAIChU"]
+
+    def test_the_paras_warning_reaches_the_record_and_the_report_once(self, uncalled_line: list[str]) -> None:
+        paras, _ = runner({"GA": ROWS["GA"][:1]})
+        predictor = ChemicalStructurePredictor(paras=paras)
+        record = predictor.predict_bgc(nrps_bgc(), skip_bgc_map=True, defer_bgc_map=True)
+        assert record.structure_route == REVIEW  # nobody called the domains: G5 fails, as without PARAS
+        assert [w["stage"] for w in record.metadata["chemical_structure_warnings"]] == ["paras"]
+        assert [w["stage"] for w in predictor.chemical_structure_warnings] == ["paras"]
+
+    def _sample(self, tmp_path: Path) -> Path:
+        report = ConsolidatedSampleReport(sample_id="S", created_at="2026-10-19T00:00:00Z", bgcs=[nrps_bgc()])
+        path = tmp_path / "consolidated" / "fungi_bgc_consolidated.json"
+        path.parent.mkdir(parents=True)
+        path.write_text(report.model_dump_json(), encoding="utf-8")
+        return path
+
+    def test_process_sample_asks_paras_once_and_records_what_answered(self, tmp_path: Path, uncalled_line: list[str]) -> None:
+        paras, driver = runner()
+        out = tmp_path / "chemical_structure" / "chemical_structure.json"
+        report = ChemicalStructurePredictor(paras=paras).process_sample(self._sample(tmp_path), out, skip_bgc_map=True)
+        assert driver.batches == [["GA"]]
+        assert report.metadata["paras"]["calls_recorded"] == 2 and report.metadata["paras"]["driver_runs"] == 1
+        assert "PARAS (2.0.2)" in report.metadata["tools"]
+        written = json.loads(out.read_text(encoding="utf-8"))
+        assert written["predictions"][0]["a_domains"][0]["predictor_calls"][0]["score_kind"] == "vote_fraction"
+        ChemicalStructureReport.model_validate(written)  # the report loads back
+
+    def test_without_paras_the_report_has_no_trace_of_it(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        with_evidence(monkeypatch, nrps_line("GA"))
+        monkeypatch.setattr(
+            ChemicalStructurePredictor, "_specificity_domains", lambda self, *a, **k: ga_domains(((AS, "Pro"),), ((AS, "Trp"),))
+        )
+        monkeypatch.setattr(RaichuRunner, "predict_structure", lambda self, *a, **k: {"smiles": None, "details": {}})
+        out = tmp_path / "chemical_structure" / "chemical_structure.json"
+        ChemicalStructurePredictor().process_sample(self._sample(tmp_path), out, skip_bgc_map=True)
+        text = out.read_text(encoding="utf-8")
+        assert not re.search(r"\"paras\"|\"paras_|PARAS|score_kind|\"alternatives\"", text)
+
+
+class TestTheContract:
+    def test_a_call_without_the_new_fields_serialises_as_before(self) -> None:
+        call = PredictorCall(tool=AS, substrate="Pro", confidence=1.0, rank=1)
+        assert json.loads(call.model_dump_json()) == {"tool": AS, "method": None, "substrate": "Pro", "confidence": 1.0, "rank": 1}
+        assert set(call.model_dump()) == {"tool", "method", "substrate", "confidence", "rank"}
+
+    def test_an_older_call_loads_and_a_paras_call_round_trips(self) -> None:
+        old = PredictorCall.model_validate({"tool": MASPR, "substrate": "Leu", "confidence": None, "rank": 1})
+        assert (old.score_kind, old.alternatives) == (None, [])
+        new = PredictorCall(
+            tool="PARAS", method=METHOD, substrate="proline", confidence=0.4, rank=2, score_kind="vote_fraction",
+            alternatives=[PredictorAlternative(substrate="leucine", confidence=0.2, rank=2)],
+        )  # fmt: skip
+        assert PredictorCall.model_validate_json(new.model_dump_json()) == new
+
+
+# ---------------------------------------------------------------------------------------------
+# Opt-in: the CLI, the pre-flight and the Snakemake gate
+# ---------------------------------------------------------------------------------------------
+
+
+class TestOptIn:
+    @pytest.mark.parametrize("engine", ["ensemble", "raichu", "maspr", "antismash"])
+    def test_the_chemical_structure_preflight_lists_paras_only_when_asked(self, engine: str) -> None:
+        assert "paras" not in setup_tools.required_tools_for_step("chemical_structure", engine=engine)
+        assert "paras" in setup_tools.required_tools_for_step("chemical_structure", engine=engine, paras=True)
+
+    @pytest.mark.parametrize(
+        ("section", "expected"),
+        [
+            (None, (False, "paras")),
+            ({}, (False, "paras")),
+            ({"enabled": False}, (False, "paras")),
+            ({"enabled": True}, (True, "paras")),
+            ({"enabled": "true", "model": "parasect"}, (True, "parasect")),
+            ({"enabled": "YES "}, (True, "paras")),
+            ({"enabled": 1}, (False, "paras")),
+            ({"enabled": "off", "model": "paras-all-substrates"}, (False, "paras-all-substrates")),
+        ],
+    )
+    def test_the_gate_and_the_strategy_read_the_same_switch(self, section: Any, expected: tuple[bool, str]) -> None:
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "workflow" / "scripts"))
+        from strategies.structure_strategies import PARAS_DEFAULT_MODEL, paras_cli_options
+
+        config = {"chemical_structure": {"paras": section}} if section is not None else {}
+        asked, model = setup_tools.chemical_structure_paras_from_config(config)
+        assert (asked, model) == expected
+        assert paras_cli_options(config.get("chemical_structure")) == (["--paras", "--paras-model", model] if asked else [])
+        from funsuite_bgc_np.paras import PARAS_DEFAULT_MODEL as package_default
+
+        assert PARAS_DEFAULT_MODEL == package_default
+
+    def test_the_workflow_knows_the_packages_models(self) -> None:
+        common = (Path(__file__).resolve().parents[1] / "workflow" / "rules" / "common.smk").read_text(encoding="utf-8")
+        assert f"PARAS_MODEL_KEYS = {tuple(PARAS_MODEL_KEYS)!r}".replace("'", '"') in common
+        snakefile = (Path(__file__).resolve().parents[1] / "workflow" / "Snakefile").read_text(encoding="utf-8")
+        assert "paras=chemical_structure_paras_from_config(config)[0]" in snakefile
+
+    def _sample(self, tmp_path: Path) -> Path:
+        sample = tmp_path / "s" / "consolidated"
+        sample.mkdir(parents=True)
+        (sample / "fungi_bgc_consolidated.json").write_text(
+            ConsolidatedSampleReport(sample_id="s", created_at="2026-10-19T00:00:00Z", bgcs=[]).model_dump_json(),
+            encoding="utf-8",
+        )
+        return tmp_path / "s"
+
+    def _main(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *flags: str) -> tuple[list[str], dict[str, Any]]:
+        from types import SimpleNamespace
+
+        from funsuite_bgc_np.cli import main
+
+        gated: list[str] = []
+        made: dict[str, Any] = {}
+        monkeypatch.setattr("funsuite_bgc_np.cli.ensure_tool_ready", lambda tool, **k: gated.append(tool))
+
+        def predictor(**kwargs: Any) -> Any:
+            made.update(kwargs)
+            return SimpleNamespace(
+                process_sample=lambda **k: SimpleNamespace(
+                    total_bgcs=0, tier_a_eligible_count=0, tier_a_bypassed_count=0, predictions=[], route_counts=None, metadata={}
+                )
+            )
+
+        monkeypatch.setattr("funsuite_bgc_np.cli.ChemicalStructurePredictor", predictor)
+        main(["chemical-structure", str(self._sample(tmp_path)), "--skip-bgc-map", "--log-dir", str(tmp_path / "logs"), *flags])
+        return gated, made
+
+    def test_the_cli_runs_no_paras_unless_asked(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        gated, made = self._main(tmp_path, monkeypatch)
+        assert "paras" not in gated and made["paras"] is None
+
+    @pytest.mark.parametrize(("flags", "model"), [(["--paras"], "paras"), (["--paras", "--paras-model", "parasect"], "parasect")])
+    def test_the_cli_gates_and_passes_paras_when_asked(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, flags: list[str], model: str
+    ) -> None:
+        gated, made = self._main(tmp_path, monkeypatch, *flags)
+        assert "paras" in gated
+        assert isinstance(made["paras"], ParasRunner) and made["paras"].model == model
+
+    def test_a_model_without_paras_is_refused_before_anything_runs(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        with pytest.raises(SystemExit) as stop:
+            self._main(tmp_path, monkeypatch, "--paras-model", "parasect")
+        assert stop.value.code == 2 and "pass --paras as well" in capsys.readouterr().err
+
+    def test_the_preflight_failure_names_the_setup_command(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        """A missing PARAS stops `funsuite chemical-structure --paras` before any work, naming `funsuite setup --tools paras`."""
+        from funsuite_bgc_np.cli import main
+
+        monkeypatch.setenv("FUNSUITE_PARAS_DIR", str(tmp_path / "no-models"))
+        monkeypatch.setenv("FUNSUITE_PARAS_ENV", str(tmp_path / "no-env"))
+        monkeypatch.setattr("funsuite_bgc_np.cli.ChemicalStructurePredictor", lambda **k: pytest.fail("Step 2 must not start"))
+        # the other Step 2 tools pass: only PARAS is checked for real, and it is missing
+        real_gate = setup_tools.ensure_tool_ready
+        monkeypatch.setattr(
+            "funsuite_bgc_np.cli.ensure_tool_ready", lambda tool, **k: real_gate(tool, **k) if tool == "paras" else None
+        )
+        with pytest.raises(RuntimeError, match=r"funsuite setup --tools paras"):
+            main(["chemical-structure", str(self._sample(tmp_path)), "--paras", "--skip-bgc-map", "--log-dir", str(tmp_path / "logs")])
+
+
+# ---------------------------------------------------------------------------------------------
+# Mutants: each guard fails on a copy of the code without the rule it guards
+# ---------------------------------------------------------------------------------------------
+
+
+def load_mutant(module_name: str, mutate: Callable[[str], str]) -> types.ModuleType:
+    """The module's source with ``mutate`` applied, executed as a fresh module of the same package."""
+    original = importlib.import_module(f"funsuite_bgc_np.{module_name}")
+    source = Path(original.__file__).read_text(encoding="utf-8")
+    mutated = mutate(source)
+    assert mutated != source, "the mutation changed nothing"
+    module = types.ModuleType(f"funsuite_bgc_np.{module_name}_t243_mutant")
+    module.__package__ = "funsuite_bgc_np"
+    module.__file__ = original.__file__
+    sys.modules[module.__name__] = module
+    exec(compile(mutated, original.__file__, "exec"), module.__dict__)  # noqa: S102 (our own source, mutated)
+    return module
+
+
+def guard_join(module: types.ModuleType) -> None:
+    """A protein whose PARAS domains are not Step 2's gets no call: another count, or a pair that does not overlap."""
+    for rows in ({"GA": ROWS["GA"][:1] + [paras_row("GA", 2, 10, 40, ("glycine", 0.5))]},
+                 {"GA": [paras_row("GA", 1, 450, 600, ("proline", 0.4)), ROWS["GA"][1]]},
+                 {"GA": [*ROWS["GA"], paras_row("GA", 3, 960, 990, ("glycine", 0.5))]}):  # fmt: skip
+        paras = module.ParasRunner(driver=FakeParasDriver(rows))
+        try:
+            out = paras.annotate("B", ga_domains(((AS, "Pro"),), ((AS, "Trp"),)), {"GA"}, PROTEINS)
+        except ValueError as exc:  # zip(strict=True) of a mutant that pairs by order
+            raise AssertionError(f"the join crashed instead of refusing: {exc}") from exc
+        if any(len(d.predictor_calls) != 1 for d in out):
+            raise AssertionError("a protein whose PARAS domains are not Step 2's got a PARAS call")
+
+
+def guard_rank(module: types.ModuleType) -> None:
+    """PARAS's call goes after every call the run made."""
+    paras = module.ParasRunner(driver=FakeParasDriver())
+    dom = paras.annotate("B", ga_domains(((MASPR, "Leu"), (AS, "Pro"))), {"GA"}, PROTEINS)[0]
+    if [(c.tool, c.rank) for c in dom.predictor_calls] != [(MASPR, 1), (AS, 2), ("PARAS", 3)]:
+        raise AssertionError(f"PARAS is not ranked last: {[(c.tool, c.rank) for c in dom.predictor_calls]}")
+    if dom.predicted_substrate != "Leu":
+        raise AssertionError("PARAS took the headline of a domain another predictor called")
+
+
+def guard_opt_in(module: types.ModuleType) -> None:
+    for engine in ("ensemble", "maspr"):
+        if "paras" in module.required_tools_for_step("chemical_structure", engine=engine):
+            raise AssertionError(f"a run that did not ask for PARAS is gated on it ({engine})")
+        if "paras" not in module.required_tools_for_step("chemical_structure", engine=engine, paras=True):
+            raise AssertionError(f"a run that asked for PARAS is not gated on it ({engine})")
+
+
+def test_the_guards_pass_on_the_real_code() -> None:
+    from funsuite_bgc_np import chemical_structure
+
+    guard_join(chemical_structure)
+    guard_rank(chemical_structure)
+    guard_opt_in(setup_tools)
+
+
+@pytest.mark.parametrize(
+    ("module_name", "guard", "old", "new"),
+    [
+        # the join: no count check (pairs by order), no overlap check, no domain-number check
+        ("chemical_structure", guard_join, "        if len(rows) != len(places):", "        if False:"),
+        ("chemical_structure", guard_join, 'if row["domain_nr"] != number or overlap <= 0:', 'if row["domain_nr"] != number:'),
+        # the rank: PARAS first
+        ("chemical_structure", guard_rank, "rank=max((c.rank for c in dom.predictor_calls), default=0) + 1,", "rank=1,"),
+        ("chemical_structure", guard_rank, '"predictor_calls": [*dom.predictor_calls, call],', '"predictor_calls": [call, *dom.predictor_calls],'),
+        # the headline: PARAS fills it although another predictor called the domain
+        ("chemical_structure", guard_rank, "if not dom.predictor_calls and not _called_substrate(dom.predicted_substrate):", "if True:"),
+        # the opt-in gate: PARAS always verified
+        ("setup_tools", guard_opt_in, 'extra = ["paras"] if paras else []', 'extra = ["paras"]'),
+    ],
+)
+def test_each_guard_fails_on_a_mutant(module_name: str, guard: Callable[[types.ModuleType], None], old: str, new: str) -> None:
+    def mutate(source: str) -> str:
+        assert source.count(old) == 1, f"the mutated text is not in {module_name}: {old}"
+        return source.replace(old, new)
+
+    mutant = load_mutant(module_name, mutate)
+    with pytest.raises(AssertionError):
+        guard(mutant)

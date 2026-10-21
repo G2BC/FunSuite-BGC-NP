@@ -1,7 +1,7 @@
 """Step 2 structure routing: core classes, gates G1 to G6 and the roll-up to the locus (T228).
 
-``docs/step_02_structure_routing.md`` (the approved design, decisions D1 to D18) and
-``docs/step_02_structure_routing_mapping.md`` (the approved label mapping, in code as :mod:`routing_mapping`) say what
+``docs/chemical_structure_routing.md`` (the approved design, decisions D1 to D18) and
+``docs/chemical_structure_routing_mapping.md`` (the approved label mapping, in code as :mod:`routing_mapping`) say what
 this module computes. It turns the per-core evidence of T227 (:class:`~funsuite_bgc_np.consolidation.models.CoreEvidence`)
 into a **route** for every core protein and one for the BGC:
 
@@ -10,7 +10,7 @@ into a **route** for every core protein and one for the BGC:
 
 The functions are **pure**: they read their arguments, open no file, run no tool, reach no network and download
 nothing, and the same inputs give the same :class:`RoutingResult` (the result does not depend on the order of the
-cores). The orchestrator (:mod:`funsuite_bgc_np.step2_structure_predictor`) calls :func:`route_locus` and, since T233,
+cores). The orchestrator (:mod:`funsuite_bgc_np.chemical_structure`) calls :func:`route_locus` and, since T233,
 **the route drives the engines**: :func:`plan_engines` turns a result into what runs (RAIChU only for an ``A_ASSEMBLE``
 locus, the A-domain predictors' calls recorded for an ``A_ASSEMBLE`` locus, for the NRPS-like cores of an ``A_PARTIAL``
 one and (T237) for the NRPS module of a fused PKS-NRPS core of a ``B_HOMOLOGY`` one, the RiPP precursor hunter for an
@@ -1044,7 +1044,7 @@ NO_STRUCTURE_WHY: dict[str, str] = {
     SKIP: "no scaffold-forming core enzyme",
 }
 
-#: The routes table ``structures/structure_routes.tsv`` (one ``locus`` row per BGC and one ``core`` row per core protein), and
+#: The routes table ``chemical_structure/structure_routes.tsv`` (one ``locus`` row per BGC and one ``core`` row per core protein), and
 #: the spelling of "no value" every TSV of the suite shares.
 ROUTES_TSV_NAME = "structure_routes.tsv"
 ROUTES_TSV_COLUMNS = (
@@ -1064,7 +1064,7 @@ NOT_AVAILABLE = "N/A"
 def route_count_words(route_counts: Mapping[str, int] | None, total_bgcs: int, *, zeros: bool = True) -> str:
     """The routes of a Step 2 report in plain words, the six in a fixed order: ``1 Assembled, 20 Partial, 18 Homology analog,
     27 Class only, 10 Needs review, 40 Skipped`` (``zeros=False`` leaves out a route nobody has, for a short line). A BGC no route
-    could be computed for (a ``routing`` warning in ``metadata.step2_warnings``) is in no count and is told apart; a report with no
+    could be computed for (a ``routing`` warning in ``metadata.chemical_structure_warnings``) is in no count and is told apart; a report with no
     ``route_counts`` (written before T228) says so."""
     if route_counts is None:
         return "no route recorded (a report written before the structure routing)"
@@ -1073,7 +1073,7 @@ def route_count_words(route_counts: Mapping[str, int] | None, total_bgcs: int, *
     )
     unrouted = total_bgcs - sum(route_counts.get(route, 0) for route in mapping.ROUTES)
     if unrouted > 0:
-        text += f", {unrouted} with no route (see metadata.step2_warnings)"
+        text += f", {unrouted} with no route (see metadata.chemical_structure_warnings)"
     return text
 
 
@@ -1209,7 +1209,7 @@ def explaining_reasons(route: str, route_reasons: Sequence[RouteReason], cores: 
     First the locus-level reasons (those no core lists: no core enzyme, a component without a core ...), then, core by core,
     the reasons of the cores whose own route is the locus route and that were not excluded from the roll-up. A reason is kept
     only if :func:`explains_route` says so. ``route_reasons`` is the record's own list (locus-level reasons first, then the
-    cores' in order) and ``cores`` are the routed cores: both are stored in ``step2_predictions.json``.
+    cores' in order) and ``cores`` are the routed cores: both are stored in ``chemical_structure.json``.
 
     A ``class_vote_conflict`` explains the route only when a core lists it (T242): that is the gate-6 failure that made an
     assembly line ``REVIEW``. At the locus level, where no core lists it, it is the *flag* Step 2 records beside a route the

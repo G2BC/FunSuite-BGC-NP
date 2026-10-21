@@ -9,6 +9,13 @@ from collections.abc import Callable, Iterable, Mapping
 from pathlib import Path
 from typing import Any
 
+from .pipeline_steps import (
+    BGC_MINING,
+    BIOACTIVITY_PROPERTIES,
+    CHEMICAL_CLASSIFICATION,
+    CHEMICAL_STRUCTURE,
+    pipeline_step,
+)
 from .reporting import PipelineReporter
 
 #: The keywords ``mining.discover_bgcs`` passes to every Step 1 ``Tool.run`` itself (the genome,
@@ -43,7 +50,8 @@ class BaseTool(ABC):
     """Abstract base class for all isolated pipeline tools."""
 
     name: str
-    step: int
+    #: The step id (``pipeline_steps``) the tool belongs to, e.g. ``"bgc_mining"``.
+    step: str
     step_name: str
     description: str
     #: The keyword options ``run`` takes out of the ones ``mining.discover_bgcs`` hands to every
@@ -83,49 +91,49 @@ class BaseTool(ABC):
         return False
 
 
-STEP_NAMES: dict[int, str] = {
-    1: "Step 1 - BGC Mining (Identification and Annotation)",
-    2: "Step 2 - Chemical Structure Prediction",
-    3: "Step 3 - Chemical Classification",
-    4: "Step 4 - Bioactivity and Properties",
-}
-
-STEP_TOOL_ORDER: dict[int, list[str]] = {
-    1: [
+#: The canonical order of each step's registered tools, keyed by the step id (``pipeline_steps``).
+STEP_TOOL_ORDER: dict[str, list[str]] = {
+    # InterProScan and SMIPS left BGC Mining (decision 41, T316): BGC Annotate runs them on the BGC proteins.
+    BGC_MINING: [
         "antismash",
         "fbgm",
         "funbgcex",
-        "smips",
         "cassis",
         "icsbgc",
         "starfish",
         "corefinder",
     ],
-    2: [
+    CHEMICAL_STRUCTURE: [
         "stachelhaus_nn",
         "maspr",
         "paras",
     ],
-    3: [
+    CHEMICAL_CLASSIFICATION: [
         "bgc_mac_map",
         "npclassifier",
         "classyfire",
         "chamois",
     ],
-    4: [
-        "bioactivity",
+    BIOACTIVITY_PROPERTIES: [
+        "bioactivity_properties",
     ],
 }
 
 
 #: Directories of ``results/<sample>/`` that never hold a Step 1 mining tool's predictions
-#: (T108): the results of Steps 2-4, the log directory, the MIBiG search, the BiG-SCAPE and
-#: CoreFinder rule outputs, and what consolidation writes (``consolidated/`` with its own
+#: (T108): the results of the steps after BGC Mining (``step_reports``: ``bgc_annotate/``,
+#: ``chemical_structure/``, ``chemical_classification/``, ``bioactivity_properties/``), the log directory, the MIBiG
+#: search, the BiG-SCAPE and CoreFinder rule outputs, the InterProScan and SMIPS runs of the standalone ``funsuite
+#: interproscan`` / ``funsuite smips`` commands (protein annotations and anchor genes: since decision 41 neither is a
+#: BGC Mining tool, so SMIPS adds no BGC to the consolidation, T316), and what consolidation writes (``consolidated/`` with its own
 #: ``predicted_bgcs/``, ``clusters/``, ``bigscape/`` and ``corefinder/``; ``predicted_bgcs/``
 #: also sat directly under the sample before T105). Matched by lower-cased name. Consolidation
 #: (``extract_predictions``) skips them when it looks for the tools' outputs and the BiG-SCAPE
 #: input scope (``bigscape.select_bigscape_inputs``) skips every file below them, so a sample's
-#: files are read as the same set whether or not it was consolidated before.
+#: files are read as the same set whether or not it was consolidated before. ``structures/``,
+#: ``classification/`` and ``bioactivity/`` are those steps' directories before the five-step renumbering (T252): a tree
+#: re-run in place keeps them on disk, and nothing in them (CHAMOIS's staged ``chamois_input.gbk`` among others) is
+#: ever read as a mining tool's output.
 NON_MINING_RESULT_DIRS: frozenset[str] = frozenset(
     {
         "consolidated",
@@ -133,7 +141,13 @@ NON_MINING_RESULT_DIRS: frozenset[str] = frozenset(
         "bigscape",
         "mibig_blast",
         "corefinder",
+        "interproscan",
+        "smips",
         "logs",
+        "bgc_annotate",
+        "chemical_structure",
+        "chemical_classification",
+        "bioactivity_properties",
         "structures",
         "classification",
         "bioactivity",
@@ -177,11 +191,11 @@ def declared_directories(
 
 
 def _tool_sort_key(tool: BaseTool) -> tuple[int, int, str]:
-    """Sort key prioritizing step, canonical tool sequence, then name."""
+    """Sort key prioritizing step (its place in the order), canonical tool sequence, then name."""
     order_list = STEP_TOOL_ORDER.get(tool.step, [])
     tool_lower = tool.name.lower()
     index = order_list.index(tool_lower) if tool_lower in order_list else 1000
-    return (tool.step, index, tool_lower)
+    return (pipeline_step(tool.step).number, index, tool_lower)
 
 
 GENOME_FILE_EXTENSIONS = {
@@ -216,11 +230,11 @@ def extract_sample_name(input_path: str | Path) -> str:
         Authoritative sample name string.
     """
     inp = Path(input_path).expanduser().resolve()
-    step1_tools = set(STEP_TOOL_ORDER.get(1, []))
+    bgc_mining_tools = set(STEP_TOOL_ORDER.get(BGC_MINING, []))
 
     # Real directory on disk -> always directory, keep full name
     if inp.is_dir():
-        if inp.name.lower() in step1_tools:
+        if inp.name.lower() in bgc_mining_tools:
             return inp.parent.name
         return inp.name
 
@@ -228,7 +242,7 @@ def extract_sample_name(input_path: str | Path) -> str:
     is_file = inp.is_file() or (not inp.exists() and inp.suffix.lower() in GENOME_FILE_EXTENSIONS)
 
     if not is_file:
-        if inp.name.lower() in step1_tools:
+        if inp.name.lower() in bgc_mining_tools:
             return inp.parent.name
         return inp.name
 
@@ -359,8 +373,8 @@ class ToolRegistry:
             )
         return self._tools[key]
 
-    def list_tools(self, step: int | None = None) -> list[BaseTool]:
-        """List registered tools, optionally filtered by pipeline step."""
+    def list_tools(self, step: str | None = None) -> list[BaseTool]:
+        """List registered tools, optionally filtered by pipeline step (a step id)."""
         tools = list(self._tools.values())
         if step is not None:
             tools = [tool for tool in tools if tool.step == step]
@@ -368,7 +382,7 @@ class ToolRegistry:
 
     def resolve_tools_for_step(
         self,
-        step: int,
+        step: str,
         requested: list[str] | str | None = None,
         default: list[str] | None = None,
     ) -> list[BaseTool]:
@@ -393,7 +407,8 @@ class ToolRegistry:
             tool = self.get(name)
             if tool.step != step:
                 raise ValueError(
-                    f"Tool '{tool.name}' belongs to Step {tool.step}, not Step {step}."
+                    f"Tool '{tool.name}' belongs to the {pipeline_step(tool.step).title} step, "
+                    f"not the {pipeline_step(step).title} step."
                 )
             tools.append(tool)
         return sorted(tools, key=_tool_sort_key)

@@ -21,6 +21,7 @@ import {
   CheckCircle,
   X,
   FileArchive,
+  MinusCircle,
 } from 'lucide-react';
 import { useBgcData } from '../context/BgcDataContext';
 import {
@@ -35,11 +36,20 @@ import {
 } from '../services/api';
 import {
   artifactLabel,
+  cardContext as contextOfCards,
   cardDetail,
   cardStatusLabel,
+  followedStage,
   sampleResultsDir,
-  stepSummary,
+  sideBySideNote,
+  stageCards,
+  stageRuns,
+  stageState,
+  stageSummary,
+  STAGE_NOT_RUN,
+  type StageState,
 } from '../utils/progressCards';
+import { BGC_ANNOTATE, PREDATES_FIVE_STEPS, predatesFiveSteps, stageColumns, stepTitle, type StageInfo } from '../utils/steps';
 
 // No list of tools lives in this page (T122). Before a job exists the cards come from the server's
 // own list (`GET /api/pipeline/tools`), the one a job is built from; once a job exists they are the
@@ -51,6 +61,15 @@ const OPTIONAL_TOOL_LABELS: Record<string, string> = {
   paras: 'PARAS A-domain substrate calls',
   chamois: 'CHAMOIS ChemOnt classes from the BGC genes',
   deeppk: 'Deep-PK pharmacokinetic and toxicity endpoints',
+};
+
+// The state of a stage, in words, for a screen reader: the button shows it by its icon (T253).
+const STAGE_STATE_WORDS: Record<StageState, string> = {
+  finished: 'finished',
+  running: 'running',
+  stopped: 'stopped when the job ended',
+  waiting: 'not started',
+  'not-run': 'not run in a web job',
 };
 
 // The problems a finished job survived (T116), one per line: the same text is in the job log.
@@ -77,7 +96,10 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
   const [telemetryChecked, setTelemetryChecked] = useState<boolean>(false);
   const [serverUnreachable, setServerUnreachable] = useState<boolean>(false);
   const [unknownJob, setUnknownJob] = useState<boolean>(false);
-  const [activeStepIndex, setActiveStepIndex] = useState<number>(1);
+  // The server sent a job (or a list of stages) written before the five-step layout (decision 39): none of its stages is drawn.
+  const [predatesLayout, setPredatesLayout] = useState<boolean>(false);
+  // The stage whose cards are shown: the one the job is in, until the reader picks another (T122).
+  const [viewedStage, setViewedStage] = useState<string | null>(null);
   const [progressPercent, setProgressPercent] = useState<number>(() => {
     const saved = sessionStorage.getItem('funsuite_active_job_progress');
     return saved ? Number(saved) : 0;
@@ -107,7 +129,7 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
   navigateRef.current = navigate;
   // The stage of the job the view last followed: the view moves with the job to its next stage and
   // otherwise stays on the stage the reader picked (it used to be reset on every 1.5 s poll).
-  const lastJobStepRef = useRef<number | null>(null);
+  const lastFollowedStageRef = useRef<string | null>(null);
 
   // The server's own list of cards and stages, read once: what the page shows before a job exists
   // and the stage titles and descriptions while one runs.
@@ -119,7 +141,9 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
       })
       .catch((err: unknown) => {
         if (isMounted) {
-          setCatalogueError(err instanceof Error ? err.message : "The server's tool list could not be read.");
+          const message = err instanceof Error ? err.message : "The server's tool list could not be read.";
+          if (message === PREDATES_FIVE_STEPS) setPredatesLayout(true);
+          else setCatalogueError(message);
         }
       });
     return () => {
@@ -138,7 +162,20 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
         setTelemetryChecked(true);
         setServerUnreachable(false);
 
-        if (statusRes.job) {
+        if (statusRes.job && predatesFiveSteps(statusRes.job)) {
+          // A job recorded by a server that predates the five-step layout (no `pipeline_layout`, decision 39): its stages
+          // are numbered the old way, so none is drawn; the page says so once, forgets the job and stops polling.
+          setPredatesLayout(true);
+          setJobStatus('idle');
+          setProgressPercent(0);
+          for (const key of ['funsuite_active_job_id', 'funsuite_active_job_status', 'funsuite_active_job_progress']) {
+            sessionStorage.removeItem(key);
+          }
+          if (pollIntervalRef.current) {
+            clearInterval(pollIntervalRef.current);
+            pollIntervalRef.current = null;
+          }
+        } else if (statusRes.job) {
           const job = statusRes.job;
           setActiveJob(job);
           if (job.sample_name) {
@@ -147,10 +184,6 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
           }
           setJobStatus(job.status);
           sessionStorage.setItem('funsuite_active_job_status', job.status);
-          if (job.current_step !== lastJobStepRef.current) {
-            lastJobStepRef.current = job.current_step;
-            setActiveStepIndex(job.current_step || 1);
-          }
           setProgressPercent(job.progress_percent || 0);
           sessionStorage.setItem('funsuite_active_job_progress', String(job.progress_percent || 0));
 
@@ -287,20 +320,31 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
   };
 
   // The cards: the job's own once the server has a job, else the server's list of cards, none of
-  // them started (T122). The stages, their titles and descriptions come from the same list.
+  // them started (T122). The stages, their badges, titles and descriptions come from the same list (T253).
   const hasJob = activeJob !== null;
-  const jobStep = activeJob?.current_step ?? 1;
   const cards: ToolTelemetry[] =
     activeJob && activeJob.tools.length > 0
       ? activeJob.tools
       : (catalogue?.tools ?? []).map((tool) => ({ ...tool, status: 'pending' as const }));
-  const cardContext = { hasJob, jobStatus, currentStep: jobStep };
-  const steps = catalogue?.steps ?? [];
-  const activeStepInfo = steps.find((s) => s.step === activeStepIndex);
-  const stepTime = (step: number): string | undefined => activeJob?.step_durations?.[String(step)];
+  const stages: StageInfo[] = catalogue?.stages ?? [];
+  const cardContext = contextOfCards(activeJob, jobStatus, stages);
+  const stageTime = (stage: string): string | undefined => activeJob?.stage_durations?.[stage as StageInfo['id']];
   const resultsDir = activeJob ? sampleResultsDir(activeJob.output_dir, activeJob.sample_name) : null;
+  // A step a web job does not run (no card and nothing else, from the server's catalogue) is named, never implied; every
+  // step has a card since BGC Annotate's runner joined the job (T266).
+  const stagesNotRun = stages.filter((stage) => !stageRuns(stage, cards));
+  const stagesRun = stages.length - stagesNotRun.length;
 
-  const currentStepTools = cards.filter((t) => t.step === activeStepIndex);
+  // The view follows the job to the stage it is in and otherwise stays on the stage the reader picked.
+  const followed = followedStage(activeJob, stages);
+  useEffect(() => {
+    if (followed !== lastFollowedStageRef.current) {
+      lastFollowedStageRef.current = followed;
+      setViewedStage(followed);
+    }
+  }, [followed]);
+  const shownStage = stages.find((stage) => stage.id === (viewedStage ?? followed)) ?? null;
+  const shownCards = shownStage ? stageCards(shownStage, cards) : [];
   // The opt-in tools the job asked for and that completed are named in the completion text; a tool that
   // did not run is never implied by the fixed sentence above it.
   const optionalToolsRan = cards
@@ -366,8 +410,11 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
             {/* Content Box */}
             <div className="p-4 rounded-2xl bg-slate-50 dark:bg-dark-950/80 border border-slate-200 dark:border-slate-800 space-y-2.5 text-xs text-slate-700 dark:text-slate-300">
               <p className="leading-relaxed">
-                All <strong>4 pipeline steps</strong> have completed: BGC coordinates consolidated, 2D RAIChU chemical structures synthesized, BGC-MAC biosynthetic classes predicted, and PIKAChU molecular weights computed for the predicted SMILES.
+                <strong>Every step this job runs</strong> has completed: BGC coordinates consolidated, the {stepTitle(BGC_ANNOTATE)} report written, 2D RAIChU chemical structures synthesized, BGC-MAC biosynthetic classes predicted, and PIKAChU molecular weights computed for the predicted SMILES.
               </p>
+              {stagesNotRun.length > 0 && (
+                <p className="leading-relaxed">Not run in a web job: {stagesNotRun.map((stage) => stage.title).join(', ')}.</p>
+              )}
               {optionalToolsRan.length > 0 && (
                 <p className="leading-relaxed">
                   The optional tools you asked for also ran: {optionalToolsRan.join('; ')}.
@@ -446,9 +493,11 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
               {sampleDisplayName || 'Standby (Ready for Execution)'}
             </span>
           </h1>
-          <p className="text-xs text-slate-600 dark:text-slate-400 font-mono">
-            Full 4-Step Pipeline
-          </p>
+          {stages.length > 0 && (
+            <p className="text-xs text-slate-600 dark:text-slate-400 font-mono">
+              {stagesRun} of {stages.length} pipeline steps run in a web job
+            </p>
+          )}
         </div>
 
         {/* Global Progress & Actions */}
@@ -551,8 +600,8 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
                 }`}
               >
                 {hasWarnings
-                  ? `All 4 Pipeline Steps Ran, With ${warningCount}`
-                  : 'All 4 Pipeline Steps Completed Successfully!'}
+                  ? `All Steps of This Job Ran, With ${warningCount}`
+                  : 'All Steps of This Job Completed Successfully!'}
               </h3>
               <p className="text-xs text-slate-700 dark:text-slate-300 mt-0.5">
                 {hasWarnings
@@ -590,7 +639,7 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
       {/* PIPELINE PROGRESS BAR */}
       <div className="space-y-2">
         <div className="flex items-center justify-between text-xs font-mono">
-          <span className="text-slate-600 dark:text-slate-400">Sequential Execution Progress</span>
+          <span className="text-slate-600 dark:text-slate-400">Execution Progress</span>
           <span className="text-cyan-700 dark:text-cyan-400 font-bold">{progressPercent}%</span>
         </div>
         <div className="w-full h-3 bg-slate-200 dark:bg-dark-950 rounded-full overflow-hidden border border-slate-300 dark:border-slate-800 p-0.5">
@@ -634,7 +683,20 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
         </div>
       )}
 
-      {!catalogue ? (
+      {/* A job, or a list of stages, written by a server that predates the five-step layout: the one message (decision 39) */}
+      {predatesLayout ? (
+        <div
+          role="status"
+          className="p-5 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border-2 border-amber-500 dark:border-amber-500/50 flex items-start gap-3.5 shadow-md shadow-amber-500/10"
+        >
+          <div className="w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 bg-amber-100 dark:bg-amber-500/20 border-amber-400 dark:border-amber-500/40 text-amber-800 dark:text-amber-300">
+            <AlertCircle className="w-5 h-5" aria-hidden="true" />
+          </div>
+          <p className="min-w-0 text-xs font-semibold text-amber-900 dark:text-amber-200 break-words [overflow-wrap:anywhere]">
+            {PREDATES_FIVE_STEPS}
+          </p>
+        </div>
+      ) : !catalogue ? (
         <div
           role={catalogueError ? 'alert' : 'status'}
           className={`p-5 rounded-2xl border-2 text-xs break-words [overflow-wrap:anywhere] ${
@@ -649,63 +711,91 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
         </div>
       ) : (
         <>
-          {/* 4 STAGE STEPPER BUTTONS */}
+          {/* THE STAGES, from the server's catalogue (T253): one button per pipeline step, in columns by when they can start, so
+              the steps that start together (BGC Annotate and Chemical Structure, after BGC Mining) stand side by side, under a
+              sentence that says so. */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-            {steps.map((s) => {
-              const isViewed = activeStepIndex === s.step;
-              const isPassed = jobStep > s.step || jobStatus === 'completed';
-              const isRunning = hasJob && jobStatus === 'running' && jobStep === s.step;
-              const isStopped = hasJob && (jobStatus === 'failed' || jobStatus === 'cancelled') && jobStep === s.step;
-              // A stage that has not started (no job yet, or a later stage of a running one) is an outline with
-              // muted text and a clock, never a faded card: the opacity of an element blends its text, icon and
-              // ring with the page (2.8:1 for the tool names, 2.3:1 for the clock at opacity-60; T157).
-              const isPending = !isPassed && !isRunning && !isStopped;
-              const took = stepTime(s.step);
+            {stageColumns(stages).map((column) => {
+              const note = sideBySideNote(column, stages);
+              const noteId = `stage-group-${column[0].id}`;
+              const buttons = column.map((s) => {
+                const state = stageState(s, activeJob, cards);
+                const isViewed = shownStage?.id === s.id;
+                const isPassed = state === 'finished';
+                const isRunning = state === 'running';
+                const isStopped = state === 'stopped';
+                const isNotRun = state === 'not-run';
+                // A stage that has not started (no job yet, or a later stage of a running one), and one a web job does not run,
+                // is an outline with muted text and an icon, never a faded card: the opacity of an element blends its text, icon
+                // and ring with the page (2.8:1 for the tool names, 2.3:1 for the clock at opacity-60; T157).
+                const isPending = !isPassed && !isRunning && !isStopped;
+                const took = stageTime(s.id);
 
-              return (
-                <button
-                  type="button"
-                  key={s.step}
-                  onClick={() => setActiveStepIndex(s.step)}
-                  aria-pressed={isViewed}
-                  className={`text-left p-4 rounded-2xl border transition-all cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none ${
-                    isViewed
-                      ? 'bg-white dark:bg-dark-850 border-cyan-700 dark:border-cyan-500 shadow-md shadow-cyan-500/10'
-                      : isPending
-                      ? 'bg-slate-50 dark:bg-dark-950/60 border-dashed border-slate-500'
-                      : 'bg-white dark:bg-dark-900/80 border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
-                  }`}
-                >
-                  <div className="flex items-center justify-between mb-2">
-                    <span
-                      className={`text-caption font-mono font-bold uppercase px-2 py-0.5 rounded-md bg-slate-100 dark:bg-dark-950 border border-slate-300 dark:border-slate-800 ${
-                        isPending ? 'text-slate-600 dark:text-slate-400' : 'text-slate-700 dark:text-slate-300'
-                      }`}
-                    >
-                      {s.badge}
-                    </span>
-                    {isPassed ? (
-                      <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
-                    ) : isRunning ? (
-                      <Loader2 className="w-4 h-4 text-cyan-600 dark:text-cyan-400 animate-spin" aria-hidden="true" />
-                    ) : isStopped ? (
-                      <AlertCircle className="w-4 h-4 text-rose-700 dark:text-rose-400" aria-hidden="true" />
-                    ) : (
-                      <Clock className="w-4 h-4 text-slate-500 dark:text-slate-400" aria-hidden="true" />
-                    )}
-                  </div>
-                  <div
-                    className={`text-xs font-bold ${
-                      isPending ? 'text-slate-700 dark:text-slate-300' : 'text-slate-900 dark:text-white'
+                return (
+                  <button
+                    type="button"
+                    key={s.id}
+                    onClick={() => setViewedStage(s.id)}
+                    aria-pressed={isViewed}
+                    className={`text-left p-4 rounded-2xl border transition-all cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none ${
+                      isViewed
+                        ? 'bg-white dark:bg-dark-850 border-cyan-700 dark:border-cyan-500 shadow-md shadow-cyan-500/10'
+                        : isPending
+                        ? 'bg-slate-50 dark:bg-dark-950/60 border-dashed border-slate-500'
+                        : 'bg-white dark:bg-dark-900/80 border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
                     }`}
                   >
-                    {s.title}
-                  </div>
-                  <div className="text-caption text-slate-600 dark:text-slate-400 truncate mt-1">{stepSummary(s, cards)}</div>
-                  {took && (
-                    <div className="text-caption font-mono text-slate-700 dark:text-slate-300 mt-1">Stage time {took}</div>
-                  )}
-                </button>
+                    <div className="flex items-center justify-between mb-2">
+                      <span
+                        className={`text-caption font-mono font-bold uppercase px-2 py-0.5 rounded-md bg-slate-100 dark:bg-dark-950 border border-slate-300 dark:border-slate-800 ${
+                          isPending ? 'text-slate-600 dark:text-slate-400' : 'text-slate-700 dark:text-slate-300'
+                        }`}
+                      >
+                        {s.badge}
+                      </span>
+                      {isPassed ? (
+                        <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+                      ) : isRunning ? (
+                        <Loader2 className="w-4 h-4 text-cyan-600 dark:text-cyan-400 animate-spin" aria-hidden="true" />
+                      ) : isStopped ? (
+                        <AlertCircle className="w-4 h-4 text-rose-700 dark:text-rose-400" aria-hidden="true" />
+                      ) : isNotRun ? (
+                        <MinusCircle className="w-4 h-4 text-slate-500 dark:text-slate-400" aria-hidden="true" />
+                      ) : (
+                        <Clock className="w-4 h-4 text-slate-500 dark:text-slate-400" aria-hidden="true" />
+                      )}
+                    </div>
+                    <div
+                      className={`text-xs font-bold ${
+                        isPending ? 'text-slate-700 dark:text-slate-300' : 'text-slate-900 dark:text-white'
+                      }`}
+                    >
+                      {s.title}
+                    </div>
+                    <div className="text-caption text-slate-600 dark:text-slate-400 truncate mt-1">{stageSummary(s, cards)}</div>
+                    {took && (
+                      <div className="text-caption font-mono text-slate-700 dark:text-slate-300 mt-1">Stage time {took}</div>
+                    )}
+                    {hasJob && <span className="sr-only">{`, ${STAGE_STATE_WORDS[state]}`}</span>}
+                  </button>
+                );
+              });
+              return note ? (
+                <div
+                  key={column[0].id}
+                  role="group"
+                  aria-labelledby={noteId}
+                  className="flex flex-col gap-2 p-2 rounded-2xl border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-dark-900/60"
+                >
+                  <p id={noteId} className="px-1 text-caption font-semibold text-slate-700 dark:text-slate-300">
+                    {note}
+                  </p>
+                  {buttons}
+                </div>
+              ) : (
+                <div key={column[0].id} className="flex flex-col gap-3">
+                  {buttons}
+                </div>
               );
             })}
           </div>
@@ -716,12 +806,12 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
               <div className="flex items-center gap-2">
                 <Layers className="w-4 h-4 text-cyan-600 dark:text-cyan-400" aria-hidden="true" />
                 <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                  {activeStepInfo?.title} &bull; Individual Tool Telemetry
+                  {shownStage?.title} &bull; Individual Tool Telemetry
                 </h3>
               </div>
               <span className="text-xs text-slate-600 dark:text-slate-400 font-mono">
-                {currentStepTools.length} tool(s) registered
-                {stepTime(activeStepIndex) ? ` \u00b7 stage time ${stepTime(activeStepIndex)}` : ''}
+                {shownCards.length} tool(s) registered
+                {shownStage && stageTime(shownStage.id) ? ` \u00b7 stage time ${stageTime(shownStage.id)}` : ''}
               </span>
             </div>
 
@@ -733,9 +823,11 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
               <p role="alert" className="text-xs font-semibold text-rose-800 dark:text-rose-300">
                 The server did not answer, so the state of the job is not known. The cards appear when it does.
               </p>
+            ) : shownStage && !stageRuns(shownStage, cards) ? (
+              <p className="text-xs text-slate-700 dark:text-slate-300">{STAGE_NOT_RUN}</p>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-                {currentStepTools.map((tool) => {
+                {shownCards.map((tool) => {
                   const output = artifactLabel(tool.outputArtifact, resultsDir);
                   return (
                     <div

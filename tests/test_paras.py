@@ -6,7 +6,7 @@ stand-in driver script in a subprocess of the test interpreter, and the real dri
 fake ``parasect.api`` / ``joblib`` / ``sklearn`` modules. The real run (the four published models, the helper
 environment built by ``setup_envs.ensure_tool_env``, upstream's own ``paras`` / ``parasect`` commands as the
 oracle, the network denied) was made once by hand for T232 and is recorded in
-``docs/step_02_structure_prediction.md`` section 4.3b; ``tests/fixtures/README.md`` does not index it.
+``docs/chemical_structure.md`` section 4.3b; ``tests/fixtures/README.md`` does not index it.
 
 The last section are mutants: the assertions that guard the new checksum, version and HMMER logic are run
 again against a copy of the module with that logic removed and must fail there.
@@ -242,7 +242,7 @@ def test_the_post_deploy_script_installs_the_pinned_release_hash_checked() -> No
 
 
 def test_the_documented_pins_equal_the_code() -> None:
-    guide = (REPO_ROOT / "docs/step_02_structure_prediction.md").read_text(encoding="utf-8")
+    guide = (REPO_ROOT / "docs/chemical_structure.md").read_text(encoding="utf-8")
     for filename, (size, digest) in paras.PARAS_FILES.items():
         row = next((line for line in guide.splitlines() if line.lstrip().startswith(f"| `{filename}`")), "")
         assert digest in row and f"{size:,}" in row, filename
@@ -1010,7 +1010,7 @@ def test_paras_on_a_sample_writes_beside_its_structures_and_logs_beside_it(
     cli_runtime, sample: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     assert cli.main(["paras", str(sample), "--top-n", "3", "--cpus", "2"]) == 0
-    out = sample / "structures" / "paras_predictions.json"
+    out = sample / "chemical_structure" / "paras_predictions.json"
     payload = json.loads(out.read_text())
     assert payload["input"]["kind"] == "sample" and payload["input"]["proteins"] == 4 and payload["top_n"] == 3
     assert payload["domains"][0]["domain_start"] == 11
@@ -1028,7 +1028,7 @@ def test_paras_given_an_antismash_directory_or_a_report_logs_in_the_sample(cli_r
     assert not (sample / "antismash" / "logs").exists()
     report = sample / "consolidated" / "fungi_bgc_consolidated.json"
     assert cli.main(["paras", str(report), "--log-dir", str(sample / "logs-2")]) == 0
-    assert (sample / "structures" / "paras_predictions.json").is_file()
+    assert (sample / "chemical_structure" / "paras_predictions.json").is_file()
 
 
 def test_paras_on_a_fasta_prints_json_or_writes_the_o_file(
@@ -1096,7 +1096,7 @@ def test_setup_knows_paras_and_installs_it_through_the_wrapper() -> None:
     from funsuite_bgc_np import setup_tools
 
     step = setup_tools.SETUP_STEP_BY_TOOL["paras"]
-    # T243: the Step 2 rule (raichu.yaml) runs it when `step2.paras.enabled` is true
+    # T243: the Step 2 rule (raichu.yaml) runs it when `chemical_structure.paras.enabled` is true
     assert (step.requires, step.after, step.env, step.helpers, step.rule_envs) == ((), (), None, ("paras",), ("raichu.yaml",))
     assert "paras" in setup_tools.KNOWN_TOOLS
     assert [s.tool for s in setup_tools.setup_plan(["paras"])] == ["paras"]
@@ -1108,8 +1108,8 @@ def test_setup_knows_paras_and_installs_it_through_the_wrapper() -> None:
     health.assert_called_once()
     # Opt-in (T243): a Step 2 run gates on it only when it asks for it, under any engine
     for engine in ("ensemble", "raichu", "maspr"):
-        assert "paras" not in setup_tools.required_tools_for_step(2, engine=engine)
-        assert "paras" in setup_tools.required_tools_for_step(2, engine=engine, paras=True)
+        assert "paras" not in setup_tools.required_tools_for_step("chemical_structure", engine=engine)
+        assert "paras" in setup_tools.required_tools_for_step("chemical_structure", engine=engine, paras=True)
 
 
 def test_the_helper_env_is_registered_and_the_step_order_lists_the_tool() -> None:
@@ -1117,7 +1117,7 @@ def test_the_helper_env_is_registered_and_the_step_order_lists_the_tool() -> Non
     from funsuite_bgc_np.setup_envs import TOOL_ENVS
 
     assert TOOL_ENVS["paras"].variable == paras.PARAS_ENV_VAR and TOOL_ENVS["paras"].file == paras.PARAS_ENV_FILE
-    assert STEP_TOOL_ORDER[2] == ["stachelhaus_nn", "maspr", "paras"]
+    assert STEP_TOOL_ORDER["chemical_structure"] == ["stachelhaus_nn", "maspr", "paras"]
 
 
 def test_the_adapter_runs_funsuite_paras_and_validates_nothing_it_cannot_see(tmp_path: Path) -> None:

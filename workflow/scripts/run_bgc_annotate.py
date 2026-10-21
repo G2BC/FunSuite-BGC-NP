@@ -1,0 +1,108 @@
+"""BGC Annotate runner using StrategyFactory (T265).
+
+Runs the strategy named by ``bgc_annotate.strategy`` (``ensemble``: ``funsuite bgc-annotate``) with the annotators of
+``tools.bgc_annotate``, passed even when the list is empty, so the job runs exactly the configured annotators (none:
+the report says no annotator ran). The rule's ``threads`` become ``--cpus`` and ``timeouts.bgc_annotate`` of the
+workflow config ``--timeout-min`` (T88). The evidence tables, the tools' own files and the runner's cache are written
+beside the report the rule declares.
+"""
+
+import argparse
+import logging
+import sys
+from pathlib import Path
+
+script_dir = Path(__file__).resolve().parent
+if str(script_dir) not in sys.path:
+    sys.path.insert(0, str(script_dir))
+
+from adapters.base import rule_threads, rule_timeout_min
+from factory import StrategyFactory
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
+logger = logging.getLogger("run_bgc_annotate")
+
+
+def _param(params: object, name: str, default: object) -> object:
+    """Read a rule param from Snakemake's ``params`` (mapping or attribute access)."""
+    if isinstance(params, dict):
+        return params.get(name, default)
+    return getattr(params, name, default)
+
+
+def run_bgc_annotate_job(
+    consolidated_json: Path,
+    output_json: Path,
+    annotators: list[str],
+    strategy: str = "ensemble",
+    timeout_min: float | None = None,
+    log_file: Path | None = None,
+    threads: int | None = None,
+) -> Path:
+    """Run the configured BGC Annotate strategy on one sample and return the report path."""
+    chosen = StrategyFactory.get_annotate_strategy(strategy)
+    logger.info(
+        f"Executing BGC Annotate with strategy: {chosen.name}; annotators: {', '.join(annotators) or 'none'}"
+    )
+    return chosen.annotate(
+        consolidated_json=consolidated_json,
+        output_json=output_json,
+        annotators=annotators,
+        config={"timeout_min": timeout_min},
+        log_file=log_file,
+        threads=threads,
+    )
+
+
+def main_snakemake(smk: object) -> None:
+    params = getattr(smk, "params", {})
+    run_bgc_annotate_job(
+        consolidated_json=Path(smk.input["consolidated_json"]),
+        output_json=Path(smk.output["report_json"]),
+        annotators=[str(name) for name in (_param(params, "annotators", []) or [])],
+        strategy=str(_param(params, "strategy", "ensemble")),
+        timeout_min=rule_timeout_min(smk, "bgc_annotate"),
+        log_file=Path(smk.log[0]) if hasattr(smk, "log") and smk.log else None,
+        threads=rule_threads(smk),
+    )
+
+
+def main_cli() -> None:
+    parser = argparse.ArgumentParser(description="Run BGC Annotate on one sample.")
+    parser.add_argument("consolidated_json", type=Path, help="The sample's consolidated/fungi_bgc_consolidated.json")
+    parser.add_argument("--output", type=Path, required=True, help="Output report path (bgc_annotate/bgc_annotate.json)")
+    parser.add_argument(
+        "--annotators",
+        default="",
+        help="Comma-separated annotators (tools.bgc_annotate; default: none, the report then says no annotator ran)",
+    )
+    parser.add_argument(
+        "--strategy",
+        default="ensemble",
+        choices=StrategyFactory.list_annotate_strategies(),
+        help="BGC Annotate strategy (bgc_annotate.strategy)",
+    )
+    parser.add_argument("--log", type=Path, default=None, help="Log file")
+    parser.add_argument("--threads", type=int, default=None, help="CPUs (funsuite bgc-annotate --cpus; default: every available CPU)")
+    parser.add_argument(
+        "--timeout-min",
+        type=float,
+        default=None,
+        help="Stop BGC Annotate past this many minutes (timeouts.bgc_annotate; default: funsuite bgc-annotate's own)",
+    )
+    args = parser.parse_args()
+    run_bgc_annotate_job(
+        consolidated_json=args.consolidated_json,
+        output_json=args.output,
+        annotators=[name for name in args.annotators.split(",") if name.strip()],
+        strategy=args.strategy,
+        timeout_min=args.timeout_min,
+        log_file=args.log,
+        threads=args.threads,
+    )
+
+
+if "snakemake" in globals():
+    main_snakemake(globals()["snakemake"])
+elif __name__ == "__main__":
+    main_cli()

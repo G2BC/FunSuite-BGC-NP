@@ -15,5 +15,5 @@
 - **What reads it:** `tests/test_npclassifier_real.py` (integration tier) asks the local models of
   `funsuite-npclassifier` the same questions and requires the same four fields for each: 71 of 71
   identical on 2026-10-06 with RDKit 2021.03.5 and TensorFlow 2.10. The same file asked with RDKit
-  2024.03.6 and TensorFlow 2.15 gave 0 of 71 (`docs/step_03_chemical_classification.md` section 2.3b).
+  2024.03.6 and TensorFlow 2.15 gave 0 of 71 (`docs/chemical_classification.md` section 2.3b).
 - **Licence:** the data of NP-Classifier are CC0 (upstream README); the SMILES are public structures.

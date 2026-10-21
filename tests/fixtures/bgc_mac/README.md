@@ -28,7 +28,7 @@ against Zenodo 20688675 (`MAC_default.ckpt` a310297405b44a4c2ac5e8a92c1273dd,
 `esm2_t33_650M_UR50D-contact-regression.pt` 743354dd846c9460fd2fe50892033543):
 
 ```bash
-cd third_party/bgc_annotation/experiment
+cd <clone>/experiment                     # the BGC-MAC/BGC-MAP clone (bgc_mac_map_root())
 export PYTHONPATH=$PWD/..:<shim dir>      # shim dir holds the sitecustomize.py described below
 python predict_new.py --gbk <repo>/tests/fixtures/bgc_mac/KV441386.1.region001.gbk --ckpt MAC_default --output <out>
 python predict_new.py --gbk <repo>/tests/fixtures/bgc_mac/KV441386.1.region001.gbk --ckpt MAP_default \

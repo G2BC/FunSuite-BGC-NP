@@ -21,6 +21,7 @@ from .consolidator import (
     validate_captain_max_distance_bp,
 )
 from .models import (
+    CassisBoundaryEvidence,
     ConsolidatedBGC,
     FunbgcsSimilarBgc,
     GeneFeature,
@@ -78,6 +79,8 @@ class ConsensusMerger:
         summaries, T108): they are never candidates, so they add no BGC, tier or tool
         evidence, and only set the role of a gene that a consolidated BGC already holds. A
         record of ``raw_bgcs`` without a span (:attr:`RawBGC.has_span`) is set aside the same way.
+        Each gene's ``origins`` carry the ``method`` of the record they came from (T269: BGC
+        Annotate's ``context_ingest`` cites CoreFinder's labels by it).
         """
         if not raw_bgcs:
             return []
@@ -133,12 +136,19 @@ class ConsensusMerger:
     ) -> ConsolidatedBGC:
         max_start, max_end = calculate_boundary_span(predictions)
 
-        # Refined CASSIS promoter boundaries
+        # Refined CASSIS promoter boundaries: the span of the first cassis.pl (``CASSIS``) record (T33)
         cassis_bounds: tuple[int, int] | None = None
         for p in predictions:
             if p.tool_name.lower() == "cassis":
                 cassis_bounds = (p.start, p.end)
                 break
+
+        # Every CASSIS prediction that came with these records, of antiSMASH's own CASSIS and of cassis.pl alike
+        # (T259): boundary evidence, listed and never chosen between; it adds no tool to the tier below.
+        cassis_evidence: list[CassisBoundaryEvidence] = sorted(
+            (evidence for p in predictions for evidence in p.cassis_boundary_evidence),
+            key=lambda e: (e.start, e.end, e.anchor, e.method, e.source_id),
+        )
 
         # Agreement scoring (Consensus Tier)
         unique_tools = {p.tool_name for p in predictions}
@@ -248,6 +258,7 @@ class ConsensusMerger:
             organism=bgc_organism,
             strain=bgc_strain,
             cassis_boundaries=cassis_bounds,
+            cassis_boundary_evidence=cassis_evidence,
             genes=genes,
             tool_predictions=tool_evidences,
             mobilome=mobilome,
@@ -297,7 +308,7 @@ class ConsensusMerger:
                 if not r_id or r_id == scaffold or r_id.split(".")[0] == scaffold.split(".")[0]:
                     rec = assembly_record
 
-        from .genome_io import extract_comprehensive_gene_annotations
+        from .genome_io import extract_gene_identity
 
         if rec is not None and hasattr(rec, "features"):
             # Index corresponding 'gene' features for symbol lookups
@@ -310,43 +321,21 @@ class ConsensusMerger:
 
             for feat in rec.features:
                 if feat.type == "CDS":
-                    f_start = int(feat.location.start) + 1  # 1-based inclusive
-                    f_end = int(feat.location.end)
-                    if f_start <= max_end and f_end >= max_start:
-                        locus = feat.qualifiers.get("locus_tag", [None])[0]
-                        if locus:
-                            # 1 / -1 as the record says; 0, "not recorded", for a CDS with no single strand
-                            # (Biopython gives None for join(complement(10..30),50..90)), never forward (T176).
-                            strand = feat.location.strand or 0
-                            ann = extract_comprehensive_gene_annotations(
-                                feat, related_gene_feat=gene_feat_map.get(locus)
-                            )
-                            gene_map[locus] = {
-                                "locus_tag": locus,
-                                "gene_name": ann["gene_name"],
-                                "product": ann["product"],
-                                "start": f_start,
-                                "end": f_end,
-                                "strand": strand,
-                                "function": "other",
-                                "is_core": False,
-                                "ec_numbers": ann["ec_numbers"],
-                                "busco": ann["busco"],
-                                "pfam": ann["pfam"],
-                                "interpro": ann["interpro"],
-                                "kegg": ann.get("kegg", []),
-                                "eggnog": ann["eggnog"],
-                                "cog": ann["cog"],
-                                "go_terms": ann["go_terms"],
-                                "secreted": ann["secreted"],
-                                "membrane": ann["membrane"],
-                                "protease": ann["protease"],
-                                "cazyme": ann["cazyme"],
-                                "db_xrefs": ann["db_xrefs"],
-                                "annotations": ann["annotations"],
-                                "domains": [],
-                                "origins": [],
-                            }
+                    # Identity only (decision 34, T261): locus tag, labels, coordinates (1-based inclusive) and strand
+                    # (0, "not recorded", for a CDS with no single strand, never forward: T176). No functional
+                    # annotation of the input file reaches the gene.
+                    identity = extract_gene_identity(
+                        feat, related_gene_feat=gene_feat_map.get(feat.qualifiers.get("locus_tag", [None])[0])
+                    )
+                    locus = identity["locus_tag"]
+                    if locus and identity["start"] <= max_end and identity["end"] >= max_start:
+                        gene_map[locus] = {
+                            **identity,
+                            "function": "other",
+                            "is_core": False,
+                            "domains": [],
+                            "origins": [],
+                        }
 
         # 2. Gather gene annotations and origins across predictions
         all_preds = list(predictions) + unplaced_bgcs
@@ -364,6 +353,7 @@ class ConsensusMerger:
                             start=gene_map[cg]["start"],
                             end=gene_map[cg]["end"],
                             score=p.score,
+                            method=p.method,
                             metadata={"role": "core_enzyme"},
                         )
                     )
@@ -379,6 +369,7 @@ class ConsensusMerger:
                                 start=gene_map[g]["start"],
                                 end=gene_map[g]["end"],
                                 score=p.score,
+                                method=p.method,
                                 metadata={"role": "cluster_member"},
                             )
                         )
@@ -406,6 +397,7 @@ class ConsensusMerger:
                                 start=gene_map[locus]["start"],
                                 end=gene_map[locus]["end"],
                                 score=p.score,
+                                method=p.method,
                                 metadata=ann,
                             )
                         )
@@ -429,19 +421,6 @@ class ConsensusMerger:
                     strand=g_data["strand"],
                     function=g_data["function"],
                     is_core=g_data["is_core"],
-                    ec_numbers=g_data.get("ec_numbers", []),
-                    busco=g_data.get("busco", []),
-                    pfam=g_data.get("pfam", []),
-                    interpro=g_data.get("interpro", []),
-                    eggnog=g_data.get("eggnog", []),
-                    cog=g_data.get("cog", []),
-                    go_terms=g_data.get("go_terms", []),
-                    secreted=g_data.get("secreted", []),
-                    membrane=g_data.get("membrane", []),
-                    protease=g_data.get("protease", []),
-                    cazyme=g_data.get("cazyme", []),
-                    db_xrefs=g_data.get("db_xrefs", []),
-                    annotations=g_data.get("annotations", {}),
                     domains=g_data["domains"],
                     origins=g_data["origins"],
                 )

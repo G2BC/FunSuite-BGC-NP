@@ -21,20 +21,24 @@ import { isHighBioactivity, topBioactivityScore } from '../utils/bioactivityScor
 import { PartialStructureSummary, WithheldValue } from '../components/common/PartialStructure';
 import { PARTIAL_STRUCTURE_CONSEQUENCE, countPartialStructures, withheldReason } from '../utils/structureCompleteness';
 import { matchesRouteFilter, routeFilterEmptyNote, routeFilterGroup } from '../utils/structureRoute';
+import { BIOACTIVITY_PROPERTIES, CHEMICAL_CLASSIFICATION, CHEMICAL_STRUCTURE, stepBadge, stepTitle } from '../utils/steps';
+
+/** The step the page shows (its route, `utils/steps.ts`), or every step after BGC Mining at once (`#/discovery`). */
+export type DiscoveryFocus = typeof CHEMICAL_STRUCTURE | typeof CHEMICAL_CLASSIFICATION | typeof BIOACTIVITY_PROPERTIES | 'all';
 
 interface DiscoveryPageProps {
   navigate: (route: string) => void;
-  stepFocus?: 2 | 3 | 4 | 'all';
+  stageFocus?: DiscoveryFocus;
 }
 
-export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stepFocus = 'all' }) => {
+export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stageFocus = 'all' }) => {
   const { report, setSelectedBgcId, isLoading, availableSamples, loadSampleById } = useBgcData();
-  const [activeStep, setActiveStep] = useState<2 | 3 | 4 | 'all'>(stepFocus);
+  const [focus, setFocus] = useState<DiscoveryFocus>(stageFocus);
   const [activeStage, setActiveStage] = useState<string | null>(null);
 
   useEffect(() => {
-    setActiveStep(stepFocus);
-  }, [stepFocus]);
+    setFocus(stageFocus);
+  }, [stageFocus]);
 
   const bgcs = report.bgcs || [];
 
@@ -54,12 +58,12 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stepFocu
     );
   }
 
-  // A dataset is loaded but no tool called a BGC: there is nothing for Steps 2-4 to work on (T140).
+  // A dataset is loaded but no tool called a BGC: there is nothing for the steps after BGC Mining to work on (T140).
   if (bgcs.length === 0 && report.sample_id) {
     return (
       <div className="space-y-6">
         <OrganismPanel />
-        <NoBgcNotice navigate={navigate} nothingTo="predict a structure for, classify or score (Steps 2 to 4)" />
+        <NoBgcNotice navigate={navigate} nothingTo="predict a structure for, classify or score" />
       </div>
     );
   }
@@ -76,7 +80,7 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stepFocu
             No Consolidated Dataset Loaded
           </h2>
           <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed max-w-lg mx-auto">
-            To explore Steps 2, 3, and 4 (Chemical Structure Predictions, Chemical Classification, and Molecular Properties), please upload a fungal genome sequence or launch the 4-step pipeline from the Home page.
+            To explore the {stepTitle(CHEMICAL_STRUCTURE)}, {stepTitle(CHEMICAL_CLASSIFICATION)} and {stepTitle(BIOACTIVITY_PROPERTIES)} steps, please upload a fungal genome sequence or launch the pipeline from the Home page.
           </p>
         </div>
         <div>
@@ -172,8 +176,8 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stepFocu
       {/* Organism / taxonomy panel — shared across all steps */}
       <OrganismPanel />
 
-      {/* STEP 2 VIEW: Structure routes & Chemical Structure Synthesis */}
-      {(activeStep === 'all' || activeStep === 2) && (
+      {/* CHEMICAL STRUCTURE VIEW: Structure routes & Chemical Structure Synthesis */}
+      {(focus === 'all' || focus === CHEMICAL_STRUCTURE) && (
         <TractabilityFunnel
           bgcs={bgcs}
           activeStage={activeStage}
@@ -181,38 +185,38 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stepFocu
         />
       )}
 
-      {(activeStep === 'all' || activeStep === 2) && (
+      {(focus === 'all' || focus === CHEMICAL_STRUCTURE) && (
         <PartialStructureSummary
           partial={partialCount}
           total={synthesizedCount}
           totalLabel="clusters with a predicted structure"
-          consequence={PARTIAL_STRUCTURE_CONSEQUENCE.step2}
+          consequence={PARTIAL_STRUCTURE_CONSEQUENCE.chemicalStructure}
         />
       )}
 
-      {/* STEP 3 & 4 ANALYTICS TRIO */}
+      {/* CHEMICAL CLASSIFICATION & BIOACTIVITY ANALYTICS TRIO */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-        {(activeStep === 'all' || activeStep === 4) && (
-          <div className={activeStep === 4 ? 'lg:col-span-6' : 'lg:col-span-5'}>
+        {(focus === 'all' || focus === BIOACTIVITY_PROPERTIES) && (
+          <div className={focus === BIOACTIVITY_PROPERTIES ? 'lg:col-span-6' : 'lg:col-span-5'}>
             <ChemicalSpaceScatter bgcs={bgcs} onInspectBgc={handleInspectBgc} />
           </div>
         )}
 
-        {(activeStep === 'all' || activeStep === 4) && (
-          <div className={activeStep === 4 ? 'lg:col-span-6' : 'lg:col-span-4'}>
+        {(focus === 'all' || focus === BIOACTIVITY_PROPERTIES) && (
+          <div className={focus === BIOACTIVITY_PROPERTIES ? 'lg:col-span-6' : 'lg:col-span-4'}>
             <GenomeBioactivityRadar bgcs={bgcs} />
           </div>
         )}
 
-        {(activeStep === 'all' || activeStep === 3) && (
-          <div className={activeStep === 3 ? 'lg:col-span-12' : 'lg:col-span-3'}>
+        {(focus === 'all' || focus === CHEMICAL_CLASSIFICATION) && (
+          <div className={focus === CHEMICAL_CLASSIFICATION ? 'lg:col-span-12' : 'lg:col-span-3'}>
             <BgcMacEnsembleChart bgcs={bgcs} />
           </div>
         )}
       </div>
 
-      {/* STEP 2 2D MOLECULE GALLERY */}
-      {(activeStep === 'all' || activeStep === 2) && (
+      {/* CHEMICAL STRUCTURE 2D MOLECULE GALLERY */}
+      {(focus === 'all' || focus === CHEMICAL_STRUCTURE) && (
         <MoleculeGallery
           bgcs={filteredBgcs}
           onInspectBgc={handleInspectBgc}
@@ -220,8 +224,8 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stepFocu
         />
       )}
 
-      {/* STEP 3 COMPREHENSIVE CHEMICAL CLASSIFICATION TABLE */}
-      {(activeStep === 'all' || activeStep === 3) && (
+      {/* CHEMICAL CLASSIFICATION TABLE */}
+      {(focus === 'all' || focus === CHEMICAL_CLASSIFICATION) && (
         <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-dark-900/90 shadow-sm p-6 space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800 pb-4">
             <div className="flex items-center gap-2">
@@ -230,10 +234,10 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stepFocu
               </div>
               <div>
                 <h3 className="text-base font-bold text-slate-900 dark:text-white">
-                  Step 3 &bull; Chemical Classification
+                  {stepBadge(CHEMICAL_CLASSIFICATION)} &bull; {stepTitle(CHEMICAL_CLASSIFICATION)}
                 </h3>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
-                  BGC-MAC attention scoring, NPClassifier (local) and ClassyFire ChemOnt (REST) taxonomies of predicted SMILES, MIBiG-hit class &amp; FunSuite rule-based class; CHAMOIS ChemOnt classes from the BGC genes only when requested (open a cluster's Step 3 tab)
+                  BGC-MAC attention scoring, NPClassifier (local) and ClassyFire ChemOnt (REST) taxonomies of predicted SMILES, MIBiG-hit class &amp; FunSuite rule-based class; CHAMOIS ChemOnt classes from the BGC genes only when requested (open a cluster's {stepTitle(CHEMICAL_CLASSIFICATION)} tab)
                 </p>
               </div>
             </div>
@@ -247,7 +251,7 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stepFocu
             partial={partialCount}
             total={synthesizedCount}
             totalLabel="clusters with a predicted structure"
-            consequence={PARTIAL_STRUCTURE_CONSEQUENCE.step3}
+            consequence={PARTIAL_STRUCTURE_CONSEQUENCE.chemicalClassification}
           />
 
           <div
@@ -324,8 +328,8 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stepFocu
         </div>
       )}
 
-      {/* STEP 4 COMPREHENSIVE BIOACTIVITY & ADMET TABLE */}
-      {(activeStep === 'all' || activeStep === 4) && (
+      {/* BIOACTIVITY & PROPERTIES TABLE */}
+      {(focus === 'all' || focus === BIOACTIVITY_PROPERTIES) && (
         <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-dark-900/90 shadow-sm p-6 space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800 pb-4">
             <div className="flex items-center gap-2">
@@ -334,7 +338,7 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stepFocu
               </div>
               <div>
                 <h3 className="text-base font-bold text-slate-900 dark:text-white">
-                  Step 4 &bull; Bioactivity &amp; Properties
+                  {stepBadge(BIOACTIVITY_PROPERTIES)} &bull; {stepTitle(BIOACTIVITY_PROPERTIES)}
                 </h3>
                 <p className="text-xs text-slate-600 dark:text-slate-400">
                   PIKAChU molecular weight and ADMET-AI LogP, TPSA, QED and Lipinski per predicted structure; bioactivity scores are not computed (no predictor is wired)
@@ -351,7 +355,7 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stepFocu
             partial={partialCount}
             total={synthesizedCount}
             totalLabel="clusters with a predicted structure"
-            consequence={`${PARTIAL_STRUCTURE_CONSEQUENCE.step4} Their cells read "Withheld", never 0.`}
+            consequence={`${PARTIAL_STRUCTURE_CONSEQUENCE.bioactivityProperties} Their cells read "Withheld", never 0.`}
           />
 
           <div

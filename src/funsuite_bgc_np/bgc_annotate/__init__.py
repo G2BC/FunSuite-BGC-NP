@@ -1,0 +1,57 @@
+"""BGC Annotate (Step 2 of five): the annotators' interface and registry, and the runner (T265).
+
+``docs/bgc_annotate.md`` is the specification. ``funsuite bgc-annotate`` (CLI) and the Snakemake rule ``bgc_annotate``
+run :func:`run_bgc_annotate` on the scope :func:`load_scope` reads from the BGC Mining report; a web job runs the command beside
+Chemical Structure (T266, ``server/pipeline_runner.py``).
+"""
+
+from __future__ import annotations
+
+from .annotator import (
+    ANNOTATORS,
+    Annotator,
+    AnnotatorContext,
+    AnnotatorDescription,
+    BgcInput,
+    ProteinInput,
+    ToolRunDescription,
+    absent_optional_tools,
+    annotator_tools,
+    annotators_for_bgc_mining,
+    default_annotator_names,
+    proteins_fasta,
+    register_annotator,
+    resolve_annotators,
+)
+from .runner import AnnotationScope, GeneInScope, cache_key_of, load_scope, run_bgc_annotate
+
+# The built annotators register themselves on import (``register_annotator``).
+from . import antismash_harvest  # noqa: E402,F401  (T267)
+from . import interproscan_ingest  # noqa: E402,F401  (T268)
+from . import context_ingest  # noqa: E402,F401  (T269)
+from . import refhits  # noqa: E402,F401  (T270)
+from . import localization  # noqa: E402,F401  (T275)
+from . import tf  # noqa: E402,F401  (T276)
+from . import catalytic  # noqa: E402,F401  (T277)
+
+__all__ = [
+    "ANNOTATORS",
+    "AnnotationScope",
+    "Annotator",
+    "AnnotatorContext",
+    "AnnotatorDescription",
+    "BgcInput",
+    "GeneInScope",
+    "ProteinInput",
+    "ToolRunDescription",
+    "absent_optional_tools",
+    "annotator_tools",
+    "annotators_for_bgc_mining",
+    "cache_key_of",
+    "default_annotator_names",
+    "load_scope",
+    "proteins_fasta",
+    "register_annotator",
+    "resolve_annotators",
+    "run_bgc_annotate",
+]

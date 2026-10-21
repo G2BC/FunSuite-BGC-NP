@@ -1,10 +1,10 @@
 """The structure routes in the outputs a person reads (T235): ``structure_routes.tsv`` and the plain words.
 
-Phase 2b of the structure-routing design (``docs/step_02_structure_routing.md`` 7.6): every `funsuite structure` run writes
-``structures/structure_routes.tsv`` beside ``step2_predictions.json`` (one ``locus`` row per BGC, one ``core`` row per core
+Phase 2b of the structure-routing design (``docs/chemical_structure_routing.md`` 7.6): every `funsuite chemical-structure` run writes
+``chemical_structure/structure_routes.tsv`` beside ``chemical_structure.json`` (one ``locus`` row per BGC, one ``core`` row per core
 protein), and the CLI summary and the web job's card say the routes in the interface's plain words (decision D3). The rows
 are built by the pure :func:`funsuite_bgc_np.structure_routing.routes_table` and written by
-:meth:`Step2StructurePredictor.export_routes_tsv` from the same predictions as the JSON, with nothing in them that varies
+:meth:`ChemicalStructurePredictor.export_routes_tsv` from the same predictions as the JSON, with nothing in them that varies
 from run to run.
 """
 
@@ -26,10 +26,10 @@ from funsuite_bgc_np.consolidation.models import (
     ConsolidatedSampleReport,
     CoreModuleCounts,
     RouteReason,
-    Step2StructureReport,
+    ChemicalStructureReport,
     TierAStructurePrediction,
 )
-from funsuite_bgc_np.step2_structure_predictor import Step2StructurePredictor
+from funsuite_bgc_np.chemical_structure import ChemicalStructurePredictor
 
 HEADER = ["bgc_id", "scope", "locus_tag", "canonical_class", "structure_route", "route_reasons", "mixed_locus", "module_counts", "contig_edge"]
 
@@ -104,8 +104,8 @@ class TestTheFile:
             record("BGC_1", A_ASSEMBLE, routed_core("G1", A_ASSEMBLE, "NRPS_MODULAR"), reasons=["class_route"]),
             record("BGC_2", SKIP, reasons=["no_core_enzyme"]),
         ]
-        first = Step2StructurePredictor.export_routes_tsv(predictions, tmp_path / "a" / routing.ROUTES_TSV_NAME)
-        second = Step2StructurePredictor.export_routes_tsv(predictions, tmp_path / "b" / routing.ROUTES_TSV_NAME)
+        first = ChemicalStructurePredictor.export_routes_tsv(predictions, tmp_path / "a" / routing.ROUTES_TSV_NAME)
+        second = ChemicalStructurePredictor.export_routes_tsv(predictions, tmp_path / "b" / routing.ROUTES_TSV_NAME)
         assert first.read_bytes() == second.read_bytes()  # no time, no path, no random value
         assert str(tmp_path) not in first.read_text(encoding="utf-8")
         table = read_tsv(first)
@@ -114,7 +114,7 @@ class TestTheFile:
         assert routing.ROUTES_TSV_NAME == "structure_routes.tsv"
 
     def test_the_file_has_no_row_for_a_run_with_no_bgc(self, tmp_path: Path) -> None:
-        path = Step2StructurePredictor.export_routes_tsv([], tmp_path / "structure_routes.tsv")
+        path = ChemicalStructurePredictor.export_routes_tsv([], tmp_path / "structure_routes.tsv")
         assert read_tsv(path) == [HEADER]
 
 
@@ -138,7 +138,7 @@ class TestThePlainWords:
         assert routing.route_count_words({A_ASSEMBLE: 1}, 1).startswith("1 Assembled, 0 Partial, ")
 
     def test_a_bgc_no_route_could_be_computed_for_is_told_apart_and_an_old_report_says_so(self) -> None:
-        assert routing.route_count_words({A_ASSEMBLE: 1}, 3, zeros=False) == "1 Assembled, 2 with no route (see metadata.step2_warnings)"
+        assert routing.route_count_words({A_ASSEMBLE: 1}, 3, zeros=False) == "1 Assembled, 2 with no route (see metadata.chemical_structure_warnings)"
         assert "no route recorded" in routing.route_count_words(None, 5)
 
     def test_what_has_a_structure_and_why_the_others_have_none(self) -> None:
@@ -161,7 +161,7 @@ class TestThePlainWords:
 
 
 class TestTheCliSummary:
-    """`funsuite structure` ends with the routes in plain words, how many records carry a structure and why the others do not."""
+    """`funsuite chemical-structure` ends with the routes in plain words, how many records carry a structure and why the others do not."""
 
     @pytest.fixture
     def run_cli(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]):
@@ -174,17 +174,17 @@ class TestTheCliSummary:
 
         def run(predictions: list[TierAStructurePrediction]) -> str:
             counts = {r: sum(1 for p in predictions if p.structure_route == r) for r in mapping.ROUTES}
-            report = Step2StructureReport(
+            report = ChemicalStructureReport(
                 sample_id="s", created_at="x", total_bgcs=len(predictions), predictions=predictions, route_counts=counts,
                 # the alias counts stay in the report (until 0.2.0) and must not reach the text
                 tier_a_eligible_count=counts[A_ASSEMBLE] + counts[A_PARTIAL],
                 tier_a_bypassed_count=len(predictions) - counts[A_ASSEMBLE] - counts[A_PARTIAL],
             )
             monkeypatch.setattr(
-                "funsuite_bgc_np.cli.Step2StructurePredictor",
+                "funsuite_bgc_np.cli.ChemicalStructurePredictor",
                 lambda **kw: SimpleNamespace(process_sample=lambda **k: report),
             )
-            main(["structure", str(tmp_path / "s"), "--skip-raichu", "--log-dir", str(tmp_path / "logs")])
+            main(["chemical-structure", str(tmp_path / "s"), "--skip-raichu", "--log-dir", str(tmp_path / "logs")])
             captured = capsys.readouterr()
             return captured.out + captured.err
 
@@ -224,9 +224,9 @@ def test_the_json_and_the_table_say_the_same_routes(tmp_path: Path) -> None:
     predictions = [
         record("BGC_1", B_CLASS, routed_core("G1", A_ASSEMBLE, "NRPS_MODULAR"), routed_core("G2", B_CLASS), mixed=True, reasons=["class_route"]),
     ]
-    report = Step2StructureReport(sample_id="s", created_at="x", total_bgcs=1, predictions=predictions)
+    report = ChemicalStructureReport(sample_id="s", created_at="x", total_bgcs=1, predictions=predictions)
     saved = json.loads(report.model_dump_json())
-    table = read_tsv(Step2StructurePredictor.export_routes_tsv(report.predictions, tmp_path / "structure_routes.tsv"))
+    table = read_tsv(ChemicalStructurePredictor.export_routes_tsv(report.predictions, tmp_path / "structure_routes.tsv"))
     by_bgc = {(row[0], row[1], row[2]): row for row in table[1:]}
     for prediction in saved["predictions"]:
         assert by_bgc[(prediction["bgc_id"], "locus", "N/A")][4] == prediction["structure_route"]

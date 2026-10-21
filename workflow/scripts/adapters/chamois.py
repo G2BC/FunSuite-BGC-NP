@@ -6,7 +6,7 @@ model and Pfam HMMs ship inside the package: nothing is downloaded) and converts
 file it writes. Every probability is CHAMOIS' own: the output JSON lists, per record, the ChemOnt
 classes above upstream's 0.5 call with the record's information content; a record whose CDS
 lack a ``/translation`` is listed under ``failures``, never submitted. Step 3 itself
-(``funsuite classify``) runs the same command in-process; this adapter is the standalone tool
+(``funsuite chemical-classification``) runs the same command in-process; this adapter is the standalone tool
 for any region GenBank files. ``chamois`` is reached through ``FUNSUITE_CHAMOIS_ENV`` (conda env
 ``funsuite-chamois``, ``workflow/envs/chamois.yaml``). See ``src/funsuite_bgc_np/chamois.py``
 for the verified command line and output contract.
@@ -19,13 +19,13 @@ from typing import Any
 
 from .base import ToolAdapter
 
-#: Flag ``funsuite classify`` takes when ``step3.chamois.enabled`` is true (opt-in, T101): without
+#: Flag ``funsuite chemical-classification`` takes when ``chemical_classification.chamois.enabled`` is true (opt-in, T101): without
 #: it Step 3 runs no CHAMOIS.
 CHAMOIS_ENABLE_FLAG = "--chamois"
 
 
 def chamois_enabled(config: dict[str, Any] | None) -> bool:
-    """Whether ``step3.chamois.enabled`` asks for CHAMOIS: only a true value does (opt-in, T101).
+    """Whether ``chemical_classification.chamois.enabled`` asks for CHAMOIS: only a true value does (opt-in, T101).
 
     A missing key, ``false``, ``null`` and every other spelling mean off.
     """
@@ -36,7 +36,7 @@ def chamois_enabled(config: dict[str, Any] | None) -> bool:
 
 
 def chamois_cli_options(config: dict[str, Any] | None) -> list[str]:
-    """CLI flags of ``funsuite classify`` for the ``step3.chamois:`` config section.
+    """CLI flags of ``funsuite chemical-classification`` for the ``chemical_classification.chamois:`` config section.
 
     Opt-in (T101): ``enabled: true`` becomes ``--chamois``; anything else returns no flag, so no
     CHAMOIS run happens and every ``chamois`` block stays ``null`` ("not requested"). Unknown
