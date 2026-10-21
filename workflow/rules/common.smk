@@ -254,9 +254,6 @@ def _check_removed_container_keys():
 
 _check_removed_container_keys()
 
-#: Rules that accept a `container:` directive, keyed by their `tools.bgc_mining` name.
-CONTAINERIZED_TOOLS = ("starfish",)
-
 
 def get_container(tool):
     """Container image of a rule, or None when containers are off.
@@ -343,6 +340,9 @@ BGC_MINING_MINING_TOOLS = [
     "starfish",
 ]
 BGC_MINING_ANNOTATION_TOOLS = ["corefinder", "mibig_blast", "bigscape"]
+#: Rules that accept a `container:` directive (get_container above), keyed by their `tools.bgc_mining`
+#: name: the keys of the `containers:` section (CONFIG_SECTION_KEYS below).
+CONTAINERIZED_TOOLS = ("starfish",)
 
 
 def _active_bgc_mining_tools():
@@ -350,13 +350,18 @@ def _active_bgc_mining_tools():
 
 
 # ------------------------------------------------------------------------------
-# Known config keys (T250): steps are named by their function
+# Known config keys (T250, T367): steps are named by their function
 # ------------------------------------------------------------------------------
 # The workflow reads only the keys below. A key it does not know (a typo, or a key it no longer
 # reads) would be ignored silently and the defaults would run in its place, so it stops the
-# workflow when it is parsed, a dry run included, with one generic message per section that lists
-# the known keys (the `timeouts:` section has its own check, `_check_timeouts` below). There is
-# no alias: a key is renamed in the config, never translated here.
+# workflow when it is parsed, a dry run included: at the top level and in `tools:` since T250, and
+# inside every section since T367 (decision 42: `chemical_structure.engin` used to run the default
+# engine without a word). One generic line per section names the unknown keys and lists the known
+# ones, every section is checked before the workflow stops, and the last line names each unknown key
+# by its path. There is no alias: a key is renamed in the config, never translated here. A removed
+# key keeps its own message, which says what replaced it: its check runs first (`containers.cassis` /
+# `containers.icsbgc` above, `chemical_structure.maspr_startup_timeout` and the `npclassifier:` REST
+# keys below).
 #: Top-level keys of the config: the sections the workflow (Snakefile, rules, rule scripts and the
 #: onstart gate) reads. tests/test_config_step_keys.py keeps this equal to what the workflow reads.
 CONFIG_TOP_LEVEL_KEYS = (
@@ -393,6 +398,214 @@ TOOLS_CONFIG_KEYS = (
     "chemical_classification",
     "bioactivity_properties",
 )
+#: Keys of the `timeouts:` section (T88): the tools and steps whose rule script applies one.
+#: tests/test_workflow_patterns.py keeps them equal to funsuite_bgc_np.defaults.TOOL_TIMEOUTS_MIN.
+TIMEOUT_CONFIG_KEYS = (
+    "antismash",
+    "fbgm",
+    "funbgcex",
+    "icsbgc",
+    "cassis",
+    "interproscan",
+    "smips",
+    "starfish",
+    "corefinder",
+    "mibig_blast",
+    "bigscape",
+    "consolidation",
+    "bgc_annotate",
+    "chemical_structure",
+    "chemical_classification",
+    "bioactivity_properties",
+    "bgc_mac_map",
+    "admet_ai",
+    "chamois",
+    "maspr",
+    "npclassifier",
+    "paras",
+    "deeploc2",
+    "refhits",
+    "eggnog",
+    "cazy",
+    "merops",
+    "tcdb",
+)
+#: Keys that every rule's own section takes besides its tool's settings: `threads`, the optional
+#: override `rule_cpus` reads (T100), and `mem_mb` / `time_min`, the rule's `resources:`.
+RULE_CONFIG_KEYS = ("threads", "mem_mb", "time_min")
+#: Keys of the `consolidation:` section: exactly what the bgc_consolidation rule reads.
+CONSOLIDATION_CONFIG_KEYS = (
+    "strategy",
+    "min_overlap_bp",
+    "min_overlap_fraction",
+    "captain_max_distance_bp",
+    "skip_bigscape",
+    "skip_mibig_blast",
+    "skip_corefinder",
+    "threads",
+    "mem_mb",
+    "time_min",
+)
+#: Keys of the `bgc_annotate:` section: exactly what the bgc_annotate rule reads.
+BGC_ANNOTATE_CONFIG_KEYS = ("strategy", "threads", "mem_mb", "time_min")
+#: Keys of the `chemical_structure.paras:` section: the opt-in switch and the model.
+CHEMICAL_STRUCTURE_PARAS_KEYS = ("enabled", "model")
+#: Keys of every config section that is a mapping, by its path (a nested section such as
+#: `chemical_structure.paras` has its own entry): exactly what the workflow reads in it, that is the
+#: rule's params, `resources:` and `threads:`, the adapter or strategy its rule script hands the
+#: section to, the onstart gate and the helpers it calls, and the checks of this file. A key that only
+#: a rule script sets (`antismash_dir` of icsbgc / cassis, from the rule's input; `timeout_min`, from
+#: `timeouts:`) is not a config key. tests/test_config_step_keys.py keeps every entry equal to those
+#: readers, so a key added to a reader without its entry (or the reverse) fails the unit tier, and
+#: checks that it holds every key of the package's `TOOL_DEFAULTS` section of the same name and every
+#: key the shipped configs set.
+CONFIG_SECTION_KEYS = {
+    # Documented by config/config.yaml, read by nothing yet: the workflow writes results/, logs/
+    # and tmp/ and discovers data/genomes/ whatever they say (card T378).
+    "dirs": ("genomes", "results", "logs", "tmp"),
+    "containers": CONTAINERIZED_TOOLS,
+    "tools": TOOLS_CONFIG_KEYS,
+    "timeouts": TIMEOUT_CONFIG_KEYS,
+    "antismash": ("annotation_profile", "extra_args", *RULE_CONFIG_KEYS),
+    "fbgm": (
+        "pred_score_top_ratio",
+        "pred_score_threshold",
+        "n_submodel",
+        "fbgm_script",
+        *RULE_CONFIG_KEYS,
+    ),
+    "funbgcex": (
+        "mode",
+        "gap",
+        "bgc_gap",
+        "min_length",
+        "num_checked",
+        "min_identity",
+        "additional_genes",
+        "funbgcex_script",
+        *RULE_CONFIG_KEYS,
+    ),
+    "icsbgc": ("evalue", "skip_cassis", "meme_bin_dir", *RULE_CONFIG_KEYS),
+    "cassis": (
+        "anchors",
+        "anchors_file",
+        "anchors_from_smips",
+        "gap_length",
+        "frequency",
+        "max_frequency",
+        "meme_evalue",
+        "fimo_pvalue",
+        "meme_bin_dir",
+        *RULE_CONFIG_KEYS,
+    ),
+    "starfish": ("sketch_merge_bp", *RULE_CONFIG_KEYS),
+    "corefinder": ("corefinder_script", "model_dir", *RULE_CONFIG_KEYS),
+    "mibig_blast": ("evalue", "database_dir", *RULE_CONFIG_KEYS),
+    "bigscape": ("cutoff", "classify", *RULE_CONFIG_KEYS),
+    "consolidation": CONSOLIDATION_CONFIG_KEYS,
+    "bgc_annotate": BGC_ANNOTATE_CONFIG_KEYS,
+    "chemical_structure": (
+        "engine",
+        "maspr_env",
+        "maspr_k",
+        "maspr_flank",
+        "paras",
+        *RULE_CONFIG_KEYS,
+    ),
+    "chemical_structure.paras": CHEMICAL_STRUCTURE_PARAS_KEYS,
+    "chemical_classification": ("method", "chamois", *RULE_CONFIG_KEYS),
+    "chemical_classification.chamois": ("enabled",),
+    "bioactivity_properties": ("model", "admet_ai", *RULE_CONFIG_KEYS),
+    "bioactivity_properties.admet_ai": ("enabled",),
+    "npclassifier": ("enabled",),
+    "classyfire": (
+        "enabled",
+        "mirror",
+        "endpoint",
+        "submit_queries",
+        "timeout_s",
+        "max_retries",
+        "requests_per_second",
+        "poll_interval_s",
+        "poll_timeout_s",
+        "cache_dir",
+    ),
+    "deeppk": (
+        "enabled",
+        "endpoint",
+        "pred_type",
+        "timeout_s",
+        "max_retries",
+        "poll_interval_s",
+        "job_timeout_s",
+        "cache_dir",
+    ),
+}
+
+#: `chemical_structure:` keys that were removed, with what replaced them. A workflow that still
+#: sets one stops when it is parsed, naming the replacement: refused, never ignored and never read
+#: as an alias (the retired-setting pattern of T130 / T131).
+RETIRED_CHEMICAL_STRUCTURE_KEYS = {
+    "maspr_startup_timeout": (
+        "MASPR no longer runs a server (T190), so there is no start-up to wait for: upstream's "
+        "predictor is called by a batch driver process in the funsuite-maspr environment. The "
+        "driver run is bounded by `timeouts.chemical_structure` (`funsuite chemical-structure --timeout-min`), and "
+        "`timeouts.maspr` for the standalone `funsuite maspr`"
+    ),
+}
+
+
+def _check_chemical_structure_retired_keys():
+    """A removed `chemical_structure:` key (see RETIRED_CHEMICAL_STRUCTURE_KEYS) stops the workflow when it is parsed."""
+    retired = sorted(
+        set(config.get("chemical_structure") or {})
+        & set(RETIRED_CHEMICAL_STRUCTURE_KEYS)
+    )
+    if retired:
+        raise WorkflowError(
+            "Removed key(s) in the 'chemical_structure' config section: "
+            + "; ".join(
+                f"chemical_structure.{key}: {RETIRED_CHEMICAL_STRUCTURE_KEYS[key]}"
+                for key in retired
+            )
+            + ". Remove the key (config/README.md)."
+        )
+
+
+_check_chemical_structure_retired_keys()
+
+#: `npclassifier:` keys of the REST call NP-Classifier no longer makes (T191): the endpoint, request
+#: timeout, retries, request rate and answer cache. Only `enabled` is left. A workflow that still sets
+#: one stops when it is parsed, naming the new behaviour (refused, never ignored and never an alias).
+#: tests/test_workflow_patterns.py keeps this tuple equal to
+#: funsuite_bgc_np.npclassifier.RETIRED_REST_SETTINGS.
+RETIRED_NPCLASSIFIER_KEYS = (
+    "endpoint",
+    "timeout_s",
+    "max_retries",
+    "requests_per_second",
+    "cache_dir",
+)
+
+
+def _check_npclassifier_retired_keys():
+    """A removed `npclassifier:` key (see RETIRED_NPCLASSIFIER_KEYS) stops the workflow when it is parsed."""
+    section = config.get("npclassifier") or {}
+    retired = [key for key in RETIRED_NPCLASSIFIER_KEYS if key in section]
+    if retired:
+        raise WorkflowError(
+            "Removed key(s) in the 'npclassifier' config section: "
+            + ", ".join(f"npclassifier.{key}" for key in retired)
+            + ". NP-Classifier no longer runs through the GNPS2 REST service (T191), so there is no "
+            "endpoint, request timeout, retry count, request rate or answer cache to set: upstream's "
+            "classifier runs locally in the funsuite-npclassifier environment that "
+            "'funsuite setup --tools npclassifier' installs, bounded by `timeouts.chemical_classification` "
+            "(`timeouts.npclassifier` for the standalone `funsuite npclassifier`). Only "
+            "`npclassifier.enabled` is read. Remove the key(s) (config/README.md)."
+        )
+
+
+_check_npclassifier_retired_keys()
 
 
 def _unknown_keys(section, known, where):
@@ -405,25 +618,55 @@ def _unknown_keys(section, known, where):
     )
 
 
+def _config_section(path):
+    """The value at the dotted `path` of the config, or None when a level is absent, null or not a
+    mapping (a parent that is not a mapping is reported on its own line)."""
+    value = config
+    for name in path.split("."):
+        if not isinstance(value, dict):
+            return None
+        value = value.get(name)
+    return value
+
+
 def _check_config_keys():
-    """An unknown top-level key or `tools:` key stops the workflow when it is parsed (T250)."""
-    problems = [
-        line
-        for line in (
-            _unknown_keys(
-                config, CONFIG_TOP_LEVEL_KEYS, "at the top level of the config"
-            ),
-            _unknown_keys(
-                config.get("tools"), TOOLS_CONFIG_KEYS, "in the 'tools' config section"
-            ),
+    """An unknown key at the top level of the config (T250) or in any section of CONFIG_SECTION_KEYS
+    (T367), and a section that is not a mapping, stop the workflow when it is parsed, every one named
+    in one message."""
+    problems = []
+    paths = []
+    line = _unknown_keys(
+        config, CONFIG_TOP_LEVEL_KEYS, "at the top level of the config"
+    )
+    if line:
+        problems.append(line)
+        paths.extend(
+            sorted(str(key) for key in set(config) - set(CONFIG_TOP_LEVEL_KEYS))
         )
-        if line
-    ]
+    for path, known in CONFIG_SECTION_KEYS.items():
+        section = _config_section(path)
+        if section is None:
+            continue
+        if not isinstance(section, dict):
+            problems.append(
+                f"'{path}' must be a mapping of {', '.join(known)}; got {section!r} "
+                "(config/README.md)."
+            )
+            continue
+        line = _unknown_keys(section, known, f"in the '{path}' config section")
+        if line:
+            problems.append(line)
+            paths.extend(
+                f"{path}.{key}"
+                for key in sorted(str(key) for key in set(section) - set(known))
+            )
     if problems:
-        raise WorkflowError(
-            "\n".join(problems)
-            + "\nRemove or rename them: the workflow would not read them (config/README.md)."
-        )
+        if paths:
+            problems.append(
+                f"Remove or rename them ({', '.join(paths)}): the workflow would not read "
+                "them (config/README.md)."
+            )
+        raise WorkflowError("\n".join(problems))
 
 
 _check_config_keys()
@@ -491,38 +734,6 @@ def _check_corefinder_reads_antismash():
 
 _check_corefinder_reads_antismash()
 
-#: Keys of the `consolidation:` section: exactly what the bgc_consolidation rule reads.
-CONSOLIDATION_CONFIG_KEYS = (
-    "strategy",
-    "min_overlap_bp",
-    "min_overlap_fraction",
-    "captain_max_distance_bp",
-    "skip_bigscape",
-    "skip_mibig_blast",
-    "skip_corefinder",
-    "threads",
-    "mem_mb",
-    "time_min",
-)
-
-
-def _check_consolidation_keys():
-    """Any other `consolidation:` key (a typo, or a setting that was removed, such as the
-    Starship element distance cutoff retired in T90) stops the workflow when it is parsed,
-    instead of being ignored silently."""
-    unknown = sorted(
-        set(config.get("consolidation") or {}) - set(CONSOLIDATION_CONFIG_KEYS)
-    )
-    if unknown:
-        raise WorkflowError(
-            f"Unknown key(s) in the 'consolidation' config section: {', '.join(unknown)}. "
-            f"The bgc_consolidation rule reads only {', '.join(CONSOLIDATION_CONFIG_KEYS)} "
-            "(config/README.md); remove the other keys."
-        )
-
-
-_check_consolidation_keys()
-
 
 def _check_captain_max_distance():
     """`consolidation.captain_max_distance_bp` is a whole number of bp, 0 or more (T192): the
@@ -543,62 +754,17 @@ def _check_captain_max_distance():
 
 _check_captain_max_distance()
 
-#: `chemical_structure:` keys that were removed, with what replaced them. A workflow that still
-#: sets one stops when it is parsed, naming the replacement: refused, never ignored and never read
-#: as an alias (the retired-setting pattern of T130 / T131).
-RETIRED_CHEMICAL_STRUCTURE_KEYS = {
-    "maspr_startup_timeout": (
-        "MASPR no longer runs a server (T190), so there is no start-up to wait for: upstream's "
-        "predictor is called by a batch driver process in the funsuite-maspr environment. The "
-        "driver run is bounded by `timeouts.chemical_structure` (`funsuite chemical-structure --timeout-min`), and "
-        "`timeouts.maspr` for the standalone `funsuite maspr`"
-    ),
-}
-
-
-def _check_chemical_structure_retired_keys():
-    """A removed `chemical_structure:` key (see RETIRED_CHEMICAL_STRUCTURE_KEYS) stops the workflow when it is parsed."""
-    retired = sorted(
-        set(config.get("chemical_structure") or {})
-        & set(RETIRED_CHEMICAL_STRUCTURE_KEYS)
-    )
-    if retired:
-        raise WorkflowError(
-            "Removed key(s) in the 'chemical_structure' config section: "
-            + "; ".join(
-                f"chemical_structure.{key}: {RETIRED_CHEMICAL_STRUCTURE_KEYS[key]}"
-                for key in retired
-            )
-            + ". Remove the key (config/README.md)."
-        )
-
-
-_check_chemical_structure_retired_keys()
-
 #: Models `chemical_structure.paras.model` may name (T243): the `funsuite chemical-structure --paras-model` choices,
 #: `funsuite_bgc_np.paras.PARAS_MODEL_KEYS`, which tests/test_workflow_patterns.py keeps equal to this tuple.
 PARAS_MODEL_KEYS = ("paras", "paras-all-substrates", "parasect", "parasect-bacterial")
-#: Keys of the `chemical_structure.paras:` section: the opt-in switch and the model.
-CHEMICAL_STRUCTURE_PARAS_KEYS = ("enabled", "model")
 
 
 def _check_chemical_structure_paras():
-    """`chemical_structure.paras` (T243, opt-in): a mapping of `enabled` and `model`, the model one of PARAS_MODEL_KEYS.
-    A misspelt key or an unknown model stops the workflow when it is parsed, instead of a job that runs
-    without PARAS or fails after Steps 1."""
-    section = (config.get("chemical_structure") or {}).get("paras")
-    if section is None:
-        return
-    if not isinstance(section, dict):
-        raise WorkflowError(
-            f"'chemical_structure.paras' must be a mapping of {', '.join(CHEMICAL_STRUCTURE_PARAS_KEYS)}; got {section!r} (config/README.md)."
-        )
-    unknown = sorted(set(section) - set(CHEMICAL_STRUCTURE_PARAS_KEYS))
-    if unknown:
-        raise WorkflowError(
-            f"Unknown key(s) in 'chemical_structure.paras': {', '.join(unknown)}. Known: {', '.join(CHEMICAL_STRUCTURE_PARAS_KEYS)} "
-            "(config/README.md)."
-        )
+    """`chemical_structure.paras` (T243, opt-in): the model one of PARAS_MODEL_KEYS. An unknown model stops the
+    workflow when it is parsed, instead of a job that fails after BGC Mining; a section that is not a mapping of
+    `enabled` and `model`, or holds another key, was refused before (`_check_config_keys`, T367).
+    """
+    section = (config.get("chemical_structure") or {}).get("paras") or {}
     model = section.get("model")
     if model not in (None, "") and model not in PARAS_MODEL_KEYS:
         raise WorkflowError(
@@ -608,39 +774,6 @@ def _check_chemical_structure_paras():
 
 
 _check_chemical_structure_paras()
-
-#: `npclassifier:` keys of the REST call NP-Classifier no longer makes (T191): the endpoint, request
-#: timeout, retries, request rate and answer cache. Only `enabled` is left. A workflow that still sets
-#: one stops when it is parsed, naming the new behaviour (refused, never ignored and never an alias).
-#: tests/test_workflow_patterns.py keeps this tuple equal to
-#: funsuite_bgc_np.npclassifier.RETIRED_REST_SETTINGS.
-RETIRED_NPCLASSIFIER_KEYS = (
-    "endpoint",
-    "timeout_s",
-    "max_retries",
-    "requests_per_second",
-    "cache_dir",
-)
-
-
-def _check_npclassifier_retired_keys():
-    """A removed `npclassifier:` key (see RETIRED_NPCLASSIFIER_KEYS) stops the workflow when it is parsed."""
-    section = config.get("npclassifier") or {}
-    retired = [key for key in RETIRED_NPCLASSIFIER_KEYS if key in section]
-    if retired:
-        raise WorkflowError(
-            "Removed key(s) in the 'npclassifier' config section: "
-            + ", ".join(f"npclassifier.{key}" for key in retired)
-            + ". NP-Classifier no longer runs through the GNPS2 REST service (T191), so there is no "
-            "endpoint, request timeout, retry count, request rate or answer cache to set: upstream's "
-            "classifier runs locally in the funsuite-npclassifier environment that "
-            "'funsuite setup --tools npclassifier' installs, bounded by `timeouts.chemical_classification` "
-            "(`timeouts.npclassifier` for the standalone `funsuite npclassifier`). Only "
-            "`npclassifier.enabled` is read. Remove the key(s) (config/README.md)."
-        )
-
-
-_check_npclassifier_retired_keys()
 
 #: Values of `consolidation.strategy` (T96): the Step 1 strategies registered in
 #: workflow/scripts/factory.py (`StrategyFactory.list_mining_strategies()`), which
@@ -769,10 +902,6 @@ def get_bgc_annotate_bgc_mining_inputs(wildcards):
     return [f"results/{wildcards.sample}/{tool}" for tool in tools]
 
 
-#: Keys of the `bgc_annotate:` section: exactly what the bgc_annotate rule reads.
-BGC_ANNOTATE_CONFIG_KEYS = ("strategy", "threads", "mem_mb", "time_min")
-
-
 def _check_bgc_annotate():
     """BGC Annotate (T265): `tools.bgc_annotate` is a list of built annotators, `bgc_annotate.strategy` a
     registered strategy and the `bgc_annotate:` section holds only the keys the rule reads. Anything else
@@ -818,19 +947,8 @@ def _check_bgc_annotate():
                 f"{', '.join(missing)} to tools.bgc_mining or drop {name} from tools.bgc_annotate "
                 "(config/README.md)."
             )
+    # The section is a mapping of BGC_ANNOTATE_CONFIG_KEYS only: `_check_config_keys` refused anything else (T367).
     section = config.get("bgc_annotate") or {}
-    if not isinstance(section, dict):
-        raise WorkflowError(
-            f"'bgc_annotate' must be a mapping of {', '.join(BGC_ANNOTATE_CONFIG_KEYS)}; got {section!r} "
-            "(config/README.md)."
-        )
-    unknown = sorted(str(key) for key in set(section) - set(BGC_ANNOTATE_CONFIG_KEYS))
-    if unknown:
-        raise WorkflowError(
-            f"Unknown key(s) in the 'bgc_annotate' config section: {', '.join(unknown)}. "
-            f"The bgc_annotate rule reads only {', '.join(BGC_ANNOTATE_CONFIG_KEYS)} (config/README.md); "
-            "remove the other keys."
-        )
     strategy = section.get("strategy", "ensemble")
     if (
         not isinstance(strategy, str)
@@ -844,51 +962,13 @@ def _check_bgc_annotate():
 
 _check_bgc_annotate()
 
-#: Keys of the `timeouts:` section (T88): the tools and steps whose rule script applies one.
-#: tests/test_workflow_patterns.py keeps them equal to funsuite_bgc_np.defaults.TOOL_TIMEOUTS_MIN.
-TIMEOUT_CONFIG_KEYS = (
-    "antismash",
-    "fbgm",
-    "funbgcex",
-    "icsbgc",
-    "cassis",
-    "interproscan",
-    "smips",
-    "starfish",
-    "corefinder",
-    "mibig_blast",
-    "bigscape",
-    "consolidation",
-    "bgc_annotate",
-    "chemical_structure",
-    "chemical_classification",
-    "bioactivity_properties",
-    "bgc_mac_map",
-    "admet_ai",
-    "chamois",
-    "maspr",
-    "npclassifier",
-    "paras",
-    "deeploc2",
-    "refhits",
-    "eggnog",
-    "cazy",
-    "merops",
-    "tcdb",
-)
-
 
 def _check_timeouts():
-    """A misspelt `timeouts:` key would leave its job without a limit, and a limit that is not a
-    positive number of minutes cannot be applied: both stop the workflow when it is parsed.
+    """A limit that is not a positive number of minutes cannot be applied: it stops the workflow when
+    it is parsed. A misspelt `timeouts:` key, which would leave its job without a limit, was refused
+    before (TIMEOUT_CONFIG_KEYS, `_check_config_keys`).
     """
     timeouts = config.get("timeouts") or {}
-    unknown = sorted(set(timeouts) - set(TIMEOUT_CONFIG_KEYS))
-    if unknown:
-        raise WorkflowError(
-            f"Unknown key(s) in the 'timeouts' config section: {', '.join(unknown)}. "
-            f"Known keys: {', '.join(TIMEOUT_CONFIG_KEYS)} (config/README.md)."
-        )
     bad = sorted(
         key
         for key, value in timeouts.items()

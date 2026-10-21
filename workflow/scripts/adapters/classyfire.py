@@ -42,7 +42,8 @@ def _is_false(value: Any) -> bool:
 
 
 def classyfire_cli_options(config: dict[str, Any] | None, prefix: str = "--") -> list[str]:
-    """CLI flags for the ``classyfire:`` config keys that are set (unknown keys ignored).
+    """CLI flags for the ``classyfire:`` config keys that are set (a key not listed here is ignored here; the workflow
+    refuses it when it is parsed, T367).
 
     ``mirror: ""`` / ``endpoint: ""`` are forwarded verbatim (they disable that host);
     ``submit_queries: false`` becomes ``{prefix}lookup-only``.

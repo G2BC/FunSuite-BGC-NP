@@ -35,7 +35,8 @@ def admet_ai_cli_options(config: dict[str, Any] | None) -> list[str]:
     """CLI flags of ``funsuite bioactivity-properties`` for the ``bioactivity_properties.admet_ai:`` config section.
 
     ``enabled: false`` becomes ``--skip-admet-ai`` (ADMET-AI is not called; the logP / TPSA /
-    HBD / HBA / QED / Lipinski fields stay ``null``, ``not_computed``). Unknown keys are ignored.
+    HBD / HBA / QED / Lipinski fields stay ``null``, ``not_computed``). Another key is ignored here; the workflow
+    refuses it when it is parsed (T367).
     """
     cfg = config or {}
     if _is_false(cfg.get("enabled")):

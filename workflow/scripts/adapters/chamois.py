@@ -39,8 +39,8 @@ def chamois_cli_options(config: dict[str, Any] | None) -> list[str]:
     """CLI flags of ``funsuite chemical-classification`` for the ``chemical_classification.chamois:`` config section.
 
     Opt-in (T101): ``enabled: true`` becomes ``--chamois``; anything else returns no flag, so no
-    CHAMOIS run happens and every ``chamois`` block stays ``null`` ("not requested"). Unknown
-    keys are ignored.
+    CHAMOIS run happens and every ``chamois`` block stays ``null`` ("not requested"). Another key
+    is ignored here; the workflow refuses it when it is parsed (T367).
     """
     return [CHAMOIS_ENABLE_FLAG] if chamois_enabled(config) else []
 

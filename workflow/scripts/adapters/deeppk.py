@@ -51,7 +51,8 @@ def deeppk_enabled(config: dict[str, Any] | None) -> bool:
 
 
 def deeppk_cli_options(config: dict[str, Any] | None, prefix: str = "--") -> list[str]:
-    """CLI flags for the ``deeppk:`` config keys that are set (unknown keys ignored)."""
+    """CLI flags for the ``deeppk:`` config keys that are set (a key not listed here is ignored here; the workflow
+    refuses it when it is parsed, T367)."""
     cfg = config or {}
     args: list[str] = []
     for key, option in DEEPPK_OPTION_KEYS:
