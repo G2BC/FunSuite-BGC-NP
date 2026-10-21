@@ -1253,9 +1253,10 @@ RUN_ROWS = (
 )
 
 
-def _fake_run_nextflow(tmp_path: Path, returncode: int = 0) -> Path:
-    """A nextflow that records its argv and, as the pipeline does, writes <outdir>/<outprefix>.tsv and .json, the trace the
-    run config names (raw: realtime in ms, peak_rss in bytes) and a task directory in -work-dir."""
+def _fake_run_nextflow(tmp_path: Path, returncode: int = 0, json_source: Path | None = None) -> Path:
+    """A nextflow that records its argv and, as the pipeline does, writes <outdir>/<outprefix>.tsv and .json (a copy of
+    ``json_source``, else no result), the trace the run config names (raw: realtime in ms, peak_rss in bytes) and a task
+    directory in -work-dir."""
     trace = (
         "task_id\tname\tstatus\texit\trealtime\t%cpu\tpeak_rss\n"
         "1\tINTERPROSCAN:SCAN_SEQUENCES:PFAM:SEARCH_PFAM (1)\tCOMPLETED\t0\t1500\t99.0\t1048576\n"
@@ -1273,7 +1274,11 @@ def _fake_run_nextflow(tmp_path: Path, returncode: int = 0) -> Path:
         f"printf '{trace}' > \"$out/interproscan_trace.txt\"\n"
         f"if [ {returncode} -ne 0 ]; then echo \"ERROR ~ Error executing process > 'RUN_DEEPTMHMM2_CPU'\" >&2; exit {returncode}; fi\n"
         f"printf '{RUN_ROWS}' > \"$out/$prefix.tsv\"\n"
-        "printf '{\"results\": []}' > \"$out/$prefix.json\"\n",
+        + (
+            f"cp '{json_source}' \"$out/$prefix.json\"\n"
+            if json_source is not None
+            else "printf '{\"results\": []}' > \"$out/$prefix.json\"\n"
+        ),
     )
 
 
@@ -1395,6 +1400,9 @@ def test_run_interproscan_runs_every_installed_member_once_and_records_it(run_ho
         "tasks": 2, "completed": 2, "realtime_s": 90.0, "peak_rss_bytes": 7000000000
     }
     assert results["tsv_sha256"] == hashlib.sha256((out / "interproscan.tsv").read_bytes()).hexdigest()
+    # what TreeGrafter gave the PANTHER matches (card T326): the fake JSON holds none; the fake install no script
+    assert results["panther"]["ran"] is True and results["panther"]["status"] == "no_match"
+    assert manifest["tool_version"]["treegrafter_script_sha256"] is None
 
     # The same members on the same proteome: reused, whatever the CPU count; other members: run again.
     interproscan.run_interproscan(run_host["genome"], output_dir=run_host["tmp"] / "results", cpus=8)
@@ -1500,3 +1508,167 @@ def test_interproscan_is_no_bgc_mining_tool_and_runs_on_a_list_of_proteins(run_h
         json.dumps({"tool": "interproscan", "proteome": {"proteins": 0}, "runs": []}), encoding="utf-8"
     )
     assert interproscan.interproscan_run_problems(empty) == []
+
+
+# ------------------------------------------------------------------------------
+# PANTHER subfamilies: what TreeGrafter assigned (card T326)
+# ------------------------------------------------------------------------------
+
+
+def _panther_match(family: str = "PTHR11014", model: str | None = None, node: str | None = None, library: str = "PANTHER") -> dict:
+    """A match as InterProScan 6's JSON writes it (``ProcessOutputJSON.writePANTHER``): ``model-ac`` is the subfamily
+    TreeGrafter gave, else the family; ``ancestralNode`` the node it grafted the sequence to, else null."""
+    return {
+        "signature": {"accession": family, "signatureLibraryRelease": {"library": library, "version": "19.0"}},
+        "model-ac": model or family,
+        "ancestralNode": node,
+        "locations": [{"start": 1, "end": 9}],
+    }
+
+
+def test_panther_subfamilies_count_what_treegrafter_gave() -> None:
+    from funsuite_bgc_np.interproscan import TREEGRAFTER_DEFECT, TREEGRAFTER_DEFECT_SHA256, PantherSubfamilies
+
+    none = PantherSubfamilies()
+    none.add({"matches": [_panther_match(), _panther_match("PF00067", library="Pfam")]})
+    none.add({"matches": [_panther_match("PTHR24305"), _panther_match("PTHR24305")]})  # two matches, one sequence
+    none.add({"matches": []})
+    expected = {
+        "ran": True,
+        "matches": 3,
+        "sequences": 2,
+        "placed_by_treegrafter": 0,
+        "with_subfamily": 0,
+        "distinct_subfamilies": 0,
+        "status": "none_placed",
+        "statement": "TreeGrafter placed none of the 3 PANTHER match(es) (2 sequence(s)) and assigned no subfamily: every "
+        "PANTHER match carries its family only.",
+        "known_cause": None,
+    }
+    assert none.record(ran=True, treegrafter_sha256=None) == expected
+    assert none.record(ran=True, treegrafter_sha256="0" * 64) == expected  # another script: no cause is claimed
+    # the release's script: the cause is named
+    assert none.record(ran=True, treegrafter_sha256=TREEGRAFTER_DEFECT_SHA256)["known_cause"] == TREEGRAFTER_DEFECT
+
+    placed = PantherSubfamilies()
+    placed.add({"matches": [_panther_match(node="PTN000123456")]})
+    placed.add({"matches": [_panther_match(model="PTHR11014-SF63")]})  # not a subfamily accession: no subfamily
+    record = placed.record(ran=True, treegrafter_sha256=TREEGRAFTER_DEFECT_SHA256)
+    assert (record["status"], record["placed_by_treegrafter"], record["with_subfamily"], record["known_cause"]) == ("no_subfamily", 1, 0, None)
+    assert record["statement"].startswith("TreeGrafter placed 1 of the 2 PANTHER match(es), none at a node PANTHER annotates")
+
+    assigned = PantherSubfamilies()
+    assigned.add({"matches": [_panther_match(model="PTHR11014:SF63", node="PTN000123456")]})
+    assigned.add({"matches": [_panther_match(model="PTHR11014:SF63", node="PTN000123456")]})
+    assigned.add({"matches": [_panther_match("PTHR24305", model="PTHR24305:SF1", node="PTN000999")]})
+    assigned.add({"matches": [_panther_match("PTHR46206")]})  # one TreeGrafter could not place
+    record = assigned.record(ran=True, treegrafter_sha256=TREEGRAFTER_DEFECT_SHA256)
+    assert (record["status"], record["with_subfamily"], record["distinct_subfamilies"], record["placed_by_treegrafter"]) == ("assigned", 3, 2, 3)
+    assert record["statement"] == "TreeGrafter assigned a subfamily to 3 of the 4 PANTHER match(es) (2 distinct subfamily(ies); 3 placed)."
+    assert record["known_cause"] is None
+
+    assert PantherSubfamilies().record(ran=True, treegrafter_sha256=None)["status"] == "no_match"
+    assert none.record(ran=False, treegrafter_sha256=None)["status"] == "not_run"
+    assert interproscan.panther_ran(["Pfam", "PANTHER"]) and not interproscan.panther_ran(["Pfam"])
+
+
+def test_the_treegrafter_defect_is_the_releases_script_and_its_diagnosis() -> None:
+    from funsuite_bgc_np.interproscan import TREEGRAFTER_DEFECT, TREEGRAFTER_DEFECT_SHA256, TREEGRAFTER_SCRIPT
+
+    assert re.fullmatch(r"[0-9a-f]{64}", TREEGRAFTER_DEFECT_SHA256) and TREEGRAFTER_SCRIPT == "bin/treegrafter.py"
+    for words in (INTERPROSCAN_VERSION, "Tree_MSF/<family>.AN.fasta", "summed length", "alignment width", "exit status 0", "#360", "T326"):
+        assert words in TREEGRAFTER_DEFECT, words
+
+
+def test_the_health_notes_a_treegrafter_script_that_assigns_no_subfamily(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    from funsuite_bgc_np.interproscan import TREEGRAFTER_DEFECT, treegrafter_defect_note, treegrafter_script_sha256
+
+    install = fake_interproscan_install(tmp_path)
+    monkeypatch.setenv("FUNSUITE_INTERPROSCAN_DIR", str(install))
+    monkeypatch.setattr("funsuite_bgc_np.interproscan.nextflow_problem", lambda: None)
+    monkeypatch.setattr("funsuite_bgc_np.interproscan.interproscan_container_problems", lambda *_: [])
+    assert treegrafter_script_sha256(install) is None and treegrafter_defect_note(install) is None  # no script
+    assert treegrafter_script_sha256(None) is None
+    script = install / "pipeline" / "bin" / "treegrafter.py"
+    script.parent.mkdir(parents=True)
+    script.write_text("#!/usr/bin/env python3\n# a script\n", encoding="utf-8")
+    digest = hashlib.sha256(script.read_bytes()).hexdigest()
+    assert treegrafter_script_sha256(install) == digest and treegrafter_defect_note(install) is None  # another script
+    assert not any(note.startswith("PANTHER:") for note in check_interproscan_health()["notes"])
+    monkeypatch.setattr("funsuite_bgc_np.interproscan.TREEGRAFTER_DEFECT_SHA256", digest)
+    health = check_interproscan_health()
+    assert health["ready"] is True, health["errors"]  # a note, never a failure: the families are still reported
+    assert health["notes"][-1] == f"PANTHER: {TREEGRAFTER_DEFECT}" == treegrafter_defect_note(install)
+
+
+def test_a_run_records_the_panther_subfamilies_and_says_when_treegrafter_placed_none(
+    run_host: dict, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from funsuite_bgc_np.cassis import SmipsProtein
+    from funsuite_bgc_np.interproscan import TREEGRAFTER_DEFECT
+    from funsuite_bgc_np.reporting import TimeLimit
+
+    source = run_host["tmp"] / "run.json"
+    source.write_text(
+        json.dumps(
+            {
+                "interproscan-version": INTERPROSCAN_VERSION,
+                "interpro-version": INTERPRO_DATA_VERSION,
+                "results": [
+                    {"sequence": "MKSA", "md5": "x", "matches": [_panther_match()], "xref": [{"id": "TAG_1", "name": "TAG_1"}]},
+                    {"sequence": "MQQQ", "md5": "y", "matches": [], "xref": [{"id": "TAG_2", "name": "TAG_2"}]},
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    _fake_run_nextflow(run_host["tmp"] / "env", json_source=source)
+    script = run_host["install"] / "pipeline" / "bin" / "treegrafter.py"
+    script.parent.mkdir(parents=True)
+    script.write_text("# the release's TreeGrafter script\n", encoding="utf-8")
+    digest = hashlib.sha256(script.read_bytes()).hexdigest()
+    monkeypatch.setattr("funsuite_bgc_np.interproscan.TREEGRAFTER_DEFECT_SHA256", digest)
+    apps = interproscan.prepare_interproscan(None)
+    lines: list[str] = []
+    out = run_host["tmp"] / "chunk"
+    record = interproscan.run_interproscan_on_proteins(
+        [SmipsProtein("TAG_1", "MKSA"), SmipsProtein("TAG_2", "MQQQ")],
+        out,
+        sample="S1",
+        parameters=interproscan.run_parameters(apps, cpus=2),
+        limit=TimeLimit.start("bgc_annotate", None),
+        input_label="2 protein(s)",
+        progress=lines.append,
+    )
+    assert record["tool_version"]["treegrafter_script_sha256"] == digest
+    panther = record["results"]["panther"]
+    assert (panther["status"], panther["matches"], panther["placed_by_treegrafter"]) == ("none_placed", 1, 0)
+    assert panther["known_cause"] == TREEGRAFTER_DEFECT and record == interproscan.load_interproscan_run(out)
+    (said,) = [line for line in lines if line.startswith("PANTHER: ")]
+    assert said == f"PANTHER: {panther['statement']} {TREEGRAFTER_DEFECT}"
+
+    # a JSON InterProScan cannot have written after exit status 0 fails the run loudly, the task directories kept
+    source.write_text('{"results": [', encoding="utf-8")
+    with pytest.raises(RuntimeError, match="ended with exit code 0 but its interproscan.json cannot be read"):
+        interproscan.run_interproscan_on_proteins(
+            [SmipsProtein("TAG_1", "MKSA")],
+            run_host["tmp"] / "broken",
+            sample="S1",
+            parameters=interproscan.run_parameters(apps, cpus=2),
+            limit=TimeLimit.start("bgc_annotate", None),
+            input_label="1 protein",
+        )
+    assert (run_host["tmp"] / "broken" / "interproscan_work").is_dir()
+
+
+@pytest.mark.integration
+def test_the_installed_release_ships_the_treegrafter_script_the_constant_names() -> None:
+    """The constant is the installed 6.0.3.0 release's own script (card T326); skipped without an install."""
+    install = interproscan.find_interproscan()
+    if install is None:
+        pytest.skip("InterProScan is not installed (funsuite setup --tools interproscan)")
+    script = Path(install) / "pipeline" / interproscan.TREEGRAFTER_SCRIPT
+    assert interproscan.treegrafter_script_sha256(install) == interproscan.TREEGRAFTER_DEFECT_SHA256, script
+    # the defect itself: the expected length is summed over every line of the alignment that is not a header
+    text = script.read_text(encoding="utf-8")
+    assert 'if line[0] != ">":\n                    length += len(line)' in text

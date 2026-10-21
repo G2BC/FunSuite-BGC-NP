@@ -40,6 +40,12 @@ written as no row, so no localization row is ever made up. TMbed, InterProScan's
 Which members the run had, and why the others did not run, is the record's (``members``), repeated in the run's
 summary.
 
+PANTHER subfamilies (card T326): a ``domain`` row of PANTHER carries ``subfamily``, ``protein_class``, ``graft_point``
+and ``ancestral_node`` only when InterProScan's TreeGrafter step gave them, and InterProScan 6.0.3.0's gives none
+(``interproscan.TREEGRAFTER_DEFECT``). What it gave the run of the scope is the record's ``results.panther``
+(:func:`assemble_run`), repeated in the summary (``panther_subfamilies``) and, when it placed no match, said in a note of
+the run, so a reader of subfamilies is never left to infer it from absent qualifiers.
+
 A protein of the scope is tied to its result by its sequence key (spec §1.5), computed from the sequence InterProScan
 read: one set of rows per sequence, reported by the runner at every locus tag that carries it. A protein InterProScan
 wrote no result for fails its chunk. InterProScan's JSON is read one result at a time
@@ -84,6 +90,7 @@ from ..interproscan import (
     RUN_MANIFEST_SUFFIX,
     RUN_PROTEOME,
     RUN_TSV,
+    PantherSubfamilies,
     RunJsonError,
     RunJsonStream,
     _application_key,
@@ -97,6 +104,7 @@ from ..interproscan import (
     interproscan_run_problems,
     licensed_member_settings,
     load_interproscan_run,
+    panther_ran,
     prepare_interproscan,
     run_interproscan_on_proteins,
     run_parameters,
@@ -135,7 +143,9 @@ RUN_SCOPE = {
 }
 #: The version of this module's run and reading: it is in the cache key, so a change runs InterProScan again on every
 #: protein. 2 (T316): InterProScan runs here, on the BGC proteins, and SMIPS on that run. 3 (T325): the ``pathway`` rows
-#: keep MetaCyc and the Reactome events of fungal species only (:data:`PATHWAY_RULE_TEXT`).
+#: keep MetaCyc and the Reactome events of fungal species only (:data:`PATHWAY_RULE_TEXT`). T326 left it at 3: it changed
+#: no row (the summary's ``panther_subfamilies`` and its note are made by :meth:`InterProScanIngest.finish` from the run
+#: of the scope on every run, cached or not), so no chunk runs InterProScan again for it.
 INGEST_VERSION = "3"
 #: The FunSuite rule that makes ``domain_architecture`` rows.
 ARCHITECTURE_RULE = "domain-architecture"
@@ -1107,6 +1117,7 @@ def assemble_run(
     taken: dict[str, str] = {}
     sent: dict[str, str] = {}
     chunk_entries: list[dict[str, Any]] = []
+    panther = PantherSubfamilies()
     temporaries = {name: target / f".{name}.{os.getpid()}.tmp" for name in (RUN_JSON, RUN_TSV, RUN_PROTEOME)}
     results = rows = 0
     try:
@@ -1127,6 +1138,7 @@ def assemble_run(
                             continue
                         taken[key] = directory.name
                         out.write(("\n" if results == 0 else ",\n") + "    " + json.dumps(result, ensure_ascii=False))
+                        panther.add(result)
                         results += 1
                         kept += 1
                 except RunJsonError as exc:
@@ -1203,6 +1215,12 @@ def assemble_run(
                 directory.name: (chunk_record.get("results") or {}).get("tasks_by_label") or {}
                 for chunk_record, directory in zip(records, chunk_dirs, strict=True)
             },
+            # What TreeGrafter gave the PANTHER matches of the scope's results (card T326), counted on the results
+            # written above; the script is the one the chunks' records name (a chunk run before T326 names none).
+            "panther": panther.record(
+                ran=panther_ran((first.get("members") or {}).get("run") or []),
+                treegrafter_sha256=(first.get("tool_version") or {}).get("treegrafter_script_sha256"),
+            ),
         },
         "chunks": chunk_entries,
     }
@@ -1493,6 +1511,10 @@ class InterProScanIngest(Annotator):
                 "InterProScan 6.0.3.0 does not know, are domain rows at E3"
             )
         summary = self._summary(record, coverage, rows, context, target, chunks_run)
+        panther = summary["panther_subfamilies"]
+        if panther["status"] in ("none_placed", "no_subfamily"):
+            # Never silent (card T326): the PANTHER rows carry families only, and a reader of subfamilies is told why.
+            notes.append(f"PANTHER: {panther['statement']}" + (f" {panther['known_cause']}" if panther["known_cause"] else ""))
         pathways = summary["pathways"]
         unplaced = {
             group: entry["cross_references"]
@@ -1512,7 +1534,8 @@ class InterProScanIngest(Annotator):
             f"member(s); {chunks_run} chunk(s) run now; {summary['rows']['gene_rows']} gene row(s) on "
             f"{summary['rows']['genes']} gene(s); SMIPS {summary['smips']['anchor_genes']} anchor gene(s); pathway "
             f"cross-references: {pathways['kept']} kept as rows (MetaCyc and fungal Reactome events), "
-            f"{pathways['left_out']} left out and counted"
+            f"{pathways['left_out']} left out and counted; PANTHER subfamilies: {panther['with_subfamily']} of "
+            f"{panther['matches']} match(es)"
         )
         return replace(description, tool_runs=tool_runs, notes=tuple(notes), summary=summary)
 
@@ -1583,6 +1606,8 @@ class InterProScanIngest(Annotator):
             "rows_by_feature_type": dict(sorted(by_type.items())),
             "domain_rows_by_member": dict(sorted(by_member.items())),
             "pathways": _pathway_summary(coverage, context.proteins),
+            # What TreeGrafter gave the PANTHER matches of the run of the scope (card T326; ``assemble_run``).
+            "panther_subfamilies": dict(results.get("panther") or {}),
             "rows": {
                 "gene_rows": sum(entry["gene_rows"] for entry in by_type.values()),
                 "genes": len({tag for tags in genes_with.values() for tag in tags}),
