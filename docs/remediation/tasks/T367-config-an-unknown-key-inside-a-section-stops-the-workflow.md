@@ -1,6 +1,6 @@
 # T367 · Config: an unknown key inside a section (`chemical_structure.engin`) stops the workflow when it is parsed
 
-**Status:** todo
+**Status:** done (t367-unknown-config-sub-keys-are-refused, <this commit>; every section's keys checked at parse from `CONFIG_SECTION_KEYS`, kept equal to the readers by a test that measures them and kills 16 of 16 mutants; unit tier 5051 passed (base 5038), ruff 0, snakefmt clean, both shipped configs plan the same 13 jobs as the base, a real `snakemake -n` with one misspelt key per section stops at parse for all 24 sections; not verified: a real (non-dry) run, which the parse check precedes; new card T378 for `dirs:`, which nothing reads)
 
 **Feature:** Five steps (follow-up of T250)
 
@@ -72,4 +72,77 @@ Commit: `feat(workflow): refuse an unknown key inside a config section`
 
 ## Outcome
 
-(empty until the card is run)
+Done on 2026-10-21 on `t367-unknown-config-sub-keys-are-refused` (base `origin/docs-board-decision-42` `47e1fee`, which is
+`origin/main` `5769ba7` plus the board's decision 42).
+
+**What the workflow refuses now.** `_check_config_keys` (`workflow/rules/common.smk`) checks the top level (T250) and every
+section of `CONFIG_SECTION_KEYS`, one entry per section path: `dirs`, `containers`, `tools`, `timeouts`, the 14 sections of a
+rule, the three nested ones (`chemical_structure.paras`, `chemical_classification.chamois`, `bioactivity_properties.admet_ai`)
+and `npclassifier`, `classyfire`, `deeppk` (24 entries). Each unknown key gets T250's generic line, one per section, every
+section is checked before the workflow stops, and a last line names each unknown key by its path:
+
+```text
+Unknown key(s) in the 'chemical_structure' config section: engin. Known keys: engine, maspr_env, maspr_k, maspr_flank, paras, threads, mem_mb, time_min.
+Remove or rename them (chemical_structure.engin): the workflow would not read them (config/README.md).
+```
+
+A section that is not a mapping (`antismash: full`, `tools: [antismash]`) is refused too, naming the keys it takes (before,
+`tools: [...]` listed its items as unknown keys, and a scalar section crashed in a rule file); an empty (null) section is
+skipped by the check, as before. The removed-key checks run first and keep their own messages (`containers.cassis` /
+`containers.icsbgc` already ran first; `RETIRED_CHEMICAL_STRUCTURE_KEYS` and `RETIRED_NPCLASSIFIER_KEYS` moved above the key
+check). The separate unknown-key checks of `consolidation:` (`_check_consolidation_keys`, removed), `bgc_annotate:`,
+`chemical_structure.paras` and `timeouts:` were folded into the one check; their other checks (strategy, PARAS model, positive
+minutes, captain distance) are unchanged. The tuples they used keep their names (`CONSOLIDATION_CONFIG_KEYS`,
+`BGC_ANNOTATE_CONFIG_KEYS`, `CHEMICAL_STRUCTURE_PARAS_KEYS`, `TIMEOUT_CONFIG_KEYS`) and are the table's entries;
+`RULE_CONFIG_KEYS` (`threads`, `mem_mb`, `time_min`) is shared by every rule's section, and `CONTAINERIZED_TOOLS` moved below
+`BGC_MINING_ANNOTATION_TOOLS` so that the test harnesses that run common.smk from there see it. The consolidation and
+`bgc_annotate` messages changed wording ("Known keys: ..." in place of "The ... rule reads only ..."); the pinned test strings
+still hold.
+
+**Where the known keys come from (step 1).** From the readers, never from the shipped config. What changed against the
+shipped keys: `threads` in every rule's section (read by `rule_cpus`, set by neither shipped config), `cassis.max_frequency`
+(read by the CASSIS adapter's `elif`), and the opt-in `enabled` switches. Not config keys, now refused: `antismash_dir`
+(`run_mining_tool.py` sets it from the rule's antiSMASH input; before, a user's `icsbgc.antismash_dir` reached
+`--antismash-dir` when antiSMASH was not in `tools.bgc_mining`), `timeout_min` (set from `timeouts:`), the standalone
+adapters' `output_name` / `workdir_name` / `jobs` (no rule hands them a section) and the code constants of
+`TOOL_DEFAULTS["bgc_annotate"]` (`FIXED_SECTIONS`). `dirs:` keeps its four documented keys although nothing reads them
+(card T378).
+
+**Kept equal to the readers (step 3).** `tests/test_config_step_keys.py::TestEverySectionKnowsItsKeys` measures what is read
+in each section and compares it with its entry, both ways: regular expressions over the rule files and the Snakefile
+(`config.get("s", {}).get("k"`, `(config.get("s") or {}).get("k"`, `config["s"]["k"]`, `rule_cpus("s")`, one alias and the
+MEME loop of `onstart`; any other `config.get(` / `config[` there fails the test, so a read in a new form is never missed), and
+recording sections (a `dict` that notes every `get`, `[]` and `in`) handed to every reader a rule hands a whole section to (the
+seven mining adapters, the three structure strategies, the classification and bioactivity strategies, found by their
+`<param>=config.get("<section>", {})` in the rules: a new hand-off fails the test until it is measured), to the gate's helpers
+(`chemical_structure_paras_from_config`, `chemical_classification_options_from_config`,
+`bioactivity_properties_options_from_config`, `rest_settings_from_config`), to `ClassyFireConfig` / `DeepPKConfig.from_mapping`
+and to the checks of common.smk, once with every key set (switches on) and once without each key (which reaches the CASSIS
+`max_frequency` branch). The same class checks that every `TOOL_DEFAULTS` key of a configurable section is known, that every
+key either shipped config sets is known, and that the starfish, ClassyFire and Deep-PK adapters' own key lists equal their
+entries. Mutation check (a scratch script, not committed): 16 of 16 mutants killed (an extra or a missing key in
+an entry, a nested or a REST key missing, a new read in an adapter, a strategy, `from_mapping`, a gate helper, a rule, the
+Snakefile or a common.smk check, a read in an unknown form, a new hand-off, the check skipping nested sections or the paths
+line, a removed-key check moved after the key check).
+
+**Measured (step 4).** A real `snakemake -n --configfile <integration config with one misspelt key>` (Snakemake 9.27.0) for
+each of the 24 sections: exit 1 at parse with that section's line, 0 jobs planned, all 24 (`antismash.annotation_profil`,
+`chemical_structure.engin`, `chemical_structure.paras.enable`, `tools.bgc_minin`, `timeouts.antismas`, `dirs.genome`,
+`containers.starfis`, ...). `chemical_structure.maspr_startup_timeout` still gets its "Removed key(s)" message. The two shipped
+configs (`.tests/integration/config/config.yaml`, and `config/config.yaml` with the integration sample sheet) plan the same 13
+jobs as the base, the dry-run output identical once the date, the workflow id and the order of Snakemake's
+"Input files updated by another job" set are normalised. The unit test tier adds one real dry run with a misspelt key in every
+section at once.
+
+**Not changed, noticed.** An empty section (`antismash:` with nothing under it) still stops a real parse with an
+`AttributeError` in the rule file that reads `config.get("antismash", {}).get("mem_mb", ...)` (a null value is not the `{}`
+default); `tools:` empty does the same in common.smk. Pre-existing, the same on the base; not carded.
+
+**Docs.** `config/README.md` (the T250 section, now T250/T367, with the message, the nested sections, the keys that are not
+config keys and the removed keys; the list of what a dry run fails on), `config/config.yaml` (header comment; the `dirs:`
+comment names T378), `README.md` (the config example's comment), `CLAUDE.md` ("Setup & preflight", the parse-time checks),
+`docs/pipeline_five_steps.md` (§7 Q3, an "Extended 2026-10-21" line), and the docstrings of the ClassyFire, Deep-PK,
+ADMET-AI and CHAMOIS option readers that said unknown keys are ignored.
+
+**New card.** T378 (`dirs:` is documented but nothing reads it: retire it, read it, or keep it as documentation; a decision for
+the user, recommendation A, retire).

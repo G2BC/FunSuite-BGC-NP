@@ -1,10 +1,11 @@
 # ==============================================================================
 # FunSuite-BGC-NP Pipeline Configuration
 # ==============================================================================
-# Steps are named by their function (T250): the top-level sections, the keys of `tools:` and the
-# keys of `timeouts:` below are the only ones the workflow knows. Any other key (a typo, or a
-# name the workflow no longer reads) stops it when it is parsed, a dry run included, with the
-# list of the known keys (config/README.md).
+# Steps are named by their function (T250): the top-level sections below, and the keys inside each
+# of them (T367), are the only ones the workflow knows. Any other key, at the top level or in any
+# section (a typo such as `chemical_structure.engin`, or a name the workflow no longer reads), stops
+# it when it is parsed, a dry run included, naming the key's path and the keys its section takes;
+# every rule's section also takes `threads`, `mem_mb` and `time_min` (config/README.md).
 
 # Path to the sample sheet (tab-separated: sample_id, path, format and optional organism, strain,
 # taxonomy, tax_id). It is your own list, git-ignored: copy config/samples.example.tsv to
@@ -13,7 +14,9 @@
 # folder of data/genomes/ is a sample, and the run says which (config/README.md).
 samples: "config/samples.tsv"
 
-# General directory layout
+# General directory layout. Nothing reads these keys yet: the workflow writes results/, logs/ and
+# tmp/ in the directory it runs in, and finds the genomes through `samples` (data/genomes/ when
+# there is no sheet) whatever they say (card T378).
 dirs:
   genomes: "data/genomes"
   results: "results"

@@ -242,7 +242,8 @@ class ClassyFireConfig:
 
     @classmethod
     def from_mapping(cls, mapping: dict[str, Any] | None) -> ClassyFireConfig:
-        """Build from a ``config/config.yaml`` ``classyfire:`` section (unknown keys ignored).
+        """Build from a ``config/config.yaml`` ``classyfire:`` section (another key is ignored here; the workflow
+        refuses it when it is parsed, T367).
 
         ``mirror`` / ``endpoint`` set to ``""`` disable that host; ``None`` keeps the default.
         """

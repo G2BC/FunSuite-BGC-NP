@@ -453,6 +453,9 @@ Annotate skeleton and its web stage), so `main` never shows five steps without a
      the run with one generic message: "Unknown key(s) in …: `<key>`. Known keys: …". This is neither an alias nor a
      message dedicated to the old key, so it fits decision 30, and it also catches typos.
    **Decided 2026-10-19:** as recommended.
+   **Extended 2026-10-21 (decision 42, T367):** the keys inside every section are checked the same way, nested sections
+   included (`chemical_structure.engin` stops the run with the generic line, naming `chemical_structure.engin` and the
+   keys the section takes); a removed key keeps its own message. `config/README.md` describes the check.
 4. **Parallel Steps 2 and 3 and the cores.**
    - Snakemake: decision 17 gives each rule every core, so "parallel" means independent in the DAG.
      *Recommendation:* keep decision 17, and document in `config/README.md` that a `threads:` override lets the two

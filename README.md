@@ -1668,9 +1668,11 @@ snakemake -n --snakefile workflow/Snakefile --configfile .tests/integration/conf
 Tools, computational resources, and stage parameters are configured in `config/config.yaml`:
 
 ```yaml
+# Every key is checked when the workflow is parsed: an unknown one, at the top level or inside any
+# section (`chemical_structure.engin`), stops the run, naming its path and the keys its section takes (T250, T367)
 samples: "config/samples.tsv"   # your copy of config/samples.example.tsv (git-ignored); see "Sample sheet" above
 
-tools:             # one list per step, named by its function (T250); an unknown key stops the run
+tools:             # one list per step, named by its function (T250)
   bgc_mining:
     - antismash
     - fbgm          # Optional: include f-BGM in BGC Mining

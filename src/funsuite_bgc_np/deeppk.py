@@ -199,7 +199,8 @@ class DeepPKConfig:
 
     @classmethod
     def from_mapping(cls, mapping: dict[str, Any] | None) -> DeepPKConfig:
-        """Build from a ``config/config.yaml`` ``deeppk:`` section (unknown keys ignored)."""
+        """Build from a ``config/config.yaml`` ``deeppk:`` section (another key is ignored here; the workflow refuses
+        it when it is parsed, T367)."""
         cfg = dict(mapping or {})
         kwargs: dict[str, Any] = {}
         for key in ("endpoint", "pred_type"):
