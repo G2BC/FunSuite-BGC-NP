@@ -449,9 +449,10 @@ def parse_mibig_clusters_txt(clusters_file: Path) -> dict[str, MibigClusterDef]:
 class ExtractedProteins:
     """The query proteins of one BGC and the CDS that were not sent (T109, T114).
 
-    ``source`` is where they came from: ``region_gbk`` (the region's own GenBank file),
-    ``assembly`` (the CDS overlapping the span in the assembly) or ``gene_annotations``; ``None``
-    when nothing was found. The three ``dropped_*`` counters cover every source tried for the BGC.
+    ``source`` is where they came from: ``region_gbk`` (the region's own GenBank file) or
+    ``assembly`` (the CDS overlapping the span in the assembly); ``None`` when nothing was found.
+    There is no third source (T366): the parsers' ``RawBGC.gene_annotations`` hold gene roles, no
+    protein. The three ``dropped_*`` counters cover every source tried for the BGC.
     ``untranslatable`` lists the CDS behind ``dropped_no_translation`` (``cds``, the ``source`` it
     was read from and the ``reason``). ``region_gbk_problem`` says why the region's GenBank file
     could not be used (``"<file>: <error>"``) when the BGC has one, so the proteins come from
@@ -511,6 +512,11 @@ def collect_bgc_cds_proteins(
     A region GenBank file the BGC names that cannot be read (missing, malformed, or holding no CDS)
     is not silently replaced: ``region_gbk_problem`` holds the file and the error, and the
     proteins come from the next source (T114). Nothing from a file that failed part-way is kept.
+
+    The proteins come from the region's own GenBank file, else from the CDS of the assembly that
+    overlap the span; a BGC that has neither has no query protein. ``RawBGC.gene_annotations`` is
+    not a source (T366): the antiSMASH and CoreFinder parsers fill it with gene roles only
+    (``is_core``, ``is_tailoring``, ``function``), never a translation.
     """
     found = ExtractedProteins()
     cds_list = found.proteins
@@ -574,14 +580,6 @@ def collect_bgc_cds_proteins(
                     _add(lt, translation, "assembly", why)
         if cds_list:
             found.source = "assembly"
-            return found
-
-    # 3. Fallback to gene annotations if translations were parsed
-    gene_annotations = getattr(raw_bgc, "gene_annotations", {})
-    for lt, ann in gene_annotations.items():
-        _add(lt, ann.get("translation") or "", "gene_annotations", "no translation in the parser's gene annotation")
-    if cds_list:
-        found.source = "gene_annotations"
     return found
 
 
@@ -1286,13 +1284,6 @@ def _note(reporter: PipelineReporter | None, message: str, *, warning: bool = Fa
         logger.info(message)
 
 
-#: What ``ExtractedProteins.source`` names, in a warning about a replaced region GenBank.
-_PROTEIN_SOURCE_LABELS = {
-    "assembly": "the CDS of the assembly that overlap its span",
-    "gene_annotations": "the gene annotations of its parser",
-}
-
-
 def _warn_about_extraction(bgc_key: str, found: ExtractedProteins, reporter: PipelineReporter | None) -> None:
     """At most two warnings per BGC (T114): an unusable region GenBank and the CDS that were not searched.
 
@@ -1300,9 +1291,10 @@ def _warn_about_extraction(bgc_key: str, found: ExtractedProteins, reporter: Pip
     ``untranslatable_cds``); the message names the first few.
     """
     if found.region_gbk_problem:
+        # The assembly is the one source after the region GenBank (T366).
         replacement = (
-            f"the query proteins come from {_PROTEIN_SOURCE_LABELS[found.source]} instead"
-            if found.source in _PROTEIN_SOURCE_LABELS
+            "the query proteins come from the CDS of the assembly that overlap its span instead"
+            if found.source == "assembly"
             else "no other source gave a protein, so nothing is searched for it"
         )
         _note(
