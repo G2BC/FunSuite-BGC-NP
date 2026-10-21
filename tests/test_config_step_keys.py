@@ -492,10 +492,10 @@ def _sections_of(config: dict, keys: dict[str, tuple[str, ...]]) -> dict[str, _A
     return found
 
 
-#: The sections the readers below are measured on: every section of `CONFIG_SECTION_KEYS` but the four that are
+#: The sections the readers below are measured on: every section of `CONFIG_SECTION_KEYS` but the three that are
 #: tested on their own (`tools:` and `timeouts:` against TOOL_TIMEOUTS_MIN and the steps, `containers:` against
-#: CONTAINERIZED_TOOLS, `dirs:`, which nothing reads, against the shipped configs).
-NOT_MEASURED = ("dirs", "containers", "tools", "timeouts")
+#: CONTAINERIZED_TOOLS).
+NOT_MEASURED = ("containers", "tools", "timeouts")
 
 
 class TestEverySectionKnowsItsKeys(unittest.TestCase):
@@ -554,8 +554,7 @@ class TestEverySectionKnowsItsKeys(unittest.TestCase):
                     if isinstance(value, dict):
                         self.assertIn(full, keys, f"{full} is a section with no entry")
                 _parse_common(config)  # and the config parses as shipped
-        # `dirs:` is read by nothing (card T378): its keys are the ones config/config.yaml documents.
-        self.assertEqual(keys["dirs"], tuple(_shipped(SHIPPED_CONFIGS[0])["dirs"]))
+                self.assertNotIn("dirs", config)  # removed in T378: nothing read it
 
     def test_every_key_of_the_package_defaults_is_known(self):
         """A threshold the `funsuite` flags take from TOOL_DEFAULTS is set under the section of the same name; a
@@ -683,7 +682,7 @@ class TestEverySectionKnowsItsKeys(unittest.TestCase):
             with self.subTest(section=path):
                 measured = read.get(path, set()) - set(SCRIPT_SET_KEYS) - retired.get(path, set())
                 self.assertEqual(sorted(measured), sorted(known))
-        self.assertEqual(read.get("dirs", set()), set())  # nothing reads `dirs:` (card T378)
+        self.assertEqual(read.get("dirs", set()), set())  # nothing reads `dirs:`, removed in T378
 
     def test_a_key_a_rule_script_sets_is_not_a_config_key(self):
         keys = _section_keys()
@@ -777,6 +776,78 @@ class TestAnUnknownSectionKeyStopsTheParse(unittest.TestCase):
         self.assertIn("Removed config key(s): containers.cassis.", str(ctx.exception))
 
 
+#: The `dirs:` section config/config.yaml carried until T378, word for word: what a config made before it holds.
+OLD_DIRS_SECTION = {"genomes": "data/genomes", "results": "results", "logs": "logs", "tmp": "tmp"}
+#: Where a source reads the `dirs` key of a mapping (`config.get("dirs"`, `config["dirs"]`, `.get('dirs'`).
+R_DIRS_READ = re.compile(r"""(?:\.get\(\s*|\[\s*)["']dirs["']""")
+
+
+class TestTheDirsSectionIsRemoved(unittest.TestCase):
+    """T378 (decision 43, option A): `dirs:` was documented and read by nothing, so it is removed, and a config that
+    still sets it stops at parse with a message of its own that names Snakemake's `--directory`."""
+
+    def test_it_is_no_known_key_and_has_a_removed_key_message(self):
+        namespace = _parse_common({})
+        self.assertNotIn("dirs", _tuple_of(COMMON_SMK.read_text(encoding="utf-8"), "CONFIG_TOP_LEVEL_KEYS"))
+        self.assertNotIn("dirs", namespace["CONFIG_SECTION_KEYS"])
+        self.assertEqual(list(namespace["RETIRED_TOP_LEVEL_KEYS"]), ["dirs"])
+
+    def test_nothing_reads_it(self):
+        sources = [
+            *(REPO_ROOT / "workflow").rglob("*.smk"),
+            *(REPO_ROOT / "workflow").rglob("*.py"),
+            SNAKEFILE,
+            REPO_ROOT / "Snakefile",
+            *(REPO_ROOT / "src" / "funsuite_bgc_np").rglob("*.py"),
+        ]
+        readers = []
+        for source in sources:
+            text = source.read_text(encoding="utf-8")
+            for match in R_DIRS_READ.finditer(text):
+                line = text.count("\n", 0, match.start()) + 1
+                readers.append(f"{source.relative_to(REPO_ROOT)}:{line}")
+        self.assertEqual(readers, [])
+        for line in ('config.get("dirs", {})', "config['dirs']['results']", 'cfg.get( "dirs")'):
+            with self.subTest(line=line):
+                self.assertRegex(line, R_DIRS_READ)  # the scan sees a reader
+        self.assertNotRegex('dirs = [p for p in results.iterdir()]', R_DIRS_READ)
+
+    def test_a_config_that_sets_it_stops_the_parse_naming_the_directory_option(self):
+        for value, named in (
+            (dict(OLD_DIRS_SECTION), "dirs (dirs.genomes, dirs.logs, dirs.results, dirs.tmp): "),
+            ({"results": "/scratch/run1"}, "dirs (dirs.results): "),
+            ({}, "dirs: "),
+            (None, "dirs: "),
+            ("results", "dirs: "),
+        ):
+            with self.subTest(value=value):
+                message = _refusal({"dirs": value})
+                self.assertTrue(message.startswith(f"Removed config section(s): {named}nothing ever read it (T378)."), message)
+                self.assertIn("start Snakemake with --directory <dir> (-d)", message)
+                self.assertIn("--conda-prefix <project>/.snakemake/conda", message)
+                self.assertTrue(message.endswith(". Delete the section (config/README.md)."), message)
+                self.assertNotIn("Unknown key(s)", message)
+
+    def test_its_message_comes_before_the_unknown_keys(self):
+        message = _refusal({"dirs": dict(OLD_DIRS_SECTION), "stpe9": {}, "deeppk": {"enable": True}})
+        self.assertIn("Removed config section(s): dirs (", message)
+        self.assertNotIn("Unknown key(s)", message)
+        # without its own check, the generic one refuses it too: `dirs` is no known key any more
+        with self.assertRaises(_WorkflowError) as ctx:
+            _parse_common({"dirs": {}}, without=("_check_retired_top_level_keys()",))
+        self.assertIn("Unknown key(s) at the top level of the config: dirs.", str(ctx.exception))
+
+    def test_config_readme_quotes_the_message(self):
+        message = _refusal({"dirs": {"results": "/scratch/run1"}})
+        readme = (REPO_ROOT / "config" / "README.md").read_text(encoding="utf-8")
+        quoted = [line for line in readme.splitlines() if line.startswith("Removed config section(s): dirs")]
+        self.assertEqual(len(quoted), 1)
+        head, _, tail = quoted[0].partition(" ... ")
+        self.assertTrue(message.startswith(head), head)
+        self.assertTrue(message.endswith(tail), tail)
+        self.assertIn("--directory", readme)
+
+
 class TestARealDryRun(unittest.TestCase):
     """The same through `snakemake -n` of workflow/Snakefile in a temporary directory: nothing runs."""
 
@@ -838,8 +909,49 @@ class TestARealDryRun(unittest.TestCase):
                     f"Unknown key(s) in the '{path}' config section: {_typo(known)}. Known keys: {', '.join(known)}.",
                     output,
                 )
-            self.assertIn("Remove or rename them (dirs.genome, containers.starfis, tools.bgc_minin, ", output)
+            self.assertIn("Remove or rename them (containers.starfis, tools.bgc_minin, timeouts.antismas, ", output)
             self.assertIsNone(re.search(r"^chemical_structure\s+1$", output, re.M), output)  # no job was planned
+
+    def test_the_integration_config_with_its_old_dirs_section_stops_the_dry_run(self):
+        """T378: the integration config as it was before T378 (its `dirs:` section back) stops at parse, naming
+        `--directory`; without it the same dry run plans every step."""
+        config = copy.deepcopy(_shipped(SHIPPED_CONFIGS[1]))
+        self.assertNotIn("dirs", config)
+        old = {
+            "dirs": {
+                "genomes": ".tests/integration/data/genomes",
+                "results": ".tests/integration/results",
+                "logs": ".tests/integration/logs",
+                "tmp": ".tests/integration/tmp",
+            },
+            **config,
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            genome = directory / "data" / "genomes" / "gen_a"
+            genome.mkdir(parents=True)
+            (genome / "gen_a.gbk").write_text("LOCUS\n", encoding="utf-8")
+            for name, content, planned in (("old.yaml", old, False), ("new.yaml", config, True)):
+                with self.subTest(config=name):
+                    path = directory / name
+                    path.write_text(yaml.safe_dump(content, sort_keys=False), encoding="utf-8")
+                    result = self._dry_run(directory, path)
+                    output = result.stdout + result.stderr
+                    if planned:
+                        self.assertEqual(result.returncode, 0, output)
+                        self.assertNotIn("Removed config section", output)
+                        self.assertRegex(output, r"(?m)^chemical_structure\s+1$")
+                        continue
+                    self.assertNotEqual(result.returncode, 0, output)
+                    self.assertIn("WorkflowError", output)
+                    self.assertIn(
+                        "Removed config section(s): dirs (dirs.genomes, dirs.logs, dirs.results, dirs.tmp): nothing ever "
+                        "read it (T378).",
+                        output,
+                    )
+                    self.assertIn("start Snakemake with --directory <dir> (-d)", output)
+                    self.assertNotIn("Unknown key(s)", output)
+                    self.assertIsNone(re.search(r"^chemical_structure\s+1$", output, re.M), output)
 
 
 if __name__ == "__main__":

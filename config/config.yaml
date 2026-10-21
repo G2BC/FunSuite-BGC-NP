@@ -14,14 +14,10 @@
 # folder of data/genomes/ is a sample, and the run says which (config/README.md).
 samples: "config/samples.tsv"
 
-# General directory layout. Nothing reads these keys yet: the workflow writes results/, logs/ and
-# tmp/ in the directory it runs in, and finds the genomes through `samples` (data/genomes/ when
-# there is no sheet) whatever they say (card T378).
-dirs:
-  genomes: "data/genomes"
-  results: "results"
-  logs: "logs"
-  tmp: "tmp"
+# Where a run writes: results/, logs/ and tmp/ of the directory Snakemake runs in (the project
+# root). No key of this file moves them: `snakemake --directory <dir>` runs the workflow there,
+# and the relative paths above are then read from <dir> (config/README.md). The `dirs:` section,
+# which nothing ever read, was removed (T378): a config that still has it stops when it is parsed.
 
 # ------------------------------------------------------------------------------
 # Container for starfish (Apptainer / Singularity, T06, T103)

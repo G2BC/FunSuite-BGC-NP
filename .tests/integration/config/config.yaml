@@ -3,12 +3,9 @@
 # ==============================================================================
 
 samples: ".tests/integration/config/samples.tsv"
-
-dirs:
-  genomes: ".tests/integration/data/genomes"
-  results: ".tests/integration/results"
-  logs: ".tests/integration/logs"
-  tmp: ".tests/integration/tmp"
+# Read from the project root, where the dry run starts. A real run writes results/, logs/ and tmp/
+# there too (no config key moves them; `dirs:` was removed in T378): see config/README.md for
+# `snakemake --directory`.
 
 # Container for starfish (T06, T103). Mirrors config/config.yaml so the integration dry run
 # can be repeated with `--config use_container=true` on a Linux host; the image is built

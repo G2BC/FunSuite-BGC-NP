@@ -360,13 +360,12 @@ def _active_bgc_mining_tools():
 # ones, every section is checked before the workflow stops, and the last line names each unknown key
 # by its path. There is no alias: a key is renamed in the config, never translated here. A removed
 # key keeps its own message, which says what replaced it: its check runs first (`containers.cassis` /
-# `containers.icsbgc` above, `chemical_structure.maspr_startup_timeout` and the `npclassifier:` REST
-# keys below).
+# `containers.icsbgc` above, `chemical_structure.maspr_startup_timeout`, the `npclassifier:` REST
+# keys and the `dirs:` section below).
 #: Top-level keys of the config: the sections the workflow (Snakefile, rules, rule scripts and the
 #: onstart gate) reads. tests/test_config_step_keys.py keeps this equal to what the workflow reads.
 CONFIG_TOP_LEVEL_KEYS = (
     "samples",
-    "dirs",
     "use_container",
     "containers",
     "tools",
@@ -460,9 +459,6 @@ CHEMICAL_STRUCTURE_PARAS_KEYS = ("enabled", "model")
 #: checks that it holds every key of the package's `TOOL_DEFAULTS` section of the same name and every
 #: key the shipped configs set.
 CONFIG_SECTION_KEYS = {
-    # Documented by config/config.yaml, read by nothing yet: the workflow writes results/, logs/
-    # and tmp/ and discovers data/genomes/ whatever they say (card T378).
-    "dirs": ("genomes", "results", "logs", "tmp"),
     "containers": CONTAINERIZED_TOOLS,
     "tools": TOOLS_CONFIG_KEYS,
     "timeouts": TIMEOUT_CONFIG_KEYS,
@@ -606,6 +602,52 @@ def _check_npclassifier_retired_keys():
 
 
 _check_npclassifier_retired_keys()
+
+#: Top-level sections that were removed, with what replaced them. A workflow that still sets one
+#: stops when it is parsed, whatever the section holds, naming the replacement: refused, never
+#: ignored and never read as an alias.
+RETIRED_TOP_LEVEL_KEYS = {
+    # T378 (decision 43): nothing ever read `dirs:` (genomes, results, logs, tmp), so a
+    # `dirs.results: /scratch/run1` was accepted and the run still wrote results/ where it ran.
+    "dirs": (
+        "nothing ever read it (T378). The workflow writes results/, logs/ and tmp/ in the "
+        "directory Snakemake runs in and finds the genomes through `samples` (data/genomes/ of "
+        "that directory when there is no sheet). To run elsewhere, start Snakemake with "
+        "--directory <dir> (-d): results/, logs/, tmp/ and .snakemake/ are made in <dir>, and the "
+        "relative paths of the config (`samples`, the sheet's `path` column) are read from it; "
+        "with --use-conda, add --conda-prefix <project>/.snakemake/conda to keep the rule "
+        "environments 'funsuite setup' built"
+    ),
+}
+
+
+def _check_retired_top_level_keys():
+    """A removed top-level section (RETIRED_TOP_LEVEL_KEYS) stops the workflow when it is parsed,
+    before the key check: its message says what replaced it, not "Unknown key"."""
+    lines = []
+    for key in RETIRED_TOP_LEVEL_KEYS:
+        if key not in config:
+            continue
+        section = config[key]
+        # name the keys it sets, so the message says which settings were never applied
+        set_keys = (
+            sorted(str(sub) for sub in section) if isinstance(section, dict) else []
+        )
+        named = (
+            f"{key} ({', '.join(key + '.' + sub for sub in set_keys)})"
+            if set_keys
+            else key
+        )
+        lines.append(f"{named}: {RETIRED_TOP_LEVEL_KEYS[key]}")
+    if lines:
+        raise WorkflowError(
+            "Removed config section(s): "
+            + "; ".join(lines)
+            + ". Delete the section (config/README.md)."
+        )
+
+
+_check_retired_top_level_keys()
 
 
 def _unknown_keys(section, known, where):
