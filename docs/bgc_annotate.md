@@ -1008,7 +1008,7 @@ outputs consolidation recorded.
    commit's code against this card's, on two copies of the tree, every run reused): the JSON reports differ only in the
    372 gene `origins` that now carry a `method` (CoreFinder 328, SMIPS 10, f-BGM 14, FunBGCeX 20; antiSMASH's tool
    predictions record no method, so neither do their origins), once the CoreFinder record's `core_genes` and
-   `tailoring_genes`, which consolidation writes in the order of a Python set (card T328), are compared as sets; the TSV,
+   `tailoring_genes`, which consolidation wrote in the order of a Python set until T328, are compared as sets; the TSV,
    GFF3 and GenBank exports are byte-identical.
 
 ## 14. The localization annotator (`localization`, T275)

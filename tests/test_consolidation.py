@@ -7,11 +7,13 @@ import inspect
 import itertools
 import json
 import logging
+import os
 import pickle
 import random
 import re
 import shutil
 import sqlite3
+import subprocess
 import sys
 import urllib.parse
 from contextlib import closing
@@ -2858,6 +2860,110 @@ class TestPostConsolidationCoreFinder:
             f"nothing to integrate from {tmp_path.resolve()}: it holds no *_corefinder_summary.json / .tsv and no *_annotations.pkl"
         ) in caplog.text
         assert f"nothing to integrate from {empty_summary.resolve()}: it lists no region" in caplog.text
+
+    # T328: twelve genes in genome order whose locus tags are not in alphabetical order, so the order written is
+    # told apart from a sort of the tags; enough tags that two hash seeds order a set of them differently.
+    GENOME_ORDER = ("cds_k", "cds_c", "cds_h", "cds_a", "cds_l", "cds_f", "cds_b", "cds_j", "cds_e", "cds_i", "cds_d", "cds_g")
+
+    @classmethod
+    def _report_with_twelve_genes(cls, *, with_corefinder_evidence: bool = False) -> ConsolidatedSampleReport:
+        report = cls._report_with_one_bgc()
+        bgc = report.bgcs[0]
+        bgc.genes = [
+            GeneFeature(locus_tag=tag, start=100 + 150 * i, end=200 + 150 * i, strand=1)
+            for i, tag in enumerate(cls.GENOME_ORDER)
+        ]
+        if with_corefinder_evidence:
+            bgc.tool_predictions.append(
+                ToolEvidence(
+                    tool_name="CoreFinder",
+                    original_id="TEST_BGC001",
+                    raw_class="Other",
+                    start=100,
+                    end=2000,
+                    metadata={"core_genes": ["stale"], "tailoring_genes": []},
+                )
+            )
+        return report
+
+    @classmethod
+    def _scrambled_summary(cls) -> dict:
+        """CoreFinder's lists out of genome order, one tag twice, and two tags that name no gene of the BGC."""
+        core = ["cds_g", "cds_a", "zz_elsewhere", "cds_l", "cds_k", "cds_a", "cds_e"]
+        tailoring = ["cds_i", "aa_elsewhere", "cds_c", "cds_j", "cds_b", "cds_h"]
+        return {
+            "sample": "SAMPLE_X",
+            "method": "upstream:bgc-finder@0123456789ab",
+            "regions": {
+                "TEST_BGC001": {
+                    "product": "Polyketide",
+                    "core_genes": core,
+                    "tailoring_genes": tailoring,
+                    "genes": [
+                        {"locus_tag": tag, "gene_function": function, "is_core": function == "biosynthetic", "is_tailoring": function != "biosynthetic"}
+                        for tags, function in ((core, "biosynthetic"), (tailoring, "biosynthetic-additional"))
+                        for tag in dict.fromkeys(tags)
+                    ],
+                }
+            },
+        }
+
+    @pytest.mark.parametrize("with_corefinder_evidence", [False, True])
+    def test_integrate_corefinder_results_writes_the_gene_lists_in_the_bgc_s_gene_order(self, with_corefinder_evidence):
+        """Both lists follow ``bgc.genes`` (genome order); a tag the BGC does not hold goes last, by locus tag (T328)."""
+        report = self._report_with_twelve_genes(with_corefinder_evidence=with_corefinder_evidence)
+        assert ConsolidationEngine().integrate_corefinder_results(report, self._scrambled_summary()) == 1
+        (evidence,) = [p for p in report.bgcs[0].tool_predictions if p.tool_name == "CoreFinder"]
+        assert evidence.metadata["core_genes"] == ["cds_k", "cds_a", "cds_l", "cds_e", "cds_g", "zz_elsewhere"]
+        assert evidence.metadata["tailoring_genes"] == ["cds_c", "cds_h", "cds_b", "cds_j", "cds_i", "aa_elsewhere"]
+        # Only the order is chosen: the content is the summary's, each tag once.
+        summary = self._scrambled_summary()["regions"]["TEST_BGC001"]
+        assert set(evidence.metadata["core_genes"]) == set(summary["core_genes"])
+        assert set(evidence.metadata["tailoring_genes"]) == set(summary["tailoring_genes"])
+        assert len(evidence.metadata["core_genes"]) == len(set(evidence.metadata["core_genes"]))
+
+    def test_two_integrations_under_two_hash_seeds_write_the_same_json_bytes(self, tmp_path):
+        """The consolidated JSON does not follow ``PYTHONHASHSEED`` (T328: the lists were written in set order).
+
+        Each process loads the same report, integrates the same CoreFinder summary and writes the JSON the way the
+        consolidation does (``_export_json``); with sets of twelve tags two seeds order them differently.
+        """
+        import funsuite_bgc_np.consolidation as consolidation_package
+
+        report_path = tmp_path / "report.json"
+        report_path.write_text(self._report_with_twelve_genes().model_dump_json(), encoding="utf-8")
+        summary_path = tmp_path / "SAMPLE_X_corefinder_summary.json"
+        summary_path.write_text(json.dumps(self._scrambled_summary()), encoding="utf-8")
+        code = (
+            "import sys\n"
+            "from pathlib import Path\n"
+            "from funsuite_bgc_np.consolidation import ConsolidatedSampleReport, ConsolidationEngine\n"
+            "report = ConsolidatedSampleReport.model_validate_json(Path(sys.argv[1]).read_text(encoding='utf-8'))\n"
+            "engine = ConsolidationEngine()\n"
+            "assert engine.integrate_corefinder_results(report, Path(sys.argv[2])) == 1\n"
+            "engine._export_json(report, Path(sys.argv[3]))\n"
+        )
+        # The code this test imported, whichever checkout or worktree it is.
+        package_root = Path(consolidation_package.__file__).resolve().parents[2]
+        written = {}
+        for seed in ("1", "2", "3"):
+            env = {
+                **os.environ,
+                "PYTHONHASHSEED": seed,
+                "PYTHONPATH": os.pathsep.join([str(package_root), os.environ.get("PYTHONPATH", "")]),
+            }
+            out = tmp_path / f"seed_{seed}.json"
+            subprocess.run(
+                [sys.executable, "-c", code, str(report_path), str(summary_path), str(out)],
+                check=True,
+                env=env,
+                timeout=120,
+            )
+            written[seed] = out.read_bytes()
+        assert written["1"] == written["2"] == written["3"]
+        (bgc,) = json.loads(written["1"])["bgcs"]
+        (evidence,) = [p for p in bgc["tool_predictions"] if p["tool_name"] == "CoreFinder"]
+        assert evidence["metadata"]["core_genes"] == ["cds_k", "cds_a", "cds_l", "cds_e", "cds_g", "zz_elsewhere"]
 
     def test_consolidate_sample_runs_and_integrates_corefinder(self, tmp_path, monkeypatch):
         sample_dir = tmp_path / "SAMPLE_Z"
