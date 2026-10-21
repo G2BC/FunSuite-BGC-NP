@@ -34,7 +34,7 @@ from .genome_io import (
     load_or_synthesize_genome_records,
     resolve_sample_genome_sources,
 )
-from .merger import ConsensusMerger
+from .merger import CORE_GENE_KIND, TAILORING_GENE_KIND, ConsensusMerger, gene_kind_after_label
 from .models import (
     BGC_ANNOTATION_EXPORT_FIELDS,
     CAPTAIN_EXPORT_FIELDS,
@@ -1408,8 +1408,12 @@ class ConsolidationEngine:
     ) -> int:
         """Merge CoreFinder annotations into an existing ConsolidatedSampleReport.
 
-        Adds CoreFinder as ToolEvidence for matching BGCs, and updates GeneFeatures
-        with biosynthetic (core) and biosynthetic-additional (tailoring) classifications.
+        Adds CoreFinder as ToolEvidence for matching BGCs, and records CoreFinder's label of each
+        gene it names: ``is_tailoring`` for a tailoring call, ``annotations`` (``corefinder_role``,
+        ``corefinder_function``), and the gene kind in ``is_core`` / ``function`` by the merger's rule,
+        :func:`~funsuite_bgc_np.consolidation.merger.gene_kind_after_label` (a core call is
+        ``biosynthetic``; a tailoring call ``biosynthetic-additional`` and a ``transport`` or
+        ``regulatory`` kind that kind, unless the gene is core; ``other`` changes nothing; T358).
         Returns the number of BGCs enriched with CoreFinder evidence.
 
         ``corefinder_source`` is the summary dict, a ``<sample>_corefinder_summary.json`` or
@@ -1559,16 +1563,25 @@ class ConsolidationEngine:
                 for gene in bgc.genes:
                     lt = gene.locus_tag
                     if lt in cf_core:
-                        gene.is_core = True
-                        gene.function = "biosynthetic"
-                        gene.annotations["corefinder_role"] = "biosynthetic"
-                        gene.annotations["corefinder_function"] = "biosynthetic"
+                        gene.annotations["corefinder_role"] = CORE_GENE_KIND
+                        gene.annotations["corefinder_function"] = CORE_GENE_KIND
                     elif lt in cf_tailoring:
                         gene.is_tailoring = True
-                        gene.annotations["corefinder_role"] = "biosynthetic-additional"
-                        gene.annotations["corefinder_function"] = "biosynthetic-additional"
+                        gene.annotations["corefinder_role"] = TAILORING_GENE_KIND
+                        gene.annotations["corefinder_function"] = TAILORING_GENE_KIND
                     elif lt in gene_func_map:
                         gene.annotations["corefinder_function"] = gene_func_map[lt]
+                    else:
+                        continue
+                    # The gene kind, by the rule the merger applies to the labels it reads (T358): this run is the
+                    # last label read, so its tailoring, transport or regulatory call replaces an earlier tool's kind.
+                    gene.is_core, gene.function = gene_kind_after_label(
+                        gene.function,
+                        gene.is_core,
+                        label_is_core=lt in cf_core,
+                        label_is_tailoring=lt in cf_tailoring,
+                        label_kind=gene_func_map.get(lt),
+                    )
 
                 if bgc.consensus_class == "Other" and cf_product and cf_product.lower() != "other":
                     from .ontology import standardize_product_class
