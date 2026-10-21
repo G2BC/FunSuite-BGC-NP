@@ -57,7 +57,9 @@ cluster prediction; a skipped cluster) is also returned by :meth:`CASSISParser.r
 the consolidation records in ``metadata.tool_runs.CASSIS.notes`` (T141). Since T260 (CASSIS once per anchor gene,
 decision 35) the notes start with one sentence per anchor the run did not give to ``cassis.pl`` because antiSMASH's own
 CASSIS had delimited it (the manifest's ``skipped_anchors``, :func:`skipped_anchor_note`), a table an earlier run left
-for such an anchor is not read, and a run that skipped every anchor (no table at all) is still detected.
+for such an anchor is not read, and a run that skipped every anchor (no table at all) is still detected. The sentence
+for an anchor ``funsuite icsbgc`` read from the standalone CASSIS run instead of running ``cassis.pl`` again (T321,
+decision 42; reason :data:`SKIP_DELIMITED_BY_STANDALONE_CASSIS`) is written here too, for the icsbgc parser.
 
 Verified against a real run: ``tests/fixtures/cassis`` holds the driver's output for
 *Aspergillus fumigatus* Af293 chromosome 6 (anchor ``AFUA_6G09660``, gliotoxin) produced
@@ -123,12 +125,32 @@ CASSIS_NO_VALUE = "-"
 #: antiSMASH's CASSIS predicted anything for it.
 SKIP_DELIMITED_BY_ANTISMASH = "delimited_by_antismash_cassis"
 
+#: Why ``funsuite icsbgc`` did not give an anchor gene to ``cassis.pl`` (T321, decision 42): the standalone CASSIS run
+#: of the same sample (``funsuite cassis``, ``results/<sample>/cassis/``) already ran ``cassis.pl`` on it, on the same
+#: input and with the same cut-offs, so icsbgc reads that run's ``<anchor>_all_predictions.csv`` (its first-row rule
+#: unchanged) instead of running it a second time. Recorded per anchor in ``skipped_anchors`` of
+#: ``icsbgc/boundaries/<sample>_cassis_runs.json`` and of the icsbgc run manifest.
+SKIP_DELIMITED_BY_STANDALONE_CASSIS = "delimited_by_standalone_cassis"
+
 
 def skipped_anchor_note(entry: dict[str, Any]) -> str:
     """The sentence the consolidation records (``metadata.tool_runs[...].notes``) for one entry of a manifest's
     ``skipped_anchors``, from what the entry records."""
     anchor = entry.get("anchor")
     reason = entry.get("reason")
+    if reason == SKIP_DELIMITED_BY_STANDALONE_CASSIS:
+        run_dir = Path(str(entry.get("standalone_cassis_dir") or "cassis")).name
+        table = entry.get("standalone_predictions_csv")
+        read = (
+            f"its prediction table {run_dir}/{table} is read instead"
+            if table
+            else "that run wrote no prediction table for it"
+        )
+        return (
+            f"anchor {anchor}: cassis.pl not run ({reason}): the standalone CASSIS run of this sample "
+            f"({run_dir}/, {entry.get('standalone_method')}) already ran cassis.pl on it with the same input and "
+            f"cut-offs; {read}; CASSIS runs once per anchor gene"
+        )
     if reason != SKIP_DELIMITED_BY_ANTISMASH:
         return f"anchor {anchor}: cassis.pl not run ({reason})"
     predictions = entry.get("antismash_predictions")

@@ -929,6 +929,12 @@ BGC_MINING_TOOL_MODULES: tuple[str, ...] = (
 #: is part of the run (``STEP_TOOL_ORDER`` runs it first); the Snakemake rules of the two declare it as an input.
 ANTISMASH_CASSIS_READERS: tuple[str, ...] = ("cassis", "icsbgc")
 
+#: The Step 1 tools that read the sample's standalone CASSIS run, to take the anchors it already gave to ``cassis.pl``
+#: instead of running it on them a second time (T321, decision 42). ``discover_bgcs`` names that run's directory to
+#: them when ``cassis`` is part of the run (``STEP_TOOL_ORDER`` runs it before ``icsbgc``); the Snakemake rule declares
+#: it as an input.
+STANDALONE_CASSIS_READERS: tuple[str, ...] = ("icsbgc",)
+
 #: ``tool_unavailable`` status: tool name -> why its module could not be imported.
 #: A tool listed here is never run; ``discover_bgcs`` refuses ``tools="all"`` and any
 #: explicit request for it instead of silently dropping it.
@@ -968,8 +974,9 @@ CONSOLIDATION_ARGUMENTS: frozenset[str] = frozenset(
 )
 #: The tool keywords ``discover_bgcs`` sets itself for each genome beyond ``TOOL_RUN_ARGUMENTS``: never an option.
 #: ``antismash_dir`` (T260) is the sample's own antiSMASH output, named to ``ANTISMASH_CASSIS_READERS`` when antiSMASH is
-#: part of the run; one directory given for every genome would be another sample's for all but one.
-DISCOVER_BGCS_TOOL_ARGUMENTS: frozenset[str] = frozenset({"antismash_dir"})
+#: part of the run; one directory given for every genome would be another sample's for all but one. So is
+#: ``standalone_cassis_dir`` (T321), the sample's standalone CASSIS output named to ``STANDALONE_CASSIS_READERS``.
+DISCOVER_BGCS_TOOL_ARGUMENTS: frozenset[str] = frozenset({"antismash_dir", "standalone_cassis_dir"})
 
 def _consolidation_switch(options: dict[str, Any], stage: str, default: bool) -> bool:
     """Pop ``run_<stage>`` and ``skip_<stage>`` out of ``options``: whether the stage runs.
@@ -1137,6 +1144,8 @@ def discover_bgcs(
     total_tools = len(tool_objects) * len(genomes)
     tool_counter = 0
     results: dict[str, list[Path]] = {tool.name: [] for tool in tool_objects}
+    # The standalone CASSIS output of each sample, once that tool has run on it in this run (T321).
+    standalone_cassis_dirs: dict[str, Path] = {}
 
     for tool in tool_objects:
         for genome in genomes:
@@ -1171,6 +1180,15 @@ def discover_bgcs(
                 # CASSIS once per anchor gene (T260, decision 35): antiSMASH ran first in this run, so cassis.pl
                 # skips the anchors its CASSIS already delimited (its core genes).
                 tool_kwargs["antismash_dir"] = sample_root / "antismash"
+            if tool.name in STANDALONE_CASSIS_READERS and "cassis" in results:
+                # CASSIS once per anchor gene (T321, decision 42): standalone CASSIS ran first in this run, so icsbgc
+                # reads the anchors it already gave to cassis.pl instead of running cassis.pl on them again.
+                if s_name not in standalone_cassis_dirs:
+                    raise RuntimeError(
+                        f"standalone CASSIS is part of this run but has not run on sample {s_name} before "
+                        f"{tool.name}: STEP_TOOL_ORDER must run 'cassis' first (CASSIS once per anchor gene, decision 42)"
+                    )
+                tool_kwargs["standalone_cassis_dir"] = standalone_cassis_dirs[s_name]
             result_dir = tool.run(
                 Path(genome).expanduser(),
                 output_dir=tool_out,
@@ -1182,6 +1200,8 @@ def discover_bgcs(
                 **tool_kwargs,
             )
             results[tool.name].append(result_dir)
+            if tool.name == "cassis":
+                standalone_cassis_dirs[s_name] = Path(result_dir)
 
             if reporter and log_file:
                 reporter.complete_tool(

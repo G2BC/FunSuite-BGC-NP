@@ -56,6 +56,12 @@ def main_snakemake(snakemake_obj: object) -> None:
     antismash_input = _named_input(smk, "antismash")
     if antismash_input:
         extra_config = {**dict(extra_config or {}), "antismash_dir": antismash_input}
+    # icsbgc_mining declares the sample's standalone CASSIS output as its input `cassis` when cassis is in
+    # tools.bgc_mining (T321, decision 42): the adapter passes it as --standalone-cassis-dir, so cassis.pl does not run
+    # a second time on an anchor standalone CASSIS already delimited. Set here from the declared input only.
+    cassis_input = _named_input(smk, "cassis")
+    if cassis_input:
+        extra_config = {**dict(extra_config or {}), "standalone_cassis_dir": cassis_input}
 
     logger.info(f"Initializing adapter for '{tool_name}'...")
     # threads: the rule's `threads` (Snakemake's value); the adapter passes it to the tool's
@@ -93,13 +99,24 @@ def main_cli() -> None:
         default=None,
         help="icsbgc / cassis: the sample's antiSMASH output, whose CASSIS-delimited core genes cassis.pl skips (T260)",
     )
+    parser.add_argument(
+        "--standalone-cassis-dir",
+        type=Path,
+        default=None,
+        help="icsbgc: the sample's standalone CASSIS output, whose cassis.pl runs icsbgc reads instead of repeating (T321)",
+    )
     args = parser.parse_args()
 
+    config = {}
+    if args.antismash_dir:
+        config["antismash_dir"] = str(args.antismash_dir)
+    if args.standalone_cassis_dir:
+        config["standalone_cassis_dir"] = str(args.standalone_cassis_dir)
     adapter = ToolAdapterFactory.get_adapter(args.tool, timeout_min=args.timeout_min)
     adapter.run(
         input_path=args.input,
         output_dir=args.output,
-        config={"antismash_dir": str(args.antismash_dir)} if args.antismash_dir else None,
+        config=config or None,
         threads=args.threads,
         log_file=args.log,
     )

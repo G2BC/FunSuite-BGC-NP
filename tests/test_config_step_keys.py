@@ -387,9 +387,14 @@ class _Asked(dict):
 
 
 #: Keys a rule script sets in a section before its adapter or strategy reads it, never from the config:
-#: `antismash_dir` (run_mining_tool.py, from the rule's `antismash` input, T260) and `timeout_min`
+#: `antismash_dir` (run_mining_tool.py, from the rule's `antismash` input, T260), `standalone_cassis_dir`
+#: (run_mining_tool.py, from the `icsbgc_mining` rule's `cassis` input, T321) and `timeout_min`
 #: (run_structure_prediction.py, from `timeouts.chemical_structure`, T88). A config that sets one is refused.
-SCRIPT_SET_KEYS = {"antismash_dir": "run_mining_tool.py", "timeout_min": "run_structure_prediction.py"}
+SCRIPT_SET_KEYS = {
+    "antismash_dir": "run_mining_tool.py",
+    "standalone_cassis_dir": "run_mining_tool.py",
+    "timeout_min": "run_structure_prediction.py",
+}
 
 #: The rule params that hand a whole config section to an adapter or strategy, as `<param>=config.get("<section>", {})`
 #: (optionally `.get("<nested>", {})`): the section's readers are then the code below, measured with `_Asked`.

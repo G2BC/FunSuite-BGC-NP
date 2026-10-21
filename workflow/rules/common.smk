@@ -997,6 +997,19 @@ def get_antismash_cassis_input(wildcards):
     return []
 
 
+def get_standalone_cassis_input(wildcards):
+    """The sample's standalone CASSIS output when cassis is in tools.bgc_mining and icsbgc runs cassis.pl (T321,
+    decision 42): icsbgc_mining reads it (the adapter passes `--standalone-cassis-dir`) so that an anchor standalone
+    CASSIS already gave to cassis.pl with the same cut-offs is not run a second time; icsbgc_mining then waits for
+    cassis_mining. With `icsbgc.skip_cassis` icsbgc runs no cassis.pl and does not wait.
+    """
+    if "cassis" in _active_bgc_mining_tools() and not config.get("icsbgc", {}).get(
+        "skip_cassis"
+    ):
+        return [f"results/{wildcards.sample}/cassis"]
+    return []
+
+
 def get_primary_mining_dirs(wildcards):
     """Active mining-tool output directories for a sample.
 

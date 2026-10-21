@@ -38,6 +38,15 @@ and ``funsuite icsbgc``), keeps such an anchor away from ``cassis.pl``: it is li
 whether or not antiSMASH's CASSIS predicted anything for it. A run without ``--cassis``, or no antiSMASH
 output, skips nothing.
 
+**An anchor both icsbgc and standalone CASSIS list (T321, decision 42).** When the sample's standalone CASSIS run
+(``results/<sample>/cassis/``, opt-in, explicit anchors) already gave an anchor to ``cassis.pl`` on the same input
+with the same cut-offs (icsbgc's Fungal_ICSBGCs cut-offs are ``cassis.pl``'s defaults), icsbgc does not run
+``cassis.pl`` on it again: :func:`split_anchors_by_standalone_cassis`, applied after the antiSMASH filter, lists it
+under ``skipped_anchors`` with reason ``delimited_by_standalone_cassis`` and icsbgc reads that run's
+``<anchor>_all_predictions.csv`` (:func:`read_standalone_cassis_run`). icsbgc is given the run only when it is due
+before icsbgc (``STEP_TOOL_ORDER`` runs ``cassis`` first in ``funsuite bgc-mining`` and a web job; the Snakemake rule
+``icsbgc_mining`` waits for ``cassis_mining``), so a missing or unfinished run is an error, never a second run.
+
 **One MEME Suite: 4.11.2 (T257, decision 35).** Every CASSIS run uses the MEME Suite of
 ``workflow/envs/meme.yaml`` (conda env ``funsuite-meme``, reached through ``FUNSUITE_MEME_DIR``),
 pinned to 4.11.2 because antiSMASH 8.0.4's CASSIS accepts no other MEME (``check_prereqs`` of
@@ -144,6 +153,7 @@ Apptainer, Singularity and Podman routes are **unverified** (none is installed h
 
 from __future__ import annotations
 
+import hashlib
 import importlib.util
 import json
 import logging
@@ -172,7 +182,12 @@ from .consolidation.genome_io import (
     feature_is_pseudo,
 )
 from .consolidation.parsers.antismash import AntismashCassisAnchors, read_antismash_cassis_anchors
-from .consolidation.parsers.cassis import SKIP_DELIMITED_BY_ANTISMASH, skipped_anchor_note
+from .consolidation.parsers.cassis import (
+    SKIP_DELIMITED_BY_ANTISMASH,
+    SKIP_DELIMITED_BY_STANDALONE_CASSIS,
+    cassis_method_label,
+    skipped_anchor_note,
+)
 from .consolidation.parsers.smips import (
     SMIPS_ANCHOR_DOMAINS_SUFFIX,
     SMIPS_ANCHOR_GENES_SUFFIX,
@@ -415,6 +430,7 @@ __all__ = [
     "CassisInputs",
     "SmipsInputs",
     "SmipsProtein",
+    "StandaloneCassisRun",
     "bootstrap_cassis",
     "build_cassis_command",
     "build_smips_command",
@@ -441,6 +457,7 @@ __all__ = [
     "read_anchors_file",
     "read_cassis_inputs",
     "read_smips_proteins",
+    "read_standalone_cassis_run",
     "resolve_anchors",
     "run_cassis",
     "run_smips",
@@ -1715,6 +1732,165 @@ def antismash_cassis_record(seeded: AntismashCassisAnchors | None, antismash_dir
     }
 
 
+# ==============================================================================
+# CASSIS once per anchor gene: icsbgc reuses the standalone run (T321, decision 42)
+# ==============================================================================
+
+
+@dataclass(frozen=True)
+class StandaloneCassisRun:
+    """A finished standalone CASSIS run of the sample (``funsuite cassis``, ``results/<sample>/cassis/``), as icsbgc
+    reads it (T321, decision 42).
+
+    ``runs`` holds the ``cassis.pl`` invocations of its manifest by anchor (every one exited 0: an unfinished run is
+    refused by :func:`read_standalone_cassis_run`); ``input`` and ``parameters`` are what that run gave ``cassis.pl``;
+    ``method`` is its ``upstream:cassis@<clone commit>``; ``manifest_sha256`` identifies the run read.
+    """
+
+    directory: Path
+    manifest_file: Path
+    manifest_sha256: str
+    method: str
+    sample: str | None
+    input: str | None
+    parameters: dict[str, Any]
+    annotation_file: Path | None
+    runs: dict[str, dict[str, Any]]
+
+    def predictions_table(self, anchor: str) -> Path | None:
+        """The ``<anchor>_all_predictions.csv`` this run's ``cassis.pl`` wrote for ``anchor``, ``None`` when it wrote
+        none. A table the manifest records and that is gone raises: the run's result cannot be read."""
+        relative = (self.runs.get(anchor) or {}).get("predictions_csv")
+        if not relative:
+            return None
+        path = self.directory / str(relative)
+        if not path.is_file():
+            raise FileNotFoundError(
+                f"the standalone CASSIS run in {self.directory} records the prediction table {relative} for anchor "
+                f"{anchor}, but it is gone; run standalone CASSIS on this sample again"
+            )
+        return path
+
+    def record(self, reused: Sequence[str], not_reused: str | None) -> dict[str, Any]:
+        """What a run manifest records about the standalone run read: where, which run (sha256 of its manifest), its
+        method and cut-offs, the anchors taken from it and, when none could be, why."""
+        return {
+            "directory": str(self.directory),
+            "manifest": self.manifest_file.name,
+            "manifest_sha256": self.manifest_sha256,
+            "method": self.method,
+            "parameters": dict(self.parameters),
+            "reused_anchors": list(reused),
+            "not_reused": not_reused,
+        }
+
+
+def _standalone_cassis_problem(directory: Path, what: str) -> str:
+    return (
+        f"standalone CASSIS output {directory} {what}: icsbgc was told that standalone CASSIS ran on this sample "
+        "before it, to read the anchors it delimited instead of running cassis.pl on them a second time (CASSIS once "
+        "per anchor gene, decision 42); run 'funsuite cassis' on this sample first, or do not name its output"
+    )
+
+
+def read_standalone_cassis_run(directory: str | Path) -> StandaloneCassisRun:
+    """The standalone CASSIS run in ``directory`` (``<sample>/cassis``), which icsbgc reads (T321, decision 42).
+
+    The directory is named only when that run is due before icsbgc (``funsuite bgc-mining`` and a web job after the
+    run's CASSIS tool, the Snakemake rule's ``cassis`` input, ``funsuite icsbgc --standalone-cassis-dir``), so a missing
+    directory or manifest, a manifest that is not ``cassis.pl``'s, or a run that did not finish raises: it is never
+    answered by running ``cassis.pl`` again.
+    """
+    path = Path(directory).expanduser().resolve()
+    if not path.is_dir():
+        raise FileNotFoundError(_standalone_cassis_problem(path, "does not exist"))
+    manifest_files = sorted(path.glob(f"*{RUNS_MANIFEST_SUFFIX}"))
+    manifest = load_cassis_manifest(path)
+    if not manifest_files or manifest is None:
+        raise RuntimeError(
+            _standalone_cassis_problem(path, f"holds no readable cassis.pl run manifest (<sample>{RUNS_MANIFEST_SUFFIX})")
+        )
+    if manifest.get("tool") != CASSIS_METHOD:
+        raise RuntimeError(_standalone_cassis_problem(path, f"holds a manifest of {manifest.get('tool')!r}, not of cassis.pl"))
+    if not is_cassis_complete(path):
+        raise RuntimeError(
+            _standalone_cassis_problem(path, "records an unfinished run (a cassis.pl run that failed, or none at all)")
+        )
+    manifest_file = manifest_files[0]
+    annotation = manifest.get("annotation_file")
+    runs = {
+        str(run.get("anchor")): dict(run)
+        for run in manifest.get("runs") or []
+        if isinstance(run, dict) and run.get("anchor")
+    }
+    return StandaloneCassisRun(
+        directory=path,
+        manifest_file=manifest_file,
+        manifest_sha256=hashlib.sha256(manifest_file.read_bytes()).hexdigest(),
+        method=cassis_method_label(manifest),
+        sample=manifest.get("sample"),
+        input=manifest.get("input"),
+        parameters=dict(manifest.get("parameters") or {}),
+        annotation_file=path / str(annotation) if annotation else None,
+        runs=runs,
+    )
+
+
+def split_anchors_by_standalone_cassis(
+    anchors: Sequence[str],
+    standalone: StandaloneCassisRun | None,
+    *,
+    parameters: dict[str, Any],
+    input_path: str | Path,
+) -> tuple[list[str], list[dict[str, Any]], str | None]:
+    """``(anchors for cassis.pl, anchors taken from the standalone run, why none could be)``: decision 42's rule.
+
+    An anchor icsbgc lists that the standalone CASSIS run of the same sample already gave to ``cassis.pl`` (its
+    manifest records the invocation) is not given to ``cassis.pl`` again when that run read the same input with the
+    same cut-offs (the CPU count aside, T100): the entry (reason :data:`SKIP_DELIMITED_BY_STANDALONE_CASSIS`) names
+    that run and its prediction table, which icsbgc reads instead. A standalone run made on another input is not this
+    sample's and raises. A run made with other cut-offs answered another question: no anchor is taken from it, and
+    the third value says why (recorded and logged by :func:`run_cassis`). An anchor the standalone run did not list,
+    or skipped itself, goes to ``cassis.pl``.
+    """
+    if standalone is None:
+        return list(anchors), [], None
+    wanted_input = str(Path(input_path).expanduser().resolve())
+    if standalone.input != wanted_input:
+        raise ValueError(
+            f"the standalone CASSIS run in {standalone.directory} read {standalone.input}, not {wanted_input}: it is "
+            "not this sample's run, so its predictions cannot stand for this one"
+        )
+    if not _same_parameters(standalone.parameters, parameters):
+        recorded = {key: value for key, value in standalone.parameters.items() if key not in _CPU_PARAMETER_KEYS}
+        wanted = {key: value for key, value in parameters.items() if key not in _CPU_PARAMETER_KEYS}
+        return (
+            list(anchors),
+            [],
+            f"its cut-offs {recorded} are not these {wanted}: cassis.pl answered another question there, so it runs "
+            "here on every anchor",
+        )
+    to_run: list[str] = []
+    reused: list[dict[str, Any]] = []
+    for anchor in anchors:
+        run = standalone.runs.get(anchor)
+        if run is None:
+            to_run.append(anchor)
+            continue
+        reused.append(
+            {
+                "anchor": anchor,
+                "reason": SKIP_DELIMITED_BY_STANDALONE_CASSIS,
+                "standalone_cassis_dir": str(standalone.directory),
+                "standalone_manifest": standalone.manifest_file.name,
+                "standalone_method": standalone.method,
+                "standalone_predictions_csv": run.get("predictions_csv"),
+                "standalone_log": run.get("log"),
+            }
+        )
+    return to_run, reused, None
+
+
 def build_cassis_command(
     cassis_script: str | Path,
     anchor: str,
@@ -2043,6 +2219,7 @@ def run_cassis(
     time_limit: TimeLimit | None = None,
     antismash_dir: str | Path | None = None,
     antismash_anchors: AntismashCassisAnchors | None = None,
+    standalone_cassis: StandaloneCassisRun | None = None,
     **kwargs: Any,
 ) -> Path:
     """Run the upstream ``cassis.pl`` once per anchor gene and return the output directory.
@@ -2053,6 +2230,13 @@ def run_cassis(
     ``skipped_anchors`` with reason :data:`SKIP_DELIMITED_BY_ANTISMASH`, and ``antismash_cassis`` says which output
     was read. When every anchor is skipped ``cassis.pl`` does not run and the manifest has no ``runs``. Without an
     antiSMASH output every anchor runs, as before.
+
+    ``standalone_cassis`` (T321, decision 42; only icsbgc passes it: :func:`read_standalone_cassis_run` of the sample's
+    ``cassis/``) is the standalone CASSIS run of the same sample: an anchor it already gave to ``cassis.pl`` on the same
+    input with the same cut-offs is not given to ``cassis.pl`` again (:func:`split_anchors_by_standalone_cassis`, after
+    the antiSMASH filter); the manifest records it under ``skipped_anchors`` with reason
+    :data:`SKIP_DELIMITED_BY_STANDALONE_CASSIS`, and ``standalone_cassis`` says which run was read and, when it gave
+    nothing because its cut-offs differ, why. The caller reads that run's tables.
 
     ``timeout_min`` (``--timeout-min``; default ``TOOL_TIMEOUTS_MIN["cassis"]``) bounds all the
     anchors' runs together; past it the running cassis.pl and its MEME/FIMO children are killed
@@ -2106,6 +2290,16 @@ def run_cassis(
     anchor_ids = resolve_anchors(anchors, anchors_file, smips_anchors)
     seeded = antismash_anchors if antismash_anchors is not None else antismash_cassis_anchors(antismash_dir)
     to_run, skipped = split_anchors_by_antismash(anchor_ids, seeded)
+    standalone_record: dict[str, Any] | None = None
+    not_reused: str | None = None
+    if standalone_cassis is not None:
+        if standalone_cassis.directory == out_dir:
+            raise ValueError(f"{out_dir} is this CASSIS run's own directory: a run cannot stand for itself")
+        to_run, reused, not_reused = split_anchors_by_standalone_cassis(
+            to_run, standalone_cassis, parameters=parameters, input_path=genome_path
+        )
+        skipped = sorted(skipped + reused, key=lambda entry: anchor_ids.index(entry["anchor"]))
+        standalone_record = standalone_cassis.record([entry["anchor"] for entry in reused], not_reused)
 
     own_tool_lifecycle = False
     if log_file is None and reporter is not None:
@@ -2123,13 +2317,17 @@ def run_cassis(
             f"antiSMASH output {', '.join(seeded.reports)} ran no CASSIS (a profile without --cassis): "
             f"cassis.pl delimits every anchor"
         )
+    if not_reused is not None and standalone_cassis is not None:
+        _progress(f"Not reading the standalone CASSIS run in {standalone_cassis.directory}: {not_reused}")
     for entry in skipped:
         _progress(f"cassis.pl skips {skipped_anchor_note(entry)}")
 
     if is_cassis_complete(out_dir, to_run, parameters, skipped=[entry["anchor"] for entry in skipped]):
+        if _refresh_skips(out_dir, skipped, standalone_record, standalone_cassis is not None):
+            _progress(f"Recorded the skipped anchors of this run in the reused manifest of {out_dir}")
         _progress(
             f"Reused completed CASSIS output for {len(to_run)} anchor(s)"
-            + (f" ({len(skipped)} delimited by antiSMASH's CASSIS)" if skipped else "")
+            + (f" ({_skip_summary(skipped)})" if skipped else "")
             + f": {out_dir}"
         )
         if reporter and own_tool_lifecycle:
@@ -2193,16 +2391,21 @@ def run_cassis(
         # CASSIS once per anchor gene (T260, decision 35): the antiSMASH output read (None: none was named) and the
         # anchors cassis.pl was not run for, each with its reason; `runs` holds the others.
         "antismash_cassis": antismash_cassis_record(seeded, antismash_dir),
+        # T321 (decision 42): the standalone CASSIS run icsbgc read (only icsbgc names one), with the anchors taken
+        # from it, which `skipped_anchors` lists with reason delimited_by_standalone_cassis.
+        "standalone_cassis": standalone_record,
         "skipped_anchors": skipped,
         "runs": [],
     }
+    if standalone_cassis is None:
+        del manifest["standalone_cassis"]
     manifest_file = cassis_manifest_path(out_dir, sample)
     limit = time_limit or TimeLimit.start("cassis", timeout_min, tool=display_name)
     if not to_run:
         manifest_file.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
         _progress(
-            f"cassis.pl ran for no anchor: all {len(skipped)} were delimited by antiSMASH's CASSIS "
-            f"(recorded in {manifest_file.name})"
+            f"cassis.pl ran for no anchor: all {len(skipped)} were delimited already ({_skip_summary(skipped)}; "
+            f"recorded in {manifest_file.name})"
         )
         if reporter and own_tool_lifecycle:
             reporter.complete_tool(BGC_MINING, tool_idx, total_tools, display_name, details=str(out_dir))
@@ -2275,12 +2478,55 @@ def run_cassis(
 
     _progress(
         f"CASSIS runs recorded in {manifest_file.name} ({len(to_run)} anchor(s)"
-        + (f"; {len(skipped)} skipped, delimited by antiSMASH's CASSIS" if skipped else "")
+        + (f"; {len(skipped)} skipped: {_skip_summary(skipped)}" if skipped else "")
         + ")"
     )
     if reporter and own_tool_lifecycle:
         reporter.complete_tool(BGC_MINING, tool_idx, total_tools, display_name, details=str(out_dir))
     return out_dir
+
+
+def _skip_summary(skipped: Sequence[dict[str, Any]]) -> str:
+    """How many anchors were delimited already, and by what: ``2 delimited by antiSMASH's CASSIS, 1 by the standalone
+    CASSIS run``."""
+    by_antismash = sum(entry.get("reason") == SKIP_DELIMITED_BY_ANTISMASH for entry in skipped)
+    by_standalone = sum(entry.get("reason") == SKIP_DELIMITED_BY_STANDALONE_CASSIS for entry in skipped)
+    parts = []
+    if by_antismash:
+        parts.append(f"{by_antismash} delimited by antiSMASH's CASSIS")
+    if by_standalone:
+        parts.append(f"{by_standalone} {'by' if parts else 'delimited by'} the standalone CASSIS run")
+    other = len(skipped) - by_antismash - by_standalone
+    if other:
+        parts.append(f"{other} skipped for another recorded reason")
+    return ", ".join(parts)
+
+
+def _refresh_skips(
+    out_dir: Path, skipped: list[dict[str, Any]], standalone_record: dict[str, Any] | None, standalone_named: bool
+) -> bool:
+    """Write this run's ``skipped_anchors`` (and ``standalone_cassis``, T321) into the manifest of a reused output when
+    they changed: :func:`is_cassis_complete` compares the anchors skipped, not what each entry records (another
+    standalone CASSIS run of the same anchors and cut-offs, for one). ``True`` when the manifest was rewritten."""
+    files = sorted(Path(out_dir).glob(f"*{RUNS_MANIFEST_SUFFIX}"))
+    manifest = load_cassis_manifest(out_dir)
+    if not files or manifest is None:
+        return False
+    if not standalone_named and "standalone_cassis" not in manifest:
+        return False  # neither run read a standalone one: the manifest stays as written (T260's reuse)
+    changed = False
+    if manifest.get("skipped_anchors") != skipped:
+        manifest["skipped_anchors"] = skipped
+        changed = True
+    if manifest.get("standalone_cassis") != standalone_record or ("standalone_cassis" in manifest) != standalone_named:
+        if standalone_named:
+            manifest["standalone_cassis"] = standalone_record
+        else:
+            manifest.pop("standalone_cassis", None)
+        changed = True
+    if changed:
+        files[0].write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+    return changed
 
 
 def normalise_interproscan_applications(applications: Sequence[str] | str | None) -> list[str]:

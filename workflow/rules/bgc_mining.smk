@@ -71,6 +71,7 @@ rule icsbgc_mining:
     input:
         get_genome_input,
         antismash=get_antismash_cassis_input,
+        cassis=get_standalone_cassis_input,
     output:
         directory("results/{sample}/icsbgc"),
     log:

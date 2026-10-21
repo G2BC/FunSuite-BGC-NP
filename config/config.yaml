@@ -269,6 +269,10 @@ funbgcex:
 # a recorded deviation from Fungal_ICSBGCs) and boundaries/<sample>_cassis_runs.json lists the
 # anchor under `skipped_anchors` with reason `delimited_by_antismash_cassis`. With a profile
 # without CASSIS, or without antiSMASH, cassis.pl delimits every anchor as before.
+# With "cassis" in tools.bgc_mining too (T321, decision 42) the rule waits for cassis_mining, and an
+# ICS anchor standalone CASSIS already gave to cassis.pl with the same cut-offs (cassis: defaults)
+# is not run again: its locus is read from that run's table (same first-row rule), and the skip is
+# recorded with reason `delimited_by_standalone_cassis`.
 # `skip_cassis: true` emits anchor-only loci for every anchor and drops perl, the CASSIS clone
 # and MEME/FIMO from the pre-flight. `meme_bin_dir` is the bin/ of the funsuite-meme env
 # (workflow/envs/meme.yaml) when meme/fimo are not on PATH (same as FUNSUITE_MEME_DIR); the rule's
@@ -294,7 +298,9 @@ icsbgc:
 # is an antiSMASH core gene (already delimited by antiSMASH's own CASSIS, profile `full`) is skipped, recorded in <sample>_cassis_runs.json
 # (`skipped_anchors`, reason `delimited_by_antismash_cassis`); explicit anchors are filtered the
 # same way. icsbgc runs cassis.pl on its own PF05141 anchors itself (T36) and does not use this
-# block. The cut-offs are the upstream defaults
+# block, except that an ICS anchor listed here too, with the default cut-offs below, is read from
+# this rule's run instead of being run again (T321: icsbgc_mining then waits for cassis_mining).
+# The cut-offs are the upstream defaults
 # and are passed verbatim: --gap-length 0-5, --frequency as an integer percentage 1-99
 # (the former fraction `max_frequency` is still accepted and converted), --meme E-value,
 # --fimo p-value. `meme_bin_dir` names the bin/ of the funsuite-meme env (workflow/envs/

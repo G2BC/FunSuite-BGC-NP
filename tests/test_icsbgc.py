@@ -2028,3 +2028,253 @@ def test_skip_cassis_reads_no_antismash_output_and_a_named_one_must_hold_a_repor
     (tmp_path / "empty").mkdir()
     with pytest.raises(FileNotFoundError, match="no antiSMASH JSON report"):
         run_icsbgc(genome_dir, output_dir=tmp_path / "results", antismash_dir=tmp_path / "empty")
+
+
+# ------------------------------------------------------------------------------
+# An anchor both icsbgc and standalone CASSIS list (T321, decision 42)
+# ------------------------------------------------------------------------------
+
+#: cassis.pl's first-row border for the ICS anchor gene3 of :func:`_make_five_gene_record`, and for gene5.
+_STANDALONE_ROWS = {
+    "gene3": ["+3_-1\t7.7e-003\t2\t4\tgene2\tgene4\t3\n", "+5_-2\t9.1e-002\t3\t3\tgene3\tgene3\t1\n"],
+    "gene5": ["+1_-0\t2.0e-002\t4\t5\tgene4\tgene5\t2\n"],
+}
+
+
+def _anchors_run(calls: list[dict]) -> list[str]:
+    return [c["cmd"][c["cmd"].index("--anchor") + 1] for c in calls]
+
+
+def _standalone_cassis(genome_dir: Path, tmp_path: Path, calls: list[dict], anchors=("gene3",), **options) -> Path:
+    """`funsuite cassis` on the sample with the anchors given (its default cut-offs, Fungal_ICSBGCs' unless told
+    otherwise): the run icsbgc reads."""
+    from funsuite_bgc_np.cassis import run_cassis
+
+    with _ready_cassis_environment(tmp_path), patch(
+        "funsuite_bgc_np.cassis.run_process", side_effect=_fake_cassis_run(calls, _STANDALONE_ROWS)
+    ):
+        return run_cassis(genome_dir, output_dir=tmp_path / "results", anchors=list(anchors), **options)
+
+
+def test_icsbgc_reads_the_standalone_cassis_run_instead_of_running_cassis_pl_twice(tmp_path: Path) -> None:
+    """Decision 42 (option A): the ICS anchor gene3 that standalone CASSIS already gave to cassis.pl, with the same
+    input and cut-offs, is not given to cassis.pl again; icsbgc reads that run's table with its first-row rule, so its
+    loci and summary are those of a run that delimited gene3 itself, and the skip is recorded."""
+    genome_dir = _genome_dir(tmp_path, _make_five_gene_record(), "five")
+    calls: list[dict] = []
+    standalone = _standalone_cassis(genome_dir, tmp_path, calls)
+    assert standalone == tmp_path / "results" / "five" / "cassis" and _anchors_run(calls) == ["gene3"]
+
+    # Base: no standalone run named, icsbgc runs cassis.pl on both anchors itself (in its own output tree).
+    base_calls: list[dict] = []
+    with (
+        _ready_cassis_environment(tmp_path),
+        patch("funsuite_bgc_np.cassis.run_process", side_effect=_fake_cassis_run(base_calls, _STANDALONE_ROWS)),
+        patch("funsuite_bgc_np.icsbgc.find_ics_anchors", side_effect=_ics_scan("gene3", "gene5")),
+    ):
+        base = run_icsbgc(genome_dir, output_dir=tmp_path / "base")
+    assert _anchors_run(base_calls) == ["gene3", "gene5"]
+
+    reporter = PipelineReporter(tmp_path / "logs")
+    with (
+        _ready_cassis_environment(tmp_path),
+        patch("funsuite_bgc_np.cassis.run_process", side_effect=_fake_cassis_run(calls, _STANDALONE_ROWS)),
+        patch("funsuite_bgc_np.icsbgc.find_ics_anchors", side_effect=_ics_scan("gene3", "gene5")),
+    ):
+        res = run_icsbgc(genome_dir, output_dir=tmp_path / "results", standalone_cassis_dir=standalone, reporter=reporter)
+    reporter.close()
+
+    # cassis.pl ran once per anchor gene in the sample: gene3 by standalone CASSIS, gene5 by icsbgc.
+    assert _anchors_run(calls) == ["gene3", "gene5"]
+    # The loci and the summary are the base's, byte for byte.
+    assert (res / "five_ics_summary.json").read_bytes() == (base / "five_ics_summary.json").read_bytes()
+    assert (res / "five_ics_summary.tsv").read_bytes() == (base / "five_ics_summary.tsv").read_bytes()
+    by_anchor = {row["anchor_locus_tag"]: row for row in _summary_rows(res, "five")}
+    ics = by_anchor["gene3"]
+    assert (ics["boundary_start_gene"], ics["boundary_end_gene"], ics["boundary_method"]) == (
+        "gene2",
+        "gene4",
+        "upstream:cassis@aacb854",
+    )
+    assert (ics["boundary_motif"], ics["cassis_predictions"], ics["boundary_note"]) == ("+3_-1", "2", "")
+    assert ics["gene_locus_tags"] == "gene2,gene3,gene4"
+
+    work = load_cassis_manifest(res / CASSIS_WORK_DIR_NAME)
+    assert [run["anchor"] for run in work["runs"]] == ["gene5"]
+    (entry,) = work["skipped_anchors"]
+    assert entry == {
+        "anchor": "gene3",
+        "reason": "delimited_by_standalone_cassis",
+        "standalone_cassis_dir": str(standalone),
+        "standalone_manifest": "five_cassis_runs.json",
+        "standalone_method": "upstream:cassis@aacb854",
+        "standalone_predictions_csv": "gene3/CLUSTER/gene3_all_predictions.csv",
+        "standalone_log": "gene3/cassis.log",
+    }
+    record = work["standalone_cassis"]
+    assert (record["directory"], record["manifest"], record["reused_anchors"], record["not_reused"]) == (
+        str(standalone),
+        "five_cassis_runs.json",
+        ["gene3"],
+        None,
+    )
+    manifest = load_icsbgc_manifest(res)
+    assert manifest["skipped_anchors"] == work["skipped_anchors"]
+    assert manifest["standalone_cassis"] == record
+    assert manifest["loci_by_boundary_method"] == {"upstream:cassis@aacb854": 2}
+    assert list(manifest["options"]["standalone_cassis_run"]) == ["five_cassis_runs.json"]
+    assert "standalone_cassis_run" not in load_icsbgc_manifest(base)["options"]
+    log = "\n".join(path.read_text(encoding="utf-8") for path in (tmp_path / "logs").rglob("*.log"))
+    assert "cassis.pl skips anchor gene3: cassis.pl not run (delimited_by_standalone_cassis)" in log
+    assert "1 skipped: 1 delimited by the standalone CASSIS run" in log
+
+    raw = {bgc.core_genes[0]: bgc for bgc in ICSBGCParser().parse(res, "five")}
+    assert raw["gene3"].metadata["boundary_rule"] == BOUNDARY_RULE
+    assert (raw["gene3"].start, raw["gene3"].end) == (4001, 9000)
+    parser = ICSBGCParser()
+    parser.parse(res, "five")
+    (note,) = [note for note in parser.run_notes() if note.startswith("anchor gene3")]
+    assert note == (
+        "anchor gene3: cassis.pl not run (delimited_by_standalone_cassis): the standalone CASSIS run of this sample "
+        "(cassis/, upstream:cassis@aacb854) already ran cassis.pl on it with the same input and cut-offs; its "
+        "prediction table cassis/gene3/CLUSTER/gene3_all_predictions.csv is read instead; CASSIS runs once per "
+        "anchor gene"
+    )
+
+    # The same standalone run: reused. Standalone CASSIS run again (another anchor added): icsbgc makes its loci again
+    # from the new run, still without running cassis.pl on gene3 or gene5 a second time.
+    with patch("funsuite_bgc_np.icsbgc.prepare_icsbgc") as prep, _same_pfam(tmp_path):
+        run_icsbgc(genome_dir, output_dir=tmp_path / "results", standalone_cassis_dir=standalone)
+    prep.assert_not_called()
+    _standalone_cassis(genome_dir, tmp_path, calls, anchors=("gene3", "gene1"))
+    assert _anchors_run(calls)[2:] == ["gene3", "gene1"]
+    with (
+        _ready_cassis_environment(tmp_path),
+        patch("funsuite_bgc_np.cassis.run_process", side_effect=_fake_cassis_run(calls, _STANDALONE_ROWS)),
+        patch("funsuite_bgc_np.icsbgc.find_ics_anchors", side_effect=_ics_scan("gene3", "gene5")),
+    ):
+        run_icsbgc(genome_dir, output_dir=tmp_path / "results", standalone_cassis_dir=standalone)
+    assert _anchors_run(calls)[4:] == []
+    refreshed = load_cassis_manifest(res / CASSIS_WORK_DIR_NAME)["standalone_cassis"]
+    assert refreshed["manifest_sha256"] != record["manifest_sha256"]
+    assert load_icsbgc_manifest(res)["standalone_cassis"] == refreshed
+    assert (res / "five_ics_summary.json").read_bytes() == (base / "five_ics_summary.json").read_bytes()
+
+
+def test_an_anchor_the_standalone_run_found_nothing_for_is_not_run_again(tmp_path: Path) -> None:
+    genome_dir = _genome_dir(tmp_path, _make_five_gene_record(), "five")
+    calls: list[dict] = []
+    from funsuite_bgc_np.cassis import run_cassis
+
+    with _ready_cassis_environment(tmp_path), patch(
+        "funsuite_bgc_np.cassis.run_process", side_effect=_fake_cassis_run(calls, write_table=False)
+    ):
+        standalone = run_cassis(genome_dir, output_dir=tmp_path / "results", anchors=["gene3"])
+    with (
+        _ready_cassis_environment(tmp_path),
+        patch("funsuite_bgc_np.cassis.run_process", side_effect=_fake_cassis_run(calls)),
+        patch("funsuite_bgc_np.icsbgc.find_ics_anchors", side_effect=_ics_scan("gene3")),
+    ):
+        res = run_icsbgc(genome_dir, output_dir=tmp_path / "results", standalone_cassis_dir=standalone)
+    assert _anchors_run(calls) == ["gene3"]  # the standalone run's only
+    (row,) = _summary_rows(res, "five")
+    assert (row["boundary_method"], row["start"], row["end"]) == (BOUNDARY_NOT_COMPUTED, "6001", "7000")
+    assert row["boundary_note"].startswith(
+        "cassis.pl wrote no prediction table for gene3 in the standalone CASSIS run cassis/"
+    )
+    assert "not run a second time (CASSIS once per anchor gene, decision 42)" in row["boundary_note"]
+    assert load_icsbgc_manifest(res)["skipped_anchors"][0]["standalone_predictions_csv"] is None
+
+
+def test_a_standalone_run_with_other_cut_offs_is_not_read_and_says_why(tmp_path: Path) -> None:
+    """Decision 42 takes a table only from a run with the same cut-offs: one made with others answered another
+    question, so icsbgc runs cassis.pl with Fungal_ICSBGCs' own and records why it did not read that run."""
+    genome_dir = _genome_dir(tmp_path, _make_five_gene_record(), "five")
+    calls: list[dict] = []
+    standalone = _standalone_cassis(genome_dir, tmp_path, calls, frequency=20)
+    reporter = PipelineReporter(tmp_path / "logs")
+    with (
+        _ready_cassis_environment(tmp_path),
+        patch("funsuite_bgc_np.cassis.run_process", side_effect=_fake_cassis_run(calls, _STANDALONE_ROWS)),
+        patch("funsuite_bgc_np.icsbgc.find_ics_anchors", side_effect=_ics_scan("gene3")),
+    ):
+        res = run_icsbgc(genome_dir, output_dir=tmp_path / "results", standalone_cassis_dir=standalone, reporter=reporter)
+    reporter.close()
+    assert _anchors_run(calls) == ["gene3", "gene3"]
+    assert "--frequency" in calls[1]["cmd"] and calls[1]["cmd"][calls[1]["cmd"].index("--frequency") + 1] == "14"
+    record = load_icsbgc_manifest(res)["standalone_cassis"]
+    assert record["reused_anchors"] == [] and "'frequency': 20" in record["not_reused"]
+    assert "'frequency': 14" in record["not_reused"] and load_icsbgc_manifest(res)["skipped_anchors"] == []
+    log = "\n".join(path.read_text(encoding="utf-8") for path in (tmp_path / "logs").rglob("*.log"))
+    assert f"Not reading the standalone CASSIS run in {standalone}: its cut-offs" in log
+
+
+def test_antismash_cassis_comes_first_for_an_anchor_both_list(tmp_path: Path) -> None:
+    """An antiSMASH core gene antiSMASH's CASSIS delimited keeps antiSMASH's borders (decision 35) even when a
+    standalone CASSIS run made without the antiSMASH output also ran cassis.pl on it."""
+    genome_dir = _genome_dir(tmp_path, _make_five_gene_record(), "five")
+    antismash_dir = _five_gene_antismash(tmp_path)
+    calls: list[dict] = []
+    standalone = _standalone_cassis(genome_dir, tmp_path, calls, anchors=("gene3", "gene5"))
+    with (
+        _ready_cassis_environment(tmp_path),
+        patch("funsuite_bgc_np.cassis.run_process", side_effect=_fake_cassis_run(calls, _STANDALONE_ROWS)),
+        patch("funsuite_bgc_np.icsbgc.find_ics_anchors", side_effect=_ics_scan("gene3", "gene5")),
+    ):
+        res = run_icsbgc(
+            genome_dir, output_dir=tmp_path / "results", antismash_dir=antismash_dir, standalone_cassis_dir=standalone
+        )
+    assert _anchors_run(calls) == ["gene3", "gene5"]  # standalone CASSIS's; icsbgc ran none
+    skipped = {entry["anchor"]: entry["reason"] for entry in load_icsbgc_manifest(res)["skipped_anchors"]}
+    assert skipped == {"gene3": "delimited_by_antismash_cassis", "gene5": "delimited_by_standalone_cassis"}
+    by_anchor = {row["anchor_locus_tag"]: row for row in _summary_rows(res, "five")}
+    assert by_anchor["gene3"]["boundary_method"] == "upstream:antismash-cassis@8.0.4"
+    assert (by_anchor["gene5"]["boundary_method"], by_anchor["gene5"]["boundary_start_gene"]) == (
+        "upstream:cassis@aacb854",
+        "gene4",
+    )
+    # icsbgc ran cassis.pl on no anchor: its own manifest has no annotation, the borders come from standalone's.
+    assert load_cassis_manifest(res / CASSIS_WORK_DIR_NAME)["annotation_file"] is None
+
+
+def test_a_named_standalone_run_that_is_missing_or_unfinished_stops_icsbgc(tmp_path: Path) -> None:
+    """The run is named only when the order says it is done: a missing or unfinished one is an error, never a second
+    cassis.pl run, and a run made on another input is not this sample's."""
+    genome_dir = _genome_dir(tmp_path, _make_five_gene_record(), "five")
+    calls: list[dict] = []
+
+    def run(standalone: Path):
+        with (
+            _ready_cassis_environment(tmp_path),
+            patch("funsuite_bgc_np.cassis.run_process", side_effect=_fake_cassis_run(calls)),
+            patch("funsuite_bgc_np.icsbgc.find_ics_anchors", side_effect=_ics_scan("gene3")),
+        ):
+            return run_icsbgc(genome_dir, output_dir=tmp_path / "results", standalone_cassis_dir=standalone)
+
+    with pytest.raises(FileNotFoundError, match="does not exist: icsbgc was told that standalone CASSIS ran"):
+        run(tmp_path / "results" / "five" / "cassis")
+    (tmp_path / "results" / "five" / "cassis").mkdir(parents=True)
+    with pytest.raises(RuntimeError, match="holds no readable cassis.pl run manifest"):
+        run(tmp_path / "results" / "five" / "cassis")
+    standalone = _standalone_cassis(genome_dir, tmp_path, [])
+    manifest_file = standalone / "five_cassis_runs.json"
+    finished = json.loads(manifest_file.read_text(encoding="utf-8"))
+    failed = {**finished, "runs": [{**finished["runs"][0], "returncode": 1}]}
+    manifest_file.write_text(json.dumps(failed), encoding="utf-8")
+    with pytest.raises(RuntimeError, match="records an unfinished run"):
+        run(standalone)
+    manifest_file.write_text(json.dumps({**finished, "input": "/elsewhere/genome"}), encoding="utf-8")
+    with pytest.raises(ValueError, match="read /elsewhere/genome, not .*: it is not this sample's run"):
+        run(standalone)
+    manifest_file.write_text(json.dumps(finished), encoding="utf-8")
+    (standalone / "gene3" / "CLUSTER" / "gene3_all_predictions.csv").unlink()
+    with pytest.raises(FileNotFoundError, match="records the prediction table gene3/CLUSTER/gene3_all_predictions.csv"):
+        run(standalone)
+    assert calls == []
+    # --skip-cassis reads no standalone run at all.
+    with patch("funsuite_bgc_np.icsbgc.check_icsbgc_assets", return_value=True), patch(
+        "funsuite_bgc_np.icsbgc.find_ics_anchors", side_effect=_ics_scan("gene3")
+    ):
+        res = run_icsbgc(genome_dir, output_dir=tmp_path / "scan", skip_cassis=True, standalone_cassis_dir=tmp_path / "x")
+    assert "standalone_cassis_run" not in load_icsbgc_manifest(res)["options"]
+    assert icsbgc_options_from_kwargs({"standalone_cassis_dir": "d"}) == {"standalone_cassis_dir": "d"}

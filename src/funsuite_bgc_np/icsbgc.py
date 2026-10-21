@@ -60,6 +60,17 @@ What this module does
   abundance, not by motif score, and is antiSMASH's own Python implementation of CASSIS, so the borders
   can differ from the ones ``cassis.pl`` would give (T258 observed it on gliotoxin's ``AFUA_6G09660``).
 
+* **An anchor the standalone CASSIS run already delimited (T321, decision 42).** When the sample's standalone
+  CASSIS (``funsuite cassis``, opt-in, explicit anchors; ``results/<sample>/cassis/``) also lists an ICS anchor that
+  antiSMASH's CASSIS did not delimit, and ran ``cassis.pl`` on it with the same input and the same cut-offs (icsbgc's
+  are ``cassis.pl``'s defaults, which standalone CASSIS uses unless told otherwise), icsbgc does not run ``cassis.pl``
+  on it a second time: it reads that run's ``<anchor>_all_predictions.csv`` with the same first-row rule
+  (``boundary_method`` that run's ``upstream:cassis@<commit>``; no deviation from Fungal_ICSBGCs, so no
+  ``boundary_note``) and records the skip (reason ``delimited_by_standalone_cassis``). ``standalone_cassis_dir`` names
+  that run (``funsuite bgc-mining`` and the web job after their CASSIS tool, the Snakemake rule's ``cassis`` input,
+  ``--standalone-cassis-dir``); a named run that is missing or unfinished is an error, never a second run, and a run
+  made with other cut-offs gives no table (icsbgc then runs ``cassis.pl`` itself and records why).
+
 What stays ``boundary_method = not_computed`` (the locus is then the anchor CDS alone and
 ``boundary_note`` says why): ``--skip-cassis`` (an explicit opt-out; otherwise ``cassis.pl``,
 perl and MEME/FIMO are a pre-flight requirement of this tool), an anchor that is not a gene ID
@@ -120,11 +131,13 @@ from .pipeline_steps import BGC_MINING
 from .cassis import (
     ANNOTATION_FILE_NAME,
     CASSIS_ENV_VAR,
+    StandaloneCassisRun,
     antismash_cassis_anchors,
     find_meme_binaries,
     load_cassis_manifest,
     perl_executable,
     read_cassis_inputs,
+    read_standalone_cassis_run,
     run_cassis,
     upstream_cassis_script,
     verify_cassis_dependencies,
@@ -133,6 +146,7 @@ from .consolidation.models import ANTISMASH_CASSIS_TOOL
 from .consolidation.parsers.antismash import AntismashCassisPrediction, antismash_report_files
 from .consolidation.parsers.cassis import (
     CASSIS_PREDICTIONS_SUFFIX,
+    SKIP_DELIMITED_BY_STANDALONE_CASSIS,
     CassisAnnotationRow,
     cassis_method_label,
     read_cassis_annotation,
@@ -573,7 +587,12 @@ class ICSAnchorHit:
 
 @dataclass(frozen=True)
 class CassisBoundary:
-    """The borders upstream takes from one ``<anchor>_all_predictions.csv`` (its first row)."""
+    """The borders upstream takes from one ``<anchor>_all_predictions.csv`` (its first row).
+
+    ``method`` and ``annotation`` are set for a table of the sample's standalone CASSIS run (T321, decision 42): that
+    run's ``upstream:cassis@<commit>`` and the gene table its ``cassis.pl`` read, whose names the table's borders are.
+    ``None``: the table is icsbgc's own run's (:class:`CassisBoundaries` ``method`` and ``annotation``).
+    """
 
     anchor: str
     first_gene: str
@@ -581,6 +600,8 @@ class CassisBoundary:
     motif: str
     motif_score: float | None  # MEME motif E-value, lower is better
     predictions_total: int
+    method: str | None = None
+    annotation: dict[str, CassisAnnotationRow] | None = None
 
 
 @dataclass(frozen=True)
@@ -601,7 +622,9 @@ class CassisBoundaries:
     ``annotation`` is the gene table ``cassis.pl`` read (1-based inclusive), ``boundaries``
     the anchors with a prediction, ``notes`` the anchors without one and why. ``antismash`` (T260)
     holds the anchors ``cassis.pl`` was not run for because antiSMASH's CASSIS had delimited them,
-    with antiSMASH's borders, and ``skipped`` the manifest's ``skipped_anchors`` entries.
+    with antiSMASH's borders, and ``skipped`` the manifest's ``skipped_anchors`` entries. An anchor the
+    sample's standalone CASSIS run already delimited (T321) is in ``boundaries`` (or ``notes``) from that
+    run's table, and ``standalone_cassis`` records the run read (``None``: none was named).
     """
 
     work_dir: Path
@@ -612,6 +635,7 @@ class CassisBoundaries:
     antismash: dict[str, AntismashCassisBorder] = field(default_factory=dict)
     skipped: list[dict[str, Any]] = field(default_factory=list)
     antismash_cassis: dict[str, Any] | None = None
+    standalone_cassis: dict[str, Any] | None = None
 
 
 @dataclass
@@ -1046,7 +1070,11 @@ def find_ics_anchors(
     return hits
 
 
-def cassis_boundary_from_predictions(predictions_csv: str | Path) -> CassisBoundary | None:
+def cassis_boundary_from_predictions(
+    predictions_csv: str | Path,
+    method: str | None = None,
+    annotation: dict[str, CassisAnnotationRow] | None = None,
+) -> CassisBoundary | None:
     """Upstream's border rule (``CassisToClusters.py``): the first row of the table is the best hit.
 
     ``first gene`` / ``last gene`` read ``A+B`` when two divergent genes share one promoter;
@@ -1066,6 +1094,8 @@ def cassis_boundary_from_predictions(predictions_csv: str | Path) -> CassisBound
         motif=best.motif,
         motif_score=best.motif_score,
         predictions_total=len(predictions),
+        method=method,
+        annotation=annotation,
     )
 
 
@@ -1080,6 +1110,7 @@ def delimit_anchors_with_cassis(
     log_file: Path | None = None,
     time_limit: TimeLimit | None = None,
     antismash_dir: str | Path | None = None,
+    standalone_cassis: StandaloneCassisRun | None = None,
 ) -> CassisBoundaries:
     """Run the upstream ``cassis.pl`` for the anchors (T32 wrapper) and read upstream's borders.
 
@@ -1097,6 +1128,13 @@ def delimit_anchors_with_cassis(
     (:func:`antismash_cassis_border`, the prediction antiSMASH kept in its region), or keeps the anchor-only locus with a note when
     antiSMASH's CASSIS predicted nothing for it. Fungal_ICSBGCs delimits every anchor with ``cassis.pl``:
     such a locus deviates from it, and says so (``boundary_method``, ``boundary_note``).
+
+    With ``standalone_cassis`` (T321, decision 42: the sample's standalone CASSIS run,
+    :func:`funsuite_bgc_np.cassis.read_standalone_cassis_run`) an anchor that run already gave to ``cassis.pl`` on the
+    same input with the same cut-offs, Fungal_ICSBGCs' (``cassis.pl``'s defaults), is not run again: the wrapper
+    records it in ``skipped_anchors`` (reason ``delimited_by_standalone_cassis``) and its borders are read from that
+    run's ``<anchor>_all_predictions.csv`` by the same first-row rule, with that run's method and gene table. Nothing
+    deviates from Fungal_ICSBGCs there: it is the same ``cassis.pl`` question, asked once.
     """
     inputs = read_cassis_inputs(genome_path, sample_name=sample_name)
     notes: dict[str, str] = {
@@ -1125,6 +1163,7 @@ def delimit_anchors_with_cassis(
         time_limit=time_limit or TimeLimit.start("icsbgc", tool=f"icsBGC cassis.pl ({sample_name})"),
         antismash_dir=antismash_dir,
         antismash_anchors=seeded,
+        standalone_cassis=standalone_cassis,
         **ICSBGC_CASSIS_PARAMETERS,
     )
     manifest = load_cassis_manifest(work_dir)
@@ -1132,8 +1171,38 @@ def delimit_anchors_with_cassis(
         raise RuntimeError(f"cassis.pl run manifest missing after the run: {work_dir}")
     skipped = [entry for entry in manifest.get("skipped_anchors") or [] if isinstance(entry, dict)]
     antismash: dict[str, AntismashCassisBorder] = {}
+    boundaries: dict[str, CassisBoundary] = {}
+    standalone_annotation: dict[str, CassisAnnotationRow] | None = None
     for entry in skipped:
         anchor = str(entry.get("anchor"))
+        if entry.get("reason") == SKIP_DELIMITED_BY_STANDALONE_CASSIS:
+            # T321: the standalone CASSIS run of this sample already ran cassis.pl on it; read that run's table.
+            if standalone_cassis is None:
+                raise RuntimeError(
+                    f"{work_dir} records anchor {anchor} as delimited by a standalone CASSIS run, but none was named"
+                )
+            table = standalone_cassis.predictions_table(anchor)
+            where = f"the standalone CASSIS run {standalone_cassis.directory.name}/"
+            if table is None:
+                notes[anchor] = (
+                    f"cassis.pl wrote no prediction table for {anchor} in {where} (no motif or promoter set; see "
+                    f"{standalone_cassis.directory.name}/{(standalone_cassis.runs.get(anchor) or {}).get('log')}); it "
+                    "is not run a second time (CASSIS once per anchor gene, decision 42)"
+                )
+                continue
+            if standalone_annotation is None:
+                if standalone_cassis.annotation_file is None:
+                    raise RuntimeError(f"{where} records no annotation file, so its borders cannot be placed")
+                standalone_annotation = read_cassis_annotation(standalone_cassis.annotation_file)
+            boundary = cassis_boundary_from_predictions(table, standalone_cassis.method, standalone_annotation)
+            if boundary is None:
+                notes[anchor] = (
+                    f"cassis.pl reported no cluster prediction for {anchor} in {where} ({table.name} has no rows); "
+                    "it is not run a second time (CASSIS once per anchor gene, decision 42)"
+                )
+            else:
+                boundaries[anchor] = boundary
+            continue
         predictions = seeded.predictions.get(str(entry.get("antismash_core_gene")), []) if seeded else []
         if predictions:
             antismash[anchor] = antismash_cassis_border(predictions, str(entry.get("antismash_method")))
@@ -1144,9 +1213,8 @@ def delimit_anchors_with_cassis(
                 "(CASSIS once per anchor gene, decision 35), so the anchor-only locus is kept"
             )
     runs = {run.get("anchor"): run for run in manifest.get("runs") or []}
-    boundaries: dict[str, CassisBoundary] = {}
     for anchor in known:
-        if anchor in antismash or anchor in notes:
+        if anchor in antismash or anchor in notes or anchor in boundaries:
             continue
         run = runs.get(anchor) or {}
         predictions_rel = run.get("predictions_csv")
@@ -1174,6 +1242,7 @@ def delimit_anchors_with_cassis(
         antismash=antismash,
         skipped=skipped,
         antismash_cassis=manifest.get("antismash_cassis"),
+        standalone_cassis=manifest.get("standalone_cassis"),
     )
 
 
@@ -1267,12 +1336,18 @@ def _apply_cassis_boundary(
         return
     locus.cassis_predictions = boundary.predictions_total
     border_genes = (boundary.first_gene, boundary.last_gene)
-    rows = [cassis.annotation.get(g) for g in border_genes]
+    # T321: a table of the standalone CASSIS run names the genes of the table that run's cassis.pl read.
+    annotation = boundary.annotation if boundary.annotation is not None else cassis.annotation
+    rows = [annotation.get(g) for g in border_genes]
     if rows[0] is None or rows[1] is None:
         missing = [g for g, row in zip(border_genes, rows, strict=True) if row is None]
+        source = (
+            cassis.work_dir / ANNOTATION_FILE_NAME
+            if boundary.annotation is None
+            else f"the {ANNOTATION_FILE_NAME} of the standalone CASSIS run it comes from"
+        )
         raise ValueError(
-            f"{boundary.anchor}{CASSIS_PREDICTIONS_SUFFIX} names gene(s) absent from "
-            f"{cassis.work_dir / ANNOTATION_FILE_NAME}: {', '.join(missing)}"
+            f"{boundary.anchor}{CASSIS_PREDICTIONS_SUFFIX} names gene(s) absent from {source}: {', '.join(missing)}"
         )
     first, last = rows
     if len({first.contig, last.contig, locus.contig_id}) != 1:
@@ -1299,7 +1374,7 @@ def _apply_cassis_boundary(
     locus.cluster_start, locus.cluster_end = start0, end
     locus.start_gene, locus.end_gene = boundary.first_gene, boundary.last_gene
     locus.genes = genes
-    locus.boundary_method = cassis.method
+    locus.boundary_method = boundary.method or cassis.method
     locus.boundary_motif = boundary.motif
     locus.boundary_motif_score = boundary.motif_score
     locus.boundary_note = None
@@ -1567,6 +1642,7 @@ def icsbgc_run_options(
     skip_cassis: bool,
     evalue_threshold: float,
     antismash_reports: dict[str, str] | None = None,
+    standalone_cassis: StandaloneCassisRun | None = None,
 ) -> dict[str, Any]:
     """The options that decide which loci ``run_icsbgc`` writes, as its run manifest records them.
 
@@ -1578,9 +1654,13 @@ def icsbgc_run_options(
     ``flank_pfam_search`` (T309) is the search that flags the flanking genes (the Pfam release of the antiSMASH
     databases and :data:`FLANK_PFAM_EVALUE`; ``None`` with ``skip_cassis``, whose loci have no flanking gene): an
     output whose flags came from the input annotation (before T309), or from another Pfam release, is not reused.
+    ``standalone_cassis`` (T321) is the sample's standalone CASSIS run whose tables icsbgc reads for the anchors it
+    already delimited: the key ``standalone_cassis_run`` (``{manifest name: sha256}``) is written only when one is
+    named, so an output read from another standalone run, or from none, is not reused (and an output of a run that
+    names none keeps its options).
     """
     pfam_hmm = None if skip_cassis else antismash_pfam_hmm()
-    return {
+    options = {
         "skip_cassis": bool(skip_cassis),
         "evalue_threshold": float(evalue_threshold),
         "cassis_parameters": None if skip_cassis else dict(ICSBGC_CASSIS_PARAMETERS),
@@ -1589,6 +1669,9 @@ def icsbgc_run_options(
         if skip_cassis
         else {"pfam_release": pfam_hmm.parent.name if pfam_hmm else None, "evalue": FLANK_PFAM_EVALUE},
     }
+    if standalone_cassis is not None and not skip_cassis:
+        options["standalone_cassis_run"] = {standalone_cassis.manifest_file.name: standalone_cassis.manifest_sha256}
+    return options
 
 
 def antismash_report_digests(antismash_dir: str | Path) -> dict[str, str]:
@@ -1637,6 +1720,12 @@ def _describe_mode(options: dict[str, Any] | None) -> str:
     mode = "anchor scan only (--skip-cassis)" if options.get("skip_cassis") else "cassis.pl boundaries"
     if not options.get("skip_cassis") and options.get("antismash_cassis_reports"):
         mode += " except the anchors antiSMASH's CASSIS delimited (" + ", ".join(options["antismash_cassis_reports"]) + ")"
+    if not options.get("skip_cassis") and options.get("standalone_cassis_run"):
+        mode += (
+            ", reading the anchors the standalone CASSIS run delimited ("
+            + ", ".join(options["standalone_cassis_run"])
+            + ")"
+        )
     return f"{mode}, PF05141 E <= {options.get('evalue_threshold')}"
 
 
@@ -1685,8 +1774,9 @@ def _write_run_manifest(
     ``notes`` is what the run left out of its input (:attr:`GenomeData.notes`, T183), one sentence
     each; ``[]`` when it read every CDS feature. With ``cassis`` (T260) the manifest also records the
     antiSMASH output the anchor filter read (``antismash_cassis``, ``null`` when none was named) and
-    the anchors ``cassis.pl`` was not run for (``skipped_anchors``, as ``boundaries/`` records them),
-    and ``loci_by_boundary_method`` counts the loci per border producer. ``flank_biosynthetic_flags``
+    the anchors ``cassis.pl`` was not run for (``skipped_anchors``, as ``boundaries/`` records them; since T321
+    also those the sample's standalone CASSIS run delimited, whose run ``standalone_cassis`` names, ``null`` when
+    none was named), and ``loci_by_boundary_method`` counts the loci per border producer. ``flank_biosynthetic_flags``
     (T309) records the search that flagged the flanking genes (:meth:`FlankPfamSearch.manifest`), ``null``
     when none ran (``--skip-cassis``, or no anchor).
     """
@@ -1705,6 +1795,7 @@ def _write_run_manifest(
         "loci_not_computed": len(clusters) - delimited,
         "loci_by_boundary_method": dict(sorted(by_method.items())),
         "antismash_cassis": cassis.antismash_cassis if cassis is not None else None,
+        "standalone_cassis": cassis.standalone_cassis if cassis is not None else None,
         "skipped_anchors": list(cassis.skipped) if cassis is not None else [],
         "flank_biosynthetic_flags": flank_pfams.manifest() if flank_pfams is not None else None,
         "notes": list(notes),
@@ -1728,6 +1819,7 @@ def run_icsbgc(
     meme_dir: str | Path | None = None,
     timeout_min: float | None = None,
     antismash_dir: str | Path | None = None,
+    standalone_cassis_dir: str | Path | None = None,
     **kwargs: Any,
 ) -> Path:
     """Execute the ICS BGC mining pipeline on an input genome folder.
@@ -1739,6 +1831,12 @@ def run_icsbgc(
     web job when antiSMASH is part of the run, T260) is the sample's antiSMASH output: an anchor that is
     an antiSMASH core gene of a run with ``--cassis`` is not given to ``cassis.pl`` and takes antiSMASH's
     CASSIS borders (decision 35; :func:`delimit_anchors_with_cassis`). Not read with ``skip_cassis``.
+
+    ``standalone_cassis_dir`` (``--standalone-cassis-dir``; named by ``funsuite bgc-mining`` and the web job after
+    the run's standalone CASSIS, and by the Snakemake rule's ``cassis`` input, T321, decision 42) is the sample's
+    standalone CASSIS output: an anchor that run already gave to ``cassis.pl`` with the same input and cut-offs is not
+    run again, and its locus is read from that run's table. A named directory without a finished run raises. Not
+    read with ``skip_cassis``.
 
     1. Reuses a complete earlier output only when its run manifest records the same mode and
        anchor cut-off (:func:`icsbgc_run_options`, T71); an output of the other mode is rerun.
@@ -1761,10 +1859,16 @@ def run_icsbgc(
     sample_name = sample_out.parent.name
     display_name = f"ICS-BGC ({sample_name})"
     seeded_dir = Path(antismash_dir).expanduser().resolve() if antismash_dir and not skip_cassis else None
+    # T321: the sample's standalone CASSIS run, read before anything else: a named run that is missing or did not
+    # finish stops icsbgc here, and is never replaced by a second cassis.pl run.
+    standalone = (
+        read_standalone_cassis_run(standalone_cassis_dir) if standalone_cassis_dir and not skip_cassis else None
+    )
     options = icsbgc_run_options(
         skip_cassis=skip_cassis,
         evalue_threshold=evalue_threshold,
         antismash_reports=antismash_report_digests(seeded_dir) if seeded_dir is not None else None,
+        standalone_cassis=standalone,
     )
 
     own_tool_lifecycle = False
@@ -1872,6 +1976,11 @@ def run_icsbgc(
                     f", except the antiSMASH core genes antiSMASH's CASSIS already delimited ({seeded_dir})"
                     if seeded_dir is not None
                     else ""
+                )
+                + (
+                    f", except the anchors the standalone CASSIS run already delimited ({standalone.directory})"
+                    if standalone is not None
+                    else ""
                 ),
                 log_file=log_file,
             )
@@ -1886,6 +1995,7 @@ def run_icsbgc(
             log_file=log_file,
             time_limit=TimeLimit.start("icsbgc", timeout_min, tool=f"icsBGC cassis.pl ({sample_name})"),
             antismash_dir=seeded_dir,
+            standalone_cassis=standalone,
         )
 
     clusters = predict_ics_clusters(genome_data, hits=hits, cassis=cassis, boundary_note=note)
@@ -1965,6 +2075,8 @@ _ICSBGC_KWARG_MAP: dict[str, str] = {
     "timeout_min": "timeout_min",
     # The sample's antiSMASH output (T260): `discover_bgcs` names it when antiSMASH is in the run.
     "antismash_dir": "antismash_dir",
+    # The sample's standalone CASSIS output (T321): `discover_bgcs` names it after the run's CASSIS tool.
+    "standalone_cassis_dir": "standalone_cassis_dir",
 }
 
 

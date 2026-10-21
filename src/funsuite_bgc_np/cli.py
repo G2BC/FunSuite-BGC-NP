@@ -1234,6 +1234,13 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
     icsbgc_parser.add_argument(
+        "--standalone-cassis-dir",
+        default=None,
+        help=(
+            "The sample's standalone CASSIS output directory (<output-dir>/<sample>/cassis, written by 'funsuite cassis' on the same genome). CASSIS runs once per anchor gene (decision 42): an anchor that run already gave to cassis.pl, with the same cut-offs (icsbgc's are cassis.pl's defaults), is not run again; its locus is read from that run's <anchor>_all_predictions.csv and the skip is recorded (skipped_anchors, reason delimited_by_standalone_cassis). A named directory without a finished run is an error. Not read with --skip-cassis. 'funsuite bgc-mining', the Snakemake rule and a web job name it themselves when CASSIS is part of the run. Default: none."
+        ),
+    )
+    icsbgc_parser.add_argument(
         "--meme-bin-dir",
         default=None,
         help="Directory holding the MEME Suite binaries (bin/ of the funsuite-meme env, workflow/envs/meme.yaml) when meme/fimo are not on PATH. Default: $FUNSUITE_MEME_DIR.",
@@ -3179,6 +3186,7 @@ def main(argv: list[str] | None = None) -> int:
             meme_dir=args.meme_bin_dir,
             timeout_min=args.timeout_min,
             antismash_dir=args.antismash_dir,
+            standalone_cassis_dir=args.standalone_cassis_dir,
         )
         reporter.complete_step(BGC_MINING)
         reporter.close()
