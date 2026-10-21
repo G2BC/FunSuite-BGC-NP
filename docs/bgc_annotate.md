@@ -1393,10 +1393,11 @@ role or a level (§3.3): reconciliation reads the labels (P9, P16; E2 needs inte
    2026-10-21 T334 read one more CC BY full text, the GD passage of one of T277's and two PMC author manuscripts, and T365
    ten more: three CC BY (PMC8660799, PMC5826065, PMC6609556), one CC BY-NC (PMC2709555), one CC BY-NC-SA (PMC5921575), a
    PMC author manuscript (PMC3943900), three free PMC full texts (PMC2581544, PMC515057, PMC169889) and the eScholarship
-   copy of a PNAS article (PMID 31061132); a source whose full text is not open access, or could not be read here, leaves
-   its item in `left_out`). M-CSA is cited as Ribeiro et al. 2018 (Nucleic Acids Res. 46:D618, PMID 29106569), the
-   citation its About page asks for. The seventeen rules (twelve by T277, three by T334, two by T365), on 27 Pfam 38.2
-   models with 57 references:
+   copy of a PNAS article (PMID 31061132), and T388 quotes two of those full texts (PMC6609556, PMC5921575) and three
+   abstracts (PMIDs 7727362, 2639680, 9685740) for carboxypeptidase Y; a source whose full text is not open access, or
+   could not be read here, leaves its item in `left_out`). M-CSA is cited as Ribeiro et al. 2018 (Nucleic Acids Res.
+   46:D618, PMID 29106569), the citation its About page asks for. The seventeen rules (twelve by T277, three by T334, two
+   by T365), on 27 Pfam 38.2 models with 58 references (T388 added carboxypeptidase Y):
 
    | Rule | Models (essential sites; supporting) | References and sources |
    |---|---|---|
@@ -1412,7 +1413,7 @@ role or a level (§3.3): reconciliation reads the labels (P9, P16; E2 needs inte
    | `subtilase_triad` | PF00082 (Asp, His, Ser) | subtilisin BPN' (P00782; ECO:0000269 PMID 5249818, M-CSA M0723); since T334 proteinase K of *Parengyodontium album* (P06873: Asp144, His174, Ser329, the mature chain's Asp39, His69 and Ser224 of Masuda et al. 2017, PMID 28361898, full text PMC5374539, CC BY 4.0: "a catalytic triad (Ser-His-Asp)", "Ser224, which is a member of the catalytic triad") |
    | `prolyl_oligopeptidase_triad` | PF00326 (Ser, Asp, His) | prolyl oligopeptidase (P23687; ECO:0000269, M-CSA M0901), DPP IV (P27487; M-CSA M0169) |
    | `plp_schiff_base_lysine` | PF00155, PF00202, PF00266, PF00291, PF01212, PF01041, PF00282 (the lysine of the Schiff base) | fifteen references, each with the UniProtKB "N6-(pyridoxal phosphate)lysine" modified residue (ECO:0000269 for nine) or the M-CSA entry (serine racemase of *S. pombe*, O59791, among them) |
-   | `serine_carboxypeptidase_triad` (T334) | PF00450 (Ser, Asp, His) | serine carboxypeptidase II of wheat (P08819: Ser158, Asp361, His413, UniProtKB active sites ECO:0000269 PMID 8636973; M-CSA M0005) |
+   | `serine_carboxypeptidase_triad` (T334, T388) | PF00450 (Ser, His; Asp) | serine carboxypeptidase II of wheat (P08819: Ser158, Asp361, His413, UniProtKB active sites ECO:0000269 PMID 8636973; M-CSA M0005) and, since T388 (the user's decision 44, 2026-10-21), carboxypeptidase Y of *Saccharomyces cerevisiae* (P00729, the precursor's numbering; its papers number the 421-residue mature chain, UniProtKB's chain 112-532, so mature + 111): Ser257 (UniProtKB active site, ECO:0000269 PMID 7727362), His508 (active site, ECO:0000269 PMID 2639680; H->A/R "Inactivates enzyme", ECO:0000269 PMID 7904479; PMID 2639680's abstract: His-397 to Ala and Arg reduced "the catalytic efficiency ... by a factor of 2 X 10(4) and 7 X 10(2)"; PMID 9685740's: "the proton-relay system composed of Ser146 and His397 is the sole catalytic center of CPY") and Asp449 (Makino et al. 2019, PMID 31173671, full text PMC6609556, CC BY 4.0: "The residues that form the catalytic triad, S146, H397, and D338"; its UniProtKB active site is a curator inference, ECO:0000305). The aspartate is a supporting site (decision 44, as the acid of `alpha_beta_hydrolase_triad`): Parzych et al. 2018 (PMID 29514932, full text PMC5921575, CC BY-NC-SA 3.0): "Mutation of either Ser257 or His508 to alanine drastically reduces the activity of Prc1 (Bech and Breddam, 1989; Stennicke et al., 1996), whereas mutating Asp449 has only a minor effect (Stennicke et al., 1996)"; the experiment itself (Stennicke et al. 1996, PMID 8679540) is not open access and was not read. A domain is `degraded` only without its serine or its histidine |
    | `beta_lactamase_fold_ser_lys_tyr` (T334) | PF00144 (the Ser and Lys of SxxK, the Tyr general base) | class C beta-lactamase (P05364; M-CSA M0257), esterase EstB (Q9KX40; M-CSA M0466, S75A "Complete loss of esterase activity", ECO:0000269), D-aminopeptidase (Q9ZBA9; M-CSA M0782, S62G and K65N "Abolishes enzymatic activity", ECO:0000269), and the lovastatin acyltransferase LovD of *Aspergillus terreus* (Q9Y7D1: Ser76 an active site, ECO:0000269; PMID 19875080, full text: "the LovD catalytic triad Ser76-Lys79-Tyr188", "Site-directed mutation of either Tyr188 or Lys79 to alanine resulted in complete loss of activity") |
    | `methyltransf_2_catalytic_histidine` (T334) | PF00891 (the catalytic His) | caffeate O-methyltransferase of *Medicago sativa* (P28002, His269; M-CSA M0621), chalcone O-methyltransferase (P93324, His278; ECO:0000269 PMID 11224575) and MpaG' of *Penicillium brevicompactum* (A0A0B5L781, His306; ECO:0000269, H306A "Completely abolishes the methyltransferase activity", PMID 39150221) |
    | `tgs1_cap_methyltransferase` (T365) | PF09445 (the Asp contacting the AdoMet amino group, the acid holding the AdoMet ribose hydroxyls, D or E, and the Trp stacking on the m7G cap) | human TGS1 (Q96RS0: D696A, D719A and W766A "Loss of catalytic activity", ECO:0000269 PMIDs 18775984, 19386620; full texts PMC2581544: "Four of the mutants, F655A, D696A, D719A, and W766A, had <1% of wild-type specific activity", and PMC2709555, CC BY-NC 2.0 UK, which finds Asp696's mutants insoluble) and yeast Tgs1 (Q12052: D103A, D126A and W178A, ECO:0000269 PMIDs 11983179, 12907733, 15340060, 18840651; full texts PMC515057, PMC2581544 and PMC169889, in vivo readouts: "the methyl transfer activity of Tgs1p is inactivated"). The ribose acid may be an E: Giardia Tgs2's Glu-91 is the residue equivalent to human Asp-719 (PMID 18775984, "the equivalent conserved amino acids in Giardia Tgs2 (Phe-18, Asp-68, Glu-91, and Trp-143, respectively)") |
@@ -1434,11 +1435,8 @@ role or a level (§3.3): reconciliation reads the labels (P9, P16; E2 needs inte
    48 % of PF00067; FabI-type enoyl-ACP reductases (M-CSA M0606) carry Tyr-X6-Lys, so their Tyr is not on the SDR rule's
    state; sedolisins (M-CSA M0380) align to 65 % of PF00082; GABA aminotransferase's Lys357 (M-CSA M0854) falls in an
    insertion of PF00202; kynureninase aligns to 29 % of PF01041; the fungal polyketide transferase GrgF (Cys115) aligns to
-   43 % of PF00561; carboxypeptidase Y reads competent but is no reference: its Asp449 is an active site by curator
-   inference only, and of the two full texts T365 read that name it (Makino et al. 2019, PMID 31173671, CC BY: "The
-   residues that form the catalytic triad, S146, H397, and D338"), the other (Parzych et al. 2018, PMID 29514932) reports
-   from Stennicke et al. 1996 (PMID 8679540, not open access) that "mutating Asp449 has only a minor effect", against the
-   rule's essential aspartate (card T388 asks whether it stays essential);
+   43 % of PF00561 (carboxypeptidase Y, T365's exception here, is a reference of `serine_carboxypeptidase_triad` since
+   T388, the user's decision 44 making that rule's aspartate a supporting site);
    the *Streptomyces* methyltransferase DnrK and hydroxylase RdmB have a Leu on PF00891's histidine state (degraded), and
    GedA of *A. terreus* aligns to 69 % of PF00891's extent (truncated_model, its His373 on the state); T277's ABC
    references BmrA and HisP, PotA and MalK (their Walker A lysine and catalytic glutamate unsourced), ATR12 and the
@@ -1551,6 +1549,17 @@ role or a level (§3.3): reconciliation reads the labels (P9, P16; E2 needs inte
    and AFUA_6G08610 go from integrity `not_assessed` to `competent`; no gene's level, role or flag and no BGC record
    changes (levels E1 15, E2 1, E3 156, E5 5 on both sides). A cached re-run aligned nothing and wrote the same evidence
    table, byte for byte.
+
+   **T388's change** (2026-10-21, the user's decision 44; a copy of T365's tree, base `f07e7c6` (T365) against the branch,
+   T365's 27 installed models, no network): the same 38 domains on 35 genes and the same 153 rows (115 `catalytic_site`,
+   38 `integrity_status`) with the same labels, residues and reasons. The one PF00450 domain of the chromosome,
+   AFUA_6G00310 (BGC_001), stays `competent` with its Ser205, Asp410 and His489 present; its Asp410 row now says
+   `essential: false` and the label's `sites` list the aspartate as supporting. Every row differs in `db_version` and
+   `evidence_id` (the rules' sha256), and AFUA_6G00310's three site rows in `residues_source` (CPY's residues). No gene's
+   level, role, integrity or flag and no BGC record changes (levels E1 15, E2 1, E3 156, E5 5); the p450 rows are byte
+   for byte the base's. The model set is unchanged, so an install made for T365's rules serves these (the pre-flight
+   passed on it) and `funsuite setup --tools catalytic_integrity` need not run again. A cached re-run aligned nothing and
+   wrote the same evidence table, byte for byte.
 
 ## 17. The characterized-reference annotator (`reference_homology`, T270)
 

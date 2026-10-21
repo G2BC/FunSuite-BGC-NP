@@ -1,9 +1,9 @@
-# The catalytic-site rules of BGC Annotate (T277, T334, T365; docs/bgc_annotate.md §4.4 and §16). Written by
+# The catalytic-site rules of BGC Annotate (T277, T334, T365, T388; docs/bgc_annotate.md §4.4 and §16). Written by
 # src/funsuite_bgc_np/resources/build_catalytic_rules.py from its cited curation: edit the script, not this file.
 # A site's match_state was not typed: the build aligned each reference (UniProtKB, pinned by entry and sequence
 # version and sequence key) to the pinned Pfam model with hmmalign and took the state the cited residue lands on;
 # every reference reads competent and, with any essential residue mutated, degraded. Pfam data: CC0 1.0.
-version: '3'
+version: '4'
 pfam_release: '38.2'
 interproscan: 6.0.3.0
 aligner: hmmalign (pyhmmer 0.12.3)
@@ -56,6 +56,10 @@ pubmed_ids_resolved:
       Analysis of the enzyme-substrate and enzyme-product complexes
     journal: J Mol Biol
     year: '1989'
+  '2639680':
+    title: Inactivation of carboxypeptidase Y by mutational removal of the putative essential histidyl residue
+    journal: Carlsberg Res Commun
+    year: '1989'
   '2660911':
     title: The peptide sequences near the bound pyridoxal phosphate are conserved in serine dehydratase from rat
       liver, and threonine dehydratases from yeast and Escherichia coli
@@ -86,6 +90,11 @@ pubmed_ids_resolved:
     year: '1982'
   '7727362':
     title: 2.8-A structure of yeast serine carboxypeptidase
+    journal: Biochemistry
+    year: '1994'
+  '7904479':
+    title: Site-directed mutagenesis on (serine) carboxypeptidase Y. A hydrogen bond network stabilizes the transition
+      state by interaction with the C-terminal carboxylate group of the substrate
     journal: Biochemistry
     year: '1994'
   '7939628':
@@ -134,6 +143,11 @@ pubmed_ids_resolved:
   '9562556':
     title: Structure and control of pyridoxal phosphate dependent allosteric threonine deaminase
     journal: Structure
+    year: '1998'
+  '9685740':
+    title: 'Proton-relay system of carboxypeptidase Y as a sole catalytic site: studies on mutagenic replacement
+      of his 397'
+    journal: J Biochem
     year: '1998'
   '9872322':
     title: Crystal structure of the ATP-binding subunit of an ABC transporter
@@ -2727,7 +2741,13 @@ rules:
   family: serine carboxypeptidase (peptidase S10)
   kind: catalytic
   status: active
-  rationale: The Ser-Asp-His catalytic triad of the serine carboxypeptidases; the serine is the nucleophile.
+  rationale: 'The serine nucleophile and the histidine of the Ser-Asp-His catalytic triad of the serine carboxypeptidases;
+    the aspartate is recorded, not decisive (the user''s decision 44, 2026-10-21, as the acid of alpha_beta_hydrolase_triad):
+    of carboxypeptidase Y, the fungal reference, "Mutation of either Ser257 or His508 to alanine drastically reduces
+    the activity of Prc1 ..., whereas mutating Asp449 has only a minor effect" (Parzych et al. 2018, PubMed:29514932,
+    full text, reporting Stennicke et al. 1996, PubMed:8679540, which is not open access and was not read), and
+    "the proton-relay system composed of Ser146 and His397 is the sole catalytic center of CPY" (PubMed:9685740,
+    abstract). A domain is degraded only without its serine or its histidine.'
   models:
   - accession: PF00450
     version: PF00450.29
@@ -2745,21 +2765,21 @@ rules:
       match_state: 144
       residues:
       - S
-      residues_source: the cited residue of every reference (P08819 S158)
+      residues_source: the cited residue of every reference (P08819 S158, P00729 S257)
     - id: aspartate
       label: aspartate of the catalytic triad
-      essential: true
+      essential: false
       match_state: 345
       residues:
       - D
-      residues_source: the cited residue of every reference (P08819 D361)
+      residues_source: the cited residue of every reference (P08819 D361, P00729 D449)
     - id: histidine
       label: histidine of the catalytic triad
       essential: true
       match_state: 400
       residues:
       - H
-      residues_source: the cited residue of every reference (P08819 H413)
+      residues_source: the cited residue of every reference (P08819 H413, P00729 H508)
   references:
   - uniprot: P08819
     entry_name: CBP2_WHEAT
@@ -2802,19 +2822,102 @@ rules:
       says: 'Ser158 (nucleophile), Asp361, His413, Gly62, Tyr159 (serine carboxypeptidase II of wheat; M-CSA''s
         name: carboxypeptidase D)'
       read: '2026-10-21'
+  - uniprot: P00729
+    entry_name: CBPY_YEAST
+    organism: Saccharomyces cerevisiae (strain ATCC 204508 / S288c) (Baker's yeast)
+    entry_version: 238
+    sequence_version: 1
+    length: 532
+    seq_key: fa33d3f807214edc109c7764ba87efe5472467f1c3695baca2a76bbc7303789a
+    model: PF00450
+    residues:
+      serine: S257
+      aspartate: D449
+      histidine: H508
+    aligned_match_states:
+    - 7
+    - 420
+    model_coverage: 0.9857
+    sources:
+    - db: UniProtKB
+      feature: Active site
+      position: 257
+      says: active site
+      evidence: ECO:0000269 PubMed:7727362; ECO:0000269 Ref.5
+      read: '2026-10-21'
+    - db: UniProtKB
+      feature: Active site
+      position: 449
+      says: active site
+      evidence: ECO:0000305 PubMed:7727362 (curator inference)
+      read: '2026-10-21'
+    - db: UniProtKB
+      feature: Active site
+      position: 508
+      says: active site
+      evidence: ECO:0000269 PubMed:2639680; ECO:0000305 PubMed:7727362
+      read: '2026-10-21'
+    - db: UniProtKB
+      feature: Mutagenesis
+      position: 508
+      says: 'H->A,R: Inactivates enzyme'
+      evidence: ECO:0000269 PubMed:7904479
+      read: '2026-10-21'
+    - db: UniProtKB
+      feature: Chain
+      position: 112
+      says: 'Carboxypeptidase Y, residues 112-532 (after the signal peptide, 1-20, and the propeptide, 21-111):
+        the mature numbering of the papers is this entry''s minus 111'
+      evidence: none given in the entry
+      read: '2026-10-21'
+    - db: PubMed
+      id: '29514932'
+      says: 'Prc1, carboxypeptidase Y: "In Prc1, these residues are at positions Ser257, Asp449, and His508 (Stennicke
+        et al., 1996). Mutation of either Ser257 or His508 to alanine drastically reduces the activity of Prc1 (Bech
+        and Breddam, 1989; Stennicke et al., 1996), whereas mutating Asp449 has only a minor effect (Stennicke et
+        al., 1996)." (full text, PMC5921575, CC BY-NC-SA 3.0; Stennicke et al. 1996 is PubMed:8679540, not open
+        access, not read)'
+      read: '2026-10-21'
+      title: A newly characterized vacuolar serine carboxypeptidase, Atg42/Ybr139w, is required for normal vacuole
+        function and the terminal steps of autophagy in the yeast Saccharomyces cerevisiae
+      journal: Mol Biol Cell
+      year: '2018'
+    - db: PubMed
+      id: '31173671'
+      says: 'mature CPY (mCPY, PDB 1YSC): "The residues that form the catalytic triad, S146, H397, and D338, are
+        all located within the core domain." (full text, PMC6609556, CC BY 4.0; mature numbering)'
+      read: '2026-10-21'
+      title: Carboxypeptidase Y activity and maintenance is modulated by a large helical structure
+      journal: FEBS Open Bio
+      year: '2019'
+    - db: PubMed
+      id: '2639680'
+      says: His-397 (mature numbering) "was exchanged with Ala and Arg by site-directed mutagenesis of the cloned
+        PRC1 gene. The catalytic efficiency of the mutant enzymes were reduced by a factor of 2 X 10(4) and 7 X
+        10(2), respectively, confirming the key role of His-397 in catalysis." (abstract)
+      read: '2026-10-21'
+      title: Inactivation of carboxypeptidase Y by mutational removal of the putative essential histidyl residue
+      journal: Carlsberg Res Commun
+      year: '1989'
+    - db: PubMed
+      id: '9685740'
+      says: 'H397A: "We conclude that the proton-relay system composed of Ser146 and His397 is the sole catalytic
+        center of CPY, and that its destruction leads to complete inactivation." (abstract; mature numbering)'
+      read: '2026-10-21'
+      title: 'Proton-relay system of carboxypeptidase Y as a sole catalytic site: studies on mutagenic replacement
+        of his 397'
+      journal: J Biochem
+      year: '1998'
+    - db: PubMed
+      id: '7727362'
+      says: 'the 2.8 A structure of the mature enzyme ("all 421 amino acids"): "strained main-chain conformational
+        angles for three active site residues (Ser 146, Gly 52, and Gly 53)" (abstract)'
+      read: '2026-10-21'
+      title: 2.8-A structure of yeast serine carboxypeptidase
+      journal: Biochemistry
+      year: '1994'
   citations: []
-  exceptions:
-  - 'Carboxypeptidase Y of Saccharomyces cerevisiae (UniProtKB P00729) is no reference: its Asp449 is an active
-    site by curator inference only (ECO:0000305) and the abstract of its structure (PubMed:7727362) names Ser146
-    and His397 but not the aspartate. T365 read two full texts that name it: Makino et al. 2019 (PubMed:31173671,
-    PMC6609556, CC BY 4.0; mature numbering): "The residues that form the catalytic triad, S146, H397, and D338,
-    are all located within the core domain", and Parzych et al. 2018 (PubMed:29514932, PMC5921575, CC BY-NC-SA 3.0):
-    "In Prc1, these residues are at positions Ser257, Asp449, and His508 ... Mutation of either Ser257 or His508
-    to alanine drastically reduces the activity of Prc1 ..., whereas mutating Asp449 has only a minor effect (Stennicke
-    et al., 1996)" (PubMed:8679540, not open access, not read). A reference whose essential aspartate''s mutant
-    keeps its activity would contradict the rule''s essential site, so CPY stays no reference (card T388 asks whether
-    the aspartate stays essential). Measured, its Ser257, Asp449 and His508 lie on the three sites'' match states:
-    it reads competent.'
+  exceptions: []
 - id: beta_lactamase_fold_ser_lys_tyr
   family: serine beta-lactamase-fold hydrolase and acyltransferase (PBP/beta-lactamase fold)
   kind: catalytic
