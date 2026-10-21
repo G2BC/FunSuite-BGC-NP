@@ -7,6 +7,7 @@ import json
 import logging
 from abc import ABC, abstractmethod
 from collections.abc import Mapping
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -33,6 +34,19 @@ def one_line(text: str) -> str:
 def error_text(exc: BaseException) -> str:
     """``<type>: <message>`` on one line, for a parser note (T149)."""
     return f"{type(exc).__name__}: {one_line(str(exc))}"
+
+
+@dataclass(frozen=True)
+class EvidenceProblem:
+    """A file that is there and could not be read (a missing file is not one): what to tell the reader.
+
+    The FunBGCeX analysis reader (:func:`~funsuite_bgc_np.consolidation.parsers.funbgcex.read_funbgcex_table`) returns
+    them; Chemical Structure's routing evidence (``routing_evidence.py``, T227) records them as ``routing-evidence``
+    warnings and consolidation's FunBGCeX parser as run notes (T327).
+    """
+
+    message: str
+    file: str | None = None
 
 
 def read_json_report(file_path: Path) -> tuple[Any, str | None]:

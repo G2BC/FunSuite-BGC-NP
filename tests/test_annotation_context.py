@@ -3,8 +3,9 @@
 
 The annotator ``context_ingest`` runs no tool and reads the consolidated report alone. These tests read a trimmed real
 report of *A. fumigatus* Af293 chromosome 6 (``tests/fixtures/annotation/context_ingest/``, README there: CoreFinder
-labels from both ways the report records them, BiG-SCAPE families, MIBiG and FunBGCs hits, f-BGM's core enzymes and the
-starfish captains) inside a synthetic results tree, and check: one row per fact with the ``method`` its source recorded,
+labels from both ways the report records them, BiG-SCAPE families, MIBiG and FunBGCs hits, f-BGM's core enzymes,
+FunBGCeX's per-gene core calls (T327) and the starfish captains) inside a synthetic results tree, and check: one row per
+fact with the ``method`` its source recorded,
 CoreFinder's labels at E4, the miners' core calls of the miners no other annotator reads, the BiG-SCAPE families with
 their other BGCs and edges, MIBiG and FunBGCs names only, the starfish rows captain-only (decision 36), a source the run
 did not have said and not invented, a value without a method giving no row, a re-ingest that adds nothing, the Step 1
@@ -33,6 +34,7 @@ from funsuite_bgc_np.bgc_annotate.context_ingest import (
     CORE_CALLS_READ_ELSEWHERE,
     LEVELS,
     ContextIngest,
+    core_call_level,
     split_method,
 )
 from funsuite_bgc_np.consolidation.merger import ConsensusMerger
@@ -125,6 +127,11 @@ class TestTheFixture:
         assert any(b["mibig_top_hit"] for b in report["bgcs"]) and any(b["funbgcs_similar_bgc"] for b in report["bgcs"])
         assert any(b["mobilome"]["nearest_captain"] for b in report["bgcs"]) and report["starfish_captains"]
         assert any(p["tool_name"] == "f-BGM" for b in report["bgcs"] for p in b["tool_predictions"])
+        # FunBGCeX's per-gene core calls (T327): genes of the BGC, with their classes, a RiPP precursor among them
+        genes = {g["locus_tag"] for b in report["bgcs"] for g in b["genes"]}
+        funbgcex = [p for b in report["bgcs"] for p in b["tool_predictions"] if p["tool_name"] == "FunBGCeX"]
+        assert funbgcex and all(set(p["metadata"]["core_labels"]) == set(p["metadata"]["core_genes"]) <= genes for p in funbgcex)
+        assert any(["RiPP PP"] in p["metadata"]["core_labels"].values() for p in funbgcex)
         # every gene of the kept BGCs has its translation
         assert {g["locus_tag"] for b in report["bgcs"] for g in b["genes"]} == set(_proteins())
 
@@ -179,8 +186,11 @@ class TestTheRows:
         sample, _report_ = fixture_run
         for row in _table(sample) + _table(sample, bgc=True):
             kind = row["feature_type"]
-            key = f"{kind}:{row['feature_id'].split(':')[0]}" if kind == "miner_core_call" else kind
-            assert row["level_hint"] == LEVELS[key], row
+            if kind == "miner_core_call":
+                tool, label = row["feature_id"].split(":", 1)
+                assert row["level_hint"] == core_call_level(tool, label), row
+            else:
+                assert row["level_hint"] == LEVELS[kind], row
         assert LEVELS["corefinder_gene_role"] == "E4" and LEVELS["captain_proximity"] == "E5"
 
     def test_a_hit_of_consolidations_mibig_search_keeps_its_method_and_names_its_records(self, tmp_path):
@@ -192,12 +202,20 @@ class TestTheRows:
         bgc["mibig_top_hit"] = hit
         prediction = next(p for p in bgc["tool_predictions"] if p["tool_name"] == "FunBGCeX")
         prediction["metadata"]["mibig_hits"] = [hit]
+        # the search ranked the hit first for this prediction, and for every other one of the BGC whose first hit it is
+        # (since T327 the search scores FunBGCeX's core genes, so the gliotoxin locus's BGC8 ranks it first too)
+        ranked_first = sorted(
+            p["original_id"]
+            for p in bgc["tool_predictions"]
+            if (p["metadata"].get("mibig_hits") or [{}])[0].get("accession") == hit["accession"]
+        )
+        assert prediction["original_id"] in ranked_first
         sample = _tree(tmp_path, report)
         result = _run(sample)
         (row,) = [r for r in _table(sample, bgc=True) if r["feature_type"] == "mibig_hit" and r["bgc_id"] == bgc["consolidated_id"]]
         assert (row["method"], row["tool"], row["tool_version"]) == (hit["method"], "antismash-kcb-algorithm", "8.0.4")
         assert row["qualifiers"]["source"].startswith("consolidation's MIBiG search")
-        assert row["qualifiers"]["tool_predictions_ranked_first"] == [prediction["original_id"]]
+        assert row["qualifiers"]["tool_predictions_ranked_first"] == ranked_first
         assert any(source.startswith("consolidation's") for source in _summary(result)["sources"]["mibig"]["by_source"])
 
     def test_no_row_names_a_structure(self, fixture_run):
@@ -254,7 +272,7 @@ class TestCoreCalls:
     def test_f_bgm_core_enzymes_are_e4_core_calls_with_its_method(self, fixture_run):
         sample, _report_ = fixture_run
         report = _report()
-        rows = [r for r in _table(sample) if r["feature_type"] == "miner_core_call"]
+        rows = [r for r in _table(sample) if r["feature_type"] == "miner_core_call" and r["feature_id"].startswith("f-BGM:")]
         expected = {
             (gene, f"f-BGM:{label}", p["method"])
             for b in report["bgcs"]
@@ -271,9 +289,64 @@ class TestCoreCalls:
         calls = _summary(report)["sources"]["core_calls"]
         assert set(calls["read_by_another_annotator_or_not_a_call"]) <= set(CORE_CALLS_READ_ELSEWHERE)
         assert "antiSMASH_8" in calls["read_by_another_annotator_or_not_a_call"]
-        # FunBGCeX records a class label in core_genes, never a gene (card T327)
-        funbgcex = calls["read_by_another_annotator_or_not_a_call"]["FunBGCeX"]
-        assert funbgcex["genes_on_the_scope"] == 0 and "T327" in funbgcex["why"]
+        # FunBGCeX's core genes are genes since T327: this annotator's rows, not a class label to explain away
+        assert "FunBGCeX" not in calls["read_by_another_annotator_or_not_a_call"]
+        assert "FunBGCeX" not in CORE_CALLS_READ_ELSEWHERE
+
+    def test_funbgcex_core_calls_are_rows_e3_and_a_ripp_precursor_e4(self, fixture_run):
+        """T327: one row per gene and class of a FunBGCeX prediction's ``core_genes`` / ``core_labels``, with FunBGCeX's
+        method; E3 (its core-enzyme profiles and domain rules), E4 for ``RiPP PP`` (a signal-peptide model and a repeat
+        search, ``BGfinder.RiPPppFinder`` of funbgcex 1.0.1)."""
+        sample, report = fixture_run
+        fixture = _report()
+        expected = {
+            (gene, f"FunBGCeX:{label}", p["method"], "E4" if label == "RiPP PP" else "E3")
+            for b in fixture["bgcs"]
+            for p in b["tool_predictions"]
+            if p["tool_name"] == "FunBGCeX"
+            for gene in p["metadata"]["core_genes"]
+            for label in p["metadata"]["core_labels"][gene]
+        }
+        rows = [r for r in _table(sample) if r["feature_type"] == "miner_core_call" and r["feature_id"].startswith("FunBGCeX:")]
+        assert {(r["locus_tag"], r["feature_id"], r["method"], r["level_hint"]) for r in rows} == expected
+        assert any(level == "E4" for *_rest, level in expected) and any(level == "E3" for *_rest, level in expected)
+        assert all(r["evidence_class"] == "imported_tool_output" for r in rows)
+        sources = [s for r in rows for s in r["qualifiers"]["sources"]]
+        assert all(s["tool_prediction"].startswith("BGC") and s["raw_class"] and s["labels"] for s in sources)
+        calls = _summary(report)["sources"]["core_calls"]
+        assert set(calls["ingested"]["FunBGCeX"]) == {gene for gene, *_rest in expected}
+        assert "funbgcex_core_calls_not_recorded" not in calls
+
+    def test_a_report_written_before_t327_gives_no_funbgcex_row_and_says_why(self, tmp_path):
+        """Before T327 FunBGCeX's ``core_genes`` held its class label and the prediction had no ``core_labels``: no row
+        is made from the label, and the summary and a warning name the predictions and the way to their core calls."""
+        report = _report()
+        stale = []
+        for bgc in report["bgcs"]:
+            for p in bgc["tool_predictions"]:
+                if p["tool_name"] == "FunBGCeX":
+                    p["metadata"]["core_genes"] = [p["raw_class"]]
+                    del p["metadata"]["core_labels"]
+                    stale.append(f"{p['original_id']} ({bgc['consolidated_id']})")
+        sample = _tree(tmp_path, report)
+        result = _run(sample)
+        assert not [r for r in _table(sample) if r["feature_id"].startswith("FunBGCeX:")]
+        calls = _summary(result)["sources"]["core_calls"]
+        assert "FunBGCeX" not in calls["ingested"] and calls["funbgcex_core_calls_not_recorded"] == sorted(stale)
+        assert any("before T327" in w.message and "re-run the consolidation" in w.message for w in result.bgc_annotate_warnings)
+
+    def test_a_funbgcex_call_without_a_method_gives_no_row(self, tmp_path):
+        report = _report()
+        prediction = next(p for b in report["bgcs"] for p in b["tool_predictions"] if p["tool_name"] == "FunBGCeX")
+        prediction["method"] = None
+        sample = _tree(tmp_path, report)
+        result = _run(sample)
+        only_here = set(prediction["metadata"]["core_genes"]) - _other_funbgcex_core_genes(report, prediction)
+        assert only_here, "the fixture's first FunBGCeX prediction calls a gene no other one calls"
+        assert not only_here & {r["locus_tag"] for r in _table(sample) if r["feature_id"].startswith("FunBGCeX:")}
+        skipped = _summary(result)["sources"]["not_written_without_a_method"]["miner_core_call:FunBGCeX"]
+        assert set(prediction["metadata"]["core_genes"]) <= set(skipped)
+        assert any("miner_core_call:FunBGCeX" in w.message and "without a method" in w.message for w in result.bgc_annotate_warnings)
 
     def test_icsbgc_anchors_are_e3_with_the_anchor_scans_method(self, tmp_path):
         report = _report()
@@ -308,6 +381,17 @@ class TestCoreCalls:
         assert not [r for r in _table(sample) if r["feature_id"].startswith("NewMiner")]
         assert _summary(result)["sources"]["core_calls"]["not_read"] == {"NewMiner": [tag]}
         assert any("NewMiner" in w.message for w in result.bgc_annotate_warnings)
+
+
+def _other_funbgcex_core_genes(report: dict[str, Any], prediction: dict[str, Any]) -> set[str]:
+    """The core genes of the report's other FunBGCeX predictions (a gene two predictions call keeps the other's row)."""
+    return {
+        gene
+        for b in report["bgcs"]
+        for p in b["tool_predictions"]
+        if p["tool_name"] == "FunBGCeX" and p is not prediction
+        for gene in p["metadata"]["core_genes"]
+    }
 
 
 class TestBigscape:
