@@ -699,7 +699,7 @@ predictions) and has one reader per module for the rest.
    | `tfbs_finder` (`--tfbs`) | none: read and not ingested (T370; `antismash_tfbs` is retired) | — | each binding-site hit is counted (`not_ingested` in the summary, with the map's reason) and none is a row (item 2) |
    | `tta` (always) | `antismash_tta` | E5 | each TTA codon, on the CDS that holds it |
    | `cassis` (`--cassis`) | `cassis_motif` (**BGC**) | E4 | each CASSIS prediction of an anchor a consolidated BGC holds: its span, motifs, scores and abundances; the borders are Step 1's |
-   | `clusterblast` (`--cb-knownclusters`, `--cb-general`, `--cb-subclusters`, the last not in `full` since T379) | `mibig_similarity`; `antismash_clusterblast` (**BGC**) | E4 | every ranked reference of each region: `knownclusterblast:<MIBiG accession>` (the fields of a `MibigHit`), `clusterblast:` / `subclusterblast:<accession>:<cluster>` (scores, the query genes it pairs) |
+   | `clusterblast` (`--cb-knownclusters`, `--cb-general`, `--cb-subclusters`, the last in no profile since T379 and T387) | `mibig_similarity`; `antismash_clusterblast` (**BGC**) | E4 | every ranked reference of each region: `knownclusterblast:<MIBiG accession>` (the fields of a `MibigHit`), `clusterblast:` / `subclusterblast:<accession>:<cluster>` (scores, the query genes it pairs) |
    | `cluster_compare` (`--cc-mibig`) | `mibig_similarity` (**BGC**) | E4 | every scored MIBiG reference of each region and mode (`clustercompare:<mode>:<reference>`) |
    | `sideloader` (`--sideload`, never passed) and any module the map does not know | `antismash_other` | E5 | one row per consolidated BGC of the record, with the JSON path and a snippet of at most 2 KB, and a warning |
 

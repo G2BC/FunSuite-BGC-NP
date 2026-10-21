@@ -1029,9 +1029,10 @@ def build_parser() -> argparse.ArgumentParser:
             "--cb-knownclusters --cc-mibig --asf --clusterhmmer --fullhmmer --tigrfam --pfam2go --smcog-trees "
             "--cassis, CASSIS with the MEME Suite 4.11.2 of $FUNSUITE_MEME_DIR; the bacterial-only "
             "--cb-subclusters, --rre and --tfbs are left out), "
-            "'comprehensive' (9 toggles: full without --fullhmmer and --cassis, plus --cb-subclusters), 'standard' "
-            "(comprehensive without the general 4.7 GB clusterblast), or 'minimal' (detection only). Every "
-            "profile runs --hmmdetection-strictness relaxed. Default: %(default)s."
+            "'comprehensive' (8 toggles: full without --fullhmmer and --cassis), 'standard' "
+            "(comprehensive without the general 4.7 GB clusterblast), or 'minimal' (detection only). No profile "
+            "passes a bacterial-only toggle, and every profile runs --hmmdetection-strictness relaxed. "
+            "Default: %(default)s."
         ),
     )
     antismash_parser.add_argument(

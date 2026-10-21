@@ -215,8 +215,9 @@ timeouts:
 # annotation_profile (T258, decisions 35 and 43): `full` runs 10 of antiSMASH 8.0.4's 13 analysis
 # toggles (--cb-general --cb-knownclusters --cc-mibig --asf --clusterhmmer --fullhmmer --tigrfam
 # --pfam2go --smcog-trees --cassis), CASSIS with the MEME Suite 4.11.2 of FUNSUITE_MEME_DIR; the
-# bacterial-only --cb-subclusters, --rre and --tfbs are left out (T379). `comprehensive` (9 toggles),
-# `standard` (comprehensive without --cb-general) and `minimal` (detection only) stay selectable.
+# bacterial-only --cb-subclusters, --rre and --tfbs are left out (T379). `comprehensive` (8 toggles),
+# `standard` (comprehensive without --cb-general) and `minimal` (detection only) stay selectable;
+# no profile passes a bacterial-only toggle (T387: the older two dropped --cb-subclusters).
 # Every profile runs --hmmdetection-strictness relaxed. A completed antiSMASH output is reused
 # whatever options it ran with.
 antismash:

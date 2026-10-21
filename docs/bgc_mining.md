@@ -130,10 +130,21 @@ bacterial and fungal ones; with `--taxon fungi` the fungal cutoff and neighbourh
 | Profile | Toggles | MEME needed |
 | --- | --- | --- |
 | `full` (default) | the 10 above | yes: MEME 4.11.2 for `--cassis` |
-| `comprehensive` | `--clusterhmmer` (`--fullhmmer` in its place with `--fullhmmer`), `--asf`, `--cb-knownclusters`, `--cb-subclusters`, `--cb-general`, `--pfam2go`, `--smcog-trees`, `--tigrfam`, `--cc-mibig` (the default before T258) | no |
-| `standard` | `comprehensive` without `--cb-general` | no |
+| `comprehensive` | 8: `--clusterhmmer` (`--fullhmmer` in its place with `--fullhmmer`), `--asf`, `--cb-knownclusters`, `--cb-general`, `--pfam2go`, `--smcog-trees`, `--tigrfam`, `--cc-mibig` (the default before T258, without `--cb-subclusters` since T387) | no |
+| `standard` | 7: `comprehensive` without `--cb-general` | no |
 | `minimal` | none (`--fullhmmer` with `--fullhmmer`) | no |
 
+- **No profile passes a bacterial-only toggle (T387, decision 44).** Decision 43 named `full`; the
+  user extended its rule to every profile on 2026-10-21 (decision 44, which amends decision 35 again;
+  the card recommended keeping the older profiles as FunSuite ran them before T258). Of the three,
+  the older profiles passed only `--cb-subclusters` (never `--rre` or `--tfbs`), so `comprehensive`
+  went from 9 toggles to 8 and `standard` from 8 to 7; `full` (10) and `minimal` (0) are unchanged.
+  The `subclusters` switch of `mining.antismash_profile_flags` and `mining.run_antismash`, which no
+  CLI flag, config key or web field ever set, then changed nothing in any profile and was removed. A
+  completed antiSMASH output is reused whatever options it ran with (`mining.is_antismash_complete`),
+  so a `comprehensive` or `standard` output made before T387 keeps its SubClusterBlast results (and
+  BGC Annotate still reads them, `subclusterblast:` rows); only new samples, or a sample whose
+  `antismash/` directory is removed, run without it.
 - **Strictness.** Every profile passes `--hmmdetection-strictness relaxed`, antiSMASH's own default,
   written explicitly so that the command and the run log say it; detection is the one a run without
   the option makes.
@@ -142,8 +153,8 @@ bacterial and fungal ones; with `--taxon fungi` the fungal cutoff and neighbourh
   JSON): the cluster-limited and the whole-genome Pfam scan each write their own results, so a region
   GenBank carries about twice the `PFAM_domain` features. The switches of the older profiles still subtract their toggle from
   `full` (`--no-clusterblast` leaves out `--cb-general`, `--no-smcog-trees` `--smcog-trees`);
-  `--fullhmmer` changes nothing in `full`. `--cassis` has no switch. `comprehensive` and `standard`
-  keep `--cb-subclusters` (decision 43 names `full` only).
+  `--fullhmmer` changes nothing in `full`. `--cassis` has no switch, and neither has a bacterial-only
+  toggle, which no profile passes.
 - **MEME.** antiSMASH's CASSIS runs the one MEME Suite 4.11.2 (T257, the section below), passed as
   `--executable-paths meme=<bin>/meme,fimo=<bin>/fimo` with the `bin/` of `FUNSUITE_MEME_DIR` (else
   the `meme` / `fimo` on `PATH`; `funsuite bgc-mining --cassis-meme-bin-dir` sets it for the run).

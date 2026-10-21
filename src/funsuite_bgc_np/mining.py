@@ -70,7 +70,8 @@ _ANTISMASH_ENV_HINT = (
 #: antiSMASH 8.0.4's thirteen analysis toggles (every ``add_analysis_toggle`` of its modules),
 #: in the order of decision 35, each verified against ``antismash --help-showall`` of the
 #: locked 8.0.4 (T258). The ``full`` profile passes all of them but the three of
-#: :data:`ANTISMASH_BACTERIAL_ONLY_TOGGLES` (T379, decision 43); ``--clusterhmmer`` and
+#: :data:`ANTISMASH_BACTERIAL_ONLY_TOGGLES` (T379, decision 43), which no profile passes
+#: (T387, decision 44); ``--clusterhmmer`` and
 #: ``--fullhmmer`` are accepted together (a cluster-limited and a whole-genome Pfam scan, each
 #: with its own results), as a real run of 8.0.4 showed.
 ANTISMASH_ANALYSIS_TOGGLES: tuple[str, ...] = (
@@ -89,8 +90,10 @@ ANTISMASH_ANALYSIS_TOGGLES: tuple[str, ...] = (
     "--cassis",
 )
 #: The analysis toggles whose models or data serve bacterial genomes only, read in the antiSMASH
-#: 8.0.4 package of ``funsuite-antismash`` (T379): the ``full`` profile leaves them out (decision 43,
-#: which amends decision 35). ``--cb-subclusters``: SubClusterBlast's one reference set,
+#: 8.0.4 package of ``funsuite-antismash`` (T379): no profile passes them. ``full`` left them out in
+#: T379 (decision 43, which amends decision 35), and the older ``comprehensive`` and ``standard``
+#: dropped ``--cb-subclusters``, the one of the three they passed, in T387 (decision 44, which
+#: extends decision 43's rule to every profile). ``--cb-subclusters``: SubClusterBlast's one reference set,
 #: ``modules/clusterblast/data/sub/clusters.txt``, is 126 subclusters from 67 bacterial GenBank records
 #: (Streptomyces and other actinomycetes, cyanobacteria, Pseudomonas, Bacillus, Photorhabdus), none
 #: fungal. ``--rre``: RREFinder's 28 profile HMMs, ``modules/rrefinder/data/RREFam.hmm``, are the
@@ -108,7 +111,8 @@ ANTISMASH_FULL_PROFILE_TOGGLES: tuple[str, ...] = tuple(
 )
 #: The annotation profiles FunSuite runs antiSMASH with (``--annotation-profile``,
 #: ``antismash.annotation_profile``): ``full`` (decisions 35 and 43, the default: the 10 toggles of
-#: :data:`ANTISMASH_FULL_PROFILE_TOGGLES`) and the three older ones, which stay selectable.
+#: :data:`ANTISMASH_FULL_PROFILE_TOGGLES`) and the three older ones, which stay selectable (decision
+#: 35) without the bacterial-only toggle they passed (decision 44, T387).
 ANTISMASH_PROFILES: tuple[str, ...] = ("full", "comprehensive", "standard", "minimal")
 #: ``--hmmdetection-strictness`` of every run. ``relaxed`` is antiSMASH 8.0.4's own default
 #: (``antismash --help-showall``), written explicitly so that the run log and the command say it
@@ -276,7 +280,6 @@ def antismash_profile_flags(
     *,
     fullhmmer: bool = False,
     clusterblast: bool = True,
-    subclusters: bool = True,
     knownclusters: bool = True,
     smcog_trees: bool = True,
     asf: bool = True,
@@ -291,21 +294,22 @@ def antismash_profile_flags(
       ``--cb-subclusters``, ``--rre`` and ``--tfbs``, T379), ``--cassis`` included, whose MEME Suite
       the caller adds (:func:`antismash_executable_paths`).
     - ``comprehensive``: ``--clusterhmmer`` (``--fullhmmer`` in its place with ``fullhmmer``),
-      ``--asf``, ``--cb-knownclusters``, ``--cb-subclusters``, ``--cb-general``, ``--pfam2go``,
-      ``--smcog-trees``, ``--tigrfam``, ``--cc-mibig``.
+      ``--asf``, ``--cb-knownclusters``, ``--cb-general``, ``--pfam2go``, ``--smcog-trees``,
+      ``--tigrfam``, ``--cc-mibig``: the toggles FunSuite ran by default before T258, 8 since the
+      bacterial-only ``--cb-subclusters`` left them (T387, decision 44).
     - ``standard``: ``comprehensive`` without ``--cb-general`` (the 4.7 GB ClusterBlast search).
     - ``minimal``: detection only (``--fullhmmer`` with ``fullhmmer``).
 
-    A switch set to ``False`` leaves its toggle out of ``full``, ``comprehensive`` and
-    ``standard`` alike (``clusterblast`` is ``--cb-general``); ``fullhmmer`` changes nothing in
-    ``full``, which runs both HMMer modes, and neither does ``subclusters``, ``full`` having no
-    ``--cb-subclusters`` to leave out. Every profile ends with
+    No profile passes a toggle of :data:`ANTISMASH_BACTERIAL_ONLY_TOGGLES` (decisions 43 and 44),
+    so there is no switch for one: the ``subclusters`` switch went in T387, when it no longer
+    changed any profile. A switch set to ``False`` leaves its toggle out of ``full``,
+    ``comprehensive`` and ``standard`` alike (``clusterblast`` is ``--cb-general``); ``fullhmmer``
+    changes nothing in ``full``, which runs both HMMer modes. Every profile ends with
     ``--hmmdetection-strictness relaxed`` (:data:`ANTISMASH_HMMDETECTION_STRICTNESS`).
     """
     name = antismash_profile(profile)
     switched_off = {
         "--cb-general": not clusterblast,
-        "--cb-subclusters": not subclusters,
         "--cb-knownclusters": not knownclusters,
         "--smcog-trees": not smcog_trees,
         "--asf": not asf,
@@ -321,7 +325,6 @@ def antismash_profile_flags(
         for toggle in (
             "--asf",
             "--cb-knownclusters",
-            "--cb-subclusters",
             "--cb-general",
             "--pfam2go",
             "--smcog-trees",
@@ -726,7 +729,6 @@ def run_antismash(
     annotation_profile: str = TOOL_DEFAULTS["antismash"]["annotation_profile"],
     fullhmmer: bool = False,
     clusterblast: bool = True,
-    subclusters: bool = True,
     knownclusters: bool = True,
     smcog_trees: bool = True,
     asf: bool = True,
@@ -753,8 +755,9 @@ def run_antismash(
       --pfam2go --smcog-trees --cassis``; the bacterial-only ``--cb-subclusters``, ``--rre`` and
       ``--tfbs`` are left out, T379), CASSIS with the MEME Suite 4.11.2 of ``FUNSUITE_MEME_DIR``
       (``--executable-paths``, :func:`antismash_executable_paths`).
-    - comprehensive: --clusterhmmer, --asf, --cb-knownclusters, --cb-subclusters, --cb-general,
-      --pfam2go, --smcog-trees, --tigrfam, --cc-mibig.
+    - comprehensive: --clusterhmmer, --asf, --cb-knownclusters, --cb-general, --pfam2go,
+      --smcog-trees, --tigrfam, --cc-mibig (the bacterial-only --cb-subclusters left out since
+      T387, decision 44).
     - standard: same as comprehensive but omits --cb-general (skips 4.7 GB clusterblast
       search while retaining all gene-level, domain-level, and MIBiG annotations).
     - minimal: basic cluster detection only without automated annotation flags.
@@ -775,7 +778,8 @@ def run_antismash(
 
     # antiSMASH refuses to overwrite non-empty result directories, so completed
     # results are reused to make repeated pipeline commands idempotent, whatever options they
-    # ran with (a `full` run made before T379 keeps its --cb-subclusters, --rre and --tfbs results).
+    # ran with (a `full` run made before T379 keeps its --cb-subclusters, --rre and --tfbs results,
+    # and a `comprehensive` or `standard` run made before T387 its --cb-subclusters results).
     if is_antismash_complete(sample_output):
         if reporter and log_file:
             reporter.progress(
@@ -809,7 +813,6 @@ def run_antismash(
         profile,
         fullhmmer=fullhmmer,
         clusterblast=clusterblast,
-        subclusters=subclusters,
         knownclusters=knownclusters,
         smcog_trees=smcog_trees,
         asf=asf,
