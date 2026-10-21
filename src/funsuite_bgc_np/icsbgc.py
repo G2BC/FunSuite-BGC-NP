@@ -33,9 +33,17 @@ What this module does
   ``boundary_method = upstream:cassis@<clone commit>``; nothing here scores a motif, counts a
   binding site or moves a border.
 * Emits every locus as GenBank / FASTA / GFF3 plus a summary TSV/JSON
-  (:data:`SUMMARY_FIELDNAMES`), flagging a flanking gene as ``biosynthetic`` only when a Pfam
-  accession present in the *input annotation* appears in upstream's ``pfam_biosynthetic.txt``
-  (:func:`annotated_biosynthetic_pfams`); nothing is inferred from product names.
+  (:data:`SUMMARY_FIELDNAMES`), flagging a flanking gene ``/gene_kind="biosynthetic"`` the way upstream
+  does (T309): upstream runs its own Pfam search over every protein of the genome (``ReproducipleScripts.md``
+  step 2, ``hmmsearch -E 1e-4 --cpu 1 --tblout <genome>_hmmer.out Pfam-A.hmm <genome>_prot.faa``) and its
+  ``AddBiosyntheticFlags.py`` flags a CDS when one of its Pfam hits is in ``pfam_biosynthetic.txt``.
+  :func:`flank_biosynthetic_pfams` runs the same search with pyhmmer over the flanking genes of the loci,
+  against the pressed ``Pfam-A.hmm`` of the antiSMASH databases (:func:`antismash_pfam_hmm`), with ``Z`` the
+  number of proteins of the genome so every per-sequence E-value is the one a whole-proteome search gives.
+  Nothing is read from the input annotation (decision 34: until T309 the flag came from ``PFxxxxx`` tokens in
+  the input's ``/db_xref`` or ``/inference``, so it depended on who had annotated the genome) and nothing is
+  inferred from product names. Deviation from upstream: the Pfam release is the antiSMASH databases' (upstream
+  does not state the one it used); the run manifest records it (``flank_biosynthetic_flags``).
 
 * **Deviation from Fungal_ICSBGCs (T260, decision 35, the user's answer of 2026-10-19).** CASSIS runs
   once per anchor gene. When the sample's antiSMASH output is given (``antismash_dir``; ``funsuite
@@ -95,7 +103,6 @@ import hashlib
 import importlib.util
 import json
 import os
-import re
 import shutil
 import subprocess
 import urllib.request
@@ -132,7 +139,7 @@ from .consolidation.parsers.cassis import (
     read_cassis_predictions,
 )
 from .consolidation.parsers.icsbgc import ICSBGC_RUN_MANIFEST
-from .defaults import TOOL_DEFAULTS
+from .defaults import TOOL_DEFAULTS, resolve_cpus
 from .mining import antismash_database_dir
 from .reporting import PipelineReporter, TimeLimit, run_installation
 from .tool_assets import HOME, asset_root_hint, tool_asset_root
@@ -180,9 +187,15 @@ ICSBGC_CASSIS_PARAMETERS: dict[str, Any] = {
     "fimo_pvalue": 0.00006,
 }
 
-#: Pfam accession token (``PFxxxxx``) as it appears in ``db_xref`` / ``inference`` /
-#: ``sec_met_domain`` qualifiers of an annotated input genome.
-_PFAM_ACCESSION_RE = re.compile(r"\bPF\d{5}\b")
+#: Upstream's own Pfam search that decides the flanking genes' ``/gene_kind="biosynthetic"`` flag (T309):
+#: ``hmmsearch -E 1e-4 --cpu 1 --tblout "$Name"_hmmer.out Pfam-A.hmm "$Name"_prot.faa`` (``ReproducipleScripts.md``,
+#: step 2, "Getting protein domain predictions for every genome"), read by ``AddBiosyntheticFlags.py`` (a CDS is
+#: flagged when any of its rows names an accession, version cut, of ``pfam_biosynthetic.txt``). The per-sequence
+#: reporting threshold, passed verbatim; not a user option, as :data:`ICSBGC_CASSIS_PARAMETERS`.
+FLANK_PFAM_EVALUE = 1e-4
+
+#: The four files ``hmmpress`` writes beside a profile database; ``pyhmmer.plan7.HMMPressedFile`` reads them.
+PRESSED_SUFFIXES: tuple[str, ...] = (".h3m", ".h3i", ".h3f", ".h3p")
 
 #: Columns of ``<sample>_ics_summary.tsv`` / ``.json`` (one row per locus). Coordinates are
 #: 1-based inclusive; list columns are JSON lists and comma-joined in the TSV.
@@ -217,6 +230,32 @@ def anchor_method_label() -> str:
     import pyhmmer
 
     return f"upstream:pyhmmer-PF05141@{pyhmmer.__version__}"
+
+
+def flank_flag_method_label() -> str:
+    """Provenance label of the flanking genes' flags (T309): ``upstream:pyhmmer-Pfam-A@<pyhmmer version>``, upstream's
+    ``hmmsearch`` of Pfam-A (:data:`FLANK_PFAM_EVALUE`) run with pyhmmer, read by upstream's ``AddBiosyntheticFlags.py`` rule."""
+    import pyhmmer
+
+    return f"upstream:pyhmmer-Pfam-A@{pyhmmer.__version__}"
+
+
+def antismash_pfam_hmm() -> Path | None:
+    """The pressed ``Pfam-A.hmm`` of the antiSMASH databases (:func:`mining.antismash_database_dir`), or ``None``.
+
+    ``download-antismash-databases`` (``funsuite setup --tools antismash``) puts it, pressed, in
+    ``<database root>/pfam/<Pfam release>/``; with several releases there the newest is taken, as for BiG-SCAPE's
+    default (``bigscape.default_pfam_candidates``). A release whose four press files (:data:`PRESSED_SUFFIXES`) are
+    not all there is passed over. icsbgc reads it to flag the flanking genes of a locus (:func:`flank_biosynthetic_pfams`).
+    """
+    root = antismash_database_dir() / "pfam"
+    if not root.is_dir():
+        return None
+    for release in sorted((entry for entry in root.iterdir() if entry.is_dir()), reverse=True):
+        hmm = release / "Pfam-A.hmm"
+        if hmm.is_file() and all(hmm.with_name(hmm.name + suffix).is_file() for suffix in PRESSED_SUFFIXES):
+            return hmm
+    return None
 
 
 def icsbgc_assets_dir() -> Path:
@@ -290,7 +329,9 @@ def verify_icsbgc_dependencies(
 
     Returns a list of error strings; empty if fully satisfied. Unless ``skip_cassis`` is set,
     everything ``cassis.pl`` needs (the upstream clone, perl with its modules, ``meme`` and
-    ``fimo``) is required as well, because the cluster boundaries come from it.
+    ``fimo``) is required as well, because the cluster boundaries come from it, and so is the pressed
+    ``Pfam-A.hmm`` of the antiSMASH databases (:func:`antismash_pfam_hmm`), whose search flags the flanking
+    genes of a delimited locus (T309); with ``skip_cassis`` a locus is its anchor alone and has none.
     """
     missing: list[str] = []
     required_modules = {
@@ -319,8 +360,23 @@ def verify_icsbgc_dependencies(
             f"CASSIS boundary calling: {problem}"
             for problem in verify_cassis_dependencies(meme_dir)
         )
+        problem = flank_pfam_problem()
+        if problem:
+            missing.append(problem)
 
     return missing
+
+
+def flank_pfam_problem() -> str | None:
+    """Why the flanking genes cannot be flagged (no pressed ``Pfam-A.hmm`` in the antiSMASH databases), or ``None``."""
+    if antismash_pfam_hmm() is not None:
+        return None
+    return (
+        "Flanking-gene flags: upstream flags a flanking gene of an ICS locus biosynthetic from its own Pfam-A search "
+        f"(hmmsearch -E {FLANK_PFAM_EVALUE:g}); icsbgc runs it on the pressed Pfam-A.hmm of the antiSMASH databases, "
+        f"which is not in {antismash_database_dir() / 'pfam'} (a <release>/Pfam-A.hmm with its .h3m/.h3i/.h3f/.h3p "
+        f"files).{asset_root_hint('antismash')} Run 'funsuite setup --tools antismash' during installation."
+    )
 
 
 def prepare_icsbgc(
@@ -361,6 +417,7 @@ def prepare_icsbgc(
                 f"cassis.pl={upstream_cassis_script()}, perl={perl_executable(CASSIS_ENV_VAR)}, "
                 f"meme={binaries['meme']}, fimo={binaries['fimo']}"
             )
+            reporter.initialization(f"icsbgc: flanking-gene Pfam search verified: {antismash_pfam_hmm()}")
 
 
 def bootstrap_icsbgc(
@@ -815,6 +872,140 @@ def parse_genome_inputs(input_path: Path) -> GenomeData:
     )
 
 
+def _digitized_proteome(genome_data: GenomeData) -> list[tuple[str, CDSAnnotation, Any]]:
+    """``(key, cds, digital sequence)`` of every CDS protein of the genome that pyhmmer can read, in input order.
+
+    The proteome both searches read: the PF05141 anchor scan (:func:`find_ics_anchors`) and, as ``Z``, the flanking
+    genes' Pfam search (:func:`flank_biosynthetic_pfams`). A stop codon inside the translation becomes ``X``; a CDS
+    without a protein, or with one Easel does not accept, is not part of it.
+    """
+    import pyhmmer
+
+    alphabet = pyhmmer.easel.Alphabet.amino()
+    proteome: list[tuple[str, CDSAnnotation, Any]] = []
+    for idx, cds in enumerate(genome_data.all_cds):
+        if not cds.protein_seq:
+            continue
+        key = f"seq_{idx}_{cds.locus_tag}"
+        clean_seq = cds.protein_seq.rstrip("*").replace("*", "X")
+        if not clean_seq:
+            continue
+        try:
+            dseq = pyhmmer.easel.TextSequence(name=key.encode("utf-8"), sequence=clean_seq).digitize(alphabet)
+        except (ValueError, TypeError, AttributeError):
+            continue
+        proteome.append((key, cds, dseq))
+    return proteome
+
+
+def _text(value: Any) -> str:
+    """A pyhmmer name or accession as text (``bytes`` in older pyhmmer releases, ``str`` in newer ones)."""
+    return value.decode("utf-8") if isinstance(value, bytes) else str(value or "")
+
+
+@dataclass(frozen=True)
+class FlankPfamHit:
+    """A biosynthetic Pfam hit of a flanking gene: the accession of ``pfam_biosynthetic.txt`` (version cut, as upstream
+    matches it), the profile's own versioned accession, and the hit's per-sequence E-value and bit score."""
+
+    accession: str
+    pfam_accession: str
+    evalue: float
+    score: float
+
+
+@dataclass
+class FlankPfamSearch:
+    """What :func:`flank_biosynthetic_pfams` searched and found (recorded in the run manifest).
+
+    ``hits`` maps a flanking CDS (:func:`cds_key`) to its biosynthetic Pfam hits, best first; a CDS without one is
+    absent. ``z`` is the number of proteins of the genome, the database size the E-values are computed for.
+    """
+
+    pfam_hmm: Path
+    z: int
+    searched: int
+    hits: dict[tuple[str, int, int, int, str], list[FlankPfamHit]] = field(default_factory=dict)
+
+    def manifest(self) -> dict[str, Any]:
+        return {
+            "method": flank_flag_method_label(),
+            "rule": "AddBiosyntheticFlags.py: a Pfam hit listed in pfam_biosynthetic.txt",
+            "pfam_hmm": str(self.pfam_hmm),
+            "pfam_release": self.pfam_hmm.parent.name,
+            "evalue": FLANK_PFAM_EVALUE,
+            "z": self.z,
+            "genes_searched": self.searched,
+            "genes_flagged": len(self.hits),
+        }
+
+
+def cds_key(cds: CDSAnnotation) -> tuple[str, int, int, int, str]:
+    """One CDS of the genome: contig, 0-based start and end, strand and locus tag (isoforms can share a locus tag)."""
+    return (cds.contig_id, cds.start, cds.end, cds.strand, cds.locus_tag)
+
+
+def flank_biosynthetic_pfams(
+    clusters: Sequence[PredictedCluster],
+    genome_data: GenomeData,
+    biosynthetic_pfams: set[str],
+    pfam_hmm: Path,
+    cpus: int | None = None,
+) -> FlankPfamSearch:
+    """Upstream's flanking-gene flag (T309): the biosynthetic Pfam hits of every gene of ``clusters`` that is not an anchor.
+
+    Upstream searches every protein of the genome with ``hmmsearch -E 1e-4`` against ``Pfam-A.hmm`` and flags a CDS
+    whose hits include an accession of ``pfam_biosynthetic.txt`` (``ReproducipleScripts.md`` step 2 and
+    ``AddBiosyntheticFlags.py``). Only the flanking genes are searched here, with ``Z`` set to the number of proteins
+    of the genome (:func:`_digitized_proteome`): a per-sequence E-value is ``P x Z``, so each gene gets the E-value a
+    whole-proteome search gives it, and only the profiles of ``pfam_biosynthetic.txt`` are searched, which leaves every
+    hit of those profiles unchanged (``hmmsearch`` scores each profile on its own). A hit counts when HMMER reports it
+    at :data:`FLANK_PFAM_EVALUE`. The anchors are not searched: the PF05141 scan already flags them.
+    """
+    import pyhmmer
+
+    proteome = _digitized_proteome(genome_data)
+    by_key = {cds_key(cds): (name, dseq) for name, cds, dseq in proteome}
+    anchors = {cds_key(hit.cds) for cluster in clusters for hit in (cluster.anchor, *cluster.co_anchors)}
+    # {proteome name of the sequence: (CDS key, digital sequence)}, each flanking CDS once.
+    targets: dict[str, tuple[tuple[str, int, int, int, str], Any]] = {}
+    for cluster in clusters:
+        for cds in cluster.genes:
+            key = cds_key(cds)
+            if key in anchors or key not in by_key:
+                continue
+            name, dseq = by_key[key]
+            targets.setdefault(name, (key, dseq))
+    search = FlankPfamSearch(pfam_hmm=pfam_hmm, z=len(proteome), searched=len(targets))
+    if not targets or not biosynthetic_pfams:
+        return search
+
+    alphabet = pyhmmer.easel.Alphabet.amino()
+    block = pyhmmer.easel.DigitalSequenceBlock(alphabet, [dseq for _, dseq in targets.values()])
+    found: dict[tuple[str, int, int, int, str], list[FlankPfamHit]] = {}
+    with pyhmmer.plan7.HMMPressedFile(pfam_hmm) as profiles:
+        listed = [p for p in profiles if _text(p.accession).split(".")[0] in biosynthetic_pfams]
+    for hits in pyhmmer.hmmsearch(listed, block, cpus=resolve_cpus(cpus), E=FLANK_PFAM_EVALUE, Z=len(proteome)):
+        # pyhmmer >= 0.10 names the query on `TopHits.query`; older releases (icsbgc.yaml allows >= 0.8.1) on
+        # `TopHits.query_accession`.
+        query = getattr(hits, "query", None)
+        pfam_accession = _text(query.accession if query is not None else hits.query_accession)
+        for hit in hits:
+            if not hit.reported:
+                continue
+            key = targets[_text(hit.name)][0]
+            found.setdefault(key, []).append(
+                FlankPfamHit(
+                    accession=pfam_accession.split(".")[0],
+                    pfam_accession=pfam_accession,
+                    evalue=float(hit.evalue),
+                    score=float(hit.score),
+                )
+            )
+    search.hits = {key: sorted(found[key], key=lambda h: (h.evalue, h.accession)) for key in found}
+    return search
+
+
 def find_ics_anchors(
     genome_data: GenomeData,
     hmm_path: Path,
@@ -823,31 +1014,12 @@ def find_ics_anchors(
     """Scan all genome protein translations against PF05141 HMM to find ICS anchor genes."""
     import pyhmmer
 
-    digitized_proteins: list[pyhmmer.easel.DigitalSequence] = []
-    cds_map: dict[str, CDSAnnotation] = {}
-    alphabet = pyhmmer.easel.Alphabet.amino()
-
-    for idx, cds in enumerate(genome_data.all_cds):
-        if not cds.protein_seq:
-            continue
-        key = f"seq_{idx}_{cds.locus_tag}"
-        cds_map[key] = cds
-        clean_seq = cds.protein_seq.rstrip("*").replace("*", "X")
-        if not clean_seq:
-            continue
-        try:
-            dseq = pyhmmer.easel.TextSequence(
-                name=key.encode("utf-8"),
-                sequence=clean_seq,
-            ).digitize(alphabet)
-            digitized_proteins.append(dseq)
-        except (ValueError, TypeError, AttributeError):
-            continue
-
-    if not digitized_proteins:
+    proteome = _digitized_proteome(genome_data)
+    if not proteome:
         return []
-
-    block = pyhmmer.easel.DigitalSequenceBlock(alphabet, digitized_proteins)
+    cds_map = {key: cds for key, cds, _ in proteome}
+    alphabet = pyhmmer.easel.Alphabet.amino()
+    block = pyhmmer.easel.DigitalSequenceBlock(alphabet, [dseq for _, _, dseq in proteome])
     hits: list[ICSAnchorHit] = []
     with pyhmmer.plan7.HMMFile(hmm_path) as hmm_file:
         hmm = hmm_file.read()
@@ -1195,31 +1367,20 @@ def predict_ics_clusters(
     return clusters
 
 
-def annotated_biosynthetic_pfams(
-    cds: CDSAnnotation, biosynthetic_pfams: set[str]
-) -> list[str]:
-    """Pfam accessions in the CDS's input annotation that upstream lists as biosynthetic.
-
-    Reads ``PFxxxxx`` tokens out of the feature qualifiers (``db_xref``, ``inference``,
-    ``sec_met_domain``, ...) and intersects them with ``pfam_biosynthetic.txt``. No Pfam
-    search is run here and nothing is inferred from product names.
-    """
-    if not biosynthetic_pfams or cds.feature is None:
-        return []
-    tokens: set[str] = set()
-    for vals in cds.feature.qualifiers.values():
-        for val in vals if isinstance(vals, (list, tuple)) else [vals]:
-            tokens.update(_PFAM_ACCESSION_RE.findall(str(val)))
-    return sorted(tokens & biosynthetic_pfams)
-
-
 def export_cluster_artifacts(
     clusters: list[PredictedCluster],
     genome_data: GenomeData,
     output_dir: Path,
-    biosynthetic_pfams: set[str],
+    flank_pfams: FlankPfamSearch | None = None,
 ) -> list[Path]:
-    """Export standard GenBank (.gbk), FASTA (.fna), GFF3 (.gff), and summary TSV/JSON for clusters."""
+    """Export standard GenBank (.gbk), FASTA (.fna), GFF3 (.gff), and summary TSV/JSON for clusters.
+
+    An anchor CDS carries the PF05141 hit of the anchor scan; a flanking CDS is flagged ``/gene_kind="biosynthetic"``
+    only when ``flank_pfams`` (:func:`flank_biosynthetic_pfams`, upstream's own Pfam search) found a biosynthetic Pfam
+    on it (T309). The input's qualifiers are never read for it (decision 34): every exported CDS carries its locus tag,
+    protein id, gene name, product and translation only.
+    """
+    flagged = flank_pfams.hits if flank_pfams is not None else {}
     output_dir.mkdir(parents=True, exist_ok=True)
     generated_files: list[Path] = []
     summary_rows: list[dict[str, Any]] = []
@@ -1306,14 +1467,13 @@ def export_cluster_artifacts(
                     f"{PF05141_ACCESSION} (E-value: {hit.evalue:.2e}, bitscore: {hit.score:.1f})"
                 ]
                 cds_quals["product"] = ["isocyanide synthase"]
-            else:
-                biosyn_hits = annotated_biosynthetic_pfams(cds, biosynthetic_pfams)
-                if biosyn_hits:
-                    cds_quals["gene_kind"] = ["biosynthetic"]
-                    cds_quals["gene_functions"] = [
-                        "biosynthetic-additional (pfam_biosynthetic.txt) "
-                        + ",".join(biosyn_hits)
-                    ]
+            elif flagged.get(cds_key(cds)):
+                cds_quals["gene_kind"] = ["biosynthetic"]
+                cds_quals["gene_functions"] = [
+                    f"biosynthetic-additional (pfam_biosynthetic.txt) {hit.accession} "
+                    f"(E-value: {hit.evalue:.2e}, bitscore: {hit.score:.1f})"
+                    for hit in flagged[cds_key(cds)]
+                ]
 
             cds_feat = SeqFeature(loc, type="CDS", qualifiers=cds_quals)
             cluster_gbk_rec.features.append(cds_feat)
@@ -1415,12 +1575,19 @@ def icsbgc_run_options(
     ``antismash_reports`` (T260) names the antiSMASH output whose CASSIS decides which anchors ``cassis.pl``
     skips, as ``{report name: sha256}`` (:func:`antismash_report_digests`), ``None`` when none was named: an
     output made with another antiSMASH run, or without one, is not reused.
+    ``flank_pfam_search`` (T309) is the search that flags the flanking genes (the Pfam release of the antiSMASH
+    databases and :data:`FLANK_PFAM_EVALUE`; ``None`` with ``skip_cassis``, whose loci have no flanking gene): an
+    output whose flags came from the input annotation (before T309), or from another Pfam release, is not reused.
     """
+    pfam_hmm = None if skip_cassis else antismash_pfam_hmm()
     return {
         "skip_cassis": bool(skip_cassis),
         "evalue_threshold": float(evalue_threshold),
         "cassis_parameters": None if skip_cassis else dict(ICSBGC_CASSIS_PARAMETERS),
         "antismash_cassis_reports": None if skip_cassis else antismash_reports,
+        "flank_pfam_search": None
+        if skip_cassis
+        else {"pfam_release": pfam_hmm.parent.name if pfam_hmm else None, "evalue": FLANK_PFAM_EVALUE},
     }
 
 
@@ -1511,6 +1678,7 @@ def _write_run_manifest(
     clusters: Sequence[PredictedCluster],
     notes: Sequence[str] = (),
     cassis: CassisBoundaries | None = None,
+    flank_pfams: FlankPfamSearch | None = None,
 ) -> Path:
     """Write :data:`ICSBGC_RUN_MANIFEST` last, once every other output of the run exists.
 
@@ -1518,7 +1686,9 @@ def _write_run_manifest(
     each; ``[]`` when it read every CDS feature. With ``cassis`` (T260) the manifest also records the
     antiSMASH output the anchor filter read (``antismash_cassis``, ``null`` when none was named) and
     the anchors ``cassis.pl`` was not run for (``skipped_anchors``, as ``boundaries/`` records them),
-    and ``loci_by_boundary_method`` counts the loci per border producer.
+    and ``loci_by_boundary_method`` counts the loci per border producer. ``flank_biosynthetic_flags``
+    (T309) records the search that flagged the flanking genes (:meth:`FlankPfamSearch.manifest`), ``null``
+    when none ran (``--skip-cassis``, or no anchor).
     """
     delimited = sum(c.boundary_method != BOUNDARY_NOT_COMPUTED for c in clusters)
     by_method: dict[str, int] = {}
@@ -1536,6 +1706,7 @@ def _write_run_manifest(
         "loci_by_boundary_method": dict(sorted(by_method.items())),
         "antismash_cassis": cassis.antismash_cassis if cassis is not None else None,
         "skipped_anchors": list(cassis.skipped) if cassis is not None else [],
+        "flank_biosynthetic_flags": flank_pfams.manifest() if flank_pfams is not None else None,
         "notes": list(notes),
     }
     path = output_dir / ICSBGC_RUN_MANIFEST
@@ -1578,7 +1749,9 @@ def run_icsbgc(
     5. Delimits every anchor with the upstream ``cassis.pl``
        (:func:`delimit_anchors_with_cassis`, ``boundaries/``) unless ``skip_cassis`` is set,
        in which case each locus is its anchor CDS with ``boundary_method = not_computed``.
-    6. Exports standard GenBank (.gbk), FASTA (.fna), GFF3, and summary files, then the run
+    6. Flags the flanking genes of the delimited loci as upstream does, from its own Pfam-A search
+       (:func:`flank_biosynthetic_pfams`, T309), never from the input annotation.
+    7. Exports standard GenBank (.gbk), FASTA (.fna), GFF3, and summary files, then the run
        manifest (:data:`ICSBGC_RUN_MANIFEST`, with the ``notes`` of step 3).
     """
     genome_path = Path(genome_folder).expanduser().resolve()
@@ -1632,7 +1805,6 @@ def run_icsbgc(
 
     assets = icsbgc_assets_dir()
     hmm_path = assets / "PF05141.hmm"
-    biosyn_set = load_biosynthetic_pfams()
 
     genome_data = parse_genome_inputs(genome_path)
 
@@ -1654,12 +1826,7 @@ def run_icsbgc(
 
     if not hits:
         # Header-only summary TSV and an empty JSON list.
-        export_cluster_artifacts(
-            clusters=[],
-            genome_data=genome_data,
-            output_dir=sample_out,
-            biosynthetic_pfams=biosyn_set,
-        )
+        export_cluster_artifacts(clusters=[], genome_data=genome_data, output_dir=sample_out)
         _write_run_manifest(sample_out, genome_data.sample_name, options, [], genome_data.notes)
         if reporter and log_file:
             reporter.progress(
@@ -1723,13 +1890,31 @@ def run_icsbgc(
 
     clusters = predict_ics_clusters(genome_data, hits=hits, cassis=cassis, boundary_note=note)
 
+    # Upstream's flanking-gene flags (T309): its own Pfam-A search, never the input annotation. A locus of
+    # --skip-cassis is its anchor alone, so nothing is searched then.
+    flank_pfams: FlankPfamSearch | None = None
+    if not skip_cassis:
+        pfam_hmm = antismash_pfam_hmm()
+        if pfam_hmm is None:  # verified by the pre-flight; a database removed since then is not worked around
+            raise RuntimeError(flank_pfam_problem() or "the antiSMASH Pfam-A.hmm is missing")
+        flank_pfams = flank_biosynthetic_pfams(clusters, genome_data, load_biosynthetic_pfams(), pfam_hmm, cpus=cpus)
+        if reporter and log_file:
+            reporter.progress(
+                f"Flanking-gene flags: {len(flank_pfams.hits)} of {flank_pfams.searched} flanking gene(s) carry a "
+                f"biosynthetic Pfam (pfam_biosynthetic.txt; hmmsearch E <= {FLANK_PFAM_EVALUE:g} against {pfam_hmm}, "
+                f"Z = {flank_pfams.z} proteins)",
+                log_file=log_file,
+            )
+
     export_cluster_artifacts(
         clusters=clusters,
         genome_data=genome_data,
         output_dir=sample_out,
-        biosynthetic_pfams=biosyn_set,
+        flank_pfams=flank_pfams,
     )
-    _write_run_manifest(sample_out, genome_data.sample_name, options, clusters, genome_data.notes, cassis)
+    _write_run_manifest(
+        sample_out, genome_data.sample_name, options, clusters, genome_data.notes, cassis, flank_pfams
+    )
 
     if reporter and log_file:
         for c in clusters:

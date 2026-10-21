@@ -93,6 +93,123 @@ def test_detect_machinery():
         assert "POPB" in machinery
 
 
+def _region_with(features: list[SeqFeature], tmp_path: Path) -> Path:
+    """A one-record region GenBank holding ``features`` over a neutral 300 bp sequence."""
+    from Bio import SeqIO
+
+    rec = SeqRecord(Seq("ACGT" * 75), id="scaf_1", name="scaf_1", description="region")
+    rec.annotations["molecule_type"] = "DNA"
+    rec.features.extend(features)
+    path = tmp_path / "scaf_1.region001.gbk"
+    SeqIO.write([rec], str(path), "genbank")
+    return path
+
+
+def test_machinery_ignores_every_qualifier_the_input_file_carried(tmp_path: Path) -> None:
+    """T309, decisions 34 and 38: antiSMASH copies the input's CDS qualifiers into its region files; none of them
+    makes a machinery call. A Rickiella_edulis region file holds `/db_xref="PFAM:PF04055"` (radical SAM) from the
+    input, and funannotate notes such as `EggNog:...methyltransferase`; `/product` and `/gene` are identity labels."""
+    input_only = [
+        SeqFeature(
+            FeatureLocation(0, 90, strand=1),
+            type="CDS",
+            qualifiers={
+                "locus_tag": ["RICKED_000001"],
+                "product": ["prolyl oligopeptidase POPB macrocyclase"],
+                "gene": ["ustYa"],
+                "note": ["EggNog:ENOG41; COG:Q; methyltransferase", "lanthionine synthetase C-like"],
+                "db_xref": ["PFAM:PF04055", "InterPro:IPR007197", "PFAM:PF05402"],
+                "function": ["radical SAM enzyme"],
+                "EC_number": ["2.1.1.1"],
+                "inference": ["protein motif:PFAM:PF11807"],
+            },
+        ),
+        SeqFeature(FeatureLocation(0, 90, strand=1), type="gene", qualifiers={"locus_tag": ["RICKED_000001"], "gene": ["popB"]}),
+        # antiSMASH's --tfbs sites are misc_features; so are the input's own: neither is enzyme evidence.
+        SeqFeature(
+            FeatureLocation(100, 120, strand=1),
+            type="misc_feature",
+            qualifiers={"note": ["TFBS match to MetR, methyltransferase regulator"], "tool": ["antismash"]},
+        ),
+        # A domain feature antiSMASH did not write (an annotated input of another program) is not antiSMASH's call.
+        SeqFeature(
+            FeatureLocation(0, 90, strand=1),
+            type="PFAM_domain",
+            qualifiers={"db_xref": ["PF04055.25"], "description": ["Radical SAM superfamily"]},
+        ),
+    ]
+    assert FungalRippPrecursorHunter.detect_machinery(_region_with(input_only, tmp_path)) == []
+
+
+def test_machinery_reads_antismash_own_annotation_of_the_genes(tmp_path: Path) -> None:
+    """T309: the scan reads antiSMASH's `/gene_kind`, `/sec_met_domain` and `/gene_functions` of a CDS, and the name,
+    description and accession of the `aSDomain` / `PFAM_domain` features antiSMASH wrote (`/tool="antismash"`)."""
+    own = [
+        SeqFeature(
+            FeatureLocation(0, 90, strand=1),
+            type="CDS",
+            qualifiers={
+                "locus_tag": ["G1"],
+                "gene_kind": ["biosynthetic"],
+                "sec_met_domain": ["DUF3328 (E-value: 1.2e-30, bitscore: 95.1, seeds: 12, tool: rule-based-clusters)"],
+                "gene_functions": ["biosynthetic-additional (smcogs) SMCOG1089:methyltransferase (Score: 177.9; E-value: 1.1e-53)"],
+            },
+        ),
+        SeqFeature(
+            FeatureLocation(0, 90, strand=1),
+            type="PFAM_domain",
+            qualifiers={"db_xref": ["PF04055.25"], "aSDomain": ["Radical_SAM"], "tool": ["antismash"], "aSTool": ["fullhmmer"]},
+        ),
+        SeqFeature(
+            FeatureLocation(0, 90, strand=1),
+            type="aSDomain",
+            qualifiers={
+                "aSDomain": ["Lanthipeptide_RRE"],
+                "description": ["RRE-containing protein in a lanthipeptide cluster"],
+                "identifier": ["RREFam005.1"],
+                "tool": ["antismash"],
+            },
+        ),
+    ]
+    assert FungalRippPrecursorHunter.detect_machinery(_region_with(own, tmp_path)) == [
+        "DUF3328",
+        "METHYLTRANSFERASE",
+        "RADICAL_SAM",
+        "RRE",
+    ]
+
+
+def test_input_annotation_no_longer_decides_the_family_call(tmp_path: Path) -> None:
+    """T309: an input `/note` naming a methyltransferase made the hunter call a C-terminal repeat a borosin; with
+    antiSMASH's own annotation silent, the same precursor is the general RiPP hypothesis."""
+    precursor = "MKTLLAVLAASLVAPAGAWLSGVAIAGTV"  # no MSDIN leader, no basic repeat, ends in V
+    codons = {"K": "AAA", "T": "ACC", "L": "CTG", "A": "GCC", "V": "GTG", "S": "AGC", "P": "CCG", "G": "GGC", "W": "TGG", "I": "ATC"}
+    coding = "ATG" + "".join(codons[aa] for aa in precursor[1:]) + "TAA"
+    assert str(Seq(coding).translate(to_stop=True)) == precursor
+    feat = SeqFeature(
+        FeatureLocation(30, 30 + len(coding), strand=1),
+        type="CDS",
+        qualifiers={
+            "locus_tag": ["P1"],
+            "translation": [precursor],
+            "note": ["methyltransferase domain-containing protein (input annotation)"],
+        },
+    )
+    from Bio import SeqIO
+
+    rec = SeqRecord(Seq("C" * 30 + coding + "C" * 30), id="scaf_2", name="scaf_2", description="region")
+    rec.annotations["molecule_type"] = "DNA"
+    rec.features.append(feat)
+    path = tmp_path / "scaf_2.region001.gbk"
+    SeqIO.write([rec], str(path), "genbank")
+
+    res = FungalRippPrecursorHunter.hunt(path)
+    assert res["machinery"] == []
+    assert res["top_candidate"]["ripp_family_hypothesis"] == "Ribosomal Peptide"
+    # The family the input note used to decide, reproduced from the same precursor with the old machinery.
+    assert FungalRippPrecursorHunter.predict_core_peptide(precursor, ["METHYLTRANSFERASE"])[2] == "Borosin (Omphalotin-like)"
+
+
 def test_extract_candidate_smorfs():
     """Verify smORF extraction from both annotated CDS and six-frame scan."""
     with tempfile.TemporaryDirectory() as td:

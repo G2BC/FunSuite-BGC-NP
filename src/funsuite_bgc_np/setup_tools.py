@@ -79,7 +79,7 @@ from .funbgcex import (
     funbgcex_python,
 )
 from .deeploc2 import bootstrap_deeploc2, check_deeploc2_health, esm1b_problems
-from .icsbgc import bootstrap_icsbgc, check_icsbgc_assets, icsbgc_assets_dir
+from .icsbgc import bootstrap_icsbgc, check_icsbgc_assets, flank_pfam_problem, icsbgc_assets_dir
 from .interproscan import bootstrap_interproscan, check_interproscan, check_interproscan_health
 from .licensed_tools import (
     LICENSED_TOOLS,
@@ -250,11 +250,12 @@ SETUP_STEPS: tuple[SetupStep, ...] = (
     # funsuite environment, as the web runner and the Snakemake gate run them.
     SetupStep("cassis", helpers=("cassis", "meme"), rule_envs=("cassis.yaml",)),
     # cassis.pl delimits every PF05141 anchor (T36), so the CASSIS clone, its perl and MEME are
-    # icsbgc inputs. PF05141.hmm is cut from antiSMASH's Pfam-A.hmm, else fetched from InterPro.
+    # icsbgc inputs. PF05141.hmm is cut from antiSMASH's Pfam-A.hmm, else fetched from InterPro. The
+    # flanking genes of a delimited locus are flagged from upstream's own Pfam-A search (T309), which
+    # reads the pressed Pfam-A.hmm download-antismash-databases puts in the antiSMASH databases.
     SetupStep(
         "icsbgc",
-        requires=("cassis",),
-        after=("antismash",),
+        requires=("cassis", "antismash"),
         env="icsbgc",
         helpers=("cassis", "meme"),
         rule_envs=("icsbgc.yaml",),
@@ -1003,8 +1004,15 @@ def check_tool_health(
             )
 
         # cassis.pl delimits every anchor (T36): the CASSIS stack (clone, perl with its
-        # modules, meme/fimo) is required; `funsuite icsbgc --skip-cassis` verifies without
-        # it through prepare_icsbgc. `hmmpress` is recorded for information.
+        # modules, meme/fimo) is required, and so is the antiSMASH databases' pressed Pfam-A.hmm,
+        # whose search flags the flanking genes of a delimited locus (T309); `funsuite icsbgc
+        # --skip-cassis` verifies without either through prepare_icsbgc. `hmmpress` is recorded
+        # for information.
+        pfam_problem = flank_pfam_problem()
+        status["assets"]["antismash_pfam"] = pfam_problem is None
+        if pfam_problem:
+            status["ready"] = False
+            status["errors"].append(pfam_problem)
         _check_cassis_stack(status)
         _check_binaries(status, "icsbgc")
 

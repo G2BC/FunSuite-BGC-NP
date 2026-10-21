@@ -667,11 +667,17 @@ def test_check_tool_health_icsbgc(tmp_path: Path) -> None:
             return_value={"meme": "4.11.2", "fimo": "4.11.2"},
         ),
     ):
+        # The antiSMASH databases' pressed Pfam-A.hmm flags the flanking genes (T309): the unit tier has none.
         health = check_tool_health("icsbgc")
+        assert health["ready"] is False and health["assets"]["antismash_pfam"] is False
+        assert [e for e in health["errors"] if e.startswith("Flanking-gene flags:")] == health["errors"]
+        with patch("funsuite_bgc_np.setup_tools.flank_pfam_problem", return_value=None):
+            health = check_tool_health("icsbgc")
         assert health["ready"] is True
         assert health["errors"] == []
         assert health["binaries"] == {"perl": True, "meme": True, "fimo": True, "hmmpress": True}
         assert health["assets"]["perl_modules"] is True
+        assert health["assets"]["antismash_pfam"] is True
 
 
 def test_check_tool_health_cassis(tmp_path: Path) -> None:
@@ -1855,10 +1861,12 @@ def test_a_wrong_asset_dir_override_fails_the_preflight_naming_it(
         for error in health["errors"]
     ), health["errors"]
 
-    # Unset, the failure (if any) does not blame a variable.
+    # Unset, the failure (if any) does not blame that variable. (Another tool's assets it reads may still name theirs:
+    # icsbgc reads the antiSMASH databases' Pfam-A.hmm, T309, and the unit tier points FUNSUITE_ANTISMASH_DIR at a
+    # missing directory.)
     monkeypatch.delenv(variable, raising=False)
     health = check_tool_health(tool)
-    assert not any("names this directory" in error for error in health["errors"])
+    assert not any(f"{variable} names this directory" in error for error in health["errors"])
 
 
 @pytest.mark.parametrize("tool", ["cassis", "icsbgc", "smips"])

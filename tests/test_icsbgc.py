@@ -35,14 +35,21 @@ from funsuite_bgc_np.icsbgc import (
     CDSAnnotation,
     GenomeData,
     ICSAnchorHit,
+    FLANK_PFAM_EVALUE,
+    FlankPfamHit,
+    FlankPfamSearch,
     ICSBGCTool,
     PredictedCluster,
     anchor_method_label,
-    annotated_biosynthetic_pfams,
+    antismash_pfam_hmm,
     cassis_boundary_from_predictions,
+    cds_key,
     check_icsbgc_assets,
     delimit_anchors_with_cassis,
     export_cluster_artifacts,
+    flank_biosynthetic_pfams,
+    flank_flag_method_label,
+    flank_pfam_problem,
     icsbgc_assets_dir,
     icsbgc_options_from_kwargs,
     icsbgc_run_options,
@@ -104,7 +111,44 @@ def _ready_cassis_environment(tmp_path: Path) -> ExitStack:
     ):
         stack.enter_context(patch(f"funsuite_bgc_np.cassis.{name}", return_value=value))
     stack.enter_context(patch("funsuite_bgc_np.icsbgc.check_icsbgc_assets", return_value=True))
+    # The flanking genes' Pfam search (T309) reads the antiSMASH databases' pressed Pfam-A.hmm: a tiny one here.
+    pfam = _pressed_pfam(tmp_path / "antismash_db" / "pfam" / "35.0", {"PF00501.30": "M" + "LARTKEQW" * 15})
+    stack.enter_context(patch("funsuite_bgc_np.icsbgc.antismash_pfam_hmm", return_value=pfam))
     return stack
+
+
+def _same_pfam(tmp_path: Path):
+    """The Pfam-A.hmm :func:`_ready_cassis_environment` made, for a later run of the same test: the run options record
+    its release (T309), so a reuse check outside that environment would otherwise see another option."""
+    return patch(
+        "funsuite_bgc_np.icsbgc.antismash_pfam_hmm",
+        return_value=tmp_path / "antismash_db" / "pfam" / "35.0" / "Pfam-A.hmm",
+    )
+
+
+def _pressed_pfam(directory: Path, profiles: dict[str, str]) -> Path:
+    """A pressed ``Pfam-A.hmm`` in ``directory`` with one profile per ``{accession: protein}``, each built by
+    pyhmmer from that single protein (so the protein, and only a protein like it, hits it)."""
+    import pyhmmer
+
+    directory.mkdir(parents=True, exist_ok=True)
+    alphabet = pyhmmer.easel.Alphabet.amino()
+    builder = pyhmmer.plan7.Builder(alphabet)
+    background = pyhmmer.plan7.Background(alphabet)
+    hmms = []
+    for index, (accession, protein) in enumerate(profiles.items()):
+        seq = pyhmmer.easel.TextSequence(name=f"profile{index}".encode(), sequence=protein).digitize(alphabet)
+        hmm, _, _ = builder.build(seq, background)
+        bytes_names = isinstance(hmm.name, bytes)
+        hmm.name = f"Fake{index}".encode() if bytes_names else f"Fake{index}"
+        hmm.accession = accession.encode() if bytes_names else accession
+        hmms.append(hmm)
+    db = directory / "Pfam-A.hmm"
+    with open(db, "wb") as handle:
+        for hmm in hmms:
+            hmm.write(handle)
+    pyhmmer.hmmer.hmmpress(hmms, db)
+    return db
 
 
 def _fake_cassis_run(
@@ -544,7 +588,7 @@ def test_export_cluster_artifacts_writes_a_dot_for_a_strand_that_is_not_plus_or_
         genes=list(gdata.all_cds),
     )
     out = tmp_path / "out"
-    export_cluster_artifacts([locus], gdata, out, set())
+    export_cluster_artifacts([locus], gdata, out)
     columns = {}
     for line in (out / "genome_ics_cluster_01.gff").read_text(encoding="utf-8").splitlines():
         if line.startswith("#"):
@@ -979,26 +1023,106 @@ def test_delimit_anchors_with_cassis_notes_anchors_without_a_prediction(tmp_path
 # ------------------------------------------------------------------------------
 
 
-def test_annotated_biosynthetic_pfams_uses_pfam_hits_not_product_names() -> None:
-    biosyn = {"PF00501", "PF05141"}
-    flagged = _cds(
-        "g1",
-        0,
-        10,
-        feature=SeqFeature(
-            qualifiers={
-                "db_xref": ["PFAM:PF00501.30", "InterPro:IPR000873"],
-                "inference": ["protein motif:Pfam:PF00109"],  # not in the list
-            }
-        ),
-    )
-    by_name_only = _cds("g2", 0, 10, product="polyketide synthase")
-    no_feature = CDSAnnotation("c", "g3", "p", "g3", "p450", 0, 10, 1, "M", None)
+#: Three unrelated proteins: one the listed profile is built from, one an unlisted profile is built from, one neither.
+_LISTED_PROTEIN = "M" + "LARTKEQW" * 15
+_UNLISTED_PROTEIN = "M" + "GHSDYVNP" * 15
+_PLAIN_PROTEIN = "M" + "CFIEGAWD" * 15
 
-    assert annotated_biosynthetic_pfams(flagged, biosyn) == ["PF00501"]
-    assert annotated_biosynthetic_pfams(by_name_only, biosyn) == []
-    assert annotated_biosynthetic_pfams(no_feature, biosyn) == []
-    assert annotated_biosynthetic_pfams(flagged, set()) == []
+
+def _flank_genome() -> tuple[GenomeData, PredictedCluster]:
+    """One locus: the anchor ``ics``, flanking genes ``listed`` / ``unlisted`` / ``plain`` / ``noted``, plus ``far``
+    outside it. ``noted`` carries ``PFAM:PF00501`` in its input ``/db_xref`` (as a funannotate GenBank does) but a
+    protein no listed profile hits; ``far`` has the listed protein but lies outside the locus."""
+    genes = [
+        ("listed", _LISTED_PROTEIN, None),
+        ("ics", "M" + "WYRKDE" * 20, None),
+        ("unlisted", _UNLISTED_PROTEIN, None),
+        ("plain", _PLAIN_PROTEIN, None),
+        ("noted", _PLAIN_PROTEIN[::-1], SeqFeature(qualifiers={"db_xref": ["PFAM:PF00501.30"], "inference": ["protein motif:PFAM:PF00501"]})),
+        ("far", _LISTED_PROTEIN, None),
+    ]
+    cds = [
+        CDSAnnotation("contig_1", tag, f"prot_{tag}", tag, "hypothetical protein", i * 1000, i * 1000 + 600, 1, protein,
+                      SeqFeature() if feature is None else feature)
+        for i, (tag, protein, feature) in enumerate(genes)
+    ]
+    gdata = GenomeData("genome", {"contig_1": _make_dummy_genbank_record()}, {"contig_1": cds}, list(cds))
+    anchor = ICSAnchorHit(cds=cds[1], score=300.0, evalue=1e-90)
+    locus = PredictedCluster(
+        cluster_id="ics_cluster_01", anchor=anchor, contig_id="contig_1", cluster_start=0, cluster_end=4600,
+        start_gene="listed", end_gene="noted", method=anchor_method_label(), boundary_method="upstream:cassis@aacb854",
+        genes=cds[:5],
+    )
+    return gdata, locus
+
+
+def test_flank_flags_come_from_upstreams_own_pfam_search_never_from_the_input(tmp_path: Path) -> None:
+    """T309, decision 34: upstream flags a flanking gene from its own `hmmsearch -E 1e-4` of Pfam-A
+    (ReproducipleScripts.md step 2, AddBiosyntheticFlags.py). A Pfam token in the input's qualifiers flags nothing;
+    a gene whose protein hits a profile of pfam_biosynthetic.txt is flagged; one that hits an unlisted profile is not."""
+    pfam = _pressed_pfam(tmp_path / "pfam" / "35.0", {"PF00501.30": _LISTED_PROTEIN, "PF99999.1": _UNLISTED_PROTEIN})
+    gdata, locus = _flank_genome()
+
+    search = flank_biosynthetic_pfams([locus], gdata, {"PF00501", "PF05141"}, pfam, cpus=1)
+
+    by_tag = {key[-1]: hits for key, hits in search.hits.items()}
+    assert sorted(by_tag) == ["listed"]  # not `unlisted` (PF99999 is not listed), not `noted`, not the anchor
+    (hit,) = by_tag["listed"]
+    assert (hit.accession, hit.pfam_accession) == ("PF00501", "PF00501.30")
+    assert search.searched == 4 and search.z == 6  # the four flanking genes; Z = every protein of the genome
+
+    # The E-value is the one a search of the whole proteome gives (upstream searches every protein).
+    import pyhmmer
+
+    alphabet = pyhmmer.easel.Alphabet.amino()
+    proteome = pyhmmer.easel.DigitalSequenceBlock(
+        alphabet,
+        [pyhmmer.easel.TextSequence(name=c.locus_tag.encode(), sequence=c.protein_seq).digitize(alphabet) for c in gdata.all_cds],
+    )
+    with pyhmmer.plan7.HMMPressedFile(pfam) as profiles:
+        whole = {
+            (hits.query.accession, h.name): h.evalue
+            for hits in pyhmmer.hmmsearch(list(profiles), proteome, E=FLANK_PFAM_EVALUE)
+            for h in hits
+            if h.reported
+        }
+    names = {(str(a), n.decode() if isinstance(n, bytes) else n): e for (a, n), e in whole.items()}
+    assert names[("PF00501.30", "listed")] == hit.evalue
+    assert search.manifest() == {
+        "method": flank_flag_method_label(),
+        "rule": "AddBiosyntheticFlags.py: a Pfam hit listed in pfam_biosynthetic.txt",
+        "pfam_hmm": str(pfam),
+        "pfam_release": "35.0",
+        "evalue": FLANK_PFAM_EVALUE,
+        "z": 6,
+        "genes_searched": 4,
+        "genes_flagged": 1,
+    }
+    assert METHOD_LABEL_PATTERN.match(search.manifest()["method"])
+
+
+def test_antismash_pfam_hmm_is_the_newest_pressed_release(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("FUNSUITE_ANTISMASH_DIR", str(tmp_path / "db"))
+    assert antismash_pfam_hmm() is None
+    assert "funsuite setup --tools antismash" in (flank_pfam_problem() or "")
+    old = _pressed_pfam(tmp_path / "db" / "pfam" / "34.0", {"PF00501.30": _LISTED_PROTEIN})
+    unpressed = tmp_path / "db" / "pfam" / "36.0"
+    unpressed.mkdir()
+    (unpressed / "Pfam-A.hmm").write_text("HMMER3/f\n", encoding="utf-8")
+    assert antismash_pfam_hmm() == old  # 36.0 has no press files
+    assert flank_pfam_problem() is None
+    newest = _pressed_pfam(tmp_path / "db" / "pfam" / "35.0", {"PF00501.30": _LISTED_PROTEIN})
+    assert antismash_pfam_hmm() == newest
+
+
+def test_verify_requires_the_antismash_pfam_only_when_loci_have_flanking_genes() -> None:
+    with (
+        patch("funsuite_bgc_np.icsbgc.check_icsbgc_assets", return_value=True),
+        patch("funsuite_bgc_np.icsbgc.verify_cassis_dependencies", return_value=[]),
+        patch("funsuite_bgc_np.icsbgc.antismash_pfam_hmm", return_value=None),
+    ):
+        assert [m for m in verify_icsbgc_dependencies() if "Flanking-gene flags" in m]
+        assert verify_icsbgc_dependencies(skip_cassis=True) == []
 
 
 def test_export_cluster_artifacts(tmp_path: Path) -> None:
@@ -1072,11 +1196,17 @@ def test_export_cluster_artifacts(tmp_path: Path) -> None:
     out_dir = tmp_path / "artifacts_out"
     out_dir.mkdir()
 
+    flank = FlankPfamSearch(
+        pfam_hmm=Path("pfam/35.0/Pfam-A.hmm"),
+        z=3,
+        searched=1,
+        hits={cds_key(gdata.all_cds[0]): [FlankPfamHit("PF00501", "PF00501.30", 2.1e-50, 171.3)]},
+    )
     exported = export_cluster_artifacts(
         clusters=[cluster],
         genome_data=gdata,
         output_dir=out_dir,
-        biosynthetic_pfams={"PF05141", "PF00501"},
+        flank_pfams=flank,
     )
     assert len(exported) == 5
 
@@ -1108,12 +1238,21 @@ def test_export_cluster_artifacts(tmp_path: Path) -> None:
     assert "PF05141" in anchor_cds.qualifiers.get("gene_functions", [""])[0]
     assert "bitscore: 350.0" in anchor_cds.qualifiers["sec_met_domain"][0]
 
-    # Other genes are flagged from Pfam hits in the annotation only, never from names
+    # A flanking gene is flagged from upstream's own Pfam search only (T309), never from names or input notes
     gene1_cds = next(f for f in cds_features if f.qualifiers.get("locus_tag") == ["gene1"])
     assert gene1_cds.qualifiers.get("gene_kind") == ["biosynthetic"]
     assert gene1_cds.qualifiers["gene_functions"] == [
-        "biosynthetic-additional (pfam_biosynthetic.txt) PF00501"
+        "biosynthetic-additional (pfam_biosynthetic.txt) PF00501 (E-value: 2.10e-50, bitscore: 171.3)"
     ]
+    assert "db_xref" not in gene1_cds.qualifiers
+    # Without the search, the PF00501 token of gene1's input /db_xref flags nothing (decision 34).
+    again = tmp_path / "no_search"
+    export_cluster_artifacts(clusters=[cluster], genome_data=gdata, output_dir=again)
+    plain = next(
+        f for f in SeqIO.read(again / "sample_test_ics_cluster_1.gbk", "genbank").features
+        if f.type == "CDS" and f.qualifiers.get("locus_tag") == ["gene1"]
+    )
+    assert "gene_kind" not in plain.qualifiers and "gene_functions" not in plain.qualifiers
     # A co-anchor merged into the locus carries its own PF05141 evidence.
     gene3_cds = next(f for f in cds_features if f.qualifiers.get("locus_tag") == ["gene3"])
     assert gene3_cds.qualifiers["gene_kind"] == ["biosynthetic"]
@@ -1303,7 +1442,7 @@ def test_run_icsbgc_reruns_when_the_other_mode_is_asked_for(tmp_path: Path) -> N
     assert "Not reusing the ICS-BGC output" in log and "anchor scan only (--skip-cassis)" in log
 
     # 3. The same mode again is reused: cassis.pl does not run and no pre-flight is needed.
-    with patch("funsuite_bgc_np.cassis.run_process") as sub, patch("funsuite_bgc_np.icsbgc.prepare_icsbgc") as prep:
+    with patch("funsuite_bgc_np.cassis.run_process") as sub, patch("funsuite_bgc_np.icsbgc.prepare_icsbgc") as prep, _same_pfam(tmp_path):
         assert run_icsbgc(genome_dir, output_dir=results) == res
     sub.assert_not_called()
     prep.assert_not_called()
@@ -1447,7 +1586,7 @@ def test_run_icsbgc_delimits_each_anchor_with_the_upstream_cassis_pl(tmp_path: P
     assert (raw[0].metadata["boundary_motif"], raw[0].metadata["cassis_predictions"]) == ("+3_-0", 1)
 
     # A second run reuses the complete output: cassis.pl is not started again.
-    with patch("funsuite_bgc_np.cassis.run_process") as run, patch("funsuite_bgc_np.icsbgc.prepare_icsbgc") as prep:
+    with patch("funsuite_bgc_np.cassis.run_process") as run, patch("funsuite_bgc_np.icsbgc.prepare_icsbgc") as prep, _same_pfam(tmp_path):
         assert run_icsbgc(genome_dir, output_dir=tmp_path / "results") == res
     run.assert_not_called()
     prep.assert_not_called()
@@ -1822,7 +1961,7 @@ def test_run_icsbgc_takes_antismash_cassis_borders_for_an_antismash_core_gene(tm
     assert any(note.startswith("anchor gene3: cassis.pl not run (delimited_by_antismash_cassis)") for note in parser.run_notes())
 
     # The same antiSMASH output: reused. Another antiSMASH report: the loci are made again.
-    with patch("funsuite_bgc_np.icsbgc.prepare_icsbgc") as prep:
+    with patch("funsuite_bgc_np.icsbgc.prepare_icsbgc") as prep, _same_pfam(tmp_path):
         run_icsbgc(genome_dir, output_dir=tmp_path / "results", antismash_dir=antismash_dir)
     prep.assert_not_called()
     (antismash_dir / "five.json").write_text(

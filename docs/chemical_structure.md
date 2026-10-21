@@ -396,10 +396,27 @@ frames (smORFs) that are proteolytically processed, cross-linked and often macro
 FunSuite-BGC-NP offers a first-pass hypothesis over that biology:
 
 1. **Tailoring-enzyme keyword scan (`detect_machinery`)**:
-   Matches annotation text (`product`, `note`, `function`, `gene`, `sec_met_domain`, `db_xref`)
-   against keyword/Pfam-accession regexes. This is a **text match, not an HMM search**: there is
-   no e-value and no domain boundary. The accessions were checked against the
-   [InterPro Pfam API](https://www.ebi.ac.uk/interpro/api/entry/pfam/):
+   Matches **antiSMASH's own annotation** of the region's genes against keyword/Pfam-accession
+   regexes (`ripp.ANTISMASH_ANNOTATION_QUALIFIERS`, T309): on a `CDS`, `/gene_kind`,
+   `/sec_met_domain` and `/gene_functions` (the rule-based and smCOG function calls); on an
+   `aSDomain` (NRPS/PKS domains, TIGRFAM hits, RREFinder's RREs) or a `PFAM_domain`
+   (`--clusterhmmer` / `--fullhmmer` hits, the accession in `/db_xref`, e.g. `PF04055.25`) that
+   antiSMASH wrote (`/tool="antismash"`), the domain name, description and accession. The hunter
+   itself is a **text match, not an HMM search**: it records no e-value and no domain boundary (the
+   Pfam accessions it matches come from antiSMASH's own HMM searches). It reads nothing the input
+   file carried (decision 34): antiSMASH copies the input's CDS qualifiers into its region files
+   (`/note="EggNog:…"`, `/db_xref="PFAM:…"`, `/EC_number`, INSDC's `/function`; a *Rickiella edulis*
+   region holds the input's `/db_xref="PFAM:PF04055"`), and until T309 the scan read them, so a
+   region gained or lost machinery with whoever had annotated the genome. The `/product` and
+   `/gene` labels are identity, never evidence (decision 38), and `misc_feature` features
+   (antiSMASH's `--tfbs` sites of bacterial regulators) are not read either. Measured on the 115
+   antiSMASH regions of six real runs (*Rickiella edulis*, GCF_000219625.1, GCF_000585535.1, the
+   demo NC_007199.1 in the comprehensive and the full profile, NC_007198.1): the top candidate's
+   family, cleavage and core are unchanged in all 115; the machinery list changed in 23 (22 gained a
+   keyword antiSMASH's Pfam or smCOG annotation carries, mostly `METHYLTRANSFERASE`; one lost the
+   `METHYLTRANSFERASE` only an input `/note` gave) and 22 of the 1,150 lower-ranked candidates of
+   `funsuite ripp`'s `all_candidates` changed family hypothesis (card T309, Outcome). The accessions
+   were checked against the [InterPro Pfam API](https://www.ebi.ac.uk/interpro/api/entry/pfam/):
 
    | Signature | Pfam | InterPro short name | Meaning |
    | --- | --- | --- | --- |
