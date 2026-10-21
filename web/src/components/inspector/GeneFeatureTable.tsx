@@ -1,21 +1,22 @@
 import React, { useRef, useState } from 'react';
 import { Table, Search, Dna, ClipboardList } from 'lucide-react';
 import { ConsolidatedBGC, GeneFeature } from '../../types/bgc';
-import { getGeneRoleColor } from '../../utils/colorScales';
+import { geneRole } from '../../utils/geneColour';
 import { strandClause, strandMark } from '../../utils/geneStrand';
 import { NO_PRODUCT_RECORDED } from '../../utils/geneProduct';
 import { useHeightVariable } from '../../utils/useHeightVariable';
 import { bgcAnnotation, geneAnnotation } from '../../utils/annotationRecord';
-import { AnnotationRoleChip, EvidenceLevelBadge } from '../annotation/AnnotationBadges';
+import { EvidenceLevelBadge } from '../annotation/AnnotationBadges';
 
 /**
- * What the table holds, said once above it (decision 34, T261, T281, T353): a gene's identity is the input file's and is never read
- * for a role; its BGC Mining role is what the BGC Mining tools record (`utils/colorScales.ts` `getGeneRoleColor`: `is_core`, then
- * the gene kind in `function`), its BGC Annotate role and level the pipeline's own annotation, and the input file's functional
- * annotations (Pfam, InterPro, KEGG, GO, EC ...) are not read.
+ * What the table holds, said once above it (decision 34, T261, T281, T353, T371): a gene's identity is the input file's and is never
+ * read for a role; its role is the one `utils/geneColour.ts` `geneRole` gives (decision 42, C353: the pipeline's sources combined,
+ * which BGC Annotate's reconciliation already does: its role where it has a summary of the gene, else the BGC Mining tools' role,
+ * `is_core` then the gene kind in `function`), each named with its source; the input file's functional annotations (Pfam,
+ * InterPro, KEGG, GO, EC ...) are not read.
  */
 export const GENE_IDENTITY_NOTE =
-  'Locus tag, name, product, coordinates and strand as the input file gives them, never read for a role. The BGC Mining role is what the BGC Mining tools record: Core Biosynthetic for a core gene of any of them, else the gene kind antiSMASH or CoreFinder gives it (tailoring, transport, regulatory), else Unknown. The BGC Annotate role and level come from BGC Annotate, the pipeline\'s own annotation. No functional annotation is read from the input file.';
+  'Locus tag, name, product, coordinates and strand as the input file gives them, never read for a role. The role combines the pipeline\'s evidence: where BGC Annotate has a summary of the gene it is BGC Annotate\'s role and level, which its reconciliation decides from every annotator (transcription factors and their known regulators, TCDB families with a membrane segment, characterized references, domains, orthology) and the BGC Mining tools\' calls. Otherwise it is the BGC Mining tools\' role: Core Biosynthetic for a core gene of any of them, else the gene kind antiSMASH or CoreFinder gives it (tailoring, transport, regulatory), else Unknown. Each role names its source. No functional annotation is read from the input file.';
 
 interface GeneFeatureTableProps {
   bgc: ConsolidatedBGC;
@@ -38,9 +39,11 @@ export const GeneFeatureTable: React.FC<GeneFeatureTableProps> = ({
   const scrollerRef = useRef<HTMLDivElement>(null);
   const theadRef = useRef<HTMLTableSectionElement>(null);
   useHeightVariable(theadRef, '--thead-height', scrollerRef);
-  // T281: BGC Annotate's role and level of each gene, or one sentence above the table saying why there is none
+  // T281: one sentence above the table when BGC Annotate gives the cluster's genes no role, saying why
   const annotation = bgcAnnotation(bgc);
   const selectedAnnotation = selectedGene ? geneAnnotation(selectedGene, bgc) : null;
+  // T371: the role the table and the panel show, and its source, from the one helper
+  const selectedRole = selectedGene ? geneRole(selectedGene, bgc) : null;
 
   // A gene is what the input file names it (decision 34, T261): its locus tag, gene name and product. FunSuite reads no
   // functional annotation from the input file, so there is none to search or show here.
@@ -75,7 +78,7 @@ export const GeneFeatureTable: React.FC<GeneFeatureTableProps> = ({
             </p>
             {annotation.state !== 'annotated' && (
               <p data-testid="gene-annotation-note" className="text-xs text-slate-700 dark:text-slate-300 [overflow-wrap:anywhere]">
-                BGC Annotate role and level: not computed. {annotation.note}
+                Roles from the BGC Mining tools: BGC Annotate&apos;s role and level are not computed. {annotation.note}
               </p>
             )}
           </div>
@@ -99,8 +102,7 @@ export const GeneFeatureTable: React.FC<GeneFeatureTableProps> = ({
             <thead ref={theadRef} className="sticky top-0 bg-slate-50 dark:bg-dark-950 border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 font-semibold uppercase tracking-wider text-xs z-10">
               <tr>
                 <th scope="col" className="py-3 pl-2">Locus Tag / Name</th>
-                <th scope="col" className="py-3 pr-3">BGC Mining Role</th>
-                <th scope="col" className="py-3 pr-3">BGC Annotate Role</th>
+                <th scope="col" className="py-3 pr-3">Role (Source)</th>
                 <th scope="col" className="py-3 pr-3">Level</th>
                 <th scope="col" className="py-3">Coordinates (Strand)</th>
                 <th scope="col" className="py-3">Product</th>
@@ -108,9 +110,8 @@ export const GeneFeatureTable: React.FC<GeneFeatureTableProps> = ({
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60 font-sans">
               {filteredGenes.map((gene) => {
-                const role = getGeneRoleColor(gene);
+                const role = geneRole(gene, bgc);
                 const isSelected = selectedGene?.locus_tag === gene.locus_tag;
-                const annotated = geneAnnotation(gene, bgc);
 
                 return (
                   <tr
@@ -139,31 +140,30 @@ export const GeneFeatureTable: React.FC<GeneFeatureTableProps> = ({
                       )}
                     </td>
 
-                    {/* BGC Mining role */}
-                    <td className="py-3 pr-3 whitespace-nowrap">
+                    {/* Role (T371): BGC Annotate's where it has a summary of the gene, else the BGC Mining tools', its source in words */}
+                    <td className="py-3 pr-3 min-w-[8rem]">
                       <span
-                        className="px-2.5 py-0.5 rounded-md text-xs font-semibold inline-block shadow-sm"
+                        data-testid="gene-role-chip"
+                        className="inline-block max-w-full px-2.5 py-0.5 rounded-md text-xs font-semibold shadow-sm [overflow-wrap:anywhere]"
                         style={{ backgroundColor: role.bg, color: role.text }}
                       >
                         {role.label}
                       </span>
+                      <div data-testid="gene-role-source" className="mt-0.5 text-caption text-slate-600 dark:text-slate-400 whitespace-nowrap">
+                        {role.sourceWords}
+                      </div>
                     </td>
 
-                    {/* BGC Annotate role and level (T281): the gene's summary, or why it has none */}
-                    {annotated.state === 'annotated' ? (
-                      <>
-                        <td className="py-3 pr-3 min-w-[8rem]">
-                          <AnnotationRoleChip role={annotated.gene.role} />
-                        </td>
-                        <td className="py-3 pr-3">
-                          <EvidenceLevelBadge level={annotated.gene.level} />
-                        </td>
-                      </>
-                    ) : (
-                      <td colSpan={2} className="py-3 pr-3 text-xs text-slate-600 dark:text-slate-400 whitespace-nowrap">
-                        {annotated.state === 'not_in_summary' ? 'Not in the summary' : 'Not computed'}
-                      </td>
-                    )}
+                    {/* BGC Annotate's evidence level (T281), or why there is none: the role is then the BGC Mining tools' */}
+                    <td className="py-3 pr-3">
+                      {role.level ? (
+                        <EvidenceLevelBadge level={role.level} />
+                      ) : (
+                        <span className="text-xs text-slate-600 dark:text-slate-400 whitespace-nowrap">
+                          {role.noAnnotation === 'not_in_summary' ? 'Not in the summary' : 'Not computed'}
+                        </span>
+                      )}
+                    </td>
 
                     {/* Coordinates */}
                     <td className="py-3 font-mono text-xs text-slate-600 dark:text-slate-300 whitespace-nowrap">
@@ -195,15 +195,24 @@ export const GeneFeatureTable: React.FC<GeneFeatureTableProps> = ({
                   {selectedGene.gene_name && (
                     <span className="text-cyan-700 dark:text-cyan-300 font-normal [overflow-wrap:anywhere]">({selectedGene.gene_name})</span>
                   )}
-                  <span
-                    className="px-2 py-0.5 rounded-full text-xs font-semibold shadow-sm"
-                    style={{
-                      backgroundColor: getGeneRoleColor(selectedGene).bg,
-                      color: getGeneRoleColor(selectedGene).text,
-                    }}
-                  >
-                    {getGeneRoleColor(selectedGene).label}
-                  </span>
+                  {selectedRole && (
+                    <>
+                      <span
+                        data-testid="gene-panel-role-chip"
+                        className="px-2 py-0.5 rounded-full text-xs font-semibold shadow-sm"
+                        style={{
+                          backgroundColor: selectedRole.bg,
+                          color: selectedRole.text,
+                        }}
+                      >
+                        {selectedRole.label}
+                      </span>
+                      <span data-testid="gene-panel-role-source" className="text-xs font-normal text-slate-600 dark:text-slate-400">
+                        role from {selectedRole.sourceWords}
+                      </span>
+                      {selectedRole.level && <EvidenceLevelBadge level={selectedRole.level} />}
+                    </>
+                  )}
                 </h4>
                 <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5 [overflow-wrap:anywhere]">
                   {selectedGene.product || NO_PRODUCT_RECORDED} • Coordinates: {selectedGene.start.toLocaleString()} - {selectedGene.end.toLocaleString()} ({strandClause(selectedGene.strand)}, {(selectedGene.end - selectedGene.start + 1).toLocaleString()} bp)
@@ -220,12 +229,9 @@ export const GeneFeatureTable: React.FC<GeneFeatureTableProps> = ({
           <div data-testid="gene-panel-annotation" className="mt-4 pt-3 border-t border-slate-200 dark:border-slate-800 space-y-2">
             {selectedAnnotation?.state === 'annotated' ? (
               <>
-                <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                  <span className="text-xs font-semibold text-slate-800 dark:text-slate-200">BGC Annotate:</span>
-                  <AnnotationRoleChip role={selectedAnnotation.gene.role} />
-                  <EvidenceLevelBadge level={selectedAnnotation.gene.level} />
-                </div>
-                <p className="text-xs leading-relaxed text-slate-700 dark:text-slate-300 [overflow-wrap:anywhere]">{selectedAnnotation.gene.summary}</p>
+                <p className="text-xs leading-relaxed text-slate-700 dark:text-slate-300 [overflow-wrap:anywhere]">
+                  <span className="font-semibold text-slate-800 dark:text-slate-200">BGC Annotate&apos;s summary:</span> {selectedAnnotation.gene.summary}
+                </p>
                 <button
                   type="button"
                   onClick={() => onShowAnnotation(selectedGene)}

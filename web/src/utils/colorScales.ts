@@ -126,6 +126,9 @@ export const BGC_MINING_ROLE_BY_GENE_KIND: ReadonlyMap<string, string> = new Map
  * role, through `BGC_MINING_ROLE_BY_GENE_KIND`. The input file's `product` and `gene` labels are identity, shown as given and never
  * read here: until T353 the letters "p450", "methyl", "oxygenase", "mfs", "abc", "transcription", "zinc" or "tf" anywhere in the
  * product made a gene Tailoring, Transport or Regulator, so its role depended on how the submitter named it.
+ *
+ * No view calls it (T371): the role a view shows is `utils/geneColour.ts` `geneRole`, BGC Annotate's role where it has a summary of
+ * the gene and this one otherwise, each named with its source.
  */
 export function getGeneRoleColor(gene: { function?: string | null; is_core?: boolean }): {
   bg: string;

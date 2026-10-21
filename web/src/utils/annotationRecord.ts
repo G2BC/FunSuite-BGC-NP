@@ -705,7 +705,7 @@ function geneSummary(raw: Record<string, unknown>, bgcRun: readonly string[]): G
   };
 }
 
-/** One gene of `bgc` as the tab, the gene table and the drawer show it, or why it has no summary. */
+/** One gene of `bgc` as the tab, the gene panel and the drawer show it (and `geneColour.ts` `geneRole` reads its role), or why it has no summary. */
 export function geneAnnotation(
   gene: Pick<GeneFeature, 'locus_tag' | 'annotation'>,
   bgc?: Pick<ConsolidatedBGC, 'annotation'> | null,
@@ -717,15 +717,6 @@ export function geneAnnotation(
   const raw: unknown = gene.annotation;
   if (!isObject(raw) || !strings(bgcRaw.locus_tags).includes(gene.locus_tag)) return { state: 'not_in_summary', note: GENE_NOT_IN_SUMMARY };
   return { state: 'annotated', gene: geneSummary(raw, bgcRun) };
-}
-
-/** The role of a gene as BGC Annotate decided it, or null when there is none to show (the track's colour and the table's chip). */
-export function annotatedRole(
-  gene: Pick<GeneFeature, 'locus_tag' | 'annotation'>,
-  bgc?: Pick<ConsolidatedBGC, 'annotation'> | null,
-): AnnotationRole | string | null {
-  const view = geneAnnotation(gene, bgc);
-  return view.state === 'annotated' ? view.gene.role : null;
 }
 
 /** A gene's evidence ids, split into the rows the dataset holds (a BGC row of `context_rows`) and the ids whose rows it does not. */

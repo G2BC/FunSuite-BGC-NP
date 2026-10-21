@@ -1,0 +1,5007 @@
+{
+ "source": "Real records for T371 (geneRole.test.mjs): the consolidated genes (identity labels, function, is_core) and BGC Annotate's gene summaries as the server merges them (evidence_ids dropped; each BGC summary trimmed to bgc_id, locus_tags, tools_run and method), of two runs with every default BGC Annotate annotator on main's reconciliation (version 9b27bc4f...-f7925e95...-1.3.0): Af293 chromosome 6, NC_007199.1 (T342's cached tree, consolidation of T327; main's T358 would make AFUA_6G06730's function transport, not other), and chromosome 5, NC_007198.1 (T281's BGC Mining tree, annotated by T371, 75 min). Selected genes: those T353 moved from a product keyword, every gene with a TCDB or a TF annotator row, and those where the BGC Mining tools and BGC Annotate disagree.",
+ "samples": [
+  {
+   "sample_id": "NC_007199.1",
+   "reconciliation_version": "9b27bc4fcf549fae402d45f0d94c303bffd0efdca196333b71619d0b23248c87-f7925e957e0d777bc35b6a70afc3f6b5dd47b2568e47debc7b24c4921c890a96-1.3.0",
+   "annotators": [
+    "annotation_reconcile",
+    "antismash_harvest",
+    "catalytic_integrity",
+    "context_ingest",
+    "dbcan",
+    "eggnog_mapper",
+    "interproscan_ingest",
+    "interproscan_ingest",
+    "interproscan_ingest",
+    "localization",
+    "localization",
+    "localization",
+    "localization",
+    "merops",
+    "p450",
+    "p450",
+    "p450",
+    "reference_homology",
+    "tcdb",
+    "transcription_factors",
+    "transcription_factors"
+   ],
+   "bgcs": [
+    {
+     "consolidated_id": "BGC_001_NC_007199.1",
+     "annotation": {
+      "bgc_id": "BGC_001_NC_007199.1",
+      "locus_tags": [
+       "AFUA_6G00250",
+       "AFUA_6G00260",
+       "AFUA_6G00270",
+       "AFUA_6G00280",
+       "AFUA_6G00290",
+       "AFUA_6G00300",
+       "AFUA_6G00310",
+       "AFUA_6G00320",
+       "AFUA_6G00330",
+       "AFUA_6G00340",
+       "AFUA_6G00350",
+       "AFUA_6G00360",
+       "AFUA_6G00370",
+       "AFUA_6G00380",
+       "AFUA_6G00390",
+       "AFUA_6G00400",
+       "AFUA_6G00412",
+       "AFUA_6G00430",
+       "AFUA_6G00440",
+       "AFUA_6G00450",
+       "AFUA_6G00460",
+       "AFUA_6G00470",
+       "AFUA_6G00480",
+       "AFUA_6G00490",
+       "AFUA_6G00500",
+       "AFUA_6G00510",
+       "AFUA_6G00520",
+       "AFUA_6G00530"
+      ],
+      "tools_run": [
+       "antismash_harvest",
+       "catalytic_integrity",
+       "context_ingest",
+       "dbcan",
+       "eggnog_mapper",
+       "interproscan_ingest",
+       "localization",
+       "merops",
+       "p450",
+       "reference_homology",
+       "tcdb",
+       "transcription_factors"
+      ],
+      "method": "funsuite-heuristic:annotation-reconcile"
+     },
+     "genes": [
+      {
+       "locus_tag": "AFUA_6G00380",
+       "gene_name": null,
+       "product": "uncharacterized protein",
+       "function": "other",
+       "is_core": false,
+       "annotation": {
+        "locus_tag": "AFUA_6G00380",
+        "protein_id": "XP_077661053.1",
+        "bgc_ids": [
+         "BGC_001_NC_007199.1"
+        ],
+        "role": "unknown",
+        "protein_class": null,
+        "subclass": null,
+        "reaction_class": null,
+        "ec": [],
+        "level": "E5",
+        "integrity": "not_assessed",
+        "localization": "Cytoplasm",
+        "tm_count": 0,
+        "flags": [
+         {
+          "flag": "membership_support_weak",
+          "reason": "an edge gene that is housekeeping_likely or that CoreFinder calls other, with no co-evolution support (P13)"
+         }
+        ],
+        "conflicts": [],
+        "tools_run": [
+         "antismash_harvest",
+         "catalytic_integrity",
+         "context_ingest",
+         "dbcan",
+         "eggnog_mapper",
+         "interproscan_ingest",
+         "localization",
+         "merops",
+         "p450",
+         "reference_homology",
+         "tcdb",
+         "transcription_factors"
+        ],
+        "summary": "Unknown (E5): no row of the 12 annotator(s) that ran informs a role or a level; 1 flag(s): membership_support_weak.",
+        "method": "funsuite-heuristic:annotation-reconcile"
+       }
+      },
+      {
+       "locus_tag": "AFUA_6G00400",
+       "gene_name": null,
+       "product": "transcription factor domain-containing protein",
+       "function": "other",
+       "is_core": false,
+       "annotation": {
+        "locus_tag": "AFUA_6G00400",
+        "protein_id": "XP_731515.1",
+        "bgc_ids": [
+         "BGC_001_NC_007199.1"
+        ],
+        "role": "regulation",
+        "protein_class": "transcription_factor",
+        "subclass": "PF11951",
+        "reaction_class": null,
+        "ec": [],
+        "level": "E3",
+        "integrity": "not_applicable",
+        "localization": "Cytoplasm; Nucleus",
+        "tm_count": 0,
+        "flags": [
+         {
+          "flag": "membership_support_weak",
+          "reason": "an edge gene that is housekeeping_likely or that CoreFinder calls other, with no co-evolution support (P13)"
+         }
+        ],
+        "conflicts": [],
+        "tools_run": [
+         "antismash_harvest",
+         "catalytic_integrity",
+         "context_ingest",
+         "dbcan",
+         "eggnog_mapper",
+         "interproscan_ingest",
+         "localization",
+         "merops",
+         "p450",
+         "reference_homology",
+         "tcdb",
+         "transcription_factors"
+        ],
+        "summary": "Regulation (E3). Class: transcription factor (PF11951). Role from the class transcription factor. 26 support item(s) in 27 informative row(s) from 12 annotator(s). Integrity not_applicable. Flags: membership_support_weak.",
+        "method": "funsuite-heuristic:annotation-reconcile"
+       }
+      },
+      {
+       "locus_tag": "AFUA_6G00412",
+       "gene_name": null,
+       "product": "putative amino acid permease",
+       "function": "biosynthetic-additional",
+       "is_core": false,
+       "annotation": {
+        "locus_tag": "AFUA_6G00412",
+        "protein_id": "XP_001481438.1",
+        "bgc_ids": [
+         "BGC_001_NC_007199.1"
+        ],
+        "role": "transport",
+        "protein_class": "secondary_transporter",
+        "subclass": "2.A.3",
+        "reaction_class": null,
+        "ec": [],
+        "level": "E3",
+        "integrity": "not_applicable",
+        "localization": "Lysosome/Vacuole",
+        "tm_count": 10,
+        "flags": [],
+        "conflicts": [],
+        "tools_run": [
+         "antismash_harvest",
+         "catalytic_integrity",
+         "context_ingest",
+         "dbcan",
+         "eggnog_mapper",
+         "interproscan_ingest",
+         "localization",
+         "merops",
+         "p450",
+         "reference_homology",
+         "tcdb",
+         "transcription_factors"
+        ],
+        "summary": "Transport (E3). Class: membrane transporter (permease, channel or cation efflux) (2.A.3). Role from the class membrane transporter (permease, channel or cation efflux). 44 support item(s) in 48 informative row(s) from 12 annotator(s). Integrity not_applicable. Other classes in its evidence: transport system (TCDB family).",
+        "method": "funsuite-heuristic:annotation-reconcile"
+       }
+      },
+      {
+       "locus_tag": "AFUA_6G00470",
+       "gene_name": "zrfD",
+       "product": "putative plasma membrane zinc ion transporter",
+       "function": "other",
+       "is_core": false,
+       "annotation": {
+        "locus_tag": "AFUA_6G00470",
+        "protein_id": "XP_731508.1",
+        "bgc_ids": [
+         "BGC_001_NC_007199.1"
+        ],
+        "role": "transport",
+        "protein_class": "secondary_transporter",
+        "subclass": "2.A.5",
+        "reaction_class": null,
+        "ec": [],
+        "level": "E3",
+        "integrity": "not_applicable",
+        "localization": "Cell membrane",
+        "tm_count": 9,
+        "flags": [],
+        "conflicts": [],
+        "tools_run": [
+         "antismash_harvest",
+         "catalytic_integrity",
+         "context_ingest",
+         "dbcan",
+         "eggnog_mapper",
+         "interproscan_ingest",
+         "localization",
+         "merops",
+         "p450",
+         "reference_homology",
+         "tcdb",
+         "transcription_factors"
+        ],
+        "summary": "Transport (E3). Class: membrane transporter (permease, channel or cation efflux) (2.A.5). Role from the class membrane transporter (permease, channel or cation efflux). 53 support item(s) in 61 informative row(s) from 12 annotator(s). Integrity not_applicable. Other classes in its evidence: transport system (TCDB family).",
+        "method": "funsuite-heuristic:annotation-reconcile"
+       }
+      },
+      {
+       "locus_tag": "AFUA_6G00480",
+       "gene_name": null,
+       "product": "uncharacterized protein",
+       "function": "other",
+       "is_core": false,
+       "annotation": {
+        "locus_tag": "AFUA_6G00480",
+        "protein_id": "XP_731507.1",
+        "bgc_ids": [
+         "BGC_001_NC_007199.1"
+        ],
+        "role": "unknown",
+        "protein_class": null,
+        "subclass": null,
+        "reaction_class": null,
+        "ec": [],
+        "level": "E5",
+        "integrity": "not_assessed",
+        "localization": "Cytoplasm",
+        "tm_count": 0,
+        "flags": [],
+        "conflicts": [],
+        "tools_run": [
+         "antismash_harvest",
+         "catalytic_integrity",
+         "context_ingest",
+         "dbcan",
+         "eggnog_mapper",
+         "interproscan_ingest",
+         "localization",
+         "merops",
+         "p450",
+         "reference_homology",
+         "tcdb",
+         "transcription_factors"
+        ],
+        "summary": "Unknown (E5): no row of the 12 annotator(s) that ran informs a role or a level.",
+        "method": "funsuite-heuristic:annotation-reconcile"
+       }
+      }
+     ]
+    },
+    {
+     "consolidated_id": "BGC_002_NC_007199.1",
+     "annotation": {
+      "bgc_id": "BGC_002_NC_007199.1",
+      "locus_tags": [
+       "AFUA_6G00680",
+       "AFUA_6G00690"
+      ],
+      "tools_run": [
+       "antismash_harvest",
+       "catalytic_integrity",
+       "context_ingest",
+       "dbcan",
+       "eggnog_mapper",
+       "interproscan_ingest",
+       "localization",
+       "merops",
+       "p450",
+       "reference_homology",
+       "tcdb",
+       "transcription_factors"
+      ],
+      "method": "funsuite-heuristic:annotation-reconcile"
+     },
+     "genes": [
+      {
+       "locus_tag": "AFUA_6G00680",
+       "gene_name": null,
+       "product": "oxidase ustYa family protein",
+       "function": "biosynthetic",
+       "is_core": true,
+       "annotation": {
+        "locus_tag": "AFUA_6G00680",
+        "protein_id": "XP_731488.3",
+        "bgc_ids": [
+         "BGC_002_NC_007199.1"
+        ],
+        "role": "tailoring",
+        "protein_class": "ustya_family_oxidase",
+        "subclass": null,
+        "reaction_class": null,
+        "ec": [],
+        "level": "E3",
+        "integrity": "competent",
+        "localization": "Golgi apparatus",
+        "tm_count": 1,
+        "flags": [
+         {
+          "flag": "core_ml_only",
+          "reason": "a core gene called by an ML predictor only (P10, P3)"
+         }
+        ],
+        "conflicts": [],
+        "tools_run": [
+         "antismash_harvest",
+         "catalytic_integrity",
+         "context_ingest",
+         "dbcan",
+         "eggnog_mapper",
+         "interproscan_ingest",
+         "localization",
+         "merops",
+         "p450",
+         "reference_homology",
+         "tcdb",
+         "transcription_factors"
+        ],
+        "summary": "Tailoring (E3). Class: UstYa-family (DUF3328) oxidase. Role from the class UstYa-family (DUF3328) oxidase. 48 support item(s) in 50 informative row(s) from 12 annotator(s). Integrity competent. Flags: core_ml_only.",
+        "method": "funsuite-heuristic:annotation-reconcile"
+       }
+      },
+      {
+       "locus_tag": "AFUA_6G00690",
+       "gene_name": null,
+       "product": "uncharacterized protein",
+       "function": "biosynthetic",
+       "is_core": true,
+       "annotation": {
+        "locus_tag": "AFUA_6G00690",
+        "protein_id": "XP_731487.1",
+        "bgc_ids": [
+         "BGC_002_NC_007199.1"
+        ],
+        "role": "unknown_conserved",
+        "protein_class": null,
+        "subclass": null,
+        "reaction_class": null,
+        "ec": [],
+        "level": "E3",
+        "integrity": "not_assessed",
+        "localization": "Extracellular",
+        "tm_count": 0,
+        "flags": [
+         {
+          "flag": "core_ml_only",
+          "reason": "a core gene called by an ML predictor only (P10, P3)"
+         }
+        ],
+        "conflicts": [],
+        "tools_run": [
+         "antismash_harvest",
+         "catalytic_integrity",
+         "context_ingest",
+         "dbcan",
+         "eggnog_mapper",
+         "interproscan_ingest",
+         "localization",
+         "merops",
+         "p450",
+         "reference_homology",
+         "tcdb",
+         "transcription_factors"
+        ],
+        "summary": "Unknown, conserved (E3). Role from no role-giving class: family, orthology or support evidence only. 3 support item(s) in 3 informative row(s) from 12 annotator(s). Integrity not_assessed. Flags: core_ml_only.",
+        "method": "funsuite-heuristic:annotation-reconcile"
+       }
+      }
+     ]
+    },
+    {
+     "consolidated_id": "BGC_003_NC_007199.1",
+     "annotation": {
+      "bgc_id": "BGC_003_NC_007199.1",
+      "locus_tags": [
+       "AFUA_6G03375",
+       "AFUA_6G03380",
+       "AFUA_6G03390",
+       "AFUA_6G03400",
+       "AFUA_6G03420",
+       "AFUA_6G03430",
+       "AFUA_6G03440",
+       "AFUA_6G03450",
+       "AFUA_6G03460",
+       "AFUA_6G03470",
+       "AFUA_6G03480",
+       "AFUA_6G03490",
+       "AFUA_6G03500",
+       "AFUA_6G03510",
+       "AFUA_6G03520",
+       "AFUA_6G03530",
+       "AFUA_6G03540",
+       "AFUA_6G03550",
+       "AFUA_6G03560",
+       "AFUA_6G03570",
+       "AFUA_6G03580",
+       "AFUA_6G03590"
+      ],
+      "tools_run": [
+       "antismash_harvest",
+       "catalytic_integrity",
+       "context_ingest",
+       "dbcan",
+       "eggnog_mapper",
+       "interproscan_ingest",
+       "localization",
+       "merops",
+       "p450",
+       "reference_homology",
+       "tcdb",
+       "transcription_factors"
+      ],
+      "method": "funsuite-heuristic:annotation-reconcile"
+     },
+     "genes": [
+      {
+       "locus_tag": "AFUA_6G03430",
+       "gene_name": "fmpR",
+       "product": "Zn(II)2Cys6 domain-containing transcription factor fsqA",
+       "function": "other",
+       "is_core": false,
+       "annotation": {
+        "locus_tag": "AFUA_6G03430",
+        "protein_id": "XP_747734.1",
+        "bgc_ids": [
+         "BGC_003_NC_007199.1"
+        ],
+        "role": "regulation",
+        "protein_class": "transcription_factor",
+        "subclass": "IPR001138",
+        "reaction_class": null,
+        "ec": [],
+        "level": "E1",
+        "integrity": "not_applicable",
+        "localization": "Nucleus; Cytoplasm",
+        "tm_count": 0,
+        "flags": [],
+        "conflicts": [],
+        "tools_run": [
+         "antismash_harvest",
+         "catalytic_integrity",
+         "context_ingest",
+         "dbcan",
+         "eggnog_mapper",
+         "interproscan_ingest",
+         "localization",
+         "merops",
+         "p450",
+         "reference_homology",
+         "tcdb",
+         "transcription_factors"
+        ],
+        "summary": "Regulation (E1). Class: transcription factor (IPR001138). Role from the class transcription factor. Level E1 from the characterized reference swissprot_fungi:Q4WD42 (C6 finger transcription factor fsqA) (Swiss-Prot Fungi, identity 1.00). 23 support item(s) in 23 informative row(s) from 12 annotator(s). Integrity not_applicable.",
+        "method": "funsuite-heuristic:annotation-reconcile"
+       }
+      },
+      {
+       "locus_tag": "AFUA_6G03450",
+       "gene_name": "fmpB",
+       "product": "N-methyltransferase fsqC",
+       "function": "other",
+       "is_core": false,
+       "annotation": {
+        "locus_tag": "AFUA_6G03450",
+        "protein_id": "XP_747732.1",
+        "bgc_ids": [
+         "BGC_003_NC_007199.1"
+        ],
+        "role": "tailoring",
+        "protein_class": "methyltransferase",
+        "subclass": null,
+        "reaction_class": null,
+        "ec": [
+         "EC:2.1.1.261"
+        ],
+        "level": "E3",
+        "integrity": "not_assessed",
+        "localization": "Cytoplasm",
+        "tm_count": 0,
+        "flags": [],
+        "conflicts": [],
+        "tools_run": [
+         "antismash_harvest",
+         "catalytic_integrity",
+         "context_ingest",
+         "dbcan",
+         "eggnog_mapper",
+         "interproscan_ingest",
+         "localization",
+         "merops",
+         "p450",
+         "reference_homology",
+         "tcdb",
+         "transcription_factors"
+        ],
+        "summary": "Tailoring (E3). Class: SAM-dependent methyltransferase. Role from the class SAM-dependent methyltransferase. 84 support item(s) in 86 informative row(s) from 12 annotator(s). Integrity not_assessed. Characterized reference swissprot_fungi:Q4WD44 (N-methyltransferase fsqC) not E1: integrity not_assessed (P16).",
+        "method": "funsuite-heuristic:annotation-reconcile"
+       }
+      },
+      {
+       "locus_tag": "AFUA_6G03470",
+       "gene_name": "fmpD",
+       "product": "ABC-type transporter fsqE",
+       "function": "transport",
+       "is_core": false,
+       "annotation": {
+        "locus_tag": "AFUA_6G03470",
+        "protein_id": "XP_747730.1",
+        "bgc_ids": [
+         "BGC_003_NC_007199.1"
+        ],
+        "role": "transport",
+        "protein_class": "abc_transporter",
+        "subclass": "3.A.1.201",
+        "reaction_class": null,
+        "ec": [
+         "EC:7.6.2.2"
+        ],
+        "level": "E1",
+        "integrity": "competent",
+        "localization": "Lysosome/Vacuole",
+        "tm_count": 12,
+        "flags": [],
+        "conflicts": [],
+        "tools_run": [
+         "antismash_harvest",
+         "catalytic_integrity",
+         "context_ingest",
+         "dbcan",
+         "eggnog_mapper",
+         "interproscan_ingest",
+         "localization",
+         "merops",
+         "p450",
+         "reference_homology",
+         "tcdb",
+         "transcription_factors"
+        ],
+        "summary": "Transport (E1). Class: ABC transporter (3.A.1.201). Role from the class ABC transporter. Level E1 from the characterized reference swissprot_fungi:Q4WD46 (ABC-type transporter fsqE) (Swiss-Prot Fungi, identity 1.00). 444 support item(s) in 452 informative row(s) from 12 annotator(s). Integrity competent. Other classes in its evidence: transport system (TCDB family).",
+        "method": "funsuite-heuristic:annotation-reconcile"
+       }
+      },
+      {
+       "locus_tag": "AFUA_6G03520",
+       "gene_name": null,
+       "product": "putative short-chain dehydrogenase/reductase family protein",
+       "function": "biosynthetic-additional",
+       "is_core": false,
+       "annotation": {
+        "locus_tag": "AFUA_6G03520",
+        "protein_id": "XP_747725.1",
+        "bgc_ids": [
+         "BGC_003_NC_007199.1"
+        ],
+        "role": "tailoring",
+        "protein_class": "short_chain_dehydrogenase",
+        "subclass": null,
+        "reaction_class": null,
+        "ec": [],
+        "level": "E3",
+        "integrity": "competent",
+        "localization": "Cytoplasm",
+        "tm_count": 0,
+        "flags": [],
+        "conflicts": [
+         {
+          "policy": "P7",
+          "note": "TC family 1.A.115 (class 1) is a membrane transport system; the protein has no transmembrane segment"
+         }
+        ],
+        "tools_run": [
+         "antismash_harvest",
+         "catalytic_integrity",
+         "context_ingest",
+         "dbcan",
+         "eggnog_mapper",
+         "interproscan_ingest",
+         "localization",
+         "merops",
+         "p450",
+         "reference_homology",
+         "tcdb",
+         "transcription_factors"
+        ],
+        "summary": "Tailoring (E3). Class: short-chain dehydrogenase/reductase. Role from the class short-chain dehydrogenase/reductase. 183 support item(s) in 184 informative row(s) from 12 annotator(s). Integrity competent. TC family 1.A.115 gives no transport role: the protein has no transmembrane segment (P7, card T342). Conflicts: P7.",
+        "method": "funsuite-heuristic:annotation-reconcile"
+       }
+      },
+      {
+       "locus_tag": "AFUA_6G03580",
+       "gene_name": null,
+       "product": "putative mRNA-nucleus export ATPase (Elf1)",
+       "function": "transport",
+       "is_core": false,
+       "annotation": {
+        "locus_tag": "AFUA_6G03580",
+        "protein_id": "XP_747719.2",
+        "bgc_ids": [
+         "BGC_003_NC_007199.1"
+        ],
+        "role": "unknown_conserved",
+        "protein_class": null,
+        "subclass": null,
+        "reaction_class": null,
+        "ec": [],
+        "level": "E3",
+        "integrity": "competent",
+        "localization": "Cytoplasm",
+        "tm_count": 0,
+        "flags": [
+         {
+          "flag": "membership_support_weak",
+          "reason": "an edge gene that is housekeeping_likely or that CoreFinder calls other, with no co-evolution support (P13)"
+         }
+        ],
+        "conflicts": [],
+        "tools_run": [
+         "antismash_harvest",
+         "catalytic_integrity",
+         "context_ingest",
+         "dbcan",
+         "eggnog_mapper",
+         "interproscan_ingest",
+         "localization",
+         "merops",
+         "p450",
+         "reference_homology",
+         "tcdb",
+         "transcription_factors"
+        ],
+        "summary": "Unknown, conserved (E3). Role from no role-giving class: family, orthology or support evidence only. 480 support item(s) in 485 informative row(s) from 12 annotator(s). Integrity competent. Flags: membership_support_weak.",
+        "method": "funsuite-heuristic:annotation-reconcile"
+       }
+      }
+     ]
+    },
+    {
+     "consolidated_id": "BGC_004_NC_007199.1",
+     "annotation": {
+      "bgc_id": "BGC_004_NC_007199.1",
+      "locus_tags": [
+       "AFUA_6G06710",
+       "AFUA_6G06720",
+       "AFUA_6G06730",
+       "AFUA_6G06740"
+      ],
+      "tools_run": [
+       "antismash_harvest",
+       "catalytic_integrity",
+       "context_ingest",
+       "dbcan",
+       "eggnog_mapper",
+       "interproscan_ingest",
+       "localization",
+       "merops",
+       "p450",
+       "reference_homology",
+       "tcdb",
+       "transcription_factors"
+      ],
+      "method": "funsuite-heuristic:annotation-reconcile"
+     },
+     "genes": [
+      {
+       "locus_tag": "AFUA_6G06730",
+       "gene_name": null,
+       "product": "putative l-fucose permease",
+       "function": "other",
+       "is_core": false,
+       "annotation": {
+        "locus_tag": "AFUA_6G06730",
+        "protein_id": "XP_750566.1",
+        "bgc_ids": [
+         "BGC_004_NC_007199.1"
+        ],
+        "role": "transport",
+        "protein_class": "mfs_transporter",
+        "subclass": "2.A.1",
+        "reaction_class": null,
+        "ec": [],
+        "level": "E3",
+        "integrity": "not_applicable",
+        "localization": "Lysosome/Vacuole; Cell membrane",
+        "tm_count": 12,
+        "flags": [],
+        "conflicts": [],
+        "tools_run": [
+         "antismash_harvest",
+         "catalytic_integrity",
+         "context_ingest",
+         "dbcan",
+         "eggnog_mapper",
+         "interproscan_ingest",
+         "localization",
+         "merops",
+         "p450",
+         "reference_homology",
+         "tcdb",
+         "transcription_factors"
+        ],
+        "summary": "Transport (E3). Class: major facilitator superfamily transporter (2.A.1). Role from the class major facilitator superfamily transporter. 47 support item(s) in 50 informative row(s) from 12 annotator(s). Integrity not_applicable. Other classes in its evidence: transport system (TCDB family).",
+        "method": "funsuite-heuristic:annotation-reconcile"
+       }
+      },
+      {
+       "locus_tag": "AFUA_6G06740",
+       "gene_name": null,
+       "product": "calcium-transporting ATPase",
+       "function": "other",
+       "is_core": false,
+       "annotation": {
+        "locus_tag": "AFUA_6G06740",
+        "protein_id": "XP_750567.2",
+        "bgc_ids": [
+         "BGC_004_NC_007199.1"
+        ],
+        "role": "transport",
+        "protein_class": "p_type_atpase",
+        "subclass": "3.A.3.2",
+        "reaction_class": null,
+        "ec": [
+         "EC:7.2.2.10"
+        ],
+        "level": "E3",
+        "integrity": "not_assessed",
+        "localization": "Lysosome/Vacuole",
+        "tm_count": 10,
+        "flags": [
+         {
+          "flag": "membership_support_weak",
+          "reason": "an edge gene that is housekeeping_likely or that CoreFinder calls other, with no co-evolution support (P13)"
+         }
+        ],
+        "conflicts": [],
+        "tools_run": [
+         "antismash_harvest",
+         "catalytic_integrity",
+         "context_ingest",
+         "dbcan",
+         "eggnog_mapper",
+         "interproscan_ingest",
+         "localization",
+         "merops",
+         "p450",
+         "reference_homology",
+         "tcdb",
+         "transcription_factors"
+        ],
+        "summary": "Transport (E3). Class: P-type ATPase (3.A.3.2). Role from the class P-type ATPase. 217 support item(s) in 225 informative row(s) from 12 annotator(s). Integrity not_assessed. Other classes in its evidence: transport system (TCDB family). Characterized reference swissprot_fungi:Q4WND5 (Endoplasmic reticulum calcium ATPase srcA) not E1: integrity not_assessed (P16). Flags: membership_support_weak.",
+        "method": "funsuite-heuristic:annotation-reconcile"
+       }
+      }
+     ]
+    },
+    {
+     "consolidated_id": "BGC_005_NC_007199.1",
+     "annotation": {
+      "bgc_id": "BGC_005_NC_007199.1",
+      "locus_tags": [
+       "AFUA_6G07220",
+       "AFUA_6G07230",
+       "AFUA_6G07240"
+      ],
+      "tools_run": [
+       "antismash_harvest",
+       "catalytic_integrity",
+       "context_ingest",
+       "dbcan",
+       "eggnog_mapper",
+       "interproscan_ingest",
+       "localization",
+       "merops",
+       "p450",
+       "reference_homology",
+       "tcdb",
+       "transcription_factors"
+      ],
+      "method": "funsuite-heuristic:annotation-reconcile"
+     },
+     "genes": [
+      {
+       "locus_tag": "AFUA_6G07230",
+       "gene_name": null,
+       "product": "putative C6 transcription factor",
+       "function": "other",
+       "is_core": false,
+       "annotation": {
+        "locus_tag": "AFUA_6G07230",
+        "protein_id": "XP_750616.2",
+        "bgc_ids": [
+         "BGC_005_NC_007199.1"
+        ],
+        "role": "regulation",
+        "protein_class": "transcription_factor",
+        "subclass": "IPR001138",
+        "reaction_class": null,
+        "ec": [],
+        "level": "E3",
+        "integrity": "competent",
+        "localization": "Nucleus",
+        "tm_count": 0,
+        "flags": [
+         {
+          "flag": "membership_support_weak",
+          "reason": "an edge gene that is housekeeping_likely or that CoreFinder calls other, with no co-evolution support (P13)"
+         }
+        ],
+        "conflicts": [],
+        "tools_run": [
+         "antismash_harvest",
+         "catalytic_integrity",
+         "context_ingest",
+         "dbcan",
+         "eggnog_mapper",
+         "interproscan_ingest",
+         "localization",
+         "merops",
+         "p450",
+         "reference_homology",
+         "tcdb",
+         "transcription_factors"
+        ],
+        "summary": "Regulation (E3). Class: transcription factor (IPR001138). Role from the class transcription factor. 91 support item(s) in 99 informative row(s) from 12 annotator(s). Integrity competent. Flags: membership_support_weak.",
+        "method": "funsuite-heuristic:annotation-reconcile"
+       }
+      }
+     ]
+    },
+    {
+     "consolidated_id": "BGC_006_NC_007199.1",
+     "annotation": {
+      "bgc_id": "BGC_006_NC_007199.1",
+      "locus_tags": [
+       "AFUA_6G08420",
+       "AFUA_6G08430",
+       "AFUA_6G08440",
+       "AFUA_6G08450",
+       "AFUA_6G08460",
+       "AFUA_6G08470",
+       "AFUA_6G08480",
+       "AFUA_6G08490",
+       "AFUA_6G08500",
+       "AFUA_6G08510",
+       "AFUA_6G08520",
+       "AFUA_6G08530",
+       "AFUA_6G08540",
+       "AFUA_6G08550",
+       "AFUA_6G08560",
+       "AFUA_6G08570",
+       "AFUA_6G08580",
+       "AFUA_6G08590",
+       "AFUA_6G08600",
+       "AFUA_6G08610",
+       "AFUA_6G08620",
+       "AFUA_6G08630",
+       "AFUA_6G08640",
+       "AFUA_6G08650",
+       "AFUA_6G08660",
+       "AFUA_6G08670",
+       "AFUA_6G08680"
+      ],
+      "tools_run": [
+       "antismash_harvest",
+       "catalytic_integrity",
+       "context_ingest",
+       "dbcan",
+       "eggnog_mapper",
+       "interproscan_ingest",
+       "localization",
+       "merops",
+       "p450",
+       "reference_homology",
+       "tcdb",
+       "transcription_factors"
+      ],
+      "method": "funsuite-heuristic:annotation-reconcile"
+     },
+     "genes": [
+      {
+       "locus_tag": "AFUA_6G08480",
+       "gene_name": null,
+       "product": "MIP/aquaporin family protein",
+       "function": "other",
+       "is_core": false,
+       "annotation": {
+        "locus_tag": "AFUA_6G08480",
+        "protein_id": "XP_750737.1",
+        "bgc_ids": [
+         "BGC_006_NC_007199.1"
+        ],
+        "role": "transport",
+        "protein_class": "secondary_transporter",
+        "subclass": "1.A.8.9",
+        "reaction_class": null,
+        "ec": [],
+        "level": "E3",
+        "integrity": "not_applicable",
+        "localization": "Cell membrane",
+        "tm_count": 6,
+        "flags": [],
+        "conflicts": [],
+        "tools_run": [
+         "antismash_harvest",
+         "catalytic_integrity",
+         "context_ingest",
+         "dbcan",
+         "eggnog_mapper",
+         "interproscan_ingest",
+         "localization",
+         "merops",
+         "p450",
+         "reference_homology",
+         "tcdb",
+         "transcription_factors"
+        ],
+        "summary": "Transport (E3). Class: membrane transporter (permease, channel or cation efflux) (1.A.8.9). Role from the class membrane transporter (permease, channel or cation efflux). 70 support item(s) in 76 informative row(s) from 12 annotator(s). Integrity not_applicable. Other classes in its evidence: transport system (TCDB family).",
+        "method": "funsuite-heuristic:annotation-reconcile"
+       }
+      },
+      {
+       "locus_tag": "AFUA_6G08540",
+       "gene_name": null,
+       "product": "Zn(II)2Cys6 transcription factor domain-containing protein",
+       "function": "other",
+       "is_core": false,
+       "annotation": {
+        "locus_tag": "AFUA_6G08540",
+        "protein_id": "XP_750743.1",
+        "bgc_ids": [
+         "BGC_006_NC_007199.1"
+        ],
+        "role": "regulation",
+        "protein_class": "transcription_factor",
+        "subclass": "IPR001138",
+        "reaction_class": null,
+        "ec": [],
+        "level": "E3",
+        "integrity": "competent",
+        "localization": "Nucleus; Cytoplasm",
+        "tm_count": 0,
+        "flags": [],
+        "conflicts": [],
+        "tools_run": [
+         "antismash_harvest",
+         "catalytic_integrity",
+         "context_ingest",
+         "dbcan",
+         "eggnog_mapper",
+         "interproscan_ingest",
+         "localization",
+         "merops",
+         "p450",
+         "reference_homology",
+         "tcdb",
+         "transcription_factors"
+        ],
+        "summary": "Regulation (E3). Class: transcription factor (IPR001138). Role from the class transcription factor. 36 support item(s) in 40 informative row(s) from 12 annotator(s). Integrity competent.",
+        "method": "funsuite-heuristic:annotation-reconcile"
+       }
+      },
+      {
+       "locus_tag": "AFUA_6G08550",
+       "gene_name": null,
+       "product": "Zn(II)2Cys6 transcription factor",
+       "function": "other",
+       "is_core": false,
+       "annotation": {
+        "locus_tag": "AFUA_6G08550",
+        "protein_id": "XP_750744.2",
+        "bgc_ids": [
+         "BGC_006_NC_007199.1"
+        ],
+        "role": "regulation",
+        "protein_class": "transcription_factor",
+        "subclass": "IPR001138",
+        "reaction_class": null,
+        "ec": [],
+        "level": "E3",
+        "integrity": "competent",
+        "localization": "Nucleus",
+        "tm_count": 0,
+        "flags": [],
+        "conflicts": [],
+        "tools_run": [
+         "antismash_harvest",
+         "catalytic_integrity",
+         "context_ingest",
+         "dbcan",
+         "eggnog_mapper",
+         "interproscan_ingest",
+         "localization",
+         "merops",
+         "p450",
+         "reference_homology",
+         "tcdb",
+         "transcription_factors"
+        ],
+        "summary": "Regulation (E3). Class: transcription factor (IPR001138). Role from the class transcription factor. 74 support item(s) in 83 informative row(s) from 12 annotator(s). Integrity competent.",
+        "method": "funsuite-heuristic:annotation-reconcile"
+       }
+      },
+      {
+       "locus_tag": "AFUA_6G08590",
+       "gene_name": null,
+       "product": "serine/threonine-protein kinase",
+       "function": "regulatory",
+       "is_core": false,
+       "annotation": {
+        "locus_tag": "AFUA_6G08590",
+        "protein_id": "XP_750748.1",
+        "bgc_ids": [
+         "BGC_006_NC_007199.1"
+        ],
+        "role": "unknown_conserved",
+        "protein_class": null,
+        "subclass": null,
+        "reaction_class": null,
+        "ec": [
+         "EC:2.7.11.1"
+        ],
+        "level": "E3",
+        "integrity": "not_assessed",
+        "localization": "Cytoplasm",
+        "tm_count": 0,
+        "flags": [],
+        "conflicts": [],
+        "tools_run": [
+         "antismash_harvest",
+         "catalytic_integrity",
+         "context_ingest",
+         "dbcan",
+         "eggnog_mapper",
+         "interproscan_ingest",
+         "localization",
+         "merops",
+         "p450",
+         "reference_homology",
+         "tcdb",
+         "transcription_factors"
+        ],
+        "summary": "Unknown, conserved (E3). Role from no role-giving class: family, orthology or support evidence only. 438 support item(s) in 446 informative row(s) from 12 annotator(s). Integrity not_assessed.",
+        "method": "funsuite-heuristic:annotation-reconcile"
+       }
+      },
+      {
+       "locus_tag": "AFUA_6G08610",
+       "gene_name": null,
+       "product": "RNA methyltransferase",
+       "function": "other",
+       "is_core": false,
+       "annotation": {
+        "locus_tag": "AFUA_6G08610",
+        "protein_id": "XP_750750.1",
+        "bgc_ids": [
+         "BGC_006_NC_007199.1"
+        ],
+        "role": "tailoring",
+        "protein_class": "methyltransferase",
+        "subclass": null,
+        "reaction_class": null,
+        "ec": [
+         "EC:2.3.1.48"
+        ],
+        "level": "E3",
+        "integrity": "not_assessed",
+        "localization": "Cytoplasm; Nucleus",
+        "tm_count": 0,
+        "flags": [
+         {
+          "flag": "membership_support_weak",
+          "reason": "an edge gene that is housekeeping_likely or that CoreFinder calls other, with no co-evolution support (P13)"
+         }
+        ],
+        "conflicts": [],
+        "tools_run": [
+         "antismash_harvest",
+         "catalytic_integrity",
+         "context_ingest",
+         "dbcan",
+         "eggnog_mapper",
+         "interproscan_ingest",
+         "localization",
+         "merops",
+         "p450",
+         "reference_homology",
+         "tcdb",
+         "transcription_factors"
+        ],
+        "summary": "Tailoring (E3). Class: SAM-dependent methyltransferase. Role from the class SAM-dependent methyltransferase. 221 support item(s) in 228 informative row(s) from 12 annotator(s). Integrity not_assessed. Flags: membership_support_weak.",
+        "method": "funsuite-heuristic:annotation-reconcile"
+       }
+      },
+      {
+       "locus_tag": "AFUA_6G08620",
+       "gene_name": null,
+       "product": "uncharacterized protein",
+       "function": "other",
+       "is_core": false,
+       "annotation": {
+        "locus_tag": "AFUA_6G08620",
+        "protein_id": "XP_077661165.1",
+        "bgc_ids": [
+         "BGC_006_NC_007199.1"
+        ],
+        "role": "unknown_conserved",
+        "protein_class": null,
+        "subclass": null,
+        "reaction_class": null,
+        "ec": [],
+        "level": "E3",
+        "integrity": "not_assessed",
+        "localization": "Cytoplasm",
+        "tm_count": 0,
+        "flags": [
+         {
+          "flag": "membership_support_weak",
+          "reason": "an edge gene that is housekeeping_likely or that CoreFinder calls other, with no co-evolution support (P13)"
+         }
+        ],
+        "conflicts": [
+         {
+          "policy": "P7",
+          "note": "TC family 9.A.48 (class 9) is a membrane transport system; the protein has no transmembrane segment"
+         }
+        ],
+        "tools_run": [
+         "antismash_harvest",
+         "catalytic_integrity",
+         "context_ingest",
+         "dbcan",
+         "eggnog_mapper",
+         "interproscan_ingest",
+         "localization",
+         "merops",
+         "p450",
+         "reference_homology",
+         "tcdb",
+         "transcription_factors"
+        ],
+        "summary": "Unknown, conserved (E3). Role from no role-giving class: family, orthology or support evidence only. 39 support item(s) in 41 informative row(s) from 12 annotator(s). Integrity not_assessed. TC family 9.A.48 gives no transport role: the protein has no transmembrane segment (P7, card T342). Flags: membership_support_weak. Conflicts: P7.",
+        "method": "funsuite-heuristic:annotation-reconcile"
+       }
+      }
+     ]
+    },
+    {
+     "consolidated_id": "BGC_007_NC_007199.1",
+     "annotation": {
+      "bgc_id": "BGC_007_NC_007199.1",
+      "locus_tags": [
+       "AFUA_6G09420",
+       "AFUA_6G09430",
+       "AFUA_6G09440",
+       "AFUA_6G09450",
+       "AFUA_6G09470",
+       "AFUA_6G09500",
+       "AFUA_6G09505",
+       "AFUA_6G09520",
+       "AFUA_6G09530",
+       "AFUA_6G09540",
+       "AFUA_6G09550",
+       "AFUA_6G09560",
+       "AFUA_6G09570",
+       "AFUA_6G09580",
+       "AFUA_6G09590",
+       "AFUA_6G09600",
+       "AFUA_6G09610",
+       "AFUA_6G09620",
+       "AFUA_6G09630",
+       "AFUA_6G09640",
+       "AFUA_6G09650",
+       "AFUA_6G09660",
+       "AFUA_6G09670",
+       "AFUA_6G09680",
+       "AFUA_6G09690",
+       "AFUA_6G09700",
+       "AFUA_6G09710",
+       "AFUA_6G09720",
+       "AFUA_6G09730",
+       "AFUA_6G09740",
+       "AFUA_6G09745",
+       "AFUA_6G09760",
+       "AFUA_6G09770",
+       "AFUA_6G09780",
+       "AFUA_6G09785",
+       "AFUA_6G09790",
+       "AFUA_6G09800"
+      ],
+      "tools_run": [
+       "antismash_harvest",
+       "catalytic_integrity",
+       "context_ingest",
+       "dbcan",
+       "eggnog_mapper",
+       "interproscan_ingest",
+       "localization",
+       "merops",
+       "p450",
+       "reference_homology",
+       "tcdb",
+       "transcription_factors"
+      ],
+      "method": "funsuite-heuristic:annotation-reconcile"
+     },
+     "genes": [
+      {
+       "locus_tag": "AFUA_6G09470",
+       "gene_name": null,
+       "product": "uncharacterized protein",
+       "function": "other",
+       "is_core": false,
+       "annotation": {
+        "locus_tag": "AFUA_6G09470",
+        "protein_id": "XP_077661178.1",
+        "bgc_ids": [
+         "BGC_007_NC_007199.1"
+        ],
+        "role": "te_derived",
+        "protein_class": "transposable_element",
+        "subclass": null,
+        "reaction_class": null,
+        "ec": [
+         "EC:3.1.1.79",
+         "EC:4.1.1.105",
+         "EC:4.1.1.28"
+        ],
+        "level": "E3",
+        "integrity": "not_assessed",
+        "localization": "Nucleus; Extracellular; Cytoplasm",
+        "tm_count": 0,
+        "flags": [
+         {
+          "flag": "membership_support_weak",
+          "reason": "an edge gene that is housekeeping_likely or that CoreFinder calls other, with no co-evolution support (P13)"
+         }
+        ],
+        "conflicts": [],
+        "tools_run": [
+         "antismash_harvest",
+         "catalytic_integrity",
+         "context_ingest",
+         "dbcan",
+         "eggnog_mapper",
+         "interproscan_ingest",
+         "localization",
+         "merops",
+         "p450",
+         "reference_homology",
+         "tcdb",
+         "transcription_factors"
+        ],
+        "summary": "Transposable-element-derived (E3). Class: transposable-element-derived protein (transposase, integrase or reverse transcriptase). Role from the class transposable-element-derived protein (transposase, integrase or reverse transcriptase). 76 support item(s) in 82 informative row(s) from 12 annotator(s). Integrity not_assessed. Flags: membership_support_weak.",
+        "method": "funsuite-heuristic:annotation-reconcile"
+       }
+      },
+      {
+       "locus_tag": "AFUA_6G09530",
+       "gene_name": null,
+       "product": "uncharacterized protein",
+       "function": "other",
+       "is_core": false,
+       "annotation": {
+        "locus_tag": "AFUA_6G09530",
+        "protein_id": "XP_750842.1",
+        "bgc_ids": [
+         "BGC_007_NC_007199.1"
+        ],
+        "role": "unknown",
+        "protein_class": null,
+        "subclass": null,
+        "reaction_class": null,
+        "ec": [],
+        "level": "E5",
+        "integrity": "not_assessed",
+        "localization": "Cytoplasm",
+        "tm_count": 0,
+        "flags": [],
+        "conflicts": [],
+        "tools_run": [
+         "antismash_harvest",
+         "catalytic_integrity",
+         "context_ingest",
+         "dbcan",
+         "eggnog_mapper",
+         "interproscan_ingest",
+         "localization",
+         "merops",
+         "p450",
+         "reference_homology",
+         "tcdb",
+         "transcription_factors"
+        ],
+        "summary": "Unknown (E5): no row of the 12 annotator(s) that ran informs a role or a level.",
+        "method": "funsuite-heuristic:annotation-reconcile"
+       }
+      },
+      {
+       "locus_tag": "AFUA_6G09550",
+       "gene_name": null,
+       "product": "RTA1 domain-containing protein",
+       "function": "other",
+       "is_core": false,
+       "annotation": {
+        "locus_tag": "AFUA_6G09550",
+        "protein_id": "XP_750844.1",
+        "bgc_ids": [
+         "BGC_007_NC_007199.1"
+        ],
+        "role": "transport",
+        "protein_class": "tcdb_transport_system",
+        "subclass": "9.A.26.1",
+        "reaction_class": null,
+        "ec": [],
+        "level": "E3",
+        "integrity": "not_applicable",
+        "localization": "Lysosome/Vacuole; Cell membrane",
+        "tm_count": 7,
+        "flags": [],
+        "conflicts": [],
+        "tools_run": [
+         "antismash_harvest",
+         "catalytic_integrity",
+         "context_ingest",
+         "dbcan",
+         "eggnog_mapper",
+         "interproscan_ingest",
+         "localization",
+         "merops",
+         "p450",
+         "reference_homology",
+         "tcdb",
+         "transcription_factors"
+        ],
+        "summary": "Transport (E3). Class: transport system (TCDB family) (9.A.26.1). Role from the class transport system (TCDB family). 44 support item(s) in 46 informative row(s) from 12 annotator(s). Integrity not_applicable.",
+        "method": "funsuite-heuristic:annotation-reconcile"
+       }
+      },
+      {
+       "locus_tag": "AFUA_6G09560",
+       "gene_name": null,
+       "product": "glycoside hydrolase family 11 protein",
+       "function": "other",
+       "is_core": false,
+       "annotation": {
+        "locus_tag": "AFUA_6G09560",
+        "protein_id": "XP_750845.1",
+        "bgc_ids": [
+         "BGC_007_NC_007199.1"
+        ],
+        "role": "unknown",
+        "protein_class": null,
+        "subclass": null,
+        "reaction_class": null,
+        "ec": [],
+        "level": "E5",
+        "integrity": "not_assessed",
+        "localization": "Extracellular",
+        "tm_count": 0,
+        "flags": [],
+        "conflicts": [],
+        "tools_run": [
+         "antismash_harvest",
+         "catalytic_integrity",
+         "context_ingest",
+         "dbcan",
+         "eggnog_mapper",
+         "interproscan_ingest",
+         "localization",
+         "merops",
+         "p450",
+         "reference_homology",
+         "tcdb",
+         "transcription_factors"
+        ],
+        "summary": "Unknown (E5): no row of the 12 annotator(s) that ran informs a role or a level.",
+        "method": "funsuite-heuristic:annotation-reconcile"
+       }
+      },
+      {
+       "locus_tag": "AFUA_6G09580",
+       "gene_name": null,
+       "product": "Zn(II)2Cys6 transcription factor domain-containing protein",
+       "function": "other",
+       "is_core": false,
+       "annotation": {
+        "locus_tag": "AFUA_6G09580",
+        "protein_id": "XP_750847.2",
+        "bgc_ids": [
+         "BGC_007_NC_007199.1"
+        ],
+        "role": "regulation",
+        "protein_class": "transcription_factor",
+        "subclass": "IPR001138",
+        "reaction_class": null,
+        "ec": [],
+        "level": "E3",
+        "integrity": "competent",
+        "localization": "Nucleus; Cytoplasm",
+        "tm_count": 0,
+        "flags": [],
+        "conflicts": [],
+        "tools_run": [
+         "antismash_harvest",
+         "catalytic_integrity",
+         "context_ingest",
+         "dbcan",
+         "eggnog_mapper",
+         "interproscan_ingest",
+         "localization",
+         "merops",
+         "p450",
+         "reference_homology",
+         "tcdb",
+         "transcription_factors"
+        ],
+        "summary": "Regulation (E3). Class: transcription factor (IPR001138). Role from the class transcription factor. 32 support item(s) in 36 informative row(s) from 12 annotator(s). Integrity competent.",
+        "method": "funsuite-heuristic:annotation-reconcile"
+       }
+      },
+      {
+       "locus_tag": "AFUA_6G09600",
+       "gene_name": null,
+       "product": "putative zinc metallopeptidase",
+       "function": "biosynthetic-additional",
+       "is_core": false,
+       "annotation": {
+        "locus_tag": "AFUA_6G09600",
+        "protein_id": "XP_750849.1",
+        "bgc_ids": [
+         "BGC_007_NC_007199.1"
+        ],
+        "role": "other_enzymatic",
+        "protein_class": "peptidase",
+        "subclass": "M20",
+        "reaction_class": null,
+        "ec": [],
+        "level": "E3",
+        "integrity": "not_assessed",
+        "localization": "Cytoplasm",
+        "tm_count": 0,
+        "flags": [],
+        "conflicts": [],
+        "tools_run": [
+         "antismash_harvest",
+         "catalytic_integrity",
+         "context_ingest",
+         "dbcan",
+         "eggnog_mapper",
+         "interproscan_ingest",
+         "localization",
+         "merops",
+         "p450",
+         "reference_homology",
+         "tcdb",
+         "transcription_factors"
+        ],
+        "summary": "Other enzymatic (E3). Class: peptidase (M20). Role from the class peptidase. 39 support item(s) in 42 informative row(s) from 12 annotator(s). Integrity not_assessed.",
+        "method": "funsuite-heuristic:annotation-reconcile"
+       }
+      },
+      {
+       "locus_tag": "AFUA_6G09630",
+       "gene_name": "gliZ",
+       "product": "Zn(II)2Cys6 domain-containing transcription factor gliZ",
+       "function": "other",
+       "is_core": false,
+       "annotation": {
+        "locus_tag": "AFUA_6G09630",
+        "protein_id": "XP_750852.1",
+        "bgc_ids": [
+         "BGC_007_NC_007199.1"
+        ],
+        "role": "regulation",
+        "protein_class": "transcription_factor",
+        "subclass": "IPR001138",
+        "reaction_class": null,
+        "ec": [],
+        "level": "E1",
+        "integrity": "competent",
+        "localization": "Nucleus",
+        "tm_count": 0,
+        "flags": [],
+        "conflicts": [],
+        "tools_run": [
+         "antismash_harvest",
+         "catalytic_integrity",
+         "context_ingest",
+         "dbcan",
+         "eggnog_mapper",
+         "interproscan_ingest",
+         "localization",
+         "merops",
+         "p450",
+         "reference_homology",
+         "tcdb",
+         "transcription_factors"
+        ],
+        "summary": "Regulation (E1). Class: transcription factor (IPR001138). Role from the class transcription factor. Level E1 from the characterized reference swissprot_fungi:Q4WMK0 (C6 finger domain transcription factor gliZ) (Swiss-Prot Fungi, identity 1.00). 34 support item(s) in 39 informative row(s) from 12 annotator(s). Integrity competent.",
+        "method": "funsuite-heuristic:annotation-reconcile"
+       }
+      },
+      {
+       "locus_tag": "AFUA_6G09660",
+       "gene_name": "gliP",
+       "product": "nonribosomal peptide synthetase gliP",
+       "function": "biosynthetic",
+       "is_core": true,
+       "annotation": {
+        "locus_tag": "AFUA_6G09660",
+        "protein_id": "XP_750855.1",
+        "bgc_ids": [
+         "BGC_007_NC_007199.1"
+        ],
+        "role": "scaffold_biosynthesis",
+        "protein_class": "nonribosomal_peptide_synthetase",
+        "subclass": null,
+        "reaction_class": null,
+        "ec": [],
+        "level": "E3",
+        "integrity": "not_assessed",
+        "localization": "Cytoplasm",
+        "tm_count": 0,
+        "flags": [],
+        "conflicts": [],
+        "tools_run": [
+         "antismash_harvest",
+         "catalytic_integrity",
+         "context_ingest",
+         "dbcan",
+         "eggnog_mapper",
+         "interproscan_ingest",
+         "localization",
+         "merops",
+         "p450",
+         "reference_homology",
+         "tcdb",
+         "transcription_factors"
+        ],
+        "summary": "Scaffold biosynthesis (E3). Class: nonribosomal peptide synthetase. Role from the core call FunBGCeX:NRPS, SMIPS:NRPS, antiSMASH:NRPS. 201 support item(s) in 210 informative row(s) from 12 annotator(s). Integrity not_assessed. Other classes in its evidence: NRPS-like enzyme (adenylation and thiolation domains). Characterized reference swissprot_fungi:Q4WMJ7 (Nonribosomal peptide synthetase gliP) not E1: integrity not_assessed (P16). CoreFinder's biosynthetic label agrees with the core call (P10 support).",
+        "method": "funsuite-heuristic:annotation-reconcile"
+       }
+      },
+      {
+       "locus_tag": "AFUA_6G09710",
+       "gene_name": "gliA",
+       "product": "MFS-type gliotoxin efflux transporter gliA",
+       "function": "transport",
+       "is_core": false,
+       "annotation": {
+        "locus_tag": "AFUA_6G09710",
+        "protein_id": "XP_750860.1",
+        "bgc_ids": [
+         "BGC_007_NC_007199.1"
+        ],
+        "role": "transport",
+        "protein_class": "mfs_transporter",
+        "subclass": "2.A.1.3",
+        "reaction_class": null,
+        "ec": [
+         "EC:6.3.5.3"
+        ],
+        "level": "E1",
+        "integrity": "not_applicable",
+        "localization": "Cell membrane; Lysosome/Vacuole",
+        "tm_count": 14,
+        "flags": [],
+        "conflicts": [],
+        "tools_run": [
+         "antismash_harvest",
+         "catalytic_integrity",
+         "context_ingest",
+         "dbcan",
+         "eggnog_mapper",
+         "interproscan_ingest",
+         "localization",
+         "merops",
+         "p450",
+         "reference_homology",
+         "tcdb",
+         "transcription_factors"
+        ],
+        "summary": "Transport (E1). Class: major facilitator superfamily transporter (2.A.1.3). Role from the class major facilitator superfamily transporter. Level E1 from the characterized reference swissprot_fungi:E9R876 (MFS gliotoxin efflux transporter gliA) (Swiss-Prot Fungi, identity 1.00). 141 support item(s) in 145 informative row(s) from 12 annotator(s). Integrity not_applicable. Other classes in its evidence: transport system (TCDB family).",
+        "method": "funsuite-heuristic:annotation-reconcile"
+       }
+      },
+      {
+       "locus_tag": "AFUA_6G09720",
+       "gene_name": "gliN",
+       "product": "N-methyltransferase gliN",
+       "function": "other",
+       "is_core": false,
+       "annotation": {
+        "locus_tag": "AFUA_6G09720",
+        "protein_id": "XP_750861.1",
+        "bgc_ids": [
+         "BGC_007_NC_007199.1"
+        ],
+        "role": "tailoring",
+        "protein_class": "methyltransferase",
+        "subclass": null,
+        "reaction_class": null,
+        "ec": [],
+        "level": "E3",
+        "integrity": "not_assessed",
+        "localization": "Cytoplasm; Nucleus",
+        "tm_count": 0,
+        "flags": [],
+        "conflicts": [],
+        "tools_run": [
+         "antismash_harvest",
+         "catalytic_integrity",
+         "context_ingest",
+         "dbcan",
+         "eggnog_mapper",
+         "interproscan_ingest",
+         "localization",
+         "merops",
+         "p450",
+         "reference_homology",
+         "tcdb",
+         "transcription_factors"
+        ],
+        "summary": "Tailoring (E3). Class: SAM-dependent methyltransferase. Role from the class SAM-dependent methyltransferase. 106 support item(s) in 106 informative row(s) from 12 annotator(s). Integrity not_assessed. Characterized references swissprot_fungi:Q4WMJ1 (N-methyltransferase gliN), swissprot_fungi:Q6Q870 (N-methyltransferase sirN) not E1: integrity not_assessed (P16).",
+        "method": "funsuite-heuristic:annotation-reconcile"
+       }
+      },
+      {
+       "locus_tag": "AFUA_6G09760",
+       "gene_name": null,
+       "product": "cytochrome P450",
+       "function": "biosynthetic-additional",
+       "is_core": false,
+       "annotation": {
+        "locus_tag": "AFUA_6G09760",
+        "protein_id": "XP_750865.1",
+        "bgc_ids": [
+         "BGC_007_NC_007199.1"
+        ],
+        "role": "tailoring",
+        "protein_class": "cytochrome_p450",
+        "subclass": "PTHR24305",
+        "reaction_class": "EC 1.-.-.-",
+        "ec": [],
+        "level": "E1",
+        "integrity": "competent",
+        "localization": "Cytoplasm",
+        "tm_count": 0,
+        "flags": [],
+        "conflicts": [
+         {
+          "policy": "P7",
+          "note": "TC family 2.A.57 (class 2) is a membrane transport system; the protein has no transmembrane segment"
+         }
+        ],
+        "tools_run": [
+         "antismash_harvest",
+         "catalytic_integrity",
+         "context_ingest",
+         "dbcan",
+         "eggnog_mapper",
+         "interproscan_ingest",
+         "localization",
+         "merops",
+         "p450",
+         "reference_homology",
+         "tcdb",
+         "transcription_factors"
+        ],
+        "summary": "Tailoring (E1). Class: cytochrome P450 (PTHR24305). Role from the class cytochrome P450. Level E1 from the characterized reference swissprot_fungi:A1DN29 (Sesterfisheric acid synthase) (Swiss-Prot Fungi, identity 0.76). 142 support item(s) in 150 informative row(s) from 12 annotator(s). Integrity competent. Reaction class EC 1.-.-.-. TC family 2.A.57 gives no transport role: the protein has no transmembrane segment (P7, card T342). Conflicts: P7.",
+        "method": "funsuite-heuristic:annotation-reconcile"
+       }
+      }
+     ]
+    },
+    {
+     "consolidated_id": "BGC_008_NC_007199.1",
+     "annotation": {
+      "bgc_id": "BGC_008_NC_007199.1",
+      "locus_tags": [
+       "AFUA_6G11920",
+       "AFUA_6G11930",
+       "AFUA_6G11950",
+       "AFUA_6G11960",
+       "AFUA_6G11970",
+       "AFUA_6G11980",
+       "AFUA_6G11990",
+       "AFUA_6G12000",
+       "AFUA_6G12010",
+       "AFUA_6G12020",
+       "AFUA_6G12030",
+       "AFUA_6G12040",
+       "AFUA_6G12050",
+       "AFUA_6G12060",
+       "AFUA_6G12070",
+       "AFUA_6G12080",
+       "AFUA_6G12090",
+       "AFUA_6G12100",
+       "AFUA_6G12110",
+       "AFUA_6G12120",
+       "AFUA_6G12130",
+       "AFUA_6G12140",
+       "AFUA_6G12145",
+       "AFUA_6G12150",
+       "AFUA_6G12160",
+       "AFUA_6G12170",
+       "AFUA_6G12180"
+      ],
+      "tools_run": [
+       "antismash_harvest",
+       "catalytic_integrity",
+       "context_ingest",
+       "dbcan",
+       "eggnog_mapper",
+       "interproscan_ingest",
+       "localization",
+       "merops",
+       "p450",
+       "reference_homology",
+       "tcdb",
+       "transcription_factors"
+      ],
+      "method": "funsuite-heuristic:annotation-reconcile"
+     },
+     "genes": [
+      {
+       "locus_tag": "AFUA_6G11920",
+       "gene_name": null,
+       "product": "uncharacterized protein",
+       "function": "other",
+       "is_core": false,
+       "annotation": {
+        "locus_tag": "AFUA_6G11920",
+        "protein_id": "XP_077661223.1",
+        "bgc_ids": [
+         "BGC_008_NC_007199.1"
+        ],
+        "role": "transport",
+        "protein_class": "mfs_transporter",
+        "subclass": "2.A.1",
+        "reaction_class": null,
+        "ec": [],
+        "level": "E3",
+        "integrity": "not_applicable",
+        "localization": "Cell membrane",
+        "tm_count": 12,
+        "flags": [],
+        "conflicts": [],
+        "tools_run": [
+         "antismash_harvest",
+         "catalytic_integrity",
+         "context_ingest",
+         "dbcan",
+         "eggnog_mapper",
+         "interproscan_ingest",
+         "localization",
+         "merops",
+         "p450",
+         "reference_homology",
+         "tcdb",
+         "transcription_factors"
+        ],
+        "summary": "Transport (E3). Class: major facilitator superfamily transporter (2.A.1). Role from the class major facilitator superfamily transporter. 94 support item(s) in 98 informative row(s) from 12 annotator(s). Integrity not_applicable. Other classes in its evidence: transport system (TCDB family).",
+        "method": "funsuite-heuristic:annotation-reconcile"
+       }
+      },
+      {
+       "locus_tag": "AFUA_6G11930",
+       "gene_name": null,
+       "product": "transcription factor domain-containing protein",
+       "function": "other",
+       "is_core": false,
+       "annotation": {
+        "locus_tag": "AFUA_6G11930",
+        "protein_id": "XP_751073.1",
+        "bgc_ids": [
+         "BGC_008_NC_007199.1"
+        ],
+        "role": "unknown_conserved",
+        "protein_class": null,
+        "subclass": null,
+        "reaction_class": null,
+        "ec": [],
+        "level": "E3",
+        "integrity": "not_assessed",
+        "localization": "Nucleus; Cytoplasm",
+        "tm_count": 0,
+        "flags": [
+         {
+          "flag": "membership_support_weak",
+          "reason": "an edge gene that is housekeeping_likely or that CoreFinder calls other, with no co-evolution support (P13)"
+         }
+        ],
+        "conflicts": [],
+        "tools_run": [
+         "antismash_harvest",
+         "catalytic_integrity",
+         "context_ingest",
+         "dbcan",
+         "eggnog_mapper",
+         "interproscan_ingest",
+         "localization",
+         "merops",
+         "p450",
+         "reference_homology",
+         "tcdb",
+         "transcription_factors"
+        ],
+        "summary": "Unknown, conserved (E3). Role from no role-giving class: family, orthology or support evidence only. 4 support item(s) in 4 informative row(s) from 12 annotator(s). Integrity not_assessed. Flags: membership_support_weak.",
+        "method": "funsuite-heuristic:annotation-reconcile"
+       }
+      },
+      {
+       "locus_tag": "AFUA_6G12040",
+       "gene_name": "fmqE",
+       "product": "MFS-type transporter fmqE",
+       "function": "transport",
+       "is_core": false,
+       "annotation": {
+        "locus_tag": "AFUA_6G12040",
+        "protein_id": "XP_077661225.1",
+        "bgc_ids": [
+         "BGC_008_NC_007199.1"
+        ],
+        "role": "transport",
+        "protein_class": "mfs_transporter",
+        "subclass": "2.A.1",
+        "reaction_class": null,
+        "ec": [],
+        "level": "E1",
+        "integrity": "not_applicable",
+        "localization": "Cell membrane",
+        "tm_count": 12,
+        "flags": [],
+        "conflicts": [],
+        "tools_run": [
+         "antismash_harvest",
+         "catalytic_integrity",
+         "context_ingest",
+         "dbcan",
+         "eggnog_mapper",
+         "interproscan_ingest",
+         "localization",
+         "merops",
+         "p450",
+         "reference_homology",
+         "tcdb",
+         "transcription_factors"
+        ],
+        "summary": "Transport (E1). Class: major facilitator superfamily transporter (2.A.1). Role from the class major facilitator superfamily transporter. Level E1 from the characterized reference swissprot_fungi:Q4WLW9 (MFS transporter fmqE) (Swiss-Prot Fungi, identity 0.98). 112 support item(s) in 117 informative row(s) from 12 annotator(s). Integrity not_applicable. Other classes in its evidence: transport system (TCDB family).",
+        "method": "funsuite-heuristic:annotation-reconcile"
+       }
+      },
+      {
+       "locus_tag": "AFUA_6G12050",
+       "gene_name": "nrps11",
+       "product": "nonribosomal peptide synthetase fmqC",
+       "function": "biosynthetic",
+       "is_core": true,
+       "annotation": {
+        "locus_tag": "AFUA_6G12050",
+        "protein_id": "XP_751084.1",
+        "bgc_ids": [
+         "BGC_008_NC_007199.1"
+        ],
+        "role": "tailoring",
+        "protein_class": "nonribosomal_peptide_synthetase",
+        "subclass": null,
+        "reaction_class": null,
+        "ec": [],
+        "level": "E3",
+        "integrity": "not_assessed",
+        "localization": "Cytoplasm; Nucleus",
+        "tm_count": 0,
+        "flags": [],
+        "conflicts": [
+         {
+          "policy": "P1",
+          "note": "the characterized reference mibig:BGC0000355:EAL89046.1 (nonribosomal peptide synthetase) (MIBiG category Tailoring) gives tailoring; the class nonribosomal peptide synthetase gives scaffold_biosynthesis; the reference decides at E3"
+         },
+         {
+          "policy": "P10",
+          "note": "the core call FunBGCeX:NRPS, SMIPS:NRPS, antiSMASH:NRPS would make the gene scaffold_biosynthesis; the characterized reference mibig:BGC0000355:EAL89046.1 (nonribosomal peptide synthetase) (MIBiG category Tailoring) gives tailoring"
+         }
+        ],
+        "tools_run": [
+         "antismash_harvest",
+         "catalytic_integrity",
+         "context_ingest",
+         "dbcan",
+         "eggnog_mapper",
+         "interproscan_ingest",
+         "localization",
+         "merops",
+         "p450",
+         "reference_homology",
+         "tcdb",
+         "transcription_factors"
+        ],
+        "summary": "Tailoring (E3). Class: nonribosomal peptide synthetase. Role from the characterized reference mibig:BGC0000355:EAL89046.1 (nonribosomal peptide synthetase) (MIBiG category Tailoring). 158 support item(s) in 163 informative row(s) from 12 annotator(s). Integrity not_assessed. Other classes in its evidence: NRPS-like enzyme (adenylation and thiolation domains). Characterized references mibig:BGC0000355:EAL89046.1 (nonribosomal peptide synthetase), swissprot_fungi:Q4WLW8 (Nonribosomal peptide synthetase fmqC) not E1: integrity not_assessed (P16). CoreFinder's biosynthetic label agrees with the core call (P10 support). Conflicts: P10, P1.",
+        "method": "funsuite-heuristic:annotation-reconcile"
+       }
+      },
+      {
+       "locus_tag": "AFUA_6G12060",
+       "gene_name": "fqzB",
+       "product": "FAD-dependent monooxygenase fmqB",
+       "function": "other",
+       "is_core": false,
+       "annotation": {
+        "locus_tag": "AFUA_6G12060",
+        "protein_id": "XP_077661226.1",
+        "bgc_ids": [
+         "BGC_008_NC_007199.1"
+        ],
+        "role": "tailoring",
+        "protein_class": "fad_monooxygenase",
+        "subclass": null,
+        "reaction_class": null,
+        "ec": [],
+        "level": "E3",
+        "integrity": "truncated_model",
+        "localization": "Cytoplasm",
+        "tm_count": 0,
+        "flags": [],
+        "conflicts": [],
+        "tools_run": [
+         "antismash_harvest",
+         "catalytic_integrity",
+         "context_ingest",
+         "dbcan",
+         "eggnog_mapper",
+         "interproscan_ingest",
+         "localization",
+         "merops",
+         "p450",
+         "reference_homology",
+         "tcdb",
+         "transcription_factors"
+        ],
+        "summary": "Tailoring (E3). Class: FAD-dependent monooxygenase. Role from the characterized reference mibig:BGC0000355:EAL89047.1 (FAD-dependent monooxygenase) (MIBiG category Tailoring). 154 support item(s) in 157 informative row(s) from 12 annotator(s). Integrity truncated_model. Characterized references mibig:BGC0000355:EAL89047.1 (FAD-dependent monooxygenase), swissprot_fungi:Q4WLW7 (FAD-dependent monooxygenase fmqB) not E1: integrity truncated_model (P16).",
+        "method": "funsuite-heuristic:annotation-reconcile"
+       }
+      },
+      {
+       "locus_tag": "AFUA_6G12130",
+       "gene_name": null,
+       "product": "putative C6 transcription factor",
+       "function": "other",
+       "is_core": false,
+       "annotation": {
+        "locus_tag": "AFUA_6G12130",
+        "protein_id": "XP_751092.1",
+        "bgc_ids": [
+         "BGC_008_NC_007199.1"
+        ],
+        "role": "regulation",
+        "protein_class": "transcription_factor",
+        "subclass": "IPR001138",
+        "reaction_class": null,
+        "ec": [],
+        "level": "E3",
+        "integrity": "competent",
+        "localization": "Nucleus",
+        "tm_count": 0,
+        "flags": [
+         {
+          "flag": "membership_support_weak",
+          "reason": "an edge gene that is housekeeping_likely or that CoreFinder calls other, with no co-evolution support (P13)"
+         }
+        ],
+        "conflicts": [],
+        "tools_run": [
+         "antismash_harvest",
+         "catalytic_integrity",
+         "context_ingest",
+         "dbcan",
+         "eggnog_mapper",
+         "interproscan_ingest",
+         "localization",
+         "merops",
+         "p450",
+         "reference_homology",
+         "tcdb",
+         "transcription_factors"
+        ],
+        "summary": "Regulation (E3). Class: transcription factor (IPR001138). Role from the class transcription factor. 55 support item(s) in 62 informative row(s) from 12 annotator(s). Integrity competent. Flags: membership_support_weak.",
+        "method": "funsuite-heuristic:annotation-reconcile"
+       }
+      },
+      {
+       "locus_tag": "AFUA_6G12145",
+       "gene_name": null,
+       "product": "uncharacterized protein",
+       "function": "other",
+       "is_core": false,
+       "annotation": {
+        "locus_tag": "AFUA_6G12145",
+        "protein_id": "XP_001481471.2",
+        "bgc_ids": [
+         "BGC_008_NC_007199.1"
+        ],
+        "role": "unknown",
+        "protein_class": null,
+        "subclass": null,
+        "reaction_class": null,
+        "ec": [],
+        "level": "E5",
+        "integrity": "not_assessed",
+        "localization": "Cytoplasm; Nucleus",
+        "tm_count": 0,
+        "flags": [
+         {
+          "flag": "membership_support_weak",
+          "reason": "an edge gene that is housekeeping_likely or that CoreFinder calls other, with no co-evolution support (P13)"
+         }
+        ],
+        "conflicts": [],
+        "tools_run": [
+         "antismash_harvest",
+         "catalytic_integrity",
+         "context_ingest",
+         "dbcan",
+         "eggnog_mapper",
+         "interproscan_ingest",
+         "localization",
+         "merops",
+         "p450",
+         "reference_homology",
+         "tcdb",
+         "transcription_factors"
+        ],
+        "summary": "Unknown (E5): no row of the 12 annotator(s) that ran informs a role or a level; 1 flag(s): membership_support_weak.",
+        "method": "funsuite-heuristic:annotation-reconcile"
+       }
+      },
+      {
+       "locus_tag": "AFUA_6G12150",
+       "gene_name": "atfD",
+       "product": "bZIP transcription factor atfD",
+       "function": "other",
+       "is_core": false,
+       "annotation": {
+        "locus_tag": "AFUA_6G12150",
+        "protein_id": "XP_751094.2",
+        "bgc_ids": [
+         "BGC_008_NC_007199.1"
+        ],
+        "role": "regulation",
+        "protein_class": "transcription_factor",
+        "subclass": "IPR004827",
+        "reaction_class": null,
+        "ec": [],
+        "level": "E3",
+        "integrity": "not_applicable",
+        "localization": "Nucleus",
+        "tm_count": 0,
+        "flags": [
+         {
+          "flag": "membership_support_weak",
+          "reason": "an edge gene that is housekeeping_likely or that CoreFinder calls other, with no co-evolution support (P13)"
+         }
+        ],
+        "conflicts": [],
+        "tools_run": [
+         "antismash_harvest",
+         "catalytic_integrity",
+         "context_ingest",
+         "dbcan",
+         "eggnog_mapper",
+         "interproscan_ingest",
+         "localization",
+         "merops",
+         "p450",
+         "reference_homology",
+         "tcdb",
+         "transcription_factors"
+        ],
+        "summary": "Regulation (E3). Class: transcription factor (IPR004827). Role from the class transcription factor. 39 support item(s) in 41 informative row(s) from 12 annotator(s). Integrity not_applicable. Flags: membership_support_weak.",
+        "method": "funsuite-heuristic:annotation-reconcile"
+       }
+      },
+      {
+       "locus_tag": "AFUA_6G12160",
+       "gene_name": null,
+       "product": "putative C6 transcription factor",
+       "function": "other",
+       "is_core": false,
+       "annotation": {
+        "locus_tag": "AFUA_6G12160",
+        "protein_id": "XP_751095.2",
+        "bgc_ids": [
+         "BGC_008_NC_007199.1"
+        ],
+        "role": "regulation",
+        "protein_class": "transcription_factor",
+        "subclass": "IPR001138",
+        "reaction_class": null,
+        "ec": [],
+        "level": "E3",
+        "integrity": "competent",
+        "localization": "Nucleus",
+        "tm_count": 0,
+        "flags": [
+         {
+          "flag": "membership_support_weak",
+          "reason": "an edge gene that is housekeeping_likely or that CoreFinder calls other, with no co-evolution support (P13)"
+         }
+        ],
+        "conflicts": [],
+        "tools_run": [
+         "antismash_harvest",
+         "catalytic_integrity",
+         "context_ingest",
+         "dbcan",
+         "eggnog_mapper",
+         "interproscan_ingest",
+         "localization",
+         "merops",
+         "p450",
+         "reference_homology",
+         "tcdb",
+         "transcription_factors"
+        ],
+        "summary": "Regulation (E3). Class: transcription factor (IPR001138). Role from the class transcription factor. 60 support item(s) in 68 informative row(s) from 12 annotator(s). Integrity competent. Flags: membership_support_weak.",
+        "method": "funsuite-heuristic:annotation-reconcile"
+       }
+      },
+      {
+       "locus_tag": "AFUA_6G12170",
+       "gene_name": "fkbp1",
+       "product": "FKBP-type peptidyl-prolyl cis-trans isomerase",
+       "function": "other",
+       "is_core": false,
+       "annotation": {
+        "locus_tag": "AFUA_6G12170",
+        "protein_id": "XP_751096.1",
+        "bgc_ids": [
+         "BGC_008_NC_007199.1"
+        ],
+        "role": "unknown_conserved",
+        "protein_class": "tcdb_accessory_factor",
+        "subclass": "8.A.11.1",
+        "reaction_class": null,
+        "ec": [
+         "EC:5.2.1.8"
+        ],
+        "level": "E3",
+        "integrity": "not_assessed",
+        "localization": "Cytoplasm",
+        "tm_count": 0,
+        "flags": [
+         {
+          "flag": "membership_support_weak",
+          "reason": "an edge gene that is housekeeping_likely or that CoreFinder calls other, with no co-evolution support (P13)"
+         }
+        ],
+        "conflicts": [],
+        "tools_run": [
+         "antismash_harvest",
+         "catalytic_integrity",
+         "context_ingest",
+         "dbcan",
+         "eggnog_mapper",
+         "interproscan_ingest",
+         "localization",
+         "merops",
+         "p450",
+         "reference_homology",
+         "tcdb",
+         "transcription_factors"
+        ],
+        "summary": "Unknown, conserved (E3). Class: accessory factor of a transport system (TCDB class 8) (8.A.11.1). Role from no role-giving class: the class accessory factor of a transport system (TCDB class 8) gives no role. 195 support item(s) in 198 informative row(s) from 12 annotator(s). Integrity not_assessed. Characterized references swissprot_fungi:O42993 (Peptidyl-prolyl cis-trans isomerase), swissprot_fungi:P20081 (FK506-binding protein 1) not E1: integrity not_assessed (P16). Flags: membership_support_weak.",
+        "method": "funsuite-heuristic:annotation-reconcile"
+       }
+      }
+     ]
+    },
+    {
+     "consolidated_id": "BGC_009_NC_007199.1",
+     "annotation": {
+      "bgc_id": "BGC_009_NC_007199.1",
+      "locus_tags": [
+       "AFUA_6G13780",
+       "AFUA_6G13790",
+       "AFUA_6G13800",
+       "AFUA_6G13810",
+       "AFUA_6G13820",
+       "AFUA_6G13830",
+       "AFUA_6G13840",
+       "AFUA_6G13850",
+       "AFUA_6G13860",
+       "AFUA_6G13880",
+       "AFUA_6G13890",
+       "AFUA_6G13900",
+       "AFUA_6G13920",
+       "AFUA_6G13930",
+       "AFUA_6G13940",
+       "AFUA_6G13945",
+       "AFUA_6G13950",
+       "AFUA_6G13970",
+       "AFUA_6G13980",
+       "AFUA_6G13990",
+       "AFUA_6G14000",
+       "AFUA_6G14010",
+       "AFUA_6G14020",
+       "AFUA_6G14030",
+       "AFUA_6G14040",
+       "AFUA_6G14050",
+       "AFUA_6G14060"
+      ],
+      "tools_run": [
+       "antismash_harvest",
+       "catalytic_integrity",
+       "context_ingest",
+       "dbcan",
+       "eggnog_mapper",
+       "interproscan_ingest",
+       "localization",
+       "merops",
+       "p450",
+       "reference_homology",
+       "tcdb",
+       "transcription_factors"
+      ],
+      "method": "funsuite-heuristic:annotation-reconcile"
+     },
+     "genes": [
+      {
+       "locus_tag": "AFUA_6G13780",
+       "gene_name": null,
+       "product": "putative MFS multidrug transporter",
+       "function": "transport",
+       "is_core": false,
+       "annotation": {
+        "locus_tag": "AFUA_6G13780",
+        "protein_id": "XP_751254.2",
+        "bgc_ids": [
+         "BGC_009_NC_007199.1"
+        ],
+        "role": "transport",
+        "protein_class": "mfs_transporter",
+        "subclass": "2.A.1",
+        "reaction_class": null,
+        "ec": [],
+        "level": "E3",
+        "integrity": "not_applicable",
+        "localization": "Cell membrane",
+        "tm_count": 12,
+        "flags": [],
+        "conflicts": [],
+        "tools_run": [
+         "antismash_harvest",
+         "catalytic_integrity",
+         "context_ingest",
+         "dbcan",
+         "eggnog_mapper",
+         "interproscan_ingest",
+         "localization",
+         "merops",
+         "p450",
+         "reference_homology",
+         "tcdb",
+         "transcription_factors"
+        ],
+        "summary": "Transport (E3). Class: major facilitator superfamily transporter (2.A.1). Role from the class major facilitator superfamily transporter. 125 support item(s) in 128 informative row(s) from 12 annotator(s). Integrity not_applicable. Other classes in its evidence: transport system (TCDB family).",
+        "method": "funsuite-heuristic:annotation-reconcile"
+       }
+      },
+      {
+       "locus_tag": "AFUA_6G13790",
+       "gene_name": null,
+       "product": "flavin-containing monooxygenase",
+       "function": "other",
+       "is_core": false,
+       "annotation": {
+        "locus_tag": "AFUA_6G13790",
+        "protein_id": "XP_751255.1",
+        "bgc_ids": [
+         "BGC_009_NC_007199.1"
+        ],
+        "role": "tailoring",
+        "protein_class": "fad_monooxygenase",
+        "subclass": null,
+        "reaction_class": "EC 1.14.13.-",
+        "ec": [],
+        "level": "E1",
+        "integrity": "competent",
+        "localization": "Cytoplasm",
+        "tm_count": 0,
+        "flags": [
+         {
+          "flag": "membership_support_weak",
+          "reason": "an edge gene that is housekeeping_likely or that CoreFinder calls other, with no co-evolution support (P13)"
+         }
+        ],
+        "conflicts": [],
+        "tools_run": [
+         "antismash_harvest",
+         "catalytic_integrity",
+         "context_ingest",
+         "dbcan",
+         "eggnog_mapper",
+         "interproscan_ingest",
+         "localization",
+         "merops",
+         "p450",
+         "reference_homology",
+         "tcdb",
+         "transcription_factors"
+        ],
+        "summary": "Tailoring (E1). Class: FAD-dependent monooxygenase. Role from the class FAD-dependent monooxygenase. Level E1 from the characterized reference swissprot_fungi:Q0CSA3 (FAD-binding monooxygenase tazF) (Swiss-Prot Fungi, identity 0.68). 144 support item(s) in 148 informative row(s) from 12 annotator(s). Integrity competent. Reaction class EC 1.14.13.-. Flags: membership_support_weak.",
+        "method": "funsuite-heuristic:annotation-reconcile"
+       }
+      },
+      {
+       "locus_tag": "AFUA_6G13800",
+       "gene_name": null,
+       "product": "putative integral membrane protein Pth11-like",
+       "function": "other",
+       "is_core": false,
+       "annotation": {
+        "locus_tag": "AFUA_6G13800",
+        "protein_id": "XP_751256.1",
+        "bgc_ids": [
+         "BGC_009_NC_007199.1"
+        ],
+        "role": "transport",
+        "protein_class": "tcdb_transport_system",
+        "subclass": "9.B.313",
+        "reaction_class": null,
+        "ec": [],
+        "level": "E3",
+        "integrity": "not_applicable",
+        "localization": "Cell membrane",
+        "tm_count": 7,
+        "flags": [],
+        "conflicts": [],
+        "tools_run": [
+         "antismash_harvest",
+         "catalytic_integrity",
+         "context_ingest",
+         "dbcan",
+         "eggnog_mapper",
+         "interproscan_ingest",
+         "localization",
+         "merops",
+         "p450",
+         "reference_homology",
+         "tcdb",
+         "transcription_factors"
+        ],
+        "summary": "Transport (E3). Class: transport system (TCDB family) (9.B.313). Role from the class transport system (TCDB family). 20 support item(s) in 20 informative row(s) from 12 annotator(s). Integrity not_applicable.",
+        "method": "funsuite-heuristic:annotation-reconcile"
+       }
+      },
+      {
+       "locus_tag": "AFUA_6G13830",
+       "gene_name": null,
+       "product": "SDR family oxidoreductase",
+       "function": "biosynthetic-additional",
+       "is_core": false,
+       "annotation": {
+        "locus_tag": "AFUA_6G13830",
+        "protein_id": "XP_751259.1",
+        "bgc_ids": [
+         "BGC_009_NC_007199.1"
+        ],
+        "role": "tailoring",
+        "protein_class": "short_chain_dehydrogenase",
+        "subclass": null,
+        "reaction_class": null,
+        "ec": [
+         "EC:1.1.1.431"
+        ],
+        "level": "E3",
+        "integrity": "competent",
+        "localization": "Cytoplasm",
+        "tm_count": 0,
+        "flags": [],
+        "conflicts": [
+         {
+          "policy": "P7",
+          "note": "TC family 1.A.115 (class 1) is a membrane transport system; the protein has no transmembrane segment"
+         }
+        ],
+        "tools_run": [
+         "antismash_harvest",
+         "catalytic_integrity",
+         "context_ingest",
+         "dbcan",
+         "eggnog_mapper",
+         "interproscan_ingest",
+         "localization",
+         "merops",
+         "p450",
+         "reference_homology",
+         "tcdb",
+         "transcription_factors"
+        ],
+        "summary": "Tailoring (E3). Class: short-chain dehydrogenase/reductase. Role from the class short-chain dehydrogenase/reductase. 190 support item(s) in 191 informative row(s) from 12 annotator(s). Integrity competent. TC family 1.A.115 gives no transport role: the protein has no transmembrane segment (P7, card T342). Conflicts: P7.",
+        "method": "funsuite-heuristic:annotation-reconcile"
+       }
+      },
+      {
+       "locus_tag": "AFUA_6G13880",
+       "gene_name": null,
+       "product": "putative MFS transporter",
+       "function": "transport",
+       "is_core": false,
+       "annotation": {
+        "locus_tag": "AFUA_6G13880",
+        "protein_id": "XP_751264.2",
+        "bgc_ids": [
+         "BGC_009_NC_007199.1"
+        ],
+        "role": "transport",
+        "protein_class": "mfs_transporter",
+        "subclass": "2.A.1",
+        "reaction_class": null,
+        "ec": [],
+        "level": "E3",
+        "integrity": "not_applicable",
+        "localization": "Cell membrane",
+        "tm_count": 12,
+        "flags": [],
+        "conflicts": [],
+        "tools_run": [
+         "antismash_harvest",
+         "catalytic_integrity",
+         "context_ingest",
+         "dbcan",
+         "eggnog_mapper",
+         "interproscan_ingest",
+         "localization",
+         "merops",
+         "p450",
+         "reference_homology",
+         "tcdb",
+         "transcription_factors"
+        ],
+        "summary": "Transport (E3). Class: major facilitator superfamily transporter (2.A.1). Role from the class major facilitator superfamily transporter. 122 support item(s) in 125 informative row(s) from 12 annotator(s). Integrity not_applicable. Other classes in its evidence: transport system (TCDB family).",
+        "method": "funsuite-heuristic:annotation-reconcile"
+       }
+      },
+      {
+       "locus_tag": "AFUA_6G13920",
+       "gene_name": "pyr1",
+       "product": "nicotinic acid-CoA ligase pyr1",
+       "function": "biosynthetic-additional",
+       "is_core": false,
+       "annotation": {
+        "locus_tag": "AFUA_6G13920",
+        "protein_id": "XP_751267.1",
+        "bgc_ids": [
+         "BGC_009_NC_007199.1"
+        ],
+        "role": "other_enzymatic",
+        "protein_class": "adenylate_forming_enzyme",
+        "subclass": null,
+        "reaction_class": null,
+        "ec": [
+         "EC:6.2.1.12"
+        ],
+        "level": "E3",
+        "integrity": "not_assessed",
+        "localization": "Cytoplasm",
+        "tm_count": 0,
+        "flags": [],
+        "conflicts": [
+         {
+          "policy": "P7",
+          "note": "TC family 4.C.1 (class 4) is a membrane transport system; the protein has no transmembrane segment"
+         }
+        ],
+        "tools_run": [
+         "antismash_harvest",
+         "catalytic_integrity",
+         "context_ingest",
+         "dbcan",
+         "eggnog_mapper",
+         "interproscan_ingest",
+         "localization",
+         "merops",
+         "p450",
+         "reference_homology",
+         "tcdb",
+         "transcription_factors"
+        ],
+        "summary": "Other enzymatic (E3). Class: adenylate-forming enzyme (AMP-binding, no thiolation domain). Role from the class adenylate-forming enzyme (AMP-binding, no thiolation domain). 115 support item(s) in 117 informative row(s) from 12 annotator(s). Integrity not_assessed. TC family 4.C.1 gives no transport role: the protein has no transmembrane segment (P7, card T342). Characterized references swissprot_fungi:P9WEQ8 (Nicotinic acid-CoA ligase olcI), swissprot_fungi:Q4WLD5 (Nicotinic acid-CoA ligase pyr1) not E1: integrity not_assessed (P16). Conflicts: P7.",
+        "method": "funsuite-heuristic:annotation-reconcile"
+       }
+      },
+      {
+       "locus_tag": "AFUA_6G13970",
+       "gene_name": "pyr5",
+       "product": "FAD-dependent monooxygenase pyr5",
+       "function": "other",
+       "is_core": false,
+       "annotation": {
+        "locus_tag": "AFUA_6G13970",
+        "protein_id": "XP_751271.1",
+        "bgc_ids": [
+         "BGC_009_NC_007199.1"
+        ],
+        "role": "tailoring",
+        "protein_class": "fad_monooxygenase",
+        "subclass": null,
+        "reaction_class": null,
+        "ec": [],
+        "level": "E3",
+        "integrity": "degraded",
+        "localization": "Endoplasmic reticulum",
+        "tm_count": 1,
+        "flags": [],
+        "conflicts": [],
+        "tools_run": [
+         "antismash_harvest",
+         "catalytic_integrity",
+         "context_ingest",
+         "dbcan",
+         "eggnog_mapper",
+         "interproscan_ingest",
+         "localization",
+         "merops",
+         "p450",
+         "reference_homology",
+         "tcdb",
+         "transcription_factors"
+        ],
+        "summary": "Tailoring (E3). Class: FAD-dependent monooxygenase. Role from the class FAD-dependent monooxygenase. 159 support item(s) in 162 informative row(s) from 12 annotator(s). Integrity degraded. Characterized references swissprot_fungi:A0A3G9GX61 (FAD-dependent monooxygenase cdmI), swissprot_fungi:A0A3T0ZHL2 (FAD-dependent monooxygenase cle3), swissprot_fungi:P9WEQ4 (FAD-dependent monooxygenase olcE) and 1 more not E1: integrity degraded (P16).",
+        "method": "funsuite-heuristic:annotation-reconcile"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "sample_id": "NC_007198.1",
+   "reconciliation_version": "9b27bc4fcf549fae402d45f0d94c303bffd0efdca196333b71619d0b23248c87-f7925e957e0d777bc35b6a70afc3f6b5dd47b2568e47debc7b24c4921c890a96-1.3.0",
+   "annotators": [
+    "annotation_reconcile",
+    "antismash_harvest",
+    "catalytic_integrity",
+    "context_ingest",
+    "dbcan",
+    "eggnog_mapper",
+    "interproscan_ingest",
+    "interproscan_ingest",
+    "interproscan_ingest",
+    "localization",
+    "localization",
+    "localization",
+    "localization",
+    "merops",
+    "p450",
+    "p450",
+    "p450",
+    "reference_homology",
+    "tcdb",
+    "transcription_factors",
+    "transcription_factors"
+   ],
+   "bgcs": [
+    {
+     "consolidated_id": "BGC_001_NC_007198.1",
+     "annotation": {
+      "bgc_id": "BGC_001_NC_007198.1",
+      "locus_tags": [
+       "AFUA_5G00100",
+       "AFUA_5G00110",
+       "AFUA_5G00120",
+       "AFUA_5G00130",
+       "AFUA_5G00135",
+       "AFUA_5G00145",
+       "AFUA_5G00150",
+       "AFUA_5G00155",
+       "AFUA_5G00160"
+      ],
+      "tools_run": [
+       "antismash_harvest",
+       "catalytic_integrity",
+       "context_ingest",
+       "dbcan",
+       "eggnog_mapper",
+       "interproscan_ingest",
+       "localization",
+       "merops",
+       "p450",
+       "reference_homology",
+       "tcdb",
+       "transcription_factors"
+      ],
+      "method": "funsuite-heuristic:annotation-reconcile"
+     },
+     "genes": [
+      {
+       "locus_tag": "AFUA_5G00135",
+       "gene_name": null,
+       "product": "Zn(II)2Cys6 domain-containing transcription factor afumD",
+       "function": "other",
+       "is_core": false,
+       "annotation": {
+        "locus_tag": "AFUA_5G00135",
+        "protein_id": "XP_001481479.1",
+        "bgc_ids": [
+         "BGC_001_NC_007198.1"
+        ],
+        "role": "regulation",
+        "protein_class": "transcription_factor",
+        "subclass": "IPR001138",
+        "reaction_class": null,
+        "ec": [],
+        "level": "E1",
+        "integrity": "competent",
+        "localization": "Nucleus; Cytoplasm",
+        "tm_count": 0,
+        "flags": [],
+        "conflicts": [],
+        "tools_run": [
+         "antismash_harvest",
+         "catalytic_integrity",
+         "context_ingest",
+         "dbcan",
+         "eggnog_mapper",
+         "interproscan_ingest",
+         "localization",
+         "merops",
+         "p450",
+         "reference_homology",
+         "tcdb",
+         "transcription_factors"
+        ],
+        "summary": "Regulation (E1). Class: transcription factor (IPR001138). Role from the class transcription factor. Level E1 from the characterized reference swissprot_fungi:B0Y568 (Zn(2)-C6 fungal-type transcription factor afumD) (Swiss-Prot Fungi, identity 1.00). 55 support item(s) in 62 informative row(s) from 12 annotator(s). Integrity competent.",
+        "method": "funsuite-heuristic:annotation-reconcile"
+       }
+      },
+      {
+       "locus_tag": "AFUA_5G00160",
+       "gene_name": null,
+       "product": "putative MFS polyamine transporter",
+       "function": "other",
+       "is_core": false,
+       "annotation": {
+        "locus_tag": "AFUA_5G00160",
+        "protein_id": "XP_748324.2",
+        "bgc_ids": [
+         "BGC_001_NC_007198.1"
+        ],
+        "role": "transport",
+        "protein_class": "mfs_transporter",
+        "subclass": "2.A.1",
+        "reaction_class": null,
+        "ec": [],
+        "level": "E3",
+        "integrity": "not_applicable",
+        "localization": "Cell membrane",
+        "tm_count": 11,
+        "flags": [],
+        "conflicts": [],
+        "tools_run": [
+         "antismash_harvest",
+         "catalytic_integrity",
+         "context_ingest",
+         "dbcan",
+         "eggnog_mapper",
+         "interproscan_ingest",
+         "localization",
+         "merops",
+         "p450",
+         "reference_homology",
+         "tcdb",
+         "transcription_factors"
+        ],
+        "summary": "Transport (E3). Class: major facilitator superfamily transporter (2.A.1). Role from the class major facilitator superfamily transporter. 136 support item(s) in 139 informative row(s) from 12 annotator(s). Integrity not_applicable. Other classes in its evidence: transport system (TCDB family).",
+        "method": "funsuite-heuristic:annotation-reconcile"
+       }
+      }
+     ]
+    },
+    {
+     "consolidated_id": "BGC_002_NC_007198.1",
+     "annotation": {
+      "bgc_id": "BGC_002_NC_007198.1",
+      "locus_tags": [
+       "AFUA_5G01510",
+       "AFUA_5G01520",
+       "AFUA_5G01530",
+       "AFUA_5G01540",
+       "AFUA_5G01550",
+       "AFUA_5G01560",
+       "AFUA_5G01570",
+       "AFUA_5G01580",
+       "AFUA_5G01590",
+       "AFUA_5G01600",
+       "AFUA_5G01610",
+       "AFUA_5G01620",
+       "AFUA_5G01630",
+       "AFUA_5G01640",
+       "AFUA_5G01650",
+       "AFUA_5G01662",
+       "AFUA_5G01680"
+      ],
+      "tools_run": [
+       "antismash_harvest",
+       "catalytic_integrity",
+       "context_ingest",
+       "dbcan",
+       "eggnog_mapper",
+       "interproscan_ingest",
+       "localization",
+       "merops",
+       "p450",
+       "reference_homology",
+       "tcdb",
+       "transcription_factors"
+      ],
+      "method": "funsuite-heuristic:annotation-reconcile"
+     },
+     "genes": [
+      {
+       "locus_tag": "AFUA_5G01510",
+       "gene_name": null,
+       "product": "putative amino acid permease",
+       "function": "biosynthetic-additional",
+       "is_core": false,
+       "annotation": {
+        "locus_tag": "AFUA_5G01510",
+        "protein_id": "XP_748191.1",
+        "bgc_ids": [
+         "BGC_002_NC_007198.1"
+        ],
+        "role": "transport",
+        "protein_class": "secondary_transporter",
+        "subclass": "2.A.3.10",
+        "reaction_class": null,
+        "ec": [],
+        "level": "E3",
+        "integrity": "not_applicable",
+        "localization": "Cell membrane",
+        "tm_count": 12,
+        "flags": [],
+        "conflicts": [],
+        "tools_run": [
+         "antismash_harvest",
+         "catalytic_integrity",
+         "context_ingest",
+         "dbcan",
+         "eggnog_mapper",
+         "interproscan_ingest",
+         "localization",
+         "merops",
+         "p450",
+         "reference_homology",
+         "tcdb",
+         "transcription_factors"
+        ],
+        "summary": "Transport (E3). Class: membrane transporter (permease, channel or cation efflux) (2.A.3.10). Role from the class membrane transporter (permease, channel or cation efflux). 56 support item(s) in 59 informative row(s) from 12 annotator(s). Integrity not_applicable. Other classes in its evidence: transport system (TCDB family).",
+        "method": "funsuite-heuristic:annotation-reconcile"
+       }
+      },
+      {
+       "locus_tag": "AFUA_5G01520",
+       "gene_name": null,
+       "product": "MFS transporter",
+       "function": "transport",
+       "is_core": false,
+       "annotation": {
+        "locus_tag": "AFUA_5G01520",
+        "protein_id": "XP_748190.1",
+        "bgc_ids": [
+         "BGC_002_NC_007198.1"
+        ],
+        "role": "transport",
+        "protein_class": "mfs_transporter",
+        "subclass": "2.A.1",
+        "reaction_class": null,
+        "ec": [],
+        "level": "E3",
+        "integrity": "not_applicable",
+        "localization": "Cell membrane",
+        "tm_count": 12,
+        "flags": [],
+        "conflicts": [],
+        "tools_run": [
+         "antismash_harvest",
+         "catalytic_integrity",
+         "context_ingest",
+         "dbcan",
+         "eggnog_mapper",
+         "interproscan_ingest",
+         "localization",
+         "merops",
+         "p450",
+         "reference_homology",
+         "tcdb",
+         "transcription_factors"
+        ],
+        "summary": "Transport (E3). Class: major facilitator superfamily transporter (2.A.1). Role from the class major facilitator superfamily transporter. 147 support item(s) in 151 informative row(s) from 12 annotator(s). Integrity not_applicable. Other classes in its evidence: transport system (TCDB family).",
+        "method": "funsuite-heuristic:annotation-reconcile"
+       }
+      },
+      {
+       "locus_tag": "AFUA_5G01540",
+       "gene_name": null,
+       "product": "putative MFS aflatoxin efflux pump",
+       "function": "transport",
+       "is_core": false,
+       "annotation": {
+        "locus_tag": "AFUA_5G01540",
+        "protein_id": "XP_748188.1",
+        "bgc_ids": [
+         "BGC_002_NC_007198.1"
+        ],
+        "role": "transport",
+        "protein_class": "mfs_transporter",
+        "subclass": "2.A.1.3",
+        "reaction_class": null,
+        "ec": [],
+        "level": "E1",
+        "integrity": "not_applicable",
+        "localization": "Cell membrane; Lysosome/Vacuole",
+        "tm_count": 14,
+        "flags": [],
+        "conflicts": [],
+        "tools_run": [
+         "antismash_harvest",
+         "catalytic_integrity",
+         "context_ingest",
+         "dbcan",
+         "eggnog_mapper",
+         "interproscan_ingest",
+         "localization",
+         "merops",
+         "p450",
+         "reference_homology",
+         "tcdb",
+         "transcription_factors"
+        ],
+        "summary": "Transport (E1). Class: major facilitator superfamily transporter (2.A.1.3). Role from the class major facilitator superfamily transporter. Level E1 from the characterized reference swissprot_fungi:A0A2I1C3U4 (MFS-type transporter nsrN) (Swiss-Prot Fungi, identity 0.65). 140 support item(s) in 144 informative row(s) from 12 annotator(s). Integrity not_applicable. Other classes in its evidence: transport system (TCDB family).",
+        "method": "funsuite-heuristic:annotation-reconcile"
+       }
+      },
+      {
+       "locus_tag": "AFUA_5G01550",
+       "gene_name": null,
+       "product": "Zn(II)2Cys6 transcription factor",
+       "function": "other",
+       "is_core": false,
+       "annotation": {
+        "locus_tag": "AFUA_5G01550",
+        "protein_id": "XP_077660852.1",
+        "bgc_ids": [
+         "BGC_002_NC_007198.1"
+        ],
+        "role": "regulation",
+        "protein_class": "transcription_factor",
+        "subclass": "IPR001138",
+        "reaction_class": null,
+        "ec": [],
+        "level": "E1",
+        "integrity": "competent",
+        "localization": "Cytoplasm",
+        "tm_count": 0,
+        "flags": [],
+        "conflicts": [],
+        "tools_run": [
+         "antismash_harvest",
+         "catalytic_integrity",
+         "context_ingest",
+         "dbcan",
+         "eggnog_mapper",
+         "interproscan_ingest",
+         "localization",
+         "merops",
+         "p450",
+         "reference_homology",
+         "tcdb",
+         "transcription_factors"
+        ],
+        "summary": "Regulation (E1). Class: transcription factor (IPR001138). Role from the class transcription factor. Level E1 from the characterized reference swissprot_fungi:A0A1L9WLF2 (Transcriptional regulator AacuB) (Swiss-Prot Fungi, identity 0.56). 93 support item(s) in 100 informative row(s) from 12 annotator(s). Integrity competent.",
+        "method": "funsuite-heuristic:annotation-reconcile"
+       }
+      },
+      {
+       "locus_tag": "AFUA_5G01560",
+       "gene_name": null,
+       "product": "uncharacterized protein",
+       "function": "other",
+       "is_core": false,
+       "annotation": {
+        "locus_tag": "AFUA_5G01560",
+        "protein_id": "XP_748186.1",
+        "bgc_ids": [
+         "BGC_002_NC_007198.1"
+        ],
+        "role": "unknown",
+        "protein_class": null,
+        "subclass": null,
+        "reaction_class": null,
+        "ec": [],
+        "level": "E5",
+        "integrity": "not_assessed",
+        "localization": "Cytoplasm",
+        "tm_count": 0,
+        "flags": [],
+        "conflicts": [],
+        "tools_run": [
+         "antismash_harvest",
+         "catalytic_integrity",
+         "context_ingest",
+         "dbcan",
+         "eggnog_mapper",
+         "interproscan_ingest",
+         "localization",
+         "merops",
+         "p450",
+         "reference_homology",
+         "tcdb",
+         "transcription_factors"
+        ],
+        "summary": "Unknown (E5): no row of the 12 annotator(s) that ran informs a role or a level.",
+        "method": "funsuite-heuristic:annotation-reconcile"
+       }
+      },
+      {
+       "locus_tag": "AFUA_5G01610",
+       "gene_name": null,
+       "product": "uncharacterized protein",
+       "function": "other",
+       "is_core": false,
+       "annotation": {
+        "locus_tag": "AFUA_5G01610",
+        "protein_id": "XP_748181.1",
+        "bgc_ids": [
+         "BGC_002_NC_007198.1"
+        ],
+        "role": "unknown",
+        "protein_class": null,
+        "subclass": null,
+        "reaction_class": null,
+        "ec": [],
+        "level": "E5",
+        "integrity": "not_assessed",
+        "localization": "Cytoplasm",
+        "tm_count": 0,
+        "flags": [],
+        "conflicts": [],
+        "tools_run": [
+         "antismash_harvest",
+         "catalytic_integrity",
+         "context_ingest",
+         "dbcan",
+         "eggnog_mapper",
+         "interproscan_ingest",
+         "localization",
+         "merops",
+         "p450",
+         "reference_homology",
+         "tcdb",
+         "transcription_factors"
+        ],
+        "summary": "Unknown (E5): no row of the 12 annotator(s) that ran informs a role or a level.",
+        "method": "funsuite-heuristic:annotation-reconcile"
+       }
+      },
+      {
+       "locus_tag": "AFUA_5G01630",
+       "gene_name": null,
+       "product": "MFS transporter",
+       "function": "transport",
+       "is_core": false,
+       "annotation": {
+        "locus_tag": "AFUA_5G01630",
+        "protein_id": "XP_748179.1",
+        "bgc_ids": [
+         "BGC_002_NC_007198.1"
+        ],
+        "role": "transport",
+        "protein_class": "mfs_transporter",
+        "subclass": "2.A.1.2",
+        "reaction_class": null,
+        "ec": [],
+        "level": "E3",
+        "integrity": "not_applicable",
+        "localization": "Endoplasmic reticulum; Cell membrane",
+        "tm_count": 12,
+        "flags": [],
+        "conflicts": [],
+        "tools_run": [
+         "antismash_harvest",
+         "catalytic_integrity",
+         "context_ingest",
+         "dbcan",
+         "eggnog_mapper",
+         "interproscan_ingest",
+         "localization",
+         "merops",
+         "p450",
+         "reference_homology",
+         "tcdb",
+         "transcription_factors"
+        ],
+        "summary": "Transport (E3). Class: major facilitator superfamily transporter (2.A.1.2). Role from the class major facilitator superfamily transporter. 145 support item(s) in 148 informative row(s) from 12 annotator(s). Integrity not_applicable. Other classes in its evidence: transport system (TCDB family).",
+        "method": "funsuite-heuristic:annotation-reconcile"
+       }
+      },
+      {
+       "locus_tag": "AFUA_5G01650",
+       "gene_name": null,
+       "product": "bZIP transcription factor JlbA/IDI-4",
+       "function": "other",
+       "is_core": false,
+       "annotation": {
+        "locus_tag": "AFUA_5G01650",
+        "protein_id": "XP_748177.1",
+        "bgc_ids": [
+         "BGC_002_NC_007198.1"
+        ],
+        "role": "regulation",
+        "protein_class": "transcription_factor",
+        "subclass": "IPR004827",
+        "reaction_class": null,
+        "ec": [],
+        "level": "E3",
+        "integrity": "not_applicable",
+        "localization": "Nucleus; Cytoplasm",
+        "tm_count": 0,
+        "flags": [],
+        "conflicts": [],
+        "tools_run": [
+         "antismash_harvest",
+         "catalytic_integrity",
+         "context_ingest",
+         "dbcan",
+         "eggnog_mapper",
+         "interproscan_ingest",
+         "localization",
+         "merops",
+         "p450",
+         "reference_homology",
+         "tcdb",
+         "transcription_factors"
+        ],
+        "summary": "Regulation (E3). Class: transcription factor (IPR004827). Role from the class transcription factor. 21 support item(s) in 25 informative row(s) from 12 annotator(s). Integrity not_applicable.",
+        "method": "funsuite-heuristic:annotation-reconcile"
+       }
+      },
+      {
+       "locus_tag": "AFUA_5G01662",
+       "gene_name": null,
+       "product": "transcription factor domain-containing protein",
+       "function": "other",
+       "is_core": false,
+       "annotation": {
+        "locus_tag": "AFUA_5G01662",
+        "protein_id": "XP_748175.2",
+        "bgc_ids": [
+         "BGC_002_NC_007198.1"
+        ],
+        "role": "regulation",
+        "protein_class": "transcription_factor",
+        "subclass": "PF04082",
+        "reaction_class": null,
+        "ec": [],
+        "level": "E3",
+        "integrity": "not_applicable",
+        "localization": "Nucleus; Cytoplasm",
+        "tm_count": 0,
+        "flags": [],
+        "conflicts": [],
+        "tools_run": [
+         "antismash_harvest",
+         "catalytic_integrity",
+         "context_ingest",
+         "dbcan",
+         "eggnog_mapper",
+         "interproscan_ingest",
+         "localization",
+         "merops",
+         "p450",
+         "reference_homology",
+         "tcdb",
+         "transcription_factors"
+        ],
+        "summary": "Regulation (E3). Class: transcription factor (PF04082). Role from the class transcription factor. 17 support item(s) in 21 informative row(s) from 12 annotator(s). Integrity not_applicable.",
+        "method": "funsuite-heuristic:annotation-reconcile"
+       }
+      },
+      {
+       "locus_tag": "AFUA_5G01680",
+       "gene_name": null,
+       "product": "allantoate permease family MFS transporter",
+       "function": "other",
+       "is_core": false,
+       "annotation": {
+        "locus_tag": "AFUA_5G01680",
+        "protein_id": "XP_748174.1",
+        "bgc_ids": [
+         "BGC_002_NC_007198.1"
+        ],
+        "role": "transport",
+        "protein_class": "mfs_transporter",
+        "subclass": "2.A.1",
+        "reaction_class": null,
+        "ec": [
+         "EC:2.7.11.1"
+        ],
+        "level": "E3",
+        "integrity": "not_applicable",
+        "localization": "Endoplasmic reticulum; Golgi apparatus",
+        "tm_count": 12,
+        "flags": [],
+        "conflicts": [],
+        "tools_run": [
+         "antismash_harvest",
+         "catalytic_integrity",
+         "context_ingest",
+         "dbcan",
+         "eggnog_mapper",
+         "interproscan_ingest",
+         "localization",
+         "merops",
+         "p450",
+         "reference_homology",
+         "tcdb",
+         "transcription_factors"
+        ],
+        "summary": "Transport (E3). Class: major facilitator superfamily transporter (2.A.1). Role from the class major facilitator superfamily transporter. 95 support item(s) in 98 informative row(s) from 12 annotator(s). Integrity not_applicable. Other classes in its evidence: transport system (TCDB family).",
+        "method": "funsuite-heuristic:annotation-reconcile"
+       }
+      }
+     ]
+    },
+    {
+     "consolidated_id": "BGC_003_NC_007198.1",
+     "annotation": {
+      "bgc_id": "BGC_003_NC_007198.1",
+      "locus_tags": [
+       "AFUA_5G02400",
+       "AFUA_5G02410",
+       "AFUA_5G02420",
+       "AFUA_5G02430",
+       "AFUA_5G02440",
+       "AFUA_5G02450",
+       "AFUA_5G02460",
+       "AFUA_5G02470",
+       "AFUA_5G02480",
+       "AFUA_5G02490",
+       "AFUA_5G02500",
+       "AFUA_5G02510"
+      ],
+      "tools_run": [
+       "antismash_harvest",
+       "catalytic_integrity",
+       "context_ingest",
+       "dbcan",
+       "eggnog_mapper",
+       "interproscan_ingest",
+       "localization",
+       "merops",
+       "p450",
+       "reference_homology",
+       "tcdb",
+       "transcription_factors"
+      ],
+      "method": "funsuite-heuristic:annotation-reconcile"
+     },
+     "genes": [
+      {
+       "locus_tag": "AFUA_5G02410",
+       "gene_name": null,
+       "product": "ATP-dependent RNA helicase eIF4A",
+       "function": "other",
+       "is_core": false,
+       "annotation": {
+        "locus_tag": "AFUA_5G02410",
+        "protein_id": "XP_748101.1",
+        "bgc_ids": [
+         "BGC_003_NC_007198.1"
+        ],
+        "role": "unknown_conserved",
+        "protein_class": null,
+        "subclass": null,
+        "reaction_class": null,
+        "ec": [
+         "EC:5.6.2.7"
+        ],
+        "level": "E3",
+        "integrity": "not_assessed",
+        "localization": "Cytoplasm",
+        "tm_count": 0,
+        "flags": [],
+        "conflicts": [
+         {
+          "policy": "P7",
+          "note": "TC family 3.A.18 (class 3) is a membrane transport system; the protein has no transmembrane segment"
+         },
+         {
+          "policy": "P7",
+          "note": "TC subfamily 3.A.18.1 (class 3) is a membrane transport system; the protein has no transmembrane segment"
+         }
+        ],
+        "tools_run": [
+         "antismash_harvest",
+         "catalytic_integrity",
+         "context_ingest",
+         "dbcan",
+         "eggnog_mapper",
+         "interproscan_ingest",
+         "localization",
+         "merops",
+         "p450",
+         "reference_homology",
+         "tcdb",
+         "transcription_factors"
+        ],
+        "summary": "Unknown, conserved (E3). Role from no role-giving class: family, orthology or support evidence only. 398 support item(s) in 403 informative row(s) from 12 annotator(s). Integrity not_assessed. TC family 3.A.18 and TC subfamily 3.A.18.1 give no transport role: the protein has no transmembrane segment (P7, card T342). Conflicts: P7, P7.",
+        "method": "funsuite-heuristic:annotation-reconcile"
+       }
+      },
+      {
+       "locus_tag": "AFUA_5G02420",
+       "gene_name": null,
+       "product": "SF3a splicing factor complex subunit PRP9",
+       "function": "other",
+       "is_core": false,
+       "annotation": {
+        "locus_tag": "AFUA_5G02420",
+        "protein_id": "XP_077660865.1",
+        "bgc_ids": [
+         "BGC_003_NC_007198.1"
+        ],
+        "role": "regulation",
+        "protein_class": "transcription_factor",
+        "subclass": "IPR007087",
+        "reaction_class": null,
+        "ec": [
+         "EC:6.5.1.1"
+        ],
+        "level": "E3",
+        "integrity": "not_applicable",
+        "localization": "Nucleus; Cytoplasm",
+        "tm_count": 0,
+        "flags": [],
+        "conflicts": [],
+        "tools_run": [
+         "antismash_harvest",
+         "catalytic_integrity",
+         "context_ingest",
+         "dbcan",
+         "eggnog_mapper",
+         "interproscan_ingest",
+         "localization",
+         "merops",
+         "p450",
+         "reference_homology",
+         "tcdb",
+         "transcription_factors"
+        ],
+        "summary": "Regulation (E3). Class: transcription factor (IPR007087). Role from the class transcription factor. 77 support item(s) in 87 informative row(s) from 12 annotator(s). Integrity not_applicable.",
+        "method": "funsuite-heuristic:annotation-reconcile"
+       }
+      },
+      {
+       "locus_tag": "AFUA_5G02430",
+       "gene_name": null,
+       "product": "ATP dependent DNA ligase domain protein",
+       "function": "other",
+       "is_core": false,
+       "annotation": {
+        "locus_tag": "AFUA_5G02430",
+        "protein_id": "XP_748099.2",
+        "bgc_ids": [
+         "BGC_003_NC_007198.1"
+        ],
+        "role": "unknown_conserved",
+        "protein_class": null,
+        "subclass": null,
+        "reaction_class": null,
+        "ec": [
+         "EC:6.5.1.1"
+        ],
+        "level": "E3",
+        "integrity": "not_assessed",
+        "localization": "Nucleus",
+        "tm_count": 0,
+        "flags": [],
+        "conflicts": [],
+        "tools_run": [
+         "antismash_harvest",
+         "catalytic_integrity",
+         "context_ingest",
+         "dbcan",
+         "eggnog_mapper",
+         "interproscan_ingest",
+         "localization",
+         "merops",
+         "p450",
+         "reference_homology",
+         "tcdb",
+         "transcription_factors"
+        ],
+        "summary": "Unknown, conserved (E3). Role from no role-giving class: family, orthology or support evidence only. 180 support item(s) in 187 informative row(s) from 12 annotator(s). Integrity not_assessed.",
+        "method": "funsuite-heuristic:annotation-reconcile"
+       }
+      },
+      {
+       "locus_tag": "AFUA_5G02470",
+       "gene_name": null,
+       "product": "NMT1/THI5 family protein",
+       "function": "other",
+       "is_core": false,
+       "annotation": {
+        "locus_tag": "AFUA_5G02470",
+        "protein_id": "XP_748095.1",
+        "bgc_ids": [
+         "BGC_003_NC_007198.1"
+        ],
+        "role": "unknown_conserved",
+        "protein_class": null,
+        "subclass": null,
+        "reaction_class": null,
+        "ec": [],
+        "level": "E3",
+        "integrity": "not_assessed",
+        "localization": "Cytoplasm",
+        "tm_count": 0,
+        "flags": [],
+        "conflicts": [
+         {
+          "policy": "P7",
+          "note": "TC family 3.A.1 (class 3) is a membrane transport system; the protein has no transmembrane segment"
+         }
+        ],
+        "tools_run": [
+         "antismash_harvest",
+         "catalytic_integrity",
+         "context_ingest",
+         "dbcan",
+         "eggnog_mapper",
+         "interproscan_ingest",
+         "localization",
+         "merops",
+         "p450",
+         "reference_homology",
+         "tcdb",
+         "transcription_factors"
+        ],
+        "summary": "Unknown, conserved (E3). Role from no role-giving class: family, orthology or support evidence only. 32 support item(s) in 34 informative row(s) from 12 annotator(s). Integrity not_assessed. TC family 3.A.1 gives no transport role: the protein has no transmembrane segment (P7, card T342). Characterized references swissprot_fungi:C4YMW2 (4-amino-5-hydroxymethyl-2-methylpyrimidine phosphate synthase), swissprot_fungi:P43534 (4-amino-5-hydroxymethyl-2-methylpyrimidine phosphate synthase THI5), swissprot_fungi:Q5A3Y5 (4-amino-5-hydroxymethyl-2-methylpyrimidine phosphate synthase) not E1: integrity not_assessed (P16). Conflicts: P7.",
+        "method": "funsuite-heuristic:annotation-reconcile"
+       }
+      },
+      {
+       "locus_tag": "AFUA_5G02490",
+       "gene_name": null,
+       "product": "zinc-binding alcohol dehydrogenase family protein",
+       "function": "biosynthetic-additional",
+       "is_core": false,
+       "annotation": {
+        "locus_tag": "AFUA_5G02490",
+        "protein_id": "XP_748093.1",
+        "bgc_ids": [
+         "BGC_003_NC_007198.1"
+        ],
+        "role": "tailoring",
+        "protein_class": "medium_chain_dehydrogenase",
+        "subclass": null,
+        "reaction_class": null,
+        "ec": [],
+        "level": "E3",
+        "integrity": "not_assessed",
+        "localization": "Cytoplasm",
+        "tm_count": 0,
+        "flags": [],
+        "conflicts": [],
+        "tools_run": [
+         "antismash_harvest",
+         "catalytic_integrity",
+         "context_ingest",
+         "dbcan",
+         "eggnog_mapper",
+         "interproscan_ingest",
+         "localization",
+         "merops",
+         "p450",
+         "reference_homology",
+         "tcdb",
+         "transcription_factors"
+        ],
+        "summary": "Tailoring (E3). Class: medium-chain dehydrogenase/reductase. Role from the class medium-chain dehydrogenase/reductase. 117 support item(s) in 117 informative row(s) from 12 annotator(s). Integrity not_assessed.",
+        "method": "funsuite-heuristic:annotation-reconcile"
+       }
+      }
+     ]
+    },
+    {
+     "consolidated_id": "BGC_004_NC_007198.1",
+     "annotation": {
+      "bgc_id": "BGC_004_NC_007198.1",
+      "locus_tags": [
+       "AFUA_5G02570",
+       "AFUA_5G02580",
+       "AFUA_5G02590",
+       "AFUA_5G02600",
+       "AFUA_5G02610",
+       "AFUA_5G02620",
+       "AFUA_5G02630",
+       "AFUA_5G02640",
+       "AFUA_5G02650",
+       "AFUA_5G02655",
+       "AFUA_5G02660",
+       "AFUA_5G02670",
+       "AFUA_5G02690",
+       "AFUA_5G02700",
+       "AFUA_5G02710",
+       "AFUA_5G02720",
+       "AFUA_5G02730",
+       "AFUA_5G02740",
+       "AFUA_5G02750",
+       "AFUA_5G02760"
+      ],
+      "tools_run": [
+       "antismash_harvest",
+       "catalytic_integrity",
+       "context_ingest",
+       "dbcan",
+       "eggnog_mapper",
+       "interproscan_ingest",
+       "localization",
+       "merops",
+       "p450",
+       "reference_homology",
+       "tcdb",
+       "transcription_factors"
+      ],
+      "method": "funsuite-heuristic:annotation-reconcile"
+     },
+     "genes": [
+      {
+       "locus_tag": "AFUA_5G02650",
+       "gene_name": null,
+       "product": "DUF4149 domain-containing protein",
+       "function": "other",
+       "is_core": false,
+       "annotation": {
+        "locus_tag": "AFUA_5G02650",
+        "protein_id": "XP_077660870.1",
+        "bgc_ids": [
+         "BGC_004_NC_007198.1"
+        ],
+        "role": "transport",
+        "protein_class": "tcdb_transport_system",
+        "subclass": "9.A.55",
+        "reaction_class": null,
+        "ec": [],
+        "level": "E1",
+        "integrity": "not_applicable",
+        "localization": "Mitochondrion",
+        "tm_count": 4,
+        "flags": [],
+        "conflicts": [],
+        "tools_run": [
+         "antismash_harvest",
+         "catalytic_integrity",
+         "context_ingest",
+         "dbcan",
+         "eggnog_mapper",
+         "interproscan_ingest",
+         "localization",
+         "merops",
+         "p450",
+         "reference_homology",
+         "tcdb",
+         "transcription_factors"
+        ],
+        "summary": "Transport (E1). Class: transport system (TCDB family) (9.A.55). Role from the class transport system (TCDB family). Level E1 from the characterized reference swissprot_fungi:A4DA06 (Xanthocillin biosynthesis cluster protein D) (Swiss-Prot Fungi, identity 0.88). 16 support item(s) in 17 informative row(s) from 12 annotator(s). Integrity not_applicable.",
+        "method": "funsuite-heuristic:annotation-reconcile"
+       }
+      },
+      {
+       "locus_tag": "AFUA_5G02655",
+       "gene_name": "xanC",
+       "product": "transcription factor xanC",
+       "function": "other",
+       "is_core": false,
+       "annotation": {
+        "locus_tag": "AFUA_5G02655",
+        "protein_id": "XP_001481490.1",
+        "bgc_ids": [
+         "BGC_004_NC_007198.1"
+        ],
+        "role": "regulation",
+        "protein_class": "transcription_factor",
+        "subclass": "IPR004827",
+        "reaction_class": null,
+        "ec": [],
+        "level": "E1",
+        "integrity": "not_applicable",
+        "localization": "Nucleus; Cytoplasm",
+        "tm_count": 0,
+        "flags": [],
+        "conflicts": [],
+        "tools_run": [
+         "antismash_harvest",
+         "catalytic_integrity",
+         "context_ingest",
+         "dbcan",
+         "eggnog_mapper",
+         "interproscan_ingest",
+         "localization",
+         "merops",
+         "p450",
+         "reference_homology",
+         "tcdb",
+         "transcription_factors"
+        ],
+        "summary": "Regulation (E1). Class: transcription factor (IPR004827). Role from the class transcription factor. Level E1 from the characterized reference swissprot_fungi:A4DA05 (Xanthocillin biosynthesis cluster transcription factor xanC) (Swiss-Prot Fungi, identity 1.00). 18 support item(s) in 18 informative row(s) from 12 annotator(s). Integrity not_applicable.",
+        "method": "funsuite-heuristic:annotation-reconcile"
+       }
+      },
+      {
+       "locus_tag": "AFUA_5G02690",
+       "gene_name": null,
+       "product": "putative C6 transcription factor",
+       "function": "other",
+       "is_core": false,
+       "annotation": {
+        "locus_tag": "AFUA_5G02690",
+        "protein_id": "XP_001481491.1",
+        "bgc_ids": [
+         "BGC_004_NC_007198.1"
+        ],
+        "role": "regulation",
+        "protein_class": "transcription_factor",
+        "subclass": "IPR001138",
+        "reaction_class": null,
+        "ec": [],
+        "level": "E3",
+        "integrity": "competent",
+        "localization": "Nucleus",
+        "tm_count": 0,
+        "flags": [],
+        "conflicts": [],
+        "tools_run": [
+         "antismash_harvest",
+         "catalytic_integrity",
+         "context_ingest",
+         "dbcan",
+         "eggnog_mapper",
+         "interproscan_ingest",
+         "localization",
+         "merops",
+         "p450",
+         "reference_homology",
+         "tcdb",
+         "transcription_factors"
+        ],
+        "summary": "Regulation (E3). Class: transcription factor (IPR001138). Role from the class transcription factor. 40 support item(s) in 48 informative row(s) from 12 annotator(s). Integrity competent.",
+        "method": "funsuite-heuristic:annotation-reconcile"
+       }
+      },
+      {
+       "locus_tag": "AFUA_5G02700",
+       "gene_name": null,
+       "product": "MFS transporter",
+       "function": "transport",
+       "is_core": false,
+       "annotation": {
+        "locus_tag": "AFUA_5G02700",
+        "protein_id": "XP_748072.1",
+        "bgc_ids": [
+         "BGC_004_NC_007198.1"
+        ],
+        "role": "transport",
+        "protein_class": "mfs_transporter",
+        "subclass": "2.A.1.2",
+        "reaction_class": null,
+        "ec": [],
+        "level": "E1",
+        "integrity": "not_applicable",
+        "localization": "Cell membrane",
+        "tm_count": 12,
+        "flags": [],
+        "conflicts": [],
+        "tools_run": [
+         "antismash_harvest",
+         "catalytic_integrity",
+         "context_ingest",
+         "dbcan",
+         "eggnog_mapper",
+         "interproscan_ingest",
+         "localization",
+         "merops",
+         "p450",
+         "reference_homology",
+         "tcdb",
+         "transcription_factors"
+        ],
+        "summary": "Transport (E1). Class: major facilitator superfamily transporter (2.A.1.2). Role from the class major facilitator superfamily transporter. Level E1 from the characterized reference swissprot_fungi:B6HIC2 (MFS-rype transporter paaT) (Swiss-Prot Fungi, identity 0.77). 128 support item(s) in 131 informative row(s) from 12 annotator(s). Integrity not_applicable. Other classes in its evidence: transport system (TCDB family).",
+        "method": "funsuite-heuristic:annotation-reconcile"
+       }
+      },
+      {
+       "locus_tag": "AFUA_5G02710",
+       "gene_name": null,
+       "product": "uncharacterized protein",
+       "function": "other",
+       "is_core": false,
+       "annotation": {
+        "locus_tag": "AFUA_5G02710",
+        "protein_id": "XP_748071.1",
+        "bgc_ids": [
+         "BGC_004_NC_007198.1"
+        ],
+        "role": "unknown",
+        "protein_class": null,
+        "subclass": null,
+        "reaction_class": null,
+        "ec": [],
+        "level": "E5",
+        "integrity": "not_assessed",
+        "localization": "Cytoplasm",
+        "tm_count": 0,
+        "flags": [],
+        "conflicts": [],
+        "tools_run": [
+         "antismash_harvest",
+         "catalytic_integrity",
+         "context_ingest",
+         "dbcan",
+         "eggnog_mapper",
+         "interproscan_ingest",
+         "localization",
+         "merops",
+         "p450",
+         "reference_homology",
+         "tcdb",
+         "transcription_factors"
+        ],
+        "summary": "Unknown (E5): no row of the 12 annotator(s) that ran informs a role or a level.",
+        "method": "funsuite-heuristic:annotation-reconcile"
+       }
+      },
+      {
+       "locus_tag": "AFUA_5G02750",
+       "gene_name": null,
+       "product": "cytochrome c oxidase subunit VI",
+       "function": "other",
+       "is_core": false,
+       "annotation": {
+        "locus_tag": "AFUA_5G02750",
+        "protein_id": "XP_748067.1",
+        "bgc_ids": [
+         "BGC_004_NC_007198.1"
+        ],
+        "role": "unknown_conserved",
+        "protein_class": null,
+        "subclass": null,
+        "reaction_class": null,
+        "ec": [],
+        "level": "E3",
+        "integrity": "not_assessed",
+        "localization": "Mitochondrion",
+        "tm_count": 0,
+        "flags": [],
+        "conflicts": [
+         {
+          "policy": "P7",
+          "note": "TC family 3.D.4 (class 3) is a membrane transport system; the protein has no transmembrane segment"
+         }
+        ],
+        "tools_run": [
+         "antismash_harvest",
+         "catalytic_integrity",
+         "context_ingest",
+         "dbcan",
+         "eggnog_mapper",
+         "interproscan_ingest",
+         "localization",
+         "merops",
+         "p450",
+         "reference_homology",
+         "tcdb",
+         "transcription_factors"
+        ],
+        "summary": "Unknown, conserved (E3). Role from no role-giving class: family, orthology or support evidence only. 30 support item(s) in 36 informative row(s) from 12 annotator(s). Integrity not_assessed. TC family 3.D.4 gives no transport role: the protein has no transmembrane segment (P7, card T342). Conflicts: P7.",
+        "method": "funsuite-heuristic:annotation-reconcile"
+       }
+      },
+      {
+       "locus_tag": "AFUA_5G02760",
+       "gene_name": null,
+       "product": "elongation of very long chain fatty acids protein",
+       "function": "other",
+       "is_core": false,
+       "annotation": {
+        "locus_tag": "AFUA_5G02760",
+        "protein_id": "XP_748066.1",
+        "bgc_ids": [
+         "BGC_004_NC_007198.1"
+        ],
+        "role": "unknown_conserved",
+        "protein_class": "tcdb_accessory_factor",
+        "subclass": "8.A.221.1",
+        "reaction_class": null,
+        "ec": [
+         "EC:2.3.1.199"
+        ],
+        "level": "E3",
+        "integrity": "not_assessed",
+        "localization": "Endoplasmic reticulum",
+        "tm_count": 7,
+        "flags": [],
+        "conflicts": [],
+        "tools_run": [
+         "antismash_harvest",
+         "catalytic_integrity",
+         "context_ingest",
+         "dbcan",
+         "eggnog_mapper",
+         "interproscan_ingest",
+         "localization",
+         "merops",
+         "p450",
+         "reference_homology",
+         "tcdb",
+         "transcription_factors"
+        ],
+        "summary": "Unknown, conserved (E3). Class: accessory factor of a transport system (TCDB class 8) (8.A.221.1). Role from no role-giving class: the class accessory factor of a transport system (TCDB class 8) gives no role. 54 support item(s) in 58 informative row(s) from 12 annotator(s). Integrity not_assessed. Characterized references swissprot_fungi:P25358 (Fatty acid elongase 2), swissprot_fungi:P39540 (Fatty acid elongase 1), swissprot_fungi:P40319 (Fatty acid elongase 3) and 1 more not E1: integrity not_assessed (P16).",
+        "method": "funsuite-heuristic:annotation-reconcile"
+       }
+      }
+     ]
+    },
+    {
+     "consolidated_id": "BGC_005_NC_007198.1",
+     "annotation": {
+      "bgc_id": "BGC_005_NC_007198.1",
+      "locus_tags": [
+       "AFUA_5G04010",
+       "AFUA_5G04020",
+       "AFUA_5G04030",
+       "AFUA_5G04040",
+       "AFUA_5G04050",
+       "AFUA_5G04060",
+       "AFUA_5G04070",
+       "AFUA_5G04080",
+       "AFUA_5G04090",
+       "AFUA_5G04100",
+       "AFUA_5G04110",
+       "AFUA_5G04120",
+       "AFUA_5G04130",
+       "AFUA_5G04135",
+       "AFUA_5G04140",
+       "AFUA_5G04150"
+      ],
+      "tools_run": [
+       "antismash_harvest",
+       "catalytic_integrity",
+       "context_ingest",
+       "dbcan",
+       "eggnog_mapper",
+       "interproscan_ingest",
+       "localization",
+       "merops",
+       "p450",
+       "reference_homology",
+       "tcdb",
+       "transcription_factors"
+      ],
+      "method": "funsuite-heuristic:annotation-reconcile"
+     },
+     "genes": [
+      {
+       "locus_tag": "AFUA_5G04060",
+       "gene_name": null,
+       "product": "E2 ubiquitin-conjugating protein UBC7",
+       "function": "other",
+       "is_core": false,
+       "annotation": {
+        "locus_tag": "AFUA_5G04060",
+        "protein_id": "XP_747938.1",
+        "bgc_ids": [
+         "BGC_005_NC_007198.1"
+        ],
+        "role": "unknown_conserved",
+        "protein_class": null,
+        "subclass": null,
+        "reaction_class": null,
+        "ec": [
+         "EC:2.3.2.23"
+        ],
+        "level": "E3",
+        "integrity": "not_assessed",
+        "localization": "Cytoplasm",
+        "tm_count": 0,
+        "flags": [],
+        "conflicts": [
+         {
+          "policy": "P7",
+          "note": "TC family 3.A.16 (class 3) is a membrane transport system; the protein has no transmembrane segment"
+         },
+         {
+          "policy": "P7",
+          "note": "TC subfamily 3.A.16.1 (class 3) is a membrane transport system; the protein has no transmembrane segment"
+         }
+        ],
+        "tools_run": [
+         "antismash_harvest",
+         "catalytic_integrity",
+         "context_ingest",
+         "dbcan",
+         "eggnog_mapper",
+         "interproscan_ingest",
+         "localization",
+         "merops",
+         "p450",
+         "reference_homology",
+         "tcdb",
+         "transcription_factors"
+        ],
+        "summary": "Unknown, conserved (E3). Role from no role-giving class: family, orthology or support evidence only. 85 support item(s) in 86 informative row(s) from 12 annotator(s). Integrity not_assessed. TC family 3.A.16 and TC subfamily 3.A.16.1 give no transport role: the protein has no transmembrane segment (P7, card T342). Characterized references swissprot_fungi:O00102 (Ubiquitin-conjugating enzyme E2-18 kDa), swissprot_fungi:Q02159 (Ubiquitin-conjugating enzyme E2 7), swissprot_fungi:Q9Y818 (Ubiquitin-conjugating enzyme E2 15) not E1: integrity not_assessed (P16). Conflicts: P7, P7.",
+        "method": "funsuite-heuristic:annotation-reconcile"
+       }
+      },
+      {
+       "locus_tag": "AFUA_5G04100",
+       "gene_name": "gprF",
+       "product": "PQ-loop repeat-containing protein",
+       "function": "other",
+       "is_core": false,
+       "annotation": {
+        "locus_tag": "AFUA_5G04100",
+        "protein_id": "XP_747934.1",
+        "bgc_ids": [
+         "BGC_005_NC_007198.1"
+        ],
+        "role": "transport",
+        "protein_class": "tcdb_transport_system",
+        "subclass": "2.A.43",
+        "reaction_class": null,
+        "ec": [],
+        "level": "E3",
+        "integrity": "not_applicable",
+        "localization": "Lysosome/Vacuole",
+        "tm_count": 7,
+        "flags": [],
+        "conflicts": [],
+        "tools_run": [
+         "antismash_harvest",
+         "catalytic_integrity",
+         "context_ingest",
+         "dbcan",
+         "eggnog_mapper",
+         "interproscan_ingest",
+         "localization",
+         "merops",
+         "p450",
+         "reference_homology",
+         "tcdb",
+         "transcription_factors"
+        ],
+        "summary": "Transport (E3). Class: transport system (TCDB family) (2.A.43). Role from the class transport system (TCDB family). 38 support item(s) in 40 informative row(s) from 12 annotator(s). Integrity not_applicable.",
+        "method": "funsuite-heuristic:annotation-reconcile"
+       }
+      },
+      {
+       "locus_tag": "AFUA_5G04130",
+       "gene_name": null,
+       "product": "cyclin-dependent serine/threonine-protein kinase phoA",
+       "function": "regulatory",
+       "is_core": false,
+       "annotation": {
+        "locus_tag": "AFUA_5G04130",
+        "protein_id": "XP_747931.1",
+        "bgc_ids": [
+         "BGC_005_NC_007198.1"
+        ],
+        "role": "unknown_conserved",
+        "protein_class": null,
+        "subclass": null,
+        "reaction_class": null,
+        "ec": [
+         "EC:2.7.11.1"
+        ],
+        "level": "E3",
+        "integrity": "not_assessed",
+        "localization": "Cytoplasm; Nucleus",
+        "tm_count": 0,
+        "flags": [],
+        "conflicts": [
+         {
+          "policy": "P7",
+          "note": "TC subfamily 1.I.1.1 (class 1) is a membrane transport system; the protein has no transmembrane segment"
+         },
+         {
+          "policy": "P7",
+          "note": "TC family 1.I.1 (class 1) is a membrane transport system; the protein has no transmembrane segment"
+         }
+        ],
+        "tools_run": [
+         "antismash_harvest",
+         "catalytic_integrity",
+         "context_ingest",
+         "dbcan",
+         "eggnog_mapper",
+         "interproscan_ingest",
+         "localization",
+         "merops",
+         "p450",
+         "reference_homology",
+         "tcdb",
+         "transcription_factors"
+        ],
+        "summary": "Unknown, conserved (E3). Role from no role-giving class: family, orthology or support evidence only. 419 support item(s) in 423 informative row(s) from 12 annotator(s). Integrity not_assessed. TC family 1.I.1 and TC subfamily 1.I.1.1 give no transport role: the protein has no transmembrane segment (P7, card T342). Conflicts: P7, P7.",
+        "method": "funsuite-heuristic:annotation-reconcile"
+       }
+      }
+     ]
+    },
+    {
+     "consolidated_id": "BGC_006_NC_007198.1",
+     "annotation": {
+      "bgc_id": "BGC_006_NC_007198.1",
+      "locus_tags": [
+       "AFUA_5G09960",
+       "AFUA_5G09970",
+       "AFUA_5G09980",
+       "AFUA_5G09990",
+       "AFUA_5G10010",
+       "AFUA_5G10020",
+       "AFUA_5G10040",
+       "AFUA_5G10050",
+       "AFUA_5G10060",
+       "AFUA_5G10070",
+       "AFUA_5G10080",
+       "AFUA_5G10090",
+       "AFUA_5G10100",
+       "AFUA_5G10110",
+       "AFUA_5G10120",
+       "AFUA_5G10130",
+       "AFUA_5G10140",
+       "AFUA_5G10150",
+       "AFUA_5G10160",
+       "AFUA_5G10170",
+       "AFUA_5G10180",
+       "AFUA_5G10190",
+       "AFUA_5G10200",
+       "AFUA_5G10210",
+       "AFUA_5G10220",
+       "AFUA_5G10240",
+       "AFUA_5G10250",
+       "AFUA_5G10270",
+       "AFUA_5G10280"
+      ],
+      "tools_run": [
+       "antismash_harvest",
+       "catalytic_integrity",
+       "context_ingest",
+       "dbcan",
+       "eggnog_mapper",
+       "interproscan_ingest",
+       "localization",
+       "merops",
+       "p450",
+       "reference_homology",
+       "tcdb",
+       "transcription_factors"
+      ],
+      "method": "funsuite-heuristic:annotation-reconcile"
+     },
+     "genes": [
+      {
+       "locus_tag": "AFUA_5G09990",
+       "gene_name": null,
+       "product": "transcription factor domain-containing protein",
+       "function": "other",
+       "is_core": false,
+       "annotation": {
+        "locus_tag": "AFUA_5G09990",
+        "protein_id": "XP_077660965.1",
+        "bgc_ids": [
+         "BGC_006_NC_007198.1"
+        ],
+        "role": "regulation",
+        "protein_class": "transcription_factor",
+        "subclass": "IPR001138",
+        "reaction_class": null,
+        "ec": [],
+        "level": "E3",
+        "integrity": "competent",
+        "localization": "Nucleus",
+        "tm_count": 0,
+        "flags": [],
+        "conflicts": [],
+        "tools_run": [
+         "antismash_harvest",
+         "catalytic_integrity",
+         "context_ingest",
+         "dbcan",
+         "eggnog_mapper",
+         "interproscan_ingest",
+         "localization",
+         "merops",
+         "p450",
+         "reference_homology",
+         "tcdb",
+         "transcription_factors"
+        ],
+        "summary": "Regulation (E3). Class: transcription factor (IPR001138). Role from the class transcription factor. 44 support item(s) in 52 informative row(s) from 12 annotator(s). Integrity competent.",
+        "method": "funsuite-heuristic:annotation-reconcile"
+       }
+      },
+      {
+       "locus_tag": "AFUA_5G10020",
+       "gene_name": null,
+       "product": "putative sensor histidine kinase/response regulator",
+       "function": "other",
+       "is_core": false,
+       "annotation": {
+        "locus_tag": "AFUA_5G10020",
+        "protein_id": "XP_753639.1",
+        "bgc_ids": [
+         "BGC_006_NC_007198.1"
+        ],
+        "role": "unknown",
+        "protein_class": null,
+        "subclass": null,
+        "reaction_class": null,
+        "ec": [],
+        "level": "E5",
+        "integrity": "not_assessed",
+        "localization": "Nucleus",
+        "tm_count": 0,
+        "flags": [],
+        "conflicts": [],
+        "tools_run": [
+         "antismash_harvest",
+         "catalytic_integrity",
+         "context_ingest",
+         "dbcan",
+         "eggnog_mapper",
+         "interproscan_ingest",
+         "localization",
+         "merops",
+         "p450",
+         "reference_homology",
+         "tcdb",
+         "transcription_factors"
+        ],
+        "summary": "Unknown (E5): no row of the 12 annotator(s) that ran informs a role or a level.",
+        "method": "funsuite-heuristic:annotation-reconcile"
+       }
+      },
+      {
+       "locus_tag": "AFUA_5G10040",
+       "gene_name": null,
+       "product": "Zn(II)2Cys6 transcription factor",
+       "function": "other",
+       "is_core": false,
+       "annotation": {
+        "locus_tag": "AFUA_5G10040",
+        "protein_id": "XP_077660966.1",
+        "bgc_ids": [
+         "BGC_006_NC_007198.1"
+        ],
+        "role": "regulation",
+        "protein_class": "transcription_factor",
+        "subclass": "IPR001138",
+        "reaction_class": null,
+        "ec": [],
+        "level": "E3",
+        "integrity": "competent",
+        "localization": "Nucleus",
+        "tm_count": 0,
+        "flags": [],
+        "conflicts": [],
+        "tools_run": [
+         "antismash_harvest",
+         "catalytic_integrity",
+         "context_ingest",
+         "dbcan",
+         "eggnog_mapper",
+         "interproscan_ingest",
+         "localization",
+         "merops",
+         "p450",
+         "reference_homology",
+         "tcdb",
+         "transcription_factors"
+        ],
+        "summary": "Regulation (E3). Class: transcription factor (IPR001138). Role from the class transcription factor. 59 support item(s) in 67 informative row(s) from 12 annotator(s). Integrity competent.",
+        "method": "funsuite-heuristic:annotation-reconcile"
+       }
+      },
+      {
+       "locus_tag": "AFUA_5G10130",
+       "gene_name": null,
+       "product": "putative bZIP transcription factor",
+       "function": "other",
+       "is_core": false,
+       "annotation": {
+        "locus_tag": "AFUA_5G10130",
+        "protein_id": "XP_753629.2",
+        "bgc_ids": [
+         "BGC_006_NC_007198.1"
+        ],
+        "role": "regulation",
+        "protein_class": "transcription_factor",
+        "subclass": "IPR004827",
+        "reaction_class": null,
+        "ec": [],
+        "level": "E3",
+        "integrity": "not_applicable",
+        "localization": "Nucleus; Cytoplasm",
+        "tm_count": 0,
+        "flags": [],
+        "conflicts": [],
+        "tools_run": [
+         "antismash_harvest",
+         "catalytic_integrity",
+         "context_ingest",
+         "dbcan",
+         "eggnog_mapper",
+         "interproscan_ingest",
+         "localization",
+         "merops",
+         "p450",
+         "reference_homology",
+         "tcdb",
+         "transcription_factors"
+        ],
+        "summary": "Regulation (E3). Class: transcription factor (IPR004827). Role from the class transcription factor. 14 support item(s) in 14 informative row(s) from 12 annotator(s). Integrity not_applicable.",
+        "method": "funsuite-heuristic:annotation-reconcile"
+       }
+      },
+      {
+       "locus_tag": "AFUA_5G10140",
+       "gene_name": null,
+       "product": "putative MFS multidrug transporter",
+       "function": "transport",
+       "is_core": false,
+       "annotation": {
+        "locus_tag": "AFUA_5G10140",
+        "protein_id": "XP_753627.1",
+        "bgc_ids": [
+         "BGC_006_NC_007198.1"
+        ],
+        "role": "transport",
+        "protein_class": "mfs_transporter",
+        "subclass": "2.A.1",
+        "reaction_class": null,
+        "ec": [
+         "EC:6.3.5.3"
+        ],
+        "level": "E3",
+        "integrity": "not_applicable",
+        "localization": "Lysosome/Vacuole; Cell membrane",
+        "tm_count": 6,
+        "flags": [],
+        "conflicts": [],
+        "tools_run": [
+         "antismash_harvest",
+         "catalytic_integrity",
+         "context_ingest",
+         "dbcan",
+         "eggnog_mapper",
+         "interproscan_ingest",
+         "localization",
+         "merops",
+         "p450",
+         "reference_homology",
+         "tcdb",
+         "transcription_factors"
+        ],
+        "summary": "Transport (E3). Class: major facilitator superfamily transporter (2.A.1). Role from the class major facilitator superfamily transporter. 75 support item(s) in 79 informative row(s) from 12 annotator(s). Integrity not_applicable. Other classes in its evidence: transport system (TCDB family).",
+        "method": "funsuite-heuristic:annotation-reconcile"
+       }
+      },
+      {
+       "locus_tag": "AFUA_5G10220",
+       "gene_name": null,
+       "product": "zinc-binding alcohol dehydrogenase family protein",
+       "function": "biosynthetic-additional",
+       "is_core": false,
+       "annotation": {
+        "locus_tag": "AFUA_5G10220",
+        "protein_id": "XP_753618.1",
+        "bgc_ids": [
+         "BGC_006_NC_007198.1"
+        ],
+        "role": "tailoring",
+        "protein_class": "medium_chain_dehydrogenase",
+        "subclass": null,
+        "reaction_class": null,
+        "ec": [
+         "EC:1.6.5.5"
+        ],
+        "level": "E3",
+        "integrity": "not_assessed",
+        "localization": "Cytoplasm",
+        "tm_count": 0,
+        "flags": [],
+        "conflicts": [],
+        "tools_run": [
+         "antismash_harvest",
+         "catalytic_integrity",
+         "context_ingest",
+         "dbcan",
+         "eggnog_mapper",
+         "interproscan_ingest",
+         "localization",
+         "merops",
+         "p450",
+         "reference_homology",
+         "tcdb",
+         "transcription_factors"
+        ],
+        "summary": "Tailoring (E3). Class: medium-chain dehydrogenase/reductase. Role from the class medium-chain dehydrogenase/reductase. 159 support item(s) in 160 informative row(s) from 12 annotator(s). Integrity not_assessed.",
+        "method": "funsuite-heuristic:annotation-reconcile"
+       }
+      },
+      {
+       "locus_tag": "AFUA_5G10250",
+       "gene_name": null,
+       "product": "LITAF-like zinc ribbon domain-containing protein",
+       "function": "other",
+       "is_core": false,
+       "annotation": {
+        "locus_tag": "AFUA_5G10250",
+        "protein_id": "XP_753615.1",
+        "bgc_ids": [
+         "BGC_006_NC_007198.1"
+        ],
+        "role": "transport",
+        "protein_class": "tcdb_transport_system",
+        "subclass": "9.B.230.1",
+        "reaction_class": null,
+        "ec": [],
+        "level": "E3",
+        "integrity": "not_applicable",
+        "localization": "Cytoplasm",
+        "tm_count": 2,
+        "flags": [],
+        "conflicts": [],
+        "tools_run": [
+         "antismash_harvest",
+         "catalytic_integrity",
+         "context_ingest",
+         "dbcan",
+         "eggnog_mapper",
+         "interproscan_ingest",
+         "localization",
+         "merops",
+         "p450",
+         "reference_homology",
+         "tcdb",
+         "transcription_factors"
+        ],
+        "summary": "Transport (E3). Class: transport system (TCDB family) (9.B.230.1). Role from the class transport system (TCDB family). 13 support item(s) in 14 informative row(s) from 12 annotator(s). Integrity not_applicable.",
+        "method": "funsuite-heuristic:annotation-reconcile"
+       }
+      }
+     ]
+    },
+    {
+     "consolidated_id": "BGC_007_NC_007198.1",
+     "annotation": {
+      "bgc_id": "BGC_007_NC_007198.1",
+      "locus_tags": [
+       "AFUA_5G12660",
+       "AFUA_5G12670",
+       "AFUA_5G12680",
+       "AFUA_5G12690",
+       "AFUA_5G12700",
+       "AFUA_5G12710",
+       "AFUA_5G12720",
+       "AFUA_5G12730",
+       "AFUA_5G12740",
+       "AFUA_5G12750",
+       "AFUA_5G12760",
+       "AFUA_5G12770",
+       "AFUA_5G12780",
+       "AFUA_5G12790",
+       "AFUA_5G12800",
+       "AFUA_5G12810",
+       "AFUA_5G12820",
+       "AFUA_5G12830",
+       "AFUA_5G12840",
+       "AFUA_5G12850",
+       "AFUA_5G12860"
+      ],
+      "tools_run": [
+       "antismash_harvest",
+       "catalytic_integrity",
+       "context_ingest",
+       "dbcan",
+       "eggnog_mapper",
+       "interproscan_ingest",
+       "localization",
+       "merops",
+       "p450",
+       "reference_homology",
+       "tcdb",
+       "transcription_factors"
+      ],
+      "method": "funsuite-heuristic:annotation-reconcile"
+     },
+     "genes": [
+      {
+       "locus_tag": "AFUA_5G12670",
+       "gene_name": null,
+       "product": "nuclear pore complex Nup192/Nup205 family protein",
+       "function": "other",
+       "is_core": false,
+       "annotation": {
+        "locus_tag": "AFUA_5G12670",
+        "protein_id": "XP_077661011.1",
+        "bgc_ids": [
+         "BGC_007_NC_007198.1"
+        ],
+        "role": "unknown_conserved",
+        "protein_class": null,
+        "subclass": null,
+        "reaction_class": null,
+        "ec": [],
+        "level": "E3",
+        "integrity": "not_assessed",
+        "localization": "Nucleus; Cytoplasm",
+        "tm_count": 0,
+        "flags": [],
+        "conflicts": [
+         {
+          "policy": "P7",
+          "note": "TC family 1.I.1 (class 1) is a membrane transport system; the protein has no transmembrane segment"
+         }
+        ],
+        "tools_run": [
+         "antismash_harvest",
+         "catalytic_integrity",
+         "context_ingest",
+         "dbcan",
+         "eggnog_mapper",
+         "interproscan_ingest",
+         "localization",
+         "merops",
+         "p450",
+         "reference_homology",
+         "tcdb",
+         "transcription_factors"
+        ],
+        "summary": "Unknown, conserved (E3). Role from no role-giving class: family, orthology or support evidence only. 35 support item(s) in 38 informative row(s) from 12 annotator(s). Integrity not_assessed. TC family 1.I.1 gives no transport role: the protein has no transmembrane segment (P7, card T342). Conflicts: P7.",
+        "method": "funsuite-heuristic:annotation-reconcile"
+       }
+      },
+      {
+       "locus_tag": "AFUA_5G12710",
+       "gene_name": null,
+       "product": "TPR domain protein",
+       "function": "other",
+       "is_core": false,
+       "annotation": {
+        "locus_tag": "AFUA_5G12710",
+        "protein_id": "XP_753382.1",
+        "bgc_ids": [
+         "BGC_007_NC_007198.1"
+        ],
+        "role": "unknown_conserved",
+        "protein_class": null,
+        "subclass": null,
+        "reaction_class": null,
+        "ec": [
+         "EC:2.1.1.357"
+        ],
+        "level": "E3",
+        "integrity": "not_assessed",
+        "localization": "Nucleus; Cytoplasm",
+        "tm_count": 0,
+        "flags": [],
+        "conflicts": [],
+        "tools_run": [
+         "antismash_harvest",
+         "catalytic_integrity",
+         "context_ingest",
+         "dbcan",
+         "eggnog_mapper",
+         "interproscan_ingest",
+         "localization",
+         "merops",
+         "p450",
+         "reference_homology",
+         "tcdb",
+         "transcription_factors"
+        ],
+        "summary": "Unknown, conserved (E3). Role from no role-giving class: family, orthology or support evidence only. 153 support item(s) in 156 informative row(s) from 12 annotator(s). Integrity not_assessed.",
+        "method": "funsuite-heuristic:annotation-reconcile"
+       }
+      },
+      {
+       "locus_tag": "AFUA_5G12720",
+       "gene_name": null,
+       "product": "putative ABC multidrug transporter",
+       "function": "transport",
+       "is_core": false,
+       "annotation": {
+        "locus_tag": "AFUA_5G12720",
+        "protein_id": "XP_753381.1",
+        "bgc_ids": [
+         "BGC_007_NC_007198.1"
+        ],
+        "role": "transport",
+        "protein_class": "abc_transporter",
+        "subclass": "3.A.1",
+        "reaction_class": null,
+        "ec": [
+         "EC:7.6.2.3"
+        ],
+        "level": "E3",
+        "integrity": "degraded",
+        "localization": "Lysosome/Vacuole",
+        "tm_count": 15,
+        "flags": [],
+        "conflicts": [],
+        "tools_run": [
+         "antismash_harvest",
+         "catalytic_integrity",
+         "context_ingest",
+         "dbcan",
+         "eggnog_mapper",
+         "interproscan_ingest",
+         "localization",
+         "merops",
+         "p450",
+         "reference_homology",
+         "tcdb",
+         "transcription_factors"
+        ],
+        "summary": "Transport (E3). Class: ABC transporter (3.A.1). Role from the class ABC transporter. 443 support item(s) in 452 informative row(s) from 12 annotator(s). Integrity degraded. Other classes in its evidence: transport system (TCDB family).",
+        "method": "funsuite-heuristic:annotation-reconcile"
+       }
+      },
+      {
+       "locus_tag": "AFUA_5G12740",
+       "gene_name": null,
+       "product": "uncharacterized protein",
+       "function": "other",
+       "is_core": false,
+       "annotation": {
+        "locus_tag": "AFUA_5G12740",
+        "protein_id": "XP_077661014.1",
+        "bgc_ids": [
+         "BGC_007_NC_007198.1"
+        ],
+        "role": "transport",
+        "protein_class": "mfs_transporter",
+        "subclass": "2.A.1",
+        "reaction_class": null,
+        "ec": [],
+        "level": "E3",
+        "integrity": "not_applicable",
+        "localization": "Lysosome/Vacuole",
+        "tm_count": 12,
+        "flags": [],
+        "conflicts": [],
+        "tools_run": [
+         "antismash_harvest",
+         "catalytic_integrity",
+         "context_ingest",
+         "dbcan",
+         "eggnog_mapper",
+         "interproscan_ingest",
+         "localization",
+         "merops",
+         "p450",
+         "reference_homology",
+         "tcdb",
+         "transcription_factors"
+        ],
+        "summary": "Transport (E3). Class: major facilitator superfamily transporter (2.A.1). Role from the class major facilitator superfamily transporter. 60 support item(s) in 63 informative row(s) from 12 annotator(s). Integrity not_applicable. Other classes in its evidence: transport system (TCDB family).",
+        "method": "funsuite-heuristic:annotation-reconcile"
+       }
+      },
+      {
+       "locus_tag": "AFUA_5G12760",
+       "gene_name": null,
+       "product": "CCCH zinc finger DNA binding protein",
+       "function": "other",
+       "is_core": false,
+       "annotation": {
+        "locus_tag": "AFUA_5G12760",
+        "protein_id": "XP_753377.3",
+        "bgc_ids": [
+         "BGC_007_NC_007198.1"
+        ],
+        "role": "unknown_conserved",
+        "protein_class": null,
+        "subclass": null,
+        "reaction_class": null,
+        "ec": [],
+        "level": "E3",
+        "integrity": "not_assessed",
+        "localization": "Cytoplasm",
+        "tm_count": 0,
+        "flags": [],
+        "conflicts": [],
+        "tools_run": [
+         "antismash_harvest",
+         "catalytic_integrity",
+         "context_ingest",
+         "dbcan",
+         "eggnog_mapper",
+         "interproscan_ingest",
+         "localization",
+         "merops",
+         "p450",
+         "reference_homology",
+         "tcdb",
+         "transcription_factors"
+        ],
+        "summary": "Unknown, conserved (E3). Role from no role-giving class: family, orthology or support evidence only. 38 support item(s) in 38 informative row(s) from 12 annotator(s). Integrity not_assessed.",
+        "method": "funsuite-heuristic:annotation-reconcile"
+       }
+      },
+      {
+       "locus_tag": "AFUA_5G12820",
+       "gene_name": null,
+       "product": "putative mitochondrial inner membrane protease subunit 1",
+       "function": "other",
+       "is_core": false,
+       "annotation": {
+        "locus_tag": "AFUA_5G12820",
+        "protein_id": "XP_753371.1",
+        "bgc_ids": [
+         "BGC_007_NC_007198.1"
+        ],
+        "role": "other_enzymatic",
+        "protein_class": "peptidase",
+        "subclass": "S26",
+        "reaction_class": null,
+        "ec": [],
+        "level": "E3",
+        "integrity": "not_assessed",
+        "localization": "Mitochondrion",
+        "tm_count": 1,
+        "flags": [],
+        "conflicts": [],
+        "tools_run": [
+         "antismash_harvest",
+         "catalytic_integrity",
+         "context_ingest",
+         "dbcan",
+         "eggnog_mapper",
+         "interproscan_ingest",
+         "localization",
+         "merops",
+         "p450",
+         "reference_homology",
+         "tcdb",
+         "transcription_factors"
+        ],
+        "summary": "Other enzymatic (E3). Class: peptidase (S26). Role from the class peptidase. 37 support item(s) in 40 informative row(s) from 12 annotator(s). Integrity not_assessed. Other classes in its evidence: transport system (TCDB family).",
+        "method": "funsuite-heuristic:annotation-reconcile"
+       }
+      }
+     ]
+    },
+    {
+     "consolidated_id": "BGC_008_NC_007198.1",
+     "annotation": {
+      "bgc_id": "BGC_008_NC_007198.1",
+      "locus_tags": [
+       "AFUA_5G14540",
+       "AFUA_5G14550",
+       "AFUA_5G14560",
+       "AFUA_5G14570",
+       "AFUA_5G14582",
+       "AFUA_5G14600",
+       "AFUA_5G14610",
+       "AFUA_5G14620",
+       "AFUA_5G14630",
+       "AFUA_5G14640",
+       "AFUA_5G14650",
+       "AFUA_5G14660",
+       "AFUA_5G14670",
+       "AFUA_5G14680",
+       "AFUA_5G14690",
+       "AFUA_5G14700",
+       "AFUA_5G14710"
+      ],
+      "tools_run": [
+       "antismash_harvest",
+       "catalytic_integrity",
+       "context_ingest",
+       "dbcan",
+       "eggnog_mapper",
+       "interproscan_ingest",
+       "localization",
+       "merops",
+       "p450",
+       "reference_homology",
+       "tcdb",
+       "transcription_factors"
+      ],
+      "method": "funsuite-heuristic:annotation-reconcile"
+     },
+     "genes": [
+      {
+       "locus_tag": "AFUA_5G14540",
+       "gene_name": null,
+       "product": "sugar porter family MFS transporter",
+       "function": "other",
+       "is_core": false,
+       "annotation": {
+        "locus_tag": "AFUA_5G14540",
+        "protein_id": "XP_753203.1",
+        "bgc_ids": [
+         "BGC_008_NC_007198.1"
+        ],
+        "role": "transport",
+        "protein_class": "mfs_transporter",
+        "subclass": "2.A.1.1",
+        "reaction_class": null,
+        "ec": [],
+        "level": "E3",
+        "integrity": "not_applicable",
+        "localization": "Cell membrane",
+        "tm_count": 12,
+        "flags": [],
+        "conflicts": [],
+        "tools_run": [
+         "antismash_harvest",
+         "catalytic_integrity",
+         "context_ingest",
+         "dbcan",
+         "eggnog_mapper",
+         "interproscan_ingest",
+         "localization",
+         "merops",
+         "p450",
+         "reference_homology",
+         "tcdb",
+         "transcription_factors"
+        ],
+        "summary": "Transport (E3). Class: major facilitator superfamily transporter (2.A.1.1). Role from the class major facilitator superfamily transporter. 139 support item(s) in 146 informative row(s) from 12 annotator(s). Integrity not_applicable. Other classes in its evidence: transport system (TCDB family).",
+        "method": "funsuite-heuristic:annotation-reconcile"
+       }
+      },
+      {
+       "locus_tag": "AFUA_5G14650",
+       "gene_name": null,
+       "product": "RING finger protein",
+       "function": "other",
+       "is_core": false,
+       "annotation": {
+        "locus_tag": "AFUA_5G14650",
+        "protein_id": "XP_753192.1",
+        "bgc_ids": [
+         "BGC_008_NC_007198.1"
+        ],
+        "role": "unknown_conserved",
+        "protein_class": null,
+        "subclass": null,
+        "reaction_class": null,
+        "ec": [
+         "EC:2.3.2.27"
+        ],
+        "level": "E3",
+        "integrity": "not_assessed",
+        "localization": "Lysosome/Vacuole; Cytoplasm",
+        "tm_count": 0,
+        "flags": [],
+        "conflicts": [],
+        "tools_run": [
+         "antismash_harvest",
+         "catalytic_integrity",
+         "context_ingest",
+         "dbcan",
+         "eggnog_mapper",
+         "interproscan_ingest",
+         "localization",
+         "merops",
+         "p450",
+         "reference_homology",
+         "tcdb",
+         "transcription_factors"
+        ],
+        "summary": "Unknown, conserved (E3). Role from no role-giving class: family, orthology or support evidence only. 86 support item(s) in 87 informative row(s) from 12 annotator(s). Integrity not_assessed.",
+        "method": "funsuite-heuristic:annotation-reconcile"
+       }
+      },
+      {
+       "locus_tag": "AFUA_5G14660",
+       "gene_name": null,
+       "product": "uncharacterized protein",
+       "function": "biosynthetic-additional",
+       "is_core": false,
+       "annotation": {
+        "locus_tag": "AFUA_5G14660",
+        "protein_id": "XP_077661042.1",
+        "bgc_ids": [
+         "BGC_008_NC_007198.1"
+        ],
+        "role": "transport",
+        "protein_class": "secondary_transporter",
+        "subclass": "2.A.3",
+        "reaction_class": null,
+        "ec": [],
+        "level": "E3",
+        "integrity": "not_applicable",
+        "localization": "Lysosome/Vacuole",
+        "tm_count": 12,
+        "flags": [],
+        "conflicts": [],
+        "tools_run": [
+         "antismash_harvest",
+         "catalytic_integrity",
+         "context_ingest",
+         "dbcan",
+         "eggnog_mapper",
+         "interproscan_ingest",
+         "localization",
+         "merops",
+         "p450",
+         "reference_homology",
+         "tcdb",
+         "transcription_factors"
+        ],
+        "summary": "Transport (E3). Class: membrane transporter (permease, channel or cation efflux) (2.A.3). Role from the class membrane transporter (permease, channel or cation efflux). 47 support item(s) in 51 informative row(s) from 12 annotator(s). Integrity not_applicable. Other classes in its evidence: transport system (TCDB family).",
+        "method": "funsuite-heuristic:annotation-reconcile"
+       }
+      },
+      {
+       "locus_tag": "AFUA_5G14700",
+       "gene_name": null,
+       "product": "uncharacterized protein",
+       "function": "other",
+       "is_core": false,
+       "annotation": {
+        "locus_tag": "AFUA_5G14700",
+        "protein_id": "XP_753187.1",
+        "bgc_ids": [
+         "BGC_008_NC_007198.1"
+        ],
+        "role": "unknown",
+        "protein_class": null,
+        "subclass": null,
+        "reaction_class": null,
+        "ec": [],
+        "level": "E5",
+        "integrity": "not_assessed",
+        "localization": "Endoplasmic reticulum; Lysosome/Vacuole",
+        "tm_count": 0,
+        "flags": [],
+        "conflicts": [],
+        "tools_run": [
+         "antismash_harvest",
+         "catalytic_integrity",
+         "context_ingest",
+         "dbcan",
+         "eggnog_mapper",
+         "interproscan_ingest",
+         "localization",
+         "merops",
+         "p450",
+         "reference_homology",
+         "tcdb",
+         "transcription_factors"
+        ],
+        "summary": "Unknown (E5): no row of the 12 annotator(s) that ran informs a role or a level.",
+        "method": "funsuite-heuristic:annotation-reconcile"
+       }
+      }
+     ]
+    },
+    {
+     "consolidated_id": "BGC_009_NC_007198.1",
+     "annotation": {
+      "bgc_id": "BGC_009_NC_007198.1",
+      "locus_tags": [
+       "AFUA_5G14870",
+       "AFUA_5G14880",
+       "AFUA_5G14890",
+       "AFUA_5G14900",
+       "AFUA_5G14910",
+       "AFUA_5G14920",
+       "AFUA_5G14930",
+       "AFUA_5G14940",
+       "AFUA_5G14950",
+       "AFUA_5G14960",
+       "AFUA_5G14970",
+       "AFUA_5G14980",
+       "AFUA_5G14990",
+       "AFUA_5G15000",
+       "AFUA_5G15010",
+       "AFUA_5G15020",
+       "AFUA_5G15030",
+       "AFUA_5G15040",
+       "AFUA_5G15050",
+       "AFUA_5G15060",
+       "AFUA_5G15070",
+       "AFUA_5G15080",
+       "AFUA_5G15090",
+       "AFUA_5G15130",
+       "AFUA_5G15140",
+       "AFUA_5G15150"
+      ],
+      "tools_run": [
+       "antismash_harvest",
+       "catalytic_integrity",
+       "context_ingest",
+       "dbcan",
+       "eggnog_mapper",
+       "interproscan_ingest",
+       "localization",
+       "merops",
+       "p450",
+       "reference_homology",
+       "tcdb",
+       "transcription_factors"
+      ],
+      "method": "funsuite-heuristic:annotation-reconcile"
+     },
+     "genes": [
+      {
+       "locus_tag": "AFUA_5G14940",
+       "gene_name": null,
+       "product": "ferric reductase family protein",
+       "function": "other",
+       "is_core": false,
+       "annotation": {
+        "locus_tag": "AFUA_5G14940",
+        "protein_id": "XP_753163.1",
+        "bgc_ids": [
+         "BGC_009_NC_007198.1"
+        ],
+        "role": "transport",
+        "protein_class": "tcdb_transport_system",
+        "subclass": "5.B.1",
+        "reaction_class": null,
+        "ec": [
+         "EC:1.16.1.7",
+         "EC:1.6.3.1",
+         "EC:2.4.1.145"
+        ],
+        "level": "E3",
+        "integrity": "not_applicable",
+        "localization": "Cell membrane",
+        "tm_count": 8,
+        "flags": [],
+        "conflicts": [],
+        "tools_run": [
+         "antismash_harvest",
+         "catalytic_integrity",
+         "context_ingest",
+         "dbcan",
+         "eggnog_mapper",
+         "interproscan_ingest",
+         "localization",
+         "merops",
+         "p450",
+         "reference_homology",
+         "tcdb",
+         "transcription_factors"
+        ],
+        "summary": "Transport (E3). Class: transport system (TCDB family) (5.B.1). Role from the class transport system (TCDB family). 108 support item(s) in 113 informative row(s) from 12 annotator(s). Integrity not_applicable.",
+        "method": "funsuite-heuristic:annotation-reconcile"
+       }
+      },
+      {
+       "locus_tag": "AFUA_5G15010",
+       "gene_name": null,
+       "product": "arsenic resistance protein",
+       "function": "other",
+       "is_core": false,
+       "annotation": {
+        "locus_tag": "AFUA_5G15010",
+        "protein_id": "XP_753156.1",
+        "bgc_ids": [
+         "BGC_009_NC_007198.1"
+        ],
+        "role": "transport",
+        "protein_class": "tcdb_transport_system",
+        "subclass": "2.A.59.1",
+        "reaction_class": null,
+        "ec": [],
+        "level": "E3",
+        "integrity": "not_applicable",
+        "localization": "Endoplasmic reticulum; Cell membrane",
+        "tm_count": 10,
+        "flags": [],
+        "conflicts": [],
+        "tools_run": [
+         "antismash_harvest",
+         "catalytic_integrity",
+         "context_ingest",
+         "dbcan",
+         "eggnog_mapper",
+         "interproscan_ingest",
+         "localization",
+         "merops",
+         "p450",
+         "reference_homology",
+         "tcdb",
+         "transcription_factors"
+        ],
+        "summary": "Transport (E3). Class: transport system (TCDB family) (2.A.59.1). Role from the class transport system (TCDB family). 26 support item(s) in 30 informative row(s) from 12 annotator(s). Integrity not_applicable.",
+        "method": "funsuite-heuristic:annotation-reconcile"
+       }
+      },
+      {
+       "locus_tag": "AFUA_5G15070",
+       "gene_name": null,
+       "product": "putative AhpC/TSA family thioredoxin peroxidase",
+       "function": "biosynthetic-additional",
+       "is_core": false,
+       "annotation": {
+        "locus_tag": "AFUA_5G15070",
+        "protein_id": "XP_753150.2",
+        "bgc_ids": [
+         "BGC_009_NC_007198.1"
+        ],
+        "role": "unknown_conserved",
+        "protein_class": "tcdb_accessory_factor",
+        "subclass": "8.A.147.1",
+        "reaction_class": null,
+        "ec": [
+         "EC:1.11.1.25",
+         "EC:1.11.1.27"
+        ],
+        "level": "E3",
+        "integrity": "not_assessed",
+        "localization": "Cytoplasm",
+        "tm_count": 0,
+        "flags": [],
+        "conflicts": [],
+        "tools_run": [
+         "antismash_harvest",
+         "catalytic_integrity",
+         "context_ingest",
+         "dbcan",
+         "eggnog_mapper",
+         "interproscan_ingest",
+         "localization",
+         "merops",
+         "p450",
+         "reference_homology",
+         "tcdb",
+         "transcription_factors"
+        ],
+        "summary": "Unknown, conserved (E3). Class: accessory factor of a transport system (TCDB class 8) (8.A.147.1). Role from no role-giving class: the class accessory factor of a transport system (TCDB class 8) gives no role. 68 support item(s) in 73 informative row(s) from 12 annotator(s). Integrity not_assessed.",
+        "method": "funsuite-heuristic:annotation-reconcile"
+       }
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

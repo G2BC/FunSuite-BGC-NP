@@ -2,7 +2,8 @@ import React, { useRef, useMemo } from 'react';
 import { ExternalLink, Award } from 'lucide-react';
 import { ConsolidatedBGC } from '../../types/bgc';
 import { ExportButton } from '../common/ExportButton';
-import { INK_LIGHT, getGeneRoleColor, readableTextColor } from '../../utils/colorScales';
+import { INK_LIGHT, readableTextColor } from '../../utils/colorScales';
+import { geneRole, roleLegend } from '../../utils/geneColour';
 import { mibigHitScore, mibigHitScoreLabel } from '../../utils/mibigScore';
 import { strandSign } from '../../utils/geneStrand';
 import { funbgcsEntryOf } from '../../utils/funbgcs';
@@ -115,14 +116,13 @@ export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {
   const refX = figW - 16 - refW;
   const lineX2 = toScale ? laneX - LANE_GAP : refX - 6;
   const ticks = view.mode === 'scale' ? referenceTicks(view.scale, LANE_W, TICK_GAP) : [];
-  const roleLegend = [
-    ...new Map(
-      placed.map(({ gene: g }) => {
-        const role = getGeneRoleColor(g);
-        return [role.label, { label: `Query gene: ${role.label}`, color: role.bg }] as const;
-      }),
-    ).values(),
-  ];
+  // T371: a query gene is filled with the role the gene table shows (utils/geneColour `geneRole`: BGC Annotate's where it has a
+  // summary of the gene, else the BGC Mining tools'), and the role and its source are said in words: in each pair's name and the
+  // figure's, and in the legend under the figure (and in the export's)
+  const queryRoles = roleLegend(
+    placed.map(({ gene: g }) => g),
+    bgc,
+  );
   const positionText = (pair: (typeof placed)[number]['pair']) => {
     const position = referencePosition(pair);
     return position ? `${fmtPosition(position.start)}-${fmtPosition(position.end)} (${strandSign(position.strand)})` : null;
@@ -134,11 +134,11 @@ export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {
         `${fmtPosition(view.scale.lo)} to ${fmtPosition(view.scale.hi)} bases of the reference cluster, only the matched genes; ` +
         `the query genes keep their own coordinates, on another scale: ` +
         placed
-          .map(({ pair }) => `${pair.source_locus} to ${pair.target_locus} at ${identityLabel(pair.identity)}, reference gene at ${positionText(pair)}`)
+          .map(({ pair, gene: g }) => `${pair.source_locus}, ${geneRole(g, bgc).named}, to ${pair.target_locus} at ${identityLabel(pair.identity)}, reference gene at ${positionText(pair)}`)
           .join('; ')
       : `MIBiG synteny ladder, ${placed.length} scored gene ${placed.length === 1 ? 'pair' : 'pairs'} between ${bgc.consolidated_id} and ${hit.accession} ` +
         `in KnownClusterBlast scoring order, not to scale: ` +
-        placed.map(({ pair }) => `${pair.source_locus} to ${pair.target_locus} at ${identityLabel(pair.identity)}`).join('; ');
+        placed.map(({ pair, gene: g }) => `${pair.source_locus}, ${geneRole(g, bgc).named}, to ${pair.target_locus} at ${identityLabel(pair.identity)}`).join('; ');
 
   return (
     <div className="space-y-4">
@@ -189,7 +189,7 @@ export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {
               }
               metadata="FunSuite-BGC-Map Synteny"
               legend={[
-                ...roleLegend,
+                ...queryRoles.map((entry) => ({ ...entry, label: `Query gene: ${entry.label}` })),
                 { label: toScale ? 'MIBiG reference gene (matched only, at its recorded position)' : 'MIBiG reference gene (locus tag only)', color: REFERENCE_FILL },
                 { label: 'Scored pair (DIAMOND identity)', color: '#0e7490', shape: 'line' },
               ]}
@@ -269,7 +269,7 @@ export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {
               const position = view.mode === 'scale' ? referencePosition(pair) : null;
               const lane = position && view.mode === 'scale' ? referenceX(position, view.scale, LANE_W) : null;
               const top = cy - BOX_H / 2;
-              const role = getGeneRoleColor(g);
+              const role = geneRole(g, bgc);
               const ink = role.text;
               // The query gene is an arrow in its own strand's direction (a plain box when the strand is unknown).
               const x2 = QUERY_X + queryW;
@@ -289,7 +289,7 @@ export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {
 
               return (
                 <g key={order}>
-                  <title>{`Pair ${order}: ${g.locus_tag} (${fmtPosition(g.start)}-${fmtPosition(g.end)}, strand ${strandSign(g.strand)}) matches ${pair.target_locus} of MIBiG ${hit.accession} at ${idLabel} identity; ${position ? `the reference gene is at ${positionText(pair)} in the reference cluster's own frame` : 'the reference position is not recorded'}`}</title>
+                  <title>{`Pair ${order}: ${g.locus_tag} (${fmtPosition(g.start)}-${fmtPosition(g.end)}, strand ${strandSign(g.strand)}), ${role.named}, matches ${pair.target_locus} of MIBiG ${hit.accession} at ${idLabel} identity; ${position ? `the reference gene is at ${positionText(pair)} in the reference cluster's own frame` : 'the reference position is not recorded'}`}</title>
                   <text
                     x={ORDER_X} y={cy} textAnchor="end" dominantBaseline="central"
                     fontSize={FONT_SIZE}
@@ -383,6 +383,18 @@ export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {
             })}
           </svg>
         </div>
+      )}
+
+      {/* T371: what the query genes' fills say, in words, on the page as in the export (the colour is never the only cue) */}
+      {placed.length > 0 && (
+        <ul aria-label="Query gene roles" data-testid="synteny-role-legend" className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+          {queryRoles.map((entry) => (
+            <li key={entry.label} className="flex items-center gap-1.5">
+              <span className="w-3.5 h-3.5 rounded-sm" style={{ backgroundColor: entry.color }} aria-hidden="true" />
+              <span className="text-slate-700 dark:text-slate-300 font-medium">Query gene: {entry.label}</span>
+            </li>
+          ))}
+        </ul>
       )}
 
       {placed.length > 0 && view.mode === 'scale' && (

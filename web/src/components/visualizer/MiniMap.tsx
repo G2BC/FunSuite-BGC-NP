@@ -8,7 +8,7 @@ interface MiniMapProps {
   viewStart: number;
   viewEnd: number;
   genes: GeneFeature[];
-  /** A gene's fill: the colour the track below gives it (T281: BGC Annotate's role or the BGC Mining role, utils/geneColour). */
+  /** A gene's fill: the colour the track below gives it (T281, T371: the role shown or the BGC Mining tools' alone, utils/geneColour). */
   fillOf: (gene: GeneFeature) => string;
   onSeek: (start: number, end: number) => void;
   width?: number;

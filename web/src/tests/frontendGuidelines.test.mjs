@@ -4852,7 +4852,7 @@ describe('Accent text, text on a fill, the skip link (T142) and the keyboard foc
     assert.match(track, /readableTextColor\(toolColor, \{ alpha: 0\.85, surfaces: \['#ffffff'\] \}\)/);
     assert.match(track, /readableTextColor\(toolColor, \{ alpha: 0\.85, surfaces: \['#06090e'\] \}\)/);
     const synteny = fs.readFileSync(path.join(webSrcDir, 'components/inspector/SyntenyTab.tsx'), 'utf-8');
-    assert.match(synteny, /const role = getGeneRoleColor\(g\);\s+const ink = role\.text;/, 'the query gene labels');
+    assert.match(synteny, /const role = geneRole\(g, bgc\);\s+const ink = role\.text;/, 'the query gene labels');
     assert.match(synteny, /const REFERENCE_INK = readableTextColor\(REFERENCE_FILL\);/, 'the reference gene labels');
     assert.match(synteny, /fill=\{REFERENCE_FILL\}/);
     const gcf = fs.readFileSync(path.join(webSrcDir, 'components/network/GcfNetworkGraph.tsx'), 'utf-8');
@@ -9895,8 +9895,8 @@ describe('A gene whose arrow has no room for its locus tag has none, selected, h
     const arrow = track.slice(arrowAt, track.indexOf('GeneArrow.displayName', arrowAt));
     if (!/const name = gene\.gene_name \|\| gene\.locus_tag;/.test(arrow)) found.push('the arrow\'s accessible name starts with the gene name, or the locus tag when it has none');
     // T310: a gene the input gave no product says so in the helper's words, never "uncharacterized protein"
-    if (!/const label = `\$\{name\}, \$\{roleCol\.label\}, \$\{gene\.product \|\| NO_PRODUCT_RECORDED\}, \$\{gene\.start\.toLocaleString\(\)\} to \$\{gene\.end\.toLocaleString\(\)\} bp, \$\{strandWords\(gene\.strand\)\}`;/.test(arrow)) {
-      found.push('the arrow\'s accessible name is the name, role, product, coordinates and strand');
+    if (!/const label = `\$\{name\}, \$\{roleCol\.named\}, \$\{gene\.product \|\| NO_PRODUCT_RECORDED\}, \$\{gene\.start\.toLocaleString\(\)\} to \$\{gene\.end\.toLocaleString\(\)\} bp, \$\{strandWords\(gene\.strand\)\}`;/.test(arrow)) {
+      found.push('the arrow\'s accessible name is the name, the role with its source (T371), product, coordinates and strand');
     }
     if (!/role="button"\s+tabIndex=\{tabIndex\}\s+aria-label=\{label\}\s+aria-current=\{isSelected \? 'true' : undefined\}/.test(arrow)) found.push('the arrow is a role="button" with that aria-label and aria-current while it is the selected one');
     if (!/\{hoveredGene && \(\s*<div\s+className="absolute z-50 pointer-events-none/.test(track)) found.push('a hovered or focused gene shows its popover');
@@ -11026,18 +11026,19 @@ describe('A gene shows what the input file names it and no functional annotation
     const found = [];
     const code = stripComments(table);
     const headers = [...code.matchAll(/<th scope="col"[^>]*>([^<]+)<\/th>/g)].map((m) => m[1].trim());
-    if (JSON.stringify(headers) !== JSON.stringify(['Locus Tag / Name', 'BGC Mining Role', 'BGC Annotate Role', 'Level', 'Coordinates (Strand)', 'Product'])) {
-      found.push(`the gene table has the identity columns and BGC Annotate's role and level only, got ${JSON.stringify(headers)}`);
+    // T371: one role column, the role shown with its source (utils/geneColour `geneRole`), and BGC Annotate's level
+    if (JSON.stringify(headers) !== JSON.stringify(['Locus Tag / Name', 'Role (Source)', 'Level', 'Coordinates (Strand)', 'Product'])) {
+      found.push(`the gene table has the identity columns, the role shown with its source and BGC Annotate's level only, got ${JSON.stringify(headers)}`);
     }
-    // one cell per column: the four identity cells, BGC Annotate's role and level, or one cell spanning both that says why there is none
-    if (!/<td /.test(code) || (code.match(/<td /g) ?? []).length !== 7) found.push('one cell per column: seven <td>');
-    if (!/<td colSpan=\{2\} className="[^"]*">\s*\{annotated\.state === 'not_in_summary' \? 'Not in the summary' : 'Not computed'\}\s*<\/td>/.test(code)) {
-      found.push('a gene with no BGC Annotate summary says so in one cell under both columns, never a placeholder role or level');
+    // one cell per column: the identity cells, the role with its source, and the level or why there is none
+    if (!/<td /.test(code) || (code.match(/<td /g) ?? []).length !== 5) found.push('one cell per column: five <td>');
+    if (!/\{role\.level \? \(\s*<EvidenceLevelBadge level=\{role\.level\} \/>\s*\) : \(\s*<span className="[^"]*">\s*\{role\.noAnnotation === 'not_in_summary' \? 'Not in the summary' : 'Not computed'\}\s*<\/span>\s*\)\}/.test(code)) {
+      found.push('a gene with no BGC Annotate summary says so in its level cell, never a placeholder level');
     }
     if (ANNOTATION_LINKS.test(code) || ANNOTATION_LINKS.test(stripComments(track))) found.push('no link of a gene to an annotation database');
     if (/<a\s/.test(code)) found.push('the gene table and its panel hold no link');
     // T353: the note also says what the BGC Mining role is built from, and that the identity is never read for a role
-    if (!/export const GENE_IDENTITY_NOTE =\s*'Locus tag, name, product, coordinates and strand as the input file gives them, never read for a role\. The BGC Mining role is what the BGC Mining tools record: [^']*\. The BGC Annotate role and level come from BGC Annotate, the pipeline\\'s own annotation\. No functional annotation is read from the input file\.';/.test(code)) {
+    if (!/export const GENE_IDENTITY_NOTE =\s*'Locus tag, name, product, coordinates and strand as the input file gives them, never read for a role\. The role combines the pipeline\\'s evidence: (?:[^'\\]|\\.)*\. Each role names its source\. No functional annotation is read from the input file\.';/.test(code)) {
       found.push('GENE_IDENTITY_NOTE says what the table holds and that no functional annotation is read from the input file');
     }
     if (!/<p data-testid="gene-identity-note" className="text-xs text-slate-600 dark:text-slate-400">\s*\{GENE_IDENTITY_NOTE\}\s*<\/p>/.test(code)) {
@@ -11062,7 +11063,7 @@ describe('A gene shows what the input file names it and no functional annotation
     }
     const popover = stripComments(track).slice(stripComments(track).indexOf('{hoveredGene.gene_name || hoveredGene.locus_tag}'));
     const rows = [...popover.slice(0, popover.indexOf('</div>\n          </div>\n        )}')).matchAll(/font-medium">([A-Za-z ]+): <\/span>/g)].map((m) => m[1]);
-    if (JSON.stringify(rows) !== JSON.stringify(['Product'])) found.push(`the track popover says the product (and the coordinates) only, got ${JSON.stringify(rows)}`);
+    if (JSON.stringify(rows) !== JSON.stringify(['Role from', 'Product'])) found.push(`the track popover says the role's source (T371), the product (and the coordinates) only, got ${JSON.stringify(rows)}`);
     if (!/\(g\.product && g\.product\.toLowerCase\(\)\.includes\(q\)\)\s*\);/.test(stripComments(context))) found.push('the global search reads a gene\'s identity only');
     if (!/placeholder="Search BGC, gene, product, GCF\.\.\."\s*aria-label="Search BGC, gene, product, GCF"/.test(filters) || /Pfam|CAZyme/.test(filters)) {
       found.push('the explorer search names what it searches, no Pfam or CAZyme');
@@ -11470,12 +11471,15 @@ describe('No view reads a gene\'s identity labels for a decision or shows a prod
     assert.match(antismash, /_CORE_GENE_KIND = "biosynthetic"\n_TAILORING_GENE_KIND = "biosynthetic-additional"/);
   });
 
-  it('says in the gene table\'s note what the BGC Mining role is built from', () => {
+  it('says in the gene table\'s note what the role is built from (T353, T371)', () => {
     const table = read('components/inspector/GeneFeatureTable.tsx');
     const note = table.match(/export const GENE_IDENTITY_NOTE =\s*'((?:[^'\\]|\\.)*)';/)?.[1];
     assert.ok(note, 'the gene table keeps its note');
     assert.match(note, /^Locus tag, name, product, coordinates and strand as the input file gives them, never read for a role\./);
-    assert.match(note, /The BGC Mining role is what the BGC Mining tools record: Core Biosynthetic for a core gene of any of them, else the gene kind antiSMASH or CoreFinder gives it \(tailoring, transport, regulatory\), else Unknown\./);
+    // T371 (decision 42, C353): BGC Annotate's role where it has a summary of the gene, which weighs every annotator and the BGC
+    // Mining tools' calls; the BGC Mining tools' role otherwise, read as T353 made it; each role names its source
+    assert.match(note, /where BGC Annotate has a summary of the gene it is BGC Annotate\\'s role and level, which its reconciliation decides from every annotator \(transcription factors and their known regulators, TCDB families with a membrane segment, characterized references, domains, orthology\) and the BGC Mining tools\\' calls\./);
+    assert.match(note, /Otherwise it is the BGC Mining tools\\' role: Core Biosynthetic for a core gene of any of them, else the gene kind antiSMASH or CoreFinder gives it \(tailoring, transport, regulatory\), else Unknown\. Each role names its source\./);
     // beside this note the search field shrank to 77-166 px from 640 to 1280 px (107 px at 1280 px with the T353 note): the two
     // share a row from 1024 px only, the field at its 18 rem, and the field is under the note below it
     assert.match(table, /<div className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-3">\s*<div className="min-w-0 space-y-1">/);
@@ -11505,7 +11509,7 @@ describe('No view reads a gene\'s identity labels for a decision or shows a prod
       ['a local that is also tested', () => scan('x.tsx', "const f = () => { const name = gene.gene_name || gene.locus_tag; const isGli = name.startsWith('gli'); return <b>{name}</b>; };")],
       ['a presence that picks a role', () => scan('x.ts', 'const r = gene.product ? ROLE_COLORS.tailoring : ROLE_COLORS.other;')],
       ['a guard that decides', () => scan('x.ts', 'const r = gene.product && ROLE_COLORS.tailoring;')],
-      ['a decision in the gene table', () => scan(tableRel, files.get(tableRel).replace('const role = getGeneRoleColor(gene);', "const role = gene.product?.includes('P450') ? ROLE_COLORS.tailoring : getGeneRoleColor(gene);"))],
+      ['a decision in the gene table', () => scan(tableRel, files.get(tableRel).replace('const role = geneRole(gene, bgc);', "const role = gene.product?.includes('P450') ? ROLE_COLORS.tailoring : geneRole(gene, bgc);"))],
     ];
     for (const [name, run] of mutants) assert.ok(run().length > 0, `the scan must catch: ${name}`);
     // the shown reads stay shown: a mutant the scan must let pass, so it does not catch everything
@@ -11551,7 +11555,7 @@ describe('No view reads a gene\'s identity labels for a decision or shows a prod
     // a gene with no name is still named by its locus tag (T207, T193), then by its product or these words
     assert.match(table, /aria-label=\{`Inspect gene \$\{gene\.gene_name \|\| gene\.locus_tag\}, \$\{gene\.product \|\| NO_PRODUCT_RECORDED\}`\}/);
     assert.match(table, /\{selectedGene\.product \|\| NO_PRODUCT_RECORDED\} • Coordinates:/);
-    assert.match(track, /const label = `\$\{name\}, \$\{roleCol\.label\}, \$\{gene\.product \|\| NO_PRODUCT_RECORDED\}, /);
+    assert.match(track, /const label = `\$\{name\}, \$\{roleCol\.named\}, \$\{gene\.product \|\| NO_PRODUCT_RECORDED\}, /);
     assert.match(track, /font-medium">Product: <\/span>\s*<span className="text-slate-800 dark:text-slate-200 font-medium">\s*\{hoveredGene\.product \|\| NO_PRODUCT_RECORDED\}\s*<\/span>/);
     // the data dictionary says it in the same words, and the GenBank a CDS is rebuilt in carries no placeholder product either
     const repo = path.resolve(webDir, '..');
@@ -11698,7 +11702,7 @@ describe('BGC Annotate\'s summaries are read in one place and shown truthfully o
     one(withFile('components/Other.tsx', "export const f = (b) => b['context_rows'];"), "reads ['context_rows']");
     one(withFile('components/Other.tsx', 'export const f = ({ tools_run }) => tools_run;'), 'destructures tools_run');
     one(withFile('components/annotation/GeneRoleTable.tsx', `${base['components/annotation/GeneRoleTable.tsx']}\nexport const g = (a) => a.evidence_ids;`), 'reads .evidence_ids');
-    one(withFile('components/inspector/GeneFeatureTable.tsx', base['components/inspector/GeneFeatureTable.tsx'].replace('const annotated = geneAnnotation(gene, bgc);', 'const annotated = geneAnnotation(gene, bgc); const lvl = gene.annotation?.level;')), 'reads .annotation');
+    one(withFile('components/inspector/GeneFeatureTable.tsx', base['components/inspector/GeneFeatureTable.tsx'].replace('const role = geneRole(gene, bgc);', 'const role = geneRole(gene, bgc); const lvl = gene.annotation?.level;')), 'reads .annotation');
     one(withFile('components/visualizer/GenomicTrackCanvas.tsx', `${base['components/visualizer/GenomicTrackCanvas.tsx']}\nexport const h = (b) => b.annotation;`), 'reads .annotation');
     // the helper and the types are where the fields are read and declared
     assert.deepStrictEqual(readFindings({ [HELPER]: 'export const f = (g) => g.annotation?.role_counts;', 'types/bgc.ts': 'export interface G { annotation?: unknown; tools_run: string[] }' }), []);
@@ -11811,7 +11815,7 @@ describe('BGC Annotate\'s summaries are read in one place and shown truthfully o
     assert.ok(componentFindings({ ...base, [`${ANNOTATION_DIR}/GeneRoleTable.tsx`]: moved }).some((f) => f.includes('below the table')), 'the scan must catch a drawer inside the table');
   });
 
-  it('colours the track\'s genes, its minimap and its legend through utils/geneColour, the control a labelled group of pressed buttons', () => {
+  it('colours the track\'s genes, its minimap and its legend through utils/geneColour, the control a labelled group of pressed buttons (T281, T371)', () => {
     const track = read('components/visualizer/GenomicTrackCanvas.tsx');
     assert.doesNotMatch(track, /getGeneRoleColor/, 'the track asks utils/geneColour for every colour');
     assert.match(track, /roleCol=\{colourOf\(gene\)\}/);
@@ -11821,21 +11825,163 @@ describe('BGC Annotate\'s summaries are read in one place and shown truthfully o
     assert.match(track, /<div role="group" aria-label="Colour the genes by"/);
     assert.match(track, /aria-pressed=\{isSelected\}/);
     assert.match(track, /isSelected\s*\? 'bg-cyan-50 dark:bg-cyan-950\/40 border-cyan-700 dark:border-cyan-500 text-cyan-800 dark:text-cyan-200 font-bold'/);
-    assert.match(track, /Coloured by \{COLOUR_MODE_WORDS\.mining\}: BGC Annotate gives this cluster&apos;s genes no role \(no summary, or no annotator ran\)/);
-    assert.match(track, /annotateLegend\(bgc\)\.map\(\(entry\) => \(\{ \.\.\.entry, label: `\$\{COLOUR_MODE_WORDS\.annotate\}: \$\{entry\.label\}` \}\)\)/, 'the export\'s legend says what the colours are');
+    assert.match(track, /Coloured by the role the BGC Mining tools record: BGC Annotate gives this cluster&apos;s genes no role \(no summary, or no annotator ran\)/);
+    assert.match(track, /roleLegend\(bgc\.genes, bgc\)\.map\(\(entry\) => \(\{ \.\.\.entry, label: `\$\{COLOUR_MODE_WORDS\.role\}: \$\{entry\.label\}` \}\)\)/, 'the export\'s legend says what the colours are, each role with its source');
     const minimap = read('components/visualizer/MiniMap.tsx');
     assert.match(minimap, /const color = fillOf\(g\);/);
     assert.doesNotMatch(minimap, /getGeneRoleColor/);
   });
 
-  it('shows BGC Annotate\'s role and level in the gene table, and in the gene panel its summary and the way to its evidence', () => {
+  it('shows the role with its source and BGC Annotate\'s level in the gene table, and in the gene panel its summary and the way to its evidence (T281, T371)', () => {
     const table = read('components/inspector/GeneFeatureTable.tsx');
-    assert.match(table, /const annotated = geneAnnotation\(gene, bgc\);/);
-    assert.match(table, /<AnnotationRoleChip role=\{annotated\.gene\.role\} \/>/);
-    assert.match(table, /<EvidenceLevelBadge level=\{annotated\.gene\.level\} \/>/);
-    assert.match(table, /BGC Annotate role and level: not computed\. \{annotation\.note\}/);
+    assert.match(table, /const role = geneRole\(gene, bgc\);/);
+    assert.match(table, /<EvidenceLevelBadge level=\{role\.level\} \/>/);
+    assert.match(table, /Roles from the BGC Mining tools: BGC Annotate&apos;s role and level are not computed\. \{annotation\.note\}/);
     assert.match(table, /\{selectedAnnotation\.gene\.summary\}/);
     assert.match(table, /onClick=\{\(\) => onShowAnnotation\(selectedGene\)\}/);
     assert.match(table, /<span className="font-semibold">BGC Annotate: not computed\.<\/span> \{selectedAnnotation\?\.note\}/);
+  });
+});
+
+describe('The role a view shows for a gene is read in one place, utils/geneColour.ts geneRole, and names its source (T371, decision 42 C353)', () => {
+  // The user's note on C353 (2026-10-21): "different sources can identify role: for example: transcription factor gliZ must stay as
+  // Regulator. TCDB + deeptmhmm2 hist are transporters. and so on." BGC Annotate's reconciliation already combines those sources (the
+  // TF annotator and its known regulators, TCDB with DeepTMHMM2's segments under P7, the references, the BGC Mining tools' gene kinds and
+  // core calls): on Af293 chromosome 6 it gives gliZ `regulation` at E1 and every gene with a TCDB family and DeepTMHMM2 helices
+  // `transport`, where the BGC Mining tools record `other`. So the gene table, the gene panel, the MIBiG Synteny tab and the track show
+  // `geneRole`: BGC Annotate's role where it has a summary of the gene, else the BGC Mining tools' role (`getGeneRoleColor`, T353),
+  // each named with its source. This block keeps that rule in one place: no file but utils/colorScales.ts reads a gene's `function` or
+  // `is_core`, no file but utils/geneColour.ts asks `getGeneRoleColor`, and no view outside the BGC Annotate tab
+  // (components/annotation, which shows BGC Annotate's own record) reads a summary's role; and it pins the words of the source in the
+  // four views. Never a second weighing of the evidence in the browser (geneRole.test.mjs runs the helper's oracle and mutants).
+  const ts = createRequire(import.meta.url)('typescript');
+  const HELPER = 'utils/geneColour.ts';
+  const MINING = 'utils/colorScales.ts';
+  const ANNOTATE_TAB = 'components/annotation/';
+  const KIND_FIELDS = new Set(['function', 'is_core']);
+  const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+  const sources = () =>
+    Object.fromEntries(
+      getAllFiles(webSrcDir, ['.ts', '.tsx'])
+        .filter((file) => !file.includes(`${path.sep}tests${path.sep}`))
+        .map((file) => [path.relative(webSrcDir, file).split(path.sep).join('/'), fs.readFileSync(file, 'utf-8')]),
+    );
+  const walk = (node, fn) => {
+    fn(node);
+    ts.forEachChild(node, (child) => walk(child, fn));
+  };
+
+  function roleReadFindings(files) {
+    const found = [];
+    for (const [rel, code] of Object.entries(files)) {
+      if (rel === 'types/bgc.ts') continue;
+      const sf = ts.createSourceFile(rel, code, ts.ScriptTarget.Latest, true, rel.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+      const at = (node) => `${rel}:${sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1}`;
+      walk(sf, (node) => {
+        if (rel !== MINING) {
+          if (ts.isPropertyAccessExpression(node) && KIND_FIELDS.has(node.name.text)) found.push(`${at(node)} reads .${node.name.text}: ask ${HELPER} geneRole`);
+          if (ts.isElementAccessExpression(node) && ts.isStringLiteralLike(node.argumentExpression) && KIND_FIELDS.has(node.argumentExpression.text)) {
+            found.push(`${at(node)} reads ['${node.argumentExpression.text}']: ask ${HELPER} geneRole`);
+          }
+          if (ts.isBindingElement(node) && KIND_FIELDS.has((node.propertyName ?? node.name).getText(sf))) found.push(`${at(node)} destructures ${(node.propertyName ?? node.name).getText(sf)}: ask ${HELPER} geneRole`);
+        }
+        if (rel !== HELPER && rel !== MINING && ts.isIdentifier(node) && node.text === 'getGeneRoleColor') found.push(`${at(node)} names getGeneRoleColor: ask ${HELPER} geneRole`);
+        if (
+          rel !== HELPER &&
+          !rel.startsWith(ANNOTATE_TAB) &&
+          ts.isPropertyAccessExpression(node) &&
+          node.name.text === 'role' &&
+          ts.isPropertyAccessExpression(node.expression) &&
+          node.expression.name.text === 'gene'
+        ) {
+          found.push(`${at(node)} reads a BGC Annotate summary's role: ask ${HELPER} geneRole`);
+        }
+      });
+    }
+    return found;
+  }
+
+  // what the four views say: the role through the helper, and its source in words beside it
+  function viewFindings(files) {
+    const found = [];
+    const table = files['components/inspector/GeneFeatureTable.tsx'] ?? '';
+    if (!/const role = geneRole\(gene, bgc\);/.test(table)) found.push('the gene table asks geneRole for each row');
+    if (!/data-testid="gene-role-chip"[^>]*style=\{\{ backgroundColor: role\.bg, color: role\.text \}\}\s*>\s*\{role\.label\}\s*<\/span>\s*<div data-testid="gene-role-source" className="mt-0\.5 text-caption text-slate-600 dark:text-slate-400 whitespace-nowrap">\s*\{role\.sourceWords\}\s*<\/div>/.test(table)) {
+      found.push('the gene table\'s role chip says its words, with its source under it');
+    }
+    if (!/const selectedRole = selectedGene \? geneRole\(selectedGene, bgc\) : null;/.test(table)) found.push('the gene panel asks geneRole');
+    if (!/\{selectedRole\.label\}\s*<\/span>\s*<span data-testid="gene-panel-role-source" className="text-xs font-normal text-slate-600 dark:text-slate-400">\s*role from \{selectedRole\.sourceWords\}\s*<\/span>\s*\{selectedRole\.level && <EvidenceLevelBadge level=\{selectedRole\.level\} \/>\}/.test(table)) {
+      found.push('the gene panel\'s role chip names its source and BGC Annotate\'s level');
+    }
+    const synteny = files['components/inspector/SyntenyTab.tsx'] ?? '';
+    if (!/const role = geneRole\(g, bgc\);/.test(synteny)) found.push('the MIBiG Synteny tab fills a query gene with geneRole');
+    if (!/strand \$\{strandSign\(g\.strand\)\}\), \$\{role\.named\}, matches/.test(synteny)) found.push('each synteny pair names its query gene\'s role and source');
+    if ((synteny.match(/\$\{pair\.source_locus\}, \$\{geneRole\(g, bgc\)\.named\}, to \$\{pair\.target_locus\}/g) ?? []).length !== 2) found.push('the synteny figure\'s name says each query gene\'s role and source, ladder and scale');
+    if (!/const queryRoles = roleLegend\(\s*placed\.map\(\(\{ gene: g \}\) => g\),\s*bgc,\s*\);/.test(synteny)) found.push('the synteny legend is roleLegend of the placed query genes');
+    if (!/<ul aria-label="Query gene roles" data-testid="synteny-role-legend" className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">\s*\{queryRoles\.map\(\(entry\) => \(/.test(synteny)) {
+      found.push('the synteny tab shows the legend of its query genes\' roles on the page, a wrapping labelled list');
+    }
+    if (!/<span className="text-slate-700 dark:text-slate-300 font-medium">Query gene: \{entry\.label\}<\/span>/.test(synteny)) found.push('each synteny legend entry is words, in a pair that reads in both themes');
+    if (!/\.\.\.queryRoles\.map\(\(entry\) => \(\{ \.\.\.entry, label: `Query gene: \$\{entry\.label\}` \}\)\),/.test(synteny)) found.push('the synteny export\'s legend is the same');
+    const track = files['components/visualizer/GenomicTrackCanvas.tsx'] ?? '';
+    if (!/geneColour\(gene, bgc, colourMode\)/.test(track)) found.push('the track colours a gene through geneColour');
+    if (!/const label = `\$\{name\}, \$\{roleCol\.named\}, /.test(track)) found.push('an arrow\'s accessible name says its role and source');
+    if (!/<span className="text-slate-500 dark:text-slate-400 font-medium">Role from: <\/span>\s*<span className="text-slate-800 dark:text-slate-200 font-medium">\{colourOf\(hoveredGene\)\.sourceWords\}<\/span>/.test(track)) {
+      found.push('the track\'s popover says where the role comes from');
+    }
+    if (!/\{colourMode === 'role'\s*\? roleLegend\(bgc\.genes, bgc\)\.map\(\(entry\) => \(\s*<div key=\{entry\.label\} className="flex items-center gap-1\.5">\s*<span className="w-3\.5 h-3\.5 rounded-sm" style=\{\{ backgroundColor: entry\.color \}\} \/>\s*<span className="text-slate-700 dark:text-slate-300 text-xs font-medium">\{entry\.label\}<\/span>/.test(track)) {
+      found.push('the track\'s legend lists the roles shown with their source, each entry its words');
+    }
+    return found;
+  }
+
+  it('reads a gene\'s kind, its core call and a summary\'s role nowhere but in the helpers', () => {
+    assert.deepStrictEqual(roleReadFindings(sources()), []);
+  });
+
+  it('shows the role through geneRole and names its source in the gene table, the gene panel, the MIBiG Synteny tab and the track', () => {
+    assert.deepStrictEqual(viewFindings(sources()), []);
+  });
+
+  it('catches a view that weighs the role itself or loses its source (mutants)', () => {
+    const base = sources();
+    const TABLE = 'components/inspector/GeneFeatureTable.tsx';
+    const SYNTENY = 'components/inspector/SyntenyTab.tsx';
+    const TRACK = 'components/visualizer/GenomicTrackCanvas.tsx';
+    const mutate = (rel, from, to) => {
+      assert.strictEqual(base[rel].split(from).length, 2, `the mutant applies once in ${rel}: ${from}`);
+      return { ...base, [rel]: base[rel].replace(from, to) };
+    };
+    const reads = [
+      ['a gene kind read in a view', { ...base, 'components/Other.tsx': "export const r = (gene) => gene.function === 'regulatory';" }],
+      ['an optional core read', { ...base, 'components/Other.tsx': 'export const r = (gene) => gene?.is_core;' }],
+      ['an indexed kind', { ...base, 'components/Other.tsx': "export const r = (gene) => gene['function'];" }],
+      ['a destructured core call', { ...base, 'components/Other.tsx': 'export const r = ({ is_core }) => is_core;' }],
+      ['the BGC Mining role back in the gene table', mutate(TABLE, 'const role = geneRole(gene, bgc);', 'const role = getGeneRoleColor(gene);')],
+      ['the BGC Mining role as a value in the Synteny tab', mutate(SYNTENY, 'const role = geneRole(g, bgc);', 'const role = [g].map(getGeneRoleColor)[0];')],
+      ['a summary\'s role read in the gene panel', mutate(TABLE, 'const selectedRole = selectedGene ? geneRole(selectedGene, bgc) : null;', "const selectedRole = selectedGene ? geneRole(selectedGene, bgc) : null;\n  const own = selectedAnnotation?.state === 'annotated' ? selectedAnnotation.gene.role : null;")],
+      ['the helper reading the kind itself', { ...base, [HELPER]: `${base[HELPER]}\nexport const k = (gene: { function: string }) => gene.function;` }],
+    ];
+    for (const [name, files] of reads) assert.ok(roleReadFindings(files).length > 0, `the scan must catch: ${name}`);
+    // what it lets pass: the BGC Annotate tab's own record, the helpers, and a `.role` that is no summary's
+    assert.deepStrictEqual(roleReadFindings({ 'components/annotation/GeneRoleTable.tsx': 'export const w = (view) => view.gene.role;' }), []);
+    assert.deepStrictEqual(roleReadFindings({ [MINING]: 'export const r = (gene) => gene.is_core || gene.function;' }), []);
+    assert.deepStrictEqual(roleReadFindings({ [HELPER]: 'export const r = (gene) => getGeneRoleColor(gene);', 'components/Other.tsx': 'export const w = COLOUR_MODE_WORDS.role;' }), []);
+
+    const views = [
+      ['the table\'s source caption gone', mutate(TABLE, '                        {role.sourceWords}\n', '')],
+      ['the table\'s chip in a summary\'s words', mutate(TABLE, '                        {role.label}\n', '                        {role.named}\n')],
+      ['the panel\'s source gone', mutate(TABLE, 'role from {selectedRole.sourceWords}', '')],
+      ['the panel\'s level gone', mutate(TABLE, '{selectedRole.level && <EvidenceLevelBadge level={selectedRole.level} />}', '')],
+      ['a synteny pair unnamed', mutate(SYNTENY, '), ${role.named}, matches', ') matches')],
+      ['the synteny figure unnamed', mutate(SYNTENY, 'placed.map(({ pair, gene: g }) => `${pair.source_locus}, ${geneRole(g, bgc).named}, to', 'placed.map(({ pair, gene: g }) => `${pair.source_locus} to')],
+      ['the synteny legend gone from the page', mutate(SYNTENY, '<ul aria-label="Query gene roles"', '<ul')],
+      ['the synteny legend not wrapping', mutate(SYNTENY, 'className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs"', 'className="flex items-center gap-x-3 text-xs"')],
+      ['the synteny legend in one theme only', mutate(SYNTENY, '<span className="text-slate-700 dark:text-slate-300 font-medium">Query gene: {entry.label}</span>', '<span className="text-slate-700 font-medium">Query gene: {entry.label}</span>')],
+      ['the arrow named by its role alone', mutate(TRACK, '${roleCol.named}, ${gene.product', '${roleCol.label}, ${gene.product')],
+      ['the popover\'s source gone', mutate(TRACK, '{colourOf(hoveredGene).sourceWords}', '')],
+      ['the track\'s legend without its source', mutate(TRACK, "          {colourMode === 'role'\n            ? roleLegend(bgc.genes, bgc).map((entry) => (", "          {colourMode === 'role'\n            ? roleLegend(bgc.genes, bgc).map((entry) => ({ ...entry, label: entry.label.replace(/ \\(.*\\)$/, '') })).map((entry) => (")],
+    ];
+    for (const [name, files] of views) assert.ok(viewFindings(files).length > 0, `the scan must catch: ${name}`);
   });
 });
