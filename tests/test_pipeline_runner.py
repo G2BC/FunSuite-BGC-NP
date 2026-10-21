@@ -13,6 +13,8 @@ from __future__ import annotations
 import json
 import os
 import re
+import threading
+import time
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -21,7 +23,7 @@ import pytest
 
 from funsuite_bgc_np.icsbgc import ICSBGC_RUN_MANIFEST, ICSBGCTool, icsbgc_run_options
 from funsuite_bgc_np.mining import AntiSMASHTool
-from funsuite_bgc_np.pipeline_steps import STEP_IDS, step_heading, step_position
+from funsuite_bgc_np.pipeline_steps import STEP_IDS, step_heading, step_position, step_title
 from funsuite_bgc_np.server import JobManager, pipeline_runner
 
 SAMPLE = "NC_007194.1"
@@ -1100,8 +1102,6 @@ def test_a_failing_chemical_structure_fails_the_job_with_its_output(chemical_str
 def test_a_chemical_structure_past_its_time_limit_fails_the_job_and_stops_its_processes(chemical_structure_job, tmp_path, monkeypatch):
     """T88: `funsuite chemical-structure` is bounded by TOOL_TIMEOUTS_MIN["chemical_structure"]; past it its whole
     process group is killed and the job fails naming the limit, never with a partial report."""
-    import time
-
     from funsuite_bgc_np import defaults
 
     run, _results = chemical_structure_job
@@ -2670,8 +2670,6 @@ def test_each_part_of_the_tree_rule_is_needed(name, monkeypatch, tmp_path):
 
 def _wait_for_log(reporter, text: str, within_s: float = 10.0) -> None:
     """Block until a line of the job log contains ``text`` (a stand-in waiting for the other branch)."""
-    import time
-
     deadline = time.monotonic() + within_s
     while time.monotonic() < deadline:
         if any(text in line for line in reporter.job_manager.get_job(reporter.job_id).logs):
@@ -2689,8 +2687,6 @@ def _fake_bgc_annotate_python(root: Path, body: str) -> Path:
 
 
 def _gone(pid: int, within_s: float = 5.0) -> bool:
-    import time
-
     deadline = time.monotonic() + within_s
     while time.monotonic() < deadline:
         try:
@@ -2702,8 +2698,6 @@ def _gone(pid: int, within_s: float = 5.0) -> bool:
 
 
 def _pid(pid_file: Path, within_s: float = 10.0) -> int:
-    import time
-
     deadline = time.monotonic() + within_s
     while not (pid_file.is_file() and pid_file.read_text().strip()):
         assert time.monotonic() < deadline, f"{pid_file} was never written"
@@ -2711,31 +2705,96 @@ def _pid(pid_file: Path, within_s: float = 10.0) -> int:
     return int(pid_file.read_text())
 
 
+#: How long the stand-in of one branch waits for the other branch to reach its own before the test gives up (T315). A hang
+#: guard, never the synchronisation: the wait ends when the other branch arrives, or at once when the job's switch is thrown
+#: because a branch failed first. On the author's host (10 cores) the two branches reached their stand-ins 0.1 ms apart when
+#: idle and at most 31 ms apart (60 meetings) with 20 CPU-bound processes running beside the test; only a runner that never
+#: starts the other branch while one runs reaches this bound.
+SIDE_BY_SIDE_HANG_GUARD_S = 120.0
+
+
+class _SideBySide:
+    """Where the stand-ins of the two subprocesses a web job starts after BGC Mining meet: BGC Annotate's and Chemical
+    Structure's (T266, T315).
+
+    A stand-in calls :meth:`meet` while its subprocess "runs" and returns only once the other branch's stand-in has been
+    entered too, so the two meet only when the two subprocesses run at the same time. ``while_both_run`` is called once,
+    with the job's reporter, by the second branch to arrive, while the first still waits: what it reads or does happens
+    while both subprocesses run and before either branch goes on. Unlike the ``threading.Barrier(2, timeout=10)`` it
+    replaces (a time bound used as the synchronisation, which a loaded host could reach), a slow branch is waited for: the
+    wait ends when the other branch arrives, when the job's switch (the :class:`~funsuite_bgc_np.reporting.ProcessStop` both commands get)
+    is thrown because a branch failed before it arrived, or at :data:`SIDE_BY_SIDE_HANG_GUARD_S`. A stand-in that does not
+    meet the other raises an ``AssertionError`` that names the branch that never started, and keeps it in ``problems``
+    (the runner turns the error into the job's, so the test reads it here).
+    """
+
+    def __init__(self, while_both_run=None) -> None:
+        self._changed = threading.Condition()
+        self._inside: set[str] = set()
+        self._left: set[str] = set()
+        self._met = False
+        self._while_both_run = while_both_run
+        self.problems: list[str] = []
+
+    def meet(self, step: str, reporter, stop) -> None:
+        """Called by the stand-in of ``step`` (``"bgc_annotate"`` or ``"chemical_structure"``) with the reporter and the
+        ``stop`` switch its command got."""
+        (other,) = {"bgc_annotate", "chemical_structure"} - {step}
+        with self._changed:
+            try:
+                self._wait_inside(step_title(step), step_title(other), step, other, reporter, stop)
+            except AssertionError as exc:
+                self.problems.append(str(exc))
+                raise
+            finally:
+                self._inside.discard(step)
+                self._left.add(step)
+
+    def _wait_inside(self, title: str, other_title: str, step: str, other: str, reporter, stop) -> None:
+        if other in self._left:
+            raise AssertionError(f"{other_title} had ended before {title} started: the two branches did not run at the same time")
+        self._inside.add(step)
+        if other in self._inside:
+            try:
+                if self._while_both_run is not None:
+                    self._while_both_run(reporter)
+            finally:
+                self._met = True
+                self._changed.notify_all()
+            return
+        give_up = time.monotonic() + SIDE_BY_SIDE_HANG_GUARD_S
+        while not self._met:
+            if stop is not None and stop.reason is not None:
+                raise AssertionError(f"{other_title} never started while {title} ran: the job was stopped first ({stop.reason})")
+            left = give_up - time.monotonic()
+            if left <= 0:
+                raise AssertionError(
+                    f"{other_title} never started while {title} ran (the test gave up after {SIDE_BY_SIDE_HANG_GUARD_S:.0f} s, "
+                    "a hang guard)"
+                )
+            # The meeting is notified; the job's switch has no event to wait on, so the wait wakes now and then to read it.
+            self._changed.wait(min(left, 0.05))
+
+
 def test_bgc_annotate_runs_at_the_same_time_as_chemical_structure_and_reaches_the_dataset(worker, monkeypatch):
     import sys
-    import threading
 
-    reporters: list[Any] = []
     running: list[list[str]] = []
 
-    def while_both_wait():
-        # The barrier's action runs once both threads have arrived and before either goes on, so the stages are read
-        # while the two subprocesses are running (read after the barrier, a fast branch could already have moved on to
-        # Chemical Classification: a race of the test itself, seen under load on the base too).
-        job = reporters[0].job_manager.get_job(reporters[0].job_id)
-        running.append(list(job.running_stages))
+    def while_both_run(reporter):
+        # Read while the two subprocesses run, before either branch goes on: read after the meeting, a fast branch could
+        # already have moved on to Chemical Classification (a race of the test itself, T316).
+        running.append(list(reporter.job_manager.get_job(reporter.job_id).running_stages))
 
-    # broken unless the two subprocesses run at the same time
-    both_running = threading.Barrier(2, action=while_both_wait, timeout=10)
+    side_by_side = _SideBySide(while_both_run)  # each stand-in returns only once the other branch is inside its own
     seen: dict[str, Any] = {}
 
-    def meet(name):
-        def at_the_barrier(reporter, command=None, **kwargs):
-            reporters.append(reporter)
-            both_running.wait()
-            seen[name] = {"running": running[0], "command": command, **kwargs}
+    def meet(step):
+        def inside_the_subprocess(reporter, command=None, **kwargs):
+            side_by_side.meet(step, reporter, kwargs.get("stop"))
+            seen[step] = {"running": running[0], "command": command, **kwargs}
 
-        return at_the_barrier
+        return inside_the_subprocess
 
     def bgc_annotate(self, command, **kwargs):
         meet("bgc_annotate")(self, command, **kwargs)
@@ -2749,6 +2808,7 @@ def test_bgc_annotate_runs_at_the_same_time_as_chemical_structure_and_reaches_th
         hooks={"chemical_structure": meet("chemical_structure")},
     )
 
+    assert not side_by_side.problems, "; ".join(side_by_side.problems)
     assert job.status == "completed", job.error_message
     # Both stages were running at once, in the order of the steps, while each subprocess ran.
     assert seen["bgc_annotate"]["running"] == seen["chemical_structure"]["running"] == ["bgc-annotate", "chemical-structure"]
@@ -2955,13 +3015,15 @@ def test_a_bgc_annotate_failure_during_a_step_of_this_process_fails_the_job_when
 
 
 def test_a_cancel_while_both_run_lets_both_finish_and_starts_nothing_after_them(worker, monkeypatch):
-    import threading
+    def cancel(reporter):
+        # Made while both subprocesses run, before either branch goes on (T315): made after the meeting, the cancel raced
+        # the Chemical Structure branch, which could end its step first and start Chemical Classification.
+        assert reporter.job_manager.cancel_job(reporter.job_id)
 
-    both_running = threading.Barrier(2, timeout=10)
+    side_by_side = _SideBySide(cancel)
 
     def cancelling_bgc_annotate(self, command, **kwargs):
-        both_running.wait()
-        assert self.job_manager.cancel_job(self.job_id)
+        side_by_side.meet("bgc_annotate", self, kwargs.get("stop"))
         _bgc_annotate_writes_its_report(self, command, **kwargs)
 
     job, sample_dir, written, _constructed, _called = _run_steps_3_and_4(
@@ -2969,9 +3031,10 @@ def test_a_cancel_while_both_run_lets_both_finish_and_starts_nothing_after_them(
         monkeypatch,
         SimpleNamespace(predictions=[], metadata={}),
         bgc_annotate=cancelling_bgc_annotate,
-        hooks={"chemical_structure": lambda *_args, **_kwargs: both_running.wait()},
+        hooks={"chemical_structure": lambda reporter, _command, **kwargs: side_by_side.meet("chemical_structure", reporter, kwargs.get("stop"))},
     )
 
+    assert not side_by_side.problems, "; ".join(side_by_side.problems)
     assert job.status == "cancelled"
     # The two steps that ran finished (a cancel never stops a running step), and no step started after them.
     assert (sample_dir / "bgc_annotate" / "bgc_annotate.json").is_file()
