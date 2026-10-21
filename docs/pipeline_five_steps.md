@@ -281,7 +281,7 @@ the server is T300's.
 
 | Old | New |
 |---|---|
-| Routes `#/step1` (alias of `#/dashboard`), `#/step2` + `#/structures`, `#/step3` + `#/classification`, `#/step4` + `#/bioactivity` (`App.tsx` L90–107) | `#/bgc-mining` (`#/dashboard` stays), `#/bgc-annotate` (new, T281), `#/chemical-structure`, `#/chemical-classification`, `#/bioactivity-properties`; the old routes are removed and fall to `renderRoute()`'s Home fallback (T179's rule, unchanged) |
+| Routes `#/step1` (alias of `#/dashboard`), `#/step2` + `#/structures`, `#/step3` + `#/classification`, `#/step4` + `#/bioactivity` (`App.tsx` L90–107) | `#/bgc-mining` (`#/dashboard` stays), `#/bgc-annotate` (new: the BGC page's BGC Annotate tab is T281's, the step page card T351), `#/chemical-structure`, `#/chemical-classification`, `#/bioactivity-properties`; the old routes are removed and fall to `renderRoute()`'s Home fallback (T179's rule, unchanged) |
 | Navbar items `id: 'step1'` … `'step4'`, labels "Step 1: BGC Mining", "Step 2: Chemical Structures", "Step 3: Chemotaxonomy", "Step 4: Bioactivity" (`Navbar.tsx` L56–89) | ids are the kebab step ids; labels are badge + display title from the catalogue ("Step 3" + "Chemical Structure", …) |
 | `DiscoveryPage` `stepFocus?: 2 \| 3 \| 4 \| 'all'`, `activeStep` | `stageFocus?: 'chemical-structure' \| 'chemical-classification' \| 'bioactivity-properties' \| 'all'` |
 | `web/src/utils/step2Record.ts`, `web/src/utils/step2Problems.ts` | `web/src/utils/chemicalStructureRecord.ts`, `web/src/utils/chemicalStructureProblems.ts` |
@@ -297,7 +297,7 @@ the server is T300's.
 (`frontendGuidelines.test.mjs` fails a `Step <digit>`, `Steps <digit>`, `step<digit>` or a `Step {...}` printed at run time anywhere
 else, comments included: the Discovery funnel's stages printed `Step {st.step}` with the old numbers), and
 `steps.test.mjs` keeps it equal to `pipeline_steps.py` and to the catalogue `job_manager.py` sends. The navigation lists the four steps that
-have a page (BGC Annotate's page is T281's), the BGC page's three step tabs are `stepLabel(...)` ("Step 3: Chemical Structure" ...), and the
+have a page (BGC Annotate's page is card T351; its tab on the BGC page is T281's), the BGC page's three step tabs are `stepLabel(...)` ("Step 3: Chemical Structure" ...), and the
 progress page draws the server's five stages in columns by `after`, BGC Annotate and Chemical Structure in one group under "Both start
 after BGC Mining and run side by side.". The sentences of the web that named a step by its old number name it by its title in one pass
 ("Step 2 did not predict a structure for this cluster." is "The Chemical Structure step did not predict a structure for this cluster.",

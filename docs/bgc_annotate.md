@@ -82,7 +82,7 @@ the upstream source before it is coded (board protocol, rule 3). **References:**
      evidence tables). No whole-genome GenBank is exported (a third copy of the genome, 67 to 105 MB on the host's
      genomes); the GFF3 carries the summaries at genome coordinates.
    - `logs/` as for every command (`reporting.resolve_log_root`).
-   The web tab is T281's. Every consumer-facing table (the exports) leads with the sample id, `locus_tag` and `protein_id`
+   The web shows the summaries on the BGC page (T281, item 7 below). Every consumer-facing table (the exports) leads with the sample id, `locus_tag` and `protein_id`
    (and `bgc_id` where relevant; the BGC table is the consolidation's, which leads with the consolidated id); the
    evidence tables are written per sample, so they lead with `locus_tag` (decision 31). The sequence key is never a
    consumer's join key.
@@ -120,6 +120,24 @@ the upstream source before it is coded (board protocol, rule 3). **References:**
 6. **Determinism.** A re-run on the same inputs, tools and databases writes byte-identical evidence tables and summaries; the
    run's date is recorded once, in the report's metadata, never in a row. Rows are sorted by `locus_tag`, `annotator`,
    `feature_type`, `feature_id`, `q_start`; BGC rows by `bgc_id` then the same keys.
+7. **The web (T281).** The BGC page's "Step 2: BGC Annotate" tab (the first tab, `web/src/components/annotation/`) shows the
+   summaries the server merged into the dataset (item 2): the cluster's genes per role and per level, its tailoring profile,
+   TF and TCDB families, integrity and unknown fractions and the annotators that ran on it; one row per gene with its role,
+   protein class (the class map's label), level, integrity, localization and flags; and, behind each gene's "Evidence"
+   button, a drawer with the template summary as reconciliation wrote it, every decided value in the vocabulary's words, the
+   flags and conflicts with their policies, the annotators that searched the gene (`tools_run`: "searched" against "did not
+   search this gene" and "not run on this cluster") and the evidence ids. A gene's evidence rows are not in the dataset (the
+   server sends the summaries, item 5): the drawer lists the ids and says the rows are in `evidence/<annotator>.tsv`; the
+   cluster's own BGC-level rows (`context_rows`) are shown in full, grouped by annotator and feature type, with tool, version,
+   method, database, level hint and evidence class (whether the web should get a gene's rows is card T352; whether the BGC
+   rows stay in the dataset is card T350, and the tab says so either way). The gene table shows each gene's BGC Annotate role
+   and level, and the track colours genes by BGC Annotate's role when the cluster has a summary of a run with an annotator.
+   One file reads the records, `web/src/utils/annotationRecord.ts`: its words for roles, levels, integrity values, flags,
+   policies, evidence classes and protein classes are this file's, `annotation_vocab.yaml`'s, `reconcile.py`'s `ROLE_WORDS`
+   and the class map's (`web/src/tests/annotationRecord.test.mjs` compares them), and nothing missing is worded as a finding:
+   no summary in the dataset, a run with no annotator (every gene `E5` / `unknown`: "Not computed"), an annotator that did not
+   search a gene ("Not run") and one that searched it and found nothing are each said apart. The step's own page
+   (`#/bgc-annotate`, `docs/pipeline_five_steps.md` §3.8) is card T351.
 
 ## 3. Evidence row
 

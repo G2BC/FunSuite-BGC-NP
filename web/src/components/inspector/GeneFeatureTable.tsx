@@ -1,27 +1,33 @@
 import React, { useRef, useState } from 'react';
-import { Table, Search, Dna } from 'lucide-react';
+import { Table, Search, Dna, ClipboardList } from 'lucide-react';
 import { ConsolidatedBGC, GeneFeature } from '../../types/bgc';
 import { getGeneRoleColor } from '../../utils/colorScales';
 import { strandClause, strandMark } from '../../utils/geneStrand';
 import { useHeightVariable } from '../../utils/useHeightVariable';
+import { bgcAnnotation, geneAnnotation } from '../../utils/annotationRecord';
+import { AnnotationRoleChip, EvidenceLevelBadge } from '../annotation/AnnotationBadges';
 
 /**
- * What the table holds, said once above it (decision 34, T261): a gene's identity is the input file's, its role is the
- * BGC Mining tools', and the input file's functional annotations (Pfam, InterPro, KEGG, GO, EC ...) are not read.
+ * What the table holds, said once above it (decision 34, T261, T281): a gene's identity is the input file's, its BGC Mining role
+ * the BGC Mining tools', its BGC Annotate role and level the pipeline's own annotation, and the input file's functional
+ * annotations (Pfam, InterPro, KEGG, GO, EC ...) are not read.
  */
 export const GENE_IDENTITY_NOTE =
-  'Locus tag, name, product, coordinates and strand as the input file gives them; the role comes from the BGC Mining tools. No functional annotation is read from the input file.';
+  'Locus tag, name, product, coordinates and strand as the input file gives them; the BGC Mining role comes from the BGC Mining tools and the BGC Annotate role and level from BGC Annotate, the pipeline\'s own annotation. No functional annotation is read from the input file.';
 
 interface GeneFeatureTableProps {
   bgc: ConsolidatedBGC;
   selectedGene: GeneFeature | null;
   onSelectGene: (gene: GeneFeature) => void;
+  /** Opens the BGC Annotate tab on this gene's evidence (T281). */
+  onShowAnnotation: (gene: GeneFeature) => void;
 }
 
 export const GeneFeatureTable: React.FC<GeneFeatureTableProps> = ({
   bgc,
   selectedGene,
   onSelectGene,
+  onShowAnnotation,
 }) => {
   const [searchTerm, setSearchTerm] = useState('');
   const genes = bgc.genes || [];
@@ -30,6 +36,9 @@ export const GeneFeatureTable: React.FC<GeneFeatureTableProps> = ({
   const scrollerRef = useRef<HTMLDivElement>(null);
   const theadRef = useRef<HTMLTableSectionElement>(null);
   useHeightVariable(theadRef, '--thead-height', scrollerRef);
+  // T281: BGC Annotate's role and level of each gene, or one sentence above the table saying why there is none
+  const annotation = bgcAnnotation(bgc);
+  const selectedAnnotation = selectedGene ? geneAnnotation(selectedGene, bgc) : null;
 
   // A gene is what the input file names it (decision 34, T261): its locus tag, gene name and product. FunSuite reads no
   // functional annotation from the input file, so there is none to search or show here.
@@ -60,6 +69,11 @@ export const GeneFeatureTable: React.FC<GeneFeatureTableProps> = ({
             <p data-testid="gene-identity-note" className="text-xs text-slate-600 dark:text-slate-400">
               {GENE_IDENTITY_NOTE}
             </p>
+            {annotation.state !== 'annotated' && (
+              <p data-testid="gene-annotation-note" className="text-xs text-slate-700 dark:text-slate-300 [overflow-wrap:anywhere]">
+                BGC Annotate role and level: not computed. {annotation.note}
+              </p>
+            )}
           </div>
 
           {/* Search bar */}
@@ -81,7 +95,9 @@ export const GeneFeatureTable: React.FC<GeneFeatureTableProps> = ({
             <thead ref={theadRef} className="sticky top-0 bg-slate-50 dark:bg-dark-950 border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 font-semibold uppercase tracking-wider text-xs z-10">
               <tr>
                 <th scope="col" className="py-3 pl-2">Locus Tag / Name</th>
-                <th scope="col" className="py-3">Role</th>
+                <th scope="col" className="py-3 pr-3">BGC Mining Role</th>
+                <th scope="col" className="py-3 pr-3">BGC Annotate Role</th>
+                <th scope="col" className="py-3 pr-3">Level</th>
                 <th scope="col" className="py-3">Coordinates (Strand)</th>
                 <th scope="col" className="py-3">Product</th>
               </tr>
@@ -90,6 +106,7 @@ export const GeneFeatureTable: React.FC<GeneFeatureTableProps> = ({
               {filteredGenes.map((gene) => {
                 const role = getGeneRoleColor(gene);
                 const isSelected = selectedGene?.locus_tag === gene.locus_tag;
+                const annotated = geneAnnotation(gene, bgc);
 
                 return (
                   <tr
@@ -118,8 +135,8 @@ export const GeneFeatureTable: React.FC<GeneFeatureTableProps> = ({
                       )}
                     </td>
 
-                    {/* Role */}
-                    <td className="py-3 whitespace-nowrap">
+                    {/* BGC Mining role */}
+                    <td className="py-3 pr-3 whitespace-nowrap">
                       <span
                         className="px-2.5 py-0.5 rounded-md text-xs font-semibold inline-block shadow-sm"
                         style={{ backgroundColor: role.bg, color: role.text }}
@@ -127,6 +144,22 @@ export const GeneFeatureTable: React.FC<GeneFeatureTableProps> = ({
                         {role.label}
                       </span>
                     </td>
+
+                    {/* BGC Annotate role and level (T281): the gene's summary, or why it has none */}
+                    {annotated.state === 'annotated' ? (
+                      <>
+                        <td className="py-3 pr-3 min-w-[8rem]">
+                          <AnnotationRoleChip role={annotated.gene.role} />
+                        </td>
+                        <td className="py-3 pr-3">
+                          <EvidenceLevelBadge level={annotated.gene.level} />
+                        </td>
+                      </>
+                    ) : (
+                      <td colSpan={2} className="py-3 pr-3 text-xs text-slate-600 dark:text-slate-400 whitespace-nowrap">
+                        {annotated.state === 'not_in_summary' ? 'Not in the summary' : 'Not computed'}
+                      </td>
+                    )}
 
                     {/* Coordinates */}
                     <td className="py-3 font-mono text-xs text-slate-600 dark:text-slate-300 whitespace-nowrap">
@@ -177,6 +210,32 @@ export const GeneFeatureTable: React.FC<GeneFeatureTableProps> = ({
             <div className="flex items-center gap-2">
               <span className="text-xs text-slate-500 dark:text-slate-400">Selected Gene Feature</span>
             </div>
+          </div>
+
+          {/* T281: BGC Annotate's summary of the gene, as the report wrote it, and the way to its evidence */}
+          <div data-testid="gene-panel-annotation" className="mt-4 pt-3 border-t border-slate-200 dark:border-slate-800 space-y-2">
+            {selectedAnnotation?.state === 'annotated' ? (
+              <>
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <span className="text-xs font-semibold text-slate-800 dark:text-slate-200">BGC Annotate:</span>
+                  <AnnotationRoleChip role={selectedAnnotation.gene.role} />
+                  <EvidenceLevelBadge level={selectedAnnotation.gene.level} />
+                </div>
+                <p className="text-xs leading-relaxed text-slate-700 dark:text-slate-300 [overflow-wrap:anywhere]">{selectedAnnotation.gene.summary}</p>
+                <button
+                  type="button"
+                  onClick={() => onShowAnnotation(selectedGene)}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold bg-slate-100 dark:bg-dark-800 hover:bg-slate-200 dark:hover:bg-dark-700 text-slate-800 dark:text-slate-200 border border-slate-300 dark:border-slate-600 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400"
+                >
+                  <ClipboardList className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Show its evidence on the BGC Annotate tab</span>
+                </button>
+              </>
+            ) : (
+              <p className="text-xs text-slate-700 dark:text-slate-300 [overflow-wrap:anywhere]">
+                <span className="font-semibold">BGC Annotate: not computed.</span> {selectedAnnotation?.note}
+              </p>
+            )}
           </div>
         </div>
       )}

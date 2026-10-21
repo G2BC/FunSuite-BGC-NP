@@ -62,7 +62,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, navigate }) => {
   const homeItem = { id: 'home', label: 'Home', icon: Home, path: '#/' };
 
   // The step pages — visible only when a run is loaded. Ids, labels and routes are the catalogue's (utils/steps.ts, T253): a
-  // step with no page of its own (BGC Annotate, until T281) has no tab.
+  // step with no page of its own (BGC Annotate, until card T351) has no tab.
   const dashboardItems = stepsWithPages().map((step) => ({
     id: step.id,
     label: stepLabel(step.id),

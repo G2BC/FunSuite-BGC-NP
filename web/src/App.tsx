@@ -90,7 +90,7 @@ const AppContent: React.FC = () => {
 
     // The step pages, by the step's id (utils/steps.ts, T253): the BGC Mining overview (also at #/dashboard), then the
     // Chemical Structure, Chemical Classification and Bioactivity & Properties views of the discovery page. BGC Annotate has
-    // no page yet (T281); the old numbered routes are gone and fall to the Home fallback below.
+    // no page yet (card T351; its tab on the BGC page is T281's); the old numbered routes are gone and fall to the Home fallback below.
     const stepPage = stepOfRoute(currentRoute);
     if (stepPage === BGC_MINING) {
       return <DashboardPage navigate={navigate} />;

@@ -83,7 +83,7 @@ export function stepLabel(id: StepId): string {
 
 /**
  * The page of a step in this app (`docs/pipeline_five_steps.md` §3.8), or null for a step with no page: BGC Annotate has
- * none until its tab and page exist (T281), so it is not offered in the navigation.
+ * none until its page exists (card T351; its tab on the BGC page is T281's), so it is not offered in the navigation.
  */
 export const STEP_ROUTES: Readonly<Partial<Record<StepId, string>>> = {
   [BGC_MINING]: '#/bgc-mining',
