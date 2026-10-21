@@ -448,15 +448,45 @@ ingested at all since T370).
   `housekeeping_likely` only when it lies at a BGC edge: no gene with a `miner_core_call` or an E1–E3 biosynthetic role
   (`scaffold_biosynthesis`, `tailoring`, `precursor_biosynthesis`, as P1–P3 and P5–P12 decide them; P4 and P13 are applied
   last) lies between it and the end of `ConsolidatedBGC.genes` on its side. EC predictors (T286, opt-in) may add support;
-  they are not needed. The KO list is built by T279 from named KEGG primary-metabolism maps, recorded with their release;
-  whether KEGG's terms allow committing that list is *unverified*, checked by T279. *Checked by T279 (2026-10-21): not
-  clearly allowed.* KEGG's legal page (https://www.kegg.jp/kegg/legal.html) calls KEGG "an original database product,
-  copyright Kanehisa Laboratories", requires a commercial licence for non-academic use and says nothing about copying or
-  redistributing its data or identifiers; its API is "made available only for academic use by academic users"
-  (https://www.kegg.jp/kegg/rest/). So `primary_metabolism_kos.yaml` is **empty** (`status: empty_pending_decision`) and
-  P4 flags no gene until card T346 is decided; every report says so (`metadata.reconciliation.p4`, the CLI's line, the
-  web job's card). The edge is read in every BGC that lists the gene, and a gene a miner calls a core gene anchors its BGC
-  and is never an edge gene (for P4 and P13).
+  they are not needed. The edge is read in every BGC that lists the gene, and a gene a miner calls a core gene anchors its
+  BGC and is never an edge gene (for P4 and P13).
+  *The KO list (decision 42, the user's choice of 2026-10-21, card T346, option A).* T279 read KEGG's terms on 2026-10-21:
+  the legal page (https://www.kegg.jp/kegg/legal.html) calls KEGG "an original database product, copyright Kanehisa
+  Laboratories", requires a commercial licence for non-academic use and says nothing about copying or redistributing its
+  data or identifiers; its API is "made available only for academic use by academic users" (https://www.kegg.jp/kegg/rest/).
+  The user chose to commit the list all the same, accepting the terms' silence, and the file is flagged for decision 13's
+  review (`NOTICE`, `docs/third_party_licenses.md`). `primary_metabolism_kos.yaml` holds the **2,900 KEGG orthologs of 49
+  KEGG maps** (KEGG Release 120.0, October 1, 2026, as served on 2026-10-21; `status: listed`, `version` 1), written once
+  by the maintainer script beside it, `resources/build_primary_metabolism_kos.py`, which records the release (`/info/kegg`
+  states no release number: the script reads KEGG's release notes page and records `/info/kegg`'s entry counts and last
+  updates of `pathway`, `brite` and `ko`), every query with the sha256 of its answer (five: `/info/kegg`, the release
+  notes, the map hierarchy `br08901`, the maps KEGG draws for *A. fumigatus* Af293 `list/pathway/afm`, every map's
+  orthologs `link/ko/pathway`), each map with its title, category, reason and orthologs, and each map left out with its
+  reason; nothing queries KEGG at setup or at run time. The selection, one line of reason a map: the maps of the
+  categories decision 42 names (KEGG's br08901 Metabolism categories Carbohydrate (central carbon only: glycolysis and
+  gluconeogenesis 00010, TCA cycle 00020, pentose phosphate 00030, pyruvate 00620, glyoxylate and dicarboxylate 00630),
+  Energy, Lipid, Nucleotide, Amino acid, Metabolism of other amino acids and Metabolism of cofactors and vitamins), less
+  every map KEGG draws no Af293 pathway for (photosynthesis, the prokaryotic carbon fixation pathways, cutin and wax,
+  mycolic acid, bile acids, steroid hormones, retinol, sulfoquinovose), the Calvin cycle (00710), and the maps that hold a
+  secondary-metabolite step fungal BGCs make with their own enzymes: **00061** fatty acid biosynthesis (the
+  sterigmatocystin cluster's own fatty acid synthase makes its hexanoate starter, PMID 8962148), **00100** steroid
+  biosynthesis (the self-resistance CYP51 copies of the restricticin and lanomycin clusters, `resources/p450/
+  housekeeping.yaml`; squalene synthase and monooxygenase shared with the triterpenoid map 00909), **00130** ubiquinone
+  and other terpenoid-quinone biosynthesis (UbiA prenyltransferases and 4-coumarate-CoA ligase: pyripyropene's Pyr6 and
+  Pyr1, UniProt Q4WLD0 and Q4WLD5; eggNOG gives Pyr1 K01904), **00480** glutathione metabolism (gliotoxin's glutathione
+  S-transferase GliG and gamma-glutamyl cyclotransferase GliK, UniProt A4GYZ0 and E9R9Y3, PMIDs 21513890, 21749092,
+  22903976), **00440** phosphonate and phosphinate metabolism (shared with the antibiotic map 00998) and **00460**
+  cyanoamino acid metabolism (its fungal orthologs are glycoside hydrolases KEGG also draws in 00946 and 00999). The
+  overview maps (01100, 01110 and the rest), the secondary-metabolite categories (the 009xx maps and their kin), glycan,
+  xenobiotic and chemical structure transformation maps are left out whole; the two 009xx numbers that are listed,
+  00910 nitrogen and 00920 sulfur metabolism, are KEGG energy maps. The cost of the left-out maps: of the KEGG orthologs of T264's
+  eight negative controls only IMP dehydrogenase's is listed (K00088, purine metabolism); those of both fatty acid
+  synthase subunits (K00667, K00668: 00061), CYP51 and CYP61 (K05917, K09831: 00100) and the primary HMG-CoA reductase
+  (K00021: 00900) are not (the p450 annotator's housekeeping classes name CYP51 and CYP61), and actin and beta-tubulin are
+  in no metabolism map. *Measured on NC_007199.1* (§23 item 10): 15 genes flagged, 9 of
+  them `housekeeping_likely`; no core gene and no gene of a characterized cluster is flagged; the likely false positives
+  (a tailoring and a TE-derived gene whose role P4 changes on an ortholog eggNOG transfers from another enzyme family,
+  and one such flag) are card T392's decision.
 - **P5 Captain precedence** (decision 36). A `starship_captain` row (T269) gives the gene the role `starship_machinery`, over
   any other class (FRE, PLP, …). No other gene gets `starship_machinery`. The BGC's captain proximity is context, never a role.
 - **P6 Resistance.** `resistance_immunity` needs an E1 reference labelled resistance, or FunARTS support (T288) when it is
@@ -1856,8 +1886,9 @@ its `kegg_ko` rows.
    CC BY-NC 4.0 (that same string of `common.py`), and eggNOG 7 integrates KEGG (July 2024), UniProt, COG (2024) and BiGG
    cross-references (the paper's Methods). KEGG's legal page (updated 2024-10-01) lets academic users use the website freely,
    asks an academic service provider licence of those who provide services with it and a commercial licence of
-   non-academic users, and says nothing of identifiers or lists; whether T279 may commit its primary-metabolism KO list
-   stays T279's question (P4). The data are downloaded at setup and never redistributed; flagged for decision 13's review.
+   non-academic users, and says nothing of identifiers or lists; P4's primary-metabolism KO list is built from KEGG's own
+   maps, not from eggNOG's data, and committed by decision 42 (card T346, §6.2 P4). The data are downloaded at setup and
+   never redistributed; flagged for decision 13's review.
 9. **Measured** (2026-10-20, this host: Apple M5, 10 CPUs, 32 GB). *Setup*: the env builds in 9 s from conda's package cache plus the pip build of the
    source archive; upstream's downloader fetched the 46,429,504,855 bytes of the seven files in 3,970 s (66 min, 11.7 MB/s on this
    connection, 59 MB of resident memory; its log: "No manifest.json on the server; downloads will NOT be checksum-verified"),
@@ -2479,7 +2510,8 @@ tool and reads three package resources: `resources/annotation_policies.yaml` (P1
 (42 protein classes in precedence order, each with its default role, the Pfam, InterPro, antiSMASH and feature identifiers
 that name it, whether it is an enzyme family and the EC numbers a characterized reference of it may state;
 `curation_status: proposed`, card T348 asks the user to review the choices it embodies) and
-`primary_metabolism_kos.yaml` (empty, P4, card T346). It is not an annotator a run lists (`--annotators`,
+`primary_metabolism_kos.yaml` (P4's KEGG orthologs: the 2,900 orthologs of 49 named KEGG maps, decision 42, card T346,
+§6.2 P4). It is not an annotator a run lists (`--annotators`,
 `tools.bgc_annotate`): it always runs, and records its own tool run (`annotator` `annotation_reconcile`, `tool`
 `funsuite`, the package's version, the three resources as its databases with their `version` and sha256,
 `keys_searched` the proteins summarised and `keys_with_rows` those whose summary rests on at least one row). A failure
@@ -2528,7 +2560,8 @@ is a `failed` tool run with the reason and a warning, and the report then has no
    applied: the file, the values it reads from `TOOL_DEFAULTS["bgc_annotate"]` and the KO list; the second the sha256 of
    the class map with the TE table it names) and `metadata.reconciliation` (the version, the resources, the thresholds and
    switches in force with their cards, the genes per role, level and class, the flags, the conflicts per policy, the
-   genes with a reaction class, P4's KO list (saying plainly that it is empty) and P7's ABC order table
+   genes with a reaction class, P4's KO list (`p4`: `kos`, `maps`, `kegg_release`, `status`, `decision_card` and a
+   `note`, which says plainly when the list is empty) and P7's ABC order table
    (`p7_abc_domain_order`: `subfamilies_recorded`, `orders`, the TC subfamily to its order, and a `note`; 11 subfamilies
    since T347, §6.2 P7).
 9. **The switches of the decision cards**, in `TOOL_DEFAULTS["bgc_annotate"]`, each at the spec's behaviour until its card
@@ -2610,3 +2643,37 @@ is a `failed` tool run with the reason and a warning, and the report then has no
     the policies' version 1.2.0 and sha256, the switch, `by_role`, `by_class`, `conflicts`) and the exports (the gene and
     BGC tables, the GFF3, and the GenBank files of BGC_003, BGC_006, BGC_007 and BGC_009) change, and a re-run wrote the
     same gene and BGC records and version.
+    *T346's KO list* (decision 42, 2026-10-21; this chromosome's tree with every annotator served from its cache, the
+    T342 tip's tree with `origin/main` `9815f9a6` against T346, every annotator but `p450` (whose key moved, MMseqs2 in
+    seconds) reused, the step about 7 s and 0.39 GB of maximum resident memory a side): eggNOG-mapper gives 100 of the 177 proteins 120
+    `kegg_ko` rows, and 15 genes carry a listed ortholog that no miner calls a core gene, so P4 flags 15
+    `housekeeping_candidate` (0 before) and makes 9 of them `housekeeping_likely` at a BGC edge; no level, class,
+    integrity or conflict changes, P13 adds `membership_support_weak` to the 4 of the 9 that did not have it (71 to 75),
+    and roles go `tailoring` 33 to 31, `other_enzymatic` 19 to 18, `te_derived` 1 to 0, `unknown_conserved` 81 to 76,
+    `housekeeping_likely` 0 to 9. The 9: AFUA_6G00260 (phosphatidylserine decarboxylase, K01613, 00564), AFUA_6G00300
+    (serine palmitoyltransferase, E1 from Swiss-Prot's LCB2 P40970, K00654, 00600), AFUA_6G00510 (a zinc
+    medium-chain dehydrogenase, `tailoring` by its class, K00002, 00010/00620/00561), AFUA_6G03530 (glutamine synthetase,
+    K01915), AFUA_6G03540 (malate synthase, K01638), AFUA_6G03590 (K27797; Swiss-Prot's 2-methylcitrate synthases are its closest references), AFUA_6G08440 (a
+    protoporphyrinogen oxidase, `tailoring` by its FAD amine oxidase class, K00231, 00860), AFUA_6G09440
+    (folylpolyglutamate synthase, K01930, 00790) and AFUA_6G09470 (`te_derived`, K01593, 00350/00360/00380); candidates
+    only, in the middle of their BGC: AFUA_6G00490 (K09123, 00330), AFUA_6G03510 (a flavin polyamine oxidase, `tailoring`,
+    K13366, 00330/00410), AFUA_6G08470 (glycerol kinase, K00864), AFUA_6G08490 (inorganic pyrophosphatase, K01507),
+    AFUA_6G08520 (adenylate cyclase, K01768) and AFUA_6G09590 (a zinc medium-chain dehydrogenase, `tailoring`, K01113,
+    00790). No core or scaffold gene is flagged (FsqF, AFUA_6G03480, carries K01897 of 00071 but antiSMASH, SMIPS and
+    FunBGCeX call it a core gene), and no gene of the characterized fumiquinazoline, fumisoquin (`fsqA`-`fsqG`,
+    AFUA_6G03430-03490), gliotoxin or pyripyropene clusters. *Likely false positives* (card T392): AFUA_6G00510 loses
+    its `tailoring` role and AFUA_6G09470 its `te_derived` one on an ortholog eggNOG transfers from another family (an
+    aldo-keto reductase's K00002 on a zinc alcohol dehydrogenase, UniProt Q4W905, whose closest reference is the BGC
+    medium-chain dehydrogenase SubH at 0.465; an aromatic amino acid decarboxylase's K01593 on a transposase-domain
+    protein of COG category X), and AFUA_6G09590's flag rests on alkaline phosphatase D's K01113 on a zinc alcohol
+    dehydrogenase (Q4WMK4) whose references are BGC trans-enoylreductases; AFUA_6G08440 (UniProt Q4WMW9,
+    protoporphyrinogen oxidase subfamily; Swiss-Prot's yeast and fission yeast oxidases at 0.27 and 0.33) is more likely a
+    housekeeping gene the class map calls tailoring than a P4 error, and AFUA_6G03510 (Q4WD50, FMS1-like) is not one of
+    the fumisoquin genes. *The left-out maps, measured* (a mutant list with 00061, 00100, 00130, 00440, 00460 and 00480
+    added back, 3,118 orthologs, not committed): 4 more genes are flagged, the glutathione S-transferase AFUA_6G03390 of
+    BGC_003 (K00799, `tailoring` to `housekeeping_likely`), the beta-glucosidases AFUA_6G03570 and AFUA_6G12010 (K05349,
+    to `housekeeping_likely`) and pyripyropene's Pyr1 (AFUA_6G13920, K01904, a candidate). Every evidence table is
+    byte-identical; `bgc_annotate.json` (the 15 gene records, BGC_001, BGC_003, BGC_006 and BGC_007's role counts,
+    tailoring profiles and unknown fractions, `reconciliation_version`, `metadata.reconciliation`: `by_role`, `flags`,
+    `p4`, the KO file's version 1 and sha256) and the exports (the gene and BGC tables, the GFF3, and the GenBank files of
+    BGC_001, BGC_003, BGC_006 and BGC_007) change, and a re-run wrote the same gene and BGC records and version.

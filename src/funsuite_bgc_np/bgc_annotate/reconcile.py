@@ -9,8 +9,10 @@ a gene's ``role``, ``level``, ``integrity``, ``flags``, ``conflicts`` and ``summ
   from ``TOOL_DEFAULTS["bgc_annotate"]``;
 - ``resources/annotation_class_map.yaml``: a domain or family of the rows -> a protein class -> its default role, in
   precedence order (``curation_status: proposed``, T282 calibrates);
-- ``resources/primary_metabolism_kos.yaml``: P4's KEGG orthologs, **empty** until card T346 is decided (KEGG's terms,
-  read 2026-10-21, do not clearly allow committing the list): P4 then flags no gene, and the report says so.
+- ``resources/primary_metabolism_kos.yaml``: P4's KEGG orthologs, the orthologs of named KEGG primary-metabolism maps
+  (board decision 42, card T346: written once by ``resources/build_primary_metabolism_kos.py``, which records the maps,
+  their KEGG release and every query; nothing queries KEGG at setup or at run time). An empty list makes P4 flag no gene,
+  and the report then says so.
 
 How one gene is decided (§6.1):
 
@@ -1497,8 +1499,9 @@ def reconcile(
 
 
 def _run_summary(genes: Sequence[GeneAnnotation], res: Resources, values: Mapping[str, Any], version: str) -> dict[str, Any]:
-    """``metadata.reconciliation`` of the report: the version, the resources, the switches in force, the counts, and
-    what a rule could not do (P4's empty KO list), said plainly, and P7's ABC domain order table (card T347)."""
+    """``metadata.reconciliation`` of the report: the version, the resources, the switches in force, the counts, P4's KO
+    list (its size, maps and KEGG release, card T346; said plainly when it is empty) and P7's ABC domain order table
+    (card T347)."""
     vocab = vocabulary()
     flags = {name: sum(1 for gene in genes if name in gene.flag_names) for name in vocab.flags}
     conflicts: dict[str, int] = {}
@@ -1510,6 +1513,9 @@ def _run_summary(genes: Sequence[GeneAnnotation], res: Resources, values: Mappin
         if gene.protein_class:
             classes[gene.protein_class] = classes.get(gene.protein_class, 0) + 1
     p7_table = res.policy("P7").get("abc_domain_order") or {}
+    ko_maps = res.ko_document.get("maps") or []
+    ko_release = res.ko_document.get("release")
+    kegg_release = ko_release.get("kegg") if isinstance(ko_release, Mapping) else None
     return {
         "version": version,
         "method": ANNOTATION_RECONCILE_METHOD,
@@ -1529,12 +1535,15 @@ def _run_summary(genes: Sequence[GeneAnnotation], res: Resources, values: Mappin
         "with_reaction_class": sum(1 for gene in genes if gene.reaction_class),
         "p4": {
             "kos": len(res.kos),
+            "maps": len(ko_maps),
+            "kegg_release": kegg_release,
             "status": res.ko_document.get("status") or ("listed" if res.kos else "empty"),
             "decision_card": res.ko_document.get("decision_card"),
             "note": (
-                "the primary-metabolism KO list is empty until its decision card is answered: P4 flags no gene"
+                "the primary-metabolism KO list is empty: P4 flags no gene"
                 if not res.kos
-                else f"{len(res.kos)} KEGG ortholog(s)"
+                else f"{len(res.kos)} KEGG ortholog(s) of {len(ko_maps)} KEGG primary-metabolism map(s)"
+                + (f" ({kegg_release})" if kegg_release else "")
             ),
         },
         "p7_abc_domain_order": {

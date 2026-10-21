@@ -15,9 +15,11 @@ import json
 import random
 import re
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
+import yaml
 
 from funsuite_bgc_np.annotation_contract import vocabulary
 from funsuite_bgc_np.bgc_annotate import context_ingest as ci
@@ -214,6 +216,11 @@ def gene_of(result, tag: str = "G1"):
     return next(gene for gene in result.genes if gene.locus_tag == tag)
 
 
+def report_of(result) -> SimpleNamespace:
+    """What :func:`rc.reconciliation_line` reads of a report: its genes, BGCs and ``metadata.reconciliation``."""
+    return SimpleNamespace(genes=result.genes, bgcs=result.bgcs, metadata={"reconciliation": result.summary})
+
+
 def policies_with_abc_orders(orders: dict[str, str]) -> str:
     """The package's policies with P7's ABC domain order table replaced by ``orders``."""
     text = (RESOURCES / rc.POLICIES_FILE).read_text()
@@ -229,6 +236,11 @@ def resources_with(policies: str | None = None, class_map: str | None = None, ko
         kos if kos is not None else (RESOURCES / rc.KO_FILE).read_text(),
         (RESOURCES / "tf" / "te_domains.tsv").read_text(),
     )
+
+
+def ko_document(kos: list[str]) -> str:
+    """A KO list file of P4 holding ``kos`` (a test of P4 that needs a list of its own, not the package's)."""
+    return yaml.safe_dump({"version": "test", "status": "listed" if kos else "empty", "decision_card": "T346", "maps": [], "kos": kos})
 
 
 @pytest.fixture(autouse=True)
@@ -276,12 +288,71 @@ class TestTheResources:
                 assert all(a.startswith("PF") and a[2:].isdigit() and len(a) == 7 for a in matcher.pfam), klass.id
                 assert all(i.startswith("IPR") for i in matcher.interpro), klass.id
 
-    def test_the_primary_metabolism_list_is_empty_and_says_why(self):
+    def test_the_primary_metabolism_list_is_drawn_from_named_kegg_maps_with_their_release_and_queries(self):
+        """Decision 42 (card T346, option A): the orthologs of named KEGG Metabolism maps, 01110 and the secondary-metabolite
+        maps left out, with the maps, the KEGG release and every query recorded, and the terms quoted."""
         res = rc.load_resources()
+        doc = res.ko_document
+        assert doc["status"] == "listed" and doc["decision_card"] == "T346" and doc["version"] == "1"
+        named = set(doc["categories_named"])
+        assert named == {
+            "Carbohydrate metabolism",
+            "Energy metabolism",
+            "Lipid metabolism",
+            "Nucleotide metabolism",
+            "Amino acid metabolism",
+            "Metabolism of other amino acids",
+            "Metabolism of cofactors and vitamins",
+        }
+        # the list is the union of the listed maps' orthologs, every map of a named category, each with its reason
+        assert res.kos == frozenset(ko for entry in doc["maps"] for ko in entry["kos"]) and len(res.kos) > 1000
+        assert all(entry["category"] in named and entry["why"] and entry["title"] for entry in doc["maps"] + doc["maps_left_out"])
+        listed = {entry["id"] for entry in doc["maps"]}
+        left_out = {entry["id"]: entry["why"] for entry in doc["maps_left_out"]}
+        assert not listed & set(left_out)
+        assert {"map00010", "map00020", "map00030", "map00190", "map00230", "map00240", "map00250", "map00860"} <= listed
+        # 01110 and every secondary-metabolite map are left out whole, as categories
+        whole = {entry["category"]: entry["maps"] for entry in doc["categories_left_out"]}
+        assert "map01110" in whole["Global and overview maps"] and "map00254" in whole["Biosynthesis of other secondary metabolites"]
+        assert {"map00900", "map00909"} <= set(whole["Metabolism of terpenoids and polyketides"])
+        assert not listed & {m for maps in whole.values() for m in maps}
+        # the only 009xx numbers listed are KEGG's two energy maps, nitrogen and sulfur metabolism (not secondary metabolism)
+        assert {m for m in listed if m.startswith("map009")} == {"map00910", "map00920"} and "map01110" not in listed
+        # a map holding a step fungal BGCs make with their own enzymes is left out, with its evidence
+        assert "PMID 8962148" in left_out["map00061"] and "33857369" in left_out["map00100"]
+        assert "A4GYZ0" in left_out["map00480"] and "Q4WLD0" in left_out["map00130"]
+        # the release and every query, and KEGG's terms in the header with the decision-13 flag
+        assert doc["release"]["kegg"].startswith("KEGG Release ") and doc["release"]["organism"].startswith("afm ")
+        urls = [query["url"] for query in doc["queries"]]
+        assert urls == [
+            "https://rest.kegg.jp/info/kegg",
+            "https://www.kegg.jp/kegg/docs/relnote.html",
+            "https://rest.kegg.jp/get/br:br08901",
+            "https://rest.kegg.jp/list/pathway/afm",
+            "https://rest.kegg.jp/link/ko/pathway",
+        ]
+        assert all(len(query["sha256"]) == 64 and query["lines"] > 0 for query in doc["queries"])
         text = (RESOURCES / rc.KO_FILE).read_text()
-        assert res.kos == frozenset() and res.ko_document["status"] == "empty_pending_decision"
-        assert res.ko_document["decision_card"] == "T346"
         assert "https://www.kegg.jp/kegg/legal.html" in text and "Non-academic use of KEGG requires a commercial license" in text
+        assert "made available only for academic use by academic" in text and "board decision 13" in text
+
+    def test_the_orthologs_of_the_left_out_secondary_metabolite_steps_are_not_listed(self):
+        """The glutathione S-transferase and gamma-glutamyl cyclotransferase (00480: gliotoxin's GliG and GliK), the UbiA
+        prenyltransferases and 4-coumarate-CoA ligase (00130: pyripyropene's Pyr6 and Pyr1), the fatty acid synthase
+        (00061) and CYP51 (00100) are no primary-metabolism orthologs; malate synthase, glutamine synthetase and IMP
+        dehydrogenase are."""
+        kos = rc.load_resources().kos
+        assert not {"K00799", "K00682", "K06125", "K03179", "K01904", "K00667", "K00668", "K05917", "K09831"} & kos
+        assert {"K01638", "K01915", "K00088"} <= kos
+
+    def test_the_file_is_what_its_build_script_renders(self):
+        from funsuite_bgc_np.resources import build_primary_metabolism_kos as build
+
+        text = (RESOURCES / rc.KO_FILE).read_text(encoding="utf-8")
+        assert text.startswith(build.HEADER)
+        assert build.render(yaml.safe_load(text)) == text
+        # the curation places every map it names once, and lists none it says KEGG draws no Af293 pathway for
+        assert all(build.NO_AFM not in why for listed, why in build.CURATION.values() if listed)
 
     def test_the_version_is_policies_class_map_and_vocabulary_and_moves_with_each(self, monkeypatch):
         res = rc.load_resources()
@@ -294,7 +365,7 @@ class TestTheResources:
         # the class map and the KO list too
         edited = (RESOURCES / rc.CLASS_MAP_FILE).read_text().replace('version: "1.0.0"', 'version: "1.0.1"')
         assert resources_with(class_map=edited).class_map_sha256 != res.class_map_sha256
-        kos = (RESOURCES / rc.KO_FILE).read_text().replace("kos: []", "kos: [K00001]")
+        kos = ko_document(sorted(res.kos - {"K00001"}))
         assert rc.reconciliation_version(resources_with(kos=kos), rc.thresholds()).split("-")[0] != policies_sha
 
     @pytest.mark.parametrize(
@@ -447,12 +518,27 @@ class TestP3MachineLearning:
 
 
 class TestP4Housekeeping:
-    KOS = (RESOURCES / rc.KO_FILE).read_text().replace("kos: []", "kos: [K00001]")
+    KOS = ko_document(["K00001"])
 
-    def test_with_the_empty_list_no_gene_is_a_candidate_and_the_summary_says_why(self):
-        result = run([ev("eggnog_mapper", "kegg_ko", "K00001", "G1"), pfam("PF00891", "G2")])
+    def test_with_an_empty_list_no_gene_is_a_candidate_and_the_summary_says_why(self):
+        res = resources_with(kos=ko_document([]))
+        result = run([ev("eggnog_mapper", "kegg_ko", "K00001", "G1"), pfam("PF00891", "G2")], res=res)
         assert not gene_of(result).flags and result.summary["p4"]["kos"] == 0
         assert "flags no gene" in result.summary["p4"]["note"] and result.summary["p4"]["decision_card"] == "T346"
+        line = rc.reconciliation_line(report_of(result))
+        assert "P4: the primary-metabolism KO list is empty: P4 flags no gene (card T346)" in line
+
+    def test_the_package_list_flags_a_primary_metabolism_ortholog_and_the_summary_names_its_maps_and_release(self):
+        """Malate synthase (K01638: 00620, 00630) is listed; a glutathione S-transferase (K00799, 00480 left out) is not."""
+        res = rc.load_resources()
+        rows = [ev("eggnog_mapper", "kegg_ko", "K01638", "G1"), ev("eggnog_mapper", "kegg_ko", "K00799", "G2"), pfam("PF00668", "G3")]
+        result = run(rows, ["G1", "G2", "G3"])
+        assert gene_of(result, "G1").flag_names >= {"housekeeping_candidate"} and gene_of(result, "G1").role == "housekeeping_likely"
+        assert "housekeeping_candidate" not in gene_of(result, "G2").flag_names
+        p4 = result.summary["p4"]
+        assert p4["kos"] == len(res.kos) and p4["maps"] == len(res.ko_document["maps"]) and p4["status"] == "listed"
+        assert p4["kegg_release"] == res.ko_document["release"]["kegg"] and p4["kegg_release"] in p4["note"]
+        assert "P4:" not in rc.reconciliation_line(report_of(result))
 
     def test_a_listed_ko_at_an_edge_is_housekeeping_likely_and_in_the_middle_only_a_candidate(self):
         res = resources_with(kos=self.KOS)
