@@ -5,13 +5,14 @@
 # The numbers are not here: every identity, coverage and switch is read from TOOL_DEFAULTS["bgc_annotate"]
 # (src/funsuite_bgc_np/defaults.py), by the names below, so there is one place for them (spec §5 rule 4) and T282
 # calibrates them there. The switches of the decision cards (T336, T338, T340, T342, T332) are set there, each at the
-# spec's behaviour until its card is decided (decision 42: T340's MEROPS floor, 0.5); tests/test_annotation_reconcile.py
-# flips each one.
+# spec's behaviour until its card is decided (decision 42: T340's MEROPS floor, 0.5; T342's P7 at the TC family level,
+# true); tests/test_annotation_reconcile.py flips each one.
 #
 # The first part of the reconciliation version is the sha256 of this file as applied: the file, the values it reads from
 # TOOL_DEFAULTS and the primary-metabolism KO list (§6.1 rule 2; reconcile.reconciliation_version).
 
-version: "1.1.0"  # 1.1.0 (T370): antismash_tfbs retired, its never_informs_level entry and P15 cap removed
+version: "1.2.0"  # 1.2.0 (T342): P7 checks TCDB class 9 too; 1.1.0 (T370): antismash_tfbs retired, its
+# never_informs_level entry and P15 cap removed
 
 # §5: the levels, strongest first.
 levels: [E1, E2, E3, E4, E5]
@@ -104,12 +105,23 @@ policies:
   P7:
     rule: >-
       The TC subfamily, the TM count and the ABC domain order must agree; a mismatch is a conflict. A TC row of a membrane
-      transport class on a protein with no transmembrane segment is a mismatch (checked when the TM source ran); an ABC
-      transporter whose TC subfamily has a recorded domain order and whose own NBD/TMD order differs is a mismatch.
+      transport class on a protein with no transmembrane segment is a mismatch (checked when the TM source ran); with card
+      T342's switch a TC family row is checked too, and a class that mismatched TC rows alone name is not the protein's, so
+      a TCDB family counts as transport only with a membrane segment (decision 42). An ABC transporter whose TC subfamily
+      has a recorded domain order and whose own NBD/TMD order differs is a mismatch.
     feature_type: transporter_tc
     levels_checked: [subfamily]
     family_level_switch: reconcile_p7_family_level
-    membrane_tc_classes: ["1", "2", "3", "4", "5"]
+    # The TCDB classes P7 reads as membrane transport systems: every class the class map's TCDB family class counts as
+    # transport (tcdb_transport_system; tests/test_annotation_reconcile.py keeps the two lists equal), by TCDB's names (its
+    # TC-System page, https://www.tcdb.org/browse.php, as T274 pinned it on 2026-10-21, tcdb_db.SYSTEM_PAGE): 1
+    # Channels/Pores, 2 Electrochemical Potential-driven Transporters, 3 Primary Active Transporters, 4 Group
+    # Translocators, 5 Transmembrane Electron Carriers and, since T342 (decision 42: a TCDB family counts as transport
+    # only with a membrane segment), 9 Incompletely Characterized Transport Systems, whose family 9.A.48 on a GRASP with
+    # no transmembrane segment (AFUA_6G08620, chromosome 6) was the one of T342's six soluble proteins the class map
+    # counted as transport. Class 8, Accessory Factors Involved in Transport, gives no transport role (the class map's
+    # tcdb_accessory_factor), so a soluble FKBP of 8.A.11 is no mismatch.
+    membrane_tc_classes: ["1", "2", "3", "4", "5", "9"]
     abc_nbd_pfam: [PF00005]
     # PF12698 (ABC-2 family transporter protein) is the TMD of the ABC-A transporters of 3.A.1.211 (T347): InterPro's Pfam
     # matches of that subfamily's first system, human ABCA1 (TCDB 3.A.1.211.1, UniProt O95477; read 2026-10-21 at
