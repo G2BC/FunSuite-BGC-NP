@@ -1873,17 +1873,20 @@ def _five_gene_antismash(
     tmp_path: Path, *, predictions: bool = True, record_id: str = "contig_1", best_is_dropped: bool = False
 ) -> Path:
     """antiSMASH (`full`) on :func:`_make_five_gene_record`: gene3 is a core gene (an ICS-TauD fusion, rule
-    `isocyanide`) and antiSMASH keeps its CASSIS prediction gene2..gene4 in its region. That is its best prediction
-    and an alternative is gene3 alone; or, with ``best_is_dropped`` (as for xanthocillin's AFUA_5G02660 on Af293
-    chromosome 5), the best one is gene3..gene4, which antiSMASH drops for the alternative that contains it."""
+    `isocyanide`) and antiSMASH keeps its CASSIS prediction gene2..gene4 (3 genes) in its region. That is its best
+    prediction and an alternative is gene3 alone; or, with ``best_is_dropped`` (as for xanthocillin's AFUA_5G02660 on
+    Af293 chromosome 5), the best one is gene3..gene4 (2 genes), which antiSMASH drops for the alternative that contains
+    it. Each prediction carries antiSMASH's gene count (``genes``), as antiSMASH 8.0.4 writes it."""
     from antismash_cassis_testkit import antismash_report, cassis_record, cassis_subregion, cds_feature
 
     features = [cds_feature(f"gene{index}", index * 2000, index * 2000 + 1000, core=index == 3) for index in range(1, 6)]
-    kept = cassis_subregion("gene3", 4000, 9000, "gene2", "gene4", motif_score="1.2e+01", best=not best_is_dropped)
+    kept = cassis_subregion(
+        "gene3", 4000, 9000, "gene2", "gene4", motif_score="1.2e+01", best=not best_is_dropped, genes=3
+    )
     other = (
-        cassis_subregion("gene3", 6000, 9000, "gene3", "gene4", motif_left="+07_-09", motif_score="7.3e+03")
+        cassis_subregion("gene3", 6000, 9000, "gene3", "gene4", motif_left="+07_-09", motif_score="7.3e+03", genes=2)
         if best_is_dropped
-        else cassis_subregion("gene3", 6000, 7000, "gene3", "gene3", best=False)
+        else cassis_subregion("gene3", 6000, 7000, "gene3", "gene3", best=False, genes=1)
     )
     subregions = ([other, kept] if best_is_dropped else [kept, other]) if predictions else []
     record = cassis_record(record_id, features, subregions, kept=[(4000, 9000, "gene3")] if predictions else None)
@@ -1903,7 +1906,7 @@ def _ics_scan(*tags: str):
 @pytest.mark.parametrize("best_is_dropped", [False, True])
 def test_run_icsbgc_takes_antismash_cassis_borders_for_an_antismash_core_gene(tmp_path: Path, best_is_dropped: bool) -> None:
     """Decision 35: the ICS anchor antiSMASH's CASSIS already delimited is not given to cassis.pl; its locus takes the
-    prediction antiSMASH kept in its region, even when antiSMASH ranks a smaller one it dropped first, a deviation
+    prediction with the most genes (T369, decision 42), even when antiSMASH ranks a smaller one first, a deviation
     from Fungal_ICSBGCs it records. The other anchor runs as before."""
     from funsuite_bgc_np.consolidation.parsers.icsbgc import BOUNDARY_RULE_ANTISMASH, MOTIF_SCORE_TYPE_ANTISMASH
 
@@ -1927,11 +1930,19 @@ def test_run_icsbgc_takes_antismash_cassis_borders_for_an_antismash_core_gene(tm
     assert (ics["start"], ics["end"], ics["boundary_start_gene"], ics["boundary_end_gene"]) == ("4001", "9000", "gene2", "gene4")
     assert ics["boundary_method"] == "upstream:antismash-cassis@8.0.4"
     assert (ics["boundary_motif"], ics["boundary_motif_score"], ics["cassis_predictions"]) == ("+03_-04", "12.0", "2")
+    rank = "rank 2 in antiSMASH's order" if best_is_dropped else "its best (most abundant)"
     assert ics["boundary_note"].startswith(
-        "borders from antiSMASH's own CASSIS (upstream:antismash-cassis@8.0.4), the prediction antiSMASH kept in its "
-        "region, one of 2 for this antiSMASH core gene"
+        "borders from antiSMASH's own CASSIS (upstream:antismash-cassis@8.0.4): of its 2 prediction(s) for this "
+        f"antiSMASH core gene, the one with the most genes (3 genes; {rank}; kept in antiSMASH's region), kept by "
+        "FunSuite's rule funsuite-heuristic:most-genes (decision 42), not by antiSMASH's ranking"
     )
     assert "deviate from it" in ics["boundary_note"] and "decision 35" in ics["boundary_note"]
+    assert (ics["boundary_selection"], ics["boundary_rank"]) == (
+        "funsuite-heuristic:most-genes",
+        "2" if best_is_dropped else "1",
+    )
+    # cassis.pl's locus: upstream's first row, no FunSuite rule.
+    assert (by_anchor["gene5"]["boundary_selection"], by_anchor["gene5"]["boundary_rank"]) == ("", "1")
     assert ics["gene_locus_tags"] == "gene2,gene3,gene4"
     assert by_anchor["gene5"]["boundary_method"] == "upstream:cassis@aacb854"
     assert (by_anchor["gene5"]["boundary_start_gene"], by_anchor["gene5"]["boundary_end_gene"]) == ("gene4", "gene5")
@@ -1947,6 +1958,7 @@ def test_run_icsbgc_takes_antismash_cassis_borders_for_an_antismash_core_gene(tm
         "upstream:cassis@aacb854": 1,
     }
     assert list(manifest["options"]["antismash_cassis_reports"]) == ["five.json"]
+    assert manifest["options"]["antismash_cassis_selection"] == "funsuite-heuristic:most-genes"
     log = "\n".join(path.read_text(encoding="utf-8") for path in (tmp_path / "logs").rglob("*.log"))
     assert "1 delimited by cassis.pl, 1 by antiSMASH's CASSIS, 0 anchor-only" in log
 
@@ -1955,7 +1967,12 @@ def test_run_icsbgc_takes_antismash_cassis_borders_for_an_antismash_core_gene(tm
     assert (raw["gene3"].start, raw["gene3"].end) == (4001, 9000)
     assert raw["gene3"].metadata["boundary_rule"] == BOUNDARY_RULE_ANTISMASH
     assert raw["gene3"].metadata["boundary_motif_score_type"] == MOTIF_SCORE_TYPE_ANTISMASH
+    assert (raw["gene3"].metadata["boundary_selection"], raw["gene3"].metadata["boundary_rank"]) == (
+        "funsuite-heuristic:most-genes",
+        2 if best_is_dropped else 1,
+    )
     assert raw["gene5"].metadata["boundary_rule"] == BOUNDARY_RULE
+    assert (raw["gene5"].metadata["boundary_selection"], raw["gene5"].metadata["boundary_rank"]) == (None, 1)
     parser = ICSBGCParser()
     parser.parse(res, "five")
     assert any(note.startswith("anchor gene3: cassis.pl not run (delimited_by_antismash_cassis)") for note in parser.run_notes())
@@ -2016,6 +2033,146 @@ def test_antismash_borders_that_do_not_hold_the_anchor_keep_the_anchor_only_locu
     (locus,) = predict_ics_clusters(gdata, [_hit(gdata, "gene3")], cassis=cassis)
     assert locus.boundary_method == BOUNDARY_NOT_COMPUTED and expected in locus.boundary_note
     assert (locus.cluster_start, locus.cluster_end, locus.cassis_predictions) == (6000, 7000, 1)
+
+
+# ------------------------------------------------------------------------------
+# The CASSIS prediction with the most genes (T369, decision 42)
+# ------------------------------------------------------------------------------
+
+
+def _antismash_prediction(start: int, end: int, genes: object = None, *, kept: bool = True, **metadata: object):
+    """One prediction of antiSMASH's CASSIS for gene3, 1-based; ``genes`` is antiSMASH's gene count (left out when
+    ``None`` is not wanted as a value: pass ``metadata`` instead)."""
+    from funsuite_bgc_np.consolidation.parsers.antismash import AntismashCassisPrediction
+
+    meta = {"genes": genes, **metadata} if genes is not None else dict(metadata)
+    return AntismashCassisPrediction("contig_1", "gene3", start, end, f"L{start}", f"R{end}", kept, meta)
+
+
+@pytest.mark.parametrize(
+    ("counts", "kept", "expected_rank"),
+    [
+        # Xanthocillin on Af293 chromosome 5: the best (2 genes) is the one antiSMASH drops; its alternative has 8.
+        ([2, 8], [False, True], 2),
+        # The best already has the most genes: nothing changes.
+        ([8, 2], [True, False], 1),
+        # Two predictions antiSMASH kept: T260 took the first kept, the rule takes the one with more genes.
+        ([2, 3], [True, True], 2),
+        # Equal counts: the first in antiSMASH's order, kept in its region or not.
+        ([4, 4, 3], [False, True, True], 1),
+        ([3, 5, 5], [True, True, True], 2),
+        # A count antiSMASH wrote as text is the number it spells.
+        (["7", 5], [True, True], 1),
+    ],
+)
+def test_antismash_cassis_border_keeps_the_prediction_with_the_most_genes(
+    counts: list[object], kept: list[bool], expected_rank: int
+) -> None:
+    from funsuite_bgc_np.icsbgc import antismash_cassis_border
+
+    predictions = [
+        _antismash_prediction(1000 * index, 1000 * index + 500, count, kept=flag)
+        for index, (count, flag) in enumerate(zip(counts, kept, strict=True), start=1)
+    ]
+    border = antismash_cassis_border(predictions, "upstream:antismash-cassis@8.0.4")
+    assert border.prediction is predictions[expected_rank - 1]
+    assert (border.rank, border.gene_count, border.predictions_total, border.problem) == (
+        expected_rank,
+        int(counts[expected_rank - 1]),
+        len(counts),
+        None,
+    )
+
+
+@pytest.mark.parametrize("bad", ["missing", None, "many", True, 2.5])
+def test_a_prediction_antismash_counted_no_genes_for_keeps_the_anchor_only_locus(bad: object) -> None:
+    """The rule needs every count antiSMASH wrote: without one nothing is guessed, and the locus says why."""
+    from funsuite_bgc_np.icsbgc import antismash_cassis_border
+
+    second = (
+        _antismash_prediction(4001, 9000) if bad == "missing" else _antismash_prediction(4001, 9000, **{"genes": bad})
+    )
+    predictions = [_antismash_prediction(6001, 7000, 1), second]
+    border = antismash_cassis_border(predictions, "upstream:antismash-cassis@8.0.4")
+    assert border.problem is not None and "prediction(s) 2 of the 2" in border.problem
+    assert "funsuite-heuristic:most-genes" in border.problem and border.gene_count is None
+
+    gdata = GenomeData("five", {"contig_1": _make_five_gene_record()}, {}, [])
+    for feature in _make_five_gene_record().features:
+        if feature.type == "CDS":
+            cds = _cds(feature.qualifiers["locus_tag"][0], int(feature.location.start), int(feature.location.end))
+            gdata.all_cds.append(cds)
+            gdata.cds_by_contig.setdefault("contig_1", []).append(cds)
+    cassis = CassisBoundaries(Path("boundaries"), BOUNDARY_NOT_COMPUTED, {}, {}, {}, antismash={"gene3": border})
+    (locus,) = predict_ics_clusters(gdata, [_hit(gdata, "gene3")], cassis=cassis)
+    assert (locus.boundary_method, locus.boundary_note) == (BOUNDARY_NOT_COMPUTED, border.problem)
+    assert (locus.cluster_start, locus.cluster_end, locus.cassis_predictions) == (6000, 7000, 2)
+    assert (locus.boundary_selection, locus.boundary_rank) == (None, None)
+
+
+def test_run_icsbgc_takes_the_antismash_prediction_with_the_most_genes_not_the_first_kept(tmp_path: Path) -> None:
+    """antiSMASH keeps two predictions of gene3 that neither contains (gene2..gene3, its best, and gene3..gene5): T260
+    took the first kept, T369 the one with more genes. An output made with T260's rule is not reused."""
+    from antismash_cassis_testkit import antismash_report, cassis_record, cassis_subregion, cds_feature
+
+    genome_dir = _genome_dir(tmp_path, _make_five_gene_record(), "five")
+    features = [cds_feature(f"gene{index}", index * 2000, index * 2000 + 1000, core=index == 3) for index in range(1, 6)]
+    subregions = [
+        cassis_subregion("gene3", 4000, 7000, "gene2", "gene3", genes=2),
+        cassis_subregion("gene3", 6000, 11000, "gene3", "gene5", best=False, motif_score="3.4e+01", genes=3),
+    ]
+    record = cassis_record("contig_1", features, subregions, kept=[(4000, 7000, "gene3"), (6000, 11000, "gene3")])
+    antismash_dir = antismash_report(tmp_path / "results" / "five" / "antismash", [record], name="five")
+    calls: list[dict] = []
+    with (
+        _ready_cassis_environment(tmp_path),
+        patch("funsuite_bgc_np.cassis.run_process", side_effect=_fake_cassis_run(calls)),
+        patch("funsuite_bgc_np.icsbgc.find_ics_anchors", side_effect=_ics_scan("gene3")),
+    ):
+        res = run_icsbgc(genome_dir, output_dir=tmp_path / "results", antismash_dir=antismash_dir)
+    assert calls == []
+    (row,) = _summary_rows(res, "five")
+    assert (row["start"], row["end"], row["boundary_start_gene"], row["boundary_end_gene"]) == (
+        "6001",
+        "11000",
+        "gene3",
+        "gene5",
+    )
+    assert (row["gene_count"], row["cassis_predictions"], row["boundary_rank"]) == ("3", "2", "2")
+    assert row["boundary_selection"] == "funsuite-heuristic:most-genes"
+    assert "(3 genes; rank 2 in antiSMASH's order; kept in antiSMASH's region)" in row["boundary_note"]
+    assert row["boundary_motif_score"] == "34.0"
+
+    # The output of a run that took antiSMASH's first kept prediction (T260: no selection rule in its options) is
+    # made again.
+    manifest_path = res / ICSBGC_RUN_MANIFEST
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    del manifest["options"]["antismash_cassis_selection"]
+    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+    with patch("funsuite_bgc_np.icsbgc.prepare_icsbgc", side_effect=RuntimeError("rerun")), pytest.raises(
+        RuntimeError, match="rerun"
+    ):
+        run_icsbgc(genome_dir, output_dir=tmp_path / "results", antismash_dir=antismash_dir)
+
+
+def test_the_selection_rule_is_a_run_option_only_when_an_antismash_output_is_read() -> None:
+    reports = {"five.json": "0" * 64}
+    assert "antismash_cassis_selection" not in icsbgc_run_options(skip_cassis=False, evalue_threshold=1e-4)
+    assert "antismash_cassis_selection" not in icsbgc_run_options(
+        skip_cassis=True, evalue_threshold=1e-4, antismash_reports=reports
+    )
+    assert (
+        icsbgc_run_options(skip_cassis=False, evalue_threshold=1e-4, antismash_reports=reports)[
+            "antismash_cassis_selection"
+        ]
+        == "funsuite-heuristic:most-genes"
+    )
+
+
+def test_the_summary_records_the_selection_beside_the_number_of_predictions() -> None:
+    columns = list(SUMMARY_FIELDNAMES)
+    assert columns.index("boundary_selection") == columns.index("cassis_predictions") + 1
+    assert columns.index("boundary_rank") == columns.index("boundary_selection") + 1
 
 
 def test_skip_cassis_reads_no_antismash_output_and_a_named_one_must_hold_a_report(tmp_path: Path) -> None:

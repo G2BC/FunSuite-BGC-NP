@@ -22,7 +22,10 @@ CASSIS runs once per anchor gene (T260, decision 35): an anchor that is a core g
 antiSMASH run with ``--cassis`` is not given to ``cassis.pl``; its locus takes antiSMASH's own CASSIS
 borders (``boundary_method = upstream:antismash-cassis@<version>``, ``metadata.boundary_rule``
 :data:`BOUNDARY_RULE_ANTISMASH`, ``metadata.boundary_note`` saying it deviates from Fungal_ICSBGCs), and
-the run manifest's ``skipped_anchors`` become one note each (:func:`.cassis.skipped_anchor_note`). An anchor the
+the run manifest's ``skipped_anchors`` become one note each (:func:`.cassis.skipped_anchor_note`). Of antiSMASH's
+predictions for the anchor, the locus takes the one with the most genes (T369, decision 42:
+``metadata.boundary_selection`` ``funsuite-heuristic:most-genes``, ``metadata.boundary_rank`` its place in antiSMASH's
+ranking, ``metadata.cassis_predictions`` how many there were). An anchor the
 sample's standalone CASSIS run already gave to ``cassis.pl`` with the same input and cut-offs (T321, decision 42) is
 not run again either: its locus is read from that run's table by the same first-row rule (``boundary_method`` that
 run's ``upstream:cassis@<commit>``, :data:`BOUNDARY_RULE`), and its ``skipped_anchors`` entry (reason
@@ -56,9 +59,10 @@ BOUNDARY_RULE = (
 #: How ``funsuite icsbgc`` takes the borders of an anchor antiSMASH's own CASSIS delimited (T260, decision 35);
 #: recorded in ``metadata.boundary_rule`` of such loci instead of :data:`BOUNDARY_RULE`.
 BOUNDARY_RULE_ANTISMASH = (
-    "antiSMASH CASSIS: the anchor's prediction in the CASSIS module of the antiSMASH JSON that antiSMASH kept in "
-    "its region (the first kept in antiSMASH's ranking, most abundant first), because antiSMASH --cassis already "
-    "delimited this antiSMASH core gene and CASSIS runs once per anchor gene (decision 35); a deviation from "
+    "antiSMASH CASSIS: of the anchor's predictions in the CASSIS module of the antiSMASH JSON, the one with the most "
+    "genes as antiSMASH counted them (its 'genes' qualifier), the first of equal ones in antiSMASH's ranking (most "
+    "abundant first): FunSuite's rule funsuite-heuristic:most-genes (T369, decision 42), because antiSMASH --cassis "
+    "already delimited this antiSMASH core gene and CASSIS runs once per anchor gene (decision 35); a deviation from "
     "Fungal_ICSBGCs, which delimits every anchor with cassis.pl"
 )
 #: What ``boundary_motif_score`` is, by border producer.
@@ -258,6 +262,8 @@ class ICSBGCParser(BaseParser):
                 "boundary_motif_score": _optional_float(rec.get("boundary_motif_score")),
                 "boundary_motif_score_type": MOTIF_SCORE_TYPE_ANTISMASH if by_antismash else MOTIF_SCORE_TYPE,
                 "cassis_predictions": _optional_int(rec.get("cassis_predictions")),
+                "boundary_selection": _method_label(rec.get("boundary_selection")),
+                "boundary_rank": _optional_int(rec.get("boundary_rank")),
                 "boundary_note": rec.get("boundary_note") or None,
                 "boundary_rule": (BOUNDARY_RULE_ANTISMASH if by_antismash else BOUNDARY_RULE) if delimited else None,
                 "co_anchor_locus_tags": co_anchors,
