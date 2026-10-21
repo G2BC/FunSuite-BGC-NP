@@ -434,6 +434,130 @@ def test_sigterm_to_the_funsuite_process_stops_the_tool_it_runs(tmp_path: Path) 
     assert _gone(worker)
 
 
+def test_sigterm_to_a_funsuite_process_stops_the_tools_its_threads_run(tmp_path: Path) -> None:
+    """T305: `funsuite bgc-annotate` runs its annotators' tools in a thread pool, so a SIGTERM that only stopped a command
+    of the main thread left them running, each in a session of its own (a web job's cancel, a time limit). Under
+    stop_commands_on_sigterm (cli.main holds it) the SIGTERM terminates the group of every command still running, from
+    any thread, and of one started after it (the queued third), then the process exits with 143."""
+    pids = [tmp_path / f"worker{n}.pid" for n in (1, 2, 3)]
+    script = tmp_path / "runner.py"
+    script.write_text(
+        textwrap.dedent(
+            f"""
+            from concurrent.futures import ThreadPoolExecutor
+            from funsuite_bgc_np.reporting import TimeLimit, run_process, stop_commands_on_sigterm
+
+            def tool(command):
+                run_process(command, limit=TimeLimit.start("bgc_annotate"))
+
+            with stop_commands_on_sigterm():
+                with ThreadPoolExecutor(max_workers=2) as pool:
+                    for future in [pool.submit(tool, command) for command in {[_worker_tool(p) for p in pids]!r}]:
+                        future.result()
+            """
+        )
+    )
+    env = {**os.environ, "PYTHONPATH": str(REPO / "src")}
+    proc = subprocess.Popen([sys.executable, str(script)], env=env, start_new_session=True)
+    workers = [_worker_pid(pids[0]), _worker_pid(pids[1])]
+    proc.send_signal(signal.SIGTERM)
+    assert proc.wait(timeout=60) == 128 + signal.SIGTERM
+    assert all(_gone(worker) for worker in workers), "a tool started by a thread outlived the SIGTERM"
+    # The third command was queued: if it started at all, it was stopped at once.
+    if pids[2].is_file() and pids[2].read_text().strip():
+        assert _gone(int(pids[2].read_text()))
+
+
+def test_stop_commands_on_sigterm_installs_its_handler_in_the_main_thread_only_and_restores_the_default() -> None:
+    import threading
+
+    from funsuite_bgc_np import reporting
+
+    assert signal.getsignal(signal.SIGTERM) is signal.SIG_DFL
+    with reporting.stop_commands_on_sigterm():
+        assert signal.getsignal(signal.SIGTERM) is reporting._stop_commands_and_exit
+        with reporting.stop_commands_on_sigterm():  # nested: the handler in place is kept
+            assert signal.getsignal(signal.SIGTERM) is reporting._stop_commands_and_exit
+        assert signal.getsignal(signal.SIGTERM) is reporting._stop_commands_and_exit
+    assert signal.getsignal(signal.SIGTERM) is signal.SIG_DFL
+    seen: list[object] = []
+
+    def elsewhere() -> None:
+        with reporting.stop_commands_on_sigterm():
+            seen.append(signal.getsignal(signal.SIGTERM))
+
+    thread = threading.Thread(target=elsewhere)
+    thread.start()
+    thread.join()
+    assert seen == [signal.SIG_DFL]
+
+
+def test_every_funsuite_command_runs_under_the_sigterm_stop(monkeypatch) -> None:
+    """cli.main holds stop_commands_on_sigterm for the whole command (T305), and restores the default after it."""
+    from funsuite_bgc_np import cli, reporting
+
+    seen: list[object] = []
+    monkeypatch.setattr(cli, "_main", lambda argv=None: seen.append(signal.getsignal(signal.SIGTERM)) or 0)
+    assert cli.main(["--help"]) == 0
+    assert seen == [reporting._stop_commands_and_exit]
+    assert signal.getsignal(signal.SIGTERM) is signal.SIG_DFL
+
+
+def test_terminate_process_groups_signals_every_group_before_it_waits() -> None:
+    """A stop of two commands sends SIGTERM to both at once (T305): before, the second got it only once the first had
+    ended or been killed, up to the whole grace later."""
+    from funsuite_bgc_np import reporting
+
+    calls: list[tuple[int, int]] = []
+    alive = {101, 202}
+
+    def killpg(pgid: int, sig: int) -> None:
+        calls.append((pgid, sig))
+        if pgid not in alive:
+            raise ProcessLookupError
+        if sig == signal.SIGTERM:
+            alive.discard(pgid)  # each group ends at its SIGTERM
+
+    procs = [mock.Mock(pid=101), mock.Mock(pid=202)]
+    with mock.patch.object(reporting.os, "killpg", killpg):
+        reporting.terminate_process_groups(procs, grace_s=5.0)
+    assert calls[:2] == [(101, signal.SIGTERM), (202, signal.SIGTERM)]
+    assert (101, signal.SIGKILL) not in calls and (202, signal.SIGKILL) not in calls
+
+
+def test_a_stop_that_does_not_wait_returns_at_once_and_still_kills_a_group_that_ignores_sigterm(tmp_path: Path) -> None:
+    """A web job's cancel answers at once (T305): `stop(..., wait=False)` records the reason, terminates the groups in a
+    thread of its own and kills what ignores SIGTERM after the switch's grace; the command raises CommandStopped."""
+    import threading
+
+    reporter = PipelineReporter(tmp_path / "logs")
+    log = reporter.start_tool("bgc_annotate", 1, 1, "toy")
+    pid_file = tmp_path / "worker.pid"
+    stubborn = ["/bin/sh", "-c", f"trap '' TERM; sleep 300 & echo $! > {pid_file}; echo started; wait"]
+    stop = ProcessStop(grace_s=1.0)
+    raised: list[BaseException] = []
+
+    def run() -> None:
+        try:
+            reporter.run_command(stubborn, log_file=log, limit=TimeLimit.start("bgc_annotate"), stop=stop)
+        except BaseException as exc:  # the test reads it
+            raised.append(exc)
+
+    command = threading.Thread(target=run)
+    command.start()
+    worker = _worker_pid(pid_file)
+    assert stop.running == 1
+    started = time.monotonic()
+    assert stop.stop("the job was cancelled", wait=False) is True
+    assert time.monotonic() - started < 0.5  # the grace is spent in another thread
+    assert stop.reason == "the job was cancelled"
+    command.join(timeout=60)
+    assert not command.is_alive()
+    assert len(raised) == 1 and isinstance(raised[0], CommandStopped) and raised[0].reason == "the job was cancelled"
+    assert _gone(worker), "SIGKILL after the grace did not reach the worker that ignores SIGTERM"
+    assert stop.running == 0
+
+
 def test_version_probe_has_a_fixed_limit(tmp_path: Path) -> None:
     reporter = PipelineReporter(tmp_path)
     with mock.patch(

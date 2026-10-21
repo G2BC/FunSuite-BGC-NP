@@ -86,7 +86,8 @@ export interface ToolTelemetry {
   name: string;
   /** The stage the card belongs to: a step id (T253). Its badge and title are the catalogue's (`utils/steps.ts`). */
   stage: StepId;
-  status: 'pending' | 'running' | 'completed' | 'bypassed' | 'failed';
+  /** `stopped`: a cancel of the job terminated the subprocess that ran the card (T305); its `logSnippet` says so. */
+  status: 'pending' | 'running' | 'completed' | 'bypassed' | 'failed' | 'stopped';
   /**
    * The card's own run time. Empty for the cards of a stage that runs as one process (every stage but BGC Mining):
    * the stage's time is in `JobState.stage_durations`, never repeated on each card (T122).

@@ -18,6 +18,7 @@ from ..pipeline_steps import (
     pipeline_step,
     step_badge,
 )
+from ..reporting import FUNSUITE_COMMAND_GRACE_S, ProcessStop
 
 #: The layout of the job record (T253, decision 39): ``5`` since the five-step renumbering, sent with every job and with
 #: the catalogue. The web reads a job without it as one written before the renumbering (a server that predates it) and
@@ -128,8 +129,24 @@ PIPELINE_STAGES: list[dict[str, Any]] = [
 #: The stage ids, in their order.
 STAGE_IDS: tuple[str, ...] = tuple(stage["id"] for stage in PIPELINE_STAGES)
 
+#: The statuses of a card (``ToolTelemetry.status`` of ``web/src/services/api.ts`` lists the same): ``stopped`` when a cancel
+#: terminated the subprocess that ran it (T305).
+TOOL_STATUSES = ("pending", "running", "completed", "bypassed", "failed", "stopped")
+
 #: What a card says when its job failed while it was running (:meth:`JobManager.fail_job`).
 INTERRUPTED_SNIPPET = "Stopped: the job failed while this tool was running; the reason is in the log below"
+
+#: Why a cancel stops the job's subprocesses (T305, decision 42): the reason its :class:`ProcessStop` records, which a
+#: command it ends raises in its ``CommandStopped`` and writes in its tool log ("Stopped: the job was cancelled").
+CANCELLED_REASON = "the job was cancelled"
+
+#: What a card says when a cancel stopped the subprocess that runs it; its status is ``stopped``.
+CANCELLED_SNIPPET = "Stopped: the job was cancelled"
+
+#: The stages a web job runs as ``funsuite`` subprocesses under the job's stop switch (``Job.stop``, T266, T305): BGC
+#: Annotate and Chemical Structure. A cancel terminates them at once; the other stages run in this server's process
+#: (BGC Mining's tools, Chemical Classification, Bioactivity & Properties) and end first.
+SUBPROCESS_STAGES = frozenset({stage_of(BGC_ANNOTATE), stage_of(CHEMICAL_STRUCTURE)})
 
 #: Stages that run as ONE process or call (Chemical Structure: ``funsuite chemical-structure``; Chemical Classification and
 #: Bioactivity & Properties: one ``process_sample`` call each; BGC Annotate: ``funsuite bgc-annotate``, T266). Their cards start and
@@ -165,7 +182,8 @@ class ToolState:
     #: The stage the card belongs to: a stage id of ``PIPELINE_STAGES`` (the step's kebab-case id). Its badge and title
     #: are the catalogue's, so a card stores neither (§3.7).
     stage: str
-    status: str = "pending"  # "pending" | "running" | "completed" | "bypassed" | "failed"
+    #: One of :data:`TOOL_STATUSES`.
+    status: str = "pending"
     duration: str = ""
     output_artifact: str = ""
     log_snippet: str = ""
@@ -207,6 +225,10 @@ class Job:
     #: time and is not running; a stage the job stopped in has a time and stays in ``running_stages``.
     stage_started: dict[str, float] = field(default_factory=dict)
     stage_durations: dict[str, str] = field(default_factory=dict)
+    #: The job's one stop switch (T266, T305): the BGC Annotate and Chemical Structure subprocesses run under it; a
+    #: failure in either branch throws it, and so does a cancel (:data:`CANCELLED_REASON`). Each is a ``funsuite``
+    #: command, so each gets :data:`~funsuite_bgc_np.reporting.FUNSUITE_COMMAND_GRACE_S` to stop the tools it runs.
+    stop: ProcessStop = field(default_factory=lambda: ProcessStop(FUNSUITE_COMMAND_GRACE_S), repr=False, compare=False)
 
     def close_stage(self, stage: str, now: float) -> None:
         """End the timing of ``stage`` at ``now`` (once: a stage already closed keeps its time)."""
@@ -363,16 +385,36 @@ class JobManager:
                 self.append_log_unlocked(job, f"WARNING: {message}")
 
     def cancel_job(self, job_id: str) -> bool:
+        """Cancel a job that is pending or running (``POST /api/pipeline/stop``; T305, decision 42).
+
+        The job is ``cancelled`` at once and no step starts after this. Its stop switch is thrown: the BGC Annotate and
+        Chemical Structure subprocesses that run are terminated now, with every tool they started, and their cards that
+        were running say :data:`CANCELLED_SNIPPET` (status ``stopped``); a step that runs in this server's process (BGC
+        Mining's tools, Chemical Classification, Bioactivity & Properties) ends first. This returns before the
+        processes have ended: the worker reads the switch's reason and leaves the job cancelled."""
         with self._lock:
             job = self._jobs.get(job_id)
-            if job and job.status in ("pending", "running"):
-                job.cancel_requested = True
-                job.status = "cancelled"
-                job.end_time = time.time()
-                job.close_running_stages(job.end_time)
-                self.append_log_unlocked(job, "Pipeline cancellation requested by user.")
-                return True
-            return False
+            if not job or job.status not in ("pending", "running"):
+                return False
+            job.cancel_requested = True
+            job.status = "cancelled"
+            job.end_time = time.time()
+            job.close_running_stages(job.end_time)
+            self.append_log_unlocked(job, "Pipeline cancellation requested by user.")
+            running = job.stop.running
+            in_process = "a step that runs in this server's process ends first, and no step starts after this."
+            self.append_log_unlocked(
+                job,
+                f"Stopping the job's {running} running subprocess(es) now, with the tools they started; {in_process}"
+                if running
+                else in_process[0].upper() + in_process[1:],
+            )
+            for tool in job.tools.values():
+                if tool.status == "running" and tool.stage in SUBPROCESS_STAGES and tool.stage in job.running_stages:
+                    self._update_tool_unlocked(tool, "stopped", CANCELLED_SNIPPET)
+            stop = job.stop
+        stop.stop(CANCELLED_REASON, wait=False)
+        return True
 
     def set_stage_running(self, job_id: str, stage: str, progress: int | None = None) -> None:
         """Mark ``stage`` running (from now, the first time) beside any stage already running (§5: BGC Annotate and Chemical
@@ -431,7 +473,7 @@ class JobManager:
         if status == "running" and tool.start_time is None:
             tool.start_time = now
         elif (
-            status in ("completed", "bypassed", "failed")
+            status in ("completed", "bypassed", "failed", "stopped")
             and tool.start_time
             and not tool.duration
             and tool.stage not in STAGE_TIMED_STAGES
