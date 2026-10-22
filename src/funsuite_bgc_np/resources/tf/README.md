@@ -9,7 +9,7 @@ Package data of the annotator `transcription_factors` (`src/funsuite_bgc_np/bgc_
 | `tf_domains.tsv` | the list, one row per accession in the workbook's order, with the roles and the validation |
 | `te_domains.tsv` | the transposable-element Pfam families a `te_confusable` DBD is discounted beside |
 | `known_regulators.tsv` | the UniProtKB entries of the known regulators, the ones kept (`selection` `included`) and the ones the rule left out, with the reason |
-| `build_tf_resources.py` | the maintainer script that writes the three tables and `docs/tf_list_validation.md`; the user's decisions of card T331 are in it as data (`PI_OWN_ADDITIONS`, `REGULATOR_ADDITIONS`) |
+| `build_tf_resources.py` | the maintainer script that writes the three tables and `docs/tf_list_validation.md`; the user's decisions of cards T331 and T401 are in it as data (`PI_OWN_ADDITIONS`, `REGULATOR_ADDITIONS`, `TE_STATUS`, `RULE_REGULATOR_STATUS`) |
 
 ## `tf_domains.tsv`
 
@@ -33,15 +33,18 @@ FMN-binding folds: inside a BGC more likely tailoring enzymes), which never make
 `te_domains.tsv`: the Pfam 38.2 families whose description or identifier names a transposon, an integrase or a reverse
 transcriptase, less four recorded exclusions (telomerase, the host's Ty1-transposition regulators, bacterial
 conjugative-transposon accessory proteins, a nucleoporin motif); the query is in `build_tf_resources.py` and
-`docs/tf_list_validation.md`. Board decision 42 (card T331 question 4) keeps the list as the query built it;
-`curation_status` stays `proposed`: no decision says it is confirmed.
+`docs/tf_list_validation.md`. Board decision 42 (card T331 question 4) keeps the list as the query built it, and board
+decision 48 (the user, 2026-10-22, card T401) takes that answer for the PI's confirmation: `curation_status` is
+`confirmed` on every row (it was `proposed`). The reconciliation reads the same file (its Pfam accessions, for the
+transposable-element class), so its sha256 is in the reconciliation version as well.
 
 `known_regulators.tsv`: for each seed name of the annotation pack (AflR, AflS/AflJ, GliZ, LovE, Tri6, Tri10, Fum21,
 LaeA, VeA, VelB, CreA, PacC, AreA), every reviewed UniProtKB/Swiss-Prot entry of Fungi with that gene name, kept when
 its FUNCTION comment carries experimental evidence (ECO:0000269) and describes a regulator; the citation is the PubMed
 ids of that evidence. A kept entry is pinned by accession, entry version, sequence version and sequence key (spec §1.5);
 `funsuite setup --tools tf_known_regulators` downloads exactly those sequences (UniSave) and builds the DIAMOND
-database. `curation_status` `auto`: chosen by the rule, not reviewed. LovE has no entry the rule keeps (its FUNCTION
+database. `curation_status` `auto`: chosen by the rule, not reviewed (decision 48, card T401: the PI never reviewed
+them, so the 59 rows stay `auto`; the user kept them as built without confirming them). LovE has no entry the rule keeps (its FUNCTION
 comment is a curator's inference, ECO:0000305): board decision 42 (card T331 question 5) adds its entry Q9Y7D3
 (*Aspergillus terreus*) with the citation PMID:10334994 (the lovastatin cluster paper) and PMID:19781329 (the cloning of
 the regulatory gene lovE) in `REGULATOR_ADDITIONS` of `build_tf_resources.py`; that row alone is `curation_status`

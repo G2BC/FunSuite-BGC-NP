@@ -9,7 +9,8 @@ in for InterProScan's and SMIPS's processes, which answer with a trimmed real ru
 chromosome 6, and read the real DIAMOND 2.2.8 table of the same twelve proteins
 (``tests/fixtures/annotation/transcription_factors/``, README there) inside a synthetic results tree; DIAMOND itself is a
 stand-in that answers with that table (the unit tier runs no tool). Three of the twelve proteins lie outside every BGC:
-since decision 41 InterProScan is never run on them, so the run's family counts are those of the BGC genes (T331).
+since decision 41 InterProScan is never run on them, so the one counts table is that of the BGC genes (T331; the
+table of the whole run, equal to it, was dropped by decision 48, T401).
 They check the resources (the list against the PI's workbook, the confirmed roles, the validation columns, the
 transposable-element families, the known regulators), every row type, the TE discount, the thresholds, the counts in the
 workbook's layout, the cache, the failures, the pre-flight of the known-regulator database and the wiring.
@@ -251,6 +252,9 @@ class TestTheList:
         assert "IPR012340" in text and "the PI's own addition, kept, source `PI`" in text and "not verified" not in text
         assert "The six questions of card T331" in text and "board decision 43" in text
         assert "LovE" in text and "Q9Y7D3 (added)" in text  # the known regulator the rule could not source, added by decision 42
+        # decision 48 (T401): the TE families are confirmed, the rule's regulators stay `auto`, the duplicate counts table is dropped
+        assert "board decision 48" in text and "`curation_status` is `confirmed` on every" in text and "stays as built" in text
+        assert "stays `proposed`" not in text and "not decided" not in text and "kept as built" not in text
 
     def test_families_join_the_two_lists(self):
         families = {family[0].accession: [e.accession for e in family] for family in tf_families(load_tf_list())}
@@ -263,7 +267,8 @@ class TestTheList:
         with open(RESOURCES / tf.TE_DOMAINS_FILE, encoding="utf-8", newline="") as handle:
             rows = list(csv.DictReader(handle, delimiter="\t"))
         assert len(rows) == len(load_te_domains()) == 147
-        assert all(re.fullmatch(r"PF\d{5}", row["accession"]) and row["curation_status"] == "proposed" for row in rows)
+        # decision 48 (T401): decision 42's "stays as the query built it" stands for the PI's confirmation
+        assert all(re.fullmatch(r"PF\d{5}", row["accession"]) and row["curation_status"] == "confirmed" for row in rows)
         assert all(re.search(r"transpos|integrase|reverse transcriptase", row["description"] + " " + row["pfam_id"], re.I) for row in rows)
         assert not any(re.search(r"telomerase|conjugative", row["description"], re.I) for row in rows)
         assert "PF03221" in load_te_domains()  # Tc5 transposase DNA-binding domain
@@ -285,8 +290,9 @@ class TestTheList:
         assert love["citation"] == "PMID:10334994;PMID:19781329" and "board decision 42" in love["reason"]
         assert (love["entry_version"], love["sequence_version"], love["length"]) == ("78", "1", "503")
         assert next(row for row in rows if row["uniprot_acc"] == "Q0C8L8")["selection"] == "excluded"  # the other Swiss-Prot entry
-        # the rule's own 59 rows are still `auto`; nothing but LovE's row says a person confirmed it
+        # the rule's own rows stay `auto` (decision 48, T401: the PI never reviewed them); only LovE's row, added by a decision, is confirmed
         assert {row["curation_status"] for row in rows if row is not love} == {"auto"}
+        assert sum(row["curation_status"] == "auto" for row in included) == 59
         gliz = next(row for row in included if row["seed"] == "GliZ")
         assert gliz["uniprot_acc"] == "Q4WMK0" and gliz["seq_key"] == _key("AFUA_6G09630")  # Af293's own GliZ
         # an esterase also named aflJ is not the coactivator
@@ -563,6 +569,23 @@ class TestTheBuilder:
         with pytest.raises(SystemExit, match=r"Q9Y7D3"):
             module.known_regulator_rows(cache)
 
+    def test_the_te_families_are_confirmed_and_the_rules_regulators_stay_auto(self, love_builder):
+        module, _, cache = love_builder
+        pfam = {
+            "PF00665": {"ID": "rve", "DE": "Integrase core domain", "TP": "Domain", "CL": "CL0219"},
+            "PF03221": {"ID": "HTH_Tnp_Tc5", "DE": "Tc5 transposase DNA-binding domain", "TP": "Domain", "CL": ""},
+            "PF11474": {"ID": "Telomerase_TEN", "DE": "Telomerase reverse transcriptase, TEN domain", "TP": "Domain", "CL": ""},
+            "PF00096": {"ID": "zf-C2H2", "DE": "Zinc finger, C2H2 type", "TP": "Domain", "CL": ""},
+        }
+        kept, excluded = module.te_rows(pfam)
+        assert [row["accession"] for row in kept] == ["PF00665", "PF03221"] and [a for a, _, _ in excluded] == ["PF11474"]
+        assert {row["curation_status"] for row in kept} == {"confirmed"} == {module.TE_STATUS}
+        assert module.RULE_REGULATOR_STATUS == "auto"
+        # a row the rule judged is `auto` (kept or left out); only the row a decision added is confirmed
+        regulators = module.known_regulator_rows(cache)
+        assert {row["curation_status"] for row in regulators} == {"auto", "confirmed"}
+        assert [row["uniprot_acc"] for row in regulators if row["curation_status"] == "confirmed"] == ["Q9Y7D3"]
+
     def test_ipr012340_is_the_pis_own_addition_and_only_it(self):
         module = _builder()
         row = {
@@ -589,19 +612,29 @@ class TestTheRun:
     def test_the_counts_are_in_the_workbooks_layout(self, annotated):
         sample, _ = annotated
         workbook = read_workbook(RESOURCES / tf.WORKBOOK_FILE)
-        for scope in ("bgc_genes", "interproscan_run"):
-            table = _counts(sample, scope)
-            assert table[0] == ["list", "accession", "name", SAMPLE]
-            assert [(row[0], row[1], row[2]) for row in table[1:]] == [(w.sheet, w.accession, w.name) for w in workbook]
-        bgc = {row[1]: int(row[3]) for row in _counts(sample, "bgc_genes")[1:]}
-        run = {row[1]: int(row[3]) for row in _counts(sample, "interproscan_run")[1:]}
+        table = _counts(sample, "bgc_genes")
+        assert table[0] == ["list", "accession", "name", SAMPLE]
+        assert [(row[0], row[1], row[2]) for row in table[1:]] == [(w.sheet, w.accession, w.name) for w in workbook]
+        bgc = {row[1]: int(row[3]) for row in table[1:]}
         # the BGC genes: GliZ, AFUA_6G07230 and AFUA_6G03430 carry IPR001138
         assert bgc["IPR001138"] == 3 and bgc["PF00172"] == 2
         assert bgc["IPR000232"] == 0  # the HSF of AFUA_6G12522 lies outside the BGCs
         assert bgc["IPR007889"] == 1  # a discounted DBD still carries its entry
-        # decision 41 (T316): InterProScan runs on the BGC proteins only, so the run's counts are the BGC genes' (the
-        # three proteins outside the BGCs, AFUA_6G07800's IPR001138 among them, are never searched; card T331)
-        assert run == bgc
+        # decision 41 (T316): InterProScan runs on the BGC proteins only (the three proteins outside the BGCs,
+        # AFUA_6G07800's IPR001138 among them, are never searched), so a table of the run's genes would equal this one:
+        # decision 48 (T401) dropped it, and a tree that still holds one loses it on its next run
+        tables = sample / step_reports.BGC_ANNOTATE_TABLES_DIR
+        assert [path.name for path in tables.iterdir()] == [f"{ANNOTATOR}.family_counts.bgc_genes.tsv"]
+        assert not (tables / f"{ANNOTATOR}.family_counts.interproscan_run.tsv").exists()
+
+    def test_a_table_of_an_earlier_run_goes_with_the_next_run(self, tmp_path, fixture_search):
+        sample = _tree(tmp_path)
+        _run(sample)
+        stale = sample / step_reports.BGC_ANNOTATE_TABLES_DIR / f"{ANNOTATOR}.family_counts.interproscan_run.tsv"
+        stale.write_text("list\taccession\tname\t" + SAMPLE + "\n", encoding="utf-8")  # what T276 to T331 wrote
+        _run(sample)
+        assert not stale.exists()
+        assert (sample / step_reports.BGC_ANNOTATE_TABLES_DIR / f"{ANNOTATOR}.family_counts.bgc_genes.tsv").is_file()
 
     def test_interproscan_is_run_on_the_bgc_proteins_only(self, tmp_path, fixture_search):
         sample = _tree(tmp_path)
@@ -611,12 +644,19 @@ class TestTheRun:
         assert not set(OUTSIDE) & set(fake.chunks[0])  # in the fixture's genome-wide run, never sent since decision 41
 
     def test_the_summary_says_what_was_called_and_found(self, annotated):
-        _, report = annotated
+        sample, report = annotated
         summary = _summary(report)
         assert summary["candidates"] == {"conditional_only": 2, "tf": 6}
         assert summary["known_regulators"]["found"] == {"GliZ": ["AFUA_6G09630"]}
         assert summary["te_discounted"] == ["AFUA_6G09940"]
-        assert summary["counts"]["interproscan_run"]["genes"] == 9 and summary["interproscan"]["interpro_version"] == "110.0"
+        assert summary["interproscan"]["genes_in_run"] == 9 and summary["interproscan"]["interpro_version"] == "110.0"
+        # one counts table (decision 48, T401): the genes of the BGCs, not a second count of the run's
+        carried = sum(1 for row in _counts(sample, "bgc_genes")[1:] if int(row[3]))
+        assert summary["counts"] == {
+            "bgc_genes": {"genes": 9, "entries_found": carried},
+            "tables": [f"tables/{ANNOTATOR}.family_counts.bgc_genes.tsv"],
+        }
+        assert carried == 11  # the list's entries that carry a gene of the fixture's BGCs
         assert summary["rows_by_feature_type"]["tf_known_ortholog"] == {"gene_rows": 1, "genes": 1}
 
     def test_a_rerun_reads_the_cache_and_writes_the_same_bytes(self, tmp_path, fixture_search):
@@ -638,7 +678,7 @@ class TestTheRun:
             for directory in (step_reports.BGC_ANNOTATE_EVIDENCE_DIR, step_reports.BGC_ANNOTATE_TABLES_DIR)
             for path in (sample / directory).iterdir()
         }
-        assert again == written and len(written) == 4  # the two evidence tables (interproscan_ingest's too), two counts
+        assert again == written and len(written) == 3  # the two evidence tables (interproscan_ingest's too), the counts
         assert (sample / step_reports.BGC_ANNOTATE_RAW_DIR / ANNOTATOR).is_dir()
 
     def test_the_tables_go_when_the_annotator_is_not_run(self, tmp_path, fixture_search):

@@ -14,15 +14,17 @@ annotator and `docs/bgc_annotate.md` §15 say how the list is used.
 The user (2026-10-21) accepted the card's recommendations instead of waiting for the PI (board decision 42: the
 sheet's answer A, "Accept the six recommendations") and answered the sixth (board decision 43). Where the
 decisions and the card write no recommendation, the resource stays as built; that is said here, never guessed.
+Card T401 asked afterwards what those answers left open (the status of rows 4 and 5, the table of row 6); the user
+answered it on 2026-10-22 (board decision 48), and the table says so where it applies.
 
 | # | question | decided | effect on the resources |
 |---|---|---|---|
 | 1 | IPR012294 (deleted, only member SSF55945 integrated nowhere) | keep matching it through SSF55945, `conditional` | none |
 | 2 | IPR012340 (in the workbook's Shelest sheet, not in Shelest 2017's Table 1) | the PI's own addition: keep it, source `PI` | its `source` is `PI` (it was `Shelest2017`) |
 | 3 | the 14 homologous superfamilies, seven of them not `conditional` | keep the roles decision 39 confirmed | none |
-| 4 | `te_domains.tsv` | stays as its recorded query built it | none; `curation_status` stays `proposed` (nothing says it is confirmed: card T401) |
-| 5 | LovE has no known-regulator entry | add Q9Y7D3 (*Aspergillus terreus*) with a citation; the rest of the question (every characterized ortholog or one organism per seed; the optional `funregulation` lists) has no recommendation written and stays as built | one entry added to `known_regulators.tsv` (60 kept, 33 left out); every other row is unchanged and stays `auto` |
-| 6 | genome-wide family counts once InterProScan runs on BGC proteins only | the BGC-gene counts are enough (board decision 43) | none: no genome-wide domain source is added. The `interproscan_run` table is kept as built (it equals the `bgc_genes` one since decision 41); dropping it is not decided (card T401) |
+| 4 | `te_domains.tsv` | stays as its recorded query built it (board decision 42); that answer stands for the PI's confirmation (board decision 48, card T401) | the 147 rows' `curation_status` is `confirmed` (it was `proposed`) |
+| 5 | LovE has no known-regulator entry | add Q9Y7D3 (*Aspergillus terreus*) with a citation; the rest of the question (every characterized ortholog or one organism per seed; the optional `funregulation` lists) has no recommendation written and stays as built | one entry added to `known_regulators.tsv` (60 kept, 33 left out); every other row is unchanged and stays `auto`: the PI never reviewed the rule's choices (board decision 48) |
+| 6 | genome-wide family counts once InterProScan runs on BGC proteins only | the BGC-gene counts are enough (board decision 43) | none to the resources: no genome-wide domain source is added. The annotator's `interproscan_run` counts table, byte for byte the `bgc_genes` one since decision 41, is dropped (board decision 48, card T401) |
 
 ## Roles
 
@@ -240,9 +242,9 @@ sheet holds 80, in the table's order.
 
 A `te_confusable` DBD does not make a protein a transcription factor when the protein also matches one of these
 families. They are chosen by a recorded query, not by hand: Pfam 38.2 families (pfam_a.dat) whose description (DE) or identifier (ID) matches /transpos\|integrase\|reverse transcriptase/i, less those whose description matches /telomerase/i (telomerase reverse transcriptase: a host enzyme, not a transposable element); /regulator of ty1 transposition/i (a host protein that regulates Ty1 transposition (RTT105, RTT107), not a transposable element); /conjugative\|conjugal/i (an accessory protein of bacterial conjugative transposons (conjugation machinery, no transposase or integrase)); /retro-transposon transporting motif/i (a nucleoporin motif named after the retrotransposon it binds, not a transposable-element domain).
-147 families are kept. By board decision 42 (question 4) the list stays as the recorded query built it; the
-decision does not say it is confirmed, so `curation_status` stays `proposed`. Left out by the
-query's exclusions (15):
+147 families are kept. By board decision 42 (question 4) the list stays as the recorded query built it, and
+board decision 48 (card T401) takes that answer for the PI's confirmation: `curation_status` is `confirmed` on every
+row. Left out by the query's exclusions (15):
 
 | accession | description | why |
 |---|---|---|
@@ -294,8 +296,9 @@ pinned by accession, entry version, sequence version and sequence key (UniSave a
 
 The rest of question 5 (every characterized ortholog or one organism per seed; the optional `funregulation` lists
 the pack mentions) has no recommendation written and stays as built: every characterized ortholog the rule keeps is
-listed, and no other list is read. The file as a whole is not reviewed: neither decision 42 nor 43 says it is
-confirmed.
+listed, and no other list is read. The rule's rows stay `auto` (board decision 48, card T401): the user kept
+them as built, but the PI never reviewed the rule's choices (every characterized ortholog it keeps) entry by entry,
+so nothing says they are confirmed. Only the row a decision added is.
 
 Left out, with the reason:
 

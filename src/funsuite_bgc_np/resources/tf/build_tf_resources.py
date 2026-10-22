@@ -22,10 +22,11 @@ It writes, beside itself, ``tf_domains.tsv`` (the list with its validation colum
 pinned UniProtKB entries of the known regulators), and ``docs/tf_list_validation.md``. The same inputs give the same
 bytes; the UniProt answers are cached under ``--cache`` (a re-run reads the cache: delete it to query again).
 
-Three things in the output are the user's decisions, not the sources' (card T331, board decision 42, 2026-10-21): the
-source ``PI`` of IPR012340 (:data:`PI_OWN_ADDITIONS`), the one known regulator the selection rule does not keep and the
-decision adds (:data:`REGULATOR_ADDITIONS`: LovE, Q9Y7D3) and the wording of the document that records them. Everything
-else the card asked about stays as the build made it.
+Four things in the output are the user's decisions, not the sources' (card T331, board decision 42, 2026-10-21; card
+T401, board decision 48, 2026-10-22): the source ``PI`` of IPR012340 (:data:`PI_OWN_ADDITIONS`), the one known regulator
+the selection rule does not keep and the decision adds (:data:`REGULATOR_ADDITIONS`: LovE, Q9Y7D3), the
+``curation_status`` of the three tables (:data:`TE_STATUS`, :data:`RULE_REGULATOR_STATUS`) and the wording of the
+document that records them. Everything else the card asked about stays as the build made it.
 """
 
 from __future__ import annotations
@@ -67,6 +68,17 @@ CONFIRMED_BY = "board decision 39, the user's answer of 2026-10-19"
 #: waiting for the PI; decision 43 (the user, the same night) settled the sixth (the BGC-gene counts are enough).
 DECISION_42 = "board decision 42"
 DECISION_43 = "board decision 43"
+#: Decision 48 (the user, 2026-10-22, card T401) settled the points T331 left open. Decision 42 answered question 4 (the TE
+#: families) with "stays as the query built it", which stands for the PI's confirmation of ``te_domains.tsv``; the 59
+#: known-regulator rows the selection rule chose were never reviewed by a person, so they stay ``auto`` (LovE's row,
+#: added by decision 42, is ``confirmed``). It also drops the ``interproscan_run`` counts table, a change of the
+#: annotator (``bgc_annotate/tf.py``) and not of these resources.
+DECISION_48 = "board decision 48"
+#: The ``curation_status`` of ``te_domains.tsv``: confirmed by decision 48 (decision 42 kept the list as its recorded query built it).
+TE_STATUS = CONFIRMED
+#: The ``curation_status`` of a ``known_regulators.tsv`` row the selection rule chose or left out: ``auto``, not reviewed by a
+#: person (decision 48). Only a row a decision adds (:data:`REGULATOR_ADDITIONS`) is ``confirmed``.
+RULE_REGULATOR_STATUS = "auto"
 #: The ``source`` of an entry that is the PI's own addition to the list: not an entry of the paper or the portal the
 #: sheet it stands in names. Question 2 of card T331 (IPR012340, "Nucleic acid-binding, OB-fold") is in the workbook's
 #: Shelest sheet and not in Shelest 2017's Table 1, nor named in the paper's text: decision 42 keeps it as the PI's own.
@@ -333,7 +345,7 @@ def known_regulator_rows(cache: Path) -> list[dict[str, str]]:
                     "query": query,
                     "selection": "",
                     "reason": "",
-                    "curation_status": "auto",
+                    "curation_status": RULE_REGULATOR_STATUS,
                 }
                 if not pubmed:
                     row["selection"], row["reason"] = "excluded", f"its FUNCTION comment carries no experimental evidence ({EXPERIMENTAL})"
@@ -470,7 +482,7 @@ def te_rows(pfam: Mapping[str, Mapping[str, str]]) -> tuple[list[dict[str, str]]
                 "pfam_type": family.get("TP", ""),
                 "pfam_clan": family.get("CL", ""),
                 "pfam_release": PFAM_RELEASE,
-                "curation_status": "proposed",
+                "curation_status": TE_STATUS,
             }
         )
     return kept, excluded
@@ -549,16 +561,18 @@ def validation_doc(
         f"The user (2026-10-21) accepted the card's recommendations instead of waiting for the PI ({DECISION_42}: the",
         f"sheet's answer A, \"Accept the six recommendations\") and answered the sixth ({DECISION_43}). Where the",
         "decisions and the card write no recommendation, the resource stays as built; that is said here, never guessed.",
+        "Card T401 asked afterwards what those answers left open (the status of rows 4 and 5, the table of row 6); the user",
+        f"answered it on 2026-10-22 ({DECISION_48}), and the table says so where it applies.",
         "",
         "| # | question | decided | effect on the resources |",
         "|---|---|---|---|",
         "| 1 | IPR012294 (deleted, only member SSF55945 integrated nowhere) | keep matching it through SSF55945, `conditional` | none |",
         f"| 2 | IPR012340 (in the workbook's Shelest sheet, not in Shelest 2017's Table 1) | the PI's own addition: keep it, source `{PI_SOURCE}` | its `source` is `{PI_SOURCE}` (it was `Shelest2017`) |",
         "| 3 | the 14 homologous superfamilies, seven of them not `conditional` | keep the roles decision 39 confirmed | none |",
-        "| 4 | `te_domains.tsv` | stays as its recorded query built it | none; `curation_status` stays `proposed` (nothing says it is confirmed: card T401) |",
+        f"| 4 | `te_domains.tsv` | stays as its recorded query built it ({DECISION_42}); that answer stands for the PI's confirmation ({DECISION_48}, card T401) | the {len(te_kept)} rows' `curation_status` is `{TE_STATUS}` (it was `proposed`) |",
         "| 5 | LovE has no known-regulator entry | add Q9Y7D3 (*Aspergillus terreus*) with a citation; the rest of the question (every characterized ortholog or one organism per seed; the optional `funregulation` lists) has no recommendation written and stays as built | "
-        f"one entry added to `known_regulators.tsv` ({sum(r['selection'] == 'included' for r in regulators)} kept, {sum(r['selection'] == 'excluded' for r in regulators)} left out); every other row is unchanged and stays `auto` |",
-        f"| 6 | genome-wide family counts once InterProScan runs on BGC proteins only | the BGC-gene counts are enough ({DECISION_43}) | none: no genome-wide domain source is added. The `interproscan_run` table is kept as built (it equals the `bgc_genes` one since decision 41); dropping it is not decided (card T401) |",
+        f"one entry added to `known_regulators.tsv` ({sum(r['selection'] == 'included' for r in regulators)} kept, {sum(r['selection'] == 'excluded' for r in regulators)} left out); every other row is unchanged and stays `{RULE_REGULATOR_STATUS}`: the PI never reviewed the rule's choices ({DECISION_48}) |",
+        f"| 6 | genome-wide family counts once InterProScan runs on BGC proteins only | the BGC-gene counts are enough ({DECISION_43}) | none to the resources: no genome-wide domain source is added. The annotator's `interproscan_run` counts table, byte for byte the `bgc_genes` one since decision 41, is dropped ({DECISION_48}, card T401) |",
         "",
         "## Roles",
         "",
@@ -722,9 +736,9 @@ def validation_doc(
         "",
         "A `te_confusable` DBD does not make a protein a transcription factor when the protein also matches one of these",
         f"families. They are chosen by a recorded query, not by hand: {_md(TE_QUERY)}.",
-        f"{len(te_kept)} families are kept. By {DECISION_42} (question 4) the list stays as the recorded query built it; the",
-        "decision does not say it is confirmed, so `curation_status` stays `proposed`. Left out by the",
-        f"query's exclusions ({len(te_excluded)}):",
+        f"{len(te_kept)} families are kept. By {DECISION_42} (question 4) the list stays as the recorded query built it, and",
+        f"{DECISION_48} (card T401) takes that answer for the PI's confirmation: `curation_status` is `{TE_STATUS}` on every",
+        f"row. Left out by the query's exclusions ({len(te_excluded)}):",
         "",
         "| accession | description | why |",
         "|---|---|---|",
@@ -761,7 +775,7 @@ def validation_doc(
             else ""
         ),
         "",
-        f"**Added by the board ({DECISION_42}, question 5; `curation_status` `confirmed`, the other rows are `auto`):**",
+        f"**Added by the board ({DECISION_42}, question 5; `curation_status` `{CONFIRMED}`, the other rows are `{RULE_REGULATOR_STATUS}`):**",
         "",
     ]
     for addition in REGULATOR_ADDITIONS:
@@ -777,8 +791,9 @@ def validation_doc(
         "",
         "The rest of question 5 (every characterized ortholog or one organism per seed; the optional `funregulation` lists",
         "the pack mentions) has no recommendation written and stays as built: every characterized ortholog the rule keeps is",
-        "listed, and no other list is read. The file as a whole is not reviewed: neither decision 42 nor 43 says it is",
-        "confirmed.",
+        f"listed, and no other list is read. The rule's rows stay `{RULE_REGULATOR_STATUS}` ({DECISION_48}, card T401): the user kept",
+        "them as built, but the PI never reviewed the rule's choices (every characterized ortholog it keeps) entry by entry,",
+        "so nothing says they are confirmed. Only the row a decision added is.",
         "",
         "Left out, with the reason:",
         "",
