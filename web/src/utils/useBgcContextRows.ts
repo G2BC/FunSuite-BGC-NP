@@ -19,8 +19,8 @@ import {
  * request), else `loading` until the answer is in, then the rows, none, or the server's refusal in its own words; a dataset
  * opened from a file (`servedSampleId` null) has no sample to ask and says so. The view belongs to the BGC object, the sample and
  * the attempt it was fetched for, so another BGC, a reloaded dataset or `retry` shows `loading` at once and an answer that arrives
- * late for an earlier request is not shown. A request is cancelled when its BGC is left. Card T352 asks for a gene's rows the
- * same way (`/api/results/annotation-evidence`).
+ * late for an earlier request is not shown. A request is cancelled when its BGC is left. A gene's rows are asked for the
+ * same way by `useBgcGeneEvidenceRows` (T352, `/api/results/annotation-evidence`).
  */
 export function useBgcContextRows(bgc: ConsolidatedBGC, servedSampleId: string | null): { rows: ContextRowsView; retry: () => void } {
   const inline = useMemo(() => inlineContextRows(bgc), [bgc]);

@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { ChevronDown, ChevronRight, RotateCw, Rows3 } from 'lucide-react';
+import { ChevronDown, ChevronRight, Rows3 } from 'lucide-react';
 import type { ContextRowsView } from '../../utils/annotationRecord';
 import { EvidenceRowsTable } from './EvidenceRowsTable';
+import { RowsStateNote } from './RowsStateNote';
 
 /**
  * The BGC-level evidence rows of one BGC (T281, spec §3.2, data dictionary §8.E `context_rows`): what an annotator found about
@@ -46,30 +47,7 @@ export const BgcEvidenceRows: React.FC<{ rows: ContextRowsView; onRetry: () => v
       </div>
 
       {rows.state !== 'rows' ? (
-        <div className="space-y-2">
-          <p
-            data-testid="bgc-evidence-rows-empty"
-            data-state={rows.state}
-            role={rows.state === 'loading' ? 'status' : rows.state === 'error' ? 'alert' : undefined}
-            className={`rounded-xl border p-4 text-xs [overflow-wrap:anywhere] ${
-              rows.state === 'error'
-                ? 'bg-rose-50 dark:bg-rose-950/30 border-rose-700 dark:border-rose-500 text-rose-900 dark:text-rose-200'
-                : 'bg-slate-50 dark:bg-dark-950/60 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300'
-            }`}
-          >
-            {rows.note}
-          </p>
-          {rows.state === 'error' && (
-            <button
-              type="button"
-              onClick={onRetry}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold bg-slate-100 dark:bg-dark-800 hover:bg-slate-200 dark:hover:bg-dark-700 text-slate-800 dark:text-slate-200 border border-slate-300 dark:border-slate-600 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400"
-            >
-              <RotateCw className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-              <span>Ask the server again</span>
-            </button>
-          )}
-        </div>
+        <RowsStateNote state={rows.state} note={rows.note} testId="bgc-evidence-rows-empty" onRetry={onRetry} />
       ) : (
         <ul className="space-y-2 list-none">
           {rows.groups.map((group) => {

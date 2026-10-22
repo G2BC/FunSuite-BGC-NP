@@ -3,7 +3,7 @@
  * Interacts with the Python multi-threaded backend server.
  */
 
-import { BgcContextRowsResponse, ConsolidatedSampleReport } from '../types/bgc';
+import { BgcContextRowsResponse, BgcGeneEvidenceRowsResponse, ConsolidatedSampleReport } from '../types/bgc';
 import { PREDATES_FIVE_STEPS, predatesFiveSteps, readStages, type StageInfo, type StepId } from '../utils/steps';
 
 export interface StagedUploadResult {
@@ -406,8 +406,7 @@ export async function fetchSampleResults(sampleId: string): Promise<Consolidated
 /**
  * Fetch one BGC's BGC-level evidence rows (T350, decision 42): the dataset `fetchSampleResults` gives holds BGC Annotate's
  * summaries and not these rows. `sampleId` is the results directory the dataset was served for, `bgcId` a BGC of it. A refusal
- * throws the server's own words (`{"error": ...}`), a cancelled request (`signal`) throws an AbortError. Card T352 adds the
- * same call for a gene's rows (`/api/results/annotation-evidence`) beside this one.
+ * throws the server's own words (`{"error": ...}`), a cancelled request (`signal`) throws an AbortError.
  */
 export async function fetchBgcContextRows(sampleId: string, bgcId: string, signal?: AbortSignal): Promise<BgcContextRowsResponse> {
   const query = `sample=${encodeURIComponent(sampleId)}&bgc=${encodeURIComponent(bgcId)}`;
@@ -417,6 +416,22 @@ export async function fetchBgcContextRows(sampleId: string, bgcId: string, signa
     throw new Error(reason ?? `The server answered HTTP ${res.status} for the evidence rows of ${bgcId} of sample ${sampleId}.`);
   }
   return (await res.json()) as BgcContextRowsResponse;
+}
+
+/**
+ * Fetch the gene evidence rows behind the summaries of one BGC's genes (T352, decision 42): the rows of
+ * `bgc_annotate/evidence/<annotator>.tsv` that each gene's summary cites, in one answer for the BGC. The call is made like
+ * `fetchBgcContextRows`: `sampleId` is the results directory the dataset was served for, a refusal throws the server's own words
+ * and a cancelled request (`signal`) throws an AbortError.
+ */
+export async function fetchBgcGeneEvidenceRows(sampleId: string, bgcId: string, signal?: AbortSignal): Promise<BgcGeneEvidenceRowsResponse> {
+  const query = `sample=${encodeURIComponent(sampleId)}&bgc=${encodeURIComponent(bgcId)}`;
+  const res = await fetch(`${BASE_URL}/api/results/annotation-evidence?${query}`, { signal });
+  if (!res.ok) {
+    const reason = await responseErrorMessage(res);
+    throw new Error(reason ?? `The server answered HTTP ${res.status} for the gene evidence rows of ${bgcId} of sample ${sampleId}.`);
+  }
+  return (await res.json()) as BgcGeneEvidenceRowsResponse;
 }
 
 /**
