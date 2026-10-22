@@ -681,7 +681,129 @@ const OVERVIEW = [
   }],
 ];
 
-const ALL = [...MIRRORS, ...SENTENCES, ...REAL, ...EDGES, ...OVERVIEW];
+const CELLS = [
+  ['the cell words are fixed and say the reason in a few words, not the cluster\'s sentence', (m) => {
+    assert.deepStrictEqual({ ...m.CELL_WORDS }, {
+      not_in_dataset: 'Not computed: no summary in the loaded dataset',
+      no_annotator: 'Not computed: the run ran no annotator',
+    });
+    for (const word of Object.values(m.CELL_WORDS)) assert.ok(word.length < 60 && word.startsWith('Not computed'), word);
+  }],
+  ['a real cluster is its gene count, the roles that hold a gene with their counts, and the unknown share', (m) => {
+    const cell = m.annotationCell(bgcOf('BGC_005_NC_007199.1'));
+    assert.deepStrictEqual(
+      { state: cell.state, genes: cell.genes, genesWords: cell.genesWords, roles: cell.roles.map((r) => [r.key, r.word, r.count]), unknownWords: cell.unknownWords },
+      {
+        state: 'annotated', genes: 3, genesWords: '3 genes',
+        roles: [['scaffold_biosynthesis', 'Scaffold biosynthesis', 1], ['regulation', 'Regulation', 1], ['unknown_conserved', 'Unknown, conserved', 1]],
+        unknownWords: '1 of 3 genes of unknown role (33 %)',
+      },
+    );
+    const big = m.annotationCell(bgcOf('BGC_001_NC_007199.1'));
+    assert.deepStrictEqual(big.roles.map((r) => [r.key, r.count]), [
+      ['scaffold_biosynthesis', 1], ['tailoring', 1], ['transport', 3], ['regulation', 1], ['other_enzymatic', 6], ['unknown_conserved', 14], ['unknown', 2],
+    ]);
+    assert.strictEqual(big.unknownWords, '16 of 28 genes of unknown role (57 %)');
+    assert.deepStrictEqual(big.roles.map((r) => r.meaning).every((meaning) => meaning.length > 0), true);
+  }],
+  ['a cluster is the same view as its tab: the cell is derived from bgcAnnotation, never from the record again', (m) => {
+    for (const bgc of FIXTURE.bgcs) {
+      const cell = m.annotationCell(bgc);
+      const view = m.bgcAnnotation(bgc);
+      assert.strictEqual(cell.state, view.state);
+      assert.strictEqual(cell.genes, view.summary.genes);
+      assert.deepStrictEqual(cell.roles, view.summary.roles);
+    }
+  }],
+  ['a run that ran no annotator, and a cluster with no summary, are "Not computed" with their reason and no role or count', (m) => {
+    const none = m.annotationCell(clone(FIXTURE.no_annotator_bgc));
+    assert.deepStrictEqual(none, { state: 'no_annotator', word: m.CELL_WORDS.no_annotator, note: m.ANNOTATION_NO_ANNOTATOR });
+    for (const annotation of [null, undefined]) {
+      const absent = m.annotationCell({ annotation, genes: [] });
+      assert.deepStrictEqual(absent, { state: 'not_in_dataset', word: m.CELL_WORDS.not_in_dataset, note: m.ANNOTATION_NOT_IN_DATASET });
+      assert.ok(!('roles' in absent) && !('genes' in absent), 'no count and no role is drawn for an absent annotation');
+    }
+    assert.deepStrictEqual(m.annotationCell(null), { state: 'not_in_dataset', word: m.CELL_WORDS.not_in_dataset, note: m.ANNOTATION_NOT_IN_DATASET });
+  }],
+  ['one gene is singular and a summary that holds no gene has no unknown share', (m) => {
+    const bgc = bgcOf('BGC_005_NC_007199.1');
+    bgc.annotation.locus_tags = [bgc.annotation.locus_tags[0]];
+    assert.strictEqual(m.annotationCell(bgc).genesWords, '1 gene');
+    const empty = bgcOf('BGC_005_NC_007199.1');
+    empty.annotation.locus_tags = [];
+    empty.annotation.unknown_fraction = null;
+    const cell = m.annotationCell(empty);
+    assert.strictEqual(cell.genesWords, '0 genes');
+    assert.strictEqual(cell.unknownWords, null);
+  }],
+  ['the share rounds to a whole percent', (m) => {
+    const bgc = bgcOf('BGC_005_NC_007199.1');
+    bgc.annotation.unknown_fraction = 0.125;
+    assert.strictEqual(m.annotationCell(bgc).unknownWords, '1 of 3 genes of unknown role (13 %)');
+    bgc.annotation.unknown_fraction = 1;
+    assert.strictEqual(m.annotationCell(bgc).unknownWords, '1 of 3 genes of unknown role (100 %)');
+  }],
+];
+
+const SAMPLE = [
+  ['the real sample adds up: clusters, genes, roles in the vocabulary\'s order, levels E1 to E5 and the share of unknown genes', (m) => {
+    const view = m.annotationSample(clone(FIXTURE.bgcs));
+    assert.strictEqual(view.state, 'totals');
+    assert.deepStrictEqual(view.counts, { clusters: 7, annotated: 7, noAnnotator: 0, notInDataset: 0 });
+    assert.deepStrictEqual(view.methods, ['funsuite-heuristic:annotation-reconcile']);
+    const { totals } = view;
+    assert.strictEqual(totals.clusters, 7);
+    assert.strictEqual(totals.genes, 151);
+    assert.deepStrictEqual(totals.roles.map((r) => [r.key, r.count]), [
+      ['scaffold_biosynthesis', 11], ['tailoring', 27], ['transport', 12], ['regulation', 10], ['other_enzymatic', 17], ['te_derived', 1], ['unknown_conserved', 68], ['unknown', 5],
+    ]);
+    assert.strictEqual(totals.roles.reduce((sum, r) => sum + r.count, 0), totals.genes, 'every gene has one role');
+    assert.deepStrictEqual(totals.levels.map((l) => [l.key, l.count]), [['E1', 9], ['E2', 1], ['E3', 136], ['E4', 0], ['E5', 5]]);
+    assert.strictEqual(totals.levels.reduce((sum, l) => sum + l.count, 0), totals.genes, 'every gene has one level');
+    assert.deepStrictEqual(totals.unknown, { unknown: 73, genes: 151, words: '73 of 151 genes (48 %)' });
+    assert.strictEqual(totals.unknown.unknown, totals.roles.find((r) => r.key === 'unknown').count + totals.roles.find((r) => r.key === 'unknown_conserved').count);
+  }],
+  ['the integrity share is added over the clusters whose genes give the recorded fraction, and is left out when one does not', (m) => {
+    const bgcs = clone(FIXTURE.bgcs);
+    assert.strictEqual(m.annotationSample(bgcs).totals.integrity, null, 'three of the fixture\'s clusters have a fraction its trimmed genes do not give');
+    const withParts = bgcs.filter((b) => ['BGC_005_NC_007199.1', 'BGC_002_NC_007199.1', 'BGC_001_NC_007199.1', 'BGC_006_NC_007199.1'].includes(b.consolidated_id));
+    assert.deepStrictEqual(m.annotationSample(withParts).totals.integrity, { competent: 4, assessed: 4, clusters: 4, words: '4 of 4 assessed genes (100 %)' });
+    const one = [withParts[0]];
+    assert.deepStrictEqual(m.annotationSample(one).totals.integrity, { competent: 1, assessed: 1, clusters: 1, words: '1 of 1 assessed genes (100 %)' });
+    // a cluster whose integrity annotator did not run adds nothing and does not hide the others'
+    const noRun = clone(withParts[0]);
+    noRun.annotation.tools_run = noRun.annotation.tools_run.filter((name) => name !== 'catalytic_integrity');
+    noRun.consolidated_id = 'BGC_090_other';
+    assert.deepStrictEqual(m.annotationSample([...withParts, noRun]).totals.integrity.clusters, 4);
+  }],
+  ['a mix of clusters adds up the summaries only: a cluster without one adds no gene', (m) => {
+    const annotated = bgcOf('BGC_005_NC_007199.1');
+    const none = clone(FIXTURE.no_annotator_bgc);
+    const absent = { consolidated_id: 'BGC_099_x', consensus_class: 'Terpene', annotation: null, genes: [] };
+    const view = m.annotationSample([absent, annotated, none]);
+    assert.strictEqual(view.state, 'totals');
+    assert.deepStrictEqual(view.counts, { clusters: 3, annotated: 1, noAnnotator: 1, notInDataset: 1 });
+    assert.strictEqual(view.totals.clusters, 1);
+    assert.strictEqual(view.totals.genes, 3);
+    assert.deepStrictEqual(view.totals.unknown, { unknown: 1, genes: 3, words: '1 of 3 genes (33 %)' });
+  }],
+  ['a sample with no annotator run, or no summary at all, is the step page\'s sentence and no total', (m) => {
+    const noRun = m.annotationSample([clone(FIXTURE.no_annotator_bgc)]);
+    assert.deepStrictEqual(noRun, { state: 'no_annotator', note: m.ANNOTATION_NO_ANNOTATOR_ANY, counts: { clusters: 1, annotated: 0, noAnnotator: 1, notInDataset: 0 } });
+    const absent = m.annotationSample([{ consolidated_id: 'a', consensus_class: 'NRP', annotation: null, genes: [] }]);
+    assert.deepStrictEqual(absent, { state: 'not_in_dataset', note: m.ANNOTATION_NONE_IN_DATASET, counts: { clusters: 1, annotated: 0, noAnnotator: 0, notInDataset: 1 } });
+    for (const view of [noRun, absent]) assert.ok(!('totals' in view), 'nothing is added up');
+  }],
+  ['the sample and the step page agree: the counts and methods are the overview\'s', (m) => {
+    const bgcs = clone(FIXTURE.bgcs);
+    const overview = m.annotationOverview(bgcs);
+    const view = m.annotationSample(bgcs);
+    assert.deepStrictEqual(view.counts, overview.counts);
+    assert.deepStrictEqual(view.methods, overview.methods);
+  }],
+];
+
+const ALL = [...MIRRORS, ...SENTENCES, ...REAL, ...EDGES, ...OVERVIEW, ...CELLS, ...SAMPLE];
 
 /** The checks a module fails, by name (an empty list for a module that keeps every rule). */
 function battery(m) {
@@ -711,6 +833,11 @@ describe('What is not in a record is said, never filled in (T281)', () => {
 
 describe('The step page lists one row per cluster, in the BGC page\'s words (T351)', () => {
   for (const [name, check] of OVERVIEW) it(name, () => check(record));
+});
+
+describe('A cluster in one cell and the sample in one card, in the step page\'s words (T368)', () => {
+  for (const [name, check] of CELLS) it(name, () => check(record));
+  for (const [name, check] of SAMPLE) it(name, () => check(record));
 });
 
 describe('Each role has a fill whose ink holds 4.5:1, and the colour never stands alone (T281)', () => {
@@ -837,6 +964,29 @@ describe('The battery can fail: mutated copies of utils/annotationRecord.ts disa
     ['the sample\'s no-annotator sentence stops saying it is no finding', 'every gene of every cluster the role Unknown at level E5 with no annotator run on it. That is the absence of an annotation, not a finding.', 'every gene of every cluster the role Unknown at level E5 with no annotator run on it.'],
     ['the no-annotator sentence stops saying it is no finding', ' That is the absence of an annotation, not a finding.', ''],
     ['the opened-from-a-file sentence names no file', 'they are in bgc_annotate/evidence/<annotator>.tsv of the sample\'s results, one row per feature, under the evidence ids listed here.`', 'they are in the sample\'s results.`'],
+    ['the cell of a cluster with no summary is drawn as annotated', "  if (view.state === 'not_in_dataset') return { state: 'not_in_dataset', word: CELL_WORDS.not_in_dataset, note: view.note };\n", ''],
+    ['the cell of a run with no annotator is drawn as annotated', "  if (view.state === 'no_annotator') return { state: 'no_annotator', word: CELL_WORDS.no_annotator, note: view.note };\n", ''],
+    ['the no-annotator cell uses the other word', "word: CELL_WORDS.no_annotator, note: view.note", "word: CELL_WORDS.not_in_dataset, note: view.note"],
+    ['the cell words are longer than a cell', "not_in_dataset: 'Not computed: no summary in the loaded dataset',", "not_in_dataset: 'Not computed: the loaded dataset holds no summary for this cluster because BGC Annotate has not run on this sample',"],
+    ['one gene is plural', "`${n} ${n === 1 ? 'gene' : 'genes'}`", "`${n} genes`"],
+    ['the share rounds up', 'Math.round(fraction * 100)} %`;\nconst genesWord', 'Math.ceil(fraction * 100)} %`;\nconst genesWord'],
+    ['the share is a fraction', 'Math.round(fraction * 100)} %`;\nconst genesWord', 'Math.round(fraction)} %`;\nconst genesWord'],
+    ['the cell has no unknown share', "summary.unknown === null ? null : `${summary.unknown.unknown} of ${genesWord(summary.unknown.genes)} of unknown role (${percentWords(summary.unknown.fraction)})`,", 'null,'],
+    ['the cell invents a share for a summary with no gene', "summary.unknown === null ? null : `${summary.unknown.unknown}", "`${summary.unknown?.unknown ?? 0}"],
+    ['the cell lists a role with no gene', 'roles: summary.roles,\n    unknownWords', 'roles: ANNOTATION_ROLES.map((role) => ({ key: role, word: ROLE_WORDS[role], meaning: ROLE_MEANINGS[role], count: summary.roles.find((r) => r.key === role)?.count ?? 0 })),\n    unknownWords'],
+    ['the sample view adds up a run with no annotator', "  if (overview.state !== 'rows') return overview;\n  const summaries", "  const summaries"],
+    ['the sample adds the genes of the first cluster only', 'const genes = summaries.reduce((sum, summary) => sum + summary.genes, 0);', 'const genes = summaries[0]?.genes ?? 0;'],
+    ['the sample counts a role of the first cluster only', 'count: summaries.reduce((sum, summary) => sum + (summary.roles.find((entry) => entry.key === role)?.count ?? 0), 0),', 'count: summaries[0]?.roles.find((entry) => entry.key === role)?.count ?? 0,'],
+    ['the sample lists a role with no gene', ').filter((entry) => entry.count > 0);\n  const levels', ');\n  const levels'],
+    ['the sample drops a level', 'const levels = EVIDENCE_LEVELS.map((level) => ({', 'const levels = EVIDENCE_LEVELS.filter((level) => level !== \'E5\').map((level) => ({'],
+    ['the sample counts the genes of clusters with no summary into the share', 'const unknownOf = withUnknown.reduce((sum, entry) => sum + entry.genes, 0);', 'const unknownOf = genes + 1;'],
+    ['the sample\'s share rounds the wrong way', 'words: `${unknownGenes} of ${genesWord(unknownOf)} (${percentWords(unknownGenes / unknownOf)})`', 'words: `${unknownGenes} of ${genesWord(unknownOf)} (${percentWords(unknownOf / unknownGenes)})`'],
+    ['the integrity is printed when a cluster\'s parts are missing', 'const partsComplete = parts.length === fractions.length;', 'const partsComplete = true;'],
+    ['the integrity of a cluster with no parts is counted', 'const parts = fractions.flatMap((entry) => (entry.parts === null ? [] : [entry.parts]));', 'const parts = fractions.map((entry) => entry.parts ?? { competent: 0, assessed: 1 });'],
+    ['the integrity counts clusters that did not run the annotator', "summary.integrity.state === 'fraction' ? [summary.integrity] : []", "summary.integrity.state !== 'none_assessed' ? [summary.integrity as never] : []"],
+    ['the integrity says 100 % of nothing', '!partsComplete || parts.length === 0 || assessed === 0\n          ? null', 'false\n          ? null'],
+    ['the sample\'s counts are its own', 'counts: overview.counts,\n    methods: overview.methods,', 'counts: { clusters: summaries.length, annotated: summaries.length, noAnnotator: 0, notInDataset: 0 },\n    methods: overview.methods,'],
+    ['the sample drops the methods', 'counts: overview.counts,\n    methods: overview.methods,', 'counts: overview.counts,\n    methods: [],'],
     ['the flag set-by is lost', 'const setBy = isFlag(flag) ? FLAG_SET_BY[flag] : null;', 'const setBy = null;'],
     ['the no-translation reason is lost', "noTranslation: flags.find((flag) => flag.flag === 'no_usable_translation')?.reason ?? null,", 'noTranslation: null,'],
   ];

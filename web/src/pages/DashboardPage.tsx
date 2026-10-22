@@ -5,8 +5,10 @@ import { ClassDistribution } from '../components/dashboard/ClassDistribution';
 import { ToolOverlapMatrix } from '../components/dashboard/ToolOverlapMatrix';
 import { MobilomeRadar } from '../components/dashboard/MobilomeRadar';
 import { TopHitsTable } from '../components/dashboard/TopHitsTable';
+import { BgcAnnotateCard } from '../components/dashboard/BgcAnnotateCard';
 import { NoBgcNotice } from '../components/common/NoBgcNotice';
 import { useBgcData } from '../context/BgcDataContext';
+import { BGC_ANNOTATE, stepRoute } from '../utils/steps';
 
 export const DashboardPage: React.FC<{ navigate: (route: string) => void }> = ({ navigate }) => {
   const { report, setSelectedBgcId, setClassFilter, isLoading, availableSamples, loadSampleById } = useBgcData();
@@ -106,6 +108,11 @@ export const DashboardPage: React.FC<{ navigate: (route: string) => void }> = ({
     navigate(`#/bgcs/${id}`);
   };
 
+  const openAnnotateStep = () => {
+    const route = stepRoute(BGC_ANNOTATE);
+    if (route !== null) navigate(route);
+  };
+
   const handleSelectClass = (c: string) => {
     setClassFilter(c);
     navigate('#/bgcs');
@@ -131,7 +138,12 @@ export const DashboardPage: React.FC<{ navigate: (route: string) => void }> = ({
         <ToolOverlapMatrix />
       </div>
 
-      {/* Row 3: Top Priority Candidate Clusters */}
+      {/* Row 3: BGC Annotate's results for the sample (T368) */}
+      <div>
+        <BgcAnnotateCard onOpenStep={openAnnotateStep} />
+      </div>
+
+      {/* Row 4: Top Priority Candidate Clusters */}
       <div>
         <TopHitsTable onInspectBgc={handleInspectBgc} />
       </div>

@@ -770,6 +770,119 @@ export function annotationOverview(bgcs: readonly Pick<ConsolidatedBGC, 'consoli
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
+// A cluster in one cell, and the sample in one card (T368): the pages that list clusters or summarise the sample
+// ---------------------------------------------------------------------------------------------------------------------
+
+/**
+ * What a table cell or a drawer row says for a cluster with no summary, short: the cluster's own tab and the step page word the reason in
+ * full (`ANNOTATION_NOT_IN_DATASET`, `ANNOTATION_NO_ANNOTATOR`). Neither is a finding about the cluster's genes.
+ */
+export const CELL_WORDS = {
+  not_in_dataset: 'Not computed: no summary in the loaded dataset',
+  no_annotator: 'Not computed: the run ran no annotator',
+} as const;
+
+/** A cluster's summary as one cell of a table that lists clusters (the BGC Explorer, the top hits, the GCF drawer, the classification table). */
+export type AnnotationCellView =
+  | { state: 'not_in_dataset'; word: string; note: string }
+  | { state: 'no_annotator'; word: string; note: string }
+  | {
+      state: 'annotated';
+      genes: number;
+      /** `12 genes` / `1 gene`. */
+      genesWords: string;
+      /** The roles that hold at least one gene, in the vocabulary's order, each with its count. */
+      roles: (CountView<AnnotationRole> & { meaning: string })[];
+      /** `3 of 12 genes of unknown role (25 %)`; null when the summary holds no gene. */
+      unknownWords: string | null;
+    };
+
+const percentWords = (fraction: number): string => `${Math.round(fraction * 100)} %`;
+const genesWord = (n: number): string => `${n} ${n === 1 ? 'gene' : 'genes'}`;
+
+/** The cell for one cluster, from the same view as its tab (`bgcAnnotation`): no summary is said as such, never drawn as a role or a count. */
+export function annotationCell(bgc?: Pick<ConsolidatedBGC, 'annotation' | 'genes'> | null): AnnotationCellView {
+  const view = bgcAnnotation(bgc);
+  if (view.state === 'not_in_dataset') return { state: 'not_in_dataset', word: CELL_WORDS.not_in_dataset, note: view.note };
+  if (view.state === 'no_annotator') return { state: 'no_annotator', word: CELL_WORDS.no_annotator, note: view.note };
+  const { summary } = view;
+  return {
+    state: 'annotated',
+    genes: summary.genes,
+    genesWords: genesWord(summary.genes),
+    roles: summary.roles,
+    unknownWords:
+      summary.unknown === null ? null : `${summary.unknown.unknown} of ${genesWord(summary.unknown.genes)} of unknown role (${percentWords(summary.unknown.fraction)})`,
+  };
+}
+
+/** The sample's clusters added up: what the dashboard's card says. Every figure is the sum of the clusters' own summaries. */
+export interface AnnotationTotals {
+  /** The clusters that have a summary of a run with an annotator. */
+  clusters: number;
+  genes: number;
+  roles: (CountView<AnnotationRole> & { meaning: string })[];
+  levels: CountView<EvidenceLevel>[];
+  unknown: { unknown: number; genes: number; words: string } | null;
+  /**
+   * Competent over assessed genes, added over the clusters where the integrity annotator assessed a gene (`clusters` says how many that
+   * is). `null` when a cluster's fraction has no parts to add (its genes' summaries do not give the recorded fraction: a figure that
+   * leaves some assessed genes out is not printed as the sample's) and when no gene was assessed.
+   */
+  integrity: { competent: number; assessed: number; clusters: number; words: string } | null;
+}
+
+/** The sample as the dashboard shows it: why there is nothing to add up (the step page's sentences), or the totals with the counts and methods. */
+export type AnnotationSampleView =
+  | { state: 'not_in_dataset'; note: string; counts: OverviewCounts }
+  | { state: 'no_annotator'; note: string; counts: OverviewCounts }
+  | { state: 'totals'; counts: OverviewCounts; totals: AnnotationTotals; methods: string[] };
+
+/** The totals of `bgcs` (a dataset with clusters: the empty case is the caller's), built on `annotationOverview` so the page and the card agree. */
+export function annotationSample(bgcs: readonly Pick<ConsolidatedBGC, 'consolidated_id' | 'consensus_class' | 'annotation' | 'genes'>[]): AnnotationSampleView {
+  const overview = annotationOverview(bgcs);
+  if (overview.state !== 'rows') return overview;
+  const summaries = overview.rows.flatMap((row) => (row.state === 'annotated' ? [row.summary] : []));
+  const roles = ANNOTATION_ROLES.map((role) => ({
+    key: role,
+    word: ROLE_WORDS[role],
+    meaning: ROLE_MEANINGS[role],
+    count: summaries.reduce((sum, summary) => sum + (summary.roles.find((entry) => entry.key === role)?.count ?? 0), 0),
+  })).filter((entry) => entry.count > 0);
+  const levels = EVIDENCE_LEVELS.map((level) => ({
+    key: level,
+    word: LEVEL_NAMES[level],
+    count: summaries.reduce((sum, summary) => sum + (summary.levels.find((entry) => entry.key === level)?.count ?? 0), 0),
+  }));
+  const genes = summaries.reduce((sum, summary) => sum + summary.genes, 0);
+  const withUnknown = summaries.flatMap((summary) => (summary.unknown === null ? [] : [summary.unknown]));
+  const unknownGenes = withUnknown.reduce((sum, entry) => sum + entry.unknown, 0);
+  const unknownOf = withUnknown.reduce((sum, entry) => sum + entry.genes, 0);
+  const fractions = summaries.flatMap((summary) => (summary.integrity.state === 'fraction' ? [summary.integrity] : []));
+  const parts = fractions.flatMap((entry) => (entry.parts === null ? [] : [entry.parts]));
+  const partsComplete = parts.length === fractions.length;
+  const competent = parts.reduce((sum, entry) => sum + entry.competent, 0);
+  const assessed = parts.reduce((sum, entry) => sum + entry.assessed, 0);
+  return {
+    state: 'totals',
+    counts: overview.counts,
+    methods: overview.methods,
+    totals: {
+      clusters: summaries.length,
+      genes,
+      roles,
+      levels,
+      unknown:
+        withUnknown.length === 0 ? null : { unknown: unknownGenes, genes: unknownOf, words: `${unknownGenes} of ${genesWord(unknownOf)} (${percentWords(unknownGenes / unknownOf)})` },
+      integrity:
+        !partsComplete || parts.length === 0 || assessed === 0
+          ? null
+          : { competent, assessed, clusters: parts.length, words: `${competent} of ${assessed} assessed genes (${percentWords(competent / assessed)})` },
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
 // A gene's summary
 // ---------------------------------------------------------------------------------------------------------------------
 

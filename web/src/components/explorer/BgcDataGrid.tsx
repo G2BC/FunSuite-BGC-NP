@@ -10,6 +10,7 @@ import { ConsolidatedBGC } from '../../types/bgc';
 import { ConsensusBadge } from '../common/ConsensusBadge';
 import { AnchorOnlyNote } from '../common/AnchorOnlyNote';
 import { NearestCaptainCell } from '../common/NearestCaptainCell';
+import { BgcAnnotateCell } from '../annotation/BgcAnnotateCell';
 import { BioactivityNotComputed } from '../bioactivity/BioactivityNotComputed';
 import { topBioactivityScore } from '../../utils/bioactivityScores';
 import { formatBp } from '../../utils/coordinateMath';
@@ -72,6 +73,7 @@ export const BgcDataGrid: React.FC<BgcDataGridProps> = ({ bgcs, onInspectBgc }) 
               <th scope="col" className="py-3.5">Top Bioactivity</th>
               <th scope="col" className="py-3.5">Coordinates & Length</th>
               <th scope="col" className="py-3.5">Consensus Tier</th>
+              <th scope="col" className="py-3.5 px-3">BGC Annotate</th>
               <th scope="col" className="py-3.5">Top MIBiG Hit</th>
               <th scope="col" className="py-3.5">GCF ID</th>
               <th scope="col" className="py-3.5 text-right pr-4">Actions</th>
@@ -80,7 +82,7 @@ export const BgcDataGrid: React.FC<BgcDataGridProps> = ({ bgcs, onInspectBgc }) 
           <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
             {paginatedBgcs.length === 0 ? (
               <tr>
-                <td colSpan={13} className="py-12 text-center text-slate-500 dark:text-slate-400 italic">
+                <td colSpan={14} className="py-12 text-center text-slate-500 dark:text-slate-400 italic">
                   No biosynthetic gene clusters match the active filters.
                 </td>
               </tr>
@@ -214,6 +216,11 @@ export const BgcDataGrid: React.FC<BgcDataGridProps> = ({ bgcs, onInspectBgc }) 
                     {/* Consensus Tier */}
                     <td className="py-3.5 whitespace-nowrap">
                       <ConsensusBadge tier={bgc.consensus_tier} toolPredictions={bgc.tool_predictions} />
+                    </td>
+
+                    {/* BGC Annotate (T368): the cluster's summary in a cell, from the same view as its tab */}
+                    <td className="py-3.5 px-3 align-top">
+                      <BgcAnnotateCell bgc={bgc} />
                     </td>
 
                     {/* MIBiG Hit */}

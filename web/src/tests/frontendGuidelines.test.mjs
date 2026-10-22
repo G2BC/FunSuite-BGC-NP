@@ -7894,7 +7894,8 @@ describe('Accent text, text on a fill, the skip link (T142) and the keyboard foc
       const at = (marker) => row.indexOf(marker);
       assert.ok(at('{/* Class */}') > 0 && at('{/* Class */}') < at('<NearestCaptainCell bgc={bgc} />') && at('<NearestCaptainCell bgc={bgc} />') < at('{/* Structure route'));
       assert.strictEqual((grid.match(/<NearestCaptainCell bgc=\{bgc\} \/>/g) ?? []).length, 1);
-      assert.match(grid, /<td colSpan=\{13\}/, 'the empty row spans the 13 columns');
+      assert.match(grid, /<td colSpan=\{14\}/, 'the empty row spans the 14 columns (13 and, since T368, BGC Annotate\'s)');
+      assert.strictEqual(heads.length, 14, 'the head has 14 columns');
     });
 
     // (7) The Explorer, the dashboard table, the About page and the help page say what the interface now shows.
@@ -13316,7 +13317,7 @@ describe('The completion dialog and the banner of a finished job say what it pro
     if (inBanner !== 1) found.push(`the completion banner renders CompletionResults once with the job's stages, record and cards (${inBanner})`);
     if ((page.match(/<CompletionResults\b/g) ?? []).length !== 3) found.push('CompletionResults is rendered in the dialog, the ended-job summary and the banner only');
     // the banner's one claim of its own is conditional on the record (`results_path`), the dialog has none
-    if (!/\{\(hasWarnings \|\| activeJob\?\.results_path\) && \(/.test(page) || !page.includes("'The job wrote its consolidated dataset.'")) found.push('the banner says the dataset was written only when the job record has its path');
+    if (!/\{\(hasWarnings \|\| activeJob\?\.results_path\) && \(/.test(page) || !page.includes("'The job wrote its merged dataset.'")) found.push('the banner says the dataset was written only when the job record has its path');
     // the component reads the helper and prints what it returns: steps, a list of cards, the word and the reason of each
     if (!/stepSentences\(stepAccount\(stages, job, tools\)\)/.test(component)) found.push('the steps come from stepSentences(stepAccount(...))');
     if (!/completionLines\(stages, tools\)/.test(component)) found.push('the lines come from completionLines');
@@ -13349,7 +13350,7 @@ describe('The completion dialog and the banner of a finished job say what it pro
     };
     const mutants = [
       ['the old sentence back in the dialog', mutate('page', `(T304). */}\n              ${RENDER}\n`, '(T304). */}\n              <p>Every step this job runs has completed: 2D RAIChU chemical structures synthesized.</p>\n'), 'claims a result'],
-      ['a fixed molecular-weight claim', mutate('page', "'The job wrote its consolidated dataset.'", "'Consolidated dataset generated with 2D RAIChU chemical structures and PIKAChU molecular weights.'"), 'claims a result'],
+      ['a fixed molecular-weight claim', mutate('page', "'The job wrote its merged dataset.'", "'Consolidated dataset generated with 2D RAIChU chemical structures and PIKAChU molecular weights.'"), 'claims a result'],
       ['a claim inside the component', mutate('component', '<p className="leading-relaxed font-semibold">{RESULTS_INTRO}</p>', '<p className="leading-relaxed font-semibold">BGC-MAC biosynthetic classes predicted.</p>'), 'claims a result'],
       ['a label list of tools back in the page', mutate('page', 'export const ProgressPage', "const OPTIONAL_TOOL_LABELS = { paras: 'x' };\nexport const ProgressPage"), 'list or label of tools'],
       ['a card id listed in the page', mutate('page', 'export const ProgressPage', "const RESULT = [{ id: 'raichu' }];\nexport const ProgressPage"), 'list or label of tools'],
@@ -14025,6 +14026,187 @@ describe('BGC Annotate\'s annotated TSV, GFF3 and GenBank are offered as downloa
       ['the tab does not offer the cluster\'s GenBank', mutate(PANEL, '      <ClusterGenbankDownload sampleId={servedSampleId} bgcId={bgc.consolidated_id} view={annotatedExports} />\n', '')],
       ['the tab offers another cluster\'s GenBank', mutate(PANEL, 'bgcId={bgc.consolidated_id} view={annotatedExports}', "bgcId=\"BGC_001\" view={annotatedExports}")],
       ['the not-computed tab asks for the listing', mutate(PANEL, "  const view = bgcAnnotation(bgc);\n  if (view.state !== 'annotated') {", "  const view = bgcAnnotation(bgc);\n  useAnnotationExports(null);\n  if (view.state !== 'annotated') {")],
+    ];
+    for (const [name, mutant] of mutants) assert.ok(allFindings(mutant).length > 0, `the checks must catch: ${name}`);
+  });
+});
+
+describe('BGC Annotate\'s results reach the pages that list clusters or summarise the sample (T368, board decision 42 C223)', () => {
+  // The user asked (2026-10-21) that BGC Annotate's results be "incorporated in all upstream outputs (web interface, json, dashboards and zip
+  // download)". The BGC page's tab (T281) and the step page (T351) already showed them; the dashboard (the BGC Mining step page), the BGC
+  // Explorer, the GCF network's details drawer and the Chemical Classification and Bioactivity & Properties tables now show them too. Every
+  // page gets a view from `utils/annotationRecord.ts` (`annotationCell` for a cluster, `annotationSample` for the sample): the T281 scan
+  // above fails a page that reads the record itself. A cluster with no summary says "Not computed" and why in a few words and draws no role
+  // or count; the sample's card adds up the summaries and nothing else.
+  const read = (...parts) => fs.readFileSync(path.join(webSrcDir, ...parts), 'utf-8');
+  const CELL = path.join('components', 'annotation', 'BgcAnnotateCell.tsx');
+  const CARD = path.join('components', 'dashboard', 'BgcAnnotateCard.tsx');
+  const DASHBOARD = path.join('pages', 'DashboardPage.tsx');
+  const TOP_HITS = path.join('components', 'dashboard', 'TopHitsTable.tsx');
+  const GRID = path.join('components', 'explorer', 'BgcDataGrid.tsx');
+  const DISCOVERY = path.join('pages', 'DiscoveryPage.tsx');
+  const NETWORK = path.join('components', 'network', 'GcfNetworkGraph.tsx');
+  const FILES = [CELL, CARD, DASHBOARD, TOP_HITS, GRID, DISCOVERY, NETWORK];
+  const sources = () => Object.fromEntries(FILES.map((rel) => [rel, read(rel)]));
+  const must = (found, code, pattern, message) => {
+    if (!pattern.test(code)) found.push(message);
+  };
+  const count = (code, pattern) => (code.match(pattern) ?? []).length;
+
+  /** What is wrong with the cell and the drawer line. */
+  function cellFindings(code) {
+    const found = [];
+    must(found, code, /const cell = annotationCell\(bgc\);\s*if \(cell\.state !== 'annotated'\) \{\s*return \(\s*<span data-testid="bgc-annotate-cell" data-state=\{cell\.state\} className="inline-block max-w-\[16rem\] italic text-caption text-slate-600 dark:text-slate-400 \[overflow-wrap:anywhere\] whitespace-normal">\s*\{cell\.word\}\s*<\/span>\s*\);\s*\}/, 'a cluster with no summary is the cell\'s short words, muted in both themes, and draws no role or count');
+    must(found, code, /<p className="text-caption font-semibold text-slate-900 dark:text-slate-100">\{cell\.genesWords\}<\/p>/, 'the cell says how many genes, in the helper\'s words, in both themes');
+    must(found, code, /\{cell\.roles\.map\(\(role\) => \(\s*<li key=\{role\.key\} className="inline-flex items-baseline gap-1">\s*<AnnotationRoleChip role=\{role\.key\} \/>\s*<span className="font-mono text-caption font-semibold text-slate-900 dark:text-slate-100">\{role\.count\}<\/span>/, 'each role is the role chip (words first, colour second) with its count');
+    must(found, code, /<ul className="flex flex-wrap gap-x-2 gap-y-1 list-none">/, 'the roles are a wrapping list');
+    must(found, code, /\{cell\.unknownWords !== null && <p className="text-caption text-slate-700 dark:text-slate-300 \[overflow-wrap:anywhere\]">\{cell\.unknownWords\}<\/p>\}/, 'the unknown share is said only when the summary holds a gene');
+    must(found, code, /min-w-\[12rem\] max-w-\[18rem\] space-y-1 whitespace-normal/, 'the cell has a width of its own and wraps (the tables nowrap their other cells)');
+    must(found, code, /export const BgcAnnotateLine: React\.FC<\{ bgc: ConsolidatedBGC \}> = \(\{ bgc \}\) => \{\s*const cell = annotationCell\(bgc\);/, 'the drawer line comes from the same view');
+    must(found, code, /<span className="italic">\{cell\.word\}<\/span>/, 'the drawer line of a cluster with no summary is the short words');
+    if (/\.annotation\b|tools_run|role_counts|locus_tags|\.roles\.length === 0|title=/.test(code.replace(/\/\*[\s\S]*?\*\//g, ''))) found.push('the cell reads the record itself or hides words in a title');
+    if (/text-slate-[345]00(?! dark)|\btext-white\b|opacity-\d|animate-pulse|dangerouslySetInnerHTML|<a\s|\bsticky\b/.test(code.replace(/dark:text-slate-\d+/g, ''))) found.push('the cell uses a bare light-theme grey, white text, dimming, a link or markup');
+    return found;
+  }
+
+  /** What is wrong with the dashboard's card. */
+  function cardFindings(code) {
+    const found = [];
+    must(found, code, /const sample = annotationSample\(report\.bgcs \|\| \[\]\);/, 'the card adds the dataset\'s clusters up through the helper');
+    must(found, code, /<section\s+aria-labelledby="dashboard-annotate-heading"\s+data-testid="dashboard-annotate"\s+className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white\/95 dark:bg-dark-900\/80 /, 'a labelled section of the dashboard\'s card style, in both themes');
+    must(found, code, /<h3 id="dashboard-annotate-heading" className="text-sm font-semibold text-slate-900 dark:text-slate-100">\s*\{stepLabel\(BGC_ANNOTATE\)\}\s*<\/h3>/, 'the heading is the catalogue\'s label');
+    must(found, code, /<button\s+type="button"\s+onClick=\{onOpenStep\}\s+className="inline-flex min-h-\[24px\] items-center gap-1 [^"]*border border-cyan-700 dark:border-cyan-500 [^"]*focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"/, 'the way to the step page is a typed button of 24 px with a border of 3:1 and the ring pair');
+    must(found, code, /Open \{stepTitle\(BGC_ANNOTATE\)\}/, 'the button names the step from the catalogue');
+    must(found, code, /\{sample\.state !== 'totals' \? \(\s*<>\s*<p [^>]*data-testid="dashboard-annotate-counts">\s*\{overviewWords\(sample\.counts\)\}\s*<\/p>\s*<AnnotationNotComputed note=\{sample\.note\} command \/>/, 'a sample with nothing to add up says the step page\'s sentence with the command, and adds up nothing');
+    must(found, code, /\{overviewWords\(sample\.counts\)\} \{sample\.totals\.genes\} \{sample\.totals\.genes === 1 \? 'gene' : 'genes'\} in the clusters with a summary\./, 'the counts are the helper\'s words and the genes are the totals\'');
+    must(found, code, /\{sample\.totals\.roles\.map\(\(role\) => \(\s*<li key=\{role\.key\} className="inline-flex items-baseline gap-1\.5">\s*<AnnotationRoleChip role=\{role\.key\} \/>/, 'the roles are chips with their totals');
+    must(found, code, /\.filter\(\(level\) => level\.count > 0\)\s*\.map\(\(level\) => \(\s*<li key=\{level\.key\} className="inline-flex items-baseline gap-1\.5">\s*<EvidenceLevelBadge level=\{level\.key\} \/>/, 'the levels that hold a gene are badges with their totals');
+    must(found, code, /\{sample\.totals\.unknown !== null && \(\s*<p data-testid="dashboard-annotate-unknown">/, 'the unknown share is said when the summaries hold one');
+    must(found, code, /\{sample\.totals\.integrity !== null && \(\s*<p data-testid="dashboard-annotate-integrity">/, 'the integrity share is said only when it can be added up');
+    must(found, code, /\{sample\.methods\.length > 0 && \(/, 'the reconciliation method is said only when a summary records one');
+    if (/\.annotation\b|tools_run|role_counts|locus_tags|dangerouslySetInnerHTML|<a\s|\bsticky\b|opacity-\d|animate-pulse|\btext-white\b|BGC_\d|Math\.random/.test(code.replace(/\/\*[\s\S]*?\*\//g, ''))) found.push('the card reads the record, injects markup, dims, uses white text or holds data of its own');
+    return found;
+  }
+
+  /** What is wrong with the pages that list clusters. */
+  function listFindings(s) {
+    const found = [];
+    const dash = s[DASHBOARD];
+    must(found, dash, /import \{ BgcAnnotateCard \} from '\.\.\/components\/dashboard\/BgcAnnotateCard';/, 'the dashboard imports the card');
+    must(found, dash, /import \{ BGC_ANNOTATE, stepRoute \} from '\.\.\/utils\/steps';/, 'the dashboard takes the step page\'s address from the catalogue');
+    must(found, dash, /const openAnnotateStep = \(\) => \{\s*const route = stepRoute\(BGC_ANNOTATE\);\s*if \(route !== null\) navigate\(route\);\s*\};/, 'the card opens the step page through the catalogue\'s route');
+    must(found, dash, /<BgcAnnotateCard onOpenStep=\{openAnnotateStep\} \/>/, 'the dashboard shows the card');
+    if (dash.indexOf('<BgcAnnotateCard') < dash.indexOf('<ToolOverlapMatrix') || dash.indexOf('<BgcAnnotateCard') > dash.indexOf('<TopHitsTable')) found.push('the card sits after the tool matrix and before the top hits');
+    if (/'#\/bgc-annotate'|"#\/bgc-annotate"/.test(dash)) found.push('the dashboard types the step page\'s address');
+    const hits = s[TOP_HITS];
+    must(found, hits, /<th scope="col" className="pb-3 px-3">BGC Annotate<\/th>/, 'the top hits table has a BGC Annotate column header');
+    must(found, hits, /<td colSpan=\{8\} className="py-8/, 'the empty row spans the 8 columns');
+    must(found, hits, /<td className="py-3 px-3 align-top">\s*<BgcAnnotateCell bgc=\{bgc\} \/>\s*<\/td>/, 'each top hit shows the cell');
+    const grid = s[GRID];
+    must(found, grid, /<th scope="col" className="py-3\.5 px-3">BGC Annotate<\/th>/, 'the Explorer has a BGC Annotate column header');
+    must(found, grid, /<td className="py-3\.5 px-3 align-top">\s*<BgcAnnotateCell bgc=\{bgc\} \/>\s*<\/td>/, 'each Explorer row shows the cell');
+    const heads = [...grid.slice(grid.indexOf('<thead>'), grid.indexOf('</thead>')).matchAll(/<th scope="col"[^>]*>([^<]*)<\/th>/g)].map((m) => m[1].trim());
+    if (heads[2] !== 'Nearest candidate captain') found.push('the captain column stays the third (T193)');
+    if (heads.indexOf('BGC Annotate') !== heads.indexOf('Consensus Tier') + 1) found.push('the BGC Annotate column follows Consensus Tier');
+    const discovery = s[DISCOVERY];
+    must(found, discovery, /import \{ BgcAnnotateCell \} from '\.\.\/components\/annotation\/BgcAnnotateCell';/, 'the step pages import the cell');
+    if (count(discovery, /<th scope="col" className="py-2\.5 px-3">BGC Annotate<\/th>/g) !== 2) found.push('the Chemical Classification and the Bioactivity & Properties tables each have a BGC Annotate header');
+    if (count(discovery, /<td className="py-2\.5 px-3 align-top">\s*<BgcAnnotateCell bgc=\{b\} \/>\s*<\/td>/g) !== 2) found.push('and each shows the cell in every row');
+    const network = s[NETWORK];
+    must(found, network, /import \{ BgcAnnotateLine \} from '\.\.\/annotation\/BgcAnnotateCell';/, 'the network imports the line');
+    must(found, network, /const drawerBgc = useMemo\(\s*\(\) => \(selectedNode \? \(\(report\.bgcs \|\| \[\]\)\.find\(\(b\) => b\.consolidated_id === selectedNode\.bgc_id\) \?\? null\) : null\),\s*\[report\.bgcs, selectedNode\],\s*\);/, 'the drawer finds the selected node\'s cluster in the dataset');
+    must(found, network, /<div className="flex justify-between items-start py-0\.5 gap-2" data-testid="gcf-drawer-annotate">\s*<span className="text-slate-600 dark:text-slate-400 shrink-0">\{stepTitle\(BGC_ANNOTATE\)\}:<\/span>\s*\{drawerBgc \? <BgcAnnotateLine bgc=\{drawerBgc\} \/> : <span className="italic text-slate-600 dark:text-slate-400">No cluster record<\/span>\}/, 'the drawer has a BGC Annotate row, with a muted label in both themes and the cluster\'s line');
+    if (network.indexOf('const drawerBgc = useMemo(') > network.indexOf('if (isLoading)') && network.indexOf('if (isLoading)') > 0) found.push('every hook runs before the early returns (error #310, T83)');
+    for (const [name, code] of Object.entries(s)) {
+      if (/<th\b(?![^>]*scope=)/.test(code.replace(/\/\*[\s\S]*?\*\//g, '')) && name !== NETWORK) found.push(`${name} has a header without a scope`);
+    }
+    return found;
+  }
+
+  const allFindings = (s) => [...cellFindings(s[CELL]), ...cardFindings(s[CARD]), ...listFindings(s)];
+
+  it('shows the summary in a cell of each table that lists clusters, in a card on the dashboard and in a row of the GCF details drawer, from the helper\'s views', () => {
+    assert.deepStrictEqual(allFindings(sources()), []);
+  });
+
+  it('keeps the tables\' other columns, their order and their scroll regions (the BGC Annotate column is one more)', () => {
+    const grid = read(GRID);
+    const heads = [...grid.slice(grid.indexOf('<thead>'), grid.indexOf('</thead>')).matchAll(/<th scope="col"[^>]*>([^<]*)<\/th>/g)].map((m) => m[1].trim());
+    assert.deepStrictEqual(heads, [
+      'Cluster ID', 'Biosynthetic Class', 'Nearest candidate captain', 'Structure route', 'Structure', 'BGC-MAP', 'QED', 'Top Bioactivity',
+      'Coordinates & Length', 'Consensus Tier', 'BGC Annotate', 'Top MIBiG Hit', 'GCF ID', 'Actions',
+    ]);
+    for (const rel of [TOP_HITS, DISCOVERY]) assert.match(read(rel), /role="region"\s+aria-label="[^"]+\(scrolls sideways on a narrow screen\)"\s+tabIndex=\{0\}/, `${rel} keeps its labelled scroll region`);
+  });
+
+  it('says on the Help page where BGC Annotate\'s results appear', () => {
+    const help = read('pages', 'HelpPage.tsx');
+    assert.match(help, /The BGC Annotate column:<\/strong>/);
+    assert.match(help, /dashboard/i);
+  });
+
+  it('fails when the cell, the card or a page loses what this card gives it (the checks, run over mutated sources)', () => {
+    const base = sources();
+    const mutate = (rel, from, to) => {
+      assert.strictEqual(base[rel].split(from).length, 2, `the mutant applies once in ${rel}: ${from}`);
+      return { ...base, [rel]: base[rel].replace(from, to) };
+    };
+    const mutants = [
+      // the cell
+      ['a cluster with no summary draws roles', mutate(CELL, "if (cell.state !== 'annotated') {", "if (false) {")],
+      ['the not-computed words are typed', mutate(CELL, '{cell.word}\n      </span>', 'Not computed\n      </span>')],
+      ['the not-computed words lose their dark pair', mutate(CELL, 'italic text-caption text-slate-600 dark:text-slate-400 [overflow-wrap:anywhere] whitespace-normal', 'italic text-caption text-slate-600 [overflow-wrap:anywhere] whitespace-normal')],
+      ['the not-computed words are bare slate-500', mutate(CELL, 'italic text-caption text-slate-600 dark:text-slate-400 [overflow-wrap:anywhere] whitespace-normal', 'italic text-caption text-slate-500 dark:text-slate-400 [overflow-wrap:anywhere] whitespace-normal')],
+      ['the gene count is typed', mutate(CELL, '<p className="text-caption font-semibold text-slate-900 dark:text-slate-100">{cell.genesWords}</p>', '<p className="text-caption font-semibold text-slate-900 dark:text-slate-100">{cell.genes} genes</p>')],
+      ['a role is a plain word with no chip', mutate(CELL, '<AnnotationRoleChip role={role.key} />', '<span>{role.word}</span>')],
+      ['a role has no count', mutate(CELL, '<span className="font-mono text-caption font-semibold text-slate-900 dark:text-slate-100">{role.count}</span>', '')],
+      ['the unknown share is always said', mutate(CELL, '{cell.unknownWords !== null && <p', '{true && <p')],
+      ['the roles do not wrap', mutate(CELL, 'flex flex-wrap gap-x-2 gap-y-1 list-none', 'flex gap-x-2 gap-y-1 list-none')],
+      ['the cell has no width of its own', mutate(CELL, 'min-w-[12rem] max-w-[18rem] space-y-1 whitespace-normal', 'space-y-1')],
+      ['the cell reads the record', mutate(CELL, 'const cell = annotationCell(bgc);\n  if (cell.state', 'const cell = annotationCell(bgc);\n  const ran = bgc.annotation?.tools_run;\n  if (cell.state')],
+      ['words hide in a title', mutate(CELL, '<p className="text-caption font-semibold text-slate-900 dark:text-slate-100">', '<p title={cell.unknownWords ?? ""} className="text-caption font-semibold text-slate-900 dark:text-slate-100">')],
+      ['the cell dims', mutate(CELL, 'min-w-[12rem] max-w-[18rem] space-y-1', 'min-w-[12rem] max-w-[18rem] opacity-60 space-y-1')],
+      ['the drawer line is not the same view', mutate(CELL, 'export const BgcAnnotateLine: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {\n  const cell = annotationCell(bgc);', 'export const BgcAnnotateLine: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {\n  const cell = annotationCell(null);')],
+      // the card
+      ['the card adds the clusters up itself', mutate(CARD, 'const sample = annotationSample(report.bgcs || []);', 'const sample = { state: \'totals\', totals: { roles: [], levels: [], genes: 0 }, counts: {}, methods: [] } as never;')],
+      ['the card is not named', mutate(CARD, 'aria-labelledby="dashboard-annotate-heading"\n', '')],
+      ['the heading is typed', mutate(CARD, '{stepLabel(BGC_ANNOTATE)}', 'Step 2: BGC Annotate')],
+      ['the button has no type', mutate(CARD, '          type="button"\n          onClick={onOpenStep}', '          onClick={onOpenStep}')],
+      ['the button is under 24 px', mutate(CARD, 'inline-flex min-h-[24px] items-center', 'inline-flex items-center')],
+      ['the button border is under 3:1', mutate(CARD, 'border border-cyan-700 dark:border-cyan-500', 'border border-cyan-500/30')],
+      ['the button has no dark ring', mutate(CARD, 'focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"\n        >\n          <span>Open', 'focus-visible:ring-2 focus-visible:ring-cyan-700 focus-visible:outline-none"\n        >\n          <span>Open')],
+      ['a sample with no summary adds up zeros', mutate(CARD, "{sample.state !== 'totals' ? (", '{false ? (')],
+      ['the not-computed note loses its command', mutate(CARD, '<AnnotationNotComputed note={sample.note} command />', '<AnnotationNotComputed note={sample.note} />')],
+      ['the not-computed note is typed', mutate(CARD, '<AnnotationNotComputed note={sample.note} command />', '<AnnotationNotComputed note="No annotation" command />')],
+      ['the counts are typed', mutate(CARD, '{overviewWords(sample.counts)} {sample.totals.genes}', '{sample.counts.clusters} clusters {sample.totals.genes}')],
+      ['a level with no gene is listed', mutate(CARD, '.filter((level) => level.count > 0)\n', '')],
+      ['the integrity is always said', mutate(CARD, '{sample.totals.integrity !== null && (', '{true && (')],
+      ['the unknown share is always said', mutate(CARD, '{sample.totals.unknown !== null && (', '{true && (')],
+      ['the method is always said', mutate(CARD, '{sample.methods.length > 0 && (', '{true && (')],
+      ['the card reads the record', mutate(CARD, 'const sample = annotationSample(report.bgcs || []);', 'const sample = annotationSample(report.bgcs || []);\n  const first = (report.bgcs || [])[0]?.annotation;')],
+      // the pages
+      ['the dashboard drops the card', mutate(DASHBOARD, '        <BgcAnnotateCard onOpenStep={openAnnotateStep} />\n', '')],
+      ['the dashboard types the step page\'s address', mutate(DASHBOARD, 'const route = stepRoute(BGC_ANNOTATE);\n    if (route !== null) navigate(route);', "navigate('#/bgc-annotate');")],
+      ['the card sits before the tool matrix', mutate(DASHBOARD, '      {/* Row 3: BGC Annotate\'s results for the sample (T368) */}\n      <div>\n        <BgcAnnotateCard onOpenStep={openAnnotateStep} />\n      </div>\n', '')],
+      ['the top hits lose the column header', mutate(TOP_HITS, '<th scope="col" className="pb-3 px-3">BGC Annotate</th>', '')],
+      ['the top hits lose the cell', mutate(TOP_HITS, '<BgcAnnotateCell bgc={bgc} />', '')],
+      ['the top hits\' empty row spans the old width', mutate(TOP_HITS, '<td colSpan={8} className="py-8', '<td colSpan={7} className="py-8')],
+      ['the Explorer loses the column header', mutate(GRID, '<th scope="col" className="py-3.5 px-3">BGC Annotate</th>', '')],
+      ['the Explorer loses the cell', mutate(GRID, '<BgcAnnotateCell bgc={bgc} />', '')],
+      ['the Explorer\'s BGC Annotate header moves before Consensus Tier', mutate(GRID, '<th scope="col" className="py-3.5">Consensus Tier</th>\n              <th scope="col" className="py-3.5 px-3">BGC Annotate</th>', '<th scope="col" className="py-3.5 px-3">BGC Annotate</th>\n              <th scope="col" className="py-3.5">Consensus Tier</th>')],
+      ['the classification table loses the cell', (() => {
+        const code = base[DISCOVERY];
+        const at = code.indexOf('<BgcAnnotateCell bgc={b} />');
+        return { ...base, [DISCOVERY]: code.slice(0, at) + code.slice(at + '<BgcAnnotateCell bgc={b} />'.length) };
+      })()],
+      ['the bioactivity table loses its header', (() => {
+        const code = base[DISCOVERY];
+        const at = code.lastIndexOf('<th scope="col" className="py-2.5 px-3">BGC Annotate</th>');
+        return { ...base, [DISCOVERY]: code.slice(0, at) + code.slice(at + '<th scope="col" className="py-2.5 px-3">BGC Annotate</th>'.length) };
+      })()],
+      ['the network drawer loses its row', mutate(NETWORK, '{drawerBgc ? <BgcAnnotateLine bgc={drawerBgc} /> : <span className="italic text-slate-600 dark:text-slate-400">No cluster record</span>}', '')],
+      ['the drawer\'s label has no dark pair', mutate(NETWORK, '<span className="text-slate-600 dark:text-slate-400 shrink-0">{stepTitle(BGC_ANNOTATE)}:</span>', '<span className="text-slate-600 shrink-0">{stepTitle(BGC_ANNOTATE)}:</span>')],
+      ['the drawer finds the cluster by position', mutate(NETWORK, '(report.bgcs || []).find((b) => b.consolidated_id === selectedNode.bgc_id)', '(report.bgcs || [])[0]')],
     ];
     for (const [name, mutant] of mutants) assert.ok(allFindings(mutant).length > 0, `the checks must catch: ${name}`);
   });

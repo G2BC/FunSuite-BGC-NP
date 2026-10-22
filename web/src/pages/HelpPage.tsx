@@ -94,6 +94,9 @@ export const HelpPage: React.FC = () => {
               <strong className="text-slate-900 dark:text-slate-200">Not computed:</strong> when BGC Annotate has not run on the sample, or ran no annotator, the page says so and lists nothing: an absent annotation is never drawn as a finding. Run it with <code className="text-cyan-700 dark:text-cyan-400 font-mono font-semibold">{BGC_ANNOTATE_COMMAND}</code> and reload the sample.
             </li>
             <li>
+              <strong className="text-slate-900 dark:text-slate-200">The BGC Annotate column:</strong> the BGC Explorer, the dashboard&apos;s top hits and the Chemical Classification and Bioactivity &amp; Properties tables show each cluster&apos;s genes, the roles that hold one (the coloured chips, with a count) and the share of genes of unknown role; the GCF network&apos;s details drawer says the same in a row. The dashboard adds the sample up in a BGC Annotate card. A cluster with no summary says <em>Not computed</em> and why, and shows no role: the page of each cluster has the whole sentence.
+            </li>
+            <li>
               <strong className="text-slate-900 dark:text-slate-200">Annotated TSV, GFF3 and GenBank:</strong> below the table, each file BGC Annotate writes with its summaries added is a download: the BGC table, the GFF3, the gene table, one GenBank per cluster, or all of them in one ZIP. A cluster&apos;s tab offers its own GenBank. They are copies of the consolidation&apos;s files: the files in <code className="text-cyan-700 dark:text-cyan-400 font-mono font-semibold">consolidated/</code> stay as BGC Mining wrote them, because Chemical Structure and BGC Annotate read them. The list is the server&apos;s, read from the sample&apos;s <code className="text-cyan-700 dark:text-cyan-400 font-mono font-semibold">bgc_annotate/exports/</code>; a dataset opened from a file has no sample on the server to ask.
             </li>
             <li>

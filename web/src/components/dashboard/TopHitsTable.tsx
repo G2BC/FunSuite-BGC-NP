@@ -4,6 +4,7 @@ import { ConsolidatedBGC } from '../../types/bgc';
 import { ConsensusBadge } from '../common/ConsensusBadge';
 import { AnchorOnlyNote } from '../common/AnchorOnlyNote';
 import { NearestCaptainCell } from '../common/NearestCaptainCell';
+import { BgcAnnotateCell } from '../annotation/BgcAnnotateCell';
 import { formatBp } from '../../utils/coordinateMath';
 import { mibigHitScore, mibigHitScoreLabel } from '../../utils/mibigScore';
 import { knownClusterHit, NOVEL_CANDIDATE_LABEL, NOVELTY_RULE } from '../../utils/novelty';
@@ -58,6 +59,7 @@ export const TopHitsTable: React.FC<TopHitsTableProps> = ({ bgcs, onInspectBgc }
               <th scope="col" className="pb-3">Class</th>
               <th scope="col" className="pb-3">Coordinates &amp; Length</th>
               <th scope="col" className="pb-3">Consensus Tier</th>
+              <th scope="col" className="pb-3 px-3">BGC Annotate</th>
               <th scope="col" className="pb-3">Nearest candidate captain</th>
               <th scope="col" className="pb-3">Top MIBiG Hit</th>
               <th scope="col" className="pb-3 text-right pr-2">Action</th>
@@ -66,7 +68,7 @@ export const TopHitsTable: React.FC<TopHitsTableProps> = ({ bgcs, onInspectBgc }
           <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
             {topHits.length === 0 ? (
               <tr>
-                <td colSpan={7} className="py-8 text-center text-slate-500 dark:text-slate-400 italic">
+                <td colSpan={8} className="py-8 text-center text-slate-500 dark:text-slate-400 italic">
                   No candidate clusters available.
                 </td>
               </tr>
@@ -103,6 +105,9 @@ export const TopHitsTable: React.FC<TopHitsTableProps> = ({ bgcs, onInspectBgc }
                   </td>
                   <td className="py-3 whitespace-nowrap">
                     <ConsensusBadge tier={bgc.consensus_tier} toolPredictions={bgc.tool_predictions} />
+                  </td>
+                  <td className="py-3 px-3 align-top">
+                    <BgcAnnotateCell bgc={bgc} />
                   </td>
                   <td className="py-3 whitespace-nowrap">
                     <NearestCaptainCell bgc={bgc} />
