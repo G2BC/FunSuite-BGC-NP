@@ -146,6 +146,35 @@ function findOpeningTags(code, tagName) {
   return tags;
 }
 
+// T405: every launcher checkbox keeps its 16 x 16 px box. A native checkbox in the `flex` label row of its option is a flex item
+// with `flex-shrink: 1`, so the row's long text squeezed it: the icsBGC anchor-scan, CHAMOIS and Deep-PK boxes measured 13 x 16 px at
+// 390 and 320 px while the PARAS and CUPP boxes, which carry `shrink-0`, stayed 16 x 16 (headless Chrome 155, the launcher with a
+// genome staged). `w-4 h-4` sets the size at rest and `shrink-0` keeps it in a row that runs out of room. Returns the problems found
+// in HomePage's source (empty when all hold): each of the six launcher checkboxes is rendered, and every checkbox the page renders,
+// a new one included, spells all three classes in a plain `className="..."` string (a template literal cannot be read: it fails).
+const LAUNCHER_CHECKBOXES = ['(tool card)', 'icsbgc-anchor-scan-only', 'cupp-opt-in', 'paras-opt-in', 'chamois-opt-in', 'deeppk-opt-in'];
+function launcherCheckboxId(tag) {
+  return tag.attributes.match(/\bid="([^"]+)"/)?.[1] ?? '(tool card)';
+}
+function launcherCheckboxTags(home) {
+  return findOpeningTags(home, 'input').filter((tag) => /\btype="checkbox"/.test(tag.attributes));
+}
+function launcherCheckboxProblems(home) {
+  const found = [];
+  const tags = launcherCheckboxTags(home);
+  for (const id of LAUNCHER_CHECKBOXES) {
+    if (!tags.some((tag) => launcherCheckboxId(tag) === id)) found.push(`${id}: the launcher renders this checkbox`);
+  }
+  for (const tag of tags) {
+    const id = launcherCheckboxId(tag);
+    const tokens = (tag.attributes.match(/\bclassName="([^"]*)"/)?.[1] ?? '').split(/\s+/);
+    for (const token of ['w-4', 'h-4', 'shrink-0']) {
+      if (!tokens.includes(token)) found.push(`${id}: the box keeps its 16 px beside a long label (missing ${token})`);
+    }
+  }
+  return found;
+}
+
 describe('Frontend Guidelines & WCAG 2.2 AA Compliance Suite', () => {
   const tsxFiles = getAllFiles(webSrcDir, ['.tsx']);
 
@@ -963,6 +992,7 @@ describe('Deep-PK is opt-in everywhere: launcher box, stage card and Bioactivity
     assert.match(box.attributes, /onChange=\{\(e\) => setDeeppk\(e\.target\.checked\)\}/);
     assert.match(box.attributes, /focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400/);
     assert.match(box.attributes, /aria-describedby="deeppk-status"/);
+    assert.match(box.attributes, /\bw-4 h-4 shrink-0 /, 'the box keeps its 16 px beside a long label (13 px at 390 px without shrink-0, T405)');
     assert.match(home, /<label htmlFor="deeppk-opt-in" className="flex items-start gap-2 min-h-6 py-0\.5 /, 'the label is the click target: at least 24px tall (WCAG 2.5.8)');
     // The label carries the privacy statement: what it sends and where.
     assert.match(
@@ -971,6 +1001,14 @@ describe('Deep-PK is opt-in everywhere: launcher box, stage card and Bioactivity
     );
     assert.match(home, /id="deeppk-status" role="status"/);
     assert.match(home, /<section\s+aria-labelledby="deeppk-option-heading"/);
+  });
+
+  it('Deep-PK box fails the guideline scan once it can be squeezed below 16 px (T405)', () => {
+    const squeezed = home.replace(/(id="deeppk-opt-in"[\s\S]*?className="mt-0\.5 w-4 h-4) shrink-0/, '$1');
+    assert.notStrictEqual(squeezed, home, 'the mutation target is in HomePage.tsx');
+    const found = launcherCheckboxProblems(squeezed);
+    assert.ok(found.some((f) => f.startsWith('deeppk-opt-in:') && f.includes('shrink-0')), `expected a deeppk-opt-in shrink-0 finding, got ${JSON.stringify(found)}`);
+    assert.deepStrictEqual(launcherCheckboxProblems(home), []);
   });
 
   it('untick it on Defaults and on a replaced genome, and send it only when ticked, as a boolean', () => {
@@ -1239,6 +1277,7 @@ describe('CHAMOIS is opt-in everywhere: launcher box, stage card and Chemical Cl
     assert.match(box.attributes, /onChange=\{\(e\) => setChamois\(e\.target\.checked\)\}/);
     assert.match(box.attributes, /focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400/);
     assert.match(box.attributes, /aria-describedby="chamois-status"/);
+    assert.match(box.attributes, /\bw-4 h-4 shrink-0 /, 'the box keeps its 16 px beside a long label (13 px at 390 px without shrink-0, T405)');
     assert.match(home, /<label htmlFor="chamois-opt-in" className="flex items-start gap-2 min-h-6 py-0\.5 /, 'the label is the click target: at least 24px tall (WCAG 2.5.8)');
     // The label says what it does and that nothing leaves the machine.
     assert.match(
@@ -1247,6 +1286,14 @@ describe('CHAMOIS is opt-in everywhere: launcher box, stage card and Chemical Cl
     );
     assert.match(home, /id="chamois-status" role="status"/);
     assert.match(home, /<section\s+aria-labelledby="chamois-option-heading"/);
+  });
+
+  it('CHAMOIS box fails the guideline scan once it can be squeezed below 16 px (T405)', () => {
+    const squeezed = home.replace(/(id="chamois-opt-in"[\s\S]*?className="mt-0\.5 w-4 h-4) shrink-0/, '$1');
+    assert.notStrictEqual(squeezed, home, 'the mutation target is in HomePage.tsx');
+    const found = launcherCheckboxProblems(squeezed);
+    assert.ok(found.some((f) => f.startsWith('chamois-opt-in:') && f.includes('shrink-0')), `expected a chamois-opt-in shrink-0 finding, got ${JSON.stringify(found)}`);
+    assert.deepStrictEqual(launcherCheckboxProblems(home), []);
   });
 
   it('unticks it on Defaults and on a replaced genome, and sends it only when ticked, as a boolean', () => {
@@ -1672,7 +1719,8 @@ describe('CUPP is opt-in in the launcher: its box, its readiness from the server
       const found = scan(src);
       assert.ok(found.some((f) => f.includes(words)), `expected a finding with "${words}", got ${JSON.stringify(found)}`);
     };
-    const boxClass = `className="mt-0.5 w-4 h-4 shrink-0 rounded border-slate-400 dark:border-slate-600 accent-cyan-700 dark:accent-cyan-500 ${RING}"`;
+    // anchored on the CUPP box's own attribute: the icsBGC and PARAS boxes spell the same class string (T405 gave the icsBGC one shrink-0)
+    const boxClass = `aria-describedby="cupp-status"\n                      className="mt-0.5 w-4 h-4 shrink-0 rounded border-slate-400 dark:border-slate-600 accent-cyan-700 dark:accent-cyan-500 ${RING}"`;
     some(mutated('home', 'const [cupp, setCupp] = useState<boolean>(false)', 'const [cupp, setCupp] = useState<boolean>(true)'), 'unticked by default');
     some(mutated('home', 'id="cupp-opt-in"\n', 'id="cupp-box"\n'), 'renders the CUPP checkbox');
     some(mutated('home', 'checked={cupp}', 'checked={true}'), 'bound to cupp');
@@ -1713,6 +1761,48 @@ describe('CUPP is opt-in in the launcher: its box, its readiness from the server
       return rest.slice(0, at) + sec + rest.slice(at);
     })();
     some({ ...sources, home: misplaced }, 'between the BGC Annotate status and the Chemical Structure option');
+  });
+});
+
+describe('every launcher checkbox keeps its 16 x 16 px box beside a long label (T405)', () => {
+  const home = fs.readFileSync(path.join(webSrcDir, 'pages', 'HomePage.tsx'), 'utf-8');
+
+  it('holds on the real source: the six checkboxes each spell w-4 h-4 shrink-0', () => {
+    assert.deepStrictEqual(launcherCheckboxProblems(home), []);
+    assert.deepStrictEqual(launcherCheckboxTags(home).map(launcherCheckboxId).sort(), [...LAUNCHER_CHECKBOXES].sort(), 'no checkbox the list does not know, none missing');
+  });
+
+  it('fails a box that lost w-4, h-4 or shrink-0, whichever of the six it is', () => {
+    for (const id of LAUNCHER_CHECKBOXES) {
+      const tag = launcherCheckboxTags(home).find((t) => launcherCheckboxId(t) === id);
+      assert.ok(tag, `${id} is rendered`);
+      for (const token of ['w-4', 'h-4', 'shrink-0']) {
+        assert.ok(tag.fullTag.includes(` ${token} `), `${id} spells ${token}`);
+        const mutated = home.replace(tag.fullTag, tag.fullTag.replace(` ${token} `, ' '));
+        assert.notStrictEqual(mutated, home);
+        const found = launcherCheckboxProblems(mutated);
+        assert.deepStrictEqual(found, [`${id}: the box keeps its 16 px beside a long label (missing ${token})`]);
+      }
+    }
+  });
+
+  it('fails a box that is shrinkable in another spelling, a box whose class string cannot be read and a box that is not rendered', () => {
+    const tag = launcherCheckboxTags(home).find((t) => launcherCheckboxId(t) === 'deeppk-opt-in');
+    const swap = (from, to) => home.replace(tag.fullTag, tag.fullTag.replace(from, to));
+    assert.ok(launcherCheckboxProblems(swap(' shrink-0 ', ' shrink ')).some((f) => f.includes('missing shrink-0')), 'shrink is the default, not shrink-0');
+    assert.ok(launcherCheckboxProblems(swap(' shrink-0 ', ' sm:shrink-0 ')).some((f) => f.includes('missing shrink-0')), 'a breakpoint-only shrink-0 leaves the phone widths squeezed');
+    assert.ok(launcherCheckboxProblems(swap(' shrink-0 ', ' shrink-1 ')).some((f) => f.includes('missing shrink-0')));
+    assert.ok(launcherCheckboxProblems(swap('className="mt-0.5 w-4 h-4 shrink-0 rounded', 'className={`mt-0.5 w-4 h-4 shrink-0 rounded')).some((f) => f.startsWith('deeppk-opt-in:')), 'a class string the scan cannot read is not trusted');
+    assert.ok(launcherCheckboxProblems(swap('id="deeppk-opt-in"', 'id="deeppk-box"')).some((f) => f.includes('deeppk-opt-in: the launcher renders this checkbox')));
+  });
+
+  it('holds a checkbox added later to the same rule, without a list to update', () => {
+    const added = home.replace(
+      '<label htmlFor="deeppk-opt-in"',
+      '<label htmlFor="extra-opt-in" className="flex items-start gap-2 min-h-6 py-0.5"><input id="extra-opt-in" type="checkbox" className="mt-0.5 w-4 h-4 rounded" /></label>\n                  <label htmlFor="deeppk-opt-in"'
+    );
+    assert.notStrictEqual(added, home);
+    assert.deepStrictEqual(launcherCheckboxProblems(added), ['extra-opt-in: the box keeps its 16 px beside a long label (missing shrink-0)']);
   });
 });
 

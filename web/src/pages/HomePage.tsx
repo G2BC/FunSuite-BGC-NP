@@ -761,7 +761,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                               }));
                             }
                           }}
-                          className="mt-0.5 w-4 h-4 rounded border-slate-300 dark:border-slate-700 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none accent-cyan-700 dark:accent-cyan-500 disabled:cursor-not-allowed"
+                          className="mt-0.5 w-4 h-4 shrink-0 rounded border-slate-300 dark:border-slate-700 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none accent-cyan-700 dark:accent-cyan-500 disabled:cursor-not-allowed"
                         />
                         <div className="flex-1 min-w-0">
                           <div className="flex items-center gap-1.5 flex-wrap mb-1">
@@ -806,7 +806,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                         checked={icsbgcAnchorScanOnly}
                         onChange={(e) => setIcsbgcAnchorScanOnly(e.target.checked)}
                         aria-describedby="icsbgc-mode-status"
-                        className="mt-0.5 w-4 h-4 rounded border-slate-400 dark:border-slate-600 accent-cyan-700 dark:accent-cyan-500 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
+                        className="mt-0.5 w-4 h-4 shrink-0 rounded border-slate-400 dark:border-slate-600 accent-cyan-700 dark:accent-cyan-500 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
                       />
                       <span>
                         Anchor scan only (no cassis.pl): each locus is the PF05141 anchor gene alone and its cluster boundaries are not computed (<span className="font-mono">boundary_method = not_computed</span>).
@@ -1020,7 +1020,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                       checked={chamois}
                       onChange={(e) => setChamois(e.target.checked)}
                       aria-describedby="chamois-status"
-                      className="mt-0.5 w-4 h-4 rounded border-slate-400 dark:border-slate-600 accent-cyan-700 dark:accent-cyan-500 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
+                      className="mt-0.5 w-4 h-4 shrink-0 rounded border-slate-400 dark:border-slate-600 accent-cyan-700 dark:accent-cyan-500 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
                     />
                     <span>Predict ChemOnt classes from the BGC sequence with CHAMOIS (runs locally, sends nothing anywhere)</span>
                   </label>
@@ -1070,7 +1070,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                       checked={deeppk}
                       onChange={(e) => setDeeppk(e.target.checked)}
                       aria-describedby="deeppk-status"
-                      className="mt-0.5 w-4 h-4 rounded border-slate-400 dark:border-slate-600 accent-cyan-700 dark:accent-cyan-500 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
+                      className="mt-0.5 w-4 h-4 shrink-0 rounded border-slate-400 dark:border-slate-600 accent-cyan-700 dark:accent-cyan-500 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
                     />
                     <span>Predict pharmacokinetics/toxicity with Deep-PK (sends predicted structures to an external server)</span>
                   </label>
