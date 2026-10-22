@@ -212,6 +212,26 @@ the upstream source before it is coded (board protocol, rule 3). **References:**
    "Not computed" and why in a few words in every one of them and shows no role or count; the sentences in full are the tab's and
    the step page's. The step page also lists the annotated exports as downloads (§2.1) and a cluster's tab offers its own GenBank.
 
+   **How the run ended: an annotator that did not run is named (T432, decision 52).** The user's rule of 2026-10-22 (*when a tool such
+   as ClassyFire is not able to run, this information must be shown in the web interface; do not show empty frontend components*)
+   applies to this step. The summaries carry `tools_run` and nothing of why an annotator is not in it, and `attach_bgc_annotation` copies
+   only the summaries, so the report's `tool_runs` (§3.4) never reached the web: a failed annotator, one the run did not list and the
+   opt-in `cupp` were one sentence. The server's merge (`merge_step_reports`) therefore puts a small record in the dataset's
+   `metadata.bgc_annotate` (`BgcAnnotateStates`, data dictionary §8.O): each tool run's annotator, tool, `status`, the `reason` the
+   report records (unchanged), the tool's version and the proteins searched and with a row, reconciliation's run included, the report's
+   `status` and `reconciliation_version`, and `not_placed` (the summaries the merge could not place). `annotationRecord.ts`
+   (`bgcAnnotateStates`) is its one reader: an annotator is `ran` (every tool done), `partial` (a tool of it did not run: Phobius is not
+   installed on a host without the licensed copy, which the report records as `not_requested`), `failed` or `not_requested`, and nothing
+   is inferred ("The record gives no reason." where none is recorded; an annotator the record does not list, and a dataset opened from a
+   file that records none, name no cause and keep the fixed sentences above; a sample the server served with no record has no report,
+   because the merge writes the record whenever one exists, and says "The server found no BGC Annotate report for this sample"). The step page, the tab and the dashboard card say each state once, failures first,
+   with annotators that share a state and a reason as one group (twelve annotators left out by one `--annotators` list are one row);
+   the opt-in `cupp` left out is one plain line. A failed reconciliation (the dataset then has no summary) says its recorded reason in
+   place of the three-way sentence; summaries that were not placed say so with the counts. A table cell that has no value for an
+   annotator says its state (Failed, Not requested, Not searched), the tab's gene table leaves out a column no gene has a value for (a
+   line above it says why), and the Progress card shows the whole reason of a tool that did not run. `web/src/tests/annotateStates.test.mjs`
+   renders the real components over real trees and fails an empty component or a state that is not the report's.
+
 ## 3. Evidence row
 
 ### 3.1 Gene evidence (`evidence/<annotator>.tsv`)

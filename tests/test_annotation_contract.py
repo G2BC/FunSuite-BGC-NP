@@ -720,6 +720,90 @@ class TestTheSummariesReachTheDataset:
         genes = enrichment.data["bgcs"][0]["genes"]
         assert genes[0]["annotation"]["level"] == "E3" and "annotation" not in genes[1]
 
+    def test_the_dataset_records_how_the_run_ended_per_annotator_and_tool(self, tmp_path):
+        """T432 (decision 52): the report's tool runs reach the dataset's ``metadata.bgc_annotate`` with the reasons the report
+        records, unchanged, so the web names the annotator that failed or was not requested."""
+        runs = [
+            tool_run(),
+            tool_run("eggnog_mapper", tool="eggNOG-mapper", status="failed", tool_version=None, version_source=None,
+                     keys_searched=None, keys_with_rows=None, inputs=[], reason="the eggNOG database is not installed"),
+            tool_run("cupp", tool="CUPP", status="not_requested", tool_version=None, version_source=None,
+                     keys_searched=None, keys_with_rows=None, inputs=[], reason="opt-in, not asked for: funsuite bgc-annotate --cupp"),
+            tool_run("annotation_reconcile", tool="funsuite", tool_version="0.1.0", inputs=[]),
+        ]
+        sample = self._tree(tmp_path, report(tool_runs=runs))
+        enrichment = pipeline_runner.load_merged_dataset(sample / step_reports.BGC_MINING_REPORT)
+        states = enrichment.data["metadata"][pipeline_runner.BGC_ANNOTATE_STATES_KEY]
+        assert pipeline_runner.BGC_ANNOTATE_STATES_KEY == "bgc_annotate"
+        assert models.BgcAnnotateStates.model_validate(states).status == "annotated"
+        assert [(run["annotator"], run["tool"], run["status"], run["reason"]) for run in states["tool_runs"]] == [
+            ("antismash_harvest", "antiSMASH", "done", None),
+            ("eggnog_mapper", "eggNOG-mapper", "failed", "the eggNOG database is not installed"),
+            ("cupp", "CUPP", "not_requested", "opt-in, not asked for: funsuite bgc-annotate --cupp"),
+            ("annotation_reconcile", "funsuite", "done", None),
+        ]
+        assert states["tool_runs"][0]["tool_version"] == "8.0.4" and states["tool_runs"][0]["keys_searched"] == 2
+        assert states["reconciliation_version"] == RECONCILIATION_VERSION and states["not_placed"] is None
+        assert set(states) == set(models.BgcAnnotateStates.model_fields)
+
+    def test_the_digest_adds_to_the_datasets_metadata_and_is_absent_without_a_report(self, tmp_path):
+        sample = self._tree(tmp_path, report())
+        consolidated = sample / step_reports.BGC_MINING_REPORT
+        dataset = json.loads(consolidated.read_text(encoding="utf-8"))
+        dataset["metadata"] = {"tool_runs": {"antiSMASH_8": {"predictions": 1, "notes": []}}}
+        consolidated.write_text(json.dumps(dataset), encoding="utf-8")
+        metadata = pipeline_runner.load_merged_dataset(consolidated).data["metadata"]
+        assert metadata["tool_runs"] == {"antiSMASH_8": {"predictions": 1, "notes": []}}  # BGC Mining's own record is untouched
+        assert "bgc_annotate" in metadata
+        bare = pipeline_runner.load_merged_dataset(self._tree(tmp_path / "bare", None) / step_reports.BGC_MINING_REPORT).data
+        assert "bgc_annotate" not in (bare.get("metadata") or {})
+
+    def test_a_failed_reconciliation_is_a_recorded_state_and_the_dataset_has_no_summary(self, tmp_path):
+        runs = [
+            tool_run(),
+            tool_run("annotation_reconcile", tool="funsuite", tool_version="0.1.0", inputs=[], status="failed",
+                     reason="reconciliation failed: ValueError: bad class map"),
+        ]
+        data = report(tool_runs=runs, reconciliation_version=None, genes=[], bgcs=[])
+        enrichment = pipeline_runner.load_merged_dataset(self._tree(tmp_path, data) / step_reports.BGC_MINING_REPORT)
+        states = enrichment.data["metadata"]["bgc_annotate"]
+        assert "annotation" not in enrichment.data["bgcs"][0] and states["reconciliation_version"] is None
+        reconcile = next(run for run in states["tool_runs"] if run["annotator"] == "annotation_reconcile")
+        assert reconcile["status"] == "failed" and reconcile["reason"] == "reconciliation failed: ValueError: bad class map"
+
+    def test_a_run_that_ran_no_annotator_records_why_each_was_left_out(self, tmp_path):
+        runs = [
+            tool_run(status="not_requested", tool_version=None, version_source=None, keys_searched=None, keys_with_rows=None,
+                     inputs=[], reason="not in this run's annotator list (tools.bgc_annotate in the config, --annotators on the CLI)"),
+            tool_run("annotation_reconcile", tool="funsuite", tool_version="0.1.0", inputs=[]),
+        ]
+        data = report(status="no_annotator_run", tool_runs=runs,
+                      genes=[unknown_gene("AFUA_6G08470", tools_run=[]), unknown_gene(tools_run=[])],
+                      bgcs=[bgc_summary(role_counts=counts(models.ANNOTATION_ROLES, unknown=2),
+                                        level_counts=counts(models.EVIDENCE_LEVELS, E5=2), unknown_fraction=1.0, tools_run=[])])
+        enrichment = pipeline_runner.load_merged_dataset(self._tree(tmp_path, data) / step_reports.BGC_MINING_REPORT)
+        states = enrichment.data["metadata"]["bgc_annotate"]
+        assert states["status"] == "no_annotator_run"
+        assert states["tool_runs"][0]["status"] == "not_requested" and "not in this run's annotator list" in states["tool_runs"][0]["reason"]
+        assert enrichment.data["bgcs"][0]["annotation"]["tools_run"] == []
+
+    def test_summaries_the_dataset_does_not_hold_are_counted_in_the_record(self, tmp_path):
+        data = report()
+        data["genes"][1]["locus_tag"] = "AFUA_6G09999"
+        data["bgcs"][0]["locus_tags"][1] = "AFUA_6G09999"
+        enrichment = pipeline_runner.load_merged_dataset(self._tree(tmp_path, data) / step_reports.BGC_MINING_REPORT)
+        assert enrichment.data["metadata"]["bgc_annotate"]["not_placed"] == {"bgcs": 0, "genes": 1, "first": "AFUA_6G09999 in BGC_001_NC_007199.1"}
+        # the warning of the log is unchanged
+        assert len(enrichment.warnings) == 1 and "AFUA_6G09999 in BGC_001_NC_007199.1" in enrichment.warnings[0]
+
+    def test_the_digest_is_bounded_and_copies_nothing_else_of_the_report(self):
+        parsed = BgcAnnotateReport.model_validate(report())
+        states = pipeline_runner.bgc_annotate_states(parsed)
+        assert set(models.AnnotationRunState.model_fields) == {"annotator", "tool", "status", "reason", "tool_version", "keys_searched", "keys_with_rows"}
+        dumped = json.dumps(states.model_dump(mode="json"))
+        for left_out in ("command", "inputs", "databases", "wall_time_s", "genes", "bgcs", "bgc_annotate_warnings", "metadata"):
+            assert f'"{left_out}"' not in dumped
+
     def test_a_gene_two_bgcs_share_gets_its_summary_in_both(self):
         """Spec §1.5: a gene that two overlapping BGCs share is annotated once and reported in each."""
         shared = "AFUA_6G08470"

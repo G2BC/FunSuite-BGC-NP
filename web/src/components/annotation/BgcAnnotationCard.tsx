@@ -1,7 +1,8 @@
 import React from 'react';
 import { ClipboardList } from 'lucide-react';
-import type { AnnotatorListView, BgcSummaryView } from '../../utils/annotationRecord';
+import { SUMMARY_LISTS_NO_GENE, type AnnotateStatesView, type AnnotatorListView, type BgcSummaryView } from '../../utils/annotationRecord';
 import { AnnotationRoleChip, EvidenceLevelBadge } from './AnnotationBadges';
+import { AnnotatorNotRun, AnnotatorStatesPanel } from './AnnotatorStates';
 
 /**
  * BGC Annotate's summary of one BGC (T281, spec §2.2, data dictionary §8.E): its genes per role and per level, the tailoring
@@ -12,13 +13,24 @@ import { AnnotationRoleChip, EvidenceLevelBadge } from './AnnotationBadges';
 
 const percent = (fraction: number) => `${Math.round(fraction * 100)} %`;
 
-/** The catalytic-integrity fraction in words: not run, none assessed, or the fraction with its parts. Shared with the step page (T351). */
-export const IntegrityWords: React.FC<{ integrity: BgcSummaryView['integrity'] }> = ({ integrity }) => (
+/**
+ * The catalytic-integrity fraction in words: not run, none assessed, or the fraction with its parts. Shared with the step page (T351). An
+ * annotator that did not run says its recorded state (T432: Failed, Not requested), the reason being the annotator list's; a dataset that
+ * records none says what it said before.
+ */
+export const IntegrityWords: React.FC<{ integrity: BgcSummaryView['integrity']; states: AnnotateStatesView }> = ({ integrity, states }) => (
   <>
     {integrity.state === 'not_run' ? (
-      <>
-        Not run: the <span className="font-mono">catalytic_integrity</span> annotator did not run on this cluster.
-      </>
+      <AnnotatorNotRun
+        states={states}
+        annotator="catalytic_integrity"
+        unit="cluster"
+        fallback={
+          <>
+            Not run: the <span className="font-mono">catalytic_integrity</span> annotator did not run on this cluster.
+          </>
+        }
+      />
     ) : integrity.state === 'none_assessed' ? (
       'No gene of this cluster was assessed: each is not assessed or not applicable.'
     ) : integrity.parts ? (
@@ -39,11 +51,20 @@ const Heading: React.FC<{ children: React.ReactNode }> = ({ children }) => (
   <h5 className="text-caption font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">{children}</h5>
 );
 
-export const FamilyList: React.FC<{ view: AnnotatorListView; what: string }> = ({ view, what }) => {
+export const FamilyList: React.FC<{ view: AnnotatorListView; what: string; states: AnnotateStatesView }> = ({ view, what, states }) => {
   if (view.state === 'not_run') {
     return (
       <p className="text-xs text-slate-700 dark:text-slate-300">
-        Not run: the <span className="font-mono">{view.annotator}</span> annotator did not run on this cluster.
+        <AnnotatorNotRun
+          states={states}
+          annotator={view.annotator}
+          unit="cluster"
+          fallback={
+            <>
+              Not run: the <span className="font-mono">{view.annotator}</span> annotator did not run on this cluster.
+            </>
+          }
+        />
       </p>
     );
   }
@@ -62,7 +83,7 @@ export const FamilyList: React.FC<{ view: AnnotatorListView; what: string }> = (
   );
 };
 
-export const BgcAnnotationCard: React.FC<{ summary: BgcSummaryView }> = ({ summary }) => (
+export const BgcAnnotationCard: React.FC<{ summary: BgcSummaryView; states: AnnotateStatesView }> = ({ summary, states }) => (
   <section
     aria-labelledby="bgc-annotation-heading"
     data-testid="bgc-annotation-card"
@@ -84,52 +105,60 @@ export const BgcAnnotationCard: React.FC<{ summary: BgcSummaryView }> = ({ summa
     </div>
 
     <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-      <div className="space-y-2" data-testid="bgc-annotation-roles">
-        <Heading>Genes per role</Heading>
-        <ul className="space-y-1.5 list-none">
-          {summary.roles.map((role) => (
-            <li key={role.key} className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-              <AnnotationRoleChip role={role.key} />
-              <span className="font-mono text-xs font-semibold text-slate-900 dark:text-slate-100">{role.count}</span>
-              <span className="min-w-0 text-caption text-slate-600 dark:text-slate-400 [overflow-wrap:anywhere]">{role.meaning}</span>
-            </li>
-          ))}
-        </ul>
-      </div>
-
-      <div className="space-y-2" data-testid="bgc-annotation-levels">
-        <Heading>Genes per evidence level</Heading>
-        <ul className="space-y-1.5 list-none">
-          {summary.levels.map((level) => (
-            <li key={level.key} className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-              <EvidenceLevelBadge level={level.key} />
-              <span className="font-mono text-xs font-semibold text-slate-900 dark:text-slate-100">{level.count}</span>
-              <span className="min-w-0 text-caption text-slate-600 dark:text-slate-400 [overflow-wrap:anywhere]">{level.word}</span>
-            </li>
-          ))}
-        </ul>
-      </div>
-
-      <div className="space-y-2" data-testid="bgc-annotation-tailoring">
-        <Heading>Tailoring genes by protein class</Heading>
-        {summary.tailoring.length === 0 ? (
-          <p className="text-xs text-slate-700 dark:text-slate-300">No gene of this cluster has the role Tailoring.</p>
-        ) : (
-          <ul className="space-y-1 list-none">
-            {summary.tailoring.map((entry) => (
-              <li key={entry.classId} className="text-xs text-slate-800 dark:text-slate-200 [overflow-wrap:anywhere]">
-                <span className="font-mono font-semibold">{entry.count}</span> {entry.word}
+      {summary.genes === 0 ? (
+        <p data-testid="bgc-annotation-no-genes" className="md:col-span-2 text-xs text-slate-700 dark:text-slate-300 [overflow-wrap:anywhere]">
+          {SUMMARY_LISTS_NO_GENE}
+        </p>
+      ) : (
+        <>
+        <div className="space-y-2" data-testid="bgc-annotation-roles">
+          <Heading>Genes per role</Heading>
+          <ul className="space-y-1.5 list-none">
+            {summary.roles.map((role) => (
+              <li key={role.key} className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                <AnnotationRoleChip role={role.key} />
+                <span className="font-mono text-xs font-semibold text-slate-900 dark:text-slate-100">{role.count}</span>
+                <span className="min-w-0 text-caption text-slate-600 dark:text-slate-400 [overflow-wrap:anywhere]">{role.meaning}</span>
               </li>
             ))}
           </ul>
-        )}
-      </div>
+        </div>
+
+        <div className="space-y-2" data-testid="bgc-annotation-levels">
+          <Heading>Genes per evidence level</Heading>
+          <ul className="space-y-1.5 list-none">
+            {summary.levels.map((level) => (
+              <li key={level.key} className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                <EvidenceLevelBadge level={level.key} />
+                <span className="font-mono text-xs font-semibold text-slate-900 dark:text-slate-100">{level.count}</span>
+                <span className="min-w-0 text-caption text-slate-600 dark:text-slate-400 [overflow-wrap:anywhere]">{level.word}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+
+        <div className="space-y-2" data-testid="bgc-annotation-tailoring">
+          <Heading>Tailoring genes by protein class</Heading>
+          {summary.tailoring.length === 0 ? (
+            <p className="text-xs text-slate-700 dark:text-slate-300">No gene of this cluster has the role Tailoring.</p>
+          ) : (
+            <ul className="space-y-1 list-none">
+              {summary.tailoring.map((entry) => (
+                <li key={entry.classId} className="text-xs text-slate-800 dark:text-slate-200 [overflow-wrap:anywhere]">
+                  <span className="font-mono font-semibold">{entry.count}</span> {entry.word}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+        </>
+      )}
 
       <div className="space-y-3">
         <div className="space-y-1.5" data-testid="bgc-annotation-integrity">
           <Heading>Catalytic integrity</Heading>
           <p className="text-xs text-slate-800 dark:text-slate-200">
-            <IntegrityWords integrity={summary.integrity} />
+            <IntegrityWords integrity={summary.integrity} states={states} />
           </p>
         </div>
         <div className="space-y-1.5" data-testid="bgc-annotation-unknown">
@@ -140,12 +169,12 @@ export const BgcAnnotationCard: React.FC<{ summary: BgcSummaryView }> = ({ summa
 
       <div className="space-y-2" data-testid="bgc-annotation-tf">
         <Heading>Transcription-factor families</Heading>
-        <FamilyList view={summary.tfFamilies} what="a transcription-factor family" />
+        <FamilyList view={summary.tfFamilies} what="a transcription-factor family" states={states} />
       </div>
 
       <div className="space-y-2" data-testid="bgc-annotation-tc">
         <Heading>Transporter families (TCDB)</Heading>
-        <FamilyList view={summary.tcFamilies} what="a TCDB transporter family" />
+        <FamilyList view={summary.tcFamilies} what="a TCDB transporter family" states={states} />
       </div>
     </div>
 
@@ -154,11 +183,15 @@ export const BgcAnnotationCard: React.FC<{ summary: BgcSummaryView }> = ({ summa
       <p className="text-xs text-slate-800 dark:text-slate-200 [overflow-wrap:anywhere]">
         Ran on this cluster: <span className="font-mono">{summary.annotatorsRun.join(', ')}</span>
       </p>
-      {summary.annotatorsNotRun.length > 0 && (
-        <p className="text-xs text-slate-700 dark:text-slate-300 [overflow-wrap:anywhere]">
-          Not run on this cluster (not requested, or failed: the run&apos;s report says which):{' '}
-          <span className="font-mono">{summary.annotatorsNotRun.join(', ')}</span>
-        </p>
+      {states.state === 'recorded' ? (
+        <AnnotatorStatesPanel states={states} heading="Annotators that did not run, or ran without all their tools" as="h5" />
+      ) : (
+        summary.annotatorsNotRun.length > 0 && (
+          <p className="text-xs text-slate-700 dark:text-slate-300 [overflow-wrap:anywhere]">
+            Not run on this cluster (not requested, or failed: the run&apos;s report says which):{' '}
+            <span className="font-mono">{summary.annotatorsNotRun.join(', ')}</span>
+          </p>
+        )
       )}
     </div>
   </section>

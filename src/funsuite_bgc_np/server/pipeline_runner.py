@@ -52,7 +52,14 @@ from ..cassis import (
 )
 from ..classyfire import ClassyFireConfig
 from ..consolidation.consolidator import CONSENSUS_TIER_MIN_TOOLS
-from ..consolidation.models import BGC_ANNOTATION_NOT_IN_DATASET, BgcAnnotateReport, ChemicalStructureReport
+from ..consolidation.models import (
+    BGC_ANNOTATION_NOT_IN_DATASET,
+    AnnotationRunState,
+    AnnotationSummariesNotPlaced,
+    BgcAnnotateReport,
+    BgcAnnotateStates,
+    ChemicalStructureReport,
+)
 from ..deeppk import DeepPKConfig, DeepPKError
 from ..dbcan import DATABASE_RELEASE as DBCAN_DATABASE_RELEASE
 from ..dbcan import DBCAN_COMMIT, DBCAN_VERSION
@@ -630,7 +637,10 @@ def merge_step_reports(
 
     The BGC Annotate report (``BGC_ANNOTATE_JSON``, T263) is merged too, by :func:`attach_bgc_annotation`: its gene
     and BGC summaries become ``annotation`` of each gene and BGC they name. It is validated whole against
-    ``BgcAnnotateReport`` first, so a report that breaks the contract is a failure and none of it is merged.
+    ``BgcAnnotateReport`` first, so a report that breaks the contract is a failure and none of it is merged. The summaries carry
+    nothing of how the run ended, so the merge also puts :class:`~funsuite_bgc_np.consolidation.models.BgcAnnotateStates` (the
+    report's tool runs with their recorded reasons, and the summaries it could not place) in ``data["metadata"]["bgc_annotate"]``
+    (T432, board decision 52); a sample with no BGC Annotate report has none.
 
     ``data`` is the dataset of :func:`read_consolidated_dataset`; it is merged in place and
     returned as ``Enrichment.data``. **No file is written** (T151): the dataset on disk stays what
@@ -698,7 +708,14 @@ def merge_step_reports(
         except (OSError, ValueError) as err:  # ValueError: pydantic's ValidationError and UnicodeDecodeError
             failures.append(f"{label} report {bgc_annotate_json_path} exists but cannot be merged into the dataset: {err}")
         else:
-            warnings.extend(attach_bgc_annotation(bgc_map, annotate_report, Path(bgc_annotate_json_path)))
+            missing_bgcs, missing_genes = _place_annotation(bgc_map, annotate_report)
+            warnings.extend(_not_placed_warnings(missing_bgcs, missing_genes, Path(bgc_annotate_json_path)))
+            # T432 (decision 52): how the run ended, per annotator and tool, with the reasons the report records. The summaries above carry
+            # none of it, so a failed, a skipped and an opt-in annotator were indistinguishable in the web.
+            metadata = data.get("metadata")
+            if not isinstance(metadata, dict):
+                metadata = data["metadata"] = {}
+            metadata[BGC_ANNOTATE_STATES_KEY] = bgc_annotate_states(annotate_report, missing_bgcs, missing_genes).model_dump(mode="json")
 
     # (label, report path, list key in the report, field of the BGC it fills)
     reports = (
@@ -729,20 +746,13 @@ def merge_step_reports(
     return Enrichment(data=data, failures=failures, warnings=warnings)
 
 
-def attach_bgc_annotation(
-    bgc_map: Mapping[str, dict[str, Any]], report: BgcAnnotateReport, source: Path
-) -> list[str]:
-    """Put BGC Annotate's summaries into the dataset (T263, ``docs/bgc_annotate.md`` §2.2): each
-    ``BgcAnnotationSummary`` becomes the ``annotation`` of the BGC it names (``bgc_map``: the dataset's BGCs by
-    ``consolidated_id``) and each ``GeneAnnotation`` the ``annotation`` of its gene in every BGC it names (the gene
-    of that BGC with its ``locus_tag``). Nothing is computed or recomputed: the blocks are the report's, as JSON,
-    except that a BGC's block leaves out ``BGC_ANNOTATION_NOT_IN_DATASET`` (its ``context_rows``, T350, decision 42):
-    the web asks the server for one BGC's rows when it shows them (``GET /api/results/annotation-context``).
+#: The key of ``metadata`` that holds :class:`BgcAnnotateStates` in the dataset the web loads (T432).
+BGC_ANNOTATE_STATES_KEY = "bgc_annotate"
 
-    A summary that names a BGC or a gene the dataset does not hold (the report was written for another BGC Mining
-    run of the sample) is not placed; the one warning returned names how many and the first, and says to re-run
-    BGC Annotate. ``[]`` when every summary found its place.
-    """
+
+def _place_annotation(bgc_map: Mapping[str, dict[str, Any]], report: BgcAnnotateReport) -> tuple[list[str], list[str]]:
+    """Put each summary of ``report`` in its BGC and gene; return the BGCs and the ``<locus tag> in <bgc id>`` genes the dataset
+    does not hold (their summaries are not placed)."""
     missing_bgcs = [summary.bgc_id for summary in report.bgcs if summary.bgc_id not in bgc_map]
     for summary in report.bgcs:
         if summary.bgc_id in bgc_map:
@@ -763,6 +773,11 @@ def attach_bgc_annotation(
                 missing_genes.append(f"{gene.locus_tag} in {bgc_id}")
             for entry in targets:
                 entry["annotation"] = gene.model_dump(mode="json")
+    return missing_bgcs, missing_genes
+
+
+def _not_placed_warnings(missing_bgcs: Sequence[str], missing_genes: Sequence[str], source: Path) -> list[str]:
+    """The one warning of summaries that found no place in the dataset (``[]`` when every summary did)."""
     if not missing_bgcs and not missing_genes:
         return []
     first = (missing_bgcs or missing_genes)[0]
@@ -771,6 +786,53 @@ def attach_bgc_annotation(
         f"the dataset does not hold (first: {first}); their summaries were not merged: re-run "
         f"{step_title(BGC_ANNOTATE)} on this BGC Mining result"
     ]
+
+
+def attach_bgc_annotation(
+    bgc_map: Mapping[str, dict[str, Any]], report: BgcAnnotateReport, source: Path
+) -> list[str]:
+    """Put BGC Annotate's summaries into the dataset (T263, ``docs/bgc_annotate.md`` §2.2): each
+    ``BgcAnnotationSummary`` becomes the ``annotation`` of the BGC it names (``bgc_map``: the dataset's BGCs by
+    ``consolidated_id``) and each ``GeneAnnotation`` the ``annotation`` of its gene in every BGC it names (the gene
+    of that BGC with its ``locus_tag``). Nothing is computed or recomputed: the blocks are the report's, as JSON,
+    except that a BGC's block leaves out ``BGC_ANNOTATION_NOT_IN_DATASET`` (its ``context_rows``, T350, decision 42):
+    the web asks the server for one BGC's rows when it shows them (``GET /api/results/annotation-context``).
+
+    A summary that names a BGC or a gene the dataset does not hold (the report was written for another BGC Mining
+    run of the sample) is not placed; the one warning returned names how many and the first, and says to re-run
+    BGC Annotate. ``[]`` when every summary found its place.
+    """
+    missing_bgcs, missing_genes = _place_annotation(bgc_map, report)
+    return _not_placed_warnings(missing_bgcs, missing_genes, source)
+
+
+def bgc_annotate_states(
+    report: BgcAnnotateReport, missing_bgcs: Sequence[str] = (), missing_genes: Sequence[str] = ()
+) -> BgcAnnotateStates:
+    """How the run of ``report`` ended, for the dataset the web loads (T432, decision 52): its tool runs (annotator, tool, status,
+    the reason the report records for a ``failed`` or ``not_requested`` one, the tool's version and the proteins searched and with
+    a row), its ``status`` and reconciliation version, and the summaries the merge could not place (``missing_bgcs`` and
+    ``missing_genes`` of :func:`_place_annotation`). Copied from the report, never worded or judged here."""
+    first = (list(missing_bgcs) or list(missing_genes) or [""])[0]
+    return BgcAnnotateStates(
+        status=report.status,
+        reconciliation_version=report.reconciliation_version,
+        tool_runs=[
+            AnnotationRunState(
+                annotator=run.annotator,
+                tool=run.tool,
+                status=run.status,
+                reason=run.reason,
+                tool_version=run.tool_version,
+                keys_searched=run.keys_searched,
+                keys_with_rows=run.keys_with_rows,
+            )
+            for run in report.tool_runs
+        ],
+        not_placed=AnnotationSummariesNotPlaced(bgcs=len(missing_bgcs), genes=len(missing_genes), first=first)
+        if missing_bgcs or missing_genes
+        else None,
+    )
 
 
 def load_merged_dataset(
@@ -1621,7 +1683,7 @@ def _report_chemical_structure_status(
 def bgc_annotate_card(report: BgcAnnotateReport) -> str:
     """The line of BGC Annotate's card (T266), from its report and nothing else: which annotators ran and on how many
     proteins they found a row (per tool for an annotator that runs several, T275, with the tools that did not run in
-    this sample and why), or that none ran (and why, when none is built), the scope the report records and what
+    this sample and the whole reason the report records for each, T432), or that none ran (and why, when none is built), the scope the report records and what
     reconciliation decided (T279: genes per level and role, flags, conflicts; or why it did not)."""
     evidence_runs = [run for run in report.tool_runs if run.annotator != RECONCILE_ANNOTATOR]
     reconciliation = next((run for run in report.tool_runs if run.annotator == RECONCILE_ANNOTATOR), None)
@@ -1645,7 +1707,7 @@ def bgc_annotate_card(report: BgcAnnotateReport) -> str:
             tools = [
                 f"{run.tool} {run.keys_with_rows or 0} of {run.keys_searched or 0}"
                 if run.status == "done"
-                else f"{run.tool} not run ({(run.reason or '').split(':', 1)[0]})"
+                else f"{run.tool} not run ({run.reason or 'the report gives no reason'})"
                 for run in runs
             ]
             parts.append(f"{name}: " + ", ".join(tools) + " protein(s) with a row")

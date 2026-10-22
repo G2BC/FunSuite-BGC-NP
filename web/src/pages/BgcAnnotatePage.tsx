@@ -6,8 +6,9 @@ import { NoBgcNotice } from '../components/common/NoBgcNotice';
 import { NoDatasetScreen } from '../components/common/NoDatasetScreen';
 import { AnnotationNotComputed } from '../components/annotation/BgcAnnotationPanel';
 import { BgcAnnotateTable } from '../components/annotation/BgcAnnotateTable';
+import { AnnotatorStatesPanel } from '../components/annotation/AnnotatorStates';
 import { AnnotationExportsCard } from '../components/common/AnnotationExports';
-import { annotationOverview, overviewWords } from '../utils/annotationRecord';
+import { annotationAbsenceNote, annotationOverview, bgcAnnotateStates, overviewWords } from '../utils/annotationRecord';
 import { bgcRoute } from '../utils/bgcRoute';
 import { useAnnotationExports } from '../utils/useAnnotationExports';
 import { BGC_ANNOTATE, stepLabel, stepTitle } from '../utils/steps';
@@ -17,13 +18,17 @@ import { BGC_ANNOTATE, stepLabel, stepTitle } from '../utils/steps';
  * dataset with BGC Annotate's summary of it, each opening the BGC page on its BGC Annotate tab (`#/bgcs/<id>?tab=annotate`, where
  * the genes and the evidence behind each role are). It shows only what the dataset holds: when no cluster has a summary, or the
  * run ran no annotator, it says which, in the words of the BGC page's tab (`utils/annotationRecord.ts`, the one reader of the
- * records), and lists nothing; a cluster with no summary among clusters that have one says so in its own row.
+ * records), and lists nothing; a cluster with no summary among clusters that have one says so in its own row. The annotators that
+ * failed, the ones the run did not list and the tools of an annotator that ran without them are named once, above the table, with the
+ * reason the report records (T432, board decision 52: the dataset's `metadata.bgc_annotate`, read by the same helper).
  */
 export const BgcAnnotatePage: React.FC<{ navigate: (route: string) => void }> = ({ navigate }) => {
   const { report, setSelectedBgcId, servedSampleId } = useBgcData();
   const bgcs = report.bgcs || [];
   // every hook runs before the early returns below (a reload renders once without the dataset and again with it, error #310, T83)
   const overview = useMemo(() => annotationOverview(bgcs), [bgcs]);
+  // how the run ended, per annotator (T432): the dataset's own record, read by the one reader
+  const states = useMemo(() => bgcAnnotateStates(report.metadata, servedSampleId !== null), [report.metadata, servedSampleId]);
   const { exports: annotatedExports, retry: retryExports } = useAnnotationExports(servedSampleId, bgcs.length > 0);
 
   // A dataset is loaded but no tool called a BGC: there is no cluster to list (T140).
@@ -80,9 +85,12 @@ export const BgcAnnotatePage: React.FC<{ navigate: (route: string) => void }> = 
         </div>
 
         {overview.state === 'rows' ? (
-          <BgcAnnotateTable rows={overview.rows} onOpen={openBgc} />
+          <>
+            <AnnotatorStatesPanel states={states} heading="Annotators that did not run, or ran without all their tools" as="h3" />
+            <BgcAnnotateTable rows={overview.rows} states={states} onOpen={openBgc} />
+          </>
         ) : (
-          <AnnotationNotComputed note={overview.note} command />
+          <AnnotationNotComputed note={annotationAbsenceNote(states, overview.state, overview.note)} command states={states} />
         )}
       </section>
 

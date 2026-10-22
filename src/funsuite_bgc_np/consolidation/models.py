@@ -2075,6 +2075,57 @@ class BgcAnnotateReport(BaseModel):
         return self
 
 
+class AnnotationRunState(BaseModel):
+    """One tool run of BGC Annotate as the dataset the web loads records it (``BgcAnnotateStates.tool_runs``, T432).
+
+    The report's own ``AnnotationToolRun``, cut down to what a view needs to say how the run ended: the annotator and tool, the
+    ``status`` (``done``, ``failed`` or ``not_requested``) and the ``reason`` the producer recorded for the last two, copied
+    unchanged, the tool's version and the proteins searched and with a row. Nothing is added or inferred.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    annotator: str
+    tool: str
+    status: AnnotationToolRunStatus
+    reason: str | None = None
+    tool_version: str | None = None
+    keys_searched: int | None = Field(default=None, ge=0)
+    keys_with_rows: int | None = Field(default=None, ge=0)
+
+
+class AnnotationSummariesNotPlaced(BaseModel):
+    """The summaries the merge could not place in the dataset (``BgcAnnotateStates.not_placed``, T432): the report names BGCs
+    or genes the dataset does not hold, so it was written for another BGC Mining result of the sample."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    bgcs: int = Field(ge=0)
+    genes: int = Field(ge=0)
+    first: str
+
+
+class BgcAnnotateStates(BaseModel):
+    """How BGC Annotate's run ended, in the dataset the web loads (``metadata.bgc_annotate`` of the consolidated dataset, T432,
+    board decision 52): the web names the annotator that failed or was not requested, with the reason the report records.
+
+    The server's merge (``merge_step_reports``) puts it in ``metadata`` when it merges a BGC Annotate report, because
+    ``attach_bgc_annotation`` copies only the gene and BGC summaries and the report's ``tool_runs`` never reached the web
+    (so a failed, a skipped and an opt-in annotator could not be told apart). It is derived from the report and nothing
+    else, bounded (one entry per annotator and tool, about 25) and absent when the sample has no BGC Annotate report or the
+    dataset was opened from a file written before it. ``tool_runs`` is the report's, in its order, reconciliation's
+    (``annotation_reconcile``) run included: a failed one leaves the dataset with no summary, and its ``reason`` is why.
+    ``not_placed`` is ``null`` when every summary found its place.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    status: BgcAnnotateStatus
+    reconciliation_version: str | None = None
+    tool_runs: list[AnnotationRunState] = Field(default_factory=list)
+    not_placed: AnnotationSummariesNotPlaced | None = None
+
+
 class ChemicalStructureReport(BaseModel):
     """Top-level database container for Step 2 Structure Prediction results."""
 

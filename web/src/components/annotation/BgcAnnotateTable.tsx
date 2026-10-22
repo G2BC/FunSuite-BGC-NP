@@ -1,8 +1,9 @@
 import React from 'react';
 import { ArrowUpRight } from 'lucide-react';
-import type { OverviewRow } from '../../utils/annotationRecord';
+import { SUMMARY_LISTS_NO_GENE_CELL, annotationAbsenceNote, type AnnotateStatesView, type OverviewRow } from '../../utils/annotationRecord';
 import { BGC_ANNOTATE, stepTitle } from '../../utils/steps';
 import { AnnotationRoleChip, EvidenceLevelBadge } from './AnnotationBadges';
+import { NotRunLines } from './AnnotatorStates';
 import { FamilyList, IntegrityWords, unknownWords } from './BgcAnnotationCard';
 
 /**
@@ -14,18 +15,14 @@ import { FamilyList, IntegrityWords, unknownWords } from './BgcAnnotationCard';
  * BGC Annotate tab, where the genes and the evidence behind each role are.
  */
 
-const NONE = (
-  <>
-    <span aria-hidden="true">—</span>
-    <span className="sr-only">none</span>
-  </>
-);
+/** A cluster whose summary lists no gene has no role and no level to show: the cell says so in words, never a dash standing for nothing. */
+const NO_GENE = <span className="text-slate-700 dark:text-slate-300">{SUMMARY_LISTS_NO_GENE_CELL}</span>;
 
 const Count: React.FC<{ children: React.ReactNode }> = ({ children }) => (
   <span className="font-mono text-xs font-semibold text-slate-900 dark:text-slate-100">{children}</span>
 );
 
-export const BgcAnnotateTable: React.FC<{ rows: OverviewRow[]; onOpen: (bgcId: string) => void }> = ({ rows, onOpen }) => {
+export const BgcAnnotateTable: React.FC<{ rows: OverviewRow[]; states: AnnotateStatesView; onOpen: (bgcId: string) => void }> = ({ rows, states, onOpen }) => {
   // A cluster with no summary says so in a note under its id, as wide as the scroller shows (never wider than the page): the scroller is a
   // size container ONLY while such a note exists, as in the assembly table's note (T239), so a table of annotated clusters is as it was.
   const hasNote = rows.some((row) => row.state !== 'annotated');
@@ -82,7 +79,7 @@ export const BgcAnnotateTable: React.FC<{ rows: OverviewRow[]; onOpen: (bgcId: s
                     data-testid="bgc-annotate-row-note"
                   >
                     <span className="font-semibold text-slate-900 dark:text-slate-100">Not computed: </span>
-                    {row.note}
+                    {annotationAbsenceNote(states, row.state, row.note)}
                   </p>
                 )}
               </th>
@@ -90,7 +87,7 @@ export const BgcAnnotateTable: React.FC<{ rows: OverviewRow[]; onOpen: (bgcId: s
                 <>
                   <td className="py-2.5 pr-3 min-w-[13rem]" data-testid="bgc-annotate-roles">
                     {row.summary.roles.length === 0 ? (
-                      NONE
+                      NO_GENE
                     ) : (
                       <ul className="flex flex-wrap gap-x-3 gap-y-1.5 list-none">
                         {row.summary.roles.map((role) => (
@@ -104,7 +101,7 @@ export const BgcAnnotateTable: React.FC<{ rows: OverviewRow[]; onOpen: (bgcId: s
                   </td>
                   <td className="py-2.5 pr-3 min-w-[8rem]" data-testid="bgc-annotate-levels">
                     {row.summary.levels.every((level) => level.count === 0) ? (
-                      NONE
+                      NO_GENE
                     ) : (
                       <ul className="flex flex-wrap gap-x-3 gap-y-1.5 list-none">
                         {row.summary.levels
@@ -119,24 +116,20 @@ export const BgcAnnotateTable: React.FC<{ rows: OverviewRow[]; onOpen: (bgcId: s
                     )}
                   </td>
                   <td className="py-2.5 pr-3 min-w-[11rem] text-slate-800 dark:text-slate-200 [overflow-wrap:anywhere]">
-                    <IntegrityWords integrity={row.summary.integrity} />
+                    <IntegrityWords integrity={row.summary.integrity} states={states} />
                   </td>
                   <td className="py-2.5 pr-3 min-w-[10rem] text-slate-800 dark:text-slate-200 [overflow-wrap:anywhere]">{unknownWords(row.summary.unknown)}</td>
                   <td className="py-2.5 pr-3 min-w-[12rem]">
-                    <FamilyList view={row.summary.tfFamilies} what="a transcription-factor family" />
+                    <FamilyList view={row.summary.tfFamilies} what="a transcription-factor family" states={states} />
                   </td>
                   <td className="py-2.5 pr-3 min-w-[12rem]">
-                    <FamilyList view={row.summary.tcFamilies} what="a TCDB transporter family" />
+                    <FamilyList view={row.summary.tcFamilies} what="a TCDB transporter family" states={states} />
                   </td>
                   <td className="py-2.5 min-w-[16rem] space-y-1 text-caption" data-testid="bgc-annotate-annotators">
                     <p className="text-slate-800 dark:text-slate-200 [overflow-wrap:anywhere]">
                       Ran: <span className="font-mono">{row.summary.annotatorsRun.join(', ')}</span>
                     </p>
-                    {row.summary.annotatorsNotRun.length > 0 && (
-                      <p className="text-slate-700 dark:text-slate-300 [overflow-wrap:anywhere]">
-                        Not run: <span className="font-mono">{row.summary.annotatorsNotRun.join(', ')}</span>
-                      </p>
-                    )}
+                    <NotRunLines names={row.summary.annotatorsNotRun} states={states} />
                   </td>
                 </>
               )}

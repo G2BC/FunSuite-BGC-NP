@@ -257,6 +257,41 @@ export interface AnnotationExportsResponse {
 }
 
 /**
+ * One tool run of BGC Annotate in `metadata.bgc_annotate` of the dataset (T432, board decision 52, `AnnotationRunState` of `models.py`): the
+ * report's `AnnotationToolRun` cut down to the annotator, the tool, how it ended (`done`, `failed`, `not_requested`), the reason the report
+ * records for the last two (copied unchanged), the tool's version and the proteins searched and with a row.
+ */
+export interface AnnotationRunState {
+  annotator: string;
+  tool: string;
+  status: 'done' | 'failed' | 'not_requested';
+  reason?: string | null;
+  tool_version?: string | null;
+  keys_searched?: number | null;
+  keys_with_rows?: number | null;
+}
+
+/** The summaries the merge could not place in the dataset (`AnnotationSummariesNotPlaced` of `models.py`): the report was written for another BGC Mining result. */
+export interface AnnotationSummariesNotPlaced {
+  bgcs: number;
+  genes: number;
+  first: string;
+}
+
+/**
+ * How BGC Annotate's run ended, as the dataset records it (T432, `BgcAnnotateStates` of `models.py`): `metadata.bgc_annotate`, put there by the
+ * server's merge when the sample has a BGC Annotate report (the summaries on the genes and BGCs carry none of it). `tool_runs` is the report's, in
+ * its order, reconciliation's run (`annotation_reconcile`) included; `utils/annotationRecord.ts` reads it. Absent for a sample with no report and for
+ * a dataset opened from a file written before it.
+ */
+export interface BgcAnnotateStates {
+  status: 'annotated' | 'no_annotator_run';
+  reconciliation_version?: string | null;
+  tool_runs: AnnotationRunState[];
+  not_placed?: AnnotationSummariesNotPlaced | null;
+}
+
+/**
  * A consolidated gene. Its identity is the input file's (decision 34, T261): the locus tag, the `gene_name` and
  * `product` labels (identity, never evidence), the coordinates and the strand. No functional annotation of the
  * input file reaches it; BGC Annotate's `annotation` is the pipeline's own.

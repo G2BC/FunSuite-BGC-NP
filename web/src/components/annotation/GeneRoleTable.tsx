@@ -1,10 +1,19 @@
 import React, { useEffect, useRef } from 'react';
 import { ChevronDown, ChevronRight, ListTree } from 'lucide-react';
 import type { ConsolidatedBGC, GeneFeature } from '../../types/bgc';
-import { geneAnnotation, type GeneSummaryView } from '../../utils/annotationRecord';
+import {
+  annotatorState,
+  geneAbsenceNote,
+  geneAnnotation,
+  geneColumns,
+  type AnnotateStatesView,
+  type GeneColumnState,
+  type GeneSummaryView,
+} from '../../utils/annotationRecord';
 import { useBgcGeneEvidenceRows } from '../../utils/useBgcGeneEvidenceRows';
 import { AnnotationRoleChip, EvidenceLevelBadge } from './AnnotationBadges';
 import { AnnotationEvidenceDrawer } from './AnnotationEvidenceDrawer';
+import { AnnotatorNotRun } from './AnnotatorStates';
 
 /**
  * Every gene of a BGC with BGC Annotate's summary of it (T281, spec §2.2): its role, protein class, evidence level, catalytic
@@ -17,23 +26,64 @@ import { AnnotationEvidenceDrawer } from './AnnotationEvidenceDrawer';
  * from a file" or shows the gene's rows.
  */
 
-const NONE = (
-  <>
-    <span aria-hidden="true">—</span>
-    <span className="sr-only">none</span>
-  </>
-);
+/**
+ * A value only one annotator sets, in a column that some gene has a value for: the value; a visible "None recorded" where the annotator searched
+ * the gene and recorded none (never a bare dash); and, where the annotator did not search the gene, its recorded state (T432: Failed, Not
+ * requested, Not searched), or "Not run" when the dataset records none.
+ */
+const OneValue: React.FC<{
+  view: GeneSummaryView['integrity'] | GeneSummaryView['localization'];
+  states: AnnotateStatesView;
+  children?: React.ReactNode;
+}> = ({ view, states, children }) =>
+  view.state === 'not_run' ? (
+    <AnnotatorNotRun states={states} annotator={view.annotator} unit="gene" fallback={<span className="text-slate-600 dark:text-slate-400">Not run</span>} />
+  ) : view.state === 'none' ? (
+    <span className="text-slate-700 dark:text-slate-300">None recorded</span>
+  ) : (
+    <>{children}</>
+  );
 
-const OneValue: React.FC<{ view: GeneSummaryView['integrity'] | GeneSummaryView['localization']; children?: React.ReactNode }> = ({ view, children }) =>
-  view.state === 'not_run' ? <span className="text-slate-600 dark:text-slate-400">Not run</span> : view.state === 'none' ? NONE : <>{children}</>;
+/**
+ * One line for a column that is not drawn because no gene has a value for it (T432): an empty column is an empty component. It says why in the
+ * annotator's recorded state; the reasons are in the annotators' list of the cluster's card.
+ */
+function columnNote(label: string, column: GeneColumnState, states: AnnotateStatesView, none: string): React.ReactNode {
+  if (column.shown) return null;
+  if (column.why === 'no_value') return <li key={label}>{none}</li>;
+  const entry = annotatorState(states, column.annotator);
+  return (
+    <li key={label}>
+      {label}: no gene of this cluster was searched by <span className="font-mono">{column.annotator}</span>
+      {entry && entry.kind !== 'ran' && entry.kind !== 'partial' ? (
+        <>
+          {' '}
+          (<span className="font-semibold">{entry.word}</span>).
+        </>
+      ) : (
+        '.'
+      )}
+    </li>
+  );
+}
 
 export const GeneRoleTable: React.FC<{
   bgc: ConsolidatedBGC;
+  states: AnnotateStatesView;
   servedSampleId: string | null;
   selectedGene: GeneFeature | null;
   onSelectGene: (gene: GeneFeature | null) => void;
-}> = ({ bgc, servedSampleId, selectedGene, onSelectGene }) => {
+}> = ({ bgc, states, servedSampleId, selectedGene, onSelectGene }) => {
   const genes = bgc.genes || [];
+  const columns = geneColumns(bgc);
+  // a column no gene has a value for is not drawn: the table keeps the gene, role and level, whose cells always have a word
+  const shownColumns = 3 + [columns.proteinClass, columns.integrity, columns.localization, columns.flags].filter((c) => c.shown).length;
+  const hiddenNotes = [
+    columnNote('Protein class', columns.proteinClass, states, 'No gene of this cluster has a protein class in the summary.'),
+    columnNote('Integrity', columns.integrity, states, 'No gene of this cluster has a catalytic-integrity value: the annotator searched them and recorded none.'),
+    columnNote('Localization', columns.localization, states, 'No gene of this cluster has a localization or a transmembrane count: the annotator searched them and recorded none.'),
+    columnNote('Flags', columns.flags, states, 'Reconciliation set no flag and met no conflict for any gene of this cluster.'),
+  ].filter((note) => note !== null);
   const openTag = selectedGene && genes.some((g) => g.locus_tag === selectedGene.locus_tag) ? selectedGene.locus_tag : null;
   const openGene = openTag ? genes.find((g) => g.locus_tag === openTag) ?? null : null;
   const openView = openGene ? geneAnnotation(openGene, bgc) : null;
@@ -88,6 +138,12 @@ export const GeneRoleTable: React.FC<{
         </p>
       </div>
 
+      {hiddenNotes.length > 0 && (
+        <ul data-testid="gene-role-hidden-columns" className="space-y-0.5 list-disc pl-5 text-xs text-slate-700 dark:text-slate-300 [overflow-wrap:anywhere]">
+          {hiddenNotes}
+        </ul>
+      )}
+
       <div
         role="region"
         aria-label="Genes of this cluster with their role, protein class, evidence level, integrity, localization and flags (scrolls on a narrow screen)"
@@ -103,11 +159,11 @@ export const GeneRoleTable: React.FC<{
             <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 font-semibold uppercase tracking-wider text-caption">
               <th scope="col" className="py-2 pr-3">Gene</th>
               <th scope="col" className="py-2 pr-3">Role</th>
-              <th scope="col" className="py-2 pr-3">Protein class</th>
+              {columns.proteinClass.shown && <th scope="col" className="py-2 pr-3">Protein class</th>}
               <th scope="col" className="py-2 pr-3">Level</th>
-              <th scope="col" className="py-2 pr-3">Integrity</th>
-              <th scope="col" className="py-2 pr-3">Localization</th>
-              <th scope="col" className="py-2">Flags</th>
+              {columns.integrity.shown && <th scope="col" className="py-2 pr-3">Integrity</th>}
+              {columns.localization.shown && <th scope="col" className="py-2 pr-3">Localization</th>}
+              {columns.flags.shown && <th scope="col" className="py-2">Flags</th>}
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60 align-top">
@@ -145,51 +201,63 @@ export const GeneRoleTable: React.FC<{
                     )}
                   </th>
                   {view.state !== 'annotated' ? (
-                    <td colSpan={6} className="py-2.5 text-slate-700 dark:text-slate-300 [overflow-wrap:anywhere]" data-testid="gene-role-row-note">
-                      {view.note}
+                    <td colSpan={shownColumns - 1} className="py-2.5 text-slate-700 dark:text-slate-300 [overflow-wrap:anywhere]" data-testid="gene-role-row-note">
+                      {geneAbsenceNote(states, view)}
                     </td>
                   ) : (
                     <>
                       <td className="py-2.5 pr-3 min-w-[9rem]">
                         <AnnotationRoleChip role={view.gene.role} />
                       </td>
-                      <td className="py-2.5 pr-3 min-w-[11rem] text-slate-800 dark:text-slate-200 [overflow-wrap:anywhere]">
-                        {view.gene.classWord ?? NONE}
-                        {view.gene.subclass && <div className="font-mono text-caption text-slate-600 dark:text-slate-400 break-all">{view.gene.subclass}</div>}
-                      </td>
+                      {columns.proteinClass.shown && (
+                        <td className="py-2.5 pr-3 min-w-[11rem] text-slate-800 dark:text-slate-200 [overflow-wrap:anywhere]">
+                          {view.gene.classWord ?? <span className="text-slate-700 dark:text-slate-300">No class recorded</span>}
+                          {view.gene.subclass && <div className="font-mono text-caption text-slate-600 dark:text-slate-400 break-all">{view.gene.subclass}</div>}
+                        </td>
+                      )}
                       <td className="py-2.5 pr-3 min-w-[7rem]">
                         <EvidenceLevelBadge level={view.gene.level} />
                         {view.gene.levelName && <div className="mt-0.5 text-caption text-slate-600 dark:text-slate-400">{view.gene.levelName}</div>}
                       </td>
-                      <td className="py-2.5 pr-3 text-slate-800 dark:text-slate-200">
-                        <OneValue view={view.gene.integrity}>{view.gene.integrity.state === 'value' ? view.gene.integrity.value.word : null}</OneValue>
-                      </td>
-                      <td className="py-2.5 pr-3 min-w-[8rem] text-slate-800 dark:text-slate-200 [overflow-wrap:anywhere]">
-                        <OneValue view={view.gene.localization}>{view.gene.localization.state === 'value' ? view.gene.localization.value : null}</OneValue>
-                        {view.gene.tmCount.state === 'value' && (
-                          <div className="text-caption text-slate-600 dark:text-slate-400">
-                            {view.gene.tmCount.value} TM {view.gene.tmCount.value === 1 ? 'segment' : 'segments'}
-                          </div>
-                        )}
-                      </td>
-                      <td className="py-2.5 min-w-[13rem]">
-                        {view.gene.flags.length === 0 && view.gene.conflicts.length === 0 ? (
-                          NONE
-                        ) : (
-                          <ul className="space-y-0.5 list-none">
-                            {view.gene.flags.map((flag) => (
-                              <li key={flag.flag} className="font-mono text-caption text-amber-900 dark:text-amber-200 [overflow-wrap:anywhere]">
-                                {flag.flag}
-                              </li>
-                            ))}
-                            {view.gene.conflicts.map((conflict, index) => (
-                              <li key={`c${index}`} className="text-caption text-rose-800 dark:text-rose-300">
-                                {conflict.policy} conflict
-                              </li>
-                            ))}
-                          </ul>
-                        )}
-                      </td>
+                      {columns.integrity.shown && (
+                        <td className="py-2.5 pr-3 text-slate-800 dark:text-slate-200">
+                          <OneValue view={view.gene.integrity} states={states}>
+                            {view.gene.integrity.state === 'value' ? view.gene.integrity.value.word : null}
+                          </OneValue>
+                        </td>
+                      )}
+                      {columns.localization.shown && (
+                        <td className="py-2.5 pr-3 min-w-[8rem] text-slate-800 dark:text-slate-200 [overflow-wrap:anywhere]">
+                          <OneValue view={view.gene.localization} states={states}>
+                            {view.gene.localization.state === 'value' ? view.gene.localization.value : null}
+                          </OneValue>
+                          {view.gene.tmCount.state === 'value' && (
+                            <div className="text-caption text-slate-600 dark:text-slate-400">
+                              {view.gene.tmCount.value} TM {view.gene.tmCount.value === 1 ? 'segment' : 'segments'}
+                            </div>
+                          )}
+                        </td>
+                      )}
+                      {columns.flags.shown && (
+                        <td className="py-2.5 min-w-[13rem]">
+                          {view.gene.flags.length === 0 && view.gene.conflicts.length === 0 ? (
+                            <span className="text-slate-700 dark:text-slate-300">No flag</span>
+                          ) : (
+                            <ul className="space-y-0.5 list-none">
+                              {view.gene.flags.map((flag) => (
+                                <li key={flag.flag} className="font-mono text-caption text-amber-900 dark:text-amber-200 [overflow-wrap:anywhere]">
+                                  {flag.flag}
+                                </li>
+                              ))}
+                              {view.gene.conflicts.map((conflict, index) => (
+                                <li key={`c${index}`} className="text-caption text-rose-800 dark:text-rose-300">
+                                  {conflict.policy} conflict
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+                        </td>
+                      )}
                     </>
                   )}
                 </tr>
@@ -206,6 +274,7 @@ export const GeneRoleTable: React.FC<{
           gene={openView.gene}
           name={openGene.gene_name ?? null}
           evidence={evidence}
+          states={states}
           onRetryEvidence={askAgain}
           onClose={close}
         />

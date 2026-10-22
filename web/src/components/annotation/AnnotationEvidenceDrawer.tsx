@@ -6,11 +6,13 @@ import {
   GENE_EVIDENCE_SCOPE,
   GENE_NOT_SEARCHED,
   geneEvidenceOf,
+  type AnnotateStatesView,
   type GeneEvidenceRowsView,
   type GeneSummaryView,
   type OneAnnotatorValue,
 } from '../../utils/annotationRecord';
 import { AnnotationRoleChip, EvidenceLevelBadge } from './AnnotationBadges';
+import { AnnotatorNotRun, AnnotatorToolStates, NotRunLines } from './AnnotatorStates';
 import { EvidenceRowsTable } from './EvidenceRowsTable';
 import { RowsStateNote } from './RowsStateNote';
 
@@ -32,12 +34,20 @@ const Value: React.FC<{ children: React.ReactNode }> = ({ children }) => (
   <dd className="text-xs text-slate-800 dark:text-slate-200 [overflow-wrap:anywhere]">{children}</dd>
 );
 
-function oneAnnotator<T>(view: OneAnnotatorValue<T>, show: (value: T) => React.ReactNode, none: string): React.ReactNode {
+function oneAnnotator<T>(view: OneAnnotatorValue<T>, show: (value: T) => React.ReactNode, none: string, states: AnnotateStatesView): React.ReactNode {
   if (view.state === 'not_run') {
     return (
-      <span className="text-slate-700 dark:text-slate-300">
-        Not run: the <span className="font-mono">{view.annotator}</span> annotator did not search this gene.
-      </span>
+      <AnnotatorNotRun
+        states={states}
+        annotator={view.annotator}
+        unit="gene"
+        detail
+        fallback={
+          <span className="text-slate-700 dark:text-slate-300">
+            Not run: the <span className="font-mono">{view.annotator}</span> annotator did not search this gene.
+          </span>
+        }
+      />
     );
   }
   if (view.state === 'none') return <span className="text-slate-700 dark:text-slate-300">{none}</span>;
@@ -64,8 +74,8 @@ const AnnotatorLine: React.FC<{ label: string; names: string[] }> = ({ label, na
 
 export const AnnotationEvidenceDrawer = React.forwardRef<
   HTMLElement,
-  { gene: GeneSummaryView; name: string | null; evidence: GeneEvidenceRowsView; onRetryEvidence: () => void; id: string; onClose: () => void }
->(({ gene, name, evidence, onRetryEvidence, id, onClose }, ref) => {
+  { gene: GeneSummaryView; name: string | null; evidence: GeneEvidenceRowsView; states: AnnotateStatesView; onRetryEvidence: () => void; id: string; onClose: () => void }
+>(({ gene, name, evidence, states, onRetryEvidence, id, onClose }, ref) => {
   const headingId = `${id}-heading`;
   const rows = geneEvidenceOf(evidence, gene.locusTag, gene.evidenceIds);
   return (
@@ -166,6 +176,7 @@ export const AnnotationEvidenceDrawer = React.forwardRef<
                 </>
               ),
               'None recorded.',
+              states,
             )}
           </Value>
         </div>
@@ -173,18 +184,28 @@ export const AnnotationEvidenceDrawer = React.forwardRef<
           <Term>Localization and transmembrane segments</Term>
           <Value>
             <span className="block">
-              {oneAnnotator(gene.localization, (value) => value, 'No localization recorded: DeepLoc 2.1 did not run (it needs its licensed copy) or called none that applies to a fungal cell.')}
+              {oneAnnotator(
+                gene.localization,
+                (value) => value,
+                states.state === 'recorded'
+                  ? 'No localization recorded.'
+                  : 'No localization recorded: DeepLoc 2.1 did not run (it needs its licensed copy) or called none that applies to a fungal cell.',
+                states,
+              )}
             </span>
             {/* the two come from one annotator: when it did not search the gene, it is said once */}
             {!(gene.localization.state === 'not_run' && gene.tmCount.state === 'not_run') && (
-            <span className="block">
-              {oneAnnotator(
-                gene.tmCount,
-                (value) => `${value} transmembrane ${value === 1 ? 'segment' : 'segments'}`,
-                'No transmembrane count: neither DeepTMHMM2 nor Phobius ran on this gene.',
-              )}
-            </span>
+              <span className="block">
+                {oneAnnotator(
+                  gene.tmCount,
+                  (value) => `${value} transmembrane ${value === 1 ? 'segment' : 'segments'}`,
+                  states.state === 'recorded' ? 'No transmembrane count recorded.' : 'No transmembrane count: neither DeepTMHMM2 nor Phobius ran on this gene.',
+                  states,
+                )}
+              </span>
             )}
+            {/* a value the annotator searched and recorded none of: each of its tools says whether it ran, or why it did not (T432) */}
+            {(gene.localization.state === 'none' || gene.tmCount.state === 'none') && <AnnotatorToolStates states={states} annotator="localization" />}
           </Value>
         </div>
       </dl>
@@ -228,7 +249,16 @@ export const AnnotationEvidenceDrawer = React.forwardRef<
           <AnnotatorLine label="Searched this gene (an annotator with no row for it found nothing)" names={gene.searched} />
         )}
         <AnnotatorLine label="Ran on this cluster but did not search this gene" names={gene.notSearched} />
-        <AnnotatorLine label="Not run on this cluster" names={gene.notRun} />
+        {states.state === 'recorded' ? (
+          gene.notRun.length > 0 && (
+            <div data-testid="annotation-gene-not-run" className="text-xs text-slate-800 dark:text-slate-200">
+              Not run on this cluster:
+              <NotRunLines names={gene.notRun} states={states} />
+            </div>
+          )
+        ) : (
+          <AnnotatorLine label="Not run on this cluster" names={gene.notRun} />
+        )}
         <p className="text-caption text-slate-600 dark:text-slate-400 [overflow-wrap:anywhere]">
           Decided by <span className="font-mono">{gene.method}</span>
         </p>

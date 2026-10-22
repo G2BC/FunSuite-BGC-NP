@@ -1,9 +1,10 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { ArrowUpRight, ClipboardList } from 'lucide-react';
 import { useBgcData } from '../../context/BgcDataContext';
-import { annotationSample, overviewWords } from '../../utils/annotationRecord';
+import { annotationAbsenceNote, annotationSample, bgcAnnotateStates, overviewWords } from '../../utils/annotationRecord';
 import { BGC_ANNOTATE, stepLabel, stepTitle } from '../../utils/steps';
 import { AnnotationNotComputed } from '../annotation/BgcAnnotationPanel';
+import { AnnotatorStatesPanel } from '../annotation/AnnotatorStates';
 import { AnnotationRoleChip, EvidenceLevelBadge } from '../annotation/AnnotationBadges';
 
 /**
@@ -14,8 +15,10 @@ import { AnnotationRoleChip, EvidenceLevelBadge } from '../annotation/Annotation
  * page's sentences and adds up nothing: an absent annotation is never drawn as a finding.
  */
 export const BgcAnnotateCard: React.FC<{ onOpenStep: () => void }> = ({ onOpenStep }) => {
-  const { report } = useBgcData();
+  const { report, servedSampleId } = useBgcData();
   const sample = annotationSample(report.bgcs || []);
+  // how the run ended, per annotator (T432): the annotators that failed or were not requested are named here too, with the reasons the report records
+  const states = useMemo(() => bgcAnnotateStates(report.metadata, servedSampleId !== null), [report.metadata, servedSampleId]);
   return (
     <section
       aria-labelledby="dashboard-annotate-heading"
@@ -44,7 +47,7 @@ export const BgcAnnotateCard: React.FC<{ onOpenStep: () => void }> = ({ onOpenSt
           <p className="text-xs text-slate-700 dark:text-slate-300 [overflow-wrap:anywhere]" data-testid="dashboard-annotate-counts">
             {overviewWords(sample.counts)}
           </p>
-          <AnnotationNotComputed note={sample.note} command />
+          <AnnotationNotComputed note={annotationAbsenceNote(states, sample.state, sample.note)} command states={states} />
         </>
       ) : (
         <>
@@ -52,30 +55,34 @@ export const BgcAnnotateCard: React.FC<{ onOpenStep: () => void }> = ({ onOpenSt
             {overviewWords(sample.counts)} {sample.totals.genes} {sample.totals.genes === 1 ? 'gene' : 'genes'} in the clusters with a summary.
           </p>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-            <div className="space-y-2" data-testid="dashboard-annotate-roles">
-              <h4 className="text-caption font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">Genes per role</h4>
-              <ul className="flex flex-wrap gap-x-3 gap-y-1.5 list-none">
-                {sample.totals.roles.map((role) => (
-                  <li key={role.key} className="inline-flex items-baseline gap-1.5">
-                    <AnnotationRoleChip role={role.key} />
-                    <span className="font-mono text-xs font-semibold text-slate-900 dark:text-slate-100">{role.count}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-            <div className="space-y-2" data-testid="dashboard-annotate-levels">
-              <h4 className="text-caption font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">Genes per evidence level</h4>
-              <ul className="flex flex-wrap gap-x-3 gap-y-1.5 list-none">
-                {sample.totals.levels
-                  .filter((level) => level.count > 0)
-                  .map((level) => (
-                    <li key={level.key} className="inline-flex items-baseline gap-1.5">
-                      <EvidenceLevelBadge level={level.key} />
-                      <span className="font-mono text-xs font-semibold text-slate-900 dark:text-slate-100">{level.count}</span>
+            {sample.totals.roles.length > 0 && (
+              <div className="space-y-2" data-testid="dashboard-annotate-roles">
+                <h4 className="text-caption font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">Genes per role</h4>
+                <ul className="flex flex-wrap gap-x-3 gap-y-1.5 list-none">
+                  {sample.totals.roles.map((role) => (
+                    <li key={role.key} className="inline-flex items-baseline gap-1.5">
+                      <AnnotationRoleChip role={role.key} />
+                      <span className="font-mono text-xs font-semibold text-slate-900 dark:text-slate-100">{role.count}</span>
                     </li>
                   ))}
-              </ul>
-            </div>
+                </ul>
+              </div>
+            )}
+            {sample.totals.levels.some((level) => level.count > 0) && (
+              <div className="space-y-2" data-testid="dashboard-annotate-levels">
+                <h4 className="text-caption font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">Genes per evidence level</h4>
+                <ul className="flex flex-wrap gap-x-3 gap-y-1.5 list-none">
+                  {sample.totals.levels
+                    .filter((level) => level.count > 0)
+                    .map((level) => (
+                      <li key={level.key} className="inline-flex items-baseline gap-1.5">
+                        <EvidenceLevelBadge level={level.key} />
+                        <span className="font-mono text-xs font-semibold text-slate-900 dark:text-slate-100">{level.count}</span>
+                      </li>
+                    ))}
+                </ul>
+              </div>
+            )}
           </div>
           <div className="space-y-1 text-xs text-slate-800 dark:text-slate-200 [overflow-wrap:anywhere]">
             {sample.totals.unknown !== null && (
@@ -95,6 +102,7 @@ export const BgcAnnotateCard: React.FC<{ onOpenStep: () => void }> = ({ onOpenSt
               </p>
             )}
           </div>
+          <AnnotatorStatesPanel states={states} heading="Annotators that did not run, or ran without all their tools" as="h4" />
         </>
       )}
     </section>
