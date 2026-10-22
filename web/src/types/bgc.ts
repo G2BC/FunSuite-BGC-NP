@@ -53,8 +53,9 @@ export interface DomainFeature {
  * docs/data_dictionary.md §8). The vocabulary is `src/funsuite_bgc_np/annotation_vocab.yaml`; the five unions below
  * are its lists (`dataIngestion.test.mjs` keeps them equal to the file and to models.py). BGC Annotate writes the
  * summaries in its own report (`bgc_annotate/bgc_annotate.json`) and the server's merge puts them on the genes and
- * BGCs of the dataset, every field present: `annotation` is absent or null until BGC Annotate has run on the sample.
- * The evidence tables are not sent; a BGC's own BGC-level rows come with its summary (`context_rows`).
+ * BGCs of the dataset, every field present but a BGC's `context_rows` (T350): `annotation` is absent or null until BGC Annotate
+ * has run on the sample. The evidence tables are not sent. A BGC's own BGC-level rows (`context_rows`) are in the report and not in the
+ * dataset (`BgcAnnotationInDataset`); the page asks the server for one BGC's when it shows them (`BgcContextRowsResponse`).
  */
 export type EvidenceLevel = 'E1' | 'E2' | 'E3' | 'E4' | 'E5';
 
@@ -187,6 +188,27 @@ export interface BgcAnnotationSummary {
   nearest_captain: CaptainProximity | null;
   tools_run: string[];
   method: MethodLabel;
+}
+
+/**
+ * The summary of a BGC as the dataset carries it (T350, decision 42): `BgcAnnotationSummary` without the fields in
+ * `BGC_ANNOTATION_NOT_IN_DATASET` of `models.py`, which is `context_rows` (70 % of the bytes of the NC_007199.1 dataset). The
+ * page gets them from `GET /api/results/annotation-context`. A dataset written before T350 and opened from a file may still hold
+ * `context_rows` here; `utils/annotationRecord.ts` reads them when they are there.
+ */
+export type BgcAnnotationInDataset = Omit<BgcAnnotationSummary, 'context_rows'> & { context_rows?: Record<string, AnnotationEvidence> };
+
+/**
+ * The body of `GET /api/results/annotation-context?sample=<sample>&bgc=<bgc id>` (T350, `BgcContextRows` of `models.py`): the
+ * BGC-level evidence rows of one BGC from the sample's `bgc_annotate/bgc_annotate.json`, by evidence id, in the report's order.
+ * `count` is the number of rows; `source` is the report's path inside the sample's results tree.
+ */
+export interface BgcContextRowsResponse {
+  sample: string;
+  bgc_id: string;
+  count: number;
+  context_rows: Record<string, AnnotationEvidence>;
+  source: string;
 }
 
 /**
@@ -1100,7 +1122,7 @@ export interface ConsolidatedBGC {
   chemical_classification?: ChemicalClassification | null;
   bioactivity_properties?: BioactivityProperties | null;
   /** BGC Annotate's summary of the BGC (T263); null in the consolidated report, set by the server's merge. */
-  annotation?: BgcAnnotationSummary | null;
+  annotation?: BgcAnnotationInDataset | null;
   // `funsuite-heuristic:consensus-sweep` on every record written by the FunSuite Consensus Merger.
   method?: MethodLabel | null;
   metadata?: JsonObject;

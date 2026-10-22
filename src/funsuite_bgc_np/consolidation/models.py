@@ -690,6 +690,41 @@ class BgcAnnotationSummary(BaseModel):
         return self
 
 
+#: The fields of a BGC's summary that the dataset the web loads (``GET /api/results``, ``merge_step_reports``) does NOT
+#: carry (T350, decision 42): the BGC-level evidence rows were 70 % of the NC_007199.1 dataset (1.24 of 1.78 MB) and, by
+#: proportion, about 9 MB of a whole genome's. The report (``bgc_annotate/bgc_annotate.json``) keeps them, the server gives
+#: one BGC's through ``GET /api/results/annotation-context?sample=<s>&bgc=<id>`` (``server/annotation_rows.py``) and a
+#: web job's write of the merged dataset into ``consolidated/fungi_bgc_consolidated.json`` leaves them out too. A
+#: ``BgcAnnotationSummary`` loaded from such a dataset therefore has ``context_rows == {}``, which there means "not carried",
+#: never "recorded none" (nothing reads them from that file). ``web/src/types/bgc.ts`` types the dataset's block as
+#: ``Omit<BgcAnnotationSummary, ...these>``; ``dataIngestion.test.mjs`` keeps the two equal.
+BGC_ANNOTATION_NOT_IN_DATASET = frozenset({"context_rows"})
+
+
+class BgcContextRows(BaseModel):
+    """The body of ``GET /api/results/annotation-context?sample=<sample>&bgc=<bgc id>`` (T350, ``server/annotation_rows.py``).
+
+    One BGC's BGC-level evidence rows, read from the sample's ``bgc_annotate/bgc_annotate.json`` (``source``, relative to the
+    sample's results tree): ``context_rows`` is the summary's own, by evidence id and in the report's order, and ``count``
+    its length. ``sample`` is the results directory the server answered for, which is not always the report's ``sample_id``
+    (a copied or renamed tree, T122).
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    sample: str
+    bgc_id: str
+    count: int = Field(ge=0)
+    context_rows: dict[str, AnnotationEvidence]
+    source: str
+
+    @model_validator(mode="after")
+    def _check_count(self) -> BgcContextRows:
+        if self.count != len(self.context_rows):
+            raise ValueError("count is the number of context_rows")
+        return self
+
+
 # The BGC Annotate summaries in the flat exports (T280, docs/data_dictionary.md §8.K). A gene's summary is the attribute
 # of its ``CDS`` line in the GFF3 and the qualifier of its CDS in the GenBank, under the same names; a BGC's summary is
 # a column of the BGC table (TSV). Every value is the report's, as text, and only the ones it records: a gene with no

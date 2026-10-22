@@ -3,7 +3,7 @@
  * Interacts with the Python multi-threaded backend server.
  */
 
-import { ConsolidatedSampleReport } from '../types/bgc';
+import { BgcContextRowsResponse, ConsolidatedSampleReport } from '../types/bgc';
 import { PREDATES_FIVE_STEPS, predatesFiveSteps, readStages, type StageInfo, type StepId } from '../utils/steps';
 
 export interface StagedUploadResult {
@@ -410,6 +410,22 @@ export async function fetchSampleResults(sampleId: string): Promise<Consolidated
     throw new Error(reason ?? `Failed to fetch results for sample ${id} (HTTP ${res.status})`);
   }
   return (await res.json()) as ConsolidatedSampleReport;
+}
+
+/**
+ * Fetch one BGC's BGC-level evidence rows (T350, decision 42): the dataset `fetchSampleResults` gives holds BGC Annotate's
+ * summaries and not these rows. `sampleId` is the results directory the dataset was served for, `bgcId` a BGC of it. A refusal
+ * throws the server's own words (`{"error": ...}`), a cancelled request (`signal`) throws an AbortError. Card T352 adds the
+ * same call for a gene's rows (`/api/results/annotation-evidence`) beside this one.
+ */
+export async function fetchBgcContextRows(sampleId: string, bgcId: string, signal?: AbortSignal): Promise<BgcContextRowsResponse> {
+  const query = `sample=${encodeURIComponent(sampleId)}&bgc=${encodeURIComponent(bgcId)}`;
+  const res = await fetch(`${BASE_URL}/api/results/annotation-context?${query}`, { signal });
+  if (!res.ok) {
+    const reason = await responseErrorMessage(res);
+    throw new Error(reason ?? `The server answered HTTP ${res.status} for the evidence rows of ${bgcId} of sample ${sampleId}.`);
+  }
+  return (await res.json()) as BgcContextRowsResponse;
 }
 
 /**

@@ -116,14 +116,17 @@ the upstream source before it is coded (board protocol, rule 3). **References:**
      `tools_run[]` (so "searched, no hit" differs from "not run"), `summary` (template text, §6.1);
    - per BGC: the member locus tags; counts per role and per level; the tailoring profile (counts per tailoring class); the TF
      families; the transporter TC families; the integrity fraction (genes `competent` / genes assessed); the unknown fraction
-     (`unknown` + `unknown_conserved` / genes); the BGC-level context rows (§3.2) by evidence id; and the captain proximity as
-     consolidation recorded it (`mobilome.nearest_captain`, read, never recomputed; decision 36).
+     (`unknown` + `unknown_conserved` / genes); the BGC-level context rows (§3.2) by evidence id, **in the report only** (T350,
+     decision 42: the dataset the web loads leaves them out, 70 % of its bytes on NC_007199.1, and the server gives one BGC's on
+     request, item 7); and the captain proximity as consolidation recorded it (`mobilome.nearest_captain`, read, never
+     recomputed; decision 36).
 
    **Where the blocks are written (T263).** Step 2 runs in parallel with Step 3, which reads
    `consolidated/fungi_bgc_consolidated.json` (`docs/pipeline_five_steps.md` §5), so Step 2 never writes that file. It
    writes the blocks in its own report (`bgc_annotate.json`, §2.1), and the server's merge of the step reports
    (`merge_step_reports`, which already brings Steps 3-5's records into the dataset) sets `GeneFeature.annotation` and
-   `ConsolidatedBGC.annotation` in the consolidated report the web reads. In the file on disk they are `null`.
+   `ConsolidatedBGC.annotation` in the consolidated report the web reads, a BGC's without its `context_rows` (T350). In the file
+   on disk they are `null`.
 3. **The data contract changes in its four places together**: `consolidation/models.py` → `web/src/types/bgc.ts` →
    `docs/data_dictionary.md` (new §8 BGC Annotate) → `web/src/tests/dataIngestion.test.mjs` (T263).
 4. **Old reports need not load** (decisions 30, 31, 34). A reader that meets a report or results tree written before the
@@ -132,7 +135,11 @@ the upstream source before it is coded (board protocol, rule 3). **References:**
    Step 1 run). It runs InterProScan itself, on the proteins of the consolidated BGCs only (decision 41, which amends decision
    32's genome-wide run in Step 1; §12), and SMIPS on that run. Step 1 never reads Step 2. Step 3 runs in parallel with Step 2 and does not read it
    (decision 30); Steps 4 and 5 keep their inputs (decision 30). A consumer of Step 2 reads the summary blocks or T280's reader,
-   never the evidence tables or raw outputs. The reader is `load_annotation_features(sample_dir)`
+   never the evidence tables or raw outputs, with one exception: **the web server** reads Step 2's own files to give the page
+   the rows the dataset does not carry (T350, decision 42; `server/annotation_rows.py`): a BGC's BGC-level rows from
+   `bgc_annotate.json` (`GET /api/results/annotation-context`, data dictionary §8.L) and, with card T352, a BGC's genes' rows from
+   `evidence/<annotator>.tsv` (`GET /api/results/annotation-evidence`). It reads a file only when it resolves inside the sample's
+   results tree and writes nothing. The reader is `load_annotation_features(sample_dir)`
    (`bgc_annotate/export.py`, data dictionary §8.K): typed rows with the gene table's columns, read once and at once,
    never waiting for Step 2 and never guessing: `not_available` (no report yet: Step 2 runs beside Step 3, so it may
    still be running), `no_summary` and `stale` (a report written for another BGC Mining result) each say why and give
@@ -150,8 +157,11 @@ the upstream source before it is coded (board protocol, rule 3). **References:**
    search this gene" and "not run on this cluster") and the evidence ids. A gene's evidence rows are not in the dataset (the
    server sends the summaries, item 5): the drawer lists the ids and says the rows are in `evidence/<annotator>.tsv`; the
    cluster's own BGC-level rows (`context_rows`) are shown in full, grouped by annotator and feature type, with tool, version,
-   method, database, level hint and evidence class (whether the web should get a gene's rows is card T352; whether the BGC
-   rows stay in the dataset is card T350, and the tab says so either way). The role the gene table, the gene panel, the MIBiG
+   method, database, level hint and evidence class. They are not in the dataset (T350, decision 42, option B): the tab asks
+   the server for the rows of the BGC it shows when it shows it (`GET /api/results/annotation-context`, one hook,
+   `web/src/utils/useBgcContextRows.ts`) and its rows section says loading, the server's refusal in the server's words (with a
+   button to ask again), "opened from a file" for a dataset the server did not serve, none, or the rows. A dataset written
+   before T350 that still holds them inline is read as it stands. Whether the web also gets a gene's rows is card T352. The role the gene table, the gene panel, the MIBiG
    Synteny tab and the track show is BGC Annotate's where it has a summary of the gene from a run with an annotator, with its
    level, and the BGC Mining tools' role otherwise, each named with its source (T371, decision 42: reconciliation already
    combines the sources the user named, the TF annotator and its known regulators, TCDB with DeepTMHMM2's segments under P7,
