@@ -208,7 +208,7 @@ def annotated(tmp_path: Path, fixture_search) -> tuple[Path, BgcAnnotateReport]:
 
 class TestThePins:
     def test_four_downloads_of_the_snapshot_are_pinned_each_with_its_digest_form(self):
-        assert tdb.SNAPSHOT_DATE == "2026-10-21" and tdb.DB_NAME == "TCDB"
+        assert tdb.SNAPSHOT_DATE == "2026-10-22" and tdb.DB_NAME == "TCDB"
         assert tdb.PINNED_FILES == (tdb.FASTA, tdb.FAMILIES, tdb.SUBSTRATES, tdb.SYSTEM_PAGE)
         assert (tdb.FASTA.url, tdb.FASTA.digest_of, tdb.FASTA.size, tdb.FASTA.sha256[:12]) == (
             "https://www.tcdb.org/public/tcdb", "bytes", 13590695, "b0c74f910da3"
@@ -217,7 +217,7 @@ class TestThePins:
             "https://www.tcdb.org/cgi-bin/projectv/public/families.py", "sorted_lines", 141797, "a71dbda0d09a"
         )
         assert (tdb.SUBSTRATES.url, tdb.SUBSTRATES.digest_of, tdb.SUBSTRATES.size, tdb.SUBSTRATES.sha256[:12]) == (
-            "https://www.tcdb.org/cgi-bin/substrates/getSubstrates.py", "sorted_lines", 449693, "b74c28138172"
+            "https://www.tcdb.org/cgi-bin/substrates/getSubstrates.py", "sorted_lines", 449735, "4041a02b8fa4"
         )
         assert (tdb.SYSTEM_PAGE.url, tdb.SYSTEM_PAGE.digest_of, tdb.SYSTEM_PAGE.size, tdb.SYSTEM_PAGE.sha256[:12]) == (
             "https://www.tcdb.org/browse.php", "class_and_subclass_names", 2862, "91591fd93b48"
@@ -443,7 +443,7 @@ class TestSetup:
         manifest = tdb.build_database(root, fetch=fake_diamond, threads=2)
         assert sorted(p.name for p in root.iterdir()) == INSTALLED
         assert manifest["entries"] == 89 and manifest["systems"] == 88 and manifest["families"] == 13
-        assert manifest["snapshot_date"] == "2026-10-21" and manifest["builder_version"] == tdb.BUILDER_VERSION
+        assert manifest["snapshot_date"] == "2026-10-22" and manifest["builder_version"] == tdb.BUILDER_VERSION
         assert manifest["classes_and_subclasses_named"] == 64 and manifest["families_named"] == 12
         assert manifest["substrate_ids_not_tc_numbers"] == ["1.A.165.1..1"] and manifest["systems_in_substrate_table"] == 71
         assert manifest["files"] == [pin.record() for pin in tdb.PINNED_FILES] and manifest["search_options"] == list(tdb.search_options())
@@ -458,9 +458,9 @@ class TestSetup:
         refs = tdb.TcdbSearch(root).references({"2.A.1.3.79|OWY53006.1"})
         assert refs["2.A.1.3.79|OWY53006.1"]["tc_subfamily"] == "2.A.1.3" and refs["2.A.1.3.79|OWY53006.1"]["organism"] == "Alternaria alternata"
         health = tdb.check_tcdb_health()
-        assert health["ready"] and health["entries"] == 89 and health["errors"] == [] and health["snapshot_date"] == "2026-10-21"
+        assert health["ready"] and health["entries"] == 89 and health["errors"] == [] and health["snapshot_date"] == "2026-10-22"
         database = tdb.TcdbSearch(root).database()
-        assert (database.snapshot, database.benchmark, database.dmnd.name, database.fasta_pin_sha256) == ("2026-10-21", False, "tcdb.dmnd", tdb.FASTA.sha256)
+        assert (database.snapshot, database.benchmark, database.dmnd.name, database.fasta_pin_sha256) == ("2026-10-22", False, "tcdb.dmnd", tdb.FASTA.sha256)
         assert tdb.TcdbSearch(root, benchmark=True).database().dmnd.name == "tcdb_benchmark.dmnd"
 
     def test_benchmark_mode_leaves_out_the_leakage_proteins_and_their_neighbours(self, tmp_path, monkeypatch, fake_diamond):
@@ -535,7 +535,7 @@ class TestSetup:
                 target.write_bytes(data.replace(old, new, 1))
             return size, digest
 
-        with pytest.raises(tdb.PinMismatch, match="TCDB changed since 2026-10-21"):
+        with pytest.raises(tdb.PinMismatch, match="TCDB changed since 2026-10-22"):
             tdb.build_database(root, fetch=changed, threads=2)
         assert sorted(p.name for p in root.iterdir()) == ["keep.txt"]
 
@@ -599,7 +599,7 @@ class TestTheRows:
         assert (family["feature_type"], family["feature_id"], family["feature_label"]) == ("transporter_tc", "2.A.1", "2.A.1 The Major Facilitator Superfamily (MFS)")
         assert (subfamily["feature_id"], subfamily["feature_label"]) == ("2.A.1.3", "2.A.1.3, a subfamily of 2.A.1 The Major Facilitator Superfamily (MFS)")
         assert (family["tool"], family["tool_version"], family["method"]) == ("DIAMOND", "2.2.8", "upstream:diamond@2.2.8")
-        assert (family["db_name"], family["db_version"], family["evidence_class"], family["level_hint"]) == ("TCDB", "2026-10-21", "sequence_similarity", "E3")
+        assert (family["db_name"], family["db_version"], family["evidence_class"], family["level_hint"]) == ("TCDB", "2026-10-22", "sequence_similarity", "E3")
         assert (family["identity"], family["q_coverage"], family["t_coverage"], family["score"], family["score_kind"]) == ("0.472", "0.934", "0.935", "456.0", "bitscore")
         assert (family["q_start"], family["q_end"], family["evalue"]) == ("27", "532", "2.74e-156")
         q = family["qualifiers"]
@@ -674,7 +674,7 @@ class TestTheRows:
         assert _rows(sample, GLIZ) == []
         (run,) = [r for r in report.tool_runs if r.annotator == ANNOTATOR]
         assert run.keys_searched == 12 and run.keys_with_rows == 10
-        assert [(db.name, db.version, db.version_source) for db in run.databases] == [("TCDB", "2026-10-21", "pinned")]
+        assert [(db.name, db.version, db.version_source) for db in run.databases] == [("TCDB", "2026-10-22", "pinned")]
         assert run.databases[0].sha256 == tdb.FASTA.sha256
 
     @pytest.mark.parametrize(
@@ -730,7 +730,7 @@ class TestTheAnnotator:
         diamond = summary["diamond"]
         assert (diamond["proteins_searched_now"], diamond["hits_now"], diamond["proteins_with_hits_now"]) == (12, 93, 11)
         assert diamond["proteins_with_hits_below_the_family_thresholds_now"] == 1 and diamond["benchmark"] is False
-        assert diamond["options"] == list(tdb.search_options()) and diamond["snapshot_date"] == "2026-10-21"
+        assert diamond["options"] == list(tdb.search_options()) and diamond["snapshot_date"] == "2026-10-22"
 
     def test_a_rerun_reads_the_cache_and_writes_the_same_bytes(self, annotated):
         sample, _report = annotated
@@ -783,7 +783,7 @@ def test_funsuite_tcdb_writes_its_table_and_record(tmp_path):
     record = run_tcdb(proteins, tmp_path / "out", 2, LIMIT, identities=identities, search=FixtureSearch())
     assert (record["queries"], record["queries_with_hit"], record["queries_with_family"], record["hits"]) == (12, 11, 10, 93)
     assert (record["queries_with_subfamily"], record["queries_with_substrate"]) == (8, 4)
-    assert record["method"] == "upstream:diamond@2.2.8" and record["snapshot_date"] == "2026-10-21" and record["database"] == "TCDB"
+    assert record["method"] == "upstream:diamond@2.2.8" and record["snapshot_date"] == "2026-10-22" and record["database"] == "TCDB"
     assert record["fasta"]["url"] == "https://www.tcdb.org/public/tcdb" and record["families"]["3.A.1"] == 4
     rows = list(csv.DictReader((tmp_path / "out" / annotator.STANDALONE_TABLE).open(), delimiter="\t"))
     assert len(rows) == 10 and list(rows[0]) == list(annotator.STANDALONE_COLUMNS)
