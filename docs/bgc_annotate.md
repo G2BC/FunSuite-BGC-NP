@@ -163,7 +163,9 @@ the upstream source before it is coded (board protocol, rule 3). **References:**
    all of the cluster's genes (`GET /api/results/annotation-evidence`, `web/src/utils/useBgcGeneEvidenceRows.ts`, T352, §3.1):
    the drawer shows the rows named by the gene's `evidence_ids`, each with the same columns and its qualifiers behind a button,
    and says the others are in `evidence/<annotator>.tsv`. A rows section says loading, the server's refusal in the server's
-   words (with a button to ask again), "opened from a file" for a dataset the server did not serve, none, or the rows; an id
+   words (with a button to ask again; the button leaves the page once the rows are asked for again, so the gene drawer, or the
+   BGC-level rows section, takes the keyboard focus when it is pressed, T352, T412), "opened from a file" for a dataset the server
+   did not serve, none, or the rows; an id
    the tables hold no row of the gene for is listed apart, never given a row. A dataset written before T350 that still holds
    the BGC-level rows inline is read as it stands. The role the gene table, the gene panel, the MIBiG
    Synteny tab and the track show is BGC Annotate's where it has a summary of the gene from a run with an annotator, with its
