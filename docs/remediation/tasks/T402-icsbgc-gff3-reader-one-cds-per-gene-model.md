@@ -1,6 +1,6 @@
 # T402 · icsbgc: its FASTA+GFF3 reader makes one CDS of every exon line, does not decode GFF3 values, and reads an NCBI CDS `Name` (the protein accession) as a gene label
 
-**Status:** parts 1 and 2 done (t402-icsbgc-gff3-reader-merges-exons-and-decodes-escapes, <this commit>; 5,418 unit tests, ruff 0; real icsbgc on Af293 base vs branch, GenBank and FASTA+GFF3, `--skip-cassis` and with the real cassis.pl; the published seqret pair of Fungal_ICSBGCs compared; the synthesis A/B on Af293); part 3 (a GFF3 `Name` read as a gene label) awaits the user's decision and is NOT implemented; follow-up T409 todo (Parent or ID as the grouping key, a decision)
+**Status:** done (parts 1 and 2: t402-icsbgc-gff3-reader-merges-exons-and-decodes-escapes, 60cc1a91; part 3: t402-part3-gff3-name-only-on-gene-lines, <this commit>; part 3 verified by the unit tests (new and changed, which fail on the part-2 tip) and by real runs of `funsuite icsbgc` (`--skip-cassis` and with the real cassis.pl tables), `create_records_from_fasta_gff` and `funsuite consolidate --only icsbgc` on Af293, GenBank and FASTA+GFF3, before and after; the GenBank route is byte-identical to before and the two routes now give the same region files, feature by feature, but for the sample name); follow-up T409 todo (Parent or ID as the grouping key, a decision)
 
 **Feature:** BGC Mining (Step 1) / icsbgc inputs (follow-up of T364)
 
@@ -79,6 +79,15 @@ diff <(cut -f4-9 $SCRATCH/a/icsbgc/*_ics_summary.tsv | sort) <(cut -f4-9 $SCRATC
 Done when: the two routes give the same loci on Af293, no product or gene value carries a `%xx` escape, and (part 3) the answer is applied
 everywhere the project reads a GFF3 label.
 
+## Decided (the user, 2026-10-22, decision 47)
+
+Part 3, option A (the recommendation): **a GFF3 `Name` is a gene label only on a `gene` line, never a CDS's (an NCBI CDS `Name` is the protein accession), in icsbgc and every other FASTA+GFF3 reader together.** Implemented as:
+
+- One function, `consolidation/genome_io.py::gff3_gene_label(models, parts, locus_tag)`, called by `funsuite icsbgc` (`parse_genome_inputs`) and by the FASTA + GFF3 synthesis (`create_records_from_fasta_gff`): the label is the `gene` attribute (the CDS line, else its mRNA, else its gene: an explicit symbol; NCBI writes it on the lines of a gene that has one), else the `Name` of the `gene` line the CDS belongs to (`Gff3GeneModels.ancestors`: the `Parent` chain, cycle-safe), never the `Name` of a `CDS` or `mRNA` line. `Gff3GeneModels.parents` now holds `Gff3ParentLine(feat_type, attrs, texts)`.
+- The consolidation's identity extraction follows (`extract_gene_identity`): the `Name` of the `gene` feature is read, the CDS's is not. The synthesis does not copy a CDS or mRNA `Name` to the records it builds (`IDENTITY_QUALIFIERS` still lists `Name`, so a GenBank `gene` feature keeps it on export). The icsbgc GenBank reader reads `/gene` alone.
+- **Interpretation to confirm (not in the user's words):** a gene-line `Name` that only repeats the gene's own `locus_tag` or `ID` (or the CDS's locus tag) is the identifier again and gives no label (`name_repeats_identifier`, the one place). NCBI writes the locus tag as the `Name` of a gene that has no symbol (Af293: 8,506 of 10,085 gene lines; the other 1,579 have a symbol, repeated as `gene=`), and the GenBank of the same genome writes no `/gene` for them (T364: "no locus tag as a gene symbol"). Without this rule the FASTA+GFF3 route would write `/gene=<locus tag>` on 25 of the 36 genes of Af293's four loci (20 of the 31 distinct genes) where the GenBank route writes none, and the two routes would still differ, the goal of the decision. Reading the decision literally (any gene-line `Name` is a label) is a one-line change: drop the `name_repeats_identifier` calls in `gff3_gene_label` and `extract_gene_identity`.
+- Not changed, on purpose: the identifier chains, which pick a gene's key, not its name (`locus_tag`, else `ID`, else `Name` for icsbgc's locus tag of a CDS with neither; `cassis._GFF_ID_ATTRIBUTES` / `_GENBANK_ID_QUALIFIERS`, `starfish._GENE_ID_QUALIFIERS`, InterProScan's rule, `export_cluster_genbanks`' fallback tag of a CDS with no locus tag). "Keep `locus_tag` / `ID` handling as is."
+
 ## Outcome
 
 Parts 1 and 2 are done on branch `t402-icsbgc-gff3-reader-merges-exons-and-decodes-escapes` (off T364's tip `f35b166f`); part 3 is not
@@ -123,3 +132,16 @@ implemented and nothing that reads a GFF3 `Name` as a gene label was touched.
 **Found, not decided (card T409):** the shared reader groups by `Parent` first (the T309 rule, pinned by
 `test_minus_strand_two_exon_cds_matches_biopython`); the specification and `seqret` group by `ID`. Identical on Af293 (9,823 groups either
 way); different for a transcript with two CDS of different `ID` and for a GFF3 that numbers its exons.
+
+### Part 3 (2026-10-22, branch `t402-part3-gff3-name-only-on-gene-lines`, off the tip of parts 1-2)
+
+**What changed**
+- `consolidation/genome_io.py`: `gff3_gene_label`, `Gff3ParentLine`, `Gff3GeneModels.ancestors`, `name_repeats_identifier`; the synthesis writes `/gene` from the label and no longer copies a `Name`; `extract_gene_identity` reads a `Name` on the gene feature only. `icsbgc.py`: the GFF3 branch calls `gff3_gene_label`; the GenBank branch drops its `quals.get("Name")`; the module docstring says so.
+- Tests: `tests/test_consolidation.py` (`TestGff3GeneLabel`, 6 tests and 3 parametrized cases; `test_a_name_is_a_gene_label_only_on_the_gene_feature`; two assertions updated), `tests/test_icsbgc.py` (the labelled GFF3/GenBank fixtures gain an accession-only CDS, a gene-line label and an mRNA with an accession; the reader parity test now compares `gene_name`; `test_the_region_files_of_the_two_readers_are_the_same_feature_by_feature`; `test_a_gene_line_name_that_is_a_symbol_reaches_the_region_files`). 18 of the new or changed tests fail on the part-2 tip.
+- Docs: `docs/data_dictionary.md` (`gene_name`, §12 note), `docs/bgc_mining.md` (§3.2 labels and the new paragraph on gene labels, the icsbgc T402 paragraph).
+
+**Verified (Af293 `GCF_000002655.1`, copies under the session scratchpad `T402c/`; base = the tip of parts 1-2 from `git archive`, branch = this worktree, `CODE:` asserted in every run)**
+- `funsuite icsbgc` `--skip-cassis` and with the real cassis.pl tables (the `boundaries/` of the part-2 run, cloned into each output; cassis reads the `gene` lines, which this card does not touch), GenBank and FASTA+GFF3: the GenBank route is byte-identical before and after (all 15 files, manifest included); the FASTA+GFF3 route differs only in `/gene` (2 genes with `--skip-cassis`, 25 gene instances with cassis.pl, all removals of an `XP_` accession) in the region `.gbk` and `.gff` files, its summaries, JSON, FASTA and manifest are byte-identical. After, the region GenBank files of the two routes are equal feature by feature, qualifier by qualifier (16 features `--skip-cassis`, 80 with cassis.pl: sequence, type, location and every qualifier), the region FASTA equal (the NCBI `.fna` is soft-masked), the locus GFF3 attributes equal, the summary equal but for the file-name column. Before: 2 and 25 `/gene` differences.
+- `create_records_from_fasta_gff` + `extract_gene_identity` over all 9,823 CDS: `gene_name` was an `XM_` accession (the mRNA's `Name`) for 9,823 of 9,823; it is now `null` for 8,422 and the symbol for 1,401, equal to the native GenBank's for 9,823 of 9,823 (before: 0).
+- `funsuite consolidate --only icsbgc --skip-corefinder --skip-bigscape --skip-mibig-blast` on the four loci (31 genes, 3 BGCs): GenBank route and FASTA+GFF3 route give the same `gene_name`, `product`, coordinates and strand for 31 of 31 genes (before: 31 of 31 differed in `gene_name`, the 11 symbols lost); the GenBank route is unchanged; the whole-assembly `fungi_bgc_consolidated.gbk` of the FASTA+GFF3 route had 19,646 `/gene="XM_..."` and 9,823 `/Name=` and has 0 of each.
+
