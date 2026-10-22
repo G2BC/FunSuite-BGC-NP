@@ -11283,6 +11283,219 @@ describe('The BGC page header lets a long cluster id and sample name wrap, so ev
   });
 });
 
+describe("An unreadable sample's reason wraps inside its button, so the sample lists fit 390 and 320 px (T302)", () => {
+  // Measured on the T395 base build (headless Chrome 155, a results root with a sample whose consolidated JSON is `chmod 000`, a
+  // second one with an 89-character name, a JSON array and a truncated JSON; #/dashboard, #/discovery, #/bgcs and #/gcf-network with
+  // no dataset loaded; 1280, 390 and 320 px, mobile emulation on and off, light and dark): the server's reason for an unreadable file is
+  // Python's `OSError` text, which holds the file's absolute path (a token of 190 to 250 characters). The button was `inline-flex` and
+  // the reason's span `break-words`, which does not lower a flex item's minimum width, so the path set the width of the button: the
+  // page was 1,598 px wide at 1280 px and 1,118 to 1,156 px at 390 and 320 px, the button running from x = -769 to 1153. The repair
+  // is T171's and T205's: the reason breaks anywhere and its button never outgrows its row. Two things the first try missed, both
+  // measured: (1) `min-w-0` + `[overflow-wrap:anywhere]` on the id as well made a short id (`perm_denied`) lose the shrink the long
+  // reason asked for and stand one character to a line, so the id breaks only when it alone is wider than the row (`max-w-full
+  // break-words`, whose minimum width is its whole word); (2) in one nowrap row the reason's column was 140 px wide at 320 px, so
+  // an unreadable sample's button wraps (`flex-wrap`, only for it: a readable sample's button, its organism and its arrow stay exactly
+  // where they were, 50 of 50 states) and the reason and the arrow are one group that goes under the id when it does not fit
+  // beside it. At 1280 px nothing moved for a reason that fits (0 of 771 boxes). The Home page's "Completed Runs" list already
+  // held the reason (a `w-full` button, a `min-w-0` text holder, `break-words`): measured, 0 px of overflow at 390 and 320 px, so it
+  // is pinned, not changed.
+  const ts = createRequire(import.meta.url)('typescript');
+  const LISTS = ['pages/DashboardPage.tsx', 'pages/DiscoveryPage.tsx', 'pages/ExplorerPage.tsx', 'components/network/GcfNetworkGraph.tsx'];
+  const HOME = 'pages/HomePage.tsx';
+  const sourceOf = (rel) => fs.readFileSync(path.join(webSrcDir, ...rel.split('/')), 'utf-8');
+  const CLIPS = /^(?:overflow-(?:x-|y-)?(?:hidden|clip)|truncate|text-ellipsis|whitespace-nowrap|line-clamp-\d+)$/;
+
+  /** What in the sample button of `source` can widen a narrow page, squeeze the id or hide part of the reason. */
+  function sampleButtonFindings(source, label, { home = false } = {}) {
+    const sf = ts.createSourceFile('x.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+    const found = [];
+    const line = (node) => sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1;
+    const opening = (node) => (ts.isJsxElement(node) ? node.openingElement : ts.isJsxSelfClosingElement(node) ? node : null);
+    const attr = (node, name) => opening(node)?.attributes.properties.find((a) => ts.isJsxAttribute(a) && a.name.getText(sf) === name);
+    const classStrings = (node) => {
+      const initializer = attr(node, 'className')?.initializer;
+      const strings = [];
+      const collect = (n) => {
+        if (ts.isStringLiteralLike(n) || ts.isTemplateHead(n) || ts.isTemplateMiddle(n) || ts.isTemplateTail(n)) strings.push(n.text);
+        ts.forEachChild(n, collect);
+      };
+      if (initializer) collect(initializer);
+      return strings;
+    };
+    const tokensOf = (node) => classStrings(node).join(' ').split(/\s+/).filter(Boolean);
+    /** The class strings written outside every conditional (what every sample's button has), and the conditionals' branches. */
+    const staticTokensOf = (node) => {
+      const initializer = attr(node, 'className')?.initializer;
+      const strings = [];
+      const collect = (n) => {
+        if (ts.isConditionalExpression(n)) return;
+        if (ts.isStringLiteralLike(n) || ts.isTemplateHead(n) || ts.isTemplateMiddle(n) || ts.isTemplateTail(n)) strings.push(n.text);
+        ts.forEachChild(n, collect);
+      };
+      if (initializer) collect(initializer);
+      return strings.join(' ').split(/\s+/).filter(Boolean);
+    };
+    const conditionsOf = (node) => {
+      const initializer = attr(node, 'className')?.initializer;
+      const out = [];
+      const collect = (n) => {
+        if (ts.isConditionalExpression(n)) out.push({ condition: n.condition.getText(sf), whenTrue: n.whenTrue.getText(sf), whenFalse: n.whenFalse.getText(sf) });
+        ts.forEachChild(n, collect);
+      };
+      if (initializer) collect(initializer);
+      return out;
+    };
+    const descendants = (node) => {
+      const all = [];
+      const walk = (n) => {
+        if (ts.isJsxElement(n) || ts.isJsxSelfClosingElement(n)) all.push(n);
+        ts.forEachChild(n, walk);
+      };
+      ts.forEachChild(node, walk);
+      return all;
+    };
+    const parentElement = (node) => {
+      let n = node.parent;
+      while (n && !ts.isJsxElement(n)) n = n.parent;
+      return n ?? null;
+    };
+    const showsExpression = (e, text) => ts.isJsxElement(e) && e.children.some((c) => ts.isJsxExpression(c) && c.expression?.getText(sf) === text);
+    const need = (node, token, why) => {
+      if (!tokensOf(node).includes(token)) found.push(`${label}:${line(node)}: ${why}: ${token}`);
+    };
+    const never = (node, token, why) => {
+      if (tokensOf(node).includes(token)) found.push(`${label}:${line(node)}: ${why}: no ${token}`);
+    };
+
+    const buttons = [];
+    const findButtons = (n) => {
+      if ((ts.isJsxElement(n) || ts.isJsxSelfClosingElement(n)) && opening(n).tagName.getText(sf) === 'button' && attr(n, 'key')?.initializer?.getText(sf) === '{s.id}') buttons.push(n);
+      ts.forEachChild(n, findButtons);
+    };
+    findButtons(sf);
+    if (buttons.length !== 1) return [`${label}: expected one sample button (key={s.id}), found ${buttons.length}`];
+    const button = buttons[0];
+    const inside = descendants(button);
+    const reason = inside.find((e) => showsExpression(e, 's.error'));
+    if (!reason) return [`${label}: the sample button no longer prints {s.error}`];
+
+    // The reason is never cut: a recorded path is the one thing the person needs from this button.
+    for (const node of [button, ...inside]) {
+      const clipped = tokensOf(node).filter((t) => CLIPS.test(t));
+      if (clipped.length && !(home && node !== reason && !isAncestor(node, reason))) found.push(`${label}:${line(node)}: the sample button hides part of its text (${clipped.join(' ')}): break the reason, never clip it`);
+    }
+    function isAncestor(node, of) {
+      for (let n = of.parent; n; n = n.parent) if (n === node) return true;
+      return false;
+    }
+
+    if (home) {
+      // Home's row: a `w-full` button (never wider than its card), a `min-w-0` holder of the texts, the reason broken by `break-words`.
+      need(button, 'w-full', 'the Completed Runs button is as wide as its list, never wider');
+      need(reason, 'break-words', 'the reason breaks inside its holder');
+      let holder = null;
+      for (let n = parentElement(reason); n && n !== button; n = parentElement(n)) if (tokensOf(n).includes('min-w-0')) holder = n;
+      if (!holder) found.push(`${label}:${line(reason)}: the reason's holder can shrink below its longest word: min-w-0`);
+      return found;
+    }
+
+    // The button never outgrows its row; only an unreadable sample's wraps, so a readable sample's button stays as it was.
+    need(button, 'inline-flex', 'the sample button is one inline flex box');
+    need(button, 'max-w-full', 'the sample button never outgrows its row');
+    if (staticTokensOf(button).includes('flex-wrap')) found.push(`${label}:${line(button)}: flex-wrap on every sample's button moves a readable sample's arrow under its organism at 320 px: wrap only for s.unreadable`);
+    if (!conditionsOf(button).some((c) => c.condition === 's.unreadable' && /\bflex-wrap\b/.test(c.whenTrue) && !/\bflex-wrap\b/.test(c.whenFalse))) {
+      found.push(`${label}:${line(button)}: an unreadable sample's button wraps (flex-wrap when s.unreadable) so its reason gets a line of its own`);
+    }
+    // The reason: breaks anywhere (break-words keeps the minimum width of the whole path) and can shrink.
+    need(reason, 'min-w-0', 'the reason can shrink below its longest word');
+    need(reason, '[overflow-wrap:anywhere]', 'the reason breaks a path anywhere');
+    never(reason, 'break-words', 'break-word keeps the path as the button\'s minimum width');
+    // The reason and the arrow are one group: the group goes under the id when it does not fit beside it, the arrow stays with it.
+    const group = parentElement(reason);
+    if (!group || parentElement(group) !== button) {
+      found.push(`${label}:${line(reason)}: the reason and the arrow are one group that is a direct child of the button`);
+    } else {
+      need(group, 'inline-flex', 'the reason and the arrow share a flex row');
+      need(group, 'max-w-full', 'the group never outgrows the button');
+      if (!descendants(group).some((e) => ts.isJsxElement(e) && e.children.some((c) => ts.isJsxText(c) && c.getText(sf).includes('&rarr;')))) {
+        found.push(`${label}:${line(group)}: the arrow stays in the reason's group`);
+      }
+    }
+    // The id and the organism: they break only when one alone is wider than the row. min-w-0 / anywhere would let the reason's
+    // shrink squeeze a short id to one character a line.
+    const id = inside.find((e) => showsExpression(e, 's.id'));
+    const organism = inside.find((e) => showsExpression(e, 's.organism'));
+    if (!id) found.push(`${label}: the sample button no longer prints {s.id}`);
+    else {
+      need(id, 'max-w-full', 'an id longer than the row is held to it');
+      need(id, 'break-words', 'an id longer than the row breaks');
+      never(id, 'min-w-0', 'the id keeps its whole word as its minimum width');
+      never(id, '[overflow-wrap:anywhere]', 'anywhere lets a long reason squeeze the id to one character a line');
+    }
+    if (organism) {
+      need(organism, 'max-w-full', 'an organism longer than the row is held to it');
+      need(organism, 'break-words', 'an organism longer than the row breaks');
+      never(organism, '[overflow-wrap:anywhere]', 'anywhere lets a long reason squeeze the organism');
+    }
+    return found;
+  }
+
+  it('lets the reason break anywhere inside a button that never outgrows its row, in the four lists', () => {
+    for (const rel of LISTS) assert.deepStrictEqual(sampleButtonFindings(sourceOf(rel), rel), [], rel);
+  });
+
+  it("keeps the Home page's Completed Runs row as it was measured: a w-full button, a min-w-0 holder, a reason that breaks", () => {
+    assert.deepStrictEqual(sampleButtonFindings(sourceOf(HOME), HOME, { home: true }), []);
+  });
+
+  it('flags a button that can widen the page, squeeze the id or cut the reason (the scan itself)', () => {
+    const some = (found, text) => assert.ok(found.some((f) => f.includes(text)), `expected a finding about "${text}", got ${JSON.stringify(found)}`);
+    for (const rel of LISTS) {
+      const source = sourceOf(rel);
+      const mutated = (from, to) => {
+        assert.ok(source.includes(from), `mutation anchor missing in ${rel}: ${from}`);
+        return sampleButtonFindings(source.replace(from, to), rel);
+      };
+      // The base's markup (T395 tip): the reason is `break-words` in a nowrap button, the id and the arrow are bare.
+      const base = source
+        .replace('inline-flex max-w-full items-center gap-2 px-4', 'inline-flex items-center gap-2 px-4')
+        .replace("${s.unreadable ? ' flex-wrap' : ''}", '')
+        .replace('min-w-0 [overflow-wrap:anywhere] text-left">\n                        (unreadable:', 'break-words text-left">\n                        (unreadable:');
+      assert.notStrictEqual(base, source);
+      const baseFindings = sampleButtonFindings(base, rel);
+      for (const text of ['never outgrows its row', 'wraps (flex-wrap when s.unreadable)', 'can shrink below its longest word', 'breaks a path anywhere']) some(baseFindings, text);
+      some(mutated('inline-flex max-w-full items-center', 'inline-flex items-center'), 'never outgrows its row');
+      some(mutated("${s.unreadable ? ' flex-wrap' : ''}", ' flex-wrap'), 'wrap only for s.unreadable');
+      some(mutated("${s.unreadable ? ' flex-wrap' : ''}", "${s.unreadable ? '' : ''}"), 'wraps (flex-wrap when s.unreadable)');
+      some(mutated("${s.unreadable ? ' flex-wrap' : ''}", "${s.organism ? ' flex-wrap' : ''}"), 'wraps (flex-wrap when s.unreadable)');
+      some(mutated('min-w-0 [overflow-wrap:anywhere] text-left">\n                        (unreadable:', 'break-words text-left">\n                        (unreadable:'), 'can shrink below its longest word');
+      some(mutated('min-w-0 [overflow-wrap:anywhere] text-left">\n                        (unreadable:', 'min-w-0 break-words text-left">\n                        (unreadable:'), 'breaks a path anywhere');
+      some(mutated('min-w-0 [overflow-wrap:anywhere] text-left">\n                        (unreadable:', 'min-w-0 [overflow-wrap:anywhere] break-words text-left">\n                        (unreadable:'), 'keeps the path as the button');
+      some(mutated('min-w-0 [overflow-wrap:anywhere] text-left">\n                        (unreadable:', 'min-w-0 [overflow-wrap:anywhere] truncate text-left">\n                        (unreadable:'), 'hides part of its text');
+      some(mutated('<span className="inline-flex max-w-full items-center gap-2">', '<span className="inline-flex items-center gap-2">'), 'never outgrows the button');
+      some(mutated('<span className="inline-flex max-w-full items-center gap-2">', '<span className="max-w-full">'), 'share a flex row');
+      assert.ok(source.includes('<span className="inline-flex max-w-full items-center gap-2">'), `group anchor missing in ${rel}`);
+      some(mutated('max-w-full break-words">{s.id}', 'min-w-0 max-w-full break-words">{s.id}'), 'keeps its whole word as its minimum width');
+      some(mutated('max-w-full break-words">{s.id}', 'max-w-full [overflow-wrap:anywhere]">{s.id}'), 'an id longer than the row breaks');
+      some(mutated('max-w-full break-words">{s.id}', 'max-w-full [overflow-wrap:anywhere] break-words">{s.id}'), 'squeeze the id');
+      some(mutated('max-w-full break-words">{s.id}', 'break-words">{s.id}'), 'an id longer than the row is held to it');
+      some(mutated('max-w-full break-words">\n                      ({s.organism})', 'break-words">\n                      ({s.organism})'), 'an organism longer than the row is held to it');
+      some(mutated('shadow-sm focus-visible', 'shadow-sm overflow-hidden focus-visible'), 'hides part of its text');
+    }
+    const home = sourceOf(HOME);
+    const mutatedHome = (from, to) => {
+      assert.ok(home.includes(from), `mutation anchor missing in Home: ${from}`);
+      return sampleButtonFindings(home.replace(from, to), HOME, { home: true });
+    };
+    some(mutatedHome('className="w-full text-left flex items-center justify-between p-2 rounded-xl', 'className="text-left flex items-center justify-between p-2 rounded-xl'), 'as wide as its list');
+    some(mutatedHome('<div className="min-w-0 pr-2">', '<div className="pr-2">'), 'can shrink below its longest word');
+    some(mutatedHome('text-rose-800 dark:text-rose-300 break-words mt-0.5', 'text-rose-800 dark:text-rose-300 mt-0.5'), 'breaks inside its holder');
+    some(mutatedHome('text-rose-800 dark:text-rose-300 break-words mt-0.5', 'text-rose-800 dark:text-rose-300 break-words truncate mt-0.5'), 'hides part of its text');
+    // A source with no sample button, or one that no longer prints the reason, is a finding, never a pass.
+    assert.deepStrictEqual(sampleButtonFindings('const x = <p>nothing</p>;', 'x.tsx'), ['x.tsx: expected one sample button (key={s.id}), found 0']);
+  });
+});
+
 describe('A step number is spelled in utils/steps.ts only; the stages and labels come from one catalogue (T253)', () => {
   // Decision 30 (`docs/pipeline_five_steps.md` §1, §3.7, §3.8): a step is named by its function everywhere in the interface, and its
   // number appears only in a badge ("Step 3"), which `utils/steps.ts` spells (`stepBadge`, `stepLabel`) from the catalogue that
