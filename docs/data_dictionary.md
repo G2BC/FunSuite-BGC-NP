@@ -1066,7 +1066,7 @@ What reconciliation decided for one gene (spec §2.2), each value traceable to t
 | `bgc_ids` | `list[string]` | Yes | The consolidated ids of the BGCs that list the gene, sorted (a gene two overlapping BGCs share is annotated once). |
 | `role` | `string` | Yes | One of the 13 roles (§8.J); only reconciliation assigns one. |
 | `protein_class` | `string \| null` | No | The protein class from the class map (spec §6.1; T279: an `id` of `resources/annotation_class_map.yaml`, e.g. `cytochrome_p450`, `nrps_like`, `mfs_transporter`). |
-| `subclass` | `string \| null` | No | Its subclass; never without a `protein_class` (T279: the most specific feature id of the class's `subclass_from` type: a PANTHER family, a TC subfamily, a DNA-binding family, a MEROPS or CAZy family). |
+| `subclass` | `string \| null` | No | Its subclass; never without a `protein_class` (T279: the most specific feature id of the class's `subclass_from` type: a PANTHER family, or its subfamily when TreeGrafter assigned one (`PTHR24287:SF5`, T344), a TC subfamily, a DNA-binding family, a MEROPS or CAZy family). |
 | `reaction_class` | `string \| null` | No | The reaction, only from an `E1` reference (P1; T279: the confirmed reference's EC numbers, `EC 2.6.1.-`, or its MITE tailoring reaction). |
 | `ec` | `list[string]` | Yes | EC numbers: supporting evidence only, never a level on their own (T279: the eggNOG `ec_number` rows' ids, `EC:2.3.1.50`). |
 | `level` | `string` | Yes | `E1` to `E5` (§8.J). |
