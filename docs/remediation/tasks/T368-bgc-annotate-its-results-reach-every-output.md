@@ -1,6 +1,6 @@
 # T368 · BGC Annotate: its results reach every output (the JSON, the exports, the web pages and dashboards, the ZIP)
 
-**Status:** todo
+**Status:** in-progress (t368-bgc-annotate-results-reach-every-output)
 
 **Feature:** BGC Annotate (Step 2)
 
@@ -93,6 +93,25 @@ plus a CLI tree, a Snakemake tree and a web job's tree of the same sample compar
 of every page changed at 1280 / 390 / 320 px, light and dark.
 
 Commit: `feat(annotation): BGC Annotate's results reach every output` (one per part if split)
+
+## Decided
+
+**Board decision 51 (the user, 2026-10-22, recorded on the board branch, not in this stack).** The TSV, GFF3 and GenBank question this
+card asked ("is the note's 'all upstream outputs' met by the annotated copies, or does it need the summary columns in the consolidated
+files themselves?") is answered:
+
+- For the consolidated TSV, GFF3 and GenBank, the annotated copies BGC Annotate already writes in `bgc_annotate/exports/` (T280) ARE the
+  outputs the user's note asks for.
+- `consolidated/` stays as BGC Mining wrote it, because it is an input of Chemical Structure and BGC Annotate.
+- Part b is therefore: make those copies visible, in three places: named in the README and the docs; offered as downloads by the web
+  pages, through an existing or a minimal endpoint that keeps every server rule of `CLAUDE.md` "Gotchas" (allow-list, `resolve()` inside
+  the sample's tree, no CORS, the Host/Origin guard); and present in the ZIP.
+- No summary column is added to the files in `consolidated/`.
+
+Part a (the JSON on the CLI and Snakemake paths) keeps the card's own rule: rewrite the same file only if that triggers no Snakemake rule
+again (tested with a real Snakemake dry run after the write); otherwise write a merged file beside it. The three paths (CLI, Snakemake,
+web) give the same file for the same inputs; if that forces the web job's own `enrich_consolidated_json` to change, the Outcome says
+exactly how and why.
 
 ## Outcome
 
