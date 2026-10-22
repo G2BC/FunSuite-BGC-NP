@@ -451,6 +451,21 @@ def test_a_job_writes_its_dataset_twice_the_thresholds_after_bgc_mining_and_the_
     assert final["metadata"]["parameters"] == after_bgc_mining["metadata"]["parameters"]
 
 
+def test_a_jobs_merged_dataset_is_the_file_the_command_writes_for_the_same_tree(worker, monkeypatch, tmp_path):
+    """T368 (board decision 51): a web job, `funsuite merge-reports` and the Snakemake rule write one file. The job's tree is merged
+    again by the command into another path: the same bytes (one function, `write_merged_dataset`, called by both)."""
+    from funsuite_bgc_np.cli import main
+
+    job, sample_dir, *_ = _run_steps_3_and_4(worker, monkeypatch, SimpleNamespace(predictions=[], metadata={}))
+    assert job.status == "completed", job.error_message
+    other = tmp_path / "from-the-command.json"
+    try:
+        main(["merge-reports", str(sample_dir), "-o", str(other), "--log-dir", str(tmp_path / "command-logs")])
+    except SystemExit as stop:  # argparse's usage error is the only exit of a run that went wrong
+        raise AssertionError(f"funsuite merge-reports refused the job's tree: exit {stop.code}") from stop
+    assert other.read_bytes() == (sample_dir / MERGED).read_bytes()
+
+
 def test_a_genome_with_no_bgc_runs_the_real_steps_3_and_4_and_completes_the_job(worker, monkeypatch):
     """T136: `funsuite chemical-classification` / `bioactivity-properties` now refuse a sample with no report, and the runner
     calls the same `process_sample` methods. A Step 1 report of no BGC gives a Step 2 report of no

@@ -33,6 +33,7 @@ from funsuite_bgc_np.server.annotation_exports import (
     list_exports,
 )
 from funsuite_bgc_np.server.annotation_rows import AnnotationRowsRefused
+from funsuite_bgc_np.server.pipeline_runner import write_merged_dataset
 from funsuite_bgc_np.server.app import ANNOTATION_EXPORTS_ENDPOINT, attachment_disposition
 
 SAMPLE = "NC_007199.1"
@@ -273,6 +274,34 @@ class TestTheDownload:
         base, results = server
         _tree(results)
         assert _ask(base, file="exports.zip")[0] == 404
+
+
+class TestTheResultsZip:
+    """T368 part d: the results ZIP archives the tree, so it holds what the merged dataset and the exports write, and the consolidated
+    report as BGC Mining wrote it (no code change: ``zip_results_tree`` archives every file of the sample)."""
+
+    def test_it_holds_the_merged_dataset_the_annotated_exports_and_the_untouched_consolidated_report(self, server):
+        base, results = server
+        sample = _tree(results)
+        _with_exports(sample)
+        consolidated = sample / step_reports.BGC_MINING_REPORT
+        before = consolidated.read_bytes()
+        assert write_merged_dataset(consolidated).failures == []
+
+        status, body, headers = _fetch(f"{base}/api/results/download?sample={SAMPLE}")
+
+        assert status == 200 and headers["Content-Type"] == "application/zip"
+        with zipfile.ZipFile(io.BytesIO(body)) as archive:
+            names = set(archive.namelist())
+            for name in FLAT:
+                assert f"{SAMPLE}/{EXPORTS.as_posix()}/{name}" in names, name
+                assert archive.read(f"{SAMPLE}/{EXPORTS.as_posix()}/{name}") == FLAT[name]
+            for name in GENBANK:
+                assert f"{SAMPLE}/{EXPORTS.as_posix()}/clusters/{name}" in names, name
+            merged = json.loads(archive.read(f"{SAMPLE}/{step_reports.MERGED_DATASET_REPORT.as_posix()}"))
+            assert merged["bgcs"][0]["annotation"]["bgc_id"] == BGC
+            assert archive.read(f"{SAMPLE}/{step_reports.BGC_MINING_REPORT.as_posix()}") == before
+            assert "annotation" not in json.loads(before)["bgcs"][0]
 
 
 class TestTheModule:
