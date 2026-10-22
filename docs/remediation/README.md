@@ -234,6 +234,7 @@ never reimplement a wrapped tool's core algorithm; a missing binary/package/weig
    - **Dialog semantics:** the completion dialog becomes a modal `role="dialog"` named by its heading: the focus moves into it when it opens, stays inside it (Tab and Shift+Tab wrap), Escape closes it, and the focus goes back to the element that had it.
    - **Cancelled and failed jobs:** `CompletionResults` is shown in a `role="status"` panel under the header for both states, headed by the job's status word (no popup).
    - **A failed tool under a success heading:** the heading of a completed job is worded from its cards too (amber, "Execution Finished, N tool(s) failed") when a card failed; the success heading only when none did.
+50. **T351's fifth step tab (2026-10-22).** **Decided by the user on 2026-10-22, against the recommendation** (drop the four remaining icons and tighten the gaps and padding so the strip fits): the navigation strip keeps its tabs as T303 left them and **accepts the scroll**. With "Step 2: BGC Annotate" added, the strip is about 1,321 px against its 1,214 px box and scrolls sideways at every desktop width; T180's focus reveal keeps the focused tab in view. The rest of the queue (T301, T368, T300) waits for the merge round after T318's build and T415.
 
 ## Recommended order
 
