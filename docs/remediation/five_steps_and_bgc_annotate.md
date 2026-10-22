@@ -25,6 +25,7 @@ Written 2026-10-19 against base `f1f9320` (branch `t239-…`, 2026-10-16) of the
 - **Decision 48 (2026-10-22).** T318 card under the track (kept visible, collapsed, span strips); T402 Name equal to the locus tag is no label; T352 cited rows only; T401 TE table confirmed, rule rows auto, redundant counts table dropped; T409 group GFF3 CDS lines by ID first.
 - **Decision 49 (2026-10-22).** T415: the completion dialog becomes a modal dialog, cancelled and failed jobs get a status panel with the same summary, and a completed job with a failed card says so in its heading.
 - **Decision 50 (2026-10-22).** T351: the fifth step tab is added and the navigation strip scrolls (no icon or padding change), against the recommendation.
+- **Decision 51 (2026-10-22).** T368: the annotated copies in `bgc_annotate/exports/` are the "upstream outputs" for the TSV, GFF3 and GenBank; `consolidated/` is not rewritten.
 - Two merge trains:
   - **Renumbering:** T250 → T251 → T252 → T253 → T254, merged together with T265 + T266, so `main` never shows five steps without Step 2. Steps 2 and 3 run in parallel after Step 1.
   - **antiSMASH/CASSIS:** T257 → T258 → T259 → T260. T258 re-takes the Steps 3–5 baselines and needs your acceptance of the differences.
