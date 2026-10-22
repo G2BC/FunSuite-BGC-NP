@@ -54,6 +54,7 @@ from funsuite_bgc_np.maspr import (
     read_answers,
 )
 from funsuite_bgc_np.chemical_structure import (
+    DEFAULT_DOMAIN_SOURCE,
     RAICHU_NRPS_UNKNOWN,
     RAICHU_PINNED_VERSION,
     RAICHU_PKS_WILDCARD,
@@ -3902,6 +3903,27 @@ class TestDomainSequenceIsItsOwnTranslation:
                 assert dom.metadata["sequence_note"].startswith(f"no sequence: {source} wrote no translation")
                 assert dom.metadata["source"] == source
                 assert (dom.start, dom.end, dom.strand) == (gene.start, gene.end, gene.strand)
+
+    def test_a_bgc_mining_domain_that_names_no_source_gets_the_default_source_by_function(self) -> None:
+        """T301 (decision 42): the default ``metadata.source`` of an A or AT domain whose BGC Mining domain entry names
+        none is ``BgcMining_Domain`` (it carried a step number before), and the ``sequence_note`` names it as the
+        producer. An entry that names a ``source`` keeps it."""
+        assert DEFAULT_DOMAIN_SOURCE == "BgcMining_Domain"
+        gene = self._minus_strand_gene()
+        gene.domains = [
+            {"locus_tag": gene.locus_tag, "domain": "AMP-binding"},
+            {"locus_tag": gene.locus_tag, "domain": "PKS_AT"},
+            {"locus_tag": gene.locus_tag, "domain": "AMP-binding", "source": "FunBGCeX"},
+        ]
+        a_default, at_default, a_named = StachelhausNnRunner().extract_features(self._bgc(gene))
+        assert (a_default.domain_type, at_default.domain_type, a_named.domain_type) == ("A", "AT", "A")
+        for dom in (a_default, at_default):
+            assert dom.metadata["source"] == "BgcMining_Domain"
+            assert dom.metadata["sequence_note"].startswith("no sequence: BgcMining_Domain wrote no translation")
+        assert a_named.metadata["source"] == "FunBGCeX"
+        assert a_named.metadata["sequence_note"].startswith("no sequence: FunBGCeX wrote no translation")
+        written = " ".join(json.dumps(dom.model_dump(mode="json")) for dom in (a_default, at_default, a_named))
+        assert "Step1" not in written
 
     def test_a_bgc_mining_domain_with_coordinates_but_no_sequence_is_not_sliced(self) -> None:
         for gene, (start, end) in ((self._minus_strand_gene(), (10300, 10900)), (self._intron_gene(), (2200, 2500))):

@@ -394,6 +394,11 @@ SEQUENCE_NOTE_NO_TRANSLATION = (
     "protein (an offset in nucleotides ignores the strand and the introns)"
 )
 
+#: ``metadata["source"]`` of a catalytic domain whose BGC Mining domain record names no ``source`` (T301, decision 42:
+#: named by function, as the persisted names of ``docs/pipeline_five_steps.md`` §3.6 are). It also names the producer in
+#: the domain's ``sequence_note``. Reports written before T301 carry a step-numbered value; nothing reads it back.
+DEFAULT_DOMAIN_SOURCE = "BgcMining_Domain"
+
 
 def error_text(exc: BaseException) -> str:
     """``"<type>: <message>"``: the form every recorded failure takes (an empty message stays informative)."""
@@ -1225,7 +1230,7 @@ class StachelhausNnRunner(BaseTierATool):
 
                         d_start = int(dom.get("start", gene.start))
                         d_end = int(dom.get("end", gene.end))
-                        dom_source = dom.get("source", "Step1_Domain")
+                        dom_source = dom.get("source", DEFAULT_DOMAIN_SOURCE)
                         seq, seq_meta = self._domain_sequence(
                             dom.get("sequence"),
                             SEQUENCE_NOTE_NO_TRANSLATION.format(producer=dom_source),

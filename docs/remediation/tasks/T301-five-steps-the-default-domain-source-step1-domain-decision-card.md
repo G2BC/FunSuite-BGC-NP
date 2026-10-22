@@ -1,6 +1,6 @@
 # T301 · Five steps: the default domain `source` value `Step1_Domain` (decision card)
 
-**Status:** todo (decided 2026-10-21, decision 42: option 1, rename `Step1_Domain` to `BgcMining_Domain`)
+**Status:** done (t301-bgc-mining-domain-source-name, <this commit>; ruff 0 findings; `pytest -m "not integration"` 5577 passed, 86 deselected, 673 subtests; `npm --prefix web test` 1314 pass, 0 fail, 18 skipped (no web file changed); no workflow file changed, so no snakemake dry run; live: base vs branch on a fixture and on the real NC_007199.1 consolidated report, only the default `source` and the `sequence_note` producer differ; not verified: a full Chemical Structure job, which the default cannot reach on real data)
 
 **Feature:** Five steps
 
@@ -61,4 +61,46 @@ Commit: `refactor(reports): name the default domain source by function`
 
 ## Outcome
 
-(empty until the card is run)
+Applied as written (decision 42, option 1): the default `source` of an A or AT domain whose BGC Mining domain entry names none is
+`BgcMining_Domain`, no longer `Step1_Domain`.
+
+- `src/funsuite_bgc_np/chemical_structure.py`: a module constant `DEFAULT_DOMAIN_SOURCE = "BgcMining_Domain"` (beside
+  `SEQUENCE_NOTE_NO_TRANSLATION`) replaces the string literal in `dom.get("source", DEFAULT_DOMAIN_SOURCE)`; the `sequence_note`
+  producer text is built from it (`SEQUENCE_NOTE_NO_TRANSLATION.format(producer=dom_source)`), so it reads
+  `no sequence: BgcMining_Domain wrote no translation ...`. The literal had one occurrence; `git grep Step1_Domain` outside
+  `docs/remediation/` found `CLAUDE.md` (the sentence that said the value was left for a decision), `docs/pipeline_five_steps.md`
+  (the "Not in the table" paragraph of §3.6) and the source line; the data dictionary never spelled the old value.
+- `docs/data_dictionary.md` §7.A: the `metadata` row says what `source` is (`antiSMASH`, `FunBGCeX`, `f-BGM` from the entry,
+  `antiSMASH_Harvester` for a harvested domain, `BgcMining_Domain` for an entry that names none), that the default is
+  `BgcMining_Domain` **in the reports written from T301 on and was `Step1_Domain` before** (the card's Order can no longer be met:
+  the renumbering train is on `main`), and that nothing reads it back; the `sequence_note` sentence lists the new producer name.
+- `docs/pipeline_five_steps.md` §3.6: a table row (old default to `BgcMining_Domain`) and the "Not in the table" paragraph now says
+  T301 renamed it. `CLAUDE.md`: the sentence that said it was left for a decision now states the new value.
+- `tests/test_report_names.py`: `\bStep1_Domain\b` joins `OLD_NAMES` (one `ON_PURPOSE` line, the data dictionary's "was Step1_Domain"),
+  the scan-sees-it list gets the old `dom.get(...)` line, and the producer test pins `DEFAULT_DOMAIN_SOURCE`.
+  `tests/test_chemical_structure.py`: `test_a_bgc_mining_domain_that_names_no_source_gets_the_default_source_by_function` (A and AT
+  with no `source`, one with a named `source`; `source` and `sequence_note` checked; no `Step1` in the serialised records).
+  Mutation check: with the constant put back to the old value the new test and two `test_report_names` tests fail.
+
+**Nothing reads the value.** `metadata["source"]` of an `ADomainFeature` is only copied through (`metadata = {k: v for ... in dom.metadata.items()}`
+in `chemical_structure.py`); no `.metadata["source"]` / `.get("source")` read of a domain exists in `src/`, `web/src` (the ribbon,
+the domain table and `structureRoute.ts` never touch `ADomainFeature.metadata`; `bgc.ts` types it as `JsonObject`), Chemical
+Classification, Bioactivity & Properties, BGC Annotate or the exports (the specificity TSV has no source column). The only reader
+is a test. A report holding the old value therefore loads and displays unchanged; it is not rewritten, and decisions 30/31 do not
+need to refuse it.
+
+**Real data never reaches the default.** On the demo `NC_007199.1` consolidated report (and the three samples in `results/`), every
+BGC Mining domain entry names its `source` (`antiSMASH` / `FunBGCeX` / `f-BGM`: 0 of 2,330 entries without one, over four consolidated reports), because the three
+parsers write it. The default fires only for a hand-built or externally supplied consolidated report. So a real run changes no
+byte of any report, which the live check shows.
+
+**Live check (unit level on a fixture, plus a real report).** `$SCRATCH/T301/live.py`: a gene with three BGC Mining domain entries
+(A with no `source`, AT with no `source`, A with `FunBGCeX`) through `StachelhausNnRunner.extract_features`, base (`origin/main`)
+vs branch: the diff is exactly the `metadata.source` and the producer inside `metadata.sequence_note` of the two records with no
+`source` (`Step1_Domain` to `BgcMining_Domain`); the `FunBGCeX` record and every other field are identical. `$SCRATCH/T301/real.py`
+on the real `NC_007199.1` consolidated report (12 A/AT domains): as is, base and branch give the same sha256
+(`f652e787773c9525`, sources `antiSMASH` 8, `f-BGM` 3, `FunBGCeX` 1); with every domain's `source` removed, base writes
+`Step1_Domain` x12 and the branch `BgcMining_Domain` x12, nothing else changed. Each script asserts the imported package is
+the one under test. Not run: a full Chemical Structure job (RAIChU, MASPR), which this change cannot affect; the default is
+reached before any predictor runs.
+
