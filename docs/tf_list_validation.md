@@ -1,12 +1,30 @@
-# The PI's transcription-factor list: validation (T276)
+# The PI's transcription-factor list: validation (T276, T331)
 
 Written by `src/funsuite_bgc_np/resources/tf/build_tf_resources.py` (card T276; board decision 39 asks for every
-validation issue to be written here). It checks the PI's list (`TFs_user_list_20260928.xlsx`, 189 accessions with
-the proposed roles of the annotation pack's `tf_domains.tsv`) against the InterPro and Pfam releases the genome-wide
-InterProScan run of BGC Mining reads (InterPro 110.0, Pfam 38.2: InterProScan 6.0.3.0's
+validation issue to be written here; card T331 records the user's answers to the six questions it left). It checks
+the PI's list (`TFs_user_list_20260928.xlsx`, 189 accessions with the proposed roles of the annotation pack's
+`tf_domains.tsv`) against the InterPro and Pfam releases the InterProScan run of BGC Annotate reads
+(InterPro 110.0, Pfam 38.2: InterProScan 6.0.3.0's
 `entries.json` and `pfam_a.dat`). **Nothing was dropped**: every accession is in
 `src/funsuite_bgc_np/resources/tf/tf_domains.tsv` with the columns this page summarises. The transcription-factor
 annotator and `docs/bgc_annotate.md` §15 say how the list is used.
+
+## The six questions of card T331 and what was decided
+
+The user (2026-10-21) accepted the card's recommendations instead of waiting for the PI (board decision 42: the
+sheet's answer A, "Accept the six recommendations") and answered the sixth (board decision 43). Where the
+decisions and the card write no recommendation, the resource stays as built; that is said here, never guessed.
+Card T401 asked afterwards what those answers left open (the status of rows 4 and 5, the table of row 6); the user
+answered it on 2026-10-22 (board decision 48), and the table says so where it applies.
+
+| # | question | decided | effect on the resources |
+|---|---|---|---|
+| 1 | IPR012294 (deleted, only member SSF55945 integrated nowhere) | keep matching it through SSF55945, `conditional` | none |
+| 2 | IPR012340 (in the workbook's Shelest sheet, not in Shelest 2017's Table 1) | the PI's own addition: keep it, source `PI` | its `source` is `PI` (it was `Shelest2017`) |
+| 3 | the 14 homologous superfamilies, seven of them not `conditional` | keep the roles decision 39 confirmed | none |
+| 4 | `te_domains.tsv` | stays as its recorded query built it (board decision 42); that answer stands for the PI's confirmation (board decision 48, card T401) | the 147 rows' `curation_status` is `confirmed` (it was `proposed`) |
+| 5 | LovE has no known-regulator entry | add Q9Y7D3 (*Aspergillus terreus*) with a citation; the rest of the question (every characterized ortholog or one organism per seed; the optional `funregulation` lists) has no recommendation written and stays as built | one entry added to `known_regulators.tsv` (60 kept, 33 left out); every other row is unchanged and stays `auto`: the PI never reviewed the rule's choices (board decision 48) |
+| 6 | genome-wide family counts once InterProScan runs on BGC proteins only | the BGC-gene counts are enough (board decision 43) | none to the resources: no genome-wide domain source is added. The annotator's `interproscan_run` counts table, byte for byte the `bgc_genes` one since decision 41, is dropped (board decision 48, card T401) |
 
 ## Roles
 
@@ -15,9 +33,12 @@ The roles are the PI's proposed ones, **confirmed as proposed** (board decision 
 
 | | `dbd` | `coregulator` | `conditional` | all |
 |---|---|---|---|---|
-| Shelest2017 | 50 | 14 | 16 | 80 |
+| Shelest2017 | 50 | 14 | 15 | 79 |
+| PI | 0 | 0 | 1 | 1 |
 | MycoCosm | 36 | 41 | 32 | 109 |
 | all | 86 | 55 | 48 | 189 |
+
+The source of IPR012340 is `PI`: the PI's own addition to the Shelest sheet (board decision 42, question 2; see *The list and its sources*). It is still one of the workbook's 80 Shelest-sheet rows.
 
 Every `conditional` entry (it never makes a protein a transcription factor on its own):
 
@@ -38,7 +59,7 @@ Every `conditional` entry (it never makes a protein a transcription factor on it
 | IPR010985 | Shelest2017 | Ribbon-helix-helix | superfamily_suspected |
 | IPR012294 | Shelest2017 | Transcription factor TFIID, C-terminal/DNA glycosylase, N-terminal | superfamily_suspected;enzyme_fold |
 | IPR016177 | Shelest2017 | DNA-binding, integrase-type | superfamily_suspected;te_confusable |
-| IPR012340 | Shelest2017 | Nucleic acid-binding, OB-fold | superfamily_suspected;enzyme_fold |
+| IPR012340 | PI | Nucleic acid-binding, OB-fold | superfamily_suspected;enzyme_fold |
 | PF00097 | MycoCosm | Zinc finger, C3HC4 type (RING finger) | - |
 | PF00313 | MycoCosm | 'Cold-shock' DNA-binding domain | rna_binding |
 | PF00397 | MycoCosm | WW domain | - |
@@ -89,28 +110,31 @@ those signatures that no entry integrates (`match_accessions`); its role is the 
 
 **No successor entry:** IPR012294. No InterPro 110.0 entry integrates its
 former signature, so the list entry matches that signature itself (a SUPERFAMILY model). This is the one
-reading of the list that is not an InterPro entry's; it is flagged here for the PI.
+reading of the list that is not an InterPro entry's. Kept (board decision 42, question 1): the entry matches
+through that signature and stays `conditional`; matching it through the TBP-domain superfamily entry
+(IPR012295) or dropping it, the two other ways the card named, were not chosen.
 
 ## Homologous superfamilies (14)
 
 The card makes a homologous-superfamily entry `conditional` by default; decision 39 confirmed the proposed roles,
-so each keeps its role. Those whose confirmed role is not `conditional` are flagged for the PI.
+so each keeps its role, and board decision 42 (question 3) keeps all fourteen as they are, the seven whose role is
+not `conditional` included (marked below).
 
 | accession | current name | confirmed role | flags |
 |---|---|---|---|
-| IPR008917 | Transcription factor, Skn-1-like, DNA-binding domain superfamily | dbd (flagged) | superfamily_suspected |
-| IPR008967 | p53-like transcription factor, DNA-binding domain superfamily | dbd (flagged) | superfamily_suspected |
-| IPR009044 | ssDNA-binding transcriptional regulator | coregulator (flagged) | superfamily_suspected |
+| IPR008917 | Transcription factor, Skn-1-like, DNA-binding domain superfamily | dbd (not conditional, kept) | superfamily_suspected |
+| IPR008967 | p53-like transcription factor, DNA-binding domain superfamily | dbd (not conditional, kept) | superfamily_suspected |
+| IPR009044 | ssDNA-binding transcriptional regulator | coregulator (not conditional, kept) | superfamily_suspected |
 | IPR009057 | Homeodomain-like superfamily | conditional | superfamily_suspected;te_confusable |
 | IPR009061 | Putative DNA-binding domain superfamily | conditional | superfamily_suspected |
-| IPR010919 | SAND-like domain superfamily | dbd (flagged) | superfamily_suspected |
+| IPR010919 | SAND-like domain superfamily | dbd (not conditional, kept) | superfamily_suspected |
 | IPR010921 | Trp repressor/replication initiator | conditional | superfamily_suspected |
 | IPR010982 | Lambda repressor-like, DNA-binding domain superfamily | conditional | superfamily_suspected |
 | IPR010985 | Ribbon-helix-helix | conditional | superfamily_suspected |
-| IPR015988 | STAT transcription factor, coiled coil | coregulator (flagged) | - |
-| IPR016032 | Signal transduction response regulator, C-terminal effector | dbd (flagged) | bacterial_type;superfamily_suspected |
+| IPR015988 | STAT transcription factor, coiled coil | coregulator (not conditional, kept) | - |
+| IPR016032 | Signal transduction response regulator, C-terminal effector | dbd (not conditional, kept) | bacterial_type;superfamily_suspected |
 | IPR016177 | DNA-binding domain superfamily | conditional | superfamily_suspected;te_confusable |
-| IPR025659 | Tubby-like, C-terminal | dbd (flagged) | - |
+| IPR025659 | Tubby-like, C-terminal | dbd (not conditional, kept) | - |
 | IPR012340 | Nucleic acid-binding, OB-fold | conditional | superfamily_suspected;enzyme_fold |
 
 ## Names that differ from the current release (53)
@@ -205,10 +229,10 @@ entries that matched it (`dbd`, then `coregulator`, then `conditional`); each en
 ## The list and its sources
 
 Shelest 2017 (Front. Genet. 8:53, doi:10.3389/fgene.2017.00053, PMID 28523015, CC BY), Table 1 "TF-type
-DNA-binding domains typically found in fungal species": 79 accessions; the list's Shelest2017
+DNA-binding domains typically found in fungal species": 79 accessions; the list's Shelest
 sheet holds 80, in the table's order.
 
-- In the list and not in Table 1: IPR012340 (IPR012340: the paper's full text does not name it; its Table S9, "List of DNA-binding domains used for the definition of TFs", could not be fetched here, so the source of this entry is not verified)
+- In the list and not in Table 1: IPR012340 (IPR012340: the paper's full text does not name it; its Table S9, "List of DNA-binding domains used for the definition of TFs", could not be fetched here, so the paper's own list is not checked. Decided (board decision 42, question 2): the PI's own addition, kept, source `PI`)
 - In Table 1 and not in the list: none
 - Names the PI expanded or shortened (13): IPR000571 "Zinc finger CCCH-type" -> "Zinc finger, CCCH-type"; IPR001083 "Copper fist DNA-binding*" -> "Copper fist DNA-binding"; IPR001138 "Zn2 Cys6 Zn_cluster*" -> "Zn_cluster"; IPR001289 "CCAAT-binding TF, subunit B" -> "CCAAT-binding transcription factor, subunit B"; IPR001471 "Pathogenesis-related TF and ERF, DBD" -> "Pathogenesis-related transcriptional factor and ERF, DNA-binding"; IPR003163 "APSES-type DNA-binding domain*" -> "APSES-type DNA-binding domain"; IPR003316 "E2F/dimerisation partner (TDP)" -> "Transcription factor E2F/dimerisation partner (TDP)"; IPR003958 "TF CBF/NF-Y/archaeal histone" -> "Transcription factor CBF/NF-Y/archaeal histone"; IPR004827 "Basic-leucine zipper (bZIP) TF" -> "Basic-leucine zipper (bZIP) transcription factor"; IPR006856 "Mating-type protein MAT alpha 1*" -> "Mating-type protein MAT alpha 1"; IPR008917 "Eukaryotic transcription factor, Skn-1-like" -> "Eukaryotic transcription factor, Skn-1-like, DNA-binding"; IPR012294 "Transcription factor TFIID, C-terminal" -> "Transcription factor TFIID, C-terminal/DNA glycosylase, N-terminal"; IPR016032 "Signal transduction response regulator, C-term. effector" -> "Signal transduction response regulator, C-terminal effector"
 - MycoCosm sheet: 109 Pfam families of MycoCosm's "Transcription Factors" view (JGI). The page the PI read was
@@ -218,8 +242,9 @@ sheet holds 80, in the table's order.
 
 A `te_confusable` DBD does not make a protein a transcription factor when the protein also matches one of these
 families. They are chosen by a recorded query, not by hand: Pfam 38.2 families (pfam_a.dat) whose description (DE) or identifier (ID) matches /transpos\|integrase\|reverse transcriptase/i, less those whose description matches /telomerase/i (telomerase reverse transcriptase: a host enzyme, not a transposable element); /regulator of ty1 transposition/i (a host protein that regulates Ty1 transposition (RTT105, RTT107), not a transposable element); /conjugative\|conjugal/i (an accessory protein of bacterial conjugative transposons (conjugation machinery, no transposase or integrase)); /retro-transposon transporting motif/i (a nucleoporin motif named after the retrotransposon it binds, not a transposable-element domain).
-147 families are kept; `curation_status` is `proposed` (the PI reviews the list). Left out by the
-query's exclusions (15):
+147 families are kept. By board decision 42 (question 4) the list stays as the recorded query built it, and
+board decision 48 (card T401) takes that answer for the PI's confirmation: `curation_status` is `confirmed` on every
+row. Left out by the query's exclusions (15):
 
 | accession | description | why |
 |---|---|---|
@@ -250,7 +275,7 @@ pinned by accession, entry version, sequence version and sequence key (UniSave a
 | AflR | pathway_specific | 4 (M2YIY2, P41765, P52957, Q6UEG8) | 1 |
 | AflS/AflJ | coactivator | 3 (A0A7U2QXY7, O42716, M2YJ20) | 1 |
 | GliZ | pathway_specific | 1 (Q4WMK0) | 0 |
-| LovE | pathway_specific | 0 (-) | 2 |
+| LovE | pathway_specific | 1 (Q9Y7D3 (added)) | 1 |
 | Tri6 | pathway_specific | 2 (G0KYB3, Q00856) | 0 |
 | Tri10 | pathway_specific | 1 (Q9C1B5) | 1 |
 | Fum21 | pathway_specific | 1 (W7LKW1) | 0 |
@@ -261,7 +286,19 @@ pinned by accession, entry version, sequence version and sequence key (UniSave a
 | PacC | global | 6 (Q00202, Q01864, Q4WY67, Q6H8R9, Q870A3, Q96X49) | 10 |
 | AreA | global | 2 (O13415, P17429) | 4 |
 
-**Not sourced by the rule:** LovE. No reviewed entry carries experimental evidence in its FUNCTION comment: UniProt describes the protein as a regulator from other evidence. It is left out rather than added by hand; the PI may add it with a citation.
+**Not sourced by the rule:** LovE. No reviewed entry carries experimental evidence in its FUNCTION comment: UniProt describes the protein as a regulator from other evidence.
+
+**Added by the board (board decision 42, question 5; `curation_status` `confirmed`, the other rows are `auto`):**
+
+- LovE: Q9Y7D3 (LOVE_ASPTE, Aspergillus terreus; entry version 78, sequence version 1, 503 residues), citation PMID:10334994 and PMID:19781329. The papers, checked on 2026-10-22 against the entry's own references in UniProtKB and the abstracts in PubMed:
+  - PMID:10334994: Kennedy J, et al. Modulation of polyketide synthase activity by accessory proteins during lovastatin biosynthesis. Science 284:1368-1372 (1999), the lovastatin cluster paper the entry's sequence comes from (UniProt: nucleotide sequence, identification, pathway, probable function)
+  - PMID:19781329: Huang X, Li HM. Cloning and bioinformatic analysis of lovastatin biosynthesis regulatory gene lovE. Chin Med J 122:1800-1805 (2009), whose abstract concludes that lovE is a regulatory gene and LovE a GAL4-like transcriptional factor (a cloning and a bioinformatic analysis)
+
+The rest of question 5 (every characterized ortholog or one organism per seed; the optional `funregulation` lists
+the pack mentions) has no recommendation written and stays as built: every characterized ortholog the rule keeps is
+listed, and no other list is read. The rule's rows stay `auto` (board decision 48, card T401): the user kept
+them as built, but the PI never reviewed the rule's choices (every characterized ortholog it keeps) entry by entry,
+so nothing says they are confirmed. Only the row a decision added is.
 
 Left out, with the reason:
 
@@ -270,7 +307,6 @@ Left out, with the reason:
 | AflR | P43651 | Aspergillus parasiticus | its FUNCTION comment carries no experimental evidence (ECO:0000269) |
 | AflS/AflJ | Q6UEG5 | Aspergillus parasiticus (strain ATCC 56775 / NRRL 5862 / SRRC 143 / SU-1) | its FUNCTION comment does not describe a regulator: Versiconal hemiacetal acetate esterase; part of the gene cluster that mediates the biosynthesis of aflatoxins, a group o |
 | LovE | Q0C8L8 | Aspergillus terreus (strain NIH 2624 / FGSC A1156) | its FUNCTION comment carries no experimental evidence (ECO:0000269) |
-| LovE | Q9Y7D3 | Aspergillus terreus | its FUNCTION comment carries no experimental evidence (ECO:0000269) |
 | Tri10 | G0KYB0 | Trichoderma arundinaceum | its FUNCTION comment carries no experimental evidence (ECO:0000269) |
 | VelB | A8NYG2 | Coprinopsis cinerea (strain Okayama-7 / 130 / ATCC MYA-4618 / FGSC 9003) | its FUNCTION comment carries no experimental evidence (ECO:0000269) |
 | VelB | B0CXQ2 | Laccaria bicolor (strain S238N-H82 / ATCC MYA-4686) | its FUNCTION comment carries no experimental evidence (ECO:0000269) |

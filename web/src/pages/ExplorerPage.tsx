@@ -71,20 +71,22 @@ export const ExplorerPage: React.FC<{ navigate: (route: string) => void }> = ({ 
                   type="button"
                   key={s.id}
                   onClick={() => loadSampleById(s.id)}
-                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white dark:bg-dark-900 border border-slate-300 dark:border-slate-700 hover:border-cyan-500 hover:bg-cyan-50/50 dark:hover:bg-dark-800 text-xs font-mono font-bold text-slate-900 dark:text-slate-100 transition cursor-pointer shadow-sm focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
+                  className={`inline-flex max-w-full items-center gap-2 px-4 py-2.5 rounded-xl bg-white dark:bg-dark-900 border border-slate-300 dark:border-slate-700 hover:border-cyan-500 hover:bg-cyan-50/50 dark:hover:bg-dark-800 text-xs font-mono font-bold text-slate-900 dark:text-slate-100 transition cursor-pointer shadow-sm focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none${s.unreadable ? ' flex-wrap' : ''}`}
                 >
-                  <span className="text-cyan-700 dark:text-cyan-400">{s.id}</span>
+                  <span className="text-cyan-700 dark:text-cyan-400 max-w-full break-words">{s.id}</span>
                   {s.organism && (
-                    <span className="font-sans font-normal text-slate-600 dark:text-slate-400">
+                    <span className="font-sans font-normal text-slate-600 dark:text-slate-400 max-w-full break-words">
                       ({s.organism})
                     </span>
                   )}
-                  {s.unreadable && (
-                    <span className="font-sans font-normal text-rose-800 dark:text-rose-300 break-words text-left">
-                      (unreadable: {s.error})
-                    </span>
-                  )}
-                  <span className="text-cyan-700 dark:text-cyan-400 font-bold">&rarr;</span>
+                  <span className="inline-flex max-w-full items-center gap-2">
+                    {s.unreadable && (
+                      <span className="font-sans font-normal text-rose-800 dark:text-rose-300 min-w-0 [overflow-wrap:anywhere] text-left">
+                        (unreadable: {s.error})
+                      </span>
+                    )}
+                    <span className="text-cyan-700 dark:text-cyan-400 font-bold">&rarr;</span>
+                  </span>
                 </button>
               ))}
             </div>

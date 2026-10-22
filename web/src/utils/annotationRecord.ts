@@ -30,10 +30,17 @@ import { BGC_ANNOTATE, CHEMICAL_STRUCTURE, stepTitle } from './steps.ts';
  *   (`not_in_dataset`), a summary of a run that ran no annotator (`no_annotator`: every gene E5 / unknown, the absence of an
  *   annotation and not a finding), an annotator that did not search a gene (`tools_run`: "not run", never "none found"), a
  *   value only one annotator sets that it did not set (integrity, localization, TM count, the TF and TC families), and the
- *   BGC-level rows: absent from the dataset (`context_rows` missing: card T350 may serve them per BGC) or recorded as none.
- * - THE EVIDENCE ROWS of a gene are not in the dataset (the server sends the summaries; the rows are
- *   `bgc_annotate/evidence/<annotator>.tsv`): a gene's evidence ids are listed with where their rows are, and only the rows the
- *   dataset holds (a BGC's own `context_rows`) are shown in full, with tool, version, method and level hint.
+ *   BGC-level rows: loading, refused by the server (its words), recorded as none, or not askable (a dataset opened from a file).
+ * - THE BGC-LEVEL EVIDENCE ROWS are not in the dataset (T350, decision 42: `BGC_ANNOTATION_NOT_IN_DATASET`, 70 % of the bytes of
+ *   the NC_007199.1 dataset): the page asks `GET /api/results/annotation-context` for the BGC it shows (`utils/useBgcContextRows.ts`
+ *   through `services/api.ts`) and this file words the answer (`contextRowsFromResponse`). A dataset written before T350 may still
+ *   carry them inline (`inlineContextRows`), and then nothing is asked.
+ * - THE EVIDENCE ROWS of a gene are not in the dataset either (the rows are `bgc_annotate/evidence/<annotator>.tsv`, T352, decision
+ *   42): when a gene's evidence is opened the page asks `GET /api/results/annotation-evidence` for the rows behind the summaries of the
+ *   BGC's genes (`utils/useBgcGeneEvidenceRows.ts` through `services/api.ts`) and this file words the answer
+ *   (`geneEvidenceFromResponse`, `geneEvidenceOf`): loading, the server's refusal, "opened from a file", or the rows the gene's
+ *   `evidence_ids` name, each with tool, version, method, level hint and qualifiers, and the ids the tables hold no row for, said
+ *   apart (never a row invented for them).
  *
  * Pure: types and the step catalogue only are imported, so `annotationRecord.test.mjs` runs it without a browser.
  */
@@ -127,7 +134,7 @@ export const LEVEL_DEFINITIONS: Readonly<Record<EvidenceLevel, string>> = {
   E1: 'A ref_hit to an experimentally characterized protein at the identity and coverages of spec §5 (a P450 at identity 0.70, P1), class-consistent, integrity competent or not_applicable. The only path to a reaction_class.',
   E2: 'A family or subfamily from a specialized classifier or curated model and integrity competent for that family.',
   E3: 'A domain or family assignment, a ref_hit that misses E1 at identity of at least 0.30, or a TF known-ortholog match (never E2).',
-  E4: "Evidence only from ML predictors, structural similarity, FunSuite heuristics, antiSMASH's bacterial-trained predictions, the unconfirmed fungal SM library, or a ref_hit under 0.30 identity.",
+  E4: "Evidence only from ML predictors, structural similarity, FunSuite heuristics, antiSMASH's bacterial-trained predictions, the unconfirmed fungal SM library, a ref_hit under 0.30 identity, or a CAZy family only one dbCAN profile method names (T399).",
   E5: 'No row, or only rows that never inform a role (antiSMASH TTA codons, identity labels).',
 };
 
@@ -296,11 +303,29 @@ export const ANNOTATION_NO_ANNOTATOR = `${STEP} ran no annotator on this sample,
 /** A gene the BGC's summary does not list, or with no summary of its own, while the BGC has one. */
 export const GENE_NOT_IN_SUMMARY = `${STEP}'s summary of this cluster does not list this gene: its report was written for another BGC Mining result. Re-run ${STEP} on this sample.`;
 
-/** Where a gene's evidence rows are: the dataset carries their ids, not the rows. */
-export const GENE_ROWS_NOT_SENT = `A gene's evidence rows are not sent to this page: they are in bgc_annotate/evidence/<annotator>.tsv of the sample's results, one row per feature, under these evidence ids.`;
+/** The gene evidence rows are on their way from the server (T352). */
+export const GENE_EVIDENCE_LOADING = "Loading the evidence rows behind this cluster's gene summaries from the server.";
 
-/** A BGC summary without its BGC-level rows in the dataset (card T350 may serve them per BGC). */
-export const CONTEXT_ROWS_NOT_IN_DATASET = `The loaded dataset does not carry this cluster's BGC-level evidence rows: they are in bgc_annotate/evidence/<annotator>.bgc.tsv of the sample's results.`;
+/** What the page says before the server's own words when it did not give the gene evidence rows (T352). */
+export const GENE_EVIDENCE_FAILED = "The server did not give the evidence rows of this cluster's genes:";
+
+/** A dataset opened from a file has no sample on the server to ask: the rows are in the sample's results (T352). */
+export const GENE_EVIDENCE_NOT_SERVED = `This dataset was opened from a file, so there is no sample on the server to ask for the evidence rows of this cluster's genes: they are in bgc_annotate/evidence/<annotator>.tsv of the sample's results, one row per feature, under the evidence ids listed here.`;
+
+/** Evidence ids the summary lists and the tables hold no row of the gene for (T352): never a row made up for them. */
+export const GENE_EVIDENCE_NOT_FOUND = `The summary lists these evidence ids and the sample's evidence tables (bgc_annotate/evidence/<annotator>.tsv) hold no row of this gene under them: the tables and the report come from different runs, or a table was removed. Re-run ${STEP} on this sample.`;
+
+/** What the rows shown are, and where the rest are (T352): the server sends the rows a value rests on. */
+export const GENE_EVIDENCE_SCOPE = `These are the rows the values above rest on, as the evidence tables record them. The annotators' other rows for this gene are in bgc_annotate/evidence/<annotator>.tsv of the sample's results.`;
+
+/** The BGC-level rows are on their way from the server (T350). */
+export const CONTEXT_ROWS_LOADING = "Loading this cluster's BGC-level evidence rows from the server.";
+
+/** What the page says before the server's own words when it did not give the BGC-level rows (T350). */
+export const CONTEXT_ROWS_FAILED = "The server did not give this cluster's BGC-level evidence rows:";
+
+/** A dataset opened from a file has no sample on the server to ask: the rows are in the sample's results (T350). */
+export const CONTEXT_ROWS_NOT_SERVED = `This dataset was opened from a file, so there is no sample on the server to ask for this cluster's BGC-level evidence rows: they are in bgc_annotate/evidence/<annotator>.bgc.tsv of the sample's results.`;
 
 /** A BGC summary whose BGC-level rows are recorded as none. */
 export const CONTEXT_ROWS_NONE = `${STEP} recorded no BGC-level evidence row for this cluster.`;
@@ -367,6 +392,14 @@ export interface EvidenceRowView {
   position: string | null;
   /** `20.83 (pwm_score)`, or null when the row records no score. */
   score: string | null;
+  /** The row's qualifiers (a JSON object) as recorded, in the order recorded; `[]` when the row has none. */
+  qualifiers: QualifierView[];
+}
+
+/** One qualifier of a row: its key and its value as text (a string as it is, anything else as compact JSON). */
+export interface QualifierView {
+  key: string;
+  value: string;
 }
 
 /** The rows of one annotator and feature type, in the order the report keeps them. */
@@ -376,10 +409,25 @@ export interface EvidenceRowGroup {
   rows: EvidenceRowView[];
 }
 
+/**
+ * A BGC's BGC-level rows as the page can show them now: on their way (`loading`), refused or unreadable (`error`: the server's
+ * words), not askable (`not_served`: a dataset opened from a file, with no rows inline), recorded as none, or the rows.
+ */
 export type ContextRowsView =
-  | { state: 'not_in_dataset'; note: string }
+  | { state: 'loading'; note: string }
+  | { state: 'error'; note: string }
+  | { state: 'not_served'; note: string }
   | { state: 'none'; note: string }
   | { state: 'rows'; total: number; groups: EvidenceRowGroup[] };
+
+export const CONTEXT_ROWS_LOADING_VIEW: ContextRowsView = { state: 'loading', note: CONTEXT_ROWS_LOADING };
+export const CONTEXT_ROWS_NOT_SERVED_VIEW: ContextRowsView = { state: 'not_served', note: CONTEXT_ROWS_NOT_SERVED };
+
+/** The server's refusal, or the reason a request failed, in the page's words and the server's own. */
+export function contextRowsFailed(reason: string): ContextRowsView {
+  const why = reason.trim();
+  return { state: 'error', note: why === '' ? CONTEXT_ROWS_FAILED.replace(/:$/, '.') : `${CONTEXT_ROWS_FAILED} ${why}` };
+}
 
 const fmt = (value: number): string => (Number.isInteger(value) ? value.toLocaleString('en-US') : Number(value.toPrecision(4)).toString());
 
@@ -413,6 +461,7 @@ function rowView(row: AnnotationEvidence): EvidenceRowView | null {
     ecoId: isEvidenceClass(evidenceClass) ? EVIDENCE_CLASS_ECO[evidenceClass].id : null,
     position: start !== null && end !== null ? `${fmt(start)}–${fmt(end)} on the ${onGenome ? 'genome' : 'protein'}` : null,
     score: score !== null ? `${fmt(score)}${text(row.score_kind) ? ` (${row.score_kind})` : ''}` : null,
+    qualifiers: Object.entries(qualifiers).map(([key, value]) => ({ key, value: typeof value === 'string' ? value : JSON.stringify(value) })),
   };
 }
 
@@ -469,7 +518,8 @@ export interface BgcSummaryView {
   /** The vocabulary's annotators that did not run on this cluster (not requested, or failed: the report says which). */
   annotatorsNotRun: string[];
   method: string;
-  contextRows: ContextRowsView;
+  /** The BGC-level rows the dataset itself carries (a dataset written before T350), or null: the page asks the server. */
+  inlineContextRows: ContextRowsView | null;
 }
 
 export type BgcAnnotationView =
@@ -477,17 +527,99 @@ export type BgcAnnotationView =
   | { state: 'no_annotator'; note: string; bgcId: string; genes: number; method: string }
   | { state: 'annotated'; summary: BgcSummaryView };
 
-function contextRowsOf(summary: Record<string, unknown>): ContextRowsView {
-  if (!('context_rows' in summary) || summary.context_rows === undefined || summary.context_rows === null) {
-    return { state: 'not_in_dataset', note: CONTEXT_ROWS_NOT_IN_DATASET };
-  }
-  const raw = summary.context_rows;
-  if (!isObject(raw)) return { state: 'not_in_dataset', note: CONTEXT_ROWS_NOT_IN_DATASET };
+/** The rows of an object of evidence rows by evidence id: the rows, or none. */
+function rowsView(raw: Record<string, unknown>): ContextRowsView {
   const rows = Object.values(raw)
     .map((row) => rowView(row as AnnotationEvidence))
     .filter((row): row is EvidenceRowView => row !== null);
   if (rows.length === 0) return { state: 'none', note: CONTEXT_ROWS_NONE };
   return { state: 'rows', total: rows.length, groups: groupRows(rows) };
+}
+
+/**
+ * The BGC-level rows a dataset itself carries on a BGC's summary, or `null` when it carries none (T350: the dataset the server
+ * serves never does, so the page asks for them; a dataset written before T350 and opened from a file may, and then they are
+ * read as they stand). `{}` is a record of none, which is not the rows being absent.
+ */
+export function inlineContextRows(bgc?: Pick<ConsolidatedBGC, 'annotation'> | null): ContextRowsView | null {
+  const summary: unknown = bgc?.annotation;
+  if (!isObject(summary) || !('context_rows' in summary)) return null;
+  const raw = summary.context_rows;
+  return isObject(raw) ? rowsView(raw) : null;
+}
+
+/**
+ * The server's answer to `GET /api/results/annotation-context` for `bgcId` as the page shows it: the rows, or none. An answer
+ * that is not that body, or is for another BGC, is an error and never rows (the page does not guess what it was sent).
+ */
+export function contextRowsFromResponse(payload: unknown, bgcId: string): ContextRowsView {
+  if (!isObject(payload) || !isObject(payload.context_rows)) return contextRowsFailed('its answer holds no object of evidence rows.');
+  if (payload.bgc_id !== bgcId) return contextRowsFailed(`its answer is for BGC ${String(payload.bgc_id)}, not ${bgcId}.`);
+  return rowsView(payload.context_rows);
+}
+
+/**
+ * The gene evidence rows of a BGC's genes as the page can show them now (T352): on their way (`loading`), refused or unreadable
+ * (`error`: the server's words), not askable (`not_served`: a dataset opened from a file), or the rows, by gene (locus tag) and by
+ * evidence id. A gene with no entry has no row; which ids of a gene have none is `geneEvidenceOf`'s answer.
+ */
+export type GeneEvidenceRowsView =
+  | { state: 'loading'; note: string }
+  | { state: 'error'; note: string }
+  | { state: 'not_served'; note: string }
+  | { state: 'rows'; byGene: ReadonlyMap<string, ReadonlyMap<string, EvidenceRowView>> };
+
+export const GENE_EVIDENCE_LOADING_VIEW: GeneEvidenceRowsView = { state: 'loading', note: GENE_EVIDENCE_LOADING };
+export const GENE_EVIDENCE_NOT_SERVED_VIEW: GeneEvidenceRowsView = { state: 'not_served', note: GENE_EVIDENCE_NOT_SERVED };
+
+/** The server's refusal, or the reason a request failed, in the page's words and the server's own. */
+export function geneEvidenceFailed(reason: string): GeneEvidenceRowsView {
+  const why = reason.trim();
+  return { state: 'error', note: why === '' ? GENE_EVIDENCE_FAILED.replace(/:$/, '.') : `${GENE_EVIDENCE_FAILED} ${why}` };
+}
+
+/**
+ * The server's answer to `GET /api/results/annotation-evidence` for `bgcId` as the page shows it. An answer that is not that body, or
+ * is for another BGC, is an error and never rows. A row is shown for the gene it is the row of and under its own evidence id: a row
+ * that names another gene, or another id than its key, or that has no id or annotator, is dropped (its id is then one the tables
+ * hold no row for), so no gene is shown another gene's row.
+ */
+export function geneEvidenceFromResponse(payload: unknown, bgcId: string): GeneEvidenceRowsView {
+  if (!isObject(payload) || !isObject(payload.gene_rows)) return geneEvidenceFailed('its answer holds no object of gene evidence rows.');
+  if (payload.bgc_id !== bgcId) return geneEvidenceFailed(`its answer is for BGC ${String(payload.bgc_id)}, not ${bgcId}.`);
+  const byGene = new Map<string, ReadonlyMap<string, EvidenceRowView>>();
+  for (const [locusTag, rows] of Object.entries(payload.gene_rows)) {
+    if (!isObject(rows)) return geneEvidenceFailed(`its answer holds no object of rows for gene ${locusTag}.`);
+    const held = new Map<string, EvidenceRowView>();
+    for (const [evidenceId, raw] of Object.entries(rows)) {
+      const row = isObject(raw) && raw.locus_tag === locusTag && raw.evidence_id === evidenceId ? rowView(raw as unknown as AnnotationEvidence) : null;
+      if (row !== null) held.set(evidenceId, row);
+    }
+    if (held.size > 0) byGene.set(locusTag, held);
+  }
+  return { state: 'rows', byGene };
+}
+
+/** What the drawer of one gene shows of its evidence rows. */
+export type GeneEvidenceView =
+  | { state: 'loading' | 'error' | 'not_served'; note: string }
+  | { state: 'rows'; shown: EvidenceRowView[]; notFound: string[] };
+
+/**
+ * A gene's evidence ids resolved against the rows the server gave: the rows in the order of the ids, and the ids the answer holds no
+ * row of this gene for (`notFound`). While the answer is not rows, it is the view's own note (the ids are still listed by the drawer).
+ */
+export function geneEvidenceOf(view: GeneEvidenceRowsView, locusTag: string, ids: readonly string[]): GeneEvidenceView {
+  if (view.state !== 'rows') return { state: view.state, note: view.note };
+  const held = view.byGene.get(locusTag);
+  const shown: EvidenceRowView[] = [];
+  const notFound: string[] = [];
+  for (const id of ids) {
+    const row = held?.get(id);
+    if (row) shown.push(row);
+    else notFound.push(id);
+  }
+  return { state: 'rows', shown, notFound };
 }
 
 const familyList = (values: unknown, annotator: string, run: readonly string[]): AnnotatorListView => {
@@ -551,7 +683,7 @@ export function bgcAnnotation(bgc?: Pick<ConsolidatedBGC, 'annotation' | 'genes'
       annotatorsRun: run,
       annotatorsNotRun: ANNOTATORS.filter((name) => !run.includes(name)),
       method,
-      contextRows: contextRowsOf(raw),
+      inlineContextRows: inlineContextRows(bgc),
     },
   };
 }
@@ -721,18 +853,4 @@ export function geneAnnotation(
   const raw: unknown = gene.annotation;
   if (!isObject(raw) || !strings(bgcRaw.locus_tags).includes(gene.locus_tag)) return { state: 'not_in_summary', note: GENE_NOT_IN_SUMMARY };
   return { state: 'annotated', gene: geneSummary(raw, bgcRun) };
-}
-
-/** A gene's evidence ids, split into the rows the dataset holds (a BGC row of `context_rows`) and the ids whose rows it does not. */
-export function evidenceRowsOf(ids: readonly string[], rows: ContextRowsView): { shown: EvidenceRowView[]; notSent: string[] } {
-  const byId = new Map<string, EvidenceRowView>();
-  if (rows.state === 'rows') for (const group of rows.groups) for (const row of group.rows) byId.set(row.evidenceId, row);
-  const shown: EvidenceRowView[] = [];
-  const notSent: string[] = [];
-  for (const id of ids) {
-    const row = byId.get(id);
-    if (row) shown.push(row);
-    else notSent.push(id);
-  }
-  return { shown, notSent };
 }

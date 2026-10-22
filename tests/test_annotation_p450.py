@@ -161,7 +161,7 @@ def _json() -> dict[str, Any]:
 
 
 def _fixed_json() -> dict[str, Any]:
-    """The fixture's run with the PANTHER matches of the four P450s of the real run with upstream's TreeGrafter fix."""
+    """The fixture's run with the PANTHER matches of the real run with upstream's TreeGrafter fix (cards T326, T343, T344)."""
     data = _json()
     fixed = json.loads((FIXTURE / "panther_treegrafter_fixed.json").read_text(encoding="utf-8"))["matches"]
     for result in data["results"]:
@@ -456,17 +456,40 @@ class TestTheCladesOfTheRealRun:
             assert "not a CYP family of the nomenclature" in q["not_a_cyp_name"]
 
     def test_the_subfamilies_fill_in_once_treegrafter_assigns_them(self, tmp_path):
-        """The PANTHER matches of the real run with upstream's TreeGrafter fix (card T326): the same code writes the
-        subfamily it assigned, with its graft point; a P450 the fixed run did not cover keeps its family."""
+        """The PANTHER matches of the real run with upstream's TreeGrafter fix (a PANTHER-only run of the 177 BGC proteins
+        with the script setup installs, card T344): the same code writes the subfamily it assigned to each of the six
+        P450s, with its graft point and ancestral node."""
         reading = _reading(_fixed_json(), tmp_path)
-        expected = {"AFUA_6G08460": "PTHR24287:SF5", "AFUA_6G13940": "PTHR46206:SF10", "AFUA_6G09760": "PTHR24305:SF162", "AFUA_6G09730": "PTHR46206:SF6"}
-        for tag, subfamily in expected.items():
+        expected = {
+            "AFUA_6G08460": ("PTHR24287:SF5", "AN49", "PTN002800988"),
+            "AFUA_6G09670": ("PTHR24303:SF31", "AN0", "PTN007792746"),
+            "AFUA_6G09730": ("PTHR46206:SF6", "AN7", "PTN002920933"),
+            "AFUA_6G09760": ("PTHR24305:SF162", "AN157", "PTN002802355"),
+            "AFUA_6G13940": ("PTHR46206:SF10", "AN52", "PTN002920944"),
+            "AFUA_6G13945": ("PTHR46206:SF3", "AN48", "PTN002920941"),
+        }
+        for tag, (subfamily, node, graft_point) in expected.items():
             (row,) = clade_rows(reading.candidates[_key(tag)], reading)
             q = row["qualifiers"]
-            assert row["feature_id"] == subfamily and q["rank"] == "subfamily" and q["family"] == subfamily.split(":")[0]
-            assert q["graft_point"].startswith("PTN") and q["ancestral_node"].startswith("AN") and "subfamily_reason" not in q
+            assert row["feature_id"] == subfamily and q["rank"] == "subfamily" and q["subfamily"] == subfamily, tag
+            assert q["family"] == subfamily.split(":")[0] and (q["ancestral_node"], q["graft_point"]) == (node, graft_point), tag
+            assert "subfamily_reason" not in q and "subfamily_known_cause" not in q, tag
+            assert row["method"] == "upstream:InterProScan@6.0.3.0" and row["level_hint"] == "E3", tag
+
+    def test_a_p450_treegrafter_did_not_place_keeps_its_family_beside_the_placed_ones(self, tmp_path):
+        """One P450 with the match the release's script wrote (a family, no node: TreeGrafter did not place it) among
+        five the fixed run placed: its row is the family and says why, the others keep their subfamily."""
+        data = _fixed_json()
+        release = {r["xref"][0]["id"]: [m for m in r["matches"] if m["signature"]["signatureLibraryRelease"]["library"] == "PANTHER"] for r in _json()["results"]}
+        for result in data["results"]:
+            if result["xref"][0]["id"] == "AFUA_6G13945":
+                result["matches"] = [m for m in result["matches"] if m["signature"]["signatureLibraryRelease"]["library"] != "PANTHER"] + release["AFUA_6G13945"]
+        reading = _reading(data, tmp_path)
         (row,) = clade_rows(reading.candidates[_key("AFUA_6G13945")], reading)
         assert row["feature_id"] == "PTHR46206" and row["qualifiers"]["rank"] == "family"
+        assert row["qualifiers"]["subfamily_reason"].endswith("did not place this match: the run gives its family only")
+        (other,) = clade_rows(reading.candidates[_key("AFUA_6G13940")], reading)
+        assert other["feature_id"] == "PTHR46206:SF10" and other["qualifiers"]["rank"] == "subfamily"
 
     def test_a_subfamily_is_never_inferred_from_a_family(self, tmp_path):
         data = _fixed_json()
@@ -772,9 +795,20 @@ class TestTheRun:
     def test_the_subfamilies_fill_in_through_the_runner(self, tmp_path, registry, mmseqs):
         sample = _tree(tmp_path)
         report = _run(sample, data=_fixed_json())
-        assert _summary(report)["panther"]["subfamilies"]["status"] == "assigned"
+        panther = _summary(report)["panther"]
+        assert panther["subfamilies"]["status"] == "assigned" and panther["rows_by_rank"] == {"family": 0, "subfamily": 6}
+        assert panther["genes_by_family"] == {"PTHR24287": 1, "PTHR24303": 1, "PTHR24305": 1, "PTHR46206": 3}
+        assert panther["genes_by_subfamily"] == {
+            "PTHR24287:SF5": 1,
+            "PTHR24303:SF31": 1,
+            "PTHR24305:SF162": 1,
+            "PTHR46206:SF10": 1,
+            "PTHR46206:SF3": 1,
+            "PTHR46206:SF6": 1,
+        }
         assert _rows(sample, "AFUA_6G13940", CYP_CLADE)[0]["feature_id"] == "PTHR46206:SF10"
-        assert _rows(sample, "AFUA_6G13945", CYP_CLADE)[0]["feature_id"] == "PTHR46206"
+        assert _rows(sample, "AFUA_6G13945", CYP_CLADE)[0]["feature_id"] == "PTHR46206:SF3"
+        assert {tag: r["panther_subfamily_status"] for tag, r in _candidates_table(sample).items()} == dict.fromkeys(P450S, "assigned")
 
     def test_each_chunk_keeps_its_assignments(self, annotated):
         sample, _ = annotated

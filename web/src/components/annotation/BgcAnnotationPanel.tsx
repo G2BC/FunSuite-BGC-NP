@@ -1,7 +1,9 @@
 import React from 'react';
 import { Info } from 'lucide-react';
 import type { ConsolidatedBGC, GeneFeature } from '../../types/bgc';
-import { BGC_ANNOTATE_COMMAND, bgcAnnotation } from '../../utils/annotationRecord';
+import { useBgcData } from '../../context/BgcDataContext';
+import { BGC_ANNOTATE_COMMAND, bgcAnnotation, type BgcSummaryView } from '../../utils/annotationRecord';
+import { useBgcContextRows } from '../../utils/useBgcContextRows';
 import { BgcAnnotationCard } from './BgcAnnotationCard';
 import { GeneRoleTable } from './GeneRoleTable';
 import { BgcEvidenceRows } from './BgcEvidenceRows';
@@ -10,7 +12,8 @@ import { BgcEvidenceRows } from './BgcEvidenceRows';
  * The BGC Annotate tab of the BGC page (T281): BGC Annotate's summary of the cluster, every gene with its role and the evidence
  * behind it, and the evidence about the cluster as a whole. When the dataset holds no summary for the cluster, or the run ran no
  * annotator, the tab says which and shows nothing else: an absent annotation is never drawn as a finding (no placeholder role,
- * level or count).
+ * level or count). The cluster's own evidence rows are not in the dataset (T350): the tab asks the server for them when it shows
+ * an annotated cluster (`utils/useBgcContextRows.ts`) and its rows section says loading, the server's refusal, none or the rows.
  */
 
 /** The not-computed state of the tab, in both themes. */
@@ -36,6 +39,24 @@ export const AnnotationNotComputed: React.FC<{ note: string; command?: boolean }
   </div>
 );
 
+/** An annotated cluster: its summary, its genes and the rows the server gives for it (the hook runs only for such a cluster). */
+const AnnotatedPanel: React.FC<{
+  bgc: ConsolidatedBGC;
+  summary: BgcSummaryView;
+  selectedGene: GeneFeature | null;
+  onSelectGene: (gene: GeneFeature | null) => void;
+}> = ({ bgc, summary, selectedGene, onSelectGene }) => {
+  const { servedSampleId } = useBgcData();
+  const { rows, retry } = useBgcContextRows(bgc, servedSampleId);
+  return (
+    <div data-testid="bgc-annotation-panel" className="space-y-6">
+      <BgcAnnotationCard summary={summary} />
+      <GeneRoleTable bgc={bgc} servedSampleId={servedSampleId} selectedGene={selectedGene} onSelectGene={onSelectGene} />
+      <BgcEvidenceRows rows={rows} onRetry={retry} />
+    </div>
+  );
+};
+
 export const BgcAnnotationPanel: React.FC<{
   bgc: ConsolidatedBGC;
   selectedGene: GeneFeature | null;
@@ -49,11 +70,5 @@ export const BgcAnnotationPanel: React.FC<{
       </div>
     );
   }
-  return (
-    <div data-testid="bgc-annotation-panel" className="space-y-6">
-      <BgcAnnotationCard summary={view.summary} />
-      <GeneRoleTable bgc={bgc} contextRows={view.summary.contextRows} selectedGene={selectedGene} onSelectGene={onSelectGene} />
-      <BgcEvidenceRows rows={view.summary.contextRows} />
-    </div>
-  );
+  return <AnnotatedPanel bgc={bgc} summary={view.summary} selectedGene={selectedGene} onSelectGene={onSelectGene} />;
 };
