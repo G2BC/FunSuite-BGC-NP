@@ -126,9 +126,15 @@ one gene model on both strands, a part on neither strand and parts on more than 
 no derivable protein (an internal stop codon) is kept but not scanned, each said in :attr:`GenomeData.notes`, never
 forced. A GFF3 value is percent-decoded
 (``Pfs%2C NACHT`` is ``Pfs, NACHT``; GFF3 v1.26, "Description of the Format"), and the locus GFF3 writes the reserved
-characters of a value as ``%XX`` again (:func:`funsuite_bgc_np.consolidation.genome_io.gff3_attribute_value`). The
-gene label a GFF3 ``Name`` gives (an NCBI CDS line's ``Name`` is its protein accession) is unchanged: card T402 part 3
-waits for the user's decision.
+characters of a value as ``%XX`` again (:func:`funsuite_bgc_np.consolidation.genome_io.gff3_attribute_value`).
+
+Gene labels from a GFF3 (T402 part 3, decision 47): a ``Name`` is a gene label only on a ``gene`` line, never on a
+``CDS`` line, whose ``Name`` is its protein accession in an NCBI GFF3 (``Name=XP_077660621.1``; until T402 part 3 the
+region files of the Af293 FASTA + GFF3 run wrote ``/gene="XP_754260.1"`` on 25 genes of the four loci, where the GenBank
+route of the same genome wrote none). The label is :func:`funsuite_bgc_np.consolidation.genome_io.gff3_gene_label`
+(the ``gene`` attribute, else the ``Name`` of the ``gene`` line the CDS belongs to, unless that only repeats the locus
+tag), the FASTA + GFF3 synthesis's rule: one genome gets one label from both readers. The GenBank reader reads ``/gene``
+alone (a ``Name`` qualifier on a GenBank CDS is a leftover of a GFF3 conversion, so it is no label either).
 
 Verified against upstream on 2026-09-23: the cut-offs above (``ReproducipleScripts.md`` lines
 732 and 804) and the first-row rule (``CassisToClusters.py`` in the same file). The driver runs
@@ -181,6 +187,7 @@ from .consolidation.genome_io import (
     derive_cds_translation,
     gff3_attribute_value,
     gff3_cds_location,
+    gff3_gene_label,
     read_gff3_gene_models,
 )
 from .consolidation.models import ANTISMASH_CASSIS_TOOL
@@ -831,7 +838,7 @@ def parse_genome_inputs(input_path: Path) -> GenomeData:
                         quals.get("locus_tag") or quals.get("ID") or f"{rec.id}_cds"
                     )
                     protein_id = _clean_str(quals.get("protein_id") or locus_tag)
-                    gene_name = _input_label(quals.get("gene") or quals.get("Name"))
+                    gene_name = _input_label(quals.get("gene"))
                     product = _input_label(quals.get("product"))
                     strand = int(feat.location.strand)
                     start = int(feat.location.start)
@@ -879,7 +886,8 @@ def parse_genome_inputs(input_path: Path) -> GenomeData:
         mixed_strands = 0
         across_records = 0
         underived: Counter[str] = Counter()
-        for parts in read_gff3_gene_models(gff_file).cds_groups.values():
+        gene_models = read_gff3_gene_models(gff_file)
+        for parts in gene_models.cds_groups.values():
             if not any(part.seqid in records for part in parts):
                 continue  # a CDS of a record the FASTA does not hold
             if len({part.seqid for part in parts}) > 1:
@@ -903,7 +911,9 @@ def parse_genome_inputs(input_path: Path) -> GenomeData:
             texts = parts[0].texts
             locus_tag = texts.get("locus_tag") or texts.get("ID") or texts.get("Name") or f"{seq_id}_{start}_{end}"
             protein_id = texts.get("protein_id") or locus_tag
-            gene_name = _input_label(texts.get("gene") or texts.get("Name"))
+            # The gene label is the `gene` attribute, else the `Name` of the gene line, never the CDS line's `Name`: an
+            # accession in an NCBI GFF3 (decision 47, T402 part 3). The synthesis reads it the same way.
+            gene_name = _input_label(gff3_gene_label(gene_models, parts, locus_tag))
             product = _input_label(texts.get("product"))
 
             feat = SeqFeature(location, type="CDS")

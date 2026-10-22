@@ -1301,14 +1301,15 @@ def test_export_cluster_artifacts(tmp_path: Path) -> None:
 def _labelled_genbank_record() -> SeqRecord:
     """Five genes on one contig; ``gene3`` is the PF05141 anchor. What each one's input gave:
 
-    ``gene1`` a /gene and a /product, ``gene2`` neither, ``gene3`` (the anchor) a /product that is not "isocyanide
-    synthase" and no /gene, ``gene4`` a /product only, ``gene5`` an empty /gene and /product.
+    ``gene1`` a /gene and a /product, ``gene2`` neither (only a ``Name``, an accession: no label), ``gene3`` (the
+    anchor) a /product that is not "isocyanide synthase" and no /gene, ``gene4`` a /product only, ``gene5`` an empty
+    /gene and /product.
     """
     rec = SeqRecord(Seq("ATGCGT" * 2500), id="contig_1", name="contig_1", description="")
     rec.annotations["molecule_type"] = "DNA"
     labels = {
         "gene1": {"gene": ["pksA"], "product": ["polyketide synthase"]},
-        "gene2": {},
+        "gene2": {"Name": ["XP_000002.1"]},  # a Name is not INSDC: a leftover of a GFF3 conversion, no gene label
         "gene3": {"product": ["conserved hypothetical protein"]},
         "gene4": {"product": ["transporter"]},
         "gene5": {"gene": [""], "product": [""]},
@@ -1343,12 +1344,23 @@ def _labelled_gff3_dir(tmp_path: Path) -> Path:
         3: "product=conserved hypothetical protein",
         4: "product=transporter",
         5: "gene=;product=",
-        6: "Name=named6",  # a GFF3 Name is the gene label too (as the GenBank reader's /Name), 6 has no product
+        6: "",  # a gene line named it (below): that Name is the gene label, 6 has no product
+        7: "Name=XP_000007.1;protein_id=XP_000007.1",  # a CDS Name is an accession (NCBI): no label (T402 part 3)
     }
     lines = ["##gff-version 3\n"]
     for index, extra in attributes.items():
         start = index * 2000 + 1
         attrs = f"ID=cds{index};locus_tag=gene{index}" + (f";{extra}" if extra else "")
+        if index == 6:
+            lines.append(f"contig_1\tNCBI\tgene\t{start}\t{start + 999}\t.\t+\t.\tID=gene-6;Name=named6;locus_tag=gene6\n")
+            attrs += ";Parent=gene-6"
+        if index == 7:  # the gene line only repeats the locus tag, the mRNA and the CDS carry accessions
+            lines.append(f"contig_1\tNCBI\tgene\t{start}\t{start + 999}\t.\t+\t.\tID=gene-7;Name=gene7;locus_tag=gene7\n")
+            lines.append(
+                f"contig_1\tNCBI\tmRNA\t{start}\t{start + 999}\t.\t+\t.\t"
+                "ID=rna-7;Parent=gene-7;Name=XM_000007.1;locus_tag=gene7\n"
+            )
+            attrs += ";Parent=rna-7"
         lines.append(f"contig_1\tNCBI\tCDS\t{start}\t{start + 999}\t.\t+\t0\t{attrs}\n")
     (genome_dir / "genome.gff3").write_text("".join(lines), encoding="utf-8")
     return genome_dir
@@ -1400,7 +1412,8 @@ def test_the_gff3_reader_keeps_the_labels_the_input_gave_or_none(tmp_path: Path)
         "gene3": (None, "conserved hypothetical protein"),
         "gene4": (None, "transporter"),
         "gene5": (None, None),
-        "gene6": ("named6", None),
+        "gene6": ("named6", None),  # the Name of its gene line
+        "gene7": (None, None),  # the Name of its CDS (XP_000007.1) and mRNA (XM_000007.1) are accessions
     }
     # The CDS feature the GFF3 reader builds carries a /product only when the GFF3 gave one.
     products = {c.locus_tag: c.feature.qualifiers.get("product") for c in gdata.all_cds}
@@ -1427,8 +1440,8 @@ def test_the_region_files_write_gene_and_product_only_when_the_input_gave_one(tm
     }
     expected_genes = {"gene1": ["pksA"]}
     if source == "gff3":
-        expected_genes["gene6"] = ["named6"]
-    tags = [f"gene{i}" for i in range(1, 7 if source == "gff3" else 6)]
+        expected_genes["gene6"] = ["named6"]  # gene7's CDS Name is an accession: no /gene (T402 part 3)
+    tags = [f"gene{i}" for i in range(1, 8 if source == "gff3" else 6)]
     assert _labels(record, "CDS") == {
         tag: ({"product": expected_products[tag]} if tag in expected_products else {}) for tag in tags
     }
@@ -1578,11 +1591,15 @@ def test_the_two_readers_make_the_same_cds_of_the_same_genome(tmp_path: Path) ->
 
     def view(gdata: GenomeData) -> list[tuple]:
         return [
-            (c.locus_tag, c.protein_id, c.product, c.start, c.end, c.strand, c.protein_seq) for c in gdata.all_cds
+            (c.locus_tag, c.protein_id, c.gene_name, c.product, c.start, c.end, c.strand, c.protein_seq)
+            for c in gdata.all_cds
         ]
 
+    # gene_name too (T402 part 3): the GFF3 gives these CDS an accession as their Name (`Name=XP_PLUS2`), and a gene line
+    # whose Name is the locus tag, where the GenBank gives no /gene: the two readers agree on "no label"
     assert view(from_gff3) == view(from_genbank)
     assert len(view(from_gff3)) == 3
+    assert {c.gene_name for c in from_gff3.all_cds} == {None}
 
 
 def test_the_gff3_reader_and_the_synthesis_group_the_cds_lines_alike(tmp_path: Path) -> None:
@@ -1599,6 +1616,60 @@ def test_the_gff3_reader_and_the_synthesis_group_the_cds_lines_alike(tmp_path: P
         assert str(feature.location) == str(cds.feature.location), cds.locus_tag
         assert feature.qualifiers["translation"] == [cds.protein_seq], cds.locus_tag
         assert feature.qualifiers["codon_start"] == cds.feature.qualifiers["codon_start"], cds.locus_tag
+
+
+def _region_features(record: SeqRecord) -> list[tuple]:
+    """Every feature of a region GenBank as ``(type, location, qualifiers)``, but the ``source`` (organism, the sample)."""
+    return [
+        (f.type, str(f.location), {k: v for k, v in sorted(f.qualifiers.items())})
+        for f in record.features
+        if f.type != "source"
+    ]
+
+
+def test_the_region_files_of_the_two_readers_are_the_same_feature_by_feature(tmp_path: Path) -> None:
+    """The same genome from its GenBank and from its NCBI-shaped FASTA + GFF3 (T402 part 3, decision 47).
+
+    The GFF3 gives every CDS ``Name=XP_<tag>`` (its protein accession) and every gene line ``Name=<tag>`` (its locus
+    tag, what NCBI writes for a gene with no symbol), where the GenBank gives no ``/gene``: the region files must not
+    differ by a ``/gene`` (the base wrote ``/gene="XP_PLUS2"`` on the GFF3 route's gene features).
+    """
+    sequence = _genome_of_exon_genes()
+    rec = SeqRecord(Seq(sequence), id="contig_1", name="contig_1", annotations={"molecule_type": "DNA"})
+    for tag, strand, exons, _phase in EXON_GENES:
+        parts = [FeatureLocation(s - 1, e, strand=strand) for s, e in exons]
+        rec.features.append(
+            SeqFeature(
+                CompoundLocation(parts) if len(parts) > 1 else parts[0],
+                type="CDS",
+                qualifiers={
+                    "locus_tag": [tag],
+                    "protein_id": [f"XP_{tag}"],
+                    "product": [f"protein of {tag}"],
+                    "translation": [PROTEIN],
+                },
+            )
+        )
+    records = {}
+    for name, genome_dir in (
+        ("genbank", _genome_dir(tmp_path, rec, "from_gbk")),
+        ("gff3", _exon_gff3_dir(tmp_path, _gff3_of_exon_genes(), name="from_gff3")),
+    ):
+        gdata = parse_genome_inputs(genome_dir)
+        records[name] = _export_labelled_locus(gdata, tmp_path / f"out_{name}", anchor_tag="ONE")
+    assert [f for f in _region_features(records["gff3"]) if f[0] == "gene"], "the locus holds gene features"
+    assert _region_features(records["gff3"]) == _region_features(records["genbank"])
+    assert all("gene" not in f.qualifiers for f in records["gff3"].features)
+
+
+def test_a_gene_line_name_that_is_a_symbol_reaches_the_region_files(tmp_path: Path) -> None:
+    """The label the input gave on the gene line is written as `/gene` on the gene feature, the accession is not."""
+    gff3 = _gff3_of_exon_genes().replace("ID=gene-ONE;Name=ONE;", "ID=gene-ONE;Name=xanB;")
+    gdata = parse_genome_inputs(_exon_gff3_dir(tmp_path, gff3))
+    assert {c.locus_tag: c.gene_name for c in gdata.all_cds} == {"PLUS2": None, "MINUS2": None, "ONE": "xanB"}
+    record = _export_labelled_locus(gdata, tmp_path / "out", anchor_tag="ONE")
+    assert _labels(record, "gene") == {"PLUS2": {}, "MINUS2": {}, "ONE": {"gene": ["xanB"]}}
+    assert "XP_ONE" not in str([f.qualifiers.get("gene") for f in record.features])
 
 
 def test_the_gff3_reader_skips_and_says_a_cds_whose_parts_disagree_on_strand(tmp_path: Path) -> None:
@@ -1649,7 +1720,7 @@ def test_the_gff3_reader_skips_and_says_a_cds_on_two_records_and_one_it_cannot_t
 def _escaped_gff3_dir(tmp_path: Path) -> Path:
     attributes = {
         "A": "product=Pfs%2C NACHT and Ankyrin domain protein;gene=pks%3BA",  # escaped comma, semicolon
-        "B": "product=x%3Dy %26 z %25 100%25;Name=n%C3%A9",  # =, &, %, a two-byte character
+        "B": "product=x%3Dy %26 z %25 100%25;gene=n%C3%A9",  # =, &, %, a two-byte character
         "C": "product=conserved, hypothetical;gene=bad%FF",  # an unescaped comma stays; invalid UTF-8 stays
         "D": "product=50% pure",  # a % that starts no escape
     }

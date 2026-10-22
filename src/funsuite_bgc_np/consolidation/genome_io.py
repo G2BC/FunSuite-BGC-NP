@@ -14,6 +14,9 @@ GFF3 policy (T402): one reader, :func:`read_gff3_gene_models`, serves the FASTA 
 ``funsuite icsbgc``. The ``CDS`` lines of one coding sequence are its parts (one protein, one location in
 transcript order, :func:`gff3_cds_location`), and the values of column 9 are percent-decoded as the GFF3
 specification (v1.26) says (:func:`gff3_decode_value`; :func:`gff3_attribute_value` is the inverse a writer uses).
+A GFF3 ``Name`` is a gene label only on a ``gene`` line (decision 47, T402 part 3): an NCBI ``CDS`` or ``mRNA`` line's
+``Name`` is its protein or transcript accession, never a gene symbol (:func:`gff3_gene_label`; the consolidation's
+:func:`extract_gene_identity` reads a ``Name`` on a gene feature only).
 
 Identity policy (decision 34, T261): an input annotation file gives identifiers, coordinates, strand,
 gene models, translations and the ``gene`` / ``product`` labels only (:data:`IDENTITY_QUALIFIERS`).
@@ -67,8 +70,10 @@ SYNTHETIC_PLACEHOLDER_NOTE = "synthetic placeholder"
 SAMPLE_METADATA_KEYS = ("organism", "strain", "taxonomy", "tax_id")
 
 #: Where a gene's labels are read, in order (decision 38: ``gene`` and ``product`` are identity labels, never
-#: evidence). ``Name`` is the GFF3 attribute a FASTA+GFF3 synthesis also copies to ``/gene``; ``description`` a
-#: GFF3 product label. INSDC's ``/function`` is a functional annotation and is not read (decision 34).
+#: evidence). ``Name`` is the GFF3 display name and counts only on a ``gene`` feature, never on a ``CDS``
+#: (decision 47, T402 part 3: an NCBI CDS line's ``Name`` is its protein accession; :func:`extract_gene_identity`,
+#: :func:`gff3_gene_label`); ``description`` is a GFF3 product label. INSDC's ``/function`` is a functional
+#: annotation and is not read (decision 34).
 GENE_NAME_QUALIFIERS = ("gene", "gene_name", "Name", "gene_synonym")
 PRODUCT_QUALIFIERS = ("product", "description")
 
@@ -189,28 +194,39 @@ def extract_gene_identity(
     Decision 34: an input annotation file gives identity and gene models only. The ``locus_tag`` is the CDS's
     own; ``gene_name`` and ``product`` are its first label among :data:`GENE_NAME_QUALIFIERS` and
     :data:`PRODUCT_QUALIFIERS`, read on the CDS and then on its ``gene`` feature (``related_gene_feat``), as the
-    input wrote them (identity labels, never evidence: decision 38). The strand is ``1`` / ``-1`` as the location
+    input wrote them (identity labels, never evidence: decision 38). A ``Name`` is a gene label only on the ``gene``
+    feature (decision 47, T402 part 3): the ``Name`` of a CDS is a protein accession in an NCBI GFF3, so it is not read,
+    and a ``gene`` feature's ``Name`` that only repeats the locus tag is the identifier again, not a label
+    (:func:`name_repeats_identifier`). The strand is ``1`` / ``-1`` as the location
     says, and ``0``, "not recorded", for a CDS with no single strand (Biopython gives ``None`` for
     ``join(complement(10..30),50..90)``), never forward (T176). No other qualifier is read: the functional notes
     of the input (InterPro, Pfam, KEGG, eggNOG, COG, GO, EC, BUSCO, secreted, membrane, MEROPS, CAZy,
     ``db_xref``) never reach a gene. The translation stays on the GenBank the consolidation writes
     (:func:`export_consolidated_genbank`), where BGC Annotate reads it; the consolidated gene carries none.
     """
-    qualifiers = {key: list(values) for key, values in feat.qualifiers.items() if key in IDENTITY_QUALIFIERS}
+    qualifiers = {
+        key: list(values) for key, values in feat.qualifiers.items() if key in IDENTITY_QUALIFIERS and key != "Name"
+    }
     if related_gene_feat is not None:
         for key, values in related_gene_feat.qualifiers.items():
             if key in IDENTITY_QUALIFIERS and key not in qualifiers:
                 qualifiers[key] = list(values)
+    locus_tag = feat.qualifiers.get("locus_tag", [None])[0]
+    gene_identifiers = [locus_tag]
+    if related_gene_feat is not None:
+        gene_identifiers += [
+            _first_qualifier(related_gene_feat.qualifiers, "locus_tag"), _first_qualifier(related_gene_feat.qualifiers, "ID")
+        ]
 
     def first_of(keys: tuple[str, ...]) -> str | None:
         for key in keys:
             value = _first_qualifier(qualifiers, key)
-            if value:
+            if value and not (key == "Name" and name_repeats_identifier(value, gene_identifiers)):
                 return value
         return None
 
     return {
-        "locus_tag": feat.qualifiers.get("locus_tag", [None])[0],
+        "locus_tag": locus_tag,
         "gene_name": first_of(GENE_NAME_QUALIFIERS),
         "product": first_of(PRODUCT_QUALIFIERS),
         "start": int(feat.location.start) + 1,
@@ -238,6 +254,19 @@ def keep_identity_qualifiers(feature: SeqFeature) -> None:
         kept["note"] = own_notes
     feature.qualifiers.clear()
     feature.qualifiers.update(kept)
+
+
+def name_repeats_identifier(name: str, identifiers: Iterable[str | None]) -> bool:
+    """True when a gene's ``Name`` is only one of its identifiers again, so it names nothing (decision 47, T402).
+
+    NCBI writes the locus tag as the ``Name`` of a ``gene`` line that has no symbol (Af293: 8,506 of 10,085 genes,
+    ``ID=gene-AFUA_1G00100;Name=AFUA_1G00100;locus_tag=AFUA_1G00100``) and gives the symbol of the other 1,579 as the
+    ``gene`` attribute too. A locus tag is not a gene symbol, and the GenBank file of the same genome writes no
+    ``/gene`` for those genes (T364: "no locus tag as a gene symbol"), so a ``Name`` equal to the gene's own
+    ``locus_tag`` or ``ID`` adds no label. The one place the rule is written; the label stays the locus tag it
+    repeats, which every record already carries.
+    """
+    return name.strip() in {identifier.strip() for identifier in identifiers if identifier and identifier.strip()}
 
 
 def _first_qualifier(qualifiers: dict[str, list[Any]], key: str) -> str | None:
@@ -474,17 +503,45 @@ class Gff3CdsPart:
     texts: dict[str, str]
 
 
+@dataclass(frozen=True)
+class Gff3ParentLine:
+    """A ``gene``, ``mRNA`` or ``transcript`` line of a GFF3 that has an ``ID`` (the line a ``CDS`` points to).
+
+    ``feat_type`` is the lower-cased column 3, ``attrs`` and ``texts`` the attributes as on :class:`Gff3CdsPart`.
+    """
+
+    feat_type: str
+    attrs: dict[str, list[str]]
+    texts: dict[str, str]
+
+
 @dataclass
 class Gff3GeneModels:
     """The gene models of a GFF3, read once for every reader of a FASTA + GFF3 pair (T402).
 
-    ``parents`` holds the attributes of its ``gene``, ``mRNA`` and ``transcript`` lines by ``ID``. ``cds_groups``
-    holds the ``CDS`` lines by coding sequence, in the order of their first line: the lines of one CDS (its parts)
-    share a key, the ``Parent`` transcript, else the ``ID``, else the coordinates (:func:`read_gff3_gene_models`).
+    ``parents`` holds its ``gene``, ``mRNA`` and ``transcript`` lines by ``ID``. ``cds_groups`` holds the ``CDS``
+    lines by coding sequence, in the order of their first line: the lines of one CDS (its parts) share a key, the
+    ``Parent`` transcript, else the ``ID``, else the coordinates (:func:`read_gff3_gene_models`).
     """
 
-    parents: dict[str, dict[str, list[str]]] = field(default_factory=dict)
+    parents: dict[str, Gff3ParentLine] = field(default_factory=dict)
     cds_groups: dict[str, list[Gff3CdsPart]] = field(default_factory=dict)
+
+    def ancestors(self, parts: Sequence[Gff3CdsPart]) -> list[Gff3ParentLine]:
+        """The lines above a CDS, nearest first (its transcript, then its gene): the ``Parent`` chain of its first part.
+
+        The chain stops at a ``Parent`` that names no ``gene`` / ``mRNA`` / ``transcript`` line of the file, and a
+        ``Parent`` that leads back to a line already seen cannot loop it.
+        """
+        chain: list[Gff3ParentLine] = []
+        seen: set[str] = set()
+        parent_id = parts[0].attrs.get("Parent", [None])[0]
+        while parent_id and parent_id not in seen and parent_id in self.parents:
+            seen.add(parent_id)
+            line = self.parents[parent_id]
+            chain.append(line)
+            parent_id = line.attrs.get("Parent", [None])[0]
+        return chain
 
 
 def read_gff3_gene_models(gff_path: Path) -> Gff3GeneModels:
@@ -533,13 +590,40 @@ def read_gff3_gene_models(gff_path: Path) -> Gff3GeneModels:
 
             feat_id = attrs.get("ID", [None])[0]
             if feat_id and feat_type.lower() in ("gene", "mrna", "transcript"):
-                models.parents[feat_id] = attrs
+                models.parents[feat_id] = Gff3ParentLine(feat_type.lower(), attrs, parse_gff3_attribute_texts(attr_str))
 
             if feat_type.upper() == "CDS":
                 group_id = attrs.get("Parent", [feat_id])[0] or feat_id or f"{seqid}_{start}_{end}"
                 part = Gff3CdsPart(seqid, start, end, strand, phase, attrs, parse_gff3_attribute_texts(attr_str))
                 models.cds_groups.setdefault(group_id, []).append(part)
     return models
+
+
+def gff3_gene_label(
+    models: Gff3GeneModels, parts: Sequence[Gff3CdsPart], locus_tag: str | None = None
+) -> str | None:
+    """The gene label a GFF3 gives one CDS, or ``None`` when it gives none (decision 47, T402 part 3).
+
+    In this order: the ``gene`` attribute (an explicit gene symbol; NCBI writes it on the lines of a gene that has one)
+    of the CDS line, else of its transcript, else of its gene; then the ``Name`` of the ``gene`` line the CDS belongs to.
+    **A ``Name`` counts only on a ``gene`` line**, never on a ``CDS`` or an ``mRNA`` line: GFF3 calls ``Name`` the display
+    name of the feature, and on an NCBI ``CDS`` line it is the protein accession (``Name=XP_077660621.1``, 25,333 of
+    the 30,114 CDS lines of Af293), on an ``mRNA`` line the transcript's (``Name=XM_001481640.2``), so reading it gave
+    an accession as the gene symbol. A gene line's ``Name`` that only repeats its ``locus_tag`` or ``ID`` (or the CDS's
+    ``locus_tag``) is no label either (:func:`name_repeats_identifier`). Values are the whole decoded strings.
+    ``funsuite icsbgc`` and the FASTA + GFF3 synthesis both call this, so one genome gets one label in both.
+    """
+    lines = [parts[0].texts, *(ancestor.texts for ancestor in models.ancestors(parts))]
+    for texts in lines:
+        if texts.get("gene"):
+            return texts["gene"]
+    for ancestor in models.ancestors(parts):
+        name = ancestor.texts.get("Name")
+        if ancestor.feat_type != "gene" or not name:
+            continue
+        identifiers = [locus_tag, parts[0].texts.get("locus_tag"), ancestor.texts.get("locus_tag"), ancestor.texts.get("ID")]
+        return None if name_repeats_identifier(name, identifiers) else name
+    return None
 
 
 def gff3_cds_location(parts: Sequence[Gff3CdsPart]) -> tuple[FeatureLocation | CompoundLocation, int]:
@@ -563,9 +647,10 @@ def create_records_from_fasta_gff(
     """Synthesize GenBank SeqRecords from FASTA sequences and the gene models of a GFF3 annotation.
 
     Each CDS (its segments joined in transcript order, the attributes of its mRNA and gene merged in) becomes a
-    ``CDS`` feature carrying its identity only (decision 34, T309): ``/locus_tag``, the ``Name`` as ``/gene``, the
-    ``product``, ``/codon_start`` from the GFF3 phase, the derived ``/translation`` and the other
-    :data:`IDENTITY_QUALIFIERS` the GFF3 gives; a ``gene`` feature spans it. The GFF3's functional attributes are
+    ``CDS`` feature carrying its identity only (decision 34, T309): ``/locus_tag``, the gene label as ``/gene``
+    (:func:`gff3_gene_label`: the ``gene`` attribute, else the ``Name`` of the ``gene`` line, never that of the CDS or
+    the mRNA, decision 47), the ``product``, ``/codon_start`` from the GFF3 phase, the derived ``/translation`` and the
+    other :data:`IDENTITY_QUALIFIERS` the GFF3 gives (not ``Name``); a ``gene`` feature spans it. The GFF3's functional attributes are
     not copied. The GFF3 is read by :func:`read_gff3_gene_models`, the reader ``funsuite icsbgc`` shares (T402): its
     CDS lines are grouped there and its values percent-decoded.
     """
@@ -582,7 +667,7 @@ def create_records_from_fasta_gff(
     # Phase 1: the gene, mRNA and transcript attributes by ID and the CDS lines by coding sequence, read by the one
     # GFF3 reader every FASTA + GFF3 input shares (T402: `funsuite icsbgc` reads it too)
     gene_models = read_gff3_gene_models(gff_path)
-    parent_attrs = gene_models.parents
+    parent_lines = gene_models.parents
     cds_groups = gene_models.cds_groups
 
     # Phase 2: Create SeqFeatures
@@ -598,12 +683,12 @@ def create_records_from_fasta_gff(
         merged_attrs: dict[str, list[str]] = {}
         # Check parent attributes
         parent_id = direct_attrs.get("Parent", [None])[0]
-        if parent_id and parent_id in parent_attrs:
-            for k, v in parent_attrs[parent_id].items():
+        if parent_id and parent_id in parent_lines:
+            for k, v in parent_lines[parent_id].attrs.items():
                 merged_attrs[k] = list(v)
-            grandparent_id = parent_attrs[parent_id].get("Parent", [None])[0]
-            if grandparent_id and grandparent_id in parent_attrs:
-                for k, v in parent_attrs[grandparent_id].items():
+            grandparent_id = parent_lines[parent_id].attrs.get("Parent", [None])[0]
+            if grandparent_id and grandparent_id in parent_lines:
+                for k, v in parent_lines[grandparent_id].attrs.items():
                     if k not in merged_attrs:
                         merged_attrs[k] = list(v)
 
@@ -628,8 +713,11 @@ def create_records_from_fasta_gff(
 
         # Standard GenBank qualifiers
         qualifiers: dict[str, list[str]] = {"locus_tag": [locus_tag]}
-        if "Name" in merged_attrs:
-            qualifiers["gene"] = merged_attrs["Name"]
+        # The gene label is the `gene` attribute, else the `Name` of the gene line, never the `Name` of the CDS or the
+        # mRNA, which is an accession (decision 47, T402 part 3): the one rule `funsuite icsbgc` applies too.
+        gene_label = gff3_gene_label(gene_models, segments, locus_tag)
+        if gene_label:
+            qualifiers["gene"] = [gene_label]
         if "product" in merged_attrs:
             qualifiers["product"] = merged_attrs["product"]
         # GFF3 phase of the first coding segment in transcript order -> INSDC /codon_start
@@ -641,7 +729,7 @@ def create_records_from_fasta_gff(
         # records feed consolidation, the MIBiG search, BiG-SCAPE, CASSIS, SMIPS and starfish, which read identity,
         # coordinates and the protein only.
         for k, v in merged_attrs.items():
-            if k in IDENTITY_QUALIFIERS and k not in qualifiers:
+            if k in IDENTITY_QUALIFIERS and k not in qualifiers and k != "Name":
                 qualifiers[k] = list(v)
 
         cds_feat = SeqFeature(location, type="CDS", qualifiers=qualifiers)

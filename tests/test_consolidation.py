@@ -1663,10 +1663,31 @@ class TestInputFilesGiveIdentityOnly:
         assert (identity["gene_name"], identity["product"]) == (None, None)
         gff_cds = SeqFeature(
             FeatureLocation(0, 300, strand=1), type="CDS",
-            qualifiers={"locus_tag": ["Y"], "Name": ["abcA"], "description": ["ABC transporter"]},
+            qualifiers={"locus_tag": ["Y"], "Name": ["XP_000001.1"], "description": ["ABC transporter"]},
         )
-        assert extract_gene_identity(gff_cds)["gene_name"] == "abcA"  # a GFF3 Name and description are labels
+        # a GFF3 description is the product label; the Name of a CDS is its protein accession, never a gene label (T402)
+        assert extract_gene_identity(gff_cds)["gene_name"] is None
         assert extract_gene_identity(gff_cds)["product"] == "ABC transporter"
+
+    def test_a_name_is_a_gene_label_only_on_the_gene_feature(self):
+        """Decision 47 (T402 part 3): the `Name` of a gene feature is a label, the `Name` of a CDS never is."""
+
+        def identity(cds_quals, gene_quals=None):
+            cds = SeqFeature(FeatureLocation(0, 300, strand=1), type="CDS", qualifiers={"locus_tag": ["L1"], **cds_quals})
+            gene = SeqFeature(FeatureLocation(0, 300, strand=1), type="gene", qualifiers=gene_quals) if gene_quals else None
+            return extract_gene_identity(cds, related_gene_feat=gene)["gene_name"]
+
+        assert identity({"Name": ["XP_000001.1"]}, {"locus_tag": ["L1"], "Name": ["pksA"]}) == "pksA"
+        assert identity({"Name": ["XP_000001.1"]}) is None
+        assert identity({"Name": ["XP_000001.1"]}, {"locus_tag": ["L1"]}) is None
+        # `gene` still comes first, on the CDS or on the gene feature; a CDS Name does not hide a later label
+        assert identity({"Name": ["XP_000001.1"], "gene": ["xanB"]}, {"Name": ["pksA"]}) == "xanB"
+        assert identity({"Name": ["XP_000001.1"], "gene_synonym": ["syn1"]}) == "syn1"
+        # a gene Name that only repeats the locus tag or the gene's own ID is the identifier again, not a label
+        assert identity({}, {"locus_tag": ["L1"], "Name": ["L1"]}) is None
+        assert identity({}, {"locus_tag": ["G1"], "ID": ["gene-L1"], "Name": ["gene-L1"]}) is None
+        assert identity({}, {"locus_tag": ["G1"], "Name": ["G1"]}) is None
+        assert identity({}, {"locus_tag": ["G1"], "Name": ["G1"], "gene_synonym": ["syn1"]}) == "syn1"
 
     def test_the_consolidated_gene_carries_its_identity_and_no_input_note(self):
         rec = SeqRecord(Seq("ATG" + "GCC" * 700 + "TAA"), id="scaf")
@@ -1911,6 +1932,87 @@ class TestGff3Values:
         assert cds.qualifiers["start_range"] == [".", "216"]
 
 
+class TestGff3GeneLabel:
+    """T402 part 3, decision 47: a GFF3 `Name` is a gene label only on a `gene` line, never a CDS's or an mRNA's."""
+
+    @staticmethod
+    def _label(tmp_path, lines: list[str], locus_tag: str | None = None):
+        gff = tmp_path / "g.gff3"
+        gff.write_text("##gff-version 3\n" + "".join(f"s\tt\t{line}\n" for line in lines), encoding="utf-8")
+        models = genome_io.read_gff3_gene_models(gff)
+        (parts,) = models.cds_groups.values()
+        return genome_io.gff3_gene_label(models, parts, locus_tag)
+
+    NCBI_CDS = "CDS\t1\t60\t.\t+\t0\tID=cds-XP_1.1;Parent=rna-XM_1.1;Name=XP_1.1;locus_tag=L1;protein_id=XP_1.1"
+    NCBI_MRNA = "mRNA\t1\t60\t.\t+\t.\tID=rna-XM_1.1;Parent=gene-L1;Name=XM_1.1;locus_tag=L1"
+
+    def test_the_name_of_a_cds_or_an_mrna_is_an_accession_not_a_label(self, tmp_path):
+        assert self._label(tmp_path, [self.NCBI_CDS]) is None
+        assert self._label(tmp_path, [self.NCBI_MRNA, self.NCBI_CDS]) is None
+        # ... even when the gene line is there but has no Name of its own
+        gene_without_name = "gene\t1\t60\t.\t+\t.\tID=gene-L1;locus_tag=L1"
+        assert self._label(tmp_path, [gene_without_name, self.NCBI_MRNA, self.NCBI_CDS]) is None
+
+    def test_the_name_of_the_gene_line_is_the_label(self, tmp_path):
+        gene = "gene\t1\t60\t.\t+\t.\tID=gene-L1;Name=pksA;locus_tag=L1"
+        assert self._label(tmp_path, [gene, self.NCBI_MRNA, self.NCBI_CDS]) == "pksA"
+        # a CDS whose Parent is the gene itself (no mRNA line) belongs to the gene as well
+        direct = "CDS\t1\t60\t.\t+\t0\tID=c1;Parent=gene-L1;Name=XP_1.1"
+        assert self._label(tmp_path, [gene, direct]) == "pksA"
+        assert self._label(tmp_path, [gene.replace("Name=pksA", "Name=pks%3BA"), self.NCBI_MRNA, self.NCBI_CDS]) == "pks;A"
+
+    @pytest.mark.parametrize(
+        "gene_line",
+        [
+            "gene\t1\t60\t.\t+\t.\tID=gene-L1;Name=L1;locus_tag=L1",  # NCBI: the locus tag is the Name of a gene with no symbol
+            "gene\t1\t60\t.\t+\t.\tID=g1;Name=g1",  # the gene's own ID
+            "gene\t1\t60\t.\t+\t.\tID=gene-L1;Name=L1",  # the CDS's locus tag
+        ],
+    )
+    def test_a_name_that_only_repeats_an_identifier_is_no_label(self, tmp_path, gene_line):
+        assert self._label(tmp_path, [gene_line, self.NCBI_MRNA, self.NCBI_CDS], locus_tag="L1") is None
+
+    def test_the_gene_attribute_comes_first_and_from_the_nearest_line(self, tmp_path):
+        gene = "gene\t1\t60\t.\t+\t.\tID=gene-L1;Name=other;gene=geneAttr;locus_tag=L1"
+        mrna = "mRNA\t1\t60\t.\t+\t.\tID=rna-XM_1.1;Parent=gene-L1;gene=mrnaAttr;Name=XM_1.1"
+        cds = "CDS\t1\t60\t.\t+\t0\tID=cds-XP_1.1;Parent=rna-XM_1.1;gene=cdsAttr;Name=XP_1.1"
+        assert self._label(tmp_path, [gene, mrna, cds]) == "cdsAttr"
+        assert self._label(tmp_path, [gene, mrna, cds.replace("gene=cdsAttr;", "")]) == "mrnaAttr"
+        assert self._label(tmp_path, [gene, mrna.replace("gene=mrnaAttr;", ""), cds.replace("gene=cdsAttr;", "")]) == "geneAttr"
+
+    def test_a_broken_parent_chain_ends(self, tmp_path):
+        loop = "mRNA\t1\t60\t.\t+\t.\tID=rna-XM_1.1;Parent=rna-XM_1.1;Name=XM_1.1"
+        assert self._label(tmp_path, [loop, self.NCBI_CDS]) is None
+        assert self._label(tmp_path, [self.NCBI_CDS.replace("Parent=rna-XM_1.1", "Parent=absent")]) is None
+
+    def test_the_synthesis_gives_the_cds_and_its_gene_the_gene_label_and_no_accession(self, tmp_path):
+        """An NCBI-shaped GFF3: the CDS gets no /gene from its own Name, nor from the mRNA's (it did, XM_ then XP_)."""
+        (tmp_path / "g.fasta").write_text(">s\n" + ("ATG" + "GCC" * 18 + "TAA") * 4 + "\n", encoding="utf-8")
+        lines = ["##gff-version 3\n"]
+        for index, gene_attrs in enumerate(["Name=L1;locus_tag=L1", "Name=pksA;gene=pksA;locus_tag=L2", "Name=symB;locus_tag=L3", ""]):
+            tag, start = f"L{index + 1}", index * 60 + 1
+            if gene_attrs:
+                lines.append(f"s\tRefSeq\tgene\t{start}\t{start + 59}\t.\t+\t.\tID=gene-{tag};{gene_attrs}\n")
+            lines.append(f"s\tRefSeq\tmRNA\t{start}\t{start + 59}\t.\t+\t.\tID=rna-{tag};Parent=gene-{tag};Name=XM_{tag};locus_tag={tag}\n")
+            gene_attr = ";gene=pksA" if tag == "L2" else ""
+            lines.append(
+                f"s\tRefSeq\tCDS\t{start}\t{start + 59}\t.\t+\t0\t"
+                f"ID=cds-{tag};Parent=rna-{tag};Name=XP_{tag};locus_tag={tag};protein_id=XP_{tag}{gene_attr}\n"
+            )
+        (tmp_path / "g.gff3").write_text("".join(lines), encoding="utf-8")
+        record = create_records_from_fasta_gff(tmp_path / "g.fasta", tmp_path / "g.gff3")["s"]
+        cds = {f.qualifiers["locus_tag"][0]: f for f in record.features if f.type == "CDS"}
+        genes = {f.qualifiers["locus_tag"][0]: f for f in record.features if f.type == "gene"}
+        expected = {"L1": None, "L2": ["pksA"], "L3": ["symB"], "L4": None}
+        assert {tag: f.qualifiers.get("gene") for tag, f in cds.items()} == expected
+        assert {tag: f.qualifiers.get("gene") for tag, f in genes.items()} == expected
+        assert all("Name" not in f.qualifiers for f in cds.values())  # an accession is nobody's label
+        # and the consolidation reads the same labels back from those records
+        assert {tag: extract_gene_identity(f, related_gene_feat=genes[tag])["gene_name"] for tag, f in cds.items()} == {
+            "L1": None, "L2": "pksA", "L3": "symB", "L4": None
+        }
+
+
 class TestFastaGffSynthesis:
     """Test GenBank record synthesis from FASTA + GFF3 files."""
 
@@ -1944,8 +2046,9 @@ class TestFastaGffSynthesis:
         assert cds.qualifiers["codon_start"] == ["1"]
         assert cds.qualifiers["translation"] == [str(Seq(seq).translate()).rstrip("*")]
         # Identity only (decision 34, T309): the GFF3's functional attributes reach no tool through the synthesis.
+        # (no `Name`: it is the gene line's label, written as `gene`, and never a qualifier of the CDS: T402 part 3)
         assert sorted(cds.qualifiers) == [
-            "ID", "Name", "Parent", "codon_start", "gene", "locus_tag", "product", "protein_id", "translation"
+            "ID", "Parent", "codon_start", "gene", "locus_tag", "product", "protein_id", "translation"
         ]
 
     @staticmethod
