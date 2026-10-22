@@ -215,6 +215,11 @@ never reimplement a wrapped tool's core algorithm; a missing binary/package/weig
 45. **Two answers of 2026-10-22 (T339, T395).** **Decided by the user on 2026-10-22.**
    - **T339** (which CUPP release): the CUPP 2023 release T339 installed (Zenodo 23248714, the authors' Rust `cupp`, which answers 4.0.0, library 2023.1) is confirmed over the Python 1.0.14 record; hence no conda env (a self-contained binary).
    - **T395** (CUPP and reconciliation's CAZy classes): **none of the card's options A, B or C**. The user's words: "consensus between dbcan, cupp and eggnog mapper". Asked to make it precise, the user chose: a CAZy family gives the gene its class (GT, GH, CE, PL, AA, and P8 for AA1/AA3/AA7) when **at least two** of dbCAN, CUPP and eggNOG-mapper name the same family; **dbCAN alone still gives it**, as today, so the consensus only adds classes and never removes one. eggNOG-mapper's `CAZy` column, read but not turned into rows since T271, becomes evidence so that it can vote.
+46. **Three answers of 2026-10-22 (T396, T399, T365's ABC references).** **Decided by the user on 2026-10-22.**
+   - **T396** (which roles P4 keeps): option A, as recommended: as T392 built it, every role a class gives at E3 or stronger is kept, `other_enzymatic` included, and a characterized reference's own role is not; revisit after T282 measures P4. Nothing to change.
+   - **T399** (does a single dbCAN method's family vote in the CAZy consensus of decision 45): **against the recommendation** (B, leave it): option A: a family named by dbCAN-sub or dbCAN-HMM alone (never DIAMOND alone) counts as dbCAN's vote in the consensus where dbCAN's two-method rule kept no `cazy_family` row; on Af293 chromosome 6, AFUA_6G00520 (CUPP GT31, dbCAN-sub GT31) becomes a glycosyltransferase. The card's second question (eggNOG-mapper's `low` confidence values) was not put to the user: the rule stays as built (every value votes, its tier recorded and read by no rule).
+   - **T365's ABC references**: kept, as recommended: with the Walker B aspartate essential, FhuC and MacB are the ABC rule's references and BmrA and HisP its exceptions until a read source names their aspartate (T334's rule: a reference cites every essential residue).
+   - **The PI** has not answered yet: T282 (waits for T348's confirmation) and T386 stay on hold.
 
 ## Recommended order
 

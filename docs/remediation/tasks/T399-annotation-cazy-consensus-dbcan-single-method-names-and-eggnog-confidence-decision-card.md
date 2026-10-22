@@ -1,12 +1,17 @@
 # T399 · Annotation: should a dbCAN method's own family name vote in the CAZy consensus? (decision card)
 
-**Status:** todo (decision needed: A or B below; B is the recommendation until the user has a gene it would change)
+**Status:** todo (decided 2026-10-22, decision 46: option A, a dbCAN-sub or dbCAN-HMM family alone votes in the CAZy consensus; never DIAMOND alone)
 
 **Feature:** BGC Annotate (Step 2)
 
 BGC Annotate (Step 2) · effort S · depends on: T395 (stacked below) · helps: T348
 
 This file is self-contained. Read only this file, `AGENTS.md`/`CLAUDE.md` and `docs/bgc_annotate.md` §6.2 P8, §19.5 and §23.11.
+
+## Decided (the user, 2026-10-22, decision 46)
+
+- Option A, against the recommendation (B): a family named by dbCAN-sub or dbCAN-HMM alone (never DIAMOND alone) counts as dbCAN's vote in decision 45's CAZy consensus where dbCAN's two-of-three-methods rule kept no `cazy_family` row. dbCAN writes what it names (the card's Task for A: the dbCAN annotator, the vocabulary, P8's `sources`, their tests and docs). Expected on Af293 chromosome 6: AFUA_6G00520 (CUPP GT31:36.1 and dbCAN-sub GT31) becomes `glycosyltransferase`, role `tailoring`, E3, when CUPP runs.
+- The second, smaller question (eggNOG-mapper's `low` confidence values) was not put to the user: it stays as built (every value votes, its tier recorded, read by no rule).
 
 ## Why this card exists
 

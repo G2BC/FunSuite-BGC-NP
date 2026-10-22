@@ -20,6 +20,7 @@ Written 2026-10-19 against base `f1f9320` (branch `t239-…`, 2026-10-16) of the
 - **Decision 43 (2026-10-21, night).** Six answers asked directly: T342 keeps TCDB class 9 in P7; T379 drops `--tfbs` and every bacteria-only option from the `full` antiSMASH profile (amends decision 35); T378 retires `dirs:`; T365 adds a rule on PF07993; T331's TF counts stay on BGC genes; #269–#276 merged, #273 held for T333.
 - **Decision 44 (2026-10-21, night).** T392: P4 keeps a role the gene's class gives at E3 or better (flag only); T390: icsbgc keeps cassis.pl's first row; T388: PF00450's aspartate supporting, CPY a reference; T387: `--cb-subclusters` leaves every antiSMASH profile.
 - **Decision 45 (2026-10-22).** CUPP 2023 (Rust) release confirmed; T395: a CAZy class from at least two of dbCAN, CUPP and eggNOG-mapper agreeing, dbCAN alone still enough; eggNOG's CAZy column becomes evidence.
+- **Decision 46 (2026-10-22).** T396 as built; T399: a dbCAN-sub or dbCAN-HMM family alone votes in the CAZy consensus (never DIAMOND alone); T365's ABC references kept; the PI has not answered (T282, T386 on hold).
 - Two merge trains:
   - **Renumbering:** T250 → T251 → T252 → T253 → T254, merged together with T265 + T266, so `main` never shows five steps without Step 2. Steps 2 and 3 run in parallel after Step 1.
   - **antiSMASH/CASSIS:** T257 → T258 → T259 → T260. T258 re-takes the Steps 3–5 baselines and needs your acceptance of the differences.
