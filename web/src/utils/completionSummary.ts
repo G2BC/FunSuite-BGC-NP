@@ -135,3 +135,67 @@ export const RESULTS_INTRO = 'What the tool cards recorded:';
 
 /** What the list says when no card is printed (a job record with no tools). */
 export const NO_RESULT_CARDS = 'No tool card recorded a result.';
+
+/**
+ * The cards that failed, counted from the cards' own statuses and from nothing else (T415). A completed job can hold a failed
+ * card (the runner sets a card `failed` and lets the job complete when RAIChU failed on every BGC it was given or BiG-SCAPE
+ * produced no result), with no job warning; the server's own word for that job is still "successfully completed".
+ */
+export function failedCardCount(tools: readonly Pick<ToolTelemetry, 'status'>[]): number {
+  return tools.filter((tool) => tool.status === 'failed').length;
+}
+
+const counted = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
+
+/** How the completion dialog and the banner head a job that completed (T415): the tone and the words of the badge and the headings. */
+export interface CompletionHeading {
+  /** `success`: no card failed and the job has no warning. `attention`: anything else (amber in both themes). */
+  tone: 'success' | 'attention';
+  badge: string;
+  /** The dialog's `h2`. */
+  dialog: string;
+  /** The banner's `h3`. */
+  banner: string;
+}
+
+/**
+ * The headings of a completed job, from the job's warnings and from the failed cards (`failedCardCount`): the success headings
+ * stand only when neither exists. A failed card is never worded under a success heading, and nothing is parsed from text.
+ * A card that failed gives "Execution Finished, N tool(s) failed" (singular or plural by the count), with the warnings added when
+ * the job has both.
+ */
+export function completionHeading(warnings: number, failedCards: number): CompletionHeading {
+  const hasWarnings = warnings > 0;
+  const warningCount = counted(warnings, 'warning', 'warnings');
+  if (failedCards > 0) {
+    const heading = `Execution Finished, ${counted(failedCards, 'tool', 'tools')} failed${hasWarnings ? `, With ${warningCount}` : ''}`;
+    return { tone: 'attention', badge: 'Pipeline Complete With Failures', dialog: heading, banner: heading };
+  }
+  if (hasWarnings) {
+    return {
+      tone: 'attention',
+      badge: 'Pipeline Complete With Warnings',
+      dialog: `Execution Finished With ${warningCount}`,
+      banner: `All Steps of This Job Ran, With ${warningCount}`,
+    };
+  }
+  return {
+    tone: 'success',
+    badge: 'Pipeline Complete',
+    dialog: 'Execution Finished Successfully!',
+    banner: 'All Steps of This Job Completed Successfully!',
+  };
+}
+
+/** A job that ended without completing (T415): the two states whose record the Progress page summarises in a status panel. */
+export type EndedStatus = 'cancelled' | 'failed';
+
+/** Is this job status one of the two that end without completing? */
+export function isEndedStatus(status: string | null | undefined): status is EndedStatus {
+  return status === 'cancelled' || status === 'failed';
+}
+
+/** The heading of the status panel of a cancelled or failed job: the job's own status word, as the record spells it. */
+export function endedHeading(status: EndedStatus): string {
+  return `Job ${status}`;
+}

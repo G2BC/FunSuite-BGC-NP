@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
   Play,
   Pause,
@@ -51,11 +51,18 @@ import {
 } from '../utils/progressCards';
 import { PREDATES_FIVE_STEPS, predatesFiveSteps, stageColumns, type StageInfo } from '../utils/steps';
 import { CompletionResults } from '../components/common/CompletionResults';
+import { completionHeading, endedHeading, failedCardCount, isEndedStatus } from '../utils/completionSummary';
+import { useModalDialog } from '../utils/useModalDialog';
 
 // No list of tools lives in this page (T122). Before a job exists the cards come from the server's
 // own list (`GET /api/pipeline/tools`), the one a job is built from; once a job exists they are the
 // job's. The page can therefore neither name an output file no code writes nor drift from the
 // server's cards.
+
+// The id of the completion dialog's heading: the dialog is named by it (`aria-labelledby`), and the heading takes the focus when it opens (T415).
+const COMPLETION_TITLE_ID = 'completion-dialog-title';
+// The id of the heading of the summary panel of a cancelled or failed job (T415): the panel is named by it.
+const ENDED_TITLE_ID = 'ended-job-title';
 
 // The state of a stage, in words, for a screen reader: the button shows it by its icon (T253).
 const STAGE_STATE_WORDS: Record<StageState, string> = {
@@ -110,6 +117,9 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
   const [copiedLogs, setCopiedLogs] = useState<boolean>(false);
   const [showCompletionAlert, setShowCompletionAlert] = useState<boolean>(false);
   const [hasAlerted, setHasAlerted] = useState<boolean>(false);
+  // The completion dialog is a native modal <dialog> (T415): the hook opens it, moves the focus in, wraps Tab and hands the focus back.
+  const dismissCompletionAlert = useCallback(() => setShowCompletionAlert(false), []);
+  const modal = useModalDialog(showCompletionAlert, dismissCompletionAlert);
 
   const consoleRef = useRef<HTMLDivElement>(null);
   const logOffsetRef = useRef<number>(0);
@@ -345,59 +355,95 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
   const jobWarnings = activeJob?.warnings ?? [];
   const hasWarnings = jobWarnings.length > 0;
   const warningCount = `${jobWarnings.length} warning${jobWarnings.length === 1 ? '' : 's'}`;
-  const completionTone = hasWarnings
+  // A completed job is headed from its cards too (T415): a card the runner set `failed` under a job that completed (RAIChU failed on
+  // every BGC, BiG-SCAPE produced no result) is never worded under a success heading. The amber tone is the warnings' own.
+  const heading = completionHeading(jobWarnings.length, failedCardCount(cards));
+  const needsAttention = heading.tone === 'attention';
+  const completionTone = needsAttention
     ? {
         frame: 'border-amber-500/70 shadow-amber-500/20',
         icon: 'bg-amber-100 dark:bg-amber-500/20 border-amber-400 dark:border-amber-500/40 text-amber-800 dark:text-amber-300',
         badge: 'bg-amber-100 dark:bg-amber-950 border-amber-400 dark:border-amber-800 text-amber-900 dark:text-amber-300',
+        title: 'text-amber-900 dark:text-amber-200',
       }
     : {
         frame: 'border-emerald-500/60 shadow-emerald-500/20',
         icon: 'bg-emerald-100 dark:bg-emerald-500/20 border-emerald-300 dark:border-emerald-500/40 text-emerald-700 dark:text-emerald-400',
         badge: 'bg-emerald-100 dark:bg-emerald-950 border-emerald-300 dark:border-emerald-800 text-emerald-800 dark:text-emerald-400',
+        title: 'text-slate-900 dark:text-white',
       };
+  // A job that ended without completing is summarised from the same record (T415): cancelled is amber like its pill, failed is rose.
+  const endedStatus = activeJob && isEndedStatus(activeJob.status) ? activeJob.status : null;
+  const endedTone =
+    endedStatus === 'failed'
+      ? {
+          frame: 'bg-rose-50 dark:bg-rose-950/40 border-rose-400 dark:border-rose-500/50 shadow-rose-500/10',
+          icon: 'bg-rose-100 dark:bg-rose-500/20 border-rose-300 dark:border-rose-500/40 text-rose-700 dark:text-rose-300',
+          title: 'text-rose-900 dark:text-rose-200',
+        }
+      : {
+          frame: 'bg-amber-50 dark:bg-amber-950/40 border-amber-500 dark:border-amber-500/50 shadow-amber-500/10',
+          icon: 'bg-amber-100 dark:bg-amber-500/20 border-amber-400 dark:border-amber-500/40 text-amber-800 dark:text-amber-300',
+          title: 'text-amber-900 dark:text-amber-200',
+        };
 
   return (
     <div className="space-y-8 pb-12">
-      {/* COMPLETION ALERT MODAL */}
+      {/* COMPLETION ALERT MODAL: a native modal <dialog> (T415). showModal() puts it in the top layer and makes the page behind inert; the
+          hook moves the focus to the heading, wraps Tab, closes on Escape and hands the focus back. The Close button is in the header,
+          which does not scroll, so it stays in view in a short window; only the list of what the job produced scrolls. */}
       {showCompletionAlert && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm">
-          <div className={`relative w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-3xl bg-white dark:bg-dark-900 border-2 p-6 sm:p-8 shadow-2xl space-y-6 ${completionTone.frame}`}>
-            {/* Close button */}
-            <button
-              type="button"
-              onClick={() => setShowCompletionAlert(false)}
-              className="absolute top-4 right-4 p-2 rounded-xl text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-dark-800 transition cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
-              title="Dismiss alert"
-              aria-label="Dismiss completion alert"
-            >
-              <X className="w-5 h-5" aria-hidden="true" />
-            </button>
-
-            {/* Header Icon & Title */}
-            <div className="flex items-start gap-4">
+        <dialog
+          ref={modal.dialogRef}
+          aria-labelledby={COMPLETION_TITLE_ID}
+          aria-modal="true"
+          onCancel={modal.onCancel}
+          onKeyDown={modal.onKeyDown}
+          className={`m-auto w-[calc(100%-2rem)] max-w-lg max-h-[90dvh] p-0 rounded-3xl bg-white dark:bg-dark-900 text-slate-900 dark:text-white border-2 shadow-2xl open:flex open:flex-col backdrop:bg-black/70 backdrop:backdrop-blur-sm ${completionTone.frame}`}
+        >
+          <div className="flex min-h-0 flex-1 flex-col gap-4 sm:gap-6 p-6 sm:p-8">
+            {/* Header Icon, status badge & Close button */}
+            <div className="flex shrink-0 items-center gap-3">
               <div className={`w-12 h-12 rounded-2xl border flex items-center justify-center shrink-0 shadow-sm ${completionTone.icon}`}>
-                {hasWarnings ? (
+                {needsAttention ? (
                   <AlertCircle className="w-7 h-7" aria-hidden="true" />
                 ) : (
                   <CheckCircle2 className="w-7 h-7" aria-hidden="true" />
                 )}
               </div>
-              <div className="min-w-0">
-                <div className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border text-caption font-mono font-bold uppercase tracking-wider mb-1 ${completionTone.badge}`}>
-                  {hasWarnings ? 'Pipeline Complete With Warnings' : 'Pipeline Complete'}
+              <div className="min-w-0 flex-1">
+                <div className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-xl border text-caption font-mono font-bold uppercase tracking-wider ${completionTone.badge}`}>
+                  {heading.badge}
                 </div>
-                <h2 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white tracking-tight">
-                  {hasWarnings ? `Execution Finished With ${warningCount}` : 'Execution Finished Successfully!'}
-                </h2>
-                <p className="text-xs text-slate-600 dark:text-slate-400 mt-1 font-mono [overflow-wrap:anywhere]">
-                  Sample: <strong className="text-cyan-700 dark:text-cyan-300">{sampleDisplayName}</strong>
-                </p>
               </div>
+              <button
+                type="button"
+                onClick={dismissCompletionAlert}
+                className="shrink-0 p-2 rounded-xl text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-dark-800 transition cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
+                title="Dismiss alert"
+                aria-label="Dismiss completion alert"
+              >
+                <X className="w-5 h-5" aria-hidden="true" />
+              </button>
             </div>
 
-            {/* Actions: before the list of what the job produced, so they stay in view when the dialog scrolls (T304) */}
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+            {/* Title: the dialog's name, and where the focus lands when it opens */}
+            <div className="shrink-0 min-w-0">
+              <h2
+                id={COMPLETION_TITLE_ID}
+                ref={modal.titleRef}
+                tabIndex={-1}
+                className={`text-xl sm:text-2xl font-black tracking-tight [overflow-wrap:anywhere] rounded-md focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none ${completionTone.title}`}
+              >
+                {heading.dialog}
+              </h2>
+              <p className="text-xs text-slate-600 dark:text-slate-400 mt-1 font-mono [overflow-wrap:anywhere]">
+                Sample: <strong className="text-cyan-700 dark:text-cyan-300">{sampleDisplayName}</strong>
+              </p>
+            </div>
+
+            {/* Actions: before the list of what the job produced, so they stay in view when the list scrolls (T304) */}
+            <div className="flex shrink-0 flex-col sm:flex-row items-stretch sm:items-center gap-3">
               <button
                 type="button"
                 onClick={handleDownloadZip}
@@ -416,8 +462,13 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
               </button>
             </div>
 
-            {/* Content Box */}
-            <div className="p-4 rounded-2xl bg-slate-50 dark:bg-dark-950/80 border border-slate-200 dark:border-slate-800 space-y-2.5 text-xs text-slate-700 dark:text-slate-300">
+            {/* Content Box: the one part that scrolls, a labelled region with a tab stop (T154) */}
+            <div
+              role="region"
+              aria-label="What the job produced (scrolls when long)"
+              tabIndex={0}
+              className="min-h-24 overflow-y-auto p-4 rounded-2xl bg-slate-50 dark:bg-dark-950/80 border border-slate-200 dark:border-slate-800 space-y-2.5 text-xs text-slate-700 dark:text-slate-300 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
+            >
               {/* What the job produced: the steps its record shows as finished and the tool cards' own lines (T304). */}
               <CompletionResults stages={stages} job={activeJob} tools={cards} />
               {hasWarnings && (
@@ -434,7 +485,7 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
               </div>
             </div>
           </div>
-        </div>
+        </dialog>
       )}
 
       {/* HEADER & RUNTIME STATUS BANNER */}
@@ -555,19 +606,41 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
         </div>
       )}
 
+      {/* ENDED JOB SUMMARY (T415): a job that was cancelled or failed says which steps finished and what its cards recorded before it
+          ended, in the same words as the completed job's; no popup, the error banner above and the pill and cards stay as they were */}
+      {endedStatus && (
+        <div role="status" aria-labelledby={ENDED_TITLE_ID} className={`p-5 rounded-2xl border-2 flex items-start gap-3.5 shadow-md ${endedTone.frame}`}>
+          <div className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 ${endedTone.icon}`}>
+            {endedStatus === 'failed' ? (
+              <AlertCircle className="w-5 h-5" aria-hidden="true" />
+            ) : (
+              <StopCircle className="w-5 h-5" aria-hidden="true" />
+            )}
+          </div>
+          <div className="min-w-0 flex-1 space-y-2">
+            <h3 id={ENDED_TITLE_ID} className={`text-sm font-bold [overflow-wrap:anywhere] ${endedTone.title}`}>
+              {endedHeading(endedStatus)}
+            </h3>
+            <div className="text-xs text-slate-700 dark:text-slate-300">
+              <CompletionResults stages={stages} job={activeJob} tools={cards} />
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* OVERALL COMPLETION BANNER: amber, with the warnings, when the run finished with any */}
       {jobStatus === 'completed' && (
         <div
           role="status"
           className={`p-5 rounded-2xl border-2 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-md ${
-            hasWarnings
+            needsAttention
               ? 'bg-amber-50 dark:bg-amber-950/40 border-amber-500 dark:border-amber-500/50 shadow-amber-500/10'
               : 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-400 dark:border-emerald-500/50 shadow-emerald-500/10'
           }`}
         >
           <div className="flex items-start sm:items-center gap-3.5 min-w-0">
             <div className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 ${completionTone.icon}`}>
-              {hasWarnings ? (
+              {needsAttention ? (
                 <AlertCircle className="w-5 h-5" aria-hidden="true" />
               ) : (
                 <CheckCircle className="w-5 h-5" aria-hidden="true" />
@@ -575,13 +648,11 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
             </div>
             <div className="min-w-0">
               <h3
-                className={`text-sm font-bold ${
-                  hasWarnings ? 'text-amber-900 dark:text-amber-200' : 'text-emerald-900 dark:text-emerald-200'
+                className={`text-sm font-bold [overflow-wrap:anywhere] ${
+                  needsAttention ? 'text-amber-900 dark:text-amber-200' : 'text-emerald-900 dark:text-emerald-200'
                 }`}
               >
-                {hasWarnings
-                  ? `All Steps of This Job Ran, With ${warningCount}`
-                  : 'All Steps of This Job Completed Successfully!'}
+                {heading.banner}
               </h3>
               {(hasWarnings || activeJob?.results_path) && (
                 <p className="text-xs text-slate-700 dark:text-slate-300 mt-0.5">

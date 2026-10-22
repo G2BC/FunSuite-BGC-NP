@@ -18,6 +18,9 @@ import { STEPS } from '../utils/steps.ts';
 //      claim), a job with structures, a card that did not run / failed / was stopped / never started, opt-in cards, the server's
 //      order, a step a web job does not run, a cancelled and a failed job;
 //   3. against mutants: every rule is changed in a copy of the module, and the battery must notice.
+// T415 adds three things to the module and to the battery: the headings of a completed job worded from its cards too (a card the runner
+// set `failed` under a job that completed is never worded under a success heading), the count of failed cards (from the cards'
+// statuses, never from text), and the heading of the status panel of a cancelled or failed job.
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const webDir = path.resolve(here, '..', '..');
@@ -288,6 +291,83 @@ function battery(mod) {
     assert.deepStrictEqual(mod.stepAccount(STAGES, null, tools()).finished, []);
   });
 
+  check('the failed cards are counted from the cards\' statuses, and from nothing else (T415)', () => {
+    assert.strictEqual(mod.failedCardCount([]), 0);
+    assert.strictEqual(mod.failedCardCount(tools(CLASS_ONLY)), 0);
+    assert.strictEqual(mod.failedCardCount(tools({ ...CLASS_ONLY, raichu: ['failed', '0 SMILES'] })), 1);
+    assert.strictEqual(mod.failedCardCount(tools({ ...CLASS_ONLY, raichu: ['failed', ''], bigscape: ['failed', 'x'], deeppk: ['failed', 'y'] })), 3);
+    // a stopped card, a card that did not run and a snippet that says "failed" are no failed card
+    assert.strictEqual(mod.failedCardCount(tools({ ...CLASS_ONLY, raichu: ['stopped', 'Stopped: the job was cancelled'], bigscape: ['bypassed', 'failed to start'], pikachu: ['completed', 'failed 0 times'] })), 0);
+  });
+
+  check('a job with no failed card and no warning keeps the success headings (T415)', () => {
+    assert.deepStrictEqual(mod.completionHeading(0, 0), {
+      tone: 'success',
+      badge: 'Pipeline Complete',
+      dialog: 'Execution Finished Successfully!',
+      banner: 'All Steps of This Job Completed Successfully!',
+    });
+  });
+
+  check('a failed card heads a completed job "Execution Finished, N tool(s) failed", amber, never a success heading (T415)', () => {
+    assert.deepStrictEqual(mod.completionHeading(0, 1), {
+      tone: 'attention',
+      badge: 'Pipeline Complete With Failures',
+      dialog: 'Execution Finished, 1 tool failed',
+      banner: 'Execution Finished, 1 tool failed',
+    });
+    assert.strictEqual(mod.completionHeading(0, 2).dialog, 'Execution Finished, 2 tools failed');
+    assert.strictEqual(mod.completionHeading(0, 12).banner, 'Execution Finished, 12 tools failed');
+    for (const failed of [1, 2, 5]) {
+      const heading = mod.completionHeading(0, failed);
+      assert.doesNotMatch(`${heading.dialog} ${heading.banner} ${heading.badge}`, /Successfully|Completed|Ran,/, 'a failed card is never under a success heading');
+    }
+  });
+
+  check('warnings alone keep their headings (T116) and the tone is amber (T415)', () => {
+    assert.deepStrictEqual(mod.completionHeading(1, 0), {
+      tone: 'attention',
+      badge: 'Pipeline Complete With Warnings',
+      dialog: 'Execution Finished With 1 warning',
+      banner: 'All Steps of This Job Ran, With 1 warning',
+    });
+    assert.strictEqual(mod.completionHeading(2, 0).dialog, 'Execution Finished With 2 warnings');
+    assert.strictEqual(mod.completionHeading(3, 0).banner, 'All Steps of This Job Ran, With 3 warnings');
+  });
+
+  check('failed cards and warnings together say both, with the failure first (T415)', () => {
+    assert.deepStrictEqual(mod.completionHeading(1, 1), {
+      tone: 'attention',
+      badge: 'Pipeline Complete With Failures',
+      dialog: 'Execution Finished, 1 tool failed, With 1 warning',
+      banner: 'Execution Finished, 1 tool failed, With 1 warning',
+    });
+    assert.strictEqual(mod.completionHeading(2, 3).dialog, 'Execution Finished, 3 tools failed, With 2 warnings');
+  });
+
+  check('a count that is not positive is no count (T415)', () => {
+    assert.strictEqual(mod.completionHeading(-1, -2).tone, 'success');
+    assert.strictEqual(mod.completionHeading(0, -1).dialog, 'Execution Finished Successfully!');
+    assert.strictEqual(mod.completionHeading(-4, 1).dialog, 'Execution Finished, 1 tool failed');
+  });
+
+  check('the heading of the status panel of a cancelled or failed job is its status word (T415)', () => {
+    assert.strictEqual(mod.endedHeading('cancelled'), 'Job cancelled');
+    assert.strictEqual(mod.endedHeading('failed'), 'Job failed');
+    assert.strictEqual(mod.isEndedStatus('cancelled'), true);
+    assert.strictEqual(mod.isEndedStatus('failed'), true);
+    for (const other of ['completed', 'running', 'pending', 'idle', '', null, undefined]) assert.strictEqual(mod.isEndedStatus(other), false, `${String(other)} is no ended status`);
+  });
+
+  check('a cancelled or failed job is summarised from the same helpers as a completed one (T415)', () => {
+    // the panel prints the lines and the steps of the record (cancelled: `stopped` cards say so, failed: the failed card says so)
+    const cancelled = mod.completionLines(STAGES, tools({ consensus: CLASS_ONLY.consensus, raichu: ['stopped', 'Stopped: the job was cancelled'] }));
+    assert.strictEqual(cancelled.find((l) => l.cardId === 'raichu').words, 'stopped: Stopped: the job was cancelled');
+    const failedJob = mod.completionLines(STAGES, tools({ consensus: CLASS_ONLY.consensus, bgc_annotate: ['failed', 'funsuite bgc-annotate failed; see the BGC Annotate log'] }));
+    assert.strictEqual(failedJob.find((l) => l.cardId === 'bgc_annotate').tone, 'problem');
+    assert.strictEqual(mod.failedCardCount(tools({ bgc_annotate: ['failed', 'x'] })), 1);
+  });
+
   check('the fixed sentences', () => {
     assert.strictEqual(mod.RESULTS_INTRO, 'What the tool cards recorded:');
     assert.strictEqual(mod.NO_RESULT_CARDS, 'No tool card recorded a result.');
@@ -395,6 +475,28 @@ describe('The battery can fail: mutated copies of utils/completionSummary.ts dis
     ['the not-run sentence is dropped', "if (account.notRun.length > 0) sentences.push(`Not run in a web job: ${account.notRun.join(', ')}.`);", ''],
     ['the intro claims a result', "export const RESULTS_INTRO = 'What the tool cards recorded:';", "export const RESULTS_INTRO = 'What the job produced:';"],
     ['an empty list says nothing', "export const NO_RESULT_CARDS = 'No tool card recorded a result.';", "export const NO_RESULT_CARDS = '';"],
+    ['a stopped card counts as failed', "tools.filter((tool) => tool.status === 'failed').length", "tools.filter((tool) => tool.status === 'failed' || tool.status === 'stopped').length"],
+    ['a card that did not run counts as failed', "tools.filter((tool) => tool.status === 'failed').length", "tools.filter((tool) => tool.status !== 'completed').length"],
+    ['no card counts as failed', "tools.filter((tool) => tool.status === 'failed').length", "0"],
+    ['a failed card is not enough to leave the success headings', "if (failedCards > 0) {", "if (failedCards > 1) {"],
+    ['a failed card is a success heading', "tone: 'attention', badge: 'Pipeline Complete With Failures', dialog: heading, banner: heading", "tone: 'success', badge: 'Pipeline Complete With Failures', dialog: heading, banner: heading"],
+    ['the failed heading says successfully', "const heading = `Execution Finished, ${counted(failedCards, 'tool', 'tools')} failed", "const heading = `Execution Finished Successfully, ${counted(failedCards, 'tool', 'tools')} failed"],
+    ['the failed heading does not count', "${counted(failedCards, 'tool', 'tools')} failed", "some tools failed"],
+    ['one tool is plural', "counted(failedCards, 'tool', 'tools')", "`${failedCards} tools`"],
+    ['the failed badge is the warnings badge', "badge: 'Pipeline Complete With Failures'", "badge: 'Pipeline Complete With Warnings'"],
+    ['the warnings are dropped from a heading that has both', "${hasWarnings ? `, With ${warningCount}` : ''}", ''],
+    ['warnings alone are a success', "if (hasWarnings) {", "if (warnings > 99) {"],
+    ['a negative warning count is a warning', "const hasWarnings = warnings > 0;", "const hasWarnings = warnings !== 0;"],
+    ['no warning count is a warning', "const hasWarnings = warnings > 0;", "const hasWarnings = warnings >= 0;"],
+    ['the warnings heading of the dialog changed', "dialog: `Execution Finished With ${warningCount}`,", "dialog: `Execution Finished With warnings`,"],
+    ['the warnings heading of the banner changed', "banner: `All Steps of This Job Ran, With ${warningCount}`,", "banner: `All Steps of This Job Completed Successfully!`,"],
+    ['the success heading of the dialog changed', "dialog: 'Execution Finished Successfully!',", "dialog: 'Execution Finished',"],
+    ['the success heading of the banner changed', "banner: 'All Steps of This Job Completed Successfully!',", "banner: 'All Steps of This Job Ran',"],
+    ['a negative failed count is a failure', "if (failedCards > 0) {", "if (failedCards !== 0) {"],
+    ['a warning count of one is plural', "const counted = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;", "const counted = (n: number, one: string, many: string): string => `${n} ${many}`;"],
+    ['the cancelled panel is headed by another word', "return `Job ${status}`;", "return 'Job ended';"],
+    ['a completed job is an ended one', "return status === 'cancelled' || status === 'failed';", "return status === 'cancelled' || status === 'failed' || status === 'completed';"],
+    ['a failed job is not an ended one', "return status === 'cancelled' || status === 'failed';", "return status === 'cancelled';"],
   ];
   for (const [name, from, to] of MUTANTS) {
     it(`notices: ${name}`, async () => {

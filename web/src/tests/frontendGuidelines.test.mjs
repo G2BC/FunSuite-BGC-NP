@@ -2582,14 +2582,20 @@ describe('A job that finished with problems, or failed, says so; an unreadable s
   it('never shows a job with warnings as a clean success', () => {
     assert.match(progress, /const jobWarnings = activeJob\?\.warnings \?\? \[\];/);
     assert.match(progress, /const hasWarnings = jobWarnings\.length > 0;/);
-    // The clean wording exists only on the branch where there is no warning.
+    // Since T415 the headings are worded by `completionHeading` (utils/completionSummary.ts), from the warnings AND the failed cards:
+    // the page keeps no heading of its own, so a clean wording cannot be put back on a branch that a warning or a failed card reaches.
+    assert.match(progress, /const heading = completionHeading\(jobWarnings\.length, failedCardCount\(cards\)\);/);
+    assert.doesNotMatch(progress, /Successfully|Execution Finished|All Steps of This Job|Pipeline Complete/, 'the page words no heading of a finished job: completionHeading does');
+    const helper = read('utils/completionSummary.ts');
+    const fn = helper.slice(helper.indexOf('export function completionHeading'), helper.indexOf('/** A job that ended without completing'));
     for (const clean of ['All Steps of This Job Completed Successfully!', 'Execution Finished Successfully!']) {
-      const at = progress.indexOf(clean);
+      const at = fn.indexOf(clean);
       assert.ok(at > 0, `the clean wording "${clean}" must remain for a clean run`);
-      assert.match(progress.slice(Math.max(0, at - 260), at), /hasWarnings[\s\S]*\?[\s\S]*:\s*'$/, `"${clean}" must sit on the no-warning branch of a hasWarnings conditional`);
+      // it is on the last return of the function, after both the failed-card branch and the warnings branch
+      assert.ok(at > fn.indexOf('if (failedCards > 0)') && at > fn.indexOf('if (hasWarnings)'), `"${clean}" must come after the failed-card and warnings branches`);
     }
-    assert.match(progress, /All Steps of This Job Ran, With \$\{warningCount\}/);
-    assert.match(progress, /Execution Finished With \$\{warningCount\}/);
+    assert.match(fn, /All Steps of This Job Ran, With \$\{warningCount\}/);
+    assert.match(fn, /Execution Finished With \$\{warningCount\}/);
     assert.match(progress, /<JobWarningList warnings=\{jobWarnings\} \/>/);
     // The warnings are listed where they are read, in both themes.
     const list = progress.slice(progress.indexOf('const JobWarningList'), progress.indexOf('export const ProgressPage'));
@@ -3438,14 +3444,14 @@ describe('A focused control is never left under the sticky header (T170, WCAG 2.
 
   it('knows every bar that sticks or floats over the page, so a new one is given room too', () => {
     // A second sticky or fixed bar would hide a focused control the same way. The ones that exist: the header and the gene
-    // table's header row (inside its own scroller), each given room above, and three overlays that take the whole screen (the
-    // export menu's click-catcher, the structure viewer's full-screen mode and the job-finished dialog).
+    // table's header row (inside its own scroller), each given room above, and two overlays that take the whole screen (the
+    // export menu's click-catcher and the structure viewer's full-screen mode). The job-finished dialog was a third until T415: it is a
+    // native modal <dialog> now, in the top layer, above the header, so no `fixed` class and no scroll padding is needed for it.
     const KNOWN = new Map([
       [path.join('components', 'layout', 'Navbar.tsx'), 'sticky=1'],
       [path.join('components', 'inspector', 'GeneFeatureTable.tsx'), 'sticky=1'],
       [path.join('components', 'common', 'ExportButton.tsx'), 'fixed=1'],
       [path.join('components', 'structure', 'ChemicalStructureViewer.tsx'), 'fixed=1'],
-      [path.join('pages', 'ProgressPage.tsx'), 'fixed=1'],
     ]);
     const found = new Map();
     for (const file of tsxFiles) {
@@ -13296,12 +13302,15 @@ describe('The completion dialog and the banner of a finished job say what it pro
     const headerAt = page.indexOf('HEADER & RUNTIME STATUS BANNER');
     const bannerAt = page.indexOf('OVERALL COMPLETION BANNER');
     const barAt = page.indexOf('PIPELINE PROGRESS BAR');
-    if (!(dialogAt >= 0 && dialogAt < headerAt && headerAt < bannerAt && bannerAt < barAt)) found.push('the page keeps its dialog, header, banner and progress bar in this order');
+    const endedAt = page.indexOf('ENDED JOB SUMMARY');
+    if (!(dialogAt >= 0 && dialogAt < headerAt && headerAt < endedAt && endedAt < bannerAt && bannerAt < barAt)) found.push('the page keeps its dialog, header, ended-job summary, banner and progress bar in this order');
     const inDialog = page.slice(dialogAt, headerAt).split(RENDER).length - 1;
+    const inEnded = page.slice(endedAt, bannerAt).split(RENDER).length - 1;
     const inBanner = page.slice(bannerAt, barAt).split(RENDER).length - 1;
+    if (inEnded !== 1) found.push(`the ended-job summary renders CompletionResults once with the job's stages, record and cards (${inEnded})`);
     if (inDialog !== 1) found.push(`the completion dialog renders CompletionResults once with the job's stages, record and cards (${inDialog})`);
     if (inBanner !== 1) found.push(`the completion banner renders CompletionResults once with the job's stages, record and cards (${inBanner})`);
-    if ((page.match(/<CompletionResults\b/g) ?? []).length !== 2) found.push('CompletionResults is rendered in the dialog and the banner only');
+    if ((page.match(/<CompletionResults\b/g) ?? []).length !== 3) found.push('CompletionResults is rendered in the dialog, the ended-job summary and the banner only');
     // the banner's one claim of its own is conditional on the record (`results_path`), the dialog has none
     if (!/\{\(hasWarnings \|\| activeJob\?\.results_path\) && \(/.test(page) || !page.includes("'The job wrote its consolidated dataset.'")) found.push('the banner says the dataset was written only when the job record has its path');
     // the component reads the helper and prints what it returns: steps, a list of cards, the word and the reason of each
@@ -13380,8 +13389,262 @@ describe('The completion dialog and the banner of a finished job say what it pro
     // configurations (12 of 20 on the base), and a dialog that scrolls takes its Close button with it
     assert.ok(dialog.indexOf('Download Results &amp; Logs (.zip)') > 0 && dialog.indexOf('Download Results &amp; Logs (.zip)') < dialog.indexOf('<CompletionResults'), 'the actions come before the results list');
     assert.ok(dialog.indexOf('Explore Results &rarr;') < dialog.indexOf('<CompletionResults'), 'the actions come before the results list');
-    const box = /<div className="(p-4 rounded-2xl bg-slate-50 dark:bg-dark-950\/80 [^"]*)">/.exec(dialog);
+    const box = /className="(min-h-24 overflow-y-auto p-4 rounded-2xl bg-slate-50 dark:bg-dark-950\/80 [^"]*)"/.exec(dialog);
     assert.ok(box, 'the content box');
     for (const token of ['border', 'border-slate-200', 'dark:border-slate-800', 'text-xs', 'text-slate-700', 'dark:text-slate-300']) assert.ok(tokens(box[1]).includes(token), `content box: ${token}`);
+  });
+});
+
+describe('The completion dialog is a modal dialog, a cancelled or failed job is summarised, and a failed tool is never under a success heading (T415)', () => {
+  // T304's live check found three things it did not change. (1) The "dialog" was a `div.fixed.inset-0.z-50`: no role or name, the focus
+  // stayed on <body>, Tab went on through the page behind it, no Escape, and its Close button was `absolute` inside the box that scrolls,
+  // so it scrolled out of view at 320 x 640. (2) A cancelled or failed job showed no summary. (3) A completed job whose runner set a card
+  // `failed` (RAIChU failed on every BGC, BiG-SCAPE produced no result) kept "Execution Finished Successfully!". Board decision 49
+  // (2026-10-22): a native modal <dialog> named by its heading, the focus into the heading, Tab wrapping, Escape closing, the focus handed
+  // back; a role="status" panel with the job's status word for the two states that end without completing; an amber heading, "Execution
+  // Finished, N tool(s) failed", built by `completionHeading` from the cards' statuses. The words are pinned by completionSummary.test.mjs,
+  // the focus decisions by modalFocus.test.mjs; this scan pins the markup and the hook.
+  const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+  const tokens = (classes) => classes.split(/\s+/).filter(Boolean);
+  const real = () => ({
+    page: read('pages/ProgressPage.tsx'),
+    hook: read('utils/useModalDialog.ts'),
+    app: read('App.tsx'),
+    helper: read('utils/completionSummary.ts'),
+  });
+  const stripComments = (code) => code.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\{\/\*[\s\S]*?\*\/\}/g, '').replace(/^\s*\/\/.*$/gm, '');
+  const RENDER = '<CompletionResults stages={stages} job={activeJob} tools={cards} />';
+  const RING = ['focus-visible:ring-2', 'focus-visible:ring-cyan-700', 'dark:focus-visible:ring-cyan-400', 'focus-visible:outline-none'];
+
+  /** Every rule of the dialog, the ended-job panel and the heading, as the problems found in `src` (empty when all hold). */
+  function scan(src) {
+    const found = [];
+    const { page, hook, app, helper } = src;
+    const pageCode = stripComments(page);
+    // a section starts at the `{/*` of the comment that names it, so that the comment is stripped whole
+    const startOf = (marker) => page.lastIndexOf('{/*', page.indexOf(marker));
+    const dialogAt = startOf('COMPLETION ALERT MODAL');
+    const headerAt = startOf('HEADER & RUNTIME STATUS BANNER');
+    const endedAt = startOf('ENDED JOB SUMMARY');
+    const bannerAt = startOf('OVERALL COMPLETION BANNER');
+    const dialog = stripComments(page.slice(dialogAt, headerAt));
+    const ended = stripComments(page.slice(endedAt, bannerAt));
+    const banner = stripComments(page.slice(bannerAt, startOf('PIPELINE PROGRESS BAR')));
+
+    // ---- decision 1: a native modal <dialog>, named by its heading
+    if ((dialog.match(/<dialog\b/g) ?? []).length !== 1 || (dialog.match(/<\/dialog>/g) ?? []).length !== 1) found.push('the completion dialog is one native <dialog> element');
+    if (/fixed inset-0|role="dialog"|z-50/.test(dialog)) found.push('the completion dialog is no hand-made overlay: showModal() puts it in the top layer, so no fixed, inset-0, z-50 or role="dialog" div');
+    const tag = /<dialog\s+([\s\S]*?)\n\s*>/.exec(dialog);
+    if (!tag) found.push('the <dialog> opening tag');
+    else {
+      for (const attribute of ['ref={modal.dialogRef}', 'aria-labelledby={COMPLETION_TITLE_ID}', 'aria-modal="true"', 'onCancel={modal.onCancel}', 'onKeyDown={modal.onKeyDown}']) {
+        if (!tag[1].includes(attribute)) found.push(`the <dialog> declares ${attribute}`);
+      }
+      const classes = tokens((/className=\{`([^`]*)`\}/.exec(tag[1]) ?? [, ''])[1].replace(/\$\{[^}]*\}/g, ''));
+      for (const token of ['open:flex', 'open:flex-col', 'm-auto', 'p-0', 'max-h-[90dvh]', 'max-w-lg', 'w-[calc(100%-2rem)]', 'rounded-3xl', 'bg-white', 'dark:bg-dark-900', 'text-slate-900', 'dark:text-white', 'border-2', 'backdrop:bg-black/70']) {
+        if (!classes.includes(token)) found.push(`the <dialog> class ${token}`);
+      }
+      // a bare display class overrides the UA's `dialog:not([open]) { display: none }`; the dialog is a flex column only while it is open
+      for (const token of ['flex', 'flex-col', 'grid', 'block', 'fixed', 'relative', 'absolute', 'inset-0', 'overflow-y-auto', 'overflow-hidden']) {
+        if (classes.includes(token)) found.push(`the <dialog> class ${token} (use open:flex; the scroller is the labelled region)`);
+      }
+    }
+    if (!/const COMPLETION_TITLE_ID = 'completion-dialog-title';/.test(pageCode)) found.push('the dialog\'s name is the id completion-dialog-title');
+    const h2 = /<h2\s+([\s\S]*?)>\s*\{heading\.dialog\}\s*<\/h2>/.exec(dialog);
+    if (!h2) found.push('the dialog\'s heading is an h2 with {heading.dialog}');
+    else {
+      for (const attribute of ['id={COMPLETION_TITLE_ID}', 'ref={modal.titleRef}', 'tabIndex={-1}']) if (!h2[1].includes(attribute)) found.push(`the heading declares ${attribute}`);
+      const classes = tokens((/className=\{`([^`]*)`\}/.exec(h2[1]) ?? [, ''])[1].replace(/\$\{[^}]*\}/g, ''));
+      for (const token of RING) if (!classes.includes(token)) found.push(`the heading (it takes the focus when the dialog opens) has the ring ${token}`);
+      if (!/\$\{completionTone\.title\}/.test(h2[1])) found.push('the heading takes its colour pair from completionTone.title');
+    }
+    if (!/const dismissCompletionAlert = useCallback\(\(\) => setShowCompletionAlert\(false\), \[\]\);/.test(pageCode) || !/const modal = useModalDialog\(showCompletionAlert, dismissCompletionAlert\);/.test(pageCode)) {
+      found.push('the page opens and closes the dialog through useModalDialog(showCompletionAlert, dismissCompletionAlert)');
+    }
+    // ---- the Close button is in the header, which does not scroll; the one scroller is the labelled region (T154)
+    const closeAt = dialog.indexOf('aria-label="Dismiss completion alert"');
+    const regionAt = dialog.indexOf('role="region"');
+    const actionsAt = dialog.indexOf('Download Results &amp; Logs (.zip)');
+    if (!(closeAt > 0 && regionAt > closeAt && actionsAt > closeAt && regionAt > actionsAt)) found.push('the Close button comes first (in the header), the actions next and the scrolling region last');
+    // the opening tag runs to the `>` on a line of its own (an arrow function in an attribute has a `>` of its own)
+    const closeStart = dialog.lastIndexOf('<button', closeAt);
+    const closeEnd = dialog.indexOf('\n              >', closeAt);
+    const closeButton = closeAt > 0 && closeStart >= 0 && closeEnd > closeAt ? [null, dialog.slice(closeStart, closeEnd).replace(/\n/g, ' ')] : null;
+    if (!closeButton) found.push('the Close button');
+    else {
+      if (!/onClick=\{dismissCompletionAlert\}/.test(closeButton[1])) found.push('Close calls the one dismiss function (the focus goes back in one place)');
+      if (/\babsolute\b/.test(closeButton[1])) found.push('Close is no absolute control inside the box that scrolls (it scrolled out of view at 320 x 640)');
+      if (!/\bshrink-0\b/.test(closeButton[1]) || !/type="button"/.test(closeButton[1])) found.push('Close is a type="button" that does not shrink');
+      for (const token of RING) if (!closeButton[1].includes(token)) found.push(`Close has the ring ${token}`);
+    }
+    if ((dialog.match(/overflow-y-auto/g) ?? []).length !== 1) found.push('exactly one part of the dialog scrolls');
+    const region = /<div\s+role="region"\s+([\s\S]*?)>\s*\{\/\*/.exec(page.slice(dialogAt, headerAt));
+    if (!region) found.push('the scrolling part is a role="region" div');
+    else {
+      for (const attribute of ['aria-label="What the job produced (scrolls when long)"', 'tabIndex={0}']) if (!region[1].includes(attribute)) found.push(`the scrolling region declares ${attribute}`);
+      const classes = tokens((/className="([^"]*)"/.exec(region[1]) ?? [, ''])[1]);
+      for (const token of ['overflow-y-auto', 'min-h-24', ...RING]) if (!classes.includes(token)) found.push(`the scrolling region class ${token}`);
+    }
+    for (const part of ['<div className="flex min-h-0 flex-1 flex-col gap-4 sm:gap-6 p-6 sm:p-8">', '<div className="flex shrink-0 items-center gap-3">', '<div className="shrink-0 min-w-0">', '<div className="flex shrink-0 flex-col sm:flex-row items-stretch sm:items-center gap-3">']) {
+      if (!dialog.includes(part)) found.push(`the dialog's layout part ${part}`);
+    }
+    // ---- only a completed job opens it
+    const opens = [...page.matchAll(/setShowCompletionAlert\(true\)/g)];
+    const completed = page.indexOf("if (job.status === 'completed') {");
+    const elseBranch = page.indexOf("} else if (job.status === 'failed' || job.status === 'cancelled') {");
+    if (opens.length !== 1 || !(opens[0].index > completed && opens[0].index < elseBranch)) found.push('the dialog opens only on the completed branch of the poll');
+
+    // ---- decision 3: the headings are worded from the cards too
+    if (!/const heading = completionHeading\(jobWarnings\.length, failedCardCount\(cards\)\);/.test(pageCode)) found.push('the headings come from completionHeading(warnings, failedCardCount(cards))');
+    if (!/const needsAttention = heading\.tone === 'attention';/.test(pageCode)) found.push('the tone is the heading\'s');
+    if (!dialog.includes('{heading.badge}') || !banner.includes('{heading.banner}')) found.push('the badge, the dialog\'s heading and the banner\'s heading are the helper\'s');
+    if (/Successfully|Execution Finished|All Steps of This Job|Pipeline Complete/.test(pageCode)) found.push('the page words no heading of a finished job');
+    if (/hasWarnings\s*\?\s*\(?\s*<AlertCircle|hasWarnings\s*\?\s*'(?:bg|text)-amber|hasWarnings\s*\?\s*\{/.test(pageCode) || /hasWarnings\s*\n?\s*\?\s*'bg-amber-50/.test(pageCode)) found.push('a tone follows the warnings alone: it follows needsAttention (a failed card is amber too)');
+    if ((pageCode.match(/needsAttention\s*\?/g) ?? []).length < 5) found.push('the dialog and the banner draw their icon, frame and heading colour from needsAttention');
+    if (!/const completionTone = needsAttention\s*\? \{[^}]*?title: 'text-amber-900 dark:text-amber-200',\s*\}/.test(pageCode) || !/text-caption font-mono text-amber-900 dark:text-amber-200/.test(pageCode)) found.push('the amber heading is the pair the warnings already use (amber-900 / amber-200)');
+    if (!/: \{\s*frame: 'border-emerald-500\/60[^}]*?title: 'text-slate-900 dark:text-white',\s*\};/.test(pageCode)) found.push('the success heading keeps its slate pair');
+
+    // ---- decision 2: a cancelled or failed job has a status panel, not a popup
+    if (!/const endedStatus = activeJob && isEndedStatus\(activeJob\.status\) \? activeJob\.status : null;/.test(pageCode)) found.push('the panel follows the job record\'s own status');
+    if (!/const ENDED_TITLE_ID = 'ended-job-title';/.test(pageCode)) found.push('the panel\'s name is the id ended-job-title');
+    if (!/\{endedStatus && \(\s*<div role="status" aria-labelledby=\{ENDED_TITLE_ID\}/.test(ended)) found.push('the ended-job summary is a role="status" panel named by its heading');
+    if (!/<h3 id=\{ENDED_TITLE_ID\}[^>]*>\s*\{endedHeading\(endedStatus\)\}\s*<\/h3>/.test(ended)) found.push('the panel is headed by the job\'s status word (endedHeading)');
+    if (!ended.includes(RENDER)) found.push('the panel prints the job\'s own record');
+    if (/<dialog|fixed|role="dialog"|role="alert"/.test(ended)) found.push('the ended-job summary is no popup and no second alert (the failure banner keeps role="alert")');
+    const toneBlock = pageCode.slice(pageCode.indexOf('const endedTone ='), pageCode.indexOf('return (\n    <div className="space-y-8 pb-12">'));
+    for (const pair of ["bg-rose-50 dark:bg-rose-950/40 border-rose-400 dark:border-rose-500/50", "title: 'text-rose-900 dark:text-rose-200'", "bg-amber-50 dark:bg-amber-950/40 border-amber-500 dark:border-amber-500/50", "title: 'text-amber-900 dark:text-amber-200'"]) {
+      if (!toneBlock.includes(pair)) found.push(`the panel's tone pair ${pair}`);
+    }
+    if (!/\{jobStatus === 'failed' && activeJob\?\.error_message && \(\s*<div\s+role="alert"/.test(pageCode)) found.push('the failure banner stays as it was');
+
+    // ---- the hook: the native element, the focus, Tab, Escape, the way back
+    const code = stripComments(hook);
+    if (!/dialog\.showModal\(\);/.test(code)) found.push('the hook opens the dialog with showModal()');
+    if (/\.show\(\)/.test(code)) found.push('the hook never uses show() (no modality)');
+    if (!/useLayoutEffect\(\(\) => \{/.test(code) || /\buseEffect\(/.test(code)) found.push('the hook is a layout effect: the dialog is modal before its first frame and the focus is back before the page is painted');
+    if (!/if \(dialog && !dialog\.open\) \{/.test(code)) found.push('the hook opens a dialog that is already open once only (React\'s development double-invoke)');
+    const captured = code.indexOf('openerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;');
+    const shown = code.indexOf('dialog.showModal();');
+    if (!(captured >= 0 && shown > captured)) found.push('the hook reads the element that has the focus before it opens the dialog');
+    if (!/dialog\.showModal\(\);\s*titleRef\.current\?\.focus\(\);/.test(code)) found.push('the focus goes to the heading when the dialog opens');
+    if (!/const onCancel = useCallback\(\s*\(event: SyntheticEvent<HTMLDialogElement>\) => \{\s*event\.preventDefault\(\);\s*close\(\);/.test(code)) found.push('Escape (the cancel event) is handled once, through close()');
+    if (!/event\.key !== 'Tab' \|\| event\.altKey \|\| event\.ctrlKey \|\| event\.metaKey/.test(code) || !/tabWrap\(controls\.length, active \? controls\.indexOf\(active\) : -1, event\.shiftKey\)/.test(code) || !/event\.preventDefault\(\);\s*controls\[wrap === 'first' \? 0 : controls\.length - 1\]\?\.focus\(\);/.test(code)) found.push('Tab and Shift+Tab wrap through tabWrap, and nothing with a modifier');
+    if (!/el\.tabIndex >= 0 && !\(el as HTMLButtonElement\)\.disabled && !el\.closest\('\[inert\]'\) && el\.getClientRects\(\)\.length > 0/.test(code)) found.push('the tabbable controls are those the Tab key stops on (tabindex, disabled, inert, hidden)');
+    if (!/returnsToOpener\(\{ isConnected: opener\.isConnected, isDocument, disabled: \(opener as HTMLButtonElement\)\.disabled === true \}\)/.test(code) || !/\n\s*opener\.focus\(\);/.test(code)) found.push('the focus goes back to the element that had it when that element is still usable');
+    if (!/document\.getElementById\('main-content'\)\?\.focus\(\{ preventScroll: true \}\);/.test(code)) found.push('otherwise the focus goes to <main id="main-content">, without scrolling the page');
+    if (/\.close\(\)/.test(code)) found.push('the hook closes nothing itself: the dialog closes by leaving the page (a close event nobody handles would follow a cleanup)');
+    if (/addEventListener\(\s*'key/.test(code)) found.push('the hook adds no page-wide key listener (T189): the handlers are on the dialog');
+    if (!/<main id="main-content" tabIndex=\{-1\}/.test(app)) found.push('App.tsx keeps <main id="main-content" tabIndex={-1}>, the fallback target of the focus');
+
+    // ---- the helper owns the wording and the count, never text
+    if (!/export function failedCardCount\(tools: readonly Pick<ToolTelemetry, 'status'>\[\]\): number \{\s*return tools\.filter\(\(tool\) => tool\.status === 'failed'\)\.length;/.test(helper)) found.push('a failed card is a card whose status is failed, counted from the statuses');
+    if (/parseInt|Number\(|\.match\(|new RegExp|\\d/.test(stripComments(helper))) found.push('the helper reads no number out of a card\'s words');
+    return found;
+  }
+
+  it('holds on the real sources', () => {
+    assert.deepStrictEqual(scan(real()), []);
+  });
+
+  it('catches each rule on a mutated source', () => {
+    const base = real();
+    const mutate = (key, from, to) => {
+      assert.strictEqual(base[key].split(from).length, 2, `the mutant applies once in ${key}: ${from.slice(0, 70)}`);
+      return { ...base, [key]: base[key].replace(from, to) };
+    };
+    const mutants = [
+      // decision 1
+      ['an overlay div again', mutate('page', '<dialog\n          ref={modal.dialogRef}', '<div className="fixed inset-0 z-50"\n          ref={modal.dialogRef}'), 'native <dialog>'],
+      ['the dialog closed by a div', mutate('page', '        </dialog>\n      )}', '        </div>\n      )}'), 'native <dialog>'],
+      ['no aria-modal', mutate('page', '          aria-modal="true"\n', ''), 'aria-modal="true"'],
+      ['unnamed', mutate('page', '          aria-labelledby={COMPLETION_TITLE_ID}\n          aria-modal', '          aria-modal'), 'aria-labelledby={COMPLETION_TITLE_ID}'],
+      ['named by another id', mutate('page', "const COMPLETION_TITLE_ID = 'completion-dialog-title';", "const COMPLETION_TITLE_ID = 'dialog-title';"), 'completion-dialog-title'],
+      ['no Escape', mutate('page', '          onCancel={modal.onCancel}\n', ''), 'onCancel'],
+      ['no Tab wrap', mutate('page', '          onKeyDown={modal.onKeyDown}\n', ''), 'onKeyDown'],
+      ['a bare flex class (shows the closed dialog)', mutate('page', 'border-2 shadow-2xl open:flex open:flex-col backdrop', 'border-2 shadow-2xl flex flex-col backdrop'), 'open:flex'],
+      ['a fixed dialog', mutate('page', 'className={`m-auto w-[calc(100%-2rem)]', 'className={`fixed m-auto w-[calc(100%-2rem)]'), 'class fixed'],
+      ['a dialog that scrolls with its Close button', mutate('page', 'p-0 rounded-3xl bg-white', 'p-0 overflow-y-auto rounded-3xl bg-white'), 'class overflow-y-auto'],
+      ['no height limit', mutate('page', 'max-h-[90dvh] ', ''), 'max-h-[90dvh]'],
+      ['no backdrop', mutate('page', 'backdrop:bg-black/70 backdrop:backdrop-blur-sm ', ''), 'backdrop:bg-black/70'],
+      ['one theme only', mutate('page', 'bg-white dark:bg-dark-900 text-slate-900 dark:text-white border-2', 'bg-white text-slate-900 border-2'), 'dark:bg-dark-900'],
+      ['the heading is no focus target', mutate('page', '                tabIndex={-1}\n                className={`text-xl', '                className={`text-xl'), 'tabIndex={-1}'],
+      ['the heading is not the one the hook focuses', mutate('page', '                ref={modal.titleRef}\n', ''), 'ref={modal.titleRef}'],
+      ['the heading is not the dialog\'s name', mutate('page', '                id={COMPLETION_TITLE_ID}\n', ''), 'id={COMPLETION_TITLE_ID}'],
+      ['the heading has no ring', mutate('page', 'rounded-md focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none ${completionTone.title}', 'rounded-md ${completionTone.title}'), 'the heading (it takes the focus'],
+      ['the page closes it by its own handler', mutate('page', 'onClick={dismissCompletionAlert}', 'onClick={() => setShowCompletionAlert(false)}'), 'one dismiss function'],
+      ['Close floats over the scroller', mutate('page', 'className="shrink-0 p-2 rounded-xl text-slate-600', 'className="absolute top-4 right-4 shrink-0 p-2 rounded-xl text-slate-600'), 'no absolute control'],
+      ['Close without its ring', mutate('page', 'hover:bg-slate-100 dark:hover:bg-dark-800 transition cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"\n                title="Dismiss alert"', 'hover:bg-slate-100 dark:hover:bg-dark-800 transition cursor-pointer"\n                title="Dismiss alert"'), 'Close has the ring'],
+      ['Close squeezed', mutate('page', 'className="shrink-0 p-2 rounded-xl text-slate-600', 'className="p-2 rounded-xl text-slate-600'), 'does not shrink'],
+      ['the scrolling region without a tab stop', mutate('page', '              tabIndex={0}\n              className="min-h-24', '              className="min-h-24'), 'tabIndex={0}'],
+      ['the scrolling region without a name', mutate('page', '              aria-label="What the job produced (scrolls when long)"\n', ''), 'aria-label="What the job produced'],
+      ['the scrolling region without its ring', mutate('page', 'text-slate-700 dark:text-slate-300 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"\n            >', 'text-slate-700 dark:text-slate-300"\n            >'), 'scrolling region class'],
+      ['a second scroller', mutate('page', '<div className="flex min-h-0 flex-1 flex-col gap-4 sm:gap-6 p-6 sm:p-8">', '<div className="flex min-h-0 flex-1 flex-col gap-4 sm:gap-6 p-6 sm:p-8 overflow-y-auto">'), 'exactly one part'],
+      ['the header scrolls with the list', mutate('page', '<div className="flex shrink-0 items-center gap-3">', '<div className="flex items-center gap-3">'), 'layout part'],
+      ['the actions scroll with the list', mutate('page', '<div className="flex shrink-0 flex-col sm:flex-row items-stretch', '<div className="flex flex-col sm:flex-row items-stretch'), 'layout part'],
+      ['no room around the ring of the region', mutate('page', 'flex-col gap-4 sm:gap-6 p-6 sm:p-8">', 'flex-col gap-4 sm:gap-6">'), 'layout part'],
+      ['the actions after the list', (() => {
+        const a = base.page.indexOf('{/* Actions: before the list');
+        const b = base.page.indexOf('{/* Content Box:');
+        const end = base.page.indexOf('          </div>\n        </dialog>');
+        assert.ok(a > 0 && b > a && end > b, 'the mutant finds the dialog\'s parts');
+        return { ...base, page: base.page.slice(0, a) + base.page.slice(b, end) + base.page.slice(a, b) + base.page.slice(end) };
+      })(), 'the Close button comes first'],
+      ['the dialog opens for a failed job too', mutate('page', "} else if (job.status === 'failed' || job.status === 'cancelled') {", "} else if (job.status === 'failed' || job.status === 'cancelled') {\n            setShowCompletionAlert(true);"), 'opens only on the completed branch'],
+      // decision 3
+      ['a success heading typed in the page', mutate('page', '                {heading.dialog}\n', "                {needsAttention ? heading.dialog : 'Execution Finished Successfully!'}\n"), 'words no heading'],
+      ['the banner worded by the page', mutate('page', '                {heading.banner}\n', "                {'All Steps of This Job Completed Successfully!'}\n"), 'banner\'s heading'],
+      ['the heading ignores the cards', mutate('page', 'completionHeading(jobWarnings.length, failedCardCount(cards))', 'completionHeading(jobWarnings.length, 0)'), 'completionHeading(warnings'],
+      ['the tone ignores the heading', mutate('page', "const needsAttention = heading.tone === 'attention';", 'const needsAttention = hasWarnings;'), 'the tone is the heading'],
+      ['the banner frame follows the warnings alone', mutate('page', '            needsAttention\n              ? \'bg-amber-50', '            hasWarnings\n              ? \'bg-amber-50'), 'needsAttention'],
+      ['the banner icon follows the warnings alone', mutate('page', '              {needsAttention ? (\n                <AlertCircle className="w-5 h-5" aria-hidden="true" />', '              {hasWarnings ? (\n                <AlertCircle className="w-5 h-5" aria-hidden="true" />'), 'follows the warnings alone'],
+      ['the amber heading is another pair', mutate('page', "title: 'text-amber-900 dark:text-amber-200',\n      }\n    : {", "title: 'text-amber-600 dark:text-amber-400',\n      }\n    : {"), 'amber heading is the pair'],
+      ['the success heading in one theme', mutate('page', "title: 'text-slate-900 dark:text-white',", "title: 'text-slate-900',"), 'success heading keeps'],
+      // decision 2
+      ['the panel follows the local status, not the record', mutate('page', 'const endedStatus = activeJob && isEndedStatus(activeJob.status) ? activeJob.status : null;', "const endedStatus = isEndedStatus(jobStatus) ? jobStatus : null;"), 'job record\'s own status'],
+      ['no panel', mutate('page', '{endedStatus && (\n        <div role="status"', '{false && (\n        <div role="status"'), 'role="status" panel'],
+      ['a panel that is not a status', mutate('page', '<div role="status" aria-labelledby={ENDED_TITLE_ID}', '<div aria-labelledby={ENDED_TITLE_ID}'), 'role="status" panel'],
+      ['an unnamed panel', mutate('page', '<div role="status" aria-labelledby={ENDED_TITLE_ID}', '<div role="status"'), 'role="status" panel'],
+      ['a panel not headed by the status word', mutate('page', '{endedHeading(endedStatus)}', '{`Ended`}'), 'status word'],
+      ['a panel without the record', mutate('page', `{/* ENDED JOB SUMMARY (T415): a job that was cancelled or failed says which steps finished and what its cards recorded before it\n          ended, in the same words as the completed job's; no popup, the error banner above and the pill and cards stay as they were */}\n      {endedStatus && (\n        <div role="status" aria-labelledby={ENDED_TITLE_ID} className={\`p-5 rounded-2xl border-2 flex items-start gap-3.5 shadow-md \${endedTone.frame}\`}>\n          <div className={\`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 \${endedTone.icon}\`}>\n            {endedStatus === 'failed' ? (\n              <AlertCircle className="w-5 h-5" aria-hidden="true" />\n            ) : (\n              <StopCircle className="w-5 h-5" aria-hidden="true" />\n            )}\n          </div>\n          <div className="min-w-0 flex-1 space-y-2">\n            <h3 id={ENDED_TITLE_ID} className={\`text-sm font-bold [overflow-wrap:anywhere] \${endedTone.title}\`}>\n              {endedHeading(endedStatus)}\n            </h3>\n            <div className="text-xs text-slate-700 dark:text-slate-300">\n              ${RENDER}`, `{/* ENDED JOB SUMMARY (T415): a job that was cancelled or failed says which steps finished and what its cards recorded before it\n          ended, in the same words as the completed job's; no popup, the error banner above and the pill and cards stay as they were */}\n      {endedStatus && (\n        <div role="status" aria-labelledby={ENDED_TITLE_ID} className={\`p-5 rounded-2xl border-2 flex items-start gap-3.5 shadow-md \${endedTone.frame}\`}>\n          <div className={\`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 \${endedTone.icon}\`}>\n            {endedStatus === 'failed' ? (\n              <AlertCircle className="w-5 h-5" aria-hidden="true" />\n            ) : (\n              <StopCircle className="w-5 h-5" aria-hidden="true" />\n            )}\n          </div>\n          <div className="min-w-0 flex-1 space-y-2">\n            <h3 id={ENDED_TITLE_ID} className={\`text-sm font-bold [overflow-wrap:anywhere] \${endedTone.title}\`}>\n              {endedHeading(endedStatus)}\n            </h3>\n            <div className="text-xs text-slate-700 dark:text-slate-300">\n              <CompletionResults stages={stages} job={null} tools={cards} />`), 'prints the job\'s own record'],
+      ['a panel that is a second alert', mutate('page', '<div role="status" aria-labelledby={ENDED_TITLE_ID}', '<div role="alert" aria-labelledby={ENDED_TITLE_ID}'), 'second alert'],
+      ['the failed panel in one theme', mutate('page', 'bg-rose-50 dark:bg-rose-950/40 border-rose-400 dark:border-rose-500/50 shadow-rose-500/10', 'bg-rose-50 border-rose-400 shadow-rose-500/10'), 'tone pair'],
+      ['the failure banner gone', mutate('page', "{jobStatus === 'failed' && activeJob?.error_message && (\n        <div\n          role=\"alert\"", "{jobStatus === 'failed' && activeJob?.error_message && (\n        <div\n          role=\"note\""), 'failure banner stays'],
+      // the hook
+      ['no showModal', mutate('hook', 'dialog.showModal();', 'dialog.show();'), 'showModal()'],
+      ['a non-modal show', mutate('hook', 'dialog.showModal();', 'dialog.showModal(); dialog.show();'), 'never uses show()'],
+      ['a passive effect', mutate('hook', 'useLayoutEffect(() => {', 'useEffect(() => {'), 'layout effect'],
+      ['no guard for the second invocation', mutate('hook', 'if (dialog && !dialog.open) {', 'if (dialog) {'), 'already open'],
+      ['the opener read after showModal', mutate('hook', '        openerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;\n        dialog.showModal();', '        dialog.showModal();\n        openerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;'), 'before it opens'],
+      ['the focus stays where it was', mutate('hook', '        titleRef.current?.focus();\n', ''), 'heading when the dialog opens'],
+      ['Escape closes natively and nothing hands the focus back', mutate('hook', '      event.preventDefault();\n      close();', '      close();'), 'Escape'],
+      ['Escape does nothing', mutate('hook', '      event.preventDefault();\n      close();', '      event.preventDefault();'), 'Escape'],
+      ['Tab never wraps', mutate('hook', 'tabWrap(controls.length, active ? controls.indexOf(active) : -1, event.shiftKey)', 'null as never'), 'wrap through tabWrap'],
+      ['Tab with a modifier is taken', mutate('hook', "event.key !== 'Tab' || event.altKey || event.ctrlKey || event.metaKey", "event.key !== 'Tab'"), 'nothing with a modifier'],
+      ['a wrap that leaves the browser to move on too', mutate('hook', '    event.preventDefault();\n    controls[wrap', '    controls[wrap'), 'wrap through tabWrap'],
+      ['a disabled control is a stop', mutate('hook', ' && !(el as HTMLButtonElement).disabled', ''), 'tabbable controls'],
+      ['a hidden control is a stop', mutate('hook', ' && el.getClientRects().length > 0', ''), 'tabbable controls'],
+      ['the focus never goes back', mutate('hook', '      opener.focus();\n', ''), 'goes back to the element'],
+      ['the focus goes back to body', mutate('hook', "    if (opener && returnsToOpener({ isConnected: opener.isConnected, isDocument, disabled: (opener as HTMLButtonElement).disabled === true })) {", "    if (opener) {"), 'goes back to the element'],
+      ['the fallback is body', mutate('hook', "document.getElementById('main-content')?.focus({ preventScroll: true });", 'document.body.focus();'), 'main-content'],
+      ['the fallback scrolls the page', mutate('hook', "document.getElementById('main-content')?.focus({ preventScroll: true });", "document.getElementById('main-content')?.focus();"), 'without scrolling'],
+      ['the dialog closed by the hook', mutate('hook', '    if (!wasOpen.current) return;', '    dialogRef.current?.close();\n    if (!wasOpen.current) return;'), 'closes nothing itself'],
+      ['a page-wide key listener', mutate('hook', 'const onCancel = useCallback(', "window.addEventListener('keydown', () => {});\n  const onCancel = useCallback("), 'page-wide key listener'],
+      ['<main> no longer a focus target', mutate('app', '<main id="main-content" tabIndex={-1}', '<main id="main-content"'), 'fallback target'],
+      // the helper
+      ['a stopped card counts as failed', mutate('helper', "tools.filter((tool) => tool.status === 'failed').length", "tools.filter((tool) => tool.status !== 'completed').length"), 'counted from the statuses'],
+      ['the count read from text', mutate('helper', "tools.filter((tool) => tool.status === 'failed').length", "tools.filter((tool) => /failed/.test(String((tool as { logSnippet?: string }).logSnippet))).length"), 'counted from the statuses'],
+    ];
+    for (const [name, files, words] of mutants) {
+      const got = scan(files);
+      assert.ok(got.some((f) => f.includes(words)), `the scan must catch "${name}" with "${words}": ${JSON.stringify(got)}`);
+    }
+  });
+
+  it('keeps the focus-scope rules of the page: no other dialog, no page-wide key listener, the two ring-less targets stay the two known ones', () => {
+    // the dialog is the only <dialog> of the app, so the one place that opens one is the hook
+    const users = getAllFiles(webSrcDir, ['.tsx', '.ts']).filter((f) => /\.showModal\(\)/.test(fs.readFileSync(f, 'utf-8')) && !f.includes(`${path.sep}tests${path.sep}`));
+    assert.deepStrictEqual(users.map((f) => path.relative(webSrcDir, f)), [path.join('utils', 'useModalDialog.ts')], 'showModal() is called by the hook only');
+    const dialogs = getAllFiles(webSrcDir, ['.tsx']).filter((f) => /<dialog\b/.test(stripComments(fs.readFileSync(f, 'utf-8'))));
+    assert.deepStrictEqual(dialogs.map((f) => path.relative(webSrcDir, f)), [path.join('pages', 'ProgressPage.tsx')]);
   });
 });
