@@ -49,19 +49,13 @@ import {
   STAGE_NOT_RUN,
   type StageState,
 } from '../utils/progressCards';
-import { BGC_ANNOTATE, PREDATES_FIVE_STEPS, predatesFiveSteps, stageColumns, stepTitle, type StageInfo } from '../utils/steps';
+import { PREDATES_FIVE_STEPS, predatesFiveSteps, stageColumns, type StageInfo } from '../utils/steps';
+import { CompletionResults } from '../components/common/CompletionResults';
 
 // No list of tools lives in this page (T122). Before a job exists the cards come from the server's
 // own list (`GET /api/pipeline/tools`), the one a job is built from; once a job exists they are the
 // job's. The page can therefore neither name an output file no code writes nor drift from the
 // server's cards.
-
-// The opt-in tools (PARAS, T243; CHAMOIS, T101; Deep-PK, T95) and how the completion text names them.
-const OPTIONAL_TOOL_LABELS: Record<string, string> = {
-  paras: 'PARAS A-domain substrate calls',
-  chamois: 'CHAMOIS ChemOnt classes from the BGC genes',
-  deeppk: 'Deep-PK pharmacokinetic and toxicity endpoints',
-};
 
 // The state of a stage, in words, for a screen reader: the button shows it by its icon (T253).
 const STAGE_STATE_WORDS: Record<StageState, string> = {
@@ -345,11 +339,6 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
   }, [followed]);
   const shownStage = stages.find((stage) => stage.id === (viewedStage ?? followed)) ?? null;
   const shownCards = shownStage ? stageCards(shownStage, cards) : [];
-  // The opt-in tools the job asked for and that completed are named in the completion text; a tool that
-  // did not run is never implied by the fixed sentence above it.
-  const optionalToolsRan = cards
-    .filter((t) => t.id in OPTIONAL_TOOL_LABELS && t.status === 'completed')
-    .map((t) => OPTIONAL_TOOL_LABELS[t.id]);
   const sampleDisplayName = activeJob?.sample_name || activeSampleName;
   // A completed job with warnings is never shown as a clean success (T116): its results are in the
   // dataset, but something they should hold is missing or was not saved, and the warnings say what.
@@ -407,35 +396,8 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
               </div>
             </div>
 
-            {/* Content Box */}
-            <div className="p-4 rounded-2xl bg-slate-50 dark:bg-dark-950/80 border border-slate-200 dark:border-slate-800 space-y-2.5 text-xs text-slate-700 dark:text-slate-300">
-              <p className="leading-relaxed">
-                <strong>Every step this job runs</strong> has completed: BGC coordinates consolidated, the {stepTitle(BGC_ANNOTATE)} report written, 2D RAIChU chemical structures synthesized, BGC-MAC biosynthetic classes predicted, and PIKAChU molecular weights computed for the predicted SMILES.
-              </p>
-              {stagesNotRun.length > 0 && (
-                <p className="leading-relaxed">Not run in a web job: {stagesNotRun.map((stage) => stage.title).join(', ')}.</p>
-              )}
-              {optionalToolsRan.length > 0 && (
-                <p className="leading-relaxed">
-                  The optional tools you asked for also ran: {optionalToolsRan.join('; ')}.
-                </p>
-              )}
-              {hasWarnings && (
-                <div className="space-y-1.5">
-                  <p className="leading-relaxed font-bold text-amber-900 dark:text-amber-200">
-                    The run finished, but {warningCount} need{jobWarnings.length === 1 ? 's' : ''} your attention:
-                  </p>
-                  <JobWarningList warnings={jobWarnings} />
-                </div>
-              )}
-              <div className="flex items-center gap-2 pt-1 text-caption font-mono text-emerald-700 dark:text-emerald-400 font-semibold">
-                <FileArchive className="w-4 h-4 shrink-0" aria-hidden="true" />
-                <span>Full results package + complete execution logs are ready for download.</span>
-              </div>
-            </div>
-
-            {/* Actions */}
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 pt-2">
+            {/* Actions: before the list of what the job produced, so they stay in view when the dialog scrolls (T304) */}
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
               <button
                 type="button"
                 onClick={handleDownloadZip}
@@ -452,6 +414,24 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
               >
                 <span>Explore Results &rarr;</span>
               </button>
+            </div>
+
+            {/* Content Box */}
+            <div className="p-4 rounded-2xl bg-slate-50 dark:bg-dark-950/80 border border-slate-200 dark:border-slate-800 space-y-2.5 text-xs text-slate-700 dark:text-slate-300">
+              {/* What the job produced: the steps its record shows as finished and the tool cards' own lines (T304). */}
+              <CompletionResults stages={stages} job={activeJob} tools={cards} />
+              {hasWarnings && (
+                <div className="space-y-1.5">
+                  <p className="leading-relaxed font-bold text-amber-900 dark:text-amber-200">
+                    The run finished, but {warningCount} need{jobWarnings.length === 1 ? 's' : ''} your attention:
+                  </p>
+                  <JobWarningList warnings={jobWarnings} />
+                </div>
+              )}
+              <div className="flex items-center gap-2 pt-1 text-caption font-mono text-emerald-700 dark:text-emerald-400 font-semibold">
+                <FileArchive className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span>Full results package + complete execution logs are ready for download.</span>
+              </div>
             </div>
           </div>
         </div>
@@ -603,16 +583,21 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
                   ? `All Steps of This Job Ran, With ${warningCount}`
                   : 'All Steps of This Job Completed Successfully!'}
               </h3>
-              <p className="text-xs text-slate-700 dark:text-slate-300 mt-0.5">
-                {hasWarnings
-                  ? 'Their results are in the consolidated dataset, but something they should hold is missing or was not saved:'
-                  : 'Consolidated dataset generated with 2D RAIChU chemical structures, BGC-MAC biosynthetic class predictions, and PIKAChU molecular weights.'}
-              </p>
+              {(hasWarnings || activeJob?.results_path) && (
+                <p className="text-xs text-slate-700 dark:text-slate-300 mt-0.5">
+                  {hasWarnings
+                    ? 'Their results are in the consolidated dataset, but something they should hold is missing or was not saved:'
+                    : 'The job wrote its consolidated dataset.'}
+                </p>
+              )}
               {hasWarnings && (
                 <div className="mt-1.5">
                   <JobWarningList warnings={jobWarnings} />
                 </div>
               )}
+              <div className="mt-2 text-xs text-slate-700 dark:text-slate-300">
+                <CompletionResults stages={stages} job={activeJob} tools={cards} />
+              </div>
             </div>
           </div>
           <div className="flex items-center gap-2.5 shrink-0">
