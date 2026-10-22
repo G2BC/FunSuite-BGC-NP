@@ -177,6 +177,7 @@ class TestTheReportFieldsAreNamedByFunction:
             assert key in source
         assert chemical_structure_module.SUBSTRATE_SOURCE_DOMAIN_CALL == "chemical-structure-domain-call"
         assert chemical_structure_module.SUBSTRATE_SOURCE_FIRST_DRAWABLE == "chemical-structure-first-drawable-call"
+        assert chemical_structure_module.DEFAULT_DOMAIN_SOURCE == "BgcMining_Domain"  # T301, decision 42
 
     def test_the_data_contract_names_them_in_its_four_places(self):
         types = (REPO_ROOT / "web" / "src" / "types" / "bgc.ts").read_text(encoding="utf-8")
@@ -194,7 +195,7 @@ class TestTheReportFieldsAreNamedByFunction:
     OLD_NAMES = re.compile(
         r"step2_predictions|step3_classification\.json|step4_bioactivity\.json|\bstep2_warnings|\bstep2_start\b|\bstep2_end\b"
         r"|step2-domain-call|step2-first-drawable-call|step_0[1-4]_(?:bgc_mining|structure_prediction|chemical_classification"
-        r"|bioactivity_and_properties)/|STEP_DIR_NAMES"
+        r"|bioactivity_and_properties)/|STEP_DIR_NAMES|\bStep1_Domain\b"
     )
     #: (file, line fragment) pairs that name an old name on purpose: the layout check, and the docs that state the rule.
     ON_PURPOSE = (
@@ -204,6 +205,7 @@ class TestTheReportFieldsAreNamedByFunction:
         ("web/src/tests/dataIngestion.test.mjs", "['classification/step3_classification.json'"),
         ("web/src/tests/dataIngestion.test.mjs", "['bioactivity/step4_bioactivity.json'"),
         ("docs/data_dictionary.md", "predates the five-step layout"),
+        ("docs/data_dictionary.md", "`Step1_Domain` before"),
         ("README.md", "predates the five-step layout"),
         ("README.md", "Web runs before T84 wrote"),
         ("CLAUDE.md", "predates the five-step layout"),
@@ -232,7 +234,8 @@ class TestTheReportFieldsAreNamedByFunction:
 
     def test_the_scan_sees_an_old_name(self):
         for line in ('out_dir / "step2_predictions.json"', 'metadata["step2_warnings"]', '"step2_start": start',
-                     "SUBSTRATE = 'step2-first-drawable-call'", "run-1/step_02_structure_prediction/tool_01.log"):
+                     "SUBSTRATE = 'step2-first-drawable-call'", "run-1/step_02_structure_prediction/tool_01.log",
+                     'dom_source = dom.get("source", "Step1_Domain")'):
             assert self.OLD_NAMES.search(line), line
 
 

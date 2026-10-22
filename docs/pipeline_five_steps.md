@@ -234,6 +234,7 @@ Every caller of the old names changes with the CLI: `workflow/scripts/strategies
 | `metadata.step2_warnings_by_stage` (report) | `metadata.chemical_structure_warnings_by_stage` |
 | `ADomainFeature.metadata.paras_domain.step2_start` / `step2_end` (T243, `step2_structure_predictor.py` L2363) | `chemical_structure_start` / `chemical_structure_end` |
 | `substrate_source` values `step2-domain-call`, `step2-first-drawable-call` (`SUBSTRATE_SOURCE_*`, L2641–2645) | `chemical-structure-domain-call`, `chemical-structure-first-drawable-call` |
+| `ADomainFeature.metadata.source` default `Step1_Domain` (`chemical_structure.py`, the value of a BGC Mining domain record that names no `source`; also the producer in the domain's `metadata.sequence_note`) | `BgcMining_Domain` (`chemical_structure.DEFAULT_DOMAIN_SOURCE`; T301, decision 42: the CamelCase column of §3.1, not `bgc_mining_domain`; reports written from T301 on, nothing reads the value back) |
 | `metadata.parameters` (`JobParameters`) keys `step1`, `step2` (with `step2.routing`, `step2.paras`), `step3`, `step4` (`pipeline_runner.job_parameters` L1016–1039, `describe_job_parameters` L1062) | `bgc_mining`, `chemical_structure` (`chemical_structure.routing`, `chemical_structure.paras`), `chemical_classification`, `bioactivity_properties`, plus `bgc_annotate` (T266) |
 | Test fixture `tests/fixtures/routing/NC_007199.1/step2_prediction_before_T227.json` | `chemical_structure_before_T227.json` (moved with its readers; T252 drops it instead if the tests that read it only checked that an old report loads, which decision 30 no longer asks) |
 
@@ -245,9 +246,9 @@ fields; T253 for `bgc.ts` and the web tests when they move in the same train).
 names (the web runner's `CHEMICAL_STRUCTURE_JSON` ... are its names; the Snakemake rules spell the same paths and
 `tests/test_report_names.py` keeps them equal), `bgc.ts`'s field names and `JobParameters` keys (the type name
 `Step2Warning` and the web's readers stay T253's, but for `utils/step2Problems.ts`, which reads the renamed field), and
-the pre-T227 fixture dropped (three tests that only loaded it deleted, two kept without it). **Not in the table, so not renamed (T252 stopped on
-it, card T301):** the default `source` value `Step1_Domain` that `chemical_structure.py` writes into an A/AT domain's
-`metadata.source` when the BGC Mining domain record names none.
+the pre-T227 fixture dropped (three tests that only loaded it deleted, two kept without it). **Left out of the table by T252 and renamed by T301 (decision 42):** the default `source` value `Step1_Domain` that
+`chemical_structure.py` writes into an A/AT domain's `metadata.source` when the BGC Mining domain record names none
+is `BgcMining_Domain` (the row above), in the reports written from T301 on.
 
 ### 3.7 Web job record and stage catalogue (T253)
 
