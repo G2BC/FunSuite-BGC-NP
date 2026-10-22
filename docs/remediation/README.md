@@ -224,6 +224,12 @@ never reimplement a wrapped tool's core algorithm; a missing binary/package/weig
    - **T402 part 3** (a GFF3 `Name` as a gene label): option A, as recommended: a `Name` is a gene label only on a `gene` line, never a CDS's (an NCBI CDS `Name` is the protein accession), in icsbgc and every other FASTA+GFF3 reader together (the shared `genome_io` reader since T402 parts 1-2, the consolidation, T309's synthesis).
    - **T400** (P14 counts a GO term twice when InterPro and PANTHER both give it to a gene): option A, as recommended: one GO term on one gene is one support item, whichever source gave it.
    - **T399's consequence on AFUA_6G00510** (with CUPP on, AFUA_6G00520 becomes a tailoring gene and moves BGC_001's edge, so AFUA_6G00510 loses P13's `membership_support_weak` and P4's edge sentence; class, role and level unchanged): accepted, as recommended: it is P4/P13's documented edge rule.
+48. **Eight answers of 2026-10-22 (T318, T402, T352, T401, T409).** **Decided by the user on 2026-10-22.**
+   - **T318** (how the BGC page shows CASSIS boundary evidence, from the card's step 1 proposal): all four as recommended: Option 1, a collapsible card between the track card and the tab strip, shown only when the BGC has predictions; the predictions antiSMASH or FunSuite kept are visible and the rest sit behind a disclosure per anchor with their count; the card starts collapsed with its one-line counts; a span strip per prediction (antiSMASH solid, cassis.pl dashed outline, told apart by words too).
+   - **T402** (beyond decision 47): a gene-line `Name` that only repeats the gene's own locus tag or `ID` counts as no gene label, as recommended, so the GenBank and FASTA+GFF3 routes give the same labels.
+   - **T352** (the gene drawer's endpoint): it returns the rows each gene's summary cites in `evidence_ids`, not every row of the BGC's genes, as recommended (9 to 223 rows instead of up to 3,524, 5 MB).
+   - **T401** (the TF resources' curation status): as recommended: `te_domains.tsv` becomes `confirmed`, the 59 rule rows of `known_regulators.tsv` stay `auto` (the PI never reviewed them), and the `interproscan_run` TF counts table, byte-identical to the BGC-gene one since decision 41, is dropped.
+   - **T409** (how a GFF3 reader groups CDS lines): **against the recommendation** (keep `Parent` first): group by `ID` first, as the GFF3 specification and upstream's `seqret` do.
 
 ## Recommended order
 
