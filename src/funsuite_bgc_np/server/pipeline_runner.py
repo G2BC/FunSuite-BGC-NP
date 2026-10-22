@@ -1778,7 +1778,9 @@ def launcher_tool_availability() -> dict[str, Any]:
     (T101) is ``check_tool_health("chamois")``: the ``chamois`` binary, its packages and its bundled
     model, all local (the box says whether a job that asks for it would pass its pre-flight). PARAS (T243) is
     ``check_tool_health("paras")``: its helper environment, programs, packages and the five pinned model files (no model
-    is loaded). Nothing is installed; the launcher never takes a tool location from the client.
+    is loaded). CUPP (T394, BGC Annotate's opt-in ``cupp`` annotator) is ``check_tool_health("cupp")``: the installation
+    (every pinned file at its pinned size) and this platform's binary, which must answer ``cupp --version`` with the pinned
+    number (the one thing it runs). Nothing is installed; the launcher never takes a tool location from the client.
     """
     cassis = check_tool_health("cassis")
     interproscan = check_tool_health(INTERPROSCAN_TOOL)
@@ -1788,6 +1790,7 @@ def launcher_tool_availability() -> dict[str, Any]:
     deeppk = check_tool_health("deeppk")
     chamois = check_tool_health("chamois")
     paras = check_tool_health("paras")
+    cupp = check_tool_health("cupp")
     return {
         "cassis": {"ready": bool(cassis["ready"]), "errors": list(cassis["errors"])},
         # BGC Annotate's InterProScan and SMIPS (decision 41): every job runs them on the BGC proteins.
@@ -1804,6 +1807,7 @@ def launcher_tool_availability() -> dict[str, Any]:
         "deeppk": {"ready": bool(deeppk["ready"]), "errors": list(deeppk["errors"])},
         "chamois": {"ready": bool(chamois["ready"]), "errors": list(chamois["errors"])},
         "paras": {"ready": bool(paras["ready"]), "errors": list(paras["errors"])},
+        "cupp": {"ready": bool(cupp["ready"]), "errors": list(cupp["errors"])},
     }
 
 

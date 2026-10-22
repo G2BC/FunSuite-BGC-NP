@@ -218,6 +218,9 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
   // starts unticked for every job and the Defaults button and a replaced genome untick it. The web job asks the standard
   // model only (the all-substrates model needs about 7.3 GB of memory and is a command-line choice).
   const [paras, setParas] = useState<boolean>(false);
+  // CUPP (T394, decision 42): BGC Annotate's opt-in CAZyme annotator, local (nothing is sent anywhere): the box starts unticked for
+  // every job and the Defaults button and a replaced genome untick it. It loads a 1.8 GB library whole (about 11 GB of memory).
+  const [cupp, setCupp] = useState<boolean>(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -242,7 +245,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
     };
   }, []);
 
-  // What this server can run (CASSIS, icsBGC, BGC Annotate's InterProScan and SMIPS, Deep-PK, CHAMOIS, PARAS) is asked for
+  // What this server can run (CASSIS, icsBGC, BGC Annotate's InterProScan and SMIPS, Deep-PK, CHAMOIS, PARAS, CUPP) is asked for
   // when the page
   // opens, beside the CPU count and the environment warning, not once a genome is staged: the checks
   // are the job pre-flight's own and take a moment on a full installation, so asking late left the
@@ -310,6 +313,10 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
     // PARAS: ticked, it must pass the server's local pre-flight (the job would fail before BGC Mining).
     if (paras && availability && !availability.paras.ready) {
       return `PARAS: this server cannot run it: ${availability.paras.errors[0] ?? 'its pre-flight failed.'} Untick "Add PARAS substrate calls for the A domains" or run 'funsuite setup --tools paras' on the server.`;
+    }
+    // CUPP: ticked, it must pass the server's local pre-flight (the job would fail before BGC Mining).
+    if (cupp && availability && !availability.cupp.ready) {
+      return `CUPP: this server cannot run it: ${availability.cupp.errors[0] ?? 'its pre-flight failed.'} Untick "Add CUPP groups for the CAZymes" or run 'funsuite setup --tools cupp' on the server.`;
     }
     // CHAMOIS: ticked, it must pass the server's local pre-flight (the job would fail before BGC Mining).
     if (chamois && availability && !availability.chamois.ready) {
@@ -389,6 +396,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
       if (deeppk) options.deeppk = true;
       if (chamois) options.chamois = true;
       if (paras) options.paras = true;
+      if (cupp) options.cupp = true;
       if (isSelected('cassis')) {
         options.cassis_anchor_source = 'ids';
         options.cassis_anchors = cassisAnchorIds;
@@ -618,6 +626,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                     setDeeppk(false);
                     setChamois(false);
                     setParas(false);
+                    setCupp(false);
                   }}
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-rose-100 text-slate-700 hover:text-rose-700 border border-slate-300 hover:border-rose-400 dark:bg-dark-800 dark:hover:bg-rose-950/40 dark:text-slate-300 dark:hover:text-rose-300 dark:border-slate-700 dark:hover:border-rose-800 text-xs font-semibold transition cursor-pointer self-start sm:self-center focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
                 >
@@ -697,6 +706,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                         setDeeppk(false);
                         setChamois(false);
                         setParas(false);
+                        setCupp(false);
                       }}
                       className="text-caption font-mono font-semibold text-cyan-700 dark:text-cyan-400 hover:underline cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none rounded px-1"
                     >
@@ -890,6 +900,58 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                       </span>
                     )}
                   </p>
+                </section>
+
+                {/* BGC Annotate option (T394, decision 42): CUPP adds CAZy groups from conserved peptide patterns, locally; optional, so opt-in */}
+                <section
+                  aria-labelledby="cupp-option-heading"
+                  className="space-y-2 p-3.5 rounded-2xl bg-slate-50 dark:bg-dark-950/60 border border-slate-200 dark:border-slate-800"
+                >
+                  <h4 id="cupp-option-heading" className="text-xs font-bold text-slate-900 dark:text-white">
+                    {stepLabel(BGC_ANNOTATE)} &mdash; optional CAZyme annotator
+                  </h4>
+                  <label htmlFor="cupp-opt-in" className="flex items-start gap-2 min-h-6 py-0.5 text-xs text-slate-800 dark:text-slate-200 cursor-pointer">
+                    <input
+                      id="cupp-opt-in"
+                      type="checkbox"
+                      checked={cupp}
+                      onChange={(e) => setCupp(e.target.checked)}
+                      aria-describedby="cupp-status"
+                      className="mt-0.5 w-4 h-4 shrink-0 rounded border-slate-400 dark:border-slate-600 accent-cyan-700 dark:accent-cyan-500 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
+                    />
+                    <span>Add CUPP groups for the CAZymes (CUPP 4.0.0, runs locally, sends nothing anywhere; about 40 s and 11 GB of memory)</span>
+                  </label>
+                  <div id="cupp-status" role="status" className="pl-6 space-y-1 text-caption leading-snug break-words">
+                    {cupp ? (
+                      <p className="text-slate-700 dark:text-slate-300">
+                        {stepTitle(BGC_ANNOTATE)} will run CUPP (the CUPP 2023 release, its 2023.1 library) once on the proteins of the consolidated BGCs, on
+                        this server: nothing is uploaded. It names the CUPP group, CAZy family, subfamily and EC numbers of each domain it marks
+                        significant, as evidence of the gene (level E3); its CAZy family gives the gene a CAZy class only where dbCAN or
+                        eggNOG-mapper names the same family. CUPP reads its 1.8 GB library whole, so it needs about 11 GB of memory while it
+                        runs, whatever the number of proteins.
+                      </p>
+                    ) : (
+                      <p className="text-slate-700 dark:text-slate-300">
+                        Off by default: CUPP does not run. {stepTitle(BGC_ANNOTATE)} then runs its default annotators only, and its tab lists{' '}
+                        <span className="font-mono">cupp</span> among the annotators not run on a cluster.
+                      </p>
+                    )}
+                    {availabilityError ? (
+                      <p className="text-slate-600 dark:text-slate-400">
+                        Could not check this server&apos;s CUPP installation; the job&apos;s pre-flight still verifies it.
+                      </p>
+                    ) : !availability ? (
+                      <p className="text-slate-600 dark:text-slate-400">Checking whether CUPP can run on this server…</p>
+                    ) : availability.cupp.ready ? (
+                      <p className="text-emerald-800 dark:text-emerald-300">
+                        Ready on this server (its installation and this platform&apos;s binary were checked locally).
+                      </p>
+                    ) : (
+                      <p className="text-rose-700 dark:text-rose-300">
+                        Not ready on this server: {availability.cupp.errors[0] ?? 'CUPP pre-flight failed.'}
+                      </p>
+                    )}
+                  </div>
                 </section>
 
                 {/* Chemical Structure option (T243): PARAS adds a fourth A-domain predictor, locally; optional, so opt-in */}

@@ -1251,7 +1251,8 @@ describe('CHAMOIS is opt-in everywhere: launcher box, stage card and Chemical Cl
 
   it('unticks it on Defaults and on a replaced genome, and sends it only when ticked, as a boolean', () => {
     // T243: the PARAS box is reset in the same two places, after CHAMOIS's
-    assert.match(home, /setDeeppk\(false\);\n\s*setChamois\(false\);\n\s*(?:setParas\(false\);\n\s*)?\}\}/);
+    // T394: and the CUPP box after PARAS's
+    assert.match(home, /setDeeppk\(false\);\n\s*setChamois\(false\);\n\s*(?:setParas\(false\);\n\s*)?(?:setCupp\(false\);\n\s*)?\}\}/);
     assert.strictEqual((home.match(/setChamois\(false\)/g) || []).length, 2);
     assert.match(home, /if \(chamois\) options\.chamois = true;/);
     assert.match(api, /chamois\?: boolean;/);
@@ -1537,7 +1538,7 @@ describe('PARAS is opt-in everywhere: launcher box, stage card and the call as r
     some(mutated('home', 'id="paras-opt-in"\n', 'id="paras-box"\n'), 'renders the PARAS checkbox');
     some(mutated('home', `onChange={(e) => setParas(e.target.checked)}\n                      aria-describedby="paras-status"\n                      className="mt-0.5 w-4 h-4 shrink-0 rounded border-slate-400 dark:border-slate-600 accent-cyan-700 dark:accent-cyan-500 ${RING}"`, `onChange={(e) => setParas(e.target.checked)}\n                      aria-describedby="paras-status"\n                      className="mt-0.5 w-4 h-4 shrink-0 rounded border-slate-400 dark:border-slate-600 accent-cyan-700 dark:accent-cyan-500"`), 'focus ring pair');
     some(mutated('home', 'aria-describedby="paras-status"', 'aria-describedby="x"'), 'described by its status');
-    some(mutated('home', 'w-4 h-4 shrink-0 rounded', 'w-4 h-4 rounded'), 'keeps its 16px');
+    some(mutated('home', 'aria-describedby="paras-status"\n                      className="mt-0.5 w-4 h-4 shrink-0 rounded', 'aria-describedby="paras-status"\n                      className="mt-0.5 w-4 h-4 rounded'), 'keeps its 16px');
     some(mutated('home', '<label htmlFor="paras-opt-in" className="flex items-start gap-2 min-h-6 py-0.5', '<label htmlFor="paras-opt-in" className="flex items-start gap-2 py-0.5'), '24px click target');
     some(mutated('home', 'Add PARAS substrate calls for the A domains (runs locally, sends nothing anywhere)', 'Add PARAS substrate calls'), 'nothing leaves the machine');
     some(mutated('home', 'id="paras-status" role="status" className="pl-6 space-y-1 text-caption ', 'id="paras-status" role="status" className="pl-6 space-y-1 text-[10px] '), '12.33px');
@@ -1592,6 +1593,126 @@ describe('PARAS is opt-in everywhere: launcher box, stage card and the call as r
       scoreKind: 'vote_fraction',
       alternatives: [{ substrate: 'leucine', confidence: 0.12, rank: 2 }],
     });
+  });
+});
+
+describe('CUPP is opt-in in the launcher: its box, its readiness from the server and the request it sends (T394)', () => {
+  const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+  const repoRoot = path.resolve(webDir, '..');
+  const sources = {
+    home: read('pages/HomePage.tsx'),
+    api: read('services/api.ts'),
+    reasons: read('utils/availabilityReasons.ts'),
+    runner: fs.readFileSync(path.join(repoRoot, 'src/funsuite_bgc_np/server/pipeline_runner.py'), 'utf-8'),
+    app: fs.readFileSync(path.join(repoRoot, 'src/funsuite_bgc_np/server/app.py'), 'utf-8'),
+  };
+  const RING = 'focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none';
+  const LABEL = 'Add CUPP groups for the CAZymes (CUPP 4.0.0, runs locally, sends nothing anywhere; about 40 s and 11 GB of memory)';
+
+  /** Every rule of the CUPP launcher box, as problems found in `src` (empty when all hold). */
+  const scan = (src) => {
+    const found = [];
+    const { home, api, reasons, runner, app } = src;
+    // the box: a labelled, focusable checkbox, unticked by default, with its status, inside its own titled section
+    if (!/const \[cupp, setCupp\] = useState<boolean>\(false\)/.test(home)) found.push('unticked by default');
+    const box = findOpeningTags(home, 'input').find((t) => t.attributes.includes('id="cupp-opt-in"'));
+    if (!box) found.push('the launcher renders the CUPP checkbox');
+    else {
+      if (!/type="checkbox"/.test(box.attributes) || !/checked=\{cupp\}/.test(box.attributes)) found.push('a checkbox bound to cupp');
+      if (!/onChange=\{\(e\) => setCupp\(e\.target\.checked\)\}/.test(box.attributes)) found.push('a checkbox bound to cupp');
+      if (!box.attributes.includes(RING)) found.push('the focus ring pair');
+      if (!/accent-cyan-700 dark:accent-cyan-500/.test(box.attributes)) found.push('the checked state at 3:1 in both themes');
+      if (!/w-4 h-4 shrink-0/.test(box.attributes)) found.push('the box keeps its 16px beside a long label');
+      if (!/aria-describedby="cupp-status"/.test(box.attributes)) found.push('described by its status');
+    }
+    if (!/<label htmlFor="cupp-opt-in" className="flex items-start gap-2 min-h-6 py-0\.5 text-xs text-slate-800 dark:text-slate-200 /.test(home)) found.push('the label is the 24px click target, its text paired in both themes');
+    if (!home.includes(`<span>${LABEL}</span>`)) found.push('the label says what it does, that nothing leaves the machine and what it costs');
+    if (!/id="cupp-status" role="status" className="pl-6 space-y-1 text-caption /.test(home)) found.push('the status is announced and no smaller than 12.33px');
+    if (!/<section\s+aria-labelledby="cupp-option-heading"/.test(home) || !/<h4 id="cupp-option-heading" className="text-xs font-bold text-slate-900 dark:text-white">/.test(home)) found.push('its own titled section');
+    const start = home.indexOf('id="cupp-option-heading"');
+    const end = home.indexOf('id="paras-option-heading"');
+    const section = start < 0 || end < start ? '' : home.slice(start, end);
+    if (!section) found.push('the section sits between the BGC Annotate status and the Chemical Structure option, in pipeline order');
+    if (!home.slice(0, start).includes('id="bgc-annotate-interproscan-heading"')) found.push('the section follows the InterProScan and SMIPS status of the same step');
+    for (const pair of ['text-emerald-800 dark:text-emerald-300', 'text-rose-700 dark:text-rose-300', 'text-slate-700 dark:text-slate-300', 'text-slate-600 dark:text-slate-400']) {
+      if (!section.includes(pair)) found.push(`the status colours are paired: ${pair}`);
+    }
+    if (/text-\[(?:[0-9]|1[01])px\]|text-slate-[45]00(?! dark)/.test(section.replace(/dark:text-slate-[45]00/g, ''))) found.push('no text under 12.33px and no bare slate-400/500');
+    // the four states of the status, the failure text from the server's own list
+    for (const text of ['availability.cupp.ready', 'availability.cupp.errors[0]', 'Checking whether CUPP can run on this server', "Could not check this server&apos;s CUPP installation"]) {
+      if (!section.includes(text)) found.push(`the status shows ${text}`);
+    }
+    // the browser infers nothing about the platform: the server's own check says whether this platform has a binary
+    if (/navigator\.(?:platform|userAgent)|process\.platform|rosetta/i.test(home)) found.push('readiness is the server\'s, never inferred in the browser');
+    // reset with the other opt-in boxes, sent only when ticked, as a boolean, and never a location
+    if ((home.match(/setCupp\(false\)/g) || []).length !== 2) found.push('unticked on Defaults and on a replaced genome');
+    if (/setCupp\(true\)/.test(home)) found.push('nothing ticks it but the user');
+    if (!/if \(cupp\) options\.cupp = true;/.test(home) || !/cupp\?: boolean;/.test(api)) found.push('sent only when ticked, as a boolean');
+    if (/cupp_(?:env|dir|path|library|binary|lib)|FUNSUITE_CUPP/i.test(home + api)) found.push('no CUPP location from the client');
+    // readiness from the server (its own record, shortened like the others' when the banner explains the server), and a
+    // ticked box that would fail its pre-flight blocks the launch
+    if (!/cupp: \{ ready: boolean; errors: string\[\] \};/.test(api)) found.push('the server says whether CUPP can run');
+    if (!reasons.includes('cupp: { ...availability.cupp, errors: brief(availability.cupp.errors) },')) found.push('the first sentence of its error when the banner explains the server');
+    if (!/cupp && availability && !availability\.cupp\.ready/.test(home) || !home.includes("run 'funsuite setup --tools cupp' on the server")) found.push('a ticked box that cannot run blocks the launch, naming the setup command');
+    if (!/cupp = check_tool_health\("cupp"\)/.test(runner) || !/"cupp": \{"ready": bool\(cupp\["ready"\]\), "errors": list\(cupp\["errors"\]\)\},/.test(runner)) found.push('the server answers with the job pre-flight\'s own check of cupp');
+    if (!/if not isinstance\(cupp, bool\):/.test(app) || !/cupp must be true or false/.test(app)) found.push('the server refuses anything but a JSON boolean');
+    return found;
+  };
+
+  it('holds on the real sources', () => {
+    assert.deepStrictEqual(scan(sources), []);
+  });
+
+  it('fails each rule on a mutated source', () => {
+    const mutated = (key, from, to) => {
+      assert.ok(sources[key].includes(from), `the mutation target is in ${key}: ${from.slice(0, 60)}`);
+      return { ...sources, [key]: sources[key].replace(from, to) };
+    };
+    const some = (src, words) => {
+      const found = scan(src);
+      assert.ok(found.some((f) => f.includes(words)), `expected a finding with "${words}", got ${JSON.stringify(found)}`);
+    };
+    const boxClass = `className="mt-0.5 w-4 h-4 shrink-0 rounded border-slate-400 dark:border-slate-600 accent-cyan-700 dark:accent-cyan-500 ${RING}"`;
+    some(mutated('home', 'const [cupp, setCupp] = useState<boolean>(false)', 'const [cupp, setCupp] = useState<boolean>(true)'), 'unticked by default');
+    some(mutated('home', 'id="cupp-opt-in"\n', 'id="cupp-box"\n'), 'renders the CUPP checkbox');
+    some(mutated('home', 'checked={cupp}', 'checked={true}'), 'bound to cupp');
+    some(mutated('home', 'onChange={(e) => setCupp(e.target.checked)}', 'onChange={() => setCupp(true)}'), 'bound to cupp');
+    some(mutated('home', boxClass, boxClass.replace(` ${RING}`, '')), 'focus ring pair');
+    some(mutated('home', boxClass, boxClass.replace(' dark:accent-cyan-500', '')), 'checked state');
+    some(mutated('home', boxClass, boxClass.replace(' shrink-0', '')), 'keeps its 16px');
+    some(mutated('home', 'aria-describedby="cupp-status"', 'aria-describedby="x"'), 'described by its status');
+    some(mutated('home', '<label htmlFor="cupp-opt-in" className="flex items-start gap-2 min-h-6 py-0.5', '<label htmlFor="cupp-opt-in" className="flex items-start gap-2 py-0.5'), '24px click target');
+    some(mutated('home', LABEL, 'Add CUPP groups for the CAZymes'), 'what it costs');
+    some(mutated('home', 'id="cupp-status" role="status" className="pl-6 space-y-1 text-caption ', 'id="cupp-status" role="status" className="pl-6 space-y-1 text-[10px] '), '12.33px');
+    some(mutated('home', 'id="cupp-status" role="status"', 'id="cupp-status"'), 'announced');
+    some(mutated('home', 'Checking whether CUPP can run on this server…</p>', 'Checking whether CUPP can run on this server…</p><p className="text-slate-400">x</p>'), 'bare slate-400/500');
+    some(mutated('home', 'availability.cupp.errors[0] ?? \'CUPP pre-flight failed.\'', "'CUPP pre-flight failed.'"), 'availability.cupp.errors[0]');
+    some(mutated('home', 'availability.cupp.ready ? (', 'navigator.platform === \'MacIntel\' ? ('), 'availability.cupp.ready');
+    some(mutated('home', '<span>Add CUPP groups', "<span>{navigator.platform.includes('Linux') ? '' : 'rosetta'}Add CUPP groups"), 'never inferred in the browser');
+    some(mutated('home', '                    setParas(false);\n                    setCupp(false);', '                    setParas(false);'), 'replaced genome');
+    some(mutated('home', '                        setParas(false);\n                        setCupp(false);', '                        setParas(false);'), 'Defaults');
+    some(mutated('home', 'if (cupp) options.cupp = true;', 'options.cupp = cupp;'), 'only when ticked');
+    some(mutated('home', 'if (cupp) options.cupp = true;', 'if (cupp) options.cupp = true; setCupp(true);'), 'nothing ticks it');
+    some(mutated('api', '  cupp?: boolean;\n', '  cupp?: boolean;\n  cupp_dir?: string;\n'), 'no CUPP location');
+    some(mutated('api', '  cupp: { ready: boolean; errors: string[] };\n', ''), 'says whether CUPP can run');
+    some(mutated('reasons', 'cupp: { ...availability.cupp, errors: brief(availability.cupp.errors) },', 'cupp: availability.cupp,'), 'first sentence');
+    some(mutated('home', 'cupp && availability && !availability.cupp.ready', 'false'), 'blocks the launch');
+    some(mutated('home', "run 'funsuite setup --tools cupp' on the server", 'run funsuite setup on the server'), 'naming the setup command');
+    some(mutated('runner', 'cupp = check_tool_health("cupp")', 'cupp = {"ready": True, "errors": []}'), 'pre-flight\'s own check');
+    some(mutated('app', 'if not isinstance(cupp, bool):', 'if False:'), 'JSON boolean');
+    // the box sits where its step is, between BGC Annotate's status and Chemical Structure's option
+    const moved = sources.home.replace('id="cupp-option-heading"', 'id="cupp-option-heading-x"');
+    some({ ...sources, home: moved }, 'its own titled section');
+    const misplaced = (() => {
+      const h = sources.home;
+      const a = h.indexOf('{/* BGC Annotate option (T394');
+      const b = h.indexOf('{/* Chemical Structure option (T243)');
+      const sec = h.slice(a, b);
+      const rest = h.slice(0, a) + h.slice(b);
+      const at = rest.indexOf('{/* Bioactivity & Properties option (T95)');
+      return rest.slice(0, at) + sec + rest.slice(at);
+    })();
+    some({ ...sources, home: misplaced }, 'between the BGC Annotate status and the Chemical Structure option');
   });
 });
 
@@ -1661,6 +1782,7 @@ describe('tool cards keep their own first sentence when the banner explains the 
     deeppk: { ready: true, errors: [] },
     chamois: { ready: false, errors: [long] },
     paras: { ready: false, errors: [long] },
+    cupp: { ready: false, errors: [long] },
   };
 
   it('cuts every error to its first sentence and points at the banner', () => {
@@ -1676,6 +1798,7 @@ describe('tool cards keep their own first sentence when the banner explains the 
     assert.deepStrictEqual(out.icsbgc.delimit_errors, [brief]);
     assert.deepStrictEqual(out.chamois.errors, [brief]);
     assert.deepStrictEqual(out.paras.errors, [brief]);
+    assert.deepStrictEqual(out.cupp.errors, [brief]);
     assert.deepStrictEqual(out.deeppk.errors, [], 'a ready tool has no error to shorten');
     assert.strictEqual(out.cassis.ready, false, 'readiness is never changed, only the wording');
   });
