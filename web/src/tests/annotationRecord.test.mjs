@@ -183,6 +183,15 @@ const SENTENCES = [
       m.ANNOTATION_NO_ANNOTATOR,
       'BGC Annotate ran no annotator on this sample, so nothing was annotated: its report gives every gene of this cluster the role Unknown at level E5 with no annotator run on it. That is the absence of an annotation, not a finding.',
     );
+    // T351: the same two states for the whole sample, on the step page
+    assert.strictEqual(
+      m.ANNOTATION_NONE_IN_DATASET,
+      'The loaded dataset holds no BGC Annotate summary for any cluster: BGC Annotate has not run on this sample (it runs beside Chemical Structure, so it may still be running), its run made no summary, or its report was written for another BGC Mining result and was not merged.',
+    );
+    assert.strictEqual(
+      m.ANNOTATION_NO_ANNOTATOR_ANY,
+      'BGC Annotate ran no annotator on this sample, so nothing was annotated: its report gives every gene of every cluster the role Unknown at level E5 with no annotator run on it. That is the absence of an annotation, not a finding.',
+    );
     assert.strictEqual(m.GENE_NOT_IN_SUMMARY, "BGC Annotate's summary of this cluster does not list this gene: its report was written for another BGC Mining result. Re-run BGC Annotate on this sample.");
     assert.strictEqual(m.GENE_EVIDENCE_LOADING, "Loading the evidence rows behind this cluster's gene summaries from the server.");
     assert.strictEqual(m.GENE_EVIDENCE_FAILED, "The server did not give the evidence rows of this cluster's genes:");
@@ -609,7 +618,70 @@ const EDGES = [
   }],
 ];
 
-const ALL = [...MIRRORS, ...SENTENCES, ...REAL, ...EDGES];
+const OVERVIEW = [
+  ['the real clusters of the merged dataset are one annotated row each, in the dataset\'s order, with the summary the BGC page\'s tab shows', (m) => {
+    const bgcs = clone(FIXTURE.bgcs).map((bgc, i) => ({ ...bgc, consensus_class: ['Polyketide', 'NRP', 'Terpene', 'RiPP', 'Hybrid', 'Indole', 'Saccharide'][i] }));
+    const view = m.annotationOverview(bgcs);
+    assert.strictEqual(view.state, 'rows');
+    assert.deepStrictEqual(view.counts, { clusters: bgcs.length, annotated: bgcs.length, noAnnotator: 0, notInDataset: 0 });
+    assert.deepStrictEqual(view.rows.map((r) => [r.state, r.bgcId, r.consensusClass]), bgcs.map((b) => ['annotated', b.consolidated_id, b.consensus_class]));
+    for (const [i, row] of view.rows.entries()) assert.deepStrictEqual(row.summary, m.bgcAnnotation(bgcs[i]).summary);
+    assert.deepStrictEqual(view.methods, ['funsuite-heuristic:annotation-reconcile']);
+    assert.strictEqual(m.overviewWords(view.counts), `${bgcs.length} clusters: ${bgcs.length} with a summary.`);
+  }],
+  ['a run that ran no annotator is the page-level not-computed state, not a list of unknown genes', (m) => {
+    const view = m.annotationOverview([clone(FIXTURE.no_annotator_bgc), { ...clone(FIXTURE.no_annotator_bgc), consolidated_id: 'BGC_003_NC_007199.1' }]);
+    assert.deepStrictEqual(view, { state: 'no_annotator', note: m.ANNOTATION_NO_ANNOTATOR_ANY, counts: { clusters: 2, annotated: 0, noAnnotator: 2, notInDataset: 0 } });
+    assert.notStrictEqual(view.note, m.ANNOTATION_NO_ANNOTATOR, 'the sample\'s sentence, not the cluster\'s');
+  }],
+  ['a dataset with no summary at all is the page-level not-in-dataset state', (m) => {
+    for (const annotation of [null, undefined]) {
+      const bgcs = [{ consolidated_id: 'a', consensus_class: 'NRP', annotation, genes: [] }, { consolidated_id: 'b', consensus_class: 'NRP', annotation, genes: [] }];
+      assert.deepStrictEqual(m.annotationOverview(bgcs), { state: 'not_in_dataset', note: m.ANNOTATION_NONE_IN_DATASET, counts: { clusters: 2, annotated: 0, noAnnotator: 0, notInDataset: 2 } });
+    }
+    assert.strictEqual(m.overviewWords({ clusters: 2, annotated: 0, noAnnotator: 0, notInDataset: 2 }), '2 clusters: 0 with a summary, 2 with no summary in the loaded dataset.');
+  }],
+  ['clusters in different states are rows, each saying its own state in the BGC page\'s words, and the counts add up', (m) => {
+    const annotated = { ...bgcOf('BGC_005_NC_007199.1'), consensus_class: 'Polyketide' };
+    const none = { ...clone(FIXTURE.no_annotator_bgc), consensus_class: 'NRP' };
+    const absent = { consolidated_id: 'BGC_099_x', consensus_class: 'Terpene', annotation: null, genes: [] };
+    const view = m.annotationOverview([absent, annotated, none]);
+    assert.strictEqual(view.state, 'rows');
+    assert.deepStrictEqual(view.counts, { clusters: 3, annotated: 1, noAnnotator: 1, notInDataset: 1 });
+    assert.deepStrictEqual(view.rows[0], { state: 'not_in_dataset', bgcId: 'BGC_099_x', consensusClass: 'Terpene', note: m.ANNOTATION_NOT_IN_DATASET });
+    assert.strictEqual(view.rows[1].state, 'annotated');
+    assert.deepStrictEqual(view.rows[2], { state: 'no_annotator', bgcId: none.consolidated_id, consensusClass: 'NRP', note: m.ANNOTATION_NO_ANNOTATOR });
+    assert.strictEqual(m.overviewWords(view.counts), '3 clusters: 1 with a summary, 1 from a run that ran no annotator, 1 with no summary in the loaded dataset.');
+  }],
+  ['clusters without a summary in two ways, and none with one, are rows too (neither sentence stands for the other)', (m) => {
+    const none = { ...clone(FIXTURE.no_annotator_bgc), consensus_class: 'NRP' };
+    const absent = { consolidated_id: 'BGC_099_x', consensus_class: 'Terpene', annotation: null, genes: [] };
+    const view = m.annotationOverview([none, absent]);
+    assert.strictEqual(view.state, 'rows');
+    assert.deepStrictEqual(view.rows.map((r) => r.state), ['no_annotator', 'not_in_dataset']);
+    assert.deepStrictEqual(view.methods, []);
+  }],
+  ['one cluster, none, and a missing class are said as they are', (m) => {
+    assert.strictEqual(m.overviewWords({ clusters: 1, annotated: 1, noAnnotator: 0, notInDataset: 0 }), '1 cluster: 1 with a summary.');
+    const view = m.annotationOverview([]);
+    assert.deepStrictEqual(view, { state: 'rows', rows: [], counts: { clusters: 0, annotated: 0, noAnnotator: 0, notInDataset: 0 }, methods: [] });
+    const row = m.annotationOverview([{ consolidated_id: 'x', annotation: null, genes: [] }, bgcOf('BGC_005_NC_007199.1')]).rows[0];
+    assert.strictEqual(row.consensusClass, '', 'a cluster with no class is an empty class, never a default');
+  }],
+  ['the methods are the distinct reconciliation methods the summaries record, in order', (m) => {
+    const a = bgcOf('BGC_005_NC_007199.1');
+    const b = bgcOf('BGC_002_NC_007199.1');
+    const c = bgcOf('BGC_001_NC_007199.1');
+    a.annotation.method = 'funsuite-heuristic:annotation-reconcile';
+    b.annotation.method = 'funsuite-heuristic:annotation-reconcile-v2';
+    c.annotation.method = 'funsuite-heuristic:annotation-reconcile';
+    assert.deepStrictEqual(m.annotationOverview([a, b, c]).methods, ['funsuite-heuristic:annotation-reconcile', 'funsuite-heuristic:annotation-reconcile-v2']);
+    a.annotation.method = '';
+    assert.deepStrictEqual(m.annotationOverview([a]).methods, [], 'a summary that records no method adds none');
+  }],
+];
+
+const ALL = [...MIRRORS, ...SENTENCES, ...REAL, ...EDGES, ...OVERVIEW];
 
 /** The checks a module fails, by name (an empty list for a module that keeps every rule). */
 function battery(m) {
@@ -635,6 +707,10 @@ describe('Real BGC Annotate records read as the tab shows them (T281)', () => {
 
 describe('What is not in a record is said, never filled in (T281)', () => {
   for (const [name, check] of EDGES) it(name, () => check(record));
+});
+
+describe('The step page lists one row per cluster, in the BGC page\'s words (T351)', () => {
+  for (const [name, check] of OVERVIEW) it(name, () => check(record));
 });
 
 describe('Each role has a fill whose ink holds 4.5:1, and the colour never stands alone (T281)', () => {
@@ -747,6 +823,18 @@ describe('The battery can fail: mutated copies of utils/annotationRecord.ts disa
     ['a row on the genome says the protein', "qualifiers.coord_system === 'genome' || text(row.locus_tag) === null", 'false'],
     ['the score loses its kind', "${text(row.score_kind) ? ` (${row.score_kind})` : ''}", ''],
     ['the database loses its release', 'database: dbName ? (dbVersion ? `${dbName} ${dbVersion}` : dbName) : null,', 'database: dbName,'],
+    ['the overview calls a sample with no summary by the cluster\'s sentence', "return { state: 'not_in_dataset', note: ANNOTATION_NONE_IN_DATASET, counts };", "return { state: 'not_in_dataset', note: ANNOTATION_NOT_IN_DATASET, counts };"],
+    ['the overview calls a sample with no annotator by the cluster\'s sentence', "note: ANNOTATION_NO_ANNOTATOR_ANY, counts }", "note: ANNOTATION_NO_ANNOTATOR, counts }"],
+    ['the overview lists a sample with no summary as rows', 'if (rows.length > 0 && counts.notInDataset === rows.length) return', 'if (false) return'],
+    ['the overview lists a sample with no annotator as rows', 'if (rows.length > 0 && counts.noAnnotator === rows.length) return', 'if (false) return'],
+    ['the overview hides a mix of the two states without a summary', 'counts.noAnnotator === rows.length', 'counts.noAnnotator + counts.notInDataset === rows.length'],
+    ['the overview drops a cluster without a summary', 'const rows: OverviewRow[] = bgcs.map((bgc) => {', 'const rows: OverviewRow[] = bgcs.filter((bgc) => bgcAnnotation(bgc).state === \'annotated\').map((bgc) => {'],
+    ['the overview takes a method from a cluster without a summary', 'const summaries = rows.flatMap((row) => (row.state === \'annotated\' ? [row.summary] : []));', 'const summaries = rows.flatMap((row) => (row.state === \'annotated\' ? [row.summary] : [{ method: \'funsuite-heuristic:invented\' } as never]));'],
+    ['the overview invents a class', "consensusClass: text(bgc.consensus_class) ?? ''", "consensusClass: text(bgc.consensus_class) ?? 'Unknown'"],
+    ['the overview lists a method twice', 'const methods = [...new Set(summaries.map((summary) => summary.method).filter((method) => method !== \'\'))];', 'const methods = summaries.map((summary) => summary.method).filter((method) => method !== \'\');'],
+    ['the overview words a state with none', 'if (counts.noAnnotator > 0) parts.push', 'if (counts.noAnnotator >= 0) parts.push'],
+    ['the overview words one cluster in the plural', "counts.clusters === 1 ? 'cluster' : 'clusters'", "'clusters'"],
+    ['the sample\'s no-annotator sentence stops saying it is no finding', 'every gene of every cluster the role Unknown at level E5 with no annotator run on it. That is the absence of an annotation, not a finding.', 'every gene of every cluster the role Unknown at level E5 with no annotator run on it.'],
     ['the no-annotator sentence stops saying it is no finding', ' That is the absence of an annotation, not a finding.', ''],
     ['the opened-from-a-file sentence names no file', 'they are in bgc_annotate/evidence/<annotator>.tsv of the sample\'s results, one row per feature, under the evidence ids listed here.`', 'they are in the sample\'s results.`'],
     ['the flag set-by is lost', 'const setBy = isFlag(flag) ? FLAG_SET_BY[flag] : null;', 'const setBy = null;'],

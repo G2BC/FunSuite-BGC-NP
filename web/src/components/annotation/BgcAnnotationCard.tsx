@@ -12,11 +12,34 @@ import { AnnotationRoleChip, EvidenceLevelBadge } from './AnnotationBadges';
 
 const percent = (fraction: number) => `${Math.round(fraction * 100)} %`;
 
+/** The catalytic-integrity fraction in words: not run, none assessed, or the fraction with its parts. Shared with the step page (T351). */
+export const IntegrityWords: React.FC<{ integrity: BgcSummaryView['integrity'] }> = ({ integrity }) => (
+  <>
+    {integrity.state === 'not_run' ? (
+      <>
+        Not run: the <span className="font-mono">catalytic_integrity</span> annotator did not run on this cluster.
+      </>
+    ) : integrity.state === 'none_assessed' ? (
+      'No gene of this cluster was assessed: each is not assessed or not applicable.'
+    ) : integrity.parts ? (
+      `${integrity.parts.competent} of ${integrity.parts.assessed} assessed genes competent (${percent(integrity.fraction)})`
+    ) : (
+      `${percent(integrity.fraction)} of the assessed genes competent`
+    )}
+  </>
+);
+
+/** The share of genes of unknown role in words. Shared with the step page (T351). */
+export const unknownWords = (unknown: BgcSummaryView['unknown']): string =>
+  unknown === null
+    ? 'Not recorded: the summary holds no gene.'
+    : `${unknown.unknown} of ${unknown.genes} genes are Unknown or Unknown, conserved (${percent(unknown.fraction)})`;
+
 const Heading: React.FC<{ children: React.ReactNode }> = ({ children }) => (
   <h5 className="text-caption font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">{children}</h5>
 );
 
-const FamilyList: React.FC<{ view: AnnotatorListView; what: string }> = ({ view, what }) => {
+export const FamilyList: React.FC<{ view: AnnotatorListView; what: string }> = ({ view, what }) => {
   if (view.state === 'not_run') {
     return (
       <p className="text-xs text-slate-700 dark:text-slate-300">
@@ -106,26 +129,12 @@ export const BgcAnnotationCard: React.FC<{ summary: BgcSummaryView }> = ({ summa
         <div className="space-y-1.5" data-testid="bgc-annotation-integrity">
           <Heading>Catalytic integrity</Heading>
           <p className="text-xs text-slate-800 dark:text-slate-200">
-            {summary.integrity.state === 'not_run' ? (
-              <>
-                Not run: the <span className="font-mono">catalytic_integrity</span> annotator did not run on this cluster.
-              </>
-            ) : summary.integrity.state === 'none_assessed' ? (
-              'No gene of this cluster was assessed: each is not assessed or not applicable.'
-            ) : summary.integrity.parts ? (
-              `${summary.integrity.parts.competent} of ${summary.integrity.parts.assessed} assessed genes competent (${percent(summary.integrity.fraction)})`
-            ) : (
-              `${percent(summary.integrity.fraction)} of the assessed genes competent`
-            )}
+            <IntegrityWords integrity={summary.integrity} />
           </p>
         </div>
         <div className="space-y-1.5" data-testid="bgc-annotation-unknown">
           <Heading>Genes of unknown role</Heading>
-          <p className="text-xs text-slate-800 dark:text-slate-200">
-            {summary.unknown === null
-              ? 'Not recorded: the summary holds no gene.'
-              : `${summary.unknown.unknown} of ${summary.unknown.genes} genes are Unknown or Unknown, conserved (${percent(summary.unknown.fraction)})`}
-          </p>
+          <p className="text-xs text-slate-800 dark:text-slate-200">{unknownWords(summary.unknown)}</p>
         </div>
       </div>
 

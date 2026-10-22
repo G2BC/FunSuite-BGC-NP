@@ -3110,7 +3110,7 @@ describe('A compact header on a phone, accessible names that hold the visible wo
     // 430-500, 145.6 at 600, 269.6 at 640 and 248 at 700 (the brand wrapped to four lines beside the two text buttons).
     // After: 110 px from 320 to 767 px. Every compaction is a class that `md:` (768 px) turns back into the old value.
     assert.match(navbar, /py-1\.5 md:py-3 flex items-center justify-between gap-2 md:gap-4/, 'brand row: 6 px, 12 px from md');
-    assert.match(navbar, /px-4 sm:px-6 lg:px-8 py-1 md:py-2">\s*<nav aria-label="Main Pipeline Navigation"/, 'tab row: 4 px, 8 px from md');
+    assert.match(navbar, /px-4 sm:px-6 lg:px-8 py-1 md:py-2">\s*<nav ref=\{stripRef\} aria-label="Main Pipeline Navigation"/, 'tab row: 4 px, 8 px from md');
     assert.match(navbar, /gap-2 sm:gap-2\.5 md:gap-3\.5 cursor-pointer group text-left/, 'logo to title gap');
     assert.match(navbar, /w-9 h-9 md:w-12 md:h-12 rounded-xl md:rounded-2xl bg-gradient-to-tr/, 'logo tile: 36 px, 48 px from md');
     assert.match(navbar, /<Dna className="w-5 h-5 md:w-7 md:h-7 text-white animate-spin-slow"/);
@@ -3382,7 +3382,7 @@ describe('A focused control is never left under the sticky header (T170, WCAG 2.
   });
 
   it('takes the header height from the header itself: a ResizeObserver on its border box, removed on unmount', () => {
-    // The height is 110 px below 768 px, 155-177 px from it (149 px where the strip fits and has no scrollbar, T303) and 22-34 px more with the running-job pill: measured, never typed.
+    // The height is 110 px below 768 px, 155-177 px from it (149 px where the strip fits and has no scrollbar, T303; with the fifth step tab it scrolls at every width, so 155 px again, T351) and 22-34 px more with the running-job pill: measured, never typed.
     const hook = read('utils', 'useHeightVariable.ts');
     assert.match(hook, /export function useHeightVariable\(/);
     assert.match(hook, /useLayoutEffect\(/, 'the first paint already has the height');
@@ -12645,6 +12645,10 @@ describe('BGC Annotate\'s summaries are read in one place and shown truthfully o
     one(withFile('components/annotation/GeneRoleTable.tsx', `${base['components/annotation/GeneRoleTable.tsx']}\nexport const g = (a) => a.evidence_ids;`), 'reads .evidence_ids');
     one(withFile('components/inspector/GeneFeatureTable.tsx', base['components/inspector/GeneFeatureTable.tsx'].replace('const role = geneRole(gene, bgc);', 'const role = geneRole(gene, bgc); const lvl = gene.annotation?.level;')), 'reads .annotation');
     one(withFile('components/visualizer/GenomicTrackCanvas.tsx', `${base['components/visualizer/GenomicTrackCanvas.tsx']}\nexport const h = (b) => b.annotation;`), 'reads .annotation');
+    // T351: the step page and its table read the summaries through the helper too
+    one(withFile('pages/BgcAnnotatePage.tsx', `${base['pages/BgcAnnotatePage.tsx']}\nexport const k = (b) => b.annotation;`), 'reads .annotation');
+    one(withFile('pages/BgcAnnotatePage.tsx', base['pages/BgcAnnotatePage.tsx'].replace('const bgcs = report.bgcs || [];', "const bgcs = report.bgcs || [];\n  const ran = bgcs.map(({ tools_run }) => tools_run);")), 'destructures tools_run');
+    one(withFile('components/annotation/BgcAnnotateTable.tsx', base['components/annotation/BgcAnnotateTable.tsx'].replace('row.summary.roles.map((role)', "row.summary['role_counts'].map((role)")), "reads ['role_counts']");
     // the helper and the types are where the fields are read and declared
     assert.deepStrictEqual(readFindings({ [HELPER]: 'export const f = (g) => g.annotation?.role_counts;', 'types/bgc.ts': 'export interface G { annotation?: unknown; tools_run: string[] }' }), []);
     // a local variable that happens to be called `annotation` is no read of a record
@@ -13229,7 +13233,7 @@ describe('The step tabs are compact: no icon on them and px-2 on every tab, so t
   it('puts the strip at 8 px a side on every tab, with the strip box and the tab height unchanged', () => {
     const navbar = read(NAVBAR);
     // the box that holds the tabs is the one T180 and T154 pinned: p-1 (the ring's room), gap-1, sideways scroll
-    assert.match(navbar, /<nav aria-label="Main Pipeline Navigation" className="flex items-center gap-1 overflow-x-auto bg-slate-100 dark:bg-dark-900\/90 p-1 rounded-xl border /);
+    assert.match(navbar, /<nav ref=\{stripRef\} aria-label="Main Pipeline Navigation" className="flex items-center gap-1 overflow-x-auto bg-slate-100 dark:bg-dark-900\/90 p-1 rounded-xl border /);
     // the vertical size of a tab is what it was: 6 px above and below its 12 px text
     assert.match(navbar, /px-2 py-1\.5 rounded-lg text-nav font-bold/);
     // the label is still the catalogue's badge and title (steps.test.mjs pins the words)
@@ -13646,5 +13650,197 @@ describe('The completion dialog is a modal dialog, a cancelled or failed job is 
     assert.deepStrictEqual(users.map((f) => path.relative(webSrcDir, f)), [path.join('utils', 'useModalDialog.ts')], 'showModal() is called by the hook only');
     const dialogs = getAllFiles(webSrcDir, ['.tsx']).filter((f) => /<dialog\b/.test(stripComments(fs.readFileSync(f, 'utf-8'))));
     assert.deepStrictEqual(dialogs.map((f) => path.relative(webSrcDir, f)), [path.join('pages', 'ProgressPage.tsx')]);
+  });
+});
+
+describe('BGC Annotate has a step page, the strip keeps all its tabs reachable and the current one in view, and a BGC page opens on a tab (T351, board decision 50)', () => {
+  // `#/bgc-annotate` (`docs/pipeline_five_steps.md` §3.8) lists one row per cluster with BGC Annotate's summary of it (`utils/annotationRecord.ts`
+  // `annotationOverview`, the one reader of the records: the T281 scan above runs over the new files too) and opens the BGC page on its BGC
+  // Annotate tab through `#/bgcs/<id>?tab=annotate` (`utils/bgcRoute.ts`, `bgcRoute.test.mjs`). It adds the fifth step tab to the navigation
+  // strip: about 1,321 px of tabs in a 1,214 px box, so the strip scrolls sideways at every desktop width. The user decided on 2026-10-22
+  // (decision 50) to accept that and neither drop the remaining icons nor tighten the gaps or padding (T303's pins keep `gap-1`, `px-2` and the
+  // four icons); what keeps every tab reachable is T180's `revealFocused` and `scroll-m-1.5` on each tab, and the tab of the current page
+  // being scrolled into the strip when the page loads (`revealInStrip`, `focusScroll.test.mjs`).
+  const read = (...parts) => fs.readFileSync(path.join(webSrcDir, ...parts), 'utf-8');
+  const NAVBAR = path.join('components', 'layout', 'Navbar.tsx');
+  const PAGE = path.join('pages', 'BgcAnnotatePage.tsx');
+  const TABLE = path.join('components', 'annotation', 'BgcAnnotateTable.tsx');
+  const NO_DATASET = path.join('components', 'common', 'NoDatasetScreen.tsx');
+  const HELP = path.join('pages', 'HelpPage.tsx');
+  const must = (found, code, pattern, message) => {
+    if (!pattern.test(code)) found.push(message);
+  };
+
+  /** What is wrong with the Navbar source `code` for the five-tab strip: a list of sentences, empty when it holds. */
+  function stripFindings(code) {
+    const found = [];
+    must(found, code, /import \{ revealFocused, revealInStrip \} from '\.\.\/\.\.\/utils\/focusScroll';/, 'the strip imports revealFocused and revealInStrip');
+    must(found, code, /const stripRef = React\.useRef<HTMLElement>\(null\);/, 'the strip has a ref');
+    must(
+      found,
+      code,
+      /const activeTabId = \[homeItem, \.\.\.dashboardItems, \.\.\.additionalItems, \.\.\.infoItems\]\.find\(\(item\) => getIsActive\(item\.id, item\.path\)\)\?\.id \?\? null;\s*React\.useLayoutEffect\(\(\) => \{\s*const strip = stripRef\.current;\s*const current = strip\?\.querySelector<HTMLElement>\('\[aria-current="page"\]'\);\s*if \(strip && current\) revealInStrip\(strip, current\);\s*\}, \[activeTabId, hasActiveRun\]\);/,
+      'the current tab is brought into the strip whenever the current tab changes or the run (and its tabs) appears, and not when only the cluster changes',
+    );
+    must(found, code, /<nav ref=\{stripRef\} aria-label="Main Pipeline Navigation" className="flex items-center gap-1 overflow-x-auto /, 'the strip is the sideways scroller, gap-1, with its ref');
+    if (/<nav [^>]*className="[^"]*(?:flex-wrap|overflow-hidden)/.test(code)) found.push('the strip wraps or clips: it scrolls sideways (decision 50)');
+    must(found, code, /onFocus=\{revealFocused\}\s+className=\{`flex items-center gap-1\.5 px-2 py-1\.5 rounded-lg text-nav font-bold [^`]*scroll-m-1\.5 /, 'every tab reveals itself on a keyboard focus and keeps scroll-m-1.5, px-2 (decision 50: no tighter)');
+    // the step tabs are the catalogue's: all five come from stepsWithPages(), none typed
+    must(found, code, /const dashboardItems = stepsWithPages\(\)\.map\(/, 'the step tabs come from the catalogue');
+    if (/id: 'bgc-annotate'|'#\/bgc-annotate'/.test(code)) found.push('the BGC Annotate tab is typed in the strip: it comes from the catalogue');
+    // nothing moves the page: the strip's own scroll only
+    if (/scrollIntoView/.test(code)) found.push('the strip scrolls the page (scrollIntoView): only its own scrollLeft moves');
+    return found;
+  }
+
+  /** What is wrong with the page's source. */
+  function pageFindings(code) {
+    const found = [];
+    must(found, code, /const overview = useMemo\(\(\) => annotationOverview\(bgcs\), \[bgcs\]\);/, 'the page reads the summaries through annotationOverview');
+    if (code.indexOf('useMemo(') > code.indexOf('if (bgcs.length === 0 && report.sample_id)')) found.push('every hook runs before the early returns (error #310, T83)');
+    must(found, code, /if \(bgcs\.length === 0 && report\.sample_id\) \{\s*return \(\s*<div className="space-y-6">\s*<OrganismPanel \/>\s*<NoBgcNotice navigate=\{navigate\} nothingTo="annotate or list" \/>/, 'a dataset with no BGC says so (NoBgcNotice), not "no dataset"');
+    must(found, code, /if \(bgcs\.length === 0\) \{\s*return <NoDatasetScreen navigate=\{navigate\} icon=\{ClipboardList\} to=\{`see \$\{stepTitle\(BGC_ANNOTATE\)\}'s summary of each cluster`\} \/>;/, 'no dataset at all has its own truthful screen');
+    must(found, code, /const openBgc = \(bgcId: string\) => \{\s*setSelectedBgcId\(bgcId\);\s*navigate\(bgcRoute\(bgcId, 'annotate'\)\);\s*\/\/[^\n]*\n(?:\s*\/\/[^\n]*\n)*\s*window\.scrollTo\(\{ top: 0 \}\);\s*\};/, 'a row opens the BGC page on its BGC Annotate tab, at its top (a route change keeps the scroll position)');
+    must(found, code, /\{overview\.state === 'rows' \? \(\s*<BgcAnnotateTable rows=\{overview\.rows\} onOpen=\{openBgc\} \/>\s*\) : \(\s*<AnnotationNotComputed note=\{overview\.note\} command \/>\s*\)\}/, 'the table only when there are rows; otherwise the not-computed note with the command');
+    must(found, code, /aria-labelledby="bgc-annotate-page-heading"/, 'the section is named by its heading');
+    must(found, code, /<h2 id="bgc-annotate-page-heading" className="text-lg font-bold text-slate-900 dark:text-white tracking-tight">\s*\{stepLabel\(BGC_ANNOTATE\)\}\s*<\/h2>/, 'the heading is the catalogue\'s label, in both themes');
+    must(found, code, /\{overviewWords\(overview\.counts\)\}/, 'the counts are the helper\'s words');
+    must(found, code, /overview\.state === 'rows' && overview\.methods\.length > 0/, 'the reconciliation method is shown only when a summary records one');
+    // no data of its own: no cluster id, role, level or number is typed, nothing is random
+    if (/BGC_\d|Math\.random|\[\s*\{\s*(?:id|bgcId)/.test(code)) found.push('the page holds data of its own (mock data belongs to tests)');
+    if (/\.annotation\b|tools_run|role_counts|dangerouslySetInnerHTML|<a\s/.test(code)) found.push('the page reads a record or injects markup');
+    return found;
+  }
+
+  /** What is wrong with the table's source. */
+  function tableFindings(code) {
+    const found = [];
+    must(found, code, /<div\s+role="region"\s+aria-label="Every cluster with its genes per role and per evidence level, catalytic integrity, unknown-role share, transcription-factor and transporter families, and the annotators that ran \(scrolls on a narrow screen\)"\s+tabIndex=\{0\}\s+className=\{`overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-800 px-3 py-1 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none\$\{hasNote \? ' \[container-type:inline-size\]' : ''\}`\}/, 'a labelled, focusable scroll region with the ring pair and room on every side, a size container only while a note exists');
+    must(found, code, /const hasNote = rows\.some\(\(row\) => row\.state !== 'annotated'\);/, 'the scroller is a size container only while a cluster has a note');
+    must(found, code, /<caption className="sr-only">/, 'a caption');
+    const headers = ['Cluster', 'Genes per role', 'Genes per evidence level', 'Catalytic integrity', 'Genes of unknown role', 'Transcription-factor families', 'Transporter families \\(TCDB\\)', 'Annotators'];
+    for (const header of headers) must(found, code, new RegExp(`<th scope="col" className="py-2(?: pr-3)?">${header}</th>`), `a column header "${header.replace(/\\/g, '')}" with scope="col"`);
+    if ((code.match(/<th\b/g) ?? []).length !== headers.length + 1) found.push('every th is a column header or the row header');
+    must(found, code, /<th scope="row" colSpan=\{row\.state === 'annotated' \? 1 : 8\} className="py-2\.5 pr-3 pl-2 text-left font-normal min-w-\[12rem\]">/, 'the cluster is the row header, and spans the row when it has only a note');
+    must(found, code, /<button\s+type="button"\s+onClick=\{\(\) => onOpen\(row\.bgcId\)\}\s+aria-label=\{`Open \$\{row\.bgcId\} on its \$\{stepTitle\(BGC_ANNOTATE\)\} tab`\}\s+className="inline-flex min-h-\[24px\] items-center gap-1 rounded text-left font-mono font-bold text-cyan-800 dark:text-cyan-300 hover:underline cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400"/, 'the cluster id is a button of at least 24 px, named with its visible id, with the ring pair');
+    must(found, code, /<span className="min-w-0 \[overflow-wrap:anywhere\]">\{row\.bgcId\}<\/span>\s*<ArrowUpRight className="w-3\.5 h-3\.5 shrink-0" aria-hidden="true" \/>/, 'the id is the button\'s visible text and breaks anywhere; the arrow is decorative');
+    must(found, code, /\{row\.state !== 'annotated' && \(\s*<p\s+className="mt-1\.5 w-\[min\(44rem,calc\(100cqw_-_1rem\)\)\] text-slate-700 dark:text-slate-300 \[overflow-wrap:anywhere\]"\s+data-testid="bgc-annotate-row-note"\s*>\s*<span className="font-semibold text-slate-900 dark:text-slate-100">Not computed: <\/span>\s*\{row\.note\}\s*<\/p>\s*\)\}\s*<\/th>\s*\{row\.state === 'annotated' && \(\s*<>/, 'a cluster with no summary says so in a note under its id, as wide as the scroller shows, in the helper\'s words, and shows no count');
+    must(found, code, /\{row\.summary\.roles\.length === 0 \? \(\s*NONE\s*\) : \(/, 'no role is "none", not an empty list');
+    must(found, code, /row\.summary\.levels\.every\(\(level\) => level\.count === 0\) \? \(\s*NONE\s*\) : \(/, 'no level is "none", not an empty list');
+    must(found, code, /\.filter\(\(level\) => level\.count > 0\)/, 'a level with no gene is left out of the row');
+    must(found, code, /<IntegrityWords integrity=\{row\.summary\.integrity\} \/>/, 'the integrity is the BGC tab\'s words');
+    must(found, code, /\{unknownWords\(row\.summary\.unknown\)\}/, 'the unknown share is the BGC tab\'s words');
+    must(found, code, /<FamilyList view=\{row\.summary\.tfFamilies\} what="a transcription-factor family" \/>[\s\S]*<FamilyList view=\{row\.summary\.tcFamilies\} what="a TCDB transporter family" \/>/, 'the families say not run, none or the values');
+    must(found, code, /Ran: <span className="font-mono">\{row\.summary\.annotatorsRun\.join\(', '\)\}<\/span>[\s\S]*Not run: <span className="font-mono">\{row\.summary\.annotatorsNotRun\.join\(', '\)\}<\/span>/, 'the annotators that ran and those that did not');
+    if (/<a\s|\bsticky\b|dangerouslySetInnerHTML|\btext-white\b|<tr[^>]*onClick/.test(code)) found.push('a link, a sticky bar, injected markup, white text or a row with a click handler and no role');
+    return found;
+  }
+
+  it('wires the strip: the current tab is brought into it, it scrolls (never wraps) and every tab reveals itself on focus', () => {
+    assert.deepStrictEqual(stripFindings(read(NAVBAR)), []);
+  });
+
+  it('shows one row per cluster in a labelled scroll region, a button per cluster, and the not-computed state otherwise', () => {
+    assert.deepStrictEqual(pageFindings(read(PAGE)), []);
+    assert.deepStrictEqual(tableFindings(read(TABLE)), []);
+  });
+
+  it('shows "No Consolidated Dataset Loaded" with the way home and the samples, in both themes, for no dataset at all', () => {
+    const screen = read(NO_DATASET);
+    assert.match(screen, /<h2 className="text-2xl font-black text-slate-900 dark:text-white tracking-tight">No Consolidated Dataset Loaded<\/h2>/);
+    assert.match(screen, /onClick=\{\(\) => navigate\('#\/'\)\}/);
+    assert.match(screen, /onClick=\{\(\) => loadSampleById\(s\.id\)\}/);
+    assert.match(screen, /text-slate-600 dark:text-slate-400/);
+    assert.doesNotMatch(screen, /dangerouslySetInnerHTML|<a\s/);
+  });
+
+  it('says on the Help page what the page lists, how a cluster opens, what "not computed" means and that the strip scrolls', () => {
+    const help = read(HELP);
+    assert.match(help, /import \{ BGC_ANNOTATE_COMMAND \} from '\.\.\/utils\/annotationRecord';/);
+    assert.match(help, /id: 'sec-annotate',\s*title: '3\. BGC Annotate: What Each Gene Does',\s*icon: ClipboardList,/);
+    assert.match(help, /<code [^>]*>#\/bgc-annotate<\/code>/);
+    assert.match(help, /#\/bgcs\/&lt;cluster id&gt;\?tab=annotate/);
+    assert.match(help, /<code [^>]*>\{BGC_ANNOTATE_COMMAND\}<\/code>/);
+    assert.match(help, /The step strip scrolls:<\/strong> with the five step tabs/);
+    assert.deepStrictEqual([...help.matchAll(/title: '(\d)\. /g)].map((m) => m[1]), ['1', '2', '3', '4', '5', '6', '7'], 'the sections stay numbered in order');
+  });
+
+  it('keeps the five-step label of the new tab in the catalogue and nowhere else (no Step <digit> in the page, the table or the strip)', () => {
+    for (const rel of [PAGE, TABLE, NO_DATASET, NAVBAR]) assert.doesNotMatch(read(rel), /steps? ?\d|\bsteps? \$?\{/i, `${rel} spells no step number`);
+  });
+
+  it('fails when the strip, the page or the table loses what this card gives it (the checks, run over mutated sources)', () => {
+    const navbar = read(NAVBAR);
+    const page = read(PAGE);
+    const table = read(TABLE);
+    const mutate = (code, from, to) => {
+      assert.strictEqual(code.split(from).length, 2, `the mutant applies once: ${from}`);
+      return code.replace(from, to);
+    };
+    const mutants = [
+      // the strip
+      ['the current tab is no longer revealed', stripFindings, mutate(navbar, 'if (strip && current) revealInStrip(strip, current);', '')],
+      ['the effect runs only at mount', stripFindings, mutate(navbar, '}, [activeTabId, hasActiveRun]);', '}, []);')],
+      ['the effect ignores the run loading', stripFindings, mutate(navbar, '}, [activeTabId, hasActiveRun]);', '}, [activeTabId]);')],
+      ['the effect ignores the current tab', stripFindings, mutate(navbar, '}, [activeTabId, hasActiveRun]);', '}, [hasActiveRun]);')],
+      ['the effect runs on every route change, moving a strip the person scrolled', stripFindings, mutate(navbar, '}, [activeTabId, hasActiveRun]);', '}, [currentRoute, hasActiveRun]);')],
+      ['the current tab is looked for among the step tabs only', stripFindings, mutate(navbar, '[homeItem, ...dashboardItems, ...additionalItems, ...infoItems].find(', '[...dashboardItems].find(')],
+      ['the reveal looks for another marker', stripFindings, mutate(navbar, "'[aria-current=\"page\"]'", "'[aria-selected=\"true\"]'")],
+      ['the strip has no ref', stripFindings, mutate(navbar, '<nav ref={stripRef} aria-label', '<nav aria-label')],
+      ['the strip wraps instead of scrolling', stripFindings, mutate(navbar, 'gap-1 overflow-x-auto bg-slate-100', 'gap-1 flex-wrap overflow-x-auto bg-slate-100')],
+      ['the strip clips instead of scrolling', stripFindings, mutate(navbar, 'gap-1 overflow-x-auto bg-slate-100', 'gap-1 overflow-hidden bg-slate-100')],
+      ['the strip tightens its gap', stripFindings, mutate(navbar, '<nav ref={stripRef} aria-label="Main Pipeline Navigation" className="flex items-center gap-1 overflow-x-auto', '<nav ref={stripRef} aria-label="Main Pipeline Navigation" className="flex items-center gap-0.5 overflow-x-auto')],
+      ['a tab tightens its padding', stripFindings, mutate(navbar, 'gap-1.5 px-2 py-1.5 rounded-lg', 'gap-1.5 px-1.5 py-1.5 rounded-lg')],
+      ['a tab loses its reveal on focus', stripFindings, mutate(navbar, '        onFocus={revealFocused}\n', '')],
+      ['a tab loses its scroll margin', stripFindings, mutate(navbar, 'cursor-pointer scroll-m-1.5 focus-visible', 'cursor-pointer focus-visible')],
+      ['the BGC Annotate tab is typed', stripFindings, mutate(navbar, "const homeItem = { id: 'home',", "const annotateItem = { id: 'bgc-annotate', label: 'BGC Annotate', path: '#/bgc-annotate' };\n  const homeItem = { id: 'home',")],
+      ['the step tabs are not the catalogue\'s', stripFindings, mutate(navbar, 'const dashboardItems = stepsWithPages().map(', 'const dashboardItems = [].map(')],
+      ['the reveal scrolls the page too', stripFindings, mutate(navbar, 'if (strip && current) revealInStrip(strip, current);', 'if (strip && current) current.scrollIntoView({ inline: \'nearest\' });')],
+      // the page
+      ['the page reads the records itself', pageFindings, mutate(page, 'const bgcs = report.bgcs || [];', 'const bgcs = report.bgcs || [];\n  const first = bgcs[0]?.annotation;')],
+      ['a hook after an early return', pageFindings, mutate(page, '  // every hook runs before the early returns below', '  if (bgcs.length === 0 && report.sample_id) return null;\n  // every hook runs before the early returns below')],
+      ['a loaded dataset with no BGC reads as no dataset', pageFindings, mutate(page, '<NoBgcNotice navigate={navigate} nothingTo="annotate or list" />', '<NoDatasetScreen navigate={navigate} icon={ClipboardList} to="x" />')],
+      ['no dataset shows an empty page', pageFindings, mutate(page, 'return <NoDatasetScreen navigate={navigate} icon={ClipboardList} to={`see ${stepTitle(BGC_ANNOTATE)}\'s summary of each cluster`} />;', 'return null;')],
+      ['a row opens the BGC page with no tab', pageFindings, mutate(page, "navigate(bgcRoute(bgcId, 'annotate'));", 'navigate(bgcRoute(bgcId));')],
+      ['a row leaves the BGC page scrolled down where the row was', pageFindings, mutate(page, '    window.scrollTo({ top: 0 });\n', '')],
+      ['a row opens the Chemical Structure tab', pageFindings, mutate(page, "navigate(bgcRoute(bgcId, 'annotate'));", "navigate(bgcRoute(bgcId, 'structure'));")],
+      ['the table is drawn with no summary', pageFindings, mutate(page, "{overview.state === 'rows' ? (", '{true ? (')],
+      ['the not-computed note loses its command', pageFindings, mutate(page, '<AnnotationNotComputed note={overview.note} command />', '<AnnotationNotComputed note={overview.note} />')],
+      ['the not-computed note is typed', pageFindings, mutate(page, '<AnnotationNotComputed note={overview.note} command />', '<AnnotationNotComputed note="Nothing was annotated" command />')],
+      ['the heading is typed', pageFindings, mutate(page, '{stepLabel(BGC_ANNOTATE)}', 'Step 2: BGC Annotate')],
+      ['the section loses its name', pageFindings, mutate(page, 'aria-labelledby="bgc-annotate-page-heading"', '')],
+      ['the counts are typed', pageFindings, mutate(page, '{overviewWords(overview.counts)}', '{`${bgcs.length} clusters`}')],
+      ['the method is shown with none recorded', pageFindings, mutate(page, "overview.state === 'rows' && overview.methods.length > 0", "overview.state === 'rows'")],
+      ['the page holds a cluster of its own', pageFindings, mutate(page, '  const bgcs = report.bgcs || [];', "  const bgcs = report.bgcs || [{ bgcId: 'BGC_001' }];")],
+      // the table
+      ['the region loses its name', tableFindings, mutate(table, '    role="region"\n', '')],
+      ['the region cannot take the focus', tableFindings, mutate(table, '    tabIndex={0}\n', '')],
+      ['the region loses its dark ring', tableFindings, mutate(table, ' dark:focus-visible:ring-cyan-400 focus-visible:outline-none${hasNote', ' focus-visible:outline-none${hasNote')],
+      ['the region is a size container for every table', tableFindings, mutate(table, "${hasNote ? ' [container-type:inline-size]' : ''}", ' [container-type:inline-size]')],
+      ['the region is never a size container, so the note runs past the screen', tableFindings, mutate(table, "${hasNote ? ' [container-type:inline-size]' : ''}", '')],
+      ['the region has no room for the ring', tableFindings, mutate(table, 'rounded-lg border border-slate-200 dark:border-slate-800 px-3 py-1', 'rounded-lg border border-slate-200 dark:border-slate-800')],
+      ['the caption is gone', tableFindings, mutate(table, '<caption className="sr-only">', '<caption>')],
+      ['a header has no scope', tableFindings, mutate(table, '<th scope="col" className="py-2 pr-3">Catalytic integrity</th>', '<th className="py-2 pr-3">Catalytic integrity</th>')],
+      ['a column is left out', tableFindings, mutate(table, '          <th scope="col" className="py-2 pr-3">Transporter families (TCDB)</th>\n', '')],
+      ['the cluster is no row header', tableFindings, mutate(table, '<th scope="row" colSpan={row.state === \'annotated\' ? 1 : 8} className="py-2.5 pr-3 pl-2 text-left font-normal min-w-[12rem]">', '<td colSpan={row.state === \'annotated\' ? 1 : 8} className="py-2.5 pr-3 pl-2 text-left font-normal min-w-[12rem]">')],
+      ['a cluster with only a note does not span the row', tableFindings, mutate(table, "colSpan={row.state === 'annotated' ? 1 : 8}", 'colSpan={1}')],
+      ['the note is wider than the scroller shows', tableFindings, mutate(table, 'w-[min(44rem,calc(100cqw_-_1rem))]', 'w-[44rem]')],
+      ['the button has no type', tableFindings, mutate(table, 'type="button"', '')],
+      ['the button is named without its id', tableFindings, mutate(table, 'aria-label={`Open ${row.bgcId} on its ${stepTitle(BGC_ANNOTATE)} tab`}', 'aria-label={`Open on its ${stepTitle(BGC_ANNOTATE)} tab`}')],
+      ['the button is smaller than 24 px', tableFindings, mutate(table, 'inline-flex min-h-[24px] items-center', 'inline-flex items-center')],
+      ['the button has no ring', tableFindings, mutate(table, 'focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400"', 'focus:outline-none"')],
+      ['the button text is not the id', tableFindings, mutate(table, '<span className="min-w-0 [overflow-wrap:anywhere]">{row.bgcId}</span>', '<span className="min-w-0 [overflow-wrap:anywhere]">Open</span>')],
+      ['an annotated cluster is drawn without its cells', tableFindings, table.replace(/(<\/th>\s*)\{row\.state === 'annotated' && \(/, '$1{false && (')],
+      ['the not-computed note is silent', tableFindings, mutate(table, '{row.note}\n', '')],
+      ['an empty role list is drawn', tableFindings, mutate(table, '{row.summary.roles.length === 0 ? (', '{false ? (')],
+      ['a level with no gene is listed', tableFindings, mutate(table, '.filter((level) => level.count > 0)', '')],
+      ['the integrity is typed', tableFindings, mutate(table, '<IntegrityWords integrity={row.summary.integrity} />', 'Not run')],
+      ['the families are typed', tableFindings, mutate(table, '<FamilyList view={row.summary.tfFamilies} what="a transcription-factor family" />', 'None')],
+      ['the annotators that did not run are left out', tableFindings, mutate(table, 'Not run: <span className="font-mono">', 'Missing: <span className="font-mono">')],
+      ['a link', tableFindings, mutate(table, '<caption className="sr-only">', '<a href="#/bgcs">x</a><caption className="sr-only">')],
+      ['a sticky header', tableFindings, mutate(table, '<thead>', '<thead className="sticky top-0">')],
+      ['a row with a click handler', tableFindings, mutate(table, '<tr key={row.bgcId} data-testid="bgc-annotate-row">', '<tr key={row.bgcId} data-testid="bgc-annotate-row" onClick={() => onOpen(row.bgcId)}>')],
+    ];
+    for (const [name, check, source] of mutants) assert.ok(check(source).length > 0, `the check must catch: ${name}`);
   });
 });

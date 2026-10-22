@@ -4,6 +4,7 @@ import {
   FileJson,
   LayoutDashboard,
   TableProperties,
+  ClipboardList,
   Binary,
   Network,
   Download,
@@ -13,6 +14,7 @@ import {
   ChevronUp,
 } from 'lucide-react';
 import { ROUTE_TONES } from '../components/common/StructureRoute';
+import { BGC_ANNOTATE_COMMAND } from '../utils/annotationRecord';
 import { ROUTE_MEANINGS, ROUTE_WORDS, STRUCTURE_ROUTES } from '../utils/structureRoute';
 
 export const HelpPage: React.FC = () => {
@@ -73,8 +75,34 @@ export const HelpPage: React.FC = () => {
       ),
     },
     {
+      id: 'sec-annotate',
+      title: '3. BGC Annotate: What Each Gene Does',
+      icon: ClipboardList,
+      content: (
+        <div className="space-y-3 text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
+          <p>
+            The <strong>BGC Annotate</strong> page (its tab in the step strip, <code className="text-cyan-700 dark:text-cyan-400 font-mono font-semibold">#/bgc-annotate</code>) lists every cluster with what that step decided for its genes:
+          </p>
+          <ul className="list-disc pl-5 space-y-1.5 text-slate-600 dark:text-slate-400">
+            <li>
+              <strong className="text-slate-900 dark:text-slate-200">One row per cluster:</strong> its genes per role (the coloured chips, with a count) and per evidence level (E1, a characterized reference, down to E5, nothing informative), how many of the genes assessed for catalytic integrity are competent, how many are of unknown role, the transcription-factor and transporter (TCDB) families, and the annotators that ran on it and those that did not.
+            </li>
+            <li>
+              <strong className="text-slate-900 dark:text-slate-200">Open a cluster:</strong> the cluster&apos;s id opens its page on the BGC Annotate tab, where each gene shows its role, protein class, level, integrity, localization and flags, and its Evidence button lists what the role rests on. The address of that tab is <code className="text-cyan-700 dark:text-cyan-400 font-mono font-semibold">#/bgcs/&lt;cluster id&gt;?tab=annotate</code>.
+            </li>
+            <li>
+              <strong className="text-slate-900 dark:text-slate-200">Not computed:</strong> when BGC Annotate has not run on the sample, or ran no annotator, the page says so and lists nothing: an absent annotation is never drawn as a finding. Run it with <code className="text-cyan-700 dark:text-cyan-400 font-mono font-semibold">{BGC_ANNOTATE_COMMAND}</code> and reload the sample.
+            </li>
+            <li>
+              <strong className="text-slate-900 dark:text-slate-200">The step strip scrolls:</strong> with the five step tabs and the other pages the strip is wider than any window, so it scrolls sideways. Tab and Shift+Tab move through it and bring each tab into view, and the tab of the page you are on is brought into view when the page opens.
+            </li>
+          </ul>
+        </div>
+      ),
+    },
+    {
       id: 'sec3',
-      title: '3. BGC Explorer & Multi-Faceted Filtering',
+      title: '4. BGC Explorer & Multi-Faceted Filtering',
       icon: TableProperties,
       content: (
         <div className="space-y-3 text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
@@ -100,7 +128,7 @@ export const HelpPage: React.FC = () => {
     },
     {
       id: 'sec4',
-      title: '4. Interactive Genomic Track Visualizer',
+      title: '5. Interactive Genomic Track Visualizer',
       icon: Binary,
       content: (
         <div className="space-y-3 text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
@@ -136,7 +164,7 @@ export const HelpPage: React.FC = () => {
     },
     {
       id: 'sec5',
-      title: '5. Chemical Structures, Classification & Bioactivity',
+      title: '6. Chemical Structures, Classification & Bioactivity',
       icon: Network,
       content: (
         <div className="space-y-3 text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
@@ -162,7 +190,7 @@ export const HelpPage: React.FC = () => {
     },
     {
       id: 'sec6',
-      title: '6. Exporting Publication Figures & Reports',
+      title: '7. Exporting Publication Figures & Reports',
       icon: Download,
       content: (
         <div className="space-y-3 text-xs text-slate-700 dark:text-slate-300 leading-relaxed">

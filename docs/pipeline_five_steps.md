@@ -281,7 +281,7 @@ the server is T300's.
 
 | Old | New |
 |---|---|
-| Routes `#/step1` (alias of `#/dashboard`), `#/step2` + `#/structures`, `#/step3` + `#/classification`, `#/step4` + `#/bioactivity` (`App.tsx` L90–107) | `#/bgc-mining` (`#/dashboard` stays), `#/bgc-annotate` (new: the BGC page's BGC Annotate tab is T281's, the step page card T351), `#/chemical-structure`, `#/chemical-classification`, `#/bioactivity-properties`; the old routes are removed and fall to `renderRoute()`'s Home fallback (T179's rule, unchanged) |
+| Routes `#/step1` (alias of `#/dashboard`), `#/step2` + `#/structures`, `#/step3` + `#/classification`, `#/step4` + `#/bioactivity` (`App.tsx` L90–107) | `#/bgc-mining` (`#/dashboard` stays), `#/bgc-annotate` (new, T351: one row per cluster, each opening the BGC page on its BGC Annotate tab, T281's, at `#/bgcs/<id>?tab=annotate`), `#/chemical-structure`, `#/chemical-classification`, `#/bioactivity-properties`; the old routes are removed and fall to `renderRoute()`'s Home fallback (T179's rule, unchanged) |
 | Navbar items `id: 'step1'` … `'step4'`, labels "Step 1: BGC Mining", "Step 2: Chemical Structures", "Step 3: Chemotaxonomy", "Step 4: Bioactivity" (`Navbar.tsx` L56–89) | ids are the kebab step ids; labels are badge + display title from the catalogue ("Step 3" + "Chemical Structure", …) |
 | `DiscoveryPage` `stepFocus?: 2 \| 3 \| 4 \| 'all'`, `activeStep` | `stageFocus?: 'chemical-structure' \| 'chemical-classification' \| 'bioactivity-properties' \| 'all'` |
 | `web/src/utils/step2Record.ts`, `web/src/utils/step2Problems.ts` | `web/src/utils/chemicalStructureRecord.ts`, `web/src/utils/chemicalStructureProblems.ts` |
@@ -296,8 +296,8 @@ the server is T300's.
 `STEP_ROUTES`, `readStages`, `predatesFiveSteps`, `stageColumns`) is the only file of `web/src` that spells a step number
 (`frontendGuidelines.test.mjs` fails a `Step <digit>`, `Steps <digit>`, `step<digit>` or a `Step {...}` printed at run time anywhere
 else, comments included: the Discovery funnel's stages printed `Step {st.step}` with the old numbers), and
-`steps.test.mjs` keeps it equal to `pipeline_steps.py` and to the catalogue `job_manager.py` sends. The navigation lists the four steps that
-have a page (BGC Annotate's page is card T351; its tab on the BGC page is T281's); those four tabs carry no icon and every tab of the strip takes `px-2` (T303, decision 42: the longer labels had made the strip 1,318 px wide, so it scrolled at 1366 and 1440 px; it is 1,174 px now), the BGC page's three step tabs are `stepLabel(...)` ("Step 3: Chemical Structure" ...), and the
+`steps.test.mjs` keeps it equal to `pipeline_steps.py` and to the catalogue `job_manager.py` sends. The navigation lists the steps that
+have a page (the four of T253, and since T351 BGC Annotate's too; its tab on the BGC page is T281's); the step tabs carry no icon and every tab of the strip takes `px-2` (T303, decision 42: the longer labels had made the strip 1,318 px wide, so it scrolled at 1366 and 1440 px; it was 1,174 px with four step tabs), the BGC page's three step tabs are `stepLabel(...)` ("Step 3: Chemical Structure" ...), and the
 progress page draws the server's five stages in columns by `after`, BGC Annotate and Chemical Structure in one group under "Both start
 after BGC Mining and run side by side.". The sentences of the web that named a step by its old number name it by its title in one pass
 ("Step 2 did not predict a structure for this cluster." is "The Chemical Structure step did not predict a structure for this cluster.",
@@ -305,6 +305,22 @@ after BGC Mining and run side by side.". The sentences of the web that named a s
 named a removed command name `funsuite bgc-mining`, `chemical-classification --chamois` and `bioactivity-properties --deeppk`. Not renamed:
 the `docs/step_0N_...` paths in comments and test readers (T254 moves the files), and the BGC page's tab ids (`structure`,
 `classification`, `bioactivity`), which hold no number.
+
+**Done by T351.** BGC Annotate has its page: `STEP_ROUTES` gives it `#/bgc-annotate` (`stepsWithPages()` now lists all five, so the strip
+gains the fifth tab from the catalogue: `dashboardItems` in `Navbar.tsx` is unchanged), `App.tsx` routes it to `BgcAnnotatePage`, and the page
+lists one row per BGC of the dataset with BGC Annotate's summary of it (genes per role and per evidence level, the integrity and unknown
+shares, the TF and TC families, the annotators that ran), read through `annotationRecord.ts` (`annotationOverview`), with the not-computed
+states in the words of the BGC page's tab: no cluster has a summary (`ANNOTATION_NONE_IN_DATASET`), or the run ran no annotator
+(`ANNOTATION_NO_ANNOTATOR_ANY`, every gene Unknown at E5: the absence of an annotation, not a finding); a cluster with none among clusters that
+have one says so in its own row. A row opens the BGC page on its BGC Annotate tab, which needed an address for a tab: **`#/bgcs/<id>?tab=<tab>`**
+(`web/src/utils/bgcRoute.ts`: `<tab>` is one of `annotate`, `structure`, `classification`, `bioactivity`, `genes`, `mobilome`, `consensus`,
+`synteny`; a tab the page does not have is ignored; the query is read only when the route ENDS with `?tab=<letters>`, so every older
+`#/bgcs/<id>` is unchanged; the tab in the route is where the page opens, and Prev / Next BGC go to `#/bgcs/<id>` and keep the tab the person is on).
+The hash routing stays hand-rolled, T179's skip link keeps the hash and the Home fallback for an unknown hash is unchanged. **The strip scrolls
+(user's decision of 2026-10-22, board decision 50):** with five step tabs it is about 1,321 px wide in its 1,214 px box, so it scrolls sideways at
+every desktop width, and the other icons and the gaps and padding stay as T303 left them. T180's `revealFocused` and `scroll-m-1.5` keep every
+tab reachable on a keyboard focus, and the tab of the current page (`aria-current`) is now scrolled into the strip when its page loads
+(`Navbar.tsx` `useLayoutEffect` over `utils/focusScroll.ts` `revealInStrip`: the strip's own `scrollLeft` only, the page never moves).
 
 ### 3.9 Docs (T254)
 
