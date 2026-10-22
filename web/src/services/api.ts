@@ -3,7 +3,7 @@
  * Interacts with the Python multi-threaded backend server.
  */
 
-import { ConsolidatedSampleReport } from '../types/bgc';
+import { BgcContextRowsResponse, BgcGeneEvidenceRowsResponse, ConsolidatedSampleReport } from '../types/bgc';
 import { PREDATES_FIVE_STEPS, predatesFiveSteps, readStages, type StageInfo, type StepId } from '../utils/steps';
 
 export interface StagedUploadResult {
@@ -48,6 +48,10 @@ export interface PipelineStartOptions {
   // PARAS (T243): true adds upstream PARAS's standard model as a fourth A-domain predictor of Chemical Structure, run locally
   // (nothing is sent anywhere). Off unless the user ticks the box; a JSON boolean only, never a model, environment or path.
   paras?: boolean;
+  // CUPP (T394, decision 42; decision 38's opt-in pattern): true adds BGC Annotate's `cupp` annotator (CUPP 4.0.0 with its 2023.1
+  // library, run locally: nothing is sent anywhere) to the job's annotators. Off unless the user ticks the box; a JSON boolean
+  // only, never a binary, library or path.
+  cupp?: boolean;
 }
 
 /** What the server can run for the tools whose inputs or modes the launcher collects (T70, T71). */
@@ -71,6 +75,11 @@ export interface LauncherToolAvailability {
   chamois: { ready: boolean; errors: string[] };
   /** PARAS's local checks (its helper environment, programs, packages and the pinned model files); nothing is sent anywhere. */
   paras: { ready: boolean; errors: string[] };
+  /**
+   * CUPP's local checks (T394: BGC Annotate's opt-in annotator; its installation, every pinned file at its pinned size, and this
+   * platform's binary answering its pinned version); nothing is downloaded or sent anywhere.
+   */
+  cupp: { ready: boolean; errors: string[] };
 }
 
 export interface PipelineStartResult {
@@ -289,7 +298,7 @@ export async function uploadGenomeFile(file: File): Promise<StagedUploadResult> 
 
 /**
  * Readiness of the tools the launcher offers or every job needs (CASSIS, icsBGC, BGC Annotate's InterProScan and SMIPS,
- * Deep-PK, CHAMOIS, PARAS) on the server, from the checks a job's pre-flight runs
+ * Deep-PK, CHAMOIS, PARAS, CUPP) on the server, from the checks a job's pre-flight runs
  */
 export async function fetchLauncherToolAvailability(): Promise<LauncherToolAvailability> {
   const res = await fetch(`${BASE_URL}/api/tools/availability`);
@@ -401,6 +410,37 @@ export async function fetchSampleResults(sampleId: string): Promise<Consolidated
     throw new Error(reason ?? `Failed to fetch results for sample ${id} (HTTP ${res.status})`);
   }
   return (await res.json()) as ConsolidatedSampleReport;
+}
+
+/**
+ * Fetch one BGC's BGC-level evidence rows (T350, decision 42): the dataset `fetchSampleResults` gives holds BGC Annotate's
+ * summaries and not these rows. `sampleId` is the results directory the dataset was served for, `bgcId` a BGC of it. A refusal
+ * throws the server's own words (`{"error": ...}`), a cancelled request (`signal`) throws an AbortError.
+ */
+export async function fetchBgcContextRows(sampleId: string, bgcId: string, signal?: AbortSignal): Promise<BgcContextRowsResponse> {
+  const query = `sample=${encodeURIComponent(sampleId)}&bgc=${encodeURIComponent(bgcId)}`;
+  const res = await fetch(`${BASE_URL}/api/results/annotation-context?${query}`, { signal });
+  if (!res.ok) {
+    const reason = await responseErrorMessage(res);
+    throw new Error(reason ?? `The server answered HTTP ${res.status} for the evidence rows of ${bgcId} of sample ${sampleId}.`);
+  }
+  return (await res.json()) as BgcContextRowsResponse;
+}
+
+/**
+ * Fetch the gene evidence rows behind the summaries of one BGC's genes (T352, decision 42): the rows of
+ * `bgc_annotate/evidence/<annotator>.tsv` that each gene's summary cites, in one answer for the BGC. The call is made like
+ * `fetchBgcContextRows`: `sampleId` is the results directory the dataset was served for, a refusal throws the server's own words
+ * and a cancelled request (`signal`) throws an AbortError.
+ */
+export async function fetchBgcGeneEvidenceRows(sampleId: string, bgcId: string, signal?: AbortSignal): Promise<BgcGeneEvidenceRowsResponse> {
+  const query = `sample=${encodeURIComponent(sampleId)}&bgc=${encodeURIComponent(bgcId)}`;
+  const res = await fetch(`${BASE_URL}/api/results/annotation-evidence?${query}`, { signal });
+  if (!res.ok) {
+    const reason = await responseErrorMessage(res);
+    throw new Error(reason ?? `The server answered HTTP ${res.status} for the gene evidence rows of ${bgcId} of sample ${sampleId}.`);
+  }
+  return (await res.json()) as BgcGeneEvidenceRowsResponse;
 }
 
 /**

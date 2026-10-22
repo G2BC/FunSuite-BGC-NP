@@ -1,6 +1,6 @@
 # T364 · icsbgc: its region GenBank writes no label the input did not give ("hypothetical protein", the locus tag as `/gene`)
 
-**Status:** todo
+**Status:** done (t364-icsbgc-region-files-write-no-placeholder-labels, <this commit>; 5,386 unit tests, ruff 0, real icsbgc runs base vs branch on GCF_000585535.1 (GenBank, with the real cassis.pl) and GCF_000002655.1 (GenBank and FASTA+GFF3, --skip-cassis), BiG-SCAPE 2.0.3 run for real on both region directories; the cassis.pl run of the branch reused the base's boundaries/; follow-up T402 todo)
 
 **Feature:** BGC Mining (Step 1) / identity labels (follow-up of T310)
 
@@ -54,4 +54,58 @@ Done when: no icsbgc output file carries a product or a gene name the input did 
 
 ## Outcome
 
-(empty until the card is run)
+Run on 2026-10-22 from `origin/main` 03395c26 (branch `t364-icsbgc-region-files-write-no-placeholder-labels`).
+
+### Upstream check (the card's first step)
+
+Fungal_ICSBGCs at `dd5d13e` (the commit the `pfam_biosynthetic.txt` pin names): the region GenBank files are `seqret`'s
+conversion of the **input's own GFF3 lines** (`GffFilterer.py` cuts them by coordinates, `SeqretLooper.py` runs `seqret`,
+`GBKEditor.py` repairs the header and the locations; `ReproducipleScripts.md` Step 3), and the only qualifier upstream adds is
+`AddBiosyntheticFlags.py`'s `/gene_kind="biosynthetic"`. Upstream writes **no** `/product="isocyanide synthase"` (the published
+`ICSBGCs/GCA_000001985.1/Cluster_1.zip`: the PF05141 anchor PMAA_034290 keeps the input's "conserved hypothetical protein"), no
+`hypothetical protein` default, and no `/gene` from a locus tag (a `gene` feature carries `/locus_tag`, `/note` and `/partial`).
+So all three labels were FunSuite's own and are removed, not kept.
+
+### What changed
+
+- `icsbgc.py`: `CDSAnnotation.gene_name` and `.product` are `str | None` (`_input_label`: the label the input wrote, `None` for none
+  or an empty one) in both readers (GenBank and FASTA+GFF3); the GFF3 reader builds its CDS feature with a `/product` only when
+  the GFF3 gave one; `export_cluster_artifacts` writes `/gene` on the `gene` feature and `/product` on the CDS only when there is a
+  label, and no longer overwrites an anchor's `/product`: the call is carried by `/gene_kind`, `/gene_functions` and
+  `/sec_met_domain`. The `region` feature (`/product="isocyanide"`, `/rules`, `/tool`, the method qualifiers) is FunSuite's record
+  of the locus and is unchanged. The summary TSV/JSON and the run manifest do not read these labels and are byte-identical.
+- `tests/test_icsbgc.py`: five new tests (GenBank reader, GFF3 reader, the region GenBank/GFF3 of a locus from either reader, an
+  anchor with no product); they fail on the base (5 of 5) and pass on the branch.
+- `docs/bgc_mining.md` (icsbgc reading table), `README.md` (icsbgc section, new bullet), the module docstring.
+
+### Readers of icsbgc's region GenBank files
+
+| reader | reads | affected |
+| --- | --- | --- |
+| BiG-SCAPE 2.0.3 (`funsuite bigscape`, the Snakemake `bigscape_clustering` rule: the only automatic reader) | a CDS's `/gene_kind`, `/sec_met`, `/translation`, `/transl_table` and location (`genbank/cds.py`); `/product` only from a `cluster` / `region` feature (`genbank/bgc_record.py`); the files carry no antiSMASH structured comment, so they are read as antiSMASH 4 records with `--force-gbk` | no |
+| MIBiG search (`mibig_blast.collect_bgc_cds_proteins`) | `/locus_tag`, `/gene`, `/protein_id`, `/translation` of a file named by `RawBGC.gbk_path`; only the antiSMASH parser sets it | no (icsbgc's files are never read) |
+| CoreFinder | antiSMASH `*.region*.gbk` | no |
+| consolidation (`ICSBGCParser`) | the summary TSV/JSON and the manifest only | no |
+| `funsuite bgc-mac` pointed at the directory | `/protein_id`, `/locus_tag`, `/gene`, `/gene_kind`, `/gene_functions`, `/translation` of a CDS, each identifier only when present; never `/product` | no (icsbgc's `/gene` was on the `gene` feature) |
+
+### Measured (scratch `T364/out/`, base = `git archive origin/main`, branch = the worktree; the module path asserted in every run)
+
+- **GCF_000585535.1, GenBank input, real `cassis.pl`** (MEME 4.11.2 scratch env, `--cpus 8`; the base ran `cassis.pl` for 32 min, the
+  branch reused its `boundaries/`): 2 loci. Summary TSV, summary JSON, run manifest and both FASTA files byte-identical. Region
+  GenBank, 36 features compared (same sequence, locations, description): `/product` of the 2 anchors `isocyanide synthase` ->
+  `uncharacterized protein` (NCBI's own label, now kept) and `/gene` removed from 16 `gene` features (it was the locus tag). Nothing
+  else differs.
+- **GCF_000002655.1 (Af293), GenBank input, `--skip-cassis`**: the 4 anchors' `/product` is the input's, `/gene` appears only where
+  the gbff names the gene (`xanB`, `icsB`).
+- **GCF_000002655.1, FASTA+GFF3 input, `--skip-cassis`**: summary and manifest byte-identical; 4 anchor products
+  `isocyanide synthase` -> `isocyanide synthase family protein`, `ICS-NRPS-like enzyme crmA`, `isocyanide synthase xanB`.
+- **BiG-SCAPE 2.0.3, run for real on the two region directories** (`funsuite bigscape`, 2 CPUs, base and branch): the canonical
+  content of the databases is identical for the CDS table (coordinates, strand, `gene_kind`, translation; 16 rows), the HSPs (20),
+  the pairwise distance (1) and the record products; only the files' own hash differs.
+
+### Found, not changed: T402
+
+Comparing the two readers on Af293 showed the FASTA+GFF3 reader makes one CDS of every exon line (30,114 records for 9,823 locus
+tags), so two of the four anchors get an exon's span and bit score (e.g. AFUA_3G13690: 358 bp / 108.8 against the GenBank
+reader's 1,742 bp / 318.6), does not decode `%2C` in attribute values (503 products), and reads an NCBI CDS `Name` (the protein
+accession) as the gene label. It is a loci difference, not a label one: card T402 (decision-free for parts 1 and 2, a decision for part 3).

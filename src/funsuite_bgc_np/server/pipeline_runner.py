@@ -52,7 +52,7 @@ from ..cassis import (
 )
 from ..classyfire import ClassyFireConfig
 from ..consolidation.consolidator import CONSENSUS_TIER_MIN_TOOLS
-from ..consolidation.models import BgcAnnotateReport, ChemicalStructureReport
+from ..consolidation.models import BGC_ANNOTATION_NOT_IN_DATASET, BgcAnnotateReport, ChemicalStructureReport
 from ..deeppk import DeepPKConfig, DeepPKError
 from ..dbcan import DATABASE_RELEASE as DBCAN_DATABASE_RELEASE
 from ..dbcan import DBCAN_COMMIT, DBCAN_VERSION
@@ -730,7 +730,9 @@ def attach_bgc_annotation(
     """Put BGC Annotate's summaries into the dataset (T263, ``docs/bgc_annotate.md`` §2.2): each
     ``BgcAnnotationSummary`` becomes the ``annotation`` of the BGC it names (``bgc_map``: the dataset's BGCs by
     ``consolidated_id``) and each ``GeneAnnotation`` the ``annotation`` of its gene in every BGC it names (the gene
-    of that BGC with its ``locus_tag``). Nothing is computed or recomputed: the blocks are the report's, as JSON.
+    of that BGC with its ``locus_tag``). Nothing is computed or recomputed: the blocks are the report's, as JSON,
+    except that a BGC's block leaves out ``BGC_ANNOTATION_NOT_IN_DATASET`` (its ``context_rows``, T350, decision 42):
+    the web asks the server for one BGC's rows when it shows them (``GET /api/results/annotation-context``).
 
     A summary that names a BGC or a gene the dataset does not hold (the report was written for another BGC Mining
     run of the sample) is not placed; the one warning returned names how many and the first, and says to re-run
@@ -739,7 +741,7 @@ def attach_bgc_annotation(
     missing_bgcs = [summary.bgc_id for summary in report.bgcs if summary.bgc_id not in bgc_map]
     for summary in report.bgcs:
         if summary.bgc_id in bgc_map:
-            bgc_map[summary.bgc_id]["annotation"] = summary.model_dump(mode="json")
+            bgc_map[summary.bgc_id]["annotation"] = summary.model_dump(mode="json", exclude=BGC_ANNOTATION_NOT_IN_DATASET)
     missing_genes: list[str] = []
     for gene in report.genes:
         for bgc_id in gene.bgc_ids:
@@ -1778,7 +1780,9 @@ def launcher_tool_availability() -> dict[str, Any]:
     (T101) is ``check_tool_health("chamois")``: the ``chamois`` binary, its packages and its bundled
     model, all local (the box says whether a job that asks for it would pass its pre-flight). PARAS (T243) is
     ``check_tool_health("paras")``: its helper environment, programs, packages and the five pinned model files (no model
-    is loaded). Nothing is installed; the launcher never takes a tool location from the client.
+    is loaded). CUPP (T394, BGC Annotate's opt-in ``cupp`` annotator) is ``check_tool_health("cupp")``: the installation
+    (every pinned file at its pinned size) and this platform's binary, which must answer ``cupp --version`` with the pinned
+    number (the one thing it runs). Nothing is installed; the launcher never takes a tool location from the client.
     """
     cassis = check_tool_health("cassis")
     interproscan = check_tool_health(INTERPROSCAN_TOOL)
@@ -1788,6 +1792,7 @@ def launcher_tool_availability() -> dict[str, Any]:
     deeppk = check_tool_health("deeppk")
     chamois = check_tool_health("chamois")
     paras = check_tool_health("paras")
+    cupp = check_tool_health("cupp")
     return {
         "cassis": {"ready": bool(cassis["ready"]), "errors": list(cassis["errors"])},
         # BGC Annotate's InterProScan and SMIPS (decision 41): every job runs them on the BGC proteins.
@@ -1804,6 +1809,7 @@ def launcher_tool_availability() -> dict[str, Any]:
         "deeppk": {"ready": bool(deeppk["ready"]), "errors": list(deeppk["errors"])},
         "chamois": {"ready": bool(chamois["ready"]), "errors": list(chamois["errors"])},
         "paras": {"ready": bool(paras["ready"]), "errors": list(paras["errors"])},
+        "cupp": {"ready": bool(cupp["ready"]), "errors": list(cupp["errors"])},
     }
 
 
