@@ -750,7 +750,7 @@ also adds the tool to `docs/third_party_licenses.md` and `NOTICE`. Tools already
 | PI's TF domain list (Shelest 2017, Front. Genet. 8:53, PMID 28523015, 80 InterPro entries; MycoCosm, 109 Pfam families; 189 accessions: 86 `dbd`, 55 `coregulator`, 48 `conditional`) | T276 | primary for `dbd` (E3); `coregulator` / `conditional` capped (E4, P12); a `bacterial_type` DBD hit inside a BGC is flagged for HGT or contamination review (§15) | project data from the PI (the workbook, kept in `resources/tf/`); Shelest 2017 is CC BY (verified by T276: Europe PMC's licence of PMC5415576 and the article's statement; 79 of the 80 InterPro entries are its Table 1, IPR012340 is not and its source is not verified, `docs/tf_list_validation.md`); the MycoCosm names are Pfam's own descriptions (Pfam CC0); the MycoCosm page itself was not reached (login) |
 | Known regulators (UniProtKB/Swiss-Prot entries of the pack's 13 seed names, pinned by entry version and sequence key) | T276 | sequence similarity (DIAMOND): `tf_known_ortholog` E3, never E2 (P12) | UniProtKB CC BY 4.0 (verified: the `LICENSE` of the UniProt FTP site); only accessions, versions and sequence keys are committed, `funsuite setup --tools tf_known_regulators` downloads the sequences |
 | catalytic-site rules | T277 | `funsuite-heuristic:catalytic-site-check` / `enzyme-integrity` on HMMER `hmmalign` alignments (pyhmmer) to Pfam 38.2 models; every residue cited per rule (M-CSA, UniProtKB features with their evidence, papers by PubMed id; §16.1). Why it exists, read by T277 (2026-10-20): the EnzymARC benchmark (Sartori, Guimarães and de Almeida Machado, bioRxiv 2026, doi:10.64898/2026.08.21.746242, its abstract via Europe PMC PPR1303247) built decoys by "structure-guided, systematic disruption of active sites" and found that "Both DIAMOND and CLEAN exhibited false positive rates exceeding 90% for low-perturbation decoys, confidently assigning the original EC numbers despite the destruction of the catalytic machinery" | the rules: FunSuite (AGPL-3.0); the models: Pfam CC0 1.0 (copied from the InterProScan install at setup); the references: UniProtKB CC BY 4.0 (identity in the rules, sequences only in the tests' fixture, `NOTICE`); M-CSA cited by entry id (its About page states no licence; only ids and residue names are copied) |
-| P450 grouping (PANTHER families, and subfamilies when assigned, of the InterProScan run; MMseqs2 project groups; housekeeping CYP51/ERG11, CYP61/ERG5; P450–reductase fusion) | T278 | clades are groupings, not functions (P1); no CYP names, no reaction claims. **InterProScan 6.0.3.0's own `bin/treegrafter.py` assigns no PANTHER subfamily** (card T326: it pads each query to the summed length of the family's whole reference alignment, so EPA-ng refuses every query); upstream's fix (pull request #360) is in no release, so since card T343 (decision 42) `funsuite setup` puts the fixed file in its place and the pre-flight refuses any other (`docs/bgc_mining.md` §2.1.2, §12.6): the run gives PANTHER subfamilies where TreeGrafter places a match, and every run says what it gave (§12.5, §22.2). Project groups group one sample's P450s and inform no role (E5, §22.3). The housekeeping classes come from KEGG orthologs found by name and characterized Swiss-Prot references at P1's P450 identity; a CYP51 copy a cluster carries as its self-resistance target is told apart only by being closer to such a reference (§22.4) | PANTHER as decision 32 records. MMseqs2 18-8cc5c: MIT (verified: `LICENSE.md` of the tag and the GitHub API, read 2026-10-21), installed by `funsuite setup --tools mmseqs2` from bioconda, never redistributed. `resources/p450/housekeeping.yaml`: UniProtKB accessions and versions only (CC BY 4.0), PubMed ids, and KEGG's ortholog ids and definitions as its REST API answered (Kanehisa Laboratories; whether KEGG's terms allow committing them is the question T279 carries for its KO list, P4) |
+| P450 grouping (PANTHER families, and subfamilies when assigned, of the InterProScan run; MMseqs2 project groups; housekeeping CYP51/ERG11, CYP61/ERG5; P450–reductase fusion) | T278 | clades are groupings, not functions (P1); no CYP names, no reaction claims. **InterProScan 6.0.3.0's own `bin/treegrafter.py` assigns no PANTHER subfamily** (card T326: it pads each query to the summed length of the family's whole reference alignment, so EPA-ng refuses every query); upstream's fix (pull request #360) is in no release, so since card T343 (decision 42) `funsuite setup` puts the fixed file in its place and the pre-flight refuses any other (`docs/bgc_mining.md` §2.1.2, §12.6): the run gives PANTHER subfamilies where TreeGrafter places a match (measured, card T344: all six P450s of NC_007199.1, 142 of the 149 PANTHER matches of its BGC proteins, §22.11), and every run says what it gave (§12.5, §22.2). Project groups group one sample's P450s and inform no role (E5, §22.3). The housekeeping classes come from KEGG orthologs found by name and characterized Swiss-Prot references at P1's P450 identity; a CYP51 copy a cluster carries as its self-resistance target is told apart only by being closer to such a reference (§22.4) | PANTHER as decision 32 records. MMseqs2 18-8cc5c: MIT (verified: `LICENSE.md` of the tag and the GitHub API, read 2026-10-21), installed by `funsuite setup --tools mmseqs2` from bioconda, never redistributed. `resources/p450/housekeeping.yaml`: UniProtKB accessions and versions only (CC BY 4.0), PubMed ids, and KEGG's ortholog ids and definitions as its REST API answered (Kanehisa Laboratories; whether KEGG's terms allow committing them is the question T279 carries for its KO list, P4) |
 | opt-in tools T283–T291 | each card | measured by each card before it is wired | *unverified*, each card |
 
 ## 10. Benchmark data (T264)
@@ -1167,8 +1167,10 @@ its run is the one `localization` (§14) and `transcription_factors` (§15) read
    "The reference and query alignment files do not seem to have the same alignment width"), so `subfamily` is never
    set. Card T326 found the cause in InterProScan 6.0.3.0's own `bin/treegrafter.py`, on any host (`docs/bgc_mining.md`
    §2.1.2); since then the summary says it (`panther_subfamilies`, item 5), and since card T343 setup installs upstream's
-   fix (item 6), so a run made now places them (measured on four P450s in `docs/bgc_mining.md` §2.1.2; on the BGC proteins
-   of this tree, card T344). **Replayed with T326's code** (2026-10-21, a
+   fix (item 6), so a run made now places them (measured on four P450s in `docs/bgc_mining.md` §2.1.2; on the 177 BGC
+   proteins of this tree, card T344, §22.11: TreeGrafter placed 143 of the 149 PANTHER matches and gave 142 a subfamily,
+   `assigned`, and PANTHER's own GO terms came with them, 223 `go_term` rows of `db_name` `PANTHER` on 73 genes, none on a
+   P450). **Replayed with T326's code** (2026-10-21, a
    copy of T274's tree of Af293 chromosome 6, the ten annotators of T274's cached run, every one served from its cache):
    the same cache keys, no InterProScan task, every evidence and derived table byte-identical to the base's, and only
    `panther_subfamilies` (149 PANTHER matches on 149 sequences, none placed, `none_placed`), its note and
@@ -2493,7 +2495,12 @@ optional, so an annotator that is not in the list is said not read, never read f
    same code writes them, with no change (tested on the PANTHER matches of a real run with that fix, T326's: four P450s
    of NC_007199.1 placed, `PTHR24287:SF5`, `PTHR46206:SF10`, `PTHR24305:SF162`, `PTHR46206:SF6`; T343 placed the same four
    with the script setup installed). A tree annotated before T343 has family rows until its next run, which runs
-   InterProScan again (§12.6). Card T344 measures the P450 subfamilies on a real run.
+   InterProScan again (§12.6). **Measured (card T344, item 11):** on the 177 BGC proteins of NC_007199.1 TreeGrafter
+   places all six P450s and gives each a subfamily (T326's four and GliC `PTHR24303:SF31`, Pyr9 `PTHR46206:SF3`):
+   `rows_by_rank` `{family: 0, subfamily: 6}`, every candidate-table line `assigned`, no `subfamily_reason`. The
+   gene's `subclass` is then the subfamily (`PTHR24287:SF5`), its role and level are what they were, and P14 still
+   counts the PANTHER match once (the `domain` row keeps the family id, the `cyp_clade` row's subfamily is compared by its
+   family part).
 3. **Project groups** (`cyp_project_group`, `funsuite-heuristic:p450-project-group`, `tool` `funsuite`,
    `sequence_similarity`, level hint **E5**: a grouping of one sample's P450s by identity informs no role, and is never a
    family, a CYP clade or E2): the candidates grouped with MMseqs2 (`funsuite-mmseqs2`, `FUNSUITE_MMSEQS2_ENV`; release
@@ -2600,8 +2607,7 @@ optional, so an annotator that is not in the list is said not read, never read f
    without `interproscan_ingest` (`BGC_ANNOTATE_READS_RUNS`); `reads_rows` needs no refusal. It reads no BGC Mining tool,
    so every Snakemake run, CLI run and web job has it; a web job records `metadata.parameters.bgc_annotate.p450` (the
    pinned MMseqs2 and the classes file) and the `p450_*` thresholds. No standalone command: the card names none.
-10. **Not done.** The P450 subfamilies measured on a real run (card T344; since T343 setup installs the TreeGrafter fix
-    that assigns them). A clade scheme of the
+10. **Not done.** A clade scheme of the
     CYP nomenclature (clans, families by name) is not built: P450Atlas is not available to the project and nothing here
     names a CYP. A characterized Swiss-Prot P450 of a secondary-metabolite pathway (GliC, Pyr3) is not on the
     secondary-metabolism side unless MIBiG, MITE or FunBGCs holds it (its FUNCTION text is not parsed): the candidate
@@ -2612,7 +2618,8 @@ optional, so an annotator that is not in the list is said not read, never read f
     GliC AFUA_6G09670 and GliF AFUA_6G09730 (gliotoxin, BGC_007), AFUA_6G09760 (BGC_007), Pyr3 AFUA_6G13940 and Pyr9
     AFUA_6G13945 (pyripyropene, BGC_009); the fumiquinazoline cluster (BGC_008) holds no P450, and fumagillin's lies on
     chromosome 8. *Clades*: 6 family rows, PANTHER 19.0: PTHR24287 (08460), PTHR24303 (GliC), PTHR24305 (09760),
-    PTHR46206 (GliF, Pyr3, Pyr9); subfamilies `none_placed` (149 PANTHER matches of the run). *Project groups*: six
+    PTHR46206 (GliF, Pyr3, Pyr9); subfamilies `none_placed` (149 PANTHER matches of the run, made with the release's TreeGrafter
+    script: the subfamilies are measured at the end of this item). *Project groups*: six
     groups of one at 40 % and at 55 % (no two of the six reach 40 % identity over 80 % of both; at 30 % MMseqs2 would join
     GliF, Pyr3 and Pyr9). *Housekeeping*: no CYP51 or CYP61 (eggNOG names K21294 for GliC, K22122 for GliF, K19511 for
     Pyr3, K17826 and K23892 for Pyr9, four orthologs of 09760, none for 08460; CYP51A, CYP51B and ERG5 lie on chromosomes
@@ -2642,6 +2649,59 @@ optional, so an annotator that is not in the list is said not read, never read f
     (B8NUK6 0.786, Rstn2 0.786, B8N2C8 0.779, ResB 0.762), so without its own entry the class would be `undetermined`,
     and FunBGCs' Rstn2 (restricticin, FBGC00529, 0.786) gives it a `secondary_metabolism` row too: both stand. GliC is no
     class. The MMseqs2 integration test (the six P450s at 1 and 4 threads, then one added) took 37 s.
+
+    **Subfamilies** (card T344, 2026-10-22, the same host; the same tree, whose InterProScan chunk is T316's, made with the
+    release's TreeGrafter script). *PANTHER on the BGC proteins:* PANTHER alone, the one member whose output card T343
+    changes, through `run_interproscan_on_proteins` (`-profile docker`, `--cpus 6`), on the 177 proteins of the chunk's own
+    `proteins.fasta`, on a scratch copy of the installed `third_party/interproscan-6.0.3.0` that carries the file `funsuite
+    setup` installs (`bin/treegrafter.py`, sha256 `660ae901…`, upstream commit `3c7942b…`; the copy's `pipeline/` is the
+    release's with that file, its `data/` a link to the real data; the main checkout's own install still has the release's
+    script, so its pre-flight refuses every PANTHER run until `funsuite setup --tools interproscan` is run there). Exit 0,
+    649 s wall (`SEARCH_PANTHER` 492 s, `RUN_TREEGRAFTER` 90 s against 1.3 s on four proteins, the rest 67 s),
+    `results.panther` `assigned`: **149 PANTHER matches on 149 sequences, 143 placed by TreeGrafter, 142 with a subfamily
+    (140 distinct), `known_cause` null**. The seven matches with no subfamily are on seven genes that are no P450: six
+    TreeGrafter did not place (no node: AFUA_6G00510 `PTHR42683`, AFUA_6G06720 `PTHR24350`, AFUA_6G06740 `PTHR42861`,
+    AFUA_6G08490 `PTHR10286`, AFUA_6G09740 `PTHR48105`, AFUA_6G12150 `PTHR19304`) and AFUA_6G03430 (`PTHR31668`), placed at
+    the node `AN0` with no subfamily; the node does not tell (`AN0` is also GliC's, which has one), `model-ac` does. Against
+    the release's run of the same proteins the 149 matches are the same (accession, E-value, score and coordinates of
+    every location); TreeGrafter adds `model-ac`, `ancestralNode` and `graftPoint` to 143, GO terms (`goXRefs`) to 73, and
+    turns `representative` on for one location of ten matches, none a P450. *The six P450s, all placed* (family, then
+    subfamily with its ancestral node and graft point; the first four are T326's and T343's, unchanged, the last two are new):
+    AFUA_6G08460 (BGC_006) `PTHR24287` to `PTHR24287:SF5` (AN49, PTN002800988); GliF AFUA_6G09730 (BGC_007) `PTHR46206` to
+    `PTHR46206:SF6` (AN7, PTN002920933); AFUA_6G09760 (BGC_007) `PTHR24305` to `PTHR24305:SF162` (AN157, PTN002802355); Pyr3
+    AFUA_6G13940 (BGC_009) `PTHR46206` to `PTHR46206:SF10` (AN52, PTN002920944); **GliC AFUA_6G09670 (BGC_007) `PTHR24303`
+    to `PTHR24303:SF31`** (AN0, PTN007792746; PANTHER's name "HEME-BINDING MONOOXYGENASE FAMILY", E 1.1e-38, the weakest
+    of the six); **Pyr9 AFUA_6G13945 (BGC_009) `PTHR46206` to `PTHR46206:SF3`** (AN48, PTN002920941). GliF, Pyr3 and Pyr9
+    share a family and are in three different subfamilies; no two P450s share one (`genes_by_subfamily` one gene each).
+    None of the six matches carries a PANTHER GO term (`goXRefs` empty): no P450 gets a `go_term` row of `db_name`
+    `PANTHER`, while 223 such rows (157 distinct terms) are on 73 other genes.
+    *Through the runner.* A full `funsuite bgc-annotate` with every member is about an hour of InterProScan (item 8) and was
+    not repeated; instead the product's own command ran twice on two clones of the tree (CLI, the twelve default
+    annotators, `--cpus 4`, no network, nothing cached for the tool run's key), with a verification-only wrapper that
+    serves the one InterProScan chunk from the tree's kept chunk: the **control** with the chunk as it is (the release's
+    TreeGrafter script's matches, recorded as such), the **fixed** run with its 149 PANTHER matches replaced by the run
+    above, the proteome checked equal (sha256) and the record saying so. Everything else is the product's, run for real:
+    `smips.pl`, every ingest reading, the other annotators (from their caches where the key holds; `catalytic_integrity`
+    and `p450` made again, and `transcription_factors` in the fixed run, whose key holds the run's sha256), the
+    reconciliation and the exports; so control against fixed differs by card T343 alone (the
+    kept chunk is T316's, with TMbed's rows, which card T329 later took out of the members: the same in both runs). The
+    control `p450` has `status` `none_placed`, six family rows and the note; the fixed one: `metadata.annotator_summaries.
+    interproscan_ingest.panther_subfamilies` `assigned` (the numbers above), no note, and `p450`'s `panther`
+    `rows_by_rank` `{family: 0, subfamily: 6}`, `genes_by_subfamily` six subfamilies of one gene, six `cyp_clade` rows with
+    `feature_id` the subfamily, `rank` `subfamily`, `graft_point` and `ancestral_node` and no `subfamily_reason`, and a
+    candidate table whose six lines read `assigned`. *What changed, control to fixed* (28 s and 22 s of wall time, 0.44
+    and 0.53 GB of resident memory; a third run from the fixed tree reads every cache and writes the same bytes): of the
+    29 evidence, table and export files 16 are byte-identical and 13 differ (`evidence/interproscan_ingest.tsv`: 8,149 to
+    8,372 rows, the 223 PANTHER `go_term` rows added, the `domain` rows of 143 matches gaining `ancestral_node` and
+    `graft_point` and, for 142, `subfamily`; `evidence/p450.tsv`: only the six `cyp_clade` rows; `tables/p450.candidates.tsv`,
+    the gene table, the GFF3 and eight of the nine BGC GenBank files: summary text). Of the 177 genes, **no role, level,
+    protein class, integrity, flag, conflict or tool list changes, and neither does any BGC record or
+    `metadata.reconciliation`**; 79 gene records differ: the six P450s, whose `subclass` (the most specific `cyp_clade` id)
+    is now the subfamily and whose summary says "Class: cytochrome P450 (PTHR24287:SF5)" (their support items are the
+    same, 140 for AFUA_6G08460 before and after: P14 still counts the PANTHER match once), and 73 genes whose summary only
+    counts more support items (for example 21 to 23) because of the PANTHER GO terms. That count is P14's and counts
+    twice 60 (gene, GO term) pairs on 42 genes: the term PANTHER gives is the one InterPro already gave for the same
+    gene, both rows are `interproscan_ingest`'s, and P14 merges a GO term only across annotators (card T400).
 
 ## 23. Reconciliation (`annotation_reconcile`, T279)
 
@@ -2673,7 +2733,7 @@ is a `failed` tool run with the reason and a warning, and the report then has no
    two classes TCDB alone names (a transport system, an accessory factor of TCDB's class 8) come last, so an enzyme that a
    TCDB entry holds (Pyr1, a 4-coumarate-CoA ligase of `4.C.1`; AFUA_6G09760, a P450 of a fusion entry) keeps its enzyme
    class. A TC family TCDB places in the MFS, ABC or P-type ATPase superfamilies joins that class. The `subclass` is the
-   most specific feature id of the class's `subclass_from` type (a P450's PANTHER family, a transporter's TC subfamily, a
+   most specific feature id of the class's `subclass_from` type (a P450's PANTHER family, or its subfamily when TreeGrafter assigned one (T344), a transporter's TC subfamily, a
    TF's DNA-binding family, a peptidase's MEROPS family, a CAZyme's family). The three CAZy classes also match a family
    that at least two of dbCAN, CUPP and eggNOG-mapper name (`cazy_consensus`, item 11).
 3. **Integrity** (§4.4): the most severe label of the gene's `integrity_status` rows (`degraded`, `truncated_model`,

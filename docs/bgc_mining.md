@@ -1041,8 +1041,10 @@ after. Then PANTHER alone on the four Af293 P450s of T326's reproduction, throug
 `RUN_TREEGRAFTER` ended with exit status 0 in 1.3 s and placed all four, the subfamilies and nodes T326's scratch run had
 given: AFUA_6G08460 `PTHR24287:SF5` (node AN49), AFUA_6G13940 `PTHR46206:SF10` (AN52), AFUA_6G09760 `PTHR24305:SF162`
 (AN157), AFUA_6G09730 `PTHR46206:SF6` (AN7), each with its `graftPoint`; `results.panther` `assigned`, 4 of 4 matches with a
-subfamily, `known_cause` null, `treegrafter_script_commit` `3c7942b…`. The P450 subfamilies of a whole BGC Annotate run are card
-T344's measurement. The upstream report T326 drafted (for the maintainer to send as a comment on pull request #360) is in that
+subfamily, `known_cause` null, `treegrafter_script_commit` `3c7942b…`. Card T344 then ran PANTHER alone on the 177 BGC proteins of NC_007199.1 the same way (`--cpus 6`, 649 s wall, `SEARCH_PANTHER` 492 s,
+`RUN_TREEGRAFTER` 90 s): `results.panther` `assigned`, 149 matches on 149 sequences, 143 placed, 142 with a subfamily (140
+distinct), the seven others on genes that are no P450; all six P450s are placed (the four above, GliC AFUA_6G09670 `PTHR24303:SF31`
+and Pyr9 AFUA_6G13945 `PTHR46206:SF3`), and 73 matches carry PANTHER GO terms, none of them a P450's (`docs/bgc_annotate.md` §22.11). The upstream report T326 drafted (for the maintainer to send as a comment on pull request #360) is in that
 card's Outcome (`docs/remediation/tasks/T326-*.md`).
 
 ### 2.2 Pre-Consolidation Homology & Syntenic Clustering
