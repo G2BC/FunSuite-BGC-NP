@@ -799,7 +799,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                     <h4 id="icsbgc-mode-heading" className="text-xs font-bold text-slate-900 dark:text-white">
                       icsBGC cluster boundaries
                     </h4>
-                    <label htmlFor="icsbgc-anchor-scan-only" className="flex items-start gap-2 text-xs text-slate-800 dark:text-slate-200 cursor-pointer">
+                    <label htmlFor="icsbgc-anchor-scan-only" className="flex items-start gap-2 min-h-6 py-0.5 text-xs text-slate-800 dark:text-slate-200 cursor-pointer">
                       <input
                         id="icsbgc-anchor-scan-only"
                         type="checkbox"
