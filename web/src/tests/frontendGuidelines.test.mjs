@@ -12149,7 +12149,7 @@ describe('BGC Annotate\'s summaries are read in one place and shown truthfully o
     // T350: the rows come from the server, through the hook, for an annotated cluster only
     assert.match(panel, /return <AnnotatedPanel bgc=\{bgc\} summary=\{view\.summary\} selectedGene=\{selectedGene\} onSelectGene=\{onSelectGene\} \/>;/);
     assert.match(panel, /const \{ servedSampleId \} = useBgcData\(\);\s*const \{ rows, retry \} = useBgcContextRows\(bgc, servedSampleId\);/);
-    assert.match(panel, /<BgcAnnotationCard summary=\{summary\} \/>\s*<GeneRoleTable bgc=\{bgc\} contextRows=\{rows\} selectedGene=\{selectedGene\} onSelectGene=\{onSelectGene\} \/>\s*<BgcEvidenceRows rows=\{rows\} onRetry=\{retry\} \/>/);
+    assert.match(panel, /<BgcAnnotationCard summary=\{summary\} \/>\s*<GeneRoleTable bgc=\{bgc\} servedSampleId=\{servedSampleId\} selectedGene=\{selectedGene\} onSelectGene=\{onSelectGene\} \/>\s*<BgcEvidenceRows rows=\{rows\} onRetry=\{retry\} \/>/);
   });
 
   function componentFindings(sources) {
@@ -12182,19 +12182,29 @@ describe('BGC Annotate\'s summaries are read in one place and shown truthfully o
     const drawer = sources[`${ANNOTATION_DIR}/AnnotationEvidenceDrawer.tsx`] ?? '';
     if (!/tabIndex=\{-1\}\s+data-testid="annotation-evidence-drawer"\s+className="[^"]*focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400[^"]*focus-visible:outline-none"/.test(drawer)) found.push('the drawer can take the focus and draws its own ring');
     if (!/aria-labelledby=\{headingId\}/.test(drawer) || !/aria-label=\{`Close the evidence of \$\{gene\.locusTag\}`\}/.test(drawer)) found.push('the drawer is a labelled section with a named Close button');
-    if (!/\{GENE_ROWS_NOT_SENT\}/.test(drawer)) found.push('the drawer says where a gene\'s evidence rows are when the dataset does not hold them');
+    if (!/\{GENE_EVIDENCE_SCOPE\}/.test(drawer) || !/\{GENE_EVIDENCE_NOT_FOUND\}/.test(drawer)) found.push('the drawer says what its rows are and where the others are, and that an id has no row in the tables');
+    if (!/const rows = geneEvidenceOf\(evidence, gene\.locusTag, gene\.evidenceIds\);/.test(drawer)) found.push('the drawer resolves the gene\'s ids against the rows the server gave for this gene');
+    if (!/<RowsStateNote state=\{rows\.state\} note=\{rows\.note\} testId="annotation-gene-evidence-state" onRetry=\{onRetryEvidence\} \/>\s*<IdList ids=\{gene\.evidenceIds\}/.test(drawer)) found.push('while the rows are not in, the drawer says which state and lists the ids');
+    if (!/<EvidenceRowsTable rows=\{rows\.shown\} label=\{`Evidence rows behind the summary of \$\{gene\.locusTag\}`\} testId="annotation-gene-evidence-rows" \/>/.test(drawer)) found.push('the gene\'s rows are the evidence rows table, labelled by the gene');
+    if (/contextRows|evidenceRowsOf|GENE_ROWS_NOT_SENT/.test(drawer)) found.push('the drawer reads the BGC-level rows or the retired sentence: a gene\'s rows are the server\'s');
     if (!/\{gene\.summary\}/.test(drawer)) found.push('the drawer shows the summary reconciliation wrote, unchanged');
     const rows = sources[`${ANNOTATION_DIR}/EvidenceRowsTable.tsx`] ?? '';
     for (const header of ['Feature', 'Annotator and tool', 'Method', 'Database', 'Level hint', 'Evidence class', 'Score and position']) {
       if (!rows.includes(`<th scope="col" className="py-2${header === 'Score and position' ? '' : ' pr-3'}">${header}</th>`)) found.push(`the evidence rows table has a "${header}" column`);
     }
+    // T352: a row's qualifiers are in its first column (a fixed width: opened, they never run past the scroll region), not a column of their own
+    if (/>Qualifiers<\/th>/.test(rows) || !/<\/div>\s*<Qualifiers row=\{row\} \/>\s*<\/th>/.test(rows)) found.push('a row\'s qualifiers sit under its feature, in the first column');
+    // T352: a row's qualifiers are behind a typed button that says whether they are shown, in a definition list
+    if (!/<button\s+type="button"\s+aria-expanded=\{open\}\s+aria-controls=\{listId\}\s+onClick=\{\(\) => setOpen\(!open\)\}\s+className="[^"]*focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400"/.test(rows)) found.push('a row\'s qualifiers open behind a typed button that says whether they are shown, with the ring pair');
+    if (!/\{open && \(\s*<dl id=\{listId\}/.test(rows) || !/<dt className="font-mono text-caption font-semibold text-slate-800 dark:text-slate-200 \[overflow-wrap:anywhere\]">\{qualifier\.key\}<\/dt>/.test(rows) || !/<dd className="font-mono text-caption text-slate-700 dark:text-slate-300 \[overflow-wrap:anywhere\]">\{qualifier\.value\}<\/dd>/.test(rows)) found.push('the qualifiers are a definition list of key and value, wrapping anywhere, in both themes');
+    if (!/<span className="sr-only"> of \{row\.featureId\}<\/span>/.test(rows)) found.push('the qualifiers button names the row it belongs to');
     if (!/role="region"\s+aria-label=\{`\$\{label\} \(scrolls sideways on a narrow screen\)`\}\s+tabIndex=\{0\}/.test(rows)) found.push('the evidence rows table is a labelled scroll region');
     const badges = sources[`${ANNOTATION_DIR}/AnnotationBadges.tsx`] ?? '';
     if (!/style=\{\{ backgroundColor: colour\.bg, color: colour\.text \}\}\s*>\s*\{roleWord\(role\)\}/.test(badges)) found.push('a role chip is its words, on its fill, in the ink readableTextColor gives');
     if (!/\{name && <span className="sr-only">: \{name\}<\/span>\}/.test(badges)) found.push('a level badge names its level to assistive technology');
     const rowsSection = sources[`${ANNOTATION_DIR}/BgcEvidenceRows.tsx`] ?? '';
     if (!/aria-expanded=\{isOpen\}\s+aria-controls=\{id\}/.test(rowsSection)) found.push('each group of BGC-level rows opens behind a button that says so');
-    if (!/rows\.state !== 'rows' \? \(\s*<div className="space-y-2">\s*<p\s+data-testid="bgc-evidence-rows-empty"[^>]*>\s*\{rows\.note\}/.test(rowsSection)) found.push('BGC-level rows not shown (loading, refused, not askable, none) say which');
+    if (!/\{rows\.state !== 'rows' \? \(\s*<RowsStateNote state=\{rows\.state\} note=\{rows\.note\} testId="bgc-evidence-rows-empty" onRetry=\{onRetry\} \/>/.test(rowsSection)) found.push('BGC-level rows not shown (loading, refused, not askable, none) say which');
     return found;
   }
 
@@ -12223,11 +12233,25 @@ describe('BGC Annotate\'s summaries are read in one place and shown truthfully o
       ['the drawer revealed at mount', mutate('GeneRoleTable.tsx', 'if (!how || !openTag) return;', 'if (!openTag) return;')],
       ['the drawer left unfocused after a key', mutate('GeneRoleTable.tsx', "if (how === 'key') drawerRef.current?.focus();", '')],
       ['the drawer with no ring of its own', mutate('AnnotationEvidenceDrawer.tsx', ' focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400', '')],
-      ['the rows-not-sent sentence gone', mutate('AnnotationEvidenceDrawer.tsx', '{GENE_ROWS_NOT_SENT}', '')],
+      ['the not-found sentence gone', mutate('AnnotationEvidenceDrawer.tsx', '{GENE_EVIDENCE_NOT_FOUND}', '')],
+      ['the rows-scope sentence gone', mutate('AnnotationEvidenceDrawer.tsx', '{GENE_EVIDENCE_SCOPE}', '')],
+      ['the drawer reading the BGC-level rows again', mutate('AnnotationEvidenceDrawer.tsx', 'const rows = geneEvidenceOf(evidence, gene.locusTag, gene.evidenceIds);', 'const rows = geneEvidenceOf(contextRows, gene.locusTag, gene.evidenceIds);')],
+      ['the drawer not asking for the gene\'s own rows', mutate('AnnotationEvidenceDrawer.tsx', 'geneEvidenceOf(evidence, gene.locusTag, gene.evidenceIds)', 'geneEvidenceOf(evidence, name ?? \'\', gene.evidenceIds)')],
+      ['the drawer silent while the rows are not in', mutate('AnnotationEvidenceDrawer.tsx', 'note={rows.note} testId="annotation-gene-evidence-state" onRetry={onRetryEvidence} />', 'note="" testId="annotation-gene-evidence-state" onRetry={onRetryEvidence} />')],
+      ['the ids not listed while the rows are not in', mutate('AnnotationEvidenceDrawer.tsx', '<IdList ids={gene.evidenceIds} label={`Evidence ids of ${gene.locusTag}`} />', '')],
+      ['the gene\'s rows table unlabelled', mutate('AnnotationEvidenceDrawer.tsx', 'label={`Evidence rows behind the summary of ${gene.locusTag}`}', 'label="Evidence rows"')],
+      ['the qualifiers moved to a column of their own', mutate('EvidenceRowsTable.tsx', '<Qualifiers row={row} />\n                </th>', '</th><td><Qualifiers row={row} /></td>')],
+      ['the qualifiers gone', mutate('EvidenceRowsTable.tsx', '<Qualifiers row={row} />\n                </th>', '</th>')],
+      ['the qualifiers button untyped', mutate('EvidenceRowsTable.tsx', 'type="button"\n        aria-expanded={open}', 'aria-expanded={open}')],
+      ['the qualifiers button not saying whether they are shown', mutate('EvidenceRowsTable.tsx', 'aria-expanded={open}\n        aria-controls={listId}', 'aria-controls={listId}')],
+      ['the qualifiers button without its ring', mutate('EvidenceRowsTable.tsx', ' focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400"\n      >\n        {open ?', '"\n      >\n        {open ?')],
+      ['a qualifier value without its dark pair', mutate('EvidenceRowsTable.tsx', 'text-slate-700 dark:text-slate-300 [overflow-wrap:anywhere]">{qualifier.value}', 'text-slate-700 [overflow-wrap:anywhere]">{qualifier.value}')],
+      ['a qualifier value that cannot wrap', mutate('EvidenceRowsTable.tsx', 'dark:text-slate-300 [overflow-wrap:anywhere]">{qualifier.value}', 'dark:text-slate-300">{qualifier.value}')],
+      ['the qualifiers button not naming its row', mutate('EvidenceRowsTable.tsx', '<span className="sr-only"> of {row.featureId}</span>', '')],
       ['a column of the rows table gone', mutate('EvidenceRowsTable.tsx', '<th scope="col" className="py-2 pr-3">Method</th>', '')],
       ['a chip in white', mutate('AnnotationBadges.tsx', 'color: colour.text', "color: '#fff' } } className={'text-white'")],
       ['a level unnamed to assistive technology', mutate('AnnotationBadges.tsx', '{name && <span className="sr-only">: {name}</span>}', '')],
-      ['the rows section silent when empty', mutate('BgcEvidenceRows.tsx', '{rows.note}', '')],
+      ['the rows section silent when empty', mutate('BgcEvidenceRows.tsx', 'note={rows.note} testId=', 'testId=')],
     ];
     for (const [name, sources] of mutants) assert.ok(componentFindings(sources).length > 0, `the scan must catch: ${name}`);
     // the drawer moved inside the table
@@ -12242,7 +12266,7 @@ describe('BGC Annotate\'s summaries are read in one place and shown truthfully o
   // none or "opened from a file" in the rows section. Nothing is invented while it waits and an answer is never shown for another BGC.
   const ROWS_FILES = [
     'services/api.ts', 'utils/useBgcContextRows.ts', 'context/BgcDataContext.tsx', `${ANNOTATION_DIR}/BgcEvidenceRows.tsx`,
-    `${ANNOTATION_DIR}/BgcAnnotationPanel.tsx`,
+    `${ANNOTATION_DIR}/BgcAnnotationPanel.tsx`, `${ANNOTATION_DIR}/RowsStateNote.tsx`,
   ];
   const rowsSources = () => Object.fromEntries(ROWS_FILES.map((rel) => [rel, read(rel)]));
   function rowsFetchFindings(sources) {
@@ -12250,8 +12274,8 @@ describe('BGC Annotate\'s summaries are read in one place and shown truthfully o
     const api = sources['services/api.ts'] ?? '';
     const hook = sources['utils/useBgcContextRows.ts'] ?? '';
     const context = sources['context/BgcDataContext.tsx'] ?? '';
-    const evidence = sources[`${ANNOTATION_DIR}/BgcEvidenceRows.tsx`] ?? '';
-    const call = api.slice(api.indexOf('export async function fetchBgcContextRows'), api.indexOf('export function getResultsDownloadUrl'));
+    const note = sources[`${ANNOTATION_DIR}/RowsStateNote.tsx`] ?? '';
+    const call = api.slice(api.indexOf('export async function fetchBgcContextRows'), api.indexOf('export async function fetchBgcGeneEvidenceRows'));
     if (!call.includes('(sampleId: string, bgcId: string, signal?: AbortSignal): Promise<BgcContextRowsResponse> {')) found.push('api.ts asks for one BGC\'s rows with a cancellable, typed call');
     if (!call.includes('const query = `sample=${encodeURIComponent(sampleId)}&bgc=${encodeURIComponent(bgcId)}`;')) found.push('api.ts encodes both the sample and the BGC id');
     if (!call.includes('fetch(`${BASE_URL}/api/results/annotation-context?${query}`, { signal })')) found.push('api.ts asks the endpoint, with the request\'s signal');
@@ -12267,12 +12291,12 @@ describe('BGC Annotate\'s summaries are read in one place and shown truthfully o
     if (!/setReport\(EMPTY_REPORT\);\s*setActiveSampleName\(''\);\s*setServedSampleId\(null\);/.test(context)) found.push('no dataset, no served sample');
     if (!/setReport\(parsed\);\s*setServedSampleId\(null\);/.test(context)) found.push('a dataset opened from a file is served by no sample');
     if (!/\n {8}servedSampleId,\n/.test(context)) found.push('the context hands the served sample on');
-    if (!evidence.includes("role={rows.state === 'loading' ? 'status' : rows.state === 'error' ? 'alert' : undefined}")) found.push('loading is a status and a refusal an alert');
-    if (!/border-rose-700 dark:border-rose-500 text-rose-900 dark:text-rose-200/.test(evidence) || !/bg-rose-50 dark:bg-rose-950\/30/.test(evidence)) found.push('a refusal is drawn in both themes');
-    if (!/<button\s+type="button"\s+onClick=\{onRetry\}\s+className="[^"]*focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400/.test(evidence)) found.push('the refusal has a typed button to ask again, with the ring pair');
-    if (!/\{rows\.state === 'error' && \(\s*<button/.test(evidence)) found.push('only a refusal offers to ask again');
+    if (!note.includes("role={state === 'loading' ? 'status' : state === 'error' ? 'alert' : undefined}")) found.push('loading is a status and a refusal an alert');
+    if (!/border-rose-700 dark:border-rose-500 text-rose-900 dark:text-rose-200/.test(note) || !/bg-rose-50 dark:bg-rose-950\/30/.test(note)) found.push('a refusal is drawn in both themes');
+    if (!/<button\s+type="button"\s+onClick=\{onRetry\}\s+className="[^"]*focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400/.test(note)) found.push('the refusal has a typed button to ask again, with the ring pair');
+    if (!/\{state === 'error' && onRetry && \(\s*<button/.test(note)) found.push('only a refusal offers to ask again');
     for (const [name, code] of Object.entries(sources)) {
-      if (name !== 'services/api.ts' && /fetch\([^;]*annotation-context/.test(code)) found.push(`${name} asks the endpoint itself: services/api.ts does`);
+      if (name !== 'services/api.ts' && /fetch\([^;]*annotation-(context|evidence)/.test(code)) found.push(`${name} asks the endpoint itself: services/api.ts does`);
     }
     return found;
   }
@@ -12304,15 +12328,93 @@ describe('BGC Annotate\'s summaries are read in one place and shown truthfully o
       ['a dataset from a file keeps the served sample', mutate('context/BgcDataContext.tsx', 'setReport(parsed);\n      setServedSampleId(null);', 'setReport(parsed);')],
       ['an emptied dataset keeps the served sample', mutate('context/BgcDataContext.tsx', "setActiveSampleName('');\n      setServedSampleId(null);", "setActiveSampleName('');")],
       ['the served sample not handed on', mutate('context/BgcDataContext.tsx', '        servedSampleId,\n', '')],
-      ['a refusal not announced', mutate(`${ANNOTATION_DIR}/BgcEvidenceRows.tsx`, "rows.state === 'error' ? 'alert' : undefined", 'undefined')],
-      ['a loading state not announced', mutate(`${ANNOTATION_DIR}/BgcEvidenceRows.tsx`, "rows.state === 'loading' ? 'status'", "rows.state === 'loading' ? undefined")],
-      ['the refusal without its dark pair', mutate(`${ANNOTATION_DIR}/BgcEvidenceRows.tsx`, ' dark:border-rose-500', '')],
-      ['the retry button untyped', mutate(`${ANNOTATION_DIR}/BgcEvidenceRows.tsx`, 'type="button"\n              onClick={onRetry}', 'onClick={onRetry}')],
-      ['the retry button without a ring', mutate(`${ANNOTATION_DIR}/BgcEvidenceRows.tsx`, ' focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400"\n            >\n              <RotateCw', '"\n            >\n              <RotateCw')],
-      ['the retry offered when nothing failed', mutate(`${ANNOTATION_DIR}/BgcEvidenceRows.tsx`, "{rows.state === 'error' && (", '{(')],
+      ['a refusal not announced', mutate(`${ANNOTATION_DIR}/RowsStateNote.tsx`, "state === 'error' ? 'alert' : undefined", 'undefined')],
+      ['a loading state not announced', mutate(`${ANNOTATION_DIR}/RowsStateNote.tsx`, "state === 'loading' ? 'status'", "state === 'loading' ? undefined")],
+      ['the refusal without its dark pair', mutate(`${ANNOTATION_DIR}/RowsStateNote.tsx`, ' dark:border-rose-500', '')],
+      ['the retry button untyped', mutate(`${ANNOTATION_DIR}/RowsStateNote.tsx`, 'type="button"\n        onClick={onRetry}', 'onClick={onRetry}')],
+      ['the retry button without a ring', mutate(`${ANNOTATION_DIR}/RowsStateNote.tsx`, ' focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400"\n      >\n        <RotateCw', '"\n      >\n        <RotateCw')],
+      ['the retry offered when nothing failed', mutate(`${ANNOTATION_DIR}/RowsStateNote.tsx`, "{state === 'error' && onRetry && (", '{onRetry && (')],
       ['a component asking the endpoint itself', { ...base, [`${ANNOTATION_DIR}/BgcAnnotationPanel.tsx`]: `${base[`${ANNOTATION_DIR}/BgcAnnotationPanel.tsx`]}\nexport const x = () => fetch('/api/results/annotation-context?sample=a&bgc=b');` }],
     ];
     for (const [name, sources] of mutants) assert.ok(rowsFetchFindings(sources).length > 0, `the scan must catch: ${name}`);
+  });
+
+  // T352 (decision 42): a gene's evidence rows are not in the dataset either; opening the first gene of the cluster asks the server for the
+  // rows behind every gene's summary (`GET /api/results/annotation-evidence`, `services/api.ts`), through one hook that keeps the answer while
+  // the BGC, the sample and the attempt stay the same, and the drawer says loading, the server's refusal, "opened from a file" or shows them.
+  const GENE_ROWS_FILES = [
+    'services/api.ts', 'utils/useBgcGeneEvidenceRows.ts', `${ANNOTATION_DIR}/GeneRoleTable.tsx`, `${ANNOTATION_DIR}/BgcAnnotationPanel.tsx`,
+    `${ANNOTATION_DIR}/AnnotationEvidenceDrawer.tsx`, `${ANNOTATION_DIR}/RowsStateNote.tsx`,
+  ];
+  const geneRowsSources = () => Object.fromEntries(GENE_ROWS_FILES.map((rel) => [rel, read(rel)]));
+  function geneRowsFindings(sources) {
+    const found = [];
+    const api = sources['services/api.ts'] ?? '';
+    const hook = sources['utils/useBgcGeneEvidenceRows.ts'] ?? '';
+    const table = sources[`${ANNOTATION_DIR}/GeneRoleTable.tsx`] ?? '';
+    const panel = sources[`${ANNOTATION_DIR}/BgcAnnotationPanel.tsx`] ?? '';
+    const call = api.slice(api.indexOf('export async function fetchBgcGeneEvidenceRows'), api.indexOf('export function getResultsDownloadUrl'));
+    if (!call.includes('(sampleId: string, bgcId: string, signal?: AbortSignal): Promise<BgcGeneEvidenceRowsResponse> {')) found.push('api.ts asks for the gene rows with a cancellable, typed call');
+    if (!call.includes('const query = `sample=${encodeURIComponent(sampleId)}&bgc=${encodeURIComponent(bgcId)}`;')) found.push('api.ts encodes both the sample and the BGC id');
+    if (!call.includes('fetch(`${BASE_URL}/api/results/annotation-evidence?${query}`, { signal })')) found.push('api.ts asks the gene evidence endpoint, with the request\'s signal');
+    if (!/if \(!res\.ok\) \{\s*const reason = await responseErrorMessage\(res\);\s*throw new Error\(reason \?\? /.test(call)) found.push('api.ts throws the server\'s own words on a refusal');
+    if (!hook.includes('const needed = wanted && servedSampleId !== null && !answered;')) found.push('the hook asks only when a gene is open, a sample was served and no answer is held');
+    if (!hook.includes('const answered = answer !== null && answer.bgc === bgc && answer.sample === servedSampleId && answer.attempt === attempt;')) found.push('an answer is held and shown only for the BGC, sample and attempt it was fetched for');
+    if (!hook.includes('if (!needed || servedSampleId === null) return undefined;')) found.push('the effect asks nothing when it is not needed');
+    if (!hook.includes('const controller = new AbortController();') || !hook.includes('return () => controller.abort();')) found.push('the hook cancels the request when its BGC is left or the drawer closes');
+    if (!hook.includes('if (controller.signal.aborted) return;')) found.push('a cancelled request is no error');
+    if (!hook.includes('settle(geneEvidenceFromResponse(payload, bgcId))') || !hook.includes('settle(geneEvidenceFailed(error instanceof Error ? error.message : String(error)))')) found.push('the answer and the refusal are worded by annotationRecord.ts');
+    if (!hook.includes('if (servedSampleId === null) return { rows: GENE_EVIDENCE_NOT_SERVED_VIEW, retry };')) found.push('a dataset opened from a file says so and asks nothing');
+    if (!hook.includes('if (answered) return { rows: answer.view, retry };') || !hook.includes('return { rows: GENE_EVIDENCE_LOADING_VIEW, retry };')) found.push('until the answer is in, the rows are loading, nothing else');
+    if (!hook.includes('}, [needed, bgc, bgcId, servedSampleId, attempt]);')) found.push('the effect depends on everything the request is for');
+    if (!/const \{ rows: evidence, retry: retryEvidence \} = useBgcGeneEvidenceRows\(bgc, servedSampleId, openView\?\.state === 'annotated'\);/.test(table)) found.push('the gene table asks for the rows when an annotated gene is open');
+    if (!/evidence=\{evidence\}\s+onRetryEvidence=\{askAgain\}/.test(table)) found.push('the gene table hands the drawer the rows and the way to ask again');
+    if (!/const askAgain = \(\) => \{\s*retryEvidence\(\);\s*drawerRef\.current\?\.focus\(\);\s*\};/.test(table)) found.push('asking again gives the focus to the drawer, which the refusal\'s button leaves behind');
+    if (/contextRows|ContextRowsView/.test(table)) found.push('the gene table reads the BGC-level rows: a gene\'s rows are the server\'s own');
+    if (!/servedSampleId: string \| null;/.test(table) || !/<GeneRoleTable bgc=\{bgc\} servedSampleId=\{servedSampleId\}/.test(panel)) found.push('the served sample reaches the gene table from the panel');
+    for (const [name, code] of Object.entries(sources)) {
+      if (name !== 'services/api.ts' && /fetch\([^;]*annotation-evidence/.test(code)) found.push(`${name} asks the gene evidence endpoint itself: services/api.ts does`);
+    }
+    return found;
+  }
+
+  it('asks the server for the rows behind the cluster\'s gene summaries when a gene\'s evidence is opened, through one hook, and says what it has (T352)', () => {
+    assert.deepStrictEqual(geneRowsFindings(geneRowsSources()), []);
+  });
+
+  it('catches an unencoded id, a request that cannot be cancelled, a stale answer, a request for every render, rows invented while waiting and a lost wire (mutants, T352)', () => {
+    const base = geneRowsSources();
+    const mutate = (rel, from, to) => {
+      assert.ok(base[rel].includes(from), `mutation anchor missing in ${rel}: ${from}`);
+      return { ...base, [rel]: base[rel].replace(from, to) };
+    };
+    const HOOK = 'utils/useBgcGeneEvidenceRows.ts';
+    const TABLE = `${ANNOTATION_DIR}/GeneRoleTable.tsx`;
+    const mutants = [
+      ['the BGC id sent unencoded', mutate('services/api.ts', '/annotation-evidence?${query}', '/annotation-evidence?sample=${sampleId}&bgc=${bgcId}')],
+      ['the sample sent unencoded', mutate('services/api.ts', 'const query = `sample=${encodeURIComponent(sampleId)}&bgc=${encodeURIComponent(bgcId)}`;\n  const res = await fetch(`${BASE_URL}/api/results/annotation-evidence', 'const query = `sample=${sampleId}&bgc=${encodeURIComponent(bgcId)}`;\n  const res = await fetch(`${BASE_URL}/api/results/annotation-evidence')],
+      ['no signal', mutate('services/api.ts', '/annotation-evidence?${query}`, { signal })', '/annotation-evidence?${query}`)')],
+      ['the server\'s words dropped', mutate('services/api.ts', 'throw new Error(reason ?? `The server answered HTTP ${res.status} for the gene evidence rows', 'throw new Error(`The server answered HTTP ${res.status} for the gene evidence rows')],
+      ['the rows asked for although no gene is open', mutate(HOOK, 'const needed = wanted && servedSampleId !== null && !answered;', 'const needed = servedSampleId !== null && !answered;')],
+      ['the rows asked for again although an answer is held', mutate(HOOK, 'const needed = wanted && servedSampleId !== null && !answered;', 'const needed = wanted && servedSampleId !== null;')],
+      ['the request not cancelled', mutate(HOOK, 'return () => controller.abort();', 'return undefined;')],
+      ['a cancelled request shown as an error', mutate(HOOK, 'if (controller.signal.aborted) return;', '')],
+      ['an answer shown for another BGC', mutate(HOOK, 'answer.bgc === bgc && ', '')],
+      ['an answer shown for another sample', mutate(HOOK, ' && answer.sample === servedSampleId', '')],
+      ['an answer shown for another attempt', mutate(HOOK, ' && answer.attempt === attempt;', ';')],
+      ['a dataset from a file reads as loading for ever', mutate(HOOK, 'rows: GENE_EVIDENCE_NOT_SERVED_VIEW', 'rows: GENE_EVIDENCE_LOADING_VIEW')],
+      ['nothing is loading before the answer', mutate(HOOK, 'return { rows: GENE_EVIDENCE_LOADING_VIEW, retry };', "return { rows: { state: 'rows', byGene: new Map() }, retry };")],
+      ['the answer taken as it comes', mutate(HOOK, 'settle(geneEvidenceFromResponse(payload, bgcId))', 'settle(payload as never)')],
+      ['the effect not tied to the attempt', mutate(HOOK, '[needed, bgc, bgcId, servedSampleId, attempt]', '[needed, bgc, bgcId, servedSampleId]')],
+      ['the gene table asking for the rows with no gene open', mutate(TABLE, "useBgcGeneEvidenceRows(bgc, servedSampleId, openView?.state === 'annotated')", 'useBgcGeneEvidenceRows(bgc, servedSampleId, true)')],
+      ['the way to ask again not handed on', mutate(TABLE, 'onRetryEvidence={askAgain}\n', '')],
+      ['asking again leaving the focus on a button that goes', mutate(TABLE, 'retryEvidence();\n    drawerRef.current?.focus();', 'retryEvidence();')],
+      ['asking again not asking', mutate(TABLE, 'retryEvidence();\n    drawerRef.current?.focus();', 'drawerRef.current?.focus();')],
+      ['the gene table reading the BGC-level rows again', mutate(TABLE, 'servedSampleId: string | null;', 'servedSampleId: string | null;\n  contextRows: ContextRowsView;')],
+      ['the panel not handing the served sample on', mutate(`${ANNOTATION_DIR}/BgcAnnotationPanel.tsx`, '<GeneRoleTable bgc={bgc} servedSampleId={servedSampleId}', '<GeneRoleTable bgc={bgc} servedSampleId={null}')],
+      ['a component asking the endpoint itself', { ...base, [`${ANNOTATION_DIR}/BgcAnnotationPanel.tsx`]: `${base[`${ANNOTATION_DIR}/BgcAnnotationPanel.tsx`]}\nexport const x = () => fetch('/api/results/annotation-evidence?sample=a&bgc=b');` }],
+    ];
+    for (const [name, sources] of mutants) assert.ok(geneRowsFindings(sources).length > 0, `the scan must catch: ${name}`);
   });
 
   it('colours the track\'s genes, its minimap and its legend through utils/geneColour, the control a labelled group of pressed buttons (T281, T371)', () => {

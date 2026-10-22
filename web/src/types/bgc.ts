@@ -55,7 +55,7 @@ export interface DomainFeature {
  * summaries in its own report (`bgc_annotate/bgc_annotate.json`) and the server's merge puts them on the genes and
  * BGCs of the dataset, every field present but a BGC's `context_rows` (T350): `annotation` is absent or null until BGC Annotate
  * has run on the sample. The evidence tables are not sent. A BGC's own BGC-level rows (`context_rows`) are in the report and not in the
- * dataset (`BgcAnnotationInDataset`); the page asks the server for one BGC's when it shows them (`BgcContextRowsResponse`).
+ * dataset (`BgcAnnotationInDataset`); the page asks the server for one BGC's when it shows them (`BgcContextRowsResponse`), and for the rows behind its genes' summaries when a gene's evidence is opened (`BgcGeneEvidenceRowsResponse`, T352).
  */
 export type EvidenceLevel = 'E1' | 'E2' | 'E3' | 'E4' | 'E5';
 
@@ -209,6 +209,22 @@ export interface BgcContextRowsResponse {
   count: number;
   context_rows: Record<string, AnnotationEvidence>;
   source: string;
+}
+
+/**
+ * The body of `GET /api/results/annotation-evidence?sample=<sample>&bgc=<bgc id>` (T352, `BgcGeneEvidenceRows` of `models.py`): the
+ * gene evidence rows behind the summaries of one BGC's genes, read from the sample's evidence tables
+ * (`bgc_annotate/evidence/<annotator>.tsv`, `tables` lists those read, relative to the sample's results tree). `gene_rows` is, for
+ * each gene of the BGC that has a row, its rows by evidence id: the ones its summary cites (`evidence_ids`, which holds the ids of its
+ * flags and conflicts too) that the tables hold for the gene, in the order the summary lists them. An id the summary cites that has no
+ * row here is an id the tables hold no row for. `count` is the number of rows in all.
+ */
+export interface BgcGeneEvidenceRowsResponse {
+  sample: string;
+  bgc_id: string;
+  count: number;
+  gene_rows: Record<string, Record<string, AnnotationEvidence>>;
+  tables: string[];
 }
 
 /**

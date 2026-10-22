@@ -969,6 +969,18 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     assert.ok(client.includes('`${BASE_URL}' + endpoint + '?'), 'the client asks the same path');
     assert.ok(dictionarySection(dictionary, 'BgcContextRows').includes(`GET ${endpoint}`), 'the dictionary names the same path');
 
+    // T352 (decision 42): the second endpoint of the family gives the gene evidence rows behind the summaries of one BGC's genes; its body is
+    // declared in models.py, typed in bgc.ts and documented in the dictionary, and the three places name the same path.
+    const geneFields = pydanticFields(models, 'BgcGeneEvidenceRows');
+    assert.deepStrictEqual(geneFields, ['sample', 'bgc_id', 'count', 'gene_rows', 'tables']);
+    assert.deepStrictEqual([...tsInterfaceFields(types, 'BgcGeneEvidenceRowsResponse')].sort(), [...geneFields].sort(), 'bgc.ts BgcGeneEvidenceRowsResponse must declare the models.py BgcGeneEvidenceRows fields');
+    for (const field of geneFields) assert.ok(dictionarySection(dictionary, 'BgcGeneEvidenceRows').includes(`| \`${field}\` |`), `data dictionary BgcGeneEvidenceRows must document ${field}`);
+    const geneEndpoint = '/api/results/annotation-evidence';
+    assert.ok(registry.includes(`"${geneEndpoint}": gene_evidence_rows,`), 'the server registers the gene evidence endpoint');
+    assert.ok(client.includes('`${BASE_URL}' + geneEndpoint + '?'), 'the client asks the same path for the gene rows');
+    assert.ok(dictionarySection(dictionary, 'BgcGeneEvidenceRows').includes(`GET ${geneEndpoint}`), 'the dictionary names the same gene evidence path');
+    assert.ok(types.includes('gene_rows: Record<string, Record<string, AnnotationEvidence>>;'), 'bgc.ts types the rows by gene and by evidence id');
+
     // The five vocabulary lists, read from the YAML without a parser (the file's layout: a section at column 0, its
     // entries at two spaces), from the Literal types of models.py and from the unions of bgc.ts.
     const vocabEntries = (section) => {

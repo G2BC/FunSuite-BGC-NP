@@ -137,9 +137,10 @@ the upstream source before it is coded (board protocol, rule 3). **References:**
    (decision 30); Steps 4 and 5 keep their inputs (decision 30). A consumer of Step 2 reads the summary blocks or T280's reader,
    never the evidence tables or raw outputs, with one exception: **the web server** reads Step 2's own files to give the page
    the rows the dataset does not carry (T350, decision 42; `server/annotation_rows.py`): a BGC's BGC-level rows from
-   `bgc_annotate.json` (`GET /api/results/annotation-context`, data dictionary §8.L) and, with card T352, a BGC's genes' rows from
-   `evidence/<annotator>.tsv` (`GET /api/results/annotation-evidence`). It reads a file only when it resolves inside the sample's
-   results tree and writes nothing. The reader is `load_annotation_features(sample_dir)`
+   `bgc_annotate.json` (`GET /api/results/annotation-context`, data dictionary §8.L) and, since T352, the rows behind a BGC's
+   genes' summaries from `evidence/<annotator>.tsv` (`GET /api/results/annotation-evidence`, §8.M): the lines of the gene tables
+   whose `(locus_tag, evidence_id)` the genes' `evidence_ids` name, read line by line and validated as §3.1 declares, never a
+   table whole. It reads a file only when it resolves inside the sample's results tree and writes nothing. The reader is `load_annotation_features(sample_dir)`
    (`bgc_annotate/export.py`, data dictionary §8.K): typed rows with the gene table's columns, read once and at once,
    never waiting for Step 2 and never guessing: `not_available` (no report yet: Step 2 runs beside Step 3, so it may
    still be running), `no_summary` and `stale` (a report written for another BGC Mining result) each say why and give
@@ -154,14 +155,18 @@ the upstream source before it is coded (board protocol, rule 3). **References:**
    protein class (the class map's label), level, integrity, localization and flags; and, behind each gene's "Evidence"
    button, a drawer with the template summary as reconciliation wrote it, every decided value in the vocabulary's words, the
    flags and conflicts with their policies, the annotators that searched the gene (`tools_run`: "searched" against "did not
-   search this gene" and "not run on this cluster") and the evidence ids. A gene's evidence rows are not in the dataset (the
-   server sends the summaries, item 5): the drawer lists the ids and says the rows are in `evidence/<annotator>.tsv`; the
-   cluster's own BGC-level rows (`context_rows`) are shown in full, grouped by annotator and feature type, with tool, version,
-   method, database, level hint and evidence class. They are not in the dataset (T350, decision 42, option B): the tab asks
-   the server for the rows of the BGC it shows when it shows it (`GET /api/results/annotation-context`, one hook,
-   `web/src/utils/useBgcContextRows.ts`) and its rows section says loading, the server's refusal in the server's words (with a
-   button to ask again), "opened from a file" for a dataset the server did not serve, none, or the rows. A dataset written
-   before T350 that still holds them inline is read as it stands. Whether the web also gets a gene's rows is card T352. The role the gene table, the gene panel, the MIBiG
+   search this gene" and "not run on this cluster") and the evidence rows. A gene's evidence rows are not in the dataset (the
+   server sends the summaries, item 5), and neither are the cluster's own BGC-level rows (`context_rows`; T350, decision 42,
+   option B). The tab asks the server for what it shows when it shows it, through two hooks of the same shape and one endpoint
+   family (`server/annotation_rows.py`, item 5): the BGC-level rows of the BGC it shows (`GET /api/results/annotation-context`,
+   `web/src/utils/useBgcContextRows.ts`), grouped by annotator and feature type, each with tool, version, method, database,
+   level hint and evidence class; and, when the first gene's "Evidence" button is opened, the rows behind the summaries of
+   all of the cluster's genes (`GET /api/results/annotation-evidence`, `web/src/utils/useBgcGeneEvidenceRows.ts`, T352, §3.1):
+   the drawer shows the rows named by the gene's `evidence_ids`, each with the same columns and its qualifiers behind a button,
+   and says the others are in `evidence/<annotator>.tsv`. A rows section says loading, the server's refusal in the server's
+   words (with a button to ask again), "opened from a file" for a dataset the server did not serve, none, or the rows; an id
+   the tables hold no row of the gene for is listed apart, never given a row. A dataset written before T350 that still holds
+   the BGC-level rows inline is read as it stands. The role the gene table, the gene panel, the MIBiG
    Synteny tab and the track show is BGC Annotate's where it has a summary of the gene from a run with an annotator, with its
    level, and the BGC Mining tools' role otherwise, each named with its source (T371, decision 42: reconciliation already
    combines the sources the user named, the TF annotator and its known regulators, TCDB with DeepTMHMM2's segments under P7,

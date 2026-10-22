@@ -51,7 +51,7 @@ const AnnotatedPanel: React.FC<{
   return (
     <div data-testid="bgc-annotation-panel" className="space-y-6">
       <BgcAnnotationCard summary={summary} />
-      <GeneRoleTable bgc={bgc} contextRows={rows} selectedGene={selectedGene} onSelectGene={onSelectGene} />
+      <GeneRoleTable bgc={bgc} servedSampleId={servedSampleId} selectedGene={selectedGene} onSelectGene={onSelectGene} />
       <BgcEvidenceRows rows={rows} onRetry={retry} />
     </div>
   );
