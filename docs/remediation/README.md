@@ -230,6 +230,10 @@ never reimplement a wrapped tool's core algorithm; a missing binary/package/weig
    - **T352** (the gene drawer's endpoint): it returns the rows each gene's summary cites in `evidence_ids`, not every row of the BGC's genes, as recommended (9 to 223 rows instead of up to 3,524, 5 MB).
    - **T401** (the TF resources' curation status): as recommended: `te_domains.tsv` becomes `confirmed`, the 59 rule rows of `known_regulators.tsv` stay `auto` (the PI never reviewed them), and the `interproscan_run` TF counts table, byte-identical to the BGC-gene one since decision 41, is dropped.
    - **T409** (how a GFF3 reader groups CDS lines): **against the recommendation** (keep `Parent` first): group by `ID` first, as the GFF3 specification and upstream's `seqret` do.
+49. **Three answers of 2026-10-22 (T415).** **Decided by the user on 2026-10-22.** All three as recommended:
+   - **Dialog semantics:** the completion dialog becomes a modal `role="dialog"` named by its heading: the focus moves into it when it opens, stays inside it (Tab and Shift+Tab wrap), Escape closes it, and the focus goes back to the element that had it.
+   - **Cancelled and failed jobs:** `CompletionResults` is shown in a `role="status"` panel under the header for both states, headed by the job's status word (no popup).
+   - **A failed tool under a success heading:** the heading of a completed job is worded from its cards too (amber, "Execution Finished, N tool(s) failed") when a card failed; the success heading only when none did.
 
 ## Recommended order
 
