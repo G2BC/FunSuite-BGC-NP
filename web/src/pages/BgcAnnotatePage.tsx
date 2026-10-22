@@ -6,8 +6,10 @@ import { NoBgcNotice } from '../components/common/NoBgcNotice';
 import { NoDatasetScreen } from '../components/common/NoDatasetScreen';
 import { AnnotationNotComputed } from '../components/annotation/BgcAnnotationPanel';
 import { BgcAnnotateTable } from '../components/annotation/BgcAnnotateTable';
+import { AnnotationExportsCard } from '../components/common/AnnotationExports';
 import { annotationOverview, overviewWords } from '../utils/annotationRecord';
 import { bgcRoute } from '../utils/bgcRoute';
+import { useAnnotationExports } from '../utils/useAnnotationExports';
 import { BGC_ANNOTATE, stepLabel, stepTitle } from '../utils/steps';
 
 /**
@@ -18,10 +20,11 @@ import { BGC_ANNOTATE, stepLabel, stepTitle } from '../utils/steps';
  * records), and lists nothing; a cluster with no summary among clusters that have one says so in its own row.
  */
 export const BgcAnnotatePage: React.FC<{ navigate: (route: string) => void }> = ({ navigate }) => {
-  const { report, setSelectedBgcId } = useBgcData();
+  const { report, setSelectedBgcId, servedSampleId } = useBgcData();
   const bgcs = report.bgcs || [];
   // every hook runs before the early returns below (a reload renders once without the dataset and again with it, error #310, T83)
   const overview = useMemo(() => annotationOverview(bgcs), [bgcs]);
+  const { exports: annotatedExports, retry: retryExports } = useAnnotationExports(servedSampleId, bgcs.length > 0);
 
   // A dataset is loaded but no tool called a BGC: there is no cluster to list (T140).
   if (bgcs.length === 0 && report.sample_id) {
@@ -82,6 +85,8 @@ export const BgcAnnotatePage: React.FC<{ navigate: (route: string) => void }> = 
           <AnnotationNotComputed note={overview.note} command />
         )}
       </section>
+
+      <AnnotationExportsCard sampleId={servedSampleId} view={annotatedExports} onRetry={retryExports} />
     </div>
   );
 };

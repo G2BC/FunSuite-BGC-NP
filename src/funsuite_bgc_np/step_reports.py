@@ -49,6 +49,14 @@ BGC_MINING_REPORT = BGC_MINING_DIR / "fungi_bgc_consolidated.json"
 #: BGC Annotate reads the translations of the BGC genes from it (``bgc_annotate.runner.load_scope``, T265).
 BGC_MINING_GENBANK = BGC_MINING_DIR / "fungi_bgc_consolidated.gbk"
 
+#: The merged dataset (T368, board decision 51): BGC Mining's report with the results of every step that has run merged in
+#: (BGC Annotate's gene and BGC summaries, and the Chemical Structure, Chemical Classification and Bioactivity & Properties
+#: records), written once after all of them by ``funsuite merge-reports``, the Snakemake rule ``merged_dataset`` and a web job:
+#: the dataset ``GET /api/results`` serves, on disk. It is a directory of its own, and ``consolidated/`` is never rewritten: it is
+#: an input of Chemical Structure and BGC Annotate, so a rewrite would make Snakemake run both again.
+MERGED_DIR = Path("merged")
+MERGED_DATASET_REPORT = MERGED_DIR / "fungi_bgc_merged.json"
+
 #: The BGC Mining report with the Chemical Structure records merged in, written beside the Chemical Structure report.
 BGC_MINING_WITH_STRUCTURES_REPORT = CHEMICAL_STRUCTURE_DIR / "fungi_bgc_consolidated_with_structures.json"
 

@@ -7894,7 +7894,8 @@ describe('Accent text, text on a fill, the skip link (T142) and the keyboard foc
       const at = (marker) => row.indexOf(marker);
       assert.ok(at('{/* Class */}') > 0 && at('{/* Class */}') < at('<NearestCaptainCell bgc={bgc} />') && at('<NearestCaptainCell bgc={bgc} />') < at('{/* Structure route'));
       assert.strictEqual((grid.match(/<NearestCaptainCell bgc=\{bgc\} \/>/g) ?? []).length, 1);
-      assert.match(grid, /<td colSpan=\{13\}/, 'the empty row spans the 13 columns');
+      assert.match(grid, /<td colSpan=\{14\}/, 'the empty row spans the 14 columns (13 and, since T368, BGC Annotate\'s)');
+      assert.strictEqual(heads.length, 14, 'the head has 14 columns');
     });
 
     // (7) The Explorer, the dashboard table, the About page and the help page say what the interface now shows.
@@ -13316,7 +13317,7 @@ describe('The completion dialog and the banner of a finished job say what it pro
     if (inBanner !== 1) found.push(`the completion banner renders CompletionResults once with the job's stages, record and cards (${inBanner})`);
     if ((page.match(/<CompletionResults\b/g) ?? []).length !== 3) found.push('CompletionResults is rendered in the dialog, the ended-job summary and the banner only');
     // the banner's one claim of its own is conditional on the record (`results_path`), the dialog has none
-    if (!/\{\(hasWarnings \|\| activeJob\?\.results_path\) && \(/.test(page) || !page.includes("'The job wrote its consolidated dataset.'")) found.push('the banner says the dataset was written only when the job record has its path');
+    if (!/\{\(hasWarnings \|\| activeJob\?\.results_path\) && \(/.test(page) || !page.includes("'The job wrote its merged dataset.'")) found.push('the banner says the dataset was written only when the job record has its path');
     // the component reads the helper and prints what it returns: steps, a list of cards, the word and the reason of each
     if (!/stepSentences\(stepAccount\(stages, job, tools\)\)/.test(component)) found.push('the steps come from stepSentences(stepAccount(...))');
     if (!/completionLines\(stages, tools\)/.test(component)) found.push('the lines come from completionLines');
@@ -13349,7 +13350,7 @@ describe('The completion dialog and the banner of a finished job say what it pro
     };
     const mutants = [
       ['the old sentence back in the dialog', mutate('page', `(T304). */}\n              ${RENDER}\n`, '(T304). */}\n              <p>Every step this job runs has completed: 2D RAIChU chemical structures synthesized.</p>\n'), 'claims a result'],
-      ['a fixed molecular-weight claim', mutate('page', "'The job wrote its consolidated dataset.'", "'Consolidated dataset generated with 2D RAIChU chemical structures and PIKAChU molecular weights.'"), 'claims a result'],
+      ['a fixed molecular-weight claim', mutate('page', "'The job wrote its merged dataset.'", "'Consolidated dataset generated with 2D RAIChU chemical structures and PIKAChU molecular weights.'"), 'claims a result'],
       ['a claim inside the component', mutate('component', '<p className="leading-relaxed font-semibold">{RESULTS_INTRO}</p>', '<p className="leading-relaxed font-semibold">BGC-MAC biosynthetic classes predicted.</p>'), 'claims a result'],
       ['a label list of tools back in the page', mutate('page', 'export const ProgressPage', "const OPTIONAL_TOOL_LABELS = { paras: 'x' };\nexport const ProgressPage"), 'list or label of tools'],
       ['a card id listed in the page', mutate('page', 'export const ProgressPage', "const RESULT = [{ id: 'raichu' }];\nexport const ProgressPage"), 'list or label of tools'],
@@ -13842,5 +13843,371 @@ describe('BGC Annotate has a step page, the strip keeps all its tabs reachable a
       ['a row with a click handler', tableFindings, mutate(table, '<tr key={row.bgcId} data-testid="bgc-annotate-row">', '<tr key={row.bgcId} data-testid="bgc-annotate-row" onClick={() => onOpen(row.bgcId)}>')],
     ];
     for (const [name, check, source] of mutants) assert.ok(check(source).length > 0, `the check must catch: ${name}`);
+  });
+});
+
+describe('BGC Annotate\'s annotated TSV, GFF3 and GenBank are offered as downloads, from the server\'s listing (T368, board decision 51)', () => {
+  // `consolidated/` stays as BGC Mining wrote it (an input of Chemical Structure and BGC Annotate), so the files that carry the summaries are
+  // BGC Annotate's own copies in `bgc_annotate/exports/` (T280). The server lists them (`GET /api/results/annotation-exports`, data dictionary
+  // §8.N, `server/annotation_exports.py`) and sends one as an attachment; the step page offers each file and the ZIP, a cluster's tab its
+  // own GenBank. `utils/annotationExports.ts` words the listing (`annotationExports.test.mjs`), `utils/useAnnotationExports.ts` asks for
+  // it, and `components/common/AnnotationExports.tsx` draws it: a file is a link because the listing holds it, never because a name was
+  // expected, and until the listing is in, when the server refused or when the dataset was opened from a file, the section says which.
+  const read = (...parts) => fs.readFileSync(path.join(webSrcDir, ...parts), 'utf-8');
+  const COMPONENT = path.join('components', 'common', 'AnnotationExports.tsx');
+  const HOOK = path.join('utils', 'useAnnotationExports.ts');
+  const API = path.join('services', 'api.ts');
+  const PAGE = path.join('pages', 'BgcAnnotatePage.tsx');
+  const PANEL = path.join('components', 'annotation', 'BgcAnnotationPanel.tsx');
+  const must = (found, code, pattern, message) => {
+    if (!pattern.test(code)) found.push(message);
+  };
+
+  function sources() {
+    return Object.fromEntries([COMPONENT, HOOK, API, PAGE, PANEL].map((rel) => [rel, read(rel)]));
+  }
+
+  /** What is wrong with the client call and the link builder in `services/api.ts`. */
+  function apiFindings(code) {
+    const found = [];
+    const call = code.slice(code.indexOf('export async function fetchAnnotationExports'), code.indexOf('export function getAnnotationExportUrl'));
+    must(found, call, /fetchAnnotationExports\(sampleId: string, signal\?: AbortSignal\): Promise<AnnotationExportsResponse> \{/, 'the call is typed and cancellable');
+    must(found, call, /fetch\(`\$\{BASE_URL\}\/api\/results\/annotation-exports\?sample=\$\{encodeURIComponent\(sampleId\)\}`, \{ signal \}\)/, 'it asks the exports endpoint for the sample, encoded, with the request\'s signal');
+    must(found, call, /if \(!res\.ok\) \{\s*const reason = await responseErrorMessage\(res\);\s*throw new Error\(reason \?\? /, 'a refusal throws the server\'s own words');
+    const link = code.slice(code.indexOf('export function getAnnotationExportUrl'));
+    must(found, link, /getAnnotationExportUrl\(sampleId: string, file: string\): string \{\s*return `\$\{BASE_URL\}\/api\/results\/annotation-exports\?sample=\$\{encodeURIComponent\(sampleId\)\}&file=\$\{encodeURIComponent\(file\)\}`;/, 'the link carries the sample and the file, both encoded');
+    if (code.indexOf('export async function fetchAnnotationExports') < code.indexOf('export function getResultsDownloadUrl')) found.push('the exports call sits after getResultsDownloadUrl, where the T352 slice of the gene-rows call ends');
+    return found;
+  }
+
+  /** What is wrong with the hook. */
+  function hookFindings(code) {
+    const found = [];
+    must(found, code, /export function useAnnotationExports\(servedSampleId: string \| null, enabled = true\): \{ exports: ExportsView; retry: \(\) => void \} \{/, 'the hook takes the served sample and a switch');
+    must(found, code, /if \(!enabled \|\| servedSampleId === null\) return undefined;/, 'it asks nothing without a served sample or when switched off');
+    must(found, code, /const controller = new AbortController\(\);/, 'the request can be cancelled');
+    must(found, code, /return \(\) => controller\.abort\(\);/, 'it is cancelled when the sample changes or the component goes');
+    must(found, code, /if \(controller\.signal\.aborted\) return;/, 'a cancelled request is no error');
+    must(found, code, /settle\(exportsFromResponse\(payload\)\)/, 'the answer is worded by the helper');
+    must(found, code, /settle\(exportsFailed\(error instanceof Error \? error\.message : String\(error\)\)\)/, 'the refusal is the server\'s words, worded by the helper');
+    must(found, code, /\}, \[enabled, servedSampleId, attempt\]\);/, 'the request is made again for another sample, another attempt or when it is switched on');
+    must(found, code, /if \(servedSampleId === null\) return \{ exports: EXPORTS_NOT_SERVED_VIEW, retry \};/, 'a dataset opened from a file says so and asks nothing');
+    must(found, code, /if \(answer !== null && answer\.sample === servedSampleId && answer\.attempt === attempt\) return \{ exports: answer\.view, retry \};\s*return \{ exports: EXPORTS_LOADING_VIEW, retry \};/, 'an answer is shown only for the sample and attempt it was fetched for; until then it is loading');
+    if (/fetch\(/.test(code)) found.push('the hook calls fetch itself: services/api.ts does');
+    return found;
+  }
+
+  /** What is wrong with the component. */
+  function componentFindings(code) {
+    const found = [];
+    must(found, code, /<a href=\{href\} download className=\{LINK_CLASS\} data-testid="annotation-export-link">/, 'a download is a plain link with the download attribute');
+    must(found, code, /const LINK_CLASS =\s*'inline-flex max-w-full min-h-\[24px\] items-center [^']*bg-slate-100 dark:bg-dark-800 hover:bg-slate-200 dark:hover:bg-dark-700 text-slate-900 dark:text-slate-100 border border-slate-500 dark:border-slate-400 [^']*focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400';/, 'the link is 24 px high, has a border of 3:1 in both themes and the ring pair');
+    must(found, code, /<Archive className="w-3\.5 h-3\.5 shrink-0" aria-hidden="true" \/> : <Download className="w-3\.5 h-3\.5 shrink-0" aria-hidden="true" \/>/, 'the icons are decorative');
+    must(found, code, /<span className="min-w-0 font-mono \[overflow-wrap:anywhere\]">\{name\}<\/span>\s*<span className="shrink-0 font-normal text-slate-700 dark:text-slate-300">\(\{size\}\)<\/span>/, 'the visible text is the file\'s name and size (its accessible name), and the name breaks anywhere');
+    must(found, code, /<section\s+ref=\{sectionRef\}\s+aria-labelledby="bgc-annotate-exports-heading"\s+tabIndex=\{-1\}/, 'the section is named by its heading and can take the focus');
+    must(found, code, /focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-dark-900 focus-visible:outline-none"\s*>/, 'the section draws its own ring when it takes the focus');
+    must(found, code, /const askAgain = \(\) => \{\s*onRetry\(\);\s*sectionRef\.current\?\.focus\(\);\s*\};/, 'asking again gives the focus to the section, which the refusal\'s button leaves behind (SC 2.4.3)');
+    if ((code.match(/const shown = sampleId === null \? EXPORTS_NOT_SERVED_VIEW : view;/g) ?? []).length !== 2) found.push('a dataset with no served sample offers nothing, in the section and on the cluster\'s line');
+    must(found, code, /\{shown\.state === 'listed' && sampleId !== null \? \(\s*<ul className="space-y-4 list-none">/, 'the files are a list, drawn only for a listing');
+    must(found, code, /<RowsStateNote\s+state=\{shown\.state === 'listed' \? 'not_served' : shown\.state\}\s+note=\{shown\.state === 'listed' \? EXPORTS_NOT_SERVED : shown\.note\}\s+testId="annotation-exports-empty"\s+onRetry=\{askAgain\}\s*\/>/, 'loading, refused and not-askable say which, in the helper\'s words');
+    must(found, code, /\{shown\.files\.map\(\(entry\) => \(\s*<Row key=\{entry\.file\} label=\{entry\.label\} meaning=\{entry\.meaning\}>\s*<ExportDownloadLink href=\{getAnnotationExportUrl\(sampleId, entry\.file\)\} name=\{entry\.base\} size=\{entry\.size\} \/>/, 'each flat file is the listing\'s, linked through getAnnotationExportUrl');
+    must(found, code, /\{shown\.genbank\.length > 0 && \(/, 'the GenBank row exists only when the listing holds one');
+    must(found, code, /aria-expanded=\{open\}\s+aria-controls="annotation-genbank-list"/, 'the GenBank list opens behind a button that says whether it is shown');
+    must(found, code, /<ExportDownloadLink href=\{getAnnotationExportUrl\(sampleId, shown\.archive\)\} name=\{shown\.archive\} size=\{sizeWords\(shown\.bytes\)\} icon="archive" \/>/, 'the ZIP is the listing\'s archive name');
+    must(found, code, /const entry = genbankOf\(shown, bgcId\);/, 'a cluster\'s GenBank is found by its cluster in the listing');
+    must(found, code, /BGC Annotate wrote no GenBank for this cluster/, 'a cluster the listing does not hold says so');
+    must(found, code, /role=\{shown\.state === 'loading' \? 'status' : shown\.state === 'error' \? 'alert' : undefined\}/, 'the cluster\'s line announces loading and a refusal');
+    must(found, code, /<h3 id="bgc-annotate-exports-heading" className="text-base font-bold text-slate-900 dark:text-white tracking-tight">/, 'the heading is in both themes');
+    const noComments = code.replace(/\/\*[\s\S]*?\*\//g, '');
+    if (/href="\/api|href=\{`\/api|\/api\/results/.test(noComments)) found.push('a download address is typed in the component: getAnnotationExportUrl builds it');
+    if (/fetch\(|dangerouslySetInnerHTML|\bsticky\b|opacity-\d|animate-pulse|window\.open|location\.href/.test(noComments)) found.push('the component fetches, injects markup, sticks, dims or navigates itself');
+    if ((code.match(/<button\b/g) ?? []).length !== 1 || (code.match(/<button\b[^>]*type="button"/g) ?? []).length !== 1) found.push('the one button has an explicit type');
+    if (/\.size_bytes|\.bgc_id|\.genbank\b|\.files\b/.test(code.replace(/shown\.(files|genbank)/g, '').replace(/entry\.|files\.|view\./g, ''))) found.push('the component reads the listing\'s fields: the helper makes the view');
+    return found;
+  }
+
+  /** What is wrong with the step page and the cluster tab. */
+  function wiringFindings(s) {
+    const found = [];
+    const page = s[PAGE];
+    const panel = s[PANEL];
+    must(found, page, /const \{ report, setSelectedBgcId, servedSampleId \} = useBgcData\(\);/, 'the page takes the served sample');
+    must(found, page, /const \{ exports: annotatedExports, retry: retryExports \} = useAnnotationExports\(servedSampleId, bgcs\.length > 0\);/, 'the page asks for the listing, only when the dataset holds a cluster');
+    if (page.indexOf('useAnnotationExports(') > page.indexOf('if (bgcs.length === 0 && report.sample_id)')) found.push('every hook runs before the early returns (error #310, T83)');
+    must(found, page, /<AnnotationExportsCard sampleId=\{servedSampleId\} view=\{annotatedExports\} onRetry=\{retryExports\} \/>/, 'the page draws the section with the listing and the way to ask again');
+    must(found, panel, /const \{ exports: annotatedExports \} = useAnnotationExports\(servedSampleId\);/, 'an annotated cluster\'s tab asks for the listing');
+    must(found, panel, /<ClusterGenbankDownload sampleId=\{servedSampleId\} bgcId=\{bgc\.consolidated_id\} view=\{annotatedExports\} \/>\s*<BgcAnnotationCard summary=\{summary\} \/>/, 'the tab offers the cluster\'s own GenBank above its summary');
+    const hookAt = panel.indexOf('useAnnotationExports(');
+    if (hookAt < 0 || hookAt > panel.indexOf('return (', hookAt)) found.push('the hook runs before the tab returns');
+    if (/useAnnotationExports\(/.test(panel.slice(panel.indexOf('export const BgcAnnotationPanel')))) found.push('the not-computed tab asks for the listing: only an annotated cluster does');
+    return found;
+  }
+
+  const allFindings = (s) => [...apiFindings(s[API]), ...hookFindings(s[HOOK]), ...componentFindings(s[COMPONENT]), ...wiringFindings(s)];
+
+  it('draws the listing the server gave: a labelled section, a link per file with the ring pair, the GenBank files behind a button, the ZIP', () => {
+    assert.deepStrictEqual(allFindings(sources()), []);
+  });
+
+  it('keeps the server\'s refusal words, the file names and the sizes out of the components: the helper words them (the T281 scan reads the new files too)', () => {
+    const component = read(COMPONENT);
+    for (const sentence of ['The server did not list', 'Looking for BGC Annotate', 'This dataset was opened from a file']) {
+      assert.ok(!component.includes(sentence), `the component does not spell the helper's sentence "${sentence}"`);
+    }
+    assert.doesNotMatch(read(HOOK), /\.annotation\b|tools_run/);
+  });
+
+  it('has the Help page say what the section offers and why consolidated/ is unchanged', () => {
+    const help = read('pages', 'HelpPage.tsx');
+    assert.match(help, /Annotated TSV, GFF3 and GenBank:<\/strong>/);
+    assert.match(help, /stay as BGC Mining wrote them/);
+    assert.match(help, /one GenBank per cluster, or all of them in one ZIP/);
+  });
+
+  it('fails when the call, the hook, the section or the wiring loses what this card gives it (the checks, run over mutated sources)', () => {
+    const base = sources();
+    const mutate = (rel, from, to) => {
+      assert.strictEqual(base[rel].split(from).length, 2, `the mutant applies once in ${rel}: ${from}`);
+      return { ...base, [rel]: base[rel].replace(from, to) };
+    };
+    const mutants = [
+      // the client
+      ['the sample is sent unencoded', mutate(API, 'annotation-exports?sample=${encodeURIComponent(sampleId)}`, { signal })', 'annotation-exports?sample=${sampleId}`, { signal })')],
+      ['the request cannot be cancelled', mutate(API, 'annotation-exports?sample=${encodeURIComponent(sampleId)}`, { signal })', 'annotation-exports?sample=${encodeURIComponent(sampleId)}`)')],
+      ['the server\'s words are dropped', mutate(API, 'throw new Error(reason ?? `The server answered HTTP ${res.status} for the annotated exports', 'throw new Error(`The server answered HTTP ${res.status} for the annotated exports')],
+      ['the file is sent unencoded', mutate(API, '&file=${encodeURIComponent(file)}', '&file=${file}')],
+      ['the link carries no sample', mutate(API, 'annotation-exports?sample=${encodeURIComponent(sampleId)}&file=', 'annotation-exports?file=')],
+      // the hook
+      ['the hook asks without a served sample', mutate(HOOK, 'if (!enabled || servedSampleId === null) return undefined;', 'if (!enabled) return undefined;')],
+      ['the hook ignores the switch', mutate(HOOK, 'if (!enabled || servedSampleId === null) return undefined;', 'if (servedSampleId === null) return undefined;')],
+      ['the request is not cancelled', mutate(HOOK, 'return () => controller.abort();', 'return undefined;')],
+      ['a cancelled request is shown as an error', mutate(HOOK, 'if (controller.signal.aborted) return;', '')],
+      ['the answer is taken as it comes', mutate(HOOK, 'settle(exportsFromResponse(payload))', 'settle(payload as never)')],
+      ['the effect is not tied to the attempt', mutate(HOOK, '[enabled, servedSampleId, attempt]', '[enabled, servedSampleId]')],
+      ['an answer is shown for another sample', mutate(HOOK, 'answer.sample === servedSampleId && ', '')],
+      ['an answer is shown for another attempt', mutate(HOOK, ' && answer.attempt === attempt) return', ') return')],
+      ['a dataset from a file reads as loading for ever', mutate(HOOK, 'exports: EXPORTS_NOT_SERVED_VIEW', 'exports: EXPORTS_LOADING_VIEW')],
+      ['the hook fetches itself', { ...base, [HOOK]: `${base[HOOK]}\nexport const x = () => fetch('/api/results/annotation-exports');` }],
+      // the section
+      ['a link without the download attribute', mutate(COMPONENT, '<a href={href} download className', '<a href={href} className')],
+      ['a link under 24 px', mutate(COMPONENT, 'max-w-full min-h-[24px] items-center', 'max-w-full items-center')],
+      ['a link without its dark ring', mutate(COMPONENT, ' dark:focus-visible:ring-cyan-400\';\n\n/** A download link', '\';\n\n/** A download link')],
+      ['a link border under 3:1', mutate(COMPONENT, 'border border-slate-500 dark:border-slate-400 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400\';\n\n/** A download link', 'border border-slate-300 dark:border-slate-600 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400\';\n\n/** A download link')],
+      ['a link without its dark fill', mutate(COMPONENT, 'bg-slate-100 dark:bg-dark-800 hover:bg-slate-200 dark:hover:bg-dark-700 text-slate-900', 'bg-slate-100 hover:bg-slate-200 text-slate-900')],
+      ['an icon announced', mutate(COMPONENT, '<Archive className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />', '<Archive className="w-3.5 h-3.5 shrink-0" />')],
+      ['the file name is not the link text', mutate(COMPONENT, '<span className="min-w-0 font-mono [overflow-wrap:anywhere]">{name}</span>', '<span className="min-w-0 font-mono [overflow-wrap:anywhere]">Download</span>')],
+      ['a long name runs past the screen', mutate(COMPONENT, '<span className="min-w-0 font-mono [overflow-wrap:anywhere]">{name}</span>', '<span className="min-w-0 font-mono">{name}</span>')],
+      ['the section is not named', mutate(COMPONENT, 'aria-labelledby="bgc-annotate-exports-heading"\n      tabIndex={-1}', 'tabIndex={-1}')],
+      ['the section cannot take the focus', mutate(COMPONENT, 'aria-labelledby="bgc-annotate-exports-heading"\n      tabIndex={-1}', 'aria-labelledby="bgc-annotate-exports-heading"')],
+      ['the section draws no ring', mutate(COMPONENT, 'focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-dark-900 focus-visible:outline-none"\n    >', 'focus-visible:outline-none"\n    >')],
+      ['asking again drops the focus', mutate(COMPONENT, '    onRetry();\n    sectionRef.current?.focus();', '    onRetry();')],
+      ['asking again asks nothing', mutate(COMPONENT, '    onRetry();\n    sectionRef.current?.focus();', '    sectionRef.current?.focus();')],
+      ['a dataset with no served sample offers files', mutate(COMPONENT, "const shown = sampleId === null ? EXPORTS_NOT_SERVED_VIEW : view;\n  return (\n    <section", 'const shown = view;\n  return (\n    <section')],
+      ['the not-listed states are silent', mutate(COMPONENT, 'testId="annotation-exports-empty"\n          onRetry={askAgain}\n        />', 'testId="annotation-exports-empty"\n        />')],
+      ['the states are typed', mutate(COMPONENT, "note={shown.state === 'listed' ? EXPORTS_NOT_SERVED : shown.note}", "note=\"Nothing to download\"")],
+      ['a file is typed, not listed', mutate(COMPONENT, '{shown.files.map((entry) => (', "{[{ file: 'fungi_bgc_annotated.tsv', label: 'x', meaning: 'x', base: 'x', size: 'x' }].map((entry) => (")],
+      ['a link is built by hand', mutate(COMPONENT, 'href={getAnnotationExportUrl(sampleId, shown.archive)}', 'href={`/api/results/annotation-exports?sample=${sampleId}&file=exports.zip`}')],
+      ['the ZIP is typed', mutate(COMPONENT, 'getAnnotationExportUrl(sampleId, shown.archive)', "getAnnotationExportUrl(sampleId, 'exports.zip')")],
+      ['the GenBank row exists with none listed', mutate(COMPONENT, '{shown.genbank.length > 0 && (', '{true && (')],
+      ['the GenBank button says nothing of its state', mutate(COMPONENT, 'aria-expanded={open}\n        aria-controls="annotation-genbank-list"', 'aria-controls="annotation-genbank-list"')],
+      ['the button has no type', mutate(COMPONENT, 'type="button"\n        aria-expanded={open}', 'aria-expanded={open}')],
+      ['a cluster is found by position', mutate(COMPONENT, 'genbankOf(shown, bgcId)', 'shown.state === \'listed\' ? shown.genbank[0] : null')],
+      ['a cluster without a file says nothing', mutate(COMPONENT, 'BGC Annotate wrote no GenBank for this cluster', 'Nothing')],
+      ['a refusal is not announced', mutate(COMPONENT, "shown.state === 'error' ? 'alert' : undefined", 'undefined')],
+      ['the heading has no dark pair', mutate(COMPONENT, 'text-slate-900 dark:text-white tracking-tight">', 'text-slate-900 tracking-tight">')],
+      ['the component dims', mutate(COMPONENT, 'text-slate-900 dark:text-slate-100 border border-slate-500', 'text-slate-900 dark:text-slate-100 opacity-80 border border-slate-500')],
+      ['the component opens a window', mutate(COMPONENT, '<a href={href} download className', '<a href={href} onClick={() => window.open(href)} download className')],
+      // the wiring
+      ['the page takes no served sample', mutate(PAGE, 'const { report, setSelectedBgcId, servedSampleId } = useBgcData();', 'const { report, setSelectedBgcId } = useBgcData();\n  const servedSampleId = null;')],
+      ['the page asks for the listing of a dataset with no cluster', mutate(PAGE, 'useAnnotationExports(servedSampleId, bgcs.length > 0)', 'useAnnotationExports(servedSampleId)')],
+      ['the hook after an early return', mutate(PAGE, '  // every hook runs before the early returns below', '  if (bgcs.length === 0 && report.sample_id) return null;\n  // every hook runs before the early returns below')],
+      ['the page loses the section', mutate(PAGE, '      <AnnotationExportsCard sampleId={servedSampleId} view={annotatedExports} onRetry={retryExports} />\n', '')],
+      ['the page cannot ask again', mutate(PAGE, 'onRetry={retryExports} />', 'onRetry={() => undefined} />')],
+      ['the tab does not offer the cluster\'s GenBank', mutate(PANEL, '      <ClusterGenbankDownload sampleId={servedSampleId} bgcId={bgc.consolidated_id} view={annotatedExports} />\n', '')],
+      ['the tab offers another cluster\'s GenBank', mutate(PANEL, 'bgcId={bgc.consolidated_id} view={annotatedExports}', "bgcId=\"BGC_001\" view={annotatedExports}")],
+      ['the not-computed tab asks for the listing', mutate(PANEL, "  const view = bgcAnnotation(bgc);\n  if (view.state !== 'annotated') {", "  const view = bgcAnnotation(bgc);\n  useAnnotationExports(null);\n  if (view.state !== 'annotated') {")],
+    ];
+    for (const [name, mutant] of mutants) assert.ok(allFindings(mutant).length > 0, `the checks must catch: ${name}`);
+  });
+});
+
+describe('BGC Annotate\'s results reach the pages that list clusters or summarise the sample (T368, board decision 42 C223)', () => {
+  // The user asked (2026-10-21) that BGC Annotate's results be "incorporated in all upstream outputs (web interface, json, dashboards and zip
+  // download)". The BGC page's tab (T281) and the step page (T351) already showed them; the dashboard (the BGC Mining step page), the BGC
+  // Explorer, the GCF network's details drawer and the Chemical Classification and Bioactivity & Properties tables now show them too. Every
+  // page gets a view from `utils/annotationRecord.ts` (`annotationCell` for a cluster, `annotationSample` for the sample): the T281 scan
+  // above fails a page that reads the record itself. A cluster with no summary says "Not computed" and why in a few words and draws no role
+  // or count; the sample's card adds up the summaries and nothing else.
+  const read = (...parts) => fs.readFileSync(path.join(webSrcDir, ...parts), 'utf-8');
+  const CELL = path.join('components', 'annotation', 'BgcAnnotateCell.tsx');
+  const CARD = path.join('components', 'dashboard', 'BgcAnnotateCard.tsx');
+  const DASHBOARD = path.join('pages', 'DashboardPage.tsx');
+  const TOP_HITS = path.join('components', 'dashboard', 'TopHitsTable.tsx');
+  const GRID = path.join('components', 'explorer', 'BgcDataGrid.tsx');
+  const DISCOVERY = path.join('pages', 'DiscoveryPage.tsx');
+  const NETWORK = path.join('components', 'network', 'GcfNetworkGraph.tsx');
+  const FILES = [CELL, CARD, DASHBOARD, TOP_HITS, GRID, DISCOVERY, NETWORK];
+  const sources = () => Object.fromEntries(FILES.map((rel) => [rel, read(rel)]));
+  const must = (found, code, pattern, message) => {
+    if (!pattern.test(code)) found.push(message);
+  };
+  const count = (code, pattern) => (code.match(pattern) ?? []).length;
+
+  /** What is wrong with the cell and the drawer line. */
+  function cellFindings(code) {
+    const found = [];
+    must(found, code, /const cell = annotationCell\(bgc\);\s*if \(cell\.state !== 'annotated'\) \{\s*return \(\s*<span data-testid="bgc-annotate-cell" data-state=\{cell\.state\} className="inline-block max-w-\[16rem\] italic text-caption text-slate-600 dark:text-slate-400 \[overflow-wrap:anywhere\] whitespace-normal">\s*\{cell\.word\}\s*<\/span>\s*\);\s*\}/, 'a cluster with no summary is the cell\'s short words, muted in both themes, and draws no role or count');
+    must(found, code, /<p className="text-caption font-semibold text-slate-900 dark:text-slate-100">\{cell\.genesWords\}<\/p>/, 'the cell says how many genes, in the helper\'s words, in both themes');
+    must(found, code, /\{cell\.roles\.map\(\(role\) => \(\s*<li key=\{role\.key\} className="inline-flex items-baseline gap-1">\s*<AnnotationRoleChip role=\{role\.key\} \/>\s*<span className="font-mono text-caption font-semibold text-slate-900 dark:text-slate-100">\{role\.count\}<\/span>/, 'each role is the role chip (words first, colour second) with its count');
+    must(found, code, /<ul className="flex flex-wrap gap-x-2 gap-y-1 list-none">/, 'the roles are a wrapping list');
+    must(found, code, /\{cell\.unknownWords !== null && <p className="text-caption text-slate-700 dark:text-slate-300 \[overflow-wrap:anywhere\]">\{cell\.unknownWords\}<\/p>\}/, 'the unknown share is said only when the summary holds a gene');
+    must(found, code, /min-w-\[12rem\] max-w-\[18rem\] space-y-1 whitespace-normal/, 'the cell has a width of its own and wraps (the tables nowrap their other cells)');
+    must(found, code, /export const BgcAnnotateLine: React\.FC<\{ bgc: ConsolidatedBGC \}> = \(\{ bgc \}\) => \{\s*const cell = annotationCell\(bgc\);/, 'the drawer line comes from the same view');
+    must(found, code, /<span className="italic">\{cell\.word\}<\/span>/, 'the drawer line of a cluster with no summary is the short words');
+    if (/\.annotation\b|tools_run|role_counts|locus_tags|\.roles\.length === 0|title=/.test(code.replace(/\/\*[\s\S]*?\*\//g, ''))) found.push('the cell reads the record itself or hides words in a title');
+    if (/text-slate-[345]00(?! dark)|\btext-white\b|opacity-\d|animate-pulse|dangerouslySetInnerHTML|<a\s|\bsticky\b/.test(code.replace(/dark:text-slate-\d+/g, ''))) found.push('the cell uses a bare light-theme grey, white text, dimming, a link or markup');
+    return found;
+  }
+
+  /** What is wrong with the dashboard's card. */
+  function cardFindings(code) {
+    const found = [];
+    must(found, code, /const sample = annotationSample\(report\.bgcs \|\| \[\]\);/, 'the card adds the dataset\'s clusters up through the helper');
+    must(found, code, /<section\s+aria-labelledby="dashboard-annotate-heading"\s+data-testid="dashboard-annotate"\s+className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white\/95 dark:bg-dark-900\/80 /, 'a labelled section of the dashboard\'s card style, in both themes');
+    must(found, code, /<h3 id="dashboard-annotate-heading" className="text-sm font-semibold text-slate-900 dark:text-slate-100">\s*\{stepLabel\(BGC_ANNOTATE\)\}\s*<\/h3>/, 'the heading is the catalogue\'s label');
+    must(found, code, /<button\s+type="button"\s+onClick=\{onOpenStep\}\s+className="inline-flex min-h-\[24px\] items-center gap-1 [^"]*border border-cyan-700 dark:border-cyan-500 [^"]*focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"/, 'the way to the step page is a typed button of 24 px with a border of 3:1 and the ring pair');
+    must(found, code, /Open \{stepTitle\(BGC_ANNOTATE\)\}/, 'the button names the step from the catalogue');
+    must(found, code, /\{sample\.state !== 'totals' \? \(\s*<>\s*<p [^>]*data-testid="dashboard-annotate-counts">\s*\{overviewWords\(sample\.counts\)\}\s*<\/p>\s*<AnnotationNotComputed note=\{sample\.note\} command \/>/, 'a sample with nothing to add up says the step page\'s sentence with the command, and adds up nothing');
+    must(found, code, /\{overviewWords\(sample\.counts\)\} \{sample\.totals\.genes\} \{sample\.totals\.genes === 1 \? 'gene' : 'genes'\} in the clusters with a summary\./, 'the counts are the helper\'s words and the genes are the totals\'');
+    must(found, code, /\{sample\.totals\.roles\.map\(\(role\) => \(\s*<li key=\{role\.key\} className="inline-flex items-baseline gap-1\.5">\s*<AnnotationRoleChip role=\{role\.key\} \/>/, 'the roles are chips with their totals');
+    must(found, code, /\.filter\(\(level\) => level\.count > 0\)\s*\.map\(\(level\) => \(\s*<li key=\{level\.key\} className="inline-flex items-baseline gap-1\.5">\s*<EvidenceLevelBadge level=\{level\.key\} \/>/, 'the levels that hold a gene are badges with their totals');
+    must(found, code, /\{sample\.totals\.unknown !== null && \(\s*<p data-testid="dashboard-annotate-unknown">/, 'the unknown share is said when the summaries hold one');
+    must(found, code, /\{sample\.totals\.integrity !== null && \(\s*<p data-testid="dashboard-annotate-integrity">/, 'the integrity share is said only when it can be added up');
+    must(found, code, /\{sample\.methods\.length > 0 && \(/, 'the reconciliation method is said only when a summary records one');
+    if (/\.annotation\b|tools_run|role_counts|locus_tags|dangerouslySetInnerHTML|<a\s|\bsticky\b|opacity-\d|animate-pulse|\btext-white\b|BGC_\d|Math\.random/.test(code.replace(/\/\*[\s\S]*?\*\//g, ''))) found.push('the card reads the record, injects markup, dims, uses white text or holds data of its own');
+    return found;
+  }
+
+  /** What is wrong with the pages that list clusters. */
+  function listFindings(s) {
+    const found = [];
+    const dash = s[DASHBOARD];
+    must(found, dash, /import \{ BgcAnnotateCard \} from '\.\.\/components\/dashboard\/BgcAnnotateCard';/, 'the dashboard imports the card');
+    must(found, dash, /import \{ BGC_ANNOTATE, stepRoute \} from '\.\.\/utils\/steps';/, 'the dashboard takes the step page\'s address from the catalogue');
+    must(found, dash, /const openAnnotateStep = \(\) => \{\s*const route = stepRoute\(BGC_ANNOTATE\);\s*if \(route !== null\) navigate\(route\);\s*\};/, 'the card opens the step page through the catalogue\'s route');
+    must(found, dash, /<BgcAnnotateCard onOpenStep=\{openAnnotateStep\} \/>/, 'the dashboard shows the card');
+    if (dash.indexOf('<BgcAnnotateCard') < dash.indexOf('<ToolOverlapMatrix') || dash.indexOf('<BgcAnnotateCard') > dash.indexOf('<TopHitsTable')) found.push('the card sits after the tool matrix and before the top hits');
+    if (/'#\/bgc-annotate'|"#\/bgc-annotate"/.test(dash)) found.push('the dashboard types the step page\'s address');
+    const hits = s[TOP_HITS];
+    must(found, hits, /<th scope="col" className="pb-3 px-3">BGC Annotate<\/th>/, 'the top hits table has a BGC Annotate column header');
+    must(found, hits, /<td colSpan=\{8\} className="py-8/, 'the empty row spans the 8 columns');
+    must(found, hits, /<td className="py-3 px-3 align-top">\s*<BgcAnnotateCell bgc=\{bgc\} \/>\s*<\/td>/, 'each top hit shows the cell');
+    const grid = s[GRID];
+    must(found, grid, /<th scope="col" className="py-3\.5 px-3">BGC Annotate<\/th>/, 'the Explorer has a BGC Annotate column header');
+    must(found, grid, /<td className="py-3\.5 px-3 align-top">\s*<BgcAnnotateCell bgc=\{bgc\} \/>\s*<\/td>/, 'each Explorer row shows the cell');
+    const heads = [...grid.slice(grid.indexOf('<thead>'), grid.indexOf('</thead>')).matchAll(/<th scope="col"[^>]*>([^<]*)<\/th>/g)].map((m) => m[1].trim());
+    if (heads[2] !== 'Nearest candidate captain') found.push('the captain column stays the third (T193)');
+    if (heads.indexOf('BGC Annotate') !== heads.indexOf('Consensus Tier') + 1) found.push('the BGC Annotate column follows Consensus Tier');
+    const discovery = s[DISCOVERY];
+    must(found, discovery, /import \{ BgcAnnotateCell \} from '\.\.\/components\/annotation\/BgcAnnotateCell';/, 'the step pages import the cell');
+    if (count(discovery, /<th scope="col" className="py-2\.5 px-3">BGC Annotate<\/th>/g) !== 2) found.push('the Chemical Classification and the Bioactivity & Properties tables each have a BGC Annotate header');
+    if (count(discovery, /<td className="py-2\.5 px-3 align-top">\s*<BgcAnnotateCell bgc=\{b\} \/>\s*<\/td>/g) !== 2) found.push('and each shows the cell in every row');
+    const network = s[NETWORK];
+    must(found, network, /import \{ BgcAnnotateLine \} from '\.\.\/annotation\/BgcAnnotateCell';/, 'the network imports the line');
+    must(found, network, /const drawerBgc = useMemo\(\s*\(\) => \(selectedNode \? \(\(report\.bgcs \|\| \[\]\)\.find\(\(b\) => b\.consolidated_id === selectedNode\.bgc_id\) \?\? null\) : null\),\s*\[report\.bgcs, selectedNode\],\s*\);/, 'the drawer finds the selected node\'s cluster in the dataset');
+    must(found, network, /<div className="flex justify-between items-start py-0\.5 gap-2" data-testid="gcf-drawer-annotate">\s*<span className="text-slate-600 dark:text-slate-400 shrink-0">\{stepTitle\(BGC_ANNOTATE\)\}:<\/span>\s*\{drawerBgc \? <BgcAnnotateLine bgc=\{drawerBgc\} \/> : <span className="italic text-slate-600 dark:text-slate-400">No cluster record<\/span>\}/, 'the drawer has a BGC Annotate row, with a muted label in both themes and the cluster\'s line');
+    if (network.indexOf('const drawerBgc = useMemo(') > network.indexOf('if (isLoading)') && network.indexOf('if (isLoading)') > 0) found.push('every hook runs before the early returns (error #310, T83)');
+    for (const [name, code] of Object.entries(s)) {
+      if (/<th\b(?![^>]*scope=)/.test(code.replace(/\/\*[\s\S]*?\*\//g, '')) && name !== NETWORK) found.push(`${name} has a header without a scope`);
+    }
+    return found;
+  }
+
+  const allFindings = (s) => [...cellFindings(s[CELL]), ...cardFindings(s[CARD]), ...listFindings(s)];
+
+  it('shows the summary in a cell of each table that lists clusters, in a card on the dashboard and in a row of the GCF details drawer, from the helper\'s views', () => {
+    assert.deepStrictEqual(allFindings(sources()), []);
+  });
+
+  it('keeps the tables\' other columns, their order and their scroll regions (the BGC Annotate column is one more)', () => {
+    const grid = read(GRID);
+    const heads = [...grid.slice(grid.indexOf('<thead>'), grid.indexOf('</thead>')).matchAll(/<th scope="col"[^>]*>([^<]*)<\/th>/g)].map((m) => m[1].trim());
+    assert.deepStrictEqual(heads, [
+      'Cluster ID', 'Biosynthetic Class', 'Nearest candidate captain', 'Structure route', 'Structure', 'BGC-MAP', 'QED', 'Top Bioactivity',
+      'Coordinates & Length', 'Consensus Tier', 'BGC Annotate', 'Top MIBiG Hit', 'GCF ID', 'Actions',
+    ]);
+    for (const rel of [TOP_HITS, DISCOVERY]) assert.match(read(rel), /role="region"\s+aria-label="[^"]+\(scrolls sideways on a narrow screen\)"\s+tabIndex=\{0\}/, `${rel} keeps its labelled scroll region`);
+  });
+
+  it('says on the Help page where BGC Annotate\'s results appear', () => {
+    const help = read('pages', 'HelpPage.tsx');
+    assert.match(help, /The BGC Annotate column:<\/strong>/);
+    assert.match(help, /dashboard/i);
+  });
+
+  it('fails when the cell, the card or a page loses what this card gives it (the checks, run over mutated sources)', () => {
+    const base = sources();
+    const mutate = (rel, from, to) => {
+      assert.strictEqual(base[rel].split(from).length, 2, `the mutant applies once in ${rel}: ${from}`);
+      return { ...base, [rel]: base[rel].replace(from, to) };
+    };
+    const mutants = [
+      // the cell
+      ['a cluster with no summary draws roles', mutate(CELL, "if (cell.state !== 'annotated') {", "if (false) {")],
+      ['the not-computed words are typed', mutate(CELL, '{cell.word}\n      </span>', 'Not computed\n      </span>')],
+      ['the not-computed words lose their dark pair', mutate(CELL, 'italic text-caption text-slate-600 dark:text-slate-400 [overflow-wrap:anywhere] whitespace-normal', 'italic text-caption text-slate-600 [overflow-wrap:anywhere] whitespace-normal')],
+      ['the not-computed words are bare slate-500', mutate(CELL, 'italic text-caption text-slate-600 dark:text-slate-400 [overflow-wrap:anywhere] whitespace-normal', 'italic text-caption text-slate-500 dark:text-slate-400 [overflow-wrap:anywhere] whitespace-normal')],
+      ['the gene count is typed', mutate(CELL, '<p className="text-caption font-semibold text-slate-900 dark:text-slate-100">{cell.genesWords}</p>', '<p className="text-caption font-semibold text-slate-900 dark:text-slate-100">{cell.genes} genes</p>')],
+      ['a role is a plain word with no chip', mutate(CELL, '<AnnotationRoleChip role={role.key} />', '<span>{role.word}</span>')],
+      ['a role has no count', mutate(CELL, '<span className="font-mono text-caption font-semibold text-slate-900 dark:text-slate-100">{role.count}</span>', '')],
+      ['the unknown share is always said', mutate(CELL, '{cell.unknownWords !== null && <p', '{true && <p')],
+      ['the roles do not wrap', mutate(CELL, 'flex flex-wrap gap-x-2 gap-y-1 list-none', 'flex gap-x-2 gap-y-1 list-none')],
+      ['the cell has no width of its own', mutate(CELL, 'min-w-[12rem] max-w-[18rem] space-y-1 whitespace-normal', 'space-y-1')],
+      ['the cell reads the record', mutate(CELL, 'const cell = annotationCell(bgc);\n  if (cell.state', 'const cell = annotationCell(bgc);\n  const ran = bgc.annotation?.tools_run;\n  if (cell.state')],
+      ['words hide in a title', mutate(CELL, '<p className="text-caption font-semibold text-slate-900 dark:text-slate-100">', '<p title={cell.unknownWords ?? ""} className="text-caption font-semibold text-slate-900 dark:text-slate-100">')],
+      ['the cell dims', mutate(CELL, 'min-w-[12rem] max-w-[18rem] space-y-1', 'min-w-[12rem] max-w-[18rem] opacity-60 space-y-1')],
+      ['the drawer line is not the same view', mutate(CELL, 'export const BgcAnnotateLine: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {\n  const cell = annotationCell(bgc);', 'export const BgcAnnotateLine: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {\n  const cell = annotationCell(null);')],
+      // the card
+      ['the card adds the clusters up itself', mutate(CARD, 'const sample = annotationSample(report.bgcs || []);', 'const sample = { state: \'totals\', totals: { roles: [], levels: [], genes: 0 }, counts: {}, methods: [] } as never;')],
+      ['the card is not named', mutate(CARD, 'aria-labelledby="dashboard-annotate-heading"\n', '')],
+      ['the heading is typed', mutate(CARD, '{stepLabel(BGC_ANNOTATE)}', 'Step 2: BGC Annotate')],
+      ['the button has no type', mutate(CARD, '          type="button"\n          onClick={onOpenStep}', '          onClick={onOpenStep}')],
+      ['the button is under 24 px', mutate(CARD, 'inline-flex min-h-[24px] items-center', 'inline-flex items-center')],
+      ['the button border is under 3:1', mutate(CARD, 'border border-cyan-700 dark:border-cyan-500', 'border border-cyan-500/30')],
+      ['the button has no dark ring', mutate(CARD, 'focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"\n        >\n          <span>Open', 'focus-visible:ring-2 focus-visible:ring-cyan-700 focus-visible:outline-none"\n        >\n          <span>Open')],
+      ['a sample with no summary adds up zeros', mutate(CARD, "{sample.state !== 'totals' ? (", '{false ? (')],
+      ['the not-computed note loses its command', mutate(CARD, '<AnnotationNotComputed note={sample.note} command />', '<AnnotationNotComputed note={sample.note} />')],
+      ['the not-computed note is typed', mutate(CARD, '<AnnotationNotComputed note={sample.note} command />', '<AnnotationNotComputed note="No annotation" command />')],
+      ['the counts are typed', mutate(CARD, '{overviewWords(sample.counts)} {sample.totals.genes}', '{sample.counts.clusters} clusters {sample.totals.genes}')],
+      ['a level with no gene is listed', mutate(CARD, '.filter((level) => level.count > 0)\n', '')],
+      ['the integrity is always said', mutate(CARD, '{sample.totals.integrity !== null && (', '{true && (')],
+      ['the unknown share is always said', mutate(CARD, '{sample.totals.unknown !== null && (', '{true && (')],
+      ['the method is always said', mutate(CARD, '{sample.methods.length > 0 && (', '{true && (')],
+      ['the card reads the record', mutate(CARD, 'const sample = annotationSample(report.bgcs || []);', 'const sample = annotationSample(report.bgcs || []);\n  const first = (report.bgcs || [])[0]?.annotation;')],
+      // the pages
+      ['the dashboard drops the card', mutate(DASHBOARD, '        <BgcAnnotateCard onOpenStep={openAnnotateStep} />\n', '')],
+      ['the dashboard types the step page\'s address', mutate(DASHBOARD, 'const route = stepRoute(BGC_ANNOTATE);\n    if (route !== null) navigate(route);', "navigate('#/bgc-annotate');")],
+      ['the card sits before the tool matrix', mutate(DASHBOARD, '      {/* Row 3: BGC Annotate\'s results for the sample (T368) */}\n      <div>\n        <BgcAnnotateCard onOpenStep={openAnnotateStep} />\n      </div>\n', '')],
+      ['the top hits lose the column header', mutate(TOP_HITS, '<th scope="col" className="pb-3 px-3">BGC Annotate</th>', '')],
+      ['the top hits lose the cell', mutate(TOP_HITS, '<BgcAnnotateCell bgc={bgc} />', '')],
+      ['the top hits\' empty row spans the old width', mutate(TOP_HITS, '<td colSpan={8} className="py-8', '<td colSpan={7} className="py-8')],
+      ['the Explorer loses the column header', mutate(GRID, '<th scope="col" className="py-3.5 px-3">BGC Annotate</th>', '')],
+      ['the Explorer loses the cell', mutate(GRID, '<BgcAnnotateCell bgc={bgc} />', '')],
+      ['the Explorer\'s BGC Annotate header moves before Consensus Tier', mutate(GRID, '<th scope="col" className="py-3.5">Consensus Tier</th>\n              <th scope="col" className="py-3.5 px-3">BGC Annotate</th>', '<th scope="col" className="py-3.5 px-3">BGC Annotate</th>\n              <th scope="col" className="py-3.5">Consensus Tier</th>')],
+      ['the classification table loses the cell', (() => {
+        const code = base[DISCOVERY];
+        const at = code.indexOf('<BgcAnnotateCell bgc={b} />');
+        return { ...base, [DISCOVERY]: code.slice(0, at) + code.slice(at + '<BgcAnnotateCell bgc={b} />'.length) };
+      })()],
+      ['the bioactivity table loses its header', (() => {
+        const code = base[DISCOVERY];
+        const at = code.lastIndexOf('<th scope="col" className="py-2.5 px-3">BGC Annotate</th>');
+        return { ...base, [DISCOVERY]: code.slice(0, at) + code.slice(at + '<th scope="col" className="py-2.5 px-3">BGC Annotate</th>'.length) };
+      })()],
+      ['the network drawer loses its row', mutate(NETWORK, '{drawerBgc ? <BgcAnnotateLine bgc={drawerBgc} /> : <span className="italic text-slate-600 dark:text-slate-400">No cluster record</span>}', '')],
+      ['the drawer\'s label has no dark pair', mutate(NETWORK, '<span className="text-slate-600 dark:text-slate-400 shrink-0">{stepTitle(BGC_ANNOTATE)}:</span>', '<span className="text-slate-600 shrink-0">{stepTitle(BGC_ANNOTATE)}:</span>')],
+      ['the drawer finds the cluster by position', mutate(NETWORK, '(report.bgcs || []).find((b) => b.consolidated_id === selectedNode.bgc_id)', '(report.bgcs || [])[0]')],
+    ];
+    for (const [name, mutant] of mutants) assert.ok(allFindings(mutant).length > 0, `the checks must catch: ${name}`);
   });
 });

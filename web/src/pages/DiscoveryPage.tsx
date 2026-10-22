@@ -19,6 +19,7 @@ import { DeepPkSampleSummary } from '../components/bioactivity/DeepPkProfileCard
 import { ChamoisSampleSummary } from '../components/classification/ChamoisClassesCard';
 import { isHighBioactivity, topBioactivityScore } from '../utils/bioactivityScores';
 import { PartialStructureSummary, WithheldValue } from '../components/common/PartialStructure';
+import { BgcAnnotateCell } from '../components/annotation/BgcAnnotateCell';
 import { PARTIAL_STRUCTURE_CONSEQUENCE, countPartialStructures, withheldReason } from '../utils/structureCompleteness';
 import { matchesRouteFilter, routeFilterEmptyNote, routeFilterGroup } from '../utils/structureRoute';
 import { BIOACTIVITY_PROPERTIES, CHEMICAL_CLASSIFICATION, CHEMICAL_STRUCTURE, stepBadge, stepTitle } from '../utils/steps';
@@ -270,6 +271,7 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stageFoc
                   <th scope="col" className="py-2.5 px-3">MIBiG-hit Biosynthetic Class</th>
                   <th scope="col" className="py-2.5 px-3">Rule-based Class</th>
                   <th scope="col" className="py-2.5 px-3">BGC-MAC Prediction</th>
+                  <th scope="col" className="py-2.5 px-3">BGC Annotate</th>
                   <th scope="col" className="py-2.5 px-3 text-right">Action</th>
                 </tr>
               </thead>
@@ -309,6 +311,9 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stageFoc
                         ) : (
                           '—'
                         )}
+                      </td>
+                      <td className="py-2.5 px-3 align-top">
+                        <BgcAnnotateCell bgc={b} />
                       </td>
                       <td className="py-2.5 px-3 text-right">
                         <button
@@ -377,6 +382,7 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stageFoc
                   <th scope="col" className="py-2.5 px-3">QED</th>
                   <th scope="col" className="py-2.5 px-3">Lipinski</th>
                   <th scope="col" className="py-2.5 px-3">Top Predicted Bioactivity</th>
+                  <th scope="col" className="py-2.5 px-3">BGC Annotate</th>
                   <th scope="col" className="py-2.5 px-3 text-right">Action</th>
                 </tr>
               </thead>
@@ -474,6 +480,9 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stageFoc
                         ) : (
                           <BioactivityNotComputed inline />
                         )}
+                      </td>
+                      <td className="py-2.5 px-3 align-top">
+                        <BgcAnnotateCell bgc={b} />
                       </td>
                       <td className="py-2.5 px-3 text-right">
                         <button

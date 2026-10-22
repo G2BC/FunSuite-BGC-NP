@@ -1,7 +1,8 @@
 """T350 (decision 42, option B): BGC Annotate's BGC-level evidence rows are not in the dataset, one BGC's are served.
 
-``GET /api/results`` leaves ``context_rows`` out of every BGC's ``annotation`` (and so does a web job's write of the merged
-dataset into ``consolidated/fungi_bgc_consolidated.json``); ``GET /api/results/annotation-context?sample=&bgc=`` gives one
+``GET /api/results`` leaves ``context_rows`` out of every BGC's ``annotation`` (and so does the one write of the merged
+dataset, ``merged/fungi_bgc_merged.json``: a web job, ``funsuite merge-reports``, the Snakemake rule, T368);
+``GET /api/results/annotation-context?sample=&bgc=`` gives one
 BGC's rows from the sample's ``bgc_annotate/bgc_annotate.json``. The checks every endpoint of the family shares live in
 ``FunSuiteServerHandler._handle_annotation_rows`` and are tested once here, through the registry. T352 added the second
 endpoint, ``GET /api/results/annotation-evidence``: a BGC's genes' rows from the sample's gene evidence tables, which the
@@ -38,7 +39,7 @@ from funsuite_bgc_np.server.annotation_rows import (
     gene_evidence_rows,
     tree_file,
 )
-from funsuite_bgc_np.server.pipeline_runner import enrich_consolidated_json, load_merged_dataset
+from funsuite_bgc_np.server.pipeline_runner import load_merged_dataset, write_merged_dataset
 
 BGC = "BGC_001_NC_007199.1"
 ENDPOINT = "/api/results/annotation-context"
@@ -171,13 +172,15 @@ class TestTheDatasetLeavesTheRowsOut:
         served = json.dumps(load_merged_dataset(sample / step_reports.BGC_MINING_REPORT).data)
         assert len(served) < report_size / 10
 
-    def test_a_web_jobs_write_of_the_dataset_leaves_them_out_and_the_report_keeps_them(self, tmp_path):
+    def test_the_merged_datasets_write_leaves_them_out_and_the_report_keeps_them(self, tmp_path):
         sample = _tree(tmp_path)
         consolidated = sample / step_reports.BGC_MINING_REPORT
+        consolidated_bytes = consolidated.read_bytes()
         report_bytes = (sample / step_reports.BGC_ANNOTATE_REPORT).read_bytes()
-        enrichment = enrich_consolidated_json(consolidated)
+        enrichment = write_merged_dataset(consolidated)
         assert enrichment.failures == [] and enrichment.save_error is None
-        written = json.loads(consolidated.read_text(encoding="utf-8"))
+        assert consolidated.read_bytes() == consolidated_bytes  # T368: consolidated/ is never rewritten
+        written = json.loads((sample / step_reports.MERGED_DATASET_REPORT).read_text(encoding="utf-8"))
         assert "context_rows" not in written["bgcs"][0]["annotation"]
         assert written["bgcs"][0]["annotation"]["bgc_id"] == BGC
         assert (sample / step_reports.BGC_ANNOTATE_REPORT).read_bytes() == report_bytes

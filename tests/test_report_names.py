@@ -294,11 +294,20 @@ class TestATreeWrittenBeforeTheFiveStepsIsNotRead:
         sample = _old_tree(tmp_path)
         with pytest.raises(pipeline_runner.PreFiveStepTreeDataset, match="predates the five-step layout"):
             pipeline_runner.load_merged_dataset(sample / step_reports.BGC_MINING_REPORT)
-        # the web job's own write refuses it the same way, before anything is written
+        # the one write of the merged dataset (a web job, `funsuite merge-reports`) refuses it the same way, before anything is written
         before = (sample / step_reports.BGC_MINING_REPORT).read_bytes()
         with pytest.raises(pipeline_runner.PreFiveStepTreeDataset):
-            pipeline_runner.enrich_consolidated_json(sample / step_reports.BGC_MINING_REPORT)
+            pipeline_runner.write_merged_dataset(sample / step_reports.BGC_MINING_REPORT)
         assert (sample / step_reports.BGC_MINING_REPORT).read_bytes() == before
+        assert not (sample / step_reports.MERGED_DIR).exists()
+
+    def test_merge_reports_is_a_usage_error_and_writes_nothing(self, tmp_path, capsys):
+        sample = _old_tree(tmp_path)
+        with pytest.raises(SystemExit) as exit_info:
+            main(["merge-reports", str(sample), "--log-dir", str(tmp_path / "logs")])
+        assert exit_info.value.code == 2
+        assert "this results tree predates the five-step layout" in capsys.readouterr().err
+        assert not (sample / step_reports.MERGED_DIR).exists() and not (tmp_path / "logs").exists()
 
     def test_every_old_report_is_one_the_layout_check_knows(self):
         assert {old for old, _ in PRE_FIVE_STEP_REPORTS.values()} == {OLD_STRUCTURE, OLD_CLASSIFICATION, OLD_BIOACTIVITY}

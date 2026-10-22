@@ -219,6 +219,7 @@ Every caller of the old names changes with the CLI: `workflow/scripts/strategies
 |---|---|
 | `results/{sample}/consolidated/` (`fungi_bgc_consolidated.json`, `.tsv`, `.gff3`, `.gbk`) | Unchanged: the consolidation output of BGC Mining. |
 | — | `results/{sample}/bgc_annotate/` (new; T262 and T263 name its files) |
+| — | `results/{sample}/merged/fungi_bgc_merged.json` (new, T368, board decision 51): BGC Mining's report with the results of every step that has run merged in; `consolidated/` is never rewritten |
 | `results/{sample}/structures/` | `results/{sample}/chemical_structure/` |
 | `structures/step2_predictions.json` | `chemical_structure/chemical_structure.json` |
 | `structures/stachelhaus_nn_predictions.tsv`, `structures/structure_routes.tsv`, `structures/raichu/`, `structures/hints/`, `structures/fungi_bgc_consolidated_with_structures.json` | the same names under `chemical_structure/` |
@@ -445,10 +446,18 @@ lines written in the new numbering by T249–T253 were checked one by one. Left 
   included, within about 4 s (up to four containers at once), well inside the 10 s before the SIGKILL. A SIGKILL of that
   group (never sent while it ends in time) is the one thing that leaves a container behind: the containers are started
   without `--rm`, and a running one finishes its task and stays `Exited`.
-- **One constraint for T262 and T280.** BGC Annotate must not rewrite `consolidated/fungi_bgc_consolidated.json`, which
+- **One constraint for T262 and T280, and what T368 made of it.** BGC Annotate must not rewrite `consolidated/fungi_bgc_consolidated.json`, which
   Step 3 reads while Step 2 runs. Its summary block (decision 31) is written in its own report and reaches the
-  consolidated dataset through the merge that already exists (`merge_step_reports` / `load_merged_dataset`). Otherwise
-  Snakemake sees one file written by two rules, and a web job races on it.
+  dataset through the merge that already exists (`merge_step_reports` / `load_merged_dataset`). Otherwise
+  Snakemake sees one file written by two rules, and a web job races on it. **The merged dataset (T368, board decision 51 of
+  2026-10-22).** The merge is also written to disk, after every step has ended, as `merged/fungi_bgc_merged.json`: by a web job at
+  its end (it used to rewrite `consolidated/fungi_bgc_consolidated.json` in place), by `funsuite merge-reports results/<sample>`
+  for a CLI tree and by the Snakemake rule `merged_dataset`, the last rule of a sample, which waits for the report of every step
+  the run makes (BGC Annotate's always) and runs that command. The three give the same file for the same reports; `consolidated/`
+  stays as BGC Mining wrote it on every path. It cannot be the file written back: with the default rerun triggers a real dry run
+  after rewriting it planned `bgc_annotate`, `chemical_structure`, `chemical_classification`, `bioactivity_properties` and the
+  merge ("updated input files"), and after rewriting the merged dataset nothing. The annotated TSV, GFF3 and GenBank are
+  BGC Annotate's own exports (`bgc_annotate/exports/`, T280): the web offers them as downloads and the results ZIP holds them.
 - **Cores** (open question 4). Each rule takes every core Snakemake was given (decision 17, `rule_cpus` in
   `common.smk`). So under `--cores N` Snakemake runs `bgc_annotate` and `chemical_structure` of one sample one after the
   other. They overlap only with a `threads:` override or on a cluster.

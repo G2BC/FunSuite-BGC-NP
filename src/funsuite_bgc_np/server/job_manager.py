@@ -352,7 +352,7 @@ class JobManager:
                 outcome = (
                     f"completed with {len(job.warnings)} warning(s)" if job.warnings else "successfully completed"
                 )
-                self.append_log_unlocked(job, f"Pipeline {outcome}! Results consolidated at: {results_path}")
+                self.append_log_unlocked(job, f"Pipeline {outcome}! Merged dataset at: {results_path}")
 
     def fail_job(self, job_id: str, error_message: str) -> None:
         with self._lock:
