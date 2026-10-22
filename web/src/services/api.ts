@@ -48,6 +48,10 @@ export interface PipelineStartOptions {
   // PARAS (T243): true adds upstream PARAS's standard model as a fourth A-domain predictor of Chemical Structure, run locally
   // (nothing is sent anywhere). Off unless the user ticks the box; a JSON boolean only, never a model, environment or path.
   paras?: boolean;
+  // CUPP (T394, decision 42; decision 38's opt-in pattern): true adds BGC Annotate's `cupp` annotator (CUPP 4.0.0 with its 2023.1
+  // library, run locally: nothing is sent anywhere) to the job's annotators. Off unless the user ticks the box; a JSON boolean
+  // only, never a binary, library or path.
+  cupp?: boolean;
 }
 
 /** What the server can run for the tools whose inputs or modes the launcher collects (T70, T71). */
@@ -71,6 +75,11 @@ export interface LauncherToolAvailability {
   chamois: { ready: boolean; errors: string[] };
   /** PARAS's local checks (its helper environment, programs, packages and the pinned model files); nothing is sent anywhere. */
   paras: { ready: boolean; errors: string[] };
+  /**
+   * CUPP's local checks (T394: BGC Annotate's opt-in annotator; its installation, every pinned file at its pinned size, and this
+   * platform's binary answering its pinned version); nothing is downloaded or sent anywhere.
+   */
+  cupp: { ready: boolean; errors: string[] };
 }
 
 export interface PipelineStartResult {
@@ -289,7 +298,7 @@ export async function uploadGenomeFile(file: File): Promise<StagedUploadResult> 
 
 /**
  * Readiness of the tools the launcher offers or every job needs (CASSIS, icsBGC, BGC Annotate's InterProScan and SMIPS,
- * Deep-PK, CHAMOIS, PARAS) on the server, from the checks a job's pre-flight runs
+ * Deep-PK, CHAMOIS, PARAS, CUPP) on the server, from the checks a job's pre-flight runs
  */
 export async function fetchLauncherToolAvailability(): Promise<LauncherToolAvailability> {
   const res = await fetch(`${BASE_URL}/api/tools/availability`);

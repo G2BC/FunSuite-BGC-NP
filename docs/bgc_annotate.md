@@ -701,7 +701,7 @@ backticks (the vocabulary's `default: false`, decision 42 for T339): `funsuite b
 
 | Annotator | Card |
 |---|---|
-| `cupp`: CUPP 4.0.0 with its 2023.1 library (the CUPP 2023 release, Zenodo record 23248714, CC BY 4.0) on the BGC proteins, the CUPP group, CAZy family, subfamily and EC numbers of each annotation it marks significant (§24; setup tool `cupp`; the launcher's box is card T394) | T339 |
+| `cupp`: CUPP 4.0.0 with its 2023.1 library (the CUPP 2023 release, Zenodo record 23248714, CC BY 4.0) on the BGC proteins, the CUPP group, CAZy family, subfamily and EC numbers of each annotation it marks significant (§24; setup tool `cupp`; the launcher's box, T394) | T339 |
 | fungal SM family HMM library (Pyr4, Fsa2, LepI, MBL thioesterases, dirigent hydrolases, ICS and KEP rules) | T283 |
 | core-enzyme sub-annotation Step 3 does not provide (NR-PKS product-template groups, terpene synthase class) | T284 |
 | ConTP transporter TC and substrate prediction | T285 |
@@ -2994,7 +2994,14 @@ doi:10.1093/nar/gkaa375). It writes evidence, never a role or a level (§3.3).
    `_bgc_annotate_annotators`, read like the adapters' switches: `true` or the strings `"true"`, `"yes"`, `"on"`, `"1"`),
    and the `onstart` gate then verifies `cupp`; a web job's JSON boolean `cupp` (`POST /api/pipeline/start`, anything else
    refused) adds it and is recorded in `metadata.parameters.bgc_annotate.cupp` (`requested`, and when asked the version,
-   library, record, archive sha256 and options); the launcher has no box for it yet (card T394). Naming `cupp` in an
+   library, record, archive sha256 and options); the launcher has a box for it (T394): *Add CUPP groups for the CAZymes (CUPP 4.0.0, runs locally, sends nothing anywhere;
+   about 40 s and 11 GB of memory)* in the launcher's BGC Annotate options, unticked by default and unticked again by *Defaults*
+   and by a replaced genome, which sends `cupp: true` only when ticked (a JSON boolean, never a path or a library). Its status
+   line is the server's: `GET /api/tools/availability` carries `cupp: {ready, errors}`, `check_tool_health("cupp")`, the same
+   check the job's pre-flight runs (§24.2: the installation, every file at its pinned size, and this platform's binary
+   answering `cupp --version`, the one thing it runs; nothing is downloaded or sent), shown as ready, not ready with the first
+   error, checking, or could not check, and a ticked box that is not ready blocks *Start Pipeline* naming `funsuite setup --tools
+   cupp`. Naming `cupp` in an
    explicit list runs it too. A run that leaves it off records it `not_requested` with "opt-in, not asked for: funsuite
    bgc-annotate --cupp, bgc_annotate.cupp.enabled: true in the config, or a web job's cupp option". The standalone
    `funsuite cupp` (Snakemake adapter `cupp`, `timeouts.cupp`) runs it on a sample's BGC proteins, writing `<sample>/cupp/`
