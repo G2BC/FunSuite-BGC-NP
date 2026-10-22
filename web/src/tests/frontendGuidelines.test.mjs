@@ -13844,3 +13844,188 @@ describe('BGC Annotate has a step page, the strip keeps all its tabs reachable a
     for (const [name, check, source] of mutants) assert.ok(check(source).length > 0, `the check must catch: ${name}`);
   });
 });
+
+describe('BGC Annotate\'s annotated TSV, GFF3 and GenBank are offered as downloads, from the server\'s listing (T368, board decision 51)', () => {
+  // `consolidated/` stays as BGC Mining wrote it (an input of Chemical Structure and BGC Annotate), so the files that carry the summaries are
+  // BGC Annotate's own copies in `bgc_annotate/exports/` (T280). The server lists them (`GET /api/results/annotation-exports`, data dictionary
+  // §8.N, `server/annotation_exports.py`) and sends one as an attachment; the step page offers each file and the ZIP, a cluster's tab its
+  // own GenBank. `utils/annotationExports.ts` words the listing (`annotationExports.test.mjs`), `utils/useAnnotationExports.ts` asks for
+  // it, and `components/common/AnnotationExports.tsx` draws it: a file is a link because the listing holds it, never because a name was
+  // expected, and until the listing is in, when the server refused or when the dataset was opened from a file, the section says which.
+  const read = (...parts) => fs.readFileSync(path.join(webSrcDir, ...parts), 'utf-8');
+  const COMPONENT = path.join('components', 'common', 'AnnotationExports.tsx');
+  const HOOK = path.join('utils', 'useAnnotationExports.ts');
+  const API = path.join('services', 'api.ts');
+  const PAGE = path.join('pages', 'BgcAnnotatePage.tsx');
+  const PANEL = path.join('components', 'annotation', 'BgcAnnotationPanel.tsx');
+  const must = (found, code, pattern, message) => {
+    if (!pattern.test(code)) found.push(message);
+  };
+
+  function sources() {
+    return Object.fromEntries([COMPONENT, HOOK, API, PAGE, PANEL].map((rel) => [rel, read(rel)]));
+  }
+
+  /** What is wrong with the client call and the link builder in `services/api.ts`. */
+  function apiFindings(code) {
+    const found = [];
+    const call = code.slice(code.indexOf('export async function fetchAnnotationExports'), code.indexOf('export function getAnnotationExportUrl'));
+    must(found, call, /fetchAnnotationExports\(sampleId: string, signal\?: AbortSignal\): Promise<AnnotationExportsResponse> \{/, 'the call is typed and cancellable');
+    must(found, call, /fetch\(`\$\{BASE_URL\}\/api\/results\/annotation-exports\?sample=\$\{encodeURIComponent\(sampleId\)\}`, \{ signal \}\)/, 'it asks the exports endpoint for the sample, encoded, with the request\'s signal');
+    must(found, call, /if \(!res\.ok\) \{\s*const reason = await responseErrorMessage\(res\);\s*throw new Error\(reason \?\? /, 'a refusal throws the server\'s own words');
+    const link = code.slice(code.indexOf('export function getAnnotationExportUrl'));
+    must(found, link, /getAnnotationExportUrl\(sampleId: string, file: string\): string \{\s*return `\$\{BASE_URL\}\/api\/results\/annotation-exports\?sample=\$\{encodeURIComponent\(sampleId\)\}&file=\$\{encodeURIComponent\(file\)\}`;/, 'the link carries the sample and the file, both encoded');
+    if (code.indexOf('export async function fetchAnnotationExports') < code.indexOf('export function getResultsDownloadUrl')) found.push('the exports call sits after getResultsDownloadUrl, where the T352 slice of the gene-rows call ends');
+    return found;
+  }
+
+  /** What is wrong with the hook. */
+  function hookFindings(code) {
+    const found = [];
+    must(found, code, /export function useAnnotationExports\(servedSampleId: string \| null, enabled = true\): \{ exports: ExportsView; retry: \(\) => void \} \{/, 'the hook takes the served sample and a switch');
+    must(found, code, /if \(!enabled \|\| servedSampleId === null\) return undefined;/, 'it asks nothing without a served sample or when switched off');
+    must(found, code, /const controller = new AbortController\(\);/, 'the request can be cancelled');
+    must(found, code, /return \(\) => controller\.abort\(\);/, 'it is cancelled when the sample changes or the component goes');
+    must(found, code, /if \(controller\.signal\.aborted\) return;/, 'a cancelled request is no error');
+    must(found, code, /settle\(exportsFromResponse\(payload\)\)/, 'the answer is worded by the helper');
+    must(found, code, /settle\(exportsFailed\(error instanceof Error \? error\.message : String\(error\)\)\)/, 'the refusal is the server\'s words, worded by the helper');
+    must(found, code, /\}, \[enabled, servedSampleId, attempt\]\);/, 'the request is made again for another sample, another attempt or when it is switched on');
+    must(found, code, /if \(servedSampleId === null\) return \{ exports: EXPORTS_NOT_SERVED_VIEW, retry \};/, 'a dataset opened from a file says so and asks nothing');
+    must(found, code, /if \(answer !== null && answer\.sample === servedSampleId && answer\.attempt === attempt\) return \{ exports: answer\.view, retry \};\s*return \{ exports: EXPORTS_LOADING_VIEW, retry \};/, 'an answer is shown only for the sample and attempt it was fetched for; until then it is loading');
+    if (/fetch\(/.test(code)) found.push('the hook calls fetch itself: services/api.ts does');
+    return found;
+  }
+
+  /** What is wrong with the component. */
+  function componentFindings(code) {
+    const found = [];
+    must(found, code, /<a href=\{href\} download className=\{LINK_CLASS\} data-testid="annotation-export-link">/, 'a download is a plain link with the download attribute');
+    must(found, code, /const LINK_CLASS =\s*'inline-flex max-w-full min-h-\[24px\] items-center [^']*bg-slate-100 dark:bg-dark-800 hover:bg-slate-200 dark:hover:bg-dark-700 text-slate-900 dark:text-slate-100 border border-slate-500 dark:border-slate-400 [^']*focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400';/, 'the link is 24 px high, has a border of 3:1 in both themes and the ring pair');
+    must(found, code, /<Archive className="w-3\.5 h-3\.5 shrink-0" aria-hidden="true" \/> : <Download className="w-3\.5 h-3\.5 shrink-0" aria-hidden="true" \/>/, 'the icons are decorative');
+    must(found, code, /<span className="min-w-0 font-mono \[overflow-wrap:anywhere\]">\{name\}<\/span>\s*<span className="shrink-0 font-normal text-slate-700 dark:text-slate-300">\(\{size\}\)<\/span>/, 'the visible text is the file\'s name and size (its accessible name), and the name breaks anywhere');
+    must(found, code, /<section\s+ref=\{sectionRef\}\s+aria-labelledby="bgc-annotate-exports-heading"\s+tabIndex=\{-1\}/, 'the section is named by its heading and can take the focus');
+    must(found, code, /focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-dark-900 focus-visible:outline-none"\s*>/, 'the section draws its own ring when it takes the focus');
+    must(found, code, /const askAgain = \(\) => \{\s*onRetry\(\);\s*sectionRef\.current\?\.focus\(\);\s*\};/, 'asking again gives the focus to the section, which the refusal\'s button leaves behind (SC 2.4.3)');
+    if ((code.match(/const shown = sampleId === null \? EXPORTS_NOT_SERVED_VIEW : view;/g) ?? []).length !== 2) found.push('a dataset with no served sample offers nothing, in the section and on the cluster\'s line');
+    must(found, code, /\{shown\.state === 'listed' && sampleId !== null \? \(\s*<ul className="space-y-4 list-none">/, 'the files are a list, drawn only for a listing');
+    must(found, code, /<RowsStateNote\s+state=\{shown\.state === 'listed' \? 'not_served' : shown\.state\}\s+note=\{shown\.state === 'listed' \? EXPORTS_NOT_SERVED : shown\.note\}\s+testId="annotation-exports-empty"\s+onRetry=\{askAgain\}\s*\/>/, 'loading, refused and not-askable say which, in the helper\'s words');
+    must(found, code, /\{shown\.files\.map\(\(entry\) => \(\s*<Row key=\{entry\.file\} label=\{entry\.label\} meaning=\{entry\.meaning\}>\s*<ExportDownloadLink href=\{getAnnotationExportUrl\(sampleId, entry\.file\)\} name=\{entry\.base\} size=\{entry\.size\} \/>/, 'each flat file is the listing\'s, linked through getAnnotationExportUrl');
+    must(found, code, /\{shown\.genbank\.length > 0 && \(/, 'the GenBank row exists only when the listing holds one');
+    must(found, code, /aria-expanded=\{open\}\s+aria-controls="annotation-genbank-list"/, 'the GenBank list opens behind a button that says whether it is shown');
+    must(found, code, /<ExportDownloadLink href=\{getAnnotationExportUrl\(sampleId, shown\.archive\)\} name=\{shown\.archive\} size=\{sizeWords\(shown\.bytes\)\} icon="archive" \/>/, 'the ZIP is the listing\'s archive name');
+    must(found, code, /const entry = genbankOf\(shown, bgcId\);/, 'a cluster\'s GenBank is found by its cluster in the listing');
+    must(found, code, /BGC Annotate wrote no GenBank for this cluster/, 'a cluster the listing does not hold says so');
+    must(found, code, /role=\{shown\.state === 'loading' \? 'status' : shown\.state === 'error' \? 'alert' : undefined\}/, 'the cluster\'s line announces loading and a refusal');
+    must(found, code, /<h3 id="bgc-annotate-exports-heading" className="text-base font-bold text-slate-900 dark:text-white tracking-tight">/, 'the heading is in both themes');
+    const noComments = code.replace(/\/\*[\s\S]*?\*\//g, '');
+    if (/href="\/api|href=\{`\/api|\/api\/results/.test(noComments)) found.push('a download address is typed in the component: getAnnotationExportUrl builds it');
+    if (/fetch\(|dangerouslySetInnerHTML|\bsticky\b|opacity-\d|animate-pulse|window\.open|location\.href/.test(noComments)) found.push('the component fetches, injects markup, sticks, dims or navigates itself');
+    if ((code.match(/<button\b/g) ?? []).length !== 1 || (code.match(/<button\b[^>]*type="button"/g) ?? []).length !== 1) found.push('the one button has an explicit type');
+    if (/\.size_bytes|\.bgc_id|\.genbank\b|\.files\b/.test(code.replace(/shown\.(files|genbank)/g, '').replace(/entry\.|files\.|view\./g, ''))) found.push('the component reads the listing\'s fields: the helper makes the view');
+    return found;
+  }
+
+  /** What is wrong with the step page and the cluster tab. */
+  function wiringFindings(s) {
+    const found = [];
+    const page = s[PAGE];
+    const panel = s[PANEL];
+    must(found, page, /const \{ report, setSelectedBgcId, servedSampleId \} = useBgcData\(\);/, 'the page takes the served sample');
+    must(found, page, /const \{ exports: annotatedExports, retry: retryExports \} = useAnnotationExports\(servedSampleId, bgcs\.length > 0\);/, 'the page asks for the listing, only when the dataset holds a cluster');
+    if (page.indexOf('useAnnotationExports(') > page.indexOf('if (bgcs.length === 0 && report.sample_id)')) found.push('every hook runs before the early returns (error #310, T83)');
+    must(found, page, /<AnnotationExportsCard sampleId=\{servedSampleId\} view=\{annotatedExports\} onRetry=\{retryExports\} \/>/, 'the page draws the section with the listing and the way to ask again');
+    must(found, panel, /const \{ exports: annotatedExports \} = useAnnotationExports\(servedSampleId\);/, 'an annotated cluster\'s tab asks for the listing');
+    must(found, panel, /<ClusterGenbankDownload sampleId=\{servedSampleId\} bgcId=\{bgc\.consolidated_id\} view=\{annotatedExports\} \/>\s*<BgcAnnotationCard summary=\{summary\} \/>/, 'the tab offers the cluster\'s own GenBank above its summary');
+    const hookAt = panel.indexOf('useAnnotationExports(');
+    if (hookAt < 0 || hookAt > panel.indexOf('return (', hookAt)) found.push('the hook runs before the tab returns');
+    if (/useAnnotationExports\(/.test(panel.slice(panel.indexOf('export const BgcAnnotationPanel')))) found.push('the not-computed tab asks for the listing: only an annotated cluster does');
+    return found;
+  }
+
+  const allFindings = (s) => [...apiFindings(s[API]), ...hookFindings(s[HOOK]), ...componentFindings(s[COMPONENT]), ...wiringFindings(s)];
+
+  it('draws the listing the server gave: a labelled section, a link per file with the ring pair, the GenBank files behind a button, the ZIP', () => {
+    assert.deepStrictEqual(allFindings(sources()), []);
+  });
+
+  it('keeps the server\'s refusal words, the file names and the sizes out of the components: the helper words them (the T281 scan reads the new files too)', () => {
+    const component = read(COMPONENT);
+    for (const sentence of ['The server did not list', 'Looking for BGC Annotate', 'This dataset was opened from a file']) {
+      assert.ok(!component.includes(sentence), `the component does not spell the helper's sentence "${sentence}"`);
+    }
+    assert.doesNotMatch(read(HOOK), /\.annotation\b|tools_run/);
+  });
+
+  it('has the Help page say what the section offers and why consolidated/ is unchanged', () => {
+    const help = read('pages', 'HelpPage.tsx');
+    assert.match(help, /Annotated TSV, GFF3 and GenBank:<\/strong>/);
+    assert.match(help, /stay as BGC Mining wrote them/);
+    assert.match(help, /one GenBank per cluster, or all of them in one ZIP/);
+  });
+
+  it('fails when the call, the hook, the section or the wiring loses what this card gives it (the checks, run over mutated sources)', () => {
+    const base = sources();
+    const mutate = (rel, from, to) => {
+      assert.strictEqual(base[rel].split(from).length, 2, `the mutant applies once in ${rel}: ${from}`);
+      return { ...base, [rel]: base[rel].replace(from, to) };
+    };
+    const mutants = [
+      // the client
+      ['the sample is sent unencoded', mutate(API, 'annotation-exports?sample=${encodeURIComponent(sampleId)}`, { signal })', 'annotation-exports?sample=${sampleId}`, { signal })')],
+      ['the request cannot be cancelled', mutate(API, 'annotation-exports?sample=${encodeURIComponent(sampleId)}`, { signal })', 'annotation-exports?sample=${encodeURIComponent(sampleId)}`)')],
+      ['the server\'s words are dropped', mutate(API, 'throw new Error(reason ?? `The server answered HTTP ${res.status} for the annotated exports', 'throw new Error(`The server answered HTTP ${res.status} for the annotated exports')],
+      ['the file is sent unencoded', mutate(API, '&file=${encodeURIComponent(file)}', '&file=${file}')],
+      ['the link carries no sample', mutate(API, 'annotation-exports?sample=${encodeURIComponent(sampleId)}&file=', 'annotation-exports?file=')],
+      // the hook
+      ['the hook asks without a served sample', mutate(HOOK, 'if (!enabled || servedSampleId === null) return undefined;', 'if (!enabled) return undefined;')],
+      ['the hook ignores the switch', mutate(HOOK, 'if (!enabled || servedSampleId === null) return undefined;', 'if (servedSampleId === null) return undefined;')],
+      ['the request is not cancelled', mutate(HOOK, 'return () => controller.abort();', 'return undefined;')],
+      ['a cancelled request is shown as an error', mutate(HOOK, 'if (controller.signal.aborted) return;', '')],
+      ['the answer is taken as it comes', mutate(HOOK, 'settle(exportsFromResponse(payload))', 'settle(payload as never)')],
+      ['the effect is not tied to the attempt', mutate(HOOK, '[enabled, servedSampleId, attempt]', '[enabled, servedSampleId]')],
+      ['an answer is shown for another sample', mutate(HOOK, 'answer.sample === servedSampleId && ', '')],
+      ['an answer is shown for another attempt', mutate(HOOK, ' && answer.attempt === attempt) return', ') return')],
+      ['a dataset from a file reads as loading for ever', mutate(HOOK, 'exports: EXPORTS_NOT_SERVED_VIEW', 'exports: EXPORTS_LOADING_VIEW')],
+      ['the hook fetches itself', { ...base, [HOOK]: `${base[HOOK]}\nexport const x = () => fetch('/api/results/annotation-exports');` }],
+      // the section
+      ['a link without the download attribute', mutate(COMPONENT, '<a href={href} download className', '<a href={href} className')],
+      ['a link under 24 px', mutate(COMPONENT, 'max-w-full min-h-[24px] items-center', 'max-w-full items-center')],
+      ['a link without its dark ring', mutate(COMPONENT, ' dark:focus-visible:ring-cyan-400\';\n\n/** A download link', '\';\n\n/** A download link')],
+      ['a link border under 3:1', mutate(COMPONENT, 'border border-slate-500 dark:border-slate-400 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400\';\n\n/** A download link', 'border border-slate-300 dark:border-slate-600 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400\';\n\n/** A download link')],
+      ['a link without its dark fill', mutate(COMPONENT, 'bg-slate-100 dark:bg-dark-800 hover:bg-slate-200 dark:hover:bg-dark-700 text-slate-900', 'bg-slate-100 hover:bg-slate-200 text-slate-900')],
+      ['an icon announced', mutate(COMPONENT, '<Archive className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />', '<Archive className="w-3.5 h-3.5 shrink-0" />')],
+      ['the file name is not the link text', mutate(COMPONENT, '<span className="min-w-0 font-mono [overflow-wrap:anywhere]">{name}</span>', '<span className="min-w-0 font-mono [overflow-wrap:anywhere]">Download</span>')],
+      ['a long name runs past the screen', mutate(COMPONENT, '<span className="min-w-0 font-mono [overflow-wrap:anywhere]">{name}</span>', '<span className="min-w-0 font-mono">{name}</span>')],
+      ['the section is not named', mutate(COMPONENT, 'aria-labelledby="bgc-annotate-exports-heading"\n      tabIndex={-1}', 'tabIndex={-1}')],
+      ['the section cannot take the focus', mutate(COMPONENT, 'aria-labelledby="bgc-annotate-exports-heading"\n      tabIndex={-1}', 'aria-labelledby="bgc-annotate-exports-heading"')],
+      ['the section draws no ring', mutate(COMPONENT, 'focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-dark-900 focus-visible:outline-none"\n    >', 'focus-visible:outline-none"\n    >')],
+      ['asking again drops the focus', mutate(COMPONENT, '    onRetry();\n    sectionRef.current?.focus();', '    onRetry();')],
+      ['asking again asks nothing', mutate(COMPONENT, '    onRetry();\n    sectionRef.current?.focus();', '    sectionRef.current?.focus();')],
+      ['a dataset with no served sample offers files', mutate(COMPONENT, "const shown = sampleId === null ? EXPORTS_NOT_SERVED_VIEW : view;\n  return (\n    <section", 'const shown = view;\n  return (\n    <section')],
+      ['the not-listed states are silent', mutate(COMPONENT, 'testId="annotation-exports-empty"\n          onRetry={askAgain}\n        />', 'testId="annotation-exports-empty"\n        />')],
+      ['the states are typed', mutate(COMPONENT, "note={shown.state === 'listed' ? EXPORTS_NOT_SERVED : shown.note}", "note=\"Nothing to download\"")],
+      ['a file is typed, not listed', mutate(COMPONENT, '{shown.files.map((entry) => (', "{[{ file: 'fungi_bgc_annotated.tsv', label: 'x', meaning: 'x', base: 'x', size: 'x' }].map((entry) => (")],
+      ['a link is built by hand', mutate(COMPONENT, 'href={getAnnotationExportUrl(sampleId, shown.archive)}', 'href={`/api/results/annotation-exports?sample=${sampleId}&file=exports.zip`}')],
+      ['the ZIP is typed', mutate(COMPONENT, 'getAnnotationExportUrl(sampleId, shown.archive)', "getAnnotationExportUrl(sampleId, 'exports.zip')")],
+      ['the GenBank row exists with none listed', mutate(COMPONENT, '{shown.genbank.length > 0 && (', '{true && (')],
+      ['the GenBank button says nothing of its state', mutate(COMPONENT, 'aria-expanded={open}\n        aria-controls="annotation-genbank-list"', 'aria-controls="annotation-genbank-list"')],
+      ['the button has no type', mutate(COMPONENT, 'type="button"\n        aria-expanded={open}', 'aria-expanded={open}')],
+      ['a cluster is found by position', mutate(COMPONENT, 'genbankOf(shown, bgcId)', 'shown.state === \'listed\' ? shown.genbank[0] : null')],
+      ['a cluster without a file says nothing', mutate(COMPONENT, 'BGC Annotate wrote no GenBank for this cluster', 'Nothing')],
+      ['a refusal is not announced', mutate(COMPONENT, "shown.state === 'error' ? 'alert' : undefined", 'undefined')],
+      ['the heading has no dark pair', mutate(COMPONENT, 'text-slate-900 dark:text-white tracking-tight">', 'text-slate-900 tracking-tight">')],
+      ['the component dims', mutate(COMPONENT, 'text-slate-900 dark:text-slate-100 border border-slate-500', 'text-slate-900 dark:text-slate-100 opacity-80 border border-slate-500')],
+      ['the component opens a window', mutate(COMPONENT, '<a href={href} download className', '<a href={href} onClick={() => window.open(href)} download className')],
+      // the wiring
+      ['the page takes no served sample', mutate(PAGE, 'const { report, setSelectedBgcId, servedSampleId } = useBgcData();', 'const { report, setSelectedBgcId } = useBgcData();\n  const servedSampleId = null;')],
+      ['the page asks for the listing of a dataset with no cluster', mutate(PAGE, 'useAnnotationExports(servedSampleId, bgcs.length > 0)', 'useAnnotationExports(servedSampleId)')],
+      ['the hook after an early return', mutate(PAGE, '  // every hook runs before the early returns below', '  if (bgcs.length === 0 && report.sample_id) return null;\n  // every hook runs before the early returns below')],
+      ['the page loses the section', mutate(PAGE, '      <AnnotationExportsCard sampleId={servedSampleId} view={annotatedExports} onRetry={retryExports} />\n', '')],
+      ['the page cannot ask again', mutate(PAGE, 'onRetry={retryExports} />', 'onRetry={() => undefined} />')],
+      ['the tab does not offer the cluster\'s GenBank', mutate(PANEL, '      <ClusterGenbankDownload sampleId={servedSampleId} bgcId={bgc.consolidated_id} view={annotatedExports} />\n', '')],
+      ['the tab offers another cluster\'s GenBank', mutate(PANEL, 'bgcId={bgc.consolidated_id} view={annotatedExports}', "bgcId=\"BGC_001\" view={annotatedExports}")],
+      ['the not-computed tab asks for the listing', mutate(PANEL, "  const view = bgcAnnotation(bgc);\n  if (view.state !== 'annotated') {", "  const view = bgcAnnotation(bgc);\n  useAnnotationExports(null);\n  if (view.state !== 'annotated') {")],
+    ];
+    for (const [name, mutant] of mutants) assert.ok(allFindings(mutant).length > 0, `the checks must catch: ${name}`);
+  });
+});

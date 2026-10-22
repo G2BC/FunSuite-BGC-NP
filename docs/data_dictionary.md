@@ -1432,6 +1432,23 @@ The model checks that every row is a gene row, under its own `evidence_id`, unde
 
 **Size and time** (NC_007199.1, 9 BGCs, 177 genes, every default annotator, T395b's tree; 15 MB of gene evidence tables in 12 tables): one BGC's answer is 9 to 223 rows, 13 KB to 0.30 MB compact (18 KB to 0.41 MB as the server sends it, indented), 223 rows for the largest, BGC_007, and 14 to 28 ms to produce. Every row of the genes of that BGC would be 3,524 rows and 5.0 MB (BGC_003: 2,671 rows, 3.3 MB; the dataset is 0.8 MB): 94 % of the bytes for rows no drawer draws, which is why the answer is the rows the summaries name. A whole genome has about seven times the BGCs and its tables about seven times the lines; the time grows with the tables, the answer with the BGC. No whole-genome BGC Annotate tree exists on the author's host to measure.
 
+### N. The exports endpoint: `AnnotationExports` (`GET /api/results/annotation-exports`, T368)
+
+BGC Annotate's exports (§8.K) are the TSV, GFF3 and GenBank that carry its summaries: `consolidated/` stays as BGC Mining wrote it (it is an input of Chemical Structure and BGC Annotate, and a rewrite of it makes Snakemake run both again), so `bgc_annotate/exports/` holds the annotated copies the user's note asked for (board decision 51, 2026-10-22). The server offers them for download. `GET /api/results/annotation-exports?sample=<sample>` answers the listing as `AnnotationExports`; the same path with `file=<name>` sends that file as an attachment (below). The listing is read from `<results>/<sample>/bgc_annotate/exports/` itself, never from the report and never by opening a file: a file is listed because it is there, and a directory with none is a 404.
+
+| Field | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `sample` | `string` | Yes | The results directory the server answered for (the request's `sample`). |
+| `dir` | `string` | Yes | The exports directory relative to the sample's results tree: `bgc_annotate/exports`. |
+| `files` | `list[AnnotationExportFile]` | Yes | The flat exports the directory holds, in a fixed order (the BGC table, the GFF3, the gene table): `name` (`fungi_bgc_annotated.tsv`, `fungi_bgc_annotated.gff3`, `fungi_bgc_annotated_genes.tsv`), `kind` (`bgc_table`, `gff3`, `gene_table`) and `size_bytes`. |
+| `genbank` | `list[AnnotationExportGenbank]` | Yes | One entry per `clusters/<consolidated_id>.gbk` the directory holds, sorted by name: `name` (`clusters/<bgc_id>.gbk`), `bgc_id` (the consolidated id the file was cut for) and `size_bytes`. |
+| `archive` | `string` | Yes | The `file` that asks for every listed file in one ZIP: `exports.zip`. |
+
+**The download.** `file` is matched against an allow-list and is never a path: the three flat names, `clusters/<id>.gbk` (the id is one plain component of at most 200 characters, `[A-Za-z0-9_][A-Za-z0-9_.+-]*`) or `exports.zip`. The file must be a regular file whose real path, links followed, is inside `bgc_annotate/exports/` (a link to a file inside that directory is served; a link out of it is not listed, is not archived and is a 403 when asked for by name). It is sent as an attachment named `<sample>_<file name>` (an ASCII fallback and the RFC 6266 `filename*`), `Content-Type` `text/tab-separated-values` (the two tables) or `text/plain` (the GFF3 and the GenBank), both `charset=utf-8`, with `X-Content-Type-Options: nosniff`; `exports.zip` is `application/zip`, named `<sample>_annotation_exports.zip`, and holds each listed file as `<sample>/<name>`. The ZIP of the whole results tree (`GET /api/results/download`) holds the same files under `bgc_annotate/exports/`.
+
+**The checks, in order** (those of §8.L, then the endpoint's own; an error is `{"error": <message>, "status": <code>}`): `sample` is a plain name, else 400; the sample is a directory directly under the results root, matched by its exact name, else 404; a tree written before the five-step layout is refused with the one message every reader gives it, 409; then `file`: not on the allow-list 400, not there 404 ("BGC Annotate has not run on this sample, or its last run had no summary to export (the exports are removed then)"), resolving outside the exports directory 403. A blank `file` is no `file`: it asks for the listing. The request is a `GET` behind the Host guard, no CORS header is sent, and nothing is written. The web reads the listing with `fetchAnnotationExports` (`services/api.ts`) and offers each file as a link on the BGC Annotate step page and, for a cluster's own GenBank, on its BGC Annotate tab.
+
+
 ---
 
 ## 9. Chemical Classification Entities

@@ -227,6 +227,35 @@ export interface BgcGeneEvidenceRowsResponse {
   tables: string[];
 }
 
+/** One flat export in the listing of `GET /api/results/annotation-exports` (T368, `AnnotationExportFile` of `models.py`). */
+export interface AnnotationExportFile {
+  name: string;
+  kind: 'bgc_table' | 'gff3' | 'gene_table';
+  size_bytes: number;
+}
+
+/** One per-BGC GenBank in that listing (`AnnotationExportGenbank` of `models.py`): `clusters/<bgc_id>.gbk`. */
+export interface AnnotationExportGenbank {
+  name: string;
+  bgc_id: string;
+  size_bytes: number;
+}
+
+/**
+ * The body of `GET /api/results/annotation-exports?sample=<sample>` (T368, board decision 51, `AnnotationExports` of `models.py`): BGC
+ * Annotate's exports of the summaries in the flat formats of the consolidation, which are the outputs that carry them (`consolidated/` is
+ * BGC Mining's and is never rewritten). `files` are the BGC table, the GFF3 and the gene table the directory holds, `genbank` one GenBank
+ * per BGC, `archive` the `file` that asks for all of them in one ZIP; `dir` is the exports directory inside the sample's results tree.
+ * The listing is read from the directory: a file is listed because it is there.
+ */
+export interface AnnotationExportsResponse {
+  sample: string;
+  dir: string;
+  files: AnnotationExportFile[];
+  genbank: AnnotationExportGenbank[];
+  archive: string;
+}
+
 /**
  * A consolidated gene. Its identity is the input file's (decision 34, T261): the locus tag, the `gene_name` and
  * `product` labels (identity, never evidence), the coordinates and the strand. No functional annotation of the

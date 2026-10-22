@@ -789,6 +789,47 @@ class BgcGeneEvidenceRows(BaseModel):
         return self
 
 
+class AnnotationExportFile(BaseModel):
+    """One flat export in the listing of ``GET /api/results/annotation-exports`` (T368): its ``name`` in
+    ``bgc_annotate/exports/``, what it is (``kind``) and its size in bytes."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: str
+    kind: Literal["bgc_table", "gff3", "gene_table"]
+    size_bytes: int = Field(ge=0)
+
+
+class AnnotationExportGenbank(BaseModel):
+    """One per-BGC GenBank in the listing of ``GET /api/results/annotation-exports`` (T368): ``name`` is
+    ``clusters/<bgc_id>.gbk`` under ``bgc_annotate/exports/`` and ``bgc_id`` the consolidated id it was cut for."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: str
+    bgc_id: str
+    size_bytes: int = Field(ge=0)
+
+
+class AnnotationExports(BaseModel):
+    """The body of ``GET /api/results/annotation-exports?sample=<sample>`` (T368, board decision 51; ``server/annotation_exports.py``).
+
+    BGC Annotate's exports of the summaries in the flat formats of the consolidation, which are the outputs that carry them
+    (``consolidated/`` stays as BGC Mining wrote it): ``files`` the BGC table, the GFF3 and the gene table that the directory
+    holds, ``genbank`` one GenBank per BGC, ``archive`` the name that asks for all of them in one ZIP. ``dir`` is the
+    exports directory relative to the sample's results tree and ``sample`` the results directory the server answered for. The
+    listing is read from the directory, never from the report: a file is listed because it is there.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    sample: str
+    dir: str
+    files: list[AnnotationExportFile]
+    genbank: list[AnnotationExportGenbank]
+    archive: str
+
+
 # The BGC Annotate summaries in the flat exports (T280, docs/data_dictionary.md §8.K). A gene's summary is the attribute
 # of its ``CDS`` line in the GFF3 and the qualifier of its CDS in the GenBank, under the same names; a BGC's summary is
 # a column of the BGC table (TSV). Every value is the report's, as text, and only the ones it records: a gene with no
