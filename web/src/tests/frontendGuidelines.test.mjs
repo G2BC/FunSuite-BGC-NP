@@ -152,12 +152,38 @@ function findOpeningTags(code, tagName) {
 // genome staged). `w-4 h-4` sets the size at rest and `shrink-0` keeps it in a row that runs out of room. Returns the problems found
 // in HomePage's source (empty when all hold): each of the six launcher checkboxes is rendered, and every checkbox the page renders,
 // a new one included, spells all three classes in a plain `className="..."` string (a template literal cannot be read: it fails).
+// T408 (AGENTS.md rule 3, WCAG 2.5.8): the label that wraps a checkbox is its click target, so it is at least 24 px tall BY CLASS too.
+// An option row (the icsBGC, CUPP, PARAS, CHAMOIS and Deep-PK ones) spells `min-h-6 py-0.5` in a plain `className="..."` string: the
+// icsBGC row was 20 px high at 1280 px, where its text is one line, and 100 and 140 px at 390 and 320 px, so only a minimum height
+// holds it at every width. A tool card is a whole-card label whose `p-3.5` alone makes it 28 px and more (91 px measured).
 const LAUNCHER_CHECKBOXES = ['(tool card)', 'icsbgc-anchor-scan-only', 'cupp-opt-in', 'paras-opt-in', 'chamois-opt-in', 'deeppk-opt-in'];
 function launcherCheckboxId(tag) {
   return tag.attributes.match(/\bid="([^"]+)"/)?.[1] ?? '(tool card)';
 }
 function launcherCheckboxTags(home) {
   return findOpeningTags(home, 'input').filter((tag) => /\btype="checkbox"/.test(tag.attributes));
+}
+// The label that wraps a checkbox: the nearest `<label ...>` opened before it with no `</label>` between, else the one that names it.
+function launcherCheckboxLabel(home, tag) {
+  const id = tag.attributes.match(/\bid="([^"]+)"/)?.[1];
+  const before = findOpeningTags(home, 'label').filter((label) => label.index < tag.index);
+  const nearest = before[before.length - 1];
+  if (nearest && !home.slice(nearest.index, tag.index).includes('</label>')) return nearest;
+  return id ? findOpeningTags(home, 'label').find((label) => label.attributes.includes(`htmlFor="${id}"`)) : undefined;
+}
+function launcherRowProblems(home, tag) {
+  const id = launcherCheckboxId(tag);
+  const label = launcherCheckboxLabel(home, tag);
+  if (!label) return [`${id}: the checkbox sits in a label row, its click target`];
+  const card = id === '(tool card)';
+  const plain = label.attributes.match(/\bclassName="([^"]*)"/)?.[1];
+  const template = card ? label.attributes.match(/\bclassName=\{`([^`]*)`/)?.[1] : undefined;
+  const tokens = (plain ?? template ?? '').split(/\s+/);
+  const found = [];
+  for (const token of card ? ['p-3.5'] : ['min-h-6', 'py-0.5']) {
+    if (!tokens.includes(token)) found.push(`${id}: the label row is a click target of at least 24 px (missing ${token})`);
+  }
+  return found;
 }
 function launcherCheckboxProblems(home) {
   const found = [];
@@ -171,6 +197,7 @@ function launcherCheckboxProblems(home) {
     for (const token of ['w-4', 'h-4', 'shrink-0']) {
       if (!tokens.includes(token)) found.push(`${id}: the box keeps its 16 px beside a long label (missing ${token})`);
     }
+    found.push(...launcherRowProblems(home, tag));
   }
   return found;
 }
@@ -833,10 +860,23 @@ describe('icsBGC anchor-scan-only toggle and truthful boundaries (T71)', () => {
     assert.match(toggle.attributes, /checked=\{icsbgcAnchorScanOnly\}/);
     assert.match(toggle.attributes, /focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400/);
     assert.match(toggle.attributes, /aria-describedby="icsbgc-mode-status"/);
-    assert.match(home, /<label htmlFor="icsbgc-anchor-scan-only"/);
+    assert.match(home, /<label htmlFor="icsbgc-anchor-scan-only" className="flex items-start gap-2 min-h-6 py-0\.5 /, 'the label is the click target: at least 24px tall (WCAG 2.5.8, T408)');
     assert.match(home, /id="icsbgc-mode-status"/);
     // Defaults puts cassis.pl boundaries back.
     assert.match(home, /setSelectedTools\(DEFAULT_SELECTED_TOOLS\);\n\s*setIcsbgcAnchorScanOnly\(false\);/);
+  });
+
+  it('icsBGC row fails the guideline scan once it can be shorter than 24 px (T408)', () => {
+    const short = home.replace(
+      '<label htmlFor="icsbgc-anchor-scan-only" className="flex items-start gap-2 min-h-6 py-0.5 ',
+      '<label htmlFor="icsbgc-anchor-scan-only" className="flex items-start gap-2 '
+    );
+    assert.notStrictEqual(short, home, 'the mutation target is in HomePage.tsx');
+    assert.deepStrictEqual(launcherCheckboxProblems(short), [
+      'icsbgc-anchor-scan-only: the label row is a click target of at least 24 px (missing min-h-6)',
+      'icsbgc-anchor-scan-only: the label row is a click target of at least 24 px (missing py-0.5)',
+    ]);
+    assert.deepStrictEqual(launcherCheckboxProblems(home), []);
   });
 
   it('sends the toggle as a boolean only with icsBGC, never a MEME location', () => {
@@ -1803,6 +1843,69 @@ describe('every launcher checkbox keeps its 16 x 16 px box beside a long label (
     );
     assert.notStrictEqual(added, home);
     assert.deepStrictEqual(launcherCheckboxProblems(added), ['extra-opt-in: the box keeps its 16 px beside a long label (missing shrink-0)']);
+  });
+});
+
+describe('the label row of every launcher checkbox is a click target of at least 24 px (T408)', () => {
+  const home = fs.readFileSync(path.join(webSrcDir, 'pages', 'HomePage.tsx'), 'utf-8');
+  const OPTION_ROWS = LAUNCHER_CHECKBOXES.filter((id) => id !== '(tool card)');
+  const tagOf = (id) => launcherCheckboxTags(home).find((t) => launcherCheckboxId(t) === id);
+  const rowFindings = (source) => launcherCheckboxTags(source).flatMap((tag) => launcherRowProblems(source, tag));
+
+  it('holds on the real source: the five option rows spell min-h-6 py-0.5 and the tool cards their p-3.5', () => {
+    assert.deepStrictEqual(rowFindings(home), []);
+    for (const id of OPTION_ROWS) {
+      const label = launcherCheckboxLabel(home, tagOf(id));
+      assert.ok(label, `${id} sits in a label row`);
+      assert.ok(label.attributes.includes(`htmlFor="${id}"`), `${id}: the row that wraps the box is the label that names it`);
+      assert.match(label.attributes, /\bclassName="[^"]*\bflex items-start gap-2 min-h-6 py-0\.5 /, `${id}: the label row spells the pair after items-start gap-2`);
+    }
+    assert.match(launcherCheckboxLabel(home, tagOf('(tool card)')).attributes, /\bp-3\.5\b/);
+  });
+
+  it('fails a row that lost min-h-6 or py-0.5 (or the card its padding), whichever of the six it is', () => {
+    for (const id of LAUNCHER_CHECKBOXES) {
+      const label = launcherCheckboxLabel(home, tagOf(id));
+      const tokens = id === '(tool card)' ? ['p-3.5'] : ['min-h-6', 'py-0.5'];
+      for (const token of tokens) {
+        assert.ok(label.fullTag.includes(` ${token} `), `${id} spells ${token}`);
+        const mutated = home.replace(label.fullTag, label.fullTag.replace(` ${token} `, ' '));
+        assert.notStrictEqual(mutated, home);
+        assert.deepStrictEqual(rowFindings(mutated), [`${id}: the label row is a click target of at least 24 px (missing ${token})`]);
+        assert.deepStrictEqual(launcherCheckboxProblems(mutated), [`${id}: the label row is a click target of at least 24 px (missing ${token})`]);
+      }
+    }
+  });
+
+  it('fails a minimum height in another spelling, a class string the scan cannot read and a box with no label row', () => {
+    for (const id of OPTION_ROWS) {
+      const label = launcherCheckboxLabel(home, tagOf(id));
+      const swap = (from, to) => home.replace(label.fullTag, label.fullTag.replace(from, to));
+      const missing = [`${id}: the label row is a click target of at least 24 px (missing min-h-6)`];
+      assert.deepStrictEqual(rowFindings(swap(' min-h-6 ', ' sm:min-h-6 ')), missing, 'a breakpoint-only minimum leaves the phone widths without it');
+      assert.deepStrictEqual(rowFindings(swap(' min-h-6 ', ' md:min-h-6 ')), missing);
+      assert.deepStrictEqual(rowFindings(swap(' min-h-6 ', ' min-h-60 ')), missing, 'min-h-60 is 15 rem, not 24 px');
+      assert.deepStrictEqual(rowFindings(swap(' min-h-6 ', ' max-h-6 ')), missing, 'a maximum is no minimum');
+      assert.deepStrictEqual(rowFindings(swap(' min-h-6 ', ' h-6 ')), missing, 'a fixed height clips a wrapped label');
+      assert.ok(rowFindings(swap('className="', 'className={`')).length > 0, 'a template literal cannot be read, so it is not trusted');
+      const unwrapped = home
+        .replace(label.fullTag, label.fullTag.replace(`htmlFor="${id}"`, 'htmlFor="not-this-box"'))
+        .replace(tagOf(id).fullTag, `</label>${tagOf(id).fullTag}`);
+      assert.notStrictEqual(unwrapped, home);
+      assert.deepStrictEqual(rowFindings(unwrapped), [`${id}: the checkbox sits in a label row, its click target`]);
+    }
+  });
+
+  it('holds a checkbox added later to the same rule, without a list to update', () => {
+    const row = (classes) =>
+      `<label htmlFor="extra-opt-in" className="${classes}"><input id="extra-opt-in" type="checkbox" className="mt-0.5 w-4 h-4 shrink-0 rounded" /></label>\n                  <label htmlFor="deeppk-opt-in"`;
+    const added = (classes) => home.replace('<label htmlFor="deeppk-opt-in"', row(classes));
+    assert.deepStrictEqual(launcherCheckboxProblems(added('flex items-start gap-2 min-h-6 py-0.5')), []);
+    assert.notStrictEqual(added('flex items-start gap-2'), home);
+    assert.deepStrictEqual(launcherCheckboxProblems(added('flex items-start gap-2')), [
+      'extra-opt-in: the label row is a click target of at least 24 px (missing min-h-6)',
+      'extra-opt-in: the label row is a click target of at least 24 px (missing py-0.5)',
+    ]);
   });
 });
 
