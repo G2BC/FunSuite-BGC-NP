@@ -1381,8 +1381,10 @@ describe('CHAMOIS is opt-in everywhere: launcher box, stage card and Chemical Cl
     assert.match(stepReportsSource(), /CHEMICAL_CLASSIFICATION_REPORT = CHEMICAL_CLASSIFICATION_DIR \/ "chemical_classification\.json"\n/);
     assert.match(runner, /_report_chamois_status\(job_manager, job_id, report3\.metadata, chemical_classification_out\)/);
     assert.doesNotMatch(progress + jobManager, /chamois_results\.json|chamois_predictions\.tsv/);
-    // The completion text names an opt-in tool only when its card completed.
-    assert.match(progress, /t\.id in OPTIONAL_TOOL_LABELS && t\.status === 'completed'/);
+    // The completion text prints an opt-in card only when the job asked for it (T304: the server's `optIn` flag and a card that is not
+    // `bypassed`), in the card's own words; the page keeps no label of its own for CHAMOIS.
+    assert.doesNotMatch(progress, /OPTIONAL_TOOL_LABELS|ChemOnt classes from the BGC genes/);
+    assert.match(read('utils/completionSummary.ts'), /return tool\.optIn === true && tool\.status !== 'bypassed';/);
   });
 
   it('tells "not requested", "requested, no prediction", "no answer" and "unknown" apart, never a zero', () => {
@@ -1549,6 +1551,7 @@ describe('PARAS is opt-in everywhere: launcher box, stage card and the call as r
     home: read('pages/HomePage.tsx'),
     api: read('services/api.ts'),
     progress: read('pages/ProgressPage.tsx'),
+    completion: read('utils/completionSummary.ts'),
     about: read('pages/AboutPipelinePage.tsx'),
     table: read('components/structure/CoreRouteTable.tsx'),
     route: read('utils/structureRoute.ts'),
@@ -1560,7 +1563,7 @@ describe('PARAS is opt-in everywhere: launcher box, stage card and the call as r
   /** Every rule of the PARAS launcher box, its card and its call, as problems found in `src` (empty when all hold). */
   const scan = (src) => {
     const found = [];
-    const { home, api, progress, about, table, route, jobManager, runner } = src;
+    const { home, api, progress, completion, about, table, route, jobManager, runner } = src;
     // the box: a labelled, focusable checkbox, unticked by default, with its status, inside its own titled section
     if (!/const \[paras, setParas\] = useState<boolean>\(false\)/.test(home)) found.push('unticked by default');
     const box = findOpeningTags(home, 'input').find((t) => t.attributes.includes('id="paras-opt-in"'));
@@ -1598,7 +1601,7 @@ describe('PARAS is opt-in everywhere: launcher box, stage card and the call as r
     const entry = jobManager.split('\n').find((l) => l.includes('"id": "paras"'));
     if (!entry || !/"stage": _STRUCTURE\b/.test(entry) || !/"optIn": True/.test(entry)) found.push('a Chemical Structure opt-in card in job_manager.py');
     if (!/_report_paras_status\(job_manager, job_id, report, report_json\)/.test(runner)) found.push('the card is filled from the Chemical Structure report');
-    if (/id: 'paras'/.test(progress) || !/paras: 'PARAS A-domain substrate calls'/.test(progress)) found.push('the completion text names it from the card, no list of its own');
+    if (/id: 'paras'|paras: '/.test(progress) || !/return tool\.optIn === true && tool\.status !== 'bypassed';/.test(completion)) found.push('the completion text prints it from the card (the server\'s opt-in flag), no list of its own');
     // the About page names the opt-in and the rank
     if (!about.includes("name: 'PARAS / PARASECT (tool id: paras)'") || !about.includes('Opt-in:')) found.push('the About page says it is opt-in');
     // the call as recorded: the score kind and the alternatives only when the producer wrote them, the numbers unchanged
@@ -1638,7 +1641,8 @@ describe('PARAS is opt-in everywhere: launcher box, stage card and the call as r
     some(mutated('home', 'paras && availability && !availability.paras.ready', 'false'), 'blocks the launch');
     some(mutated('jobManager', '"stage": _STRUCTURE, "optIn": True},\n', '"stage": _STRUCTURE},\n'), 'opt-in card');
     some(mutated('runner', '_report_paras_status(job_manager, job_id, report, report_json)', 'pass'), 'filled from the Chemical Structure report');
-    some(mutated('progress', "  paras: 'PARAS A-domain substrate calls',\n", ''), 'completion text');
+    some(mutated('completion', "return tool.optIn === true && tool.status !== 'bypassed';", 'return false;'), 'completion text');
+    some(mutated('progress', "export const ProgressPage", "const OPTIONAL = { paras: 'PARAS A-domain substrate calls' };\nexport const ProgressPage"), 'completion text');
     some(mutated('route', '...(scoreKind !== null ? { scoreKind } : {})', 'scoreKind'), 'reads as before');
     some(mutated('table', 'as the predictor gave it{call.scoreKind ? `; score kind ${call.scoreKind}` : \'\'}', 'as the predictor gave it'), 'score kind is printed');
     some(mutated('table', '{call.alternatives && (', '{false && ('), 'alternatives are printed');
@@ -11912,10 +11916,10 @@ describe('A step number is spelled in utils/steps.ts only; the stages and labels
     assert.match(progress, /\) : shownStage && !stageRuns\(shownStage, cards\) \? \(\s*<p className="text-xs text-slate-700 dark:text-slate-300">\{STAGE_NOT_RUN\}<\/p>/);
     // the state of a stage is said in words too, the icon being decorative
     assert.match(progress, /\{hasJob && <span className="sr-only">\{`, \$\{STAGE_STATE_WORDS\[state\]\}`\}<\/span>\}/);
-    // the completion text names the steps a web job does not run, never implies them; since T266 it says BGC Annotate's report
-    // was written, the step's title from the catalogue
-    assert.match(progress, /Not run in a web job: \{stagesNotRun\.map\(\(stage\) => stage\.title\)\.join\(', '\)\}\./);
-    assert.match(progress, /BGC coordinates consolidated, the \{stepTitle\(BGC_ANNOTATE\)\} report written, 2D RAIChU chemical structures synthesized/);
+    // the completion text names the steps a web job does not run, never implies them (T304: from the helper, which words them from
+    // the server's stages, in `utils/completionSummary.ts`; the claims of what the steps produced are gone: the cards' own lines)
+    assert.match(read(path.join('utils', 'completionSummary.ts')), /if \(account\.notRun\.length > 0\) sentences\.push\(`Not run in a web job: \$\{account\.notRun\.join\(', '\)\}\.`\);/);
+    assert.doesNotMatch(progress, /chemical structures synthesized|molecular weights computed/);
     assert.match(progress, /\{stagesRun\} of \{stages\.length\} pipeline steps run in a web job/);
   });
 });
@@ -13252,5 +13256,132 @@ describe('The step tabs are compact: no icon on them and px-2 on every tab, so t
       ['the ring colour gone from the tab', mutate('focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:ring-offset-2', 'focus-visible:ring-offset-2')],
     ];
     for (const [name, source] of mutants) assert.ok(compactStepTabFindings(source).length > 0, `the check must catch: ${name}`);
+  });
+});
+
+describe('The completion dialog and the banner of a finished job say what it produced, in its own record\'s words (T304)', () => {
+  // The dialog said, for every completed job, "BGC coordinates consolidated, the BGC Annotate report written, 2D RAIChU chemical
+  // structures synthesized, BGC-MAC biosynthetic classes predicted, and PIKAChU molecular weights computed for the predicted SMILES",
+  // and the banner under the header the same in other words. T266's live job (one BGC, route Class only) completed with no structure,
+  // no SMILES and no molecular weight, and both still said it. Both now render `CompletionResults`: the steps the job record shows as
+  // finished (`stepAccount`) and one line per tool card that carries a result, in the card's own `logSnippet` (`completionLines`,
+  // `utils/completionSummary.ts`, pinned by `completionSummary.test.mjs`); a card that produced nothing says so in a word of its status.
+  const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+  const stripComments = (code) => code.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\{\/\*[\s\S]*?\*\/\}/g, '').replace(/^\s*\/\/.*$/gm, '');
+  const tokens = (classes) => classes.split(/\s+/).filter(Boolean);
+  const real = () => ({
+    page: read('pages/ProgressPage.tsx'),
+    component: read('components/common/CompletionResults.tsx'),
+    helper: read('utils/completionSummary.ts'),
+  });
+  // A sentence that claims a result for every completed job: the card's words, never the page's, say what a step produced.
+  const CLAIM = /synthesi[sz]ed|chemical structures|structures? (?:were|was|is|are) (?:predicted|drawn|made)|molecular weights? (?:were |was |is |are )?computed|classes predicted|BGC coordinates consolidated|Every step this job runs|Consolidated dataset generated|has completed:/i;
+  const RENDER = '<CompletionResults stages={stages} job={activeJob} tools={cards} />';
+
+  /** Every rule of the dialog's and the banner's text, as the problems found in `src` (empty when all hold). */
+  function scan(src) {
+    const found = [];
+    const { page, component, helper } = src;
+    const pageCode = stripComments(page);
+    const componentCode = stripComments(component);
+    // no sentence of the page, the component or the helper claims a result
+    for (const [name, code] of [['ProgressPage', pageCode], ['CompletionResults', componentCode]]) {
+      const claim = CLAIM.exec(code);
+      if (claim) found.push(`${name} claims a result for every completed job: "${claim[0]}"`);
+    }
+    if (/OPTIONAL_TOOL_LABELS|optionalToolsRan|id: 'raichu'|id: 'pikachu'|id: 'bgcmac'/.test(pageCode)) found.push('the page keeps a list or label of tools of its own (T122)');
+    // the dialog and the banner both render the component, with the job's own record and cards
+    if (!/import \{ CompletionResults \} from '\.\.\/components\/common\/CompletionResults';/.test(page)) found.push('the page imports CompletionResults');
+    const dialogAt = page.indexOf('COMPLETION ALERT MODAL');
+    const headerAt = page.indexOf('HEADER & RUNTIME STATUS BANNER');
+    const bannerAt = page.indexOf('OVERALL COMPLETION BANNER');
+    const barAt = page.indexOf('PIPELINE PROGRESS BAR');
+    if (!(dialogAt >= 0 && dialogAt < headerAt && headerAt < bannerAt && bannerAt < barAt)) found.push('the page keeps its dialog, header, banner and progress bar in this order');
+    const inDialog = page.slice(dialogAt, headerAt).split(RENDER).length - 1;
+    const inBanner = page.slice(bannerAt, barAt).split(RENDER).length - 1;
+    if (inDialog !== 1) found.push(`the completion dialog renders CompletionResults once with the job's stages, record and cards (${inDialog})`);
+    if (inBanner !== 1) found.push(`the completion banner renders CompletionResults once with the job's stages, record and cards (${inBanner})`);
+    if ((page.match(/<CompletionResults\b/g) ?? []).length !== 2) found.push('CompletionResults is rendered in the dialog and the banner only');
+    // the banner's one claim of its own is conditional on the record (`results_path`), the dialog has none
+    if (!/\{\(hasWarnings \|\| activeJob\?\.results_path\) && \(/.test(page) || !page.includes("'The job wrote its consolidated dataset.'")) found.push('the banner says the dataset was written only when the job record has its path');
+    // the component reads the helper and prints what it returns: steps, a list of cards, the word and the reason of each
+    if (!/stepSentences\(stepAccount\(stages, job, tools\)\)/.test(component)) found.push('the steps come from stepSentences(stepAccount(...))');
+    if (!/completionLines\(stages, tools\)/.test(component)) found.push('the lines come from completionLines');
+    if (!/\{line\.cardName\}: \{line\.words\}/.test(component)) found.push('a line prints the card\'s name and its words');
+    if (!/<span className="font-bold text-slate-900 dark:text-white">\{line\.stageTitle\}<\/span>/.test(component)) found.push('a line names its step by the server\'s title');
+    if (!/<ul className="space-y-1\.5" data-testid="completion-results">/.test(component) || !/<li key=\{line\.cardId\} className="flex items-start gap-2">/.test(component)) found.push('the lines are a list');
+    if (!/\{lines\.length === 0 \? \(\s*<p className="leading-relaxed">\{NO_RESULT_CARDS\}<\/p>/.test(component)) found.push('no card recorded: the list says so');
+    // an icon is decorative (the words carry the state), keeps its 16 px, has its dark pair; a text breaks anywhere and may shrink
+    if (!/<Icon className=\{`w-4 h-4 shrink-0 mt-0\.5 \$\{className\}`\} aria-hidden="true" \/>/.test(component)) found.push('the icon is aria-hidden, 16 px and shrink-0');
+    const toneClasses = [...component.matchAll(/className: '([^']*)'/g)].map((m) => m[1]);
+    if (toneClasses.length !== 3 || toneClasses.some((c) => !/\btext-[a-z]+-\d+\b/.test(c) || !/\bdark:text-[a-z]+-\d+\b/.test(c))) found.push('each of the three tones has its text colour and its dark: pair');
+    if (!/<span\s+className=\{`min-w-0 leading-relaxed \[overflow-wrap:anywhere\] \$\{/.test(component)) found.push('a line\'s text may shrink and breaks anywhere (a path or a long reason)');
+    if (!/line\.tone === 'problem' \? 'text-rose-800 dark:text-rose-300 font-semibold' : ''/.test(component)) found.push('a failed or stopped line is bold rose with its dark pair (and says failed or stopped in words)');
+    if (/\bopacity-|animate-pulse|text-\[|overflow-hidden|truncate|shrink-0[^`]*flex-wrap|flex-wrap[^`]*shrink-0/.test(componentCode)) found.push('no opacity, pulse, arbitrary size, clipping or shrink-0 on a wrapping row (T157, T171)');
+    // the helper words a card that produced nothing in a word of its status, and counts nothing
+    if (!/bypassed: 'did not run',/.test(helper) || !/failed: 'failed',/.test(helper) || !/stopped: 'stopped',/.test(helper)) found.push('a card that produced nothing is worded by its status');
+    if (/parseInt|Number\(|\.match\(|new RegExp|\\d/.test(stripComments(helper))) found.push('the helper reads no number out of a card\'s words');
+    return found;
+  }
+
+  it('holds on the real sources', () => {
+    assert.deepStrictEqual(scan(real()), []);
+  });
+
+  it('catches each rule on a mutated source', () => {
+    const base = real();
+    const mutate = (key, from, to) => {
+      assert.strictEqual(base[key].split(from).length, 2, `the mutant applies once in ${key}: ${from.slice(0, 70)}`);
+      return { ...base, [key]: base[key].replace(from, to) };
+    };
+    const mutants = [
+      ['the old sentence back in the dialog', mutate('page', `(T304). */}\n              ${RENDER}\n`, '(T304). */}\n              <p>Every step this job runs has completed: 2D RAIChU chemical structures synthesized.</p>\n'), 'claims a result'],
+      ['a fixed molecular-weight claim', mutate('page', "'The job wrote its consolidated dataset.'", "'Consolidated dataset generated with 2D RAIChU chemical structures and PIKAChU molecular weights.'"), 'claims a result'],
+      ['a claim inside the component', mutate('component', '<p className="leading-relaxed font-semibold">{RESULTS_INTRO}</p>', '<p className="leading-relaxed font-semibold">BGC-MAC biosynthetic classes predicted.</p>'), 'claims a result'],
+      ['a label list of tools back in the page', mutate('page', 'export const ProgressPage', "const OPTIONAL_TOOL_LABELS = { paras: 'x' };\nexport const ProgressPage"), 'list or label of tools'],
+      ['a card id listed in the page', mutate('page', 'export const ProgressPage', "const RESULT = [{ id: 'raichu' }];\nexport const ProgressPage"), 'list or label of tools'],
+      ['the component not imported', mutate('page', "import { CompletionResults } from '../components/common/CompletionResults';\n", ''), 'imports CompletionResults'],
+      ['the dialog without the component', mutate('page', `              {/* What the job produced: the steps its record shows as finished and the tool cards' own lines (T304). */}\n              ${RENDER}\n`, ''), 'completion dialog renders'],
+      ['the banner without the component', mutate('page', `              <div className="mt-2 text-xs text-slate-700 dark:text-slate-300">\n                ${RENDER}\n              </div>`, ''), 'completion banner renders'],
+      ['the component given another record', mutate('page', `{/* What the job produced: the steps its record shows as finished and the tool cards' own lines (T304). */}\n              ${RENDER}`, "{/* What the job produced: the steps its record shows as finished and the tool cards' own lines (T304). */}\n              <CompletionResults stages={stages} job={null} tools={cards} />"), 'completion dialog renders'],
+      ['the dataset claim for a job with no path', mutate('page', '{(hasWarnings || activeJob?.results_path) && (', '{true && ('), 'only when the job record has its path'],
+      ['the steps no longer from the account', mutate('component', 'stepSentences(stepAccount(stages, job, tools))', 'stepSentences({ finished: [], unfinished: [], notRun: [] })'), 'stepSentences(stepAccount'],
+      ['the lines no longer from the helper', mutate('component', 'completionLines(stages, tools)', '[]'), 'completionLines'],
+      ['a line without the card\'s words', mutate('component', '{line.cardName}: {line.words}', '{line.cardName}'), 'name and its words'],
+      ['a line without its step', mutate('component', '{line.stageTitle}</span>', '{line.stageId}</span>'), 'step by the server\'s title'],
+      ['the list a paragraph', mutate('component', '<ul className="space-y-1.5" data-testid="completion-results">', '<div className="space-y-1.5" data-testid="completion-results">'), 'a list'],
+      ['an empty list says nothing', mutate('component', '<p className="leading-relaxed">{NO_RESULT_CARDS}</p>', '<p className="leading-relaxed" />'), 'list says so'],
+      ['an icon announced', mutate('component', 'shrink-0 mt-0.5 ${className}`} aria-hidden="true"', 'shrink-0 mt-0.5 ${className}`}'), 'aria-hidden'],
+      ['an icon squeezed', mutate('component', 'w-4 h-4 shrink-0 mt-0.5', 'w-4 h-4 mt-0.5'), 'shrink-0'],
+      ['a tone without its dark pair', mutate('component', "className: 'text-rose-700 dark:text-rose-400'", "className: 'text-rose-700'"), 'dark: pair'],
+      ['a text that cannot break', mutate('component', 'min-w-0 leading-relaxed [overflow-wrap:anywhere]', 'leading-relaxed'), 'breaks anywhere'],
+      ['a problem in one theme', mutate('component', "'text-rose-800 dark:text-rose-300 font-semibold'", "'text-rose-800 font-semibold'"), 'bold rose'],
+      ['a faded line', mutate('component', '<li key={line.cardId} className="flex items-start gap-2">', '<li key={line.cardId} className="flex items-start gap-2 opacity-60">'), 'no opacity'],
+      ['a clipped line', mutate('component', '<ul className="space-y-1.5" data-testid="completion-results">', '<ul className="space-y-1.5 overflow-hidden" data-testid="completion-results">'), 'no opacity'],
+      ['a failed card worded as did not run', mutate('helper', "failed: 'failed',", "failed: 'did not run',"), 'worded by its status'],
+      ['the helper counting', mutate('helper', 'const recorded = (tool: Pick<ToolTelemetry, \'logSnippet\'>): string => (tool.logSnippet ?? \'\').trim();', "const recorded = (tool: Pick<ToolTelemetry, 'logSnippet'>): string => String(parseInt(tool.logSnippet ?? '', 10));"), 'reads no number'],
+    ];
+    for (const [name, files, words] of mutants) {
+      const got = scan(files);
+      assert.ok(got.some((f) => f.includes(words)), `the scan must catch "${name}" with "${words}": ${JSON.stringify(got)}`);
+    }
+  });
+
+  it('keeps the dialog\'s other parts: the sample name, the warnings, the close button, the two actions', () => {
+    const { page } = real();
+    const dialog = page.slice(page.indexOf('COMPLETION ALERT MODAL'), page.indexOf('HEADER & RUNTIME STATUS BANNER'));
+    assert.match(dialog, /aria-label="Dismiss completion alert"/);
+    assert.match(dialog, /<JobWarningList warnings=\{jobWarnings\} \/>/);
+    assert.match(dialog, /<span>Download Results &amp; Logs \(\.zip\)<\/span>/);
+    assert.match(dialog, /<span>Explore Results &rarr;<\/span>/);
+    assert.match(dialog, /Sample: <strong className="text-cyan-700 dark:text-cyan-300">\{sampleDisplayName\}<\/strong>/);
+    // the two actions come before the list of what the job produced: the list made the dialog 810 px high at 1280 x 900 (527 before) and
+    // 760 at 390 x 844 (599), so with the actions last they were in view without scrolling in 4 of 50 measured completed-job
+    // configurations (12 of 20 on the base), and a dialog that scrolls takes its Close button with it
+    assert.ok(dialog.indexOf('Download Results &amp; Logs (.zip)') > 0 && dialog.indexOf('Download Results &amp; Logs (.zip)') < dialog.indexOf('<CompletionResults'), 'the actions come before the results list');
+    assert.ok(dialog.indexOf('Explore Results &rarr;') < dialog.indexOf('<CompletionResults'), 'the actions come before the results list');
+    const box = /<div className="(p-4 rounded-2xl bg-slate-50 dark:bg-dark-950\/80 [^"]*)">/.exec(dialog);
+    assert.ok(box, 'the content box');
+    for (const token of ['border', 'border-slate-200', 'dark:border-slate-800', 'text-xs', 'text-slate-700', 'dark:text-slate-300']) assert.ok(tokens(box[1]).includes(token), `content box: ${token}`);
   });
 });
