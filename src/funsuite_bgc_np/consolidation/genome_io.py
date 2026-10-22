@@ -12,7 +12,8 @@ derivable translation (:func:`location_strand_unknown`).
 
 GFF3 policy (T402): one reader, :func:`read_gff3_gene_models`, serves the FASTA + GFF3 synthesis here and
 ``funsuite icsbgc``. The ``CDS`` lines of one coding sequence are its parts (one protein, one location in
-transcript order, :func:`gff3_cds_location`), and the values of column 9 are percent-decoded as the GFF3
+transcript order, :func:`gff3_cds_location`); the lines that share an ``ID`` are one CDS, else those of one ``Parent``
+(T409, decision 48: the GFF3 specification's and ``seqret``'s key first), and the values of column 9 are percent-decoded as the GFF3
 specification (v1.26) says (:func:`gff3_decode_value`; :func:`gff3_attribute_value` is the inverse a writer uses).
 A GFF3 ``Name`` is a gene label only on a ``gene`` line (decision 47, T402 part 3): an NCBI ``CDS`` or ``mRNA`` line's
 ``Name`` is its protein or transcript accession, never a gene symbol (:func:`gff3_gene_label`; the consolidation's
@@ -520,8 +521,8 @@ class Gff3GeneModels:
     """The gene models of a GFF3, read once for every reader of a FASTA + GFF3 pair (T402).
 
     ``parents`` holds its ``gene``, ``mRNA`` and ``transcript`` lines by ``ID``. ``cds_groups`` holds the ``CDS``
-    lines by coding sequence, in the order of their first line: the lines of one CDS (its parts) share a key, the
-    ``Parent`` transcript, else the ``ID``, else the coordinates (:func:`read_gff3_gene_models`).
+    lines by coding sequence, in the order of their first line: the lines of one CDS (its parts) share a key, their
+    ``ID``, else their ``Parent`` transcript, else their coordinates (:func:`read_gff3_gene_models`, T409).
     """
 
     parents: dict[str, Gff3ParentLine] = field(default_factory=dict)
@@ -543,9 +544,24 @@ class Gff3GeneModels:
             parent_id = line.attrs.get("Parent", [None])[0]
         return chain
 
+    def transcripts_with_several_cds(self) -> list[str]:
+        """The ``Parent`` transcripts whose ``CDS`` lines make more than one CDS (their groups' ``ID`` differ), in file order.
+
+        The consequence of grouping by ``ID`` (T409): the specification's two reading frames of one mRNA
+        (``cds00003`` and ``cds00004``) are two proteins, and so are the exon lines of a GFF3 that numbers its exons
+        (``ID=T.CDS.1``, ``ID=T.CDS.2``), which are fragments of one. The reader cannot tell the two apart, so a
+        writer of notes (:func:`funsuite_bgc_np.icsbgc.parse_genome_inputs`) counts them.
+        """
+        keys_by_parent: dict[str, set[str]] = {}
+        for key, parts in self.cds_groups.items():
+            parent_id = parts[0].attrs.get("Parent", [None])[0]
+            if parent_id:
+                keys_by_parent.setdefault(parent_id, set()).add(key)
+        return [parent_id for parent_id, keys in keys_by_parent.items() if len(keys) > 1]
+
 
 def read_gff3_gene_models(gff_path: Path) -> Gff3GeneModels:
-    """Read the ``gene`` / ``mRNA`` / ``transcript`` attributes and the ``CDS`` lines of a GFF3, grouped by CDS (T402).
+    """Read the ``gene`` / ``mRNA`` / ``transcript`` attributes and the ``CDS`` lines of a GFF3, grouped by CDS (T402, T409).
 
     The ``CDS`` lines of one coding sequence are its parts (exons): an NCBI GFF3 writes a multi-exon gene as one line
     per exon with one ``ID`` and one ``Parent``, and one CDS is one protein. Upstream reads it so: Fungal_ICSBGCs
@@ -554,12 +570,27 @@ def read_gff3_gene_models(gff_path: Path) -> Gff3GeneModels:
     says the same ("All lines that share an ID must collectively represent a single feature", ``ID`` of
     "Column 9: attributes").
 
-    A group's key is the ``Parent`` (the transcript), else the ``ID``, else the line's coordinates: the rule of the
-    FASTA + GFF3 synthesis since T309, which ``funsuite icsbgc`` now shares. On an NCBI GFF3 the ``Parent`` and the
-    ``ID`` give the same groups (Af293: 30,114 lines, 9,823 CDS either way). They differ in two cases, and the choice
-    between them is card T409: a transcript with several CDS of different ``ID`` (the specification's alternative
-    start codons, ``cds00003`` and ``cds00004`` of one mRNA) is read here as one CDS, and a GFF3 that gives every exon
-    of a transcript its own ``ID`` is read here as one CDS, where ``seqret`` and the specification read one CDS per ID.
+    **A group's key is the line's ``ID``, else its ``Parent`` (the first), else its coordinates** (the user's decision
+    of 2026-10-22, board decision 48, T409; until then the ``Parent`` came first, the rule of the synthesis since T309).
+    So, as the specification and ``seqret`` read it:
+
+    * the lines of one ``ID`` are one CDS whatever their ``Parent``, labelled by its first line (``seqret`` too takes
+      the first line as the feature, hangs it under that line's ``Parent`` and adds the later lines' other tags to it;
+      an NCBI GFF3 repeats the same values on every line);
+    * a transcript with several CDS of different ``ID`` has several CDS: the specification's ``cds00003`` and
+      ``cds00004`` (two reading frames, "alternative start codons", of one mRNA) are two proteins, where the old key
+      made a chimera of their overlapping frames;
+    * a GFF3 that gives every exon of a transcript its own ``ID`` (``ID=T.CDS.1``, ``ID=T.CDS.2``) has one CDS per
+      line, each translated alone: the old key read them as one protein. :meth:`Gff3GeneModels.transcripts_with_several_cds`
+      counts the transcripts in that position, and ``funsuite icsbgc`` says how many in its notes;
+    * the lines with **no** ``ID`` fall back to their ``Parent``: a GFF3 that omits the ``ID`` of its ``CDS`` lines
+      (a discontinuous feature should carry one, GFF3 v1.26) is read as one CDS per transcript. ``seqret`` instead keeps
+      each such line a feature of its own, which would cut the protein into exons; the order ``ID``, ``Parent``,
+      coordinates is the user's, and the ``Parent`` fallback is its second key.
+
+    On an NCBI GFF3 and on funannotate's the ``ID`` and the ``Parent`` give the same groups (Af293: 30,114 lines,
+    9,823 CDS; *Pleurotus albidus* MPD161: 86,760 lines, 13,836 CDS; the published ``Cluster_1`` of Fungal_ICSBGCs: 51
+    lines, 18 CDS), so those inputs read as before.
 
     Values are percent-decoded (:func:`parse_gff3_attributes`). A line with fewer than nine columns or a coordinate
     that is not an integer is skipped, as the sequence of an embedded ``##FASTA`` is.
@@ -593,7 +624,9 @@ def read_gff3_gene_models(gff_path: Path) -> Gff3GeneModels:
                 models.parents[feat_id] = Gff3ParentLine(feat_type.lower(), attrs, parse_gff3_attribute_texts(attr_str))
 
             if feat_type.upper() == "CDS":
-                group_id = attrs.get("Parent", [feat_id])[0] or feat_id or f"{seqid}_{start}_{end}"
+                # The ID first (GFF3 v1.26 and seqret: the lines that share one are a single feature), else the
+                # Parent transcript, else the coordinates (T409, decision 48)
+                group_id = feat_id or attrs.get("Parent", [None])[0] or f"{seqid}_{start}_{end}"
                 part = Gff3CdsPart(seqid, start, end, strand, phase, attrs, parse_gff3_attribute_texts(attr_str))
                 models.cds_groups.setdefault(group_id, []).append(part)
     return models

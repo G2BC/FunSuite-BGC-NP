@@ -1618,6 +1618,63 @@ def test_the_gff3_reader_and_the_synthesis_group_the_cds_lines_alike(tmp_path: P
         assert feature.qualifiers["codon_start"] == cds.feature.qualifiers["codon_start"], cds.locus_tag
 
 
+def _plus2_cds_lines(*specs: tuple[int, int, str]) -> str:
+    """PLUS2's exons as CDS lines of an NCBI-shaped GFF3: ``(start, end, attributes)`` each, phase 0, plus strand."""
+    header = (
+        "##gff-version 3\n"
+        "contig_1\tRefSeq\tgene\t101\t363\t.\t+\t.\tID=gene-PLUS2;locus_tag=PLUS2\n"
+        "contig_1\tRefSeq\tmRNA\t101\t363\t.\t+\t.\tID=rna-PLUS2;Parent=gene-PLUS2;locus_tag=PLUS2\n"
+    )
+    return header + "".join(f"contig_1\tRefSeq\tCDS\t{start}\t{end}\t.\t+\t0\t{attrs}\n" for start, end, attrs in specs)
+
+
+def test_the_gff3_reader_groups_the_cds_lines_by_id_first(tmp_path: Path) -> None:
+    """T409, decision 48: the lines that share an ID are one CDS whatever their Parent (GFF3 v1.26, seqret)."""
+    same_id = "ID=cds-PLUS2;locus_tag=PLUS2;product=protein of PLUS2"
+    gff3 = _plus2_cds_lines((101, 190, f"{same_id};Parent=rna-PLUS2"), (301, 363, f"{same_id};Parent=rna-OTHER"))
+    gdata = parse_genome_inputs(_exon_gff3_dir(tmp_path, gff3))
+    (cds,) = gdata.all_cds  # by the old key (Parent first) two fragments, each translated alone
+    assert cds.protein_seq == PROTEIN and (cds.start, cds.end) == (100, 363) and gdata.notes == []
+
+
+def test_the_gff3_reader_falls_back_to_the_parent_for_a_cds_line_with_no_id(tmp_path: Path) -> None:
+    """A CDS line without an ID is grouped by its Parent: the exons of a GFF3 that omits the ID are still one protein
+    (seqret would keep each line a feature of its own; the order ID, Parent, coordinates is the user's)."""
+    gff3 = _plus2_cds_lines((101, 190, "Parent=rna-PLUS2;locus_tag=PLUS2"), (301, 363, "Parent=rna-PLUS2;locus_tag=PLUS2"))
+    (cds,) = parse_genome_inputs(_exon_gff3_dir(tmp_path, gff3)).all_cds
+    assert cds.protein_seq == PROTEIN and cds.locus_tag == "PLUS2"
+
+
+def test_a_transcript_with_two_reading_frames_gives_two_proteins_and_a_note(tmp_path: Path) -> None:
+    """The specification's cds00003 / cds00004: one mRNA, two translation starts, two IDs. The second starts 12 nt later
+    in the same frame, so its protein is the first without its first four residues. Parent first, they were one CDS
+    of overlapping frames (one CDS of four exon parts)."""
+    gff3 = _plus2_cds_lines(
+        (101, 190, "ID=cds-A;Parent=rna-PLUS2"),
+        (301, 363, "ID=cds-A;Parent=rna-PLUS2"),
+        (113, 190, "ID=cds-B;Parent=rna-PLUS2"),
+        (301, 363, "ID=cds-B;Parent=rna-PLUS2"),
+    )
+    gdata = parse_genome_inputs(_exon_gff3_dir(tmp_path, gff3))
+    by_tag = {c.locus_tag: c for c in gdata.all_cds}
+    assert sorted(by_tag) == ["cds-A", "cds-B"]
+    assert by_tag["cds-A"].protein_seq == PROTEIN and by_tag["cds-B"].protein_seq == PROTEIN[4:]
+    assert (by_tag["cds-A"].start, by_tag["cds-B"].start) == (100, 112)
+    (note,) = gdata.notes
+    assert note.startswith("1 transcript(s) of the GFF3 have CDS lines with more than one ID (first: rna-PLUS2)")
+
+
+def test_a_gff3_that_gives_every_exon_its_own_id_is_read_as_fragments_and_says_so(tmp_path: Path) -> None:
+    """The layout of T402's bug, now what the ID rule makes of a GFF3 that numbers its exons (`ID=T.CDS.1`, `T.CDS.2`):
+    one CDS per line, each exon translated alone, and a note that counts the transcripts so it is not silent.
+    By the old key (Parent first) this was one protein."""
+    gff3 = _plus2_cds_lines((101, 190, "ID=PLUS2.CDS.1;Parent=rna-PLUS2"), (301, 363, "ID=PLUS2.CDS.2;Parent=rna-PLUS2"))
+    gdata = parse_genome_inputs(_exon_gff3_dir(tmp_path, gff3))
+    assert {c.locus_tag: c.protein_seq for c in gdata.all_cds} == {"PLUS2.CDS.1": PROTEIN[:30], "PLUS2.CDS.2": PROTEIN[30:]}
+    (note,) = gdata.notes
+    assert "1 transcript(s)" in note and "the CDS lines of a protein must share one ID" in note
+
+
 def _region_features(record: SeqRecord) -> list[tuple]:
     """Every feature of a region GenBank as ``(type, location, qualifiers)``, but the ``source`` (organism, the sample)."""
     return [

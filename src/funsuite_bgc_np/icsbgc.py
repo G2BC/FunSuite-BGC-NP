@@ -121,7 +121,10 @@ GFF3 reader does the same: the lines of one coding sequence (an NCBI GFF3 writes
 :class:`CDSAnnotation`, with the span of the whole gene model and the protein of its joined exons translated from the
 first part's phase. Before T402 every line was a CDS (Af293: 30,114 CDS for 9,823 locus tags), so the PF05141 scan ran
 on exon fragments and an anchor's span and bit score were an exon's. The grouping is the FASTA + GFF3 synthesis's
-(:func:`funsuite_bgc_np.consolidation.genome_io.read_gff3_gene_models`: one reader for both, never two). The parts of
+(:func:`funsuite_bgc_np.consolidation.genome_io.read_gff3_gene_models`: one reader for both, never two). Its key is
+the ``CDS`` line's ``ID``, else its ``Parent``, else its coordinates (T409, decision 48): the lines that share an ``ID``
+are one CDS whatever their ``Parent``, as in the GFF3 specification and ``seqret``; the transcripts that end up with
+several CDS (their lines carry different IDs) are counted in the notes. The parts of
 one gene model on both strands, a part on neither strand and parts on more than one record are skipped, and a CDS with
 no derivable protein (an internal stop codon) is kept but not scanned, each said in :attr:`GenomeData.notes`, never
 forced. A GFF3 value is percent-decoded
@@ -880,9 +883,9 @@ def parse_genome_inputs(input_path: Path) -> GenomeData:
             records[rec.id] = rec
             cds_by_contig[rec.id] = []
 
-        # One CDS per gene model, as upstream's `seqret` makes it (T402): the CDS lines of a transcript are the
-        # exons of one protein, so they are one `join(...)` CDS with the protein of the joined sequence, not one
-        # CDS (and one translation) per exon. The reader is the FASTA + GFF3 synthesis's (`read_gff3_gene_models`).
+        # One CDS per gene model, as upstream's `seqret` makes it (T402): the CDS lines of one ID are the exons of
+        # one protein, so they are one `join(...)` CDS with the protein of the joined sequence, not one CDS (and one
+        # translation) per exon. The reader is the FASTA + GFF3 synthesis's (`read_gff3_gene_models`, T409: by ID).
         mixed_strands = 0
         across_records = 0
         underived: Counter[str] = Counter()
@@ -941,6 +944,14 @@ def parse_genome_inputs(input_path: Path) -> GenomeData:
             )
             cds_by_contig[seq_id].append(cds_item)
             all_cds.append(cds_item)
+        several_cds = gene_models.transcripts_with_several_cds()
+        if several_cds:
+            notes.append(
+                f"{len(several_cds)} transcript(s) of the GFF3 have CDS lines with more than one ID (first: "
+                f"{several_cds[0]}): each ID was read as one CDS, as GFF3 v1.26 and upstream's seqret read it, so "
+                "two reading frames of one mRNA are two proteins; if those IDs only number the exons of one protein, "
+                "the CDS lines of a protein must share one ID"
+            )
         if mixed_strands:
             notes.append(_strand_note(mixed_strands, "the CDS lines of one gene model on both strands"))
         if across_records:
