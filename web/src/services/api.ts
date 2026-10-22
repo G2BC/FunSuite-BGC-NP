@@ -3,7 +3,7 @@
  * Interacts with the Python multi-threaded backend server.
  */
 
-import { BgcContextRowsResponse, BgcGeneEvidenceRowsResponse, ConsolidatedSampleReport } from '../types/bgc';
+import { AnnotationExportsResponse, BgcContextRowsResponse, BgcGeneEvidenceRowsResponse, ConsolidatedSampleReport } from '../types/bgc';
 import { PREDATES_FIVE_STEPS, predatesFiveSteps, readStages, type StageInfo, type StepId } from '../utils/steps';
 
 export interface StagedUploadResult {
@@ -451,4 +451,27 @@ export function getResultsDownloadUrl(sampleName: string, jobId?: string): strin
   if (sampleName) params.append('sample', sampleName);
   if (jobId) params.append('job_id', jobId);
   return `${BASE_URL}/api/results/download?${params.toString()}`;
+}
+
+/**
+ * Fetch the listing of BGC Annotate's exports (T368, board decision 51): the annotated TSV, GFF3 and GenBank files in the sample's
+ * `bgc_annotate/exports/`, which carry the summaries (`consolidated/` is BGC Mining's and is not rewritten). The call is made like
+ * `fetchBgcContextRows`: `sampleId` is the results directory the dataset was served for, a refusal throws the server's own words
+ * (a 404 says BGC Annotate has not run or had no summary to export) and a cancelled request (`signal`) throws an AbortError.
+ */
+export async function fetchAnnotationExports(sampleId: string, signal?: AbortSignal): Promise<AnnotationExportsResponse> {
+  const res = await fetch(`${BASE_URL}/api/results/annotation-exports?sample=${encodeURIComponent(sampleId)}`, { signal });
+  if (!res.ok) {
+    const reason = await responseErrorMessage(res);
+    throw new Error(reason ?? `The server answered HTTP ${res.status} for the annotated exports of sample ${sampleId}.`);
+  }
+  return (await res.json()) as AnnotationExportsResponse;
+}
+
+/**
+ * The address that downloads one of BGC Annotate's exports (`file` is a name of the listing: a flat file, `clusters/<id>.gbk` or the
+ * listing's `archive`). A plain link: the server answers with an attachment, so the page does not navigate.
+ */
+export function getAnnotationExportUrl(sampleId: string, file: string): string {
+  return `${BASE_URL}/api/results/annotation-exports?sample=${encodeURIComponent(sampleId)}&file=${encodeURIComponent(file)}`;
 }

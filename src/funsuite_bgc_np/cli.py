@@ -173,7 +173,10 @@ from .step_reports import (
     BGC_MINING_REPORT,
     CHEMICAL_STRUCTURE_DIR,
     CHEMICAL_STRUCTURE_REPORT,
+    MERGED_DATASET_REPORT,
+    MERGED_DIR,
     ReportInputError,
+    pre_five_step_problem,
     sample_dir_of_report,
 )
 from .structure_routing import ROUTES_TSV_NAME, no_structure_words, route_count_words
@@ -2343,6 +2346,40 @@ def build_parser() -> argparse.ArgumentParser:
     _add_deeppk_options(bioactivity_parser, prefix="--deeppk-")
     _add_log_dir_option(bioactivity_parser, LOGS_BESIDE_REPORT)
 
+    # The merged dataset (T368, board decision 51): the one write of what `GET /api/results` serves, for a CLI tree
+    merge_parser = subparsers.add_parser(
+        "merge-reports",
+        help=(
+            f"Merge the reports of the steps that have run into one dataset: {step_title(BGC_MINING)}'s consolidated report with "
+            f"the gene and BGC summaries of {step_title(BGC_ANNOTATE)} and the records of {step_title(CHEMICAL_STRUCTURE)}, "
+            f"{step_title(CHEMICAL_CLASSIFICATION)} and {step_title(BIOACTIVITY_PROPERTIES)} (the reports that exist in the "
+            f"sample's directory; a step that has not run is skipped), written to {MERGED_DATASET_REPORT.as_posix()} in the "
+            "sample directory: the dataset the web app serves, on disk. A web job and the Snakemake rule merged_dataset write the "
+            "same file. consolidated/ is never rewritten. No tool runs."
+        ),
+    )
+    merge_parser.add_argument(
+        "sample_dir_or_json",
+        nargs="?",
+        default=None,
+        help="Path to a sample results directory (e.g. results/NC_007199.1) or its consolidated JSON file.",
+    )
+    merge_parser.add_argument(
+        "-i",
+        "--input",
+        dest="input_path",
+        default=None,
+        help="Explicit path to fungi_bgc_consolidated.json or sample directory.",
+    )
+    merge_parser.add_argument(
+        "-o",
+        "--output",
+        dest="output_path",
+        default=None,
+        help=f"Output path for the merged dataset (defaults to <sample_dir>/{MERGED_DATASET_REPORT.as_posix()}).",
+    )
+    _add_log_dir_option(merge_parser, LOGS_BESIDE_REPORT)
+
     bigscape_parser = subparsers.add_parser(
         "bigscape",
         help="Run BiG-SCAPE 2 GCF clustering on the GenBank files of a directory or sample.",
@@ -4161,6 +4198,54 @@ def _main(argv: list[str] | None = None) -> int:
 
         reporter.complete_tool(BIOACTIVITY_PROPERTIES, 1, 1, tool_label, details=str(in_p))
         reporter.complete_step(BIOACTIVITY_PROPERTIES)
+        reporter.close()
+
+    elif args.command == "merge-reports":
+        from .server.pipeline_runner import (
+            EnrichmentError,
+            merged_counts_words,
+            read_consolidated_dataset,
+            sample_dir_of,
+            write_merged_dataset,
+        )
+
+        raw_input = args.input_path or args.sample_dir_or_json
+        if not raw_input:
+            parser.error(
+                "Please provide a sample directory (e.g. results/NC_007199.1) "
+                "or explicit path to fungi_bgc_consolidated.json"
+            )
+        consolidated_json, merged_dir = _resolve_consolidated_input(parser, raw_input, MERGED_DIR)
+        out_p = Path(args.output_path).expanduser().resolve() if args.output_path else merged_dir / MERGED_DATASET_REPORT.name
+        # A tree from before the five steps and a consolidated report that cannot be read are usage errors (exit 2), raised
+        # before the reporter makes a log directory, as for the other steps (T136, T252).
+        problem = pre_five_step_problem(sample_dir_of(consolidated_json))
+        if problem:
+            parser.error(problem)
+        try:
+            read_consolidated_dataset(consolidated_json)
+        except EnrichmentError as exc:
+            parser.error(str(exc))
+        reporter = _reporter(args)
+        reporter.complete_initialization("Nothing to verify: merging reports runs no tool and downloads nothing")
+        label = "Merge the step reports"
+        log = reporter.start_tool(None, 1, 1, label)
+        enrichment = write_merged_dataset(consolidated_json, output_path=out_p)
+        for message in enrichment.warnings:
+            reporter.warn(message, log_file=log)
+        problems = [*enrichment.failures, *([enrichment.save_error] if enrichment.save_error else [])]
+        if problems:
+            for message in problems:
+                reporter.warn(message, log_file=log)
+            reporter.progress(f"No merged dataset was written: {out_p}", log_file=log)
+            reporter.close(ok=False)
+            return 1
+        reporter.progress(
+            f"BGCs with a record of each step: {merged_counts_words(enrichment.data)} (a step that has not run holds none).",
+            log_file=log,
+        )
+        reporter.progress(f"Merged dataset: {out_p}", log_file=log)
+        reporter.complete_tool(None, 1, 1, label, details=str(out_p))
         reporter.close()
 
     elif args.command == "admet-ai":

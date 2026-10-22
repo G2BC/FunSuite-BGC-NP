@@ -101,7 +101,12 @@ the upstream source before it is coded (board protocol, rule 3). **References:**
      `/note` on each gene's CDS, matched by `/locus_tag`, for clinker and BiG-SCAPE). The consolidation's own exports
      (`consolidated/`) are never rewritten, and the summaries' BGC-level evidence rows are in no export (they are the
      evidence tables). No whole-genome GenBank is exported (a third copy of the genome, 67 to 105 MB on the host's
-     genomes); the GFF3 carries the summaries at genome coordinates.
+     genomes); the GFF3 carries the summaries at genome coordinates. **These are the annotated TSV, GFF3 and GenBank**
+     (board decision 51, 2026-10-22, T368): `consolidated/` stays as BGC Mining wrote it, because Chemical Structure and
+     BGC Annotate read it, and no summary column is added to its files. They are made visible in three places: this
+     document and the README name them; the web offers them as downloads (`GET /api/results/annotation-exports`, data
+     dictionary §8.N: the BGC Annotate page lists each file, the GenBank files and one ZIP of all of them, a cluster's tab
+     offers its own GenBank); and the results ZIP (`GET /api/results/download`) archives the whole tree, exports included.
    - `logs/` as for every command (`reporting.resolve_log_root`).
    The web shows the summaries on the BGC page (T281, item 7 below). Every consumer-facing table (the exports) leads with the sample id, `locus_tag` and `protein_id`
    (and `bgc_id` where relevant; the BGC table is the consolidation's, which leads with the consolidated id); the
@@ -121,12 +126,23 @@ the upstream source before it is coded (board protocol, rule 3). **References:**
      request, item 7); and the captain proximity as consolidation recorded it (`mobilome.nearest_captain`, read, never
      recomputed; decision 36).
 
-   **Where the blocks are written (T263).** Step 2 runs in parallel with Step 3, which reads
+   **Where the blocks are written (T263, T368).** Step 2 runs in parallel with Step 3, which reads
    `consolidated/fungi_bgc_consolidated.json` (`docs/pipeline_five_steps.md` §5), so Step 2 never writes that file. It
    writes the blocks in its own report (`bgc_annotate.json`, §2.1), and the server's merge of the step reports
    (`merge_step_reports`, which already brings Steps 3-5's records into the dataset) sets `GeneFeature.annotation` and
-   `ConsolidatedBGC.annotation` in the consolidated report the web reads, a BGC's without its `context_rows` (T350). In the file
-   on disk they are `null`.
+   `ConsolidatedBGC.annotation` in the dataset the web reads, a BGC's without its `context_rows` (T350). In
+   `consolidated/fungi_bgc_consolidated.json` they are `null`, on every path and for ever (board decision 51, T368).
+   **The merged dataset** is the same merge written to disk, `merged/fungi_bgc_merged.json`: BGC Mining's report with the
+   summaries of this step and the records of Steps 3-5 merged in, byte for byte what `GET /api/results` serves for the
+   sample (`write_merged_dataset`, `server/pipeline_runner.py`). One function writes it for the three paths: a web job at
+   its end (after both branches ended), `funsuite merge-reports results/<sample>` for a CLI tree (after the steps; it runs no
+   tool and skips a step that has not run), and the Snakemake rule `merged_dataset` (after the reports of the steps the run
+   makes; a target of every sample). It is a file of its own, beside `consolidated/` and not in it, because a rewrite of
+   `consolidated/fungi_bgc_consolidated.json`, an input of the `chemical_structure` and `bgc_annotate` rules, makes
+   Snakemake plan both again (a real dry run after such a rewrite planned `bgc_annotate`, `chemical_structure`,
+   `chemical_classification`, `bioactivity_properties` and the merge; after a rewrite of `merged/` it planned nothing). Until
+   T368 a web job rewrote the consolidated file in place; it no longer does, so the three paths leave BGC Mining's report as
+   BGC Mining wrote it (a web job's thresholds record, `metadata.parameters`, aside: it is written before the steps start).
 3. **The data contract changes in its four places together**: `consolidation/models.py` → `web/src/types/bgc.ts` →
    `docs/data_dictionary.md` (new §8 BGC Annotate) → `web/src/tests/dataIngestion.test.mjs` (T263).
 4. **Old reports need not load** (decisions 30, 31, 34). A reader that meets a report or results tree written before the
@@ -185,6 +201,16 @@ the upstream source before it is coded (board protocol, rule 3). **References:**
    (`#/bgcs/<id>?tab=annotate`, `web/src/utils/bgcRoute.ts`). When no cluster of the dataset has a summary, or every summary is of a run
    that ran no annotator, the page says so for the sample (the two sentences of the tab, "any cluster" for "this cluster") with the
    command, and lists nothing; a cluster with none among clusters that have one says so in its own row.
+
+   **The other pages (T368, decision 42 C223).** BGC Annotate's results reach every page that lists clusters or summarises the
+   sample, each through `annotationRecord.ts` (`annotationCell` for a cluster, `annotationSample` for the sample): the dashboard (the
+   BGC Mining page) has a BGC Annotate card (clusters with a summary, genes per role and per evidence level added up, the genes of
+   unknown role, the catalytic-integrity share where it can be added up, the reconciliation method, and a button to the step
+   page) and a BGC Annotate column in its top hits; the BGC Explorer, the Chemical Classification table and the Bioactivity &
+   Properties table have the same column (a cluster's genes, the roles that hold one with their counts, the share of genes of
+   unknown role); the GCF network's details drawer has a row. A cluster with no summary, or from a run that ran no annotator, says
+   "Not computed" and why in a few words in every one of them and shows no role or count; the sentences in full are the tab's and
+   the step page's. The step page also lists the annotated exports as downloads (§2.1) and a cluster's tab offers its own GenBank.
 
 ## 3. Evidence row
 

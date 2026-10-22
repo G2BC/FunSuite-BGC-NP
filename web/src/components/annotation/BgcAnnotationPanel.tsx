@@ -4,6 +4,8 @@ import type { ConsolidatedBGC, GeneFeature } from '../../types/bgc';
 import { useBgcData } from '../../context/BgcDataContext';
 import { BGC_ANNOTATE_COMMAND, bgcAnnotation, type BgcSummaryView } from '../../utils/annotationRecord';
 import { useBgcContextRows } from '../../utils/useBgcContextRows';
+import { useAnnotationExports } from '../../utils/useAnnotationExports';
+import { ClusterGenbankDownload } from '../common/AnnotationExports';
 import { BgcAnnotationCard } from './BgcAnnotationCard';
 import { GeneRoleTable } from './GeneRoleTable';
 import { BgcEvidenceRows } from './BgcEvidenceRows';
@@ -48,8 +50,10 @@ const AnnotatedPanel: React.FC<{
 }> = ({ bgc, summary, selectedGene, onSelectGene }) => {
   const { servedSampleId } = useBgcData();
   const { rows, retry } = useBgcContextRows(bgc, servedSampleId);
+  const { exports: annotatedExports } = useAnnotationExports(servedSampleId);
   return (
     <div data-testid="bgc-annotation-panel" className="space-y-6">
+      <ClusterGenbankDownload sampleId={servedSampleId} bgcId={bgc.consolidated_id} view={annotatedExports} />
       <BgcAnnotationCard summary={summary} />
       <GeneRoleTable bgc={bgc} servedSampleId={servedSampleId} selectedGene={selectedGene} onSelectGene={onSelectGene} />
       <BgcEvidenceRows rows={rows} onRetry={retry} />

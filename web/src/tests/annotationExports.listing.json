@@ -1,0 +1,69 @@
+{
+  "sample": "NC_007199.1",
+  "dir": "bgc_annotate/exports",
+  "files": [
+    {
+      "name": "fungi_bgc_annotated.tsv",
+      "kind": "bgc_table",
+      "size_bytes": 4661
+    },
+    {
+      "name": "fungi_bgc_annotated.gff3",
+      "kind": "gff3",
+      "size_bytes": 114977
+    },
+    {
+      "name": "fungi_bgc_annotated_genes.tsv",
+      "kind": "gene_table",
+      "size_bytes": 133180
+    }
+  ],
+  "genbank": [
+    {
+      "name": "clusters/BGC_001_NC_007199.1.gbk",
+      "bgc_id": "BGC_001_NC_007199.1",
+      "size_bytes": 215184
+    },
+    {
+      "name": "clusters/BGC_002_NC_007199.1.gbk",
+      "bgc_id": "BGC_002_NC_007199.1",
+      "size_bytes": 11179
+    },
+    {
+      "name": "clusters/BGC_003_NC_007199.1.gbk",
+      "bgc_id": "BGC_003_NC_007199.1",
+      "size_bytes": 243715
+    },
+    {
+      "name": "clusters/BGC_004_NC_007199.1.gbk",
+      "bgc_id": "BGC_004_NC_007199.1",
+      "size_bytes": 40540
+    },
+    {
+      "name": "clusters/BGC_005_NC_007199.1.gbk",
+      "bgc_id": "BGC_005_NC_007199.1",
+      "size_bytes": 23505
+    },
+    {
+      "name": "clusters/BGC_006_NC_007199.1.gbk",
+      "bgc_id": "BGC_006_NC_007199.1",
+      "size_bytes": 306090
+    },
+    {
+      "name": "clusters/BGC_007_NC_007199.1.gbk",
+      "bgc_id": "BGC_007_NC_007199.1",
+      "size_bytes": 443267
+    },
+    {
+      "name": "clusters/BGC_008_NC_007199.1.gbk",
+      "bgc_id": "BGC_008_NC_007199.1",
+      "size_bytes": 334457
+    },
+    {
+      "name": "clusters/BGC_009_NC_007199.1.gbk",
+      "bgc_id": "BGC_009_NC_007199.1",
+      "size_bytes": 255153
+    }
+  ],
+  "archive": "exports.zip"
+}

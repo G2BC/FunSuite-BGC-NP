@@ -145,6 +145,7 @@ from ..step_reports import (
     CHEMICAL_CLASSIFICATION_REPORT,
     CHEMICAL_STRUCTURE_DIR,
     CHEMICAL_STRUCTURE_REPORT,
+    MERGED_DATASET_REPORT,
     pre_five_step_problem,
 )
 from ..chemical_structure import RIPP_ENGINE, STACHELHAUS_NN_TOOL
@@ -163,8 +164,11 @@ logger = logging.getLogger(__name__)
 CHEMICAL_STRUCTURE_JSON = CHEMICAL_STRUCTURE_REPORT
 #: The BGC Annotate report (T263): `merge_step_reports` puts its per-gene and per-BGC summaries into the dataset as
 #: `GeneFeature.annotation` and `ConsolidatedBGC.annotation`. BGC Annotate never writes the consolidated report itself,
-#: which Chemical Structure reads while BGC Annotate runs (`docs/pipeline_five_steps.md` §5).
+#: which Chemical Structure reads while BGC Annotate runs (`docs/pipeline_five_steps.md` §5); the merged dataset a job (or
+#: `funsuite merge-reports`, or the Snakemake rule `merged_dataset`) writes at the end is `MERGED_DATASET_JSON` (T368).
 BGC_ANNOTATE_JSON = BGC_ANNOTATE_REPORT
+#: The merged dataset on disk (T368, board decision 51): `consolidated/` is never rewritten.
+MERGED_DATASET_JSON = MERGED_DATASET_REPORT
 CHEMICAL_STRUCTURE_STACHELHAUS_TSV = CHEMICAL_STRUCTURE_DIR / "stachelhaus_nn_predictions.tsv"
 #: ``funsuite chemical-structure`` writes it beside the report it is given (T235), so the web job passes no path for it.
 CHEMICAL_STRUCTURE_ROUTES_TSV = CHEMICAL_STRUCTURE_DIR / ROUTES_TSV_NAME
@@ -372,8 +376,8 @@ class JobPipelineReporter(PipelineReporter):
 
 
 class EnrichmentError(RuntimeError):
-    """The consolidated dataset cannot be enriched: it cannot be read, is not a BGC report, or
-    Step 2-4 results exist that could not be merged into it (the message names each file)."""
+    """The consolidated dataset cannot be merged: it cannot be read, is not a BGC report, or
+    results of a later step exist that could not be merged into it (the message names each file)."""
 
 
 class PreFiveStepTreeDataset(EnrichmentError):
@@ -385,7 +389,8 @@ class PreFiveStepTreeDataset(EnrichmentError):
 @dataclass
 class Enrichment:
     """The outcome of :func:`load_merged_dataset` (what ``GET /api/results`` serves) and of
-    :func:`enrich_consolidated_json` (the web job's one write of the same dataset).
+    :func:`write_merged_dataset` (the one write of the same dataset: a web job, ``funsuite merge-reports``, the Snakemake rule
+    ``merged_dataset``).
 
     ``data`` is the dataset with every Step 2-4 report that could be merged. ``failures`` lists
     the reports that exist but could not be merged (unreadable, not JSON, not the expected shape):
@@ -797,23 +802,53 @@ def load_merged_dataset(
     )
 
 
-def enrich_consolidated_json(
+#: The field of a BGC each step's merged record fills (:func:`merge_step_reports`), by step id.
+MERGED_BGC_FIELDS: dict[str, str] = {
+    BGC_ANNOTATE: "annotation",
+    CHEMICAL_STRUCTURE: "structure_prediction",
+    CHEMICAL_CLASSIFICATION: "chemical_classification",
+    BIOACTIVITY_PROPERTIES: "bioactivity_properties",
+}
+
+
+def merged_step_counts(data: Mapping[str, Any]) -> dict[str, int]:
+    """How many BGCs of a merged dataset hold a record of each step (``MERGED_BGC_FIELDS``): the figure the command and
+    the job log say, counted from the dataset itself, never from what was meant to be merged."""
+    bgcs = [bgc for bgc in data.get("bgcs") or [] if isinstance(bgc, dict)]
+    return {step: sum(1 for bgc in bgcs if bgc.get(field_name)) for step, field_name in MERGED_BGC_FIELDS.items()}
+
+
+def merged_counts_words(data: Mapping[str, Any]) -> str:
+    """``BGC Annotate 9 of 9, Chemical Structure 9 of 9, ...``: the BGCs of a merged dataset that hold each step's record."""
+    total = sum(1 for bgc in data.get("bgcs") or [] if isinstance(bgc, dict))
+    return ", ".join(f"{step_title(step)} {count} of {total}" for step, count in merged_step_counts(data).items())
+
+
+def write_merged_dataset(
     consolidated_json_path: Path,
     chemical_structure_json_path: Path | None = None,
     chemical_classification_json_path: Path | None = None,
     bioactivity_properties_json_path: Path | None = None,
     svg_dir: Path | None = None,
     bgc_annotate_json_path: Path | None = None,
+    output_path: Path | None = None,
 ) -> Enrichment:
-    """The web job's one write of the merged dataset: :func:`load_merged_dataset`, then the result
-    written back to ``consolidated_json_path``. Only a web job calls it, once, after both of its branches ended (BGC
-    Annotate, and Chemical Structure to Bioactivity & Properties): the dataset is that job's own, and a finished run keeps
-    the reports of its steps in the one file. ``GET /api/results`` never does (it merges in memory, T151).
+    """The one write of the merged dataset (T368, board decision 51): :func:`load_merged_dataset`, then the result written
+    to ``output_path`` (default ``<sample>/merged/fungi_bgc_merged.json``, ``MERGED_DATASET_JSON``). A web job calls it once,
+    after both of its branches ended (BGC Annotate, and Chemical Structure to Bioactivity & Properties), ``funsuite
+    merge-reports`` calls it for a CLI tree and the Snakemake rule ``merged_dataset`` after every report it declares: the
+    three give the same file for the same reports. ``GET /api/results`` never does (it merges in memory, T151).
 
-    While any failure stands the dataset file is left as it was, so a half-merged dataset is never
-    written. The write replaces the file atomically, so a concurrent reader sees the old dataset
-    or the new one, never a cut one; a write that fails is ``Enrichment.save_error``. Raises
-    ``EnrichmentError`` as :func:`load_merged_dataset` does.
+    **``consolidated_json_path`` is never written.** Until T368 a web job wrote the merged dataset back into it; that file is
+    an input of Chemical Structure and BGC Annotate, so on a CLI or Snakemake tree a rewrite would have made the next
+    ``snakemake`` run do both again (a real dry run after the rewrite plans ``bgc_annotate``, ``chemical_structure``,
+    ``chemical_classification`` and ``bioactivity_properties``), and board decision 51 keeps ``consolidated/`` as BGC Mining
+    wrote it. The file is written as :func:`load_merged_dataset` returns the dataset, a BGC's ``context_rows`` left out
+    (``BGC_ANNOTATION_NOT_IN_DATASET``): they are ``bgc_annotate.json``'s and ``evidence/<annotator>.bgc.tsv``.
+
+    While any failure stands nothing is written, so a half-merged dataset is never on disk (an earlier merged file stays as
+    it was). The write replaces the file atomically, so a concurrent reader sees the old dataset or the new one, never a cut
+    one; a write that fails is ``Enrichment.save_error``. Raises ``EnrichmentError`` as :func:`load_merged_dataset` does.
     """
     consolidated_p = Path(consolidated_json_path)
     enrichment = load_merged_dataset(
@@ -826,10 +861,12 @@ def enrich_consolidated_json(
     )
     if enrichment.failures or not consolidated_p.is_file():
         return enrichment
+    target = Path(output_path) if output_path else sample_dir_of(consolidated_p) / MERGED_DATASET_JSON
     try:
-        _write_json_atomic(consolidated_p, enrichment.data)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        _write_json_atomic(target, enrichment.data)
     except OSError as err:
-        enrichment.save_error = f"the enriched dataset could not be saved to {consolidated_p}: {err}"
+        enrichment.save_error = f"the merged dataset could not be saved to {target}: {err}"
     return enrichment
 
 
@@ -2647,29 +2684,33 @@ def run_pipeline_worker(
         # -------------------------------------------------------------
         # UNIFIED DATASET ENRICHMENT & SVG EMBEDDING
         # -------------------------------------------------------------
-        job_manager.append_log(job_id, "Merging the step reports into the consolidated dataset...")
-        # The one write of the merged dataset, and the only one that is not Step 1's own (T151): this
-        # job produced Steps 1-4 as a unit, so its dataset keeps all of them in one file. Opening a
-        # sample later merges the same reports in memory and writes nothing.
+        merged_json = sample_out_dir / MERGED_DATASET_JSON
+        job_manager.append_log(job_id, f"Merging the step reports into the merged dataset ({MERGED_DATASET_JSON.as_posix()})...")
+        # The one write of the merged dataset (T151, T368): this job produced the five steps as a unit, so the
+        # file keeps all of them, and it is the file `funsuite merge-reports` and the Snakemake rule `merged_dataset`
+        # write for a CLI or Snakemake tree (board decision 51). `consolidated/` is not written again: BGC Mining's report
+        # stays as BGC Mining wrote it (the job's own `metadata.parameters` aside, written before the steps started).
+        # Opening a sample later merges the same reports in memory and writes nothing.
         # An unreadable dataset raises EnrichmentError (the job fails below with the reason).
-        enrichment = enrich_consolidated_json(
+        enrichment = write_merged_dataset(
             consolidated_json_path=consolidated_json,
             chemical_structure_json_path=sample_out_dir / CHEMICAL_STRUCTURE_JSON,
             chemical_classification_json_path=sample_out_dir / CHEMICAL_CLASSIFICATION_JSON,
             bioactivity_properties_json_path=sample_out_dir / BIOACTIVITY_PROPERTIES_JSON,
             svg_dir=sample_out_dir / CHEMICAL_STRUCTURE_SVG_DIR,
             bgc_annotate_json_path=annotate.output,
+            output_path=merged_json,
         )
         # A diagram that exists and cannot be read leaves its structure in the dataset: a job warning.
         for message in enrichment.warnings:
             job_manager.add_warning(job_id, message)
         # A step report that exists and did not reach the dataset: the web app would show that
-        # step empty, so the job is not completed (the dataset file was left as Step 1 wrote it).
+        # step empty, so the job is not completed (no merged dataset was written).
         unmerged = [*enrichment.failures, *([enrichment.save_error] if enrichment.save_error else [])]
         if unmerged:
             raise EnrichmentError(
                 "The steps of this job ran, but their results did not all reach the dataset "
-                f"{consolidated_json}: " + "; ".join(unmerged)
+                f"{merged_json}: " + "; ".join(unmerged)
             )
         if annotate.report is not None:
             job_manager.append_log(
@@ -2677,6 +2718,9 @@ def run_pipeline_worker(
                 f"Merged the {step_title(BGC_ANNOTATE)} report ({annotate.output.name}, status {annotate.report.status}, "
                 f"{len(annotate.report.genes)} gene and {len(annotate.report.bgcs)} BGC summaries) into the dataset.",
             )
+        job_manager.append_log(
+            job_id, f"Merged dataset written: {merged_json} (BGCs with a record of each step: {merged_counts_words(enrichment.data)})."
+        )
 
         reporter.close()
 
@@ -2694,7 +2738,7 @@ def run_pipeline_worker(
             logger.warning("Could not persist run logs to results dir: %s", log_err)
             job_manager.add_warning(job_id, f"The run logs could not be saved to {sample_out_dir / 'logs'}: {log_err}")
 
-        job_manager.complete_job(job_id, results_path=str(consolidated_json))
+        job_manager.complete_job(job_id, results_path=str(merged_json))
         finished = job_manager.get_job(job_id)
         if finished and finished.warnings:
             job_manager.append_log(

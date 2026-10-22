@@ -29,6 +29,8 @@ from funsuite_bgc_np.server import JobManager, pipeline_runner
 SAMPLE = "NC_007194.1"
 JOB_ID = "job-t75"
 CONSOLIDATED = Path("consolidated") / "fungi_bgc_consolidated.json"
+#: The merged dataset a job writes at its end (T368, board decision 51); `consolidated/` is never written after BGC Mining.
+MERGED = Path("merged") / "fungi_bgc_merged.json"
 OLD_MTIME = 1_600_000_000  # an earlier run, well before any job starts
 REAL_PREFLIGHT = pipeline_runner._preflight
 REAL_STREAM_COMMAND = pipeline_runner.JobPipelineReporter.stream_command
@@ -413,16 +415,23 @@ def test_steps_3_and_4_write_and_enrich_from_the_output_contract_names(worker, m
     assert constructed[3] == {"cpus": 1}
     # Nor CHAMOIS (opt-in, decision 15, T101): a job that did not tick its box runs Step 3 without it.
     assert called[3]["chamois"] is False
-    bgc = json.loads((sample_dir / CONSOLIDATED).read_text())["bgcs"][0]
+    bgc = json.loads((sample_dir / MERGED).read_text())["bgcs"][0]
     assert bgc["structure_prediction"]["predicted_structure_smiles"] == "CC(C)C(N)C(=O)O"
     assert bgc["chemical_classification"]["funsuite_rule_based_class"] == "NRP"
     assert bgc["bioactivity_properties"]["molecular_weight"] == 146.15
+    # BGC Mining's report is not written again (T368): it holds the thresholds record and no later step's payload
+    assert not {"structure_prediction", "chemical_classification", "bioactivity_properties"} & set(
+        json.loads((sample_dir / CONSOLIDATED).read_text())["bgcs"][0]
+    )
+    assert job.results_path == str(sample_dir / MERGED)
 
 
 def test_a_job_writes_its_dataset_twice_the_thresholds_after_bgc_mining_and_the_merged_one_at_the_end(worker, monkeypatch):
     """T151: opening a sample no longer writes the dataset (the server merges in memory), so the web
-    job's two writes of it are the only ones: the thresholds record right after Step 1 (T126), before
-    any Step 2-4 payload exists, and the one final write that embeds Steps 2-4 and keeps that record."""
+    job's two writes of it are the only ones: the thresholds record right after Step 1 (T126) into the
+    consolidated report, before any later step's payload exists, and (T368, board decision 51) the one final
+    write, to the merged dataset beside it (`merged/fungi_bgc_merged.json`: `funsuite merge-reports` and the Snakemake
+    rule write the same file), which embeds the other steps and keeps that record. `consolidated/` is not written again."""
     writes: list[tuple[Path, dict]] = []
     real = pipeline_runner._write_json_atomic
 
@@ -434,12 +443,27 @@ def test_a_job_writes_its_dataset_twice_the_thresholds_after_bgc_mining_and_the_
     job, sample_dir, *_ = _run_steps_3_and_4(worker, monkeypatch, SimpleNamespace(predictions=[], metadata={}))
 
     assert job.status == "completed", job.error_message
-    assert [path for path, _ in writes] == [sample_dir / CONSOLIDATED] * 2
+    assert [path for path, _ in writes] == [sample_dir / CONSOLIDATED, sample_dir / MERGED]
     after_bgc_mining, final = (data for _, data in writes)
     assert "parameters" in after_bgc_mining["metadata"]
     assert not {"structure_prediction", "chemical_classification", "bioactivity_properties"} & set(after_bgc_mining["bgcs"][0])
     assert {"structure_prediction", "chemical_classification", "bioactivity_properties"} <= set(final["bgcs"][0])
     assert final["metadata"]["parameters"] == after_bgc_mining["metadata"]["parameters"]
+
+
+def test_a_jobs_merged_dataset_is_the_file_the_command_writes_for_the_same_tree(worker, monkeypatch, tmp_path):
+    """T368 (board decision 51): a web job, `funsuite merge-reports` and the Snakemake rule write one file. The job's tree is merged
+    again by the command into another path: the same bytes (one function, `write_merged_dataset`, called by both)."""
+    from funsuite_bgc_np.cli import main
+
+    job, sample_dir, *_ = _run_steps_3_and_4(worker, monkeypatch, SimpleNamespace(predictions=[], metadata={}))
+    assert job.status == "completed", job.error_message
+    other = tmp_path / "from-the-command.json"
+    try:
+        main(["merge-reports", str(sample_dir), "-o", str(other), "--log-dir", str(tmp_path / "command-logs")])
+    except SystemExit as stop:  # argparse's usage error is the only exit of a run that went wrong
+        raise AssertionError(f"funsuite merge-reports refused the job's tree: exit {stop.code}") from stop
+    assert other.read_bytes() == (sample_dir / MERGED).read_bytes()
 
 
 def test_a_genome_with_no_bgc_runs_the_real_steps_3_and_4_and_completes_the_job(worker, monkeypatch):
@@ -514,9 +538,10 @@ def test_a_step_output_that_cannot_be_merged_fails_the_job_and_never_says_comple
     log = "\n".join(job.logs)
     assert "completed successfully" not in log and "Pipeline successfully completed" not in log
     assert "ERROR: Pipeline execution failed" in log and report in log
-    # The dataset is what Step 1 wrote: no half-merged Step 2 data either.
+    # No half-merged dataset: none is written (BGC Mining's report has no Step 3-5 data either).
     bgc = json.loads((sample_dir / CONSOLIDATED).read_text())["bgcs"][0]
     assert "structure_prediction" not in bgc and "chemical_classification" not in bgc
+    assert not (sample_dir / MERGED).exists()
     assert job.warnings == []
 
 
@@ -524,7 +549,7 @@ def test_a_merge_that_cannot_be_saved_fails_the_job(worker, monkeypatch):
     real_replace = os.replace
 
     def refuse(src, dst):
-        # Only the final merge (the file that now holds the Step 2-4 records): the thresholds record
+        # Only the final merge (the file that holds the other steps' records): the thresholds record
         # of Step 1 is written through the same call and has its own test.
         if "structure_prediction" not in Path(src).read_text(encoding="utf-8"):
             return real_replace(src, dst)
@@ -534,18 +559,18 @@ def test_a_merge_that_cannot_be_saved_fails_the_job(worker, monkeypatch):
     job, sample_dir, *_ = _run_steps_3_and_4(worker, monkeypatch, SimpleNamespace(predictions=[], metadata={}))
 
     assert job.status == "failed"
-    assert f"the enriched dataset could not be saved to {sample_dir / CONSOLIDATED}" in job.error_message
+    assert f"the merged dataset could not be saved to {sample_dir / MERGED}" in job.error_message
     assert "completed successfully" not in "\n".join(job.logs)
 
 
 def test_a_dataset_that_cannot_be_read_at_the_final_merge_fails_the_job(worker, monkeypatch):
-    real = pipeline_runner.enrich_consolidated_json
+    real = pipeline_runner.write_merged_dataset
 
-    def cut_then_enrich(consolidated_json_path, **kwargs):
+    def cut_then_merge(consolidated_json_path, **kwargs):
         Path(consolidated_json_path).write_text('{"sample_id": "NC_007194.1", "bgcs": [')
         return real(consolidated_json_path, **kwargs)
 
-    monkeypatch.setattr(pipeline_runner, "enrich_consolidated_json", cut_then_enrich)
+    monkeypatch.setattr(pipeline_runner, "write_merged_dataset", cut_then_merge)
     job, sample_dir, *_ = _run_steps_3_and_4(worker, monkeypatch, SimpleNamespace(predictions=[], metadata={}))
 
     assert job.status == "failed"
@@ -586,7 +611,7 @@ def test_a_diagram_that_cannot_be_read_is_a_job_warning_not_a_failure_and_not_a_
     assert "Pipeline completed with 1 warning(s)!" in log
     assert "completed successfully" not in log
     assert "Every step of this job ran and its results are in the dataset, with 1 warning(s)" in log
-    bgc = json.loads((sample_dir / CONSOLIDATED).read_text())["bgcs"][0]
+    bgc = json.loads((sample_dir / MERGED).read_text())["bgcs"][0]
     assert bgc["structure_prediction"]["predicted_structure_smiles"] == "CC(C)C(N)C(=O)O"  # the structure is there
     assert "raichu_svg" not in bgc["structure_prediction"]
 
@@ -2270,9 +2295,11 @@ def test_a_finished_job_keeps_the_record_through_the_final_merge(worker, monkeyp
     job, sample_dir, *_ = _run_steps_3_and_4(worker, monkeypatch, SimpleNamespace(predictions=[], metadata={}))
 
     assert job.status == "completed", job.error_message
-    data = json.loads((sample_dir / CONSOLIDATED).read_text())
+    data = json.loads((sample_dir / MERGED).read_text())
     assert data["metadata"]["parameters"]["source"] == "funsuite-web"
     assert data["bgcs"][0]["structure_prediction"]  # and the merge still happened
+    # the record is in BGC Mining's report too, written before the steps started, and that report is not written again
+    assert json.loads((sample_dir / CONSOLIDATED).read_text())["metadata"]["parameters"] == data["metadata"]["parameters"]
 
 
 def test_a_dataset_without_metadata_gets_the_record_and_the_job_goes_on(worker, monkeypatch):
@@ -2325,16 +2352,17 @@ def test_a_report_without_the_record_loads_and_is_enriched_as_before(tmp_path):
     assert ConsolidatedSampleReport.model_validate(older).metadata == {"total_raw_predictions": 0}
     path = tmp_path / "fungi_bgc_consolidated.json"
     path.write_text(json.dumps(older))
-    enrichment = pipeline_runner.enrich_consolidated_json(path)
+    enrichment = pipeline_runner.write_merged_dataset(path)
     assert enrichment.failures == [] and enrichment.save_error is None
     assert enrichment.data["metadata"] == {"total_raw_predictions": 0}
-    assert json.loads(path.read_text())["metadata"] == {"total_raw_predictions": 0}
+    assert json.loads((tmp_path / "merged" / "fungi_bgc_merged.json").read_text())["metadata"] == {"total_raw_predictions": 0}
+    assert json.loads(path.read_text()) == older  # the consolidated report is never written (T368)
 
     newer = {**older, "metadata": {**older["metadata"], "parameters": _parameters()}}
     report = ConsolidatedSampleReport.model_validate(newer)
     assert report.metadata["parameters"]["bgc_mining"]["bigscape"]["cutoff"] == 0.3
     path.write_text(json.dumps(newer))
-    assert pipeline_runner.enrich_consolidated_json(path).data["metadata"]["parameters"] == report.metadata["parameters"]
+    assert pipeline_runner.write_merged_dataset(path).data["metadata"]["parameters"] == report.metadata["parameters"]
 
 
 # --------------------------------------------------------------------------------------------------
@@ -2598,7 +2626,7 @@ def test_the_web_job_warns_about_a_pointer_out_of_its_tree_and_keeps_the_structu
 
     assert job.status == "completed", job.error_message
     assert len(job.warnings) == 1 and str(tmp_path / "secret.txt") in job.warnings[0] and "is not read" in job.warnings[0]
-    dataset = (sample_dir / CONSOLIDATED).read_text(encoding="utf-8")
+    dataset = (sample_dir / MERGED).read_text(encoding="utf-8")
     assert SECRET not in dataset and json.loads(dataset)["bgcs"][0]["structure_prediction"]["predicted_structure_smiles"]
 
 
@@ -2954,7 +2982,7 @@ def test_the_job_waits_for_bgc_annotate_when_it_ends_after_the_last_step(worker,
     assert job.status == "completed", job.error_message
     log = "\n".join(job.logs)
     assert log.index("Waiting for BGC Annotate to end; the reports are merged after it.") < log.index("Merged the BGC Annotate report")
-    assert log.index(f"Successfully finished {step_position('bgc_annotate')}") < log.index("Merging the step reports into the consolidated dataset")
+    assert log.index(f"Successfully finished {step_position('bgc_annotate')}") < log.index("Merging the step reports into the merged dataset")
     assert "bgc-annotate" in job.stage_durations and job.tools["bgc_annotate"].status == "completed"
 
 
@@ -3044,8 +3072,9 @@ def test_a_bgc_annotate_failure_during_a_step_of_this_process_fails_the_job_when
     assert 3 in written and 4 not in written  # Bioactivity & Properties never started
     assert job.running_stages == ["bgc-annotate"]
     assert {"chemical-structure", "chemical-classification"} <= set(job.stage_durations)
-    # The dataset is what BGC Mining wrote: nothing was merged.
+    # Nothing was merged: the dataset is what BGC Mining wrote, and no merged dataset was written.
     assert "structure_prediction" not in json.loads((sample_dir / CONSOLIDATED).read_text())["bgcs"][0]
+    assert not (sample_dir / MERGED).exists()
 
 
 def _meet_when_the_worker_runs(monkeypatch, side_by_side: _SideBySide) -> None:

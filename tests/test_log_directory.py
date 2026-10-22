@@ -68,6 +68,7 @@ ROWS: dict[str, Row] = {
     "paras": (["{tmp}/results/S1"], _under("results", "S1")),
     "chemical-classification": (["{tmp}/results/S1"], _under("results", "S1")),
     "bioactivity-properties": (["{tmp}/results/S1"], _under("results", "S1")),
+    "merge-reports": (["{tmp}/results/S1"], _under("results", "S1")),
     "ripp": (["{tmp}/r.gbk", "-o", "{tmp}/out/ripp.json"], _under("out")),
     "bgc-mac": (["{tmp}/r.gbk", "-o", "{tmp}/out/mac.json"], _under("out")),
     "bgc-map": (["{tmp}/r.gbk", "--smiles", "C", "-o", "{tmp}/out/map.json"], _under("out")),

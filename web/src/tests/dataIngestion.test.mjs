@@ -981,6 +981,24 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     assert.ok(dictionarySection(dictionary, 'BgcGeneEvidenceRows').includes(`GET ${geneEndpoint}`), 'the dictionary names the same gene evidence path');
     assert.ok(types.includes('gene_rows: Record<string, Record<string, AnnotationEvidence>>;'), 'bgc.ts types the rows by gene and by evidence id');
 
+    // T368 (board decision 51): the exports endpoint lists BGC Annotate's annotated TSV, GFF3 and GenBank files; its body is declared in
+    // models.py, typed in bgc.ts and documented in the dictionary, and the server, the client and the dictionary name the same path.
+    const exportFields = pydanticFields(models, 'AnnotationExports');
+    assert.deepStrictEqual(exportFields, ['sample', 'dir', 'files', 'genbank', 'archive']);
+    assert.deepStrictEqual([...tsInterfaceFields(types, 'AnnotationExportsResponse')].sort(), [...exportFields].sort(), 'bgc.ts AnnotationExportsResponse must declare the models.py AnnotationExports fields');
+    for (const [model, tsName] of [['AnnotationExportFile', 'AnnotationExportFile'], ['AnnotationExportGenbank', 'AnnotationExportGenbank']]) {
+      const fields = pydanticFields(models, model);
+      assert.deepStrictEqual([...tsInterfaceFields(types, tsName)].sort(), [...fields].sort(), `bgc.ts ${tsName} must declare the models.py ${model} fields`);
+      for (const field of fields) assert.ok(dictionarySection(dictionary, 'AnnotationExports').includes(`\`${field}\``), `data dictionary AnnotationExports must document ${model}.${field}`);
+    }
+    for (const field of exportFields) assert.ok(dictionarySection(dictionary, 'AnnotationExports').includes(`| \`${field}\` |`), `data dictionary AnnotationExports must document ${field}`);
+    const exportsEndpoint = '/api/results/annotation-exports';
+    const exportsServer = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'server', 'app.py'), 'utf-8');
+    assert.ok(exportsServer.includes(`ANNOTATION_EXPORTS_ENDPOINT = "${exportsEndpoint}"`), 'the server names the exports endpoint');
+    assert.ok(client.includes('`${BASE_URL}' + exportsEndpoint + '?'), 'the client asks the same path');
+    assert.ok(dictionarySection(dictionary, 'AnnotationExports').includes(`GET ${exportsEndpoint}`), 'the dictionary names the same exports path');
+    assert.ok(types.includes("kind: 'bgc_table' | 'gff3' | 'gene_table';") && /kind: Literal\["bgc_table", "gff3", "gene_table"\]/.test(models), 'the export kinds are the same three words in models.py and bgc.ts');
+
     // The five vocabulary lists, read from the YAML without a parser (the file's layout: a section at column 0, its
     // entries at two spaces), from the Literal types of models.py and from the unions of bgc.ts.
     const vocabEntries = (section) => {

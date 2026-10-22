@@ -44,6 +44,14 @@ from ..defaults import available_cpus
 from ..pipeline_steps import BGC_ANNOTATE, BGC_MINING, CHEMICAL_STRUCTURE, STEPS, step_title
 from ..setup_envs import env_variables_warning
 from ..step_reports import pre_five_step_problem
+from .annotation_exports import (
+    ARCHIVE_CONTENT_TYPE,
+    EXPORTS_ARCHIVE,
+    content_type_of,
+    export_archive_files,
+    export_path,
+    list_exports,
+)
 from .annotation_rows import ANNOTATION_ROWS_ENDPOINTS, MAX_BGC_ID_CHARS, AnnotationRowsLoader, AnnotationRowsRefused
 from .job_manager import JobManager, global_job_manager, pipeline_catalogue
 from .multipart import (
@@ -218,6 +226,16 @@ def extract_tar_gz(archive: Path, dest: Path) -> None:
 
 #: The notice a results ZIP carries when some entries of the sample could not be archived (T138).
 MISSING_ENTRIES_NAME = "MISSING.txt"
+#: The endpoint that lists BGC Annotate's exports and sends one of them (T368, ``server/annotation_exports.py``).
+ANNOTATION_EXPORTS_ENDPOINT = "/api/results/annotation-exports"
+
+
+def attachment_disposition(filename: str) -> str:
+    """A ``Content-Disposition`` that downloads as ``filename`` whatever it holds: a plain ASCII fallback (anything outside
+    ``[A-Za-z0-9._-]`` becomes ``_``, so no quote, separator or control character reaches the header) and the real name
+    percent-encoded as RFC 6266's ``filename*``."""
+    fallback = re.sub(r"[^A-Za-z0-9._-]", "_", filename)
+    return f"attachment; filename=\"{fallback}\"; filename*=UTF-8''{urllib.parse.quote(filename, safe='')}"
 
 
 def zip_results_tree(zf: zipfile.ZipFile, sample_dir: Path, arc_root: str) -> list[str]:
@@ -671,6 +689,10 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
 
         if path in ANNOTATION_ROWS_ENDPOINTS:
             self._handle_annotation_rows(ANNOTATION_ROWS_ENDPOINTS[path], query)
+            return
+
+        if path == ANNOTATION_EXPORTS_ENDPOINT:
+            self._handle_annotation_exports(query)
             return
 
         if path == "/api/tools/availability":
@@ -1228,6 +1250,68 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
             self.send_error_json(err.message, status=err.status)
             return
         self.send_json_response(payload)
+
+    def _handle_annotation_exports(self, query: dict[str, list[str]]) -> None:
+        """BGC Annotate's exports (T368, board decision 51; ``server/annotation_exports.py``): the listing of
+        ``<sample>/bgc_annotate/exports/`` as JSON, or, with ``file``, one export as an attachment.
+
+        The checks of the rows endpoints come first and in the same order: ``sample`` a plain name (400), a directory directly
+        under the results root (404), written in the five-step layout (409). ``file`` is matched against the allow-list and
+        must resolve inside the exports directory (400, 404, 403); a missing ``file`` is the listing. Nothing is written.
+        """
+        sample = plain_name(query.get("sample", [""])[0])
+        if sample is None:
+            self.send_error_json(
+                "Missing or invalid 'sample' query parameter: it names the results directory <results>/<sample>, so it must "
+                "be a plain name (no '/', '\\', control characters or leading '.')",
+                status=HTTPStatus.BAD_REQUEST,
+            )
+            return
+        sample_dir = find_sample_dir(self.results_dir, sample)
+        if sample_dir is None:
+            self.send_error_json(f"No results directory found for sample '{sample}'", status=HTTPStatus.NOT_FOUND)
+            return
+        problem = pre_five_step_problem(sample_dir)
+        if problem:
+            self.send_error_json(f"Sample '{sample}' cannot be read: {problem}", status=HTTPStatus.CONFLICT)
+            return
+        name = query.get("file", [None])[0]
+        try:
+            if name is None:
+                self.send_json_response(list_exports(sample_dir))
+            elif name == EXPORTS_ARCHIVE:
+                self._send_exports_archive(sample, export_archive_files(sample_dir))
+            else:
+                self._send_export_file(sample, name, export_path(sample_dir, name))
+        except AnnotationRowsRefused as err:
+            self.send_error_json(err.message, status=err.status)
+
+    def _send_export_file(self, sample: str, name: str, path: Path) -> None:
+        """One export, streamed from disk as ``<sample>_<file name>``."""
+        with open(path, "rb") as handle:
+            size = os.fstat(handle.fileno()).st_size
+            self.send_response(HTTPStatus.OK)
+            self.send_header("Content-Type", content_type_of(name))
+            self.send_header("Content-Disposition", attachment_disposition(f"{sample}_{os.path.basename(name)}"))
+            self.send_header("Content-Length", str(size))
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.end_headers()
+            shutil.copyfileobj(handle, self.wfile)
+
+    def _send_exports_archive(self, sample: str, files: list[tuple[str, Path]]) -> None:
+        """The listed exports in one ZIP, ``<sample>_annotation_exports.zip``, every member under its export name."""
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+            for arcname, path in files:
+                archive.write(path, arcname=f"{sample}/{arcname}")
+        data = buffer.getvalue()
+        self.send_response(HTTPStatus.OK)
+        self.send_header("Content-Type", ARCHIVE_CONTENT_TYPE)
+        self.send_header("Content-Disposition", attachment_disposition(f"{sample}_annotation_exports.zip"))
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.end_headers()
+        self.wfile.write(data)
 
     def _handle_download(self, query: dict[str, list[str]]) -> None:
         """Stream a complete ZIP archive containing all results and execution logs."""

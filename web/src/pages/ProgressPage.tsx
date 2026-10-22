@@ -657,8 +657,8 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
               {(hasWarnings || activeJob?.results_path) && (
                 <p className="text-xs text-slate-700 dark:text-slate-300 mt-0.5">
                   {hasWarnings
-                    ? 'Their results are in the consolidated dataset, but something they should hold is missing or was not saved:'
-                    : 'The job wrote its consolidated dataset.'}
+                    ? 'Their results are in the merged dataset, but something they should hold is missing or was not saved:'
+                    : 'The job wrote its merged dataset.'}
                 </p>
               )}
               {hasWarnings && (

@@ -30,10 +30,17 @@ from funsuite_bgc_np.server import (
 from funsuite_bgc_np.server.job_manager import INTERRUPTED_SNIPPET
 from funsuite_bgc_np.server.pipeline_runner import _preflight as REAL_PREFLIGHT
 from funsuite_bgc_np.server.pipeline_runner import (
-    enrich_consolidated_json,
     load_merged_dataset,
     merge_step_reports,
+    sample_dir_of,
+    write_merged_dataset,
 )
+from funsuite_bgc_np.step_reports import MERGED_DATASET_REPORT
+
+
+def merged_file(consolidated: Path) -> Path:
+    """Where ``write_merged_dataset`` writes the dataset of a consolidated report (T368): ``<sample>/merged/fungi_bgc_merged.json``."""
+    return sample_dir_of(consolidated) / MERGED_DATASET_REPORT
 
 
 class TestExtensionValidation:
@@ -807,7 +814,7 @@ class TestServerEndpoints:
 class TestEnrichmentAndEmptyServe:
     """Test clean empty serve initialization and Step 2-4 JSON enrichment."""
 
-    def test_enrich_consolidated_json_with_chemical_structure_chemical_classification_bioactivity_properties(self, tmp_path):
+    def test_write_merged_dataset_with_chemical_structure_chemical_classification_bioactivity_properties(self, tmp_path):
         sample_dir = tmp_path / "results" / "test_fungus"
         cons_dir = sample_dir / "consolidated"
         cons_dir.mkdir(parents=True)
@@ -896,11 +903,15 @@ class TestEnrichmentAndEmptyServe:
         }
         bioactivity_properties_file.write_text(json.dumps(bioactivity_properties_data), encoding="utf-8")
 
-        # Execute enrichment
-        enrich_consolidated_json(cons_file)
+        # Execute the merge: the dataset goes to merged/, consolidated/ stays as BGC Mining wrote it (T368)
+        cons_before = cons_file.read_bytes()
+        enrichment = write_merged_dataset(cons_file)
+        assert enrichment.failures == [] and enrichment.save_error is None
+        assert cons_file.read_bytes() == cons_before
+        assert merged_file(cons_file) == sample_dir / "merged" / "fungi_bgc_merged.json"
 
-        # Verify enrichment into consolidated JSON
-        enriched = json.loads(cons_file.read_text(encoding="utf-8"))
+        # Verify the merge into the merged dataset
+        enriched = json.loads(merged_file(cons_file).read_text(encoding="utf-8"))
         bgc = enriched["bgcs"][0]
         assert "structure_prediction" in bgc
         assert bgc["structure_prediction"]["predicted_structure_smiles"] == "CC(=O)NC(C)C(=O)O"
@@ -937,9 +948,9 @@ class TestEnrichmentAndEmptyServe:
             legacy.parent.mkdir(parents=True)
             legacy.write_text(json.dumps({key: [record]}), encoding="utf-8")
 
-        enrich_consolidated_json(cons_file)
+        write_merged_dataset(cons_file)
 
-        bgc = json.loads(cons_file.read_text(encoding="utf-8"))["bgcs"][0]
+        bgc = json.loads(merged_file(cons_file).read_text(encoding="utf-8"))["bgcs"][0]
         assert "chemical_classification" not in bgc
         assert bgc["bioactivity_properties"] == embedded
 
@@ -2173,7 +2184,7 @@ def _sample_tree(root: Path, sample: str = "S1") -> tuple[Path, Path]:
 
 
 class TestEnrichmentIsNeverSilent:
-    """``enrich_consolidated_json`` (the web job's one write of the merged dataset) used to log a
+    """``write_merged_dataset`` (the one write of the merged dataset: a web job, ``funsuite merge-reports``, the Snakemake rule) used to log a
     failed merge at WARNING and write the dataset anyway, so a job whose Step 2-4 results never
     reached it finished as "completed". The merge itself, which ``GET /api/results`` runs without
     writing, is covered in ``TestOpeningASampleWritesNothing``."""
@@ -2195,29 +2206,30 @@ class TestEnrichmentIsNeverSilent:
         (sample_dir / report).write_bytes(content)
         before = consolidated.read_bytes()
 
-        enrichment = enrich_consolidated_json(consolidated)
+        enrichment = write_merged_dataset(consolidated)
 
         assert len(enrichment.failures) == 1
         assert enrichment.failures[0].startswith(f"{label} report {sample_dir / report} exists but cannot be merged")
         assert reason in enrichment.failures[0]
-        # No half-merged dataset: the file is what Step 1 wrote, and no temporary file is left.
+        # No half-merged dataset: nothing is written (the consolidated report is what Step 1 wrote), and no temporary file is left.
         assert consolidated.read_bytes() == before
         assert [p.name for p in consolidated.parent.iterdir()] == [consolidated.name]
+        assert not merged_file(consolidated).parent.exists()
 
     def test_every_failing_report_is_named_and_the_others_are_not_blamed(self, tmp_path):
         sample_dir, consolidated = _sample_tree(tmp_path)
         (sample_dir / "chemical_structure/chemical_structure.json").write_text("{", encoding="utf-8")
         (sample_dir / "bioactivity_properties/bioactivity_properties.json").write_text("[1]", encoding="utf-8")
-        enrichment = enrich_consolidated_json(consolidated)
+        enrichment = write_merged_dataset(consolidated)
         assert [f.split(" report ")[0] for f in enrichment.failures] == ["Chemical Structure", "Bioactivity & Properties"]
 
     def test_a_report_that_does_not_exist_is_a_step_that_has_not_run_not_a_failure(self, tmp_path):
         sample_dir, consolidated = _sample_tree(tmp_path)
         (sample_dir / "chemical_classification/chemical_classification.json").unlink()
         (sample_dir / "bioactivity_properties/bioactivity_properties.json").unlink()
-        enrichment = enrich_consolidated_json(consolidated)
+        enrichment = write_merged_dataset(consolidated)
         assert enrichment.failures == [] and enrichment.warnings == []
-        bgc = json.loads(consolidated.read_text(encoding="utf-8"))["bgcs"][0]
+        bgc = json.loads(merged_file(consolidated).read_text(encoding="utf-8"))["bgcs"][0]
         assert "structure_prediction" in bgc and "chemical_classification" not in bgc
 
     def test_a_dataset_that_cannot_be_read_raises_with_the_file_and_the_reason(self, tmp_path):
@@ -2232,7 +2244,7 @@ class TestEnrichmentIsNeverSilent:
         ):
             consolidated.write_bytes(content)
             with pytest.raises(EnrichmentError, match=reason) as caught:
-                enrich_consolidated_json(consolidated)
+                write_merged_dataset(consolidated)
             assert str(consolidated) in str(caught.value)
             assert consolidated.read_bytes() == content
 
@@ -2244,26 +2256,46 @@ class TestEnrichmentIsNeverSilent:
             raise PermissionError(13, "Permission denied", str(dst))
 
         monkeypatch.setattr("funsuite_bgc_np.server.pipeline_runner.os.replace", refuse)
-        enrichment = enrich_consolidated_json(consolidated)
+        enrichment = write_merged_dataset(consolidated)
         assert enrichment.failures == []
         assert "could not be saved" in enrichment.save_error and "Permission denied" in enrichment.save_error
+        assert str(merged_file(consolidated)) in enrichment.save_error
         assert enrichment.data["bgcs"][0]["structure_prediction"]["bgc_id"] == "BGC_1"
         assert consolidated.read_bytes() == before
-        assert [p.name for p in consolidated.parent.iterdir()] == [consolidated.name]  # no .tmp left
+        assert [p.name for p in consolidated.parent.iterdir()] == [consolidated.name]
+        assert list(merged_file(consolidated).parent.iterdir()) == []  # no merged file, no .tmp left
 
     def test_the_dataset_is_replaced_atomically_and_a_link_is_written_through(self, tmp_path):
         sample_dir, consolidated = _sample_tree(tmp_path)
         real = tmp_path / "elsewhere.json"
-        real.write_bytes(consolidated.read_bytes())
-        consolidated.unlink()
-        consolidated.symlink_to(real)
+        real.write_text("{}", encoding="utf-8")
+        merged = merged_file(consolidated)
+        merged.parent.mkdir()
+        merged.symlink_to(real)
 
-        enrichment = enrich_consolidated_json(consolidated)
+        enrichment = write_merged_dataset(consolidated)
 
         assert enrichment.failures == []
-        assert consolidated.is_symlink(), "the link stays a link"
+        assert merged.is_symlink(), "the link stays a link"
         assert json.loads(real.read_text(encoding="utf-8"))["bgcs"][0]["structure_prediction"]["bgc_id"] == "BGC_1"
         assert [p.name for p in tmp_path.iterdir() if p.name.endswith(".tmp")] == []
+        assert [p.name for p in merged.parent.iterdir()] == [merged.name]
+
+    def test_the_consolidated_report_is_never_written_and_a_second_write_gives_the_same_bytes(self, tmp_path):
+        """T368, board decision 51: ``consolidated/`` is an input of Chemical Structure and BGC Annotate, so a rewrite of it makes
+        Snakemake plan both again. The merged dataset is the same file whoever writes it (a job, the command, the rule)."""
+        sample_dir, consolidated = _sample_tree(tmp_path)
+        before = consolidated.read_bytes()
+        mtime = consolidated.stat().st_mtime_ns
+        write_merged_dataset(consolidated)
+        first = merged_file(consolidated).read_bytes()
+        write_merged_dataset(consolidated)
+        assert consolidated.read_bytes() == before and consolidated.stat().st_mtime_ns == mtime
+        assert merged_file(consolidated).read_bytes() == first
+        assert json.loads(first) == load_merged_dataset(consolidated).data  # what GET /api/results serves, on disk
+        explicit = tmp_path / "elsewhere" / "dataset.json"
+        write_merged_dataset(consolidated, output_path=explicit)
+        assert explicit.read_bytes() == first
 
     def test_a_diagram_that_exists_and_cannot_be_read_is_a_warning_and_the_structure_stays(self, tmp_path):
         sample_dir, consolidated = _sample_tree(tmp_path)
@@ -2273,13 +2305,13 @@ class TestEnrichmentIsNeverSilent:
         (svg_dir / "BGC_1_raichu_pathway.svg").write_bytes(b"\xff\xfe\x00<svg")
         (svg_dir / "BGC_1_raichu.svg").write_text("<svg>next candidate</svg>", encoding="utf-8")
 
-        enrichment = enrich_consolidated_json(consolidated)
+        enrichment = write_merged_dataset(consolidated)
 
         assert enrichment.failures == []
         assert len(enrichment.warnings) == 2
         assert str(svg_dir / "BGC_1_raichu_product.svg") in enrichment.warnings[0] and "product" in enrichment.warnings[0]
         assert str(svg_dir / "BGC_1_raichu_pathway.svg") in enrichment.warnings[1] and "pathway" in enrichment.warnings[1]
-        prediction = json.loads(consolidated.read_text(encoding="utf-8"))["bgcs"][0]["structure_prediction"]
+        prediction = json.loads(merged_file(consolidated).read_text(encoding="utf-8"))["bgcs"][0]["structure_prediction"]
         assert prediction["predicted_structure_smiles"] == "CC(=O)O"
         assert prediction["raichu_svg"] == "<svg>next candidate</svg>"  # the unreadable one does not stop the next
         assert "raichu_pathway_svg_content" not in prediction
@@ -2290,7 +2322,7 @@ class TestEnrichmentIsNeverSilent:
         (sample_dir / "chemical_structure/chemical_structure.json").write_text(
             json.dumps({"predictions": [{**prediction, "raichu_product_svg": str(tmp_path / "gone.svg")}]}), encoding="utf-8"
         )
-        enrichment = enrich_consolidated_json(consolidated)
+        enrichment = write_merged_dataset(consolidated)
         assert enrichment.failures == [] and enrichment.warnings == []
 
 
@@ -2984,11 +3016,11 @@ class TestOpeningASampleWritesNothing:
         base_url, _, _, results_dir = server
         _sample_tree(results_dir, "S1")
         _, job_consolidated = _sample_tree(tmp_path / "job", "S1")
-        enrich_consolidated_json(job_consolidated)
+        write_merged_dataset(job_consolidated)
 
         _, served, _ = _send(f"{base_url}/api/results?sample=S1")
 
-        assert served == json.loads(job_consolidated.read_text(encoding="utf-8"))
+        assert served == json.loads(merged_file(job_consolidated).read_text(encoding="utf-8"))
 
     def test_concurrent_opens_all_serve_the_same_dataset_and_write_nothing(self, server):
         base_url, _, _, results_dir = server

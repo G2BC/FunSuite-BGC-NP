@@ -39,6 +39,8 @@ import { ExportButton } from '../common/ExportButton';
 import { NoBgcNotice } from '../common/NoBgcNotice';
 import { ReferenceHost, useReferenceFrame } from '../common/ReferenceFrame';
 import { SvgFocusRing } from '../common/SvgFocusRing';
+import { BgcAnnotateLine } from '../annotation/BgcAnnotateCell';
+import { BGC_ANNOTATE, stepTitle } from '../../utils/steps';
 import { ElementNotComputed } from '../inspector/MobilomeDeepDive';
 import { useBgcData } from '../../context/BgcDataContext';
 
@@ -428,6 +430,12 @@ export const GcfNetworkGraph: React.FC<{
 
     return legendItems;
   }, [classCounts, cutoff, allEdges.length]);
+
+  // The selected node's cluster record, for BGC Annotate's summary in the details drawer (T368). A hook: it runs before the early returns.
+  const drawerBgc = useMemo(
+    () => (selectedNode ? ((report.bgcs || []).find((b) => b.consolidated_id === selectedNode.bgc_id) ?? null) : null),
+    [report.bgcs, selectedNode],
+  );
 
   // Edges of the selected BGC, closest first, for the details drawer.
   const selectedEdges = useMemo(() => {
@@ -1309,6 +1317,11 @@ export const GcfNetworkGraph: React.FC<{
                 <span className="font-semibold text-slate-800 dark:text-slate-200 font-mono">
                   {selectedNode.tier}
                 </span>
+              </div>
+
+              <div className="flex justify-between items-start py-0.5 gap-2" data-testid="gcf-drawer-annotate">
+                <span className="text-slate-600 dark:text-slate-400 shrink-0">{stepTitle(BGC_ANNOTATE)}:</span>
+                {drawerBgc ? <BgcAnnotateLine bgc={drawerBgc} /> : <span className="italic text-slate-600 dark:text-slate-400">No cluster record</span>}
               </div>
 
               <div className="flex justify-between items-center py-0.5">
