@@ -3,8 +3,9 @@
 
 ``resources/tf/known_regulators.tsv`` (package data, written by ``resources/tf/build_tf_resources.py``) lists the
 UniProtKB entries of the annotation pack's seed regulators (AflR, AflS/AflJ, GliZ, LovE, Tri6, Tri10, Fum21, LaeA, VeA,
-VelB, CreA, PacC, AreA) that a recorded rule keeps, each pinned by accession, entry version, sequence version and
-sequence key (spec §1.5); no sequence is committed. ``funsuite setup --tools tf_known_regulators``
+VelB, CreA, PacC, AreA) that a recorded rule keeps, and the one entry a board decision adds (LovE's Q9Y7D3, decision 42,
+card T331), each pinned by accession, entry version, sequence version and sequence key (spec §1.5); no sequence is
+committed. ``funsuite setup --tools tf_known_regulators``
 (:func:`bootstrap_tf_known_regulators`) downloads exactly those entries from UniSave, refuses any whose sequence key is
 not the pinned one, and builds the DIAMOND database with the DIAMOND of ``funsuite-mibig-blast``
 (``FUNSUITE_MIBIG_BLAST_ENV``) in the asset root ``FUNSUITE_TF_KNOWN_REGULATORS_DIR`` (default

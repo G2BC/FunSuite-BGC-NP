@@ -32,5 +32,6 @@ export function briefAvailability(
     deeppk: { ...availability.deeppk, errors: brief(availability.deeppk.errors) },
     chamois: { ...availability.chamois, errors: brief(availability.chamois.errors) },
     paras: { ...availability.paras, errors: brief(availability.paras.errors) },
+    cupp: { ...availability.cupp, errors: brief(availability.cupp.errors) },
   };
 }

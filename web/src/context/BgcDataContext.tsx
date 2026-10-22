@@ -30,6 +30,12 @@ export interface RecentProject {
 interface BgcContextType {
   report: ConsolidatedSampleReport;
   activeSampleName: string;
+  /**
+   * The results directory the server answered `GET /api/results?sample=` for, when the open dataset is that answer; `null` for
+   * no dataset and for one opened from a file (T350). It is what the page may ask the server about (a BGC's evidence rows);
+   * `activeSampleName` of a file is only the name the file gives itself, which can be another sample's directory.
+   */
+  servedSampleId: string | null;
   availableSamples: AvailableSample[];
   isLoading: boolean;
   error: string | null;
@@ -80,6 +86,7 @@ export const BgcDataProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [activeSampleName, setActiveSampleName] = useState<string>(() => {
     return sessionStorage.getItem('funsuite_active_sample') || sessionStorage.getItem('funsuite_active_sample_name') || '';
   });
+  const [servedSampleId, setServedSampleId] = useState<string | null>(null);
   const [availableSamples, setAvailableSamples] = useState<AvailableSample[]>([]);
   const [recentProjects, setRecentProjects] = useState<RecentProject[]>(() => {
     try {
@@ -142,6 +149,7 @@ export const BgcDataProvider: React.FC<{ children: React.ReactNode }> = ({ child
     const clearActiveSample = () => {
       setReport(EMPTY_REPORT);
       setActiveSampleName('');
+      setServedSampleId(null);
       setSelectedBgcId(null);
       sessionStorage.removeItem('funsuite_active_sample');
       sessionStorage.removeItem('funsuite_active_sample_name');
@@ -177,6 +185,7 @@ export const BgcDataProvider: React.FC<{ children: React.ReactNode }> = ({ child
       }
 
       setReport(loadedData);
+      setServedSampleId(targetId);
       // The key of the open sample is the results directory the server answered for (`targetId`),
       // never the report's own `sample_id`, which differs for a copied or renamed results directory:
       // a reload would then ask for a directory that does not exist (T122, utils/sampleKey.ts).
@@ -230,6 +239,7 @@ export const BgcDataProvider: React.FC<{ children: React.ReactNode }> = ({ child
       }
 
       setReport(parsed);
+      setServedSampleId(null);
       const sampleId = parsed.sample_id || filename.replace('.json', '');
       const speciesName = parsed.species || parsed.organism || 'Fungal species';
       const strainName = parsed.strain || '';
@@ -365,6 +375,7 @@ export const BgcDataProvider: React.FC<{ children: React.ReactNode }> = ({ child
       value={{
         report,
         activeSampleName,
+        servedSampleId,
         availableSamples,
         isLoading,
         error,

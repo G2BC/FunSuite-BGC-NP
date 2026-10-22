@@ -5,8 +5,10 @@
 ``dbcan`` 5.2.9, pyhmmer 0.11.0, DIAMOND 2.2.6) and runs upstream's own ``run_dbcan database --aws_s3 --no-cgc``, then
 checks the four files of the pinned database release against their pinned size and sha256; the annotator ``dbcan``
 (:mod:`funsuite_bgc_np.bgc_annotate.cazy`) runs ``run_dbcan CAZyme_annotation`` on every protein of the consolidated BGCs
-and writes a ``cazy_family`` row for each CAZy family at least two of its three methods name, and a ``cazy_subfamily`` row
-for each dbCAN-sub domain of such a family.
+and writes a ``cazy_family`` row for each CAZy family at least two of its three methods name, a ``cazy_subfamily`` row
+for each dbCAN-sub domain of such a family and, since T399 (decision 46), a ``cazy_family_candidate`` row (E4, dbCAN's
+vote in reconciliation's CAZy consensus) for each family the dbCAN HMM or dbCAN-sub names where the agreement rule kept no
+family row, never for a family only DIAMOND names.
 
 These tests read real data (``tests/fixtures/annotation/dbcan/``, README there): run_dbcan 5.2.9's own tables for
 thirteen BGC proteins of A. fumigatus Af293 chromosome 6 (NC_007199.1) against the installed databases, trimmed to those
@@ -22,6 +24,7 @@ import json
 import os
 import shutil
 import sys
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -34,7 +37,7 @@ from Bio.SeqRecord import SeqRecord
 
 from funsuite_bgc_np import dbcan as db
 from funsuite_bgc_np import step_reports
-from funsuite_bgc_np.annotation_contract import sequence_key
+from funsuite_bgc_np.annotation_contract import sequence_key, vocabulary
 from funsuite_bgc_np.bgc_annotate import (
     ANNOTATORS,
     annotator_tools,
@@ -44,6 +47,7 @@ from funsuite_bgc_np.bgc_annotate import (
     run_bgc_annotate,
 )
 from funsuite_bgc_np.bgc_annotate import cazy as annotator
+from funsuite_bgc_np.bgc_annotate.annotator import AnnotatorContext
 from funsuite_bgc_np.bgc_annotate.cazy import ANNOTATOR, Dbcan, run_cazy
 from funsuite_bgc_np.consolidation.models import BgcAnnotateReport
 from funsuite_bgc_np.defaults import FIXED_SECTIONS, TOOL_DEFAULTS, TOOL_TIMEOUTS_MIN
@@ -438,7 +442,9 @@ class TestTheRows:
         ]
         assert [d.sha256 for d in run.databases] == [digest for _size, digest in db.DATA_FILES.values()]
         assert {r["method"] for r in table} == {"upstream:run_dbcan@5.2.9"}
-        assert {r["evidence_class"] for r in table} == {"sequence_model_match"} and {r["level_hint"] for r in table} == {"E3"}
+        assert {r["evidence_class"] for r in table} == {"sequence_model_match"}
+        assert {r["level_hint"] for r in table if r["feature_type"] != "cazy_family_candidate"} == {"E3"}
+        assert {r["level_hint"] for r in table if r["feature_type"] == "cazy_family_candidate"} == {"E4"}
         assert {(r["db_name"], r["db_version"]) for r in table} == {("dbCAN", "db_v5-2-9_5-5-2026")}
         (gh75,) = _rows(sample, GH75, "cazy_family")
         assert (gh75["feature_id"], gh75["q_start"], gh75["q_end"], gh75["t_coverage"]) == ("GH75", "11", "250", "0.981818")
@@ -452,16 +458,85 @@ class TestTheRows:
         assert gh16["feature_id"] == "GH16" and gh16["qualifiers"]["cazy_subfamilies"] == ["GH16_18"]
         assert gh16["qualifiers"]["hmm_hits"][0]["model"] == "GH16_18"
 
-    def test_a_family_only_one_method_names_has_no_row(self, annotated):
+    def test_a_family_only_diamond_names_has_no_row_of_any_type(self, annotated):
         sample, _ = annotated
         # AA9 and GH18 are named by all three methods; their CBM1 and CBM18 by DIAMOND alone
         assert [r["feature_id"] for r in _rows(sample, AA9, "cazy_family")] == ["AA9"]
         assert [r["feature_id"] for r in _rows(sample, GH18, "cazy_family")] == ["GH18"]
-        # the NRPSs GliP and FmqA: DIAMOND's top hit transfers GT1 and GH45 from multidomain entries, nothing else agrees
+        assert {r["feature_id"] for r in _rows(sample, AA9) + _rows(sample, GH18) if r["feature_type"] != "cazy_subfamily"} == {"AA9", "GH18"}
+        # the NRPSs GliP and FmqA: DIAMOND's top hit transfers GT1 and GH45 from multidomain entries, nothing else agrees:
+        # DIAMOND alone is no family and no candidate (decision 46)
         assert _rows(sample, GLIP) == [] and _rows(sample, FMQA) == []
-        # dbCAN-sub and DIAMOND name two different families: run_dbcan recommends the protein (#ofTools 2), no row here
-        assert _rows(sample, GT31) == [] and _rows(sample, CBM67) == []
         assert _rows(sample, NO_HIT) == []
+
+    def test_a_family_a_profile_method_names_alone_is_a_candidate_with_the_methods_evidence(self, annotated):
+        """T399 (decision 46): dbCAN-sub names GT31 on AFUA_6G00520 and DIAMOND names GT0, so the two-method rule kept no
+        family row; run_dbcan itself recommends the dbCAN-sub model (#ofTools 2). The candidate is dbCAN's vote."""
+        sample, _ = annotated
+        assert [r["feature_type"] for r in _rows(sample, GT31)] == ["cazy_family_candidate"]
+        (gt31,) = _rows(sample, GT31, "cazy_family_candidate")
+        assert (gt31["feature_id"], gt31["q_start"], gt31["q_end"], gt31["level_hint"], gt31["evidence_class"]) == ("GT31", "166", "279", "E4", "sequence_model_match")
+        assert gt31["method"] == "upstream:run_dbcan@5.2.9" and (gt31["db_name"], gt31["db_version"]) == ("dbCAN", "db_v5-2-9_5-5-2026")
+        q = gt31["qualifiers"]
+        assert (q["methods"], q["methods_agreeing"], q["min_methods_agree"]) == (["dbcan_sub"], 1, 2)
+        assert (q["position_from"], q["position_model"]) == ("dbcan_sub", "GT31_e197") and "hmm_hits" not in q
+        assert q["dbcan_sub_hits"][0]["model"] == "GT31_e197" and "diamond_hit" not in q  # DIAMOND's GT0 is another family
+        assert (q["upstream_tools"], q["upstream_recommendation"]) == (2, ["GT31_e197"])  # run_dbcan's own call, unchanged
+        assert q["vote_only"].startswith("dbCAN's vote in the CAZy consensus") and "no class alone" in q["vote_only"]
+        assert q["candidate_rule"] == annotator.CANDIDATE_RULE and "sm_overlap" not in q
+        # a CBM is a candidate too: the class map reads none of it, and no subfamily row is made for a candidate's domain
+        (cbm67,) = _rows(sample, CBM67, "cazy_family_candidate")
+        assert (cbm67["feature_id"], cbm67["qualifiers"]["methods"]) == ("CBM67", ["dbcan_sub"])
+        assert [r["feature_type"] for r in _rows(sample, CBM67)] == ["cazy_family_candidate"]
+
+    def test_a_family_has_a_family_row_or_a_candidate_never_both_and_every_candidate_is_below_the_rule(self, annotated):
+        sample, _ = annotated
+        table = _table(sample)
+        by_gene: dict[str, dict[str, set[str]]] = {}
+        for row in table:
+            by_gene.setdefault(row["locus_tag"], {}).setdefault(row["feature_type"], set()).add(row["feature_id"])
+        for tag, kinds in by_gene.items():
+            assert not kinds.get("cazy_family", set()) & kinds.get("cazy_family_candidate", set()), tag
+        for row in (r for r in table if r["feature_type"] == "cazy_family_candidate"):
+            q = row["qualifiers"]
+            assert q["methods_agreeing"] < q["min_methods_agree"] and set(q["methods"]) & {"hmm", "dbcan_sub"}
+            assert q["methods"] != ["diamond"]
+        assert sorted(r["feature_id"] for r in table if r["feature_type"] == "cazy_family_candidate") == ["CBM67", "GT31"]
+
+    def test_diamond_alone_never_becomes_a_candidate_and_the_test_that_says_so_sees_a_mutant(self, tmp_path, fixture_run, monkeypatch):
+        """The mutant that lets DIAMOND count as a profile method gives GliP and FmqA candidate rows; the real rule gives none."""
+        sample = _tree(tmp_path / "real")
+        _run(sample)
+        assert not [r for r in _table(sample) if r["locus_tag"] in (GLIP, FMQA)]
+        monkeypatch.setattr(annotator, "CANDIDATE_METHODS", ("hmm", "dbcan_sub", "diamond"))
+        mutant = _tree(tmp_path / "mutant")
+        _run(mutant)
+        got = {(r["locus_tag"], r["feature_id"]) for r in _table(mutant) if r["feature_type"] == "cazy_family_candidate"}
+        assert {(GLIP, "GT1"), (FMQA, "GH45"), (FMQA, "CBM1"), (AA9, "CBM1"), (GH18, "CBM18")} <= got
+
+    def test_a_family_a_profile_method_names_is_a_candidate_whatever_the_method_and_never_diamond_alone(self):
+        """``protein_rows`` on synthetic hits: the dbCAN HMM alone and dbCAN-sub alone give a candidate, DIAMOND alone
+        none; the family with two profile methods and no DIAMOND is kept (it has a row, so no candidate)."""
+
+        def hit(model: str, start: int = 10, end: int = 110, evalue: float = 1e-30) -> db.HmmHit:
+            return db.HmmHit(model, "q", start, end, 300, evalue, 150, 1, 100, 0.66)
+
+        diamond = [db.DiamondHit("q", "GH5_7|GH5_7", 40.0, 200, 5, 200, 1, 196, 1e-110, 300.0)]
+        overview = {"DIAMOND": "GH5_7", "#ofTools": "1", "Recommend Results": "-"}
+        rows = annotator.protein_rows(300, [hit("GT2_1")], [hit("GT4_e9", 130, 230)], diamond, overview, "5.2.9", "rel", 2)
+        assert [(r["feature_type"], r["feature_id"], r["level_hint"], r["qualifiers"]["methods"]) for r in rows] == [
+            ("cazy_family_candidate", "GT2", "E4", ["hmm"]),
+            ("cazy_family_candidate", "GT4", "E4", ["dbcan_sub"]),
+        ]  # GH5, named by DIAMOND alone, is neither
+        assert rows[0]["qualifiers"]["position_from"] == "hmm" and rows[0]["q_start"] == 10
+        both = annotator.protein_rows(300, [hit("AA7")], [hit("AA7_e0")], [], None, "5.2.9", "rel", 2)
+        assert [(r["feature_type"], r["feature_id"]) for r in both] == [("cazy_family", "AA7"), ("cazy_subfamily", "AA7_e0")]
+        # a stricter agreement rule (3) makes the two-profile family a candidate: it names a profile method and kept no row
+        strict = annotator.protein_rows(300, [hit("AA7")], [hit("AA7_e0")], [], None, "5.2.9", "rel", 3)
+        assert [(r["feature_type"], r["qualifiers"]["methods"], r["qualifiers"]["methods_agreeing"]) for r in strict] == [
+            ("cazy_family_candidate", ["hmm", "dbcan_sub"], 2)
+        ]
+        assert strict[0]["qualifiers"]["sm_overlap"] is True  # AA7: P8 concerns the label whoever writes it
 
     def test_dbcan_sub_gives_the_subfamily_with_its_substrate_ec_and_composition(self, annotated):
         sample, _ = annotated
@@ -491,9 +566,12 @@ class TestTheRows:
     def test_the_summary_counts_methods_families_and_what_was_left_out(self, annotated):
         sample, report = annotated
         summary = report.metadata["annotator_summaries"][ANNOTATOR]
-        assert summary["rows"]["gene_rows"] == len(_table(sample)) == 17
-        assert summary["genes"] == 13 and summary["genes_with_row"] == 8
-        assert summary["rows_by_feature_type"] == {"cazy_family": 8, "cazy_subfamily": 9}
+        assert summary["rows"]["gene_rows"] == len(_table(sample)) == 19
+        assert summary["genes"] == 13 and summary["genes_with_row"] == 10
+        assert summary["rows_by_feature_type"] == {"cazy_family": 8, "cazy_family_candidate": 2, "cazy_subfamily": 9}
+        assert summary["genes_with"] == {"cazy_family": 8, "cazy_family_candidate": 2, "cazy_subfamily": 8}
+        assert summary["candidates_by_methods"] == {"dbcan_sub": 2} and summary["candidates"] == {"CBM67": 1, "GT31": 1}
+        assert summary["candidate_rule"] == annotator.CANDIDATE_RULE and summary["candidate_level_hint"] == "E4"
         assert summary["methods"] == {
             "hmm": {"genes_with_hit": 7, "gene_hits": 7},
             "dbcan_sub": {"genes_with_hit": 10, "gene_hits": 11},
@@ -538,6 +616,101 @@ class TestTheRows:
             assert glip["qualifiers"]["position_from"] == "diamond" and glip["qualifiers"]["methods"] == ["diamond"]
 
 
+def _context(root: Path) -> AnnotatorContext:
+    return AnnotatorContext(sample_id=SAMPLE, sample_dir=root, consolidated_report=root / "report.json", cpus=1, limit=LIMIT, log=lambda line: None)
+
+
+def _evidence(sample: Path) -> Path:
+    return sample / step_reports.bgc_annotate_evidence_table(ANNOTATOR)
+
+
+def _raw_of(sample: Path) -> dict[str, bytes]:
+    raw = sample / step_reports.BGC_ANNOTATE_RAW_DIR / ANNOTATOR
+    return {path.relative_to(raw).as_posix(): path.read_bytes() for path in sorted(raw.rglob("*")) if path.is_file()}
+
+
+class TestTheReadingKey:
+    """T399: the rows are made from run_dbcan's kept tables alone, so a change of how they are read (this module's rows
+    version, the candidate rule, the vocabulary) re-reads each cached chunk's tables (the runner's reading key, T333) and
+    runs run_dbcan on nothing: it loads 5.1 GB of models and takes 35 to 54 s on the 177 proteins of a chromosome, per
+    chunk of 2,000 proteins."""
+
+    def test_the_reading_is_in_the_reading_key_and_not_in_the_cache_key(self, fixture_run, tmp_path):
+        description = Dbcan().describe(_context(tmp_path))
+        assert description.reading_parameters == annotator.reading_parameters() == {
+            "rows_version": annotator.ROWS_VERSION,
+            "candidate_rule": annotator.CANDIDATE_RULE,
+            "vocabulary_version": vocabulary().version,
+        }
+        assert not set(description.reading_parameters) & set(description.parameters)  # a value is in one of the two
+        assert "rows_version" not in description.parameters and description.parameters["min_methods_agree"] == 2
+
+    def test_a_change_of_the_reading_re_reads_the_kept_tables_and_runs_no_run_dbcan(self, annotated, fixture_run, monkeypatch):
+        sample, first = annotated
+        before, raw = _evidence(sample).read_bytes(), _raw_of(sample)
+        assert {name.split("/")[1] for name in raw} == set(KEY_COLUMN) and fixture_run.calls == [13]
+        monkeypatch.setattr(annotator, "ROWS_VERSION", "3")
+        report = _run(sample)
+        assert fixture_run.calls == [13]  # run_dbcan did not run again
+        cache, was = report.metadata["cache"][ANNOTATOR], first.metadata["cache"][ANNOTATOR]
+        assert (cache["chunks_run"], cache["chunks_reused"], cache["chunks_reread"], cache["proteins_reread"]) == (0, 0, 1, 13)
+        assert cache["cache_key"] == was["cache_key"] and cache["reading_key"] != was["reading_key"]
+        assert _evidence(sample).read_bytes() == before and _raw_of(sample) == raw  # the tool's files stay as it wrote them
+        again = _run(sample).metadata["cache"][ANNOTATOR]
+        assert (again["chunks_reused"], again["chunks_reread"], again["chunks_run"]) == (1, 0, 0) and fixture_run.calls == [13]
+
+    def test_a_re_read_makes_the_rows_a_run_makes_with_the_new_rule(self, annotated, fixture_run, monkeypatch, tmp_path):
+        """With the candidate rule narrowed to the dbCAN HMM, the re-read of the kept tables drops the two dbCAN-sub
+        candidates, exactly as a run of run_dbcan with that rule would."""
+        sample, _ = annotated
+        assert len([r for r in _table(sample) if r["feature_type"] == "cazy_family_candidate"]) == 2
+        monkeypatch.setattr(annotator, "CANDIDATE_METHODS", ("hmm",))
+        monkeypatch.setattr(annotator, "ROWS_VERSION", "3")
+        report = _run(sample)
+        assert fixture_run.calls == [13] and report.metadata["cache"][ANNOTATOR]["chunks_reread"] == 1
+        fresh = _tree(tmp_path / "fresh")
+        _run(fresh)
+        assert fixture_run.calls == [13, 13]
+        assert _evidence(sample).read_bytes() == _evidence(fresh).read_bytes()
+        assert not [r for r in _table(sample) if r["feature_type"] == "cazy_family_candidate"]
+
+    def test_a_cache_written_before_t399_is_re_read_and_gains_the_candidates(self, tmp_path, fixture_run, monkeypatch):
+        """The cache of an earlier run (one key, ``rows_version`` 1 in the parameters, no candidate row) is this tool run's:
+        its kept tables are read again, run_dbcan does not run, and the rows are those of a fresh run."""
+        sample = _tree(tmp_path / "old")
+        original = Dbcan.describe
+
+        def before_t399(self, context):
+            described = original(self, context)
+            return replace(described, parameters={**described.parameters, "rows_version": "1"}, reading_parameters={})
+
+        with pytest.MonkeyPatch.context() as old:
+            old.setattr(Dbcan, "describe", before_t399)
+            old.setattr(annotator, "CANDIDATE_METHODS", ())
+            first = _run(sample)
+        assert "reading_key" not in first.metadata["cache"][ANNOTATOR] and fixture_run.calls == [13]
+        assert not [r for r in _table(sample) if r["feature_type"] == "cazy_family_candidate"]
+        report = _run(sample)
+        cache = report.metadata["cache"][ANNOTATOR]
+        assert fixture_run.calls == [13]  # no run_dbcan: an existing tree pays a read of its tables, not 35 to 54 s a chunk
+        assert (cache["chunks_run"], cache["chunks_reused"], cache["chunks_reread"], cache["proteins_reread"]) == (0, 0, 1, 13)
+        assert cache["cache_key"] != first.metadata["cache"][ANNOTATOR]["cache_key"] and cache["reading_key"]
+        fresh = _tree(tmp_path / "fresh")
+        _run(fresh)
+        assert _evidence(sample).read_bytes() == _evidence(fresh).read_bytes()
+        assert sorted(r["feature_id"] for r in _table(sample) if r["feature_type"] == "cazy_family_candidate") == ["CBM67", "GT31"]
+
+    def test_a_chunk_whose_tables_are_gone_runs_again(self, annotated, fixture_run, monkeypatch):
+        sample, _ = annotated
+        raw = sample / step_reports.BGC_ANNOTATE_RAW_DIR / ANNOTATOR
+        for chunk in raw.iterdir():
+            shutil.rmtree(chunk)
+        monkeypatch.setattr(annotator, "ROWS_VERSION", "3")
+        report = _run(sample)
+        cache = report.metadata["cache"][ANNOTATOR]
+        assert fixture_run.calls == [13, 13] and (cache["chunks_run"], cache["chunks_reread"]) == (1, 0)
+
+
 def test_funsuite_cazy_writes_its_table_and_record(tmp_path, fixture_run):
     query = tmp_path / "q.faa"
     query.write_text("".join(f">{sequence_key(seq)} {tag}\n{seq}\n" for tag, seq in _proteins().items()), encoding="utf-8")
@@ -545,13 +718,17 @@ def test_funsuite_cazy_writes_its_table_and_record(tmp_path, fixture_run):
 
     proteins, skipped = read_query_fasta(query)
     record = run_cazy(proteins, tmp_path / "out", 2, LIMIT)
-    assert (record["queries"], record["queries_with_hit"], record["queries_with_family"]) == (13, 12, 8)
+    assert (record["queries"], record["queries_with_hit"], record["queries_with_family"], record["queries_with_candidate"]) == (13, 12, 8, 2)
     assert record["method"] == "upstream:run_dbcan@5.2.9" and record["database_release"] == "db_v5-2-9_5-5-2026"
-    assert record["values_by_feature_type"] == {"cazy_family": 8, "cazy_subfamily": 9} and record["min_methods_agree"] == 2
+    assert record["values_by_feature_type"] == {"cazy_family": 8, "cazy_family_candidate": 2, "cazy_subfamily": 9}
+    assert record["min_methods_agree"] == 2 and record["candidate_rule"] == annotator.CANDIDATE_RULE
     rows = list(csv.DictReader((tmp_path / "out" / annotator.STANDALONE_TABLE).open(), delimiter="\t"))
     assert len(rows) == 13 and list(rows[0]) == list(annotator.STANDALONE_COLUMNS)
     gh3 = next(r for r in rows if r["query"] == _key(GH3))
     assert gh3["cazy_families"] == "GH3" and gh3["dbcan_subfamilies"] == "GH3_e265" and gh3["substrates"] == "beta-glucan"
+    assert gh3["cazy_family_candidates"] == ""
+    gt31 = next(r for r in rows if r["query"] == _key(GT31))
+    assert gt31["cazy_families"] == "" and gt31["cazy_family_candidates"] == "GT31:dbcan_sub" and gt31["upstream_recommendation"] == "GT31_e197"
     assert gh3["ec"] == "3.2.1.21" and gh3["methods_by_family"] == "GH3:hmm+dbcan_sub+diamond" and gh3["upstream_tools"] == "3"
     fmqa = next(r for r in rows if r["query"] == _key(FMQA))
     assert fmqa["cazy_families"] == "" and fmqa["diamond"] == "GH45_2;CBM1;GH45_2"

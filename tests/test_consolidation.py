@@ -1663,10 +1663,31 @@ class TestInputFilesGiveIdentityOnly:
         assert (identity["gene_name"], identity["product"]) == (None, None)
         gff_cds = SeqFeature(
             FeatureLocation(0, 300, strand=1), type="CDS",
-            qualifiers={"locus_tag": ["Y"], "Name": ["abcA"], "description": ["ABC transporter"]},
+            qualifiers={"locus_tag": ["Y"], "Name": ["XP_000001.1"], "description": ["ABC transporter"]},
         )
-        assert extract_gene_identity(gff_cds)["gene_name"] == "abcA"  # a GFF3 Name and description are labels
+        # a GFF3 description is the product label; the Name of a CDS is its protein accession, never a gene label (T402)
+        assert extract_gene_identity(gff_cds)["gene_name"] is None
         assert extract_gene_identity(gff_cds)["product"] == "ABC transporter"
+
+    def test_a_name_is_a_gene_label_only_on_the_gene_feature(self):
+        """Decision 47 (T402 part 3): the `Name` of a gene feature is a label, the `Name` of a CDS never is."""
+
+        def identity(cds_quals, gene_quals=None):
+            cds = SeqFeature(FeatureLocation(0, 300, strand=1), type="CDS", qualifiers={"locus_tag": ["L1"], **cds_quals})
+            gene = SeqFeature(FeatureLocation(0, 300, strand=1), type="gene", qualifiers=gene_quals) if gene_quals else None
+            return extract_gene_identity(cds, related_gene_feat=gene)["gene_name"]
+
+        assert identity({"Name": ["XP_000001.1"]}, {"locus_tag": ["L1"], "Name": ["pksA"]}) == "pksA"
+        assert identity({"Name": ["XP_000001.1"]}) is None
+        assert identity({"Name": ["XP_000001.1"]}, {"locus_tag": ["L1"]}) is None
+        # `gene` still comes first, on the CDS or on the gene feature; a CDS Name does not hide a later label
+        assert identity({"Name": ["XP_000001.1"], "gene": ["xanB"]}, {"Name": ["pksA"]}) == "xanB"
+        assert identity({"Name": ["XP_000001.1"], "gene_synonym": ["syn1"]}) == "syn1"
+        # a gene Name that only repeats the locus tag or the gene's own ID is the identifier again, not a label
+        assert identity({}, {"locus_tag": ["L1"], "Name": ["L1"]}) is None
+        assert identity({}, {"locus_tag": ["G1"], "ID": ["gene-L1"], "Name": ["gene-L1"]}) is None
+        assert identity({}, {"locus_tag": ["G1"], "Name": ["G1"]}) is None
+        assert identity({}, {"locus_tag": ["G1"], "Name": ["G1"], "gene_synonym": ["syn1"]}) == "syn1"
 
     def test_the_consolidated_gene_carries_its_identity_and_no_input_note(self):
         rec = SeqRecord(Seq("ATG" + "GCC" * 700 + "TAA"), id="scaf")
@@ -1825,6 +1846,294 @@ class TestTaxonomicMetadata:
         assert "gff_path" not in inspect.signature(extract_taxonomic_metadata).parameters
 
 
+class TestGff3Values:
+    """The GFF3 reader the FASTA + GFF3 synthesis and `funsuite icsbgc` share (T402): percent-decoding, grouping."""
+
+    @pytest.mark.parametrize(
+        ("written", "text"),
+        [
+            ("Pfs%2C NACHT", "Pfs, NACHT"),
+            ("a%3Bb%3Dc%26d", "a;b=c&d"),
+            ("100%25", "100%"),
+            ("n%C3%A9", "n\u00e9"),  # the UTF-8 bytes of one character
+            ("tab%09new%0Aline%0D", "tab\tnew\nline\r"),
+            ("50% pure", "50% pure"),  # a % that starts no escape
+            ("%2", "%2"),
+            ("bad%FF", "bad%FF"),  # not UTF-8: left as the file wrote it
+            ("%41%FF", "%41%FF"),  # a run is decoded whole or not at all
+            ("%2c", ","),  # hexadecimal digits of either case
+            ("plain", "plain"),
+            ("", ""),
+        ],
+    )
+    def test_decode(self, written, text):
+        assert genome_io.gff3_decode_value(written) == text
+
+    @pytest.mark.parametrize(
+        "text",
+        ["Pfs, NACHT; a=b & c", "100%", "%41 is not an A", "n\u00e9", "tab\there\nnewline", "\x01\x7f", ""],
+    )
+    def test_the_writer_and_the_reader_are_inverse(self, text):
+        assert genome_io.gff3_decode_value(gff3_attribute_value(text)) == text
+
+    def test_values_are_split_before_they_are_decoded(self):
+        attrs = genome_io.parse_gff3_attributes(
+            "ID=cds1;Parent=a%2Cb, c;start_range=.,216;product=Pfs%2C NACHT;empty=;noequals;=novalue;flag"
+        )
+        assert attrs["ID"] == ["cds1"]
+        assert attrs["Parent"] == ["a,b", "c"]  # an escaped comma is text, an unescaped one separates
+        assert attrs["start_range"] == [".", "216"]  # NCBI's two-value attribute, as the synthesis always read it
+        assert attrs["product"] == ["Pfs, NACHT"]
+        assert attrs["empty"] == [""] and "noequals" not in attrs and "flag" not in attrs
+
+    def test_a_label_is_read_whole_even_when_its_comma_is_not_escaped(self):
+        texts = genome_io.parse_gff3_attribute_texts("product=Pfs, NACHT and Ankyrin;gene=g%3Bx;Parent=a,b;ID=cds1")
+        assert texts == {"product": "Pfs, NACHT and Ankyrin", "gene": "g;x", "Parent": "a,b", "ID": "cds1"}
+
+    @staticmethod
+    def _groups(tmp_path, body: str) -> tuple[genome_io.Gff3GeneModels, dict[str, list[tuple[int, int]]]]:
+        gff = tmp_path / "g.gff3"
+        gff.write_text("##gff-version 3\n" + body, encoding="utf-8")
+        models = genome_io.read_gff3_gene_models(gff)
+        return models, {key: [(p.start, p.end) for p in parts] for key, parts in models.cds_groups.items()}
+
+    def test_the_cds_lines_are_grouped_by_id_then_parent_then_coordinates(self, tmp_path):
+        """T409, decision 48: the key is the line's ID (GFF3 v1.26 and seqret: "All lines that share an ID must
+        collectively represent a single feature"), else its Parent transcript, else its coordinates."""
+        models, groups = self._groups(
+            tmp_path,
+            "s\tt\tgene\t1\t90\t.\t+\t.\tID=g1\n"
+            "s\tt\tmRNA\t1\t90\t.\t+\t.\tID=t1;Parent=g1\n"
+            "s\tt\tCDS\t1\t30\t.\t+\t0\tID=c1;Parent=t1\n"
+            "s\tt\tCDS\t61\t90\t.\t+\t0\tID=c1;Parent=t1\n"  # the same ID: one CDS
+            "s\tt\tCDS\t100\t120\t.\t+\t0\tID=same;locus_tag=a\n"  # an ID and no Parent
+            "s\tt\tCDS\t130\t150\t.\t+\t0\tID=same;locus_tag=a\n"
+            "s\tt\tCDS\t160\t170\t.\t+\t0\tParent=t2\n"  # no ID: the Parent transcript
+            "s\tt\tCDS\t180\t190\t.\t+\t0\tParent=t2\n"
+            "s\tt\tCDS\t200\t220\t.\t-\t0\tlocus_tag=alone\n"  # neither: the coordinates
+            "too\tfew\tcolumns\n"
+            "s\tt\tCDS\tx\t5\t.\t+\t0\tID=bad\n",
+        )
+        assert groups == {
+            "c1": [(1, 30), (61, 90)],
+            "same": [(100, 120), (130, 150)],
+            "t2": [(160, 170), (180, 190)],
+            "s_200_220": [(200, 220)],
+        }
+        assert sorted(models.parents) == ["g1", "t1"]
+
+    def test_a_transcript_with_an_id_per_exon_has_one_cds_per_exon(self, tmp_path):
+        """The Phytozome layout (`ID=T.CDS.1`, `ID=T.CDS.2` under one Parent) is two CDS since T409; by the old key
+        (Parent first) it was one. A FunSuite user sees two fragments, each translated alone, which is why
+        `transcripts_with_several_cds` exists: `funsuite icsbgc` counts those transcripts in its notes."""
+        models, groups = self._groups(
+            tmp_path,
+            "s\tt\tmRNA\t1\t90\t.\t+\t.\tID=t1;Parent=g1\n"
+            "s\tt\tCDS\t1\t30\t.\t+\t0\tID=t1.CDS.1;Parent=t1\n"
+            "s\tt\tCDS\t61\t90\t.\t+\t0\tID=t1.CDS.2;Parent=t1\n"
+            "s\tt\tCDS\t200\t220\t.\t+\t0\tID=u1.CDS.1;Parent=u1\n",
+        )
+        assert groups == {"t1.CDS.1": [(1, 30)], "t1.CDS.2": [(61, 90)], "u1.CDS.1": [(200, 220)]}
+        assert models.transcripts_with_several_cds() == ["t1"]
+
+    def test_the_lines_of_one_id_are_one_cds_whatever_their_parent(self, tmp_path):
+        """One ID on two Parents (a CDS shared by two transcripts, a writer that repeats an ID): one CDS, labelled by its
+        first line (seqret takes the first line as the feature and hangs it under that line's Parent). By the old key it was
+        two CDS, one per Parent."""
+        models, groups = self._groups(
+            tmp_path,
+            "s\tt\tCDS\t1\t30\t.\t+\t0\tID=c1;Parent=t1;product=first\n"
+            "s\tt\tCDS\t61\t90\t.\t+\t0\tID=c1;Parent=t2;product=second\n"
+            "s\tt\tCDS\t121\t150\t.\t+\t0\tID=c2;Parent=t1,t2\n",
+        )
+        assert groups == {"c1": [(1, 30), (61, 90)], "c2": [(121, 150)]}
+        assert models.cds_groups["c1"][0].texts["product"] == "first"
+        assert models.transcripts_with_several_cds() == ["t1"]  # t1 has c1 and c2
+
+    def test_a_cds_with_an_id_and_one_without_under_one_transcript_are_two_cds(self, tmp_path):
+        models, groups = self._groups(
+            tmp_path,
+            "s\tt\tCDS\t1\t30\t.\t+\t0\tID=c1;Parent=t1\n"
+            "s\tt\tCDS\t61\t90\t.\t+\t0\tParent=t1\n"
+            "s\tt\tCDS\t121\t150\t.\t+\t0\tParent=t1\n",
+        )
+        assert groups == {"c1": [(1, 30)], "t1": [(61, 90), (121, 150)]}
+        assert models.transcripts_with_several_cds() == ["t1"]
+
+    #: Figure 1 of the GFF3 specification (v1.26, "The Canonical Gene"): the gene EDEN with three transcripts, five exons
+    #: shared between them and four CDS, `cds00003` and `cds00004` being two translation starts of the one mRNA00003.
+    SPEC_CANONICAL_GENE = (
+        "ctg123\t.\tgene\t1000\t9000\t.\t+\t.\tID=gene00001;Name=EDEN\n"
+        "ctg123\t.\tTF_binding_site\t1000\t1012\t.\t+\t.\tID=tfbs00001;Parent=gene00001\n"
+        "ctg123\t.\tmRNA\t1050\t9000\t.\t+\t.\tID=mRNA00001;Parent=gene00001;Name=EDEN.1\n"
+        "ctg123\t.\tmRNA\t1050\t9000\t.\t+\t.\tID=mRNA00002;Parent=gene00001;Name=EDEN.2\n"
+        "ctg123\t.\tmRNA\t1300\t9000\t.\t+\t.\tID=mRNA00003;Parent=gene00001;Name=EDEN.3\n"
+        "ctg123\t.\texon\t1300\t1500\t.\t+\t.\tID=exon00001;Parent=mRNA00003\n"
+        "ctg123\t.\texon\t1050\t1500\t.\t+\t.\tID=exon00002;Parent=mRNA00001,mRNA00002\n"
+        "ctg123\t.\texon\t3000\t3902\t.\t+\t.\tID=exon00003;Parent=mRNA00001,mRNA00003\n"
+        "ctg123\t.\texon\t5000\t5500\t.\t+\t.\tID=exon00004;Parent=mRNA00001,mRNA00002,mRNA00003\n"
+        "ctg123\t.\texon\t7000\t9000\t.\t+\t.\tID=exon00005;Parent=mRNA00001,mRNA00002,mRNA00003\n"
+        "ctg123\t.\tCDS\t1201\t1500\t.\t+\t0\tID=cds00001;Parent=mRNA00001;Name=edenprotein.1\n"
+        "ctg123\t.\tCDS\t3000\t3902\t.\t+\t0\tID=cds00001;Parent=mRNA00001;Name=edenprotein.1\n"
+        "ctg123\t.\tCDS\t5000\t5500\t.\t+\t0\tID=cds00001;Parent=mRNA00001;Name=edenprotein.1\n"
+        "ctg123\t.\tCDS\t7000\t7600\t.\t+\t0\tID=cds00001;Parent=mRNA00001;Name=edenprotein.1\n"
+        "ctg123\t.\tCDS\t1201\t1500\t.\t+\t0\tID=cds00002;Parent=mRNA00002;Name=edenprotein.2\n"
+        "ctg123\t.\tCDS\t5000\t5500\t.\t+\t0\tID=cds00002;Parent=mRNA00002;Name=edenprotein.2\n"
+        "ctg123\t.\tCDS\t7000\t7600\t.\t+\t0\tID=cds00002;Parent=mRNA00002;Name=edenprotein.2\n"
+        "ctg123\t.\tCDS\t3301\t3902\t.\t+\t0\tID=cds00003;Parent=mRNA00003;Name=edenprotein.3\n"
+        "ctg123\t.\tCDS\t5000\t5500\t.\t+\t1\tID=cds00003;Parent=mRNA00003;Name=edenprotein.3\n"
+        "ctg123\t.\tCDS\t7000\t7600\t.\t+\t1\tID=cds00003;Parent=mRNA00003;Name=edenprotein.3\n"
+        "ctg123\t.\tCDS\t3391\t3902\t.\t+\t0\tID=cds00004;Parent=mRNA00003;Name=edenprotein.4\n"
+        "ctg123\t.\tCDS\t5000\t5500\t.\t+\t1\tID=cds00004;Parent=mRNA00003;Name=edenprotein.4\n"
+        "ctg123\t.\tCDS\t7000\t7600\t.\t+\t1\tID=cds00004;Parent=mRNA00003;Name=edenprotein.4\n"
+    )
+
+    def test_the_canonical_gene_of_the_specification_has_four_cds(self, tmp_path):
+        """GFF3 v1.26 Figure 1 / lines 12-24: "four CDSs ... cds00003 and cds00004, which correspond to alternative start
+        codons, belong to the same mRNA". By the old key (Parent first) the six lines of mRNA00003 were ONE CDS, a chimera
+        of two overlapping reading frames (3 CDS for this gene); by the ID there are the four of the figure. A FunSuite
+        user sees two proteins for mRNA00003, the long one and the one that starts 30 codons later."""
+        models, groups = self._groups(tmp_path, self.SPEC_CANONICAL_GENE)
+        assert groups == {
+            "cds00001": [(1201, 1500), (3000, 3902), (5000, 5500), (7000, 7600)],
+            "cds00002": [(1201, 1500), (5000, 5500), (7000, 7600)],
+            "cds00003": [(3301, 3902), (5000, 5500), (7000, 7600)],
+            "cds00004": [(3391, 3902), (5000, 5500), (7000, 7600)],
+        }
+        assert sorted(models.parents) == ["gene00001", "mRNA00001", "mRNA00002", "mRNA00003"]  # the TF site is no parent
+        assert models.transcripts_with_several_cds() == ["mRNA00003"]
+        # the lines of one ID are the parts of one location, in transcript order
+        location, phase = genome_io.gff3_cds_location(models.cds_groups["cds00003"])
+        assert [(int(p.start) + 1, int(p.end)) for p in location.parts] == groups["cds00003"] and phase == 0
+
+    def test_the_synthesis_makes_the_two_proteins_of_the_canonical_gene_apart(self, tmp_path):
+        genome = list(_random_dna(9100, seed=11))
+        # mRNA00003's longer reading frame: M then alanines over the 1,704 nt of cds00003 (3301..3902, 5000..5500, 7000..7600)
+        coding = "ATG" + "GCC" * 566 + "TAA"
+        assert len(coding) == 602 + 501 + 601
+        for (start, end), piece in zip(
+            [(3301, 3902), (5000, 5500), (7000, 7600)], [coding[:602], coding[602:1103], coding[1103:]], strict=True
+        ):
+            genome[start - 1 : end] = list(piece)
+        (tmp_path / "g.fasta").write_text(">ctg123\n" + "".join(genome) + "\n", encoding="utf-8")
+        (tmp_path / "g.gff3").write_text("##gff-version 3\n" + self.SPEC_CANONICAL_GENE, encoding="utf-8")
+        record = create_records_from_fasta_gff(tmp_path / "g.fasta", tmp_path / "g.gff3")["ctg123"]
+        cds = [f for f in record.features if f.type == "CDS"]
+        assert len(cds) == 4
+        by_parts = {tuple((int(p.start) + 1, int(p.end)) for p in f.location.parts): f for f in cds}
+        assert sorted(by_parts) == [
+            ((1201, 1500), (3000, 3902), (5000, 5500), (7000, 7600)),
+            ((1201, 1500), (5000, 5500), (7000, 7600)),
+            ((3301, 3902), (5000, 5500), (7000, 7600)),
+            ((3391, 3902), (5000, 5500), (7000, 7600)),
+        ]
+        long_frame = by_parts[((3301, 3902), (5000, 5500), (7000, 7600))]
+        short_frame = by_parts[((3391, 3902), (5000, 5500), (7000, 7600))]
+        assert long_frame.qualifiers["translation"] == ["M" + "A" * 566]
+        assert short_frame.qualifiers["translation"] == ["A" * 537]  # the same frame, 30 codons later
+        # The proteins of one gene share its locus tag, and those of one mRNA its ID too: the synthesis merges the
+        # mRNA's attributes over the CDS line's and takes the locus tag from the mRNA's Parent, as it always did for the
+        # isoforms of a gene. The two are told apart by their location and protein.
+        assert {f.qualifiers["locus_tag"][0] for f in cds} == {"gene00001"}
+        assert long_frame.qualifiers["ID"] == short_frame.qualifiers["ID"] == ["mRNA00003"]
+
+    def test_the_synthesis_decodes_the_values_it_copies(self, tmp_path):
+        (tmp_path / "g.fasta").write_text(">s\n" + "ATG" + "GCC" * 20 + "TAA\n", encoding="utf-8")
+        (tmp_path / "g.gff3").write_text(
+            "##gff-version 3\n"
+            "s\tt\tgene\t1\t66\t.\t+\t.\tID=g1;Name=pks%3BA\n"
+            "s\tt\tmRNA\t1\t66\t.\t+\t.\tID=t1;Parent=g1;product=Pfs%2C NACHT and Ankyrin domain protein\n"
+            "s\tt\tCDS\t1\t66\t.\t+\t0\tID=c1;Parent=t1;start_range=.,216\n",
+            encoding="utf-8",
+        )
+        record = create_records_from_fasta_gff(tmp_path / "g.fasta", tmp_path / "g.gff3")["s"]
+        cds = next(f for f in record.features if f.type == "CDS")
+        assert cds.qualifiers["product"] == ["Pfs, NACHT and Ankyrin domain protein"]
+        assert cds.qualifiers["gene"] == ["pks;A"]
+        assert cds.qualifiers["start_range"] == [".", "216"]
+
+
+class TestGff3GeneLabel:
+    """T402 part 3, decision 47: a GFF3 `Name` is a gene label only on a `gene` line, never a CDS's or an mRNA's."""
+
+    @staticmethod
+    def _label(tmp_path, lines: list[str], locus_tag: str | None = None):
+        gff = tmp_path / "g.gff3"
+        gff.write_text("##gff-version 3\n" + "".join(f"s\tt\t{line}\n" for line in lines), encoding="utf-8")
+        models = genome_io.read_gff3_gene_models(gff)
+        (parts,) = models.cds_groups.values()
+        return genome_io.gff3_gene_label(models, parts, locus_tag)
+
+    NCBI_CDS = "CDS\t1\t60\t.\t+\t0\tID=cds-XP_1.1;Parent=rna-XM_1.1;Name=XP_1.1;locus_tag=L1;protein_id=XP_1.1"
+    NCBI_MRNA = "mRNA\t1\t60\t.\t+\t.\tID=rna-XM_1.1;Parent=gene-L1;Name=XM_1.1;locus_tag=L1"
+
+    def test_the_name_of_a_cds_or_an_mrna_is_an_accession_not_a_label(self, tmp_path):
+        assert self._label(tmp_path, [self.NCBI_CDS]) is None
+        assert self._label(tmp_path, [self.NCBI_MRNA, self.NCBI_CDS]) is None
+        # ... even when the gene line is there but has no Name of its own
+        gene_without_name = "gene\t1\t60\t.\t+\t.\tID=gene-L1;locus_tag=L1"
+        assert self._label(tmp_path, [gene_without_name, self.NCBI_MRNA, self.NCBI_CDS]) is None
+
+    def test_the_name_of_the_gene_line_is_the_label(self, tmp_path):
+        gene = "gene\t1\t60\t.\t+\t.\tID=gene-L1;Name=pksA;locus_tag=L1"
+        assert self._label(tmp_path, [gene, self.NCBI_MRNA, self.NCBI_CDS]) == "pksA"
+        # a CDS whose Parent is the gene itself (no mRNA line) belongs to the gene as well
+        direct = "CDS\t1\t60\t.\t+\t0\tID=c1;Parent=gene-L1;Name=XP_1.1"
+        assert self._label(tmp_path, [gene, direct]) == "pksA"
+        assert self._label(tmp_path, [gene.replace("Name=pksA", "Name=pks%3BA"), self.NCBI_MRNA, self.NCBI_CDS]) == "pks;A"
+
+    @pytest.mark.parametrize(
+        "gene_line",
+        [
+            "gene\t1\t60\t.\t+\t.\tID=gene-L1;Name=L1;locus_tag=L1",  # NCBI: the locus tag is the Name of a gene with no symbol
+            "gene\t1\t60\t.\t+\t.\tID=g1;Name=g1",  # the gene's own ID
+            "gene\t1\t60\t.\t+\t.\tID=gene-L1;Name=L1",  # the CDS's locus tag
+        ],
+    )
+    def test_a_name_that_only_repeats_an_identifier_is_no_label(self, tmp_path, gene_line):
+        assert self._label(tmp_path, [gene_line, self.NCBI_MRNA, self.NCBI_CDS], locus_tag="L1") is None
+
+    def test_the_gene_attribute_comes_first_and_from_the_nearest_line(self, tmp_path):
+        gene = "gene\t1\t60\t.\t+\t.\tID=gene-L1;Name=other;gene=geneAttr;locus_tag=L1"
+        mrna = "mRNA\t1\t60\t.\t+\t.\tID=rna-XM_1.1;Parent=gene-L1;gene=mrnaAttr;Name=XM_1.1"
+        cds = "CDS\t1\t60\t.\t+\t0\tID=cds-XP_1.1;Parent=rna-XM_1.1;gene=cdsAttr;Name=XP_1.1"
+        assert self._label(tmp_path, [gene, mrna, cds]) == "cdsAttr"
+        assert self._label(tmp_path, [gene, mrna, cds.replace("gene=cdsAttr;", "")]) == "mrnaAttr"
+        assert self._label(tmp_path, [gene, mrna.replace("gene=mrnaAttr;", ""), cds.replace("gene=cdsAttr;", "")]) == "geneAttr"
+
+    def test_a_broken_parent_chain_ends(self, tmp_path):
+        loop = "mRNA\t1\t60\t.\t+\t.\tID=rna-XM_1.1;Parent=rna-XM_1.1;Name=XM_1.1"
+        assert self._label(tmp_path, [loop, self.NCBI_CDS]) is None
+        assert self._label(tmp_path, [self.NCBI_CDS.replace("Parent=rna-XM_1.1", "Parent=absent")]) is None
+
+    def test_the_synthesis_gives_the_cds_and_its_gene_the_gene_label_and_no_accession(self, tmp_path):
+        """An NCBI-shaped GFF3: the CDS gets no /gene from its own Name, nor from the mRNA's (it did, XM_ then XP_)."""
+        (tmp_path / "g.fasta").write_text(">s\n" + ("ATG" + "GCC" * 18 + "TAA") * 4 + "\n", encoding="utf-8")
+        lines = ["##gff-version 3\n"]
+        for index, gene_attrs in enumerate(["Name=L1;locus_tag=L1", "Name=pksA;gene=pksA;locus_tag=L2", "Name=symB;locus_tag=L3", ""]):
+            tag, start = f"L{index + 1}", index * 60 + 1
+            if gene_attrs:
+                lines.append(f"s\tRefSeq\tgene\t{start}\t{start + 59}\t.\t+\t.\tID=gene-{tag};{gene_attrs}\n")
+            lines.append(f"s\tRefSeq\tmRNA\t{start}\t{start + 59}\t.\t+\t.\tID=rna-{tag};Parent=gene-{tag};Name=XM_{tag};locus_tag={tag}\n")
+            gene_attr = ";gene=pksA" if tag == "L2" else ""
+            lines.append(
+                f"s\tRefSeq\tCDS\t{start}\t{start + 59}\t.\t+\t0\t"
+                f"ID=cds-{tag};Parent=rna-{tag};Name=XP_{tag};locus_tag={tag};protein_id=XP_{tag}{gene_attr}\n"
+            )
+        (tmp_path / "g.gff3").write_text("".join(lines), encoding="utf-8")
+        record = create_records_from_fasta_gff(tmp_path / "g.fasta", tmp_path / "g.gff3")["s"]
+        cds = {f.qualifiers["locus_tag"][0]: f for f in record.features if f.type == "CDS"}
+        genes = {f.qualifiers["locus_tag"][0]: f for f in record.features if f.type == "gene"}
+        expected = {"L1": None, "L2": ["pksA"], "L3": ["symB"], "L4": None}
+        assert {tag: f.qualifiers.get("gene") for tag, f in cds.items()} == expected
+        assert {tag: f.qualifiers.get("gene") for tag, f in genes.items()} == expected
+        assert all("Name" not in f.qualifiers for f in cds.values())  # an accession is nobody's label
+        # and the consolidation reads the same labels back from those records
+        assert {tag: extract_gene_identity(f, related_gene_feat=genes[tag])["gene_name"] for tag, f in cds.items()} == {
+            "L1": None, "L2": "pksA", "L3": "symB", "L4": None
+        }
+
+
 class TestFastaGffSynthesis:
     """Test GenBank record synthesis from FASTA + GFF3 files."""
 
@@ -1858,8 +2167,9 @@ class TestFastaGffSynthesis:
         assert cds.qualifiers["codon_start"] == ["1"]
         assert cds.qualifiers["translation"] == [str(Seq(seq).translate()).rstrip("*")]
         # Identity only (decision 34, T309): the GFF3's functional attributes reach no tool through the synthesis.
+        # (no `Name`: it is the gene line's label, written as `gene`, and never a qualifier of the CDS: T402 part 3)
         assert sorted(cds.qualifiers) == [
-            "ID", "Name", "Parent", "codon_start", "gene", "locus_tag", "product", "protein_id", "translation"
+            "ID", "Parent", "codon_start", "gene", "locus_tag", "product", "protein_id", "translation"
         ]
 
     @staticmethod
@@ -1869,21 +2179,26 @@ class TestFastaGffSynthesis:
         records = create_records_from_fasta_gff(tmp_path / "g.fasta", tmp_path / "g.gff3")
         return records["scaf"]
 
-    def test_minus_strand_two_exon_cds_matches_biopython(self, tmp_path):
-        """Exon order on the minus strand: descending parts, identical to a parsed complement(join())."""
+    @staticmethod
+    def _minus_strand_two_exon_genome() -> tuple[str, str]:
+        """``(genome, coding sequence)`` of a minus-strand gene of two exons, genomic 401..460 then 101..190."""
         genome = list(_random_dna(600, seed=7))
         # Transcript: exon 2 (genomic 401..460) is read first, then exon 1 (genomic 101..190).
-        coding = "ATG" + "AAA" * 19 + "TGG" * 27 + "GGT" * 3 + "TAA"  # 150 nt, 49 codons + stop
+        coding = "ATG" + "AAA" * 19 + "TGG" * 27 + "GGT" * 3 + "TAA"  # 153 nt, 50 codons + stop (the exons hold 150 nt)
         # Place the blocks so that reverse-complementing the genomic strand yields `coding`:
         # genomic 401..460 holds rc(coding[0:60]) and genomic 101..190 holds rc(coding[60:150]).
         genome[400:460] = list(str(Seq(coding[0:60]).reverse_complement()))
         genome[100:190] = list(str(Seq(coding[60:150]).reverse_complement()))
-        seq = "".join(genome)
+        return "".join(genome), coding
+
+    def test_minus_strand_two_exon_cds_matches_biopython(self, tmp_path):
+        """Exon order on the minus strand: descending parts, identical to a parsed complement(join())."""
+        seq, coding = self._minus_strand_two_exon_genome()
         gff = (
             "scaf\ttest\tgene\t101\t460\t.\t-\t.\tID=g1;Name=minusA\n"
             "scaf\ttest\tmRNA\t101\t460\t.\t-\t.\tID=t1;Parent=g1;product=two-exon enzyme\n"
             "scaf\ttest\tCDS\t101\t190\t.\t-\t0\tID=c1;Parent=t1\n"
-            "scaf\ttest\tCDS\t401\t460\t.\t-\t0\tID=c2;Parent=t1\n"
+            "scaf\ttest\tCDS\t401\t460\t.\t-\t0\tID=c1;Parent=t1\n"  # one ID: the exons of one CDS (T409)
         )
         rec = self._synthesize(tmp_path, seq, gff)
         cds_feat = next(f for f in rec.features if f.type == "CDS")
@@ -1904,6 +2219,23 @@ class TestFastaGffSynthesis:
         out = StringIO()
         SeqIO.write([rec], out, "genbank")
         assert "complement(join(101..190,401..460))" in out.getvalue()
+
+    def test_minus_strand_exons_with_an_id_each_are_two_cds_fragments(self, tmp_path):
+        """T409, decision 48: the two exon lines carry a different ID (`c1`, `c2`) under one Parent, which the old key
+        (Parent first) read as one gene and the ID key (GFF3 v1.26, seqret) reads as two CDS. A FunSuite user sees two
+        proteins, each exon translated alone: the first 20 residues and the last 30 of what is one 50-residue protein."""
+        seq, coding = self._minus_strand_two_exon_genome()
+        gff = (
+            "scaf\ttest\tgene\t101\t460\t.\t-\t.\tID=g1\n"
+            "scaf\ttest\tmRNA\t101\t460\t.\t-\t.\tID=t1;Parent=g1\n"
+            "scaf\ttest\tCDS\t101\t190\t.\t-\t0\tID=c1;Parent=t1\n"
+            "scaf\ttest\tCDS\t401\t460\t.\t-\t0\tID=c2;Parent=t1\n"
+        )
+        rec = self._synthesize(tmp_path, seq, gff)
+        cds = sorted((f for f in rec.features if f.type == "CDS"), key=lambda f: int(f.location.start))
+        assert [(int(f.location.start) + 1, int(f.location.end)) for f in cds] == [(101, 190), (401, 460)]
+        assert [f.qualifiers["translation"][0] for f in cds] == ["W" * 27 + "G" * 3, "M" + "K" * 19]
+        assert "".join(f.qualifiers["translation"][0] for f in reversed(cds)) == str(Seq(coding).translate()).rstrip("*")
 
     def test_phase_one_cds_applies_codon_start(self, tmp_path):
         coding = "ATG" + "GCC" * 10 + "TAA"

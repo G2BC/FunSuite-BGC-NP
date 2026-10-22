@@ -1,0 +1,2919 @@
+{
+ "_source": "Real records, cut from T369's `full` consolidations of Aspergillus fumigatus Af293 chromosome 5 (NC_007198.1, with the xanthocillin ICS anchor and two cassis.pl clusters), chromosome 6 (NC_007199.1, cassis.pl run on six anchors) and GCF_000585535.1 (cassis.pl only), antiSMASH 8.0.4 --cassis and cassis.pl aacb854. Each entry keeps the BGC's consolidated_id, scaffold, max_start, max_end, cassis_boundary_evidence and tool_predictions verbatim; genes are cut to their locus tags (the helper needs no more) and the tool predictions' metadata drops only the keys listed in _cut (large tables the helper never reads).",
+ "_cut": {
+  "CASSIS": [
+   "all_genes",
+   "binding_sites_per_promoter",
+   "citation",
+   "parameters",
+   "predictions",
+   "tool_version"
+  ],
+  "icsbgc": [
+   "all_genes",
+   "cassis_predictions"
+  ],
+  "antiSMASH_8": [
+   "all_genes"
+  ]
+ },
+ "bgcs": {
+  "chr5_BGC_009": {
+   "consolidated_id": "BGC_009_NC_007198.1",
+   "scaffold": "NC_007198.1",
+   "max_start": 3845841,
+   "max_end": 3944487,
+   "cassis_boundaries": null,
+   "cassis_boundary_evidence": [
+    {
+     "anchor": "AFUA_5G15060",
+     "start": 3845841,
+     "end": 3900558,
+     "first_gene": "AFUA_5G14870",
+     "last_gene": "AFUA_5G15060",
+     "method": "upstream:antismash-cassis@8.0.4",
+     "source_tool": "antiSMASH_8",
+     "source_id": "region009",
+     "in_antismash_region": false,
+     "metadata": {
+      "location": "[<3845840:3900558](+)",
+      "aStool": "cassis",
+      "abundance": 14,
+      "abundance_left": 1,
+      "abundance_right": 13,
+      "gene_left": "AFUA_5G14870",
+      "gene_right": "AFUA_5G15060",
+      "genes": 20,
+      "label": "AFUA_5G15060",
+      "motif_left": "+04_-09",
+      "motif_right": "+00_-10",
+      "motif_score": "1.3e+04",
+      "motif_score_left": "1.3e+04",
+      "motif_score_right": "4.4e+02",
+      "note": "alternative prediction (17) for anchor gene AFUA_5G15060",
+      "promoter_left": "AFUA_5G14870",
+      "promoter_right": "AFUA_5G15050+AFUA_5G15060",
+      "promoters": 16
+     }
+    },
+    {
+     "anchor": "AFUA_5G15060",
+     "start": 3845841,
+     "end": 3902701,
+     "first_gene": "AFUA_5G14870",
+     "last_gene": "AFUA_5G15070",
+     "method": "upstream:antismash-cassis@8.0.4",
+     "source_tool": "antiSMASH_8",
+     "source_id": "region009",
+     "in_antismash_region": false,
+     "metadata": {
+      "location": "[<3845840:3902701](+)",
+      "aStool": "cassis",
+      "abundance": 5,
+      "abundance_left": 1,
+      "abundance_right": 4,
+      "gene_left": "AFUA_5G14870",
+      "gene_right": "AFUA_5G15070",
+      "genes": 21,
+      "label": "AFUA_5G15060",
+      "motif_left": "+04_-09",
+      "motif_right": "+01_-02",
+      "motif_score": "1.8e+04",
+      "motif_score_left": "1.3e+04",
+      "motif_score_right": "4.8e+03",
+      "note": "alternative prediction (37) for anchor gene AFUA_5G15060",
+      "promoter_left": "AFUA_5G14870",
+      "promoter_right": "AFUA_5G15070",
+      "promoters": 17
+     }
+    },
+    {
+     "anchor": "AFUA_5G15060",
+     "start": 3845841,
+     "end": 3907128,
+     "first_gene": "AFUA_5G14870",
+     "last_gene": "AFUA_5G15080",
+     "method": "upstream:antismash-cassis@8.0.4",
+     "source_tool": "antiSMASH_8",
+     "source_id": "region009",
+     "in_antismash_region": false,
+     "metadata": {
+      "location": "[<3845840:>3907128](+)",
+      "aStool": "cassis",
+      "abundance": 8,
+      "abundance_left": 1,
+      "abundance_right": 7,
+      "gene_left": "AFUA_5G14870",
+      "gene_right": "AFUA_5G15080",
+      "genes": 22,
+      "label": "AFUA_5G15060",
+      "motif_left": "+04_-09",
+      "motif_right": "+02_-01",
+      "motif_score": "1.3e+04",
+      "motif_score_left": "1.3e+04",
+      "motif_score_right": "4.4e+02",
+      "note": "alternative prediction (25) for anchor gene AFUA_5G15060",
+      "promoter_left": "AFUA_5G14870",
+      "promoter_right": "AFUA_5G15080",
+      "promoters": 18
+     }
+    },
+    {
+     "anchor": "AFUA_5G15060",
+     "start": 3845841,
+     "end": 3918551,
+     "first_gene": "AFUA_5G14870",
+     "last_gene": "AFUA_5G15090",
+     "method": "upstream:antismash-cassis@8.0.4",
+     "source_tool": "antiSMASH_8",
+     "source_id": "region009",
+     "in_antismash_region": false,
+     "metadata": {
+      "location": "[<3845840:>3918551](+)",
+      "aStool": "cassis",
+      "abundance": 4,
+      "abundance_left": 1,
+      "abundance_right": 3,
+      "gene_left": "AFUA_5G14870",
+      "gene_right": "AFUA_5G15090",
+      "genes": 23,
+      "label": "AFUA_5G15060",
+      "motif_left": "+04_-09",
+      "motif_right": "+03_-02",
+      "motif_score": "1.7e+04",
+      "motif_score_left": "1.3e+04",
+      "motif_score_right": "4.1e+03",
+      "note": "alternative prediction (41) for anchor gene AFUA_5G15060",
+      "promoter_left": "AFUA_5G14870",
+      "promoter_right": "AFUA_5G15090",
+      "promoters": 19
+     }
+    },
+    {
+     "anchor": "AFUA_5G15060",
+     "start": 3845841,
+     "end": 3933704,
+     "first_gene": "AFUA_5G14870",
+     "last_gene": "AFUA_5G15130",
+     "method": "upstream:antismash-cassis@8.0.4",
+     "source_tool": "antiSMASH_8",
+     "source_id": "region009",
+     "in_antismash_region": false,
+     "metadata": {
+      "location": "[<3845840:>3933704](+)",
+      "aStool": "cassis",
+      "abundance": 5,
+      "abundance_left": 1,
+      "abundance_right": 4,
+      "gene_left": "AFUA_5G14870",
+      "gene_right": "AFUA_5G15130",
+      "genes": 24,
+      "label": "AFUA_5G15060",
+      "motif_left": "+04_-09",
+      "motif_right": "+02_-09",
+      "motif_score": "1.6e+04",
+      "motif_score_left": "1.3e+04",
+      "motif_score_right": "3.0e+03",
+      "note": "alternative prediction (36) for anchor gene AFUA_5G15060",
+      "promoter_left": "AFUA_5G14870",
+      "promoter_right": "AFUA_5G15130",
+      "promoters": 20
+     }
+    },
+    {
+     "anchor": "AFUA_5G15060",
+     "start": 3845841,
+     "end": 3934255,
+     "first_gene": "AFUA_5G14870",
+     "last_gene": "AFUA_5G15140",
+     "method": "upstream:antismash-cassis@8.0.4",
+     "source_tool": "antiSMASH_8",
+     "source_id": "region009",
+     "in_antismash_region": false,
+     "metadata": {
+      "location": "[<3845840:>3934255](+)",
+      "aStool": "cassis",
+      "abundance": 4,
+      "abundance_left": 1,
+      "abundance_right": 3,
+      "gene_left": "AFUA_5G14870",
+      "gene_right": "AFUA_5G15140",
+      "genes": 25,
+      "label": "AFUA_5G15060",
+      "motif_left": "+04_-09",
+      "motif_right": "+04_-07",
+      "motif_score": "1.3e+04",
+      "motif_score_left": "1.3e+04",
+      "motif_score_right": "2.1e+02",
+      "note": "alternative prediction (40) for anchor gene AFUA_5G15060",
+      "promoter_left": "AFUA_5G14870",
+      "promoter_right": "AFUA_5G15140",
+      "promoters": 21
+     }
+    },
+    {
+     "anchor": "AFUA_5G15060",
+     "start": 3845841,
+     "end": 3944487,
+     "first_gene": "AFUA_5G14870",
+     "last_gene": "AFUA_5G15150",
+     "method": "upstream:antismash-cassis@8.0.4",
+     "source_tool": "antiSMASH_8",
+     "source_id": "region009",
+     "in_antismash_region": true,
+     "metadata": {
+      "location": "[<3845840:>3944487](+)",
+      "aStool": "cassis",
+      "abundance": 12,
+      "abundance_left": 1,
+      "abundance_right": 11,
+      "contig_edge": "False",
+      "gene_left": "AFUA_5G14870",
+      "gene_right": "AFUA_5G15150",
+      "genes": 26,
+      "label": "AFUA_5G15060",
+      "motif_left": "+04_-09",
+      "motif_right": "+06_-00",
+      "motif_score": "1.3e+04",
+      "motif_score_left": "1.3e+04",
+      "motif_score_right": "7.7e-01",
+      "note": "alternative prediction (21) for anchor gene AFUA_5G15060",
+      "promoter_left": "AFUA_5G14870",
+      "promoter_right": "AFUA_5G15150",
+      "promoters": 22,
+      "subregion_number": "9"
+     }
+    },
+    {
+     "anchor": "AFUA_5G15060",
+     "start": 3853365,
+     "end": 3900558,
+     "first_gene": "AFUA_5G14910",
+     "last_gene": "AFUA_5G15060",
+     "method": "upstream:antismash-cassis@8.0.4",
+     "source_tool": "antiSMASH_8",
+     "source_id": "region009",
+     "in_antismash_region": false,
+     "metadata": {
+      "location": "[<3853364:3900558](+)",
+      "aStool": "cassis",
+      "abundance": 15,
+      "abundance_left": 2,
+      "abundance_right": 13,
+      "gene_left": "AFUA_5G14910",
+      "gene_right": "AFUA_5G15060",
+      "genes": 16,
+      "label": "AFUA_5G15060",
+      "motif_left": "+02_-05",
+      "motif_right": "+00_-10",
+      "motif_score": "2.3e+03",
+      "motif_score_left": "1.9e+03",
+      "motif_score_right": "4.4e+02",
+      "note": "alternative prediction (15) for anchor gene AFUA_5G15060",
+      "promoter_left": "AFUA_5G14910",
+      "promoter_right": "AFUA_5G15050+AFUA_5G15060",
+      "promoters": 13
+     }
+    },
+    {
+     "anchor": "AFUA_5G15060",
+     "start": 3853365,
+     "end": 3902701,
+     "first_gene": "AFUA_5G14910",
+     "last_gene": "AFUA_5G15070",
+     "method": "upstream:antismash-cassis@8.0.4",
+     "source_tool": "antiSMASH_8",
+     "source_id": "region009",
+     "in_antismash_region": false,
+     "metadata": {
+      "location": "[<3853364:3902701](+)",
+      "aStool": "cassis",
+      "abundance": 6,
+      "abundance_left": 2,
+      "abundance_right": 4,
+      "gene_left": "AFUA_5G14910",
+      "gene_right": "AFUA_5G15070",
+      "genes": 17,
+      "label": "AFUA_5G15060",
+      "motif_left": "+02_-05",
+      "motif_right": "+01_-02",
+      "motif_score": "6.7e+03",
+      "motif_score_left": "1.9e+03",
+      "motif_score_right": "4.8e+03",
+      "note": "alternative prediction (29) for anchor gene AFUA_5G15060",
+      "promoter_left": "AFUA_5G14910",
+      "promoter_right": "AFUA_5G15070",
+      "promoters": 14
+     }
+    },
+    {
+     "anchor": "AFUA_5G15060",
+     "start": 3853365,
+     "end": 3907128,
+     "first_gene": "AFUA_5G14910",
+     "last_gene": "AFUA_5G15080",
+     "method": "upstream:antismash-cassis@8.0.4",
+     "source_tool": "antiSMASH_8",
+     "source_id": "region009",
+     "in_antismash_region": false,
+     "metadata": {
+      "location": "[<3853364:>3907128](+)",
+      "aStool": "cassis",
+      "abundance": 9,
+      "abundance_left": 2,
+      "abundance_right": 7,
+      "gene_left": "AFUA_5G14910",
+      "gene_right": "AFUA_5G15080",
+      "genes": 18,
+      "label": "AFUA_5G15060",
+      "motif_left": "+02_-05",
+      "motif_right": "+02_-01",
+      "motif_score": "2.3e+03",
+      "motif_score_left": "1.9e+03",
+      "motif_score_right": "4.4e+02",
+      "note": "alternative prediction (23) for anchor gene AFUA_5G15060",
+      "promoter_left": "AFUA_5G14910",
+      "promoter_right": "AFUA_5G15080",
+      "promoters": 15
+     }
+    },
+    {
+     "anchor": "AFUA_5G15060",
+     "start": 3853365,
+     "end": 3918551,
+     "first_gene": "AFUA_5G14910",
+     "last_gene": "AFUA_5G15090",
+     "method": "upstream:antismash-cassis@8.0.4",
+     "source_tool": "antiSMASH_8",
+     "source_id": "region009",
+     "in_antismash_region": false,
+     "metadata": {
+      "location": "[<3853364:>3918551](+)",
+      "aStool": "cassis",
+      "abundance": 5,
+      "abundance_left": 2,
+      "abundance_right": 3,
+      "gene_left": "AFUA_5G14910",
+      "gene_right": "AFUA_5G15090",
+      "genes": 19,
+      "label": "AFUA_5G15060",
+      "motif_left": "+02_-05",
+      "motif_right": "+03_-02",
+      "motif_score": "6.0e+03",
+      "motif_score_left": "1.9e+03",
+      "motif_score_right": "4.1e+03",
+      "note": "alternative prediction (33) for anchor gene AFUA_5G15060",
+      "promoter_left": "AFUA_5G14910",
+      "promoter_right": "AFUA_5G15090",
+      "promoters": 16
+     }
+    },
+    {
+     "anchor": "AFUA_5G15060",
+     "start": 3853365,
+     "end": 3933704,
+     "first_gene": "AFUA_5G14910",
+     "last_gene": "AFUA_5G15130",
+     "method": "upstream:antismash-cassis@8.0.4",
+     "source_tool": "antiSMASH_8",
+     "source_id": "region009",
+     "in_antismash_region": false,
+     "metadata": {
+      "location": "[<3853364:>3933704](+)",
+      "aStool": "cassis",
+      "abundance": 6,
+      "abundance_left": 2,
+      "abundance_right": 4,
+      "gene_left": "AFUA_5G14910",
+      "gene_right": "AFUA_5G15130",
+      "genes": 20,
+      "label": "AFUA_5G15060",
+      "motif_left": "+02_-05",
+      "motif_right": "+02_-09",
+      "motif_score": "4.9e+03",
+      "motif_score_left": "1.9e+03",
+      "motif_score_right": "3.0e+03",
+      "note": "alternative prediction (27) for anchor gene AFUA_5G15060",
+      "promoter_left": "AFUA_5G14910",
+      "promoter_right": "AFUA_5G15130",
+      "promoters": 17
+     }
+    },
+    {
+     "anchor": "AFUA_5G15060",
+     "start": 3853365,
+     "end": 3934255,
+     "first_gene": "AFUA_5G14910",
+     "last_gene": "AFUA_5G15140",
+     "method": "upstream:antismash-cassis@8.0.4",
+     "source_tool": "antiSMASH_8",
+     "source_id": "region009",
+     "in_antismash_region": false,
+     "metadata": {
+      "location": "[<3853364:>3934255](+)",
+      "aStool": "cassis",
+      "abundance": 5,
+      "abundance_left": 2,
+      "abundance_right": 3,
+      "gene_left": "AFUA_5G14910",
+      "gene_right": "AFUA_5G15140",
+      "genes": 21,
+      "label": "AFUA_5G15060",
+      "motif_left": "+02_-05",
+      "motif_right": "+04_-07",
+      "motif_score": "2.1e+03",
+      "motif_score_left": "1.9e+03",
+      "motif_score_right": "2.1e+02",
+      "note": "alternative prediction (31) for anchor gene AFUA_5G15060",
+      "promoter_left": "AFUA_5G14910",
+      "promoter_right": "AFUA_5G15140",
+      "promoters": 18
+     }
+    },
+    {
+     "anchor": "AFUA_5G15060",
+     "start": 3853365,
+     "end": 3944487,
+     "first_gene": "AFUA_5G14910",
+     "last_gene": "AFUA_5G15150",
+     "method": "upstream:antismash-cassis@8.0.4",
+     "source_tool": "antiSMASH_8",
+     "source_id": "region009",
+     "in_antismash_region": false,
+     "metadata": {
+      "location": "[<3853364:>3944487](+)",
+      "aStool": "cassis",
+      "abundance": 13,
+      "abundance_left": 2,
+      "abundance_right": 11,
+      "gene_left": "AFUA_5G14910",
+      "gene_right": "AFUA_5G15150",
+      "genes": 22,
+      "label": "AFUA_5G15060",
+      "motif_left": "+02_-05",
+      "motif_right": "+06_-00",
+      "motif_score": "1.9e+03",
+      "motif_score_left": "1.9e+03",
+      "motif_score_right": "7.7e-01",
+      "note": "alternative prediction (19) for anchor gene AFUA_5G15060",
+      "promoter_left": "AFUA_5G14910",
+      "promoter_right": "AFUA_5G15150",
+      "promoters": 19
+     }
+    },
+    {
+     "anchor": "AFUA_5G15060",
+     "start": 3862407,
+     "end": 3900558,
+     "first_gene": "AFUA_5G14930",
+     "last_gene": "AFUA_5G15060",
+     "method": "upstream:antismash-cassis@8.0.4",
+     "source_tool": "antiSMASH_8",
+     "source_id": "region009",
+     "in_antismash_region": false,
+     "metadata": {
+      "location": "[3862406:3900558](+)",
+      "aStool": "cassis",
+      "abundance": 14,
+      "abundance_left": 1,
+      "abundance_right": 13,
+      "gene_left": "AFUA_5G14930",
+      "gene_right": "AFUA_5G15060",
+      "genes": 14,
+      "label": "AFUA_5G15060",
+      "motif_left": "+01_-10",
+      "motif_right": "+00_-10",
+      "motif_score": "6.8e+03",
+      "motif_score_left": "6.4e+03",
+      "motif_score_right": "4.4e+02",
+      "note": "alternative prediction (16) for anchor gene AFUA_5G15060",
+      "promoter_left": "AFUA_5G14930",
+      "promoter_right": "AFUA_5G15050+AFUA_5G15060",
+      "promoters": 11
+     }
+    },
+    {
+     "anchor": "AFUA_5G15060",
+     "start": 3862407,
+     "end": 3902701,
+     "first_gene": "AFUA_5G14930",
+     "last_gene": "AFUA_5G15070",
+     "method": "upstream:antismash-cassis@8.0.4",
+     "source_tool": "antiSMASH_8",
+     "source_id": "region009",
+     "in_antismash_region": false,
+     "metadata": {
+      "location": "[3862406:3902701](+)",
+      "aStool": "cassis",
+      "abundance": 5,
+      "abundance_left": 1,
+      "abundance_right": 4,
+      "gene_left": "AFUA_5G14930",
+      "gene_right": "AFUA_5G15070",
+      "genes": 15,
+      "label": "AFUA_5G15060",
+      "motif_left": "+01_-10",
+      "motif_right": "+01_-02",
+      "motif_score": "1.1e+04",
+      "motif_score_left": "6.4e+03",
+      "motif_score_right": "4.8e+03",
+      "note": "alternative prediction (35) for anchor gene AFUA_5G15060",
+      "promoter_left": "AFUA_5G14930",
+      "promoter_right": "AFUA_5G15070",
+      "promoters": 12
+     }
+    },
+    {
+     "anchor": "AFUA_5G15060",
+     "start": 3862407,
+     "end": 3907128,
+     "first_gene": "AFUA_5G14930",
+     "last_gene": "AFUA_5G15080",
+     "method": "upstream:antismash-cassis@8.0.4",
+     "source_tool": "antiSMASH_8",
+     "source_id": "region009",
+     "in_antismash_region": false,
+     "metadata": {
+      "location": "[3862406:>3907128](+)",
+      "aStool": "cassis",
+      "abundance": 8,
+      "abundance_left": 1,
+      "abundance_right": 7,
+      "gene_left": "AFUA_5G14930",
+      "gene_right": "AFUA_5G15080",
+      "genes": 16,
+      "label": "AFUA_5G15060",
+      "motif_left": "+01_-10",
+      "motif_right": "+02_-01",
+      "motif_score": "6.8e+03",
+      "motif_score_left": "6.4e+03",
+      "motif_score_right": "4.4e+02",
+      "note": "alternative prediction (24) for anchor gene AFUA_5G15060",
+      "promoter_left": "AFUA_5G14930",
+      "promoter_right": "AFUA_5G15080",
+      "promoters": 13
+     }
+    },
+    {
+     "anchor": "AFUA_5G15060",
+     "start": 3862407,
+     "end": 3918551,
+     "first_gene": "AFUA_5G14930",
+     "last_gene": "AFUA_5G15090",
+     "method": "upstream:antismash-cassis@8.0.4",
+     "source_tool": "antiSMASH_8",
+     "source_id": "region009",
+     "in_antismash_region": false,
+     "metadata": {
+      "location": "[3862406:>3918551](+)",
+      "aStool": "cassis",
+      "abundance": 4,
+      "abundance_left": 1,
+      "abundance_right": 3,
+      "gene_left": "AFUA_5G14930",
+      "gene_right": "AFUA_5G15090",
+      "genes": 17,
+      "label": "AFUA_5G15060",
+      "motif_left": "+01_-10",
+      "motif_right": "+03_-02",
+      "motif_score": "1.0e+04",
+      "motif_score_left": "6.4e+03",
+      "motif_score_right": "4.1e+03",
+      "note": "alternative prediction (39) for anchor gene AFUA_5G15060",
+      "promoter_left": "AFUA_5G14930",
+      "promoter_right": "AFUA_5G15090",
+      "promoters": 14
+     }
+    },
+    {
+     "anchor": "AFUA_5G15060",
+     "start": 3862407,
+     "end": 3933704,
+     "first_gene": "AFUA_5G14930",
+     "last_gene": "AFUA_5G15130",
+     "method": "upstream:antismash-cassis@8.0.4",
+     "source_tool": "antiSMASH_8",
+     "source_id": "region009",
+     "in_antismash_region": false,
+     "metadata": {
+      "location": "[3862406:>3933704](+)",
+      "aStool": "cassis",
+      "abundance": 5,
+      "abundance_left": 1,
+      "abundance_right": 4,
+      "gene_left": "AFUA_5G14930",
+      "gene_right": "AFUA_5G15130",
+      "genes": 18,
+      "label": "AFUA_5G15060",
+      "motif_left": "+01_-10",
+      "motif_right": "+02_-09",
+      "motif_score": "9.4e+03",
+      "motif_score_left": "6.4e+03",
+      "motif_score_right": "3.0e+03",
+      "note": "alternative prediction (34) for anchor gene AFUA_5G15060",
+      "promoter_left": "AFUA_5G14930",
+      "promoter_right": "AFUA_5G15130",
+      "promoters": 15
+     }
+    },
+    {
+     "anchor": "AFUA_5G15060",
+     "start": 3862407,
+     "end": 3934255,
+     "first_gene": "AFUA_5G14930",
+     "last_gene": "AFUA_5G15140",
+     "method": "upstream:antismash-cassis@8.0.4",
+     "source_tool": "antiSMASH_8",
+     "source_id": "region009",
+     "in_antismash_region": false,
+     "metadata": {
+      "location": "[3862406:>3934255](+)",
+      "aStool": "cassis",
+      "abundance": 4,
+      "abundance_left": 1,
+      "abundance_right": 3,
+      "gene_left": "AFUA_5G14930",
+      "gene_right": "AFUA_5G15140",
+      "genes": 19,
+      "label": "AFUA_5G15060",
+      "motif_left": "+01_-10",
+      "motif_right": "+04_-07",
+      "motif_score": "6.6e+03",
+      "motif_score_left": "6.4e+03",
+      "motif_score_right": "2.1e+02",
+      "note": "alternative prediction (38) for anchor gene AFUA_5G15060",
+      "promoter_left": "AFUA_5G14930",
+      "promoter_right": "AFUA_5G15140",
+      "promoters": 16
+     }
+    },
+    {
+     "anchor": "AFUA_5G15060",
+     "start": 3862407,
+     "end": 3944487,
+     "first_gene": "AFUA_5G14930",
+     "last_gene": "AFUA_5G15150",
+     "method": "upstream:antismash-cassis@8.0.4",
+     "source_tool": "antiSMASH_8",
+     "source_id": "region009",
+     "in_antismash_region": false,
+     "metadata": {
+      "location": "[3862406:>3944487](+)",
+      "aStool": "cassis",
+      "abundance": 12,
+      "abundance_left": 1,
+      "abundance_right": 11,
+      "gene_left": "AFUA_5G14930",
+      "gene_right": "AFUA_5G15150",
+      "genes": 20,
+      "label": "AFUA_5G15060",
+      "motif_left": "+01_-10",
+      "motif_right": "+06_-00",
+      "motif_score": "6.4e+03",
+      "motif_score_left": "6.4e+03",
+      "motif_score_right": "7.7e-01",
+      "note": "alternative prediction (20) for anchor gene AFUA_5G15060",
+      "promoter_left": "AFUA_5G14930",
+      "promoter_right": "AFUA_5G15150",
+      "promoters": 17
+     }
+    },
+    {
+     "anchor": "AFUA_5G15060",
+     "start": 3880881,
+     "end": 3900558,
+     "first_gene": "AFUA_5G15000",
+     "last_gene": "AFUA_5G15060",
+     "method": "upstream:antismash-cassis@8.0.4",
+     "source_tool": "antiSMASH_8",
+     "source_id": "region009",
+     "in_antismash_region": false,
+     "metadata": {
+      "location": "[3880880:3900558](+)",
+      "aStool": "cassis",
+      "abundance": 15,
+      "abundance_left": 2,
+      "abundance_right": 13,
+      "gene_left": "AFUA_5G15000",
+      "gene_right": "AFUA_5G15060",
+      "genes": 7,
+      "label": "AFUA_5G15060",
+      "motif_left": "+00_-10",
+      "motif_right": "+00_-10",
+      "motif_score": "8.8e+02",
+      "motif_score_left": "4.4e+02",
+      "motif_score_right": "4.4e+02",
+      "note": "alternative prediction (14) for anchor gene AFUA_5G15060",
+      "promoter_left": "AFUA_5G15000+AFUA_5G15010",
+      "promoter_right": "AFUA_5G15050+AFUA_5G15060",
+      "promoters": 5
+     }
+    },
+    {
+     "anchor": "AFUA_5G15060",
+     "start": 3880881,
+     "end": 3902701,
+     "first_gene": "AFUA_5G15000",
+     "last_gene": "AFUA_5G15070",
+     "method": "upstream:antismash-cassis@8.0.4",
+     "source_tool": "antiSMASH_8",
+     "source_id": "region009",
+     "in_antismash_region": false,
+     "metadata": {
+      "location": "[3880880:3902701](+)",
+      "aStool": "cassis",
+      "abundance": 6,
+      "abundance_left": 2,
+      "abundance_right": 4,
+      "gene_left": "AFUA_5G15000",
+      "gene_right": "AFUA_5G15070",
+      "genes": 8,
+      "label": "AFUA_5G15060",
+      "motif_left": "+00_-10",
+      "motif_right": "+01_-02",
+      "motif_score": "5.2e+03",
+      "motif_score_left": "4.4e+02",
+      "motif_score_right": "4.8e+03",
+      "note": "alternative prediction (28) for anchor gene AFUA_5G15060",
+      "promoter_left": "AFUA_5G15000+AFUA_5G15010",
+      "promoter_right": "AFUA_5G15070",
+      "promoters": 6
+     }
+    },
+    {
+     "anchor": "AFUA_5G15060",
+     "start": 3880881,
+     "end": 3907128,
+     "first_gene": "AFUA_5G15000",
+     "last_gene": "AFUA_5G15080",
+     "method": "upstream:antismash-cassis@8.0.4",
+     "source_tool": "antiSMASH_8",
+     "source_id": "region009",
+     "in_antismash_region": false,
+     "metadata": {
+      "location": "[3880880:>3907128](+)",
+      "aStool": "cassis",
+      "abundance": 9,
+      "abundance_left": 2,
+      "abundance_right": 7,
+      "gene_left": "AFUA_5G15000",
+      "gene_right": "AFUA_5G15080",
+      "genes": 9,
+      "label": "AFUA_5G15060",
+      "motif_left": "+00_-10",
+      "motif_right": "+02_-01",
+      "motif_score": "8.8e+02",
+      "motif_score_left": "4.4e+02",
+      "motif_score_right": "4.4e+02",
+      "note": "alternative prediction (22) for anchor gene AFUA_5G15060",
+      "promoter_left": "AFUA_5G15000+AFUA_5G15010",
+      "promoter_right": "AFUA_5G15080",
+      "promoters": 7
+     }
+    },
+    {
+     "anchor": "AFUA_5G15060",
+     "start": 3880881,
+     "end": 3918551,
+     "first_gene": "AFUA_5G15000",
+     "last_gene": "AFUA_5G15090",
+     "method": "upstream:antismash-cassis@8.0.4",
+     "source_tool": "antiSMASH_8",
+     "source_id": "region009",
+     "in_antismash_region": false,
+     "metadata": {
+      "location": "[3880880:>3918551](+)",
+      "aStool": "cassis",
+      "abundance": 5,
+      "abundance_left": 2,
+      "abundance_right": 3,
+      "gene_left": "AFUA_5G15000",
+      "gene_right": "AFUA_5G15090",
+      "genes": 10,
+      "label": "AFUA_5G15060",
+      "motif_left": "+00_-10",
+      "motif_right": "+03_-02",
+      "motif_score": "4.5e+03",
+      "motif_score_left": "4.4e+02",
+      "motif_score_right": "4.1e+03",
+      "note": "alternative prediction (32) for anchor gene AFUA_5G15060",
+      "promoter_left": "AFUA_5G15000+AFUA_5G15010",
+      "promoter_right": "AFUA_5G15090",
+      "promoters": 8
+     }
+    },
+    {
+     "anchor": "AFUA_5G15060",
+     "start": 3880881,
+     "end": 3933704,
+     "first_gene": "AFUA_5G15000",
+     "last_gene": "AFUA_5G15130",
+     "method": "upstream:antismash-cassis@8.0.4",
+     "source_tool": "antiSMASH_8",
+     "source_id": "region009",
+     "in_antismash_region": false,
+     "metadata": {
+      "location": "[3880880:>3933704](+)",
+      "aStool": "cassis",
+      "abundance": 6,
+      "abundance_left": 2,
+      "abundance_right": 4,
+      "gene_left": "AFUA_5G15000",
+      "gene_right": "AFUA_5G15130",
+      "genes": 11,
+      "label": "AFUA_5G15060",
+      "motif_left": "+00_-10",
+      "motif_right": "+02_-09",
+      "motif_score": "3.4e+03",
+      "motif_score_left": "4.4e+02",
+      "motif_score_right": "3.0e+03",
+      "note": "alternative prediction (26) for anchor gene AFUA_5G15060",
+      "promoter_left": "AFUA_5G15000+AFUA_5G15010",
+      "promoter_right": "AFUA_5G15130",
+      "promoters": 9
+     }
+    },
+    {
+     "anchor": "AFUA_5G15060",
+     "start": 3880881,
+     "end": 3934255,
+     "first_gene": "AFUA_5G15000",
+     "last_gene": "AFUA_5G15140",
+     "method": "upstream:antismash-cassis@8.0.4",
+     "source_tool": "antiSMASH_8",
+     "source_id": "region009",
+     "in_antismash_region": false,
+     "metadata": {
+      "location": "[3880880:>3934255](+)",
+      "aStool": "cassis",
+      "abundance": 5,
+      "abundance_left": 2,
+      "abundance_right": 3,
+      "gene_left": "AFUA_5G15000",
+      "gene_right": "AFUA_5G15140",
+      "genes": 12,
+      "label": "AFUA_5G15060",
+      "motif_left": "+00_-10",
+      "motif_right": "+04_-07",
+      "motif_score": "6.5e+02",
+      "motif_score_left": "4.4e+02",
+      "motif_score_right": "2.1e+02",
+      "note": "alternative prediction (30) for anchor gene AFUA_5G15060",
+      "promoter_left": "AFUA_5G15000+AFUA_5G15010",
+      "promoter_right": "AFUA_5G15140",
+      "promoters": 10
+     }
+    },
+    {
+     "anchor": "AFUA_5G15060",
+     "start": 3880881,
+     "end": 3944487,
+     "first_gene": "AFUA_5G15000",
+     "last_gene": "AFUA_5G15150",
+     "method": "upstream:antismash-cassis@8.0.4",
+     "source_tool": "antiSMASH_8",
+     "source_id": "region009",
+     "in_antismash_region": false,
+     "metadata": {
+      "location": "[3880880:>3944487](+)",
+      "aStool": "cassis",
+      "abundance": 13,
+      "abundance_left": 2,
+      "abundance_right": 11,
+      "gene_left": "AFUA_5G15000",
+      "gene_right": "AFUA_5G15150",
+      "genes": 13,
+      "label": "AFUA_5G15060",
+      "motif_left": "+00_-10",
+      "motif_right": "+06_-00",
+      "motif_score": "4.4e+02",
+      "motif_score_left": "4.4e+02",
+      "motif_score_right": "7.7e-01",
+      "note": "alternative prediction (18) for anchor gene AFUA_5G15060",
+      "promoter_left": "AFUA_5G15000+AFUA_5G15010",
+      "promoter_right": "AFUA_5G15150",
+      "promoters": 11
+     }
+    },
+    {
+     "anchor": "AFUA_5G15060",
+     "start": 3886790,
+     "end": 3900558,
+     "first_gene": "AFUA_5G15030",
+     "last_gene": "AFUA_5G15060",
+     "method": "upstream:antismash-cassis@8.0.4",
+     "source_tool": "antiSMASH_8",
+     "source_id": "region009",
+     "in_antismash_region": false,
+     "metadata": {
+      "location": "[3886789:3900558](+)",
+      "aStool": "cassis",
+      "abundance": 34,
+      "abundance_left": 21,
+      "abundance_right": 13,
+      "gene_left": "AFUA_5G15030",
+      "gene_right": "AFUA_5G15060",
+      "genes": 4,
+      "label": "AFUA_5G15060",
+      "motif_left": "+04_-07",
+      "motif_right": "+00_-10",
+      "motif_score": "6.5e+02",
+      "motif_score_left": "2.1e+02",
+      "motif_score_right": "4.4e+02",
+      "note": "best prediction (most abundant) for anchor gene AFUA_5G15060",
+      "promoter_left": "AFUA_5G15030",
+      "promoter_right": "AFUA_5G15050+AFUA_5G15060",
+      "promoters": 3
+     }
+    },
+    {
+     "anchor": "AFUA_5G15060",
+     "start": 3886790,
+     "end": 3902701,
+     "first_gene": "AFUA_5G15030",
+     "last_gene": "AFUA_5G15070",
+     "method": "upstream:antismash-cassis@8.0.4",
+     "source_tool": "antiSMASH_8",
+     "source_id": "region009",
+     "in_antismash_region": false,
+     "metadata": {
+      "location": "[3886789:3902701](+)",
+      "aStool": "cassis",
+      "abundance": 25,
+      "abundance_left": 21,
+      "abundance_right": 4,
+      "gene_left": "AFUA_5G15030",
+      "gene_right": "AFUA_5G15070",
+      "genes": 5,
+      "label": "AFUA_5G15060",
+      "motif_left": "+04_-07",
+      "motif_right": "+01_-02",
+      "motif_score": "5.0e+03",
+      "motif_score_left": "2.1e+02",
+      "motif_score_right": "4.8e+03",
+      "note": "alternative prediction (7) for anchor gene AFUA_5G15060",
+      "promoter_left": "AFUA_5G15030",
+      "promoter_right": "AFUA_5G15070",
+      "promoters": 4
+     }
+    },
+    {
+     "anchor": "AFUA_5G15060",
+     "start": 3886790,
+     "end": 3907128,
+     "first_gene": "AFUA_5G15030",
+     "last_gene": "AFUA_5G15080",
+     "method": "upstream:antismash-cassis@8.0.4",
+     "source_tool": "antiSMASH_8",
+     "source_id": "region009",
+     "in_antismash_region": false,
+     "metadata": {
+      "location": "[3886789:>3907128](+)",
+      "aStool": "cassis",
+      "abundance": 28,
+      "abundance_left": 21,
+      "abundance_right": 7,
+      "gene_left": "AFUA_5G15030",
+      "gene_right": "AFUA_5G15080",
+      "genes": 6,
+      "label": "AFUA_5G15060",
+      "motif_left": "+04_-07",
+      "motif_right": "+02_-01",
+      "motif_score": "6.5e+02",
+      "motif_score_left": "2.1e+02",
+      "motif_score_right": "4.4e+02",
+      "note": "alternative prediction (4) for anchor gene AFUA_5G15060",
+      "promoter_left": "AFUA_5G15030",
+      "promoter_right": "AFUA_5G15080",
+      "promoters": 5
+     }
+    },
+    {
+     "anchor": "AFUA_5G15060",
+     "start": 3886790,
+     "end": 3918551,
+     "first_gene": "AFUA_5G15030",
+     "last_gene": "AFUA_5G15090",
+     "method": "upstream:antismash-cassis@8.0.4",
+     "source_tool": "antiSMASH_8",
+     "source_id": "region009",
+     "in_antismash_region": false,
+     "metadata": {
+      "location": "[3886789:>3918551](+)",
+      "aStool": "cassis",
+      "abundance": 24,
+      "abundance_left": 21,
+      "abundance_right": 3,
+      "gene_left": "AFUA_5G15030",
+      "gene_right": "AFUA_5G15090",
+      "genes": 7,
+      "label": "AFUA_5G15060",
+      "motif_left": "+04_-07",
+      "motif_right": "+03_-02",
+      "motif_score": "4.3e+03",
+      "motif_score_left": "2.1e+02",
+      "motif_score_right": "4.1e+03",
+      "note": "alternative prediction (9) for anchor gene AFUA_5G15060",
+      "promoter_left": "AFUA_5G15030",
+      "promoter_right": "AFUA_5G15090",
+      "promoters": 6
+     }
+    },
+    {
+     "anchor": "AFUA_5G15060",
+     "start": 3886790,
+     "end": 3933704,
+     "first_gene": "AFUA_5G15030",
+     "last_gene": "AFUA_5G15130",
+     "method": "upstream:antismash-cassis@8.0.4",
+     "source_tool": "antiSMASH_8",
+     "source_id": "region009",
+     "in_antismash_region": false,
+     "metadata": {
+      "location": "[3886789:>3933704](+)",
+      "aStool": "cassis",
+      "abundance": 25,
+      "abundance_left": 21,
+      "abundance_right": 4,
+      "gene_left": "AFUA_5G15030",
+      "gene_right": "AFUA_5G15130",
+      "genes": 8,
+      "label": "AFUA_5G15060",
+      "motif_left": "+04_-07",
+      "motif_right": "+02_-09",
+      "motif_score": "3.2e+03",
+      "motif_score_left": "2.1e+02",
+      "motif_score_right": "3.0e+03",
+      "note": "alternative prediction (6) for anchor gene AFUA_5G15060",
+      "promoter_left": "AFUA_5G15030",
+      "promoter_right": "AFUA_5G15130",
+      "promoters": 7
+     }
+    },
+    {
+     "anchor": "AFUA_5G15060",
+     "start": 3886790,
+     "end": 3934255,
+     "first_gene": "AFUA_5G15030",
+     "last_gene": "AFUA_5G15140",
+     "method": "upstream:antismash-cassis@8.0.4",
+     "source_tool": "antiSMASH_8",
+     "source_id": "region009",
+     "in_antismash_region": false,
+     "metadata": {
+      "location": "[3886789:>3934255](+)",
+      "aStool": "cassis",
+      "abundance": 24,
+      "abundance_left": 21,
+      "abundance_right": 3,
+      "gene_left": "AFUA_5G15030",
+      "gene_right": "AFUA_5G15140",
+      "genes": 9,
+      "label": "AFUA_5G15060",
+      "motif_left": "+04_-07",
+      "motif_right": "+04_-07",
+      "motif_score": "4.2e+02",
+      "motif_score_left": "2.1e+02",
+      "motif_score_right": "2.1e+02",
+      "note": "alternative prediction (8) for anchor gene AFUA_5G15060",
+      "promoter_left": "AFUA_5G15030",
+      "promoter_right": "AFUA_5G15140",
+      "promoters": 8
+     }
+    },
+    {
+     "anchor": "AFUA_5G15060",
+     "start": 3886790,
+     "end": 3944487,
+     "first_gene": "AFUA_5G15030",
+     "last_gene": "AFUA_5G15150",
+     "method": "upstream:antismash-cassis@8.0.4",
+     "source_tool": "antiSMASH_8",
+     "source_id": "region009",
+     "in_antismash_region": false,
+     "metadata": {
+      "location": "[3886789:>3944487](+)",
+      "aStool": "cassis",
+      "abundance": 32,
+      "abundance_left": 21,
+      "abundance_right": 11,
+      "gene_left": "AFUA_5G15030",
+      "gene_right": "AFUA_5G15150",
+      "genes": 10,
+      "label": "AFUA_5G15060",
+      "motif_left": "+04_-07",
+      "motif_right": "+06_-00",
+      "motif_score": "2.1e+02",
+      "motif_score_left": "2.1e+02",
+      "motif_score_right": "7.7e-01",
+      "note": "alternative prediction (1) for anchor gene AFUA_5G15060",
+      "promoter_left": "AFUA_5G15030",
+      "promoter_right": "AFUA_5G15150",
+      "promoters": 9
+     }
+    },
+    {
+     "anchor": "AFUA_5G15060",
+     "start": 3895482,
+     "end": 3900558,
+     "first_gene": "AFUA_5G15050",
+     "last_gene": "AFUA_5G15060",
+     "method": "upstream:antismash-cassis@8.0.4",
+     "source_tool": "antiSMASH_8",
+     "source_id": "region009",
+     "in_antismash_region": false,
+     "metadata": {
+      "location": "[<3895481:3900558](+)",
+      "aStool": "cassis",
+      "abundance": 31,
+      "abundance_left": 18,
+      "abundance_right": 13,
+      "gene_left": "AFUA_5G15050",
+      "gene_right": "AFUA_5G15060",
+      "genes": 2,
+      "label": "AFUA_5G15060",
+      "motif_left": "+06_-00",
+      "motif_right": "+00_-10",
+      "motif_score": "4.4e+02",
+      "motif_score_left": "7.7e-01",
+      "motif_score_right": "4.4e+02",
+      "note": "alternative prediction (2) for anchor gene AFUA_5G15060",
+      "promoter_left": "AFUA_5G15050+AFUA_5G15060",
+      "promoter_right": "AFUA_5G15050+AFUA_5G15060",
+      "promoters": 1
+     }
+    },
+    {
+     "anchor": "AFUA_5G15060",
+     "start": 3895482,
+     "end": 3902701,
+     "first_gene": "AFUA_5G15050",
+     "last_gene": "AFUA_5G15070",
+     "method": "upstream:antismash-cassis@8.0.4",
+     "source_tool": "antiSMASH_8",
+     "source_id": "region009",
+     "in_antismash_region": false,
+     "metadata": {
+      "location": "[<3895481:3902701](+)",
+      "aStool": "cassis",
+      "abundance": 22,
+      "abundance_left": 18,
+      "abundance_right": 4,
+      "gene_left": "AFUA_5G15050",
+      "gene_right": "AFUA_5G15070",
+      "genes": 3,
+      "label": "AFUA_5G15060",
+      "motif_left": "+06_-00",
+      "motif_right": "+01_-02",
+      "motif_score": "4.8e+03",
+      "motif_score_left": "7.7e-01",
+      "motif_score_right": "4.8e+03",
+      "note": "alternative prediction (11) for anchor gene AFUA_5G15060",
+      "promoter_left": "AFUA_5G15050+AFUA_5G15060",
+      "promoter_right": "AFUA_5G15070",
+      "promoters": 2
+     }
+    },
+    {
+     "anchor": "AFUA_5G15060",
+     "start": 3895482,
+     "end": 3907128,
+     "first_gene": "AFUA_5G15050",
+     "last_gene": "AFUA_5G15080",
+     "method": "upstream:antismash-cassis@8.0.4",
+     "source_tool": "antiSMASH_8",
+     "source_id": "region009",
+     "in_antismash_region": false,
+     "metadata": {
+      "location": "[<3895481:>3907128](+)",
+      "aStool": "cassis",
+      "abundance": 25,
+      "abundance_left": 18,
+      "abundance_right": 7,
+      "gene_left": "AFUA_5G15050",
+      "gene_right": "AFUA_5G15080",
+      "genes": 4,
+      "label": "AFUA_5G15060",
+      "motif_left": "+06_-00",
+      "motif_right": "+02_-01",
+      "motif_score": "4.4e+02",
+      "motif_score_left": "7.7e-01",
+      "motif_score_right": "4.4e+02",
+      "note": "alternative prediction (5) for anchor gene AFUA_5G15060",
+      "promoter_left": "AFUA_5G15050+AFUA_5G15060",
+      "promoter_right": "AFUA_5G15080",
+      "promoters": 3
+     }
+    },
+    {
+     "anchor": "AFUA_5G15060",
+     "start": 3895482,
+     "end": 3918551,
+     "first_gene": "AFUA_5G15050",
+     "last_gene": "AFUA_5G15090",
+     "method": "upstream:antismash-cassis@8.0.4",
+     "source_tool": "antiSMASH_8",
+     "source_id": "region009",
+     "in_antismash_region": false,
+     "metadata": {
+      "location": "[<3895481:>3918551](+)",
+      "aStool": "cassis",
+      "abundance": 21,
+      "abundance_left": 18,
+      "abundance_right": 3,
+      "gene_left": "AFUA_5G15050",
+      "gene_right": "AFUA_5G15090",
+      "genes": 5,
+      "label": "AFUA_5G15060",
+      "motif_left": "+06_-00",
+      "motif_right": "+03_-02",
+      "motif_score": "4.1e+03",
+      "motif_score_left": "7.7e-01",
+      "motif_score_right": "4.1e+03",
+      "note": "alternative prediction (13) for anchor gene AFUA_5G15060",
+      "promoter_left": "AFUA_5G15050+AFUA_5G15060",
+      "promoter_right": "AFUA_5G15090",
+      "promoters": 4
+     }
+    },
+    {
+     "anchor": "AFUA_5G15060",
+     "start": 3895482,
+     "end": 3933704,
+     "first_gene": "AFUA_5G15050",
+     "last_gene": "AFUA_5G15130",
+     "method": "upstream:antismash-cassis@8.0.4",
+     "source_tool": "antiSMASH_8",
+     "source_id": "region009",
+     "in_antismash_region": false,
+     "metadata": {
+      "location": "[<3895481:>3933704](+)",
+      "aStool": "cassis",
+      "abundance": 22,
+      "abundance_left": 18,
+      "abundance_right": 4,
+      "gene_left": "AFUA_5G15050",
+      "gene_right": "AFUA_5G15130",
+      "genes": 6,
+      "label": "AFUA_5G15060",
+      "motif_left": "+06_-00",
+      "motif_right": "+02_-09",
+      "motif_score": "3.0e+03",
+      "motif_score_left": "7.7e-01",
+      "motif_score_right": "3.0e+03",
+      "note": "alternative prediction (10) for anchor gene AFUA_5G15060",
+      "promoter_left": "AFUA_5G15050+AFUA_5G15060",
+      "promoter_right": "AFUA_5G15130",
+      "promoters": 5
+     }
+    },
+    {
+     "anchor": "AFUA_5G15060",
+     "start": 3895482,
+     "end": 3934255,
+     "first_gene": "AFUA_5G15050",
+     "last_gene": "AFUA_5G15140",
+     "method": "upstream:antismash-cassis@8.0.4",
+     "source_tool": "antiSMASH_8",
+     "source_id": "region009",
+     "in_antismash_region": false,
+     "metadata": {
+      "location": "[<3895481:>3934255](+)",
+      "aStool": "cassis",
+      "abundance": 21,
+      "abundance_left": 18,
+      "abundance_right": 3,
+      "gene_left": "AFUA_5G15050",
+      "gene_right": "AFUA_5G15140",
+      "genes": 7,
+      "label": "AFUA_5G15060",
+      "motif_left": "+06_-00",
+      "motif_right": "+04_-07",
+      "motif_score": "2.1e+02",
+      "motif_score_left": "7.7e-01",
+      "motif_score_right": "2.1e+02",
+      "note": "alternative prediction (12) for anchor gene AFUA_5G15060",
+      "promoter_left": "AFUA_5G15050+AFUA_5G15060",
+      "promoter_right": "AFUA_5G15140",
+      "promoters": 6
+     }
+    },
+    {
+     "anchor": "AFUA_5G15060",
+     "start": 3895482,
+     "end": 3944487,
+     "first_gene": "AFUA_5G15050",
+     "last_gene": "AFUA_5G15150",
+     "method": "upstream:antismash-cassis@8.0.4",
+     "source_tool": "antiSMASH_8",
+     "source_id": "region009",
+     "in_antismash_region": false,
+     "metadata": {
+      "location": "[<3895481:>3944487](+)",
+      "aStool": "cassis",
+      "abundance": 29,
+      "abundance_left": 18,
+      "abundance_right": 11,
+      "gene_left": "AFUA_5G15050",
+      "gene_right": "AFUA_5G15150",
+      "genes": 8,
+      "label": "AFUA_5G15060",
+      "motif_left": "+06_-00",
+      "motif_right": "+06_-00",
+      "motif_score": "1.5e+00",
+      "motif_score_left": "7.7e-01",
+      "motif_score_right": "7.7e-01",
+      "note": "alternative prediction (3) for anchor gene AFUA_5G15060",
+      "promoter_left": "AFUA_5G15050+AFUA_5G15060",
+      "promoter_right": "AFUA_5G15150",
+      "promoters": 7
+     }
+    }
+   ],
+   "tool_predictions": [
+    {
+     "tool_name": "antiSMASH_8",
+     "original_id": "region009",
+     "raw_class": "terpene",
+     "start": 3845841,
+     "end": 3944487,
+     "score": null,
+     "method": null,
+     "metadata": {
+      "protoclusters_count": 1,
+      "products": [
+       "terpene"
+      ],
+      "core_genes": [
+       "AFUA_5G15060"
+      ]
+     }
+    }
+   ],
+   "genes": [
+    {
+     "locus_tag": "AFUA_5G14870"
+    },
+    {
+     "locus_tag": "AFUA_5G14880"
+    },
+    {
+     "locus_tag": "AFUA_5G14890"
+    },
+    {
+     "locus_tag": "AFUA_5G14900"
+    },
+    {
+     "locus_tag": "AFUA_5G14910"
+    },
+    {
+     "locus_tag": "AFUA_5G14920"
+    },
+    {
+     "locus_tag": "AFUA_5G14930"
+    },
+    {
+     "locus_tag": "AFUA_5G14940"
+    },
+    {
+     "locus_tag": "AFUA_5G14950"
+    },
+    {
+     "locus_tag": "AFUA_5G14960"
+    },
+    {
+     "locus_tag": "AFUA_5G14970"
+    },
+    {
+     "locus_tag": "AFUA_5G14980"
+    },
+    {
+     "locus_tag": "AFUA_5G14990"
+    },
+    {
+     "locus_tag": "AFUA_5G15000"
+    },
+    {
+     "locus_tag": "AFUA_5G15010"
+    },
+    {
+     "locus_tag": "AFUA_5G15020"
+    },
+    {
+     "locus_tag": "AFUA_5G15030"
+    },
+    {
+     "locus_tag": "AFUA_5G15040"
+    },
+    {
+     "locus_tag": "AFUA_5G15050"
+    },
+    {
+     "locus_tag": "AFUA_5G15060"
+    },
+    {
+     "locus_tag": "AFUA_5G15070"
+    },
+    {
+     "locus_tag": "AFUA_5G15080"
+    },
+    {
+     "locus_tag": "AFUA_5G15090"
+    },
+    {
+     "locus_tag": "AFUA_5G15130"
+    },
+    {
+     "locus_tag": "AFUA_5G15140"
+    },
+    {
+     "locus_tag": "AFUA_5G15150"
+    }
+   ]
+  },
+  "chr5_BGC_004": {
+   "consolidated_id": "BGC_004_NC_007198.1",
+   "scaffold": "NC_007198.1",
+   "max_start": 666714,
+   "max_end": 729049,
+   "cassis_boundaries": [
+    685654,
+    705415
+   ],
+   "cassis_boundary_evidence": [
+    {
+     "anchor": "AFUA_5G02660",
+     "start": 685654,
+     "end": 700845,
+     "first_gene": "AFUA_5G02610",
+     "last_gene": "AFUA_5G02670",
+     "method": "upstream:antismash-cassis@8.0.4",
+     "source_tool": "antiSMASH_8",
+     "source_id": "region004",
+     "in_antismash_region": true,
+     "metadata": {
+      "location": "[<685653:>700845](+)",
+      "aStool": "cassis",
+      "abundance": 46,
+      "abundance_left": 19,
+      "abundance_right": 27,
+      "contig_edge": "False",
+      "gene_left": "AFUA_5G02610",
+      "gene_right": "AFUA_5G02670",
+      "genes": 8,
+      "label": "AFUA_5G02660",
+      "motif_left": "+00_-03",
+      "motif_right": "+00_-03",
+      "motif_score": "8.6e-01",
+      "motif_score_left": "4.3e-01",
+      "motif_score_right": "4.3e-01",
+      "note": "alternative prediction (1) for anchor gene AFUA_5G02660",
+      "promoter_left": "AFUA_5G02610",
+      "promoter_right": "AFUA_5G02670",
+      "promoters": 6,
+      "subregion_number": "4"
+     }
+    },
+    {
+     "anchor": "AFUA_5G02660",
+     "start": 685654,
+     "end": 705415,
+     "first_gene": "AFUA_5G02610",
+     "last_gene": "AFUA_5G02690",
+     "method": "upstream:cassis@aacb854",
+     "source_tool": "CASSIS",
+     "source_id": "AFUA_5G02660:AFUA_5G02610_to_AFUA_5G02690",
+     "in_antismash_region": null,
+     "metadata": {
+      "cluster": "AFUA_5G02660",
+      "result_dir": "AFUA_5G02610_to_AFUA_5G02690",
+      "first_promoter": 196,
+      "last_promoter": 202,
+      "promoter_count": 7,
+      "upstream_border_motif": "+0_-3",
+      "downstream_border_motif": "+2_-5",
+      "motif_scores": {
+       "+0_-3": 0.36,
+       "+2_-5": 680.0
+      },
+      "motif_score_type": "MEME motif E-value (lower is better)"
+     }
+    },
+    {
+     "anchor": "AFUA_5G02660",
+     "start": 696501,
+     "end": 700845,
+     "first_gene": "AFUA_5G02660",
+     "last_gene": "AFUA_5G02670",
+     "method": "upstream:antismash-cassis@8.0.4",
+     "source_tool": "antiSMASH_8",
+     "source_id": "region004",
+     "in_antismash_region": false,
+     "metadata": {
+      "location": "[696500:>700845](+)",
+      "aStool": "cassis",
+      "abundance": 49,
+      "abundance_left": 22,
+      "abundance_right": 27,
+      "gene_left": "AFUA_5G02660",
+      "gene_right": "AFUA_5G02670",
+      "genes": 2,
+      "label": "AFUA_5G02660",
+      "motif_left": "+07_-09",
+      "motif_right": "+00_-03",
+      "motif_score": "7.3e+03",
+      "motif_score_left": "7.3e+03",
+      "motif_score_right": "4.3e-01",
+      "note": "best prediction (most abundant) for anchor gene AFUA_5G02660",
+      "promoter_left": "AFUA_5G02660",
+      "promoter_right": "AFUA_5G02670",
+      "promoters": 2
+     }
+    },
+    {
+     "anchor": "AFUA_5G02660",
+     "start": 696501,
+     "end": 700845,
+     "first_gene": "AFUA_5G02660",
+     "last_gene": "AFUA_5G02670",
+     "method": "upstream:cassis@aacb854",
+     "source_tool": "CASSIS",
+     "source_id": "AFUA_5G02660:AFUA_5G02610_to_AFUA_5G02690",
+     "in_antismash_region": null,
+     "metadata": {
+      "cluster": "AFUA_5G02660",
+      "result_dir": "AFUA_5G02660_to_AFUA_5G02670",
+      "first_promoter": 200,
+      "last_promoter": 201,
+      "promoter_count": 2,
+      "upstream_border_motif": "+7_-9",
+      "downstream_border_motif": "+0_-3",
+      "motif_scores": {
+       "+0_-3": 0.36,
+       "+7_-9": 7000.0
+      },
+      "motif_score_type": "MEME motif E-value (lower is better)"
+     }
+    }
+   ],
+   "tool_predictions": [
+    {
+     "tool_name": "antiSMASH_8",
+     "original_id": "region004",
+     "raw_class": "isocyanide",
+     "start": 666714,
+     "end": 729049,
+     "score": null,
+     "method": null,
+     "metadata": {
+      "protoclusters_count": 1,
+      "products": [
+       "isocyanide"
+      ],
+      "core_genes": [
+       "AFUA_5G02660"
+      ]
+     }
+    },
+    {
+     "tool_name": "icsbgc",
+     "original_id": "ics_cluster_01",
+     "raw_class": "Isocyanide",
+     "start": 685654,
+     "end": 700845,
+     "score": 310.6579284667969,
+     "method": "upstream:antismash-cassis@8.0.4",
+     "metadata": {
+      "anchor_method": "upstream:pyhmmer-PF05141@0.12.3",
+      "boundary_method": "upstream:antismash-cassis@8.0.4",
+      "anchor_evalue": 7.207945990573174e-94,
+      "boundary_start_gene": "AFUA_5G02610",
+      "boundary_end_gene": "AFUA_5G02670",
+      "boundary_motif": "+00_-03",
+      "boundary_motif_score": 0.86,
+      "boundary_motif_score_type": "antiSMASH CASSIS motif_score: the sum of the MEME E-values of the two border motifs (lower is better)",
+      "boundary_selection": "funsuite-heuristic:most-genes",
+      "boundary_rank": 2,
+      "boundary_note": "borders from antiSMASH's own CASSIS (upstream:antismash-cassis@8.0.4): of its 2 prediction(s) for this antiSMASH core gene, the one with the most genes (8 genes; rank 2 in antiSMASH's order; kept in antiSMASH's region), kept by FunSuite's rule funsuite-heuristic:most-genes (decision 42), not by antiSMASH's ranking; CASSIS runs once per anchor gene and antiSMASH --cassis already delimited it, so cassis.pl is not run on it (decision 35); Fungal_ICSBGCs delimits every anchor with cassis.pl and takes the first row of its table, so these borders deviate from it",
+      "boundary_rule": "antiSMASH CASSIS: of the anchor's predictions in the CASSIS module of the antiSMASH JSON, the one with the most genes as antiSMASH counted them (its 'genes' qualifier), the first of equal ones in antiSMASH's ranking (most abundant first): FunSuite's rule funsuite-heuristic:most-genes (T369, decision 42), because antiSMASH --cassis already delimited this antiSMASH core gene and CASSIS runs once per anchor gene (decision 35); a deviation from Fungal_ICSBGCs, which delimits every anchor with cassis.pl",
+      "co_anchor_locus_tags": [],
+      "gene_count": 8,
+      "core_genes": [
+       "AFUA_5G02660"
+      ]
+     }
+    },
+    {
+     "tool_name": "CASSIS",
+     "original_id": "AFUA_5G02660:AFUA_5G02610_to_AFUA_5G02690",
+     "raw_class": "",
+     "start": 685654,
+     "end": 705415,
+     "score": null,
+     "method": "upstream:cassis@aacb854",
+     "metadata": {
+      "anchor": "AFUA_5G02660",
+      "cluster": "AFUA_5G02660",
+      "result_dir": "AFUA_5G02610_to_AFUA_5G02690",
+      "first_gene": "AFUA_5G02610",
+      "last_gene": "AFUA_5G02690",
+      "first_promoter": 196,
+      "last_promoter": 202,
+      "promoter_count": 7,
+      "upstream_border_motif": "+0_-3",
+      "downstream_border_motif": "+2_-5",
+      "motif_scores": {
+       "+0_-3": 0.36,
+       "+2_-5": 680.0
+      },
+      "motif_score_type": "MEME motif E-value (lower is better)",
+      "predictions_total": 83,
+      "boundary_selection": {
+       "method": "funsuite-heuristic:most-genes",
+       "kept": "AFUA_5G02610_to_AFUA_5G02690",
+       "kept_rank": 2,
+       "kept_genes": 9,
+       "result_dirs": 2,
+       "order": "cassis.pl's results table (step 8): the more abundant upstream border first, then the more abundant downstream border (abundance: the rows of <anchor>_all_predictions.csv that name the border), then the border an earlier row of that table names (its rows are sorted by motif score)",
+       "candidates": [
+        {
+         "result_dir": "AFUA_5G02660_to_AFUA_5G02670",
+         "first_gene": "AFUA_5G02660",
+         "last_gene": "AFUA_5G02670",
+         "start": 696501,
+         "end": 700845,
+         "genes": 2,
+         "abundance": [
+          22,
+          27
+         ]
+        },
+        {
+         "result_dir": "AFUA_5G02610_to_AFUA_5G02690",
+         "first_gene": "AFUA_5G02610",
+         "last_gene": "AFUA_5G02690",
+         "start": 685654,
+         "end": 705415,
+         "genes": 9,
+         "abundance": [
+          19,
+          19
+         ]
+        }
+       ]
+      },
+      "core_genes": [
+       "AFUA_5G02660"
+      ]
+     }
+    }
+   ],
+   "genes": [
+    {
+     "locus_tag": "AFUA_5G02570"
+    },
+    {
+     "locus_tag": "AFUA_5G02580"
+    },
+    {
+     "locus_tag": "AFUA_5G02590"
+    },
+    {
+     "locus_tag": "AFUA_5G02600"
+    },
+    {
+     "locus_tag": "AFUA_5G02610"
+    },
+    {
+     "locus_tag": "AFUA_5G02620"
+    },
+    {
+     "locus_tag": "AFUA_5G02630"
+    },
+    {
+     "locus_tag": "AFUA_5G02640"
+    },
+    {
+     "locus_tag": "AFUA_5G02650"
+    },
+    {
+     "locus_tag": "AFUA_5G02655"
+    },
+    {
+     "locus_tag": "AFUA_5G02660"
+    },
+    {
+     "locus_tag": "AFUA_5G02670"
+    },
+    {
+     "locus_tag": "AFUA_5G02690"
+    },
+    {
+     "locus_tag": "AFUA_5G02700"
+    },
+    {
+     "locus_tag": "AFUA_5G02710"
+    },
+    {
+     "locus_tag": "AFUA_5G02720"
+    },
+    {
+     "locus_tag": "AFUA_5G02730"
+    },
+    {
+     "locus_tag": "AFUA_5G02740"
+    },
+    {
+     "locus_tag": "AFUA_5G02750"
+    },
+    {
+     "locus_tag": "AFUA_5G02760"
+    }
+   ]
+  },
+  "chr6_BGC_007": {
+   "consolidated_id": "BGC_007_NC_007199.1",
+   "scaffold": "NC_007199.1",
+   "max_start": 2273973,
+   "max_end": 2410042,
+   "cassis_boundaries": [
+    2273973,
+    2361541
+   ],
+   "cassis_boundary_evidence": [
+    {
+     "anchor": "AFUA_6G09610",
+     "start": 2273973,
+     "end": 2361541,
+     "first_gene": "AFUA_6G09420",
+     "last_gene": "AFUA_6G09670",
+     "method": "upstream:antismash-cassis@8.0.4",
+     "source_tool": "antiSMASH_8",
+     "source_id": "region004",
+     "in_antismash_region": true,
+     "metadata": {
+      "location": "[<2273972:2361541](+)",
+      "aStool": "cassis",
+      "abundance": 10,
+      "abundance_left": 4,
+      "abundance_right": 6,
+      "contig_edge": "False",
+      "gene_left": "AFUA_6G09420",
+      "gene_right": "AFUA_6G09670",
+      "genes": 23,
+      "label": "AFUA_6G09610",
+      "motif_left": "+03_-02",
+      "motif_right": "+01_-02",
+      "motif_score": "7.3e+02",
+      "motif_score_left": "5.1e+02",
+      "motif_score_right": "2.2e+02",
+      "note": "best prediction (most abundant) for anchor gene AFUA_6G09610",
+      "promoter_left": "AFUA_6G09420+AFUA_6G09430",
+      "promoter_right": "AFUA_6G09660+AFUA_6G09670",
+      "promoters": 18,
+      "subregion_number": "4"
+     }
+    },
+    {
+     "anchor": "AFUA_6G09610",
+     "start": 2273973,
+     "end": 2361541,
+     "first_gene": "AFUA_6G09420",
+     "last_gene": "AFUA_6G09670",
+     "method": "upstream:cassis@aacb854",
+     "source_tool": "CASSIS",
+     "source_id": "AFUA_6G09610:AFUA_6G09420_to_AFUA_6G09670",
+     "in_antismash_region": null,
+     "metadata": {
+      "cluster": "AFUA_6G09610",
+      "result_dir": "AFUA_6G09420_to_AFUA_6G09670",
+      "first_promoter": 573,
+      "last_promoter": 590,
+      "promoter_count": 18,
+      "upstream_border_motif": "+3_-2",
+      "downstream_border_motif": "+3_-2",
+      "motif_scores": {
+       "+3_-2": 240.0
+      },
+      "motif_score_type": "MEME motif E-value (lower is better)"
+     }
+    },
+    {
+     "anchor": "AFUA_6G09660",
+     "start": 2327495,
+     "end": 2367679,
+     "first_gene": "AFUA_6G09560",
+     "last_gene": "AFUA_6G09710",
+     "method": "upstream:antismash-cassis@8.0.4",
+     "source_tool": "antiSMASH_8",
+     "source_id": "region004",
+     "in_antismash_region": true,
+     "metadata": {
+      "location": "[<2327494:2367679](+)",
+      "aStool": "cassis",
+      "abundance": 66,
+      "abundance_left": 33,
+      "abundance_right": 33,
+      "contig_edge": "False",
+      "gene_left": "AFUA_6G09560",
+      "gene_right": "AFUA_6G09710",
+      "genes": 16,
+      "label": "AFUA_6G09660",
+      "motif_left": "+03_-04",
+      "motif_right": "+03_-04",
+      "motif_score": "1.2e+01",
+      "motif_score_left": "5.9e+00",
+      "motif_score_right": "5.9e+00",
+      "note": "best prediction (most abundant) for anchor gene AFUA_6G09660",
+      "promoter_left": "AFUA_6G09560",
+      "promoter_right": "AFUA_6G09710",
+      "promoters": 11,
+      "subregion_number": "5"
+     }
+    },
+    {
+     "anchor": "AFUA_6G09660",
+     "start": 2346513,
+     "end": 2406212,
+     "first_gene": "AFUA_6G09630",
+     "last_gene": "AFUA_6G09785",
+     "method": "upstream:cassis@aacb854",
+     "source_tool": "CASSIS",
+     "source_id": "AFUA_6G09660:AFUA_6G09630_to_AFUA_6G09785",
+     "in_antismash_region": null,
+     "metadata": {
+      "cluster": "AFUA_6G09660",
+      "result_dir": "AFUA_6G09630_to_AFUA_6G09785",
+      "first_promoter": 588,
+      "last_promoter": 599,
+      "promoter_count": 12,
+      "upstream_border_motif": "+4_-0",
+      "downstream_border_motif": "+10_-1",
+      "motif_scores": {
+       "+10_-1": 0.00077,
+       "+4_-0": 0.085
+      },
+      "motif_score_type": "MEME motif E-value (lower is better)"
+     }
+    },
+    {
+     "anchor": "AFUA_6G09770",
+     "start": 2389601,
+     "end": 2406212,
+     "first_gene": "AFUA_6G09760",
+     "last_gene": "AFUA_6G09785",
+     "method": "upstream:antismash-cassis@8.0.4",
+     "source_tool": "antiSMASH_8",
+     "source_id": "region004",
+     "in_antismash_region": true,
+     "metadata": {
+      "location": "[<2389600:2406212](+)",
+      "aStool": "cassis",
+      "abundance": 52,
+      "abundance_left": 28,
+      "abundance_right": 24,
+      "contig_edge": "False",
+      "gene_left": "AFUA_6G09760",
+      "gene_right": "AFUA_6G09785",
+      "genes": 4,
+      "label": "AFUA_6G09770",
+      "motif_left": "+01_-02",
+      "motif_right": "+02_-01",
+      "motif_score": "1.7e-06",
+      "motif_score_left": "4.1e-07",
+      "motif_score_right": "1.3e-06",
+      "note": "best prediction (most abundant) for anchor gene AFUA_6G09770",
+      "promoter_left": "AFUA_6G09760+AFUA_6G09770",
+      "promoter_right": "AFUA_6G09785",
+      "promoters": 3,
+      "subregion_number": "6"
+     }
+    }
+   ],
+   "tool_predictions": [
+    {
+     "tool_name": "CASSIS",
+     "original_id": "AFUA_6G09610:AFUA_6G09420_to_AFUA_6G09670",
+     "raw_class": "",
+     "start": 2273973,
+     "end": 2361541,
+     "score": null,
+     "method": "upstream:cassis@aacb854",
+     "metadata": {
+      "anchor": "AFUA_6G09610",
+      "cluster": "AFUA_6G09610",
+      "result_dir": "AFUA_6G09420_to_AFUA_6G09670",
+      "first_gene": "AFUA_6G09420",
+      "last_gene": "AFUA_6G09670",
+      "first_promoter": 573,
+      "last_promoter": 590,
+      "promoter_count": 18,
+      "upstream_border_motif": "+3_-2",
+      "downstream_border_motif": "+3_-2",
+      "motif_scores": {
+       "+3_-2": 240.0
+      },
+      "motif_score_type": "MEME motif E-value (lower is better)",
+      "predictions_total": 9,
+      "boundary_selection": {
+       "method": "funsuite-heuristic:most-genes",
+       "kept": "AFUA_6G09420_to_AFUA_6G09670",
+       "kept_rank": 1,
+       "kept_genes": 23,
+       "result_dirs": 1,
+       "order": "cassis.pl's results table (step 8): the more abundant upstream border first, then the more abundant downstream border (abundance: the rows of <anchor>_all_predictions.csv that name the border), then the border an earlier row of that table names (its rows are sorted by motif score)",
+       "candidates": [
+        {
+         "result_dir": "AFUA_6G09420_to_AFUA_6G09670",
+         "first_gene": "AFUA_6G09420",
+         "last_gene": "AFUA_6G09670",
+         "start": 2273973,
+         "end": 2361541,
+         "genes": 23,
+         "abundance": [
+          6,
+          8
+         ]
+        }
+       ]
+      },
+      "core_genes": [
+       "AFUA_6G09610"
+      ]
+     }
+    },
+    {
+     "tool_name": "antiSMASH_8",
+     "original_id": "region004",
+     "raw_class": "NRPS, terpene",
+     "start": 2273973,
+     "end": 2410042,
+     "score": null,
+     "method": null,
+     "metadata": {
+      "protoclusters_count": 2,
+      "products": [
+       "NRPS",
+       "terpene"
+      ],
+      "core_genes": [
+       "AFUA_6G09610",
+       "AFUA_6G09660",
+       "AFUA_6G09770"
+      ]
+     }
+    },
+    {
+     "tool_name": "FunBGCeX",
+     "original_id": "BGC7",
+     "raw_class": "NRPS",
+     "start": 2334637,
+     "end": 2344096,
+     "score": null,
+     "method": "upstream:funbgcex@1.0.1",
+     "metadata": {
+      "similar_bgc": "FBGC00341",
+      "metabolite": "acetylaszonalenin",
+      "similarity_score": "25.6",
+      "core_labels": {
+       "AFUA_6G09610": [
+        "NRPS"
+       ]
+      },
+      "core_genes": [
+       "AFUA_6G09610"
+      ],
+      "all_genes": [
+       "AFUA_6G09580",
+       "AFUA_6G09620"
+      ]
+     }
+    },
+    {
+     "tool_name": "CASSIS",
+     "original_id": "AFUA_6G09660:AFUA_6G09630_to_AFUA_6G09785",
+     "raw_class": "",
+     "start": 2346513,
+     "end": 2406212,
+     "score": null,
+     "method": "upstream:cassis@aacb854",
+     "metadata": {
+      "anchor": "AFUA_6G09660",
+      "cluster": "AFUA_6G09660",
+      "result_dir": "AFUA_6G09630_to_AFUA_6G09785",
+      "first_gene": "AFUA_6G09630",
+      "last_gene": "AFUA_6G09785",
+      "first_promoter": 588,
+      "last_promoter": 599,
+      "promoter_count": 12,
+      "upstream_border_motif": "+4_-0",
+      "downstream_border_motif": "+10_-1",
+      "motif_scores": {
+       "+10_-1": 0.00077,
+       "+4_-0": 0.085
+      },
+      "motif_score_type": "MEME motif E-value (lower is better)",
+      "predictions_total": 79,
+      "boundary_selection": {
+       "method": "funsuite-heuristic:most-genes",
+       "kept": "AFUA_6G09630_to_AFUA_6G09785",
+       "kept_rank": 1,
+       "kept_genes": 17,
+       "result_dirs": 1,
+       "order": "cassis.pl's results table (step 8): the more abundant upstream border first, then the more abundant downstream border (abundance: the rows of <anchor>_all_predictions.csv that name the border), then the border an earlier row of that table names (its rows are sorted by motif score)",
+       "candidates": [
+        {
+         "result_dir": "AFUA_6G09630_to_AFUA_6G09785",
+         "first_gene": "AFUA_6G09630",
+         "last_gene": "AFUA_6G09785",
+         "start": 2346513,
+         "end": 2406212,
+         "genes": 17,
+         "abundance": [
+          30,
+          27
+         ]
+        }
+       ]
+      },
+      "core_genes": [
+       "AFUA_6G09660"
+      ]
+     }
+    },
+    {
+     "tool_name": "FunBGCeX",
+     "original_id": "BGC8",
+     "raw_class": "NRPS, chimeric TS",
+     "start": 2346986,
+     "end": 2395042,
+     "score": null,
+     "method": "upstream:funbgcex@1.0.1",
+     "metadata": {
+      "similar_bgc": "FBGC00058",
+      "metabolite": "gliotoxin",
+      "similarity_score": "98.8",
+      "core_labels": {
+       "AFUA_6G09660": [
+        "NRPS"
+       ],
+       "AFUA_6G09770": [
+        "chimeric TS"
+       ]
+      },
+      "core_genes": [
+       "AFUA_6G09660",
+       "AFUA_6G09770"
+      ],
+      "all_genes": [
+       "AFUA_6G09630",
+       "AFUA_6G09770"
+      ]
+     }
+    },
+    {
+     "tool_name": "f-BGM",
+     "original_id": "BGC_1",
+     "raw_class": "NRPS",
+     "start": 2349175,
+     "end": 2363014,
+     "score": 0.9981,
+     "method": "upstream:f-bgm@1d5430b",
+     "metadata": {
+      "pep_count": 5,
+      "confidence_score_max": 0.9985,
+      "putative_core_enzyme": {
+       "AFUA_6G09660": [
+        "NRPS"
+       ]
+      },
+      "run_dir": "prediction_result/1790761151",
+      "core_genes": [
+       "AFUA_6G09660"
+      ],
+      "all_genes": [
+       "AFUA_6G09640",
+       "AFUA_6G09650",
+       "AFUA_6G09660",
+       "AFUA_6G09670",
+       "AFUA_6G09680"
+      ]
+     }
+    },
+    {
+     "tool_name": "f-BGM",
+     "original_id": "BGC_2",
+     "raw_class": "Other",
+     "start": 2367948,
+     "end": 2373250,
+     "score": 0.9988,
+     "method": "upstream:f-bgm@1d5430b",
+     "metadata": {
+      "pep_count": 4,
+      "confidence_score_max": 0.9992,
+      "putative_core_enzyme": {},
+      "run_dir": "prediction_result/1790761151",
+      "all_genes": [
+       "AFUA_6G09720",
+       "AFUA_6G09730",
+       "AFUA_6G09740",
+       "AFUA_6G09745"
+      ]
+     }
+    }
+   ],
+   "genes": [
+    {
+     "locus_tag": "AFUA_6G09420"
+    },
+    {
+     "locus_tag": "AFUA_6G09430"
+    },
+    {
+     "locus_tag": "AFUA_6G09440"
+    },
+    {
+     "locus_tag": "AFUA_6G09450"
+    },
+    {
+     "locus_tag": "AFUA_6G09470"
+    },
+    {
+     "locus_tag": "AFUA_6G09500"
+    },
+    {
+     "locus_tag": "AFUA_6G09505"
+    },
+    {
+     "locus_tag": "AFUA_6G09520"
+    },
+    {
+     "locus_tag": "AFUA_6G09530"
+    },
+    {
+     "locus_tag": "AFUA_6G09540"
+    },
+    {
+     "locus_tag": "AFUA_6G09550"
+    },
+    {
+     "locus_tag": "AFUA_6G09560"
+    },
+    {
+     "locus_tag": "AFUA_6G09570"
+    },
+    {
+     "locus_tag": "AFUA_6G09580"
+    },
+    {
+     "locus_tag": "AFUA_6G09590"
+    },
+    {
+     "locus_tag": "AFUA_6G09600"
+    },
+    {
+     "locus_tag": "AFUA_6G09610"
+    },
+    {
+     "locus_tag": "AFUA_6G09620"
+    },
+    {
+     "locus_tag": "AFUA_6G09630"
+    },
+    {
+     "locus_tag": "AFUA_6G09640"
+    },
+    {
+     "locus_tag": "AFUA_6G09650"
+    },
+    {
+     "locus_tag": "AFUA_6G09660"
+    },
+    {
+     "locus_tag": "AFUA_6G09670"
+    },
+    {
+     "locus_tag": "AFUA_6G09680"
+    },
+    {
+     "locus_tag": "AFUA_6G09690"
+    },
+    {
+     "locus_tag": "AFUA_6G09700"
+    },
+    {
+     "locus_tag": "AFUA_6G09710"
+    },
+    {
+     "locus_tag": "AFUA_6G09720"
+    },
+    {
+     "locus_tag": "AFUA_6G09730"
+    },
+    {
+     "locus_tag": "AFUA_6G09740"
+    },
+    {
+     "locus_tag": "AFUA_6G09745"
+    },
+    {
+     "locus_tag": "AFUA_6G09760"
+    },
+    {
+     "locus_tag": "AFUA_6G09770"
+    },
+    {
+     "locus_tag": "AFUA_6G09780"
+    },
+    {
+     "locus_tag": "AFUA_6G09785"
+    },
+    {
+     "locus_tag": "AFUA_6G09790"
+    },
+    {
+     "locus_tag": "AFUA_6G09800"
+    }
+   ]
+  },
+  "chr6_BGC_003": {
+   "consolidated_id": "BGC_003_NC_007199.1",
+   "scaffold": "NC_007199.1",
+   "max_start": 718395,
+   "max_end": 783511,
+   "cassis_boundaries": [
+    743393,
+    761190
+   ],
+   "cassis_boundary_evidence": [
+    {
+     "anchor": "AFUA_6G03480",
+     "start": 743393,
+     "end": 761190,
+     "first_gene": "AFUA_6G03470",
+     "last_gene": "AFUA_6G03510",
+     "method": "upstream:cassis@aacb854",
+     "source_tool": "CASSIS",
+     "source_id": "AFUA_6G03480:AFUA_6G03470_to_AFUA_6G03510",
+     "in_antismash_region": null,
+     "metadata": {
+      "cluster": "AFUA_6G03480",
+      "result_dir": "AFUA_6G03470_to_AFUA_6G03510",
+      "first_promoter": 200,
+      "last_promoter": 204,
+      "promoter_count": 5,
+      "upstream_border_motif": "+6_-1",
+      "downstream_border_motif": "+3_-0",
+      "motif_scores": {
+       "+3_-0": 18000.0,
+       "+6_-1": 4600.0
+      },
+      "motif_score_type": "MEME motif E-value (lower is better)"
+     }
+    },
+    {
+     "anchor": "AFUA_6G03480",
+     "start": 748327,
+     "end": 753617,
+     "first_gene": "AFUA_6G03480",
+     "last_gene": "AFUA_6G03480",
+     "method": "upstream:antismash-cassis@8.0.4",
+     "source_tool": "antiSMASH_8",
+     "source_id": "region002",
+     "in_antismash_region": false,
+     "metadata": {
+      "location": "[748326:753617](+)",
+      "aStool": "cassis",
+      "abundance": 20,
+      "abundance_left": 13,
+      "abundance_right": 7,
+      "gene_left": "AFUA_6G03480",
+      "gene_right": "AFUA_6G03480",
+      "genes": 1,
+      "label": "AFUA_6G03480",
+      "motif_left": "+00_-05",
+      "motif_right": "+00_-05",
+      "motif_score": "7.2e+03",
+      "motif_score_left": "3.6e+03",
+      "motif_score_right": "3.6e+03",
+      "note": "best prediction (most abundant) for anchor gene AFUA_6G03480",
+      "promoter_left": "AFUA_6G03480",
+      "promoter_right": "AFUA_6G03480",
+      "promoters": 1
+     }
+    },
+    {
+     "anchor": "AFUA_6G03480",
+     "start": 748327,
+     "end": 753617,
+     "first_gene": "AFUA_6G03480",
+     "last_gene": "AFUA_6G03480",
+     "method": "upstream:cassis@aacb854",
+     "source_tool": "CASSIS",
+     "source_id": "AFUA_6G03480:AFUA_6G03470_to_AFUA_6G03510",
+     "in_antismash_region": null,
+     "metadata": {
+      "cluster": "AFUA_6G03480",
+      "result_dir": "AFUA_6G03480_to_AFUA_6G03480",
+      "first_promoter": 201,
+      "last_promoter": 201,
+      "promoter_count": 1,
+      "upstream_border_motif": "+4_-0",
+      "downstream_border_motif": "+0_-3",
+      "motif_scores": {
+       "+0_-3": 2900.0,
+       "+4_-0": 9600.0
+      },
+      "motif_score_type": "MEME motif E-value (lower is better)"
+     }
+    },
+    {
+     "anchor": "AFUA_6G03480",
+     "start": 748327,
+     "end": 761190,
+     "first_gene": "AFUA_6G03480",
+     "last_gene": "AFUA_6G03510",
+     "method": "upstream:antismash-cassis@8.0.4",
+     "source_tool": "antiSMASH_8",
+     "source_id": "region002",
+     "in_antismash_region": true,
+     "metadata": {
+      "location": "[748326:761190](+)",
+      "aStool": "cassis",
+      "abundance": 17,
+      "abundance_left": 13,
+      "abundance_right": 4,
+      "contig_edge": "False",
+      "gene_left": "AFUA_6G03480",
+      "gene_right": "AFUA_6G03510",
+      "genes": 4,
+      "label": "AFUA_6G03480",
+      "motif_left": "+00_-05",
+      "motif_right": "+03_-00",
+      "motif_score": "2.2e+04",
+      "motif_score_left": "3.6e+03",
+      "motif_score_right": "1.8e+04",
+      "note": "alternative prediction (1) for anchor gene AFUA_6G03480",
+      "promoter_left": "AFUA_6G03480",
+      "promoter_right": "AFUA_6G03510",
+      "promoters": 4,
+      "subregion_number": "2"
+     }
+    }
+   ],
+   "tool_predictions": [
+    {
+     "tool_name": "antiSMASH_8",
+     "original_id": "region002",
+     "raw_class": "NRPS-like",
+     "start": 718395,
+     "end": 783511,
+     "score": null,
+     "method": null,
+     "metadata": {
+      "protoclusters_count": 1,
+      "products": [
+       "NRPS-like"
+      ],
+      "core_genes": [
+       "AFUA_6G03480"
+      ]
+     }
+    },
+    {
+     "tool_name": "FunBGCeX",
+     "original_id": "BGC3",
+     "raw_class": "NRPS-like",
+     "start": 734987,
+     "end": 760989,
+     "score": null,
+     "method": "upstream:funbgcex@1.0.1",
+     "metadata": {
+      "similar_bgc": "FBGC00189",
+      "metabolite": "fumisoquin C",
+      "similarity_score": "99.8",
+      "core_labels": {
+       "AFUA_6G03480": [
+        "NRPS-like"
+       ]
+      },
+      "core_genes": [
+       "AFUA_6G03480"
+      ],
+      "all_genes": [
+       "AFUA_6G03430",
+       "AFUA_6G03510"
+      ]
+     }
+    },
+    {
+     "tool_name": "CASSIS",
+     "original_id": "AFUA_6G03480:AFUA_6G03470_to_AFUA_6G03510",
+     "raw_class": "",
+     "start": 743393,
+     "end": 761190,
+     "score": null,
+     "method": "upstream:cassis@aacb854",
+     "metadata": {
+      "anchor": "AFUA_6G03480",
+      "cluster": "AFUA_6G03480",
+      "result_dir": "AFUA_6G03470_to_AFUA_6G03510",
+      "first_gene": "AFUA_6G03470",
+      "last_gene": "AFUA_6G03510",
+      "first_promoter": 200,
+      "last_promoter": 204,
+      "promoter_count": 5,
+      "upstream_border_motif": "+6_-1",
+      "downstream_border_motif": "+3_-0",
+      "motif_scores": {
+       "+3_-0": 18000.0,
+       "+6_-1": 4600.0
+      },
+      "motif_score_type": "MEME motif E-value (lower is better)",
+      "predictions_total": 24,
+      "boundary_selection": {
+       "method": "funsuite-heuristic:most-genes",
+       "kept": "AFUA_6G03470_to_AFUA_6G03510",
+       "kept_rank": 2,
+       "kept_genes": 5,
+       "result_dirs": 2,
+       "order": "cassis.pl's results table (step 8): the more abundant upstream border first, then the more abundant downstream border (abundance: the rows of <anchor>_all_predictions.csv that name the border), then the border an earlier row of that table names (its rows are sorted by motif score)",
+       "candidates": [
+        {
+         "result_dir": "AFUA_6G03480_to_AFUA_6G03480",
+         "first_gene": "AFUA_6G03480",
+         "last_gene": "AFUA_6G03480",
+         "start": 748327,
+         "end": 753617,
+         "genes": 1,
+         "abundance": [
+          13,
+          6
+         ]
+        },
+        {
+         "result_dir": "AFUA_6G03470_to_AFUA_6G03510",
+         "first_gene": "AFUA_6G03470",
+         "last_gene": "AFUA_6G03510",
+         "start": 743393,
+         "end": 761190,
+         "genes": 5,
+         "abundance": [
+          4,
+          4
+         ]
+        }
+       ]
+      },
+      "core_genes": [
+       "AFUA_6G03480"
+      ]
+     }
+    }
+   ],
+   "genes": [
+    {
+     "locus_tag": "AFUA_6G03375"
+    },
+    {
+     "locus_tag": "AFUA_6G03380"
+    },
+    {
+     "locus_tag": "AFUA_6G03390"
+    },
+    {
+     "locus_tag": "AFUA_6G03400"
+    },
+    {
+     "locus_tag": "AFUA_6G03420"
+    },
+    {
+     "locus_tag": "AFUA_6G03430"
+    },
+    {
+     "locus_tag": "AFUA_6G03440"
+    },
+    {
+     "locus_tag": "AFUA_6G03450"
+    },
+    {
+     "locus_tag": "AFUA_6G03460"
+    },
+    {
+     "locus_tag": "AFUA_6G03470"
+    },
+    {
+     "locus_tag": "AFUA_6G03480"
+    },
+    {
+     "locus_tag": "AFUA_6G03490"
+    },
+    {
+     "locus_tag": "AFUA_6G03500"
+    },
+    {
+     "locus_tag": "AFUA_6G03510"
+    },
+    {
+     "locus_tag": "AFUA_6G03520"
+    },
+    {
+     "locus_tag": "AFUA_6G03530"
+    },
+    {
+     "locus_tag": "AFUA_6G03540"
+    },
+    {
+     "locus_tag": "AFUA_6G03550"
+    },
+    {
+     "locus_tag": "AFUA_6G03560"
+    },
+    {
+     "locus_tag": "AFUA_6G03570"
+    },
+    {
+     "locus_tag": "AFUA_6G03580"
+    },
+    {
+     "locus_tag": "AFUA_6G03590"
+    }
+   ]
+  },
+  "chr6_BGC_002_no_list": {
+   "consolidated_id": "BGC_002_NC_007199.1",
+   "scaffold": "NC_007199.1",
+   "max_start": 173570,
+   "max_end": 176207,
+   "cassis_boundaries": null,
+   "cassis_boundary_evidence": [],
+   "tool_predictions": [
+    {
+     "tool_name": "FunBGCeX",
+     "original_id": "BGC2",
+     "raw_class": "RiPP PP",
+     "start": 173570,
+     "end": 176207,
+     "score": null,
+     "method": "upstream:funbgcex@1.0.1",
+     "metadata": {
+      "similar_bgc": "-",
+      "metabolite": "-",
+      "similarity_score": "-",
+      "core_labels": {
+       "AFUA_6G00690": [
+        "RiPP PP"
+       ]
+      },
+      "core_genes": [
+       "AFUA_6G00690"
+      ],
+      "all_genes": [
+       "AFUA_6G00680",
+       "AFUA_6G00690"
+      ]
+     }
+    }
+   ],
+   "genes": [
+    {
+     "locus_tag": "AFUA_6G00680"
+    },
+    {
+     "locus_tag": "AFUA_6G00690"
+    }
+   ]
+  },
+  "gcf_BGC_007": {
+   "consolidated_id": "BGC_007_NW_006912922.1",
+   "scaffold": "NW_006912922.1",
+   "max_start": 2887491,
+   "max_end": 2951051,
+   "cassis_boundaries": [
+    2897629,
+    2927504
+   ],
+   "cassis_boundary_evidence": [
+    {
+     "anchor": "A1O5_01018",
+     "start": 2897629,
+     "end": 2921051,
+     "first_gene": "A1O5_01008",
+     "last_gene": "A1O5_01018",
+     "method": "upstream:cassis@aacb854",
+     "source_tool": "CASSIS",
+     "source_id": "A1O5_01018:A1O5_01008_to_A1O5_01020",
+     "in_antismash_region": null,
+     "metadata": {
+      "cluster": "A1O5_01018",
+      "result_dir": "A1O5_01008_to_A1O5_01018",
+      "first_promoter": 785,
+      "last_promoter": 793,
+      "promoter_count": 9,
+      "upstream_border_motif": "+1_-8",
+      "downstream_border_motif": "+1_-2",
+      "motif_scores": {
+       "+1_-2": 34000.0,
+       "+1_-8": 60000.0
+      },
+      "motif_score_type": "MEME motif E-value (lower is better)"
+     }
+    },
+    {
+     "anchor": "A1O5_01018",
+     "start": 2897629,
+     "end": 2927504,
+     "first_gene": "A1O5_01008",
+     "last_gene": "A1O5_01020",
+     "method": "upstream:cassis@aacb854",
+     "source_tool": "CASSIS",
+     "source_id": "A1O5_01018:A1O5_01008_to_A1O5_01020",
+     "in_antismash_region": null,
+     "metadata": {
+      "cluster": "A1O5_01018",
+      "result_dir": "A1O5_01008_to_A1O5_01020",
+      "first_promoter": 785,
+      "last_promoter": 794,
+      "promoter_count": 10,
+      "upstream_border_motif": "+1_-8",
+      "downstream_border_motif": "+1_-6",
+      "motif_scores": {
+       "+1_-6": 30000.0,
+       "+1_-8": 60000.0
+      },
+      "motif_score_type": "MEME motif E-value (lower is better)"
+     }
+    },
+    {
+     "anchor": "A1O5_01018",
+     "start": 2913657,
+     "end": 2921051,
+     "first_gene": "A1O5_01016",
+     "last_gene": "A1O5_01018",
+     "method": "upstream:cassis@aacb854",
+     "source_tool": "CASSIS",
+     "source_id": "A1O5_01018:A1O5_01008_to_A1O5_01020",
+     "in_antismash_region": null,
+     "metadata": {
+      "cluster": "A1O5_01018",
+      "result_dir": "A1O5_01016_to_A1O5_01018",
+      "first_promoter": 791,
+      "last_promoter": 793,
+      "promoter_count": 3,
+      "upstream_border_motif": "+1_-2",
+      "downstream_border_motif": "+1_-2",
+      "motif_scores": {
+       "+1_-2": 34000.0
+      },
+      "motif_score_type": "MEME motif E-value (lower is better)"
+     }
+    },
+    {
+     "anchor": "A1O5_01018",
+     "start": 2913657,
+     "end": 2927504,
+     "first_gene": "A1O5_01016",
+     "last_gene": "A1O5_01020",
+     "method": "upstream:cassis@aacb854",
+     "source_tool": "CASSIS",
+     "source_id": "A1O5_01018:A1O5_01008_to_A1O5_01020",
+     "in_antismash_region": null,
+     "metadata": {
+      "cluster": "A1O5_01018",
+      "result_dir": "A1O5_01016_to_A1O5_01020",
+      "first_promoter": 791,
+      "last_promoter": 794,
+      "promoter_count": 4,
+      "upstream_border_motif": "+1_-2",
+      "downstream_border_motif": "+1_-6",
+      "motif_scores": {
+       "+1_-2": 34000.0,
+       "+1_-6": 30000.0
+      },
+      "motif_score_type": "MEME motif E-value (lower is better)"
+     }
+    }
+   ],
+   "tool_predictions": [
+    {
+     "tool_name": "antiSMASH_8",
+     "original_id": "region003",
+     "raw_class": "NRPS-like",
+     "start": 2887491,
+     "end": 2951051,
+     "score": null,
+     "method": null,
+     "metadata": {
+      "protoclusters_count": 1,
+      "products": [
+       "NRPS-like"
+      ],
+      "core_genes": [
+       "A1O5_01018"
+      ]
+     }
+    },
+    {
+     "tool_name": "CASSIS",
+     "original_id": "A1O5_01018:A1O5_01008_to_A1O5_01020",
+     "raw_class": "",
+     "start": 2897629,
+     "end": 2927504,
+     "score": null,
+     "method": "upstream:cassis@aacb854",
+     "metadata": {
+      "anchor": "A1O5_01018",
+      "cluster": "A1O5_01018",
+      "result_dir": "A1O5_01008_to_A1O5_01020",
+      "first_gene": "A1O5_01008",
+      "last_gene": "A1O5_01020",
+      "first_promoter": 785,
+      "last_promoter": 794,
+      "promoter_count": 10,
+      "upstream_border_motif": "+1_-8",
+      "downstream_border_motif": "+1_-6",
+      "motif_scores": {
+       "+1_-6": 30000.0,
+       "+1_-8": 60000.0
+      },
+      "motif_score_type": "MEME motif E-value (lower is better)",
+      "predictions_total": 7,
+      "boundary_selection": {
+       "method": "funsuite-heuristic:most-genes",
+       "kept": "A1O5_01008_to_A1O5_01020",
+       "kept_rank": 3,
+       "kept_genes": 13,
+       "result_dirs": 4,
+       "order": "cassis.pl's results table (step 8): the more abundant upstream border first, then the more abundant downstream border (abundance: the rows of <anchor>_all_predictions.csv that name the border), then the border an earlier row of that table names (its rows are sorted by motif score)",
+       "candidates": [
+        {
+         "result_dir": "A1O5_01016_to_A1O5_01020",
+         "first_gene": "A1O5_01016",
+         "last_gene": "A1O5_01020",
+         "start": 2913657,
+         "end": 2927504,
+         "genes": 5,
+         "abundance": [
+          2,
+          3
+         ]
+        },
+        {
+         "result_dir": "A1O5_01016_to_A1O5_01018",
+         "first_gene": "A1O5_01016",
+         "last_gene": "A1O5_01018",
+         "start": 2913657,
+         "end": 2921051,
+         "genes": 3,
+         "abundance": [
+          2,
+          3
+         ]
+        },
+        {
+         "result_dir": "A1O5_01008_to_A1O5_01020",
+         "first_gene": "A1O5_01008",
+         "last_gene": "A1O5_01020",
+         "start": 2897629,
+         "end": 2927504,
+         "genes": 13,
+         "abundance": [
+          2,
+          3
+         ]
+        },
+        {
+         "result_dir": "A1O5_01008_to_A1O5_01018",
+         "first_gene": "A1O5_01008",
+         "last_gene": "A1O5_01018",
+         "start": 2897629,
+         "end": 2921051,
+         "genes": 11,
+         "abundance": [
+          2,
+          3
+         ]
+        }
+       ]
+      },
+      "core_genes": [
+       "A1O5_01018"
+      ]
+     }
+    },
+    {
+     "tool_name": "FunBGCeX",
+     "original_id": "BGC3",
+     "raw_class": "NRPS-like",
+     "start": 2914464,
+     "end": 2921051,
+     "score": null,
+     "method": "upstream:funbgcex@1.0.1",
+     "metadata": {
+      "similar_bgc": "-",
+      "metabolite": "-",
+      "similarity_score": "-",
+      "core_labels": {
+       "A1O5_01018": [
+        "NRPS-like"
+       ]
+      },
+      "core_genes": [
+       "A1O5_01018"
+      ],
+      "all_genes": [
+       "A1O5_01017",
+       "A1O5_01018"
+      ]
+     }
+    }
+   ],
+   "genes": [
+    {
+     "locus_tag": "A1O5_01003"
+    },
+    {
+     "locus_tag": "A1O5_01004"
+    },
+    {
+     "locus_tag": "A1O5_01005"
+    },
+    {
+     "locus_tag": "A1O5_01006"
+    },
+    {
+     "locus_tag": "A1O5_01007"
+    },
+    {
+     "locus_tag": "A1O5_01008"
+    },
+    {
+     "locus_tag": "A1O5_01009"
+    },
+    {
+     "locus_tag": "A1O5_01010"
+    },
+    {
+     "locus_tag": "A1O5_01011"
+    },
+    {
+     "locus_tag": "A1O5_01012"
+    },
+    {
+     "locus_tag": "A1O5_01013"
+    },
+    {
+     "locus_tag": "A1O5_01014"
+    },
+    {
+     "locus_tag": "A1O5_01015"
+    },
+    {
+     "locus_tag": "A1O5_01016"
+    },
+    {
+     "locus_tag": "A1O5_01017"
+    },
+    {
+     "locus_tag": "A1O5_01018"
+    },
+    {
+     "locus_tag": "A1O5_01019"
+    },
+    {
+     "locus_tag": "A1O5_01020"
+    },
+    {
+     "locus_tag": "A1O5_01021"
+    },
+    {
+     "locus_tag": "A1O5_01022"
+    },
+    {
+     "locus_tag": "A1O5_01023"
+    },
+    {
+     "locus_tag": "A1O5_01024"
+    },
+    {
+     "locus_tag": "A1O5_01025"
+    },
+    {
+     "locus_tag": "A1O5_01026"
+    },
+    {
+     "locus_tag": "A1O5_01027"
+    },
+    {
+     "locus_tag": "A1O5_01028"
+    },
+    {
+     "locus_tag": "A1O5_01029"
+    },
+    {
+     "locus_tag": "A1O5_01030"
+    }
+   ]
+  }
+ }
+}

@@ -1047,6 +1047,8 @@ class TestAnchorToolsLauncher:
             },
             "deeppk": {"ready": False, "errors": ["Deep-PK cache directory is not writable"]},
             "chamois": {"ready": False, "errors": ["Required binary 'chamois' not found"]},
+            "paras": {"ready": True, "errors": []},
+            "cupp": {"ready": False, "errors": ["CUPP is not installed in third_party/cupp"]},
         }
         monkeypatch.setattr("funsuite_bgc_np.server.app.cached_launcher_tool_availability", lambda: report)
         status, data = _request(f"{base_url}/api/tools/availability")
@@ -1255,6 +1257,7 @@ def test_launcher_availability_comes_from_the_preflight_checks(monkeypatch) -> N
         "deeppk": {"ready": False, "errors": ["Deep-PK cache directory /ro is not writable"]},
         "chamois": {"ready": False, "errors": ["chamois: env FUNSUITE_CHAMOIS_ENV names a missing prefix"]},
         "paras": {"ready": False, "errors": ["PARAS file missing or truncated: model.paras.gz"]},
+        "cupp": {"ready": False, "errors": ["CUPP is not installed in third_party/cupp. Run 'funsuite setup --tools cupp'."]},
     }
     asked: list[str] = []
     scan_only: list[bool] = []
@@ -1279,9 +1282,11 @@ def test_launcher_availability_comes_from_the_preflight_checks(monkeypatch) -> N
         "chamois": {"ready": False, "errors": ["chamois: env FUNSUITE_CHAMOIS_ENV names a missing prefix"]},
         # PARAS (T243): its local pre-flight (helper env, programs, packages, the pinned model files); no model is loaded.
         "paras": {"ready": False, "errors": ["PARAS file missing or truncated: model.paras.gz"]},
+        # CUPP (T394, BGC Annotate's opt-in annotator): its installation and this platform's binary, the pre-flight's own check.
+        "cupp": {"ready": False, "errors": ["CUPP is not installed in third_party/cupp. Run 'funsuite setup --tools cupp'."]},
     }
     assert scan_only == [True]
-    assert {"deeppk", "chamois", "paras", "interproscan", "smips"} <= set(asked)
+    assert {"deeppk", "chamois", "paras", "cupp", "interproscan", "smips"} <= set(asked)
     health["interproscan"] = {"ready": True, "errors": []}
     health["smips"] = {"ready": True, "errors": []}
     assert pipeline_runner.launcher_tool_availability()["bgc_annotate"] == {"ready": True, "errors": []}

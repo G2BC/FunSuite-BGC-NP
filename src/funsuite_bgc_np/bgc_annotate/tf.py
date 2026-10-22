@@ -6,8 +6,9 @@ The annotator ``transcription_factors`` reads two things and runs one tool:
 * **The InterProScan run of the BGC proteins** that ``interproscan_ingest`` makes earlier in the same BGC Annotate run
   (decision 41, T316; read, never run again: ``AnnotatorContext.runs``), streamed one result at a time and tied to the
   proteins of the consolidated BGCs by sequence key, as ``localization`` reads it. Its
-  member matches are compared with the PI's list (``resources/tf/tf_domains.tsv``: 80 InterPro entries of Shelest 2017,
-  109 Pfam families of MycoCosm, with the roles ``dbd``, ``coregulator`` and ``conditional`` the PI proposed and board
+  member matches are compared with the PI's list (``resources/tf/tf_domains.tsv``: 79 InterPro entries of Shelest 2017's
+  Table 1, IPR012340 the PI's own addition (source ``PI``, card T331), 109 Pfam families of MycoCosm, with the roles
+  ``dbd``, ``coregulator`` and ``conditional`` the PI proposed and board
   decision 39 confirmed): a Pfam entry matches its own signature, an InterPro entry any member signature integrated in
   it, and an entry InterPro no longer holds matches through what its former signatures are now (the list's
   ``match_accessions``, ``docs/tf_list_validation.md``). FunSuite's rules (``tool`` ``funsuite``) then write:
@@ -26,11 +27,12 @@ The annotator ``transcription_factors`` reads two things and runs one tool:
   identity >= 0.40 and query and target coverage >= 0.60 (``TOOL_DEFAULTS["bgc_annotate"]``), level hint E3, never E2
   (spec §5, P12).
 
-The annotator also counts the genes that carry each entry of the list, among the genes of the consolidated BGCs and
-among every protein of the InterProScan run (whatever the run covered: since decision 41 the run covers the BGC
-proteins, so the two counts are of the same genes; card T331 asks whether genome-wide counts are still wanted), and
-writes both counts in the layout of the PI's workbook (rows the list's entries, a column per genome) as derived tables
-(``bgc_annotate/tables/transcription_factors.family_counts.<scope>.tsv``).
+The annotator also counts the genes of the consolidated BGCs that carry each entry of the list, and writes the counts in
+the layout of the PI's workbook (rows the list's entries, a column per genome) as a derived table
+(``bgc_annotate/tables/transcription_factors.family_counts.bgc_genes.tsv``). Decision 43 (card T331): the BGC-gene counts
+are enough and no genome-wide domain source is added; decision 48 (card T401): the table of the genes of the whole
+InterProScan run (``...family_counts.interproscan_run.tsv``) is gone, because since decision 41 the run covers the BGC
+proteins only and it counted the same genes (byte for byte the same file).
 """
 
 from __future__ import annotations
@@ -132,8 +134,9 @@ DBD = "dbd"
 COREGULATOR = "coregulator"
 CONDITIONAL = "conditional"
 ROLES: tuple[str, ...] = (DBD, COREGULATOR, CONDITIONAL)
-#: The two sheets of the PI's workbook, by the list's ``source``: the order of the counts tables.
-SHEETS: dict[str, str] = {"Shelest2017": "(Shelest, 2017)", "MycoCosm": "MycoCosm"}
+#: The two sheets of the PI's workbook, by the list's ``source``: the order of the counts tables. ``PI`` is an entry of
+#: the Shelest sheet that is the PI's own addition and not in Shelest 2017's Table 1 (IPR012340, card T331, decision 42).
+SHEETS: dict[str, str] = {"Shelest2017": "(Shelest, 2017)", "PI": "(Shelest, 2017)", "MycoCosm": "MycoCosm"}
 #: The list's flags the rules read.
 TE_CONFUSABLE = "te_confusable"
 BACTERIAL_TYPE = "bacterial_type"
@@ -373,9 +376,7 @@ class _ProteinHits:
 class _RunReading:
     hits_by_key: dict[str, _ProteinHits]
     keys_found: set[str]
-    run_counts: dict[str, int]
     run_genes: int
-    run_genes_with_entry: int
     version: str
     interpro_version: str
     json_sha256: str
@@ -384,8 +385,8 @@ class _RunReading:
 
 
 def read_run(run_dir: Path, record: Mapping[str, Any], scope: Mapping[str, ProteinInput], tf_list: Sequence[TfListEntry]) -> _RunReading:
-    """Stream the run's JSON once: its sha256, the list's matches on the scope's proteins, and the genes of the run that
-    carry each list entry (every identifier InterProScan names for a result is a gene)."""
+    """Stream the run's JSON once: its sha256, the list's matches on the scope's proteins and the genes of the run (every
+    identifier InterProScan names for a result is a gene)."""
     json_file = run_dir / RUN_JSON
     index: dict[str, list[int]] = {}
     for position, entry in enumerate(tf_list):
@@ -395,8 +396,7 @@ def read_run(run_dir: Path, record: Mapping[str, Any], scope: Mapping[str, Prote
     stream = RunJsonStream(json_file)
     hits_by_key: dict[str, _ProteinHits] = {}
     found: set[str] = set()
-    counts: dict[str, int] = {}
-    genes = genes_with_entry = 0
+    genes = 0
     try:
         for result in stream:
             sequence = str(result.get("sequence") or "")
@@ -427,10 +427,6 @@ def read_run(run_dir: Path, record: Mapping[str, Any], scope: Mapping[str, Prote
                     hits.fungal_specific.extend(locations)
                 if library.upper() == COILS_LIBRARY:
                     hits.coils.extend(locations)
-            if hits.entries:
-                genes_with_entry += identifiers
-                for position in hits.entries:
-                    counts[tf_list[position].accession] = counts.get(tf_list[position].accession, 0) + identifiers
             if key in scope:
                 found.add(key)
                 hits_by_key[key] = hits
@@ -449,9 +445,7 @@ def read_run(run_dir: Path, record: Mapping[str, Any], scope: Mapping[str, Prote
     return _RunReading(
         hits_by_key=hits_by_key,
         keys_found=found,
-        run_counts=counts,
         run_genes=genes,
-        run_genes_with_entry=genes_with_entry,
         version=version,
         interpro_version=interpro,
         json_sha256=stream.sha256 or "",
@@ -934,7 +928,6 @@ class TranscriptionFactors(Annotator):
         genome = context.sample_id
         tables = {
             f"{ANNOTATOR}.family_counts.bgc_genes.tsv": counts_table(tf_list, scope_counts, genome),
-            f"{ANNOTATOR}.family_counts.interproscan_run.tsv": counts_table(tf_list, reading.run_counts, genome),
         }
         tool_runs = tuple(
             replace(entry, wall_time_s=round(seconds, 3), command=command or entry.command) if entry.tool == DIAMOND_TOOL else entry
@@ -1035,8 +1028,7 @@ class TranscriptionFactors(Annotator):
                     "genes": len({tag for protein in context.proteins.values() for tag in protein.locus_tags}),
                     "entries_found": len(scope_counts),
                 },
-                "interproscan_run": {"genes": reading.run_genes, "genes_with_an_entry": reading.run_genes_with_entry, "entries_found": len(reading.run_counts)},
-                "tables": [f"tables/{ANNOTATOR}.family_counts.bgc_genes.tsv", f"tables/{ANNOTATOR}.family_counts.interproscan_run.tsv"],
+                "tables": [f"tables/{ANNOTATOR}.family_counts.bgc_genes.tsv"],
             },
             "rows_by_feature_type": dict(sorted(by_type.items())),
             "rows": {

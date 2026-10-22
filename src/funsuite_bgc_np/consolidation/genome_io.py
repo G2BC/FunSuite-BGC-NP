@@ -10,6 +10,15 @@ Strand policy (T176): a gene's strand is ``1``, ``-1`` or ``0``, "not recorded".
 and a CDS whose parts lie on both strands are ``0`` and are never read as forward; such a CDS has no
 derivable translation (:func:`location_strand_unknown`).
 
+GFF3 policy (T402): one reader, :func:`read_gff3_gene_models`, serves the FASTA + GFF3 synthesis here and
+``funsuite icsbgc``. The ``CDS`` lines of one coding sequence are its parts (one protein, one location in
+transcript order, :func:`gff3_cds_location`); the lines that share an ``ID`` are one CDS, else those of one ``Parent``
+(T409, decision 48: the GFF3 specification's and ``seqret``'s key first), and the values of column 9 are percent-decoded as the GFF3
+specification (v1.26) says (:func:`gff3_decode_value`; :func:`gff3_attribute_value` is the inverse a writer uses).
+A GFF3 ``Name`` is a gene label only on a ``gene`` line (decision 47, T402 part 3): an NCBI ``CDS`` or ``mRNA`` line's
+``Name`` is its protein or transcript accession, never a gene symbol (:func:`gff3_gene_label`; the consolidation's
+:func:`extract_gene_identity` reads a ``Name`` on a gene feature only).
+
 Identity policy (decision 34, T261): an input annotation file gives identifiers, coordinates, strand,
 gene models, translations and the ``gene`` / ``product`` labels only (:data:`IDENTITY_QUALIFIERS`).
 Its functional notes (InterPro, Pfam, KEGG, eggNOG, COG, GO, EC, BUSCO, secreted, membrane, MEROPS,
@@ -62,8 +71,10 @@ SYNTHETIC_PLACEHOLDER_NOTE = "synthetic placeholder"
 SAMPLE_METADATA_KEYS = ("organism", "strain", "taxonomy", "tax_id")
 
 #: Where a gene's labels are read, in order (decision 38: ``gene`` and ``product`` are identity labels, never
-#: evidence). ``Name`` is the GFF3 attribute a FASTA+GFF3 synthesis also copies to ``/gene``; ``description`` a
-#: GFF3 product label. INSDC's ``/function`` is a functional annotation and is not read (decision 34).
+#: evidence). ``Name`` is the GFF3 display name and counts only on a ``gene`` feature, never on a ``CDS``
+#: (decision 47, T402 part 3: an NCBI CDS line's ``Name`` is its protein accession; :func:`extract_gene_identity`,
+#: :func:`gff3_gene_label`); ``description`` is a GFF3 product label. INSDC's ``/function`` is a functional
+#: annotation and is not read (decision 34).
 GENE_NAME_QUALIFIERS = ("gene", "gene_name", "Name", "gene_synonym")
 PRODUCT_QUALIFIERS = ("product", "description")
 
@@ -184,28 +195,39 @@ def extract_gene_identity(
     Decision 34: an input annotation file gives identity and gene models only. The ``locus_tag`` is the CDS's
     own; ``gene_name`` and ``product`` are its first label among :data:`GENE_NAME_QUALIFIERS` and
     :data:`PRODUCT_QUALIFIERS`, read on the CDS and then on its ``gene`` feature (``related_gene_feat``), as the
-    input wrote them (identity labels, never evidence: decision 38). The strand is ``1`` / ``-1`` as the location
+    input wrote them (identity labels, never evidence: decision 38). A ``Name`` is a gene label only on the ``gene``
+    feature (decision 47, T402 part 3): the ``Name`` of a CDS is a protein accession in an NCBI GFF3, so it is not read,
+    and a ``gene`` feature's ``Name`` that only repeats the locus tag is the identifier again, not a label
+    (:func:`name_repeats_identifier`). The strand is ``1`` / ``-1`` as the location
     says, and ``0``, "not recorded", for a CDS with no single strand (Biopython gives ``None`` for
     ``join(complement(10..30),50..90)``), never forward (T176). No other qualifier is read: the functional notes
     of the input (InterPro, Pfam, KEGG, eggNOG, COG, GO, EC, BUSCO, secreted, membrane, MEROPS, CAZy,
     ``db_xref``) never reach a gene. The translation stays on the GenBank the consolidation writes
     (:func:`export_consolidated_genbank`), where BGC Annotate reads it; the consolidated gene carries none.
     """
-    qualifiers = {key: list(values) for key, values in feat.qualifiers.items() if key in IDENTITY_QUALIFIERS}
+    qualifiers = {
+        key: list(values) for key, values in feat.qualifiers.items() if key in IDENTITY_QUALIFIERS and key != "Name"
+    }
     if related_gene_feat is not None:
         for key, values in related_gene_feat.qualifiers.items():
             if key in IDENTITY_QUALIFIERS and key not in qualifiers:
                 qualifiers[key] = list(values)
+    locus_tag = feat.qualifiers.get("locus_tag", [None])[0]
+    gene_identifiers = [locus_tag]
+    if related_gene_feat is not None:
+        gene_identifiers += [
+            _first_qualifier(related_gene_feat.qualifiers, "locus_tag"), _first_qualifier(related_gene_feat.qualifiers, "ID")
+        ]
 
     def first_of(keys: tuple[str, ...]) -> str | None:
         for key in keys:
             value = _first_qualifier(qualifiers, key)
-            if value:
+            if value and not (key == "Name" and name_repeats_identifier(value, gene_identifiers)):
                 return value
         return None
 
     return {
-        "locus_tag": feat.qualifiers.get("locus_tag", [None])[0],
+        "locus_tag": locus_tag,
         "gene_name": first_of(GENE_NAME_QUALIFIERS),
         "product": first_of(PRODUCT_QUALIFIERS),
         "start": int(feat.location.start) + 1,
@@ -233,6 +255,19 @@ def keep_identity_qualifiers(feature: SeqFeature) -> None:
         kept["note"] = own_notes
     feature.qualifiers.clear()
     feature.qualifiers.update(kept)
+
+
+def name_repeats_identifier(name: str, identifiers: Iterable[str | None]) -> bool:
+    """True when a gene's ``Name`` is only one of its identifiers again, so it names nothing (decision 47, T402).
+
+    NCBI writes the locus tag as the ``Name`` of a ``gene`` line that has no symbol (Af293: 8,506 of 10,085 genes,
+    ``ID=gene-AFUA_1G00100;Name=AFUA_1G00100;locus_tag=AFUA_1G00100``) and gives the symbol of the other 1,579 as the
+    ``gene`` attribute too. A locus tag is not a gene symbol, and the GenBank file of the same genome writes no
+    ``/gene`` for those genes (T364: "no locus tag as a gene symbol"), so a ``Name`` equal to the gene's own
+    ``locus_tag`` or ``ID`` adds no label. The one place the rule is written; the label stays the locus tag it
+    repeats, which every record already carries.
+    """
+    return name.strip() in {identifier.strip() for identifier in identifiers if identifier and identifier.strip()}
 
 
 def _first_qualifier(qualifiers: dict[str, list[Any]], key: str) -> str | None:
@@ -376,34 +411,191 @@ def assembly_record_ids(records: Mapping[str, SeqRecord]) -> set[str]:
     return {rec.id for rec in records.values()}
 
 
-def create_records_from_fasta_gff(
-    fasta_path: Path,
-    gff_path: Path,
-    sample_name: str | None = None,
-) -> dict[str, SeqRecord]:
-    """Synthesize GenBank SeqRecords from FASTA sequences and the gene models of a GFF3 annotation.
+#: What the GFF3 specification (v1.26, "Column 9: attributes") requires escaped in a value: the tab,
+#: newline and carriage return, the other control characters, ``%`` and, in column 9, ``;`` ``=`` ``&``
+#: and ``,``.
+_GFF3_ESCAPED = re.compile(r"[\x00-\x1f\x7f%;=&,]")
+#: A run of ``%XX`` escapes: the bytes of one or more characters (``%C3%A9`` is one character, ``\xe9``).
+_GFF3_ESCAPE_RUN = re.compile(r"(?:%[0-9A-Fa-f]{2})+")
 
-    Each CDS (its segments joined in transcript order, the attributes of its mRNA and gene merged in) becomes a
-    ``CDS`` feature carrying its identity only (decision 34, T309): ``/locus_tag``, the ``Name`` as ``/gene``, the
-    ``product``, ``/codon_start`` from the GFF3 phase, the derived ``/translation`` and the other
-    :data:`IDENTITY_QUALIFIERS` the GFF3 gives; a ``gene`` feature spans it. The GFF3's functional attributes are
-    not copied.
+
+def gff3_attribute_value(value: str) -> str:
+    """``value`` as one GFF3 column-9 attribute value: each reserved character as ``%XX`` (T195, T402).
+
+    The captain attributes and the locus GFF3 ``funsuite icsbgc`` writes go through it. The attributes the
+    consolidated GFF3 wrote before T195 (``tools=a,b``, ``function=...``) keep their bytes: a comma there is a list
+    separator, and re-escaping them is not part of this change.
     """
-    records: dict[str, SeqRecord] = {}
+    return _GFF3_ESCAPED.sub(lambda m: f"%{ord(m.group()):02X}", value)
 
-    for rec in SeqIO.parse(str(fasta_path), "fasta"):
-        rec.annotations["molecule_type"] = "DNA"
-        rec.annotations["topology"] = "linear"
-        rec.features = []
-        records[rec.id] = rec
-    # Lookup aliases only (a GFF3 seqid may drop the version); never scaffold names
-    add_version_aliases(records)
 
-    # Parse GFF3 lines
-    # Phase 1: Index parent attributes (gene, mRNA)
-    parent_attrs: dict[str, dict[str, list[str]]] = {}
-    cds_groups: dict[str, list[tuple[str, int, int, int, int, dict[str, list[str]]]]] = {}
+def gff3_decode_value(value: str) -> str:
+    """``value`` with its GFF3 percent-escapes decoded (GFF3 v1.26, "Description of the Format", T402).
 
+    ``Pfs%2C NACHT`` is ``Pfs, NACHT``. A run of escapes is the UTF-8 bytes of its characters; one that is not valid
+    UTF-8 (``%FF``) stays as the file wrote it, and a ``%`` that starts no escape (``100%``) is a ``%``. The
+    inverse of :func:`gff3_attribute_value`, which is applied to a value after the split on ``;``, ``=`` and ``,``
+    (an escaped one is text, never a separator).
+    """
+
+    def decode(match: re.Match[str]) -> str:
+        try:
+            return bytes.fromhex(match.group().replace("%", "")).decode("utf-8")
+        except UnicodeDecodeError:
+            return match.group()
+
+    return _GFF3_ESCAPE_RUN.sub(decode, value)
+
+
+def _gff3_pairs(attr_str: str) -> list[tuple[str, str]]:
+    """The ``(tag, value)`` pairs of one GFF3 column 9 as written: split on ``;`` and the first ``=``, stripped."""
+    pairs: list[tuple[str, str]] = []
+    for item in attr_str.split(";"):
+        item = item.strip()
+        if not item or "=" not in item:
+            continue
+        key, value = item.split("=", 1)
+        pairs.append((key.strip(), value.strip()))
+    return pairs
+
+
+def parse_gff3_attributes(attr_str: str) -> dict[str, list[str]]:
+    """The ``tag=value`` pairs of one GFF3 column 9, each value as a list of decoded strings (T402).
+
+    A value is split on its commas (the separator of the several values of one attribute: ``Parent=a,b``, NCBI's
+    ``start_range=.,216``; stripped, empty ones dropped) and each part is then percent-decoded
+    (:func:`gff3_decode_value`), so an escaped comma is text, never a separator. A later pair of the same tag
+    replaces an earlier one.
+    """
+    attrs: dict[str, list[str]] = {}
+    for key, value in _gff3_pairs(attr_str):
+        if "," in value:
+            attrs[key] = [gff3_decode_value(part.strip()) for part in value.split(",") if part.strip()]
+        else:
+            attrs[key] = [gff3_decode_value(value)]
+    return attrs
+
+
+def parse_gff3_attribute_texts(attr_str: str) -> dict[str, str]:
+    """The ``tag=value`` pairs of one GFF3 column 9, each value whole and percent-decoded (T402).
+
+    The text of a label (``product``, ``gene``, ``locus_tag``): the same pairs as :func:`parse_gff3_attributes`
+    but a comma is kept where the file wrote it, so ``product=Pfs, NACHT`` of a writer that did not escape the
+    comma (the specification asks for ``%2C``) is read whole, not as the two values ``Pfs`` and ``NACHT``.
+    """
+    return {key: gff3_decode_value(value) for key, value in _gff3_pairs(attr_str)}
+
+
+@dataclass(frozen=True)
+class Gff3CdsPart:
+    """One ``CDS`` line of a GFF3: a part (exon) of a coding sequence. Coordinates are the file's, 1-based inclusive.
+
+    ``attrs`` are the line's attributes as lists of values (:func:`parse_gff3_attributes`), ``texts`` the same
+    attributes as whole strings (:func:`parse_gff3_attribute_texts`); ``strand`` is ``1``, ``-1``, or ``0`` for a
+    GFF3 ``.`` or ``?`` (not recorded, never forward: T176).
+    """
+
+    seqid: str
+    start: int
+    end: int
+    strand: int
+    phase: int
+    attrs: dict[str, list[str]]
+    texts: dict[str, str]
+
+
+@dataclass(frozen=True)
+class Gff3ParentLine:
+    """A ``gene``, ``mRNA`` or ``transcript`` line of a GFF3 that has an ``ID`` (the line a ``CDS`` points to).
+
+    ``feat_type`` is the lower-cased column 3, ``attrs`` and ``texts`` the attributes as on :class:`Gff3CdsPart`.
+    """
+
+    feat_type: str
+    attrs: dict[str, list[str]]
+    texts: dict[str, str]
+
+
+@dataclass
+class Gff3GeneModels:
+    """The gene models of a GFF3, read once for every reader of a FASTA + GFF3 pair (T402).
+
+    ``parents`` holds its ``gene``, ``mRNA`` and ``transcript`` lines by ``ID``. ``cds_groups`` holds the ``CDS``
+    lines by coding sequence, in the order of their first line: the lines of one CDS (its parts) share a key, their
+    ``ID``, else their ``Parent`` transcript, else their coordinates (:func:`read_gff3_gene_models`, T409).
+    """
+
+    parents: dict[str, Gff3ParentLine] = field(default_factory=dict)
+    cds_groups: dict[str, list[Gff3CdsPart]] = field(default_factory=dict)
+
+    def ancestors(self, parts: Sequence[Gff3CdsPart]) -> list[Gff3ParentLine]:
+        """The lines above a CDS, nearest first (its transcript, then its gene): the ``Parent`` chain of its first part.
+
+        The chain stops at a ``Parent`` that names no ``gene`` / ``mRNA`` / ``transcript`` line of the file, and a
+        ``Parent`` that leads back to a line already seen cannot loop it.
+        """
+        chain: list[Gff3ParentLine] = []
+        seen: set[str] = set()
+        parent_id = parts[0].attrs.get("Parent", [None])[0]
+        while parent_id and parent_id not in seen and parent_id in self.parents:
+            seen.add(parent_id)
+            line = self.parents[parent_id]
+            chain.append(line)
+            parent_id = line.attrs.get("Parent", [None])[0]
+        return chain
+
+    def transcripts_with_several_cds(self) -> list[str]:
+        """The ``Parent`` transcripts whose ``CDS`` lines make more than one CDS (their groups' ``ID`` differ), in file order.
+
+        The consequence of grouping by ``ID`` (T409): the specification's two reading frames of one mRNA
+        (``cds00003`` and ``cds00004``) are two proteins, and so are the exon lines of a GFF3 that numbers its exons
+        (``ID=T.CDS.1``, ``ID=T.CDS.2``), which are fragments of one. The reader cannot tell the two apart, so a
+        writer of notes (:func:`funsuite_bgc_np.icsbgc.parse_genome_inputs`) counts them.
+        """
+        keys_by_parent: dict[str, set[str]] = {}
+        for key, parts in self.cds_groups.items():
+            parent_id = parts[0].attrs.get("Parent", [None])[0]
+            if parent_id:
+                keys_by_parent.setdefault(parent_id, set()).add(key)
+        return [parent_id for parent_id, keys in keys_by_parent.items() if len(keys) > 1]
+
+
+def read_gff3_gene_models(gff_path: Path) -> Gff3GeneModels:
+    """Read the ``gene`` / ``mRNA`` / ``transcript`` attributes and the ``CDS`` lines of a GFF3, grouped by CDS (T402, T409).
+
+    The ``CDS`` lines of one coding sequence are its parts (exons): an NCBI GFF3 writes a multi-exon gene as one line
+    per exon with one ``ID`` and one ``Parent``, and one CDS is one protein. Upstream reads it so: Fungal_ICSBGCs
+    converts the GFF3 with EMBOSS ``seqret`` (``SeqretLooper.py``), whose GFF3 reader makes the lines that share an
+    ``ID`` one feature (``featGff3FromLine`` in ``ajfeatread.c``) written as one ``join(...)`` CDS, and GFF3 v1.26
+    says the same ("All lines that share an ID must collectively represent a single feature", ``ID`` of
+    "Column 9: attributes").
+
+    **A group's key is the line's ``ID``, else its ``Parent`` (the first), else its coordinates** (the user's decision
+    of 2026-10-22, board decision 48, T409; until then the ``Parent`` came first, the rule of the synthesis since T309).
+    So, as the specification and ``seqret`` read it:
+
+    * the lines of one ``ID`` are one CDS whatever their ``Parent``, labelled by its first line (``seqret`` too takes
+      the first line as the feature, hangs it under that line's ``Parent`` and adds the later lines' other tags to it;
+      an NCBI GFF3 repeats the same values on every line);
+    * a transcript with several CDS of different ``ID`` has several CDS: the specification's ``cds00003`` and
+      ``cds00004`` (two reading frames, "alternative start codons", of one mRNA) are two proteins, where the old key
+      made a chimera of their overlapping frames;
+    * a GFF3 that gives every exon of a transcript its own ``ID`` (``ID=T.CDS.1``, ``ID=T.CDS.2``) has one CDS per
+      line, each translated alone: the old key read them as one protein. :meth:`Gff3GeneModels.transcripts_with_several_cds`
+      counts the transcripts in that position, and ``funsuite icsbgc`` says how many in its notes;
+    * the lines with **no** ``ID`` fall back to their ``Parent``: a GFF3 that omits the ``ID`` of its ``CDS`` lines
+      (a discontinuous feature should carry one, GFF3 v1.26) is read as one CDS per transcript. ``seqret`` instead keeps
+      each such line a feature of its own, which would cut the protein into exons; the order ``ID``, ``Parent``,
+      coordinates is the user's, and the ``Parent`` fallback is its second key.
+
+    On an NCBI GFF3 and on funannotate's the ``ID`` and the ``Parent`` give the same groups (Af293: 30,114 lines,
+    9,823 CDS; *Pleurotus albidus* MPD161: 86,760 lines, 13,836 CDS; the published ``Cluster_1`` of Fungal_ICSBGCs: 51
+    lines, 18 CDS), so those inputs read as before.
+
+    Values are percent-decoded (:func:`parse_gff3_attributes`). A line with fewer than nine columns or a coordinate
+    that is not an integer is skipped, as the sequence of an embedded ``##FASTA`` is.
+    """
+    models = Gff3GeneModels()
     with open(gff_path, encoding="utf-8") as fh:
         for line in fh:
             line = line.strip()
@@ -425,34 +617,97 @@ def create_records_from_fasta_gff(
             strand = {"+": 1, "-": -1}.get(strand_s, 0)
             phase = int(phase_s) if phase_s in ("0", "1", "2") else 0
 
-            attrs: dict[str, list[str]] = {}
-            for item in attr_str.split(";"):
-                item = item.strip()
-                if not item or "=" not in item:
-                    continue
-                k, v = item.split("=", 1)
-                k = k.strip()
-                v = v.strip()
-                if "," in v:
-                    attrs[k] = [val.strip() for val in v.split(",") if val.strip()]
-                else:
-                    attrs[k] = [v]
+            attrs = parse_gff3_attributes(attr_str)
 
             feat_id = attrs.get("ID", [None])[0]
             if feat_id and feat_type.lower() in ("gene", "mrna", "transcript"):
-                parent_attrs[feat_id] = attrs
+                models.parents[feat_id] = Gff3ParentLine(feat_type.lower(), attrs, parse_gff3_attribute_texts(attr_str))
 
             if feat_type.upper() == "CDS":
-                parent_id = attrs.get("Parent", [feat_id])[0] or feat_id or f"{seqid}_{start}_{end}"
-                if parent_id not in cds_groups:
-                    cds_groups[parent_id] = []
-                cds_groups[parent_id].append((seqid, start, end, strand, phase, attrs))
+                # The ID first (GFF3 v1.26 and seqret: the lines that share one are a single feature), else the
+                # Parent transcript, else the coordinates (T409, decision 48)
+                group_id = feat_id or attrs.get("Parent", [None])[0] or f"{seqid}_{start}_{end}"
+                part = Gff3CdsPart(seqid, start, end, strand, phase, attrs, parse_gff3_attribute_texts(attr_str))
+                models.cds_groups.setdefault(group_id, []).append(part)
+    return models
+
+
+def gff3_gene_label(
+    models: Gff3GeneModels, parts: Sequence[Gff3CdsPart], locus_tag: str | None = None
+) -> str | None:
+    """The gene label a GFF3 gives one CDS, or ``None`` when it gives none (decision 47, T402 part 3).
+
+    In this order: the ``gene`` attribute (an explicit gene symbol; NCBI writes it on the lines of a gene that has one)
+    of the CDS line, else of its transcript, else of its gene; then the ``Name`` of the ``gene`` line the CDS belongs to.
+    **A ``Name`` counts only on a ``gene`` line**, never on a ``CDS`` or an ``mRNA`` line: GFF3 calls ``Name`` the display
+    name of the feature, and on an NCBI ``CDS`` line it is the protein accession (``Name=XP_077660621.1``, 25,333 of
+    the 30,114 CDS lines of Af293), on an ``mRNA`` line the transcript's (``Name=XM_001481640.2``), so reading it gave
+    an accession as the gene symbol. A gene line's ``Name`` that only repeats its ``locus_tag`` or ``ID`` (or the CDS's
+    ``locus_tag``) is no label either (:func:`name_repeats_identifier`). Values are the whole decoded strings.
+    ``funsuite icsbgc`` and the FASTA + GFF3 synthesis both call this, so one genome gets one label in both.
+    """
+    lines = [parts[0].texts, *(ancestor.texts for ancestor in models.ancestors(parts))]
+    for texts in lines:
+        if texts.get("gene"):
+            return texts["gene"]
+    for ancestor in models.ancestors(parts):
+        name = ancestor.texts.get("Name")
+        if ancestor.feat_type != "gene" or not name:
+            continue
+        identifiers = [locus_tag, parts[0].texts.get("locus_tag"), ancestor.texts.get("locus_tag"), ancestor.texts.get("ID")]
+        return None if name_repeats_identifier(name, identifiers) else name
+    return None
+
+
+def gff3_cds_location(parts: Sequence[Gff3CdsPart]) -> tuple[FeatureLocation | CompoundLocation, int]:
+    """The location of one CDS of a GFF3 and the GFF3 phase of its first part in transcript order (T402).
+
+    The parts are in transcript order, ascending on the plus strand and descending on the minus strand, because
+    ``CompoundLocation.extract()`` concatenates them in list order and the GenBank writer derives
+    ``complement(join(...))`` from it: an ascending list on the minus strand scrambles both the protein and the
+    location. The strand of a part is its own; the first part decides the order.
+    """
+    ordered = sorted(parts, key=lambda part: part.start, reverse=(parts[0].strand == -1))
+    locs = [FeatureLocation(part.start - 1, part.end, strand=part.strand) for part in ordered]
+    return (locs[0] if len(locs) == 1 else CompoundLocation(locs)), ordered[0].phase
+
+
+def create_records_from_fasta_gff(
+    fasta_path: Path,
+    gff_path: Path,
+    sample_name: str | None = None,
+) -> dict[str, SeqRecord]:
+    """Synthesize GenBank SeqRecords from FASTA sequences and the gene models of a GFF3 annotation.
+
+    Each CDS (its segments joined in transcript order, the attributes of its mRNA and gene merged in) becomes a
+    ``CDS`` feature carrying its identity only (decision 34, T309): ``/locus_tag``, the gene label as ``/gene``
+    (:func:`gff3_gene_label`: the ``gene`` attribute, else the ``Name`` of the ``gene`` line, never that of the CDS or
+    the mRNA, decision 47), the ``product``, ``/codon_start`` from the GFF3 phase, the derived ``/translation`` and the
+    other :data:`IDENTITY_QUALIFIERS` the GFF3 gives (not ``Name``); a ``gene`` feature spans it. The GFF3's functional attributes are
+    not copied. The GFF3 is read by :func:`read_gff3_gene_models`, the reader ``funsuite icsbgc`` shares (T402): its
+    CDS lines are grouped there and its values percent-decoded.
+    """
+    records: dict[str, SeqRecord] = {}
+
+    for rec in SeqIO.parse(str(fasta_path), "fasta"):
+        rec.annotations["molecule_type"] = "DNA"
+        rec.annotations["topology"] = "linear"
+        rec.features = []
+        records[rec.id] = rec
+    # Lookup aliases only (a GFF3 seqid may drop the version); never scaffold names
+    add_version_aliases(records)
+
+    # Phase 1: the gene, mRNA and transcript attributes by ID and the CDS lines by coding sequence, read by the one
+    # GFF3 reader every FASTA + GFF3 input shares (T402: `funsuite icsbgc` reads it too)
+    gene_models = read_gff3_gene_models(gff_path)
+    parent_lines = gene_models.parents
+    cds_groups = gene_models.cds_groups
 
     # Phase 2: Create SeqFeatures
     for group_id, segments in cds_groups.items():
         if not segments:
             continue
-        seqid, _, _, strand, _, direct_attrs = segments[0]
+        seqid, strand, direct_attrs = segments[0].seqid, segments[0].strand, segments[0].attrs
         rec = records.get(seqid)
         if rec is None:
             continue
@@ -461,12 +716,12 @@ def create_records_from_fasta_gff(
         merged_attrs: dict[str, list[str]] = {}
         # Check parent attributes
         parent_id = direct_attrs.get("Parent", [None])[0]
-        if parent_id and parent_id in parent_attrs:
-            for k, v in parent_attrs[parent_id].items():
+        if parent_id and parent_id in parent_lines:
+            for k, v in parent_lines[parent_id].attrs.items():
                 merged_attrs[k] = list(v)
-            grandparent_id = parent_attrs[parent_id].get("Parent", [None])[0]
-            if grandparent_id and grandparent_id in parent_attrs:
-                for k, v in parent_attrs[grandparent_id].items():
+            grandparent_id = parent_lines[parent_id].attrs.get("Parent", [None])[0]
+            if grandparent_id and grandparent_id in parent_lines:
+                for k, v in parent_lines[grandparent_id].attrs.items():
                     if k not in merged_attrs:
                         merged_attrs[k] = list(v)
 
@@ -486,22 +741,16 @@ def create_records_from_fasta_gff(
         if locus_tag and ".t" in locus_tag:
             locus_tag = locus_tag.split(".t")[0]
 
-        # Build the feature location with exons in transcript order: ascending on the plus
-        # strand, descending on the minus strand. CompoundLocation.extract() concatenates the
-        # parts in list order and the GenBank writer derives complement(join(...)) from it, so
-        # an ascending list on the minus strand scrambles both the protein and the location.
-        ordered = sorted(segments, key=lambda s: s[1], reverse=(strand == -1))
-        locs = [
-            FeatureLocation(seg_start - 1, seg_end, strand=seg_strand)
-            for _, seg_start, seg_end, seg_strand, _, _ in ordered
-        ]
-        location = locs[0] if len(locs) == 1 else CompoundLocation(locs)
-        first_phase = ordered[0][4]
+        # The feature location, the exons in transcript order, and the GFF3 phase of the first coding segment
+        location, first_phase = gff3_cds_location(segments)
 
         # Standard GenBank qualifiers
         qualifiers: dict[str, list[str]] = {"locus_tag": [locus_tag]}
-        if "Name" in merged_attrs:
-            qualifiers["gene"] = merged_attrs["Name"]
+        # The gene label is the `gene` attribute, else the `Name` of the gene line, never the `Name` of the CDS or the
+        # mRNA, which is an accession (decision 47, T402 part 3): the one rule `funsuite icsbgc` applies too.
+        gene_label = gff3_gene_label(gene_models, segments, locus_tag)
+        if gene_label:
+            qualifiers["gene"] = [gene_label]
         if "product" in merged_attrs:
             qualifiers["product"] = merged_attrs["product"]
         # GFF3 phase of the first coding segment in transcript order -> INSDC /codon_start
@@ -513,7 +762,7 @@ def create_records_from_fasta_gff(
         # records feed consolidation, the MIBiG search, BiG-SCAPE, CASSIS, SMIPS and starfish, which read identity,
         # coordinates and the protein only.
         for k, v in merged_attrs.items():
-            if k in IDENTITY_QUALIFIERS and k not in qualifiers:
+            if k in IDENTITY_QUALIFIERS and k not in qualifiers and k != "Name":
                 qualifiers[k] = list(v)
 
         cds_feat = SeqFeature(location, type="CDS", qualifiers=qualifiers)
@@ -525,8 +774,8 @@ def create_records_from_fasta_gff(
         rec.features.append(cds_feat)
 
         # Add corresponding gene feature
-        gene_start = min(s[1] for s in segments)
-        gene_end = max(s[2] for s in segments)
+        gene_start = min(part.start for part in segments)
+        gene_end = max(part.end for part in segments)
         gene_loc = FeatureLocation(gene_start - 1, gene_end, strand=strand)
         gene_qualifiers: dict[str, list[str]] = {"locus_tag": [locus_tag]}
         if "gene" in qualifiers:

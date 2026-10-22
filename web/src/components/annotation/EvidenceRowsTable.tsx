@@ -1,12 +1,14 @@
-import React, { useState } from 'react';
+import React, { useId, useState } from 'react';
+import { ChevronDown, ChevronRight } from 'lucide-react';
 import type { EvidenceRowView } from '../../utils/annotationRecord';
 import { EvidenceLevelBadge } from './AnnotationBadges';
 
 /**
  * Evidence rows as BGC Annotate wrote them (T281, spec §3.1-§3.2): each row's feature, the annotator and the tool with its
- * version, the `method` (provenance), the database searched, the annotator's level hint and the evidence class with its ECO id.
- * Every value is the row's own (`utils/annotationRecord.ts` makes the view); a value the row does not record is said so, never
- * filled in. The table pages client-side, `PAGE` rows at a time, like the app's other tables.
+ * version, the `method` (provenance), the database searched, the annotator's level hint, the evidence class with its ECO id and,
+ * behind a button under its feature, the row's qualifiers (T352: the keys the annotator's card documents, as recorded). Every value is the row's own
+ * (`utils/annotationRecord.ts` makes the view); a value the row does not record is said so, never filled in. The table pages
+ * client-side, `PAGE` rows at a time, like the app's other tables.
  */
 
 const PAGE = 25;
@@ -17,6 +19,44 @@ const NONE = (
     <span className="sr-only">not recorded</span>
   </>
 );
+
+/**
+ * A row's qualifiers behind a button under its feature (a row has up to a few dozen, some a few KB), one key and value a line. They sit
+ * in the first column, whose width is fixed, so opening them never pushes text past the table's scroll region; a row with none says so.
+ */
+const Qualifiers: React.FC<{ row: EvidenceRowView }> = ({ row }) => {
+  const [open, setOpen] = useState(false);
+  const listId = useId();
+  if (row.qualifiers.length === 0) {
+    return <div className="mt-1.5 text-caption text-slate-600 dark:text-slate-400">No qualifiers recorded.</div>;
+  }
+  return (
+    <div className="mt-1.5 space-y-1.5">
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={listId}
+        onClick={() => setOpen(!open)}
+        className="inline-flex max-w-full items-center gap-1 px-2 py-0.5 rounded text-caption font-semibold bg-slate-100 dark:bg-dark-800 hover:bg-slate-200 dark:hover:bg-dark-700 text-slate-700 dark:text-slate-300 border border-slate-300 dark:border-slate-600 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400"
+      >
+        {open ? <ChevronDown className="w-3 h-3 shrink-0" aria-hidden="true" /> : <ChevronRight className="w-3 h-3 shrink-0" aria-hidden="true" />}
+        <span>
+          Qualifiers ({row.qualifiers.length})<span className="sr-only"> of {row.featureId}</span>
+        </span>
+      </button>
+      {open && (
+        <dl id={listId} className="space-y-1">
+          {row.qualifiers.map((qualifier) => (
+            <div key={qualifier.key}>
+              <dt className="font-mono text-caption font-semibold text-slate-800 dark:text-slate-200 [overflow-wrap:anywhere]">{qualifier.key}</dt>
+              <dd className="font-mono text-caption text-slate-700 dark:text-slate-300 [overflow-wrap:anywhere]">{qualifier.value}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+    </div>
+  );
+};
 
 export const EvidenceRowsTable: React.FC<{ rows: EvidenceRowView[]; label: string; testId?: string }> = ({ rows, label, testId }) => {
   const [shown, setShown] = useState(PAGE);
@@ -52,6 +92,7 @@ export const EvidenceRowsTable: React.FC<{ rows: EvidenceRowView[]; label: strin
                   <div className="font-mono text-caption text-slate-600 dark:text-slate-400 [overflow-wrap:anywhere]">
                     {row.featureType} · {row.evidenceId}
                   </div>
+                  <Qualifiers row={row} />
                 </th>
                 <td className="py-2 pr-3 min-w-[9rem]">
                   <div className="font-mono text-slate-800 dark:text-slate-200 [overflow-wrap:anywhere]">{row.annotator}</div>
