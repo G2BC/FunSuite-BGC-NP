@@ -47,6 +47,19 @@ What this module does
   the input's ``/db_xref`` or ``/inference``, so it depended on who had annotated the genome) and nothing is
   inferred from product names. Deviation from upstream: the Pfam release is the antiSMASH databases' (upstream
   does not state the one it used); the run manifest records it (``flank_biosynthetic_flags``).
+* **Labels in the region files (T364, decisions 34 and 38).** Upstream's GenBank files are ``seqret``'s conversion of
+  the input's own GFF3 lines (``GffFilterer.py`` cuts them by coordinates, ``SeqretLooper.py`` converts, ``GBKEditor.py``
+  repairs the header and the locations; ``ReproducipleScripts.md`` Step 3): a CDS carries the ``product`` and ``gene``
+  the input gave it and nothing else of the kind, and the only qualifier upstream adds is ``AddBiosyntheticFlags.py``'s
+  ``/gene_kind="biosynthetic"``. An anchor is not relabelled (checked on the published ``Cluster_1.zip`` of
+  GCA_000001985.1: the PF05141 anchor PMAA_034290 keeps the input's "conserved hypothetical protein"), and a ``gene``
+  feature carries ``/locus_tag`` alone unless the input named the gene. The region files here follow it: ``/product``
+  and ``/gene`` are written only when the input gave one (:attr:`CDSAnnotation.product`, ``gene_name``: ``None``
+  otherwise), so no ``hypothetical protein``, no locus tag as a gene symbol and no ``isocyanide synthase`` product
+  (until T364 an anchor's ``/product`` was overwritten with it) is invented. What FunSuite adds to an anchor is its
+  own PF05141 call, ``/gene_kind``, ``/gene_functions`` and ``/sec_met_domain`` (the hit's E-value and bit score),
+  and the ``region`` feature (``/product="isocyanide"`` with ``/rules``, ``/tool`` and the two method qualifiers):
+  FunSuite's own record of the locus, not a label of the input and not something upstream writes (unchanged here).
 
 * **Deviation from Fungal_ICSBGCs (T260, decision 35, the user's answer of 2026-10-19).** CASSIS runs
   once per anchor gene. When the sample's antiSMASH output is given (``antismash_dir``; ``funsuite
@@ -557,13 +570,18 @@ def load_biosynthetic_pfams() -> set[str]:
 
 @dataclass
 class CDSAnnotation:
-    """Container for parsed CDS feature information."""
+    """Container for parsed CDS feature information.
+
+    ``gene_name`` and ``product`` are the labels the input gave the CDS (decisions 34 and 38: identity labels),
+    ``None`` when it gave none (T364): nothing stands in for a label the input did not write, neither the locus tag
+    nor "hypothetical protein", and the region files write ``/gene`` and ``/product`` only when there is one.
+    """
 
     contig_id: str
     locus_tag: str
     protein_id: str
-    gene_name: str
-    product: str
+    gene_name: str | None
+    product: str | None
     start: int  # 0-based inclusive
     end: int  # 0-based exclusive
     strand: int  # 1 for forward, -1 for reverse; a CDS with no single strand is not read (T183)
@@ -725,6 +743,11 @@ def _clean_str(val: Any, default: str = "") -> str:
     return str(val).strip()
 
 
+def _input_label(val: Any) -> str | None:
+    """A label the input wrote (a qualifier value or a GFF3 attribute), ``None`` when it wrote none or an empty one."""
+    return _clean_str(val) or None
+
+
 def _strand_note(unstranded: int, source: str) -> str:
     """The note of ``unstranded`` CDS features the reader of ``source`` skipped (T183)."""
     return (
@@ -785,10 +808,8 @@ def parse_genome_inputs(input_path: Path) -> GenomeData:
                         quals.get("locus_tag") or quals.get("ID") or f"{rec.id}_cds"
                     )
                     protein_id = _clean_str(quals.get("protein_id") or locus_tag)
-                    gene_name = _clean_str(
-                        quals.get("gene") or quals.get("Name") or locus_tag
-                    )
-                    product = _clean_str(quals.get("product") or "hypothetical protein")
+                    gene_name = _input_label(quals.get("gene") or quals.get("Name"))
+                    product = _input_label(quals.get("product"))
                     strand = int(feat.location.strand)
                     start = int(feat.location.start)
                     end = int(feat.location.end)
@@ -870,15 +891,16 @@ def parse_genome_inputs(input_path: Path) -> GenomeData:
                     attrs.get("ID", attrs.get("Name", f"{seq_id}_{start}_{end}")),
                 )
                 protein_id = attrs.get("protein_id", locus_tag)
-                gene_name = attrs.get("gene", attrs.get("Name", locus_tag))
-                product = attrs.get("product", "hypothetical protein")
+                gene_name = _input_label(attrs.get("gene") or attrs.get("Name"))
+                product = _input_label(attrs.get("product"))
 
                 rec = records[seq_id]
                 loc = FeatureLocation(start, end, strand=strand)
                 feat = SeqFeature(loc, type="CDS")
                 feat.qualifiers["locus_tag"] = [locus_tag]
                 feat.qualifiers["protein_id"] = [protein_id]
-                feat.qualifiers["product"] = [product]
+                if product:
+                    feat.qualifiers["product"] = [product]
 
                 try:
                     sub_seq = feat.extract(rec.seq)
@@ -1517,7 +1539,8 @@ def export_cluster_artifacts(
     An anchor CDS carries the PF05141 hit of the anchor scan; a flanking CDS is flagged ``/gene_kind="biosynthetic"``
     only when ``flank_pfams`` (:func:`flank_biosynthetic_pfams`, upstream's own Pfam search) found a biosynthetic Pfam
     on it (T309). The input's qualifiers are never read for it (decision 34): every exported CDS carries its locus tag,
-    protein id, gene name, product and translation only.
+    protein id, translation and, when the input gave them, its gene name and product (T364: an absent label is left
+    off, and an anchor keeps the product the input gave it) only.
     """
     flagged = flank_pfams.hits if flank_pfams is not None else {}
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -1579,22 +1602,21 @@ def export_cluster_artifacts(
             rel_end = cds.end - cluster.cluster_start
 
             loc = FeatureLocation(rel_start, rel_end, strand=cds.strand)
-            gene_feat = SeqFeature(
-                loc,
-                type="gene",
-                qualifiers={
-                    "locus_tag": [cds.locus_tag],
-                    "gene": [cds.gene_name],
-                },
-            )
+            gene_quals: dict[str, list[str]] = {"locus_tag": [cds.locus_tag]}
+            if cds.gene_name:
+                gene_quals["gene"] = [cds.gene_name]
+            gene_feat = SeqFeature(loc, type="gene", qualifiers=gene_quals)
             cluster_gbk_rec.features.append(gene_feat)
 
             cds_quals: dict[str, list[str]] = {
                 "locus_tag": [cds.locus_tag],
                 "protein_id": [cds.protein_id],
-                "product": [cds.product],
-                "translation": [cds.protein_seq],
             }
+            # /product is the input's own label for this CDS, an anchor's included (T364): the PF05141 call is
+            # carried by /gene_kind, /gene_functions and /sec_met_domain below, never by a relabelled product.
+            if cds.product:
+                cds_quals["product"] = [cds.product]
+            cds_quals["translation"] = [cds.protein_seq]
 
             if cds.locus_tag in anchor_hits:
                 hit = anchor_hits[cds.locus_tag]
@@ -1605,7 +1627,6 @@ def export_cluster_artifacts(
                 cds_quals["sec_met_domain"] = [
                     f"{PF05141_ACCESSION} (E-value: {hit.evalue:.2e}, bitscore: {hit.score:.1f})"
                 ]
-                cds_quals["product"] = ["isocyanide synthase"]
             elif flagged.get(cds_key(cds)):
                 cds_quals["gene_kind"] = ["biosynthetic"]
                 cds_quals["gene_functions"] = [

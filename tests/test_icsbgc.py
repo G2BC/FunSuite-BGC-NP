@@ -1294,6 +1294,181 @@ def test_export_cluster_artifacts(tmp_path: Path) -> None:
 
 
 # ------------------------------------------------------------------------------
+# Labels (T364, decisions 34 and 38): /gene and /product only when the input gave one
+# ------------------------------------------------------------------------------
+
+
+def _labelled_genbank_record() -> SeqRecord:
+    """Five genes on one contig; ``gene3`` is the PF05141 anchor. What each one's input gave:
+
+    ``gene1`` a /gene and a /product, ``gene2`` neither, ``gene3`` (the anchor) a /product that is not "isocyanide
+    synthase" and no /gene, ``gene4`` a /product only, ``gene5`` an empty /gene and /product.
+    """
+    rec = SeqRecord(Seq("ATGCGT" * 2500), id="contig_1", name="contig_1", description="")
+    rec.annotations["molecule_type"] = "DNA"
+    labels = {
+        "gene1": {"gene": ["pksA"], "product": ["polyketide synthase"]},
+        "gene2": {},
+        "gene3": {"product": ["conserved hypothetical protein"]},
+        "gene4": {"product": ["transporter"]},
+        "gene5": {"gene": [""], "product": [""]},
+    }
+    for index in range(1, 6):
+        tag = f"gene{index}"
+        loc = FeatureLocation(index * 2000, index * 2000 + 1000, strand=1)
+        rec.features.append(SeqFeature(loc, type="gene", qualifiers={"locus_tag": [tag], **labels[tag]}))
+        rec.features.append(
+            SeqFeature(
+                loc,
+                type="CDS",
+                qualifiers={
+                    "locus_tag": [tag],
+                    "protein_id": [f"prot_{tag}"],
+                    "translation": ["M" * 100],
+                    **labels[tag],
+                },
+            )
+        )
+    return rec
+
+
+def _labelled_gff3_dir(tmp_path: Path) -> Path:
+    """The same five CDS as a FASTA + GFF3 input (the GFF3 reader): the same labels, ``gene3`` the anchor."""
+    genome_dir = tmp_path / "labelled_gff"
+    genome_dir.mkdir()
+    (genome_dir / "genome.fna").write_text(">contig_1\n" + "ATGCGT" * 2500 + "\n", encoding="utf-8")
+    attributes = {
+        1: "gene=pksA;product=polyketide synthase",
+        2: "",
+        3: "product=conserved hypothetical protein",
+        4: "product=transporter",
+        5: "gene=;product=",
+        6: "Name=named6",  # a GFF3 Name is the gene label too (as the GenBank reader's /Name), 6 has no product
+    }
+    lines = ["##gff-version 3\n"]
+    for index, extra in attributes.items():
+        start = index * 2000 + 1
+        attrs = f"ID=cds{index};locus_tag=gene{index}" + (f";{extra}" if extra else "")
+        lines.append(f"contig_1\tNCBI\tCDS\t{start}\t{start + 999}\t.\t+\t0\t{attrs}\n")
+    (genome_dir / "genome.gff3").write_text("".join(lines), encoding="utf-8")
+    return genome_dir
+
+
+def _export_labelled_locus(gdata: GenomeData, out: Path, anchor_tag: str = "gene3") -> SeqRecord:
+    anchor = _hit(gdata, anchor_tag)
+    locus = PredictedCluster(
+        cluster_id="ics_cluster_01",
+        anchor=anchor,
+        contig_id="contig_1",
+        cluster_start=gdata.all_cds[0].start,
+        cluster_end=gdata.all_cds[-1].end,
+        start_gene="gene1",
+        end_gene=gdata.all_cds[-1].locus_tag,
+        method=anchor_method_label(),
+        boundary_method=BOUNDARY_NOT_COMPUTED,
+        genes=list(gdata.all_cds),
+    )
+    export_cluster_artifacts([locus], gdata, out)
+    return SeqIO.read(out / f"{gdata.sample_name}_ics_cluster_01.gbk", "genbank")
+
+
+def _labels(record: SeqRecord, feature_type: str) -> dict[str, dict[str, list[str]]]:
+    """``{locus_tag: {"gene": [...], "product": [...]}}`` of the features of a type, a label only when it is written."""
+    return {
+        f.qualifiers["locus_tag"][0]: {k: f.qualifiers[k] for k in ("gene", "product") if k in f.qualifiers}
+        for f in record.features
+        if f.type == feature_type
+    }
+
+
+def test_the_genbank_reader_keeps_the_labels_the_input_gave_or_none(tmp_path: Path) -> None:
+    gdata = parse_genome_inputs(_genome_dir(tmp_path, _labelled_genbank_record()))
+    assert {c.locus_tag: (c.gene_name, c.product) for c in gdata.all_cds} == {
+        "gene1": ("pksA", "polyketide synthase"),
+        "gene2": (None, None),  # not the locus tag, not "hypothetical protein"
+        "gene3": (None, "conserved hypothetical protein"),
+        "gene4": (None, "transporter"),
+        "gene5": (None, None),  # an empty label is no label
+    }
+
+
+def test_the_gff3_reader_keeps_the_labels_the_input_gave_or_none(tmp_path: Path) -> None:
+    gdata = parse_genome_inputs(_labelled_gff3_dir(tmp_path))
+    assert {c.locus_tag: (c.gene_name, c.product) for c in gdata.all_cds} == {
+        "gene1": ("pksA", "polyketide synthase"),
+        "gene2": (None, None),
+        "gene3": (None, "conserved hypothetical protein"),
+        "gene4": (None, "transporter"),
+        "gene5": (None, None),
+        "gene6": ("named6", None),
+    }
+    # The CDS feature the GFF3 reader builds carries a /product only when the GFF3 gave one.
+    products = {c.locus_tag: c.feature.qualifiers.get("product") for c in gdata.all_cds}
+    assert products["gene2"] is None and products["gene5"] is None and products["gene6"] is None
+    assert products["gene1"] == ["polyketide synthase"]
+
+
+@pytest.mark.parametrize("source", ["genbank", "gff3"])
+def test_the_region_files_write_gene_and_product_only_when_the_input_gave_one(tmp_path: Path, source: str) -> None:
+    """In from either reader, out of the GenBank, the GFF3 and the FASTA of a locus: a label is there only if the input's was."""
+    genome_dir = (
+        _genome_dir(tmp_path, _labelled_genbank_record()) if source == "genbank" else _labelled_gff3_dir(tmp_path)
+    )
+    gdata = parse_genome_inputs(genome_dir)
+    out = tmp_path / "out"
+    record = _export_labelled_locus(gdata, out)
+
+    # /product is on the CDS and /gene on the gene feature (as before), each only when the input gave one. The anchor
+    # keeps the product its input gave it: no "isocyanide synthase" is written over it.
+    expected_products = {
+        "gene1": ["polyketide synthase"],
+        "gene3": ["conserved hypothetical protein"],
+        "gene4": ["transporter"],
+    }
+    expected_genes = {"gene1": ["pksA"]}
+    if source == "gff3":
+        expected_genes["gene6"] = ["named6"]
+    tags = [f"gene{i}" for i in range(1, 7 if source == "gff3" else 6)]
+    assert _labels(record, "CDS") == {
+        tag: ({"product": expected_products[tag]} if tag in expected_products else {}) for tag in tags
+    }
+    # The gene feature carries /locus_tag alone, as upstream's does, and a /gene only for a named gene.
+    assert _labels(record, "gene") == {
+        tag: ({"gene": expected_genes[tag]} if tag in expected_genes else {}) for tag in tags
+    }
+
+    anchor = next(f for f in record.features if f.type == "CDS" and f.qualifiers["locus_tag"] == ["gene3"])
+    assert anchor.qualifiers["gene_kind"] == ["biosynthetic"]  # the call is carried by the PF05141 evidence
+    assert "PF05141" in anchor.qualifiers["gene_functions"][0] and "PF05141" in anchor.qualifiers["sec_met_domain"][0]
+
+    text = (out / "genome_ics_cluster_01.gbk").read_text(encoding="utf-8") if source == "genbank" else (
+        out / "labelled_gff_ics_cluster_01.gbk"
+    ).read_text(encoding="utf-8")
+    assert "hypothetical protein" not in text.replace("conserved hypothetical protein", "")
+    assert "isocyanide synthase" not in text
+    gff = next(out.glob("*_ics_cluster_01.gff")).read_text(encoding="utf-8")
+    for tag in ("gene2", "gene5"):
+        rows = [line for line in gff.splitlines() if f"locus_tag={tag};" in line + ";"]
+        assert rows, tag
+        assert not any("product=" in line or "gene=" in line for line in rows), tag
+
+
+def test_an_anchor_with_no_product_in_the_input_gets_none_written(tmp_path: Path) -> None:
+    """The anchor's evidence is /gene_kind, /gene_functions and /sec_met_domain; its /product is the input's or absent."""
+    rec = _labelled_genbank_record()
+    gdata = parse_genome_inputs(_genome_dir(tmp_path, rec))
+    out = tmp_path / "out"
+    record = _export_labelled_locus(gdata, out, anchor_tag="gene2")
+    anchor = next(f for f in record.features if f.type == "CDS" and f.qualifiers["locus_tag"] == ["gene2"])
+    assert "product" not in anchor.qualifiers and "gene" not in anchor.qualifiers
+    assert anchor.qualifiers["gene_kind"] == ["biosynthetic"]
+    # The summary names the anchor by its identifiers, not by a label.
+    with open(out / "genome_ics_summary.tsv", encoding="utf-8") as fh:
+        row = next(csv.DictReader(fh, delimiter="\t"))
+    assert (row["anchor_locus_tag"], row["anchor_protein_id"]) == ("gene2", "prot_gene2")
+
+
+# ------------------------------------------------------------------------------
 # run_icsbgc
 # ------------------------------------------------------------------------------
 
