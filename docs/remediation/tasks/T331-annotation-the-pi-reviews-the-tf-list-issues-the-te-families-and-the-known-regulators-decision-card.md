@@ -1,6 +1,6 @@
 # T331 · Annotation: the PI reviews the TF list's validation issues, the transposable-element families and the known regulators (decision card)
 
-**Status:** todo (decided 2026-10-21, decisions 42 and 43: accept the six recommendations; question 6: the BGC-gene counts are enough)
+**Status:** done (t331-tf-list-the-six-recommendations, <this commit>; decisions 42 and 43 applied: IPR012340 source `PI`, LovE's Q9Y7D3 added to the known regulators, the other points left as built and named; resources rebuilt with `build_tf_resources.py` from the PI's pack, the InterProScan 6.0.3.0 install and Shelest's full text; `tests/test_annotation_tf.py` 47 passed, unit tier 5,385 passed; NC_007199.1 A/B base against branch: no gene's role, level or flags change; `funsuite setup --tools tf_known_regulators` run only into a scratch root; open: curation_status of two resources and the redundant counts table, card T401)
 
 **Feature:** BGC Annotate (Step 2)
 
@@ -79,3 +79,38 @@ third_party/interproscan-6.0.3.0 --cache <scratch> --shelest-xml <PMC5415576 ful
 changes, so the installed database is rebuilt).
 
 Commit: `chore(annotation): apply the PI's review of the TF list, the TE families and the known regulators`
+
+## Outcome
+
+Applied on `t331-tf-list-the-six-recommendations` (off `origin/main` `03395c26`), from the two `## Decided` sections. What each of the
+six points became (the same table is the first section of `docs/tf_list_validation.md`):
+
+| # | decided | done |
+|---|---|---|
+| 1 | keep IPR012294 matching SSF55945, `conditional` | nothing changed (written in the validation document) |
+| 2 | IPR012340 is the PI's own addition, source "PI" | `tf_domains.tsv` row's `source` is `PI` (`PI_OWN_ADDITIONS` in the build script); `tf.SHEETS["PI"]` keeps it in the `(Shelest, 2017)` sheet of the counts tables, so their layout is unchanged; the evidence qualifier `list_entries[].list` says `PI` for a gene that matches it |
+| 3 | keep the 14 superfamilies' roles, the seven non-`conditional` ones included | nothing changed (the document says "kept", no longer "flagged for the PI") |
+| 4 | `te_domains.tsv` stays as the query built it | nothing changed; `curation_status` stays `proposed` because the sheet does not say it is confirmed (card T401) |
+| 5 | add LovE, Q9Y7D3, with a citation | `REGULATOR_ADDITIONS` adds it: *A. terreus*, UniProt entry version 78, sequence version 1, 503 residues, sequence key pinned from UniSave, citation PMID:10334994 (Kennedy et al. 1999, Science 284:1368, the lovastatin cluster paper the entry's sequence comes from) and PMID:19781329 (Huang and Li 2009, Chin Med J 122:1800, the cloning of the regulatory gene lovE: "LovE protein is a GAL4-like transcriptional factor"), both references of the entry in UniProtKB, abstracts read in PubMed on 2026-10-22; that row is `confirmed`, the 59 rule rows stay `auto`; 60 kept, 33 left out. The rest of the question (one organism per seed, `funregulation`) has no recommendation: as built |
+| 6 | the BGC-gene counts are enough | no genome-wide source added; the `interproscan_run` table is kept as built (dropping the now identical duplicate was not decided: card T401) |
+
+Files: the build script (the two decisions as data, the document's wording), `tf_domains.tsv`, `known_regulators.tsv` (both rebuilt by the
+script, not edited by hand; the rebuild changed only those two rows), `docs/tf_list_validation.md` (regenerated), `docs/bgc_annotate.md` §9 and
+§15 (new item 9, the measurement), `README.md`, `docs/data_dictionary.md`, the resources' README and the fixture's README, `bgc_annotate/tf.py`
+(`SHEETS`, docstring), `tf_known_regulators.py` (docstring), `tests/test_annotation_tf.py` (the pins moved from 59 to 60, IPR012340's source, LovE's
+row, four builder tests with canned UniProt answers and six mutants), the fixture's DIAMOND table (regenerated against 60 entries: same three hits,
+E-values a little larger).
+
+The rebuild needed the PI's pack (`~/Downloads/funsuite_annotation_cards/resources/tf`), the InterProScan 6.0.3.0 install of the main checkout, the
+UniProt answers T276 cached (copied to a scratch cache) and the Shelest 2017 full text (Europe PMC PMC5415576): all present. The new network
+reads were UniSave for Q9Y7D3 and PubMed/UniProt for the two citations.
+
+Measured, `NC_007199.1` (the cached tree of T334 completed with current code, then cloned for the branch; base = `origin/main`
+with the 59-entry database, branch = this branch with the 60-entry one, same annotators, InterProScan and SMIPS replayed from T316's chunk):
+the 39 TF rows on the same 13 genes are identical apart from evidence ids and `db_version` (which follow the list's sha256) and GliZ's E-value
+(5.85e-293 to 5.95e-293: DIAMOND scales it with the database size); the role, level, class, flags, conflicts and summary of all 177 reconciled genes
+are unchanged; both counts tables are byte-identical; LovE adds one DIAMOND hit (AFUA_6G12160, 40.5 % identity over 37 residues) below the
+coverage threshold, so no `tf_known_ortholog` row. `funsuite setup --tools tf_known_regulators` (its bootstrap phase) was run into a scratch
+asset root: 60 UniSave downloads, every sequence key as pinned, DIAMOND database built, `setup --check-only --tools tf_known_regulators` ready;
+the installed database of an earlier list is refused (it names `funsuite setup --tools tf_known_regulators`), which is the rebuild the card
+expects. Unverified: the full `funsuite setup` into `third_party/` (never run here), `eggnog_mapper` and `catalytic_integrity` in the A/B.

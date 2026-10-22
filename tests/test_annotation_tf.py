@@ -18,9 +18,12 @@ workbook's layout, the cache, the failures, the pre-flight of the known-regulato
 from __future__ import annotations
 
 import csv
+import functools
 import hashlib
+import importlib.util
 import json
 import re
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -208,7 +211,10 @@ class TestTheList:
         workbook = read_workbook(RESOURCES / tf.WORKBOOK_FILE)
         assert [(w.accession, w.name) for w in workbook] == [(e.accession, e.name_user) for e in entries]
         assert [w.sheet for w in workbook] == [tf.SHEETS[e.source] for e in entries]
-        assert len(entries) == 189 and sum(e.source == "Shelest2017" for e in entries) == 80
+        assert len(entries) == 189 and sum(e.source == "Shelest2017" for e in entries) == 79
+        # decision 42 (T331, question 2): IPR012340 is the PI's own addition to the Shelest sheet, not Shelest 2017's
+        assert [e.accession for e in entries if e.source == "PI"] == ["IPR012340"] and tf.SHEETS["PI"] == "(Shelest, 2017)"
+        assert sum(e.source == "MycoCosm" for e in entries) == 109
         with open(RESOURCES / tf.TF_DOMAINS_FILE, encoding="utf-8", newline="") as handle:
             rows = list(csv.DictReader(handle, delimiter="\t"))
         assert tuple(rows[0]) == TF_DOMAIN_COLUMNS
@@ -241,8 +247,10 @@ class TestTheList:
         for row in rows:
             if row["issues"] or row["tf_role"] == "conditional":
                 assert row["accession"] in text, row["accession"]
-        assert "IPR012340" in text and "not verified" in text  # not in Shelest 2017's Table 1
-        assert "LovE" in text  # the known regulator the rule could not source
+        # decision 42 (T331): IPR012340 is not in Shelest 2017's Table 1 and is the PI's own addition; the six answers are said
+        assert "IPR012340" in text and "the PI's own addition, kept, source `PI`" in text and "not verified" not in text
+        assert "The six questions of card T331" in text and "board decision 43" in text
+        assert "LovE" in text and "Q9Y7D3 (added)" in text  # the known regulator the rule could not source, added by decision 42
 
     def test_families_join_the_two_lists(self):
         families = {family[0].accession: [e.accession for e in family] for family in tf_families(load_tf_list())}
@@ -265,13 +273,20 @@ class TestTheList:
             rows = list(csv.DictReader(handle, delimiter="\t"))
         assert tuple(rows[0]) == known.KNOWN_REGULATOR_COLUMNS
         included = [row for row in rows if row["selection"] == "included"]
-        assert len(included) == len(known.load_known_regulators()) == 59
+        assert len(included) == len(known.load_known_regulators()) == 60  # 59 by the rule, LovE added by decision 42 (T331)
         for row in included:
             assert re.fullmatch(r"[0-9a-f]{64}", row["seq_key"]) and row["citation"].startswith("PMID:"), row["uniprot_acc"]
             assert row["entry_version"].isdigit() and row["sequence_version"].isdigit()
         seeds = {row["seed"] for row in included}
-        assert seeds == {"AflR", "AflS/AflJ", "GliZ", "Tri6", "Tri10", "Fum21", "LaeA", "VeA", "VelB", "CreA", "PacC", "AreA"}
-        assert not [row for row in included if row["seed"] == "LovE"]  # no experimental FUNCTION evidence (validation doc)
+        assert seeds == {"AflR", "AflS/AflJ", "GliZ", "LovE", "Tri6", "Tri10", "Fum21", "LaeA", "VeA", "VelB", "CreA", "PacC", "AreA"}
+        # LovE: no entry carries experimental FUNCTION evidence, so the rule keeps none; decision 42 adds Q9Y7D3 with a citation
+        (love,) = [row for row in included if row["seed"] == "LovE"]
+        assert love["uniprot_acc"] == "Q9Y7D3" and love["organism"] == "Aspergillus terreus" and love["curation_status"] == "confirmed"
+        assert love["citation"] == "PMID:10334994;PMID:19781329" and "board decision 42" in love["reason"]
+        assert (love["entry_version"], love["sequence_version"], love["length"]) == ("78", "1", "503")
+        assert next(row for row in rows if row["uniprot_acc"] == "Q0C8L8")["selection"] == "excluded"  # the other Swiss-Prot entry
+        # the rule's own 59 rows are still `auto`; nothing but LovE's row says a person confirmed it
+        assert {row["curation_status"] for row in rows if row is not love} == {"auto"}
         gliz = next(row for row in included if row["seed"] == "GliZ")
         assert gliz["uniprot_acc"] == "Q4WMK0" and gliz["seq_key"] == _key("AFUA_6G09630")  # Af293's own GliZ
         # an esterase also named aflJ is not the coactivator
@@ -467,6 +482,106 @@ class TestTheRows:
 
 
 # --------------------------------------------------------------------------------------------------------------------
+# The maintainer script's two decisions of card T331 (board decision 42), with the network replaced by canned answers
+
+
+@functools.cache
+def _builder():
+    """``build_tf_resources.py`` loaded by path (a maintainer script nothing imports; the tests answer its network).
+    Listed in ``sys.modules`` while it runs its body: its dataclasses read their module there."""
+    name = "build_tf_resources_under_test"
+    spec = importlib.util.spec_from_file_location(name, RESOURCES / "build_tf_resources.py")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+LOVE_SEQUENCE = "MSTQPLKRVLAS"
+
+
+def _uniprot_love(accession: str, *, evidence: str) -> dict[str, Any]:
+    """A UniProt search answer for a LovE entry whose FUNCTION comment carries ``evidence`` (an ECO code) from PubMed."""
+    return {
+        "primaryAccession": accession,
+        "uniProtkbId": "LOVE_" + accession,
+        "entryAudit": {"entryVersion": 78, "sequenceVersion": 1},
+        "sequence": {"length": len(LOVE_SEQUENCE)},
+        "genes": [{"geneName": {"value": "lovE"}}],
+        "proteinDescription": {"recommendedName": {"fullName": {"value": "Transcriptional regulator LovE"}}},
+        "organism": {"scientificName": "Aspergillus terreus", "taxonId": 33178},
+        "comments": [
+            {
+                "commentType": "FUNCTION",
+                "texts": [{"value": "Transcription factor that regulates the lov cluster", "evidences": [{"evidenceCode": evidence, "source": "PubMed", "id": "18414850"}]}],
+            }
+        ],
+    }
+
+
+@pytest.fixture
+def love_builder(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
+    """The builder with the seed list cut to LovE and UniProt answering two entries without experimental evidence."""
+    module = _builder()
+    monkeypatch.setattr(module, "SEEDS", (module.Seed("LovE", ("lovE",), "pathway_specific"),))
+    state = {"entries": [_uniprot_love("Q0C8L8", evidence="ECO:0000305"), _uniprot_love("Q9Y7D3", evidence="ECO:0000305")]}
+
+    def answer(url: str, cache: Path) -> bytes:
+        if url.startswith(module.UNIPROT_SEARCH):
+            return json.dumps({"results": state["entries"]}).encode()
+        accession = re.search(r"unisave/(\w+)\?", url).group(1)
+        if "format=json" in url:
+            return json.dumps({"results": [{"accession": accession, "entryVersion": 78, "sequenceVersion": 1}]}).encode()
+        return f">sp|{accession}|LOVE\n{LOVE_SEQUENCE}\n".encode()
+
+    monkeypatch.setattr(module, "_get", answer)
+    return module, state, tmp_path
+
+
+class TestTheBuilder:
+    def test_the_decision_adds_love_with_its_citation_and_the_rule_leaves_the_other_entry_out(self, love_builder):
+        module, _, cache = love_builder
+        rows = {row["uniprot_acc"]: row for row in module.known_regulator_rows(cache)}
+        assert rows["Q0C8L8"]["selection"] == "excluded" and rows["Q0C8L8"]["curation_status"] == "auto"
+        love = rows["Q9Y7D3"]
+        assert love["selection"] == "included" and love["curation_status"] == "confirmed"
+        assert love["citation"] == "PMID:10334994;PMID:19781329" and "board decision 42" in love["reason"]
+        assert love["seq_key"] == sequence_key(LOVE_SEQUENCE)  # pinned like a rule-kept entry
+        assert love["entry_version"] == "78" and love["sequence_version"] == "1"
+
+    def test_an_entry_the_rule_keeps_by_itself_is_not_overridden(self, love_builder, capsys):
+        module, state, cache = love_builder
+        state["entries"] = [_uniprot_love("Q9Y7D3", evidence="ECO:0000269")]
+        (row,) = module.known_regulator_rows(cache)
+        assert row["selection"] == "included" and row["curation_status"] == "auto"
+        assert row["citation"] == "PMID:18414850" and row["reason"].startswith("the rule")
+        assert "no longer adds it" in capsys.readouterr().err
+
+    def test_an_addition_that_no_query_returns_stops_the_build(self, love_builder):
+        module, state, cache = love_builder
+        state["entries"] = [_uniprot_love("Q0C8L8", evidence="ECO:0000305")]
+        with pytest.raises(SystemExit, match=r"Q9Y7D3"):
+            module.known_regulator_rows(cache)
+
+    def test_ipr012340_is_the_pis_own_addition_and_only_it(self):
+        module = _builder()
+        row = {
+            "accession": "IPR012340", "db": "InterPro", "source": "Shelest2017", "name_user": "Nucleic acid-binding, OB-fold",
+            "tf_role_proposed": "conditional", "flags": "superfamily_suspected;enzyme_fold", "rationale": "OB-fold",
+        }
+        other = {**row, "accession": "IPR001138", "name_user": "Zn_cluster", "tf_role_proposed": "dbd", "flags": ""}
+        entries = {
+            "IPR012340": {"description": "Nucleic acid-binding, OB-fold", "type": "Homologous_superfamily", "integrated": ""},
+            "IPR001138": {"description": "Zn(2)Cys(6) fungal-type DNA-binding domain", "type": "Domain", "integrated": ""},
+        }
+        out = {r["accession"]: r for r in module.validate([row, other], entries, {})}
+        assert out["IPR012340"]["source"] == "PI" and out["IPR001138"]["source"] == "Shelest2017"
+        assert out["IPR012340"]["tf_role"] == "conditional" and out["IPR012340"]["curation_status"] == "confirmed"
+        with pytest.raises(SystemExit, match="review PI_OWN_ADDITIONS"):
+            module.validate([{**row, "source": "MycoCosm"}], entries, {})
+
+
+# --------------------------------------------------------------------------------------------------------------------
 # Counts, tool runs, cache, failures
 
 
@@ -597,7 +712,7 @@ class TestTheDatabase:
         monkeypatch.setattr(known, "diamond_problem", lambda: None)
         _install(tmp_path / "db", monkeypatch)
         health = known.check_tf_known_regulators_health()
-        assert health["ready"] is True and health["errors"] == [] and health["entries"] == 59
+        assert health["ready"] is True and health["errors"] == [] and health["entries"] == 60
 
     def test_a_changed_file_or_another_list_is_refused(self, tmp_path, monkeypatch):
         monkeypatch.setattr(known, "diamond_problem", lambda: None)
@@ -618,7 +733,7 @@ class TestTheDatabase:
         other = tuple(known.KnownRegulator(**{**r.__dict__, "seq_key": "0" * 64}) for r in pinned)
         monkeypatch.setattr(known, "load_known_regulators", lambda: other)  # ... but the list pins other sequences
         errors = known.check_tf_known_regulators_health()["errors"]
-        assert "does not hold exactly the 59 pinned sequences" in errors[0]
+        assert "does not hold exactly the 60 pinned sequences" in errors[0]
 
     def test_no_diamond_is_a_preflight_failure(self, tmp_path, monkeypatch):
         _install(tmp_path / "db", monkeypatch)
