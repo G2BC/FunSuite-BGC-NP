@@ -86,6 +86,13 @@ def pfam(accession: str, gene: str = "G1", start: int = 10, end: int = 200, **qu
     return ev("interproscan_ingest", "domain", accession, gene, q_start=start, q_end=end, qualifiers={"member": "Pfam", **qualifiers})
 
 
+def go(term: str, gene: str = "G1", *, db_name: str = "InterPro") -> AnnotationEvidence:
+    """A ``go_term`` row as ``interproscan_ingest`` writes it: one per GO term and source (``InterPro`` or ``PANTHER``), each
+    with its own release (the evidence id hashes ``db_version``, not ``db_name``, so two sources of one term are two rows)."""
+    release = {"InterPro": "106.0", "PANTHER": "PANTHER 19.0"}[db_name]
+    return ev("interproscan_ingest", "go_term", term, gene, db_name=db_name, db_version=release, qualifiers={"source": db_name})
+
+
 def integrity(pfam_accession: str, status: str, gene: str = "G1") -> AnnotationEvidence:
     return ev("catalytic_integrity", "integrity_status", f"{pfam_accession}:{status}", gene, heuristic=True)
 
@@ -1419,6 +1426,39 @@ class TestP14Overlaps:
         assert rc.support_items(rows, res) == 2
         apart = Row.of(ev("antismash_harvest", "antismash_pfam", "PF00067", q_start=500, q_end=600))
         assert rc.support_items([rows[0], apart], res) == 2  # same accession, no overlap: two facts
+
+    def test_a_go_term_is_one_item_whichever_source_gave_it(self):
+        """T400 (decision 47): InterPro's InterPro2GO term and PANTHER's tree-node term are both ``interproscan_ingest``'s rows
+        (``db_name`` ``InterPro`` and ``PANTHER``); the same term on the same gene is one fact, not two."""
+        res = rc.load_resources()
+        interpro, panther = go("GO:0004497"), go("GO:0004497", db_name="PANTHER")
+        assert interpro.evidence_id != panther.evidence_id and {interpro.annotator, panther.annotator} == {"interproscan_ingest"}
+        assert rc.support_items([Row.of(interpro), Row.of(panther)], res) == 1
+        assert rc.support_items([Row.of(panther)], res) == 1  # a PANTHER row alone is one item
+        other = go("GO:0016491", db_name="PANTHER")
+        assert rc.support_items([Row.of(interpro), Row.of(panther), Row.of(other)], res) == 2  # another term: another fact
+        # The three sources of one term (two of them one annotator's) are one item, whatever the order the rows come in:
+        # the old rule joined each row to the FIRST one's annotator only, so InterPro + PANTHER + eggNOG-mapper counted two.
+        every = [
+            Row.of(interpro),
+            Row.of(panther),
+            Row.of(ev("eggnog_mapper", "go_term", "GO:0004497")),
+            Row.of(ev("antismash_harvest", "antismash_go", "GO:0004497")),
+        ]
+        assert rc.support_items(every, res) == 1
+        assert rc.support_items(every[::-1], res) == 1
+        assert rc.support_items([*every, Row.of(go("GO:0016491"))], res) == 2
+
+    def test_a_go_term_two_sources_give_changes_the_summary_count_and_nothing_else(self):
+        """T400: the count is text (``summary``); no role, level, class, integrity, flag or conflict reads it (the evidence
+        rows are reconciliation's input and stay as written, each with its source)."""
+        base = [pfam("PF00067"), go("GO:0004497"), go("GO:0016491")]
+        both = [*base, go("GO:0004497", db_name="PANTHER"), go("GO:0016491", db_name="PANTHER")]
+        one, two = gene_of(run(base)), gene_of(run(both))
+        assert f"3 support item(s) in 3 informative row(s) from {len(one.tools_run)} annotator(s)." in one.summary
+        assert f"3 support item(s) in 5 informative row(s) from {len(two.tools_run)} annotator(s)." in two.summary
+        decided = ("role", "level", "protein_class", "subclass", "reaction_class", "integrity", "flags", "conflicts", "tools_run", "evidence_ids")
+        assert {f: getattr(one, f) for f in decided} == {f: getattr(two, f) for f in decided}
 
     def test_a_housekeeping_class_and_the_rows_it_names_are_one_item(self):
         ko = ev("eggnog_mapper", "kegg_ko", "K05917")

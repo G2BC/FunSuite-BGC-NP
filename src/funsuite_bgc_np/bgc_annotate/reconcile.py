@@ -903,7 +903,11 @@ def _overlap(a: Row, b: Row) -> bool:
 
 def support_items(rows: Sequence[Row], res: Resources) -> int:
     """P14: the facts the rows hold, a fact two sources report counted once (same accession at overlapping positions,
-    the same GO term, a P450 housekeeping class with the rows it names as support)."""
+    the same GO term on the gene whichever source gave it, a P450 housekeeping class with the rows it names as support).
+
+    A GO term is one item for every row of it (T400, decision 47): InterProScan's InterPro2GO mapping and PANTHER's tree-node
+    terms are both ``interproscan_ingest``'s rows (``db_name`` ``InterPro`` and ``PANTHER``), eggNOG-mapper's and
+    antiSMASH's Pfam-to-GO are other annotators', and each source writes one row per gene and term."""
     policy = res.policy("P14")
     parent = {row.evidence_id: row.evidence_id for row in rows}
 
@@ -937,10 +941,9 @@ def support_items(rows: Sequence[Row], res: Resources) -> int:
                 if a.annotator != b.annotator or a.feature_type != b.feature_type:
                     if _overlap(a, b):
                         union(a.evidence_id, b.evidence_id)
-    for group in by_term.values():
+    for group in by_term.values():  # a GO term on a gene is one fact, whichever source gave it (T400, decision 47)
         for a in group[1:]:
-            if a.annotator != group[0].annotator:
-                union(group[0].evidence_id, a.evidence_id)
+            union(group[0].evidence_id, a.evidence_id)
     for group in by_family.values():  # the same CAZy family from two annotators: one fact (T395)
         for i, a in enumerate(group):
             for b in group[i + 1 :]:
