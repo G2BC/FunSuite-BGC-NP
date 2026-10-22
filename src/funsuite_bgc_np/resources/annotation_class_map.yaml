@@ -44,9 +44,10 @@
 #                 cazy_consensus (T395, decision 45: prefixes of CAZy families; a gene matches when a family with such a
 #                 prefix is named by at least P8's `consensus.min_annotators` of the annotators P8 lists, dbCAN, CUPP and
 #                 eggNOG-mapper; the matching rows are those annotators' rows of the family, so a class names the tools
-#                 that agreed. It is the only way a `cupp_group` or an `orthology_cazy` row reaches a class: no `feature`
-#                 identifier names either type, so neither gives a class alone. dbCAN's own `cazy_family` row keeps its
-#                 `feature` identifier, so dbCAN alone still gives the class, as before the consensus).
+#                 that agreed. It is the only way a `cupp_group`, an `orthology_cazy` or a `cazy_family_candidate` row
+#                 (dbCAN's vote where its own rule kept no family row, T399) reaches a class: no `feature` identifier
+#                 names any of the three, so none gives a class alone. dbCAN's own `cazy_family` row keeps its `feature`
+#                 identifier, so dbCAN alone still gives the class, as before the consensus).
 #
 # The classes are in precedence order: when a gene's evidence at its strongest level names several classes, the first
 # listed is its class (§6.1 rule 3); the others are named in its summary. Scaffold classes come first, so a polyketide

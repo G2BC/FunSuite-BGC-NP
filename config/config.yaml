@@ -75,7 +75,8 @@ containers:
 # proteins: orthologous groups, KEGG orthologs and pathways, COG categories, GO terms and EC numbers by
 # orthology; it needs no BGC Mining tool, the env and the data `funsuite setup --tools eggnog` installs),
 # `dbcan` (T272: run_dbcan 5.2.9 with the dbCAN databases of its pinned release on the same proteins: CAZy
-# families named by at least two of its three methods, dbCAN-sub subfamilies with their substrates; it
+# families named by at least two of its three methods, the families one profile method names (candidates,
+# dbCAN's vote in the CAZy consensus of reconciliation, T399), dbCAN-sub subfamilies with their substrates; it
 # needs no BGC Mining tool, the env and the databases `funsuite setup --tools dbcan` installs),
 # `merops` (T273: DIAMOND against the MEROPS 12.5 peptidase and inhibitor units on the same proteins:
 # one peptidase family per protein from its best hit, with its clan, catalytic type and second-best

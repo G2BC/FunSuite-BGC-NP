@@ -11,7 +11,9 @@
 # The first part of the reconciliation version is the sha256 of this file as applied: the file, the values it reads from
 # TOOL_DEFAULTS and the primary-metabolism KO list (§6.1 rule 2; reconcile.reconciliation_version).
 
-version: "1.4.0"  # 1.4.0 (T395, decision 45, on top of T392): the CAZy consensus (P8) and P14 counts a family once;
+version: "1.5.0"  # 1.5.0 (T399, decision 46): dbCAN's vote in the CAZy consensus (P8) is also the family one of its profile
+# methods names where its own rule kept no family row (feature types of a source, the candidate's E4 cap); 1.4.0 (T395,
+# decision 45, on top of T392): the CAZy consensus (P8) and P14 counts a family once;
 # 1.3.0 (T392): P4 keeps a role the gene's class gives and only flags, P13 flags every edge gene P4 flags; 1.2.0 (T342):
 # P7 checks TCDB class 9 too; 1.1.0 (T370): antismash_tfbs retired, its never_informs_level entry and P15 cap removed
 
@@ -46,6 +48,7 @@ never_informs_level:
 caps:
   - {policy: P3, evidence_class: ml_prediction, max: E4}
   - {policy: P2, feature_type: structure_hit, max: E4}
+  - {policy: P8, feature_type: cazy_family_candidate, max: E4}
   - {policy: P11, feature_type: fsm_family, max: E4}
   - {policy: P15, feature_type: antismash_tta, max: E5}
   - {policy: P15, feature_type: antismash_smcog, max: E4}
@@ -197,19 +200,24 @@ policies:
       annotators of the sources below name the same family, and the label counts in P8 when the family is AA1, AA3 or
       AA7. Families compare at the family level (GH5_7 is GH5). dbCAN's own family row still gives the class alone, as
       before (its two-of-three-methods rule is the upstream tool's own); the consensus only adds classes, never removes
-      one, and a family only CUPP or only eggNOG-mapper names gives none.
+      one, and a family only CUPP or only eggNOG-mapper names gives none. dbCAN's vote (decision 46, card T399) is its
+      cazy_family row, or, where its rule kept none, its cazy_family_candidate row (a family the dbCAN HMM or dbCAN-sub
+      names, never DIAMOND alone); a candidate is E4 and no class names it, so it gives no class alone. Each annotator
+      votes once for a family, whatever its number of rows or their feature types.
     cazy_families: [AA1, AA3, AA7]
     consensus:
       min_annotators: 2
-      # A source is an annotator's rows of a feature type and where the CAZy family stands: its feature id, or a
+      # A source is an annotator's rows of its feature types and where the CAZy family stands: its feature id, or a
       # qualifier of the row (CUPP's feature id is its group, GT31:36.1, and the family is a qualifier); its label is
-      # how a summary names the annotator. The family is
+      # how a summary names the annotator. An annotator votes once for a family whatever its rows. `candidate_feature_type`
+      # (one of `feature_types`) is the weaker row that stands in the annotator's vote where its own rule kept no family
+      # row (dbCAN's cazy_family_candidate, decision 46); a summary says so. The family is
       # the part before the first "_", run_dbcan's own reading of a family name (process_dbcan_sub.get_substrates).
       family_rule: the part of the family name before its first "_"
       sources:
-        - {annotator: dbcan, label: dbCAN, feature_type: cazy_family}
-        - {annotator: cupp, label: CUPP, feature_type: cupp_group, family_qualifier: family}
-        - {annotator: eggnog_mapper, label: eggNOG-mapper, feature_type: orthology_cazy}
+        - {annotator: dbcan, label: dbCAN, feature_types: [cazy_family, cazy_family_candidate], candidate_feature_type: cazy_family_candidate}
+        - {annotator: cupp, label: CUPP, feature_types: [cupp_group], family_qualifier: family}
+        - {annotator: eggnog_mapper, label: eggNOG-mapper, feature_types: [orthology_cazy]}
   P9:
     rule: A degraded alpha/beta-hydrolase in a BGC that also holds a multicopper oxidase is flagged dirigent_like_candidate.
     hydrolase_class: alpha_beta_hydrolase
@@ -259,7 +267,8 @@ policies:
     same_term_feature_types: [go_term, antismash_go]
     supports_qualifier: {cyp_housekeeping: supports}
     # Card T395: the same CAZy family named by two annotators (the sources of P8's consensus) is one fact, whatever the
-    # feature type each writes it in (dbCAN's cazy_family, CUPP's cupp_group, eggNOG-mapper's orthology_cazy).
+    # feature type each writes it in (dbCAN's cazy_family or cazy_family_candidate, CUPP's cupp_group, eggNOG-mapper's
+    # orthology_cazy).
     same_cazy_family_from: P8
   P15:
     rule: antiSMASH TTA rows are E5 and never set a role or a level (its TFBS hits, every PWM bacterial, are not ingested, T370); its bacterial-trained predictions are at most E4 and never set a role alone (caps).

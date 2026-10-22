@@ -87,8 +87,8 @@ the upstream source before it is coded (board protocol, rule 3). **References:**
      its reading) is re-read too when its `manifest.json` shows its tool run is this one: the manifest's values give the
      key it records, and without the current reading parameters they give the current cache key; its chunks and raw
      files then move to the chunk ids of the current key (a failed re-read leaves that manifest as it is, since it is
-     the proof). BGC rows are never re-read: another reading runs them again. Only `interproscan_ingest` has a reading
-     key (§12.6); every other annotator's cache key, chunk files and manifest are as before T333. One annotator keeps a state of its own there: `cache/p450/project_groups.json`, the representative table that keeps
+     the proof). BGC rows are never re-read: another reading runs them again. Only `interproscan_ingest` (§12.6) and
+     `dbcan` (T399: its rows version, the candidate rule and the vocabulary, §19.6) have a reading key; every other annotator's cache key, chunk files and manifest are as before T333. One annotator keeps a state of its own there: `cache/p450/project_groups.json`, the representative table that keeps
      the ids of the P450 project groups stable from run to run (T278, §22.3).
    - `exports/` (T280, data dictionary §8.K): the summaries in the flat formats, written by the runner last in every
      run (from the cache too) from the report and the BGC Mining report only, and removed when the run has no summary:
@@ -274,6 +274,7 @@ Gene scope unless marked **BGC**. "Owner" is the only card allowed to emit the t
 | `ec_number` | T271, T286 | orthology_transfer (T271), ml_prediction (T286) | EC number (supporting evidence only, §5) |
 | `orthology_cazy` | T271 | orthology_transfer | eggNOG-mapper's `CAZy` column (T395, decision 45; vocabulary 1.5.0): a CAZy family transferred from the seed ortholog's orthologs, E3 as every eggNOG-mapper row (§5: "eggNOG orthology"), one vote of reconciliation's CAZy consensus and **never a class alone** (§6.2 P8, §18.5) |
 | `cazy_family`, `cazy_subfamily` | T272 | sequence_model_match | run_dbcan |
+| `cazy_family_candidate` | T272 | sequence_model_match | run_dbcan (T399, decision 46; vocabulary 1.6.0): a CAZy family one dbCAN profile method (the dbCAN HMM or dbCAN-sub, **never DIAMOND alone**) names on the protein where the two-of-three-methods rule kept no `cazy_family` row; hint **E4**, dbCAN's vote in reconciliation's CAZy consensus and **never a class alone** (§6.2 P8, §19.5) |
 | `cupp_group` | T339 | sequence_model_match | CUPP 4.0.0 with its 2023.1 library (opt-in, decision 42): a CUPP group CUPP marks significant on a domain, with its CAZy family, subfamily and EC numbers (§24; vocabulary 1.4.0); its family is a vote of the CAZy consensus (§6.2 P8) |
 | `peptidase_family` | T273 | sequence_similarity | MEROPS 12.5: DIAMOND's best hit to a peptidase or inhibitor unit (§20) |
 | `transporter_tc` | T274, T285 | sequence_similarity (T274), ml_prediction (T285) | TCDB family/subfamily: DIAMOND's best hit to a TCDB protein, each TC level at its own thresholds (§21) |
@@ -384,7 +385,7 @@ assigns a gene's level (P16); an annotator writes `level_hint`.
 | `E1` | **Characterized reference, integrity competent.** A `ref_hit` (T270) to an experimentally characterized protein with identity ≥ 0.50 and query and target coverage ≥ 0.80 (the pack's A03 thresholds, config `TOOL_DEFAULTS`, calibrated by T282; for a P450 identity ≥ 0.70, P1), class-consistent with the gene's other evidence, and integrity `competent` or `not_applicable`. The only path to a `reaction_class`. |
 | `E2` | **Specialized classifier or curated model, catalytic site verified.** A family or subfamily from a specialized classifier or curated model (dbCAN, MEROPS, TCDB subfamily, the P450 clade (`cyp_clade`, never a `cyp_project_group`), a curated family HMM) **and** T277 integrity `competent` for that family. |
 | `E3` | **Family from sequence models or orthology.** A domain or family assignment (InterProScan members, antiSMASH domain-level calls, eggNOG orthology, dbCAN/MEROPS/TCDB family or CUPP group without a verified site, a TF call from a `dbd` domain), or a `ref_hit` with identity ≥ 0.30 that misses E1, or a TF `tf_known_ortholog` match (identity ≥ 0.40, coverages ≥ 0.60): **a known-ortholog TF match is E3, never E2**, because E2 requires a verified catalytic site and a TF has none to verify (P12). |
-| `E4` | **ML, structural or heuristic only.** Evidence only from ML predictors (CoreFinder, ConTP, EC predictors), structural similarity, FunSuite heuristics (PTS rules, the TF coregulator and conditional classes), antiSMASH's bacterial-trained predictions (A-domain and AT specificity, KR stereochemistry, T2PKS, RRE, Resfams, smCOG), the opt-in fungal SM library before it is confirmed (P11), a `ref_hit` with identity < 0.30, or a MEROPS family from a best hit that covers less than half of its peptidase or inhibitor unit (`reconcile_merops_min_unit_coverage`, 0.5: decision 42, card T340; the row keeps its E3 hint, §23 item 9). |
+| `E4` | **ML, structural or heuristic only.** Evidence only from ML predictors (CoreFinder, ConTP, EC predictors), structural similarity, FunSuite heuristics (PTS rules, the TF coregulator and conditional classes), antiSMASH's bacterial-trained predictions (A-domain and AT specificity, KR stereochemistry, T2PKS, RRE, Resfams, smCOG), the opt-in fungal SM library before it is confirmed (P11), a `ref_hit` with identity < 0.30, or a MEROPS family from a best hit that covers less than half of its peptidase or inhibitor unit (`reconcile_merops_min_unit_coverage`, 0.5: decision 42, card T340; the row keeps its E3 hint, §23 item 9), or a CAZy family only one dbCAN profile method names (dbCAN's `cazy_family_candidate`, decision 46, card T399: dbCAN's own recommendation asks for two methods, so the row is support, hinted E4 and capped there by P8). |
 | `E5` | **Nothing informative.** No row, or only rows that never inform a role: antiSMASH TTA codons (P15), identity labels (§1.4). antiSMASH's TFBS hits are no rows at all (T370, §11). |
 
 Rules:
@@ -406,7 +407,10 @@ Rules:
    specialized classifier without a verified site) and eggNOG-mapper's `orthology_cazy` row is E3 (orthology). None is
    E2: no rule of `resources/catalytic_rules.yaml` covers a CAZy family. A family gives its class by dbCAN's own row or
    by the consensus of at least two of the three (§6.2 P8); the level of the class is the strongest of the rows that
-   name the family, so it is E3 either way.
+   name the family, so it is E3 either way. dbCAN's `cazy_family_candidate` row (decision 46, card T399: a family one dbCAN
+   profile method names where its own two-method rule kept no `cazy_family` row) is E4: it is less than dbCAN's own
+   recommendation, so it is support, votes in the consensus, informs a gene's level at E4 and gives no class alone (P8
+   caps it at E4 as well); the class it helps to give is E3 through the other annotator's row.
 
 ## 6. Policies
 
@@ -569,14 +573,21 @@ ingested at all since T370).
   disagreement is a P8 conflict naming the rows. A family that only CUPP or only eggNOG-mapper names gives no class
   (neither `cupp_group` nor `orthology_cazy` is named by a `feature` identifier of the class map: the `cazy_consensus`
   identifier is their only way to a class), so the consensus adds a class only where dbCAN's rule kept no row for the
-  family: a run without `--cupp` has two voters, dbCAN and eggNOG-mapper, and wherever they agree dbCAN's row already
-  gave the class, so there it changes a summary and the class's evidence and no class. The class's evidence is the rows
+  family. **dbCAN's vote** (decision 46, card T399, the user's choice of 2026-10-22, against the card's recommendation to
+  leave it) **is its `cazy_family` row or, where its two-method rule kept none, its `cazy_family_candidate` row**: a
+  family that the dbCAN HMM or dbCAN-sub names on the protein and the agreement rule kept no row for, **never a family
+  only DIAMOND names** (§19.5). A candidate is E4, no class of the class map names it, so it gives no class alone; it
+  votes as dbCAN does, once for a family whatever dbCAN's rows (a family row and a candidate of one family never both
+  exist, and would count once), and the summary says that dbCAN's vote for the family is its candidate row. With it a
+  run without `--cupp` has two voters that can add a class (dbCAN's candidate and eggNOG-mapper), and a run with it three:
+  AFUA_6G00520 (CUPP GT31, dbCAN-sub GT31, DIAMOND GT0) becomes a `glycosyltransferase`, role `tailoring`, E3 (§23.12). The class's evidence is the rows
   of the annotators that agreed and its summary names them (`CAZy family GT31 is named by CUPP and eggNOG-mapper (at
   least 2 of dbCAN, CUPP, eggNOG-mapper agree), which gives the class glycosyltransferase`); the subclass of a CAZy
   class takes the consensus family where no dbCAN row names it. An AA1, AA3 or AA7 label, from dbCAN's row or from the
   consensus, is P8's: the SM oxidoreductase class stands and the label is a P8 conflict. The data: `consensus` of P8 in
   `annotation_policies.yaml` (`min_annotators` 2, the three `sources`) and the `cazy_consensus` identifier of the three
-  CAZy classes in `annotation_class_map.yaml`; §23.11.
+  CAZy classes in `annotation_class_map.yaml`; §23.11. A source lists its `feature_types` (dbCAN's two) and, for dbCAN,
+  the `candidate_feature_type` that stands in its vote.
 - **P9 Dirigent-like partners.** A `degraded` α/β-hydrolase in a BGC that also holds a multicopper oxidase is flagged
   `dirigent_like_candidate` (a non-catalytic role is possible).
 - **P10 Core calls.** A `miner_core_call` from antiSMASH or SMIPS makes the gene `scaffold_biosynthesis` unless other evidence
@@ -609,8 +620,8 @@ ingested at all since T370).
   T290 is not built, so no gene has co-evolution support yet.
 - **P14 Declared overlaps are counted once** (§7). The same fact from antiSMASH and another annotator (same accession or GO term
   and overlapping coordinates) is one support item that lists both sources, never counted twice for a level or a role. The
-  same CAZy family named by two annotators (dbCAN's `cazy_family`, CUPP's `cupp_group`, eggNOG-mapper's `orthology_cazy`)
-  is one item (T395), however many of them name it: the consensus of P8 rests on one fact reported by several sources.
+  same CAZy family named by two annotators (dbCAN's `cazy_family` or `cazy_family_candidate`, CUPP's `cupp_group`,
+  eggNOG-mapper's `orthology_cazy`) is one item (T395, T399), however many of them name it: the consensus of P8 rests on one fact reported by several sources.
 - **P15 Bacterial-only outputs never set a role (fixed).** antiSMASH TTA rows are E5 and never set a role or a level;
   antiSMASH's bacterial-trained predictions (A-domain and AT specificity, KR stereochemistry, T2PKS, RRE, Resfams, smCOG) are
   ≤ E4 and never set a role alone. antiSMASH's TFBS hits are not ingested (T370, decision 42: every PWM of its finder is a
@@ -671,7 +682,7 @@ report). Each annotator is wired on the three paths (CLI, Snakemake adapter +
 | `context_ingest` | T269 | ingests CoreFinder, BiG-SCAPE, the MIBiG hits, FunBGCeX and the starfish captains (decision 36); runs no tool |
 | `reference_homology` | T270 | DIAMOND against characterized references: MIBiG 4.0, MITE 1.32, Swiss-Prot Fungi 2026_03 and FunBGCs, one database each, on the BGC proteins; the E1 path (§17; setup tool `refhits`) |
 | `eggnog_mapper` | T271 | orthology, KEGG, COG, GO and EC with the latest eggNOG-mapper and eggNOG database (decision 33): eggNOG-mapper 3.0.0-beta6 with the eggNOG 7 data on the BGC proteins (§18; setup tool `eggnog`) |
-| `dbcan` | T272 | CAZymes with run_dbcan 5.2.9 and its pinned dbCAN databases (`db_v5-2-9_5-5-2026`) on the BGC proteins: a CAZy family when at least two of its three methods (CAZy DIAMOND, dbCAN HMM, dbCAN-sub HMM) name it, the dbCAN-sub subfamilies of such a family with their substrates (§19; setup tool `dbcan`) |
+| `dbcan` | T272 | CAZymes with run_dbcan 5.2.9 and its pinned dbCAN databases (`db_v5-2-9_5-5-2026`) on the BGC proteins: a CAZy family when at least two of its three methods (CAZy DIAMOND, dbCAN HMM, dbCAN-sub HMM) name it, the dbCAN-sub subfamilies of such a family with their substrates, and a candidate (E4) for each family the dbCAN HMM or dbCAN-sub alone names, dbCAN's vote in the CAZy consensus (T399, §19.5; setup tool `dbcan`) |
 | `merops` | T273 | peptidase families with DIAMOND against the peptidase and inhibitor units of MEROPS 12.5 (`meropsscan.lib`) on the BGC proteins: one family per protein from its best hit, with its clan, catalytic type, inhibitor flag and second-best target (§20; setup tool `merops`) |
 | `tcdb` | T274 | transporter classes with DIAMOND against the TCDB proteins as pinned on 2026-10-21 (TCDB has no numbered release) on the BGC proteins: from each protein's best hit, its TC family (identity >= 0.25, query coverage >= 0.60), subfamily (identity >= 0.40, both coverages >= 0.70) and system's substrates (identity >= 0.60, both coverages >= 0.80), the class, subclass and family names from TCDB's own tables (§21; setup tool `tcdb`) |
 | `localization` | T275 | signal peptide and topology from the InterProScan run (SignalP 6 fast, DeepTMHMM2, Phobius), plus PTS1/PTS2 rules, plus DeepLoc 2.1 (Fast) when the user's licensed copy is installed |
@@ -2089,26 +2100,47 @@ standalone dbCAN3. It writes evidence, never a role or a level (§3.3); P8 (T279
      `dbcan_sub_hits` with their substrates, `diamond_hit` with its subject, identity and positions), the CAZy
      subfamilies named (`cazy_subfamilies`, e.g. `GH16_18`), and run_dbcan's own `upstream_tools` (`#ofTools`) and
      `upstream_recommendation` for the protein.
+   - `cazy_family_candidate` (T399, decision 46, vocabulary 1.6.0; level hint **E4**): one row per family that the dbCAN
+     HMM or dbCAN-sub names on the protein and that the agreement rule kept no `cazy_family` row for (with the default
+     rule, a family one profile method names: `AFUA_6G00520`'s dbCAN-sub GT31 beside DIAMOND's GT0). **Never DIAMOND
+     alone**: its single top hit is the transfer that labelled the NRPS FmqA GH45 (§19.8), so a family only DIAMOND names
+     gives no row of either type. The row has a `cazy_family` row's evidence and qualifiers (`methods` names the one
+     method and `methods_agreeing` is under `min_methods_agree`; the position is the best dbCAN HMM domain's, else the
+     best dbCAN-sub domain's; `upstream_tools` and `upstream_recommendation` are run_dbcan's own call for the protein, which
+     for AFUA_6G00520 is the dbCAN-sub model GT31_e197: run_dbcan recommends a protein from two tools of any family,
+     `OverviewGenerator.determine_best_result`, and FunSuite's rule is stricter) and two more: `candidate_rule` and
+     `vote_only`. A family has a `cazy_family` row or a candidate, never both. It is **dbCAN's vote in reconciliation's
+     CAZy consensus** (§6.2 P8) and gives no class alone: E4, and no class of the class map names it. Why a feature type
+     and not a qualifier of `cazy_family`: every reader of that type (the class map's `feature` identifiers, P8's AA
+     label, CUPP's comparison, the summary) means dbCAN's own recommendation, and a row that gave a class alone had to be
+     told apart in each of them; a type of its own gives none by construction. A dbCAN-sub domain of a candidate's family
+     gets no `cazy_subfamily` row (its model, substrates and EC numbers are in the candidate's `dbcan_sub_hits`).
    - `cazy_subfamily`: one row per dbCAN-sub domain whose family has a `cazy_family` row, `feature_id` the dbCAN-sub
      model (`GH3_e265`: an eCAMI group of a CAZy family, `subfamily_kind`), with `family`, `substrates`, `ec` (each EC
      number and how many members carry it) and `composition` (the CAZy families and subfamilies of its members) as
      run_dbcan derives them from the model and its substrate table.
    - `sm_overlap` (`true`, with `sm_overlap_policy`) on every row of AA1, AA3 or AA7 (P8: a CAZy label never overrides an
      SM oxidoreductase class; reconciliation reads it, T279).
-   A family only one method names and a dbCAN-sub domain whose family has no row give no row (they stay in the raw
-   tables and are counted in the summary): EC numbers stay qualifiers (`ec_number` is not this annotator's, §4.1).
+   A family only DIAMOND names and a dbCAN-sub domain whose family has no `cazy_family` row give no row (they stay in the
+   raw tables and are counted in the summary; a profile method's family is a candidate): EC numbers stay qualifiers
+   (`ec_number` is not this annotator's, §4.1).
 6. **Coverage and wiring.** `metadata.annotator_summaries.dbcan`: the genes in scope and with a row; per feature type the
    gene rows and genes; per method the genes with a hit and its hits; the families kept per combination of methods; the
-   family names only one method gave, per method; the dbCAN-sub hits left out; the genes run_dbcan itself recommends;
-   genes per family, subfamily and substrate; the `sm_overlap` genes; and `dbcan` (version, commit, database release,
+   candidates per combination of methods (T399); the family names a method gave that no `cazy_family` row keeps, per
+   method; the dbCAN-sub hits left out; the genes run_dbcan itself recommends; genes per family, candidate, subfamily and
+   substrate; the `sm_overlap` genes; and `dbcan` (version, commit, database release,
    DIAMOND's and pyhmmer's versions, the options, proteins searched now and from the cache, wall time). One tool run,
    `run_dbcan`, with the four databases (identity, `pinned`, sha256). The cache key holds the version, the options,
-   `min_methods_agree`, DIAMOND's and pyhmmer's versions, the database release, every file's sha256, the commit and this
-   module's rows version. No BGC Mining tool and no other annotator's run is read, so every Snakemake run, CLI run and web
+   `min_methods_agree`, DIAMOND's and pyhmmer's versions, the database release, every file's sha256 and the commit; **the
+   reading key** (T399, the runner's mechanism of T333) holds this module's rows version, the candidate rule and the
+   vocabulary version, because the rows are made from run_dbcan's kept tables alone: a change of any of them re-reads each
+   cached chunk's tables (`Dbcan.reread`, seconds) and never runs run_dbcan, which loads 5.1 GB of models per chunk of
+   2,000 proteins. No BGC Mining tool and no other annotator's run is read, so every Snakemake run, CLI run and web
    job has it; `dbcan` is pre-flighted before BGC Mining in a web job, whose `metadata.parameters.bgc_annotate.dbcan`
    records the version, commit, database release and options. The standalone `funsuite cazy` (Snakemake adapter `cazy`,
    `timeouts.cazy`) runs it on a sample's BGC proteins, writing `<sample>/cazy/` (`cazy.tsv`: one line per protein with
-   its locus tags and BGCs, the families kept, the dbCAN-sub subfamilies, substrates and EC numbers, each method's hits,
+   its locus tags and BGCs, the families kept, the candidates with their method (`GT31:dbcan_sub`), the dbCAN-sub
+   subfamilies, substrates and EC numbers, each method's hits,
    the methods behind each family, run_dbcan's `#ofTools` and recommendation, `sm_overlap`; `cazy.json`; run_dbcan's own
    tables in `raw/`), or on the proteins of `--fasta` into `--output`.
 7. **Licences.** run_dbcan: GPL-3.0 (`LICENSE` of the tag, the GitHub API and the `pyproject.toml` classifier; the
@@ -2151,13 +2183,16 @@ standalone dbCAN3. It writes evidence, never a role or a level (§3.3); P8 (T279
    byte-identical to T271's. *eggNOG-mapper's CAZy column* (T271; rows since T395, `orthology_cazy`, §18.5, the consensus of §6.2 P8): 7 (gene, family) pairs on 5
    genes, 5 shared with `dbcan`'s rows; eggNOG alone gives CBM1 to the AA9 LPMO AFUA_6G09540 (DIAMOND alone names it in
    dbCAN) and CBM14 to the GH18 chitinase AFUA_6G09780 (no dbCAN method; DIAMOND and dbCAN-sub's composition say CBM18);
-   `dbcan` alone gives 7 (GH75, CBM50, GH128, AA7 twice, GH93, GT32).
+   `dbcan` alone gives 7 (GH75, CBM50, GH128, AA7 twice, GH93, GT32). Since T399 (decision 46) the 2 family names
+   dbCAN-sub alone gave (GT31, CBM67) are `cazy_family_candidate` rows, dbCAN's vote in the consensus, and the 43 DIAMOND
+   alone gave still give nothing (§19.5, §23.12).
 9. **CUPP.** The card asked for CUPP only if an offline licensed standalone exists. One does since 2026-10-08 (two Zenodo
    records of the CUPP authors, CC BY 4.0). T272 left it to card T339, which the user decided on 2026-10-21 (decision 42,
    option A: an opt-in annotator; decision 38's default list is unchanged): §24, with its comparison with this
    annotator's families on NC_007199.1 (§24.6). Since decision 45 (card T395) CUPP's and eggNOG-mapper's CAZy families
    vote with dbCAN's in reconciliation: a family at least two of the three name gives its class, and dbCAN's own row
-   still gives it alone (§6.2 P8, §23.11).
+   still gives it alone (§6.2 P8, §23.11); since decision 46 (card T399) dbCAN's vote is also the family one of its
+   profile methods names where its own rule kept no row (§19.5, §23.12).
 
 ## 20. The MEROPS annotator (`merops`, T273)
 
@@ -2883,7 +2918,8 @@ is a `failed` tool run with the reason and a warning, and the report then has no
     `unknown_conserved` at E3**: eggNOG-mapper has no CAZy value for it (a Fungi-level group of no known family,
     `UNK.G5X4@4751|H-4`, COG category `S`, no KEGG ortholog; InterPro calls it a β1,3-galactosyltransferase, PANTHER
     PTHR23033, which the class map does not read), and dbCAN's single-method family name is no `cazy_family` row, so no
-    two annotators name GT31. Whether a dbCAN method's own family name should be a vote is card T399's question.
+    two annotators name GT31. Whether a dbCAN method's own family name should be a vote was card T399's question, which the
+    user answered yes on 2026-10-22 (decision 46): §23.12.
     *Re-measured after the rebase onto T392 and T339's merge* (2026-10-21, the same two trees, `--cupp` and without, the
     reconciliation alone: the annotators' kept evidence tables, 16,801 and 16,812 gene rows, read back into the merged
     `reconcile`, because T343 put the TreeGrafter script's sha256 in InterProScan's cache key and the CLI would have run
@@ -2894,6 +2930,60 @@ is a `failed` tool run with the reason and a warning, and the report then has no
     on all 177 genes, with and without `--cupp`, and only the consensus's own changes remain (5 genes without `--cupp`,
     10 with it and the AA7 conflict's CUPP row; every summary with `--cupp` counts one annotator more). The consensus added
     no class (`classes_added` empty), so P4's class vote met no consensus class on this chromosome: the unit test above does.
+
+12. **dbCAN's vote where its own rule kept no row** (decision 46, card T399, the user's choice of 2026-10-22, option A of the
+    card, against its recommendation to leave it as built: "a family named by dbCAN-sub or dbCAN-HMM alone (never DIAMOND
+    alone) counts as dbCAN's vote in decision 45's CAZy consensus where dbCAN's two-of-three-methods rule kept no
+    `cazy_family` row"). *What the tool gives*: run_dbcan's overview records each method's call in its own column
+    (`dbCAN_hmm`, `dbCAN_sub`, `DIAMOND`, `#ofTools`, `Recommend Results`: `dbcan/IO/OverviewGenerator.py`,
+    `determine_best_result`, and `dbcan/constants/OverviewGenerator_constants.py` of the 5.2.9 tag), and its own
+    recommendation takes any two tools whatever their family (`MIN_TOOLS_FOR_RECOMMENDATION` 2: a protein with a dbCAN-sub
+    hit and a DIAMOND hit of another family is recommended by its dbCAN-sub model), where FunSuite's rule asks the same
+    family twice; a protein only DIAMOND hits is never recommended (`#ofTools` 1). *What was built*: a feature type of its own,
+    `cazy_family_candidate` (vocabulary 1.6.0, §4.1, §19.5), written by `dbcan` for each family the dbCAN HMM or dbCAN-sub
+    names and the agreement rule kept no `cazy_family` row for, never for a family only DIAMOND names, E4 (§5; P8's caps
+    hold it there too). A feature type and not a qualifier of `cazy_family` because that type means dbCAN's own
+    recommendation in every reader (the class map's `feature` identifiers give a class alone from it, P8's AA label, CUPP's
+    comparison, the summary) and a type of its own gives no class alone by construction: no `feature` identifier of the class
+    map names it (`tests/test_annotation_reconcile.py` checks it) and its hint is E4, so even a drifted E3 hint is capped
+    (P8's cap). Each P8 source now lists its `feature_types` and dbCAN's names its `candidate_feature_type`: the
+    annotator votes once for a family whatever its rows (a `cazy_family` row and a candidate of one family never both exist
+    and would count once; two candidates of one family are one vote), and a summary says that dbCAN's vote is its candidate
+    row. The policies are 1.5.0, the vocabulary 1.6.0, the class map's comment only (its version stays 1.1.0). *The cache*:
+    the rows are made from run_dbcan's kept tables alone, so the annotator's rows version moved from the cache key
+    (which a change re-runs run_dbcan for: 35 to 54 s a chunk on a quiet host, 126.5 s here at 4 CPUs beside two other
+    jobs, 4.1 GB of memory, per chunk of 2,000 proteins) to the runner's reading key (T333) with `Dbcan.reread`: a tree
+    written before this card re-reads its chunk from `raw/dbcan/<chunk>/` (T395's NC_007199.1 tree: **1.5 s**, run_dbcan
+    not run; the rows of that re-read and of a real run from nothing are byte-identical).
+    *Measured* (2026-10-22, this host; T395's NC_007199.1 trees, 9 BGCs and 177 genes, with `--cupp` and without; dbCAN
+    through the real `funsuite bgc-annotate --annotators dbcan` from the cache, reconciliation alone for the rest because
+    T343's cache key forbids the CLI's full run, the harness of T395): **dbCAN writes 27 rows where it wrote 25; the 25
+    are byte-identical and the two new ones are the candidates** AFUA_6G00520 `GT31` (dbCAN-sub `GT31_e197` at 166-279,
+    i-Evalue 3.3e-35, 0.99 of the model; DIAMOND GT0; run_dbcan's own recommendation `GT31_e197`) and AFUA_6G12030 `CBM67`
+    (dbCAN-sub `CBM67_e56` at 129-227, 1.0e-27, 0.53 of the model; DIAMOND GH78; recommendation `CBM67_e56`); no dbCAN HMM
+    names a family alone on these 177 proteins, and the 43 family names DIAMOND alone gave (T272, §19.8) give nothing.
+    **Without `--cupp`: no gene's class, role, level, subclass, integrity or flags changes** (the two genes' summaries count
+    one more support item: 14 and 30 where there were 13 and 29), `by_role`, `by_level` and `by_class` are equal and
+    the consensus found nothing new (eggNOG-mapper names no CAZy family for either gene). **With `--cupp`: AFUA_6G00520
+    becomes `glycosyltransferase`, role `tailoring`, E3** (CUPP's GT31 and dbCAN's candidate: "CAZy family GT31 is named by
+    dbCAN and CUPP (at least 2 of dbCAN, CUPP, eggNOG-mapper agree), which gives the class glycosyltransferase (P8, decision
+    45, card T395). dbCAN's vote for GT31 is its candidate row: a family one of its methods names, for which its own
+    agreement rule kept no family row (E4, decision 46, card T399)."), its evidence naming both rows; its level stays E3
+    (the gene had E3 evidence already) and its flag `membership_support_weak` stays. AFUA_6G12030 (CBM67, no CUPP call and
+    a CBM maps to no class) is unchanged. **One more gene changes, by the rules of P4 and P13 and not of this card:**
+    AFUA_6G00510 (BGC_001's medium-chain dehydrogenase, `tailoring`, E3, class and role and level unchanged) loses
+    `membership_support_weak` and P4's sentence ("P4 keeps the role ... at a BGC edge with the primary-metabolism KEGG
+    ortholog K00002") and keeps `housekeeping_candidate`: P4's edge is "no gene with a miner core call or an E1-E3
+    biosynthetic role lies between it and the end of the BGC's genes on its side", and AFUA_6G00520, now an E3 `tailoring`
+    gene, lies between it and the end of BGC_001 (AFUA_6G00530 is the last gene). The BGC records follow: BGC_001's
+    `role_counts` (`tailoring` 1 to 2, `unknown_conserved` 13 to 12), `tailoring_profile` (`glycosyltransferase` 1 added)
+    and `unknown_fraction` (0.536 to 0.5); the run's `by_role` (`tailoring` 33 to 34, `unknown_conserved` 76 to 75),
+    `by_class` (`glycosyltransferase` 1 to 2), `flags` (`membership_support_weak` 75 to 74), and `cazy_consensus`
+    (`genes_with_consensus` 10 to 11, `families_by_annotators` `dbcan+cupp` 5 to 6, `classes_added` `glycosyltransferase` 1).
+    The levels are equal on all 177 genes. A consensus class that moves a BGC's biosynthetic edge moves P4's edge the same
+    way (T395's consensus had added no class on this chromosome, so this is the first time it shows). The eggNOG-mapper
+    `low` confidence values of the card's second question stay as built: every value votes, its tier recorded, read by no
+    rule (not put to the user).
 
 ## 24. The CUPP annotator (`cupp`, T339)
 
@@ -2985,8 +3075,8 @@ doi:10.1093/nar/gkaa375). It writes evidence, never a role or a level (§3.3).
    `not_significant_by_family`, the significance rule, the level hint, `dbcan_comparison` (when `dbcan` finished in the
    same step run, read through `Annotator.reads_rows`, never an earlier run's tables: genes where both name the same
    families, where both name families that differ, where only CUPP or only dbCAN names one, by locus tag; else
-   `not_compared` and why) and `cupp` (version, library version, record, options, proteins searched now and from the
-   cache, wall time). One tool run, `CUPP` (live version), with the library and meta files as databases (release 2023.1,
+   `not_compared` and why; dbCAN's side is its `cazy_family` rows, its own recommendation, not the candidates of T399) and
+   `cupp` (version, library version, record, options, proteins searched now and from the cache, wall time). One tool run, `CUPP` (live version), with the library and meta files as databases (release 2023.1,
    stated by every table, `live`; pinned sha256). The cache key holds the version, the options, the record, the archive's
    and the binaries' sha256 and this module's rows version. **Opt-in on the three paths**: `funsuite bgc-annotate --cupp`
    adds it to the default annotators or to `--annotators` (`annotator.with_opt_in`); Snakemake's
