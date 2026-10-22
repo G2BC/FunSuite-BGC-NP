@@ -99,11 +99,12 @@ BENCHMARK_EXCLUDED_FILE = "benchmark_excluded.tsv"
 DB_NAME = "TCDB"
 #: The date the pins were downloaded: TCDB has no numbered release, so this is the version every run records
 #: (``version_source`` ``pinned``, spec §3.4).
-SNAPSHOT_DATE = "2026-10-21"
+SNAPSHOT_DATE = "2026-10-22"
 SNAPSHOT_NOTE = (
     "TCDB has no numbered release. The four files were downloaded on 2026-10-21 and are pinned as they were then: the "
     "FASTA of every protein (/public/tcdb, Last-Modified 2025-08-04; 24,281 proteins, while the home page counted 24,776 "
-    "that day), and the family, substrate and TC-System tables the site generates at each request."
+    "that day), and the family, substrate and TC-System tables the site generates at each request. The substrate table "
+    "was renewed on 2026-10-22 (T428: TC 2.A.106.1.7 gained calcium ion and hydron); the other three were unchanged."
 )
 LICENCE = (
     "tcdb.org, the footer of every page: \"The text of this website is available for modification and reuse under the "
@@ -159,8 +160,8 @@ SUBSTRATES = TcdbPin(
     "substrates.tsv",
     f"{_SITE}/cgi-bin/substrates/getSubstrates.py",
     SORTED_LINES,
-    449693,
-    "b74c28138172d3830dd3c61f5307d0e2d0144e716aa9198d73f3c55f6b45e4ef",
+    449735,
+    "4041a02b8fa43e2cb6628a57175e2d72e7cd566160fb6ab636c654030688d82d",
 )
 #: The TC-System page, for the names of the classes and subclasses.
 SYSTEM_PAGE = TcdbPin(
