@@ -1,6 +1,6 @@
 # T402 · icsbgc: its FASTA+GFF3 reader makes one CDS of every exon line, does not decode GFF3 values, and reads an NCBI CDS `Name` (the protein accession) as a gene label
 
-**Status:** todo (part 3 needs a decision, parts 1 and 2 are decision-free)
+**Status:** parts 1 and 2 done (t402-icsbgc-gff3-reader-merges-exons-and-decodes-escapes, <this commit>; 5,418 unit tests, ruff 0; real icsbgc on Af293 base vs branch, GenBank and FASTA+GFF3, `--skip-cassis` and with the real cassis.pl; the published seqret pair of Fungal_ICSBGCs compared; the synthesis A/B on Af293); part 3 (a GFF3 `Name` read as a gene label) awaits the user's decision and is NOT implemented; follow-up T409 todo (Parent or ID as the grouping key, a decision)
 
 **Feature:** BGC Mining (Step 1) / icsbgc inputs (follow-up of T364)
 
@@ -81,4 +81,45 @@ everywhere the project reads a GFF3 label.
 
 ## Outcome
 
-(empty until the card is run)
+Parts 1 and 2 are done on branch `t402-icsbgc-gff3-reader-merges-exons-and-decodes-escapes` (off T364's tip `f35b166f`); part 3 is not
+implemented and nothing that reads a GFF3 `Name` as a gene label was touched.
+
+**What changed**
+- `consolidation/genome_io.py` is the one home of GFF3 reading: `read_gff3_gene_models` (the phase 1 of `create_records_from_fasta_gff`, moved
+  as it was: the `CDS` lines grouped by `Parent`, else `ID`, else coordinates), `gff3_cds_location` (the parts in transcript order and the
+  first part's phase, moved out of the synthesis), `parse_gff3_attributes` / `parse_gff3_attribute_texts`, `gff3_decode_value` (the new
+  decoder, GFF3 v1.26: a run of `%XX` is UTF-8, one that is not stays as written) and `gff3_attribute_value` (the encoder T195 put in
+  `etl.py`, moved here, still importable from `etl`). The synthesis and `funsuite icsbgc` read a GFF3 through them: never two parsers.
+- `icsbgc.parse_genome_inputs` makes one `CDSAnnotation` per gene model (the span of the whole gene, a `join` location, the protein of the
+  joined parts from the first part's phase through `derive_cds_translation`), takes its labels from the first line, and says what it skips
+  (`GenomeData.notes`): parts on both strands, a strand column that is not `+` / `-`, parts on more than one record; a CDS with no
+  derivable protein (an in-frame stop) is kept and not scanned, and said. The locus GFF3 writes values with `gff3_attribute_value` (`%`, `;`
+  `=` `&` `,` and the control characters), not the two `str.replace` of before.
+- Tests: 8 new in `tests/test_icsbgc.py`, 9 cases (one CDS per gene on both strands and in either line order, the phase, GenBank vs GFF3 reader
+  parity, reader vs synthesis parity, the strand / record / stop notes, the decoded labels, the decode-encode round trip in the locus
+  files; all 9 cases fail on the base) and 23 cases in `tests/test_consolidation.py::TestGff3Values`. Docs: `docs/bgc_mining.md` (icsbgc section, §3.2),
+  `docs/data_dictionary.md` (`gene_name`, `product`), the `icsbgc.py` and `genome_io.py` docstrings.
+
+**Verified (Af293 `GCF_000002655.1`, copies under the session scratchpad `T402/`)**
+- Reader: base 30,114 CDS for 9,823 locus tags (7,918 tags on more than one record), 503 products with a `%2C`; branch 9,823 CDS, one per
+  tag, no escape left. Against the GenBank reader, every one of the 9,823 CDS has the same contig, span, strand, protein id and protein
+  sequence (4 products differ by the whitespace of a GenBank line wrap).
+- `--skip-cassis`, base -> branch, FASTA+GFF3: `AFUA_3G13690` 3,610,635-3,610,992 (358 bp) 108.8 -> 3,610,635-3,612,376 (1,742 bp) 318.6;
+  `AFUA_5G02660` 698,287-699,049 (763) 105.4 -> 696,714-699,049 (2,336) 310.7; `AFUA_4G01420` unchanged 373,174-374,814 273.7;
+  `AFUA_4G01370` 362,611-362,971 (361) 83.6 -> 361,058-362,971 (1,914) 196.9. `diff <(cut -f4-9 ...)` of the GenBank and the FASTA+GFF3
+  summaries is empty, and so are columns 2 to 23 (E-values included). The GenBank route is byte-identical to the base (summary, JSON,
+  `.gbk`, `.fna`) except the locus `.gff`, where a comma of `/sec_met_domain` is now `%2C`.
+- With the real cassis.pl (4 anchors, FASTA+GFF3): same borders, the loci hold 11 / 8 / 12 / 5 genes where the fragments gave 30 / 20 / 30 /
+  14 records, 27 flanking genes searched against Pfam instead of 76 (`Z` 9,823 instead of 29,716); the GenBank route (cassis tables reused
+  from this run) gives the same summary and region files, feature by feature, but for `/gene` (part 3: 25 genes whose GFF3 `Name` is
+  their protein accession) and the sample name.
+- Upstream: seqret itself is not installed here. Its GFF3 reader was read in the EMBOSS source (`ajfeatread.c`: lines with the same `ID` are
+  one feature, `join(...)` on output, values percent-decoded) and the published `Cluster_1` (GFF3 in, GenBank out) was compared with the
+  reader: 18 CDS (13 joins) vs seqret's 18 (13 joins), 18 / 18 equal exon parts, products (48 `%2C` in that GFF3, decoded) and proteins; the base
+  reader gave 51 CDS.
+- The synthesis (`create_records_from_fasta_gff`), base vs branch on Af293: 19,646 features, 164 differ, all and only by the 169 `%2C` now
+  decoded.
+
+**Found, not decided (card T409):** the shared reader groups by `Parent` first (the T309 rule, pinned by
+`test_minus_strand_two_exon_cds_matches_biopython`); the specification and `seqret` group by `ID`. Identical on Af293 (9,823 groups either
+way); different for a transcript with two CDS of different `ID` and for a GFF3 that numbers its exons.

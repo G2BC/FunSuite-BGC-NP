@@ -1825,6 +1825,92 @@ class TestTaxonomicMetadata:
         assert "gff_path" not in inspect.signature(extract_taxonomic_metadata).parameters
 
 
+class TestGff3Values:
+    """The GFF3 reader the FASTA + GFF3 synthesis and `funsuite icsbgc` share (T402): percent-decoding, grouping."""
+
+    @pytest.mark.parametrize(
+        ("written", "text"),
+        [
+            ("Pfs%2C NACHT", "Pfs, NACHT"),
+            ("a%3Bb%3Dc%26d", "a;b=c&d"),
+            ("100%25", "100%"),
+            ("n%C3%A9", "n\u00e9"),  # the UTF-8 bytes of one character
+            ("tab%09new%0Aline%0D", "tab\tnew\nline\r"),
+            ("50% pure", "50% pure"),  # a % that starts no escape
+            ("%2", "%2"),
+            ("bad%FF", "bad%FF"),  # not UTF-8: left as the file wrote it
+            ("%41%FF", "%41%FF"),  # a run is decoded whole or not at all
+            ("%2c", ","),  # hexadecimal digits of either case
+            ("plain", "plain"),
+            ("", ""),
+        ],
+    )
+    def test_decode(self, written, text):
+        assert genome_io.gff3_decode_value(written) == text
+
+    @pytest.mark.parametrize(
+        "text",
+        ["Pfs, NACHT; a=b & c", "100%", "%41 is not an A", "n\u00e9", "tab\there\nnewline", "\x01\x7f", ""],
+    )
+    def test_the_writer_and_the_reader_are_inverse(self, text):
+        assert genome_io.gff3_decode_value(gff3_attribute_value(text)) == text
+
+    def test_values_are_split_before_they_are_decoded(self):
+        attrs = genome_io.parse_gff3_attributes(
+            "ID=cds1;Parent=a%2Cb, c;start_range=.,216;product=Pfs%2C NACHT;empty=;noequals;=novalue;flag"
+        )
+        assert attrs["ID"] == ["cds1"]
+        assert attrs["Parent"] == ["a,b", "c"]  # an escaped comma is text, an unescaped one separates
+        assert attrs["start_range"] == [".", "216"]  # NCBI's two-value attribute, as the synthesis always read it
+        assert attrs["product"] == ["Pfs, NACHT"]
+        assert attrs["empty"] == [""] and "noequals" not in attrs and "flag" not in attrs
+
+    def test_a_label_is_read_whole_even_when_its_comma_is_not_escaped(self):
+        texts = genome_io.parse_gff3_attribute_texts("product=Pfs, NACHT and Ankyrin;gene=g%3Bx;Parent=a,b;ID=cds1")
+        assert texts == {"product": "Pfs, NACHT and Ankyrin", "gene": "g;x", "Parent": "a,b", "ID": "cds1"}
+
+    def test_the_cds_lines_of_a_transcript_are_one_group_whatever_their_ids(self, tmp_path):
+        """Parent, else ID, else the coordinates (the rule since T309). A transcript whose CDS lines carry an ID
+        each is one CDS; the specification's two CDS of one mRNA (alternative start codons, one ID each) would be one
+        too: which rule to follow there is card T409."""
+        gff = tmp_path / "g.gff3"
+        gff.write_text(
+            "##gff-version 3\n"
+            "s\tt\tgene\t1\t90\t.\t+\t.\tID=g1\n"
+            "s\tt\tmRNA\t1\t90\t.\t+\t.\tID=t1;Parent=g1\n"
+            "s\tt\tCDS\t1\t30\t.\t+\t0\tID=c1;Parent=t1\n"
+            "s\tt\tCDS\t61\t90\t.\t+\t0\tID=c2;Parent=t1\n"
+            "s\tt\tCDS\t100\t120\t.\t+\t0\tID=same;locus_tag=a\n"
+            "s\tt\tCDS\t130\t150\t.\t+\t0\tID=same;locus_tag=a\n"
+            "s\tt\tCDS\t200\t220\t.\t-\t0\tlocus_tag=alone\n"
+            "too\tfew\tcolumns\n"
+            "s\tt\tCDS\tx\t5\t.\t+\t0\tID=bad\n",
+            encoding="utf-8",
+        )
+        models = genome_io.read_gff3_gene_models(gff)
+        assert {key: [(p.start, p.end) for p in parts] for key, parts in models.cds_groups.items()} == {
+            "t1": [(1, 30), (61, 90)],
+            "same": [(100, 120), (130, 150)],
+            "s_200_220": [(200, 220)],
+        }
+        assert sorted(models.parents) == ["g1", "t1"]
+
+    def test_the_synthesis_decodes_the_values_it_copies(self, tmp_path):
+        (tmp_path / "g.fasta").write_text(">s\n" + "ATG" + "GCC" * 20 + "TAA\n", encoding="utf-8")
+        (tmp_path / "g.gff3").write_text(
+            "##gff-version 3\n"
+            "s\tt\tgene\t1\t66\t.\t+\t.\tID=g1;Name=pks%3BA\n"
+            "s\tt\tmRNA\t1\t66\t.\t+\t.\tID=t1;Parent=g1;product=Pfs%2C NACHT and Ankyrin domain protein\n"
+            "s\tt\tCDS\t1\t66\t.\t+\t0\tID=c1;Parent=t1;start_range=.,216\n",
+            encoding="utf-8",
+        )
+        record = create_records_from_fasta_gff(tmp_path / "g.fasta", tmp_path / "g.gff3")["s"]
+        cds = next(f for f in record.features if f.type == "CDS")
+        assert cds.qualifiers["product"] == ["Pfs, NACHT and Ankyrin domain protein"]
+        assert cds.qualifiers["gene"] == ["pks;A"]
+        assert cds.qualifiers["start_range"] == [".", "216"]
+
+
 class TestFastaGffSynthesis:
     """Test GenBank record synthesis from FASTA + GFF3 files."""
 
