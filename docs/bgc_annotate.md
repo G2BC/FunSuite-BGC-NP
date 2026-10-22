@@ -640,6 +640,13 @@ ingested at all since T370).
   and overlapping coordinates) is one support item that lists both sources, never counted twice for a level or a role. The
   same CAZy family named by two annotators (dbCAN's `cazy_family` or `cazy_family_candidate`, CUPP's `cupp_group`,
   eggNOG-mapper's `orthology_cazy`) is one item (T395, T399), however many of them name it: the consensus of P8 rests on one fact reported by several sources.
+  **A GO term on a gene is one item whichever source gave it** (T400, decision 47): InterProScan's InterPro2GO term
+  (`go_term`, `db_name` `InterPro`), PANTHER's own tree-node term (`go_term`, `db_name` `PANTHER`, both
+  `interproscan_ingest`'s), eggNOG-mapper's and antiSMASH's Pfam-to-GO (`antismash_go`) are one item for the same term, the
+  two InterProScan sources included (until policies 1.5.1 a term was merged only across annotators, so the two rows of
+  `interproscan_ingest` counted twice, and which pairs that reached depended on the order of the rows). Every row stays in
+  the evidence with its source; nothing but the count in the gene's `summary` ("N support item(s) in M informative row(s)")
+  reads the items, no role, level, class, flag or conflict does.
 - **P15 Bacterial-only outputs never set a role (fixed).** antiSMASH TTA rows are E5 and never set a role or a level;
   antiSMASH's bacterial-trained predictions (A-domain and AT specificity, KR stereochemistry, T2PKS, RRE, Resfams, smCOG) are
   ≤ E4 and never set a role alone. antiSMASH's TFBS hits are not ingested (T370, decision 42: every PWM of its finder is a
@@ -660,7 +667,7 @@ predictions of one property (a gene role, a product class) are separate votes, n
 |---|---|---|
 | Pfam domains, antiSMASH `--fullhmmer` / `--clusterhmmer` | InterProScan 6 Pfam (T268) | T268 is the domain source; `antismash_pfam` is confirmation; same accession + overlapping coordinates = one item (measured by T268 on NC_007199.1's 177 BGC genes: 182 (gene, accession) pairs shared, every one with overlapping coordinates; 6 only in antiSMASH's Pfam 35.0, 33 only in InterProScan's Pfam 38.2) |
 | TIGRFAM domains, antiSMASH `--tigrfam` | InterProScan 6 NCBIfam, which holds the former TIGRFAMs (T268) | as above. Measured by T268 on NC_007199.1's 177 BGC genes: the accessions are the same `TIGRnnnnn` identifiers, and each of antiSMASH's 14 (gene, accession) pairs is an NCBIfam match of the same gene at overlapping coordinates; NCBIFAM 20.0 adds 7 (3 `TIGR`, 4 `NF` models) |
-| GO terms, antiSMASH `--pfam2go` | InterPro2GO (T268), eggNOG GO (T271) | one GO term is one item listing every source (T268 on NC_007199.1: 187 (gene, term) pairs shared, 5 only from Pfam2GO, 98 only from InterPro2GO; T271 on the same 177 genes: eggNOG-mapper's 1,196 (gene, term) pairs on 99 genes share 81 with InterPro2GO's 285 (1,115 only from eggNOG, 204 only from InterPro2GO) and 56 with Pfam2GO's 192) |
+| GO terms, antiSMASH `--pfam2go` | InterPro2GO (T268), PANTHER's tree-node GO terms (T343, T344: `interproscan_ingest`'s too, `db_name` `PANTHER`), eggNOG GO (T271) | one GO term on a gene is one item listing every source, whichever annotator or `db_name` gave it (T400, decision 47: InterPro and PANTHER are one annotator's two sources; T344 on the same 177 genes: PANTHER's 223 `go_term` rows on 73 genes share 60 (gene, term) pairs on 42 genes with InterPro2GO's) (T268 on NC_007199.1: 187 (gene, term) pairs shared, 5 only from Pfam2GO, 98 only from InterPro2GO; T271 on the same 177 genes: eggNOG-mapper's 1,196 (gene, term) pairs on 99 genes share 81 with InterPro2GO's 285 (1,115 only from eggNOG, 204 only from InterPro2GO) and 56 with Pfam2GO's 192) |
 | MITE labels, antiSMASH genefunctions (identity ≥ 60 %, region genes) | T270's MITE search (all BGC genes, sensitive settings, reaction metadata) | T270 stays the only E1 path; antiSMASH's label is confirmation |
 | BGC similarity to MIBiG, antiSMASH `--cb-knownclusters` / `--cc-mibig` (T267) | consolidation's MIBiG search and BiG-SCAPE families (T269); protein-level MIBiG hits (T270) | BGC context only; never a protein function. A `mibig_hit` row (T269) whose `method` is antiSMASH's is the KnownClusterBlast hit T267's `mibig_similarity` rows also hold for the BGC's region (same accession): one item (§13) |
 | ClusterBlast general, antiSMASH `--cb-general` | none (cblaster dropped) | BGC context only |
@@ -940,7 +947,7 @@ its run is the one `localization` (§14) and `transcription_factors` (§15) read
    |---|---|---|
    | `domain` | E3 for a domain or family model (Pfam, NCBIFAM, PANTHER, CDD, CATH-Gene3D, CATH-FunFam, SUPERFAMILY, PIRSF, PIRSR, SFLD, HAMAP, PRINTS, PROSITE patterns and profiles, SMART); E5 for COILS, MobiDB-lite and AntiFam (a coiled coil, a disordered region and AntiFam's "likely spurious ORF" never inform a role, §5); E4 for an ML-based member's domain prediction (InterPro-N, which FunSuite does not run) | one per location of every member match: `feature_id` the member's accession, `feature_label` its description, `q_start`/`q_end` the location, `db_name`/`db_version` the member and its release (the JSON's `signatureLibraryRelease`) |
    | `domain_architecture` | E3 | one per protein with a Pfam or NCBIfam match: the ordered non-overlapping Pfam and NCBIfam matches, `feature_id` their accessions joined by `-` (`PF01546-PF07687`), a FunSuite rule (below) |
-   | `go_term` | E3 | one per GO term and source of the protein: the InterPro entries of its matches (InterPro2GO, `db_name` `InterPro` and the InterPro release), and PANTHER's own terms when its TreeGrafter step assigned a subfamily (`db_name` `PANTHER`) |
+   | `go_term` | E3 | one per GO term and source of the protein: the InterPro entries of its matches (InterPro2GO, `db_name` `InterPro` and the InterPro release), and PANTHER's own terms when its TreeGrafter step assigned a subfamily (`db_name` `PANTHER`); a term both give a gene is two rows, one per source, and one support item (P14, T400) |
    | `pathway` | E3 | one per MetaCyc pathway and per Reactome event of a fungal species the InterPro entries of the protein's matches cross-reference (`<database>:<id>`, `MetaCyc:PWY-2941`, `Reactome:R-SCE-1614635`), as InterPro gives them; the Reactome events of the other species InterPro lists are counted in the summary, not written (the pathway rule, item 3; decision 41, card T325) |
    | `miner_core_call` | E3 | SMIPS's anchor type of an anchor gene (`SMIPS:<anchor type>`, `SMIPS:NRPS`), read through `consolidation.parsers.smips` from `smips.pl`'s `*.anchor_genes.csv`; the gene ids are tied to sequences through the FASTA SMIPS read (`smips/proteins.fasta`), else the run's identifiers |
 
@@ -2772,9 +2779,27 @@ optional, so an annotator that is not in the list is said not read, never read f
     `metadata.reconciliation`**; 79 gene records differ: the six P450s, whose `subclass` (the most specific `cyp_clade` id)
     is now the subfamily and whose summary says "Class: cytochrome P450 (PTHR24287:SF5)" (their support items are the
     same, 140 for AFUA_6G08460 before and after: P14 still counts the PANTHER match once), and 73 genes whose summary only
-    counts more support items (for example 21 to 23) because of the PANTHER GO terms. That count is P14's and counts
+    counts more support items (for example 21 to 23) because of the PANTHER GO terms. That count is P14's and counted
     twice 60 (gene, GO term) pairs on 42 genes: the term PANTHER gives is the one InterPro already gave for the same
-    gene, both rows are `interproscan_ingest`'s, and P14 merges a GO term only across annotators (card T400).
+    gene, both rows are `interproscan_ingest`'s, and P14 then merged a GO term only across annotators.
+    **Card T400 (decision 47, 2026-10-22) counts a GO term once per gene whichever source gave it** (policies 1.4.0 to
+    1.4.1 on its branch, 1.5.0 to 1.5.1 once merged after T399; §6.2 P14). *Re-run from the cache* on two clones of this section's `fixed` tree (the same splice of the real
+    PANTHER rows, T344's tip against the T400 branch, 6 to 9 s each, no network; the base reproduces the tree it started
+    from: genes, BGC records and `metadata.reconciliation` equal): of the 60 pairs, **39 on 32 genes had been counted
+    twice** and are now one item (26 genes lose 1 item, 5 lose 2, one loses 3; for example AFUA_6G12020, three pairs,
+    "20 support item(s) in 24 informative row(s)" became "17 in 24"), and **21 on 18 genes (10 of them with no change at
+    all) had already been merged by the old rule's row order**: it joined a row to the FIRST row of the term only when
+    its annotator differed, so where eggNOG-mapper's or antiSMASH's row of the term came before the two InterProScan
+    rows both joined it, and where an InterProScan row came first the second one stayed apart. The new rule does not
+    depend on the order (the 39 are exactly the pairs whose first row, in the rows the rule was given, is
+    InterProScan's). The 177 gene records differ in **nothing but the `summary` of those 32**, and in it only the number
+    of support items (the number of informative rows is the same: AFUA_6G03490's "181 support item(s) in 184
+    informative row(s)" is "180 in 184"); the evidence tables are byte-identical (both rows of a term stay, each with its
+    source). No role, level, protein class, subclass, integrity, flag, conflict or tool list moved and no BGC record
+    changed; `metadata.reconciliation` differs only in its `version` and in the policies file's `version` and `sha256`.
+    Of the exports, the gene table and the GFF3 differ on 32 lines each and six GenBank files on the qualifiers of the
+    same 32 genes, all in the support-item number. No role or level reads the count (it is only a sentence of the
+    summary), so nothing else could move.
 
 ## 23. Reconciliation (`annotation_reconcile`, T279)
 

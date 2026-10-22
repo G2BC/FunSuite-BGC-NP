@@ -11,7 +11,8 @@
 # The first part of the reconciliation version is the sha256 of this file as applied: the file, the values it reads from
 # TOOL_DEFAULTS and the primary-metabolism KO list (§6.1 rule 2; reconcile.reconciliation_version).
 
-version: "1.5.0"  # 1.5.0 (T399, decision 46): dbCAN's vote in the CAZy consensus (P8) is also the family one of its profile
+version: "1.5.1"  # 1.5.1 (T400, decision 47): P14 counts a GO term once per gene whichever source gave it (InterPro, PANTHER);
+# 1.5.0 (T399, decision 46): dbCAN's vote in the CAZy consensus (P8) is also the family one of its profile
 # methods names where its own rule kept no family row (feature types of a source, the candidate's E4 cap); 1.4.0 (T395,
 # decision 45, on top of T392): the CAZy consensus (P8) and P14 counts a family once;
 # 1.3.0 (T392): P4 keeps a role the gene's class gives and only flags, P13 flags every edge gene P4 flags; 1.2.0 (T342):
@@ -261,8 +262,9 @@ policies:
   P14:
     rule: >-
       A fact two sources report (the same accession or GO term or CAZy family, overlapping coordinates where both have
-      them) is one support item listing both sources; a row a P450 housekeeping class names as its support is part of
-      that item. Items are what a summary counts, never rows.
+      them) is one support item listing both sources; a GO term on a gene is one item whichever source gave it, even two
+      sources of one annotator (InterProScan's InterPro2GO mapping and PANTHER's own terms, T400); a row a P450
+      housekeeping class names as its support is part of that item. Items are what a summary counts, never rows.
     same_accession_feature_types: [domain, antismash_pfam, antismash_tigrfam, cyp_clade]
     same_term_feature_types: [go_term, antismash_go]
     supports_qualifier: {cyp_housekeeping: supports}
