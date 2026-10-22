@@ -6,6 +6,7 @@ import { HomePage } from './pages/HomePage';
 import { DashboardPage } from './pages/DashboardPage';
 import { DiscoveryPage } from './pages/DiscoveryPage';
 import { ExplorerPage } from './pages/ExplorerPage';
+import { BgcAnnotatePage } from './pages/BgcAnnotatePage';
 import { VisualizerPage } from './pages/VisualizerPage';
 import { NetworkPage } from './pages/NetworkPage';
 import { ProgressPage } from './pages/ProgressPage';
@@ -13,7 +14,8 @@ import { AboutPipelinePage } from './pages/AboutPipelinePage';
 import { HelpPage } from './pages/HelpPage';
 import { AlertCircle, Loader2 } from 'lucide-react';
 import { ThemeProvider } from './context/ThemeContext';
-import { BGC_MINING, BIOACTIVITY_PROPERTIES, CHEMICAL_CLASSIFICATION, CHEMICAL_STRUCTURE, stepOfRoute } from './utils/steps';
+import { BGC_ANNOTATE, BGC_MINING, BIOACTIVITY_PROPERTIES, CHEMICAL_CLASSIFICATION, CHEMICAL_STRUCTURE, stepOfRoute } from './utils/steps';
+import { parseBgcRoute } from './utils/bgcRoute';
 
 const AppContent: React.FC = () => {
   const [currentRoute, setCurrentRoute] = useState<string>(window.location.hash || '#/');
@@ -88,12 +90,16 @@ const AppContent: React.FC = () => {
       );
     }
 
-    // The step pages, by the step's id (utils/steps.ts, T253): the BGC Mining overview (also at #/dashboard), then the
-    // Chemical Structure, Chemical Classification and Bioactivity & Properties views of the discovery page. BGC Annotate has
-    // no page yet (card T351; its tab on the BGC page is T281's); the old numbered routes are gone and fall to the Home fallback below.
+    // The step pages, by the step's id (utils/steps.ts, T253): the BGC Mining overview (also at #/dashboard), BGC Annotate's page
+    // (T351: one row per cluster, each opening the BGC page on its BGC Annotate tab, T281's), then the Chemical Structure,
+    // Chemical Classification and Bioactivity & Properties views of the discovery page. The old numbered routes are gone and fall
+    // to the Home fallback below.
     const stepPage = stepOfRoute(currentRoute);
     if (stepPage === BGC_MINING) {
       return <DashboardPage navigate={navigate} />;
+    }
+    if (stepPage === BGC_ANNOTATE) {
+      return <BgcAnnotatePage navigate={navigate} />;
     }
     if (stepPage === CHEMICAL_STRUCTURE || stepPage === CHEMICAL_CLASSIFICATION || stepPage === BIOACTIVITY_PROPERTIES) {
       return <DiscoveryPage navigate={navigate} stageFocus={stepPage} />;
@@ -104,10 +110,10 @@ const AppContent: React.FC = () => {
       return <DiscoveryPage navigate={navigate} stageFocus="all" />;
     }
 
-    // Match #/bgcs/:id
-    if (currentRoute.startsWith('#/bgcs/')) {
-      const bgcId = currentRoute.replace('#/bgcs/', '').trim();
-      return <VisualizerPage bgcId={bgcId} navigate={navigate} />;
+    // Match #/bgcs/:id and #/bgcs/:id?tab=:tab (the tab the page opens on, utils/bgcRoute.ts, T351)
+    const bgcPage = parseBgcRoute(currentRoute);
+    if (bgcPage) {
+      return <VisualizerPage bgcId={bgcPage.bgcId} tab={bgcPage.tab} navigate={navigate} />;
     }
 
     // Match #/visualizer

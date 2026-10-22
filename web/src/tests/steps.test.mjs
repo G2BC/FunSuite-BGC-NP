@@ -63,11 +63,11 @@ function findings(mod) {
   } catch {
     /* refused, as it must be */
   }
-  // 2. the routes of the step pages (§3.8): the kebab id, `#/dashboard` kept for BGC Mining, BGC Annotate has none yet (card T351)
+  // 2. the routes of the step pages (§3.8): the kebab id, `#/dashboard` kept for BGC Mining, and BGC Annotate's own page (T351)
   const routes = Object.fromEntries(python.map((step) => [step.kebab, mod.stepRoute(step.kebab)]));
   const wantRoutes = {
     'bgc-mining': '#/bgc-mining',
-    'bgc-annotate': null,
+    'bgc-annotate': '#/bgc-annotate',
     'chemical-structure': '#/chemical-structure',
     'chemical-classification': '#/chemical-classification',
     'bioactivity-properties': '#/bioactivity-properties',
@@ -78,8 +78,14 @@ function findings(mod) {
     if (mod.stepOfRoute(old) !== null) found.push(`the removed route ${old} still opens a step page`);
   }
   for (const [id, route] of Object.entries(wantRoutes)) if (route && mod.stepOfRoute(route) !== id) found.push(`${route} does not open ${id}`);
-  if (mod.stepsWithPages().map((step) => step.id).join(',') !== 'bgc-mining,chemical-structure,chemical-classification,bioactivity-properties') {
+  // all five steps have a page since T351, in the order of the steps (the navigation's five step tabs)
+  if (mod.stepsWithPages().map((step) => step.id).join(',') !== 'bgc-mining,bgc-annotate,chemical-structure,chemical-classification,bioactivity-properties') {
     found.push('the navigation lists a step with no page, or misses one');
+  }
+  if (mod.stepRoute('bgc-annotate') !== '#/bgc-annotate' || mod.stepOfRoute('#/bgc-annotate') !== 'bgc-annotate') found.push('BGC Annotate has no page at #/bgc-annotate');
+  // the BGC page's tab address is not a step page: `?tab=annotate` and the bare BGC route open no step
+  for (const other of ['#/bgc-annotate?tab=annotate', '#/bgcs/BGC_001?tab=annotate', '#/bgc-annotate/', '#/bgc-annotate ']) {
+    if (mod.stepOfRoute(other) !== null) found.push(`${other} opens a step page`);
   }
   // the server's stages: the five, with their badges and titles, are read as sent; any other shape is refused
   const sent = python.map((step) => ({
@@ -152,6 +158,8 @@ describe('The five steps in the web: one catalogue, the same as the Python step 
     const navbar = fs.readFileSync(path.join(webDir, 'src', 'components', 'layout', 'Navbar.tsx'), 'utf-8');
     assert.doesNotMatch(app, /#\/step\d|#\/structures|#\/classification'|#\/bioactivity'/);
     assert.match(app, /const stepPage = stepOfRoute\(currentRoute\);/);
+    // T351: BGC Annotate's page is a step page like the others, read from the catalogue by its id
+    assert.match(app, /if \(stepPage === BGC_ANNOTATE\) \{\s*return <BgcAnnotatePage navigate=\{navigate\} \/>;\s*\}/);
     assert.match(navbar, /const dashboardItems = stepsWithPages\(\)\.map\(\(step\) => \(\{\n\s+id: step\.id,\n\s+label: stepLabel\(step\.id\),/);
     assert.doesNotMatch(navbar, /id: 'step\d'/);
   });
@@ -177,7 +185,10 @@ describe('The battery can fail: mutated copies of utils/steps.ts disagree with i
     ['the label drops the badge', 'return `${stepBadge(id)}: ${stepTitle(id)}`;', 'return stepTitle(id);'],
     ['an unknown id is an empty badge', "if (!step) throw new Error(", "if (!step) return { id, order: 0, title: '', after: [] } as PipelineStep;\n  if (!step) throw new Error("],
     ['the old route stays', "const ROUTE_ALIASES: Readonly<Record<string, StepId>> = { '#/dashboard': BGC_MINING };", "const ROUTE_ALIASES: Readonly<Record<string, StepId>> = { '#/dashboard': BGC_MINING, '#/step2': CHEMICAL_STRUCTURE };"],
-    ['BGC Annotate gets a page', "  [BGC_MINING]: '#/bgc-mining',\n", "  [BGC_MINING]: '#/bgc-mining',\n  [BGC_ANNOTATE]: '#/bgc-annotate',\n"],
+    ['BGC Annotate loses its page', "  [BGC_ANNOTATE]: '#/bgc-annotate',\n", ''],
+    ['BGC Annotate gets another address', "[BGC_ANNOTATE]: '#/bgc-annotate',", "[BGC_ANNOTATE]: '#/bgc-annotate/',"],
+    ['BGC Annotate shares the Chemical Structure address', "[BGC_ANNOTATE]: '#/bgc-annotate',", "[BGC_ANNOTATE]: '#/chemical-structure',"],
+    ['the dashboard alias opens BGC Annotate', "{ '#/dashboard': BGC_MINING }", "{ '#/dashboard': BGC_MINING, '#/bgc-annotate?tab=annotate': BGC_ANNOTATE }"],
     ['#/dashboard is dropped', "const ROUTE_ALIASES: Readonly<Record<string, StepId>> = { '#/dashboard': BGC_MINING };", "const ROUTE_ALIASES: Readonly<Record<string, StepId>> = {};"],
     ['the layout is 4', 'export const PIPELINE_LAYOUT = 5;', 'export const PIPELINE_LAYOUT = 4;'],
     ['a record without a layout is read', 'return !!record && record.pipeline_layout !== PIPELINE_LAYOUT;', 'return !!record && record.pipeline_layout !== undefined && record.pipeline_layout !== PIPELINE_LAYOUT;'],

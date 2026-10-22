@@ -293,6 +293,14 @@ export const ANNOTATION_NOT_IN_DATASET = `The loaded dataset holds no ${STEP} su
 /** A summary of a run that ran no annotator (`tools_run` is `[]`): the report's own state `no_annotator_run`. */
 export const ANNOTATION_NO_ANNOTATOR = `${STEP} ran no annotator on this sample, so nothing was annotated: its report gives every gene of this cluster the role Unknown at level E5 with no annotator run on it. That is the absence of an annotation, not a finding.`;
 
+/**
+ * The same two states for the whole sample, on the step page (T351): no cluster of the dataset has a summary, and every summary is
+ * of a run that ran no annotator. Written out in full, as the two above are (the component scan harvests each sentence from its
+ * literal), and `annotationRecord.test.mjs` pins all four word for word.
+ */
+export const ANNOTATION_NONE_IN_DATASET = `The loaded dataset holds no ${STEP} summary for any cluster: ${STEP} has not run on this sample (it runs beside ${BESIDE}, so it may still be running), its run made no summary, or its report was written for another BGC Mining result and was not merged.`;
+export const ANNOTATION_NO_ANNOTATOR_ANY = `${STEP} ran no annotator on this sample, so nothing was annotated: its report gives every gene of every cluster the role Unknown at level E5 with no annotator run on it. That is the absence of an annotation, not a finding.`;
+
 /** A gene the BGC's summary does not list, or with no summary of its own, while the BGC has one. */
 export const GENE_NOT_IN_SUMMARY = `${STEP}'s summary of this cluster does not list this gene: its report was written for another BGC Mining result. Re-run ${STEP} on this sample.`;
 
@@ -570,6 +578,63 @@ function geneIntegrities(genes: readonly GeneFeature[], tags: readonly string[])
 export function hasAnnotatorSummary(bgc?: Pick<ConsolidatedBGC, 'annotation'> | null): boolean {
   const raw: unknown = bgc?.annotation;
   return isObject(raw) && strings(raw.tools_run).length > 0;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The sample's overview: one row per BGC (the step page, T351)
+// ---------------------------------------------------------------------------------------------------------------------
+
+/** One cluster on the step page: its summary, or why it has none (the sentences of the BGC page's tab, `bgcAnnotation`). */
+export type OverviewRow =
+  | { state: 'not_in_dataset'; bgcId: string; consensusClass: string; note: string }
+  | { state: 'no_annotator'; bgcId: string; consensusClass: string; note: string }
+  | { state: 'annotated'; bgcId: string; consensusClass: string; summary: BgcSummaryView };
+
+/** How many clusters are in each state. */
+export interface OverviewCounts {
+  clusters: number;
+  annotated: number;
+  noAnnotator: number;
+  notInDataset: number;
+}
+
+/**
+ * The step page's view of a dataset: why there is nothing to list (every cluster is in the one state without a summary: the
+ * page-level sentence, not the cluster-level one), or one row per cluster in the dataset's order. A mix of clusters with and
+ * without a summary is rows, each saying its own state. `methods` are the distinct reconciliation methods the summaries record.
+ */
+export type AnnotationOverview =
+  | { state: 'not_in_dataset'; note: string; counts: OverviewCounts }
+  | { state: 'no_annotator'; note: string; counts: OverviewCounts }
+  | { state: 'rows'; rows: OverviewRow[]; counts: OverviewCounts; methods: string[] };
+
+/** How many clusters are in each state, in words: `9 clusters: 7 with a summary, 2 from a run that ran no annotator.` (a state with none is left out). */
+export function overviewWords(counts: OverviewCounts): string {
+  const parts = [`${counts.annotated} with a summary`];
+  if (counts.noAnnotator > 0) parts.push(`${counts.noAnnotator} from a run that ran no annotator`);
+  if (counts.notInDataset > 0) parts.push(`${counts.notInDataset} with no summary in the loaded dataset`);
+  return `${counts.clusters} ${counts.clusters === 1 ? 'cluster' : 'clusters'}: ${parts.join(', ')}.`;
+}
+
+/** The BGC Annotate summaries of `bgcs`, one row per cluster, in the words of the BGC page's tab. Empty `bgcs` is the caller's case. */
+export function annotationOverview(bgcs: readonly Pick<ConsolidatedBGC, 'consolidated_id' | 'consensus_class' | 'annotation' | 'genes'>[]): AnnotationOverview {
+  const rows: OverviewRow[] = bgcs.map((bgc) => {
+    const view = bgcAnnotation(bgc);
+    const head = { bgcId: bgc.consolidated_id, consensusClass: text(bgc.consensus_class) ?? '' };
+    if (view.state === 'annotated') return { state: 'annotated', ...head, summary: view.summary };
+    return { state: view.state, ...head, note: view.note };
+  });
+  const counts: OverviewCounts = {
+    clusters: rows.length,
+    annotated: rows.filter((row) => row.state === 'annotated').length,
+    noAnnotator: rows.filter((row) => row.state === 'no_annotator').length,
+    notInDataset: rows.filter((row) => row.state === 'not_in_dataset').length,
+  };
+  if (rows.length > 0 && counts.notInDataset === rows.length) return { state: 'not_in_dataset', note: ANNOTATION_NONE_IN_DATASET, counts };
+  if (rows.length > 0 && counts.noAnnotator === rows.length) return { state: 'no_annotator', note: ANNOTATION_NO_ANNOTATOR_ANY, counts };
+  const summaries = rows.flatMap((row) => (row.state === 'annotated' ? [row.summary] : []));
+  const methods = [...new Set(summaries.map((summary) => summary.method).filter((method) => method !== ''))];
+  return { state: 'rows', rows, counts, methods };
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

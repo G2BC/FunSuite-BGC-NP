@@ -44,21 +44,17 @@ import { firstDrawableCalls } from '../utils/firstDrawableCall';
 import { hasStructure } from '../utils/structureRoute';
 import { withheldReason } from '../utils/structureCompleteness';
 import { revealFocused } from '../utils/focusScroll';
+import { bgcRoute, type BgcTabId } from '../utils/bgcRoute';
 
 interface VisualizerPageProps {
   bgcId?: string;
+  /** The tab the route names (`#/bgcs/<id>?tab=<tab>`, `utils/bgcRoute.ts`, T351): the page opens on it; null/absent: its usual tab. */
+  tab?: BgcTabId | null;
   navigate: (route: string) => void;
 }
 
-type TabId =
-  | 'annotate'
-  | 'structure'
-  | 'classification'
-  | 'bioactivity'
-  | 'genes'
-  | 'mobilome'
-  | 'consensus'
-  | 'synteny';
+// The tab ids are the route's (`BGC_TAB_IDS`, in the order the tabs are listed below: bgcRoute.test.mjs compares the two).
+type TabId = BgcTabId;
 
 interface TabItem {
   id: TabId;
@@ -68,7 +64,7 @@ interface TabItem {
   highlight?: boolean;
 }
 
-export const VisualizerPage: React.FC<VisualizerPageProps> = ({ bgcId, navigate }) => {
+export const VisualizerPage: React.FC<VisualizerPageProps> = ({ bgcId, tab: routeTab = null, navigate }) => {
   const { report, selectedBgc, setSelectedBgcId } = useBgcData();
 
   const bgcs = report.bgcs || [];
@@ -83,7 +79,12 @@ export const VisualizerPage: React.FC<VisualizerPageProps> = ({ bgcId, navigate 
   // Every hook runs before the early return below: a reload of #/bgcs/<id> renders once without
   // the dataset and again with it, and React needs the same hooks both times (error #310, T83).
   // `null` means no tab picked yet: the default below then follows the BGC on screen.
-  const [activeTab, setActiveTab] = useState<TabId | null>(null);
+  // A tab named by the route (`?tab=`) is where the page opens, and again when the route names a tab while the page is already open
+  // (a link, or the browser's Back); Prev / Next BGC go to a route with no tab and keep the tab the person is on.
+  const [activeTab, setActiveTab] = useState<TabId | null>(routeTab);
+  useEffect(() => {
+    if (routeTab) setActiveTab(routeTab);
+  }, [routeTab]);
   const [selectedGene, setSelectedGene] = useState<GeneFeature | null>(null);
   // The domain picked in the assembly ribbon or in the catalytic domain table (T175): one id shared by both, so a module and
   // its row are selected together whichever was clicked. A domain id belongs to one BGC, so the selection ends with it.
@@ -126,14 +127,14 @@ export const VisualizerPage: React.FC<VisualizerPageProps> = ({ bgcId, navigate 
   const handlePrev = () => {
     if (prevBgc) {
       setSelectedBgcId(prevBgc.consolidated_id);
-      navigate(`#/bgcs/${prevBgc.consolidated_id}`);
+      navigate(bgcRoute(prevBgc.consolidated_id));
     }
   };
 
   const handleNext = () => {
     if (nextBgc) {
       setSelectedBgcId(nextBgc.consolidated_id);
-      navigate(`#/bgcs/${nextBgc.consolidated_id}`);
+      navigate(bgcRoute(nextBgc.consolidated_id));
     }
   };
 

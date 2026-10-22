@@ -161,7 +161,12 @@ the upstream source before it is coded (board protocol, rule 3). **References:**
    and the class map's (`web/src/tests/annotationRecord.test.mjs` compares them), and nothing missing is worded as a finding:
    no summary in the dataset, a run with no annotator (every gene `E5` / `unknown`: "Not computed"), an annotator that did not
    search a gene ("Not run") and one that searched it and found nothing are each said apart. The step's own page
-   (`#/bgc-annotate`, `docs/pipeline_five_steps.md` §3.8) is card T351.
+   (`#/bgc-annotate`, T351, `docs/pipeline_five_steps.md` §3.8) lists one row per cluster of the dataset with the same summary in a
+   table (genes per role and per level, the catalytic-integrity and unknown shares, the TF and TC families, the annotators that ran
+   and those that did not; `annotationRecord.ts` `annotationOverview`), and the cluster's id opens the BGC page on this tab
+   (`#/bgcs/<id>?tab=annotate`, `web/src/utils/bgcRoute.ts`). When no cluster of the dataset has a summary, or every summary is of a run
+   that ran no annotator, the page says so for the sample (the two sentences of the tab, "any cluster" for "this cluster") with the
+   command, and lists nothing; a cluster with none among clusters that have one says so in its own row.
 
 ## 3. Evidence row
 

@@ -1,0 +1,140 @@
+import { describe, it, after } from 'node:test';
+import assert from 'node:assert';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+import * as route from '../utils/bgcRoute.ts';
+
+// T351: `utils/bgcRoute.ts` is the address of a BGC's page and of one of its tabs (`#/bgcs/<id>?tab=<tab>`), so BGC Annotate's step
+// page can open each cluster on its BGC Annotate tab. This file checks it three ways:
+//   1. against the page that uses it: the tab ids are the ones `VisualizerPage` lists, in its order, and the page and `App.tsx`
+//      read the route through this module only;
+//   2. against hand-written cases: every route form, the ids that hold a dot, an underscore, a space or a `?`, a tab the page does
+//      not have, the routes that are not a BGC page's;
+//   3. against mutants: every rule is changed in a copy of the module, and the battery must notice.
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const src = path.resolve(here, '..');
+const read = (...parts) => fs.readFileSync(path.join(src, ...parts), 'utf-8');
+
+/** The ids of the tabs `VisualizerPage` builds, in its order. */
+function visualizerTabIds() {
+  const page = read('pages', 'VisualizerPage.tsx');
+  const start = page.indexOf('const tabs: TabItem[] = [');
+  assert.ok(start >= 0, 'VisualizerPage builds its tabs in a `const tabs: TabItem[]`');
+  const block = page.slice(start, page.indexOf('\n  ];', start));
+  return [...block.matchAll(/\n {6}id: '(\w+)',/g)].map((m) => m[1]);
+}
+
+/** Checks of a copy of the module (the real one, or a mutant): the list of what is wrong, empty when nothing is. */
+function findings(mod) {
+  const found = [];
+  const check = (what, actual, expected) => {
+    if (JSON.stringify(actual) !== JSON.stringify(expected)) found.push(`${what}: ${JSON.stringify(actual)}, expected ${JSON.stringify(expected)}`);
+  };
+  // 1. the tab ids are the page's, in its order
+  check('the tab ids', [...mod.BGC_TAB_IDS], visualizerTabIds());
+  check('the prefix', mod.BGC_ROUTE_PREFIX, '#/bgcs/');
+  // 2. building a route
+  check('a route with no tab', mod.bgcRoute('BGC_003_NC_007199.1'), '#/bgcs/BGC_003_NC_007199.1');
+  check('a route with a tab', mod.bgcRoute('BGC_003_NC_007199.1', 'annotate'), '#/bgcs/BGC_003_NC_007199.1?tab=annotate');
+  // 3. reading one
+  const P = (r) => mod.parseBgcRoute(r);
+  check('the bare route', P('#/bgcs/BGC_003_NC_007199.1'), { bgcId: 'BGC_003_NC_007199.1', tab: null });
+  check('the route of the BGC Annotate tab', P('#/bgcs/BGC_003_NC_007199.1?tab=annotate'), { bgcId: 'BGC_003_NC_007199.1', tab: 'annotate' });
+  for (const tab of mod.BGC_TAB_IDS) check(`the ${tab} tab`, P(`#/bgcs/x?tab=${tab}`), { bgcId: 'x', tab });
+  check('a tab the page does not have', P('#/bgcs/BGC_001?tab=settings'), { bgcId: 'BGC_001', tab: null });
+  check('an upper-case tab', P('#/bgcs/BGC_001?tab=Annotate'), { bgcId: 'BGC_001?tab=Annotate', tab: null });
+  check('an empty tab', P('#/bgcs/BGC_001?tab='), { bgcId: 'BGC_001?tab=', tab: null });
+  check('another query key', P('#/bgcs/BGC_001?view=annotate'), { bgcId: 'BGC_001?view=annotate', tab: null });
+  check('the tab is not the end of the route', P('#/bgcs/BGC_001?tab=annotate&x=1'), { bgcId: 'BGC_001?tab=annotate&x=1', tab: null });
+  check('an id with a ? of its own, as before', P('#/bgcs/BGC_001_a?b'), { bgcId: 'BGC_001_a?b', tab: null });
+  check('an id with a ? of its own and a tab', P('#/bgcs/BGC_001_a?b?tab=genes'), { bgcId: 'BGC_001_a?b', tab: 'genes' });
+  check('an id with a space, trimmed as before', P('#/bgcs/ BGC_001 '), { bgcId: 'BGC_001', tab: null });
+  check('an id with a space and a tab', P('#/bgcs/ BGC_001 ?tab=annotate'), { bgcId: 'BGC_001', tab: 'annotate' });
+  check('no id at all', P('#/bgcs/'), { bgcId: '', tab: null });
+  check('no id and a tab', P('#/bgcs/?tab=annotate'), { bgcId: '', tab: 'annotate' });
+  for (const other of ['#/bgcs', '#/bgc-annotate', '#/', '', '#/visualizer', '#/gcf-network', '#/bgcs?tab=annotate', '#bgcs/x', '#/BGCS/x']) {
+    check(`${JSON.stringify(other)} is no BGC page`, P(other), null);
+  }
+  // 4. what is built is read back, for every tab and ids of the shapes consolidation writes
+  for (const id of ['BGC_001_NC_007199.1', 'BGC_012_scaffold_5', 'BGC_007_JAJEVL010000012.1', 'a.b-c_d']) {
+    check(`${id} with no tab`, P(mod.bgcRoute(id)), { bgcId: id, tab: null });
+    for (const tab of mod.BGC_TAB_IDS) check(`${id} on ${tab}`, P(mod.bgcRoute(id, tab)), { bgcId: id, tab });
+  }
+  // 5. the guard
+  check('isBgcTabId', ['annotate', 'synteny', 'Annotate', '', 'bgc-annotate', null, undefined, 3].map((v) => mod.isBgcTabId(v)), [true, true, false, false, false, false, false, false]);
+  return found;
+}
+
+describe('A BGC page and its tab have an address: #/bgcs/<id>?tab=<tab> (T351)', () => {
+  it('holds on the real module: the page\'s tab ids, every route form, the ids and the routes that are not a BGC page\'s', () => {
+    assert.deepStrictEqual(findings(route), []);
+  });
+
+  it('is the only reader of the route: App.tsx and VisualizerPage build and read it through the module', () => {
+    const app = read('App.tsx');
+    const page = read('pages', 'VisualizerPage.tsx');
+    const annotatePage = read('pages', 'BgcAnnotatePage.tsx');
+    assert.match(app, /const bgcPage = parseBgcRoute\(currentRoute\);\s*if \(bgcPage\) \{\s*return <VisualizerPage bgcId=\{bgcPage\.bgcId\} tab=\{bgcPage\.tab\} navigate=\{navigate\} \/>;/);
+    assert.doesNotMatch(app, /startsWith\('#\/bgcs\/'\)|replace\('#\/bgcs\/'/, 'App.tsx no longer takes the id from the route by hand');
+    assert.match(page, /navigate\(bgcRoute\(prevBgc\.consolidated_id\)\);/);
+    assert.match(page, /navigate\(bgcRoute\(nextBgc\.consolidated_id\)\);/);
+    assert.match(annotatePage, /navigate\(bgcRoute\(bgcId, 'annotate'\)\);/);
+  });
+
+  it('opens VisualizerPage on the tab the route names, and again when a route names one while it is open', () => {
+    const page = read('pages', 'VisualizerPage.tsx');
+    assert.match(page, /tab: routeTab = null, navigate \}\) => \{/);
+    assert.match(page, /const \[activeTab, setActiveTab\] = useState<TabId \| null>\(routeTab\);\s*useEffect\(\(\) => \{\s*if \(routeTab\) setActiveTab\(routeTab\);\s*\}, \[routeTab\]\);/);
+    // a route with no tab leaves the state alone: Prev / Next BGC keep the tab the person is on
+    assert.doesNotMatch(page, /setActiveTab\(routeTab \?\?|setActiveTab\(routeTab \|\|/);
+    assert.match(page, /const shownTab: TabId = activeTab \?\? \(hasChemicalData \? 'structure' : 'genes'\);/, 'the tab shown without a route tab is unchanged');
+    // every hook above the early returns (T83): the state and its effect come before `if (bgcs.length === 0 ...)`
+    assert.ok(page.indexOf('useState<TabId | null>(routeTab)') < page.indexOf('if (bgcs.length === 0 && report.sample_id)'), 'the tab state is declared before the early returns');
+  });
+});
+
+describe('The battery can fail: mutated copies of utils/bgcRoute.ts disagree with it (T351)', () => {
+  const source = fs.readFileSync(path.join(src, 'utils', 'bgcRoute.ts'), 'utf-8');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'funsuite-bgcroute-'));
+  after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  let n = 0;
+  const load = async (from, to) => {
+    assert.ok(source.includes(from), `mutation anchor missing: ${from} (utils/bgcRoute.ts no longer has this shape)`);
+    const file = path.join(dir, `mutant-${n++}.ts`);
+    fs.writeFileSync(file, source.replace(from, to));
+    return import(pathToFileURL(file).href);
+  };
+  const MUTANTS = [
+    ['two tabs swap places', "  'annotate',\n  'structure',", "  'structure',\n  'annotate',"],
+    ['a tab is left out', "  'synteny',\n", ''],
+    ['a tab the page has not is accepted', "  'synteny',\n] as const;", "  'synteny',\n  'settings',\n] as const;"],
+    ['the prefix changes', "export const BGC_ROUTE_PREFIX = '#/bgcs/';", "export const BGC_ROUTE_PREFIX = '#/bgc/';"],
+    ['the tab key changes', '`${BGC_ROUTE_PREFIX}${bgcId}?tab=${tab}`', '`${BGC_ROUTE_PREFIX}${bgcId}?view=${tab}`'],
+    ['a route with a tab loses its tab', 'tab === undefined ? `${BGC_ROUTE_PREFIX}${bgcId}` : `${BGC_ROUTE_PREFIX}${bgcId}?tab=${tab}`', '`${BGC_ROUTE_PREFIX}${bgcId}`'],
+    ['the id is no longer trimmed', "return { bgcId: rest.trim(), tab: null };", "return { bgcId: rest, tab: null };"],
+    ['the id of a tab route is no longer trimmed', "return { bgcId: query[1].trim(), tab: isBgcTabId(query[2]) ? query[2] : null };", "return { bgcId: query[1], tab: isBgcTabId(query[2]) ? query[2] : null };"],
+    ['an unknown tab is kept', 'tab: isBgcTabId(query[2]) ? query[2] : null', 'tab: query[2] as BgcTabId'],
+    ['the query is read anywhere in the route', '/^(.*)\\?tab=([a-z]+)$/', '/^(.*?)\\?tab=([a-z]+)/'],
+    ['a tab in capitals is read', '/^(.*)\\?tab=([a-z]+)$/', '/^(.*)\\?tab=([a-zA-Z]+)$/i'],
+    ['the first ? starts the query', '/^(.*)\\?tab=([a-z]+)$/', '/^([^?]*)\\?tab=([a-z]+)$/'],
+    ['the routes of other pages are BGC pages', "if (!route.startsWith(BGC_ROUTE_PREFIX)) return null;", "if (!route.startsWith('#/')) return null;"],
+    ['the bare #/bgcs is a BGC page', "if (!route.startsWith(BGC_ROUTE_PREFIX)) return null;", "if (!route.startsWith(BGC_ROUTE_PREFIX.slice(0, -1))) return null;"],
+    ['every string is a tab id', "return typeof value === 'string' && (BGC_TAB_IDS as readonly string[]).includes(value);", "return typeof value === 'string';"],
+  ];
+  for (const [name, from, to] of MUTANTS) {
+    it(`notices: ${name}`, async () => {
+      const mod = await load(from, to);
+      let found;
+      try {
+        found = findings(mod);
+      } catch (error) {
+        found = [`the checks stopped: ${error.message}`];
+      }
+      assert.ok(found.length > 0, `the mutant "${name}" passed every check`);
+    });
+  }
+});

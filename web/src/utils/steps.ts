@@ -82,11 +82,13 @@ export function stepLabel(id: StepId): string {
 }
 
 /**
- * The page of a step in this app (`docs/pipeline_five_steps.md` §3.8), or null for a step with no page: BGC Annotate has
- * none until its page exists (card T351; its tab on the BGC page is T281's), so it is not offered in the navigation.
+ * The page of a step in this app (`docs/pipeline_five_steps.md` §3.8), or null for a step with no page. Every step has one
+ * since BGC Annotate's (T351; its tab on the BGC page is T281's), so the navigation offers all five; the type stays partial so
+ * a step added to the catalogue without a page is a null here, not a wrong route.
  */
 export const STEP_ROUTES: Readonly<Partial<Record<StepId, string>>> = {
   [BGC_MINING]: '#/bgc-mining',
+  [BGC_ANNOTATE]: '#/bgc-annotate',
   [CHEMICAL_STRUCTURE]: '#/chemical-structure',
   [CHEMICAL_CLASSIFICATION]: '#/chemical-classification',
   [BIOACTIVITY_PROPERTIES]: '#/bioactivity-properties',

@@ -3,7 +3,7 @@ import { type LucideIcon, Dna, Home, TableProperties, Network, Activity, BookOpe
 import { useBgcData } from '../../context/BgcDataContext';
 import { useTheme } from '../../context/ThemeContext';
 import { getPipelineStatus } from '../../services/api';
-import { revealFocused } from '../../utils/focusScroll';
+import { revealFocused, revealInStrip } from '../../utils/focusScroll';
 import { useHeightVariable } from '../../utils/useHeightVariable';
 import { stepLabel, stepOfRoute, stepRoute, stepsWithPages } from '../../utils/steps';
 
@@ -17,6 +17,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, navigate }) => {
   const { theme, toggleTheme } = useTheme();
   const [isJobExecuting, setIsJobExecuting] = React.useState<boolean>(false);
   const headerRef = React.useRef<HTMLElement>(null);
+  const stripRef = React.useRef<HTMLElement>(null);
 
   // The header's height (it changes with the width, the wrapped rows and the running-job pill) is the page's
   // `scroll-padding-top` (index.css): a control that takes the keyboard focus is scrolled to just below it, never under it (T170).
@@ -52,10 +53,13 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, navigate }) => {
   // Always-visible home item
   const homeItem = { id: 'home', label: 'Home', icon: Home, path: '#/' };
 
-  // The step pages — visible only when a run is loaded. Ids, labels and routes are the catalogue's (utils/steps.ts, T253): a
-  // step with no page of its own (BGC Annotate, until card T351) has no tab. A step tab carries NO icon (T303, decision 42): its
-  // label already opens with the badge that names the step (`stepLabel`), and the icon and its gap were 20 px of a strip that
-  // the longer five-step labels had made scroll at 1366 and 1440 px.
+  // The step pages — visible only when a run is loaded. Ids, labels and routes are the catalogue's (utils/steps.ts, T253): the five
+  // steps, since BGC Annotate has a page (T351), and a step the catalogue gives no page would have no tab. A step tab carries NO icon
+  // (T303, decision 42): its label already opens with the badge that names the step (`stepLabel`), and the icon and its gap were
+  // 20 px of a strip that the longer five-step labels had made scroll at 1366 and 1440 px. With the fifth tab the strip is about
+  // 1,321 px wide in its 1,214 px box and scrolls sideways at every desktop width: the user's decision of 2026-10-22 (board
+  // decision 50) is to accept that, not to drop the other icons or tighten the gaps. What keeps every tab reachable is T180's
+  // `revealFocused` and `scroll-m-1.5` on each tab, and the current page's tab being brought into the strip (below).
   const dashboardItems = stepsWithPages().map((step) => ({
     id: step.id,
     label: stepLabel(step.id),
@@ -93,6 +97,18 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, navigate }) => {
     if (id === 'visualizer') return currentRoute.startsWith('#/bgcs/') || currentRoute === '#/visualizer';
     return currentRoute.startsWith(path);
   };
+
+  // The strip scrolls sideways at every width now (the fifth step tab), and Chrome does not scroll a tab the page makes current into
+  // view: on `#/bgc-annotate` at 320 px, or `#/gcf-network` at 390 px, the current tab would start out of sight (T351). Whenever the
+  // current tab CHANGES (a page of another tab opens, or the run loads and its tabs appear) the strip scrolls itself, and nothing else,
+  // to the tab with `aria-current`; moving between the clusters of the BGC page leaves the current tab as it is, so a strip the person
+  // has scrolled is not moved back.
+  const activeTabId = [homeItem, ...dashboardItems, ...additionalItems, ...infoItems].find((item) => getIsActive(item.id, item.path))?.id ?? null;
+  React.useLayoutEffect(() => {
+    const strip = stripRef.current;
+    const current = strip?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (strip && current) revealInStrip(strip, current);
+  }, [activeTabId, hasActiveRun]);
 
   // A tab's icon is optional: the four step tabs have none (T303). Every tab of the strip takes `px-2` (8 px a side).
   const renderNavButton = (item: { id: string; label: string; icon?: LucideIcon; path: string }, extraClass = '') => {
@@ -213,7 +229,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, navigate }) => {
 
       {/* LINE 2: Core pipeline navigation tabs */}
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-1 md:py-2">
-        <nav aria-label="Main Pipeline Navigation" className="flex items-center gap-1 overflow-x-auto bg-slate-100 dark:bg-dark-900/90 p-1 rounded-xl border border-slate-200/80 dark:border-slate-800/80">
+        <nav ref={stripRef} aria-label="Main Pipeline Navigation" className="flex items-center gap-1 overflow-x-auto bg-slate-100 dark:bg-dark-900/90 p-1 rounded-xl border border-slate-200/80 dark:border-slate-800/80">
           {/* Home — always visible */}
           {renderNavButton(homeItem)}
 
