@@ -1634,8 +1634,9 @@ def build_parser() -> argparse.ArgumentParser:
         "MIBiG, MITE, Swiss-Prot Fungi and FunBGCs, the E1 path; needs 'funsuite setup --tools refhits'), "
         "eggnog_mapper (eggNOG-mapper v3 with the eggNOG 7 data: orthologous groups, KEGG orthologs and pathways, COG "
         "categories, GO terms and EC numbers by orthology; needs 'funsuite setup --tools eggnog'), "
-        "dbcan (run_dbcan 5.2.9 with its pinned dbCAN databases: CAZy families named by at least two of its three methods "
-        "and dbCAN-sub subfamilies with their substrates; needs 'funsuite setup --tools dbcan'), "
+        "dbcan (run_dbcan 5.2.9 with its pinned dbCAN databases: CAZy families named by at least two of its three methods, "
+        "the families one profile method names as candidates (dbCAN's vote in the CAZy consensus) and dbCAN-sub subfamilies "
+        "with their substrates; needs 'funsuite setup --tools dbcan'), "
         "merops (DIAMOND against the MEROPS 12.5 peptidase and inhibitor units: one peptidase family per protein from its "
         "best hit, with the clan, the catalytic type and the second-best target; needs 'funsuite setup --tools merops'), "
         "tcdb (DIAMOND against the TCDB proteins: the TC family, subfamily and substrates of each protein's best hit, each "
@@ -4630,7 +4631,8 @@ def _main(argv: list[str] | None = None) -> int:
         )
         print(
             f"cazy: {record['queries_with_family']} of {record['queries']} protein(s) with a CAZy family named by at least "
-            f"{record['min_methods_agree']} methods, {record['queries_with_hit']} with any run_dbcan hit (run_dbcan "
+            f"{record['min_methods_agree']} methods, {record['queries_with_candidate']} with a candidate family (one profile "
+            f"method names it: dbCAN's vote in the CAZy consensus), {record['queries_with_hit']} with any run_dbcan hit (run_dbcan "
             f"{record['tool_version']}, databases {record['database_release']}; values {record['values_by_feature_type']})"
         )
         reporter.progress(f"Saved the run_dbcan annotations to: {out_dir}", log_file=log)

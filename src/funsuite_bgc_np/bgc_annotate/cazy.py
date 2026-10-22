@@ -7,7 +7,7 @@ env ``funsuite-dbcan``, the databases ``funsuite setup --tools dbcan`` installs)
 three methods, the CAZy DIAMOND search (``diamond``), the dbCAN HMMs (``hmm``) and the dbCAN-sub HMMs (``dbcan_sub``),
 upstream's thresholds written out (``TOOL_DEFAULTS["dbcan"]``), no SignalP and no topology (T275 owns them) and no
 CAZyme gene clusters. Its rows, all ``upstream:run_dbcan@<version>``, evidence class ``sequence_model_match`` and level
-hint ``E3`` (spec §5: a dbCAN family without a verified catalytic site is E3):
+hint ``E3`` (spec §5: a dbCAN family without a verified catalytic site is E3), except the candidate's:
 
 * ``cazy_family``: one row per CAZy family (``GH5``, ``GT2``, ``AA3``, ``CBM1``; a non-CAZy dbCAN model such as
   ``dockerin`` keeps its name) that at least ``min_methods_agree`` of the three methods name on the protein
@@ -19,14 +19,21 @@ hint ``E3`` (spec §5: a dbCAN family without a verified catalytic site is E3):
   those of the family's best dbCAN HMM domain (lowest i-Evalue), else its best dbCAN-sub domain, else the DIAMOND
   alignment; every method's hits of the family are in its qualifiers, with the CAZy subfamilies named and run_dbcan's own
   ``#ofTools`` and ``Recommend Results`` for the protein.
+* ``cazy_family_candidate`` (T399, decision 46; level hint ``E4``): one row per CAZy family that a dbCAN profile method (the
+  dbCAN HMM or dbCAN-sub, never DIAMOND alone) names on the protein and the agreement rule above kept no ``cazy_family``
+  row for. It carries the same qualifiers as a family row (``methods`` names the one method, ``methods_agreeing`` is below
+  ``min_methods_agree``). It is dbCAN's vote in reconciliation's CAZy consensus (P8) and gives no class alone: its hint is
+  below E3 and no class of the class map names it. A family has a ``cazy_family`` row or a candidate, never both.
 * ``cazy_subfamily``: one row per dbCAN-sub domain (``feature_id`` the dbCAN-sub model, ``GH5_e12``: an eCAMI group of a
   CAZy family) whose family has a ``cazy_family`` row, with the substrates, EC numbers and CAZy-subfamily composition
   run_dbcan derives from the model and its substrate table.
 
 A family of AA1, AA3 or AA7 carries ``sm_overlap`` (P8: CAZy labels never override the SM oxidoreductase classes, spec
-§6.2). A family only one method names, and a dbCAN-sub domain whose family is not kept, give no row: they stay in
-run_dbcan's own tables under ``raw/dbcan/<chunk>/`` and are counted in the summary. The chunks run through the runner's
-per-key cache (2,000 proteins a chunk, each with every CPU: run_dbcan loads 5.1 GB of dbCAN-sub models per run).
+§6.2). A family only DIAMOND names, and a dbCAN-sub domain whose family has no ``cazy_family`` row, give no row: they stay
+in run_dbcan's own tables under ``raw/dbcan/<chunk>/`` and are counted in the summary. The chunks run through the runner's
+per-key cache (2,000 proteins a chunk, each with every CPU: run_dbcan loads 5.1 GB of dbCAN-sub models per run); the rows
+are made from the chunk's kept tables alone, so a change of this module's reading (:func:`reading_parameters`, T399) makes
+the runner read them again (:meth:`Dbcan.reread`) and run run_dbcan on nothing.
 """
 
 from __future__ import annotations
@@ -58,17 +65,36 @@ from .cazy_families import SM_OVERLAP_FAMILIES, SM_OVERLAP_POLICY, family_of
 #: The annotator's id (spec §8).
 ANNOTATOR = "dbcan"
 FAMILY = "cazy_family"
+CANDIDATE = "cazy_family_candidate"
 SUBFAMILY = "cazy_subfamily"
-FEATURE_TYPES: tuple[str, ...] = (FAMILY, SUBFAMILY)
-#: The version of the row rules below: in the cache key, so a change annotates every protein again.
-ROWS_VERSION = "1"
+FEATURE_TYPES: tuple[str, ...] = (FAMILY, CANDIDATE, SUBFAMILY)
+#: The version of the row rules below: in the reading key (:func:`reading_parameters`, T399), not the cache key, so a
+#: change makes the runner read every cached chunk's kept tables again and run run_dbcan on nothing.
+ROWS_VERSION = "2"
 LEVEL_HINT = "E3"
+#: A candidate counts below E3 (spec §5 E4, "support"): one profile method is less than dbCAN's own recommendation, and E4
+#: evidence never sets a role alone (the class map names no candidate either).
+CANDIDATE_LEVEL_HINT = "E4"
+LEVEL_HINTS: dict[str, str] = {FAMILY: LEVEL_HINT, CANDIDATE: CANDIDATE_LEVEL_HINT, SUBFAMILY: LEVEL_HINT}
 DB_NAME = "dbCAN"
 #: The three methods in the order a family row takes its position from (module docstring).
 METHOD_ORDER: tuple[str, ...] = ("hmm", "dbcan_sub", "diamond")
+#: The two profile methods whose family name stands in dbCAN's vote of the CAZy consensus where the agreement rule kept no
+#: family row (T399, decision 46, the user's choice of 2026-10-22). DIAMOND is not one: its single top hit transferred GH45
+#: to an NRPS (T272), so a family only DIAMOND names is never a vote.
+CANDIDATE_METHODS: tuple[str, ...] = ("hmm", "dbcan_sub")
 AGREEMENT_RULE = (
     "a family is kept when at least min_methods_agree of run_dbcan's three methods (CAZy DIAMOND, dbCAN HMM, dbCAN-sub "
     "HMM) name it on the protein: dbCAN's own recommendation of two tools, applied per family"
+)
+CANDIDATE_RULE = (
+    "a family that the dbCAN HMM or dbCAN-sub names on the protein and that the agreement rule kept no cazy_family row for is a "
+    "candidate: dbCAN's vote in the CAZy consensus of reconciliation (P8), never a class alone; a family only DIAMOND names is none"
+)
+#: What a ``cazy_family_candidate`` row is for (its qualifier ``vote_only``, as eggNOG-mapper's ``orthology_cazy``).
+CANDIDATE_VOTE_ONLY = (
+    "dbCAN's vote in the CAZy consensus (at least two of dbCAN, CUPP and eggNOG-mapper name the family) where its own "
+    "two-of-three-methods rule kept no cazy_family row; it gives no class alone (spec §6.2 P8)"
 )
 FAMILY_RULE = "the part of a model or CAZy name before its first '_', run_dbcan's own reading (process_dbcan_sub.get_substrates)"
 SUBFAMILY_KIND = "dbCAN-sub model: an eCAMI group of a CAZy family"
@@ -146,11 +172,14 @@ def protein_rows(
     db_version: str,
     min_methods: int,
 ) -> list[dict[str, Any]]:
-    """The rows of one protein (module docstring): its families first, by name, then its dbCAN-sub domains."""
+    """The rows of one protein (module docstring): its families first, by name, then its candidates, then its dbCAN-sub
+    domains."""
     method = upstream_method(db.METHOD_TOOL, version)
     named = method_families(hmm, sub, overview)
     families = sorted({f for found in named.values() for f in found})
     kept = [f for f in families if sum(f in named[m] for m in METHOD_ORDER) >= min_methods]
+    # T399 (decision 46): a family a profile method names and the agreement rule kept no row for; DIAMOND alone never.
+    candidates = [f for f in families if f not in kept and any(f in named[m] for m in CANDIDATE_METHODS)]
     upstream = _upstream(overview)
     best_diamond = max(diamond, key=lambda h: (h.bitscore, -h.evalue, h.subject)) if diamond else None
     names = diamond_names(overview)
@@ -166,11 +195,12 @@ def protein_rows(
             "feature_id": feature_id,
             "feature_label": None,
             "evidence_class": _evidence_class(feature_type),
-            "level_hint": LEVEL_HINT,
+            "level_hint": LEVEL_HINTS[feature_type],
         }
 
-    rows: list[dict[str, Any]] = []
-    for family in kept:
+    def family_row(feature_type: str, family: str) -> dict[str, Any]:
+        """A ``cazy_family`` row (a family the agreement rule kept) or a ``cazy_family_candidate`` row (a family a profile
+        method names that it kept no row for): the same evidence and qualifiers, the candidate's two more."""
         methods = [m for m in METHOD_ORDER if family in named[m]]
         hmm_hits = sorted((h for h in hmm if family_of(h.model) == family), key=lambda h: (h.q_start, h.q_end, h.model))
         sub_hits = sorted((h for h in sub if family_of(h.model) == family), key=lambda h: (h.q_start, h.q_end, h.model))
@@ -232,7 +262,13 @@ def protein_rows(
         if family in SM_OVERLAP_FAMILIES:
             qualifiers["sm_overlap"] = True
             qualifiers["sm_overlap_policy"] = SM_OVERLAP_POLICY
-        rows.append({**base(FAMILY, family), **evidence, "qualifiers": qualifiers})
+        if feature_type == CANDIDATE:
+            qualifiers["candidate_rule"] = CANDIDATE_RULE
+            qualifiers["vote_only"] = CANDIDATE_VOTE_ONLY
+        return {**base(feature_type, family), **evidence, "qualifiers": qualifiers}
+
+    rows: list[dict[str, Any]] = [family_row(FAMILY, family) for family in kept]
+    rows.extend(family_row(CANDIDATE, family) for family in candidates)
     for hit in sorted(sub, key=lambda h: (h.q_start, h.q_end, h.model)):
         family = family_of(hit.model)
         if family not in kept:
@@ -279,6 +315,15 @@ def rows_from_run(run: db.CazymeRun, lengths: Mapping[str, int], version: str, d
         )
         for query in sorted(queries)
     }
+
+
+def reading_parameters() -> dict[str, Any]:
+    """What this annotator's rows depend on besides run_dbcan's own tables (the runner's reading key, T333, applied to this
+    annotator by T399): this module's rows version, the candidate rule and the vocabulary that gives each row its evidence
+    class. A change of any of them makes the runner read every cached chunk's kept tables again
+    (:meth:`Dbcan.reread`) instead of running run_dbcan; none decides how the tool runs, which is the cache key's
+    (``describe``'s ``parameters``)."""
+    return {"rows_version": ROWS_VERSION, "candidate_rule": CANDIDATE_RULE, "vocabulary_version": vocabulary().version}
 
 
 def database_records() -> tuple[AnnotationDatabase, ...]:
@@ -342,8 +387,9 @@ class Dbcan(Annotator):
                 "database_release": db.DATABASE_RELEASE,
                 "data_files": {name: digest for name, (_size, digest) in db.DATA_FILES.items()},
                 "commit": db.DBCAN_COMMIT,
-                "rows_version": ROWS_VERSION,
             },
+            # What decides only how run_dbcan's tables are read into rows (T399): a change re-reads the chunks' kept tables.
+            reading_parameters=reading_parameters(),
             command=tuple(db.display_command(context.cpus)),
         )
 
@@ -360,6 +406,19 @@ class Dbcan(Annotator):
         with self._lock:
             self._seconds += time.monotonic() - started
             self._searched += len(proteins)
+        return {protein.seq_key: rows.get(protein.seq_key, []) for protein in proteins}
+
+    def reread(self, proteins: Sequence[ProteinInput], raw_dir: Path, context: AnnotatorContext) -> RowsBySubject:
+        """The rows of ``proteins`` made again from a cached chunk's own run_dbcan tables (``raw_dir``: ``overview.tsv``,
+        ``dbCAN_hmm_results.tsv``, ``dbCANsub_hmm_results.tsv`` and ``diamond.out``, read and left as they are), by the
+        same reading as :meth:`annotate` (T399): the runner calls it when only :func:`reading_parameters` changed, so
+        run_dbcan does not run. A table that is not there is :class:`db.DbcanError`, and the chunk stays as it was."""
+        with self._lock:
+            version = self._version
+        assert version, "reread() before describe()"
+        run = db.read_run(raw_dir)
+        lengths = {p.seq_key: len(p.translation.rstrip("*")) for p in proteins}
+        rows = rows_from_run(run, lengths, version, db.DATABASE_RELEASE, min_methods_agree())
         return {protein.seq_key: rows.get(protein.seq_key, []) for protein in proteins}
 
     def finish(
@@ -389,6 +448,7 @@ class Dbcan(Annotator):
         context.log(
             f"{ANNOTATOR}: {summary['rows']['gene_rows']} row(s) on {summary['genes_with_row']} of {summary['genes']} gene(s); "
             f"{summary['genes_with'][FAMILY]} with a CAZy family named by at least {summary['min_methods_agree']} methods, "
+            f"{summary['genes_with'][CANDIDATE]} with a candidate family (one profile method, a vote of the CAZy consensus), "
             f"{summary['genes_with'][SUBFAMILY]} with a dbCAN-sub subfamily"
         )
         return replace(description, summary=summary, notes=description.notes + notes)
@@ -421,8 +481,9 @@ def summarize(
     min_methods: int,
 ) -> dict[str, Any]:
     """``metadata.annotator_summaries.dbcan``: per method the genes it gave a hit and its hits (the rows of its own
-    table), the families kept per combination of methods and those only one method named (no row), the genes per family,
-    subfamily and substrate, the genes run_dbcan itself recommends (``#ofTools`` >= 2) and the ``sm_overlap`` genes."""
+    table), the families kept per combination of methods and the candidates (T399) per combination, the names a method gave
+    that were not kept, the genes per family, candidate, subfamily and substrate, the genes run_dbcan itself recommends
+    (``#ofTools`` >= 2) and the ``sm_overlap`` genes."""
 
     def tags(key: str) -> tuple[str, ...]:
         return proteins[key].locus_tags if key in proteins else ()
@@ -430,9 +491,11 @@ def summarize(
     per_type: dict[str, dict[str, Any]] = {ft: {"gene_rows": 0, "genes": set()} for ft in FEATURE_TYPES}
     genes_with_row: set[str] = set()
     families: dict[str, set[str]] = {}
+    candidates: dict[str, set[str]] = {}
     subfamilies: dict[str, set[str]] = {}
     substrates: dict[str, set[str]] = {}
     combinations: dict[str, int] = {}
+    candidate_combinations: dict[str, int] = {}
     sm_overlap: set[str] = set()
     gene_rows = 0
     for key, protein_rows_ in rows.items():
@@ -447,6 +510,10 @@ def summarize(
                 families.setdefault(row["feature_id"], set()).update(tags(key))
                 combination = "+".join(qualifiers.get("methods") or [])
                 combinations[combination] = combinations.get(combination, 0) + len(tags(key))
+            elif row["feature_type"] == CANDIDATE:
+                candidates.setdefault(row["feature_id"], set()).update(tags(key))
+                combination = "+".join(qualifiers.get("methods") or [])
+                candidate_combinations[combination] = candidate_combinations.get(combination, 0) + len(tags(key))
             else:
                 subfamilies.setdefault(row["feature_id"], set()).update(tags(key))
                 for substrate in qualifiers.get("substrates") or []:
@@ -479,16 +546,20 @@ def summarize(
         "genes_with": {ft: len(per_type[ft]["genes"]) for ft in FEATURE_TYPES},
         "methods": {m: {"genes_with_hit": len(method_genes[m]), "gene_hits": method_hits[m]} for m in METHOD_ORDER},
         "families_by_methods": dict(sorted(combinations.items())),
+        "candidates_by_methods": dict(sorted(candidate_combinations.items())),
         "families_named_by_one_method_only": single,
         "dbcan_sub_hits_left_out": sub_left_out,
         "genes_upstream_recommends": len(recommended),
         "families": {f: len(genes) for f, genes in sorted(families.items())},
+        "candidates": {f: len(genes) for f, genes in sorted(candidates.items())},
         "subfamilies": {s: len(genes) for s, genes in sorted(subfamilies.items())},
         "substrates": {s: len(genes) for s, genes in sorted(substrates.items())},
         "genes_with_sm_overlap": len(sm_overlap),
         "min_methods_agree": min_methods,
         "agreement_rule": AGREEMENT_RULE,
+        "candidate_rule": CANDIDATE_RULE,
         "level_hint": LEVEL_HINT,
+        "candidate_level_hint": CANDIDATE_LEVEL_HINT,
         "rows": {"gene_rows": gene_rows, "genes": len(genes_with_row)},
     }
 
@@ -504,6 +575,7 @@ STANDALONE_COLUMNS: tuple[str, ...] = (
     "locus_tags",
     "bgc_ids",
     "cazy_families",
+    "cazy_family_candidates",
     "dbcan_subfamilies",
     "substrates",
     "ec",
@@ -564,6 +636,7 @@ def run_cazy(
         for row in query_rows:
             counts[row["feature_type"]] += 1
         family_rows = [r for r in query_rows if r["feature_type"] == FAMILY]
+        candidate_rows = [r for r in query_rows if r["feature_type"] == CANDIDATE]
         sub_rows = [r for r in query_rows if r["feature_type"] == SUBFAMILY]
         with_family += bool(family_rows)
         upstream = _upstream(run.overview.get(query))
@@ -572,6 +645,7 @@ def run_cazy(
             "locus_tags": list(tags),
             "bgc_ids": list(bgcs),
             "cazy_families": [r["feature_id"] for r in family_rows],
+            "cazy_family_candidates": [f"{r['feature_id']}:{'+'.join(r['qualifiers']['methods'])}" for r in candidate_rows],
             "dbcan_subfamilies": [r["feature_id"] for r in sub_rows],
             "substrates": sorted({s for r in sub_rows for s in r["qualifiers"]["substrates"]}),
             "ec": sorted({e["ec"] for r in sub_rows for e in r["qualifiers"]["ec"]}),
@@ -596,10 +670,12 @@ def run_cazy(
         "options": db.options(),
         "min_methods_agree": minimum,
         "agreement_rule": AGREEMENT_RULE,
+        "candidate_rule": CANDIDATE_RULE,
         "command": run.command,
         "queries": len(proteins),
         "queries_with_hit": sum(1 for query, _ in proteins if query in run.overview),
         "queries_with_family": with_family,
+        "queries_with_candidate": sum(1 for query, _ in proteins if any(r["feature_type"] == CANDIDATE for r in rows.get(query, []))),
         "values_by_feature_type": counts,
         "wall_time_s": seconds,
         "table": STANDALONE_TABLE,

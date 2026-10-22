@@ -724,7 +724,8 @@ class TestARetiredFeatureType:
     def test_antismash_tfbs_is_the_one_retired_type_and_the_spec_and_the_dictionary_say_so(self):
         vocab = vocabulary()
         assert {name: entry.retired for name, entry in vocab.feature_types.items() if entry.retired} == {"antismash_tfbs": "T370"}
-        assert vocab.version == "1.5.0"  # 1.3.0 retired it (T370); 1.4.0 added cupp_group (T339); 1.5.0 orthology_cazy (T395)
+        # 1.3.0 retired it (T370); 1.4.0 added cupp_group (T339); 1.5.0 orthology_cazy (T395); 1.6.0 cazy_family_candidate (T399)
+        assert vocab.version == "1.6.0"
         spec_row = next(row for row in _table_rows(_spec_section("### 4.1 Feature types")) if "`antismash_tfbs`" in row[0])
         assert "retired" in spec_row[3].lower() and "T370" in spec_row[3]
         dictionary_row = next(line for line in DICTIONARY.splitlines() if line.startswith("| `antismash_tfbs` |"))
