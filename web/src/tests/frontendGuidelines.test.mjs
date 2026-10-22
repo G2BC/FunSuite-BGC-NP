@@ -10827,6 +10827,305 @@ describe('The BGC page says when a module of the structure took the first drawab
   });
 });
 
+describe('The BGC page shows the CASSIS boundary evidence of a BGC in one collapsed card, read from one helper, with its strips told by words as well as by shape (T318)', () => {
+  // T318 (the user's choice of 2026-10-22, Option 1): a collapsible card between the track card and the tab strip, drawn only when the BGC has
+  // `cassis_boundary_evidence`, collapsed until opened, the kept predictions visible and the rest behind a disclosure per anchor, each prediction
+  // with a span strip on the BGC's common axis (antiSMASH's own CASSIS a solid bar, cassis.pl a dashed outline, never colour alone). The record is
+  // read by `utils/cassisBoundaries.ts` alone (`cassisBoundaries.test.mjs` holds its oracles over real records and its mutants), so what this
+  // block pins is what the page and the card DO with the view: where it is placed, that a BGC without the list renders nothing, the semantics
+  // (heading, disclosure buttons, a labelled scroll region, a real table, strips that are images named by their numbers), that no component words a
+  // sentence or reads a field, the dual-theme classes, the 12.33 px floor and 24 px targets, text that breaks anywhere, and the contrast of what the
+  // strips and chips draw. Each scan also runs over mutated sources.
+  const ts = createRequire(import.meta.url)('typescript');
+  const tailwindColors = createRequire(import.meta.url)('tailwindcss/colors');
+  const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+  const strip = (code) => code.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
+  const HELPER = 'utils/cassisBoundaries.ts';
+  const CARD = 'components/inspector/CassisBoundariesCard.tsx';
+  const FIELDS = ['cassis_boundary_evidence', 'boundary_selection', 'in_antismash_region', 'kept_rank', 'kept_genes', 'result_dir', 'boundary_start_gene', 'boundary_end_gene', 'co_anchor_locus_tags'];
+  const source = () => ({ page: read('pages/VisualizerPage.tsx'), card: read(CARD) });
+  const appFiles = () =>
+    Object.fromEntries(
+      getAllFiles(webSrcDir, ['.ts', '.tsx'])
+        .filter((file) => !file.includes(`${path.sep}tests${path.sep}`))
+        .map((file) => [path.relative(webSrcDir, file).split(path.sep).join('/'), fs.readFileSync(file, 'utf-8')]),
+    );
+  const walk = (node, fn) => {
+    fn(node);
+    ts.forEachChild(node, (child) => walk(child, fn));
+  };
+
+  /** The attributes (name -> initializer text) of every JSX element called `name` in `code`. */
+  function attributesOf(code, name) {
+    const sf = ts.createSourceFile('x.tsx', code, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+    const found = [];
+    walk(sf, (node) => {
+      const opening = ts.isJsxSelfClosingElement(node) ? node : ts.isJsxElement(node) ? node.openingElement : null;
+      if (opening && opening.tagName.getText(sf) === name) {
+        found.push(Object.fromEntries(opening.attributes.properties.filter(ts.isJsxAttribute).map((a) => [a.name.getText(sf), a.initializer ? a.initializer.getText(sf) : 'true'])));
+      }
+    });
+    return found;
+  }
+
+  // (1) The one-reader rule: no other file reads these fields in code.
+  function readFindings(sources) {
+    const found = [];
+    for (const [name, code] of Object.entries(sources)) {
+      if (name === HELPER || name === 'types/bgc.ts') continue;
+      const sf = ts.createSourceFile(name, code, ts.ScriptTarget.Latest, true, name.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+      const at = (node) => `${name}:${sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1}`;
+      walk(sf, (node) => {
+        if (ts.isPropertyAccessExpression(node) && FIELDS.includes(node.name.text)) found.push(`${at(node)} reads .${node.name.text}: ask utils/cassisBoundaries.ts`);
+        if (ts.isBindingElement(node) && FIELDS.includes((node.propertyName ?? node.name).getText(sf))) found.push(`${at(node)} destructures ${(node.propertyName ?? node.name).getText(sf)}: ask utils/cassisBoundaries.ts`);
+        if (ts.isElementAccessExpression(node) && ts.isStringLiteralLike(node.argumentExpression) && FIELDS.includes(node.argumentExpression.text)) found.push(`${at(node)} reads ['${node.argumentExpression.text}']: ask utils/cassisBoundaries.ts`);
+      });
+    }
+    return found;
+  }
+
+  // The words only the helper may spell: the card prints what the view hands it.
+  const HELPER_WORDS = ["antiSMASH's own CASSIS", 'cassis.pl, standalone', 'Kept by', 'Not kept', 'FunSuite heuristic', 'containment filter', 'does not rank', 'Boundary evidence from', 'adds no tool', 'not recorded'];
+  const COLOUR_KINDS = ['text', 'bg', 'border', 'divide'];
+  const HUE = /^(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose|dark)-\d+/;
+
+  function findings({ page, card }) {
+    const found = [];
+    const code = strip(card);
+    // the page: the card between the track and the tab strip, once, keyed by the BGC, with the page's one gene selection
+    if (!page.includes("import { CassisBoundariesCard } from '../components/inspector/CassisBoundariesCard';")) found.push('the page imports CassisBoundariesCard');
+    const instances = attributesOf(page, 'CassisBoundariesCard');
+    if (instances.length !== 1) found.push('the page renders one <CassisBoundariesCard>');
+    else {
+      if (instances[0].key !== '{currentBgc.consolidated_id}') found.push('the card is keyed by the BGC on screen (it starts collapsed for every BGC)');
+      if (instances[0].bgc !== '{currentBgc}') found.push('the card gets the BGC on screen');
+      if (instances[0].onSelectGene !== '{selectGeneAndShow}') found.push('the anchor gene opens through the page\'s one gene selection, selectGeneAndShow');
+    }
+    const at = (needle) => page.indexOf(needle);
+    if (!(at('<GenomicTrackCanvas') >= 0 && at('<GenomicTrackCanvas') < at('<CassisBoundariesCard') && at('<CassisBoundariesCard') < at('role="tablist"'))) found.push('the card sits between the track card and the tab strip');
+    if (/cassisBoundaries\(|cassis_boundary_evidence/.test(strip(page))) found.push('the page reads the list: only the card asks the helper');
+    // the card: every hook before the one early return, a BGC without the list renders nothing, collapsed until opened
+    const hooks = ['const view = useMemo(() => cassisBoundaries(bgc), [bgc]);', 'const [open, setOpen] = useState(false);', 'const uid = useId();'];
+    const main = card.slice(card.indexOf('export const CassisBoundariesCard'));
+    for (const hook of hooks) if (!main.includes(hook)) found.push(`the card declares ${hook}`);
+    const early = main.indexOf('if (view === null) return null;');
+    if (early < 0 || hooks.some((hook) => main.indexOf(hook) > early)) found.push('a BGC with no list renders nothing: the only early return comes after every hook');
+    if ((card.match(/\breturn null;/g) ?? []).length !== 1) found.push('the card has the one return null of a BGC with no list');
+    // semantics: a labelled section, the heading holds the disclosure button, the body only while open
+    if (!/<section\s+aria-labelledby=\{headingId\}\s+data-testid="cassis-boundaries-card"/.test(card)) found.push('the card is a section labelled by its heading');
+    if (!/<h3 id=\{headingId\} className="text-sm">\s*<button\s+type="button"\s+aria-expanded=\{open\}\s+aria-controls=\{bodyId\}/.test(card)) found.push('the heading holds one button with type, aria-expanded and aria-controls');
+    if (!/data-testid="cassis-boundaries-toggle"\s+className="[^"]*focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400/.test(card)) found.push('the header button draws the focus ring inside its box (it spans the card)');
+    if (!/\{open && \(\s*<div id=\{bodyId\}/.test(card)) found.push('the body is drawn only while open, under the id the button controls');
+    // the strips: an image named by its numbers, the bar decorative, solid for antiSMASH and a dashed outline for cassis.pl, a pair each
+    if (!/<div role="img" aria-label=\{entry\.stripLabel\}[^>]*className=\{TRACK\}>\s*<span\s+aria-hidden="true"\s+className=\{BAR\[entry\.implementation\]\}\s+style=\{\{ left: `\$\{entry\.strip\.leftPct\}%`, width: `\$\{entry\.strip\.widthPct\}%` \}\}/.test(card)) found.push('the strip is a role="img" named by stripLabel, its bar aria-hidden, placed by the view\'s percentages');
+    const tokensOf = (key) => {
+      const m = card.match(new RegExp(`\\b${key}: \`([^\`]*)\``));
+      return m ? m[1].replace(/\$\{[A-Z_]+\}/g, '').split(/\s+/).filter(Boolean) : null;
+    };
+    const solid = tokensOf('antismash');
+    const dashed = tokensOf('cassis_pl');
+    const barBlock = card.slice(card.indexOf('const BAR_BASE ='), card.indexOf('const TRACK ='));
+    const barSolid = barBlock.match(/antismash: `([^`]*)`/)?.[1].replace(/\$\{[A-Z_]+\}/g, '').split(/\s+/).filter(Boolean) ?? [];
+    const barDashed = barBlock.match(/cassis_pl: `([^`]*)`/)?.[1].replace(/\$\{[A-Z_]+\}/g, '').split(/\s+/).filter(Boolean) ?? [];
+    for (const t of ['bg-cyan-700', 'dark:bg-cyan-400']) if (!barSolid.includes(t)) found.push(`antiSMASH's bar is a solid fill (${t})`);
+    if (barSolid.some((t) => t.includes('dashed') || t.startsWith('border-'))) found.push('antiSMASH\'s bar has no dashed outline');
+    for (const t of ['border-2', 'border-dashed', 'border-rose-700', 'dark:border-rose-400']) if (!barDashed.includes(t)) found.push(`cassis.pl's bar is a dashed outline (${t})`);
+    if (barDashed.some((t) => /^(?:dark:)?bg-/.test(t))) found.push('cassis.pl\'s bar is an outline: no fill');
+    if (!solid || !solid.includes('border-solid') || solid.includes('border-dashed')) found.push('antiSMASH\'s chip has a solid border');
+    if (!dashed || !dashed.includes('border-dashed') || dashed.includes('border-solid')) found.push('cassis.pl\'s chip has a dashed border');
+    if (!/min-w-\[8px\]/.test(barBlock)) found.push('a one-gene prediction is still a bar of at least 8 px');
+    if (!/const TRACK = '[^']*overflow-hidden[^']*border-slate-500 dark:border-slate-400[^']*bg-slate-100 dark:bg-dark-950'/.test(card)) found.push('the strip\'s track holds its bar and has a 3:1 border pair');
+    // words come from the view: no sentence of the helper is spelled here, and no record field is read
+    for (const word of HELPER_WORDS) if (code.includes(word)) found.push(`the card spells "${word}": it comes from utils/cassisBoundaries.ts`);
+    if (/\.metadata\b|\.source_id\b|\.in_antismash_region\b|\.first_gene\b|\.last_gene\b|\.tool_predictions\b|\bcassis_boundary_evidence\b/.test(code)) found.push('the card reads a record field: it prints what cassisBoundaries() hands it');
+    if (!card.includes('ANTISMASH_WORDS') || !card.includes('CASSIS_PL_WORDS')) found.push('the legend reads the implementations\' words from the helper');
+    if (!/<p data-testid="cassis-intro"[^>]*>\s*\{view\.intro\}\s*<\/p>/.test(card)) found.push('the card prints the intro sentence the view hands it');
+    if (!/\{entry\.implementationWords\}/.test(card) || !/<code[^>]*>\{entry\.method\}<\/code>/.test(card)) found.push('each prediction names its implementation in words and its method as recorded');
+    if ((card.match(/\{entry\.firstGene\} \.\. \{entry\.lastGene\}/g) ?? []).length !== 2) found.push('the border genes are printed as recorded, in the entry and in the table row');
+    if ((card.match(/<StatusList statuses=\{entry\.statuses\} \/>/g) ?? []).length !== 2) found.push('what happened to each prediction is its status sentences, in the entry and in the table row');
+    if (!/\{group\.borders !== null && \(\s*<p role="note"/.test(card)) found.push('the sentence about the two implementations\' borders is a note, drawn only when the view has one');
+    // no shared score column: a score is never sorted, ranked or put in a column of its own
+    if (/\bscore\b/i.test(code.replace(/motif_score/g, ''))) found.push('there is no score column or sort: the two implementations record different numbers');
+    // the disclosure per anchor: a toggle with its count, the table only while open
+    if (!/<Toggle open=\{open\} controls=\{tableId\} onToggle=\{\(\) => setOpen\(!open\)\} testId="cassis-set-aside-toggle">\s*\{group\.setAsideWords\}/.test(card)) found.push('the disclosure per anchor says "N other predictions for <anchor>" from the view');
+    if (!/\{open && \(\s*<div id=\{tableId\} className="space-y-2">\s*<SetAsideTable/.test(card)) found.push('the set-aside table is drawn only while its disclosure is open');
+    // the table: a real table with a caption and scoped headers, in a labelled scroll region; a row's details open BELOW it
+    if (!/<div\s+role="region"\s+aria-label=\{`Other predictions for \$\{group\.anchor\}:[^`]*`\}\s+tabIndex=\{0\}\s+className="[^"]*max-h-96 overflow-auto[^"]*focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"/.test(card)) found.push('the long table is in a labelled scroll region (T154) with a bounded height');
+    if (!/<caption className="sr-only[^"]*">/.test(card)) found.push('the table has a caption');
+    if ((card.match(/<th scope="col"/g) ?? []).length !== 6 || (card.match(/<th\b/g) ?? []).length !== 7 || !/<th scope="row"/.test(card)) found.push('six scoped column headers and one row header');
+    if (!(card.indexOf('</table>') > 0 && card.indexOf('</table>') < card.indexOf('openRows.has(entry.id) &&'))) found.push('a row\'s details open below the table, not inside its scroll region');
+    // the controls: type, state, 24 px, the focus ring pair
+    const toggle = card.match(/<button\s+type="button"\s+aria-expanded=\{open\}\s+aria-controls=\{controls\}[\s\S]*?className="([^"]*)"/)?.[1] ?? '';
+    for (const cls of ['min-h-6', 'focus-visible:ring-2', 'focus-visible:ring-cyan-700', 'dark:focus-visible:ring-cyan-400', 'text-caption']) if (!toggle.split(/\s+/).includes(cls)) found.push(`the disclosure buttons need ${cls}`);
+    if (!/title="Open this gene in the gene panel"\s+className="[^"]*min-h-6[^"]*focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"/.test(card)) found.push('the anchor gene button is 24 px high with the ring pair');
+    if ((card.match(/<button\b/g) ?? []).length !== 3) found.push('three buttons: the header, the disclosure toggle and the anchor gene');
+    // type and state: sizes from the tokens, no dimming, no animation, no raw size, no sticky bar, no markup injection
+    if (/text-\[|text-xxs|text-2xs|\bopacity-\d|animate-|\bsticky\b|\bfixed\b|dangerouslySetInnerHTML|<svg\b|\bshrink-0 flex-wrap|flex-wrap shrink-0/.test(code)) found.push('no raw text size, opacity, animation, sticky bar, injected markup or shrinking wrap row');
+    for (const m of code.matchAll(/\btext-(xs|sm|base|lg|xl|caption|nav)\b/g)) if (!['xs', 'sm', 'caption'].includes(m[1])) found.push(`the card uses text-${m[1]}: only text-caption, text-xs and text-sm`);
+    // dual theme: every class string with a light colour has its dark pair
+    const strings = [];
+    const sf = ts.createSourceFile('card.tsx', card, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+    walk(sf, (node) => {
+      if (ts.isStringLiteralLike(node) || ts.isTemplateHead(node) || ts.isTemplateMiddle(node) || ts.isTemplateTail(node)) strings.push([node.text, sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1]);
+    });
+    for (const [text, line] of strings) {
+      const tokens = text.split(/\s+/).filter(Boolean);
+      for (const kind of COLOUR_KINDS) {
+        const light = tokens.filter((t) => t.startsWith(`${kind}-`) && HUE.test(t.slice(kind.length + 1)));
+        const dark = tokens.some((t) => t.startsWith(`dark:${kind}-`));
+        if (light.length > 0 && !dark) found.push(`card:${line}: ${light[0]} has no dark: ${kind} pair`);
+      }
+      if (tokens.some((t) => /^(?:text|bg|border)-(?:white|black)$/.test(t)) && !tokens.some((t) => t.startsWith('dark:'))) found.push(`card:${line}: a white or black class has no dark pair`);
+    }
+    // text that cannot widen a 320 px card (T205's scan, run over this file)
+    found.push(...textWrapFindings(card, 'CassisBoundariesCard.tsx'));
+    return found;
+  }
+
+  it('reads the list and the kept-prediction metadata nowhere but utils/cassisBoundaries.ts', () => {
+    const files = appFiles();
+    assert.ok(files[HELPER] && files[CARD], 'the helper and the card exist');
+    assert.deepStrictEqual(readFindings(files), []);
+  });
+
+  it('wires the card between the track and the tabs, renders nothing for a BGC with no list, and prints the view in both themes', () => {
+    assert.deepStrictEqual(findings(source()), []);
+  });
+
+  it('runs its scans over mutated sources (the scans themselves)', () => {
+    const files = appFiles();
+    const some = (found, text) => assert.ok(found.some((f) => f.includes(text)), `expected a finding about "${text}", got ${JSON.stringify(found)}`);
+    // (1) the one-reader rule
+    const withFile = (name, code) => ({ ...files, [name]: code });
+    some(readFindings(withFile('components/Other.tsx', 'export const f = (b) => b.cassis_boundary_evidence;')), 'reads .cassis_boundary_evidence');
+    some(readFindings(withFile('components/Other.tsx', 'export const f = (b) => b.metadata?.boundary_selection?.kept;')), 'reads .boundary_selection');
+    some(readFindings(withFile('components/Other.tsx', 'export const f = ({ in_antismash_region }) => in_antismash_region;')), 'destructures in_antismash_region');
+    some(readFindings(withFile('components/Other.tsx', "export const f = (m) => m['result_dir'];")), "reads ['result_dir']");
+    some(readFindings(withFile('pages/VisualizerPage.tsx', `${files['pages/VisualizerPage.tsx']}\nexport const g = (t) => t.boundary_start_gene;`)), 'reads .boundary_start_gene');
+    assert.deepStrictEqual(readFindings({ [HELPER]: 'export const f = (b) => b.cassis_boundary_evidence;', 'types/bgc.ts': 'x.in_antismash_region' }), []);
+
+    // (2) the page and the card
+    const base = source();
+    const ELEMENT = '<CassisBoundariesCard key={currentBgc.consolidated_id} bgc={currentBgc} onSelectGene={selectGeneAndShow} />';
+    const mutated = (key, from, to) => {
+      assert.ok(base[key].includes(from), `mutation anchor missing in ${key}: ${from} (the source no longer has this shape)`);
+      return findings({ ...base, [key]: base[key].replace(from, to) });
+    };
+    const page = (from, to) => mutated('page', from, to);
+    const card = (from, to) => mutated('card', from, to);
+    // the page
+    some(page("import { CassisBoundariesCard } from '../components/inspector/CassisBoundariesCard';\n", ''), 'imports CassisBoundariesCard');
+    some(page(ELEMENT, ''), 'renders one <CassisBoundariesCard>');
+    some(page(ELEMENT, `${ELEMENT}\n      ${ELEMENT}`), 'renders one <CassisBoundariesCard>');
+    some(page(ELEMENT, '<CassisBoundariesCard bgc={currentBgc} onSelectGene={selectGeneAndShow} />'), 'keyed by the BGC');
+    some(page(ELEMENT, '<CassisBoundariesCard key={currentBgc.consolidated_id} bgc={selectedBgc} onSelectGene={selectGeneAndShow} />'), 'gets the BGC on screen');
+    some(page(ELEMENT, '<CassisBoundariesCard key={currentBgc.consolidated_id} bgc={currentBgc} onSelectGene={setSelectedGene} />'), 'selectGeneAndShow');
+    some(findings({ ...base, page: base.page.replace(`      ${ELEMENT}\n`, '').replace('      {/* Active Tab Content */}', `      ${ELEMENT}\n      {/* Active Tab Content */}`) }), 'between the track card and the tab strip');
+    some(page('{/* Active Tab Content */}', '{/* Active Tab Content */}\n      {cassisBoundaries(currentBgc) && null}'), 'only the card asks the helper');
+    // the card: hooks, the early return, collapsed, semantics
+    some(card('  const uid = useId();\n', ''), 'declares const uid = useId();');
+    some(card('const [open, setOpen] = useState(false);\n  const uid = useId();\n  if (view === null) return null;', 'const uid = useId();\n  if (view === null) return null;\n  const [open, setOpen] = useState(false);'), 'comes after every hook');
+    some(card('const [open, setOpen] = useState(false);\n  const uid', 'const [open, setOpen] = useState(true);\n  const uid'), 'declares const [open, setOpen] = useState(false);');
+    some(card('  if (view === null) return null;\n', '  if (view === null) return null;\n  if (view.total === 0) return null;\n'), 'one return null');
+    some(card('aria-expanded={open}\n          aria-controls={bodyId}', 'aria-controls={bodyId}'), 'type, aria-expanded and aria-controls');
+    some(card('<h3 id={headingId} className="text-sm">', '<h3 className="text-sm">'), 'type, aria-expanded and aria-controls');
+    some(card('focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400"\n        >', 'focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400"\n        >'), 'focus ring inside its box');
+    some(card('{open && (\n        <div id={bodyId}', '{true && (\n        <div id={bodyId}'), 'drawn only while open');
+    some(card('aria-labelledby={headingId}\n      data-testid="cassis-boundaries-card"', 'data-testid="cassis-boundaries-card"'), 'a section labelled by its heading');
+    // the strips
+    some(card('<div role="img" aria-label={entry.stripLabel}', '<div aria-label={entry.stripLabel}'), 'role="img"');
+    some(card('<div role="img" aria-label={entry.stripLabel}', '<div role="img"'), 'role="img"');
+    some(card('    <span\n      aria-hidden="true"\n      className={BAR[entry.implementation]}', '    <span\n      className={BAR[entry.implementation]}'), 'aria-hidden');
+    some(card('antismash: `${BAR_BASE} bg-cyan-700 dark:bg-cyan-400`', 'antismash: `${BAR_BASE} border-2 border-dashed border-cyan-700 dark:border-cyan-400`'), 'solid fill');
+    some(card('cassis_pl: `${BAR_BASE} border-2 border-dashed border-rose-700 dark:border-rose-400`', 'cassis_pl: `${BAR_BASE} border-2 border-dashed border-rose-700 dark:border-rose-400 bg-rose-100 dark:bg-rose-950`'), 'no fill');
+    some(card('cassis_pl: `${BAR_BASE} border-2 border-dashed border-rose-700 dark:border-rose-400`', 'cassis_pl: `${BAR_BASE} border-2 border-solid border-rose-700 dark:border-rose-400`'), 'border-dashed');
+    some(card("const BAR_BASE = 'absolute inset-y-0 min-w-[8px] rounded-sm';", "const BAR_BASE = 'absolute inset-y-0 rounded-sm';"), 'at least 8 px');
+    some(card('antismash: `${CHIP_BASE} border-solid', 'antismash: `${CHIP_BASE} border-dashed'), 'chip has a solid border');
+    some(card('cassis_pl: `${CHIP_BASE} border-dashed', 'cassis_pl: `${CHIP_BASE} border-solid'), 'chip has a dashed border');
+    some(card('border-slate-500 dark:border-slate-400 bg-slate-100 dark:bg-dark-950', 'border-slate-300 dark:border-slate-400 bg-slate-100 dark:bg-dark-950'), '3:1 border pair');
+    // the words and the fields
+    some(card('<Strip entry={entry} />\n      <dl', '<Strip entry={entry} />\n      <p>Kept by antiSMASH</p>\n      <dl'), 'spells "Kept by"');
+    some(card('<StatusList statuses={entry.statuses} />\n      <Toggle', "<p>antiSMASH's own CASSIS</p>\n      <StatusList statuses={entry.statuses} />\n      <Toggle"), "spells \"antiSMASH's own CASSIS\"");
+    some(card('<StatusList statuses={entry.statuses} />\n      <Toggle', '<p>{entry.metadata.note}</p>\n      <StatusList statuses={entry.statuses} />\n      <Toggle'), 'reads a record field');
+    some(card('<StatusList statuses={entry.statuses} />\n      <Toggle', '<StatusList statuses={[`Kept by ${entry.anchor}`]} />\n      <Toggle'), 'what happened to each prediction is its status sentences');
+    some(card('{view.intro}', 'Boundary evidence from BGC Mining.'), 'intro sentence');
+    some(card('<code className="min-w-0 font-mono text-caption text-slate-600 dark:text-slate-400 [overflow-wrap:anywhere]">{entry.method}</code>', '<code className="min-w-0 font-mono text-caption text-slate-600 dark:text-slate-400">{entry.method.toLowerCase()}</code>'), 'method as recorded');
+    some(card('{entry.firstGene} .. {entry.lastGene}\n        </dd>', '{entry.firstGene} to {entry.lastGene}\n        </dd>'), 'border genes are printed as recorded');
+    some(card('<th scope="col" className="py-2 pr-3 whitespace-nowrap">Genes</th>', '<th scope="col" className="py-2 pr-3 whitespace-nowrap">Genes</th>\n              <th scope="col" className="py-2 pr-3">Score</th>'), 'no score column');
+    // the disclosure, the table, the controls
+    some(card('testId="cassis-set-aside-toggle">\n            {group.setAsideWords}', 'testId="cassis-set-aside-toggle">\n            Other predictions'), 'N other predictions for <anchor>');
+    some(card('{open && (\n            <div id={tableId} className="space-y-2">', '{true && (\n            <div id={tableId} className="space-y-2">'), 'only while its disclosure is open');
+    some(card('        tabIndex={0}\n        className="max-h-96', '        className="max-h-96'), 'labelled scroll region');
+    some(card('max-h-96 overflow-auto', 'overflow-auto'), 'bounded height');
+    some(card('<caption className="sr-only [overflow-wrap:anywhere]">', '<caption className="[overflow-wrap:anywhere]">'), 'has a caption');
+    some(card('<th scope="col" className="py-2 pr-3">Span</th>', '<th className="py-2 pr-3">Span</th>'), 'six scoped column headers');
+    some(card('<th scope="row" className="py-2.5 pr-3 text-left font-normal min-w-[18rem]">', '<th scope="col" className="py-2.5 pr-3 text-left font-normal min-w-[18rem]">'), 'six scoped column headers');
+    some(card('inline-flex min-h-6 items-center gap-1 px-2 py-0.5 rounded text-caption', 'inline-flex items-center gap-1 px-2 py-0.5 rounded text-caption'), 'need min-h-6');
+    some(card('inline-flex min-h-6 items-center gap-1 px-2 py-0.5 rounded text-caption', 'inline-flex min-h-6 items-center gap-1 px-2 py-0.5 rounded text-[11px]'), 'need text-caption');
+    some(card('cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400"\n  >\n    <span className="[overflow-wrap:anywhere]">{children}', 'cursor-pointer focus:outline-none"\n  >\n    <span className="[overflow-wrap:anywhere]">{children}'), 'need focus-visible:ring-2');
+    some(card('inline-flex items-center min-h-6 px-1 -mx-1', 'inline-flex items-center px-1 -mx-1'), 'anchor gene button is 24 px high');
+    some(card('<Toggle open={openRows.has(entry.id)}', '<button type="button" onClick={() => toggle(entry.id)}>x</button>\n                      <Toggle open={openRows.has(entry.id)}'), 'three buttons');
+    // type, state, theme, wrapping
+    some(card('rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-dark-900/90 shadow-sm [overflow-wrap:anywhere]', 'rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-dark-900/90 shadow-sm opacity-90 [overflow-wrap:anywhere]'), 'no raw text size, opacity');
+    some(card('text-xs font-bold text-slate-800 dark:text-slate-100 [overflow-wrap:anywhere]">\n          Anchor gene', 'text-xs font-bold text-slate-800 dark:text-slate-100 animate-pulse [overflow-wrap:anywhere]">\n          Anchor gene'), 'no raw text size, opacity, animation');
+    some(card('<h3 id={headingId} className="text-sm">', '<h3 id={headingId} className="text-sm text-lg">'), 'only text-caption, text-xs and text-sm');
+    some(card('bg-slate-100 dark:bg-dark-800 hover:bg-slate-200', 'bg-slate-100 hover:bg-slate-200'), 'dark: bg pair');
+    some(card('text-slate-700 dark:text-slate-300 border border-slate-300 dark:border-slate-600 transition-colors', 'text-slate-700 border border-slate-300 dark:border-slate-600 transition-colors'), 'dark: text pair');
+    some(card('border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 font-semibold', 'border-b border-slate-200 text-slate-600 dark:text-slate-400 font-semibold'), 'dark: border pair');
+    some(card('<code className="min-w-0 font-mono text-caption text-slate-600 dark:text-slate-400 [overflow-wrap:anywhere]">{entry.method}</code>', '<code className="min-w-0 font-mono text-caption text-slate-600 dark:text-slate-400">{entry.method}</code>'), 'cannot break it anywhere');
+    some(card('<span className="[overflow-wrap:anywhere]">{children}</span>', '<span>{children}</span>'), 'cannot break it anywhere');
+    some(card('flex flex-wrap items-center gap-x-3 gap-y-1">\n        <h4', 'flex items-center gap-x-3 gap-y-1">\n        <h4'), 'no flex-wrap');
+  });
+
+  it('draws the strips and chips at 3:1 and the chip text at 4.5:1 on the surfaces they sit on, in both themes', () => {
+    const configText = fs.readFileSync(path.join(webDir, 'tailwind.config.js'), 'utf-8');
+    const dark = {};
+    for (const m of /dark:\s*\{([^}]*)\}/.exec(configText)[1].matchAll(/(\d+):\s*'#([0-9a-fA-F]{6})'/g)) dark[m[1]] = `#${m[2]}`;
+    const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+    const lum = ([r, g, b]) => {
+      const lin = (v) => ((v / 255) <= 0.03928 ? v / 255 / 12.92 : (((v / 255) + 0.055) / 1.055) ** 2.4);
+      return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+    };
+    const ratio = (a, b) => {
+      const [hi, lo] = [lum(rgb(a)), lum(rgb(b))].sort((x, y) => y - x);
+      return (hi + 0.05) / (lo + 0.05);
+    };
+    const mix = (fg, alpha, bg) => `#${rgb(fg).map((v, i) => Math.round(v * alpha + rgb(bg)[i] * (1 - alpha)).toString(16).padStart(2, '0')).join('')}`;
+    const c = tailwindColors;
+    const where = (name, got, floor) => assert.ok(got >= floor, `${name}: ${got.toFixed(2)}:1 is under ${floor}:1`);
+    // the strips: the bar against the track, the track's border against the entry block and the card (graphical objects, 3:1)
+    where('light: antiSMASH bar (cyan-700) on the track (slate-100)', ratio(c.cyan[700], c.slate[100]), 3);
+    where('light: cassis.pl outline (rose-700) on the track (slate-100)', ratio(c.rose[700], c.slate[100]), 3);
+    where('dark: antiSMASH bar (cyan-400) on the track (dark-950)', ratio(c.cyan[400], dark[950]), 3);
+    where('dark: cassis.pl outline (rose-400) on the track (dark-950)', ratio(c.rose[400], dark[950]), 3);
+    for (const surface of ['#ffffff', c.slate[50]]) where(`light: the track's border (slate-500) on ${surface}`, ratio(c.slate[500], surface), 3);
+    for (const surface of [dark[950], dark[900], dark[800]]) where(`dark: the track's border (slate-400) on ${surface}`, ratio(c.slate[400], surface), 3);
+    // the legend swatches sit on the card
+    where('light legend: cyan-700 on white', ratio(c.cyan[700], '#ffffff'), 3);
+    where('light legend: rose-700 on white', ratio(c.rose[700], '#ffffff'), 3);
+    where('dark legend: cyan-400 on dark-900', ratio(c.cyan[400], dark[900]), 3);
+    where('dark legend: rose-400 on dark-900', ratio(c.rose[400], dark[900]), 3);
+    // the chips: text 4.5:1 on the chip's fill, border 3:1 against what it sits on, whatever dark surface is behind the 40 % tint
+    for (const [hue, fillLight, textLight, borderLight, textDark, borderDark] of [
+      ['cyan', c.cyan[50], c.cyan[900], c.cyan[700], c.cyan[200], c.cyan[400]],
+      ['rose', c.rose[50], c.rose[900], c.rose[700], c.rose[200], c.rose[400]],
+    ]) {
+      where(`light ${hue} chip text on its fill`, ratio(textLight, fillLight), 4.5);
+      for (const surface of ['#ffffff', c.slate[50]]) where(`light ${hue} chip border on ${surface}`, ratio(borderLight, surface), 3);
+      for (const surface of [dark[950], dark[900], dark[800]]) {
+        const fill = mix(c[hue][950], 0.4, surface);
+        where(`dark ${hue} chip text on its fill over ${surface}`, ratio(textDark, fill), 4.5);
+        where(`dark ${hue} chip border on ${surface}`, ratio(borderDark, surface), 3);
+      }
+    }
+    // the plain chip of an unknown implementation
+    where('light other chip text', ratio(c.slate[800], c.slate[50]), 4.5);
+    where('dark other chip text', ratio(c.slate[200], mix(dark[950], 0.6, dark[900])), 4.5);
+    where('light other bar (slate-600) on the track', ratio(c.slate[600], c.slate[100]), 3);
+    where('dark other bar (slate-300) on the track', ratio(c.slate[300], dark[950]), 3);
+  });
+});
+
 describe('The BGC page header lets a long cluster id and sample name wrap, so every BGC page fits 320 px in both emulations (T247)', () => {
   // Measured on the T245 base build (headless Chrome, `documentElement.scrollWidth` against `clientWidth`, all 116 BGC pages of the
   // demo's NC_007199.1 and NC_007198.1, Rickiella_edulis and GCF_000585535.1, 320 and 390 px, mobile emulation on and off, light and
