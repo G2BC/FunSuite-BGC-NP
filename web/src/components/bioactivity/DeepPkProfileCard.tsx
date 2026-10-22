@@ -1,21 +1,15 @@
 import React from 'react';
-import { AlertTriangle, ExternalLink, Info } from 'lucide-react';
+import { ExternalLink } from 'lucide-react';
 import { BioactivityProperties, DeepPKEndpointPrediction } from '../../types/bgc';
 import {
-  DEEPPK_HOW_TO_ENABLE,
   DEEPPK_PRIVACY_STATEMENT,
-  DeepPkState,
   deepPkInterpretation,
   deepPkState,
-  deepPkStateCounts,
   groupDeepPkEndpoints,
 } from '../../utils/deeppk';
 
 const CARD =
   'rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-dark-900/90 p-5 shadow-sm space-y-3';
-
-const NOTE =
-  'flex items-start gap-2 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-dark-950/40 px-3 py-2';
 
 /** A table cell that holds no value: a dash for sighted users, the reason for screen readers. */
 const NoValue: React.FC<{ reason: string }> = ({ reason }) => (
@@ -55,65 +49,6 @@ const EndpointRow: React.FC<{ endpoint: DeepPKEndpointPrediction }> = ({ endpoin
   );
 };
 
-const EmptyState: React.FC<{ state: Exclude<DeepPkState, { kind: 'available' }> }> = ({ state }) => {
-  if (state.kind === 'failed') {
-    return (
-      <div
-        role="alert"
-        className="flex items-start gap-2 rounded-xl border border-rose-300 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/30 px-3 py-2"
-      >
-        <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0 text-rose-700 dark:text-rose-300" aria-hidden="true" />
-        <p className="text-xs leading-relaxed text-rose-900 dark:text-rose-200 break-words">
-          <span className="font-semibold">Requested, but Deep-PK did not predict this structure: </span>
-          {state.error}
-        </p>
-      </div>
-    );
-  }
-  return (
-    <div role="note" className={NOTE}>
-      <Info className="w-4 h-4 mt-0.5 shrink-0 text-slate-600 dark:text-slate-400" aria-hidden="true" />
-      <div className="space-y-1 text-xs leading-relaxed text-slate-700 dark:text-slate-300">
-        {state.kind === 'withheld' && (
-          <p data-testid="deeppk-withheld">
-            <span className="font-semibold text-slate-900 dark:text-slate-100">Not sent to Deep-PK: </span>
-            {state.reason}. Nothing about this structure left the machine.
-          </p>
-        )}
-        {state.kind === 'not_requested' && (
-          <>
-            <p>
-              <span className="font-semibold text-slate-900 dark:text-slate-100">Deep-PK was not requested for this sample. </span>
-              Nothing was sent to the Deep-PK server, and these pharmacokinetic and toxicity predictions were not
-              computed. To add them, {DEEPPK_HOW_TO_ENABLE}.
-            </p>
-            <p>{DEEPPK_PRIVACY_STATEMENT}</p>
-          </>
-        )}
-        {state.kind === 'no_smiles' && (
-          <p>
-            <span className="font-semibold text-slate-900 dark:text-slate-100">No Deep-PK prediction: </span>
-            this cluster has no predicted structure (SMILES), so there was nothing to send.
-          </p>
-        )}
-        {state.kind === 'no_answer' && (
-          <p>
-            <span className="font-semibold text-slate-900 dark:text-slate-100">Requested, but no answer was recorded: </span>
-            the report holds no Deep-PK prediction for this structure and names no error.
-          </p>
-        )}
-        {state.kind === 'unknown' && (
-          <p>
-            <span className="font-semibold text-slate-900 dark:text-slate-100">No Deep-PK block in this report. </span>
-            It was written before Deep-PK became opt-in, so it does not record whether Deep-PK was requested. To add
-            it, run funsuite bioactivity-properties --deeppk on the sample.
-          </p>
-        )}
-      </div>
-    </div>
-  );
-};
-
 /**
  * The Bioactivity & Properties Deep-PK block of one BGC (T95): the service's own endpoints grouped by the categories it
  * reports, apart from ADMET-AI's fields (same-named properties keep both producers' labels), or
@@ -122,7 +57,9 @@ const EmptyState: React.FC<{ state: Exclude<DeepPkState, { kind: 'available' }> 
  */
 export const DeepPkProfileCard: React.FC<{ bioactivity?: BioactivityProperties | null }> = ({ bioactivity }) => {
   const state = deepPkState(bioactivity);
-  if (!state) return null;
+  // T429: drawn only when Deep-PK answered. "Not requested" (the default, opt-in) draws nothing but a plain line on the tab; a requested
+  // run that gave this structure nothing (failed, withheld, no answer) is listed with its recorded reason (`BioactivityTab`).
+  if (!state || state.kind !== 'available') return null;
 
   const title = (
     <div className="flex flex-wrap items-center gap-2">
@@ -132,15 +69,6 @@ export const DeepPkProfileCard: React.FC<{ bioactivity?: BioactivityProperties |
       </h4>
     </div>
   );
-
-  if (state.kind !== 'available') {
-    return (
-      <section aria-labelledby="deeppk-heading" className={CARD}>
-        {title}
-        <EmptyState state={state} />
-      </section>
-    );
-  }
 
   const { profile } = state;
   const groups = groupDeepPkEndpoints(profile.endpoints);
@@ -208,36 +136,5 @@ export const DeepPkProfileCard: React.FC<{ bioactivity?: BioactivityProperties |
         ))}
       </div>
     </section>
-  );
-};
-
-/**
- * One line above the Bioactivity & Properties table (T95): how many clusters carry Deep-PK predictions, and why the
- * others do not. When no cluster has any it says Deep-PK was not requested, never "0 profiled".
- */
-export const DeepPkSampleSummary: React.FC<{ records: Array<BioactivityProperties | null | undefined> }> = ({ records }) => {
-  const counts = deepPkStateCounts(records);
-  const total = records.filter(Boolean).length;
-  if (total === 0) return null;
-
-  const clauses: string[] = [];
-  if (counts.available) clauses.push(`${counts.available} with Deep-PK predictions`);
-  if (counts.withheld) clauses.push(`${counts.withheld} not sent (a partial structure with a wildcard atom, or a route that predicts no structure)`);
-  if (counts.failed) clauses.push(`${counts.failed} the service could not process`);
-  if (counts.no_answer) clauses.push(`${counts.no_answer} requested with no answer recorded`);
-  if (counts.no_smiles) clauses.push(`${counts.no_smiles} without a predicted structure`);
-  if (counts.unknown) clauses.push(`${counts.unknown} in a report that does not record whether Deep-PK was requested`);
-
-  const notRequested = counts.not_requested === total;
-  return (
-    <div role="note" className={NOTE}>
-      <Info className="w-4 h-4 mt-0.5 shrink-0 text-slate-600 dark:text-slate-400" aria-hidden="true" />
-      <p className="text-xs leading-relaxed text-slate-700 dark:text-slate-300">
-        <span className="font-semibold text-slate-900 dark:text-slate-100">Deep-PK (external service, optional): </span>
-        {notRequested
-          ? `not requested for this sample, so nothing was sent and no pharmacokinetic or toxicity endpoints were predicted. To add them, ${DEEPPK_HOW_TO_ENABLE}.`
-          : `${clauses.join('; ')}${counts.not_requested ? `; ${counts.not_requested} not requested` : ''} (of ${total} clusters). Open a cluster's Bioactivity & Properties tab for its endpoints.`}
-      </p>
-    </div>
   );
 };

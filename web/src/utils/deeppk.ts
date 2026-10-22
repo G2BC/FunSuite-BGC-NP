@@ -1,4 +1,5 @@
 import type { BioactivityProperties, DeepPKEndpointPrediction, DeepPKProfile } from '../types/bgc';
+import { serviceReason } from './serviceReasons.ts';
 import { withheldReason } from './structureCompleteness.ts';
 
 /**
@@ -39,7 +40,7 @@ export function deepPkState(bp?: BioactivityProperties | null): DeepPkState | nu
   if (bp.deeppk) return { kind: 'available', profile: bp.deeppk };
   const withheld = withheldReason(bp, 'deeppk');
   if (withheld) return { kind: 'withheld', reason: withheld };
-  const error = nonEmptyString(bp.metadata?.deeppk_error);
+  const error = serviceReason(bp, 'deeppk')?.message ?? null;
   if (error) return { kind: 'failed', error };
   const requested = bp.metadata?.deeppk_requested;
   if (requested === false) return { kind: 'not_requested' };
@@ -88,24 +89,6 @@ export function deepPkInterpretation(text?: string | null): string | null {
     .replace(/\s+/g, ' ')
     .trim();
   return plain === '' || plain === 'None' ? null : plain;
-}
-
-/** How many of the records carry each state: what the sample-level summary counts. */
-export function deepPkStateCounts(records: Array<BioactivityProperties | null | undefined>): Record<DeepPkState['kind'], number> {
-  const counts: Record<DeepPkState['kind'], number> = {
-    available: 0,
-    withheld: 0,
-    failed: 0,
-    not_requested: 0,
-    no_smiles: 0,
-    no_answer: 0,
-    unknown: 0,
-  };
-  for (const record of records) {
-    const state = deepPkState(record);
-    if (state) counts[state.kind] += 1;
-  }
-  return counts;
 }
 
 /** The sentence every Deep-PK surface repeats: what leaves the machine, where, and for how long. */

@@ -1047,7 +1047,9 @@ export interface ChemicalClassification {
   // exception text), `skipped (--skip-<service>, or <service>.enabled: false in the config)` or `no predicted
   // SMILES`, with `metadata.classyfire_http_status` (a number) when the failure had one (NP-Classifier runs
   // locally since T191 and writes none; an older report may carry `npclassifier_http_status`). Absent when the service answered, for a withheld structure
-  // (`metadata.withheld`) and in reports older than T141; `utils/serviceReasons.ts` reads them.
+  // (`metadata.withheld`) and in reports older than T141; `utils/serviceReasons.ts` reads them. T429: `metadata.bgc_mac_error` says the same for
+  // BGC-MAC (`skipped (--skip-bgc-mac)`, else the report's warning for this BGC; absent when it classified the BGC and in reports older than
+  // T429); the views name every tool that gave a record nothing, with its state and these reasons (`utils/toolStates.ts`).
   classyfire_kingdom?: string | null;
   classyfire_superclass?: string | null;
   classyfire_class?: string | null;

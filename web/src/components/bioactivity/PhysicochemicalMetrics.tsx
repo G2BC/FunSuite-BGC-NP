@@ -1,9 +1,6 @@
 import React from 'react';
 import { Pill, Droplets, Compass, Link2, Sparkles, Layers } from 'lucide-react';
 import { BioactivityProperties } from '../../types/bgc';
-import { BioactivityNotComputed } from './BioactivityNotComputed';
-import { PartialStructureNotice } from '../common/PartialStructure';
-import { PARTIAL_STRUCTURE_CONSEQUENCE, partialStructure, withheldReason } from '../../utils/structureCompleteness';
 
 interface PhysicochemicalMetricsProps {
   bioactivity?: BioactivityProperties | null;
@@ -12,31 +9,13 @@ interface PhysicochemicalMetricsProps {
 export const PhysicochemicalMetrics: React.FC<PhysicochemicalMetricsProps> = ({ bioactivity }) => {
   if (!bioactivity) return null;
 
-  // T113: a partial structure (a wildcard atom) has no molecular weight and no ADMET-AI profile;
-  // the recorded reason replaces the six tiles, never six "N/A"s or zeros.
-  const partial = partialStructure(bioactivity);
-  if (partial) {
-    return (
-      <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-dark-900/90 p-5 shadow-sm space-y-3">
-        <h4 className="text-sm font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2">
-          <Pill className="w-4 h-4 text-cyan-600 dark:text-cyan-400" aria-hidden="true" />
-          Physicochemical & ADMET Properties
-        </h4>
-        <PartialStructureNotice completeness={partial} consequence={PARTIAL_STRUCTURE_CONSEQUENCE.bioactivityProperties} />
-        <BioactivityNotComputed
-          reason={withheldReason(bioactivity, 'molecular_weight') ?? 'the structure is partial (a wildcard atom)'}
-        />
-      </div>
-    );
-  }
-
   const metrics = [
     {
       label: 'Molecular Weight',
       short: 'MW',
       val: bioactivity.molecular_weight !== null && bioactivity.molecular_weight !== undefined
         ? `${bioactivity.molecular_weight.toFixed(1)} Da`
-        : 'N/A',
+        : null,
       ideal: '160 – 500 Da',
       icon: Pill,
       color: 'text-blue-700 dark:text-blue-500',
@@ -46,7 +25,7 @@ export const PhysicochemicalMetrics: React.FC<PhysicochemicalMetricsProps> = ({ 
       short: 'LogP',
       val: bioactivity.logp !== null && bioactivity.logp !== undefined
         ? bioactivity.logp.toFixed(2)
-        : 'N/A',
+        : null,
       ideal: '-0.4 – 5.0',
       icon: Droplets,
       color: 'text-cyan-700 dark:text-cyan-500',
@@ -56,7 +35,7 @@ export const PhysicochemicalMetrics: React.FC<PhysicochemicalMetricsProps> = ({ 
       short: 'TPSA',
       val: bioactivity.tpsa !== null && bioactivity.tpsa !== undefined
         ? `${bioactivity.tpsa.toFixed(1)} Å²`
-        : 'N/A',
+        : null,
       ideal: '< 140 Å²',
       icon: Compass,
       color: 'text-emerald-700 dark:text-emerald-500',
@@ -66,7 +45,7 @@ export const PhysicochemicalMetrics: React.FC<PhysicochemicalMetricsProps> = ({ 
       short: 'HBD',
       val: bioactivity.hbd !== null && bioactivity.hbd !== undefined
         ? String(bioactivity.hbd)
-        : 'N/A',
+        : null,
       ideal: '≤ 5',
       icon: Link2,
       color: 'text-purple-700 dark:text-purple-400',
@@ -76,7 +55,7 @@ export const PhysicochemicalMetrics: React.FC<PhysicochemicalMetricsProps> = ({ 
       short: 'HBA',
       val: bioactivity.hba !== null && bioactivity.hba !== undefined
         ? String(bioactivity.hba)
-        : 'N/A',
+        : null,
       ideal: '≤ 10',
       icon: Layers,
       color: 'text-amber-700 dark:text-amber-500',
@@ -86,12 +65,17 @@ export const PhysicochemicalMetrics: React.FC<PhysicochemicalMetricsProps> = ({ 
       short: 'RotB',
       val: bioactivity.rotatable_bonds !== null && bioactivity.rotatable_bonds !== undefined
         ? String(bioactivity.rotatable_bonds)
-        : 'N/A',
+        : null,
       ideal: '≤ 10',
       icon: Sparkles,
       color: 'text-pink-700 dark:text-pink-500',
     },
   ];
+
+  // T429: a tile exists only for a value the record holds (PIKAChU's molecular weight, ADMET-AI's fields); no "N/A" tile is drawn. When the
+  // record holds none the card is not drawn, and the tab lists PIKAChU and ADMET-AI with their state and the recorded reason.
+  const present = metrics.filter((m) => m.val !== null);
+  if (present.length === 0) return null;
 
   return (
     <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-dark-900/90 p-5 shadow-sm">
@@ -101,7 +85,7 @@ export const PhysicochemicalMetrics: React.FC<PhysicochemicalMetricsProps> = ({ 
       </h4>
 
       <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-        {metrics.map((m, idx) => {
+        {present.map((m, idx) => {
           const Icon = m.icon;
           return (
             <div

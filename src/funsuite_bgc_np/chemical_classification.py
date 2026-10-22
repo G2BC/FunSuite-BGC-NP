@@ -112,6 +112,13 @@ a usage error, exit status 2; T136):
   a view then keeps its generic sentence. Nothing is inferred: a record whose SMILES has no
   warning and no answer gets no key.
 
+* ``metadata.bgc_mac_error`` (T429): why one record has no BGC-MAC prediction, in the way of ``chamois_error`` and
+  ``classyfire_error``, so a view can say it for that BGC. It is ``skipped (--skip-bgc-mac)`` when the run skipped
+  BGC-MAC, else the report's own ``bgc_mac_warnings`` entry for that BGC (``"; "``-joined when it has several) or, for
+  a run-wide failure (host not ready, driver failed), that entry. A record BGC-MAC classified has no key, and a
+  record whose BGC has no warning gets none: no reason is invented. A report written before T429 has none, and a
+  view then says the record gives no reason.
+
 BGC-MAC and CHAMOIS read the same region GenBank file of a BGC, located by the BGC's
 coordinates (T102, :meth:`ChemicalClassifier._find_bgc_genbank`): the slice consolidation
 cut for it, ``consolidated/clusters/<id>.gbk``, when that file's DEFINITION names this BGC's id,
@@ -210,6 +217,10 @@ CHAMOIS_NOT_REQUESTED_REASON = (
 
 #: ``metadata.<service>_error`` of a record with no SMILES to ask a service about (T141).
 NO_SMILES_REASON = "no predicted SMILES"
+
+#: ``metadata.bgc_mac_error`` of a run that skipped BGC-MAC (T429): only ``funsuite chemical-classification
+#: --skip-bgc-mac`` skips it (the web job and the Snakemake rule always run it), so there is no config key to name.
+BGC_MAC_SKIPPED_REASON = "skipped (--skip-bgc-mac)"
 
 
 def skipped_reason(service: str) -> str:
@@ -377,6 +388,7 @@ class ChemicalClassifier:
         chamois: ChamoisPrediction | None = None,
         chamois_requested: bool = False,
         chamois_error: str | None = None,
+        bgc_mac_error: str | None = None,
         mibig_hit_unread: str | None = None,
         structure_completeness: StructureCompleteness | None = None,
         withheld: dict[str, str] | None = None,
@@ -400,6 +412,8 @@ class ChemicalClassifier:
         ``chamois_requested`` (whether the run asked for CHAMOIS, T101; opt-in) and ``chamois_error``
         (why a requested run gave this BGC no prediction) are written into ``metadata``, so the
         record alone tells "not requested" from "requested, no answer".
+        ``bgc_mac_error`` (T429) is why a record has no BGC-MAC prediction; it is written into ``metadata`` only
+        when no prediction is given, so a record never holds both.
         ``bgc_mac_method`` is the provenance label of the BGC-MAC values
         (``upstream:bgc-mac@zenodo-<record>``); it defaults to that label when a prediction
         is given and to ``not_computed`` otherwise. ``mibig_hit_unread`` is why the MIBiG hit
@@ -480,6 +494,8 @@ class ChemicalClassifier:
             meta[WITHHELD_KEY] = dict(withheld)
         if chamois_requested and chamois is None and chamois_error:
             meta["chamois_error"] = chamois_error
+        if bgc_mac_prediction is None and bgc_mac_error:
+            meta["bgc_mac_error"] = bgc_mac_error
         for service, answer, error, status in (
             (CONSUMER_NPCLASSIFIER, npclassifier, npclassifier_error, None),
             (CONSUMER_CLASSYFIRE, classyfire, classyfire_error, classyfire_http_status),
@@ -1161,6 +1177,12 @@ class ChemicalClassifier:
         np_warning_of = warnings_by_smiles(np_warnings)
         cf_warning_of = warnings_by_smiles(cf_warnings)
         chamois_miss_of = {w["bgc_id"]: w["message"] for w in chamois_warnings if w["bgc_id"]}
+        # Why a record has no BGC-MAC prediction (T429): the report's own warnings, per BGC and run-wide.
+        mac_miss_of: dict[str, list[str]] = {}
+        for w in mac_warnings:
+            if w["bgc_id"]:
+                mac_miss_of.setdefault(w["bgc_id"], []).append(w["message"])
+        mac_run_wide = "; ".join(w["message"] for w in mac_warnings if not w["bgc_id"]) or None
         chamois_run_wide = "; ".join(w["message"] for w in chamois_warnings if not w["bgc_id"]) or None
 
         classifications: list[ChemicalClassification] = []
@@ -1197,6 +1219,10 @@ class ChemicalClassifier:
                 smiles, service=CONSUMER_CLASSYFIRE, skipped=skip_classyfire,
                 withheld=partial or bool(route_reason), answered=cf_result is not None, warnings_of=cf_warning_of,
             )
+            if skip_bgc_mac:
+                mac_error: str | None = BGC_MAC_SKIPPED_REASON
+            else:
+                mac_error = "; ".join(mac_miss_of.get(rec["bgc_id"], [])) or mac_run_wide
             classification = self.classify_bgc(
                 bgc_id=rec["bgc_id"],
                 consensus_class=rec["consensus_class"],
@@ -1214,6 +1240,7 @@ class ChemicalClassifier:
                 chamois=chamois_results.get(index),
                 chamois_requested=chamois,
                 chamois_error=chamois_miss_of.get(rec["bgc_id"]) or chamois_run_wide,
+                bgc_mac_error=mac_error,
                 structure_completeness=completeness,
                 withheld=withheld,
                 classyfire_error=cf_error,

@@ -1,14 +1,11 @@
 import React from 'react';
-import { AlertTriangle, Dna, Info } from 'lucide-react';
+import { Dna, Info } from 'lucide-react';
 import { ChemicalClassification } from '../../types/bgc';
 import {
   CHAMOIS_CITATION,
-  CHAMOIS_HOW_TO_ENABLE,
   CHAMOIS_LOCAL_STATEMENT,
-  ChamoisState,
   chamoisClassesByProbability,
   chamoisState,
-  chamoisStateCounts,
 } from '../../utils/chamois';
 
 const CARD =
@@ -17,65 +14,18 @@ const CARD =
 const NOTE =
   'flex items-start gap-2 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-dark-950/40 px-3 py-2';
 
-const EmptyState: React.FC<{ state: Exclude<ChamoisState, { kind: 'available' }> }> = ({ state }) => {
-  if (state.kind === 'failed') {
-    return (
-      <div
-        role="alert"
-        className="flex items-start gap-2 rounded-xl border border-rose-300 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/30 px-3 py-2"
-      >
-        <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0 text-rose-700 dark:text-rose-300" aria-hidden="true" />
-        <p className="min-w-0 text-xs leading-relaxed text-rose-900 dark:text-rose-200 break-words">
-          <span className="font-semibold">Requested, but CHAMOIS gave no prediction for this BGC: </span>
-          {state.error}
-        </p>
-      </div>
-    );
-  }
-  return (
-    <div role="note" className={NOTE}>
-      <Info className="w-4 h-4 mt-0.5 shrink-0 text-slate-600 dark:text-slate-400" aria-hidden="true" />
-      <div className="min-w-0 space-y-1 text-xs leading-relaxed text-slate-700 dark:text-slate-300 [overflow-wrap:anywhere]">
-        {state.kind === 'not_requested' && (
-          <>
-            <p>
-              <span className="font-semibold text-slate-900 dark:text-slate-100">CHAMOIS was not requested for this sample. </span>
-              It did not run, so ChemOnt classes were not predicted from this BGC&apos;s genes. To add them,{' '}
-              {CHAMOIS_HOW_TO_ENABLE}.
-            </p>
-            <p>{CHAMOIS_LOCAL_STATEMENT}</p>
-          </>
-        )}
-        {state.kind === 'no_answer' && (
-          <p>
-            <span className="font-semibold text-slate-900 dark:text-slate-100">Requested, but no answer was recorded: </span>
-            the report holds no CHAMOIS prediction for this BGC and names no error.
-          </p>
-        )}
-        {state.kind === 'unknown' && (
-          <p>
-            <span className="font-semibold text-slate-900 dark:text-slate-100">No CHAMOIS block in this report. </span>
-            It was written before CHAMOIS became opt-in, so it does not record whether CHAMOIS was requested. To add it,
-            run funsuite chemical-classification --chamois on the sample.
-          </p>
-        )}
-      </div>
-    </div>
-  );
-};
-
 /**
  * The Chemical Classification CHAMOIS block of one BGC (T101): the ChemOnt classes CHAMOIS predicts from the BGC's genes
  * (upstream's own call, probability above `probability_threshold`), kept apart from ClassyFire's
- * labels (a different input: the genes, not the predicted SMILES), or a truthful empty state that
- * tells "not requested" (the default, opt-in) from a requested run that gave this BGC nothing.
- * Every value is shown as CHAMOIS returned it (the rows are sorted by probability for reading).
+ * labels (a different input: the genes, not the predicted SMILES). Drawn only when CHAMOIS answered (T429): "not requested" (the default,
+ * opt-in) draws nothing but a plain line on the tab, and a requested run that gave this BGC nothing is listed with its recorded reason
+ * (`ClassificationTab`, `utils/toolStates.ts`). Every value is shown as CHAMOIS returned it (the rows are sorted by probability for reading).
  */
 export const ChamoisClassesCard: React.FC<{ classification?: ChemicalClassification | null }> = ({
   classification,
 }) => {
   const state = chamoisState(classification);
-  if (!state) return null;
+  if (!state || state.kind !== 'available') return null;
 
   const title = (
     <div className="flex flex-wrap items-center gap-2">
@@ -85,15 +35,6 @@ export const ChamoisClassesCard: React.FC<{ classification?: ChemicalClassificat
       </h4>
     </div>
   );
-
-  if (state.kind !== 'available') {
-    return (
-      <section aria-labelledby="chamois-heading" className={CARD}>
-        {title}
-        <EmptyState state={state} />
-      </section>
-    );
-  }
 
   const { prediction } = state;
   const classes = chamoisClassesByProbability(prediction);
@@ -188,36 +129,5 @@ export const ChamoisClassesCard: React.FC<{ classification?: ChemicalClassificat
         </div>
       )}
     </section>
-  );
-};
-
-/**
- * One line above the Chemical Classification table (T101): how many BGCs carry CHAMOIS predictions, and why the
- * others do not. When no BGC has any it says CHAMOIS was not requested, never "0 predicted".
- */
-export const ChamoisSampleSummary: React.FC<{ records: Array<ChemicalClassification | null | undefined> }> = ({
-  records,
-}) => {
-  const counts = chamoisStateCounts(records);
-  const total = records.filter(Boolean).length;
-  if (total === 0) return null;
-
-  const clauses: string[] = [];
-  if (counts.available) clauses.push(`${counts.available} with CHAMOIS ChemOnt classes`);
-  if (counts.failed) clauses.push(`${counts.failed} requested with no prediction (each BGC's Chemical Classification tab says why)`);
-  if (counts.no_answer) clauses.push(`${counts.no_answer} requested with no answer recorded`);
-  if (counts.unknown) clauses.push(`${counts.unknown} from a report written before the opt-in, which does not record whether CHAMOIS was requested`);
-
-  const notRequested = counts.not_requested === total;
-  return (
-    <div role="note" className={NOTE}>
-      <Info className="w-4 h-4 mt-0.5 shrink-0 text-slate-600 dark:text-slate-400" aria-hidden="true" />
-      <p className="min-w-0 text-xs leading-relaxed text-slate-700 dark:text-slate-300 [overflow-wrap:anywhere]">
-        <span className="font-semibold text-slate-900 dark:text-slate-100">CHAMOIS (local, optional): </span>
-        {notRequested
-          ? `not requested for this sample, so no ChemOnt classes were predicted from the BGC genes. To add them, ${CHAMOIS_HOW_TO_ENABLE}.`
-          : `${clauses.join('; ')}${counts.not_requested ? `; ${counts.not_requested} not requested` : ''} (of ${total} clusters). Open a cluster's Chemical Classification tab for its classes.`}
-      </p>
-    </div>
   );
 };

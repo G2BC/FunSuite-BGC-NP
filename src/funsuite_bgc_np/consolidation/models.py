@@ -2145,7 +2145,10 @@ class ChemicalClassification(BaseModel):
     matching ``*_warnings`` message of the report, ``skipped (--skip-<service>, or
     <service>.enabled: false in the config)`` or ``no predicted SMILES``. Absent when the service
     answered, for a withheld structure (``metadata["withheld"]`` holds that reason) and in reports
-    written before T141.
+    written before T141. ``metadata["bgc_mac_error"]`` (T429) says the same for BGC-MAC, a BGC-level
+    tool that runs for every route: ``skipped (--skip-bgc-mac)`` when the run skipped it, else the
+    report's own ``bgc_mac_warnings`` text for this BGC (or the run-wide one); absent when BGC-MAC
+    classified the BGC, and in reports written before T429.
 
     ``structure_completeness`` (T113) is the flag of ``predicted_structure_smiles``, copied from
     the Step 2 record or, when that record has none (a report older than T113), set by Step 3's own
@@ -2252,7 +2255,9 @@ class BioactivityProperties(BaseModel):
     the block is ``None`` when the run did not ask for it (``metadata["deeppk_requested"]`` is
     ``False``; nothing was sent), when there is no SMILES, or when the service did not predict the
     SMILES (reason in ``metadata["deeppk_error"]``); reports older than T95 have no
-    ``deeppk_requested`` key.
+    ``deeppk_requested`` key. ADMET-AI's six fields are ``None`` with their reason in
+    ``metadata["admet_ai_error"]`` when ADMET-AI could not profile the SMILES or (T429) when the run
+    skipped it (``skipped (--skip-admet-ai / ...)``, written on each record that would have reached it).
     ``structure_completeness`` (T113) is the flag of ``predicted_structure_smiles`` (copied from the
     record Step 4 reads, or set by Step 4's own check when it has none). For a ``partial``
     structure (a wildcard atom: an unassigned module) the molecular weight, the ADMET-AI fields and

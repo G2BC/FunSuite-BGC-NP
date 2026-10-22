@@ -14,13 +14,12 @@ import { MoleculeGallery } from '../components/discovery/MoleculeGallery';
 import { ChemicalSpaceScatter } from '../components/discovery/ChemicalSpaceScatter';
 import { GenomeBioactivityRadar } from '../components/discovery/GenomeBioactivityRadar';
 import { BgcMacEnsembleChart } from '../components/discovery/BgcMacEnsembleChart';
-import { BioactivityNotComputed } from '../components/bioactivity/BioactivityNotComputed';
-import { DeepPkSampleSummary } from '../components/bioactivity/DeepPkProfileCard';
-import { ChamoisSampleSummary } from '../components/classification/ChamoisClassesCard';
-import { isHighBioactivity, topBioactivityScore } from '../utils/bioactivityScores';
-import { PartialStructureSummary, WithheldValue } from '../components/common/PartialStructure';
+import { ToolStateCell, ToolStatesPanel } from '../components/common/ToolStateNote';
+import { bioactivityScores, isHighBioactivity, topBioactivityScore } from '../utils/bioactivityScores';
+import { PartialStructureSummary } from '../components/common/PartialStructure';
 import { BgcAnnotateCell } from '../components/annotation/BgcAnnotateCell';
-import { PARTIAL_STRUCTURE_CONSEQUENCE, countPartialStructures, withheldReason } from '../utils/structureCompleteness';
+import { PARTIAL_STRUCTURE_CONSEQUENCE, countPartialStructures } from '../utils/structureCompleteness';
+import { bioactivityToolState, classificationToolState, hasAnyAnswer, stepNotRun, summarizeStep } from '../utils/toolStates';
 import { matchesRouteFilter, routeFilterEmptyNote, routeFilterGroup } from '../utils/structureRoute';
 import { BIOACTIVITY_PROPERTIES, CHEMICAL_CLASSIFICATION, CHEMICAL_STRUCTURE, stepBadge, stepTitle } from '../utils/steps';
 
@@ -174,6 +173,19 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stageFoc
   // T113: structures with a wildcard atom are kept and flagged, never scored; say how many.
   const partialCount = countPartialStructures(bgcs);
 
+  // T429 (decision 52): what each tool of the Chemical Classification and Bioactivity & Properties steps did over the whole sample, said ONCE
+  // by a ToolStatesPanel (its state word and the reasons the records recorded). A chart, column or table with nothing in it is not drawn.
+  const classificationTools = summarizeStep(bgcs, 'chemical_classification');
+  const bioactivityTools = summarizeStep(bgcs, 'bioactivity_properties');
+  const classificationNotRun = stepNotRun(classificationTools);
+  const bioactivityNotRun = stepNotRun(bioactivityTools);
+  const macAnswered = hasAnyAnswer(classificationTools.find((t) => t.tool === 'bgc_mac')!);
+  const scoresAnswered = hasAnyAnswer(bioactivityTools.find((t) => t.tool === 'bioactivity_scores')!);
+  const plotted = bgcs.filter((b) => b.bioactivity_properties?.molecular_weight != null && b.bioactivity_properties?.qed != null).length;
+  const showScatter = (focus === 'all' || focus === BIOACTIVITY_PROPERTIES) && plotted > 0;
+  const showRadar = (focus === 'all' || focus === BIOACTIVITY_PROPERTIES) && bgcs.some((b) => bioactivityScores(b.bioactivity_properties) !== null);
+  const showMacChart = (focus === 'all' || focus === CHEMICAL_CLASSIFICATION) && macAnswered;
+
   return (
     <div className="space-y-6">
       {/* Organism / taxonomy panel — shared across all steps */}
@@ -197,26 +209,28 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stageFoc
         />
       )}
 
-      {/* CHEMICAL CLASSIFICATION & BIOACTIVITY ANALYTICS TRIO */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-        {(focus === 'all' || focus === BIOACTIVITY_PROPERTIES) && (
-          <div className={focus === BIOACTIVITY_PROPERTIES ? 'lg:col-span-6' : 'lg:col-span-5'}>
-            <ChemicalSpaceScatter bgcs={bgcs} onInspectBgc={handleInspectBgc} />
-          </div>
-        )}
+      {/* CHEMICAL CLASSIFICATION & BIOACTIVITY ANALYTICS: a chart is drawn only when its tool answered for some cluster (T429) */}
+      {(showScatter || showRadar || showMacChart) && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+          {showScatter && (
+            <div className={focus === BIOACTIVITY_PROPERTIES ? 'lg:col-span-6' : 'lg:col-span-5'}>
+              <ChemicalSpaceScatter bgcs={bgcs} onInspectBgc={handleInspectBgc} />
+            </div>
+          )}
 
-        {(focus === 'all' || focus === BIOACTIVITY_PROPERTIES) && (
-          <div className={focus === BIOACTIVITY_PROPERTIES ? 'lg:col-span-6' : 'lg:col-span-4'}>
-            <GenomeBioactivityRadar bgcs={bgcs} />
-          </div>
-        )}
+          {showRadar && (
+            <div className={focus === BIOACTIVITY_PROPERTIES ? 'lg:col-span-6' : 'lg:col-span-4'}>
+              <GenomeBioactivityRadar bgcs={bgcs} />
+            </div>
+          )}
 
-        {(focus === 'all' || focus === CHEMICAL_CLASSIFICATION) && (
-          <div className={focus === CHEMICAL_CLASSIFICATION ? 'lg:col-span-12' : 'lg:col-span-3'}>
-            <BgcMacEnsembleChart bgcs={bgcs} />
-          </div>
-        )}
-      </div>
+          {showMacChart && (
+            <div className={focus === CHEMICAL_CLASSIFICATION ? 'lg:col-span-12' : 'lg:col-span-3'}>
+              <BgcMacEnsembleChart bgcs={bgcs} />
+            </div>
+          )}
+        </div>
+      )}
 
       {/* CHEMICAL STRUCTURE 2D MOLECULE GALLERY */}
       {(focus === 'all' || focus === CHEMICAL_STRUCTURE) && (
@@ -244,12 +258,19 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stageFoc
                 </p>
               </div>
             </div>
-            <span className="text-xs font-mono text-purple-600 dark:text-purple-400 bg-purple-50 dark:bg-purple-950/60 border border-purple-200 dark:border-purple-800 px-3 py-1 rounded-full self-start sm:self-auto font-semibold">
-              {classifiedCount} of {bgcs.length} Classified
-            </span>
+            {!classificationNotRun && (
+              <span className="text-xs font-mono text-purple-600 dark:text-purple-400 bg-purple-50 dark:bg-purple-950/60 border border-purple-200 dark:border-purple-800 px-3 py-1 rounded-full self-start sm:self-auto font-semibold">
+                {classifiedCount} of {bgcs.length} Classified
+              </span>
+            )}
           </div>
 
-          <ChamoisSampleSummary records={bgcs.map((b) => b.chemical_classification)} />
+          <ToolStatesPanel
+            step="chemical_classification"
+            summaries={classificationTools}
+            heading={`What each ${stepTitle(CHEMICAL_CLASSIFICATION)} tool did for this sample`}
+            stepTitle={stepTitle(CHEMICAL_CLASSIFICATION)}
+          />
           <PartialStructureSummary
             partial={partialCount}
             total={synthesizedCount}
@@ -257,81 +278,85 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stageFoc
             consequence={PARTIAL_STRUCTURE_CONSEQUENCE.chemicalClassification}
           />
 
-          <div
-            role="region"
-            aria-label="Chemical classification of each predicted structure (scrolls sideways on a narrow screen)"
-            tabIndex={0}
-            className="overflow-x-auto focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
-          >
-            <table className="w-full text-left text-xs border-collapse">
-              <thead>
-                <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 uppercase text-caption tracking-wider">
-                  <th scope="col" className="py-2.5 px-3">BGC ID</th>
-                  <th scope="col" className="py-2.5 px-3">Consensus Class</th>
-                  <th scope="col" className="py-2.5 px-3">MIBiG-hit Biosynthetic Class</th>
-                  <th scope="col" className="py-2.5 px-3">Rule-based Class</th>
-                  <th scope="col" className="py-2.5 px-3">BGC-MAC Prediction</th>
-                  <th scope="col" className="py-2.5 px-3">BGC Annotate</th>
-                  <th scope="col" className="py-2.5 px-3 text-right">Action</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
-                {bgcs.map((b) => {
-                  const cc = b.chemical_classification;
-                  return (
-                    <tr
-                      key={b.consolidated_id}
-                      className="hover:bg-slate-50/80 dark:hover:bg-dark-800/40 transition-colors"
-                    >
-                      <td className="py-2.5 px-3 font-mono font-bold text-cyan-700 dark:text-cyan-400">
-                        {b.consolidated_id}
-                      </td>
-                      <td className="py-2.5 px-3">
-                        <span className="px-2 py-0.5 rounded-md text-caption font-semibold bg-slate-100 dark:bg-dark-800 text-slate-800 dark:text-slate-200">
-                          {b.consensus_class}
-                        </span>
-                      </td>
-                      <td className="py-2.5 px-3 text-slate-800 dark:text-slate-200">
-                        {cc?.mibig_chemical_class || '—'}
-                      </td>
-                      <td className="py-2.5 px-3 text-slate-800 dark:text-slate-200">
-                        {cc?.funsuite_rule_based_class ? (
-                          <span className="px-2 py-0.5 rounded-md text-caption font-semibold bg-indigo-50 dark:bg-indigo-950/60 text-indigo-800 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
-                            {cc.funsuite_rule_based_class}
+          {!classificationNotRun && (
+            <div
+              role="region"
+              aria-label="Chemical classification of each predicted structure (scrolls sideways on a narrow screen)"
+              tabIndex={0}
+              className="overflow-x-auto focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
+            >
+              <table className="w-full text-left text-xs border-collapse">
+                <thead>
+                  <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 uppercase text-caption tracking-wider">
+                    <th scope="col" className="py-2.5 px-3">BGC ID</th>
+                    <th scope="col" className="py-2.5 px-3">Consensus Class</th>
+                    <th scope="col" className="py-2.5 px-3">MIBiG-hit Biosynthetic Class</th>
+                    <th scope="col" className="py-2.5 px-3">Rule-based Class</th>
+                    {macAnswered && <th scope="col" className="py-2.5 px-3">BGC-MAC Prediction</th>}
+                    <th scope="col" className="py-2.5 px-3">BGC Annotate</th>
+                    <th scope="col" className="py-2.5 px-3 text-right">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
+                  {bgcs.map((b) => {
+                    const cc = b.chemical_classification;
+                    return (
+                      <tr
+                        key={b.consolidated_id}
+                        className="hover:bg-slate-50/80 dark:hover:bg-dark-800/40 transition-colors"
+                      >
+                        <td className="py-2.5 px-3 font-mono font-bold text-cyan-700 dark:text-cyan-400">
+                          {b.consolidated_id}
+                        </td>
+                        <td className="py-2.5 px-3">
+                          <span className="px-2 py-0.5 rounded-md text-caption font-semibold bg-slate-100 dark:bg-dark-800 text-slate-800 dark:text-slate-200">
+                            {b.consensus_class}
                           </span>
-                        ) : (
-                          '—'
+                        </td>
+                        <td className="py-2.5 px-3 text-slate-800 dark:text-slate-200">
+                          {cc?.mibig_chemical_class || '—'}
+                        </td>
+                        <td className="py-2.5 px-3 text-slate-800 dark:text-slate-200">
+                          {cc?.funsuite_rule_based_class ? (
+                            <span className="px-2 py-0.5 rounded-md text-caption font-semibold bg-indigo-50 dark:bg-indigo-950/60 text-indigo-800 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
+                              {cc.funsuite_rule_based_class}
+                            </span>
+                          ) : (
+                            '—'
+                          )}
+                        </td>
+                        {macAnswered && (
+                          <td className="py-2.5 px-3">
+                            {cc?.bgc_mac_prediction ? (
+                              <span className="px-2 py-0.5 rounded-md text-caption font-bold bg-purple-50 dark:bg-purple-950/60 text-purple-800 dark:text-purple-300 border border-purple-200 dark:border-purple-800">
+                                {cc.bgc_mac_prediction}
+                              </span>
+                            ) : (
+                              <ToolStateCell step="chemical_classification" state={classificationToolState(cc, 'bgc_mac')} />
+                            )}
+                          </td>
                         )}
-                      </td>
-                      <td className="py-2.5 px-3">
-                        {cc?.bgc_mac_prediction ? (
-                          <span className="px-2 py-0.5 rounded-md text-caption font-bold bg-purple-50 dark:bg-purple-950/60 text-purple-800 dark:text-purple-300 border border-purple-200 dark:border-purple-800">
-                            {cc.bgc_mac_prediction}
-                          </span>
-                        ) : (
-                          '—'
-                        )}
-                      </td>
-                      <td className="py-2.5 px-3 align-top">
-                        <BgcAnnotateCell bgc={b} />
-                      </td>
-                      <td className="py-2.5 px-3 text-right">
-                        <button
-                          type="button"
-                          onClick={() => handleInspectBgc(b.consolidated_id)}
-                          aria-label={`Inspect ${b.consolidated_id}`}
-                          className="inline-flex items-center gap-1 text-caption font-bold text-cyan-700 dark:text-cyan-400 hover:underline cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none rounded px-1"
-                        >
-                          <span>Inspect</span>
-                          <ArrowUpRight className="w-3 h-3" aria-hidden="true" />
-                        </button>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+                        <td className="py-2.5 px-3 align-top">
+                          <BgcAnnotateCell bgc={b} />
+                        </td>
+                        <td className="py-2.5 px-3 text-right">
+                          <button
+                            type="button"
+                            onClick={() => handleInspectBgc(b.consolidated_id)}
+                            aria-label={`Inspect ${b.consolidated_id}`}
+                            className="inline-flex items-center gap-1 text-caption font-bold text-cyan-700 dark:text-cyan-400 hover:underline cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none rounded px-1"
+                          >
+                            <span>Inspect</span>
+                            <ArrowUpRight className="w-3 h-3" aria-hidden="true" />
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
       )}
 
@@ -352,155 +377,167 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stageFoc
                 </p>
               </div>
             </div>
-            <span className="text-xs font-mono text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-800 px-3 py-1 rounded-full self-start sm:self-auto font-semibold">
-              {bioactivityCount} of {bgcs.length} Profiled
-            </span>
+            {!bioactivityNotRun && (
+              <span className="text-xs font-mono text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-800 px-3 py-1 rounded-full self-start sm:self-auto font-semibold">
+                {bioactivityCount} of {bgcs.length} Profiled
+              </span>
+            )}
           </div>
 
-          <DeepPkSampleSummary records={bgcs.map((b) => b.bioactivity_properties)} />
+          <ToolStatesPanel
+            step="bioactivity_properties"
+            summaries={bioactivityTools}
+            heading={`What each ${stepTitle(BIOACTIVITY_PROPERTIES)} tool did for this sample`}
+            stepTitle={stepTitle(BIOACTIVITY_PROPERTIES)}
+          />
           <PartialStructureSummary
             partial={partialCount}
             total={synthesizedCount}
             totalLabel="clusters with a predicted structure"
-            consequence={`${PARTIAL_STRUCTURE_CONSEQUENCE.bioactivityProperties} Their cells read "Withheld", never 0.`}
+            consequence={`${PARTIAL_STRUCTURE_CONSEQUENCE.bioactivityProperties} Their cells read "Not asked", never 0.`}
           />
 
-          <div
-            role="region"
-            aria-label="Bioactivity properties of each predicted structure (scrolls sideways on a narrow screen)"
-            tabIndex={0}
-            className="overflow-x-auto focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
-          >
-            <table className="w-full text-left text-xs border-collapse">
-              <thead>
-                <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 uppercase text-caption tracking-wider">
-                  <th scope="col" className="py-2.5 px-3">BGC ID</th>
-                  <th scope="col" className="py-2.5 px-3">Class</th>
-                  <th scope="col" className="py-2.5 px-3">MW (Da)</th>
-                  <th scope="col" className="py-2.5 px-3">LogP</th>
-                  <th scope="col" className="py-2.5 px-3">TPSA (Å²)</th>
-                  <th scope="col" className="py-2.5 px-3">QED</th>
-                  <th scope="col" className="py-2.5 px-3">Lipinski</th>
-                  <th scope="col" className="py-2.5 px-3">Top Predicted Bioactivity</th>
-                  <th scope="col" className="py-2.5 px-3">BGC Annotate</th>
-                  <th scope="col" className="py-2.5 px-3 text-right">Action</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
-                {bgcs.map((b) => {
-                  const bp = b.bioactivity_properties;
-                  const topBio = topBioactivityScore(bp);
-                  const mwWithheld = withheldReason(bp, 'molecular_weight');
-                  const admetWithheld = withheldReason(bp, 'admet_ai');
+          {!bioactivityNotRun && (
+            <div
+              role="region"
+              aria-label="Bioactivity properties of each predicted structure (scrolls sideways on a narrow screen)"
+              tabIndex={0}
+              className="overflow-x-auto focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
+            >
+              <table className="w-full text-left text-xs border-collapse">
+                <thead>
+                  <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 uppercase text-caption tracking-wider">
+                    <th scope="col" className="py-2.5 px-3">BGC ID</th>
+                    <th scope="col" className="py-2.5 px-3">Class</th>
+                    <th scope="col" className="py-2.5 px-3">MW (Da)</th>
+                    <th scope="col" className="py-2.5 px-3">LogP</th>
+                    <th scope="col" className="py-2.5 px-3">TPSA (Å²)</th>
+                    <th scope="col" className="py-2.5 px-3">QED</th>
+                    <th scope="col" className="py-2.5 px-3">Lipinski</th>
+                    {scoresAnswered && <th scope="col" className="py-2.5 px-3">Top Predicted Bioactivity</th>}
+                    <th scope="col" className="py-2.5 px-3">BGC Annotate</th>
+                    <th scope="col" className="py-2.5 px-3 text-right">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
+                  {bgcs.map((b) => {
+                    const bp = b.bioactivity_properties;
+                    const topBio = topBioactivityScore(bp);
+                    const mwState = bioactivityToolState(bp, 'pikachu');
+                    const admetState = bioactivityToolState(bp, 'admet_ai');
 
-                  return (
-                    <tr
-                      key={b.consolidated_id}
-                      className="hover:bg-slate-50/80 dark:hover:bg-dark-800/40 transition-colors"
-                    >
-                      <td className="py-2.5 px-3 font-mono font-bold text-cyan-700 dark:text-cyan-400">
-                        {b.consolidated_id}
-                      </td>
-                      <td className="py-2.5 px-3">
-                        <span className="px-2 py-0.5 rounded-md text-caption font-semibold bg-slate-100 dark:bg-dark-800 text-slate-800 dark:text-slate-200">
-                          {b.consensus_class}
-                        </span>
-                      </td>
-                      <td className="py-2.5 px-3 font-mono text-slate-800 dark:text-slate-200">
-                        {bp?.molecular_weight != null ? (
-                          bp.molecular_weight.toFixed(1)
-                        ) : mwWithheld ? (
-                          <WithheldValue reason={mwWithheld} />
-                        ) : (
-                          '—'
-                        )}
-                      </td>
-                      <td className="py-2.5 px-3 font-mono text-slate-800 dark:text-slate-200">
-                        {bp?.logp != null ? (
-                          bp.logp.toFixed(2)
-                        ) : admetWithheld ? (
-                          <WithheldValue reason={admetWithheld} />
-                        ) : (
-                          '—'
-                        )}
-                      </td>
-                      <td className="py-2.5 px-3 font-mono text-slate-800 dark:text-slate-200">
-                        {bp?.tpsa != null ? (
-                          bp.tpsa.toFixed(1)
-                        ) : admetWithheld ? (
-                          <WithheldValue reason={admetWithheld} />
-                        ) : (
-                          '—'
-                        )}
-                      </td>
-                      <td className="py-2.5 px-3 font-mono">
-                        {bp?.qed != null ? (
-                          <span
-                            className={`px-1.5 py-0.5 rounded-md text-caption font-bold ${
-                              bp.qed >= 0.5
-                                ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800'
-                                : 'bg-slate-100 dark:bg-dark-800 text-slate-700 dark:text-slate-400'
-                            }`}
-                          >
-                            {bp.qed.toFixed(2)}
+                    return (
+                      <tr
+                        key={b.consolidated_id}
+                        className="hover:bg-slate-50/80 dark:hover:bg-dark-800/40 transition-colors"
+                      >
+                        <td className="py-2.5 px-3 font-mono font-bold text-cyan-700 dark:text-cyan-400">
+                          {b.consolidated_id}
+                        </td>
+                        <td className="py-2.5 px-3">
+                          <span className="px-2 py-0.5 rounded-md text-caption font-semibold bg-slate-100 dark:bg-dark-800 text-slate-800 dark:text-slate-200">
+                            {b.consensus_class}
                           </span>
-                        ) : admetWithheld ? (
-                          <WithheldValue reason={admetWithheld} />
+                        </td>
+                        {mwState.kind !== 'answered' && admetState.kind === mwState.kind ? (
+                          // PIKAChU and ADMET-AI were both in the same state for this cluster (typically both not asked: it has no structure):
+                          // ONE state word across the five value columns, not five repeats.
+                          <td colSpan={5} className="py-2.5 px-3">
+                            <ToolStateCell step="bioactivity_properties" state={mwState} />
+                          </td>
                         ) : (
-                          '—'
+                          <>
+                        <td className="py-2.5 px-3 font-mono text-slate-800 dark:text-slate-200">
+                          {bp?.molecular_weight != null ? (
+                            bp.molecular_weight.toFixed(1)
+                          ) : (
+                            <ToolStateCell step="bioactivity_properties" state={mwState} />
+                          )}
+                        </td>
+                        {admetState.kind === 'answered' ? (
+                          <>
+                            <td className="py-2.5 px-3 font-mono text-slate-800 dark:text-slate-200">
+                              {bp?.logp != null ? bp.logp.toFixed(2) : '—'}
+                            </td>
+                            <td className="py-2.5 px-3 font-mono text-slate-800 dark:text-slate-200">
+                              {bp?.tpsa != null ? bp.tpsa.toFixed(1) : '—'}
+                            </td>
+                            <td className="py-2.5 px-3 font-mono">
+                              {bp?.qed != null ? (
+                                <span
+                                  className={`px-1.5 py-0.5 rounded-md text-caption font-bold ${
+                                    bp.qed >= 0.5
+                                      ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800'
+                                      : 'bg-slate-100 dark:bg-dark-800 text-slate-700 dark:text-slate-400'
+                                  }`}
+                                >
+                                  {bp.qed.toFixed(2)}
+                                </span>
+                              ) : (
+                                '—'
+                              )}
+                            </td>
+                            <td className="py-2.5 px-3">
+                              {bp?.lipinski_violations != null ? (
+                                <span
+                                  className={`px-1.5 py-0.5 rounded-md text-caption font-bold ${
+                                    bp.lipinski_violations === 0
+                                      ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300'
+                                      : 'bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300'
+                                  }`}
+                                >
+                                  {bp.lipinski_violations} {bp.lipinski_violations === 1 ? 'Violation' : 'Violations'}
+                                </span>
+                              ) : (
+                                '—'
+                              )}
+                            </td>
+                          </>
+                        ) : (
+                          // ADMET-AI gave this cluster none of its four values: ONE state word across the four columns, not four repeats.
+                          <td colSpan={4} className="py-2.5 px-3">
+                            <ToolStateCell step="bioactivity_properties" state={admetState} />
+                          </td>
                         )}
-                      </td>
-                      <td className="py-2.5 px-3">
-                        {bp?.lipinski_violations != null ? (
-                          <span
-                            className={`px-1.5 py-0.5 rounded-md text-caption font-bold ${
-                              bp.lipinski_violations === 0
-                                ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300'
-                                : 'bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300'
-                            }`}
+                          </>
+                        )}
+                        {scoresAnswered && (
+                          <td className="py-2.5 px-3">
+                            {topBio ? (
+                              <div className="flex items-center gap-1.5">
+                                <span className="font-semibold text-slate-900 dark:text-slate-200">
+                                  {topBio.short}
+                                </span>
+                                <span className="font-mono text-caption text-cyan-700 dark:text-cyan-400 font-bold">
+                                  ({(topBio.val * 100).toFixed(0)}%)
+                                </span>
+                              </div>
+                            ) : (
+                              <ToolStateCell step="bioactivity_properties" state={bioactivityToolState(bp, 'bioactivity_scores')} />
+                            )}
+                          </td>
+                        )}
+                        <td className="py-2.5 px-3 align-top">
+                          <BgcAnnotateCell bgc={b} />
+                        </td>
+                        <td className="py-2.5 px-3 text-right">
+                          <button
+                            type="button"
+                            onClick={() => handleInspectBgc(b.consolidated_id)}
+                            aria-label={`Inspect ${b.consolidated_id}`}
+                            className="inline-flex items-center gap-1 text-caption font-bold text-cyan-700 dark:text-cyan-400 hover:underline cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none rounded px-1"
                           >
-                            {bp.lipinski_violations} {bp.lipinski_violations === 1 ? 'Violation' : 'Violations'}
-                          </span>
-                        ) : admetWithheld ? (
-                          <WithheldValue reason={admetWithheld} />
-                        ) : (
-                          '—'
-                        )}
-                      </td>
-                      <td className="py-2.5 px-3">
-                        {topBio ? (
-                          <div className="flex items-center gap-1.5">
-                            <span className="font-semibold text-slate-900 dark:text-slate-200">
-                              {topBio.short}
-                            </span>
-                            <span className="font-mono text-caption text-cyan-700 dark:text-cyan-400 font-bold">
-                              ({(topBio.val * 100).toFixed(0)}%)
-                            </span>
-                          </div>
-                        ) : (
-                          <BioactivityNotComputed inline />
-                        )}
-                      </td>
-                      <td className="py-2.5 px-3 align-top">
-                        <BgcAnnotateCell bgc={b} />
-                      </td>
-                      <td className="py-2.5 px-3 text-right">
-                        <button
-                          type="button"
-                          onClick={() => handleInspectBgc(b.consolidated_id)}
-                          aria-label={`Inspect ${b.consolidated_id}`}
-                          className="inline-flex items-center gap-1 text-caption font-bold text-cyan-700 dark:text-cyan-400 hover:underline cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none rounded px-1"
-                        >
-                          <span>Inspect</span>
-                          <ArrowUpRight className="w-3 h-3" aria-hidden="true" />
-                        </button>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+                            <span>Inspect</span>
+                            <ArrowUpRight className="w-3 h-3" aria-hidden="true" />
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
       )}
     </div>

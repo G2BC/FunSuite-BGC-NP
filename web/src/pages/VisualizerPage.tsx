@@ -30,14 +30,8 @@ import { CatalyticDomainTable } from '../components/structure/CatalyticDomainTab
 import { RippPrecursorViewer } from '../components/structure/RippPrecursorViewer';
 import { ChemicalStructureRoutingPanel } from '../components/structure/ChemicalStructureRoutingPanel';
 import { BgcMapScorecard } from '../components/structure/BgcMapScorecard';
-import { ChemotaxonomyTree } from '../components/classification/ChemotaxonomyTree';
-import { ChamoisClassesCard } from '../components/classification/ChamoisClassesCard';
-import { BgcMacProbabilityBar } from '../components/classification/BgcMacProbabilityBar';
-import { BioactivityRadar } from '../components/bioactivity/BioactivityRadar';
-import { PhysicochemicalMetrics } from '../components/bioactivity/PhysicochemicalMetrics';
-import { LipinskiAuditCard } from '../components/bioactivity/LipinskiAuditCard';
-import { MechanismTargetChips } from '../components/bioactivity/MechanismTargetChips';
-import { DeepPkProfileCard } from '../components/bioactivity/DeepPkProfileCard';
+import { ClassificationTab } from '../components/classification/ClassificationTab';
+import { BioactivityTab } from '../components/bioactivity/BioactivityTab';
 import { noEngineWords } from '../utils/chemicalStructureRecord';
 import { BGC_ANNOTATE, BIOACTIVITY_PROPERTIES, CHEMICAL_CLASSIFICATION, CHEMICAL_STRUCTURE, stepLabel } from '../utils/steps';
 import { BgcAnnotationPanel } from '../components/annotation/BgcAnnotationPanel';
@@ -376,45 +370,11 @@ export const VisualizerPage: React.FC<VisualizerPageProps> = ({ bgcId, tab: rout
           </div>
         )}
 
-        {shownTab === 'classification' && (
-          <div className="space-y-6">
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-              <div className="lg:col-span-7">
-                <ChemotaxonomyTree
-                  classification={currentBgc.chemical_classification}
-                  consensusClass={currentBgc.consensus_class}
-                />
-              </div>
-              <div className="lg:col-span-5">
-                <BgcMacProbabilityBar
-                  classification={currentBgc.chemical_classification}
-                  consensusClass={currentBgc.consensus_class}
-                />
-              </div>
-            </div>
-            {/* CHAMOIS (T101, local, opt-in): ChemOnt classes from the genes, apart from ClassyFire's labels */}
-            <ChamoisClassesCard classification={currentBgc.chemical_classification} />
-          </div>
-        )}
+        {shownTab === 'classification' && <ClassificationTab bgc={currentBgc} />}
 
-        {shownTab === 'bioactivity' && (
-          <div className="space-y-6">
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-              <div className="lg:col-span-5">
-                <BioactivityRadar
-                  bioactivity={currentBgc.bioactivity_properties}
-                  bgcId={currentBgc.consolidated_id}
-                />
-              </div>
-              <div className="lg:col-span-7 space-y-6">
-                <PhysicochemicalMetrics bioactivity={currentBgc.bioactivity_properties} />
-                <LipinskiAuditCard bioactivity={currentBgc.bioactivity_properties} />
-                <MechanismTargetChips bioactivity={currentBgc.bioactivity_properties} />
-              </div>
-            </div>
-            <DeepPkProfileCard bioactivity={currentBgc.bioactivity_properties} />
-          </div>
-        )}
+        {/* T429: the Chemical Classification and Bioactivity & Properties tabs draw a card for a tool that answered and list every other tool
+            with its state and the recorded reason (components/classification/ClassificationTab, components/bioactivity/BioactivityTab). */}
+        {shownTab === 'bioactivity' && <BioactivityTab bgc={currentBgc} />}
 
         {shownTab === 'genes' && (
           <GeneFeatureTable

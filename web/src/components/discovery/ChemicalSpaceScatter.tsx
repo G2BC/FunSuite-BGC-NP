@@ -2,7 +2,6 @@ import React, { useMemo, useRef, useState } from 'react';
 import { Compass, Info, ArrowUpRight } from 'lucide-react';
 import { ExportButton } from '../common/ExportButton';
 import { ReferenceHost, useReferenceFrame } from '../common/ReferenceFrame';
-import { BioactivityNotComputed } from '../bioactivity/BioactivityNotComputed';
 import { ConsolidatedBGC } from '../../types/bgc';
 import { countPartialStructures } from '../../utils/structureCompleteness';
 import { SvgFocusRing } from '../common/SvgFocusRing';
@@ -102,17 +101,8 @@ export const ChemicalSpaceScatter: React.FC<ChemicalSpaceScatterProps> = ({
   const tickMetrics = useMemo(() => svgTextMetrics(pxPerUnit), [pxPerUnit]);
   const titleMetrics = useMemo(() => svgTextMetrics(pxPerUnit, TITLE_PX), [pxPerUnit]);
 
-  if (!hasPlot) {
-    return (
-      <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-dark-900/90 p-5 shadow-sm space-y-3">
-        <h4 className="flex items-center gap-2 text-sm font-bold text-slate-800 dark:text-slate-100">
-          <Compass className="w-4 h-4 text-cyan-600 dark:text-cyan-400" aria-hidden="true" />
-          Chemical Space: QED Drug-Likeness vs. MW
-        </h4>
-        <BioactivityNotComputed reason="no cluster has both a PIKAChU molecular weight and an ADMET-AI QED" />
-      </div>
-    );
-  }
+  // T429: a plot with no point is never drawn; the page's ToolStatesPanel says which tool (PIKAChU molecular weight, ADMET-AI QED) gave none.
+  if (!hasPlot) return null;
 
   const minMw = 0;
   const maxMw = Math.max(800, ...validPoints.map((b) => b.bioactivity_properties!.molecular_weight!));

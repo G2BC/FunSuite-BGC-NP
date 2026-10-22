@@ -1,18 +1,21 @@
-import type { ChemicalClassification } from '../types/bgc';
-
 /**
- * Why a Chemical Classification record has no answer from ClassyFire or NPClassifier (T141). The Chemical Classification step writes it into
- * the record's `metadata` in the way of `chamois_error`: `<service>_error` is the report's own
- * warning for this BGC's SMILES (the tool's failure message, e.g. `HTTP 500 from ClassyFire ...` or
- * upstream NP-Classifier's own exception text),
- * `skipped (--skip-<service>, or <service>.enabled: false in the config)` or `no predicted SMILES`,
- * and `<service>_http_status` the failure's HTTP status when it had one (NP-Classifier runs locally
- * since T191 and records none; an older report's is still shown). It is absent when the
- * service answered, for a structure withheld as partial (T113: `metadata.withheld` holds that reason,
- * `utils/structureCompleteness.ts`) and in a report older than T141, in which case a view keeps its
- * generic sentence. Only what the report recorded is read: nothing is inferred from the SMILES.
+ * Why a record has no answer from a tool (T141, T429). The Chemical Classification and Bioactivity & Properties steps write it into the
+ * record's `metadata` in the way of `chamois_error`: `<tool>_error` is the tool's own failure message for this BGC's SMILES
+ * (e.g. `HTTP 500 from ClassyFire ...`, upstream NP-Classifier's own exception text, a BGC-MAC warning for the BGC),
+ * `skipped (--skip-<tool>, or <tool>.enabled: false in the config)` or `no predicted SMILES`, and
+ * `<tool>_http_status` the failure's HTTP status when it had one (NP-Classifier runs locally since T191 and records none; an
+ * older report's is still shown). It is absent when the tool answered, for a structure withheld on purpose (`metadata.withheld`,
+ * `utils/structureCompleteness.ts`) and in a report older than the key (T141 for the two services, T429 for BGC-MAC and
+ * ADMET-AI), in which case a view says the record gives no reason. Only what the report recorded is read: nothing is inferred
+ * from the SMILES.
+ *
+ * This is the ONE place a `<tool>_error` key is read (`utils/toolStates.ts` builds the states from it, `chamois.ts` and
+ * `deeppk.ts` read their own through it).
  */
 export type ClassificationService = 'classyfire' | 'npclassifier';
+
+/** Every tool whose record can carry a `<tool>_error` (Chemical Classification and Bioactivity & Properties). */
+export type ToolService = ClassificationService | 'bgc_mac' | 'chamois' | 'molecular_weight' | 'admet_ai' | 'deeppk';
 
 export interface ServiceReason {
   /** The recorded text, verbatim. */
@@ -22,13 +25,10 @@ export interface ServiceReason {
 }
 
 interface WithMetadata {
-  metadata?: ChemicalClassification['metadata'];
+  metadata?: unknown;
 }
 
-export function serviceReason(
-  record: WithMetadata | null | undefined,
-  service: ClassificationService
-): ServiceReason | null {
+export function serviceReason(record: WithMetadata | null | undefined, service: ToolService): ServiceReason | null {
   const metadata = record?.metadata;
   if (!metadata || typeof metadata !== 'object') return null;
   const raw = (metadata as Record<string, unknown>)[`${service}_error`];
@@ -37,3 +37,16 @@ export function serviceReason(
   const status = (metadata as Record<string, unknown>)[`${service}_http_status`];
   return { message, httpStatus: typeof status === 'number' && Number.isInteger(status) ? status : null };
 }
+
+/**
+ * The first words of a `<tool>_error` the run wrote because it was told not to run the tool (`chemical_classification.skipped_reason`,
+ * `BGC_MAC_SKIPPED_REASON`, `bioactivity_properties.ADMET_AI_SKIPPED_REASON`): `skipped (--skip-<tool>, ...)`. It is the producer's
+ * own word, so a record that says it is a skipped tool and one that does not is a failed one (`tests/test_chemical_classification.py`
+ * pins the prefix on the Python side and `toolStates.test.mjs` on this one).
+ */
+export const SKIPPED_PREFIX = 'skipped (';
+
+export const isSkippedReason = (message: string): boolean => message.startsWith(SKIPPED_PREFIX);
+
+/** `chemical_classification.NO_SMILES_REASON`: the text a record with no predicted SMILES carries as its `<service>_error` (T141). */
+export const NO_SMILES_REASON = 'no predicted SMILES';
