@@ -297,7 +297,7 @@ the server is T300's.
 (`frontendGuidelines.test.mjs` fails a `Step <digit>`, `Steps <digit>`, `step<digit>` or a `Step {...}` printed at run time anywhere
 else, comments included: the Discovery funnel's stages printed `Step {st.step}` with the old numbers), and
 `steps.test.mjs` keeps it equal to `pipeline_steps.py` and to the catalogue `job_manager.py` sends. The navigation lists the four steps that
-have a page (BGC Annotate's page is card T351; its tab on the BGC page is T281's), the BGC page's three step tabs are `stepLabel(...)` ("Step 3: Chemical Structure" ...), and the
+have a page (BGC Annotate's page is card T351; its tab on the BGC page is T281's); those four tabs carry no icon and every tab of the strip takes `px-2` (T303, decision 42: the longer labels had made the strip 1,318 px wide, so it scrolled at 1366 and 1440 px; it is 1,174 px now), the BGC page's three step tabs are `stepLabel(...)` ("Step 3: Chemical Structure" ...), and the
 progress page draws the server's five stages in columns by `after`, BGC Annotate and Chemical Structure in one group under "Both start
 after BGC Mining and run side by side.". The sentences of the web that named a step by its old number name it by its title in one pass
 ("Step 2 did not predict a structure for this cluster." is "The Chemical Structure step did not predict a structure for this cluster.",
