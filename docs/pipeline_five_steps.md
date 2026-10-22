@@ -297,7 +297,7 @@ the server is T300's.
 (`frontendGuidelines.test.mjs` fails a `Step <digit>`, `Steps <digit>`, `step<digit>` or a `Step {...}` printed at run time anywhere
 else, comments included: the Discovery funnel's stages printed `Step {st.step}` with the old numbers), and
 `steps.test.mjs` keeps it equal to `pipeline_steps.py` and to the catalogue `job_manager.py` sends. The navigation lists the four steps that
-have a page (BGC Annotate's page is card T351; its tab on the BGC page is T281's), the BGC page's three step tabs are `stepLabel(...)` ("Step 3: Chemical Structure" ...), and the
+have a page (BGC Annotate's page is card T351; its tab on the BGC page is T281's); those four tabs carry no icon and every tab of the strip takes `px-2` (T303, decision 42: the longer labels had made the strip 1,318 px wide, so it scrolled at 1366 and 1440 px; it is 1,174 px now), the BGC page's three step tabs are `stepLabel(...)` ("Step 3: Chemical Structure" ...), and the
 progress page draws the server's five stages in columns by `after`, BGC Annotate and Chemical Structure in one group under "Both start
 after BGC Mining and run side by side.". The sentences of the web that named a step by its old number name it by its title in one pass
 ("Step 2 did not predict a structure for this cluster." is "The Chemical Structure step did not predict a structure for this cluster.",
@@ -422,7 +422,12 @@ lines written in the new numbering by T249–T253 were checked one by one. Left 
   whatever thread started them (`reporting.stop_commands_on_sigterm`, held by `cli.main`: BGC Annotate runs its
   annotators' tools in a thread pool, which a SIGTERM to the command used to leave running in sessions of their own);
   it gives them `TERMINATE_GRACE_S` (10 s) and is given `FUNSUITE_COMMAND_GRACE_S` (30 s). Before T305 a cancel let
-  the running steps finish.
+  the running steps finish. **InterProScan's Docker containers do not outlive a cancel or a time limit (T381, measured on
+  Docker Desktop with the web's own `ProcessStop` and with `--timeout-min`):** the SIGTERM reaches Nextflow's whole process
+  group, each task's `.command.run` wrapper runs `docker stop` and, on exit, `docker rm`, and the group has ended, containers
+  included, within about 4 s (up to four containers at once), well inside the 10 s before the SIGKILL. A SIGKILL of that
+  group (never sent while it ends in time) is the one thing that leaves a container behind: the containers are started
+  without `--rm`, and a running one finishes its task and stays `Exited`.
 - **One constraint for T262 and T280.** BGC Annotate must not rewrite `consolidated/fungi_bgc_consolidated.json`, which
   Step 3 reads while Step 2 runs. Its summary block (decision 31) is written in its own report and reaches the
   consolidated dataset through the merge that already exists (`merge_step_reports` / `load_merged_dataset`). Otherwise

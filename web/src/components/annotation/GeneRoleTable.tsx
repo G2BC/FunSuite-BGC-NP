@@ -1,7 +1,8 @@
 import React, { useEffect, useRef } from 'react';
 import { ChevronDown, ChevronRight, ListTree } from 'lucide-react';
 import type { ConsolidatedBGC, GeneFeature } from '../../types/bgc';
-import { geneAnnotation, type ContextRowsView, type GeneSummaryView } from '../../utils/annotationRecord';
+import { geneAnnotation, type GeneSummaryView } from '../../utils/annotationRecord';
+import { useBgcGeneEvidenceRows } from '../../utils/useBgcGeneEvidenceRows';
 import { AnnotationRoleChip, EvidenceLevelBadge } from './AnnotationBadges';
 import { AnnotationEvidenceDrawer } from './AnnotationEvidenceDrawer';
 
@@ -11,7 +12,9 @@ import { AnnotationEvidenceDrawer } from './AnnotationEvidenceDrawer';
  * what that summary rests on, below the table (a row spanning a table that scrolls sideways would run past a phone's screen,
  * T236). The open gene is the page's one gene selection (T193): the track outlines it and the gene table marks it too, and a
  * gene picked on the track or in the gene table is the open one when this tab is shown again. Every value is the summary's
- * (`utils/annotationRecord.ts`).
+ * (`utils/annotationRecord.ts`). The rows behind a gene's evidence ids are not in the dataset: opening the first gene asks the server for
+ * the rows of the whole cluster (`utils/useBgcGeneEvidenceRows.ts`, T352), and the drawer says loading, the server's refusal, "opened
+ * from a file" or shows the gene's rows.
  */
 
 const NONE = (
@@ -26,14 +29,15 @@ const OneValue: React.FC<{ view: GeneSummaryView['integrity'] | GeneSummaryView[
 
 export const GeneRoleTable: React.FC<{
   bgc: ConsolidatedBGC;
-  contextRows: ContextRowsView;
+  servedSampleId: string | null;
   selectedGene: GeneFeature | null;
   onSelectGene: (gene: GeneFeature | null) => void;
-}> = ({ bgc, contextRows, selectedGene, onSelectGene }) => {
+}> = ({ bgc, servedSampleId, selectedGene, onSelectGene }) => {
   const genes = bgc.genes || [];
   const openTag = selectedGene && genes.some((g) => g.locus_tag === selectedGene.locus_tag) ? selectedGene.locus_tag : null;
   const openGene = openTag ? genes.find((g) => g.locus_tag === openTag) ?? null : null;
   const openView = openGene ? geneAnnotation(openGene, bgc) : null;
+  const { rows: evidence, retry: retryEvidence } = useBgcGeneEvidenceRows(bgc, servedSampleId, openView?.state === 'annotated');
   const buttons = useRef(new Map<string, HTMLButtonElement>());
   const drawerRef = useRef<HTMLElement>(null);
   // The drawer is revealed when a gene is opened from here, never at mount (coming back to the tab does not move the page). Opened
@@ -49,6 +53,12 @@ export const GeneRoleTable: React.FC<{
     else drawerRef.current?.scrollIntoView({ block: 'nearest' });
   }, [openTag]);
   const drawerId = 'annotation-evidence-drawer';
+  // "Ask the server again" leaves the page when the rows are asked for again (its refusal gives way to "loading"), which would drop the focus
+  // on the body: the drawer, which stays through every state, takes it (the drawer's own focus target, as when a key opened it).
+  const askAgain = () => {
+    retryEvidence();
+    drawerRef.current?.focus();
+  };
 
   const toggle = (gene: GeneFeature, event: React.MouseEvent<HTMLButtonElement>) => {
     opened.current = openTag === gene.locus_tag ? null : event.detail === 0 ? 'key' : 'pointer';
@@ -195,7 +205,8 @@ export const GeneRoleTable: React.FC<{
           id={drawerId}
           gene={openView.gene}
           name={openGene.gene_name ?? null}
-          contextRows={contextRows}
+          evidence={evidence}
+          onRetryEvidence={askAgain}
           onClose={close}
         />
       )}

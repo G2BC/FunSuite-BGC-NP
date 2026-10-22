@@ -1,18 +1,31 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { ChevronDown, ChevronRight, Rows3 } from 'lucide-react';
 import type { ContextRowsView } from '../../utils/annotationRecord';
 import { EvidenceRowsTable } from './EvidenceRowsTable';
+import { RowsStateNote } from './RowsStateNote';
 
 /**
  * The BGC-level evidence rows of one BGC (T281, spec §3.2, data dictionary §8.E `context_rows`): what an annotator found about
  * the cluster as a whole (antiSMASH's ClusterBlast, KnownClusterBlast and ClusterCompare hits, CASSIS motifs, the BiG-SCAPE
  * family, the MIBiG and FunBGCs hits, CoreFinder's product class, the captain proximity), grouped by annotator and feature
  * type, each group behind a button: a cluster carries up to a few hundred such rows. antiSMASH's TFBS hits are not rows since
- * T370 (bacterial PWMs); a report written before still carries them, and they are shown as recorded. When the dataset does
- * not carry the rows (card T350 may serve them per BGC) or the run recorded none, the section says which.
+ * T370 (bacterial PWMs); a report written before still carries them, and they are shown as recorded. The rows are not in the
+ * dataset (T350): the page asks the server for them (`utils/useBgcContextRows.ts`), and until they are in, when the server
+ * refused (its words, with a button to ask again), when the dataset was opened from a file or when the run recorded none, the
+ * section says which and shows no row. The button leaves the page as soon as the rows are asked for again (its refusal gives way
+ * to "loading"), so the section, which stays through every state, takes the keyboard focus when it is pressed (T412, as the gene
+ * drawer does, T352): the focus is never left on `<body>`.
  */
-export const BgcEvidenceRows: React.FC<{ rows: ContextRowsView }> = ({ rows }) => {
+export const BgcEvidenceRows: React.FC<{ rows: ContextRowsView; onRetry: () => void }> = ({ rows, onRetry }) => {
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
+  const sectionRef = useRef<HTMLElement>(null);
+  // "Ask the server again" is not drawn once the rows are being asked for again, which would drop the focus on the body (WCAG 2.2 SC 2.4.3):
+  // the section, a `tabIndex={-1}` target named by its heading that stays mounted through loading, refusal and rows, takes it. The call
+  // that asks comes first and the focus moves in the same event, so no frame is painted with the focus on the body.
+  const askAgain = () => {
+    onRetry();
+    sectionRef.current?.focus();
+  };
   const toggle = (key: string) =>
     setOpen((previous) => {
       const next = new Set(previous);
@@ -22,9 +35,11 @@ export const BgcEvidenceRows: React.FC<{ rows: ContextRowsView }> = ({ rows }) =
     });
   return (
     <section
+      ref={sectionRef}
       aria-labelledby="bgc-evidence-rows-heading"
+      tabIndex={-1}
       data-testid="bgc-evidence-rows"
-      className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-dark-900/90 shadow-sm p-4 sm:p-6 space-y-4"
+      className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-dark-900/90 shadow-sm p-4 sm:p-6 space-y-4 scroll-m-4 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-dark-900 focus-visible:outline-none"
     >
       <div className="space-y-1">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -44,9 +59,7 @@ export const BgcEvidenceRows: React.FC<{ rows: ContextRowsView }> = ({ rows }) =
       </div>
 
       {rows.state !== 'rows' ? (
-        <p data-testid="bgc-evidence-rows-empty" className="rounded-xl bg-slate-50 dark:bg-dark-950/60 border border-slate-200 dark:border-slate-800 p-4 text-xs text-slate-700 dark:text-slate-300 [overflow-wrap:anywhere]">
-          {rows.note}
-        </p>
+        <RowsStateNote state={rows.state} note={rows.note} testId="bgc-evidence-rows-empty" onRetry={askAgain} />
       ) : (
         <ul className="space-y-2 list-none">
           {rows.groups.map((group) => {

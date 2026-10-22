@@ -47,6 +47,19 @@ What this module does
   the input's ``/db_xref`` or ``/inference``, so it depended on who had annotated the genome) and nothing is
   inferred from product names. Deviation from upstream: the Pfam release is the antiSMASH databases' (upstream
   does not state the one it used); the run manifest records it (``flank_biosynthetic_flags``).
+* **Labels in the region files (T364, decisions 34 and 38).** Upstream's GenBank files are ``seqret``'s conversion of
+  the input's own GFF3 lines (``GffFilterer.py`` cuts them by coordinates, ``SeqretLooper.py`` converts, ``GBKEditor.py``
+  repairs the header and the locations; ``ReproducipleScripts.md`` Step 3): a CDS carries the ``product`` and ``gene``
+  the input gave it and nothing else of the kind, and the only qualifier upstream adds is ``AddBiosyntheticFlags.py``'s
+  ``/gene_kind="biosynthetic"``. An anchor is not relabelled (checked on the published ``Cluster_1.zip`` of
+  GCA_000001985.1: the PF05141 anchor PMAA_034290 keeps the input's "conserved hypothetical protein"), and a ``gene``
+  feature carries ``/locus_tag`` alone unless the input named the gene. The region files here follow it: ``/product``
+  and ``/gene`` are written only when the input gave one (:attr:`CDSAnnotation.product`, ``gene_name``: ``None``
+  otherwise), so no ``hypothetical protein``, no locus tag as a gene symbol and no ``isocyanide synthase`` product
+  (until T364 an anchor's ``/product`` was overwritten with it) is invented. What FunSuite adds to an anchor is its
+  own PF05141 call, ``/gene_kind``, ``/gene_functions`` and ``/sec_met_domain`` (the hit's E-value and bit score),
+  and the ``region`` feature (``/product="isocyanide"`` with ``/rules``, ``/tool`` and the two method qualifiers):
+  FunSuite's own record of the locus, not a label of the input and not something upstream writes (unchanged here).
 
 * **Deviation from Fungal_ICSBGCs (T260, decision 35, the user's answer of 2026-10-19).** CASSIS runs
   once per anchor gene. When the sample's antiSMASH output is given (``antismash_dir``; ``funsuite
@@ -102,6 +115,30 @@ silent: :attr:`GenomeData.notes` counts them, the run logs the note and
 ``metadata.tool_runs["icsbgc"].notes``). The locus GFF3 writes ``.`` for any strand that is not
 ``1`` / ``-1``.
 
+FASTA + GFF3 reading (T402): one CDS per gene model, GFF3 values decoded. Upstream converts the GFF3 with EMBOSS
+``seqret`` (``SeqretLooper.py``), which makes the ``CDS`` lines that share an ``ID`` one ``join(...)`` feature, so the
+GFF3 reader does the same: the lines of one coding sequence (an NCBI GFF3 writes one per exon) are one
+:class:`CDSAnnotation`, with the span of the whole gene model and the protein of its joined exons translated from the
+first part's phase. Before T402 every line was a CDS (Af293: 30,114 CDS for 9,823 locus tags), so the PF05141 scan ran
+on exon fragments and an anchor's span and bit score were an exon's. The grouping is the FASTA + GFF3 synthesis's
+(:func:`funsuite_bgc_np.consolidation.genome_io.read_gff3_gene_models`: one reader for both, never two). Its key is
+the ``CDS`` line's ``ID``, else its ``Parent``, else its coordinates (T409, decision 48): the lines that share an ``ID``
+are one CDS whatever their ``Parent``, as in the GFF3 specification and ``seqret``; the transcripts that end up with
+several CDS (their lines carry different IDs) are counted in the notes. The parts of
+one gene model on both strands, a part on neither strand and parts on more than one record are skipped, and a CDS with
+no derivable protein (an internal stop codon) is kept but not scanned, each said in :attr:`GenomeData.notes`, never
+forced. A GFF3 value is percent-decoded
+(``Pfs%2C NACHT`` is ``Pfs, NACHT``; GFF3 v1.26, "Description of the Format"), and the locus GFF3 writes the reserved
+characters of a value as ``%XX`` again (:func:`funsuite_bgc_np.consolidation.genome_io.gff3_attribute_value`).
+
+Gene labels from a GFF3 (T402 part 3, decision 47): a ``Name`` is a gene label only on a ``gene`` line, never on a
+``CDS`` line, whose ``Name`` is its protein accession in an NCBI GFF3 (``Name=XP_077660621.1``; until T402 part 3 the
+region files of the Af293 FASTA + GFF3 run wrote ``/gene="XP_754260.1"`` on 25 genes of the four loci, where the GenBank
+route of the same genome wrote none). The label is :func:`funsuite_bgc_np.consolidation.genome_io.gff3_gene_label`
+(the ``gene`` attribute, else the ``Name`` of the ``gene`` line the CDS belongs to, unless that only repeats the locus
+tag), the FASTA + GFF3 synthesis's rule: one genome gets one label from both readers. The GenBank reader reads ``/gene``
+alone (a ``Name`` qualifier on a GenBank CDS is a leftover of a GFF3 conversion, so it is no label either).
+
 Verified against upstream on 2026-09-23: the cut-offs above (``ReproducipleScripts.md`` lines
 732 and 804) and the first-row rule (``CassisToClusters.py`` in the same file). The driver runs
 ``cassis.pl`` from the ``funsuite-cassis`` Perl environment with MEME 4.11.2 (``funsuite-meme``, T257);
@@ -123,6 +160,7 @@ import os
 import shutil
 import subprocess
 import urllib.request
+from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -147,6 +185,13 @@ from .cassis import (
     run_cassis,
     upstream_cassis_script,
     verify_cassis_dependencies,
+)
+from .consolidation.genome_io import (
+    derive_cds_translation,
+    gff3_attribute_value,
+    gff3_cds_location,
+    gff3_gene_label,
+    read_gff3_gene_models,
 )
 from .consolidation.models import ANTISMASH_CASSIS_TOOL
 from .consolidation.parsers.antismash import AntismashCassisPrediction, antismash_report_files
@@ -557,13 +602,18 @@ def load_biosynthetic_pfams() -> set[str]:
 
 @dataclass
 class CDSAnnotation:
-    """Container for parsed CDS feature information."""
+    """Container for parsed CDS feature information.
+
+    ``gene_name`` and ``product`` are the labels the input gave the CDS (decisions 34 and 38: identity labels),
+    ``None`` when it gave none (T364): nothing stands in for a label the input did not write, neither the locus tag
+    nor "hypothetical protein", and the region files write ``/gene`` and ``/product`` only when there is one.
+    """
 
     contig_id: str
     locus_tag: str
     protein_id: str
-    gene_name: str
-    product: str
+    gene_name: str | None
+    product: str | None
     start: int  # 0-based inclusive
     end: int  # 0-based exclusive
     strand: int  # 1 for forward, -1 for reverse; a CDS with no single strand is not read (T183)
@@ -725,6 +775,11 @@ def _clean_str(val: Any, default: str = "") -> str:
     return str(val).strip()
 
 
+def _input_label(val: Any) -> str | None:
+    """A label the input wrote (a qualifier value or a GFF3 attribute), ``None`` when it wrote none or an empty one."""
+    return _clean_str(val) or None
+
+
 def _strand_note(unstranded: int, source: str) -> str:
     """The note of ``unstranded`` CDS features the reader of ``source`` skipped (T183)."""
     return (
@@ -739,7 +794,8 @@ def parse_genome_inputs(input_path: Path) -> GenomeData:
 
     A CDS keeps the strand the input gives it, ``1`` or ``-1``. One with no single strand (a GenBank
     location whose parts lie on both strands, a GFF3 strand column that is neither ``+`` nor ``-``)
-    is skipped and counted in :attr:`GenomeData.notes`, never read as forward (T183).
+    is skipped and counted in :attr:`GenomeData.notes`, never read as forward (T183). A GFF3 CDS is a gene model, the
+    ``CDS`` lines of one transcript joined in transcript order, and its values are percent-decoded (T402).
     """
     input_path = input_path.resolve()
     target_files: list[Path] = []
@@ -785,10 +841,8 @@ def parse_genome_inputs(input_path: Path) -> GenomeData:
                         quals.get("locus_tag") or quals.get("ID") or f"{rec.id}_cds"
                     )
                     protein_id = _clean_str(quals.get("protein_id") or locus_tag)
-                    gene_name = _clean_str(
-                        quals.get("gene") or quals.get("Name") or locus_tag
-                    )
-                    product = _clean_str(quals.get("product") or "hypothetical protein")
+                    gene_name = _input_label(quals.get("gene"))
+                    product = _input_label(quals.get("product"))
                     strand = int(feat.location.strand)
                     start = int(feat.location.start)
                     end = int(feat.location.end)
@@ -829,77 +883,88 @@ def parse_genome_inputs(input_path: Path) -> GenomeData:
             records[rec.id] = rec
             cds_by_contig[rec.id] = []
 
-        with open(gff_file, encoding="utf-8") as fh:
-            for line in fh:
-                if line.startswith("#") or not line.strip():
-                    continue
-                parts = line.strip().split("\t")
-                if len(parts) < 9:
-                    continue
-                (
-                    seq_id,
-                    _source,
-                    ftype,
-                    start_s,
-                    end_s,
-                    _score,
-                    strand_s,
-                    _phase,
-                    attr_s,
-                ) = parts
-                if ftype != "CDS":
-                    continue
-                if seq_id not in records:
-                    continue
+        # One CDS per gene model, as upstream's `seqret` makes it (T402): the CDS lines of one ID are the exons of
+        # one protein, so they are one `join(...)` CDS with the protein of the joined sequence, not one CDS (and one
+        # translation) per exon. The reader is the FASTA + GFF3 synthesis's (`read_gff3_gene_models`, T409: by ID).
+        mixed_strands = 0
+        across_records = 0
+        underived: Counter[str] = Counter()
+        gene_models = read_gff3_gene_models(gff_file)
+        for parts in gene_models.cds_groups.values():
+            if not any(part.seqid in records for part in parts):
+                continue  # a CDS of a record the FASTA does not hold
+            if len({part.seqid for part in parts}) > 1:
+                across_records += 1
+                continue
+            seq_id = parts[0].seqid
+            strands = {part.strand for part in parts}
+            if 0 in strands:  # '.' (not stranded), '?' (unknown) in a strand column
+                unstranded += 1
+                continue
+            if len(strands) > 1:  # the parts of one CDS on both strands: said, never forced to one
+                mixed_strands += 1
+                continue
+            strand = strands.pop()
 
-                strand = {"+": 1, "-": -1}.get(strand_s)
-                if strand is None:  # '.' (not stranded), '?' (unknown) or anything else
-                    unstranded += 1
-                    continue
-                start = int(start_s) - 1
-                end = int(end_s)
+            location, first_phase = gff3_cds_location(parts)
+            start = int(location.start)
+            end = int(location.end)
 
-                attrs: dict[str, str] = {}
-                for item in attr_s.split(";"):
-                    if "=" in item:
-                        k, v = item.split("=", 1)
-                        attrs[k.strip()] = v.strip()
+            # The labels and identifiers of the CDS are its first line's (every exon line of an NCBI gene repeats them).
+            texts = parts[0].texts
+            locus_tag = texts.get("locus_tag") or texts.get("ID") or texts.get("Name") or f"{seq_id}_{start}_{end}"
+            protein_id = texts.get("protein_id") or locus_tag
+            # The gene label is the `gene` attribute, else the `Name` of the gene line, never the CDS line's `Name`: an
+            # accession in an NCBI GFF3 (decision 47, T402 part 3). The synthesis reads it the same way.
+            gene_name = _input_label(gff3_gene_label(gene_models, parts, locus_tag))
+            product = _input_label(texts.get("product"))
 
-                locus_tag = attrs.get(
-                    "locus_tag",
-                    attrs.get("ID", attrs.get("Name", f"{seq_id}_{start}_{end}")),
-                )
-                protein_id = attrs.get("protein_id", locus_tag)
-                gene_name = attrs.get("gene", attrs.get("Name", locus_tag))
-                product = attrs.get("product", "hypothetical protein")
-
-                rec = records[seq_id]
-                loc = FeatureLocation(start, end, strand=strand)
-                feat = SeqFeature(loc, type="CDS")
-                feat.qualifiers["locus_tag"] = [locus_tag]
-                feat.qualifiers["protein_id"] = [protein_id]
+            feat = SeqFeature(location, type="CDS")
+            feat.qualifiers["locus_tag"] = [locus_tag]
+            feat.qualifiers["protein_id"] = [protein_id]
+            if product:
                 feat.qualifiers["product"] = [product]
+            feat.qualifiers["codon_start"] = [str(first_phase + 1)]
 
-                try:
-                    sub_seq = feat.extract(rec.seq)
-                    translation = str(sub_seq.translate(table=1, to_stop=True))
-                except (ValueError, KeyError, AttributeError):
-                    translation = ""
+            protein, reason = derive_cds_translation(feat, records[seq_id].seq)
+            if protein is None:
+                underived[(reason or "unknown").split(" (")[0]] += 1
 
-                cds_item = CDSAnnotation(
-                    contig_id=seq_id,
-                    locus_tag=locus_tag,
-                    protein_id=protein_id,
-                    gene_name=gene_name,
-                    product=product,
-                    start=start,
-                    end=end,
-                    strand=strand,
-                    protein_seq=translation,
-                    feature=feat,
-                )
-                cds_by_contig[seq_id].append(cds_item)
-                all_cds.append(cds_item)
+            cds_item = CDSAnnotation(
+                contig_id=seq_id,
+                locus_tag=locus_tag,
+                protein_id=protein_id,
+                gene_name=gene_name,
+                product=product,
+                start=start,
+                end=end,
+                strand=strand,
+                protein_seq=protein or "",
+                feature=feat,
+            )
+            cds_by_contig[seq_id].append(cds_item)
+            all_cds.append(cds_item)
+        several_cds = gene_models.transcripts_with_several_cds()
+        if several_cds:
+            notes.append(
+                f"{len(several_cds)} transcript(s) of the GFF3 have CDS lines with more than one ID (first: "
+                f"{several_cds[0]}): each ID was read as one CDS, as GFF3 v1.26 and upstream's seqret read it, so "
+                "two reading frames of one mRNA are two proteins; if those IDs only number the exons of one protein, "
+                "the CDS lines of a protein must share one ID"
+            )
+        if mixed_strands:
+            notes.append(_strand_note(mixed_strands, "the CDS lines of one gene model on both strands"))
+        if across_records:
+            notes.append(
+                f"{across_records} CDS feature(s) whose CDS lines lie on more than one record of the FASTA were "
+                "skipped: they are not scanned for PF05141 and not placed in a locus, because a locus lies on "
+                "one record"
+            )
+        if underived:
+            notes.append(
+                f"{sum(underived.values())} CDS feature(s) with no protein derivable from the FASTA and the GFF3 "
+                f"({', '.join(f'{n} {why}' for why, n in underived.most_common())}) were not scanned for PF05141"
+            )
         if unstranded:
             notes.append(_strand_note(unstranded, "a GFF3 strand column that is not '+' or '-'"))
     else:
@@ -1517,7 +1582,8 @@ def export_cluster_artifacts(
     An anchor CDS carries the PF05141 hit of the anchor scan; a flanking CDS is flagged ``/gene_kind="biosynthetic"``
     only when ``flank_pfams`` (:func:`flank_biosynthetic_pfams`, upstream's own Pfam search) found a biosynthetic Pfam
     on it (T309). The input's qualifiers are never read for it (decision 34): every exported CDS carries its locus tag,
-    protein id, gene name, product and translation only.
+    protein id, translation and, when the input gave them, its gene name and product (T364: an absent label is left
+    off, and an anchor keeps the product the input gave it) only.
     """
     flagged = flank_pfams.hits if flank_pfams is not None else {}
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -1579,22 +1645,21 @@ def export_cluster_artifacts(
             rel_end = cds.end - cluster.cluster_start
 
             loc = FeatureLocation(rel_start, rel_end, strand=cds.strand)
-            gene_feat = SeqFeature(
-                loc,
-                type="gene",
-                qualifiers={
-                    "locus_tag": [cds.locus_tag],
-                    "gene": [cds.gene_name],
-                },
-            )
+            gene_quals: dict[str, list[str]] = {"locus_tag": [cds.locus_tag]}
+            if cds.gene_name:
+                gene_quals["gene"] = [cds.gene_name]
+            gene_feat = SeqFeature(loc, type="gene", qualifiers=gene_quals)
             cluster_gbk_rec.features.append(gene_feat)
 
             cds_quals: dict[str, list[str]] = {
                 "locus_tag": [cds.locus_tag],
                 "protein_id": [cds.protein_id],
-                "product": [cds.product],
-                "translation": [cds.protein_seq],
             }
+            # /product is the input's own label for this CDS, an anchor's included (T364): the PF05141 call is
+            # carried by /gene_kind, /gene_functions and /sec_met_domain below, never by a relabelled product.
+            if cds.product:
+                cds_quals["product"] = [cds.product]
+            cds_quals["translation"] = [cds.protein_seq]
 
             if cds.locus_tag in anchor_hits:
                 hit = anchor_hits[cds.locus_tag]
@@ -1605,7 +1670,6 @@ def export_cluster_artifacts(
                 cds_quals["sec_met_domain"] = [
                     f"{PF05141_ACCESSION} (E-value: {hit.evalue:.2e}, bitscore: {hit.score:.1f})"
                 ]
-                cds_quals["product"] = ["isocyanide synthase"]
             elif flagged.get(cds_key(cds)):
                 cds_quals["gene_kind"] = ["biosynthetic"]
                 cds_quals["gene_functions"] = [
@@ -1639,13 +1703,12 @@ def export_cluster_artifacts(
                 strand_c = {1: "+", -1: "-"}.get(feat.location.strand, ".")
                 attr_tokens: list[str] = []
                 for k, v in feat.qualifiers.items():
+                    # Each value percent-encoded as the GFF3 specification says (T402): the `%` itself, `;`, `=`, `&`,
+                    # `,` (the separator of the values of one attribute) and the tab, newline and control characters.
                     if isinstance(v, (list, tuple)):
-                        flat_v = ",".join(
-                            str(item).replace(";", "%3B").replace("=", "%3D")
-                            for item in v
-                        )
+                        flat_v = ",".join(gff3_attribute_value(str(item)) for item in v)
                     else:
-                        flat_v = str(v).replace(";", "%3B").replace("=", "%3D")
+                        flat_v = gff3_attribute_value(str(v))
                     attr_tokens.append(f"{k}={flat_v}")
                 attrs_str = ";".join(attr_tokens)
                 fh.write(

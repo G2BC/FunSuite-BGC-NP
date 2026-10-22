@@ -1,148 +1,148 @@
 accession	pfam_id	description	pfam_type	pfam_clan	pfam_release	curation_status
-PF00078	RVT_1	Reverse transcriptase (RNA-dependent DNA polymerase)	Domain	CL0027	38.2	proposed
-PF00552	IN_DBD_C	Integrase DNA binding domain	Domain	CL0010	38.2	proposed
-PF00589	Phage_integrase	Phage integrase family	Family	CL0382	38.2	proposed
-PF00665	rve	Integrase core domain	Domain	CL0219	38.2	proposed
-PF00872	Transposase_mut	Transposase, Mutator family	Family	CL0219	38.2	proposed
-PF01021	TYA	Ty transposon capsid protein	Domain	CL0523	38.2	proposed
-PF01359	Transposase_1	Transposase (partial DDE domain)	Family	CL0219	38.2	proposed
-PF01385	OrfB_IS605	Probable transposase	Family	CL0219	38.2	proposed
-PF01498	HTH_Tnp_Tc3_2	Transposase	Family	CL0123	38.2	proposed
-PF01526	DDE_Tnp_Tn3	Tn3 transposase DDE domain	Domain	CL0219	38.2	proposed
-PF01527	HTH_Tnp_1	Transposase	Family	CL0123	38.2	proposed
-PF01548	DEDD_Tnp_IS110	Transposase	Domain	CL0219	38.2	proposed
-PF01609	DDE_Tnp_1	Transposase DDE domain	Domain	CL0219	38.2	proposed
-PF01610	DDE_Tnp_ISL3	Transposase	Family	CL0219	38.2	proposed
-PF01710	HTH_Tnp_IS630	Transposase	Domain	CL0123	38.2	proposed
-PF01797	Y1_Tnp	Transposase IS200 like	Family	CL0481	38.2	proposed
-PF02022	Integrase_Zn	Integrase Zinc binding domain	Domain	CL0123	38.2	proposed
-PF02281	Dimer_Tnp_Tn5	Transposase Tn5 dimerisation domain	Domain	CL0219	38.2	proposed
-PF02371	Transposase_20	Transposase IS116/IS110/IS902 family	Family	CL0198	38.2	proposed
-PF02899	Phage_int_SAM_1	Phage integrase, N-terminal SAM-like domain	Domain	CL0469	38.2	proposed
-PF02914	DDE_2	Bacteriophage Mu transposase	Domain	CL0219	38.2	proposed
-PF02920	Integrase_DNA	DNA binding domain of tn916 integrase	Domain	CL0081	38.2	proposed
-PF02992	Transposase_21	Transposase family tnp2	Family	CL0219	38.2	proposed
-PF02994	Transposase_22	L1 transposable element RBD-like domain	Domain	CL0221	38.2	proposed
-PF03004	Transposase_24	Plant transposase (Ptta/En/Spm family)	Family		38.2	proposed
-PF03017	Transposase_23	TNP1/EN/SPM transposase	Domain	CL0010	38.2	proposed
-PF03050	DDE_Tnp_IS66	Transposase IS66 family	Family	CL0219	38.2	proposed
-PF03108	DBD_Tnp_Mut	MuDR family transposase	Family	CL0274	38.2	proposed
-PF03221	HTH_Tnp_Tc5	Tc5 transposase DNA-binding domain	Domain	CL0123	38.2	proposed
-PF03400	DDE_Tnp_IS1	IS1 transposase	Family	CL0219	38.2	proposed
-PF03732	PEG10_N-capsid	Retrotransposon-derived protein PEG10, N-terminal capsid-like domain	Domain	CL0523	38.2	proposed
-PF04195	Transposase_28	Putative gypsy type transposon	Family		38.2	proposed
-PF04236	Transp_Tc5_C	Tc5 transposase C-terminal domain	Domain		38.2	proposed
-PF04693	DDE_Tnp_2	Archaeal putative transposase ISC1217	Family	CL0219	38.2	proposed
-PF04754	Transposase_31	Putative transposase, YhgA-like	Family	CL0236	38.2	proposed
-PF04827	Plant_tran	Plant transposon protein	Family	CL0219	38.2	proposed
-PF04986	Y2_Tnp	Putative transposase	Family	CL0481	38.2	proposed
-PF05380	Pao_retrotransp	Pao retrotransposon-like RNaseH-like domain	Domain	CL0219	38.2	proposed
-PF05598	DUF772	Transposase domain (DUF772)	Domain		38.2	proposed
-PF06815	RVT_connect	Reverse transcriptase connection domain	Domain		38.2	proposed
-PF06817	RVT_thumb	Reverse transcriptase thumb domain	Domain		38.2	proposed
-PF07592	DDE_Tnp_ISAZ013	Rhodopirellula transposase DDE domain	Domain	CL0219	38.2	proposed
-PF07727	RVT_2	Reverse transcriptase (RNA-dependent DNA polymerase)	Domain	CL0027	38.2	proposed
-PF07999	RHSP	Retrotransposon hot spot protein, P-loop domain	Domain	CL0023	38.2	proposed
-PF09003	Arm-DNA-bind_1	Bacteriophage lambda integrase, Arm DNA-binding domain	Domain	CL0081	38.2	proposed
-PF09035	Tn916-Xis	Excisionase from transposon Tn916	Domain	CL0123	38.2	proposed
-PF09077	Phage-MuB_C	Mu B transposition protein, C terminal	Domain		38.2	proposed
-PF09299	Mu-transpos_C	Mu transposase, C-terminal	Domain	CL0796	38.2	proposed
-PF09853	DUF2080	Putative transposon-encoded protein (DUF2080)	Family		38.2	proposed
-PF10551	MULE	MULE transposase domain	Domain	CL0219	38.2	proposed
-PF10683	DBD_Tnp_Hermes	Hermes transposase DNA-binding domain	Domain		38.2	proposed
-PF11426	Tn7_TnsC_Int	Tn7 transposition regulator TnsC	Family		38.2	proposed
-PF11427	HTH_Tnp_Tc3_1	Tc3 transposase	Family	CL0123	38.2	proposed
-PF12017	Tnp_P_element	Transposable element P transposase-like, HTH domain	Domain		38.2	proposed
-PF12382	Peptidase_A2_2	Retrotransposon peptidase	Family	CL0129	38.2	proposed
-PF12384	Peptidase_A2B	Ty3 transposon peptidase	Family	CL0129	38.2	proposed
-PF12482	DUF3701	Phage integrase protein	Family	CL0198	38.2	proposed
-PF12596	Tnp_P_element_C	87kDa Transposase	Family		38.2	proposed
-PF12760	Zn_ribbon_IS1595	Transposase zinc-ribbon domain	Domain	CL0167	38.2	proposed
-PF12762	DDE_Tnp_IS1595	ISXO2-like transposase domain	Domain	CL0219	38.2	proposed
-PF12784	PDDEXK_2	PD-(D/E)XK nuclease family transposase	Domain	CL0236	38.2	proposed
-PF12834	Phage_int_SAM_2	Phage integrase, N-terminal	Domain	CL0469	38.2	proposed
-PF12835	Integrase_1	Integrase	Domain	CL0382	38.2	proposed
-PF13005	zf-IS66	zinc-finger binding domain of transposase IS66	Domain		38.2	proposed
-PF13006	Nterm_IS4	Insertion element 4 transposase N-terminal	Family		38.2	proposed
-PF13007	LZ_Tnp_IS66	Transposase C of IS166 homeodomain	Family		38.2	proposed
-PF13009	Integrase_2	Putative integrase	Family	CL0382	38.2	proposed
-PF13022	HTH_Tnp_1_2	Helix-turn-helix of insertion element transposase	Domain	CL0123	38.2	proposed
-PF13102	Phage_int_SAM_5	Phage integrase SAM-like domain	Domain	CL0469	38.2	proposed
-PF13333	rve_2	Integrase core domain	Family	CL0219	38.2	proposed
-PF13340	DUF4096	Putative transposase of IS4/5 family (DUF4096)	Family		38.2	proposed
-PF13456	RVT_3	Reverse transcriptase-like	Domain	CL0219	38.2	proposed
-PF13495	Phage_int_SAM_4	Phage integrase, N-terminal SAM-like domain	Domain	CL0469	38.2	proposed
-PF13542	HTH_Tnp_ISL3	Helix-turn-helix domain of transposase family ISL3	Domain	CL0123	38.2	proposed
-PF13586	DDE_Tnp_1_2	Transposase DDE domain	Domain	CL0219	38.2	proposed
-PF13612	DDE_Tnp_1_3	Transposase DDE domain	Domain	CL0219	38.2	proposed
-PF13655	RVT_N	N-terminal domain of reverse transcriptase	Domain		38.2	proposed
-PF13683	rve_3	Integrase core domain	Domain	CL0219	38.2	proposed
-PF13701	DDE_Tnp_1_4	Transposase DDE domain group 1	Domain	CL0219	38.2	proposed
-PF13737	DDE_Tnp_1_5	Transposase DDE domain	Domain	CL0219	38.2	proposed
-PF13751	DDE_Tnp_1_6	Transposase DDE domain	Domain	CL0219	38.2	proposed
-PF13843	DDE_Tnp_1_7	Transposase IS4	Domain	CL0219	38.2	proposed
-PF13963	Transpos_assoc	Transposase-associated domain	Domain		38.2	proposed
-PF13966	zf-RVT	zinc-binding in reverse transcriptase	Domain		38.2	proposed
-PF13976	gag_pre-integrs	GAG-pre-integrase domain	Domain		38.2	proposed
-PF14198	TnpV	Transposon-encoded protein TnpV	Family		38.2	proposed
-PF14202	TnpW	Transposon-encoded protein TnpW	Family		38.2	proposed
-PF14203	TTRAP	Putative transposon-transfer assisting protein	Family		38.2	proposed
-PF14319	Zn_Tnp_IS91	Transposase zinc-binding domain	Family		38.2	proposed
-PF14372	hAT-like_RNase-H	hAT-like transposase, RNase-H fold	Domain		38.2	proposed
-PF14529	Exo_endo_phos_2	Endonuclease-reverse transcriptase	Domain	CL0530	38.2	proposed
-PF14659	Phage_int_SAM_3	Phage integrase, N-terminal SAM-like domain	Domain	CL0469	38.2	proposed
-PF14690	Zn_ribbon_ISL3	zinc-finger of transposase IS204/IS1001/IS1096/IS1165	Domain	CL0167	38.2	proposed
-PF14706	Tnp_DNA_bind	Transposase DNA-binding	Domain		38.2	proposed
-PF14882	INT_rpt	Integrase repeat unit	Repeat		38.2	proposed
-PF15978	TnsD	Tn7-like transposition protein D	Family	CL0123	38.2	proposed
-PF16795	Phage_integr_3	Archaeal phage integrase	Domain	CL0382	38.2	proposed
-PF17489	Tnp_22_trimer	L1 transposable element trimerization domain	Coiled-coil		38.2	proposed
-PF17490	Tnp_22_dsRBD	L1 transposable element dsRBD-like domain	Domain		38.2	proposed
-PF17906	HTH_48	HTH domain in Mos1 transposase	Domain	CL0123	38.2	proposed
-PF17917	RT_RNaseH	RNase H-like domain found in reverse transcriptase	Domain	CL0219	38.2	proposed
-PF17919	RT_RNaseH_2	RNase H-like domain found in reverse transcriptase	Domain	CL0219	38.2	proposed
-PF17921	Integrase_H2C2	Integrase zinc binding domain	Domain	CL0361	38.2	proposed
-PF18103	SH3_11	Retroviral integrase C-terminal SH3 domain	Domain	CL0010	38.2	proposed
-PF18644	Phage_int_SAM_6	Phage integrase SAM-like domain	Domain	CL0469	38.2	proposed
-PF18697	MLVIN_C	Murine leukemia virus (MLV) integrase (IN) C-terminal domain	Domain	CL0010	38.2	proposed
-PF18717	CxC4	CxC4 like cysteine cluster associated with KDZ transposases	Domain	CL0687	38.2	proposed
-PF18718	CxC5	CxC5 like cysteine cluster associated with KDZ transposases	Domain	CL0687	38.2	proposed
-PF18721	CxC6	CxC6 like cysteine cluster associated with KDZ transposases	Domain	CL0687	38.2	proposed
-PF18758	KDZ	Kyakuja-Dileera-Zisupton transposase	Family	CL0219	38.2	proposed
-PF18759	Plavaka	Plavaka transposase	Family	CL0219	38.2	proposed
-PF18802	CxC1	CxC1 like cysteine cluster associated with KDZ transposases	Domain	CL0687	38.2	proposed
-PF18803	CxC2	CxC2 like cysteine cluster associated with KDZ transposases	Domain	CL0687	38.2	proposed
-PF18804	CxC3	CxC3 like cysteine cluster associated with KDZ transposases	Domain	CL0687	38.2	proposed
-PF18866	CxC7	CxC7 like cysteine cluster associated with KDZ transposases	Domain		38.2	proposed
-PF19259	Ty3_capsid	Ty3 transposon capsid-like protein	Domain	CL0523	38.2	proposed
-PF20167	Retrotransp-rel	Putative plant retrotransposon-related domain	Domain	CL0874	38.2	proposed
-PF20310	HTH_Tnp_2	Transposon related HTH domain protein	Family	CL0123	38.2	proposed
-PF20445	RHS_N	Retrotransposon hot spot proteins N-terminal	Domain		38.2	proposed
-PF20700	Mutator	Mutator-like transposase	Domain	CL0219	38.2	proposed
-PF21517	HTH_Tnp_Tc3_2_like	Transposable element Tc3 transposase, HTH	Domain	CL0123	38.2	proposed
-PF21804	Transposase_29	Transposase protein	Family	CL0219	38.2	proposed
-PF22022	Phage_int_M	Phage integrase central domain	Domain	CL0469	38.2	proposed
-PF22483	Mu-transpos_C_2	Mu transposase, C-terminal domain	Domain	CL0796	38.2	proposed
-PF22824	THAP9_C	DNA transposase THAP9, C-terminal domain	Domain		38.2	proposed
-PF22938	Integrase_p58_C	Integrase p58, C-terminal domain	Domain	CL0010	38.2	proposed
-PF24614	Tf2-1_C	Transposon Tf2-1 polyprotein, C-terminal	Domain		38.2	proposed
-PF24624	Int_N	Phage integrase, N-terminal domain	Domain	CL0469	38.2	proposed
-PF24764	rva_4	Integrase core domain	Domain	CL0219	38.2	proposed
-PF25787	HTH_SB	Sleeping Beauty transposase HTH domain	Domain	CL0123	38.2	proposed
-PF26003	Integrase_N_phage	Phage integrase, N-terminal domain	Domain	CL0081	38.2	proposed
-PF27135	HTH_TnsB	TnsB transposase helix-turn-helix domain	Domain	CL0123	38.2	proposed
-PF28119	TnpC_reg	Transposon-encoded protein TnpC-like	Family		38.2	proposed
-PF28962	Mu-transpos_M	Mu-like transposase middle domain	Domain	CL0123	38.2	proposed
-PF29000	Retr_N	Retrotransposon-like protein N-terminal domain	Domain		38.2	proposed
-PF29013	RETR1_C	Retrotransposon-like protein 1 C-terminal domain	Domain		38.2	proposed
-PF29702	Ty4_N	Transposon Ty4 N-terminal domain	Domain		38.2	proposed
-PF29703	Ty4_C	Transposon Ty4 C-terminal domain	Domain		38.2	proposed
-PF29741	R1_ORF1_N	R1 retrotransposon ORF1 N-terminal domain	Domain		38.2	proposed
-PF29829	Ty4_M	Ty4 retrotransposon middle domain	Domain		38.2	proposed
-PF30374	Tnp_IS481_C	IS481 family transposase, C-terminal domain	Domain		38.2	proposed
-PF30395	Phage_integr_N	Phage integrase N-terminal domain	Domain		38.2	proposed
-PF30405	Phage_int_CB	Phage integrase core-binding domain	Domain		38.2	proposed
-PF30413	Tnp_IS1634_N	IS1634 family transposase, N-terminal domain	Domain		38.2	proposed
-PF30445	Tnp_IS2_N	IS2 transposase InsD, N-terminal domain	Domain	CL0123	38.2	proposed
-PF30461	Tnp_IS30_N	IS30 family transposase, N-terminal domain	Domain	CL0123	38.2	proposed
-PF30517	Tnp_cyano_C	Cyanobacterial transposase-derived protein, C-terminal domain	Domain		38.2	proposed
+PF00078	RVT_1	Reverse transcriptase (RNA-dependent DNA polymerase)	Domain	CL0027	38.2	confirmed
+PF00552	IN_DBD_C	Integrase DNA binding domain	Domain	CL0010	38.2	confirmed
+PF00589	Phage_integrase	Phage integrase family	Family	CL0382	38.2	confirmed
+PF00665	rve	Integrase core domain	Domain	CL0219	38.2	confirmed
+PF00872	Transposase_mut	Transposase, Mutator family	Family	CL0219	38.2	confirmed
+PF01021	TYA	Ty transposon capsid protein	Domain	CL0523	38.2	confirmed
+PF01359	Transposase_1	Transposase (partial DDE domain)	Family	CL0219	38.2	confirmed
+PF01385	OrfB_IS605	Probable transposase	Family	CL0219	38.2	confirmed
+PF01498	HTH_Tnp_Tc3_2	Transposase	Family	CL0123	38.2	confirmed
+PF01526	DDE_Tnp_Tn3	Tn3 transposase DDE domain	Domain	CL0219	38.2	confirmed
+PF01527	HTH_Tnp_1	Transposase	Family	CL0123	38.2	confirmed
+PF01548	DEDD_Tnp_IS110	Transposase	Domain	CL0219	38.2	confirmed
+PF01609	DDE_Tnp_1	Transposase DDE domain	Domain	CL0219	38.2	confirmed
+PF01610	DDE_Tnp_ISL3	Transposase	Family	CL0219	38.2	confirmed
+PF01710	HTH_Tnp_IS630	Transposase	Domain	CL0123	38.2	confirmed
+PF01797	Y1_Tnp	Transposase IS200 like	Family	CL0481	38.2	confirmed
+PF02022	Integrase_Zn	Integrase Zinc binding domain	Domain	CL0123	38.2	confirmed
+PF02281	Dimer_Tnp_Tn5	Transposase Tn5 dimerisation domain	Domain	CL0219	38.2	confirmed
+PF02371	Transposase_20	Transposase IS116/IS110/IS902 family	Family	CL0198	38.2	confirmed
+PF02899	Phage_int_SAM_1	Phage integrase, N-terminal SAM-like domain	Domain	CL0469	38.2	confirmed
+PF02914	DDE_2	Bacteriophage Mu transposase	Domain	CL0219	38.2	confirmed
+PF02920	Integrase_DNA	DNA binding domain of tn916 integrase	Domain	CL0081	38.2	confirmed
+PF02992	Transposase_21	Transposase family tnp2	Family	CL0219	38.2	confirmed
+PF02994	Transposase_22	L1 transposable element RBD-like domain	Domain	CL0221	38.2	confirmed
+PF03004	Transposase_24	Plant transposase (Ptta/En/Spm family)	Family		38.2	confirmed
+PF03017	Transposase_23	TNP1/EN/SPM transposase	Domain	CL0010	38.2	confirmed
+PF03050	DDE_Tnp_IS66	Transposase IS66 family	Family	CL0219	38.2	confirmed
+PF03108	DBD_Tnp_Mut	MuDR family transposase	Family	CL0274	38.2	confirmed
+PF03221	HTH_Tnp_Tc5	Tc5 transposase DNA-binding domain	Domain	CL0123	38.2	confirmed
+PF03400	DDE_Tnp_IS1	IS1 transposase	Family	CL0219	38.2	confirmed
+PF03732	PEG10_N-capsid	Retrotransposon-derived protein PEG10, N-terminal capsid-like domain	Domain	CL0523	38.2	confirmed
+PF04195	Transposase_28	Putative gypsy type transposon	Family		38.2	confirmed
+PF04236	Transp_Tc5_C	Tc5 transposase C-terminal domain	Domain		38.2	confirmed
+PF04693	DDE_Tnp_2	Archaeal putative transposase ISC1217	Family	CL0219	38.2	confirmed
+PF04754	Transposase_31	Putative transposase, YhgA-like	Family	CL0236	38.2	confirmed
+PF04827	Plant_tran	Plant transposon protein	Family	CL0219	38.2	confirmed
+PF04986	Y2_Tnp	Putative transposase	Family	CL0481	38.2	confirmed
+PF05380	Pao_retrotransp	Pao retrotransposon-like RNaseH-like domain	Domain	CL0219	38.2	confirmed
+PF05598	DUF772	Transposase domain (DUF772)	Domain		38.2	confirmed
+PF06815	RVT_connect	Reverse transcriptase connection domain	Domain		38.2	confirmed
+PF06817	RVT_thumb	Reverse transcriptase thumb domain	Domain		38.2	confirmed
+PF07592	DDE_Tnp_ISAZ013	Rhodopirellula transposase DDE domain	Domain	CL0219	38.2	confirmed
+PF07727	RVT_2	Reverse transcriptase (RNA-dependent DNA polymerase)	Domain	CL0027	38.2	confirmed
+PF07999	RHSP	Retrotransposon hot spot protein, P-loop domain	Domain	CL0023	38.2	confirmed
+PF09003	Arm-DNA-bind_1	Bacteriophage lambda integrase, Arm DNA-binding domain	Domain	CL0081	38.2	confirmed
+PF09035	Tn916-Xis	Excisionase from transposon Tn916	Domain	CL0123	38.2	confirmed
+PF09077	Phage-MuB_C	Mu B transposition protein, C terminal	Domain		38.2	confirmed
+PF09299	Mu-transpos_C	Mu transposase, C-terminal	Domain	CL0796	38.2	confirmed
+PF09853	DUF2080	Putative transposon-encoded protein (DUF2080)	Family		38.2	confirmed
+PF10551	MULE	MULE transposase domain	Domain	CL0219	38.2	confirmed
+PF10683	DBD_Tnp_Hermes	Hermes transposase DNA-binding domain	Domain		38.2	confirmed
+PF11426	Tn7_TnsC_Int	Tn7 transposition regulator TnsC	Family		38.2	confirmed
+PF11427	HTH_Tnp_Tc3_1	Tc3 transposase	Family	CL0123	38.2	confirmed
+PF12017	Tnp_P_element	Transposable element P transposase-like, HTH domain	Domain		38.2	confirmed
+PF12382	Peptidase_A2_2	Retrotransposon peptidase	Family	CL0129	38.2	confirmed
+PF12384	Peptidase_A2B	Ty3 transposon peptidase	Family	CL0129	38.2	confirmed
+PF12482	DUF3701	Phage integrase protein	Family	CL0198	38.2	confirmed
+PF12596	Tnp_P_element_C	87kDa Transposase	Family		38.2	confirmed
+PF12760	Zn_ribbon_IS1595	Transposase zinc-ribbon domain	Domain	CL0167	38.2	confirmed
+PF12762	DDE_Tnp_IS1595	ISXO2-like transposase domain	Domain	CL0219	38.2	confirmed
+PF12784	PDDEXK_2	PD-(D/E)XK nuclease family transposase	Domain	CL0236	38.2	confirmed
+PF12834	Phage_int_SAM_2	Phage integrase, N-terminal	Domain	CL0469	38.2	confirmed
+PF12835	Integrase_1	Integrase	Domain	CL0382	38.2	confirmed
+PF13005	zf-IS66	zinc-finger binding domain of transposase IS66	Domain		38.2	confirmed
+PF13006	Nterm_IS4	Insertion element 4 transposase N-terminal	Family		38.2	confirmed
+PF13007	LZ_Tnp_IS66	Transposase C of IS166 homeodomain	Family		38.2	confirmed
+PF13009	Integrase_2	Putative integrase	Family	CL0382	38.2	confirmed
+PF13022	HTH_Tnp_1_2	Helix-turn-helix of insertion element transposase	Domain	CL0123	38.2	confirmed
+PF13102	Phage_int_SAM_5	Phage integrase SAM-like domain	Domain	CL0469	38.2	confirmed
+PF13333	rve_2	Integrase core domain	Family	CL0219	38.2	confirmed
+PF13340	DUF4096	Putative transposase of IS4/5 family (DUF4096)	Family		38.2	confirmed
+PF13456	RVT_3	Reverse transcriptase-like	Domain	CL0219	38.2	confirmed
+PF13495	Phage_int_SAM_4	Phage integrase, N-terminal SAM-like domain	Domain	CL0469	38.2	confirmed
+PF13542	HTH_Tnp_ISL3	Helix-turn-helix domain of transposase family ISL3	Domain	CL0123	38.2	confirmed
+PF13586	DDE_Tnp_1_2	Transposase DDE domain	Domain	CL0219	38.2	confirmed
+PF13612	DDE_Tnp_1_3	Transposase DDE domain	Domain	CL0219	38.2	confirmed
+PF13655	RVT_N	N-terminal domain of reverse transcriptase	Domain		38.2	confirmed
+PF13683	rve_3	Integrase core domain	Domain	CL0219	38.2	confirmed
+PF13701	DDE_Tnp_1_4	Transposase DDE domain group 1	Domain	CL0219	38.2	confirmed
+PF13737	DDE_Tnp_1_5	Transposase DDE domain	Domain	CL0219	38.2	confirmed
+PF13751	DDE_Tnp_1_6	Transposase DDE domain	Domain	CL0219	38.2	confirmed
+PF13843	DDE_Tnp_1_7	Transposase IS4	Domain	CL0219	38.2	confirmed
+PF13963	Transpos_assoc	Transposase-associated domain	Domain		38.2	confirmed
+PF13966	zf-RVT	zinc-binding in reverse transcriptase	Domain		38.2	confirmed
+PF13976	gag_pre-integrs	GAG-pre-integrase domain	Domain		38.2	confirmed
+PF14198	TnpV	Transposon-encoded protein TnpV	Family		38.2	confirmed
+PF14202	TnpW	Transposon-encoded protein TnpW	Family		38.2	confirmed
+PF14203	TTRAP	Putative transposon-transfer assisting protein	Family		38.2	confirmed
+PF14319	Zn_Tnp_IS91	Transposase zinc-binding domain	Family		38.2	confirmed
+PF14372	hAT-like_RNase-H	hAT-like transposase, RNase-H fold	Domain		38.2	confirmed
+PF14529	Exo_endo_phos_2	Endonuclease-reverse transcriptase	Domain	CL0530	38.2	confirmed
+PF14659	Phage_int_SAM_3	Phage integrase, N-terminal SAM-like domain	Domain	CL0469	38.2	confirmed
+PF14690	Zn_ribbon_ISL3	zinc-finger of transposase IS204/IS1001/IS1096/IS1165	Domain	CL0167	38.2	confirmed
+PF14706	Tnp_DNA_bind	Transposase DNA-binding	Domain		38.2	confirmed
+PF14882	INT_rpt	Integrase repeat unit	Repeat		38.2	confirmed
+PF15978	TnsD	Tn7-like transposition protein D	Family	CL0123	38.2	confirmed
+PF16795	Phage_integr_3	Archaeal phage integrase	Domain	CL0382	38.2	confirmed
+PF17489	Tnp_22_trimer	L1 transposable element trimerization domain	Coiled-coil		38.2	confirmed
+PF17490	Tnp_22_dsRBD	L1 transposable element dsRBD-like domain	Domain		38.2	confirmed
+PF17906	HTH_48	HTH domain in Mos1 transposase	Domain	CL0123	38.2	confirmed
+PF17917	RT_RNaseH	RNase H-like domain found in reverse transcriptase	Domain	CL0219	38.2	confirmed
+PF17919	RT_RNaseH_2	RNase H-like domain found in reverse transcriptase	Domain	CL0219	38.2	confirmed
+PF17921	Integrase_H2C2	Integrase zinc binding domain	Domain	CL0361	38.2	confirmed
+PF18103	SH3_11	Retroviral integrase C-terminal SH3 domain	Domain	CL0010	38.2	confirmed
+PF18644	Phage_int_SAM_6	Phage integrase SAM-like domain	Domain	CL0469	38.2	confirmed
+PF18697	MLVIN_C	Murine leukemia virus (MLV) integrase (IN) C-terminal domain	Domain	CL0010	38.2	confirmed
+PF18717	CxC4	CxC4 like cysteine cluster associated with KDZ transposases	Domain	CL0687	38.2	confirmed
+PF18718	CxC5	CxC5 like cysteine cluster associated with KDZ transposases	Domain	CL0687	38.2	confirmed
+PF18721	CxC6	CxC6 like cysteine cluster associated with KDZ transposases	Domain	CL0687	38.2	confirmed
+PF18758	KDZ	Kyakuja-Dileera-Zisupton transposase	Family	CL0219	38.2	confirmed
+PF18759	Plavaka	Plavaka transposase	Family	CL0219	38.2	confirmed
+PF18802	CxC1	CxC1 like cysteine cluster associated with KDZ transposases	Domain	CL0687	38.2	confirmed
+PF18803	CxC2	CxC2 like cysteine cluster associated with KDZ transposases	Domain	CL0687	38.2	confirmed
+PF18804	CxC3	CxC3 like cysteine cluster associated with KDZ transposases	Domain	CL0687	38.2	confirmed
+PF18866	CxC7	CxC7 like cysteine cluster associated with KDZ transposases	Domain		38.2	confirmed
+PF19259	Ty3_capsid	Ty3 transposon capsid-like protein	Domain	CL0523	38.2	confirmed
+PF20167	Retrotransp-rel	Putative plant retrotransposon-related domain	Domain	CL0874	38.2	confirmed
+PF20310	HTH_Tnp_2	Transposon related HTH domain protein	Family	CL0123	38.2	confirmed
+PF20445	RHS_N	Retrotransposon hot spot proteins N-terminal	Domain		38.2	confirmed
+PF20700	Mutator	Mutator-like transposase	Domain	CL0219	38.2	confirmed
+PF21517	HTH_Tnp_Tc3_2_like	Transposable element Tc3 transposase, HTH	Domain	CL0123	38.2	confirmed
+PF21804	Transposase_29	Transposase protein	Family	CL0219	38.2	confirmed
+PF22022	Phage_int_M	Phage integrase central domain	Domain	CL0469	38.2	confirmed
+PF22483	Mu-transpos_C_2	Mu transposase, C-terminal domain	Domain	CL0796	38.2	confirmed
+PF22824	THAP9_C	DNA transposase THAP9, C-terminal domain	Domain		38.2	confirmed
+PF22938	Integrase_p58_C	Integrase p58, C-terminal domain	Domain	CL0010	38.2	confirmed
+PF24614	Tf2-1_C	Transposon Tf2-1 polyprotein, C-terminal	Domain		38.2	confirmed
+PF24624	Int_N	Phage integrase, N-terminal domain	Domain	CL0469	38.2	confirmed
+PF24764	rva_4	Integrase core domain	Domain	CL0219	38.2	confirmed
+PF25787	HTH_SB	Sleeping Beauty transposase HTH domain	Domain	CL0123	38.2	confirmed
+PF26003	Integrase_N_phage	Phage integrase, N-terminal domain	Domain	CL0081	38.2	confirmed
+PF27135	HTH_TnsB	TnsB transposase helix-turn-helix domain	Domain	CL0123	38.2	confirmed
+PF28119	TnpC_reg	Transposon-encoded protein TnpC-like	Family		38.2	confirmed
+PF28962	Mu-transpos_M	Mu-like transposase middle domain	Domain	CL0123	38.2	confirmed
+PF29000	Retr_N	Retrotransposon-like protein N-terminal domain	Domain		38.2	confirmed
+PF29013	RETR1_C	Retrotransposon-like protein 1 C-terminal domain	Domain		38.2	confirmed
+PF29702	Ty4_N	Transposon Ty4 N-terminal domain	Domain		38.2	confirmed
+PF29703	Ty4_C	Transposon Ty4 C-terminal domain	Domain		38.2	confirmed
+PF29741	R1_ORF1_N	R1 retrotransposon ORF1 N-terminal domain	Domain		38.2	confirmed
+PF29829	Ty4_M	Ty4 retrotransposon middle domain	Domain		38.2	confirmed
+PF30374	Tnp_IS481_C	IS481 family transposase, C-terminal domain	Domain		38.2	confirmed
+PF30395	Phage_integr_N	Phage integrase N-terminal domain	Domain		38.2	confirmed
+PF30405	Phage_int_CB	Phage integrase core-binding domain	Domain		38.2	confirmed
+PF30413	Tnp_IS1634_N	IS1634 family transposase, N-terminal domain	Domain		38.2	confirmed
+PF30445	Tnp_IS2_N	IS2 transposase InsD, N-terminal domain	Domain	CL0123	38.2	confirmed
+PF30461	Tnp_IS30_N	IS30 family transposase, N-terminal domain	Domain	CL0123	38.2	confirmed
+PF30517	Tnp_cyano_C	Cyanobacterial transposase-derived protein, C-terminal domain	Domain		38.2	confirmed

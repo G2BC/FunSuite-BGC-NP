@@ -62,8 +62,9 @@ the upstream source before it is coded (board protocol, rule 3). **References:**
      step's warnings (the list's name follows T249's table).
    - `tables/<annotator>.<table>.tsv`: derived tables an annotator makes from its rows and its input, written by the
      runner on every run (from the cache too) and removed when the annotator does not run or fails (T276:
-     `transcription_factors.family_counts.bgc_genes.tsv` and `.interproscan_run.tsv`, the counts of the PI's TF list in
-     the layout of the PI's workbook, §15.5; T278: `p450.candidates.tsv`, one line per P450 gene, §22.7).
+     `transcription_factors.family_counts.bgc_genes.tsv`, the counts of the PI's TF list in the layout of the PI's
+     workbook, §15.5 (a second table, `.interproscan_run.tsv`, was dropped by decision 48, T401); T278:
+     `p450.candidates.tsv`, one line per P450 gene, §22.7).
    - `cache/<annotator>/`: the runner's cache (T265), not a consumer's input: `manifest.json` (the tool's version, the
      databases with their release and sha256, the parameters, and the cache key made of them) and `chunks/`, the rows of
      every protein each chunk searched (`[]` for a protein with no hit). A chunk is written whole or not at all, so a
@@ -87,8 +88,8 @@ the upstream source before it is coded (board protocol, rule 3). **References:**
      its reading) is re-read too when its `manifest.json` shows its tool run is this one: the manifest's values give the
      key it records, and without the current reading parameters they give the current cache key; its chunks and raw
      files then move to the chunk ids of the current key (a failed re-read leaves that manifest as it is, since it is
-     the proof). BGC rows are never re-read: another reading runs them again. Only `interproscan_ingest` has a reading
-     key (§12.6); every other annotator's cache key, chunk files and manifest are as before T333. One annotator keeps a state of its own there: `cache/p450/project_groups.json`, the representative table that keeps
+     the proof). BGC rows are never re-read: another reading runs them again. Only `interproscan_ingest` (§12.6) and
+     `dbcan` (T399: its rows version, the candidate rule and the vocabulary, §19.6) have a reading key; every other annotator's cache key, chunk files and manifest are as before T333. One annotator keeps a state of its own there: `cache/p450/project_groups.json`, the representative table that keeps
      the ids of the P450 project groups stable from run to run (T278, §22.3).
    - `exports/` (T280, data dictionary §8.K): the summaries in the flat formats, written by the runner last in every
      run (from the cache too) from the report and the BGC Mining report only, and removed when the run has no summary:
@@ -115,14 +116,17 @@ the upstream source before it is coded (board protocol, rule 3). **References:**
      `tools_run[]` (so "searched, no hit" differs from "not run"), `summary` (template text, §6.1);
    - per BGC: the member locus tags; counts per role and per level; the tailoring profile (counts per tailoring class); the TF
      families; the transporter TC families; the integrity fraction (genes `competent` / genes assessed); the unknown fraction
-     (`unknown` + `unknown_conserved` / genes); the BGC-level context rows (§3.2) by evidence id; and the captain proximity as
-     consolidation recorded it (`mobilome.nearest_captain`, read, never recomputed; decision 36).
+     (`unknown` + `unknown_conserved` / genes); the BGC-level context rows (§3.2) by evidence id, **in the report only** (T350,
+     decision 42: the dataset the web loads leaves them out, 70 % of its bytes on NC_007199.1, and the server gives one BGC's on
+     request, item 7); and the captain proximity as consolidation recorded it (`mobilome.nearest_captain`, read, never
+     recomputed; decision 36).
 
    **Where the blocks are written (T263).** Step 2 runs in parallel with Step 3, which reads
    `consolidated/fungi_bgc_consolidated.json` (`docs/pipeline_five_steps.md` §5), so Step 2 never writes that file. It
    writes the blocks in its own report (`bgc_annotate.json`, §2.1), and the server's merge of the step reports
    (`merge_step_reports`, which already brings Steps 3-5's records into the dataset) sets `GeneFeature.annotation` and
-   `ConsolidatedBGC.annotation` in the consolidated report the web reads. In the file on disk they are `null`.
+   `ConsolidatedBGC.annotation` in the consolidated report the web reads, a BGC's without its `context_rows` (T350). In the file
+   on disk they are `null`.
 3. **The data contract changes in its four places together**: `consolidation/models.py` → `web/src/types/bgc.ts` →
    `docs/data_dictionary.md` (new §8 BGC Annotate) → `web/src/tests/dataIngestion.test.mjs` (T263).
 4. **Old reports need not load** (decisions 30, 31, 34). A reader that meets a report or results tree written before the
@@ -131,7 +135,12 @@ the upstream source before it is coded (board protocol, rule 3). **References:**
    Step 1 run). It runs InterProScan itself, on the proteins of the consolidated BGCs only (decision 41, which amends decision
    32's genome-wide run in Step 1; §12), and SMIPS on that run. Step 1 never reads Step 2. Step 3 runs in parallel with Step 2 and does not read it
    (decision 30); Steps 4 and 5 keep their inputs (decision 30). A consumer of Step 2 reads the summary blocks or T280's reader,
-   never the evidence tables or raw outputs. The reader is `load_annotation_features(sample_dir)`
+   never the evidence tables or raw outputs, with one exception: **the web server** reads Step 2's own files to give the page
+   the rows the dataset does not carry (T350, decision 42; `server/annotation_rows.py`): a BGC's BGC-level rows from
+   `bgc_annotate.json` (`GET /api/results/annotation-context`, data dictionary §8.L) and, since T352, the rows behind a BGC's
+   genes' summaries from `evidence/<annotator>.tsv` (`GET /api/results/annotation-evidence`, §8.M): the lines of the gene tables
+   whose `(locus_tag, evidence_id)` the genes' `evidence_ids` name, read line by line and validated as §3.1 declares, never a
+   table whole. It reads a file only when it resolves inside the sample's results tree and writes nothing. The reader is `load_annotation_features(sample_dir)`
    (`bgc_annotate/export.py`, data dictionary §8.K): typed rows with the gene table's columns, read once and at once,
    never waiting for Step 2 and never guessing: `not_available` (no report yet: Step 2 runs beside Step 3, so it may
    still be running), `no_summary` and `stale` (a report written for another BGC Mining result) each say why and give
@@ -146,11 +155,20 @@ the upstream source before it is coded (board protocol, rule 3). **References:**
    protein class (the class map's label), level, integrity, localization and flags; and, behind each gene's "Evidence"
    button, a drawer with the template summary as reconciliation wrote it, every decided value in the vocabulary's words, the
    flags and conflicts with their policies, the annotators that searched the gene (`tools_run`: "searched" against "did not
-   search this gene" and "not run on this cluster") and the evidence ids. A gene's evidence rows are not in the dataset (the
-   server sends the summaries, item 5): the drawer lists the ids and says the rows are in `evidence/<annotator>.tsv`; the
-   cluster's own BGC-level rows (`context_rows`) are shown in full, grouped by annotator and feature type, with tool, version,
-   method, database, level hint and evidence class (whether the web should get a gene's rows is card T352; whether the BGC
-   rows stay in the dataset is card T350, and the tab says so either way). The role the gene table, the gene panel, the MIBiG
+   search this gene" and "not run on this cluster") and the evidence rows. A gene's evidence rows are not in the dataset (the
+   server sends the summaries, item 5), and neither are the cluster's own BGC-level rows (`context_rows`; T350, decision 42,
+   option B). The tab asks the server for what it shows when it shows it, through two hooks of the same shape and one endpoint
+   family (`server/annotation_rows.py`, item 5): the BGC-level rows of the BGC it shows (`GET /api/results/annotation-context`,
+   `web/src/utils/useBgcContextRows.ts`), grouped by annotator and feature type, each with tool, version, method, database,
+   level hint and evidence class; and, when the first gene's "Evidence" button is opened, the rows behind the summaries of
+   all of the cluster's genes (`GET /api/results/annotation-evidence`, `web/src/utils/useBgcGeneEvidenceRows.ts`, T352, §3.1):
+   the drawer shows the rows named by the gene's `evidence_ids`, each with the same columns and its qualifiers behind a button,
+   and says the others are in `evidence/<annotator>.tsv`. A rows section says loading, the server's refusal in the server's
+   words (with a button to ask again; the button leaves the page once the rows are asked for again, so the gene drawer, or the
+   BGC-level rows section, takes the keyboard focus when it is pressed, T352, T412), "opened from a file" for a dataset the server
+   did not serve, none, or the rows; an id
+   the tables hold no row of the gene for is listed apart, never given a row. A dataset written before T350 that still holds
+   the BGC-level rows inline is read as it stands. The role the gene table, the gene panel, the MIBiG
    Synteny tab and the track show is BGC Annotate's where it has a summary of the gene from a run with an annotator, with its
    level, and the BGC Mining tools' role otherwise, each named with its source (T371, decision 42: reconciliation already
    combines the sources the user named, the TF annotator and its known regulators, TCDB with DeepTMHMM2's segments under P7,
@@ -274,6 +292,7 @@ Gene scope unless marked **BGC**. "Owner" is the only card allowed to emit the t
 | `ec_number` | T271, T286 | orthology_transfer (T271), ml_prediction (T286) | EC number (supporting evidence only, §5) |
 | `orthology_cazy` | T271 | orthology_transfer | eggNOG-mapper's `CAZy` column (T395, decision 45; vocabulary 1.5.0): a CAZy family transferred from the seed ortholog's orthologs, E3 as every eggNOG-mapper row (§5: "eggNOG orthology"), one vote of reconciliation's CAZy consensus and **never a class alone** (§6.2 P8, §18.5) |
 | `cazy_family`, `cazy_subfamily` | T272 | sequence_model_match | run_dbcan |
+| `cazy_family_candidate` | T272 | sequence_model_match | run_dbcan (T399, decision 46; vocabulary 1.6.0): a CAZy family one dbCAN profile method (the dbCAN HMM or dbCAN-sub, **never DIAMOND alone**) names on the protein where the two-of-three-methods rule kept no `cazy_family` row; hint **E4**, dbCAN's vote in reconciliation's CAZy consensus and **never a class alone** (§6.2 P8, §19.5) |
 | `cupp_group` | T339 | sequence_model_match | CUPP 4.0.0 with its 2023.1 library (opt-in, decision 42): a CUPP group CUPP marks significant on a domain, with its CAZy family, subfamily and EC numbers (§24; vocabulary 1.4.0); its family is a vote of the CAZy consensus (§6.2 P8) |
 | `peptidase_family` | T273 | sequence_similarity | MEROPS 12.5: DIAMOND's best hit to a peptidase or inhibitor unit (§20) |
 | `transporter_tc` | T274, T285 | sequence_similarity (T274), ml_prediction (T285) | TCDB family/subfamily: DIAMOND's best hit to a TCDB protein, each TC level at its own thresholds (§21) |
@@ -384,7 +403,7 @@ assigns a gene's level (P16); an annotator writes `level_hint`.
 | `E1` | **Characterized reference, integrity competent.** A `ref_hit` (T270) to an experimentally characterized protein with identity ≥ 0.50 and query and target coverage ≥ 0.80 (the pack's A03 thresholds, config `TOOL_DEFAULTS`, calibrated by T282; for a P450 identity ≥ 0.70, P1), class-consistent with the gene's other evidence, and integrity `competent` or `not_applicable`. The only path to a `reaction_class`. |
 | `E2` | **Specialized classifier or curated model, catalytic site verified.** A family or subfamily from a specialized classifier or curated model (dbCAN, MEROPS, TCDB subfamily, the P450 clade (`cyp_clade`, never a `cyp_project_group`), a curated family HMM) **and** T277 integrity `competent` for that family. |
 | `E3` | **Family from sequence models or orthology.** A domain or family assignment (InterProScan members, antiSMASH domain-level calls, eggNOG orthology, dbCAN/MEROPS/TCDB family or CUPP group without a verified site, a TF call from a `dbd` domain), or a `ref_hit` with identity ≥ 0.30 that misses E1, or a TF `tf_known_ortholog` match (identity ≥ 0.40, coverages ≥ 0.60): **a known-ortholog TF match is E3, never E2**, because E2 requires a verified catalytic site and a TF has none to verify (P12). |
-| `E4` | **ML, structural or heuristic only.** Evidence only from ML predictors (CoreFinder, ConTP, EC predictors), structural similarity, FunSuite heuristics (PTS rules, the TF coregulator and conditional classes), antiSMASH's bacterial-trained predictions (A-domain and AT specificity, KR stereochemistry, T2PKS, RRE, Resfams, smCOG), the opt-in fungal SM library before it is confirmed (P11), a `ref_hit` with identity < 0.30, or a MEROPS family from a best hit that covers less than half of its peptidase or inhibitor unit (`reconcile_merops_min_unit_coverage`, 0.5: decision 42, card T340; the row keeps its E3 hint, §23 item 9). |
+| `E4` | **ML, structural or heuristic only.** Evidence only from ML predictors (CoreFinder, ConTP, EC predictors), structural similarity, FunSuite heuristics (PTS rules, the TF coregulator and conditional classes), antiSMASH's bacterial-trained predictions (A-domain and AT specificity, KR stereochemistry, T2PKS, RRE, Resfams, smCOG), the opt-in fungal SM library before it is confirmed (P11), a `ref_hit` with identity < 0.30, or a MEROPS family from a best hit that covers less than half of its peptidase or inhibitor unit (`reconcile_merops_min_unit_coverage`, 0.5: decision 42, card T340; the row keeps its E3 hint, §23 item 9), or a CAZy family only one dbCAN profile method names (dbCAN's `cazy_family_candidate`, decision 46, card T399: dbCAN's own recommendation asks for two methods, so the row is support, hinted E4 and capped there by P8). |
 | `E5` | **Nothing informative.** No row, or only rows that never inform a role: antiSMASH TTA codons (P15), identity labels (§1.4). antiSMASH's TFBS hits are no rows at all (T370, §11). |
 
 Rules:
@@ -406,7 +425,10 @@ Rules:
    specialized classifier without a verified site) and eggNOG-mapper's `orthology_cazy` row is E3 (orthology). None is
    E2: no rule of `resources/catalytic_rules.yaml` covers a CAZy family. A family gives its class by dbCAN's own row or
    by the consensus of at least two of the three (§6.2 P8); the level of the class is the strongest of the rows that
-   name the family, so it is E3 either way.
+   name the family, so it is E3 either way. dbCAN's `cazy_family_candidate` row (decision 46, card T399: a family one dbCAN
+   profile method names where its own two-method rule kept no `cazy_family` row) is E4: it is less than dbCAN's own
+   recommendation, so it is support, votes in the consensus, informs a gene's level at E4 and gives no class alone (P8
+   caps it at E4 as well); the class it helps to give is E3 through the other annotator's row.
 
 ## 6. Policies
 
@@ -569,14 +591,21 @@ ingested at all since T370).
   disagreement is a P8 conflict naming the rows. A family that only CUPP or only eggNOG-mapper names gives no class
   (neither `cupp_group` nor `orthology_cazy` is named by a `feature` identifier of the class map: the `cazy_consensus`
   identifier is their only way to a class), so the consensus adds a class only where dbCAN's rule kept no row for the
-  family: a run without `--cupp` has two voters, dbCAN and eggNOG-mapper, and wherever they agree dbCAN's row already
-  gave the class, so there it changes a summary and the class's evidence and no class. The class's evidence is the rows
+  family. **dbCAN's vote** (decision 46, card T399, the user's choice of 2026-10-22, against the card's recommendation to
+  leave it) **is its `cazy_family` row or, where its two-method rule kept none, its `cazy_family_candidate` row**: a
+  family that the dbCAN HMM or dbCAN-sub names on the protein and the agreement rule kept no row for, **never a family
+  only DIAMOND names** (§19.5). A candidate is E4, no class of the class map names it, so it gives no class alone; it
+  votes as dbCAN does, once for a family whatever dbCAN's rows (a family row and a candidate of one family never both
+  exist, and would count once), and the summary says that dbCAN's vote for the family is its candidate row. With it a
+  run without `--cupp` has two voters that can add a class (dbCAN's candidate and eggNOG-mapper), and a run with it three:
+  AFUA_6G00520 (CUPP GT31, dbCAN-sub GT31, DIAMOND GT0) becomes a `glycosyltransferase`, role `tailoring`, E3 (§23.12). The class's evidence is the rows
   of the annotators that agreed and its summary names them (`CAZy family GT31 is named by CUPP and eggNOG-mapper (at
   least 2 of dbCAN, CUPP, eggNOG-mapper agree), which gives the class glycosyltransferase`); the subclass of a CAZy
   class takes the consensus family where no dbCAN row names it. An AA1, AA3 or AA7 label, from dbCAN's row or from the
   consensus, is P8's: the SM oxidoreductase class stands and the label is a P8 conflict. The data: `consensus` of P8 in
   `annotation_policies.yaml` (`min_annotators` 2, the three `sources`) and the `cazy_consensus` identifier of the three
-  CAZy classes in `annotation_class_map.yaml`; §23.11.
+  CAZy classes in `annotation_class_map.yaml`; §23.11. A source lists its `feature_types` (dbCAN's two) and, for dbCAN,
+  the `candidate_feature_type` that stands in its vote.
 - **P9 Dirigent-like partners.** A `degraded` α/β-hydrolase in a BGC that also holds a multicopper oxidase is flagged
   `dirigent_like_candidate` (a non-catalytic role is possible).
 - **P10 Core calls.** A `miner_core_call` from antiSMASH or SMIPS makes the gene `scaffold_biosynthesis` unless other evidence
@@ -609,8 +638,15 @@ ingested at all since T370).
   T290 is not built, so no gene has co-evolution support yet.
 - **P14 Declared overlaps are counted once** (§7). The same fact from antiSMASH and another annotator (same accession or GO term
   and overlapping coordinates) is one support item that lists both sources, never counted twice for a level or a role. The
-  same CAZy family named by two annotators (dbCAN's `cazy_family`, CUPP's `cupp_group`, eggNOG-mapper's `orthology_cazy`)
-  is one item (T395), however many of them name it: the consensus of P8 rests on one fact reported by several sources.
+  same CAZy family named by two annotators (dbCAN's `cazy_family` or `cazy_family_candidate`, CUPP's `cupp_group`,
+  eggNOG-mapper's `orthology_cazy`) is one item (T395, T399), however many of them name it: the consensus of P8 rests on one fact reported by several sources.
+  **A GO term on a gene is one item whichever source gave it** (T400, decision 47): InterProScan's InterPro2GO term
+  (`go_term`, `db_name` `InterPro`), PANTHER's own tree-node term (`go_term`, `db_name` `PANTHER`, both
+  `interproscan_ingest`'s), eggNOG-mapper's and antiSMASH's Pfam-to-GO (`antismash_go`) are one item for the same term, the
+  two InterProScan sources included (until policies 1.5.1 a term was merged only across annotators, so the two rows of
+  `interproscan_ingest` counted twice, and which pairs that reached depended on the order of the rows). Every row stays in
+  the evidence with its source; nothing but the count in the gene's `summary` ("N support item(s) in M informative row(s)")
+  reads the items, no role, level, class, flag or conflict does.
 - **P15 Bacterial-only outputs never set a role (fixed).** antiSMASH TTA rows are E5 and never set a role or a level;
   antiSMASH's bacterial-trained predictions (A-domain and AT specificity, KR stereochemistry, T2PKS, RRE, Resfams, smCOG) are
   ≤ E4 and never set a role alone. antiSMASH's TFBS hits are not ingested (T370, decision 42: every PWM of its finder is a
@@ -631,7 +667,7 @@ predictions of one property (a gene role, a product class) are separate votes, n
 |---|---|---|
 | Pfam domains, antiSMASH `--fullhmmer` / `--clusterhmmer` | InterProScan 6 Pfam (T268) | T268 is the domain source; `antismash_pfam` is confirmation; same accession + overlapping coordinates = one item (measured by T268 on NC_007199.1's 177 BGC genes: 182 (gene, accession) pairs shared, every one with overlapping coordinates; 6 only in antiSMASH's Pfam 35.0, 33 only in InterProScan's Pfam 38.2) |
 | TIGRFAM domains, antiSMASH `--tigrfam` | InterProScan 6 NCBIfam, which holds the former TIGRFAMs (T268) | as above. Measured by T268 on NC_007199.1's 177 BGC genes: the accessions are the same `TIGRnnnnn` identifiers, and each of antiSMASH's 14 (gene, accession) pairs is an NCBIfam match of the same gene at overlapping coordinates; NCBIFAM 20.0 adds 7 (3 `TIGR`, 4 `NF` models) |
-| GO terms, antiSMASH `--pfam2go` | InterPro2GO (T268), eggNOG GO (T271) | one GO term is one item listing every source (T268 on NC_007199.1: 187 (gene, term) pairs shared, 5 only from Pfam2GO, 98 only from InterPro2GO; T271 on the same 177 genes: eggNOG-mapper's 1,196 (gene, term) pairs on 99 genes share 81 with InterPro2GO's 285 (1,115 only from eggNOG, 204 only from InterPro2GO) and 56 with Pfam2GO's 192) |
+| GO terms, antiSMASH `--pfam2go` | InterPro2GO (T268), PANTHER's tree-node GO terms (T343, T344: `interproscan_ingest`'s too, `db_name` `PANTHER`), eggNOG GO (T271) | one GO term on a gene is one item listing every source, whichever annotator or `db_name` gave it (T400, decision 47: InterPro and PANTHER are one annotator's two sources; T344 on the same 177 genes: PANTHER's 223 `go_term` rows on 73 genes share 60 (gene, term) pairs on 42 genes with InterPro2GO's) (T268 on NC_007199.1: 187 (gene, term) pairs shared, 5 only from Pfam2GO, 98 only from InterPro2GO; T271 on the same 177 genes: eggNOG-mapper's 1,196 (gene, term) pairs on 99 genes share 81 with InterPro2GO's 285 (1,115 only from eggNOG, 204 only from InterPro2GO) and 56 with Pfam2GO's 192) |
 | MITE labels, antiSMASH genefunctions (identity ≥ 60 %, region genes) | T270's MITE search (all BGC genes, sensitive settings, reaction metadata) | T270 stays the only E1 path; antiSMASH's label is confirmation |
 | BGC similarity to MIBiG, antiSMASH `--cb-knownclusters` / `--cc-mibig` (T267) | consolidation's MIBiG search and BiG-SCAPE families (T269); protein-level MIBiG hits (T270) | BGC context only; never a protein function. A `mibig_hit` row (T269) whose `method` is antiSMASH's is the KnownClusterBlast hit T267's `mibig_similarity` rows also hold for the BGC's region (same accession): one item (§13) |
 | ClusterBlast general, antiSMASH `--cb-general` | none (cblaster dropped) | BGC context only |
@@ -671,7 +707,7 @@ report). Each annotator is wired on the three paths (CLI, Snakemake adapter +
 | `context_ingest` | T269 | ingests CoreFinder, BiG-SCAPE, the MIBiG hits, FunBGCeX and the starfish captains (decision 36); runs no tool |
 | `reference_homology` | T270 | DIAMOND against characterized references: MIBiG 4.0, MITE 1.32, Swiss-Prot Fungi 2026_03 and FunBGCs, one database each, on the BGC proteins; the E1 path (§17; setup tool `refhits`) |
 | `eggnog_mapper` | T271 | orthology, KEGG, COG, GO and EC with the latest eggNOG-mapper and eggNOG database (decision 33): eggNOG-mapper 3.0.0-beta6 with the eggNOG 7 data on the BGC proteins (§18; setup tool `eggnog`) |
-| `dbcan` | T272 | CAZymes with run_dbcan 5.2.9 and its pinned dbCAN databases (`db_v5-2-9_5-5-2026`) on the BGC proteins: a CAZy family when at least two of its three methods (CAZy DIAMOND, dbCAN HMM, dbCAN-sub HMM) name it, the dbCAN-sub subfamilies of such a family with their substrates (§19; setup tool `dbcan`) |
+| `dbcan` | T272 | CAZymes with run_dbcan 5.2.9 and its pinned dbCAN databases (`db_v5-2-9_5-5-2026`) on the BGC proteins: a CAZy family when at least two of its three methods (CAZy DIAMOND, dbCAN HMM, dbCAN-sub HMM) name it, the dbCAN-sub subfamilies of such a family with their substrates, and a candidate (E4) for each family the dbCAN HMM or dbCAN-sub alone names, dbCAN's vote in the CAZy consensus (T399, §19.5; setup tool `dbcan`) |
 | `merops` | T273 | peptidase families with DIAMOND against the peptidase and inhibitor units of MEROPS 12.5 (`meropsscan.lib`) on the BGC proteins: one family per protein from its best hit, with its clan, catalytic type, inhibitor flag and second-best target (§20; setup tool `merops`) |
 | `tcdb` | T274 | transporter classes with DIAMOND against the TCDB proteins as pinned on 2026-10-21 (TCDB has no numbered release) on the BGC proteins: from each protein's best hit, its TC family (identity >= 0.25, query coverage >= 0.60), subfamily (identity >= 0.40, both coverages >= 0.70) and system's substrates (identity >= 0.60, both coverages >= 0.80), the class, subclass and family names from TCDB's own tables (§21; setup tool `tcdb`) |
 | `localization` | T275 | signal peptide and topology from the InterProScan run (SignalP 6 fast, DeepTMHMM2, Phobius), plus PTS1/PTS2 rules, plus DeepLoc 2.1 (Fast) when the user's licensed copy is installed |
@@ -701,7 +737,7 @@ backticks (the vocabulary's `default: false`, decision 42 for T339): `funsuite b
 
 | Annotator | Card |
 |---|---|
-| `cupp`: CUPP 4.0.0 with its 2023.1 library (the CUPP 2023 release, Zenodo record 23248714, CC BY 4.0) on the BGC proteins, the CUPP group, CAZy family, subfamily and EC numbers of each annotation it marks significant (§24; setup tool `cupp`; the launcher's box is card T394) | T339 |
+| `cupp`: CUPP 4.0.0 with its 2023.1 library (the CUPP 2023 release, Zenodo record 23248714, CC BY 4.0) on the BGC proteins, the CUPP group, CAZy family, subfamily and EC numbers of each annotation it marks significant (§24; setup tool `cupp`; the launcher's box, T394) | T339 |
 | fungal SM family HMM library (Pyr4, Fsa2, LepI, MBL thioesterases, dirigent hydrolases, ICS and KEP rules) | T283 |
 | core-enzyme sub-annotation Step 3 does not provide (NR-PKS product-template groups, terpene synthase class) | T284 |
 | ConTP transporter TC and substrate prediction | T285 |
@@ -736,10 +772,10 @@ also adds the tool to `docs/third_party_licenses.md` and `NOTICE`. Tools already
 | MEROPS 12.5 (`meropsscan.lib`, `family.sql`) | T273 | secondary (all organisms: the units of the family type examples and holotypes); a family without a verified site is E3, with T277 integrity `competent` E2 (§5); active sites belong to T277 (§20) | GNU Library General Public License, no version stated (verified by T273 on 2026-10-21: the MEROPS *Availability* page, linked as its "Terms of use": "The MEROPS database is is [sic] provided under the terms of the GNU Library General Public License and the complete content of the database is referred to as the 'Library'"; EMBL-EBI's terms of use add no restriction and expect attribution; the files carry no header of their own). It permits downloading, using and redistributing the data under its terms: downloaded at setup, the test fixture holds 37 units and 13 family statements with the notice (§20.7), flagged for decision 13's review |
 | TCDB (as served on 2026-10-21: the FASTA of every protein, the family, substrate and TC-System tables) | T274 | secondary: family and subfamily E3 (with T277 integrity `competent`, E2: reconciliation's); substrate transfer E4 (pack thresholds: family identity ≥ 0.25 and query coverage ≥ 0.60; subfamily identity ≥ 0.40 and both coverages ≥ 0.70; substrate identity ≥ 0.60 and both coverages ≥ 0.80; calibrated by T282). TCDB holds transport systems of every kingdom and, in classes 4, 8 and 9 and a few families of class 1, enzymes and accessory proteins it counts as transport-related (§21.8) | the one licence tcdb.org states, in the footer of every page: "The text of this website is available for modification and reuse under the terms of the Creative Commons Attribution-Sharealike 3.0 Unported License and the GNU Free Documentation License" (verified by T274 on 2026-10-21: the home, download, FAQ, About and help pages); the downloads carry no header of their own, and the TCDB 2021 update (Nucleic Acids Res. 49:D461, CC BY 4.0) calls TCDB "a freely accessible reference resource". Nothing forbids downloading and using the files, and read as the site's terms CC BY-SA 3.0 lets them be reused with attribution under the same licence: downloaded at setup, the test fixture holds 91 records and 149 table and page lines with the attribution (§21.7), flagged for decision 13's review |
 | PTS1 / PTS2 rules | T275 | `funsuite-heuristic:pts1` / `pts2`, E4. PTS1 = C-terminal `[SAC][KRH][LM]$`; PTS2 = `[RK][LVI].{5}[HQ][LAF]` wholly within the first 30 residues. **Read by T275 (2026-10-20), the patterns are not letter for letter the papers'**: Gould et al. 1989 (J. Cell Biol. 108:1657–1664, PMID 2654139, doi:10.1083/jcb.108.5.1657; the scanned paper, PMC2115556) state the PTS1 consensus Ser/Ala/Cys, Lys/His/Arg, **Leu** (Met was not tested; Ile, Val, Ser, Glu, Lys and Phe at the last position abolished import), so Met is the rule's extension, whose source T275 did not find; Swinkels et al. 1991 (EMBO J. 10:3255–3262, PMID 1680677, doi:10.1002/j.1460-2075.1991.tb04889.x) found the amino-terminal signal of rat thiolase (its full text was not reachable here, only its abstract), the canonical PTS2 consensus (R/K)(L/V/I)X5(H/Q)(L/A) is Glover et al. 1994 (J. Biol. Chem. 269:7558–7563) as Kunze et al. 2011 (J. Biol. Chem. 286:45048–45062, PMID 22057399) cite it, Phe at the last position comes from Petriv et al. 2004's wider consensus (J. Mol. Biol. 341:119–134, PMID 15312767), and the motif `[RK]-[LVI]-x5-[HQ][LAF]` itself is the genome screen of Kechasov et al. 2020 (Front. Cell Dev. Biol. 8:593922, PMID 33330478). Every row says whether its motif is also the classical consensus (`classical_consensus`); card T330 asks whether to keep the two extensions | FunSuite (AGPL-3.0) |
-| PI's TF domain list (Shelest 2017, Front. Genet. 8:53, PMID 28523015, 80 InterPro entries; MycoCosm, 109 Pfam families; 189 accessions: 86 `dbd`, 55 `coregulator`, 48 `conditional`) | T276 | primary for `dbd` (E3); `coregulator` / `conditional` capped (E4, P12); a `bacterial_type` DBD hit inside a BGC is flagged for HGT or contamination review (§15) | project data from the PI (the workbook, kept in `resources/tf/`); Shelest 2017 is CC BY (verified by T276: Europe PMC's licence of PMC5415576 and the article's statement; 79 of the 80 InterPro entries are its Table 1, IPR012340 is not and its source is not verified, `docs/tf_list_validation.md`); the MycoCosm names are Pfam's own descriptions (Pfam CC0); the MycoCosm page itself was not reached (login) |
+| PI's TF domain list (Shelest 2017, Front. Genet. 8:53, PMID 28523015, 79 InterPro entries and IPR012340, the PI's own addition; MycoCosm, 109 Pfam families; 189 accessions: 86 `dbd`, 55 `coregulator`, 48 `conditional`) | T276 | primary for `dbd` (E3); `coregulator` / `conditional` capped (E4, P12); a `bacterial_type` DBD hit inside a BGC is flagged for HGT or contamination review (§15) | project data from the PI (the workbook, kept in `resources/tf/`); Shelest 2017 is CC BY (verified by T276: Europe PMC's licence of PMC5415576 and the article's statement; 79 of the 80 InterPro entries are its Table 1, IPR012340 is not: it is the PI's own addition, kept with source `PI` by decision 42, `docs/tf_list_validation.md`); the MycoCosm names are Pfam's own descriptions (Pfam CC0); the MycoCosm page itself was not reached (login) |
 | Known regulators (UniProtKB/Swiss-Prot entries of the pack's 13 seed names, pinned by entry version and sequence key) | T276 | sequence similarity (DIAMOND): `tf_known_ortholog` E3, never E2 (P12) | UniProtKB CC BY 4.0 (verified: the `LICENSE` of the UniProt FTP site); only accessions, versions and sequence keys are committed, `funsuite setup --tools tf_known_regulators` downloads the sequences |
 | catalytic-site rules | T277 | `funsuite-heuristic:catalytic-site-check` / `enzyme-integrity` on HMMER `hmmalign` alignments (pyhmmer) to Pfam 38.2 models; every residue cited per rule (M-CSA, UniProtKB features with their evidence, papers by PubMed id; §16.1). Why it exists, read by T277 (2026-10-20): the EnzymARC benchmark (Sartori, Guimarães and de Almeida Machado, bioRxiv 2026, doi:10.64898/2026.08.21.746242, its abstract via Europe PMC PPR1303247) built decoys by "structure-guided, systematic disruption of active sites" and found that "Both DIAMOND and CLEAN exhibited false positive rates exceeding 90% for low-perturbation decoys, confidently assigning the original EC numbers despite the destruction of the catalytic machinery" | the rules: FunSuite (AGPL-3.0); the models: Pfam CC0 1.0 (copied from the InterProScan install at setup); the references: UniProtKB CC BY 4.0 (identity in the rules, sequences only in the tests' fixture, `NOTICE`); M-CSA cited by entry id (its About page states no licence; only ids and residue names are copied) |
-| P450 grouping (PANTHER families, and subfamilies when assigned, of the InterProScan run; MMseqs2 project groups; housekeeping CYP51/ERG11, CYP61/ERG5; P450–reductase fusion) | T278 | clades are groupings, not functions (P1); no CYP names, no reaction claims. **InterProScan 6.0.3.0's own `bin/treegrafter.py` assigns no PANTHER subfamily** (card T326: it pads each query to the summed length of the family's whole reference alignment, so EPA-ng refuses every query); upstream's fix (pull request #360) is in no release, so since card T343 (decision 42) `funsuite setup` puts the fixed file in its place and the pre-flight refuses any other (`docs/bgc_mining.md` §2.1.2, §12.6): the run gives PANTHER subfamilies where TreeGrafter places a match, and every run says what it gave (§12.5, §22.2). Project groups group one sample's P450s and inform no role (E5, §22.3). The housekeeping classes come from KEGG orthologs found by name and characterized Swiss-Prot references at P1's P450 identity; a CYP51 copy a cluster carries as its self-resistance target is told apart only by being closer to such a reference (§22.4) | PANTHER as decision 32 records. MMseqs2 18-8cc5c: MIT (verified: `LICENSE.md` of the tag and the GitHub API, read 2026-10-21), installed by `funsuite setup --tools mmseqs2` from bioconda, never redistributed. `resources/p450/housekeeping.yaml`: UniProtKB accessions and versions only (CC BY 4.0), PubMed ids, and KEGG's ortholog ids and definitions as its REST API answered (Kanehisa Laboratories; whether KEGG's terms allow committing them is the question T279 carries for its KO list, P4) |
+| P450 grouping (PANTHER families, and subfamilies when assigned, of the InterProScan run; MMseqs2 project groups; housekeeping CYP51/ERG11, CYP61/ERG5; P450–reductase fusion) | T278 | clades are groupings, not functions (P1); no CYP names, no reaction claims. **InterProScan 6.0.3.0's own `bin/treegrafter.py` assigns no PANTHER subfamily** (card T326: it pads each query to the summed length of the family's whole reference alignment, so EPA-ng refuses every query); upstream's fix (pull request #360) is in no release, so since card T343 (decision 42) `funsuite setup` puts the fixed file in its place and the pre-flight refuses any other (`docs/bgc_mining.md` §2.1.2, §12.6): the run gives PANTHER subfamilies where TreeGrafter places a match (measured, card T344: all six P450s of NC_007199.1, 142 of the 149 PANTHER matches of its BGC proteins, §22.11), and every run says what it gave (§12.5, §22.2). Project groups group one sample's P450s and inform no role (E5, §22.3). The housekeeping classes come from KEGG orthologs found by name and characterized Swiss-Prot references at P1's P450 identity; a CYP51 copy a cluster carries as its self-resistance target is told apart only by being closer to such a reference (§22.4) | PANTHER as decision 32 records. MMseqs2 18-8cc5c: MIT (verified: `LICENSE.md` of the tag and the GitHub API, read 2026-10-21), installed by `funsuite setup --tools mmseqs2` from bioconda, never redistributed. `resources/p450/housekeeping.yaml`: UniProtKB accessions and versions only (CC BY 4.0), PubMed ids, and KEGG's ortholog ids and definitions as its REST API answered (Kanehisa Laboratories; whether KEGG's terms allow committing them is the question T279 carries for its KO list, P4) |
 | opt-in tools T283–T291 | each card | measured by each card before it is wired | *unverified*, each card |
 
 ## 10. Benchmark data (T264)
@@ -911,7 +947,7 @@ its run is the one `localization` (§14) and `transcription_factors` (§15) read
    |---|---|---|
    | `domain` | E3 for a domain or family model (Pfam, NCBIFAM, PANTHER, CDD, CATH-Gene3D, CATH-FunFam, SUPERFAMILY, PIRSF, PIRSR, SFLD, HAMAP, PRINTS, PROSITE patterns and profiles, SMART); E5 for COILS, MobiDB-lite and AntiFam (a coiled coil, a disordered region and AntiFam's "likely spurious ORF" never inform a role, §5); E4 for an ML-based member's domain prediction (InterPro-N, which FunSuite does not run) | one per location of every member match: `feature_id` the member's accession, `feature_label` its description, `q_start`/`q_end` the location, `db_name`/`db_version` the member and its release (the JSON's `signatureLibraryRelease`) |
    | `domain_architecture` | E3 | one per protein with a Pfam or NCBIfam match: the ordered non-overlapping Pfam and NCBIfam matches, `feature_id` their accessions joined by `-` (`PF01546-PF07687`), a FunSuite rule (below) |
-   | `go_term` | E3 | one per GO term and source of the protein: the InterPro entries of its matches (InterPro2GO, `db_name` `InterPro` and the InterPro release), and PANTHER's own terms when its TreeGrafter step assigned a subfamily (`db_name` `PANTHER`) |
+   | `go_term` | E3 | one per GO term and source of the protein: the InterPro entries of its matches (InterPro2GO, `db_name` `InterPro` and the InterPro release), and PANTHER's own terms when its TreeGrafter step assigned a subfamily (`db_name` `PANTHER`); a term both give a gene is two rows, one per source, and one support item (P14, T400) |
    | `pathway` | E3 | one per MetaCyc pathway and per Reactome event of a fungal species the InterPro entries of the protein's matches cross-reference (`<database>:<id>`, `MetaCyc:PWY-2941`, `Reactome:R-SCE-1614635`), as InterPro gives them; the Reactome events of the other species InterPro lists are counted in the summary, not written (the pathway rule, item 3; decision 41, card T325) |
    | `miner_core_call` | E3 | SMIPS's anchor type of an anchor gene (`SMIPS:<anchor type>`, `SMIPS:NRPS`), read through `consolidation.parsers.smips` from `smips.pl`'s `*.anchor_genes.csv`; the gene ids are tied to sequences through the FASTA SMIPS read (`smips/proteins.fasta`), else the run's identifiers |
 
@@ -1142,8 +1178,9 @@ its run is the one `localization` (§14) and `transcription_factors` (§15) read
    name). A second run served the re-read chunk (93 of 94 files byte-identical, the report by its date and counters). **SMIPS:** the 10 anchor genes it calls
    on the BGC proteins are exactly T256's genome-wide SMIPS anchors (all 10 of them lay in a BGC), with the same anchor type,
    domain arrangement and domains; T256 called none outside the BGCs on this chromosome, and the consolidation without SMIPS
-   gives the same 9 BGCs and 177 genes (no BGC rested on SMIPS alone). The `interproscan_run` family-count table is now the
-   `bgc_genes` one byte for byte (8 entries carried, against 46 genome-wide: §15.5, card T331). Before decision 41 (T268, Af293 chromosome 6, `NC_007199.1`: T256's measured run of every member on its 1,248 proteins, 384 MB
+   gives the same 9 BGCs and 177 genes (no BGC rested on SMIPS alone). The `interproscan_run` family-count table was then the
+   `bgc_genes` one byte for byte (8 entries carried, against 46 genome-wide: §15.5, decision 43) and is dropped since
+   decision 48 (T401). Before decision 41 (T268, Af293 chromosome 6, `NC_007199.1`: T256's measured run of every member on its 1,248 proteins, 384 MB
    JSON, in the record `funsuite interproscan` writes; the 9 consolidated BGCs and 177 genes of T267's tree; SMIPS run on
    it by `funsuite smips --interproscan-run`: 10 anchors): every one of the 177 proteins was in the run; 58,722 rows on
    167 genes (1,979 `domain`, 139 `domain_architecture`, 285 `go_term`, 56,309 `pathway`, 10 `miner_core_call`), 27 MB
@@ -1156,8 +1193,10 @@ its run is the one `localization` (§14) and `transcription_factors` (§15) read
    "The reference and query alignment files do not seem to have the same alignment width"), so `subfamily` is never
    set. Card T326 found the cause in InterProScan 6.0.3.0's own `bin/treegrafter.py`, on any host (`docs/bgc_mining.md`
    §2.1.2); since then the summary says it (`panther_subfamilies`, item 5), and since card T343 setup installs upstream's
-   fix (item 6), so a run made now places them (measured on four P450s in `docs/bgc_mining.md` §2.1.2; on the BGC proteins
-   of this tree, card T344). **Replayed with T326's code** (2026-10-21, a
+   fix (item 6), so a run made now places them (measured on four P450s in `docs/bgc_mining.md` §2.1.2; on the 177 BGC
+   proteins of this tree, card T344, §22.11: TreeGrafter placed 143 of the 149 PANTHER matches and gave 142 a subfamily,
+   `assigned`, and PANTHER's own GO terms came with them, 223 `go_term` rows of `db_name` `PANTHER` on 73 genes, none on a
+   P450). **Replayed with T326's code** (2026-10-21, a
    copy of T274's tree of Af293 chromosome 6, the ten annotators of T274's cached run, every one served from its cache):
    the same cache keys, no InterProScan task, every evidence and derived table byte-identical to the base's, and only
    `panther_subfamilies` (149 PANTHER matches on 149 sequences, none placed, `none_placed`), its note and
@@ -1454,15 +1493,22 @@ fungal regulators among them. It writes evidence, never the role: `regulation` i
 
 1. **The PI's list** (`src/funsuite_bgc_np/resources/tf/`, README there). `tf_domains.tsv` holds the 189 accessions of the
    PI's workbook (`TFs_user_list_20260928.xlsx`, kept beside it and never read at run time): 80 InterPro entries of
-   Shelest 2017 (79 of them its Table 1) and 109 Pfam families of MycoCosm, with the roles the PI proposed, `dbd` (86),
-   `coregulator` (55) and `conditional` (48), **confirmed as proposed** (decision 39: `curation_status` `confirmed`).
+   its Shelest sheet (79 are Shelest 2017's Table 1, `source` `Shelest2017`; IPR012340 is not in the table nor named in
+   the paper's text and is the PI's own addition, `source` `PI`: decision 42, card T331) and 109 Pfam families of
+   MycoCosm, with the roles the PI proposed, `dbd` (86), `coregulator` (55) and `conditional` (48), **confirmed as
+   proposed** (decision 39: `curation_status` `confirmed`). `te_domains.tsv` (the 147 Pfam 38.2 families of a recorded
+   name query, the transposable-element families a `te_confusable` DBD is discounted beside) is `confirmed` too:
+   decision 42 kept it "as the query built it", which decision 48 (the user, 2026-10-22, card T401) takes for the PI's
+   confirmation (its `curation_status` was `proposed`).
    `build_tf_resources.py` validated it against the InterPro and Pfam releases of the InterProScan run (InterPro 110.0,
    Pfam 38.2) and wrote every issue to `docs/tf_list_validation.md`; nothing was dropped. Six InterPro accessions are no
    longer in InterPro (IPR000005, IPR001808, IPR004022, IPR007087, IPR008895, IPR012294, read in InterPro's own history):
    each matches through the 110.0 entries that integrate its former member signatures, and through those of its
    signatures no entry integrates (`match_accessions`; IPR012294's only signature, SUPERFAMILY SSF55945, is integrated
-   nowhere, so it matches that signature). 14 entries are homologous superfamilies: decision 39 confirmed their roles, and
-   the seven that are not `conditional` are flagged there for the PI.
+   nowhere, so it matches that signature, and decision 42 keeps it so, `conditional`). 14 entries are homologous
+   superfamilies: decision 39 confirmed their roles and decision 42 keeps all fourteen as they are, the seven that are not
+   `conditional` included. The six questions card T331 left for the PI and the user's answers (decisions 42 and 43) are
+   the first section of `docs/tf_list_validation.md`.
 2. **Matching** (InterProScan's run read as `interproscan_ingest` and `localization` read it, §12.1: the record checked,
    the JSON streamed one result at a time, a protein of the scope found by its sequence key, a protein the run lacks a
    BGC Mining defect that fails the annotator). A Pfam entry of the list matches its own signature; an InterPro entry
@@ -1478,7 +1524,7 @@ fungal regulators among them. It writes evidence, never the role: `regulation` i
 
    | Feature type | `feature_id` | Level hint | Rows |
    |---|---|---|---|
-   | `tf_dbd_family` (`funsuite-heuristic:tf-domain-list`) | the family's key (`IPR001138`, `PF04082`) | E3 for a `dbd` family that counts, E4 otherwise (a `coregulator` or `conditional` family, a discounted DBD; §5) | one per family a protein matches: `q_start`/`q_end` the extent of its matched locations; qualifiers `tf_role` (the strongest role of the entries that matched: `dbd`, then `coregulator`, then `conditional`), `list_entries` (each entry that matched, its list, the PI's name, role and flags, `status` `deleted` for a deleted entry), `member_signatures`, `locations` (each with its signature, InterPro entry and E-value), `flags`, `discounted` and `te_domains` for a discounted DBD, `review` for a `bacterial_type` DBD ("check for horizontal gene transfer or contamination", §9: every gene of the scope lies in a BGC) |
+   | `tf_dbd_family` (`funsuite-heuristic:tf-domain-list`) | the family's key (`IPR001138`, `PF04082`) | E3 for a `dbd` family that counts, E4 otherwise (a `coregulator` or `conditional` family, a discounted DBD; §5) | one per family a protein matches: `q_start`/`q_end` the extent of its matched locations; qualifiers `tf_role` (the strongest role of the entries that matched: `dbd`, then `coregulator`, then `conditional`), `list_entries` (each entry that matched, its list - `Shelest2017`, `MycoCosm`, or `PI` for IPR012340 - the PI's name, role and flags, `status` `deleted` for a deleted entry), `member_signatures`, `locations` (each with its signature, InterPro entry and E-value), `flags`, `discounted` and `te_domains` for a discounted DBD, `review` for a `bacterial_type` DBD ("check for horizontal gene transfer or contamination", §9: every gene of the scope lies in a BGC) |
    | `tf_candidate` (`funsuite-heuristic:tf-candidate`) | `tf`, `tf_coregulator` or `conditional_only` | E3 for `tf`, E4 otherwise | one per protein with a family: `tf` when a `dbd` family counts; a family whose `dbd` entries are all `te_confusable` does not count when the protein also matches a transposable-element family of `te_domains.tsv` (it then counts as `conditional`); else `tf_coregulator` with a `coregulator` family; else `conditional_only`. Qualifiers: the rule, the families of each kind, `discounted_dbd_families` and `te_domains`, `bacterial_type_families` and `review` |
    | `tf_subtype` (`funsuite-heuristic:zn2cys6-subtype`) | `Zn2Cys6:<N-terminal\|C-terminal>:<fungal_specific_domain\|no_fungal_specific_domain>` | E4 | one per Zn(2)Cys(6) protein (an entry IPR001138 or PF00172): `q_start`/`q_end` the domain's extent; qualifiers `dbd` (span and signatures), `cysteine_spacing` (the pattern C-X2-C-X6-C-X5-12-C-X2-C-X6-8-C of the pack's card B02 searched within the domain's residues: `canonical` and every motif with its 1-based positions), `dbd_position` (N-terminal when the domain's middle lies in the first half of the protein; the rule is written in the row), `protein_length`, `fungal_specific_domain` (PF04082 / PF11951, or their InterPro entries IPR007219 / IPR021858) and `coiled_coils` (COILS) |
    | `tf_known_ortholog` (`upstream:diamond@<version>`, `sequence_similarity`) | `UniProt:<accession>` | E3, never E2 (§5, P12) | one per known regulator (seed) a protein matches: the best DIAMOND match among the seed's entries (bit score, then E-value, then accession) at identity >= 0.40 and query and target coverage >= 0.60 (`TOOL_DEFAULTS["bgc_annotate"]`, constants until T282 calibrates them); `score` the bit score, `evalue`, `identity`, `q_coverage`, `t_coverage`, `q_start`/`q_end` the query's aligned span; qualifiers the seed, its class (`pathway_specific`, `coactivator`, `global`), the entry (accession, entry and sequence versions, protein name, organism, taxon), its citation, the subject's aligned span and length, the thresholds and the seed's other entries that pass |
@@ -1487,9 +1533,16 @@ fungal regulators among them. It writes evidence, never the role: `regulation` i
    annotation pack's seed names (AflR, AflS/AflJ, GliZ, LovE, Tri6, Tri10, Fum21, LaeA, VeA, VelB, CreA, PacC, AreA)
    were turned into UniProtKB entries by a recorded rule, never from memory: the reviewed Swiss-Prot entries of Fungi
    with that gene name whose FUNCTION comment carries experimental evidence (ECO:0000269) and describes a regulator, the
-   citation being the PubMed ids of that evidence. 59 entries are kept, pinned by accession, entry version, sequence
-   version and sequence key; 34 are listed as left out with the reason; **LovE has none** (its two entries carry no
-   experimental evidence: the PI may add it with a citation). `funsuite setup --tools tf_known_regulators` downloads
+   citation being the PubMed ids of that evidence. 60 entries are kept, pinned by accession, entry version, sequence
+   version and sequence key; 33 are listed as left out with the reason. 59 are the rule's; **LovE's Q9Y7D3**
+   (*Aspergillus terreus*, 503 residues) is the one the board added (decision 42, card T331): its two Swiss-Prot entries
+   carry no experimental evidence (UniProt's FUNCTION comment is a curator's inference, ECO:0000305), so the rule keeps
+   neither, and the decision keeps Q9Y7D3 with the citation PMID:10334994 (Kennedy et al. 1999, the lovastatin cluster
+   paper) and PMID:19781329 (Huang and Li 2009, the cloning of the regulatory gene lovE); its row is `confirmed`, the
+   other 59 stay `auto` (decision 48, the user, 2026-10-22, card T401: the PI never reviewed the rule's choice of every
+   characterized ortholog, and the user kept it as built without confirming it). The rest of the
+   question (one organism per seed, the optional `funregulation` lists) has no recommendation and stays as built (every
+   ortholog the rule keeps; no other list). `funsuite setup --tools tf_known_regulators` downloads
    those sequences from UniSave, refuses any whose sequence key is not the pinned one, and builds the DIAMOND database
    with the DIAMOND of `funsuite-mibig-blast` (`FUNSUITE_MIBIG_BLAST_ENV`) in `third_party/tf_known_regulators`
    (`FUNSUITE_TF_KNOWN_REGULATORS_DIR`), whose manifest names the list's sha256. The pre-flight (`tf_known_regulators`,
@@ -1499,17 +1552,25 @@ fungal regulators among them. It writes evidence, never the role: `regulation` i
    `-k 0` reports every target, measured: 69 targets a query against a database holding each regulator three times),
    one process per chunk of the runner with every CPU of the run, its table kept unchanged in
    `raw/transcription_factors/<chunk>/diamond_known_regulators.tsv`.
-5. **The counts** (derived tables, §2.1). `tables/transcription_factors.family_counts.bgc_genes.tsv` counts, for every
-   entry of the list, the genes of the consolidated BGCs whose `tf_dbd_family` rows name it;
-   `tables/transcription_factors.family_counts.interproscan_run.tsv` counts the genes of the InterProScan run that carry
-   it (every identifier the run names for a result is a gene), **whatever the run covered**. **Since decision 41 (T316)
-   the run covers the BGC proteins only, so the two tables count the same genes**: the `interproscan_run` table is no
-   genome-wide count any more (the PI's workbook counts every gene of a genome); card T331 asks whether a genome-wide count
-   is still wanted and how it would be made. Both are in the layout of the PI's workbook: a row per entry in the workbook's order (`list`, the
-   workbook's sheet; `accession`; `name`, the PI's) and a column per genome, the sample's id, so the tables of several
-   samples are joined by their rows. An entry carried by no gene is 0.
+5. **The counts** (a derived table, §2.1). `tables/transcription_factors.family_counts.bgc_genes.tsv` counts, for every
+   entry of the list, the genes of the consolidated BGCs whose `tf_dbd_family` rows name it. **Decided (decision 43, card
+   T331): the BGC-gene counts are enough and no genome-wide domain source is added** (antiSMASH's `--fullhmmer` Pfam
+   rows, which `antismash_harvest` counts as `outside_scope`, stay unread). **Decided (decision 48, the user, 2026-10-22,
+   card T401): this is the only counts table.** T276 to T331 also wrote
+   `tables/transcription_factors.family_counts.interproscan_run.tsv`, the genes of the InterProScan run that carry each
+   entry (every identifier the run names for a result is a gene), which counted the whole run, whatever it covered; since
+   decision 41 (T316) the run covers the BGC proteins only, so the two files were byte for byte equal (measured on
+   `NC_007199.1`, T331 and T401) and the second was no genome-wide count (the PI's workbook counts every gene of a
+   genome). **That file is gone, and so is the `interproscan_run` entry of the annotator's `counts` summary**
+   (`metadata.annotator_summaries.transcription_factors.counts` keeps `bgc_genes` and `tables`; the number of genes the
+   run names is still `interproscan.genes_in_run`): a script that read the file reads `bgc_genes.tsv` instead, same
+   layout and same bytes. A results tree written before still holds the file until its next BGC Annotate run, which
+   removes every table an annotator no longer writes (§2.1). The table is in the layout of the PI's workbook: a row per
+   entry in the workbook's order (`list`, the workbook's sheet, `(Shelest, 2017)` also for IPR012340, whose `source` is
+   `PI`; `accession`; `name`, the PI's) and a column per genome, the sample's id, so the tables of several samples are
+   joined by their rows. An entry carried by no gene is 0.
 6. **Coverage.** `metadata.annotator_summaries.transcription_factors`: the run read (versions, results, the genes it
-   names), the list (sha256, entries, roles, the InterPro release it was validated against, the TE families), the genes
+   names: `genes_in_run`), the list (sha256, entries, roles, the InterPro release it was validated against, the TE families), the genes
    of each candidate class, the genes of each combination of class and known ortholog, the Zn(2)Cys(6) subtypes and their
    genes, the known-regulator search (status, DIAMOND's version, the database version, the thresholds, the proteins
    searched now and from the cache, DIAMOND's hits, wall time, the genes of each regulator found), the genes flagged for
@@ -1537,10 +1598,42 @@ fungal regulators among them. It writes evidence, never the role: `regulation` i
    M2YIY2, at 46 and 37 % over 35 and 52 residues; LaeA, A0A437A6S9 and A0A0J9UBD6, at 26 and 22 %). The counts: 8 entries of the list carry a BGC gene (IPR001138 8 genes, PF00172 7, PF04082 5); 46 carry one
    of the run's 1,248 genes (106 genes; IPR001138 34, PF00172 32, PF04082 22, IPR007087 10). The step took 6.8 s
    (the annotator: 1.3 s to read the 384 MB JSON, 0.05 s of DIAMOND), 0.77 GB of maximum resident memory; a fresh run
-   and a cached re-run wrote the same bytes (evidence table, both count tables, DIAMOND's table), and the four other
+   and a cached re-run wrote the same bytes (evidence table, the two count tables of the time, DIAMOND's table), and the four other
    annotators' tables are byte-identical to T275's. Outside the BGCs the run holds the case the TE rule is for: a Psq
    DNA-binding domain (IPR007889, `te_confusable`) beside a Tc5 transposase DNA-binding domain (PF03221) on AFUA_6G09940,
    which the tests use.
+9. **Applied decisions of card T331** (decisions 42 and 43, the user, 2026-10-21; T331's own `NC_007199.1` A/B, the cached
+   tree of T334 completed with current code, `funsuite bgc-annotate --annotators` with ten of the twelve defaults, all
+   but `eggnog_mapper` and `catalytic_integrity` that this measurement does not touch, identical on both sides; the
+   InterProScan and SMIPS run replayed from T316's real chunk, the TF annotator and DIAMOND run for real): the list gained no entry and lost none; IPR012340's `source` is `PI` and the
+   known-regulator database has 60 entries (LovE's Q9Y7D3 added). Against the base (`origin/main`, the same cached tree,
+   the 59-entry database): the 39 transcription-factor rows (17 `tf_dbd_family`, 13 `tf_candidate`, 8 `tf_subtype`, 1
+   `tf_known_ortholog`) on the same 13 genes are identical in every field but the evidence ids and `db_version` (they
+   follow the sha256 of `tf_domains.tsv`) and one E-value: DIAMOND scales it with the database size, so GliZ's hit on
+   AFUA_6G09630 reads 5.95e-293 where it read 5.85e-293 (identity 1.0, bit score 793, unchanged). The role, level,
+   class, flags, conflicts and summary of all 177 reconciled genes are unchanged (the 11 TF genes of the gene table
+   differ in their `evidence_ids` column only), and both counts tables (T401 dropped the second) are identical byte for
+   byte (IPR012340 is 0 genes; its row stays in the `(Shelest, 2017)` sheet). LovE adds one DIAMOND hit, AFUA_6G12160 (a Zn(2)Cys(6) protein) to
+   Q9Y7D3 at 40.5 % identity over 37 residues, below the coverage threshold: no `tf_known_ortholog` row, and the gene
+   keeps its three TF families and Zn(2)Cys(6) subtype. A fresh DIAMOND search of the committed fixture's twelve
+   proteins against the 60-entry database finds the same three hits as against 59 (the E-values only a little larger;
+   the fixture's table was regenerated).
+10. **Applied decision of card T401** (decision 48, the user, 2026-10-22; T401's own `NC_007199.1` A/B on the same cached
+   tree, the base being T331's tip `bf03fb67` and the branch this one, the same ten annotators, the same 60-entry
+   known-regulator database, InterProScan and SMIPS replayed from T316's chunk, the TF annotator and DIAMOND run for real):
+   the three resource files were rebuilt by `build_tf_resources.py` with the same inputs offline (T331's cache): only
+   `te_domains.tsv` changed, its 147 rows' `curation_status` `proposed` to `confirmed` and nothing else in a row;
+   `tf_domains.tsv`, `known_regulators.tsv` (the 59 rule rows stay `auto`, LovE's `confirmed`) and the database
+   `funsuite setup --tools tf_known_regulators` builds are untouched, so no setup is rerun. Of the 89 files of the
+   tree's `bgc_annotate/` that both runs hold, 87 are byte-identical (the evidence tables of every annotator, the
+   exports, the counts table `bgc_genes.tsv`, every gene's role, level, class, flags, conflicts and summary: 177 genes,
+   0 differ); the two others are `bgc_annotate.json` and the TF cache manifest, which differ in the sha256 of
+   `te_domains.tsv` (the cache key and the annotator's database record), the TF chunk's new key and name (its rows and
+   the raw DIAMOND table are byte-identical: one re-search of the 177 proteins, 0.06 s), the reconciliation version (its
+   second part is the sha256 of the class map with the TE table it names, and the reconciliation reads `te_domains.tsv`
+   too), the wall times, and the summary's `counts`: `interproscan_run` (177 genes, 13 with an entry, 8 entries) and the
+   second table's path are gone. The dropped file was, in the base tree, byte for byte `bgc_genes.tsv` (9,725 bytes, 8
+   entries carried), and the branch's next run removed it from the cloned tree.
 
 ## 16. The catalytic-integrity annotator (`catalytic_integrity`, T277)
 
@@ -2089,26 +2182,47 @@ standalone dbCAN3. It writes evidence, never a role or a level (§3.3); P8 (T279
      `dbcan_sub_hits` with their substrates, `diamond_hit` with its subject, identity and positions), the CAZy
      subfamilies named (`cazy_subfamilies`, e.g. `GH16_18`), and run_dbcan's own `upstream_tools` (`#ofTools`) and
      `upstream_recommendation` for the protein.
+   - `cazy_family_candidate` (T399, decision 46, vocabulary 1.6.0; level hint **E4**): one row per family that the dbCAN
+     HMM or dbCAN-sub names on the protein and that the agreement rule kept no `cazy_family` row for (with the default
+     rule, a family one profile method names: `AFUA_6G00520`'s dbCAN-sub GT31 beside DIAMOND's GT0). **Never DIAMOND
+     alone**: its single top hit is the transfer that labelled the NRPS FmqA GH45 (§19.8), so a family only DIAMOND names
+     gives no row of either type. The row has a `cazy_family` row's evidence and qualifiers (`methods` names the one
+     method and `methods_agreeing` is under `min_methods_agree`; the position is the best dbCAN HMM domain's, else the
+     best dbCAN-sub domain's; `upstream_tools` and `upstream_recommendation` are run_dbcan's own call for the protein, which
+     for AFUA_6G00520 is the dbCAN-sub model GT31_e197: run_dbcan recommends a protein from two tools of any family,
+     `OverviewGenerator.determine_best_result`, and FunSuite's rule is stricter) and two more: `candidate_rule` and
+     `vote_only`. A family has a `cazy_family` row or a candidate, never both. It is **dbCAN's vote in reconciliation's
+     CAZy consensus** (§6.2 P8) and gives no class alone: E4, and no class of the class map names it. Why a feature type
+     and not a qualifier of `cazy_family`: every reader of that type (the class map's `feature` identifiers, P8's AA
+     label, CUPP's comparison, the summary) means dbCAN's own recommendation, and a row that gave a class alone had to be
+     told apart in each of them; a type of its own gives none by construction. A dbCAN-sub domain of a candidate's family
+     gets no `cazy_subfamily` row (its model, substrates and EC numbers are in the candidate's `dbcan_sub_hits`).
    - `cazy_subfamily`: one row per dbCAN-sub domain whose family has a `cazy_family` row, `feature_id` the dbCAN-sub
      model (`GH3_e265`: an eCAMI group of a CAZy family, `subfamily_kind`), with `family`, `substrates`, `ec` (each EC
      number and how many members carry it) and `composition` (the CAZy families and subfamilies of its members) as
      run_dbcan derives them from the model and its substrate table.
    - `sm_overlap` (`true`, with `sm_overlap_policy`) on every row of AA1, AA3 or AA7 (P8: a CAZy label never overrides an
      SM oxidoreductase class; reconciliation reads it, T279).
-   A family only one method names and a dbCAN-sub domain whose family has no row give no row (they stay in the raw
-   tables and are counted in the summary): EC numbers stay qualifiers (`ec_number` is not this annotator's, §4.1).
+   A family only DIAMOND names and a dbCAN-sub domain whose family has no `cazy_family` row give no row (they stay in the
+   raw tables and are counted in the summary; a profile method's family is a candidate): EC numbers stay qualifiers
+   (`ec_number` is not this annotator's, §4.1).
 6. **Coverage and wiring.** `metadata.annotator_summaries.dbcan`: the genes in scope and with a row; per feature type the
    gene rows and genes; per method the genes with a hit and its hits; the families kept per combination of methods; the
-   family names only one method gave, per method; the dbCAN-sub hits left out; the genes run_dbcan itself recommends;
-   genes per family, subfamily and substrate; the `sm_overlap` genes; and `dbcan` (version, commit, database release,
+   candidates per combination of methods (T399); the family names a method gave that no `cazy_family` row keeps, per
+   method; the dbCAN-sub hits left out; the genes run_dbcan itself recommends; genes per family, candidate, subfamily and
+   substrate; the `sm_overlap` genes; and `dbcan` (version, commit, database release,
    DIAMOND's and pyhmmer's versions, the options, proteins searched now and from the cache, wall time). One tool run,
    `run_dbcan`, with the four databases (identity, `pinned`, sha256). The cache key holds the version, the options,
-   `min_methods_agree`, DIAMOND's and pyhmmer's versions, the database release, every file's sha256, the commit and this
-   module's rows version. No BGC Mining tool and no other annotator's run is read, so every Snakemake run, CLI run and web
+   `min_methods_agree`, DIAMOND's and pyhmmer's versions, the database release, every file's sha256 and the commit; **the
+   reading key** (T399, the runner's mechanism of T333) holds this module's rows version, the candidate rule and the
+   vocabulary version, because the rows are made from run_dbcan's kept tables alone: a change of any of them re-reads each
+   cached chunk's tables (`Dbcan.reread`, seconds) and never runs run_dbcan, which loads 5.1 GB of models per chunk of
+   2,000 proteins. No BGC Mining tool and no other annotator's run is read, so every Snakemake run, CLI run and web
    job has it; `dbcan` is pre-flighted before BGC Mining in a web job, whose `metadata.parameters.bgc_annotate.dbcan`
    records the version, commit, database release and options. The standalone `funsuite cazy` (Snakemake adapter `cazy`,
    `timeouts.cazy`) runs it on a sample's BGC proteins, writing `<sample>/cazy/` (`cazy.tsv`: one line per protein with
-   its locus tags and BGCs, the families kept, the dbCAN-sub subfamilies, substrates and EC numbers, each method's hits,
+   its locus tags and BGCs, the families kept, the candidates with their method (`GT31:dbcan_sub`), the dbCAN-sub
+   subfamilies, substrates and EC numbers, each method's hits,
    the methods behind each family, run_dbcan's `#ofTools` and recommendation, `sm_overlap`; `cazy.json`; run_dbcan's own
    tables in `raw/`), or on the proteins of `--fasta` into `--output`.
 7. **Licences.** run_dbcan: GPL-3.0 (`LICENSE` of the tag, the GitHub API and the `pyproject.toml` classifier; the
@@ -2151,13 +2265,16 @@ standalone dbCAN3. It writes evidence, never a role or a level (§3.3); P8 (T279
    byte-identical to T271's. *eggNOG-mapper's CAZy column* (T271; rows since T395, `orthology_cazy`, §18.5, the consensus of §6.2 P8): 7 (gene, family) pairs on 5
    genes, 5 shared with `dbcan`'s rows; eggNOG alone gives CBM1 to the AA9 LPMO AFUA_6G09540 (DIAMOND alone names it in
    dbCAN) and CBM14 to the GH18 chitinase AFUA_6G09780 (no dbCAN method; DIAMOND and dbCAN-sub's composition say CBM18);
-   `dbcan` alone gives 7 (GH75, CBM50, GH128, AA7 twice, GH93, GT32).
+   `dbcan` alone gives 7 (GH75, CBM50, GH128, AA7 twice, GH93, GT32). Since T399 (decision 46) the 2 family names
+   dbCAN-sub alone gave (GT31, CBM67) are `cazy_family_candidate` rows, dbCAN's vote in the consensus, and the 43 DIAMOND
+   alone gave still give nothing (§19.5, §23.12).
 9. **CUPP.** The card asked for CUPP only if an offline licensed standalone exists. One does since 2026-10-08 (two Zenodo
    records of the CUPP authors, CC BY 4.0). T272 left it to card T339, which the user decided on 2026-10-21 (decision 42,
    option A: an opt-in annotator; decision 38's default list is unchanged): §24, with its comparison with this
    annotator's families on NC_007199.1 (§24.6). Since decision 45 (card T395) CUPP's and eggNOG-mapper's CAZy families
    vote with dbCAN's in reconciliation: a family at least two of the three name gives its class, and dbCAN's own row
-   still gives it alone (§6.2 P8, §23.11).
+   still gives it alone (§6.2 P8, §23.11); since decision 46 (card T399) dbCAN's vote is also the family one of its
+   profile methods names where its own rule kept no row (§19.5, §23.12).
 
 ## 20. The MEROPS annotator (`merops`, T273)
 
@@ -2458,7 +2575,12 @@ optional, so an annotator that is not in the list is said not read, never read f
    same code writes them, with no change (tested on the PANTHER matches of a real run with that fix, T326's: four P450s
    of NC_007199.1 placed, `PTHR24287:SF5`, `PTHR46206:SF10`, `PTHR24305:SF162`, `PTHR46206:SF6`; T343 placed the same four
    with the script setup installed). A tree annotated before T343 has family rows until its next run, which runs
-   InterProScan again (§12.6). Card T344 measures the P450 subfamilies on a real run.
+   InterProScan again (§12.6). **Measured (card T344, item 11):** on the 177 BGC proteins of NC_007199.1 TreeGrafter
+   places all six P450s and gives each a subfamily (T326's four and GliC `PTHR24303:SF31`, Pyr9 `PTHR46206:SF3`):
+   `rows_by_rank` `{family: 0, subfamily: 6}`, every candidate-table line `assigned`, no `subfamily_reason`. The
+   gene's `subclass` is then the subfamily (`PTHR24287:SF5`), its role and level are what they were, and P14 still
+   counts the PANTHER match once (the `domain` row keeps the family id, the `cyp_clade` row's subfamily is compared by its
+   family part).
 3. **Project groups** (`cyp_project_group`, `funsuite-heuristic:p450-project-group`, `tool` `funsuite`,
    `sequence_similarity`, level hint **E5**: a grouping of one sample's P450s by identity informs no role, and is never a
    family, a CYP clade or E2): the candidates grouped with MMseqs2 (`funsuite-mmseqs2`, `FUNSUITE_MMSEQS2_ENV`; release
@@ -2565,8 +2687,7 @@ optional, so an annotator that is not in the list is said not read, never read f
    without `interproscan_ingest` (`BGC_ANNOTATE_READS_RUNS`); `reads_rows` needs no refusal. It reads no BGC Mining tool,
    so every Snakemake run, CLI run and web job has it; a web job records `metadata.parameters.bgc_annotate.p450` (the
    pinned MMseqs2 and the classes file) and the `p450_*` thresholds. No standalone command: the card names none.
-10. **Not done.** The P450 subfamilies measured on a real run (card T344; since T343 setup installs the TreeGrafter fix
-    that assigns them). A clade scheme of the
+10. **Not done.** A clade scheme of the
     CYP nomenclature (clans, families by name) is not built: P450Atlas is not available to the project and nothing here
     names a CYP. A characterized Swiss-Prot P450 of a secondary-metabolite pathway (GliC, Pyr3) is not on the
     secondary-metabolism side unless MIBiG, MITE or FunBGCs holds it (its FUNCTION text is not parsed): the candidate
@@ -2577,7 +2698,8 @@ optional, so an annotator that is not in the list is said not read, never read f
     GliC AFUA_6G09670 and GliF AFUA_6G09730 (gliotoxin, BGC_007), AFUA_6G09760 (BGC_007), Pyr3 AFUA_6G13940 and Pyr9
     AFUA_6G13945 (pyripyropene, BGC_009); the fumiquinazoline cluster (BGC_008) holds no P450, and fumagillin's lies on
     chromosome 8. *Clades*: 6 family rows, PANTHER 19.0: PTHR24287 (08460), PTHR24303 (GliC), PTHR24305 (09760),
-    PTHR46206 (GliF, Pyr3, Pyr9); subfamilies `none_placed` (149 PANTHER matches of the run). *Project groups*: six
+    PTHR46206 (GliF, Pyr3, Pyr9); subfamilies `none_placed` (149 PANTHER matches of the run, made with the release's TreeGrafter
+    script: the subfamilies are measured at the end of this item). *Project groups*: six
     groups of one at 40 % and at 55 % (no two of the six reach 40 % identity over 80 % of both; at 30 % MMseqs2 would join
     GliF, Pyr3 and Pyr9). *Housekeeping*: no CYP51 or CYP61 (eggNOG names K21294 for GliC, K22122 for GliF, K19511 for
     Pyr3, K17826 and K23892 for Pyr9, four orthologs of 09760, none for 08460; CYP51A, CYP51B and ERG5 lie on chromosomes
@@ -2607,6 +2729,77 @@ optional, so an annotator that is not in the list is said not read, never read f
     (B8NUK6 0.786, Rstn2 0.786, B8N2C8 0.779, ResB 0.762), so without its own entry the class would be `undetermined`,
     and FunBGCs' Rstn2 (restricticin, FBGC00529, 0.786) gives it a `secondary_metabolism` row too: both stand. GliC is no
     class. The MMseqs2 integration test (the six P450s at 1 and 4 threads, then one added) took 37 s.
+
+    **Subfamilies** (card T344, 2026-10-22, the same host; the same tree, whose InterProScan chunk is T316's, made with the
+    release's TreeGrafter script). *PANTHER on the BGC proteins:* PANTHER alone, the one member whose output card T343
+    changes, through `run_interproscan_on_proteins` (`-profile docker`, `--cpus 6`), on the 177 proteins of the chunk's own
+    `proteins.fasta`, on a scratch copy of the installed `third_party/interproscan-6.0.3.0` that carries the file `funsuite
+    setup` installs (`bin/treegrafter.py`, sha256 `660ae901…`, upstream commit `3c7942b…`; the copy's `pipeline/` is the
+    release's with that file, its `data/` a link to the real data; the main checkout's own install still has the release's
+    script, so its pre-flight refuses every PANTHER run until `funsuite setup --tools interproscan` is run there). Exit 0,
+    649 s wall (`SEARCH_PANTHER` 492 s, `RUN_TREEGRAFTER` 90 s against 1.3 s on four proteins, the rest 67 s),
+    `results.panther` `assigned`: **149 PANTHER matches on 149 sequences, 143 placed by TreeGrafter, 142 with a subfamily
+    (140 distinct), `known_cause` null**. The seven matches with no subfamily are on seven genes that are no P450: six
+    TreeGrafter did not place (no node: AFUA_6G00510 `PTHR42683`, AFUA_6G06720 `PTHR24350`, AFUA_6G06740 `PTHR42861`,
+    AFUA_6G08490 `PTHR10286`, AFUA_6G09740 `PTHR48105`, AFUA_6G12150 `PTHR19304`) and AFUA_6G03430 (`PTHR31668`), placed at
+    the node `AN0` with no subfamily; the node does not tell (`AN0` is also GliC's, which has one), `model-ac` does. Against
+    the release's run of the same proteins the 149 matches are the same (accession, E-value, score and coordinates of
+    every location); TreeGrafter adds `model-ac`, `ancestralNode` and `graftPoint` to 143, GO terms (`goXRefs`) to 73, and
+    turns `representative` on for one location of ten matches, none a P450. *The six P450s, all placed* (family, then
+    subfamily with its ancestral node and graft point; the first four are T326's and T343's, unchanged, the last two are new):
+    AFUA_6G08460 (BGC_006) `PTHR24287` to `PTHR24287:SF5` (AN49, PTN002800988); GliF AFUA_6G09730 (BGC_007) `PTHR46206` to
+    `PTHR46206:SF6` (AN7, PTN002920933); AFUA_6G09760 (BGC_007) `PTHR24305` to `PTHR24305:SF162` (AN157, PTN002802355); Pyr3
+    AFUA_6G13940 (BGC_009) `PTHR46206` to `PTHR46206:SF10` (AN52, PTN002920944); **GliC AFUA_6G09670 (BGC_007) `PTHR24303`
+    to `PTHR24303:SF31`** (AN0, PTN007792746; PANTHER's name "HEME-BINDING MONOOXYGENASE FAMILY", E 1.1e-38, the weakest
+    of the six); **Pyr9 AFUA_6G13945 (BGC_009) `PTHR46206` to `PTHR46206:SF3`** (AN48, PTN002920941). GliF, Pyr3 and Pyr9
+    share a family and are in three different subfamilies; no two P450s share one (`genes_by_subfamily` one gene each).
+    None of the six matches carries a PANTHER GO term (`goXRefs` empty): no P450 gets a `go_term` row of `db_name`
+    `PANTHER`, while 223 such rows (157 distinct terms) are on 73 other genes.
+    *Through the runner.* A full `funsuite bgc-annotate` with every member is about an hour of InterProScan (item 8) and was
+    not repeated; instead the product's own command ran twice on two clones of the tree (CLI, the twelve default
+    annotators, `--cpus 4`, no network, nothing cached for the tool run's key), with a verification-only wrapper that
+    serves the one InterProScan chunk from the tree's kept chunk: the **control** with the chunk as it is (the release's
+    TreeGrafter script's matches, recorded as such), the **fixed** run with its 149 PANTHER matches replaced by the run
+    above, the proteome checked equal (sha256) and the record saying so. Everything else is the product's, run for real:
+    `smips.pl`, every ingest reading, the other annotators (from their caches where the key holds; `catalytic_integrity`
+    and `p450` made again, and `transcription_factors` in the fixed run, whose key holds the run's sha256), the
+    reconciliation and the exports; so control against fixed differs by card T343 alone (the
+    kept chunk is T316's, with TMbed's rows, which card T329 later took out of the members: the same in both runs). The
+    control `p450` has `status` `none_placed`, six family rows and the note; the fixed one: `metadata.annotator_summaries.
+    interproscan_ingest.panther_subfamilies` `assigned` (the numbers above), no note, and `p450`'s `panther`
+    `rows_by_rank` `{family: 0, subfamily: 6}`, `genes_by_subfamily` six subfamilies of one gene, six `cyp_clade` rows with
+    `feature_id` the subfamily, `rank` `subfamily`, `graft_point` and `ancestral_node` and no `subfamily_reason`, and a
+    candidate table whose six lines read `assigned`. *What changed, control to fixed* (28 s and 22 s of wall time, 0.44
+    and 0.53 GB of resident memory; a third run from the fixed tree reads every cache and writes the same bytes): of the
+    29 evidence, table and export files 16 are byte-identical and 13 differ (`evidence/interproscan_ingest.tsv`: 8,149 to
+    8,372 rows, the 223 PANTHER `go_term` rows added, the `domain` rows of 143 matches gaining `ancestral_node` and
+    `graft_point` and, for 142, `subfamily`; `evidence/p450.tsv`: only the six `cyp_clade` rows; `tables/p450.candidates.tsv`,
+    the gene table, the GFF3 and eight of the nine BGC GenBank files: summary text). Of the 177 genes, **no role, level,
+    protein class, integrity, flag, conflict or tool list changes, and neither does any BGC record or
+    `metadata.reconciliation`**; 79 gene records differ: the six P450s, whose `subclass` (the most specific `cyp_clade` id)
+    is now the subfamily and whose summary says "Class: cytochrome P450 (PTHR24287:SF5)" (their support items are the
+    same, 140 for AFUA_6G08460 before and after: P14 still counts the PANTHER match once), and 73 genes whose summary only
+    counts more support items (for example 21 to 23) because of the PANTHER GO terms. That count is P14's and counted
+    twice 60 (gene, GO term) pairs on 42 genes: the term PANTHER gives is the one InterPro already gave for the same
+    gene, both rows are `interproscan_ingest`'s, and P14 then merged a GO term only across annotators.
+    **Card T400 (decision 47, 2026-10-22) counts a GO term once per gene whichever source gave it** (policies 1.4.0 to
+    1.4.1 on its branch, 1.5.0 to 1.5.1 once merged after T399; §6.2 P14). *Re-run from the cache* on two clones of this section's `fixed` tree (the same splice of the real
+    PANTHER rows, T344's tip against the T400 branch, 6 to 9 s each, no network; the base reproduces the tree it started
+    from: genes, BGC records and `metadata.reconciliation` equal): of the 60 pairs, **39 on 32 genes had been counted
+    twice** and are now one item (26 genes lose 1 item, 5 lose 2, one loses 3; for example AFUA_6G12020, three pairs,
+    "20 support item(s) in 24 informative row(s)" became "17 in 24"), and **21 on 18 genes (10 of them with no change at
+    all) had already been merged by the old rule's row order**: it joined a row to the FIRST row of the term only when
+    its annotator differed, so where eggNOG-mapper's or antiSMASH's row of the term came before the two InterProScan
+    rows both joined it, and where an InterProScan row came first the second one stayed apart. The new rule does not
+    depend on the order (the 39 are exactly the pairs whose first row, in the rows the rule was given, is
+    InterProScan's). The 177 gene records differ in **nothing but the `summary` of those 32**, and in it only the number
+    of support items (the number of informative rows is the same: AFUA_6G03490's "181 support item(s) in 184
+    informative row(s)" is "180 in 184"); the evidence tables are byte-identical (both rows of a term stay, each with its
+    source). No role, level, protein class, subclass, integrity, flag, conflict or tool list moved and no BGC record
+    changed; `metadata.reconciliation` differs only in its `version` and in the policies file's `version` and `sha256`.
+    Of the exports, the gene table and the GFF3 differ on 32 lines each and six GenBank files on the qualifiers of the
+    same 32 genes, all in the support-item number. No role or level reads the count (it is only a sentence of the
+    summary), so nothing else could move.
 
 ## 23. Reconciliation (`annotation_reconcile`, T279)
 
@@ -2638,7 +2831,7 @@ is a `failed` tool run with the reason and a warning, and the report then has no
    two classes TCDB alone names (a transport system, an accessory factor of TCDB's class 8) come last, so an enzyme that a
    TCDB entry holds (Pyr1, a 4-coumarate-CoA ligase of `4.C.1`; AFUA_6G09760, a P450 of a fusion entry) keeps its enzyme
    class. A TC family TCDB places in the MFS, ABC or P-type ATPase superfamilies joins that class. The `subclass` is the
-   most specific feature id of the class's `subclass_from` type (a P450's PANTHER family, a transporter's TC subfamily, a
+   most specific feature id of the class's `subclass_from` type (a P450's PANTHER family, or its subfamily when TreeGrafter assigned one (T344), a transporter's TC subfamily, a
    TF's DNA-binding family, a peptidase's MEROPS family, a CAZyme's family). The three CAZy classes also match a family
    that at least two of dbCAN, CUPP and eggNOG-mapper name (`cazy_consensus`, item 11).
 3. **Integrity** (§4.4): the most severe label of the gene's `integrity_status` rows (`degraded`, `truncated_model`,
@@ -2883,7 +3076,8 @@ is a `failed` tool run with the reason and a warning, and the report then has no
     `unknown_conserved` at E3**: eggNOG-mapper has no CAZy value for it (a Fungi-level group of no known family,
     `UNK.G5X4@4751|H-4`, COG category `S`, no KEGG ortholog; InterPro calls it a β1,3-galactosyltransferase, PANTHER
     PTHR23033, which the class map does not read), and dbCAN's single-method family name is no `cazy_family` row, so no
-    two annotators name GT31. Whether a dbCAN method's own family name should be a vote is card T399's question.
+    two annotators name GT31. Whether a dbCAN method's own family name should be a vote was card T399's question, which the
+    user answered yes on 2026-10-22 (decision 46): §23.12.
     *Re-measured after the rebase onto T392 and T339's merge* (2026-10-21, the same two trees, `--cupp` and without, the
     reconciliation alone: the annotators' kept evidence tables, 16,801 and 16,812 gene rows, read back into the merged
     `reconcile`, because T343 put the TreeGrafter script's sha256 in InterProScan's cache key and the CLI would have run
@@ -2894,6 +3088,60 @@ is a `failed` tool run with the reason and a warning, and the report then has no
     on all 177 genes, with and without `--cupp`, and only the consensus's own changes remain (5 genes without `--cupp`,
     10 with it and the AA7 conflict's CUPP row; every summary with `--cupp` counts one annotator more). The consensus added
     no class (`classes_added` empty), so P4's class vote met no consensus class on this chromosome: the unit test above does.
+
+12. **dbCAN's vote where its own rule kept no row** (decision 46, card T399, the user's choice of 2026-10-22, option A of the
+    card, against its recommendation to leave it as built: "a family named by dbCAN-sub or dbCAN-HMM alone (never DIAMOND
+    alone) counts as dbCAN's vote in decision 45's CAZy consensus where dbCAN's two-of-three-methods rule kept no
+    `cazy_family` row"). *What the tool gives*: run_dbcan's overview records each method's call in its own column
+    (`dbCAN_hmm`, `dbCAN_sub`, `DIAMOND`, `#ofTools`, `Recommend Results`: `dbcan/IO/OverviewGenerator.py`,
+    `determine_best_result`, and `dbcan/constants/OverviewGenerator_constants.py` of the 5.2.9 tag), and its own
+    recommendation takes any two tools whatever their family (`MIN_TOOLS_FOR_RECOMMENDATION` 2: a protein with a dbCAN-sub
+    hit and a DIAMOND hit of another family is recommended by its dbCAN-sub model), where FunSuite's rule asks the same
+    family twice; a protein only DIAMOND hits is never recommended (`#ofTools` 1). *What was built*: a feature type of its own,
+    `cazy_family_candidate` (vocabulary 1.6.0, §4.1, §19.5), written by `dbcan` for each family the dbCAN HMM or dbCAN-sub
+    names and the agreement rule kept no `cazy_family` row for, never for a family only DIAMOND names, E4 (§5; P8's caps
+    hold it there too). A feature type and not a qualifier of `cazy_family` because that type means dbCAN's own
+    recommendation in every reader (the class map's `feature` identifiers give a class alone from it, P8's AA label, CUPP's
+    comparison, the summary) and a type of its own gives no class alone by construction: no `feature` identifier of the class
+    map names it (`tests/test_annotation_reconcile.py` checks it) and its hint is E4, so even a drifted E3 hint is capped
+    (P8's cap). Each P8 source now lists its `feature_types` and dbCAN's names its `candidate_feature_type`: the
+    annotator votes once for a family whatever its rows (a `cazy_family` row and a candidate of one family never both exist
+    and would count once; two candidates of one family are one vote), and a summary says that dbCAN's vote is its candidate
+    row. The policies are 1.5.0, the vocabulary 1.6.0, the class map's comment only (its version stays 1.1.0). *The cache*:
+    the rows are made from run_dbcan's kept tables alone, so the annotator's rows version moved from the cache key
+    (which a change re-runs run_dbcan for: 35 to 54 s a chunk on a quiet host, 126.5 s here at 4 CPUs beside two other
+    jobs, 4.1 GB of memory, per chunk of 2,000 proteins) to the runner's reading key (T333) with `Dbcan.reread`: a tree
+    written before this card re-reads its chunk from `raw/dbcan/<chunk>/` (T395's NC_007199.1 tree: **1.5 s**, run_dbcan
+    not run; the rows of that re-read and of a real run from nothing are byte-identical).
+    *Measured* (2026-10-22, this host; T395's NC_007199.1 trees, 9 BGCs and 177 genes, with `--cupp` and without; dbCAN
+    through the real `funsuite bgc-annotate --annotators dbcan` from the cache, reconciliation alone for the rest because
+    T343's cache key forbids the CLI's full run, the harness of T395): **dbCAN writes 27 rows where it wrote 25; the 25
+    are byte-identical and the two new ones are the candidates** AFUA_6G00520 `GT31` (dbCAN-sub `GT31_e197` at 166-279,
+    i-Evalue 3.3e-35, 0.99 of the model; DIAMOND GT0; run_dbcan's own recommendation `GT31_e197`) and AFUA_6G12030 `CBM67`
+    (dbCAN-sub `CBM67_e56` at 129-227, 1.0e-27, 0.53 of the model; DIAMOND GH78; recommendation `CBM67_e56`); no dbCAN HMM
+    names a family alone on these 177 proteins, and the 43 family names DIAMOND alone gave (T272, §19.8) give nothing.
+    **Without `--cupp`: no gene's class, role, level, subclass, integrity or flags changes** (the two genes' summaries count
+    one more support item: 14 and 30 where there were 13 and 29), `by_role`, `by_level` and `by_class` are equal and
+    the consensus found nothing new (eggNOG-mapper names no CAZy family for either gene). **With `--cupp`: AFUA_6G00520
+    becomes `glycosyltransferase`, role `tailoring`, E3** (CUPP's GT31 and dbCAN's candidate: "CAZy family GT31 is named by
+    dbCAN and CUPP (at least 2 of dbCAN, CUPP, eggNOG-mapper agree), which gives the class glycosyltransferase (P8, decision
+    45, card T395). dbCAN's vote for GT31 is its candidate row: a family one of its methods names, for which its own
+    agreement rule kept no family row (E4, decision 46, card T399)."), its evidence naming both rows; its level stays E3
+    (the gene had E3 evidence already) and its flag `membership_support_weak` stays. AFUA_6G12030 (CBM67, no CUPP call and
+    a CBM maps to no class) is unchanged. **One more gene changes, by the rules of P4 and P13 and not of this card:**
+    AFUA_6G00510 (BGC_001's medium-chain dehydrogenase, `tailoring`, E3, class and role and level unchanged) loses
+    `membership_support_weak` and P4's sentence ("P4 keeps the role ... at a BGC edge with the primary-metabolism KEGG
+    ortholog K00002") and keeps `housekeeping_candidate`: P4's edge is "no gene with a miner core call or an E1-E3
+    biosynthetic role lies between it and the end of the BGC's genes on its side", and AFUA_6G00520, now an E3 `tailoring`
+    gene, lies between it and the end of BGC_001 (AFUA_6G00530 is the last gene). The BGC records follow: BGC_001's
+    `role_counts` (`tailoring` 1 to 2, `unknown_conserved` 13 to 12), `tailoring_profile` (`glycosyltransferase` 1 added)
+    and `unknown_fraction` (0.536 to 0.5); the run's `by_role` (`tailoring` 33 to 34, `unknown_conserved` 76 to 75),
+    `by_class` (`glycosyltransferase` 1 to 2), `flags` (`membership_support_weak` 75 to 74), and `cazy_consensus`
+    (`genes_with_consensus` 10 to 11, `families_by_annotators` `dbcan+cupp` 5 to 6, `classes_added` `glycosyltransferase` 1).
+    The levels are equal on all 177 genes. A consensus class that moves a BGC's biosynthetic edge moves P4's edge the same
+    way (T395's consensus had added no class on this chromosome, so this is the first time it shows). The eggNOG-mapper
+    `low` confidence values of the card's second question stay as built: every value votes, its tier recorded, read by no
+    rule (not put to the user).
 
 ## 24. The CUPP annotator (`cupp`, T339)
 
@@ -2985,8 +3233,8 @@ doi:10.1093/nar/gkaa375). It writes evidence, never a role or a level (§3.3).
    `not_significant_by_family`, the significance rule, the level hint, `dbcan_comparison` (when `dbcan` finished in the
    same step run, read through `Annotator.reads_rows`, never an earlier run's tables: genes where both name the same
    families, where both name families that differ, where only CUPP or only dbCAN names one, by locus tag; else
-   `not_compared` and why) and `cupp` (version, library version, record, options, proteins searched now and from the
-   cache, wall time). One tool run, `CUPP` (live version), with the library and meta files as databases (release 2023.1,
+   `not_compared` and why; dbCAN's side is its `cazy_family` rows, its own recommendation, not the candidates of T399) and
+   `cupp` (version, library version, record, options, proteins searched now and from the cache, wall time). One tool run, `CUPP` (live version), with the library and meta files as databases (release 2023.1,
    stated by every table, `live`; pinned sha256). The cache key holds the version, the options, the record, the archive's
    and the binaries' sha256 and this module's rows version. **Opt-in on the three paths**: `funsuite bgc-annotate --cupp`
    adds it to the default annotators or to `--annotators` (`annotator.with_opt_in`); Snakemake's
@@ -2994,7 +3242,14 @@ doi:10.1093/nar/gkaa375). It writes evidence, never a role or a level (§3.3).
    `_bgc_annotate_annotators`, read like the adapters' switches: `true` or the strings `"true"`, `"yes"`, `"on"`, `"1"`),
    and the `onstart` gate then verifies `cupp`; a web job's JSON boolean `cupp` (`POST /api/pipeline/start`, anything else
    refused) adds it and is recorded in `metadata.parameters.bgc_annotate.cupp` (`requested`, and when asked the version,
-   library, record, archive sha256 and options); the launcher has no box for it yet (card T394). Naming `cupp` in an
+   library, record, archive sha256 and options); the launcher has a box for it (T394): *Add CUPP groups for the CAZymes (CUPP 4.0.0, runs locally, sends nothing anywhere;
+   about 40 s and 11 GB of memory)* in the launcher's BGC Annotate options, unticked by default and unticked again by *Defaults*
+   and by a replaced genome, which sends `cupp: true` only when ticked (a JSON boolean, never a path or a library). Its status
+   line is the server's: `GET /api/tools/availability` carries `cupp: {ready, errors}`, `check_tool_health("cupp")`, the same
+   check the job's pre-flight runs (§24.2: the installation, every file at its pinned size, and this platform's binary
+   answering `cupp --version`, the one thing it runs; nothing is downloaded or sent), shown as ready, not ready with the first
+   error, checking, or could not check, and a ticked box that is not ready blocks *Start Pipeline* naming `funsuite setup --tools
+   cupp`. Naming `cupp` in an
    explicit list runs it too. A run that leaves it off records it `not_requested` with "opt-in, not asked for: funsuite
    bgc-annotate --cupp, bgc_annotate.cupp.enabled: true in the config, or a web job's cupp option". The standalone
    `funsuite cupp` (Snakemake adapter `cupp`, `timeouts.cupp`) runs it on a sample's BGC proteins, writing `<sample>/cupp/`

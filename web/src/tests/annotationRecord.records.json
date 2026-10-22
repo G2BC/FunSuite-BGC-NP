@@ -1,5 +1,5 @@
 {
- "source": "T280 merged dataset of NC_007199.1 (Af293 chromosome 6, every default annotator; load_merged_dataset of t280-annotation-exports-and-reader) and a run of the same tree with --annotators \"\" (no annotator, T281); genes and context rows trimmed as noted",
+ "source": "T280 merged dataset of NC_007199.1 (Af293 chromosome 6, every default annotator; load_merged_dataset of t280-annotation-exports-and-reader) and a run of the same tree with --annotators \"\" (no annotator, T281); genes trimmed as noted. T350: the dataset leaves each BGC's context_rows out (BGC_ANNOTATION_NOT_IN_DATASET), so they are moved to context_rows_responses, one body of GET /api/results/annotation-context per BGC (trimmed to the rows kept here)",
  "bgcs": [
   {
    "consolidated_id": "BGC_005_NC_007199.1",
@@ -214,145 +214,6 @@
     "tc_families": [],
     "integrity_fraction": 1.0,
     "unknown_fraction": 0.3333333333333333,
-    "context_rows": {
-     "451685ce8900ab5c5f6b": {
-      "bgc_id": "BGC_005_NC_007199.1",
-      "locus_tag": null,
-      "protein_id": null,
-      "bgc_ids": [
-       "BGC_005_NC_007199.1"
-      ],
-      "evidence_id": "451685ce8900ab5c5f6b",
-      "seq_key": null,
-      "annotator": "context_ingest",
-      "tool": "big-scape",
-      "tool_version": "2.0.3",
-      "db_name": null,
-      "db_version": null,
-      "method": "upstream:big-scape@2.0.3",
-      "feature_type": "gcf_membership",
-      "feature_id": "FAM_00003",
-      "feature_label": null,
-      "q_start": null,
-      "q_end": null,
-      "score": null,
-      "score_kind": null,
-      "evalue": null,
-      "identity": null,
-      "q_coverage": null,
-      "t_coverage": null,
-      "evidence_class": "imported_tool_output",
-      "level_hint": "E4",
-      "qualifiers": {
-       "classify": "category",
-       "consolidated_gcf": true,
-       "cutoff": 0.3,
-       "edges_below_cutoff": [
-        {
-         "adjacency": 1.0,
-         "bin": "Categoryless",
-         "distance": 0.0,
-         "dss": 1.0,
-         "jaccard": 1.0,
-         "source": "FunBGCeX_NC_007199.1_BGC5",
-         "source_bgc": "BGC_005_NC_007199.1",
-         "target": "SMIPS_NC_007199.1_AFUA_6G07240",
-         "target_bgc": "BGC_005_NC_007199.1"
-        }
-       ],
-       "family": "FAM_00003",
-       "family_bgcs": [],
-       "mix": false,
-       "records": [
-        {
-         "original_id": "BGC5",
-         "record": "FunBGCeX_NC_007199.1_BGC5",
-         "tool": "FunBGCeX"
-        },
-        {
-         "original_id": "AFUA_6G07240",
-         "record": "SMIPS_NC_007199.1_AFUA_6G07240",
-         "tool": "SMIPS"
-        }
-       ],
-       "run_label": "funsuite_candidates_2026-10-20_15-21-56"
-      }
-     },
-     "d815d6b0956c2f8a9deb": {
-      "bgc_id": "BGC_005_NC_007199.1",
-      "locus_tag": null,
-      "protein_id": null,
-      "bgc_ids": [
-       "BGC_005_NC_007199.1"
-      ],
-      "evidence_id": "d815d6b0956c2f8a9deb",
-      "seq_key": null,
-      "annotator": "context_ingest",
-      "tool": "bgc-finder",
-      "tool_version": "873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
-      "db_name": null,
-      "db_version": null,
-      "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
-      "feature_type": "corefinder_product_class",
-      "feature_id": "Other",
-      "feature_label": null,
-      "q_start": null,
-      "q_end": null,
-      "score": null,
-      "score_kind": null,
-      "evalue": null,
-      "identity": null,
-      "q_coverage": null,
-      "t_coverage": null,
-      "evidence_class": "ml_prediction",
-      "level_hint": "E4",
-      "qualifiers": {
-       "sources": [
-        {
-         "corefinder_input": "BGC_005_NC_007199.1",
-         "genes_labelled_in_this_bgc": 3,
-         "via": "consolidation --run-corefinder"
-        }
-       ]
-      }
-     },
-     "fefdd038cfa912c1aa58": {
-      "bgc_id": "BGC_005_NC_007199.1",
-      "locus_tag": null,
-      "protein_id": null,
-      "bgc_ids": [
-       "BGC_005_NC_007199.1"
-      ],
-      "evidence_id": "fefdd038cfa912c1aa58",
-      "seq_key": null,
-      "annotator": "context_ingest",
-      "tool": "funbgcex",
-      "tool_version": "1.0.1",
-      "db_name": "FunBGCs",
-      "db_version": "funbgcex-1.0.1",
-      "method": "upstream:funbgcex@1.0.1",
-      "feature_type": "funbgcs_similar_bgc",
-      "feature_id": "FunBGCs:FBGC00814",
-      "feature_label": "asperpentyn",
-      "q_start": null,
-      "q_end": null,
-      "score": 5.1,
-      "score_kind": "funbgcex_similarity_score",
-      "evalue": null,
-      "identity": null,
-      "q_coverage": null,
-      "t_coverage": null,
-      "evidence_class": "imported_tool_output",
-      "level_hint": "E4",
-      "qualifiers": {
-       "accession": "FBGC00814",
-       "db_version_source": "pinned",
-       "metabolite": "asperpentyn",
-       "not_mibig": "an entry of the FunBGCs database FunBGCeX ships (T134)",
-       "similarity_column": "Similarity score"
-      }
-     }
-    },
     "nearest_captain": null,
     "tools_run": [
      "antismash_harvest",
@@ -515,46 +376,6 @@
     "tc_families": [],
     "integrity_fraction": 1.0,
     "unknown_fraction": 0.5,
-    "context_rows": {
-     "d9f77f8ee8ecb25eab58": {
-      "bgc_id": "BGC_002_NC_007199.1",
-      "locus_tag": null,
-      "protein_id": null,
-      "bgc_ids": [
-       "BGC_002_NC_007199.1"
-      ],
-      "evidence_id": "d9f77f8ee8ecb25eab58",
-      "seq_key": null,
-      "annotator": "context_ingest",
-      "tool": "bgc-finder",
-      "tool_version": "873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
-      "db_name": null,
-      "db_version": null,
-      "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
-      "feature_type": "corefinder_product_class",
-      "feature_id": "RiPP",
-      "feature_label": null,
-      "q_start": null,
-      "q_end": null,
-      "score": null,
-      "score_kind": null,
-      "evalue": null,
-      "identity": null,
-      "q_coverage": null,
-      "t_coverage": null,
-      "evidence_class": "ml_prediction",
-      "level_hint": "E4",
-      "qualifiers": {
-       "sources": [
-        {
-         "corefinder_input": "BGC_002_NC_007199.1",
-         "genes_labelled_in_this_bgc": 2,
-         "via": "consolidation --run-corefinder"
-        }
-       ]
-      }
-     }
-    },
     "nearest_captain": null,
     "tools_run": [
      "antismash_harvest",
@@ -845,146 +666,6 @@
     ],
     "integrity_fraction": 1.0,
     "unknown_fraction": 0.5714285714285714,
-    "context_rows": {
-     "033e8b81f23b69fe835b": {
-      "bgc_id": "BGC_001_NC_007199.1",
-      "locus_tag": null,
-      "protein_id": null,
-      "bgc_ids": [
-       "BGC_001_NC_007199.1"
-      ],
-      "evidence_id": "033e8b81f23b69fe835b",
-      "seq_key": null,
-      "annotator": "antismash_harvest",
-      "tool": "antiSMASH",
-      "tool_version": "8.0.4",
-      "db_name": "antiSMASH ClusterBlast",
-      "db_version": "antismash-8.0.4",
-      "method": "upstream:antiSMASH@8.0.4",
-      "feature_type": "antismash_clusterblast",
-      "feature_id": "clusterblast:NC_054856:c3727884-3894446",
-      "feature_label": "Aspergillus luchuensis IFO 4308 DNA, chromosome 8, nearly complete sequence",
-      "q_start": null,
-      "q_end": null,
-      "score": 3.0,
-      "score_kind": "clusterblast_similarity_percent",
-      "evalue": null,
-      "identity": null,
-      "q_coverage": null,
-      "t_coverage": null,
-      "evidence_class": "imported_tool_output",
-      "level_hint": "E4",
-      "qualifiers": {
-       "accession": "NC_054856",
-       "blast_score": 404.0,
-       "cluster_label": "c3727884-3894446",
-       "cluster_type": "NI-siderophore,NRPS,fungal-RiPP-like",
-       "core_bonus": 0,
-       "core_gene_hits": 0,
-       "end": 3894446,
-       "hits": 2,
-       "pairings": 2,
-       "query_genes": [
-        "AFUA_6G00310",
-        "AFUA_6G00412"
-       ],
-       "rank": 35,
-       "record": "NC_007199.1",
-       "regions": [
-        "region001"
-       ],
-       "start": 3727884,
-       "synteny_score": 0,
-       "version_source": "pinned"
-      }
-     },
-     "04802b86429237129fed": {
-      "bgc_id": "BGC_001_NC_007199.1",
-      "locus_tag": null,
-      "protein_id": null,
-      "bgc_ids": [
-       "BGC_001_NC_007199.1"
-      ],
-      "evidence_id": "04802b86429237129fed",
-      "seq_key": null,
-      "annotator": "antismash_harvest",
-      "tool": "antiSMASH",
-      "tool_version": "8.0.4",
-      "db_name": null,
-      "db_version": null,
-      "method": "upstream:antiSMASH@8.0.4",
-      "feature_type": "antismash_tfbs",
-      "feature_id": "DasR(+)",
-      "feature_label": "N-acetylglucosamine dependent repressor",
-      "q_start": 131871,
-      "q_end": 131886,
-      "score": 20.829282247499066,
-      "score_kind": "pwm_score",
-      "evalue": null,
-      "identity": null,
-      "q_coverage": null,
-      "t_coverage": null,
-      "evidence_class": "imported_tool_output",
-      "level_hint": "E5",
-      "qualifiers": {
-       "confidence": "weak",
-       "consensus": "ANWGGTCTAGACCANW",
-       "coord_system": "genome",
-       "link": "https://logomotif.bioinformatics.nl/regulator/DasR",
-       "max_score": 27.0358,
-       "policy": "P15: a bacterial regulator's PWM; never a role or a level",
-       "record": "NC_007199.1",
-       "regions": [
-        "region001"
-       ],
-       "species": "Streptomyces coelicolor",
-       "strand": 1
-      }
-     },
-     "076355493554d2e640de": {
-      "bgc_id": "BGC_001_NC_007199.1",
-      "locus_tag": null,
-      "protein_id": null,
-      "bgc_ids": [
-       "BGC_001_NC_007199.1"
-      ],
-      "evidence_id": "076355493554d2e640de",
-      "seq_key": null,
-      "annotator": "antismash_harvest",
-      "tool": "antiSMASH",
-      "tool_version": "8.0.4",
-      "db_name": null,
-      "db_version": null,
-      "method": "upstream:antiSMASH@8.0.4",
-      "feature_type": "antismash_tfbs",
-      "feature_id": "ColR(+)",
-      "feature_label": "Phenol-responsive regulator",
-      "q_start": 88420,
-      "q_end": 88435,
-      "score": 21.24278013921252,
-      "score_kind": "pwm_score",
-      "evalue": null,
-      "identity": null,
-      "q_coverage": null,
-      "t_coverage": null,
-      "evidence_class": "imported_tool_output",
-      "level_hint": "E5",
-      "qualifiers": {
-       "confidence": "weak",
-       "consensus": "TTNACNNTTTTTTCAC",
-       "coord_system": "genome",
-       "link": "http://www.collectf.org/browse/view_motif_reports_by_TF_and_species/111/58/",
-       "max_score": 30.24844,
-       "policy": "P15: a bacterial regulator's PWM; never a role or a level",
-       "record": "NC_007199.1",
-       "regions": [
-        "region001"
-       ],
-       "species": "Pseudomonas putida KT2440",
-       "strand": 1
-      }
-     }
-    },
     "nearest_captain": null,
     "tools_run": [
      "antismash_harvest",
@@ -1126,143 +807,6 @@
     ],
     "integrity_fraction": 1.0,
     "unknown_fraction": 0.6296296296296297,
-    "context_rows": {
-     "06f3de8fa04df5afba79": {
-      "bgc_id": "BGC_006_NC_007199.1",
-      "locus_tag": null,
-      "protein_id": null,
-      "bgc_ids": [
-       "BGC_006_NC_007199.1"
-      ],
-      "evidence_id": "06f3de8fa04df5afba79",
-      "seq_key": null,
-      "annotator": "antismash_harvest",
-      "tool": "antiSMASH",
-      "tool_version": "8.0.4",
-      "db_name": null,
-      "db_version": null,
-      "method": "upstream:antiSMASH@8.0.4",
-      "feature_type": "antismash_tfbs",
-      "feature_id": "ClgR(-)",
-      "feature_label": "Caseinolytic protease gene regulator",
-      "q_start": 2001985,
-      "q_end": 2002000,
-      "score": 21.626554412250027,
-      "score_kind": "pwm_score",
-      "evalue": null,
-      "identity": null,
-      "q_coverage": null,
-      "t_coverage": null,
-      "evidence_class": "imported_tool_output",
-      "level_hint": "E5",
-      "qualifiers": {
-       "confidence": "weak",
-       "consensus": "ACGCCGNNAGCGAACA",
-       "coord_system": "genome",
-       "link": "http://www.collectf.org/browse/view_motif_reports_by_TF_and_species/102/77/",
-       "max_score": 30.22426,
-       "policy": "P15: a bacterial regulator's PWM; never a role or a level",
-       "record": "NC_007199.1",
-       "regions": [
-        "region003"
-       ],
-       "species": "Corynebacterium glutamicum ATCC 13032",
-       "strand": -1
-      }
-     },
-     "0868ced9962901e8ddab": {
-      "bgc_id": "BGC_006_NC_007199.1",
-      "locus_tag": null,
-      "protein_id": null,
-      "bgc_ids": [
-       "BGC_006_NC_007199.1"
-      ],
-      "evidence_id": "0868ced9962901e8ddab",
-      "seq_key": null,
-      "annotator": "antismash_harvest",
-      "tool": "antiSMASH",
-      "tool_version": "8.0.4",
-      "db_name": "MIBiG (ClusterCompare)",
-      "db_version": "antismash-8.0.4",
-      "method": "upstream:antiSMASH@8.0.4",
-      "feature_type": "mibig_similarity",
-      "feature_id": "clustercompare:ProtoToRegion_RiQ:BGC0001976.3:11125-46899",
-      "feature_label": "eupenifeldin",
-      "q_start": null,
-      "q_end": null,
-      "score": 0.2958915041123914,
-      "score_kind": "clustercompare_score",
-      "evalue": null,
-      "identity": null,
-      "q_coverage": null,
-      "t_coverage": null,
-      "evidence_class": "imported_tool_output",
-      "level_hint": "E4",
-      "qualifiers": {
-       "accession": "BGC0001976.3",
-       "mode": "ProtoToRegion_RiQ",
-       "organism": "Phoma sp.",
-       "products": [
-        "terpene"
-       ],
-       "query_genes": [
-        "AFUA_6G08560"
-       ],
-       "record": "NC_007199.1",
-       "reference": "BGC0001976.3: 11125-46899",
-       "regions": [
-        "region003"
-       ],
-       "version_source": "pinned"
-      }
-     },
-     "08c10994aee3ac86a5cf": {
-      "bgc_id": "BGC_006_NC_007199.1",
-      "locus_tag": null,
-      "protein_id": null,
-      "bgc_ids": [
-       "BGC_006_NC_007199.1"
-      ],
-      "evidence_id": "08c10994aee3ac86a5cf",
-      "seq_key": null,
-      "annotator": "antismash_harvest",
-      "tool": "antiSMASH",
-      "tool_version": "8.0.4",
-      "db_name": "MIBiG (ClusterCompare)",
-      "db_version": "antismash-8.0.4",
-      "method": "upstream:antiSMASH@8.0.4",
-      "feature_type": "mibig_similarity",
-      "feature_id": "clustercompare:RegionToRegion_RiQ:BGC0001338.4:273-42813",
-      "feature_label": "citrinin",
-      "q_start": null,
-      "q_end": null,
-      "score": 0.3354617191373318,
-      "score_kind": "clustercompare_score",
-      "evalue": null,
-      "identity": null,
-      "q_coverage": null,
-      "t_coverage": null,
-      "evidence_class": "imported_tool_output",
-      "level_hint": "E4",
-      "qualifiers": {
-       "accession": "BGC0001338.4",
-       "mode": "RegionToRegion_RiQ",
-       "organism": "Monascus ruber",
-       "products": [
-        "PKS"
-       ],
-       "query_genes": [
-        "AFUA_6G08560"
-       ],
-       "record": "NC_007199.1",
-       "reference": "BGC0001338.4: 273-42813",
-       "regions": [
-        "region003"
-       ],
-       "version_source": "pinned"
-      }
-     }
-    },
     "nearest_captain": null,
     "tools_run": [
      "antismash_harvest",
@@ -1485,149 +1029,6 @@
     ],
     "integrity_fraction": 0.625,
     "unknown_fraction": 0.40540540540540543,
-    "context_rows": {
-     "0170b405501780280b99": {
-      "bgc_id": "BGC_007_NC_007199.1",
-      "locus_tag": null,
-      "protein_id": null,
-      "bgc_ids": [
-       "BGC_007_NC_007199.1"
-      ],
-      "evidence_id": "0170b405501780280b99",
-      "seq_key": null,
-      "annotator": "antismash_harvest",
-      "tool": "antiSMASH",
-      "tool_version": "8.0.4",
-      "db_name": "MIBiG (ClusterCompare)",
-      "db_version": "antismash-8.0.4",
-      "method": "upstream:antiSMASH@8.0.4",
-      "feature_type": "mibig_similarity",
-      "feature_id": "clustercompare:ProtoToRegion_RiQ:BGC0002272.2:0-21220",
-      "feature_label": "asterrelenin, epi-aszonalenin A",
-      "q_start": null,
-      "q_end": null,
-      "score": 0.21585765376932947,
-      "score_kind": "clustercompare_score",
-      "evalue": null,
-      "identity": null,
-      "q_coverage": null,
-      "t_coverage": null,
-      "evidence_class": "imported_tool_output",
-      "level_hint": "E4",
-      "qualifiers": {
-       "accession": "BGC0002272.2",
-       "mode": "ProtoToRegion_RiQ",
-       "organism": "Aspergillus terreus NIH2624",
-       "products": [
-        "NRPS"
-       ],
-       "query_genes": [
-        "AFUA_6G09610",
-        "AFUA_6G09620"
-       ],
-       "record": "NC_007199.1",
-       "reference": "BGC0002272.2: 0-21220",
-       "regions": [
-        "region004"
-       ],
-       "version_source": "pinned"
-      }
-     },
-     "02c69dbb6e3faeded317": {
-      "bgc_id": "BGC_007_NC_007199.1",
-      "locus_tag": null,
-      "protein_id": null,
-      "bgc_ids": [
-       "BGC_007_NC_007199.1"
-      ],
-      "evidence_id": "02c69dbb6e3faeded317",
-      "seq_key": null,
-      "annotator": "antismash_harvest",
-      "tool": "antiSMASH",
-      "tool_version": "8.0.4",
-      "db_name": "MIBiG (ClusterCompare)",
-      "db_version": "antismash-8.0.4",
-      "method": "upstream:antiSMASH@8.0.4",
-      "feature_type": "mibig_similarity",
-      "feature_id": "clustercompare:RegionToRegion_RiQ:BGC0000688.4:696-13661",
-      "feature_label": "copalyl diphosphate",
-      "q_start": null,
-      "q_end": null,
-      "score": 0.5238257217157641,
-      "score_kind": "clustercompare_score",
-      "evalue": null,
-      "identity": null,
-      "q_coverage": null,
-      "t_coverage": null,
-      "evidence_class": "imported_tool_output",
-      "level_hint": "E4",
-      "qualifiers": {
-       "accession": "BGC0000688.4",
-       "mode": "RegionToRegion_RiQ",
-       "organism": "Diaporthe amygdali",
-       "products": [
-        "terpene"
-       ],
-       "query_genes": [
-        "AFUA_6G09710",
-        "AFUA_6G09730",
-        "AFUA_6G09770"
-       ],
-       "record": "NC_007199.1",
-       "reference": "BGC0000688.4: 696-13661",
-       "regions": [
-        "region004"
-       ],
-       "version_source": "pinned"
-      }
-     },
-     "046133759401c814c79d": {
-      "bgc_id": "BGC_007_NC_007199.1",
-      "locus_tag": null,
-      "protein_id": null,
-      "bgc_ids": [
-       "BGC_007_NC_007199.1"
-      ],
-      "evidence_id": "046133759401c814c79d",
-      "seq_key": null,
-      "annotator": "antismash_harvest",
-      "tool": "antiSMASH",
-      "tool_version": "8.0.4",
-      "db_name": "MIBiG (ClusterCompare)",
-      "db_version": "antismash-8.0.4",
-      "method": "upstream:antiSMASH@8.0.4",
-      "feature_type": "mibig_similarity",
-      "feature_id": "clustercompare:RegionToRegion_RiQ:BGC0001969.3:0-7810",
-      "feature_label": "asperterpenoid A",
-      "q_start": null,
-      "q_end": null,
-      "score": 0.5398511246970552,
-      "score_kind": "clustercompare_score",
-      "evalue": null,
-      "identity": null,
-      "q_coverage": null,
-      "t_coverage": null,
-      "evidence_class": "imported_tool_output",
-      "level_hint": "E4",
-      "qualifiers": {
-       "accession": "BGC0001969.3",
-       "mode": "RegionToRegion_RiQ",
-       "organism": "Talaromyces wortmannii",
-       "products": [
-        "terpene"
-       ],
-       "query_genes": [
-        "AFUA_6G09770"
-       ],
-       "record": "NC_007199.1",
-       "reference": "BGC0001969.3: 0-7810",
-       "regions": [
-        "region004"
-       ],
-       "version_source": "pinned"
-      }
-     }
-    },
     "nearest_captain": {
      "gene_id": "AFUA_6G09300",
      "captain_family": "prometheusFam",
@@ -1800,151 +1201,6 @@
     ],
     "integrity_fraction": 0.6666666666666666,
     "unknown_fraction": 0.5185185185185185,
-    "context_rows": {
-     "007ddbfd781e8cca106a": {
-      "bgc_id": "BGC_008_NC_007199.1",
-      "locus_tag": null,
-      "protein_id": null,
-      "bgc_ids": [
-       "BGC_008_NC_007199.1"
-      ],
-      "evidence_id": "007ddbfd781e8cca106a",
-      "seq_key": null,
-      "annotator": "antismash_harvest",
-      "tool": "antiSMASH",
-      "tool_version": "8.0.4",
-      "db_name": "MIBiG (ClusterCompare)",
-      "db_version": "antismash-8.0.4",
-      "method": "upstream:antiSMASH@8.0.4",
-      "feature_type": "mibig_similarity",
-      "feature_id": "clustercompare:ProtoToRegion_RiQ:BGC0002242.2:982-22850",
-      "feature_label": "oxepinamide D",
-      "q_start": null,
-      "q_end": null,
-      "score": 0.5261232638964219,
-      "score_kind": "clustercompare_score",
-      "evalue": null,
-      "identity": null,
-      "q_coverage": null,
-      "t_coverage": null,
-      "evidence_class": "imported_tool_output",
-      "level_hint": "E4",
-      "qualifiers": {
-       "accession": "BGC0002242.2",
-       "mode": "ProtoToRegion_RiQ",
-       "organism": "Aspergillus ustus",
-       "products": [
-        "NRPS"
-       ],
-       "query_genes": [
-        "AFUA_6G12060",
-        "AFUA_6G12080"
-       ],
-       "record": "NC_007199.1",
-       "reference": "BGC0002242.2: 982-22850",
-       "regions": [
-        "region005"
-       ],
-       "version_source": "pinned"
-      }
-     },
-     "0566b3f0cab4a19217e4": {
-      "bgc_id": "BGC_008_NC_007199.1",
-      "locus_tag": null,
-      "protein_id": null,
-      "bgc_ids": [
-       "BGC_008_NC_007199.1"
-      ],
-      "evidence_id": "0566b3f0cab4a19217e4",
-      "seq_key": null,
-      "annotator": "antismash_harvest",
-      "tool": "antiSMASH",
-      "tool_version": "8.0.4",
-      "db_name": null,
-      "db_version": null,
-      "method": "upstream:antiSMASH@8.0.4",
-      "feature_type": "antismash_tfbs",
-      "feature_id": "ZuR_variant_2(-)",
-      "feature_label": "Zinc-responsive repressor",
-      "q_start": 2999388,
-      "q_end": 2999404,
-      "score": 21.47434590696683,
-      "score_kind": "pwm_score",
-      "evalue": null,
-      "identity": null,
-      "q_coverage": null,
-      "t_coverage": null,
-      "evidence_class": "imported_tool_output",
-      "level_hint": "E5",
-      "qualifiers": {
-       "confidence": "weak",
-       "consensus": "TTGTTATAANATAACAT",
-       "coord_system": "genome",
-       "link": "http://www.collectf.org/browse/view_motif_reports_by_TF_and_species/46/235/",
-       "max_score": 33.14175,
-       "policy": "P15: a bacterial regulator's PWM; never a role or a level",
-       "record": "NC_007199.1",
-       "regions": [
-        "region005"
-       ],
-       "species": "Pseudomonas protegens Pf-5",
-       "strand": -1
-      }
-     },
-     "067ee7753e2cbaa0721d": {
-      "bgc_id": "BGC_008_NC_007199.1",
-      "locus_tag": null,
-      "protein_id": null,
-      "bgc_ids": [
-       "BGC_008_NC_007199.1"
-      ],
-      "evidence_id": "067ee7753e2cbaa0721d",
-      "seq_key": null,
-      "annotator": "antismash_harvest",
-      "tool": "antiSMASH",
-      "tool_version": "8.0.4",
-      "db_name": "antiSMASH ClusterBlast",
-      "db_version": "antismash-8.0.4",
-      "method": "upstream:antiSMASH@8.0.4",
-      "feature_type": "antismash_clusterblast",
-      "feature_id": "clusterblast:NW_023336287:c306945-381472",
-      "feature_label": "Aspergillus tubingensis WU-2223L DNA, scaffold_13, whole genome shotgun sequence",
-      "q_start": null,
-      "q_end": null,
-      "score": 10.0,
-      "score_kind": "clusterblast_similarity_percent",
-      "evalue": null,
-      "identity": null,
-      "q_coverage": null,
-      "t_coverage": null,
-      "evidence_class": "imported_tool_output",
-      "level_hint": "E4",
-      "qualifiers": {
-       "accession": "NW_023336287",
-       "blast_score": 1166.0,
-       "cluster_label": "c306945-381472",
-       "cluster_type": "NRPS,T1PKS",
-       "core_bonus": 3,
-       "core_gene_hits": 2,
-       "end": 381472,
-       "hits": 3,
-       "pairings": 3,
-       "query_genes": [
-        "AFUA_6G12050",
-        "AFUA_6G12070",
-        "AFUA_6G12080"
-       ],
-       "rank": 26,
-       "record": "NC_007199.1",
-       "regions": [
-        "region005"
-       ],
-       "start": 306945,
-       "synteny_score": 0,
-       "version_source": "pinned"
-      }
-     }
-    },
     "nearest_captain": {
      "gene_id": "tyr1",
      "captain_family": "galacticaFam",
@@ -2092,146 +1348,6 @@
     ],
     "integrity_fraction": 0.6,
     "unknown_fraction": 0.3333333333333333,
-    "context_rows": {
-     "0121fbfce188a2d6ed1a": {
-      "bgc_id": "BGC_009_NC_007199.1",
-      "locus_tag": null,
-      "protein_id": null,
-      "bgc_ids": [
-       "BGC_009_NC_007199.1"
-      ],
-      "evidence_id": "0121fbfce188a2d6ed1a",
-      "seq_key": null,
-      "annotator": "antismash_harvest",
-      "tool": "antiSMASH",
-      "tool_version": "8.0.4",
-      "db_name": "MIBiG (ClusterCompare)",
-      "db_version": "antismash-8.0.4",
-      "method": "upstream:antiSMASH@8.0.4",
-      "feature_type": "mibig_similarity",
-      "feature_id": "clustercompare:ProtoToRegion_RiQ:BGC0001266.3:10707-26494",
-      "feature_label": "grayanic acid",
-      "q_start": null,
-      "q_end": null,
-      "score": 0.3000098953501365,
-      "score_kind": "clustercompare_score",
-      "evalue": null,
-      "identity": null,
-      "q_coverage": null,
-      "t_coverage": null,
-      "evidence_class": "imported_tool_output",
-      "level_hint": "E4",
-      "qualifiers": {
-       "accession": "BGC0001266.3",
-       "mode": "ProtoToRegion_RiQ",
-       "organism": "Cladonia grayi",
-       "products": [
-        "PKS"
-       ],
-       "query_genes": [
-        "AFUA_6G13930"
-       ],
-       "record": "NC_007199.1",
-       "reference": "BGC0001266.3: 10707-26494",
-       "regions": [
-        "region006"
-       ],
-       "version_source": "pinned"
-      }
-     },
-     "0203c37cd47b6d8b7ee2": {
-      "bgc_id": "BGC_009_NC_007199.1",
-      "locus_tag": null,
-      "protein_id": null,
-      "bgc_ids": [
-       "BGC_009_NC_007199.1"
-      ],
-      "evidence_id": "0203c37cd47b6d8b7ee2",
-      "seq_key": null,
-      "annotator": "antismash_harvest",
-      "tool": "antiSMASH",
-      "tool_version": "8.0.4",
-      "db_name": null,
-      "db_version": null,
-      "method": "upstream:antiSMASH@8.0.4",
-      "feature_type": "antismash_bgc_prediction",
-      "feature_id": "terpene:cyclic_polyketide_sesquiterpenoid",
-      "feature_label": "cyclic_polyketide_sesquiterpenoid",
-      "q_start": null,
-      "q_end": null,
-      "score": null,
-      "score_kind": null,
-      "evalue": null,
-      "identity": null,
-      "q_coverage": null,
-      "t_coverage": null,
-      "evidence_class": "imported_tool_output",
-      "level_hint": "E4",
-      "qualifiers": {
-       "protoclusters": [
-        8
-       ],
-       "record": "NC_007199.1",
-       "regions": [
-        "region006"
-       ]
-      }
-     },
-     "034a1d5ded792a9e39ca": {
-      "bgc_id": "BGC_009_NC_007199.1",
-      "locus_tag": null,
-      "protein_id": null,
-      "bgc_ids": [
-       "BGC_009_NC_007199.1"
-      ],
-      "evidence_id": "034a1d5ded792a9e39ca",
-      "seq_key": null,
-      "annotator": "antismash_harvest",
-      "tool": "antiSMASH",
-      "tool_version": "8.0.4",
-      "db_name": "antiSMASH ClusterBlast",
-      "db_version": "antismash-8.0.4",
-      "method": "upstream:antiSMASH@8.0.4",
-      "feature_type": "antismash_clusterblast",
-      "feature_id": "clusterblast:NW_020291506:c143121-289903",
-      "feature_label": "Aspergillus aculeatinus CBS 121060 unplaced genomic scaffold BO66scaffold_37, whole genome shotgun sequence",
-      "q_start": null,
-      "q_end": null,
-      "score": 6.0,
-      "score_kind": "clusterblast_similarity_percent",
-      "evalue": null,
-      "identity": null,
-      "q_coverage": null,
-      "t_coverage": null,
-      "evidence_class": "imported_tool_output",
-      "level_hint": "E4",
-      "qualifiers": {
-       "accession": "NW_020291506",
-       "blast_score": 1759.0,
-       "cluster_label": "c143121-289903",
-       "cluster_type": "NRPS,T1PKS,indole,terpene",
-       "core_bonus": 3,
-       "core_gene_hits": 1,
-       "end": 289903,
-       "hits": 4,
-       "pairings": 4,
-       "query_genes": [
-        "AFUA_6G13780",
-        "AFUA_6G13930",
-        "AFUA_6G13940",
-        "AFUA_6G13945"
-       ],
-       "rank": 39,
-       "record": "NC_007199.1",
-       "regions": [
-        "region006"
-       ],
-       "start": 143121,
-       "synteny_score": 0,
-       "version_source": "pinned"
-      }
-     }
-    },
     "nearest_captain": null,
     "tools_run": [
      "antismash_harvest",
@@ -2341,10 +1457,937 @@
    "tc_families": [],
    "integrity_fraction": null,
    "unknown_fraction": 1.0,
-   "context_rows": {},
    "nearest_captain": null,
    "tools_run": [],
    "method": "funsuite-heuristic:annotation-reconcile"
+  }
+ },
+ "context_rows_responses": {
+  "BGC_005_NC_007199.1": {
+   "sample": "NC_007199.1",
+   "bgc_id": "BGC_005_NC_007199.1",
+   "count": 3,
+   "context_rows": {
+    "451685ce8900ab5c5f6b": {
+     "bgc_id": "BGC_005_NC_007199.1",
+     "locus_tag": null,
+     "protein_id": null,
+     "bgc_ids": [
+      "BGC_005_NC_007199.1"
+     ],
+     "evidence_id": "451685ce8900ab5c5f6b",
+     "seq_key": null,
+     "annotator": "context_ingest",
+     "tool": "big-scape",
+     "tool_version": "2.0.3",
+     "db_name": null,
+     "db_version": null,
+     "method": "upstream:big-scape@2.0.3",
+     "feature_type": "gcf_membership",
+     "feature_id": "FAM_00003",
+     "feature_label": null,
+     "q_start": null,
+     "q_end": null,
+     "score": null,
+     "score_kind": null,
+     "evalue": null,
+     "identity": null,
+     "q_coverage": null,
+     "t_coverage": null,
+     "evidence_class": "imported_tool_output",
+     "level_hint": "E4",
+     "qualifiers": {
+      "classify": "category",
+      "consolidated_gcf": true,
+      "cutoff": 0.3,
+      "edges_below_cutoff": [
+       {
+        "adjacency": 1.0,
+        "bin": "Categoryless",
+        "distance": 0.0,
+        "dss": 1.0,
+        "jaccard": 1.0,
+        "source": "FunBGCeX_NC_007199.1_BGC5",
+        "source_bgc": "BGC_005_NC_007199.1",
+        "target": "SMIPS_NC_007199.1_AFUA_6G07240",
+        "target_bgc": "BGC_005_NC_007199.1"
+       }
+      ],
+      "family": "FAM_00003",
+      "family_bgcs": [],
+      "mix": false,
+      "records": [
+       {
+        "original_id": "BGC5",
+        "record": "FunBGCeX_NC_007199.1_BGC5",
+        "tool": "FunBGCeX"
+       },
+       {
+        "original_id": "AFUA_6G07240",
+        "record": "SMIPS_NC_007199.1_AFUA_6G07240",
+        "tool": "SMIPS"
+       }
+      ],
+      "run_label": "funsuite_candidates_2026-10-20_15-21-56"
+     }
+    },
+    "d815d6b0956c2f8a9deb": {
+     "bgc_id": "BGC_005_NC_007199.1",
+     "locus_tag": null,
+     "protein_id": null,
+     "bgc_ids": [
+      "BGC_005_NC_007199.1"
+     ],
+     "evidence_id": "d815d6b0956c2f8a9deb",
+     "seq_key": null,
+     "annotator": "context_ingest",
+     "tool": "bgc-finder",
+     "tool_version": "873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+     "db_name": null,
+     "db_version": null,
+     "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+     "feature_type": "corefinder_product_class",
+     "feature_id": "Other",
+     "feature_label": null,
+     "q_start": null,
+     "q_end": null,
+     "score": null,
+     "score_kind": null,
+     "evalue": null,
+     "identity": null,
+     "q_coverage": null,
+     "t_coverage": null,
+     "evidence_class": "ml_prediction",
+     "level_hint": "E4",
+     "qualifiers": {
+      "sources": [
+       {
+        "corefinder_input": "BGC_005_NC_007199.1",
+        "genes_labelled_in_this_bgc": 3,
+        "via": "consolidation --run-corefinder"
+       }
+      ]
+     }
+    },
+    "fefdd038cfa912c1aa58": {
+     "bgc_id": "BGC_005_NC_007199.1",
+     "locus_tag": null,
+     "protein_id": null,
+     "bgc_ids": [
+      "BGC_005_NC_007199.1"
+     ],
+     "evidence_id": "fefdd038cfa912c1aa58",
+     "seq_key": null,
+     "annotator": "context_ingest",
+     "tool": "funbgcex",
+     "tool_version": "1.0.1",
+     "db_name": "FunBGCs",
+     "db_version": "funbgcex-1.0.1",
+     "method": "upstream:funbgcex@1.0.1",
+     "feature_type": "funbgcs_similar_bgc",
+     "feature_id": "FunBGCs:FBGC00814",
+     "feature_label": "asperpentyn",
+     "q_start": null,
+     "q_end": null,
+     "score": 5.1,
+     "score_kind": "funbgcex_similarity_score",
+     "evalue": null,
+     "identity": null,
+     "q_coverage": null,
+     "t_coverage": null,
+     "evidence_class": "imported_tool_output",
+     "level_hint": "E4",
+     "qualifiers": {
+      "accession": "FBGC00814",
+      "db_version_source": "pinned",
+      "metabolite": "asperpentyn",
+      "not_mibig": "an entry of the FunBGCs database FunBGCeX ships (T134)",
+      "similarity_column": "Similarity score"
+     }
+    }
+   },
+   "source": "bgc_annotate/bgc_annotate.json"
+  },
+  "BGC_002_NC_007199.1": {
+   "sample": "NC_007199.1",
+   "bgc_id": "BGC_002_NC_007199.1",
+   "count": 1,
+   "context_rows": {
+    "d9f77f8ee8ecb25eab58": {
+     "bgc_id": "BGC_002_NC_007199.1",
+     "locus_tag": null,
+     "protein_id": null,
+     "bgc_ids": [
+      "BGC_002_NC_007199.1"
+     ],
+     "evidence_id": "d9f77f8ee8ecb25eab58",
+     "seq_key": null,
+     "annotator": "context_ingest",
+     "tool": "bgc-finder",
+     "tool_version": "873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+     "db_name": null,
+     "db_version": null,
+     "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+     "feature_type": "corefinder_product_class",
+     "feature_id": "RiPP",
+     "feature_label": null,
+     "q_start": null,
+     "q_end": null,
+     "score": null,
+     "score_kind": null,
+     "evalue": null,
+     "identity": null,
+     "q_coverage": null,
+     "t_coverage": null,
+     "evidence_class": "ml_prediction",
+     "level_hint": "E4",
+     "qualifiers": {
+      "sources": [
+       {
+        "corefinder_input": "BGC_002_NC_007199.1",
+        "genes_labelled_in_this_bgc": 2,
+        "via": "consolidation --run-corefinder"
+       }
+      ]
+     }
+    }
+   },
+   "source": "bgc_annotate/bgc_annotate.json"
+  },
+  "BGC_001_NC_007199.1": {
+   "sample": "NC_007199.1",
+   "bgc_id": "BGC_001_NC_007199.1",
+   "count": 3,
+   "context_rows": {
+    "033e8b81f23b69fe835b": {
+     "bgc_id": "BGC_001_NC_007199.1",
+     "locus_tag": null,
+     "protein_id": null,
+     "bgc_ids": [
+      "BGC_001_NC_007199.1"
+     ],
+     "evidence_id": "033e8b81f23b69fe835b",
+     "seq_key": null,
+     "annotator": "antismash_harvest",
+     "tool": "antiSMASH",
+     "tool_version": "8.0.4",
+     "db_name": "antiSMASH ClusterBlast",
+     "db_version": "antismash-8.0.4",
+     "method": "upstream:antiSMASH@8.0.4",
+     "feature_type": "antismash_clusterblast",
+     "feature_id": "clusterblast:NC_054856:c3727884-3894446",
+     "feature_label": "Aspergillus luchuensis IFO 4308 DNA, chromosome 8, nearly complete sequence",
+     "q_start": null,
+     "q_end": null,
+     "score": 3.0,
+     "score_kind": "clusterblast_similarity_percent",
+     "evalue": null,
+     "identity": null,
+     "q_coverage": null,
+     "t_coverage": null,
+     "evidence_class": "imported_tool_output",
+     "level_hint": "E4",
+     "qualifiers": {
+      "accession": "NC_054856",
+      "blast_score": 404.0,
+      "cluster_label": "c3727884-3894446",
+      "cluster_type": "NI-siderophore,NRPS,fungal-RiPP-like",
+      "core_bonus": 0,
+      "core_gene_hits": 0,
+      "end": 3894446,
+      "hits": 2,
+      "pairings": 2,
+      "query_genes": [
+       "AFUA_6G00310",
+       "AFUA_6G00412"
+      ],
+      "rank": 35,
+      "record": "NC_007199.1",
+      "regions": [
+       "region001"
+      ],
+      "start": 3727884,
+      "synteny_score": 0,
+      "version_source": "pinned"
+     }
+    },
+    "04802b86429237129fed": {
+     "bgc_id": "BGC_001_NC_007199.1",
+     "locus_tag": null,
+     "protein_id": null,
+     "bgc_ids": [
+      "BGC_001_NC_007199.1"
+     ],
+     "evidence_id": "04802b86429237129fed",
+     "seq_key": null,
+     "annotator": "antismash_harvest",
+     "tool": "antiSMASH",
+     "tool_version": "8.0.4",
+     "db_name": null,
+     "db_version": null,
+     "method": "upstream:antiSMASH@8.0.4",
+     "feature_type": "antismash_tfbs",
+     "feature_id": "DasR(+)",
+     "feature_label": "N-acetylglucosamine dependent repressor",
+     "q_start": 131871,
+     "q_end": 131886,
+     "score": 20.829282247499066,
+     "score_kind": "pwm_score",
+     "evalue": null,
+     "identity": null,
+     "q_coverage": null,
+     "t_coverage": null,
+     "evidence_class": "imported_tool_output",
+     "level_hint": "E5",
+     "qualifiers": {
+      "confidence": "weak",
+      "consensus": "ANWGGTCTAGACCANW",
+      "coord_system": "genome",
+      "link": "https://logomotif.bioinformatics.nl/regulator/DasR",
+      "max_score": 27.0358,
+      "policy": "P15: a bacterial regulator's PWM; never a role or a level",
+      "record": "NC_007199.1",
+      "regions": [
+       "region001"
+      ],
+      "species": "Streptomyces coelicolor",
+      "strand": 1
+     }
+    },
+    "076355493554d2e640de": {
+     "bgc_id": "BGC_001_NC_007199.1",
+     "locus_tag": null,
+     "protein_id": null,
+     "bgc_ids": [
+      "BGC_001_NC_007199.1"
+     ],
+     "evidence_id": "076355493554d2e640de",
+     "seq_key": null,
+     "annotator": "antismash_harvest",
+     "tool": "antiSMASH",
+     "tool_version": "8.0.4",
+     "db_name": null,
+     "db_version": null,
+     "method": "upstream:antiSMASH@8.0.4",
+     "feature_type": "antismash_tfbs",
+     "feature_id": "ColR(+)",
+     "feature_label": "Phenol-responsive regulator",
+     "q_start": 88420,
+     "q_end": 88435,
+     "score": 21.24278013921252,
+     "score_kind": "pwm_score",
+     "evalue": null,
+     "identity": null,
+     "q_coverage": null,
+     "t_coverage": null,
+     "evidence_class": "imported_tool_output",
+     "level_hint": "E5",
+     "qualifiers": {
+      "confidence": "weak",
+      "consensus": "TTNACNNTTTTTTCAC",
+      "coord_system": "genome",
+      "link": "http://www.collectf.org/browse/view_motif_reports_by_TF_and_species/111/58/",
+      "max_score": 30.24844,
+      "policy": "P15: a bacterial regulator's PWM; never a role or a level",
+      "record": "NC_007199.1",
+      "regions": [
+       "region001"
+      ],
+      "species": "Pseudomonas putida KT2440",
+      "strand": 1
+     }
+    }
+   },
+   "source": "bgc_annotate/bgc_annotate.json"
+  },
+  "BGC_006_NC_007199.1": {
+   "sample": "NC_007199.1",
+   "bgc_id": "BGC_006_NC_007199.1",
+   "count": 3,
+   "context_rows": {
+    "06f3de8fa04df5afba79": {
+     "bgc_id": "BGC_006_NC_007199.1",
+     "locus_tag": null,
+     "protein_id": null,
+     "bgc_ids": [
+      "BGC_006_NC_007199.1"
+     ],
+     "evidence_id": "06f3de8fa04df5afba79",
+     "seq_key": null,
+     "annotator": "antismash_harvest",
+     "tool": "antiSMASH",
+     "tool_version": "8.0.4",
+     "db_name": null,
+     "db_version": null,
+     "method": "upstream:antiSMASH@8.0.4",
+     "feature_type": "antismash_tfbs",
+     "feature_id": "ClgR(-)",
+     "feature_label": "Caseinolytic protease gene regulator",
+     "q_start": 2001985,
+     "q_end": 2002000,
+     "score": 21.626554412250027,
+     "score_kind": "pwm_score",
+     "evalue": null,
+     "identity": null,
+     "q_coverage": null,
+     "t_coverage": null,
+     "evidence_class": "imported_tool_output",
+     "level_hint": "E5",
+     "qualifiers": {
+      "confidence": "weak",
+      "consensus": "ACGCCGNNAGCGAACA",
+      "coord_system": "genome",
+      "link": "http://www.collectf.org/browse/view_motif_reports_by_TF_and_species/102/77/",
+      "max_score": 30.22426,
+      "policy": "P15: a bacterial regulator's PWM; never a role or a level",
+      "record": "NC_007199.1",
+      "regions": [
+       "region003"
+      ],
+      "species": "Corynebacterium glutamicum ATCC 13032",
+      "strand": -1
+     }
+    },
+    "0868ced9962901e8ddab": {
+     "bgc_id": "BGC_006_NC_007199.1",
+     "locus_tag": null,
+     "protein_id": null,
+     "bgc_ids": [
+      "BGC_006_NC_007199.1"
+     ],
+     "evidence_id": "0868ced9962901e8ddab",
+     "seq_key": null,
+     "annotator": "antismash_harvest",
+     "tool": "antiSMASH",
+     "tool_version": "8.0.4",
+     "db_name": "MIBiG (ClusterCompare)",
+     "db_version": "antismash-8.0.4",
+     "method": "upstream:antiSMASH@8.0.4",
+     "feature_type": "mibig_similarity",
+     "feature_id": "clustercompare:ProtoToRegion_RiQ:BGC0001976.3:11125-46899",
+     "feature_label": "eupenifeldin",
+     "q_start": null,
+     "q_end": null,
+     "score": 0.2958915041123914,
+     "score_kind": "clustercompare_score",
+     "evalue": null,
+     "identity": null,
+     "q_coverage": null,
+     "t_coverage": null,
+     "evidence_class": "imported_tool_output",
+     "level_hint": "E4",
+     "qualifiers": {
+      "accession": "BGC0001976.3",
+      "mode": "ProtoToRegion_RiQ",
+      "organism": "Phoma sp.",
+      "products": [
+       "terpene"
+      ],
+      "query_genes": [
+       "AFUA_6G08560"
+      ],
+      "record": "NC_007199.1",
+      "reference": "BGC0001976.3: 11125-46899",
+      "regions": [
+       "region003"
+      ],
+      "version_source": "pinned"
+     }
+    },
+    "08c10994aee3ac86a5cf": {
+     "bgc_id": "BGC_006_NC_007199.1",
+     "locus_tag": null,
+     "protein_id": null,
+     "bgc_ids": [
+      "BGC_006_NC_007199.1"
+     ],
+     "evidence_id": "08c10994aee3ac86a5cf",
+     "seq_key": null,
+     "annotator": "antismash_harvest",
+     "tool": "antiSMASH",
+     "tool_version": "8.0.4",
+     "db_name": "MIBiG (ClusterCompare)",
+     "db_version": "antismash-8.0.4",
+     "method": "upstream:antiSMASH@8.0.4",
+     "feature_type": "mibig_similarity",
+     "feature_id": "clustercompare:RegionToRegion_RiQ:BGC0001338.4:273-42813",
+     "feature_label": "citrinin",
+     "q_start": null,
+     "q_end": null,
+     "score": 0.3354617191373318,
+     "score_kind": "clustercompare_score",
+     "evalue": null,
+     "identity": null,
+     "q_coverage": null,
+     "t_coverage": null,
+     "evidence_class": "imported_tool_output",
+     "level_hint": "E4",
+     "qualifiers": {
+      "accession": "BGC0001338.4",
+      "mode": "RegionToRegion_RiQ",
+      "organism": "Monascus ruber",
+      "products": [
+       "PKS"
+      ],
+      "query_genes": [
+       "AFUA_6G08560"
+      ],
+      "record": "NC_007199.1",
+      "reference": "BGC0001338.4: 273-42813",
+      "regions": [
+       "region003"
+      ],
+      "version_source": "pinned"
+     }
+    }
+   },
+   "source": "bgc_annotate/bgc_annotate.json"
+  },
+  "BGC_007_NC_007199.1": {
+   "sample": "NC_007199.1",
+   "bgc_id": "BGC_007_NC_007199.1",
+   "count": 3,
+   "context_rows": {
+    "0170b405501780280b99": {
+     "bgc_id": "BGC_007_NC_007199.1",
+     "locus_tag": null,
+     "protein_id": null,
+     "bgc_ids": [
+      "BGC_007_NC_007199.1"
+     ],
+     "evidence_id": "0170b405501780280b99",
+     "seq_key": null,
+     "annotator": "antismash_harvest",
+     "tool": "antiSMASH",
+     "tool_version": "8.0.4",
+     "db_name": "MIBiG (ClusterCompare)",
+     "db_version": "antismash-8.0.4",
+     "method": "upstream:antiSMASH@8.0.4",
+     "feature_type": "mibig_similarity",
+     "feature_id": "clustercompare:ProtoToRegion_RiQ:BGC0002272.2:0-21220",
+     "feature_label": "asterrelenin, epi-aszonalenin A",
+     "q_start": null,
+     "q_end": null,
+     "score": 0.21585765376932947,
+     "score_kind": "clustercompare_score",
+     "evalue": null,
+     "identity": null,
+     "q_coverage": null,
+     "t_coverage": null,
+     "evidence_class": "imported_tool_output",
+     "level_hint": "E4",
+     "qualifiers": {
+      "accession": "BGC0002272.2",
+      "mode": "ProtoToRegion_RiQ",
+      "organism": "Aspergillus terreus NIH2624",
+      "products": [
+       "NRPS"
+      ],
+      "query_genes": [
+       "AFUA_6G09610",
+       "AFUA_6G09620"
+      ],
+      "record": "NC_007199.1",
+      "reference": "BGC0002272.2: 0-21220",
+      "regions": [
+       "region004"
+      ],
+      "version_source": "pinned"
+     }
+    },
+    "02c69dbb6e3faeded317": {
+     "bgc_id": "BGC_007_NC_007199.1",
+     "locus_tag": null,
+     "protein_id": null,
+     "bgc_ids": [
+      "BGC_007_NC_007199.1"
+     ],
+     "evidence_id": "02c69dbb6e3faeded317",
+     "seq_key": null,
+     "annotator": "antismash_harvest",
+     "tool": "antiSMASH",
+     "tool_version": "8.0.4",
+     "db_name": "MIBiG (ClusterCompare)",
+     "db_version": "antismash-8.0.4",
+     "method": "upstream:antiSMASH@8.0.4",
+     "feature_type": "mibig_similarity",
+     "feature_id": "clustercompare:RegionToRegion_RiQ:BGC0000688.4:696-13661",
+     "feature_label": "copalyl diphosphate",
+     "q_start": null,
+     "q_end": null,
+     "score": 0.5238257217157641,
+     "score_kind": "clustercompare_score",
+     "evalue": null,
+     "identity": null,
+     "q_coverage": null,
+     "t_coverage": null,
+     "evidence_class": "imported_tool_output",
+     "level_hint": "E4",
+     "qualifiers": {
+      "accession": "BGC0000688.4",
+      "mode": "RegionToRegion_RiQ",
+      "organism": "Diaporthe amygdali",
+      "products": [
+       "terpene"
+      ],
+      "query_genes": [
+       "AFUA_6G09710",
+       "AFUA_6G09730",
+       "AFUA_6G09770"
+      ],
+      "record": "NC_007199.1",
+      "reference": "BGC0000688.4: 696-13661",
+      "regions": [
+       "region004"
+      ],
+      "version_source": "pinned"
+     }
+    },
+    "046133759401c814c79d": {
+     "bgc_id": "BGC_007_NC_007199.1",
+     "locus_tag": null,
+     "protein_id": null,
+     "bgc_ids": [
+      "BGC_007_NC_007199.1"
+     ],
+     "evidence_id": "046133759401c814c79d",
+     "seq_key": null,
+     "annotator": "antismash_harvest",
+     "tool": "antiSMASH",
+     "tool_version": "8.0.4",
+     "db_name": "MIBiG (ClusterCompare)",
+     "db_version": "antismash-8.0.4",
+     "method": "upstream:antiSMASH@8.0.4",
+     "feature_type": "mibig_similarity",
+     "feature_id": "clustercompare:RegionToRegion_RiQ:BGC0001969.3:0-7810",
+     "feature_label": "asperterpenoid A",
+     "q_start": null,
+     "q_end": null,
+     "score": 0.5398511246970552,
+     "score_kind": "clustercompare_score",
+     "evalue": null,
+     "identity": null,
+     "q_coverage": null,
+     "t_coverage": null,
+     "evidence_class": "imported_tool_output",
+     "level_hint": "E4",
+     "qualifiers": {
+      "accession": "BGC0001969.3",
+      "mode": "RegionToRegion_RiQ",
+      "organism": "Talaromyces wortmannii",
+      "products": [
+       "terpene"
+      ],
+      "query_genes": [
+       "AFUA_6G09770"
+      ],
+      "record": "NC_007199.1",
+      "reference": "BGC0001969.3: 0-7810",
+      "regions": [
+       "region004"
+      ],
+      "version_source": "pinned"
+     }
+    }
+   },
+   "source": "bgc_annotate/bgc_annotate.json"
+  },
+  "BGC_008_NC_007199.1": {
+   "sample": "NC_007199.1",
+   "bgc_id": "BGC_008_NC_007199.1",
+   "count": 3,
+   "context_rows": {
+    "007ddbfd781e8cca106a": {
+     "bgc_id": "BGC_008_NC_007199.1",
+     "locus_tag": null,
+     "protein_id": null,
+     "bgc_ids": [
+      "BGC_008_NC_007199.1"
+     ],
+     "evidence_id": "007ddbfd781e8cca106a",
+     "seq_key": null,
+     "annotator": "antismash_harvest",
+     "tool": "antiSMASH",
+     "tool_version": "8.0.4",
+     "db_name": "MIBiG (ClusterCompare)",
+     "db_version": "antismash-8.0.4",
+     "method": "upstream:antiSMASH@8.0.4",
+     "feature_type": "mibig_similarity",
+     "feature_id": "clustercompare:ProtoToRegion_RiQ:BGC0002242.2:982-22850",
+     "feature_label": "oxepinamide D",
+     "q_start": null,
+     "q_end": null,
+     "score": 0.5261232638964219,
+     "score_kind": "clustercompare_score",
+     "evalue": null,
+     "identity": null,
+     "q_coverage": null,
+     "t_coverage": null,
+     "evidence_class": "imported_tool_output",
+     "level_hint": "E4",
+     "qualifiers": {
+      "accession": "BGC0002242.2",
+      "mode": "ProtoToRegion_RiQ",
+      "organism": "Aspergillus ustus",
+      "products": [
+       "NRPS"
+      ],
+      "query_genes": [
+       "AFUA_6G12060",
+       "AFUA_6G12080"
+      ],
+      "record": "NC_007199.1",
+      "reference": "BGC0002242.2: 982-22850",
+      "regions": [
+       "region005"
+      ],
+      "version_source": "pinned"
+     }
+    },
+    "0566b3f0cab4a19217e4": {
+     "bgc_id": "BGC_008_NC_007199.1",
+     "locus_tag": null,
+     "protein_id": null,
+     "bgc_ids": [
+      "BGC_008_NC_007199.1"
+     ],
+     "evidence_id": "0566b3f0cab4a19217e4",
+     "seq_key": null,
+     "annotator": "antismash_harvest",
+     "tool": "antiSMASH",
+     "tool_version": "8.0.4",
+     "db_name": null,
+     "db_version": null,
+     "method": "upstream:antiSMASH@8.0.4",
+     "feature_type": "antismash_tfbs",
+     "feature_id": "ZuR_variant_2(-)",
+     "feature_label": "Zinc-responsive repressor",
+     "q_start": 2999388,
+     "q_end": 2999404,
+     "score": 21.47434590696683,
+     "score_kind": "pwm_score",
+     "evalue": null,
+     "identity": null,
+     "q_coverage": null,
+     "t_coverage": null,
+     "evidence_class": "imported_tool_output",
+     "level_hint": "E5",
+     "qualifiers": {
+      "confidence": "weak",
+      "consensus": "TTGTTATAANATAACAT",
+      "coord_system": "genome",
+      "link": "http://www.collectf.org/browse/view_motif_reports_by_TF_and_species/46/235/",
+      "max_score": 33.14175,
+      "policy": "P15: a bacterial regulator's PWM; never a role or a level",
+      "record": "NC_007199.1",
+      "regions": [
+       "region005"
+      ],
+      "species": "Pseudomonas protegens Pf-5",
+      "strand": -1
+     }
+    },
+    "067ee7753e2cbaa0721d": {
+     "bgc_id": "BGC_008_NC_007199.1",
+     "locus_tag": null,
+     "protein_id": null,
+     "bgc_ids": [
+      "BGC_008_NC_007199.1"
+     ],
+     "evidence_id": "067ee7753e2cbaa0721d",
+     "seq_key": null,
+     "annotator": "antismash_harvest",
+     "tool": "antiSMASH",
+     "tool_version": "8.0.4",
+     "db_name": "antiSMASH ClusterBlast",
+     "db_version": "antismash-8.0.4",
+     "method": "upstream:antiSMASH@8.0.4",
+     "feature_type": "antismash_clusterblast",
+     "feature_id": "clusterblast:NW_023336287:c306945-381472",
+     "feature_label": "Aspergillus tubingensis WU-2223L DNA, scaffold_13, whole genome shotgun sequence",
+     "q_start": null,
+     "q_end": null,
+     "score": 10.0,
+     "score_kind": "clusterblast_similarity_percent",
+     "evalue": null,
+     "identity": null,
+     "q_coverage": null,
+     "t_coverage": null,
+     "evidence_class": "imported_tool_output",
+     "level_hint": "E4",
+     "qualifiers": {
+      "accession": "NW_023336287",
+      "blast_score": 1166.0,
+      "cluster_label": "c306945-381472",
+      "cluster_type": "NRPS,T1PKS",
+      "core_bonus": 3,
+      "core_gene_hits": 2,
+      "end": 381472,
+      "hits": 3,
+      "pairings": 3,
+      "query_genes": [
+       "AFUA_6G12050",
+       "AFUA_6G12070",
+       "AFUA_6G12080"
+      ],
+      "rank": 26,
+      "record": "NC_007199.1",
+      "regions": [
+       "region005"
+      ],
+      "start": 306945,
+      "synteny_score": 0,
+      "version_source": "pinned"
+     }
+    }
+   },
+   "source": "bgc_annotate/bgc_annotate.json"
+  },
+  "BGC_009_NC_007199.1": {
+   "sample": "NC_007199.1",
+   "bgc_id": "BGC_009_NC_007199.1",
+   "count": 3,
+   "context_rows": {
+    "0121fbfce188a2d6ed1a": {
+     "bgc_id": "BGC_009_NC_007199.1",
+     "locus_tag": null,
+     "protein_id": null,
+     "bgc_ids": [
+      "BGC_009_NC_007199.1"
+     ],
+     "evidence_id": "0121fbfce188a2d6ed1a",
+     "seq_key": null,
+     "annotator": "antismash_harvest",
+     "tool": "antiSMASH",
+     "tool_version": "8.0.4",
+     "db_name": "MIBiG (ClusterCompare)",
+     "db_version": "antismash-8.0.4",
+     "method": "upstream:antiSMASH@8.0.4",
+     "feature_type": "mibig_similarity",
+     "feature_id": "clustercompare:ProtoToRegion_RiQ:BGC0001266.3:10707-26494",
+     "feature_label": "grayanic acid",
+     "q_start": null,
+     "q_end": null,
+     "score": 0.3000098953501365,
+     "score_kind": "clustercompare_score",
+     "evalue": null,
+     "identity": null,
+     "q_coverage": null,
+     "t_coverage": null,
+     "evidence_class": "imported_tool_output",
+     "level_hint": "E4",
+     "qualifiers": {
+      "accession": "BGC0001266.3",
+      "mode": "ProtoToRegion_RiQ",
+      "organism": "Cladonia grayi",
+      "products": [
+       "PKS"
+      ],
+      "query_genes": [
+       "AFUA_6G13930"
+      ],
+      "record": "NC_007199.1",
+      "reference": "BGC0001266.3: 10707-26494",
+      "regions": [
+       "region006"
+      ],
+      "version_source": "pinned"
+     }
+    },
+    "0203c37cd47b6d8b7ee2": {
+     "bgc_id": "BGC_009_NC_007199.1",
+     "locus_tag": null,
+     "protein_id": null,
+     "bgc_ids": [
+      "BGC_009_NC_007199.1"
+     ],
+     "evidence_id": "0203c37cd47b6d8b7ee2",
+     "seq_key": null,
+     "annotator": "antismash_harvest",
+     "tool": "antiSMASH",
+     "tool_version": "8.0.4",
+     "db_name": null,
+     "db_version": null,
+     "method": "upstream:antiSMASH@8.0.4",
+     "feature_type": "antismash_bgc_prediction",
+     "feature_id": "terpene:cyclic_polyketide_sesquiterpenoid",
+     "feature_label": "cyclic_polyketide_sesquiterpenoid",
+     "q_start": null,
+     "q_end": null,
+     "score": null,
+     "score_kind": null,
+     "evalue": null,
+     "identity": null,
+     "q_coverage": null,
+     "t_coverage": null,
+     "evidence_class": "imported_tool_output",
+     "level_hint": "E4",
+     "qualifiers": {
+      "protoclusters": [
+       8
+      ],
+      "record": "NC_007199.1",
+      "regions": [
+       "region006"
+      ]
+     }
+    },
+    "034a1d5ded792a9e39ca": {
+     "bgc_id": "BGC_009_NC_007199.1",
+     "locus_tag": null,
+     "protein_id": null,
+     "bgc_ids": [
+      "BGC_009_NC_007199.1"
+     ],
+     "evidence_id": "034a1d5ded792a9e39ca",
+     "seq_key": null,
+     "annotator": "antismash_harvest",
+     "tool": "antiSMASH",
+     "tool_version": "8.0.4",
+     "db_name": "antiSMASH ClusterBlast",
+     "db_version": "antismash-8.0.4",
+     "method": "upstream:antiSMASH@8.0.4",
+     "feature_type": "antismash_clusterblast",
+     "feature_id": "clusterblast:NW_020291506:c143121-289903",
+     "feature_label": "Aspergillus aculeatinus CBS 121060 unplaced genomic scaffold BO66scaffold_37, whole genome shotgun sequence",
+     "q_start": null,
+     "q_end": null,
+     "score": 6.0,
+     "score_kind": "clusterblast_similarity_percent",
+     "evalue": null,
+     "identity": null,
+     "q_coverage": null,
+     "t_coverage": null,
+     "evidence_class": "imported_tool_output",
+     "level_hint": "E4",
+     "qualifiers": {
+      "accession": "NW_020291506",
+      "blast_score": 1759.0,
+      "cluster_label": "c143121-289903",
+      "cluster_type": "NRPS,T1PKS,indole,terpene",
+      "core_bonus": 3,
+      "core_gene_hits": 1,
+      "end": 289903,
+      "hits": 4,
+      "pairings": 4,
+      "query_genes": [
+       "AFUA_6G13780",
+       "AFUA_6G13930",
+       "AFUA_6G13940",
+       "AFUA_6G13945"
+      ],
+      "rank": 39,
+      "record": "NC_007199.1",
+      "regions": [
+       "region006"
+      ],
+      "start": 143121,
+      "synteny_score": 0,
+      "version_source": "pinned"
+     }
+    }
+   },
+   "source": "bgc_annotate/bgc_annotate.json"
   }
  }
 }

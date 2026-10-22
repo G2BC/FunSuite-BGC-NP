@@ -65,7 +65,7 @@ BGC_ANNOTATE_RAW_DIR = BGC_ANNOTATE_DIR / "raw"
 #: the parameters the cache was made with) and ``chunks/`` (the rows of every protein each chunk searched).
 BGC_ANNOTATE_CACHE_DIR = BGC_ANNOTATE_DIR / "cache"
 #: The derived tables an annotator writes beside its evidence (spec §2.1), named ``<annotator>.<table>.tsv``: T276's
-#: transcription-factor family counts in the PI's workbook layout (``transcription_factors.family_counts.<scope>.tsv``).
+#: transcription-factor family counts in the PI's workbook layout (``transcription_factors.family_counts.bgc_genes.tsv``).
 BGC_ANNOTATE_TABLES_DIR = BGC_ANNOTATE_DIR / "tables"
 #: BGC Annotate's exports (T280, ``bgc_annotate.export``): the BGC table and the GFF3 of the consolidation with the
 #: summaries added, the gene table and one GenBank per BGC (``clusters/``), written from the report on every run.

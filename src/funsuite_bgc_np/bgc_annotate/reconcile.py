@@ -25,7 +25,8 @@ How one gene is decided (§6.1):
 2. **Class.** The class map's classes the rows match; the gene's class is the first in precedence order among those at
    the strongest level (§6.1 rule 3). The three CAZy classes also match a family at least two of dbCAN, CUPP and
    eggNOG-mapper name (P8's consensus, decision 45, card T395; dbCAN's own family row still gives its class alone, and the
-   consensus never takes a class away).
+   consensus never takes a class away). dbCAN's vote is its family row or, where its two-method rule kept none, the family
+   one of its profile methods names (its E4 ``cazy_family_candidate`` row, decision 46, card T399; no class alone).
 3. **Integrity** (§4.4): the most severe label of its ``integrity_status`` rows; without a row, ``not_applicable`` for a
    class that is no enzyme family, else ``not_assessed``; ``None`` when ``catalytic_integrity`` did not run.
 4. **Level** (§5, P16): the strongest level an informing row reaches; a characterized reference is E1 only when it is
@@ -214,13 +215,16 @@ class ProteinClass:
 
 @dataclass(frozen=True)
 class CazySource:
-    """One source of the CAZy consensus (P8, T395): the rows of ``feature_type`` an ``annotator`` writes, the CAZy family
-    standing in the row's ``family_qualifier`` or, without one, in its feature id."""
+    """One source of the CAZy consensus (P8, T395): the rows of ``feature_types`` an ``annotator`` writes, the CAZy family
+    standing in the row's ``family_qualifier`` or, without one, in its feature id. The annotator votes once for a family,
+    whatever its rows: ``candidate_feature_type`` (one of the ``feature_types``, T399, decision 46) is the weaker row that
+    stands in its vote where its own rule kept no family row."""
 
     annotator: str
     label: str
-    feature_type: str
+    feature_types: tuple[str, ...]
     family_qualifier: str | None = None
+    candidate_feature_type: str | None = None
 
 
 @dataclass(frozen=True)
@@ -232,7 +236,12 @@ class CazyRule:
     family_rule: str
 
     def source_of(self, row: Row) -> CazySource | None:
-        return next((s for s in self.sources if s.annotator == row.annotator and s.feature_type == row.feature_type), None)
+        return next((s for s in self.sources if s.annotator == row.annotator and row.feature_type in s.feature_types), None)
+
+    def is_candidate(self, row: Row) -> bool:
+        """Whether ``row`` is the weaker row that stands in its annotator's vote (T399), not the annotator's own family row."""
+        source = self.source_of(row)
+        return source is not None and source.candidate_feature_type is not None and row.feature_type == source.candidate_feature_type
 
     def family_of(self, row: Row) -> str | None:
         """The CAZy family a row of a source names, at the family level (the part before the first ``_``), else ``None``."""
@@ -347,19 +356,30 @@ def _cazy_rule(p8: Mapping[str, Any], vocab: Any) -> CazyRule | None:
     sources: list[CazySource] = []
     for entry in listed:
         _require(isinstance(entry, Mapping), f"P8 consensus source {entry!r} is a table")
-        annotator, feature_type, qualifier = entry.get("annotator"), entry.get("feature_type"), entry.get("family_qualifier")
+        annotator, feature_types = entry.get("annotator"), entry.get("feature_types")
+        qualifier, candidate = entry.get("family_qualifier"), entry.get("candidate_feature_type")
         label = entry.get("label") or annotator
         _require(
-            isinstance(annotator, str) and annotator in vocab.annotators and isinstance(feature_type, str) and feature_type in vocab.feature_types,
-            f"P8 consensus source {entry!r}: an annotator and a feature type of the vocabulary",
+            isinstance(annotator, str)
+            and annotator in vocab.annotators
+            and isinstance(feature_types, list)
+            and bool(feature_types)
+            and all(isinstance(t, str) and t in vocab.feature_types for t in feature_types),
+            f"P8 consensus source {entry!r}: an annotator and feature_types, a list of feature types of the vocabulary",
         )
+        _require(len(set(feature_types)) == len(feature_types), f"P8 consensus source {annotator}: a feature type is listed once")
+        for feature_type in feature_types:
+            _require(
+                any(emitter.annotator == annotator for emitter in vocab.feature_types[feature_type].emitters),
+                f"P8 consensus source {annotator}: {feature_type} is not a feature type {annotator} emits",
+            )
         _require(
-            any(emitter.annotator == annotator for emitter in vocab.feature_types[feature_type].emitters),
-            f"P8 consensus source {annotator}: {feature_type} is not a feature type {annotator} emits",
+            candidate is None or (isinstance(candidate, str) and candidate in feature_types),
+            f"P8 consensus source {annotator}: candidate_feature_type is one of its feature_types, not {candidate!r}",
         )
         _require(qualifier is None or (isinstance(qualifier, str) and bool(qualifier)), f"P8 consensus source {annotator}: family_qualifier is a qualifier name")
         _require(isinstance(label, str) and bool(label), f"P8 consensus source {annotator}: a label")
-        sources.append(CazySource(annotator, label, feature_type, qualifier))
+        sources.append(CazySource(annotator, label, tuple(feature_types), qualifier, candidate))
     annotators = [source.annotator for source in sources]
     _require(len(set(annotators)) == len(annotators), "P8 consensus: an annotator is a source once (each votes once)")
     minimum = raw.get("min_annotators")
@@ -903,7 +923,11 @@ def _overlap(a: Row, b: Row) -> bool:
 
 def support_items(rows: Sequence[Row], res: Resources) -> int:
     """P14: the facts the rows hold, a fact two sources report counted once (same accession at overlapping positions,
-    the same GO term, a P450 housekeeping class with the rows it names as support)."""
+    the same GO term on the gene whichever source gave it, a P450 housekeeping class with the rows it names as support).
+
+    A GO term is one item for every row of it (T400, decision 47): InterProScan's InterPro2GO mapping and PANTHER's tree-node
+    terms are both ``interproscan_ingest``'s rows (``db_name`` ``InterPro`` and ``PANTHER``), eggNOG-mapper's and
+    antiSMASH's Pfam-to-GO are other annotators', and each source writes one row per gene and term."""
     policy = res.policy("P14")
     parent = {row.evidence_id: row.evidence_id for row in rows}
 
@@ -937,10 +961,9 @@ def support_items(rows: Sequence[Row], res: Resources) -> int:
                 if a.annotator != b.annotator or a.feature_type != b.feature_type:
                     if _overlap(a, b):
                         union(a.evidence_id, b.evidence_id)
-    for group in by_term.values():
+    for group in by_term.values():  # a GO term on a gene is one fact, whichever source gave it (T400, decision 47)
         for a in group[1:]:
-            if a.annotator != group[0].annotator:
-                union(group[0].evidence_id, a.evidence_id)
+            union(group[0].evidence_id, a.evidence_id)
     for group in by_family.values():  # the same CAZy family from two annotators: one fact (T395)
         for i, a in enumerate(group):
             for b in group[i + 1 :]:
@@ -1309,6 +1332,16 @@ def call_protein(
                 f"(at least {rule.min_annotators} of {', '.join(source.label for source in rule.sources)} agree), which gives "
                 f"the class {gives.label} (P8, decision 45, card T395)."
             )
+            # T399 (decision 46): an annotator whose vote is its candidate row says so, so a reader never takes it for the
+            # annotator's own recommendation.
+            for annotator in found.annotators:
+                if any(row.annotator == annotator and rule.is_candidate(row) for row in found.rows) and not any(
+                    row.annotator == annotator and not rule.is_candidate(row) for row in found.rows
+                ):
+                    notes.append(
+                        f"{rule.label(annotator)}'s vote for {family} is its candidate row: a family one of its methods names, "
+                        f"for which its own agreement rule kept no family row (E4, decision 46, card T399)."
+                    )
             evidence.update(row.evidence_id for row in found.rows)
 
     # The values the summary carries.
@@ -1782,7 +1815,13 @@ def _cazy_summary(res: Resources, calls: Sequence[tuple[GeneInput, ProteinCall |
     return {
         "min_annotators": rule.min_annotators,
         "sources": [
-            {"annotator": s.annotator, "label": s.label, "feature_type": s.feature_type, "family_qualifier": s.family_qualifier}
+            {
+                "annotator": s.annotator,
+                "label": s.label,
+                "feature_types": list(s.feature_types),
+                "family_qualifier": s.family_qualifier,
+                "candidate_feature_type": s.candidate_feature_type,
+            }
             for s in rule.sources
         ],
         "family_rule": rule.family_rule,

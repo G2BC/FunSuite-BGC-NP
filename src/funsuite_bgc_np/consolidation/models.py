@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Sequence
 from typing import Annotated, Any, Literal, get_args
 
 from pydantic import (
@@ -330,6 +331,32 @@ class AnnotationEvidence(BaseModel):
             else:
                 cells.append(str(value))
         return tuple(cells)
+
+    @classmethod
+    def from_tsv_values(cls, cells: Sequence[str], *, bgc: bool = False) -> AnnotationEvidence:
+        """The row of one line of an evidence table: the inverse of :meth:`tsv_values` (T352).
+
+        ``cells`` are the tab-split cells of a line of ``evidence/<annotator>.tsv`` (``bgc=False``, the columns of
+        ``GENE_EVIDENCE_COLUMNS``) or ``evidence/<annotator>.bgc.tsv`` (``bgc=True``, ``BGC_EVIDENCE_COLUMNS``): the empty
+        cell is ``null``, ``bgc_ids`` is split on ``;`` and ``qualifiers`` is read as JSON; every other cell is given to
+        the model as text, which reads the numbers the writer wrote with ``str``. The row is validated whole (the hash of
+        its ``evidence_id`` included), so a table that was edited, or written by a different contract, is refused here and
+        never served. ``ValueError`` (pydantic's ``ValidationError`` is one) says why.
+        """
+        columns = BGC_EVIDENCE_COLUMNS if bgc else GENE_EVIDENCE_COLUMNS
+        if len(cells) != len(columns):
+            raise ValueError(f"expected {len(columns)} cells, found {len(cells)}")
+        fields: dict[str, Any] = {}
+        for column, cell in zip(columns, cells, strict=True):
+            if cell == "":
+                continue
+            if column == "bgc_ids":
+                fields[column] = cell.split(";")
+            elif column == "qualifiers":
+                fields[column] = json.loads(cell)
+            else:
+                fields[column] = cell
+        return cls.model_validate(fields)
 
     def sort_key(self) -> tuple[Any, ...]:
         """The order of spec §2.6: ``locus_tag``, ``annotator``, ``feature_type``, ``feature_id``, ``q_start``
@@ -687,6 +714,78 @@ class BgcAnnotationSummary(BaseModel):
         _require_annotators(self.tools_run, "tools_run")
         if not self.method.startswith("funsuite-heuristic:"):
             raise ValueError("a BGC summary is reconciliation's, a FunSuite rule: its method is funsuite-heuristic")
+        return self
+
+
+#: The fields of a BGC's summary that the dataset the web loads (``GET /api/results``, ``merge_step_reports``) does NOT
+#: carry (T350, decision 42): the BGC-level evidence rows were 70 % of the NC_007199.1 dataset (1.24 of 1.78 MB) and, by
+#: proportion, about 9 MB of a whole genome's. The report (``bgc_annotate/bgc_annotate.json``) keeps them, the server gives
+#: one BGC's through ``GET /api/results/annotation-context?sample=<s>&bgc=<id>`` (``server/annotation_rows.py``) and a
+#: web job's write of the merged dataset into ``consolidated/fungi_bgc_consolidated.json`` leaves them out too. A
+#: ``BgcAnnotationSummary`` loaded from such a dataset therefore has ``context_rows == {}``, which there means "not carried",
+#: never "recorded none" (nothing reads them from that file). ``web/src/types/bgc.ts`` types the dataset's block as
+#: ``Omit<BgcAnnotationSummary, ...these>``; ``dataIngestion.test.mjs`` keeps the two equal.
+BGC_ANNOTATION_NOT_IN_DATASET = frozenset({"context_rows"})
+
+
+class BgcContextRows(BaseModel):
+    """The body of ``GET /api/results/annotation-context?sample=<sample>&bgc=<bgc id>`` (T350, ``server/annotation_rows.py``).
+
+    One BGC's BGC-level evidence rows, read from the sample's ``bgc_annotate/bgc_annotate.json`` (``source``, relative to the
+    sample's results tree): ``context_rows`` is the summary's own, by evidence id and in the report's order, and ``count``
+    its length. ``sample`` is the results directory the server answered for, which is not always the report's ``sample_id``
+    (a copied or renamed tree, T122).
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    sample: str
+    bgc_id: str
+    count: int = Field(ge=0)
+    context_rows: dict[str, AnnotationEvidence]
+    source: str
+
+    @model_validator(mode="after")
+    def _check_count(self) -> BgcContextRows:
+        if self.count != len(self.context_rows):
+            raise ValueError("count is the number of context_rows")
+        return self
+
+
+class BgcGeneEvidenceRows(BaseModel):
+    """The body of ``GET /api/results/annotation-evidence?sample=<sample>&bgc=<bgc id>`` (T352, ``server/annotation_rows.py``).
+
+    The gene evidence rows behind the summaries of one BGC's genes, read from the sample's evidence tables
+    (``bgc_annotate/evidence/<annotator>.tsv``, ``tables`` lists those read, relative to the sample's results tree):
+    ``gene_rows`` is, for each gene of the BGC that has a row, its rows by ``evidence_id``. A gene's rows are the ones its
+    summary cites (``GeneAnnotation.evidence_ids``, which holds the ids of its flags and conflicts too) that the tables hold
+    for the gene, in the order the summary lists them; the annotators' other rows for the gene are in the tables and not here, which
+    is what keeps the body to the rows a page can show (NC_007199.1: 223 rows, 0.30 MB, for the largest of 9 BGCs, against
+    3,524 rows, 5.0 MB, for every row of its genes). An id the summary cites that the tables hold no row for is left out,
+    not invented: the page lists it as not found. ``count`` is the number of rows in all. ``sample`` is the results
+    directory the server answered for, which is not always the report's ``sample_id`` (a copied or renamed tree, T122).
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    sample: str
+    bgc_id: str
+    count: int = Field(ge=0)
+    gene_rows: dict[str, dict[str, AnnotationEvidence]]
+    tables: list[str]
+
+    @model_validator(mode="after")
+    def _check_gene_rows(self) -> BgcGeneEvidenceRows:
+        total = 0
+        for locus_tag, rows in self.gene_rows.items():
+            if not rows:
+                raise ValueError("gene_rows lists a gene only when it has a row")
+            for key, row in rows.items():
+                if key != row.evidence_id or row.scope != SCOPE_GENE or row.locus_tag != locus_tag or self.bgc_id not in row.bgc_ids:
+                    raise ValueError("gene_rows holds this BGC's genes' own gene rows, each under its evidence_id and its locus_tag")
+            total += len(rows)
+        if self.count != total:
+            raise ValueError("count is the number of rows in gene_rows")
         return self
 
 

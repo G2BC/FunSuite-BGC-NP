@@ -2,22 +2,27 @@ import React from 'react';
 import { X } from 'lucide-react';
 import {
   DEGRADED_NOTE,
+  GENE_EVIDENCE_NOT_FOUND,
+  GENE_EVIDENCE_SCOPE,
   GENE_NOT_SEARCHED,
-  GENE_ROWS_NOT_SENT,
-  evidenceRowsOf,
-  type ContextRowsView,
+  geneEvidenceOf,
+  type GeneEvidenceRowsView,
   type GeneSummaryView,
   type OneAnnotatorValue,
 } from '../../utils/annotationRecord';
 import { AnnotationRoleChip, EvidenceLevelBadge } from './AnnotationBadges';
 import { EvidenceRowsTable } from './EvidenceRowsTable';
+import { RowsStateNote } from './RowsStateNote';
 
 /**
  * The evidence behind one gene's BGC Annotate summary (T281, spec §2.2, §4.5, §5): the template summary as the report wrote it,
  * every value reconciliation decided with the vocabulary's words for it, the flags and conflicts with their policies and reasons,
- * the annotators that searched the gene (listed with no row is "searched, no hit", not listed is "not run") and the evidence ids
- * the values rest on. A gene's evidence rows are not in the dataset the page loads (only a BGC's own rows are): the ids are listed
- * with where their rows are, and a row the dataset does hold is shown in full, with its tool, version, method and level hint.
+ * the annotators that searched the gene (listed with no row is "searched, no hit", not listed is "not run") and the evidence rows
+ * the values rest on. The rows are not in the dataset the page loads: the page asks the server for the rows behind the cluster's gene
+ * summaries when a gene is opened (T352, `utils/useBgcGeneEvidenceRows.ts`) and this drawer shows the rows behind the gene's evidence
+ * ids, each with its tool, version, method, level hint and qualifiers. While the answer is not in, when the server refused (its
+ * words, with a button to ask again) or when the dataset was opened from a file, it says which and lists the ids; an id the tables
+ * hold no row for is listed apart, never given a row.
  */
 
 const Term: React.FC<{ children: React.ReactNode }> = ({ children }) => (
@@ -59,10 +64,10 @@ const AnnotatorLine: React.FC<{ label: string; names: string[] }> = ({ label, na
 
 export const AnnotationEvidenceDrawer = React.forwardRef<
   HTMLElement,
-  { gene: GeneSummaryView; name: string | null; contextRows: ContextRowsView; id: string; onClose: () => void }
->(({ gene, name, contextRows, id, onClose }, ref) => {
+  { gene: GeneSummaryView; name: string | null; evidence: GeneEvidenceRowsView; onRetryEvidence: () => void; id: string; onClose: () => void }
+>(({ gene, name, evidence, onRetryEvidence, id, onClose }, ref) => {
   const headingId = `${id}-heading`;
-  const rows = evidenceRowsOf(gene.evidenceIds, contextRows);
+  const rows = geneEvidenceOf(evidence, gene.locusTag, gene.evidenceIds);
   return (
     <section
       ref={ref}
@@ -235,15 +240,27 @@ export const AnnotationEvidenceDrawer = React.forwardRef<
         </h5>
         {gene.evidenceIds.length === 0 ? (
           <p className="text-xs text-slate-700 dark:text-slate-300">No evidence row: no value of this gene rests on one.</p>
+        ) : rows.state !== 'rows' ? (
+          <>
+            <RowsStateNote state={rows.state} note={rows.note} testId="annotation-gene-evidence-state" onRetry={onRetryEvidence} />
+            <IdList ids={gene.evidenceIds} label={`Evidence ids of ${gene.locusTag}`} />
+          </>
         ) : (
           <>
-            {rows.shown.length > 0 && <EvidenceRowsTable rows={rows.shown} label={`Evidence rows of ${gene.locusTag} that the dataset holds`} />}
-            {rows.notSent.length > 0 && (
+            {rows.shown.length > 0 && (
               <>
-                <p data-testid="annotation-rows-not-sent" className="text-xs text-slate-700 dark:text-slate-300 [overflow-wrap:anywhere]">
-                  {GENE_ROWS_NOT_SENT}
+                <p data-testid="annotation-rows-scope" className="text-xs text-slate-700 dark:text-slate-300 [overflow-wrap:anywhere]">
+                  {GENE_EVIDENCE_SCOPE}
                 </p>
-                <IdList ids={rows.notSent} label={`Evidence ids of ${gene.locusTag}`} />
+                <EvidenceRowsTable rows={rows.shown} label={`Evidence rows behind the summary of ${gene.locusTag}`} testId="annotation-gene-evidence-rows" />
+              </>
+            )}
+            {rows.notFound.length > 0 && (
+              <>
+                <p data-testid="annotation-rows-not-found" className="text-xs text-slate-700 dark:text-slate-300 [overflow-wrap:anywhere]">
+                  {GENE_EVIDENCE_NOT_FOUND}
+                </p>
+                <IdList ids={rows.notFound} label={`Evidence ids of ${gene.locusTag} with no row in the evidence tables`} />
               </>
             )}
           </>

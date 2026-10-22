@@ -51,6 +51,141 @@
     ]
    }
   ],
+  "AFUA_6G09610": [
+   {
+    "signature": {
+     "accession": "PTHR45527",
+     "name": null,
+     "description": "NONRIBOSOMAL PEPTIDE SYNTHETASE",
+     "type": "Family",
+     "signatureLibraryRelease": {
+      "library": "PANTHER",
+      "version": "19.0"
+     },
+     "entry": null
+    },
+    "model-ac": "PTHR45527:SF12",
+    "name": "NONRIBOSOMAL PEPTIDE SYNTHETASE",
+    "evalue": 1.5e-243,
+    "score": 823.1,
+    "proteinClass": null,
+    "graftPoint": "PTN002896079",
+    "ancestralNode": "AN58",
+    "source": "PANTHER",
+    "locations": [
+     {
+      "start": 97,
+      "end": 744,
+      "representative": true,
+      "evalue": 6.1e-213,
+      "score": 721.6,
+      "hmmStart": 947,
+      "hmmEnd": 1594,
+      "hmmLength": 3000,
+      "hmmBounds": "INCOMPLETE",
+      "envelopeStart": 92,
+      "envelopeEnd": 750,
+      "location-fragments": [
+       {
+        "start": 97,
+        "end": 744,
+        "dc-status": "CONTINUOUS"
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "AFUA_6G09630": [
+   {
+    "signature": {
+     "accession": "PTHR31069",
+     "name": null,
+     "description": "OLEATE-ACTIVATED TRANSCRIPTION FACTOR 1-RELATED",
+     "type": "Family",
+     "signatureLibraryRelease": {
+      "library": "PANTHER",
+      "version": "19.0"
+     },
+     "entry": null
+    },
+    "model-ac": "PTHR31069:SF31",
+    "name": "OLEATE-ACTIVATED TRANSCRIPTION FACTOR 1-RELATED",
+    "evalue": 1.2e-14,
+    "score": 66.1,
+    "proteinClass": null,
+    "graftPoint": "PTN007835217",
+    "ancestralNode": "AN94",
+    "source": "PANTHER",
+    "locations": [
+     {
+      "start": 22,
+      "end": 235,
+      "representative": true,
+      "evalue": 1.2e-14,
+      "score": 66.1,
+      "hmmStart": 14,
+      "hmmEnd": 191,
+      "hmmLength": 591,
+      "hmmBounds": "INCOMPLETE",
+      "envelopeStart": 2,
+      "envelopeEnd": 330,
+      "location-fragments": [
+       {
+        "start": 22,
+        "end": 235,
+        "dc-status": "CONTINUOUS"
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "AFUA_6G09670": [
+   {
+    "signature": {
+     "accession": "PTHR24303",
+     "name": null,
+     "description": "HEME-BINDING MONOOXYGENASE FAMILY",
+     "type": "Family",
+     "signatureLibraryRelease": {
+      "library": "PANTHER",
+      "version": "19.0"
+     },
+     "entry": null
+    },
+    "model-ac": "PTHR24303:SF31",
+    "name": "HEME-BINDING MONOOXYGENASE FAMILY",
+    "evalue": 1.1e-38,
+    "score": 144.7,
+    "proteinClass": null,
+    "graftPoint": "PTN007792746",
+    "ancestralNode": "AN0",
+    "source": "PANTHER",
+    "locations": [
+     {
+      "start": 25,
+      "end": 438,
+      "representative": true,
+      "evalue": 1.5e-38,
+      "score": 144.2,
+      "hmmStart": 79,
+      "hmmEnd": 505,
+      "hmmLength": 533,
+      "hmmBounds": "INCOMPLETE",
+      "envelopeStart": 18,
+      "envelopeEnd": 456,
+      "location-fragments": [
+       {
+        "start": 25,
+        "end": 438,
+        "dc-status": "CONTINUOUS"
+       }
+      ]
+     }
+    ]
+   }
+  ],
   "AFUA_6G09730": [
    {
     "signature": {
@@ -184,6 +319,51 @@
        {
         "start": 35,
         "end": 532,
+        "dc-status": "CONTINUOUS"
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "AFUA_6G13945": [
+   {
+    "signature": {
+     "accession": "PTHR46206",
+     "name": null,
+     "description": "CYTOCHROME P450",
+     "type": "Family",
+     "signatureLibraryRelease": {
+      "library": "PANTHER",
+      "version": "19.0"
+     },
+     "entry": null
+    },
+    "model-ac": "PTHR46206:SF3",
+    "name": "CYTOCHROME P450",
+    "evalue": 5.5e-135,
+    "score": 462.5,
+    "proteinClass": null,
+    "graftPoint": "PTN002920941",
+    "ancestralNode": "AN48",
+    "source": "PANTHER",
+    "locations": [
+     {
+      "start": 15,
+      "end": 491,
+      "representative": true,
+      "evalue": 6.1e-135,
+      "score": 462.4,
+      "hmmStart": 11,
+      "hmmEnd": 497,
+      "hmmLength": 499,
+      "hmmBounds": "INCOMPLETE",
+      "envelopeStart": 1,
+      "envelopeEnd": 493,
+      "location-fragments": [
+       {
+        "start": 15,
+        "end": 491,
         "dc-status": "CONTINUOUS"
        }
       ]

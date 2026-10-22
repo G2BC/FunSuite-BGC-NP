@@ -11,7 +11,7 @@ against the known regulators `funsuite setup --tools tf_known_regulators` instal
 | --- | --- |
 | input | `NC_007199.1` (*A. fumigatus* Af293 chromosome 6, RefSeq `GCF_000002655.1`): its 1,248 proteins |
 | InterProScan | 6.0.3.0 (`ebi-pf-team/interproscan6` commit `f3dd58b0`), InterPro 110.0, the 20 free members of the default set plus SignalP-Euk from the user's licensed copy; `--goterms --pathways --formats json,tsv` (card T256's run, used by the trees of T268, T269 and T275) |
-| DIAMOND | 2.2.8 (`funsuite-mibig-blast`), `blastp --very-sensitive --evalue 0.001 --max-target-seqs 0` against the 59 known regulators of `known_regulators.tsv` (UniProtKB, the entry versions it pins), run by `tf_known_regulators.KnownRegulatorSearch` on the twelve proteins below, each named by its sequence key |
+| DIAMOND | 2.2.8 (`funsuite-mibig-blast`), `blastp --very-sensitive --evalue 0.001 --max-target-seqs 0` against the 60 known regulators of `known_regulators.tsv` (UniProtKB, the entry versions it pins; 59 until T331 added LovE, Q9Y7D3: the same three hits, the E-values only a little larger for the one more entry of the database), run by `tf_known_regulators.KnownRegulatorSearch` on the twelve proteins below, each named by its sequence key |
 | trimmed by | `python tests/fixtures/annotation/transcription_factors/trim_tf_run.py <results>/NC_007199.1 tests/fixtures/annotation/transcription_factors <DIAMOND table>` (with the funsuite package importable; the same input gives the same bytes) |
 
 ## What was kept and what was dropped
@@ -19,7 +19,8 @@ against the known regulators `funsuite setup --tools tf_known_regulators` instal
 Every value kept is the one InterProScan, the run's record or DIAMOND wrote.
 
 - Twelve proteins (`KEEP` in the script). The tests put the first nine in two consolidated BGCs of a synthetic tree and
-  leave the other three outside every BGC, where only the counts of the InterProScan run see them:
+  leave the other three outside every BGC (the fixture's run still holds them, as a genome-wide run would; since
+  decision 41 the pipeline never sends them to InterProScan, and since decision 48 no table counts them):
   - `AFUA_6G09630`, GliZ of the gliotoxin cluster: a Zn(2)Cys(6) domain with canonical cysteine spacing and no
     fungal-specific domain; DIAMOND finds it as itself (UniProt Q4WMK0, identity 1.0);
   - `AFUA_6G07230`: a Zn(2)Cys(6) domain and a fungal-specific domain (PF04082);

@@ -1,6 +1,6 @@
 # T396 · Annotation: which roles P4 keeps, `other_enzymatic` and a reference's own role (decision card)
 
-**Status:** todo (decision needed: does P4 keep `other_enzymatic`, and a characterized reference's own role on a gene whose class gives none? options A-D below)
+**Status:** done (decided 2026-10-22, decision 46: option A, as built by T392; nothing to change)
 
 **Feature:** BGC Annotate (Step 2)
 
@@ -8,6 +8,10 @@ BGC Annotate (Step 2) · effort S · depends on: T392 (stacked below) · helps: 
 
 This file is self-contained. Read only this file, `AGENTS.md`/`CLAUDE.md`, `docs/bgc_annotate.md` §6.2 (P4) and §23 item 10
 (*T392's kept class roles*), and `src/funsuite_bgc_np/bgc_annotate/reconcile.py` (`reconcile`, the P4 block).
+
+## Decided (the user, 2026-10-22, decision 46)
+
+- Option A (the recommendation): P4 keeps every role a class gives at E3 or stronger, `other_enzymatic` included (AFUA_6G00300 stays `other_enzymatic` on Af293 chromosome 6), and does not keep a characterized reference's own role on a gene whose class gives none. As T392 built it; revisit after T282 measures P4.
 
 ## Why this card exists
 
