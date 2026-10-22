@@ -951,7 +951,7 @@ class _RecordingDeepPK(bioactivity_properties.DeepPKClient):
         super().__init__(bioactivity_properties.DeepPKConfig(cache_dir=tmp_path / "dp"), transport=no_network, sleep=lambda _s: None)
         self.asked: list[list[str]] = []
 
-    def predict_many(self, smiles_iterable):
+    def predict_many(self, smiles_iterable, **_options):
         self.asked.append(list(smiles_iterable))
         return {}, []
 
@@ -1509,3 +1509,77 @@ class TestStructureRouteInBioactivityProperties:
         # with no route given, nothing is invented (the record of every earlier version)
         bare = BioactivityPropertiesPredictor(skip_admet_ai=True).predict_for_bgc("BGC_S", "Other")
         assert "withheld" not in bare.metadata and bare.structure_route is None
+
+
+class _DownDeepPK(bioactivity_properties.DeepPKClient):
+    """A Deep-PK client whose transport finds the service unreachable, and the requests it was asked to make."""
+
+    def __init__(self, tmp_path: Path) -> None:
+        from funsuite_bgc_np.deeppk import DeepPKUnavailableError
+
+        self.attempts: list[str] = []
+
+        def unreachable(_method, url, *_a, **_k):
+            self.attempts.append(url)
+            raise DeepPKUnavailableError("URLError: <urlopen error [Errno 61] Connection refused>")
+
+        super().__init__(
+            bioactivity_properties.DeepPKConfig(cache_dir=tmp_path / "dp", max_retries=1),
+            transport=unreachable,
+            sleep=lambda _s: None,
+            canonical_fn=lambda smiles: smiles,
+        )
+
+
+class TestAnUnreachableDeepPkDoesNotStopTheStep:
+    """T433 (decision 53): a Deep-PK failure is recorded per BGC and the step still writes the PIKAChU and ADMET-AI values."""
+
+    def _sample(self, tmp_path: Path) -> Path:
+        sample_dir = tmp_path / "sample_down"
+        _write_chemical_structure(
+            sample_dir,
+            [
+                {"bgc_id": "BGC_1", "consensus_class": "NRPS", "predicted_structure_smiles": GLY_ALA_SMILES},
+                {"bgc_id": "BGC_2", "consensus_class": "Terpene", "predicted_structure_smiles": None},
+                {"bgc_id": "BGC_3", "consensus_class": "NRPS", "predicted_structure_smiles": PHE_SMILES},
+            ],
+        )
+        return sample_dir
+
+    def test_the_report_holds_the_admet_ai_and_pikachu_values_and_the_reason_of_each_bgc(self, tmp_path: Path, fake_admet_predict) -> None:
+        sample_dir = self._sample(tmp_path)
+        down = _DownDeepPK(tmp_path)
+        report = BioactivityPropertiesPredictor(deeppk=True, deeppk_client=down).process_sample(sample_dir)
+
+        first, none, third = report.predictions
+        # PIKAChU and ADMET-AI are not affected
+        assert first.molecular_weight == 146.15 and first.qed == 0.4531041896404298 and first.method == ADMET_METHOD
+        assert third.molecular_weight == 165.19 and third.qed is not None
+        # the reason, per BGC with a structure, in the producer's words; no value, no invented answer
+        for record in (first, third):
+            assert record.deeppk is None and record.metadata["deeppk_requested"] is True
+            assert "gave no usable answer" in record.metadata["deeppk_error"]
+            assert "Connection refused" in record.metadata["deeppk_error"]
+            assert record.metadata["provenance"]["deeppk"] == METHOD_NOT_COMPUTED
+        assert none.deeppk is None and "deeppk_error" not in none.metadata
+        meta = report.metadata["deeppk"]
+        assert meta["enabled"] is True and meta["smiles_submitted"] == 2 and meta["smiles_predicted"] == 0
+        assert meta["error"] == first.metadata["deeppk_error"]
+        assert sorted(f["smiles"] for f in meta["failures"]) == sorted([GLY_ALA_SMILES, PHE_SMILES])
+        assert report.metadata["deeppk_profiles"] == 0
+        assert report.metadata["admet_ai_profiles"] == 2 and report.metadata["molecular_weights_computed"] == 2
+        # one job tried, once (max_retries 1): nothing hammered
+        assert len(down.attempts) == 1
+
+        out_dir = sample_dir / "bioactivity_properties"
+        written = json.loads((out_dir / "bioactivity_properties.json").read_text(encoding="utf-8"))
+        assert written["metadata"]["deeppk"]["error"] == meta["error"]
+        assert BioactivityPropertiesReport.model_validate(written).predictions[0].qed == first.qed
+        rows = [line.split("\t") for line in (out_dir / "bioactivity_predictions.tsv").read_text(encoding="utf-8").splitlines()]
+        row = dict(zip(rows[0], rows[1], strict=True))
+        assert row["molecular_weight"] == "146.15" and row["qed"] == "0.45"
+
+    def test_a_run_that_did_not_ask_for_deeppk_has_no_error_key(self, tmp_path: Path, fake_admet_predict) -> None:
+        report = BioactivityPropertiesPredictor(deeppk_client=_DownDeepPK(tmp_path)).process_sample(self._sample(tmp_path))
+        assert "error" not in report.metadata["deeppk"]
+        assert all("deeppk_error" not in p.metadata for p in report.predictions)
