@@ -21,6 +21,12 @@ It writes, beside itself, ``tf_domains.tsv`` (the list with its validation colum
 ``te_domains.tsv`` (the transposable-element Pfam families of the recorded query) and ``known_regulators.tsv`` (the
 pinned UniProtKB entries of the known regulators), and ``docs/tf_list_validation.md``. The same inputs give the same
 bytes; the UniProt answers are cached under ``--cache`` (a re-run reads the cache: delete it to query again).
+
+Four things in the output are the user's decisions, not the sources' (card T331, board decision 42, 2026-10-21; card
+T401, board decision 48, 2026-10-22): the source ``PI`` of IPR012340 (:data:`PI_OWN_ADDITIONS`), the one known regulator
+the selection rule does not keep and the decision adds (:data:`REGULATOR_ADDITIONS`: LovE, Q9Y7D3), the
+``curation_status`` of the three tables (:data:`TE_STATUS`, :data:`RULE_REGULATOR_STATUS`) and the wording of the
+document that records them. Everything else the card asked about stays as the build made it.
 """
 
 from __future__ import annotations
@@ -58,6 +64,28 @@ PFAM_RELEASE = "38.2"
 #: Decision 39 (2026-10-19): the PI's proposed roles are confirmed as proposed.
 CONFIRMED = "confirmed"
 CONFIRMED_BY = "board decision 39, the user's answer of 2026-10-19"
+#: Decision 42 (the user, 2026-10-21): the six recommendations of card T331 are accepted (the sheet's answer A) instead of
+#: waiting for the PI; decision 43 (the user, the same night) settled the sixth (the BGC-gene counts are enough).
+DECISION_42 = "board decision 42"
+DECISION_43 = "board decision 43"
+#: Decision 48 (the user, 2026-10-22, card T401) settled the points T331 left open. Decision 42 answered question 4 (the TE
+#: families) with "stays as the query built it", which stands for the PI's confirmation of ``te_domains.tsv``; the 59
+#: known-regulator rows the selection rule chose were never reviewed by a person, so they stay ``auto`` (LovE's row,
+#: added by decision 42, is ``confirmed``). It also drops the ``interproscan_run`` counts table, a change of the
+#: annotator (``bgc_annotate/tf.py``) and not of these resources.
+DECISION_48 = "board decision 48"
+#: The ``curation_status`` of ``te_domains.tsv``: confirmed by decision 48 (decision 42 kept the list as its recorded query built it).
+TE_STATUS = CONFIRMED
+#: The ``curation_status`` of a ``known_regulators.tsv`` row the selection rule chose or left out: ``auto``, not reviewed by a
+#: person (decision 48). Only a row a decision adds (:data:`REGULATOR_ADDITIONS`) is ``confirmed``.
+RULE_REGULATOR_STATUS = "auto"
+#: The ``source`` of an entry that is the PI's own addition to the list: not an entry of the paper or the portal the
+#: sheet it stands in names. Question 2 of card T331 (IPR012340, "Nucleic acid-binding, OB-fold") is in the workbook's
+#: Shelest sheet and not in Shelest 2017's Table 1, nor named in the paper's text: decision 42 keeps it as the PI's own.
+PI_SOURCE = "PI"
+PI_OWN_ADDITIONS: dict[str, str] = {
+    "IPR012340": "in the workbook's Shelest sheet, not in Shelest 2017's Table 1 and not named in the paper's text",
+}
 
 # --------------------------------------------------------------------------------------------------------------------
 # Deleted InterPro entries: what InterPro itself recorded of each (never from memory)
@@ -195,6 +223,45 @@ SELECTION_RULE = (
 )
 
 
+@dataclass(frozen=True)
+class RegulatorAddition:
+    """A UniProtKB entry the selection rule leaves out and a decision of the board adds, with the citation it chose."""
+
+    seed: str
+    accession: str
+    citation: str
+    reason: str
+    #: What each cited paper is, for the validation document (checked against the entry's references and PubMed).
+    papers: tuple[str, ...]
+
+
+#: Question 5 of card T331, decision 42: LovE, the lovastatin-cluster regulator of *Aspergillus terreus*, has no entry the
+#: rule keeps (its two Swiss-Prot entries, Q0C8L8 and Q9Y7D3, carry no experimental FUNCTION evidence: UniProt's FUNCTION
+#: comment is a curator's inference, ECO:0000305, from PubMed 18414850). The decision adds Q9Y7D3, the entry of the
+#: cluster's own sequence, and cites the lovastatin cluster paper the card suggested. Both papers are references of that
+#: entry in UniProtKB (Q9Y7D3 entry version 78, read 2026-10-22); the second is the one whose title and abstract name
+#: lovE the regulatory gene (PubMed 19781329, a cloning and a bioinformatic analysis: no experiment on its function).
+REGULATOR_ADDITIONS: tuple[RegulatorAddition, ...] = (
+    RegulatorAddition(
+        seed="LovE",
+        accession="Q9Y7D3",
+        citation="PMID:10334994;PMID:19781329",
+        reason=(
+            "added by " + DECISION_42 + " (card T331, question 5): its FUNCTION comment is a curator's inference (ECO:0000305), not experimental "
+            "evidence, so the rule leaves it out; the citation is the lovastatin cluster paper and the lovE cloning paper"
+        ),
+        papers=(
+            "PMID:10334994: Kennedy J, et al. Modulation of polyketide synthase activity by accessory proteins during "
+            "lovastatin biosynthesis. Science 284:1368-1372 (1999), the lovastatin cluster paper the entry's sequence "
+            "comes from (UniProt: nucleotide sequence, identification, pathway, probable function)",
+            "PMID:19781329: Huang X, Li HM. Cloning and bioinformatic analysis of lovastatin biosynthesis regulatory gene "
+            "lovE. Chin Med J 122:1800-1805 (2009), whose abstract concludes that lovE is a regulatory gene and LovE a "
+            "GAL4-like transcriptional factor (a cloning and a bioinformatic analysis)",
+        ),
+    ),
+)
+
+
 def _get(url: str, cache: Path) -> bytes:
     key = hashlib.sha256(url.encode()).hexdigest()[:24]
     path = cache / key
@@ -220,10 +287,30 @@ def _function_evidence(entry: Mapping) -> tuple[str, list[str]]:
     return " ".join(texts), sorted(set(pubmed), key=int)
 
 
+def _pin_sequence(row: dict[str, str], cache: Path) -> None:
+    """Pin an included row by its sequence key: UniSave at the row's entry version, whose sequence version and length
+    must be the ones UniProt's search answered."""
+    accession = row["uniprot_acc"]
+    meta = json.loads(_get(UNISAVE_JSON.format(accession=accession, version=row["entry_version"]), cache))
+    versions = {(str(r.get("accession")), str(r.get("entryVersion")), str(r.get("sequenceVersion"))) for r in meta["results"]}
+    if versions != {(accession, row["entry_version"], row["sequence_version"])}:
+        raise SystemExit(f"UniSave {accession} v{row['entry_version']}: {sorted(versions)}, not sequence version {row['sequence_version']}")
+    fasta = _get(UNISAVE_FASTA.format(accession=accession, version=row["entry_version"]), cache).decode()
+    header, *lines = fasta.strip().splitlines()
+    if not header.startswith(">") or f"|{accession}|" not in header:
+        raise SystemExit(f"UniSave {accession} v{row['entry_version']}: unexpected header {header!r}")
+    sequence = "".join(lines)
+    if str(len(sequence)) != row["length"]:
+        raise SystemExit(f"UniSave {accession} v{row['entry_version']}: {len(sequence)} residues, UniProt {row['length']}")
+    row["seq_key"] = sequence_key(sequence)
+
+
 def known_regulator_rows(cache: Path) -> list[dict[str, str]]:
     """Every entry the seeds' queries return, with the rule's choice and its reason; kept ones pinned by entry and
-    sequence version and sequence key (UniSave at that entry version)."""
+    sequence version and sequence key (UniSave at that entry version). An entry the rule leaves out and
+    :data:`REGULATOR_ADDITIONS` adds is kept with the decision as its reason and its citation."""
     rows: list[dict[str, str]] = []
+    additions = {(addition.seed, addition.accession): addition for addition in REGULATOR_ADDITIONS}
     for seed in SEEDS:
         seen: set[str] = set()
         for gene in seed.genes:
@@ -258,7 +345,7 @@ def known_regulator_rows(cache: Path) -> list[dict[str, str]]:
                     "query": query,
                     "selection": "",
                     "reason": "",
-                    "curation_status": "auto",
+                    "curation_status": RULE_REGULATOR_STATUS,
                 }
                 if not pubmed:
                     row["selection"], row["reason"] = "excluded", f"its FUNCTION comment carries no experimental evidence ({EXPERIMENTAL})"
@@ -266,19 +353,17 @@ def known_regulator_rows(cache: Path) -> list[dict[str, str]]:
                     row["selection"], row["reason"] = "excluded", f"its FUNCTION comment does not describe a regulator: {function[:120]}"
                 else:
                     row["selection"], row["reason"] = "included", "the rule (experimental FUNCTION evidence that describes a regulator)"
-                    meta = json.loads(_get(UNISAVE_JSON.format(accession=accession, version=row["entry_version"]), cache))
-                    versions = {(str(r.get("accession")), str(r.get("entryVersion")), str(r.get("sequenceVersion"))) for r in meta["results"]}
-                    if versions != {(accession, row["entry_version"], row["sequence_version"])}:
-                        raise SystemExit(f"UniSave {accession} v{row['entry_version']}: {sorted(versions)}, not sequence version {row['sequence_version']}")
-                    fasta = _get(UNISAVE_FASTA.format(accession=accession, version=row["entry_version"]), cache).decode()
-                    header, *lines = fasta.strip().splitlines()
-                    if not header.startswith(">") or f"|{accession}|" not in header:
-                        raise SystemExit(f"UniSave {accession} v{row['entry_version']}: unexpected header {header!r}")
-                    sequence = "".join(lines)
-                    if str(len(sequence)) != row["length"]:
-                        raise SystemExit(f"UniSave {accession} v{row['entry_version']}: {len(sequence)} residues, UniProt {row['length']}")
-                    row["seq_key"] = sequence_key(sequence)
+                addition = additions.get((seed.name, accession))
+                if addition is not None:
+                    if row["selection"] == "included":
+                        print(f"note: the rule now keeps {accession} ({seed.name}) by itself: REGULATOR_ADDITIONS no longer adds it", file=sys.stderr)
+                    else:
+                        row.update(selection="included", reason=addition.reason, citation=addition.citation, curation_status=CONFIRMED)
+                if row["selection"] == "included":
+                    _pin_sequence(row, cache)
                 rows.append(row)
+    if missing := sorted(set(additions) - {(r["seed"], r["uniprot_acc"]) for r in rows}):
+        raise SystemExit(f"REGULATOR_ADDITIONS names entries no seed query returned: {missing}")
     return rows
 
 
@@ -349,11 +434,16 @@ def validate(
         roles = row["tf_role_proposed"]
         if roles not in ROLES:
             raise SystemExit(f"{accession}: unknown role {roles!r}")
+        source = row["source"]
+        if accession in PI_OWN_ADDITIONS:
+            if source != "Shelest2017":
+                raise SystemExit(f"{accession} is no entry of the workbook's Shelest sheet (source {source!r}) any more: review PI_OWN_ADDITIONS")
+            source = PI_SOURCE
         out.append(
             {
                 "accession": accession,
                 "db": row["db"],
-                "source": row["source"],
+                "source": source,
                 "name_user": row["name_user"],
                 "tf_role_proposed": row["tf_role_proposed"],
                 "tf_role": row["tf_role_proposed"],
@@ -392,7 +482,7 @@ def te_rows(pfam: Mapping[str, Mapping[str, str]]) -> tuple[list[dict[str, str]]
                 "pfam_type": family.get("TP", ""),
                 "pfam_clan": family.get("CL", ""),
                 "pfam_release": PFAM_RELEASE,
-                "curation_status": "proposed",
+                "curation_status": TE_STATUS,
             }
         )
     return kept, excluded
@@ -453,17 +543,36 @@ def validation_doc(
     regulators: Sequence[Mapping[str, str]],
 ) -> str:
     by_role = {role: sum(1 for row in rows if row["tf_role"] == role) for role in ROLES}
-    by_source = {source: sum(1 for row in rows if row["source"] == source) for source in ("Shelest2017", "MycoCosm")}
+    by_source = {source: sum(1 for row in rows if row["source"] == source) for source in ("Shelest2017", PI_SOURCE, "MycoCosm")}
     lines = [
-        "# The PI's transcription-factor list: validation (T276)",
+        "# The PI's transcription-factor list: validation (T276, T331)",
         "",
         "Written by `src/funsuite_bgc_np/resources/tf/build_tf_resources.py` (card T276; board decision 39 asks for every",
-        "validation issue to be written here). It checks the PI's list (`TFs_user_list_20260928.xlsx`, 189 accessions with",
-        "the proposed roles of the annotation pack's `tf_domains.tsv`) against the InterPro and Pfam releases the genome-wide",
-        f"InterProScan run of BGC Mining reads (InterPro {INTERPRO_DATA_VERSION}, Pfam {PFAM_RELEASE}: InterProScan 6.0.3.0's",
+        "validation issue to be written here; card T331 records the user's answers to the six questions it left). It checks",
+        "the PI's list (`TFs_user_list_20260928.xlsx`, 189 accessions with the proposed roles of the annotation pack's",
+        "`tf_domains.tsv`) against the InterPro and Pfam releases the InterProScan run of BGC Annotate reads",
+        f"(InterPro {INTERPRO_DATA_VERSION}, Pfam {PFAM_RELEASE}: InterProScan 6.0.3.0's",
         "`entries.json` and `pfam_a.dat`). **Nothing was dropped**: every accession is in",
         "`src/funsuite_bgc_np/resources/tf/tf_domains.tsv` with the columns this page summarises. The transcription-factor",
         "annotator and `docs/bgc_annotate.md` §15 say how the list is used.",
+        "",
+        "## The six questions of card T331 and what was decided",
+        "",
+        f"The user (2026-10-21) accepted the card's recommendations instead of waiting for the PI ({DECISION_42}: the",
+        f"sheet's answer A, \"Accept the six recommendations\") and answered the sixth ({DECISION_43}). Where the",
+        "decisions and the card write no recommendation, the resource stays as built; that is said here, never guessed.",
+        "Card T401 asked afterwards what those answers left open (the status of rows 4 and 5, the table of row 6); the user",
+        f"answered it on 2026-10-22 ({DECISION_48}), and the table says so where it applies.",
+        "",
+        "| # | question | decided | effect on the resources |",
+        "|---|---|---|---|",
+        "| 1 | IPR012294 (deleted, only member SSF55945 integrated nowhere) | keep matching it through SSF55945, `conditional` | none |",
+        f"| 2 | IPR012340 (in the workbook's Shelest sheet, not in Shelest 2017's Table 1) | the PI's own addition: keep it, source `{PI_SOURCE}` | its `source` is `{PI_SOURCE}` (it was `Shelest2017`) |",
+        "| 3 | the 14 homologous superfamilies, seven of them not `conditional` | keep the roles decision 39 confirmed | none |",
+        f"| 4 | `te_domains.tsv` | stays as its recorded query built it ({DECISION_42}); that answer stands for the PI's confirmation ({DECISION_48}, card T401) | the {len(te_kept)} rows' `curation_status` is `{TE_STATUS}` (it was `proposed`) |",
+        "| 5 | LovE has no known-regulator entry | add Q9Y7D3 (*Aspergillus terreus*) with a citation; the rest of the question (every characterized ortholog or one organism per seed; the optional `funregulation` lists) has no recommendation written and stays as built | "
+        f"one entry added to `known_regulators.tsv` ({sum(r['selection'] == 'included' for r in regulators)} kept, {sum(r['selection'] == 'excluded' for r in regulators)} left out); every other row is unchanged and stays `{RULE_REGULATOR_STATUS}`: the PI never reviewed the rule's choices ({DECISION_48}) |",
+        f"| 6 | genome-wide family counts once InterProScan runs on BGC proteins only | the BGC-gene counts are enough ({DECISION_43}) | none to the resources: no genome-wide domain source is added. The annotator's `interproscan_run` counts table, byte for byte the `bgc_genes` one since decision 41, is dropped ({DECISION_48}, card T401) |",
         "",
         "## Roles",
         "",
@@ -477,7 +586,14 @@ def validation_doc(
         counts = [sum(1 for row in rows if row["source"] == source and row["tf_role"] == role) for role in ROLES]
         lines.append(f"| {source} | {' | '.join(map(str, counts))} | {total} |")
     lines.append(f"| all | {' | '.join(str(by_role[r]) for r in ROLES)} | {len(rows)} |")
-    lines += ["", "Every `conditional` entry (it never makes a protein a transcription factor on its own):", ""]
+    lines += [
+        "",
+        f"The source of {', '.join(PI_OWN_ADDITIONS)} is `{PI_SOURCE}`: the PI's own addition to the Shelest sheet "
+        f"({DECISION_42}, question 2; see *The list and its sources*). It is still one of the workbook's 80 Shelest-sheet rows.",
+        "",
+        "Every `conditional` entry (it never makes a protein a transcription factor on its own):",
+        "",
+    ]
     lines += ["| accession | list | name (the list's) | flags |", "|---|---|---|---|"]
     lines += [
         f"| {row['accession']} | {row['source']} | {_md(row['name_user'])} | {row['flags'] or '-'} |"
@@ -509,7 +625,9 @@ def validation_doc(
             "",
             f"**No successor entry:** {', '.join(no_successor)}. No InterPro {INTERPRO_DATA_VERSION} entry integrates its",
             "former signature, so the list entry matches that signature itself (a SUPERFAMILY model). This is the one",
-            "reading of the list that is not an InterPro entry's; it is flagged here for the PI.",
+            f"reading of the list that is not an InterPro entry's. Kept ({DECISION_42}, question 1): the entry matches",
+            "through that signature and stays `conditional`; matching it through the TBP-domain superfamily entry",
+            "(IPR012295) or dropping it, the two other ways the card named, were not chosen.",
         ]
     superfamilies = [row for row in rows if "homologous_superfamily" in row["issues"].split(";")]
     lines += [
@@ -517,13 +635,14 @@ def validation_doc(
         f"## Homologous superfamilies ({len(superfamilies)})",
         "",
         "The card makes a homologous-superfamily entry `conditional` by default; decision 39 confirmed the proposed roles,",
-        "so each keeps its role. Those whose confirmed role is not `conditional` are flagged for the PI.",
+        f"so each keeps its role, and {DECISION_42} (question 3) keeps all fourteen as they are, the seven whose role is",
+        "not `conditional` included (marked below).",
         "",
         "| accession | current name | confirmed role | flags |",
         "|---|---|---|---|",
     ]
     lines += [
-        f"| {row['accession']} | {_md(row['current_name'])} | {row['tf_role']}{' (flagged)' if row['tf_role'] != 'conditional' else ''} | {row['flags'] or '-'} |"
+        f"| {row['accession']} | {_md(row['current_name'])} | {row['tf_role']}{' (not conditional, kept)' if row['tf_role'] != 'conditional' else ''} | {row['flags'] or '-'} |"
         for row in superfamilies
     ]
     renamed = [row for row in rows if "name_differs" in row["issues"].split(";")]
@@ -583,7 +702,7 @@ def validation_doc(
         lines.append("None.")
     lines += ["", "## The list and its sources", ""]
     if table_1 is not None:
-        listed = {row["accession"]: row for row in rows if row["source"] == "Shelest2017"}
+        listed = {row["accession"]: row for row in rows if row["source"] in ("Shelest2017", PI_SOURCE)}
         in_table = dict(table_1)
         missing = [accession for accession in listed if accession not in in_table]
         absent = [accession for accession in in_table if accession not in listed]
@@ -591,14 +710,18 @@ def validation_doc(
         order = [a for a in listed if a in in_table] == [a for a in in_table if a in listed]
         lines += [
             "Shelest 2017 (Front. Genet. 8:53, doi:10.3389/fgene.2017.00053, PMID 28523015, CC BY), Table 1 \"TF-type",
-            f"DNA-binding domains typically found in fungal species\": {len(table_1)} accessions; the list's Shelest2017",
+            f"DNA-binding domains typically found in fungal species\": {len(table_1)} accessions; the list's Shelest",
             f"sheet holds {len(listed)}{', in the table' + chr(39) + 's order' if order else ', in another order'}.",
             "",
             f"- In the list and not in Table 1: {', '.join(missing) or 'none'}"
             + "".join(
-                f" ({accession}: the paper's full text {'names it elsewhere' if in_text.get(accession) else 'does not name it'};"
-                " its Table S9, \"List of DNA-binding domains used for the definition of TFs\", could not be fetched here, so"
-                " the source of this entry is not verified)"
+                f" ({accession}: the paper's full text {'names it elsewhere' if in_text.get(accession) else 'does not name it'}; "
+                "its Table S9, \"List of DNA-binding domains used for the definition of TFs\", could not be fetched here, so the "
+                + (
+                    f"paper's own list is not checked. Decided ({DECISION_42}, question 2): the PI's own addition, kept, source `{PI_SOURCE}`)"
+                    if accession in PI_OWN_ADDITIONS
+                    else "source of this entry is not verified)"
+                )
                 for accession in missing
             ),
             f"- In Table 1 and not in the list: {', '.join(absent) or 'none'}",
@@ -613,8 +736,9 @@ def validation_doc(
         "",
         "A `te_confusable` DBD does not make a protein a transcription factor when the protein also matches one of these",
         f"families. They are chosen by a recorded query, not by hand: {_md(TE_QUERY)}.",
-        f"{len(te_kept)} families are kept; `curation_status` is `proposed` (the PI reviews the list). Left out by the",
-        f"query's exclusions ({len(te_excluded)}):",
+        f"{len(te_kept)} families are kept. By {DECISION_42} (question 4) the list stays as the recorded query built it, and",
+        f"{DECISION_48} (card T401) takes that answer for the PI's confirmation: `curation_status` is `{TE_STATUS}` on every",
+        f"row. Left out by the query's exclusions ({len(te_excluded)}):",
         "",
         "| accession | description | why |",
         "|---|---|---|",
@@ -633,20 +757,43 @@ def validation_doc(
         "| seed | class | kept | left out |",
         "|---|---|---|---|",
     ]
+    by_rule = [row for row in included if row["reason"].startswith("the rule")]
     for seed in SEEDS:
-        kept = [row["uniprot_acc"] for row in included if row["seed"] == seed.name]
+        kept = [
+            row["uniprot_acc"] + ("" if row in by_rule else " (added)") for row in included if row["seed"] == seed.name
+        ]
         out = [row["uniprot_acc"] for row in excluded if row["seed"] == seed.name]
         lines.append(f"| {seed.name} | {seed.regulator_class} | {len(kept)} ({', '.join(kept) or '-'}) | {len(out)} |")
-    unsourced = [seed.name for seed in SEEDS if not any(row["seed"] == seed.name for row in included)]
+    unsourced = [seed.name for seed in SEEDS if not any(row["seed"] == seed.name for row in by_rule)]
     lines += [
         "",
         f"**Not sourced by the rule:** {', '.join(unsourced) or 'none'}. "
         + (
             "No reviewed entry carries experimental evidence in its FUNCTION comment: UniProt describes the protein as "
-            "a regulator from other evidence. It is left out rather than added by hand; the PI may add it with a citation."
+            "a regulator from other evidence."
             if unsourced
             else ""
         ),
+        "",
+        f"**Added by the board ({DECISION_42}, question 5; `curation_status` `{CONFIRMED}`, the other rows are `{RULE_REGULATOR_STATUS}`):**",
+        "",
+    ]
+    for addition in REGULATOR_ADDITIONS:
+        row = next(r for r in included if r["uniprot_acc"] == addition.accession)
+        lines.append(
+            f"- {addition.seed}: {addition.accession} ({row['entry_name']}, {_md(row['organism'])}; entry version "
+            f"{row['entry_version']}, sequence version {row['sequence_version']}, {row['length']} residues), citation "
+            f"{addition.citation.replace(';', ' and ')}. The papers, checked on 2026-10-22 against the entry's own references "
+            "in UniProtKB and the abstracts in PubMed:"
+        )
+        lines += [f"  - {_md(paper)}" for paper in addition.papers]
+    lines += [
+        "",
+        "The rest of question 5 (every characterized ortholog or one organism per seed; the optional `funregulation` lists",
+        "the pack mentions) has no recommendation written and stays as built: every characterized ortholog the rule keeps is",
+        f"listed, and no other list is read. The rule's rows stay `{RULE_REGULATOR_STATUS}` ({DECISION_48}, card T401): the user kept",
+        "them as built, but the PI never reviewed the rule's choices (every characterized ortholog it keeps) entry by entry,",
+        "so nothing says they are confirmed. Only the row a decision added is.",
         "",
         "Left out, with the reason:",
         "",

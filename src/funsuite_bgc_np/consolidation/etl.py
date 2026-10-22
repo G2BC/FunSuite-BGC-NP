@@ -6,7 +6,6 @@ import csv
 import inspect
 import json
 import logging
-import re
 from collections.abc import Iterable, Mapping, Sequence
 from datetime import datetime, timezone
 from pathlib import Path
@@ -31,6 +30,7 @@ from .genome_io import (
     export_cluster_genbanks,
     export_consolidated_genbank,
     extract_taxonomic_metadata,
+    gff3_attribute_value,
     load_or_synthesize_genome_records,
     resolve_sample_genome_sources,
 )
@@ -61,22 +61,6 @@ from .parsers import (
 )
 
 logger = logging.getLogger(__name__)
-
-#: What the GFF3 specification (v1.26, "Column 9: attributes") requires escaped in a value: the tab,
-#: newline and carriage return, the other control characters, ``%`` and, in column 9, ``;`` ``=`` ``&``
-#: and ``,``.
-_GFF3_ESCAPED = re.compile(r"[\x00-\x1f\x7f%;=&,]")
-
-
-def gff3_attribute_value(value: str) -> str:
-    """``value`` as one GFF3 column-9 attribute value: each reserved character as ``%XX`` (T195).
-
-    Only the captain attributes go through it. The attributes written before it (``tools=a,b``,
-    ``function=...``) keep their bytes: a comma there is a list separator, and re-escaping them is
-    not part of this change.
-    """
-    return _GFF3_ESCAPED.sub(lambda m: f"%{ord(m.group()):02X}", value)
-
 
 def _warn(reporter: PipelineReporter | None, message: str, log_file: Path | None = None) -> None:
     """``message`` as a reporter warning, or on this module's logger when there is none (Snakemake)."""

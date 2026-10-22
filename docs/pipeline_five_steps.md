@@ -438,7 +438,12 @@ lines written in the new numbering by T249–T253 were checked one by one. Left 
   whatever thread started them (`reporting.stop_commands_on_sigterm`, held by `cli.main`: BGC Annotate runs its
   annotators' tools in a thread pool, which a SIGTERM to the command used to leave running in sessions of their own);
   it gives them `TERMINATE_GRACE_S` (10 s) and is given `FUNSUITE_COMMAND_GRACE_S` (30 s). Before T305 a cancel let
-  the running steps finish.
+  the running steps finish. **InterProScan's Docker containers do not outlive a cancel or a time limit (T381, measured on
+  Docker Desktop with the web's own `ProcessStop` and with `--timeout-min`):** the SIGTERM reaches Nextflow's whole process
+  group, each task's `.command.run` wrapper runs `docker stop` and, on exit, `docker rm`, and the group has ended, containers
+  included, within about 4 s (up to four containers at once), well inside the 10 s before the SIGKILL. A SIGKILL of that
+  group (never sent while it ends in time) is the one thing that leaves a container behind: the containers are started
+  without `--rm`, and a running one finishes its task and stays `Exited`.
 - **One constraint for T262 and T280.** BGC Annotate must not rewrite `consolidated/fungi_bgc_consolidated.json`, which
   Step 3 reads while Step 2 runs. Its summary block (decision 31) is written in its own report and reaches the
   consolidated dataset through the merge that already exists (`merge_step_reports` / `load_merged_dataset`). Otherwise

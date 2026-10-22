@@ -16,9 +16,10 @@ keeps the proteins of :data:`KEEP`:
   cut to ``<path>/<last part>``;
 * ``rows.json``: by locus tag, the rows those four annotators wrote: ``ref_hit`` rows of rank <= 3 in their database,
   ``kegg_ko`` rows, DeepTMHMM2's ``tm_topology`` rows and ``integrity_status`` rows, each unchanged;
-* ``panther_treegrafter_fixed.json``: by locus tag, the PANTHER matches of a real InterProScan 6.0.3.0 run of four of the
-  P450s with upstream's own fix of ``bin/treegrafter.py`` (card T326: commit 3c7942b of pull request #360, a PANTHER-only
-  run), the only run in which TreeGrafter assigns a subfamily; each match as InterProScan wrote it.
+* ``panther_treegrafter_fixed.json``: by locus tag, the PANTHER matches of a real InterProScan 6.0.3.0 run with upstream's
+  own fix of ``bin/treegrafter.py`` (commit 3c7942b of pull request #360, the file ``funsuite setup`` installs since card
+  T343), the only run in which TreeGrafter assigns a subfamily: PANTHER alone on the 177 BGC proteins of the tree (card
+  T344), the matches of :data:`KEEP`; each match as InterProScan wrote it.
 
 Every value kept is the tool's or the record's. The same inputs give the same bytes. README.md says why each protein is
 kept.

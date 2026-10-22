@@ -441,6 +441,54 @@ class TestTheEvidenceRow:
             AnnotationEvidence.model_validate(data)
 
 
+class TestTheTsvLineIsTheRowAgain:
+    """T352: ``AnnotationEvidence.from_tsv_values`` is the inverse of ``tsv_values`` (the server reads gene rows from the tables)."""
+
+    @pytest.mark.parametrize(
+        "row",
+        [
+            gene_row(),
+            gene_row(
+                qualifiers={"b": 2, "a": "é", "nested": {"x": [1, 2.5, None]}, "tab": "a\tb\nc", "quote": '"q"'},
+                bgc_ids=["BGC_001_NC_007199.1", "BGC_002_NC_007199.1"],
+                identity=0.5, q_coverage=0.25, t_coverage=1.0, evalue=1.5e-12, score=0.1, db_name="Pfam", db_version="38.0",
+                feature_label='a "quoted" label, with é',
+            ),
+            gene_row(protein_id=None, q_start=None, q_end=None, score=None, score_kind=None, feature_label=None, qualifiers={}),
+            gene_row(evalue=0.0, score=-3.5, score_kind="log-odds"),
+        ],
+    )
+    def test_a_gene_row_survives_its_line(self, row):
+        line = "\t".join(row.tsv_values())
+        assert "\n" not in line
+        assert AnnotationEvidence.from_tsv_values(line.split("\t")) == row
+
+    def test_a_bgc_row_survives_its_line(self):
+        row = bgc_row(q_start=100, q_end=900, qualifiers={"coord_system": "genome", "k": [1]}, score=20.83, score_kind="pwm_score")
+        assert AnnotationEvidence.from_tsv_values(row.tsv_values(), bgc=True) == row
+        assert AnnotationEvidence.from_tsv_values(bgc_row().tsv_values(), bgc=True) == bgc_row()
+
+    def test_a_line_of_another_shape_is_refused(self):
+        cells = list(gene_row().tsv_values())
+        with pytest.raises(ValueError, match="expected 25 cells, found 24"):
+            AnnotationEvidence.from_tsv_values(cells[:-1])
+        with pytest.raises(ValueError, match="expected 26 cells, found 25"):
+            AnnotationEvidence.from_tsv_values(cells, bgc=True)
+
+    def test_a_line_that_breaks_the_contract_is_refused_whole(self):
+        cells = dict(zip(GENE_EVIDENCE_COLUMNS, gene_row().tsv_values(), strict=True))
+        for column, value, message in (
+            ("qualifiers", "{not json", "Expecting"),
+            ("feature_id", "PKS_AT", "is not the hash of the row"),  # a hand-edited table
+            ("q_start", "0", "greater than or equal to 1"),
+            ("q_start", "ten", "valid integer"),
+            ("level_hint", "E9", "level_hint"),
+            ("evidence_id", "", "evidence_id"),
+        ):
+            with pytest.raises(ValueError, match=message):
+                AnnotationEvidence.from_tsv_values([value if c == column else cells[c] for c in GENE_EVIDENCE_COLUMNS])
+
+
 class TestTheGeneSummary:
     def test_a_valid_gene_summary_and_one_with_no_usable_translation(self):
         GeneAnnotation.model_validate(gene_summary())
@@ -724,7 +772,8 @@ class TestARetiredFeatureType:
     def test_antismash_tfbs_is_the_one_retired_type_and_the_spec_and_the_dictionary_say_so(self):
         vocab = vocabulary()
         assert {name: entry.retired for name, entry in vocab.feature_types.items() if entry.retired} == {"antismash_tfbs": "T370"}
-        assert vocab.version == "1.5.0"  # 1.3.0 retired it (T370); 1.4.0 added cupp_group (T339); 1.5.0 orthology_cazy (T395)
+        # 1.3.0 retired it (T370); 1.4.0 added cupp_group (T339); 1.5.0 orthology_cazy (T395); 1.6.0 cazy_family_candidate (T399)
+        assert vocab.version == "1.6.0"
         spec_row = next(row for row in _table_rows(_spec_section("### 4.1 Feature types")) if "`antismash_tfbs`" in row[0])
         assert "retired" in spec_row[3].lower() and "T370" in spec_row[3]
         dictionary_row = next(line for line in DICTIONARY.splitlines() if line.startswith("| `antismash_tfbs` |"))
@@ -744,4 +793,4 @@ class TestARetiredFeatureType:
         sample = TestTheSummariesReachTheDataset._tree(tmp_path, json.loads(parsed.model_dump_json()))
         enrichment = pipeline_runner.load_merged_dataset(sample / step_reports.BGC_MINING_REPORT)
         assert enrichment.failures == []
-        assert enrichment.data["bgcs"][0]["annotation"]["context_rows"][row.evidence_id]["feature_id"] == "DasR(+)"
+        assert "context_rows" not in enrichment.data["bgcs"][0]["annotation"]  # T350: the dataset carries none, the report keeps them

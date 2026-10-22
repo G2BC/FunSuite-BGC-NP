@@ -44,6 +44,7 @@ from ..defaults import available_cpus
 from ..pipeline_steps import BGC_ANNOTATE, BGC_MINING, CHEMICAL_STRUCTURE, STEPS, step_title
 from ..setup_envs import env_variables_warning
 from ..step_reports import pre_five_step_problem
+from .annotation_rows import ANNOTATION_ROWS_ENDPOINTS, MAX_BGC_ID_CHARS, AnnotationRowsLoader, AnnotationRowsRefused
 from .job_manager import JobManager, global_job_manager, pipeline_catalogue
 from .multipart import (
     BodyReader,
@@ -373,6 +374,21 @@ LAUNCHER_PATH_FIELDS = frozenset(
 MOVED_TO_BGC_ANNOTATE = ("interproscan", "smips")
 
 
+def find_sample_dir(results_dir: Path, name: str) -> Path | None:
+    """``results_dir / name`` when ``name`` is a directory directly under ``results_dir``, matched by its exact name; else ``None``.
+
+    Byte-wise against the directory listing (not ``Path.is_dir()``), so a case-insensitive filesystem such as the macOS
+    APFS default cannot resolve ``gca_x`` to ``GCA_x``; a name with a separator, ``.`` or ``..`` is no name. The one
+    lookup of ``GET /api/results`` and of the annotation-rows endpoints.
+    """
+    if not name or name in (".", "..") or name != os.path.basename(name) or not results_dir.is_dir():
+        return None
+    with os.scandir(results_dir) as entries:
+        if not any(entry.name == name and entry.is_dir() for entry in entries):
+            return None
+    return results_dir / name
+
+
 def parse_anchor_ids(raw: Any) -> list[str]:
     """Anchor gene IDs from a request: a list, or text separated by commas, semicolons,
     whitespace or new lines. Validated with the rules of ``cassis.pl --anchor``."""
@@ -651,6 +667,10 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
 
         if path in ("/api/results/download", "/api/download"):
             self._handle_download(query)
+            return
+
+        if path in ANNOTATION_ROWS_ENDPOINTS:
+            self._handle_annotation_rows(ANNOTATION_ROWS_ENDPOINTS[path], query)
             return
 
         if path == "/api/tools/availability":
@@ -1139,17 +1159,9 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
         and the dataset is served.
         """
         target = (sample_id or "").strip()
-        if not target or target in (".", "..") or target != os.path.basename(target):
+        sample_dir = find_sample_dir(self.results_dir, target)
+        if sample_dir is None:
             return None
-
-        # Byte-wise match against the directory listing (not Path.is_dir()), so a case-insensitive
-        # filesystem such as the macOS APFS default cannot resolve "gca_x" to "GCA_x".
-        if not self.results_dir.is_dir():
-            return None
-        with os.scandir(self.results_dir) as entries:
-            if not any(entry.name == target and entry.is_dir() for entry in entries):
-                return None
-        sample_dir = self.results_dir / target
 
         cand = sample_dir / "consolidated" / "fungi_bgc_consolidated.json"
         if not cand.is_file():
@@ -1175,6 +1187,47 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
         for warning in enrichment.warnings:
             logger.warning("Sample '%s': %s", target, warning)
         return enrichment.data
+
+    def _handle_annotation_rows(self, loader: AnnotationRowsLoader, query: dict[str, list[str]]) -> None:
+        """Serve one BGC's evidence rows (T350, ``server/annotation_rows.py``): the checks every endpoint of the family shares,
+        then ``loader(sample directory, bgc id)``.
+
+        ``sample`` is a plain name (400), ``bgc`` a non-empty id of at most ``MAX_BGC_ID_CHARS`` characters (400), the sample a
+        directory directly under the results root (404), its tree written in the five-step layout (409, the message every
+        reader gives); the loader's own refusals carry their status (``AnnotationRowsRefused``), anything else is a 500.
+        """
+        raw_sample = query.get("sample", [""])[0]
+        sample = plain_name(raw_sample)
+        if sample is None:
+            self.send_error_json(
+                "Missing or invalid 'sample' query parameter: it names the results directory <results>/<sample>, so it must "
+                "be a plain name (no '/', '\\', control characters or leading '.')",
+                status=HTTPStatus.BAD_REQUEST,
+            )
+            return
+        bgc_id = query.get("bgc", [""])[0]
+        if not bgc_id or len(bgc_id) > MAX_BGC_ID_CHARS:
+            self.send_error_json(
+                f"Missing or invalid 'bgc' query parameter: the id of one BGC of the sample (1 to {MAX_BGC_ID_CHARS} characters)",
+                status=HTTPStatus.BAD_REQUEST,
+            )
+            return
+        sample_dir = find_sample_dir(self.results_dir, sample)
+        if sample_dir is None:
+            self.send_error_json(f"No results directory found for sample '{sample}'", status=HTTPStatus.NOT_FOUND)
+            return
+        problem = pre_five_step_problem(sample_dir)
+        if problem:
+            self.send_error_json(f"Sample '{sample}' cannot be read: {problem}", status=HTTPStatus.CONFLICT)
+            return
+        try:
+            payload = loader(sample_dir, bgc_id)
+        except AnnotationRowsRefused as err:
+            if err.status >= HTTPStatus.INTERNAL_SERVER_ERROR:
+                logger.error("Sample '%s': %s", sample, err.message)
+            self.send_error_json(err.message, status=err.status)
+            return
+        self.send_json_response(payload)
 
     def _handle_download(self, query: dict[str, list[str]]) -> None:
         """Stream a complete ZIP archive containing all results and execution logs."""

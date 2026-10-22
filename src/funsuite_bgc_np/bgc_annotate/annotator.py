@@ -30,7 +30,8 @@ the list does not run is absent, never read from an earlier step run's tables.
 files alone may split what its rows depend on into what decides the tool run (``AnnotatorDescription.parameters``,
 in the cache key) and what decides only the reading of its output (``reading_parameters``, the reading key), and
 override :meth:`Annotator.reread`: a change of the reading then re-reads each cached chunk's raw files instead of
-running the tool again (``interproscan_ingest``: InterProScan and SMIPS, about an hour on a chromosome's BGC proteins).
+running the tool again (``interproscan_ingest``: InterProScan and SMIPS, about an hour on a chromosome's BGC proteins; ``dbcan``,
+T399: run_dbcan, a minute or two a chunk).
 """
 
 from __future__ import annotations
@@ -152,7 +153,7 @@ class AnnotatorDescription:
 
     ``reading_parameters`` (T333, decision 42): what decides only how the annotator reads its tool's output, never how
     the tool runs (its module's reading version, a FunSuite rule, a pinned table, the vocabulary), for an annotator that
-    can make its rows again from a chunk's kept raw files (:meth:`Annotator.reread`: ``interproscan_ingest``). They make
+    can make its rows again from a chunk's kept raw files (:meth:`Annotator.reread`: ``interproscan_ingest``, ``dbcan``). They make
     the **reading key**, apart from the cache key, which ``parameters`` and the rest still make: a cached chunk of the
     cache key whose reading key is another is re-read from its raw files, the tool not run, and a chunk whose raw files
     are gone runs again. A value is in one of the two, never both. Empty (every other annotator): there is no reading
@@ -394,7 +395,7 @@ def run_maker(run: str) -> str | None:
 
 def rereads(annotator: Annotator) -> bool:
     """Whether ``annotator`` makes its rows again from a chunk's kept raw files (it overrides :meth:`Annotator.reread`,
-    T333: ``interproscan_ingest``)."""
+    T333: ``interproscan_ingest``; T399: ``dbcan``)."""
     return type(annotator).reread is not Annotator.reread
 
 

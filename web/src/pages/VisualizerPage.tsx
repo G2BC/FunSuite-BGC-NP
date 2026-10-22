@@ -19,6 +19,7 @@ import { knownClusterHit } from '../utils/novelty';
 import { OrganismPanel } from '../components/common/OrganismPanel';
 import { NoBgcNotice } from '../components/common/NoBgcNotice';
 import { GenomicTrackCanvas } from '../components/visualizer/GenomicTrackCanvas';
+import { CassisBoundariesCard } from '../components/inspector/CassisBoundariesCard';
 import { MobilomeDeepDive } from '../components/inspector/MobilomeDeepDive';
 import { ToolConsensusMatrix } from '../components/inspector/ToolConsensusMatrix';
 import { SyntenyTab } from '../components/inspector/SyntenyTab';
@@ -281,6 +282,9 @@ export const VisualizerPage: React.FC<VisualizerPageProps> = ({ bgcId, tab: rout
         onPrevBgc={handlePrev}
         onNextBgc={handleNext}
       />
+
+      {/* T318: the CASSIS predictions of the BGC's borders, of both implementations; drawn only when the BGC has the list, collapsed until opened */}
+      <CassisBoundariesCard key={currentBgc.consolidated_id} bgc={currentBgc} onSelectGene={selectGeneAndShow} />
 
       {/* Inspection Tabs Navigation */}
       <div

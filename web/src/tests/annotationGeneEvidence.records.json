@@ -1,0 +1,1775 @@
+{
+ "source": "T352: the answers of GET /api/results/annotation-evidence (server/annotation_rows.py gene_evidence_rows, run on the branch's code) for BGC_002 and BGC_005 of the NC_007199.1 tree of T395b (Af293 chromosome 6, every default annotator, 883 BGC-level rows after T370), with the evidence ids each gene's summary lists (evidence_ids of bgc_annotate.json). The rows are the evidence tables' own (bgc_annotate/evidence/<annotator>.tsv), unedited.",
+ "bgcs": {
+  "BGC_002_NC_007199.1": {
+   "evidence_ids": {
+    "AFUA_6G00680": [
+     "337a08f8310070487e26",
+     "796d89c875018bfab001",
+     "8500ea28fdefdbbf1ff3",
+     "aea65030a1db25ced2f8",
+     "dc17cc45c7dfaac097e9",
+     "e936ebe2ea5d9e63caa5"
+    ],
+    "AFUA_6G00690": [
+     "0724ed0c0d5439e0c3dc",
+     "af0b31d3147af6412e6e",
+     "d3697d3df0bd4887b088"
+    ]
+   },
+   "response": {
+    "sample": "NC_007199.1",
+    "bgc_id": "BGC_002_NC_007199.1",
+    "count": 9,
+    "gene_rows": {
+     "AFUA_6G00680": {
+      "337a08f8310070487e26": {
+       "bgc_id": null,
+       "locus_tag": "AFUA_6G00680",
+       "protein_id": "XP_731488.3",
+       "bgc_ids": [
+        "BGC_002_NC_007199.1"
+       ],
+       "evidence_id": "337a08f8310070487e26",
+       "seq_key": "f2e5f7e0d19df8a8323efefebf97d480c80128fa256d0f218cf9bc33cf66bb2e",
+       "annotator": "localization",
+       "tool": "DeepLoc",
+       "tool_version": "2.1",
+       "db_name": null,
+       "db_version": null,
+       "method": "upstream:deeploc@2.1",
+       "feature_type": "subcellular_location",
+       "feature_id": "DeepLoc:Golgi_apparatus",
+       "feature_label": "Golgi apparatus",
+       "q_start": null,
+       "q_end": null,
+       "score": 0.6434999704360962,
+       "score_kind": "probability",
+       "evalue": null,
+       "identity": null,
+       "q_coverage": null,
+       "t_coverage": null,
+       "evidence_class": "ml_prediction",
+       "level_hint": "E4",
+       "qualifiers": {
+        "call": "localization",
+        "embedding": "esm1b_t33_650M_UR50S",
+        "localization_probabilities": {
+         "Cell membrane": 0.3325999975204468,
+         "Cytoplasm": 0.17839999496936798,
+         "Endoplasmic reticulum": 0.3474999964237213,
+         "Extracellular": 0.1712000072002411,
+         "Golgi apparatus": 0.6434999704360962,
+         "Lysosome/Vacuole": 0.41110000014305115,
+         "Mitochondrion": 0.06019999831914902,
+         "Nucleus": 0.20559999346733093,
+         "Peroxisome": 0.010999999940395355,
+         "Plastid": 0.002899999963119626
+        },
+        "localizations_called": [
+         "Golgi apparatus"
+        ],
+        "membrane_type_probabilities": {
+         "Lipid anchor": 0.0364999994635582,
+         "Peripheral": 0.04600000008940697,
+         "Soluble": 0.2799000144004822,
+         "Transmembrane": 0.9700999855995178
+        },
+        "membrane_types_called": [
+         "Transmembrane"
+        ],
+        "model": "Fast",
+        "residues_read": 297,
+        "sequence_length": 297,
+        "signals": [
+         "Signal peptide",
+         "Transmembrane domain"
+        ]
+       }
+      },
+      "796d89c875018bfab001": {
+       "bgc_id": null,
+       "locus_tag": "AFUA_6G00680",
+       "protein_id": "XP_731488.3",
+       "bgc_ids": [
+        "BGC_002_NC_007199.1"
+       ],
+       "evidence_id": "796d89c875018bfab001",
+       "seq_key": "f2e5f7e0d19df8a8323efefebf97d480c80128fa256d0f218cf9bc33cf66bb2e",
+       "annotator": "catalytic_integrity",
+       "tool": "funsuite",
+       "tool_version": "0.1.0",
+       "db_name": "catalytic_rules",
+       "db_version": "2454cb8e2c3f5810",
+       "method": "funsuite-heuristic:enzyme-integrity",
+       "feature_type": "integrity_status",
+       "feature_id": "PF11807:competent",
+       "feature_label": "DUF3328 (UstYa) copper-dependent oxidase (UstYa, PF11807.14): competent",
+       "q_start": 50,
+       "q_end": 272,
+       "score": null,
+       "score_kind": null,
+       "evalue": null,
+       "identity": null,
+       "q_coverage": null,
+       "t_coverage": 1.0,
+       "evidence_class": "rule_based_inference",
+       "level_hint": "E3",
+       "qualifiers": {
+        "aligned_match_states": [
+         2,
+         220
+        ],
+        "aligned_region": [
+         1,
+         297
+        ],
+        "aligner": "hmmalign (pyhmmer 0.12.3)",
+        "coverage": 1.0,
+        "coverage_of": "the model's extent: the match states the rule's cited references align to",
+        "degraded_means": "an essential residue of the family is not there; not a call that the protein is nonfunctional (spec §4.4, P9)",
+        "family": "DUF3328 (UstYa) copper-dependent oxidase",
+        "interproscan_locations": [
+         {
+          "end": 272,
+          "envelope_end": 272,
+          "envelope_start": 49,
+          "evalue": 7.1e-64,
+          "hmm_end": 220,
+          "hmm_start": 2,
+          "score": 227.1,
+          "start": 50
+         }
+        ],
+        "kind": "metal_ligand",
+        "lost_essential_sites": [],
+        "min_model_coverage": 0.7,
+        "model": "PF11807",
+        "model_coverage": 0.9955,
+        "model_extent": [
+         4,
+         220
+        ],
+        "model_length": 220,
+        "model_name": "UstYa",
+        "model_version": "PF11807.14",
+        "pfam_release": "38.2",
+        "reason": "every essential residue of the rule is present",
+        "rule": "duf3328_hxxhc",
+        "sites": [
+         {
+          "essential": true,
+          "expected": [
+           "H"
+          ],
+          "label": "first histidine of HxxHC motif 1",
+          "match_state": 132,
+          "observed": "H",
+          "position": 179,
+          "posterior_probability": "*",
+          "site": "hxxhc1_his1",
+          "state": "present"
+         },
+         {
+          "essential": true,
+          "expected": [
+           "H"
+          ],
+          "label": "second histidine of HxxHC motif 1",
+          "match_state": 135,
+          "observed": "H",
+          "position": 182,
+          "posterior_probability": "*",
+          "site": "hxxhc1_his2",
+          "state": "present"
+         },
+         {
+          "essential": true,
+          "expected": [
+           "C"
+          ],
+          "label": "cysteine of HxxHC motif 1",
+          "match_state": 136,
+          "observed": "C",
+          "position": 183,
+          "posterior_probability": "*",
+          "site": "hxxhc1_cys",
+          "state": "present"
+         },
+         {
+          "essential": true,
+          "expected": [
+           "H"
+          ],
+          "label": "first histidine of HxxHC motif 2",
+          "match_state": 165,
+          "observed": "H",
+          "position": 216,
+          "posterior_probability": "*",
+          "site": "hxxhc2_his1",
+          "state": "present"
+         },
+         {
+          "essential": true,
+          "expected": [
+           "H"
+          ],
+          "label": "second histidine of HxxHC motif 2",
+          "match_state": 168,
+          "observed": "H",
+          "position": 219,
+          "posterior_probability": "*",
+          "site": "hxxhc2_his2",
+          "state": "present"
+         },
+         {
+          "essential": true,
+          "expected": [
+           "C"
+          ],
+          "label": "cysteine of HxxHC motif 2",
+          "match_state": 169,
+          "observed": "C",
+          "position": 220,
+          "posterior_probability": "*",
+          "site": "hxxhc2_cys",
+          "state": "present"
+         }
+        ],
+        "status": "competent",
+        "status_rule": "truncated_model when the aligned match states cover less than the coverage threshold of the model's extent (the match states the rule's references align to) or do not reach an essential site; else degraded when an essential site holds another residue or a deletion; else competent; not_assessed when the protein's stretch does not align to the model",
+        "uncovered_essential_sites": []
+       }
+      },
+      "8500ea28fdefdbbf1ff3": {
+       "bgc_id": null,
+       "locus_tag": "AFUA_6G00680",
+       "protein_id": "XP_731488.3",
+       "bgc_ids": [
+        "BGC_002_NC_007199.1"
+       ],
+       "evidence_id": "8500ea28fdefdbbf1ff3",
+       "seq_key": "f2e5f7e0d19df8a8323efefebf97d480c80128fa256d0f218cf9bc33cf66bb2e",
+       "annotator": "antismash_harvest",
+       "tool": "antiSMASH",
+       "tool_version": "8.0.4",
+       "db_name": "Pfam-A",
+       "db_version": "35.0",
+       "method": "upstream:antiSMASH@8.0.4",
+       "feature_type": "antismash_pfam",
+       "feature_id": "PF11807",
+       "feature_label": "Mycotoxin biosynthesis protein UstYa",
+       "q_start": 51,
+       "q_end": 272,
+       "score": 201.2,
+       "score_kind": "bitscore",
+       "evalue": 2e-59,
+       "identity": null,
+       "q_coverage": null,
+       "t_coverage": null,
+       "evidence_class": "imported_tool_output",
+       "level_hint": "E3",
+       "qualifiers": {
+        "accession_version": "PF11807.11",
+        "antismash_cds": [
+         "AFUA_6G00680"
+        ],
+        "name": "UstYa",
+        "sources": [
+         "fullhmmer"
+        ]
+       }
+      },
+      "aea65030a1db25ced2f8": {
+       "bgc_id": null,
+       "locus_tag": "AFUA_6G00680",
+       "protein_id": "XP_731488.3",
+       "bgc_ids": [
+        "BGC_002_NC_007199.1"
+       ],
+       "evidence_id": "aea65030a1db25ced2f8",
+       "seq_key": "f2e5f7e0d19df8a8323efefebf97d480c80128fa256d0f218cf9bc33cf66bb2e",
+       "annotator": "context_ingest",
+       "tool": "bgc-finder",
+       "tool_version": "873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "db_name": null,
+       "db_version": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "feature_type": "corefinder_gene_role",
+       "feature_id": "biosynthetic",
+       "feature_label": null,
+       "q_start": null,
+       "q_end": null,
+       "score": null,
+       "score_kind": null,
+       "evalue": null,
+       "identity": null,
+       "q_coverage": null,
+       "t_coverage": null,
+       "evidence_class": "ml_prediction",
+       "level_hint": "E4",
+       "qualifiers": {
+        "locus_tags": [
+         "AFUA_6G00680"
+        ],
+        "sources": [
+         {
+          "bgc": "BGC_002_NC_007199.1",
+          "corefinder_input": "BGC_002_NC_007199.1",
+          "product": "RiPP",
+          "via": "consolidation --run-corefinder"
+         }
+        ]
+       }
+      },
+      "dc17cc45c7dfaac097e9": {
+       "bgc_id": null,
+       "locus_tag": "AFUA_6G00680",
+       "protein_id": "XP_731488.3",
+       "bgc_ids": [
+        "BGC_002_NC_007199.1"
+       ],
+       "evidence_id": "dc17cc45c7dfaac097e9",
+       "seq_key": "f2e5f7e0d19df8a8323efefebf97d480c80128fa256d0f218cf9bc33cf66bb2e",
+       "annotator": "interproscan_ingest",
+       "tool": "InterProScan",
+       "tool_version": "6.0.3.0",
+       "db_name": "Pfam",
+       "db_version": "38.2",
+       "method": "upstream:InterProScan@6.0.3.0",
+       "feature_type": "domain",
+       "feature_id": "PF11807",
+       "feature_label": "Mycotoxin biosynthesis protein UstYa",
+       "q_start": 50,
+       "q_end": 272,
+       "score": 227.1,
+       "score_kind": "bitscore",
+       "evalue": 7.1e-64,
+       "identity": null,
+       "q_coverage": null,
+       "t_coverage": 0.995455,
+       "evidence_class": "sequence_model_match",
+       "level_hint": "E3",
+       "qualifiers": {
+        "envelope_end": 272,
+        "envelope_start": 49,
+        "hmm_bounds": "C_TERMINAL_COMPLETE",
+        "hmm_end": 220,
+        "hmm_length": 220,
+        "hmm_start": 2,
+        "interpro": "IPR021765",
+        "interpro_description": "Mycotoxin biosynthesis protein UstYa-like",
+        "interpro_name": "UstYa-like",
+        "interpro_type": "Family",
+        "interproscan_model": "PF11807",
+        "match_evalue": 6.2e-64,
+        "match_score": 227.3,
+        "member": "Pfam",
+        "representative": false,
+        "signature_name": "UstYa",
+        "signature_type": "Family"
+       }
+      },
+      "e936ebe2ea5d9e63caa5": {
+       "bgc_id": null,
+       "locus_tag": "AFUA_6G00680",
+       "protein_id": "XP_731488.3",
+       "bgc_ids": [
+        "BGC_002_NC_007199.1"
+       ],
+       "evidence_id": "e936ebe2ea5d9e63caa5",
+       "seq_key": "f2e5f7e0d19df8a8323efefebf97d480c80128fa256d0f218cf9bc33cf66bb2e",
+       "annotator": "localization",
+       "tool": "DeepTMHMM2",
+       "tool_version": "0.1.0",
+       "db_name": null,
+       "db_version": null,
+       "method": "upstream:deeptmhmm2@0.1.0",
+       "feature_type": "tm_topology",
+       "feature_id": "DeepTMHMM2:TM_HELIX",
+       "feature_label": "Transmembrane alpha helix",
+       "q_start": 62,
+       "q_end": 79,
+       "score": null,
+       "score_kind": null,
+       "evalue": null,
+       "identity": null,
+       "q_coverage": null,
+       "t_coverage": null,
+       "evidence_class": "ml_prediction",
+       "level_hint": "E3",
+       "qualifiers": {
+        "interproscan_version": "6.0.3.0",
+        "library": "DeepTMHMM2",
+        "member": "DeepTMHMM2",
+        "model": "TM_HELIX",
+        "signature_name": "Transmembrane alpha helix",
+        "source": "interproscan6"
+       }
+      }
+     },
+     "AFUA_6G00690": {
+      "0724ed0c0d5439e0c3dc": {
+       "bgc_id": null,
+       "locus_tag": "AFUA_6G00690",
+       "protein_id": "XP_731487.1",
+       "bgc_ids": [
+        "BGC_002_NC_007199.1"
+       ],
+       "evidence_id": "0724ed0c0d5439e0c3dc",
+       "seq_key": "b0bb8925b6cd9723267c49acd7612c26214c0d5011557b75f41c3b70a17b61d7",
+       "annotator": "context_ingest",
+       "tool": "funbgcex",
+       "tool_version": "1.0.1",
+       "db_name": null,
+       "db_version": null,
+       "method": "upstream:funbgcex@1.0.1",
+       "feature_type": "miner_core_call",
+       "feature_id": "FunBGCeX:RiPP PP",
+       "feature_label": "RiPP PP",
+       "q_start": null,
+       "q_end": null,
+       "score": null,
+       "score_kind": null,
+       "evalue": null,
+       "identity": null,
+       "q_coverage": null,
+       "t_coverage": null,
+       "evidence_class": "imported_tool_output",
+       "level_hint": "E4",
+       "qualifiers": {
+        "locus_tags": [
+         "AFUA_6G00690"
+        ],
+        "sources": [
+         {
+          "labels": [
+           "RiPP PP"
+          ],
+          "raw_class": "RiPP PP",
+          "tool_prediction": "BGC2"
+         }
+        ]
+       }
+      },
+      "af0b31d3147af6412e6e": {
+       "bgc_id": null,
+       "locus_tag": "AFUA_6G00690",
+       "protein_id": "XP_731487.1",
+       "bgc_ids": [
+        "BGC_002_NC_007199.1"
+       ],
+       "evidence_id": "af0b31d3147af6412e6e",
+       "seq_key": "b0bb8925b6cd9723267c49acd7612c26214c0d5011557b75f41c3b70a17b61d7",
+       "annotator": "eggnog_mapper",
+       "tool": "eggNOG-mapper",
+       "tool_version": "3.0.0-beta6",
+       "db_name": "eggNOG",
+       "db_version": "7.0.0",
+       "method": "upstream:eggnog-mapper@3.0.0-beta6",
+       "feature_type": "cog_category",
+       "feature_id": "S",
+       "feature_label": "Function unknown",
+       "q_start": 1,
+       "q_end": 173,
+       "score": 137.0,
+       "score_kind": "bitscore",
+       "evalue": 2.44e-37,
+       "identity": 1.0,
+       "q_coverage": 0.812,
+       "t_coverage": 0.812,
+       "evidence_class": "orthology_transfer",
+       "level_hint": "E3",
+       "qualifiers": {
+        "basis": "seed_ortholog_alignment",
+        "from": "eggnog_category",
+        "seed_ortholog": "330879.Q4W922",
+        "seed_s_end": 173,
+        "seed_s_start": 1,
+        "tax_ceiling": "Eukaryota",
+        "value": "S"
+       }
+      },
+      "d3697d3df0bd4887b088": {
+       "bgc_id": null,
+       "locus_tag": "AFUA_6G00690",
+       "protein_id": "XP_731487.1",
+       "bgc_ids": [
+        "BGC_002_NC_007199.1"
+       ],
+       "evidence_id": "d3697d3df0bd4887b088",
+       "seq_key": "b0bb8925b6cd9723267c49acd7612c26214c0d5011557b75f41c3b70a17b61d7",
+       "annotator": "localization",
+       "tool": "DeepLoc",
+       "tool_version": "2.1",
+       "db_name": null,
+       "db_version": null,
+       "method": "upstream:deeploc@2.1",
+       "feature_type": "subcellular_location",
+       "feature_id": "DeepLoc:Extracellular",
+       "feature_label": "Extracellular",
+       "q_start": null,
+       "q_end": null,
+       "score": 0.9584000110626221,
+       "score_kind": "probability",
+       "evalue": null,
+       "identity": null,
+       "q_coverage": null,
+       "t_coverage": null,
+       "evidence_class": "ml_prediction",
+       "level_hint": "E4",
+       "qualifiers": {
+        "call": "localization",
+        "embedding": "esm1b_t33_650M_UR50S",
+        "localization_probabilities": {
+         "Cell membrane": 0.044199999421834946,
+         "Cytoplasm": 0.09629999846220016,
+         "Endoplasmic reticulum": 0.1031000018119812,
+         "Extracellular": 0.9584000110626221,
+         "Golgi apparatus": 0.06360000371932983,
+         "Lysosome/Vacuole": 0.08649999648332596,
+         "Mitochondrion": 0.039900001138448715,
+         "Nucleus": 0.05350000038743019,
+         "Peroxisome": 0.0007999999797903001,
+         "Plastid": 0.0019000000320374966
+        },
+        "localizations_called": [
+         "Extracellular"
+        ],
+        "membrane_type_probabilities": {
+         "Lipid anchor": 0.016499999910593033,
+         "Peripheral": 0.07880000025033951,
+         "Soluble": 0.9452999830245972,
+         "Transmembrane": 0.017000000923871994
+        },
+        "membrane_types_called": [
+         "Soluble"
+        ],
+        "model": "Fast",
+        "residues_read": 213,
+        "sequence_length": 213,
+        "signals": [
+         "Signal peptide"
+        ]
+       }
+      }
+     }
+    },
+    "tables": [
+     "bgc_annotate/evidence/antismash_harvest.tsv",
+     "bgc_annotate/evidence/catalytic_integrity.tsv",
+     "bgc_annotate/evidence/context_ingest.tsv",
+     "bgc_annotate/evidence/dbcan.tsv",
+     "bgc_annotate/evidence/eggnog_mapper.tsv",
+     "bgc_annotate/evidence/interproscan_ingest.tsv",
+     "bgc_annotate/evidence/localization.tsv",
+     "bgc_annotate/evidence/merops.tsv",
+     "bgc_annotate/evidence/p450.tsv",
+     "bgc_annotate/evidence/reference_homology.tsv",
+     "bgc_annotate/evidence/tcdb.tsv",
+     "bgc_annotate/evidence/transcription_factors.tsv"
+    ]
+   }
+  },
+  "BGC_005_NC_007199.1": {
+   "evidence_ids": {
+    "AFUA_6G07220": [
+     "229733bee7a366015596",
+     "7672aa6e2902009c9f0e",
+     "99f14beb9865d891c601",
+     "e92e0238ff83a21a83a9"
+    ],
+    "AFUA_6G07230": [
+     "1eed94753d13d78cc5ba",
+     "2bc2432e8d527db66276",
+     "3fdb9c0b5618d2a51dc4",
+     "6eec654c6849aa1a8266"
+    ],
+    "AFUA_6G07240": [
+     "08a3fd981d72959bc3ef",
+     "2da9ccca8e79415220fd",
+     "30b1c203a3f0e506b26a",
+     "31e8a688f2ed30f33121",
+     "33286f0001d85d2cabe5",
+     "4194293decf8274d6c7d",
+     "4f32521af01e63877d50",
+     "67037f13163e15e3a911",
+     "6ed461c913d968440c0e",
+     "8684b07f4cb2e40d8e05",
+     "88a132dc44c1702dd31d",
+     "8f459047198ef46fccf3",
+     "943da615b1e49d5869ed",
+     "948f9b7cae7706b53eb2",
+     "94e6942fc8af7b53ba31",
+     "cb305d526488ebb60552"
+    ]
+   },
+   "response": {
+    "sample": "NC_007199.1",
+    "bgc_id": "BGC_005_NC_007199.1",
+    "count": 24,
+    "gene_rows": {
+     "AFUA_6G07220": {
+      "229733bee7a366015596": {
+       "bgc_id": null,
+       "locus_tag": "AFUA_6G07220",
+       "protein_id": "XP_750615.1",
+       "bgc_ids": [
+        "BGC_005_NC_007199.1"
+       ],
+       "evidence_id": "229733bee7a366015596",
+       "seq_key": "623cc8c4bfebd5cedeff806d118f0f724b4d12e083964a81c41e1af518097524",
+       "annotator": "eggnog_mapper",
+       "tool": "eggNOG-mapper",
+       "tool_version": "3.0.0-beta6",
+       "db_name": "eggNOG",
+       "db_version": "7.0.0",
+       "method": "upstream:eggnog-mapper@3.0.0-beta6",
+       "feature_type": "ec_number",
+       "feature_id": "EC:7.2.2.8",
+       "feature_label": null,
+       "q_start": 1,
+       "q_end": 246,
+       "score": 485.0,
+       "score_kind": "bitscore",
+       "evalue": 1.76e-173,
+       "identity": 1.0,
+       "q_coverage": 1.0,
+       "t_coverage": 1.0,
+       "evidence_class": "orthology_transfer",
+       "level_hint": "E3",
+       "qualifiers": {
+        "basis": "seed_ortholog_alignment",
+        "confidence": "low",
+        "seed_ortholog": "330879.Q4WN87",
+        "seed_s_end": 246,
+        "seed_s_start": 1,
+        "supporting_only": "an EC number alone never raises a level (spec §5 rule 3)",
+        "tax_ceiling": "Eukaryota",
+        "value": "ec:7.2.2.8"
+       }
+      },
+      "7672aa6e2902009c9f0e": {
+       "bgc_id": null,
+       "locus_tag": "AFUA_6G07220",
+       "protein_id": "XP_750615.1",
+       "bgc_ids": [
+        "BGC_005_NC_007199.1"
+       ],
+       "evidence_id": "7672aa6e2902009c9f0e",
+       "seq_key": "623cc8c4bfebd5cedeff806d118f0f724b4d12e083964a81c41e1af518097524",
+       "annotator": "antismash_harvest",
+       "tool": "antiSMASH",
+       "tool_version": "8.0.4",
+       "db_name": "Pfam-A",
+       "db_version": "35.0",
+       "method": "upstream:antiSMASH@8.0.4",
+       "feature_type": "antismash_pfam",
+       "feature_id": "PF03364",
+       "feature_label": "Polyketide cyclase / dehydrase and lipid transport",
+       "q_start": 86,
+       "q_end": 237,
+       "score": 76.2,
+       "score_kind": "bitscore",
+       "evalue": 2.8e-21,
+       "identity": null,
+       "q_coverage": null,
+       "t_coverage": null,
+       "evidence_class": "imported_tool_output",
+       "level_hint": "E3",
+       "qualifiers": {
+        "accession_version": "PF03364.23",
+        "antismash_cds": [
+         "AFUA_6G07220"
+        ],
+        "name": "Polyketide_cyc",
+        "sources": [
+         "fullhmmer"
+        ]
+       }
+      },
+      "99f14beb9865d891c601": {
+       "bgc_id": null,
+       "locus_tag": "AFUA_6G07220",
+       "protein_id": "XP_750615.1",
+       "bgc_ids": [
+        "BGC_005_NC_007199.1"
+       ],
+       "evidence_id": "99f14beb9865d891c601",
+       "seq_key": "623cc8c4bfebd5cedeff806d118f0f724b4d12e083964a81c41e1af518097524",
+       "annotator": "localization",
+       "tool": "DeepLoc",
+       "tool_version": "2.1",
+       "db_name": null,
+       "db_version": null,
+       "method": "upstream:deeploc@2.1",
+       "feature_type": "subcellular_location",
+       "feature_id": "DeepLoc:Mitochondrion",
+       "feature_label": "Mitochondrion",
+       "q_start": null,
+       "q_end": null,
+       "score": 0.9248999953269958,
+       "score_kind": "probability",
+       "evalue": null,
+       "identity": null,
+       "q_coverage": null,
+       "t_coverage": null,
+       "evidence_class": "ml_prediction",
+       "level_hint": "E4",
+       "qualifiers": {
+        "call": "localization",
+        "embedding": "esm1b_t33_650M_UR50S",
+        "localization_probabilities": {
+         "Cell membrane": 0.05480000004172325,
+         "Cytoplasm": 0.09350000321865082,
+         "Endoplasmic reticulum": 0.051600001752376556,
+         "Extracellular": 0.04830000177025795,
+         "Golgi apparatus": 0.029200000688433647,
+         "Lysosome/Vacuole": 0.03500000014901161,
+         "Mitochondrion": 0.9248999953269958,
+         "Nucleus": 0.19840000569820404,
+         "Peroxisome": 0.02410000003874302,
+         "Plastid": 0.042500000447034836
+        },
+        "localizations_called": [
+         "Mitochondrion"
+        ],
+        "membrane_type_probabilities": {
+         "Lipid anchor": 0.061000000685453415,
+         "Peripheral": 0.8432999849319458,
+         "Soluble": 0.4246000051498413,
+         "Transmembrane": 0.08780000358819962
+        },
+        "membrane_types_called": [
+         "Peripheral"
+        ],
+        "model": "Fast",
+        "residues_read": 246,
+        "sequence_length": 246,
+        "signals": [
+         "Mitochondrial transit peptide"
+        ]
+       }
+      },
+      "e92e0238ff83a21a83a9": {
+       "bgc_id": null,
+       "locus_tag": "AFUA_6G07220",
+       "protein_id": "XP_750615.1",
+       "bgc_ids": [
+        "BGC_005_NC_007199.1"
+       ],
+       "evidence_id": "e92e0238ff83a21a83a9",
+       "seq_key": "623cc8c4bfebd5cedeff806d118f0f724b4d12e083964a81c41e1af518097524",
+       "annotator": "context_ingest",
+       "tool": "bgc-finder",
+       "tool_version": "873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "db_name": null,
+       "db_version": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "feature_type": "corefinder_gene_role",
+       "feature_id": "other",
+       "feature_label": null,
+       "q_start": null,
+       "q_end": null,
+       "score": null,
+       "score_kind": null,
+       "evalue": null,
+       "identity": null,
+       "q_coverage": null,
+       "t_coverage": null,
+       "evidence_class": "ml_prediction",
+       "level_hint": "E4",
+       "qualifiers": {
+        "locus_tags": [
+         "AFUA_6G07220"
+        ],
+        "sources": [
+         {
+          "bgc": "BGC_005_NC_007199.1",
+          "corefinder_input": "BGC_005_NC_007199.1",
+          "product": "Other",
+          "via": "consolidation --run-corefinder"
+         }
+        ]
+       }
+      }
+     },
+     "AFUA_6G07230": {
+      "1eed94753d13d78cc5ba": {
+       "bgc_id": null,
+       "locus_tag": "AFUA_6G07230",
+       "protein_id": "XP_750616.2",
+       "bgc_ids": [
+        "BGC_005_NC_007199.1"
+       ],
+       "evidence_id": "1eed94753d13d78cc5ba",
+       "seq_key": "67b195978a55c591a04da374262cb96654e73a57d0cc1fac457f2d72dcb8562d",
+       "annotator": "transcription_factors",
+       "tool": "funsuite",
+       "tool_version": "0.1.0",
+       "db_name": "tf_domains",
+       "db_version": "11e875eb38e55a8f",
+       "method": "funsuite-heuristic:tf-candidate",
+       "feature_type": "tf_candidate",
+       "feature_id": "tf",
+       "feature_label": "transcription factor: a DNA-binding domain of the PI's list",
+       "q_start": null,
+       "q_end": null,
+       "score": null,
+       "score_kind": null,
+       "evalue": null,
+       "identity": null,
+       "q_coverage": null,
+       "t_coverage": null,
+       "evidence_class": "rule_based_inference",
+       "level_hint": "E3",
+       "qualifiers": {
+        "conditional_families": [],
+        "coregulator_families": [],
+        "dbd_families": [
+         "IPR001138",
+         "PF04082"
+        ],
+        "rule": "tf: at least one dbd family of the PI's list (a te_confusable one does not count when the protein also matches a transposable-element family of te_domains.tsv; it then counts as conditional); tf_coregulator: else at least one coregulator family; conditional_only: else only conditional families"
+       }
+      },
+      "2bc2432e8d527db66276": {
+       "bgc_id": null,
+       "locus_tag": "AFUA_6G07230",
+       "protein_id": "XP_750616.2",
+       "bgc_ids": [
+        "BGC_005_NC_007199.1"
+       ],
+       "evidence_id": "2bc2432e8d527db66276",
+       "seq_key": "67b195978a55c591a04da374262cb96654e73a57d0cc1fac457f2d72dcb8562d",
+       "annotator": "localization",
+       "tool": "DeepLoc",
+       "tool_version": "2.1",
+       "db_name": null,
+       "db_version": null,
+       "method": "upstream:deeploc@2.1",
+       "feature_type": "subcellular_location",
+       "feature_id": "DeepLoc:Nucleus",
+       "feature_label": "Nucleus",
+       "q_start": null,
+       "q_end": null,
+       "score": 0.6807000041007996,
+       "score_kind": "probability",
+       "evalue": null,
+       "identity": null,
+       "q_coverage": null,
+       "t_coverage": null,
+       "evidence_class": "ml_prediction",
+       "level_hint": "E4",
+       "qualifiers": {
+        "call": "localization",
+        "embedding": "esm1b_t33_650M_UR50S",
+        "localization_probabilities": {
+         "Cell membrane": 0.16459999978542328,
+         "Cytoplasm": 0.4641999900341034,
+         "Endoplasmic reticulum": 0.0272000003606081,
+         "Extracellular": 0.013399999588727951,
+         "Golgi apparatus": 0.10040000081062317,
+         "Lysosome/Vacuole": 0.3598000109195709,
+         "Mitochondrion": 0.045899998396635056,
+         "Nucleus": 0.6807000041007996,
+         "Peroxisome": 0.017999999225139618,
+         "Plastid": 0.013399999588727951
+        },
+        "localizations_called": [
+         "Nucleus"
+        ],
+        "membrane_type_probabilities": {
+         "Lipid anchor": 0.040300000458955765,
+         "Peripheral": 0.3490999937057495,
+         "Soluble": 0.6625999808311462,
+         "Transmembrane": 0.24269999563694
+        },
+        "membrane_types_called": [
+         "Soluble"
+        ],
+        "model": "Fast",
+        "residues_read": 681,
+        "sequence_length": 681,
+        "signals": [
+         "Nuclear export signal"
+        ]
+       }
+      },
+      "3fdb9c0b5618d2a51dc4": {
+       "bgc_id": null,
+       "locus_tag": "AFUA_6G07230",
+       "protein_id": "XP_750616.2",
+       "bgc_ids": [
+        "BGC_005_NC_007199.1"
+       ],
+       "evidence_id": "3fdb9c0b5618d2a51dc4",
+       "seq_key": "67b195978a55c591a04da374262cb96654e73a57d0cc1fac457f2d72dcb8562d",
+       "annotator": "context_ingest",
+       "tool": "bgc-finder",
+       "tool_version": "873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "db_name": null,
+       "db_version": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "feature_type": "corefinder_gene_role",
+       "feature_id": "other",
+       "feature_label": null,
+       "q_start": null,
+       "q_end": null,
+       "score": null,
+       "score_kind": null,
+       "evalue": null,
+       "identity": null,
+       "q_coverage": null,
+       "t_coverage": null,
+       "evidence_class": "ml_prediction",
+       "level_hint": "E4",
+       "qualifiers": {
+        "locus_tags": [
+         "AFUA_6G07230"
+        ],
+        "sources": [
+         {
+          "bgc": "BGC_005_NC_007199.1",
+          "corefinder_input": "BGC_005_NC_007199.1",
+          "product": "Other",
+          "via": "consolidation --run-corefinder"
+         }
+        ]
+       }
+      },
+      "6eec654c6849aa1a8266": {
+       "bgc_id": null,
+       "locus_tag": "AFUA_6G07230",
+       "protein_id": "XP_750616.2",
+       "bgc_ids": [
+        "BGC_005_NC_007199.1"
+       ],
+       "evidence_id": "6eec654c6849aa1a8266",
+       "seq_key": "67b195978a55c591a04da374262cb96654e73a57d0cc1fac457f2d72dcb8562d",
+       "annotator": "catalytic_integrity",
+       "tool": "funsuite",
+       "tool_version": "0.1.0",
+       "db_name": "catalytic_rules",
+       "db_version": "2454cb8e2c3f5810",
+       "method": "funsuite-heuristic:enzyme-integrity",
+       "feature_type": "integrity_status",
+       "feature_id": "PF00172:competent",
+       "feature_label": "Zn(II)2Cys6 binuclear cluster DNA-binding domain (Zn_clus, PF00172.24): competent",
+       "q_start": 31,
+       "q_end": 62,
+       "score": null,
+       "score_kind": null,
+       "evalue": null,
+       "identity": null,
+       "q_coverage": null,
+       "t_coverage": 0.7949,
+       "evidence_class": "rule_based_inference",
+       "level_hint": "E3",
+       "qualifiers": {
+        "aligned_match_states": [
+         2,
+         32
+        ],
+        "aligned_region": [
+         1,
+         681
+        ],
+        "aligner": "hmmalign (pyhmmer 0.12.3)",
+        "coverage": 0.7949,
+        "coverage_of": "the model's extent: the match states the rule's cited references align to",
+        "degraded_means": "an essential residue of the family is not there; not a call that the protein is nonfunctional (spec §4.4, P9)",
+        "family": "Zn(II)2Cys6 binuclear cluster DNA-binding domain",
+        "interproscan_locations": [
+         {
+          "end": 62,
+          "envelope_end": 69,
+          "envelope_start": 30,
+          "evalue": 0.03,
+          "hmm_end": 32,
+          "hmm_start": 2,
+          "score": 25.7,
+          "start": 31
+         }
+        ],
+        "kind": "structural_metal",
+        "lost_essential_sites": [],
+        "min_model_coverage": 0.7,
+        "model": "PF00172",
+        "model_coverage": 0.7949,
+        "model_extent": [
+         1,
+         39
+        ],
+        "model_length": 39,
+        "model_name": "Zn_clus",
+        "model_version": "PF00172.24",
+        "pfam_release": "38.2",
+        "reason": "every essential residue of the rule is present",
+        "rule": "zn2cys6_zinc_cluster",
+        "sites": [
+         {
+          "essential": true,
+          "expected": [
+           "C"
+          ],
+          "label": "zinc-ligand cysteine 1 of the Zn2Cys6 cluster",
+          "match_state": 3,
+          "observed": "C",
+          "position": 32,
+          "posterior_probability": "*",
+          "site": "cys1",
+          "state": "present"
+         },
+         {
+          "essential": true,
+          "expected": [
+           "C"
+          ],
+          "label": "zinc-ligand cysteine 2 of the Zn2Cys6 cluster",
+          "match_state": 6,
+          "observed": "C",
+          "position": 35,
+          "posterior_probability": "*",
+          "site": "cys2",
+          "state": "present"
+         },
+         {
+          "essential": true,
+          "expected": [
+           "C"
+          ],
+          "label": "zinc-ligand cysteine 3 of the Zn2Cys6 cluster",
+          "match_state": 13,
+          "observed": "C",
+          "position": 42,
+          "posterior_probability": "*",
+          "site": "cys3",
+          "state": "present"
+         },
+         {
+          "essential": true,
+          "expected": [
+           "C"
+          ],
+          "label": "zinc-ligand cysteine 4 of the Zn2Cys6 cluster",
+          "match_state": 20,
+          "observed": "C",
+          "position": 48,
+          "posterior_probability": "*",
+          "site": "cys4",
+          "state": "present"
+         },
+         {
+          "essential": true,
+          "expected": [
+           "C"
+          ],
+          "label": "zinc-ligand cysteine 5 of the Zn2Cys6 cluster",
+          "match_state": 23,
+          "observed": "C",
+          "position": 51,
+          "posterior_probability": "*",
+          "site": "cys5",
+          "state": "present"
+         },
+         {
+          "essential": true,
+          "expected": [
+           "C"
+          ],
+          "label": "zinc-ligand cysteine 6 of the Zn2Cys6 cluster",
+          "match_state": 30,
+          "observed": "C",
+          "position": 60,
+          "posterior_probability": "9",
+          "site": "cys6",
+          "state": "present"
+         }
+        ],
+        "status": "competent",
+        "status_rule": "truncated_model when the aligned match states cover less than the coverage threshold of the model's extent (the match states the rule's references align to) or do not reach an essential site; else degraded when an essential site holds another residue or a deletion; else competent; not_assessed when the protein's stretch does not align to the model",
+        "uncovered_essential_sites": []
+       }
+      }
+     },
+     "AFUA_6G07240": {
+      "08a3fd981d72959bc3ef": {
+       "bgc_id": null,
+       "locus_tag": "AFUA_6G07240",
+       "protein_id": "XP_750617.1",
+       "bgc_ids": [
+        "BGC_005_NC_007199.1"
+       ],
+       "evidence_id": "08a3fd981d72959bc3ef",
+       "seq_key": "f37de8661af0a0bc423c498499690c79eccd11e422c30ce0300b8eacd2568cc8",
+       "annotator": "localization",
+       "tool": "DeepTMHMM2",
+       "tool_version": "0.1.0",
+       "db_name": null,
+       "db_version": null,
+       "method": "upstream:deeptmhmm2@0.1.0",
+       "feature_type": "tm_topology",
+       "feature_id": "DeepTMHMM2:TM_HELIX",
+       "feature_label": "Transmembrane alpha helix",
+       "q_start": 316,
+       "q_end": 333,
+       "score": null,
+       "score_kind": null,
+       "evalue": null,
+       "identity": null,
+       "q_coverage": null,
+       "t_coverage": null,
+       "evidence_class": "ml_prediction",
+       "level_hint": "E3",
+       "qualifiers": {
+        "interproscan_version": "6.0.3.0",
+        "library": "DeepTMHMM2",
+        "member": "DeepTMHMM2",
+        "model": "TM_HELIX",
+        "signature_name": "Transmembrane alpha helix",
+        "source": "interproscan6"
+       }
+      },
+      "2da9ccca8e79415220fd": {
+       "bgc_id": null,
+       "locus_tag": "AFUA_6G07240",
+       "protein_id": "XP_750617.1",
+       "bgc_ids": [
+        "BGC_005_NC_007199.1"
+       ],
+       "evidence_id": "2da9ccca8e79415220fd",
+       "seq_key": "f37de8661af0a0bc423c498499690c79eccd11e422c30ce0300b8eacd2568cc8",
+       "annotator": "context_ingest",
+       "tool": "bgc-finder",
+       "tool_version": "873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "db_name": null,
+       "db_version": null,
+       "method": "upstream:bgc-finder@873bd128d8defe0efbdf5eabd07101fe1f76f6f4",
+       "feature_type": "corefinder_gene_role",
+       "feature_id": "biosynthetic-additional",
+       "feature_label": null,
+       "q_start": null,
+       "q_end": null,
+       "score": null,
+       "score_kind": null,
+       "evalue": null,
+       "identity": null,
+       "q_coverage": null,
+       "t_coverage": null,
+       "evidence_class": "ml_prediction",
+       "level_hint": "E4",
+       "qualifiers": {
+        "locus_tags": [
+         "AFUA_6G07240"
+        ],
+        "sources": [
+         {
+          "bgc": "BGC_005_NC_007199.1",
+          "corefinder_input": "BGC_005_NC_007199.1",
+          "product": "Other",
+          "via": "consolidation --run-corefinder"
+         }
+        ]
+       }
+      },
+      "30b1c203a3f0e506b26a": {
+       "bgc_id": null,
+       "locus_tag": "AFUA_6G07240",
+       "protein_id": "XP_750617.1",
+       "bgc_ids": [
+        "BGC_005_NC_007199.1"
+       ],
+       "evidence_id": "30b1c203a3f0e506b26a",
+       "seq_key": "f37de8661af0a0bc423c498499690c79eccd11e422c30ce0300b8eacd2568cc8",
+       "annotator": "localization",
+       "tool": "DeepTMHMM2",
+       "tool_version": "0.1.0",
+       "db_name": null,
+       "db_version": null,
+       "method": "upstream:deeptmhmm2@0.1.0",
+       "feature_type": "tm_topology",
+       "feature_id": "DeepTMHMM2:TM_HELIX",
+       "feature_label": "Transmembrane alpha helix",
+       "q_start": 80,
+       "q_end": 100,
+       "score": null,
+       "score_kind": null,
+       "evalue": null,
+       "identity": null,
+       "q_coverage": null,
+       "t_coverage": null,
+       "evidence_class": "ml_prediction",
+       "level_hint": "E3",
+       "qualifiers": {
+        "interproscan_version": "6.0.3.0",
+        "library": "DeepTMHMM2",
+        "member": "DeepTMHMM2",
+        "model": "TM_HELIX",
+        "signature_name": "Transmembrane alpha helix",
+        "source": "interproscan6"
+       }
+      },
+      "31e8a688f2ed30f33121": {
+       "bgc_id": null,
+       "locus_tag": "AFUA_6G07240",
+       "protein_id": "XP_750617.1",
+       "bgc_ids": [
+        "BGC_005_NC_007199.1"
+       ],
+       "evidence_id": "31e8a688f2ed30f33121",
+       "seq_key": "f37de8661af0a0bc423c498499690c79eccd11e422c30ce0300b8eacd2568cc8",
+       "annotator": "localization",
+       "tool": "DeepLoc",
+       "tool_version": "2.1",
+       "db_name": null,
+       "db_version": null,
+       "method": "upstream:deeploc@2.1",
+       "feature_type": "subcellular_location",
+       "feature_id": "DeepLoc:Golgi_apparatus",
+       "feature_label": "Golgi apparatus",
+       "q_start": null,
+       "q_end": null,
+       "score": 0.6747000217437744,
+       "score_kind": "probability",
+       "evalue": null,
+       "identity": null,
+       "q_coverage": null,
+       "t_coverage": null,
+       "evidence_class": "ml_prediction",
+       "level_hint": "E4",
+       "qualifiers": {
+        "call": "localization",
+        "embedding": "esm1b_t33_650M_UR50S",
+        "localization_probabilities": {
+         "Cell membrane": 0.13860000669956207,
+         "Cytoplasm": 0.23690000176429749,
+         "Endoplasmic reticulum": 0.5735999941825867,
+         "Extracellular": 0.009800000116229057,
+         "Golgi apparatus": 0.6747000217437744,
+         "Lysosome/Vacuole": 0.41929998993873596,
+         "Mitochondrion": 0.5976999998092651,
+         "Nucleus": 0.21930000185966492,
+         "Peroxisome": 0.011599999852478504,
+         "Plastid": 0.03539999946951866
+        },
+        "localizations_called": [
+         "Golgi apparatus"
+        ],
+        "membrane_type_probabilities": {
+         "Lipid anchor": 0.009600000455975533,
+         "Peripheral": 0.11400000005960464,
+         "Soluble": 0.17399999499320984,
+         "Transmembrane": 0.977400004863739
+        },
+        "membrane_types_called": [
+         "Transmembrane"
+        ],
+        "model": "Fast",
+        "residues_read": 339,
+        "sequence_length": 339,
+        "signals": [
+         "Transmembrane domain"
+        ]
+       }
+      },
+      "33286f0001d85d2cabe5": {
+       "bgc_id": null,
+       "locus_tag": "AFUA_6G07240",
+       "protein_id": "XP_750617.1",
+       "bgc_ids": [
+        "BGC_005_NC_007199.1"
+       ],
+       "evidence_id": "33286f0001d85d2cabe5",
+       "seq_key": "f37de8661af0a0bc423c498499690c79eccd11e422c30ce0300b8eacd2568cc8",
+       "annotator": "localization",
+       "tool": "DeepTMHMM2",
+       "tool_version": "0.1.0",
+       "db_name": null,
+       "db_version": null,
+       "method": "upstream:deeptmhmm2@0.1.0",
+       "feature_type": "tm_topology",
+       "feature_id": "DeepTMHMM2:TM_HELIX",
+       "feature_label": "Transmembrane alpha helix",
+       "q_start": 215,
+       "q_end": 233,
+       "score": null,
+       "score_kind": null,
+       "evalue": null,
+       "identity": null,
+       "q_coverage": null,
+       "t_coverage": null,
+       "evidence_class": "ml_prediction",
+       "level_hint": "E3",
+       "qualifiers": {
+        "interproscan_version": "6.0.3.0",
+        "library": "DeepTMHMM2",
+        "member": "DeepTMHMM2",
+        "model": "TM_HELIX",
+        "signature_name": "Transmembrane alpha helix",
+        "source": "interproscan6"
+       }
+      },
+      "4194293decf8274d6c7d": {
+       "bgc_id": null,
+       "locus_tag": "AFUA_6G07240",
+       "protein_id": "XP_750617.1",
+       "bgc_ids": [
+        "BGC_005_NC_007199.1"
+       ],
+       "evidence_id": "4194293decf8274d6c7d",
+       "seq_key": "f37de8661af0a0bc423c498499690c79eccd11e422c30ce0300b8eacd2568cc8",
+       "annotator": "localization",
+       "tool": "DeepTMHMM2",
+       "tool_version": "0.1.0",
+       "db_name": null,
+       "db_version": null,
+       "method": "upstream:deeptmhmm2@0.1.0",
+       "feature_type": "tm_topology",
+       "feature_id": "DeepTMHMM2:TM_HELIX",
+       "feature_label": "Transmembrane alpha helix",
+       "q_start": 151,
+       "q_end": 167,
+       "score": null,
+       "score_kind": null,
+       "evalue": null,
+       "identity": null,
+       "q_coverage": null,
+       "t_coverage": null,
+       "evidence_class": "ml_prediction",
+       "level_hint": "E3",
+       "qualifiers": {
+        "interproscan_version": "6.0.3.0",
+        "library": "DeepTMHMM2",
+        "member": "DeepTMHMM2",
+        "model": "TM_HELIX",
+        "signature_name": "Transmembrane alpha helix",
+        "source": "interproscan6"
+       }
+      },
+      "4f32521af01e63877d50": {
+       "bgc_id": null,
+       "locus_tag": "AFUA_6G07240",
+       "protein_id": "XP_750617.1",
+       "bgc_ids": [
+        "BGC_005_NC_007199.1"
+       ],
+       "evidence_id": "4f32521af01e63877d50",
+       "seq_key": "f37de8661af0a0bc423c498499690c79eccd11e422c30ce0300b8eacd2568cc8",
+       "annotator": "localization",
+       "tool": "DeepTMHMM2",
+       "tool_version": "0.1.0",
+       "db_name": null,
+       "db_version": null,
+       "method": "upstream:deeptmhmm2@0.1.0",
+       "feature_type": "tm_topology",
+       "feature_id": "DeepTMHMM2:TM_HELIX",
+       "feature_label": "Transmembrane alpha helix",
+       "q_start": 50,
+       "q_end": 67,
+       "score": null,
+       "score_kind": null,
+       "evalue": null,
+       "identity": null,
+       "q_coverage": null,
+       "t_coverage": null,
+       "evidence_class": "ml_prediction",
+       "level_hint": "E3",
+       "qualifiers": {
+        "interproscan_version": "6.0.3.0",
+        "library": "DeepTMHMM2",
+        "member": "DeepTMHMM2",
+        "model": "TM_HELIX",
+        "signature_name": "Transmembrane alpha helix",
+        "source": "interproscan6"
+       }
+      },
+      "67037f13163e15e3a911": {
+       "bgc_id": null,
+       "locus_tag": "AFUA_6G07240",
+       "protein_id": "XP_750617.1",
+       "bgc_ids": [
+        "BGC_005_NC_007199.1"
+       ],
+       "evidence_id": "67037f13163e15e3a911",
+       "seq_key": "f37de8661af0a0bc423c498499690c79eccd11e422c30ce0300b8eacd2568cc8",
+       "annotator": "localization",
+       "tool": "DeepTMHMM2",
+       "tool_version": "0.1.0",
+       "db_name": null,
+       "db_version": null,
+       "method": "upstream:deeptmhmm2@0.1.0",
+       "feature_type": "tm_topology",
+       "feature_id": "DeepTMHMM2:TM_HELIX",
+       "feature_label": "Transmembrane alpha helix",
+       "q_start": 176,
+       "q_end": 193,
+       "score": null,
+       "score_kind": null,
+       "evalue": null,
+       "identity": null,
+       "q_coverage": null,
+       "t_coverage": null,
+       "evidence_class": "ml_prediction",
+       "level_hint": "E3",
+       "qualifiers": {
+        "interproscan_version": "6.0.3.0",
+        "library": "DeepTMHMM2",
+        "member": "DeepTMHMM2",
+        "model": "TM_HELIX",
+        "signature_name": "Transmembrane alpha helix",
+        "source": "interproscan6"
+       }
+      },
+      "6ed461c913d968440c0e": {
+       "bgc_id": null,
+       "locus_tag": "AFUA_6G07240",
+       "protein_id": "XP_750617.1",
+       "bgc_ids": [
+        "BGC_005_NC_007199.1"
+       ],
+       "evidence_id": "6ed461c913d968440c0e",
+       "seq_key": "f37de8661af0a0bc423c498499690c79eccd11e422c30ce0300b8eacd2568cc8",
+       "annotator": "context_ingest",
+       "tool": "funbgcex",
+       "tool_version": "1.0.1",
+       "db_name": null,
+       "db_version": null,
+       "method": "upstream:funbgcex@1.0.1",
+       "feature_type": "miner_core_call",
+       "feature_id": "FunBGCeX:PT (UbiA)",
+       "feature_label": "PT (UbiA)",
+       "q_start": null,
+       "q_end": null,
+       "score": null,
+       "score_kind": null,
+       "evalue": null,
+       "identity": null,
+       "q_coverage": null,
+       "t_coverage": null,
+       "evidence_class": "imported_tool_output",
+       "level_hint": "E3",
+       "qualifiers": {
+        "locus_tags": [
+         "AFUA_6G07240"
+        ],
+        "sources": [
+         {
+          "labels": [
+           "PT (UbiA)"
+          ],
+          "raw_class": "PT (UbiA)",
+          "tool_prediction": "BGC5"
+         }
+        ]
+       }
+      },
+      "8684b07f4cb2e40d8e05": {
+       "bgc_id": null,
+       "locus_tag": "AFUA_6G07240",
+       "protein_id": "XP_750617.1",
+       "bgc_ids": [
+        "BGC_005_NC_007199.1"
+       ],
+       "evidence_id": "8684b07f4cb2e40d8e05",
+       "seq_key": "f37de8661af0a0bc423c498499690c79eccd11e422c30ce0300b8eacd2568cc8",
+       "annotator": "interproscan_ingest",
+       "tool": "InterProScan",
+       "tool_version": "6.0.3.0",
+       "db_name": "Pfam",
+       "db_version": "38.2",
+       "method": "upstream:InterProScan@6.0.3.0",
+       "feature_type": "domain",
+       "feature_id": "PF01040",
+       "feature_label": "UbiA prenyltransferase family",
+       "q_start": 60,
+       "q_end": 316,
+       "score": 151.1,
+       "score_kind": "bitscore",
+       "evalue": 1.1e-40,
+       "identity": null,
+       "q_coverage": null,
+       "t_coverage": 0.956,
+       "evidence_class": "sequence_model_match",
+       "level_hint": "E3",
+       "qualifiers": {
+        "envelope_end": 329,
+        "envelope_start": 55,
+        "hmm_bounds": "INCOMPLETE",
+        "hmm_end": 244,
+        "hmm_length": 250,
+        "hmm_start": 6,
+        "interpro": "IPR000537",
+        "interpro_description": "UbiA prenyltransferase",
+        "interpro_name": "UbiA_prenyltransferase",
+        "interpro_type": "Family",
+        "interproscan_model": "PF01040",
+        "match_evalue": 8.3e-41,
+        "match_score": 151.5,
+        "member": "Pfam",
+        "representative": false,
+        "signature_name": "UbiA",
+        "signature_type": "Family"
+       }
+      },
+      "88a132dc44c1702dd31d": {
+       "bgc_id": null,
+       "locus_tag": "AFUA_6G07240",
+       "protein_id": "XP_750617.1",
+       "bgc_ids": [
+        "BGC_005_NC_007199.1"
+       ],
+       "evidence_id": "88a132dc44c1702dd31d",
+       "seq_key": "f37de8661af0a0bc423c498499690c79eccd11e422c30ce0300b8eacd2568cc8",
+       "annotator": "eggnog_mapper",
+       "tool": "eggNOG-mapper",
+       "tool_version": "3.0.0-beta6",
+       "db_name": "eggNOG",
+       "db_version": "7.0.0",
+       "method": "upstream:eggnog-mapper@3.0.0-beta6",
+       "feature_type": "ec_number",
+       "feature_id": "EC:2.5.1.39",
+       "feature_label": null,
+       "q_start": 1,
+       "q_end": 339,
+       "score": 684.0,
+       "score_kind": "bitscore",
+       "evalue": 5.2e-249,
+       "identity": 1.0,
+       "q_coverage": 1.0,
+       "t_coverage": 1.0,
+       "evidence_class": "orthology_transfer",
+       "level_hint": "E3",
+       "qualifiers": {
+        "basis": "seed_ortholog_alignment",
+        "confidence": "low",
+        "seed_ortholog": "330879.Q4WN85",
+        "seed_s_end": 339,
+        "seed_s_start": 1,
+        "supporting_only": "an EC number alone never raises a level (spec §5 rule 3)",
+        "tax_ceiling": "Eukaryota",
+        "value": "ec:2.5.1.39"
+       }
+      },
+      "8f459047198ef46fccf3": {
+       "bgc_id": null,
+       "locus_tag": "AFUA_6G07240",
+       "protein_id": "XP_750617.1",
+       "bgc_ids": [
+        "BGC_005_NC_007199.1"
+       ],
+       "evidence_id": "8f459047198ef46fccf3",
+       "seq_key": "f37de8661af0a0bc423c498499690c79eccd11e422c30ce0300b8eacd2568cc8",
+       "annotator": "localization",
+       "tool": "DeepTMHMM2",
+       "tool_version": "0.1.0",
+       "db_name": null,
+       "db_version": null,
+       "method": "upstream:deeptmhmm2@0.1.0",
+       "feature_type": "tm_topology",
+       "feature_id": "DeepTMHMM2:TM_HELIX",
+       "feature_label": "Transmembrane alpha helix",
+       "q_start": 284,
+       "q_end": 301,
+       "score": null,
+       "score_kind": null,
+       "evalue": null,
+       "identity": null,
+       "q_coverage": null,
+       "t_coverage": null,
+       "evidence_class": "ml_prediction",
+       "level_hint": "E3",
+       "qualifiers": {
+        "interproscan_version": "6.0.3.0",
+        "library": "DeepTMHMM2",
+        "member": "DeepTMHMM2",
+        "model": "TM_HELIX",
+        "signature_name": "Transmembrane alpha helix",
+        "source": "interproscan6"
+       }
+      },
+      "943da615b1e49d5869ed": {
+       "bgc_id": null,
+       "locus_tag": "AFUA_6G07240",
+       "protein_id": "XP_750617.1",
+       "bgc_ids": [
+        "BGC_005_NC_007199.1"
+       ],
+       "evidence_id": "943da615b1e49d5869ed",
+       "seq_key": "f37de8661af0a0bc423c498499690c79eccd11e422c30ce0300b8eacd2568cc8",
+       "annotator": "localization",
+       "tool": "DeepTMHMM2",
+       "tool_version": "0.1.0",
+       "db_name": null,
+       "db_version": null,
+       "method": "upstream:deeptmhmm2@0.1.0",
+       "feature_type": "tm_topology",
+       "feature_id": "DeepTMHMM2:TM_HELIX",
+       "feature_label": "Transmembrane alpha helix",
+       "q_start": 133,
+       "q_end": 149,
+       "score": null,
+       "score_kind": null,
+       "evalue": null,
+       "identity": null,
+       "q_coverage": null,
+       "t_coverage": null,
+       "evidence_class": "ml_prediction",
+       "level_hint": "E3",
+       "qualifiers": {
+        "interproscan_version": "6.0.3.0",
+        "library": "DeepTMHMM2",
+        "member": "DeepTMHMM2",
+        "model": "TM_HELIX",
+        "signature_name": "Transmembrane alpha helix",
+        "source": "interproscan6"
+       }
+      },
+      "948f9b7cae7706b53eb2": {
+       "bgc_id": null,
+       "locus_tag": "AFUA_6G07240",
+       "protein_id": "XP_750617.1",
+       "bgc_ids": [
+        "BGC_005_NC_007199.1"
+       ],
+       "evidence_id": "948f9b7cae7706b53eb2",
+       "seq_key": "f37de8661af0a0bc423c498499690c79eccd11e422c30ce0300b8eacd2568cc8",
+       "annotator": "localization",
+       "tool": "DeepTMHMM2",
+       "tool_version": "0.1.0",
+       "db_name": null,
+       "db_version": null,
+       "method": "upstream:deeptmhmm2@0.1.0",
+       "feature_type": "tm_topology",
+       "feature_id": "DeepTMHMM2:TM_HELIX",
+       "feature_label": "Transmembrane alpha helix",
+       "q_start": 261,
+       "q_end": 278,
+       "score": null,
+       "score_kind": null,
+       "evalue": null,
+       "identity": null,
+       "q_coverage": null,
+       "t_coverage": null,
+       "evidence_class": "ml_prediction",
+       "level_hint": "E3",
+       "qualifiers": {
+        "interproscan_version": "6.0.3.0",
+        "library": "DeepTMHMM2",
+        "member": "DeepTMHMM2",
+        "model": "TM_HELIX",
+        "signature_name": "Transmembrane alpha helix",
+        "source": "interproscan6"
+       }
+      },
+      "94e6942fc8af7b53ba31": {
+       "bgc_id": null,
+       "locus_tag": "AFUA_6G07240",
+       "protein_id": "XP_750617.1",
+       "bgc_ids": [
+        "BGC_005_NC_007199.1"
+       ],
+       "evidence_id": "94e6942fc8af7b53ba31",
+       "seq_key": "f37de8661af0a0bc423c498499690c79eccd11e422c30ce0300b8eacd2568cc8",
+       "annotator": "antismash_harvest",
+       "tool": "antiSMASH",
+       "tool_version": "8.0.4",
+       "db_name": "Pfam-A",
+       "db_version": "35.0",
+       "method": "upstream:antiSMASH@8.0.4",
+       "feature_type": "antismash_pfam",
+       "feature_id": "PF01040",
+       "feature_label": "UbiA prenyltransferase family",
+       "q_start": 60,
+       "q_end": 316,
+       "score": 137.1,
+       "score_kind": "bitscore",
+       "evalue": 6.7e-40,
+       "identity": null,
+       "q_coverage": null,
+       "t_coverage": null,
+       "evidence_class": "imported_tool_output",
+       "level_hint": "E3",
+       "qualifiers": {
+        "accession_version": "PF01040.21",
+        "antismash_cds": [
+         "AFUA_6G07240"
+        ],
+        "name": "UbiA",
+        "sources": [
+         "fullhmmer"
+        ]
+       }
+      },
+      "cb305d526488ebb60552": {
+       "bgc_id": null,
+       "locus_tag": "AFUA_6G07240",
+       "protein_id": "XP_750617.1",
+       "bgc_ids": [
+        "BGC_005_NC_007199.1"
+       ],
+       "evidence_id": "cb305d526488ebb60552",
+       "seq_key": "f37de8661af0a0bc423c498499690c79eccd11e422c30ce0300b8eacd2568cc8",
+       "annotator": "interproscan_ingest",
+       "tool": "SMIPS",
+       "tool_version": "cfbd7fc",
+       "db_name": null,
+       "db_version": null,
+       "method": "upstream:smips@cfbd7fc",
+       "feature_type": "miner_core_call",
+       "feature_id": "SMIPS:DMATS",
+       "feature_label": "DMATS (Prenyltransferase)",
+       "q_start": null,
+       "q_end": null,
+       "score": null,
+       "score_kind": null,
+       "evalue": null,
+       "identity": null,
+       "q_coverage": null,
+       "t_coverage": null,
+       "evidence_class": "imported_tool_output",
+       "level_hint": "E3",
+       "qualifiers": {
+        "anchor_type": "DMATS",
+        "cassis_anchor_candidate": true,
+        "domain_arrangement": "Prenyltransferase",
+        "domains": [
+         {
+          "annotation": [
+           "UbiA prenyltransferase"
+          ],
+          "ipr": [
+           "IPR000537"
+          ],
+          "name": "Prenyltransferase",
+          "start": 60,
+          "stop": 316,
+          "type": "DMATS"
+         }
+        ],
+        "smips_genes": [
+         "AFUA_6G07240"
+        ],
+        "source_file": "proteins.fasta.tsv.anchor_genes.csv"
+       }
+      }
+     }
+    },
+    "tables": [
+     "bgc_annotate/evidence/antismash_harvest.tsv",
+     "bgc_annotate/evidence/catalytic_integrity.tsv",
+     "bgc_annotate/evidence/context_ingest.tsv",
+     "bgc_annotate/evidence/dbcan.tsv",
+     "bgc_annotate/evidence/eggnog_mapper.tsv",
+     "bgc_annotate/evidence/interproscan_ingest.tsv",
+     "bgc_annotate/evidence/localization.tsv",
+     "bgc_annotate/evidence/merops.tsv",
+     "bgc_annotate/evidence/p450.tsv",
+     "bgc_annotate/evidence/reference_homology.tsv",
+     "bgc_annotate/evidence/tcdb.tsv",
+     "bgc_annotate/evidence/transcription_factors.tsv"
+    ]
+   }
+  }
+ }
+}

@@ -1294,6 +1294,559 @@ def test_export_cluster_artifacts(tmp_path: Path) -> None:
 
 
 # ------------------------------------------------------------------------------
+# Labels (T364, decisions 34 and 38): /gene and /product only when the input gave one
+# ------------------------------------------------------------------------------
+
+
+def _labelled_genbank_record() -> SeqRecord:
+    """Five genes on one contig; ``gene3`` is the PF05141 anchor. What each one's input gave:
+
+    ``gene1`` a /gene and a /product, ``gene2`` neither (only a ``Name``, an accession: no label), ``gene3`` (the
+    anchor) a /product that is not "isocyanide synthase" and no /gene, ``gene4`` a /product only, ``gene5`` an empty
+    /gene and /product.
+    """
+    rec = SeqRecord(Seq("ATGCGT" * 2500), id="contig_1", name="contig_1", description="")
+    rec.annotations["molecule_type"] = "DNA"
+    labels = {
+        "gene1": {"gene": ["pksA"], "product": ["polyketide synthase"]},
+        "gene2": {"Name": ["XP_000002.1"]},  # a Name is not INSDC: a leftover of a GFF3 conversion, no gene label
+        "gene3": {"product": ["conserved hypothetical protein"]},
+        "gene4": {"product": ["transporter"]},
+        "gene5": {"gene": [""], "product": [""]},
+    }
+    for index in range(1, 6):
+        tag = f"gene{index}"
+        loc = FeatureLocation(index * 2000, index * 2000 + 1000, strand=1)
+        rec.features.append(SeqFeature(loc, type="gene", qualifiers={"locus_tag": [tag], **labels[tag]}))
+        rec.features.append(
+            SeqFeature(
+                loc,
+                type="CDS",
+                qualifiers={
+                    "locus_tag": [tag],
+                    "protein_id": [f"prot_{tag}"],
+                    "translation": ["M" * 100],
+                    **labels[tag],
+                },
+            )
+        )
+    return rec
+
+
+def _labelled_gff3_dir(tmp_path: Path) -> Path:
+    """The same five CDS as a FASTA + GFF3 input (the GFF3 reader): the same labels, ``gene3`` the anchor."""
+    genome_dir = tmp_path / "labelled_gff"
+    genome_dir.mkdir()
+    (genome_dir / "genome.fna").write_text(">contig_1\n" + "ATGCGT" * 2500 + "\n", encoding="utf-8")
+    attributes = {
+        1: "gene=pksA;product=polyketide synthase",
+        2: "",
+        3: "product=conserved hypothetical protein",
+        4: "product=transporter",
+        5: "gene=;product=",
+        6: "",  # a gene line named it (below): that Name is the gene label, 6 has no product
+        7: "Name=XP_000007.1;protein_id=XP_000007.1",  # a CDS Name is an accession (NCBI): no label (T402 part 3)
+    }
+    lines = ["##gff-version 3\n"]
+    for index, extra in attributes.items():
+        start = index * 2000 + 1
+        attrs = f"ID=cds{index};locus_tag=gene{index}" + (f";{extra}" if extra else "")
+        if index == 6:
+            lines.append(f"contig_1\tNCBI\tgene\t{start}\t{start + 999}\t.\t+\t.\tID=gene-6;Name=named6;locus_tag=gene6\n")
+            attrs += ";Parent=gene-6"
+        if index == 7:  # the gene line only repeats the locus tag, the mRNA and the CDS carry accessions
+            lines.append(f"contig_1\tNCBI\tgene\t{start}\t{start + 999}\t.\t+\t.\tID=gene-7;Name=gene7;locus_tag=gene7\n")
+            lines.append(
+                f"contig_1\tNCBI\tmRNA\t{start}\t{start + 999}\t.\t+\t.\t"
+                "ID=rna-7;Parent=gene-7;Name=XM_000007.1;locus_tag=gene7\n"
+            )
+            attrs += ";Parent=rna-7"
+        lines.append(f"contig_1\tNCBI\tCDS\t{start}\t{start + 999}\t.\t+\t0\t{attrs}\n")
+    (genome_dir / "genome.gff3").write_text("".join(lines), encoding="utf-8")
+    return genome_dir
+
+
+def _export_labelled_locus(gdata: GenomeData, out: Path, anchor_tag: str = "gene3") -> SeqRecord:
+    anchor = _hit(gdata, anchor_tag)
+    locus = PredictedCluster(
+        cluster_id="ics_cluster_01",
+        anchor=anchor,
+        contig_id="contig_1",
+        cluster_start=gdata.all_cds[0].start,
+        cluster_end=gdata.all_cds[-1].end,
+        start_gene="gene1",
+        end_gene=gdata.all_cds[-1].locus_tag,
+        method=anchor_method_label(),
+        boundary_method=BOUNDARY_NOT_COMPUTED,
+        genes=list(gdata.all_cds),
+    )
+    export_cluster_artifacts([locus], gdata, out)
+    return SeqIO.read(out / f"{gdata.sample_name}_ics_cluster_01.gbk", "genbank")
+
+
+def _labels(record: SeqRecord, feature_type: str) -> dict[str, dict[str, list[str]]]:
+    """``{locus_tag: {"gene": [...], "product": [...]}}`` of the features of a type, a label only when it is written."""
+    return {
+        f.qualifiers["locus_tag"][0]: {k: f.qualifiers[k] for k in ("gene", "product") if k in f.qualifiers}
+        for f in record.features
+        if f.type == feature_type
+    }
+
+
+def test_the_genbank_reader_keeps_the_labels_the_input_gave_or_none(tmp_path: Path) -> None:
+    gdata = parse_genome_inputs(_genome_dir(tmp_path, _labelled_genbank_record()))
+    assert {c.locus_tag: (c.gene_name, c.product) for c in gdata.all_cds} == {
+        "gene1": ("pksA", "polyketide synthase"),
+        "gene2": (None, None),  # not the locus tag, not "hypothetical protein"
+        "gene3": (None, "conserved hypothetical protein"),
+        "gene4": (None, "transporter"),
+        "gene5": (None, None),  # an empty label is no label
+    }
+
+
+def test_the_gff3_reader_keeps_the_labels_the_input_gave_or_none(tmp_path: Path) -> None:
+    gdata = parse_genome_inputs(_labelled_gff3_dir(tmp_path))
+    assert {c.locus_tag: (c.gene_name, c.product) for c in gdata.all_cds} == {
+        "gene1": ("pksA", "polyketide synthase"),
+        "gene2": (None, None),
+        "gene3": (None, "conserved hypothetical protein"),
+        "gene4": (None, "transporter"),
+        "gene5": (None, None),
+        "gene6": ("named6", None),  # the Name of its gene line
+        "gene7": (None, None),  # the Name of its CDS (XP_000007.1) and mRNA (XM_000007.1) are accessions
+    }
+    # The CDS feature the GFF3 reader builds carries a /product only when the GFF3 gave one.
+    products = {c.locus_tag: c.feature.qualifiers.get("product") for c in gdata.all_cds}
+    assert products["gene2"] is None and products["gene5"] is None and products["gene6"] is None
+    assert products["gene1"] == ["polyketide synthase"]
+
+
+@pytest.mark.parametrize("source", ["genbank", "gff3"])
+def test_the_region_files_write_gene_and_product_only_when_the_input_gave_one(tmp_path: Path, source: str) -> None:
+    """In from either reader, out of the GenBank, the GFF3 and the FASTA of a locus: a label is there only if the input's was."""
+    genome_dir = (
+        _genome_dir(tmp_path, _labelled_genbank_record()) if source == "genbank" else _labelled_gff3_dir(tmp_path)
+    )
+    gdata = parse_genome_inputs(genome_dir)
+    out = tmp_path / "out"
+    record = _export_labelled_locus(gdata, out)
+
+    # /product is on the CDS and /gene on the gene feature (as before), each only when the input gave one. The anchor
+    # keeps the product its input gave it: no "isocyanide synthase" is written over it.
+    expected_products = {
+        "gene1": ["polyketide synthase"],
+        "gene3": ["conserved hypothetical protein"],
+        "gene4": ["transporter"],
+    }
+    expected_genes = {"gene1": ["pksA"]}
+    if source == "gff3":
+        expected_genes["gene6"] = ["named6"]  # gene7's CDS Name is an accession: no /gene (T402 part 3)
+    tags = [f"gene{i}" for i in range(1, 8 if source == "gff3" else 6)]
+    assert _labels(record, "CDS") == {
+        tag: ({"product": expected_products[tag]} if tag in expected_products else {}) for tag in tags
+    }
+    # The gene feature carries /locus_tag alone, as upstream's does, and a /gene only for a named gene.
+    assert _labels(record, "gene") == {
+        tag: ({"gene": expected_genes[tag]} if tag in expected_genes else {}) for tag in tags
+    }
+
+    anchor = next(f for f in record.features if f.type == "CDS" and f.qualifiers["locus_tag"] == ["gene3"])
+    assert anchor.qualifiers["gene_kind"] == ["biosynthetic"]  # the call is carried by the PF05141 evidence
+    assert "PF05141" in anchor.qualifiers["gene_functions"][0] and "PF05141" in anchor.qualifiers["sec_met_domain"][0]
+
+    text = (out / "genome_ics_cluster_01.gbk").read_text(encoding="utf-8") if source == "genbank" else (
+        out / "labelled_gff_ics_cluster_01.gbk"
+    ).read_text(encoding="utf-8")
+    assert "hypothetical protein" not in text.replace("conserved hypothetical protein", "")
+    assert "isocyanide synthase" not in text
+    gff = next(out.glob("*_ics_cluster_01.gff")).read_text(encoding="utf-8")
+    for tag in ("gene2", "gene5"):
+        rows = [line for line in gff.splitlines() if f"locus_tag={tag};" in line + ";"]
+        assert rows, tag
+        assert not any("product=" in line or "gene=" in line for line in rows), tag
+
+
+def test_an_anchor_with_no_product_in_the_input_gets_none_written(tmp_path: Path) -> None:
+    """The anchor's evidence is /gene_kind, /gene_functions and /sec_met_domain; its /product is the input's or absent."""
+    rec = _labelled_genbank_record()
+    gdata = parse_genome_inputs(_genome_dir(tmp_path, rec))
+    out = tmp_path / "out"
+    record = _export_labelled_locus(gdata, out, anchor_tag="gene2")
+    anchor = next(f for f in record.features if f.type == "CDS" and f.qualifiers["locus_tag"] == ["gene2"])
+    assert "product" not in anchor.qualifiers and "gene" not in anchor.qualifiers
+    assert anchor.qualifiers["gene_kind"] == ["biosynthetic"]
+    # The summary names the anchor by its identifiers, not by a label.
+    with open(out / "genome_ics_summary.tsv", encoding="utf-8") as fh:
+        row = next(csv.DictReader(fh, delimiter="\t"))
+    assert (row["anchor_locus_tag"], row["anchor_protein_id"]) == ("gene2", "prot_gene2")
+
+
+# ------------------------------------------------------------------------------
+# The GFF3 reader: one CDS per gene model, GFF3 values decoded (T402)
+# ------------------------------------------------------------------------------
+
+#: A 153 nt coding sequence: M, 19 K, 27 W, 3 G, then the stop codon.
+CODING = "ATG" + "AAA" * 19 + "TGG" * 27 + "GGT" * 3 + "TAA"
+PROTEIN = "M" + "K" * 19 + "W" * 27 + "G" * 3
+#: ``locus_tag, strand, [(start, end) 1-based of each exon in TRANSCRIPT order], GFF3 phase of the first exon``.
+EXON_GENES = [
+    ("PLUS2", 1, [(101, 190), (301, 363)], 0),  # exons of 90 + 63 nt, an intron of 110 nt between them
+    ("MINUS2", -1, [(801, 863), (601, 690)], 0),  # transcript order: the exon at the higher coordinates first
+    ("ONE", 1, [(1001, 1153)], 0),
+]
+
+
+def _genome_of_exon_genes() -> str:
+    """The contig of :data:`EXON_GENES`: every exon holds its slice of :data:`CODING` (reverse-complemented on the
+    minus strand), the rest is a filler that would translate to something else."""
+    genome = list("C" * 1200)
+    for _tag, strand, exons, _phase in EXON_GENES:
+        offset = 0
+        for start, end in exons:
+            piece = CODING[offset : offset + (end - start + 1)]
+            offset += end - start + 1
+            genome[start - 1 : end] = list(piece if strand == 1 else str(Seq(piece).reverse_complement()))
+        assert offset == len(CODING), _tag
+    return "".join(genome)
+
+
+def _gff3_of_exon_genes(*, ascending: bool = True, extra: str = "") -> str:
+    """An NCBI-style GFF3 of :data:`EXON_GENES`: a ``gene``, an ``mRNA`` and one ``CDS`` line per exon, all sharing
+    the ``ID`` and the ``Parent``, with the labels on every CDS line."""
+    lines = ["##gff-version 3\n"]
+    for tag, strand, exons, phase in EXON_GENES:
+        sign = "+" if strand == 1 else "-"
+        first, last = min(s for s, _ in exons), max(e for _, e in exons)
+        lines.append(f"contig_1\tRefSeq\tgene\t{first}\t{last}\t.\t{sign}\t.\tID=gene-{tag};Name={tag};locus_tag={tag}\n")
+        lines.append(f"contig_1\tRefSeq\tmRNA\t{first}\t{last}\t.\t{sign}\t.\tID=rna-{tag};Parent=gene-{tag};locus_tag={tag}\n")
+        in_file_order = sorted(exons) if ascending else sorted(exons, reverse=True)
+        for start, end in in_file_order:
+            part_phase = phase if (start, end) == exons[0] else 0
+            lines.append(
+                f"contig_1\tRefSeq\tCDS\t{start}\t{end}\t.\t{sign}\t{part_phase}\t"
+                f"ID=cds-{tag};Parent=rna-{tag};Name=XP_{tag};locus_tag={tag};protein_id=XP_{tag};product=protein of {tag}\n"
+            )
+    return "".join(lines) + extra
+
+
+def _exon_gff3_dir(tmp_path: Path, gff3: str, sequence: str | None = None, name: str = "exons") -> Path:
+    genome_dir = tmp_path / name
+    genome_dir.mkdir()
+    (genome_dir / "genome.fna").write_text(f">contig_1\n{sequence or _genome_of_exon_genes()}\n", encoding="utf-8")
+    (genome_dir / "genome.gff3").write_text(gff3, encoding="utf-8")
+    return genome_dir
+
+
+@pytest.mark.parametrize("ascending", [True, False], ids=["lines-ascending", "lines-descending"])
+def test_the_gff3_reader_makes_one_cds_of_the_exons_of_a_gene_model(tmp_path: Path, ascending: bool) -> None:
+    """The base made one CDS (and one translation) of every CDS line: 5 records for these 3 genes."""
+    gdata = parse_genome_inputs(_exon_gff3_dir(tmp_path, _gff3_of_exon_genes(ascending=ascending)))
+    by_tag = {c.locus_tag: c for c in gdata.all_cds}
+    assert sorted(by_tag) == ["MINUS2", "ONE", "PLUS2"] and len(gdata.all_cds) == 3
+    assert gdata.notes == []
+    for tag, strand, exons, _phase in EXON_GENES:
+        cds = by_tag[tag]
+        # the protein of the JOINED exons, not of one exon, and the span of the whole gene model
+        assert cds.protein_seq == PROTEIN, tag
+        assert cds.strand == strand and cds.protein_id == f"XP_{tag}" and cds.product == f"protein of {tag}"
+        assert (cds.start, cds.end) == (min(s for s, _ in exons) - 1, max(e for _, e in exons)), tag
+        # the parts are in transcript order, whatever the order of the lines (descending on the minus strand)
+        assert [(int(p.start) + 1, int(p.end)) for p in cds.feature.location.parts] == exons, tag
+        assert {p.strand for p in cds.feature.location.parts} == {strand}
+    assert [c.locus_tag for c in gdata.cds_by_contig["contig_1"]] == ["PLUS2", "MINUS2", "ONE"]  # by start
+
+
+def test_the_gff3_reader_applies_the_phase_of_the_first_part(tmp_path: Path) -> None:
+    """GFF3 phase 1: the first nucleotide of the CDS completes the previous codon; the base translated from it."""
+    sequence = "C" * 99 + "G" + CODING + "C" * 50  # one nucleotide ahead of the codon frame, at 100
+    gff3 = (
+        "##gff-version 3\n"
+        "contig_1\tRefSeq\tCDS\t100\t253\t.\t+\t1\tID=cds-P;Parent=rna-P;locus_tag=P\n"
+    )
+    cds = parse_genome_inputs(_exon_gff3_dir(tmp_path, gff3, sequence)).all_cds[0]
+    assert cds.protein_seq == PROTEIN
+    assert cds.feature.qualifiers["codon_start"] == ["2"]
+
+
+def test_the_two_readers_make_the_same_cds_of_the_same_genome(tmp_path: Path) -> None:
+    """The GenBank of the genome (joined CDS locations, the declared translations) and its FASTA + GFF3 read alike."""
+    sequence = _genome_of_exon_genes()
+    rec = SeqRecord(Seq(sequence), id="contig_1", name="contig_1", annotations={"molecule_type": "DNA"})
+    for tag, strand, exons, _phase in EXON_GENES:
+        parts = [FeatureLocation(s - 1, e, strand=strand) for s, e in exons]
+        rec.features.append(
+            SeqFeature(
+                CompoundLocation(parts) if len(parts) > 1 else parts[0],
+                type="CDS",
+                qualifiers={
+                    "locus_tag": [tag],
+                    "protein_id": [f"XP_{tag}"],
+                    "product": [f"protein of {tag}"],
+                    "translation": [PROTEIN],
+                },
+            )
+        )
+    from_genbank = parse_genome_inputs(_genome_dir(tmp_path, rec, "from_gbk"))
+    from_gff3 = parse_genome_inputs(_exon_gff3_dir(tmp_path, _gff3_of_exon_genes()))
+
+    def view(gdata: GenomeData) -> list[tuple]:
+        return [
+            (c.locus_tag, c.protein_id, c.gene_name, c.product, c.start, c.end, c.strand, c.protein_seq)
+            for c in gdata.all_cds
+        ]
+
+    # gene_name too (T402 part 3): the GFF3 gives these CDS an accession as their Name (`Name=XP_PLUS2`), and a gene line
+    # whose Name is the locus tag, where the GenBank gives no /gene: the two readers agree on "no label"
+    assert view(from_gff3) == view(from_genbank)
+    assert len(view(from_gff3)) == 3
+    assert {c.gene_name for c in from_gff3.all_cds} == {None}
+
+
+def test_the_gff3_reader_and_the_synthesis_group_the_cds_lines_alike(tmp_path: Path) -> None:
+    """One GFF3 reader serves the FASTA + GFF3 synthesis of the consolidation and icsbgc (T402): never two parsers."""
+    from funsuite_bgc_np.consolidation.genome_io import create_records_from_fasta_gff
+
+    genome_dir = _exon_gff3_dir(tmp_path, _gff3_of_exon_genes())
+    gdata = parse_genome_inputs(genome_dir)
+    synthesized = create_records_from_fasta_gff(genome_dir / "genome.fna", genome_dir / "genome.gff3")["contig_1"]
+    cds_features = {f.qualifiers["locus_tag"][0]: f for f in synthesized.features if f.type == "CDS"}
+    assert sorted(cds_features) == sorted(c.locus_tag for c in gdata.all_cds)
+    for cds in gdata.all_cds:
+        feature = cds_features[cds.locus_tag]
+        assert str(feature.location) == str(cds.feature.location), cds.locus_tag
+        assert feature.qualifiers["translation"] == [cds.protein_seq], cds.locus_tag
+        assert feature.qualifiers["codon_start"] == cds.feature.qualifiers["codon_start"], cds.locus_tag
+
+
+def _plus2_cds_lines(*specs: tuple[int, int, str]) -> str:
+    """PLUS2's exons as CDS lines of an NCBI-shaped GFF3: ``(start, end, attributes)`` each, phase 0, plus strand."""
+    header = (
+        "##gff-version 3\n"
+        "contig_1\tRefSeq\tgene\t101\t363\t.\t+\t.\tID=gene-PLUS2;locus_tag=PLUS2\n"
+        "contig_1\tRefSeq\tmRNA\t101\t363\t.\t+\t.\tID=rna-PLUS2;Parent=gene-PLUS2;locus_tag=PLUS2\n"
+    )
+    return header + "".join(f"contig_1\tRefSeq\tCDS\t{start}\t{end}\t.\t+\t0\t{attrs}\n" for start, end, attrs in specs)
+
+
+def test_the_gff3_reader_groups_the_cds_lines_by_id_first(tmp_path: Path) -> None:
+    """T409, decision 48: the lines that share an ID are one CDS whatever their Parent (GFF3 v1.26, seqret)."""
+    same_id = "ID=cds-PLUS2;locus_tag=PLUS2;product=protein of PLUS2"
+    gff3 = _plus2_cds_lines((101, 190, f"{same_id};Parent=rna-PLUS2"), (301, 363, f"{same_id};Parent=rna-OTHER"))
+    gdata = parse_genome_inputs(_exon_gff3_dir(tmp_path, gff3))
+    (cds,) = gdata.all_cds  # by the old key (Parent first) two fragments, each translated alone
+    assert cds.protein_seq == PROTEIN and (cds.start, cds.end) == (100, 363) and gdata.notes == []
+
+
+def test_the_gff3_reader_falls_back_to_the_parent_for_a_cds_line_with_no_id(tmp_path: Path) -> None:
+    """A CDS line without an ID is grouped by its Parent: the exons of a GFF3 that omits the ID are still one protein
+    (seqret would keep each line a feature of its own; the order ID, Parent, coordinates is the user's)."""
+    gff3 = _plus2_cds_lines((101, 190, "Parent=rna-PLUS2;locus_tag=PLUS2"), (301, 363, "Parent=rna-PLUS2;locus_tag=PLUS2"))
+    (cds,) = parse_genome_inputs(_exon_gff3_dir(tmp_path, gff3)).all_cds
+    assert cds.protein_seq == PROTEIN and cds.locus_tag == "PLUS2"
+
+
+def test_a_transcript_with_two_reading_frames_gives_two_proteins_and_a_note(tmp_path: Path) -> None:
+    """The specification's cds00003 / cds00004: one mRNA, two translation starts, two IDs. The second starts 12 nt later
+    in the same frame, so its protein is the first without its first four residues. Parent first, they were one CDS
+    of overlapping frames (one CDS of four exon parts)."""
+    gff3 = _plus2_cds_lines(
+        (101, 190, "ID=cds-A;Parent=rna-PLUS2"),
+        (301, 363, "ID=cds-A;Parent=rna-PLUS2"),
+        (113, 190, "ID=cds-B;Parent=rna-PLUS2"),
+        (301, 363, "ID=cds-B;Parent=rna-PLUS2"),
+    )
+    gdata = parse_genome_inputs(_exon_gff3_dir(tmp_path, gff3))
+    by_tag = {c.locus_tag: c for c in gdata.all_cds}
+    assert sorted(by_tag) == ["cds-A", "cds-B"]
+    assert by_tag["cds-A"].protein_seq == PROTEIN and by_tag["cds-B"].protein_seq == PROTEIN[4:]
+    assert (by_tag["cds-A"].start, by_tag["cds-B"].start) == (100, 112)
+    (note,) = gdata.notes
+    assert note.startswith("1 transcript(s) of the GFF3 have CDS lines with more than one ID (first: rna-PLUS2)")
+
+
+def test_a_gff3_that_gives_every_exon_its_own_id_is_read_as_fragments_and_says_so(tmp_path: Path) -> None:
+    """The layout of T402's bug, now what the ID rule makes of a GFF3 that numbers its exons (`ID=T.CDS.1`, `T.CDS.2`):
+    one CDS per line, each exon translated alone, and a note that counts the transcripts so it is not silent.
+    By the old key (Parent first) this was one protein."""
+    gff3 = _plus2_cds_lines((101, 190, "ID=PLUS2.CDS.1;Parent=rna-PLUS2"), (301, 363, "ID=PLUS2.CDS.2;Parent=rna-PLUS2"))
+    gdata = parse_genome_inputs(_exon_gff3_dir(tmp_path, gff3))
+    assert {c.locus_tag: c.protein_seq for c in gdata.all_cds} == {"PLUS2.CDS.1": PROTEIN[:30], "PLUS2.CDS.2": PROTEIN[30:]}
+    (note,) = gdata.notes
+    assert "1 transcript(s)" in note and "the CDS lines of a protein must share one ID" in note
+
+
+def _region_features(record: SeqRecord) -> list[tuple]:
+    """Every feature of a region GenBank as ``(type, location, qualifiers)``, but the ``source`` (organism, the sample)."""
+    return [
+        (f.type, str(f.location), {k: v for k, v in sorted(f.qualifiers.items())})
+        for f in record.features
+        if f.type != "source"
+    ]
+
+
+def test_the_region_files_of_the_two_readers_are_the_same_feature_by_feature(tmp_path: Path) -> None:
+    """The same genome from its GenBank and from its NCBI-shaped FASTA + GFF3 (T402 part 3, decision 47).
+
+    The GFF3 gives every CDS ``Name=XP_<tag>`` (its protein accession) and every gene line ``Name=<tag>`` (its locus
+    tag, what NCBI writes for a gene with no symbol), where the GenBank gives no ``/gene``: the region files must not
+    differ by a ``/gene`` (the base wrote ``/gene="XP_PLUS2"`` on the GFF3 route's gene features).
+    """
+    sequence = _genome_of_exon_genes()
+    rec = SeqRecord(Seq(sequence), id="contig_1", name="contig_1", annotations={"molecule_type": "DNA"})
+    for tag, strand, exons, _phase in EXON_GENES:
+        parts = [FeatureLocation(s - 1, e, strand=strand) for s, e in exons]
+        rec.features.append(
+            SeqFeature(
+                CompoundLocation(parts) if len(parts) > 1 else parts[0],
+                type="CDS",
+                qualifiers={
+                    "locus_tag": [tag],
+                    "protein_id": [f"XP_{tag}"],
+                    "product": [f"protein of {tag}"],
+                    "translation": [PROTEIN],
+                },
+            )
+        )
+    records = {}
+    for name, genome_dir in (
+        ("genbank", _genome_dir(tmp_path, rec, "from_gbk")),
+        ("gff3", _exon_gff3_dir(tmp_path, _gff3_of_exon_genes(), name="from_gff3")),
+    ):
+        gdata = parse_genome_inputs(genome_dir)
+        records[name] = _export_labelled_locus(gdata, tmp_path / f"out_{name}", anchor_tag="ONE")
+    assert [f for f in _region_features(records["gff3"]) if f[0] == "gene"], "the locus holds gene features"
+    assert _region_features(records["gff3"]) == _region_features(records["genbank"])
+    assert all("gene" not in f.qualifiers for f in records["gff3"].features)
+
+
+def test_a_gene_line_name_that_is_a_symbol_reaches_the_region_files(tmp_path: Path) -> None:
+    """The label the input gave on the gene line is written as `/gene` on the gene feature, the accession is not."""
+    gff3 = _gff3_of_exon_genes().replace("ID=gene-ONE;Name=ONE;", "ID=gene-ONE;Name=xanB;")
+    gdata = parse_genome_inputs(_exon_gff3_dir(tmp_path, gff3))
+    assert {c.locus_tag: c.gene_name for c in gdata.all_cds} == {"PLUS2": None, "MINUS2": None, "ONE": "xanB"}
+    record = _export_labelled_locus(gdata, tmp_path / "out", anchor_tag="ONE")
+    assert _labels(record, "gene") == {"PLUS2": {}, "MINUS2": {}, "ONE": {"gene": ["xanB"]}}
+    assert "XP_ONE" not in str([f.qualifiers.get("gene") for f in record.features])
+
+
+def test_the_gff3_reader_skips_and_says_a_cds_whose_parts_disagree_on_strand(tmp_path: Path) -> None:
+    """Never forced to one strand: parts on both strands (trans-splicing), and a part whose strand column is `.`."""
+    gff3 = _gff3_of_exon_genes() + (
+        "contig_1\tRefSeq\tCDS\t1\t60\t.\t+\t0\tID=cds-MIXED;Parent=rna-MIXED;locus_tag=MIXED\n"
+        "contig_1\tRefSeq\tCDS\t601\t660\t.\t-\t0\tID=cds-MIXED;Parent=rna-MIXED;locus_tag=MIXED\n"
+        "contig_1\tRefSeq\tCDS\t1\t60\t.\t+\t0\tID=cds-HALF;Parent=rna-HALF;locus_tag=HALF\n"
+        "contig_1\tRefSeq\tCDS\t601\t660\t.\t.\t0\tID=cds-HALF;Parent=rna-HALF;locus_tag=HALF\n"
+    )
+    gdata = parse_genome_inputs(_exon_gff3_dir(tmp_path, gff3))
+    assert sorted(c.locus_tag for c in gdata.all_cds) == ["MINUS2", "ONE", "PLUS2"]
+    assert gdata.notes == [
+        "1 CDS feature(s) with no single strand (the CDS lines of one gene model on both strands) were "
+        "skipped: they are not scanned for PF05141 and not placed in a locus, because their "
+        "orientation would have to be invented (read as forward)",
+        "1 CDS feature(s) with no single strand (a GFF3 strand column that is not '+' or '-') were "
+        "skipped: they are not scanned for PF05141 and not placed in a locus, because their "
+        "orientation would have to be invented (read as forward)",
+    ]
+
+
+def test_the_gff3_reader_skips_and_says_a_cds_on_two_records_and_one_it_cannot_translate(tmp_path: Path) -> None:
+    sequence = _genome_of_exon_genes()
+    with_stop = sequence[:1099] + "TAA" + sequence[1102:]  # an in-frame stop inside ONE (1001..1153, +)
+    genome_dir = _exon_gff3_dir(
+        tmp_path,
+        _gff3_of_exon_genes()
+        + "contig_1\tRefSeq\tCDS\t1\t60\t.\t+\t0\tID=cds-SPLIT;Parent=rna-SPLIT;locus_tag=SPLIT\n"
+        + "contig_2\tRefSeq\tCDS\t1\t60\t.\t+\t0\tID=cds-SPLIT;Parent=rna-SPLIT;locus_tag=SPLIT\n"
+        + "contig_9\tRefSeq\tCDS\t1\t60\t.\t+\t0\tID=cds-ELSEWHERE;Parent=rna-ELSEWHERE;locus_tag=ELSEWHERE\n",
+        with_stop,
+    )
+    with open(genome_dir / "genome.fna", "a", encoding="utf-8") as fh:
+        fh.write(">contig_2\n" + "ATG" * 40 + "\n")
+    gdata = parse_genome_inputs(genome_dir)
+    by_tag = {c.locus_tag: c for c in gdata.all_cds}
+    assert sorted(by_tag) == ["MINUS2", "ONE", "PLUS2"]  # SPLIT is on two records, ELSEWHERE on none of the FASTA
+    assert by_tag["ONE"].protein_seq == ""  # the base scanned the prefix before the stop
+    assert gdata.notes == [
+        "1 CDS feature(s) whose CDS lines lie on more than one record of the FASTA were skipped: they are not "
+        "scanned for PF05141 and not placed in a locus, because a locus lies on one record",
+        "1 CDS feature(s) with no protein derivable from the FASTA and the GFF3 (1 internal stop codon) were not "
+        "scanned for PF05141",
+    ]
+
+
+def _escaped_gff3_dir(tmp_path: Path) -> Path:
+    attributes = {
+        "A": "product=Pfs%2C NACHT and Ankyrin domain protein;gene=pks%3BA",  # escaped comma, semicolon
+        "B": "product=x%3Dy %26 z %25 100%25;gene=n%C3%A9",  # =, &, %, a two-byte character
+        "C": "product=conserved, hypothetical;gene=bad%FF",  # an unescaped comma stays; invalid UTF-8 stays
+        "D": "product=50% pure",  # a % that starts no escape
+    }
+    genome_dir = tmp_path / "escaped"
+    genome_dir.mkdir()
+    (genome_dir / "genome.fna").write_text(">contig_1\n" + "ATGCGT" * 2500 + "\n", encoding="utf-8")
+    lines = ["##gff-version 3\n"]
+    for index, (tag, extra) in enumerate(attributes.items()):
+        start = index * 2000 + 1
+        lines.append(
+            f"contig_1\tNCBI\tCDS\t{start}\t{start + 998}\t.\t+\t0\tID=cds{tag};locus_tag=gene{tag};{extra}\n"
+        )
+    (genome_dir / "genome.gff3").write_text("".join(lines), encoding="utf-8")
+    return genome_dir
+
+
+def test_the_gff3_reader_decodes_the_percent_escapes_of_the_labels(tmp_path: Path) -> None:
+    """GFF3 v1.26: `,` `;` `=` `&` and `%` in a value are written `%2C` `%3B` `%3D` `%26` `%25`; the base kept them."""
+    gdata = parse_genome_inputs(_escaped_gff3_dir(tmp_path))
+    assert {c.locus_tag: (c.gene_name, c.product) for c in gdata.all_cds} == {
+        "geneA": ("pks;A", "Pfs, NACHT and Ankyrin domain protein"),
+        "geneB": ("n\u00e9", "x=y & z % 100%"),
+        "geneC": ("bad%FF", "conserved, hypothetical"),
+        "geneD": (None, "50% pure"),
+    }
+    assert all(c.feature.qualifiers.get("product") == [c.product] for c in gdata.all_cds)
+
+
+def test_the_locus_files_write_the_decoded_label_and_the_gff3_encodes_it_again(tmp_path: Path) -> None:
+    """`product=a%2C b` reads `a, b`, the GenBank says `a, b` and the locus GFF3 writes `a%2C b` back (T402)."""
+    from funsuite_bgc_np.consolidation.genome_io import parse_gff3_attribute_texts
+
+    gdata = parse_genome_inputs(_escaped_gff3_dir(tmp_path))
+    anchor = next(c for c in gdata.all_cds if c.locus_tag == "geneA")
+    locus = PredictedCluster(
+        cluster_id="ics_cluster_01",
+        anchor=ICSAnchorHit(cds=anchor, score=250.0, evalue=1e-50),
+        contig_id="contig_1",
+        cluster_start=gdata.all_cds[0].start,
+        cluster_end=gdata.all_cds[-1].end,
+        start_gene="geneA",
+        end_gene="geneD",
+        method=anchor_method_label(),
+        boundary_method=BOUNDARY_NOT_COMPUTED,
+        genes=list(gdata.all_cds),
+    )
+    out = tmp_path / "out"
+    export_cluster_artifacts([locus], gdata, out)
+
+    record = SeqIO.read(out / "escaped_ics_cluster_01.gbk", "genbank")
+    products = {f.qualifiers["locus_tag"][0]: f.qualifiers.get("product") for f in record.features if f.type == "CDS"}
+    assert products["geneA"] == ["Pfs, NACHT and Ankyrin domain protein"]
+    assert products["geneB"] == ["x=y & z % 100%"]
+
+    rows = {}
+    for line in (out / "escaped_ics_cluster_01.gff").read_text(encoding="utf-8").splitlines():
+        fields = line.split("\t")
+        if len(fields) == 9 and fields[2] == "CDS":
+            rows[fields[8].split("locus_tag=")[1].split(";")[0]] = fields[8]
+    assert "product=Pfs%2C NACHT and Ankyrin domain protein;" in rows["geneA"] + ";"
+    assert "product=x%3Dy %26 z %25 100%25" in rows["geneB"]
+    assert "%2C" in rows["geneA"] and "," not in rows["geneA"].split("translation=")[0].replace(";", "").replace("=", "")
+    # the written GFF3 reads back to the labels it was made from (the sec_met_domain comma of the anchor is escaped too)
+    read_back = parse_gff3_attribute_texts(rows["geneA"])
+    assert read_back["product"] == "Pfs, NACHT and Ankyrin domain protein"
+    assert read_back["sec_met_domain"].startswith("PF05141 (E-value: 1.00e-50, bitscore: 250.0)")
+
+
+# ------------------------------------------------------------------------------
 # run_icsbgc
 # ------------------------------------------------------------------------------
 

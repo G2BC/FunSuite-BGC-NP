@@ -19,7 +19,7 @@ and gives each translation its sequence key (§1.5). Every annotator then runs o
   result in the step's InterProScan run): the chunk keeps each protein's digest, and a cached protein is served only
   while its digest is the current one, so a protein whose digest changed is searched again, alone;
 - an annotator whose rows are made from its chunks' kept raw files alone may give what decides only the reading of its
-  tool's output apart (``AnnotatorDescription.reading_parameters``, T333, decision 42: ``interproscan_ingest``): they
+  tool's output apart (``AnnotatorDescription.reading_parameters``, T333, decision 42: ``interproscan_ingest``, and ``dbcan`` since T399): they
   make the **reading key**, kept in each chunk beside the cache key, which then holds the tool run alone. A cached chunk
   of the cache key whose reading key is another is **re-read** from its raw files (``Annotator.reread``), the tool not
   run, and written again with this reading; one whose raw files are gone runs again (the log says so). A cache written

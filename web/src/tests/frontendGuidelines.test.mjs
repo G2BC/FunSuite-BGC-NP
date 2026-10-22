@@ -146,6 +146,62 @@ function findOpeningTags(code, tagName) {
   return tags;
 }
 
+// T405: every launcher checkbox keeps its 16 x 16 px box. A native checkbox in the `flex` label row of its option is a flex item
+// with `flex-shrink: 1`, so the row's long text squeezed it: the icsBGC anchor-scan, CHAMOIS and Deep-PK boxes measured 13 x 16 px at
+// 390 and 320 px while the PARAS and CUPP boxes, which carry `shrink-0`, stayed 16 x 16 (headless Chrome 155, the launcher with a
+// genome staged). `w-4 h-4` sets the size at rest and `shrink-0` keeps it in a row that runs out of room. Returns the problems found
+// in HomePage's source (empty when all hold): each of the six launcher checkboxes is rendered, and every checkbox the page renders,
+// a new one included, spells all three classes in a plain `className="..."` string (a template literal cannot be read: it fails).
+// T408 (AGENTS.md rule 3, WCAG 2.5.8): the label that wraps a checkbox is its click target, so it is at least 24 px tall BY CLASS too.
+// An option row (the icsBGC, CUPP, PARAS, CHAMOIS and Deep-PK ones) spells `min-h-6 py-0.5` in a plain `className="..."` string: the
+// icsBGC row was 20 px high at 1280 px, where its text is one line, and 100 and 140 px at 390 and 320 px, so only a minimum height
+// holds it at every width. A tool card is a whole-card label whose `p-3.5` alone makes it 28 px and more (91 px measured).
+const LAUNCHER_CHECKBOXES = ['(tool card)', 'icsbgc-anchor-scan-only', 'cupp-opt-in', 'paras-opt-in', 'chamois-opt-in', 'deeppk-opt-in'];
+function launcherCheckboxId(tag) {
+  return tag.attributes.match(/\bid="([^"]+)"/)?.[1] ?? '(tool card)';
+}
+function launcherCheckboxTags(home) {
+  return findOpeningTags(home, 'input').filter((tag) => /\btype="checkbox"/.test(tag.attributes));
+}
+// The label that wraps a checkbox: the nearest `<label ...>` opened before it with no `</label>` between, else the one that names it.
+function launcherCheckboxLabel(home, tag) {
+  const id = tag.attributes.match(/\bid="([^"]+)"/)?.[1];
+  const before = findOpeningTags(home, 'label').filter((label) => label.index < tag.index);
+  const nearest = before[before.length - 1];
+  if (nearest && !home.slice(nearest.index, tag.index).includes('</label>')) return nearest;
+  return id ? findOpeningTags(home, 'label').find((label) => label.attributes.includes(`htmlFor="${id}"`)) : undefined;
+}
+function launcherRowProblems(home, tag) {
+  const id = launcherCheckboxId(tag);
+  const label = launcherCheckboxLabel(home, tag);
+  if (!label) return [`${id}: the checkbox sits in a label row, its click target`];
+  const card = id === '(tool card)';
+  const plain = label.attributes.match(/\bclassName="([^"]*)"/)?.[1];
+  const template = card ? label.attributes.match(/\bclassName=\{`([^`]*)`/)?.[1] : undefined;
+  const tokens = (plain ?? template ?? '').split(/\s+/);
+  const found = [];
+  for (const token of card ? ['p-3.5'] : ['min-h-6', 'py-0.5']) {
+    if (!tokens.includes(token)) found.push(`${id}: the label row is a click target of at least 24 px (missing ${token})`);
+  }
+  return found;
+}
+function launcherCheckboxProblems(home) {
+  const found = [];
+  const tags = launcherCheckboxTags(home);
+  for (const id of LAUNCHER_CHECKBOXES) {
+    if (!tags.some((tag) => launcherCheckboxId(tag) === id)) found.push(`${id}: the launcher renders this checkbox`);
+  }
+  for (const tag of tags) {
+    const id = launcherCheckboxId(tag);
+    const tokens = (tag.attributes.match(/\bclassName="([^"]*)"/)?.[1] ?? '').split(/\s+/);
+    for (const token of ['w-4', 'h-4', 'shrink-0']) {
+      if (!tokens.includes(token)) found.push(`${id}: the box keeps its 16 px beside a long label (missing ${token})`);
+    }
+    found.push(...launcherRowProblems(home, tag));
+  }
+  return found;
+}
+
 describe('Frontend Guidelines & WCAG 2.2 AA Compliance Suite', () => {
   const tsxFiles = getAllFiles(webSrcDir, ['.tsx']);
 
@@ -804,10 +860,23 @@ describe('icsBGC anchor-scan-only toggle and truthful boundaries (T71)', () => {
     assert.match(toggle.attributes, /checked=\{icsbgcAnchorScanOnly\}/);
     assert.match(toggle.attributes, /focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400/);
     assert.match(toggle.attributes, /aria-describedby="icsbgc-mode-status"/);
-    assert.match(home, /<label htmlFor="icsbgc-anchor-scan-only"/);
+    assert.match(home, /<label htmlFor="icsbgc-anchor-scan-only" className="flex items-start gap-2 min-h-6 py-0\.5 /, 'the label is the click target: at least 24px tall (WCAG 2.5.8, T408)');
     assert.match(home, /id="icsbgc-mode-status"/);
     // Defaults puts cassis.pl boundaries back.
     assert.match(home, /setSelectedTools\(DEFAULT_SELECTED_TOOLS\);\n\s*setIcsbgcAnchorScanOnly\(false\);/);
+  });
+
+  it('icsBGC row fails the guideline scan once it can be shorter than 24 px (T408)', () => {
+    const short = home.replace(
+      '<label htmlFor="icsbgc-anchor-scan-only" className="flex items-start gap-2 min-h-6 py-0.5 ',
+      '<label htmlFor="icsbgc-anchor-scan-only" className="flex items-start gap-2 '
+    );
+    assert.notStrictEqual(short, home, 'the mutation target is in HomePage.tsx');
+    assert.deepStrictEqual(launcherCheckboxProblems(short), [
+      'icsbgc-anchor-scan-only: the label row is a click target of at least 24 px (missing min-h-6)',
+      'icsbgc-anchor-scan-only: the label row is a click target of at least 24 px (missing py-0.5)',
+    ]);
+    assert.deepStrictEqual(launcherCheckboxProblems(home), []);
   });
 
   it('sends the toggle as a boolean only with icsBGC, never a MEME location', () => {
@@ -963,6 +1032,7 @@ describe('Deep-PK is opt-in everywhere: launcher box, stage card and Bioactivity
     assert.match(box.attributes, /onChange=\{\(e\) => setDeeppk\(e\.target\.checked\)\}/);
     assert.match(box.attributes, /focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400/);
     assert.match(box.attributes, /aria-describedby="deeppk-status"/);
+    assert.match(box.attributes, /\bw-4 h-4 shrink-0 /, 'the box keeps its 16 px beside a long label (13 px at 390 px without shrink-0, T405)');
     assert.match(home, /<label htmlFor="deeppk-opt-in" className="flex items-start gap-2 min-h-6 py-0\.5 /, 'the label is the click target: at least 24px tall (WCAG 2.5.8)');
     // The label carries the privacy statement: what it sends and where.
     assert.match(
@@ -971,6 +1041,14 @@ describe('Deep-PK is opt-in everywhere: launcher box, stage card and Bioactivity
     );
     assert.match(home, /id="deeppk-status" role="status"/);
     assert.match(home, /<section\s+aria-labelledby="deeppk-option-heading"/);
+  });
+
+  it('Deep-PK box fails the guideline scan once it can be squeezed below 16 px (T405)', () => {
+    const squeezed = home.replace(/(id="deeppk-opt-in"[\s\S]*?className="mt-0\.5 w-4 h-4) shrink-0/, '$1');
+    assert.notStrictEqual(squeezed, home, 'the mutation target is in HomePage.tsx');
+    const found = launcherCheckboxProblems(squeezed);
+    assert.ok(found.some((f) => f.startsWith('deeppk-opt-in:') && f.includes('shrink-0')), `expected a deeppk-opt-in shrink-0 finding, got ${JSON.stringify(found)}`);
+    assert.deepStrictEqual(launcherCheckboxProblems(home), []);
   });
 
   it('untick it on Defaults and on a replaced genome, and send it only when ticked, as a boolean', () => {
@@ -1239,6 +1317,7 @@ describe('CHAMOIS is opt-in everywhere: launcher box, stage card and Chemical Cl
     assert.match(box.attributes, /onChange=\{\(e\) => setChamois\(e\.target\.checked\)\}/);
     assert.match(box.attributes, /focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400/);
     assert.match(box.attributes, /aria-describedby="chamois-status"/);
+    assert.match(box.attributes, /\bw-4 h-4 shrink-0 /, 'the box keeps its 16 px beside a long label (13 px at 390 px without shrink-0, T405)');
     assert.match(home, /<label htmlFor="chamois-opt-in" className="flex items-start gap-2 min-h-6 py-0\.5 /, 'the label is the click target: at least 24px tall (WCAG 2.5.8)');
     // The label says what it does and that nothing leaves the machine.
     assert.match(
@@ -1249,9 +1328,18 @@ describe('CHAMOIS is opt-in everywhere: launcher box, stage card and Chemical Cl
     assert.match(home, /<section\s+aria-labelledby="chamois-option-heading"/);
   });
 
+  it('CHAMOIS box fails the guideline scan once it can be squeezed below 16 px (T405)', () => {
+    const squeezed = home.replace(/(id="chamois-opt-in"[\s\S]*?className="mt-0\.5 w-4 h-4) shrink-0/, '$1');
+    assert.notStrictEqual(squeezed, home, 'the mutation target is in HomePage.tsx');
+    const found = launcherCheckboxProblems(squeezed);
+    assert.ok(found.some((f) => f.startsWith('chamois-opt-in:') && f.includes('shrink-0')), `expected a chamois-opt-in shrink-0 finding, got ${JSON.stringify(found)}`);
+    assert.deepStrictEqual(launcherCheckboxProblems(home), []);
+  });
+
   it('unticks it on Defaults and on a replaced genome, and sends it only when ticked, as a boolean', () => {
     // T243: the PARAS box is reset in the same two places, after CHAMOIS's
-    assert.match(home, /setDeeppk\(false\);\n\s*setChamois\(false\);\n\s*(?:setParas\(false\);\n\s*)?\}\}/);
+    // T394: and the CUPP box after PARAS's
+    assert.match(home, /setDeeppk\(false\);\n\s*setChamois\(false\);\n\s*(?:setParas\(false\);\n\s*)?(?:setCupp\(false\);\n\s*)?\}\}/);
     assert.strictEqual((home.match(/setChamois\(false\)/g) || []).length, 2);
     assert.match(home, /if \(chamois\) options\.chamois = true;/);
     assert.match(api, /chamois\?: boolean;/);
@@ -1293,8 +1381,10 @@ describe('CHAMOIS is opt-in everywhere: launcher box, stage card and Chemical Cl
     assert.match(stepReportsSource(), /CHEMICAL_CLASSIFICATION_REPORT = CHEMICAL_CLASSIFICATION_DIR \/ "chemical_classification\.json"\n/);
     assert.match(runner, /_report_chamois_status\(job_manager, job_id, report3\.metadata, chemical_classification_out\)/);
     assert.doesNotMatch(progress + jobManager, /chamois_results\.json|chamois_predictions\.tsv/);
-    // The completion text names an opt-in tool only when its card completed.
-    assert.match(progress, /t\.id in OPTIONAL_TOOL_LABELS && t\.status === 'completed'/);
+    // The completion text prints an opt-in card only when the job asked for it (T304: the server's `optIn` flag and a card that is not
+    // `bypassed`), in the card's own words; the page keeps no label of its own for CHAMOIS.
+    assert.doesNotMatch(progress, /OPTIONAL_TOOL_LABELS|ChemOnt classes from the BGC genes/);
+    assert.match(read('utils/completionSummary.ts'), /return tool\.optIn === true && tool\.status !== 'bypassed';/);
   });
 
   it('tells "not requested", "requested, no prediction", "no answer" and "unknown" apart, never a zero', () => {
@@ -1461,6 +1551,7 @@ describe('PARAS is opt-in everywhere: launcher box, stage card and the call as r
     home: read('pages/HomePage.tsx'),
     api: read('services/api.ts'),
     progress: read('pages/ProgressPage.tsx'),
+    completion: read('utils/completionSummary.ts'),
     about: read('pages/AboutPipelinePage.tsx'),
     table: read('components/structure/CoreRouteTable.tsx'),
     route: read('utils/structureRoute.ts'),
@@ -1472,7 +1563,7 @@ describe('PARAS is opt-in everywhere: launcher box, stage card and the call as r
   /** Every rule of the PARAS launcher box, its card and its call, as problems found in `src` (empty when all hold). */
   const scan = (src) => {
     const found = [];
-    const { home, api, progress, about, table, route, jobManager, runner } = src;
+    const { home, api, progress, completion, about, table, route, jobManager, runner } = src;
     // the box: a labelled, focusable checkbox, unticked by default, with its status, inside its own titled section
     if (!/const \[paras, setParas\] = useState<boolean>\(false\)/.test(home)) found.push('unticked by default');
     const box = findOpeningTags(home, 'input').find((t) => t.attributes.includes('id="paras-opt-in"'));
@@ -1510,7 +1601,7 @@ describe('PARAS is opt-in everywhere: launcher box, stage card and the call as r
     const entry = jobManager.split('\n').find((l) => l.includes('"id": "paras"'));
     if (!entry || !/"stage": _STRUCTURE\b/.test(entry) || !/"optIn": True/.test(entry)) found.push('a Chemical Structure opt-in card in job_manager.py');
     if (!/_report_paras_status\(job_manager, job_id, report, report_json\)/.test(runner)) found.push('the card is filled from the Chemical Structure report');
-    if (/id: 'paras'/.test(progress) || !/paras: 'PARAS A-domain substrate calls'/.test(progress)) found.push('the completion text names it from the card, no list of its own');
+    if (/id: 'paras'|paras: '/.test(progress) || !/return tool\.optIn === true && tool\.status !== 'bypassed';/.test(completion)) found.push('the completion text prints it from the card (the server\'s opt-in flag), no list of its own');
     // the About page names the opt-in and the rank
     if (!about.includes("name: 'PARAS / PARASECT (tool id: paras)'") || !about.includes('Opt-in:')) found.push('the About page says it is opt-in');
     // the call as recorded: the score kind and the alternatives only when the producer wrote them, the numbers unchanged
@@ -1537,7 +1628,7 @@ describe('PARAS is opt-in everywhere: launcher box, stage card and the call as r
     some(mutated('home', 'id="paras-opt-in"\n', 'id="paras-box"\n'), 'renders the PARAS checkbox');
     some(mutated('home', `onChange={(e) => setParas(e.target.checked)}\n                      aria-describedby="paras-status"\n                      className="mt-0.5 w-4 h-4 shrink-0 rounded border-slate-400 dark:border-slate-600 accent-cyan-700 dark:accent-cyan-500 ${RING}"`, `onChange={(e) => setParas(e.target.checked)}\n                      aria-describedby="paras-status"\n                      className="mt-0.5 w-4 h-4 shrink-0 rounded border-slate-400 dark:border-slate-600 accent-cyan-700 dark:accent-cyan-500"`), 'focus ring pair');
     some(mutated('home', 'aria-describedby="paras-status"', 'aria-describedby="x"'), 'described by its status');
-    some(mutated('home', 'w-4 h-4 shrink-0 rounded', 'w-4 h-4 rounded'), 'keeps its 16px');
+    some(mutated('home', 'aria-describedby="paras-status"\n                      className="mt-0.5 w-4 h-4 shrink-0 rounded', 'aria-describedby="paras-status"\n                      className="mt-0.5 w-4 h-4 rounded'), 'keeps its 16px');
     some(mutated('home', '<label htmlFor="paras-opt-in" className="flex items-start gap-2 min-h-6 py-0.5', '<label htmlFor="paras-opt-in" className="flex items-start gap-2 py-0.5'), '24px click target');
     some(mutated('home', 'Add PARAS substrate calls for the A domains (runs locally, sends nothing anywhere)', 'Add PARAS substrate calls'), 'nothing leaves the machine');
     some(mutated('home', 'id="paras-status" role="status" className="pl-6 space-y-1 text-caption ', 'id="paras-status" role="status" className="pl-6 space-y-1 text-[10px] '), '12.33px');
@@ -1550,7 +1641,8 @@ describe('PARAS is opt-in everywhere: launcher box, stage card and the call as r
     some(mutated('home', 'paras && availability && !availability.paras.ready', 'false'), 'blocks the launch');
     some(mutated('jobManager', '"stage": _STRUCTURE, "optIn": True},\n', '"stage": _STRUCTURE},\n'), 'opt-in card');
     some(mutated('runner', '_report_paras_status(job_manager, job_id, report, report_json)', 'pass'), 'filled from the Chemical Structure report');
-    some(mutated('progress', "  paras: 'PARAS A-domain substrate calls',\n", ''), 'completion text');
+    some(mutated('completion', "return tool.optIn === true && tool.status !== 'bypassed';", 'return false;'), 'completion text');
+    some(mutated('progress', "export const ProgressPage", "const OPTIONAL = { paras: 'PARAS A-domain substrate calls' };\nexport const ProgressPage"), 'completion text');
     some(mutated('route', '...(scoreKind !== null ? { scoreKind } : {})', 'scoreKind'), 'reads as before');
     some(mutated('table', 'as the predictor gave it{call.scoreKind ? `; score kind ${call.scoreKind}` : \'\'}', 'as the predictor gave it'), 'score kind is printed');
     some(mutated('table', '{call.alternatives && (', '{false && ('), 'alternatives are printed');
@@ -1592,6 +1684,232 @@ describe('PARAS is opt-in everywhere: launcher box, stage card and the call as r
       scoreKind: 'vote_fraction',
       alternatives: [{ substrate: 'leucine', confidence: 0.12, rank: 2 }],
     });
+  });
+});
+
+describe('CUPP is opt-in in the launcher: its box, its readiness from the server and the request it sends (T394)', () => {
+  const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+  const repoRoot = path.resolve(webDir, '..');
+  const sources = {
+    home: read('pages/HomePage.tsx'),
+    api: read('services/api.ts'),
+    reasons: read('utils/availabilityReasons.ts'),
+    runner: fs.readFileSync(path.join(repoRoot, 'src/funsuite_bgc_np/server/pipeline_runner.py'), 'utf-8'),
+    app: fs.readFileSync(path.join(repoRoot, 'src/funsuite_bgc_np/server/app.py'), 'utf-8'),
+  };
+  const RING = 'focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none';
+  const LABEL = 'Add CUPP groups for the CAZymes (CUPP 4.0.0, runs locally, sends nothing anywhere; about 40 s and 11 GB of memory)';
+
+  /** Every rule of the CUPP launcher box, as problems found in `src` (empty when all hold). */
+  const scan = (src) => {
+    const found = [];
+    const { home, api, reasons, runner, app } = src;
+    // the box: a labelled, focusable checkbox, unticked by default, with its status, inside its own titled section
+    if (!/const \[cupp, setCupp\] = useState<boolean>\(false\)/.test(home)) found.push('unticked by default');
+    const box = findOpeningTags(home, 'input').find((t) => t.attributes.includes('id="cupp-opt-in"'));
+    if (!box) found.push('the launcher renders the CUPP checkbox');
+    else {
+      if (!/type="checkbox"/.test(box.attributes) || !/checked=\{cupp\}/.test(box.attributes)) found.push('a checkbox bound to cupp');
+      if (!/onChange=\{\(e\) => setCupp\(e\.target\.checked\)\}/.test(box.attributes)) found.push('a checkbox bound to cupp');
+      if (!box.attributes.includes(RING)) found.push('the focus ring pair');
+      if (!/accent-cyan-700 dark:accent-cyan-500/.test(box.attributes)) found.push('the checked state at 3:1 in both themes');
+      if (!/w-4 h-4 shrink-0/.test(box.attributes)) found.push('the box keeps its 16px beside a long label');
+      if (!/aria-describedby="cupp-status"/.test(box.attributes)) found.push('described by its status');
+    }
+    if (!/<label htmlFor="cupp-opt-in" className="flex items-start gap-2 min-h-6 py-0\.5 text-xs text-slate-800 dark:text-slate-200 /.test(home)) found.push('the label is the 24px click target, its text paired in both themes');
+    if (!home.includes(`<span>${LABEL}</span>`)) found.push('the label says what it does, that nothing leaves the machine and what it costs');
+    if (!/id="cupp-status" role="status" className="pl-6 space-y-1 text-caption /.test(home)) found.push('the status is announced and no smaller than 12.33px');
+    if (!/<section\s+aria-labelledby="cupp-option-heading"/.test(home) || !/<h4 id="cupp-option-heading" className="text-xs font-bold text-slate-900 dark:text-white">/.test(home)) found.push('its own titled section');
+    const start = home.indexOf('id="cupp-option-heading"');
+    const end = home.indexOf('id="paras-option-heading"');
+    const section = start < 0 || end < start ? '' : home.slice(start, end);
+    if (!section) found.push('the section sits between the BGC Annotate status and the Chemical Structure option, in pipeline order');
+    if (!home.slice(0, start).includes('id="bgc-annotate-interproscan-heading"')) found.push('the section follows the InterProScan and SMIPS status of the same step');
+    for (const pair of ['text-emerald-800 dark:text-emerald-300', 'text-rose-700 dark:text-rose-300', 'text-slate-700 dark:text-slate-300', 'text-slate-600 dark:text-slate-400']) {
+      if (!section.includes(pair)) found.push(`the status colours are paired: ${pair}`);
+    }
+    if (/text-\[(?:[0-9]|1[01])px\]|text-slate-[45]00(?! dark)/.test(section.replace(/dark:text-slate-[45]00/g, ''))) found.push('no text under 12.33px and no bare slate-400/500');
+    // the four states of the status, the failure text from the server's own list
+    for (const text of ['availability.cupp.ready', 'availability.cupp.errors[0]', 'Checking whether CUPP can run on this server', "Could not check this server&apos;s CUPP installation"]) {
+      if (!section.includes(text)) found.push(`the status shows ${text}`);
+    }
+    // the browser infers nothing about the platform: the server's own check says whether this platform has a binary
+    if (/navigator\.(?:platform|userAgent)|process\.platform|rosetta/i.test(home)) found.push('readiness is the server\'s, never inferred in the browser');
+    // reset with the other opt-in boxes, sent only when ticked, as a boolean, and never a location
+    if ((home.match(/setCupp\(false\)/g) || []).length !== 2) found.push('unticked on Defaults and on a replaced genome');
+    if (/setCupp\(true\)/.test(home)) found.push('nothing ticks it but the user');
+    if (!/if \(cupp\) options\.cupp = true;/.test(home) || !/cupp\?: boolean;/.test(api)) found.push('sent only when ticked, as a boolean');
+    if (/cupp_(?:env|dir|path|library|binary|lib)|FUNSUITE_CUPP/i.test(home + api)) found.push('no CUPP location from the client');
+    // readiness from the server (its own record, shortened like the others' when the banner explains the server), and a
+    // ticked box that would fail its pre-flight blocks the launch
+    if (!/cupp: \{ ready: boolean; errors: string\[\] \};/.test(api)) found.push('the server says whether CUPP can run');
+    if (!reasons.includes('cupp: { ...availability.cupp, errors: brief(availability.cupp.errors) },')) found.push('the first sentence of its error when the banner explains the server');
+    if (!/cupp && availability && !availability\.cupp\.ready/.test(home) || !home.includes("run 'funsuite setup --tools cupp' on the server")) found.push('a ticked box that cannot run blocks the launch, naming the setup command');
+    if (!/cupp = check_tool_health\("cupp"\)/.test(runner) || !/"cupp": \{"ready": bool\(cupp\["ready"\]\), "errors": list\(cupp\["errors"\]\)\},/.test(runner)) found.push('the server answers with the job pre-flight\'s own check of cupp');
+    if (!/if not isinstance\(cupp, bool\):/.test(app) || !/cupp must be true or false/.test(app)) found.push('the server refuses anything but a JSON boolean');
+    return found;
+  };
+
+  it('holds on the real sources', () => {
+    assert.deepStrictEqual(scan(sources), []);
+  });
+
+  it('fails each rule on a mutated source', () => {
+    const mutated = (key, from, to) => {
+      assert.ok(sources[key].includes(from), `the mutation target is in ${key}: ${from.slice(0, 60)}`);
+      return { ...sources, [key]: sources[key].replace(from, to) };
+    };
+    const some = (src, words) => {
+      const found = scan(src);
+      assert.ok(found.some((f) => f.includes(words)), `expected a finding with "${words}", got ${JSON.stringify(found)}`);
+    };
+    // anchored on the CUPP box's own attribute: the icsBGC and PARAS boxes spell the same class string (T405 gave the icsBGC one shrink-0)
+    const boxClass = `aria-describedby="cupp-status"\n                      className="mt-0.5 w-4 h-4 shrink-0 rounded border-slate-400 dark:border-slate-600 accent-cyan-700 dark:accent-cyan-500 ${RING}"`;
+    some(mutated('home', 'const [cupp, setCupp] = useState<boolean>(false)', 'const [cupp, setCupp] = useState<boolean>(true)'), 'unticked by default');
+    some(mutated('home', 'id="cupp-opt-in"\n', 'id="cupp-box"\n'), 'renders the CUPP checkbox');
+    some(mutated('home', 'checked={cupp}', 'checked={true}'), 'bound to cupp');
+    some(mutated('home', 'onChange={(e) => setCupp(e.target.checked)}', 'onChange={() => setCupp(true)}'), 'bound to cupp');
+    some(mutated('home', boxClass, boxClass.replace(` ${RING}`, '')), 'focus ring pair');
+    some(mutated('home', boxClass, boxClass.replace(' dark:accent-cyan-500', '')), 'checked state');
+    some(mutated('home', boxClass, boxClass.replace(' shrink-0', '')), 'keeps its 16px');
+    some(mutated('home', 'aria-describedby="cupp-status"', 'aria-describedby="x"'), 'described by its status');
+    some(mutated('home', '<label htmlFor="cupp-opt-in" className="flex items-start gap-2 min-h-6 py-0.5', '<label htmlFor="cupp-opt-in" className="flex items-start gap-2 py-0.5'), '24px click target');
+    some(mutated('home', LABEL, 'Add CUPP groups for the CAZymes'), 'what it costs');
+    some(mutated('home', 'id="cupp-status" role="status" className="pl-6 space-y-1 text-caption ', 'id="cupp-status" role="status" className="pl-6 space-y-1 text-[10px] '), '12.33px');
+    some(mutated('home', 'id="cupp-status" role="status"', 'id="cupp-status"'), 'announced');
+    some(mutated('home', 'Checking whether CUPP can run on this server…</p>', 'Checking whether CUPP can run on this server…</p><p className="text-slate-400">x</p>'), 'bare slate-400/500');
+    some(mutated('home', 'availability.cupp.errors[0] ?? \'CUPP pre-flight failed.\'', "'CUPP pre-flight failed.'"), 'availability.cupp.errors[0]');
+    some(mutated('home', 'availability.cupp.ready ? (', 'navigator.platform === \'MacIntel\' ? ('), 'availability.cupp.ready');
+    some(mutated('home', '<span>Add CUPP groups', "<span>{navigator.platform.includes('Linux') ? '' : 'rosetta'}Add CUPP groups"), 'never inferred in the browser');
+    some(mutated('home', '                    setParas(false);\n                    setCupp(false);', '                    setParas(false);'), 'replaced genome');
+    some(mutated('home', '                        setParas(false);\n                        setCupp(false);', '                        setParas(false);'), 'Defaults');
+    some(mutated('home', 'if (cupp) options.cupp = true;', 'options.cupp = cupp;'), 'only when ticked');
+    some(mutated('home', 'if (cupp) options.cupp = true;', 'if (cupp) options.cupp = true; setCupp(true);'), 'nothing ticks it');
+    some(mutated('api', '  cupp?: boolean;\n', '  cupp?: boolean;\n  cupp_dir?: string;\n'), 'no CUPP location');
+    some(mutated('api', '  cupp: { ready: boolean; errors: string[] };\n', ''), 'says whether CUPP can run');
+    some(mutated('reasons', 'cupp: { ...availability.cupp, errors: brief(availability.cupp.errors) },', 'cupp: availability.cupp,'), 'first sentence');
+    some(mutated('home', 'cupp && availability && !availability.cupp.ready', 'false'), 'blocks the launch');
+    some(mutated('home', "run 'funsuite setup --tools cupp' on the server", 'run funsuite setup on the server'), 'naming the setup command');
+    some(mutated('runner', 'cupp = check_tool_health("cupp")', 'cupp = {"ready": True, "errors": []}'), 'pre-flight\'s own check');
+    some(mutated('app', 'if not isinstance(cupp, bool):', 'if False:'), 'JSON boolean');
+    // the box sits where its step is, between BGC Annotate's status and Chemical Structure's option
+    const moved = sources.home.replace('id="cupp-option-heading"', 'id="cupp-option-heading-x"');
+    some({ ...sources, home: moved }, 'its own titled section');
+    const misplaced = (() => {
+      const h = sources.home;
+      const a = h.indexOf('{/* BGC Annotate option (T394');
+      const b = h.indexOf('{/* Chemical Structure option (T243)');
+      const sec = h.slice(a, b);
+      const rest = h.slice(0, a) + h.slice(b);
+      const at = rest.indexOf('{/* Bioactivity & Properties option (T95)');
+      return rest.slice(0, at) + sec + rest.slice(at);
+    })();
+    some({ ...sources, home: misplaced }, 'between the BGC Annotate status and the Chemical Structure option');
+  });
+});
+
+describe('every launcher checkbox keeps its 16 x 16 px box beside a long label (T405)', () => {
+  const home = fs.readFileSync(path.join(webSrcDir, 'pages', 'HomePage.tsx'), 'utf-8');
+
+  it('holds on the real source: the six checkboxes each spell w-4 h-4 shrink-0', () => {
+    assert.deepStrictEqual(launcherCheckboxProblems(home), []);
+    assert.deepStrictEqual(launcherCheckboxTags(home).map(launcherCheckboxId).sort(), [...LAUNCHER_CHECKBOXES].sort(), 'no checkbox the list does not know, none missing');
+  });
+
+  it('fails a box that lost w-4, h-4 or shrink-0, whichever of the six it is', () => {
+    for (const id of LAUNCHER_CHECKBOXES) {
+      const tag = launcherCheckboxTags(home).find((t) => launcherCheckboxId(t) === id);
+      assert.ok(tag, `${id} is rendered`);
+      for (const token of ['w-4', 'h-4', 'shrink-0']) {
+        assert.ok(tag.fullTag.includes(` ${token} `), `${id} spells ${token}`);
+        const mutated = home.replace(tag.fullTag, tag.fullTag.replace(` ${token} `, ' '));
+        assert.notStrictEqual(mutated, home);
+        const found = launcherCheckboxProblems(mutated);
+        assert.deepStrictEqual(found, [`${id}: the box keeps its 16 px beside a long label (missing ${token})`]);
+      }
+    }
+  });
+
+  it('fails a box that is shrinkable in another spelling, a box whose class string cannot be read and a box that is not rendered', () => {
+    const tag = launcherCheckboxTags(home).find((t) => launcherCheckboxId(t) === 'deeppk-opt-in');
+    const swap = (from, to) => home.replace(tag.fullTag, tag.fullTag.replace(from, to));
+    assert.ok(launcherCheckboxProblems(swap(' shrink-0 ', ' shrink ')).some((f) => f.includes('missing shrink-0')), 'shrink is the default, not shrink-0');
+    assert.ok(launcherCheckboxProblems(swap(' shrink-0 ', ' sm:shrink-0 ')).some((f) => f.includes('missing shrink-0')), 'a breakpoint-only shrink-0 leaves the phone widths squeezed');
+    assert.ok(launcherCheckboxProblems(swap(' shrink-0 ', ' shrink-1 ')).some((f) => f.includes('missing shrink-0')));
+    assert.ok(launcherCheckboxProblems(swap('className="mt-0.5 w-4 h-4 shrink-0 rounded', 'className={`mt-0.5 w-4 h-4 shrink-0 rounded')).some((f) => f.startsWith('deeppk-opt-in:')), 'a class string the scan cannot read is not trusted');
+    assert.ok(launcherCheckboxProblems(swap('id="deeppk-opt-in"', 'id="deeppk-box"')).some((f) => f.includes('deeppk-opt-in: the launcher renders this checkbox')));
+  });
+
+  it('holds a checkbox added later to the same rule, without a list to update', () => {
+    const added = home.replace(
+      '<label htmlFor="deeppk-opt-in"',
+      '<label htmlFor="extra-opt-in" className="flex items-start gap-2 min-h-6 py-0.5"><input id="extra-opt-in" type="checkbox" className="mt-0.5 w-4 h-4 rounded" /></label>\n                  <label htmlFor="deeppk-opt-in"'
+    );
+    assert.notStrictEqual(added, home);
+    assert.deepStrictEqual(launcherCheckboxProblems(added), ['extra-opt-in: the box keeps its 16 px beside a long label (missing shrink-0)']);
+  });
+});
+
+describe('the label row of every launcher checkbox is a click target of at least 24 px (T408)', () => {
+  const home = fs.readFileSync(path.join(webSrcDir, 'pages', 'HomePage.tsx'), 'utf-8');
+  const OPTION_ROWS = LAUNCHER_CHECKBOXES.filter((id) => id !== '(tool card)');
+  const tagOf = (id) => launcherCheckboxTags(home).find((t) => launcherCheckboxId(t) === id);
+  const rowFindings = (source) => launcherCheckboxTags(source).flatMap((tag) => launcherRowProblems(source, tag));
+
+  it('holds on the real source: the five option rows spell min-h-6 py-0.5 and the tool cards their p-3.5', () => {
+    assert.deepStrictEqual(rowFindings(home), []);
+    for (const id of OPTION_ROWS) {
+      const label = launcherCheckboxLabel(home, tagOf(id));
+      assert.ok(label, `${id} sits in a label row`);
+      assert.ok(label.attributes.includes(`htmlFor="${id}"`), `${id}: the row that wraps the box is the label that names it`);
+      assert.match(label.attributes, /\bclassName="[^"]*\bflex items-start gap-2 min-h-6 py-0\.5 /, `${id}: the label row spells the pair after items-start gap-2`);
+    }
+    assert.match(launcherCheckboxLabel(home, tagOf('(tool card)')).attributes, /\bp-3\.5\b/);
+  });
+
+  it('fails a row that lost min-h-6 or py-0.5 (or the card its padding), whichever of the six it is', () => {
+    for (const id of LAUNCHER_CHECKBOXES) {
+      const label = launcherCheckboxLabel(home, tagOf(id));
+      const tokens = id === '(tool card)' ? ['p-3.5'] : ['min-h-6', 'py-0.5'];
+      for (const token of tokens) {
+        assert.ok(label.fullTag.includes(` ${token} `), `${id} spells ${token}`);
+        const mutated = home.replace(label.fullTag, label.fullTag.replace(` ${token} `, ' '));
+        assert.notStrictEqual(mutated, home);
+        assert.deepStrictEqual(rowFindings(mutated), [`${id}: the label row is a click target of at least 24 px (missing ${token})`]);
+        assert.deepStrictEqual(launcherCheckboxProblems(mutated), [`${id}: the label row is a click target of at least 24 px (missing ${token})`]);
+      }
+    }
+  });
+
+  it('fails a minimum height in another spelling, a class string the scan cannot read and a box with no label row', () => {
+    for (const id of OPTION_ROWS) {
+      const label = launcherCheckboxLabel(home, tagOf(id));
+      const swap = (from, to) => home.replace(label.fullTag, label.fullTag.replace(from, to));
+      const missing = [`${id}: the label row is a click target of at least 24 px (missing min-h-6)`];
+      assert.deepStrictEqual(rowFindings(swap(' min-h-6 ', ' sm:min-h-6 ')), missing, 'a breakpoint-only minimum leaves the phone widths without it');
+      assert.deepStrictEqual(rowFindings(swap(' min-h-6 ', ' md:min-h-6 ')), missing);
+      assert.deepStrictEqual(rowFindings(swap(' min-h-6 ', ' min-h-60 ')), missing, 'min-h-60 is 15 rem, not 24 px');
+      assert.deepStrictEqual(rowFindings(swap(' min-h-6 ', ' max-h-6 ')), missing, 'a maximum is no minimum');
+      assert.deepStrictEqual(rowFindings(swap(' min-h-6 ', ' h-6 ')), missing, 'a fixed height clips a wrapped label');
+      assert.ok(rowFindings(swap('className="', 'className={`')).length > 0, 'a template literal cannot be read, so it is not trusted');
+      const unwrapped = home
+        .replace(label.fullTag, label.fullTag.replace(`htmlFor="${id}"`, 'htmlFor="not-this-box"'))
+        .replace(tagOf(id).fullTag, `</label>${tagOf(id).fullTag}`);
+      assert.notStrictEqual(unwrapped, home);
+      assert.deepStrictEqual(rowFindings(unwrapped), [`${id}: the checkbox sits in a label row, its click target`]);
+    }
+  });
+
+  it('holds a checkbox added later to the same rule, without a list to update', () => {
+    const row = (classes) =>
+      `<label htmlFor="extra-opt-in" className="${classes}"><input id="extra-opt-in" type="checkbox" className="mt-0.5 w-4 h-4 shrink-0 rounded" /></label>\n                  <label htmlFor="deeppk-opt-in"`;
+    const added = (classes) => home.replace('<label htmlFor="deeppk-opt-in"', row(classes));
+    assert.deepStrictEqual(launcherCheckboxProblems(added('flex items-start gap-2 min-h-6 py-0.5')), []);
+    assert.notStrictEqual(added('flex items-start gap-2'), home);
+    assert.deepStrictEqual(launcherCheckboxProblems(added('flex items-start gap-2')), [
+      'extra-opt-in: the label row is a click target of at least 24 px (missing min-h-6)',
+      'extra-opt-in: the label row is a click target of at least 24 px (missing py-0.5)',
+    ]);
   });
 });
 
@@ -1661,6 +1979,7 @@ describe('tool cards keep their own first sentence when the banner explains the 
     deeppk: { ready: true, errors: [] },
     chamois: { ready: false, errors: [long] },
     paras: { ready: false, errors: [long] },
+    cupp: { ready: false, errors: [long] },
   };
 
   it('cuts every error to its first sentence and points at the banner', () => {
@@ -1676,6 +1995,7 @@ describe('tool cards keep their own first sentence when the banner explains the 
     assert.deepStrictEqual(out.icsbgc.delimit_errors, [brief]);
     assert.deepStrictEqual(out.chamois.errors, [brief]);
     assert.deepStrictEqual(out.paras.errors, [brief]);
+    assert.deepStrictEqual(out.cupp.errors, [brief]);
     assert.deepStrictEqual(out.deeppk.errors, [], 'a ready tool has no error to shorten');
     assert.strictEqual(out.cassis.ready, false, 'readiness is never changed, only the wording');
   });
@@ -2262,14 +2582,20 @@ describe('A job that finished with problems, or failed, says so; an unreadable s
   it('never shows a job with warnings as a clean success', () => {
     assert.match(progress, /const jobWarnings = activeJob\?\.warnings \?\? \[\];/);
     assert.match(progress, /const hasWarnings = jobWarnings\.length > 0;/);
-    // The clean wording exists only on the branch where there is no warning.
+    // Since T415 the headings are worded by `completionHeading` (utils/completionSummary.ts), from the warnings AND the failed cards:
+    // the page keeps no heading of its own, so a clean wording cannot be put back on a branch that a warning or a failed card reaches.
+    assert.match(progress, /const heading = completionHeading\(jobWarnings\.length, failedCardCount\(cards\)\);/);
+    assert.doesNotMatch(progress, /Successfully|Execution Finished|All Steps of This Job|Pipeline Complete/, 'the page words no heading of a finished job: completionHeading does');
+    const helper = read('utils/completionSummary.ts');
+    const fn = helper.slice(helper.indexOf('export function completionHeading'), helper.indexOf('/** A job that ended without completing'));
     for (const clean of ['All Steps of This Job Completed Successfully!', 'Execution Finished Successfully!']) {
-      const at = progress.indexOf(clean);
+      const at = fn.indexOf(clean);
       assert.ok(at > 0, `the clean wording "${clean}" must remain for a clean run`);
-      assert.match(progress.slice(Math.max(0, at - 260), at), /hasWarnings[\s\S]*\?[\s\S]*:\s*'$/, `"${clean}" must sit on the no-warning branch of a hasWarnings conditional`);
+      // it is on the last return of the function, after both the failed-card branch and the warnings branch
+      assert.ok(at > fn.indexOf('if (failedCards > 0)') && at > fn.indexOf('if (hasWarnings)'), `"${clean}" must come after the failed-card and warnings branches`);
     }
-    assert.match(progress, /All Steps of This Job Ran, With \$\{warningCount\}/);
-    assert.match(progress, /Execution Finished With \$\{warningCount\}/);
+    assert.match(fn, /All Steps of This Job Ran, With \$\{warningCount\}/);
+    assert.match(fn, /Execution Finished With \$\{warningCount\}/);
     assert.match(progress, /<JobWarningList warnings=\{jobWarnings\} \/>/);
     // The warnings are listed where they are read, in both themes.
     const list = progress.slice(progress.indexOf('const JobWarningList'), progress.indexOf('export const ProgressPage'));
@@ -3118,14 +3444,14 @@ describe('A focused control is never left under the sticky header (T170, WCAG 2.
 
   it('knows every bar that sticks or floats over the page, so a new one is given room too', () => {
     // A second sticky or fixed bar would hide a focused control the same way. The ones that exist: the header and the gene
-    // table's header row (inside its own scroller), each given room above, and three overlays that take the whole screen (the
-    // export menu's click-catcher, the structure viewer's full-screen mode and the job-finished dialog).
+    // table's header row (inside its own scroller), each given room above, and two overlays that take the whole screen (the
+    // export menu's click-catcher and the structure viewer's full-screen mode). The job-finished dialog was a third until T415: it is a
+    // native modal <dialog> now, in the top layer, above the header, so no `fixed` class and no scroll padding is needed for it.
     const KNOWN = new Map([
       [path.join('components', 'layout', 'Navbar.tsx'), 'sticky=1'],
       [path.join('components', 'inspector', 'GeneFeatureTable.tsx'), 'sticky=1'],
       [path.join('components', 'common', 'ExportButton.tsx'), 'fixed=1'],
       [path.join('components', 'structure', 'ChemicalStructureViewer.tsx'), 'fixed=1'],
-      [path.join('pages', 'ProgressPage.tsx'), 'fixed=1'],
     ]);
     const found = new Map();
     for (const file of tsxFiles) {
@@ -10828,6 +11154,305 @@ describe('The BGC page says when a module of the structure took the first drawab
   });
 });
 
+describe('The BGC page shows the CASSIS boundary evidence of a BGC in one collapsed card, read from one helper, with its strips told by words as well as by shape (T318)', () => {
+  // T318 (the user's choice of 2026-10-22, Option 1): a collapsible card between the track card and the tab strip, drawn only when the BGC has
+  // `cassis_boundary_evidence`, collapsed until opened, the kept predictions visible and the rest behind a disclosure per anchor, each prediction
+  // with a span strip on the BGC's common axis (antiSMASH's own CASSIS a solid bar, cassis.pl a dashed outline, never colour alone). The record is
+  // read by `utils/cassisBoundaries.ts` alone (`cassisBoundaries.test.mjs` holds its oracles over real records and its mutants), so what this
+  // block pins is what the page and the card DO with the view: where it is placed, that a BGC without the list renders nothing, the semantics
+  // (heading, disclosure buttons, a labelled scroll region, a real table, strips that are images named by their numbers), that no component words a
+  // sentence or reads a field, the dual-theme classes, the 12.33 px floor and 24 px targets, text that breaks anywhere, and the contrast of what the
+  // strips and chips draw. Each scan also runs over mutated sources.
+  const ts = createRequire(import.meta.url)('typescript');
+  const tailwindColors = createRequire(import.meta.url)('tailwindcss/colors');
+  const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+  const strip = (code) => code.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
+  const HELPER = 'utils/cassisBoundaries.ts';
+  const CARD = 'components/inspector/CassisBoundariesCard.tsx';
+  const FIELDS = ['cassis_boundary_evidence', 'boundary_selection', 'in_antismash_region', 'kept_rank', 'kept_genes', 'result_dir', 'boundary_start_gene', 'boundary_end_gene', 'co_anchor_locus_tags'];
+  const source = () => ({ page: read('pages/VisualizerPage.tsx'), card: read(CARD) });
+  const appFiles = () =>
+    Object.fromEntries(
+      getAllFiles(webSrcDir, ['.ts', '.tsx'])
+        .filter((file) => !file.includes(`${path.sep}tests${path.sep}`))
+        .map((file) => [path.relative(webSrcDir, file).split(path.sep).join('/'), fs.readFileSync(file, 'utf-8')]),
+    );
+  const walk = (node, fn) => {
+    fn(node);
+    ts.forEachChild(node, (child) => walk(child, fn));
+  };
+
+  /** The attributes (name -> initializer text) of every JSX element called `name` in `code`. */
+  function attributesOf(code, name) {
+    const sf = ts.createSourceFile('x.tsx', code, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+    const found = [];
+    walk(sf, (node) => {
+      const opening = ts.isJsxSelfClosingElement(node) ? node : ts.isJsxElement(node) ? node.openingElement : null;
+      if (opening && opening.tagName.getText(sf) === name) {
+        found.push(Object.fromEntries(opening.attributes.properties.filter(ts.isJsxAttribute).map((a) => [a.name.getText(sf), a.initializer ? a.initializer.getText(sf) : 'true'])));
+      }
+    });
+    return found;
+  }
+
+  // (1) The one-reader rule: no other file reads these fields in code.
+  function readFindings(sources) {
+    const found = [];
+    for (const [name, code] of Object.entries(sources)) {
+      if (name === HELPER || name === 'types/bgc.ts') continue;
+      const sf = ts.createSourceFile(name, code, ts.ScriptTarget.Latest, true, name.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+      const at = (node) => `${name}:${sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1}`;
+      walk(sf, (node) => {
+        if (ts.isPropertyAccessExpression(node) && FIELDS.includes(node.name.text)) found.push(`${at(node)} reads .${node.name.text}: ask utils/cassisBoundaries.ts`);
+        if (ts.isBindingElement(node) && FIELDS.includes((node.propertyName ?? node.name).getText(sf))) found.push(`${at(node)} destructures ${(node.propertyName ?? node.name).getText(sf)}: ask utils/cassisBoundaries.ts`);
+        if (ts.isElementAccessExpression(node) && ts.isStringLiteralLike(node.argumentExpression) && FIELDS.includes(node.argumentExpression.text)) found.push(`${at(node)} reads ['${node.argumentExpression.text}']: ask utils/cassisBoundaries.ts`);
+      });
+    }
+    return found;
+  }
+
+  // The words only the helper may spell: the card prints what the view hands it.
+  const HELPER_WORDS = ["antiSMASH's own CASSIS", 'cassis.pl, standalone', 'Kept by', 'Not kept', 'FunSuite heuristic', 'containment filter', 'does not rank', 'Boundary evidence from', 'adds no tool', 'not recorded'];
+  const COLOUR_KINDS = ['text', 'bg', 'border', 'divide'];
+  const HUE = /^(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose|dark)-\d+/;
+
+  function findings({ page, card }) {
+    const found = [];
+    const code = strip(card);
+    // the page: the card between the track and the tab strip, once, keyed by the BGC, with the page's one gene selection
+    if (!page.includes("import { CassisBoundariesCard } from '../components/inspector/CassisBoundariesCard';")) found.push('the page imports CassisBoundariesCard');
+    const instances = attributesOf(page, 'CassisBoundariesCard');
+    if (instances.length !== 1) found.push('the page renders one <CassisBoundariesCard>');
+    else {
+      if (instances[0].key !== '{currentBgc.consolidated_id}') found.push('the card is keyed by the BGC on screen (it starts collapsed for every BGC)');
+      if (instances[0].bgc !== '{currentBgc}') found.push('the card gets the BGC on screen');
+      if (instances[0].onSelectGene !== '{selectGeneAndShow}') found.push('the anchor gene opens through the page\'s one gene selection, selectGeneAndShow');
+    }
+    const at = (needle) => page.indexOf(needle);
+    if (!(at('<GenomicTrackCanvas') >= 0 && at('<GenomicTrackCanvas') < at('<CassisBoundariesCard') && at('<CassisBoundariesCard') < at('role="tablist"'))) found.push('the card sits between the track card and the tab strip');
+    if (/cassisBoundaries\(|cassis_boundary_evidence/.test(strip(page))) found.push('the page reads the list: only the card asks the helper');
+    // the card: every hook before the one early return, a BGC without the list renders nothing, collapsed until opened
+    const hooks = ['const view = useMemo(() => cassisBoundaries(bgc), [bgc]);', 'const [open, setOpen] = useState(false);', 'const uid = useId();'];
+    const main = card.slice(card.indexOf('export const CassisBoundariesCard'));
+    for (const hook of hooks) if (!main.includes(hook)) found.push(`the card declares ${hook}`);
+    const early = main.indexOf('if (view === null) return null;');
+    if (early < 0 || hooks.some((hook) => main.indexOf(hook) > early)) found.push('a BGC with no list renders nothing: the only early return comes after every hook');
+    if ((card.match(/\breturn null;/g) ?? []).length !== 1) found.push('the card has the one return null of a BGC with no list');
+    // semantics: a labelled section, the heading holds the disclosure button, the body only while open
+    if (!/<section\s+aria-labelledby=\{headingId\}\s+data-testid="cassis-boundaries-card"/.test(card)) found.push('the card is a section labelled by its heading');
+    if (!/<h3 id=\{headingId\} className="text-sm">\s*<button\s+type="button"\s+aria-expanded=\{open\}\s+aria-controls=\{bodyId\}/.test(card)) found.push('the heading holds one button with type, aria-expanded and aria-controls');
+    if (!/data-testid="cassis-boundaries-toggle"\s+className="[^"]*focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400/.test(card)) found.push('the header button draws the focus ring inside its box (it spans the card)');
+    if (!/\{open && \(\s*<div id=\{bodyId\}/.test(card)) found.push('the body is drawn only while open, under the id the button controls');
+    // the strips: an image named by its numbers, the bar decorative, solid for antiSMASH and a dashed outline for cassis.pl, a pair each
+    if (!/<div role="img" aria-label=\{entry\.stripLabel\}[^>]*className=\{TRACK\}>\s*<span\s+aria-hidden="true"\s+className=\{BAR\[entry\.implementation\]\}\s+style=\{\{ left: `\$\{entry\.strip\.leftPct\}%`, width: `\$\{entry\.strip\.widthPct\}%` \}\}/.test(card)) found.push('the strip is a role="img" named by stripLabel, its bar aria-hidden, placed by the view\'s percentages');
+    const tokensOf = (key) => {
+      const m = card.match(new RegExp(`\\b${key}: \`([^\`]*)\``));
+      return m ? m[1].replace(/\$\{[A-Z_]+\}/g, '').split(/\s+/).filter(Boolean) : null;
+    };
+    const solid = tokensOf('antismash');
+    const dashed = tokensOf('cassis_pl');
+    const barBlock = card.slice(card.indexOf('const BAR_BASE ='), card.indexOf('const TRACK ='));
+    const barSolid = barBlock.match(/antismash: `([^`]*)`/)?.[1].replace(/\$\{[A-Z_]+\}/g, '').split(/\s+/).filter(Boolean) ?? [];
+    const barDashed = barBlock.match(/cassis_pl: `([^`]*)`/)?.[1].replace(/\$\{[A-Z_]+\}/g, '').split(/\s+/).filter(Boolean) ?? [];
+    for (const t of ['bg-cyan-700', 'dark:bg-cyan-400']) if (!barSolid.includes(t)) found.push(`antiSMASH's bar is a solid fill (${t})`);
+    if (barSolid.some((t) => t.includes('dashed') || t.startsWith('border-'))) found.push('antiSMASH\'s bar has no dashed outline');
+    for (const t of ['border-2', 'border-dashed', 'border-rose-700', 'dark:border-rose-400']) if (!barDashed.includes(t)) found.push(`cassis.pl's bar is a dashed outline (${t})`);
+    if (barDashed.some((t) => /^(?:dark:)?bg-/.test(t))) found.push('cassis.pl\'s bar is an outline: no fill');
+    if (!solid || !solid.includes('border-solid') || solid.includes('border-dashed')) found.push('antiSMASH\'s chip has a solid border');
+    if (!dashed || !dashed.includes('border-dashed') || dashed.includes('border-solid')) found.push('cassis.pl\'s chip has a dashed border');
+    if (!/min-w-\[8px\]/.test(barBlock)) found.push('a one-gene prediction is still a bar of at least 8 px');
+    if (!/const TRACK = '[^']*overflow-hidden[^']*border-slate-500 dark:border-slate-400[^']*bg-slate-100 dark:bg-dark-950'/.test(card)) found.push('the strip\'s track holds its bar and has a 3:1 border pair');
+    // words come from the view: no sentence of the helper is spelled here, and no record field is read
+    for (const word of HELPER_WORDS) if (code.includes(word)) found.push(`the card spells "${word}": it comes from utils/cassisBoundaries.ts`);
+    if (/\.metadata\b|\.source_id\b|\.in_antismash_region\b|\.first_gene\b|\.last_gene\b|\.tool_predictions\b|\bcassis_boundary_evidence\b/.test(code)) found.push('the card reads a record field: it prints what cassisBoundaries() hands it');
+    if (!card.includes('ANTISMASH_WORDS') || !card.includes('CASSIS_PL_WORDS')) found.push('the legend reads the implementations\' words from the helper');
+    if (!/<p data-testid="cassis-intro"[^>]*>\s*\{view\.intro\}\s*<\/p>/.test(card)) found.push('the card prints the intro sentence the view hands it');
+    if (!/\{entry\.implementationWords\}/.test(card) || !/<code[^>]*>\{entry\.method\}<\/code>/.test(card)) found.push('each prediction names its implementation in words and its method as recorded');
+    if ((card.match(/\{entry\.firstGene\} \.\. \{entry\.lastGene\}/g) ?? []).length !== 2) found.push('the border genes are printed as recorded, in the entry and in the table row');
+    if ((card.match(/<StatusList statuses=\{entry\.statuses\} \/>/g) ?? []).length !== 2) found.push('what happened to each prediction is its status sentences, in the entry and in the table row');
+    if (!/\{group\.borders !== null && \(\s*<p role="note"/.test(card)) found.push('the sentence about the two implementations\' borders is a note, drawn only when the view has one');
+    // no shared score column: a score is never sorted, ranked or put in a column of its own
+    if (/\bscore\b/i.test(code.replace(/motif_score/g, ''))) found.push('there is no score column or sort: the two implementations record different numbers');
+    // the disclosure per anchor: a toggle with its count, the table only while open
+    if (!/<Toggle open=\{open\} controls=\{tableId\} onToggle=\{\(\) => setOpen\(!open\)\} testId="cassis-set-aside-toggle">\s*\{group\.setAsideWords\}/.test(card)) found.push('the disclosure per anchor says "N other predictions for <anchor>" from the view');
+    if (!/\{open && \(\s*<div id=\{tableId\} className="space-y-2">\s*<SetAsideTable/.test(card)) found.push('the set-aside table is drawn only while its disclosure is open');
+    // the table: a real table with a caption and scoped headers, in a labelled scroll region; a row's details open BELOW it
+    if (!/<div\s+role="region"\s+aria-label=\{`Other predictions for \$\{group\.anchor\}:[^`]*`\}\s+tabIndex=\{0\}\s+className="[^"]*max-h-96 overflow-auto[^"]*focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"/.test(card)) found.push('the long table is in a labelled scroll region (T154) with a bounded height');
+    if (!/<caption className="sr-only[^"]*">/.test(card)) found.push('the table has a caption');
+    if ((card.match(/<th scope="col"/g) ?? []).length !== 6 || (card.match(/<th\b/g) ?? []).length !== 7 || !/<th scope="row"/.test(card)) found.push('six scoped column headers and one row header');
+    if (!(card.indexOf('</table>') > 0 && card.indexOf('</table>') < card.indexOf('openRows.has(entry.id) &&'))) found.push('a row\'s details open below the table, not inside its scroll region');
+    // the controls: type, state, 24 px, the focus ring pair
+    const toggle = card.match(/<button\s+type="button"\s+aria-expanded=\{open\}\s+aria-controls=\{controls\}[\s\S]*?className="([^"]*)"/)?.[1] ?? '';
+    for (const cls of ['min-h-6', 'focus-visible:ring-2', 'focus-visible:ring-cyan-700', 'dark:focus-visible:ring-cyan-400', 'text-caption']) if (!toggle.split(/\s+/).includes(cls)) found.push(`the disclosure buttons need ${cls}`);
+    if (!/title="Open this gene in the gene panel"\s+className="[^"]*min-h-6[^"]*focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"/.test(card)) found.push('the anchor gene button is 24 px high with the ring pair');
+    if ((card.match(/<button\b/g) ?? []).length !== 3) found.push('three buttons: the header, the disclosure toggle and the anchor gene');
+    // type and state: sizes from the tokens, no dimming, no animation, no raw size, no sticky bar, no markup injection
+    if (/text-\[|text-xxs|text-2xs|\bopacity-\d|animate-|\bsticky\b|\bfixed\b|dangerouslySetInnerHTML|<svg\b|\bshrink-0 flex-wrap|flex-wrap shrink-0/.test(code)) found.push('no raw text size, opacity, animation, sticky bar, injected markup or shrinking wrap row');
+    for (const m of code.matchAll(/\btext-(xs|sm|base|lg|xl|caption|nav)\b/g)) if (!['xs', 'sm', 'caption'].includes(m[1])) found.push(`the card uses text-${m[1]}: only text-caption, text-xs and text-sm`);
+    // dual theme: every class string with a light colour has its dark pair
+    const strings = [];
+    const sf = ts.createSourceFile('card.tsx', card, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+    walk(sf, (node) => {
+      if (ts.isStringLiteralLike(node) || ts.isTemplateHead(node) || ts.isTemplateMiddle(node) || ts.isTemplateTail(node)) strings.push([node.text, sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1]);
+    });
+    for (const [text, line] of strings) {
+      const tokens = text.split(/\s+/).filter(Boolean);
+      for (const kind of COLOUR_KINDS) {
+        const light = tokens.filter((t) => t.startsWith(`${kind}-`) && HUE.test(t.slice(kind.length + 1)));
+        const dark = tokens.some((t) => t.startsWith(`dark:${kind}-`));
+        if (light.length > 0 && !dark) found.push(`card:${line}: ${light[0]} has no dark: ${kind} pair`);
+      }
+      if (tokens.some((t) => /^(?:text|bg|border)-(?:white|black)$/.test(t)) && !tokens.some((t) => t.startsWith('dark:'))) found.push(`card:${line}: a white or black class has no dark pair`);
+    }
+    // text that cannot widen a 320 px card (T205's scan, run over this file)
+    found.push(...textWrapFindings(card, 'CassisBoundariesCard.tsx'));
+    return found;
+  }
+
+  it('reads the list and the kept-prediction metadata nowhere but utils/cassisBoundaries.ts', () => {
+    const files = appFiles();
+    assert.ok(files[HELPER] && files[CARD], 'the helper and the card exist');
+    assert.deepStrictEqual(readFindings(files), []);
+  });
+
+  it('wires the card between the track and the tabs, renders nothing for a BGC with no list, and prints the view in both themes', () => {
+    assert.deepStrictEqual(findings(source()), []);
+  });
+
+  it('runs its scans over mutated sources (the scans themselves)', () => {
+    const files = appFiles();
+    const some = (found, text) => assert.ok(found.some((f) => f.includes(text)), `expected a finding about "${text}", got ${JSON.stringify(found)}`);
+    // (1) the one-reader rule
+    const withFile = (name, code) => ({ ...files, [name]: code });
+    some(readFindings(withFile('components/Other.tsx', 'export const f = (b) => b.cassis_boundary_evidence;')), 'reads .cassis_boundary_evidence');
+    some(readFindings(withFile('components/Other.tsx', 'export const f = (b) => b.metadata?.boundary_selection?.kept;')), 'reads .boundary_selection');
+    some(readFindings(withFile('components/Other.tsx', 'export const f = ({ in_antismash_region }) => in_antismash_region;')), 'destructures in_antismash_region');
+    some(readFindings(withFile('components/Other.tsx', "export const f = (m) => m['result_dir'];")), "reads ['result_dir']");
+    some(readFindings(withFile('pages/VisualizerPage.tsx', `${files['pages/VisualizerPage.tsx']}\nexport const g = (t) => t.boundary_start_gene;`)), 'reads .boundary_start_gene');
+    assert.deepStrictEqual(readFindings({ [HELPER]: 'export const f = (b) => b.cassis_boundary_evidence;', 'types/bgc.ts': 'x.in_antismash_region' }), []);
+
+    // (2) the page and the card
+    const base = source();
+    const ELEMENT = '<CassisBoundariesCard key={currentBgc.consolidated_id} bgc={currentBgc} onSelectGene={selectGeneAndShow} />';
+    const mutated = (key, from, to) => {
+      assert.ok(base[key].includes(from), `mutation anchor missing in ${key}: ${from} (the source no longer has this shape)`);
+      return findings({ ...base, [key]: base[key].replace(from, to) });
+    };
+    const page = (from, to) => mutated('page', from, to);
+    const card = (from, to) => mutated('card', from, to);
+    // the page
+    some(page("import { CassisBoundariesCard } from '../components/inspector/CassisBoundariesCard';\n", ''), 'imports CassisBoundariesCard');
+    some(page(ELEMENT, ''), 'renders one <CassisBoundariesCard>');
+    some(page(ELEMENT, `${ELEMENT}\n      ${ELEMENT}`), 'renders one <CassisBoundariesCard>');
+    some(page(ELEMENT, '<CassisBoundariesCard bgc={currentBgc} onSelectGene={selectGeneAndShow} />'), 'keyed by the BGC');
+    some(page(ELEMENT, '<CassisBoundariesCard key={currentBgc.consolidated_id} bgc={selectedBgc} onSelectGene={selectGeneAndShow} />'), 'gets the BGC on screen');
+    some(page(ELEMENT, '<CassisBoundariesCard key={currentBgc.consolidated_id} bgc={currentBgc} onSelectGene={setSelectedGene} />'), 'selectGeneAndShow');
+    some(findings({ ...base, page: base.page.replace(`      ${ELEMENT}\n`, '').replace('      {/* Active Tab Content */}', `      ${ELEMENT}\n      {/* Active Tab Content */}`) }), 'between the track card and the tab strip');
+    some(page('{/* Active Tab Content */}', '{/* Active Tab Content */}\n      {cassisBoundaries(currentBgc) && null}'), 'only the card asks the helper');
+    // the card: hooks, the early return, collapsed, semantics
+    some(card('  const uid = useId();\n', ''), 'declares const uid = useId();');
+    some(card('const [open, setOpen] = useState(false);\n  const uid = useId();\n  if (view === null) return null;', 'const uid = useId();\n  if (view === null) return null;\n  const [open, setOpen] = useState(false);'), 'comes after every hook');
+    some(card('const [open, setOpen] = useState(false);\n  const uid', 'const [open, setOpen] = useState(true);\n  const uid'), 'declares const [open, setOpen] = useState(false);');
+    some(card('  if (view === null) return null;\n', '  if (view === null) return null;\n  if (view.total === 0) return null;\n'), 'one return null');
+    some(card('aria-expanded={open}\n          aria-controls={bodyId}', 'aria-controls={bodyId}'), 'type, aria-expanded and aria-controls');
+    some(card('<h3 id={headingId} className="text-sm">', '<h3 className="text-sm">'), 'type, aria-expanded and aria-controls');
+    some(card('focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400"\n        >', 'focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400"\n        >'), 'focus ring inside its box');
+    some(card('{open && (\n        <div id={bodyId}', '{true && (\n        <div id={bodyId}'), 'drawn only while open');
+    some(card('aria-labelledby={headingId}\n      data-testid="cassis-boundaries-card"', 'data-testid="cassis-boundaries-card"'), 'a section labelled by its heading');
+    // the strips
+    some(card('<div role="img" aria-label={entry.stripLabel}', '<div aria-label={entry.stripLabel}'), 'role="img"');
+    some(card('<div role="img" aria-label={entry.stripLabel}', '<div role="img"'), 'role="img"');
+    some(card('    <span\n      aria-hidden="true"\n      className={BAR[entry.implementation]}', '    <span\n      className={BAR[entry.implementation]}'), 'aria-hidden');
+    some(card('antismash: `${BAR_BASE} bg-cyan-700 dark:bg-cyan-400`', 'antismash: `${BAR_BASE} border-2 border-dashed border-cyan-700 dark:border-cyan-400`'), 'solid fill');
+    some(card('cassis_pl: `${BAR_BASE} border-2 border-dashed border-rose-700 dark:border-rose-400`', 'cassis_pl: `${BAR_BASE} border-2 border-dashed border-rose-700 dark:border-rose-400 bg-rose-100 dark:bg-rose-950`'), 'no fill');
+    some(card('cassis_pl: `${BAR_BASE} border-2 border-dashed border-rose-700 dark:border-rose-400`', 'cassis_pl: `${BAR_BASE} border-2 border-solid border-rose-700 dark:border-rose-400`'), 'border-dashed');
+    some(card("const BAR_BASE = 'absolute inset-y-0 min-w-[8px] rounded-sm';", "const BAR_BASE = 'absolute inset-y-0 rounded-sm';"), 'at least 8 px');
+    some(card('antismash: `${CHIP_BASE} border-solid', 'antismash: `${CHIP_BASE} border-dashed'), 'chip has a solid border');
+    some(card('cassis_pl: `${CHIP_BASE} border-dashed', 'cassis_pl: `${CHIP_BASE} border-solid'), 'chip has a dashed border');
+    some(card('border-slate-500 dark:border-slate-400 bg-slate-100 dark:bg-dark-950', 'border-slate-300 dark:border-slate-400 bg-slate-100 dark:bg-dark-950'), '3:1 border pair');
+    // the words and the fields
+    some(card('<Strip entry={entry} />\n      <dl', '<Strip entry={entry} />\n      <p>Kept by antiSMASH</p>\n      <dl'), 'spells "Kept by"');
+    some(card('<StatusList statuses={entry.statuses} />\n      <Toggle', "<p>antiSMASH's own CASSIS</p>\n      <StatusList statuses={entry.statuses} />\n      <Toggle"), "spells \"antiSMASH's own CASSIS\"");
+    some(card('<StatusList statuses={entry.statuses} />\n      <Toggle', '<p>{entry.metadata.note}</p>\n      <StatusList statuses={entry.statuses} />\n      <Toggle'), 'reads a record field');
+    some(card('<StatusList statuses={entry.statuses} />\n      <Toggle', '<StatusList statuses={[`Kept by ${entry.anchor}`]} />\n      <Toggle'), 'what happened to each prediction is its status sentences');
+    some(card('{view.intro}', 'Boundary evidence from BGC Mining.'), 'intro sentence');
+    some(card('<code className="min-w-0 font-mono text-caption text-slate-600 dark:text-slate-400 [overflow-wrap:anywhere]">{entry.method}</code>', '<code className="min-w-0 font-mono text-caption text-slate-600 dark:text-slate-400">{entry.method.toLowerCase()}</code>'), 'method as recorded');
+    some(card('{entry.firstGene} .. {entry.lastGene}\n        </dd>', '{entry.firstGene} to {entry.lastGene}\n        </dd>'), 'border genes are printed as recorded');
+    some(card('<th scope="col" className="py-2 pr-3 whitespace-nowrap">Genes</th>', '<th scope="col" className="py-2 pr-3 whitespace-nowrap">Genes</th>\n              <th scope="col" className="py-2 pr-3">Score</th>'), 'no score column');
+    // the disclosure, the table, the controls
+    some(card('testId="cassis-set-aside-toggle">\n            {group.setAsideWords}', 'testId="cassis-set-aside-toggle">\n            Other predictions'), 'N other predictions for <anchor>');
+    some(card('{open && (\n            <div id={tableId} className="space-y-2">', '{true && (\n            <div id={tableId} className="space-y-2">'), 'only while its disclosure is open');
+    some(card('        tabIndex={0}\n        className="max-h-96', '        className="max-h-96'), 'labelled scroll region');
+    some(card('max-h-96 overflow-auto', 'overflow-auto'), 'bounded height');
+    some(card('<caption className="sr-only [overflow-wrap:anywhere]">', '<caption className="[overflow-wrap:anywhere]">'), 'has a caption');
+    some(card('<th scope="col" className="py-2 pr-3">Span</th>', '<th className="py-2 pr-3">Span</th>'), 'six scoped column headers');
+    some(card('<th scope="row" className="py-2.5 pr-3 text-left font-normal min-w-[18rem]">', '<th scope="col" className="py-2.5 pr-3 text-left font-normal min-w-[18rem]">'), 'six scoped column headers');
+    some(card('inline-flex min-h-6 items-center gap-1 px-2 py-0.5 rounded text-caption', 'inline-flex items-center gap-1 px-2 py-0.5 rounded text-caption'), 'need min-h-6');
+    some(card('inline-flex min-h-6 items-center gap-1 px-2 py-0.5 rounded text-caption', 'inline-flex min-h-6 items-center gap-1 px-2 py-0.5 rounded text-[11px]'), 'need text-caption');
+    some(card('cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400"\n  >\n    <span className="[overflow-wrap:anywhere]">{children}', 'cursor-pointer focus:outline-none"\n  >\n    <span className="[overflow-wrap:anywhere]">{children}'), 'need focus-visible:ring-2');
+    some(card('inline-flex items-center min-h-6 px-1 -mx-1', 'inline-flex items-center px-1 -mx-1'), 'anchor gene button is 24 px high');
+    some(card('<Toggle open={openRows.has(entry.id)}', '<button type="button" onClick={() => toggle(entry.id)}>x</button>\n                      <Toggle open={openRows.has(entry.id)}'), 'three buttons');
+    // type, state, theme, wrapping
+    some(card('rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-dark-900/90 shadow-sm [overflow-wrap:anywhere]', 'rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-dark-900/90 shadow-sm opacity-90 [overflow-wrap:anywhere]'), 'no raw text size, opacity');
+    some(card('text-xs font-bold text-slate-800 dark:text-slate-100 [overflow-wrap:anywhere]">\n          Anchor gene', 'text-xs font-bold text-slate-800 dark:text-slate-100 animate-pulse [overflow-wrap:anywhere]">\n          Anchor gene'), 'no raw text size, opacity, animation');
+    some(card('<h3 id={headingId} className="text-sm">', '<h3 id={headingId} className="text-sm text-lg">'), 'only text-caption, text-xs and text-sm');
+    some(card('bg-slate-100 dark:bg-dark-800 hover:bg-slate-200', 'bg-slate-100 hover:bg-slate-200'), 'dark: bg pair');
+    some(card('text-slate-700 dark:text-slate-300 border border-slate-300 dark:border-slate-600 transition-colors', 'text-slate-700 border border-slate-300 dark:border-slate-600 transition-colors'), 'dark: text pair');
+    some(card('border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 font-semibold', 'border-b border-slate-200 text-slate-600 dark:text-slate-400 font-semibold'), 'dark: border pair');
+    some(card('<code className="min-w-0 font-mono text-caption text-slate-600 dark:text-slate-400 [overflow-wrap:anywhere]">{entry.method}</code>', '<code className="min-w-0 font-mono text-caption text-slate-600 dark:text-slate-400">{entry.method}</code>'), 'cannot break it anywhere');
+    some(card('<span className="[overflow-wrap:anywhere]">{children}</span>', '<span>{children}</span>'), 'cannot break it anywhere');
+    some(card('flex flex-wrap items-center gap-x-3 gap-y-1">\n        <h4', 'flex items-center gap-x-3 gap-y-1">\n        <h4'), 'no flex-wrap');
+  });
+
+  it('draws the strips and chips at 3:1 and the chip text at 4.5:1 on the surfaces they sit on, in both themes', () => {
+    const configText = fs.readFileSync(path.join(webDir, 'tailwind.config.js'), 'utf-8');
+    const dark = {};
+    for (const m of /dark:\s*\{([^}]*)\}/.exec(configText)[1].matchAll(/(\d+):\s*'#([0-9a-fA-F]{6})'/g)) dark[m[1]] = `#${m[2]}`;
+    const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+    const lum = ([r, g, b]) => {
+      const lin = (v) => ((v / 255) <= 0.03928 ? v / 255 / 12.92 : (((v / 255) + 0.055) / 1.055) ** 2.4);
+      return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+    };
+    const ratio = (a, b) => {
+      const [hi, lo] = [lum(rgb(a)), lum(rgb(b))].sort((x, y) => y - x);
+      return (hi + 0.05) / (lo + 0.05);
+    };
+    const mix = (fg, alpha, bg) => `#${rgb(fg).map((v, i) => Math.round(v * alpha + rgb(bg)[i] * (1 - alpha)).toString(16).padStart(2, '0')).join('')}`;
+    const c = tailwindColors;
+    const where = (name, got, floor) => assert.ok(got >= floor, `${name}: ${got.toFixed(2)}:1 is under ${floor}:1`);
+    // the strips: the bar against the track, the track's border against the entry block and the card (graphical objects, 3:1)
+    where('light: antiSMASH bar (cyan-700) on the track (slate-100)', ratio(c.cyan[700], c.slate[100]), 3);
+    where('light: cassis.pl outline (rose-700) on the track (slate-100)', ratio(c.rose[700], c.slate[100]), 3);
+    where('dark: antiSMASH bar (cyan-400) on the track (dark-950)', ratio(c.cyan[400], dark[950]), 3);
+    where('dark: cassis.pl outline (rose-400) on the track (dark-950)', ratio(c.rose[400], dark[950]), 3);
+    for (const surface of ['#ffffff', c.slate[50]]) where(`light: the track's border (slate-500) on ${surface}`, ratio(c.slate[500], surface), 3);
+    for (const surface of [dark[950], dark[900], dark[800]]) where(`dark: the track's border (slate-400) on ${surface}`, ratio(c.slate[400], surface), 3);
+    // the legend swatches sit on the card
+    where('light legend: cyan-700 on white', ratio(c.cyan[700], '#ffffff'), 3);
+    where('light legend: rose-700 on white', ratio(c.rose[700], '#ffffff'), 3);
+    where('dark legend: cyan-400 on dark-900', ratio(c.cyan[400], dark[900]), 3);
+    where('dark legend: rose-400 on dark-900', ratio(c.rose[400], dark[900]), 3);
+    // the chips: text 4.5:1 on the chip's fill, border 3:1 against what it sits on, whatever dark surface is behind the 40 % tint
+    for (const [hue, fillLight, textLight, borderLight, textDark, borderDark] of [
+      ['cyan', c.cyan[50], c.cyan[900], c.cyan[700], c.cyan[200], c.cyan[400]],
+      ['rose', c.rose[50], c.rose[900], c.rose[700], c.rose[200], c.rose[400]],
+    ]) {
+      where(`light ${hue} chip text on its fill`, ratio(textLight, fillLight), 4.5);
+      for (const surface of ['#ffffff', c.slate[50]]) where(`light ${hue} chip border on ${surface}`, ratio(borderLight, surface), 3);
+      for (const surface of [dark[950], dark[900], dark[800]]) {
+        const fill = mix(c[hue][950], 0.4, surface);
+        where(`dark ${hue} chip text on its fill over ${surface}`, ratio(textDark, fill), 4.5);
+        where(`dark ${hue} chip border on ${surface}`, ratio(borderDark, surface), 3);
+      }
+    }
+    // the plain chip of an unknown implementation
+    where('light other chip text', ratio(c.slate[800], c.slate[50]), 4.5);
+    where('dark other chip text', ratio(c.slate[200], mix(dark[950], 0.6, dark[900])), 4.5);
+    where('light other bar (slate-600) on the track', ratio(c.slate[600], c.slate[100]), 3);
+    where('dark other bar (slate-300) on the track', ratio(c.slate[300], dark[950]), 3);
+  });
+});
+
 describe('The BGC page header lets a long cluster id and sample name wrap, so every BGC page fits 320 px in both emulations (T247)', () => {
   // Measured on the T245 base build (headless Chrome, `documentElement.scrollWidth` against `clientWidth`, all 116 BGC pages of the
   // demo's NC_007199.1 and NC_007198.1, Rickiella_edulis and GCF_000585535.1, 320 and 390 px, mobile emulation on and off, light and
@@ -10967,6 +11592,219 @@ describe('The BGC page header lets a long cluster id and sample name wrap, so ev
   });
 });
 
+describe("An unreadable sample's reason wraps inside its button, so the sample lists fit 390 and 320 px (T302)", () => {
+  // Measured on the T395 base build (headless Chrome 155, a results root with a sample whose consolidated JSON is `chmod 000`, a
+  // second one with an 89-character name, a JSON array and a truncated JSON; #/dashboard, #/discovery, #/bgcs and #/gcf-network with
+  // no dataset loaded; 1280, 390 and 320 px, mobile emulation on and off, light and dark): the server's reason for an unreadable file is
+  // Python's `OSError` text, which holds the file's absolute path (a token of 190 to 250 characters). The button was `inline-flex` and
+  // the reason's span `break-words`, which does not lower a flex item's minimum width, so the path set the width of the button: the
+  // page was 1,598 px wide at 1280 px and 1,118 to 1,156 px at 390 and 320 px, the button running from x = -769 to 1153. The repair
+  // is T171's and T205's: the reason breaks anywhere and its button never outgrows its row. Two things the first try missed, both
+  // measured: (1) `min-w-0` + `[overflow-wrap:anywhere]` on the id as well made a short id (`perm_denied`) lose the shrink the long
+  // reason asked for and stand one character to a line, so the id breaks only when it alone is wider than the row (`max-w-full
+  // break-words`, whose minimum width is its whole word); (2) in one nowrap row the reason's column was 140 px wide at 320 px, so
+  // an unreadable sample's button wraps (`flex-wrap`, only for it: a readable sample's button, its organism and its arrow stay exactly
+  // where they were, 50 of 50 states) and the reason and the arrow are one group that goes under the id when it does not fit
+  // beside it. At 1280 px nothing moved for a reason that fits (0 of 771 boxes). The Home page's "Completed Runs" list already
+  // held the reason (a `w-full` button, a `min-w-0` text holder, `break-words`): measured, 0 px of overflow at 390 and 320 px, so it
+  // is pinned, not changed.
+  const ts = createRequire(import.meta.url)('typescript');
+  const LISTS = ['pages/DashboardPage.tsx', 'pages/DiscoveryPage.tsx', 'pages/ExplorerPage.tsx', 'components/network/GcfNetworkGraph.tsx'];
+  const HOME = 'pages/HomePage.tsx';
+  const sourceOf = (rel) => fs.readFileSync(path.join(webSrcDir, ...rel.split('/')), 'utf-8');
+  const CLIPS = /^(?:overflow-(?:x-|y-)?(?:hidden|clip)|truncate|text-ellipsis|whitespace-nowrap|line-clamp-\d+)$/;
+
+  /** What in the sample button of `source` can widen a narrow page, squeeze the id or hide part of the reason. */
+  function sampleButtonFindings(source, label, { home = false } = {}) {
+    const sf = ts.createSourceFile('x.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+    const found = [];
+    const line = (node) => sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1;
+    const opening = (node) => (ts.isJsxElement(node) ? node.openingElement : ts.isJsxSelfClosingElement(node) ? node : null);
+    const attr = (node, name) => opening(node)?.attributes.properties.find((a) => ts.isJsxAttribute(a) && a.name.getText(sf) === name);
+    const classStrings = (node) => {
+      const initializer = attr(node, 'className')?.initializer;
+      const strings = [];
+      const collect = (n) => {
+        if (ts.isStringLiteralLike(n) || ts.isTemplateHead(n) || ts.isTemplateMiddle(n) || ts.isTemplateTail(n)) strings.push(n.text);
+        ts.forEachChild(n, collect);
+      };
+      if (initializer) collect(initializer);
+      return strings;
+    };
+    const tokensOf = (node) => classStrings(node).join(' ').split(/\s+/).filter(Boolean);
+    /** The class strings written outside every conditional (what every sample's button has), and the conditionals' branches. */
+    const staticTokensOf = (node) => {
+      const initializer = attr(node, 'className')?.initializer;
+      const strings = [];
+      const collect = (n) => {
+        if (ts.isConditionalExpression(n)) return;
+        if (ts.isStringLiteralLike(n) || ts.isTemplateHead(n) || ts.isTemplateMiddle(n) || ts.isTemplateTail(n)) strings.push(n.text);
+        ts.forEachChild(n, collect);
+      };
+      if (initializer) collect(initializer);
+      return strings.join(' ').split(/\s+/).filter(Boolean);
+    };
+    const conditionsOf = (node) => {
+      const initializer = attr(node, 'className')?.initializer;
+      const out = [];
+      const collect = (n) => {
+        if (ts.isConditionalExpression(n)) out.push({ condition: n.condition.getText(sf), whenTrue: n.whenTrue.getText(sf), whenFalse: n.whenFalse.getText(sf) });
+        ts.forEachChild(n, collect);
+      };
+      if (initializer) collect(initializer);
+      return out;
+    };
+    const descendants = (node) => {
+      const all = [];
+      const walk = (n) => {
+        if (ts.isJsxElement(n) || ts.isJsxSelfClosingElement(n)) all.push(n);
+        ts.forEachChild(n, walk);
+      };
+      ts.forEachChild(node, walk);
+      return all;
+    };
+    const parentElement = (node) => {
+      let n = node.parent;
+      while (n && !ts.isJsxElement(n)) n = n.parent;
+      return n ?? null;
+    };
+    const showsExpression = (e, text) => ts.isJsxElement(e) && e.children.some((c) => ts.isJsxExpression(c) && c.expression?.getText(sf) === text);
+    const need = (node, token, why) => {
+      if (!tokensOf(node).includes(token)) found.push(`${label}:${line(node)}: ${why}: ${token}`);
+    };
+    const never = (node, token, why) => {
+      if (tokensOf(node).includes(token)) found.push(`${label}:${line(node)}: ${why}: no ${token}`);
+    };
+
+    const buttons = [];
+    const findButtons = (n) => {
+      if ((ts.isJsxElement(n) || ts.isJsxSelfClosingElement(n)) && opening(n).tagName.getText(sf) === 'button' && attr(n, 'key')?.initializer?.getText(sf) === '{s.id}') buttons.push(n);
+      ts.forEachChild(n, findButtons);
+    };
+    findButtons(sf);
+    if (buttons.length !== 1) return [`${label}: expected one sample button (key={s.id}), found ${buttons.length}`];
+    const button = buttons[0];
+    const inside = descendants(button);
+    const reason = inside.find((e) => showsExpression(e, 's.error'));
+    if (!reason) return [`${label}: the sample button no longer prints {s.error}`];
+
+    // The reason is never cut: a recorded path is the one thing the person needs from this button.
+    for (const node of [button, ...inside]) {
+      const clipped = tokensOf(node).filter((t) => CLIPS.test(t));
+      if (clipped.length && !(home && node !== reason && !isAncestor(node, reason))) found.push(`${label}:${line(node)}: the sample button hides part of its text (${clipped.join(' ')}): break the reason, never clip it`);
+    }
+    function isAncestor(node, of) {
+      for (let n = of.parent; n; n = n.parent) if (n === node) return true;
+      return false;
+    }
+
+    if (home) {
+      // Home's row: a `w-full` button (never wider than its card), a `min-w-0` holder of the texts, the reason broken by `break-words`.
+      need(button, 'w-full', 'the Completed Runs button is as wide as its list, never wider');
+      need(reason, 'break-words', 'the reason breaks inside its holder');
+      let holder = null;
+      for (let n = parentElement(reason); n && n !== button; n = parentElement(n)) if (tokensOf(n).includes('min-w-0')) holder = n;
+      if (!holder) found.push(`${label}:${line(reason)}: the reason's holder can shrink below its longest word: min-w-0`);
+      return found;
+    }
+
+    // The button never outgrows its row; only an unreadable sample's wraps, so a readable sample's button stays as it was.
+    need(button, 'inline-flex', 'the sample button is one inline flex box');
+    need(button, 'max-w-full', 'the sample button never outgrows its row');
+    if (staticTokensOf(button).includes('flex-wrap')) found.push(`${label}:${line(button)}: flex-wrap on every sample's button moves a readable sample's arrow under its organism at 320 px: wrap only for s.unreadable`);
+    if (!conditionsOf(button).some((c) => c.condition === 's.unreadable' && /\bflex-wrap\b/.test(c.whenTrue) && !/\bflex-wrap\b/.test(c.whenFalse))) {
+      found.push(`${label}:${line(button)}: an unreadable sample's button wraps (flex-wrap when s.unreadable) so its reason gets a line of its own`);
+    }
+    // The reason: breaks anywhere (break-words keeps the minimum width of the whole path) and can shrink.
+    need(reason, 'min-w-0', 'the reason can shrink below its longest word');
+    need(reason, '[overflow-wrap:anywhere]', 'the reason breaks a path anywhere');
+    never(reason, 'break-words', 'break-word keeps the path as the button\'s minimum width');
+    // The reason and the arrow are one group: the group goes under the id when it does not fit beside it, the arrow stays with it.
+    const group = parentElement(reason);
+    if (!group || parentElement(group) !== button) {
+      found.push(`${label}:${line(reason)}: the reason and the arrow are one group that is a direct child of the button`);
+    } else {
+      need(group, 'inline-flex', 'the reason and the arrow share a flex row');
+      need(group, 'max-w-full', 'the group never outgrows the button');
+      if (!descendants(group).some((e) => ts.isJsxElement(e) && e.children.some((c) => ts.isJsxText(c) && c.getText(sf).includes('&rarr;')))) {
+        found.push(`${label}:${line(group)}: the arrow stays in the reason's group`);
+      }
+    }
+    // The id and the organism: they break only when one alone is wider than the row. min-w-0 / anywhere would let the reason's
+    // shrink squeeze a short id to one character a line.
+    const id = inside.find((e) => showsExpression(e, 's.id'));
+    const organism = inside.find((e) => showsExpression(e, 's.organism'));
+    if (!id) found.push(`${label}: the sample button no longer prints {s.id}`);
+    else {
+      need(id, 'max-w-full', 'an id longer than the row is held to it');
+      need(id, 'break-words', 'an id longer than the row breaks');
+      never(id, 'min-w-0', 'the id keeps its whole word as its minimum width');
+      never(id, '[overflow-wrap:anywhere]', 'anywhere lets a long reason squeeze the id to one character a line');
+    }
+    if (organism) {
+      need(organism, 'max-w-full', 'an organism longer than the row is held to it');
+      need(organism, 'break-words', 'an organism longer than the row breaks');
+      never(organism, '[overflow-wrap:anywhere]', 'anywhere lets a long reason squeeze the organism');
+    }
+    return found;
+  }
+
+  it('lets the reason break anywhere inside a button that never outgrows its row, in the four lists', () => {
+    for (const rel of LISTS) assert.deepStrictEqual(sampleButtonFindings(sourceOf(rel), rel), [], rel);
+  });
+
+  it("keeps the Home page's Completed Runs row as it was measured: a w-full button, a min-w-0 holder, a reason that breaks", () => {
+    assert.deepStrictEqual(sampleButtonFindings(sourceOf(HOME), HOME, { home: true }), []);
+  });
+
+  it('flags a button that can widen the page, squeeze the id or cut the reason (the scan itself)', () => {
+    const some = (found, text) => assert.ok(found.some((f) => f.includes(text)), `expected a finding about "${text}", got ${JSON.stringify(found)}`);
+    for (const rel of LISTS) {
+      const source = sourceOf(rel);
+      const mutated = (from, to) => {
+        assert.ok(source.includes(from), `mutation anchor missing in ${rel}: ${from}`);
+        return sampleButtonFindings(source.replace(from, to), rel);
+      };
+      // The base's markup (T395 tip): the reason is `break-words` in a nowrap button, the id and the arrow are bare.
+      const base = source
+        .replace('inline-flex max-w-full items-center gap-2 px-4', 'inline-flex items-center gap-2 px-4')
+        .replace("${s.unreadable ? ' flex-wrap' : ''}", '')
+        .replace('min-w-0 [overflow-wrap:anywhere] text-left">\n                        (unreadable:', 'break-words text-left">\n                        (unreadable:');
+      assert.notStrictEqual(base, source);
+      const baseFindings = sampleButtonFindings(base, rel);
+      for (const text of ['never outgrows its row', 'wraps (flex-wrap when s.unreadable)', 'can shrink below its longest word', 'breaks a path anywhere']) some(baseFindings, text);
+      some(mutated('inline-flex max-w-full items-center', 'inline-flex items-center'), 'never outgrows its row');
+      some(mutated("${s.unreadable ? ' flex-wrap' : ''}", ' flex-wrap'), 'wrap only for s.unreadable');
+      some(mutated("${s.unreadable ? ' flex-wrap' : ''}", "${s.unreadable ? '' : ''}"), 'wraps (flex-wrap when s.unreadable)');
+      some(mutated("${s.unreadable ? ' flex-wrap' : ''}", "${s.organism ? ' flex-wrap' : ''}"), 'wraps (flex-wrap when s.unreadable)');
+      some(mutated('min-w-0 [overflow-wrap:anywhere] text-left">\n                        (unreadable:', 'break-words text-left">\n                        (unreadable:'), 'can shrink below its longest word');
+      some(mutated('min-w-0 [overflow-wrap:anywhere] text-left">\n                        (unreadable:', 'min-w-0 break-words text-left">\n                        (unreadable:'), 'breaks a path anywhere');
+      some(mutated('min-w-0 [overflow-wrap:anywhere] text-left">\n                        (unreadable:', 'min-w-0 [overflow-wrap:anywhere] break-words text-left">\n                        (unreadable:'), 'keeps the path as the button');
+      some(mutated('min-w-0 [overflow-wrap:anywhere] text-left">\n                        (unreadable:', 'min-w-0 [overflow-wrap:anywhere] truncate text-left">\n                        (unreadable:'), 'hides part of its text');
+      some(mutated('<span className="inline-flex max-w-full items-center gap-2">', '<span className="inline-flex items-center gap-2">'), 'never outgrows the button');
+      some(mutated('<span className="inline-flex max-w-full items-center gap-2">', '<span className="max-w-full">'), 'share a flex row');
+      assert.ok(source.includes('<span className="inline-flex max-w-full items-center gap-2">'), `group anchor missing in ${rel}`);
+      some(mutated('max-w-full break-words">{s.id}', 'min-w-0 max-w-full break-words">{s.id}'), 'keeps its whole word as its minimum width');
+      some(mutated('max-w-full break-words">{s.id}', 'max-w-full [overflow-wrap:anywhere]">{s.id}'), 'an id longer than the row breaks');
+      some(mutated('max-w-full break-words">{s.id}', 'max-w-full [overflow-wrap:anywhere] break-words">{s.id}'), 'squeeze the id');
+      some(mutated('max-w-full break-words">{s.id}', 'break-words">{s.id}'), 'an id longer than the row is held to it');
+      some(mutated('max-w-full break-words">\n                      ({s.organism})', 'break-words">\n                      ({s.organism})'), 'an organism longer than the row is held to it');
+      some(mutated('shadow-sm focus-visible', 'shadow-sm overflow-hidden focus-visible'), 'hides part of its text');
+    }
+    const home = sourceOf(HOME);
+    const mutatedHome = (from, to) => {
+      assert.ok(home.includes(from), `mutation anchor missing in Home: ${from}`);
+      return sampleButtonFindings(home.replace(from, to), HOME, { home: true });
+    };
+    some(mutatedHome('className="w-full text-left flex items-center justify-between p-2 rounded-xl', 'className="text-left flex items-center justify-between p-2 rounded-xl'), 'as wide as its list');
+    some(mutatedHome('<div className="min-w-0 pr-2">', '<div className="pr-2">'), 'can shrink below its longest word');
+    some(mutatedHome('text-rose-800 dark:text-rose-300 break-words mt-0.5', 'text-rose-800 dark:text-rose-300 mt-0.5'), 'breaks inside its holder');
+    some(mutatedHome('text-rose-800 dark:text-rose-300 break-words mt-0.5', 'text-rose-800 dark:text-rose-300 break-words truncate mt-0.5'), 'hides part of its text');
+    // A source with no sample button, or one that no longer prints the reason, is a finding, never a pass.
+    assert.deepStrictEqual(sampleButtonFindings('const x = <p>nothing</p>;', 'x.tsx'), ['x.tsx: expected one sample button (key={s.id}), found 0']);
+  });
+});
+
 describe('A step number is spelled in utils/steps.ts only; the stages and labels come from one catalogue (T253)', () => {
   // Decision 30 (`docs/pipeline_five_steps.md` §1, §3.7, §3.8): a step is named by its function everywhere in the interface, and its
   // number appears only in a badge ("Step 3"), which `utils/steps.ts` spells (`stepBadge`, `stepLabel`) from the catalogue that
@@ -11084,10 +11922,10 @@ describe('A step number is spelled in utils/steps.ts only; the stages and labels
     assert.match(progress, /\) : shownStage && !stageRuns\(shownStage, cards\) \? \(\s*<p className="text-xs text-slate-700 dark:text-slate-300">\{STAGE_NOT_RUN\}<\/p>/);
     // the state of a stage is said in words too, the icon being decorative
     assert.match(progress, /\{hasJob && <span className="sr-only">\{`, \$\{STAGE_STATE_WORDS\[state\]\}`\}<\/span>\}/);
-    // the completion text names the steps a web job does not run, never implies them; since T266 it says BGC Annotate's report
-    // was written, the step's title from the catalogue
-    assert.match(progress, /Not run in a web job: \{stagesNotRun\.map\(\(stage\) => stage\.title\)\.join\(', '\)\}\./);
-    assert.match(progress, /BGC coordinates consolidated, the \{stepTitle\(BGC_ANNOTATE\)\} report written, 2D RAIChU chemical structures synthesized/);
+    // the completion text names the steps a web job does not run, never implies them (T304: from the helper, which words them from
+    // the server's stages, in `utils/completionSummary.ts`; the claims of what the steps produced are gone: the cards' own lines)
+    assert.match(read(path.join('utils', 'completionSummary.ts')), /if \(account\.notRun\.length > 0\) sentences\.push\(`Not run in a web job: \$\{account\.notRun\.join\(', '\)\}\.`\);/);
+    assert.doesNotMatch(progress, /chemical structures synthesized|molecular weights computed/);
     assert.match(progress, /\{stagesRun\} of \{stages\.length\} pipeline steps run in a web job/);
   });
 });
@@ -11834,7 +12672,10 @@ describe('BGC Annotate\'s summaries are read in one place and shown truthfully o
     assert.match(panel, /role="note"\s+data-testid="annotation-not-computed"/);
     assert.match(panel, /border-dashed border-slate-400 dark:border-slate-600 bg-slate-50 dark:bg-dark-950\/40/);
     assert.match(panel, /<code className="font-mono text-slate-900 dark:text-slate-100 \[overflow-wrap:anywhere\]">\{BGC_ANNOTATE_COMMAND\}<\/code>/);
-    assert.match(panel, /<BgcAnnotationCard summary=\{view\.summary\} \/>\s*<GeneRoleTable bgc=\{bgc\} contextRows=\{view\.summary\.contextRows\} selectedGene=\{selectedGene\} onSelectGene=\{onSelectGene\} \/>\s*<BgcEvidenceRows rows=\{view\.summary\.contextRows\} \/>/);
+    // T350: the rows come from the server, through the hook, for an annotated cluster only
+    assert.match(panel, /return <AnnotatedPanel bgc=\{bgc\} summary=\{view\.summary\} selectedGene=\{selectedGene\} onSelectGene=\{onSelectGene\} \/>;/);
+    assert.match(panel, /const \{ servedSampleId \} = useBgcData\(\);\s*const \{ rows, retry \} = useBgcContextRows\(bgc, servedSampleId\);/);
+    assert.match(panel, /<BgcAnnotationCard summary=\{summary\} \/>\s*<GeneRoleTable bgc=\{bgc\} servedSampleId=\{servedSampleId\} selectedGene=\{selectedGene\} onSelectGene=\{onSelectGene\} \/>\s*<BgcEvidenceRows rows=\{rows\} onRetry=\{retry\} \/>/);
   });
 
   function componentFindings(sources) {
@@ -11867,19 +12708,29 @@ describe('BGC Annotate\'s summaries are read in one place and shown truthfully o
     const drawer = sources[`${ANNOTATION_DIR}/AnnotationEvidenceDrawer.tsx`] ?? '';
     if (!/tabIndex=\{-1\}\s+data-testid="annotation-evidence-drawer"\s+className="[^"]*focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400[^"]*focus-visible:outline-none"/.test(drawer)) found.push('the drawer can take the focus and draws its own ring');
     if (!/aria-labelledby=\{headingId\}/.test(drawer) || !/aria-label=\{`Close the evidence of \$\{gene\.locusTag\}`\}/.test(drawer)) found.push('the drawer is a labelled section with a named Close button');
-    if (!/\{GENE_ROWS_NOT_SENT\}/.test(drawer)) found.push('the drawer says where a gene\'s evidence rows are when the dataset does not hold them');
+    if (!/\{GENE_EVIDENCE_SCOPE\}/.test(drawer) || !/\{GENE_EVIDENCE_NOT_FOUND\}/.test(drawer)) found.push('the drawer says what its rows are and where the others are, and that an id has no row in the tables');
+    if (!/const rows = geneEvidenceOf\(evidence, gene\.locusTag, gene\.evidenceIds\);/.test(drawer)) found.push('the drawer resolves the gene\'s ids against the rows the server gave for this gene');
+    if (!/<RowsStateNote state=\{rows\.state\} note=\{rows\.note\} testId="annotation-gene-evidence-state" onRetry=\{onRetryEvidence\} \/>\s*<IdList ids=\{gene\.evidenceIds\}/.test(drawer)) found.push('while the rows are not in, the drawer says which state and lists the ids');
+    if (!/<EvidenceRowsTable rows=\{rows\.shown\} label=\{`Evidence rows behind the summary of \$\{gene\.locusTag\}`\} testId="annotation-gene-evidence-rows" \/>/.test(drawer)) found.push('the gene\'s rows are the evidence rows table, labelled by the gene');
+    if (/contextRows|evidenceRowsOf|GENE_ROWS_NOT_SENT/.test(drawer)) found.push('the drawer reads the BGC-level rows or the retired sentence: a gene\'s rows are the server\'s');
     if (!/\{gene\.summary\}/.test(drawer)) found.push('the drawer shows the summary reconciliation wrote, unchanged');
     const rows = sources[`${ANNOTATION_DIR}/EvidenceRowsTable.tsx`] ?? '';
     for (const header of ['Feature', 'Annotator and tool', 'Method', 'Database', 'Level hint', 'Evidence class', 'Score and position']) {
       if (!rows.includes(`<th scope="col" className="py-2${header === 'Score and position' ? '' : ' pr-3'}">${header}</th>`)) found.push(`the evidence rows table has a "${header}" column`);
     }
+    // T352: a row's qualifiers are in its first column (a fixed width: opened, they never run past the scroll region), not a column of their own
+    if (/>Qualifiers<\/th>/.test(rows) || !/<\/div>\s*<Qualifiers row=\{row\} \/>\s*<\/th>/.test(rows)) found.push('a row\'s qualifiers sit under its feature, in the first column');
+    // T352: a row's qualifiers are behind a typed button that says whether they are shown, in a definition list
+    if (!/<button\s+type="button"\s+aria-expanded=\{open\}\s+aria-controls=\{listId\}\s+onClick=\{\(\) => setOpen\(!open\)\}\s+className="[^"]*focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400"/.test(rows)) found.push('a row\'s qualifiers open behind a typed button that says whether they are shown, with the ring pair');
+    if (!/\{open && \(\s*<dl id=\{listId\}/.test(rows) || !/<dt className="font-mono text-caption font-semibold text-slate-800 dark:text-slate-200 \[overflow-wrap:anywhere\]">\{qualifier\.key\}<\/dt>/.test(rows) || !/<dd className="font-mono text-caption text-slate-700 dark:text-slate-300 \[overflow-wrap:anywhere\]">\{qualifier\.value\}<\/dd>/.test(rows)) found.push('the qualifiers are a definition list of key and value, wrapping anywhere, in both themes');
+    if (!/<span className="sr-only"> of \{row\.featureId\}<\/span>/.test(rows)) found.push('the qualifiers button names the row it belongs to');
     if (!/role="region"\s+aria-label=\{`\$\{label\} \(scrolls sideways on a narrow screen\)`\}\s+tabIndex=\{0\}/.test(rows)) found.push('the evidence rows table is a labelled scroll region');
     const badges = sources[`${ANNOTATION_DIR}/AnnotationBadges.tsx`] ?? '';
     if (!/style=\{\{ backgroundColor: colour\.bg, color: colour\.text \}\}\s*>\s*\{roleWord\(role\)\}/.test(badges)) found.push('a role chip is its words, on its fill, in the ink readableTextColor gives');
     if (!/\{name && <span className="sr-only">: \{name\}<\/span>\}/.test(badges)) found.push('a level badge names its level to assistive technology');
     const rowsSection = sources[`${ANNOTATION_DIR}/BgcEvidenceRows.tsx`] ?? '';
     if (!/aria-expanded=\{isOpen\}\s+aria-controls=\{id\}/.test(rowsSection)) found.push('each group of BGC-level rows opens behind a button that says so');
-    if (!/rows\.state !== 'rows' \? \(\s*<p data-testid="bgc-evidence-rows-empty"[^>]*>\s*\{rows\.note\}/.test(rowsSection)) found.push('BGC-level rows absent from the dataset, or none, say which');
+    if (!/\{rows\.state !== 'rows' \? \(\s*<RowsStateNote state=\{rows\.state\} note=\{rows\.note\} testId="bgc-evidence-rows-empty" onRetry=\{askAgain\} \/>/.test(rowsSection)) found.push('BGC-level rows not shown (loading, refused, not askable, none) say which');
     return found;
   }
 
@@ -11908,11 +12759,25 @@ describe('BGC Annotate\'s summaries are read in one place and shown truthfully o
       ['the drawer revealed at mount', mutate('GeneRoleTable.tsx', 'if (!how || !openTag) return;', 'if (!openTag) return;')],
       ['the drawer left unfocused after a key', mutate('GeneRoleTable.tsx', "if (how === 'key') drawerRef.current?.focus();", '')],
       ['the drawer with no ring of its own', mutate('AnnotationEvidenceDrawer.tsx', ' focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400', '')],
-      ['the rows-not-sent sentence gone', mutate('AnnotationEvidenceDrawer.tsx', '{GENE_ROWS_NOT_SENT}', '')],
+      ['the not-found sentence gone', mutate('AnnotationEvidenceDrawer.tsx', '{GENE_EVIDENCE_NOT_FOUND}', '')],
+      ['the rows-scope sentence gone', mutate('AnnotationEvidenceDrawer.tsx', '{GENE_EVIDENCE_SCOPE}', '')],
+      ['the drawer reading the BGC-level rows again', mutate('AnnotationEvidenceDrawer.tsx', 'const rows = geneEvidenceOf(evidence, gene.locusTag, gene.evidenceIds);', 'const rows = geneEvidenceOf(contextRows, gene.locusTag, gene.evidenceIds);')],
+      ['the drawer not asking for the gene\'s own rows', mutate('AnnotationEvidenceDrawer.tsx', 'geneEvidenceOf(evidence, gene.locusTag, gene.evidenceIds)', 'geneEvidenceOf(evidence, name ?? \'\', gene.evidenceIds)')],
+      ['the drawer silent while the rows are not in', mutate('AnnotationEvidenceDrawer.tsx', 'note={rows.note} testId="annotation-gene-evidence-state" onRetry={onRetryEvidence} />', 'note="" testId="annotation-gene-evidence-state" onRetry={onRetryEvidence} />')],
+      ['the ids not listed while the rows are not in', mutate('AnnotationEvidenceDrawer.tsx', '<IdList ids={gene.evidenceIds} label={`Evidence ids of ${gene.locusTag}`} />', '')],
+      ['the gene\'s rows table unlabelled', mutate('AnnotationEvidenceDrawer.tsx', 'label={`Evidence rows behind the summary of ${gene.locusTag}`}', 'label="Evidence rows"')],
+      ['the qualifiers moved to a column of their own', mutate('EvidenceRowsTable.tsx', '<Qualifiers row={row} />\n                </th>', '</th><td><Qualifiers row={row} /></td>')],
+      ['the qualifiers gone', mutate('EvidenceRowsTable.tsx', '<Qualifiers row={row} />\n                </th>', '</th>')],
+      ['the qualifiers button untyped', mutate('EvidenceRowsTable.tsx', 'type="button"\n        aria-expanded={open}', 'aria-expanded={open}')],
+      ['the qualifiers button not saying whether they are shown', mutate('EvidenceRowsTable.tsx', 'aria-expanded={open}\n        aria-controls={listId}', 'aria-controls={listId}')],
+      ['the qualifiers button without its ring', mutate('EvidenceRowsTable.tsx', ' focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400"\n      >\n        {open ?', '"\n      >\n        {open ?')],
+      ['a qualifier value without its dark pair', mutate('EvidenceRowsTable.tsx', 'text-slate-700 dark:text-slate-300 [overflow-wrap:anywhere]">{qualifier.value}', 'text-slate-700 [overflow-wrap:anywhere]">{qualifier.value}')],
+      ['a qualifier value that cannot wrap', mutate('EvidenceRowsTable.tsx', 'dark:text-slate-300 [overflow-wrap:anywhere]">{qualifier.value}', 'dark:text-slate-300">{qualifier.value}')],
+      ['the qualifiers button not naming its row', mutate('EvidenceRowsTable.tsx', '<span className="sr-only"> of {row.featureId}</span>', '')],
       ['a column of the rows table gone', mutate('EvidenceRowsTable.tsx', '<th scope="col" className="py-2 pr-3">Method</th>', '')],
       ['a chip in white', mutate('AnnotationBadges.tsx', 'color: colour.text', "color: '#fff' } } className={'text-white'")],
       ['a level unnamed to assistive technology', mutate('AnnotationBadges.tsx', '{name && <span className="sr-only">: {name}</span>}', '')],
-      ['the rows section silent when empty', mutate('BgcEvidenceRows.tsx', '{rows.note}', '')],
+      ['the rows section silent when empty', mutate('BgcEvidenceRows.tsx', 'note={rows.note} testId=', 'testId=')],
     ];
     for (const [name, sources] of mutants) assert.ok(componentFindings(sources).length > 0, `the scan must catch: ${name}`);
     // the drawer moved inside the table
@@ -11920,6 +12785,186 @@ describe('BGC Annotate\'s summaries are read in one place and shown truthfully o
     const drawerAt = table.indexOf('{openGene && openView?.state');
     const moved = table.slice(0, drawerAt).replace('</tbody>', `</tbody>${table.slice(drawerAt, table.indexOf(')}', drawerAt) + 2)}`) + table.slice(table.indexOf(')}', drawerAt) + 2);
     assert.ok(componentFindings({ ...base, [`${ANNOTATION_DIR}/GeneRoleTable.tsx`]: moved }).some((f) => f.includes('below the table')), 'the scan must catch a drawer inside the table');
+  });
+
+  // T350 (decision 42, option B): the BGC-level evidence rows are not in the dataset (70 % of its bytes); the tab asks the server for the
+  // BGC it shows (`GET /api/results/annotation-context`, `services/api.ts`), through one hook, and says loading, the server's refusal,
+  // none or "opened from a file" in the rows section. Nothing is invented while it waits and an answer is never shown for another BGC.
+  const ROWS_FILES = [
+    'services/api.ts', 'utils/useBgcContextRows.ts', 'context/BgcDataContext.tsx', `${ANNOTATION_DIR}/BgcEvidenceRows.tsx`,
+    `${ANNOTATION_DIR}/BgcAnnotationPanel.tsx`, `${ANNOTATION_DIR}/RowsStateNote.tsx`,
+  ];
+  const rowsSources = () => Object.fromEntries(ROWS_FILES.map((rel) => [rel, read(rel)]));
+  function rowsFetchFindings(sources) {
+    const found = [];
+    const api = sources['services/api.ts'] ?? '';
+    const hook = sources['utils/useBgcContextRows.ts'] ?? '';
+    const context = sources['context/BgcDataContext.tsx'] ?? '';
+    const note = sources[`${ANNOTATION_DIR}/RowsStateNote.tsx`] ?? '';
+    const call = api.slice(api.indexOf('export async function fetchBgcContextRows'), api.indexOf('export async function fetchBgcGeneEvidenceRows'));
+    if (!call.includes('(sampleId: string, bgcId: string, signal?: AbortSignal): Promise<BgcContextRowsResponse> {')) found.push('api.ts asks for one BGC\'s rows with a cancellable, typed call');
+    if (!call.includes('const query = `sample=${encodeURIComponent(sampleId)}&bgc=${encodeURIComponent(bgcId)}`;')) found.push('api.ts encodes both the sample and the BGC id');
+    if (!call.includes('fetch(`${BASE_URL}/api/results/annotation-context?${query}`, { signal })')) found.push('api.ts asks the endpoint, with the request\'s signal');
+    if (!/if \(!res\.ok\) \{\s*const reason = await responseErrorMessage\(res\);\s*throw new Error\(reason \?\? /.test(call)) found.push('api.ts throws the server\'s own words on a refusal');
+    if (!hook.includes('if (inline !== null || servedSampleId === null) return undefined;')) found.push('the hook asks nothing when the dataset holds the rows or no sample was served');
+    if (!hook.includes('const controller = new AbortController();') || !hook.includes('return () => controller.abort();')) found.push('the hook cancels the request when its BGC is left');
+    if (!hook.includes('if (controller.signal.aborted) return;')) found.push('a cancelled request is no error');
+    if (!hook.includes('answer !== null && answer.bgc === bgc && answer.sample === servedSampleId && answer.attempt === attempt')) found.push('an answer is shown only for the BGC, sample and attempt it was fetched for');
+    if (!hook.includes('if (servedSampleId === null) return { rows: CONTEXT_ROWS_NOT_SERVED_VIEW, retry };')) found.push('a dataset opened from a file says so and asks nothing');
+    if (!hook.includes('settle(contextRowsFromResponse(payload, bgcId))') || !hook.includes('settle(contextRowsFailed(error instanceof Error ? error.message : String(error)))')) found.push('the answer and the refusal are worded by annotationRecord.ts');
+    if (!hook.includes('return { rows: CONTEXT_ROWS_LOADING_VIEW, retry };')) found.push('until the answer is in, the rows are loading, nothing else');
+    if (!/const loadSampleById[\s\S]*?setReport\(loadedData\);\s*setServedSampleId\(targetId\);/.test(context)) found.push('a served dataset names the directory the server answered for');
+    if (!/setReport\(EMPTY_REPORT\);\s*setActiveSampleName\(''\);\s*setServedSampleId\(null\);/.test(context)) found.push('no dataset, no served sample');
+    if (!/setReport\(parsed\);\s*setServedSampleId\(null\);/.test(context)) found.push('a dataset opened from a file is served by no sample');
+    if (!/\n {8}servedSampleId,\n/.test(context)) found.push('the context hands the served sample on');
+    if (!note.includes("role={state === 'loading' ? 'status' : state === 'error' ? 'alert' : undefined}")) found.push('loading is a status and a refusal an alert');
+    if (!/border-rose-700 dark:border-rose-500 text-rose-900 dark:text-rose-200/.test(note) || !/bg-rose-50 dark:bg-rose-950\/30/.test(note)) found.push('a refusal is drawn in both themes');
+    if (!/<button\s+type="button"\s+onClick=\{onRetry\}\s+className="[^"]*focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400/.test(note)) found.push('the refusal has a typed button to ask again, with the ring pair');
+    if (!/\{state === 'error' && onRetry && \(\s*<button/.test(note)) found.push('only a refusal offers to ask again');
+    // T412: "Ask the server again" is not drawn once the rows are being asked for again (the refusal gives way to "loading"), which dropped the
+    // focus on <body> (SC 2.4.3). The section, which stays through every state, is a focus target (`tabIndex={-1}`, no tab stop, named by its
+    // heading, its own ring pair) and takes the focus in the same event that asks, as the gene drawer does (T352).
+    const section = sources[`${ANNOTATION_DIR}/BgcEvidenceRows.tsx`] ?? '';
+    if (!/const sectionRef = useRef<HTMLElement>\(null\);/.test(section)) found.push('the rows section keeps a ref to itself');
+    if (!/const askAgain = \(\) => \{\s*onRetry\(\);\s*sectionRef\.current\?\.focus\(\);\s*\};/.test(section)) found.push('asking again asks, then gives the focus to the section, which the refusal\'s button leaves behind');
+    if (!/<RowsStateNote [^>]*onRetry=\{askAgain\} \/>/.test(section)) found.push('the note is handed the way to ask again that moves the focus, never the bare onRetry');
+    if (!/return \(\s*<section\s+ref=\{sectionRef\}\s+aria-labelledby="bgc-evidence-rows-heading"\s+tabIndex=\{-1\}\s+data-testid="bgc-evidence-rows"/.test(section)) found.push('the rows section is the root of every state, a focus target with no tab stop, named by its heading');
+    if (!/<h4 id="bgc-evidence-rows-heading"/.test(section)) found.push('the heading that names the rows section is there');
+    if (!/<section[^>]*\bclassName="[^"]*focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-dark-900 focus-visible:outline-none"/.test(section)) found.push('the rows section draws its own ring pair, with the offset that carries the surface, and drops the global outline');
+    if (/\bonRetry\(\)/.test(section.replace(/const askAgain = [^;]*;/, ''))) found.push('only askAgain calls the retry: a second path would leave the focus on a button that goes');
+    for (const [name, code] of Object.entries(sources)) {
+      if (name !== 'services/api.ts' && /fetch\([^;]*annotation-(context|evidence)/.test(code)) found.push(`${name} asks the endpoint itself: services/api.ts does`);
+    }
+    return found;
+  }
+
+  it('asks the server for the cluster\'s BGC-level rows when the tab shows it, through one hook, and says what it has (T350)', () => {
+    assert.deepStrictEqual(rowsFetchFindings(rowsSources()), []);
+  });
+
+  it('catches an unencoded id, a request that cannot be cancelled, a stale answer, a rows view invented while waiting and a lost label (mutants, T350)', () => {
+    const base = rowsSources();
+    const mutate = (rel, from, to) => {
+      assert.ok(base[rel].includes(from), `mutation anchor missing in ${rel}: ${from}`);
+      return { ...base, [rel]: base[rel].replace(from, to) };
+    };
+    const HOOK = 'utils/useBgcContextRows.ts';
+    const mutants = [
+      ['the BGC id sent unencoded', mutate('services/api.ts', '&bgc=${encodeURIComponent(bgcId)}`', '&bgc=${bgcId}`')],
+      ['the sample sent unencoded', mutate('services/api.ts', 'sample=${encodeURIComponent(sampleId)}', 'sample=${sampleId}')],
+      ['no signal', mutate('services/api.ts', '/annotation-context?${query}`, { signal })', '/annotation-context?${query}`)')],
+      ['the server\'s words dropped', mutate('services/api.ts', 'throw new Error(reason ?? `The server answered', 'throw new Error(`The server answered')],
+      ['the rows asked for although the dataset holds them', mutate(HOOK, 'if (inline !== null || servedSampleId === null) return undefined;', 'if (servedSampleId === null) return undefined;')],
+      ['the request not cancelled', mutate(HOOK, 'return () => controller.abort();', 'return undefined;')],
+      ['a cancelled request shown as an error', mutate(HOOK, 'if (controller.signal.aborted) return;', '')],
+      ['an answer shown for another BGC', mutate(HOOK, 'answer.bgc === bgc && ', '')],
+      ['an answer shown for another attempt', mutate(HOOK, ' && answer.attempt === attempt', '')],
+      ['a dataset from a file reads as loading for ever', mutate(HOOK, 'rows: CONTEXT_ROWS_NOT_SERVED_VIEW', 'rows: CONTEXT_ROWS_LOADING_VIEW')],
+      ['nothing is loading before the answer', mutate(HOOK, 'return { rows: CONTEXT_ROWS_LOADING_VIEW, retry };', "return { rows: { state: 'none', note: '' }, retry };")],
+      ['the answer taken as it comes', mutate(HOOK, 'settle(contextRowsFromResponse(payload, bgcId))', 'settle(payload as never)')],
+      ['a dataset from a file keeps the served sample', mutate('context/BgcDataContext.tsx', 'setReport(parsed);\n      setServedSampleId(null);', 'setReport(parsed);')],
+      ['an emptied dataset keeps the served sample', mutate('context/BgcDataContext.tsx', "setActiveSampleName('');\n      setServedSampleId(null);", "setActiveSampleName('');")],
+      ['the served sample not handed on', mutate('context/BgcDataContext.tsx', '        servedSampleId,\n', '')],
+      ['a refusal not announced', mutate(`${ANNOTATION_DIR}/RowsStateNote.tsx`, "state === 'error' ? 'alert' : undefined", 'undefined')],
+      ['a loading state not announced', mutate(`${ANNOTATION_DIR}/RowsStateNote.tsx`, "state === 'loading' ? 'status'", "state === 'loading' ? undefined")],
+      ['the refusal without its dark pair', mutate(`${ANNOTATION_DIR}/RowsStateNote.tsx`, ' dark:border-rose-500', '')],
+      ['the retry button untyped', mutate(`${ANNOTATION_DIR}/RowsStateNote.tsx`, 'type="button"\n        onClick={onRetry}', 'onClick={onRetry}')],
+      ['the retry button without a ring', mutate(`${ANNOTATION_DIR}/RowsStateNote.tsx`, ' focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400"\n      >\n        <RotateCw', '"\n      >\n        <RotateCw')],
+      ['the retry offered when nothing failed', mutate(`${ANNOTATION_DIR}/RowsStateNote.tsx`, "{state === 'error' && onRetry && (", '{onRetry && (')],
+      // T412: the retry must not leave the focus on a button that goes
+      ['asking again leaving the focus on a button that goes', mutate(`${ANNOTATION_DIR}/BgcEvidenceRows.tsx`, 'onRetry();\n    sectionRef.current?.focus();', 'onRetry();')],
+      ['asking again moving the focus and not asking', mutate(`${ANNOTATION_DIR}/BgcEvidenceRows.tsx`, 'onRetry();\n    sectionRef.current?.focus();', 'sectionRef.current?.focus();')],
+      ['the focus moved before the rows are asked for', mutate(`${ANNOTATION_DIR}/BgcEvidenceRows.tsx`, 'onRetry();\n    sectionRef.current?.focus();', 'sectionRef.current?.focus();\n    onRetry();')],
+      ['the note handed the bare retry', mutate(`${ANNOTATION_DIR}/BgcEvidenceRows.tsx`, 'testId="bgc-evidence-rows-empty" onRetry={askAgain}', 'testId="bgc-evidence-rows-empty" onRetry={onRetry}')],
+      ['a second path to the retry', mutate(`${ANNOTATION_DIR}/BgcEvidenceRows.tsx`, '    </section>\n  );\n};', '    </section>\n  );\n};\nexport const again = (onRetry: () => void) => onRetry();')],
+      ['the section not a focus target', mutate(`${ANNOTATION_DIR}/BgcEvidenceRows.tsx`, '      tabIndex={-1}\n', '')],
+      ['the section a tab stop', mutate(`${ANNOTATION_DIR}/BgcEvidenceRows.tsx`, '      tabIndex={-1}\n', '      tabIndex={0}\n')],
+      ['the section without its ref', mutate(`${ANNOTATION_DIR}/BgcEvidenceRows.tsx`, '      ref={sectionRef}\n', '')],
+      ['the section not named by its heading', mutate(`${ANNOTATION_DIR}/BgcEvidenceRows.tsx`, 'aria-labelledby="bgc-evidence-rows-heading"\n', '')],
+      ['the section without its ring', mutate(`${ANNOTATION_DIR}/BgcEvidenceRows.tsx`, ' focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:ring-offset-2', '')],
+      ['the section without its dark ring', mutate(`${ANNOTATION_DIR}/BgcEvidenceRows.tsx`, ' dark:focus-visible:ring-cyan-400 focus-visible:ring-offset-2', ' focus-visible:ring-offset-2')],
+      ['the section keeping the global outline beside its ring', mutate(`${ANNOTATION_DIR}/BgcEvidenceRows.tsx`, ' focus-visible:outline-none"', '"')],
+      ['a component asking the endpoint itself', { ...base, [`${ANNOTATION_DIR}/BgcAnnotationPanel.tsx`]: `${base[`${ANNOTATION_DIR}/BgcAnnotationPanel.tsx`]}\nexport const x = () => fetch('/api/results/annotation-context?sample=a&bgc=b');` }],
+    ];
+    for (const [name, sources] of mutants) assert.ok(rowsFetchFindings(sources).length > 0, `the scan must catch: ${name}`);
+  });
+
+  // T352 (decision 42): a gene's evidence rows are not in the dataset either; opening the first gene of the cluster asks the server for the
+  // rows behind every gene's summary (`GET /api/results/annotation-evidence`, `services/api.ts`), through one hook that keeps the answer while
+  // the BGC, the sample and the attempt stay the same, and the drawer says loading, the server's refusal, "opened from a file" or shows them.
+  const GENE_ROWS_FILES = [
+    'services/api.ts', 'utils/useBgcGeneEvidenceRows.ts', `${ANNOTATION_DIR}/GeneRoleTable.tsx`, `${ANNOTATION_DIR}/BgcAnnotationPanel.tsx`,
+    `${ANNOTATION_DIR}/AnnotationEvidenceDrawer.tsx`, `${ANNOTATION_DIR}/RowsStateNote.tsx`,
+  ];
+  const geneRowsSources = () => Object.fromEntries(GENE_ROWS_FILES.map((rel) => [rel, read(rel)]));
+  function geneRowsFindings(sources) {
+    const found = [];
+    const api = sources['services/api.ts'] ?? '';
+    const hook = sources['utils/useBgcGeneEvidenceRows.ts'] ?? '';
+    const table = sources[`${ANNOTATION_DIR}/GeneRoleTable.tsx`] ?? '';
+    const panel = sources[`${ANNOTATION_DIR}/BgcAnnotationPanel.tsx`] ?? '';
+    const call = api.slice(api.indexOf('export async function fetchBgcGeneEvidenceRows'), api.indexOf('export function getResultsDownloadUrl'));
+    if (!call.includes('(sampleId: string, bgcId: string, signal?: AbortSignal): Promise<BgcGeneEvidenceRowsResponse> {')) found.push('api.ts asks for the gene rows with a cancellable, typed call');
+    if (!call.includes('const query = `sample=${encodeURIComponent(sampleId)}&bgc=${encodeURIComponent(bgcId)}`;')) found.push('api.ts encodes both the sample and the BGC id');
+    if (!call.includes('fetch(`${BASE_URL}/api/results/annotation-evidence?${query}`, { signal })')) found.push('api.ts asks the gene evidence endpoint, with the request\'s signal');
+    if (!/if \(!res\.ok\) \{\s*const reason = await responseErrorMessage\(res\);\s*throw new Error\(reason \?\? /.test(call)) found.push('api.ts throws the server\'s own words on a refusal');
+    if (!hook.includes('const needed = wanted && servedSampleId !== null && !answered;')) found.push('the hook asks only when a gene is open, a sample was served and no answer is held');
+    if (!hook.includes('const answered = answer !== null && answer.bgc === bgc && answer.sample === servedSampleId && answer.attempt === attempt;')) found.push('an answer is held and shown only for the BGC, sample and attempt it was fetched for');
+    if (!hook.includes('if (!needed || servedSampleId === null) return undefined;')) found.push('the effect asks nothing when it is not needed');
+    if (!hook.includes('const controller = new AbortController();') || !hook.includes('return () => controller.abort();')) found.push('the hook cancels the request when its BGC is left or the drawer closes');
+    if (!hook.includes('if (controller.signal.aborted) return;')) found.push('a cancelled request is no error');
+    if (!hook.includes('settle(geneEvidenceFromResponse(payload, bgcId))') || !hook.includes('settle(geneEvidenceFailed(error instanceof Error ? error.message : String(error)))')) found.push('the answer and the refusal are worded by annotationRecord.ts');
+    if (!hook.includes('if (servedSampleId === null) return { rows: GENE_EVIDENCE_NOT_SERVED_VIEW, retry };')) found.push('a dataset opened from a file says so and asks nothing');
+    if (!hook.includes('if (answered) return { rows: answer.view, retry };') || !hook.includes('return { rows: GENE_EVIDENCE_LOADING_VIEW, retry };')) found.push('until the answer is in, the rows are loading, nothing else');
+    if (!hook.includes('}, [needed, bgc, bgcId, servedSampleId, attempt]);')) found.push('the effect depends on everything the request is for');
+    if (!/const \{ rows: evidence, retry: retryEvidence \} = useBgcGeneEvidenceRows\(bgc, servedSampleId, openView\?\.state === 'annotated'\);/.test(table)) found.push('the gene table asks for the rows when an annotated gene is open');
+    if (!/evidence=\{evidence\}\s+onRetryEvidence=\{askAgain\}/.test(table)) found.push('the gene table hands the drawer the rows and the way to ask again');
+    if (!/const askAgain = \(\) => \{\s*retryEvidence\(\);\s*drawerRef\.current\?\.focus\(\);\s*\};/.test(table)) found.push('asking again gives the focus to the drawer, which the refusal\'s button leaves behind');
+    if (/contextRows|ContextRowsView/.test(table)) found.push('the gene table reads the BGC-level rows: a gene\'s rows are the server\'s own');
+    if (!/servedSampleId: string \| null;/.test(table) || !/<GeneRoleTable bgc=\{bgc\} servedSampleId=\{servedSampleId\}/.test(panel)) found.push('the served sample reaches the gene table from the panel');
+    for (const [name, code] of Object.entries(sources)) {
+      if (name !== 'services/api.ts' && /fetch\([^;]*annotation-evidence/.test(code)) found.push(`${name} asks the gene evidence endpoint itself: services/api.ts does`);
+    }
+    return found;
+  }
+
+  it('asks the server for the rows behind the cluster\'s gene summaries when a gene\'s evidence is opened, through one hook, and says what it has (T352)', () => {
+    assert.deepStrictEqual(geneRowsFindings(geneRowsSources()), []);
+  });
+
+  it('catches an unencoded id, a request that cannot be cancelled, a stale answer, a request for every render, rows invented while waiting and a lost wire (mutants, T352)', () => {
+    const base = geneRowsSources();
+    const mutate = (rel, from, to) => {
+      assert.ok(base[rel].includes(from), `mutation anchor missing in ${rel}: ${from}`);
+      return { ...base, [rel]: base[rel].replace(from, to) };
+    };
+    const HOOK = 'utils/useBgcGeneEvidenceRows.ts';
+    const TABLE = `${ANNOTATION_DIR}/GeneRoleTable.tsx`;
+    const mutants = [
+      ['the BGC id sent unencoded', mutate('services/api.ts', '/annotation-evidence?${query}', '/annotation-evidence?sample=${sampleId}&bgc=${bgcId}')],
+      ['the sample sent unencoded', mutate('services/api.ts', 'const query = `sample=${encodeURIComponent(sampleId)}&bgc=${encodeURIComponent(bgcId)}`;\n  const res = await fetch(`${BASE_URL}/api/results/annotation-evidence', 'const query = `sample=${sampleId}&bgc=${encodeURIComponent(bgcId)}`;\n  const res = await fetch(`${BASE_URL}/api/results/annotation-evidence')],
+      ['no signal', mutate('services/api.ts', '/annotation-evidence?${query}`, { signal })', '/annotation-evidence?${query}`)')],
+      ['the server\'s words dropped', mutate('services/api.ts', 'throw new Error(reason ?? `The server answered HTTP ${res.status} for the gene evidence rows', 'throw new Error(`The server answered HTTP ${res.status} for the gene evidence rows')],
+      ['the rows asked for although no gene is open', mutate(HOOK, 'const needed = wanted && servedSampleId !== null && !answered;', 'const needed = servedSampleId !== null && !answered;')],
+      ['the rows asked for again although an answer is held', mutate(HOOK, 'const needed = wanted && servedSampleId !== null && !answered;', 'const needed = wanted && servedSampleId !== null;')],
+      ['the request not cancelled', mutate(HOOK, 'return () => controller.abort();', 'return undefined;')],
+      ['a cancelled request shown as an error', mutate(HOOK, 'if (controller.signal.aborted) return;', '')],
+      ['an answer shown for another BGC', mutate(HOOK, 'answer.bgc === bgc && ', '')],
+      ['an answer shown for another sample', mutate(HOOK, ' && answer.sample === servedSampleId', '')],
+      ['an answer shown for another attempt', mutate(HOOK, ' && answer.attempt === attempt;', ';')],
+      ['a dataset from a file reads as loading for ever', mutate(HOOK, 'rows: GENE_EVIDENCE_NOT_SERVED_VIEW', 'rows: GENE_EVIDENCE_LOADING_VIEW')],
+      ['nothing is loading before the answer', mutate(HOOK, 'return { rows: GENE_EVIDENCE_LOADING_VIEW, retry };', "return { rows: { state: 'rows', byGene: new Map() }, retry };")],
+      ['the answer taken as it comes', mutate(HOOK, 'settle(geneEvidenceFromResponse(payload, bgcId))', 'settle(payload as never)')],
+      ['the effect not tied to the attempt', mutate(HOOK, '[needed, bgc, bgcId, servedSampleId, attempt]', '[needed, bgc, bgcId, servedSampleId]')],
+      ['the gene table asking for the rows with no gene open', mutate(TABLE, "useBgcGeneEvidenceRows(bgc, servedSampleId, openView?.state === 'annotated')", 'useBgcGeneEvidenceRows(bgc, servedSampleId, true)')],
+      ['the way to ask again not handed on', mutate(TABLE, 'onRetryEvidence={askAgain}\n', '')],
+      ['asking again leaving the focus on a button that goes', mutate(TABLE, 'retryEvidence();\n    drawerRef.current?.focus();', 'retryEvidence();')],
+      ['asking again not asking', mutate(TABLE, 'retryEvidence();\n    drawerRef.current?.focus();', 'drawerRef.current?.focus();')],
+      ['the gene table reading the BGC-level rows again', mutate(TABLE, 'servedSampleId: string | null;', 'servedSampleId: string | null;\n  contextRows: ContextRowsView;')],
+      ['the panel not handing the served sample on', mutate(`${ANNOTATION_DIR}/BgcAnnotationPanel.tsx`, '<GeneRoleTable bgc={bgc} servedSampleId={servedSampleId}', '<GeneRoleTable bgc={bgc} servedSampleId={null}')],
+      ['a component asking the endpoint itself', { ...base, [`${ANNOTATION_DIR}/BgcAnnotationPanel.tsx`]: `${base[`${ANNOTATION_DIR}/BgcAnnotationPanel.tsx`]}\nexport const x = () => fetch('/api/results/annotation-evidence?sample=a&bgc=b');` }],
+    ];
+    for (const [name, sources] of mutants) assert.ok(geneRowsFindings(sources).length > 0, `the scan must catch: ${name}`);
   });
 
   it('colours the track\'s genes, its minimap and its legend through utils/geneColour, the control a labelled group of pressed buttons (T281, T371)', () => {
@@ -12221,6 +13266,390 @@ describe('The step tabs are compact: no icon on them and px-2 on every tab, so t
       ['the ring colour gone from the tab', mutate('focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:ring-offset-2', 'focus-visible:ring-offset-2')],
     ];
     for (const [name, source] of mutants) assert.ok(compactStepTabFindings(source).length > 0, `the check must catch: ${name}`);
+  });
+});
+
+describe('The completion dialog and the banner of a finished job say what it produced, in its own record\'s words (T304)', () => {
+  // The dialog said, for every completed job, "BGC coordinates consolidated, the BGC Annotate report written, 2D RAIChU chemical
+  // structures synthesized, BGC-MAC biosynthetic classes predicted, and PIKAChU molecular weights computed for the predicted SMILES",
+  // and the banner under the header the same in other words. T266's live job (one BGC, route Class only) completed with no structure,
+  // no SMILES and no molecular weight, and both still said it. Both now render `CompletionResults`: the steps the job record shows as
+  // finished (`stepAccount`) and one line per tool card that carries a result, in the card's own `logSnippet` (`completionLines`,
+  // `utils/completionSummary.ts`, pinned by `completionSummary.test.mjs`); a card that produced nothing says so in a word of its status.
+  const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+  const stripComments = (code) => code.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\{\/\*[\s\S]*?\*\/\}/g, '').replace(/^\s*\/\/.*$/gm, '');
+  const tokens = (classes) => classes.split(/\s+/).filter(Boolean);
+  const real = () => ({
+    page: read('pages/ProgressPage.tsx'),
+    component: read('components/common/CompletionResults.tsx'),
+    helper: read('utils/completionSummary.ts'),
+  });
+  // A sentence that claims a result for every completed job: the card's words, never the page's, say what a step produced.
+  const CLAIM = /synthesi[sz]ed|chemical structures|structures? (?:were|was|is|are) (?:predicted|drawn|made)|molecular weights? (?:were |was |is |are )?computed|classes predicted|BGC coordinates consolidated|Every step this job runs|Consolidated dataset generated|has completed:/i;
+  const RENDER = '<CompletionResults stages={stages} job={activeJob} tools={cards} />';
+
+  /** Every rule of the dialog's and the banner's text, as the problems found in `src` (empty when all hold). */
+  function scan(src) {
+    const found = [];
+    const { page, component, helper } = src;
+    const pageCode = stripComments(page);
+    const componentCode = stripComments(component);
+    // no sentence of the page, the component or the helper claims a result
+    for (const [name, code] of [['ProgressPage', pageCode], ['CompletionResults', componentCode]]) {
+      const claim = CLAIM.exec(code);
+      if (claim) found.push(`${name} claims a result for every completed job: "${claim[0]}"`);
+    }
+    if (/OPTIONAL_TOOL_LABELS|optionalToolsRan|id: 'raichu'|id: 'pikachu'|id: 'bgcmac'/.test(pageCode)) found.push('the page keeps a list or label of tools of its own (T122)');
+    // the dialog and the banner both render the component, with the job's own record and cards
+    if (!/import \{ CompletionResults \} from '\.\.\/components\/common\/CompletionResults';/.test(page)) found.push('the page imports CompletionResults');
+    const dialogAt = page.indexOf('COMPLETION ALERT MODAL');
+    const headerAt = page.indexOf('HEADER & RUNTIME STATUS BANNER');
+    const bannerAt = page.indexOf('OVERALL COMPLETION BANNER');
+    const barAt = page.indexOf('PIPELINE PROGRESS BAR');
+    const endedAt = page.indexOf('ENDED JOB SUMMARY');
+    if (!(dialogAt >= 0 && dialogAt < headerAt && headerAt < endedAt && endedAt < bannerAt && bannerAt < barAt)) found.push('the page keeps its dialog, header, ended-job summary, banner and progress bar in this order');
+    const inDialog = page.slice(dialogAt, headerAt).split(RENDER).length - 1;
+    const inEnded = page.slice(endedAt, bannerAt).split(RENDER).length - 1;
+    const inBanner = page.slice(bannerAt, barAt).split(RENDER).length - 1;
+    if (inEnded !== 1) found.push(`the ended-job summary renders CompletionResults once with the job's stages, record and cards (${inEnded})`);
+    if (inDialog !== 1) found.push(`the completion dialog renders CompletionResults once with the job's stages, record and cards (${inDialog})`);
+    if (inBanner !== 1) found.push(`the completion banner renders CompletionResults once with the job's stages, record and cards (${inBanner})`);
+    if ((page.match(/<CompletionResults\b/g) ?? []).length !== 3) found.push('CompletionResults is rendered in the dialog, the ended-job summary and the banner only');
+    // the banner's one claim of its own is conditional on the record (`results_path`), the dialog has none
+    if (!/\{\(hasWarnings \|\| activeJob\?\.results_path\) && \(/.test(page) || !page.includes("'The job wrote its consolidated dataset.'")) found.push('the banner says the dataset was written only when the job record has its path');
+    // the component reads the helper and prints what it returns: steps, a list of cards, the word and the reason of each
+    if (!/stepSentences\(stepAccount\(stages, job, tools\)\)/.test(component)) found.push('the steps come from stepSentences(stepAccount(...))');
+    if (!/completionLines\(stages, tools\)/.test(component)) found.push('the lines come from completionLines');
+    if (!/\{line\.cardName\}: \{line\.words\}/.test(component)) found.push('a line prints the card\'s name and its words');
+    if (!/<span className="font-bold text-slate-900 dark:text-white">\{line\.stageTitle\}<\/span>/.test(component)) found.push('a line names its step by the server\'s title');
+    if (!/<ul className="space-y-1\.5" data-testid="completion-results">/.test(component) || !/<li key=\{line\.cardId\} className="flex items-start gap-2">/.test(component)) found.push('the lines are a list');
+    if (!/\{lines\.length === 0 \? \(\s*<p className="leading-relaxed">\{NO_RESULT_CARDS\}<\/p>/.test(component)) found.push('no card recorded: the list says so');
+    // an icon is decorative (the words carry the state), keeps its 16 px, has its dark pair; a text breaks anywhere and may shrink
+    if (!/<Icon className=\{`w-4 h-4 shrink-0 mt-0\.5 \$\{className\}`\} aria-hidden="true" \/>/.test(component)) found.push('the icon is aria-hidden, 16 px and shrink-0');
+    const toneClasses = [...component.matchAll(/className: '([^']*)'/g)].map((m) => m[1]);
+    if (toneClasses.length !== 3 || toneClasses.some((c) => !/\btext-[a-z]+-\d+\b/.test(c) || !/\bdark:text-[a-z]+-\d+\b/.test(c))) found.push('each of the three tones has its text colour and its dark: pair');
+    if (!/<span\s+className=\{`min-w-0 leading-relaxed \[overflow-wrap:anywhere\] \$\{/.test(component)) found.push('a line\'s text may shrink and breaks anywhere (a path or a long reason)');
+    if (!/line\.tone === 'problem' \? 'text-rose-800 dark:text-rose-300 font-semibold' : ''/.test(component)) found.push('a failed or stopped line is bold rose with its dark pair (and says failed or stopped in words)');
+    if (/\bopacity-|animate-pulse|text-\[|overflow-hidden|truncate|shrink-0[^`]*flex-wrap|flex-wrap[^`]*shrink-0/.test(componentCode)) found.push('no opacity, pulse, arbitrary size, clipping or shrink-0 on a wrapping row (T157, T171)');
+    // the helper words a card that produced nothing in a word of its status, and counts nothing
+    if (!/bypassed: 'did not run',/.test(helper) || !/failed: 'failed',/.test(helper) || !/stopped: 'stopped',/.test(helper)) found.push('a card that produced nothing is worded by its status');
+    if (/parseInt|Number\(|\.match\(|new RegExp|\\d/.test(stripComments(helper))) found.push('the helper reads no number out of a card\'s words');
+    return found;
+  }
+
+  it('holds on the real sources', () => {
+    assert.deepStrictEqual(scan(real()), []);
+  });
+
+  it('catches each rule on a mutated source', () => {
+    const base = real();
+    const mutate = (key, from, to) => {
+      assert.strictEqual(base[key].split(from).length, 2, `the mutant applies once in ${key}: ${from.slice(0, 70)}`);
+      return { ...base, [key]: base[key].replace(from, to) };
+    };
+    const mutants = [
+      ['the old sentence back in the dialog', mutate('page', `(T304). */}\n              ${RENDER}\n`, '(T304). */}\n              <p>Every step this job runs has completed: 2D RAIChU chemical structures synthesized.</p>\n'), 'claims a result'],
+      ['a fixed molecular-weight claim', mutate('page', "'The job wrote its consolidated dataset.'", "'Consolidated dataset generated with 2D RAIChU chemical structures and PIKAChU molecular weights.'"), 'claims a result'],
+      ['a claim inside the component', mutate('component', '<p className="leading-relaxed font-semibold">{RESULTS_INTRO}</p>', '<p className="leading-relaxed font-semibold">BGC-MAC biosynthetic classes predicted.</p>'), 'claims a result'],
+      ['a label list of tools back in the page', mutate('page', 'export const ProgressPage', "const OPTIONAL_TOOL_LABELS = { paras: 'x' };\nexport const ProgressPage"), 'list or label of tools'],
+      ['a card id listed in the page', mutate('page', 'export const ProgressPage', "const RESULT = [{ id: 'raichu' }];\nexport const ProgressPage"), 'list or label of tools'],
+      ['the component not imported', mutate('page', "import { CompletionResults } from '../components/common/CompletionResults';\n", ''), 'imports CompletionResults'],
+      ['the dialog without the component', mutate('page', `              {/* What the job produced: the steps its record shows as finished and the tool cards' own lines (T304). */}\n              ${RENDER}\n`, ''), 'completion dialog renders'],
+      ['the banner without the component', mutate('page', `              <div className="mt-2 text-xs text-slate-700 dark:text-slate-300">\n                ${RENDER}\n              </div>`, ''), 'completion banner renders'],
+      ['the component given another record', mutate('page', `{/* What the job produced: the steps its record shows as finished and the tool cards' own lines (T304). */}\n              ${RENDER}`, "{/* What the job produced: the steps its record shows as finished and the tool cards' own lines (T304). */}\n              <CompletionResults stages={stages} job={null} tools={cards} />"), 'completion dialog renders'],
+      ['the dataset claim for a job with no path', mutate('page', '{(hasWarnings || activeJob?.results_path) && (', '{true && ('), 'only when the job record has its path'],
+      ['the steps no longer from the account', mutate('component', 'stepSentences(stepAccount(stages, job, tools))', 'stepSentences({ finished: [], unfinished: [], notRun: [] })'), 'stepSentences(stepAccount'],
+      ['the lines no longer from the helper', mutate('component', 'completionLines(stages, tools)', '[]'), 'completionLines'],
+      ['a line without the card\'s words', mutate('component', '{line.cardName}: {line.words}', '{line.cardName}'), 'name and its words'],
+      ['a line without its step', mutate('component', '{line.stageTitle}</span>', '{line.stageId}</span>'), 'step by the server\'s title'],
+      ['the list a paragraph', mutate('component', '<ul className="space-y-1.5" data-testid="completion-results">', '<div className="space-y-1.5" data-testid="completion-results">'), 'a list'],
+      ['an empty list says nothing', mutate('component', '<p className="leading-relaxed">{NO_RESULT_CARDS}</p>', '<p className="leading-relaxed" />'), 'list says so'],
+      ['an icon announced', mutate('component', 'shrink-0 mt-0.5 ${className}`} aria-hidden="true"', 'shrink-0 mt-0.5 ${className}`}'), 'aria-hidden'],
+      ['an icon squeezed', mutate('component', 'w-4 h-4 shrink-0 mt-0.5', 'w-4 h-4 mt-0.5'), 'shrink-0'],
+      ['a tone without its dark pair', mutate('component', "className: 'text-rose-700 dark:text-rose-400'", "className: 'text-rose-700'"), 'dark: pair'],
+      ['a text that cannot break', mutate('component', 'min-w-0 leading-relaxed [overflow-wrap:anywhere]', 'leading-relaxed'), 'breaks anywhere'],
+      ['a problem in one theme', mutate('component', "'text-rose-800 dark:text-rose-300 font-semibold'", "'text-rose-800 font-semibold'"), 'bold rose'],
+      ['a faded line', mutate('component', '<li key={line.cardId} className="flex items-start gap-2">', '<li key={line.cardId} className="flex items-start gap-2 opacity-60">'), 'no opacity'],
+      ['a clipped line', mutate('component', '<ul className="space-y-1.5" data-testid="completion-results">', '<ul className="space-y-1.5 overflow-hidden" data-testid="completion-results">'), 'no opacity'],
+      ['a failed card worded as did not run', mutate('helper', "failed: 'failed',", "failed: 'did not run',"), 'worded by its status'],
+      ['the helper counting', mutate('helper', 'const recorded = (tool: Pick<ToolTelemetry, \'logSnippet\'>): string => (tool.logSnippet ?? \'\').trim();', "const recorded = (tool: Pick<ToolTelemetry, 'logSnippet'>): string => String(parseInt(tool.logSnippet ?? '', 10));"), 'reads no number'],
+    ];
+    for (const [name, files, words] of mutants) {
+      const got = scan(files);
+      assert.ok(got.some((f) => f.includes(words)), `the scan must catch "${name}" with "${words}": ${JSON.stringify(got)}`);
+    }
+  });
+
+  it('keeps the dialog\'s other parts: the sample name, the warnings, the close button, the two actions', () => {
+    const { page } = real();
+    const dialog = page.slice(page.indexOf('COMPLETION ALERT MODAL'), page.indexOf('HEADER & RUNTIME STATUS BANNER'));
+    assert.match(dialog, /aria-label="Dismiss completion alert"/);
+    assert.match(dialog, /<JobWarningList warnings=\{jobWarnings\} \/>/);
+    assert.match(dialog, /<span>Download Results &amp; Logs \(\.zip\)<\/span>/);
+    assert.match(dialog, /<span>Explore Results &rarr;<\/span>/);
+    assert.match(dialog, /Sample: <strong className="text-cyan-700 dark:text-cyan-300">\{sampleDisplayName\}<\/strong>/);
+    // the two actions come before the list of what the job produced: the list made the dialog 810 px high at 1280 x 900 (527 before) and
+    // 760 at 390 x 844 (599), so with the actions last they were in view without scrolling in 4 of 50 measured completed-job
+    // configurations (12 of 20 on the base), and a dialog that scrolls takes its Close button with it
+    assert.ok(dialog.indexOf('Download Results &amp; Logs (.zip)') > 0 && dialog.indexOf('Download Results &amp; Logs (.zip)') < dialog.indexOf('<CompletionResults'), 'the actions come before the results list');
+    assert.ok(dialog.indexOf('Explore Results &rarr;') < dialog.indexOf('<CompletionResults'), 'the actions come before the results list');
+    const box = /className="(min-h-24 overflow-y-auto p-4 rounded-2xl bg-slate-50 dark:bg-dark-950\/80 [^"]*)"/.exec(dialog);
+    assert.ok(box, 'the content box');
+    for (const token of ['border', 'border-slate-200', 'dark:border-slate-800', 'text-xs', 'text-slate-700', 'dark:text-slate-300']) assert.ok(tokens(box[1]).includes(token), `content box: ${token}`);
+  });
+});
+
+describe('The completion dialog is a modal dialog, a cancelled or failed job is summarised, and a failed tool is never under a success heading (T415)', () => {
+  // T304's live check found three things it did not change. (1) The "dialog" was a `div.fixed.inset-0.z-50`: no role or name, the focus
+  // stayed on <body>, Tab went on through the page behind it, no Escape, and its Close button was `absolute` inside the box that scrolls,
+  // so it scrolled out of view at 320 x 640. (2) A cancelled or failed job showed no summary. (3) A completed job whose runner set a card
+  // `failed` (RAIChU failed on every BGC, BiG-SCAPE produced no result) kept "Execution Finished Successfully!". Board decision 49
+  // (2026-10-22): a native modal <dialog> named by its heading, the focus into the heading, Tab wrapping, Escape closing, the focus handed
+  // back; a role="status" panel with the job's status word for the two states that end without completing; an amber heading, "Execution
+  // Finished, N tool(s) failed", built by `completionHeading` from the cards' statuses. The words are pinned by completionSummary.test.mjs,
+  // the focus decisions by modalFocus.test.mjs; this scan pins the markup and the hook.
+  const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+  const tokens = (classes) => classes.split(/\s+/).filter(Boolean);
+  const real = () => ({
+    page: read('pages/ProgressPage.tsx'),
+    hook: read('utils/useModalDialog.ts'),
+    app: read('App.tsx'),
+    helper: read('utils/completionSummary.ts'),
+  });
+  const stripComments = (code) => code.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\{\/\*[\s\S]*?\*\/\}/g, '').replace(/^\s*\/\/.*$/gm, '');
+  const RENDER = '<CompletionResults stages={stages} job={activeJob} tools={cards} />';
+  const RING = ['focus-visible:ring-2', 'focus-visible:ring-cyan-700', 'dark:focus-visible:ring-cyan-400', 'focus-visible:outline-none'];
+
+  /** Every rule of the dialog, the ended-job panel and the heading, as the problems found in `src` (empty when all hold). */
+  function scan(src) {
+    const found = [];
+    const { page, hook, app, helper } = src;
+    const pageCode = stripComments(page);
+    // a section starts at the `{/*` of the comment that names it, so that the comment is stripped whole
+    const startOf = (marker) => page.lastIndexOf('{/*', page.indexOf(marker));
+    const dialogAt = startOf('COMPLETION ALERT MODAL');
+    const headerAt = startOf('HEADER & RUNTIME STATUS BANNER');
+    const endedAt = startOf('ENDED JOB SUMMARY');
+    const bannerAt = startOf('OVERALL COMPLETION BANNER');
+    const dialog = stripComments(page.slice(dialogAt, headerAt));
+    const ended = stripComments(page.slice(endedAt, bannerAt));
+    const banner = stripComments(page.slice(bannerAt, startOf('PIPELINE PROGRESS BAR')));
+
+    // ---- decision 1: a native modal <dialog>, named by its heading
+    if ((dialog.match(/<dialog\b/g) ?? []).length !== 1 || (dialog.match(/<\/dialog>/g) ?? []).length !== 1) found.push('the completion dialog is one native <dialog> element');
+    if (/fixed inset-0|role="dialog"|z-50/.test(dialog)) found.push('the completion dialog is no hand-made overlay: showModal() puts it in the top layer, so no fixed, inset-0, z-50 or role="dialog" div');
+    const tag = /<dialog\s+([\s\S]*?)\n\s*>/.exec(dialog);
+    if (!tag) found.push('the <dialog> opening tag');
+    else {
+      for (const attribute of ['ref={modal.dialogRef}', 'aria-labelledby={COMPLETION_TITLE_ID}', 'aria-modal="true"', 'onCancel={modal.onCancel}', 'onKeyDown={modal.onKeyDown}']) {
+        if (!tag[1].includes(attribute)) found.push(`the <dialog> declares ${attribute}`);
+      }
+      const classes = tokens((/className=\{`([^`]*)`\}/.exec(tag[1]) ?? [, ''])[1].replace(/\$\{[^}]*\}/g, ''));
+      for (const token of ['open:flex', 'open:flex-col', 'm-auto', 'p-0', 'max-h-[90dvh]', 'max-w-lg', 'w-[calc(100%-2rem)]', 'rounded-3xl', 'bg-white', 'dark:bg-dark-900', 'text-slate-900', 'dark:text-white', 'border-2', 'backdrop:bg-black/70']) {
+        if (!classes.includes(token)) found.push(`the <dialog> class ${token}`);
+      }
+      // a bare display class overrides the UA's `dialog:not([open]) { display: none }`; the dialog is a flex column only while it is open
+      for (const token of ['flex', 'flex-col', 'grid', 'block', 'fixed', 'relative', 'absolute', 'inset-0', 'overflow-y-auto', 'overflow-hidden']) {
+        if (classes.includes(token)) found.push(`the <dialog> class ${token} (use open:flex; the scroller is the labelled region)`);
+      }
+    }
+    if (!/const COMPLETION_TITLE_ID = 'completion-dialog-title';/.test(pageCode)) found.push('the dialog\'s name is the id completion-dialog-title');
+    const h2 = /<h2\s+([\s\S]*?)>\s*\{heading\.dialog\}\s*<\/h2>/.exec(dialog);
+    if (!h2) found.push('the dialog\'s heading is an h2 with {heading.dialog}');
+    else {
+      for (const attribute of ['id={COMPLETION_TITLE_ID}', 'ref={modal.titleRef}', 'tabIndex={-1}']) if (!h2[1].includes(attribute)) found.push(`the heading declares ${attribute}`);
+      const classes = tokens((/className=\{`([^`]*)`\}/.exec(h2[1]) ?? [, ''])[1].replace(/\$\{[^}]*\}/g, ''));
+      for (const token of RING) if (!classes.includes(token)) found.push(`the heading (it takes the focus when the dialog opens) has the ring ${token}`);
+      if (!/\$\{completionTone\.title\}/.test(h2[1])) found.push('the heading takes its colour pair from completionTone.title');
+    }
+    if (!/const dismissCompletionAlert = useCallback\(\(\) => setShowCompletionAlert\(false\), \[\]\);/.test(pageCode) || !/const modal = useModalDialog\(showCompletionAlert, dismissCompletionAlert\);/.test(pageCode)) {
+      found.push('the page opens and closes the dialog through useModalDialog(showCompletionAlert, dismissCompletionAlert)');
+    }
+    // ---- the Close button is in the header, which does not scroll; the one scroller is the labelled region (T154)
+    const closeAt = dialog.indexOf('aria-label="Dismiss completion alert"');
+    const regionAt = dialog.indexOf('role="region"');
+    const actionsAt = dialog.indexOf('Download Results &amp; Logs (.zip)');
+    if (!(closeAt > 0 && regionAt > closeAt && actionsAt > closeAt && regionAt > actionsAt)) found.push('the Close button comes first (in the header), the actions next and the scrolling region last');
+    // the opening tag runs to the `>` on a line of its own (an arrow function in an attribute has a `>` of its own)
+    const closeStart = dialog.lastIndexOf('<button', closeAt);
+    const closeEnd = dialog.indexOf('\n              >', closeAt);
+    const closeButton = closeAt > 0 && closeStart >= 0 && closeEnd > closeAt ? [null, dialog.slice(closeStart, closeEnd).replace(/\n/g, ' ')] : null;
+    if (!closeButton) found.push('the Close button');
+    else {
+      if (!/onClick=\{dismissCompletionAlert\}/.test(closeButton[1])) found.push('Close calls the one dismiss function (the focus goes back in one place)');
+      if (/\babsolute\b/.test(closeButton[1])) found.push('Close is no absolute control inside the box that scrolls (it scrolled out of view at 320 x 640)');
+      if (!/\bshrink-0\b/.test(closeButton[1]) || !/type="button"/.test(closeButton[1])) found.push('Close is a type="button" that does not shrink');
+      for (const token of RING) if (!closeButton[1].includes(token)) found.push(`Close has the ring ${token}`);
+    }
+    if ((dialog.match(/overflow-y-auto/g) ?? []).length !== 1) found.push('exactly one part of the dialog scrolls');
+    const region = /<div\s+role="region"\s+([\s\S]*?)>\s*\{\/\*/.exec(page.slice(dialogAt, headerAt));
+    if (!region) found.push('the scrolling part is a role="region" div');
+    else {
+      for (const attribute of ['aria-label="What the job produced (scrolls when long)"', 'tabIndex={0}']) if (!region[1].includes(attribute)) found.push(`the scrolling region declares ${attribute}`);
+      const classes = tokens((/className="([^"]*)"/.exec(region[1]) ?? [, ''])[1]);
+      for (const token of ['overflow-y-auto', 'min-h-24', ...RING]) if (!classes.includes(token)) found.push(`the scrolling region class ${token}`);
+    }
+    for (const part of ['<div className="flex min-h-0 flex-1 flex-col gap-4 sm:gap-6 p-6 sm:p-8">', '<div className="flex shrink-0 items-center gap-3">', '<div className="shrink-0 min-w-0">', '<div className="flex shrink-0 flex-col sm:flex-row items-stretch sm:items-center gap-3">']) {
+      if (!dialog.includes(part)) found.push(`the dialog's layout part ${part}`);
+    }
+    // ---- only a completed job opens it
+    const opens = [...page.matchAll(/setShowCompletionAlert\(true\)/g)];
+    const completed = page.indexOf("if (job.status === 'completed') {");
+    const elseBranch = page.indexOf("} else if (job.status === 'failed' || job.status === 'cancelled') {");
+    if (opens.length !== 1 || !(opens[0].index > completed && opens[0].index < elseBranch)) found.push('the dialog opens only on the completed branch of the poll');
+
+    // ---- decision 3: the headings are worded from the cards too
+    if (!/const heading = completionHeading\(jobWarnings\.length, failedCardCount\(cards\)\);/.test(pageCode)) found.push('the headings come from completionHeading(warnings, failedCardCount(cards))');
+    if (!/const needsAttention = heading\.tone === 'attention';/.test(pageCode)) found.push('the tone is the heading\'s');
+    if (!dialog.includes('{heading.badge}') || !banner.includes('{heading.banner}')) found.push('the badge, the dialog\'s heading and the banner\'s heading are the helper\'s');
+    if (/Successfully|Execution Finished|All Steps of This Job|Pipeline Complete/.test(pageCode)) found.push('the page words no heading of a finished job');
+    if (/hasWarnings\s*\?\s*\(?\s*<AlertCircle|hasWarnings\s*\?\s*'(?:bg|text)-amber|hasWarnings\s*\?\s*\{/.test(pageCode) || /hasWarnings\s*\n?\s*\?\s*'bg-amber-50/.test(pageCode)) found.push('a tone follows the warnings alone: it follows needsAttention (a failed card is amber too)');
+    if ((pageCode.match(/needsAttention\s*\?/g) ?? []).length < 5) found.push('the dialog and the banner draw their icon, frame and heading colour from needsAttention');
+    if (!/const completionTone = needsAttention\s*\? \{[^}]*?title: 'text-amber-900 dark:text-amber-200',\s*\}/.test(pageCode) || !/text-caption font-mono text-amber-900 dark:text-amber-200/.test(pageCode)) found.push('the amber heading is the pair the warnings already use (amber-900 / amber-200)');
+    if (!/: \{\s*frame: 'border-emerald-500\/60[^}]*?title: 'text-slate-900 dark:text-white',\s*\};/.test(pageCode)) found.push('the success heading keeps its slate pair');
+
+    // ---- decision 2: a cancelled or failed job has a status panel, not a popup
+    if (!/const endedStatus = activeJob && isEndedStatus\(activeJob\.status\) \? activeJob\.status : null;/.test(pageCode)) found.push('the panel follows the job record\'s own status');
+    if (!/const ENDED_TITLE_ID = 'ended-job-title';/.test(pageCode)) found.push('the panel\'s name is the id ended-job-title');
+    if (!/\{endedStatus && \(\s*<div role="status" aria-labelledby=\{ENDED_TITLE_ID\}/.test(ended)) found.push('the ended-job summary is a role="status" panel named by its heading');
+    if (!/<h3 id=\{ENDED_TITLE_ID\}[^>]*>\s*\{endedHeading\(endedStatus\)\}\s*<\/h3>/.test(ended)) found.push('the panel is headed by the job\'s status word (endedHeading)');
+    if (!ended.includes(RENDER)) found.push('the panel prints the job\'s own record');
+    if (/<dialog|fixed|role="dialog"|role="alert"/.test(ended)) found.push('the ended-job summary is no popup and no second alert (the failure banner keeps role="alert")');
+    const toneBlock = pageCode.slice(pageCode.indexOf('const endedTone ='), pageCode.indexOf('return (\n    <div className="space-y-8 pb-12">'));
+    for (const pair of ["bg-rose-50 dark:bg-rose-950/40 border-rose-400 dark:border-rose-500/50", "title: 'text-rose-900 dark:text-rose-200'", "bg-amber-50 dark:bg-amber-950/40 border-amber-500 dark:border-amber-500/50", "title: 'text-amber-900 dark:text-amber-200'"]) {
+      if (!toneBlock.includes(pair)) found.push(`the panel's tone pair ${pair}`);
+    }
+    if (!/\{jobStatus === 'failed' && activeJob\?\.error_message && \(\s*<div\s+role="alert"/.test(pageCode)) found.push('the failure banner stays as it was');
+
+    // ---- the hook: the native element, the focus, Tab, Escape, the way back
+    const code = stripComments(hook);
+    if (!/dialog\.showModal\(\);/.test(code)) found.push('the hook opens the dialog with showModal()');
+    if (/\.show\(\)/.test(code)) found.push('the hook never uses show() (no modality)');
+    if (!/useLayoutEffect\(\(\) => \{/.test(code) || /\buseEffect\(/.test(code)) found.push('the hook is a layout effect: the dialog is modal before its first frame and the focus is back before the page is painted');
+    if (!/if \(dialog && !dialog\.open\) \{/.test(code)) found.push('the hook opens a dialog that is already open once only (React\'s development double-invoke)');
+    const captured = code.indexOf('openerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;');
+    const shown = code.indexOf('dialog.showModal();');
+    if (!(captured >= 0 && shown > captured)) found.push('the hook reads the element that has the focus before it opens the dialog');
+    if (!/dialog\.showModal\(\);\s*titleRef\.current\?\.focus\(\);/.test(code)) found.push('the focus goes to the heading when the dialog opens');
+    if (!/const onCancel = useCallback\(\s*\(event: SyntheticEvent<HTMLDialogElement>\) => \{\s*event\.preventDefault\(\);\s*close\(\);/.test(code)) found.push('Escape (the cancel event) is handled once, through close()');
+    if (!/event\.key !== 'Tab' \|\| event\.altKey \|\| event\.ctrlKey \|\| event\.metaKey/.test(code) || !/tabWrap\(controls\.length, active \? controls\.indexOf\(active\) : -1, event\.shiftKey\)/.test(code) || !/event\.preventDefault\(\);\s*controls\[wrap === 'first' \? 0 : controls\.length - 1\]\?\.focus\(\);/.test(code)) found.push('Tab and Shift+Tab wrap through tabWrap, and nothing with a modifier');
+    if (!/el\.tabIndex >= 0 && !\(el as HTMLButtonElement\)\.disabled && !el\.closest\('\[inert\]'\) && el\.getClientRects\(\)\.length > 0/.test(code)) found.push('the tabbable controls are those the Tab key stops on (tabindex, disabled, inert, hidden)');
+    if (!/returnsToOpener\(\{ isConnected: opener\.isConnected, isDocument, disabled: \(opener as HTMLButtonElement\)\.disabled === true \}\)/.test(code) || !/\n\s*opener\.focus\(\);/.test(code)) found.push('the focus goes back to the element that had it when that element is still usable');
+    if (!/document\.getElementById\('main-content'\)\?\.focus\(\{ preventScroll: true \}\);/.test(code)) found.push('otherwise the focus goes to <main id="main-content">, without scrolling the page');
+    if (/\.close\(\)/.test(code)) found.push('the hook closes nothing itself: the dialog closes by leaving the page (a close event nobody handles would follow a cleanup)');
+    if (/addEventListener\(\s*'key/.test(code)) found.push('the hook adds no page-wide key listener (T189): the handlers are on the dialog');
+    if (!/<main id="main-content" tabIndex=\{-1\}/.test(app)) found.push('App.tsx keeps <main id="main-content" tabIndex={-1}>, the fallback target of the focus');
+
+    // ---- the helper owns the wording and the count, never text
+    if (!/export function failedCardCount\(tools: readonly Pick<ToolTelemetry, 'status'>\[\]\): number \{\s*return tools\.filter\(\(tool\) => tool\.status === 'failed'\)\.length;/.test(helper)) found.push('a failed card is a card whose status is failed, counted from the statuses');
+    if (/parseInt|Number\(|\.match\(|new RegExp|\\d/.test(stripComments(helper))) found.push('the helper reads no number out of a card\'s words');
+    return found;
+  }
+
+  it('holds on the real sources', () => {
+    assert.deepStrictEqual(scan(real()), []);
+  });
+
+  it('catches each rule on a mutated source', () => {
+    const base = real();
+    const mutate = (key, from, to) => {
+      assert.strictEqual(base[key].split(from).length, 2, `the mutant applies once in ${key}: ${from.slice(0, 70)}`);
+      return { ...base, [key]: base[key].replace(from, to) };
+    };
+    const mutants = [
+      // decision 1
+      ['an overlay div again', mutate('page', '<dialog\n          ref={modal.dialogRef}', '<div className="fixed inset-0 z-50"\n          ref={modal.dialogRef}'), 'native <dialog>'],
+      ['the dialog closed by a div', mutate('page', '        </dialog>\n      )}', '        </div>\n      )}'), 'native <dialog>'],
+      ['no aria-modal', mutate('page', '          aria-modal="true"\n', ''), 'aria-modal="true"'],
+      ['unnamed', mutate('page', '          aria-labelledby={COMPLETION_TITLE_ID}\n          aria-modal', '          aria-modal'), 'aria-labelledby={COMPLETION_TITLE_ID}'],
+      ['named by another id', mutate('page', "const COMPLETION_TITLE_ID = 'completion-dialog-title';", "const COMPLETION_TITLE_ID = 'dialog-title';"), 'completion-dialog-title'],
+      ['no Escape', mutate('page', '          onCancel={modal.onCancel}\n', ''), 'onCancel'],
+      ['no Tab wrap', mutate('page', '          onKeyDown={modal.onKeyDown}\n', ''), 'onKeyDown'],
+      ['a bare flex class (shows the closed dialog)', mutate('page', 'border-2 shadow-2xl open:flex open:flex-col backdrop', 'border-2 shadow-2xl flex flex-col backdrop'), 'open:flex'],
+      ['a fixed dialog', mutate('page', 'className={`m-auto w-[calc(100%-2rem)]', 'className={`fixed m-auto w-[calc(100%-2rem)]'), 'class fixed'],
+      ['a dialog that scrolls with its Close button', mutate('page', 'p-0 rounded-3xl bg-white', 'p-0 overflow-y-auto rounded-3xl bg-white'), 'class overflow-y-auto'],
+      ['no height limit', mutate('page', 'max-h-[90dvh] ', ''), 'max-h-[90dvh]'],
+      ['no backdrop', mutate('page', 'backdrop:bg-black/70 backdrop:backdrop-blur-sm ', ''), 'backdrop:bg-black/70'],
+      ['one theme only', mutate('page', 'bg-white dark:bg-dark-900 text-slate-900 dark:text-white border-2', 'bg-white text-slate-900 border-2'), 'dark:bg-dark-900'],
+      ['the heading is no focus target', mutate('page', '                tabIndex={-1}\n                className={`text-xl', '                className={`text-xl'), 'tabIndex={-1}'],
+      ['the heading is not the one the hook focuses', mutate('page', '                ref={modal.titleRef}\n', ''), 'ref={modal.titleRef}'],
+      ['the heading is not the dialog\'s name', mutate('page', '                id={COMPLETION_TITLE_ID}\n', ''), 'id={COMPLETION_TITLE_ID}'],
+      ['the heading has no ring', mutate('page', 'rounded-md focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none ${completionTone.title}', 'rounded-md ${completionTone.title}'), 'the heading (it takes the focus'],
+      ['the page closes it by its own handler', mutate('page', 'onClick={dismissCompletionAlert}', 'onClick={() => setShowCompletionAlert(false)}'), 'one dismiss function'],
+      ['Close floats over the scroller', mutate('page', 'className="shrink-0 p-2 rounded-xl text-slate-600', 'className="absolute top-4 right-4 shrink-0 p-2 rounded-xl text-slate-600'), 'no absolute control'],
+      ['Close without its ring', mutate('page', 'hover:bg-slate-100 dark:hover:bg-dark-800 transition cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"\n                title="Dismiss alert"', 'hover:bg-slate-100 dark:hover:bg-dark-800 transition cursor-pointer"\n                title="Dismiss alert"'), 'Close has the ring'],
+      ['Close squeezed', mutate('page', 'className="shrink-0 p-2 rounded-xl text-slate-600', 'className="p-2 rounded-xl text-slate-600'), 'does not shrink'],
+      ['the scrolling region without a tab stop', mutate('page', '              tabIndex={0}\n              className="min-h-24', '              className="min-h-24'), 'tabIndex={0}'],
+      ['the scrolling region without a name', mutate('page', '              aria-label="What the job produced (scrolls when long)"\n', ''), 'aria-label="What the job produced'],
+      ['the scrolling region without its ring', mutate('page', 'text-slate-700 dark:text-slate-300 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"\n            >', 'text-slate-700 dark:text-slate-300"\n            >'), 'scrolling region class'],
+      ['a second scroller', mutate('page', '<div className="flex min-h-0 flex-1 flex-col gap-4 sm:gap-6 p-6 sm:p-8">', '<div className="flex min-h-0 flex-1 flex-col gap-4 sm:gap-6 p-6 sm:p-8 overflow-y-auto">'), 'exactly one part'],
+      ['the header scrolls with the list', mutate('page', '<div className="flex shrink-0 items-center gap-3">', '<div className="flex items-center gap-3">'), 'layout part'],
+      ['the actions scroll with the list', mutate('page', '<div className="flex shrink-0 flex-col sm:flex-row items-stretch', '<div className="flex flex-col sm:flex-row items-stretch'), 'layout part'],
+      ['no room around the ring of the region', mutate('page', 'flex-col gap-4 sm:gap-6 p-6 sm:p-8">', 'flex-col gap-4 sm:gap-6">'), 'layout part'],
+      ['the actions after the list', (() => {
+        const a = base.page.indexOf('{/* Actions: before the list');
+        const b = base.page.indexOf('{/* Content Box:');
+        const end = base.page.indexOf('          </div>\n        </dialog>');
+        assert.ok(a > 0 && b > a && end > b, 'the mutant finds the dialog\'s parts');
+        return { ...base, page: base.page.slice(0, a) + base.page.slice(b, end) + base.page.slice(a, b) + base.page.slice(end) };
+      })(), 'the Close button comes first'],
+      ['the dialog opens for a failed job too', mutate('page', "} else if (job.status === 'failed' || job.status === 'cancelled') {", "} else if (job.status === 'failed' || job.status === 'cancelled') {\n            setShowCompletionAlert(true);"), 'opens only on the completed branch'],
+      // decision 3
+      ['a success heading typed in the page', mutate('page', '                {heading.dialog}\n', "                {needsAttention ? heading.dialog : 'Execution Finished Successfully!'}\n"), 'words no heading'],
+      ['the banner worded by the page', mutate('page', '                {heading.banner}\n', "                {'All Steps of This Job Completed Successfully!'}\n"), 'banner\'s heading'],
+      ['the heading ignores the cards', mutate('page', 'completionHeading(jobWarnings.length, failedCardCount(cards))', 'completionHeading(jobWarnings.length, 0)'), 'completionHeading(warnings'],
+      ['the tone ignores the heading', mutate('page', "const needsAttention = heading.tone === 'attention';", 'const needsAttention = hasWarnings;'), 'the tone is the heading'],
+      ['the banner frame follows the warnings alone', mutate('page', '            needsAttention\n              ? \'bg-amber-50', '            hasWarnings\n              ? \'bg-amber-50'), 'needsAttention'],
+      ['the banner icon follows the warnings alone', mutate('page', '              {needsAttention ? (\n                <AlertCircle className="w-5 h-5" aria-hidden="true" />', '              {hasWarnings ? (\n                <AlertCircle className="w-5 h-5" aria-hidden="true" />'), 'follows the warnings alone'],
+      ['the amber heading is another pair', mutate('page', "title: 'text-amber-900 dark:text-amber-200',\n      }\n    : {", "title: 'text-amber-600 dark:text-amber-400',\n      }\n    : {"), 'amber heading is the pair'],
+      ['the success heading in one theme', mutate('page', "title: 'text-slate-900 dark:text-white',", "title: 'text-slate-900',"), 'success heading keeps'],
+      // decision 2
+      ['the panel follows the local status, not the record', mutate('page', 'const endedStatus = activeJob && isEndedStatus(activeJob.status) ? activeJob.status : null;', "const endedStatus = isEndedStatus(jobStatus) ? jobStatus : null;"), 'job record\'s own status'],
+      ['no panel', mutate('page', '{endedStatus && (\n        <div role="status"', '{false && (\n        <div role="status"'), 'role="status" panel'],
+      ['a panel that is not a status', mutate('page', '<div role="status" aria-labelledby={ENDED_TITLE_ID}', '<div aria-labelledby={ENDED_TITLE_ID}'), 'role="status" panel'],
+      ['an unnamed panel', mutate('page', '<div role="status" aria-labelledby={ENDED_TITLE_ID}', '<div role="status"'), 'role="status" panel'],
+      ['a panel not headed by the status word', mutate('page', '{endedHeading(endedStatus)}', '{`Ended`}'), 'status word'],
+      ['a panel without the record', mutate('page', `{/* ENDED JOB SUMMARY (T415): a job that was cancelled or failed says which steps finished and what its cards recorded before it\n          ended, in the same words as the completed job's; no popup, the error banner above and the pill and cards stay as they were */}\n      {endedStatus && (\n        <div role="status" aria-labelledby={ENDED_TITLE_ID} className={\`p-5 rounded-2xl border-2 flex items-start gap-3.5 shadow-md \${endedTone.frame}\`}>\n          <div className={\`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 \${endedTone.icon}\`}>\n            {endedStatus === 'failed' ? (\n              <AlertCircle className="w-5 h-5" aria-hidden="true" />\n            ) : (\n              <StopCircle className="w-5 h-5" aria-hidden="true" />\n            )}\n          </div>\n          <div className="min-w-0 flex-1 space-y-2">\n            <h3 id={ENDED_TITLE_ID} className={\`text-sm font-bold [overflow-wrap:anywhere] \${endedTone.title}\`}>\n              {endedHeading(endedStatus)}\n            </h3>\n            <div className="text-xs text-slate-700 dark:text-slate-300">\n              ${RENDER}`, `{/* ENDED JOB SUMMARY (T415): a job that was cancelled or failed says which steps finished and what its cards recorded before it\n          ended, in the same words as the completed job's; no popup, the error banner above and the pill and cards stay as they were */}\n      {endedStatus && (\n        <div role="status" aria-labelledby={ENDED_TITLE_ID} className={\`p-5 rounded-2xl border-2 flex items-start gap-3.5 shadow-md \${endedTone.frame}\`}>\n          <div className={\`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 \${endedTone.icon}\`}>\n            {endedStatus === 'failed' ? (\n              <AlertCircle className="w-5 h-5" aria-hidden="true" />\n            ) : (\n              <StopCircle className="w-5 h-5" aria-hidden="true" />\n            )}\n          </div>\n          <div className="min-w-0 flex-1 space-y-2">\n            <h3 id={ENDED_TITLE_ID} className={\`text-sm font-bold [overflow-wrap:anywhere] \${endedTone.title}\`}>\n              {endedHeading(endedStatus)}\n            </h3>\n            <div className="text-xs text-slate-700 dark:text-slate-300">\n              <CompletionResults stages={stages} job={null} tools={cards} />`), 'prints the job\'s own record'],
+      ['a panel that is a second alert', mutate('page', '<div role="status" aria-labelledby={ENDED_TITLE_ID}', '<div role="alert" aria-labelledby={ENDED_TITLE_ID}'), 'second alert'],
+      ['the failed panel in one theme', mutate('page', 'bg-rose-50 dark:bg-rose-950/40 border-rose-400 dark:border-rose-500/50 shadow-rose-500/10', 'bg-rose-50 border-rose-400 shadow-rose-500/10'), 'tone pair'],
+      ['the failure banner gone', mutate('page', "{jobStatus === 'failed' && activeJob?.error_message && (\n        <div\n          role=\"alert\"", "{jobStatus === 'failed' && activeJob?.error_message && (\n        <div\n          role=\"note\""), 'failure banner stays'],
+      // the hook
+      ['no showModal', mutate('hook', 'dialog.showModal();', 'dialog.show();'), 'showModal()'],
+      ['a non-modal show', mutate('hook', 'dialog.showModal();', 'dialog.showModal(); dialog.show();'), 'never uses show()'],
+      ['a passive effect', mutate('hook', 'useLayoutEffect(() => {', 'useEffect(() => {'), 'layout effect'],
+      ['no guard for the second invocation', mutate('hook', 'if (dialog && !dialog.open) {', 'if (dialog) {'), 'already open'],
+      ['the opener read after showModal', mutate('hook', '        openerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;\n        dialog.showModal();', '        dialog.showModal();\n        openerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;'), 'before it opens'],
+      ['the focus stays where it was', mutate('hook', '        titleRef.current?.focus();\n', ''), 'heading when the dialog opens'],
+      ['Escape closes natively and nothing hands the focus back', mutate('hook', '      event.preventDefault();\n      close();', '      close();'), 'Escape'],
+      ['Escape does nothing', mutate('hook', '      event.preventDefault();\n      close();', '      event.preventDefault();'), 'Escape'],
+      ['Tab never wraps', mutate('hook', 'tabWrap(controls.length, active ? controls.indexOf(active) : -1, event.shiftKey)', 'null as never'), 'wrap through tabWrap'],
+      ['Tab with a modifier is taken', mutate('hook', "event.key !== 'Tab' || event.altKey || event.ctrlKey || event.metaKey", "event.key !== 'Tab'"), 'nothing with a modifier'],
+      ['a wrap that leaves the browser to move on too', mutate('hook', '    event.preventDefault();\n    controls[wrap', '    controls[wrap'), 'wrap through tabWrap'],
+      ['a disabled control is a stop', mutate('hook', ' && !(el as HTMLButtonElement).disabled', ''), 'tabbable controls'],
+      ['a hidden control is a stop', mutate('hook', ' && el.getClientRects().length > 0', ''), 'tabbable controls'],
+      ['the focus never goes back', mutate('hook', '      opener.focus();\n', ''), 'goes back to the element'],
+      ['the focus goes back to body', mutate('hook', "    if (opener && returnsToOpener({ isConnected: opener.isConnected, isDocument, disabled: (opener as HTMLButtonElement).disabled === true })) {", "    if (opener) {"), 'goes back to the element'],
+      ['the fallback is body', mutate('hook', "document.getElementById('main-content')?.focus({ preventScroll: true });", 'document.body.focus();'), 'main-content'],
+      ['the fallback scrolls the page', mutate('hook', "document.getElementById('main-content')?.focus({ preventScroll: true });", "document.getElementById('main-content')?.focus();"), 'without scrolling'],
+      ['the dialog closed by the hook', mutate('hook', '    if (!wasOpen.current) return;', '    dialogRef.current?.close();\n    if (!wasOpen.current) return;'), 'closes nothing itself'],
+      ['a page-wide key listener', mutate('hook', 'const onCancel = useCallback(', "window.addEventListener('keydown', () => {});\n  const onCancel = useCallback("), 'page-wide key listener'],
+      ['<main> no longer a focus target', mutate('app', '<main id="main-content" tabIndex={-1}', '<main id="main-content"'), 'fallback target'],
+      // the helper
+      ['a stopped card counts as failed', mutate('helper', "tools.filter((tool) => tool.status === 'failed').length", "tools.filter((tool) => tool.status !== 'completed').length"), 'counted from the statuses'],
+      ['the count read from text', mutate('helper', "tools.filter((tool) => tool.status === 'failed').length", "tools.filter((tool) => /failed/.test(String((tool as { logSnippet?: string }).logSnippet))).length"), 'counted from the statuses'],
+    ];
+    for (const [name, files, words] of mutants) {
+      const got = scan(files);
+      assert.ok(got.some((f) => f.includes(words)), `the scan must catch "${name}" with "${words}": ${JSON.stringify(got)}`);
+    }
+  });
+
+  it('keeps the focus-scope rules of the page: no other dialog, no page-wide key listener, the two ring-less targets stay the two known ones', () => {
+    // the dialog is the only <dialog> of the app, so the one place that opens one is the hook
+    const users = getAllFiles(webSrcDir, ['.tsx', '.ts']).filter((f) => /\.showModal\(\)/.test(fs.readFileSync(f, 'utf-8')) && !f.includes(`${path.sep}tests${path.sep}`));
+    assert.deepStrictEqual(users.map((f) => path.relative(webSrcDir, f)), [path.join('utils', 'useModalDialog.ts')], 'showModal() is called by the hook only');
+    const dialogs = getAllFiles(webSrcDir, ['.tsx']).filter((f) => /<dialog\b/.test(stripComments(fs.readFileSync(f, 'utf-8'))));
+    assert.deepStrictEqual(dialogs.map((f) => path.relative(webSrcDir, f)), [path.join('pages', 'ProgressPage.tsx')]);
   });
 });
 

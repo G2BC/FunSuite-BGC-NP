@@ -9,12 +9,14 @@
 # it in a report written before still validates, and no annotator writes one again (`AnnotationEvidence.create`
 # refuses it). 1.4.0 (T339, decision 42): the opt-in annotator `cupp` and its feature type `cupp_group`. 1.5.0
 # (T395, decision 45): the feature type `orthology_cazy`, eggNOG-mapper's CAZy column, so that it can vote in the
-# CAZy consensus of reconciliation (it names no class alone).
+# CAZy consensus of reconciliation (it names no class alone). 1.6.0 (T399, decision 46): the feature type
+# `cazy_family_candidate`, a family one dbCAN profile method names, dbCAN's vote in that consensus (it names no class
+# alone: E4), and E4's definition says so.
 # Keep the layout: a section name at column 0, each of its entries at two spaces (the web's ingestion test
 # reads the entry names of `levels`, `evidence_classes`, `annotators`, `feature_types`, `roles`, `integrity`
 # and `flags` that way, without a YAML parser).
 
-version: "1.5.0"
+version: "1.6.0"
 
 # §5. Only reconciliation (T279) assigns a gene's level; an annotator writes `level_hint`.
 levels:
@@ -29,7 +31,7 @@ levels:
     definition: A domain or family assignment, a ref_hit that misses E1 at identity of at least 0.30, or a TF known-ortholog match (never E2).
   E4:
     name: ML, structural or heuristic only
-    definition: Evidence only from ML predictors, structural similarity, FunSuite heuristics, antiSMASH's bacterial-trained predictions, the unconfirmed fungal SM library, or a ref_hit under 0.30 identity.
+    definition: Evidence only from ML predictors, structural similarity, FunSuite heuristics, antiSMASH's bacterial-trained predictions, the unconfirmed fungal SM library, a ref_hit under 0.30 identity, or a CAZy family only one dbCAN profile method names (T399).
   E5:
     name: Nothing informative
     definition: No row, or only rows that never inform a role (antiSMASH TTA codons, identity labels).
@@ -314,6 +316,11 @@ feature_types:
   cazy_family:
     scope: [gene]
     source: run_dbcan
+    emitters:
+      - {card: T272, annotator: dbcan, evidence_class: sequence_model_match}
+  cazy_family_candidate:
+    scope: [gene]
+    source: run_dbcan, a CAZy family one dbCAN profile method (the dbCAN HMM or dbCAN-sub, never DIAMOND alone) names where its two-of-three-methods rule kept no cazy_family row (T399, decision 46; E4, dbCAN's vote in the CAZy consensus, never a class alone)
     emitters:
       - {card: T272, annotator: dbcan, evidence_class: sequence_model_match}
   cazy_subfamily:
