@@ -2803,8 +2803,9 @@ describe('A compact header on a phone, accessible names that hold the visible wo
     assert.match(navbar, /min-w-\[36px\] min-h-\[36px\]/, 'the theme toggle keeps its 36 px target');
     // The title steps through the design tokens (`base` 17.33, `lg` 19.33, `xl` 21.33 px, `3xl` 31.33 px), never an arbitrary size.
     assert.doesNotMatch(navbar, /text-\[\d/);
-    // Tabs: 12 px text (`text-nav`, the navigation floor) + 6 px padding above and below.
-    assert.match(navbar, /px-3 py-1\.5 rounded-lg text-nav font-bold/);
+    // Tabs: 12 px text (`text-nav`, the navigation floor) + 6 px padding above and below, 8 px a side since T303 (it was 12 px: the
+    // five-step labels made the strip scroll at 1366 and 1440 px; the compact-tab rule is pinned by its own block at the end).
+    assert.match(navbar, /px-2 py-1\.5 rounded-lg text-nav font-bold/);
   });
 
   it('is sticky only while the viewport leaves room for it, and scrolls away in a short window', () => {
@@ -3055,7 +3056,7 @@ describe('A focused control is never left under the sticky header (T170, WCAG 2.
   });
 
   it('takes the header height from the header itself: a ResizeObserver on its border box, removed on unmount', () => {
-    // The height is 110 px below 768 px, 155-177 px from it and 22-34 px more with the running-job pill: measured, never typed.
+    // The height is 110 px below 768 px, 155-177 px from it (149 px where the strip fits and has no scrollbar, T303) and 22-34 px more with the running-job pill: measured, never typed.
     const hook = read('utils', 'useHeightVariable.ts');
     assert.match(hook, /export function useHeightVariable\(/);
     assert.match(hook, /useLayoutEffect\(/, 'the first paint already has the height');
@@ -12085,5 +12086,136 @@ describe('The role a view shows for a gene is read in one place, utils/geneColou
       ['the track\'s legend without its source', mutate(TRACK, "          {colourMode === 'role'\n            ? roleLegend(bgc.genes, bgc).map((entry) => (", "          {colourMode === 'role'\n            ? roleLegend(bgc.genes, bgc).map((entry) => ({ ...entry, label: entry.label.replace(/ \\(.*\\)$/, '') })).map((entry) => (")],
     ];
     for (const [name, files] of views) assert.ok(viewFindings(files).length > 0, `the scan must catch: ${name}`);
+  });
+});
+
+describe('The step tabs are compact: no icon on them and px-2 on every tab, so the strip fits wide windows (T303, decision 42, option B)', () => {
+  // The five-step labels (T253: "Step 3: Chemical Structure" ...) made the header's strip 1,318 px wide, which scrolled it at 1366 and
+  // 1440 px where every tab had been in view. Decision 42 chose option B: the four step tabs lose their icon (the badge in the label
+  // names the step) and every tab of the strip takes `px-2` instead of `px-3`. The labels are the catalogue's (steps.test.mjs), the
+  // other tabs (Home, BGC Explorer, BGC Visualizer, GCF Network, and below 768 px About and How to Use) keep their icon, and the strip
+  // keeps T180's reveal of a keyboard-focused tab and its `scroll-m-1.5`, the T143 ring, the 24 px target and the 12 px text floor.
+  const ts = createRequire(import.meta.url)('typescript');
+  const read = (...parts) => fs.readFileSync(path.join(webSrcDir, ...parts), 'utf-8');
+  const NAVBAR = path.join('components', 'layout', 'Navbar.tsx');
+  const STEP_ICON_NAMES = ['LayoutDashboard', 'ScrollText', 'Binary', 'Layers', 'Atom'];
+
+  /** What breaks decision 42 in the Navbar source `code`: a list of sentences, empty when it holds. */
+  function compactStepTabFindings(code) {
+    const findings = [];
+    const sf = ts.createSourceFile('Navbar.tsx', code, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+    const declarations = new Map();
+    const names = new Set();
+    let strip = null;
+    const visit = (node) => {
+      if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer) declarations.set(node.name.text, node.initializer);
+      if (ts.isImportSpecifier(node)) names.add(node.name.text);
+      // the strip's tab: the <button> that renderNavButton returns (its className is a template literal)
+      if (ts.isJsxOpeningElement(node) && node.tagName.getText(sf) === 'button') {
+        const className = node.attributes.properties.find((p) => ts.isJsxAttribute(p) && p.name.getText(sf) === 'className');
+        const onFocus = node.attributes.properties.find((p) => ts.isJsxAttribute(p) && p.name.getText(sf) === 'onFocus');
+        if (onFocus && className && className.initializer && ts.isJsxExpression(className.initializer) && className.initializer.expression && ts.isTemplateExpression(className.initializer.expression)) {
+          strip = { className: className.initializer.expression.head.text, node };
+        }
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(sf);
+
+    // 1. every tab's horizontal padding is px-2 and nothing else sets one
+    if (!strip) findings.push('the strip tab (the <button> with onFocus and a template className) is not found');
+    else {
+      const tokens = strip.className.split(/\s+/);
+      if (!tokens.includes('px-2')) findings.push(`the strip tab does not take px-2 (${tokens.filter((t) => /^p[xlr]?-/.test(t)).join(' ') || 'no padding class'})`);
+      const other = tokens.filter((t) => /^(?:p|px|pl|pr|ps|pe)-/.test(t) && t !== 'px-2');
+      if (other.length) findings.push(`the strip tab sets another horizontal padding: ${other.join(' ')}`);
+      // what T180 and T143 need stays on the same button
+      for (const need of ['scroll-m-1.5', 'focus-visible:ring-2', 'focus-visible:ring-cyan-700', 'dark:focus-visible:ring-cyan-400', 'text-nav', 'py-1.5']) {
+        if (!tokens.includes(need)) findings.push(`the strip tab lost ${need}`);
+      }
+    }
+
+    // 2. the four step tabs: built from the catalogue, no icon property, none imported for them
+    const steps = declarations.get('dashboardItems');
+    if (!steps || !ts.isCallExpression(steps)) findings.push('dashboardItems is not a call (stepsWithPages().map(...))');
+    else {
+      if (!steps.getText(sf).startsWith('stepsWithPages().map(')) findings.push('the step tabs are not made from stepsWithPages()');
+      const literals = [];
+      const collect = (n) => {
+        if (ts.isObjectLiteralExpression(n)) literals.push(n);
+        ts.forEachChild(n, collect);
+      };
+      collect(steps);
+      if (literals.length !== 1) findings.push(`the step tab is one object literal, found ${literals.length}`);
+      else {
+        const keys = literals[0].properties.map((p) => (p.name ? p.name.getText(sf) : p.getText(sf)));
+        if (keys.includes('icon')) findings.push('a step tab carries an icon');
+        if (keys.join(',') !== 'id,label,path') findings.push(`a step tab is { id, label, path }, found { ${keys.join(', ')} }`);
+      }
+    }
+    if (/\bSTEP_ICONS\b/.test(code)) findings.push('STEP_ICONS is back');
+    for (const icon of STEP_ICON_NAMES) if (names.has(icon)) findings.push(`${icon} is imported for a step tab`);
+
+    // 3. the button draws an icon only for an item that has one, and the type says so (an icon-less item must not crash)
+    if (!/icon\?: LucideIcon/.test(code)) findings.push('renderNavButton does not declare the icon optional');
+    if (!/\{Icon && <Icon /.test(code)) findings.push('the tab draws its icon unconditionally');
+
+    // 4. the other tabs keep theirs: the decision is about the four step tabs
+    const keep = [
+      ['homeItem', 1],
+      ['additionalItems', 3],
+      ['infoItems', 2],
+    ];
+    for (const [name, count] of keep) {
+      const init = declarations.get(name);
+      if (!init) findings.push(`${name} is missing`);
+      else {
+        const have = (init.getText(sf).match(/\bicon: [A-Z]\w+/g) || []).length;
+        if (have !== count) findings.push(`${name} keeps ${count} icon(s), has ${have}`);
+      }
+    }
+    return findings;
+  }
+
+  it('holds in the Navbar as it is', () => {
+    assert.deepStrictEqual(compactStepTabFindings(read(NAVBAR)), []);
+  });
+
+  it('puts the strip at 8 px a side on every tab, with the strip box and the tab height unchanged', () => {
+    const navbar = read(NAVBAR);
+    // the box that holds the tabs is the one T180 and T154 pinned: p-1 (the ring's room), gap-1, sideways scroll
+    assert.match(navbar, /<nav aria-label="Main Pipeline Navigation" className="flex items-center gap-1 overflow-x-auto bg-slate-100 dark:bg-dark-900\/90 p-1 rounded-xl border /);
+    // the vertical size of a tab is what it was: 6 px above and below its 12 px text
+    assert.match(navbar, /px-2 py-1\.5 rounded-lg text-nav font-bold/);
+    // the label is still the catalogue's badge and title (steps.test.mjs pins the words)
+    assert.match(navbar, /label: stepLabel\(step\.id\),/);
+    // a step tab names itself by its text alone: the button holds the label span, and an icon only when the item has one
+    assert.match(navbar, /\{Icon && <Icon className=\{`w-3\.5 h-3\.5 [^`]*`\} aria-hidden="true" \/>\}\s*<span>\{item\.label\}<\/span>/);
+  });
+
+  it('fails when the step tabs get an icon back or the padding grows (the check, run over mutated sources)', () => {
+    const navbar = read(NAVBAR);
+    const mutate = (from, to) => {
+      assert.strictEqual(navbar.split(from).length, 2, `the mutant applies once: ${from}`);
+      return navbar.replace(from, to);
+    };
+    const mutants = [
+      ['the padding back to px-3', mutate('gap-1.5 px-2 py-1.5 rounded-lg', 'gap-1.5 px-3 py-1.5 rounded-lg')],
+      ['the padding tighter than decided', mutate('gap-1.5 px-2 py-1.5 rounded-lg', 'gap-1.5 px-1 py-1.5 rounded-lg')],
+      ['a second horizontal padding', mutate('gap-1.5 px-2 py-1.5 rounded-lg', 'gap-1.5 px-2 px-4 py-1.5 rounded-lg')],
+      ['a padding on all sides', mutate('gap-1.5 px-2 py-1.5 rounded-lg', 'gap-1.5 p-2 py-1.5 rounded-lg')],
+      ['an icon on the step tabs', mutate('    label: stepLabel(step.id),\n    path:', '    label: stepLabel(step.id),\n    icon: Home,\n    path:')],
+      ['the step icon table back', mutate('interface NavbarProps {', "const STEP_ICONS = { 'bgc-mining': Home };\n\ninterface NavbarProps {")],
+      ['a step icon imported again', mutate("import { type LucideIcon, Dna,", "import { type LucideIcon, Binary, Dna,")],
+      ['the step tabs built by hand', mutate('const dashboardItems = stepsWithPages().map(', 'const dashboardItems = [].map(')],
+      ['the icon drawn for an item without one', mutate('{Icon && <Icon ', '<Icon ')],
+      ['the icon required again', mutate('icon?: LucideIcon', 'icon: LucideIcon')],
+      ['Home without its icon', mutate("const homeItem = { id: 'home', label: 'Home', icon: Home, path: '#/' };", "const homeItem = { id: 'home', label: 'Home', path: '#/' };")],
+      ['GCF Network without its icon', mutate("label: 'GCF Network', icon: Network,", "label: 'GCF Network',")],
+      ['About without its icon', mutate("label: 'About Pipeline', icon: BookOpen, path: '#/pipeline' },\n    { id: 'help'", "label: 'About Pipeline', path: '#/pipeline' },\n    { id: 'help'")],
+      ['the reveal margin gone from the tab', mutate('cursor-pointer scroll-m-1.5 focus-visible', 'cursor-pointer focus-visible')],
+      ['the ring colour gone from the tab', mutate('focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:ring-offset-2', 'focus-visible:ring-offset-2')],
+    ];
+    for (const [name, source] of mutants) assert.ok(compactStepTabFindings(source).length > 0, `the check must catch: ${name}`);
   });
 });

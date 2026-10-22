@@ -1,20 +1,11 @@
 import React from 'react';
-import { type LucideIcon, Dna, Home, LayoutDashboard, Atom, TableProperties, Binary, Network, Activity, BookOpen, HelpCircle, Sun, Moon, Layers, ScrollText } from 'lucide-react';
+import { type LucideIcon, Dna, Home, TableProperties, Network, Activity, BookOpen, HelpCircle, Sun, Moon } from 'lucide-react';
 import { useBgcData } from '../../context/BgcDataContext';
 import { useTheme } from '../../context/ThemeContext';
 import { getPipelineStatus } from '../../services/api';
 import { revealFocused } from '../../utils/focusScroll';
 import { useHeightVariable } from '../../utils/useHeightVariable';
-import { stepLabel, stepOfRoute, stepRoute, stepsWithPages, type StepId } from '../../utils/steps';
-
-// The icon of each step page's tab: the label is the catalogue's badge and title (utils/steps.ts, T253).
-const STEP_ICONS: Record<StepId, LucideIcon> = {
-  'bgc-mining': LayoutDashboard,
-  'bgc-annotate': ScrollText,
-  'chemical-structure': Binary,
-  'chemical-classification': Layers,
-  'bioactivity-properties': Atom,
-};
+import { stepLabel, stepOfRoute, stepRoute, stepsWithPages } from '../../utils/steps';
 
 interface NavbarProps {
   currentRoute: string;
@@ -62,11 +53,12 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, navigate }) => {
   const homeItem = { id: 'home', label: 'Home', icon: Home, path: '#/' };
 
   // The step pages — visible only when a run is loaded. Ids, labels and routes are the catalogue's (utils/steps.ts, T253): a
-  // step with no page of its own (BGC Annotate, until card T351) has no tab.
+  // step with no page of its own (BGC Annotate, until card T351) has no tab. A step tab carries NO icon (T303, decision 42): its
+  // label already opens with the badge that names the step (`stepLabel`), and the icon and its gap were 20 px of a strip that
+  // the longer five-step labels had made scroll at 1366 and 1440 px.
   const dashboardItems = stepsWithPages().map((step) => ({
     id: step.id,
     label: stepLabel(step.id),
-    icon: STEP_ICONS[step.id],
     path: stepRoute(step.id) ?? '#/',
   }));
 
@@ -102,7 +94,8 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, navigate }) => {
     return currentRoute.startsWith(path);
   };
 
-  const renderNavButton = (item: { id: string; label: string; icon: LucideIcon; path: string }, extraClass = '') => {
+  // A tab's icon is optional: the four step tabs have none (T303). Every tab of the strip takes `px-2` (8 px a side).
+  const renderNavButton = (item: { id: string; label: string; icon?: LucideIcon; path: string }, extraClass = '') => {
     const Icon = item.icon;
     const isActive = getIsActive(item.id, item.path);
     return (
@@ -111,14 +104,14 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, navigate }) => {
         key={item.id}
         onClick={() => navigate(item.path)}
         onFocus={revealFocused}
-        className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-nav font-bold transition-all whitespace-nowrap cursor-pointer scroll-m-1.5 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-dark-900 focus-visible:outline-none ${extraClass} ${
+        className={`flex items-center gap-1.5 px-2 py-1.5 rounded-lg text-nav font-bold transition-all whitespace-nowrap cursor-pointer scroll-m-1.5 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-dark-900 focus-visible:outline-none ${extraClass} ${
           isActive
             ? 'bg-cyan-600 text-slate-950 dark:bg-cyan-400 dark:text-slate-950 shadow-md shadow-cyan-500/25 border border-cyan-700 dark:border-cyan-400'
             : 'text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white hover:bg-slate-200/70 dark:hover:bg-dark-800'
         }`}
         aria-current={isActive ? 'page' : undefined}
       >
-        <Icon className={`w-3.5 h-3.5 ${isActive ? 'text-slate-950' : 'text-slate-600 dark:text-slate-400'}`} aria-hidden="true" />
+        {Icon && <Icon className={`w-3.5 h-3.5 ${isActive ? 'text-slate-950' : 'text-slate-600 dark:text-slate-400'}`} aria-hidden="true" />}
         <span>{item.label}</span>
       </button>
     );
