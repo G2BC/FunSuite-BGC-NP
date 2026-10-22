@@ -220,6 +220,10 @@ never reimplement a wrapped tool's core algorithm; a missing binary/package/weig
    - **T399** (does a single dbCAN method's family vote in the CAZy consensus of decision 45): **against the recommendation** (B, leave it): option A: a family named by dbCAN-sub or dbCAN-HMM alone (never DIAMOND alone) counts as dbCAN's vote in the consensus where dbCAN's two-method rule kept no `cazy_family` row; on Af293 chromosome 6, AFUA_6G00520 (CUPP GT31, dbCAN-sub GT31) becomes a glycosyltransferase. The card's second question (eggNOG-mapper's `low` confidence values) was not put to the user: the rule stays as built (every value votes, its tier recorded and read by no rule).
    - **T365's ABC references**: kept, as recommended: with the Walker B aspartate essential, FhuC and MacB are the ABC rule's references and BmrA and HisP its exceptions until a read source names their aspartate (T334's rule: a reference cites every essential residue).
    - **The PI** has not answered yet: T282 (waits for T348's confirmation) and T386 stay on hold.
+47. **Three answers of 2026-10-22 (T402 part 3, T400, T399's consequence).** **Decided by the user on 2026-10-22.**
+   - **T402 part 3** (a GFF3 `Name` as a gene label): option A, as recommended: a `Name` is a gene label only on a `gene` line, never a CDS's (an NCBI CDS `Name` is the protein accession), in icsbgc and every other FASTA+GFF3 reader together (the shared `genome_io` reader since T402 parts 1-2, the consolidation, T309's synthesis).
+   - **T400** (P14 counts a GO term twice when InterPro and PANTHER both give it to a gene): option A, as recommended: one GO term on one gene is one support item, whichever source gave it.
+   - **T399's consequence on AFUA_6G00510** (with CUPP on, AFUA_6G00520 becomes a tailoring gene and moves BGC_001's edge, so AFUA_6G00510 loses P13's `membership_support_weak` and P4's edge sentence; class, role and level unchanged): accepted, as recommended: it is P4/P13's documented edge rule.
 
 ## Recommended order
 
