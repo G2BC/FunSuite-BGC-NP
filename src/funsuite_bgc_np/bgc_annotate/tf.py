@@ -6,8 +6,9 @@ The annotator ``transcription_factors`` reads two things and runs one tool:
 * **The InterProScan run of the BGC proteins** that ``interproscan_ingest`` makes earlier in the same BGC Annotate run
   (decision 41, T316; read, never run again: ``AnnotatorContext.runs``), streamed one result at a time and tied to the
   proteins of the consolidated BGCs by sequence key, as ``localization`` reads it. Its
-  member matches are compared with the PI's list (``resources/tf/tf_domains.tsv``: 80 InterPro entries of Shelest 2017,
-  109 Pfam families of MycoCosm, with the roles ``dbd``, ``coregulator`` and ``conditional`` the PI proposed and board
+  member matches are compared with the PI's list (``resources/tf/tf_domains.tsv``: 79 InterPro entries of Shelest 2017's
+  Table 1, IPR012340 the PI's own addition (source ``PI``, card T331), 109 Pfam families of MycoCosm, with the roles
+  ``dbd``, ``coregulator`` and ``conditional`` the PI proposed and board
   decision 39 confirmed): a Pfam entry matches its own signature, an InterPro entry any member signature integrated in
   it, and an entry InterPro no longer holds matches through what its former signatures are now (the list's
   ``match_accessions``, ``docs/tf_list_validation.md``). FunSuite's rules (``tool`` ``funsuite``) then write:
@@ -28,9 +29,9 @@ The annotator ``transcription_factors`` reads two things and runs one tool:
 
 The annotator also counts the genes that carry each entry of the list, among the genes of the consolidated BGCs and
 among every protein of the InterProScan run (whatever the run covered: since decision 41 the run covers the BGC
-proteins, so the two counts are of the same genes; card T331 asks whether genome-wide counts are still wanted), and
-writes both counts in the layout of the PI's workbook (rows the list's entries, a column per genome) as derived tables
-(``bgc_annotate/tables/transcription_factors.family_counts.<scope>.tsv``).
+proteins, so the two counts are of the same genes; decision 43, card T331: the BGC-gene counts are enough and no
+genome-wide domain source is added), and writes both counts in the layout of the PI's workbook (rows the list's
+entries, a column per genome) as derived tables (``bgc_annotate/tables/transcription_factors.family_counts.<scope>.tsv``).
 """
 
 from __future__ import annotations
@@ -132,8 +133,9 @@ DBD = "dbd"
 COREGULATOR = "coregulator"
 CONDITIONAL = "conditional"
 ROLES: tuple[str, ...] = (DBD, COREGULATOR, CONDITIONAL)
-#: The two sheets of the PI's workbook, by the list's ``source``: the order of the counts tables.
-SHEETS: dict[str, str] = {"Shelest2017": "(Shelest, 2017)", "MycoCosm": "MycoCosm"}
+#: The two sheets of the PI's workbook, by the list's ``source``: the order of the counts tables. ``PI`` is an entry of
+#: the Shelest sheet that is the PI's own addition and not in Shelest 2017's Table 1 (IPR012340, card T331, decision 42).
+SHEETS: dict[str, str] = {"Shelest2017": "(Shelest, 2017)", "PI": "(Shelest, 2017)", "MycoCosm": "MycoCosm"}
 #: The list's flags the rules read.
 TE_CONFUSABLE = "te_confusable"
 BACTERIAL_TYPE = "bacterial_type"
