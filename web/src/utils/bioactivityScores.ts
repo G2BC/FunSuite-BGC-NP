@@ -1,4 +1,4 @@
-import { BioactivityProperties } from '../types/bgc';
+import type { BioactivityProperties } from '../types/bgc';
 
 /** The five Bioactivity & Properties propensity scores, in radar order. */
 export const BIOACTIVITY_SCORE_AXES = [

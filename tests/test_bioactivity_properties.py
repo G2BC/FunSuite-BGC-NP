@@ -654,6 +654,17 @@ class TestBioactivityPropertiesProcessSample:
         assert record.method.startswith("upstream:pikachu-chem@")
         _assert_only_molecular_weight_may_be_filled(record)
         assert not (sample_dir / "bioactivity_properties" / "admet_ai").exists()
+        # The record that would have reached ADMET-AI says why it has no profile (T429), in the report's own words.
+        assert record.metadata["admet_ai_error"] == report.metadata["admet_ai"]["reason"]
+
+    def test_a_skipped_admet_ai_gives_a_reason_only_to_a_record_it_would_have_profiled(self) -> None:
+        predictor = BioactivityPropertiesPredictor(skip_admet_ai=True)
+        whole = predictor.predict_for_bgc("BGC_W", "NRPS", smiles=GLY_ALA_SMILES)
+        assert whole.metadata["admet_ai_error"].startswith("skipped (--skip-admet-ai")
+        none = predictor.predict_for_bgc("BGC_N", "Terpene")  # no structure: nothing to profile, nothing to explain
+        assert "admet_ai_error" not in none.metadata
+        # A run that did not skip it records no skip reason on a record it did not profile for another reason.
+        assert "admet_ai_error" not in BioactivityPropertiesPredictor().predict_for_bgc("BGC_M", "NRPS", smiles=GLY_ALA_SMILES).metadata
 
     def test_no_smiles_means_no_admet_run(self, tmp_path: Path) -> None:
         sample_dir = tmp_path / "sample_nosmiles"

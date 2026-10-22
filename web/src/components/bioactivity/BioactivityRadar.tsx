@@ -1,7 +1,6 @@
 import React, { useRef } from 'react';
 import { Shield } from 'lucide-react';
 import { ExportButton } from '../common/ExportButton';
-import { BioactivityNotComputed } from './BioactivityNotComputed';
 import { BioactivityProperties } from '../../types/bgc';
 import { bioactivityScores } from '../../utils/bioactivityScores';
 
@@ -14,17 +13,8 @@ export const BioactivityRadar: React.FC<BioactivityRadarProps> = ({ bioactivity,
   const svgRef = useRef<SVGSVGElement>(null);
 
   const axes = bioactivityScores(bioactivity);
-  if (!axes) {
-    return (
-      <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-dark-900/90 p-5 shadow-sm space-y-3">
-        <h4 className="flex items-center gap-2 text-sm font-bold text-slate-800 dark:text-slate-100">
-          <Shield className="w-4 h-4 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
-          5-Axis Bioactivity Propensity Radar
-        </h4>
-        <BioactivityNotComputed />
-      </div>
-    );
-  }
+  // T429: a radar with no score is never drawn; the tab lists the bioactivity scores with their state and the recorded reason.
+  if (!axes) return null;
 
   // Radar geometry
   const size = 280;

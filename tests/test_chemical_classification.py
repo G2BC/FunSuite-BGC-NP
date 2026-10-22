@@ -1000,11 +1000,42 @@ class TestRegionLookup:
         assert report.metadata["bgc_mac_warnings"] == [
             {"stage": "bgc-mac", "bgc_id": "BGC_015_NC_007199.1", "message": "no CDS translation to embed"}
         ]
+        # Each record says why it has no prediction, with the report's own warning of its BGC (T429); a record
+        # BGC-MAC classified has no reason.
+        assert [c.metadata.get("bgc_mac_error") for c in report.classifications] == [
+            "no CDS translation to embed", None, None,
+        ]
         # Nothing reads a region when BGC-MAC is skipped and CHAMOIS was not requested (opt-in, T101).
         report = ChemicalClassifier().process_sample(
             sample_dir, skip_bgc_mac=True, skip_npclassifier=True, skip_classyfire=True
         )
         assert all("region_genbank_file" not in c.metadata for c in report.classifications)
+        # A skipped BGC-MAC says so on every record (T429): the only flag that skips it names itself.
+        assert {c.metadata["bgc_mac_error"] for c in report.classifications} == {"skipped (--skip-bgc-mac)"}
+
+    def test_a_run_wide_bgc_mac_failure_is_every_records_reason_and_nothing_is_invented(self, tmp_path: Path) -> None:
+        sample_dir = _region_sample(
+            tmp_path,
+            [
+                _bgc_record("BGC_015_NC_007199.1", "NC_007199.1", 12000, 80000, "region001"),
+                _bgc_record("BGC_016_NC_007199.1", "NC_007199.1", 500001, 600000, "region002"),
+            ],
+        )
+        not_ready = {"ready": False, "errors": ["BGC-MAC weights missing"], "packages": {}, "assets": {}}
+        with patch("funsuite_bgc_np.bgc_mac_map.check_bgc_mac_map_assets", return_value=not_ready):
+            report = ChemicalClassifier().process_sample(sample_dir, skip_npclassifier=True, skip_classyfire=True)
+        assert [c.metadata["bgc_mac_error"] for c in report.classifications] == ["BGC-MAC not run: BGC-MAC weights missing"] * 2
+        # A record with no prediction and no warning gets no reason: nothing is invented.
+        answer = {"mac": {"0": {"result": {"top_class": None, "warnings": [], "method": "not_computed"}},
+                          "1": {"result": {"top_class": "Terpene", "probabilities": {"Terpene": 1.0}, "warnings": []}}}, "map": {}}
+        ready = {"ready": True, "errors": [], "packages": {}, "assets": {}}
+        with (
+            patch("funsuite_bgc_np.bgc_mac_map.check_bgc_mac_map_assets", return_value=ready),
+            patch("funsuite_bgc_np.bgc_mac_map.run_bgc_mac_map_batch", return_value=answer),
+        ):
+            report = ChemicalClassifier().process_sample(sample_dir, skip_npclassifier=True, skip_classyfire=True)
+        assert ["bgc_mac_error" in c.metadata for c in report.classifications] == [False, False]
+        assert [c.bgc_mac_prediction for c in report.classifications] == [None, "Terpene"]
 
 
 # ------------------------------------------------------------------------------- CLI
@@ -2179,7 +2210,9 @@ class TestPerBgcServiceReasons:
         _, report = self._run(tmp_path)
         by_id = {c.bgc_id: c.metadata for c in report.classifications}
         answered = by_id["BGC_OK"]
-        assert not [k for k in answered if k.endswith("_error") or k.endswith("_http_status")]
+        # BGC-MAC was skipped by this run (`skip_bgc_mac=True`): its reason is the one `_error` key every record carries (T429).
+        service_keys = lambda meta: [k for k in meta if (k.endswith("_error") or k.endswith("_http_status")) and k != "bgc_mac_error"]  # noqa: E731
+        assert not service_keys(answered)
         assert "classyfire" in answered and "npclassifier" in answered
 
         none = by_id["BGC_NONE"]  # no SMILES: nothing to ask
@@ -2189,7 +2222,7 @@ class TestPerBgcServiceReasons:
         # A fragment is withheld: its reason is metadata.withheld and is not repeated as an error.
         frag = by_id["BGC_FRAG"]
         assert set(frag["withheld"]) == {"classyfire", "npclassifier"}
-        assert not [k for k in frag if k.endswith("_error") or k.endswith("_http_status")]
+        assert not service_keys(frag)
 
     def test_a_skipped_service_says_so_on_every_record(self, tmp_path: Path) -> None:
         _, report = self._run(tmp_path, skip_classyfire=True)

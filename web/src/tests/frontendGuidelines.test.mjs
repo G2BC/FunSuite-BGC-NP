@@ -17,14 +17,12 @@ import { NO_SCORE_TEXT, TOOL_SCORE_MEANING, toolScoreView } from '../utils/toolS
 import {
   deepPkInterpretation,
   deepPkState,
-  deepPkStateCounts,
   groupDeepPkEndpoints,
 } from '../utils/deeppk.ts';
 import { briefAvailability, briefReason, SEE_SERVER_WARNING } from '../utils/availabilityReasons.ts';
 import {
   chamoisClassesByProbability,
   chamoisState,
-  chamoisStateCounts,
 } from '../utils/chamois.ts';
 import { chemicalStructureProblems, CHEMICAL_STRUCTURE_STAGE_LABELS } from '../utils/chemicalStructureProblems.ts';
 import { bypassNote, isBypassed, iterativePksEvidence, DOCUMENTED_BYPASS_REASONS, NO_STRUCTURE_PREDICTED, normalizeGateClass } from '../utils/bypassReason.ts';
@@ -595,22 +593,30 @@ describe('Frontend Guidelines & WCAG 2.2 AA Compliance Suite', () => {
       `Found ${violations.length} numeric fallbacks on nullable Bioactivity & Properties values:\n` + JSON.stringify(violations, null, 2)
     );
 
-    // Every Bioactivity & Properties consumer shows the shared empty state where a value is not computed.
+    // Every Bioactivity & Properties consumer says a value is not computed. Since T429 a card, chart or column with nothing to show is not
+    // drawn at all (the page's ToolStatesPanel and the tab's ToolStatesList say which tool gave nothing and why), so these consumers draw
+    // nothing for a not_computed value; the ones not reworked yet (Chemical Structure's funnel, gallery and the explorer, card T430 and
+    // T431) still render the shared empty state.
     for (const consumer of [
-      'components/bioactivity/BioactivityRadar.tsx',
-      'components/bioactivity/LipinskiAuditCard.tsx',
-      'components/discovery/GenomeBioactivityRadar.tsx',
       'components/discovery/MoleculeGallery.tsx',
       'components/discovery/TractabilityFunnel.tsx',
-      'components/discovery/ChemicalSpaceScatter.tsx',
       'components/explorer/BgcDataGrid.tsx',
-      'pages/DiscoveryPage.tsx',
     ]) {
       assert.match(
         fs.readFileSync(path.join(webSrcDir, consumer), 'utf-8'),
         /<BioactivityNotComputed\b/,
         `${consumer} must render <BioactivityNotComputed> for a not_computed Bioactivity & Properties value`
       );
+    }
+    for (const consumer of [
+      'components/bioactivity/BioactivityRadar.tsx',
+      'components/bioactivity/LipinskiAuditCard.tsx',
+      'components/discovery/GenomeBioactivityRadar.tsx',
+      'components/discovery/ChemicalSpaceScatter.tsx',
+      'pages/DiscoveryPage.tsx',
+    ]) {
+      const source = fs.readFileSync(path.join(webSrcDir, consumer), 'utf-8');
+      assert.doesNotMatch(source, /<BioactivityNotComputed\b/, `${consumer} draws no empty state: a value that is not computed is listed by the tool states (T429)`);
     }
   });
 
@@ -1139,21 +1145,6 @@ describe('Deep-PK is opt-in everywhere: launcher box, stage card and Bioactivity
       deepPkState({ bgc_id: 'B', deeppk: profile, metadata: { deeppk_requested: false, deeppk_error: 'x' } }).kind,
       'available'
     );
-    const counts = deepPkStateCounts([
-      { bgc_id: 'A', metadata: { deeppk_requested: false } },
-      { bgc_id: 'B', metadata: { deeppk_requested: false } },
-      { bgc_id: 'C', deeppk: profile },
-      null,
-    ]);
-    assert.deepStrictEqual(counts, {
-      available: 1,
-      withheld: 0,
-      failed: 0,
-      not_requested: 2,
-      no_smiles: 0,
-      no_answer: 0,
-      unknown: 0,
-    });
     // T113: a partial structure was never sent, and that is not a service failure.
     const reason = 'incomplete structure: the SMILES has 1 wildcard atom(s) (`*`), so it is a fragment and not a whole compound';
     assert.deepStrictEqual(
@@ -1164,7 +1155,6 @@ describe('Deep-PK is opt-in everywhere: launcher box, stage card and Bioactivity
       }),
       { kind: 'withheld', reason }
     );
-    assert.strictEqual(deepPkStateCounts([{ bgc_id: 'B', metadata: { withheld: { deeppk: reason } } }]).withheld, 1);
   });
 
   it('groups the 73 endpoints of a real Deep-PK answer by its own categories and cleans its interpretations', () => {
@@ -1225,7 +1215,7 @@ describe('Deep-PK is opt-in everywhere: launcher box, stage card and Bioactivity
     assert.strictEqual(caco.probability, null);
   });
 
-  it('renders the Deep-PK card as an accessible, dual-theme table, with an empty state per case', () => {
+  it('renders the Deep-PK card as an accessible, dual-theme table, only for a structure Deep-PK answered (T429)', () => {
     for (const th of findOpeningTags(card, 'th')) {
       assert.match(th.attributes, /scope="(col|row)"/, `<th> without scope: ${th.fullTag}`);
     }
@@ -1238,23 +1228,11 @@ describe('Deep-PK is opt-in everywhere: launcher box, stage card and Bioactivity
     assert.match(region.attributes, /focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400/);
     // Same-named properties keep both producers' labels: the block is its own card, apart from ADMET-AI's.
     assert.match(card, /kept apart from the ADMET-AI values/);
-    // Truthful empty states, named after what happened, in both themes.
-    for (const text of [
-      'Deep-PK was not requested for this sample.',
-      'Nothing was sent to the Deep-PK server',
-      'Requested, but Deep-PK did not predict this structure',
-      'has no predicted structure (SMILES)',
-      'Requested, but no answer was recorded',
-      'does not record whether Deep-PK was requested',
-      'DEEPPK_HOW_TO_ENABLE',
-      'DEEPPK_PRIVACY_STATEMENT',
-    ]) {
-      assert.ok(card.includes(text), `the card must say: ${text}`);
-    }
-    assert.match(card, /border-dashed border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-dark-950\/40/);
-    assert.match(card, /border-rose-300 dark:border-rose-800 bg-rose-50 dark:bg-rose-950\/30/);
-    assert.match(card, /role="alert"/);
-    assert.match(card, /role="note"/);
+    // T429: the card draws only an answer. Every other state (not requested, failed, withheld, no structure, no answer) draws no frame: the
+    // BGC page's tool list says it, with the recorded reason (utils/toolStates.ts, components/common/ToolStateNote.tsx).
+    assert.match(card, /if \(!state \|\| state\.kind !== 'available'\) return null;/);
+    assert.doesNotMatch(card, /role="alert"|role="note"|border-dashed|EmptyState|DeepPkSampleSummary/);
+    assert.match(card, /DEEPPK_PRIVACY_STATEMENT/);
     // No value is invented: predictions and probabilities print as returned, never rounded or defaulted.
     assert.match(card, /String\(endpoint\.prediction\)/);
     assert.match(card, /String\(endpoint\.probability\)/);
@@ -1263,14 +1241,17 @@ describe('Deep-PK is opt-in everywhere: launcher box, stage card and Bioactivity
     assert.match(util, /the University of Queensland[\s\S]*7 days/);
     assert.match(util, /set deeppk\.enabled: true in config\/config\.yaml/);
     assert.match(util, /funsuite bioactivity-properties --deeppk/);
+    // The line that names Deep-PK as not requested carries how to ask for it (the one sentence, from the util).
+    assert.match(read('utils/toolStates.ts'), /deeppk: DEEPPK_HOW_TO_ENABLE/);
   });
 
-  it('puts the card in the BGC page and the one-line summary above the Bioactivity & Properties table', () => {
-    assert.match(read('pages/VisualizerPage.tsx'), /<DeepPkProfileCard bioactivity=\{[^}]+\} \/>/, 'the BGC page must render the Deep-PK card');
+  it('puts the card in the BGC tab and the tool statement above the Bioactivity & Properties table (T429)', () => {
+    assert.match(read('components/bioactivity/BioactivityTab.tsx'), /<DeepPkProfileCard bioactivity=\{bp\} \/>/, 'the BGC tab must render the Deep-PK card');
+    assert.match(read('pages/VisualizerPage.tsx'), /<BioactivityTab bgc=\{currentBgc\} \/>/);
     const discovery = read('pages/DiscoveryPage.tsx');
-    assert.match(discovery, /<DeepPkSampleSummary records=\{bgcs\.map\(\(b\) => b\.bioactivity_properties\)\} \/>/);
-    // The summary says "not requested" when nothing was asked, never "0 profiled".
-    assert.match(card, /not requested for this sample, so nothing was sent/);
+    assert.match(discovery, /<ToolStatesPanel\s+step="bioactivity_properties"\s+summaries=\{bioactivityTools\}/);
+    // The statement says "not requested" when nothing was asked, never "0 profiled".
+    assert.match(read('components/common/ToolStateNote.tsx'), /Not requested \(opt-in\): /);
   });
 
   it('reads the request flag the Python side writes and documents, in all three places', () => {
@@ -1414,16 +1395,6 @@ describe('CHAMOIS is opt-in everywhere: launcher box, stage card and Chemical Cl
       chamoisState({ bgc_id: 'B', metadata: { chamois_requested: false, chamois_error: 'x' } }).kind,
       'failed'
     );
-    assert.deepStrictEqual(
-      chamoisStateCounts([
-        { bgc_id: 'A', metadata: { chamois_requested: false } },
-        { bgc_id: 'B', metadata: { chamois_requested: false } },
-        { bgc_id: 'C', chamois: block },
-        { bgc_id: 'D', metadata: { chamois_requested: true, chamois_error: 'e' } },
-        null,
-      ]),
-      { available: 1, failed: 1, not_requested: 2, no_answer: 0, unknown: 0 }
-    );
   });
 
   it('lists the classes of a real CHAMOIS run, most probable first, with every value untouched', () => {
@@ -1447,7 +1418,7 @@ describe('CHAMOIS is opt-in everywhere: launcher box, stage card and Chemical Cl
     assert.deepStrictEqual(prediction.classes.map((k) => k.chemont_id).sort(), sorted.map((k) => k.chemont_id).sort());
   });
 
-  it('renders the CHAMOIS card as an accessible, dual-theme table, with an empty state per case', () => {
+  it('renders the CHAMOIS card as an accessible, dual-theme table, only for a region CHAMOIS answered (T429)', () => {
     for (const th of findOpeningTags(card, 'th')) {
       assert.match(th.attributes, /scope="(col|row)"/, `<th> without scope: ${th.fullTag}`);
     }
@@ -1460,22 +1431,14 @@ describe('CHAMOIS is opt-in everywhere: launcher box, stage card and Chemical Cl
     // Kept apart from ClassyFire's labels: a different input (the genes, not the SMILES).
     assert.match(card, /independent of ClassyFire&apos;s\s+labels above/);
     assert.match(card, /CHAMOIS: ChemOnt classes from the BGC genes \(local, optional\)/);
-    for (const text of [
-      'CHAMOIS was not requested for this sample.',
-      'Requested, but CHAMOIS gave no prediction for this BGC',
-      'Requested, but no answer was recorded',
-      'does not record whether CHAMOIS was requested',
-      'CHAMOIS ran and called no class for this region',
-      'CHAMOIS_HOW_TO_ENABLE',
-      'CHAMOIS_LOCAL_STATEMENT',
-      'CHAMOIS_CITATION',
-    ]) {
+    // T429: the card draws only an answer; "not requested" is one plain line and a requested run that gave this BGC nothing is listed with
+    // its recorded reason, both by the tab (utils/toolStates.ts). The one note kept is a real result: CHAMOIS ran and called no class.
+    assert.match(card, /if \(!state \|\| state\.kind !== 'available'\) return null;/);
+    assert.doesNotMatch(card, /role="alert"|EmptyState|ChamoisSampleSummary|CHAMOIS_HOW_TO_ENABLE/);
+    for (const text of ['CHAMOIS ran and called no class for this region', 'CHAMOIS_LOCAL_STATEMENT', 'CHAMOIS_CITATION']) {
       assert.ok(card.includes(text), `the card must say: ${text}`);
     }
-    assert.match(card, /border-dashed border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-dark-950\/40/);
-    assert.match(card, /border-rose-300 dark:border-rose-800 bg-rose-50 dark:bg-rose-950\/30/);
-    assert.match(card, /role="alert"/);
-    assert.match(card, /role="note"/);
+    assert.equal((card.match(/role="note"/g) || []).length, 1, 'the "ran and called no class" note is the only note');
     // The probability bar is decorative and hidden from assistive tech; the number is the content.
     assert.match(card, /aria-hidden="true"\s+className="hidden sm:block h-2 w-24/);
     // No value is invented: the probability is CHAMOIS' own (3 decimals shown), the count and ic come from the block.
@@ -1484,28 +1447,22 @@ describe('CHAMOIS is opt-in everywhere: launcher box, stage card and Chemical Cl
     assert.match(util, /Larralde & Zeller \(2025\) bioRxiv, doi:10\.1101\/2025\.03\.13\.642868/);
     assert.match(util, /nothing is sent to any external service/);
     assert.match(util, /set chemical_classification\.chamois\.enabled: true in config\/config\.yaml/);
-    // T250: that sentence names a config key of 40 characters with no space; the two notes that print it let it
-    // break anywhere, or it pushes a 320 px page sideways (measured: 338 and 334 px wide without it).
-    for (const note of [
-      /<div className="min-w-0 space-y-1 text-xs leading-relaxed text-slate-700 dark:text-slate-300 \[overflow-wrap:anywhere\]">/,
-      /<p className="min-w-0 text-xs leading-relaxed text-slate-700 dark:text-slate-300 \[overflow-wrap:anywhere\]">\s*<span className="font-semibold text-slate-900 dark:text-slate-100">CHAMOIS \(local, optional\): <\/span>/,
-    ]) {
-      assert.match(card, note);
-    }
-    assert.equal((card.match(/\{CHAMOIS_HOW_TO_ENABLE\}|\$\{CHAMOIS_HOW_TO_ENABLE\}/g) || []).length, 2, 'the two notes above are the only places that print it');
     assert.match(util, /funsuite chemical-classification --chamois/);
+    // T250: the how-to sentence names a config key of 40 characters with no space; the one line that prints it lets it break anywhere,
+    // or it pushes a 320 px page sideways (measured: 338 and 334 px wide without it).
+    const noteLine = read('components/common/ToolStateNote.tsx');
+    assert.match(noteLine, /data-testid="not-requested-line" className=\{`text-xs text-slate-700 dark:text-slate-300 \[overflow-wrap:anywhere\] \$\{className\}`\}/);
+    assert.match(read('utils/toolStates.ts'), /chamois: CHAMOIS_HOW_TO_ENABLE/);
   });
 
-  it('puts the card in the BGC page and the one-line summary above the Chemical Classification table', () => {
-    assert.match(read('pages/VisualizerPage.tsx'), /<ChamoisClassesCard classification=\{[^}]+\} \/>/, 'the BGC page must render the CHAMOIS card');
-    // In the visualizer it sits in the Chemical Classification tab, after (never inside) the ClassyFire tree.
-    const visualizer = read('pages/VisualizerPage.tsx');
-    const tab = visualizer.slice(visualizer.indexOf("shownTab === 'classification'"));
+  it('puts the card in the BGC tab and the tool statement above the Chemical Classification table (T429)', () => {
+    assert.match(read('components/classification/ClassificationTab.tsx'), /<ChamoisClassesCard classification=\{cc\} \/>/, 'the BGC tab must render the CHAMOIS card');
+    assert.match(read('pages/VisualizerPage.tsx'), /<ClassificationTab bgc=\{currentBgc\} \/>/);
+    // In the tab it sits after (never inside) the ClassyFire tree.
+    const tab = read('components/classification/ClassificationTab.tsx');
     assert.ok(tab.indexOf('<ChemotaxonomyTree') < tab.indexOf('<ChamoisClassesCard'));
     const discovery = read('pages/DiscoveryPage.tsx');
-    assert.match(discovery, /<ChamoisSampleSummary records=\{bgcs\.map\(\(b\) => b\.chemical_classification\)\} \/>/);
-    // The summary says "not requested" when nothing was asked, never "0 predicted".
-    assert.match(card, /not requested for this sample, so no ChemOnt classes were predicted from the BGC genes/);
+    assert.match(discovery, /<ToolStatesPanel\s+step="chemical_classification"\s+summaries=\{classificationTools\}/);
   });
 
   it('reads the request flags the Python side writes and documents, in all three places', () => {
@@ -1517,7 +1474,7 @@ describe('CHAMOIS is opt-in everywhere: launcher box, stage card and Chemical Cl
     assert.match(chemicalClassification, /meta\["chamois_error"\] = chamois_error/);
     assert.match(chemicalClassification, /"chamois_skipped": not chamois/);
     assert.match(util, /cc\.metadata\?\.chamois_requested/);
-    assert.match(util, /cc\.metadata\?\.chamois_error/);
+    assert.match(util, /serviceReason\(cc, 'chamois'\)/, 'the error key is read by the one reader of every <tool>_error (T429)');
     for (const key of ['chamois_requested', 'chamois_error', 'chamois_reason', 'chamois_skipped']) {
       assert.ok(dictionary.includes('`' + key + '`'), `the data dictionary must document ${key}`);
     }
@@ -1526,7 +1483,6 @@ describe('CHAMOIS is opt-in everywhere: launcher box, stage card and Chemical Cl
     assert.match(types, /`metadata\.chamois_requested`/);
     // The view reads the block and these two keys, nothing else of the record's metadata.
     assert.deepStrictEqual([...new Set([...util.matchAll(/cc\.metadata\?\.(\w+)/g)].map((m) => m[1]))].sort(), [
-      'chamois_error',
       'chamois_requested',
     ]);
   });
@@ -1923,16 +1879,19 @@ describe('the MIBiG class is the hit\'s biosynthetic cluster_type, with the reas
   const models = fs.readFileSync(path.join(repoRoot, 'src/funsuite_bgc_np/consolidation/models.py'), 'utf-8');
 
   it('labels the value a biosynthetic class, never a ChemOnt or "secondary metabolite" category', () => {
-    assert.match(tree, /MIBiG Biosynthetic Class \(KnownClusterBlast\)/);
+    const facts = read('components/classification/ClassificationFacts.tsx');
+    assert.match(facts, /MIBiG Biosynthetic Class \(KnownClusterBlast\)/);
     assert.match(discovery, /MIBiG-hit Biosynthetic Class/);
-    assert.doesNotMatch(tree, /MIBiG Secondary Metabolite Category/);
+    assert.doesNotMatch(facts + tree, /MIBiG Secondary Metabolite Category/);
   });
 
   it('shows the recorded reason instead of claiming "No MIBiG hit" for a hit without a class', () => {
-    assert.match(tree, /classification\.metadata\?\.mibig_chemical_class_reason/);
-    assert.doesNotMatch(tree, /No MIBiG hit/);
-    // No made-up value stands in for a missing class.
-    assert.match(tree, /\{mibigReason \?\? 'No class recorded for this BGC\.'\}/);
+    // T429: the class is a tile only when the record holds one (ClassificationFacts); when it holds none the tab lists the MIBiG class with
+    // its recorded reason (utils/toolStates.ts reads `metadata.mibig_chemical_class_reason`), and no sentence of the web says "No MIBiG hit".
+    const states = read('utils/toolStates.ts');
+    assert.match(states, /\.mibig_chemical_class_reason/);
+    assert.doesNotMatch(states + read('components/classification/ClassificationFacts.tsx') + tree, /No MIBiG hit|No class recorded for this BGC/);
+    assert.match(states, /hasText\(why\) \? state\(tool, 'no_input', \(why as string\)\.trim\(\)\) : state\(tool, 'no_answer'\)/, 'a record that names no reason gets none: no value stands in');
   });
 
   it('reads the reason key the Python side writes, and documents it in the dictionary', () => {
@@ -2434,38 +2393,34 @@ describe('a SMILES with a wildcard atom is a partial structure: flagged, kept, n
   });
 
   it('names why ClassyFire and NPClassifier were not asked, instead of the generic empty text', () => {
-    const tree = read('components/classification/ChemotaxonomyTree.tsx');
-    assert.match(tree, /withheldReason\(classification, 'classyfire'\)/);
-    assert.match(tree, /withheldReason\(classification, 'npclassifier'\)/);
-    assert.match(tree, /ClassyFire was not asked: /);
-    assert.match(tree, /NPClassifier was not asked: /);
-    assert.match(tree, /PARTIAL_STRUCTURE_CONSEQUENCE\.chemicalClassification/);
-    // The generic empty states are still there for every other cause.
-    assert.match(tree, /No ClassyFire classification: the BGC has no predicted SMILES/);
-    assert.match(tree, /No NPClassifier ontology: the BGC has no predicted SMILES/);
+    // T429: the reason is a state of the tool ("Not asked", the recorded `metadata.withheld` text) listed by the tab and the page.
+    const states = read('utils/toolStates.ts');
+    assert.match(states, /withheldKey \? withheldReason\(record, withheldKey\) : null/);
+    assert.match(states, /missing\(tool, cc, 'classyfire', 'classyfire'\)/);
+    assert.match(states, /missing\(tool, cc, 'npclassifier', 'npclassifier'\)/);
+    assert.match(states, /withheld: 'Not asked'/);
+    assert.match(read('components/classification/ClassificationTab.tsx'), /PARTIAL_STRUCTURE_CONSEQUENCE\.chemicalClassification/);
+    // No generic "no predicted SMILES, skipped or failed" sentence stands in for a recorded one.
+    assert.doesNotMatch(read('components/classification/ChemotaxonomyTree.tsx'), /the BGC has no predicted SMILES|ClassyFire was not asked|withheldReason/);
   });
 
   it('replaces the Bioactivity & Properties values of a fragment with their reason, never a zero or an "N/A"', () => {
+    // T429: a tile exists only for a value the record holds, and the tool states carry the recorded `metadata.withheld` reason.
     const metrics = read('components/bioactivity/PhysicochemicalMetrics.tsx');
-    assert.match(metrics, /partialStructure\(bioactivity\)/);
-    assert.match(metrics, /<PartialStructureNotice completeness=\{partial\} consequence=\{PARTIAL_STRUCTURE_CONSEQUENCE\.bioactivityProperties\} \/>/);
-    assert.match(metrics, /withheldReason\(bioactivity, 'molecular_weight'\)/);
+    assert.doesNotMatch(metrics, /'N\/A'|BioactivityNotComputed/);
+    assert.match(metrics, /const present = metrics\.filter\(\(m\) => m\.val !== null\);\n  if \(present\.length === 0\) return null;/);
     const lipinski = read('components/bioactivity/LipinskiAuditCard.tsx');
-    assert.match(lipinski, /withheldReason\(bioactivity, 'admet_ai'\)/);
-    const deeppk = read('components/bioactivity/DeepPkProfileCard.tsx');
-    assert.match(deeppk, /state\.kind === 'withheld'/);
-    assert.match(deeppk, /Not sent to Deep-PK: /);
-    assert.match(deeppk, /Nothing about this structure left the machine/);
-    // T230: a route that predicts no structure withholds Deep-PK too, so the summary cannot call every withheld record partial.
-    assert.match(deeppk, /not sent \(a partial structure with a wildcard atom, or a route that predicts no structure\)/);
-    assert.doesNotMatch(deeppk, /partial structure\(s\) \(a wildcard atom\) not sent/);
-    const discovery = read('pages/DiscoveryPage.tsx');
+    assert.doesNotMatch(lipinski, /Not computed|BioactivityNotComputed/);
+    const states = read('utils/toolStates.ts');
     for (const consumer of ['molecular_weight', 'admet_ai']) {
-      assert.match(discovery, new RegExp(`withheldReason\\(bp, '${consumer}'\\)`), `the Bioactivity & Properties table must read ${consumer}`);
+      assert.match(states, new RegExp(`missing\\(tool, bp, '${consumer}', '${consumer}'\\)`), `the tool state must read the ${consumer} reason`);
     }
-    assert.match(discovery, /<WithheldValue reason=\{mwWithheld\} \/>/);
-    assert.match(discovery, /<WithheldValue reason=\{admetWithheld\} \/>/);
-    assert.match(discovery, /Their cells read "Withheld", never 0\./);
+    assert.match(states, /if \(deeppk\.kind === 'withheld'\) return state\(tool, 'withheld', deeppk\.reason\);/);
+    assert.match(read('components/bioactivity/BioactivityTab.tsx'), /<PartialStructureNotice completeness=\{partial\} consequence=\{PARTIAL_STRUCTURE_CONSEQUENCE\.bioactivityProperties\} \/>/);
+    const discovery = read('pages/DiscoveryPage.tsx');
+    assert.match(discovery, /<ToolStateCell step="bioactivity_properties" state=\{mwState\} \/>/);
+    assert.match(discovery, /<ToolStateCell step="bioactivity_properties" state=\{admetState\} \/>/);
+    assert.match(discovery, /Their cells read "Not asked", never 0\./);
     const grid = read('components/explorer/BgcDataGrid.tsx');
     assert.match(grid, /withheldReason\(bgc\.structure_prediction, 'bgc_map'\)/);
     assert.match(grid, /withheldReason\(bgc\.bioactivity_properties, 'admet_ai'\)/);
@@ -4648,37 +4603,34 @@ describe('recorded reasons reach the views: why a service has no answer for a BG
   const runs = read('utils/toolRuns.ts');
   const reasons = read('utils/serviceReasons.ts');
 
-  it('shows the recorded ClassyFire and NPClassifier reason between the "not asked" reason and the generic sentence', () => {
-    assert.match(tree, /import \{ serviceReason \} from '\.\.\/\.\.\/utils\/serviceReasons'/);
-    assert.match(tree, /serviceReason\(classification, 'classyfire'\)/);
-    assert.match(tree, /serviceReason\(classification, 'npclassifier'\)/);
-    for (const [service, generic] of [
-      ['classyfire', 'No ClassyFire classification: the BGC has no predicted SMILES'],
-      ['npclassifier', 'No NPClassifier ontology: the BGC has no predicted SMILES'],
-    ]) {
-      const withheld = tree.indexOf(`data-testid="${service}-withheld"`);
-      const recorded = tree.indexOf(`data-testid="${service}-error"`);
-      const fallback = tree.indexOf(generic);
-      assert.ok(withheld > 0 && recorded > withheld, `${service}: the recorded reason comes after the withheld reason`);
-      assert.ok(fallback > recorded, `${service}: the generic sentence stays last, for a report that records no reason`);
-    }
+  it('shows the recorded ClassyFire and NPClassifier reason as the tool\'s own state, between the "not asked" reason and the missing-reason sentence (T429)', () => {
+    const states = read('utils/toolStates.ts');
+    const note = read('components/common/ToolStateNote.tsx');
+    assert.match(states, /import \{ NO_SMILES_REASON, isSkippedReason, serviceReason \} from '\.\/serviceReasons\.ts'/);
+    // `missing`: withheld first, then the recorded error (skipped / no input / failed), then "no answer" with no reason of its own.
+    const missing = states.slice(states.indexOf('function missing('), states.indexOf('/** The state of one Chemical Classification tool in one record'));
+    assert.ok(missing.indexOf('withheldReason(record, withheldKey)') > 0);
+    assert.ok(missing.indexOf("serviceReason(record, service)") > missing.indexOf('withheldReason(record, withheldKey)'));
+    assert.ok(missing.indexOf("state(tool, 'no_answer')") > missing.indexOf('serviceReason(record, service)'));
+    assert.match(missing, /if \(isSkippedReason\(reason\.message\)\) return state\(tool, 'skipped', reason\.message\);/);
+    assert.match(missing, /return state\(tool, 'failed', reason\.message, reason\.httpStatus\);/);
     // The text is the report's own, verbatim, with its HTTP status when it has one.
-    assert.match(tree, /\{classyfireReason\.message\}/);
-    assert.match(tree, /\{npclassifierReason\.message\}/);
-    assert.match(tree, /\(HTTP \{classyfireReason\.httpStatus\}\)/);
-    assert.match(tree, /\(HTTP \{npclassifierReason\.httpStatus\}\)/);
+    assert.match(note, /\(HTTP \{httpStatus\}\)/);
+    assert.match(note, /\{text\}\n\s*\{statusSuffix\(reason\.httpStatus\)\}/);
+    // A record that names no reason says so, in one sentence of the helper, and nothing else stands in for it.
+    assert.match(states, /export const NO_REASON_RECORDED = 'The record gives no reason\.';/);
   });
 
-  it('draws the reasons in a dual-theme, wrapping empty state at the 12.33px floor or above', () => {
-    for (const service of ['classyfire', 'npclassifier']) {
-      const at = tree.indexOf(`data-testid="${service}-error"`);
-      const block = tree.slice(tree.lastIndexOf('<div', at), tree.indexOf('</div>', at));
-      assert.match(block, /text-xs text-slate-700 dark:text-slate-300/, `${service}: the reason needs both themes`);
-      assert.match(block, /break-words \[overflow-wrap:anywhere\]/, `${service}: a long failure message must wrap`);
-      assert.match(block, /text-caption font-mono text-slate-600 dark:text-slate-400/, `${service}: the status sits on the caption token`);
-      assert.doesNotMatch(block, /(?<!dark:)text-slate-[45]00(?! dark)/);
-      assert.doesNotMatch(block, /text-\[(?:[0-9]|10)px\]/);
-    }
+  it('draws the reasons in a dual-theme, wrapping note at the 12.33px floor or above (T429)', () => {
+    const note = read('components/common/ToolStateNote.tsx');
+    const BOX = note.slice(note.indexOf('const BOX ='), note.indexOf('const NEUTRAL_BOX'));
+    assert.match(BOX, /text-xs/);
+    assert.match(BOX, /\[overflow-wrap:anywhere\]/, 'a long failure message must wrap');
+    assert.match(note, /text-caption font-mono/, 'the status sits on the caption token');
+    assert.match(note, /border-rose-700 dark:border-rose-400 pl-2 text-rose-900 dark:text-rose-200/);
+    assert.match(note, /text-slate-700 dark:text-slate-300/);
+    assert.doesNotMatch(note, /(?<!dark:)text-slate-[45]00(?! dark)/);
+    assert.doesNotMatch(note, /text-\[(?:[0-9]|10)px\]/);
   });
 
   it('reads only what the Chemical Classification step recorded: the keys, never the SMILES', () => {
@@ -6059,7 +6011,6 @@ describe('Accent text, text on a fill, the skip link (T142) and the keyboard foc
       assert.deepStrictEqual([...new Set(scanClassString('text-slate-300').map((f) => f.token))], []);
       // and the three components that drew the glyphs no longer do
       for (const [rel, expected] of [
-        ['components/classification/ChemotaxonomyTree.tsx', 1],
         ['components/structure/ChemicalStructureViewer.tsx', 1],
         ['components/structure/AssemblyRibbon.tsx', 2],
       ]) {
@@ -7937,8 +7888,10 @@ describe('The Chemotaxonomy tab fits a phone: a ChemOnt chip shrinks and wraps i
     const np = tree.match(/<div className="([^"]*)">\s*\{lvl\.val\}\s*<\/div>/);
     assert.ok(np, 'the NPClassifier chip');
     for (const token of ['min-w-0', 'flex-1', 'break-words', '[overflow-wrap:anywhere]']) assert.ok(np[1].split(/\s+/).includes(token), `NPClassifier chip: ${token}`);
-    const rows = [...tree.matchAll(/<div key=\{idx\} className="([^"]*)">\s*<div className="([^"]*)">\s*\{lvl\.label\}:/g)];
-    assert.strictEqual(rows.length, 2, 'the ClassyFire and the NPClassifier rows');
+    // T429: the row of a level is one component (LevelRow) used by both services, so its classes are written once.
+    const rows = [...tree.matchAll(/<div className="([^"]*)">\s*<div className="([^"]*)">\s*\{label\}:/g)];
+    assert.strictEqual(rows.length, 1, 'LevelRow, the one row of both services');
+    assert.strictEqual((tree.match(/<LevelRow key=\{lvl\.label\} label=\{lvl\.label\}>/g) || []).length, 2, 'the ClassyFire and the NPClassifier rows');
     for (const [, row, label] of rows) {
       for (const token of ['flex', 'flex-col', 'sm:flex-row', 'sm:items-start', 'sm:gap-2.5']) assert.ok(row.split(/\s+/).includes(token), `row: ${token}`);
       for (const token of ['sm:w-20', 'sm:shrink-0']) assert.ok(label.split(/\s+/).includes(token), `label: ${token}`);
@@ -9128,7 +9081,7 @@ describe('The text of a figure that is scaled to its container is drawn at 12.33
     assert.match(scatter, /height=\{canvas\.height\}\s+viewBox=\{`0 0 \$\{canvas\.width\} \$\{canvas\.height\}`\}/, 'the height attribute is the viewBox\'s: the box\'s width is what fills it');
     assert.match(scatter, /className=\{live \? 'w-full max-w-lg overflow-visible' : 'overflow-visible'\}/, 'the live box is still the card\'s width up to 512 px (the export\'s reference instance is drawn at its own width, T202)');
     // the hooks are above the early return of the empty state (rules of hooks), the geometry below it
-    const early = scatter.indexOf('if (!hasPlot) {');
+    const early = scatter.indexOf('if (!hasPlot) return null;'); // T429: no plot, no component (the page's tool statement says why)
     for (const hook of ['useElementWidth(svgRef', 'useSvgPxPerUnit(svgRef', 'svgTextMetrics(pxPerUnit']) {
       assert.ok(scatter.indexOf(hook) > 0 && scatter.indexOf(hook) < early, `${hook} is called before the early return`);
     }
@@ -13842,5 +13795,165 @@ describe('BGC Annotate has a step page, the strip keeps all its tabs reachable a
       ['a row with a click handler', tableFindings, mutate(table, '<tr key={row.bgcId} data-testid="bgc-annotate-row">', '<tr key={row.bgcId} data-testid="bgc-annotate-row" onClick={() => onOpen(row.bgcId)}>')],
     ];
     for (const [name, check, source] of mutants) assert.ok(check(source).length > 0, `the check must catch: ${name}`);
+  });
+});
+
+describe('A tool that could not run is said in the web, and no result component is drawn empty (T429, decision 52)', () => {
+  const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+  const stripComments = (code) => code.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+
+  /**
+   * The result components of the Chemical Classification and Bioactivity & Properties steps (the cards of the BGC tabs and the charts of the
+   * two pages), and what each draws for a record with nothing in it: NOTHING (`return null`), never a frame, a card with only its title, a
+   * chart of "0", a tile of "N/A". What says why is the page's `ToolStatesPanel` or the tab's `ToolStatesList` (utils/toolStates.ts).
+   * `resultStates.test.mjs` renders them; this scan reads their source, so a new component cannot be drawn without being registered here.
+   */
+  const RESULT_COMPONENTS = [
+    'components/classification/ChemotaxonomyTree.tsx',
+    'components/classification/BgcMacProbabilityBar.tsx',
+    'components/classification/ChamoisClassesCard.tsx',
+    'components/classification/ClassificationFacts.tsx',
+    'components/bioactivity/BioactivityRadar.tsx',
+    'components/bioactivity/PhysicochemicalMetrics.tsx',
+    'components/bioactivity/LipinskiAuditCard.tsx',
+    'components/bioactivity/MechanismTargetChips.tsx',
+    'components/bioactivity/DeepPkProfileCard.tsx',
+    'components/discovery/BgcMacEnsembleChart.tsx',
+    'components/discovery/GenomeBioactivityRadar.tsx',
+    'components/discovery/ChemicalSpaceScatter.tsx',
+  ];
+  /** What the guard of a card that has several states must say: it draws only an ANSWER, not "not requested", "failed" or "no answer". */
+  const GUARD_NAMES = {
+    'components/classification/ChamoisClassesCard.tsx': /state\.kind !== 'available'/,
+    'components/bioactivity/DeepPkProfileCard.tsx': /state\.kind !== 'available'/,
+  };
+  /** Components of those folders that are not result cards (they hold a shared sentence or a tab's composition). */
+  const NOT_RESULT_CARDS = new Set([
+    'components/bioactivity/BioactivityNotComputed.tsx',
+    'components/bioactivity/BioactivityTab.tsx',
+    'components/classification/ClassificationTab.tsx',
+  ]);
+  /** The sentences of the empty states these components used to draw: no component says them any more. */
+  const LEGACY_EMPTY_SENTENCES = [
+    /No BGC-MAC attention predictions recorded/,
+    /probabilities not computed for this cluster/,
+    /No Chemical Classification Available/,
+    /the BGC has no predicted SMILES, the service was skipped/,
+    /no ADMET-AI QED for this cluster/,
+    /<BioactivityNotComputed\b/,
+    /Not computed['"` ]/,
+    /'N\/A'/,
+  ];
+
+  /** Findings for the sources of the registered components, the two tabs and the page (a map of file -> code). */
+  function findings(sources) {
+    const found = [];
+    for (const file of RESULT_COMPONENTS) {
+      const code = stripComments(sources[file] ?? '');
+      if (!code) {
+        found.push(`${file}: is registered but missing`);
+        continue;
+      }
+      if (!/^  if \(.*\) return null;$/m.test(code)) found.push(`${file}: draws nothing for a record with nothing in it (no guard \`if (...) return null;\` at the top of the component): a frame with nothing in it is an empty component`);
+      if (GUARD_NAMES[file] && !(code.match(/^  if \(.*\) return null;$/gm) ?? []).some((g) => GUARD_NAMES[file].test(g))) {
+        found.push(`${file}: draws nothing for a record with nothing in it unless the tool answered: its guard must say ${GUARD_NAMES[file].source}`);
+      }
+      for (const legacy of LEGACY_EMPTY_SENTENCES) {
+        if (legacy.test(code)) found.push(`${file}: draws an empty state of its own (${legacy.source}): say it with utils/toolStates.ts instead`);
+      }
+    }
+    for (const tab of ['components/classification/ClassificationTab.tsx', 'components/bioactivity/BioactivityTab.tsx']) {
+      const code = stripComments(sources[tab] ?? '');
+      if (!/<ToolStatesList\s+states=\{states\}/.test(code)) found.push(`${tab}: must list the tools that gave the cluster nothing (<ToolStatesList states={states} .../>)`);
+      if (!/bgcToolStates\(bgc, '(chemical_classification|bioactivity_properties)'\)/.test(code)) found.push(`${tab}: must read the states with bgcToolStates`);
+      // a card is drawn only for a tool that answered: every wrapper of a registered card is conditioned on its state
+      if (!/const answered = \(tool: string\): boolean => states\.some\(\(s\) => s\.tool === tool && s\.kind === 'answered'\);/.test(code)) found.push(`${tab}: a card is drawn only for a tool that answered`);
+    }
+    const page = stripComments(sources['pages/DiscoveryPage.tsx'] ?? '');
+    for (const step of ['chemical_classification', 'bioactivity_properties']) {
+      if (!new RegExp(`<ToolStatesPanel\\s+step="${step}"`).test(page)) found.push(`pages/DiscoveryPage.tsx: must say the state of each ${step} tool once (<ToolStatesPanel step="${step}" .../>)`);
+    }
+    // a column is guarded in its header and in every cell (two uses); a chart once; the table and the badge of a step with no record once each
+    for (const [guard, uses] of [['showScatter &&', 1], ['showRadar &&', 1], ['showMacChart &&', 1], ['macAnswered &&', 2], ['scoresAnswered &&', 2], ['!classificationNotRun &&', 2], ['!bioactivityNotRun &&', 2]]) {
+      if (page.split(guard).length - 1 < uses) found.push(`pages/DiscoveryPage.tsx: a chart, column or table is drawn only when its tool has a value or the step has records (${guard}, ${uses} use${uses === 1 ? '' : 's'})`);
+    }
+    if (/<(ChemicalSpaceScatter|GenomeBioactivityRadar|BgcMacEnsembleChart)\b/.test(page) && !/\{\(showScatter \|\| showRadar \|\| showMacChart\) && \(/.test(page)) {
+      found.push('pages/DiscoveryPage.tsx: the grid of charts is drawn only when one chart has something to show');
+    }
+    // a cell that holds no value prints a state word, never a dash standing for a tool
+    if (/<ToolStateCell\b/.test(page) === false) found.push('pages/DiscoveryPage.tsx: a cell whose tool gave nothing prints its state word (<ToolStateCell/>)');
+    const states = stripComments(sources['utils/toolStates.ts'] ?? '');
+    if (!/export const NO_REASON_RECORDED = 'The record gives no reason\.';/.test(states)) found.push('utils/toolStates.ts: a record that names no reason says so, in one sentence');
+    return found;
+  }
+  const sourcesNow = () => {
+    const out = {};
+    for (const file of [...RESULT_COMPONENTS, 'components/classification/ClassificationTab.tsx', 'components/bioactivity/BioactivityTab.tsx', 'pages/DiscoveryPage.tsx', 'utils/toolStates.ts']) out[file] = read(file);
+    return out;
+  };
+
+  it('keeps every result component of the two steps drawing nothing for a record with nothing in it, and every tab and page naming the tools that gave nothing', () => {
+    assert.deepStrictEqual(findings(sourcesNow()), []);
+  });
+
+  it('knows every component of the classification and bioactivity folders: a new one is registered or listed as no result card', () => {
+    for (const dir of ['components/classification', 'components/bioactivity']) {
+      for (const name of fs.readdirSync(path.join(webSrcDir, dir)).filter((f) => f.endsWith('.tsx'))) {
+        const rel = `${dir}/${name}`;
+        assert.ok(RESULT_COMPONENTS.includes(rel) || NOT_RESULT_CARDS.has(rel), `${rel} is neither a registered result component nor listed as one that is not (T429: register it, so it draws nothing when it has nothing to show)`);
+      }
+    }
+  });
+
+  it('keeps the shared pieces: one box per tab, one statement per page, the opt-in tools as one plain line, no alert', () => {
+    const note = read('components/common/ToolStateNote.tsx');
+    assert.match(note, /data-testid="tool-states-list"/);
+    assert.match(note, /data-testid="tool-states-panel"/);
+    assert.match(note, /data-testid="not-requested-line"/);
+    assert.match(note, /Not requested \(opt-in\): /);
+    // a list and a panel are sections named by their heading; they are never a role="alert" (a page that loads with a failed tool is not an interruption)
+    assert.doesNotMatch(note, /role="alert"|role="status"/);
+    assert.match(note, /aria-labelledby=\{headingId\}/);
+    // the chip carries the word, never colour alone; the cell points at the row of the page
+    assert.match(note, /data-state-word=\{kind\}/);
+    assert.match(note, /aria-describedby=\{toolRowId\(step, state\.tool\)\}/);
+    assert.match(note, /id=\{toolRowId\(step, summary\.tool\)\}/);
+    // opt-in tools are never a row
+    assert.match(note, /OPT_IN_TOOLS\.has\(s\.tool\) && s\.overall === 'not_requested'/);
+    // dual theme and the type floor
+    for (const pair of [/text-slate-700 dark:text-slate-300/, /text-slate-900 dark:text-slate-100/, /border-rose-700 dark:border-rose-400 pl-2 text-rose-900 dark:text-rose-200/, /text-cyan-700 dark:text-cyan-300/]) assert.match(note, pair);
+    assert.doesNotMatch(note, /(?<!dark:)text-slate-[45]00(?! dark)|text-\[(?:[0-9]|10)px\]/);
+    // a disclosure is a native <details>: its summary has a keyboard ring
+    assert.match(note, /<summary[^>]*className=\{`?inline \$\{DISCLOSURE\}`?\}|<summary className=\{DISCLOSURE\}>/);
+    assert.match(note, /const DISCLOSURE =\s*'[^']*focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none'/);
+  });
+
+  it('runs its scan over mutated sources (the scan itself)', () => {
+    const base = sourcesNow();
+    const mutated = (file, from, to) => {
+      assert.ok(base[file].includes(from), `mutation anchor missing in ${file}: ${from} (the source no longer has this shape)`);
+      return findings({ ...base, [file]: base[file].replace(from, to) });
+    };
+    const catches = (found, text) => assert.ok(found.some((f) => f.includes(text)), `expected a finding about "${text}", got ${JSON.stringify(found)}`);
+    // a result component that draws a frame with nothing in it
+    catches(mutated('components/discovery/BgcMacEnsembleChart.tsx', 'if (totalScored === 0) return null;', ''), 'draws nothing for a record with nothing in it');
+    catches(mutated('components/classification/BgcMacProbabilityBar.tsx', 'if (!hasData) return null;', 'if (!hasData) return <div>BGC-MAC deep learning attention probabilities not computed for this cluster.</div>;'), 'draws an empty state of its own');
+    catches(mutated('components/bioactivity/BioactivityRadar.tsx', 'if (!axes) return null;', 'if (!axes) return <BioactivityNotComputed />;'), 'draws an empty state of its own');
+    catches(mutated('components/bioactivity/PhysicochemicalMetrics.tsx', ': null,\n      ideal: \'160', ": 'N/A',\n      ideal: '160"), 'draws an empty state of its own');
+    catches(mutated('components/classification/ChamoisClassesCard.tsx', "if (!state || state.kind !== 'available') return null;", 'if (!state) return null;'), 'unless the tool answered');
+    catches(mutated('components/bioactivity/DeepPkProfileCard.tsx', "if (!state || state.kind !== 'available') return null;", 'if (!state) return null;'), 'unless the tool answered');
+    // a tab that lists nothing for the tools that gave nothing
+    catches(mutated('components/classification/ClassificationTab.tsx', '<ToolStatesList states={states} heading="Tools that gave this cluster no result" />', ''), 'must list the tools that gave the cluster nothing');
+    catches(mutated('components/bioactivity/BioactivityTab.tsx', '<ToolStatesList states={states} heading="Tools that gave this cluster no result" />', ''), 'must list the tools that gave the cluster nothing');
+    catches(mutated('components/classification/ClassificationTab.tsx', "states.some((s) => s.tool === tool && s.kind === 'answered')", 'true'), 'a card is drawn only for a tool that answered');
+    // a page that draws a chart, column or table with nothing in it, or says no tool state
+    catches(mutated('pages/DiscoveryPage.tsx', '<ToolStatesPanel\n            step="chemical_classification"', '<span\n            data-step="chemical_classification"'), 'say the state of each chemical_classification tool once');
+    catches(mutated('pages/DiscoveryPage.tsx', '<ToolStatesPanel\n            step="bioactivity_properties"', '<span\n            data-step="bioactivity_properties"'), 'say the state of each bioactivity_properties tool once');
+    catches(mutated('pages/DiscoveryPage.tsx', '{showMacChart && (', '{(true) && ('), 'showMacChart &&');
+    catches(mutated('pages/DiscoveryPage.tsx', '{macAnswered && <th scope="col" className="py-2.5 px-3">BGC-MAC Prediction</th>}', '<th scope="col" className="py-2.5 px-3">BGC-MAC Prediction</th>'), 'macAnswered &&');
+    catches(mutated('pages/DiscoveryPage.tsx', '{scoresAnswered && <th scope="col" className="py-2.5 px-3">Top Predicted Bioactivity</th>}', '<th scope="col" className="py-2.5 px-3">Top Predicted Bioactivity</th>'), 'scoresAnswered &&');
+    catches(mutated('pages/DiscoveryPage.tsx', '{!classificationNotRun && (\n            <div', '{(\n            <div'), '!classificationNotRun &&');
+    // a record that gives no reason is worded as having one
+    catches(mutated('utils/toolStates.ts', "export const NO_REASON_RECORDED = 'The record gives no reason.';", "export const NO_REASON_RECORDED = 'The tool failed.';"), 'says so, in one sentence');
   });
 });

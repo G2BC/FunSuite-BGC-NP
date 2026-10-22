@@ -1,0 +1,5430 @@
+{
+ "cfdown": {
+  "bgcs": [
+   {
+    "bioactivity_properties": {
+     "antibacterial_score": null,
+     "antifungal_score": null,
+     "antiviral_score": null,
+     "bgc_id": "BGC_001_NC_007199.1",
+     "cytotoxic_anticancer_score": null,
+     "deeppk": null,
+     "hba": null,
+     "hbd": null,
+     "immunosuppressive_score": null,
+     "lipinski_violations": null,
+     "logp": null,
+     "metadata": {
+      "admet_ai": null,
+      "consensus_class": "Terpene",
+      "deeppk_requested": false,
+      "monomer_count": 0,
+      "provenance": {
+       "bioactivity_scores": "not_computed",
+       "deeppk": "not_computed",
+       "hba": "not_computed",
+       "hbd": "not_computed",
+       "lipinski_violations": "not_computed",
+       "logp": "not_computed",
+       "molecular_weight": "not_computed",
+       "predicted_targets": "not_computed",
+       "qed": "not_computed",
+       "rotatable_bonds": "not_computed",
+       "tpsa": "not_computed"
+      },
+      "source": "BioactivityPropertiesPredictor",
+      "withheld": {
+       "admet_ai": "route B_CLASS: no structure is predicted for this route",
+       "molecular_weight": "route B_CLASS: no structure is predicted for this route"
+      }
+     },
+     "method": "not_computed",
+     "molecular_weight": null,
+     "predicted_structure_smiles": null,
+     "predicted_targets": [],
+     "qed": null,
+     "rotatable_bonds": null,
+     "structure_completeness": null,
+     "structure_route": "B_CLASS",
+     "structure_route_reason": {
+      "code": "class_route",
+      "core": "AFUA_6G00460",
+      "gate": null,
+      "message": "antiSMASH terpene, FunBGCeX TC (Pyr4) -> TERPENE_SYNTHASE: B_CLASS"
+     },
+     "structure_source": "none",
+     "tpsa": null
+    },
+    "chemical_classification": {
+     "bgc_id": "BGC_001_NC_007199.1",
+     "bgc_mac_prediction": null,
+     "bgc_mac_probabilities": null,
+     "chamois": null,
+     "classyfire_class": null,
+     "classyfire_kingdom": null,
+     "classyfire_subclass": null,
+     "classyfire_superclass": null,
+     "confidence": null,
+     "funsuite_rule_based_class": "Terpene",
+     "metadata": {
+      "bgc_mac_error": "skipped (--skip-bgc-mac)",
+      "chamois_requested": false,
+      "consensus_class": "Terpene",
+      "mibig_chemical_class_reason": "no MIBiG hit",
+      "monomer_count": 0,
+      "provenance": {
+       "bgc_mac": "not_computed",
+       "chamois": "not_computed",
+       "classyfire": "not_computed",
+       "funsuite_rule_based_class": "funsuite-heuristic:class-rule",
+       "npclassifier": "not_computed",
+       "scaffold_family": "not_computed"
+      },
+      "source": "ChemicalClassifier",
+      "withheld": {
+       "classyfire": "route B_CLASS: no structure is predicted for this route",
+       "npclassifier": "route B_CLASS: no structure is predicted for this route"
+      }
+     },
+     "method": "funsuite-heuristic:class-rule",
+     "mibig_chemical_class": null,
+     "npclassifier_class": null,
+     "npclassifier_pathway": null,
+     "npclassifier_superclass": null,
+     "predicted_structure_smiles": null,
+     "scaffold_family": null,
+     "structure_completeness": null,
+     "structure_route": "B_CLASS",
+     "structure_route_reason": {
+      "code": "class_route",
+      "core": "AFUA_6G00460",
+      "gate": null,
+      "message": "antiSMASH terpene, FunBGCeX TC (Pyr4) -> TERPENE_SYNTHASE: B_CLASS"
+     },
+     "structure_source": "none"
+    },
+    "consensus_class": "Terpene",
+    "consolidated_id": "BGC_001_NC_007199.1"
+   },
+   {
+    "bioactivity_properties": {
+     "antibacterial_score": null,
+     "antifungal_score": null,
+     "antiviral_score": null,
+     "bgc_id": "BGC_002_NC_007199.1",
+     "cytotoxic_anticancer_score": null,
+     "deeppk": null,
+     "hba": null,
+     "hbd": null,
+     "immunosuppressive_score": null,
+     "lipinski_violations": null,
+     "logp": null,
+     "metadata": {
+      "admet_ai": null,
+      "consensus_class": "RiPP",
+      "deeppk_requested": false,
+      "monomer_count": 0,
+      "provenance": {
+       "bioactivity_scores": "not_computed",
+       "deeppk": "not_computed",
+       "hba": "not_computed",
+       "hbd": "not_computed",
+       "lipinski_violations": "not_computed",
+       "logp": "not_computed",
+       "molecular_weight": "not_computed",
+       "predicted_targets": "not_computed",
+       "qed": "not_computed",
+       "rotatable_bonds": "not_computed",
+       "tpsa": "not_computed"
+      },
+      "source": "BioactivityPropertiesPredictor",
+      "withheld": {
+       "admet_ai": "route A_PARTIAL: no structure is predicted for this route",
+       "molecular_weight": "route A_PARTIAL: no structure is predicted for this route"
+      }
+     },
+     "method": "not_computed",
+     "molecular_weight": null,
+     "predicted_structure_smiles": null,
+     "predicted_targets": [],
+     "qed": null,
+     "rotatable_bonds": null,
+     "structure_completeness": null,
+     "structure_route": "A_PARTIAL",
+     "structure_route_reason": {
+      "code": "class_route",
+      "core": "AFUA_6G00690",
+      "gate": null,
+      "message": "FunBGCeX RiPP PP -> RIPP_FUNGAL: A_PARTIAL"
+     },
+     "structure_source": "none",
+     "tpsa": null
+    },
+    "chemical_classification": {
+     "bgc_id": "BGC_002_NC_007199.1",
+     "bgc_mac_prediction": null,
+     "bgc_mac_probabilities": null,
+     "chamois": null,
+     "classyfire_class": null,
+     "classyfire_kingdom": null,
+     "classyfire_subclass": null,
+     "classyfire_superclass": null,
+     "confidence": null,
+     "funsuite_rule_based_class": null,
+     "metadata": {
+      "bgc_mac_error": "skipped (--skip-bgc-mac)",
+      "chamois_requested": false,
+      "consensus_class": "RiPP",
+      "mibig_chemical_class_reason": "no MIBiG hit",
+      "monomer_count": 0,
+      "provenance": {
+       "bgc_mac": "not_computed",
+       "chamois": "not_computed",
+       "classyfire": "not_computed",
+       "funsuite_rule_based_class": "not_computed",
+       "npclassifier": "not_computed",
+       "scaffold_family": "not_computed"
+      },
+      "source": "ChemicalClassifier",
+      "withheld": {
+       "classyfire": "route A_PARTIAL: no structure is predicted for this route",
+       "npclassifier": "route A_PARTIAL: no structure is predicted for this route"
+      }
+     },
+     "method": "not_computed",
+     "mibig_chemical_class": null,
+     "npclassifier_class": null,
+     "npclassifier_pathway": null,
+     "npclassifier_superclass": null,
+     "predicted_structure_smiles": null,
+     "scaffold_family": null,
+     "structure_completeness": null,
+     "structure_route": "A_PARTIAL",
+     "structure_route_reason": {
+      "code": "class_route",
+      "core": "AFUA_6G00690",
+      "gate": null,
+      "message": "FunBGCeX RiPP PP -> RIPP_FUNGAL: A_PARTIAL"
+     },
+     "structure_source": "none"
+    },
+    "consensus_class": "RiPP",
+    "consolidated_id": "BGC_002_NC_007199.1"
+   },
+   {
+    "bioactivity_properties": {
+     "antibacterial_score": null,
+     "antifungal_score": null,
+     "antiviral_score": null,
+     "bgc_id": "BGC_003_NC_007199.1",
+     "cytotoxic_anticancer_score": null,
+     "deeppk": null,
+     "hba": null,
+     "hbd": null,
+     "immunosuppressive_score": null,
+     "lipinski_violations": null,
+     "logp": null,
+     "metadata": {
+      "admet_ai": null,
+      "consensus_class": "NRPS",
+      "deeppk_requested": false,
+      "monomer_count": 0,
+      "provenance": {
+       "bioactivity_scores": "not_computed",
+       "deeppk": "not_computed",
+       "hba": "not_computed",
+       "hbd": "not_computed",
+       "lipinski_violations": "not_computed",
+       "logp": "not_computed",
+       "molecular_weight": "not_computed",
+       "predicted_targets": "not_computed",
+       "qed": "not_computed",
+       "rotatable_bonds": "not_computed",
+       "tpsa": "not_computed"
+      },
+      "source": "BioactivityPropertiesPredictor",
+      "withheld": {
+       "admet_ai": "route A_PARTIAL: no structure is predicted for this route",
+       "molecular_weight": "route A_PARTIAL: no structure is predicted for this route"
+      }
+     },
+     "method": "not_computed",
+     "molecular_weight": null,
+     "predicted_structure_smiles": null,
+     "predicted_targets": [],
+     "qed": null,
+     "rotatable_bonds": null,
+     "structure_completeness": null,
+     "structure_route": "A_PARTIAL",
+     "structure_route_reason": {
+      "code": "class_route",
+      "core": "AFUA_6G03480",
+      "gate": null,
+      "message": "antiSMASH NRPS-like, FunBGCeX NRPS-like -> NRPS_LIKE: A_PARTIAL"
+     },
+     "structure_source": "none",
+     "tpsa": null
+    },
+    "chemical_classification": {
+     "bgc_id": "BGC_003_NC_007199.1",
+     "bgc_mac_prediction": null,
+     "bgc_mac_probabilities": null,
+     "chamois": null,
+     "classyfire_class": null,
+     "classyfire_kingdom": null,
+     "classyfire_subclass": null,
+     "classyfire_superclass": null,
+     "confidence": null,
+     "funsuite_rule_based_class": "NRP",
+     "metadata": {
+      "bgc_mac_error": "skipped (--skip-bgc-mac)",
+      "chamois_requested": false,
+      "consensus_class": "NRPS",
+      "monomer_count": 0,
+      "provenance": {
+       "bgc_mac": "not_computed",
+       "chamois": "not_computed",
+       "classyfire": "not_computed",
+       "funsuite_rule_based_class": "funsuite-heuristic:class-rule",
+       "npclassifier": "not_computed",
+       "scaffold_family": "not_computed"
+      },
+      "source": "ChemicalClassifier",
+      "withheld": {
+       "classyfire": "route A_PARTIAL: no structure is predicted for this route",
+       "npclassifier": "route A_PARTIAL: no structure is predicted for this route"
+      }
+     },
+     "method": "funsuite-heuristic:class-rule",
+     "mibig_chemical_class": "NRPS:Type I",
+     "npclassifier_class": null,
+     "npclassifier_pathway": null,
+     "npclassifier_superclass": null,
+     "predicted_structure_smiles": null,
+     "scaffold_family": null,
+     "structure_completeness": null,
+     "structure_route": "A_PARTIAL",
+     "structure_route_reason": {
+      "code": "class_route",
+      "core": "AFUA_6G03480",
+      "gate": null,
+      "message": "antiSMASH NRPS-like, FunBGCeX NRPS-like -> NRPS_LIKE: A_PARTIAL"
+     },
+     "structure_source": "none"
+    },
+    "consensus_class": "NRPS",
+    "consolidated_id": "BGC_003_NC_007199.1"
+   },
+   {
+    "bioactivity_properties": {
+     "antibacterial_score": null,
+     "antifungal_score": null,
+     "antiviral_score": null,
+     "bgc_id": "BGC_004_NC_007199.1",
+     "cytotoxic_anticancer_score": null,
+     "deeppk": null,
+     "hba": null,
+     "hbd": null,
+     "immunosuppressive_score": null,
+     "lipinski_violations": null,
+     "logp": null,
+     "metadata": {
+      "admet_ai": null,
+      "consensus_class": "Other",
+      "deeppk_requested": false,
+      "monomer_count": 0,
+      "provenance": {
+       "bioactivity_scores": "not_computed",
+       "deeppk": "not_computed",
+       "hba": "not_computed",
+       "hbd": "not_computed",
+       "lipinski_violations": "not_computed",
+       "logp": "not_computed",
+       "molecular_weight": "not_computed",
+       "predicted_targets": "not_computed",
+       "qed": "not_computed",
+       "rotatable_bonds": "not_computed",
+       "tpsa": "not_computed"
+      },
+      "source": "BioactivityPropertiesPredictor",
+      "withheld": {
+       "admet_ai": "route B_CLASS: no structure is predicted for this route",
+       "molecular_weight": "route B_CLASS: no structure is predicted for this route"
+      }
+     },
+     "method": "not_computed",
+     "molecular_weight": null,
+     "predicted_structure_smiles": null,
+     "predicted_targets": [],
+     "qed": null,
+     "rotatable_bonds": null,
+     "structure_completeness": null,
+     "structure_route": "B_CLASS",
+     "structure_route_reason": {
+      "code": "class_route",
+      "core": "AFUA_6G06710",
+      "gate": null,
+      "message": "FunBGCeX TC (SHC/OSC) -> TERPENE_SYNTHASE: B_CLASS"
+     },
+     "structure_source": "none",
+     "tpsa": null
+    },
+    "chemical_classification": {
+     "bgc_id": "BGC_004_NC_007199.1",
+     "bgc_mac_prediction": null,
+     "bgc_mac_probabilities": null,
+     "chamois": null,
+     "classyfire_class": null,
+     "classyfire_kingdom": null,
+     "classyfire_subclass": null,
+     "classyfire_superclass": null,
+     "confidence": null,
+     "funsuite_rule_based_class": null,
+     "metadata": {
+      "bgc_mac_error": "skipped (--skip-bgc-mac)",
+      "chamois_requested": false,
+      "consensus_class": "Other",
+      "mibig_chemical_class_reason": "no MIBiG hit",
+      "monomer_count": 0,
+      "provenance": {
+       "bgc_mac": "not_computed",
+       "chamois": "not_computed",
+       "classyfire": "not_computed",
+       "funsuite_rule_based_class": "not_computed",
+       "npclassifier": "not_computed",
+       "scaffold_family": "not_computed"
+      },
+      "source": "ChemicalClassifier",
+      "withheld": {
+       "classyfire": "route B_CLASS: no structure is predicted for this route",
+       "npclassifier": "route B_CLASS: no structure is predicted for this route"
+      }
+     },
+     "method": "not_computed",
+     "mibig_chemical_class": null,
+     "npclassifier_class": null,
+     "npclassifier_pathway": null,
+     "npclassifier_superclass": null,
+     "predicted_structure_smiles": null,
+     "scaffold_family": null,
+     "structure_completeness": null,
+     "structure_route": "B_CLASS",
+     "structure_route_reason": {
+      "code": "class_route",
+      "core": "AFUA_6G06710",
+      "gate": null,
+      "message": "FunBGCeX TC (SHC/OSC) -> TERPENE_SYNTHASE: B_CLASS"
+     },
+     "structure_source": "none"
+    },
+    "consensus_class": "Other",
+    "consolidated_id": "BGC_004_NC_007199.1"
+   },
+   {
+    "bioactivity_properties": {
+     "antibacterial_score": null,
+     "antifungal_score": null,
+     "antiviral_score": null,
+     "bgc_id": "BGC_005_NC_007199.1",
+     "cytotoxic_anticancer_score": null,
+     "deeppk": null,
+     "hba": null,
+     "hbd": null,
+     "immunosuppressive_score": null,
+     "lipinski_violations": null,
+     "logp": null,
+     "metadata": {
+      "admet_ai": null,
+      "consensus_class": "Terpene",
+      "deeppk_requested": false,
+      "monomer_count": 0,
+      "provenance": {
+       "bioactivity_scores": "not_computed",
+       "deeppk": "not_computed",
+       "hba": "not_computed",
+       "hbd": "not_computed",
+       "lipinski_violations": "not_computed",
+       "logp": "not_computed",
+       "molecular_weight": "not_computed",
+       "predicted_targets": "not_computed",
+       "qed": "not_computed",
+       "rotatable_bonds": "not_computed",
+       "tpsa": "not_computed"
+      },
+      "source": "BioactivityPropertiesPredictor",
+      "withheld": {
+       "admet_ai": "route REVIEW: no structure is predicted for this route",
+       "molecular_weight": "route REVIEW: no structure is predicted for this route"
+      }
+     },
+     "method": "not_computed",
+     "molecular_weight": null,
+     "predicted_structure_smiles": null,
+     "predicted_targets": [],
+     "qed": null,
+     "rotatable_bonds": null,
+     "structure_completeness": null,
+     "structure_route": "REVIEW",
+     "structure_route_reason": {
+      "code": "lone_tailoring_prenyltransferase",
+      "core": "AFUA_6G07240",
+      "gate": null,
+      "message": "FunBGCeX PT (UbiA) -> PT_TAILORING: REVIEW"
+     },
+     "structure_source": "none",
+     "tpsa": null
+    },
+    "chemical_classification": {
+     "bgc_id": "BGC_005_NC_007199.1",
+     "bgc_mac_prediction": null,
+     "bgc_mac_probabilities": null,
+     "chamois": null,
+     "classyfire_class": null,
+     "classyfire_kingdom": null,
+     "classyfire_subclass": null,
+     "classyfire_superclass": null,
+     "confidence": null,
+     "funsuite_rule_based_class": "Terpene",
+     "metadata": {
+      "bgc_mac_error": "skipped (--skip-bgc-mac)",
+      "chamois_requested": false,
+      "consensus_class": "Terpene",
+      "mibig_chemical_class_reason": "no MIBiG hit",
+      "monomer_count": 0,
+      "provenance": {
+       "bgc_mac": "not_computed",
+       "chamois": "not_computed",
+       "classyfire": "not_computed",
+       "funsuite_rule_based_class": "funsuite-heuristic:class-rule",
+       "npclassifier": "not_computed",
+       "scaffold_family": "not_computed"
+      },
+      "source": "ChemicalClassifier",
+      "withheld": {
+       "classyfire": "route REVIEW: no structure is predicted for this route",
+       "npclassifier": "route REVIEW: no structure is predicted for this route"
+      }
+     },
+     "method": "funsuite-heuristic:class-rule",
+     "mibig_chemical_class": null,
+     "npclassifier_class": null,
+     "npclassifier_pathway": null,
+     "npclassifier_superclass": null,
+     "predicted_structure_smiles": null,
+     "scaffold_family": null,
+     "structure_completeness": null,
+     "structure_route": "REVIEW",
+     "structure_route_reason": {
+      "code": "lone_tailoring_prenyltransferase",
+      "core": "AFUA_6G07240",
+      "gate": null,
+      "message": "FunBGCeX PT (UbiA) -> PT_TAILORING: REVIEW"
+     },
+     "structure_source": "none"
+    },
+    "consensus_class": "Terpene",
+    "consolidated_id": "BGC_005_NC_007199.1"
+   },
+   {
+    "bioactivity_properties": {
+     "antibacterial_score": null,
+     "antifungal_score": null,
+     "antiviral_score": null,
+     "bgc_id": "BGC_006_NC_007199.1",
+     "cytotoxic_anticancer_score": null,
+     "deeppk": null,
+     "hba": null,
+     "hbd": null,
+     "immunosuppressive_score": null,
+     "lipinski_violations": null,
+     "logp": null,
+     "metadata": {
+      "admet_ai": null,
+      "consensus_class": "NRPS",
+      "deeppk_requested": false,
+      "monomer_count": 0,
+      "provenance": {
+       "bioactivity_scores": "not_computed",
+       "deeppk": "not_computed",
+       "hba": "not_computed",
+       "hbd": "not_computed",
+       "lipinski_violations": "not_computed",
+       "logp": "not_computed",
+       "molecular_weight": "not_computed",
+       "predicted_targets": "not_computed",
+       "qed": "not_computed",
+       "rotatable_bonds": "not_computed",
+       "tpsa": "not_computed"
+      },
+      "source": "BioactivityPropertiesPredictor",
+      "withheld": {
+       "admet_ai": "route A_PARTIAL: no structure is predicted for this route",
+       "molecular_weight": "route A_PARTIAL: no structure is predicted for this route"
+      }
+     },
+     "method": "not_computed",
+     "molecular_weight": null,
+     "predicted_structure_smiles": null,
+     "predicted_targets": [],
+     "qed": null,
+     "rotatable_bonds": null,
+     "structure_completeness": null,
+     "structure_route": "A_PARTIAL",
+     "structure_route_reason": {
+      "code": "class_route",
+      "core": "AFUA_6G08560",
+      "gate": null,
+      "message": "antiSMASH NRPS-like, FunBGCeX NRPS-like -> NRPS_LIKE: A_PARTIAL"
+     },
+     "structure_source": "none",
+     "tpsa": null
+    },
+    "chemical_classification": {
+     "bgc_id": "BGC_006_NC_007199.1",
+     "bgc_mac_prediction": null,
+     "bgc_mac_probabilities": null,
+     "chamois": null,
+     "classyfire_class": null,
+     "classyfire_kingdom": null,
+     "classyfire_subclass": null,
+     "classyfire_superclass": null,
+     "confidence": null,
+     "funsuite_rule_based_class": "NRP",
+     "metadata": {
+      "bgc_mac_error": "skipped (--skip-bgc-mac)",
+      "chamois_requested": false,
+      "consensus_class": "NRPS",
+      "mibig_chemical_class_reason": "no MIBiG hit",
+      "monomer_count": 0,
+      "provenance": {
+       "bgc_mac": "not_computed",
+       "chamois": "not_computed",
+       "classyfire": "not_computed",
+       "funsuite_rule_based_class": "funsuite-heuristic:class-rule",
+       "npclassifier": "not_computed",
+       "scaffold_family": "not_computed"
+      },
+      "source": "ChemicalClassifier",
+      "withheld": {
+       "classyfire": "route A_PARTIAL: no structure is predicted for this route",
+       "npclassifier": "route A_PARTIAL: no structure is predicted for this route"
+      }
+     },
+     "method": "funsuite-heuristic:class-rule",
+     "mibig_chemical_class": null,
+     "npclassifier_class": null,
+     "npclassifier_pathway": null,
+     "npclassifier_superclass": null,
+     "predicted_structure_smiles": null,
+     "scaffold_family": null,
+     "structure_completeness": null,
+     "structure_route": "A_PARTIAL",
+     "structure_route_reason": {
+      "code": "class_route",
+      "core": "AFUA_6G08560",
+      "gate": null,
+      "message": "antiSMASH NRPS-like, FunBGCeX NRPS-like -> NRPS_LIKE: A_PARTIAL"
+     },
+     "structure_source": "none"
+    },
+    "consensus_class": "NRPS",
+    "consolidated_id": "BGC_006_NC_007199.1"
+   },
+   {
+    "bioactivity_properties": {
+     "antibacterial_score": null,
+     "antifungal_score": null,
+     "antiviral_score": null,
+     "bgc_id": "BGC_007_NC_007199.1",
+     "cytotoxic_anticancer_score": null,
+     "deeppk": null,
+     "hba": null,
+     "hbd": null,
+     "immunosuppressive_score": null,
+     "lipinski_violations": null,
+     "logp": null,
+     "metadata": {
+      "admet_ai": null,
+      "consensus_class": "NRPS",
+      "deeppk_requested": false,
+      "monomer_count": 0,
+      "provenance": {
+       "bioactivity_scores": "not_computed",
+       "deeppk": "not_computed",
+       "hba": "not_computed",
+       "hbd": "not_computed",
+       "lipinski_violations": "not_computed",
+       "logp": "not_computed",
+       "molecular_weight": "not_computed",
+       "predicted_targets": "not_computed",
+       "qed": "not_computed",
+       "rotatable_bonds": "not_computed",
+       "tpsa": "not_computed"
+      },
+      "source": "BioactivityPropertiesPredictor",
+      "withheld": {
+       "admet_ai": "route B_CLASS: no structure is predicted for this route",
+       "molecular_weight": "route B_CLASS: no structure is predicted for this route"
+      }
+     },
+     "method": "not_computed",
+     "molecular_weight": null,
+     "predicted_structure_smiles": null,
+     "predicted_targets": [],
+     "qed": null,
+     "rotatable_bonds": null,
+     "structure_completeness": null,
+     "structure_route": "B_CLASS",
+     "structure_route_reason": {
+      "code": "class_route",
+      "core": "AFUA_6G09770",
+      "gate": null,
+      "message": "antiSMASH terpene, FunBGCeX chimeric TS -> TERPENE_SYNTHASE: B_CLASS"
+     },
+     "structure_source": "none",
+     "tpsa": null
+    },
+    "chemical_classification": {
+     "bgc_id": "BGC_007_NC_007199.1",
+     "bgc_mac_prediction": null,
+     "bgc_mac_probabilities": null,
+     "chamois": null,
+     "classyfire_class": null,
+     "classyfire_kingdom": null,
+     "classyfire_subclass": null,
+     "classyfire_superclass": null,
+     "confidence": null,
+     "funsuite_rule_based_class": "NRP",
+     "metadata": {
+      "bgc_mac_error": "skipped (--skip-bgc-mac)",
+      "chamois_requested": false,
+      "consensus_class": "NRPS",
+      "monomer_count": 0,
+      "provenance": {
+       "bgc_mac": "not_computed",
+       "chamois": "not_computed",
+       "classyfire": "not_computed",
+       "funsuite_rule_based_class": "funsuite-heuristic:class-rule",
+       "npclassifier": "not_computed",
+       "scaffold_family": "not_computed"
+      },
+      "source": "ChemicalClassifier",
+      "withheld": {
+       "classyfire": "route B_CLASS: no structure is predicted for this route",
+       "npclassifier": "route B_CLASS: no structure is predicted for this route"
+      }
+     },
+     "method": "funsuite-heuristic:class-rule",
+     "mibig_chemical_class": "terpene",
+     "npclassifier_class": null,
+     "npclassifier_pathway": null,
+     "npclassifier_superclass": null,
+     "predicted_structure_smiles": null,
+     "scaffold_family": null,
+     "structure_completeness": null,
+     "structure_route": "B_CLASS",
+     "structure_route_reason": {
+      "code": "class_route",
+      "core": "AFUA_6G09770",
+      "gate": null,
+      "message": "antiSMASH terpene, FunBGCeX chimeric TS -> TERPENE_SYNTHASE: B_CLASS"
+     },
+     "structure_source": "none"
+    },
+    "consensus_class": "NRPS",
+    "consolidated_id": "BGC_007_NC_007199.1"
+   },
+   {
+    "bioactivity_properties": {
+     "antibacterial_score": null,
+     "antifungal_score": null,
+     "antiviral_score": null,
+     "bgc_id": "BGC_008_NC_007199.1",
+     "cytotoxic_anticancer_score": null,
+     "deeppk": null,
+     "hba": 4,
+     "hbd": 5,
+     "immunosuppressive_score": null,
+     "lipinski_violations": 0,
+     "logp": -0.27709999999999924,
+     "metadata": {
+      "admet_ai": {
+       "admet": {
+        "AMES": 0.7965396,
+        "BBB_Martins": 0.3925696,
+        "Bioavailability_Ma": 0.65694714,
+        "CYP1A2_Veith": 0.014255801,
+        "CYP2C19_Veith": 0.059303712,
+        "CYP2C9_Substrate_CarbonMangels": 0.0956225,
+        "CYP2C9_Veith": 0.03682875,
+        "CYP2D6_Substrate_CarbonMangels": 0.08826365,
+        "CYP2D6_Veith": 0.056018192,
+        "CYP3A4_Substrate_CarbonMangels": 0.44003358,
+        "CYP3A4_Veith": 0.13838199,
+        "Caco2_Wang": -5.6443834,
+        "Carcinogens_Lagunin": 0.15079157,
+        "Clearance_Hepatocyte_AZ": -9.377365,
+        "Clearance_Microsome_AZ": 31.219517,
+        "ClinTox": 0.4284126,
+        "DILI": 0.5122682,
+        "HIA_Hou": 0.75379306,
+        "Half_Life_Obach": 10.039041,
+        "HydrationFreeEnergy_FreeSolv": -19.251827,
+        "LD50_Zhu": 3.8502133,
+        "Lipophilicity_AstraZeneca": 1.794871,
+        "NR-AR": 0.080784775,
+        "NR-AR-LBD": 0.08582113,
+        "NR-AhR": 0.08826922,
+        "NR-Aromatase": 0.06256343,
+        "NR-ER": 0.1737456,
+        "NR-ER-LBD": 0.06799401,
+        "NR-PPAR-gamma": 0.039850287,
+        "PAMPA_NCATS": 0.15025261,
+        "PPBR_AZ": 70.59789,
+        "Pgp_Broccatelli": 0.10303049,
+        "SR-ARE": 0.19769274,
+        "SR-ATAD5": 0.11754508,
+        "SR-HSE": 0.05515957,
+        "SR-MMP": 0.047970954,
+        "SR-p53": 0.22987871,
+        "Skin_Reaction": 0.48412094,
+        "Solubility_AqSolDB": -2.8619657,
+        "VDss_Lombardo": -0.37065744,
+        "hERG": 0.38308817
+       },
+       "drugbank_percentiles": {
+        "AMES_drugbank_approved_percentile": 94.90333919156416,
+        "BBB_Martins_drugbank_approved_percentile": 25.06151142355009,
+        "BRENK_alert_drugbank_approved_percentile": 25.869947275922673,
+        "Bioavailability_Ma_drugbank_approved_percentile": 27.803163444639722,
+        "CYP1A2_Veith_drugbank_approved_percentile": 33.84885764499121,
+        "CYP2C19_Veith_drugbank_approved_percentile": 42.81195079086116,
+        "CYP2C9_Substrate_CarbonMangels_drugbank_approved_percentile": 35.85237258347979,
+        "CYP2C9_Veith_drugbank_approved_percentile": 50.72056239015818,
+        "CYP2D6_Substrate_CarbonMangels_drugbank_approved_percentile": 44.07732864674868,
+        "CYP2D6_Veith_drugbank_approved_percentile": 50.82601054481547,
+        "CYP3A4_Substrate_CarbonMangels_drugbank_approved_percentile": 49.45518453427066,
+        "CYP3A4_Veith_drugbank_approved_percentile": 62.70650263620387,
+        "Caco2_Wang_drugbank_approved_percentile": 20.597539543057998,
+        "Carcinogens_Lagunin_drugbank_approved_percentile": 45.9402460456942,
+        "Clearance_Hepatocyte_AZ_drugbank_approved_percentile": 9.314586994727593,
+        "Clearance_Microsome_AZ_drugbank_approved_percentile": 55.149384885764505,
+        "ClinTox_drugbank_approved_percentile": 88.01405975395431,
+        "DILI_drugbank_approved_percentile": 56.16871704745167,
+        "HIA_Hou_drugbank_approved_percentile": 21.15992970123023,
+        "Half_Life_Obach_drugbank_approved_percentile": 40.03514938488577,
+        "HydrationFreeEnergy_FreeSolv_drugbank_approved_percentile": 18.242530755711776,
+        "LD50_Zhu_drugbank_approved_percentile": 97.68014059753955,
+        "Lipinski_drugbank_approved_percentile": 63.44463971880493,
+        "Lipophilicity_AstraZeneca_drugbank_approved_percentile": 58.383128295254835,
+        "NIH_alert_drugbank_approved_percentile": 37.188049209138846,
+        "NR-AR-LBD_drugbank_approved_percentile": 89.38488576449913,
+        "NR-AR_drugbank_approved_percentile": 88.04920913884008,
+        "NR-AhR_drugbank_approved_percentile": 69.77152899824253,
+        "NR-Aromatase_drugbank_approved_percentile": 68.08435852372584,
+        "NR-ER-LBD_drugbank_approved_percentile": 81.12478031634447,
+        "NR-ER_drugbank_approved_percentile": 79.75395430579965,
+        "NR-PPAR-gamma_drugbank_approved_percentile": 77.11775043936731,
+        "PAINS_alert_drugbank_approved_percentile": 47.59226713532514,
+        "PAMPA_NCATS_drugbank_approved_percentile": 19.68365553602812,
+        "PPBR_AZ_drugbank_approved_percentile": 46.5377855887522,
+        "Pgp_Broccatelli_drugbank_approved_percentile": 53.18101933216169,
+        "QED_drugbank_approved_percentile": 43.16344463971881,
+        "SR-ARE_drugbank_approved_percentile": 61.15992970123023,
+        "SR-ATAD5_drugbank_approved_percentile": 88.2249560632689,
+        "SR-HSE_drugbank_approved_percentile": 74.2706502636204,
+        "SR-MMP_drugbank_approved_percentile": 54.30579964850616,
+        "SR-p53_drugbank_approved_percentile": 86.57293497363797,
+        "Skin_Reaction_drugbank_approved_percentile": 44.67486818980668,
+        "Solubility_AqSolDB_drugbank_approved_percentile": 55.289982425307564,
+        "VDss_Lombardo_drugbank_approved_percentile": 32.196836555360285,
+        "hERG_drugbank_approved_percentile": 56.8365553602812,
+        "hydrogen_bond_acceptors_drugbank_approved_percentile": 48.55887521968366,
+        "hydrogen_bond_donors_drugbank_approved_percentile": 91.493848857645,
+        "logP_drugbank_approved_percentile": 19.507908611599298,
+        "molecular_weight_drugbank_approved_percentile": 65.37785588752197,
+        "stereo_centers_drugbank_approved_percentile": 81.28295254833041,
+        "tpsa_drugbank_approved_percentile": 81.8980667838313
+       },
+       "method": "upstream:admet-ai@2.0.1",
+       "physchem": {
+        "BRENK_alert": 0.0,
+        "Lipinski": 4.0,
+        "NIH_alert": 0.0,
+        "PAINS_alert": 0.0,
+        "QED": 0.4752048747836254,
+        "hydrogen_bond_acceptors": 4.0,
+        "hydrogen_bond_donors": 5.0,
+        "logP": -0.27709999999999924,
+        "molecular_weight": 399.45100000000014,
+        "stereo_centers": 4.0,
+        "tpsa": 132.19
+       }
+      },
+      "consensus_class": "NRPS",
+      "deeppk_requested": false,
+      "monomer_count": 4,
+      "provenance": {
+       "bioactivity_scores": "not_computed",
+       "deeppk": "not_computed",
+       "hba": "upstream:admet-ai@2.0.1",
+       "hbd": "upstream:admet-ai@2.0.1",
+       "lipinski_violations": "upstream:admet-ai@2.0.1",
+       "logp": "upstream:admet-ai@2.0.1",
+       "molecular_weight": "upstream:pikachu-chem@1.1.6",
+       "predicted_targets": "not_computed",
+       "qed": "upstream:admet-ai@2.0.1",
+       "rotatable_bonds": "not_computed",
+       "tpsa": "upstream:admet-ai@2.0.1"
+      },
+      "source": "BioactivityPropertiesPredictor"
+     },
+     "method": "upstream:admet-ai@2.0.1",
+     "molecular_weight": 399.45,
+     "predicted_structure_smiles": "C[C@H](NC(=O)[C@@H](NC(=O)[C@@H](NC(=O)[C@H](N2)Cc(c[nH]3)c1c3cccc1)C)C)C2=O",
+     "predicted_targets": [],
+     "qed": 0.4752048747836254,
+     "rotatable_bonds": null,
+     "structure_completeness": {
+      "method": "funsuite-heuristic:wildcard-atom",
+      "reason": null,
+      "status": "complete",
+      "toolkit": "pikachu-chem@1.1.6",
+      "unassigned_modules": [],
+      "wildcard_atoms": 0
+     },
+     "structure_route": "A_ASSEMBLE",
+     "structure_route_reason": {
+      "code": "class_route",
+      "core": "AFUA_6G12050",
+      "gate": null,
+      "message": "antiSMASH NRPS, FunBGCeX NRPS -> NRPS_MODULAR: A_ASSEMBLE"
+     },
+     "structure_source": "assembled",
+     "tpsa": 132.19
+    },
+    "chemical_classification": {
+     "bgc_id": "BGC_008_NC_007199.1",
+     "bgc_mac_prediction": null,
+     "bgc_mac_probabilities": null,
+     "chamois": null,
+     "classyfire_class": null,
+     "classyfire_kingdom": null,
+     "classyfire_subclass": null,
+     "classyfire_superclass": null,
+     "confidence": null,
+     "funsuite_rule_based_class": "NRP",
+     "metadata": {
+      "bgc_mac_error": "skipped (--skip-bgc-mac)",
+      "chamois_requested": false,
+      "classyfire_error": "ClassyFire gave no usable answer for query submission for GUSRNCDVNLCVEM-CENBSLRLSA-N after 1 attempt(s): HTTP 500 from ClassyFire for query submission for GUSRNCDVNLCVEM-CENBSLRLSA-N, body 'Internal Server Error' (the service is overloaded or its classifier back end is down)",
+      "classyfire_http_status": 500,
+      "consensus_class": "NRPS",
+      "cyclic_smiles_count": 1,
+      "is_cyclic": true,
+      "monomer_count": 4,
+      "npclassifier": {
+       "class_results": [
+        "Cyclic peptides"
+       ],
+       "isglycoside": false,
+       "method": "upstream:npclassifier@78e52f1d2748-zenodo-5068687",
+       "model_record": "zenodo-5068687",
+       "models": [
+        "NP_classifier_class_V1.hdf5",
+        "NP_classifier_pathway_V1.hdf5",
+        "NP_classifier_superclass_V1.hdf5"
+       ],
+       "pathway_results": [
+        "Amino acids and Peptides"
+       ],
+       "smiles": "C[C@H](NC(=O)[C@@H](NC(=O)[C@@H](NC(=O)[C@H](N2)Cc(c[nH]3)c1c3cccc1)C)C)C2=O",
+       "superclass_results": [
+        "Oligopeptides"
+       ],
+       "tensorflow": "2.10.0",
+       "upstream_commit": "78e52f1d27484841b303417dc2847430036092d6"
+      },
+      "predicted_structure_smiles": "C[C@H](NC(=O)[C@@H](NC(=O)[C@@H](NC(=O)[C@H](N2)Cc(c[nH]3)c1c3cccc1)C)C)C2=O",
+      "provenance": {
+       "bgc_mac": "not_computed",
+       "chamois": "not_computed",
+       "classyfire": "not_computed",
+       "funsuite_rule_based_class": "funsuite-heuristic:class-rule",
+       "npclassifier": "upstream:npclassifier@78e52f1d2748-zenodo-5068687",
+       "scaffold_family": "not_computed"
+      },
+      "source": "ChemicalClassifier"
+     },
+     "method": "funsuite-heuristic:class-rule",
+     "mibig_chemical_class": "NRPS:Type I",
+     "npclassifier_class": "Cyclic peptides",
+     "npclassifier_pathway": "Amino acids and Peptides",
+     "npclassifier_superclass": "Oligopeptides",
+     "predicted_structure_smiles": "C[C@H](NC(=O)[C@@H](NC(=O)[C@@H](NC(=O)[C@H](N2)Cc(c[nH]3)c1c3cccc1)C)C)C2=O",
+     "scaffold_family": null,
+     "structure_completeness": {
+      "method": "funsuite-heuristic:wildcard-atom",
+      "reason": null,
+      "status": "complete",
+      "toolkit": "pikachu-chem@1.1.6",
+      "unassigned_modules": [],
+      "wildcard_atoms": 0
+     },
+     "structure_route": "A_ASSEMBLE",
+     "structure_route_reason": {
+      "code": "class_route",
+      "core": "AFUA_6G12050",
+      "gate": null,
+      "message": "antiSMASH NRPS, FunBGCeX NRPS -> NRPS_MODULAR: A_ASSEMBLE"
+     },
+     "structure_source": "assembled"
+    },
+    "consensus_class": "NRPS",
+    "consolidated_id": "BGC_008_NC_007199.1"
+   },
+   {
+    "bioactivity_properties": {
+     "antibacterial_score": null,
+     "antifungal_score": null,
+     "antiviral_score": null,
+     "bgc_id": "BGC_009_NC_007199.1",
+     "cytotoxic_anticancer_score": null,
+     "deeppk": null,
+     "hba": null,
+     "hbd": null,
+     "immunosuppressive_score": null,
+     "lipinski_violations": null,
+     "logp": null,
+     "metadata": {
+      "admet_ai": null,
+      "consensus_class": "PKS",
+      "deeppk_requested": false,
+      "monomer_count": 0,
+      "provenance": {
+       "bioactivity_scores": "not_computed",
+       "deeppk": "not_computed",
+       "hba": "not_computed",
+       "hbd": "not_computed",
+       "lipinski_violations": "not_computed",
+       "logp": "not_computed",
+       "molecular_weight": "not_computed",
+       "predicted_targets": "not_computed",
+       "qed": "not_computed",
+       "rotatable_bonds": "not_computed",
+       "tpsa": "not_computed"
+      },
+      "source": "BioactivityPropertiesPredictor",
+      "withheld": {
+       "admet_ai": "route B_CLASS: no structure is predicted for this route",
+       "molecular_weight": "route B_CLASS: no structure is predicted for this route"
+      }
+     },
+     "method": "not_computed",
+     "molecular_weight": null,
+     "predicted_structure_smiles": null,
+     "predicted_targets": [],
+     "qed": null,
+     "rotatable_bonds": null,
+     "structure_completeness": null,
+     "structure_route": "B_CLASS",
+     "structure_route_reason": {
+      "code": "class_route",
+      "core": "AFUA_6G13950",
+      "gate": null,
+      "message": "antiSMASH terpene, FunBGCeX TC (Pyr4), f-BGM TC -> TERPENE_SYNTHASE: B_CLASS"
+     },
+     "structure_source": "none",
+     "tpsa": null
+    },
+    "chemical_classification": {
+     "bgc_id": "BGC_009_NC_007199.1",
+     "bgc_mac_prediction": null,
+     "bgc_mac_probabilities": null,
+     "chamois": null,
+     "classyfire_class": null,
+     "classyfire_kingdom": null,
+     "classyfire_subclass": null,
+     "classyfire_superclass": null,
+     "confidence": null,
+     "funsuite_rule_based_class": "Polyketide",
+     "metadata": {
+      "bgc_mac_error": "skipped (--skip-bgc-mac)",
+      "chamois_requested": false,
+      "consensus_class": "PKS",
+      "monomer_count": 0,
+      "provenance": {
+       "bgc_mac": "not_computed",
+       "chamois": "not_computed",
+       "classyfire": "not_computed",
+       "funsuite_rule_based_class": "funsuite-heuristic:class-rule",
+       "npclassifier": "not_computed",
+       "scaffold_family": "not_computed"
+      },
+      "source": "ChemicalClassifier",
+      "withheld": {
+       "classyfire": "route B_CLASS: no structure is predicted for this route",
+       "npclassifier": "route B_CLASS: no structure is predicted for this route"
+      }
+     },
+     "method": "funsuite-heuristic:class-rule",
+     "mibig_chemical_class": "PKS",
+     "npclassifier_class": null,
+     "npclassifier_pathway": null,
+     "npclassifier_superclass": null,
+     "predicted_structure_smiles": null,
+     "scaffold_family": null,
+     "structure_completeness": null,
+     "structure_route": "B_CLASS",
+     "structure_route_reason": {
+      "code": "class_route",
+      "core": "AFUA_6G13950",
+      "gate": null,
+      "message": "antiSMASH terpene, FunBGCeX TC (Pyr4), f-BGM TC -> TERPENE_SYNTHASE: B_CLASS"
+     },
+     "structure_source": "none"
+    },
+    "consensus_class": "PKS",
+    "consolidated_id": "BGC_009_NC_007199.1"
+   }
+  ],
+  "sample_id": "NC_007199.1"
+ },
+ "cfdown_macfail": {
+  "bgcs": [
+   {
+    "bioactivity_properties": {
+     "antibacterial_score": null,
+     "antifungal_score": null,
+     "antiviral_score": null,
+     "bgc_id": "BGC_001_NC_007199.1",
+     "cytotoxic_anticancer_score": null,
+     "deeppk": null,
+     "hba": null,
+     "hbd": null,
+     "immunosuppressive_score": null,
+     "lipinski_violations": null,
+     "logp": null,
+     "metadata": {
+      "admet_ai": null,
+      "consensus_class": "Terpene",
+      "deeppk_requested": false,
+      "monomer_count": 0,
+      "provenance": {
+       "bioactivity_scores": "not_computed",
+       "deeppk": "not_computed",
+       "hba": "not_computed",
+       "hbd": "not_computed",
+       "lipinski_violations": "not_computed",
+       "logp": "not_computed",
+       "molecular_weight": "not_computed",
+       "predicted_targets": "not_computed",
+       "qed": "not_computed",
+       "rotatable_bonds": "not_computed",
+       "tpsa": "not_computed"
+      },
+      "source": "BioactivityPropertiesPredictor",
+      "withheld": {
+       "admet_ai": "route B_CLASS: no structure is predicted for this route",
+       "molecular_weight": "route B_CLASS: no structure is predicted for this route"
+      }
+     },
+     "method": "not_computed",
+     "molecular_weight": null,
+     "predicted_structure_smiles": null,
+     "predicted_targets": [],
+     "qed": null,
+     "rotatable_bonds": null,
+     "structure_completeness": null,
+     "structure_route": "B_CLASS",
+     "structure_route_reason": {
+      "code": "class_route",
+      "core": "AFUA_6G00460",
+      "gate": null,
+      "message": "antiSMASH terpene, FunBGCeX TC (Pyr4) -> TERPENE_SYNTHASE: B_CLASS"
+     },
+     "structure_source": "none",
+     "tpsa": null
+    },
+    "chemical_classification": {
+     "bgc_id": "BGC_001_NC_007199.1",
+     "bgc_mac_prediction": null,
+     "bgc_mac_probabilities": null,
+     "chamois": null,
+     "classyfire_class": null,
+     "classyfire_kingdom": null,
+     "classyfire_subclass": null,
+     "classyfire_superclass": null,
+     "confidence": null,
+     "funsuite_rule_based_class": "Terpene",
+     "metadata": {
+      "bgc_mac_error": "no region GenBank file located by its coordinates: no antiSMASH directory results/NC_007199.1/antismash",
+      "chamois_requested": false,
+      "consensus_class": "Terpene",
+      "mibig_chemical_class_reason": "no MIBiG hit",
+      "monomer_count": 0,
+      "provenance": {
+       "bgc_mac": "not_computed",
+       "chamois": "not_computed",
+       "classyfire": "not_computed",
+       "funsuite_rule_based_class": "funsuite-heuristic:class-rule",
+       "npclassifier": "not_computed",
+       "scaffold_family": "not_computed"
+      },
+      "region_genbank_file": null,
+      "source": "ChemicalClassifier",
+      "withheld": {
+       "classyfire": "route B_CLASS: no structure is predicted for this route",
+       "npclassifier": "route B_CLASS: no structure is predicted for this route"
+      }
+     },
+     "method": "funsuite-heuristic:class-rule",
+     "mibig_chemical_class": null,
+     "npclassifier_class": null,
+     "npclassifier_pathway": null,
+     "npclassifier_superclass": null,
+     "predicted_structure_smiles": null,
+     "scaffold_family": null,
+     "structure_completeness": null,
+     "structure_route": "B_CLASS",
+     "structure_route_reason": {
+      "code": "class_route",
+      "core": "AFUA_6G00460",
+      "gate": null,
+      "message": "antiSMASH terpene, FunBGCeX TC (Pyr4) -> TERPENE_SYNTHASE: B_CLASS"
+     },
+     "structure_source": "none"
+    },
+    "consensus_class": "Terpene",
+    "consolidated_id": "BGC_001_NC_007199.1"
+   },
+   {
+    "bioactivity_properties": {
+     "antibacterial_score": null,
+     "antifungal_score": null,
+     "antiviral_score": null,
+     "bgc_id": "BGC_002_NC_007199.1",
+     "cytotoxic_anticancer_score": null,
+     "deeppk": null,
+     "hba": null,
+     "hbd": null,
+     "immunosuppressive_score": null,
+     "lipinski_violations": null,
+     "logp": null,
+     "metadata": {
+      "admet_ai": null,
+      "consensus_class": "RiPP",
+      "deeppk_requested": false,
+      "monomer_count": 0,
+      "provenance": {
+       "bioactivity_scores": "not_computed",
+       "deeppk": "not_computed",
+       "hba": "not_computed",
+       "hbd": "not_computed",
+       "lipinski_violations": "not_computed",
+       "logp": "not_computed",
+       "molecular_weight": "not_computed",
+       "predicted_targets": "not_computed",
+       "qed": "not_computed",
+       "rotatable_bonds": "not_computed",
+       "tpsa": "not_computed"
+      },
+      "source": "BioactivityPropertiesPredictor",
+      "withheld": {
+       "admet_ai": "route A_PARTIAL: no structure is predicted for this route",
+       "molecular_weight": "route A_PARTIAL: no structure is predicted for this route"
+      }
+     },
+     "method": "not_computed",
+     "molecular_weight": null,
+     "predicted_structure_smiles": null,
+     "predicted_targets": [],
+     "qed": null,
+     "rotatable_bonds": null,
+     "structure_completeness": null,
+     "structure_route": "A_PARTIAL",
+     "structure_route_reason": {
+      "code": "class_route",
+      "core": "AFUA_6G00690",
+      "gate": null,
+      "message": "FunBGCeX RiPP PP -> RIPP_FUNGAL: A_PARTIAL"
+     },
+     "structure_source": "none",
+     "tpsa": null
+    },
+    "chemical_classification": {
+     "bgc_id": "BGC_002_NC_007199.1",
+     "bgc_mac_prediction": null,
+     "bgc_mac_probabilities": null,
+     "chamois": null,
+     "classyfire_class": null,
+     "classyfire_kingdom": null,
+     "classyfire_subclass": null,
+     "classyfire_superclass": null,
+     "confidence": null,
+     "funsuite_rule_based_class": null,
+     "metadata": {
+      "bgc_mac_error": "no region GenBank file located by its coordinates: no antiSMASH directory results/NC_007199.1/antismash",
+      "chamois_requested": false,
+      "consensus_class": "RiPP",
+      "mibig_chemical_class_reason": "no MIBiG hit",
+      "monomer_count": 0,
+      "provenance": {
+       "bgc_mac": "not_computed",
+       "chamois": "not_computed",
+       "classyfire": "not_computed",
+       "funsuite_rule_based_class": "not_computed",
+       "npclassifier": "not_computed",
+       "scaffold_family": "not_computed"
+      },
+      "region_genbank_file": null,
+      "source": "ChemicalClassifier",
+      "withheld": {
+       "classyfire": "route A_PARTIAL: no structure is predicted for this route",
+       "npclassifier": "route A_PARTIAL: no structure is predicted for this route"
+      }
+     },
+     "method": "not_computed",
+     "mibig_chemical_class": null,
+     "npclassifier_class": null,
+     "npclassifier_pathway": null,
+     "npclassifier_superclass": null,
+     "predicted_structure_smiles": null,
+     "scaffold_family": null,
+     "structure_completeness": null,
+     "structure_route": "A_PARTIAL",
+     "structure_route_reason": {
+      "code": "class_route",
+      "core": "AFUA_6G00690",
+      "gate": null,
+      "message": "FunBGCeX RiPP PP -> RIPP_FUNGAL: A_PARTIAL"
+     },
+     "structure_source": "none"
+    },
+    "consensus_class": "RiPP",
+    "consolidated_id": "BGC_002_NC_007199.1"
+   },
+   {
+    "bioactivity_properties": {
+     "antibacterial_score": null,
+     "antifungal_score": null,
+     "antiviral_score": null,
+     "bgc_id": "BGC_003_NC_007199.1",
+     "cytotoxic_anticancer_score": null,
+     "deeppk": null,
+     "hba": null,
+     "hbd": null,
+     "immunosuppressive_score": null,
+     "lipinski_violations": null,
+     "logp": null,
+     "metadata": {
+      "admet_ai": null,
+      "consensus_class": "NRPS",
+      "deeppk_requested": false,
+      "monomer_count": 0,
+      "provenance": {
+       "bioactivity_scores": "not_computed",
+       "deeppk": "not_computed",
+       "hba": "not_computed",
+       "hbd": "not_computed",
+       "lipinski_violations": "not_computed",
+       "logp": "not_computed",
+       "molecular_weight": "not_computed",
+       "predicted_targets": "not_computed",
+       "qed": "not_computed",
+       "rotatable_bonds": "not_computed",
+       "tpsa": "not_computed"
+      },
+      "source": "BioactivityPropertiesPredictor",
+      "withheld": {
+       "admet_ai": "route A_PARTIAL: no structure is predicted for this route",
+       "molecular_weight": "route A_PARTIAL: no structure is predicted for this route"
+      }
+     },
+     "method": "not_computed",
+     "molecular_weight": null,
+     "predicted_structure_smiles": null,
+     "predicted_targets": [],
+     "qed": null,
+     "rotatable_bonds": null,
+     "structure_completeness": null,
+     "structure_route": "A_PARTIAL",
+     "structure_route_reason": {
+      "code": "class_route",
+      "core": "AFUA_6G03480",
+      "gate": null,
+      "message": "antiSMASH NRPS-like, FunBGCeX NRPS-like -> NRPS_LIKE: A_PARTIAL"
+     },
+     "structure_source": "none",
+     "tpsa": null
+    },
+    "chemical_classification": {
+     "bgc_id": "BGC_003_NC_007199.1",
+     "bgc_mac_prediction": null,
+     "bgc_mac_probabilities": null,
+     "chamois": null,
+     "classyfire_class": null,
+     "classyfire_kingdom": null,
+     "classyfire_subclass": null,
+     "classyfire_superclass": null,
+     "confidence": null,
+     "funsuite_rule_based_class": "NRP",
+     "metadata": {
+      "bgc_mac_error": "no region GenBank file located by its coordinates: no antiSMASH directory results/NC_007199.1/antismash",
+      "chamois_requested": false,
+      "consensus_class": "NRPS",
+      "monomer_count": 0,
+      "provenance": {
+       "bgc_mac": "not_computed",
+       "chamois": "not_computed",
+       "classyfire": "not_computed",
+       "funsuite_rule_based_class": "funsuite-heuristic:class-rule",
+       "npclassifier": "not_computed",
+       "scaffold_family": "not_computed"
+      },
+      "region_genbank_file": null,
+      "source": "ChemicalClassifier",
+      "withheld": {
+       "classyfire": "route A_PARTIAL: no structure is predicted for this route",
+       "npclassifier": "route A_PARTIAL: no structure is predicted for this route"
+      }
+     },
+     "method": "funsuite-heuristic:class-rule",
+     "mibig_chemical_class": "NRPS:Type I",
+     "npclassifier_class": null,
+     "npclassifier_pathway": null,
+     "npclassifier_superclass": null,
+     "predicted_structure_smiles": null,
+     "scaffold_family": null,
+     "structure_completeness": null,
+     "structure_route": "A_PARTIAL",
+     "structure_route_reason": {
+      "code": "class_route",
+      "core": "AFUA_6G03480",
+      "gate": null,
+      "message": "antiSMASH NRPS-like, FunBGCeX NRPS-like -> NRPS_LIKE: A_PARTIAL"
+     },
+     "structure_source": "none"
+    },
+    "consensus_class": "NRPS",
+    "consolidated_id": "BGC_003_NC_007199.1"
+   },
+   {
+    "bioactivity_properties": {
+     "antibacterial_score": null,
+     "antifungal_score": null,
+     "antiviral_score": null,
+     "bgc_id": "BGC_004_NC_007199.1",
+     "cytotoxic_anticancer_score": null,
+     "deeppk": null,
+     "hba": null,
+     "hbd": null,
+     "immunosuppressive_score": null,
+     "lipinski_violations": null,
+     "logp": null,
+     "metadata": {
+      "admet_ai": null,
+      "consensus_class": "Other",
+      "deeppk_requested": false,
+      "monomer_count": 0,
+      "provenance": {
+       "bioactivity_scores": "not_computed",
+       "deeppk": "not_computed",
+       "hba": "not_computed",
+       "hbd": "not_computed",
+       "lipinski_violations": "not_computed",
+       "logp": "not_computed",
+       "molecular_weight": "not_computed",
+       "predicted_targets": "not_computed",
+       "qed": "not_computed",
+       "rotatable_bonds": "not_computed",
+       "tpsa": "not_computed"
+      },
+      "source": "BioactivityPropertiesPredictor",
+      "withheld": {
+       "admet_ai": "route B_CLASS: no structure is predicted for this route",
+       "molecular_weight": "route B_CLASS: no structure is predicted for this route"
+      }
+     },
+     "method": "not_computed",
+     "molecular_weight": null,
+     "predicted_structure_smiles": null,
+     "predicted_targets": [],
+     "qed": null,
+     "rotatable_bonds": null,
+     "structure_completeness": null,
+     "structure_route": "B_CLASS",
+     "structure_route_reason": {
+      "code": "class_route",
+      "core": "AFUA_6G06710",
+      "gate": null,
+      "message": "FunBGCeX TC (SHC/OSC) -> TERPENE_SYNTHASE: B_CLASS"
+     },
+     "structure_source": "none",
+     "tpsa": null
+    },
+    "chemical_classification": {
+     "bgc_id": "BGC_004_NC_007199.1",
+     "bgc_mac_prediction": null,
+     "bgc_mac_probabilities": null,
+     "chamois": null,
+     "classyfire_class": null,
+     "classyfire_kingdom": null,
+     "classyfire_subclass": null,
+     "classyfire_superclass": null,
+     "confidence": null,
+     "funsuite_rule_based_class": null,
+     "metadata": {
+      "bgc_mac_error": "no region GenBank file located by its coordinates: no antiSMASH directory results/NC_007199.1/antismash",
+      "chamois_requested": false,
+      "consensus_class": "Other",
+      "mibig_chemical_class_reason": "no MIBiG hit",
+      "monomer_count": 0,
+      "provenance": {
+       "bgc_mac": "not_computed",
+       "chamois": "not_computed",
+       "classyfire": "not_computed",
+       "funsuite_rule_based_class": "not_computed",
+       "npclassifier": "not_computed",
+       "scaffold_family": "not_computed"
+      },
+      "region_genbank_file": null,
+      "source": "ChemicalClassifier",
+      "withheld": {
+       "classyfire": "route B_CLASS: no structure is predicted for this route",
+       "npclassifier": "route B_CLASS: no structure is predicted for this route"
+      }
+     },
+     "method": "not_computed",
+     "mibig_chemical_class": null,
+     "npclassifier_class": null,
+     "npclassifier_pathway": null,
+     "npclassifier_superclass": null,
+     "predicted_structure_smiles": null,
+     "scaffold_family": null,
+     "structure_completeness": null,
+     "structure_route": "B_CLASS",
+     "structure_route_reason": {
+      "code": "class_route",
+      "core": "AFUA_6G06710",
+      "gate": null,
+      "message": "FunBGCeX TC (SHC/OSC) -> TERPENE_SYNTHASE: B_CLASS"
+     },
+     "structure_source": "none"
+    },
+    "consensus_class": "Other",
+    "consolidated_id": "BGC_004_NC_007199.1"
+   },
+   {
+    "bioactivity_properties": {
+     "antibacterial_score": null,
+     "antifungal_score": null,
+     "antiviral_score": null,
+     "bgc_id": "BGC_005_NC_007199.1",
+     "cytotoxic_anticancer_score": null,
+     "deeppk": null,
+     "hba": null,
+     "hbd": null,
+     "immunosuppressive_score": null,
+     "lipinski_violations": null,
+     "logp": null,
+     "metadata": {
+      "admet_ai": null,
+      "consensus_class": "Terpene",
+      "deeppk_requested": false,
+      "monomer_count": 0,
+      "provenance": {
+       "bioactivity_scores": "not_computed",
+       "deeppk": "not_computed",
+       "hba": "not_computed",
+       "hbd": "not_computed",
+       "lipinski_violations": "not_computed",
+       "logp": "not_computed",
+       "molecular_weight": "not_computed",
+       "predicted_targets": "not_computed",
+       "qed": "not_computed",
+       "rotatable_bonds": "not_computed",
+       "tpsa": "not_computed"
+      },
+      "source": "BioactivityPropertiesPredictor",
+      "withheld": {
+       "admet_ai": "route REVIEW: no structure is predicted for this route",
+       "molecular_weight": "route REVIEW: no structure is predicted for this route"
+      }
+     },
+     "method": "not_computed",
+     "molecular_weight": null,
+     "predicted_structure_smiles": null,
+     "predicted_targets": [],
+     "qed": null,
+     "rotatable_bonds": null,
+     "structure_completeness": null,
+     "structure_route": "REVIEW",
+     "structure_route_reason": {
+      "code": "lone_tailoring_prenyltransferase",
+      "core": "AFUA_6G07240",
+      "gate": null,
+      "message": "FunBGCeX PT (UbiA) -> PT_TAILORING: REVIEW"
+     },
+     "structure_source": "none",
+     "tpsa": null
+    },
+    "chemical_classification": {
+     "bgc_id": "BGC_005_NC_007199.1",
+     "bgc_mac_prediction": null,
+     "bgc_mac_probabilities": null,
+     "chamois": null,
+     "classyfire_class": null,
+     "classyfire_kingdom": null,
+     "classyfire_subclass": null,
+     "classyfire_superclass": null,
+     "confidence": null,
+     "funsuite_rule_based_class": "Terpene",
+     "metadata": {
+      "bgc_mac_error": "no region GenBank file located by its coordinates: no antiSMASH directory results/NC_007199.1/antismash",
+      "chamois_requested": false,
+      "consensus_class": "Terpene",
+      "mibig_chemical_class_reason": "no MIBiG hit",
+      "monomer_count": 0,
+      "provenance": {
+       "bgc_mac": "not_computed",
+       "chamois": "not_computed",
+       "classyfire": "not_computed",
+       "funsuite_rule_based_class": "funsuite-heuristic:class-rule",
+       "npclassifier": "not_computed",
+       "scaffold_family": "not_computed"
+      },
+      "region_genbank_file": null,
+      "source": "ChemicalClassifier",
+      "withheld": {
+       "classyfire": "route REVIEW: no structure is predicted for this route",
+       "npclassifier": "route REVIEW: no structure is predicted for this route"
+      }
+     },
+     "method": "funsuite-heuristic:class-rule",
+     "mibig_chemical_class": null,
+     "npclassifier_class": null,
+     "npclassifier_pathway": null,
+     "npclassifier_superclass": null,
+     "predicted_structure_smiles": null,
+     "scaffold_family": null,
+     "structure_completeness": null,
+     "structure_route": "REVIEW",
+     "structure_route_reason": {
+      "code": "lone_tailoring_prenyltransferase",
+      "core": "AFUA_6G07240",
+      "gate": null,
+      "message": "FunBGCeX PT (UbiA) -> PT_TAILORING: REVIEW"
+     },
+     "structure_source": "none"
+    },
+    "consensus_class": "Terpene",
+    "consolidated_id": "BGC_005_NC_007199.1"
+   },
+   {
+    "bioactivity_properties": {
+     "antibacterial_score": null,
+     "antifungal_score": null,
+     "antiviral_score": null,
+     "bgc_id": "BGC_006_NC_007199.1",
+     "cytotoxic_anticancer_score": null,
+     "deeppk": null,
+     "hba": null,
+     "hbd": null,
+     "immunosuppressive_score": null,
+     "lipinski_violations": null,
+     "logp": null,
+     "metadata": {
+      "admet_ai": null,
+      "consensus_class": "NRPS",
+      "deeppk_requested": false,
+      "monomer_count": 0,
+      "provenance": {
+       "bioactivity_scores": "not_computed",
+       "deeppk": "not_computed",
+       "hba": "not_computed",
+       "hbd": "not_computed",
+       "lipinski_violations": "not_computed",
+       "logp": "not_computed",
+       "molecular_weight": "not_computed",
+       "predicted_targets": "not_computed",
+       "qed": "not_computed",
+       "rotatable_bonds": "not_computed",
+       "tpsa": "not_computed"
+      },
+      "source": "BioactivityPropertiesPredictor",
+      "withheld": {
+       "admet_ai": "route A_PARTIAL: no structure is predicted for this route",
+       "molecular_weight": "route A_PARTIAL: no structure is predicted for this route"
+      }
+     },
+     "method": "not_computed",
+     "molecular_weight": null,
+     "predicted_structure_smiles": null,
+     "predicted_targets": [],
+     "qed": null,
+     "rotatable_bonds": null,
+     "structure_completeness": null,
+     "structure_route": "A_PARTIAL",
+     "structure_route_reason": {
+      "code": "class_route",
+      "core": "AFUA_6G08560",
+      "gate": null,
+      "message": "antiSMASH NRPS-like, FunBGCeX NRPS-like -> NRPS_LIKE: A_PARTIAL"
+     },
+     "structure_source": "none",
+     "tpsa": null
+    },
+    "chemical_classification": {
+     "bgc_id": "BGC_006_NC_007199.1",
+     "bgc_mac_prediction": null,
+     "bgc_mac_probabilities": null,
+     "chamois": null,
+     "classyfire_class": null,
+     "classyfire_kingdom": null,
+     "classyfire_subclass": null,
+     "classyfire_superclass": null,
+     "confidence": null,
+     "funsuite_rule_based_class": "NRP",
+     "metadata": {
+      "bgc_mac_error": "no region GenBank file located by its coordinates: no antiSMASH directory results/NC_007199.1/antismash",
+      "chamois_requested": false,
+      "consensus_class": "NRPS",
+      "mibig_chemical_class_reason": "no MIBiG hit",
+      "monomer_count": 0,
+      "provenance": {
+       "bgc_mac": "not_computed",
+       "chamois": "not_computed",
+       "classyfire": "not_computed",
+       "funsuite_rule_based_class": "funsuite-heuristic:class-rule",
+       "npclassifier": "not_computed",
+       "scaffold_family": "not_computed"
+      },
+      "region_genbank_file": null,
+      "source": "ChemicalClassifier",
+      "withheld": {
+       "classyfire": "route A_PARTIAL: no structure is predicted for this route",
+       "npclassifier": "route A_PARTIAL: no structure is predicted for this route"
+      }
+     },
+     "method": "funsuite-heuristic:class-rule",
+     "mibig_chemical_class": null,
+     "npclassifier_class": null,
+     "npclassifier_pathway": null,
+     "npclassifier_superclass": null,
+     "predicted_structure_smiles": null,
+     "scaffold_family": null,
+     "structure_completeness": null,
+     "structure_route": "A_PARTIAL",
+     "structure_route_reason": {
+      "code": "class_route",
+      "core": "AFUA_6G08560",
+      "gate": null,
+      "message": "antiSMASH NRPS-like, FunBGCeX NRPS-like -> NRPS_LIKE: A_PARTIAL"
+     },
+     "structure_source": "none"
+    },
+    "consensus_class": "NRPS",
+    "consolidated_id": "BGC_006_NC_007199.1"
+   },
+   {
+    "bioactivity_properties": {
+     "antibacterial_score": null,
+     "antifungal_score": null,
+     "antiviral_score": null,
+     "bgc_id": "BGC_007_NC_007199.1",
+     "cytotoxic_anticancer_score": null,
+     "deeppk": null,
+     "hba": null,
+     "hbd": null,
+     "immunosuppressive_score": null,
+     "lipinski_violations": null,
+     "logp": null,
+     "metadata": {
+      "admet_ai": null,
+      "consensus_class": "NRPS",
+      "deeppk_requested": false,
+      "monomer_count": 0,
+      "provenance": {
+       "bioactivity_scores": "not_computed",
+       "deeppk": "not_computed",
+       "hba": "not_computed",
+       "hbd": "not_computed",
+       "lipinski_violations": "not_computed",
+       "logp": "not_computed",
+       "molecular_weight": "not_computed",
+       "predicted_targets": "not_computed",
+       "qed": "not_computed",
+       "rotatable_bonds": "not_computed",
+       "tpsa": "not_computed"
+      },
+      "source": "BioactivityPropertiesPredictor",
+      "withheld": {
+       "admet_ai": "route B_CLASS: no structure is predicted for this route",
+       "molecular_weight": "route B_CLASS: no structure is predicted for this route"
+      }
+     },
+     "method": "not_computed",
+     "molecular_weight": null,
+     "predicted_structure_smiles": null,
+     "predicted_targets": [],
+     "qed": null,
+     "rotatable_bonds": null,
+     "structure_completeness": null,
+     "structure_route": "B_CLASS",
+     "structure_route_reason": {
+      "code": "class_route",
+      "core": "AFUA_6G09770",
+      "gate": null,
+      "message": "antiSMASH terpene, FunBGCeX chimeric TS -> TERPENE_SYNTHASE: B_CLASS"
+     },
+     "structure_source": "none",
+     "tpsa": null
+    },
+    "chemical_classification": {
+     "bgc_id": "BGC_007_NC_007199.1",
+     "bgc_mac_prediction": null,
+     "bgc_mac_probabilities": null,
+     "chamois": null,
+     "classyfire_class": null,
+     "classyfire_kingdom": null,
+     "classyfire_subclass": null,
+     "classyfire_superclass": null,
+     "confidence": null,
+     "funsuite_rule_based_class": "NRP",
+     "metadata": {
+      "bgc_mac_error": "no region GenBank file located by its coordinates: no antiSMASH directory results/NC_007199.1/antismash",
+      "chamois_requested": false,
+      "consensus_class": "NRPS",
+      "monomer_count": 0,
+      "provenance": {
+       "bgc_mac": "not_computed",
+       "chamois": "not_computed",
+       "classyfire": "not_computed",
+       "funsuite_rule_based_class": "funsuite-heuristic:class-rule",
+       "npclassifier": "not_computed",
+       "scaffold_family": "not_computed"
+      },
+      "region_genbank_file": null,
+      "source": "ChemicalClassifier",
+      "withheld": {
+       "classyfire": "route B_CLASS: no structure is predicted for this route",
+       "npclassifier": "route B_CLASS: no structure is predicted for this route"
+      }
+     },
+     "method": "funsuite-heuristic:class-rule",
+     "mibig_chemical_class": "terpene",
+     "npclassifier_class": null,
+     "npclassifier_pathway": null,
+     "npclassifier_superclass": null,
+     "predicted_structure_smiles": null,
+     "scaffold_family": null,
+     "structure_completeness": null,
+     "structure_route": "B_CLASS",
+     "structure_route_reason": {
+      "code": "class_route",
+      "core": "AFUA_6G09770",
+      "gate": null,
+      "message": "antiSMASH terpene, FunBGCeX chimeric TS -> TERPENE_SYNTHASE: B_CLASS"
+     },
+     "structure_source": "none"
+    },
+    "consensus_class": "NRPS",
+    "consolidated_id": "BGC_007_NC_007199.1"
+   },
+   {
+    "bioactivity_properties": {
+     "antibacterial_score": null,
+     "antifungal_score": null,
+     "antiviral_score": null,
+     "bgc_id": "BGC_008_NC_007199.1",
+     "cytotoxic_anticancer_score": null,
+     "deeppk": null,
+     "hba": 4,
+     "hbd": 5,
+     "immunosuppressive_score": null,
+     "lipinski_violations": 0,
+     "logp": -0.27709999999999924,
+     "metadata": {
+      "admet_ai": {
+       "admet": {
+        "AMES": 0.7965396,
+        "BBB_Martins": 0.3925696,
+        "Bioavailability_Ma": 0.65694714,
+        "CYP1A2_Veith": 0.014255801,
+        "CYP2C19_Veith": 0.059303712,
+        "CYP2C9_Substrate_CarbonMangels": 0.0956225,
+        "CYP2C9_Veith": 0.03682875,
+        "CYP2D6_Substrate_CarbonMangels": 0.08826365,
+        "CYP2D6_Veith": 0.056018192,
+        "CYP3A4_Substrate_CarbonMangels": 0.44003358,
+        "CYP3A4_Veith": 0.13838199,
+        "Caco2_Wang": -5.6443834,
+        "Carcinogens_Lagunin": 0.15079157,
+        "Clearance_Hepatocyte_AZ": -9.377365,
+        "Clearance_Microsome_AZ": 31.219517,
+        "ClinTox": 0.4284126,
+        "DILI": 0.5122682,
+        "HIA_Hou": 0.75379306,
+        "Half_Life_Obach": 10.039041,
+        "HydrationFreeEnergy_FreeSolv": -19.251827,
+        "LD50_Zhu": 3.8502133,
+        "Lipophilicity_AstraZeneca": 1.794871,
+        "NR-AR": 0.080784775,
+        "NR-AR-LBD": 0.08582113,
+        "NR-AhR": 0.08826922,
+        "NR-Aromatase": 0.06256343,
+        "NR-ER": 0.1737456,
+        "NR-ER-LBD": 0.06799401,
+        "NR-PPAR-gamma": 0.039850287,
+        "PAMPA_NCATS": 0.15025261,
+        "PPBR_AZ": 70.59789,
+        "Pgp_Broccatelli": 0.10303049,
+        "SR-ARE": 0.19769274,
+        "SR-ATAD5": 0.11754508,
+        "SR-HSE": 0.05515957,
+        "SR-MMP": 0.047970954,
+        "SR-p53": 0.22987871,
+        "Skin_Reaction": 0.48412094,
+        "Solubility_AqSolDB": -2.8619657,
+        "VDss_Lombardo": -0.37065744,
+        "hERG": 0.38308817
+       },
+       "drugbank_percentiles": {
+        "AMES_drugbank_approved_percentile": 94.90333919156416,
+        "BBB_Martins_drugbank_approved_percentile": 25.06151142355009,
+        "BRENK_alert_drugbank_approved_percentile": 25.869947275922673,
+        "Bioavailability_Ma_drugbank_approved_percentile": 27.803163444639722,
+        "CYP1A2_Veith_drugbank_approved_percentile": 33.84885764499121,
+        "CYP2C19_Veith_drugbank_approved_percentile": 42.81195079086116,
+        "CYP2C9_Substrate_CarbonMangels_drugbank_approved_percentile": 35.85237258347979,
+        "CYP2C9_Veith_drugbank_approved_percentile": 50.72056239015818,
+        "CYP2D6_Substrate_CarbonMangels_drugbank_approved_percentile": 44.07732864674868,
+        "CYP2D6_Veith_drugbank_approved_percentile": 50.82601054481547,
+        "CYP3A4_Substrate_CarbonMangels_drugbank_approved_percentile": 49.45518453427066,
+        "CYP3A4_Veith_drugbank_approved_percentile": 62.70650263620387,
+        "Caco2_Wang_drugbank_approved_percentile": 20.597539543057998,
+        "Carcinogens_Lagunin_drugbank_approved_percentile": 45.9402460456942,
+        "Clearance_Hepatocyte_AZ_drugbank_approved_percentile": 9.314586994727593,
+        "Clearance_Microsome_AZ_drugbank_approved_percentile": 55.149384885764505,
+        "ClinTox_drugbank_approved_percentile": 88.01405975395431,
+        "DILI_drugbank_approved_percentile": 56.16871704745167,
+        "HIA_Hou_drugbank_approved_percentile": 21.15992970123023,
+        "Half_Life_Obach_drugbank_approved_percentile": 40.03514938488577,
+        "HydrationFreeEnergy_FreeSolv_drugbank_approved_percentile": 18.242530755711776,
+        "LD50_Zhu_drugbank_approved_percentile": 97.68014059753955,
+        "Lipinski_drugbank_approved_percentile": 63.44463971880493,
+        "Lipophilicity_AstraZeneca_drugbank_approved_percentile": 58.383128295254835,
+        "NIH_alert_drugbank_approved_percentile": 37.188049209138846,
+        "NR-AR-LBD_drugbank_approved_percentile": 89.38488576449913,
+        "NR-AR_drugbank_approved_percentile": 88.04920913884008,
+        "NR-AhR_drugbank_approved_percentile": 69.77152899824253,
+        "NR-Aromatase_drugbank_approved_percentile": 68.08435852372584,
+        "NR-ER-LBD_drugbank_approved_percentile": 81.12478031634447,
+        "NR-ER_drugbank_approved_percentile": 79.75395430579965,
+        "NR-PPAR-gamma_drugbank_approved_percentile": 77.11775043936731,
+        "PAINS_alert_drugbank_approved_percentile": 47.59226713532514,
+        "PAMPA_NCATS_drugbank_approved_percentile": 19.68365553602812,
+        "PPBR_AZ_drugbank_approved_percentile": 46.5377855887522,
+        "Pgp_Broccatelli_drugbank_approved_percentile": 53.18101933216169,
+        "QED_drugbank_approved_percentile": 43.16344463971881,
+        "SR-ARE_drugbank_approved_percentile": 61.15992970123023,
+        "SR-ATAD5_drugbank_approved_percentile": 88.2249560632689,
+        "SR-HSE_drugbank_approved_percentile": 74.2706502636204,
+        "SR-MMP_drugbank_approved_percentile": 54.30579964850616,
+        "SR-p53_drugbank_approved_percentile": 86.57293497363797,
+        "Skin_Reaction_drugbank_approved_percentile": 44.67486818980668,
+        "Solubility_AqSolDB_drugbank_approved_percentile": 55.289982425307564,
+        "VDss_Lombardo_drugbank_approved_percentile": 32.196836555360285,
+        "hERG_drugbank_approved_percentile": 56.8365553602812,
+        "hydrogen_bond_acceptors_drugbank_approved_percentile": 48.55887521968366,
+        "hydrogen_bond_donors_drugbank_approved_percentile": 91.493848857645,
+        "logP_drugbank_approved_percentile": 19.507908611599298,
+        "molecular_weight_drugbank_approved_percentile": 65.37785588752197,
+        "stereo_centers_drugbank_approved_percentile": 81.28295254833041,
+        "tpsa_drugbank_approved_percentile": 81.8980667838313
+       },
+       "method": "upstream:admet-ai@2.0.1",
+       "physchem": {
+        "BRENK_alert": 0.0,
+        "Lipinski": 4.0,
+        "NIH_alert": 0.0,
+        "PAINS_alert": 0.0,
+        "QED": 0.4752048747836254,
+        "hydrogen_bond_acceptors": 4.0,
+        "hydrogen_bond_donors": 5.0,
+        "logP": -0.27709999999999924,
+        "molecular_weight": 399.45100000000014,
+        "stereo_centers": 4.0,
+        "tpsa": 132.19
+       }
+      },
+      "consensus_class": "NRPS",
+      "deeppk_requested": false,
+      "monomer_count": 4,
+      "provenance": {
+       "bioactivity_scores": "not_computed",
+       "deeppk": "not_computed",
+       "hba": "upstream:admet-ai@2.0.1",
+       "hbd": "upstream:admet-ai@2.0.1",
+       "lipinski_violations": "upstream:admet-ai@2.0.1",
+       "logp": "upstream:admet-ai@2.0.1",
+       "molecular_weight": "upstream:pikachu-chem@1.1.6",
+       "predicted_targets": "not_computed",
+       "qed": "upstream:admet-ai@2.0.1",
+       "rotatable_bonds": "not_computed",
+       "tpsa": "upstream:admet-ai@2.0.1"
+      },
+      "source": "BioactivityPropertiesPredictor"
+     },
+     "method": "upstream:admet-ai@2.0.1",
+     "molecular_weight": 399.45,
+     "predicted_structure_smiles": "C[C@H](NC(=O)[C@@H](NC(=O)[C@@H](NC(=O)[C@H](N2)Cc(c[nH]3)c1c3cccc1)C)C)C2=O",
+     "predicted_targets": [],
+     "qed": 0.4752048747836254,
+     "rotatable_bonds": null,
+     "structure_completeness": {
+      "method": "funsuite-heuristic:wildcard-atom",
+      "reason": null,
+      "status": "complete",
+      "toolkit": "pikachu-chem@1.1.6",
+      "unassigned_modules": [],
+      "wildcard_atoms": 0
+     },
+     "structure_route": "A_ASSEMBLE",
+     "structure_route_reason": {
+      "code": "class_route",
+      "core": "AFUA_6G12050",
+      "gate": null,
+      "message": "antiSMASH NRPS, FunBGCeX NRPS -> NRPS_MODULAR: A_ASSEMBLE"
+     },
+     "structure_source": "assembled",
+     "tpsa": 132.19
+    },
+    "chemical_classification": {
+     "bgc_id": "BGC_008_NC_007199.1",
+     "bgc_mac_prediction": null,
+     "bgc_mac_probabilities": null,
+     "chamois": null,
+     "classyfire_class": null,
+     "classyfire_kingdom": null,
+     "classyfire_subclass": null,
+     "classyfire_superclass": null,
+     "confidence": null,
+     "funsuite_rule_based_class": "NRP",
+     "metadata": {
+      "bgc_mac_error": "no region GenBank file located by its coordinates: no antiSMASH directory results/NC_007199.1/antismash",
+      "chamois_requested": false,
+      "classyfire_error": "ClassyFire gave no usable answer for query submission for GUSRNCDVNLCVEM-CENBSLRLSA-N after 1 attempt(s): HTTP 500 from ClassyFire for query submission for GUSRNCDVNLCVEM-CENBSLRLSA-N, body 'Internal Server Error' (the service is overloaded or its classifier back end is down)",
+      "classyfire_http_status": 500,
+      "consensus_class": "NRPS",
+      "cyclic_smiles_count": 1,
+      "is_cyclic": true,
+      "monomer_count": 4,
+      "npclassifier": {
+       "class_results": [
+        "Cyclic peptides"
+       ],
+       "isglycoside": false,
+       "method": "upstream:npclassifier@78e52f1d2748-zenodo-5068687",
+       "model_record": "zenodo-5068687",
+       "models": [
+        "NP_classifier_class_V1.hdf5",
+        "NP_classifier_pathway_V1.hdf5",
+        "NP_classifier_superclass_V1.hdf5"
+       ],
+       "pathway_results": [
+        "Amino acids and Peptides"
+       ],
+       "smiles": "C[C@H](NC(=O)[C@@H](NC(=O)[C@@H](NC(=O)[C@H](N2)Cc(c[nH]3)c1c3cccc1)C)C)C2=O",
+       "superclass_results": [
+        "Oligopeptides"
+       ],
+       "tensorflow": "2.10.0",
+       "upstream_commit": "78e52f1d27484841b303417dc2847430036092d6"
+      },
+      "predicted_structure_smiles": "C[C@H](NC(=O)[C@@H](NC(=O)[C@@H](NC(=O)[C@H](N2)Cc(c[nH]3)c1c3cccc1)C)C)C2=O",
+      "provenance": {
+       "bgc_mac": "not_computed",
+       "chamois": "not_computed",
+       "classyfire": "not_computed",
+       "funsuite_rule_based_class": "funsuite-heuristic:class-rule",
+       "npclassifier": "upstream:npclassifier@78e52f1d2748-zenodo-5068687",
+       "scaffold_family": "not_computed"
+      },
+      "region_genbank_file": null,
+      "source": "ChemicalClassifier"
+     },
+     "method": "funsuite-heuristic:class-rule",
+     "mibig_chemical_class": "NRPS:Type I",
+     "npclassifier_class": "Cyclic peptides",
+     "npclassifier_pathway": "Amino acids and Peptides",
+     "npclassifier_superclass": "Oligopeptides",
+     "predicted_structure_smiles": "C[C@H](NC(=O)[C@@H](NC(=O)[C@@H](NC(=O)[C@H](N2)Cc(c[nH]3)c1c3cccc1)C)C)C2=O",
+     "scaffold_family": null,
+     "structure_completeness": {
+      "method": "funsuite-heuristic:wildcard-atom",
+      "reason": null,
+      "status": "complete",
+      "toolkit": "pikachu-chem@1.1.6",
+      "unassigned_modules": [],
+      "wildcard_atoms": 0
+     },
+     "structure_route": "A_ASSEMBLE",
+     "structure_route_reason": {
+      "code": "class_route",
+      "core": "AFUA_6G12050",
+      "gate": null,
+      "message": "antiSMASH NRPS, FunBGCeX NRPS -> NRPS_MODULAR: A_ASSEMBLE"
+     },
+     "structure_source": "assembled"
+    },
+    "consensus_class": "NRPS",
+    "consolidated_id": "BGC_008_NC_007199.1"
+   },
+   {
+    "bioactivity_properties": {
+     "antibacterial_score": null,
+     "antifungal_score": null,
+     "antiviral_score": null,
+     "bgc_id": "BGC_009_NC_007199.1",
+     "cytotoxic_anticancer_score": null,
+     "deeppk": null,
+     "hba": null,
+     "hbd": null,
+     "immunosuppressive_score": null,
+     "lipinski_violations": null,
+     "logp": null,
+     "metadata": {
+      "admet_ai": null,
+      "consensus_class": "PKS",
+      "deeppk_requested": false,
+      "monomer_count": 0,
+      "provenance": {
+       "bioactivity_scores": "not_computed",
+       "deeppk": "not_computed",
+       "hba": "not_computed",
+       "hbd": "not_computed",
+       "lipinski_violations": "not_computed",
+       "logp": "not_computed",
+       "molecular_weight": "not_computed",
+       "predicted_targets": "not_computed",
+       "qed": "not_computed",
+       "rotatable_bonds": "not_computed",
+       "tpsa": "not_computed"
+      },
+      "source": "BioactivityPropertiesPredictor",
+      "withheld": {
+       "admet_ai": "route B_CLASS: no structure is predicted for this route",
+       "molecular_weight": "route B_CLASS: no structure is predicted for this route"
+      }
+     },
+     "method": "not_computed",
+     "molecular_weight": null,
+     "predicted_structure_smiles": null,
+     "predicted_targets": [],
+     "qed": null,
+     "rotatable_bonds": null,
+     "structure_completeness": null,
+     "structure_route": "B_CLASS",
+     "structure_route_reason": {
+      "code": "class_route",
+      "core": "AFUA_6G13950",
+      "gate": null,
+      "message": "antiSMASH terpene, FunBGCeX TC (Pyr4), f-BGM TC -> TERPENE_SYNTHASE: B_CLASS"
+     },
+     "structure_source": "none",
+     "tpsa": null
+    },
+    "chemical_classification": {
+     "bgc_id": "BGC_009_NC_007199.1",
+     "bgc_mac_prediction": null,
+     "bgc_mac_probabilities": null,
+     "chamois": null,
+     "classyfire_class": null,
+     "classyfire_kingdom": null,
+     "classyfire_subclass": null,
+     "classyfire_superclass": null,
+     "confidence": null,
+     "funsuite_rule_based_class": "Polyketide",
+     "metadata": {
+      "bgc_mac_error": "no region GenBank file located by its coordinates: no antiSMASH directory results/NC_007199.1/antismash",
+      "chamois_requested": false,
+      "consensus_class": "PKS",
+      "monomer_count": 0,
+      "provenance": {
+       "bgc_mac": "not_computed",
+       "chamois": "not_computed",
+       "classyfire": "not_computed",
+       "funsuite_rule_based_class": "funsuite-heuristic:class-rule",
+       "npclassifier": "not_computed",
+       "scaffold_family": "not_computed"
+      },
+      "region_genbank_file": null,
+      "source": "ChemicalClassifier",
+      "withheld": {
+       "classyfire": "route B_CLASS: no structure is predicted for this route",
+       "npclassifier": "route B_CLASS: no structure is predicted for this route"
+      }
+     },
+     "method": "funsuite-heuristic:class-rule",
+     "mibig_chemical_class": "PKS",
+     "npclassifier_class": null,
+     "npclassifier_pathway": null,
+     "npclassifier_superclass": null,
+     "predicted_structure_smiles": null,
+     "scaffold_family": null,
+     "structure_completeness": null,
+     "structure_route": "B_CLASS",
+     "structure_route_reason": {
+      "code": "class_route",
+      "core": "AFUA_6G13950",
+      "gate": null,
+      "message": "antiSMASH terpene, FunBGCeX TC (Pyr4), f-BGM TC -> TERPENE_SYNTHASE: B_CLASS"
+     },
+     "structure_source": "none"
+    },
+    "consensus_class": "PKS",
+    "consolidated_id": "BGC_009_NC_007199.1"
+   }
+  ],
+  "sample_id": "NC_007199.1"
+ },
+ "cfok": {
+  "bgcs": [
+   {
+    "bioactivity_properties": {
+     "antibacterial_score": null,
+     "antifungal_score": null,
+     "antiviral_score": null,
+     "bgc_id": "BGC_001_NC_007199.1",
+     "cytotoxic_anticancer_score": null,
+     "deeppk": null,
+     "hba": null,
+     "hbd": null,
+     "immunosuppressive_score": null,
+     "lipinski_violations": null,
+     "logp": null,
+     "metadata": {
+      "admet_ai": null,
+      "consensus_class": "Terpene",
+      "deeppk_requested": false,
+      "monomer_count": 0,
+      "provenance": {
+       "bioactivity_scores": "not_computed",
+       "deeppk": "not_computed",
+       "hba": "not_computed",
+       "hbd": "not_computed",
+       "lipinski_violations": "not_computed",
+       "logp": "not_computed",
+       "molecular_weight": "not_computed",
+       "predicted_targets": "not_computed",
+       "qed": "not_computed",
+       "rotatable_bonds": "not_computed",
+       "tpsa": "not_computed"
+      },
+      "source": "BioactivityPropertiesPredictor",
+      "withheld": {
+       "admet_ai": "route B_CLASS: no structure is predicted for this route",
+       "molecular_weight": "route B_CLASS: no structure is predicted for this route"
+      }
+     },
+     "method": "not_computed",
+     "molecular_weight": null,
+     "predicted_structure_smiles": null,
+     "predicted_targets": [],
+     "qed": null,
+     "rotatable_bonds": null,
+     "structure_completeness": null,
+     "structure_route": "B_CLASS",
+     "structure_route_reason": {
+      "code": "class_route",
+      "core": "AFUA_6G00460",
+      "gate": null,
+      "message": "antiSMASH terpene, FunBGCeX TC (Pyr4) -> TERPENE_SYNTHASE: B_CLASS"
+     },
+     "structure_source": "none",
+     "tpsa": null
+    },
+    "chemical_classification": {
+     "bgc_id": "BGC_001_NC_007199.1",
+     "bgc_mac_prediction": null,
+     "bgc_mac_probabilities": null,
+     "chamois": null,
+     "classyfire_class": null,
+     "classyfire_kingdom": null,
+     "classyfire_subclass": null,
+     "classyfire_superclass": null,
+     "confidence": null,
+     "funsuite_rule_based_class": "Terpene",
+     "metadata": {
+      "bgc_mac_error": "skipped (--skip-bgc-mac)",
+      "chamois_requested": false,
+      "consensus_class": "Terpene",
+      "mibig_chemical_class_reason": "no MIBiG hit",
+      "monomer_count": 0,
+      "provenance": {
+       "bgc_mac": "not_computed",
+       "chamois": "not_computed",
+       "classyfire": "not_computed",
+       "funsuite_rule_based_class": "funsuite-heuristic:class-rule",
+       "npclassifier": "not_computed",
+       "scaffold_family": "not_computed"
+      },
+      "source": "ChemicalClassifier",
+      "withheld": {
+       "classyfire": "route B_CLASS: no structure is predicted for this route",
+       "npclassifier": "route B_CLASS: no structure is predicted for this route"
+      }
+     },
+     "method": "funsuite-heuristic:class-rule",
+     "mibig_chemical_class": null,
+     "npclassifier_class": null,
+     "npclassifier_pathway": null,
+     "npclassifier_superclass": null,
+     "predicted_structure_smiles": null,
+     "scaffold_family": null,
+     "structure_completeness": null,
+     "structure_route": "B_CLASS",
+     "structure_route_reason": {
+      "code": "class_route",
+      "core": "AFUA_6G00460",
+      "gate": null,
+      "message": "antiSMASH terpene, FunBGCeX TC (Pyr4) -> TERPENE_SYNTHASE: B_CLASS"
+     },
+     "structure_source": "none"
+    },
+    "consensus_class": "Terpene",
+    "consolidated_id": "BGC_001_NC_007199.1"
+   },
+   {
+    "bioactivity_properties": {
+     "antibacterial_score": null,
+     "antifungal_score": null,
+     "antiviral_score": null,
+     "bgc_id": "BGC_002_NC_007199.1",
+     "cytotoxic_anticancer_score": null,
+     "deeppk": null,
+     "hba": null,
+     "hbd": null,
+     "immunosuppressive_score": null,
+     "lipinski_violations": null,
+     "logp": null,
+     "metadata": {
+      "admet_ai": null,
+      "consensus_class": "RiPP",
+      "deeppk_requested": false,
+      "monomer_count": 0,
+      "provenance": {
+       "bioactivity_scores": "not_computed",
+       "deeppk": "not_computed",
+       "hba": "not_computed",
+       "hbd": "not_computed",
+       "lipinski_violations": "not_computed",
+       "logp": "not_computed",
+       "molecular_weight": "not_computed",
+       "predicted_targets": "not_computed",
+       "qed": "not_computed",
+       "rotatable_bonds": "not_computed",
+       "tpsa": "not_computed"
+      },
+      "source": "BioactivityPropertiesPredictor",
+      "withheld": {
+       "admet_ai": "route A_PARTIAL: no structure is predicted for this route",
+       "molecular_weight": "route A_PARTIAL: no structure is predicted for this route"
+      }
+     },
+     "method": "not_computed",
+     "molecular_weight": null,
+     "predicted_structure_smiles": null,
+     "predicted_targets": [],
+     "qed": null,
+     "rotatable_bonds": null,
+     "structure_completeness": null,
+     "structure_route": "A_PARTIAL",
+     "structure_route_reason": {
+      "code": "class_route",
+      "core": "AFUA_6G00690",
+      "gate": null,
+      "message": "FunBGCeX RiPP PP -> RIPP_FUNGAL: A_PARTIAL"
+     },
+     "structure_source": "none",
+     "tpsa": null
+    },
+    "chemical_classification": {
+     "bgc_id": "BGC_002_NC_007199.1",
+     "bgc_mac_prediction": null,
+     "bgc_mac_probabilities": null,
+     "chamois": null,
+     "classyfire_class": null,
+     "classyfire_kingdom": null,
+     "classyfire_subclass": null,
+     "classyfire_superclass": null,
+     "confidence": null,
+     "funsuite_rule_based_class": null,
+     "metadata": {
+      "bgc_mac_error": "skipped (--skip-bgc-mac)",
+      "chamois_requested": false,
+      "consensus_class": "RiPP",
+      "mibig_chemical_class_reason": "no MIBiG hit",
+      "monomer_count": 0,
+      "provenance": {
+       "bgc_mac": "not_computed",
+       "chamois": "not_computed",
+       "classyfire": "not_computed",
+       "funsuite_rule_based_class": "not_computed",
+       "npclassifier": "not_computed",
+       "scaffold_family": "not_computed"
+      },
+      "source": "ChemicalClassifier",
+      "withheld": {
+       "classyfire": "route A_PARTIAL: no structure is predicted for this route",
+       "npclassifier": "route A_PARTIAL: no structure is predicted for this route"
+      }
+     },
+     "method": "not_computed",
+     "mibig_chemical_class": null,
+     "npclassifier_class": null,
+     "npclassifier_pathway": null,
+     "npclassifier_superclass": null,
+     "predicted_structure_smiles": null,
+     "scaffold_family": null,
+     "structure_completeness": null,
+     "structure_route": "A_PARTIAL",
+     "structure_route_reason": {
+      "code": "class_route",
+      "core": "AFUA_6G00690",
+      "gate": null,
+      "message": "FunBGCeX RiPP PP -> RIPP_FUNGAL: A_PARTIAL"
+     },
+     "structure_source": "none"
+    },
+    "consensus_class": "RiPP",
+    "consolidated_id": "BGC_002_NC_007199.1"
+   },
+   {
+    "bioactivity_properties": {
+     "antibacterial_score": null,
+     "antifungal_score": null,
+     "antiviral_score": null,
+     "bgc_id": "BGC_003_NC_007199.1",
+     "cytotoxic_anticancer_score": null,
+     "deeppk": null,
+     "hba": null,
+     "hbd": null,
+     "immunosuppressive_score": null,
+     "lipinski_violations": null,
+     "logp": null,
+     "metadata": {
+      "admet_ai": null,
+      "consensus_class": "NRPS",
+      "deeppk_requested": false,
+      "monomer_count": 0,
+      "provenance": {
+       "bioactivity_scores": "not_computed",
+       "deeppk": "not_computed",
+       "hba": "not_computed",
+       "hbd": "not_computed",
+       "lipinski_violations": "not_computed",
+       "logp": "not_computed",
+       "molecular_weight": "not_computed",
+       "predicted_targets": "not_computed",
+       "qed": "not_computed",
+       "rotatable_bonds": "not_computed",
+       "tpsa": "not_computed"
+      },
+      "source": "BioactivityPropertiesPredictor",
+      "withheld": {
+       "admet_ai": "route A_PARTIAL: no structure is predicted for this route",
+       "molecular_weight": "route A_PARTIAL: no structure is predicted for this route"
+      }
+     },
+     "method": "not_computed",
+     "molecular_weight": null,
+     "predicted_structure_smiles": null,
+     "predicted_targets": [],
+     "qed": null,
+     "rotatable_bonds": null,
+     "structure_completeness": null,
+     "structure_route": "A_PARTIAL",
+     "structure_route_reason": {
+      "code": "class_route",
+      "core": "AFUA_6G03480",
+      "gate": null,
+      "message": "antiSMASH NRPS-like, FunBGCeX NRPS-like -> NRPS_LIKE: A_PARTIAL"
+     },
+     "structure_source": "none",
+     "tpsa": null
+    },
+    "chemical_classification": {
+     "bgc_id": "BGC_003_NC_007199.1",
+     "bgc_mac_prediction": null,
+     "bgc_mac_probabilities": null,
+     "chamois": null,
+     "classyfire_class": null,
+     "classyfire_kingdom": null,
+     "classyfire_subclass": null,
+     "classyfire_superclass": null,
+     "confidence": null,
+     "funsuite_rule_based_class": "NRP",
+     "metadata": {
+      "bgc_mac_error": "skipped (--skip-bgc-mac)",
+      "chamois_requested": false,
+      "consensus_class": "NRPS",
+      "monomer_count": 0,
+      "provenance": {
+       "bgc_mac": "not_computed",
+       "chamois": "not_computed",
+       "classyfire": "not_computed",
+       "funsuite_rule_based_class": "funsuite-heuristic:class-rule",
+       "npclassifier": "not_computed",
+       "scaffold_family": "not_computed"
+      },
+      "source": "ChemicalClassifier",
+      "withheld": {
+       "classyfire": "route A_PARTIAL: no structure is predicted for this route",
+       "npclassifier": "route A_PARTIAL: no structure is predicted for this route"
+      }
+     },
+     "method": "funsuite-heuristic:class-rule",
+     "mibig_chemical_class": "NRPS:Type I",
+     "npclassifier_class": null,
+     "npclassifier_pathway": null,
+     "npclassifier_superclass": null,
+     "predicted_structure_smiles": null,
+     "scaffold_family": null,
+     "structure_completeness": null,
+     "structure_route": "A_PARTIAL",
+     "structure_route_reason": {
+      "code": "class_route",
+      "core": "AFUA_6G03480",
+      "gate": null,
+      "message": "antiSMASH NRPS-like, FunBGCeX NRPS-like -> NRPS_LIKE: A_PARTIAL"
+     },
+     "structure_source": "none"
+    },
+    "consensus_class": "NRPS",
+    "consolidated_id": "BGC_003_NC_007199.1"
+   },
+   {
+    "bioactivity_properties": {
+     "antibacterial_score": null,
+     "antifungal_score": null,
+     "antiviral_score": null,
+     "bgc_id": "BGC_004_NC_007199.1",
+     "cytotoxic_anticancer_score": null,
+     "deeppk": null,
+     "hba": null,
+     "hbd": null,
+     "immunosuppressive_score": null,
+     "lipinski_violations": null,
+     "logp": null,
+     "metadata": {
+      "admet_ai": null,
+      "consensus_class": "Other",
+      "deeppk_requested": false,
+      "monomer_count": 0,
+      "provenance": {
+       "bioactivity_scores": "not_computed",
+       "deeppk": "not_computed",
+       "hba": "not_computed",
+       "hbd": "not_computed",
+       "lipinski_violations": "not_computed",
+       "logp": "not_computed",
+       "molecular_weight": "not_computed",
+       "predicted_targets": "not_computed",
+       "qed": "not_computed",
+       "rotatable_bonds": "not_computed",
+       "tpsa": "not_computed"
+      },
+      "source": "BioactivityPropertiesPredictor",
+      "withheld": {
+       "admet_ai": "route B_CLASS: no structure is predicted for this route",
+       "molecular_weight": "route B_CLASS: no structure is predicted for this route"
+      }
+     },
+     "method": "not_computed",
+     "molecular_weight": null,
+     "predicted_structure_smiles": null,
+     "predicted_targets": [],
+     "qed": null,
+     "rotatable_bonds": null,
+     "structure_completeness": null,
+     "structure_route": "B_CLASS",
+     "structure_route_reason": {
+      "code": "class_route",
+      "core": "AFUA_6G06710",
+      "gate": null,
+      "message": "FunBGCeX TC (SHC/OSC) -> TERPENE_SYNTHASE: B_CLASS"
+     },
+     "structure_source": "none",
+     "tpsa": null
+    },
+    "chemical_classification": {
+     "bgc_id": "BGC_004_NC_007199.1",
+     "bgc_mac_prediction": null,
+     "bgc_mac_probabilities": null,
+     "chamois": null,
+     "classyfire_class": null,
+     "classyfire_kingdom": null,
+     "classyfire_subclass": null,
+     "classyfire_superclass": null,
+     "confidence": null,
+     "funsuite_rule_based_class": null,
+     "metadata": {
+      "bgc_mac_error": "skipped (--skip-bgc-mac)",
+      "chamois_requested": false,
+      "consensus_class": "Other",
+      "mibig_chemical_class_reason": "no MIBiG hit",
+      "monomer_count": 0,
+      "provenance": {
+       "bgc_mac": "not_computed",
+       "chamois": "not_computed",
+       "classyfire": "not_computed",
+       "funsuite_rule_based_class": "not_computed",
+       "npclassifier": "not_computed",
+       "scaffold_family": "not_computed"
+      },
+      "source": "ChemicalClassifier",
+      "withheld": {
+       "classyfire": "route B_CLASS: no structure is predicted for this route",
+       "npclassifier": "route B_CLASS: no structure is predicted for this route"
+      }
+     },
+     "method": "not_computed",
+     "mibig_chemical_class": null,
+     "npclassifier_class": null,
+     "npclassifier_pathway": null,
+     "npclassifier_superclass": null,
+     "predicted_structure_smiles": null,
+     "scaffold_family": null,
+     "structure_completeness": null,
+     "structure_route": "B_CLASS",
+     "structure_route_reason": {
+      "code": "class_route",
+      "core": "AFUA_6G06710",
+      "gate": null,
+      "message": "FunBGCeX TC (SHC/OSC) -> TERPENE_SYNTHASE: B_CLASS"
+     },
+     "structure_source": "none"
+    },
+    "consensus_class": "Other",
+    "consolidated_id": "BGC_004_NC_007199.1"
+   },
+   {
+    "bioactivity_properties": {
+     "antibacterial_score": null,
+     "antifungal_score": null,
+     "antiviral_score": null,
+     "bgc_id": "BGC_005_NC_007199.1",
+     "cytotoxic_anticancer_score": null,
+     "deeppk": null,
+     "hba": null,
+     "hbd": null,
+     "immunosuppressive_score": null,
+     "lipinski_violations": null,
+     "logp": null,
+     "metadata": {
+      "admet_ai": null,
+      "consensus_class": "Terpene",
+      "deeppk_requested": false,
+      "monomer_count": 0,
+      "provenance": {
+       "bioactivity_scores": "not_computed",
+       "deeppk": "not_computed",
+       "hba": "not_computed",
+       "hbd": "not_computed",
+       "lipinski_violations": "not_computed",
+       "logp": "not_computed",
+       "molecular_weight": "not_computed",
+       "predicted_targets": "not_computed",
+       "qed": "not_computed",
+       "rotatable_bonds": "not_computed",
+       "tpsa": "not_computed"
+      },
+      "source": "BioactivityPropertiesPredictor",
+      "withheld": {
+       "admet_ai": "route REVIEW: no structure is predicted for this route",
+       "molecular_weight": "route REVIEW: no structure is predicted for this route"
+      }
+     },
+     "method": "not_computed",
+     "molecular_weight": null,
+     "predicted_structure_smiles": null,
+     "predicted_targets": [],
+     "qed": null,
+     "rotatable_bonds": null,
+     "structure_completeness": null,
+     "structure_route": "REVIEW",
+     "structure_route_reason": {
+      "code": "lone_tailoring_prenyltransferase",
+      "core": "AFUA_6G07240",
+      "gate": null,
+      "message": "FunBGCeX PT (UbiA) -> PT_TAILORING: REVIEW"
+     },
+     "structure_source": "none",
+     "tpsa": null
+    },
+    "chemical_classification": {
+     "bgc_id": "BGC_005_NC_007199.1",
+     "bgc_mac_prediction": null,
+     "bgc_mac_probabilities": null,
+     "chamois": null,
+     "classyfire_class": null,
+     "classyfire_kingdom": null,
+     "classyfire_subclass": null,
+     "classyfire_superclass": null,
+     "confidence": null,
+     "funsuite_rule_based_class": "Terpene",
+     "metadata": {
+      "bgc_mac_error": "skipped (--skip-bgc-mac)",
+      "chamois_requested": false,
+      "consensus_class": "Terpene",
+      "mibig_chemical_class_reason": "no MIBiG hit",
+      "monomer_count": 0,
+      "provenance": {
+       "bgc_mac": "not_computed",
+       "chamois": "not_computed",
+       "classyfire": "not_computed",
+       "funsuite_rule_based_class": "funsuite-heuristic:class-rule",
+       "npclassifier": "not_computed",
+       "scaffold_family": "not_computed"
+      },
+      "source": "ChemicalClassifier",
+      "withheld": {
+       "classyfire": "route REVIEW: no structure is predicted for this route",
+       "npclassifier": "route REVIEW: no structure is predicted for this route"
+      }
+     },
+     "method": "funsuite-heuristic:class-rule",
+     "mibig_chemical_class": null,
+     "npclassifier_class": null,
+     "npclassifier_pathway": null,
+     "npclassifier_superclass": null,
+     "predicted_structure_smiles": null,
+     "scaffold_family": null,
+     "structure_completeness": null,
+     "structure_route": "REVIEW",
+     "structure_route_reason": {
+      "code": "lone_tailoring_prenyltransferase",
+      "core": "AFUA_6G07240",
+      "gate": null,
+      "message": "FunBGCeX PT (UbiA) -> PT_TAILORING: REVIEW"
+     },
+     "structure_source": "none"
+    },
+    "consensus_class": "Terpene",
+    "consolidated_id": "BGC_005_NC_007199.1"
+   },
+   {
+    "bioactivity_properties": {
+     "antibacterial_score": null,
+     "antifungal_score": null,
+     "antiviral_score": null,
+     "bgc_id": "BGC_006_NC_007199.1",
+     "cytotoxic_anticancer_score": null,
+     "deeppk": null,
+     "hba": null,
+     "hbd": null,
+     "immunosuppressive_score": null,
+     "lipinski_violations": null,
+     "logp": null,
+     "metadata": {
+      "admet_ai": null,
+      "consensus_class": "NRPS",
+      "deeppk_requested": false,
+      "monomer_count": 0,
+      "provenance": {
+       "bioactivity_scores": "not_computed",
+       "deeppk": "not_computed",
+       "hba": "not_computed",
+       "hbd": "not_computed",
+       "lipinski_violations": "not_computed",
+       "logp": "not_computed",
+       "molecular_weight": "not_computed",
+       "predicted_targets": "not_computed",
+       "qed": "not_computed",
+       "rotatable_bonds": "not_computed",
+       "tpsa": "not_computed"
+      },
+      "source": "BioactivityPropertiesPredictor",
+      "withheld": {
+       "admet_ai": "route A_PARTIAL: no structure is predicted for this route",
+       "molecular_weight": "route A_PARTIAL: no structure is predicted for this route"
+      }
+     },
+     "method": "not_computed",
+     "molecular_weight": null,
+     "predicted_structure_smiles": null,
+     "predicted_targets": [],
+     "qed": null,
+     "rotatable_bonds": null,
+     "structure_completeness": null,
+     "structure_route": "A_PARTIAL",
+     "structure_route_reason": {
+      "code": "class_route",
+      "core": "AFUA_6G08560",
+      "gate": null,
+      "message": "antiSMASH NRPS-like, FunBGCeX NRPS-like -> NRPS_LIKE: A_PARTIAL"
+     },
+     "structure_source": "none",
+     "tpsa": null
+    },
+    "chemical_classification": {
+     "bgc_id": "BGC_006_NC_007199.1",
+     "bgc_mac_prediction": null,
+     "bgc_mac_probabilities": null,
+     "chamois": null,
+     "classyfire_class": null,
+     "classyfire_kingdom": null,
+     "classyfire_subclass": null,
+     "classyfire_superclass": null,
+     "confidence": null,
+     "funsuite_rule_based_class": "NRP",
+     "metadata": {
+      "bgc_mac_error": "skipped (--skip-bgc-mac)",
+      "chamois_requested": false,
+      "consensus_class": "NRPS",
+      "mibig_chemical_class_reason": "no MIBiG hit",
+      "monomer_count": 0,
+      "provenance": {
+       "bgc_mac": "not_computed",
+       "chamois": "not_computed",
+       "classyfire": "not_computed",
+       "funsuite_rule_based_class": "funsuite-heuristic:class-rule",
+       "npclassifier": "not_computed",
+       "scaffold_family": "not_computed"
+      },
+      "source": "ChemicalClassifier",
+      "withheld": {
+       "classyfire": "route A_PARTIAL: no structure is predicted for this route",
+       "npclassifier": "route A_PARTIAL: no structure is predicted for this route"
+      }
+     },
+     "method": "funsuite-heuristic:class-rule",
+     "mibig_chemical_class": null,
+     "npclassifier_class": null,
+     "npclassifier_pathway": null,
+     "npclassifier_superclass": null,
+     "predicted_structure_smiles": null,
+     "scaffold_family": null,
+     "structure_completeness": null,
+     "structure_route": "A_PARTIAL",
+     "structure_route_reason": {
+      "code": "class_route",
+      "core": "AFUA_6G08560",
+      "gate": null,
+      "message": "antiSMASH NRPS-like, FunBGCeX NRPS-like -> NRPS_LIKE: A_PARTIAL"
+     },
+     "structure_source": "none"
+    },
+    "consensus_class": "NRPS",
+    "consolidated_id": "BGC_006_NC_007199.1"
+   },
+   {
+    "bioactivity_properties": {
+     "antibacterial_score": null,
+     "antifungal_score": null,
+     "antiviral_score": null,
+     "bgc_id": "BGC_007_NC_007199.1",
+     "cytotoxic_anticancer_score": null,
+     "deeppk": null,
+     "hba": null,
+     "hbd": null,
+     "immunosuppressive_score": null,
+     "lipinski_violations": null,
+     "logp": null,
+     "metadata": {
+      "admet_ai": null,
+      "consensus_class": "NRPS",
+      "deeppk_requested": false,
+      "monomer_count": 0,
+      "provenance": {
+       "bioactivity_scores": "not_computed",
+       "deeppk": "not_computed",
+       "hba": "not_computed",
+       "hbd": "not_computed",
+       "lipinski_violations": "not_computed",
+       "logp": "not_computed",
+       "molecular_weight": "not_computed",
+       "predicted_targets": "not_computed",
+       "qed": "not_computed",
+       "rotatable_bonds": "not_computed",
+       "tpsa": "not_computed"
+      },
+      "source": "BioactivityPropertiesPredictor",
+      "withheld": {
+       "admet_ai": "route B_CLASS: no structure is predicted for this route",
+       "molecular_weight": "route B_CLASS: no structure is predicted for this route"
+      }
+     },
+     "method": "not_computed",
+     "molecular_weight": null,
+     "predicted_structure_smiles": null,
+     "predicted_targets": [],
+     "qed": null,
+     "rotatable_bonds": null,
+     "structure_completeness": null,
+     "structure_route": "B_CLASS",
+     "structure_route_reason": {
+      "code": "class_route",
+      "core": "AFUA_6G09770",
+      "gate": null,
+      "message": "antiSMASH terpene, FunBGCeX chimeric TS -> TERPENE_SYNTHASE: B_CLASS"
+     },
+     "structure_source": "none",
+     "tpsa": null
+    },
+    "chemical_classification": {
+     "bgc_id": "BGC_007_NC_007199.1",
+     "bgc_mac_prediction": null,
+     "bgc_mac_probabilities": null,
+     "chamois": null,
+     "classyfire_class": null,
+     "classyfire_kingdom": null,
+     "classyfire_subclass": null,
+     "classyfire_superclass": null,
+     "confidence": null,
+     "funsuite_rule_based_class": "NRP",
+     "metadata": {
+      "bgc_mac_error": "skipped (--skip-bgc-mac)",
+      "chamois_requested": false,
+      "consensus_class": "NRPS",
+      "monomer_count": 0,
+      "provenance": {
+       "bgc_mac": "not_computed",
+       "chamois": "not_computed",
+       "classyfire": "not_computed",
+       "funsuite_rule_based_class": "funsuite-heuristic:class-rule",
+       "npclassifier": "not_computed",
+       "scaffold_family": "not_computed"
+      },
+      "source": "ChemicalClassifier",
+      "withheld": {
+       "classyfire": "route B_CLASS: no structure is predicted for this route",
+       "npclassifier": "route B_CLASS: no structure is predicted for this route"
+      }
+     },
+     "method": "funsuite-heuristic:class-rule",
+     "mibig_chemical_class": "terpene",
+     "npclassifier_class": null,
+     "npclassifier_pathway": null,
+     "npclassifier_superclass": null,
+     "predicted_structure_smiles": null,
+     "scaffold_family": null,
+     "structure_completeness": null,
+     "structure_route": "B_CLASS",
+     "structure_route_reason": {
+      "code": "class_route",
+      "core": "AFUA_6G09770",
+      "gate": null,
+      "message": "antiSMASH terpene, FunBGCeX chimeric TS -> TERPENE_SYNTHASE: B_CLASS"
+     },
+     "structure_source": "none"
+    },
+    "consensus_class": "NRPS",
+    "consolidated_id": "BGC_007_NC_007199.1"
+   },
+   {
+    "bioactivity_properties": {
+     "antibacterial_score": null,
+     "antifungal_score": null,
+     "antiviral_score": null,
+     "bgc_id": "BGC_008_NC_007199.1",
+     "cytotoxic_anticancer_score": null,
+     "deeppk": null,
+     "hba": 4,
+     "hbd": 5,
+     "immunosuppressive_score": null,
+     "lipinski_violations": 0,
+     "logp": -0.27709999999999924,
+     "metadata": {
+      "admet_ai": {
+       "admet": {
+        "AMES": 0.7965396,
+        "BBB_Martins": 0.3925696,
+        "Bioavailability_Ma": 0.65694714,
+        "CYP1A2_Veith": 0.014255801,
+        "CYP2C19_Veith": 0.059303712,
+        "CYP2C9_Substrate_CarbonMangels": 0.0956225,
+        "CYP2C9_Veith": 0.03682875,
+        "CYP2D6_Substrate_CarbonMangels": 0.08826365,
+        "CYP2D6_Veith": 0.056018192,
+        "CYP3A4_Substrate_CarbonMangels": 0.44003358,
+        "CYP3A4_Veith": 0.13838199,
+        "Caco2_Wang": -5.6443834,
+        "Carcinogens_Lagunin": 0.15079157,
+        "Clearance_Hepatocyte_AZ": -9.377365,
+        "Clearance_Microsome_AZ": 31.219517,
+        "ClinTox": 0.4284126,
+        "DILI": 0.5122682,
+        "HIA_Hou": 0.75379306,
+        "Half_Life_Obach": 10.039041,
+        "HydrationFreeEnergy_FreeSolv": -19.251827,
+        "LD50_Zhu": 3.8502133,
+        "Lipophilicity_AstraZeneca": 1.794871,
+        "NR-AR": 0.080784775,
+        "NR-AR-LBD": 0.08582113,
+        "NR-AhR": 0.08826922,
+        "NR-Aromatase": 0.06256343,
+        "NR-ER": 0.1737456,
+        "NR-ER-LBD": 0.06799401,
+        "NR-PPAR-gamma": 0.039850287,
+        "PAMPA_NCATS": 0.15025261,
+        "PPBR_AZ": 70.59789,
+        "Pgp_Broccatelli": 0.10303049,
+        "SR-ARE": 0.19769274,
+        "SR-ATAD5": 0.11754508,
+        "SR-HSE": 0.05515957,
+        "SR-MMP": 0.047970954,
+        "SR-p53": 0.22987871,
+        "Skin_Reaction": 0.48412094,
+        "Solubility_AqSolDB": -2.8619657,
+        "VDss_Lombardo": -0.37065744,
+        "hERG": 0.38308817
+       },
+       "drugbank_percentiles": {
+        "AMES_drugbank_approved_percentile": 94.90333919156416,
+        "BBB_Martins_drugbank_approved_percentile": 25.06151142355009,
+        "BRENK_alert_drugbank_approved_percentile": 25.869947275922673,
+        "Bioavailability_Ma_drugbank_approved_percentile": 27.803163444639722,
+        "CYP1A2_Veith_drugbank_approved_percentile": 33.84885764499121,
+        "CYP2C19_Veith_drugbank_approved_percentile": 42.81195079086116,
+        "CYP2C9_Substrate_CarbonMangels_drugbank_approved_percentile": 35.85237258347979,
+        "CYP2C9_Veith_drugbank_approved_percentile": 50.72056239015818,
+        "CYP2D6_Substrate_CarbonMangels_drugbank_approved_percentile": 44.07732864674868,
+        "CYP2D6_Veith_drugbank_approved_percentile": 50.82601054481547,
+        "CYP3A4_Substrate_CarbonMangels_drugbank_approved_percentile": 49.45518453427066,
+        "CYP3A4_Veith_drugbank_approved_percentile": 62.70650263620387,
+        "Caco2_Wang_drugbank_approved_percentile": 20.597539543057998,
+        "Carcinogens_Lagunin_drugbank_approved_percentile": 45.9402460456942,
+        "Clearance_Hepatocyte_AZ_drugbank_approved_percentile": 9.314586994727593,
+        "Clearance_Microsome_AZ_drugbank_approved_percentile": 55.149384885764505,
+        "ClinTox_drugbank_approved_percentile": 88.01405975395431,
+        "DILI_drugbank_approved_percentile": 56.16871704745167,
+        "HIA_Hou_drugbank_approved_percentile": 21.15992970123023,
+        "Half_Life_Obach_drugbank_approved_percentile": 40.03514938488577,
+        "HydrationFreeEnergy_FreeSolv_drugbank_approved_percentile": 18.242530755711776,
+        "LD50_Zhu_drugbank_approved_percentile": 97.68014059753955,
+        "Lipinski_drugbank_approved_percentile": 63.44463971880493,
+        "Lipophilicity_AstraZeneca_drugbank_approved_percentile": 58.383128295254835,
+        "NIH_alert_drugbank_approved_percentile": 37.188049209138846,
+        "NR-AR-LBD_drugbank_approved_percentile": 89.38488576449913,
+        "NR-AR_drugbank_approved_percentile": 88.04920913884008,
+        "NR-AhR_drugbank_approved_percentile": 69.77152899824253,
+        "NR-Aromatase_drugbank_approved_percentile": 68.08435852372584,
+        "NR-ER-LBD_drugbank_approved_percentile": 81.12478031634447,
+        "NR-ER_drugbank_approved_percentile": 79.75395430579965,
+        "NR-PPAR-gamma_drugbank_approved_percentile": 77.11775043936731,
+        "PAINS_alert_drugbank_approved_percentile": 47.59226713532514,
+        "PAMPA_NCATS_drugbank_approved_percentile": 19.68365553602812,
+        "PPBR_AZ_drugbank_approved_percentile": 46.5377855887522,
+        "Pgp_Broccatelli_drugbank_approved_percentile": 53.18101933216169,
+        "QED_drugbank_approved_percentile": 43.16344463971881,
+        "SR-ARE_drugbank_approved_percentile": 61.15992970123023,
+        "SR-ATAD5_drugbank_approved_percentile": 88.2249560632689,
+        "SR-HSE_drugbank_approved_percentile": 74.2706502636204,
+        "SR-MMP_drugbank_approved_percentile": 54.30579964850616,
+        "SR-p53_drugbank_approved_percentile": 86.57293497363797,
+        "Skin_Reaction_drugbank_approved_percentile": 44.67486818980668,
+        "Solubility_AqSolDB_drugbank_approved_percentile": 55.289982425307564,
+        "VDss_Lombardo_drugbank_approved_percentile": 32.196836555360285,
+        "hERG_drugbank_approved_percentile": 56.8365553602812,
+        "hydrogen_bond_acceptors_drugbank_approved_percentile": 48.55887521968366,
+        "hydrogen_bond_donors_drugbank_approved_percentile": 91.493848857645,
+        "logP_drugbank_approved_percentile": 19.507908611599298,
+        "molecular_weight_drugbank_approved_percentile": 65.37785588752197,
+        "stereo_centers_drugbank_approved_percentile": 81.28295254833041,
+        "tpsa_drugbank_approved_percentile": 81.8980667838313
+       },
+       "method": "upstream:admet-ai@2.0.1",
+       "physchem": {
+        "BRENK_alert": 0.0,
+        "Lipinski": 4.0,
+        "NIH_alert": 0.0,
+        "PAINS_alert": 0.0,
+        "QED": 0.4752048747836254,
+        "hydrogen_bond_acceptors": 4.0,
+        "hydrogen_bond_donors": 5.0,
+        "logP": -0.27709999999999924,
+        "molecular_weight": 399.45100000000014,
+        "stereo_centers": 4.0,
+        "tpsa": 132.19
+       }
+      },
+      "consensus_class": "NRPS",
+      "deeppk_requested": false,
+      "monomer_count": 4,
+      "provenance": {
+       "bioactivity_scores": "not_computed",
+       "deeppk": "not_computed",
+       "hba": "upstream:admet-ai@2.0.1",
+       "hbd": "upstream:admet-ai@2.0.1",
+       "lipinski_violations": "upstream:admet-ai@2.0.1",
+       "logp": "upstream:admet-ai@2.0.1",
+       "molecular_weight": "upstream:pikachu-chem@1.1.6",
+       "predicted_targets": "not_computed",
+       "qed": "upstream:admet-ai@2.0.1",
+       "rotatable_bonds": "not_computed",
+       "tpsa": "upstream:admet-ai@2.0.1"
+      },
+      "source": "BioactivityPropertiesPredictor"
+     },
+     "method": "upstream:admet-ai@2.0.1",
+     "molecular_weight": 399.45,
+     "predicted_structure_smiles": "C[C@H](NC(=O)[C@@H](NC(=O)[C@@H](NC(=O)[C@H](N2)Cc(c[nH]3)c1c3cccc1)C)C)C2=O",
+     "predicted_targets": [],
+     "qed": 0.4752048747836254,
+     "rotatable_bonds": null,
+     "structure_completeness": {
+      "method": "funsuite-heuristic:wildcard-atom",
+      "reason": null,
+      "status": "complete",
+      "toolkit": "pikachu-chem@1.1.6",
+      "unassigned_modules": [],
+      "wildcard_atoms": 0
+     },
+     "structure_route": "A_ASSEMBLE",
+     "structure_route_reason": {
+      "code": "class_route",
+      "core": "AFUA_6G12050",
+      "gate": null,
+      "message": "antiSMASH NRPS, FunBGCeX NRPS -> NRPS_MODULAR: A_ASSEMBLE"
+     },
+     "structure_source": "assembled",
+     "tpsa": 132.19
+    },
+    "chemical_classification": {
+     "bgc_id": "BGC_008_NC_007199.1",
+     "bgc_mac_prediction": null,
+     "bgc_mac_probabilities": null,
+     "chamois": null,
+     "classyfire_class": "Carboxylic acids and derivatives",
+     "classyfire_kingdom": "Organic compounds",
+     "classyfire_subclass": "Amino acids, peptides, and analogues",
+     "classyfire_superclass": "Organic acids and derivatives",
+     "confidence": null,
+     "funsuite_rule_based_class": "NRP",
+     "metadata": {
+      "bgc_mac_error": "skipped (--skip-bgc-mac)",
+      "chamois_requested": false,
+      "classyfire": {
+       "alternative_parents": [],
+       "class": {
+        "chemont_id": "CHEMONTID:0009079",
+        "name": "Carboxylic acids and derivatives"
+       },
+       "classification_version": "2.1",
+       "description": "Stub description for verification.",
+       "direct_parent": null,
+       "entity_smiles": "",
+       "from_cache": false,
+       "inchikey": "GUSRNCDVNLCVEM-CENBSLRLSA-N",
+       "intermediate_nodes": [],
+       "kingdom": {
+        "chemont_id": "CHEMONTID:0000004",
+        "name": "Organic compounds"
+       },
+       "method": "upstream:classyfire@2.1",
+       "molecular_framework": "Aromatic heteromonocyclic compounds",
+       "retrieved_at": "2026-10-22T21:04:43.315466+00:00",
+       "smiles": "C[C@H](NC(=O)[C@@H](NC(=O)[C@@H](NC(=O)[C@H](N2)Cc(c[nH]3)c1c3cccc1)C)C)C2=O",
+       "source": "http://127.0.0.1:8432",
+       "subclass": {
+        "chemont_id": "CHEMONTID:0009081",
+        "name": "Amino acids, peptides, and analogues"
+       },
+       "substituents": [
+        "Amino acid"
+       ],
+       "superclass": {
+        "chemont_id": "CHEMONTID:0009075",
+        "name": "Organic acids and derivatives"
+       },
+       "via": "entity"
+      },
+      "consensus_class": "NRPS",
+      "cyclic_smiles_count": 1,
+      "is_cyclic": true,
+      "monomer_count": 4,
+      "npclassifier": {
+       "class_results": [
+        "Cyclic peptides"
+       ],
+       "isglycoside": false,
+       "method": "upstream:npclassifier@78e52f1d2748-zenodo-5068687",
+       "model_record": "zenodo-5068687",
+       "models": [
+        "NP_classifier_class_V1.hdf5",
+        "NP_classifier_pathway_V1.hdf5",
+        "NP_classifier_superclass_V1.hdf5"
+       ],
+       "pathway_results": [
+        "Amino acids and Peptides"
+       ],
+       "smiles": "C[C@H](NC(=O)[C@@H](NC(=O)[C@@H](NC(=O)[C@H](N2)Cc(c[nH]3)c1c3cccc1)C)C)C2=O",
+       "superclass_results": [
+        "Oligopeptides"
+       ],
+       "tensorflow": "2.10.0",
+       "upstream_commit": "78e52f1d27484841b303417dc2847430036092d6"
+      },
+      "predicted_structure_smiles": "C[C@H](NC(=O)[C@@H](NC(=O)[C@@H](NC(=O)[C@H](N2)Cc(c[nH]3)c1c3cccc1)C)C)C2=O",
+      "provenance": {
+       "bgc_mac": "not_computed",
+       "chamois": "not_computed",
+       "classyfire": "upstream:classyfire@2.1",
+       "funsuite_rule_based_class": "funsuite-heuristic:class-rule",
+       "npclassifier": "upstream:npclassifier@78e52f1d2748-zenodo-5068687",
+       "scaffold_family": "not_computed"
+      },
+      "source": "ChemicalClassifier"
+     },
+     "method": "funsuite-heuristic:class-rule",
+     "mibig_chemical_class": "NRPS:Type I",
+     "npclassifier_class": "Cyclic peptides",
+     "npclassifier_pathway": "Amino acids and Peptides",
+     "npclassifier_superclass": "Oligopeptides",
+     "predicted_structure_smiles": "C[C@H](NC(=O)[C@@H](NC(=O)[C@@H](NC(=O)[C@H](N2)Cc(c[nH]3)c1c3cccc1)C)C)C2=O",
+     "scaffold_family": null,
+     "structure_completeness": {
+      "method": "funsuite-heuristic:wildcard-atom",
+      "reason": null,
+      "status": "complete",
+      "toolkit": "pikachu-chem@1.1.6",
+      "unassigned_modules": [],
+      "wildcard_atoms": 0
+     },
+     "structure_route": "A_ASSEMBLE",
+     "structure_route_reason": {
+      "code": "class_route",
+      "core": "AFUA_6G12050",
+      "gate": null,
+      "message": "antiSMASH NRPS, FunBGCeX NRPS -> NRPS_MODULAR: A_ASSEMBLE"
+     },
+     "structure_source": "assembled"
+    },
+    "consensus_class": "NRPS",
+    "consolidated_id": "BGC_008_NC_007199.1"
+   },
+   {
+    "bioactivity_properties": {
+     "antibacterial_score": null,
+     "antifungal_score": null,
+     "antiviral_score": null,
+     "bgc_id": "BGC_009_NC_007199.1",
+     "cytotoxic_anticancer_score": null,
+     "deeppk": null,
+     "hba": null,
+     "hbd": null,
+     "immunosuppressive_score": null,
+     "lipinski_violations": null,
+     "logp": null,
+     "metadata": {
+      "admet_ai": null,
+      "consensus_class": "PKS",
+      "deeppk_requested": false,
+      "monomer_count": 0,
+      "provenance": {
+       "bioactivity_scores": "not_computed",
+       "deeppk": "not_computed",
+       "hba": "not_computed",
+       "hbd": "not_computed",
+       "lipinski_violations": "not_computed",
+       "logp": "not_computed",
+       "molecular_weight": "not_computed",
+       "predicted_targets": "not_computed",
+       "qed": "not_computed",
+       "rotatable_bonds": "not_computed",
+       "tpsa": "not_computed"
+      },
+      "source": "BioactivityPropertiesPredictor",
+      "withheld": {
+       "admet_ai": "route B_CLASS: no structure is predicted for this route",
+       "molecular_weight": "route B_CLASS: no structure is predicted for this route"
+      }
+     },
+     "method": "not_computed",
+     "molecular_weight": null,
+     "predicted_structure_smiles": null,
+     "predicted_targets": [],
+     "qed": null,
+     "rotatable_bonds": null,
+     "structure_completeness": null,
+     "structure_route": "B_CLASS",
+     "structure_route_reason": {
+      "code": "class_route",
+      "core": "AFUA_6G13950",
+      "gate": null,
+      "message": "antiSMASH terpene, FunBGCeX TC (Pyr4), f-BGM TC -> TERPENE_SYNTHASE: B_CLASS"
+     },
+     "structure_source": "none",
+     "tpsa": null
+    },
+    "chemical_classification": {
+     "bgc_id": "BGC_009_NC_007199.1",
+     "bgc_mac_prediction": null,
+     "bgc_mac_probabilities": null,
+     "chamois": null,
+     "classyfire_class": null,
+     "classyfire_kingdom": null,
+     "classyfire_subclass": null,
+     "classyfire_superclass": null,
+     "confidence": null,
+     "funsuite_rule_based_class": "Polyketide",
+     "metadata": {
+      "bgc_mac_error": "skipped (--skip-bgc-mac)",
+      "chamois_requested": false,
+      "consensus_class": "PKS",
+      "monomer_count": 0,
+      "provenance": {
+       "bgc_mac": "not_computed",
+       "chamois": "not_computed",
+       "classyfire": "not_computed",
+       "funsuite_rule_based_class": "funsuite-heuristic:class-rule",
+       "npclassifier": "not_computed",
+       "scaffold_family": "not_computed"
+      },
+      "source": "ChemicalClassifier",
+      "withheld": {
+       "classyfire": "route B_CLASS: no structure is predicted for this route",
+       "npclassifier": "route B_CLASS: no structure is predicted for this route"
+      }
+     },
+     "method": "funsuite-heuristic:class-rule",
+     "mibig_chemical_class": "PKS",
+     "npclassifier_class": null,
+     "npclassifier_pathway": null,
+     "npclassifier_superclass": null,
+     "predicted_structure_smiles": null,
+     "scaffold_family": null,
+     "structure_completeness": null,
+     "structure_route": "B_CLASS",
+     "structure_route_reason": {
+      "code": "class_route",
+      "core": "AFUA_6G13950",
+      "gate": null,
+      "message": "antiSMASH terpene, FunBGCeX TC (Pyr4), f-BGM TC -> TERPENE_SYNTHASE: B_CLASS"
+     },
+     "structure_source": "none"
+    },
+    "consensus_class": "PKS",
+    "consolidated_id": "BGC_009_NC_007199.1"
+   }
+  ],
+  "sample_id": "NC_007199.1"
+ },
+ "mac": {
+  "bgcs": [
+   {
+    "bioactivity_properties": {
+     "antibacterial_score": null,
+     "antifungal_score": null,
+     "antiviral_score": null,
+     "bgc_id": "BGC_001_NC_007199.1",
+     "cytotoxic_anticancer_score": null,
+     "deeppk": null,
+     "hba": null,
+     "hbd": null,
+     "immunosuppressive_score": null,
+     "lipinski_violations": null,
+     "logp": null,
+     "metadata": {
+      "admet_ai": null,
+      "consensus_class": "Terpene",
+      "deeppk_requested": false,
+      "monomer_count": 0,
+      "provenance": {
+       "bioactivity_scores": "not_computed",
+       "deeppk": "not_computed",
+       "hba": "not_computed",
+       "hbd": "not_computed",
+       "lipinski_violations": "not_computed",
+       "logp": "not_computed",
+       "molecular_weight": "not_computed",
+       "predicted_targets": "not_computed",
+       "qed": "not_computed",
+       "rotatable_bonds": "not_computed",
+       "tpsa": "not_computed"
+      },
+      "source": "BioactivityPropertiesPredictor",
+      "withheld": {
+       "admet_ai": "route B_CLASS: no structure is predicted for this route",
+       "molecular_weight": "route B_CLASS: no structure is predicted for this route"
+      }
+     },
+     "method": "not_computed",
+     "molecular_weight": null,
+     "predicted_structure_smiles": null,
+     "predicted_targets": [],
+     "qed": null,
+     "rotatable_bonds": null,
+     "structure_completeness": null,
+     "structure_route": "B_CLASS",
+     "structure_route_reason": {
+      "code": "class_route",
+      "core": "AFUA_6G00460",
+      "gate": null,
+      "message": "antiSMASH terpene, FunBGCeX TC (Pyr4) -> TERPENE_SYNTHASE: B_CLASS"
+     },
+     "structure_source": "none",
+     "tpsa": null
+    },
+    "chemical_classification": {
+     "bgc_id": "BGC_001_NC_007199.1",
+     "bgc_mac_prediction": "Other",
+     "bgc_mac_probabilities": {
+      "NRP": 0.028,
+      "Other": 0.8124,
+      "Polyketide": 0.1268,
+      "RiPP": 0.0003,
+      "Saccharide": 0.0033,
+      "Terpene": 0.114
+     },
+     "chamois": null,
+     "classyfire_class": null,
+     "classyfire_kingdom": null,
+     "classyfire_subclass": null,
+     "classyfire_superclass": null,
+     "confidence": null,
+     "funsuite_rule_based_class": "Terpene",
+     "metadata": {
+      "bgc_mac_esm_batching": "length-sorted",
+      "chamois_requested": false,
+      "classyfire_error": "skipped (--skip-classyfire, or classyfire.enabled: false in the config)",
+      "consensus_class": "Terpene",
+      "mibig_chemical_class_reason": "no MIBiG hit",
+      "monomer_count": 0,
+      "provenance": {
+       "bgc_mac": "upstream:bgc-mac@zenodo-20688675",
+       "chamois": "not_computed",
+       "classyfire": "not_computed",
+       "funsuite_rule_based_class": "funsuite-heuristic:class-rule",
+       "npclassifier": "not_computed",
+       "scaffold_family": "not_computed"
+      },
+      "region_genbank_file": "antismash/NC_007199.1.region001.gbk",
+      "source": "ChemicalClassifier",
+      "withheld": {
+       "npclassifier": "route B_CLASS: no structure is predicted for this route"
+      }
+     },
+     "method": "funsuite-heuristic:class-rule",
+     "mibig_chemical_class": null,
+     "npclassifier_class": null,
+     "npclassifier_pathway": null,
+     "npclassifier_superclass": null,
+     "predicted_structure_smiles": null,
+     "scaffold_family": null,
+     "structure_completeness": null,
+     "structure_route": "B_CLASS",
+     "structure_route_reason": {
+      "code": "class_route",
+      "core": "AFUA_6G00460",
+      "gate": null,
+      "message": "antiSMASH terpene, FunBGCeX TC (Pyr4) -> TERPENE_SYNTHASE: B_CLASS"
+     },
+     "structure_source": "none"
+    },
+    "consensus_class": "Terpene",
+    "consolidated_id": "BGC_001_NC_007199.1"
+   },
+   {
+    "bioactivity_properties": {
+     "antibacterial_score": null,
+     "antifungal_score": null,
+     "antiviral_score": null,
+     "bgc_id": "BGC_002_NC_007199.1",
+     "cytotoxic_anticancer_score": null,
+     "deeppk": null,
+     "hba": null,
+     "hbd": null,
+     "immunosuppressive_score": null,
+     "lipinski_violations": null,
+     "logp": null,
+     "metadata": {
+      "admet_ai": null,
+      "consensus_class": "RiPP",
+      "deeppk_requested": false,
+      "monomer_count": 0,
+      "provenance": {
+       "bioactivity_scores": "not_computed",
+       "deeppk": "not_computed",
+       "hba": "not_computed",
+       "hbd": "not_computed",
+       "lipinski_violations": "not_computed",
+       "logp": "not_computed",
+       "molecular_weight": "not_computed",
+       "predicted_targets": "not_computed",
+       "qed": "not_computed",
+       "rotatable_bonds": "not_computed",
+       "tpsa": "not_computed"
+      },
+      "source": "BioactivityPropertiesPredictor",
+      "withheld": {
+       "admet_ai": "route A_PARTIAL: no structure is predicted for this route",
+       "molecular_weight": "route A_PARTIAL: no structure is predicted for this route"
+      }
+     },
+     "method": "not_computed",
+     "molecular_weight": null,
+     "predicted_structure_smiles": null,
+     "predicted_targets": [],
+     "qed": null,
+     "rotatable_bonds": null,
+     "structure_completeness": null,
+     "structure_route": "A_PARTIAL",
+     "structure_route_reason": {
+      "code": "class_route",
+      "core": "AFUA_6G00690",
+      "gate": null,
+      "message": "FunBGCeX RiPP PP -> RIPP_FUNGAL: A_PARTIAL"
+     },
+     "structure_source": "none",
+     "tpsa": null
+    },
+    "chemical_classification": {
+     "bgc_id": "BGC_002_NC_007199.1",
+     "bgc_mac_prediction": null,
+     "bgc_mac_probabilities": null,
+     "chamois": null,
+     "classyfire_class": null,
+     "classyfire_kingdom": null,
+     "classyfire_subclass": null,
+     "classyfire_superclass": null,
+     "confidence": null,
+     "funsuite_rule_based_class": null,
+     "metadata": {
+      "chamois_requested": false,
+      "classyfire_error": "skipped (--skip-classyfire, or classyfire.enabled: false in the config)",
+      "consensus_class": "RiPP",
+      "mibig_chemical_class_reason": "no MIBiG hit",
+      "monomer_count": 0,
+      "provenance": {
+       "bgc_mac": "not_computed",
+       "chamois": "not_computed",
+       "classyfire": "not_computed",
+       "funsuite_rule_based_class": "not_computed",
+       "npclassifier": "not_computed",
+       "scaffold_family": "not_computed"
+      },
+      "region_genbank_file": null,
+      "source": "ChemicalClassifier",
+      "withheld": {
+       "npclassifier": "route A_PARTIAL: no structure is predicted for this route"
+      }
+     },
+     "method": "not_computed",
+     "mibig_chemical_class": null,
+     "npclassifier_class": null,
+     "npclassifier_pathway": null,
+     "npclassifier_superclass": null,
+     "predicted_structure_smiles": null,
+     "scaffold_family": null,
+     "structure_completeness": null,
+     "structure_route": "A_PARTIAL",
+     "structure_route_reason": {
+      "code": "class_route",
+      "core": "AFUA_6G00690",
+      "gate": null,
+      "message": "FunBGCeX RiPP PP -> RIPP_FUNGAL: A_PARTIAL"
+     },
+     "structure_source": "none"
+    },
+    "consensus_class": "RiPP",
+    "consolidated_id": "BGC_002_NC_007199.1"
+   },
+   {
+    "bioactivity_properties": {
+     "antibacterial_score": null,
+     "antifungal_score": null,
+     "antiviral_score": null,
+     "bgc_id": "BGC_003_NC_007199.1",
+     "cytotoxic_anticancer_score": null,
+     "deeppk": null,
+     "hba": null,
+     "hbd": null,
+     "immunosuppressive_score": null,
+     "lipinski_violations": null,
+     "logp": null,
+     "metadata": {
+      "admet_ai": null,
+      "consensus_class": "NRPS",
+      "deeppk_requested": false,
+      "monomer_count": 0,
+      "provenance": {
+       "bioactivity_scores": "not_computed",
+       "deeppk": "not_computed",
+       "hba": "not_computed",
+       "hbd": "not_computed",
+       "lipinski_violations": "not_computed",
+       "logp": "not_computed",
+       "molecular_weight": "not_computed",
+       "predicted_targets": "not_computed",
+       "qed": "not_computed",
+       "rotatable_bonds": "not_computed",
+       "tpsa": "not_computed"
+      },
+      "source": "BioactivityPropertiesPredictor",
+      "withheld": {
+       "admet_ai": "route A_PARTIAL: no structure is predicted for this route",
+       "molecular_weight": "route A_PARTIAL: no structure is predicted for this route"
+      }
+     },
+     "method": "not_computed",
+     "molecular_weight": null,
+     "predicted_structure_smiles": null,
+     "predicted_targets": [],
+     "qed": null,
+     "rotatable_bonds": null,
+     "structure_completeness": null,
+     "structure_route": "A_PARTIAL",
+     "structure_route_reason": {
+      "code": "class_route",
+      "core": "AFUA_6G03480",
+      "gate": null,
+      "message": "antiSMASH NRPS-like, FunBGCeX NRPS-like -> NRPS_LIKE: A_PARTIAL"
+     },
+     "structure_source": "none",
+     "tpsa": null
+    },
+    "chemical_classification": {
+     "bgc_id": "BGC_003_NC_007199.1",
+     "bgc_mac_prediction": "Other",
+     "bgc_mac_probabilities": {
+      "NRP": 0.4322,
+      "Other": 0.8032,
+      "Polyketide": 0.011,
+      "RiPP": 0.0001,
+      "Saccharide": 0.0121,
+      "Terpene": 0.2001
+     },
+     "chamois": null,
+     "classyfire_class": null,
+     "classyfire_kingdom": null,
+     "classyfire_subclass": null,
+     "classyfire_superclass": null,
+     "confidence": null,
+     "funsuite_rule_based_class": "NRP",
+     "metadata": {
+      "bgc_mac_esm_batching": "length-sorted",
+      "chamois_requested": false,
+      "classyfire_error": "skipped (--skip-classyfire, or classyfire.enabled: false in the config)",
+      "consensus_class": "NRPS",
+      "monomer_count": 0,
+      "provenance": {
+       "bgc_mac": "upstream:bgc-mac@zenodo-20688675",
+       "chamois": "not_computed",
+       "classyfire": "not_computed",
+       "funsuite_rule_based_class": "funsuite-heuristic:class-rule",
+       "npclassifier": "not_computed",
+       "scaffold_family": "not_computed"
+      },
+      "region_genbank_file": "antismash/NC_007199.1.region002.gbk",
+      "source": "ChemicalClassifier",
+      "withheld": {
+       "npclassifier": "route A_PARTIAL: no structure is predicted for this route"
+      }
+     },
+     "method": "funsuite-heuristic:class-rule",
+     "mibig_chemical_class": "NRPS:Type I",
+     "npclassifier_class": null,
+     "npclassifier_pathway": null,
+     "npclassifier_superclass": null,
+     "predicted_structure_smiles": null,
+     "scaffold_family": null,
+     "structure_completeness": null,
+     "structure_route": "A_PARTIAL",
+     "structure_route_reason": {
+      "code": "class_route",
+      "core": "AFUA_6G03480",
+      "gate": null,
+      "message": "antiSMASH NRPS-like, FunBGCeX NRPS-like -> NRPS_LIKE: A_PARTIAL"
+     },
+     "structure_source": "none"
+    },
+    "consensus_class": "NRPS",
+    "consolidated_id": "BGC_003_NC_007199.1"
+   },
+   {
+    "bioactivity_properties": {
+     "antibacterial_score": null,
+     "antifungal_score": null,
+     "antiviral_score": null,
+     "bgc_id": "BGC_004_NC_007199.1",
+     "cytotoxic_anticancer_score": null,
+     "deeppk": null,
+     "hba": null,
+     "hbd": null,
+     "immunosuppressive_score": null,
+     "lipinski_violations": null,
+     "logp": null,
+     "metadata": {
+      "admet_ai": null,
+      "consensus_class": "Other",
+      "deeppk_requested": false,
+      "monomer_count": 0,
+      "provenance": {
+       "bioactivity_scores": "not_computed",
+       "deeppk": "not_computed",
+       "hba": "not_computed",
+       "hbd": "not_computed",
+       "lipinski_violations": "not_computed",
+       "logp": "not_computed",
+       "molecular_weight": "not_computed",
+       "predicted_targets": "not_computed",
+       "qed": "not_computed",
+       "rotatable_bonds": "not_computed",
+       "tpsa": "not_computed"
+      },
+      "source": "BioactivityPropertiesPredictor",
+      "withheld": {
+       "admet_ai": "route B_CLASS: no structure is predicted for this route",
+       "molecular_weight": "route B_CLASS: no structure is predicted for this route"
+      }
+     },
+     "method": "not_computed",
+     "molecular_weight": null,
+     "predicted_structure_smiles": null,
+     "predicted_targets": [],
+     "qed": null,
+     "rotatable_bonds": null,
+     "structure_completeness": null,
+     "structure_route": "B_CLASS",
+     "structure_route_reason": {
+      "code": "class_route",
+      "core": "AFUA_6G06710",
+      "gate": null,
+      "message": "FunBGCeX TC (SHC/OSC) -> TERPENE_SYNTHASE: B_CLASS"
+     },
+     "structure_source": "none",
+     "tpsa": null
+    },
+    "chemical_classification": {
+     "bgc_id": "BGC_004_NC_007199.1",
+     "bgc_mac_prediction": null,
+     "bgc_mac_probabilities": null,
+     "chamois": null,
+     "classyfire_class": null,
+     "classyfire_kingdom": null,
+     "classyfire_subclass": null,
+     "classyfire_superclass": null,
+     "confidence": null,
+     "funsuite_rule_based_class": null,
+     "metadata": {
+      "chamois_requested": false,
+      "classyfire_error": "skipped (--skip-classyfire, or classyfire.enabled: false in the config)",
+      "consensus_class": "Other",
+      "mibig_chemical_class_reason": "no MIBiG hit",
+      "monomer_count": 0,
+      "provenance": {
+       "bgc_mac": "not_computed",
+       "chamois": "not_computed",
+       "classyfire": "not_computed",
+       "funsuite_rule_based_class": "not_computed",
+       "npclassifier": "not_computed",
+       "scaffold_family": "not_computed"
+      },
+      "region_genbank_file": null,
+      "source": "ChemicalClassifier",
+      "withheld": {
+       "npclassifier": "route B_CLASS: no structure is predicted for this route"
+      }
+     },
+     "method": "not_computed",
+     "mibig_chemical_class": null,
+     "npclassifier_class": null,
+     "npclassifier_pathway": null,
+     "npclassifier_superclass": null,
+     "predicted_structure_smiles": null,
+     "scaffold_family": null,
+     "structure_completeness": null,
+     "structure_route": "B_CLASS",
+     "structure_route_reason": {
+      "code": "class_route",
+      "core": "AFUA_6G06710",
+      "gate": null,
+      "message": "FunBGCeX TC (SHC/OSC) -> TERPENE_SYNTHASE: B_CLASS"
+     },
+     "structure_source": "none"
+    },
+    "consensus_class": "Other",
+    "consolidated_id": "BGC_004_NC_007199.1"
+   },
+   {
+    "bioactivity_properties": {
+     "antibacterial_score": null,
+     "antifungal_score": null,
+     "antiviral_score": null,
+     "bgc_id": "BGC_005_NC_007199.1",
+     "cytotoxic_anticancer_score": null,
+     "deeppk": null,
+     "hba": null,
+     "hbd": null,
+     "immunosuppressive_score": null,
+     "lipinski_violations": null,
+     "logp": null,
+     "metadata": {
+      "admet_ai": null,
+      "consensus_class": "Terpene",
+      "deeppk_requested": false,
+      "monomer_count": 0,
+      "provenance": {
+       "bioactivity_scores": "not_computed",
+       "deeppk": "not_computed",
+       "hba": "not_computed",
+       "hbd": "not_computed",
+       "lipinski_violations": "not_computed",
+       "logp": "not_computed",
+       "molecular_weight": "not_computed",
+       "predicted_targets": "not_computed",
+       "qed": "not_computed",
+       "rotatable_bonds": "not_computed",
+       "tpsa": "not_computed"
+      },
+      "source": "BioactivityPropertiesPredictor",
+      "withheld": {
+       "admet_ai": "route REVIEW: no structure is predicted for this route",
+       "molecular_weight": "route REVIEW: no structure is predicted for this route"
+      }
+     },
+     "method": "not_computed",
+     "molecular_weight": null,
+     "predicted_structure_smiles": null,
+     "predicted_targets": [],
+     "qed": null,
+     "rotatable_bonds": null,
+     "structure_completeness": null,
+     "structure_route": "REVIEW",
+     "structure_route_reason": {
+      "code": "lone_tailoring_prenyltransferase",
+      "core": "AFUA_6G07240",
+      "gate": null,
+      "message": "FunBGCeX PT (UbiA) -> PT_TAILORING: REVIEW"
+     },
+     "structure_source": "none",
+     "tpsa": null
+    },
+    "chemical_classification": {
+     "bgc_id": "BGC_005_NC_007199.1",
+     "bgc_mac_prediction": null,
+     "bgc_mac_probabilities": null,
+     "chamois": null,
+     "classyfire_class": null,
+     "classyfire_kingdom": null,
+     "classyfire_subclass": null,
+     "classyfire_superclass": null,
+     "confidence": null,
+     "funsuite_rule_based_class": "Terpene",
+     "metadata": {
+      "chamois_requested": false,
+      "classyfire_error": "skipped (--skip-classyfire, or classyfire.enabled: false in the config)",
+      "consensus_class": "Terpene",
+      "mibig_chemical_class_reason": "no MIBiG hit",
+      "monomer_count": 0,
+      "provenance": {
+       "bgc_mac": "not_computed",
+       "chamois": "not_computed",
+       "classyfire": "not_computed",
+       "funsuite_rule_based_class": "funsuite-heuristic:class-rule",
+       "npclassifier": "not_computed",
+       "scaffold_family": "not_computed"
+      },
+      "region_genbank_file": null,
+      "source": "ChemicalClassifier",
+      "withheld": {
+       "npclassifier": "route REVIEW: no structure is predicted for this route"
+      }
+     },
+     "method": "funsuite-heuristic:class-rule",
+     "mibig_chemical_class": null,
+     "npclassifier_class": null,
+     "npclassifier_pathway": null,
+     "npclassifier_superclass": null,
+     "predicted_structure_smiles": null,
+     "scaffold_family": null,
+     "structure_completeness": null,
+     "structure_route": "REVIEW",
+     "structure_route_reason": {
+      "code": "lone_tailoring_prenyltransferase",
+      "core": "AFUA_6G07240",
+      "gate": null,
+      "message": "FunBGCeX PT (UbiA) -> PT_TAILORING: REVIEW"
+     },
+     "structure_source": "none"
+    },
+    "consensus_class": "Terpene",
+    "consolidated_id": "BGC_005_NC_007199.1"
+   },
+   {
+    "bioactivity_properties": {
+     "antibacterial_score": null,
+     "antifungal_score": null,
+     "antiviral_score": null,
+     "bgc_id": "BGC_006_NC_007199.1",
+     "cytotoxic_anticancer_score": null,
+     "deeppk": null,
+     "hba": null,
+     "hbd": null,
+     "immunosuppressive_score": null,
+     "lipinski_violations": null,
+     "logp": null,
+     "metadata": {
+      "admet_ai": null,
+      "consensus_class": "NRPS",
+      "deeppk_requested": false,
+      "monomer_count": 0,
+      "provenance": {
+       "bioactivity_scores": "not_computed",
+       "deeppk": "not_computed",
+       "hba": "not_computed",
+       "hbd": "not_computed",
+       "lipinski_violations": "not_computed",
+       "logp": "not_computed",
+       "molecular_weight": "not_computed",
+       "predicted_targets": "not_computed",
+       "qed": "not_computed",
+       "rotatable_bonds": "not_computed",
+       "tpsa": "not_computed"
+      },
+      "source": "BioactivityPropertiesPredictor",
+      "withheld": {
+       "admet_ai": "route A_PARTIAL: no structure is predicted for this route",
+       "molecular_weight": "route A_PARTIAL: no structure is predicted for this route"
+      }
+     },
+     "method": "not_computed",
+     "molecular_weight": null,
+     "predicted_structure_smiles": null,
+     "predicted_targets": [],
+     "qed": null,
+     "rotatable_bonds": null,
+     "structure_completeness": null,
+     "structure_route": "A_PARTIAL",
+     "structure_route_reason": {
+      "code": "class_route",
+      "core": "AFUA_6G08560",
+      "gate": null,
+      "message": "antiSMASH NRPS-like, FunBGCeX NRPS-like -> NRPS_LIKE: A_PARTIAL"
+     },
+     "structure_source": "none",
+     "tpsa": null
+    },
+    "chemical_classification": {
+     "bgc_id": "BGC_006_NC_007199.1",
+     "bgc_mac_prediction": "Other",
+     "bgc_mac_probabilities": {
+      "NRP": 0.062,
+      "Other": 0.773,
+      "Polyketide": 0.0116,
+      "RiPP": 0.0001,
+      "Saccharide": 0.0596,
+      "Terpene": 0.0802
+     },
+     "chamois": null,
+     "classyfire_class": null,
+     "classyfire_kingdom": null,
+     "classyfire_subclass": null,
+     "classyfire_superclass": null,
+     "confidence": null,
+     "funsuite_rule_based_class": "NRP",
+     "metadata": {
+      "bgc_mac_esm_batching": "length-sorted",
+      "chamois_requested": false,
+      "classyfire_error": "skipped (--skip-classyfire, or classyfire.enabled: false in the config)",
+      "consensus_class": "NRPS",
+      "mibig_chemical_class_reason": "no MIBiG hit",
+      "monomer_count": 0,
+      "provenance": {
+       "bgc_mac": "upstream:bgc-mac@zenodo-20688675",
+       "chamois": "not_computed",
+       "classyfire": "not_computed",
+       "funsuite_rule_based_class": "funsuite-heuristic:class-rule",
+       "npclassifier": "not_computed",
+       "scaffold_family": "not_computed"
+      },
+      "region_genbank_file": "antismash/NC_007199.1.region003.gbk",
+      "source": "ChemicalClassifier",
+      "withheld": {
+       "npclassifier": "route A_PARTIAL: no structure is predicted for this route"
+      }
+     },
+     "method": "funsuite-heuristic:class-rule",
+     "mibig_chemical_class": null,
+     "npclassifier_class": null,
+     "npclassifier_pathway": null,
+     "npclassifier_superclass": null,
+     "predicted_structure_smiles": null,
+     "scaffold_family": null,
+     "structure_completeness": null,
+     "structure_route": "A_PARTIAL",
+     "structure_route_reason": {
+      "code": "class_route",
+      "core": "AFUA_6G08560",
+      "gate": null,
+      "message": "antiSMASH NRPS-like, FunBGCeX NRPS-like -> NRPS_LIKE: A_PARTIAL"
+     },
+     "structure_source": "none"
+    },
+    "consensus_class": "NRPS",
+    "consolidated_id": "BGC_006_NC_007199.1"
+   },
+   {
+    "bioactivity_properties": {
+     "antibacterial_score": null,
+     "antifungal_score": null,
+     "antiviral_score": null,
+     "bgc_id": "BGC_007_NC_007199.1",
+     "cytotoxic_anticancer_score": null,
+     "deeppk": null,
+     "hba": null,
+     "hbd": null,
+     "immunosuppressive_score": null,
+     "lipinski_violations": null,
+     "logp": null,
+     "metadata": {
+      "admet_ai": null,
+      "consensus_class": "NRPS",
+      "deeppk_requested": false,
+      "monomer_count": 0,
+      "provenance": {
+       "bioactivity_scores": "not_computed",
+       "deeppk": "not_computed",
+       "hba": "not_computed",
+       "hbd": "not_computed",
+       "lipinski_violations": "not_computed",
+       "logp": "not_computed",
+       "molecular_weight": "not_computed",
+       "predicted_targets": "not_computed",
+       "qed": "not_computed",
+       "rotatable_bonds": "not_computed",
+       "tpsa": "not_computed"
+      },
+      "source": "BioactivityPropertiesPredictor",
+      "withheld": {
+       "admet_ai": "route B_CLASS: no structure is predicted for this route",
+       "molecular_weight": "route B_CLASS: no structure is predicted for this route"
+      }
+     },
+     "method": "not_computed",
+     "molecular_weight": null,
+     "predicted_structure_smiles": null,
+     "predicted_targets": [],
+     "qed": null,
+     "rotatable_bonds": null,
+     "structure_completeness": null,
+     "structure_route": "B_CLASS",
+     "structure_route_reason": {
+      "code": "class_route",
+      "core": "AFUA_6G09770",
+      "gate": null,
+      "message": "antiSMASH terpene, FunBGCeX chimeric TS -> TERPENE_SYNTHASE: B_CLASS"
+     },
+     "structure_source": "none",
+     "tpsa": null
+    },
+    "chemical_classification": {
+     "bgc_id": "BGC_007_NC_007199.1",
+     "bgc_mac_prediction": "NRP",
+     "bgc_mac_probabilities": {
+      "NRP": 0.9246,
+      "Other": 0.3913,
+      "Polyketide": 0.0051,
+      "RiPP": 0.0002,
+      "Saccharide": 0.0017,
+      "Terpene": 0.8097
+     },
+     "chamois": null,
+     "classyfire_class": null,
+     "classyfire_kingdom": null,
+     "classyfire_subclass": null,
+     "classyfire_superclass": null,
+     "confidence": null,
+     "funsuite_rule_based_class": "NRP",
+     "metadata": {
+      "bgc_mac_esm_batching": "length-sorted",
+      "chamois_requested": false,
+      "classyfire_error": "skipped (--skip-classyfire, or classyfire.enabled: false in the config)",
+      "consensus_class": "NRPS",
+      "monomer_count": 0,
+      "provenance": {
+       "bgc_mac": "upstream:bgc-mac@zenodo-20688675",
+       "chamois": "not_computed",
+       "classyfire": "not_computed",
+       "funsuite_rule_based_class": "funsuite-heuristic:class-rule",
+       "npclassifier": "not_computed",
+       "scaffold_family": "not_computed"
+      },
+      "region_genbank_file": "antismash/NC_007199.1.region004.gbk",
+      "source": "ChemicalClassifier",
+      "withheld": {
+       "npclassifier": "route B_CLASS: no structure is predicted for this route"
+      }
+     },
+     "method": "funsuite-heuristic:class-rule",
+     "mibig_chemical_class": "terpene",
+     "npclassifier_class": null,
+     "npclassifier_pathway": null,
+     "npclassifier_superclass": null,
+     "predicted_structure_smiles": null,
+     "scaffold_family": null,
+     "structure_completeness": null,
+     "structure_route": "B_CLASS",
+     "structure_route_reason": {
+      "code": "class_route",
+      "core": "AFUA_6G09770",
+      "gate": null,
+      "message": "antiSMASH terpene, FunBGCeX chimeric TS -> TERPENE_SYNTHASE: B_CLASS"
+     },
+     "structure_source": "none"
+    },
+    "consensus_class": "NRPS",
+    "consolidated_id": "BGC_007_NC_007199.1"
+   },
+   {
+    "bioactivity_properties": {
+     "antibacterial_score": null,
+     "antifungal_score": null,
+     "antiviral_score": null,
+     "bgc_id": "BGC_008_NC_007199.1",
+     "cytotoxic_anticancer_score": null,
+     "deeppk": null,
+     "hba": 4,
+     "hbd": 5,
+     "immunosuppressive_score": null,
+     "lipinski_violations": 0,
+     "logp": -0.27709999999999924,
+     "metadata": {
+      "admet_ai": {
+       "admet": {
+        "AMES": 0.7965396,
+        "BBB_Martins": 0.3925696,
+        "Bioavailability_Ma": 0.65694714,
+        "CYP1A2_Veith": 0.014255801,
+        "CYP2C19_Veith": 0.059303712,
+        "CYP2C9_Substrate_CarbonMangels": 0.0956225,
+        "CYP2C9_Veith": 0.03682875,
+        "CYP2D6_Substrate_CarbonMangels": 0.08826365,
+        "CYP2D6_Veith": 0.056018192,
+        "CYP3A4_Substrate_CarbonMangels": 0.44003358,
+        "CYP3A4_Veith": 0.13838199,
+        "Caco2_Wang": -5.6443834,
+        "Carcinogens_Lagunin": 0.15079157,
+        "Clearance_Hepatocyte_AZ": -9.377365,
+        "Clearance_Microsome_AZ": 31.219517,
+        "ClinTox": 0.4284126,
+        "DILI": 0.5122682,
+        "HIA_Hou": 0.75379306,
+        "Half_Life_Obach": 10.039041,
+        "HydrationFreeEnergy_FreeSolv": -19.251827,
+        "LD50_Zhu": 3.8502133,
+        "Lipophilicity_AstraZeneca": 1.794871,
+        "NR-AR": 0.080784775,
+        "NR-AR-LBD": 0.08582113,
+        "NR-AhR": 0.08826922,
+        "NR-Aromatase": 0.06256343,
+        "NR-ER": 0.1737456,
+        "NR-ER-LBD": 0.06799401,
+        "NR-PPAR-gamma": 0.039850287,
+        "PAMPA_NCATS": 0.15025261,
+        "PPBR_AZ": 70.59789,
+        "Pgp_Broccatelli": 0.10303049,
+        "SR-ARE": 0.19769274,
+        "SR-ATAD5": 0.11754508,
+        "SR-HSE": 0.05515957,
+        "SR-MMP": 0.047970954,
+        "SR-p53": 0.22987871,
+        "Skin_Reaction": 0.48412094,
+        "Solubility_AqSolDB": -2.8619657,
+        "VDss_Lombardo": -0.37065744,
+        "hERG": 0.38308817
+       },
+       "drugbank_percentiles": {
+        "AMES_drugbank_approved_percentile": 94.90333919156416,
+        "BBB_Martins_drugbank_approved_percentile": 25.06151142355009,
+        "BRENK_alert_drugbank_approved_percentile": 25.869947275922673,
+        "Bioavailability_Ma_drugbank_approved_percentile": 27.803163444639722,
+        "CYP1A2_Veith_drugbank_approved_percentile": 33.84885764499121,
+        "CYP2C19_Veith_drugbank_approved_percentile": 42.81195079086116,
+        "CYP2C9_Substrate_CarbonMangels_drugbank_approved_percentile": 35.85237258347979,
+        "CYP2C9_Veith_drugbank_approved_percentile": 50.72056239015818,
+        "CYP2D6_Substrate_CarbonMangels_drugbank_approved_percentile": 44.07732864674868,
+        "CYP2D6_Veith_drugbank_approved_percentile": 50.82601054481547,
+        "CYP3A4_Substrate_CarbonMangels_drugbank_approved_percentile": 49.45518453427066,
+        "CYP3A4_Veith_drugbank_approved_percentile": 62.70650263620387,
+        "Caco2_Wang_drugbank_approved_percentile": 20.597539543057998,
+        "Carcinogens_Lagunin_drugbank_approved_percentile": 45.9402460456942,
+        "Clearance_Hepatocyte_AZ_drugbank_approved_percentile": 9.314586994727593,
+        "Clearance_Microsome_AZ_drugbank_approved_percentile": 55.149384885764505,
+        "ClinTox_drugbank_approved_percentile": 88.01405975395431,
+        "DILI_drugbank_approved_percentile": 56.16871704745167,
+        "HIA_Hou_drugbank_approved_percentile": 21.15992970123023,
+        "Half_Life_Obach_drugbank_approved_percentile": 40.03514938488577,
+        "HydrationFreeEnergy_FreeSolv_drugbank_approved_percentile": 18.242530755711776,
+        "LD50_Zhu_drugbank_approved_percentile": 97.68014059753955,
+        "Lipinski_drugbank_approved_percentile": 63.44463971880493,
+        "Lipophilicity_AstraZeneca_drugbank_approved_percentile": 58.383128295254835,
+        "NIH_alert_drugbank_approved_percentile": 37.188049209138846,
+        "NR-AR-LBD_drugbank_approved_percentile": 89.38488576449913,
+        "NR-AR_drugbank_approved_percentile": 88.04920913884008,
+        "NR-AhR_drugbank_approved_percentile": 69.77152899824253,
+        "NR-Aromatase_drugbank_approved_percentile": 68.08435852372584,
+        "NR-ER-LBD_drugbank_approved_percentile": 81.12478031634447,
+        "NR-ER_drugbank_approved_percentile": 79.75395430579965,
+        "NR-PPAR-gamma_drugbank_approved_percentile": 77.11775043936731,
+        "PAINS_alert_drugbank_approved_percentile": 47.59226713532514,
+        "PAMPA_NCATS_drugbank_approved_percentile": 19.68365553602812,
+        "PPBR_AZ_drugbank_approved_percentile": 46.5377855887522,
+        "Pgp_Broccatelli_drugbank_approved_percentile": 53.18101933216169,
+        "QED_drugbank_approved_percentile": 43.16344463971881,
+        "SR-ARE_drugbank_approved_percentile": 61.15992970123023,
+        "SR-ATAD5_drugbank_approved_percentile": 88.2249560632689,
+        "SR-HSE_drugbank_approved_percentile": 74.2706502636204,
+        "SR-MMP_drugbank_approved_percentile": 54.30579964850616,
+        "SR-p53_drugbank_approved_percentile": 86.57293497363797,
+        "Skin_Reaction_drugbank_approved_percentile": 44.67486818980668,
+        "Solubility_AqSolDB_drugbank_approved_percentile": 55.289982425307564,
+        "VDss_Lombardo_drugbank_approved_percentile": 32.196836555360285,
+        "hERG_drugbank_approved_percentile": 56.8365553602812,
+        "hydrogen_bond_acceptors_drugbank_approved_percentile": 48.55887521968366,
+        "hydrogen_bond_donors_drugbank_approved_percentile": 91.493848857645,
+        "logP_drugbank_approved_percentile": 19.507908611599298,
+        "molecular_weight_drugbank_approved_percentile": 65.37785588752197,
+        "stereo_centers_drugbank_approved_percentile": 81.28295254833041,
+        "tpsa_drugbank_approved_percentile": 81.8980667838313
+       },
+       "method": "upstream:admet-ai@2.0.1",
+       "physchem": {
+        "BRENK_alert": 0.0,
+        "Lipinski": 4.0,
+        "NIH_alert": 0.0,
+        "PAINS_alert": 0.0,
+        "QED": 0.4752048747836254,
+        "hydrogen_bond_acceptors": 4.0,
+        "hydrogen_bond_donors": 5.0,
+        "logP": -0.27709999999999924,
+        "molecular_weight": 399.45100000000014,
+        "stereo_centers": 4.0,
+        "tpsa": 132.19
+       }
+      },
+      "consensus_class": "NRPS",
+      "deeppk_requested": false,
+      "monomer_count": 4,
+      "provenance": {
+       "bioactivity_scores": "not_computed",
+       "deeppk": "not_computed",
+       "hba": "upstream:admet-ai@2.0.1",
+       "hbd": "upstream:admet-ai@2.0.1",
+       "lipinski_violations": "upstream:admet-ai@2.0.1",
+       "logp": "upstream:admet-ai@2.0.1",
+       "molecular_weight": "upstream:pikachu-chem@1.1.6",
+       "predicted_targets": "not_computed",
+       "qed": "upstream:admet-ai@2.0.1",
+       "rotatable_bonds": "not_computed",
+       "tpsa": "upstream:admet-ai@2.0.1"
+      },
+      "source": "BioactivityPropertiesPredictor"
+     },
+     "method": "upstream:admet-ai@2.0.1",
+     "molecular_weight": 399.45,
+     "predicted_structure_smiles": "C[C@H](NC(=O)[C@@H](NC(=O)[C@@H](NC(=O)[C@H](N2)Cc(c[nH]3)c1c3cccc1)C)C)C2=O",
+     "predicted_targets": [],
+     "qed": 0.4752048747836254,
+     "rotatable_bonds": null,
+     "structure_completeness": {
+      "method": "funsuite-heuristic:wildcard-atom",
+      "reason": null,
+      "status": "complete",
+      "toolkit": "pikachu-chem@1.1.6",
+      "unassigned_modules": [],
+      "wildcard_atoms": 0
+     },
+     "structure_route": "A_ASSEMBLE",
+     "structure_route_reason": {
+      "code": "class_route",
+      "core": "AFUA_6G12050",
+      "gate": null,
+      "message": "antiSMASH NRPS, FunBGCeX NRPS -> NRPS_MODULAR: A_ASSEMBLE"
+     },
+     "structure_source": "assembled",
+     "tpsa": 132.19
+    },
+    "chemical_classification": {
+     "bgc_id": "BGC_008_NC_007199.1",
+     "bgc_mac_prediction": "NRP",
+     "bgc_mac_probabilities": {
+      "NRP": 0.9221,
+      "Other": 0.5258,
+      "Polyketide": 0.0047,
+      "RiPP": 0.0001,
+      "Saccharide": 0.0019,
+      "Terpene": 0.023
+     },
+     "chamois": null,
+     "classyfire_class": null,
+     "classyfire_kingdom": null,
+     "classyfire_subclass": null,
+     "classyfire_superclass": null,
+     "confidence": null,
+     "funsuite_rule_based_class": "NRP",
+     "metadata": {
+      "bgc_mac_esm_batching": "length-sorted",
+      "chamois_requested": false,
+      "classyfire_error": "skipped (--skip-classyfire, or classyfire.enabled: false in the config)",
+      "consensus_class": "NRPS",
+      "cyclic_smiles_count": 1,
+      "is_cyclic": true,
+      "monomer_count": 4,
+      "npclassifier": {
+       "class_results": [
+        "Cyclic peptides"
+       ],
+       "isglycoside": false,
+       "method": "upstream:npclassifier@78e52f1d2748-zenodo-5068687",
+       "model_record": "zenodo-5068687",
+       "models": [
+        "NP_classifier_class_V1.hdf5",
+        "NP_classifier_pathway_V1.hdf5",
+        "NP_classifier_superclass_V1.hdf5"
+       ],
+       "pathway_results": [
+        "Amino acids and Peptides"
+       ],
+       "smiles": "C[C@H](NC(=O)[C@@H](NC(=O)[C@@H](NC(=O)[C@H](N2)Cc(c[nH]3)c1c3cccc1)C)C)C2=O",
+       "superclass_results": [
+        "Oligopeptides"
+       ],
+       "tensorflow": "2.10.0",
+       "upstream_commit": "78e52f1d27484841b303417dc2847430036092d6"
+      },
+      "predicted_structure_smiles": "C[C@H](NC(=O)[C@@H](NC(=O)[C@@H](NC(=O)[C@H](N2)Cc(c[nH]3)c1c3cccc1)C)C)C2=O",
+      "provenance": {
+       "bgc_mac": "upstream:bgc-mac@zenodo-20688675",
+       "chamois": "not_computed",
+       "classyfire": "not_computed",
+       "funsuite_rule_based_class": "funsuite-heuristic:class-rule",
+       "npclassifier": "upstream:npclassifier@78e52f1d2748-zenodo-5068687",
+       "scaffold_family": "not_computed"
+      },
+      "region_genbank_file": "antismash/NC_007199.1.region005.gbk",
+      "source": "ChemicalClassifier"
+     },
+     "method": "funsuite-heuristic:class-rule",
+     "mibig_chemical_class": "NRPS:Type I",
+     "npclassifier_class": "Cyclic peptides",
+     "npclassifier_pathway": "Amino acids and Peptides",
+     "npclassifier_superclass": "Oligopeptides",
+     "predicted_structure_smiles": "C[C@H](NC(=O)[C@@H](NC(=O)[C@@H](NC(=O)[C@H](N2)Cc(c[nH]3)c1c3cccc1)C)C)C2=O",
+     "scaffold_family": null,
+     "structure_completeness": {
+      "method": "funsuite-heuristic:wildcard-atom",
+      "reason": null,
+      "status": "complete",
+      "toolkit": "pikachu-chem@1.1.6",
+      "unassigned_modules": [],
+      "wildcard_atoms": 0
+     },
+     "structure_route": "A_ASSEMBLE",
+     "structure_route_reason": {
+      "code": "class_route",
+      "core": "AFUA_6G12050",
+      "gate": null,
+      "message": "antiSMASH NRPS, FunBGCeX NRPS -> NRPS_MODULAR: A_ASSEMBLE"
+     },
+     "structure_source": "assembled"
+    },
+    "consensus_class": "NRPS",
+    "consolidated_id": "BGC_008_NC_007199.1"
+   },
+   {
+    "bioactivity_properties": {
+     "antibacterial_score": null,
+     "antifungal_score": null,
+     "antiviral_score": null,
+     "bgc_id": "BGC_009_NC_007199.1",
+     "cytotoxic_anticancer_score": null,
+     "deeppk": null,
+     "hba": null,
+     "hbd": null,
+     "immunosuppressive_score": null,
+     "lipinski_violations": null,
+     "logp": null,
+     "metadata": {
+      "admet_ai": null,
+      "consensus_class": "PKS",
+      "deeppk_requested": false,
+      "monomer_count": 0,
+      "provenance": {
+       "bioactivity_scores": "not_computed",
+       "deeppk": "not_computed",
+       "hba": "not_computed",
+       "hbd": "not_computed",
+       "lipinski_violations": "not_computed",
+       "logp": "not_computed",
+       "molecular_weight": "not_computed",
+       "predicted_targets": "not_computed",
+       "qed": "not_computed",
+       "rotatable_bonds": "not_computed",
+       "tpsa": "not_computed"
+      },
+      "source": "BioactivityPropertiesPredictor",
+      "withheld": {
+       "admet_ai": "route B_CLASS: no structure is predicted for this route",
+       "molecular_weight": "route B_CLASS: no structure is predicted for this route"
+      }
+     },
+     "method": "not_computed",
+     "molecular_weight": null,
+     "predicted_structure_smiles": null,
+     "predicted_targets": [],
+     "qed": null,
+     "rotatable_bonds": null,
+     "structure_completeness": null,
+     "structure_route": "B_CLASS",
+     "structure_route_reason": {
+      "code": "class_route",
+      "core": "AFUA_6G13950",
+      "gate": null,
+      "message": "antiSMASH terpene, FunBGCeX TC (Pyr4), f-BGM TC -> TERPENE_SYNTHASE: B_CLASS"
+     },
+     "structure_source": "none",
+     "tpsa": null
+    },
+    "chemical_classification": {
+     "bgc_id": "BGC_009_NC_007199.1",
+     "bgc_mac_prediction": "Polyketide",
+     "bgc_mac_probabilities": {
+      "NRP": 0.0174,
+      "Other": 0.0213,
+      "Polyketide": 0.9866,
+      "RiPP": 0.0001,
+      "Saccharide": 0.0008,
+      "Terpene": 0.4686
+     },
+     "chamois": null,
+     "classyfire_class": null,
+     "classyfire_kingdom": null,
+     "classyfire_subclass": null,
+     "classyfire_superclass": null,
+     "confidence": null,
+     "funsuite_rule_based_class": "Polyketide",
+     "metadata": {
+      "bgc_mac_esm_batching": "length-sorted",
+      "chamois_requested": false,
+      "classyfire_error": "skipped (--skip-classyfire, or classyfire.enabled: false in the config)",
+      "consensus_class": "PKS",
+      "monomer_count": 0,
+      "provenance": {
+       "bgc_mac": "upstream:bgc-mac@zenodo-20688675",
+       "chamois": "not_computed",
+       "classyfire": "not_computed",
+       "funsuite_rule_based_class": "funsuite-heuristic:class-rule",
+       "npclassifier": "not_computed",
+       "scaffold_family": "not_computed"
+      },
+      "region_genbank_file": "antismash/NC_007199.1.region006.gbk",
+      "source": "ChemicalClassifier",
+      "withheld": {
+       "npclassifier": "route B_CLASS: no structure is predicted for this route"
+      }
+     },
+     "method": "funsuite-heuristic:class-rule",
+     "mibig_chemical_class": "PKS",
+     "npclassifier_class": null,
+     "npclassifier_pathway": null,
+     "npclassifier_superclass": null,
+     "predicted_structure_smiles": null,
+     "scaffold_family": null,
+     "structure_completeness": null,
+     "structure_route": "B_CLASS",
+     "structure_route_reason": {
+      "code": "class_route",
+      "core": "AFUA_6G13950",
+      "gate": null,
+      "message": "antiSMASH terpene, FunBGCeX TC (Pyr4), f-BGM TC -> TERPENE_SYNTHASE: B_CLASS"
+     },
+     "structure_source": "none"
+    },
+    "consensus_class": "PKS",
+    "consolidated_id": "BGC_009_NC_007199.1"
+   }
+  ],
+  "sample_id": "NC_007199.1"
+ },
+ "notrun": {
+  "bgcs": [
+   {
+    "consensus_class": "Terpene",
+    "consolidated_id": "BGC_001_NC_007199.1"
+   },
+   {
+    "consensus_class": "RiPP",
+    "consolidated_id": "BGC_002_NC_007199.1"
+   },
+   {
+    "consensus_class": "NRPS",
+    "consolidated_id": "BGC_003_NC_007199.1"
+   },
+   {
+    "consensus_class": "Other",
+    "consolidated_id": "BGC_004_NC_007199.1"
+   },
+   {
+    "consensus_class": "Terpene",
+    "consolidated_id": "BGC_005_NC_007199.1"
+   },
+   {
+    "consensus_class": "NRPS",
+    "consolidated_id": "BGC_006_NC_007199.1"
+   },
+   {
+    "consensus_class": "NRPS",
+    "consolidated_id": "BGC_007_NC_007199.1"
+   },
+   {
+    "consensus_class": "NRPS",
+    "consolidated_id": "BGC_008_NC_007199.1"
+   },
+   {
+    "consensus_class": "PKS",
+    "consolidated_id": "BGC_009_NC_007199.1"
+   }
+  ],
+  "sample_id": "NC_007199.1"
+ },
+ "skipall": {
+  "bgcs": [
+   {
+    "bioactivity_properties": {
+     "antibacterial_score": null,
+     "antifungal_score": null,
+     "antiviral_score": null,
+     "bgc_id": "BGC_001_NC_007199.1",
+     "cytotoxic_anticancer_score": null,
+     "deeppk": null,
+     "hba": null,
+     "hbd": null,
+     "immunosuppressive_score": null,
+     "lipinski_violations": null,
+     "logp": null,
+     "metadata": {
+      "admet_ai": null,
+      "consensus_class": "Terpene",
+      "deeppk_requested": false,
+      "monomer_count": 0,
+      "provenance": {
+       "bioactivity_scores": "not_computed",
+       "deeppk": "not_computed",
+       "hba": "not_computed",
+       "hbd": "not_computed",
+       "lipinski_violations": "not_computed",
+       "logp": "not_computed",
+       "molecular_weight": "not_computed",
+       "predicted_targets": "not_computed",
+       "qed": "not_computed",
+       "rotatable_bonds": "not_computed",
+       "tpsa": "not_computed"
+      },
+      "source": "BioactivityPropertiesPredictor",
+      "withheld": {
+       "molecular_weight": "route B_CLASS: no structure is predicted for this route"
+      }
+     },
+     "method": "not_computed",
+     "molecular_weight": null,
+     "predicted_structure_smiles": null,
+     "predicted_targets": [],
+     "qed": null,
+     "rotatable_bonds": null,
+     "structure_completeness": null,
+     "structure_route": "B_CLASS",
+     "structure_route_reason": {
+      "code": "class_route",
+      "core": "AFUA_6G00460",
+      "gate": null,
+      "message": "antiSMASH terpene, FunBGCeX TC (Pyr4) -> TERPENE_SYNTHASE: B_CLASS"
+     },
+     "structure_source": "none",
+     "tpsa": null
+    },
+    "chemical_classification": {
+     "bgc_id": "BGC_001_NC_007199.1",
+     "bgc_mac_prediction": null,
+     "bgc_mac_probabilities": null,
+     "chamois": null,
+     "classyfire_class": null,
+     "classyfire_kingdom": null,
+     "classyfire_subclass": null,
+     "classyfire_superclass": null,
+     "confidence": null,
+     "funsuite_rule_based_class": "Terpene",
+     "metadata": {
+      "bgc_mac_error": "skipped (--skip-bgc-mac)",
+      "chamois_requested": false,
+      "classyfire_error": "skipped (--skip-classyfire, or classyfire.enabled: false in the config)",
+      "consensus_class": "Terpene",
+      "mibig_chemical_class_reason": "no MIBiG hit",
+      "monomer_count": 0,
+      "npclassifier_error": "skipped (--skip-npclassifier, or npclassifier.enabled: false in the config)",
+      "provenance": {
+       "bgc_mac": "not_computed",
+       "chamois": "not_computed",
+       "classyfire": "not_computed",
+       "funsuite_rule_based_class": "funsuite-heuristic:class-rule",
+       "npclassifier": "not_computed",
+       "scaffold_family": "not_computed"
+      },
+      "source": "ChemicalClassifier"
+     },
+     "method": "funsuite-heuristic:class-rule",
+     "mibig_chemical_class": null,
+     "npclassifier_class": null,
+     "npclassifier_pathway": null,
+     "npclassifier_superclass": null,
+     "predicted_structure_smiles": null,
+     "scaffold_family": null,
+     "structure_completeness": null,
+     "structure_route": "B_CLASS",
+     "structure_route_reason": {
+      "code": "class_route",
+      "core": "AFUA_6G00460",
+      "gate": null,
+      "message": "antiSMASH terpene, FunBGCeX TC (Pyr4) -> TERPENE_SYNTHASE: B_CLASS"
+     },
+     "structure_source": "none"
+    },
+    "consensus_class": "Terpene",
+    "consolidated_id": "BGC_001_NC_007199.1"
+   },
+   {
+    "bioactivity_properties": {
+     "antibacterial_score": null,
+     "antifungal_score": null,
+     "antiviral_score": null,
+     "bgc_id": "BGC_002_NC_007199.1",
+     "cytotoxic_anticancer_score": null,
+     "deeppk": null,
+     "hba": null,
+     "hbd": null,
+     "immunosuppressive_score": null,
+     "lipinski_violations": null,
+     "logp": null,
+     "metadata": {
+      "admet_ai": null,
+      "consensus_class": "RiPP",
+      "deeppk_requested": false,
+      "monomer_count": 0,
+      "provenance": {
+       "bioactivity_scores": "not_computed",
+       "deeppk": "not_computed",
+       "hba": "not_computed",
+       "hbd": "not_computed",
+       "lipinski_violations": "not_computed",
+       "logp": "not_computed",
+       "molecular_weight": "not_computed",
+       "predicted_targets": "not_computed",
+       "qed": "not_computed",
+       "rotatable_bonds": "not_computed",
+       "tpsa": "not_computed"
+      },
+      "source": "BioactivityPropertiesPredictor",
+      "withheld": {
+       "molecular_weight": "route A_PARTIAL: no structure is predicted for this route"
+      }
+     },
+     "method": "not_computed",
+     "molecular_weight": null,
+     "predicted_structure_smiles": null,
+     "predicted_targets": [],
+     "qed": null,
+     "rotatable_bonds": null,
+     "structure_completeness": null,
+     "structure_route": "A_PARTIAL",
+     "structure_route_reason": {
+      "code": "class_route",
+      "core": "AFUA_6G00690",
+      "gate": null,
+      "message": "FunBGCeX RiPP PP -> RIPP_FUNGAL: A_PARTIAL"
+     },
+     "structure_source": "none",
+     "tpsa": null
+    },
+    "chemical_classification": {
+     "bgc_id": "BGC_002_NC_007199.1",
+     "bgc_mac_prediction": null,
+     "bgc_mac_probabilities": null,
+     "chamois": null,
+     "classyfire_class": null,
+     "classyfire_kingdom": null,
+     "classyfire_subclass": null,
+     "classyfire_superclass": null,
+     "confidence": null,
+     "funsuite_rule_based_class": null,
+     "metadata": {
+      "bgc_mac_error": "skipped (--skip-bgc-mac)",
+      "chamois_requested": false,
+      "classyfire_error": "skipped (--skip-classyfire, or classyfire.enabled: false in the config)",
+      "consensus_class": "RiPP",
+      "mibig_chemical_class_reason": "no MIBiG hit",
+      "monomer_count": 0,
+      "npclassifier_error": "skipped (--skip-npclassifier, or npclassifier.enabled: false in the config)",
+      "provenance": {
+       "bgc_mac": "not_computed",
+       "chamois": "not_computed",
+       "classyfire": "not_computed",
+       "funsuite_rule_based_class": "not_computed",
+       "npclassifier": "not_computed",
+       "scaffold_family": "not_computed"
+      },
+      "source": "ChemicalClassifier"
+     },
+     "method": "not_computed",
+     "mibig_chemical_class": null,
+     "npclassifier_class": null,
+     "npclassifier_pathway": null,
+     "npclassifier_superclass": null,
+     "predicted_structure_smiles": null,
+     "scaffold_family": null,
+     "structure_completeness": null,
+     "structure_route": "A_PARTIAL",
+     "structure_route_reason": {
+      "code": "class_route",
+      "core": "AFUA_6G00690",
+      "gate": null,
+      "message": "FunBGCeX RiPP PP -> RIPP_FUNGAL: A_PARTIAL"
+     },
+     "structure_source": "none"
+    },
+    "consensus_class": "RiPP",
+    "consolidated_id": "BGC_002_NC_007199.1"
+   },
+   {
+    "bioactivity_properties": {
+     "antibacterial_score": null,
+     "antifungal_score": null,
+     "antiviral_score": null,
+     "bgc_id": "BGC_003_NC_007199.1",
+     "cytotoxic_anticancer_score": null,
+     "deeppk": null,
+     "hba": null,
+     "hbd": null,
+     "immunosuppressive_score": null,
+     "lipinski_violations": null,
+     "logp": null,
+     "metadata": {
+      "admet_ai": null,
+      "consensus_class": "NRPS",
+      "deeppk_requested": false,
+      "monomer_count": 0,
+      "provenance": {
+       "bioactivity_scores": "not_computed",
+       "deeppk": "not_computed",
+       "hba": "not_computed",
+       "hbd": "not_computed",
+       "lipinski_violations": "not_computed",
+       "logp": "not_computed",
+       "molecular_weight": "not_computed",
+       "predicted_targets": "not_computed",
+       "qed": "not_computed",
+       "rotatable_bonds": "not_computed",
+       "tpsa": "not_computed"
+      },
+      "source": "BioactivityPropertiesPredictor",
+      "withheld": {
+       "molecular_weight": "route A_PARTIAL: no structure is predicted for this route"
+      }
+     },
+     "method": "not_computed",
+     "molecular_weight": null,
+     "predicted_structure_smiles": null,
+     "predicted_targets": [],
+     "qed": null,
+     "rotatable_bonds": null,
+     "structure_completeness": null,
+     "structure_route": "A_PARTIAL",
+     "structure_route_reason": {
+      "code": "class_route",
+      "core": "AFUA_6G03480",
+      "gate": null,
+      "message": "antiSMASH NRPS-like, FunBGCeX NRPS-like -> NRPS_LIKE: A_PARTIAL"
+     },
+     "structure_source": "none",
+     "tpsa": null
+    },
+    "chemical_classification": {
+     "bgc_id": "BGC_003_NC_007199.1",
+     "bgc_mac_prediction": null,
+     "bgc_mac_probabilities": null,
+     "chamois": null,
+     "classyfire_class": null,
+     "classyfire_kingdom": null,
+     "classyfire_subclass": null,
+     "classyfire_superclass": null,
+     "confidence": null,
+     "funsuite_rule_based_class": "NRP",
+     "metadata": {
+      "bgc_mac_error": "skipped (--skip-bgc-mac)",
+      "chamois_requested": false,
+      "classyfire_error": "skipped (--skip-classyfire, or classyfire.enabled: false in the config)",
+      "consensus_class": "NRPS",
+      "monomer_count": 0,
+      "npclassifier_error": "skipped (--skip-npclassifier, or npclassifier.enabled: false in the config)",
+      "provenance": {
+       "bgc_mac": "not_computed",
+       "chamois": "not_computed",
+       "classyfire": "not_computed",
+       "funsuite_rule_based_class": "funsuite-heuristic:class-rule",
+       "npclassifier": "not_computed",
+       "scaffold_family": "not_computed"
+      },
+      "source": "ChemicalClassifier"
+     },
+     "method": "funsuite-heuristic:class-rule",
+     "mibig_chemical_class": "NRPS:Type I",
+     "npclassifier_class": null,
+     "npclassifier_pathway": null,
+     "npclassifier_superclass": null,
+     "predicted_structure_smiles": null,
+     "scaffold_family": null,
+     "structure_completeness": null,
+     "structure_route": "A_PARTIAL",
+     "structure_route_reason": {
+      "code": "class_route",
+      "core": "AFUA_6G03480",
+      "gate": null,
+      "message": "antiSMASH NRPS-like, FunBGCeX NRPS-like -> NRPS_LIKE: A_PARTIAL"
+     },
+     "structure_source": "none"
+    },
+    "consensus_class": "NRPS",
+    "consolidated_id": "BGC_003_NC_007199.1"
+   },
+   {
+    "bioactivity_properties": {
+     "antibacterial_score": null,
+     "antifungal_score": null,
+     "antiviral_score": null,
+     "bgc_id": "BGC_004_NC_007199.1",
+     "cytotoxic_anticancer_score": null,
+     "deeppk": null,
+     "hba": null,
+     "hbd": null,
+     "immunosuppressive_score": null,
+     "lipinski_violations": null,
+     "logp": null,
+     "metadata": {
+      "admet_ai": null,
+      "consensus_class": "Other",
+      "deeppk_requested": false,
+      "monomer_count": 0,
+      "provenance": {
+       "bioactivity_scores": "not_computed",
+       "deeppk": "not_computed",
+       "hba": "not_computed",
+       "hbd": "not_computed",
+       "lipinski_violations": "not_computed",
+       "logp": "not_computed",
+       "molecular_weight": "not_computed",
+       "predicted_targets": "not_computed",
+       "qed": "not_computed",
+       "rotatable_bonds": "not_computed",
+       "tpsa": "not_computed"
+      },
+      "source": "BioactivityPropertiesPredictor",
+      "withheld": {
+       "molecular_weight": "route B_CLASS: no structure is predicted for this route"
+      }
+     },
+     "method": "not_computed",
+     "molecular_weight": null,
+     "predicted_structure_smiles": null,
+     "predicted_targets": [],
+     "qed": null,
+     "rotatable_bonds": null,
+     "structure_completeness": null,
+     "structure_route": "B_CLASS",
+     "structure_route_reason": {
+      "code": "class_route",
+      "core": "AFUA_6G06710",
+      "gate": null,
+      "message": "FunBGCeX TC (SHC/OSC) -> TERPENE_SYNTHASE: B_CLASS"
+     },
+     "structure_source": "none",
+     "tpsa": null
+    },
+    "chemical_classification": {
+     "bgc_id": "BGC_004_NC_007199.1",
+     "bgc_mac_prediction": null,
+     "bgc_mac_probabilities": null,
+     "chamois": null,
+     "classyfire_class": null,
+     "classyfire_kingdom": null,
+     "classyfire_subclass": null,
+     "classyfire_superclass": null,
+     "confidence": null,
+     "funsuite_rule_based_class": null,
+     "metadata": {
+      "bgc_mac_error": "skipped (--skip-bgc-mac)",
+      "chamois_requested": false,
+      "classyfire_error": "skipped (--skip-classyfire, or classyfire.enabled: false in the config)",
+      "consensus_class": "Other",
+      "mibig_chemical_class_reason": "no MIBiG hit",
+      "monomer_count": 0,
+      "npclassifier_error": "skipped (--skip-npclassifier, or npclassifier.enabled: false in the config)",
+      "provenance": {
+       "bgc_mac": "not_computed",
+       "chamois": "not_computed",
+       "classyfire": "not_computed",
+       "funsuite_rule_based_class": "not_computed",
+       "npclassifier": "not_computed",
+       "scaffold_family": "not_computed"
+      },
+      "source": "ChemicalClassifier"
+     },
+     "method": "not_computed",
+     "mibig_chemical_class": null,
+     "npclassifier_class": null,
+     "npclassifier_pathway": null,
+     "npclassifier_superclass": null,
+     "predicted_structure_smiles": null,
+     "scaffold_family": null,
+     "structure_completeness": null,
+     "structure_route": "B_CLASS",
+     "structure_route_reason": {
+      "code": "class_route",
+      "core": "AFUA_6G06710",
+      "gate": null,
+      "message": "FunBGCeX TC (SHC/OSC) -> TERPENE_SYNTHASE: B_CLASS"
+     },
+     "structure_source": "none"
+    },
+    "consensus_class": "Other",
+    "consolidated_id": "BGC_004_NC_007199.1"
+   },
+   {
+    "bioactivity_properties": {
+     "antibacterial_score": null,
+     "antifungal_score": null,
+     "antiviral_score": null,
+     "bgc_id": "BGC_005_NC_007199.1",
+     "cytotoxic_anticancer_score": null,
+     "deeppk": null,
+     "hba": null,
+     "hbd": null,
+     "immunosuppressive_score": null,
+     "lipinski_violations": null,
+     "logp": null,
+     "metadata": {
+      "admet_ai": null,
+      "consensus_class": "Terpene",
+      "deeppk_requested": false,
+      "monomer_count": 0,
+      "provenance": {
+       "bioactivity_scores": "not_computed",
+       "deeppk": "not_computed",
+       "hba": "not_computed",
+       "hbd": "not_computed",
+       "lipinski_violations": "not_computed",
+       "logp": "not_computed",
+       "molecular_weight": "not_computed",
+       "predicted_targets": "not_computed",
+       "qed": "not_computed",
+       "rotatable_bonds": "not_computed",
+       "tpsa": "not_computed"
+      },
+      "source": "BioactivityPropertiesPredictor",
+      "withheld": {
+       "molecular_weight": "route REVIEW: no structure is predicted for this route"
+      }
+     },
+     "method": "not_computed",
+     "molecular_weight": null,
+     "predicted_structure_smiles": null,
+     "predicted_targets": [],
+     "qed": null,
+     "rotatable_bonds": null,
+     "structure_completeness": null,
+     "structure_route": "REVIEW",
+     "structure_route_reason": {
+      "code": "lone_tailoring_prenyltransferase",
+      "core": "AFUA_6G07240",
+      "gate": null,
+      "message": "FunBGCeX PT (UbiA) -> PT_TAILORING: REVIEW"
+     },
+     "structure_source": "none",
+     "tpsa": null
+    },
+    "chemical_classification": {
+     "bgc_id": "BGC_005_NC_007199.1",
+     "bgc_mac_prediction": null,
+     "bgc_mac_probabilities": null,
+     "chamois": null,
+     "classyfire_class": null,
+     "classyfire_kingdom": null,
+     "classyfire_subclass": null,
+     "classyfire_superclass": null,
+     "confidence": null,
+     "funsuite_rule_based_class": "Terpene",
+     "metadata": {
+      "bgc_mac_error": "skipped (--skip-bgc-mac)",
+      "chamois_requested": false,
+      "classyfire_error": "skipped (--skip-classyfire, or classyfire.enabled: false in the config)",
+      "consensus_class": "Terpene",
+      "mibig_chemical_class_reason": "no MIBiG hit",
+      "monomer_count": 0,
+      "npclassifier_error": "skipped (--skip-npclassifier, or npclassifier.enabled: false in the config)",
+      "provenance": {
+       "bgc_mac": "not_computed",
+       "chamois": "not_computed",
+       "classyfire": "not_computed",
+       "funsuite_rule_based_class": "funsuite-heuristic:class-rule",
+       "npclassifier": "not_computed",
+       "scaffold_family": "not_computed"
+      },
+      "source": "ChemicalClassifier"
+     },
+     "method": "funsuite-heuristic:class-rule",
+     "mibig_chemical_class": null,
+     "npclassifier_class": null,
+     "npclassifier_pathway": null,
+     "npclassifier_superclass": null,
+     "predicted_structure_smiles": null,
+     "scaffold_family": null,
+     "structure_completeness": null,
+     "structure_route": "REVIEW",
+     "structure_route_reason": {
+      "code": "lone_tailoring_prenyltransferase",
+      "core": "AFUA_6G07240",
+      "gate": null,
+      "message": "FunBGCeX PT (UbiA) -> PT_TAILORING: REVIEW"
+     },
+     "structure_source": "none"
+    },
+    "consensus_class": "Terpene",
+    "consolidated_id": "BGC_005_NC_007199.1"
+   },
+   {
+    "bioactivity_properties": {
+     "antibacterial_score": null,
+     "antifungal_score": null,
+     "antiviral_score": null,
+     "bgc_id": "BGC_006_NC_007199.1",
+     "cytotoxic_anticancer_score": null,
+     "deeppk": null,
+     "hba": null,
+     "hbd": null,
+     "immunosuppressive_score": null,
+     "lipinski_violations": null,
+     "logp": null,
+     "metadata": {
+      "admet_ai": null,
+      "consensus_class": "NRPS",
+      "deeppk_requested": false,
+      "monomer_count": 0,
+      "provenance": {
+       "bioactivity_scores": "not_computed",
+       "deeppk": "not_computed",
+       "hba": "not_computed",
+       "hbd": "not_computed",
+       "lipinski_violations": "not_computed",
+       "logp": "not_computed",
+       "molecular_weight": "not_computed",
+       "predicted_targets": "not_computed",
+       "qed": "not_computed",
+       "rotatable_bonds": "not_computed",
+       "tpsa": "not_computed"
+      },
+      "source": "BioactivityPropertiesPredictor",
+      "withheld": {
+       "molecular_weight": "route A_PARTIAL: no structure is predicted for this route"
+      }
+     },
+     "method": "not_computed",
+     "molecular_weight": null,
+     "predicted_structure_smiles": null,
+     "predicted_targets": [],
+     "qed": null,
+     "rotatable_bonds": null,
+     "structure_completeness": null,
+     "structure_route": "A_PARTIAL",
+     "structure_route_reason": {
+      "code": "class_route",
+      "core": "AFUA_6G08560",
+      "gate": null,
+      "message": "antiSMASH NRPS-like, FunBGCeX NRPS-like -> NRPS_LIKE: A_PARTIAL"
+     },
+     "structure_source": "none",
+     "tpsa": null
+    },
+    "chemical_classification": {
+     "bgc_id": "BGC_006_NC_007199.1",
+     "bgc_mac_prediction": null,
+     "bgc_mac_probabilities": null,
+     "chamois": null,
+     "classyfire_class": null,
+     "classyfire_kingdom": null,
+     "classyfire_subclass": null,
+     "classyfire_superclass": null,
+     "confidence": null,
+     "funsuite_rule_based_class": "NRP",
+     "metadata": {
+      "bgc_mac_error": "skipped (--skip-bgc-mac)",
+      "chamois_requested": false,
+      "classyfire_error": "skipped (--skip-classyfire, or classyfire.enabled: false in the config)",
+      "consensus_class": "NRPS",
+      "mibig_chemical_class_reason": "no MIBiG hit",
+      "monomer_count": 0,
+      "npclassifier_error": "skipped (--skip-npclassifier, or npclassifier.enabled: false in the config)",
+      "provenance": {
+       "bgc_mac": "not_computed",
+       "chamois": "not_computed",
+       "classyfire": "not_computed",
+       "funsuite_rule_based_class": "funsuite-heuristic:class-rule",
+       "npclassifier": "not_computed",
+       "scaffold_family": "not_computed"
+      },
+      "source": "ChemicalClassifier"
+     },
+     "method": "funsuite-heuristic:class-rule",
+     "mibig_chemical_class": null,
+     "npclassifier_class": null,
+     "npclassifier_pathway": null,
+     "npclassifier_superclass": null,
+     "predicted_structure_smiles": null,
+     "scaffold_family": null,
+     "structure_completeness": null,
+     "structure_route": "A_PARTIAL",
+     "structure_route_reason": {
+      "code": "class_route",
+      "core": "AFUA_6G08560",
+      "gate": null,
+      "message": "antiSMASH NRPS-like, FunBGCeX NRPS-like -> NRPS_LIKE: A_PARTIAL"
+     },
+     "structure_source": "none"
+    },
+    "consensus_class": "NRPS",
+    "consolidated_id": "BGC_006_NC_007199.1"
+   },
+   {
+    "bioactivity_properties": {
+     "antibacterial_score": null,
+     "antifungal_score": null,
+     "antiviral_score": null,
+     "bgc_id": "BGC_007_NC_007199.1",
+     "cytotoxic_anticancer_score": null,
+     "deeppk": null,
+     "hba": null,
+     "hbd": null,
+     "immunosuppressive_score": null,
+     "lipinski_violations": null,
+     "logp": null,
+     "metadata": {
+      "admet_ai": null,
+      "consensus_class": "NRPS",
+      "deeppk_requested": false,
+      "monomer_count": 0,
+      "provenance": {
+       "bioactivity_scores": "not_computed",
+       "deeppk": "not_computed",
+       "hba": "not_computed",
+       "hbd": "not_computed",
+       "lipinski_violations": "not_computed",
+       "logp": "not_computed",
+       "molecular_weight": "not_computed",
+       "predicted_targets": "not_computed",
+       "qed": "not_computed",
+       "rotatable_bonds": "not_computed",
+       "tpsa": "not_computed"
+      },
+      "source": "BioactivityPropertiesPredictor",
+      "withheld": {
+       "molecular_weight": "route B_CLASS: no structure is predicted for this route"
+      }
+     },
+     "method": "not_computed",
+     "molecular_weight": null,
+     "predicted_structure_smiles": null,
+     "predicted_targets": [],
+     "qed": null,
+     "rotatable_bonds": null,
+     "structure_completeness": null,
+     "structure_route": "B_CLASS",
+     "structure_route_reason": {
+      "code": "class_route",
+      "core": "AFUA_6G09770",
+      "gate": null,
+      "message": "antiSMASH terpene, FunBGCeX chimeric TS -> TERPENE_SYNTHASE: B_CLASS"
+     },
+     "structure_source": "none",
+     "tpsa": null
+    },
+    "chemical_classification": {
+     "bgc_id": "BGC_007_NC_007199.1",
+     "bgc_mac_prediction": null,
+     "bgc_mac_probabilities": null,
+     "chamois": null,
+     "classyfire_class": null,
+     "classyfire_kingdom": null,
+     "classyfire_subclass": null,
+     "classyfire_superclass": null,
+     "confidence": null,
+     "funsuite_rule_based_class": "NRP",
+     "metadata": {
+      "bgc_mac_error": "skipped (--skip-bgc-mac)",
+      "chamois_requested": false,
+      "classyfire_error": "skipped (--skip-classyfire, or classyfire.enabled: false in the config)",
+      "consensus_class": "NRPS",
+      "monomer_count": 0,
+      "npclassifier_error": "skipped (--skip-npclassifier, or npclassifier.enabled: false in the config)",
+      "provenance": {
+       "bgc_mac": "not_computed",
+       "chamois": "not_computed",
+       "classyfire": "not_computed",
+       "funsuite_rule_based_class": "funsuite-heuristic:class-rule",
+       "npclassifier": "not_computed",
+       "scaffold_family": "not_computed"
+      },
+      "source": "ChemicalClassifier"
+     },
+     "method": "funsuite-heuristic:class-rule",
+     "mibig_chemical_class": "terpene",
+     "npclassifier_class": null,
+     "npclassifier_pathway": null,
+     "npclassifier_superclass": null,
+     "predicted_structure_smiles": null,
+     "scaffold_family": null,
+     "structure_completeness": null,
+     "structure_route": "B_CLASS",
+     "structure_route_reason": {
+      "code": "class_route",
+      "core": "AFUA_6G09770",
+      "gate": null,
+      "message": "antiSMASH terpene, FunBGCeX chimeric TS -> TERPENE_SYNTHASE: B_CLASS"
+     },
+     "structure_source": "none"
+    },
+    "consensus_class": "NRPS",
+    "consolidated_id": "BGC_007_NC_007199.1"
+   },
+   {
+    "bioactivity_properties": {
+     "antibacterial_score": null,
+     "antifungal_score": null,
+     "antiviral_score": null,
+     "bgc_id": "BGC_008_NC_007199.1",
+     "cytotoxic_anticancer_score": null,
+     "deeppk": null,
+     "hba": null,
+     "hbd": null,
+     "immunosuppressive_score": null,
+     "lipinski_violations": null,
+     "logp": null,
+     "metadata": {
+      "admet_ai": null,
+      "admet_ai_error": "skipped (--skip-admet-ai / bioactivity_properties.admet_ai.enabled: false)",
+      "consensus_class": "NRPS",
+      "deeppk_requested": false,
+      "monomer_count": 4,
+      "provenance": {
+       "bioactivity_scores": "not_computed",
+       "deeppk": "not_computed",
+       "hba": "not_computed",
+       "hbd": "not_computed",
+       "lipinski_violations": "not_computed",
+       "logp": "not_computed",
+       "molecular_weight": "upstream:pikachu-chem@1.1.6",
+       "predicted_targets": "not_computed",
+       "qed": "not_computed",
+       "rotatable_bonds": "not_computed",
+       "tpsa": "not_computed"
+      },
+      "source": "BioactivityPropertiesPredictor"
+     },
+     "method": "upstream:pikachu-chem@1.1.6",
+     "molecular_weight": 399.45,
+     "predicted_structure_smiles": "C[C@H](NC(=O)[C@@H](NC(=O)[C@@H](NC(=O)[C@H](N2)Cc(c[nH]3)c1c3cccc1)C)C)C2=O",
+     "predicted_targets": [],
+     "qed": null,
+     "rotatable_bonds": null,
+     "structure_completeness": {
+      "method": "funsuite-heuristic:wildcard-atom",
+      "reason": null,
+      "status": "complete",
+      "toolkit": "pikachu-chem@1.1.6",
+      "unassigned_modules": [],
+      "wildcard_atoms": 0
+     },
+     "structure_route": "A_ASSEMBLE",
+     "structure_route_reason": {
+      "code": "class_route",
+      "core": "AFUA_6G12050",
+      "gate": null,
+      "message": "antiSMASH NRPS, FunBGCeX NRPS -> NRPS_MODULAR: A_ASSEMBLE"
+     },
+     "structure_source": "assembled",
+     "tpsa": null
+    },
+    "chemical_classification": {
+     "bgc_id": "BGC_008_NC_007199.1",
+     "bgc_mac_prediction": null,
+     "bgc_mac_probabilities": null,
+     "chamois": null,
+     "classyfire_class": null,
+     "classyfire_kingdom": null,
+     "classyfire_subclass": null,
+     "classyfire_superclass": null,
+     "confidence": null,
+     "funsuite_rule_based_class": "NRP",
+     "metadata": {
+      "bgc_mac_error": "skipped (--skip-bgc-mac)",
+      "chamois_requested": false,
+      "classyfire_error": "skipped (--skip-classyfire, or classyfire.enabled: false in the config)",
+      "consensus_class": "NRPS",
+      "cyclic_smiles_count": 1,
+      "is_cyclic": true,
+      "monomer_count": 4,
+      "npclassifier_error": "skipped (--skip-npclassifier, or npclassifier.enabled: false in the config)",
+      "predicted_structure_smiles": "C[C@H](NC(=O)[C@@H](NC(=O)[C@@H](NC(=O)[C@H](N2)Cc(c[nH]3)c1c3cccc1)C)C)C2=O",
+      "provenance": {
+       "bgc_mac": "not_computed",
+       "chamois": "not_computed",
+       "classyfire": "not_computed",
+       "funsuite_rule_based_class": "funsuite-heuristic:class-rule",
+       "npclassifier": "not_computed",
+       "scaffold_family": "not_computed"
+      },
+      "source": "ChemicalClassifier"
+     },
+     "method": "funsuite-heuristic:class-rule",
+     "mibig_chemical_class": "NRPS:Type I",
+     "npclassifier_class": null,
+     "npclassifier_pathway": null,
+     "npclassifier_superclass": null,
+     "predicted_structure_smiles": "C[C@H](NC(=O)[C@@H](NC(=O)[C@@H](NC(=O)[C@H](N2)Cc(c[nH]3)c1c3cccc1)C)C)C2=O",
+     "scaffold_family": null,
+     "structure_completeness": {
+      "method": "funsuite-heuristic:wildcard-atom",
+      "reason": null,
+      "status": "complete",
+      "toolkit": "pikachu-chem@1.1.6",
+      "unassigned_modules": [],
+      "wildcard_atoms": 0
+     },
+     "structure_route": "A_ASSEMBLE",
+     "structure_route_reason": {
+      "code": "class_route",
+      "core": "AFUA_6G12050",
+      "gate": null,
+      "message": "antiSMASH NRPS, FunBGCeX NRPS -> NRPS_MODULAR: A_ASSEMBLE"
+     },
+     "structure_source": "assembled"
+    },
+    "consensus_class": "NRPS",
+    "consolidated_id": "BGC_008_NC_007199.1"
+   },
+   {
+    "bioactivity_properties": {
+     "antibacterial_score": null,
+     "antifungal_score": null,
+     "antiviral_score": null,
+     "bgc_id": "BGC_009_NC_007199.1",
+     "cytotoxic_anticancer_score": null,
+     "deeppk": null,
+     "hba": null,
+     "hbd": null,
+     "immunosuppressive_score": null,
+     "lipinski_violations": null,
+     "logp": null,
+     "metadata": {
+      "admet_ai": null,
+      "consensus_class": "PKS",
+      "deeppk_requested": false,
+      "monomer_count": 0,
+      "provenance": {
+       "bioactivity_scores": "not_computed",
+       "deeppk": "not_computed",
+       "hba": "not_computed",
+       "hbd": "not_computed",
+       "lipinski_violations": "not_computed",
+       "logp": "not_computed",
+       "molecular_weight": "not_computed",
+       "predicted_targets": "not_computed",
+       "qed": "not_computed",
+       "rotatable_bonds": "not_computed",
+       "tpsa": "not_computed"
+      },
+      "source": "BioactivityPropertiesPredictor",
+      "withheld": {
+       "molecular_weight": "route B_CLASS: no structure is predicted for this route"
+      }
+     },
+     "method": "not_computed",
+     "molecular_weight": null,
+     "predicted_structure_smiles": null,
+     "predicted_targets": [],
+     "qed": null,
+     "rotatable_bonds": null,
+     "structure_completeness": null,
+     "structure_route": "B_CLASS",
+     "structure_route_reason": {
+      "code": "class_route",
+      "core": "AFUA_6G13950",
+      "gate": null,
+      "message": "antiSMASH terpene, FunBGCeX TC (Pyr4), f-BGM TC -> TERPENE_SYNTHASE: B_CLASS"
+     },
+     "structure_source": "none",
+     "tpsa": null
+    },
+    "chemical_classification": {
+     "bgc_id": "BGC_009_NC_007199.1",
+     "bgc_mac_prediction": null,
+     "bgc_mac_probabilities": null,
+     "chamois": null,
+     "classyfire_class": null,
+     "classyfire_kingdom": null,
+     "classyfire_subclass": null,
+     "classyfire_superclass": null,
+     "confidence": null,
+     "funsuite_rule_based_class": "Polyketide",
+     "metadata": {
+      "bgc_mac_error": "skipped (--skip-bgc-mac)",
+      "chamois_requested": false,
+      "classyfire_error": "skipped (--skip-classyfire, or classyfire.enabled: false in the config)",
+      "consensus_class": "PKS",
+      "monomer_count": 0,
+      "npclassifier_error": "skipped (--skip-npclassifier, or npclassifier.enabled: false in the config)",
+      "provenance": {
+       "bgc_mac": "not_computed",
+       "chamois": "not_computed",
+       "classyfire": "not_computed",
+       "funsuite_rule_based_class": "funsuite-heuristic:class-rule",
+       "npclassifier": "not_computed",
+       "scaffold_family": "not_computed"
+      },
+      "source": "ChemicalClassifier"
+     },
+     "method": "funsuite-heuristic:class-rule",
+     "mibig_chemical_class": "PKS",
+     "npclassifier_class": null,
+     "npclassifier_pathway": null,
+     "npclassifier_superclass": null,
+     "predicted_structure_smiles": null,
+     "scaffold_family": null,
+     "structure_completeness": null,
+     "structure_route": "B_CLASS",
+     "structure_route_reason": {
+      "code": "class_route",
+      "core": "AFUA_6G13950",
+      "gate": null,
+      "message": "antiSMASH terpene, FunBGCeX TC (Pyr4), f-BGM TC -> TERPENE_SYNTHASE: B_CLASS"
+     },
+     "structure_source": "none"
+    },
+    "consensus_class": "PKS",
+    "consolidated_id": "BGC_009_NC_007199.1"
+   }
+  ],
+  "sample_id": "NC_007199.1"
+ }
+}

@@ -1,7 +1,6 @@
 import React, { useRef } from 'react';
 import { Shield } from 'lucide-react';
 import { ExportButton } from '../common/ExportButton';
-import { BioactivityNotComputed } from '../bioactivity/BioactivityNotComputed';
 import { ConsolidatedBGC } from '../../types/bgc';
 import { BIOACTIVITY_SCORE_AXES, BioactivityScore, bioactivityScores } from '../../utils/bioactivityScores';
 
@@ -17,17 +16,8 @@ export const GenomeBioactivityRadar: React.FC<GenomeBioactivityRadarProps> = ({ 
     .map((b) => bioactivityScores(b.bioactivity_properties))
     .filter((s): s is BioactivityScore[] => s !== null);
 
-  if (scored.length === 0) {
-    return (
-      <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-dark-900/90 p-5 shadow-sm space-y-3">
-        <h4 className="flex items-center gap-2 text-sm font-bold text-slate-800 dark:text-slate-100">
-          <Shield className="w-4 h-4 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
-          Genome Therapeutic Profile
-        </h4>
-        <BioactivityNotComputed />
-      </div>
-    );
-  }
+  // T429: a radar with no computed score is never drawn; the page's ToolStatesPanel says why the scores are empty (no predictor is wired).
+  if (scored.length === 0) return null;
 
   // Calculate averages across sample
   const n = scored.length;

@@ -1962,6 +1962,15 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     }
     assert.ok(classification.includes('an older report may still carry `npclassifier_http_status`'), 'the section must say an older report may carry the retired status');
     assert.match(dictionary, /a report written before T141 has none, and loads and renders as before/);
+    // T429: BGC-MAC and ADMET-AI say why a record has none of their values in the same way (the producer writes the key, the three places name it).
+    assert.match(chemicalClassification, /meta\["bgc_mac_error"\] = bgc_mac_error/);
+    assert.match(chemicalClassification, /BGC_MAC_SKIPPED_REASON = "skipped \(--skip-bgc-mac\)"/);
+    assert.match(models, /``metadata\["bgc_mac_error"\]`` \(T429\)/);
+    assert.match(models, /``metadata\["admet_ai_error"\]``/);
+    assert.match(types, /`metadata\.bgc_mac_error`/);
+    assert.ok(classification.includes('`bgc_mac_error`'), 'data dictionary ChemicalClassification must document bgc_mac_error');
+    assert.match(dictionary, /\*\*A report written before T429 has none\*\*/);
+    assert.match(dictionary, /`admet_ai_error` is also written, as `skipped \(--skip-admet-ai/);
   });
 
   it('should read the per-BGC service reasons only as recorded, and an older record as having none (T141)', () => {

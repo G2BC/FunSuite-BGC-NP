@@ -24,7 +24,9 @@ What this step computes
   A missing ``admet_predict`` is a pre-flight failure (``required_tools_for_step("bioactivity_properties")``) and,
   inside the step, :class:`~funsuite_bgc_np.admet_ai.AdmetAiUnavailableError`; nothing is
   installed at run time. ``--skip-admet-ai`` (``bioactivity_properties.admet_ai.enabled: false``) is the only
-  way to run without it, and then those six fields stay ``null`` / ``not_computed``. A SMILES
+  way to run without it, and then those six fields stay ``null`` / ``not_computed`` and each record that would have
+  reached it (a whole structure) says so in ``metadata.admet_ai_error`` (``skipped (--skip-admet-ai / ...)``, T429, in
+  the way of ``classyfire_error``: a view then names the reason for that BGC). A SMILES
   ADMET-AI cannot parse also stays ``null`` with the reason in ``metadata.admet_ai_error``.
 * ``deeppk``: the Deep-PK web service's own answer (Myung et al. 2024, NAR,
   doi:10.1093/nar/gkae254; T91; see ``deeppk.py``) for the same unique SMILES, submitted as one
@@ -199,6 +201,10 @@ BIOACTIVITY_SCORE_FIELDS: tuple[str, ...] = (
 
 #: Directory under the bioactivity output directory that keeps ADMET-AI's raw CSVs.
 ADMET_AI_WORKDIR_NAME = "admet_ai"
+
+#: ``metadata.admet_ai.reason`` of a run that skipped ADMET-AI, and (T429) the ``metadata.admet_ai_error`` of each record
+#: that would have reached it.
+ADMET_AI_SKIPPED_REASON = "skipped (--skip-admet-ai / bioactivity_properties.admet_ai.enabled: false)"
 
 #: ``metadata.deeppk.reason`` of a report whose run did not ask for Deep-PK (T95).
 DEEPPK_NOT_REQUESTED_REASON = (
@@ -492,6 +498,9 @@ class BioactivityPropertiesPredictor:
             self.logger.warning("%s: ADMET-AI profile not computed: %s", bgc_id, admet_error)
         if deeppk_error:
             self.logger.warning("%s: Deep-PK profile not computed: %s", bgc_id, deeppk_error)
+        if self.skip_admet_ai and admet is None and not admet_error and reaches_compound_tools(smiles, completeness):
+            # A run that skipped ADMET-AI says so on each record it would have profiled (T429); not a warning: it was asked for.
+            admet_error = ADMET_AI_SKIPPED_REASON
         if deeppk is not None and deeppk.smiles != (smiles or "").strip():
             raise ValueError(f"{bgc_id}: Deep-PK answer is for {deeppk.smiles!r}, not for {smiles!r}")
 
@@ -633,7 +642,7 @@ class BioactivityPropertiesPredictor:
             "failures": {},
         }
         if self.skip_admet_ai:
-            admet_meta["reason"] = "skipped (--skip-admet-ai / bioactivity_properties.admet_ai.enabled: false)"
+            admet_meta["reason"] = ADMET_AI_SKIPPED_REASON
             log.info("ADMET-AI skipped: logP/TPSA/HBD/HBA/QED/Lipinski stay null (not_computed)")
         elif not smiles_list:
             admet_meta["reason"] = "no predicted SMILES to submit" + (

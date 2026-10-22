@@ -1,4 +1,5 @@
 import type { ChamoisClass, ChamoisPrediction, ChemicalClassification } from '../types/bgc';
+import { serviceReason } from './serviceReasons.ts';
 
 /**
  * What a Chemical Classification record can say about CHAMOIS (T101, decision 15). CHAMOIS is optional and opt-in:
@@ -24,15 +25,12 @@ export type ChamoisState =
   | { kind: 'no_answer' }
   | { kind: 'unknown' };
 
-const nonEmptyString = (value: unknown): string | null =>
-  typeof value === 'string' && value.trim() !== '' ? value.trim() : null;
-
 /** The CHAMOIS state of one Chemical Classification record, or `null` when the Chemical Classification step has no record for the BGC at all. */
 export function chamoisState(cc?: ChemicalClassification | null): ChamoisState | null {
   if (!cc) return null;
   if (cc.chamois) return { kind: 'available', prediction: cc.chamois };
   const requested = cc.metadata?.chamois_requested;
-  const error = nonEmptyString(cc.metadata?.chamois_error);
+  const error = serviceReason(cc, 'chamois')?.message ?? null;
   if (error) return { kind: 'failed', error };
   if (requested === false) return { kind: 'not_requested' };
   return requested === true ? { kind: 'no_answer' } : { kind: 'unknown' };
@@ -41,24 +39,6 @@ export function chamoisState(cc?: ChemicalClassification | null): ChamoisState |
 /** The classes CHAMOIS called, most probable first (a display order: every value is CHAMOIS' own). */
 export function chamoisClassesByProbability(prediction: ChamoisPrediction): ChamoisClass[] {
   return [...prediction.classes].sort((a, b) => b.probability - a.probability);
-}
-
-/** How many of the records carry each state: what the sample-level summary counts. */
-export function chamoisStateCounts(
-  records: Array<ChemicalClassification | null | undefined>
-): Record<ChamoisState['kind'], number> {
-  const counts: Record<ChamoisState['kind'], number> = {
-    available: 0,
-    failed: 0,
-    not_requested: 0,
-    no_answer: 0,
-    unknown: 0,
-  };
-  for (const record of records) {
-    const state = chamoisState(record);
-    if (state) counts[state.kind] += 1;
-  }
-  return counts;
 }
 
 /** The sentence every CHAMOIS surface repeats: it is optional and nothing leaves the machine. */
