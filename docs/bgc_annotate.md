@@ -62,8 +62,9 @@ the upstream source before it is coded (board protocol, rule 3). **References:**
      step's warnings (the list's name follows T249's table).
    - `tables/<annotator>.<table>.tsv`: derived tables an annotator makes from its rows and its input, written by the
      runner on every run (from the cache too) and removed when the annotator does not run or fails (T276:
-     `transcription_factors.family_counts.bgc_genes.tsv` and `.interproscan_run.tsv`, the counts of the PI's TF list in
-     the layout of the PI's workbook, §15.5; T278: `p450.candidates.tsv`, one line per P450 gene, §22.7).
+     `transcription_factors.family_counts.bgc_genes.tsv`, the counts of the PI's TF list in the layout of the PI's
+     workbook, §15.5 (a second table, `.interproscan_run.tsv`, was dropped by decision 48, T401); T278:
+     `p450.candidates.tsv`, one line per P450 gene, §22.7).
    - `cache/<annotator>/`: the runner's cache (T265), not a consumer's input: `manifest.json` (the tool's version, the
      databases with their release and sha256, the parameters, and the cache key made of them) and `chunks/`, the rows of
      every protein each chunk searched (`[]` for a protein with no hit). A chunk is written whole or not at all, so a
@@ -1153,8 +1154,9 @@ its run is the one `localization` (§14) and `transcription_factors` (§15) read
    name). A second run served the re-read chunk (93 of 94 files byte-identical, the report by its date and counters). **SMIPS:** the 10 anchor genes it calls
    on the BGC proteins are exactly T256's genome-wide SMIPS anchors (all 10 of them lay in a BGC), with the same anchor type,
    domain arrangement and domains; T256 called none outside the BGCs on this chromosome, and the consolidation without SMIPS
-   gives the same 9 BGCs and 177 genes (no BGC rested on SMIPS alone). The `interproscan_run` family-count table is now the
-   `bgc_genes` one byte for byte (8 entries carried, against 46 genome-wide: §15.5, decision 43). Before decision 41 (T268, Af293 chromosome 6, `NC_007199.1`: T256's measured run of every member on its 1,248 proteins, 384 MB
+   gives the same 9 BGCs and 177 genes (no BGC rested on SMIPS alone). The `interproscan_run` family-count table was then the
+   `bgc_genes` one byte for byte (8 entries carried, against 46 genome-wide: §15.5, decision 43) and is dropped since
+   decision 48 (T401). Before decision 41 (T268, Af293 chromosome 6, `NC_007199.1`: T256's measured run of every member on its 1,248 proteins, 384 MB
    JSON, in the record `funsuite interproscan` writes; the 9 consolidated BGCs and 177 genes of T267's tree; SMIPS run on
    it by `funsuite smips --interproscan-run`: 10 anchors): every one of the 177 proteins was in the run; 58,722 rows on
    167 genes (1,979 `domain`, 139 `domain_architecture`, 285 `go_term`, 56,309 `pathway`, 10 `miner_core_call`), 27 MB
@@ -1470,7 +1472,10 @@ fungal regulators among them. It writes evidence, never the role: `regulation` i
    its Shelest sheet (79 are Shelest 2017's Table 1, `source` `Shelest2017`; IPR012340 is not in the table nor named in
    the paper's text and is the PI's own addition, `source` `PI`: decision 42, card T331) and 109 Pfam families of
    MycoCosm, with the roles the PI proposed, `dbd` (86), `coregulator` (55) and `conditional` (48), **confirmed as
-   proposed** (decision 39: `curation_status` `confirmed`).
+   proposed** (decision 39: `curation_status` `confirmed`). `te_domains.tsv` (the 147 Pfam 38.2 families of a recorded
+   name query, the transposable-element families a `te_confusable` DBD is discounted beside) is `confirmed` too:
+   decision 42 kept it "as the query built it", which decision 48 (the user, 2026-10-22, card T401) takes for the PI's
+   confirmation (its `curation_status` was `proposed`).
    `build_tf_resources.py` validated it against the InterPro and Pfam releases of the InterProScan run (InterPro 110.0,
    Pfam 38.2) and wrote every issue to `docs/tf_list_validation.md`; nothing was dropped. Six InterPro accessions are no
    longer in InterPro (IPR000005, IPR001808, IPR004022, IPR007087, IPR008895, IPR012294, read in InterPro's own history):
@@ -1510,7 +1515,8 @@ fungal regulators among them. It writes evidence, never the role: `regulation` i
    carry no experimental evidence (UniProt's FUNCTION comment is a curator's inference, ECO:0000305), so the rule keeps
    neither, and the decision keeps Q9Y7D3 with the citation PMID:10334994 (Kennedy et al. 1999, the lovastatin cluster
    paper) and PMID:19781329 (Huang and Li 2009, the cloning of the regulatory gene lovE); its row is `confirmed`, the
-   other 59 stay `auto`, and the file as a whole is not reviewed (nothing says it is confirmed). The rest of the
+   other 59 stay `auto` (decision 48, the user, 2026-10-22, card T401: the PI never reviewed the rule's choice of every
+   characterized ortholog, and the user kept it as built without confirming it). The rest of the
    question (one organism per seed, the optional `funregulation` lists) has no recommendation and stays as built (every
    ortholog the rule keeps; no other list). `funsuite setup --tools tf_known_regulators` downloads
    those sequences from UniSave, refuses any whose sequence key is not the pinned one, and builds the DIAMOND database
@@ -1522,20 +1528,25 @@ fungal regulators among them. It writes evidence, never the role: `regulation` i
    `-k 0` reports every target, measured: 69 targets a query against a database holding each regulator three times),
    one process per chunk of the runner with every CPU of the run, its table kept unchanged in
    `raw/transcription_factors/<chunk>/diamond_known_regulators.tsv`.
-5. **The counts** (derived tables, §2.1). `tables/transcription_factors.family_counts.bgc_genes.tsv` counts, for every
-   entry of the list, the genes of the consolidated BGCs whose `tf_dbd_family` rows name it;
-   `tables/transcription_factors.family_counts.interproscan_run.tsv` counts the genes of the InterProScan run that carry
-   it (every identifier the run names for a result is a gene), **whatever the run covered**. **Since decision 41 (T316)
-   the run covers the BGC proteins only, so the two tables count the same genes**: the `interproscan_run` table is no
-   genome-wide count any more (the PI's workbook counts every gene of a genome). **Decided (decision 43, card T331): the
-   BGC-gene counts are enough and no genome-wide domain source is added** (antiSMASH's `--fullhmmer` Pfam rows, which
-   `antismash_harvest` counts as `outside_scope`, stay unread). The `interproscan_run` table is kept as built: dropping
-   the now redundant duplicate was not asked and is not decided (card T401). Both are in the layout of the PI's
-   workbook: a row per entry in the workbook's order (`list`, the workbook's sheet, `(Shelest, 2017)` also for
-   IPR012340, whose `source` is `PI`; `accession`; `name`, the PI's) and a column per genome, the sample's id, so the
-   tables of several samples are joined by their rows. An entry carried by no gene is 0.
+5. **The counts** (a derived table, §2.1). `tables/transcription_factors.family_counts.bgc_genes.tsv` counts, for every
+   entry of the list, the genes of the consolidated BGCs whose `tf_dbd_family` rows name it. **Decided (decision 43, card
+   T331): the BGC-gene counts are enough and no genome-wide domain source is added** (antiSMASH's `--fullhmmer` Pfam
+   rows, which `antismash_harvest` counts as `outside_scope`, stay unread). **Decided (decision 48, the user, 2026-10-22,
+   card T401): this is the only counts table.** T276 to T331 also wrote
+   `tables/transcription_factors.family_counts.interproscan_run.tsv`, the genes of the InterProScan run that carry each
+   entry (every identifier the run names for a result is a gene), which counted the whole run, whatever it covered; since
+   decision 41 (T316) the run covers the BGC proteins only, so the two files were byte for byte equal (measured on
+   `NC_007199.1`, T331 and T401) and the second was no genome-wide count (the PI's workbook counts every gene of a
+   genome). **That file is gone, and so is the `interproscan_run` entry of the annotator's `counts` summary**
+   (`metadata.annotator_summaries.transcription_factors.counts` keeps `bgc_genes` and `tables`; the number of genes the
+   run names is still `interproscan.genes_in_run`): a script that read the file reads `bgc_genes.tsv` instead, same
+   layout and same bytes. A results tree written before still holds the file until its next BGC Annotate run, which
+   removes every table an annotator no longer writes (§2.1). The table is in the layout of the PI's workbook: a row per
+   entry in the workbook's order (`list`, the workbook's sheet, `(Shelest, 2017)` also for IPR012340, whose `source` is
+   `PI`; `accession`; `name`, the PI's) and a column per genome, the sample's id, so the tables of several samples are
+   joined by their rows. An entry carried by no gene is 0.
 6. **Coverage.** `metadata.annotator_summaries.transcription_factors`: the run read (versions, results, the genes it
-   names), the list (sha256, entries, roles, the InterPro release it was validated against, the TE families), the genes
+   names: `genes_in_run`), the list (sha256, entries, roles, the InterPro release it was validated against, the TE families), the genes
    of each candidate class, the genes of each combination of class and known ortholog, the Zn(2)Cys(6) subtypes and their
    genes, the known-regulator search (status, DIAMOND's version, the database version, the thresholds, the proteins
    searched now and from the cache, DIAMOND's hits, wall time, the genes of each regulator found), the genes flagged for
@@ -1563,7 +1574,7 @@ fungal regulators among them. It writes evidence, never the role: `regulation` i
    M2YIY2, at 46 and 37 % over 35 and 52 residues; LaeA, A0A437A6S9 and A0A0J9UBD6, at 26 and 22 %). The counts: 8 entries of the list carry a BGC gene (IPR001138 8 genes, PF00172 7, PF04082 5); 46 carry one
    of the run's 1,248 genes (106 genes; IPR001138 34, PF00172 32, PF04082 22, IPR007087 10). The step took 6.8 s
    (the annotator: 1.3 s to read the 384 MB JSON, 0.05 s of DIAMOND), 0.77 GB of maximum resident memory; a fresh run
-   and a cached re-run wrote the same bytes (evidence table, both count tables, DIAMOND's table), and the four other
+   and a cached re-run wrote the same bytes (evidence table, the two count tables of the time, DIAMOND's table), and the four other
    annotators' tables are byte-identical to T275's. Outside the BGCs the run holds the case the TE rule is for: a Psq
    DNA-binding domain (IPR007889, `te_confusable`) beside a Tc5 transposase DNA-binding domain (PF03221) on AFUA_6G09940,
    which the tests use.
@@ -1577,12 +1588,28 @@ fungal regulators among them. It writes evidence, never the role: `regulation` i
    follow the sha256 of `tf_domains.tsv`) and one E-value: DIAMOND scales it with the database size, so GliZ's hit on
    AFUA_6G09630 reads 5.95e-293 where it read 5.85e-293 (identity 1.0, bit score 793, unchanged). The role, level,
    class, flags, conflicts and summary of all 177 reconciled genes are unchanged (the 11 TF genes of the gene table
-   differ in their `evidence_ids` column only), and both counts tables are identical byte for byte (IPR012340 is 0 genes;
-   its row stays in the `(Shelest, 2017)` sheet). LovE adds one DIAMOND hit, AFUA_6G12160 (a Zn(2)Cys(6) protein) to
+   differ in their `evidence_ids` column only), and both counts tables (T401 dropped the second) are identical byte for
+   byte (IPR012340 is 0 genes; its row stays in the `(Shelest, 2017)` sheet). LovE adds one DIAMOND hit, AFUA_6G12160 (a Zn(2)Cys(6) protein) to
    Q9Y7D3 at 40.5 % identity over 37 residues, below the coverage threshold: no `tf_known_ortholog` row, and the gene
    keeps its three TF families and Zn(2)Cys(6) subtype. A fresh DIAMOND search of the committed fixture's twelve
    proteins against the 60-entry database finds the same three hits as against 59 (the E-values only a little larger;
    the fixture's table was regenerated).
+10. **Applied decision of card T401** (decision 48, the user, 2026-10-22; T401's own `NC_007199.1` A/B on the same cached
+   tree, the base being T331's tip `bf03fb67` and the branch this one, the same ten annotators, the same 60-entry
+   known-regulator database, InterProScan and SMIPS replayed from T316's chunk, the TF annotator and DIAMOND run for real):
+   the three resource files were rebuilt by `build_tf_resources.py` with the same inputs offline (T331's cache): only
+   `te_domains.tsv` changed, its 147 rows' `curation_status` `proposed` to `confirmed` and nothing else in a row;
+   `tf_domains.tsv`, `known_regulators.tsv` (the 59 rule rows stay `auto`, LovE's `confirmed`) and the database
+   `funsuite setup --tools tf_known_regulators` builds are untouched, so no setup is rerun. Of the 89 files of the
+   tree's `bgc_annotate/` that both runs hold, 87 are byte-identical (the evidence tables of every annotator, the
+   exports, the counts table `bgc_genes.tsv`, every gene's role, level, class, flags, conflicts and summary: 177 genes,
+   0 differ); the two others are `bgc_annotate.json` and the TF cache manifest, which differ in the sha256 of
+   `te_domains.tsv` (the cache key and the annotator's database record), the TF chunk's new key and name (its rows and
+   the raw DIAMOND table are byte-identical: one re-search of the 177 proteins, 0.06 s), the reconciliation version (its
+   second part is the sha256 of the class map with the TE table it names, and the reconciliation reads `te_domains.tsv`
+   too), the wall times, and the summary's `counts`: `interproscan_run` (177 genes, 13 with an entry, 8 entries) and the
+   second table's path are gone. The dropped file was, in the base tree, byte for byte `bgc_genes.tsv` (9,725 bytes, 8
+   entries carried), and the branch's next run removed it from the cloned tree.
 
 ## 16. The catalytic-integrity annotator (`catalytic_integrity`, T277)
 

@@ -19,7 +19,8 @@ against the known regulators `funsuite setup --tools tf_known_regulators` instal
 Every value kept is the one InterProScan, the run's record or DIAMOND wrote.
 
 - Twelve proteins (`KEEP` in the script). The tests put the first nine in two consolidated BGCs of a synthetic tree and
-  leave the other three outside every BGC, where only the counts of the InterProScan run see them:
+  leave the other three outside every BGC (the fixture's run still holds them, as a genome-wide run would; since
+  decision 41 the pipeline never sends them to InterProScan, and since decision 48 no table counts them):
   - `AFUA_6G09630`, GliZ of the gliotoxin cluster: a Zn(2)Cys(6) domain with canonical cysteine spacing and no
     fungal-specific domain; DIAMOND finds it as itself (UniProt Q4WMK0, identity 1.0);
   - `AFUA_6G07230`: a Zn(2)Cys(6) domain and a fungal-specific domain (PF04082);

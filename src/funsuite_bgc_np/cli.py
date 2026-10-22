@@ -1647,7 +1647,7 @@ def build_parser() -> argparse.ArgumentParser:
         "topology from the InterProScan run, the "
         "PTS1/PTS2 rules and, when your licensed copy is installed, DeepLoc 2.1 on the BGC genes), "
         "transcription_factors (the PI's TF domain list on the InterProScan run, the Zn2Cys6 subtype rules and DIAMOND "
-        "against the known regulators; writes tables/transcription_factors.family_counts.*.tsv), catalytic_integrity "
+        "against the known regulators; writes tables/transcription_factors.family_counts.bgc_genes.tsv), catalytic_integrity "
         "(the cited catalytic-site rules on hmmalign alignments of the run's Pfam domains: competent, degraded, "
         "truncated_model or not_assessed per domain; needs 'funsuite setup --tools catalytic_integrity') and p450 (the "
         "P450s of the run: their PANTHER family, and subfamily when InterProScan assigns one; project groups of the "
