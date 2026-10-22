@@ -941,11 +941,33 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     assert.deepStrictEqual(pydanticFields(models, 'AnnotationEvidence').slice(0, 4), ['bgc_id', 'locus_tag', 'protein_id', 'bgc_ids']);
 
     // The summaries are the `annotation` of a gene and of a BGC in all three places.
-    for (const [entity, type] of [['GeneFeature', 'GeneAnnotation'], ['ConsolidatedBGC', 'BgcAnnotationSummary']]) {
+    for (const [entity, type] of [['GeneFeature', 'GeneAnnotation'], ['ConsolidatedBGC', 'BgcAnnotationInDataset']]) {
       assert.ok(pydanticFields(models, entity).includes('annotation'), `models.py ${entity} must carry annotation`);
       assert.match(types, new RegExp(`\\n {2}annotation\\?: ${type} \\| null;`), `bgc.ts ${entity}.annotation must be ${type} | null`);
       assert.match(dictionarySection(dictionary, entity), /\| `annotation` \|/, `data dictionary ${entity} must document annotation`);
     }
+
+    // T350 (decision 42): the dataset carries no BGC-level evidence rows. models.py names the fields the merge leaves out, bgc.ts types the
+    // dataset's block without them (and lets a dataset written before T350 still hold them), the dictionary says so, and the body of the
+    // endpoint that gives one BGC's rows is declared in models.py, typed in bgc.ts and documented in the dictionary.
+    const omitted = [...models.match(/BGC_ANNOTATION_NOT_IN_DATASET = frozenset\(\{([^}]*)\}\)/)[1].matchAll(/"(\w+)"/g)].map((m) => m[1]);
+    assert.deepStrictEqual(omitted, ['context_rows']);
+    for (const name of omitted) assert.ok(pydanticFields(models, 'BgcAnnotationSummary').includes(name), `${name} must be a BgcAnnotationSummary field`);
+    assert.ok(
+      types.includes(`export type BgcAnnotationInDataset = Omit<BgcAnnotationSummary, ${omitted.map((name) => `'${name}'`).join(' | ')}> & { context_rows?: Record<string, AnnotationEvidence> };`),
+      'bgc.ts BgcAnnotationInDataset must be BgcAnnotationSummary without the fields the dataset leaves out',
+    );
+    assert.match(dictionarySection(dictionary, 'BgcAnnotationSummary'), /\| `context_rows` \|[^\n]*In the report only[^\n]*BGC_ANNOTATION_NOT_IN_DATASET/);
+    const bodyFields = pydanticFields(models, 'BgcContextRows');
+    assert.deepStrictEqual(bodyFields, ['sample', 'bgc_id', 'count', 'context_rows', 'source']);
+    assert.deepStrictEqual([...tsInterfaceFields(types, 'BgcContextRowsResponse')].sort(), [...bodyFields].sort(), 'bgc.ts BgcContextRowsResponse must declare the models.py BgcContextRows fields');
+    for (const field of bodyFields) assert.ok(dictionarySection(dictionary, 'BgcContextRows').includes(`| \`${field}\` |`), `data dictionary BgcContextRows must document ${field}`);
+    const endpoint = '/api/results/annotation-context';
+    const registry = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'server', 'annotation_rows.py'), 'utf-8');
+    const client = fs.readFileSync(path.join(webDir, 'src', 'services', 'api.ts'), 'utf-8');
+    assert.ok(registry.includes(`"${endpoint}": bgc_context_rows,`), 'the server registers the endpoint');
+    assert.ok(client.includes('`${BASE_URL}' + endpoint + '?'), 'the client asks the same path');
+    assert.ok(dictionarySection(dictionary, 'BgcContextRows').includes(`GET ${endpoint}`), 'the dictionary names the same path');
 
     // The five vocabulary lists, read from the YAML without a parser (the file's layout: a section at column 0, its
     // entries at two spaces), from the Literal types of models.py and from the unions of bgc.ts.

@@ -15,7 +15,8 @@ import * as geneColour from '../utils/geneColour.ts';
 //      it (`annotation_vocab.yaml`, `ROLE_WORDS` of `bgc_annotate/reconcile.py`, `resources/annotation_class_map.yaml`, spec §4.4
 //      and §6.2 of `docs/bgc_annotate.md`), so none can drift unseen;
 //   2. against real records: genes and BGCs of the merged dataset of NC_007199.1 (Af293 chromosome 6, every default annotator,
-//      T280's tree) and of a run of the same tree with no annotator (`annotationRecord.records.json`), each view checked against a
+//      T280's tree) and of a run of the same tree with no annotator (`annotationRecord.records.json`; since T350 the dataset
+//      holds no BGC-level rows and the fixture keeps them as the server's answers, `context_rows_responses`), each view checked against a
 //      hand-written table, and every gene's role words checked against the summary reconciliation itself wrote for it;
 //   3. against mutants: each rule is changed in a copy of the module, and the battery must notice.
 
@@ -34,6 +35,14 @@ const bgcOf = (id) => {
   assert.ok(bgc, `the fixture holds ${id}`);
   return clone(bgc);
 };
+/** The body the server gave for a BGC (`GET /api/results/annotation-context`, T350): the fixture's real rows, trimmed as the fixture notes. */
+const responseOf = (id) => {
+  const body = FIXTURE.context_rows_responses[id];
+  assert.ok(body, `the fixture holds the rows response of ${id}`);
+  return clone(body);
+};
+/** The rows view of a BGC, from the server's answer. */
+const rowsOf = (m, id) => m.contextRowsFromResponse(responseOf(id), id);
 const geneOf = (bgc, tag) => {
   const gene = bgc.genes.find((g) => g.locus_tag === tag);
   assert.ok(gene, `the fixture's ${bgc.consolidated_id} holds ${tag}`);
@@ -169,7 +178,9 @@ const SENTENCES = [
     );
     assert.strictEqual(m.GENE_NOT_IN_SUMMARY, "BGC Annotate's summary of this cluster does not list this gene: its report was written for another BGC Mining result. Re-run BGC Annotate on this sample.");
     assert.strictEqual(m.GENE_ROWS_NOT_SENT, "A gene's evidence rows are not sent to this page: they are in bgc_annotate/evidence/<annotator>.tsv of the sample's results, one row per feature, under these evidence ids.");
-    assert.strictEqual(m.CONTEXT_ROWS_NOT_IN_DATASET, "The loaded dataset does not carry this cluster's BGC-level evidence rows: they are in bgc_annotate/evidence/<annotator>.bgc.tsv of the sample's results.");
+    assert.strictEqual(m.CONTEXT_ROWS_LOADING, "Loading this cluster's BGC-level evidence rows from the server.");
+    assert.strictEqual(m.CONTEXT_ROWS_FAILED, "The server did not give this cluster's BGC-level evidence rows:");
+    assert.strictEqual(m.CONTEXT_ROWS_NOT_SERVED, "This dataset was opened from a file, so there is no sample on the server to ask for this cluster's BGC-level evidence rows: they are in bgc_annotate/evidence/<annotator>.bgc.tsv of the sample's results.");
     assert.strictEqual(m.CONTEXT_ROWS_NONE, 'BGC Annotate recorded no BGC-level evidence row for this cluster.');
     assert.strictEqual(m.GENE_NOT_SEARCHED, 'No annotator searched this gene.');
     assert.strictEqual(m.BGC_ANNOTATE_COMMAND, 'funsuite bgc-annotate results/<sample>');
@@ -211,14 +222,17 @@ const REAL = [
     // T339: the opt-in cupp was not asked for in the run the records come from, so the cluster says it did not run
     assert.deepStrictEqual(s.annotatorsNotRun, ['cupp']);
     assert.strictEqual(s.method, 'funsuite-heuristic:annotation-reconcile');
-    assert.strictEqual(s.contextRows.state, 'rows');
-    assert.strictEqual(s.contextRows.total, 3);
-    assert.deepStrictEqual(s.contextRows.groups.map((g) => `${g.annotator}/${g.featureType}:${g.rows.length}`), [
+    // T350: the dataset carries no BGC-level row, so the page asks (`inlineContextRows` null) and the rows are the server's answer
+    assert.strictEqual(s.inlineContextRows, null);
+    const rows = rowsOf(m, 'BGC_005_NC_007199.1');
+    assert.strictEqual(rows.state, 'rows');
+    assert.strictEqual(rows.total, 3);
+    assert.deepStrictEqual(rows.groups.map((g) => `${g.annotator}/${g.featureType}:${g.rows.length}`), [
       'context_ingest/corefinder_product_class:1',
       'context_ingest/funbgcs_similar_bgc:1',
       'context_ingest/gcf_membership:1',
     ]);
-    assert.deepStrictEqual(s.contextRows.groups[1].rows[0], {
+    assert.deepStrictEqual(rows.groups[1].rows[0], {
       evidenceId: 'fefdd038cfa912c1aa58',
       annotator: 'context_ingest',
       tool: 'funbgcex',
@@ -227,7 +241,7 @@ const REAL = [
       database: 'FunBGCs funbgcex-1.0.1',
       featureType: 'funbgcs_similar_bgc',
       featureId: 'FunBGCs:FBGC00814',
-      label: s.contextRows.groups[1].rows[0].label,
+      label: rows.groups[1].rows[0].label,
       levelHint: 'E4',
       levelHintName: 'ML, structural or heuristic only',
       evidenceClass: 'imported_tool_output',
@@ -243,16 +257,16 @@ const REAL = [
     assert.deepStrictEqual(s.integrity, { state: 'fraction', fraction: 1, parts: { competent: 1, assessed: 1 } });
   }],
   ['BGC_001\'s rows on the genome say where they are, with the score\'s kind', (m) => {
-    const s = m.bgcAnnotation(bgcOf('BGC_001_NC_007199.1')).summary;
+    const rows = rowsOf(m, 'BGC_001_NC_007199.1');
     // The records predate T370, which stopped writing antiSMASH's TFBS hits (decision 42: every PWM is bacterial; the
     // vocabulary keeps `antismash_tfbs` retired): a report written before still carries the rows and they render as recorded.
-    const tfbs = s.contextRows.groups.find((g) => g.featureType === 'antismash_tfbs');
+    const tfbs = rows.groups.find((g) => g.featureType === 'antismash_tfbs');
     const dasr = tfbs.rows.find((r) => r.featureId === 'DasR(+)');
     assert.strictEqual(dasr.position, '131,871–131,886 on the genome');
     assert.strictEqual(dasr.score, '20.83 (pwm_score)');
     assert.strictEqual(dasr.levelHint, 'E5');
     assert.strictEqual(dasr.database, null);
-    const blast = s.contextRows.groups.find((g) => g.featureType === 'antismash_clusterblast').rows[0];
+    const blast = rows.groups.find((g) => g.featureType === 'antismash_clusterblast').rows[0];
     assert.strictEqual(blast.database, 'antiSMASH ClusterBlast antismash-8.0.4');
     assert.strictEqual(blast.score, '3 (clusterblast_similarity_percent)');
     assert.strictEqual(blast.position, null);
@@ -326,20 +340,60 @@ const EDGES = [
     assert.strictEqual(m.hasAnnotatorSummary(bgcOf('BGC_002_NC_007199.1')), true);
     assert.strictEqual(m.hasAnnotatorSummary(clone(FIXTURE.no_annotator_bgc)), false);
   }],
-  ['BGC-level rows absent from the dataset differ from rows recorded as none', (m) => {
+  ['the dataset the server serves holds no BGC-level row, so the page asks; one written before T350 is read as it stands', (m) => {
     const bgc = bgcOf('BGC_005_NC_007199.1');
-    delete bgc.annotation.context_rows;
-    assert.deepStrictEqual(m.bgcAnnotation(bgc).summary.contextRows, { state: 'not_in_dataset', note: m.CONTEXT_ROWS_NOT_IN_DATASET });
-    bgc.annotation.context_rows = null;
-    assert.deepStrictEqual(m.bgcAnnotation(bgc).summary.contextRows, { state: 'not_in_dataset', note: m.CONTEXT_ROWS_NOT_IN_DATASET });
+    assert.ok(!('context_rows' in bgc.annotation), 'the fixture is the dataset as T350 serves it');
+    assert.strictEqual(m.inlineContextRows(bgc), null);
+    assert.strictEqual(m.bgcAnnotation(bgc).summary.inlineContextRows, null);
+    for (const annotation of [null, undefined, 'x', []]) assert.strictEqual(m.inlineContextRows({ annotation }), null);
+    assert.strictEqual(m.inlineContextRows(null), null);
+    // a key that is not an object of rows is no record of rows
+    for (const value of [null, undefined, 'x', 3, []]) {
+      bgc.annotation.context_rows = value;
+      assert.strictEqual(m.inlineContextRows(bgc), null, JSON.stringify(value));
+    }
+    // a record of none is not the rows being absent
     bgc.annotation.context_rows = {};
-    assert.deepStrictEqual(m.bgcAnnotation(bgc).summary.contextRows, { state: 'none', note: m.CONTEXT_ROWS_NONE });
+    assert.deepStrictEqual(m.inlineContextRows(bgc), { state: 'none', note: m.CONTEXT_ROWS_NONE });
+    // the rows a dataset of before T350 holds are the rows the server gives
+    bgc.annotation.context_rows = responseOf('BGC_005_NC_007199.1').context_rows;
+    assert.deepStrictEqual(m.inlineContextRows(bgc), rowsOf(m, 'BGC_005_NC_007199.1'));
+    assert.deepStrictEqual(m.bgcAnnotation(bgc).summary.inlineContextRows, rowsOf(m, 'BGC_005_NC_007199.1'));
+  }],
+  ['the server\'s answer is the rows, none, or an error in the server\'s words; it is never taken for another cluster\'s', (m) => {
+    const id = 'BGC_005_NC_007199.1';
+    assert.strictEqual(rowsOf(m, id).state, 'rows');
+    const none = { ...responseOf(id), count: 0, context_rows: {} };
+    assert.deepStrictEqual(m.contextRowsFromResponse(none, id), { state: 'none', note: m.CONTEXT_ROWS_NONE });
+    for (const payload of [null, undefined, 'x', 3, [], {}, { bgc_id: id }, { bgc_id: id, context_rows: null }, { bgc_id: id, context_rows: [] }]) {
+      const view = m.contextRowsFromResponse(payload, id);
+      assert.deepStrictEqual(view, { state: 'error', note: `${m.CONTEXT_ROWS_FAILED} its answer holds no object of evidence rows.` }, JSON.stringify(payload));
+    }
+    assert.deepStrictEqual(m.contextRowsFromResponse(responseOf('BGC_001_NC_007199.1'), id), {
+      state: 'error',
+      note: `${m.CONTEXT_ROWS_FAILED} its answer is for BGC BGC_001_NC_007199.1, not ${id}.`,
+    });
+    assert.deepStrictEqual(m.contextRowsFromResponse({ ...responseOf(id), bgc_id: undefined }, id).state, 'error');
+    // a row with no id or annotator is no row (the producer always writes both)
+    const broken = responseOf(id);
+    for (const row of Object.values(broken.context_rows)) delete row.annotator;
+    assert.deepStrictEqual(m.contextRowsFromResponse(broken, id), { state: 'none', note: m.CONTEXT_ROWS_NONE });
+  }],
+  ['a refusal is said in the page\'s words and the server\'s own, an empty one without a dangling colon', (m) => {
+    assert.deepStrictEqual(m.contextRowsFailed('Sample \'S\' has no BGC Annotate report.'), {
+      state: 'error',
+      note: "The server did not give this cluster's BGC-level evidence rows: Sample 'S' has no BGC Annotate report.",
+    });
+    assert.deepStrictEqual(m.contextRowsFailed('  '), { state: 'error', note: "The server did not give this cluster's BGC-level evidence rows." });
+    assert.strictEqual(m.CONTEXT_ROWS_LOADING_VIEW.state, 'loading');
+    assert.deepStrictEqual(m.CONTEXT_ROWS_NOT_SERVED_VIEW, { state: 'not_served', note: m.CONTEXT_ROWS_NOT_SERVED });
   }],
   ['the groups follow the vocabulary\'s order of the annotators, not the alphabet', (m) => {
-    const bgc = bgcOf('BGC_005_NC_007199.1');
-    const [id, row] = Object.entries(bgc.annotation.context_rows)[0];
-    bgc.annotation.context_rows[`${id}x`] = { ...row, evidence_id: `${id}x`, annotator: 'interproscan_ingest', feature_type: 'domain' };
-    const groups = m.bgcAnnotation(bgc).summary.contextRows.groups.map((g) => g.annotator);
+    const id = 'BGC_005_NC_007199.1';
+    const body = responseOf(id);
+    const [first, row] = Object.entries(body.context_rows)[0];
+    body.context_rows[`${first}x`] = { ...row, evidence_id: `${first}x`, annotator: 'interproscan_ingest', feature_type: 'domain' };
+    const groups = m.contextRowsFromResponse(body, id).groups.map((g) => g.annotator);
     assert.deepStrictEqual(groups, ['interproscan_ingest', 'context_ingest', 'context_ingest', 'context_ingest']);
   }],
   ['a list one annotator fills is "not run" without it and "none" when it ran and found none', (m) => {
@@ -414,11 +468,13 @@ const EDGES = [
     );
   }],
   ['a gene\'s evidence ids are split into the rows the dataset holds and the ids it does not', (m) => {
-    const s = m.bgcAnnotation(bgcOf('BGC_005_NC_007199.1')).summary;
-    const split = m.evidenceRowsOf(['fefdd038cfa912c1aa58', 'not-in-the-dataset'], s.contextRows);
+    const rows = rowsOf(m, 'BGC_005_NC_007199.1');
+    const split = m.evidenceRowsOf(['fefdd038cfa912c1aa58', 'not-in-the-dataset'], rows);
     assert.deepStrictEqual(split.shown.map((r) => r.evidenceId), ['fefdd038cfa912c1aa58']);
     assert.deepStrictEqual(split.notSent, ['not-in-the-dataset']);
-    assert.deepStrictEqual(m.evidenceRowsOf(['a'], { state: 'none', note: '' }), { shown: [], notSent: ['a'] });
+    for (const view of [{ state: 'none', note: '' }, m.CONTEXT_ROWS_LOADING_VIEW, m.CONTEXT_ROWS_NOT_SERVED_VIEW, m.contextRowsFailed('no')]) {
+      assert.deepStrictEqual(m.evidenceRowsOf(['a'], view), { shown: [], notSent: ['a'] });
+    }
   }],
 ];
 
@@ -521,8 +577,13 @@ describe('The battery can fail: mutated copies of utils/annotationRecord.ts disa
     ['a class has another label', "cytochrome_p450: 'cytochrome P450',", "cytochrome_p450: 'P450',"],
     ['an annotator is left out', "  'p450',\n];", '];'],
     ['a run with no annotator reads as annotated', 'if (run.length === 0) return {', 'if (false) return {'],
-    ['rows absent from the dataset read as none', "if (!('context_rows' in summary) || summary.context_rows === undefined || summary.context_rows === null) {\n    return { state: 'not_in_dataset', note: CONTEXT_ROWS_NOT_IN_DATASET };", "if (!('context_rows' in summary) || summary.context_rows === undefined || summary.context_rows === null) {\n    return { state: 'none', note: CONTEXT_ROWS_NONE };"],
-    ['no rows read as absent', "if (rows.length === 0) return { state: 'none', note: CONTEXT_ROWS_NONE };", "if (rows.length === 0) return { state: 'not_in_dataset', note: CONTEXT_ROWS_NOT_IN_DATASET };"],
+    ['rows absent from the dataset read as none', "if (!isObject(summary) || !('context_rows' in summary)) return null;", "if (!isObject(summary) || !('context_rows' in summary)) return { state: 'none', note: CONTEXT_ROWS_NONE };"],
+    ['rows recorded as none read as absent', 'return isObject(raw) ? rowsView(raw) : null;', 'return isObject(raw) && Object.keys(raw).length > 0 ? rowsView(raw) : null;'],
+    ['no rows read as still loading', "if (rows.length === 0) return { state: 'none', note: CONTEXT_ROWS_NONE };", "if (rows.length === 0) return { state: 'loading', note: CONTEXT_ROWS_LOADING };"],
+    ['an answer for another cluster is taken', "  if (payload.bgc_id !== bgcId) return contextRowsFailed(`its answer is for BGC ${String(payload.bgc_id)}, not ${bgcId}.`);\n", ''],
+    ['an answer that is not rows is read as none', "return contextRowsFailed('its answer holds no object of evidence rows.');", "return { state: 'none', note: CONTEXT_ROWS_NONE };"],
+    ['the server\'s words are dropped', 'note: why === \'\' ? CONTEXT_ROWS_FAILED.replace(/:$/, \'.\') : `${CONTEXT_ROWS_FAILED} ${why}` };', 'note: CONTEXT_ROWS_FAILED };'],
+    ['an empty reason leaves a dangling colon', "CONTEXT_ROWS_FAILED.replace(/:$/, '.')", 'CONTEXT_ROWS_FAILED'],
     ['the groups are sorted by the alphabet only', 'rank(a.annotator) - rank(b.annotator) || ', ''],
     ['a family list of an annotator that did not run reads as none', "if (!run.includes(annotator)) return { state: 'not_run', annotator };", ''],
     ['integrity reads as computed without its annotator', "if (!run.includes('catalytic_integrity')) integrity = { state: 'not_run' };\n  else if", 'if'],

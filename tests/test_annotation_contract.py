@@ -744,4 +744,4 @@ class TestARetiredFeatureType:
         sample = TestTheSummariesReachTheDataset._tree(tmp_path, json.loads(parsed.model_dump_json()))
         enrichment = pipeline_runner.load_merged_dataset(sample / step_reports.BGC_MINING_REPORT)
         assert enrichment.failures == []
-        assert enrichment.data["bgcs"][0]["annotation"]["context_rows"][row.evidence_id]["feature_id"] == "DasR(+)"
+        assert "context_rows" not in enrichment.data["bgcs"][0]["annotation"]  # T350: the dataset carries none, the report keeps them

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ChevronDown, ChevronRight, Rows3 } from 'lucide-react';
+import { ChevronDown, ChevronRight, RotateCw, Rows3 } from 'lucide-react';
 import type { ContextRowsView } from '../../utils/annotationRecord';
 import { EvidenceRowsTable } from './EvidenceRowsTable';
 
@@ -8,10 +8,12 @@ import { EvidenceRowsTable } from './EvidenceRowsTable';
  * the cluster as a whole (antiSMASH's ClusterBlast, KnownClusterBlast and ClusterCompare hits, CASSIS motifs, the BiG-SCAPE
  * family, the MIBiG and FunBGCs hits, CoreFinder's product class, the captain proximity), grouped by annotator and feature
  * type, each group behind a button: a cluster carries up to a few hundred such rows. antiSMASH's TFBS hits are not rows since
- * T370 (bacterial PWMs); a report written before still carries them, and they are shown as recorded. When the dataset does
- * not carry the rows (card T350 may serve them per BGC) or the run recorded none, the section says which.
+ * T370 (bacterial PWMs); a report written before still carries them, and they are shown as recorded. The rows are not in the
+ * dataset (T350): the page asks the server for them (`utils/useBgcContextRows.ts`), and until they are in, when the server
+ * refused (its words, with a button to ask again), when the dataset was opened from a file or when the run recorded none, the
+ * section says which and shows no row.
  */
-export const BgcEvidenceRows: React.FC<{ rows: ContextRowsView }> = ({ rows }) => {
+export const BgcEvidenceRows: React.FC<{ rows: ContextRowsView; onRetry: () => void }> = ({ rows, onRetry }) => {
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
   const toggle = (key: string) =>
     setOpen((previous) => {
@@ -44,9 +46,30 @@ export const BgcEvidenceRows: React.FC<{ rows: ContextRowsView }> = ({ rows }) =
       </div>
 
       {rows.state !== 'rows' ? (
-        <p data-testid="bgc-evidence-rows-empty" className="rounded-xl bg-slate-50 dark:bg-dark-950/60 border border-slate-200 dark:border-slate-800 p-4 text-xs text-slate-700 dark:text-slate-300 [overflow-wrap:anywhere]">
-          {rows.note}
-        </p>
+        <div className="space-y-2">
+          <p
+            data-testid="bgc-evidence-rows-empty"
+            data-state={rows.state}
+            role={rows.state === 'loading' ? 'status' : rows.state === 'error' ? 'alert' : undefined}
+            className={`rounded-xl border p-4 text-xs [overflow-wrap:anywhere] ${
+              rows.state === 'error'
+                ? 'bg-rose-50 dark:bg-rose-950/30 border-rose-700 dark:border-rose-500 text-rose-900 dark:text-rose-200'
+                : 'bg-slate-50 dark:bg-dark-950/60 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300'
+            }`}
+          >
+            {rows.note}
+          </p>
+          {rows.state === 'error' && (
+            <button
+              type="button"
+              onClick={onRetry}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold bg-slate-100 dark:bg-dark-800 hover:bg-slate-200 dark:hover:bg-dark-700 text-slate-800 dark:text-slate-200 border border-slate-300 dark:border-slate-600 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400"
+            >
+              <RotateCw className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span>Ask the server again</span>
+            </button>
+          )}
+        </div>
       ) : (
         <ul className="space-y-2 list-none">
           {rows.groups.map((group) => {

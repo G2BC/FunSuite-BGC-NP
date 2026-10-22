@@ -30,10 +30,14 @@ import { BGC_ANNOTATE, CHEMICAL_STRUCTURE, stepTitle } from './steps.ts';
  *   (`not_in_dataset`), a summary of a run that ran no annotator (`no_annotator`: every gene E5 / unknown, the absence of an
  *   annotation and not a finding), an annotator that did not search a gene (`tools_run`: "not run", never "none found"), a
  *   value only one annotator sets that it did not set (integrity, localization, TM count, the TF and TC families), and the
- *   BGC-level rows: absent from the dataset (`context_rows` missing: card T350 may serve them per BGC) or recorded as none.
- * - THE EVIDENCE ROWS of a gene are not in the dataset (the server sends the summaries; the rows are
- *   `bgc_annotate/evidence/<annotator>.tsv`): a gene's evidence ids are listed with where their rows are, and only the rows the
- *   dataset holds (a BGC's own `context_rows`) are shown in full, with tool, version, method and level hint.
+ *   BGC-level rows: loading, refused by the server (its words), recorded as none, or not askable (a dataset opened from a file).
+ * - THE BGC-LEVEL EVIDENCE ROWS are not in the dataset (T350, decision 42: `BGC_ANNOTATION_NOT_IN_DATASET`, 70 % of the bytes of
+ *   the NC_007199.1 dataset): the page asks `GET /api/results/annotation-context` for the BGC it shows (`utils/useBgcContextRows.ts`
+ *   through `services/api.ts`) and this file words the answer (`contextRowsFromResponse`). A dataset written before T350 may still
+ *   carry them inline (`inlineContextRows`), and then nothing is asked.
+ * - THE EVIDENCE ROWS of a gene are not in the dataset either (the rows are `bgc_annotate/evidence/<annotator>.tsv`): a gene's
+ *   evidence ids are listed with where their rows are, and only the rows the page holds (a BGC's own `context_rows`) are shown in
+ *   full, with tool, version, method and level hint.
  *
  * Pure: types and the step catalogue only are imported, so `annotationRecord.test.mjs` runs it without a browser.
  */
@@ -299,8 +303,14 @@ export const GENE_NOT_IN_SUMMARY = `${STEP}'s summary of this cluster does not l
 /** Where a gene's evidence rows are: the dataset carries their ids, not the rows. */
 export const GENE_ROWS_NOT_SENT = `A gene's evidence rows are not sent to this page: they are in bgc_annotate/evidence/<annotator>.tsv of the sample's results, one row per feature, under these evidence ids.`;
 
-/** A BGC summary without its BGC-level rows in the dataset (card T350 may serve them per BGC). */
-export const CONTEXT_ROWS_NOT_IN_DATASET = `The loaded dataset does not carry this cluster's BGC-level evidence rows: they are in bgc_annotate/evidence/<annotator>.bgc.tsv of the sample's results.`;
+/** The BGC-level rows are on their way from the server (T350). */
+export const CONTEXT_ROWS_LOADING = "Loading this cluster's BGC-level evidence rows from the server.";
+
+/** What the page says before the server's own words when it did not give the BGC-level rows (T350). */
+export const CONTEXT_ROWS_FAILED = "The server did not give this cluster's BGC-level evidence rows:";
+
+/** A dataset opened from a file has no sample on the server to ask: the rows are in the sample's results (T350). */
+export const CONTEXT_ROWS_NOT_SERVED = `This dataset was opened from a file, so there is no sample on the server to ask for this cluster's BGC-level evidence rows: they are in bgc_annotate/evidence/<annotator>.bgc.tsv of the sample's results.`;
 
 /** A BGC summary whose BGC-level rows are recorded as none. */
 export const CONTEXT_ROWS_NONE = `${STEP} recorded no BGC-level evidence row for this cluster.`;
@@ -376,10 +386,25 @@ export interface EvidenceRowGroup {
   rows: EvidenceRowView[];
 }
 
+/**
+ * A BGC's BGC-level rows as the page can show them now: on their way (`loading`), refused or unreadable (`error`: the server's
+ * words), not askable (`not_served`: a dataset opened from a file, with no rows inline), recorded as none, or the rows.
+ */
 export type ContextRowsView =
-  | { state: 'not_in_dataset'; note: string }
+  | { state: 'loading'; note: string }
+  | { state: 'error'; note: string }
+  | { state: 'not_served'; note: string }
   | { state: 'none'; note: string }
   | { state: 'rows'; total: number; groups: EvidenceRowGroup[] };
+
+export const CONTEXT_ROWS_LOADING_VIEW: ContextRowsView = { state: 'loading', note: CONTEXT_ROWS_LOADING };
+export const CONTEXT_ROWS_NOT_SERVED_VIEW: ContextRowsView = { state: 'not_served', note: CONTEXT_ROWS_NOT_SERVED };
+
+/** The server's refusal, or the reason a request failed, in the page's words and the server's own. */
+export function contextRowsFailed(reason: string): ContextRowsView {
+  const why = reason.trim();
+  return { state: 'error', note: why === '' ? CONTEXT_ROWS_FAILED.replace(/:$/, '.') : `${CONTEXT_ROWS_FAILED} ${why}` };
+}
 
 const fmt = (value: number): string => (Number.isInteger(value) ? value.toLocaleString('en-US') : Number(value.toPrecision(4)).toString());
 
@@ -469,7 +494,8 @@ export interface BgcSummaryView {
   /** The vocabulary's annotators that did not run on this cluster (not requested, or failed: the report says which). */
   annotatorsNotRun: string[];
   method: string;
-  contextRows: ContextRowsView;
+  /** The BGC-level rows the dataset itself carries (a dataset written before T350), or null: the page asks the server. */
+  inlineContextRows: ContextRowsView | null;
 }
 
 export type BgcAnnotationView =
@@ -477,17 +503,35 @@ export type BgcAnnotationView =
   | { state: 'no_annotator'; note: string; bgcId: string; genes: number; method: string }
   | { state: 'annotated'; summary: BgcSummaryView };
 
-function contextRowsOf(summary: Record<string, unknown>): ContextRowsView {
-  if (!('context_rows' in summary) || summary.context_rows === undefined || summary.context_rows === null) {
-    return { state: 'not_in_dataset', note: CONTEXT_ROWS_NOT_IN_DATASET };
-  }
-  const raw = summary.context_rows;
-  if (!isObject(raw)) return { state: 'not_in_dataset', note: CONTEXT_ROWS_NOT_IN_DATASET };
+/** The rows of an object of evidence rows by evidence id: the rows, or none. */
+function rowsView(raw: Record<string, unknown>): ContextRowsView {
   const rows = Object.values(raw)
     .map((row) => rowView(row as AnnotationEvidence))
     .filter((row): row is EvidenceRowView => row !== null);
   if (rows.length === 0) return { state: 'none', note: CONTEXT_ROWS_NONE };
   return { state: 'rows', total: rows.length, groups: groupRows(rows) };
+}
+
+/**
+ * The BGC-level rows a dataset itself carries on a BGC's summary, or `null` when it carries none (T350: the dataset the server
+ * serves never does, so the page asks for them; a dataset written before T350 and opened from a file may, and then they are
+ * read as they stand). `{}` is a record of none, which is not the rows being absent.
+ */
+export function inlineContextRows(bgc?: Pick<ConsolidatedBGC, 'annotation'> | null): ContextRowsView | null {
+  const summary: unknown = bgc?.annotation;
+  if (!isObject(summary) || !('context_rows' in summary)) return null;
+  const raw = summary.context_rows;
+  return isObject(raw) ? rowsView(raw) : null;
+}
+
+/**
+ * The server's answer to `GET /api/results/annotation-context` for `bgcId` as the page shows it: the rows, or none. An answer
+ * that is not that body, or is for another BGC, is an error and never rows (the page does not guess what it was sent).
+ */
+export function contextRowsFromResponse(payload: unknown, bgcId: string): ContextRowsView {
+  if (!isObject(payload) || !isObject(payload.context_rows)) return contextRowsFailed('its answer holds no object of evidence rows.');
+  if (payload.bgc_id !== bgcId) return contextRowsFailed(`its answer is for BGC ${String(payload.bgc_id)}, not ${bgcId}.`);
+  return rowsView(payload.context_rows);
 }
 
 const familyList = (values: unknown, annotator: string, run: readonly string[]): AnnotatorListView => {
@@ -551,7 +595,7 @@ export function bgcAnnotation(bgc?: Pick<ConsolidatedBGC, 'annotation' | 'genes'
       annotatorsRun: run,
       annotatorsNotRun: ANNOTATORS.filter((name) => !run.includes(name)),
       method,
-      contextRows: contextRowsOf(raw),
+      inlineContextRows: inlineContextRows(bgc),
     },
   };
 }

@@ -16,8 +16,9 @@ import { EvidenceRowsTable } from './EvidenceRowsTable';
  * The evidence behind one gene's BGC Annotate summary (T281, spec §2.2, §4.5, §5): the template summary as the report wrote it,
  * every value reconciliation decided with the vocabulary's words for it, the flags and conflicts with their policies and reasons,
  * the annotators that searched the gene (listed with no row is "searched, no hit", not listed is "not run") and the evidence ids
- * the values rest on. A gene's evidence rows are not in the dataset the page loads (only a BGC's own rows are): the ids are listed
- * with where their rows are, and a row the dataset does hold is shown in full, with its tool, version, method and level hint.
+ * the values rest on. A gene's evidence rows are not in the dataset the page loads: the ids are listed with where their rows are,
+ * and a row the page does hold (a BGC-level row the server gave for the cluster, T350) is shown in full, with its tool, version,
+ * method and level hint.
  */
 
 const Term: React.FC<{ children: React.ReactNode }> = ({ children }) => (
