@@ -12204,7 +12204,7 @@ describe('BGC Annotate\'s summaries are read in one place and shown truthfully o
     if (!/\{name && <span className="sr-only">: \{name\}<\/span>\}/.test(badges)) found.push('a level badge names its level to assistive technology');
     const rowsSection = sources[`${ANNOTATION_DIR}/BgcEvidenceRows.tsx`] ?? '';
     if (!/aria-expanded=\{isOpen\}\s+aria-controls=\{id\}/.test(rowsSection)) found.push('each group of BGC-level rows opens behind a button that says so');
-    if (!/\{rows\.state !== 'rows' \? \(\s*<RowsStateNote state=\{rows\.state\} note=\{rows\.note\} testId="bgc-evidence-rows-empty" onRetry=\{onRetry\} \/>/.test(rowsSection)) found.push('BGC-level rows not shown (loading, refused, not askable, none) say which');
+    if (!/\{rows\.state !== 'rows' \? \(\s*<RowsStateNote state=\{rows\.state\} note=\{rows\.note\} testId="bgc-evidence-rows-empty" onRetry=\{askAgain\} \/>/.test(rowsSection)) found.push('BGC-level rows not shown (loading, refused, not askable, none) say which');
     return found;
   }
 
@@ -12295,6 +12295,17 @@ describe('BGC Annotate\'s summaries are read in one place and shown truthfully o
     if (!/border-rose-700 dark:border-rose-500 text-rose-900 dark:text-rose-200/.test(note) || !/bg-rose-50 dark:bg-rose-950\/30/.test(note)) found.push('a refusal is drawn in both themes');
     if (!/<button\s+type="button"\s+onClick=\{onRetry\}\s+className="[^"]*focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400/.test(note)) found.push('the refusal has a typed button to ask again, with the ring pair');
     if (!/\{state === 'error' && onRetry && \(\s*<button/.test(note)) found.push('only a refusal offers to ask again');
+    // T412: "Ask the server again" is not drawn once the rows are being asked for again (the refusal gives way to "loading"), which dropped the
+    // focus on <body> (SC 2.4.3). The section, which stays through every state, is a focus target (`tabIndex={-1}`, no tab stop, named by its
+    // heading, its own ring pair) and takes the focus in the same event that asks, as the gene drawer does (T352).
+    const section = sources[`${ANNOTATION_DIR}/BgcEvidenceRows.tsx`] ?? '';
+    if (!/const sectionRef = useRef<HTMLElement>\(null\);/.test(section)) found.push('the rows section keeps a ref to itself');
+    if (!/const askAgain = \(\) => \{\s*onRetry\(\);\s*sectionRef\.current\?\.focus\(\);\s*\};/.test(section)) found.push('asking again asks, then gives the focus to the section, which the refusal\'s button leaves behind');
+    if (!/<RowsStateNote [^>]*onRetry=\{askAgain\} \/>/.test(section)) found.push('the note is handed the way to ask again that moves the focus, never the bare onRetry');
+    if (!/return \(\s*<section\s+ref=\{sectionRef\}\s+aria-labelledby="bgc-evidence-rows-heading"\s+tabIndex=\{-1\}\s+data-testid="bgc-evidence-rows"/.test(section)) found.push('the rows section is the root of every state, a focus target with no tab stop, named by its heading');
+    if (!/<h4 id="bgc-evidence-rows-heading"/.test(section)) found.push('the heading that names the rows section is there');
+    if (!/<section[^>]*\bclassName="[^"]*focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-dark-900 focus-visible:outline-none"/.test(section)) found.push('the rows section draws its own ring pair, with the offset that carries the surface, and drops the global outline');
+    if (/\bonRetry\(\)/.test(section.replace(/const askAgain = [^;]*;/, ''))) found.push('only askAgain calls the retry: a second path would leave the focus on a button that goes');
     for (const [name, code] of Object.entries(sources)) {
       if (name !== 'services/api.ts' && /fetch\([^;]*annotation-(context|evidence)/.test(code)) found.push(`${name} asks the endpoint itself: services/api.ts does`);
     }
@@ -12334,6 +12345,19 @@ describe('BGC Annotate\'s summaries are read in one place and shown truthfully o
       ['the retry button untyped', mutate(`${ANNOTATION_DIR}/RowsStateNote.tsx`, 'type="button"\n        onClick={onRetry}', 'onClick={onRetry}')],
       ['the retry button without a ring', mutate(`${ANNOTATION_DIR}/RowsStateNote.tsx`, ' focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400"\n      >\n        <RotateCw', '"\n      >\n        <RotateCw')],
       ['the retry offered when nothing failed', mutate(`${ANNOTATION_DIR}/RowsStateNote.tsx`, "{state === 'error' && onRetry && (", '{onRetry && (')],
+      // T412: the retry must not leave the focus on a button that goes
+      ['asking again leaving the focus on a button that goes', mutate(`${ANNOTATION_DIR}/BgcEvidenceRows.tsx`, 'onRetry();\n    sectionRef.current?.focus();', 'onRetry();')],
+      ['asking again moving the focus and not asking', mutate(`${ANNOTATION_DIR}/BgcEvidenceRows.tsx`, 'onRetry();\n    sectionRef.current?.focus();', 'sectionRef.current?.focus();')],
+      ['the focus moved before the rows are asked for', mutate(`${ANNOTATION_DIR}/BgcEvidenceRows.tsx`, 'onRetry();\n    sectionRef.current?.focus();', 'sectionRef.current?.focus();\n    onRetry();')],
+      ['the note handed the bare retry', mutate(`${ANNOTATION_DIR}/BgcEvidenceRows.tsx`, 'testId="bgc-evidence-rows-empty" onRetry={askAgain}', 'testId="bgc-evidence-rows-empty" onRetry={onRetry}')],
+      ['a second path to the retry', mutate(`${ANNOTATION_DIR}/BgcEvidenceRows.tsx`, '    </section>\n  );\n};', '    </section>\n  );\n};\nexport const again = (onRetry: () => void) => onRetry();')],
+      ['the section not a focus target', mutate(`${ANNOTATION_DIR}/BgcEvidenceRows.tsx`, '      tabIndex={-1}\n', '')],
+      ['the section a tab stop', mutate(`${ANNOTATION_DIR}/BgcEvidenceRows.tsx`, '      tabIndex={-1}\n', '      tabIndex={0}\n')],
+      ['the section without its ref', mutate(`${ANNOTATION_DIR}/BgcEvidenceRows.tsx`, '      ref={sectionRef}\n', '')],
+      ['the section not named by its heading', mutate(`${ANNOTATION_DIR}/BgcEvidenceRows.tsx`, 'aria-labelledby="bgc-evidence-rows-heading"\n', '')],
+      ['the section without its ring', mutate(`${ANNOTATION_DIR}/BgcEvidenceRows.tsx`, ' focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:ring-offset-2', '')],
+      ['the section without its dark ring', mutate(`${ANNOTATION_DIR}/BgcEvidenceRows.tsx`, ' dark:focus-visible:ring-cyan-400 focus-visible:ring-offset-2', ' focus-visible:ring-offset-2')],
+      ['the section keeping the global outline beside its ring', mutate(`${ANNOTATION_DIR}/BgcEvidenceRows.tsx`, ' focus-visible:outline-none"', '"')],
       ['a component asking the endpoint itself', { ...base, [`${ANNOTATION_DIR}/BgcAnnotationPanel.tsx`]: `${base[`${ANNOTATION_DIR}/BgcAnnotationPanel.tsx`]}\nexport const x = () => fetch('/api/results/annotation-context?sample=a&bgc=b');` }],
     ];
     for (const [name, sources] of mutants) assert.ok(rowsFetchFindings(sources).length > 0, `the scan must catch: ${name}`);
