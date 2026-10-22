@@ -22,6 +22,7 @@ Written 2026-10-19 against base `f1f9320` (branch `t239-…`, 2026-10-16) of the
 - **Decision 45 (2026-10-22).** CUPP 2023 (Rust) release confirmed; T395: a CAZy class from at least two of dbCAN, CUPP and eggNOG-mapper agreeing, dbCAN alone still enough; eggNOG's CAZy column becomes evidence.
 - **Decision 46 (2026-10-22).** T396 as built; T399: a dbCAN-sub or dbCAN-HMM family alone votes in the CAZy consensus (never DIAMOND alone); T365's ABC references kept; the PI has not answered (T282, T386 on hold).
 - **Decision 47 (2026-10-22).** T402 part 3: a GFF3 Name is a gene label only on gene lines; T400: one GO term on one gene is one P14 support item; T399's edge consequence on AFUA_6G00510 accepted.
+- **Decision 48 (2026-10-22).** T318 card under the track (kept visible, collapsed, span strips); T402 Name equal to the locus tag is no label; T352 cited rows only; T401 TE table confirmed, rule rows auto, redundant counts table dropped; T409 group GFF3 CDS lines by ID first.
 - Two merge trains:
   - **Renumbering:** T250 → T251 → T252 → T253 → T254, merged together with T265 + T266, so `main` never shows five steps without Step 2. Steps 2 and 3 run in parallel after Step 1.
   - **antiSMASH/CASSIS:** T257 → T258 → T259 → T260. T258 re-takes the Steps 3–5 baselines and needs your acceptance of the differences.
