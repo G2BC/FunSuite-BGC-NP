@@ -245,8 +245,16 @@ describe('The states can fail: mutated copies of utils/toolStates.ts disagree wi
   const utils = path.join(here, '..', 'utils');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'funsuite-toolstates-'));
   after(() => fs.rmSync(dir, { recursive: true, force: true }));
-  for (const file of ['toolStates.ts', 'serviceReasons.ts', 'structureCompleteness.ts', 'chamois.ts', 'deeppk.ts', 'bioactivityScores.ts']) {
+  // The module and every `./x.ts` it imports, transitively (T431: the BGC Mining section reads more helpers than the first version did,
+  // so the copied set follows the imports instead of a list that has to be kept up to date).
+  const pending = ['toolStates.ts'];
+  const copied = new Set();
+  while (pending.length > 0) {
+    const file = pending.pop();
+    if (copied.has(file)) continue;
+    copied.add(file);
     fs.copyFileSync(path.join(utils, file), path.join(dir, file));
+    for (const m of fs.readFileSync(path.join(utils, file), 'utf-8').matchAll(/from '\.\/([\w-]+\.ts)'/g)) pending.push(m[1]);
   }
   const source = fs.readFileSync(path.join(utils, 'toolStates.ts'), 'utf-8');
   let n = 0;

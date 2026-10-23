@@ -595,12 +595,11 @@ describe('Frontend Guidelines & WCAG 2.2 AA Compliance Suite', () => {
 
     // Every Bioactivity & Properties consumer says a value is not computed. Since T429 a card, chart or column with nothing to show is not
     // drawn at all (the page's ToolStatesPanel and the tab's ToolStatesList say which tool gave nothing and why), so these consumers draw
-    // nothing for a not_computed value; the ones not reworked yet (Chemical Structure's funnel, gallery and the explorer, card T430 and
-    // T431) still render the shared empty state.
+    // nothing for a not_computed value; the ones not reworked yet (Chemical Structure's funnel and gallery, card T430) still render the
+    // shared empty state. The Explorer's columns were reworked in T431: a column nobody can fill is not drawn.
     for (const consumer of [
       'components/discovery/MoleculeGallery.tsx',
       'components/discovery/TractabilityFunnel.tsx',
-      'components/explorer/BgcDataGrid.tsx',
     ]) {
       assert.match(
         fs.readFileSync(path.join(webSrcDir, consumer), 'utf-8'),
@@ -613,6 +612,7 @@ describe('Frontend Guidelines & WCAG 2.2 AA Compliance Suite', () => {
       'components/bioactivity/LipinskiAuditCard.tsx',
       'components/discovery/GenomeBioactivityRadar.tsx',
       'components/discovery/ChemicalSpaceScatter.tsx',
+      'components/explorer/BgcDataGrid.tsx',
       'pages/DiscoveryPage.tsx',
     ]) {
       const source = fs.readFileSync(path.join(webSrcDir, consumer), 'utf-8');
@@ -4260,12 +4260,12 @@ describe('Anchor-only evidence, tool scores and the GCF network are labelled and
   });
 
   it('puts the same sentence in the track legend, the export legend and the header of an all-anchor-only BGC', () => {
-    assert.match(track, /Track 3 dashed marker: \{ANCHOR_ONLY_TEXT\}/);
-    assert.match(track, /Dashed Track 3 marker: \$\{ANCHOR_ONLY_TEXT\}/);
-    assert.match(track, /Track 3 filled bar: the span the tool reported/);
+    assert.match(track, /Track \{toolTrackNumber\} dashed marker: \{ANCHOR_ONLY_TEXT\}/);
+    assert.match(track, /Dashed Track \$\{toolTrackNumber\} marker: \$\{ANCHOR_ONLY_TEXT\}/);
+    assert.match(track, /Track \{toolTrackNumber\} filled bar: the span the tool reported/);
     assert.match(track, /hasAnchorOnlyEvidence && \(/);
     assert.match(track, /<AnchorOnlyNote predictions=\{bgc\.tool_predictions\} \/>/);
-    assert.match(track, /Track 3: Individual Tool Evidence/);
+    assert.match(track, /Track \$\{captainTrack \? 3 : 2\}: Individual Tool Evidence/, 'Track 3, or Track 2 when starfish draws none (T431)');
     assert.doesNotMatch(track, /Boundary Comparison/, 'the track no longer calls every row a boundary');
     // Dual-theme dashed swatch.
     assert.match(track, /border-slate-700 dark:border-slate-300/);
@@ -4678,15 +4678,14 @@ describe('recorded reasons reach the views: why a service has no answer for a BG
     assert.match(notice, /<p id="zero-bgc-tools"/);
   });
 
-  it('adds a "Tool runs" section to the dashboard tool card only when the report records them', () => {
-    assert.match(matrix, /\{hasToolRuns\(report\) && \(/);
-    assert.match(matrix, /<section aria-labelledby="tool-runs-heading"/);
-    assert.match(matrix, /<h4 id="tool-runs-heading"/);
-    assert.match(matrix, /<ToolRunsList rows=\{toolRunRows\(report\)\} labelledBy="tool-runs-heading"/);
-    assert.match(matrix, /border-slate-200 dark:border-slate-800/);
-    assert.match(matrix, /text-slate-600 dark:text-slate-400/);
-    // The matrix itself is unchanged: it still counts BGCs per tool and falls back to nothing invented.
-    assert.match(matrix, /No multi-tool prediction overlaps detected in the active dataset\./);
+  it('leaves the "Tool runs" list to the Dashboard\'s statement of the mining tools (T431) and draws no matrix with nothing in it', () => {
+    // T141 put the list of what each tool produced under the matrix; T431 says it once for the page, with the tools that did not run
+    // (components/common/MiningToolStates.tsx MiningStatesPanel), and the matrix is not drawn when no BGC carries a prediction.
+    assert.doesNotMatch(matrix, /hasToolRuns|ToolRunsList|tool-runs-heading/);
+    assert.match(matrix, /if \(topCombos\.length === 0\) return null;/);
+    assert.doesNotMatch(matrix, /No multi-tool prediction overlaps detected in the active dataset\./);
+    const dashboard = fs.readFileSync(path.join(webSrcDir, 'pages/DashboardPage.tsx'), 'utf-8');
+    assert.match(dashboard, /<MiningStatesPanel report=\{report\} heading="BGC Mining tools: what each one did in this run" \/>/);
   });
 });
 
@@ -7845,8 +7844,11 @@ describe('Accent text, text on a fill, the skip link (T142) and the keyboard foc
       const at = (marker) => row.indexOf(marker);
       assert.ok(at('{/* Class */}') > 0 && at('{/* Class */}') < at('<NearestCaptainCell bgc={bgc} />') && at('<NearestCaptainCell bgc={bgc} />') < at('{/* Structure route'));
       assert.strictEqual((grid.match(/<NearestCaptainCell bgc=\{bgc\} \/>/g) ?? []).length, 1);
-      assert.match(grid, /<td colSpan=\{14\}/, 'the empty row spans the 14 columns (13 and, since T368, BGC Annotate\'s)');
-      assert.strictEqual(heads.length, 14, 'the head has 14 columns');
+      // T431: four columns are drawn only when their tool gave a value (captain, QED, Top Bioactivity, GCF ID), so the empty row spans the columns
+      // drawn: the 14 less one for each of those four that is not.
+      assert.match(grid, /<td colSpan=\{columnCount\}/, 'the empty row spans the columns drawn');
+      assert.match(grid, /const columnCount = 14 - \(columns\.captain \? 0 : 1\) - \(columns\.gcf \? 0 : 1\) - \(columns\.qed \? 0 : 1\) - \(columns\.topBioactivity \? 0 : 1\);/);
+      assert.strictEqual(heads.length, 14, 'the head has 14 columns when every optional one is drawn');
     });
 
     // (7) The Explorer, the dashboard table, the About page and the help page say what the interface now shows.
@@ -8962,9 +8964,10 @@ describe('The text of a figure that is scaled to its container is drawn at 12.33
     // the network itself, with its three texts, is clean
     assert.strictEqual(scaled.find((s) => s.file === networkFile).texts, 3, 'the family label, the selected id and the pointed id');
     assert.strictEqual(problems.filter((p) => p.file === networkFile).length, 0);
-    // and so is the Track (T197): 13 texts (a ruler label, a tool name, the anchor-only words, a bar's class, a captain's label, a line of
-    // the message, the two counts, the three titles, the island's caption and a locus tag), each written with the metrics of its figure
-    assert.strictEqual(scaled.find((s) => s.file === trackFile).texts, 13);
+    // and so is the Track (T197): 15 texts (a ruler label, a tool name, the anchor-only words, a bar's class, a captain's label, a line of
+    // the message, the two counts, the three titles, the island's caption and a locus tag, and, since T431, the two sentences a track says when
+    // the cluster has no gene record or no tool prediction), each written with the metrics of its figure
+    assert.strictEqual(scaled.find((s) => s.file === trackFile).texts, 15);
     assert.deepStrictEqual(problems.filter((p) => p.file === trackFile), []);
     // and so is the chemical-space scatter (T201): four texts (the x ticks, the x title, the y ticks, the y title), in two sizes
     assert.strictEqual(scaled.find((s) => s.file === scatterFile).texts, 4);
@@ -9206,7 +9209,7 @@ describe("The genomic track's canvas is as wide as its card, so a unit is a CSS 
     need(/const TRACK_TEXT_PX = 12 \+ 4 \/ 3;/, 'TRACK_TEXT_PX is --fs-xs, calc(12px + 1pt)');
     if (/fontSize="|fontSize=\{\d|MONO_CHAR_WIDTH|LOCUS_TAG_FONT_SIZE/.test(code)) found.push('no size typed in a <text>: every one is <metrics>.fontSize');
     // (3) the rows are stacked by trackRows from what the texts need
-    need(/const \{ rulerY, consensusTrackY, captainTrackY, toolTrackStartY, totalHeight: totalSvgHeight \} = trackRows\(\s*\{\s*titleLines: \[titleLines\[0\]\.length, titleLines\[1\]\.length, titleLines\[2\]\.length\],\s*messageLines: messageLines\.length \+ detailLines\.length,\s*zoomedIn: isZoomedIn,\s*toolRows: uniqueTools\.length,\s*\},\s*toolRowHeight\s*\);/, 'the rows come from trackRows over the lines of the titles and the message');
+    need(/const \{ rulerY, consensusTrackY, captainTrackY, toolTrackStartY, totalHeight: totalSvgHeight \} = trackRows\(\s*\{\s*titleLines: \[titleLines\[0\]\.length, titleLines\[1\]\.length, titleLines\[2\]\.length\],\s*messageLines: messageLines\.length \+ detailLines\.length,\s*zoomedIn: isZoomedIn,\s*toolRows: uniqueTools\.length,\s*captainTrack,\s*\},\s*toolRowHeight\s*\);/, 'the rows come from trackRows over the lines of the titles and the message, and whether Track 2 is drawn (T431)');
     if (/const (rulerY|consensusTrackY|captainTrackY|toolTrackStartY) = \d|isZoomedIn \? 195|isZoomedIn \? 272/.test(code)) found.push('no row typed in the component: trackRows owns them');
     // (4) the titles: wrapped to the canvas by the estimate of their face, last line fixed, one <text> a line
     need(/const titleChar = TITLE_CHAR_EM \* textMetrics\.fontSize;\s*const room = canvasWidth - TITLE_X - TITLE_MARGIN;/, 'a title is wrapped inside the canvas less its margins, by the estimate TITLE_CHAR_EM of its face');
@@ -9214,7 +9217,7 @@ describe("The genomic track's canvas is as wide as its card, so a unit is a CSS 
       if (!code.includes(`{titleLines[${k}].map((line, k) => (`)) found.push(`title ${k + 1} is drawn a line to a <text>`);
       if (!code.includes(`y={${y} - (titleLines[${k}].length - 1 - k) * TRACK_LINE}`)) found.push(`the last line of title ${k + 1} stays ${y.replace(/Y.*/, 'Y')} where the one line was, the others a line higher each`);
     }
-    need(/wrapLines\('Track 1: Consolidated Consensus Architecture', room, titleChar\),\s*wrapLines\(`Track 2: \$\{CAPTAIN_LABEL\}`, room, titleChar\),\s*wrapLines\(`Track 3: Individual Tool Evidence \(\$\{uniqueTools\.length\} tools\)`, room, titleChar\)/, 'the three titles are the words they always were');
+    need(/wrapLines\('Track 1: Consolidated Consensus Architecture', room, titleChar\),\s*captainTrack \? wrapLines\(`Track 2: \$\{CAPTAIN_LABEL\}`, room, titleChar\) : \[\],\s*wrapLines\(`Track \$\{captainTrack \? 3 : 2\}: Individual Tool Evidence \(\$\{uniqueTools\.length\} tool\$\{uniqueTools\.length === 1 \? '' : 's'\}\)`, room, titleChar\)/, 'the titles are the words they always were: Track 2 only when starfish drew one, the tool-evidence track the third or the second (T431)');
     // (5) Track 2's message: from one function, wrapped, a line to a <text>
     need(/function captainMessage\(/, 'what Track 2 says in place of markers comes from captainMessage');
     need(/const messageLines = captainWords\.message \? wrapLines\(captainWords\.message, messageRoom, textMetrics\.charWidth\) : \[\];/, 'the message is wrapped to the canvas');
@@ -11926,7 +11929,8 @@ describe('A gene shows what the input file names it and no functional annotation
       found.push(`the gene table has the identity columns, the role shown with its source and BGC Annotate's level only, got ${JSON.stringify(headers)}`);
     }
     // one cell per column: the identity cells, the role with its source, and the level or why there is none
-    if (!/<td /.test(code) || (code.match(/<td /g) ?? []).length !== 5) found.push('one cell per column: five <td>');
+    // (the one `<td colSpan=...>` is the row a search that matches no gene shows, T431: a filter state, not a column)
+    if (!/<td /.test(code) || (code.match(/<td (?!colSpan)/g) ?? []).length !== 5) found.push('one cell per column: five <td>');
     if (!/\{role\.level \? \(\s*<EvidenceLevelBadge level=\{role\.level\} \/>\s*\) : \(\s*<span className="[^"]*">\s*\{role\.noAnnotation === 'not_in_summary' \? 'Not in the summary' : 'Not computed'\}\s*<\/span>\s*\)\}/.test(code)) {
       found.push('a gene with no BGC Annotate summary says so in its level cell, never a placeholder level');
     }
@@ -14053,7 +14057,7 @@ describe('BGC Annotate\'s results reach the pages that list clusters or summaris
     if (/'#\/bgc-annotate'|"#\/bgc-annotate"/.test(dash)) found.push('the dashboard types the step page\'s address');
     const hits = s[TOP_HITS];
     must(found, hits, /<th scope="col" className="pb-3 px-3">BGC Annotate<\/th>/, 'the top hits table has a BGC Annotate column header');
-    must(found, hits, /<td colSpan=\{8\} className="py-8/, 'the empty row spans the 8 columns');
+    must(found, hits, /<td colSpan=\{showCaptain \? 8 : 7\} className="py-8/, 'the empty row spans the 8 columns (7 without the captain column, T431)');
     must(found, hits, /<td className="py-3 px-3 align-top">\s*<BgcAnnotateCell bgc=\{bgc\} \/>\s*<\/td>/, 'each top hit shows the cell');
     const grid = s[GRID];
     must(found, grid, /<th scope="col" className="py-3\.5 px-3">BGC Annotate<\/th>/, 'the Explorer has a BGC Annotate column header');
@@ -14143,7 +14147,7 @@ describe('BGC Annotate\'s results reach the pages that list clusters or summaris
       ['the card sits before the tool matrix', mutate(DASHBOARD, '      {/* Row 3: BGC Annotate\'s results for the sample (T368) */}\n      <div>\n        <BgcAnnotateCard onOpenStep={openAnnotateStep} />\n      </div>\n', '')],
       ['the top hits lose the column header', mutate(TOP_HITS, '<th scope="col" className="pb-3 px-3">BGC Annotate</th>', '')],
       ['the top hits lose the cell', mutate(TOP_HITS, '<BgcAnnotateCell bgc={bgc} />', '')],
-      ['the top hits\' empty row spans the old width', mutate(TOP_HITS, '<td colSpan={8} className="py-8', '<td colSpan={7} className="py-8')],
+      ['the top hits\' empty row spans the old width', mutate(TOP_HITS, '<td colSpan={showCaptain ? 8 : 7} className="py-8', '<td colSpan={7} className="py-8')],
       ['the Explorer loses the column header', mutate(GRID, '<th scope="col" className="py-3.5 px-3">BGC Annotate</th>', '')],
       ['the Explorer loses the cell', mutate(GRID, '<BgcAnnotateCell bgc={bgc} />', '')],
       ['the Explorer\'s BGC Annotate header moves before Consensus Tier', mutate(GRID, '<th scope="col" className="py-3.5">Consensus Tier</th>\n              <th scope="col" className="py-3.5 px-3">BGC Annotate</th>', '<th scope="col" className="py-3.5 px-3">BGC Annotate</th>\n              <th scope="col" className="py-3.5">Consensus Tier</th>')],
@@ -14322,5 +14326,180 @@ describe('A tool that could not run is said in the web, and no result component 
     catches(mutated('pages/DiscoveryPage.tsx', '{!classificationNotRun && (\n            <div', '{(\n            <div'), '!classificationNotRun &&');
     // a record that gives no reason is worded as having one
     catches(mutated('utils/toolStates.ts', "export const NO_REASON_RECORDED = 'The record gives no reason.';", "export const NO_REASON_RECORDED = 'The tool failed.';"), 'says so, in one sentence');
+  });
+});
+
+describe('A BGC Mining tool that did not run is said in the web, and no mining component is drawn empty (T431, decision 52)', () => {
+  const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+  const stripComments = (code) => code.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+
+  /**
+   * The BGC Mining components that draw a tool's result and what each does for a dataset that holds nothing of it: NOTHING (`return null`, or a
+   * column, a tile, a track or a chart that is not drawn), with the statement of the tool made once by `components/common/MiningToolStates.tsx`
+   * from `utils/toolStates.ts`. `resultStates.test.mjs` renders the pages over eight real datasets; this scan reads the sources, so a new
+   * component of those folders cannot be drawn without being looked at here.
+   */
+  const GUARDS = [
+    ['components/dashboard/MobilomeRadar.tsx', /^  if \(runState !== 'captains'\) return null;$/m, 'the captain chart is drawn only when starfish gave captains'],
+    ['components/dashboard/ToolOverlapMatrix.tsx', /^  if \(topCombos\.length === 0\) return null;$/m, 'the matrix is not drawn when no BGC carries a tool prediction'],
+    ['components/inspector/CassisBoundariesCard.tsx', /^  if \(view === null\) return null;$/m, 'the CASSIS card is not drawn for a BGC with no readable list'],
+    ['components/common/MiningToolStates.tsx', /export const MiningStateLines[\s\S]*?\n  if \(notRequested\.length === 0 && notInReport\.length === 0\) return null;/, 'the plain lines are drawn only when a tool is not requested or not in the report'],
+    ['components/common/MiningToolStates.tsx', /export const MiningStatesPanel[\s\S]*?\n  if \(rows\.length === 0 && miningNotRequested\(lines\)\.length === 0 && miningNotInReport\(lines\)\.length === 0\) return null;/, 'the panel is drawn only when it has a row or a line'],
+    ['components/common/MiningToolStates.tsx', /export const ExplorerStatesNote[\s\S]*?\n  if \(bgcs\.length === 0\) return null;[\s\S]*?\n  if \(notes\.length === 0\) return null;/, 'the Explorer note is drawn only for a column without a value'],
+    ['components/common/MiningToolStates.tsx', /export const MiningCallsNote[\s\S]*?\n  if \(silent\.length === 0 && lines\.length === 0\) return null;/, 'the consensus tab note is drawn only when a tool gave the cluster nothing or is not in the report'],
+    ['components/common/MiningToolStates.tsx', /export const StarfishStateStatement[\s\S]*?\n  if \(state === 'captains'\) return null;/, 'the starfish statement is drawn only when there are no captains'],
+    ['components/network/GcfNetworkGraph.tsx', /^  if \(allNodes\.length === 0\) \{\s*return \(\s*<section[\s\S]*?data-testid="gcf-no-families"/m, 'the network with no family is the statement and nothing else (no canvas, search box, class chart or legend)'],
+    ['components/inspector/GeneFeatureTable.tsx', /^  if \(genes\.length === 0\) \{\s*return \(\s*<section[\s\S]*?data-testid="no-genes"/m, 'a BGC with no gene record has no table'],
+  ];
+  /** The sentences of the empty states these components used to draw: no component or page says them any more. */
+  const LEGACY = [
+    /No multi-tool prediction overlaps detected/,
+    /No BiG-SCAPE run recorded in this dataset/,
+    /starfish was not run for this sample/,
+    /passed the DIAMOND search for this locus/,
+    /it was consolidated with --skip-bigscape, or before FunSuite recorded the run/,
+    /BiG-SCAPE not run/,
+    /hasToolRuns\(report\) && \(/,
+  ];
+  const FOLDERS = ['components/dashboard', 'components/explorer', 'components/inspector', 'components/network', 'components/visualizer'];
+  const DATA_PAGES = ['pages/DashboardPage.tsx', 'pages/ExplorerPage.tsx', 'pages/NetworkPage.tsx', 'pages/VisualizerPage.tsx'];
+  const filesOf = (dir) =>
+    fs
+      .readdirSync(path.join(webSrcDir, dir))
+      .filter((f) => f.endsWith('.tsx'))
+      .map((f) => `${dir}/${f}`);
+
+  function findings(sources) {
+    const found = [];
+    for (const [file, re, why] of GUARDS) if (!re.test(stripComments(sources[file] ?? ''))) found.push(`${file}: ${why}`);
+    for (const [file, code] of Object.entries(sources)) {
+      // the folders, the pages that draw the dataset (the About and Help pages are prose about the app) and the shared notice
+      if (!FOLDERS.some((f) => file.startsWith(f)) && !DATA_PAGES.includes(file) && file !== 'components/common/NoBgcNotice.tsx') continue;
+      const body = stripComments(code);
+      for (const legacy of LEGACY) if (legacy.test(body)) found.push(`${file}: says an empty state of its own (${legacy.source}): the state is utils/toolStates.ts's`);
+      // one reader: a view never reads the run records of a tool, nor infers a tool was not run from `tools_detected`
+      if (/metadata\??\.(mibig_blast|corefinder|parameters|bigscape)\b/.test(body)) found.push(`${file}: reads a run record of a tool: only utils/toolStates.ts does`);
+      if (/tools_detected/.test(body) && file !== 'components/common/NoBgcNotice.tsx') found.push(`${file}: reads tools_detected: a tool absent from it is not "not run" (utils/toolStates.ts)`);
+      if (/starfish was not (run|asked)|is not run for this/.test(body)) found.push(`${file}: words the state of a tool itself`);
+    }
+    const dash = stripComments(sources['pages/DashboardPage.tsx'] ?? '');
+    if (!/<MiningStatesPanel report=\{report\} heading="BGC Mining tools: what each one did in this run" \/>/.test(dash)) found.push('pages/DashboardPage.tsx: must say what each mining tool did, once (<MiningStatesPanel/>)');
+    if (!/const showMobilome = starfishRunState\(report\) === 'captains';/.test(dash) || !/\{showMobilome && \(/.test(dash)) found.push('pages/DashboardPage.tsx: the captain chart is drawn only when starfish gave captains');
+    if (!/showMobilome \? 'lg:col-span-7' : 'lg:col-span-12'/.test(dash)) found.push('pages/DashboardPage.tsx: the class chart takes the row the captain chart does not');
+    if (!/<MiningStatesPanel\s+report=\{report\}/.test(stripComments(sources['components/common/NoBgcNotice.tsx'] ?? ''))) found.push('components/common/NoBgcNotice.tsx: the notice of a dataset with no BGC names the tools that did not run');
+    const kpi = stripComments(sources['components/dashboard/KpiBanner.tsx'] ?? '');
+    if (!/\.\.\.\(starfishRan\(captainRunState\)\s*\?\s*\[/.test(kpi)) found.push('components/dashboard/KpiBanner.tsx: the candidate-captain tile is drawn only when starfish ran');
+    if (!/noveltyIsComputable\(report\)/.test(kpi) || !/value: noveltyComputable \? `\$\{noveltyRate\}% Novel` : '—'/.test(kpi)) found.push('components/dashboard/KpiBanner.tsx: no novelty rate is computed from a MIBiG search that was skipped');
+    if (!/cards\.length === 4 \? 'lg:grid-cols-4' : 'lg:grid-cols-3'/.test(kpi)) found.push('components/dashboard/KpiBanner.tsx: the grid follows the tiles drawn');
+    const top = stripComments(sources['components/dashboard/TopHitsTable.tsx'] ?? '');
+    if (!/const showCaptain = starfishRan\(starfishRunState\(report\)\);/.test(top) || (top.match(/\{showCaptain && /g) ?? []).length !== 2) found.push('components/dashboard/TopHitsTable.tsx: the captain column is drawn (head and cells) only when starfish ran');
+    if (!/<NoMibigHitCell report=\{report\} \/>/.test(top)) found.push('components/dashboard/TopHitsTable.tsx: a cluster with no hit says "Novel candidate" or that the search was skipped (<NoMibigHitCell/>)');
+    const grid = stripComments(sources['components/explorer/BgcDataGrid.tsx'] ?? '');
+    for (const col of ['captain', 'qed', 'topBioactivity', 'gcf']) {
+      if ((grid.match(new RegExp(`\\{columns\\.${col} && `, 'g')) ?? []).length !== 2) found.push(`components/explorer/BgcDataGrid.tsx: the ${col} column is drawn (head and cells) only when its tool gave a value`);
+    }
+    if (!/<ExplorerStatesNote report=\{report\} \/>/.test(grid)) found.push('components/explorer/BgcDataGrid.tsx: the columns it does not draw are said above the table (<ExplorerStatesNote/>)');
+    if (!/<NoGcfCell report=\{report\} \/>/.test(grid) || !/<NoMibigHitCell report=\{report\} \/>/.test(grid) || !/<NoQedCell bgc=\{bgc\} \/>/.test(grid)) found.push('components/explorer/BgcDataGrid.tsx: a cell with no value prints its tool\'s state word');
+    if (/>—<|>-<\/span>/.test(grid.slice(grid.indexOf('{columns.qed && ('), grid.indexOf('{/* Coordinates & Length */}')))) found.push('components/explorer/BgcDataGrid.tsx: no bare dash stands for ADMET-AI or the scores');
+    const filters = stripComments(sources['components/explorer/FacetedFilters.tsx'] ?? '');
+    if (!/const hasHitScores = bgcs\.some\(\(b\) => mibigHitScore\(knownClusterHit\(b\)\) !== null\);/.test(filters) || !/\{hasHitScores \? \(/.test(filters)) found.push('components/explorer/FacetedFilters.tsx: the score slider is drawn only when a BGC has a hit score');
+    const cell = stripComments(sources['components/common/NearestCaptainCell.tsx'] ?? '');
+    if (/<span aria-hidden="true">—<\/span>/.test(cell)) found.push('components/common/NearestCaptainCell.tsx: no bare dash stands for starfish');
+    if (!/STARFISH_CELL_WORDS\[runState\]/.test(cell)) found.push('components/common/NearestCaptainCell.tsx: the cell prints the state word of starfish');
+    const consensus = stripComments(sources['components/inspector/ToolConsensusMatrix.tsx'] ?? '');
+    if ((consensus.match(/<MiningCallsNote report=\{report\} bgc=\{bgc\} \/>/g) ?? []).length !== 2 || !/if \(preds\.length === 0\) \{/.test(consensus)) found.push('components/inspector/ToolConsensusMatrix.tsx: the tools that gave the cluster nothing are listed, and no table has only its header');
+    const mobilome = stripComments(sources['components/inspector/MobilomeDeepDive.tsx'] ?? '');
+    if (!/if \(runState !== 'captains'\) \{\s*return \(\s*<div className="space-y-6">\s*<StarfishStateStatement report=\{report\} \/>/.test(mobilome)) found.push('components/inspector/MobilomeDeepDive.tsx: starfish with no captain is one statement, not three sections');
+    const synteny = stripComments(sources['components/inspector/SyntenyTab.tsx'] ?? '');
+    if (!/miningToolState\(report, 'mibig_blast'\)/.test(synteny) || !/'MIBiG Search Skipped'/.test(synteny)) found.push('components/inspector/SyntenyTab.tsx: the no-hit card says what the search did (made, skipped, not recorded)');
+    const track = stripComments(sources['components/visualizer/GenomicTrackCanvas.tsx'] ?? '');
+    if (!/const captainTrack = captainRunState === 'captains';/.test(track) || !/\{captainTrack && \(/.test(track)) found.push('components/visualizer/GenomicTrackCanvas.tsx: Track 2 is drawn only when starfish gave captains');
+    if (!/\{bgc\.genes\.length > 0 && \(\s*<div className="mb-4">\s*<MiniMap/.test(track) || !/\{bgc\.genes\.length === 0 && \(/.test(track)) found.push('components/visualizer/GenomicTrackCanvas.tsx: a BGC with no gene record has no mini-map and says so on Track 1');
+    if (!/\{captainRunState === 'captains' && \(\s*<div className="mt-3">\s*<ElementNotComputed/.test(track)) found.push('components/visualizer/GenomicTrackCanvas.tsx: the note about Track 2 is drawn only with Track 2');
+    const network = stripComments(sources['components/network/GcfNetworkGraph.tsx'] ?? '');
+    if (/allNodes\.length === 0 \?/.test(network)) found.push('components/network/GcfNetworkGraph.tsx: the canvas has no second, empty branch');
+    if (!/<NoMibigHitCell report=\{report\} pointToPage=\{false\} \/>/.test(network)) found.push('components/network/GcfNetworkGraph.tsx: the drawer says what the MIBiG search did');
+    if (!/data-testid="gcf-no-match"/.test(network)) found.push('components/network/GcfNetworkGraph.tsx: a filter that excludes every node says so on the canvas');
+    const states = stripComments(sources['utils/toolStates.ts'] ?? '');
+    if (!/export const MINING_NOT_IN_REPORT_TEXT = 'The report does not record whether the run asked for it\.';/.test(states)) found.push('utils/toolStates.ts: a tool the report cannot be known to have been asked for is "not in this report", never "not run"');
+    return found;
+  }
+  const sourcesNow = () => {
+    const sources = {};
+    const files = new Set([
+      ...FOLDERS.flatMap(filesOf),
+      ...fs.readdirSync(path.join(webSrcDir, 'pages')).filter((f) => f.endsWith('.tsx')).map((f) => `pages/${f}`),
+      'components/common/MiningToolStates.tsx',
+      'components/common/NoBgcNotice.tsx',
+      'components/common/NearestCaptainCell.tsx',
+      'utils/toolStates.ts',
+    ]);
+    for (const file of files) sources[file] = read(file);
+    return sources;
+  };
+
+  it('draws nothing for a tool, a column, a chart or a track that has nothing to show, and names the tool that gave nothing once', () => {
+    assert.deepStrictEqual(findings(sourcesNow()), []);
+  });
+
+  it('registers every component of the mining folders: a new one has to be looked at (a guard, or a reason it is not a result)', () => {
+    // components that are not a result of one tool: pages' furniture, a shared sentence, or a view whose emptiness is a filter state
+    const NOT_A_RESULT = new Set([
+      'components/dashboard/BgcAnnotateCard.tsx', // BGC Annotate: card T432
+      'components/dashboard/ClassDistribution.tsx', // the class chart of the consolidation: drawn for every dataset with a BGC
+      'components/dashboard/KpiBanner.tsx', // tiles, guarded one by one (see findings)
+      'components/dashboard/TopHitsTable.tsx', // columns guarded (see findings)
+      'components/explorer/BgcDataGrid.tsx', // columns guarded (see findings)
+      'components/explorer/FacetedFilters.tsx', // the slider is guarded (see findings)
+      'components/inspector/MobilomeDeepDive.tsx', // one statement for a state with no captain (see findings)
+      'components/inspector/ToolConsensusMatrix.tsx', // see findings
+      'components/inspector/SyntenyTab.tsx', // see findings
+      'components/visualizer/GenomicTrackCanvas.tsx', // Track 2, Track 1 and Track 3 are guarded (see findings)
+      'components/visualizer/MiniMap.tsx', // drawn by the track only with genes (see findings)
+    ]);
+    const guarded = new Set(GUARDS.map(([file]) => file));
+    const unregistered = FOLDERS.flatMap(filesOf).filter((f) => !guarded.has(f) && !NOT_A_RESULT.has(f));
+    assert.deepStrictEqual(unregistered, [], 'a new component of components/dashboard, explorer, inspector, network or visualizer: add its guard to GUARDS, or say in NOT_A_RESULT why it is not a result of one tool');
+  });
+
+  it('runs its scan over mutated sources (the scan itself)', () => {
+    const base = sourcesNow();
+    const mutated = (file, from, to) => {
+      assert.ok(base[file].includes(from), `mutation anchor missing in ${file}: ${from} (the source no longer has this shape)`);
+      return findings({ ...base, [file]: base[file].replace(from, to) });
+    };
+    const catches = (found, text) => assert.ok(found.some((f) => f.includes(text)), `expected a finding about "${text}", got ${JSON.stringify(found)}`);
+    catches(mutated('components/dashboard/MobilomeRadar.tsx', "if (runState !== 'captains') return null;", ''), 'only when starfish gave captains');
+    catches(mutated('components/dashboard/ToolOverlapMatrix.tsx', 'if (topCombos.length === 0) return null;', 'if (topCombos.length === 0) return <p>No multi-tool prediction overlaps detected in the active dataset.</p>;'), 'not drawn when no BGC carries a tool prediction');
+    catches(mutated('components/dashboard/ToolOverlapMatrix.tsx', 'if (topCombos.length === 0) return null;', 'if (topCombos.length === 0) return <p>No multi-tool prediction overlaps detected in the active dataset.</p>;'), 'says an empty state of its own');
+    catches(mutated('components/network/GcfNetworkGraph.tsx', '  if (allNodes.length === 0) {\n    return (\n      <section', '  if (allNodes.length === -1) {\n    return (\n      <section'), 'no canvas, search box, class chart or legend');
+    catches(mutated('components/inspector/GeneFeatureTable.tsx', '  if (genes.length === 0) {', '  if (genes.length === -1) {'), 'no table');
+    catches(mutated('components/common/MiningToolStates.tsx', "  if (notes.length === 0) return null;", ''), 'only for a column without a value');
+    catches(mutated('components/common/MiningToolStates.tsx', "  if (state === 'captains') return null;", ''), 'only when there are no captains');
+    catches(mutated('pages/DashboardPage.tsx', '<MiningStatesPanel report={report} heading="BGC Mining tools: what each one did in this run" />', ''), 'what each mining tool did, once');
+    catches(mutated('pages/DashboardPage.tsx', '{showMobilome && (', '{(true) && ('), 'only when starfish gave captains');
+    catches(mutated('components/common/NoBgcNotice.tsx', '<MiningStatesPanel\n        report={report}', '<span\n        data-report={report}'), 'names the tools that did not run');
+    catches(mutated('components/dashboard/KpiBanner.tsx', '...(starfishRan(captainRunState)', '...(true'), 'only when starfish ran');
+    catches(mutated('components/dashboard/KpiBanner.tsx', "value: noveltyComputable ? `${noveltyRate}% Novel` : '—'", 'value: `${noveltyRate}% Novel`'), 'novelty rate');
+    catches(mutated('components/dashboard/TopHitsTable.tsx', '{showCaptain && <th scope="col" className="pb-3">Nearest candidate captain</th>}', '<th scope="col" className="pb-3">Nearest candidate captain</th>'), 'only when starfish ran');
+    catches(mutated('components/dashboard/TopHitsTable.tsx', '<NoMibigHitCell report={report} />', '<span className="italic">Novel candidate</span>'), 'Novel candidate');
+    catches(mutated('components/explorer/BgcDataGrid.tsx', '{columns.gcf && <th scope="col" className="py-3.5">GCF ID</th>}', '<th scope="col" className="py-3.5">GCF ID</th>'), 'the gcf column');
+    catches(mutated('components/explorer/BgcDataGrid.tsx', '{columns.topBioactivity && <th scope="col" className="py-3.5">Top Bioactivity</th>}', '<th scope="col" className="py-3.5">Top Bioactivity</th>'), 'the topBioactivity column');
+    catches(mutated('components/explorer/BgcDataGrid.tsx', '<ExplorerStatesNote report={report} />', ''), 'said above the table');
+    catches(mutated('components/explorer/BgcDataGrid.tsx', '<NoQedCell bgc={bgc} />', '<span>—</span>'), 'prints its tool');
+    catches(mutated('components/explorer/FacetedFilters.tsx', '{hasHitScores ? (', '{true ? ('), 'only when a BGC has a hit score');
+    catches(mutated('components/common/NearestCaptainCell.tsx', '{word}\n      </span>', '—\n      </span>').concat(mutated('components/common/NearestCaptainCell.tsx', 'STARFISH_CELL_WORDS[runState]', "'—'")), 'state word of starfish');
+    catches(mutated('components/inspector/ToolConsensusMatrix.tsx', '<MiningCallsNote report={report} bgc={bgc} />\n    </div>\n  );', '</div>\n  );'), 'gave the cluster nothing');
+    catches(mutated('components/inspector/MobilomeDeepDive.tsx', '<StarfishStateStatement report={report} />', ''), 'one statement');
+    catches(mutated('components/inspector/SyntenyTab.tsx', "'MIBiG Search Skipped'", "'No MIBiG Homolog Recorded'"), 'what the search did');
+    catches(mutated('components/inspector/SyntenyTab.tsx', 'No MIBiG Homolog Recorded', 'No MIBiG reference cluster passed the DIAMOND search for this locus'), 'empty state of its own');
+    catches(mutated('components/visualizer/GenomicTrackCanvas.tsx', "const captainTrack = captainRunState === 'captains';", 'const captainTrack = true;'), 'Track 2 is drawn only when starfish gave captains');
+    catches(mutated('components/visualizer/GenomicTrackCanvas.tsx', '{bgc.genes.length > 0 && (', '{(true) && ('), 'no mini-map');
+    catches(mutated('components/network/GcfNetworkGraph.tsx', '<NoMibigHitCell report={report} pointToPage={false} />', '<span>Novel candidate</span>'), 'what the MIBiG search did');
+    catches(mutated('components/network/GcfNetworkGraph.tsx', 'data-testid="gcf-no-match"', 'data-testid="x"'), 'excludes every node');
+    // a view that reads a run record, or infers "not run" from the tools detected
+    catches(mutated('components/dashboard/KpiBanner.tsx', 'const noveltyComputable = noveltyIsComputable(report);', 'const noveltyComputable = report.metadata?.mibig_blast?.status !== \'skipped\';'), 'reads a run record');
+    catches(mutated('components/dashboard/MobilomeRadar.tsx', 'const runState = starfishRunState(report);', "const runState = (report.tools_detected ?? []).includes('starfish') ? starfishRunState(report) : 'not_in_report';"), 'reads tools_detected');
+    catches(mutated('utils/toolStates.ts', "export const MINING_NOT_IN_REPORT_TEXT = 'The report does not record whether the run asked for it.';", "export const MINING_NOT_IN_REPORT_TEXT = 'The tool was not run.';"), 'never "not run"');
   });
 });

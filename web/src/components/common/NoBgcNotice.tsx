@@ -3,6 +3,7 @@ import { SearchX } from 'lucide-react';
 import { useBgcData } from '../../context/BgcDataContext';
 import { hasToolRuns, toolRunRows } from '../../utils/toolRuns';
 import { ToolRunsList } from './ToolRunsList';
+import { MiningStatesPanel } from './MiningToolStates';
 
 /**
  * Shown by every page that lists, draws or scores BGCs when a dataset IS loaded (it has a sample
@@ -48,6 +49,13 @@ export const NoBgcNotice: React.FC<{
         )}
       </p>
       {detailed && <ToolRunsList rows={toolRunRows(report)} labelledBy="zero-bgc-tools" />}
+      {/* T431: the tools that did not run, or were not asked for, with the reason the dataset recorded (the MIBiG search and BiG-SCAPE
+          have nothing to search or cluster when no tool called a BGC, and say so) */}
+      <MiningStatesPanel
+        report={report}
+        heading="Mining tools that gave this dataset nothing, and why"
+        kinds={['failed', 'not_found', 'skipped', 'not_requested', 'not_in_report']}
+      />
       <button
         type="button"
         onClick={() => navigate('#/')}

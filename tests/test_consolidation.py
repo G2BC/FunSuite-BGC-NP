@@ -72,14 +72,22 @@ from funsuite_bgc_np.consolidation import (
     upstream_method,
 )
 from funsuite_bgc_np.consolidation.consolidator import CAPTAIN_PROXIMITY_METHOD
-from funsuite_bgc_np.consolidation.etl import gff3_attribute_value, write_consolidated_gff3
+from funsuite_bgc_np.consolidation.etl import (
+    BIGSCAPE_SKIPPED_REASON,
+    MIBIG_SKIPPED_REASON,
+    gff3_attribute_value,
+    mibig_blast_record,
+    write_consolidated_gff3,
+)
 from funsuite_bgc_np.consolidation.merger import gene_kind_after_label
 from funsuite_bgc_np.consolidation.models import (
     CAPTAIN_EXPORT_FIELDS,
     BigscapeMetadata,
     CaptainProximity,
     CassisBoundaryEvidence,
+    CorefinderMetadata,
     FunbgcsSimilarBgc,
+    MibigBlastMetadata,
     StarfishCaptain,
     captain_export_facts,
     is_funbgcs_accession,
@@ -388,6 +396,131 @@ class TestBigscapeMetadata:
         meta["edges"][0] = {**meta["edges"][0], "distance": "close"}
         with pytest.raises(ValueError, match="distance"):
             ConsolidatedSampleReport.model_validate(self._report(meta))
+
+
+class TestMibigBlastMetadata:
+    """``metadata.mibig_blast`` (T431): the search ran or was skipped, and why, so a BGC with no hit is not read as novel when no search was made."""
+
+    @staticmethod
+    def _report(record: object) -> dict:
+        return {"sample_id": "S", "created_at": "2026-10-23T00:00:00Z", "metadata": {"mibig_blast": record}}
+
+    @staticmethod
+    def _diagnostics() -> dict:
+        from dataclasses import asdict
+
+        from funsuite_bgc_np.mibig_blast import KcbBgcCounts, mibig_search_diagnostics
+
+        rows = [
+            {"bgc_key": "k1", "status": "searched", "query_proteins": 12, "dropped_no_translation": 0, "dropped_too_short": 1, "dropped_duplicate_name": 0},
+            {"bgc_key": "k2", "status": "no_query_proteins", "query_proteins": 0, "dropped_no_translation": 0, "dropped_too_short": 0, "dropped_duplicate_name": 0},
+            {"bgc_key": "k3", "status": "skipped_parser_hit", "query_proteins": None, "dropped_no_translation": None, "dropped_too_short": None, "dropped_duplicate_name": None},
+        ]
+        counts = {"k1": asdict(KcbBgcCounts(raw_rows=40, rows_kept=12, references_with_rows=3, references_ranked=1))}
+        return mibig_search_diagnostics(rows, 0.01, counts, 1)
+
+    def test_a_search_that_ran_is_recorded_with_the_run_logs_own_sentence_and_the_counts(self):
+        from funsuite_bgc_np.mibig_blast import KCB_METHOD, describe_mibig_search
+
+        diagnostics = self._diagnostics()
+        record = mibig_blast_record(diagnostics, 1)
+        assert record["status"] == "completed" and record["method"] == KCB_METHOD
+        assert record["summary"] == describe_mibig_search(diagnostics)
+        assert record["outcome"] == "ranked"
+        assert (record["bgcs_seen"], record["bgcs_searched"], record["bgcs_ranked"]) == (3, 1, 1)
+        assert (record["bgcs_skipped_parser_hit"], record["bgcs_no_query_proteins"], record["query_proteins"]) == (1, 1, 12)
+        assert MibigBlastMetadata.model_validate(record).bgcs_ranked == 1
+        assert ConsolidatedSampleReport.model_validate(self._report(record)).metadata["mibig_blast"] == record
+
+    def test_a_search_that_returned_no_block_is_recorded_without_invented_counts(self):
+        record = mibig_blast_record({}, 4)
+        assert record["outcome"] == "not_recorded" and record["bgcs_ranked"] == 4
+        assert record["summary"] == "MIBiG search: 4 candidate BGC(s) ranked by antiSMASH KnownClusterBlast scoring"
+        assert "bgcs_searched" not in record and "query_proteins" not in record
+        MibigBlastMetadata.model_validate(record)
+
+    def test_skipped_records_and_reports_written_before_it_load(self):
+        skipped = {"status": "skipped", "reason": MIBIG_SKIPPED_REASON}
+        assert ConsolidatedSampleReport.model_validate(self._report(skipped)).metadata["mibig_blast"] == skipped
+        assert "mibig_blast" not in ConsolidatedSampleReport.model_validate({"sample_id": "S", "created_at": "2026-09-28T00:00:00Z"}).metadata
+
+    @pytest.mark.parametrize(
+        "record, message",
+        [
+            ({"status": "skipped"}, "needs a reason"),
+            ({"status": "completed", "summary": "x", "outcome": "ranked"}, "needs method"),
+            ({"status": "failed", "reason": "x"}, "status"),
+        ],
+    )
+    def test_malformed_records_are_rejected(self, record: dict, message: str):
+        with pytest.raises(ValueError, match=message):
+            ConsolidatedSampleReport.model_validate(self._report(record))
+
+    def test_the_consolidation_records_what_it_was_asked_for(self, tmp_path, monkeypatch):
+        sample = TestStarfishCaptainReport()._sample_dir(tmp_path)
+        asked = consolidate_sample(sample_dir=sample, run_mibig_blast=False, run_bigscape=False)
+        assert asked.metadata["mibig_blast"] == {"status": "skipped", "reason": MIBIG_SKIPPED_REASON}
+        assert asked.metadata["bigscape"] == {"status": "skipped", "reason": BIGSCAPE_SKIPPED_REASON}
+        assert "--skip-mibig-blast" in MIBIG_SKIPPED_REASON and "--skip-bigscape" in BIGSCAPE_SKIPPED_REASON
+
+        # a search that ran: the real record of the run, from the diagnostics block the search fills
+        def search(raw_bgcs, diagnostics=None, **kwargs):
+            diagnostics.update(self._diagnostics())
+            return 1
+
+        monkeypatch.setattr("funsuite_bgc_np.consolidation.etl.annotate_raw_bgcs_with_mibig", search)
+        ran = consolidate_sample(sample_dir=sample, run_mibig_blast=True, run_bigscape=False)
+        assert ran.metadata["mibig_blast"]["status"] == "completed"
+        assert ran.metadata["mibig_blast"]["bgcs_searched"] == 1
+        json_file = sample / "consolidated" / "fungi_bgc_consolidated.json"
+        assert json.loads(json_file.read_text(encoding="utf-8"))["metadata"]["mibig_blast"] == ran.metadata["mibig_blast"]
+
+    def test_a_sample_with_no_candidate_says_there_was_nothing_to_search(self, tmp_path):
+        sample_dir = tmp_path / "EMPTY"
+        sample_dir.mkdir()
+        rec = SeqRecord(Seq("ATGAAAGGGTTTCCC" * 10), id="scaffold_1", name="scaffold_1")
+        rec.annotations["molecule_type"] = "DNA"
+        genome = sample_dir / "genome.gbk"
+        SeqIO.write(rec, str(genome), "genbank")
+        report = consolidate_sample(sample_dir=sample_dir, assembly_path=genome, run_mibig_blast=True, run_bigscape=True)
+        assert report.metadata["mibig_blast"] == {"status": "skipped", "reason": "no candidate BGCs to search"}
+        assert report.metadata["bigscape"] == {"status": "skipped", "reason": "no candidate BGCs to cluster"}
+
+
+class TestCorefinderMetadata:
+    """``metadata.corefinder`` is typed (T431): the three records the consolidation writes load, a malformed one is refused."""
+
+    @staticmethod
+    def _report(record: object) -> dict:
+        return {"sample_id": "S", "created_at": "2026-10-23T00:00:00Z", "metadata": {"corefinder": record}}
+
+    @pytest.mark.parametrize(
+        "record",
+        [
+            {"status": "completed", "reused": True, "reused_from": "r/consolidated/corefinder", "output_dir": "r/consolidated/corefinder", "bgcs_enriched": 9},
+            {"status": "completed", "reused": False, "reused_from": None, "output_dir": "r/consolidated/corefinder", "bgcs_enriched": 0},
+            {"status": "skipped", "reason": "no cluster GenBank carries a CDS with a translation"},
+            {"status": "failed", "output_dir": "r/consolidated/corefinder", "error": "CoreFinder exited with status 1"},
+        ],
+    )
+    def test_the_records_the_consolidation_writes_load_and_are_kept_as_written(self, record: dict):
+        loaded = ConsolidatedSampleReport.model_validate(self._report(record))
+        assert loaded.metadata["corefinder"] == record
+        assert CorefinderMetadata.model_validate(record).status == record["status"]
+
+    @pytest.mark.parametrize("record", [{"status": "running"}, {"status": "completed", "bgcs_enriched": "many"}, {"reason": "x"}])
+    def test_a_malformed_record_is_refused(self, record: dict):
+        with pytest.raises(ValueError):
+            ConsolidatedSampleReport.model_validate(self._report(record))
+
+    def test_the_consolidation_writes_the_failure_it_records(self, tmp_path):
+        """A failed CoreFinder run (the tool stood in for by a call that raises) is recorded by the consolidation's own code and validates."""
+        from funsuite_bgc_np.consolidation import etl
+
+        report = ConsolidatedSampleReport.model_validate({"sample_id": "S", "created_at": "2026-10-23T00:00:00Z"})
+        etl._record_corefinder_failure(report, tmp_path / "corefinder", RuntimeError("boom"), None, None)
+        assert report.metadata["corefinder"]["status"] == "failed" and "boom" in report.metadata["corefinder"]["error"]
+        CorefinderMetadata.model_validate(report.metadata["corefinder"])
 
 
 class TestOntologyAndUtils:
@@ -880,6 +1013,9 @@ class TestStarfishCaptainReport:
                     ],
                 },
             },
+            # T431: the two searches this call did not ask for are recorded as skipped, with the reason
+            "bigscape": {"status": "skipped", "reason": BIGSCAPE_SKIPPED_REASON},
+            "mibig_blast": {"status": "skipped", "reason": MIBIG_SKIPPED_REASON},
         }
         assert [c.model_dump() for c in loaded.starfish_captains] == [c.model_dump() for c in expected]
         for captain in raw["starfish_captains"]:

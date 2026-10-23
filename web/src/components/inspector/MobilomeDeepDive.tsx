@@ -14,6 +14,8 @@ import {
   formatBpCount,
 } from '../../utils/captainOrientation';
 import { CaptainOrientationChip } from '../common/CaptainOrientationChip';
+import { starfishRan, starfishRunState } from '../../utils/toolStates';
+import { StarfishStateStatement } from '../common/MiningToolStates';
 
 // starfish runs on one genome here (T30, decision 7): it reports candidate captains, never
 // Starship elements. These exports keep the wording identical in every mobilome view (T78).
@@ -28,22 +30,10 @@ export const CAPTAIN_LABEL = 'Candidate captain (starfish Gene Finder)';
 /** Shown for a captain whose `captain_family` is null (no YRsuperfams profile hit). */
 export const NO_FAMILY_HIT = 'no family hit';
 
-export type StarfishRunState = 'not_run' | 'not_recorded' | 'no_captains' | 'captains';
-
-/** Whether starfish ran for this report and whether it found candidate captains. */
-export function starfishRunState(report: ConsolidatedSampleReport): StarfishRunState {
-  const ran = (report.tools_detected ?? []).some((tool) => tool.toLowerCase() === 'starfish');
-  if (report.starfish_captains === undefined) return ran ? 'not_recorded' : 'not_run';
-  if (report.starfish_captains.length > 0) return 'captains';
-  return ran ? 'no_captains' : 'not_run';
-}
-
-export const STARFISH_RUN_STATE_TEXT: Record<Exclude<StarfishRunState, 'captains'>, string> = {
-  not_run: 'starfish was not run for this sample.',
-  not_recorded:
-    'starfish ran, but this report was consolidated before FunSuite recorded candidate captains. Re-run consolidation to show them.',
-  no_captains: 'starfish found no candidate captain in this genome.',
-};
+// The run state of starfish and its sentences are the one reader's, `utils/toolStates.ts` (T431): the views below and the tile, chart,
+// cells and tracks of the other pages all ask it. They are re-exported so the import paths of those views stay as they were.
+export { STARFISH_RUN_STATE_TEXT, starfishRunState, starfishRan } from '../../utils/toolStates';
+export type { StarfishRunState } from '../../utils/toolStates';
 
 /** Candidate captains on one contig, in coordinate order. */
 export function captainsOnContig(report: ConsolidatedSampleReport, contig: string): StarfishCaptain[] {
@@ -103,6 +93,17 @@ export const MobilomeDeepDive: React.FC<MobilomeDeepDiveProps> = ({ bgc, onSelec
   const firstGene = firstGeneId ? bgc.genes.find((gene) => gene.locus_tag === firstGeneId) : undefined;
   const none = captainNoneWithin(thresholdBp, contigCaptains.length, bgc.scaffold);
 
+  // starfish gave no candidate captain, or the dataset holds nothing of it (T431): ONE statement of the recorded state, in place of the
+  // three sections below (each would repeat the sentence or say nothing); the single-genome note only where starfish ran.
+  if (runState !== 'captains') {
+    return (
+      <div className="space-y-6">
+        <StarfishStateStatement report={report} />
+        {starfishRan(runState) && <ElementNotComputed what="Element boundaries, DR/TIR, target site, cargo, navis and haplotype" />}
+      </div>
+    );
+  }
+
   const nearestSummary =
     nearest && orientation ? (
       <div className="space-y-3">
@@ -160,9 +161,7 @@ export const MobilomeDeepDive: React.FC<MobilomeDeepDiveProps> = ({ bgc, onSelec
         </dl>
       </div>
     ) : (
-      <p className="text-sm text-slate-700 dark:text-slate-300">
-        {runState === 'captains' ? none.text : STARFISH_RUN_STATE_TEXT[runState]}
-      </p>
+      <p className="text-sm text-slate-700 dark:text-slate-300">{none.text}</p>
     );
 
   return (
@@ -191,12 +190,10 @@ export const MobilomeDeepDive: React.FC<MobilomeDeepDiveProps> = ({ bgc, onSelec
             )}
           </>
         )}
-        {runState === 'captains' && (
-          <p className="text-xs text-slate-600 dark:text-slate-400 max-w-3xl">
-            {captainThresholdSentence(thresholdBp)} <code className="font-mono">funsuite consolidate --captain-max-distance-bp</code>{' '}
-            sets another value; the web app runs the default.
-          </p>
-        )}
+        <p className="text-xs text-slate-600 dark:text-slate-400 max-w-3xl">
+          {captainThresholdSentence(thresholdBp)} <code className="font-mono">funsuite consolidate --captain-max-distance-bp</code>{' '}
+          sets another value; the web app runs the default.
+        </p>
       </section>
 
       <section
@@ -211,17 +208,13 @@ export const MobilomeDeepDive: React.FC<MobilomeDeepDiveProps> = ({ bgc, onSelec
             <Dna className="w-4 h-4 text-purple-700 dark:text-purple-300" aria-hidden="true" />
             {CAPTAIN_LABEL}
           </h3>
-          {runState === 'captains' && (
-            <span className="text-xs text-slate-600 dark:text-slate-400">
-              {contigCaptains.length} on contig <span className="font-mono">{bgc.scaffold}</span> ·{' '}
-              {genomeCaptainCount} in this genome
-            </span>
-          )}
+          <span className="text-xs text-slate-600 dark:text-slate-400">
+            {contigCaptains.length} on contig <span className="font-mono">{bgc.scaffold}</span> ·{' '}
+            {genomeCaptainCount} in this genome
+          </span>
         </div>
 
-        {runState !== 'captains' ? (
-          <p className="text-xs text-slate-600 dark:text-slate-400">{STARFISH_RUN_STATE_TEXT[runState]}</p>
-        ) : contigCaptains.length === 0 ? (
+        {contigCaptains.length === 0 ? (
           <p className="text-xs text-slate-600 dark:text-slate-400">
             No candidate captain on contig <span className="font-mono">{bgc.scaffold}</span>.
           </p>

@@ -1226,7 +1226,8 @@ export interface BigscapeEdge {
 /**
  * `ConsolidatedSampleReport.metadata.bigscape`: the consolidation's BiG-SCAPE run (data
  * dictionary §1.A). `completed` carries the run and its below-cutoff `edges`; `skipped` only a
- * `reason`. Absent when the consolidation ran with `--skip-bigscape` or predates T48.
+ * `reason` (since T431 `--skip-bigscape` is recorded too). Absent only in a report written before T48, or before T431 for a
+ * skipped run.
  */
 export interface BigscapeMetadata {
   status: 'completed' | 'skipped';
@@ -1245,6 +1246,44 @@ export interface BigscapeMetadata {
   records_in_gcfs?: number | null;
   gcf_count?: number | null;
   edges?: BigscapeEdge[];
+}
+
+/**
+ * `ConsolidatedSampleReport.metadata.mibig_blast` (T431; data dictionary §1.E): what the consolidation's MIBiG search did.
+ * `completed` carries `summary` (the sentence the run log prints: the producer's own words), `outcome` (where the search
+ * ended: `ranked`, `nothing_queried`, `diamond_returned_no_rows`, `all_rows_filtered`, `all_references_dropped`,
+ * `not_recorded`) and the counts behind it; `skipped` only a `reason`. Absent in a report written before T431, which says
+ * nothing about whether a BGC with no hit was searched (`utils/toolStates.ts` words that).
+ */
+export interface MibigBlastMetadata {
+  status: 'completed' | 'skipped';
+  reason?: string | null;
+  /** `upstream:antismash-kcb-algorithm@<version>` on a completed search. */
+  method?: MethodLabel | null;
+  summary?: string | null;
+  outcome?: string | null;
+  bgcs_seen?: number | null;
+  bgcs_searched?: number | null;
+  bgcs_ranked?: number | null;
+  bgcs_skipped_parser_hit?: number | null;
+  bgcs_no_query_proteins?: number | null;
+  query_proteins?: number | null;
+}
+
+/**
+ * `ConsolidatedSampleReport.metadata.corefinder` (typed in T431; data dictionary §1.F): the consolidation's CoreFinder run.
+ * `completed` names the run integrated (`output_dir`, `reused`, `reused_from`, `bgcs_enriched`), `skipped` carries a `reason`,
+ * `failed` the upstream `error` (the report then holds no CoreFinder evidence). Absent when CoreFinder was not asked for, and
+ * when the Snakemake `corefinder_annotation` route ran it (that route writes no record).
+ */
+export interface CorefinderMetadata {
+  status: 'completed' | 'skipped' | 'failed';
+  reason?: string | null;
+  error?: string | null;
+  reused?: boolean | null;
+  reused_from?: string | null;
+  output_dir?: string | null;
+  bgcs_enriched?: number | null;
 }
 
 /**
@@ -1300,7 +1339,7 @@ export interface ToolRun {
  * of bp a `mobilome.nearest_captain` was kept under, whichever path ran the consolidation (CLI,
  * Snakemake, web); absent in a report written before T192.
  */
-export type ReportMetadata = JsonObject & { bigscape?: BigscapeMetadata | null; parameters?: JobParameters | null; tool_runs?: Record<string, ToolRun> | null; captain_max_distance_bp?: number | null };
+export type ReportMetadata = JsonObject & { bigscape?: BigscapeMetadata | null; mibig_blast?: MibigBlastMetadata | null; corefinder?: CorefinderMetadata | null; parameters?: JobParameters | null; tool_runs?: Record<string, ToolRun> | null; captain_max_distance_bp?: number | null };
 
 export interface ConsolidatedSampleReport {
   sample_id: string;

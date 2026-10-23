@@ -85,3 +85,17 @@ export function evidenceBasis(
   const spanTools = tools.filter((name) => hasSpan.get(name) === true);
   return { tools, anchorOnlyTools, spanTools, allAnchorOnly: tools.length > 0 && spanTools.length === 0 };
 }
+
+/**
+ * The reasons the producers recorded for an anchor-only span (`metadata.boundary_note`, T431), verbatim, each once, in the order of the
+ * evidence: why no boundary was computed, which an anchor-only mark must say beside the words "anchor gene only". Empty when no
+ * anchor-only evidence recorded one (nothing is inferred).
+ */
+export function anchorOnlyNotes(predictions: ReadonlyArray<Pick<ToolEvidence, 'method' | 'metadata'>> | null | undefined): string[] {
+  const notes: string[] = [];
+  for (const evidence of predictions ?? []) {
+    const provenance = boundaryProvenance(evidence);
+    if (provenance.kind === 'not_computed' && provenance.note !== null && !notes.includes(provenance.note)) notes.push(provenance.note);
+  }
+  return notes;
+}

@@ -352,3 +352,311 @@ export const stepNotRun = (summaries: readonly ToolSummary[]): boolean =>
 
 /** The id a page row of a tool carries, which a cell that prints only the state word points to (`aria-describedby`). */
 export const toolRowId = (step: ToolStep, tool: ToolId): string => `tool-state-${step.replace(/_/g, '-')}-${tool.replace(/_/g, '-')}`;
+
+// ---------------------------------------------------------------------------------------------------------------------
+// BGC Mining (T431, decision 52)
+// ---------------------------------------------------------------------------------------------------------------------
+// What the loaded DATASET says about each BGC Mining tool: the nine tools of the step in one list, each in one of seven states, with the
+// reason the producer recorded (T125: nothing is inferred; a state with no recorded reason says so). The sources, in order of what they
+// are worth: `metadata.tool_runs` and `tools_detected` (the six mining tools and CoreFinder: what each parser found), `metadata.bigscape`,
+// `metadata.mibig_blast` and `metadata.corefinder` (the consolidation's own records of the three things it runs), `starfish_captains`,
+// and, for a web job only, `metadata.parameters.bgc_mining` (what the job asked for: the one record that separates "not requested"
+// from "requested and absent"). A report that holds none of them says "the report does not record it": a tool's absence from
+// `tools_detected` alone is never read as "not run".
+//
+// The imports sit here, beside the section they serve, and are hoisted by the language.
+import type { ConsolidatedSampleReport } from '../types/bgc';
+import { readBigscapeMetadata, bigscapeCutoff } from './bigscapeNetwork.ts';
+import { formatToolDisplayName } from './colorScales.ts';
+import { NOVEL_CANDIDATE_LABEL, NOVELTY_RULE } from './novelty.ts';
+import { readToolRuns } from './toolRuns.ts';
+
+export type MiningToolId = 'antismash' | 'funbgcex' | 'fbgm' | 'cassis' | 'icsbgc' | 'starfish' | 'corefinder' | 'mibig_blast' | 'bigscape';
+
+/** The mining tools that call BGCs or locate candidate captains: what the launcher's tool cards select, in the launcher's order. */
+export const MINING_PRODUCERS: readonly MiningToolId[] = ['antismash', 'funbgcex', 'fbgm', 'cassis', 'icsbgc', 'starfish'];
+/** Every BGC Mining tool of a dataset, in the order a page lists them: the callers, CoreFinder (annotates), the MIBiG search, BiG-SCAPE. */
+export const MINING_TOOLS: readonly MiningToolId[] = [...MINING_PRODUCERS, 'corefinder', 'mibig_blast', 'bigscape'];
+
+/** The label of each tool: the producers' names are the ones `formatToolDisplayName` gives their parser's `tool_name`. */
+export const MINING_TOOL_LABELS: Readonly<Record<MiningToolId, string>> = {
+  antismash: 'antiSMASH',
+  funbgcex: 'FunBGCeX',
+  fbgm: 'f-BGM',
+  cassis: 'CASSIS',
+  icsbgc: 'ICSBGC',
+  starfish: 'starfish',
+  corefinder: 'CoreFinder',
+  mibig_blast: 'MIBiG search',
+  bigscape: 'BiG-SCAPE',
+};
+
+/**
+ * - `ran`           the dataset records the tool's output (or the consolidation's record of the search / run says it completed).
+ * - `ran_empty`     it ran and called nothing (a caller with 0 predictions; starfish with no candidate captain).
+ * - `failed`        the consolidation recorded a failure (`metadata.corefinder.status = failed`); BGC Mining otherwise stops on a failure.
+ * - `skipped`       the run was told not to run it, or had nothing to run it on: the record's own reason.
+ * - `not_found`     the job asked for it and the report holds nothing of it (only a web job can say so).
+ * - `not_requested` the job's parameters do not ask for it (only a web job can say so). An opt-in choice, never a failure.
+ * - `not_in_report` the report holds nothing of it and does not record whether the run asked: the three states above cannot be told apart.
+ */
+export type MiningStateKind = 'ran' | 'ran_empty' | 'failed' | 'skipped' | 'not_found' | 'not_requested' | 'not_in_report';
+
+export const MINING_STATE_WORDS: Readonly<Record<MiningStateKind, string>> = {
+  ran: 'Ran',
+  ran_empty: 'Ran, called nothing',
+  failed: 'Failed',
+  skipped: 'Skipped',
+  not_found: 'No output',
+  not_requested: 'Not requested',
+  not_in_report: 'Not in this report',
+};
+
+/** The kinds in the order a page lists them: what needs attention first. */
+export const MINING_STATE_ORDER: readonly MiningStateKind[] = ['failed', 'not_found', 'skipped', 'ran_empty', 'ran', 'not_requested', 'not_in_report'];
+
+/** A mining state drawn with the chip of the nearest Chemical Classification state (`ToolStateChip` takes a `ToolStateKind`). */
+export const MINING_CHIP_TONE: Readonly<Record<MiningStateKind, ToolStateKind>> = {
+  ran: 'answered',
+  ran_empty: 'skipped',
+  failed: 'failed',
+  skipped: 'skipped',
+  not_found: 'no_answer',
+  not_requested: 'not_requested',
+  not_in_report: 'not_computed',
+};
+
+export interface MiningToolState {
+  tool: MiningToolId;
+  label: string;
+  kind: MiningStateKind;
+  word: string;
+  /** What the dataset records it produced, in a few words ("6 predictions", "3 candidate captains"); null when it records none. */
+  produced: string | null;
+  /** The producer's recorded reason or sentence, verbatim, or the sentence for a state the record cannot explain; null for a plain run. */
+  reason: string | null;
+  /** The notes the run recorded (`metadata.tool_runs[tool].notes`), verbatim. */
+  notes: string[];
+}
+
+export const MINING_NOT_REQUESTED_TEXT = "This job's parameters do not ask for it.";
+export const MINING_NOT_IN_REPORT_TEXT = 'The report does not record whether the run asked for it.';
+export const MINING_NOT_FOUND_TEXT = 'The job asked for it, but the report holds no output of it.';
+
+const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
+const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
+
+/** `metadata.parameters.bgc_mining` of a web job's report (T126); `null` for every other path and for a report written before T126. */
+function jobMining(report: Pick<ConsolidatedSampleReport, 'metadata'>): Record<string, unknown> | null {
+  const parameters: unknown = report.metadata?.parameters;
+  const mining = isObject(parameters) ? parameters.bgc_mining : null;
+  return isObject(mining) ? mining : null;
+}
+
+/** The labels of the mining tools the job asked for (`parameters.bgc_mining.mining_tools`), or `null` when the report records no job. */
+function requestedProducers(report: Pick<ConsolidatedSampleReport, 'metadata'>): Set<string> | null {
+  const list = jobMining(report)?.mining_tools;
+  if (!Array.isArray(list)) return null;
+  return new Set(list.filter((name): name is string => typeof name === 'string').map(formatToolDisplayName));
+}
+
+/** `parameters.bgc_mining.<stage>.run`: whether a web job asked for the MIBiG search, BiG-SCAPE or CoreFinder; `null` when the report records no job. */
+function jobRuns(report: Pick<ConsolidatedSampleReport, 'metadata'>, stage: 'mibig_blast' | 'bigscape' | 'corefinder'): boolean | null {
+  const section = jobMining(report)?.[stage];
+  return isObject(section) && typeof section.run === 'boolean' ? section.run : null;
+}
+
+const mining = (
+  tool: MiningToolId,
+  kind: MiningStateKind,
+  detail: { produced?: string | null; reason?: string | null; notes?: string[] } = {}
+): MiningToolState => ({
+  tool,
+  label: MINING_TOOL_LABELS[tool],
+  kind,
+  word: MINING_STATE_WORDS[kind],
+  produced: detail.produced ?? null,
+  reason: detail.reason ?? null,
+  notes: detail.notes ?? [],
+});
+
+const trimmed = (value: unknown): string | null => (typeof value === 'string' && value.trim() !== '' ? value.trim() : null);
+
+/** What a producer absent from the report is: the web job's parameters decide between asked and not asked; a report with none says it cannot tell. */
+function absentProducer(report: Pick<ConsolidatedSampleReport, 'metadata'>, tool: MiningToolId): MiningToolState {
+  const requested = requestedProducers(report);
+  if (requested === null) return mining(tool, 'not_in_report', { reason: MINING_NOT_IN_REPORT_TEXT });
+  return requested.has(MINING_TOOL_LABELS[tool])
+    ? mining(tool, 'not_found', { reason: MINING_NOT_FOUND_TEXT })
+    : mining(tool, 'not_requested', { reason: MINING_NOT_REQUESTED_TEXT });
+}
+
+// --- starfish: the one mining tool whose result is not a BGC, read by four views (tile, chart, cells, tracks) ----------------------
+
+export type StarfishRunState = 'captains' | 'no_captains' | 'not_recorded' | 'not_requested' | 'not_found' | 'not_in_report';
+
+/**
+ * What the report says about starfish: it found captains, ran and found none, ran in a report consolidated before captains were recorded,
+ * or is not in it (and, when the report is a web job's, whether the job asked for it). It replaces the `starfishRunState` that read
+ * "not run" from the tool's absence from `tools_detected` alone (T431).
+ */
+export function starfishRunState(report: Pick<ConsolidatedSampleReport, 'tools_detected' | 'starfish_captains' | 'metadata'>): StarfishRunState {
+  const ran = (report.tools_detected ?? []).some((tool) => tool.toLowerCase() === 'starfish');
+  if (report.starfish_captains === undefined) {
+    if (ran) return 'not_recorded';
+  } else if (report.starfish_captains.length > 0) {
+    return 'captains';
+  } else if (ran) {
+    return 'no_captains';
+  }
+  const requested = requestedProducers(report);
+  if (requested === null) return 'not_in_report';
+  return requested.has(MINING_TOOL_LABELS.starfish) ? 'not_found' : 'not_requested';
+}
+
+/** The sentence a view prints in place of what starfish did not give (the recorded situation in words; nothing about the genome is claimed). */
+export const STARFISH_RUN_STATE_TEXT: Readonly<Record<Exclude<StarfishRunState, 'captains'>, string>> = {
+  not_recorded: 'starfish ran, but this report was consolidated before FunSuite recorded candidate captains. Re-run consolidation to show them.',
+  no_captains: 'starfish found no candidate captain in this genome.',
+  not_requested: "starfish was not asked for: this job's parameters do not list it among the mining tools.",
+  not_found: 'This job asked for starfish, but the report holds no output of it.',
+  not_in_report: 'starfish is not in this report, and the report does not record whether the run asked for it.',
+};
+
+/** The few words a table cell prints for each of those states (the sentence is its title). */
+export const STARFISH_CELL_WORDS: Readonly<Record<Exclude<StarfishRunState, 'captains'>, string>> = {
+  not_recorded: 'Captains not recorded',
+  no_captains: 'No candidate captain',
+  not_requested: 'Not requested',
+  not_found: 'No starfish output',
+  not_in_report: 'Not in this report',
+};
+
+/** True when starfish ran for the report (a tile, a chart, a column or a track of it has something to say). */
+export const starfishRan = (state: StarfishRunState): boolean => state === 'captains' || state === 'no_captains' || state === 'not_recorded';
+
+// --- the nine tools -----------------------------------------------------------------------------------------------------------------
+
+function producerState(report: ConsolidatedSampleReport, tool: MiningToolId): MiningToolState {
+  const label = MINING_TOOL_LABELS[tool];
+  const runs = readToolRuns(report);
+  const key = Object.keys(runs).find((name) => formatToolDisplayName(name) === label);
+  const detected = (report.tools_detected ?? []).some((name) => formatToolDisplayName(name) === label);
+  const notes = key ? runs[key].notes : [];
+  if (tool === 'starfish') {
+    const state = starfishRunState(report);
+    const captains = report.starfish_captains?.length ?? 0;
+    if (state === 'captains') return mining(tool, 'ran', { produced: plural(captains, 'candidate captain', 'candidate captains'), notes });
+    if (state === 'no_captains') return mining(tool, 'ran_empty', { produced: 'no candidate captain', notes });
+    if (state === 'not_recorded') return mining(tool, 'ran', { reason: STARFISH_RUN_STATE_TEXT.not_recorded, notes });
+    return absentProducer(report, tool);
+  }
+  if (!detected && !key) return absentProducer(report, tool);
+  const predictions = key ? runs[key].predictions : null;
+  if (predictions === null) return mining(tool, 'ran', { notes });
+  return predictions === 0
+    ? mining(tool, 'ran_empty', { produced: '0 predictions', notes })
+    : mining(tool, 'ran', { produced: plural(predictions, 'prediction', 'predictions'), notes });
+}
+
+function corefinderState(report: ConsolidatedSampleReport): MiningToolState {
+  const record = report.metadata?.corefinder;
+  if (record?.status === 'completed') {
+    const enriched = typeof record.bgcs_enriched === 'number' ? plural(record.bgcs_enriched, 'BGC labelled', 'BGCs labelled') : null;
+    return mining('corefinder', 'ran', { produced: enriched, reason: record.reused ? 'Reused a completed run that records the same input.' : null });
+  }
+  if (record?.status === 'skipped') return mining('corefinder', 'skipped', { reason: trimmed(record.reason) ?? NO_REASON_RECORDED });
+  if (record?.status === 'failed') return mining('corefinder', 'failed', { reason: trimmed(record.error) ?? NO_REASON_RECORDED });
+  // No record: the Snakemake route writes none, and a run that was not asked for writes none. The parser's evidence tells the first.
+  if ((report.tools_detected ?? []).some((name) => formatToolDisplayName(name) === MINING_TOOL_LABELS.corefinder)) {
+    return mining('corefinder', 'ran', { reason: 'The consolidation wrote no CoreFinder record (CoreFinder ran by its own rule); its gene roles are in the report.' });
+  }
+  const asked = jobRuns(report, 'corefinder');
+  if (asked === null) return mining('corefinder', 'not_in_report', { reason: MINING_NOT_IN_REPORT_TEXT });
+  return asked ? mining('corefinder', 'not_found', { reason: MINING_NOT_FOUND_TEXT }) : mining('corefinder', 'not_requested', { reason: MINING_NOT_REQUESTED_TEXT });
+}
+
+/** The state of the MIBiG KnownClusterBlast search the consolidation makes (`metadata.mibig_blast`, T431). */
+function mibigState(report: ConsolidatedSampleReport): MiningToolState {
+  const record = report.metadata?.mibig_blast;
+  if (record?.status === 'completed') return mining('mibig_blast', 'ran', { reason: trimmed(record.summary) });
+  if (record?.status === 'skipped') return mining('mibig_blast', 'skipped', { reason: trimmed(record.reason) ?? NO_REASON_RECORDED });
+  const asked = jobRuns(report, 'mibig_blast');
+  if (asked === false) return mining('mibig_blast', 'skipped', { reason: "This job's parameters record the MIBiG search as not run (bgc_mining.mibig_blast.run is false)." });
+  if (asked === true) return mining('mibig_blast', 'ran', { reason: "This job's parameters record the search as run; the report holds no record of its outcome." });
+  return mining('mibig_blast', 'not_in_report', { reason: 'The report records neither a MIBiG search nor whether one was asked for, so a BGC with no hit is not known to have been searched.' });
+}
+
+function bigscapeState(report: ConsolidatedSampleReport): MiningToolState {
+  const record = readBigscapeMetadata(report);
+  if (record?.status === 'completed') {
+    const cutoff = bigscapeCutoff(record);
+    const families = typeof record.gcf_count === 'number' ? plural(record.gcf_count, 'family', 'families') : null;
+    return mining('bigscape', 'ran', { produced: [families, cutoff !== null ? `cutoff ${cutoff}` : null].filter(Boolean).join(', ') || null });
+  }
+  if (record?.status === 'skipped') return mining('bigscape', 'skipped', { reason: trimmed(record.reason) ?? NO_REASON_RECORDED });
+  const asked = jobRuns(report, 'bigscape');
+  if (asked === false) return mining('bigscape', 'skipped', { reason: "This job's parameters record BiG-SCAPE as not run (bgc_mining.bigscape.run is false)." });
+  if (asked === true) return mining('bigscape', 'not_found', { reason: 'The job asked for BiG-SCAPE, but the report holds no record of its run.' });
+  return mining('bigscape', 'not_in_report', {
+    reason: 'The report holds no BiG-SCAPE record: it was written before FunSuite recorded a skipped run, so it does not say whether BiG-SCAPE was asked for.',
+  });
+}
+
+/** The state of one BGC Mining tool in a loaded dataset. */
+export function miningToolState(report: ConsolidatedSampleReport, tool: MiningToolId): MiningToolState {
+  switch (tool) {
+    case 'corefinder':
+      return corefinderState(report);
+    case 'mibig_blast':
+      return mibigState(report);
+    case 'bigscape':
+      return bigscapeState(report);
+    default:
+      return producerState(report, tool);
+  }
+}
+
+/** The state of every BGC Mining tool, in the order of `MINING_TOOLS`. */
+export const miningStates = (report: ConsolidatedSampleReport): MiningToolState[] => MINING_TOOLS.map((tool) => miningToolState(report, tool));
+
+/** The states a page lists as rows: a tool that ran, failed, was skipped, or was asked for and gave nothing. */
+export const miningRows = (states: readonly MiningToolState[]): MiningToolState[] =>
+  states.filter((s) => s.kind !== 'not_requested' && s.kind !== 'not_in_report').sort((a, b) => MINING_STATE_ORDER.indexOf(a.kind) - MINING_STATE_ORDER.indexOf(b.kind));
+
+/** The tools the report holds nothing of: they are a plain line, never a row, a tile, a chart or a track. */
+export const miningNotRequested = (states: readonly MiningToolState[]): MiningToolState[] => states.filter((s) => s.kind === 'not_requested');
+export const miningNotInReport = (states: readonly MiningToolState[]): MiningToolState[] => states.filter((s) => s.kind === 'not_in_report');
+
+/** The id the row of a mining tool carries on the page that lists it (a cell that prints only a state word points to it, `aria-describedby`). */
+export const miningRowId = (tool: MiningToolId): string => `mining-state-${tool.replace(/_/g, '-')}`;
+
+// --- the views that ask one question of a tool ------------------------------------------------------------------------------------------
+
+/** What a cluster with no MIBiG hit says: "Novel candidate" when the search was made (or the report cannot tell), the search's state when it was skipped. */
+export function noMibigHitWords(report: ConsolidatedSampleReport): { word: string; title: string; searched: boolean } {
+  const state = mibigState(report);
+  if (state.kind === 'skipped') {
+    return { word: 'Search skipped', title: `MIBiG search skipped: ${state.reason ?? NO_REASON_RECORDED}`, searched: false };
+  }
+  return { word: NOVEL_CANDIDATE_LABEL, title: NOVELTY_RULE, searched: true };
+}
+
+/** What a cluster with no GCF id says: a singleton when BiG-SCAPE ran, the state of the run otherwise. */
+export function noGcfWords(report: ConsolidatedSampleReport): { word: string; title: string; ran: boolean } {
+  const state = bigscapeState(report);
+  if (state.kind === 'ran') return { word: 'Unclustered', title: 'BiG-SCAPE ran and placed this BGC in no family (a singleton).', ran: true };
+  if (state.kind === 'skipped') return { word: 'BiG-SCAPE skipped', title: `BiG-SCAPE skipped: ${state.reason ?? NO_REASON_RECORDED}`, ran: false };
+  return { word: 'No BiG-SCAPE record', title: state.reason ?? NO_REASON_RECORDED, ran: false };
+}
+
+/** Whether a BGC's absent hit means "the search found none" (it was made, or the report cannot say) and so a novelty rate can be computed. */
+export const noveltyIsComputable = (report: ConsolidatedSampleReport): boolean => mibigState(report).kind !== 'skipped';
+
+/** The mining tools that called BGCs in the sample and have no evidence on THIS cluster (`tool_predictions`): "ran, none overlaps this BGC". */
+export function toolsWithoutCallHere(report: ConsolidatedSampleReport, bgc: Pick<ConsolidatedBGC, 'tool_predictions'>): MiningToolState[] {
+  const called = new Set((bgc.tool_predictions ?? []).map((p) => formatToolDisplayName(p.tool_name)));
+  return miningStates(report).filter(
+    (s) => s.tool !== 'starfish' && (MINING_PRODUCERS.includes(s.tool) || s.tool === 'corefinder') && (s.kind === 'ran' || s.kind === 'ran_empty') && !called.has(s.label)
+  );
+}
