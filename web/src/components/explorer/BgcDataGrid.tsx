@@ -11,11 +11,12 @@ import { ConsensusBadge } from '../common/ConsensusBadge';
 import { AnchorOnlyNote } from '../common/AnchorOnlyNote';
 import { NearestCaptainCell } from '../common/NearestCaptainCell';
 import { BgcAnnotateCell } from '../annotation/BgcAnnotateCell';
-import { BioactivityNotComputed } from '../bioactivity/BioactivityNotComputed';
+import { ExplorerStatesNote, NoGcfCell, NoMibigHitCell, NoQedCell, explorerColumns } from '../common/MiningToolStates';
 import { topBioactivityScore } from '../../utils/bioactivityScores';
+import { bioactivityToolState, toolRowId } from '../../utils/toolStates';
 import { formatBp } from '../../utils/coordinateMath';
 import { mibigHitScore, mibigHitScoreLabel } from '../../utils/mibigScore';
-import { knownClusterHit, NOVEL_CANDIDATE_LABEL, NOVELTY_RULE } from '../../utils/novelty';
+import { knownClusterHit } from '../../utils/novelty';
 import { funbgcsEntryOf } from '../../utils/funbgcs';
 import { FunbgcsEntryChip } from '../common/FunbgcsEntry';
 import { useBgcData } from '../../context/BgcDataContext';
@@ -51,6 +52,11 @@ export const BgcDataGrid: React.FC<BgcDataGridProps> = ({ bgcs, onInspectBgc }) 
     downloadAnchor.remove();
   };
 
+  // The optional columns (T431, decision 52): a column whose tool gave no cluster a value is not drawn, and the note above the table says
+  // which tool and why (the recorded reason); the other cells of a drawn column carry their tool's state word, never a bare dash.
+  const columns = explorerColumns(report);
+  const columnCount = 14 - (columns.captain ? 0 : 1) - (columns.gcf ? 0 : 1) - (columns.qed ? 0 : 1) - (columns.topBioactivity ? 0 : 1);
+
   // T231: clusters of a report written before the routing carry only the old two-way word; say so once, above the table.
   const unrouted = routeGroups(effectiveBgcs).unrouted;
 
@@ -61,30 +67,32 @@ export const BgcDataGrid: React.FC<BgcDataGridProps> = ({ bgcs, onInspectBgc }) 
           <RouteNotRecordedNote unrouted={unrouted} />
         </div>
       )}
+      {/* T431: the columns this table does not draw, and why (nothing for a dataset whose every optional column is drawn) */}
+      <ExplorerStatesNote report={report} />
       <div className="overflow-x-auto flex-1">
         <table className="w-full text-left text-xs sm:text-sm">
           <thead>
             <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-dark-950/60 text-slate-600 dark:text-slate-400 font-semibold uppercase tracking-wider text-xs">
               <th scope="col" className="py-3.5 pl-4">Cluster ID</th>
               <th scope="col" className="py-3.5">Biosynthetic Class</th>
-              <th scope="col" className="py-3.5 px-3">Nearest candidate captain</th>
+              {columns.captain && <th scope="col" className="py-3.5 px-3">Nearest candidate captain</th>}
               <th scope="col" className="py-3.5">Structure route</th>
               <th scope="col" className="py-3.5">Structure</th>
               <th scope="col" className="py-3.5">BGC-MAP</th>
-              <th scope="col" className="py-3.5">QED</th>
-              <th scope="col" className="py-3.5">Top Bioactivity</th>
+              {columns.qed && <th scope="col" className="py-3.5">QED</th>}
+              {columns.topBioactivity && <th scope="col" className="py-3.5">Top Bioactivity</th>}
               <th scope="col" className="py-3.5">Coordinates & Length</th>
               <th scope="col" className="py-3.5">Consensus Tier</th>
               <th scope="col" className="py-3.5 px-3">BGC Annotate</th>
               <th scope="col" className="py-3.5">Top MIBiG Hit</th>
-              <th scope="col" className="py-3.5">GCF ID</th>
+              {columns.gcf && <th scope="col" className="py-3.5">GCF ID</th>}
               <th scope="col" className="py-3.5 text-right pr-4">Actions</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
             {paginatedBgcs.length === 0 ? (
               <tr>
-                <td colSpan={14} className="py-12 text-center text-slate-500 dark:text-slate-400 italic">
+                <td colSpan={columnCount} className="py-12 text-center text-slate-500 dark:text-slate-400 italic">
                   No biosynthetic gene clusters match the active filters.
                 </td>
               </tr>
@@ -126,9 +134,11 @@ export const BgcDataGrid: React.FC<BgcDataGridProps> = ({ bgcs, onInspectBgc }) 
 
                     {/* Nearest candidate captain: third column since T193, so the orientation chip is in the first screen of this
                         wide table (it was the tenth, 196 px of it inside the 1208 px viewport of the scroller at 1280 px) */}
-                    <td className="py-3.5 px-3 whitespace-nowrap">
-                      <NearestCaptainCell bgc={bgc} />
-                    </td>
+                    {columns.captain && (
+                      <td className="py-3.5 px-3 whitespace-nowrap">
+                        <NearestCaptainCell bgc={bgc} />
+                      </td>
+                    )}
 
                     {/* Structure route (T231): the six words, or the old word of a report written before the routing */}
                     <td className="py-3.5 whitespace-nowrap">
@@ -178,30 +188,36 @@ export const BgcDataGrid: React.FC<BgcDataGridProps> = ({ bgcs, onInspectBgc }) 
                       )}
                     </td>
 
-                    {/* QED */}
-                    <td className="py-3.5 whitespace-nowrap font-mono text-caption">
-                      {bgc.bioactivity_properties?.qed !== null &&
-                      bgc.bioactivity_properties?.qed !== undefined ? (
-                        <span className="font-bold text-slate-700 dark:text-slate-300">
-                          {bgc.bioactivity_properties.qed.toFixed(2)}
-                        </span>
-                      ) : withheldReason(bgc.bioactivity_properties, 'admet_ai') ? (
-                        <WithheldValue reason={withheldReason(bgc.bioactivity_properties, 'admet_ai') ?? ''} />
-                      ) : (
-                        <span className="text-slate-500 dark:text-slate-400">—</span>
-                      )}
-                    </td>
+                    {/* QED: ADMET-AI's value, the withheld reason, or the tool's state word (T431) */}
+                    {columns.qed && (
+                      <td className="py-3.5 whitespace-nowrap font-mono text-caption">
+                        {bgc.bioactivity_properties?.qed !== null &&
+                        bgc.bioactivity_properties?.qed !== undefined ? (
+                          <span className="font-bold text-slate-700 dark:text-slate-300">
+                            {bgc.bioactivity_properties.qed.toFixed(2)}
+                          </span>
+                        ) : withheldReason(bgc.bioactivity_properties, 'admet_ai') ? (
+                          <WithheldValue reason={withheldReason(bgc.bioactivity_properties, 'admet_ai') ?? ''} />
+                        ) : (
+                          <NoQedCell bgc={bgc} />
+                        )}
+                      </td>
+                    )}
 
-                    {/* Top Bioactivity */}
-                    <td className="py-3.5 whitespace-nowrap text-caption">
-                      {topBio ? (
-                        <span className="px-2 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 font-semibold">
-                          {topBio.short} ({(topBio.val * 100).toFixed(0)}%)
-                        </span>
-                      ) : (
-                        <BioactivityNotComputed inline />
-                      )}
-                    </td>
+                    {/* Top Bioactivity: a column only when some cluster has a score (T431) */}
+                    {columns.topBioactivity && (
+                      <td className="py-3.5 whitespace-nowrap text-caption">
+                        {topBio ? (
+                          <span className="px-2 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 font-semibold">
+                            {topBio.short} ({(topBio.val * 100).toFixed(0)}%)
+                          </span>
+                        ) : (
+                          <span className="italic text-slate-700 dark:text-slate-300" aria-describedby={toolRowId('bioactivity_properties', 'bioactivity_scores')}>
+                            {bioactivityToolState(bgc.bioactivity_properties, 'bioactivity_scores').word}
+                          </span>
+                        )}
+                      </td>
+                    )}
 
                     {/* Coordinates & Length */}
                     <td className="py-3.5 text-slate-700 dark:text-slate-300 font-mono text-xs whitespace-nowrap">
@@ -250,22 +266,24 @@ export const BgcDataGrid: React.FC<BgcDataGridProps> = ({ bgcs, onInspectBgc }) 
                         </div>
                       ) : (
                         <div className="flex flex-col items-start gap-1">
-                          <span className="text-slate-600 dark:text-slate-400 italic" title={NOVELTY_RULE}>{NOVEL_CANDIDATE_LABEL}</span>
+                          <NoMibigHitCell report={report} />
                           {funbgcs && <FunbgcsEntryChip view={funbgcs} />}
                         </div>
                       )}
                     </td>
 
-                    {/* GCF ID */}
-                    <td className="py-3.5 font-mono whitespace-nowrap text-xs">
-                      {bgc.gcf_id ? (
-                        <span className="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-mono font-semibold bg-purple-500/10 text-purple-700 dark:text-purple-300 border border-purple-500/30">
-                          {bgc.gcf_id}
-                        </span>
-                      ) : (
-                        <span className="text-slate-600 dark:text-slate-400 italic text-xs">Unclustered</span>
-                      )}
-                    </td>
+                    {/* GCF ID: a column only when BiG-SCAPE ran (T431); a singleton is "Unclustered" */}
+                    {columns.gcf && (
+                      <td className="py-3.5 font-mono whitespace-nowrap text-xs">
+                        {bgc.gcf_id ? (
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-mono font-semibold bg-purple-500/10 text-purple-700 dark:text-purple-300 border border-purple-500/30">
+                            {bgc.gcf_id}
+                          </span>
+                        ) : (
+                          <NoGcfCell report={report} />
+                        )}
+                      </td>
+                    )}
 
                     {/* Actions */}
                     <td className="py-3.5 text-right pr-4 whitespace-nowrap">

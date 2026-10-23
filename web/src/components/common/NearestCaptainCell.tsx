@@ -1,7 +1,8 @@
 import React from 'react';
 import { ConsolidatedBGC } from '../../types/bgc';
 import { useBgcData } from '../../context/BgcDataContext';
-import { NO_FAMILY_HIT, STARFISH_RUN_STATE_TEXT, captainsOnContig, starfishRunState } from '../inspector/MobilomeDeepDive';
+import { NO_FAMILY_HIT, captainsOnContig } from '../inspector/MobilomeDeepDive';
+import { STARFISH_CELL_WORDS, STARFISH_RUN_STATE_TEXT, miningRowId, starfishRunState } from '../../utils/toolStates';
 import {
   CAPTAIN_SIDE_SHORT,
   captainBadge,
@@ -34,11 +35,13 @@ export const NearestCaptainCell: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) 
         </span>
       );
     }
+    // starfish gave no candidate captain, or the report holds none: the cell says the state in words (T431) and points at the page's
+    // statement of the tool, instead of a bare dash.
     const reason = STARFISH_RUN_STATE_TEXT[runState];
+    const word = STARFISH_CELL_WORDS[runState];
     return (
-      <span className="text-slate-600 dark:text-slate-400" title={reason}>
-        <span aria-hidden="true">—</span>
-        <span className="sr-only">{reason}</span>
+      <span className="text-xs italic text-slate-700 dark:text-slate-300" title={reason} aria-describedby={miningRowId('starfish')}>
+        {word}
       </span>
     );
   }

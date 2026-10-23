@@ -18,6 +18,8 @@ import {
   syntenyLadder,
 } from '../../utils/syntenyPairs';
 import { FunbgcsEntryCard } from '../common/FunbgcsEntry';
+import { useBgcData } from '../../context/BgcDataContext';
+import { NO_REASON_RECORDED, miningToolState } from '../../utils/toolStates';
 
 // The reference gene boxes are one fixed violet: their label takes the ink that reads on it (both themes).
 const REFERENCE_FILL = '#8b5cf6';
@@ -52,6 +54,7 @@ const boxWidth = (chars: number, extra: number) => Math.max(96, Math.min(300, Ma
 
 export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {
   const svgRef = useRef<SVGSVGElement>(null);
+  const { report } = useBgcData();
   // The MIBiG hit only: FunBGCeX's FunBGCs entry is a different reference and is shown apart (T134).
   const hit = knownClusterHit(bgc);
   const funbgcs = funbgcsEntryOf(bgc);
@@ -66,13 +69,27 @@ export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {
   const view = useMemo(() => referenceView(hit?.synteny_genes, ladder.placed), [hit, ladder]);
 
   if (!hit) {
+    // What the dataset says about the search that has no hit to show (T431): it ran, was skipped, or the report cannot say. The card never
+    // asserts a DIAMOND search the record does not show.
+    const search = miningToolState(report, 'mibig_blast');
+    const skipped = search.kind === 'skipped';
     return (
       <div className="space-y-4">
-        <div className="py-12 text-center text-slate-600 dark:text-slate-400 bg-slate-50 dark:bg-dark-950/40 rounded-2xl border border-slate-200 dark:border-slate-800 p-6">
+        <div
+          data-testid="synteny-no-hit"
+          data-search-state={search.kind}
+          className="py-12 text-center text-slate-600 dark:text-slate-400 bg-slate-50 dark:bg-dark-950/40 rounded-2xl border border-slate-200 dark:border-slate-800 p-6"
+        >
           <Award className="w-8 h-8 text-cyan-700 dark:text-cyan-500 mx-auto mb-2 opacity-80" />
-          <h4 className="text-sm font-semibold text-slate-800 dark:text-slate-200">No MIBiG Homolog Recorded</h4>
-          <p className="text-xs text-slate-600 dark:text-slate-400 mt-1 max-w-md mx-auto">
-            No MIBiG reference cluster passed the DIAMOND search for this locus, so no homolog is reported. A cluster without a recorded hit is a candidate for follow-up, not a confirmed novel pathway.
+          <h4 className="text-sm font-semibold text-slate-800 dark:text-slate-200">
+            {skipped ? 'MIBiG Search Skipped' : 'No MIBiG Homolog Recorded'}
+          </h4>
+          <p className="text-xs text-slate-600 dark:text-slate-400 mt-1 max-w-md mx-auto [overflow-wrap:anywhere]">
+            {skipped
+              ? `The MIBiG search was not made, so this locus was not compared with any MIBiG reference cluster: ${search.reason ?? NO_REASON_RECORDED}`
+              : search.kind === 'ran'
+              ? `No MIBiG reference cluster is recorded as a hit for this locus.${search.reason ? ` The search: ${search.reason.replace(/[.\s]*$/, '')}.` : ''} A cluster without a recorded hit is a candidate for follow-up, not a confirmed novel pathway.`
+              : `The report records no MIBiG hit for this locus. ${search.reason ?? NO_REASON_RECORDED}`}
           </p>
         </div>
         {funbgcs && <FunbgcsEntryCard view={funbgcs} />}

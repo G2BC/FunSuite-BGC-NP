@@ -1848,7 +1848,9 @@ class BigscapeMetadata(BaseModel):
 
     ``status: "completed"`` carries the run (``method``, ``run_label``, ``cutoff``, ...) and its
     below-cutoff ``edges``; ``status: "skipped"`` carries only a ``reason``. A BiG-SCAPE failure
-    fails the consolidation, so there is no ``failed`` status. Absent with ``--skip-bigscape``.
+    fails the consolidation, so there is no ``failed`` status. Since T431 ``--skip-bigscape`` is
+    recorded too (``skipped`` with the reason); the key is absent only in a report written before
+    T48, or before T431 for a skipped run.
     """
 
     model_config = ConfigDict(extra="ignore")
@@ -1879,6 +1881,63 @@ class BigscapeMetadata(BaseModel):
         elif self.edges:
             raise ValueError("a skipped BiG-SCAPE run has no edges")
         return self
+
+
+class MibigBlastMetadata(BaseModel):
+    """``ConsolidatedSampleReport.metadata["mibig_blast"]`` (T431): what the consolidation's MIBiG search did.
+
+    Before it a BGC with no ``mibig_top_hit`` read the same whether the search ran and found nothing, was
+    skipped (``--skip-mibig-blast``), or had nothing to search, so a view could not tell "novel" from "not
+    searched". ``status: "completed"`` carries the search's own sentence (``summary``, the one the run log
+    prints: :func:`~funsuite_bgc_np.mibig_blast.describe_mibig_search`) and the counts behind it;
+    ``status: "skipped"`` carries only a ``reason``. A failed search fails the consolidation (there is no
+    ``failed`` status). Absent in a report written before T431.
+    """
+
+    model_config = ConfigDict(extra="ignore")
+
+    status: Literal["completed", "skipped"]
+    reason: str | None = None
+    method: MethodLabel | None = None
+    summary: str | None = None
+    outcome: str | None = None
+    bgcs_seen: int | None = None
+    bgcs_searched: int | None = None
+    bgcs_ranked: int | None = None
+    bgcs_skipped_parser_hit: int | None = None
+    bgcs_no_query_proteins: int | None = None
+    query_proteins: int | None = None
+
+    @model_validator(mode="after")
+    def _check_status(self) -> MibigBlastMetadata:
+        if self.status == "completed":
+            missing = [name for name in ("method", "summary", "outcome") if getattr(self, name) is None]
+            if missing:
+                raise ValueError(f"a completed MIBiG search needs {', '.join(missing)}")
+        elif not self.reason:
+            raise ValueError("a skipped MIBiG search needs a reason")
+        return self
+
+
+class CorefinderMetadata(BaseModel):
+    """``ConsolidatedSampleReport.metadata["corefinder"]`` (typed in T431): the consolidation's CoreFinder run.
+
+    Written by :meth:`~funsuite_bgc_np.consolidation.etl.ConsolidationEngine.run_and_integrate_corefinder`, which keeps the
+    record it always wrote: ``completed`` (``reused``, ``reused_from``, ``output_dir``, ``bgcs_enriched``), ``skipped``
+    (``reason``: no cluster GenBank carries a translated CDS) or ``failed`` (``output_dir``, ``error``: the upstream run or its
+    output contract failed; the report then carries no CoreFinder evidence). Absent when CoreFinder was not asked for, and
+    when it ran by the Snakemake ``corefinder_annotation`` route (that route writes no record here).
+    """
+
+    model_config = ConfigDict(extra="ignore")
+
+    status: Literal["completed", "skipped", "failed"]
+    reason: str | None = None
+    error: str | None = None
+    reused: bool | None = None
+    reused_from: str | None = None
+    output_dir: str | None = None
+    bgcs_enriched: int | None = None
 
 
 class ConsolidatedSampleReport(BaseModel):
@@ -1918,6 +1977,10 @@ class ConsolidatedSampleReport(BaseModel):
     # many candidate captains it read). Absent
     # in a report written before T141, which therefore says nothing about a tool's count; ``{}``
     # when no parser found any output. A tool that only annotates (CoreFinder) has no entry.
+    # ``metadata["mibig_blast"]`` (T431) follows ``MibigBlastMetadata`` (the MIBiG search ran or was skipped, and why) and
+    # ``metadata["corefinder"]`` is ``{"status": "completed" | "skipped" | "failed", ...}`` (written by
+    # ``ConsolidationEngine.run_and_integrate_corefinder``; absent when CoreFinder was not asked for or ran by the
+    # Snakemake ``corefinder_annotation`` route).
     metadata: dict[str, Any] = Field(default_factory=dict)
 
     @field_validator("metadata")
@@ -1925,6 +1988,10 @@ class ConsolidatedSampleReport(BaseModel):
     def _validate_bigscape_metadata(cls, value: dict[str, Any]) -> dict[str, Any]:
         if value.get("bigscape") is not None:
             BigscapeMetadata.model_validate(value["bigscape"])
+        if value.get("mibig_blast") is not None:
+            MibigBlastMetadata.model_validate(value["mibig_blast"])
+        if value.get("corefinder") is not None:
+            CorefinderMetadata.model_validate(value["corefinder"])
         return value
 
 

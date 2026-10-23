@@ -245,8 +245,16 @@ describe('The states can fail: mutated copies of utils/toolStates.ts disagree wi
   const utils = path.join(here, '..', 'utils');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'funsuite-toolstates-'));
   after(() => fs.rmSync(dir, { recursive: true, force: true }));
-  for (const file of ['toolStates.ts', 'serviceReasons.ts', 'structureCompleteness.ts', 'chamois.ts', 'deeppk.ts', 'bioactivityScores.ts']) {
+  // The module and every `./x.ts` it imports, transitively (T431: the BGC Mining section reads more helpers than the first version did,
+  // so the copied set follows the imports instead of a list that has to be kept up to date).
+  const pending = ['toolStates.ts'];
+  const copied = new Set();
+  while (pending.length > 0) {
+    const file = pending.pop();
+    if (copied.has(file)) continue;
+    copied.add(file);
     fs.copyFileSync(path.join(utils, file), path.join(dir, file));
+    for (const m of fs.readFileSync(path.join(utils, file), 'utf-8').matchAll(/from '\.\/([\w-]+\.ts)'/g)) pending.push(m[1]);
   }
   // T430: the module also reads the Chemical Structure helpers
   for (const file of ['chemicalStructureProblems.ts', 'chemicalStructureRecord.ts', 'structureRoute.ts', 'bypassReason.ts', 'funbgcexRippCall.ts']) {
@@ -493,7 +501,18 @@ describe('The Chemical Structure states can fail: mutated copies of utils/toolSt
   const utils = path.join(here, '..', 'utils');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'funsuite-toolstates-cs-'));
   after(() => fs.rmSync(dir, { recursive: true, force: true }));
-  for (const file of ['toolStates.ts', 'serviceReasons.ts', 'structureCompleteness.ts', 'chamois.ts', 'deeppk.ts', 'bioactivityScores.ts', 'chemicalStructureProblems.ts', 'chemicalStructureRecord.ts', 'structureRoute.ts', 'bypassReason.ts', 'funbgcexRippCall.ts']) {
+  // The module and every `./x.ts` it imports, transitively, as the T429 block above copies them (a fixed list missed the helpers T431's
+  // BGC Mining section imports once the two cards were merged).
+  const pending = ['toolStates.ts'];
+  const copied = new Set();
+  while (pending.length > 0) {
+    const file = pending.pop();
+    if (copied.has(file)) continue;
+    copied.add(file);
+    fs.copyFileSync(path.join(utils, file), path.join(dir, file));
+    for (const m of fs.readFileSync(path.join(utils, file), 'utf-8').matchAll(/from '\.\/([\w-]+\.ts)'/g)) pending.push(m[1]);
+  }
+  for (const file of ['chemicalStructureProblems.ts', 'chemicalStructureRecord.ts', 'structureRoute.ts', 'bypassReason.ts', 'funbgcexRippCall.ts']) {
     fs.copyFileSync(path.join(utils, file), path.join(dir, file));
   }
   const source = fs.readFileSync(path.join(utils, 'toolStates.ts'), 'utf-8');

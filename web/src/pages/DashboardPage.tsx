@@ -7,6 +7,8 @@ import { MobilomeRadar } from '../components/dashboard/MobilomeRadar';
 import { TopHitsTable } from '../components/dashboard/TopHitsTable';
 import { BgcAnnotateCard } from '../components/dashboard/BgcAnnotateCard';
 import { NoBgcNotice } from '../components/common/NoBgcNotice';
+import { MiningStatesPanel } from '../components/common/MiningToolStates';
+import { starfishRunState } from '../utils/toolStates';
 import { useBgcData } from '../context/BgcDataContext';
 import { BGC_ANNOTATE, stepRoute } from '../utils/steps';
 
@@ -118,6 +120,9 @@ export const DashboardPage: React.FC<{ navigate: (route: string) => void }> = ({
     navigate('#/bgcs');
   };
 
+  // The candidate-captain chart is drawn when starfish gave captains (T431); without it the class chart takes the row.
+  const showMobilome = starfishRunState(report) === 'captains';
+
   return (
     <div className="space-y-6">
       {/* Top Analytical KPI Banner */}
@@ -125,17 +130,21 @@ export const DashboardPage: React.FC<{ navigate: (route: string) => void }> = ({
 
       {/* Row 1: Donut Class Distribution & Starship Mobilome Radar */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        <div className="lg:col-span-7">
+        <div className={showMobilome ? 'lg:col-span-7' : 'lg:col-span-12'}>
           <ClassDistribution onSelectClass={handleSelectClass} />
         </div>
-        <div className="lg:col-span-5">
-          <MobilomeRadar />
-        </div>
+        {showMobilome && (
+          <div className="lg:col-span-5">
+            <MobilomeRadar />
+          </div>
+        )}
       </div>
 
-      {/* Row 2: Tool Consensus Overlap Matrix */}
-      <div>
+      {/* Row 2: Tool Consensus Overlap Matrix, then the statement of every BGC Mining tool (T431): what it produced, or why it did not
+          run, in the record's words; the tools the run did not ask for are one line, never a chart, a tile or a track */}
+      <div className="space-y-6">
         <ToolOverlapMatrix />
+        <MiningStatesPanel report={report} heading="BGC Mining tools: what each one did in this run" />
       </div>
 
       {/* Row 3: BGC Annotate's results for the sample (T368) */}

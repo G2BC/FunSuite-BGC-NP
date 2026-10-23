@@ -5,9 +5,25 @@ import { TOOL_COLORS, formatToolDisplayName } from '../../utils/colorScales';
 import { formatCoords, formatBp } from '../../utils/coordinateMath';
 import { boundaryProvenance } from '../../utils/boundaryProvenance';
 import { toolScoreView } from '../../utils/toolScores';
+import { useBgcData } from '../../context/BgcDataContext';
+import { MiningCallsNote } from '../common/MiningToolStates';
 
 export const ToolConsensusMatrix: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {
   const preds = bgc.tool_predictions || [];
+  const { report } = useBgcData();
+
+  // No tool prediction is recorded for the cluster: no table with only its header (T431). The consolidation always records at least one, so
+  // this is a record the page cannot read as a result; it says that and lists what the dataset records about the tools.
+  if (preds.length === 0) {
+    return (
+      <div className="space-y-4">
+        <p data-testid="no-tool-predictions" className="text-xs text-slate-700 dark:text-slate-300">
+          No tool prediction is recorded for {bgc.consolidated_id}. The record gives no reason.
+        </p>
+        <MiningCallsNote report={report} bgc={bgc} />
+      </div>
+    );
+  }
 
   return (
     <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-dark-900/80 p-5 sm:p-6 shadow-sm dark:shadow-lg backdrop-blur-sm space-y-4">
@@ -153,6 +169,9 @@ export const ToolConsensusMatrix: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc })
         probability). A tool that recorded none shows &ldquo;none recorded&rdquo;. Scores of different tools are
         not comparable and are neither sorted nor coloured on one scale.
       </p>
+
+      {/* The tools that ran on this sample and gave this cluster no prediction, and the ones the dataset holds nothing of (T431) */}
+      <MiningCallsNote report={report} bgc={bgc} />
     </div>
   );
 };

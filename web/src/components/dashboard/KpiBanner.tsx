@@ -4,13 +4,16 @@ import { useBgcData } from '../../context/BgcDataContext';
 import { OrganismPanel } from '../common/OrganismPanel';
 import { isNovelCandidate } from '../../utils/novelty';
 import { evidenceBasis } from '../../utils/boundaryProvenance';
+import { formatToolDisplayName } from '../../utils/colorScales';
 import { bigscapeCutoff, readBigscapeMetadata } from '../../utils/bigscapeNetwork';
 import {
-  CAPTAIN_LABEL,
-  NO_FAMILY_HIT,
   STARFISH_RUN_STATE_TEXT,
+  miningToolState,
+  noveltyIsComputable,
+  starfishRan,
   starfishRunState,
-} from '../inspector/MobilomeDeepDive';
+} from '../../utils/toolStates';
+import { CAPTAIN_LABEL, NO_FAMILY_HIT } from '../inspector/MobilomeDeepDive';
 
 export const KpiBanner: React.FC = () => {
   const { report } = useBgcData();
@@ -30,12 +33,20 @@ export const KpiBanner: React.FC = () => {
   const anchorOnlyNote =
     anchorOnlyBgcs > 0 ? ` (${anchorOnlyBgcs} BGC${anchorOnlyBgcs === 1 ? ' is' : 's are'} an anchor gene only)` : '';
 
-  // Multi-Tool Agreement Index: >= 3 tools
+  // Multi-Tool Agreement Index: >= 3 tools. The tools that gave a prediction are named, so a run of one or two tools does not read as
+  // a low agreement: three cannot be reached (T431).
   const highAgreementCount = bgcs.filter((b) => {
     const uniqueTools = new Set((b.tool_predictions || []).map((t) => t.tool_name)).size;
     return uniqueTools >= 3;
   }).length;
   const agreementIndex = totalBgcs > 0 ? ((highAgreementCount / totalBgcs) * 100).toFixed(1) : '0.0';
+  const predictingTools = [...new Set(bgcs.flatMap((b) => (b.tool_predictions || []).map((t) => formatToolDisplayName(t.tool_name))))];
+  const agreementTools =
+    predictingTools.length === 0
+      ? ''
+      : ` · ${predictingTools.length} tool${predictingTools.length === 1 ? '' : 's'} gave predictions (${predictingTools.join(', ')})${
+          predictingTools.length < 3 ? ': three cannot be reached' : ''
+        }`;
 
   // starfish candidate captains in the genome (T83). A single-genome run delimits no element, so
   // the tile counts captains, not BGCs.
@@ -48,19 +59,22 @@ export const KpiBanner: React.FC = () => {
     ...(captainsWithoutFamily > 0 ? [`${captainsWithoutFamily} with ${NO_FAMILY_HIT}`] : []),
   ].join(' · ');
 
-  // Novelty rate: the one definition of utils/novelty (no MIBiG hit, no threshold)
+  // Novelty rate: the one definition of utils/novelty (no MIBiG hit, no threshold). "No hit" means "novel" only when the search was
+  // made: with the MIBiG search skipped every BGC lacks a hit, and the tile says it computes no rate (T431).
   const novelCount = bgcs.filter(isNovelCandidate).length;
   const noveltyRate = totalBgcs > 0 ? ((novelCount / totalBgcs) * 100).toFixed(1) : '0.0';
+  const noveltyComputable = noveltyIsComputable(report);
+  const mibig = miningToolState(report, 'mibig_blast');
   // Singletons carry gcf_id null.
   const gcfCount = new Set(bgcs.map((b) => b.gcf_id).filter((id) => id != null)).size;
-  const bigscape = readBigscapeMetadata(report);
-  const cutoff = bigscapeCutoff(bigscape);
+  const bigscape = miningToolState(report, 'bigscape');
+  const cutoff = bigscapeCutoff(readBigscapeMetadata(report));
   const gcfSummary =
-    bigscape?.status === 'skipped'
-      ? 'BiG-SCAPE skipped'
-      : bigscape === null && gcfCount === 0
-      ? 'BiG-SCAPE not run'
-      : `${gcfCount} BiG-SCAPE GCF${gcfCount === 1 ? '' : 's'}${cutoff !== null ? ` (cutoff ${cutoff})` : ''}`;
+    bigscape.kind === 'ran'
+      ? `${gcfCount} BiG-SCAPE GCF${gcfCount === 1 ? '' : 's'}${cutoff !== null ? ` (cutoff ${cutoff})` : ''}`
+      : bigscape.kind === 'skipped'
+      ? (bigscape.reason ?? 'BiG-SCAPE skipped')
+      : 'No BiG-SCAPE record in this report';
 
   const cards = [
     {
@@ -75,30 +89,33 @@ export const KpiBanner: React.FC = () => {
     {
       label: 'Multi-Tool Agreement',
       value: `${agreementIndex}%`,
-      subvalue: `${highAgreementCount} BGCs backed by ≥3 tools`,
+      subvalue: `${highAgreementCount} BGCs backed by ≥3 tools${agreementTools}`,
       icon: CheckCircle2,
       color: 'from-emerald-500/20 to-teal-500/20',
       border: 'border-emerald-500/30',
       text: 'text-emerald-700 dark:text-emerald-400',
     },
-    {
-      label: CAPTAIN_LABEL,
-      value:
-        captainRunState === 'captains'
-          ? captains.length.toLocaleString()
-          : captainRunState === 'no_captains'
-          ? '0'
-          : '—',
-      subvalue: captainRunState === 'captains' ? captainSummary : STARFISH_RUN_STATE_TEXT[captainRunState],
-      icon: Dna,
-      color: 'from-amber-500/20 to-orange-500/20',
-      border: 'border-amber-500/30',
-      text: 'text-amber-700 dark:text-amber-300',
-    },
+    // The captain tile is drawn when starfish ran. A run that did not ask for it (or a report that cannot say) gets no tile: the
+    // Dashboard's statement of the mining tools names it (T431, decision 52).
+    ...(starfishRan(captainRunState)
+      ? [
+          {
+            label: CAPTAIN_LABEL,
+            value: captainRunState === 'captains' ? captains.length.toLocaleString() : captainRunState === 'no_captains' ? '0' : '—',
+            subvalue: captainRunState === 'captains' ? captainSummary : STARFISH_RUN_STATE_TEXT[captainRunState as Exclude<typeof captainRunState, 'captains'>],
+            icon: Dna,
+            color: 'from-amber-500/20 to-orange-500/20',
+            border: 'border-amber-500/30',
+            text: 'text-amber-700 dark:text-amber-300',
+          },
+        ]
+      : []),
     {
       label: 'GCF Clusters & Novelty',
-      value: `${noveltyRate}% Novel`,
-      subvalue: `${novelCount} with no MIBiG hit · ${gcfSummary}`,
+      value: noveltyComputable ? `${noveltyRate}% Novel` : '—',
+      subvalue: noveltyComputable
+        ? `${novelCount} with no MIBiG hit${mibig.kind === 'not_in_report' ? ' (the report does not record whether the MIBiG search ran)' : ''} · ${gcfSummary}`
+        : `Not computed: ${mibig.reason ?? 'the MIBiG search was skipped'} · ${gcfSummary}`,
       icon: Compass,
       color: 'from-purple-500/20 to-pink-500/20',
       border: 'border-purple-500/30',
@@ -112,7 +129,7 @@ export const KpiBanner: React.FC = () => {
       <OrganismPanel />
 
       {/* KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className={`grid grid-cols-1 sm:grid-cols-2 ${cards.length === 4 ? 'lg:grid-cols-4' : 'lg:grid-cols-3'} gap-4`}>
         {cards.map((card, i) => {
           const Icon = card.icon;
           return (

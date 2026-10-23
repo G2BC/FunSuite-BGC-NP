@@ -2,17 +2,13 @@ import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Dna } from 'lucide-react';
 import { ExportButton } from '../common/ExportButton';
 import { useBgcData } from '../../context/BgcDataContext';
-import {
-  CAPTAIN_LABEL,
-  ElementNotComputed,
-  NO_FAMILY_HIT,
-  STARFISH_RUN_STATE_TEXT,
-  starfishRunState,
-} from '../inspector/MobilomeDeepDive';
+import { CAPTAIN_LABEL, ElementNotComputed, NO_FAMILY_HIT } from '../inspector/MobilomeDeepDive';
+import { starfishRunState } from '../../utils/toolStates';
 
 // Dashboard mobilome panel (T78): starfish candidate captains per captain family. It replaced the
 // Starship-linked radar, since a single-genome run delimits no element; the name is kept for
-// DashboardPage's import.
+// DashboardPage's import. It is drawn only when starfish gave candidate captains (T431): a run that found none, did not ask for
+// starfish, or whose report cannot say draws no chart (nothing to show), and the Dashboard's statement of the mining tools says why.
 
 const MIN_WIDTH = 240;
 const LABEL_WIDTH = 116;
@@ -59,6 +55,8 @@ export const MobilomeRadar: React.FC = () => {
     );
   }, [captains]);
 
+  if (runState !== 'captains') return null;
+
   const maxCount = Math.max(1, ...rows.map(([, n]) => n));
   const plotWidth = width - LABEL_WIDTH - COUNT_GUTTER;
   const height = rows.length * ROW_HEIGHT + PAD_Y * 2;
@@ -73,92 +71,82 @@ export const MobilomeRadar: React.FC = () => {
             Candidate captains by family
           </h3>
         </div>
-        {runState === 'captains' && (
-          <ExportButton
-            targetRef={svgRef}
-            filename="starfish_candidate_captains_by_family"
-            size="sm"
-            title="starfish candidate captains by captain family"
-            subtitle={subtitle}
-            metadata="FunSuite-BGC-NP · starfish Gene Finder"
-            legend={[{ label: CAPTAIN_LABEL, color: '#9333ea', badge: captains.length }]}
-          />
-        )}
+        <ExportButton
+          targetRef={svgRef}
+          filename="starfish_candidate_captains_by_family"
+          size="sm"
+          title="starfish candidate captains by captain family"
+          subtitle={subtitle}
+          metadata="FunSuite-BGC-NP · starfish Gene Finder"
+          legend={[{ label: CAPTAIN_LABEL, color: '#9333ea', badge: captains.length }]}
+        />
       </div>
-      <p className="text-xs text-slate-600 dark:text-slate-400 mb-3">
-        {runState === 'captains' ? `${captains.length} ${subtitle}.` : `${subtitle}.`}
-      </p>
+      <p className="text-xs text-slate-600 dark:text-slate-400 mb-3">{`${captains.length} ${subtitle}.`}</p>
 
       <div className="flex-1 flex items-center justify-center">
-        {runState !== 'captains' ? (
-          <p className="text-center p-6 text-xs text-slate-600 dark:text-slate-400">
-            {STARFISH_RUN_STATE_TEXT[runState]}
-          </p>
-        ) : (
-          <div
-            ref={wrapRef}
-            role="region"
-            aria-label="Candidate captains by family chart (scrolls sideways on a narrow screen)"
-            tabIndex={0}
-            className="w-full overflow-x-auto focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
+        <div
+          ref={wrapRef}
+          role="region"
+          aria-label="Candidate captains by family chart (scrolls sideways on a narrow screen)"
+          tabIndex={0}
+          className="w-full overflow-x-auto focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
+        >
+          <svg
+            ref={svgRef}
+            width={width}
+            height={height}
+            viewBox={`0 0 ${width} ${height}`}
+            className="select-none"
+            role="img"
+            aria-label={`${CAPTAIN_LABEL} counts by captain family: ${rows.map(([family, n]) => `${family} ${n}`).join(', ')}`}
           >
-            <svg
-              ref={svgRef}
-              width={width}
-              height={height}
-              viewBox={`0 0 ${width} ${height}`}
-              className="select-none"
-              role="img"
-              aria-label={`${CAPTAIN_LABEL} counts by captain family: ${rows.map(([family, n]) => `${family} ${n}`).join(', ')}`}
-            >
-              <line
-                x1={LABEL_WIDTH}
-                y1={PAD_Y - 2}
-                x2={LABEL_WIDTH}
-                y2={height - PAD_Y + 2}
-                className="stroke-slate-400 dark:stroke-slate-600"
-                strokeWidth={1}
-              />
-              {rows.map(([family, count], i) => {
-                const y = PAD_Y + i * ROW_HEIGHT + (ROW_HEIGHT - BAR_HEIGHT) / 2;
-                const x1 = LABEL_WIDTH + Math.max(2, (count / maxCount) * plotWidth);
-                const isNoHit = family === NO_FAMILY_HIT;
-                return (
-                  <g key={family}>
-                    <title>{`${family}: ${count} candidate captain${count === 1 ? '' : 's'}`}</title>
-                    <text
-                      x={LABEL_WIDTH - 8}
-                      y={y + BAR_HEIGHT / 2}
-                      textAnchor="end"
-                      dominantBaseline="central"
-                      fontSize="12.33"
-                      fontFamily="'JetBrains Mono', Menlo, monospace"
-                      fontStyle={isNoHit ? 'italic' : 'normal'}
-                      className="fill-slate-800 dark:fill-slate-200"
-                    >
-                      {family}
-                    </text>
-                    <path
-                      d={barPath(LABEL_WIDTH, x1, y, BAR_HEIGHT)}
-                      className="fill-purple-600 dark:fill-purple-400"
-                    />
-                    <text
-                      x={x1 + 6}
-                      y={y + BAR_HEIGHT / 2}
-                      dominantBaseline="central"
-                      fontSize="12.33"
-                      fontWeight="600"
-                      fontFamily="Inter, ui-sans-serif, system-ui, sans-serif"
-                      className="fill-slate-700 dark:fill-slate-300"
-                    >
-                      {count}
-                    </text>
-                  </g>
-                );
-              })}
-            </svg>
-          </div>
-        )}
+            <line
+              x1={LABEL_WIDTH}
+              y1={PAD_Y - 2}
+              x2={LABEL_WIDTH}
+              y2={height - PAD_Y + 2}
+              className="stroke-slate-400 dark:stroke-slate-600"
+              strokeWidth={1}
+            />
+            {rows.map(([family, count], i) => {
+              const y = PAD_Y + i * ROW_HEIGHT + (ROW_HEIGHT - BAR_HEIGHT) / 2;
+              const x1 = LABEL_WIDTH + Math.max(2, (count / maxCount) * plotWidth);
+              const isNoHit = family === NO_FAMILY_HIT;
+              return (
+                <g key={family}>
+                  <title>{`${family}: ${count} candidate captain${count === 1 ? '' : 's'}`}</title>
+                  <text
+                    x={LABEL_WIDTH - 8}
+                    y={y + BAR_HEIGHT / 2}
+                    textAnchor="end"
+                    dominantBaseline="central"
+                    fontSize="12.33"
+                    fontFamily="'JetBrains Mono', Menlo, monospace"
+                    fontStyle={isNoHit ? 'italic' : 'normal'}
+                    className="fill-slate-800 dark:fill-slate-200"
+                  >
+                    {family}
+                  </text>
+                  <path
+                    d={barPath(LABEL_WIDTH, x1, y, BAR_HEIGHT)}
+                    className="fill-purple-600 dark:fill-purple-400"
+                  />
+                  <text
+                    x={x1 + 6}
+                    y={y + BAR_HEIGHT / 2}
+                    dominantBaseline="central"
+                    fontSize="12.33"
+                    fontWeight="600"
+                    fontFamily="Inter, ui-sans-serif, system-ui, sans-serif"
+                    className="fill-slate-700 dark:fill-slate-300"
+                  >
+                    {count}
+                  </text>
+                </g>
+              );
+            })}
+          </svg>
+        </div>
       </div>
 
       <div className="mt-3">

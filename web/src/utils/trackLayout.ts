@@ -217,6 +217,11 @@ export interface TrackRowsInput {
   zoomedIn: boolean;
   /** Rows of Track 3, one for each tool. */
   toolRows: number;
+  /**
+   * False when the figure draws no Track 2 (T431: starfish gave no candidate captain, so the track would be a title and a sentence). The
+   * tool-evidence track then takes the place Track 2's title had, and the rows under Track 1 keep the room they always had. Default true.
+   */
+  captainTrack?: boolean;
 }
 
 export interface TrackRows {
@@ -239,9 +244,11 @@ export interface TrackRows {
  */
 export function trackRows(input: TrackRowsInput, rowHeight: number = 24): TrackRows {
   const [first, second, third] = input.titleLines.map((lines) => Math.max(0, Math.max(1, lines) - 1) * TRACK_LINE);
-  const message = Math.max(0, input.messageLines - 2) * TRACK_LINE;
-  const captainTrackY = (input.zoomedIn ? 195 : 170) + first + second;
-  const toolTrackStartY = (input.zoomedIn ? 272 : 237) + first + second + third + message;
+  const withCaptains = input.captainTrack !== false;
+  const message = withCaptains ? Math.max(0, input.messageLines - 2) * TRACK_LINE : 0;
+  // Without Track 2 its band is not there: the next track starts where Track 2's title was (170 px under the ruler, as the band's line was).
+  const captainTrackY = (withCaptains && input.zoomedIn ? 195 : 170) + first + (withCaptains ? second : 0);
+  const toolTrackStartY = withCaptains ? (input.zoomedIn ? 272 : 237) + first + second + third + message : captainTrackY + third;
   return {
     rulerY: 32,
     consensusTrackY: 80 + first,

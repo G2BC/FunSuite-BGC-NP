@@ -2197,7 +2197,7 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
         assert.ok(section.includes(`| \`${field}\` |`), `data dictionary ${entity} must document ${field}`);
       }
     }
-    assert.match(types, /export type ReportMetadata = JsonObject & \{ bigscape\?: BigscapeMetadata \| null; parameters\?: JobParameters \| null; tool_runs\?: Record<string, ToolRun> \| null; captain_max_distance_bp\?: number \| null \}/);
+    assert.match(types, /export type ReportMetadata = JsonObject & \{ bigscape\?: BigscapeMetadata \| null; mibig_blast\?: MibigBlastMetadata \| null; corefinder\?: CorefinderMetadata \| null; parameters\?: JobParameters \| null; tool_runs\?: Record<string, ToolRun> \| null; captain_max_distance_bp\?: number \| null \}/);
     assert.match(types, /\n {2}metadata\?: ReportMetadata;\n\}\n?$/, 'ConsolidatedSampleReport.metadata must be ReportMetadata');
     // The unused network shapes and the never-produced 'Singleton' sentinel are gone.
     for (const dead of ['GcfNode', 'GcfEdge', 'GcfNetworkData']) {
@@ -2647,3 +2647,45 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
   });
 });
 
+
+// T431: `metadata.mibig_blast` and `metadata.corefinder` are typed in the three places, like `metadata.bigscape` (T64).
+describe('the BGC Mining run records are typed in models.py, bgc.ts and the data dictionary (T431)', () => {
+  const models = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'consolidation', 'models.py'), 'utf-8');
+  const types = fs.readFileSync(path.join(webDir, 'src', 'types', 'bgc.ts'), 'utf-8');
+  const dictionary = fs.readFileSync(path.join(repoRoot, 'docs', 'data_dictionary.md'), 'utf-8');
+
+  it('declares the same fields of MibigBlastMetadata and CorefinderMetadata and documents each one', () => {
+    for (const entity of ['MibigBlastMetadata', 'CorefinderMetadata']) {
+      const fields = pydanticFields(models, entity);
+      assert.ok(fields.length > 0, `no fields found for ${entity} in models.py`);
+      assert.deepStrictEqual([...tsInterfaceFields(types, entity)].sort(), [...fields].sort(), `bgc.ts ${entity} must declare exactly the models.py fields`);
+      const section = dictionarySection(dictionary, entity);
+      for (const field of fields) assert.ok(section.includes(`| \`${field}\` |`), `data dictionary ${entity} must document ${field}`);
+    }
+    assert.match(models, /if value\.get\("mibig_blast"\) is not None:\s*MibigBlastMetadata\.model_validate\(value\["mibig_blast"\]\)/, 'the report checks the record when it loads');
+    assert.match(models, /if value\.get\("corefinder"\) is not None:\s*CorefinderMetadata\.model_validate\(value\["corefinder"\]\)/);
+  });
+
+  it('reads the records the real consolidation wrote: the keys of every scenario are the declared fields', async () => {
+    const { scenarios } = await import('./miningScenarios.mjs');
+    const mibig = new Set(pydanticFields(models, 'MibigBlastMetadata'));
+    const corefinder = new Set(pydanticFields(models, 'CorefinderMetadata'));
+    const bigscape = new Set(pydanticFields(models, 'BigscapeMetadata'));
+    let seen = 0;
+    for (const [name, report] of Object.entries(scenarios)) {
+      for (const [key, fields] of [['mibig_blast', mibig], ['corefinder', corefinder], ['bigscape', bigscape]]) {
+        const record = report.metadata[key];
+        if (!record) continue;
+        seen += 1;
+        for (const field of Object.keys(record)) assert.ok(fields.has(field), `${name}: metadata.${key}.${field} is not a declared field`);
+        assert.ok(['completed', 'skipped', 'failed'].includes(record.status), `${name}: ${key} status`);
+      }
+    }
+    assert.ok(seen >= 12, 'the scenarios carry the records');
+    // the sentence of a skipped run is the producer's constant, and the dictionary names it
+    assert.strictEqual(scenarios.nomibig.metadata.mibig_blast.reason, 'the MIBiG search was skipped on request (--skip-mibig-blast)');
+    assert.strictEqual(scenarios.nobigscape.metadata.bigscape.reason, 'BiG-SCAPE was skipped on request (--skip-bigscape)');
+    assert.ok(dictionary.includes('the MIBiG search was skipped on request (--skip-mibig-blast)'));
+    assert.ok(dictionary.includes('BiG-SCAPE was skipped on request (--skip-bigscape)'));
+  });
+});
