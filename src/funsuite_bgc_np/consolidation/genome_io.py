@@ -47,7 +47,9 @@ from .models import (
     ConsolidatedBGC,
     ConsolidatedSampleReport,
     GeneAnnotation,
+    annotator_tool_names,
     captain_export_facts,
+    detector_tool_names,
     gene_annotation_export_facts,
     gene_annotation_note,
 )
@@ -947,7 +949,8 @@ def export_consolidated_genbank(
         if rec is None:
             continue
 
-        tools_list = sorted({ev.tool_name for ev in bgc.tool_predictions})
+        tools_list = detector_tool_names(ev.tool_name for ev in bgc.tool_predictions)
+        annotators_list = annotator_tool_names(ev.tool_name for ev in bgc.tool_predictions)
         tools_str = ", ".join(tools_list)
 
         # Region Feature
@@ -965,6 +968,8 @@ def export_consolidated_genbank(
                 )
             ],
         }
+        if annotators_list:  # annotators are not detecting tools (T447): their own qualifier
+            reg_qualifiers["annotators"] = [", ".join(annotators_list)]
         if bgc.cassis_boundaries:
             reg_qualifiers["cassis_boundaries"] = [f"{bgc.cassis_boundaries[0]}-{bgc.cassis_boundaries[1]}"]
         if bgc.mibig_top_hit:
