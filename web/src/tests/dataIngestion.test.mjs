@@ -1383,7 +1383,7 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     walk(path.join(webDir, 'src'));
     assert.deepStrictEqual(readers, ['src/utils/bypassReason.ts', 'src/utils/structureRoute.ts'], 'the route helper reads the structure route (bypassReason.ts names it in a comment)');
     const helper = fs.readFileSync(path.join(webDir, 'src', 'utils', 'bypassReason.ts'), 'utf-8');
-    assert.ok(helper.includes('const route = noEngineRoute(prediction)?.word ?? null;'), 'the note asks the route helper for the route\'s word');
+    assert.ok(helper.includes('const route = noEngineRoute(prediction)?.word ?? (routingFailed(prediction) ? ROUTING_FAILED_WORD : null);'), 'the note asks the route helper for the route\'s word, or says the routing failed (T430)');
     assert.ok(!/\.structure_route\b/.test(helper), 'bypassReason.ts never reads the field itself: structureRoute.ts does');
   });
 
@@ -1989,6 +1989,39 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     assert.ok(classification.includes('`bgc_mac_error`'), 'data dictionary ChemicalClassification must document bgc_mac_error');
     assert.match(dictionary, /\*\*A report written before T429 has none\*\*/);
     assert.match(dictionary, /`admet_ai_error` is also written, as `skipped \(--skip-admet-ai/);
+  });
+
+  // T430: a Chemical Structure record says why a tool that was meant to run for it gave nothing, as Chemical Classification's `<tool>_error` keys do.
+  // The producer writes the four keys, models.py, bgc.ts and the data dictionary name them, and the web reads them through one reader.
+  it('should write, type and document why a Chemical Structure tool gave a record nothing (T430)', () => {
+    const producer = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'chemical_structure.py'), 'utf-8');
+    const models = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'consolidation', 'models.py'), 'utf-8');
+    const types = fs.readFileSync(path.join(webDir, 'src', 'types', 'bgc.ts'), 'utf-8');
+    const dictionary = fs.readFileSync(path.join(repoRoot, 'docs', 'data_dictionary.md'), 'utf-8');
+    const reasons = fs.readFileSync(path.join(webDir, 'src', 'utils', 'serviceReasons.ts'), 'utf-8');
+    const states = fs.readFileSync(path.join(webDir, 'src', 'utils', 'toolStates.ts'), 'utf-8');
+    // the producer: one place per key, the flag-named texts, and the BGC-MAP miss copied from the report's warnings after the driver run
+    assert.match(producer, /BGC_MAP_SKIPPED_REASON = "skipped \(--skip-bgc-map\)"/);
+    assert.match(producer, /RAICHU_SKIPPED_REASON = "skipped \(--skip-raichu\)"/);
+    assert.match(producer, /RIPP_HUNTER_SKIPPED_REASON = "skipped \(--skip-ripp\)"/);
+    assert.match(producer, /f"skipped \(--engine \{engine\} runs no RAIChU\)"/);
+    assert.match(producer, /prediction\.metadata\["bgc_map_error"\] = BGC_MAP_SKIPPED_REASON/);
+    assert.match(producer, /prediction\.metadata\["bgc_map_error"\] = "; "\.join\(messages\)/);
+    assert.match(producer, /self\.score_pending_bgc_map\(\)\n\s+self\.record_bgc_map_misses\(predictions, skip_bgc_map=skip_bgc_map\)/, 'recorded after the driver run, in the one path the CLI, Snakemake and the web job share');
+    assert.match(producer, /\*\*\(\{\} if raichu_used else \{"raichu_error": raichu_not_run_reason\(skip_raichu, engine\)\}\)/);
+    assert.match(producer, /metadata\["ripp_hunter_error"\] = ripp_error/);
+    assert.match(producer, /prediction\.metadata\["paras_requested"\] = True/);
+    // models.py, bgc.ts, the data dictionary: all four keys
+    for (const key of ['bgc_map_error', 'raichu_error', 'ripp_hunter_error', 'paras_requested']) {
+      assert.ok(models.includes(`\`\`metadata["${key}"]\`\``), `models.py must document ${key}`);
+      assert.ok(types.includes(`\`metadata.${key}\``), `bgc.ts must document ${key}`);
+      assert.ok(dictionarySection(dictionary, 'TierAStructurePrediction').includes(`\`metadata.${key}\``), `the data dictionary (TierAStructurePrediction) must document ${key}`);
+    }
+    assert.match(dictionary, /\*\*A report written before T430 has none of the four\*\*/);
+    // the web: the three `<tool>_error` keys are read where every other one is, and the PARAS key beside the state that asks for it
+    assert.match(reasons, /export type StructureService = 'bgc_map' \| 'raichu' \| 'ripp_hunter';/);
+    assert.match(states, /serviceReason\(sp, service\)/);
+    assert.match(states, /sp\.metadata\?\.paras_requested !== true/);
   });
 
   it('should read the per-BGC service reasons only as recorded, and an older record as having none (T141)', () => {

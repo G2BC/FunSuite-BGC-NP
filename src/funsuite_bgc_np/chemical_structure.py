@@ -120,6 +120,17 @@ BGC-MAP: ``bgc_map_match_score`` stays ``null`` and ``metadata.withheld.bgc_map`
 (:mod:`funsuite_bgc_np.structure_completeness` is the one place the rule lives; Steps 3 and 4 apply
 it to their own scorers and services).
 
+Why a tool gave a record nothing (T430, decision 52): the web must say which tool did not answer and why, so a record says it
+in its own ``metadata``, in the way of Chemical Classification's ``<tool>_error`` keys, and only when the tool was meant to run
+for it and did not. ``bgc_map_error`` is why an ``A_ASSEMBLE`` record that holds a SMILES has no BGC-MAP score:
+``skipped (--skip-bgc-map)``, or the report's ``bgc_map_warnings`` text for this BGC and the run-wide ones (a host that is not ready, a
+driver that failed), joined by ``"; "``; a partial structure keeps ``metadata.withheld.bgc_map`` alone, and a miss with no warning
+records nothing. ``raichu_error`` says why RAIChU did not run for an ``A_ASSEMBLE`` record (``skipped (--skip-raichu)`` or
+``skipped (--engine <engine> runs no RAIChU)``); when it ran and failed, ``raichu_details.error`` is the reason as before.
+``ripp_hunter_error`` says why the precursor hunter did not run for a RiPP record the route sent to it (``skipped (--skip-ripp)``,
+or the ``ripp-hunter`` warning's text when it had no GenBank to read). ``paras_requested`` is ``true`` on every record of a
+run that asked for PARAS (``--paras``) and absent from the others, so a report without the flag is byte for byte what it was.
+
 Strand policy (T176, T183): a domain's strand is ``1``, ``-1`` or ``0`` (:data:`STRAND_NOT_RECORDED`),
 never a forward strand nobody read. A harvested ``aSDomain`` with no single strand (its parts lie on
 both strands) is refused by both GenBank readers (:meth:`AntiSmashHarvester.harvest_domains`,
@@ -229,6 +240,7 @@ from .structure_completeness import (
 )
 from .structure_drawing import StructureDrawingError, StructureDrawingUnavailable, draw_smiles_svg, drawing_method
 from .structure_routing import (
+    A_ASSEMBLE,
     A_PARTIAL,
     ROUTE_METHOD,
     ROUTES_TSV_COLUMNS,
@@ -308,6 +320,19 @@ class TractabilityGate:
 
 #: ``metadata.engine`` of an ``A_PARTIAL`` RiPP record whose precursor hunter ran (it reads a GenBank and calls no RAIChU).
 RIPP_ENGINE = "ripp_hunter"
+
+#: ``metadata.bgc_map_error`` of an ``A_ASSEMBLE`` record whose run skipped BGC-MAP (T430). Only ``funsuite chemical-structure
+#: --skip-bgc-map`` skips it (the web job and the Snakemake rule always run it), so there is no config key to name.
+BGC_MAP_SKIPPED_REASON = "skipped (--skip-bgc-map)"
+#: ``metadata.raichu_error`` of an ``A_ASSEMBLE`` record whose run skipped RAIChU with ``--skip-raichu`` (T430).
+RAICHU_SKIPPED_REASON = "skipped (--skip-raichu)"
+#: ``metadata.ripp_hunter_error`` of a RiPP record whose run skipped the precursor hunter with ``--skip-ripp`` (T430).
+RIPP_HUNTER_SKIPPED_REASON = "skipped (--skip-ripp)"
+
+
+def raichu_not_run_reason(skip_raichu: bool, engine: str) -> str:
+    """``metadata.raichu_error`` of an ``A_ASSEMBLE`` record RAIChU did not run for: the flag, else the engine that carries none (T430)."""
+    return RAICHU_SKIPPED_REASON if skip_raichu else f"skipped (--engine {engine} runs no RAIChU)"
 
 #: ``metadata.low_confidence_reason`` of an A-domain call on an NRPS-like core (route ``A_PARTIAL``, decision D12).
 LOW_CONFIDENCE_NRPS_LIKE = (
@@ -4028,6 +4053,9 @@ class ChemicalStructurePredictor:
                 bgc, evidence, result, routing_error, module_calls, engine, antismash_data, antismash_dir
             )
         bgc.structure_prediction = prediction
+        if self._paras is not None:
+            # PARAS is opt-in: only a run that asked for it writes the key, so a report without `--paras` is what it was (T430).
+            prediction.metadata["paras_requested"] = True
         self._warn_unrouted(bgc, prediction, result, routing_error)
         if self._paras is not None and (paras_warnings := self._paras.take_warnings(bgc.consolidated_id)):
             # What PARAS could not be joined to (T243): on the record and in the report, once per BGC.
@@ -4230,6 +4258,7 @@ class ChemicalStructurePredictor:
         warnings: list[dict[str, Any]] = []
         raichu_details: dict[str, Any] = {}
         ripp_ran = False
+        ripp_error: str | None = None  # why the hunter did not run for a RiPP record (T430)
         funbgcex_ripp_calls: list[FunbgcexRippCall] | None = None
         if plan.ripp:
             logger.info(
@@ -4276,13 +4305,10 @@ class ChemicalStructurePredictor:
                 # T355: the route planned the hunter and it has no GenBank to read (it reads an antiSMASH region only). Said
                 # with the region lookup's own reason, never skipped in silence; `ripp_hunter_method` stays not_computed.
                 why = antismash_region_lookup(bgc, antismash_dir)[1] or "no GenBank file was found for it"
-                warnings.append(
-                    chemical_structure_warning(
-                        "ripp-hunter",
-                        f"RiPP precursor search not run, no antiSMASH region GenBank to read: {why}",
-                        bgc_id=bgc.consolidated_id,
-                    )
-                )
+                ripp_error = f"RiPP precursor search not run, no antiSMASH region GenBank to read: {why}"
+                warnings.append(chemical_structure_warning("ripp-hunter", ripp_error, bgc_id=bgc.consolidated_id))
+            else:
+                ripp_error = RIPP_HUNTER_SKIPPED_REASON
             if not (gbk_file and gbk_file.is_file()):
                 # T372 (decision 42): with no region for the hunter, the record carries FunBGCeX's own RiPP precursor call, as
                 # FunBGCeX wrote it (the routing evidence read it from its analysis file); FunSuite computes nothing from it.
@@ -4308,6 +4334,8 @@ class ChemicalStructurePredictor:
             from .ripp import RIPP_HUNTER_METHOD
 
             metadata["ripp_hunter_method"] = RIPP_HUNTER_METHOD if ripp_ran else METHOD_NOT_COMPUTED
+            if ripp_error:
+                metadata["ripp_hunter_error"] = ripp_error
         metadata.update(
             {
                 "total_monomers_predicted": 0,
@@ -4469,6 +4497,9 @@ class ChemicalStructurePredictor:
                 # The A domains whose headline substrate is the first call RAIChU can draw and not the top call (T238,
                 # decision D19), each with the call it set aside and why; absent when the headline took every top call.
                 **({"first_drawable_calls": first_drawable} if first_drawable else {}),
+                # Why RAIChU did not run for a locus the route sent to it (T430); a RAIChU that ran and failed says so in
+                # `raichu_details.error`, as before.
+                **({} if raichu_used else {"raichu_error": raichu_not_run_reason(skip_raichu, engine)}),
             },
             **self._route_fields(result, evidence),
         )
@@ -4956,6 +4987,33 @@ class ChemicalStructurePredictor:
             return
         self._pending_map.append((prediction, bgc.consolidated_id, smiles, Path(gbk_file)))
 
+    def record_bgc_map_misses(self, predictions: Sequence[TierAStructurePrediction], *, skip_bgc_map: bool) -> None:
+        """``metadata.bgc_map_error`` (T430): why an ``A_ASSEMBLE`` record that holds a SMILES has no BGC-MAP score.
+
+        Written after :meth:`score_pending_bgc_map`, from what the run already recorded: ``skipped (--skip-bgc-map)`` when it was
+        skipped, else the ``bgc_map_warnings`` text for this BGC and the run-wide ones (a host that is not ready, a driver that
+        failed), in the order recorded and joined by ``"; "``. A structure BGC-MAP was not asked about because it is partial keeps
+        ``metadata.withheld.bgc_map`` alone, and a record with no score and no warning gets no key: no reason is invented. The
+        report-level ``bgc_map_warnings`` is not part of the dataset the web loads, so the record carries its own.
+        """
+        run_wide = [w["message"] for w in self.bgc_map_warnings if w.get("bgc_id") is None]
+        for prediction in predictions:
+            if (
+                prediction.structure_route != A_ASSEMBLE
+                or not prediction.predicted_structure_smiles
+                or prediction.bgc_map_match_score is not None
+            ):
+                continue
+            if skip_bgc_map:
+                prediction.metadata["bgc_map_error"] = BGC_MAP_SKIPPED_REASON
+                continue
+            if CONSUMER_BGC_MAP in prediction.metadata.get(WITHHELD_KEY, {}):
+                continue
+            own = [w["message"] for w in self.bgc_map_warnings if w.get("bgc_id") == prediction.bgc_id]
+            messages = list(dict.fromkeys([*own, *run_wide]))
+            if messages:
+                prediction.metadata["bgc_map_error"] = "; ".join(messages)
+
     def score_pending_bgc_map(self) -> int:
         """Score every queued BGC with one BGC-MAP driver run; returns how many were scored.
 
@@ -5300,6 +5358,7 @@ class ChemicalStructurePredictor:
 
         # BGC-MAP: one driver run in funsuite-bgc-mac-map scores every queued SMILES (T85).
         self.score_pending_bgc_map()
+        self.record_bgc_map_misses(predictions, skip_bgc_map=skip_bgc_map)
 
         # antiSMASH's core structure of every hint, drawn by PIKAChU beside the report, once per distinct SMILES (T245). Only a
         # run that writes a report draws: the drawings are recorded relative to its results tree. Nothing reads them to decide.

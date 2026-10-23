@@ -1,5 +1,5 @@
 import type { IterativePksEvidence, TierAStructurePrediction } from '../types/bgc';
-import { isBypassedRecord, noEngineRoute } from './structureRoute.ts';
+import { ROUTING_FAILED_WORD, isBypassedRecord, noEngineRoute, routingFailed } from './structureRoute.ts';
 
 /**
  * Why the Chemical Structure step left a cluster without a structure (T188). A BGC whose route runs no structure engine is recorded
@@ -140,7 +140,8 @@ export function bypassNote(prediction?: TierAStructurePrediction | null): Bypass
   if (!prediction || !isBypassed(prediction)) return null;
   const consensusClass = nonEmptyString(prediction.consensus_class);
   const iterativePks = iterativePksEvidence(prediction);
-  const route = noEngineRoute(prediction)?.word ?? null;
+  // a route that could not be computed is `Routing failed` (T430), not an older report; the routing warning itself is in the problems notice
+  const route = noEngineRoute(prediction)?.word ?? (routingFailed(prediction) ? ROUTING_FAILED_WORD : null);
   return {
     consensusClass,
     recordedReason: nonEmptyString(prediction.metadata?.reason),

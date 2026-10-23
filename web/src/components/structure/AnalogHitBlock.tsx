@@ -1,7 +1,7 @@
 import React from 'react';
 import { Library } from 'lucide-react';
 import type { TierAStructurePrediction } from '../../types/bgc';
-import { ANALOG_NONE, ANALOG_NOT_RECORDED, ANALOG_NO_STRUCTURE, analogHits } from '../../utils/structureRoute';
+import { ANALOG_NO_STRUCTURE, analogHits } from '../../utils/structureRoute';
 
 /**
  * The closest characterised cluster of the BGC, by name only (T236, decision D4): the MIBiG KnownClusterBlast top hit and/or
@@ -12,7 +12,9 @@ import { ANALOG_NONE, ANALOG_NOT_RECORDED, ANALOG_NO_STRUCTURE, analogHits } fro
  */
 export const AnalogHitBlock: React.FC<{ prediction?: TierAStructurePrediction | null }> = ({ prediction }) => {
   const view = analogHits(prediction);
-  if (!view) return null;
+  // No hit, no block (T430, decision 52): a card with "No characterised cluster is recorded" in it is not drawn; the tab says once that the
+  // record holds none (`NothingRecordedLine`).
+  if (!view || view.state !== 'hits') return null;
   return (
     <section
       aria-labelledby="analog-hit-heading"
@@ -26,12 +28,7 @@ export const AnalogHitBlock: React.FC<{ prediction?: TierAStructurePrediction | 
         </h4>
       </div>
 
-      {view.state !== 'hits' ? (
-        <p className="text-xs italic text-slate-700 dark:text-slate-300 break-words" data-testid="analog-hit-empty">
-          {view.state === 'none' ? ANALOG_NONE : ANALOG_NOT_RECORDED}
-        </p>
-      ) : (
-        <>
+      <>
           <p className="text-xs text-slate-700 dark:text-slate-300" data-testid="analog-hit-no-structure">
             {ANALOG_NO_STRUCTURE}
           </p>
@@ -75,8 +72,7 @@ export const AnalogHitBlock: React.FC<{ prediction?: TierAStructurePrediction | 
               </li>
             ))}
           </ul>
-        </>
-      )}
+      </>
     </section>
   );
 };

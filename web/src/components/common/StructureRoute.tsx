@@ -10,6 +10,7 @@ import {
   routeExplanation,
   routeLabel,
   routesNotRecordedNote,
+  routingFailed,
 } from '../../utils/structureRoute';
 
 /**
@@ -19,7 +20,7 @@ import {
  */
 
 /** The tone of each route (a dual-theme badge: 4.5:1 text, the pair `frontendGuidelines.test.mjs` computes). */
-export const ROUTE_TONES: Readonly<Record<StructureRoute | 'legacy', string>> = {
+export const ROUTE_TONES: Readonly<Record<StructureRoute | 'legacy' | 'failed', string>> = {
   A_ASSEMBLE:
     'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300',
   A_PARTIAL: 'bg-teal-50 dark:bg-teal-950/60 border-teal-200 dark:border-teal-800 text-teal-800 dark:text-teal-300',
@@ -28,6 +29,8 @@ export const ROUTE_TONES: Readonly<Record<StructureRoute | 'legacy', string>> = 
   REVIEW: 'bg-amber-50 dark:bg-amber-950/60 border-amber-300 dark:border-amber-800 text-amber-800 dark:text-amber-300',
   SKIP: 'bg-slate-100 dark:bg-dark-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300',
   legacy: 'bg-slate-50 dark:bg-dark-900 border-dashed border-slate-400 dark:border-slate-500 text-slate-700 dark:text-slate-300',
+  // the route could not be computed (T430): not an older report, a failure of the structure routing
+  failed: 'bg-rose-50 dark:bg-rose-950/60 border-rose-700 dark:border-rose-400 text-rose-900 dark:text-rose-200',
 };
 
 export const routeTone = (route: StructureRoute | null): string => ROUTE_TONES[route ?? 'legacy'];
@@ -45,14 +48,16 @@ interface StructureRouteBadgeProps {
 export const StructureRouteBadge: React.FC<StructureRouteBadgeProps> = ({ prediction, variant }) => {
   const route = recordedRoute(prediction);
   const status = typeof prediction?.status === 'string' && prediction.status.trim() !== '' ? prediction.status.trim() : null;
-  const label = route !== null ? ROUTE_WORDS[route] : ((variant === 'badge' ? status : null) ?? routeLabel(prediction));
+  const failed = routingFailed(prediction);
+  // a route that could not be computed says so in both variants (T430); the stored `status` is an older report's word
+  const label = route !== null ? ROUTE_WORDS[route] : failed ? routeLabel(prediction) : ((variant === 'badge' ? status : null) ?? routeLabel(prediction));
   const reason = decidingReason(prediction)?.message;
   if (!label) return null;
   return (
     <span
       data-testid="structure-route-badge"
-      title={reason ?? (route === null ? ROUTE_NOT_RECORDED_NOTE : undefined)}
-      className={`border font-semibold ${routeTone(route)} ${
+      title={reason ?? (route === null && !failed ? ROUTE_NOT_RECORDED_NOTE : undefined)}
+      className={`border font-semibold ${failed ? ROUTE_TONES.failed : routeTone(route)} ${
         variant === 'chip'
           ? 'px-2 py-0.5 rounded-full text-caption'
           : 'max-w-full px-2.5 py-0.5 rounded-xl text-xs break-words [overflow-wrap:anywhere]'

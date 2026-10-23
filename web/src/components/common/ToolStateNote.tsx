@@ -11,6 +11,7 @@ import {
   ToolStateKind,
   ToolStep,
   ToolSummary,
+  groupSameStates,
   notRequestedOptIns,
   stateText,
   stepNotRun,
@@ -78,9 +79,14 @@ export const NotRequestedLine: React.FC<{ tools: readonly { tool: ToolState['too
  * one row per tool with its name, the state word and the recorded reason, then the plain line of the opt-in tools not requested.
  * `null` when every tool answered or was an opt-in left out.
  */
-export const ToolStatesList: React.FC<{ states: readonly ToolState[]; heading: string }> = ({ states, heading }) => {
+export const ToolStatesList: React.FC<{ states: readonly ToolState[]; heading: string; groupSame?: boolean }> = ({ states, heading, groupSame = false }) => {
   const headingId = useId();
-  const rows = unansweredStates(states);
+  // T430: with `groupSame`, tools that share a state word and a reason are ONE row naming them together ("RAIChU, BGC-MAP: Not asked. The
+  // Class only route runs no structure engine."), so a reason a route gives to three tools is not said three times.
+  const unanswered = unansweredStates(states);
+  const rows = groupSame
+    ? groupSameStates(unanswered)
+    : unanswered.map((row) => ({ tools: [row.tool], label: row.label, kind: row.kind, word: row.word, reason: row.reason, httpStatus: row.httpStatus }));
   const optIns = notRequestedOptIns(states);
   if (rows.length === 0 && optIns.length === 0) return null;
   return (
@@ -95,8 +101,8 @@ export const ToolStatesList: React.FC<{ states: readonly ToolState[]; heading: s
               const text = stateText(row);
               return (
                 <li
-                  key={row.tool}
-                  data-tool={row.tool}
+                  key={row.tools.join(' ')}
+                  data-tool={row.tools.join(' ')}
                   data-state={row.kind}
                   className={row.kind === 'failed' ? FAILED_ROW : undefined}
                 >
@@ -299,3 +305,54 @@ export const ToolStateCell: React.FC<{ state: ToolState; step: ToolStep }> = ({ 
     {state.word}
   </span>
 );
+
+/**
+ * A table cell or a tile that has no value, away from a page statement (T430): the Explorer has no `ToolStatesPanel` to point at, so the
+ * cell prints the state word and carries the recorded reason itself, as the tooltip and as text for a screen reader (the pattern of
+ * `WithheldValue`). Never a dash or "N/A" standing for a tool.
+ */
+export const ToolStateInline: React.FC<{ state: Pick<ToolState, 'kind' | 'word' | 'reason'> }> = ({ state }) => {
+  const text = stateText(state);
+  return (
+    <span
+      data-state-cell={state.kind}
+      title={text ? `${state.word}: ${text}` : state.word}
+      className={state.kind === 'failed' ? 'font-sans text-caption font-semibold text-rose-800 dark:text-rose-300' : 'font-sans text-caption text-slate-700 dark:text-slate-300'}
+    >
+      {state.word}
+      {text && <span className="sr-only">: {text}</span>}
+    </span>
+  );
+};
+
+/**
+ * What a funnel stage card says in place of a count of zero when the tool behind it gave the sample nothing (T430): the tool's name, its state
+ * word over the sample and the reasons the records recorded, in their own words, the first few; a stage never prints "0 of N" for a tool that
+ * did not run. The page's `ToolStatesPanel` has the whole account.
+ */
+export const StageToolState: React.FC<{ summary: ToolSummary }> = ({ summary }) => (
+  <div data-testid="stage-tool-state" data-tool={summary.tool} data-state={summary.overall} className="space-y-1 text-xs leading-relaxed text-slate-700 dark:text-slate-300 [overflow-wrap:anywhere]">
+    <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
+      <span className="font-semibold text-slate-900 dark:text-slate-100">{summary.label}</span>
+      <ToolStateChip kind={summary.overall} word={summaryWord(summary)} />
+    </p>
+    {summary.groups.slice(0, MAX_VISIBLE_GROUPS).map((group, index) => (
+      <ReasonText key={`${group.kind}-${index}`} reason={group.reasons[0]} kind={group.kind} />
+    ))}
+  </div>
+);
+
+/**
+ * The evidence a record holds none of (the closest characterised cluster, antiSMASH's core structure hint, FunBGCeX's RiPP call) as ONE plain
+ * line, never a frame with a sentence in it (T430). The producer records the same empty list whether the search found nothing or could not
+ * run (T434 asks for a record field that tells them apart), so the line says exactly that: nothing is recorded, and the record does not say why.
+ */
+export const NothingRecordedLine: React.FC<{ what: readonly string[]; className?: string }> = ({ what, className = '' }) => {
+  if (what.length === 0) return null;
+  return (
+    <p data-testid="nothing-recorded-line" className={`text-xs text-slate-700 dark:text-slate-300 [overflow-wrap:anywhere] ${className}`}>
+      <span className="font-semibold text-slate-900 dark:text-slate-100">Nothing recorded: </span>
+      {what.join(', ')}. The record holds none and does not say whether the search found none or could not run.
+    </p>
+  );
+};

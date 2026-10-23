@@ -6,7 +6,7 @@
  * `<tool>_http_status` the failure's HTTP status when it had one (NP-Classifier runs locally since T191 and records none; an
  * older report's is still shown). It is absent when the tool answered, for a structure withheld on purpose (`metadata.withheld`,
  * `utils/structureCompleteness.ts`) and in a report older than the key (T141 for the two services, T429 for BGC-MAC and
- * ADMET-AI), in which case a view says the record gives no reason. Only what the report recorded is read: nothing is inferred
+ * ADMET-AI, T430 for BGC-MAP, RAIChU and the RiPP hunter), in which case a view says the record gives no reason. Only what the report recorded is read: nothing is inferred
  * from the SMILES.
  *
  * This is the ONE place a `<tool>_error` key is read (`utils/toolStates.ts` builds the states from it, `chamois.ts` and
@@ -15,7 +15,15 @@
 export type ClassificationService = 'classyfire' | 'npclassifier';
 
 /** Every tool whose record can carry a `<tool>_error` (Chemical Classification and Bioactivity & Properties). */
-export type ToolService = ClassificationService | 'bgc_mac' | 'chamois' | 'molecular_weight' | 'admet_ai' | 'deeppk';
+export type ToolService = ClassificationService | 'bgc_mac' | 'chamois' | 'molecular_weight' | 'admet_ai' | 'deeppk' | StructureService;
+
+/**
+ * The Chemical Structure tools whose record can carry a `<tool>_error` (T430, `metadata.bgc_map_error`, `raichu_error`,
+ * `ripp_hunter_error`): `skipped (--skip-bgc-map)`, `skipped (--skip-raichu)` / `skipped (--engine <engine> runs no RAIChU)`,
+ * `skipped (--skip-ripp)`, or the Chemical Structure step's own warning for the BGC. Absent when the tool ran and answered, for a tool
+ * the route did not ask (the route says why) and in a report written before T430.
+ */
+export type StructureService = 'bgc_map' | 'raichu' | 'ripp_hunter';
 
 export interface ServiceReason {
   /** The recorded text, verbatim. */

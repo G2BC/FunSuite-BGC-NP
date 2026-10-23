@@ -4,7 +4,6 @@ import { ADomainFeature } from '../../types/bgc';
 import { revealFocused } from '../../utils/focusScroll';
 import { FirstDrawableNotes, noteFor, noteName } from '../../utils/firstDrawableCall';
 import { ribbonConfidence } from '../../utils/ribbonConfidence';
-import { RIBBON_EMPTY, type NoEngineWords } from '../../utils/chemicalStructureRecord';
 
 // Both selection props are required (T175): the page owns the one selected domain and shares it with the domain table, so a
 // caller that forgets them fails the type check instead of drawing modules that look clickable and do nothing.
@@ -15,10 +14,10 @@ interface AssemblyRibbonProps {
   selectedDomainId: string | null;
   onSelectDomain: (domain: ADomainFeature) => void;
   /**
-   * The words for a record the Chemical Structure step ran no structure engine for (`noEngineWords`, T203, T244: in its route's word), or null: the Chemical Structure step did
-   * not look for monomers, which is not "none predicted". Required: a caller that forgets it fails the type check.
+   * How the chain was released, as RAIChU recorded it (`raichu_details.cyclisation_type`, `cyclizationCell`), or null when the record holds
+   * none (T430): the end of the chain says nothing of thioesterase release or cyclisation that the record does not.
    */
-  noEngine: NoEngineWords | null;
+  release?: string | null;
   /**
    * The A domains whose module took the first call RAIChU can draw and not the tool's top call (`firstDrawableCalls`, T239; an empty
    * map for a record that has none). Required, like `noEngine`: a caller that forgets it fails the type check instead of leaving
@@ -32,7 +31,7 @@ export const AssemblyRibbon: React.FC<AssemblyRibbonProps> = ({
   domains,
   onSelectDomain,
   selectedDomainId,
-  noEngine,
+  release = null,
   firstDrawable,
 }) => {
   // The chain scrolls sideways on a narrow screen. When the selection changes (a table row picked it, or a module), bring the
@@ -55,13 +54,9 @@ export const AssemblyRibbon: React.FC<AssemblyRibbonProps> = ({
     else if (right > scroller.scrollLeft + scroller.clientWidth) scroller.scrollTo({ left: right - scroller.clientWidth });
   }, [selectedDomainId]);
 
-  if (!monomers || monomers.length === 0) {
-    return (
-      <div className="p-4 rounded-xl bg-slate-50 dark:bg-dark-950/60 border border-slate-200 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400 italic text-center">
-        {noEngine ? noEngine.ribbon : RIBBON_EMPTY}
-      </div>
-    );
-  }
+  // No monomer, no ribbon (T430, decision 52): a frame with a sentence in it is not drawn. Why the chain is empty (a route that assembles
+  // nothing, a RAIChU that did not run or failed) is a row of the tab's list of tools that gave the cluster nothing.
+  if (!monomers || monomers.length === 0) return null;
 
   return (
     <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-dark-900/90 p-5 shadow-sm">
@@ -89,10 +84,10 @@ export const AssemblyRibbon: React.FC<AssemblyRibbonProps> = ({
       {/* Assembly Flow Chain */}
       <div ref={scrollerRef} className="overflow-x-auto pb-3 pt-1">
         <div className="flex items-center gap-2 min-w-max">
-          {/* Initiation Cap */}
+          {/* Start of the chain: a marker, not a result (T430: it claims no loading module the record does not hold) */}
           <div className="flex flex-col items-center px-3 py-2 rounded-xl bg-slate-100 dark:bg-dark-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-600 dark:text-slate-300">
-            <span className="text-caption uppercase tracking-wider text-slate-600 dark:text-slate-400">Loading</span>
-            <span>Initiation</span>
+            <span className="text-caption uppercase tracking-wider text-slate-600 dark:text-slate-400">Start</span>
+            <span>Assembly line</span>
           </div>
 
           <ArrowRight className="w-4 h-4 text-slate-500 dark:text-slate-400 shrink-0" aria-hidden="true" />
@@ -214,10 +209,10 @@ export const AssemblyRibbon: React.FC<AssemblyRibbonProps> = ({
 
           <ArrowRight className="w-4 h-4 text-slate-500 dark:text-slate-400 shrink-0" aria-hidden="true" />
 
-          {/* Termination Cap */}
+          {/* End of the chain: the release RAIChU recorded, else just the end (T430: never a constant "TE / Cyclization") */}
           <div className="flex flex-col items-center px-3 py-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
-            <span className="text-caption uppercase tracking-wider text-emerald-700 dark:text-emerald-500">Release</span>
-            <span>TE / Cyclization</span>
+            <span className="text-caption uppercase tracking-wider text-emerald-700 dark:text-emerald-500">End</span>
+            <span className="[overflow-wrap:anywhere] text-center">{release ? `Release: ${release}` : 'Assembly line'}</span>
           </div>
         </div>
       </div>

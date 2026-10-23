@@ -48,7 +48,9 @@ const ProteinList: React.FC<{ proteins: FunbgcexProteinView[]; testId: string }>
 );
 
 export const FunbgcexRippCallBlock: React.FC<{ view: FunbgcexRippView; headingId: string }> = ({ view, headingId }) => {
-  if (view.state === 'not_recorded') return null;
+  // Nothing to show, nothing drawn (T430, decision 52): "FunBGCeX called no RiPP precursor" in a frame is not drawn. The tab's list says the
+  // RiPP hunter did not run, and `NothingRecordedLine` that the record holds no FunBGCeX call.
+  if (view.state !== 'calls') return null;
   return (
     <section
       aria-labelledby={headingId}
@@ -59,21 +61,17 @@ export const FunbgcexRippCallBlock: React.FC<{ view: FunbgcexRippView; headingId
         {FUNBGCEX_RIPP_TITLE}
       </h5>
       <p className="text-caption text-slate-600 dark:text-slate-400">{FUNBGCEX_RIPP_MEANING}</p>
-      {view.state === 'none' ? (
-        <p className="text-xs text-slate-600 dark:text-slate-400">{view.text}</p>
-      ) : (
-        view.calls.map((call) => (
-          <div key={call.provenance} className="space-y-2">
-            <p className="text-caption font-mono text-slate-600 dark:text-slate-400">{call.provenance}</p>
-            <ProteinList proteins={call.precursors} testId="funbgcex-ripp-precursors" />
-            {call.ustyNote !== null ? (
-              <p className="text-xs text-slate-600 dark:text-slate-400">{call.ustyNote}</p>
-            ) : (
-              <ProteinList proteins={call.usty} testId="funbgcex-usty-homologues" />
-            )}
-          </div>
-        ))
-      )}
+      {view.calls.map((call) => (
+        <div key={call.provenance} className="space-y-2">
+          <p className="text-caption font-mono text-slate-600 dark:text-slate-400">{call.provenance}</p>
+          <ProteinList proteins={call.precursors} testId="funbgcex-ripp-precursors" />
+          {call.ustyNote !== null ? (
+            <p className="text-xs text-slate-600 dark:text-slate-400">{call.ustyNote}</p>
+          ) : (
+            <ProteinList proteins={call.usty} testId="funbgcex-usty-homologues" />
+          )}
+        </div>
+      ))}
     </section>
   );
 };
