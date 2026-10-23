@@ -1,11 +1,12 @@
-import React, { useRef, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { Table, Search, Dna, ClipboardList } from 'lucide-react';
 import { ConsolidatedBGC, GeneFeature } from '../../types/bgc';
 import { geneRole } from '../../utils/geneColour';
 import { strandClause, strandMark } from '../../utils/geneStrand';
 import { NO_PRODUCT_RECORDED } from '../../utils/geneProduct';
 import { useHeightVariable } from '../../utils/useHeightVariable';
-import { bgcAnnotation, geneAnnotation } from '../../utils/annotationRecord';
+import { annotationAbsenceNote, bgcAnnotateStates, bgcAnnotation, geneAbsenceNote, geneAnnotation } from '../../utils/annotationRecord';
+import { useBgcData } from '../../context/BgcDataContext';
 import { EvidenceLevelBadge } from '../annotation/AnnotationBadges';
 
 /**
@@ -40,6 +41,8 @@ export const GeneFeatureTable: React.FC<GeneFeatureTableProps> = ({
   const theadRef = useRef<HTMLTableSectionElement>(null);
   useHeightVariable(theadRef, '--thead-height', scrollerRef);
   // T281: one sentence above the table when BGC Annotate gives the cluster's genes no role, saying why
+  const { report, servedSampleId } = useBgcData();
+  const states = useMemo(() => bgcAnnotateStates(report.metadata, servedSampleId !== null), [report.metadata, servedSampleId]);
   const annotation = bgcAnnotation(bgc);
   const selectedAnnotation = selectedGene ? geneAnnotation(selectedGene, bgc) : null;
   // T371: the role the table and the panel show, and its source, from the one helper
@@ -47,6 +50,9 @@ export const GeneFeatureTable: React.FC<GeneFeatureTableProps> = ({
 
   // A gene is what the input file names it (decision 34, T261): its locus tag, gene name and product. FunSuite reads no
   // functional annotation from the input file, so there is none to search or show here.
+  // The Level column is drawn when BGC Annotate gave some gene a level; otherwise every cell would read "Not computed" and the note above says why
+  // (T432: a column in which no row has a value is an empty component).
+  const showLevel = genes.some((gene) => geneRole(gene, bgc).level !== null);
   const filteredGenes = genes.filter((g) => {
     const term = searchTerm.toLowerCase();
     return (
@@ -97,7 +103,7 @@ export const GeneFeatureTable: React.FC<GeneFeatureTableProps> = ({
             </p>
             {annotation.state !== 'annotated' && (
               <p data-testid="gene-annotation-note" className="text-xs text-slate-700 dark:text-slate-300 [overflow-wrap:anywhere]">
-                Roles from the BGC Mining tools: BGC Annotate&apos;s role and level are not computed. {annotation.note}
+                Roles from the BGC Mining tools: BGC Annotate&apos;s role and level are not computed. {annotationAbsenceNote(states, annotation.state, annotation.note)}
               </p>
             )}
           </div>
@@ -122,7 +128,7 @@ export const GeneFeatureTable: React.FC<GeneFeatureTableProps> = ({
               <tr>
                 <th scope="col" className="py-3 pl-2">Locus Tag / Name</th>
                 <th scope="col" className="py-3 pr-3">Role (Source)</th>
-                <th scope="col" className="py-3 pr-3">Level</th>
+                {showLevel && <th scope="col" className="py-3 pr-3">Level</th>}
                 <th scope="col" className="py-3">Coordinates (Strand)</th>
                 <th scope="col" className="py-3">Product</th>
               </tr>
@@ -181,15 +187,17 @@ export const GeneFeatureTable: React.FC<GeneFeatureTableProps> = ({
                     </td>
 
                     {/* BGC Annotate's evidence level (T281), or why there is none: the role is then the BGC Mining tools' */}
-                    <td className="py-3 pr-3">
-                      {role.level ? (
-                        <EvidenceLevelBadge level={role.level} />
-                      ) : (
-                        <span className="text-xs text-slate-600 dark:text-slate-400 whitespace-nowrap">
-                          {role.noAnnotation === 'not_in_summary' ? 'Not in the summary' : 'Not computed'}
-                        </span>
-                      )}
-                    </td>
+                    {showLevel && (
+                      <td className="py-3 pr-3">
+                        {role.level ? (
+                          <EvidenceLevelBadge level={role.level} />
+                        ) : (
+                          <span className="text-xs text-slate-600 dark:text-slate-400 whitespace-nowrap">
+                            {role.noAnnotation === 'not_in_summary' ? 'Not in the summary' : 'Not computed'}
+                          </span>
+                        )}
+                      </td>
+                    )}
 
                     {/* Coordinates */}
                     <td className="py-3 font-mono text-xs text-slate-600 dark:text-slate-300 whitespace-nowrap">
@@ -269,7 +277,7 @@ export const GeneFeatureTable: React.FC<GeneFeatureTableProps> = ({
               </>
             ) : (
               <p className="text-xs text-slate-700 dark:text-slate-300 [overflow-wrap:anywhere]">
-                <span className="font-semibold">BGC Annotate: not computed.</span> {selectedAnnotation?.note}
+                <span className="font-semibold">BGC Annotate: not computed.</span> {selectedAnnotation && geneAbsenceNote(states, selectedAnnotation)}
               </p>
             )}
           </div>

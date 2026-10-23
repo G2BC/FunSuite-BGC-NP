@@ -8,7 +8,7 @@ import type {
   GeneFeature,
   IntegrityStatus,
 } from '../types/bgc';
-import { BGC_ANNOTATE, CHEMICAL_STRUCTURE, stepTitle } from './steps.ts';
+import { BGC_ANNOTATE, BGC_MINING, CHEMICAL_STRUCTURE, stepTitle } from './steps.ts';
 
 /**
  * BGC Annotate's summaries in the words the page uses (T281; `docs/bgc_annotate.md` §2.2, §4, §5, §6; data dictionary §8).
@@ -1032,3 +1032,365 @@ export function geneAnnotation(
   if (!isObject(raw) || !strings(bgcRaw.locus_tags).includes(gene.locus_tag)) return { state: 'not_in_summary', note: GENE_NOT_IN_SUMMARY };
   return { state: 'annotated', gene: geneSummary(raw, bgcRun) };
 }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// How the run ended: the annotators and their tools, in the report's words (T432, board decision 52)
+// ---------------------------------------------------------------------------------------------------------------------
+
+/**
+ * "When a tool as ClassyFire is not able to run, this information must be shown in the web interface. Do not show empty frontend
+ * components." (the user, 2026-10-22). The summaries of a gene and of a BGC say which annotators searched them (`tools_run`) and nothing
+ * of why one did not: a failed annotator, one the run did not list and the opt-in `cupp` were all "not run (not requested, or failed: the
+ * run's report says which)", and the page never read that report. The server's merge now puts the report's tool runs in
+ * `metadata.bgc_annotate` of the dataset (`BgcAnnotateStates`, data dictionary §8.O); this section is its ONE reader.
+ *
+ * - NOTHING IS INFERRED. An annotator is `ran`, `partial`, `failed` or `not_requested` by what its tool runs record, with the reason
+ *   the report records for each tool that did not run, unchanged ("The record gives no reason." where it records none). An annotator
+ *   the record does not list, and a dataset with no record at all, are `not recorded`: the views then say what they said before (an
+ *   annotator "did not run", the cause unknown) and name no cause.
+ * - THE OPT-IN `cupp` left out is a choice, not a failure: it is one plain line, never a row. Requested and failed, it is a row.
+ * - ONE REASON, SAID ONCE. Annotators whose runs share a state and a reason (twelve left out by one `--annotators` list) are one group.
+ */
+
+/** The annotators of `annotation_vocab.yaml` a run has to ask for (`default: false`): `annotationRecord.test.mjs` compares it with the file. */
+export const OPT_IN_ANNOTATORS: readonly string[] = ['cupp'];
+
+/**
+ * The annotators that write BGC-level evidence rows (`bgc_rows = True` in `bgc_annotate/`): the vocabulary's feature types of BGC scope are
+ * theirs alone (`annotationRecord.test.mjs`). The BGC-level section of the tab names their states when it has no row to show.
+ */
+export const BGC_LEVEL_ANNOTATORS: readonly string[] = ['antismash_harvest', 'context_ingest'];
+
+/** The words of a tool run's status, and of an annotator rolled up from its tool runs. */
+export const TOOL_RUN_WORDS = { done: 'Ran', failed: 'Failed', not_requested: 'Not requested' } as const;
+export const ANNOTATOR_STATE_WORDS = { ran: 'Ran', partial: 'Partly ran', failed: 'Failed', not_requested: 'Not requested' } as const;
+
+export type ToolRunStatus = keyof typeof TOOL_RUN_WORDS;
+export type AnnotatorStateKind = keyof typeof ANNOTATOR_STATE_WORDS;
+
+/** The sentence for a tool run that did not run and whose report gives no reason (the same sentence as the other steps'). */
+export const ANNOTATOR_NO_REASON_RECORDED = 'The record gives no reason.';
+
+/** A dataset with no tool-run record (a sample with no BGC Annotate report, or a file written before T432): no cause is named. */
+export const ANNOTATE_STATES_NOT_RECORDED = `The loaded dataset records no ${STEP} tool run, so it cannot say why an annotator did not run: the sample's bgc_annotate/bgc_annotate.json (tool_runs) does.`;
+
+/**
+ * A sample the server served with no tool-run record: the merge writes the record whenever the sample has a BGC Annotate report (and refuses to
+ * serve one it cannot read), so there is no report. The three-way sentence of a dataset opened from a file is for that dataset only.
+ */
+export const ANNOTATION_NO_REPORT_FOUND = `The server found no ${STEP} report for this sample: ${STEP} has not run on it (it runs beside ${BESIDE}, so it may still be running).`;
+
+/** One tool run of an annotator, in the report's words. */
+export interface AnnotatorToolView {
+  tool: string;
+  status: ToolRunStatus;
+  word: string;
+  /** The report's reason for a run that failed or was not requested, unchanged; `null` for a run that is done. */
+  reason: string | null;
+  version: string | null;
+  searched: number | null;
+  withRows: number | null;
+  /** `12 of 177 proteins with a row` for a run that is done. */
+  rowsWords: string | null;
+}
+
+/** One annotator, rolled up from its tool runs: `ran` (every tool done), `partial` (some done), `failed` (none done, one failed), `not_requested`. */
+export interface AnnotatorStateView {
+  annotator: string;
+  optIn: boolean;
+  kind: AnnotatorStateKind;
+  word: string;
+  tools: AnnotatorToolView[];
+  /** The tools that did not run (failed or not requested), with their reasons. */
+  notRun: AnnotatorToolView[];
+}
+
+/** Reconciliation's own run (`annotation_reconcile`), which writes the summaries: a failed one leaves the dataset with none. */
+export type ReconciliationStateView = { state: 'done' } | { state: 'failed'; reason: string } | { state: 'not_recorded' };
+
+export interface NotPlacedView {
+  bgcs: number;
+  genes: number;
+  first: string;
+  words: string;
+}
+
+export type AnnotateStatesView =
+  | {
+      state: 'not_recorded';
+      note: string;
+      /** The dataset is the server's answer for a sample (not a file): the merge writes the record whenever the sample has a report, so there is none. */
+      served: boolean;
+    }
+  | {
+      state: 'recorded';
+      /** The report's `status`: `annotated`, or `no_annotator_run`. */
+      reportStatus: string;
+      annotators: AnnotatorStateView[];
+      reconciliation: ReconciliationStateView;
+      notPlaced: NotPlacedView | null;
+    };
+
+export const ANNOTATE_STATES_NOT_RECORDED_VIEW: AnnotateStatesView = { state: 'not_recorded', note: ANNOTATE_STATES_NOT_RECORDED, served: false };
+
+const TOOL_RUN_STATUSES = Object.keys(TOOL_RUN_WORDS);
+
+function toolView(entry: Record<string, unknown>): AnnotatorToolView | null {
+  const tool = text(entry.tool);
+  const status = text(entry.status);
+  if (tool === null || status === null || !TOOL_RUN_STATUSES.includes(status)) return null;
+  const run = status as ToolRunStatus;
+  const searched = count(entry.keys_searched);
+  const withRows = count(entry.keys_with_rows);
+  return {
+    tool,
+    status: run,
+    word: TOOL_RUN_WORDS[run],
+    reason: run === 'done' ? null : (text(entry.reason) ?? ANNOTATOR_NO_REASON_RECORDED),
+    version: text(entry.tool_version),
+    searched,
+    withRows,
+    rowsWords: run === 'done' && searched !== null && withRows !== null ? `${withRows} of ${searched} ${searched === 1 ? 'protein' : 'proteins'} with a row` : null,
+  };
+}
+
+function annotatorKind(tools: readonly AnnotatorToolView[]): AnnotatorStateKind {
+  const done = tools.filter((tool) => tool.status === 'done').length;
+  if (done === tools.length) return 'ran';
+  if (done > 0) return 'partial';
+  return tools.some((tool) => tool.status === 'failed') ? 'failed' : 'not_requested';
+}
+
+/**
+ * The dataset's record of how BGC Annotate's run ended (`report.metadata`), as the views word it: the annotators in the vocabulary's order
+ * (any other after them, in the report's order) with the state of each, reconciliation's run, and the summaries the merge could not place.
+ * A record that is not what the server writes is `not_recorded`, never a state; `served` says the dataset is the server's answer for a sample.
+ */
+export function bgcAnnotateStates(metadata?: unknown, served = false): AnnotateStatesView {
+  const raw = isObject(metadata) ? metadata.bgc_annotate : undefined;
+  if (!isObject(raw) || !Array.isArray(raw.tool_runs)) return served ? { state: 'not_recorded', note: ANNOTATE_STATES_NOT_RECORDED, served } : ANNOTATE_STATES_NOT_RECORDED_VIEW;
+  const byAnnotator = new Map<string, AnnotatorToolView[]>();
+  let reconciliation: ReconciliationStateView = { state: 'not_recorded' };
+  for (const entry of raw.tool_runs.filter(isObject)) {
+    const annotator = text(entry.annotator);
+    const view = toolView(entry);
+    if (annotator === null || view === null) continue;
+    if (annotator === RECONCILE_ANNOTATOR) {
+      reconciliation = view.status === 'done' ? { state: 'done' } : { state: 'failed', reason: view.reason ?? ANNOTATOR_NO_REASON_RECORDED };
+      continue;
+    }
+    byAnnotator.set(annotator, [...(byAnnotator.get(annotator) ?? []), view]);
+  }
+  const order = (name: string) => {
+    const at = ANNOTATORS.indexOf(name);
+    return at < 0 ? ANNOTATORS.length : at;
+  };
+  const names = [...byAnnotator.keys()].sort((a, b) => order(a) - order(b));
+  const annotators = names.map((annotator): AnnotatorStateView => {
+    const tools = byAnnotator.get(annotator) ?? [];
+    const kind = annotatorKind(tools);
+    return { annotator, optIn: OPT_IN_ANNOTATORS.includes(annotator), kind, word: ANNOTATOR_STATE_WORDS[kind], tools, notRun: tools.filter((tool) => tool.status !== 'done') };
+  });
+  const placed = isObject(raw.not_placed) ? raw.not_placed : null;
+  const bgcs = placed ? (count(placed.bgcs) ?? 0) : 0;
+  const genes = placed ? (count(placed.genes) ?? 0) : 0;
+  const first = placed ? (text(placed.first) ?? '') : '';
+  const notPlaced: NotPlacedView | null =
+    placed && bgcs + genes > 0
+      ? {
+          bgcs,
+          genes,
+          first,
+          words: `${STEP}'s report names ${bgcs} ${bgcs === 1 ? 'BGC' : 'BGCs'} and ${genes} ${genes === 1 ? 'gene' : 'genes'} the loaded dataset does not hold${first === '' ? '' : ` (first: ${first})`}, so those summaries were not placed. Re-run ${STEP} on this ${stepTitle(BGC_MINING)} result.`,
+        }
+      : null;
+  return { state: 'recorded', reportStatus: text(raw.status) ?? '', annotators, reconciliation, notPlaced };
+}
+
+/** The state of one annotator, or `null` when the dataset records none for it (no record at all, or an annotator the report does not list). */
+export function annotatorState(view: AnnotateStatesView, annotator: string): AnnotatorStateView | null {
+  return view.state === 'recorded' ? (view.annotators.find((entry) => entry.annotator === annotator) ?? null) : null;
+}
+
+/** One state of the annotators that did not (fully) run, with the reason said once: the annotators (or `annotator / tool`) that share it. */
+export interface AnnotatorStateGroup {
+  kind: 'failed' | 'not_requested';
+  reason: string;
+  /** The members, `eggnog_mapper` for an annotator of one tool and `localization / Phobius` for one tool of an annotator that ran others. */
+  members: { annotator: string; tool: string; label: string; partial: boolean }[];
+}
+
+/**
+ * What the sample's statement lists: the tool runs that did not run, grouped by state and reason (failures first, then those not requested, each
+ * in the vocabulary's order). The opt-in annotators left out are not here (`optInLeftOut`); a failed or partly run one is.
+ */
+export function annotatorStateGroups(view: AnnotateStatesView): AnnotatorStateGroup[] {
+  if (view.state !== 'recorded') return [];
+  const groups = new Map<string, AnnotatorStateGroup>();
+  for (const annotator of view.annotators) {
+    if (annotator.optIn && annotator.kind === 'not_requested') continue;
+    for (const tool of annotator.notRun) {
+      const kind = tool.status === 'failed' ? 'failed' : 'not_requested';
+      const reason = tool.reason ?? ANNOTATOR_NO_REASON_RECORDED;
+      const key = `${kind}\u0000${reason}`;
+      const group = groups.get(key) ?? { kind, reason, members: [] };
+      const several = annotator.tools.length > 1;
+      group.members.push({ annotator: annotator.annotator, tool: tool.tool, label: several ? `${annotator.annotator} / ${tool.tool}` : annotator.annotator, partial: annotator.kind === 'partial' });
+      groups.set(key, group);
+    }
+  }
+  const rank = (kind: AnnotatorStateGroup['kind']) => (kind === 'failed' ? 0 : 1);
+  return [...groups.values()].sort((a, b) => rank(a.kind) - rank(b.kind));
+}
+
+/** The opt-in annotators the run did not ask for (`cupp`): one plain line, never a row, with the reason the report records. */
+export function optInLeftOut(view: AnnotateStatesView): { annotator: string; tool: string; reason: string }[] {
+  if (view.state !== 'recorded') return [];
+  return view.annotators
+    .filter((entry) => entry.optIn && entry.kind === 'not_requested')
+    .map((entry) => ({ annotator: entry.annotator, tool: entry.tools[0]?.tool ?? entry.annotator, reason: entry.notRun[0]?.reason ?? ANNOTATOR_NO_REASON_RECORDED }));
+}
+
+/** Is there anything to say about how the run ended: a tool that did not run, an opt-in left out, a failed reconciliation, summaries not placed? */
+export function hasAnnotateStatesToSay(view: AnnotateStatesView): boolean {
+  return (
+    view.state === 'recorded' &&
+    (annotatorStateGroups(view).length > 0 || optInLeftOut(view).length > 0 || view.reconciliation.state === 'failed' || view.notPlaced !== null)
+  );
+}
+
+/** Why a value only one annotator sets is not shown, in the report's words for that annotator. */
+export type AnnotatorNotRunView =
+  | { state: 'not_recorded' }
+  | { state: 'recorded'; kind: AnnotatorStateKind; word: string; reasons: { tool: string; word: string; reason: string }[] };
+
+/** The word a cell prints for an annotator that gave it nothing: `Failed`, `Not requested`, or `Not searched` for one that ran but not on this gene or cluster. */
+export const NOT_SEARCHED_WORD = 'Not searched';
+
+/**
+ * What a cell, a card or a drawer says for an annotator that did not search the gene or cluster it is about: its recorded state, or
+ * `not_recorded` (the dataset records none: the caller says what it said before and names no cause).
+ */
+export function annotatorNotRun(view: AnnotateStatesView, annotator: string): AnnotatorNotRunView {
+  const entry = annotatorState(view, annotator);
+  if (entry === null) return { state: 'not_recorded' };
+  const word = entry.kind === 'failed' ? TOOL_RUN_WORDS.failed : entry.kind === 'not_requested' ? TOOL_RUN_WORDS.not_requested : NOT_SEARCHED_WORD;
+  return { state: 'recorded', kind: entry.kind, word, reasons: entry.notRun.map((tool) => ({ tool: tool.tool, word: tool.word, reason: tool.reason ?? ANNOTATOR_NO_REASON_RECORDED })) };
+}
+
+/** The tool runs of one annotator, for a block that names each tool's state (the localization block of a gene's evidence). */
+export function annotatorTools(view: AnnotateStatesView, annotator: string): AnnotatorToolView[] | null {
+  return annotatorState(view, annotator)?.tools ?? null;
+}
+
+/**
+ * What the page or the tab says in place of a summary it has none of: the cause the dataset records (reconciliation, which writes the
+ * summaries, failed, with its reason; or the summaries could not be placed), else the fixed sentence of the state (`fallback`: the alternatives
+ * a dataset with no record can only list). A run that ran no annotator keeps its sentence: the annotators' states follow it.
+ */
+export function annotationAbsenceNote(view: AnnotateStatesView, state: 'not_in_dataset' | 'no_annotator', fallback: string): string {
+  if (state !== 'not_in_dataset') return fallback;
+  if (view.state !== 'recorded') return view.served ? ANNOTATION_NO_REPORT_FOUND : fallback;
+  if (view.reconciliation.state === 'failed') return `The loaded dataset holds no ${STEP} summary: reconciliation, which writes them, failed. Reason recorded: ${view.reconciliation.reason}`;
+  return view.notPlaced?.words ?? fallback;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The gene table's columns: one that no gene has a value for is not drawn (T432)
+// ---------------------------------------------------------------------------------------------------------------------
+
+/** A column of the gene table: drawn, or left out because no gene has a value (`not_run`: no gene was searched by the annotator that fills it). */
+export type GeneColumnState = { shown: true } | { shown: false; why: 'not_run'; annotator: string } | { shown: false; why: 'no_value' };
+
+export interface GeneColumnsView {
+  proteinClass: GeneColumnState;
+  integrity: GeneColumnState;
+  localization: GeneColumnState;
+  flags: GeneColumnState;
+}
+
+/**
+ * Which of the optional columns of the BGC tab's gene table have a value for some gene of the cluster. A column in which no gene has one is not
+ * drawn (a column of "Not run" or of dashes is an empty component): a line above the table says why, in the annotator's recorded state. The
+ * genes counted are those the summary lists; a gene it does not list has no value in any column.
+ */
+export function geneColumns(bgc: Pick<ConsolidatedBGC, 'annotation' | 'genes'>): GeneColumnsView {
+  const views = (bgc.genes ?? []).map((gene) => geneAnnotation(gene, bgc)).flatMap((view) => (view.state === 'annotated' ? [view.gene] : []));
+  const column = (has: (gene: GeneSummaryView) => boolean, notRun?: { annotator: string; every: (gene: GeneSummaryView) => boolean }): GeneColumnState => {
+    if (views.some(has)) return { shown: true };
+    if (notRun && views.length > 0 && views.every(notRun.every)) return { shown: false, why: 'not_run', annotator: notRun.annotator };
+    return { shown: false, why: 'no_value' };
+  };
+  return {
+    proteinClass: column((gene) => gene.classWord !== null),
+    integrity: column((gene) => gene.integrity.state === 'value', { annotator: 'catalytic_integrity', every: (gene) => gene.integrity.state === 'not_run' }),
+    localization: column((gene) => gene.localization.state === 'value' || gene.tmCount.state === 'value', {
+      annotator: 'localization',
+      every: (gene) => gene.localization.state === 'not_run' && gene.tmCount.state === 'not_run',
+    }),
+    flags: column((gene) => gene.flags.length > 0 || gene.conflicts.length > 0),
+  };
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The words of a cell, a column or a note that has no summary or no value to show, from the recorded states (T432)
+// ---------------------------------------------------------------------------------------------------------------------
+
+/** A gene the BGC's summary does not list, in a dataset that records how the run ended and no cause for it: the summary is silent, and so is the record. */
+export const GENE_NOT_IN_SUMMARY_NO_REASON = `${STEP}'s summary of this cluster does not list this gene. ${ANNOTATOR_NO_REASON_RECORDED}`;
+
+/** The note under a gene with no summary of its own (the gene panel, the gene table): the recorded cause where the dataset records one, else the fixed sentence. */
+export function geneAbsenceNote(states: AnnotateStatesView, view: { state: 'not_in_dataset' | 'no_annotator' | 'not_in_summary'; note: string }): string {
+  if (view.state !== 'not_in_summary') return annotationAbsenceNote(states, view.state, view.note);
+  if (states.state !== 'recorded') return view.note;
+  return states.notPlaced?.words ?? GENE_NOT_IN_SUMMARY_NO_REASON;
+}
+
+/** Why the cluster's genes have no BGC Annotate role, in a few words (the track's legend): the recorded cause, or what the state itself says. */
+export function annotationShortCause(states: AnnotateStatesView, state: 'not_in_dataset' | 'no_annotator'): string {
+  if (state === 'no_annotator') return 'its run ran no annotator';
+  if (states.state === 'not_recorded' && states.served) return 'the server found no BGC Annotate report for this sample';
+  if (states.state === 'recorded') {
+    if (states.reconciliation.state === 'failed') return 'its reconciliation failed, so the dataset holds no summary';
+    if (states.notPlaced !== null) return 'its summaries were not placed in this dataset';
+  }
+  return 'the dataset holds no summary of this cluster';
+}
+
+/** The annotators a cluster's summary lists as not having searched it, split by their recorded state (the step table's Annotators cell). */
+export interface NotRunSplit {
+  failed: string[];
+  notRequested: string[];
+  /** The opt-in ones the run did not ask for: said once on the page, not in the cell. */
+  optIn: string[];
+  /** Annotators that ran on the sample and searched nothing of this cluster. */
+  notSearched: string[];
+  /** The ones the dataset records no state for: the cell says "Not run" and names no cause. */
+  unlisted: string[];
+}
+
+export function splitNotRun(states: AnnotateStatesView, names: readonly string[]): NotRunSplit {
+  const split: NotRunSplit = { failed: [], notRequested: [], optIn: [], notSearched: [], unlisted: [] };
+  for (const name of names) {
+    const entry = annotatorState(states, name);
+    if (entry === null) split.unlisted.push(name);
+    else if (entry.kind === 'failed') split.failed.push(name);
+    else if (entry.kind === 'not_requested') (entry.optIn ? split.optIn : split.notRequested).push(name);
+    else split.notSearched.push(name);
+  }
+  return split;
+}
+
+/** The states of the annotators that write BGC-level rows, for the section that has none to show (`null`: the dataset records none). */
+export function bgcLevelStates(states: AnnotateStatesView): { annotator: string; word: string; reasons: string[] }[] | null {
+  if (states.state !== 'recorded') return null;
+  const listed = BGC_LEVEL_ANNOTATORS.flatMap((name) => {
+    const entry = annotatorState(states, name);
+    return entry === null ? [] : [{ annotator: name, word: entry.word, reasons: entry.notRun.map((tool) => tool.reason ?? ANNOTATOR_NO_REASON_RECORDED) }];
+  });
+  return listed.length > 0 ? listed : null;
+}
+
+/** A BGC whose summary lists no gene: there is nothing to count per role or per evidence level, and the page says so rather than draw empty lists. */
+export const SUMMARY_LISTS_NO_GENE = `${STEP}'s summary of this cluster lists no gene, so there are no genes per role or per evidence level to count.`;
+export const SUMMARY_LISTS_NO_GENE_CELL = 'No gene in the summary';

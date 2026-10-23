@@ -1,8 +1,27 @@
 import React, { useRef, useState } from 'react';
 import { ChevronDown, ChevronRight, Rows3 } from 'lucide-react';
-import type { ContextRowsView } from '../../utils/annotationRecord';
+import { bgcLevelStates, type AnnotateStatesView, type ContextRowsView } from '../../utils/annotationRecord';
 import { EvidenceRowsTable } from './EvidenceRowsTable';
 import { RowsStateNote } from './RowsStateNote';
+
+/**
+ * Who writes the BGC-level rows, in the section that has none to show (T432): the two annotators that do, each with its recorded state and, for
+ * one that did not run, the reason the report records. Nothing is drawn for a dataset that records no tool run.
+ */
+const BgcLevelAnnotators: React.FC<{ states: AnnotateStatesView }> = ({ states }) => {
+  const listed = bgcLevelStates(states);
+  if (listed === null) return null;
+  return (
+    <ul data-testid="bgc-level-annotators" aria-label="The annotators that write BGC-level rows" className="space-y-0.5 list-none text-xs text-slate-700 dark:text-slate-300 [overflow-wrap:anywhere]">
+      {listed.map((entry) => (
+        <li key={entry.annotator}>
+          <span className="font-mono font-semibold text-slate-900 dark:text-slate-100">{entry.annotator}</span>: <span className="font-semibold">{entry.word}</span>
+          {entry.reasons.length > 0 && `. ${entry.reasons.join(' ')}`}
+        </li>
+      ))}
+    </ul>
+  );
+};
 
 /**
  * The BGC-level evidence rows of one BGC (T281, spec §3.2, data dictionary §8.E `context_rows`): what an annotator found about
@@ -16,7 +35,7 @@ import { RowsStateNote } from './RowsStateNote';
  * to "loading"), so the section, which stays through every state, takes the keyboard focus when it is pressed (T412, as the gene
  * drawer does, T352): the focus is never left on `<body>`.
  */
-export const BgcEvidenceRows: React.FC<{ rows: ContextRowsView; onRetry: () => void }> = ({ rows, onRetry }) => {
+export const BgcEvidenceRows: React.FC<{ rows: ContextRowsView; states: AnnotateStatesView; onRetry: () => void }> = ({ rows, states, onRetry }) => {
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
   const sectionRef = useRef<HTMLElement>(null);
   // "Ask the server again" is not drawn once the rows are being asked for again, which would drop the focus on the body (WCAG 2.2 SC 2.4.3):
@@ -59,7 +78,10 @@ export const BgcEvidenceRows: React.FC<{ rows: ContextRowsView; onRetry: () => v
       </div>
 
       {rows.state !== 'rows' ? (
-        <RowsStateNote state={rows.state} note={rows.note} testId="bgc-evidence-rows-empty" onRetry={askAgain} />
+        <>
+          <RowsStateNote state={rows.state} note={rows.note} testId="bgc-evidence-rows-empty" onRetry={askAgain} />
+          {rows.state === 'none' && <BgcLevelAnnotators states={states} />}
+        </>
       ) : (
         <ul className="space-y-2 list-none">
           {rows.groups.map((group) => {

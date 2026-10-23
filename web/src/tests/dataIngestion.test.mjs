@@ -2689,3 +2689,55 @@ describe('the BGC Mining run records are typed in models.py, bgc.ts and the data
     assert.ok(dictionary.includes('BiG-SCAPE was skipped on request (--skip-bigscape)'));
   });
 });
+
+// T432 (board decision 52): the dataset carries how BGC Annotate's run ended (`metadata.bgc_annotate`: the report's tool runs with their recorded
+// reasons), because the summaries on the genes and BGCs say nothing of why an annotator did not run. models.py declares the three entities, bgc.ts
+// types them, the dictionary (§8.O) documents them, and the server's merge writes the key the web reads.
+describe('The dataset records how BGC Annotate\'s run ended, in all three places (T432)', () => {
+  const models = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'consolidation', 'models.py'), 'utf-8');
+  const types = fs.readFileSync(path.join(webDir, 'src', 'types', 'bgc.ts'), 'utf-8');
+  const dictionary = fs.readFileSync(path.join(repoRoot, 'docs', 'data_dictionary.md'), 'utf-8');
+  const runner = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'server', 'pipeline_runner.py'), 'utf-8');
+  const helper = fs.readFileSync(path.join(webDir, 'src', 'utils', 'annotationRecord.ts'), 'utf-8');
+
+  it('types and documents the three entities exactly as models.py declares them', () => {
+    for (const entity of ['AnnotationRunState', 'AnnotationSummariesNotPlaced', 'BgcAnnotateStates']) {
+      const fields = pydanticFields(models, entity);
+      assert.ok(fields.length > 0, `no fields found for ${entity} in models.py`);
+      assert.deepStrictEqual([...tsInterfaceFields(types, entity)].sort(), [...fields].sort(), `bgc.ts ${entity} must declare exactly the models.py fields`);
+      const section = dictionarySection(dictionary, 'BgcAnnotateStates');
+      for (const field of fields) assert.ok(section.includes(`\`${field}\``), `data dictionary §8.O must document ${entity}.${field}`);
+    }
+  });
+
+  it('copies only what a view needs of a tool run, and the key is one word in the server, the helper and the dictionary', () => {
+    assert.deepStrictEqual(pydanticFields(models, 'AnnotationRunState'), ['annotator', 'tool', 'status', 'reason', 'tool_version', 'keys_searched', 'keys_with_rows']);
+    for (const left of ['command', 'inputs', 'databases', 'wall_time_s']) assert.ok(!pydanticFields(models, 'AnnotationRunState').includes(left), `${left} stays in the report`);
+    assert.match(runner, /BGC_ANNOTATE_STATES_KEY = "bgc_annotate"/);
+    assert.match(runner, /metadata\[BGC_ANNOTATE_STATES_KEY\] = bgc_annotate_states\(annotate_report, missing_bgcs, missing_genes\)\.model_dump\(mode="json"\)/);
+    assert.match(helper, /const raw = isObject\(metadata\) \? metadata\.bgc_annotate : undefined;/);
+    assert.ok(dictionarySection(dictionary, 'BgcAnnotateStates').includes('`metadata.bgc_annotate`'));
+    // the status words are the report's (`done`, `failed`, `not_requested`) in all three places
+    assert.match(models, /AnnotationToolRunStatus = Literal\["done", "failed", "not_requested"\]/);
+    assert.ok(types.includes("status: 'done' | 'failed' | 'not_requested';"));
+    assert.match(helper, /TOOL_RUN_WORDS = \{ done: 'Ran', failed: 'Failed', not_requested: 'Not requested' \} as const;/);
+  });
+
+  it('is built from a real report: the three states of the real trees reach the dataset with the report\'s own reasons', () => {
+    const scenarios = JSON.parse(fs.readFileSync(path.join(__dirname, 'annotateStates.scenarios.json'), 'utf-8'));
+    for (const [name, scenario] of Object.entries(scenarios)) {
+      const digest = scenario.metadata.bgc_annotate;
+      if (name === 'norecord') {
+        assert.strictEqual(digest, undefined, 'a sample with no BGC Annotate report has no record');
+        continue;
+      }
+      assert.deepStrictEqual(Object.keys(digest).sort(), ['not_placed', 'reconciliation_version', 'status', 'tool_runs'], name);
+      for (const run of digest.tool_runs) {
+        assert.deepStrictEqual(Object.keys(run).sort(), [...pydanticFields(models, 'AnnotationRunState')].sort(), `${name}: ${run.annotator}`);
+        assert.ok(['done', 'failed', 'not_requested'].includes(run.status));
+        assert.strictEqual(run.status === 'done', run.reason === null, `${name}: ${run.annotator} gives a reason exactly when it did not run`);
+      }
+    }
+    assert.ok(scenarios.failed.metadata.bgc_annotate.tool_runs.some((run) => run.annotator === 'merops' && run.status === 'failed' && /DIAMOND blastp on MEROPS failed/.test(run.reason)));
+  });
+});

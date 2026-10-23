@@ -1,14 +1,23 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { Info } from 'lucide-react';
 import type { ConsolidatedBGC, GeneFeature } from '../../types/bgc';
 import { useBgcData } from '../../context/BgcDataContext';
-import { BGC_ANNOTATE_COMMAND, bgcAnnotation, type BgcSummaryView } from '../../utils/annotationRecord';
+import {
+  ANNOTATE_STATES_NOT_RECORDED_VIEW,
+  BGC_ANNOTATE_COMMAND,
+  annotationAbsenceNote,
+  bgcAnnotateStates,
+  bgcAnnotation,
+  type AnnotateStatesView,
+  type BgcSummaryView,
+} from '../../utils/annotationRecord';
 import { useBgcContextRows } from '../../utils/useBgcContextRows';
 import { useAnnotationExports } from '../../utils/useAnnotationExports';
 import { ClusterGenbankDownload } from '../common/AnnotationExports';
 import { BgcAnnotationCard } from './BgcAnnotationCard';
 import { GeneRoleTable } from './GeneRoleTable';
 import { BgcEvidenceRows } from './BgcEvidenceRows';
+import { AnnotatorStatesPanel } from './AnnotatorStates';
 
 /**
  * The BGC Annotate tab of the BGC page (T281): BGC Annotate's summary of the cluster, every gene with its role and the evidence
@@ -18,26 +27,36 @@ import { BgcEvidenceRows } from './BgcEvidenceRows';
  * an annotated cluster (`utils/useBgcContextRows.ts`) and its rows section says loading, the server's refusal, none or the rows.
  */
 
-/** The not-computed state of the tab, in both themes. */
-export const AnnotationNotComputed: React.FC<{ note: string; command?: boolean }> = ({ note, command = false }) => (
-  <div
-    role="note"
-    data-testid="annotation-not-computed"
-    className="flex items-start gap-2 rounded-2xl border border-dashed border-slate-400 dark:border-slate-600 bg-slate-50 dark:bg-dark-950/40 p-4"
-  >
-    <Info className="w-4 h-4 mt-0.5 shrink-0 text-slate-600 dark:text-slate-400" aria-hidden="true" />
-    <div className="min-w-0 space-y-1.5 text-xs leading-relaxed text-slate-700 dark:text-slate-300">
-      <p className="[overflow-wrap:anywhere]">
-        <span className="font-semibold text-slate-900 dark:text-slate-100">Not computed: </span>
-        {note}
-      </p>
-      {command && (
+/**
+ * The not-computed state of the tab, in both themes. With `states` (the dataset's record of how the run ended, T432) it also names the
+ * annotators that failed or were not requested, with the reason the report records, once, under the note.
+ */
+export const AnnotationNotComputed: React.FC<{ note: string; command?: boolean; states?: AnnotateStatesView }> = ({
+  note,
+  command = false,
+  states = ANNOTATE_STATES_NOT_RECORDED_VIEW,
+}) => (
+  <div className="space-y-3">
+    <div
+      role="note"
+      data-testid="annotation-not-computed"
+      className="flex items-start gap-2 rounded-2xl border border-dashed border-slate-400 dark:border-slate-600 bg-slate-50 dark:bg-dark-950/40 p-4"
+    >
+      <Info className="w-4 h-4 mt-0.5 shrink-0 text-slate-600 dark:text-slate-400" aria-hidden="true" />
+      <div className="min-w-0 space-y-1.5 text-xs leading-relaxed text-slate-700 dark:text-slate-300">
         <p className="[overflow-wrap:anywhere]">
-          Run it on the sample with <code className="font-mono text-slate-900 dark:text-slate-100 [overflow-wrap:anywhere]">{BGC_ANNOTATE_COMMAND}</code>, then reload the
-          sample.
+          <span className="font-semibold text-slate-900 dark:text-slate-100">Not computed: </span>
+          {note}
         </p>
-      )}
+        {command && (
+          <p className="[overflow-wrap:anywhere]">
+            Run it on the sample with <code className="font-mono text-slate-900 dark:text-slate-100 [overflow-wrap:anywhere]">{BGC_ANNOTATE_COMMAND}</code>, then reload the
+            sample.
+          </p>
+        )}
+      </div>
     </div>
+    <AnnotatorStatesPanel states={states} heading="Annotators that did not run, or ran without all their tools" />
   </div>
 );
 
@@ -48,15 +67,16 @@ const AnnotatedPanel: React.FC<{
   selectedGene: GeneFeature | null;
   onSelectGene: (gene: GeneFeature | null) => void;
 }> = ({ bgc, summary, selectedGene, onSelectGene }) => {
-  const { servedSampleId } = useBgcData();
+  const { servedSampleId, report } = useBgcData();
+  const states = useMemo(() => bgcAnnotateStates(report.metadata, servedSampleId !== null), [report.metadata, servedSampleId]);
   const { rows, retry } = useBgcContextRows(bgc, servedSampleId);
   const { exports: annotatedExports } = useAnnotationExports(servedSampleId);
   return (
     <div data-testid="bgc-annotation-panel" className="space-y-6">
       <ClusterGenbankDownload sampleId={servedSampleId} bgcId={bgc.consolidated_id} view={annotatedExports} />
-      <BgcAnnotationCard summary={summary} />
-      <GeneRoleTable bgc={bgc} servedSampleId={servedSampleId} selectedGene={selectedGene} onSelectGene={onSelectGene} />
-      <BgcEvidenceRows rows={rows} onRetry={retry} />
+      <BgcAnnotationCard summary={summary} states={states} />
+      <GeneRoleTable bgc={bgc} states={states} servedSampleId={servedSampleId} selectedGene={selectedGene} onSelectGene={onSelectGene} />
+      <BgcEvidenceRows rows={rows} states={states} onRetry={retry} />
     </div>
   );
 };
@@ -66,11 +86,13 @@ export const BgcAnnotationPanel: React.FC<{
   selectedGene: GeneFeature | null;
   onSelectGene: (gene: GeneFeature | null) => void;
 }> = ({ bgc, selectedGene, onSelectGene }) => {
+  const { report, servedSampleId } = useBgcData();
+  const states = useMemo(() => bgcAnnotateStates(report.metadata, servedSampleId !== null), [report.metadata, servedSampleId]);
   const view = bgcAnnotation(bgc);
   if (view.state !== 'annotated') {
     return (
       <div data-testid="bgc-annotation-panel" className="space-y-6">
-        <AnnotationNotComputed note={view.note} command />
+        <AnnotationNotComputed note={annotationAbsenceNote(states, view.state, view.note)} command states={states} />
       </div>
     );
   }

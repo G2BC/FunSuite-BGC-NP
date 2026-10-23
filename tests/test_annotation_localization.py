@@ -796,5 +796,10 @@ class TestThePreflightAndTheWiring:
 
         _sample, report = annotated
         line = bgc_annotate_card(report)
-        assert "localization: SignalP 0 of 7, DeepTMHMM2 4 of 7, Phobius not run (Phobius was not part of the InterProScan run), " \
-            "funsuite 2 of 7, DeepLoc not run (not installed (licensed, optional))" in line, line
+        # T432: a tool that did not run says the WHOLE reason the report records for it (the text before its first colon was all it said)
+        runs = {run.tool: run for run in report.tool_runs if run.annotator == ANNOTATOR}
+        assert "localization: SignalP 0 of 7, DeepTMHMM2 4 of 7, " in line, line
+        for tool in ("Phobius", "DeepLoc"):
+            assert runs[tool].status == "not_requested" and runs[tool].reason
+            assert f"{tool} not run ({runs[tool].reason})" in line, line
+        assert ", funsuite 2 of 7, " in line, line
