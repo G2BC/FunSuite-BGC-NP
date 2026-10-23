@@ -75,3 +75,18 @@ export function chemicalStructureProblems(prediction?: TierAStructurePrediction 
   }
   return problems;
 }
+
+/** The problems of one prediction that belong to any of these stages (`CHEMICAL_STRUCTURE_STAGE_LABELS` keys), in the order recorded (T430). */
+export const problemsOfStages = (prediction: TierAStructurePrediction | null | undefined, ...stages: string[]): ChemicalStructureProblem[] =>
+  chemicalStructureProblems(prediction).filter((problem) => stages.includes(problem.stage));
+
+/**
+ * Why the structure route of a record could not be computed (T430): the messages of its `routing` entries, joined by `; `, as the
+ * Chemical Structure step recorded them; null when it recorded none. A record that carries no route AND this entry is a routing FAILURE
+ * (`chemical_structure.py`, `_warn_unrouted`), which is not the same as a report written before the routing (no route, no entry):
+ * `utils/structureRoute.ts` tells the two apart with it, and nothing is inferred from the class, the status or the tier.
+ */
+export function routingFailureReason(prediction?: TierAStructurePrediction | null): string | null {
+  const messages = problemsOfStages(prediction, 'routing').map((problem) => problem.message);
+  return messages.length > 0 ? messages.join('; ') : null;
+}

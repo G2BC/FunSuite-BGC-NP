@@ -1440,3 +1440,35 @@ describe('the counts of the captains out of view, never drawn over a marker or a
     }
   });
 });
+
+describe('the rows of the figure when Track 2 is not drawn (T431, decision 52)', () => {
+  const ONE = { titleLines: [1, 0, 1], messageLines: 0, zoomedIn: false, toolRows: 5, captainTrack: false };
+
+  it('start the tool-evidence track where Track 2\'s title was, and keep every other row where it was', () => {
+    assert.deepStrictEqual(trackRows(ONE), { rulerY: 32, consensusTrackY: 80, captainTrackY: 170, toolTrackStartY: 170, totalHeight: 170 + 5 * 24 + 45 });
+    // a zoomed view does not move it: the 195 was the room of Track 2's labels
+    assert.deepStrictEqual(trackRows({ ...ONE, zoomedIn: true }), trackRows(ONE));
+    // the message Track 2 would have said is not drawn, so it takes no room
+    assert.deepStrictEqual(trackRows({ ...ONE, messageLines: 6 }), trackRows(ONE));
+    // a wrapped Track 1 title moves everything under it, a wrapped tool-evidence title grows upwards from the track's start
+    assert.deepStrictEqual(trackRows({ ...ONE, titleLines: [2, 0, 1] }), { rulerY: 32, consensusTrackY: 97, captainTrackY: 187, toolTrackStartY: 187, totalHeight: 187 + 5 * 24 + 45 });
+    assert.strictEqual(trackRows({ ...ONE, titleLines: [1, 0, 3] }).toolTrackStartY, 170 + 2 * TRACK_LINE);
+    assert.strictEqual(trackRows({ ...ONE, titleLines: [1, 5, 1] }).toolTrackStartY, 170, 'a second title that is not drawn takes no line');
+  });
+
+  it('are the rows the figure always had when Track 2 is drawn, asked or not (the default)', () => {
+    const drawn = { titleLines: [1, 1, 1], messageLines: 0, zoomedIn: false, toolRows: 5 };
+    assert.deepStrictEqual(trackRows({ ...drawn, captainTrack: true }), trackRows(drawn));
+    assert.strictEqual(trackRows(drawn).toolTrackStartY, 237);
+    assert.ok(trackRows({ ...drawn, captainTrack: false }).totalHeight < trackRows(drawn).totalHeight, 'without Track 2 the figure is shorter');
+  });
+
+  it('never put the tool-evidence track above Track 1\'s line (random inputs)', () => {
+    const next = generator(43100);
+    for (let trial = 0; trial < 300; trial += 1) {
+      const input = { titleLines: [1 + Math.floor(next() * 4), 0, 1 + Math.floor(next() * 4)], messageLines: Math.floor(next() * 7), zoomedIn: next() < 0.5, toolRows: Math.floor(next() * 10), captainTrack: false };
+      const rows = trackRows(input);
+      assert.ok(rows.toolTrackStartY - rows.consensusTrackY >= 90, `${JSON.stringify(input)}: Track 1 keeps the 90 px under its line that Track 2's title used`);
+    }
+  });
+});

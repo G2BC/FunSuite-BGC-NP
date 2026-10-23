@@ -1,37 +1,32 @@
 import React from 'react';
-import { Target, CheckCircle2, AlertCircle, Info } from 'lucide-react';
-import type { NoEngineWords } from '../../utils/chemicalStructureRecord';
+import { Target, CheckCircle2, AlertCircle } from 'lucide-react';
 
 interface BgcMapScorecardProps {
+  /** The BGC-MAP match probability BGC-MAP produced for the structure. */
   score?: number | null;
-  bgcId: string;
-  /** `metadata.withheld.bgc_map` of the Chemical Structure record: why BGC-MAP was not run (a partial structure, T113). */
-  withheldReason?: string | null;
-  /**
-   * The words for a record the Chemical Structure step ran no structure engine for (`noEngineWords`, T203, T244: in its route's word), or null: there was
-   * no structure for BGC-MAP to score. Required: a caller that forgets it fails the type check.
-   */
-  noEngine: NoEngineWords | null;
 }
 
-export const BgcMapScorecard: React.FC<BgcMapScorecardProps> = ({ score, bgcId, withheldReason, noEngine }) => {
-  const hasScore = score !== null && score !== undefined;
-  const pct = hasScore ? Math.round(score * 100) : 0;
+/**
+ * The BGC-MAP cross-modal match of a structure (upstream BGC-MAP), drawn ONLY for a score BGC-MAP produced (T430, decision 52): a gauge with
+ * "N/A" in it, a "Not Evaluated" badge and a static description are not drawn for a BGC-MAP that was skipped, failed, was not asked (a route that
+ * holds no structure, a partial structure) or has no structure to score. What BGC-MAP did for the cluster, and why, is a row of the tab's
+ * `ToolStatesList` (`utils/toolStates.ts`), with the reason the Chemical Structure step recorded.
+ */
+export const BgcMapScorecard: React.FC<BgcMapScorecardProps> = ({ score }) => {
+  if (score === null || score === undefined) return null;
+  const pct = Math.round(score * 100);
 
   // Rating color & label
   let ratingLabel = 'Putative Alignment';
-  let ratingColor = 'text-amber-700 dark:text-amber-400';
   let ringColor = '#f59e0b';
   let badgeBg = 'bg-amber-50 dark:bg-amber-950/60 border-amber-200 dark:border-amber-800 text-amber-700 dark:text-amber-300';
 
-  if (score && score >= 0.7) {
+  if (score >= 0.7) {
     ratingLabel = 'High Cross-Modal Alignment';
-    ratingColor = 'text-emerald-700 dark:text-emerald-400';
     ringColor = '#10b981';
     badgeBg = 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300';
-  } else if (score && score >= 0.4) {
+  } else if (score >= 0.4) {
     ratingLabel = 'Moderate Cross-Modal Alignment';
-    ratingColor = 'text-cyan-700 dark:text-cyan-400';
     ringColor = '#06b6d4';
     badgeBg = 'bg-cyan-50 dark:bg-cyan-950/60 border-cyan-200 dark:border-cyan-800 text-cyan-700 dark:text-cyan-300';
   }
@@ -68,26 +63,22 @@ export const BgcMapScorecard: React.FC<BgcMapScorecardProps> = ({ score, bgcId, 
               fill="transparent"
               className="text-slate-200 dark:text-slate-800"
             />
-            {hasScore && (
-              <circle
-                cx="48"
-                cy="48"
-                r={radius}
-                stroke={ringColor}
-                strokeWidth="8"
-                fill="transparent"
-                strokeDasharray={circumference}
-                strokeDashoffset={strokeDashoffset}
-                strokeLinecap="round"
-                className="transition-all duration-1000 ease-out"
-              />
-            )}
+            <circle
+              cx="48"
+              cy="48"
+              r={radius}
+              stroke={ringColor}
+              strokeWidth="8"
+              fill="transparent"
+              strokeDasharray={circumference}
+              strokeDashoffset={strokeDashoffset}
+              strokeLinecap="round"
+              className="transition-all duration-1000 ease-out"
+            />
           </svg>
 
           <div className="absolute flex flex-col items-center justify-center text-center">
-            <span className="text-xl font-black text-slate-800 dark:text-slate-100 font-mono">
-              {hasScore ? `${pct}%` : withheldReason || noEngine ? '—' : 'N/A'}
-            </span>
+            <span className="text-xl font-black text-slate-800 dark:text-slate-100 font-mono">{pct}%</span>
             <span className="text-caption uppercase tracking-wider text-slate-500 dark:text-slate-400 font-bold">
               Score
             </span>
@@ -97,26 +88,14 @@ export const BgcMapScorecard: React.FC<BgcMapScorecardProps> = ({ score, bgcId, 
         {/* Evaluation Summary */}
         <div className="flex-1 space-y-2">
           <div className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold border ${badgeBg}`}>
-            {score && score >= 0.4 ? <CheckCircle2 className="w-3.5 h-3.5" /> : <AlertCircle className="w-3.5 h-3.5" />}
-            <span>{hasScore ? ratingLabel : withheldReason ? 'Not Scored' : noEngine ? 'Not Run' : 'Not Evaluated'}</span>
+            {score >= 0.4 ? <CheckCircle2 className="w-3.5 h-3.5" /> : <AlertCircle className="w-3.5 h-3.5" />}
+            <span>{ratingLabel}</span>
           </div>
-
-          {!hasScore && withheldReason ? (
-            <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed break-words" data-testid="bgc-map-withheld">
-              BGC-MAP was not run on this structure: {withheldReason}.
-            </p>
-          ) : !hasScore && noEngine ? (
-            <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed break-words" data-testid="bgc-map-bypassed">
-              {noEngine.bgcMap}
-            </p>
-          ) : (
-            <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-              Multi-attention ensemble probability score validating congruence between the BGC gene sequence and synthesized chemical structure.
-            </p>
-          )}
+          <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+            Multi-attention ensemble probability score validating congruence between the BGC gene sequence and synthesized chemical structure.
+          </p>
         </div>
       </div>
     </div>
   );
 };
-

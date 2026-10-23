@@ -1383,7 +1383,7 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     walk(path.join(webDir, 'src'));
     assert.deepStrictEqual(readers, ['src/utils/bypassReason.ts', 'src/utils/structureRoute.ts'], 'the route helper reads the structure route (bypassReason.ts names it in a comment)');
     const helper = fs.readFileSync(path.join(webDir, 'src', 'utils', 'bypassReason.ts'), 'utf-8');
-    assert.ok(helper.includes('const route = noEngineRoute(prediction)?.word ?? null;'), 'the note asks the route helper for the route\'s word');
+    assert.ok(helper.includes('const route = noEngineRoute(prediction)?.word ?? (routingFailed(prediction) ? ROUTING_FAILED_WORD : null);'), 'the note asks the route helper for the route\'s word, or says the routing failed (T430)');
     assert.ok(!/\.structure_route\b/.test(helper), 'bypassReason.ts never reads the field itself: structureRoute.ts does');
   });
 
@@ -1991,6 +1991,39 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     assert.match(dictionary, /`admet_ai_error` is also written, as `skipped \(--skip-admet-ai/);
   });
 
+  // T430: a Chemical Structure record says why a tool that was meant to run for it gave nothing, as Chemical Classification's `<tool>_error` keys do.
+  // The producer writes the four keys, models.py, bgc.ts and the data dictionary name them, and the web reads them through one reader.
+  it('should write, type and document why a Chemical Structure tool gave a record nothing (T430)', () => {
+    const producer = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'chemical_structure.py'), 'utf-8');
+    const models = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'consolidation', 'models.py'), 'utf-8');
+    const types = fs.readFileSync(path.join(webDir, 'src', 'types', 'bgc.ts'), 'utf-8');
+    const dictionary = fs.readFileSync(path.join(repoRoot, 'docs', 'data_dictionary.md'), 'utf-8');
+    const reasons = fs.readFileSync(path.join(webDir, 'src', 'utils', 'serviceReasons.ts'), 'utf-8');
+    const states = fs.readFileSync(path.join(webDir, 'src', 'utils', 'toolStates.ts'), 'utf-8');
+    // the producer: one place per key, the flag-named texts, and the BGC-MAP miss copied from the report's warnings after the driver run
+    assert.match(producer, /BGC_MAP_SKIPPED_REASON = "skipped \(--skip-bgc-map\)"/);
+    assert.match(producer, /RAICHU_SKIPPED_REASON = "skipped \(--skip-raichu\)"/);
+    assert.match(producer, /RIPP_HUNTER_SKIPPED_REASON = "skipped \(--skip-ripp\)"/);
+    assert.match(producer, /f"skipped \(--engine \{engine\} runs no RAIChU\)"/);
+    assert.match(producer, /prediction\.metadata\["bgc_map_error"\] = BGC_MAP_SKIPPED_REASON/);
+    assert.match(producer, /prediction\.metadata\["bgc_map_error"\] = "; "\.join\(messages\)/);
+    assert.match(producer, /self\.score_pending_bgc_map\(\)\n\s+self\.record_bgc_map_misses\(predictions, skip_bgc_map=skip_bgc_map\)/, 'recorded after the driver run, in the one path the CLI, Snakemake and the web job share');
+    assert.match(producer, /\*\*\(\{\} if raichu_used else \{"raichu_error": raichu_not_run_reason\(skip_raichu, engine\)\}\)/);
+    assert.match(producer, /metadata\["ripp_hunter_error"\] = ripp_error/);
+    assert.match(producer, /prediction\.metadata\["paras_requested"\] = True/);
+    // models.py, bgc.ts, the data dictionary: all four keys
+    for (const key of ['bgc_map_error', 'raichu_error', 'ripp_hunter_error', 'paras_requested']) {
+      assert.ok(models.includes(`\`\`metadata["${key}"]\`\``), `models.py must document ${key}`);
+      assert.ok(types.includes(`\`metadata.${key}\``), `bgc.ts must document ${key}`);
+      assert.ok(dictionarySection(dictionary, 'TierAStructurePrediction').includes(`\`metadata.${key}\``), `the data dictionary (TierAStructurePrediction) must document ${key}`);
+    }
+    assert.match(dictionary, /\*\*A report written before T430 has none of the four\*\*/);
+    // the web: the three `<tool>_error` keys are read where every other one is, and the PARAS key beside the state that asks for it
+    assert.match(reasons, /export type StructureService = 'bgc_map' \| 'raichu' \| 'ripp_hunter';/);
+    assert.match(states, /serviceReason\(sp, service\)/);
+    assert.match(states, /sp\.metadata\?\.paras_requested !== true/);
+  });
+
   it('should read the per-BGC service reasons only as recorded, and an older record as having none (T141)', () => {
     const record = {
       metadata: {
@@ -2164,7 +2197,7 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
         assert.ok(section.includes(`| \`${field}\` |`), `data dictionary ${entity} must document ${field}`);
       }
     }
-    assert.match(types, /export type ReportMetadata = JsonObject & \{ bigscape\?: BigscapeMetadata \| null; parameters\?: JobParameters \| null; tool_runs\?: Record<string, ToolRun> \| null; captain_max_distance_bp\?: number \| null \}/);
+    assert.match(types, /export type ReportMetadata = JsonObject & \{ bigscape\?: BigscapeMetadata \| null; mibig_blast\?: MibigBlastMetadata \| null; corefinder\?: CorefinderMetadata \| null; parameters\?: JobParameters \| null; tool_runs\?: Record<string, ToolRun> \| null; captain_max_distance_bp\?: number \| null \}/);
     assert.match(types, /\n {2}metadata\?: ReportMetadata;\n\}\n?$/, 'ConsolidatedSampleReport.metadata must be ReportMetadata');
     // The unused network shapes and the never-produced 'Singleton' sentinel are gone.
     for (const dead of ['GcfNode', 'GcfEdge', 'GcfNetworkData']) {
@@ -2614,6 +2647,48 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
   });
 });
 
+
+// T431: `metadata.mibig_blast` and `metadata.corefinder` are typed in the three places, like `metadata.bigscape` (T64).
+describe('the BGC Mining run records are typed in models.py, bgc.ts and the data dictionary (T431)', () => {
+  const models = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'consolidation', 'models.py'), 'utf-8');
+  const types = fs.readFileSync(path.join(webDir, 'src', 'types', 'bgc.ts'), 'utf-8');
+  const dictionary = fs.readFileSync(path.join(repoRoot, 'docs', 'data_dictionary.md'), 'utf-8');
+
+  it('declares the same fields of MibigBlastMetadata and CorefinderMetadata and documents each one', () => {
+    for (const entity of ['MibigBlastMetadata', 'CorefinderMetadata']) {
+      const fields = pydanticFields(models, entity);
+      assert.ok(fields.length > 0, `no fields found for ${entity} in models.py`);
+      assert.deepStrictEqual([...tsInterfaceFields(types, entity)].sort(), [...fields].sort(), `bgc.ts ${entity} must declare exactly the models.py fields`);
+      const section = dictionarySection(dictionary, entity);
+      for (const field of fields) assert.ok(section.includes(`| \`${field}\` |`), `data dictionary ${entity} must document ${field}`);
+    }
+    assert.match(models, /if value\.get\("mibig_blast"\) is not None:\s*MibigBlastMetadata\.model_validate\(value\["mibig_blast"\]\)/, 'the report checks the record when it loads');
+    assert.match(models, /if value\.get\("corefinder"\) is not None:\s*CorefinderMetadata\.model_validate\(value\["corefinder"\]\)/);
+  });
+
+  it('reads the records the real consolidation wrote: the keys of every scenario are the declared fields', async () => {
+    const { scenarios } = await import('./miningScenarios.mjs');
+    const mibig = new Set(pydanticFields(models, 'MibigBlastMetadata'));
+    const corefinder = new Set(pydanticFields(models, 'CorefinderMetadata'));
+    const bigscape = new Set(pydanticFields(models, 'BigscapeMetadata'));
+    let seen = 0;
+    for (const [name, report] of Object.entries(scenarios)) {
+      for (const [key, fields] of [['mibig_blast', mibig], ['corefinder', corefinder], ['bigscape', bigscape]]) {
+        const record = report.metadata[key];
+        if (!record) continue;
+        seen += 1;
+        for (const field of Object.keys(record)) assert.ok(fields.has(field), `${name}: metadata.${key}.${field} is not a declared field`);
+        assert.ok(['completed', 'skipped', 'failed'].includes(record.status), `${name}: ${key} status`);
+      }
+    }
+    assert.ok(seen >= 12, 'the scenarios carry the records');
+    // the sentence of a skipped run is the producer's constant, and the dictionary names it
+    assert.strictEqual(scenarios.nomibig.metadata.mibig_blast.reason, 'the MIBiG search was skipped on request (--skip-mibig-blast)');
+    assert.strictEqual(scenarios.nobigscape.metadata.bigscape.reason, 'BiG-SCAPE was skipped on request (--skip-bigscape)');
+    assert.ok(dictionary.includes('the MIBiG search was skipped on request (--skip-mibig-blast)'));
+    assert.ok(dictionary.includes('BiG-SCAPE was skipped on request (--skip-bigscape)'));
+  });
+});
 
 // T432 (board decision 52): the dataset carries how BGC Annotate's run ended (`metadata.bgc_annotate`: the report's tool runs with their recorded
 // reasons), because the summaries on the genes and BGCs say nothing of why an annotator did not run. models.py declares the three entities, bgc.ts

@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
-import { Atom, Copy, Check, ArrowUpRight } from 'lucide-react';
-import { BioactivityNotComputed } from '../bioactivity/BioactivityNotComputed';
+import { Atom, Copy, Check, ArrowUpRight, Info } from 'lucide-react';
 import { ConsolidatedBGC } from '../../types/bgc';
 import { topBioactivityScore } from '../../utils/bioactivityScores';
-import { WithheldValue } from '../common/PartialStructure';
-import { isPartialStructure, withheldReason } from '../../utils/structureCompleteness';
+import { ToolStateCell } from '../common/ToolStateNote';
+import { diagramMissingReason } from '../../utils/chemicalStructureRecord';
+import { isPartialStructure } from '../../utils/structureCompleteness';
 import { naturalSize, structureImageSrc } from '../../utils/structureSvg';
+import { structureToolState } from '../../utils/toolStates';
 
 interface MoleculeGalleryProps {
   bgcs: ConsolidatedBGC[];
@@ -29,17 +30,21 @@ export const MoleculeGallery: React.FC<MoleculeGalleryProps> = ({ bgcs, onInspec
     setTimeout(() => setCopiedId(null), 1800);
   };
 
+  // No structure to draw, no gallery (T430, decision 52): a card with an animated icon and a sentence is not drawn. When a filter chose the
+  // clusters, one plain statement says why none holds a structure (the route's own words, `routeFilterEmptyNote`); the page's
+  // `ToolStatesPanel` says what RAIChU did over the whole sample and why.
   if (moleculeBgcs.length === 0) {
     return (
-      <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-dark-900/90 p-12 text-center shadow-sm">
-        <Atom className="w-12 h-12 text-slate-500 dark:text-slate-400 mx-auto mb-3 animate-pulse" aria-hidden="true" />
-        <h4 className="text-base font-bold text-slate-800 dark:text-slate-200">
-          No 2D Synthesized Structures Found
-        </h4>
-        <p className="text-xs text-slate-600 dark:text-slate-400 mt-1 max-w-md mx-auto" data-testid="gallery-empty-reason">
-          {emptyReason ?? 'No clusters currently match the active filter or have pre-computed RAIChU chemical structures.'}
-        </p>
-      </div>
+      <p
+        role="note"
+        data-testid="gallery-empty-reason"
+        className="flex items-start gap-2 text-xs leading-relaxed text-slate-700 dark:text-slate-300"
+      >
+        <Info className="w-4 h-4 mt-0.5 shrink-0 text-slate-600 dark:text-slate-400" aria-hidden="true" />
+        <span className="min-w-0 [overflow-wrap:anywhere]">
+          {emptyReason ?? 'No cluster chosen by the filter holds a structure. The tool states above say what RAIChU did.'}
+        </span>
+      </p>
     );
   }
 
@@ -70,12 +75,16 @@ export const MoleculeGallery: React.FC<MoleculeGalleryProps> = ({ bgcs, onInspec
           const svgContent = sp.raichu_product_svg_content || sp.raichu_svg || undefined;
           const qed = bp?.qed;
           const mapScore = sp.bgc_map_match_score;
+          const hasMapScore = mapScore !== null && mapScore !== undefined;
+          const mapState = structureToolState(sp, 'bgc_map');
           const isCopied = copiedId === b.consolidated_id;
           const topBio = topBioactivityScore(bp);
           // T113: a structure with a wildcard atom is a fragment; it is drawn, never scored.
           const partial = isPartialStructure(sp);
-          const mapWithheld = withheldReason(sp, 'bgc_map');
-          const qedWithheld = withheldReason(bp, 'admet_ai');
+          const hasQed = qed !== null && qed !== undefined;
+          // the tiles of a tool that gave this cluster nothing are not drawn (the funnel above and the tool states say why); only BGC-MAP's
+          // keeps its place with its state word, because the page's statement for the Chemical Structure tools is on this page
+          const metrics = [hasMapScore || mapState !== null, hasQed, topBio !== null].filter(Boolean).length;
 
           return (
             <div
@@ -141,6 +150,10 @@ export const MoleculeGallery: React.FC<MoleculeGalleryProps> = ({ bgcs, onInspec
                       <code className="text-caption font-mono text-cyan-700 dark:text-cyan-300 block truncate max-w-full font-bold">
                         {smiles}
                       </code>
+                      {/* the structure is here, its drawing is not: say why, in the record's words (T430) */}
+                      <span className="mt-1 block text-caption text-slate-700 dark:text-slate-300 [overflow-wrap:anywhere]" data-testid="gallery-diagram-missing">
+                        No diagram: {diagramMissingReason(sp)}
+                      </span>
                     </div>
                   )}
 
@@ -157,59 +170,50 @@ export const MoleculeGallery: React.FC<MoleculeGalleryProps> = ({ bgcs, onInspec
                   </button>
                 </div>
 
-                {/* Chemotaxonomy summary */}
-                <div className="text-xs font-semibold text-slate-800 dark:text-slate-200 truncate mb-2">
-                  {cc?.npclassifier_class ||
-                    cc?.classyfire_class ||
-                    cc?.scaffold_family ||
-                    (partial ? 'Partial structure (not classified)' : 'Synthesized Natural Product')}
-                </div>
+                {/* Chemotaxonomy summary: the class a tool recorded; no invented label for a cluster that has none (T430) */}
+                {(cc?.npclassifier_class || cc?.classyfire_class || cc?.scaffold_family || partial) && (
+                  <div className="text-xs font-semibold text-slate-800 dark:text-slate-200 truncate mb-2">
+                    {cc?.npclassifier_class || cc?.classyfire_class || cc?.scaffold_family || 'Partial structure (not classified)'}
+                  </div>
+                )}
               </div>
 
-              {/* Bottom Metrics Bar: BGC-MAP, QED, Bioactivity */}
-              <div className="pt-3 border-t border-slate-100 dark:border-slate-800 grid grid-cols-3 gap-2 text-caption">
-                {/* BGC-MAP */}
-                <div className="p-1.5 rounded-lg bg-slate-50 dark:bg-dark-950/60 border border-slate-200/50 dark:border-slate-800/50">
-                  <span className="text-caption text-slate-600 dark:text-slate-400 block font-medium">BGC-MAP</span>
-                  <span className="font-mono font-bold text-cyan-700 dark:text-cyan-400">
-                    {mapScore !== null && mapScore !== undefined ? (
-                      `${(mapScore * 100).toFixed(0)}%`
-                    ) : mapWithheld ? (
-                      <WithheldValue reason={mapWithheld} label="Not scored" />
-                    ) : (
-                      'N/A'
-                    )}
-                  </span>
-                </div>
+              {/* Bottom Metrics Bar: a tile for each value; BGC-MAP's tile names its state when it has no score (T430) */}
+              {metrics > 0 && (
+                <div className={`pt-3 border-t border-slate-100 dark:border-slate-800 grid ${metrics === 1 ? 'grid-cols-1' : metrics === 2 ? 'grid-cols-2' : 'grid-cols-3'} gap-2 text-caption`}>
+                  {/* BGC-MAP */}
+                  {(hasMapScore || mapState !== null) && (
+                    <div className="p-1.5 rounded-lg bg-slate-50 dark:bg-dark-950/60 border border-slate-200/50 dark:border-slate-800/50">
+                      <span className="text-caption text-slate-600 dark:text-slate-400 block font-medium">BGC-MAP</span>
+                      <span className="font-mono font-bold text-cyan-700 dark:text-cyan-400">
+                        {hasMapScore ? (
+                          `${(mapScore * 100).toFixed(0)}%`
+                        ) : (
+                          <ToolStateCell state={mapState!} step="chemical_structure" />
+                        )}
+                      </span>
+                    </div>
+                  )}
 
-                {/* QED */}
-                <div className="p-1.5 rounded-lg bg-slate-50 dark:bg-dark-950/60 border border-slate-200/50 dark:border-slate-800/50">
-                  <span className="text-caption text-slate-600 dark:text-slate-400 block font-medium">QED Score</span>
-                  <span className="font-mono font-bold text-slate-900 dark:text-slate-100">
-                    {qed !== null && qed !== undefined ? (
-                      qed.toFixed(2)
-                    ) : qedWithheld ? (
-                      <WithheldValue reason={qedWithheld} />
-                    ) : (
-                      'N/A'
-                    )}
-                  </span>
-                </div>
+                  {/* QED */}
+                  {hasQed && (
+                    <div className="p-1.5 rounded-lg bg-slate-50 dark:bg-dark-950/60 border border-slate-200/50 dark:border-slate-800/50">
+                      <span className="text-caption text-slate-600 dark:text-slate-400 block font-medium">QED Score</span>
+                      <span className="font-mono font-bold text-slate-900 dark:text-slate-100">{qed.toFixed(2)}</span>
+                    </div>
+                  )}
 
-                {/* Top Bioactivity */}
-                <div className="p-1.5 rounded-lg bg-slate-50 dark:bg-dark-950/60 border border-slate-200/50 dark:border-slate-800/50">
-                  <span className="text-caption text-slate-600 dark:text-slate-400 block font-medium truncate">Top Bio</span>
-                  {topBio ? (
-                    <span className="font-semibold text-emerald-700 dark:text-emerald-400 truncate block" title={topBio.label}>
-                      {topBio.short} {(topBio.val * 100).toFixed(0)}%
-                    </span>
-                  ) : (
-                    <span className="truncate block">
-                      <BioactivityNotComputed inline />
-                    </span>
+                  {/* Top Bioactivity */}
+                  {topBio && (
+                    <div className="p-1.5 rounded-lg bg-slate-50 dark:bg-dark-950/60 border border-slate-200/50 dark:border-slate-800/50">
+                      <span className="text-caption text-slate-600 dark:text-slate-400 block font-medium truncate">Top Bio</span>
+                      <span className="font-semibold text-emerald-700 dark:text-emerald-400 truncate block" title={topBio.label}>
+                        {topBio.short} {(topBio.val * 100).toFixed(0)}%
+                      </span>
+                    </div>
                   )}
                 </div>
-              </div>
+              )}
             </div>
           );
         })}

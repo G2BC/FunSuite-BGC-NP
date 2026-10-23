@@ -7,7 +7,9 @@ import { NearestCaptainCell } from '../common/NearestCaptainCell';
 import { BgcAnnotateCell } from '../annotation/BgcAnnotateCell';
 import { formatBp } from '../../utils/coordinateMath';
 import { mibigHitScore, mibigHitScoreLabel } from '../../utils/mibigScore';
-import { knownClusterHit, NOVEL_CANDIDATE_LABEL, NOVELTY_RULE } from '../../utils/novelty';
+import { knownClusterHit } from '../../utils/novelty';
+import { starfishRan, starfishRunState } from '../../utils/toolStates';
+import { NoMibigHitCell } from '../common/MiningToolStates';
 import { funbgcsEntryOf } from '../../utils/funbgcs';
 import { FunbgcsEntryChip } from '../common/FunbgcsEntry';
 import { useBgcData } from '../../context/BgcDataContext';
@@ -20,6 +22,8 @@ interface TopHitsTableProps {
 export const TopHitsTable: React.FC<TopHitsTableProps> = ({ bgcs, onInspectBgc }) => {
   const { report } = useBgcData();
   const allBgcs = bgcs || report.bgcs || [];
+  // The captain column is drawn when starfish ran (T431); otherwise the Dashboard's statement of the mining tools names it.
+  const showCaptain = starfishRan(starfishRunState(report));
 
   // Sort prioritized: consensus tier, then length
   const topHits = [...allBgcs]
@@ -60,7 +64,7 @@ export const TopHitsTable: React.FC<TopHitsTableProps> = ({ bgcs, onInspectBgc }
               <th scope="col" className="pb-3">Coordinates &amp; Length</th>
               <th scope="col" className="pb-3">Consensus Tier</th>
               <th scope="col" className="pb-3 px-3">BGC Annotate</th>
-              <th scope="col" className="pb-3">Nearest candidate captain</th>
+              {showCaptain && <th scope="col" className="pb-3">Nearest candidate captain</th>}
               <th scope="col" className="pb-3">Top MIBiG Hit</th>
               <th scope="col" className="pb-3 text-right pr-2">Action</th>
             </tr>
@@ -68,7 +72,7 @@ export const TopHitsTable: React.FC<TopHitsTableProps> = ({ bgcs, onInspectBgc }
           <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
             {topHits.length === 0 ? (
               <tr>
-                <td colSpan={8} className="py-8 text-center text-slate-500 dark:text-slate-400 italic">
+                <td colSpan={showCaptain ? 8 : 7} className="py-8 text-center text-slate-500 dark:text-slate-400 italic">
                   No candidate clusters available.
                 </td>
               </tr>
@@ -109,9 +113,11 @@ export const TopHitsTable: React.FC<TopHitsTableProps> = ({ bgcs, onInspectBgc }
                   <td className="py-3 px-3 align-top">
                     <BgcAnnotateCell bgc={bgc} />
                   </td>
-                  <td className="py-3 whitespace-nowrap">
-                    <NearestCaptainCell bgc={bgc} />
-                  </td>
+                  {showCaptain && (
+                    <td className="py-3 whitespace-nowrap">
+                      <NearestCaptainCell bgc={bgc} />
+                    </td>
+                  )}
                   <td className="py-3 whitespace-nowrap text-xs">
                     {hit ? (
                       <div
@@ -136,7 +142,7 @@ export const TopHitsTable: React.FC<TopHitsTableProps> = ({ bgcs, onInspectBgc }
                       </div>
                     ) : (
                       <div className="flex flex-col items-start gap-1">
-                        <span className="text-slate-600 dark:text-slate-400 italic" title={NOVELTY_RULE}>{NOVEL_CANDIDATE_LABEL}</span>
+                        <NoMibigHitCell report={report} />
                         {funbgcs && <FunbgcsEntryChip view={funbgcs} />}
                       </div>
                     )}

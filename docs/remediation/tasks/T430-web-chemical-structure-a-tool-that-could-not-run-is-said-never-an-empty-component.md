@@ -1,6 +1,6 @@
 # T430 · Web: the Chemical Structure page and tab say which tool could not run and draw no empty component
 
-**Status:** todo
+**Status:** done (branch `t430-web-chemical-structure-tool-states`, <this commit>; scope: the Chemical Structure page `#/chemical-structure`, the BGC page's Chemical Structure tab and the Explorer's three Chemical Structure columns; `npm --prefix web test` 1617 tests / 1599 pass / 0 fail / 18 skipped (base 1537 / 1519), `npm --prefix web run build` green, `python -m pytest -m "not integration" -q` 5641 passed, `ruff check src workflow tests` 0; measured in headless Chrome 155 on real trees made by the real producers, base `origin/main` `70d5d58a` against the branch, light and dark, 1280 / 390 / 320 px: 524 findings on 192 of 224 page states on the base, 0 on the branch, the tool that gave nothing named with its recorded reason in 78 of 78 checks (base 22); not run: Firefox, Safari, a real phone, a whole-genome sample, a web job end to end, a real BGC-MAP failure from the driver (the pre-flight failure is real, the driver's own is not); follow-up card T434)
 
 **Feature:** Five steps (web)
 
@@ -117,4 +117,73 @@ the headless measurement. Commit: `feat(web): say which Chemical Structure tool 
 
 ## Outcome
 
-(empty until the card is run)
+**What changed.** The Chemical Structure page and tab follow decision 52 (T429's rule): a card, tile, gauge, ribbon, table or block is drawn only for a result, and every
+tool that gave a cluster, or the sample, nothing is named once with a state word and the reason the producer recorded.
+
+| Component (card inventory row) | Before | Now |
+| :--- | :--- | :--- |
+| A1 funnel "Synthesized Structures" | a card "0 of 9" whatever RAIChU did | RAIChU's state over the sample (`StageToolState`) when no cluster holds a structure |
+| A2 funnel "Drug-Like Scaffolds" / "High Bioactivity Hits" | page constants ("ADMET-AI produced no QED") | the state and recorded reasons of ADMET-AI and of the scores |
+| A3 route strip | six buttons with their zeros; a routing failure counted as "Bypassed (route not recorded)" | a button only for a route some cluster took (the chosen one stays); **Routing failed** is its own group |
+| A5 gallery empty card | animated icon + a sentence | not drawn (the page's panel says it); with a filter, one plain statement |
+| A6 gallery card without a diagram | the SMILES alone | "No diagram: <raichu_details.svg_error | The record gives no reason.>" |
+| A7 / B9 / B11 BGC-MAP tile, tile and gauge | "N/A", "Not Evaluated", a gauge, a static description | the tile is the state word (pointing at the page row); the gauge is drawn for a score only |
+| A8 QED / Top Bio tiles, chemotaxonomy line | "N/A", "Not computed", the invented "Synthesized Natural Product" | a tile only for a value; no invented label |
+| B1 tab label count | "0" for a Partial or RiPP record | none |
+| B2 no record | a card "No Chemical Structure Prediction Available" | the list of tools, each "Not run" |
+| B3 / B4 route words, S9 | a routing failure read as an older report ("Route not recorded", "Tractability Gate") | "Routing failed", the producer's `metadata.reason`, its warning in the problems notice and the list |
+| B7 canvas, B8 / B10 tiles | a sentence in an empty canvas; four tiles of "Not run: Class only"; "0 units"; the engine tile contradicting `tools_executed` | no canvas without a drawing or a SMILES; a tile only for a value; the engine tile is read from the record whatever the route |
+| B12 RiPP card, B13 FunBGCeX block | a card of "Family not determined" for a hunter that did not run; "called no RiPP precursor" | drawn for a hunter candidate or a FunBGCeX call only |
+| B14-B17, B19, B20 routing panel, ribbon, domain table | frames with sentences; "N/A" cells; constant caps "Loading / TE / Cyclization" | not drawn when empty; the evidence the record holds none of is ONE line; a domain nobody called says "No call" with `sequence_note` / `maspr_note` / `paras_note`; the caps are "Start" and "End" (+ RAIChU's own release word) |
+| B18 hint not drawn | a pointer to the warnings | the PIKAChU warning printed |
+| B21 PARAS | silent | a row when requested, else one plain "Not requested (opt-in)" line |
+| C1-C3 Explorer columns | route badge, "-", "-" | the route badge ("Routing failed" for S9), a state word with the reason as tooltip |
+
+**Python (small, additive; one `chemical_structure.py` -> `models.py` -> `bgc.ts` -> `data_dictionary.md` §7.B -> `dataIngestion.test.mjs` change).**
+`metadata.bgc_map_error` (`record_bgc_map_misses`, after the driver run: `skipped (--skip-bgc-map)`, else the report's BGC-MAP warnings of that BGC and the run-wide
+ones; none for a partial structure, which keeps `metadata.withheld.bgc_map`, and none for a miss with no warning), `raichu_error` (`skipped (--skip-raichu)` /
+`skipped (--engine <engine> runs no RAIChU)`), `ripp_hunter_error` (`skipped (--skip-ripp)` or the `ripp-hunter` warning text) and `paras_requested` (`true` only on a
+`--paras` run; a report without the flag is byte for byte what it was). Ten tests in `tests/test_chemical_structure.py` and four assertions in `tests/test_ripp.py`.
+
+**Web.** `toolStates.ts` gains six tools and `structureToolState()` (a tool that does not apply to a record returns `null`: not counted, not listed);
+`structureRoute.ts` stays the only reader of the route (`routingFailed`, `routeHoldsNoStructure`, `partialRouteReason`, `parasCalled`, the `ROUTING_FAILED` group, the hint
+drawing's reason); `ChemicalStructureTab` composes the tab (the page keeps the selected domain); `noEngineWords()` shrank to the route, the subtitle and the one
+sentence the list gives RAIChU, BGC-MAP and the A-domain predictors of a record whose route runs no engine; `ToolStatesList` gained `groupSame` (tools sharing a state and a
+reason are one row), and `ToolStateNote.tsx` three pieces (`ToolStateInline`, `StageToolState`, `NothingRecordedLine`).
+
+**Tests.** `chemicalStructure.scenarios.json` (760 KB: eight runs, the real records, merged by the server's own `merge_step_reports`; the drawings stored once);
+`toolStates.test.mjs` (+41 tests, 27 mutants of the module), `resultStates.test.mjs` (+20: every page and tab of every situation, no empty component),
+`chemicalStructureRecord.test.mjs` (rewritten: 48 tests, 39 mutants), `structureRoute.test.mjs` (+8 mutants and the failed-routing checks), `frontendGuidelines.test.mjs` (a T430 block: every component of
+`components/structure` and `components/discovery` registered with its guard, 20 mutated sources; the T113, T175, T188, T203, T205, T231, T233, T236, T239, T244, T253 scans
+updated to the new shape), `dataIngestion.test.mjs` (the four keys).
+
+**Real trees (method (b)).** One sample (Af293 chromosome 6, 9 BGCs, one Assembled), the real `funsuite chemical-structure` of this branch in `funsuite-raichu` on APFS clones of
+T429's tree: `skipmap` (`--skip-bgc-map`), `skipall` (`--skip-raichu --skip-bgc-map --skip-ripp`), `paras` (`--paras`); the same `process_sample` called from Python for
+`mapnotready` (BGC-MAP asked with an empty asset directory: the real pre-flight text, 1,749 characters, recorded on the record) and `routefail` (the route of every cluster
+raises: the real routing-failed record); `older` (T429's tree: code that predates the keys) and `mapok` (T429's `mac` tree: a real BGC-MAP score, 0.3018). The demo's RiPP
+BGC_002 really records "no antiSMASH region of scaffold NC_007199.1 overlaps the BGC's span ..." for the hunter. `nostep` is the tree with no Chemical Structure report.
+
+**Measured (method (c)), headless Chrome 155, the base `origin/main` `70d5d58a` against the branch, 9 trees x the page, the Explorer and the Chemical Structure tab of six
+clusters, light and dark at 1280 px, and `skipmap` / `routefail` / `mapnotready` also at 390 and 320 px (224 page states per side).** Findings are the in-page probe's
+(an empty list or table body, a card with only its title or only a placeholder, and the sentences and placeholders the card replaced):
+
+| | Base | Branch |
+| :--- | :--- | :--- |
+| findings | 524 on 192 of 224 page states: "Not run: ..." 96, "Not predicted: ..." 96, `N/A` 74, "Not Evaluated" 58, "Not recorded" 42, "0 units" 40, "No collinear assembly monomers predicted" 40, "Family not determined" 26, "No 2D Synthesized Structures Found" 8, "No motif supported" 6 | 0 |
+| the tool that gave nothing named with its recorded reason | 22 of 78 checks | 78 of 78 |
+| sideways page scroll | 0 | 0 |
+| text of the new components under 12.3 px or under 4.5:1 against its composited background | not applicable | 0 |
+
+The `CASSIS boundaries` card of the BGC page (a collapsed disclosure, a button with `aria-expanded`) is not counted on either side.
+
+**What stays unverified.** Firefox, Safari, a real phone; a whole-genome sample (the page's many-reasons disclosure was exercised with the nine routing failures); a web job end to end
+(the web runner runs the same `funsuite structure` and `process_sample`); a BGC-MAP that failed inside the driver (its pre-flight failure is real, the per-BGC upstream error is the
+producer's code under a unit test); keyboard use of the new pieces (they hold no control of their own: the cells and the list are text, the disclosures are T429's).
+
+**Found and not done.** (1) `analog_hit`, `hint_smiles` and `funbgcex_ripp_calls` are one empty list whether the search found nothing or could not run, so the tab says in one plain
+line that the record holds none and does not say why (T434 asks for a record field that tells them apart). (2) The Explorer prints a state word in each cell of its Structure and
+BGC-MAP columns; a column nobody filled should be said once above the grid, which is one decision with T431 (T434). (3) `CoreRouteTable`'s A-T module cells keep "FunBGCeX not
+counted": the record carries `null` and not whether FunBGCeX ran. (4) The CLAUDE.md and README T429 bullets still say the Chemical Structure views are owed to T430; I added a T430 bullet
+beside each instead of editing the shared sentence (T431 and T432 edit it too): reconcile when the three merge.
+
+**Decision needed from the user.** None.

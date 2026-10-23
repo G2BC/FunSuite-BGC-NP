@@ -1,6 +1,6 @@
 import React from 'react';
 import { ToolEvidence } from '../../types/bgc';
-import { ANCHOR_ONLY_TEXT, evidenceBasis } from '../../utils/boundaryProvenance';
+import { ANCHOR_ONLY_TEXT, anchorOnlyNotes, evidenceBasis } from '../../utils/boundaryProvenance';
 
 /**
  * Says so when a BGC's whole span rests on anchor-only evidence (T125): every tool that found it
@@ -18,6 +18,12 @@ export const AnchorOnlyNote: React.FC<{
         Anchor gene only
       </span>
       <span className="text-caption text-slate-700 dark:text-slate-300">no cluster boundary computed</span>
+      {/* the reason the producer recorded for it (T431), verbatim */}
+      {anchorOnlyNotes(predictions).map((note) => (
+        <span key={note} data-testid="anchor-only-reason" className="max-w-[16rem] text-caption text-slate-600 dark:text-slate-400 [overflow-wrap:anywhere]">
+          {note}
+        </span>
+      ))}
     </span>
   );
 };

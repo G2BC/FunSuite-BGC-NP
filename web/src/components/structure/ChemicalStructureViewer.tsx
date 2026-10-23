@@ -12,21 +12,20 @@ import {
 } from 'lucide-react';
 import { TierAStructurePrediction } from '../../types/bgc';
 import { BypassedNotice } from '../common/BypassedNotice';
-import { PartialStructureNotice, WithheldValue } from '../common/PartialStructure';
+import { PartialStructureNotice } from '../common/PartialStructure';
 import { StructureRouteBadge, StructureRouteNote } from '../common/StructureRoute';
 import { ChemicalStructureProblemsNotice } from '../common/ChemicalStructureProblems';
 import { bypassNote } from '../../utils/bypassReason';
 import { chemicalStructureProblems } from '../../utils/chemicalStructureProblems';
 import {
-  CANVAS_EMPTY,
   cyclizationCell,
+  diagramMissingReason,
   monomersCell,
-  noEngineWords,
   structureSubtitle,
   synthesisEngineCell,
   type CellText,
 } from '../../utils/chemicalStructureRecord';
-import { PARTIAL_STRUCTURE_CONSEQUENCE, partialStructure, withheldReason } from '../../utils/structureCompleteness';
+import { PARTIAL_STRUCTURE_CONSEQUENCE, partialStructure } from '../../utils/structureCompleteness';
 import { naturalSize, structureImageSrc } from '../../utils/structureSvg';
 
 interface ChemicalStructureViewerProps {
@@ -41,22 +40,21 @@ const breakAfterUnderscores = (text: string) => {
   return parts.flatMap((part, i) => (i < parts.length - 1 ? [part, '_', <wbr key={i} />] : [part]));
 };
 
-// One cell's value (T203): what the record holds, in the value's own style, or, when it holds none, the words of
-// `utils/chemicalStructureRecord.ts` that name the cause ("Not recorded", "Not run: Class only") in a quieter style that no one
-// reads as a value. `capitalize` is for RAIChU's one-word cyclisation types only.
-const CellValue: React.FC<{ cell: CellText; capitalize?: boolean }> = ({ cell, capitalize = false }) =>
-  cell.recorded ? (
-    <>
-      <div
-        className={`text-slate-800 dark:text-slate-100 font-bold text-sm mt-0.5 break-words ${capitalize ? 'capitalize' : ''}`}
-      >
-        {breakAfterUnderscores(cell.text)}
-      </div>
-      {cell.detail && <div className="text-caption text-slate-600 dark:text-slate-400 mt-0.5 break-words">{cell.detail}</div>}
-    </>
-  ) : (
-    <div className="text-xs font-semibold text-slate-700 dark:text-slate-300 mt-1 break-words">{cell.text}</div>
-  );
+// One tile's value (T203, T430): what the record holds, in the value's own style. A tile exists only for a value (decision 52): what a tool
+// gave the cluster, and why it gave nothing, is said once by the tab's list of tools (`ToolStatesList`). `capitalize` is for RAIChU's
+// one-word cyclisation types only.
+const CellValue: React.FC<{ cell: CellText; capitalize?: boolean }> = ({ cell, capitalize = false }) => (
+  <>
+    <div
+      className={`text-slate-800 dark:text-slate-100 font-bold text-sm mt-0.5 break-words ${capitalize ? 'capitalize' : ''}`}
+    >
+      {breakAfterUnderscores(cell.text)}
+    </div>
+    {cell.detail && <div className="text-caption text-slate-600 dark:text-slate-400 mt-0.5 break-words">{cell.detail}</div>}
+  </>
+);
+
+const TILE = 'p-2.5 rounded-xl bg-slate-50 dark:bg-dark-950/60 border border-slate-200/60 dark:border-slate-800/60';
 
 export const ChemicalStructureViewer: React.FC<ChemicalStructureViewerProps> = ({
   prediction,
@@ -67,19 +65,8 @@ export const ChemicalStructureViewer: React.FC<ChemicalStructureViewerProps> = (
   const [activeTab, setActiveTab] = useState<'product' | 'pathway'>('product');
   const [selectedIsomerIdx, setSelectedIsomerIdx] = useState<number>(0);
 
-  if (!prediction) {
-    return (
-      <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-dark-900/80 p-8 text-center shadow-sm">
-        <Atom className="w-12 h-12 text-slate-500 dark:text-slate-400 mx-auto mb-3 animate-pulse" aria-hidden="true" />
-        <h4 className="text-sm font-semibold text-slate-700 dark:text-slate-300">
-          No Chemical Structure Prediction Available
-        </h4>
-        <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-md mx-auto">
-          This BGC has no Chemical Structure record.
-        </p>
-      </div>
-    );
-  }
+  // A BGC with no Chemical Structure record has no card (T430, decision 52): the tab says the step wrote none, in its list of tools.
+  if (!prediction) return null;
 
   const smiles = prediction.predicted_structure_smiles || '';
   const cyclicSmiles = prediction.predicted_structure_cyclic_smiles || [];
@@ -89,11 +76,16 @@ export const ChemicalStructureViewer: React.FC<ChemicalStructureViewerProps> = (
   // T188: why a cluster the Chemical Structure step ran no structure engine for has no structure, from what the Chemical Structure step recorded (route, class,
   // `metadata.reason`) and the Chemical Structure guide's reason for the classes it explains; null for every other record.
   const bypass = bypassNote(prediction);
-  // T203, T244: what the canvas and the cells say for such a record, in its route's word ("bypassed" for an older report).
-  const noEngine = noEngineWords(prediction);
   // T113: a SMILES with a wildcard atom is a fragment; it is drawn as RAIChU wrote it, never scored.
   const partial = partialStructure(prediction);
-  const mapWithheld = withheldReason(prediction, 'bgc_map');
+  // T430: the canvas, the SMILES bar and the toolbar exist only when there is a structure to draw; the tiles only for a value.
+  const hasCanvas = Boolean(svgContent) || Boolean(smiles);
+  const monomers = monomersCell(prediction);
+  const cyclization = cyclizationCell(prediction);
+  const engine = synthesisEngineCell(prediction);
+  const mapScore = prediction.bgc_map_match_score;
+  const hasMapScore = mapScore !== null && mapScore !== undefined;
+  const hasTiles = monomers !== null || cyclization !== null || hasMapScore || engine !== null;
   // T115: what the Chemical Structure step could not read, parse or draw for this BGC, with the reason it recorded.
   const problems = chemicalStructureProblems(prediction);
 
@@ -159,7 +151,7 @@ export const ChemicalStructureViewer: React.FC<ChemicalStructureViewerProps> = (
             </button>
           )}
 
-          <button
+          {hasCanvas && <button
             type="button"
             onClick={() => setIsFullscreen(!isFullscreen)}
             className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-dark-800 hover:bg-slate-100 dark:hover:bg-dark-750 text-slate-700 dark:text-slate-200 text-xs font-medium transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400"
@@ -167,7 +159,7 @@ export const ChemicalStructureViewer: React.FC<ChemicalStructureViewerProps> = (
             aria-label={isFullscreen ? 'Exit Fullscreen' : 'Fullscreen'}
           >
             {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
-          </button>
+          </button>}
         </div>
       </div>
 
@@ -189,8 +181,8 @@ export const ChemicalStructureViewer: React.FC<ChemicalStructureViewerProps> = (
         </div>
       )}
 
-      {/* Main Structure Canvas Area */}
-      <div className="py-6 flex flex-col items-center justify-center">
+      {/* Main Structure Canvas Area: drawn only when there is a drawing or a SMILES (T430) */}
+      {hasCanvas && <div className="py-6 flex flex-col items-center justify-center">
         {svgContent ? (
           <div className="relative w-full max-w-md flex items-center justify-center p-4 rounded-xl bg-slate-50/70 dark:bg-dark-950/60 border border-slate-100 dark:border-slate-800/80">
             {/* T246: the drawing is an image, never markup injected into the page, so nothing in the file can run script; named by the card's heading */}
@@ -214,16 +206,18 @@ export const ChemicalStructureViewer: React.FC<ChemicalStructureViewerProps> = (
             <code className="text-xs sm:text-sm font-mono text-cyan-700 dark:text-cyan-300 bg-white dark:bg-dark-900 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-800 block break-all font-bold">
               {currentSmiles}
             </code>
-            <div className="text-xs text-slate-600 dark:text-slate-400 mt-2">
-              Monomer sequence: {prediction.predicted_monomer_sequence.join(' — ') || 'N/A'}
+            {prediction.predicted_monomer_sequence.length > 0 && (
+              <div className="text-xs text-slate-600 dark:text-slate-400 mt-2">
+                Monomer sequence: {prediction.predicted_monomer_sequence.join(' — ')}
+              </div>
+            )}
+            {/* The structure is here, its drawing is not: say why, in the record's words (T430) */}
+            <div className="text-xs text-slate-600 dark:text-slate-400 mt-2 break-words [overflow-wrap:anywhere]" data-testid="diagram-missing">
+              No diagram: {diagramMissingReason(prediction)}
             </div>
           </div>
-        ) : (
-          <div className="p-8 text-center text-slate-500 dark:text-slate-400 italic text-sm">
-            {noEngine?.canvas ?? CANVAS_EMPTY}
-          </div>
-        )}
-      </div>
+        ) : null}
+      </div>}
 
       {/* Isomer & Candidate Selector (if cyclic isomers exist) */}
       {allIsomers.length > 1 && (
@@ -277,38 +271,38 @@ export const ChemicalStructureViewer: React.FC<ChemicalStructureViewerProps> = (
         </div>
       )}
 
-      {/* Synthesis Metadata Grid */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-4 pt-4 border-t border-slate-100 dark:border-slate-800 text-xs">
-        <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-dark-950/60 border border-slate-200/60 dark:border-slate-800/60">
-          <div className="text-slate-500 dark:text-slate-400 font-medium">Monomers</div>
-          <CellValue cell={monomersCell(prediction)} />
-        </div>
+      {/* Synthesis Metadata Grid: a tile for each value the record holds, none for a tool that gave nothing (T430) */}
+      {hasTiles && (
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-4 pt-4 border-t border-slate-100 dark:border-slate-800 text-xs">
+          {monomers && (
+            <div className={TILE}>
+              <div className="text-slate-500 dark:text-slate-400 font-medium">Monomers</div>
+              <CellValue cell={monomers} />
+            </div>
+          )}
 
-        <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-dark-950/60 border border-slate-200/60 dark:border-slate-800/60">
-          <div className="text-slate-500 dark:text-slate-400 font-medium">Cyclization</div>
-          <CellValue cell={cyclizationCell(prediction)} capitalize />
-        </div>
+          {cyclization && (
+            <div className={TILE}>
+              <div className="text-slate-500 dark:text-slate-400 font-medium">Cyclization</div>
+              <CellValue cell={cyclization} capitalize />
+            </div>
+          )}
 
-        <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-dark-950/60 border border-slate-200/60 dark:border-slate-800/60">
-          <div className="text-slate-500 dark:text-slate-400 font-medium">BGC-MAP Match</div>
-          <div className="text-cyan-700 dark:text-cyan-400 font-bold text-sm mt-0.5 font-mono">
-            {prediction.bgc_map_match_score !== null && prediction.bgc_map_match_score !== undefined ? (
-              `${(prediction.bgc_map_match_score * 100).toFixed(1)}%`
-            ) : mapWithheld ? (
-              <WithheldValue reason={mapWithheld} label="Not scored" />
-            ) : noEngine ? (
-              <span className="font-sans text-xs font-semibold text-slate-700 dark:text-slate-300">{noEngine.notRun}</span>
-            ) : (
-              'N/A'
-            )}
-          </div>
-        </div>
+          {hasMapScore && (
+            <div className={TILE}>
+              <div className="text-slate-500 dark:text-slate-400 font-medium">BGC-MAP Match</div>
+              <div className="text-cyan-700 dark:text-cyan-400 font-bold text-sm mt-0.5 font-mono">{`${(mapScore * 100).toFixed(1)}%`}</div>
+            </div>
+          )}
 
-        <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-dark-950/60 border border-slate-200/60 dark:border-slate-800/60">
-          <div className="text-slate-500 dark:text-slate-400 font-medium">Synthesis Engine</div>
-          <CellValue cell={synthesisEngineCell(prediction)} />
+          {engine && (
+            <div className={TILE}>
+              <div className="text-slate-500 dark:text-slate-400 font-medium">Synthesis Engine</div>
+              <CellValue cell={engine} />
+            </div>
+          )}
         </div>
-      </div>
+      )}
     </div>
   );
 };

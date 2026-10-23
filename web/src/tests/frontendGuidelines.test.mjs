@@ -27,15 +27,7 @@ import {
 import { chemicalStructureProblems, CHEMICAL_STRUCTURE_STAGE_LABELS } from '../utils/chemicalStructureProblems.ts';
 import { bypassNote, isBypassed, iterativePksEvidence, DOCUMENTED_BYPASS_REASONS, NO_STRUCTURE_PREDICTED, normalizeGateClass } from '../utils/bypassReason.ts';
 import {
-  BGC_MAP_BYPASSED,
-  BYPASSED_NOT_PREDICTED,
-  BYPASSED_NOT_RUN,
   BYPASSED_WORDS,
-  DOMAINS_EMPTY,
-  DOMAINS_EMPTY_BYPASSED,
-  NOT_RECORDED,
-  RIBBON_EMPTY,
-  RIBBON_EMPTY_BYPASSED,
   cyclizationCell,
   monomersCell,
   noEngineWords,
@@ -595,28 +587,20 @@ describe('Frontend Guidelines & WCAG 2.2 AA Compliance Suite', () => {
 
     // Every Bioactivity & Properties consumer says a value is not computed. Since T429 a card, chart or column with nothing to show is not
     // drawn at all (the page's ToolStatesPanel and the tab's ToolStatesList say which tool gave nothing and why), so these consumers draw
-    // nothing for a not_computed value; the ones not reworked yet (Chemical Structure's funnel, gallery and the explorer, card T430 and
-    // T431) still render the shared empty state.
-    for (const consumer of [
-      'components/discovery/MoleculeGallery.tsx',
-      'components/discovery/TractabilityFunnel.tsx',
-      'components/explorer/BgcDataGrid.tsx',
-    ]) {
-      assert.match(
-        fs.readFileSync(path.join(webSrcDir, consumer), 'utf-8'),
-        /<BioactivityNotComputed\b/,
-        `${consumer} must render <BioactivityNotComputed> for a not_computed Bioactivity & Properties value`
-      );
-    }
+    // nothing for a not_computed value. T430 reworked the Chemical Structure page's funnel and gallery and T431 the Explorer's columns (a
+    // column nobody can fill is not drawn), so no consumer renders the shared empty state any more.
     for (const consumer of [
       'components/bioactivity/BioactivityRadar.tsx',
       'components/bioactivity/LipinskiAuditCard.tsx',
       'components/discovery/GenomeBioactivityRadar.tsx',
       'components/discovery/ChemicalSpaceScatter.tsx',
+      'components/discovery/MoleculeGallery.tsx',
+      'components/discovery/TractabilityFunnel.tsx',
+      'components/explorer/BgcDataGrid.tsx',
       'pages/DiscoveryPage.tsx',
     ]) {
       const source = fs.readFileSync(path.join(webSrcDir, consumer), 'utf-8');
-      assert.doesNotMatch(source, /<BioactivityNotComputed\b/, `${consumer} draws no empty state: a value that is not computed is listed by the tool states (T429)`);
+      assert.doesNotMatch(source, /<BioactivityNotComputed\b/, `${consumer} draws no empty state: a value that is not computed is listed by the tool states (T429, T430, T431)`);
     }
   });
 
@@ -2385,11 +2369,14 @@ describe('a SMILES with a wildcard atom is a partial structure: flagged, kept, n
 
     const viewer = read('components/structure/ChemicalStructureViewer.tsx');
     assert.match(viewer, /<PartialStructureNotice completeness=\{partial\} consequence=\{PARTIAL_STRUCTURE_CONSEQUENCE\.chemicalStructure\} \/>/);
-    assert.match(viewer, /<WithheldValue reason=\{mapWithheld\} label="Not scored" \/>/);
+    // T430: a withheld BGC-MAP is no gauge with "N/A" in it and no tile of its own: the scorecard is drawn for a score only, and the tab's list of
+    // tools says "BGC-MAP: Not asked" with the reason the Chemical Structure step recorded in `metadata.withheld.bgc_map`.
+    assert.doesNotMatch(viewer, /WithheldValue|mapWithheld/);
     const scorecard = read('components/structure/BgcMapScorecard.tsx');
-    assert.match(scorecard, /BGC-MAP was not run on this structure: \{withheldReason\}/);
-    assert.match(scorecard, /'Not Scored'/);
-    assert.match(read('pages/VisualizerPage.tsx'), /withheldReason=\{withheldReason\([^)]*'bgc_map'\)\}/, 'the BGC page must hand the scorecard the reason');
+    assert.match(scorecard, /if \(score === null \|\| score === undefined\) return null;/);
+    assert.doesNotMatch(scorecard.replace(/\/\*[\s\S]*?\*\//g, ''), /Not Scored|Not Evaluated|N\/A/);
+    assert.match(read('utils/toolStates.ts'), /const partial = withheldReason\(sp, 'bgc_map'\);\n\s+if \(partial\) return state\(tool, 'withheld', partial\);/, 'the tool state reads the recorded reason');
+    assert.match(read('components/structure/ChemicalStructureTab.tsx'), /<ToolStatesList states=\{states\}/, 'the tab lists the tool with the reason');
   });
 
   it('names why ClassyFire and NPClassifier were not asked, instead of the generic empty text', () => {
@@ -2422,7 +2409,7 @@ describe('a SMILES with a wildcard atom is a partial structure: flagged, kept, n
     assert.match(discovery, /<ToolStateCell step="bioactivity_properties" state=\{admetState\} \/>/);
     assert.match(discovery, /Their cells read "Not asked", never 0\./);
     const grid = read('components/explorer/BgcDataGrid.tsx');
-    assert.match(grid, /withheldReason\(bgc\.structure_prediction, 'bgc_map'\)/);
+    assert.match(grid, /structureToolState\(bgc\.structure_prediction, 'bgc_map'\)/, 'T430: the state of BGC-MAP, withheld reason included');
     assert.match(grid, /withheldReason\(bgc\.bioactivity_properties, 'admet_ai'\)/);
     assert.match(grid, /Partial model/);
   });
@@ -2442,7 +2429,7 @@ describe('a SMILES with a wildcard atom is a partial structure: flagged, kept, n
     assert.match(funnel, /partial \(wildcard atom\): kept, not scored/);
     const gallery = read('components/discovery/MoleculeGallery.tsx');
     assert.match(gallery, /Partial structure \(not classified\)/);
-    assert.match(gallery, /<WithheldValue reason=\{mapWithheld\} label="Not scored" \/>/);
+    assert.match(gallery, /<ToolStateCell state=\{mapState!\} step="chemical_structure" \/>/, 'T430: a fragment\'s BGC-MAP tile says "Not asked", the reason is the page row it points at');
   });
 
   it('documents the flag where the tool cards and the help text say what is sent to a service', () => {
@@ -2505,11 +2492,14 @@ describe('The Chemical Structure step says what it could not read, parse or draw
     const viewer = read('components/structure/ChemicalStructureViewer.tsx');
     assert.match(viewer, /const problems = chemicalStructureProblems\(prediction\);/);
     assert.match(viewer, /<ChemicalStructureProblemsNotice problems=\{problems\} \/>/);
+    // T430: the RiPP card is drawn for a candidate or a FunBGCeX call only; a search that did not run (a GenBank it could not read, `--skip-ripp`, no
+    // region) or found no candidate is a row of the tab's list of tools, with the reason the Chemical Structure step recorded.
     const ripp = read('components/structure/RippPrecursorViewer.tsx');
-    assert.match(ripp, /details\.source_mode === 'none' && details\.error/);
-    assert.match(ripp, /The precursor search did not run: /);
-    // The generic empty text stays for the real "no motif" outcome.
-    assert.match(ripp, /No motif supported a leader\/core boundary for this cluster\./);
+    assert.match(ripp, /if \(!rippCardShown\(prediction\)\) return null;/);
+    assert.doesNotMatch(ripp, /The precursor search did not run|No motif supported|did not run for this cluster/);
+    const states = read('utils/toolStates.ts');
+    assert.match(states, /readError && sp\.raichu_details\?\.source_mode === 'none'\) return state\(tool, 'failed', readError\)/);
+    assert.match(states, /export const RIPP_NO_CANDIDATE = 'The precursor hunter ran and recorded no core-peptide candidate for this cluster\.';/);
   });
 });
 
@@ -4260,12 +4250,12 @@ describe('Anchor-only evidence, tool scores and the GCF network are labelled and
   });
 
   it('puts the same sentence in the track legend, the export legend and the header of an all-anchor-only BGC', () => {
-    assert.match(track, /Track 3 dashed marker: \{ANCHOR_ONLY_TEXT\}/);
-    assert.match(track, /Dashed Track 3 marker: \$\{ANCHOR_ONLY_TEXT\}/);
-    assert.match(track, /Track 3 filled bar: the span the tool reported/);
+    assert.match(track, /Track \{toolTrackNumber\} dashed marker: \{ANCHOR_ONLY_TEXT\}/);
+    assert.match(track, /Dashed Track \$\{toolTrackNumber\} marker: \$\{ANCHOR_ONLY_TEXT\}/);
+    assert.match(track, /Track \{toolTrackNumber\} filled bar: the span the tool reported/);
     assert.match(track, /hasAnchorOnlyEvidence && \(/);
     assert.match(track, /<AnchorOnlyNote predictions=\{bgc\.tool_predictions\} \/>/);
-    assert.match(track, /Track 3: Individual Tool Evidence/);
+    assert.match(track, /Track \$\{captainTrack \? 3 : 2\}: Individual Tool Evidence/, 'Track 3, or Track 2 when starfish draws none (T431)');
     assert.doesNotMatch(track, /Boundary Comparison/, 'the track no longer calls every row a boundary');
     // Dual-theme dashed swatch.
     assert.match(track, /border-slate-700 dark:border-slate-300/);
@@ -4678,15 +4668,14 @@ describe('recorded reasons reach the views: why a service has no answer for a BG
     assert.match(notice, /<p id="zero-bgc-tools"/);
   });
 
-  it('adds a "Tool runs" section to the dashboard tool card only when the report records them', () => {
-    assert.match(matrix, /\{hasToolRuns\(report\) && \(/);
-    assert.match(matrix, /<section aria-labelledby="tool-runs-heading"/);
-    assert.match(matrix, /<h4 id="tool-runs-heading"/);
-    assert.match(matrix, /<ToolRunsList rows=\{toolRunRows\(report\)\} labelledBy="tool-runs-heading"/);
-    assert.match(matrix, /border-slate-200 dark:border-slate-800/);
-    assert.match(matrix, /text-slate-600 dark:text-slate-400/);
-    // The matrix itself is unchanged: it still counts BGCs per tool and falls back to nothing invented.
-    assert.match(matrix, /No multi-tool prediction overlaps detected in the active dataset\./);
+  it('leaves the "Tool runs" list to the Dashboard\'s statement of the mining tools (T431) and draws no matrix with nothing in it', () => {
+    // T141 put the list of what each tool produced under the matrix; T431 says it once for the page, with the tools that did not run
+    // (components/common/MiningToolStates.tsx MiningStatesPanel), and the matrix is not drawn when no BGC carries a prediction.
+    assert.doesNotMatch(matrix, /hasToolRuns|ToolRunsList|tool-runs-heading/);
+    assert.match(matrix, /if \(topCombos\.length === 0\) return null;/);
+    assert.doesNotMatch(matrix, /No multi-tool prediction overlaps detected in the active dataset\./);
+    const dashboard = fs.readFileSync(path.join(webSrcDir, 'pages/DashboardPage.tsx'), 'utf-8');
+    assert.match(dashboard, /<MiningStatesPanel report=\{report\} heading="BGC Mining tools: what each one did in this run" \/>/);
   });
 });
 
@@ -6011,8 +6000,7 @@ describe('Accent text, text on a fill, the skip link (T142) and the keyboard foc
       assert.deepStrictEqual([...new Set(scanClassString('text-slate-300').map((f) => f.token))], []);
       // and the three components that drew the glyphs no longer do
       for (const [rel, expected] of [
-        ['components/structure/ChemicalStructureViewer.tsx', 1],
-        ['components/structure/AssemblyRibbon.tsx', 2],
+        ['components/structure/AssemblyRibbon.tsx', 2], // T430: the structure card and the gallery draw no placeholder glyph any more (they draw nothing when they have nothing)
       ]) {
         const code = fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
         const glyphs = code.match(/<(?:Compass|Atom|ArrowRight) className="w-(?:12|4) h-(?:12|4) text-slate-500 dark:text-slate-400[^"]*"[^>]*\/>/g) ?? [];
@@ -6504,7 +6492,7 @@ describe('Accent text, text on a fill, the skip link (T142) and the keyboard foc
       // rows, links with no ring: the global outline moved inside, the one indicator
       for (const [rel, needle, name, label] of [
         ['components/explorer/BgcDataGrid.tsx', 'Inspect BGC ${bgc.consolidated_id}', 'tr', 'the explorer\'s rows'],
-        ['components/structure/CatalyticDomainTable.tsx', 'Domain ${dom.domain_id}, predicted substrate', 'tr', 'the domain table\'s rows'],
+        ['components/structure/CatalyticDomainTable.tsx', 'Domain ${dom.domain_id}, ${hasCall(dom)', 'tr', 'the domain table\'s rows'],
         ['components/inspector/GeneFeatureTable.tsx', 'Inspect gene ${gene.gene_name', 'tr', 'the gene table\'s rows'],
       ]) {
         const t = tag(read(rel), needle, name);
@@ -7845,8 +7833,11 @@ describe('Accent text, text on a fill, the skip link (T142) and the keyboard foc
       const at = (marker) => row.indexOf(marker);
       assert.ok(at('{/* Class */}') > 0 && at('{/* Class */}') < at('<NearestCaptainCell bgc={bgc} />') && at('<NearestCaptainCell bgc={bgc} />') < at('{/* Structure route'));
       assert.strictEqual((grid.match(/<NearestCaptainCell bgc=\{bgc\} \/>/g) ?? []).length, 1);
-      assert.match(grid, /<td colSpan=\{14\}/, 'the empty row spans the 14 columns (13 and, since T368, BGC Annotate\'s)');
-      assert.strictEqual(heads.length, 14, 'the head has 14 columns');
+      // T431: four columns are drawn only when their tool gave a value (captain, QED, Top Bioactivity, GCF ID), so the empty row spans the columns
+      // drawn: the 14 less one for each of those four that is not.
+      assert.match(grid, /<td colSpan=\{columnCount\}/, 'the empty row spans the columns drawn');
+      assert.match(grid, /const columnCount = 14 - \(columns\.captain \? 0 : 1\) - \(columns\.gcf \? 0 : 1\) - \(columns\.qed \? 0 : 1\) - \(columns\.topBioactivity \? 0 : 1\);/);
+      assert.strictEqual(heads.length, 14, 'the head has 14 columns when every optional one is drawn');
     });
 
     // (7) The Explorer, the dashboard table, the About page and the help page say what the interface now shows.
@@ -7978,6 +7969,8 @@ describe('The assembly ribbon and the catalytic domain table share one selected 
   const ts = createRequire(import.meta.url)('typescript');
   const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
   const page = read('pages/VisualizerPage.tsx');
+  // T430: the page owns the selection and hands it to the Chemical Structure tab, which hands it to the ribbon and the table
+  const tab = read('components/structure/ChemicalStructureTab.tsx');
   const ribbon = read('components/structure/AssemblyRibbon.tsx');
   const table = read('components/structure/CatalyticDomainTable.tsx');
 
@@ -7997,17 +7990,22 @@ describe('The assembly ribbon and the catalytic domain table share one selected 
   }
 
   /** What is wrong with how the page hands the one selected domain to the ribbon and to the table. */
-  function wiringFindings(source, label) {
+  function wiringFindings(source, label, tabSource = tab) {
     const found = [];
     const state = /const \[(\w*DomainId), (set\w*DomainId)\] = useState<string \| null>\(null\);/.exec(source);
     if (!state) return [`${label}: no \`const [selectedDomainId, setSelectedDomainId] = useState<string | null>(null)\`: the two views have no selection of their own`];
     const [, id, setId] = state;
-    const ribbons = jsxAttributes(source, 'AssemblyRibbon');
-    const tables = jsxAttributes(source, 'CatalyticDomainTable');
+    // the page hands its selection to the one Chemical Structure tab, which hands it on to the ribbon and the table (T430)
+    const tabs = jsxAttributes(source, 'ChemicalStructureTab');
+    if (tabs.length !== 1) found.push(`${label}: expected one <ChemicalStructureTab>, found ${tabs.length}`);
+    if ((tabs[0] ?? {}).selectedDomainId !== `{${id}}`) found.push(`${label}: <ChemicalStructureTab> must get selectedDomainId={${id}}, it has ${(tabs[0] ?? {}).selectedDomainId ?? 'none'}`);
+    if (!(tabs[0] ?? {}).onSelectDomain) found.push(`${label}: <ChemicalStructureTab> has no onSelectDomain: its modules and rows would look clickable and do nothing`);
+    const ribbons = jsxAttributes(tabSource, 'AssemblyRibbon');
+    const tables = jsxAttributes(tabSource, 'CatalyticDomainTable');
     if (ribbons.length !== 1) found.push(`${label}: expected one <AssemblyRibbon>, found ${ribbons.length}`);
     if (tables.length !== 1) found.push(`${label}: expected one <CatalyticDomainTable>, found ${tables.length}`);
     for (const [name, [attrs]] of [['AssemblyRibbon', [ribbons[0] ?? {}]], ['CatalyticDomainTable', [tables[0] ?? {}]]].map(([n, a]) => [n, a])) {
-      if (attrs.selectedDomainId !== `{${id}}`) found.push(`${label}: <${name}> must get selectedDomainId={${id}}, it has ${attrs.selectedDomainId ?? 'none'}`);
+      if (attrs.selectedDomainId !== '{selectedDomainId}') found.push(`${label}: <${name}> must get selectedDomainId={selectedDomainId}, it has ${attrs.selectedDomainId ?? 'none'}`);
       if (!attrs.onSelectDomain) found.push(`${label}: <${name}> has no onSelectDomain: its ${name === 'AssemblyRibbon' ? 'modules' : 'rows'} would look clickable and do nothing`);
     }
     if (ribbons[0]?.onSelectDomain && tables[0]?.onSelectDomain && ribbons[0].onSelectDomain !== tables[0].onSelectDomain) {
@@ -8061,7 +8059,7 @@ describe('The assembly ribbon and the catalytic domain table share one selected 
   }
 
   it('shares one selected-domain id between the ribbon and the table on the BGC page, and resets it when the BGC changes', () => {
-    assert.deepStrictEqual(wiringFindings(page, 'VisualizerPage'), []);
+    assert.deepStrictEqual(wiringFindings(page, 'VisualizerPage', tab), []);
   });
 
   it('makes the selection props required, draws a module with no domain record as a plain box, and names what a click does', () => {
@@ -8074,14 +8072,18 @@ describe('The assembly ribbon and the catalytic domain table share one selected 
       assert.ok(source.includes(from), `mutation anchor missing: ${from} (the file no longer has this shape: the test above says why)`);
       return source.replace(from, to);
     };
-    const pageFindings = (source) => wiringFindings(source, 'VisualizerPage');
-    // the page
-    const RIBBON_PROPS = '                domains={currentBgc.structure_prediction.a_domains || []}\n                selectedDomainId={selectedDomainId}\n                onSelectDomain={selectDomain}\n';
-    const TABLE_PROPS = '                domains={currentBgc.structure_prediction.a_domains}\n                selectedDomainId={selectedDomainId}\n                onSelectDomain={selectDomain}\n';
-    only(pageFindings(mutate(page, RIBBON_PROPS, RIBBON_PROPS.replace('                selectedDomainId={selectedDomainId}\n', ''))), '<AssemblyRibbon> must get selectedDomainId');
-    only(pageFindings(mutate(page, TABLE_PROPS, TABLE_PROPS.replace('                selectedDomainId={selectedDomainId}\n', ''))), '<CatalyticDomainTable> must get selectedDomainId');
-    only(pageFindings(mutate(page, RIBBON_PROPS, RIBBON_PROPS.replace('                onSelectDomain={selectDomain}\n', ''))), '<AssemblyRibbon> has no onSelectDomain');
-    only(pageFindings(mutate(page, TABLE_PROPS, TABLE_PROPS.replace('onSelectDomain={selectDomain}', 'onSelectDomain={() => undefined}'))), 'same handler');
+    const pageFindings = (source) => wiringFindings(source, 'VisualizerPage', tab);
+    const tabFindings = (source) => wiringFindings(page, 'VisualizerPage', source);
+    // the page hands its selection to the tab (T430), the tab to the ribbon and the table
+    const TAB_PROPS = 'selectedDomainId={selectedDomainId} onSelectDomain={selectDomain}';
+    only(pageFindings(mutate(page, TAB_PROPS, 'onSelectDomain={selectDomain}')), '<ChemicalStructureTab> must get selectedDomainId');
+    only(pageFindings(mutate(page, TAB_PROPS, 'selectedDomainId={selectedDomainId}')), '<ChemicalStructureTab> has no onSelectDomain');
+    const RIBBON_PROPS = '          domains={domains}\n          selectedDomainId={selectedDomainId}\n          onSelectDomain={onSelectDomain}\n          release=';
+    const TABLE_PROPS = '        <CatalyticDomainTable\n          domains={domains}\n          selectedDomainId={selectedDomainId}\n          onSelectDomain={onSelectDomain}\n';
+    only(tabFindings(mutate(tab, RIBBON_PROPS, RIBBON_PROPS.replace('          selectedDomainId={selectedDomainId}\n', ''))), '<AssemblyRibbon> must get selectedDomainId');
+    only(tabFindings(mutate(tab, TABLE_PROPS, TABLE_PROPS.replace('          selectedDomainId={selectedDomainId}\n', ''))), '<CatalyticDomainTable> must get selectedDomainId');
+    only(tabFindings(mutate(tab, RIBBON_PROPS, RIBBON_PROPS.replace('          onSelectDomain={onSelectDomain}\n', ''))), '<AssemblyRibbon> has no onSelectDomain');
+    only(tabFindings(mutate(tab, TABLE_PROPS, TABLE_PROPS.replace('onSelectDomain={onSelectDomain}', 'onSelectDomain={() => undefined}'))), 'same handler');
     only(pageFindings(mutate(page, '[currentBgc?.consolidated_id]);', '[]);')), 'must run when the BGC changes');
     only(pageFindings(mutate(page, 'const [selectedDomainId, setSelectedDomainId] = useState<string | null>(null);', 'const selectedDomainId = null; const setSelectedDomainId = (_: string) => undefined;')), 'no `const [selectedDomainId');
     // the components
@@ -8962,9 +8964,10 @@ describe('The text of a figure that is scaled to its container is drawn at 12.33
     // the network itself, with its three texts, is clean
     assert.strictEqual(scaled.find((s) => s.file === networkFile).texts, 3, 'the family label, the selected id and the pointed id');
     assert.strictEqual(problems.filter((p) => p.file === networkFile).length, 0);
-    // and so is the Track (T197): 13 texts (a ruler label, a tool name, the anchor-only words, a bar's class, a captain's label, a line of
-    // the message, the two counts, the three titles, the island's caption and a locus tag), each written with the metrics of its figure
-    assert.strictEqual(scaled.find((s) => s.file === trackFile).texts, 13);
+    // and so is the Track (T197): 15 texts (a ruler label, a tool name, the anchor-only words, a bar's class, a captain's label, a line of
+    // the message, the two counts, the three titles, the island's caption and a locus tag, and, since T431, the two sentences a track says when
+    // the cluster has no gene record or no tool prediction), each written with the metrics of its figure
+    assert.strictEqual(scaled.find((s) => s.file === trackFile).texts, 15);
     assert.deepStrictEqual(problems.filter((p) => p.file === trackFile), []);
     // and so is the chemical-space scatter (T201): four texts (the x ticks, the x title, the y ticks, the y title), in two sizes
     assert.strictEqual(scaled.find((s) => s.file === scatterFile).texts, 4);
@@ -9206,7 +9209,7 @@ describe("The genomic track's canvas is as wide as its card, so a unit is a CSS 
     need(/const TRACK_TEXT_PX = 12 \+ 4 \/ 3;/, 'TRACK_TEXT_PX is --fs-xs, calc(12px + 1pt)');
     if (/fontSize="|fontSize=\{\d|MONO_CHAR_WIDTH|LOCUS_TAG_FONT_SIZE/.test(code)) found.push('no size typed in a <text>: every one is <metrics>.fontSize');
     // (3) the rows are stacked by trackRows from what the texts need
-    need(/const \{ rulerY, consensusTrackY, captainTrackY, toolTrackStartY, totalHeight: totalSvgHeight \} = trackRows\(\s*\{\s*titleLines: \[titleLines\[0\]\.length, titleLines\[1\]\.length, titleLines\[2\]\.length\],\s*messageLines: messageLines\.length \+ detailLines\.length,\s*zoomedIn: isZoomedIn,\s*toolRows: uniqueTools\.length,\s*\},\s*toolRowHeight\s*\);/, 'the rows come from trackRows over the lines of the titles and the message');
+    need(/const \{ rulerY, consensusTrackY, captainTrackY, toolTrackStartY, totalHeight: totalSvgHeight \} = trackRows\(\s*\{\s*titleLines: \[titleLines\[0\]\.length, titleLines\[1\]\.length, titleLines\[2\]\.length\],\s*messageLines: messageLines\.length \+ detailLines\.length,\s*zoomedIn: isZoomedIn,\s*toolRows: uniqueTools\.length,\s*captainTrack,\s*\},\s*toolRowHeight\s*\);/, 'the rows come from trackRows over the lines of the titles and the message, and whether Track 2 is drawn (T431)');
     if (/const (rulerY|consensusTrackY|captainTrackY|toolTrackStartY) = \d|isZoomedIn \? 195|isZoomedIn \? 272/.test(code)) found.push('no row typed in the component: trackRows owns them');
     // (4) the titles: wrapped to the canvas by the estimate of their face, last line fixed, one <text> a line
     need(/const titleChar = TITLE_CHAR_EM \* textMetrics\.fontSize;\s*const room = canvasWidth - TITLE_X - TITLE_MARGIN;/, 'a title is wrapped inside the canvas less its margins, by the estimate TITLE_CHAR_EM of its face');
@@ -9214,7 +9217,7 @@ describe("The genomic track's canvas is as wide as its card, so a unit is a CSS 
       if (!code.includes(`{titleLines[${k}].map((line, k) => (`)) found.push(`title ${k + 1} is drawn a line to a <text>`);
       if (!code.includes(`y={${y} - (titleLines[${k}].length - 1 - k) * TRACK_LINE}`)) found.push(`the last line of title ${k + 1} stays ${y.replace(/Y.*/, 'Y')} where the one line was, the others a line higher each`);
     }
-    need(/wrapLines\('Track 1: Consolidated Consensus Architecture', room, titleChar\),\s*wrapLines\(`Track 2: \$\{CAPTAIN_LABEL\}`, room, titleChar\),\s*wrapLines\(`Track 3: Individual Tool Evidence \(\$\{uniqueTools\.length\} tools\)`, room, titleChar\)/, 'the three titles are the words they always were');
+    need(/wrapLines\('Track 1: Consolidated Consensus Architecture', room, titleChar\),\s*captainTrack \? wrapLines\(`Track 2: \$\{CAPTAIN_LABEL\}`, room, titleChar\) : \[\],\s*wrapLines\(`Track \$\{captainTrack \? 3 : 2\}: Individual Tool Evidence \(\$\{uniqueTools\.length\} tool\$\{uniqueTools\.length === 1 \? '' : 's'\}\)`, room, titleChar\)/, 'the titles are the words they always were: Track 2 only when starfish drew one, the tool-evidence track the third or the second (T431)');
     // (5) Track 2's message: from one function, wrapped, a line to a <text>
     need(/function captainMessage\(/, 'what Track 2 says in place of markers comes from captainMessage');
     need(/const messageLines = captainWords\.message \? wrapLines\(captainWords\.message, messageRoom, textMetrics\.charWidth\) : \[\];/, 'the message is wrapped to the canvas');
@@ -9319,7 +9322,10 @@ describe('A Bypassed cluster says why it has no structure, from what the Chemica
     if (!/Chemical Structure guide, section 2\.1 \(\{note\.documented\.subject\}\)/.test(noticeSource)) found.push("the guide's sentence is labelled as the guide's, with its section");
     if (!/const bypass = bypassNote\(prediction\);/.test(viewerSource)) found.push('the viewer reads the note from the prediction it shows');
     if (!/\{bypass && \(\s*<div className="pt-4">\s*<BypassedNotice note=\{bypass\} \/>\s*<\/div>\s*\)\}/.test(viewerSource)) found.push('the note is drawn only while bypassNote() gives one (the Bypassed tier)');
-    if (!viewerSource.includes('{noEngine?.canvas ?? CANVAS_EMPTY}') || !viewerSource.includes('const noEngine = noEngineWords(prediction);')) found.push('the empty canvas says why only for a record no structure engine ran for (in its route\'s word, T244), as one text node');
+    // T430 (decision 52): the canvas is drawn only when there is a drawing or a SMILES; a sentence in an empty canvas is not drawn (the subtitle and
+    // the note say why, the tab's list names the tools)
+    if (!viewerSource.includes('{hasCanvas && <div className="py-6')) found.push('the canvas is drawn only when there is a drawing or a SMILES (hasCanvas)');
+    if (/noEngine\?\.canvas|CANVAS_EMPTY|No chemical scaffold was generated/.test(viewerSource)) found.push('the viewer draws a sentence in place of an empty canvas');
     // T244: the note's first line is the helper's (the route's word, or the sentence alone for an older report); the component spells no
     // route sentence and no route word, and says "bypassed" only in the older report's branches.
     if (!/<p className="font-semibold">\{note\.heading\}<\/p>/.test(noticeSource)) found.push('the note opens with note.heading, worded by utils/bypassReason.ts');
@@ -9327,8 +9333,9 @@ describe('A Bypassed cluster says why it has no structure, from what the Chemica
     const routedBranch = noticeSource.match(/\{note\.route !== null \? \(([\s\S]*?)\) : note\.iterativePks\.length > 0 \? \(/)?.[1] ?? '';
     if (!routedBranch) found.push('the note asks for the route first: a record that carries one is worded apart from an older report');
     else if (/bypass|Tractability Gate/i.test(routedBranch)) found.push('a record that carries its route says "bypassed" or names the Tractability Gate: only an older report does');
-    const noRecord = viewerSource.match(/No Chemical Structure Prediction Available[\s\S]*?<\/p>/)?.[0] ?? '';
-    if (!noRecord || /bypass/i.test(noRecord)) found.push('a BGC with no Chemical Structure record is not "bypassed": the Chemical Structure step records every bypassed cluster');
+    // a BGC with no Chemical Structure record is not "bypassed" (the Chemical Structure step records every bypassed cluster) and, since T430, has no card
+    // at all: the tab lists the step as "Not run"
+    if (!/if \(!prediction\) return null;/.test(viewerSource) || /No Chemical Structure Prediction Available|bypass/i.test(viewerSource.match(/if \(!prediction\)[^\n]*/)?.[0] ?? '')) found.push('a BGC with no Chemical Structure record draws no card, and is not "bypassed"');
     // One place, not two: the page and every other file leave the note and its helper alone.
     for (const [name, source] of Object.entries(otherSources)) {
       if (/<BypassedNotice\b|\bbypassNote\(/.test(source)) found.push(`${name} draws the bypass note too: it belongs to ChemicalStructureViewer only`);
@@ -9489,7 +9496,7 @@ describe('A Bypassed cluster says why it has no structure, from what the Chemica
     assert.deepStrictEqual(pageFindings({ noticeSource: notice, viewerSource: viewer, otherSources: otherTsx() }), []);
     // The BGC page owns neither the note nor the empty text: the viewer that already owns the bypassed branch does.
     assert.doesNotMatch(page, /BypassedNotice|bypassNote/);
-    assert.match(page, /<ChemicalStructureViewer\s+prediction=\{currentBgc\.structure_prediction\}/);
+    assert.match(read('components/structure/ChemicalStructureTab.tsx'), /<ChemicalStructureViewer prediction=\{prediction\} bgcId=\{bgc\.consolidated_id\} \/>/);
     // The helper is pure data and logic: it imports types only, so it runs without a browser.
     assert.match(read('utils/bypassReason.ts'), /^import type \{ IterativePksEvidence, TierAStructurePrediction \} from '..\/types\/bgc';\n/);
   });
@@ -9515,14 +9522,17 @@ describe('A Bypassed cluster says why it has no structure, from what the Chemica
     expectOne(mutated('noticeSource', 'Chemical Structure guide, section 2.1 (', 'Why ('), "labelled as the guide's");
     expectOne(mutated('viewerSource', '{bypass && (', '{(true) && ('), 'only while bypassNote()');
     expectOne(mutated('viewerSource', 'const bypass = bypassNote(prediction);', 'const bypass = null as null;'), 'reads the note');
-    expectOne(mutated('viewerSource', '{noEngine?.canvas ?? CANVAS_EMPTY}', "{'No chemical scaffold was generated for this bypassed cluster.'}"), 'only for a record no structure engine ran for');
+    expectOne(mutated('viewerSource', '{hasCanvas && <div className="py-6', '<div className="py-6'), 'hasCanvas');
+    expectOne(mutated('viewerSource', 'if (!prediction) return null;', 'if (!prediction) return <p>No Chemical Structure Prediction Available</p>;'), 'draws no card');
     // T244: the note words the route itself, says "bypassed" for a routed record, or skips the route's branch.
     const expectSome = (findings, text) => assert.ok(findings.some((f) => f.includes(text)), `expected a finding about "${text}", got ${JSON.stringify(findings)}`);
     expectSome(mutated('noticeSource', '<p className="font-semibold">{note.heading}</p>', '<p className="font-semibold">the Chemical Structure step did not predict a structure for this cluster.</p>'), 'spells a route sentence');
     expectSome(mutated('noticeSource', '<p className="font-semibold">{note.heading}</p>', '<p className="font-semibold">{note.route}: no structure engine</p>'), 'opens with note.heading');
     expectOne(mutated('noticeSource', '              Its consolidated class is', '              The Chemical Structure step bypassed this cluster; its consolidated class is'), 'says "bypassed"');
     expectOne(mutated('noticeSource', '{note.route !== null ? (', '{false ? ('), 'asks for the route first');
-    expectOne(mutated('viewerSource', 'This BGC has no Chemical Structure record.', 'This BGC has not been processed through Chemical Structure prediction or is bypassed by the Tractability Gate.'), 'is not "bypassed"');
+    expectOne(mutated('viewerSource', 'if (!prediction) return null;', 'if (!prediction) return <p>This BGC is bypassed by the Tractability Gate.</p>;'), 'draws no card, and is not "bypassed"');
+    expectOne(mutated('viewerSource', '{hasCanvas && <div className="py-6', '{<div className="py-6'), 'hasCanvas');
+    expectOne(mutated('viewerSource', 'No diagram: ', 'No chemical scaffold was generated for this cluster. '), 'a sentence in place of an empty canvas');
     // A second place that draws the note, or reads the helper, is refused whichever file it is in.
     const second = { ...base.otherSources, 'pages/VisualizerPage.tsx': `${page}\n<BypassedNotice note={bypassNote(sp)} />` };
     expectOne(pageFindings({ ...base, otherSources: second }), 'pages/VisualizerPage.tsx draws the bypass note too');
@@ -9709,6 +9719,7 @@ describe('The Chemical Structure tab states only values the Chemical Structure s
     table: read('components/structure/CatalyticDomainTable.tsx'),
     scorecard: read('components/structure/BgcMapScorecard.tsx'),
     page: read('pages/VisualizerPage.tsx'),
+    tab: read('components/structure/ChemicalStructureTab.tsx'),
     record: read('utils/chemicalStructureRecord.ts'),
     others: Object.fromEntries(
       getAllFiles(webSrcDir, ['.ts', '.tsx'])
@@ -9717,49 +9728,54 @@ describe('The Chemical Structure tab states only values the Chemical Structure s
     ),
   });
 
-  function tabFindings({ viewer, badge: routeBadgeSource, ribbon, table, scorecard, page, record, others }) {
+  function tabFindings({ viewer, badge: routeBadgeSource, ribbon, table, scorecard, page, tab, record, others }) {
     const found = [];
     // The constants and fallbacks of the old tab are gone, from every component of it.
     const dead = ['Stereochemically resolved', 'synthesized by RAIChU ensemble', 'RAIChU + Stachelhaus-NN', "'Enzymatic Cyclic'", "'Linear'", '|| 0}'];
-    for (const [name, source] of Object.entries({ viewer, ribbon, table, scorecard, page })) {
+    for (const [name, source] of Object.entries({ viewer, ribbon, table, scorecard, page, tab })) {
       for (const text of dead) if (source.includes(text)) found.push(`${name} still states ${text} as a constant or a fallback`);
     }
-    if (/No collinear assembly monomers/.test(ribbon)) found.push('the ribbon words its empty text in the component: it comes from utils/chemicalStructureRecord.ts');
-    if (/detected in this cluster/.test(table)) found.push('the domain table words its empty text in the component: it comes from utils/chemicalStructureRecord.ts');
-    // The viewer words each statement from the record, through the helpers.
+    // T430 (decision 52): a component with nothing to show is not drawn, so none words an empty state of its own and none takes the
+    // words of a record no engine ran for (the tab's list of tools says them once).
+    if (/No collinear assembly monomers|assembled no monomers/.test(ribbon)) found.push('the ribbon words an empty text in the component: it draws nothing without a monomer');
+    if (/detected in this cluster|recorded no adenylation/.test(table)) found.push('the domain table words an empty text in the component: it draws nothing without a domain');
+    if (!ribbon.includes('if (!monomers || monomers.length === 0) return null;')) found.push('the ribbon draws nothing for a record with no monomer (a frame with a sentence in it is an empty component)');
+    if (!table.includes('if (!domains || domains.length === 0) return null;')) found.push('the domain table draws nothing for a record with no domain');
+    if (!scorecard.includes('if (score === null || score === undefined) return null;')) found.push('the BGC-MAP card draws nothing without a score (a gauge with "N/A" in it is an empty component)');
+    for (const [name, source] of Object.entries({ ribbon, table, scorecard })) {
+      if (/noEngine|NoEngineWords/.test(source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, ''))) found.push(`${name} takes the words of a record no engine ran for: it draws nothing for one, the tab's list names the tools`);
+    }
+    // The viewer words each statement from the record, through the helpers, and draws a tile only for a value.
     if (!viewer.includes('{structureSubtitle(prediction)}')) found.push('the viewer subtitle comes from structureSubtitle(prediction)');
-    if (!viewer.includes('<CellValue cell={monomersCell(prediction)} />')) found.push('the Monomers cell comes from monomersCell(prediction)');
-    if (!viewer.includes('<CellValue cell={cyclizationCell(prediction)} capitalize />')) found.push('the Cyclization cell comes from cyclizationCell(prediction)');
-    if (!viewer.includes('<CellValue cell={synthesisEngineCell(prediction)} />')) found.push('the Synthesis Engine cell comes from synthesisEngineCell(prediction)');
-    if (!/cell\.recorded \?/.test(viewer) || !/text-xs font-semibold text-slate-700 dark:text-slate-300 mt-1/.test(viewer)) found.push('a cell with no value is drawn in its own quiet dual-theme style, apart from a value');
+    if (!viewer.includes('const monomers = monomersCell(prediction);') || !viewer.includes('<CellValue cell={monomers} />')) found.push('the Monomers cell comes from monomersCell(prediction)');
+    if (!viewer.includes('const cyclization = cyclizationCell(prediction);') || !viewer.includes('<CellValue cell={cyclization} capitalize />')) found.push('the Cyclization cell comes from cyclizationCell(prediction)');
+    if (!viewer.includes('const engine = synthesisEngineCell(prediction);') || !viewer.includes('<CellValue cell={engine} />')) found.push('the Synthesis Engine cell comes from synthesisEngineCell(prediction)');
+    for (const guard of ['{monomers && (', '{cyclization && (', '{hasMapScore && (', '{engine && (', '{hasTiles && (']) {
+      if (!viewer.includes(guard)) found.push(`the viewer draws a tile only for a value (${guard})`);
+    }
+    if (/\bN\/A\b|Not recorded|Not run:|Not predicted:|noEngine\b/.test(viewer.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, ''))) found.push('the viewer draws a tile or a sentence for a value the record does not hold');
     if (!viewer.includes('{breakAfterUnderscores(cell.text)}') || !viewer.includes('<wbr key={i} />')) found.push('a recorded token such as ripp_hunter_raichu breaks after an underscore (a wbr), not in the middle of a word');
-    if (!/\) : mapWithheld \? \([\s\S]*?\) : noEngine \? \(\s*<span[^>]*>\{noEngine\.notRun\}<\/span>\s*\) : \(\s*'N\/A'/.test(viewer)) found.push('the BGC-MAP Match cell says "Not run: <route>" for a record no structure engine ran for, after the withheld reason, before N/A');
     // The header: the title and the badge wrap, and the badge is a rounded box, never an oval.
     if (!/<div className="flex flex-wrap items-center gap-x-2 gap-y-1">\s*<h3/.test(viewer)) found.push('the title and the status badge wrap onto two rows when they do not fit (flex-wrap)');
     // (T231: the badge is `StructureRouteBadge`'s `badge` variant, the route's word; a report written before the routing keeps its status text.)
     const badge = routeBadgeSource.match(/'(max-w-full px-2\.5[^']*)'/)?.[1] ?? '';
     if (!/<StructureRouteBadge[^>]*variant="badge"/.test(viewer.replace(/\n\s*/g, ' '))) found.push('the viewer draws the route with the badge variant of StructureRouteBadge');
     if (!/\bmax-w-full\b/.test(badge) || !/\brounded-xl\b/.test(badge) || /\brounded-full\b/.test(badge)) found.push('the status badge is a rounded-xl box with max-w-full, not a rounded-full oval');
-    // The components that would word an empty list as a finding are given the words of a record no structure engine ran for (T244: in
-    // its route's word), by a required prop, and draw them as they come.
-    for (const [name, source, empty, key] of [['ribbon', ribbon, 'RIBBON', 'ribbon'], ['table', table, 'DOMAINS', 'domains']]) {
-      if (!/\n\s+noEngine: NoEngineWords \| null;\n/.test(source)) found.push(`${name}: the noEngine prop is required (a missing one is a tsc error)`);
-      if (!source.includes(`{noEngine ? noEngine.${key} : ${empty}_EMPTY}`)) found.push(`${name}: the empty text is the no-engine one only for a record no structure engine ran for`);
+    // The tab lays the cards out and lists the tools that gave nothing, once: a card exists for a result only.
+    if (!tab.includes('const states = bgcToolStates(bgc, \'chemical_structure\');')) found.push('the tab reads the states of the tools with bgcToolStates');
+    if (!tab.includes('const list = <ToolStatesList states={states} heading="Tools that gave this cluster no result" groupSame />;') || (tab.match(/\{list\}/g) ?? []).length !== 2) found.push('the tab lists the tools that gave the cluster nothing (<ToolStatesList ... groupSame />), for a cluster with a record and for one without');
+    for (const guard of ['{showScore && <BgcMapScorecard score={score} />}', '{showRipp && <RippPrecursorViewer prediction={prediction} />}', '{monomers.length > 0 && (', '{domains.length > 0 && (']) {
+      if (!tab.includes(guard)) found.push(`the tab draws a card only for a result (${guard})`);
     }
-    if (!/\n\s+noEngine: NoEngineWords \| null;\n/.test(scorecard)) found.push('scorecard: the noEngine prop is required (a missing one is a tsc error)');
-    if (!/!hasScore && withheldReason \? \([\s\S]*?\) : !hasScore && noEngine \? \(\s*<p[^>]*data-testid="bgc-map-bypassed">\s*\{noEngine\.bgcMap\}/.test(scorecard)) found.push('scorecard: a record no structure engine ran for says BGC-MAP was not run, after the withheld reason');
-    if (!scorecard.includes("{hasScore ? ratingLabel : withheldReason ? 'Not Scored' : noEngine ? 'Not Run' : 'Not Evaluated'}")) found.push("scorecard: the badge says 'Not Run' for a record no structure engine ran for");
-    // T244: no component spells a sentence of the route or of "bypassed": every one comes from utils/chemicalStructureRecord.ts or utils/bypassReason.ts.
-    for (const [name, source] of Object.entries({ viewer, ribbon, table, scorecard, page })) {
+    // T244, T430: no component spells a sentence of the route or of "bypassed": every one comes from utils/chemicalStructureRecord.ts or utils/bypassReason.ts.
+    for (const [name, source] of Object.entries({ viewer, ribbon, table, scorecard, page, tab })) {
       const code = source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
       const own = code.match(/route runs no structure engine|route predicts none|Not run: |Not predicted: |bypassed cluster|it was bypassed|the Chemical Structure step bypassed/);
       if (own) found.push(`${name} spells "${own[0]}" itself: the words come from noEngineWords()`);
     }
-    // The page defines nothing: one `noEngineWords()` (built on `isBypassed()`), handed down three times, and the count of a search that
-    // did not happen is not drawn.
-    if (!page.includes('const noEngine = noEngineWords(currentBgc.structure_prediction);')) found.push('the page reads the words from noEngineWords(), built on isBypassed(), the one definition');
-    if ((page.match(/noEngine=\{noEngine\}/g) ?? []).length !== 3) found.push('the page hands noEngine to the BGC-MAP card, the ribbon and the domain table, and to nothing else');
-    if (!page.includes('count: noEngine ? undefined : currentBgc.structure_prediction?.a_domains?.length,')) found.push('the Chemical Structure tab shows no domain count for a record no structure engine ran for (the Chemical Structure step did not count any)');
+    // The page defines nothing: the tab is handed the selection, and the count of a search that did not happen is not drawn (no "0").
+    if (/noEngineWords|noEngine\b/.test(page)) found.push('the page leaves the words of a record no engine ran for to the tab and the tool states');
+    if (!page.includes('count: currentBgc.structure_prediction?.a_domains?.length || undefined,')) found.push('the Chemical Structure tab shows no domain count of 0 (a Partial or RiPP record has no A or AT domain)');
     if (/\bbypassNote\(/.test(page)) found.push('the page leaves the note and its helper to the viewer');
     // The one definition: the tier is read in utils/structureRoute.ts only (T231), and the words module reads it through isBypassed().
     for (const [name, source] of Object.entries(others)) {
@@ -9827,36 +9843,39 @@ describe('The Chemical Structure tab states only values the Chemical Structure s
     return found;
   }
 
-  // T244: a record that carries its route is worded from the route's word; the guide quotes those words for Class only (and the domain
-  // table's for Homology analog, the one route whose record may keep A-domain calls), and the older report's "bypassed" words as they read.
+  // T244, T430: a record that carries its route is worded from the route's word; the guide quotes those words for Class only, the
+  // routing-failed words, and the older report's "bypassed" ones as they read.
   const routedRecord = (structure_route) => ({
     bgc_id: 'B', consensus_class: 'Terpene', tractability_tier: 'Bypassed', status: 'Bypassed - Non-tractable assembly line', structure_route, a_domains: [], predicted_monomer_sequence: [],
   });
   const classOnly = noEngineWords(routedRecord('B_CLASS'));
+  const failedRecord = {
+    ...routedRecord(null),
+    metadata: {
+      reason: 'The structure route could not be computed, so no engine ran for this cluster',
+      chemical_structure_warnings: [{ stage: 'routing', bgc_id: 'B', message: 'the structure route of B was not computed (RuntimeError: boom); no engine ran for it' }],
+    },
+  };
   const recordModule = {
-    BYPASSED_NOT_PREDICTED, BYPASSED_NOT_RUN, NOT_RECORDED, RIBBON_EMPTY_BYPASSED, DOMAINS_EMPTY_BYPASSED, BGC_MAP_BYPASSED,
     BYPASSED_SUBTITLE: BYPASSED_WORDS.subtitle,
-    BYPASSED_CANVAS: BYPASSED_WORDS.canvas,
+    BYPASSED_ENGINES: BYPASSED_WORDS.engines,
     CLASS_ONLY_SUBTITLE: classOnly.subtitle,
-    CLASS_ONLY_NOT_PREDICTED: classOnly.notPredicted,
-    CLASS_ONLY_NOT_RUN: classOnly.notRun,
-    CLASS_ONLY_CANVAS: classOnly.canvas,
-    CLASS_ONLY_RIBBON: classOnly.ribbon,
-    CLASS_ONLY_DOMAINS: classOnly.domains,
-    CLASS_ONLY_BGC_MAP: classOnly.bgcMap,
-    HOMOLOGY_ANALOG_DOMAINS: noEngineWords(routedRecord('B_HOMOLOGY')).domains,
+    CLASS_ONLY_ENGINES: classOnly.engines,
     CLASS_ONLY_NOTE_HEADING: bypassNote(routedRecord('B_CLASS')).heading,
+    ROUTING_FAILED_SUBTITLE: noEngineWords(failedRecord).subtitle,
+    ROUTING_FAILED_NOTE_HEADING: bypassNote(failedRecord).heading,
   };
 
   it('words every value of the Chemical Structure tab from the record, through utils/chemicalStructureRecord.ts, and defines "bypassed" once', () => {
     assert.deepStrictEqual(tabFindings(sources()), []);
-    assert.match(read('components/structure/AssemblyRibbon.tsx'), /import \{ RIBBON_EMPTY, type NoEngineWords \} from '..\/..\/utils\/chemicalStructureRecord';/);
-    assert.match(read('components/structure/CatalyticDomainTable.tsx'), /import \{ DOMAINS_EMPTY, type NoEngineWords \} from '..\/..\/utils\/chemicalStructureRecord';/);
-    assert.match(read('components/structure/BgcMapScorecard.tsx'), /import type \{ NoEngineWords \} from '..\/..\/utils\/chemicalStructureRecord';/);
-    assert.match(read('pages/VisualizerPage.tsx'), /import \{ noEngineWords \} from '..\/utils\/chemicalStructureRecord';/);
+    // T430: the ribbon, the domain table and the BGC-MAP card take no words of a record no engine ran for; the tab does not either
+    for (const rel of ['components/structure/AssemblyRibbon.tsx', 'components/structure/CatalyticDomainTable.tsx', 'components/structure/BgcMapScorecard.tsx', 'pages/VisualizerPage.tsx']) {
+      assert.doesNotMatch(read(rel), /chemicalStructureRecord'/, `${rel} imports nothing of the words module`);
+    }
     // the words are built on the one definition of "no structure engine ran" (T203) and the route's word (T231, T244)
     const words = read('utils/chemicalStructureRecord.ts');
-    assert.ok(/export function noEngineWords\(prediction\?: TierAStructurePrediction \| null\): NoEngineWords \| null \{\s*if \(!prediction \|\| !isBypassed\(prediction\)\) return null;\s*const route = noEngineRoute\(prediction\);\s*if \(route === null\) return BYPASSED_WORDS;/.test(words), 'noEngineWords asks isBypassed() first, then the route helper, and keeps the old words for an older report');
+    assert.ok(/export function noEngineWords\(prediction\?: TierAStructurePrediction \| null\): NoEngineWords \| null \{\s*if \(!prediction \|\| !isBypassed\(prediction\)\) return null;\s*if \(routingFailed\(prediction\)\) \{/.test(words), 'noEngineWords asks isBypassed() first, then whether the routing failed');
+    assert.ok(/const route = noEngineRoute\(prediction\);\s*if \(route === null\) return BYPASSED_WORDS;/.test(words), 'then the route helper, and the old words for an older report');
   });
 
   it('rests the words on what the producer returns for a Bypassed cluster, records for a Tier A one, and the guide quotes', () => {
@@ -9873,47 +9892,46 @@ describe('The Chemical Structure tab states only values the Chemical Structure s
     };
     // The old constants and fallbacks come back, anywhere on the tab.
     expectSome(mutated('viewer', '{structureSubtitle(prediction)}', 'Stereochemically resolved structure synthesized by RAIChU ensemble'), 'Stereochemically resolved');
-    expectSome(mutated('viewer', '<CellValue cell={synthesisEngineCell(prediction)} />', '<div>RAIChU + Stachelhaus-NN</div>'), 'RAIChU + Stachelhaus-NN');
-    expectSome(mutated('viewer', '<CellValue cell={cyclizationCell(prediction)} capitalize />', "<div>{String(raichuDetails.cyclisation_type || 'Linear')}</div>"), "'Linear'");
-    expectSome(mutated('viewer', '<CellValue cell={cyclizationCell(prediction)} capitalize />', "<div>{cyclicSmiles.length ? 'Enzymatic Cyclic' : ''}</div>"), "'Enzymatic Cyclic'");
-    expectSome(mutated('viewer', '<CellValue cell={monomersCell(prediction)} />', '<div>{prediction.predicted_monomer_sequence?.length || 0} units</div>'), '|| 0}');
-    expectSome(mutated('ribbon', '{noEngine ? noEngine.ribbon : RIBBON_EMPTY}', 'No collinear assembly monomers predicted for this cluster.'), 'the ribbon words its empty text');
-    expectSome(mutated('table', '{noEngine ? noEngine.domains : DOMAINS_EMPTY}', 'No catalytic adenylation (A) or acyltransferase (AT) domains detected in this cluster.'), 'the domain table words its empty text');
-    // A cell stops reading the record, or a Bypassed cluster is worded as a Tier A one.
+    expectSome(mutated('viewer', '<CellValue cell={engine} />', '<div>RAIChU + Stachelhaus-NN</div>'), 'RAIChU + Stachelhaus-NN');
+    expectSome(mutated('viewer', '<CellValue cell={cyclization} capitalize />', "<div>{String(raichuDetails.cyclisation_type || 'Linear')}</div>"), "'Linear'");
+    expectSome(mutated('viewer', '<CellValue cell={cyclization} capitalize />', "<div>{cyclicSmiles.length ? 'Enzymatic Cyclic' : ''}</div>"), "'Enzymatic Cyclic'");
+    expectSome(mutated('viewer', '<CellValue cell={monomers} />', '<div>{prediction.predicted_monomer_sequence?.length || 0} units</div>'), '|| 0}');
+    expectSome(mutated('ribbon', 'if (!monomers || monomers.length === 0) return null;', 'if (!monomers || monomers.length === 0) return <p>No collinear assembly monomers predicted for this cluster.</p>;'), 'the ribbon words an empty text');
+    expectSome(mutated('table', 'if (!domains || domains.length === 0) return null;', 'if (!domains || domains.length === 0) return <p>No catalytic adenylation (A) or acyltransferase (AT) domains detected in this cluster.</p>;'), 'the domain table words an empty text');
+    // A component stops drawing nothing for nothing: a frame with a sentence, a gauge with N/A
+    expectOne(mutated('ribbon', 'if (!monomers || monomers.length === 0) return null;', ''), 'the ribbon draws nothing');
+    expectOne(mutated('table', 'if (!domains || domains.length === 0) return null;', ''), 'the domain table draws nothing');
+    expectOne(mutated('scorecard', 'if (score === null || score === undefined) return null;', ''), 'draws nothing without a score');
+    expectSome(mutated('ribbon', '  onSelectDomain: (domain: ADomainFeature) => void;\n', '  onSelectDomain: (domain: ADomainFeature) => void;\n  noEngine: NoEngineWords | null;\n'), 'takes the words of a record no engine ran for');
+    // A cell stops reading the record, or a tile is drawn for a value the record does not hold.
     expectOne(mutated('viewer', '{structureSubtitle(prediction)}', '{prediction.status}'), 'structureSubtitle');
-    expectOne(mutated('viewer', '<CellValue cell={monomersCell(prediction)} />', '<div>1 unit</div>'), 'monomersCell');
-    expectOne(mutated('viewer', '<CellValue cell={synthesisEngineCell(prediction)} />', '<div>{String(prediction.metadata?.engine)}</div>'), 'synthesisEngineCell');
-    expectOne(mutated('viewer', ') : noEngine ? (', ') : false ? ('), 'BGC-MAP Match cell');
-    expectOne(mutated('viewer', 'text-xs font-semibold text-slate-700 dark:text-slate-300 mt-1', 'text-sm font-bold text-slate-800 dark:text-slate-100 mt-0.5'), 'quiet dual-theme style');
+    expectOne(mutated('viewer', '<CellValue cell={monomers} />', '<div>1 unit</div>'), 'monomersCell');
+    expectOne(mutated('viewer', '<CellValue cell={engine} />', '<div>{String(prediction.metadata?.engine)}</div>'), 'synthesisEngineCell');
+    expectOne(mutated('viewer', '{monomers && (', '{true && ('), '{monomers && (');
+    expectOne(mutated('viewer', '{hasMapScore && (', '{true && ('), '{hasMapScore && (');
+    expectOne(mutated('viewer', '{hasTiles && (', '{true && ('), '{hasTiles && (');
     expectOne(mutated('viewer', '{breakAfterUnderscores(cell.text)}', '{cell.text}'), 'breaks after an underscore');
+    expectOne(mutated('viewer', 'No diagram: ', 'N/A: '), 'a value the record does not hold');
     expectOne(mutated('badge', "'max-w-full px-2.5 py-0.5 rounded-xl", "'max-w-full px-2.5 py-0.5 rounded-full"), 'rounded-xl box');
     expectOne(mutated('badge', "'max-w-full px-2.5", "'px-2.5"), 'rounded-xl box');
     expectOne(mutated('viewer', 'variant="badge"', 'variant="chip"'), 'badge variant');
     expectOne(mutated('viewer', '<div className="flex flex-wrap items-center gap-x-2 gap-y-1">', '<div className="flex items-center gap-2">'), 'wrap onto two rows');
-    expectOne(mutated('ribbon', '{noEngine ? noEngine.ribbon : RIBBON_EMPTY}', '{RIBBON_EMPTY}'), 'ribbon: the empty text is the no-engine one');
-    expectOne(mutated('ribbon', '{noEngine ? noEngine.ribbon : RIBBON_EMPTY}', '{noEngine?.domains ?? RIBBON_EMPTY}'), 'ribbon: the empty text is the no-engine one');
-    expectOne(mutated('table', '{noEngine ? noEngine.domains : DOMAINS_EMPTY}', '{DOMAINS_EMPTY}'), 'table: the empty text is the no-engine one');
-    expectOne(mutated('ribbon', '  noEngine: NoEngineWords | null;\n', '  noEngine?: NoEngineWords | null;\n'), 'ribbon: the noEngine prop is required');
-    expectOne(mutated('table', '  noEngine: NoEngineWords | null;\n', '  noEngine?: NoEngineWords | null;\n'), 'table: the noEngine prop is required');
-    expectOne(mutated('scorecard', '  noEngine: NoEngineWords | null;\n', '  noEngine?: NoEngineWords | null;\n'), 'scorecard: the noEngine prop is required');
-    expectOne(mutated('scorecard', ') : !hasScore && noEngine ? (', ') : false ? ('), 'says BGC-MAP was not run');
-    expectOne(mutated('scorecard', "noEngine ? 'Not Run' : 'Not Evaluated'", "'Not Evaluated'"), "'Not Run'");
+    // The tab: the list of tools once, and a card for a result only
+    expectOne(mutated('tab', '<ToolStatesList states={states} heading="Tools that gave this cluster no result" groupSame />;', '<ToolStatesList states={states} heading="Tools that gave this cluster no result" />;'), 'lists the tools that gave the cluster nothing');
+    expectOne(mutated('tab', '      {list}\n    </div>\n  );\n};', '    </div>\n  );\n};'), 'lists the tools that gave the cluster nothing');
+    expectOne(mutated('tab', "const states = bgcToolStates(bgc, 'chemical_structure');", 'const states = [];'), 'reads the states of the tools');
+    expectOne(mutated('tab', '{showScore && <BgcMapScorecard score={score} />}', '<BgcMapScorecard score={score} />'), 'a card only for a result');
+    expectOne(mutated('tab', '{showRipp && <RippPrecursorViewer prediction={prediction} />}', '<RippPrecursorViewer prediction={prediction} />'), 'a card only for a result');
+    expectOne(mutated('tab', '{monomers.length > 0 && (', '{true && ('), 'a card only for a result');
+    expectOne(mutated('tab', '{domains.length > 0 && (', '{true && ('), 'a card only for a result');
     // T244: a component that spells the words itself (a route sentence, a "Not run:" cell, the old "bypassed" ones)
-    expectSome(mutated('ribbon', '{noEngine ? noEngine.ribbon : RIBBON_EMPTY}', '{noEngine ? `The Chemical Structure step assembled no monomers for this cluster: the ${noEngine.route} route runs no structure engine.` : RIBBON_EMPTY}'), 'ribbon spells "route runs no structure engine"');
-    expectSome(mutated('viewer', '{noEngine.notRun}', '{`Not run: ${noEngine.route}`}'), 'viewer spells "Not run: "');
-    expectSome(mutated('scorecard', '{noEngine.bgcMap}', "{'BGC-MAP was not run on this cluster: it scores a predicted structure, and the Chemical Structure step predicted none for this bypassed cluster.'}"), 'scorecard spells "bypassed cluster"');
-    expectSome(mutated('viewer', '{noEngine?.canvas ?? CANVAS_EMPTY}', "{noEngine ? 'No chemical scaffold was generated: the Chemical Structure step bypassed it.' : CANVAS_EMPTY}"), 'viewer spells "the Chemical Structure step bypassed"');
-    expectOne(mutated('table', 'noEngine ? noEngine.domains : DOMAINS_EMPTY}', "noEngine ? noEngine.domains : DOMAINS_EMPTY}{noEngine && ' (it was bypassed)'}"), 'table spells "it was bypassed"');
-    // The page: one definition handed down, no count of a search that did not happen.
-    const ownDefinition = base.page.replace('const noEngine = noEngineWords(currentBgc.structure_prediction);', "const noEngine = currentBgc.structure_prediction?.tractability_tier === 'Bypassed' ? null : null;");
-    assert.notStrictEqual(ownDefinition, base.page);
-    const twice = tabFindings({ ...base, page: ownDefinition, others: { ...base.others, 'pages/VisualizerPage.tsx': ownDefinition } });
-    expectSome(twice, 'the page reads the words from noEngineWords()');
-    expectSome(twice, "pages/VisualizerPage.tsx compares the tier to 'Bypassed' itself");
-    expectOne(mutated('page', 'count: noEngine ? undefined : currentBgc', 'count: currentBgc'), 'no domain count');
-    expectOne(mutated('page', '                  noEngine={noEngine}\n                />', '                />'), 'hands noEngine to the BGC-MAP card');
-    expectOne(mutated('page', '                noEngine={noEngine}\n                firstDrawable={firstDrawable}\n              />\n            )}\n\n            {currentBgc.structure_prediction?.a_domains', '                firstDrawable={firstDrawable}\n              />\n            )}\n\n            {currentBgc.structure_prediction?.a_domains'), 'hands noEngine to the BGC-MAP card');
-    expectOne(mutated('page', '<ChemicalStructureViewer\n', "{bypassNote(currentBgc.structure_prediction) && null}<ChemicalStructureViewer\n"), 'leaves the note and its helper to the viewer');
+    expectSome(mutated('tab', '<div className="space-y-6" data-testid="chemical-structure-tab">\n        {list}', '<div className="space-y-6" data-testid="chemical-structure-tab">\n        <p>{`The ${prediction} route runs no structure engine.`}</p>{list}'), 'tab spells "route runs no structure engine"');
+    expectSome(mutated('scorecard', 'P(Structure | BGC)', 'BGC-MAP was not run on this cluster: it scores a predicted structure, and the Chemical Structure step predicted none for this bypassed cluster.'), 'scorecard spells "bypassed cluster"');
+    expectSome(mutated('table', 'if (!domains || domains.length === 0) return null;', "if (!domains || domains.length === 0) return <p>it was bypassed</p>;"), 'table spells "it was bypassed"');
+    // The page: it defines nothing and counts no zero.
+    expectOne(mutated('page', 'count: currentBgc.structure_prediction?.a_domains?.length || undefined,', 'count: currentBgc.structure_prediction?.a_domains?.length,'), 'no domain count of 0');
+    expectOne(mutated('page', '<ChemicalStructureTab bgc={currentBgc}', "{noEngineWords(currentBgc.structure_prediction) && null}<ChemicalStructureTab bgc={currentBgc}"), 'leaves the words of a record no engine ran for');
+    expectOne(mutated('page', '<ChemicalStructureTab bgc={currentBgc}', "{bypassNote(currentBgc.structure_prediction) && null}<ChemicalStructureTab bgc={currentBgc}"), 'leaves the note and its helper to the viewer');
     // A second definition of "bypassed" anywhere, and the words module reading the tier itself.
     const second = { ...base.others, 'components/discovery/Other.tsx': "const b = p.tractability_tier === 'Bypassed';" };
     expectSome(tabFindings({ ...base, others: second }), "components/discovery/Other.tsx compares the tier to 'Bypassed' itself");
@@ -10108,10 +10126,9 @@ describe('The RiPP precursor viewer wraps every row that holds text and breaks e
     expectOne('flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 mb-3', 'flex flex-wrap shrink-0 items-center justify-between gap-x-3 gap-y-1.5 mb-3', 'shrink-0');
     // Each recorded text loses its break opportunity, one at a time.
     expectOne('border border-emerald-300 dark:border-emerald-700 [overflow-wrap:anywhere]', 'border border-emerald-300 dark:border-emerald-700', 'rippFamily');
-    expectOne('font-mono [overflow-wrap:anywhere]">\n          Cleavage', 'font-mono">\n          Cleavage', 'cleavageHypothesis');
+    expectOne('font-mono [overflow-wrap:anywhere]">\n            Cleavage', 'font-mono">\n            Cleavage', 'cleavageHypothesis');
     expectOne('text-caption text-slate-600 dark:text-slate-400 [overflow-wrap:anywhere]', 'text-caption text-slate-600 dark:text-slate-400', 'hunterMethod');
     expectOne('dark:text-emerald-400 [overflow-wrap:anywhere]', 'dark:text-emerald-400', 'corePeptide');
-    expectOne('text-slate-600 dark:text-slate-400 [overflow-wrap:anywhere]">\n              {searchError', 'text-slate-600 dark:text-slate-400">\n              {searchError', 'searchError');
     expectOne('font-mono font-medium [overflow-wrap:anywhere]', 'font-mono font-medium', '{m}');
     // The sequence box breaks its letters anywhere: without it the leader, the core, the follower and the whole precursor are findings.
     for (const slot of ['leaderSeq', 'corePeptide', 'followerSeq', 'fullPrecursor']) expectSome(' break-all leading-relaxed', ' leading-relaxed', slot);
@@ -10424,8 +10441,9 @@ describe('The Chemical Structure tab and the pages say nothing false about a rec
       found.push('the RiPP card states a rendered product only while the record has a SMILES, and says nothing was assembled otherwise');
     }
     if (/The rendered product is the linear core peptide/.test(rippSource.replace(/const productNote[\s\S]*?hypothesis only\.';/, ''))) found.push('the RiPP card states a rendered product outside the productNote');
-    // A hunter that did not run is said so, not worded as a search that found no motif.
-    if (!rippSource.includes("const hunterDidNotRun = prediction.metadata?.ripp_hunter_method === 'not_computed';") || !rippSource.includes("'The RiPP precursor hunter did not run for this cluster.'")) {
+    // A hunter that did not run is said so (T430: by the tab's list of tools, `toolStates.ts`), not worded as a search that found no motif: the card
+    // is not drawn for it, and no sentence of the card says either.
+    if (!rippSource.includes('if (!rippCardShown(prediction)) return null;') || /No motif supported|did not run for this cluster/.test(rippSource)) {
       found.push('the RiPP card says when the hunter did not run, instead of "no motif supported a boundary"');
     }
     // No page says that a polyketide synthase, or every RiPP, goes to structure generation.
@@ -10451,7 +10469,7 @@ describe('The Chemical Structure tab and the pages say nothing false about a rec
       assert.ok(found.length === 1 && found[0].includes(text), `expected one finding about "${text}", got ${JSON.stringify(found)}`);
     };
     expectOne('rippSource', "const productNote = prediction.predicted_structure_smiles\n    ?", "const productNote = true\n    ?", 'only while the record has a SMILES');
-    expectOne('rippSource', "const hunterDidNotRun = prediction.metadata?.ripp_hunter_method === 'not_computed';", "const hunterDidNotRun = false;", 'when the hunter did not run');
+    expectOne('rippSource', 'if (!rippCardShown(prediction)) return null;', 'if (!isRippRecord(prediction)) return null;', 'when the hunter did not run');
     expectOne('funnelSource', "desc: 'RAIChU 2D chemical scaffolds',", "desc: 'Collinear NRPS/PKS & RiPPs',", 'funnel still says');
     expectOne('helpSource', 'Only a collinear NRPS is Assembled:', 'Collinear NRPS, Type I PKS, and RiPP precursor smORFs route through', 'help still says');
     expectOne('aboutSource', 'The <strong className="text-emerald-700 dark:text-emerald-300">structure route</strong> of each core enzyme', 'The <strong>Tractability Gate</strong> of each core enzyme', 'about still describes the retired Tractability Gate');
@@ -10578,7 +10596,7 @@ describe('The structure route is read in one place and said in plain words (T231
     assert.ok(withFile('components/discovery/TractabilityFunnel.tsx', funnel.replace('const routes = routeGroups(bgcs);', "const routes = routeGroups(bgcs); const tierACount = bgcs.filter((b) => b.structure_prediction?.tractability_tier === 'Tier A').length;")).some((f) => f.includes('reads .tractability_tier')));
     // T244: the RiPP card decided from the status text, in any spelling of the search
     const ripp = base['components/structure/RippPrecursorViewer.tsx'];
-    one(withFile('components/structure/RippPrecursorViewer.tsx', ripp.replace('if (!isRippRecord(prediction)) return null;', "if (!prediction.status?.includes('RiPP')) return null;")), 'searches .status with .includes()');
+    one(withFile('components/structure/RippPrecursorViewer.tsx', ripp.replace('if (!rippCardShown(prediction)) return null;', "if (!prediction.status?.includes('RiPP')) return null;")), 'searches .status with .includes()');
     one(withFile('components/Other.tsx', "export const f = (p) => p.status.startsWith('Eligible - RiPP');"), 'searches .status with .startsWith()');
     one(withFile('components/Other.tsx', "export const f = (p) => /RiPP/.test(p.status);"), 'searches .status with .test()');
     one(withFile('components/Other.tsx', "export const f = (p) => p.structure_prediction.status.match(/RiPP/);"), 'searches .status with .match()');
@@ -10622,7 +10640,7 @@ describe('The structure route is read in one place and said in plain words (T231
     // the filter and the gallery
     if (!discovery.includes('if (routeFilterGroup(activeStage) !== null) {\n      return matchesRouteFilter(b, activeStage);')) found.push('the Discovery page filters by the route chip through matchesRouteFilter()');
     if (!discovery.includes('emptyReason={routeFilterEmptyNote(activeStage, filteredBgcs.length)}')) found.push('the gallery says why the chosen route holds no structure');
-    if (!/\{emptyReason \?\? 'No clusters currently match/.test(gallery)) found.push('the gallery shows the route reason, else its own sentence');
+    if (!/\{emptyReason \?\? 'No cluster chosen by the filter holds a structure\./.test(gallery)) found.push('the gallery shows the route reason, else its own sentence');
     // the grid
     if (!/<th scope="col" className="py-3\.5">Structure route<\/th>/.test(grid)) found.push('the grid column is "Structure route"');
     if (!/<StructureRouteBadge prediction=\{bgc\.structure_prediction\} variant="chip" \/>/.test(grid)) found.push('the grid cell is the route badge');
@@ -10644,7 +10662,7 @@ describe('The structure route is read in one place and said in plain words (T231
     if (/<button|onClick|<a\b/.test(badge.replace(/<Info[^>]*>/g, ''))) found.push('the route badge and its note are no controls');
     // "bypassed" is decided once, by the route
     if (!/export function isBypassed\(prediction\?: TierAStructurePrediction \| null\): boolean \{\s*return isBypassedRecord\(prediction\);/.test(bypass) || /tractability_tier/.test(bypass.replace(/\/\*[\s\S]*?\*\//g, ''))) found.push('isBypassed() asks the route helper and reads no alias');
-    if (!bypass.includes('const route = noEngineRoute(prediction)?.word ?? null;')) found.push('the bypass note asks the route helper for the route\'s word (null for a record that carries none)');
+    if (!bypass.includes('const route = noEngineRoute(prediction)?.word ?? (routingFailed(prediction) ? ROUTING_FAILED_WORD : null);')) found.push('the bypass note asks the route helper for the route\'s word (null for a record that carries none, Routing failed for a route that could not be computed)');
     // Help
     const glossaryTerms = [...help.matchAll(/term: '([^']*)'/g)].map((m) => m[1]);
     if (glossaryTerms.some((term) => /Tractability|Tier [A-C]/.test(term))) found.push(`the Help glossary still has a tier entry: ${glossaryTerms.join(' | ')}`);
@@ -10695,7 +10713,7 @@ describe('The structure route is read in one place and said in plain words (T231
     some(mutated('badge', 'data-testid="structure-route-mixed"', 'data-testid="x"'), 'mixed locus');
     some(mutated('badge', '<Info className="w-4 h-4 mt-0.5 shrink-0 text-slate-600 dark:text-slate-400" aria-hidden="true" />', '<button type="button" onClick={() => 1}>x</button>'), 'no controls');
     some(mutated('bypass', 'return isBypassedRecord(prediction);', "return !!prediction && prediction.tractability_tier === 'Bypassed';"), 'isBypassed()');
-    some(mutated('bypass', 'const route = noEngineRoute(prediction)?.word ?? null;', 'const route = null;'), 'route\'s word');
+    some(mutated('bypass', 'const route = noEngineRoute(prediction)?.word ?? (routingFailed(prediction) ? ROUTING_FAILED_WORD : null);', 'const route = null;'), 'route\'s word');
     some(mutated('help', "term: 'Structure Routes',", "term: 'Tractability Tier B & C',"), 'tier entry');
     some(mutated('help', '{STRUCTURE_ROUTES.map((route) => (', '{[].map((route) => ('), 'six routes from the helper');
     some(mutated('help', '{ROUTE_MEANINGS[route]}.', 'No SMILES.'), 'six routes from the helper');
@@ -10706,8 +10724,9 @@ describe('The structure route is read in one place and said in plain words (T231
   it('keeps the two states of an old report apart in the badge and the notes (no route recorded, nothing guessed)', () => {
     const badge = read('components/common/StructureRoute.tsx');
     // the badge's label is the route's word, else the stored status, else the helper's label: never a word of its own
-    assert.ok(badge.includes("const label = route !== null ? ROUTE_WORDS[route] : ((variant === 'badge' ? status : null) ?? routeLabel(prediction));"));
-    assert.ok(badge.includes("title={reason ?? (route === null ? ROUTE_NOT_RECORDED_NOTE : undefined)}"));
+    // (T430: a route that could not be computed says "Routing failed" in both variants; it is not an older report)
+    assert.ok(badge.includes("const label = route !== null ? ROUTE_WORDS[route] : failed ? routeLabel(prediction) : ((variant === 'badge' ? status : null) ?? routeLabel(prediction));"));
+    assert.ok(badge.includes("title={reason ?? (route === null && !failed ? ROUTE_NOT_RECORDED_NOTE : undefined)}"));
     // the reason is the producer's, verbatim and labelled
     assert.ok(badge.includes('<span className="font-semibold">Reason recorded by the Chemical Structure step: </span>'));
     assert.ok(/\{explanation\.reason\}/.test(badge) && !/explanation\.reason\.(?:replace|toLowerCase|slice)/.test(badge));
@@ -10740,12 +10759,13 @@ describe("The RiPP card shows FunBGCeX's own precursor call where the hunter had
     if (!/const funbgcexCall = funbgcexRippCalls\(prediction\);/.test(v)) found.push('the RiPP card asks the helper for the view');
     const tag = '<FunbgcexRippCallBlock view={funbgcexCall} headingId={funbgcexHeadingId} />';
     if (!v.includes(tag)) found.push('the RiPP card renders the block with the view');
-    if (!(v.indexOf("'The RiPP precursor hunter did not run for this cluster.'") < v.indexOf(tag) && v.indexOf(tag) < v.indexOf('Tailoring machinery keywords'))) found.push("the block sits under the hunter's sentence, before the machinery keywords");
+    if (!(v.indexOf('Hypothesised core:') < v.indexOf(tag) && v.indexOf(tag) < v.indexOf('Tailoring machinery keywords'))) found.push("the block sits under the hunter's candidate, before the machinery keywords");
     if (/funbgcexCall\.[a-z]/i.test(v.replace(tag, ''))) found.push('the RiPP card hands the view on and reads nothing of it (no family, core or cleavage filled from it)');
     // the block: nothing for a record that does not carry the call; a labelled section; the helper's words only
-    if (!/if \(view\.state === 'not_recorded'\) return null;/.test(b)) found.push('the block renders nothing for a record that does not carry the call');
+    // T430: a block with "FunBGCeX called no RiPP precursor" in it is not drawn either: only a call is a result
+    if (!/if \(view\.state !== 'calls'\) return null;/.test(b)) found.push('the block renders nothing for a record that does not carry the call');
     if (!/<section\s+aria-labelledby=\{headingId\}\s+data-testid="funbgcex-ripp-call"/.test(b) || !/<h5 id=\{headingId\}[^>]*>\s*\{FUNBGCEX_RIPP_TITLE\}\s*<\/h5>/.test(b)) found.push('the block is a section named by its h5 title');
-    if (!/>\{FUNBGCEX_RIPP_MEANING\}<\/p>/.test(b) || !/>\{view\.text\}<\/p>/.test(b) || !/>\{call\.provenance\}<\/p>/.test(b) || !/>\{call\.ustyNote\}<\/p>/.test(b)) found.push('the block prints the meaning, the empty sentence, the provenance and the UstY note from the view');
+    if (!/>\{FUNBGCEX_RIPP_MEANING\}<\/p>/.test(b) || !/>\{call\.provenance\}<\/p>/.test(b) || !/>\{call\.ustyNote\}<\/p>/.test(b)) found.push('the block prints the meaning, the provenance and the UstY note from the view');
     if (!/\{f\.label\}<\/dt>/.test(b) || !/\{f\.value\}\s*<\/dd>/.test(b)) found.push('each line is the view\'s label and value, in a <dl>');
     const sf = WRAP_TS.createSourceFile('block.tsx', block, WRAP_TS.ScriptTarget.Latest, true, WRAP_TS.ScriptKind.TSX);
     const texts = [];
@@ -10793,11 +10813,11 @@ describe("The RiPP card shows FunBGCeX's own precursor call where the hunter had
     some(mutated('viewer', '<FunbgcexRippCallBlock view={funbgcexCall} headingId={funbgcexHeadingId} />', ''), 'renders the block');
     some(mutated('viewer', 'const funbgcexCall = funbgcexRippCalls(prediction);', 'const funbgcexCall = { state: \'not_recorded\' } as const;'), 'asks the helper');
     some(mutated('viewer', "{rippFamily ? `${rippFamily} (hypothesis)` : 'Family not determined'}", "{rippFamily ? `${rippFamily} (hypothesis)` : funbgcexCall.state === 'calls' ? 'Dikaritin' : 'Family not determined'}"), 'reads nothing of it');
-    some(mutated('block', "if (view.state === 'not_recorded') return null;", ''), 'renders nothing');
+    some(mutated('block', "if (view.state !== 'calls') return null;", ''), 'renders nothing');
     some(mutated('block', 'aria-labelledby={headingId}', 'aria-label="FunBGCeX"'), 'section named by its h5');
     some(mutated('block', '{FUNBGCEX_RIPP_MEANING}', 'FunBGCeX says so'), 'prints the meaning');
     some(mutated('block', '>{call.provenance}</p>', '>FunBGCeX cluster</p>'), 'spells no words');
-    some(mutated('block', '{view.text}', "{'FunBGCeX called none.'}"), 'quotes "FunBGCeX"');
+    some(mutated('block', '<p className="text-caption text-slate-600 dark:text-slate-400">{FUNBGCEX_RIPP_MEANING}</p>', "<p className=\"text-caption text-slate-600 dark:text-slate-400\">{FUNBGCEX_RIPP_MEANING}</p><p>{'FunBGCeX called none.'}</p>"), 'quotes "FunBGCeX"');
     some(mutated('block', 'grid grid-cols-1 gap-y-0.5', 'grid grid-cols-1 sm:grid-cols-[auto_minmax(0,1fr)] gap-y-0.5'), 'each label above its value');
     some(mutated('block', 'grid grid-cols-1 gap-y-0.5', 'grid grid-cols-[auto_minmax(0,1fr)] gap-y-0.5'), 'each label above its value');
     some(mutated('block', "'font-mono tracking-wider break-all text-emerald-800 dark:text-emerald-200'", "'font-mono tracking-wider text-emerald-800 dark:text-emerald-200'"), 'breaks anywhere');
@@ -10818,7 +10838,7 @@ describe('The Chemical Structure tab shows the cores, their routes and reasons, 
   // canvas; an older report (no route) gets nothing of it; and every control and scroller carries the guideline classes.
   const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
   const source = () => ({
-    page: read('pages/VisualizerPage.tsx'),
+    page: read('components/structure/ChemicalStructureTab.tsx'), // T430: the tab lays the panel out (the page hands it the selection)
     panel: read('components/structure/ChemicalStructureRoutingPanel.tsx'),
     table: read('components/structure/CoreRouteTable.tsx'),
     analog: read('components/structure/AnalogHitBlock.tsx'),
@@ -10831,14 +10851,16 @@ describe('The Chemical Structure tab shows the cores, their routes and reasons, 
   function findings({ page, panel, table, analog, hint, viewer }) {
     const found = [];
     // the page: one panel, keyed by the cluster so an open row does not follow the reader to the next one, between the viewer and the ribbon
-    if (!page.includes("import { ChemicalStructureRoutingPanel } from '../components/structure/ChemicalStructureRoutingPanel';")) found.push('the page imports ChemicalStructureRoutingPanel');
-    const tag = '<ChemicalStructureRoutingPanel key={currentBgc.consolidated_id} prediction={currentBgc.structure_prediction} />';
+    if (!page.includes("import { ChemicalStructureRoutingPanel } from './ChemicalStructureRoutingPanel';")) found.push('the page imports ChemicalStructureRoutingPanel');
+    const tag = '<ChemicalStructureRoutingPanel key={bgc.consolidated_id} prediction={prediction} />';
     if (!page.includes(tag)) found.push('the page renders the panel keyed by the cluster, from the Chemical Structure record');
     const at = (needle) => page.indexOf(needle);
     if (!(at('<ChemicalStructureViewer') < at(tag) && at(tag) < at('<AssemblyRibbon'))) found.push('the panel sits between the structure viewer and the assembly ribbon');
     // the panel: nothing for a record with no route (an older report renders as T231 left it); the three blocks otherwise
     if (!/if \(!prediction \|\| recordedRoute\(prediction\) === null\) return null;/.test(panel)) found.push('the panel renders nothing for a record that carries no route');
     for (const block of ['CoreRouteTable', 'AnalogHitBlock', 'HintSmilesBlock']) if (!panel.includes(`<${block} prediction={prediction} />`)) found.push(`the panel renders ${block}`);
+    // T430: a block with nothing to say is not drawn; the evidence the record holds none of is one plain line
+    if (!panel.includes('<NothingRecordedLine what={nothing} />') || !panel.includes('{(hasAnalog || hasHint) && (')) found.push('the panel draws the analog hit and the hint only when the record holds one, and names the rest in one plain line');
     // the table: a real table, a labelled scroll region, one disclosure button that is a real button with its state
     if (!/<caption className="sr-only">/.test(table) || !/<table className="[^"]*min-w-\[46rem\][^"]*"/.test(table)) found.push('the cores are a real table with a caption that a screen reader reads');
     if (!/role="region"\s+aria-label="[^"]*scrolls sideways[^"]*"\s+tabIndex=\{0\}\s+className="[^"]*overflow-x-auto[^"]*focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"/.test(table)) found.push('the table scrolls in a labelled region that takes the focus and draws the ring');
@@ -10862,7 +10884,7 @@ describe('The Chemical Structure tab shows the cores, their routes and reasons, 
     if (!analog.includes('analogHits(prediction)') || !analog.includes('{ANALOG_NO_STRUCTURE}')) found.push('the analog hit says that no structure is recorded for it');
     if (/smiles/i.test(strip(analog).replace(/ANALOG_NO_STRUCTURE/g, ''))) found.push('the analog hit block mentions a SMILES: it is a name');
     if (/<a\b|href=|dangerouslySetInnerHTML|<svg|<img/.test(strip(analog))) found.push('the analog hit block draws nothing but text');
-    if (!analog.includes('view.state === \'none\' ? ANALOG_NONE : ANALOG_NOT_RECORDED')) found.push('no analog hit and analog hit not recorded are told apart');
+    if (!analog.includes("if (!view || view.state !== 'hits') return null;")) found.push('no analog hit, no block: nothing is drawn for an empty list (the panel names it in one line)');
     if (!/\{hit\.similarity\}<\/span>\s*\{hit\.basis &&/.test(analog)) found.push('a similarity is printed with the number it is');
     // the hint: text, titled, labelled, flagged, never the canvas; since T245 PIKAChU's drawing that the Chemical Structure step made and the server embedded, under the title
     const code = strip(hint);
@@ -10881,12 +10903,12 @@ describe('The Chemical Structure tab shows the cores, their routes and reasons, 
     if (!/data-testid="hint-drawing-image"[^>]*className="[^"]*dark:filter dark:invert dark:hue-rotate-180/.test(code)) found.push('the dark theme inverts the drawing as it inverts the structure canvas');
     if (!/\{group\.completeness === 'fragment' && \(\s*<p[^>]*data-testid="hint-drawing-wildcard">\s*\{HINT_WILDCARD_KEY\}/.test(code)) found.push('a fragment\'s drawing says what its * is');
     if (!/\{view\.drawingsRecorded \? \(\s*<p data-testid="hint-smiles-drawn">\{HINT_DRAWN\}<\/p>\s*\) : \(\s*<p data-testid="hint-smiles-not-drawn">\{HINT_NOT_DRAWN\}<\/p>\s*\)\}/.test(code)) found.push('the block says "shown as text" for a report with no drawing, and that the hints are drawn otherwise');
-    if (!code.includes("group.drawing.state === 'none' && (") || !code.includes('{HINT_DRAWING_NONE}') || !code.includes('{hintDrawingNotFound(group.drawing.file)}')) found.push('a hint the Chemical Structure step did not draw, or whose file is not found, says so');
+    if (!code.includes("group.drawing.state === 'none' && (") || !code.includes('{hintDrawingNone(group.drawing.reason)}') || !code.includes('{hintDrawingNotFound(group.drawing.file)}')) found.push('a hint the Chemical Structure step did not draw, or whose file is not found, says so');
     if (!/<code\s+data-testid="hint-smiles-text"[^>]*select-all[^>]*>\s*\{group\.smiles\}\s*<\/code>/.test(hint)) found.push('the hint\'s SMILES is text, as the report holds it');
     if (!hint.includes('data-testid="hint-fragment"') || !hint.includes("group.completeness === 'fragment'") || !hint.includes('wildcard atom')) found.push('a wildcard fragment is flagged as one (T113)');
     if (!hint.includes('Wildcard check not recorded') || !hint.includes("group.completeness === 'whole'")) found.push('a hint with no wildcard check is not called whole');
     if (!hint.includes('No scorer or service was run on it: ') || !hint.includes('group.withheldFrom.length > 0')) found.push('the hint says what was not run on it, only when the record says so');
-    if (!hint.includes('view.state === \'none\' ? HINT_NONE : HINT_NOT_RECORDED')) found.push('no hint and hint not recorded are told apart');
+    if (!hint.includes("if (!view || view.state !== 'hints') return null;")) found.push('no hint, no block: nothing is drawn for an empty list (the panel names it in one line)');
     // the structure canvas knows nothing of either object
     if (/hint|analog|ChemicalStructureRoutingPanel|CoreRouteTable/i.test(strip(viewer))) found.push('the structure viewer must not read or draw the hint or the analog hit');
     // none of the new files says "Tier" (the T231 scan fails it as well) or prints an engine's name as a finding of the page's own
@@ -10905,10 +10927,12 @@ describe('The Chemical Structure tab shows the cores, their routes and reasons, 
       return findings({ ...base, [key]: base[key].replace(from, to) });
     };
     const some = (found, text) => assert.ok(found.some((f) => f.includes(text)), `expected a finding about "${text}", got ${JSON.stringify(found)}`);
-    const TAG = '<ChemicalStructureRoutingPanel key={currentBgc.consolidated_id} prediction={currentBgc.structure_prediction} />';
+    const TAG = '<ChemicalStructureRoutingPanel key={bgc.consolidated_id} prediction={prediction} />';
     some(mutated('page', TAG, ''), 'renders the panel');
-    some(mutated('page', 'key={currentBgc.consolidated_id} prediction={currentBgc.structure_prediction} />\n\n            {currentBgc.structure_prediction?.predicted_monomer_sequence', 'prediction={currentBgc.structure_prediction} />\n\n            {currentBgc.structure_prediction?.predicted_monomer_sequence'), 'keyed by the cluster');
-    some(mutated('page', "import { ChemicalStructureRoutingPanel } from '../components/structure/ChemicalStructureRoutingPanel';", ''), 'imports ChemicalStructureRoutingPanel');
+    some(mutated('page', 'key={bgc.consolidated_id} prediction={prediction} />', 'prediction={prediction} />'), 'keyed by the cluster');
+    some(mutated('page', "import { ChemicalStructureRoutingPanel } from './ChemicalStructureRoutingPanel';", ''), 'imports ChemicalStructureRoutingPanel');
+    some(mutated('panel', '<NothingRecordedLine what={nothing} />', ''), 'one plain line');
+    some(mutated('panel', '{(hasAnalog || hasHint) && (', '{true && ('), 'one plain line');
     some(mutated('panel', 'if (!prediction || recordedRoute(prediction) === null) return null;', 'if (!prediction) return null;'), 'no route');
     some(mutated('panel', '<AnalogHitBlock prediction={prediction} />', ''), 'renders AnalogHitBlock');
     some(mutated('panel', '<HintSmilesBlock prediction={prediction} />', ''), 'renders HintSmilesBlock');
@@ -10935,7 +10959,7 @@ describe('The Chemical Structure tab shows the cores, their routes and reasons, 
     some(mutated('analog', '{ANALOG_NO_STRUCTURE}', ''), 'no structure is recorded');
     some(mutated('analog', 'Accession</dt>', 'SMILES</dt>'), 'mentions a SMILES');
     some(mutated('analog', '<dt className="text-slate-600 dark:text-slate-400">Compound</dt>', '<dt className="text-slate-600 dark:text-slate-400"><a href="https://example.org">Compound</a></dt>'), 'nothing but text');
-    some(mutated('analog', "view.state === 'none' ? ANALOG_NONE : ANALOG_NOT_RECORDED", 'ANALOG_NONE'), 'told apart');
+    some(mutated('analog', "if (!view || view.state !== 'hits') return null;", 'if (!view) return null;'), 'no analog hit, no block');
     some(mutated('analog', '{hit.basis && <span', '{false && <span'), 'the number it is');
     some(mutated('hint', '{HINT_TITLE}', 'Predicted structure'), 'not a prediction');
     some(mutated('hint', '<p data-testid="hint-smiles-not-drawn">{HINT_NOT_DRAWN}</p>', ''), 'not drawn');
@@ -10949,7 +10973,7 @@ describe('The Chemical Structure tab shows the cores, their routes and reasons, 
     some(mutated('hint', 'data-testid="hint-fragment"', 'data-testid="x"'), 'flagged as one');
     some(mutated('hint', 'Wildcard check not recorded', 'Whole compound'), 'not called whole');
     some(mutated('hint', 'group.withheldFrom.length > 0', 'true'), 'only when the record says so');
-    some(mutated('hint', "view.state === 'none' ? HINT_NONE : HINT_NOT_RECORDED", 'HINT_NONE'), 'told apart');
+    some(mutated('hint', "if (!view || view.state !== 'hints') return null;", 'if (!view) return null;'), 'no hint, no block');
     // T245: the drawing
     some(mutated('hint', 'src={structureImageSrc(markup)}', 'src={`data:image/svg+xml,${markup}`}'), 'through structureImageSrc');
     some(mutated('hint', '{group.drawing.state === \'drawn\' && <HintDrawing', '<div dangerouslySetInnerHTML={{ __html: group.smiles }} />\n                {group.drawing.state === \'drawn\' && <HintDrawing'), 'through structureImageSrc');
@@ -10965,7 +10989,7 @@ describe('The Chemical Structure tab shows the cores, their routes and reasons, 
     some(mutated('hint', 'dark:filter dark:invert dark:hue-rotate-180', 'dark:filter'), 'inverts the drawing');
     some(mutated('hint', '{HINT_WILDCARD_KEY}', ''), 'what its * is');
     some(mutated('hint', '{view.drawingsRecorded ? (', '{true ? ('), '"shown as text"');
-    some(mutated('hint', '{HINT_DRAWING_NONE}', ''), 'says so');
+    some(mutated('hint', '{hintDrawingNone(group.drawing.reason)}', ''), 'says so');
     some(mutated('viewer', '<StructureRouteNote prediction={prediction} />', '<StructureRouteNote prediction={prediction} /><HintSmilesBlock prediction={prediction} />'), 'must not read or draw the hint');
     some(mutated('viewer', 'const currentSmiles = allIsomers[selectedIsomerIdx] || smiles;', 'const currentSmiles = allIsomers[selectedIsomerIdx] || smiles || hintSmiles(prediction)?.groups?.[0]?.smiles;'), 'must not read or draw the hint');
     some(mutated('table', 'Core enzymes and the route of each', 'Tier A cores and the route of each'), 'Tier');
@@ -10983,7 +11007,7 @@ describe('The BGC page says when a module of the structure took the first drawab
   const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
   const strip = (code) => code.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
   const source = () => ({
-    page: read('pages/VisualizerPage.tsx'),
+    page: read('components/structure/ChemicalStructureTab.tsx'), // T430: the Chemical Structure tab lays the two views out and reads the notes
     ribbon: read('components/structure/AssemblyRibbon.tsx'),
     table: read('components/structure/CatalyticDomainTable.tsx'),
   });
@@ -11005,10 +11029,9 @@ describe('The BGC page says when a module of the structure took the first drawab
 
   function findings({ page, ribbon, table }) {
     const found = [];
-    // the page reads the notes once, after `noEngine`, and hands the same map to the two views
-    if (!page.includes("import { firstDrawableCalls } from '../utils/firstDrawableCall';")) found.push('the page imports firstDrawableCalls');
-    if (page.split('const firstDrawable = firstDrawableCalls(currentBgc.structure_prediction);').length !== 2) found.push('the page reads the notes once, from the Chemical Structure record of the cluster on screen');
-    if (page.indexOf('const noEngine = noEngineWords(') < 0 || !(page.indexOf('const noEngine = noEngineWords(') < page.indexOf('const firstDrawable = '))) found.push('the notes are read after noEngine, with the other Chemical Structure views of the page');
+    // the tab reads the notes once, from the record it shows, and hands the same map to the two views
+    if (!page.includes("import { firstDrawableCalls } from '../../utils/firstDrawableCall';")) found.push('the page imports firstDrawableCalls');
+    if (page.split('const firstDrawable = firstDrawableCalls(prediction);').length !== 2) found.push('the page reads the notes once, from the Chemical Structure record of the cluster on screen');
     for (const name of ['AssemblyRibbon', 'CatalyticDomainTable']) {
       const instances = attributesOf(page, name);
       if (instances.length !== 1 || instances[0].firstDrawable !== '{firstDrawable}') found.push(`<${name}> must get firstDrawable={firstDrawable} (the same notes as the other view)`);
@@ -11062,12 +11085,12 @@ describe('The BGC page says when a module of the structure took the first drawab
     };
     const some = (found, text) => assert.ok(found.some((f) => f.includes(text)), `expected a finding about "${text}", got ${JSON.stringify(found)}`);
     // the page
-    some(mutated('page', "import { firstDrawableCalls } from '../utils/firstDrawableCall';", ''), 'imports firstDrawableCalls');
-    some(mutated('page', 'const firstDrawable = firstDrawableCalls(currentBgc.structure_prediction);', 'const firstDrawable = new Map();'), 'reads the notes once');
-    some(mutated('page', '  const firstDrawable = firstDrawableCalls(currentBgc.structure_prediction);\n', ''), 'reads the notes once');
-    some(mutated('page', '                noEngine={noEngine}\n                firstDrawable={firstDrawable}\n              />\n            )}\n\n            {currentBgc.structure_prediction?.a_domains', '                noEngine={noEngine}\n              />\n            )}\n\n            {currentBgc.structure_prediction?.a_domains'), '<AssemblyRibbon> must get firstDrawable');
-    some(mutated('page', '                noEngine={noEngine}\n                firstDrawable={firstDrawable}\n              />\n            )}\n          </div>\n        )}\n\n        {shownTab === \'classification\'', '                noEngine={noEngine}\n              />\n            )}\n          </div>\n        )}\n\n        {shownTab === \'classification\''), '<CatalyticDomainTable> must get firstDrawable');
-    some(mutated('page', '                noEngine={noEngine}\n                firstDrawable={firstDrawable}\n              />\n            )}\n          </div>\n        )}\n\n        {shownTab === \'classification\'', '                noEngine={noEngine}\n                firstDrawable={new Map()}\n              />\n            )}\n          </div>\n        )}\n\n        {shownTab === \'classification\''), '<CatalyticDomainTable> must get firstDrawable');
+    some(mutated('page', "import { firstDrawableCalls } from '../../utils/firstDrawableCall';", ''), 'imports firstDrawableCalls');
+    some(mutated('page', 'const firstDrawable = firstDrawableCalls(prediction);', 'const firstDrawable = new Map();'), 'reads the notes once');
+    some(mutated('page', '  const firstDrawable = firstDrawableCalls(prediction);\n', ''), 'reads the notes once');
+    some(mutated('page', '          release={cyclizationCell(prediction)?.text ?? null}\n          firstDrawable={firstDrawable}\n', '          release={cyclizationCell(prediction)?.text ?? null}\n'), '<AssemblyRibbon> must get firstDrawable');
+    some(mutated('page', '          onSelectDomain={onSelectDomain}\n          firstDrawable={firstDrawable}\n        />\n      )}\n\n      {list}', '          onSelectDomain={onSelectDomain}\n        />\n      )}\n\n      {list}'), '<CatalyticDomainTable> must get firstDrawable');
+    some(mutated('page', '          onSelectDomain={onSelectDomain}\n          firstDrawable={firstDrawable}\n        />\n      )}\n\n      {list}', '          onSelectDomain={onSelectDomain}\n          firstDrawable={new Map()}\n        />\n      )}\n\n      {list}'), '<CatalyticDomainTable> must get firstDrawable');
     // the ribbon
     some(mutated('ribbon', '  firstDrawable: FirstDrawableNotes;\n', '  firstDrawable?: FirstDrawableNotes;\n'), 'AssemblyRibbon: firstDrawable must be a required prop');
     some(mutated('ribbon', 'noteFor(firstDrawable, domain.domain_id, monomer)', 'noteFor(firstDrawable, domain.domain_id)'), 'the monomer it prints');
@@ -11798,13 +11821,13 @@ describe('A step number is spelled in utils/steps.ts only; the stages and labels
       const found = stepNumberFindings(src);
       assert.ok(found.length === 1 && found[0].startsWith(where), `expected one finding in ${where}, got ${JSON.stringify(found)}`);
     };
-    one(mutated(viewer, 'This BGC has no Chemical Structure record.', 'This BGC has no Step 3 record.'), viewer);
+    one(mutated(viewer, 'A BGC with no Chemical Structure record has no card (T430', 'A BGC with no Step 3 record has no card (T430'), viewer);
     one(mutated('App.tsx', '// Match #/discovery (Unified Discovery Studio)', '// Match #/discovery (Steps 3-5)'), 'App.tsx');
     one(mutated(path.join('pages', 'VisualizerPage.tsx'), 'label: stepLabel(CHEMICAL_STRUCTURE),', "label: 'Step 3: Chemical Structure',"), path.join('pages', 'VisualizerPage.tsx'));
     one(mutated(path.join('pages', 'AboutPipelinePage.tsx'), '{stepBadge(BGC_MINING)}', 'STEP 1'), path.join('pages', 'AboutPipelinePage.tsx'));
     one(mutated(path.join('components', 'discovery', 'TractabilityFunnel.tsx'), '<span>{stepBadge(st.step)}</span>', '<span>Step {st.step}</span>'), path.join('components', 'discovery', 'TractabilityFunnel.tsx'));
     one(mutated(path.join('pages', 'DiscoveryPage.tsx'), '{stepBadge(CHEMICAL_CLASSIFICATION)} &bull;', '{`Step ${order}`} &bull;'), path.join('pages', 'DiscoveryPage.tsx'));
-    one(mutated(path.join('pages', 'VisualizerPage.tsx'), "import { noEngineWords } from '../utils/chemicalStructureRecord';", "import { noEngineWords } from '../utils/step2Record';"), path.join('pages', 'VisualizerPage.tsx'));
+    one(mutated(path.join('pages', 'VisualizerPage.tsx'), "import { ChemicalStructureTab } from '../components/structure/ChemicalStructureTab';", "import { ChemicalStructureTab } from '../components/structure/Step2Tab';"), path.join('pages', 'VisualizerPage.tsx'));
     // the catalogue itself spells the badge
     assert.deepStrictEqual(stepNumberFindings({ [path.join('utils', 'steps.ts')]: 'export const x = `Step ${n}`; // "Step 3"' }), []);
   });
@@ -11926,7 +11949,8 @@ describe('A gene shows what the input file names it and no functional annotation
       found.push(`the gene table has the identity columns, the role shown with its source and BGC Annotate's level only, got ${JSON.stringify(headers)}`);
     }
     // one cell per column: the identity cells, the role with its source, and the level or why there is none
-    if (!/<td /.test(code) || (code.match(/<td /g) ?? []).length !== 5) found.push('one cell per column: five <td>');
+    // (the one `<td colSpan=...>` is the row a search that matches no gene shows, T431: a filter state, not a column)
+    if (!/<td /.test(code) || (code.match(/<td (?!colSpan)/g) ?? []).length !== 5) found.push('one cell per column: five <td>');
     if (!/\{role\.level \? \(\s*<EvidenceLevelBadge level=\{role\.level\} \/>\s*\) : \(\s*<span className="[^"]*">\s*\{role\.noAnnotation === 'not_in_summary' \? 'Not in the summary' : 'Not computed'\}\s*<\/span>\s*\)\}/.test(code)) {
       found.push('a gene with no BGC Annotate summary says so in its level cell, never a placeholder level');
     }
@@ -14053,7 +14077,7 @@ describe('BGC Annotate\'s results reach the pages that list clusters or summaris
     if (/'#\/bgc-annotate'|"#\/bgc-annotate"/.test(dash)) found.push('the dashboard types the step page\'s address');
     const hits = s[TOP_HITS];
     must(found, hits, /<th scope="col" className="pb-3 px-3">BGC Annotate<\/th>/, 'the top hits table has a BGC Annotate column header');
-    must(found, hits, /<td colSpan=\{8\} className="py-8/, 'the empty row spans the 8 columns');
+    must(found, hits, /<td colSpan=\{showCaptain \? 8 : 7\} className="py-8/, 'the empty row spans the 8 columns (7 without the captain column, T431)');
     must(found, hits, /<td className="py-3 px-3 align-top">\s*<BgcAnnotateCell bgc=\{bgc\} \/>\s*<\/td>/, 'each top hit shows the cell');
     const grid = s[GRID];
     must(found, grid, /<th scope="col" className="py-3\.5 px-3">BGC Annotate<\/th>/, 'the Explorer has a BGC Annotate column header');
@@ -14143,7 +14167,7 @@ describe('BGC Annotate\'s results reach the pages that list clusters or summaris
       ['the card sits before the tool matrix', mutate(DASHBOARD, '      {/* Row 3: BGC Annotate\'s results for the sample (T368) */}\n      <div>\n        <BgcAnnotateCard onOpenStep={openAnnotateStep} />\n      </div>\n', '')],
       ['the top hits lose the column header', mutate(TOP_HITS, '<th scope="col" className="pb-3 px-3">BGC Annotate</th>', '')],
       ['the top hits lose the cell', mutate(TOP_HITS, '<BgcAnnotateCell bgc={bgc} />', '')],
-      ['the top hits\' empty row spans the old width', mutate(TOP_HITS, '<td colSpan={8} className="py-8', '<td colSpan={7} className="py-8')],
+      ['the top hits\' empty row spans the old width', mutate(TOP_HITS, '<td colSpan={showCaptain ? 8 : 7} className="py-8', '<td colSpan={7} className="py-8')],
       ['the Explorer loses the column header', mutate(GRID, '<th scope="col" className="py-3.5 px-3">BGC Annotate</th>', '')],
       ['the Explorer loses the cell', mutate(GRID, '<BgcAnnotateCell bgc={bgc} />', '')],
       ['the Explorer\'s BGC Annotate header moves before Consensus Tier', mutate(GRID, '<th scope="col" className="py-3.5">Consensus Tier</th>\n              <th scope="col" className="py-3.5 px-3">BGC Annotate</th>', '<th scope="col" className="py-3.5 px-3">BGC Annotate</th>\n              <th scope="col" className="py-3.5">Consensus Tier</th>')],
@@ -14322,6 +14346,335 @@ describe('A tool that could not run is said in the web, and no result component 
     catches(mutated('pages/DiscoveryPage.tsx', '{!classificationNotRun && (\n            <div', '{(\n            <div'), '!classificationNotRun &&');
     // a record that gives no reason is worded as having one
     catches(mutated('utils/toolStates.ts', "export const NO_REASON_RECORDED = 'The record gives no reason.';", "export const NO_REASON_RECORDED = 'The tool failed.';"), 'says so, in one sentence');
+  });
+});
+
+describe('The Chemical Structure page and tab say which tool could not run and draw no empty component (T430, decision 52)', () => {
+  const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+  const stripComments = (code) => code.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+
+  /**
+   * The result components of the Chemical Structure step (the cards of the BGC tab) and the guard each starts with: a component with nothing to
+   * show is NOT DRAWN (`return null`), never a frame with a sentence, a gauge with "N/A", a tile of "Not run" or a card with only its title.
+   * What says why is the page's `ToolStatesPanel`, the funnel's `StageToolState` and the tab's `ToolStatesList` (utils/toolStates.ts).
+   * `resultStates.test.mjs` renders them over the real records of seven runs; this scan reads their source, so a new component cannot be
+   * drawn without being registered here.
+   */
+  const GUARDS = {
+    'components/structure/BgcMapScorecard.tsx': 'if (score === null || score === undefined) return null;',
+    'components/structure/AssemblyRibbon.tsx': 'if (!monomers || monomers.length === 0) return null;',
+    'components/structure/CatalyticDomainTable.tsx': 'if (!domains || domains.length === 0) return null;',
+    'components/structure/RippPrecursorViewer.tsx': 'if (!rippCardShown(prediction)) return null;',
+    'components/structure/FunbgcexRippCallBlock.tsx': "if (view.state !== 'calls') return null;",
+    'components/structure/AnalogHitBlock.tsx': "if (!view || view.state !== 'hits') return null;",
+    'components/structure/HintSmilesBlock.tsx': "if (!view || view.state !== 'hints') return null;",
+    'components/structure/ChemicalStructureViewer.tsx': 'if (!prediction) return null;',
+    'components/structure/ChemicalStructureRoutingPanel.tsx': 'if (!prediction || recordedRoute(prediction) === null) return null;',
+    'components/structure/CoreRouteTable.tsx': 'if (!prediction || !evidence) return null;',
+  };
+  /** The components of those folders that are not result cards: the tab's composition, and the two that state a tool's state in place of a count. */
+  const NOT_RESULT_CARDS = new Set([
+    'components/structure/ChemicalStructureTab.tsx',
+    'components/discovery/MoleculeGallery.tsx',
+    'components/discovery/TractabilityFunnel.tsx',
+    'components/discovery/BgcMacEnsembleChart.tsx',
+    'components/discovery/ChemicalSpaceScatter.tsx',
+    'components/discovery/GenomeBioactivityRadar.tsx',
+  ]);
+  /** The empty states these components used to draw: no component of the step says them any more. */
+  const LEGACY = [
+    /No Chemical Structure Prediction Available/,
+    /No 2D Synthesized Structures Found/,
+    /No clusters currently match/,
+    /Synthesized Natural Product/,
+    /Not Evaluated/,
+    /Not Scored/,
+    /'N\/A'|>N\/A</,
+    /Not run: |Not predicted: /,
+    /No collinear assembly monomers predicted/,
+    /No motif supported a leader\/core boundary/,
+    /The precursor search did not run/,
+    /No characterised cluster is recorded as similar/,
+    /No antiSMASH core structure is recorded/,
+    /FunBGCeX called no RiPP precursor/,
+    /TE \/ Cyclization/,
+    /<BioactivityNotComputed\b/,
+  ];
+
+  function findings(sources) {
+    const found = [];
+    for (const [file, guard] of Object.entries(GUARDS)) {
+      const code = stripComments(sources[file] ?? '');
+      if (!code) {
+        found.push(`${file}: is registered but missing`);
+        continue;
+      }
+      if (!code.split('\n').some((line) => line === `  ${guard}`)) found.push(`${file}: draws nothing for a record with nothing in it (its guard is \`${guard}\`)`);
+      for (const legacy of LEGACY) if (legacy.test(code)) found.push(`${file}: draws an empty state of its own (${legacy.source}): say it with utils/toolStates.ts instead`);
+    }
+    for (const file of ['components/discovery/MoleculeGallery.tsx', 'components/discovery/TractabilityFunnel.tsx', 'components/structure/ChemicalStructureTab.tsx']) {
+      const code = stripComments(sources[file] ?? '');
+      for (const legacy of LEGACY) if (legacy.test(code)) found.push(`${file}: draws an empty state of its own (${legacy.source}): say it with utils/toolStates.ts instead`);
+    }
+    // the tab: the list of tools once, a card for a result only (the T203 scan pins the rest)
+    const tab = stripComments(sources['components/structure/ChemicalStructureTab.tsx'] ?? '');
+    if (!/<ToolStatesList states=\{states\} heading="Tools that gave this cluster no result" groupSame \/>/.test(tab) || !tab.includes("bgcToolStates(bgc, 'chemical_structure')")) found.push('the tab must list the tools that gave the cluster nothing (ToolStatesList over bgcToolStates)');
+    // the page: the tools of the step said once, the gallery only for a structure or a filter
+    const page = stripComments(sources['pages/DiscoveryPage.tsx'] ?? '');
+    if (!/<ToolStatesPanel\s+step="chemical_structure"/.test(page) || !page.includes("summarizeStep(bgcs, 'chemical_structure')")) found.push('pages/DiscoveryPage.tsx: must say the state of each Chemical Structure tool once (<ToolStatesPanel step="chemical_structure" .../>)');
+    if (!page.includes('(synthesizedCount > 0 || activeStage !== null) && (')) found.push('pages/DiscoveryPage.tsx: the gallery is drawn only for a structure or a chosen filter');
+    // the funnel: a stage whose tool gave the sample nothing is a statement, a route nobody took is not a button
+    const funnel = stripComments(sources['components/discovery/TractabilityFunnel.tsx'] ?? '');
+    if (!funnel.includes('toolState: smilesCount === 0 ? raichu : undefined,') || !funnel.includes('<StageToolState summary={st.toolState} />')) found.push('the funnel states RAIChU\'s state in place of a count of 0 Synthesized Structures');
+    if (!funnel.includes('toolState: qedComputed ? undefined : admet,') || !funnel.includes('toolState: scoresComputed ? undefined : scores,')) found.push('the funnel states ADMET-AI\'s and the scores\' state in place of a count of 0');
+    if (!funnel.includes('routes.groups.filter((group) => group.count > 0 || routeFilterId(group.id) === activeStage).map(')) found.push('the route strip draws no button for a route no cluster took');
+    // the gallery: a statement for no structure, the BGC-MAP tile a state word, a tile for a value only
+    const gallery = stripComments(sources['components/discovery/MoleculeGallery.tsx'] ?? '');
+    if (!gallery.includes('data-testid="gallery-empty-reason"') || /animate-pulse|rounded-2xl[^"]*p-12/.test(gallery)) found.push('the gallery says why it has no structure in one plain statement, not in a card with an animated icon');
+    if (!gallery.includes('<ToolStateCell state={mapState!} step="chemical_structure" />')) found.push('the gallery\'s BGC-MAP tile prints its state word and points at the page row');
+    for (const guard of ['{(hasMapScore || mapState !== null) && (', '{hasQed && (', '{topBio && (', '{metrics > 0 && (']) if (!gallery.includes(guard)) found.push(`the gallery draws a tile only for a value (${guard})`);
+    // the Explorer: a state word in the cell of the two Chemical Structure columns, never a dash
+    const grid = stripComments(sources['components/explorer/BgcDataGrid.tsx'] ?? '');
+    if (!grid.includes("<ToolStateInline state={structureToolState(bgc.structure_prediction, 'raichu')!} />") || !grid.includes("<ToolStateInline state={structureToolState(bgc.structure_prediction, 'bgc_map')!} />")) found.push('the Explorer\'s Structure and BGC-MAP cells print their state word');
+    // the states: a record that gives no reason says so; the module knows the six tools
+    const states = stripComments(sources['utils/toolStates.ts'] ?? '');
+    if (!states.includes("export const STRUCTURE_TOOLS: readonly StructureToolId[] = ['structure_routing', 'a_domain_calls', 'raichu', 'bgc_map', 'ripp_hunter', 'paras'];")) found.push('utils/toolStates.ts: the Chemical Structure tools');
+    if (!states.includes("export type ToolStep = 'chemical_classification' | 'bioactivity_properties' | 'chemical_structure';")) found.push('utils/toolStates.ts: the Chemical Structure step is a ToolStep');
+    return found;
+  }
+  const FILES = [...Object.keys(GUARDS), 'components/structure/ChemicalStructureTab.tsx', 'components/discovery/MoleculeGallery.tsx', 'components/discovery/TractabilityFunnel.tsx', 'components/explorer/BgcDataGrid.tsx', 'pages/DiscoveryPage.tsx', 'utils/toolStates.ts'];
+  const sourcesNow = () => Object.fromEntries(FILES.map((file) => [file, read(file)]));
+
+  it('keeps every result component of the Chemical Structure step drawing nothing for a record with nothing in it, and the page, the funnel, the gallery and the tab naming the tools that gave nothing', () => {
+    assert.deepStrictEqual(findings(sourcesNow()), []);
+  });
+
+  it('knows every component of the structure and discovery folders: a new one is registered or listed as no result card', () => {
+    for (const dir of ['components/structure', 'components/discovery']) {
+      for (const name of fs.readdirSync(path.join(webSrcDir, dir)).filter((f) => f.endsWith('.tsx'))) {
+        const rel = `${dir}/${name}`;
+        assert.ok(rel in GUARDS || NOT_RESULT_CARDS.has(rel), `${rel} is neither a registered result component nor listed as one that is not (T430: register it, so it draws nothing when it has nothing to show)`);
+      }
+    }
+  });
+
+  it('runs its scan over mutated sources (the scan itself)', () => {
+    const base = sourcesNow();
+    const mutated = (file, from, to) => {
+      assert.ok(base[file].includes(from), `mutation anchor missing in ${file}: ${from} (the source no longer has this shape)`);
+      return findings({ ...base, [file]: base[file].replace(from, to) });
+    };
+    const catches = (found, text) => assert.ok(found.some((f) => f.includes(text)), `expected a finding about "${text}", got ${JSON.stringify(found)}`);
+    // a result component that draws a frame with nothing in it
+    for (const [file, guard] of Object.entries(GUARDS)) catches(mutated(file, `  ${guard}`, '  const alwaysDrawn = true;'), 'draws nothing for a record with nothing in it');
+    // a component that says an empty state of its own
+    catches(mutated('components/structure/BgcMapScorecard.tsx', 'P(Structure | BGC)', 'Not Evaluated'), 'draws an empty state of its own');
+    catches(mutated('components/structure/AssemblyRibbon.tsx', "<span>Assembly line</span>", '<span>TE / Cyclization</span>'), 'draws an empty state of its own');
+    catches(mutated('components/structure/RippPrecursorViewer.tsx', "{hasCandidate ? 'Fungal RiPP Precursor & Cleavage Hypothesis' : 'Fungal RiPP Precursor'}", 'No motif supported a leader/core boundary for this cluster.'), 'draws an empty state of its own');
+    catches(mutated('components/discovery/MoleculeGallery.tsx', 'No diagram: ', 'Synthesized Natural Product '), 'draws an empty state of its own');
+    // a tab, a page, a funnel, a gallery, an Explorer that stops naming the tool
+    catches(mutated('components/structure/ChemicalStructureTab.tsx', 'const list = <ToolStatesList states={states} heading="Tools that gave this cluster no result" groupSame />;', 'const list = null;'), 'must list the tools that gave the cluster nothing');
+    catches(mutated('pages/DiscoveryPage.tsx', '<ToolStatesPanel\n          step="chemical_structure"', '<span\n          data-step="chemical_structure"'), 'state of each Chemical Structure tool once');
+    catches(mutated('pages/DiscoveryPage.tsx', '(synthesizedCount > 0 || activeStage !== null) && (', '(true) && ('), 'only for a structure or a chosen filter');
+    catches(mutated('components/discovery/TractabilityFunnel.tsx', 'toolState: smilesCount === 0 ? raichu : undefined,', 'toolState: undefined,'), 'in place of a count of 0 Synthesized Structures');
+    catches(mutated('components/discovery/TractabilityFunnel.tsx', 'toolState: qedComputed ? undefined : admet,', 'toolState: undefined,'), 'ADMET-AI');
+    catches(mutated('components/discovery/TractabilityFunnel.tsx', 'group.count > 0 || routeFilterId(group.id) === activeStage', 'true'), 'no button for a route no cluster took');
+    catches(mutated('components/discovery/MoleculeGallery.tsx', '<ToolStateCell state={mapState!} step="chemical_structure" />', "'N/A'"), 'BGC-MAP tile prints its state word');
+    catches(mutated('components/discovery/MoleculeGallery.tsx', '{hasQed && (', '{true && ('), 'a tile only for a value');
+    catches(mutated('components/discovery/MoleculeGallery.tsx', 'data-testid="gallery-empty-reason"', 'className="animate-pulse"'), 'one plain statement');
+    catches(mutated('components/explorer/BgcDataGrid.tsx', "<ToolStateInline state={structureToolState(bgc.structure_prediction, 'raichu')!} />", '<span>—</span>'), 'print their state word');
+    // the states stop knowing a tool
+    catches(mutated('utils/toolStates.ts', "export type ToolStep = 'chemical_classification' | 'bioactivity_properties' | 'chemical_structure';", "export type ToolStep = 'chemical_classification' | 'bioactivity_properties';"), 'is a ToolStep');
+  });
+
+  it('keeps the shared pieces this card added to the T429 file: a state word in a cell with its reason, a stage statement, one plain line', () => {
+    const note = read('components/common/ToolStateNote.tsx');
+    assert.match(note, /export const ToolStateInline/);
+    assert.match(note, /title=\{text \? `\$\{state\.word\}: \$\{text\}` : state\.word\}/);
+    assert.match(note, /<span className="sr-only">: \{text\}<\/span>/);
+    assert.match(note, /data-testid="stage-tool-state"/);
+    assert.match(note, /data-testid="nothing-recorded-line"/);
+    assert.match(note, /Nothing recorded: /);
+    assert.match(note, /groupSame\?: boolean/);
+    // dual theme: the failed word has its dark pair; the plain words are slate-700 / dark slate-300
+    assert.match(note, /font-sans text-caption font-semibold text-rose-800 dark:text-rose-300/);
+    assert.match(note, /font-sans text-caption text-slate-700 dark:text-slate-300/);
+    assert.doesNotMatch(note, /role="alert"|role="status"/);
+  });
+});
+
+describe('A BGC Mining tool that did not run is said in the web, and no mining component is drawn empty (T431, decision 52)', () => {
+  const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+  const stripComments = (code) => code.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+
+  /**
+   * The BGC Mining components that draw a tool's result and what each does for a dataset that holds nothing of it: NOTHING (`return null`, or a
+   * column, a tile, a track or a chart that is not drawn), with the statement of the tool made once by `components/common/MiningToolStates.tsx`
+   * from `utils/toolStates.ts`. `resultStates.test.mjs` renders the pages over eight real datasets; this scan reads the sources, so a new
+   * component of those folders cannot be drawn without being looked at here.
+   */
+  const GUARDS = [
+    ['components/dashboard/MobilomeRadar.tsx', /^  if \(runState !== 'captains'\) return null;$/m, 'the captain chart is drawn only when starfish gave captains'],
+    ['components/dashboard/ToolOverlapMatrix.tsx', /^  if \(topCombos\.length === 0\) return null;$/m, 'the matrix is not drawn when no BGC carries a tool prediction'],
+    ['components/inspector/CassisBoundariesCard.tsx', /^  if \(view === null\) return null;$/m, 'the CASSIS card is not drawn for a BGC with no readable list'],
+    ['components/common/MiningToolStates.tsx', /export const MiningStateLines[\s\S]*?\n  if \(notRequested\.length === 0 && notInReport\.length === 0\) return null;/, 'the plain lines are drawn only when a tool is not requested or not in the report'],
+    ['components/common/MiningToolStates.tsx', /export const MiningStatesPanel[\s\S]*?\n  if \(rows\.length === 0 && miningNotRequested\(lines\)\.length === 0 && miningNotInReport\(lines\)\.length === 0\) return null;/, 'the panel is drawn only when it has a row or a line'],
+    ['components/common/MiningToolStates.tsx', /export const ExplorerStatesNote[\s\S]*?\n  if \(bgcs\.length === 0\) return null;[\s\S]*?\n  if \(notes\.length === 0\) return null;/, 'the Explorer note is drawn only for a column without a value'],
+    ['components/common/MiningToolStates.tsx', /export const MiningCallsNote[\s\S]*?\n  if \(silent\.length === 0 && lines\.length === 0\) return null;/, 'the consensus tab note is drawn only when a tool gave the cluster nothing or is not in the report'],
+    ['components/common/MiningToolStates.tsx', /export const StarfishStateStatement[\s\S]*?\n  if \(state === 'captains'\) return null;/, 'the starfish statement is drawn only when there are no captains'],
+    ['components/network/GcfNetworkGraph.tsx', /^  if \(allNodes\.length === 0\) \{\s*return \(\s*<section[\s\S]*?data-testid="gcf-no-families"/m, 'the network with no family is the statement and nothing else (no canvas, search box, class chart or legend)'],
+    ['components/inspector/GeneFeatureTable.tsx', /^  if \(genes\.length === 0\) \{\s*return \(\s*<section[\s\S]*?data-testid="no-genes"/m, 'a BGC with no gene record has no table'],
+  ];
+  /** The sentences of the empty states these components used to draw: no component or page says them any more. */
+  const LEGACY = [
+    /No multi-tool prediction overlaps detected/,
+    /No BiG-SCAPE run recorded in this dataset/,
+    /starfish was not run for this sample/,
+    /passed the DIAMOND search for this locus/,
+    /it was consolidated with --skip-bigscape, or before FunSuite recorded the run/,
+    /BiG-SCAPE not run/,
+    /hasToolRuns\(report\) && \(/,
+  ];
+  const FOLDERS = ['components/dashboard', 'components/explorer', 'components/inspector', 'components/network', 'components/visualizer'];
+  const DATA_PAGES = ['pages/DashboardPage.tsx', 'pages/ExplorerPage.tsx', 'pages/NetworkPage.tsx', 'pages/VisualizerPage.tsx'];
+  const filesOf = (dir) =>
+    fs
+      .readdirSync(path.join(webSrcDir, dir))
+      .filter((f) => f.endsWith('.tsx'))
+      .map((f) => `${dir}/${f}`);
+
+  function findings(sources) {
+    const found = [];
+    for (const [file, re, why] of GUARDS) if (!re.test(stripComments(sources[file] ?? ''))) found.push(`${file}: ${why}`);
+    for (const [file, code] of Object.entries(sources)) {
+      // the folders, the pages that draw the dataset (the About and Help pages are prose about the app) and the shared notice
+      if (!FOLDERS.some((f) => file.startsWith(f)) && !DATA_PAGES.includes(file) && file !== 'components/common/NoBgcNotice.tsx') continue;
+      const body = stripComments(code);
+      for (const legacy of LEGACY) if (legacy.test(body)) found.push(`${file}: says an empty state of its own (${legacy.source}): the state is utils/toolStates.ts's`);
+      // one reader: a view never reads the run records of a tool, nor infers a tool was not run from `tools_detected`
+      if (/metadata\??\.(mibig_blast|corefinder|parameters|bigscape)\b/.test(body)) found.push(`${file}: reads a run record of a tool: only utils/toolStates.ts does`);
+      if (/tools_detected/.test(body) && file !== 'components/common/NoBgcNotice.tsx') found.push(`${file}: reads tools_detected: a tool absent from it is not "not run" (utils/toolStates.ts)`);
+      if (/starfish was not (run|asked)|is not run for this/.test(body)) found.push(`${file}: words the state of a tool itself`);
+    }
+    const dash = stripComments(sources['pages/DashboardPage.tsx'] ?? '');
+    if (!/<MiningStatesPanel report=\{report\} heading="BGC Mining tools: what each one did in this run" \/>/.test(dash)) found.push('pages/DashboardPage.tsx: must say what each mining tool did, once (<MiningStatesPanel/>)');
+    if (!/const showMobilome = starfishRunState\(report\) === 'captains';/.test(dash) || !/\{showMobilome && \(/.test(dash)) found.push('pages/DashboardPage.tsx: the captain chart is drawn only when starfish gave captains');
+    if (!/showMobilome \? 'lg:col-span-7' : 'lg:col-span-12'/.test(dash)) found.push('pages/DashboardPage.tsx: the class chart takes the row the captain chart does not');
+    if (!/<MiningStatesPanel\s+report=\{report\}/.test(stripComments(sources['components/common/NoBgcNotice.tsx'] ?? ''))) found.push('components/common/NoBgcNotice.tsx: the notice of a dataset with no BGC names the tools that did not run');
+    const kpi = stripComments(sources['components/dashboard/KpiBanner.tsx'] ?? '');
+    if (!/\.\.\.\(starfishRan\(captainRunState\)\s*\?\s*\[/.test(kpi)) found.push('components/dashboard/KpiBanner.tsx: the candidate-captain tile is drawn only when starfish ran');
+    if (!/noveltyIsComputable\(report\)/.test(kpi) || !/value: noveltyComputable \? `\$\{noveltyRate\}% Novel` : '—'/.test(kpi)) found.push('components/dashboard/KpiBanner.tsx: no novelty rate is computed from a MIBiG search that was skipped');
+    if (!/cards\.length === 4 \? 'lg:grid-cols-4' : 'lg:grid-cols-3'/.test(kpi)) found.push('components/dashboard/KpiBanner.tsx: the grid follows the tiles drawn');
+    const top = stripComments(sources['components/dashboard/TopHitsTable.tsx'] ?? '');
+    if (!/const showCaptain = starfishRan\(starfishRunState\(report\)\);/.test(top) || (top.match(/\{showCaptain && /g) ?? []).length !== 2) found.push('components/dashboard/TopHitsTable.tsx: the captain column is drawn (head and cells) only when starfish ran');
+    if (!/<NoMibigHitCell report=\{report\} \/>/.test(top)) found.push('components/dashboard/TopHitsTable.tsx: a cluster with no hit says "Novel candidate" or that the search was skipped (<NoMibigHitCell/>)');
+    const grid = stripComments(sources['components/explorer/BgcDataGrid.tsx'] ?? '');
+    for (const col of ['captain', 'qed', 'topBioactivity', 'gcf']) {
+      if ((grid.match(new RegExp(`\\{columns\\.${col} && `, 'g')) ?? []).length !== 2) found.push(`components/explorer/BgcDataGrid.tsx: the ${col} column is drawn (head and cells) only when its tool gave a value`);
+    }
+    if (!/<ExplorerStatesNote report=\{report\} \/>/.test(grid)) found.push('components/explorer/BgcDataGrid.tsx: the columns it does not draw are said above the table (<ExplorerStatesNote/>)');
+    if (!/<NoGcfCell report=\{report\} \/>/.test(grid) || !/<NoMibigHitCell report=\{report\} \/>/.test(grid) || !/<NoQedCell bgc=\{bgc\} \/>/.test(grid)) found.push('components/explorer/BgcDataGrid.tsx: a cell with no value prints its tool\'s state word');
+    if (/>—<|>-<\/span>/.test(grid.slice(grid.indexOf('{columns.qed && ('), grid.indexOf('{/* Coordinates & Length */}')))) found.push('components/explorer/BgcDataGrid.tsx: no bare dash stands for ADMET-AI or the scores');
+    const filters = stripComments(sources['components/explorer/FacetedFilters.tsx'] ?? '');
+    if (!/const hasHitScores = bgcs\.some\(\(b\) => mibigHitScore\(knownClusterHit\(b\)\) !== null\);/.test(filters) || !/\{hasHitScores \? \(/.test(filters)) found.push('components/explorer/FacetedFilters.tsx: the score slider is drawn only when a BGC has a hit score');
+    const cell = stripComments(sources['components/common/NearestCaptainCell.tsx'] ?? '');
+    if (/<span aria-hidden="true">—<\/span>/.test(cell)) found.push('components/common/NearestCaptainCell.tsx: no bare dash stands for starfish');
+    if (!/STARFISH_CELL_WORDS\[runState\]/.test(cell)) found.push('components/common/NearestCaptainCell.tsx: the cell prints the state word of starfish');
+    const consensus = stripComments(sources['components/inspector/ToolConsensusMatrix.tsx'] ?? '');
+    if ((consensus.match(/<MiningCallsNote report=\{report\} bgc=\{bgc\} \/>/g) ?? []).length !== 2 || !/if \(preds\.length === 0\) \{/.test(consensus)) found.push('components/inspector/ToolConsensusMatrix.tsx: the tools that gave the cluster nothing are listed, and no table has only its header');
+    const mobilome = stripComments(sources['components/inspector/MobilomeDeepDive.tsx'] ?? '');
+    if (!/if \(runState !== 'captains'\) \{\s*return \(\s*<div className="space-y-6">\s*<StarfishStateStatement report=\{report\} \/>/.test(mobilome)) found.push('components/inspector/MobilomeDeepDive.tsx: starfish with no captain is one statement, not three sections');
+    const synteny = stripComments(sources['components/inspector/SyntenyTab.tsx'] ?? '');
+    if (!/miningToolState\(report, 'mibig_blast'\)/.test(synteny) || !/'MIBiG Search Skipped'/.test(synteny)) found.push('components/inspector/SyntenyTab.tsx: the no-hit card says what the search did (made, skipped, not recorded)');
+    const track = stripComments(sources['components/visualizer/GenomicTrackCanvas.tsx'] ?? '');
+    if (!/const captainTrack = captainRunState === 'captains';/.test(track) || !/\{captainTrack && \(/.test(track)) found.push('components/visualizer/GenomicTrackCanvas.tsx: Track 2 is drawn only when starfish gave captains');
+    if (!/\{bgc\.genes\.length > 0 && \(\s*<div className="mb-4">\s*<MiniMap/.test(track) || !/\{bgc\.genes\.length === 0 && \(/.test(track)) found.push('components/visualizer/GenomicTrackCanvas.tsx: a BGC with no gene record has no mini-map and says so on Track 1');
+    if (!/\{captainRunState === 'captains' && \(\s*<div className="mt-3">\s*<ElementNotComputed/.test(track)) found.push('components/visualizer/GenomicTrackCanvas.tsx: the note about Track 2 is drawn only with Track 2');
+    const network = stripComments(sources['components/network/GcfNetworkGraph.tsx'] ?? '');
+    if (/allNodes\.length === 0 \?/.test(network)) found.push('components/network/GcfNetworkGraph.tsx: the canvas has no second, empty branch');
+    if (!/<NoMibigHitCell report=\{report\} pointToPage=\{false\} \/>/.test(network)) found.push('components/network/GcfNetworkGraph.tsx: the drawer says what the MIBiG search did');
+    if (!/data-testid="gcf-no-match"/.test(network)) found.push('components/network/GcfNetworkGraph.tsx: a filter that excludes every node says so on the canvas');
+    const states = stripComments(sources['utils/toolStates.ts'] ?? '');
+    if (!/export const MINING_NOT_IN_REPORT_TEXT = 'The report does not record whether the run asked for it\.';/.test(states)) found.push('utils/toolStates.ts: a tool the report cannot be known to have been asked for is "not in this report", never "not run"');
+    return found;
+  }
+  const sourcesNow = () => {
+    const sources = {};
+    const files = new Set([
+      ...FOLDERS.flatMap(filesOf),
+      ...fs.readdirSync(path.join(webSrcDir, 'pages')).filter((f) => f.endsWith('.tsx')).map((f) => `pages/${f}`),
+      'components/common/MiningToolStates.tsx',
+      'components/common/NoBgcNotice.tsx',
+      'components/common/NearestCaptainCell.tsx',
+      'utils/toolStates.ts',
+    ]);
+    for (const file of files) sources[file] = read(file);
+    return sources;
+  };
+
+  it('draws nothing for a tool, a column, a chart or a track that has nothing to show, and names the tool that gave nothing once', () => {
+    assert.deepStrictEqual(findings(sourcesNow()), []);
+  });
+
+  it('registers every component of the mining folders: a new one has to be looked at (a guard, or a reason it is not a result)', () => {
+    // components that are not a result of one tool: pages' furniture, a shared sentence, or a view whose emptiness is a filter state
+    const NOT_A_RESULT = new Set([
+      'components/dashboard/BgcAnnotateCard.tsx', // BGC Annotate: card T432
+      'components/dashboard/ClassDistribution.tsx', // the class chart of the consolidation: drawn for every dataset with a BGC
+      'components/dashboard/KpiBanner.tsx', // tiles, guarded one by one (see findings)
+      'components/dashboard/TopHitsTable.tsx', // columns guarded (see findings)
+      'components/explorer/BgcDataGrid.tsx', // columns guarded (see findings)
+      'components/explorer/FacetedFilters.tsx', // the slider is guarded (see findings)
+      'components/inspector/MobilomeDeepDive.tsx', // one statement for a state with no captain (see findings)
+      'components/inspector/ToolConsensusMatrix.tsx', // see findings
+      'components/inspector/SyntenyTab.tsx', // see findings
+      'components/visualizer/GenomicTrackCanvas.tsx', // Track 2, Track 1 and Track 3 are guarded (see findings)
+      'components/visualizer/MiniMap.tsx', // drawn by the track only with genes (see findings)
+    ]);
+    const guarded = new Set(GUARDS.map(([file]) => file));
+    const unregistered = FOLDERS.flatMap(filesOf).filter((f) => !guarded.has(f) && !NOT_A_RESULT.has(f));
+    assert.deepStrictEqual(unregistered, [], 'a new component of components/dashboard, explorer, inspector, network or visualizer: add its guard to GUARDS, or say in NOT_A_RESULT why it is not a result of one tool');
+  });
+
+  it('runs its scan over mutated sources (the scan itself)', () => {
+    const base = sourcesNow();
+    const mutated = (file, from, to) => {
+      assert.ok(base[file].includes(from), `mutation anchor missing in ${file}: ${from} (the source no longer has this shape)`);
+      return findings({ ...base, [file]: base[file].replace(from, to) });
+    };
+    const catches = (found, text) => assert.ok(found.some((f) => f.includes(text)), `expected a finding about "${text}", got ${JSON.stringify(found)}`);
+    catches(mutated('components/dashboard/MobilomeRadar.tsx', "if (runState !== 'captains') return null;", ''), 'only when starfish gave captains');
+    catches(mutated('components/dashboard/ToolOverlapMatrix.tsx', 'if (topCombos.length === 0) return null;', 'if (topCombos.length === 0) return <p>No multi-tool prediction overlaps detected in the active dataset.</p>;'), 'not drawn when no BGC carries a tool prediction');
+    catches(mutated('components/dashboard/ToolOverlapMatrix.tsx', 'if (topCombos.length === 0) return null;', 'if (topCombos.length === 0) return <p>No multi-tool prediction overlaps detected in the active dataset.</p>;'), 'says an empty state of its own');
+    catches(mutated('components/network/GcfNetworkGraph.tsx', '  if (allNodes.length === 0) {\n    return (\n      <section', '  if (allNodes.length === -1) {\n    return (\n      <section'), 'no canvas, search box, class chart or legend');
+    catches(mutated('components/inspector/GeneFeatureTable.tsx', '  if (genes.length === 0) {', '  if (genes.length === -1) {'), 'no table');
+    catches(mutated('components/common/MiningToolStates.tsx', "  if (notes.length === 0) return null;", ''), 'only for a column without a value');
+    catches(mutated('components/common/MiningToolStates.tsx', "  if (state === 'captains') return null;", ''), 'only when there are no captains');
+    catches(mutated('pages/DashboardPage.tsx', '<MiningStatesPanel report={report} heading="BGC Mining tools: what each one did in this run" />', ''), 'what each mining tool did, once');
+    catches(mutated('pages/DashboardPage.tsx', '{showMobilome && (', '{(true) && ('), 'only when starfish gave captains');
+    catches(mutated('components/common/NoBgcNotice.tsx', '<MiningStatesPanel\n        report={report}', '<span\n        data-report={report}'), 'names the tools that did not run');
+    catches(mutated('components/dashboard/KpiBanner.tsx', '...(starfishRan(captainRunState)', '...(true'), 'only when starfish ran');
+    catches(mutated('components/dashboard/KpiBanner.tsx', "value: noveltyComputable ? `${noveltyRate}% Novel` : '—'", 'value: `${noveltyRate}% Novel`'), 'novelty rate');
+    catches(mutated('components/dashboard/TopHitsTable.tsx', '{showCaptain && <th scope="col" className="pb-3">Nearest candidate captain</th>}', '<th scope="col" className="pb-3">Nearest candidate captain</th>'), 'only when starfish ran');
+    catches(mutated('components/dashboard/TopHitsTable.tsx', '<NoMibigHitCell report={report} />', '<span className="italic">Novel candidate</span>'), 'Novel candidate');
+    catches(mutated('components/explorer/BgcDataGrid.tsx', '{columns.gcf && <th scope="col" className="py-3.5">GCF ID</th>}', '<th scope="col" className="py-3.5">GCF ID</th>'), 'the gcf column');
+    catches(mutated('components/explorer/BgcDataGrid.tsx', '{columns.topBioactivity && <th scope="col" className="py-3.5">Top Bioactivity</th>}', '<th scope="col" className="py-3.5">Top Bioactivity</th>'), 'the topBioactivity column');
+    catches(mutated('components/explorer/BgcDataGrid.tsx', '<ExplorerStatesNote report={report} />', ''), 'said above the table');
+    catches(mutated('components/explorer/BgcDataGrid.tsx', '<NoQedCell bgc={bgc} />', '<span>—</span>'), 'prints its tool');
+    catches(mutated('components/explorer/FacetedFilters.tsx', '{hasHitScores ? (', '{true ? ('), 'only when a BGC has a hit score');
+    catches(mutated('components/common/NearestCaptainCell.tsx', '{word}\n      </span>', '—\n      </span>').concat(mutated('components/common/NearestCaptainCell.tsx', 'STARFISH_CELL_WORDS[runState]', "'—'")), 'state word of starfish');
+    catches(mutated('components/inspector/ToolConsensusMatrix.tsx', '<MiningCallsNote report={report} bgc={bgc} />\n    </div>\n  );', '</div>\n  );'), 'gave the cluster nothing');
+    catches(mutated('components/inspector/MobilomeDeepDive.tsx', '<StarfishStateStatement report={report} />', ''), 'one statement');
+    catches(mutated('components/inspector/SyntenyTab.tsx', "'MIBiG Search Skipped'", "'No MIBiG Homolog Recorded'"), 'what the search did');
+    catches(mutated('components/inspector/SyntenyTab.tsx', 'No MIBiG Homolog Recorded', 'No MIBiG reference cluster passed the DIAMOND search for this locus'), 'empty state of its own');
+    catches(mutated('components/visualizer/GenomicTrackCanvas.tsx', "const captainTrack = captainRunState === 'captains';", 'const captainTrack = true;'), 'Track 2 is drawn only when starfish gave captains');
+    catches(mutated('components/visualizer/GenomicTrackCanvas.tsx', '{bgc.genes.length > 0 && (', '{(true) && ('), 'no mini-map');
+    catches(mutated('components/network/GcfNetworkGraph.tsx', '<NoMibigHitCell report={report} pointToPage={false} />', '<span>Novel candidate</span>'), 'what the MIBiG search did');
+    catches(mutated('components/network/GcfNetworkGraph.tsx', 'data-testid="gcf-no-match"', 'data-testid="x"'), 'excludes every node');
+    // a view that reads a run record, or infers "not run" from the tools detected
+    catches(mutated('components/dashboard/KpiBanner.tsx', 'const noveltyComputable = noveltyIsComputable(report);', 'const noveltyComputable = report.metadata?.mibig_blast?.status !== \'skipped\';'), 'reads a run record');
+    catches(mutated('components/dashboard/MobilomeRadar.tsx', 'const runState = starfishRunState(report);', "const runState = (report.tools_detected ?? []).includes('starfish') ? starfishRunState(report) : 'not_in_report';"), 'reads tools_detected');
+    catches(mutated('utils/toolStates.ts', "export const MINING_NOT_IN_REPORT_TEXT = 'The report does not record whether the run asked for it.';", "export const MINING_NOT_IN_REPORT_TEXT = 'The tool was not run.';"), 'never "not run"');
   });
 });
 

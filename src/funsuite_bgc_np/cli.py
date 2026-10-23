@@ -4133,7 +4133,8 @@ def _main(argv: list[str] | None = None) -> int:
                 output_tsv=tsv_p,
                 log_file=log,
             )
-        except (AdmetAiError, DeepPKError) as exc:
+        except AdmetAiError as exc:
+            # Deep-PK is not here: its failure is recorded per BGC and the report still written (T433, decision 53).
             reporter.progress(f"Step 4 aborted: {exc}", log_file=log)
             reporter.close()
             print(f"error: {exc}", file=sys.stderr)
@@ -4151,6 +4152,12 @@ def _main(argv: list[str] | None = None) -> int:
                 f"{len(deeppk_info.get('failures') or [])} failed, {deeppk_info.get('cache_hits', 0)} cached, "
                 f"{len(deeppk_info.get('jobs') or [])} job(s))"
             )
+            if deeppk_info.get("error"):
+                # A failed service is not a failed step (T433, decision 53): said here, recorded in each record.
+                deeppk_msg += (
+                    f"; DEEP-PK FAILED, so the report holds no Deep-PK answer for the SMILES it did not reach "
+                    f"(each record's metadata.deeppk_error): {str(deeppk_info['error']).rstrip('.')}"
+                )
         admet_info = report.metadata.get("admet_ai") or {}
         if skip_admet_ai:
             admet_msg = "ADMET-AI skipped (logP/TPSA/HBD/HBA/QED/Lipinski are null)"

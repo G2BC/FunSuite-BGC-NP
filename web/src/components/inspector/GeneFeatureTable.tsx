@@ -62,6 +62,25 @@ export const GeneFeatureTable: React.FC<GeneFeatureTableProps> = ({
     );
   });
 
+  // A BGC with no gene record has no table to show: the dataset records no reason for it, and the page says that (T431).
+  if (genes.length === 0) {
+    return (
+      <section
+        aria-labelledby="no-genes-heading"
+        data-testid="no-genes"
+        className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-dark-900/80 p-5 shadow-sm space-y-1"
+      >
+        <h4 id="no-genes-heading" className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-slate-100">
+          <Table className="w-4 h-4 shrink-0 text-cyan-700 dark:text-cyan-300" aria-hidden="true" />
+          <span>No gene records for this BGC</span>
+        </h4>
+        <p className="text-xs text-slate-700 dark:text-slate-300 [overflow-wrap:anywhere]">
+          {bgc.consolidated_id} spans {bgc.scaffold}:{bgc.max_start.toLocaleString()}–{bgc.max_end.toLocaleString()}, and the dataset holds no gene feature for it. The record gives no reason.
+        </p>
+      </section>
+    );
+  }
+
   return (
     <div className="space-y-4">
       {/* Main Table Container */}
@@ -115,6 +134,13 @@ export const GeneFeatureTable: React.FC<GeneFeatureTableProps> = ({
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60 font-sans">
+              {filteredGenes.length === 0 && (
+                <tr>
+                  <td colSpan={5} className="py-6 text-center text-xs italic text-slate-700 dark:text-slate-300">
+                    No gene matches the search &ldquo;{searchTerm}&rdquo;.
+                  </td>
+                </tr>
+              )}
               {filteredGenes.map((gene) => {
                 const role = geneRole(gene, bgc);
                 const isSelected = selectedGene?.locus_tag === gene.locus_tag;

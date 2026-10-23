@@ -571,6 +571,10 @@ function captainMessage({ runState, scaffold, contigCaptains, inView, nearest, t
   return { message: null, detail: null };
 }
 
+/** What Track 1 and Track 3 say when the cluster has no gene record or no tool prediction (T431): the track is never a title over nothing. */
+const NO_GENE_RECORDS_TEXT = 'No gene records for this BGC';
+const NO_TOOL_PREDICTIONS_TEXT = 'No tool prediction is recorded for this cluster';
+
 // Track 2: starfish candidate captains on this BGC's contig (T78). A captain is a gene, so it
 // is drawn like one; starfish gives no element extent in a single-genome run. A marker the view cuts is cut at the
 // canvas's edge by the clip path, and its label stays inside the canvas and clear of the labels of the markers next to it (T178,
@@ -736,6 +740,8 @@ interface TrackFrame {
   /** Left edge of Track 3's data area, right of the longest tool name. */
   toolDataMinX: number;
   titleLines: readonly [string[], string[], string[]];
+  /** Whether Track 2 (starfish's candidate captains) is drawn: only when starfish gave captains (T431); the tool-evidence track is then Track 3, else Track 2. */
+  captainTrack: boolean;
   messageLines: string[];
   detailLines: string[];
   rulerY: number;
@@ -1111,23 +1117,26 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
     bpToX: (bp: number) => number
   ): TrackFrame => {
     const isZoomedIn = clusterSpan / Math.max(1, viewport.end - viewport.start) >= 2.0;
+    // Track 2 is starfish's, and is drawn only when starfish gave candidate captains (T431, decision 52): with none, or with no starfish in
+    // the run, it would be a title and a sentence, and the Mobilome tab and the Dashboard say it. The tool-evidence track is then the second.
+    const captainTrack = captainRunState === 'captains';
     const titleLines = (() => {
       const titleChar = TITLE_CHAR_EM * textMetrics.fontSize;
       const room = canvasWidth - TITLE_X - TITLE_MARGIN;
       return [
         wrapLines('Track 1: Consolidated Consensus Architecture', room, titleChar),
-        wrapLines(`Track 2: ${CAPTAIN_LABEL}`, room, titleChar),
-        wrapLines(`Track 3: Individual Tool Evidence (${uniqueTools.length} tools)`, room, titleChar),
+        captainTrack ? wrapLines(`Track 2: ${CAPTAIN_LABEL}`, room, titleChar) : [],
+        wrapLines(`Track ${captainTrack ? 3 : 2}: Individual Tool Evidence (${uniqueTools.length} tool${uniqueTools.length === 1 ? '' : 's'})`, room, titleChar),
       ] as const;
     })();
-    const captainWords = captainMessage({
+    const captainWords = captainTrack ? captainMessage({
       runState: captainRunState,
       scaffold: bgc.scaffold,
       contigCaptains,
       inView: contigCaptains.filter((c) => c.end >= viewport.start && c.start <= viewport.end).length,
       nearest: nearestCaptain,
       thresholdBp: captainThresholdBp(report.metadata),
-    });
+    }) : { message: null, detail: null };
     const messageRoom = canvasWidth - 2 * MESSAGE_MARGIN;
     const messageLines = captainWords.message ? wrapLines(captainWords.message, messageRoom, textMetrics.charWidth) : [];
     const detailLines = captainWords.message && captainWords.detail ? wrapLines(captainWords.detail, messageRoom, textMetrics.charWidth) : [];
@@ -1137,6 +1146,7 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
         messageLines: messageLines.length + detailLines.length,
         zoomedIn: isZoomedIn,
         toolRows: uniqueTools.length,
+        captainTrack,
       },
       toolRowHeight
     );
@@ -1160,6 +1170,7 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
       bpToX,
       toolDataMinX: defaultViewAt(canvasWidth, textMetrics).toolDataMinX,
       titleLines,
+      captainTrack,
       messageLines,
       detailLines,
       rulerY,
@@ -1190,6 +1201,8 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
     );
 
   const nearestOrientation = nearestCaptain ? captainOrientation(nearestCaptain) : null;
+  // The tool-evidence track is the third when starfish's Track 2 is drawn and the second when it is not (T431).
+  const toolTrackNumber = captainRunState === 'captains' ? 3 : 2;
   // The export's legend names the captain marker when the figure it draws shows one: the exported view, not the page's (T202).
   const captainsInView = contigCaptains.some((c) => c.end >= exportedView.start && c.start <= exportedView.end);
 
@@ -1213,6 +1226,7 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
       bpToX,
       toolDataMinX,
       titleLines,
+      captainTrack,
       messageLines,
       detailLines,
       rulerY,
@@ -1338,6 +1352,19 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
           </g>
         )}
 
+        {/* A BGC with no gene record has nothing on Track 1 but its title: say so on the track (T431) */}
+        {bgc.genes.length === 0 && (
+          <text
+            x={canvasWidth / 2}
+            y={consensusTrackY + 4}
+            textAnchor="middle"
+            fontSize={textMetrics.fontSize}
+            className="fill-slate-600 dark:fill-slate-400"
+          >
+            {NO_GENE_RECORDS_TEXT}
+          </text>
+        )}
+
         {/* Track 1: Consolidated Gene Features (CDS Arrows), cut at the canvas's edge (T178) */}
         <g clipPath={`url(#${canvasClipId})`}>
           {bgc.genes.map((gene) => (
@@ -1420,6 +1447,8 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
         </g>
 
         {/* Track 2: starfish candidate captains on this contig (no element extent, T78) */}
+        {captainTrack && (
+        <>
         {titleLines[1].map((line, k) => (
           <text
             key={`title2-${k}`}
@@ -1454,6 +1483,8 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
           metrics={textMetrics}
           clipId={canvasClipId}
         />
+        </>
+        )}
 
         {/* Track 3: Tool Prediction Interval Range Bars */}
         {titleLines[2].map((line, k) => (
@@ -1476,6 +1507,18 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
           strokeWidth={1}
           strokeDasharray="3 3"
         />
+
+        {uniqueTools.length === 0 && (
+          <text
+            x={canvasWidth / 2}
+            y={toolTrackStartY + 4}
+            textAnchor="middle"
+            fontSize={textMetrics.fontSize}
+            className="fill-slate-600 dark:fill-slate-400"
+          >
+            {NO_TOOL_PREDICTIONS_TEXT}
+          </text>
+        )}
 
         <ToolEvidenceTrack
           uniqueTools={uniqueTools}
@@ -1571,27 +1614,29 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
                     { label: 'Unknown', color: '#64748b' },
                   ]),
               ...(captainsInView ? [{ label: CAPTAIN_LABEL, color: '#9333ea' }] : []),
-              ...(hasAnchorOnlyEvidence ? [{ label: `Dashed Track 3 marker: ${ANCHOR_ONLY_TEXT}`, color: '#334155' }] : []),
+              ...(hasAnchorOnlyEvidence ? [{ label: `Dashed Track ${toolTrackNumber} marker: ${ANCHOR_ONLY_TEXT}`, color: '#334155' }] : []),
             ]}
           />
         </div>
       </div>
 
-      {/* Mini-Map Strip */}
-      <div className="mb-4">
-        <MiniMap
-          totalStart={totalStart}
-          totalEnd={totalEnd}
-          viewStart={viewport.start}
-          viewEnd={viewport.end}
-          genes={bgc.genes}
-          fillOf={(gene) => colourOf(gene).bg}
-          onSeek={(s, e) => {
-            setViewport({ start: s, end: e });
-          }}
-          width={canvasWidth}
-        />
-      </div>
+      {/* Mini-Map Strip: a baseline with no gene on it is not drawn (T431) */}
+      {bgc.genes.length > 0 && (
+        <div className="mb-4">
+          <MiniMap
+            totalStart={totalStart}
+            totalEnd={totalEnd}
+            viewStart={viewport.start}
+            viewEnd={viewport.end}
+            genes={bgc.genes}
+            fillOf={(gene) => colourOf(gene).bg}
+            onSeek={(s, e) => {
+              setViewport({ start: s, end: e });
+            }}
+            width={canvasWidth}
+          />
+        </div>
+      )}
 
       {/* Main Interactive SVG Canvas */}
       <div
@@ -1650,9 +1695,11 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
         )}
       </div>
 
-      <div className="mt-3">
-        <ElementNotComputed compact what="Starship element boundaries and DR/TIR on Track 2" />
-      </div>
+      {captainRunState === 'captains' && (
+        <div className="mt-3">
+          <ElementNotComputed compact what="Starship element boundaries and DR/TIR on Track 2" />
+        </div>
+      )}
 
       {/* Legend & Navigation Helper Bar */}
       <div className="mt-4 flex flex-wrap items-center justify-between gap-4 pt-3 border-t border-slate-200 dark:border-slate-800/80 text-xs">
@@ -1726,7 +1773,7 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
             <div className="flex items-center gap-1.5">
               <span className="w-6 h-3.5 rounded-sm bg-slate-500 dark:bg-slate-400" aria-hidden="true" />
               <span className="text-slate-700 dark:text-slate-300 text-xs font-medium">
-                Track 3 filled bar: the span the tool reported
+                Track {toolTrackNumber} filled bar: the span the tool reported
               </span>
             </div>
           )}
@@ -1737,7 +1784,7 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
                 aria-hidden="true"
               />
               <span className="text-slate-700 dark:text-slate-300 text-xs font-medium">
-                Track 3 dashed marker: {ANCHOR_ONLY_TEXT}
+                Track {toolTrackNumber} dashed marker: {ANCHOR_ONLY_TEXT}
               </span>
             </div>
           )}

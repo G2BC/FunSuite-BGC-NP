@@ -421,11 +421,31 @@ function battery(mod) {
     [{ state: 'drawn', file: 'chemical_structure/hints/BGC_009_NC_007199.1_hint_1.svg', markup: REAL_HINT_SVG, drawnBy: 'upstream:pikachu-chem@1.1.6' }], true,
   ]);
   eq('drawing: no method recorded is no method', drawingOf(mod.hintSmiles(withRoute({ hint_smiles: [{ ...drawnHint, svg_method: null }] })))[0].drawnBy, null);
-  eq('drawing: the Chemical Structure step recorded none', [drawingOf(mod.hintSmiles(withRoute({ hint_smiles: [{ ...drawnHint, svg: null, svg_method: null, svg_content: undefined }] }))), mod.hintSmiles(withRoute({ hint_smiles: [{ ...drawnHint, svg: null }] })).drawingsRecorded], [[{ state: 'none' }], true]);
-  eq('drawing: a blank path is none', drawingOf(mod.hintSmiles(withRoute({ hint_smiles: [{ ...drawnHint, svg: '  ' }] }))), [{ state: 'none' }]);
+  eq('drawing: the Chemical Structure step recorded none', [drawingOf(mod.hintSmiles(withRoute({ hint_smiles: [{ ...drawnHint, svg: null, svg_method: null, svg_content: undefined }] }))), mod.hintSmiles(withRoute({ hint_smiles: [{ ...drawnHint, svg: null }] })).drawingsRecorded], [[{ state: 'none', reason: null }], true]);
+  eq('drawing: a blank path is none', drawingOf(mod.hintSmiles(withRoute({ hint_smiles: [{ ...drawnHint, svg: '  ' }] }))), [{ state: 'none', reason: null }]);
   eq('drawing: recorded and not embedded', drawingOf(mod.hintSmiles(withRoute({ hint_smiles: [{ ...drawnHint, svg_content: undefined }] }))), [{ state: 'not_found', file: drawnHint.svg }]);
   eq('drawing: embedded text that is not an SVG is not drawn', drawingOf(mod.hintSmiles(withRoute({ hint_smiles: [{ ...drawnHint, svg_content: '<html><svg/></html>' }] }))), [{ state: 'not_found', file: drawnHint.svg }]);
-  eq('drawing: an embedded drawing with no recorded path is none', drawingOf(mod.hintSmiles(withRoute({ hint_smiles: [{ ...drawnHint, svg: null }] }))), [{ state: 'none' }]);
+  eq('drawing: an embedded drawing with no recorded path is none', drawingOf(mod.hintSmiles(withRoute({ hint_smiles: [{ ...drawnHint, svg: null }] }))), [{ state: 'none', reason: null }]);
+  // T430: a hint PIKAChU could not draw carries the warning that says so, as the producer wrote it (`_draw_hints`), and nothing else
+  const whyNot = 'the hint_smiles C([*])C(-O) of region006 was not drawn (PIKAChU could not draw it: svg_from_smiles raised); its svg is null and the Step 2 tab shows it as text';
+  const noDrawing = { ...drawnHint, svg: null, svg_method: null, svg_content: undefined };
+  eq('drawing: the warning of the SMILES is the reason', drawingOf(mod.hintSmiles(withRoute({ hint_smiles: [noDrawing], metadata: { chemical_structure_warnings: [{ stage: 'routing-evidence', message: whyNot }] } }))), [{ state: 'none', reason: whyNot }]);
+  eq('drawing: the warning of another SMILES is not', drawingOf(mod.hintSmiles(withRoute({ hint_smiles: [noDrawing], metadata: { chemical_structure_warnings: [{ stage: 'routing-evidence', message: whyNot.replace('C([*])C(-O)', 'CCO') }] } }))), [{ state: 'none', reason: null }]);
+  eq('drawing: the sample\'s PIKAChU-unavailable entry is the reason of every hint', drawingOf(mod.hintSmiles(withRoute({ hint_smiles: [noDrawing], metadata: { chemical_structure_warnings: [{ stage: 'routing-evidence', message: 'no hint_smiles could be drawn: PIKAChU is not installed' }] } }))), [{ state: 'none', reason: 'no hint_smiles could be drawn: PIKAChU is not installed' }]);
+  eq('drawing: a warning of another stage is not', drawingOf(mod.hintSmiles(withRoute({ hint_smiles: [noDrawing], metadata: { chemical_structure_warnings: [{ stage: 'raichu-svg', message: whyNot }] } }))), [{ state: 'none', reason: null }]);
+  eq('drawing: the none sentence prints the reason, or says the record gives none', [mod.hintDrawingNone(whyNot), mod.hintDrawingNone(null)], [`Not drawn: ${whyNot} The SMILES is shown as text.`, 'Not drawn: The record gives no reason. The SMILES is shown as text.']);
+
+  // T430: a record with no route AND a `routing` warning is a failed routing, not a report written before the routing
+  const failedRoute = REC({ tractability_tier: 'Bypassed', structure_route: null, metadata: { reason: 'The structure route could not be computed, so no engine ran for this cluster', chemical_structure_warnings: [{ stage: 'routing', bgc_id: 'B', message: 'the structure route of B was not computed (RuntimeError: boom); no engine ran for it' }] } });
+  const olderReport = REC({ tractability_tier: 'Bypassed', structure_route: null, metadata: { reason: 'Class does not follow collinear assembly-line logic' } });
+  eq('routing failed: only a record with no route and a routing warning', [mod.routingFailed(failedRoute), mod.routingFailed(olderReport), mod.routingFailed(REC({ structure_route: 'B_CLASS', metadata: failedRoute.metadata })), mod.routingFailed(null)], [true, false, false, false]);
+  eq('routing failed: its own word and group, not the old Bypassed', [mod.routeLabel(failedRoute), mod.routeGroupOf({ structure_prediction: failedRoute }), mod.routeLabel(olderReport), mod.routeGroupOf({ structure_prediction: olderReport })], ['Routing failed', 'ROUTING_FAILED', 'Bypassed', 'LEGACY_BYPASSED']);
+  const failedGroups = mod.routeGroups([{ structure_prediction: failedRoute }, { structure_prediction: failedRoute }, { structure_prediction: withRoute({}) }]);
+  eq('routing failed: a group of its own, after the six routes, and not counted as an older report', [failedGroups.groups.filter((g) => g.count > 0).map((g) => [g.id, g.count]), failedGroups.unrouted], [[['B_CLASS', 1], ['ROUTING_FAILED', 2]], 0]);
+  eq('routing failed: the explanation is not "route not recorded"', [mod.routeExplanation(failedRoute).notRecordedNote, mod.routeExplanation(olderReport).notRecordedNote], [null, mod.ROUTE_NOT_RECORDED_NOTE]);
+  eq('a route holds no structure, in the producer\'s words', [mod.routeHoldsNoStructure('B_CLASS'), mod.routeHoldsNoStructure('A_PARTIAL'), mod.routeHoldsNoStructure('REVIEW')], [
+    'The Class only route holds no structure (class recorded, no structure).', 'The Partial route holds no structure (building blocks only, no SMILES).', 'The Needs review route holds no structure.',
+  ]);
   const mixed = mod.hintSmiles(withRoute({ hint_smiles: [drawnHint, { ...drawnHint, candidate_cluster: 9 }, { ...drawnHint, candidate_cluster: 10, svg: null, svg_content: undefined }] }));
   eq('drawing: entries that share a drawing are one group, one without it is another', mixed.groups.map((g) => [g.candidateClusters, g.drawing.state]), [[[8, 9], 'drawn'], [[10], 'none']]);
   const named = (extra) => mod.hintDrawingName({ ...drawn.groups[0], ...extra });
@@ -548,12 +568,12 @@ describe('The words of the Chemical Structure tab\'s evidence blocks are the pro
   });
 
   it('prints the fixed sentences the guide quotes, word for word, and says "no structure" for the analog hit (D4)', () => {
-    for (const text of [route.HINT_TITLE, route.HINT_MEANING, route.HINT_NOT_DRAWN, route.HINT_DRAWN, route.HINT_WILDCARD_KEY, route.HINT_DRAWING_NONE, route.HINT_DRAWING_REGION, route.hintDrawingNotFound('<file>'), route.HINT_NONE, route.HINT_NOT_RECORDED, route.ANALOG_NO_STRUCTURE, route.ANALOG_NONE, route.ANALOG_NOT_RECORDED, route.CORES_NONE, route.CORES_NOT_RECORDED, route.NO_REASON_RECORDED, route.assembledNoStructureNote(['<locus tag>'])]) {
+    for (const text of [route.HINT_TITLE, route.HINT_MEANING, route.HINT_NOT_DRAWN, route.HINT_DRAWN, route.HINT_WILDCARD_KEY, route.HINT_DRAWING_REGION, route.hintDrawingNotFound('<file>'), route.ANALOG_NO_STRUCTURE, route.CORES_NONE, route.CORES_NOT_RECORDED, route.NO_REASON_RECORDED, route.assembledNoStructureNote(['<locus tag>'])]) {
       assert.ok(guide.includes(text), `the Chemical Structure guide does not quote: ${text}`);
     }
     assert.match(route.HINT_TITLE, /^antiSMASH's core structure, assuming collinear assembly: not a prediction$/);
     assert.match(route.ANALOG_NO_STRUCTURE, /^No structure is recorded for it/);
-    for (const text of [route.HINT_TITLE, route.HINT_MEANING, route.ANALOG_NONE, route.CORES_NONE]) assert.doesNotMatch(text, /Tier\b|A_ASSEMBLE|B_CLASS/, text);
+    for (const text of [route.HINT_TITLE, route.HINT_MEANING, route.CORES_NONE]) assert.doesNotMatch(text, /Tier\b|A_ASSEMBLE|B_CLASS/, text);
   });
 });
 
@@ -561,6 +581,8 @@ describe('The battery can fail: mutated copies of utils/structureRoute.ts disagr
   const source = fs.readFileSync(path.join(here, '..', 'utils', 'structureRoute.ts'), 'utf-8');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'funsuite-structureroute-'));
   after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  // the module imports ./chemicalStructureProblems.ts (T430: the routing warning); the real helper sits beside each mutant
+  fs.copyFileSync(path.join(here, '..', 'utils', 'chemicalStructureProblems.ts'), path.join(dir, 'chemicalStructureProblems.ts'));
   let n = 0;
   const load = async (from, to) => {
     assert.ok(source.includes(from), `mutation anchor missing: ${from} (utils/structureRoute.ts no longer has this shape)`);
@@ -592,7 +614,14 @@ describe('The battery can fail: mutated copies of utils/structureRoute.ts disagr
     ['the reason of a bypassed record is said twice', "reason: isBypassedRecord(prediction) ? null : ", "reason: "],
     ['a mixed locus is any value', "mixed: prediction.mixed_locus === true,", "mixed: !!prediction.mixed_locus,"],
     ['an assembled record says why it has no structure', "noStructureWhy: hasStructure(prediction) ? null : noStructureReason(route),", "noStructureWhy: noStructureReason(route),"],
-    ['an older report gets no note', "if (route === null) return { reason: null, mixed: false, notRecordedNote: ROUTE_NOT_RECORDED_NOTE, noStructureWhy: null };", "if (route === null) return { reason: null, mixed: false, notRecordedNote: null, noStructureWhy: null };"],
+    ['an older report gets no note', "notRecordedNote: routingFailed(prediction) ? null : ROUTE_NOT_RECORDED_NOTE, noStructureWhy: null };", "notRecordedNote: null, noStructureWhy: null };"],
+    ['a failed routing is an older report', "notRecordedNote: routingFailed(prediction) ? null : ROUTE_NOT_RECORDED_NOTE", "notRecordedNote: ROUTE_NOT_RECORDED_NOTE"],
+    ['a failed routing is not told from an older report', "if (routingFailed(prediction)) return ROUTING_FAILED_WORD;", ""],
+    ['a failed routing is in no group', "if (routingFailed(prediction)) return 'ROUTING_FAILED';", ""],
+    ['any record with no route is a failed routing', "return !!prediction && recordedRoute(prediction) === null && routingFailureReason(prediction) !== null;", "return !!prediction && recordedRoute(prediction) === null;"],
+    ['a routing warning of a routed record fails the routing', "return !!prediction && recordedRoute(prediction) === null && routingFailureReason(prediction) !== null;", "return !!prediction && routingFailureReason(prediction) !== null;"],
+    ['a hint drawing reason is never read', "group.drawing = { state: 'none', reason: messages.length > 0 ? messages.join('; ') : null };", "group.drawing = { state: 'none', reason: null };"],
+    ['a hint takes any warning for its drawing', "message.includes(`hint_smiles ${group.smiles} `) || message.startsWith('no hint_smiles could be drawn')", 'true'],
     ['the six words are listed for an older report', "...(anyRouted ? STRUCTURE_ROUTES : []),", "...STRUCTURE_ROUTES,"],
     ['zeros are left out', "...(anyRouted ? STRUCTURE_ROUTES : []),", "...STRUCTURE_ROUTES.filter((route) => (tally.get(route) ?? 0) > 0),"],
     ['a record with no Chemical Structure record is routed', "if (!prediction) return 'NO_CHEMICAL_STRUCTURE_RECORD';", "if (!prediction) return 'SKIP';"],
@@ -641,7 +670,7 @@ describe('The battery can fail: mutated copies of utils/structureRoute.ts disagr
     ['the withheld consumers are the keys', "consumers.map((consumer) => WITHHELD_CONSUMER_WORDS[consumer] ?? consumer)", "consumers"],
     // --- T245 ---
     ['a report before T245 is said to record drawings', "if (!Object.prototype.hasOwnProperty.call(hint, 'svg')) return { state: 'not_recorded' };", "if (!Object.prototype.hasOwnProperty.call(hint, 'svg') && false) return { state: 'not_recorded' };"],
-    ['a null drawing reads as not recorded', "if (file === null) return { state: 'none' };", "if (file === null) return { state: 'not_recorded' };"],
+    ['a null drawing reads as not recorded', "if (file === null) return { state: 'none', reason: null };", "if (file === null) return { state: 'not_recorded' };"],
     ['a recorded file is drawn without its markup', "if (markup === null || !/^\\s*<svg[\\s>]/.test(markup)) return { state: 'not_found', file };", "if (markup === null) return { state: 'not_found', file };"],
     ['any markup is drawn', "if (markup === null || !/^\\s*<svg[\\s>]/.test(markup)) return { state: 'not_found', file };", "if (false) return { state: 'not_found', file };"],
     ['the drawer is guessed', "drawnBy: nonEmptyString(hint.svg_method) };", "drawnBy: nonEmptyString(hint.svg_method) ?? 'upstream:pikachu-chem@1.1.6' };"],

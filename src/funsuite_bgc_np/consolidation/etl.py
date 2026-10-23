@@ -21,7 +21,7 @@ from ..bigscape import (
     staged_record_stem,
 )
 from ..defaults import TOOL_DEFAULTS
-from ..mibig_blast import annotate_raw_bgcs_with_mibig, describe_mibig_search, mibig_summary_paths
+from ..mibig_blast import KCB_METHOD, annotate_raw_bgcs_with_mibig, describe_mibig_search, mibig_summary_paths
 from ..pipeline_steps import BGC_MINING
 from ..reporting import PipelineReporter, TimeLimit
 from .genome_io import (
@@ -41,6 +41,7 @@ from .models import (
     BigscapeMetadata,
     ConsolidatedBGC,
     ConsolidatedSampleReport,
+    MibigBlastMetadata,
     StarfishCaptain,
     ToolEvidence,
     bgc_annotation_export_facts,
@@ -441,6 +442,43 @@ def write_consolidated_gff3(report: ConsolidatedSampleReport, output_file: Path)
                 )
 
 
+#: Why ``metadata["mibig_blast"]`` / ``metadata["bigscape"]`` say ``skipped`` when the caller asked for no search / no clustering (T431).
+MIBIG_SKIPPED_REASON = "the MIBiG search was skipped on request (--skip-mibig-blast)"
+BIGSCAPE_SKIPPED_REASON = "BiG-SCAPE was skipped on request (--skip-bigscape)"
+
+
+def mibig_blast_record(diagnostics: Mapping[str, Any], ranked: int) -> dict[str, Any]:
+    """The ``metadata["mibig_blast"]`` record of a search that ran (T431), from its ``search.diagnostics`` block.
+
+    ``summary`` is the sentence the run log prints (:func:`~funsuite_bgc_np.mibig_blast.describe_mibig_search`), so the web
+    words the search in the producer's own text; the counts are the block's. ``outcome`` names where the search ended
+    (``ranked``, ``nothing_queried``, ``diamond_returned_no_rows``, ``all_rows_filtered``, ``all_references_dropped``,
+    ``not_recorded``). A search that returned no block (a stand-in in a test) is recorded with ``ranked`` BGCs and
+    ``outcome: not_recorded``, never with invented counts.
+    """
+    if not diagnostics:
+        return {
+            "status": "completed",
+            "method": KCB_METHOD,
+            "summary": f"MIBiG search: {ranked} candidate BGC(s) ranked by antiSMASH KnownClusterBlast scoring",
+            "outcome": "not_recorded",
+            "bgcs_ranked": ranked,
+        }
+    bgcs = diagnostics["bgcs"]
+    return {
+        "status": "completed",
+        "method": KCB_METHOD,
+        "summary": describe_mibig_search(diagnostics),
+        "outcome": diagnostics["outcome"],
+        "bgcs_seen": bgcs["seen"],
+        "bgcs_searched": bgcs["searched"],
+        "bgcs_ranked": bgcs["ranked"],
+        "bgcs_skipped_parser_hit": bgcs["skipped_parser_hit"]["count"],
+        "bgcs_no_query_proteins": bgcs["no_query_proteins"]["count"],
+        "query_proteins": diagnostics["query_proteins"]["queried"],
+    }
+
+
 class ConsolidationEngine:
     """End-to-end BGC Data Consolidation Engine for FungiBGC-View."""
 
@@ -636,6 +674,13 @@ class ConsolidationEngine:
         # The summary goes to this consolidation's own output directory (T98). The sample's
         # mibig_blast/ directory belongs to `funsuite mibig-blast` (the `mibig_blast` rule): it
         # is only read, and its summary reused when it records the same search.
+        # What the search did is recorded as ``metadata["mibig_blast"]`` (T431), so a BGC with no hit is told apart
+        # from a search that was not made.
+        mibig_meta: dict[str, Any]
+        if not run_mibig_blast or skip_mibig_blast:
+            mibig_meta = {"status": "skipped", "reason": MIBIG_SKIPPED_REASON}
+        elif not candidates:
+            mibig_meta = {"status": "skipped", "reason": "no candidate BGCs to search"}
         if run_mibig_blast and not skip_mibig_blast and candidates:
             _tsv, rule_summary = mibig_summary_paths(sample_dir / "mibig_blast", sample_name)
             mibig_diagnostics: dict[str, Any] = {}
@@ -663,6 +708,7 @@ class ConsolidationEngine:
                     else f"MIBiG search: {mibig_count} candidate BGC(s) ranked by antiSMASH KnownClusterBlast scoring",
                     log_file=log_file or mibig_log,
                 )
+            mibig_meta = mibig_blast_record(mibig_diagnostics, mibig_count)
             stages.complete(STAGE_MIBIG)
 
         # B. BiG-SCAPE 2 GCF clustering across all candidate BGCs. Its failures propagate:
@@ -687,6 +733,9 @@ class ConsolidationEngine:
                 )
             else:
                 bigscape_meta = {"status": "skipped", "reason": "no candidate BGCs to cluster"}
+        else:
+            # Recorded since T431 (it was left out): a view says "skipped on request" and not "no run recorded".
+            bigscape_meta = {"status": "skipped", "reason": BIGSCAPE_SKIPPED_REASON}
 
         # 3. Transform & Merge: FunSuite consensus sweep (method = funsuite-heuristic:consensus-sweep),
         # plus each BGC's nearest candidate captain (funsuite-heuristic:captain-proximity)
@@ -765,6 +814,8 @@ class ConsolidationEngine:
             link_bigscape_edges(report.bgcs, bigscape_meta.get("edges", []))
             BigscapeMetadata.model_validate(bigscape_meta)  # the record the web reads (T64)
             report.metadata["bigscape"] = bigscape_meta
+        MibigBlastMetadata.model_validate(mibig_meta)  # the record the web reads (T431)
+        report.metadata["mibig_blast"] = mibig_meta
 
         # 4.5 Post-Consolidation CoreFinder execution over all consolidated BGCs
         if run_corefinder and not skip_corefinder and len(report.bgcs) > 0:

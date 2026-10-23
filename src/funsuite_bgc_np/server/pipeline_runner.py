@@ -60,7 +60,7 @@ from ..consolidation.models import (
     BgcAnnotateStates,
     ChemicalStructureReport,
 )
-from ..deeppk import DeepPKConfig, DeepPKError
+from ..deeppk import DeepPKConfig
 from ..dbcan import DATABASE_RELEASE as DBCAN_DATABASE_RELEASE
 from ..dbcan import DBCAN_COMMIT, DBCAN_VERSION
 from ..cupp import ARCHIVE as CUPP_ARCHIVE
@@ -1062,10 +1062,12 @@ def _report_deeppk_status(
     """Tool card of Deep-PK (T95) from the Step 4 report metadata.
 
     ``bypassed`` when the job did not ask for it (nothing was sent) or there was no predicted
-    SMILES, otherwise ``completed`` with "N of M SMILES predicted, K cached, job <id> in S s"
-    and the failures named. The unreachable-service case never gets here: it raises
-    ``DeepPKError`` and the runner marks the card ``failed`` (see the Step 4 block). The artifact
-    is the Step 4 report, the file whose ``deeppk`` blocks hold the answers.
+    SMILES, ``failed`` when the service could not be used (``metadata.deeppk.error``: unreachable, a persistent
+    HTTP error, a job past its deadline, an answer of an unknown shape; T433, decision 53), with the recorded
+    reason, otherwise ``completed`` with "N of M SMILES predicted, K cached, job <id> in S s" and the failures
+    named. A failed Deep-PK does not fail the job: the step has written its report with the PIKAChU and ADMET-AI
+    values, and each record says why it has no Deep-PK answer (``metadata.deeppk_error``). The artifact is the
+    Step 4 report, the file whose ``deeppk`` blocks hold the answers.
     """
     info = meta.get("deeppk") or {}
     if not info.get("enabled"):
@@ -1090,6 +1092,19 @@ def _report_deeppk_status(
     seconds = sum(float(j.get("seconds") or 0) for j in jobs)
     job_ids = ", ".join(str(j["job_id"]) for j in jobs if j.get("job_id"))
     cached = int(info.get("cache_hits") or 0)
+    error = str(info.get("error") or "").strip()
+    if error:
+        # The reason as the producer recorded it (T125). What the service did answer (the cache, an earlier job) stays.
+        job_manager.update_tool_status(
+            job_id,
+            "deeppk",
+            "failed",
+            error
+            if not predicted
+            else f"{predicted} of {submitted} SMILES predicted by Deep-PK ({cached} cached) before it failed: {error}",
+            artifact=str(bioactivity_properties_json),
+        )
+        return
     snippet = f"{predicted} of {submitted} SMILES predicted by Deep-PK, {cached} cached, " + (
         f"job {job_ids} in {seconds:.0f} s" if job_ids else "no request sent: every answer came from the cache"
     )
@@ -2295,17 +2310,15 @@ def _run_chemical_steps(
     # Bioactivity & Properties reads the Chemical Classification report (what `funsuite bioactivity-properties <sample>`
     # picks), which carries the Chemical Structure SMILES; never the consolidated JSON, which has none yet.
     predictor4 = BioactivityPropertiesPredictor(deeppk=deeppk, cpus=cpus)
-    try:
-        report4 = predictor4.process_sample(
-            input_path=chemical_classification_out,
-            output_path=bioactivity_properties_out,
-            output_tsv=bioactivity_properties_tsv,
-        )
-    except DeepPKError as exc:
-        # An unreachable service, a job past its deadline or an answer that does not follow
-        # the verified shape: shown on the card, and the job fails with the same message.
-        job_manager.update_tool_status(job_id, "deeppk", "failed", str(exc))
-        raise
+    # An unreachable Deep-PK service, a job past its deadline or an answer that does not follow the verified shape is
+    # recorded by the step (metadata.deeppk.error and each record's metadata.deeppk_error) and does not stop it: the
+    # report is written with the PIKAChU and ADMET-AI values, the card below says `failed` with the reason and the job
+    # goes on (T433, decision 53).
+    report4 = predictor4.process_sample(
+        input_path=chemical_classification_out,
+        output_path=bioactivity_properties_out,
+        output_tsv=bioactivity_properties_tsv,
+    )
 
     mw_count = sum(1 for p in report4.predictions if p.molecular_weight is not None)
     mw_withheld = int(report4.metadata.get("molecular_weights_withheld") or 0)

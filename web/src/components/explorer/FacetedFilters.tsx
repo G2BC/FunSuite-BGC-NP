@@ -1,6 +1,8 @@
 import React from 'react';
 import { Search, Filter, RotateCcw } from 'lucide-react';
 import { useBgcData } from '../../context/BgcDataContext';
+import { mibigHitScore } from '../../utils/mibigScore';
+import { knownClusterHit } from '../../utils/novelty';
 
 export const FacetedFilters: React.FC = () => {
   const {
@@ -20,6 +22,9 @@ export const FacetedFilters: React.FC = () => {
   } = useBgcData();
 
   const bgcs = report.bgcs || [];
+
+  // The score slider filters on a MIBiG hit score; with none recorded for any BGC it has nothing to filter and is not drawn (T431).
+  const hasHitScores = bgcs.some((b) => mibigHitScore(knownClusterHit(b)) !== null);
 
   // Scaffolds list
   const scaffolds = Array.from(new Set(bgcs.map((b) => b.scaffold))).sort();
@@ -125,26 +130,32 @@ export const FacetedFilters: React.FC = () => {
         </div>
       </div>
 
-      {/* Row 2: MIBiG Similarity Slider */}
-      <div className="flex items-center gap-4 pt-3 border-t border-slate-200 dark:border-slate-800/80 text-xs sm:text-sm">
-        {/* Minimum MIBiG hit score slider (FunSuite synteny score, or upstream similarity) */}
-        <div className="flex items-center gap-3">
-          <span className="text-slate-700 dark:text-slate-300 font-medium">Min MIBiG hit score:</span>
-          <input
-            type="range"
-            min="0"
-            max="100"
-            step="5"
-            value={minSimilarity}
-            onChange={(e) => setMinSimilarity(parseInt(e.target.value, 10))}
-            aria-label="Minimum MIBiG hit score percentage"
-            className="w-32 accent-cyan-700 dark:accent-cyan-500 cursor-pointer"
-          />
-          <span className="font-mono text-cyan-700 dark:text-cyan-400 font-bold w-12 text-right">
-            {minSimilarity}%
-          </span>
+      {/* Row 2: MIBiG Similarity Slider, only when a BGC carries a hit score (T431) */}
+      {hasHitScores ? (
+        <div className="flex items-center gap-4 pt-3 border-t border-slate-200 dark:border-slate-800/80 text-xs sm:text-sm">
+          {/* Minimum MIBiG hit score slider (FunSuite synteny score, or upstream similarity) */}
+          <div className="flex items-center gap-3">
+            <span className="text-slate-700 dark:text-slate-300 font-medium">Min MIBiG hit score:</span>
+            <input
+              type="range"
+              min="0"
+              max="100"
+              step="5"
+              value={minSimilarity}
+              onChange={(e) => setMinSimilarity(parseInt(e.target.value, 10))}
+              aria-label="Minimum MIBiG hit score percentage"
+              className="w-32 accent-cyan-700 dark:accent-cyan-500 cursor-pointer"
+            />
+            <span className="font-mono text-cyan-700 dark:text-cyan-400 font-bold w-12 text-right">
+              {minSimilarity}%
+            </span>
+          </div>
         </div>
-      </div>
+      ) : (
+        <p data-testid="no-hit-scores" className="pt-3 border-t border-slate-200 dark:border-slate-800/80 text-xs text-slate-700 dark:text-slate-300">
+          No MIBiG hit score is recorded for any BGC in this dataset, so there is no score to filter by.
+        </p>
+      )}
     </div>
   );
 };
