@@ -231,7 +231,7 @@ class HousekeepingClass:
 
 @cache
 def _housekeeping_text() -> str:
-    return resources.files("funsuite_bgc_np.resources").joinpath("p450", HOUSEKEEPING_FILE).read_text(encoding="utf-8")
+    return resources.files("funsuite_bgc_np.resources").joinpath("p450").joinpath(HOUSEKEEPING_FILE).read_text(encoding="utf-8")
 
 
 def housekeeping_sha256() -> str:

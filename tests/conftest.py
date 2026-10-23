@@ -259,6 +259,29 @@ def _no_host_tool_envs(
     )
 
 
+@pytest.fixture(autouse=True)
+def _hermetic_home(
+    request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch, tmp_path_factory, _no_host_tool_envs: None
+) -> None:
+    """Outside the integration tier, ``~`` is an empty directory of the test's own (T449a, audit C17).
+
+    ``~/.funsuite`` holds the REST caches (``classyfire.default_cache_dir()``, ``deeppk``), the
+    per-user asset roots (``tool_assets.home_assets_dir``) and the BGC-MAC fallback, and ``~/.cache/torch``
+    is where the ESM-2 weights are looked for: a unit test must neither read the developer's copy of
+    them (the result would depend on the host) nor write there (a run would leave files in the home
+    of whoever ran it). ``HOME`` / ``USERPROFILE`` point at a fresh directory, which every
+    ``Path.home()`` / ``expanduser()`` follows (``tool_assets.home_assets_dir`` is not patched: the
+    tests of ``bigscape`` and ``starfish`` replace ``Path.home`` or that function themselves, and a
+    second patch under theirs would defeat them). A test that wants another home sets it itself.
+    Integration tests keep the host's home.
+    """
+    if request.node.get_closest_marker("integration") is not None:
+        return
+    home = tmp_path_factory.mktemp("home")
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("USERPROFILE", str(home))
+
+
 @pytest.hookimpl(wrapper=True)
 def pytest_runtest_makereport(item: pytest.Item, call: pytest.CallInfo[None]) -> pytest.TestReport:
     report = yield

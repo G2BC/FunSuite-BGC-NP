@@ -165,7 +165,7 @@ import subprocess
 from collections import Counter
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import datetime, timezone
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -2426,7 +2426,7 @@ def run_cassis(
             perl=perl,
         )
         _progress(f"cassis.pl anchor {index}/{len(to_run)}: {anchor} (log: {anchor_log})")
-        started = datetime.now(UTC).isoformat()
+        started = datetime.now(timezone.utc).isoformat()
         with open(anchor_log, "a", encoding="utf-8") as handle:
             handle.write(f"$ {' '.join(cmd)}\n")
             handle.flush()
@@ -2453,7 +2453,7 @@ def run_cassis(
             "command": cmd,
             "returncode": proc.returncode,
             "started": started,
-            "finished": datetime.now(UTC).isoformat(),
+            "finished": datetime.now(timezone.utc).isoformat(),
             "log": str(anchor_log.relative_to(out_dir)),
             "cluster_dir": str(cluster_dir.relative_to(out_dir)),
             "predictions_csv": (
@@ -2621,7 +2621,7 @@ def _run_logged(
 ) -> tuple[int, str, str]:
     """Run ``cmd`` appending stdout/stderr to ``log_path``; return (exit code, start, end).
     Past ``limit`` its process group is killed and ``ToolTimeoutError`` raised (T88)."""
-    started = datetime.now(UTC).isoformat()
+    started = datetime.now(timezone.utc).isoformat()
     with open(log_path, "a", encoding="utf-8") as handle:
         handle.write(f"$ {' '.join(str(c) for c in cmd)}\n")
         handle.flush()
@@ -2634,7 +2634,7 @@ def _run_logged(
             env=env,
             limit=limit,
         )
-    return proc.returncode, started, datetime.now(UTC).isoformat()
+    return proc.returncode, started, datetime.now(timezone.utc).isoformat()
 
 
 def run_smips(

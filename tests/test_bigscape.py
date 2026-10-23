@@ -14,7 +14,7 @@ import shutil
 import sqlite3
 import subprocess
 import sys
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import MagicMock
 
@@ -702,7 +702,7 @@ class _FakeBigscape:
         self.returncode = returncode
         self.write_output = write_output
         self.stderr = stderr
-        self._clock = datetime(2026, 9, 24, 12, 0, 0, tzinfo=UTC)
+        self._clock = datetime(2026, 9, 24, 12, 0, 0, tzinfo=timezone.utc)
 
     def __call__(self, cmd, *args, **kwargs):
         self.calls.append(list(cmd))

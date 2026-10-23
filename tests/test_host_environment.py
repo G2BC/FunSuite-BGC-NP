@@ -196,3 +196,18 @@ def test_a_variable_the_package_reads_is_cleared_or_declared_not_a_location(unpr
     assert stale == [], f"no longer read by src/ or workflow/, remove from the list: {stale}"
     assert set(unprefixed_host_variables).isdisjoint(NOT_LOCATIONS)
     assert not [n for n in unprefixed_host_variables if n.startswith("FUNSUITE_")], "the prefix already covers these"
+
+
+def test_the_unit_tier_home_is_an_empty_directory_of_the_tests_own(tmp_path_factory) -> None:
+    """T449a (audit C17): ``~`` is under pytest's temporary root, so ``~/.funsuite`` (the REST caches,
+    the per-user asset roots) and ``~/.cache/torch`` are neither read from nor written to the
+    developer's home by a unit test (``_hermetic_home`` in ``conftest.py``)."""
+    from funsuite_bgc_np import classyfire, deeppk, tool_assets
+
+    root = tmp_path_factory.getbasetemp()
+    home = Path(os.environ["HOME"])
+    assert home.is_relative_to(root) and not any(home.iterdir())
+    assert Path.home() == home and Path("~/x").expanduser() == home / "x"
+    assert tool_assets.home_assets_dir() == home / ".funsuite"
+    for module in (classyfire, deeppk):
+        assert module.default_cache_dir() == home / ".funsuite" / module.__name__.rsplit(".", 1)[-1] / "cache"

@@ -93,7 +93,7 @@ import shutil
 import subprocess
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -896,7 +896,7 @@ def _run_step(
     _assert_in_scope(cmd)
     log.parent.mkdir(parents=True, exist_ok=True)
     offset = log.stat().st_size if log.is_file() else 0
-    started = datetime.now(UTC).isoformat()
+    started = datetime.now(timezone.utc).isoformat()
     with open(log, "a", encoding="utf-8") as handle:
         handle.write(f"$ {' '.join(cmd)}\n")
         handle.flush()
@@ -913,7 +913,7 @@ def _run_step(
             "argv": list(cmd),
             "returncode": 0,
             "started": started,
-            "finished": datetime.now(UTC).isoformat(),
+            "finished": datetime.now(timezone.utc).isoformat(),
         }
     )
     problems: list[str] = []

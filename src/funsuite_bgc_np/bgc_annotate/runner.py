@@ -64,7 +64,7 @@ import time
 from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field, replace
-from datetime import UTC, datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -1160,7 +1160,7 @@ def run_bgc_annotate(
     result = reconciled.result
     report = BgcAnnotateReport(
         sample_id=scope.sample_id,
-        created_at=datetime.now(UTC).isoformat(),
+        created_at=datetime.now(timezone.utc).isoformat(),
         status="annotated" if done else "no_annotator_run",
         vocabulary_version=vocabulary().version,
         reconciliation_version=result.version if result else None,
