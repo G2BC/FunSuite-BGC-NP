@@ -175,6 +175,7 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stageFoc
 
   // T429 (decision 52): what each tool of the Chemical Classification and Bioactivity & Properties steps did over the whole sample, said ONCE
   // by a ToolStatesPanel (its state word and the reasons the records recorded). A chart, column or table with nothing in it is not drawn.
+  const structureTools = summarizeStep(bgcs, 'chemical_structure'); // T430: the same, for the Chemical Structure step
   const classificationTools = summarizeStep(bgcs, 'chemical_classification');
   const bioactivityTools = summarizeStep(bgcs, 'bioactivity_properties');
   const classificationNotRun = stepNotRun(classificationTools);
@@ -197,6 +198,17 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stageFoc
           bgcs={bgcs}
           activeStage={activeStage}
           onSelectStage={setActiveStage}
+        />
+      )}
+
+      {/* T430 (decision 52): what each Chemical Structure tool did over the sample, said ONCE with its state word and the reasons the records
+          recorded; the funnel's stage, the gallery's BGC-MAP tile and the Explorer's columns point here instead of repeating it */}
+      {(focus === 'all' || focus === CHEMICAL_STRUCTURE) && (
+        <ToolStatesPanel
+          step="chemical_structure"
+          summaries={structureTools}
+          heading={`What each ${stepTitle(CHEMICAL_STRUCTURE)} tool did for this sample`}
+          stepTitle={stepTitle(CHEMICAL_STRUCTURE)}
         />
       )}
 
@@ -233,7 +245,8 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stageFoc
       )}
 
       {/* CHEMICAL STRUCTURE 2D MOLECULE GALLERY */}
-      {(focus === 'all' || focus === CHEMICAL_STRUCTURE) && (
+      {/* no structure and no filter: no gallery (the tool states above say what RAIChU did); a filter always gets its statement (T430) */}
+      {(focus === 'all' || focus === CHEMICAL_STRUCTURE) && (synthesizedCount > 0 || activeStage !== null) && (
         <MoleculeGallery
           bgcs={filteredBgcs}
           onInspectBgc={handleInspectBgc}

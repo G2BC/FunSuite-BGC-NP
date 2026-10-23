@@ -22,13 +22,20 @@
  * - `no_answer`     No answer      the tool should have answered and the record holds neither an answer nor a reason.
  * - `not_run`       Not run        the step wrote no record for this cluster (it has not run on the sample, or did not finish).
  * - `not_computed`  Not computed   no tool of FunSuite produces the value (`metadata.provenance[...] = not_computed`).
+ *
+ * T430 adds the Chemical Structure step (RAIChU, BGC-MAP, the A-domain predictors, the RiPP hunter, the structure routing and, opt-in, PARAS):
+ * `structureToolState` at the end of this file. A tool that does not apply to a record (the RiPP hunter on a terpene) has NO state for it
+ * (`null`), and is neither counted nor listed.
  */
-import type { BioactivityProperties, ChemicalClassification, ConsolidatedBGC } from '../types/bgc';
+import type { BioactivityProperties, ChemicalClassification, ConsolidatedBGC, TierAStructurePrediction } from '../types/bgc';
 import { bioactivityScores } from './bioactivityScores.ts';
 import { CHAMOIS_HOW_TO_ENABLE, chamoisState } from './chamois.ts';
 import { DEEPPK_HOW_TO_ENABLE, deepPkState } from './deeppk.ts';
 import { NO_SMILES_REASON, isSkippedReason, serviceReason } from './serviceReasons.ts';
 import { withheldReason } from './structureCompleteness.ts';
+import { problemsOfStages, routingFailureReason } from './chemicalStructureProblems.ts';
+import { noEngineWords } from './chemicalStructureRecord.ts';
+import { ROUTE_NOT_RECORDED_NOTE, isRippRecord, parasCalled, partialRouteReason, recordedRoute, routingFailed } from './structureRoute.ts';
 
 export type ToolStateKind =
   | 'answered'
@@ -78,7 +85,8 @@ export const SCAFFOLD_NOT_COMPUTED_REASON = 'no tool produces a scaffold family'
 
 export type ClassificationToolId = 'bgc_mac' | 'npclassifier' | 'classyfire' | 'chamois' | 'mibig_class' | 'scaffold';
 export type BioactivityToolId = 'pikachu' | 'admet_ai' | 'deeppk' | 'bioactivity_scores';
-export type ToolId = ClassificationToolId | BioactivityToolId;
+export type StructureToolId = 'structure_routing' | 'a_domain_calls' | 'raichu' | 'bgc_map' | 'ripp_hunter' | 'paras';
+export type ToolId = ClassificationToolId | BioactivityToolId | StructureToolId;
 
 /** The tools of each step, in the order a page lists them. */
 export const CLASSIFICATION_TOOLS: readonly ClassificationToolId[] = ['npclassifier', 'classyfire', 'bgc_mac', 'chamois', 'mibig_class', 'scaffold'];
@@ -95,15 +103,26 @@ export const TOOL_LABELS: Readonly<Record<ToolId, string>> = {
   admet_ai: 'ADMET-AI',
   deeppk: 'Deep-PK',
   bioactivity_scores: 'Bioactivity propensity scores and predicted targets',
+  structure_routing: 'Structure routing',
+  a_domain_calls: 'A-domain substrate predictors',
+  raichu: 'RAIChU (structure assembly)',
+  bgc_map: 'BGC-MAP (structure-to-BGC match)',
+  ripp_hunter: 'RiPP precursor hunter',
+  paras: 'PARAS (A-domain predictor)',
 };
 
 /** The tools a run has to ask for (`--chamois`, `--deeppk`): their absence is a choice, never a failure. */
-export const OPT_IN_TOOLS: ReadonlySet<ToolId> = new Set<ToolId>(['chamois', 'deeppk']);
+export const OPT_IN_TOOLS: ReadonlySet<ToolId> = new Set<ToolId>(['chamois', 'deeppk', 'paras']);
+
+/** How a run asks for PARAS (T243, opt-in), per execution path: the sentence the About page, the CLI help and the config share. */
+export const PARAS_HOW_TO_ENABLE =
+  'run funsuite chemical-structure --paras, set chemical_structure.paras.enabled: true in the Snakemake config, or tick the PARAS box in the launcher';
 
 /** How a run asks for an opt-in tool, per execution path (the one sentence the launcher, the CLI help and the config share). */
 export const OPT_IN_HOW_TO: Readonly<Partial<Record<ToolId, string>>> = {
   chamois: CHAMOIS_HOW_TO_ENABLE,
   deeppk: DEEPPK_HOW_TO_ENABLE,
+  paras: PARAS_HOW_TO_ENABLE,
 };
 
 export interface ToolState {
@@ -210,13 +229,15 @@ export function bioactivityToolState(bp: BioactivityProperties | null | undefine
   }
 }
 
-export type ToolStep = 'chemical_classification' | 'bioactivity_properties';
+export type ToolStep = 'chemical_classification' | 'bioactivity_properties' | 'chemical_structure';
 
 /** The tools of a step, in order. */
-export const stepTools = (step: ToolStep): readonly ToolId[] => (step === 'chemical_classification' ? CLASSIFICATION_TOOLS : BIOACTIVITY_TOOLS);
+export const stepTools = (step: ToolStep): readonly ToolId[] =>
+  step === 'chemical_classification' ? CLASSIFICATION_TOOLS : step === 'chemical_structure' ? STRUCTURE_TOOLS : BIOACTIVITY_TOOLS;
 
 /** The state of every tool of a step in one BGC's record. */
-export function bgcToolStates(bgc: Pick<ConsolidatedBGC, 'chemical_classification' | 'bioactivity_properties'>, step: ToolStep): ToolState[] {
+export function bgcToolStates(bgc: Pick<ConsolidatedBGC, 'chemical_classification' | 'bioactivity_properties' | 'structure_prediction'>, step: ToolStep): ToolState[] {
+  if (step === 'chemical_structure') return chemicalStructureToolStates(bgc.structure_prediction);
   return step === 'chemical_classification'
     ? CLASSIFICATION_TOOLS.map((tool) => classificationToolState(bgc.chemical_classification, tool))
     : BIOACTIVITY_TOOLS.map((tool) => bioactivityToolState(bgc.bioactivity_properties, tool));
@@ -328,8 +349,9 @@ export function summarizeTool(tool: ToolId, states: readonly ToolState[], bgcIds
 }
 
 /** The statement for every tool of a step over a set of clusters. */
-export function summarizeStep(bgcs: ReadonlyArray<Pick<ConsolidatedBGC, 'consolidated_id' | 'chemical_classification' | 'bioactivity_properties'>>, step: ToolStep): ToolSummary[] {
+export function summarizeStep(bgcs: ReadonlyArray<Pick<ConsolidatedBGC, 'consolidated_id' | 'chemical_classification' | 'bioactivity_properties' | 'structure_prediction'>>, step: ToolStep): ToolSummary[] {
   const ids = bgcs.map((b) => b.consolidated_id);
+  if (step === 'chemical_structure') return summarizeChemicalStructure(bgcs);
   return stepTools(step).map((tool) =>
     summarizeTool(
       tool,
@@ -352,6 +374,146 @@ export const stepNotRun = (summaries: readonly ToolSummary[]): boolean =>
 
 /** The id a page row of a tool carries, which a cell that prints only the state word points to (`aria-describedby`). */
 export const toolRowId = (step: ToolStep, tool: ToolId): string => `tool-state-${step.replace(/_/g, '-')}-${tool.replace(/_/g, '-')}`;
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The Chemical Structure step (T430, decision 52)
+// ---------------------------------------------------------------------------------------------------------------------
+
+/** The Chemical Structure tools in the order a page lists them. */
+export const STRUCTURE_TOOLS: readonly StructureToolId[] = ['structure_routing', 'a_domain_calls', 'raichu', 'bgc_map', 'ripp_hunter', 'paras'];
+
+/** Sentence for an A_ASSEMBLE or Partial record with no A or AT domain: the record's own statement, not a finding about the enzymes. */
+export const NO_DOMAINS_RECORDED = 'The Chemical Structure step recorded no adenylation (A) or acyltransferase (AT) domain for this cluster.';
+/** The RiPP hunter ran, read the region and recorded no core-peptide candidate (`raichu_details` holds none and `ripp_hunter_method` is set). */
+export const RIPP_NO_CANDIDATE = 'The precursor hunter ran and recorded no core-peptide candidate for this cluster.';
+
+const nonEmpty = (value: unknown): string | null => (typeof value === 'string' && value.trim() !== '' ? value.trim() : null);
+
+/** A `<tool>_error` of the Chemical Structure record as a state: `skipped (...)` is a skip, anything else the tool's own failure message. */
+function recordedMiss(tool: StructureToolId, sp: TierAStructurePrediction, service: 'bgc_map' | 'raichu' | 'ripp_hunter'): ToolState | null {
+  const reason = serviceReason(sp, service);
+  if (!reason) return null;
+  return isSkippedReason(reason.message) ? state(tool, 'skipped', reason.message) : state(tool, 'failed', reason.message, reason.httpStatus);
+}
+
+/** Why a record whose route holds no structure engine has no output of the engines: the route's own words (null when the route does not say). */
+function engineReason(sp: TierAStructurePrediction): string | null {
+  const noEngine = noEngineWords(sp);
+  return noEngine ? noEngine.engines : partialRouteReason(sp);
+}
+
+const hasSmiles = (sp: TierAStructurePrediction): boolean => nonEmpty(sp.predicted_structure_smiles) !== null;
+
+/**
+ * The state of one Chemical Structure tool in one record. `null`: the tool does not apply to this record (the RiPP hunter on a record
+ * that is not a RiPP, PARAS where no A domain was read), so it is neither counted nor listed; `not_run`: the step wrote no record for the
+ * cluster. Everything else is read from the record: the route (`structureRoute.ts`, the one reader), `metadata.<tool>_error`
+ * (`serviceReasons.ts`), `metadata.withheld` (`structureCompleteness.ts`) and the warnings (`chemicalStructureProblems.ts`); a record that gives
+ * no reason says so, and a route's reason is its own words (`NO_STRUCTURE_WHY`, "the Class only route runs no structure engine").
+ */
+export function structureToolState(sp: TierAStructurePrediction | null | undefined, tool: StructureToolId): ToolState | null {
+  if (!sp) return tool === 'ripp_hunter' || tool === 'paras' ? null : state(tool, 'not_run');
+  const route = recordedRoute(sp);
+  switch (tool) {
+    case 'structure_routing': {
+      if (route !== null) return state(tool, 'answered');
+      const failure = routingFailureReason(sp);
+      return failure !== null ? state(tool, 'failed', failure) : state(tool, 'no_answer', ROUTE_NOT_RECORDED_NOTE);
+    }
+    case 'a_domain_calls': {
+      if ((sp.a_domains ?? []).length > 0) return state(tool, 'answered');
+      const why = engineReason(sp);
+      if (noEngineWords(sp)) return state(tool, 'withheld', why);
+      return isRippRecord(sp) ? null : state(tool, 'no_answer', NO_DOMAINS_RECORDED);
+    }
+    case 'raichu': {
+      if (hasSmiles(sp)) return state(tool, 'answered');
+      const why = engineReason(sp);
+      if (why !== null) return state(tool, 'withheld', why);
+      return (
+        recordedMiss(tool, sp, 'raichu') ??
+        (problemsOfStages(sp, 'raichu-structure', 'raichu-region').length > 0
+          ? state(tool, 'failed', problemsOfStages(sp, 'raichu-structure', 'raichu-region').map((p) => p.message).join('; '))
+          : state(tool, 'no_answer'))
+      );
+    }
+    case 'bgc_map': {
+      if (typeof sp.bgc_map_match_score === 'number' && Number.isFinite(sp.bgc_map_match_score)) return state(tool, 'answered');
+      const partial = withheldReason(sp, 'bgc_map');
+      if (partial) return state(tool, 'withheld', partial);
+      const why = engineReason(sp);
+      if (why !== null) return state(tool, 'withheld', why);
+      // A run told to skip BGC-MAP records it on the record BGC-MAP would have scored, whether or not RAIChU gave it a structure.
+      const miss = recordedMiss(tool, sp, 'bgc_map');
+      if (miss && miss.kind === 'skipped') return miss;
+      if (!hasSmiles(sp)) return state(tool, 'no_input');
+      return miss ?? state(tool, 'no_answer');
+    }
+    case 'ripp_hunter': {
+      // the hunter is planned by the route: a record whose route could not be computed planned nothing (the older-report rule of
+      // `isRippRecord` would otherwise read its class)
+      if (routingFailed(sp) || !isRippRecord(sp)) return null;
+      if (nonEmpty(sp.raichu_details?.core_peptide) || nonEmpty(sp.raichu_details?.full_precursor)) return state(tool, 'answered');
+      const miss = recordedMiss(tool, sp, 'ripp_hunter');
+      if (miss) return miss;
+      const readError = nonEmpty(sp.raichu_details?.error);
+      if (readError && sp.raichu_details?.source_mode === 'none') return state(tool, 'failed', readError);
+      return nonEmpty(sp.metadata?.ripp_hunter_method) === 'not_computed' ? state(tool, 'no_answer') : state(tool, 'no_answer', RIPP_NO_CANDIDATE);
+    }
+    case 'paras': {
+      if (sp.metadata?.paras_requested !== true) return state(tool, 'not_requested');
+      if (parasCalled(sp)) return state(tool, 'answered');
+      if (!(sp.a_domains ?? []).some((domain) => domain.domain_type === 'A')) return null;
+      const problems = problemsOfStages(sp, 'paras').map((problem) => problem.message);
+      return problems.length > 0 ? state(tool, 'failed', problems.join('; ')) : state(tool, 'no_answer');
+    }
+  }
+}
+
+/** The states of the Chemical Structure tools in one record, those that apply to it (see `structureToolState`). */
+export function chemicalStructureToolStates(sp: TierAStructurePrediction | null | undefined): ToolState[] {
+  return STRUCTURE_TOOLS.map((tool) => structureToolState(sp, tool)).filter((s): s is ToolState => s !== null);
+}
+
+/** The sample's statement per Chemical Structure tool; a tool that applies to no cluster is not listed. */
+export function summarizeChemicalStructure(bgcs: ReadonlyArray<Pick<ConsolidatedBGC, 'consolidated_id' | 'structure_prediction'>>): ToolSummary[] {
+  return STRUCTURE_TOOLS.flatMap((tool) => {
+    const states: ToolState[] = [];
+    const ids: string[] = [];
+    for (const bgc of bgcs) {
+      const s = structureToolState(bgc.structure_prediction, tool);
+      if (s === null) continue;
+      states.push(s);
+      ids.push(bgc.consolidated_id);
+    }
+    return states.length > 0 ? [summarizeTool(tool, states, ids)] : [];
+  });
+}
+
+/** One row of a tab's list when several tools share the same state and reason (T430): the tools named together, the reason said once. */
+export interface StateGroupRow {
+  tools: ToolId[];
+  label: string;
+  kind: ToolStateKind;
+  word: string;
+  reason: string | null;
+  httpStatus: number | null;
+}
+
+/** Group the rows of a list that share a state word, a reason and an HTTP status, in the order of their first member. */
+export function groupSameStates(rows: readonly ToolState[]): StateGroupRow[] {
+  const groups: StateGroupRow[] = [];
+  for (const row of rows) {
+    const same = groups.find((g) => g.kind === row.kind && g.reason === row.reason && g.httpStatus === row.httpStatus);
+    if (same) {
+      same.tools.push(row.tool);
+      same.label = `${same.label}, ${row.label}`;
+    } else {
+      groups.push({ tools: [row.tool], label: row.label, kind: row.kind, word: row.word, reason: row.reason, httpStatus: row.httpStatus });
+    }
+  }
+  return groups;
+}
 
 // ---------------------------------------------------------------------------------------------------------------------
 // BGC Mining (T431, decision 52)

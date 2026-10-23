@@ -53,7 +53,12 @@ the spellings of one molecule in a run are submitted once, as their first-seen s
 answer is given to every spelling (``smiles`` the one asked about, ``submitted_smiles`` the one
 sent); a failure of that molecule is recorded under every spelling. A service that cannot be
 reached, an HTTP error that persists after the retries, a job that outlives ``job_timeout_s`` or an answer
-that does not follow the shape above raise :class:`DeepPKError` subclasses, which stop the step.
+that does not follow the shape above raise :class:`DeepPKError` subclasses from :meth:`DeepPKClient.predict_many`.
+``funsuite deeppk``, whose only work is Deep-PK, lets them stop the command. Bioactivity & Properties asks
+``predict_many`` to record them instead (``record_service_errors=True``, T433, decision 53): every molecule
+that got no answer is a failure with the error's message, ``DeepPKClient.service_error`` holds it, and the
+step still writes its report with the PIKAChU and ADMET-AI values, as Chemical Classification does when
+ClassyFire cannot answer.
 
 A SMILES with a wildcard (dummy) atom, which RAIChU draws for an unassigned module (T113,
 decision 19), is a fragment and not a compound: it is never sent to the server, not even as part of
@@ -484,6 +489,9 @@ class DeepPKClient:
         self.requests_sent = 0
         self.cache_hits = 0
         self.jobs: list[dict[str, Any]] = []
+        #: The message of the :class:`DeepPKError` that :meth:`predict_many` recorded instead of raising
+        #: (``record_service_errors=True``), else ``None``.
+        self.service_error: str | None = None
 
     # ------------------------------------------------------------------ cache
     def _cache_path(self, smiles: str) -> Path:
@@ -652,7 +660,40 @@ class DeepPKClient:
             self._write_cache(smiles, record, job_id, retrieved_at)
         return results, failures
 
-    def predict_many(self, smiles_iterable: Iterable[Any]) -> tuple[dict[str, DeepPKResult], list[dict[str, Any]]]:
+    def _run_chunk(self, chunk: list[str], results: dict[str, DeepPKResult], failures: list[dict[str, Any]]) -> None:
+        """One job over ``chunk``, its answers and per-molecule failures added to ``results`` and ``failures``.
+
+        A job the service refuses or ends in error (:class:`DeepPKJobError`) is re-submitted one molecule at
+        a time, so the molecule(s) it cannot process are named; any other :class:`DeepPKError` propagates
+        with what was already added kept in place.
+        """
+        try:
+            done, missing = self.run_job(chunk)
+        except DeepPKJobError as exc:
+            if len(chunk) == 1:
+                logger.warning("Deep-PK: %s: %s", chunk[0], exc)
+                failures.append(_failure(chunk[0], str(exc), exc.job_id))
+                return
+            logger.warning(
+                "Deep-PK: %s; re-submitting its %d molecules one at a time to name the one(s) "
+                "the service cannot process", exc, len(chunk),
+            )
+            for smiles in chunk:
+                try:
+                    one, gone = self.run_job([smiles])
+                except DeepPKJobError as single_exc:
+                    logger.warning("Deep-PK: %s: %s", smiles, single_exc)
+                    failures.append(_failure(smiles, str(single_exc), single_exc.job_id))
+                    continue
+                results.update(one)
+                failures.extend(gone)
+            return
+        results.update(done)
+        failures.extend(missing)
+
+    def predict_many(
+        self, smiles_iterable: Iterable[Any], *, record_service_errors: bool = False
+    ) -> tuple[dict[str, DeepPKResult], list[dict[str, Any]]]:
         """Deep-PK answers for each unique SMILES: ``({smiles: result}, failures)``.
 
         Cached answers are served first; the rest go out as one job per
@@ -663,10 +704,15 @@ class DeepPKClient:
         re-submitted one at a time and those the service refuses or cannot process become
         failures ``{"stage": "deeppk", "smiles", "message", "job_id"}``, one per spelling. An
         unreachable service, a job past its deadline or a malformed answer raise
-        :class:`DeepPKError`. A SMILES with a wildcard atom (T113) is never sent: it is reported
+        :class:`DeepPKError`, unless ``record_service_errors`` is true (Bioactivity & Properties, T433,
+        decision 53): the error is then kept in :attr:`service_error`, every molecule of that job that has no
+        answer yet is a failure with the error's message (the answers already in ``results``, from the cache or
+        an earlier job, are kept) and the jobs after it are not submitted, each of their molecules a failure
+        that says so. A SMILES with a wildcard atom (T113) is never sent: it is reported
         first, before any cache read, as a failure with the reason, ``withheld: true`` and no
         ``job_id``.
         """
+        self.service_error = None
         results: dict[str, DeepPKResult] = {}
         failures: list[dict[str, Any]] = []
         whole, fragments = split_wildcard(unique_smiles(smiles_iterable))
@@ -694,29 +740,28 @@ class DeepPKClient:
             )
         for start in range(0, len(pending), MAX_MOLECULES_PER_JOB):
             chunk = pending[start : start + MAX_MOLECULES_PER_JOB]
-            try:
-                done, missing = self.run_job(chunk)
-            except DeepPKJobError as exc:
-                if len(chunk) == 1:
-                    logger.warning("Deep-PK: %s: %s", chunk[0], exc)
-                    failures.append(_failure(chunk[0], str(exc), exc.job_id))
-                    continue
-                logger.warning(
-                    "Deep-PK: %s; re-submitting its %d molecules one at a time to name the one(s) "
-                    "the service cannot process", exc, len(chunk),
+            if self.service_error is not None:
+                failures.extend(
+                    _failure(smiles, f"not submitted: the service failed earlier in this run: {self.service_error}", None)
+                    for smiles in chunk
                 )
-                for smiles in chunk:
-                    try:
-                        one, gone = self.run_job([smiles])
-                    except DeepPKJobError as single_exc:
-                        logger.warning("Deep-PK: %s: %s", smiles, single_exc)
-                        failures.append(_failure(smiles, str(single_exc), single_exc.job_id))
-                        continue
-                    results.update(one)
-                    failures.extend(gone)
                 continue
-            results.update(done)
-            failures.extend(missing)
+            try:
+                self._run_chunk(chunk, results, failures)
+            except DeepPKError as exc:
+                if not record_service_errors:
+                    raise
+                self.service_error = str(exc)
+                logger.warning(
+                    "Deep-PK: %s; recorded as the reason of each molecule it left without an answer, "
+                    "and the jobs after it are not submitted", exc,
+                )
+                answered = set(results) | {f["smiles"] for f in failures}
+                failures.extend(
+                    _failure(smiles, self.service_error, getattr(exc, "job_id", None))
+                    for smiles in chunk
+                    if smiles not in answered
+                )
         # Fan the answer (or the failure) of each submitted spelling out to its other spellings.
         for sent, *others in spellings.values():
             own_failures = [f for f in failures if f["smiles"] == sent]
@@ -756,7 +801,8 @@ def check_deeppk_health(config: DeepPKConfig | None = None) -> dict[str, Any]:
     the values the service accepts, positive timeouts), that the endpoint is an ``http(s)`` URL
     with a host, that the cache directory (or its nearest existing parent) is writable and that
     rdkit (cache keys) is importable. Reachability is only known at run time, where an
-    unreachable service stops the step with :class:`DeepPKUnavailableError`.
+    unreachable service is :class:`DeepPKUnavailableError`, which Bioactivity & Properties records per BGC
+    (T433) and ``funsuite deeppk`` lets stop the command.
     """
     import importlib.util
 

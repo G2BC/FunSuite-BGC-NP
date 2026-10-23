@@ -795,20 +795,50 @@ def test_deeppk_ticked_without_smiles_sends_nothing_and_says_so(worker, monkeypa
     assert status == "bypassed" and "No predicted SMILES" in snippet and "nothing was sent" in snippet
 
 
-def test_an_unreachable_deeppk_service_fails_its_card_and_the_job(worker, monkeypatch):
-    from funsuite_bgc_np.deeppk import DeepPKUnavailableError
+DEEPPK_DOWN = (
+    "Deep-PK at https://biosig.lab.uq.edu.au/deeppk/api/predict gave no usable answer to the submission "
+    "after 3 attempt(s): DeepPKUnavailableError: URLError: offline. Check that the service is up."
+)
 
-    down = DeepPKUnavailableError(
-        "Deep-PK at https://biosig.lab.uq.edu.au/deeppk/api/predict gave no usable answer to the job "
-        "submission after 3 attempt(s): URLError: offline."
+
+def test_an_unreachable_deeppk_service_fails_its_card_and_not_the_job(worker, monkeypatch):
+    """T433 (decision 53): it failed the card AND the job (the step wrote no report, so PIKAChU and ADMET-AI were lost
+    with it). The step now records the failure and writes its report; the card says `failed` with the recorded reason and
+    the job completes, as it does when ClassyFire cannot answer."""
+    report = SimpleNamespace(
+        predictions=[SimpleNamespace(molecular_weight=146.15)],
+        metadata={
+            "admet_ai": {"enabled": True, "smiles_submitted": 1, "smiles_predicted": 1, "version": "2.0.1"},
+            "deeppk": {
+                "enabled": True, "smiles_submitted": 1, "smiles_predicted": 0, "cache_hits": 0,
+                "jobs": [{"job_id": None, "status": "failed", "seconds": 5.0}],
+                "failures": [{"smiles": "NCC(=O)O", "message": DEEPPK_DOWN}], "error": DEEPPK_DOWN,
+            },
+        },
     )
-    job, *_ = _run_steps_3_and_4(worker, monkeypatch, down, deeppk=True)
+    job, sample_dir, *_ = _run_steps_3_and_4(worker, monkeypatch, report, deeppk=True)
 
-    assert job.status == "failed"
-    assert "gave no usable answer" in job.error_message
+    assert job.status == "completed", job.error_message
+    assert job.error_message is None and job.warnings == []
     status, snippet, artifact = _deeppk_card(job)
-    assert status == "failed" and "gave no usable answer" in snippet and "offline" in snippet
-    assert artifact == ""
+    assert status == "failed" and snippet == DEEPPK_DOWN
+    assert artifact == str(sample_dir / "bioactivity_properties" / "bioactivity_properties.json")
+    # the other tools of the step completed, and its report reached the dataset
+    assert job.tools["pikachu"].status == "completed" and job.tools["admet_ai"].status == "completed"
+    assert json.loads((sample_dir / MERGED).read_text())["bgcs"][0]["bioactivity_properties"]["molecular_weight"] == 146.15
+
+
+def test_a_deeppk_failure_after_some_answers_says_what_was_predicted_first(worker, monkeypatch):
+    report = SimpleNamespace(
+        predictions=[],
+        metadata={"deeppk": {"enabled": True, "smiles_submitted": 3, "smiles_predicted": 1, "cache_hits": 1, "jobs": [], "failures": [], "error": DEEPPK_DOWN}},
+    )
+    job, *_ = _run_steps_3_and_4(worker, monkeypatch, report, deeppk=True)
+
+    assert job.status == "completed", job.error_message
+    status, snippet, _artifact = _deeppk_card(job)
+    assert status == "failed"
+    assert snippet == f"1 of 3 SMILES predicted by Deep-PK (1 cached) before it failed: {DEEPPK_DOWN}"
 
 
 def _paras_card(job) -> tuple[str, str, str]:

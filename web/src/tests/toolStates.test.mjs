@@ -256,6 +256,10 @@ describe('The states can fail: mutated copies of utils/toolStates.ts disagree wi
     fs.copyFileSync(path.join(utils, file), path.join(dir, file));
     for (const m of fs.readFileSync(path.join(utils, file), 'utf-8').matchAll(/from '\.\/([\w-]+\.ts)'/g)) pending.push(m[1]);
   }
+  // T430: the module also reads the Chemical Structure helpers
+  for (const file of ['chemicalStructureProblems.ts', 'chemicalStructureRecord.ts', 'structureRoute.ts', 'bypassReason.ts', 'funbgcexRippCall.ts']) {
+    fs.copyFileSync(path.join(utils, file), path.join(dir, file));
+  }
   const source = fs.readFileSync(path.join(utils, 'toolStates.ts'), 'utf-8');
   let n = 0;
   const load = async (from, to) => {
@@ -305,6 +309,299 @@ describe('The states can fail: mutated copies of utils/toolStates.ts disagree wi
     ['a partly answered tool is called answered', "else if (counts.answered > 0) overall = 'partial';", "else if (counts.answered > 0) overall = 'answered';"],
     ['the failed state is not the worst of a tool that answered nothing', "else overall = TOOL_STATE_KINDS.find((kind) => counts[kind] > 0) ?? 'not_run';", "else overall = 'withheld';"],
     ['a step is "not run" when only some clusters have no record', 'summaries.every((s) => s.total > 0 && s.counts.not_run === s.total)', 'summaries.some((s) => s.total > 0 && s.counts.not_run > 0)'],
+  ];
+  for (const [name, from, to] of MUTANTS) {
+    it(`fails when ${name}`, async () => {
+      const mutant = await load(from, to);
+      assert.ok(checks(mutant).length > 0, `no check noticed: ${name}`);
+    });
+  }
+});
+
+// ---------------------------------------------------------------------------------------------------------------------
+// T430 (decision 52): the Chemical Structure step. `chemicalStructure.scenarios.json` holds the Chemical Structure records of the 9 BGCs of
+// NC_007199.1 as the real `funsuite chemical-structure` wrote them in seven situations (docs/remediation/tasks/T430-*.md says how), merged
+// into the dataset by the server's own `merge_step_reports`: `older` (T429's tree, written by code that predates T430: BGC-MAP skipped with
+// no reason on the record), `skipmap` (--skip-bgc-map), `skipall` (--skip-raichu --skip-bgc-map --skip-ripp), `paras` (--paras), `mapnotready`
+// (BGC-MAP asked while its asset directory is empty: the real pre-flight text, 1,749 characters), `routefail` (the structure route of every
+// cluster raises: the real routing-failed record), `mapok` (BGC_008 scored by a real BGC-MAP run, 0.3018) and `notrun` (no record).
+// ---------------------------------------------------------------------------------------------------------------------
+import {
+  NO_DOMAINS_RECORDED,
+  PARAS_HOW_TO_ENABLE,
+  RIPP_NO_CANDIDATE,
+  STRUCTURE_TOOLS,
+  TOOL_LABELS,
+  chemicalStructureToolStates,
+  groupSameStates,
+  structureToolState,
+} from '../utils/toolStates.ts';
+
+const structureScenarios = JSON.parse(fs.readFileSync(path.join(here, 'chemicalStructure.scenarios.json'), 'utf-8'));
+const sbgc = (scenario, id) => structureScenarios[scenario].bgcs.find((b) => b.consolidated_id === id);
+const ASSEMBLED = 'BGC_008_NC_007199.1'; // A_ASSEMBLE: four A domains, one SMILES
+const RIPP_BGC = 'BGC_002_NC_007199.1'; // A_PARTIAL, a fungal RiPP: the precursor hunter is planned
+const PARTIAL = 'BGC_003_NC_007199.1'; // A_PARTIAL, NRPS-like: A-domain calls, no structure
+const CLASS_ONLY_BGC = 'BGC_001_NC_007199.1'; // B_CLASS
+const REVIEW_BGC = 'BGC_005_NC_007199.1'; // REVIEW
+const sstates = (scenario, id) => Object.fromEntries(chemicalStructureToolStates(sbgc(scenario, id).structure_prediction).map((s) => [s.tool, s]));
+const ssummaries = (scenario) => Object.fromEntries(summarizeStep(structureScenarios[scenario].bgcs, 'chemical_structure').map((s) => [s.tool, s]));
+
+describe('a Chemical Structure record says, tool by tool, what happened, in the words the producer recorded (T430)', () => {
+  it('lists the tools in order and labels each of them', () => {
+    assert.deepStrictEqual([...STRUCTURE_TOOLS], ['structure_routing', 'a_domain_calls', 'raichu', 'bgc_map', 'ripp_hunter', 'paras']);
+    for (const tool of STRUCTURE_TOOLS) assert.ok(TOOL_LABELS[tool], tool);
+    assert.deepStrictEqual(Object.keys(sstates('older', CLASS_ONLY_BGC)), ['structure_routing', 'a_domain_calls', 'raichu', 'bgc_map', 'paras'], 'a tool that does not apply is not listed (no RiPP hunter on a Class only cluster)');
+  });
+
+  it('names a skipped BGC-MAP, a failed one and a scored one, each with the producer\'s own text', () => {
+    const skipped = sstates('skipmap', ASSEMBLED).bgc_map;
+    assert.strictEqual(skipped.kind, 'skipped');
+    assert.strictEqual(skipped.reason, 'skipped (--skip-bgc-map)');
+    assert.strictEqual(skipped.reason, sbgc('skipmap', ASSEMBLED).structure_prediction.metadata.bgc_map_error);
+    const failed = sstates('mapnotready', ASSEMBLED).bgc_map;
+    assert.strictEqual(failed.kind, 'failed');
+    assert.strictEqual(failed.reason, sbgc('mapnotready', ASSEMBLED).structure_prediction.metadata.bgc_map_error, 'verbatim, all of it');
+    assert.ok(failed.reason.length > 1500 && failed.reason.startsWith('BGC-MAP not run: '), 'the real pre-flight text');
+    assert.strictEqual(sstates('mapok', ASSEMBLED).bgc_map.kind, 'answered');
+    assert.strictEqual(sbgc('mapok', ASSEMBLED).structure_prediction.bgc_map_match_score, 0.3018);
+  });
+
+  it('gives a report written before T430 no reason for a BGC-MAP that did not score, and says so', () => {
+    const older = sstates('older', ASSEMBLED).bgc_map;
+    assert.strictEqual(older.kind, 'no_answer');
+    assert.strictEqual(older.reason, null);
+    assert.strictEqual(stateText(older), NO_REASON_RECORDED);
+    assert.strictEqual('bgc_map_error' in sbgc('older', ASSEMBLED).structure_prediction.metadata, false);
+  });
+
+  it('says a route that holds no structure did not ask RAIChU, BGC-MAP or the A-domain predictors, in the route\'s own words', () => {
+    for (const scenario of ['older', 'skipmap', 'paras']) {
+      const s = sstates(scenario, CLASS_ONLY_BGC);
+      for (const tool of ['a_domain_calls', 'raichu', 'bgc_map']) {
+        assert.strictEqual(s[tool].kind, 'withheld', `${scenario} ${tool}`);
+        assert.strictEqual(s[tool].reason, 'The Class only route runs no structure engine.');
+      }
+      assert.strictEqual(sstates(scenario, REVIEW_BGC).raichu.reason, 'The Needs review route runs no structure engine.');
+      const partial = sstates(scenario, PARTIAL);
+      assert.strictEqual(partial.raichu.reason, 'The Partial route holds no structure (building blocks only, no SMILES).');
+      assert.strictEqual(partial.bgc_map.reason, partial.raichu.reason);
+      assert.strictEqual(partial.a_domain_calls.kind, 'answered', 'the NRPS-like core\'s calls are an answer');
+    }
+  });
+
+  it('names a RAIChU and a precursor hunter that were skipped, with the flag, and a hunter that had no region to read', () => {
+    const all = sstates('skipall', ASSEMBLED);
+    assert.deepStrictEqual([all.raichu.kind, all.raichu.reason], ['skipped', 'skipped (--skip-raichu)']);
+    assert.strictEqual(all.bgc_map.kind, 'no_input', 'BGC-MAP had no structure to score');
+    assert.deepStrictEqual([sstates('skipall', RIPP_BGC).ripp_hunter.kind, sstates('skipall', RIPP_BGC).ripp_hunter.reason], ['skipped', 'skipped (--skip-ripp)']);
+    const noRegion = sstates('skipmap', RIPP_BGC).ripp_hunter;
+    assert.strictEqual(noRegion.kind, 'failed');
+    assert.strictEqual(noRegion.reason, sbgc('skipmap', RIPP_BGC).structure_prediction.metadata.ripp_hunter_error);
+    assert.match(noRegion.reason, /^RiPP precursor search not run, no antiSMASH region GenBank to read: no antiSMASH region of scaffold NC_007199\.1 overlaps the BGC's span /);
+    // a report written before T430 gives the hunter that did not run no reason
+    assert.deepStrictEqual([sstates('older', RIPP_BGC).ripp_hunter.kind, sstates('older', RIPP_BGC).ripp_hunter.reason], ['no_answer', null]);
+  });
+
+  it('names a failed structure routing apart from a report written before the routing', () => {
+    const s = sstates('routefail', ASSEMBLED);
+    assert.strictEqual(s.structure_routing.kind, 'failed');
+    assert.match(s.structure_routing.reason, /^the structure route of BGC_008_NC_007199\.1 was not computed \(RuntimeError: /);
+    for (const tool of ['a_domain_calls', 'raichu', 'bgc_map']) {
+      assert.strictEqual(s[tool].kind, 'withheld');
+      assert.strictEqual(s[tool].reason, 'The structure route could not be computed, so no engine ran for this cluster.', 'the producer\'s metadata.reason');
+    }
+    assert.strictEqual('ripp_hunter' in sstates('routefail', RIPP_BGC), false, 'a route that was not computed planned no hunter, whatever the class says');
+    // no route and no routing warning is a report written before the routing: it is not blamed on the routing
+    const old = structuredClone(sbgc('routefail', ASSEMBLED).structure_prediction);
+    delete old.metadata.chemical_structure_warnings;
+    const oldStates = Object.fromEntries(chemicalStructureToolStates(old).map((x) => [x.tool, x]));
+    assert.deepStrictEqual([oldStates.structure_routing.kind, oldStates.structure_routing.reason?.startsWith('Route not recorded')], ['no_answer', true]);
+  });
+
+  it('asks PARAS only when the run did, and says what it called', () => {
+    assert.strictEqual(sstates('older', PARTIAL).paras.kind, 'not_requested');
+    assert.strictEqual(sstates('paras', PARTIAL).paras.kind, 'answered');
+    assert.strictEqual('paras' in sstates('paras', CLASS_ONLY_BGC), false, 'no A domain was read for a Class only cluster: nothing to ask PARAS');
+    // asked, and no call came of it
+    const asked = structuredClone(sbgc('paras', PARTIAL).structure_prediction);
+    for (const d of asked.a_domains) d.predictor_calls = d.predictor_calls.filter((c) => c.tool !== 'PARAS');
+    assert.deepStrictEqual([structureToolState(asked, 'paras').kind, structureToolState(asked, 'paras').reason], ['no_answer', null]);
+    asked.metadata.chemical_structure_warnings = [{ stage: 'paras', bgc_id: asked.bgc_id, message: 'PARAS gave no answer for L1_A1' }];
+    assert.deepStrictEqual([structureToolState(asked, 'paras').kind, structureToolState(asked, 'paras').reason], ['failed', 'PARAS gave no answer for L1_A1']);
+    assert.match(PARAS_HOW_TO_ENABLE, /--paras/);
+  });
+
+  it('says a cluster with no record of the step was not run, for the four tools that apply to every cluster', () => {
+    const s = Object.fromEntries(chemicalStructureToolStates(null).map((x) => [x.tool, x]));
+    assert.deepStrictEqual(Object.keys(s), ['structure_routing', 'a_domain_calls', 'raichu', 'bgc_map']);
+    for (const state of Object.values(s)) assert.strictEqual(state.kind, 'not_run');
+    assert.strictEqual(structureToolState(undefined, 'ripp_hunter'), null);
+    assert.strictEqual(structureToolState(undefined, 'paras'), null);
+  });
+
+  it('keeps a record with an A domain and no call, and a hunter that ran and found nothing, as findings with the record\'s own sentence', () => {
+    const noDomains = structuredClone(sbgc('older', PARTIAL).structure_prediction);
+    noDomains.a_domains = [];
+    assert.deepStrictEqual([structureToolState(noDomains, 'a_domain_calls').kind, structureToolState(noDomains, 'a_domain_calls').reason], ['no_answer', NO_DOMAINS_RECORDED]);
+    const ran = structuredClone(sbgc('older', RIPP_BGC).structure_prediction);
+    ran.metadata.ripp_hunter_method = 'funsuite-heuristic:ripp-hunter';
+    ran.raichu_details = { source_mode: 'fungal_ripp_hunter' };
+    assert.deepStrictEqual([structureToolState(ran, 'ripp_hunter').kind, structureToolState(ran, 'ripp_hunter').reason], ['no_answer', RIPP_NO_CANDIDATE]);
+    ran.raichu_details = { source_mode: 'none', error: 'cannot read the GenBank' };
+    assert.deepStrictEqual([structureToolState(ran, 'ripp_hunter').kind, structureToolState(ran, 'ripp_hunter').reason], ['failed', 'cannot read the GenBank']);
+  });
+});
+
+describe('a sample says, once per Chemical Structure tool, what it did over the clusters (T430)', () => {
+  it('says BGC-MAP was skipped for the one cluster it was asked about and not asked for the eight whose route holds no structure', () => {
+    const s = ssummaries('skipmap');
+    assert.strictEqual(s.bgc_map.overall, 'skipped');
+    assert.deepStrictEqual(s.bgc_map.groups.map((g) => [g.kind, g.bgcIds.length]), [['skipped', 1], ['withheld', 8]]);
+    assert.strictEqual(s.bgc_map.groups[0].reasons[0].reason, 'skipped (--skip-bgc-map)');
+    assert.strictEqual(s.raichu.overall, 'answered');
+    assert.strictEqual(s.paras.overall, 'not_requested');
+    assert.deepStrictEqual(notRequestedOptIns([]).length, 0);
+  });
+
+  it('keeps the failure first and folds the route reasons into one group per state', () => {
+    const raichu = ssummaries('skipall').raichu;
+    assert.strictEqual(raichu.overall, 'skipped');
+    assert.deepStrictEqual(raichu.groups.map((g) => g.kind), ['skipped', 'withheld']);
+    assert.strictEqual(raichu.groups[1].reasons.length, 3, 'the Partial, Class only and Needs review reasons, folded into one group');
+    const failed = ssummaries('routefail').structure_routing;
+    assert.deepStrictEqual([failed.overall, failed.counts.failed], ['failed', 9]);
+    assert.strictEqual(failed.groups.length, 9, 'a failure keeps each of its reasons, and each cluster\'s routing warning names the cluster: nine groups');
+  });
+
+  it('lists a tool that applies to no cluster nowhere, and says the step has no results when no cluster has a record', () => {
+    assert.strictEqual('ripp_hunter' in ssummaries('mapok'), false);
+    assert.strictEqual('ripp_hunter' in ssummaries('routefail') && ssummaries('routefail').ripp_hunter.total > 0, false);
+    const notrun = summarizeStep(structureScenarios.notrun.bgcs, 'chemical_structure');
+    assert.deepStrictEqual(notrun.map((x) => x.tool), ['structure_routing', 'a_domain_calls', 'raichu', 'bgc_map']);
+    assert.strictEqual(stepNotRun(notrun), true);
+    assert.strictEqual(stepNotRun(summarizeStep(structureScenarios.older.bgcs, 'chemical_structure')), false);
+  });
+
+  it('groups the tools of a tab\'s list that share a state and a reason, and no others', () => {
+    const rows = unansweredStates(chemicalStructureToolStates(sbgc('older', CLASS_ONLY_BGC).structure_prediction));
+    const grouped = groupSameStates(rows);
+    assert.strictEqual(grouped.length, 1);
+    assert.deepStrictEqual(grouped[0].tools, ['a_domain_calls', 'raichu', 'bgc_map']);
+    assert.strictEqual(grouped[0].label, 'A-domain substrate predictors, RAIChU (structure assembly), BGC-MAP (structure-to-BGC match)');
+    assert.strictEqual(grouped[0].reason, 'The Class only route runs no structure engine.');
+    // a different state or a different reason is a row of its own
+    const mixed = unansweredStates(chemicalStructureToolStates(sbgc('skipall', ASSEMBLED).structure_prediction));
+    assert.deepStrictEqual(groupSameStates(mixed).map((g) => g.tools), [['raichu'], ['bgc_map']]);
+    assert.deepStrictEqual(groupSameStates(unansweredStates(chemicalStructureToolStates(sbgc('older', PARTIAL).structure_prediction))).map((g) => g.tools), [['raichu', 'bgc_map']]);
+  });
+});
+
+describe('The Chemical Structure states can fail: mutated copies of utils/toolStates.ts disagree with them (T430)', () => {
+  const utils = path.join(here, '..', 'utils');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'funsuite-toolstates-cs-'));
+  after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  // The module and every `./x.ts` it imports, transitively, as the T429 block above copies them (a fixed list missed the helpers T431's
+  // BGC Mining section imports once the two cards were merged).
+  const pending = ['toolStates.ts'];
+  const copied = new Set();
+  while (pending.length > 0) {
+    const file = pending.pop();
+    if (copied.has(file)) continue;
+    copied.add(file);
+    fs.copyFileSync(path.join(utils, file), path.join(dir, file));
+    for (const m of fs.readFileSync(path.join(utils, file), 'utf-8').matchAll(/from '\.\/([\w-]+\.ts)'/g)) pending.push(m[1]);
+  }
+  for (const file of ['chemicalStructureProblems.ts', 'chemicalStructureRecord.ts', 'structureRoute.ts', 'bypassReason.ts', 'funbgcexRippCall.ts']) {
+    fs.copyFileSync(path.join(utils, file), path.join(dir, file));
+  }
+  const source = fs.readFileSync(path.join(utils, 'toolStates.ts'), 'utf-8');
+  let n = 0;
+  const load = async (from, to) => {
+    assert.ok(source.includes(from), `mutation anchor missing: ${from} (utils/toolStates.ts no longer has this shape)`);
+    const file = path.join(dir, `mutant-${n++}.ts`);
+    fs.writeFileSync(file, source.replace(from, to));
+    return import(pathToFileURL(file).href);
+  };
+  const st = (m, scenario, id) => Object.fromEntries(m.chemicalStructureToolStates(sbgc(scenario, id).structure_prediction).map((x) => [x.tool, x]));
+  // what the unmutated module answers, written down above; a mutant must disagree with at least one of these
+  const checks = (m) => {
+    try {
+      return checksOf(m);
+    } catch (error) {
+      return [`threw: ${error.message}`]; // a function that throws on a record disagrees too
+    }
+  };
+  const checksOf = (m) => {
+    const wrong = [];
+    if (st(m, 'older', ASSEMBLED).raichu.kind !== 'answered') wrong.push('a SMILES is an answer of RAIChU');
+    if (!/^the structure route of BGC_008_NC_007199\.1 was not computed/.test(st(m, 'routefail', ASSEMBLED).structure_routing.reason ?? '')) wrong.push('the routing warning is the reason of a failed routing');
+    const samePartial = structuredClone(sbgc('older', PARTIAL).structure_prediction);
+    samePartial.metadata.withheld = { bgc_map: 'a different recorded reason' };
+    if (m.groupSameStates(m.unansweredStates(m.chemicalStructureToolStates(samePartial))).length !== 2) wrong.push('the same state with another reason is another row');
+    if (st(m, 'skipmap', ASSEMBLED).bgc_map.kind !== 'skipped') wrong.push('--skip-bgc-map is Skipped');
+    if (st(m, 'mapnotready', ASSEMBLED).bgc_map.kind !== 'failed') wrong.push('a BGC-MAP that could not run is Failed');
+    if (st(m, 'mapnotready', ASSEMBLED).bgc_map.reason !== sbgc('mapnotready', ASSEMBLED).structure_prediction.metadata.bgc_map_error) wrong.push('the failure is said verbatim');
+    if (st(m, 'older', ASSEMBLED).bgc_map.reason !== null) wrong.push('a report without the key gives no reason');
+    if (st(m, 'mapok', ASSEMBLED).bgc_map.kind !== 'answered') wrong.push('a score is an answer');
+    if (st(m, 'older', CLASS_ONLY_BGC).raichu.reason !== 'The Class only route runs no structure engine.') wrong.push('a Class only route holds no engine');
+    if (st(m, 'older', CLASS_ONLY_BGC).bgc_map.kind !== 'withheld') wrong.push('BGC-MAP is not asked on a route that holds no structure');
+    if (st(m, 'older', PARTIAL).raichu.reason !== 'The Partial route holds no structure (building blocks only, no SMILES).') wrong.push('a Partial route builds no structure');
+    if (st(m, 'older', PARTIAL).a_domain_calls.kind !== 'answered') wrong.push('the Partial calls are an answer');
+    if (st(m, 'skipall', ASSEMBLED).raichu.kind !== 'skipped') wrong.push('--skip-raichu is Skipped');
+    if (st(m, 'skipall', ASSEMBLED).bgc_map.kind !== 'no_input') wrong.push('BGC-MAP with no structure has no input');
+    if (st(m, 'skipall', RIPP_BGC).ripp_hunter.kind !== 'skipped') wrong.push('--skip-ripp is Skipped');
+    if (st(m, 'skipmap', RIPP_BGC).ripp_hunter.kind !== 'failed') wrong.push('a hunter with no region is Failed');
+    if ('ripp_hunter' in st(m, 'older', CLASS_ONLY_BGC)) wrong.push('no hunter on a Class only cluster');
+    if (st(m, 'routefail', ASSEMBLED).structure_routing.kind !== 'failed') wrong.push('a routing that failed is Failed');
+    if ('ripp_hunter' in st(m, 'routefail', RIPP_BGC)) wrong.push('no hunter where no route was computed');
+    if (st(m, 'older', PARTIAL).paras.kind !== 'not_requested') wrong.push('PARAS is Not requested');
+    if (st(m, 'paras', PARTIAL).paras.kind !== 'answered') wrong.push('a PARAS call is an answer');
+    if ('paras' in st(m, 'paras', CLASS_ONLY_BGC)) wrong.push('PARAS is not asked where no A domain was read');
+    if (m.chemicalStructureToolStates(null).length !== 4) wrong.push('no record: four tools, all Not run');
+    if (m.chemicalStructureToolStates(null).some((x) => x.kind !== 'not_run')) wrong.push('no record is Not run');
+    const sum = m.summarizeStep(structureScenarios.skipmap.bgcs, 'chemical_structure');
+    if (sum.some((x) => x.tool === 'ripp_hunter' && x.total !== 1)) wrong.push('the hunter is counted only where it applies');
+    if (m.summarizeStep(structureScenarios.mapok.bgcs, 'chemical_structure').some((x) => x.tool === 'ripp_hunter')) wrong.push('a tool that applies to no cluster is not listed');
+    const g = m.groupSameStates(m.unansweredStates(m.chemicalStructureToolStates(sbgc('older', CLASS_ONLY_BGC).structure_prediction)));
+    if (g.length !== 1 || g[0].tools.length !== 3) wrong.push('the tools that share a reason are one row');
+    const apart = m.groupSameStates(m.unansweredStates(m.chemicalStructureToolStates(sbgc('skipall', ASSEMBLED).structure_prediction)));
+    if (apart.length !== 2) wrong.push('tools that differ are apart');
+    return wrong;
+  };
+
+  it('is clean when unmutated', async () => {
+    assert.deepStrictEqual(checks(await import(pathToFileURL(path.join(dir, 'toolStates.ts')).href)), []);
+  });
+
+  const MUTANTS = [
+    ['a skipped BGC-MAP is a failure', "const miss = recordedMiss(tool, sp, 'bgc_map');\n      if (miss && miss.kind === 'skipped') return miss;", "const miss = recordedMiss(tool, sp, 'bgc_map');\n      if (miss && miss.kind === 'skipped') return state(tool, 'failed', miss.reason);"],
+    ['a recorded failure is a skip', "return isSkippedReason(reason.message) ? state(tool, 'skipped', reason.message) : state(tool, 'failed', reason.message, reason.httpStatus);", "return state(tool, 'skipped', reason.message);"],
+    ['a skip is a failure', "return isSkippedReason(reason.message) ? state(tool, 'skipped', reason.message) : state(tool, 'failed', reason.message, reason.httpStatus);", "return state(tool, 'failed', reason.message, reason.httpStatus);"],
+    ['a BGC-MAP failure is not read', "return miss ?? state(tool, 'no_answer');", "return state(tool, 'no_answer');"],
+    ['a score is no answer', "if (typeof sp.bgc_map_match_score === 'number' && Number.isFinite(sp.bgc_map_match_score)) return state(tool, 'answered');", ''],
+    ['a record with no reason is given one', "return miss ?? state(tool, 'no_answer');", "return miss ?? state(tool, 'no_answer', 'BGC-MAP failed');"],
+    ['a route that holds no structure is not read for BGC-MAP', "const why = engineReason(sp);\n      if (why !== null) return state(tool, 'withheld', why);\n      // A run told", "// A run told"],
+    ['a Partial route builds a structure', "return noEngine ? noEngine.engines : partialRouteReason(sp);", "return noEngine ? noEngine.engines : null;"],
+    ['the no-engine sentence is the route code', "return noEngine ? noEngine.engines : partialRouteReason(sp);", "return noEngine ? String(recordedRoute(sp)) : partialRouteReason(sp);"],
+    ['RAIChU is answered without a SMILES', "if (hasSmiles(sp)) return state(tool, 'answered');\n      const why = engineReason(sp);", "const why = engineReason(sp);"],
+    ['a skipped RAIChU is not read', "recordedMiss(tool, sp, 'raichu') ??", ''],
+    ['BGC-MAP with no structure is a failure', "if (!hasSmiles(sp)) return state(tool, 'no_input');", "if (!hasSmiles(sp)) return state(tool, 'failed');"],
+    ['the hunter is planned for any cluster', "if (routingFailed(sp) || !isRippRecord(sp)) return null;", 'if (false) return null;'],
+    ['the hunter is planned where no route was computed', "if (routingFailed(sp) || !isRippRecord(sp)) return null;", 'if (!isRippRecord(sp)) return null;'],
+    ['a skipped hunter is not read', "const miss = recordedMiss(tool, sp, 'ripp_hunter');\n      if (miss) return miss;", ''],
+    ['PARAS is always requested', "if (sp.metadata?.paras_requested !== true) return state(tool, 'not_requested');", ''],
+    ['PARAS is never requested', "if (sp.metadata?.paras_requested !== true) return state(tool, 'not_requested');", "return state(tool, 'not_requested');"],
+    ['PARAS is asked where no A domain was read', "if (!(sp.a_domains ?? []).some((domain) => domain.domain_type === 'A')) return null;", ''],
+    ['a PARAS call is not found', "if (parasCalled(sp)) return state(tool, 'answered');", ''],
+    ['a failed routing is an answer', "if (route !== null) return state(tool, 'answered');", "return state(tool, 'answered');"],
+    ['a failed routing has no reason', "return failure !== null ? state(tool, 'failed', failure) : state(tool, 'no_answer', ROUTE_NOT_RECORDED_NOTE);", "return state(tool, 'failed');"],
+    ['no record applies the hunter', "return tool === 'ripp_hunter' || tool === 'paras' ? null : state(tool, 'not_run');", "return state(tool, 'not_run');"],
+    ['no record is an answer', "return tool === 'ripp_hunter' || tool === 'paras' ? null : state(tool, 'not_run');", "return tool === 'ripp_hunter' || tool === 'paras' ? null : state(tool, 'answered');"],
+    ['a tool that applies to no cluster is listed', "return states.length > 0 ? [summarizeTool(tool, states, ids)] : [];", 'return [summarizeTool(tool, states, ids)];'],
+    ['every tool is counted for every cluster', "if (s === null) continue;", ''],
+    ['tools that differ share a row', "g.kind === row.kind && g.reason === row.reason && g.httpStatus === row.httpStatus", 'g.kind === row.kind'],
+    ['tools that agree are apart', "g.kind === row.kind && g.reason === row.reason && g.httpStatus === row.httpStatus", 'false'],
   ];
   for (const [name, from, to] of MUTANTS) {
     it(`fails when ${name}`, async () => {

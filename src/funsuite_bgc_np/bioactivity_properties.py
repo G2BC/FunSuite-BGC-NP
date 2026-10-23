@@ -35,8 +35,12 @@ What this step computes
   ``upstream:deep-pk@<retrieval date>``. It sits beside the ADMET-AI fields and never fills or
   overrides one, even where the two cover the same property (e.g. BBB, hERG, solubility). A
   molecule the service refuses or cannot process keeps ``deeppk: null`` with the reason in
-  ``metadata.deeppk_error``; an unreachable service, a job past its deadline or a malformed
-  answer stop the step (:class:`~funsuite_bgc_np.deeppk.DeepPKError`).
+  ``metadata.deeppk_error``. So does every molecule left without an answer when the service cannot be
+  reached, keeps failing, outlives its job deadline or answers in a shape the adapter does not know
+  (:class:`~funsuite_bgc_np.deeppk.DeepPKError`; T433, decision 53): the failure is recorded, never
+  fatal, the step still writes its report with the PIKAChU and ADMET-AI values (as Chemical
+  Classification does when ClassyFire cannot answer), and ``metadata.deeppk.error`` holds the error's
+  message once for the run. The same on the CLI, in Snakemake and in a web job: they share this code.
 
   **Deep-PK is opt-in (decision 15, T95).** The SMILES leave the machine, so nothing is sent
   unless the run asks for it: ``funsuite bioactivity-properties --deeppk``, ``deeppk.enabled: true`` in
@@ -670,9 +674,10 @@ class BioactivityPropertiesPredictor:
                 admet_run.output_csv,
             )
 
-        # Deep-PK: opt-in (T95), one job over the unique SMILES of the sample (T91). An
-        # unreachable service or a malformed answer raises DeepPKError and stops the step;
-        # per-molecule failures are recorded, never filled.
+        # Deep-PK: opt-in (T95), one job over the unique SMILES of the sample (T91). A molecule the
+        # service refuses and, since T433 (decision 53), an unreachable service, a job past its deadline
+        # or a malformed answer are recorded per molecule (and the last once in metadata.deeppk.error),
+        # never filled and never fatal: ADMET-AI and PIKAChU values are still written.
         deeppk_results: dict[str, DeepPKResult] = {}
         deeppk_failures: dict[str, str] = {}
         deeppk_meta: dict[str, Any] = {
@@ -694,7 +699,7 @@ class BioactivityPropertiesPredictor:
                 "Sending %d unique SMILES to Deep-PK (%s, pred_type %s; cache %s)",
                 len(smiles_list), client.config.endpoint, client.config.pred_type, client.config.cache_dir,
             )
-            deeppk_results, failure_list = client.predict_many(smiles_list)
+            deeppk_results, failure_list = client.predict_many(smiles_list, record_service_errors=True)
             deeppk_failures = {f["smiles"]: f["message"] for f in failure_list}
             deeppk_meta.update(
                 endpoint=client.config.endpoint,
@@ -707,6 +712,13 @@ class BioactivityPropertiesPredictor:
                 cache_hits=client.cache_hits,
                 failures=failure_list,
             )
+            if client.service_error:
+                deeppk_meta["error"] = client.service_error
+                log.warning(
+                    "Deep-PK failed: %s -- the report is still written; the %d SMILES without a Deep-PK answer "
+                    "carry the reason in metadata.deeppk_error, and PIKAChU and ADMET-AI are not affected.",
+                    client.service_error.rstrip("."), len(failure_list),
+                )
             log.info(
                 "Deep-PK: %d of %d SMILES predicted (%d cache hit(s), %d job(s), %d failure(s))",
                 len(deeppk_results), len(smiles_list), client.cache_hits, len(client.jobs), len(failure_list),

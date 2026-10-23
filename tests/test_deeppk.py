@@ -341,6 +341,86 @@ class TestClient:
             client.predict_many([ASPIRIN])
         assert len(service.requests) == 4
 
+    # -- T433, decision 53: Bioactivity & Properties asks for the failure to be recorded, not raised
+
+    def test_a_service_error_is_recorded_per_molecule_when_asked(self, tmp_path: Path) -> None:
+        down = DeepPKUnavailableError("URLError: <urlopen error [Errno 61] Connection refused>")
+        client, service, _t = make_client(tmp_path, [down, down, down])
+        results, failures = client.predict_many([ASPIRIN, CAFFEINE], record_service_errors=True)
+        assert results == {}
+        assert [f["smiles"] for f in failures] == [ASPIRIN, CAFFEINE]
+        assert len({f["message"] for f in failures}) == 1 and "after 3 attempt" in failures[0]["message"]
+        assert "Connection refused" in failures[0]["message"] and failures[0]["stage"] == "deeppk"
+        assert client.service_error == failures[0]["message"]
+        assert len(service.requests) == 3  # the retries of one logical call, then it stops
+
+    def test_the_default_still_raises_and_a_later_call_forgets_the_error(self, tmp_path: Path) -> None:
+        down = DeepPKUnavailableError("URLError: offline")
+        client, _service, _t = make_client(tmp_path, [down, down, down, down, down, down, *ASPIRIN_JOB_SCRIPT])
+        with pytest.raises(DeepPKUnavailableError):
+            client.predict_many([ASPIRIN])
+        assert client.service_error is None  # raised, not recorded
+        client.predict_many([ASPIRIN], record_service_errors=True)
+        assert client.service_error is not None
+        results, failures = client.predict_many([ASPIRIN], record_service_errors=True)
+        assert ASPIRIN in results and failures == [] and client.service_error is None
+
+    def test_answers_already_held_are_kept_when_the_service_then_fails(self, tmp_path: Path) -> None:
+        seed, _service, _t = make_client(tmp_path, ASPIRIN_JOB_SCRIPT)
+        seed.predict_many([ASPIRIN])  # now in the cache
+        down = DeepPKUnavailableError("URLError: offline")
+        client, service, _t = make_client(tmp_path, [down, down, down])
+        results, failures = client.predict_many([ASPIRIN, CAFFEINE], record_service_errors=True)
+        assert list(results) == [ASPIRIN] and results[ASPIRIN].from_cache
+        assert [f["smiles"] for f in failures] == [CAFFEINE]
+        assert len(service.requests) == 3
+
+    def test_the_jobs_after_a_failed_one_are_not_submitted(self, tmp_path: Path) -> None:
+        down = DeepPKUnavailableError("URLError: offline")
+        client, service, _t = make_client(tmp_path, [down, down, down])
+        with patch.object(deeppk, "MAX_MOLECULES_PER_JOB", 1):
+            results, failures = client.predict_many([ASPIRIN, CAFFEINE, "CCO"], record_service_errors=True)
+        assert results == {} and len(service.requests) == 3  # one job tried, the others never sent
+        first, second, third = failures
+        assert first["smiles"] == ASPIRIN and first["message"] == client.service_error
+        for later in (second, third):
+            assert later["message"] == f"not submitted: the service failed earlier in this run: {client.service_error}"
+
+    def test_a_failure_in_the_one_at_a_time_pass_keeps_the_molecules_already_answered(self, tmp_path: Path) -> None:
+        down = DeepPKUnavailableError("URLError: offline")
+        script = [
+            (200, b'{"job_id": "admet_1790618172.9686368"}'),
+            (200, fx("poll_batch_with_invalid_smiles_error.json")),
+            *ASPIRIN_JOB_SCRIPT,
+            down, down, down,
+        ]
+        client, _service, _t = make_client(tmp_path, script)
+        results, failures = client.predict_many([ASPIRIN, CAFFEINE], record_service_errors=True)
+        assert list(results) == [ASPIRIN]
+        assert [f["smiles"] for f in failures] == [CAFFEINE] and failures[0]["message"] == client.service_error
+
+    def test_an_answer_of_an_unknown_shape_is_recorded_too(self, tmp_path: Path) -> None:
+        script = [(200, b'{"job_id": "j"}'), (200, fx("poll_done_caffeine_aspirin.json"))]
+        client, _service, _t = make_client(tmp_path, script)
+        results, failures = client.predict_many([ASPIRIN_OTHER_SPELLING, CAFFEINE], record_service_errors=True)
+        assert results == {} and len(failures) == 2
+        assert "not the submitted" in failures[0]["message"] and client.service_error == failures[0]["message"]
+        assert not list((tmp_path / "cache").rglob("*.json"))
+
+    def test_every_spelling_of_a_molecule_the_service_did_not_answer_gets_the_failure(self, tmp_path: Path) -> None:
+        down = DeepPKUnavailableError("URLError: offline")
+        service, fake_time = FakeService([down, down, down]), FakeTime()
+        client = DeepPKClient(
+            DeepPKConfig(cache_dir=tmp_path / "cache"),
+            transport=service,
+            sleep=fake_time.sleep,
+            clock=fake_time.clock,
+            canonical_fn=lambda s: "aspirin" if s in (ASPIRIN, ASPIRIN_OTHER_SPELLING) else s,
+        )
+        results, failures = client.predict_many([ASPIRIN, ASPIRIN_OTHER_SPELLING], record_service_errors=True)
+        assert results == {} and [f["smiles"] for f in failures] == [ASPIRIN, ASPIRIN_OTHER_SPELLING]
+        assert failures[1]["message"].endswith(f"(this molecule was submitted once, as {ASPIRIN!r})")
+
     def test_the_cache_key_is_the_canonical_smiles(self, tmp_path: Path) -> None:
         pytest.importorskip("rdkit")
         client = DeepPKClient(
@@ -639,15 +719,30 @@ class TestBioactivityProperties:
         assert "deeppk_requested" not in BioactivityPropertiesReport.model_fields
         assert "deeppk_requested" not in BioactivityProperties.model_fields
 
-    def test_an_unreachable_service_stops_bioactivity_properties_without_a_report(self, tmp_path: Path) -> None:
+    def test_an_unreachable_service_is_recorded_and_the_report_is_still_written(self, tmp_path: Path) -> None:
+        """T433 (decision 53): it used to raise and write nothing, losing the PIKAChU values too."""
         down = DeepPKUnavailableError("URLError: timed out")
-        client, _service, _t = make_client(tmp_path, [down, down, down])
+        client, service, _t = make_client(tmp_path, [down, down, down])
         sample_dir = self._sample(tmp_path)
-        with pytest.raises(DeepPKUnavailableError):
-            BioactivityPropertiesPredictor(
-                skip_admet_ai=True, deeppk=True, deeppk_client=client
-            ).process_sample(sample_dir)
-        assert not (sample_dir / "bioactivity_properties" / "bioactivity_properties.json").exists()
+        report = BioactivityPropertiesPredictor(
+            skip_admet_ai=True, deeppk=True, deeppk_client=client
+        ).process_sample(sample_dir)
+
+        by_id = {p.bgc_id: p for p in report.predictions}
+        for bgc_id in ("BGC_1", "BGC_2", "BGC_3"):
+            record = by_id[bgc_id]
+            assert record.deeppk is None and record.metadata["deeppk_requested"] is True
+            assert "gave no usable answer" in record.metadata["deeppk_error"] and "timed out" in record.metadata["deeppk_error"]
+        assert "deeppk_error" not in by_id["BGC_4"].metadata  # no SMILES: nothing was asked
+        assert by_id["BGC_1"].molecular_weight == 180.16 and by_id["BGC_3"].molecular_weight == 180.16  # PIKAChU, unaffected
+        meta = report.metadata["deeppk"]
+        assert (meta["smiles_submitted"], meta["smiles_predicted"]) == (2, 0)
+        assert meta["error"] == by_id["BGC_1"].metadata["deeppk_error"] and len(meta["failures"]) == 2
+        assert report.metadata["deeppk_profiles"] == 0
+        assert len(service.requests) == 3
+        written = json.loads((sample_dir / "bioactivity_properties" / "bioactivity_properties.json").read_text(encoding="utf-8"))
+        assert written["metadata"]["deeppk"]["error"] == meta["error"]
+        assert (sample_dir / "bioactivity_properties" / "bioactivity_predictions.tsv").is_file()
 
 
 class TestCli:
@@ -752,7 +847,8 @@ class TestCli:
         assert "--deeppk-pred-type only apply with --deeppk" in err and "Add --deeppk to run it" in err
         assert not (sample_dir / "bioactivity_properties" / "bioactivity_properties.json").exists()
 
-    def test_bioactivity_unreachable_deeppk_returns_1(self, tmp_path: Path, capsys) -> None:
+    def test_bioactivity_unreachable_deeppk_returns_0_and_writes_the_report(self, tmp_path: Path, capsys) -> None:
+        """T433 (decision 53): it returned 1 and wrote no report. Snakemake's rule runs this command, so it succeeds too."""
         pytest.importorskip("rdkit")
         sample_dir = tmp_path / "cli_sample_down"
         _write_chemical_structure(sample_dir, [{"bgc_id": "BGC_1", "consensus_class": "NRPS", "predicted_structure_smiles": ASPIRIN}])
@@ -763,9 +859,16 @@ class TestCli:
         ):
             rc = main(["bioactivity-properties", str(sample_dir), "--skip-admet-ai", "--deeppk", "--deeppk-retries", "1",
                        "--deeppk-cache-dir", str(tmp_path / "cache"), "--log-dir", str(tmp_path / "logs")])
-        assert rc == 1
-        assert "Deep-PK" in capsys.readouterr().err
-        assert not (sample_dir / "bioactivity_properties" / "bioactivity_properties.json").exists()
+        assert rc == 0
+        captured = capsys.readouterr()
+        assert "DEEP-PK FAILED" in captured.out and "URLError: offline" in captured.out and "metadata.deeppk_error" in captured.out
+        assert "aborted" not in captured.out + captured.err
+        written = json.loads((sample_dir / "bioactivity_properties" / "bioactivity_properties.json").read_text(encoding="utf-8"))
+        (record,) = written["predictions"]
+        assert record["deeppk"] is None and "URLError: offline" in record["metadata"]["deeppk_error"]
+        assert record["molecular_weight"] == 180.16
+        assert "URLError: offline" in written["metadata"]["deeppk"]["error"]
+        assert (sample_dir / "bioactivity_properties" / "bioactivity_predictions.tsv").is_file()
 
     def test_invalid_deeppk_settings_fail_the_preflight(self, tmp_path: Path) -> None:
         sample_dir = tmp_path / "cli_sample_bad"

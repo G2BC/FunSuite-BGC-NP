@@ -1624,6 +1624,16 @@ class TierAStructurePrediction(BaseModel):
     (T355's ``ripp-hunter`` warning says so). Read from FunBGCeX's analysis file, never computed: no core peptide, family
     or cleavage position comes with it. ``None`` on every other record (the hunter read a region, or the route planned
     no hunter) and in a report written before T372; ``[]`` when the BGC holds no FunBGCeX cluster with a ``RiPP PP``.
+
+    Why a tool gave the record nothing (T430, decision 52) is in ``metadata``, only when the tool was meant to run for the
+    record and did not, in the way of Chemical Classification's ``<tool>_error`` keys: ``metadata["bgc_map_error"]`` (an
+    ``A_ASSEMBLE`` record that holds a SMILES and has no BGC-MAP score: ``skipped (--skip-bgc-map)``, or the report's
+    ``bgc_map_warnings`` text for the BGC and the run-wide ones), ``metadata["raichu_error"]`` (RAIChU did not run for an
+    ``A_ASSEMBLE`` record: ``skipped (--skip-raichu)`` or ``skipped (--engine <engine> runs no RAIChU)``; a RAIChU that ran
+    and failed says so in ``raichu_details["error"]``), ``metadata["ripp_hunter_error"]`` (the precursor hunter did not run
+    for a RiPP the route sent to it: ``skipped (--skip-ripp)`` or the ``ripp-hunter`` warning's text) and
+    ``metadata["paras_requested"]`` (``True`` on every record of a run that asked for PARAS, absent otherwise). All four are
+    absent from a report written before T430, and the web then says the record gives no reason.
     """
 
     model_config = ConfigDict(extra="ignore")

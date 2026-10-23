@@ -1,9 +1,10 @@
 import React from 'react';
 import { Zap } from 'lucide-react';
-import { BioactivityNotComputed, BIOACTIVITY_NOT_COMPUTED_REASON } from '../bioactivity/BioactivityNotComputed';
 import { ConsolidatedBGC } from '../../types/bgc';
-import { bioactivityScores, isHighBioactivity } from '../../utils/bioactivityScores';
+import { isHighBioactivity } from '../../utils/bioactivityScores';
 import { countPartialStructures } from '../../utils/structureCompleteness';
+import { summarizeStep, type ToolSummary } from '../../utils/toolStates';
+import { StageToolState } from '../common/ToolStateNote';
 import {
   ROUTE_MEANINGS,
   asRoute,
@@ -16,6 +17,7 @@ import { BGC_MINING, BIOACTIVITY_PROPERTIES, CHEMICAL_STRUCTURE, stepBadge } fro
 
 // The colour of a route's count (a hint; the word is always written). Each pair holds 4.5:1 on the chip (slate-50 / dark-950).
 const GROUP_COUNT_TEXT: Readonly<Record<RouteGroupId, string>> = {
+  ROUTING_FAILED: 'text-rose-800 dark:text-rose-300',
   A_ASSEMBLE: 'text-emerald-700 dark:text-emerald-400',
   A_PARTIAL: 'text-teal-700 dark:text-teal-400',
   B_HOMOLOGY: 'text-indigo-700 dark:text-indigo-400',
@@ -54,9 +56,16 @@ export const TractabilityFunnel: React.FC<TractabilityFunnelProps> = ({
     return qed !== undefined && qed !== null && qed >= 0.5;
   }).length;
   const bioactiveCount = bgcs.filter((b) => isHighBioactivity(b.bioactivity_properties)).length;
-  // A stage whose values were never computed shows an empty state, not a count of 0.
+  // T430 (decision 52): a stage whose tool gave the sample nothing is not a count of 0 ("0 of 9" for a RAIChU that was skipped, an ADMET-AI that
+  // failed): it says the tool's state over the sample and the reasons the records recorded (`StageToolState`, `utils/toolStates.ts`).
+  const structureTools = summarizeStep(bgcs, 'chemical_structure');
+  const bioactivityTools = summarizeStep(bgcs, 'bioactivity_properties');
+  const toolOf = (summaries: ToolSummary[], tool: string): ToolSummary | undefined => summaries.find((summary) => summary.tool === tool);
+  const raichu = toolOf(structureTools, 'raichu');
+  const admet = toolOf(bioactivityTools, 'admet_ai');
+  const scores = toolOf(bioactivityTools, 'bioactivity_scores');
   const qedComputed = bgcs.some((b) => b.bioactivity_properties?.qed != null);
-  const scoresComputed = bgcs.some((b) => bioactivityScores(b.bioactivity_properties) !== null);
+  const scoresComputed = scores !== undefined && scores.counts.answered > 0;
 
   // Each funnel stage carries the badge of the pipeline step that produces what it counts (the catalogue's, T253).
   const stages = [
@@ -77,6 +86,7 @@ export const TractabilityFunnel: React.FC<TractabilityFunnelProps> = ({
       name: 'Synthesized Structures',
       count: smilesCount,
       desc: 'RAIChU 2D chemical scaffolds',
+      toolState: smilesCount === 0 ? raichu : undefined,
       note: partialCount > 0 ? `${partialCount} partial (wildcard atom): kept, not scored` : undefined,
       color: 'from-teal-500 to-emerald-500',
       textColor: 'text-emerald-700 dark:text-emerald-400',
@@ -89,7 +99,7 @@ export const TractabilityFunnel: React.FC<TractabilityFunnelProps> = ({
       name: 'Drug-Like Scaffolds',
       count: drugLikeCount,
       desc: 'QED ≥ 0.50 & Lipinski compliant',
-      notComputed: qedComputed ? undefined : 'ADMET-AI produced no QED for this sample',
+      toolState: qedComputed ? undefined : admet,
       color: 'from-emerald-500 to-amber-500',
       textColor: 'text-amber-700 dark:text-amber-400',
       bgLight: 'bg-amber-50 dark:bg-amber-950/40',
@@ -101,7 +111,7 @@ export const TractabilityFunnel: React.FC<TractabilityFunnelProps> = ({
       name: 'High Bioactivity Hits',
       count: bioactiveCount,
       desc: 'Propensity score ≥ 0.60',
-      notComputed: scoresComputed ? undefined : BIOACTIVITY_NOT_COMPUTED_REASON,
+      toolState: scoresComputed ? undefined : scores,
       color: 'from-amber-500 to-purple-500',
       textColor: 'text-purple-700 dark:text-purple-400',
       bgLight: 'bg-purple-50 dark:bg-purple-950/40',
@@ -136,7 +146,7 @@ export const TractabilityFunnel: React.FC<TractabilityFunnelProps> = ({
           const isSelected = activeStage === st.id;
           const pctOfTotal = total > 0 ? ((st.count / total) * 100).toFixed(0) : '0';
 
-          if (st.notComputed) {
+          if (st.toolState) {
             return (
               <div
                 key={st.id}
@@ -152,7 +162,7 @@ export const TractabilityFunnel: React.FC<TractabilityFunnelProps> = ({
                   </div>
                 </div>
                 <div className="mt-3">
-                  <BioactivityNotComputed reason={st.notComputed} />
+                  <StageToolState summary={st.toolState} />
                 </div>
               </div>
             );
@@ -227,7 +237,8 @@ export const TractabilityFunnel: React.FC<TractabilityFunnelProps> = ({
           </p>
         ) : (
           <div className="mt-2 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
-            {routes.groups.map((group) => {
+            {/* a route no cluster took is not a button with a 0 in it (T430): there is nothing to filter to; the one chosen stays, so it can be left */}
+            {routes.groups.filter((group) => group.count > 0 || routeFilterId(group.id) === activeStage).map((group) => {
               const stageId = routeFilterId(group.id);
               const isSelected = activeStage === stageId;
               const route = asRoute(group.id);

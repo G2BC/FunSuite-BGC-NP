@@ -24,20 +24,12 @@ import { MobilomeDeepDive } from '../components/inspector/MobilomeDeepDive';
 import { ToolConsensusMatrix } from '../components/inspector/ToolConsensusMatrix';
 import { SyntenyTab } from '../components/inspector/SyntenyTab';
 import { GeneFeatureTable } from '../components/inspector/GeneFeatureTable';
-import { ChemicalStructureViewer } from '../components/structure/ChemicalStructureViewer';
-import { AssemblyRibbon } from '../components/structure/AssemblyRibbon';
-import { CatalyticDomainTable } from '../components/structure/CatalyticDomainTable';
-import { RippPrecursorViewer } from '../components/structure/RippPrecursorViewer';
-import { ChemicalStructureRoutingPanel } from '../components/structure/ChemicalStructureRoutingPanel';
-import { BgcMapScorecard } from '../components/structure/BgcMapScorecard';
+import { ChemicalStructureTab } from '../components/structure/ChemicalStructureTab';
 import { ClassificationTab } from '../components/classification/ClassificationTab';
 import { BioactivityTab } from '../components/bioactivity/BioactivityTab';
-import { noEngineWords } from '../utils/chemicalStructureRecord';
 import { BGC_ANNOTATE, BIOACTIVITY_PROPERTIES, CHEMICAL_CLASSIFICATION, CHEMICAL_STRUCTURE, stepLabel } from '../utils/steps';
 import { BgcAnnotationPanel } from '../components/annotation/BgcAnnotationPanel';
-import { firstDrawableCalls } from '../utils/firstDrawableCall';
 import { hasStructure } from '../utils/structureRoute';
-import { withheldReason } from '../utils/structureCompleteness';
 import { revealFocused } from '../utils/focusScroll';
 import { bgcRoute, type BgcTabId } from '../utils/bgcRoute';
 
@@ -152,13 +144,6 @@ export const VisualizerPage: React.FC<VisualizerPageProps> = ({ bgcId, tab: rout
   // T231: the Chemical Structure tab is marked when the Chemical Structure step holds a structure for the cluster (an Assembled record with a SMILES); a Partial
   // record is not "Tier A" any more, it holds building blocks only.
   const structureHeld = hasStructure(currentBgc.structure_prediction);
-  // T203: the empty domain list and monomers of a record the Chemical Structure step ran no structure engine for are "The Chemical Structure step did not look", not "none
-  // found": its words (`noEngineWords`, built on `isBypassed()`, the one definition; T244: in the route's word, "bypassed" for an
-  // older report) go down to the three components that would otherwise word an empty list as a finding.
-  const noEngine = noEngineWords(currentBgc.structure_prediction);
-  // T239: the A domains whose module took the first call RAIChU can draw and not the tool's top call, read once and handed to the
-  // two views that print each side of it (the ribbon the call drawn, the table the top call).
-  const firstDrawable = firstDrawableCalls(currentBgc.structure_prediction);
   const qed = currentBgc.bioactivity_properties?.qed;
   const shownTab: TabId = activeTab ?? (hasChemicalData ? 'structure' : 'genes');
 
@@ -173,7 +158,8 @@ export const VisualizerPage: React.FC<VisualizerPageProps> = ({ bgcId, tab: rout
       id: 'structure',
       label: stepLabel(CHEMICAL_STRUCTURE),
       icon: Atom,
-      count: noEngine ? undefined : currentBgc.structure_prediction?.a_domains?.length,
+      // T430: a count of 0 is not drawn (a Partial or RiPP record has no A or AT domain; the tab's list says why)
+      count: currentBgc.structure_prediction?.a_domains?.length || undefined,
       highlight: structureHeld,
     },
     {
@@ -322,52 +308,9 @@ export const VisualizerPage: React.FC<VisualizerPageProps> = ({ bgcId, tab: rout
           <BgcAnnotationPanel bgc={currentBgc} selectedGene={selectedGene} onSelectGene={setSelectedGene} />
         )}
 
+        {/* T430: a card for a result, one list of the tools that gave this cluster nothing (components/structure/ChemicalStructureTab) */}
         {shownTab === 'structure' && (
-          <div className="space-y-6">
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-              <div className="lg:col-span-7">
-                <ChemicalStructureViewer
-                  prediction={currentBgc.structure_prediction}
-                  bgcId={currentBgc.consolidated_id}
-                />
-              </div>
-              <div className="lg:col-span-5 space-y-6">
-                <BgcMapScorecard
-                  score={currentBgc.structure_prediction?.bgc_map_match_score}
-                  bgcId={currentBgc.consolidated_id}
-                  withheldReason={withheldReason(currentBgc.structure_prediction, 'bgc_map')}
-                  noEngine={noEngine}
-                />
-                {currentBgc.structure_prediction && (
-                  <RippPrecursorViewer prediction={currentBgc.structure_prediction} />
-                )}
-              </div>
-            </div>
-
-            {/* T236: the cores and their routes and reasons, the analog hit and antiSMASH's core structure (a route-bearing record only) */}
-            <ChemicalStructureRoutingPanel key={currentBgc.consolidated_id} prediction={currentBgc.structure_prediction} />
-
-            {currentBgc.structure_prediction?.predicted_monomer_sequence && (
-              <AssemblyRibbon
-                monomers={currentBgc.structure_prediction.predicted_monomer_sequence}
-                domains={currentBgc.structure_prediction.a_domains || []}
-                selectedDomainId={selectedDomainId}
-                onSelectDomain={selectDomain}
-                noEngine={noEngine}
-                firstDrawable={firstDrawable}
-              />
-            )}
-
-            {currentBgc.structure_prediction?.a_domains && (
-              <CatalyticDomainTable
-                domains={currentBgc.structure_prediction.a_domains}
-                selectedDomainId={selectedDomainId}
-                onSelectDomain={selectDomain}
-                noEngine={noEngine}
-                firstDrawable={firstDrawable}
-              />
-            )}
-          </div>
+          <ChemicalStructureTab bgc={currentBgc} selectedDomainId={selectedDomainId} onSelectDomain={selectDomain} />
         )}
 
         {shownTab === 'classification' && <ClassificationTab bgc={currentBgc} />}

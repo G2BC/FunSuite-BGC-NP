@@ -7,7 +7,8 @@ table (T11). ADMET-AI (T40) runs unless ``skip_admet_ai=True``; a missing
 ``admet_predict`` raises :class:`~funsuite_bgc_np.admet_ai.AdmetAiUnavailableError`. The
 Deep-PK web service (T91) is called only with ``deeppk=True`` (opt-in, T95): the SMILES are then
 sent to the University of Queensland server, which keeps them 7 days, and an unreachable service
-raises :class:`~funsuite_bgc_np.deeppk.DeepPKError`. Without it nothing is sent and every
+is recorded (``metadata.deeppk.error`` and each record's ``metadata.deeppk_error``, T433) while the
+report is still written with the other values. Without it nothing is sent and every
 ``deeppk`` block is ``null``.
 """
 
