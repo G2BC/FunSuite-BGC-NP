@@ -11,6 +11,7 @@ from typing import Any
 from Bio import SeqIO
 from Bio.SeqRecord import SeqRecord
 
+from ...antismash_region_comment import AntismashRegionCommentError, read_region_bounds
 from ...mibig_blast import kcb_pair_record
 from ..models import ANTISMASH_CASSIS_TOOL, CassisBoundaryEvidence, upstream_method
 from ..ontology import standardize_scaffold_name
@@ -658,7 +659,7 @@ class AntiSMASHParser(BaseParser):
                 )
 
     @staticmethod
-    def _region_span(rec: SeqRecord) -> tuple[int, int]:
+    def _region_span(rec: SeqRecord, source: Path | str | None = None) -> tuple[int, int]:
         """Return the region's 1-based inclusive span in the parent record.
 
         antiSMASH records the offsets in the `##antiSMASH-Data##` structured comment
@@ -666,28 +667,14 @@ class AntiSMASHParser(BaseParser):
         the same Biopython convention as the JSON: `Orig. start` is 0-based inclusive and
         `Orig. end` is exclusive. Biopython parses that block into
         `annotations['structured_comment']['antiSMASH-Data']`, never into `comment`.
-        A record without the block is a whole record, so it spans 1..len(rec).
+        A record without the block is a whole record, so it spans 1..len(rec). A bound antiSMASH wrote
+        fuzzy (`Orig. start :: <2273972`, T259) is the number without its marker; a comment that cannot be
+        read raises `AntismashRegionCommentError` naming `source` (T442, `antismash_region_comment.py`).
         """
-        structured = rec.annotations.get("structured_comment") or {}
-        as_data = structured.get("antiSMASH-Data") or {}
-
-        def _read(key: str) -> int | None:
-            value = as_data.get(key)
-            if value is None:
-                return None
-            try:
-                # A region grown over a CASSIS subregion starts at a partial gene feature, and antiSMASH writes the
-                # fuzzy start as such (`Orig. start :: <2273972`, T259): the marker is not part of the number.
-                return int(str(value).strip().lstrip("<>"))
-            except ValueError:
-                return None
-
-        orig_start = _read("Orig. start")
-        orig_end = _read("Orig. end")
-        if orig_start is None and orig_end is None:
+        bounds = read_region_bounds(rec, source)  # fuzzy `<2273972` read, anything unreadable raises (T442)
+        if bounds is None:
             return 1, len(rec)
-        start = (orig_start or 0) + 1
-        end = orig_end if orig_end is not None else (orig_start or 0) + len(rec)
+        start, end = bounds.span
         return start, max(end, start)
 
     def _parse_region_gbks(
@@ -743,7 +730,11 @@ class AntiSMASHParser(BaseParser):
                 else:
                     scaffold = candidate_scaff
 
-                orig_start, orig_end = self._region_span(rec)
+                try:
+                    orig_start, orig_end = self._region_span(rec, r_file)
+                except AntismashRegionCommentError as exc:
+                    self._notes.append(f"{exc}: the region is dropped, not read from an origin of 0")
+                    continue
 
                 raw_class = "Other"
                 for feat in rec.features:
