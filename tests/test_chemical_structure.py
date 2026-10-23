@@ -3113,6 +3113,180 @@ class TestPartialStructures:
 # ==============================================================================
 
 
+class TestToolMissRecordsOfTheRecord:
+    """T430 (decision 52): a record says why a tool meant to run for it gave nothing, in its own ``metadata``."""
+
+    READY = {"ready": True, "errors": [], "packages": {}, "assets": {}}
+
+    def _run(
+        self,
+        tmp_path: Path,
+        bgcs: list[ConsolidatedBGC],
+        smiles: dict[str, str],
+        *,
+        batch: Any = None,
+        health: dict[str, Any] | None = None,
+        region: bool = True,
+        **flags: Any,
+    ) -> ChemicalStructureReport:
+        report = ConsolidatedSampleReport(sample_id="GCA_T430.1", created_at="2026-10-23T00:00:00Z", bgcs=bgcs)
+        in_file = tmp_path / "fungi_bgc_consolidated.json"
+        in_file.write_text(report.model_dump_json(), encoding="utf-8")
+        gbk = tmp_path / "region001.gbk"
+        gbk.write_text("LOCUS x\n", encoding="utf-8")
+
+        def fake_structure(self: Any, bgc: ConsolidatedBGC, domains: Any, **kwargs: Any) -> dict:
+            return {"smiles": smiles[bgc.consolidated_id], "details": {}}
+
+        def fake_batch(map_jobs: Any = None, **kwargs: Any) -> dict[str, Any]:
+            return {
+                "mac": {},
+                "map": {
+                    key: {"result": [{"match_score": 0.61, "warnings": [], "method": "upstream:bgc-map@zenodo-20688675"}]}
+                    for key in map_jobs
+                },
+            }
+
+        with (
+            patch.object(StachelhausNnRunner, "predict", lambda self, bgc, domains, **kw: domains),
+            patch.object(RaichuRunner, "predict_structure", fake_structure),
+            patch.object(ChemicalStructurePredictor, "_find_bgc_genbank", staticmethod(lambda bgc, **kw: gbk if region else None)),
+            patch("funsuite_bgc_np.bgc_mac_map.check_bgc_mac_map_assets", return_value=health or self.READY),
+            patch("funsuite_bgc_np.bgc_mac_map.run_bgc_mac_map_batch", side_effect=batch or fake_batch),
+        ):
+            return ChemicalStructurePredictor().process_sample(
+                input_path=in_file, output_path=tmp_path / "chemical_structure" / "chemical_structure.json", **flags
+            )
+
+    @staticmethod
+    def _by_id(report: ChemicalStructureReport) -> dict[str, TierAStructurePrediction]:
+        return {p.bgc_id: p for p in report.predictions}
+
+    def test_a_skipped_bgc_map_is_named_on_the_record_it_would_have_scored(
+        self, tmp_path: Path, mock_nrps_bgc: ConsolidatedBGC, mock_terpene_bgc: ConsolidatedBGC
+    ) -> None:
+        report = self._run(tmp_path, [mock_nrps_bgc, mock_terpene_bgc], {"BGC_001_scaffold_1": WHOLE_SMILES}, skip_bgc_map=True)
+        records = self._by_id(report)
+        assert records["BGC_001_scaffold_1"].metadata["bgc_map_error"] == "skipped (--skip-bgc-map)"
+        # a record BGC-MAP was never going to reach (a route with no structure) is not blamed on the flag
+        assert "bgc_map_error" not in records["BGC_002_scaffold_1"].metadata
+
+    def test_a_scored_record_has_no_reason_and_neither_has_a_partial_structure(
+        self, tmp_path: Path, mock_nrps_bgc: ConsolidatedBGC
+    ) -> None:
+        second_nrps = mock_nrps_bgc.model_copy(update={"consolidated_id": "BGC_003_scaffold_1"})
+        report = self._run(
+            tmp_path, [mock_nrps_bgc, second_nrps], {"BGC_001_scaffold_1": WHOLE_SMILES, "BGC_003_scaffold_1": WILDCARD_SMILES}
+        )
+        records = self._by_id(report)
+        assert records["BGC_001_scaffold_1"].bgc_map_match_score == 0.61 and "bgc_map_error" not in records["BGC_001_scaffold_1"].metadata
+        # a fragment is withheld on purpose: metadata.withheld.bgc_map says so, and it is not a failure
+        assert "bgc_map_error" not in records["BGC_003_scaffold_1"].metadata
+        assert "bgc_map" in records["BGC_003_scaffold_1"].metadata["withheld"]
+
+    def test_a_miss_carries_the_reports_warning_for_this_bgc_and_the_run_wide_ones(
+        self, tmp_path: Path, mock_nrps_bgc: ConsolidatedBGC
+    ) -> None:
+        second_nrps = mock_nrps_bgc.model_copy(update={"consolidated_id": "BGC_003_scaffold_1"})
+
+        def batch(map_jobs: Any = None, **kwargs: Any) -> dict[str, Any]:
+            return {
+                "mac": {},
+                "map": {
+                    "0": {"error": "ValueError: RDKit could not parse SMILES 'bad'"},
+                    "1": {"result": [{"match_score": None, "warnings": ["no CDS translation to embed"], "method": "m"}]},
+                },
+            }
+
+        report = self._run(
+            tmp_path, [mock_nrps_bgc, second_nrps], {"BGC_001_scaffold_1": WHOLE_SMILES, "BGC_003_scaffold_1": "NCC(=O)O"}, batch=batch
+        )
+        records = self._by_id(report)
+        assert records["BGC_001_scaffold_1"].metadata["bgc_map_error"] == (
+            "upstream BGC-MAP failed on region001.gbk: ValueError: RDKit could not parse SMILES 'bad'"
+        )
+        assert records["BGC_003_scaffold_1"].metadata["bgc_map_error"] == "no CDS translation to embed"
+        # the report keeps the same texts, and the record's is exactly one of them
+        by_bgc = {w["bgc_id"]: w["message"] for w in report.metadata["bgc_map_warnings"]}
+        assert by_bgc["BGC_001_scaffold_1"] == records["BGC_001_scaffold_1"].metadata["bgc_map_error"]
+
+    def test_a_host_that_is_not_ready_is_said_once_in_the_report_and_on_every_record(
+        self, tmp_path: Path, mock_nrps_bgc: ConsolidatedBGC
+    ) -> None:
+        second_nrps = mock_nrps_bgc.model_copy(update={"consolidated_id": "BGC_003_scaffold_1"})
+        not_ready = {"ready": False, "errors": ["MAP_default.ckpt missing"], "packages": {}, "assets": {}}
+        report = self._run(
+            tmp_path, [mock_nrps_bgc, second_nrps], {"BGC_001_scaffold_1": WHOLE_SMILES, "BGC_003_scaffold_1": "NCC(=O)O"}, health=not_ready
+        )
+        assert [w["message"] for w in report.metadata["bgc_map_warnings"]] == ["BGC-MAP not run: MAP_default.ckpt missing"]
+        for record in report.predictions:
+            assert record.metadata["bgc_map_error"] == "BGC-MAP not run: MAP_default.ckpt missing"
+
+    def test_a_missing_region_file_is_the_reason(self, tmp_path: Path, mock_nrps_bgc: ConsolidatedBGC) -> None:
+        report = self._run(tmp_path, [mock_nrps_bgc], {"BGC_001_scaffold_1": WHOLE_SMILES}, region=False)
+        assert report.predictions[0].metadata["bgc_map_error"] == "no region GenBank file found for BGC-MAP"
+
+    def test_a_miss_with_no_warning_invents_no_reason(self, tmp_path: Path, mock_nrps_bgc: ConsolidatedBGC) -> None:
+        def batch(map_jobs: Any = None, **kwargs: Any) -> dict[str, Any]:
+            return {"mac": {}, "map": {"0": {"result": [{"match_score": None, "warnings": [], "method": "m"}]}}}
+
+        report = self._run(tmp_path, [mock_nrps_bgc], {"BGC_001_scaffold_1": WHOLE_SMILES}, batch=batch)
+        assert report.predictions[0].bgc_map_match_score is None and "bgc_map_error" not in report.predictions[0].metadata
+
+    @pytest.mark.parametrize(
+        ("flags", "reason"),
+        [
+            ({"skip_raichu": True}, "skipped (--skip-raichu)"),
+            ({"engine": "antismash"}, "skipped (--engine antismash runs no RAIChU)"),
+        ],
+    )
+    def test_raichu_that_did_not_run_for_an_assembled_record_says_why(
+        self, tmp_path: Path, mock_nrps_bgc: ConsolidatedBGC, flags: dict[str, Any], reason: str
+    ) -> None:
+        report = self._run(tmp_path, [mock_nrps_bgc], {"BGC_001_scaffold_1": WHOLE_SMILES}, skip_bgc_map=True, **flags)
+        record = report.predictions[0]
+        assert record.structure_route == "A_ASSEMBLE" and record.metadata["raichu_error"] == reason
+        assert "RAIChU" not in record.metadata["tools_executed"]
+
+    def test_raichu_that_ran_has_no_raichu_error_and_a_run_without_paras_has_no_paras_key(
+        self, tmp_path: Path, mock_nrps_bgc: ConsolidatedBGC, mock_terpene_bgc: ConsolidatedBGC
+    ) -> None:
+        report = self._run(tmp_path, [mock_nrps_bgc, mock_terpene_bgc], {"BGC_001_scaffold_1": WHOLE_SMILES}, skip_bgc_map=True)
+        for record in report.predictions:
+            assert "raichu_error" not in record.metadata and "paras_requested" not in record.metadata
+
+    def test_a_run_that_asked_for_paras_says_so_on_every_record(
+        self, tmp_path: Path, mock_nrps_bgc: ConsolidatedBGC, mock_terpene_bgc: ConsolidatedBGC
+    ) -> None:
+        class Paras:
+            tool = "PARAS"
+            version = "2.0.2"
+            runs = 0
+
+            def reset(self) -> None: ...
+            def prepare(self, proteins: Any) -> None: ...
+            def take_warnings(self, bgc_id: str) -> list[dict[str, Any]]:
+                return []
+            def annotate(self, bgc_id: str, domains: Any, loci: Any, proteins: Any) -> Any:
+                return domains
+            def report_metadata(self, predictions: Any = ()) -> dict[str, Any]:
+                return {"tool": self.tool}
+
+        report = ConsolidatedSampleReport(
+            sample_id="GCA_T430.1", created_at="2026-10-23T00:00:00Z", bgcs=[mock_nrps_bgc, mock_terpene_bgc]
+        )
+        in_file = tmp_path / "fungi_bgc_consolidated.json"
+        in_file.write_text(report.model_dump_json(), encoding="utf-8")
+        with (
+            patch.object(StachelhausNnRunner, "predict", lambda self, bgc, domains, **kw: domains),
+            patch.object(RaichuRunner, "predict_structure", lambda self, bgc, domains, **kw: {"smiles": WHOLE_SMILES, "details": {}}),
+        ):
+            result = ChemicalStructurePredictor(paras=Paras()).process_sample(  # type: ignore[arg-type]
+                input_path=in_file, output_path=tmp_path / "chemical_structure" / "chemical_structure.json", skip_bgc_map=True
+            )
+        assert [p.metadata.get("paras_requested") for p in result.predictions] == [True, True]
+
+
 class TestRecordedFailures:
     """A failure is loud, or recorded with its reason where the reader of the report sees it."""
 

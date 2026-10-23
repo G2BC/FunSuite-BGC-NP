@@ -2,13 +2,11 @@ import React from 'react';
 import { FlaskConical } from 'lucide-react';
 import type { TierAStructurePrediction } from '../../types/bgc';
 import {
-  HINT_DRAWING_NONE,
+  hintDrawingNone,
   HINT_DRAWING_REGION,
   HINT_DRAWN,
   HINT_MEANING,
-  HINT_NONE,
   HINT_NOT_DRAWN,
-  HINT_NOT_RECORDED,
   HINT_TITLE,
   HINT_WILDCARD_KEY,
   hintDrawingName,
@@ -67,7 +65,9 @@ const HintDrawing: React.FC<{ group: HintGroupView; drawing: Extract<HintDrawing
  */
 export const HintSmilesBlock: React.FC<{ prediction?: TierAStructurePrediction | null }> = ({ prediction }) => {
   const view = hintSmiles(prediction);
-  if (!view) return null;
+  // No hint, no block (T430, decision 52): a card with "No antiSMASH core structure is recorded" in it is not drawn. The tab says once that the
+  // record holds none of the evidence (`NothingRecordedLine`).
+  if (!view || view.state !== 'hints') return null;
   return (
     <section
       aria-labelledby="hint-smiles-heading"
@@ -81,12 +81,7 @@ export const HintSmilesBlock: React.FC<{ prediction?: TierAStructurePrediction |
         </h4>
       </div>
 
-      {view.state !== 'hints' ? (
-        <p className="text-xs italic text-slate-700 dark:text-slate-300 break-words" data-testid="hint-smiles-empty">
-          {view.state === 'none' ? HINT_NONE : HINT_NOT_RECORDED}
-        </p>
-      ) : (
-        <>
+      <>
           <div className="space-y-1 text-xs text-slate-700 dark:text-slate-300">
             <p>{HINT_MEANING}</p>
             {view.drawingsRecorded ? (
@@ -129,7 +124,7 @@ export const HintSmilesBlock: React.FC<{ prediction?: TierAStructurePrediction |
                 {group.drawing.state === 'drawn' && <HintDrawing group={group} drawing={group.drawing} />}
                 {group.drawing.state === 'none' && (
                   <p className="text-xs italic text-slate-700 dark:text-slate-300 break-words" data-testid="hint-drawing-none">
-                    {HINT_DRAWING_NONE}
+                    {hintDrawingNone(group.drawing.reason)}
                   </p>
                 )}
                 {group.drawing.state === 'not_found' && (
@@ -209,8 +204,7 @@ export const HintSmilesBlock: React.FC<{ prediction?: TierAStructurePrediction |
               </li>
             ))}
           </ul>
-        </>
-      )}
+      </>
     </section>
   );
 };

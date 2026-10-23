@@ -1,7 +1,7 @@
 import React from 'react';
 import { Scissors, ShieldCheck, Cpu, Dna } from 'lucide-react';
 import { TierAStructurePrediction } from '../../types/bgc';
-import { isRippRecord } from '../../utils/structureRoute';
+import { rippCardShown } from '../../utils/chemicalStructureRecord';
 import { funbgcexRippCalls } from '../../utils/funbgcexRippCall';
 import { FunbgcexRippCallBlock } from './FunbgcexRippCallBlock';
 
@@ -11,8 +11,8 @@ interface RippPrecursorViewerProps {
 
 export const RippPrecursorViewer: React.FC<RippPrecursorViewerProps> = ({ prediction }) => {
   // T244: whether the record is a RiPP one is the record's (the route planned the precursor hunter; an older report's own rule),
-  // read by the route helper: never the status text a person reads.
-  if (!isRippRecord(prediction)) return null;
+  // read by the route helper: never the status text a person reads. T430: and it has a candidate or a FunBGCeX call to show.
+  if (!rippCardShown(prediction)) return null;
   const details = prediction.raichu_details || {};
 
   const fullPrecursor = String(details.full_precursor || '');
@@ -26,16 +26,17 @@ export const RippPrecursorViewer: React.FC<RippPrecursorViewerProps> = ({ predic
   const cleavageHypothesis = details.cleavage_hypothesis
     ? String(details.cleavage_hypothesis)
     : null;
-  // T115: a region GenBank the search could not read is not "no motif": the search did not run.
-  const searchError = details.source_mode === 'none' && details.error ? String(details.error) : null;
   const hunterMethod = details.ripp_hunter_method
     ? String(details.ripp_hunter_method)
     : null;
-  // T233: a record whose hunter did not run (no region GenBank, `--skip-ripp`) says so; it is not "no motif supported a boundary".
-  const hunterDidNotRun = prediction.metadata?.ripp_hunter_method === 'not_computed';
   // T372: where the hunter had no antiSMASH region, FunBGCeX's own precursor call, as FunBGCeX wrote it (read by the helper only).
   const funbgcexCall = funbgcexRippCalls(prediction);
   const funbgcexHeadingId = `funbgcex-ripp-call-${prediction.bgc_id.replace(/[^A-Za-z0-9_-]/g, '-')}`;
+
+  // A card with nothing in it is not drawn (T430, decision 52, `rippCardShown` above): it needs a core-peptide candidate the hunter recorded
+  // or a FunBGCeX call. A hunter that was skipped, could not read its GenBank or found no candidate is a row of the tab's list of tools that
+  // gave nothing, with the reason the Chemical Structure step recorded (`utils/toolStates.ts`).
+  const hasCandidate = fullPrecursor !== '' || corePeptide !== '';
 
   // The record says whether a structure came out of the candidate; the card never claims a product that was not rendered.
   const productNote = prediction.predicted_structure_smiles
@@ -56,26 +57,35 @@ export const RippPrecursorViewer: React.FC<RippPrecursorViewerProps> = ({ predic
         <div className="flex min-w-0 max-w-full flex-wrap items-center gap-x-2 gap-y-1.5">
           <div className="flex items-center gap-2">
             <Scissors className="w-4 h-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
-            <h4 className="text-sm font-bold text-slate-800 dark:text-slate-100">
-              Fungal RiPP Precursor & Cleavage Hypothesis
+            <h4 className="text-sm font-bold text-slate-800 dark:text-slate-100 [overflow-wrap:anywhere]">
+              {hasCandidate ? 'Fungal RiPP Precursor & Cleavage Hypothesis' : 'Fungal RiPP Precursor'}
             </h4>
           </div>
-          <span className="max-w-full px-2 py-0.5 rounded-xl text-xs font-semibold bg-emerald-100 dark:bg-emerald-900/60 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700 [overflow-wrap:anywhere]">
-            {rippFamily ? `${rippFamily} (hypothesis)` : 'Family not determined'}
-          </span>
+          {/* The hunter ran and produced a candidate: a family or cleavage it did not determine is its finding, said as such (T22) */}
+          {hasCandidate && (
+            <span className="max-w-full px-2 py-0.5 rounded-xl text-xs font-semibold bg-emerald-100 dark:bg-emerald-900/60 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700 [overflow-wrap:anywhere]">
+              {rippFamily ? `${rippFamily} (hypothesis)` : 'Family not determined'}
+            </span>
+          )}
         </div>
-        <span className="min-w-0 max-w-full text-xs text-slate-600 dark:text-slate-400 font-mono [overflow-wrap:anywhere]">
-          Cleavage hypothesis: {cleavageHypothesis ?? 'not determined'}
-        </span>
+        {hasCandidate && (
+          <span className="min-w-0 max-w-full text-xs text-slate-600 dark:text-slate-400 font-mono [overflow-wrap:anywhere]">
+            Cleavage hypothesis: {cleavageHypothesis ?? 'not determined'}
+          </span>
+        )}
       </div>
 
-      <p className="text-caption text-slate-600 dark:text-slate-400 [overflow-wrap:anywhere]">
-        Family and leader/core boundary come from FunSuite regular-expression rules over the
-        cluster annotation, not from a published RiPP predictor, and are unbenchmarked
-        hypotheses{hunterMethod ? ` (${hunterMethod})` : ''}.
-      </p>
-      {/* T233: the Chemical Structure step no longer assembles the candidate (decision D11); a report written before it holds the linear peptide RAIChU drew. */}
-      <p className="text-caption text-slate-600 dark:text-slate-400 [overflow-wrap:anywhere]">{productNote}</p>
+      {hasCandidate && (
+        <>
+          <p className="text-caption text-slate-600 dark:text-slate-400 [overflow-wrap:anywhere]">
+            Family and leader/core boundary come from FunSuite regular-expression rules over the
+            cluster annotation, not from a published RiPP predictor, and are unbenchmarked
+            hypotheses{hunterMethod ? ` (${hunterMethod})` : ''}.
+          </p>
+          {/* T233: the Chemical Structure step no longer assembles the candidate (decision D11); a report written before it holds the linear peptide RAIChU drew. */}
+          <p className="text-caption text-slate-600 dark:text-slate-400 [overflow-wrap:anywhere]">{productNote}</p>
+        </>
+      )}
 
       {/* Precursor Sequence Visualizer */}
       {fullPrecursor ? (
@@ -106,26 +116,16 @@ export const RippPrecursorViewer: React.FC<RippPrecursorViewerProps> = ({ predic
             )}
           </div>
         </div>
-      ) : (
+      ) : corePeptide ? (
         <div className="mt-2 p-3 rounded-xl bg-white dark:bg-dark-950 border border-slate-200 dark:border-slate-800 text-xs">
           <span className="font-semibold text-slate-700 dark:text-slate-300">
             Hypothesised core:{' '}
           </span>
-          {corePeptide ? (
-            <span className="font-mono font-bold text-emerald-700 dark:text-emerald-400 [overflow-wrap:anywhere]">
-              {corePeptide}
-            </span>
-          ) : (
-            <span className="text-slate-600 dark:text-slate-400 [overflow-wrap:anywhere]">
-              {searchError
-                ? `The precursor search did not run: ${searchError}`
-                : hunterDidNotRun
-                  ? 'The RiPP precursor hunter did not run for this cluster.'
-                  : 'No motif supported a leader/core boundary for this cluster.'}
-            </span>
-          )}
+          <span className="font-mono font-bold text-emerald-700 dark:text-emerald-400 [overflow-wrap:anywhere]">
+            {corePeptide}
+          </span>
         </div>
-      )}
+      ) : null}
 
       <FunbgcexRippCallBlock view={funbgcexCall} headingId={funbgcexHeadingId} />
 

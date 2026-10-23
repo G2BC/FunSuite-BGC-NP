@@ -20,6 +20,8 @@ import { funbgcsEntryOf } from '../../utils/funbgcs';
 import { FunbgcsEntryChip } from '../common/FunbgcsEntry';
 import { useBgcData } from '../../context/BgcDataContext';
 import { WithheldValue } from '../common/PartialStructure';
+import { ToolStateInline } from '../common/ToolStateNote';
+import { structureToolState } from '../../utils/toolStates';
 import { RouteNotRecordedNote, StructureRouteBadge } from '../common/StructureRoute';
 import { routeGroups } from '../../utils/structureRoute';
 import { isPartialStructure, withheldReason } from '../../utils/structureCompleteness';
@@ -158,7 +160,8 @@ export const BgcDataGrid: React.FC<BgcDataGridProps> = ({ bgcs, onInspectBgc }) 
                           </span>
                         )
                       ) : (
-                        <span className="text-slate-500 dark:text-slate-400 text-caption">—</span>
+                        // T430 (decision 52): the state of RAIChU for this cluster, in a word, with the recorded reason as the tooltip; never a dash
+                        <ToolStateInline state={structureToolState(bgc.structure_prediction, 'raichu')!} />
                       )}
                     </td>
 
@@ -169,10 +172,9 @@ export const BgcDataGrid: React.FC<BgcDataGridProps> = ({ bgcs, onInspectBgc }) 
                         <span className="font-bold text-cyan-700 dark:text-cyan-400">
                           {(bgc.structure_prediction.bgc_map_match_score * 100).toFixed(0)}%
                         </span>
-                      ) : withheldReason(bgc.structure_prediction, 'bgc_map') ? (
-                        <WithheldValue reason={withheldReason(bgc.structure_prediction, 'bgc_map') ?? ''} />
                       ) : (
-                        <span className="text-slate-500 dark:text-slate-400">—</span>
+                        // T430: BGC-MAP's state for this cluster (Skipped, Failed, Not asked, No input, Not run ...), its recorded reason as the tooltip
+                        <ToolStateInline state={structureToolState(bgc.structure_prediction, 'bgc_map')!} />
                       )}
                     </td>
 

@@ -1,4 +1,5 @@
 import type { ConsolidatedBGC, RouteReason, StructureRoute, TierAStructurePrediction } from '../types/bgc';
+import { problemsOfStages, routingFailureReason } from './chemicalStructureProblems.ts';
 
 /**
  * The structure route in the words the interface uses (T231, decision D3, `docs/chemical_structure_routing.md` 3.1 and 3.3).
@@ -111,6 +112,45 @@ export function routeWord(route: StructureRoute): string {
 }
 
 /**
+ * Did the Chemical Structure step fail to compute this record's route (T430)? The record carries no route AND a `routing` entry among
+ * its Chemical Structure warnings (`_warn_unrouted`): nothing ran for it, and the entry says why. That is a failure of the structure routing,
+ * not a report written before the routing (which carries neither), so the pages word the two apart: "Routing failed" against "Route not
+ * recorded". Decided from what the record holds, never from its class, status or tier.
+ */
+export function routingFailed(prediction?: TierAStructurePrediction | null): boolean {
+  return !!prediction && recordedRoute(prediction) === null && routingFailureReason(prediction) !== null;
+}
+
+/**
+ * Did a predictor named PARAS call any A domain of the record (T430)? `predictor_calls` is read here only (the T231 scan): the Chemical
+ * Structure states ask this question, they do not read the calls.
+ */
+export function parasCalled(prediction?: TierAStructurePrediction | null): boolean {
+  return (prediction?.a_domains ?? []).some((domain) => (domain.predictor_calls ?? []).some((call) => /paras/i.test(call.tool ?? '')));
+}
+
+/** The word of a record whose route could not be computed. */
+export const ROUTING_FAILED_WORD = 'Routing failed';
+
+/**
+ * Why a record of this route holds no structure, as one sentence for a tool that was not asked (T430): the route's word, that its record holds no
+ * structure engine's output, and the producer's own reason (`NO_STRUCTURE_WHY`). RAIChU and BGC-MAP are not asked on any route but Assembled
+ * (`plan_engines`); the sentence is the route's, never a tool's own claim.
+ */
+export function routeHoldsNoStructure(route: StructureRoute): string {
+  const why = noStructureReason(route);
+  return `The ${ROUTE_WORDS[route]} route holds no structure${why ? ` (${why})` : ''}.`;
+}
+
+/**
+ * Why a Partial record has no RAIChU or BGC-MAP output (T430): the route's sentence (`routeHoldsNoStructure`), or null for a record of any other
+ * route. The four routes that run no structure engine have the `noEngineWords()` sentence instead; the route code is compared here only.
+ */
+export function partialRouteReason(prediction?: TierAStructurePrediction | null): string | null {
+  return recordedRoute(prediction) === 'A_PARTIAL' ? routeHoldsNoStructure('A_PARTIAL') : null;
+}
+
+/**
  * What to call the record: the route's word, or, for an older report, the old word it was stored with (null for no record).
  * A tier that is neither old word is "Route not recorded", never a word of the page's own.
  */
@@ -118,6 +158,7 @@ export function routeLabel(prediction?: TierAStructurePrediction | null): string
   if (!prediction) return null;
   const route = recordedRoute(prediction);
   if (route !== null) return ROUTE_WORDS[route];
+  if (routingFailed(prediction)) return ROUTING_FAILED_WORD;
   if (prediction.tractability_tier === LEGACY_TIER_A || prediction.tractability_tier === LEGACY_BYPASSED) return prediction.tractability_tier;
   return 'Route not recorded';
 }
@@ -276,7 +317,8 @@ export const MIXED_LOCUS_NOTE =
 export function routeExplanation(prediction?: TierAStructurePrediction | null): RouteExplanation | null {
   if (!prediction) return null;
   const route = recordedRoute(prediction);
-  if (route === null) return { reason: null, mixed: false, notRecordedNote: ROUTE_NOT_RECORDED_NOTE, noStructureWhy: null };
+  // A route that could not be computed is not a report written before the routing (T430): its note is the BypassedNotice's routing warning.
+  if (route === null) return { reason: null, mixed: false, notRecordedNote: routingFailed(prediction) ? null : ROUTE_NOT_RECORDED_NOTE, noStructureWhy: null };
   return {
     // a bypassed record's reason is the one `BypassedNotice` draws from `metadata.reason`: not said twice
     reason: isBypassedRecord(prediction) ? null : nonEmptyString(decidingReason(prediction)?.message),
@@ -583,9 +625,6 @@ export type AnalogHitsView =
   | { state: 'none' }
   | { state: 'hits'; hits: AnalogHitView[] };
 
-export const ANALOG_NOT_RECORDED =
-  'The closest characterised cluster is not recorded: this report was written before the Chemical Structure step recorded it. Rerun the Chemical Structure step to record it.';
-export const ANALOG_NONE = 'No characterised cluster is recorded as similar to this one (MIBiG KnownClusterBlast, FunBGCeX Similar BGC).';
 /** D4: a name, an accession and a similarity; setup downloads no MIBiG structure and FunBGCs holds none. */
 export const ANALOG_NO_STRUCTURE = 'No structure is recorded for it: an analog hit is a name, an accession and a similarity.';
 
@@ -626,16 +665,18 @@ export const HINT_DRAWN =
   "Drawn by PIKAChU in the Chemical Structure step from antiSMASH's SMILES, which is shown as text under each drawing; the structure canvas draws FunSuite's own prediction only.";
 /** Under the drawing of a fragment: PIKAChU writes a wildcard atom as a `*` label. */
 export const HINT_WILDCARD_KEY = 'Each * in the drawing is a wildcard atom: a module whose substrate no tool called.';
-/** A hint the Chemical Structure step recorded no drawing for (`svg: null`): PIKAChU could not draw it, and the record's Chemical Structure warnings say why. */
-export const HINT_DRAWING_NONE = 'Not drawn: the Chemical Structure step recorded no drawing of this SMILES (the Chemical Structure warnings name a SMILES PIKAChU could not draw), so it is shown as text.';
+/**
+ * A hint the Chemical Structure step recorded no drawing for (`svg: null`): PIKAChU could not draw it, and the record's Chemical Structure
+ * warnings say why (T430: the sentence prints that warning, as written; a record without it says it gives no reason).
+ */
+export const hintDrawingNone = (reason: string | null): string =>
+  `Not drawn: ${reason ?? NO_REASON_RECORDED_TEXT} The SMILES is shown as text.`;
+const NO_REASON_RECORDED_TEXT = 'The record gives no reason.';
 /** A drawing the record names and the server did not find beside the report. */
 export const hintDrawingNotFound = (file: string): string =>
   `The drawing the Chemical Structure step recorded (${file}) is not beside the report, so the SMILES is shown as text.`;
 /** The name of the scroll region that holds a drawing (T154: a figure kept at its own size scrolls sideways on a narrow screen). */
 export const HINT_DRAWING_REGION = "Drawing of antiSMASH's core structure, not a prediction (scrolls sideways on a narrow screen)";
-export const HINT_NOT_RECORDED =
-  "antiSMASH's core structure is not recorded: this report was written before the Chemical Structure step recorded it. Rerun the Chemical Structure step to record it.";
-export const HINT_NONE = "No antiSMASH core structure is recorded for this cluster's region.";
 
 /** The consumers a hint is withheld from (`HintSmiles.withheld` keys) in the names the interface uses elsewhere. */
 export const WITHHELD_CONSUMER_WORDS: Readonly<Record<string, string>> = {
@@ -654,7 +695,7 @@ export const WITHHELD_CONSUMER_WORDS: Readonly<Record<string, string>> = {
  */
 export type HintDrawingView =
   | { state: 'not_recorded' }
-  | { state: 'none' }
+  | { state: 'none'; reason: string | null }
   | { state: 'not_found'; file: string }
   | { state: 'drawn'; file: string; markup: string; drawnBy: string | null };
 
@@ -689,7 +730,7 @@ export type HintView =
 function hintDrawing(hint: Record<string, unknown>): HintDrawingView {
   if (!Object.prototype.hasOwnProperty.call(hint, 'svg')) return { state: 'not_recorded' };
   const file = nonEmptyString(hint.svg);
-  if (file === null) return { state: 'none' };
+  if (file === null) return { state: 'none', reason: null };
   const markup = nonEmptyString(hint.svg_content);
   if (markup === null || !/^\s*<svg[\s>]/.test(markup)) return { state: 'not_found', file };
   return { state: 'drawn', file, markup, drawnBy: nonEmptyString(hint.svg_method) };
@@ -774,18 +815,27 @@ export function hintSmiles(prediction?: TierAStructurePrediction | null): HintVi
     }
   }
   if (groups.length === 0) return { state: 'none' };
+  // T430: a hint PIKAChU could not draw carries the warning that says so (`routing-evidence`: "the hint_smiles <SMILES> of <region> was not
+  // drawn (<why>)", or the sample's "no hint_smiles could be drawn: <why>"), as recorded.
+  const drawingProblems = problemsOfStages(prediction, 'routing-evidence').map((problem) => problem.message);
+  for (const group of groups) {
+    if (group.drawing.state !== 'none') continue;
+    const messages = drawingProblems.filter((message) => message.includes(`hint_smiles ${group.smiles} `) || message.startsWith('no hint_smiles could be drawn'));
+    group.drawing = { state: 'none', reason: messages.length > 0 ? messages.join('; ') : null };
+  }
   return { state: 'hints', groups, drawingsRecorded: groups.some((group) => group.drawing.state !== 'not_recorded') };
 }
 
 // --- groups: the funnel's route strip and its filter ----------------------------------------------------------------------
 
 /** Where one cluster stands: one of the six routes, or what an older / absent record leaves. */
-export type RouteGroupId = StructureRoute | 'LEGACY_TIER_A' | 'LEGACY_BYPASSED' | 'NOT_RECORDED' | 'NO_CHEMICAL_STRUCTURE_RECORD';
+export type RouteGroupId = StructureRoute | 'ROUTING_FAILED' | 'LEGACY_TIER_A' | 'LEGACY_BYPASSED' | 'NOT_RECORDED' | 'NO_CHEMICAL_STRUCTURE_RECORD';
 
 export const LEGACY_GROUPS: readonly RouteGroupId[] = ['LEGACY_TIER_A', 'LEGACY_BYPASSED', 'NOT_RECORDED'];
 
 export const GROUP_WORDS: Readonly<Record<RouteGroupId, string>> = {
   ...ROUTE_WORDS,
+  ROUTING_FAILED: ROUTING_FAILED_WORD,
   LEGACY_TIER_A: 'Tier A (route not recorded)',
   LEGACY_BYPASSED: 'Bypassed (route not recorded)',
   NOT_RECORDED: 'Route not recorded',
@@ -797,6 +847,7 @@ export function routeGroupOf(bgc: Pick<ConsolidatedBGC, 'structure_prediction'>)
   if (!prediction) return 'NO_CHEMICAL_STRUCTURE_RECORD';
   const route = recordedRoute(prediction);
   if (route !== null) return route;
+  if (routingFailed(prediction)) return 'ROUTING_FAILED';
   if (prediction.tractability_tier === LEGACY_TIER_A) return 'LEGACY_TIER_A';
   if (prediction.tractability_tier === LEGACY_BYPASSED) return 'LEGACY_BYPASSED';
   return 'NOT_RECORDED';
@@ -809,7 +860,7 @@ export interface RouteGroup {
 }
 
 export interface RouteGroups {
-  /** The six routes in the design's order, then the groups an older or absent record leaves that are not empty. */
+  /** The six routes in the design's order, then the groups a failed routing (T430), an older or an absent record leaves that are not empty. */
   groups: RouteGroup[];
   /** True when at least one record carries its route (the six words are then all listed, with their zeros). */
   anyRouted: boolean;
@@ -834,6 +885,7 @@ export function routeGroups(bgcs: ReadonlyArray<Pick<ConsolidatedBGC, 'structure
   const anyRouted = STRUCTURE_ROUTES.some((route) => (tally.get(route) ?? 0) > 0);
   const listed: RouteGroupId[] = [
     ...(anyRouted ? STRUCTURE_ROUTES : []),
+    ...((tally.get('ROUTING_FAILED') ?? 0) > 0 ? (['ROUTING_FAILED'] as RouteGroupId[]) : []),
     ...LEGACY_GROUPS.filter((id) => (tally.get(id) ?? 0) > 0),
     ...(tally.get('NO_CHEMICAL_STRUCTURE_RECORD') ? (['NO_CHEMICAL_STRUCTURE_RECORD'] as RouteGroupId[]) : []),
   ];

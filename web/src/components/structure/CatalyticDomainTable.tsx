@@ -7,7 +7,7 @@ import {
   FirstDrawableNotes,
   noteFor,
 } from '../../utils/firstDrawableCall';
-import { DOMAINS_EMPTY, type NoEngineWords } from '../../utils/chemicalStructureRecord';
+import { NO_CALL, hasCall, noCallReasons } from '../../utils/domainCalls';
 
 // Both selection props are required (T175): the page owns the one selected domain and shares it with the assembly ribbon, so a
 // caller that forgets them fails the type check instead of drawing rows that look clickable and do nothing.
@@ -16,11 +16,6 @@ interface CatalyticDomainTableProps {
   /** The selected domain's id (the page's one selection, shared with `AssemblyRibbon`), or null. */
   selectedDomainId: string | null;
   onSelectDomain: (domain: ADomainFeature) => void;
-  /**
-   * The words for a record the Chemical Structure step ran no structure engine for (`noEngineWords`, T203, T244: in its route's word), or null: the Chemical Structure step did
-   * not harvest domains, which is not "none detected". Required: a caller that forgets it fails the type check.
-   */
-  noEngine: NoEngineWords | null;
   /**
    * The A domains whose module of the structure took the first call RAIChU can draw and not the tool's top call, which is the call
    * this table lists (`firstDrawableCalls`, T239; an empty map for a record that has none). Required, like `noEngine`.
@@ -32,7 +27,6 @@ export const CatalyticDomainTable: React.FC<CatalyticDomainTableProps> = ({
   domains,
   selectedDomainId,
   onSelectDomain,
-  noEngine,
   firstDrawable,
 }) => {
   const [expandedDomainId, setExpandedDomainId] = useState<string | null>(null);
@@ -48,13 +42,9 @@ export const CatalyticDomainTable: React.FC<CatalyticDomainTableProps> = ({
     if (selectedDomainId) rowRefs.current.get(selectedDomainId)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }, [selectedDomainId]);
 
-  if (!domains || domains.length === 0) {
-    return (
-      <div className="p-6 rounded-xl bg-slate-50 dark:bg-dark-950/60 border border-slate-200 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400 italic text-center">
-        {noEngine ? noEngine.domains : DOMAINS_EMPTY}
-      </div>
-    );
-  }
+  // No domain, no table (T430, decision 52): a frame with a sentence in it is not drawn. Why there is none (a route that runs no
+  // structure engine and keeps no A-domain call, a record with no A or AT domain) is a row of the tab's list of tools that gave nothing.
+  if (!domains || domains.length === 0) return null;
 
   const toggleExpand = (id: string, e: React.MouseEvent) => {
     e.stopPropagation();
@@ -115,7 +105,7 @@ export const CatalyticDomainTable: React.FC<CatalyticDomainTableProps> = ({
                     }}
                     role="row"
                     tabIndex={0}
-                    aria-label={`Domain ${dom.domain_id}, predicted substrate ${dom.predicted_substrate || 'N/A'}${note ? `. ${note.summary}` : ''}`}
+                    aria-label={`Domain ${dom.domain_id}, ${hasCall(dom) ? `predicted substrate ${dom.predicted_substrate}` : 'no substrate called'}${note ? `. ${note.summary}` : ''}`}
                     aria-current={isSelected ? 'true' : undefined}
                     onClick={() => onSelectDomain(dom)}
                     onKeyDown={(e) => {
@@ -161,7 +151,14 @@ export const CatalyticDomainTable: React.FC<CatalyticDomainTableProps> = ({
 
                     {/* Predicted Substrate */}
                     <td className="py-3 whitespace-nowrap font-mono font-bold text-slate-800 dark:text-slate-100">
-                      {dom.predicted_substrate || 'N/A'}
+                      {hasCall(dom) ? (
+                        dom.predicted_substrate
+                      ) : (
+                        <span className="font-sans text-xs font-semibold text-slate-700 dark:text-slate-300" title={noCallReasons(dom).join('; ') || undefined}>
+                          {NO_CALL}
+                          {noCallReasons(dom).length > 0 && <span className="sr-only">: {noCallReasons(dom).join('; ')}</span>}
+                        </span>
+                      )}
                     </td>
 
                     {/* Confidence Progress Bar */}
@@ -179,7 +176,10 @@ export const CatalyticDomainTable: React.FC<CatalyticDomainTableProps> = ({
                           </span>
                         </div>
                       ) : (
-                        <span className="text-slate-500 dark:text-slate-400">N/A</span>
+                        <span className="text-slate-600 dark:text-slate-400">
+                          <span aria-hidden="true">&mdash;</span>
+                          <span className="sr-only">no confidence recorded</span>
+                        </span>
                       )}
                     </td>
 
@@ -190,7 +190,10 @@ export const CatalyticDomainTable: React.FC<CatalyticDomainTableProps> = ({
                           {dom.signature_code}
                         </code>
                       ) : (
-                        <span className="text-slate-500 dark:text-slate-400 text-caption italic">N/A</span>
+                        <span className="text-slate-600 dark:text-slate-400 text-caption">
+                          <span aria-hidden="true">&mdash;</span>
+                          <span className="sr-only">no signature code recorded</span>
+                        </span>
                       )}
                     </td>
 

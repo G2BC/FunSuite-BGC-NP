@@ -717,6 +717,7 @@ class TestChemicalStructureRecordsRippFailures:
         assert pred.raichu_details == {} and pred.metadata["ripp_hunter_method"] == "not_computed"
         assert pred.metadata["engine"] == "ensemble"  # no engine is credited that did not run
         assert pred.status == TractabilityGate.STATUS_RIPP
+        assert pred.metadata["ripp_hunter_error"] == "skipped (--skip-ripp)"  # T430: the web names the flag
 
     @staticmethod
     def _region_of(as_dir: Path, scaffold: str, orig_start: int, orig_end: int) -> Path:
@@ -762,6 +763,7 @@ class TestChemicalStructureRecordsRippFailures:
         assert warning["stage"] == "ripp-hunter" and warning["bgc_id"] == "BGC_RIPP_001" and warning["file"] is None
         assert warning["message"].startswith("RiPP precursor search not run, no antiSMASH region GenBank to read: " + reason)
         assert predictor.chemical_structure_warnings == [warning]  # and in the report, once
+        assert pred.metadata["ripp_hunter_error"] == warning["message"]  # T430: the record carries the same words
 
     def test_no_antismash_directory_is_the_reason_given(self, ripp_evidence):
         pred = ChemicalStructurePredictor(tools=[]).predict_bgc(_ripp_bgc(), skip_bgc_map=True)
@@ -770,6 +772,7 @@ class TestChemicalStructureRecordsRippFailures:
             "RiPP precursor search not run, no antiSMASH region GenBank to read: no antiSMASH directory given"
         )
         assert pred.metadata["ripp_hunter_method"] == "not_computed"
+        assert pred.metadata["ripp_hunter_error"] == warning["message"]
 
     def test_skip_ripp_without_a_region_records_no_warning(self, tmp_path, ripp_evidence):
         """`--skip-ripp` is the person's choice, not a missing input: nothing to warn about."""
@@ -778,6 +781,7 @@ class TestChemicalStructureRecordsRippFailures:
         pred = predictor.predict_bgc(_ripp_bgc(), antismash_dir=tmp_path, skip_bgc_map=True, skip_ripp=True)
         assert "chemical_structure_warnings" not in pred.metadata and predictor.chemical_structure_warnings == []
         assert pred.metadata["ripp_hunter_method"] == "not_computed"
+        assert pred.metadata["ripp_hunter_error"] == "skipped (--skip-ripp)"  # the person's choice is named, not warned about
 
     def test_a_readable_region_records_nothing(self, tmp_path, ripp_evidence):
         create_synthetic_ripp_genbank(tmp_path)
@@ -785,6 +789,7 @@ class TestChemicalStructureRecordsRippFailures:
         pred = predictor.predict_bgc(_ripp_bgc(), antismash_dir=tmp_path, skip_bgc_map=True)
         assert "chemical_structure_warnings" not in pred.metadata and predictor.chemical_structure_warnings == []
         assert pred.raichu_details["source_mode"] == "fungal_ripp_hunter" and "error" not in pred.raichu_details
+        assert "ripp_hunter_error" not in pred.metadata  # the hunter ran: nothing to explain
 
 
 # ------------------------------------------------------------------------------

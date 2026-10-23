@@ -999,7 +999,13 @@ export interface TierAStructurePrediction {
   // PKS core `gate_rule` and `iterative_pks_evidence` (a list of `IterativePksEvidence`; read through `utils/bypassReason.ts`,
   // which drops an entry that is not one). A Tier A record: `tools_executed`, `engine`, ... (see the guide, 2.3), and, when the
   // headline used the first call RAIChU can draw for an A domain whose top call it cannot (T238, decision D19),
-  // `first_drawable_calls` (a list of `FirstDrawableCall`; read through `utils/firstDrawableCall.ts`, T239).
+  // `first_drawable_calls` (a list of `FirstDrawableCall`; read through `utils/firstDrawableCall.ts`, T239). T430: why a tool gave the
+  // record nothing, only when it was meant to run for it and did not: `metadata.bgc_map_error` (an Assembled record with a SMILES and no
+  // BGC-MAP score: `skipped (--skip-bgc-map)`, else the report's BGC-MAP warnings for the BGC), `metadata.raichu_error` (RAIChU did not run for an
+  // Assembled record: `skipped (--skip-raichu)` or `skipped (--engine <engine> runs no RAIChU)`; a RAIChU that ran and failed says so in
+  // `raichu_details.error`), `metadata.ripp_hunter_error` (the precursor hunter did not run for a RiPP: `skipped (--skip-ripp)` or the
+  // `ripp-hunter` warning's text) and `metadata.paras_requested` (`true` on every record of a run that asked for PARAS); all absent from a
+  // report older than T430. The views read them through `utils/toolStates.ts` and `utils/serviceReasons.ts`.
   metadata?: JsonObject;
 }
 
