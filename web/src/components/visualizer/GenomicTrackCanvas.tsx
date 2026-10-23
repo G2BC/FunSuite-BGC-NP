@@ -20,6 +20,7 @@ import { COLOUR_MODE_WORDS, GeneColour, GeneColourMode, MINING_LEGEND_ROLES, col
 import { annotationShortCause, bgcAnnotateStates, bgcAnnotation } from '../../utils/annotationRecord';
 import { formatBp } from '../../utils/coordinateMath';
 import { ANCHOR_ONLY_TEXT, boundaryProvenance, boundarySentence, evidenceBasis } from '../../utils/boundaryProvenance';
+import { detectorToolNames, evidenceToolNames } from '../../utils/detectorTools';
 import { toolScoreView } from '../../utils/toolScores';
 import { placeAnchorLabels } from '../../utils/trackLabels';
 import {
@@ -794,12 +795,11 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
 
   // The tools of Track 3, one row each (T169: their names decide how much room the left of the track keeps).
   const uniqueTools = useMemo(
-    () =>
-      Array.from(
-        new Set((bgc.tool_predictions || []).map((t) => formatToolDisplayName(t.tool_name)))
-      ),
+    () => evidenceToolNames(bgc),
     [bgc.tool_predictions]
   );
+  // The consensus label counts the tools that detected the BGC; Track 3 keeps a row for every tool with evidence, annotators included (T461).
+  const detectorCount = detectorToolNames(bgc).length;
   // Track 3's data area starts right of the longest tool name. The default view's left buffer is at least that
   // wide, so the bars of a cluster that begin at its start are not cut there, and every track keeps one mapping.
   // The default view at a canvas `width` units wide whose monospace text is `text` (the live canvas, or the reference one, T202): Track 3's
@@ -1600,7 +1600,7 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
             title={`Consolidated BGC Architecture: ${bgc.consolidated_id} (${bgc.consensus_class})`}
             subtitle={`Scaffold: ${bgc.scaffold} (${bgc.max_start.toLocaleString()} – ${bgc.max_end.toLocaleString()} bp, ${formatBp(
               clusterSpan
-            )}) • Consensus: ${bgc.consensus_tier || 'High'} (${uniqueTools.length} Tools)`}
+            )}) • Consensus: ${bgc.consensus_tier || 'High'} (${detectorCount} Tools)`}
             metadata="FunSuite-BGC-Map Multi-Track"
             legend={[
               ...(colourMode === 'role'

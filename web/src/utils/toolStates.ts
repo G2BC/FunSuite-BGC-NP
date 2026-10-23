@@ -530,6 +530,7 @@ export function groupSameStates(rows: readonly ToolState[]): StateGroupRow[] {
 import type { ConsolidatedSampleReport } from '../types/bgc';
 import { readBigscapeMetadata, bigscapeCutoff } from './bigscapeNetwork.ts';
 import { formatToolDisplayName } from './colorScales.ts';
+import { evidenceToolNames } from './detectorTools.ts';
 import { NOVEL_CANDIDATE_LABEL, NOVELTY_RULE } from './novelty.ts';
 import { readToolRuns } from './toolRuns.ts';
 
@@ -817,7 +818,7 @@ export const noveltyIsComputable = (report: ConsolidatedSampleReport): boolean =
 
 /** The mining tools that called BGCs in the sample and have no evidence on THIS cluster (`tool_predictions`): "ran, none overlaps this BGC". */
 export function toolsWithoutCallHere(report: ConsolidatedSampleReport, bgc: Pick<ConsolidatedBGC, 'tool_predictions'>): MiningToolState[] {
-  const called = new Set((bgc.tool_predictions ?? []).map((p) => formatToolDisplayName(p.tool_name)));
+  const called = new Set(evidenceToolNames(bgc));
   return miningStates(report).filter(
     (s) => s.tool !== 'starfish' && (MINING_PRODUCERS.includes(s.tool) || s.tool === 'corefinder') && (s.kind === 'ran' || s.kind === 'ran_empty') && !called.has(s.label)
   );
