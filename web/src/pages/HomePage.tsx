@@ -1079,7 +1079,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                       <p className="text-amber-800 dark:text-amber-300">
                         The Bioactivity &amp; Properties step will send this sample&apos;s unique predicted SMILES to the Deep-PK server at the University of Queensland
                         (biosig.lab.uq.edu.au/deeppk), which deletes stored data 7 days after the results are ready. If the service cannot be
-                        reached the job fails at that step.
+                        reached, the Deep-PK card says it failed and why, and the step still reports ADMET-AI and PIKAChU.
                       </p>
                     ) : (
                       <p className="text-slate-700 dark:text-slate-300">

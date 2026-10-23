@@ -543,8 +543,11 @@ bioactivity_properties:
 # field. `pred_type: admet` returns all 73 endpoints (64 ADMET + 9 general properties); the
 # service also accepts absorption, distribution, metabolism, excretion and toxicity. Answers are
 # cached under `cache_dir` by canonical SMILES; a molecule the service refuses or cannot process
-# keeps `deeppk: null` with the reason in metadata.deeppk_error, while an unreachable service, a
-# job past `job_timeout_s` or a malformed answer stops Bioactivity & Properties. No rate limit is published:
+# keeps `deeppk: null` with the reason in metadata.deeppk_error, and so does every molecule left
+# without an answer when the service is unreachable, an HTTP error persists, a job outlives
+# `job_timeout_s` or an answer is malformed (T433): the failure is recorded (also once, in
+# metadata.deeppk.error) and Bioactivity & Properties still writes its report with the PIKAChU and
+# ADMET-AI values, so the rule succeeds. No rate limit is published:
 # requests are sequential and polls `poll_interval_s` apart (jobs took 1-2 minutes on
 # 2026-09-28). With `enabled: false` no flag is passed, the pre-flight does not check Deep-PK,
 # nothing is sent and every `deeppk` block stays null (the report says "not requested").
