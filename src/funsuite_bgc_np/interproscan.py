@@ -90,7 +90,7 @@ import time
 import urllib.request
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -1511,7 +1511,7 @@ def bootstrap_interproscan(reporter: PipelineReporter | None = None) -> Path | N
         "container_engine": engine,
         "images": images,
         "treegrafter_script": treegrafter,
-        "installed": datetime.now(UTC).isoformat(),
+        "installed": datetime.now(timezone.utc).isoformat(),
         "citation": INTERPROSCAN_CITATION,
     }
     (target / INTERPROSCAN_INSTALL_RECORD).write_text(json.dumps(record, indent=2), encoding="utf-8")
@@ -1903,7 +1903,7 @@ def _install_treegrafter_fix(
     os.replace(part, script)
     if treegrafter_script_sha256(install_dir) != TREEGRAFTER_FIX_SHA256:
         raise RuntimeError(f"{script} is not upstream's fix after it was put in place; rerun 'funsuite setup --tools interproscan'.")
-    return {**entry, "installed": datetime.now(UTC).isoformat()}
+    return {**entry, "installed": datetime.now(timezone.utc).isoformat()}
 
 
 @dataclass
@@ -2269,7 +2269,7 @@ def run_interproscan_on_proteins(
         f"InterProScan {INTERPROSCAN_VERSION} ({engine}) on {len(proteins)} proteins of {sample}: "
         f"{len(apps)} members ({', '.join(apps)}), GO terms and pathways; log: {log}"
     )
-    started = datetime.now(UTC)
+    started = datetime.now(timezone.utc)
     with open(log, "a", encoding="utf-8") as handle:
         handle.write(f"$ {' '.join(cmd)}\n")
         handle.flush()
@@ -2281,7 +2281,7 @@ def run_interproscan_on_proteins(
             env=interproscan_run_environment(install, engine),
             limit=limit,
         )
-    finished = datetime.now(UTC)
+    finished = datetime.now(timezone.utc)
     manifest["runs"].append(
         {
             "command": cmd,

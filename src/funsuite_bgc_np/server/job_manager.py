@@ -5,7 +5,7 @@ from __future__ import annotations
 import threading
 import time
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import datetime, timezone
 from typing import Any
 
 from ..pipeline_steps import (
@@ -206,7 +206,7 @@ class Job:
     #: stopped, so the page can say where it stopped; a completed job has none.
     running_stages: list[str] = field(default_factory=list)
     progress_percent: int = 0
-    created_at: str = field(default_factory=lambda: datetime.now(UTC).isoformat())
+    created_at: str = field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
     start_time: float | None = None
     end_time: float | None = None
     duration_str: str = ""
@@ -496,7 +496,7 @@ class JobManager:
                 self.append_log_unlocked(job, line)
 
     def append_log_unlocked(self, job: Job, line: str) -> None:
-        timestamp = datetime.now(UTC).strftime("%H:%M:%S")
+        timestamp = datetime.now(timezone.utc).strftime("%H:%M:%S")
         formatted = f"[{timestamp}] {line.strip()}"
         job.logs.append(formatted)
         if len(job.logs) > self._max_logs:

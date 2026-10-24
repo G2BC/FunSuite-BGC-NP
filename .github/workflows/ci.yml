@@ -57,6 +57,57 @@ jobs:
       - name: snakemake dry run (integration config)
         run: snakemake -n --configfile .tests/integration/config/config.yaml
 
+  # T449a: pyproject.toml declares requires-python >=3.10 but environment.yml pins python>=3.11, so
+  # the job above never ran the minimum. This one builds the root environment on Python 3.10 and
+  # runs the unit tier, which is where a 3.11-only name (datetime.UTC, a multi-argument
+  # Traversable.joinpath, tomllib) fails. environment.yml is rewritten for this job only: conda-forge's
+  # snakemake-minimal and snakefmt 2.0.3 (the `dev` extra) need Python >= 3.11, so they are left out,
+  # and the tests that need Snakemake (tests/test_workflow_patterns.py and the real dry runs of
+  # tests/test_config_step_keys.py) run in the job above. requests and tomli are what Snakemake
+  # brought and what Python 3.11 builds in.
+  python310:
+    name: pytest on Python 3.10 (the declared minimum)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash -leo pipefail {0}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Rewrite the root environment for Python 3.10
+        shell: bash
+        run: |
+          python3 - <<'EOF'
+          import pathlib
+          path = pathlib.Path("environment.yml")
+          text = path.read_text(encoding="utf-8")
+          for old, new in (
+              ("  - python>=3.11\n", "  - python=3.10\n"),
+              ("  - snakemake-minimal>=8.0\n", ""),
+              ('      - "-e .[structure,dev]"\n', '      - "-e .[structure]"\n      - pytest>=8.0\n      - requests\n      - tomli\n'),
+          ):
+              assert text.count(old) == 1, old
+              text = text.replace(old, new)
+          path.write_text(text, encoding="utf-8")
+          EOF
+          grep -nE '^  - (python|snakemake)|^      - ' environment.yml
+
+      - name: Create the root environment (environment.yml on Python 3.10)
+        uses: mamba-org/setup-micromamba@v3
+        with:
+          environment-file: environment.yml
+          cache-environment: true
+
+      - name: Python version
+        run: python -c "import sys; assert sys.version_info[:2] == (3, 10), sys.version; print(sys.version)"
+
+      - name: pytest (unit and heuristic tiers, without the Snakemake tests)
+        run: >-
+          python -m pytest -m "not integration" -q
+          --ignore=tests/test_workflow_patterns.py
+          --deselect tests/test_config_step_keys.py::TestARealDryRun
+
   web:
     name: npm test, npm run build
     runs-on: ubuntu-latest

@@ -24,7 +24,7 @@ import contextlib
 import copy
 import json
 from collections.abc import Iterator, Mapping, Sequence
-from datetime import UTC, datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -172,18 +172,18 @@ class FakeInterProScan:
         return SimpleNamespace(returncode=0)
 
     def _smips_process(self, cmd: Sequence[str], log_path: Path, cwd: Path, env: Any = None, *, limit: Any) -> tuple[int, str, str]:
-        started = datetime.now(UTC).isoformat()
+        started = datetime.now(timezone.utc).isoformat()
         self.smips_runs += 1
         log_path.write_text(f"$ {' '.join(str(c) for c in cmd)}\n", encoding="utf-8")
         if self.smips_fail:
-            return 2, started, datetime.now(UTC).isoformat()
+            return 2, started, datetime.now(timezone.utc).isoformat()
         tsv = Path(str(cmd[-1]))
         genes = {line.split("\t", 1)[0] for line in tsv.read_text("utf-8").splitlines() if line.strip()}
         lines = self.smips_table.read_text("utf-8").splitlines(keepends=True) if self.smips_table else ["## Gene ID\tAnchor gene type\tDomain arrangement\tDomains\n"]
         kept = [line for line in lines if line.startswith("#") or not line.strip() or line.split("\t", 1)[0] in genes]
         Path(f"{tsv}.anchor_genes.csv").write_text("".join(kept), encoding="utf-8")
         Path(f"{tsv}.anchor_gene_domains.csv").write_text("\t".join(SMIPS_ANCHOR_DOMAINS_HEADER) + "\n", encoding="utf-8")
-        return 0, started, datetime.now(UTC).isoformat()
+        return 0, started, datetime.now(timezone.utc).isoformat()
 
     # ------------------------------------------------------------------ the patches
 

@@ -40,7 +40,7 @@ from collections import deque
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import IO, Any
 
@@ -494,7 +494,7 @@ class PipelineReporter:
         ``stage`` names what the setup messages belong to: ``Initialization`` (the pre-flight
         of a run) or ``Installation`` (``funsuite setup`` and the ``bootstrap-*`` commands)."""
         self.stage = stage
-        timestamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+        timestamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
         self.run_dir = resolve_log_root(log_root).resolve() / f"run-{timestamp}-{os.getpid()}"
         try:
             self.run_dir.mkdir(parents=True, exist_ok=False)
@@ -510,7 +510,7 @@ class PipelineReporter:
         self.current_step: str | None = None
         self._write(
             self.initialization_log,
-            f"FunSuite run started: {datetime.now(UTC).isoformat()}\n",
+            f"FunSuite run started: {datetime.now(timezone.utc).isoformat()}\n",
         )
         self._write(
             self.initialization_log,
@@ -529,7 +529,7 @@ class PipelineReporter:
         status = "✓" if complete else "→"
         print(f"  {status} {self.stage}: {message}")
         self._write(
-            self.initialization_log, f"[{datetime.now(UTC).isoformat()}] {message}\n"
+            self.initialization_log, f"[{datetime.now(timezone.utc).isoformat()}] {message}\n"
         )
 
     def complete_initialization(
@@ -638,7 +638,7 @@ class PipelineReporter:
         self.current_step = None
 
     def record(self, log_file: Path, message: str) -> None:
-        self._write(log_file, f"[{datetime.now(UTC).isoformat()}] {message}\n")
+        self._write(log_file, f"[{datetime.now(timezone.utc).isoformat()}] {message}\n")
 
     def run_command(
         self,
@@ -709,5 +709,5 @@ class PipelineReporter:
         self._write(
             self.initialization_log,
             f"FunSuite run {'completed' if ok else 'finished with errors'}: "
-            f"{datetime.now(UTC).isoformat()}\n",
+            f"{datetime.now(timezone.utc).isoformat()}\n",
         )

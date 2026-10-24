@@ -124,7 +124,11 @@ class ReconciliationResourceError(ValueError):
 
 
 def _resource_bytes(*parts: str) -> bytes:
-    return resources.files("funsuite_bgc_np").joinpath("resources", *parts).read_bytes()
+    # Chained: Traversable.joinpath takes several arguments only from Python 3.11 (T449a).
+    node = resources.files("funsuite_bgc_np").joinpath("resources")
+    for part in parts:
+        node = node.joinpath(part)
+    return node.read_bytes()
 
 
 def _sha256(data: bytes | str) -> str:

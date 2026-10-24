@@ -2057,7 +2057,10 @@ class TestSourceOffer:
         assert status == 403 and "source_url" not in refused
 
     def test_the_default_address_is_the_repository_declared_in_pyproject(self):
-        import tomllib
+        try:
+            import tomllib
+        except ImportError:  # Python 3.10 (T449a): the same parser, packaged as tomli
+            import tomli as tomllib
 
         import funsuite_bgc_np
         from funsuite_bgc_np.server import DEFAULT_SOURCE_URL
