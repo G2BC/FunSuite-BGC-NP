@@ -44,8 +44,10 @@ from .models import (
     MibigBlastMetadata,
     StarfishCaptain,
     ToolEvidence,
+    annotator_tool_names,
     bgc_annotation_export_facts,
     captain_export_facts,
+    detector_tool_names,
     gene_annotation_export_facts,
     gene_annotation_note,
 )
@@ -336,7 +338,7 @@ def write_consolidated_tsv(report: ConsolidatedSampleReport, output_file: Path) 
         writer = csv.writer(fh, delimiter="\t")
         writer.writerow(headers)
         for b in report.bgcs:
-            tools = sorted({ev.tool_name for ev in b.tool_predictions})
+            tools = detector_tool_names(ev.tool_name for ev in b.tool_predictions)
             core_genes = [g.locus_tag for g in b.genes if g.is_core]
             cassis_str = f"{b.cassis_boundaries[0]}-{b.cassis_boundaries[1]}" if b.cassis_boundaries else "None"
             mibig_desc = (
@@ -391,7 +393,7 @@ def write_consolidated_gff3(report: ConsolidatedSampleReport, output_file: Path)
         if report.strain:
             fh.write(f"# strain: {report.strain}\n")
         for b in report.bgcs:
-            tools_str = ",".join(sorted({ev.tool_name for ev in b.tool_predictions}))
+            tools_str = ",".join(detector_tool_names(ev.tool_name for ev in b.tool_predictions))
             attrs = [
                 f"ID={b.consolidated_id}",
                 f"Name={b.consolidated_id}",
@@ -399,6 +401,10 @@ def write_consolidated_gff3(report: ConsolidatedSampleReport, output_file: Path)
                 f"consensus_tier={b.consensus_tier}",
                 f"tools={tools_str}",
             ]
+            # CoreFinder, BiG-SCAPE and the MIBiG search annotate the BGC; they are not in ``tools`` (T447)
+            annotators = annotator_tool_names(ev.tool_name for ev in b.tool_predictions)
+            if annotators:
+                attrs.append(f"annotators={','.join(annotators)}")
             if b.organism or report.organism:
                 attrs.append(f"organism={b.organism or report.organism}")
             if b.strain or report.strain:

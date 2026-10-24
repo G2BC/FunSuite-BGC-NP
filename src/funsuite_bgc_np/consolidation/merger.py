@@ -28,6 +28,7 @@ from .models import (
     MobilomeContext,
     StarfishCaptain,
     ToolEvidence,
+    detector_tool_names,
 )
 from .ontology import (
     synthesize_consensus_class,
@@ -196,7 +197,8 @@ class ConsensusMerger:
         )
 
         # Agreement scoring (Consensus Tier)
-        unique_tools = {p.tool_name for p in predictions}
+        # Detectors only (T447): an annotator is never a tool that predicted the BGC (``detector_tool_names``)
+        unique_tools = detector_tool_names(p.tool_name for p in predictions)
         tool_count = len(unique_tools)
         consensus_tier = compute_consensus_tier(tool_count)
 
@@ -288,7 +290,7 @@ class ConsensusMerger:
 
         meta_dict: dict[str, Any] = {
             "tool_count": tool_count,
-            "tools": sorted(unique_tools),
+            "tools": unique_tools,
         }
         if assigned_gcf:
             meta_dict["gcf_id"] = assigned_gcf

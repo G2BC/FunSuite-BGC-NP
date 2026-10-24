@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from typing import Annotated, Any, Literal, get_args
 
 from pydantic import (
@@ -73,6 +73,36 @@ def validate_method_label(value: str) -> str:
 
 
 MethodLabel = Annotated[str, AfterValidator(validate_method_label)]
+
+#: The tools that annotate a BGC after the detectors placed it and are never counted as detecting it (T447, audit C10):
+#: CoreFinder (gene roles, run on the consolidated BGCs), BiG-SCAPE (families) and the MIBiG search (hits). Their
+#: evidence stays in ``tool_predictions`` / ``metadata`` as an annotation; they add nothing to ``metadata.tool_count``,
+#: ``metadata.tools`` or the consensus tier, in the JSON and in every export. Compared by :func:`tool_key`.
+ANNOTATOR_TOOL_KEYS: frozenset[str] = frozenset({"corefinder", "bigscape", "mibig", "mibigblast"})
+
+
+def tool_key(tool_name: str) -> str:
+    """``tool_name`` lower-cased with everything but letters and digits dropped (``BiG-SCAPE`` is ``bigscape``)."""
+    return re.sub(r"[^a-z0-9]", "", str(tool_name).lower())
+
+
+def is_annotator_tool(tool_name: str) -> bool:
+    """True for a tool of :data:`ANNOTATOR_TOOL_KEYS`: it annotates a BGC, it does not detect one."""
+    return tool_key(tool_name) in ANNOTATOR_TOOL_KEYS
+
+
+def detector_tool_names(tool_names: Iterable[str]) -> list[str]:
+    """The distinct names of the tools that predicted the BGC, sorted: ``tool_names`` without the annotators.
+
+    The one place the count and list of ``metadata.tool_count`` / ``metadata.tools``, the consensus tier, the TSV,
+    the GFF3 and the GenBank ``tool_count`` / ``tools`` come from.
+    """
+    return sorted({name for name in tool_names if not is_annotator_tool(name)})
+
+
+def annotator_tool_names(tool_names: Iterable[str]) -> list[str]:
+    """The distinct names of the annotators among ``tool_names``, sorted (shown apart from the detecting tools)."""
+    return sorted({name for name in tool_names if is_annotator_tool(name)})
 
 
 class ToolEvidence(BaseModel):

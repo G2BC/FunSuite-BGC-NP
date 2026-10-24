@@ -1202,6 +1202,8 @@ Each consensus cluster is assigned an agreement tier based on multi-tool consens
 - **Medium Tier**: Supported by $2$ or $3$ distinct tools.
 - **Low Tier**: Detected by only $1$ tool (singleton / tool-specific candidate).
 
+Only detecting tools are counted (T447): CoreFinder, BiG-SCAPE and the MIBiG search annotate a BGC and never add to the count or the tier (`models.ANNOTATOR_TOOL_KEYS`; one helper, `detector_tool_names`, serves the JSON and the TSV, GFF3 and GenBank exports).
+
 The two limits are `consolidator.CONSENSUS_TIER_MIN_TOOLS` (`{"High": 4, "Medium": 2}`); no option changes them, and a web job records them with its other thresholds (below).
 
 ### 4.3 Mobilome: starfish candidate captains (single genome)

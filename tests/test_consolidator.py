@@ -1109,7 +1109,10 @@ class TestConsensusMergerProvenance:
         bgc = merged[0]
 
         assert bgc.consolidated_id == "BGC_001_scaffold_1"
-        assert bgc.consensus_tier == "Medium"
+        # CoreFinder annotates, it does not detect (T447): its evidence is kept, the tier counts antiSMASH alone
+        assert bgc.consensus_tier == "Low"
+        assert bgc.metadata["tool_count"] == 1
+        assert bgc.metadata["tools"] == ["antiSMASH_8"]
         assert bgc.max_start == 2000
         assert bgc.max_end == 18000
         assert len(bgc.tool_predictions) == 2
