@@ -219,8 +219,10 @@ def read_region_evidence(path: Path | str) -> RegionEvidence:
 
     Raises:
         OSError: the file cannot be read.
-        ValueError: the file is cut inside its feature table, is not UTF-8, or holds no GenBank record
-            (``SeqIO.parse`` yields none, and no error, for an empty file).
+        ValueError: the file is cut inside its feature table, is not UTF-8, holds no GenBank record
+            (``SeqIO.parse`` yields none, and no error, for an empty file) or has an ``Orig. start`` /
+            ``Orig. end`` comment that cannot be read (``AntismashRegionCommentError``, T442: a fuzzy
+            ``<2273972`` is read, anything else is refused, never taken as an origin of 0).
     """
     gbk_path = Path(path)
     cds: dict[str, RegionCds] = {}
@@ -232,7 +234,7 @@ def read_region_evidence(path: Path | str) -> RegionEvidence:
     for record in SeqIO.parse(str(gbk_path), "genbank"):
         records_read += 1
         # A record-level GenBank, or a region file without `Orig. start` (the harvester says so), is read as written.
-        origin = antismash_region_origin(record) or 0
+        origin = antismash_region_origin(record, gbk_path) or 0
         for feature in record.features:
             quals = feature.qualifiers
             start = int(feature.location.start) + 1 + origin

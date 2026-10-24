@@ -227,6 +227,7 @@ from .paras import (
 )
 from .paras_driver import MODELS as PARAS_MODELS
 from .pipeline_steps import CHEMICAL_STRUCTURE, step_title
+from .antismash_region_comment import AntismashRegionCommentError, read_region_bounds
 from .reporting import TimeLimit, configure_step_logger
 from .ripp import RaichuUnavailableError, RippInputError
 from .step_reports import CHEMICAL_STRUCTURE_DIR, sample_dir_of_report
@@ -540,7 +541,7 @@ class AntiSmashHarvester:
                     records_read += 1
                     # 0 for a record-level GenBank; a region GenBank's coordinates start at its
                     # `Orig. start` bases into the record (1-based inclusive scaffold coordinates below).
-                    origin = antismash_region_origin(rec)
+                    origin = antismash_region_origin(rec, gf)
                     if origin is None:
                         origin = 0
                         region_without_origin = region_without_origin or _REGION_FILE_RE.match(gf.name) is not None
@@ -2662,26 +2663,19 @@ def order_domain_dicts(domains: Sequence[dict[str, Any]]) -> list[dict[str, Any]
     )
 
 
-def _antismash_orig_bounds(record: Any) -> tuple[int, int] | None:
-    """``(Orig. start, Orig. end)`` of a parsed antiSMASH region record, as written; ``None`` when absent or unreadable."""
-    comment = record.annotations.get("structured_comment", {}).get("antiSMASH-Data", {})
-    try:
-        return int(comment["Orig. start"]), int(comment["Orig. end"])
-    except (KeyError, TypeError, ValueError):
-        return None
-
-
-def antismash_region_origin(record: Any) -> int | None:
+def antismash_region_origin(record: Any, source: Path | str | None = None) -> int | None:
     """The bases of its scaffold that precede an antiSMASH region GenBank record: ``Orig. start``, or ``None``.
 
     A coordinate of a region GenBank is relative to the file; adding this number gives the coordinate on
     the scaffold (1-based inclusive stays 1-based inclusive), the coordinate system of the record-level
     GenBank and of FunSuite's data contract (T150). antiSMASH writes ``Orig. start`` / ``Orig. end`` into the
-    region files only, so ``None`` also means a record-level GenBank (no shift) or a comment that cannot be
-    read (:func:`antismash_region_span` returns ``None`` for the same file).
+    region files only, so ``None`` means a record-level GenBank (no shift). A fuzzy bound (``<2273972``) is
+    the number without its marker; a comment that is there and cannot be read raises
+    :class:`~funsuite_bgc_np.antismash_region_comment.AntismashRegionCommentError` naming ``source`` (T442),
+    never an origin of 0 (:func:`~funsuite_bgc_np.antismash_region_comment.read_region_bounds`).
     """
-    bounds = _antismash_orig_bounds(record)
-    return None if bounds is None else bounds[0]
+    bounds = read_region_bounds(record, source)
+    return None if bounds is None else bounds.start
 
 
 def antismash_region_span(region_gbk: Path | str) -> tuple[int, int] | None:
@@ -2692,7 +2686,8 @@ def antismash_region_span(region_gbk: Path | str) -> tuple[int, int] | None:
     ``Orig. start`` / ``Orig. end``, the region's Biopython location: the start is 0-based
     and the end exclusive, so the span is ``Orig. start + 1`` .. ``Orig. end`` (a real
     region of GCA_014839625.1 says ``Orig. start :: 205244`` for a region that starts at
-    base 205245). ``None`` when the file has no such comment.
+    base 205245). ``None`` when the file has no such comment; a comment that cannot be read raises
+    :class:`~funsuite_bgc_np.antismash_region_comment.AntismashRegionCommentError` (T442).
     """
     try:
         from Bio import SeqIO
@@ -2701,8 +2696,8 @@ def antismash_region_span(region_gbk: Path | str) -> tuple[int, int] | None:
     except (OSError, ValueError, StopIteration) as exc:  # unreadable, malformed or empty
         logger.debug("Could not read %s: %s", region_gbk, exc)
         return None
-    bounds = _antismash_orig_bounds(record)
-    return None if bounds is None else (bounds[0] + 1, bounds[1])
+    bounds = read_region_bounds(record, region_gbk)
+    return None if bounds is None else bounds.span
 
 
 #: The name antiSMASH gives a region GenBank, ``<record.id>.region<NNN>.gbk``
@@ -2789,7 +2784,10 @@ def antismash_region_lookup(
         named = [p for p in for_scaffold if p.name.endswith(suffix)]
         if len(named) != 1:
             continue
-        span = antismash_region_span(named[0])
+        try:
+            span = antismash_region_span(named[0])
+        except AntismashRegionCommentError as exc:  # T442: named, never read from an origin of 0
+            return None, str(exc)
         if span is None:
             named_regions.append((0, named[0]))
         elif overlap(span) > 0:
@@ -2813,7 +2811,10 @@ def antismash_region_lookup(
     unreadable: list[Path] = []
     spans: list[str] = []
     for candidate in for_scaffold:
-        span = antismash_region_span(candidate)
+        try:
+            span = antismash_region_span(candidate)
+        except AntismashRegionCommentError as exc:  # T442: named, never read from an origin of 0
+            return None, str(exc)
         if span is None:
             unreadable.append(candidate)
             spans.append(f"{candidate.name} without Orig. start/end")
@@ -3200,7 +3201,7 @@ class RaichuRunner:
         records_read = 0
         for rec in SeqIO.parse(str(gbk_path), "genbank"):
             records_read += 1
-            origin = antismash_region_origin(rec) or 0  # no `Orig. start`: the file is read as written
+            origin = antismash_region_origin(rec, gbk_path) or 0  # no `Orig. start`: the file is read as written
             for feat in rec.features:
                 if feat.type != "aSDomain":
                     continue
