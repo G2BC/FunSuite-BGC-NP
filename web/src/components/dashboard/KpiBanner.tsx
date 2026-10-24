@@ -4,7 +4,7 @@ import { useBgcData } from '../../context/BgcDataContext';
 import { OrganismPanel } from '../common/OrganismPanel';
 import { isNovelCandidate } from '../../utils/novelty';
 import { evidenceBasis } from '../../utils/boundaryProvenance';
-import { formatToolDisplayName } from '../../utils/colorScales';
+import { detectorToolNames } from '../../utils/detectorTools';
 import { bigscapeCutoff, readBigscapeMetadata } from '../../utils/bigscapeNetwork';
 import {
   STARFISH_RUN_STATE_TEXT,
@@ -36,11 +36,10 @@ export const KpiBanner: React.FC = () => {
   // Multi-Tool Agreement Index: >= 3 tools. The tools that gave a prediction are named, so a run of one or two tools does not read as
   // a low agreement: three cannot be reached (T431).
   const highAgreementCount = bgcs.filter((b) => {
-    const uniqueTools = new Set((b.tool_predictions || []).map((t) => t.tool_name)).size;
-    return uniqueTools >= 3;
+    return detectorToolNames(b).length >= 3;
   }).length;
   const agreementIndex = totalBgcs > 0 ? ((highAgreementCount / totalBgcs) * 100).toFixed(1) : '0.0';
-  const predictingTools = [...new Set(bgcs.flatMap((b) => (b.tool_predictions || []).map((t) => formatToolDisplayName(t.tool_name))))];
+  const predictingTools = [...new Set(bgcs.flatMap((b) => detectorToolNames(b)))];
   const agreementTools =
     predictingTools.length === 0
       ? ''

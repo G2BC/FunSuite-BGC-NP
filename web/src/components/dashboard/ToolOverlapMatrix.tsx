@@ -1,5 +1,6 @@
 import React, { useRef } from 'react';
-import { TOOL_COLORS, formatToolDisplayName } from '../../utils/colorScales';
+import { TOOL_COLORS } from '../../utils/colorScales';
+import { detectorToolNames } from '../../utils/detectorTools';
 import { ExportButton } from '../common/ExportButton';
 import { useBgcData } from '../../context/BgcDataContext';
 
@@ -9,10 +10,9 @@ export const ToolOverlapMatrix: React.FC = () => {
 
   const bgcs = report.bgcs || [];
 
-  // Actual pipeline tools detected in sample or across consolidated results
+  // The mining tools that detect a BGC; CoreFinder, BiG-SCAPE and the MIBiG search annotate and are not in the matrix (T461)
   const standardTools = [
     'antiSMASH',
-    'CoreFinder',
     'f-BGM',
     'FunBGCeX',
     'SMIPS',
@@ -21,16 +21,10 @@ export const ToolOverlapMatrix: React.FC = () => {
     'starfish',
   ];
 
-  // Map tool variants to canonical display
-  const canonicalToolName = (raw: string) => {
-    return formatToolDisplayName(raw);
-  };
-
-  // Calculate per-tool detection count
+  // Per-tool detection count: the tools that detected the BGC, never an annotator such as CoreFinder (T461)
   const toolCounts: Record<string, number> = {};
   for (const b of bgcs) {
-    const tools = new Set((b.tool_predictions || []).map((t) => canonicalToolName(t.tool_name)));
-    tools.forEach((t) => {
+    detectorToolNames(b).forEach((t) => {
       toolCounts[t] = (toolCounts[t] || 0) + 1;
     });
   }
@@ -42,9 +36,7 @@ export const ToolOverlapMatrix: React.FC = () => {
   // Group BGCs by tool combination set
   const comboCounts: Record<string, { tools: string[]; count: number }> = {};
   for (const b of bgcs) {
-    const tools = Array.from(
-      new Set((b.tool_predictions || []).map((t) => canonicalToolName(t.tool_name)))
-    ).sort();
+    const tools = [...detectorToolNames(b)].sort();
     if (tools.length === 0) continue;
     const key = tools.join('__');
     if (!comboCounts[key]) {

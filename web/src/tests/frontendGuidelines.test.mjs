@@ -14835,3 +14835,63 @@ describe('BGC Annotate says which annotator did not run, with the reason the rep
     catches(findings, mutated('components/visualizer/GenomicTrackCanvas.tsx', '({annotateAbsence})', '(no summary, or no annotator ran)'), 'an either/or the record decides');
   });
 });
+
+describe('the web counts the tools that detected a BGC through one helper, never CoreFinder (T461)', () => {
+  const HELPER = 'utils/detectorTools.ts';
+  const sources = {};
+  for (const file of getAllFiles(webSrcDir, ['.ts', '.tsx'])) {
+    const rel = path.relative(webSrcDir, file).split(path.sep).join('/');
+    if (rel.startsWith('tests/') || rel.startsWith('types/')) continue;
+    sources[rel] = fs.readFileSync(file, 'utf-8');
+  }
+  const COUNTERS = ['components/dashboard/KpiBanner.tsx', 'components/dashboard/ToolOverlapMatrix.tsx', 'components/visualizer/GenomicTrackCanvas.tsx'];
+
+  /** A `new Set(...)` of the tool names of `tool_predictions` outside the helper, and a counter that no longer calls it. */
+  function toolCountFindings(all) {
+    const out = [];
+    for (const [rel, text] of Object.entries(all)) {
+      if (rel === HELPER) continue;
+      const code = text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
+      for (const m of code.matchAll(/new Set\s*\(/g)) {
+        let depth = 1;
+        let i = m.index + m[0].length;
+        while (i < code.length && depth > 0) {
+          if (code[i] === '(') depth++;
+          else if (code[i] === ')') depth--;
+          i++;
+        }
+        const argument = code.slice(m.index + m[0].length, i - 1);
+        if (/\btool_predictions\b/.test(argument) && /\btool_name\b/.test(argument)) {
+          out.push(`${rel}: counts the distinct tool names of tool_predictions itself; use detectorToolNames or evidenceToolNames (${HELPER})`);
+        }
+      }
+    }
+    for (const rel of COUNTERS) {
+      if (!/\bdetectorToolNames\(/.test(all[rel] ?? '')) out.push(`${rel}: does not count its tools with detectorToolNames`);
+    }
+    if (!/\bevidenceToolNames\(/.test(all['components/visualizer/GenomicTrackCanvas.tsx'] ?? '')) {
+      out.push('components/visualizer/GenomicTrackCanvas.tsx: Track 3 does not take its rows from evidenceToolNames');
+    }
+    return out;
+  }
+
+  it('counts and lists detecting tools only through detectorToolNames, and Track 3 rows through evidenceToolNames', () => {
+    assert.ok(sources[HELPER] && COUNTERS.every((rel) => sources[rel]), 'the helper and its three counters are in web/src');
+    assert.deepStrictEqual(toolCountFindings(sources), []);
+  });
+
+  it('fails a count of tool_predictions names that bypasses the helper (the scan itself)', () => {
+    const mutated = (rel, from, to) => {
+      assert.ok(sources[rel].includes(from), `mutation anchor missing in ${rel}: ${from}`);
+      return toolCountFindings({ ...sources, [rel]: sources[rel].replace(from, to) });
+    };
+    const caught = (found, text) => assert.ok(found.some((f) => f.includes(text)), `expected a finding about "${text}", got ${JSON.stringify(found)}`);
+    caught(mutated(COUNTERS[0], 'return detectorToolNames(b).length >= 3;', 'return new Set((b.tool_predictions || []).map((t) => t.tool_name)).size >= 3;'), 'KpiBanner.tsx: counts the distinct tool names');
+    caught(toolCountFindings({ ...sources, [COUNTERS[0]]: sources[COUNTERS[0]].replaceAll('detectorToolNames(', 'distinctTools(') }), 'KpiBanner.tsx: does not count its tools with detectorToolNames');
+    caught(mutated(COUNTERS[1], 'detectorToolNames(b).forEach(', 'new Set(b.tool_predictions.map((t) => t.tool_name)).forEach('), 'ToolOverlapMatrix.tsx: counts the distinct tool names');
+    caught(mutated(COUNTERS[2], 'const detectorCount = detectorToolNames(bgc).length;', 'const detectorCount = new Set((bgc.tool_predictions || []).map((t) => t.tool_name)).size;'), 'GenomicTrackCanvas.tsx: counts the distinct tool names');
+    caught(mutated(COUNTERS[2], '() => evidenceToolNames(bgc),', '() => Array.from(new Set((bgc.tool_predictions || []).map((t) => t.tool_name))),'), 'GenomicTrackCanvas.tsx: counts the distinct tool names');
+    // a commented-out copy is not a count, and the helper itself may build the sets
+    assert.deepStrictEqual(toolCountFindings({ ...sources, 'components/Other.tsx': '// new Set(b.tool_predictions.map((t) => t.tool_name))' }), []);
+  });
+});
