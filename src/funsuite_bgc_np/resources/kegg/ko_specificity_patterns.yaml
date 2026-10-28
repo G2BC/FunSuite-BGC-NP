@@ -1,0 +1,31 @@
+# R3 of BGC Annotate's KO specificity table: the KEGG orthologs whose KEGG definition names the compound one pathway makes
+# (docs/bgc_annotate.md §18.8 and §6.2 P4; card T493, board decision 58). Read by build_ko_specificity.py, which writes the
+# table (ko_specificity.tsv) from KEGG's answers and this file; nothing reads this file at setup or at run time (the table
+# records its sha256).
+#
+# CURATION STATUS: PROPOSED. The template below and the list of products it leaves out are a first reading of KEGG's own
+# definitions, made for the principal investigator to review (the card: "versioned pattern list, PI-reviewed"). A change here
+# is a new `version` and a rebuilt table, and the table's header says which version it was built from.
+version: '1'
+curation_status: proposed
+decision_card: T493
+description: >-
+  A KO is R3 when the part of its KEGG definition after the gene symbols reads "<product> biosynthesis ..." and the product is
+  not one of the cells' own structures or cofactors below: "helvolic acid biosynthesis cytochrome P450 monooxygenase" (K21445),
+  "pseurotin biosynthesis ..." or "gliotoxin biosynthesis ...". These KOs are in no KEGG map and no module (KEGG has not drawn
+  the pathway), so R1, R2 and R4 cannot see them, and eggNOG-mapper transfers them to any P450 or PKS of the family.
+template:
+  # Matched at the start of the definition once the gene symbols are removed ("SYM1, SYM2; "); the product is the group. A
+  # product holds no comma, so "MFS transporter, DHA1 family, staphyloferrin A biosynthesis" (a transporter of one siderophore)
+  # and "LysR family transcriptional regulator, pyoluteorin biosynthesis" (a regulator) are not read as products.
+  regex: '^(?P<product>[A-Za-z0-9][A-Za-z0-9 /()\-]*?) biosynthesis\b'
+  flags: R3
+# A product that is matched by the template and is NOT one compound of a secondary metabolite: each entry is a regular
+# expression matched against the whole product (case-insensitive), with the reason. These are what the template alone would
+# flag wrongly, found by listing every distinct product the template matches in the 28,558 KOs of KEGG Release 120 (105 products on 348 KOs, 48 of them
+# kept as compounds, on 145 KOs).
+not_compound_specific:
+  - regex: '.*(polysaccharide|glucans?|antigen|capsul\w*|pilus|flagell\w*|alginate|colanic acid|teichuronic acid|amylovoran|stewartan|succinoglycan|lipopolysaccharide|glycopeptidolipid|cell wall|chitin|gamma-polyglutamate).*'
+    why: a structural polymer or surface structure of the cell (cell wall, capsule, O-antigen, flagellum, pilus), not a secondary metabolite
+  - regex: '(ubiquinone|cobalamin|riboflavin|molybdopterin.*|putative molybdopterin|pyrroloquinoline quinone|heme.*|bilin|FeGP cofactor|mycofactocin|dolichol.*|diphthamide|tRNA.*|regulator of ribosome|pyrimidine precursor|fatty acid|lysine|thiamine|NAD)'
+    why: a cofactor, a tRNA modification or another product every cell makes (primary metabolism), not a secondary metabolite

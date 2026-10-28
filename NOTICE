@@ -298,21 +298,26 @@ licences. FunSuite's licence does not change any of these terms.
   unchanged, reused under CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/) with this
   attribution; flagged for the AGPL-3.0 public-release review (board decision 13).
 
-- KEGG (Kanehisa Laboratories; https://www.kegg.jp/). Two package files copy KEGG identifiers, as
-  KEGG's REST API answered the queries each file lists on 2026-10-21; nothing else of KEGG is copied.
+- KEGG (Kanehisa Laboratories; https://www.kegg.jp/). Three package files copy KEGG identifiers, as
+  KEGG's REST API answered the queries each file lists on 2026-10-21 and 2026-10-28; nothing else of KEGG is copied.
   src/funsuite_bgc_np/resources/p450/housekeeping.yaml (T278) records six KEGG Orthology identifiers
   with their one-line definitions (K05917, K09831 and four others its name searches returned).
   src/funsuite_bgc_np/resources/primary_metabolism_kos.yaml (card T346, board decision 42) records the
   2,900 KEGG Orthology identifiers of 49 KEGG pathway maps (KEGG Release 120.0), with the maps' ids
   and titles, as its build_primary_metabolism_kos.py wrote them; BGC Annotate's rule P4 reads it.
+  src/funsuite_bgc_np/resources/kegg/ko_specificity.tsv (card T493, board decision 58) records, for the
+  1,770 KEGG Orthology identifiers of KEGG Release 120.0 that are specific to a secondary-metabolite map,
+  module or BRITE hierarchy or whose definition names a compound, the identifier, KEGG's definition and
+  the four flags, as its build_ko_specificity.py wrote them; BGC Annotate's reconciliation reads it.
   KEGG's terms, read 2026-10-21: "KEGG is an original database product, copyright Kanehisa
   Laboratories." (https://www.kegg.jp/kegg/legal.html); academic users may use the website freely,
   academic service providers are asked for an academic service provider licence, and "Non-academic
   use of KEGG requires a commercial license"; the page says nothing about copying or redistributing
   KEGG data or identifiers; and "KEGG API at rest.kegg.jp is made available only for academic use by
   academic users" (https://www.kegg.jp/kegg/rest/). The user chose to commit the KO list all the same
-  (board decision 42, accepting the terms' silence); FunSuite queries KEGG neither at setup nor at
-  run time. Both files are flagged for the AGPL-3.0 public-release review (board decision 13).
+  (board decision 42, accepting the terms' silence), and the specificity table on the same terms;
+  FunSuite queries KEGG neither at setup nor at run time. All three files are flagged for the AGPL-3.0
+  public-release review (board decision 13).
 
 The programs `funsuite setup` installs in their own environments keep their own licences; several
 are copyleft (antiSMASH, BiG-SCAPE, starfish, PARAS/PARASECT and eggNOG-mapper AGPL; DIAMOND, run_dbcan, CASSIS, SMIPS,

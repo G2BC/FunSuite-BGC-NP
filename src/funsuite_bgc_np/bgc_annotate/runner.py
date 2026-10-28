@@ -92,6 +92,7 @@ from ..consolidation.models import (
 from ..consolidation.ontology import scaffold_version_stem
 from ..pipeline_steps import BGC_ANNOTATE
 from ..reporting import TimeLimit
+from ..defaults import TOOL_DEFAULTS
 from ..step_status import annotate_status
 from ..step_reports import (
     BGC_ANNOTATE_CACHE_DIR,
@@ -103,6 +104,7 @@ from ..step_reports import (
     read_report,
     sample_dir_of_report,
 )
+from . import ko_evidence as ko_ev
 from .export import EXPORTS_DIR_NAME, write_annotation_exports
 from .reconcile import RECONCILE_ANNOTATOR, BgcContext, ReconcileResult, reconcile, resource_databases
 from .reconcile import GeneInput as ReconcileGene
@@ -1138,6 +1140,7 @@ def run_bgc_annotate(
     rows_by_key: dict[str, dict[str, AnnotationEvidence]] = {}
     bgc_rows_by_annotator: dict[str, list[AnnotationEvidence]] = {}
     bgc_searchers: set[str] = set()
+    completed: list[tuple[Annotator, _Outcome]] = []
     evidence_dir = output_dir / EVIDENCE_DIR_NAME
     tables_dir = output_dir / TABLES_DIR_NAME
     for annotator in sorted(annotators, key=lambda a: order[a.name]):
@@ -1167,6 +1170,11 @@ def run_bgc_annotate(
         if outcome.bgc_rows is not None:
             bgc_rows_by_annotator[annotator.name] = list(outcome.bgc_rows)
             bgc_searchers.add(annotator.name)
+        completed.append((annotator, outcome))
+    # T493: the KEGG ortholog rows get their specificity and support qualifiers once every annotator is done (a row of one
+    # annotator is supported by a row of another), before any table is written; the evidence ids do not hash qualifiers.
+    _stamp_ko_evidence(completed, runs, say)
+    for annotator, outcome in completed:
         table = evidence_dir / f"{annotator.name}.tsv"
         _write_table(table, outcome.gene_rows, GENE_EVIDENCE_COLUMNS)
         tables.add(table)
@@ -1224,6 +1232,36 @@ def run_bgc_annotate(
     report = report.model_copy(update={"step_status": annotate_status(report)})
     _write_text_atomic(output_json, report.model_dump_json(indent=2) + "\n")
     return report
+
+
+def _stamp_ko_evidence(
+    completed: Sequence[tuple[Annotator, _Outcome]], runs: Sequence[AnnotationToolRun], say: Callable[[str], None]
+) -> None:
+    """Write ``ko_specificity`` and, on the rows that are checked, ``ko_support`` on the ``kegg_ko`` rows of the annotators that
+    finished (T493, :func:`.ko_evidence.stamp_qualifiers`): in place, on the rows that are about to be written, never in an
+    annotator's cache. Reconciliation computes the same facts from the same rows, so a stamp that fails (a resource that breaks
+    its rules) leaves the tables as the annotators wrote them and reconciliation reports the failure itself."""
+    try:
+        resources_ = load_reconcile_resources()
+        assert resources_.ko_rule is not None and resources_.ko_specificity is not None
+        rule = resources_.ko_rule
+        # the KO rows, and the support annotator's candidate rows they are checked against (a candidate is stamped with nothing)
+        kinds = {rule.feature_type, rule.candidate_feature_type}
+        rows = [row for _annotator, outcome in completed for row in outcome.gene_rows if row.feature_type in kinds]
+        if not any(row.feature_type == rule.feature_type for row in rows):
+            return
+        tools_done = {run.annotator for run in runs if run.status == "done"}
+        summary = ko_ev.stamp_qualifiers(
+            rows,
+            rule,
+            resources_.ko_specificity,
+            min_ratio=float(TOOL_DEFAULTS["bgc_annotate"][rule.min_ratio_key]),
+            support_ran=rule.support_annotator in tools_done,
+        )
+    except Exception as exc:  # the stamps are an account of the rows, not the rows: never fail the step on them
+        say(f"KO evidence qualifiers not written: {type(exc).__name__}: {exc}")
+        return
+    say(summary.line())
 
 
 def _export(
