@@ -41,6 +41,7 @@ from pathlib import Path
 from typing import Any
 
 from ..annotation_contract import NoUsableTranslation, sequence_key, vocabulary
+from ..consolidation.mibig_label import METRIC_KEYS, LABEL_KEYS, LabelRule, annotate_hit
 from ..consolidation.models import AnnotationDatabase, ConsolidatedSampleReport, upstream_method
 from ..consolidation.ontology import scaffold_version_stem
 from ..consolidation.parsers.antismash import (
@@ -76,8 +77,9 @@ ANTISMASH_TOOL_RUN = AntiSMASHParser.tool_name
 #: The longest snippet an ``antismash_other`` row (or a qualifier kept whole) carries, in characters (card T267).
 SNIPPET_CHARS = 2048
 #: The version of this module's reading of the map: it is in the cache key, so a change re-harvests every protein.
-#: 2 (T370): the TFBS finder's hits are counted, not written as ``antismash_tfbs`` rows.
-HARVEST_VERSION = "2"
+#: 2 (T370): the TFBS finder's hits are counted, not written as ``antismash_tfbs`` rows. 3 (T479): every KnownClusterBlast
+#: row carries the coverage metrics, the one-to-one similarity and the label eligibility for the BGC it is written on.
+HARVEST_VERSION = "3"
 #: The level an ``antismash_other`` row carries: content the harvest has no reader for never informs a level.
 OTHER_LEVEL = "E5"
 #: The qualifiers two copies of one fact (one feature, same positions) merge as sorted unions.
@@ -395,6 +397,8 @@ class _Record:
     protocluster_region: dict[int, int]
     region_bgcs: dict[int, list[str]]
     record_bgcs: list[str]
+    #: The CDS antiSMASH calls ``biosynthetic`` (its core genes: the ``core_genes`` of the consolidated antiSMASH prediction).
+    core_genes: frozenset[str] = frozenset()
 
 
 def _domain_entry(kind: str, qualifiers: Mapping[str, Any]) -> DomainEntry:
@@ -440,6 +444,7 @@ class _Reader:
         self.sample_dir = sample_dir
         self.scope_tags = scope_tags
         self.bgcs = list(bgcs)
+        self.bgc_genes = {bgc.bgc_id: set(bgc.locus_tags) for bgc in bgcs}  # a pair counts for a BGC only on one of its genes
         self.region_links = region_links  # bgc id -> [(scaffold, antiSMASH region id)]
         self.map = harvest_map()
         self.harvest = Harvest(version="", reports=[], report_sha256={})
@@ -474,9 +479,17 @@ class _Reader:
         else:
             facts[fact.key] = fact
 
-    def add_region(self, record: _Record, region: int | None, template: Fact, module: str) -> None:
+    def add_region(
+        self,
+        record: _Record,
+        region: int | None,
+        template: Fact,
+        module: str,
+        adjust: Callable[[str, Fact], None] | None = None,
+    ) -> None:
         """A region-level fact (a copy of ``template``) for every consolidated BGC that holds antiSMASH's region
-        ``region`` of the record (the consolidated report's own link); counted as unlinked when none does."""
+        ``region`` of the record (the consolidated report's own link); counted as unlinked when none does. ``adjust`` is
+        called on each copy with its BGC's id, for what depends on the BGC the fact is written on."""
         bgcs = record.region_bgcs.get(region or 0, [])
         if not bgcs:
             self.harvest.count(module).unlinked += 1
@@ -485,7 +498,23 @@ class _Reader:
             fact = Fact(**{**template.__dict__, "qualifiers": json.loads(json.dumps(template.qualifiers, default=str))})
             fact.qualifiers.setdefault("regions", [_region_id(region or 0)])
             fact.qualifiers.setdefault("record", record.record_id)
+            if adjust is not None:
+                adjust(bgc_id, fact)
             self.add_bgc(bgc_id, fact)
+
+    def judge_kcb(self, record: _Record) -> Callable[[str, Fact], None]:
+        """For a KnownClusterBlast row: the coverage metrics, the one-to-one similarity and the label eligibility of its
+        reference for the BGC the row is written on (T479; ``consolidation.mibig_label``, the rule the consolidation applies to
+        each tool prediction's rank-1 hit: same functions, same numbers, the BGC's genes and antiSMASH's core genes of the
+        record). antiSMASH's own score and similarity stay as they are."""
+        rule = LabelRule.from_defaults()
+
+        def judge(bgc_id: str, fact: Fact) -> None:
+            genes = self.bgc_genes.get(bgc_id)
+            judged = annotate_hit(fact.qualifiers, bgc_genes=genes, core_genes=record.core_genes, rule=rule)
+            fact.qualifiers.update({key: judged[key] for key in (*METRIC_KEYS, *LABEL_KEYS, "label_detail", "derived_by") if key in judged})
+
+        return judge
 
     def other(self, record: _Record | None, module: str, path: str, value: Any, why: str, gene: Any = None) -> None:
         """Content the map has no reader for: an ``antismash_other`` row (on the gene ``gene``, else on every consolidated
@@ -612,7 +641,13 @@ class _Reader:
                 match = re.fullmatch(r"region(\d+)", original_id)
                 if match and scaffold_version_stem(scaffold) == stem:
                     region_bgcs.setdefault(int(match.group(1)), []).append(bgc.bgc_id)
-        record = _Record(index, record_id, domains, asmodules, protocluster_region, region_bgcs, record_bgcs)
+        core_genes = frozenset(
+            name
+            for _feature, qualifiers in cds_features
+            if _qualifier_text(qualifiers, "gene_kind") == "biosynthetic"
+            and (name := _qualifier_text(qualifiers, "locus_tag") or _qualifier_text(qualifiers, "gene") or _qualifier_text(qualifiers, "protein_id"))
+        )
+        record = _Record(index, record_id, domains, asmodules, protocluster_region, region_bgcs, record_bgcs, core_genes)
         for _feature, qualifiers in cds_features:
             self._gene_kind(qualifiers)
         self._features(path, record, features)
@@ -1187,7 +1222,7 @@ class _Reader:
                             qualifiers={"rank": rank, "query_genes": queries, "pairings": len(scoring.get("pairings") or []),
                                         **{k: reference.get(k) for k in ("accession", "cluster_label", "cluster_type", "start", "end")},
                                         **{k: scoring.get(k) for k in ("hits", "core_gene_hits", "blast_score", "synteny_score", "core_bonus")}})
-                    self.add_region(record, region, make, name)
+                    self.add_region(record, region, make, name, adjust=self.judge_kcb(record) if search == "knowncluster" else None)
 
     def _cluster_compare(self, record: _Record, module: Any, path: str, **_: Any) -> None:
         """ClusterCompare against MIBiG (``--cc-mibig``): every scored reference of each region and comparison mode."""
@@ -1217,9 +1252,16 @@ class _Reader:
 # --------------------------------------------------------------------------- the annotator
 
 
-def _scope_fingerprint(proteins: Mapping[str, ProteinInput], links: Mapping[str, list[tuple[str, str]]]) -> str:
+def _scope_fingerprint(
+    proteins: Mapping[str, ProteinInput], links: Mapping[str, list[tuple[str, str]]], bgcs: Sequence[BgcInput] = ()
+) -> str:
     text = json.dumps(
-        {"proteins": [[key, list(p.locus_tags)] for key, p in sorted(proteins.items())], "links": {k: sorted(v) for k, v in sorted(links.items())}},
+        {
+            "proteins": [[key, list(p.locus_tags)] for key, p in sorted(proteins.items())],
+            "links": {k: sorted(v) for k, v in sorted(links.items())},
+            # the genes of each BGC decide the KnownClusterBlast rows' query coverage and eligibility (T479)
+            **({"bgc_genes": [[bgc.bgc_id, list(bgc.locus_tags)] for bgc in sorted(bgcs, key=lambda b: b.bgc_id)]} if bgcs else {}),
+        },
         separators=(",", ":"),
     )
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
@@ -1330,7 +1372,7 @@ class AntismashHarvest(Annotator):
                 "antismash_reports": reports,
                 "harvest_map": {"map_version": harvest_map().map_version, "sha256": harvest_map().sha256},
                 "harvest_version": HARVEST_VERSION,
-                "scope_sha256": _scope_fingerprint(context.proteins, links),
+                "scope_sha256": _scope_fingerprint(context.proteins, links, context.bgcs),
             },
             command=(),
             inputs=tuple(harvest.reports),

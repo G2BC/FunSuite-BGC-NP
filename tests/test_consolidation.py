@@ -73,6 +73,7 @@ from funsuite_bgc_np.consolidation import (
 )
 from funsuite_bgc_np.consolidation.consolidator import CAPTAIN_PROXIMITY_METHOD
 from funsuite_bgc_np.consolidation.core_extent import core_extent_metadata
+from funsuite_bgc_np.consolidation.mibig_label import mibig_label_rule_metadata
 from funsuite_bgc_np.consolidation.split import split_rule_metadata
 from funsuite_bgc_np.consolidation.detector_support import GENE_SUPPORT_RULE_VERSION, MEMBERSHIP_RULE
 from funsuite_bgc_np.consolidation.etl import (
@@ -691,6 +692,8 @@ class TestParsers:
             "compound": description,
             "cluster_type": "terpene",
             "similarity": 100,
+            # T479: the reference cluster's gene count, the JSON's `tags` (the denominator of `similarity`)
+            "ref_genes_total": 2,
             "hits": 2,
             "core_gene_hits": 1,
             "core_bonus": 3,
@@ -1040,6 +1043,8 @@ class TestStarfishCaptainReport:
             "core_extent": core_extent_metadata().model_dump(mode="json"),
             # T443 c: the rule the BGCs' split followed; none of this sample's BGCs holds two anchors, so no decision is recorded
             "split_rule": split_rule_metadata().model_dump(mode="json"),
+            # T479: the rule that decides which MIBiG hit may name a BGC, with the numbers it ran with
+            "mibig_label_rule": mibig_label_rule_metadata(),
         }
         assert [c.model_dump() for c in loaded.starfish_captains] == [c.model_dump() for c in expected]
         for captain in raw["starfish_captains"]:

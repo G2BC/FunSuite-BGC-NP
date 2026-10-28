@@ -27,8 +27,10 @@ BGC rows (spec §3.2)
 * ``corefinder_product_class``: CoreFinder's product class of the input it labelled (ML, E4);
 * ``gcf_membership``: each BiG-SCAPE family a tool prediction of the BGC was put in, with the other consolidated BGCs
   of the family and the below-cutoff edges of the BGC's records (E4, BGC context);
-* ``mibig_hit``: the BGC's ``mibig_top_hit`` (antiSMASH's KnownClusterBlast, or consolidation's MIBiG search; names
-  only), E4;
+* ``mibig_hit``: the BGC's ``mibig_top_hit`` and the rank-1 hit of each of its tool predictions (antiSMASH's
+  KnownClusterBlast, or consolidation's MIBiG search; names only), E4, each with the coverage metrics, the one-to-one
+  similarity and the label eligibility the consolidation recorded beside antiSMASH's score (T479), and the BGC's
+  ``known_cluster`` status in the summary;
 * ``funbgcs_similar_bgc``: FunBGCeX's "Similar BGC", an entry of the FunBGCs database (names only), E4;
 * ``captain_proximity``: the BGC's ``mobilome.nearest_captain`` as consolidation recorded it (read, never recomputed;
   ``boundary_method`` ``not_computed``), E5: context, never a role (P5).
@@ -59,6 +61,13 @@ from ..consolidation.models import (
     ToolEvidence,
     is_funbgcs_accession,
 )
+from ..consolidation.mibig_label import (
+    BORDERLINE,
+    KNOWN_CLUSTER_NONE,
+    KNOWN_CLUSTER_STATUSES,
+    kcb_order,
+    known_cluster_wording,
+)
 from ..consolidation.parsers.antismash import AntiSMASHParser
 from ..consolidation.parsers.cassis import CASSISParser
 from ..consolidation.parsers.corefinder import CoreFinderParser
@@ -83,8 +92,9 @@ from .annotator import (
 ANNOTATOR = "context_ingest"
 TOOL = "funsuite"
 #: The version of this module's reading of the report: it is in the cache key, so a change ingests every protein again.
-#: 2: FunBGCeX's per-gene core calls (T327).
-INGEST_VERSION = "2"
+#: 2: FunBGCeX's per-gene core calls (T327). 3: a ``mibig_hit`` row for each tool prediction's rank-1 hit, with the coverage
+#: metrics, the one-to-one similarity, the eligibility and the ``known_cluster`` status (T479).
+INGEST_VERSION = "3"
 
 #: FunBGCeX's class of a RiPP precursor peptide, the one core class it does not name from a profile HMM (``LEVELS``).
 FUNBGCEX_RIPP_PRECURSOR = "RiPP PP"
@@ -669,8 +679,17 @@ class _Reader:
     # -- MIBiG and FunBGCs
 
     def mibig(self) -> dict[str, Any]:
+        """The MIBiG hits: one ``mibig_hit`` row for each accession a tool prediction of the BGC ranked first and for the
+        BGC's own top hit (T479, comparison row C16), each with the metrics, the one-to-one similarity and the eligibility the
+        consolidation recorded beside antiSMASH's score (``consolidation.mibig_label``; read, never recomputed), and the
+        BGC's ``known_cluster`` status (decision 56) in the summary: never a claim that a BGC is novel."""
         sources: dict[str, int] = {}
         without: list[str] = []
+        by_status: dict[str, list[str]] = {name: [] for name in KNOWN_CLUSTER_STATUSES}
+        unrecorded: list[str] = []
+        labels: dict[str, int] = {}
+        rows = 0
+        data_version: str | None = None
         for bgc in self.report.bgcs:
             hit = bgc.mibig_top_hit
             if not isinstance(hit, dict) or not hit.get("accession"):
@@ -681,39 +700,98 @@ class _Reader:
                 self.notes.append(f"{bgc.consolidated_id}: mibig_top_hit holds the FunBGCs entry {accession}, not a MIBiG hit: no row")
                 without.append(bgc.consolidated_id)
                 continue
-            method = hit.get("method")
-            parts = split_method(method)
-            if parts is None:
-                self._skip_no_method("mibig_hit", bgc.consolidated_id)
+            data_version = data_version or (str(hit["data_version"]) if hit.get("data_version") else None)
+            written = 0
+            for rank_accession, ranked in self._hits_of(bgc, hit).items():
+                top = rank_accession == accession
+                chosen = hit if top else max((h for _, h in ranked), key=kcb_order)
+                parts = split_method(chosen.get("method"))
+                if parts is None:
+                    self._skip_no_method("mibig_hit", bgc.consolidated_id)
+                    continue
+                qualifiers = {key: value for key, value in chosen.items() if key not in ("method", "data_version")}
+                qualifiers["source"] = MIBIG_SOURCES.get(parts[0], parts[0])
+                qualifiers["top_hit"] = top
+                if ranked:
+                    qualifiers["tool_predictions_ranked_first"] = sorted(original_id for original_id, _ in ranked)
+                self.bgcs.add(
+                    bgc.consolidated_id,
+                    _Fact(
+                        "mibig_hit",
+                        f"{MIBIG_DB}:{rank_accession}",
+                        chosen["method"],
+                        LEVELS["mibig_hit"],
+                        feature_label=str(chosen.get("description") or "") or None,
+                        score=_float(chosen.get("similarity")),
+                        score_kind="kcb_similarity_percent",
+                        database=(MIBIG_DB, str(chosen.get("data_version") or "not recorded"), "live"),
+                        qualifiers=qualifiers,
+                    ),
+                )
+                written += 1
+            if not written:
                 continue
-            carried_by = sorted(
-                prediction.original_id for prediction in bgc.tool_predictions if _ranked_first(prediction) == accession
-            )
-            qualifiers = {key: value for key, value in hit.items() if key not in ("method", "data_version")}
-            qualifiers["source"] = MIBIG_SOURCES.get(parts[0], parts[0])
-            if carried_by:
-                qualifiers["tool_predictions_ranked_first"] = carried_by
-            self.bgcs.add(
-                bgc.consolidated_id,
-                _Fact(
-                    "mibig_hit",
-                    f"{MIBIG_DB}:{accession}",
-                    method,
-                    LEVELS["mibig_hit"],
-                    feature_label=str(hit.get("description") or "") or None,
-                    score=_float(hit.get("similarity")),
-                    score_kind="kcb_similarity_percent",
-                    database=(MIBIG_DB, str(hit.get("data_version") or "not recorded"), "live"),
-                    qualifiers=qualifiers,
-                ),
-            )
-            sources[parts[0]] = sources.get(parts[0], 0) + 1
+            rows += written
+            top_parts = split_method(hit.get("method"))
+            if top_parts is not None:
+                sources[top_parts[0]] = sources.get(top_parts[0], 0) + 1
+            status = hit.get("known_cluster")
+            (by_status[status] if status in by_status else unrecorded).append(bgc.consolidated_id)
+            label = hit.get("label_eligible")
+            word = {True: "true", False: "false"}.get(label) if isinstance(label, bool) else (label if label == BORDERLINE else None)
+            labels[word or "not_recorded"] = labels.get(word or "not_recorded", 0) + 1
+        search = (self.report.metadata or {}).get("mibig_blast")
+        search_status = search.get("status") if isinstance(search, dict) else None
+        known: dict[str, Any] = {}
+        if search_status == "skipped":
+            reason = search.get("reason") or "the MIBiG search was skipped"
+            known["not_assessed"] = {
+                "bgcs": sorted(without),
+                "why": f"{reason}: a BGC with no hit is not a BGC with no match (antiSMASH's own KnownClusterBlast hits, where the run has them, are rows)",
+            }
+        elif search_status is None:
+            known["not_assessed"] = {
+                "bgcs": sorted(without),
+                "why": "the consolidated report records no MIBiG search (a report written before T431)",
+            }
+        else:
+            by_status[KNOWN_CLUSTER_NONE] = sorted(without)
+        known.update(
+            {
+                status: {"bgcs": sorted(ids), "wording": known_cluster_wording(status, data_version=data_version)}
+                for status, ids in by_status.items()
+                if ids
+            }
+        )
+        if unrecorded:
+            known["not_recorded"] = {
+                "bgcs": sorted(unrecorded),
+                "why": "the top hit records no eligibility (a report written before T479): no known_cluster status is inferred",
+            }
         return {
             "bgcs_with_a_hit": sum(sources.values()),
+            "mibig_hit_rows": rows,
             "by_source": {MIBIG_SOURCES.get(tool, tool): count for tool, count in sorted(sources.items())},
             "bgcs_without_a_hit": sorted(without),
-            "note": "the consolidated report records a BGC's top MIBiG hit, not whether the search ran for it",
+            "top_hit_label_eligible": dict(sorted(labels.items())),
+            "known_cluster": known,
+            "mibig_search": search_status or "not_recorded",
+            "note": "a BGC's rows are its top MIBiG hit and the rank-1 hit of each tool prediction; a BGC with no hit is "
+            "`no_reference_match` only when the report records that the MIBiG search ran",
         }
+
+    @staticmethod
+    def _hits_of(bgc: ConsolidatedBGC, top: dict[str, Any]) -> dict[str, list[tuple[str, dict[str, Any]]]]:
+        """``{accession: [(tool prediction, its rank-1 hit)]}``: every MIBiG accession a tool prediction ranked first, and the
+        BGC's top hit (with no prediction when the report does not record the ranking of the prediction it came from: an
+        antiSMASH prediction of a report written before T479)."""
+        out: dict[str, list[tuple[str, dict[str, Any]]]] = {}
+        for prediction in bgc.tool_predictions:
+            first = _ranked_first_hit(prediction)
+            if first is not None and not is_funbgcs_accession(str(first["accession"])):
+                out.setdefault(str(first["accession"]), []).append((prediction.original_id, first))
+        out.setdefault(str(top["accession"]), [])
+        return out
 
     def funbgcs(self) -> dict[str, Any]:
         with_entry = 0
@@ -782,11 +860,18 @@ class _Reader:
         return _Reading(gene_rows, bgc_rows, summary, self.notes, [databases[k] for k in sorted(databases)])
 
 
-def _ranked_first(prediction: ToolEvidence) -> str | None:
-    """The accession consolidation's MIBiG search ranked first for a tool prediction (``metadata.mibig_hits``)."""
+def _ranked_first_hit(prediction: ToolEvidence) -> dict[str, Any] | None:
+    """The hit ranked first for a tool prediction (``metadata.mibig_hits[0]``: FunSuite's search keeps its ranking, and since
+    T479 an antiSMASH prediction keeps its rank-1 hit there too), or ``None``."""
     hits = prediction.metadata.get("mibig_hits")
     first = hits[0] if isinstance(hits, list) and hits else None
-    return str(first.get("accession")) if isinstance(first, dict) and first.get("accession") else None
+    return first if isinstance(first, dict) and first.get("accession") else None
+
+
+def _ranked_first(prediction: ToolEvidence) -> str | None:
+    """The accession ranked first for a tool prediction (``metadata.mibig_hits``)."""
+    first = _ranked_first_hit(prediction)
+    return str(first["accession"]) if first is not None else None
 
 
 def _invert(by_bgc: Mapping[str, set[str]]) -> dict[str, set[str]]:

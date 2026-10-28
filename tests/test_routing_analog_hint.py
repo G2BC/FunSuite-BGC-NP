@@ -315,6 +315,7 @@ class TestAnalogHit:
     def test_no_analog_hit_ever_holds_a_structure(self) -> None:
         assert set(AnalogHit.model_fields) == {
             "source", "accession", "name", "cluster_type", "similarity", "similarity_basis", "scope", "structure", "method",
+            "label_eligible", "label_reason",  # T479: the consolidation's verdict on a MIBiG hit, copied
         }
         with pytest.raises(ValidationError):
             AnalogHit(source="mibig_knownclusterblast", accession="BGC0000001.1", structure="CC(=O)O")  # type: ignore[arg-type]

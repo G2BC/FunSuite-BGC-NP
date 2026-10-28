@@ -144,6 +144,20 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
         # that has a class above it (FunSuite's rule). Calibrated by T441: the R. edulis annotation moved from 865 proteins with a
         # consensus complete EC at 0.4 to 858, 831 and 790 at 0.5, 0.7 and 0.9.
         "hitec_min_probability": 0.4,
+        # The rule that lets a MIBiG KnownClusterBlast hit NAME its BGC (T479, board decisions 56 and 58, comparison rows C14-C16;
+        # PROVISIONAL, the principal investigator may revise a number here without a code change; `consolidation.mibig_label`).
+        # It runs in BGC Mining's consolidation, because Chemical Structure reads its result (`label_eligible`) from the
+        # consolidated report and never from BGC Annotate, and BGC Annotate applies the same functions to every ranked reference
+        # of an antiSMASH region. `mibig_label_min_ref_genes`: a reference of fewer genes is `weak_small_reference` (a 1-gene
+        # reference reads "100 %" from one hit; MIBiG 4.0's KnownClusterBlast set holds 65 of 1 gene and 53 of 2).
+        # `mibig_label_require_core_match`: a core gene of the BGC must be among the genes the reference paired (not for a RiPP
+        # reference whose precursor no query matched: `ripp_core_rule_exempt`). `mibig_label_min_query_coverage`: the paired
+        # query genes over the BGC's genes (decision 56). `mibig_label_min_similarity_one_to_one`: the floor of decision 58
+        # on the share of the reference's genes a maximum one-to-one matching pairs; exactly at it a hit is `borderline`.
+        "mibig_label_min_ref_genes": 3,
+        "mibig_label_require_core_match": True,
+        "mibig_label_min_query_coverage": 0.20,
+        "mibig_label_min_similarity_one_to_one": 0.50,
         # Reconciliation (T279, spec §6.2): the switches of the decision cards, each at the spec's behaviour until its card
         # is decided and then at the user's answer (decision 42: T340, T342); a switch is applied by reconciliation alone
         # (the rows are unchanged).

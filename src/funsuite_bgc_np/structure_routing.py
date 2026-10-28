@@ -73,6 +73,7 @@ from .consolidation.models import (
     heuristic_method,
     is_funbgcs_accession,
 )
+from .consolidation.mibig_label import label_allows
 from .defaults import TOOL_DEFAULTS
 
 #: ``route_method`` of every route field: FunSuite's reading of the tools' records, not an upstream tool's.
@@ -489,6 +490,13 @@ def analog_hits(
     ``mibig_top_hit``); a FunBGCs id is listed once (the dedicated field wins over an old ``mibig_top_hit`` that repeats
     it). No structure is ever recorded: setup downloads no MIBiG structure and FunBGCs holds none. Every value is the
     stored one; nothing is derived or looked up.
+
+    **A MIBiG hit that may not name the BGC is never an analog hit (T479, decisions 56 and 58).** The consolidation judges the
+    BGC's top hit (``consolidation.mibig_label``) and records ``label_eligible`` on it: ``false`` (a reference of fewer than
+    three genes, no core gene hit, too few of the BGC's genes hit, or a one-to-one similarity under 0.50) gives no
+    ``mibig_knownclusterblast`` entry, ``true`` and ``"borderline"`` (exactly at the floor) give one that carries the label. A
+    hit that records no ``label_eligible`` (a report written before T479, or one the rule could not assess) is read as it
+    always was: nothing is inferred. FunBGCeX's Similar BGC is a different source and is not judged here.
     """
     hit = mibig_top_hit or {}
     hit_accession = str(hit.get("accession") or "").strip()
@@ -500,8 +508,9 @@ def analog_hits(
     def text(value: Any) -> str | None:
         return value if isinstance(value, str) and value else None
 
-    if hit_accession and not is_funbgcs_accession(hit_accession):
+    if hit_accession and not is_funbgcs_accession(hit_accession) and label_allows(hit) is not False:
         similarity = number(hit.get("similarity"))
+        eligible = hit.get("label_eligible")
         hits.append(
             AnalogHit(
                 source=ANALOG_SOURCE_MIBIG,
@@ -511,6 +520,8 @@ def analog_hits(
                 similarity=similarity,
                 similarity_basis=SIMILARITY_BASIS_KCB if similarity is not None else None,
                 method=text(hit.get("method")),
+                label_eligible=eligible if label_allows(hit) else None,
+                label_reason=text(hit.get("label_reason")) if label_allows(hit) else None,
             )
         )
     funbgcs: list[tuple[str, str, int | float | None, str | None]] = []

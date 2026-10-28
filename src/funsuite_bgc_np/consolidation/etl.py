@@ -43,6 +43,7 @@ from .genome_io import (
     resolve_sample_genome_sources,
 )
 from .merger import CORE_GENE_KIND, TAILORING_GENE_KIND, ConsensusMerger, gene_kind_after_label
+from .mibig_label import mibig_label_rule_metadata
 from .split import split_rule_metadata
 from .models import (
     BGC_ANNOTATION_EXPORT_FIELDS,
@@ -861,6 +862,8 @@ class ConsolidationEngine:
         report.metadata["gene_support"] = gene_support_metadata(candidates).model_dump(mode="json")
         # The rule every BGC's core extent followed, with the two numbers it ran with (T443 b)
         report.metadata["core_extent"] = core_extent_metadata().model_dump(mode="json")
+        # The rule that decided which MIBiG hit may name a BGC, with the numbers it ran with (T479)
+        report.metadata["mibig_label_rule"] = mibig_label_rule_metadata()
         # The rule every BGC's split followed and what it decided for each BGC that held two or more anchors (T443 c)
         report.metadata["split_rule"] = split_rule_metadata(
             self.merger.split_decisions, self.merger.split_parameters

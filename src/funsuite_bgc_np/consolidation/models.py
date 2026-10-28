@@ -1931,6 +1931,12 @@ class AnalogHit(BaseModel):
     scope: Literal["cluster"] = "cluster"
     structure: None = None
     method: MethodLabel | None = None
+    # T479 (decisions 56 and 58): the consolidation's verdict on a MIBiG hit (``consolidation.mibig_label``), copied from the
+    # hit unchanged. Only a hit that may name its BGC is an analog hit, so the value is ``true`` or ``"borderline"`` (exactly at
+    # the one-to-one floor); ``None`` for a FunBGCs entry, and for a hit of a report written before T479, whose eligibility was
+    # never recorded and is not inferred. ``label_reason`` is the rule's reason (``eligible``, ``eligible_at_the_one_to_one_floor``).
+    label_eligible: bool | Literal["borderline"] | None = None
+    label_reason: str | None = None
 
 
 class HintSmiles(BaseModel):
