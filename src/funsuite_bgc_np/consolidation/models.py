@@ -549,6 +549,25 @@ class GeneDetector(BaseModel):
     membership: list[Literal["listed", "span"]] = Field(default_factory=list)
 
 
+#: Why a gene is in the core extent of its BGC (T443 part b, board decisions 56 and 57), the words of ``GeneSupport.core_basis``:
+#: ``detector_types`` (it has the fewest distinct detector types the rule asks, ``TOOL_DEFAULTS["core_extent"]``, CASSIS
+#: folded into antiSMASH's type as a tier folds it), ``funbgcex_prediction`` / ``antismash_cassis`` / ``cassis_pl`` (it lies
+#: inside the tightest prediction of that source that holds a backbone gene), ``backbone_gene`` (a detector calls it a core
+#: gene), ``gap_bridge`` (it lies between two core genes of one run with no more unsupported genes than the run gap).
+#: Each word's meaning is :data:`funsuite_bgc_np.consolidation.core_extent.CORE_BASIS_MEANINGS`.
+CoreBasis = Literal[
+    "detector_types", "funbgcex_prediction", "antismash_cassis", "cassis_pl", "backbone_gene", "gap_bridge"
+]
+CORE_BASES: tuple[str, ...] = get_args(CoreBasis)
+#: The sources a core can be extended from, in the order they are tried (the first that holds the backbone gene wins).
+CoreSource = Literal["funbgcex_prediction", "antismash_cassis", "cassis_pl"]
+#: The steps' gene scopes (T443 part b): the genes of a BGC a step reads, the core extent or the whole envelope.
+GeneScope = Literal["core", "envelope"]
+GENE_SCOPES: tuple[str, ...] = get_args(GeneScope)
+#: ``method`` of every core extent and of ``metadata["core_extent"]``: FunSuite's own rule over the tools' predictions.
+CORE_EXTENT_METHOD = heuristic_method("core-extent")
+
+
 class GeneSupport(BaseModel):
     """Which BGC Mining detectors put a gene inside one of their predictions (T443 part a, decision 56).
 
@@ -557,8 +576,11 @@ class GeneSupport(BaseModel):
     are the distinct detector types in the canonical order of :data:`DETECTOR_TYPES` (``promoter`` counted: the types of a
     boundary); ``tier_types`` are the types a tier would count (``promoter`` folded into ``rule_hmm``,
     ``metadata.gene_support.tier_fold``). Both are empty for a gene of the envelope that no detector predicts (a gene that
-    only overlaps the envelope's edge). Whether a gene is in the core extent (``in_core``, ``core_basis``) is part (b)'s: this
-    record does not say.
+    only overlaps the envelope's edge).
+
+    ``in_core`` and ``core_basis`` are part (b)'s (T443): whether the gene is in the core extent of its BGC and why
+    (:data:`CoreBasis`, in the canonical order of :data:`CORE_BASES`; ``[]`` for a gene outside the core). Both are ``null``
+    in a report written before part (b), which says nothing about a core (never "outside it"); a recorded gene always has both.
     """
 
     model_config = ConfigDict(extra="ignore")
@@ -567,6 +589,16 @@ class GeneSupport(BaseModel):
     support_types: list[DetectorType] = Field(default_factory=list)
     tier_types: list[DetectorType] = Field(default_factory=list)
     detectors: list[GeneDetector] = Field(default_factory=list)
+    in_core: bool | None = None
+    core_basis: list[CoreBasis] | None = None
+
+    @model_validator(mode="after")
+    def _core_fields_agree(self) -> GeneSupport:
+        if (self.in_core is None) != (self.core_basis is None):
+            raise ValueError("in_core and core_basis are recorded together or not at all")
+        if self.in_core is not None and self.in_core != bool(self.core_basis):
+            raise ValueError("a gene is in the core exactly when it has a core_basis")
+        return self
 
 
 class GeneSupportMetadata(BaseModel):
@@ -585,6 +617,134 @@ class GeneSupportMetadata(BaseModel):
     detector_types: dict[str, DetectorType | None] = Field(default_factory=dict)
     tier_fold: dict[str, DetectorType] = Field(default_factory=dict)
     membership: str
+
+
+class EnvelopeExtent(BaseModel):
+    """The envelope of a consensus BGC: today's union of every prediction of the component (T443 part b).
+
+    It is ``ConsolidatedBGC.max_start`` / ``max_end`` and the BGC's genes, said as an extent: ``gene_count`` is the number of
+    genes the BGC holds, ``contig_edge`` is ``true`` when the span touches an end of its contig (it starts at base 1 or ends
+    at the contig's last base), ``false`` when the contig is known and it touches neither, ``null`` when it starts after
+    base 1 and no assembly told the contig's length. ``null`` for the whole record is "not recorded" (a report written
+    before part (b)).
+    """
+
+    model_config = ConfigDict(extra="ignore")
+
+    start: int = Field(ge=1)
+    end: int = Field(ge=1)
+    gene_count: int = Field(ge=0)
+    contig_edge: bool | None = None
+
+
+class CoreRun(BaseModel):
+    """One contiguous run of a core extent (T443 part b): consecutive genes of the BGC with no more than the run gap
+    (``TOOL_DEFAULTS["core_extent"]["run_gap_genes"]``) of unsupported genes between two core genes.
+
+    ``genes`` are the locus tags of the run in coordinate order, ``start`` / ``end`` the span from the first gene's start to
+    the last gene's end (1-based inclusive), ``contig_edge`` as for :class:`EnvelopeExtent`.
+    """
+
+    model_config = ConfigDict(extra="ignore")
+
+    start: int = Field(ge=1)
+    end: int = Field(ge=1)
+    genes: list[str] = Field(min_length=1)
+    contig_edge: bool | None = None
+
+
+class CoreBoundarySource(BaseModel):
+    """The prediction that extended the core around one backbone gene (T443 part b): the tightest prediction of the first
+    source, in the order of :data:`CoreSource`, that holds the gene.
+
+    ``tool_name`` and ``prediction_id`` name it as ``ConsolidatedBGC.tool_predictions`` and ``cassis_boundary_evidence`` do
+    (antiSMASH's CASSIS subregion is ``<region>:cassis:<anchor>``, as in ``GeneDetector.prediction_ids``), ``start`` / ``end``
+    are its span and ``gene_count`` the genes of the BGC inside it, ``candidates`` how many predictions of that source held the
+    backbone gene (the one recorded is the tightest of them, ties to the shorter span), and ``method`` is the label the tool gave
+    the prediction (``upstream:funbgcex@<version>``, ``upstream:antismash-cassis@<version>``, ``upstream:cassis@<commit>``), ``null``
+    when it gave none.
+    """
+
+    model_config = ConfigDict(extra="ignore")
+
+    backbone_gene: str
+    basis: CoreSource
+    tool_name: str
+    prediction_id: str
+    start: int = Field(ge=1)
+    end: int = Field(ge=1)
+    gene_count: int = Field(ge=0)
+    candidates: int = Field(ge=1)
+    method: MethodLabel | None = None
+
+
+class CoreExtent(BaseModel):
+    """The core extent of a consensus BGC (T443 part b, board decisions 56 and 57; ``method`` ``funsuite-heuristic:core-extent``).
+
+    The genes the detectors agree on, as the union of three rules (spec: ``consolidation/core_extent.py``): the genes with at
+    least ``TOOL_DEFAULTS["core_extent"]["min_detector_types"]`` distinct detector types counted as a tier counts them, the
+    genes inside the tightest prediction that holds a backbone gene (FunBGCeX's, else antiSMASH's kept CASSIS subregion
+    around the backbone gene, else the best ``cassis.pl`` prediction as upstream's ``CassisToClusters.py`` reads it), and
+    the backbone genes themselves (a detector's own core-gene call); then applied per contiguous run. ``runs`` are the
+    contiguous runs, in coordinate order; the extent's own ``start`` / ``end`` are the hull from the first run's start to the
+    last run's end, ``gene_count`` the genes of all the runs and ``contig_edge`` is true when any run touches a contig end.
+    A BGC whose core has several runs stays one BGC here (splitting is part (c)).
+
+    ``status`` is ``defined``, or ``empty`` with a ``reason`` when no gene of the BGC qualifies: an empty core is never the
+    envelope. ``backbone_genes`` are the locus tags a detector called a core gene; ``boundary_sources`` the predictions the core
+    was extended from; ``starship_captain_genes`` the genes of the BGC (core or not) starfish called candidate captains, flagged
+    and never excluded; ``notes`` what the rule could not place. ``rule_version`` is
+    :func:`~funsuite_bgc_np.consolidation.core_extent.core_rule_version` (the rule and the constants it ran with).
+    """
+
+    model_config = ConfigDict(extra="ignore")
+
+    method: MethodLabel = CORE_EXTENT_METHOD
+    rule_version: str
+    status: Literal["defined", "empty"]
+    reason: str | None = None
+    start: int | None = Field(default=None, ge=1)
+    end: int | None = Field(default=None, ge=1)
+    gene_count: int = Field(default=0, ge=0)
+    contig_edge: bool | None = None
+    runs: list[CoreRun] = Field(default_factory=list)
+    backbone_genes: list[str] = Field(default_factory=list)
+    boundary_sources: list[CoreBoundarySource] = Field(default_factory=list)
+    starship_captain_genes: list[str] = Field(default_factory=list)
+    notes: list[str] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _status_agrees(self) -> CoreExtent:
+        if self.status == "empty":
+            if not self.reason or self.runs or self.start is not None or self.end is not None or self.gene_count:
+                raise ValueError("an empty core has a reason and no run, extent or gene")
+        else:
+            if not self.runs or self.start is None or self.end is None:
+                raise ValueError("a defined core has runs and an extent")
+            if self.gene_count != sum(len(run.genes) for run in self.runs):
+                raise ValueError("a core's gene_count is the number of genes of its runs")
+        return self
+
+
+class CoreExtentMetadata(BaseModel):
+    """``ConsolidatedSampleReport.metadata["core_extent"]`` (T443 part b): the rule every core of the report followed.
+
+    ``rule_version`` is :func:`~funsuite_bgc_np.consolidation.core_extent.core_rule_version`; ``parameters`` are the
+    constants of ``TOOL_DEFAULTS["core_extent"]`` (``min_detector_types``, ``run_gap_genes``, ``backbone_in_core``) the cores were
+    made with;
+    ``source_order`` the sources a core is extended from, tried in this order; ``bases`` what each :data:`CoreBasis`
+    word means; ``rule`` the rule in words, so a reader of a report never has to know the code that wrote it. Absent in a
+    report written before part (b).
+    """
+
+    model_config = ConfigDict(extra="ignore")
+
+    rule_version: str
+    method: MethodLabel
+    parameters: dict[str, int | bool]
+    source_order: list[CoreSource]
+    bases: dict[str, str]
+    rule: str
 
 
 class GeneFeature(BaseModel):
@@ -737,6 +897,29 @@ def captain_export_facts(proximity: CaptainProximity | None) -> dict[str, str]:
         facts["captain_strand_relation"] = proximity.strand_relation
     if proximity.first_gene_id is not None:
         facts["captain_first_gene"] = proximity.first_gene_id
+    return facts
+
+
+#: The columns the consolidated TSV (and BGC Annotate's annotated TSV) add for the core extent, after the captain's five and before BGC
+#: Annotate's, so the annotated TSV stays the consolidated one with the summary's columns appended (T443 part b), written only for a report whose BGCs record a core: ``core_status`` ``defined`` or ``empty``, ``core_start`` /
+#: ``core_end`` (the hull of the runs, 1-based inclusive), ``core_gene_count``, ``core_runs`` (the number of contiguous runs) and
+#: ``core_rule_version``. A BGC with no core record has empty cells, never ``0``.
+CORE_EXPORT_FIELDS = ("core_status", "core_start", "core_end", "core_gene_count", "core_runs", "core_rule_version")
+
+
+def core_export_facts(core: CoreExtent | None) -> dict[str, str]:
+    """The cells of :data:`CORE_EXPORT_FIELDS` for one BGC: empty strings for a BGC that records no core (a report written
+    before part (b)), the status and rule version alone for an empty core."""
+    if core is None:
+        return {}
+    facts = {"core_status": core.status, "core_rule_version": core.rule_version}
+    if core.status == "defined":
+        facts.update(
+            core_start=str(core.start),
+            core_end=str(core.end),
+            core_gene_count=str(core.gene_count),
+            core_runs=str(len(core.runs)),
+        )
     return facts
 
 
@@ -1895,6 +2078,11 @@ class ConsolidatedBGC(BaseModel):
     # Every CASSIS prediction that came with the BGC's tool predictions, sorted by start, end, anchor and method (T259).
     cassis_boundary_evidence: list[CassisBoundaryEvidence] = Field(default_factory=list)
     genes: list[GeneFeature] = Field(default_factory=list)
+    # The two nested extents of the BGC (T443 part b): ``max_start`` / ``max_end`` and ``genes`` are the envelope, as ever;
+    # ``envelope`` says it as an extent and ``core`` is the core extent. ``null`` is "not recorded" (a report written before
+    # part (b)): a step then reads the envelope, as it always did, and says so. Never inferred from the genes.
+    envelope: EnvelopeExtent | None = None
+    core: CoreExtent | None = None
     tool_predictions: list[ToolEvidence] = Field(default_factory=list)
     mobilome: MobilomeContext
     gcf_id: str | None = None
@@ -2276,7 +2464,8 @@ class ConsolidatedSampleReport(BaseModel):
     # ``metadata["corefinder"]`` is ``{"status": "completed" | "skipped" | "failed", ...}`` (written by
     # ``ConsolidationEngine.run_and_integrate_corefinder``; absent when CoreFinder was not asked for or ran by the
     # Snakemake ``corefinder_annotation`` route) and ``metadata["gene_support"]`` (T443 a) follows ``GeneSupportMetadata``
-    # (the rule version of the per-gene detector support; absent in a report written before it).
+    # (the rule version of the per-gene detector support; absent in a report written before it) and ``metadata["core_extent"]``
+    # (T443 b) follows ``CoreExtentMetadata`` (the rule and the numbers every core followed; absent in a report written before it).
     metadata: dict[str, Any] = Field(default_factory=dict)
     # BGC Mining's status level (T452); ``None`` = a report written before it ("not recorded", never inferred).
     step_status: StepStatus | None = None
@@ -2292,6 +2481,8 @@ class ConsolidatedSampleReport(BaseModel):
             CorefinderMetadata.model_validate(value["corefinder"])
         if value.get("gene_support") is not None:
             GeneSupportMetadata.model_validate(value["gene_support"])
+        if value.get("core_extent") is not None:
+            CoreExtentMetadata.model_validate(value["core_extent"])
         return value
 
 

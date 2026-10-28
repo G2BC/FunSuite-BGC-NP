@@ -24,6 +24,7 @@ from ..defaults import TOOL_DEFAULTS
 from ..mibig_blast import KCB_METHOD, annotate_raw_bgcs_with_mibig, describe_mibig_search, mibig_summary_paths
 from ..pipeline_steps import BGC_MINING
 from ..reporting import PipelineReporter, TimeLimit
+from .core_extent import core_extent_metadata
 from .detector_support import gene_support_metadata
 from ..step_status import mining_status
 from .genome_io import (
@@ -40,6 +41,7 @@ from .merger import CORE_GENE_KIND, TAILORING_GENE_KIND, ConsensusMerger, gene_k
 from .models import (
     BGC_ANNOTATION_EXPORT_FIELDS,
     CAPTAIN_EXPORT_FIELDS,
+    CORE_EXPORT_FIELDS,
     BigscapeMetadata,
     ConsolidatedBGC,
     ConsolidatedSampleReport,
@@ -49,6 +51,7 @@ from .models import (
     annotator_tool_names,
     bgc_annotation_export_facts,
     captain_export_facts,
+    core_export_facts,
     detector_tool_names,
     gene_annotation_export_facts,
     gene_annotation_note,
@@ -309,6 +312,10 @@ def write_consolidated_tsv(report: ConsolidatedSampleReport, output_file: Path) 
     facts (``CAPTAIN_EXPORT_FIELDS``, T195) follow them, so a reader that takes columns by position
     does not shift. A BGC with no captain within the threshold has empty cells there, never ``0``.
 
+    A report whose BGCs record a core extent (T443 part b) has ``CORE_EXPORT_FIELDS`` after the captain's, and before BGC Annotate's
+    when it has those too, so the annotated TSV is still the consolidated one with the summary's columns appended; a report
+    without a core (written before part (b)) writes the same bytes as before.
+
     A report that carries BGC Annotate's summaries (T280: the merged report BGC Annotate exports, never the one the
     consolidation writes) has ``BGC_ANNOTATION_EXPORT_FIELDS`` after those, the cells of each BGC's summary
     (``bgc_annotation_export_facts``; empty for a BGC with none). A report without them writes the same bytes as before.
@@ -334,6 +341,9 @@ def write_consolidated_tsv(report: ConsolidatedSampleReport, output_file: Path) 
         "funbgcs_similar_bgc",
         *CAPTAIN_EXPORT_FIELDS,
     ]
+    with_core = any(b.core is not None for b in report.bgcs)
+    if with_core:
+        headers.extend(CORE_EXPORT_FIELDS)
     if annotated:
         headers.extend(BGC_ANNOTATION_EXPORT_FIELDS)
     with open(output_file, "w", newline="", encoding="utf-8") as fh:
@@ -356,6 +366,7 @@ def write_consolidated_tsv(report: ConsolidatedSampleReport, output_file: Path) 
             )
             captain = captain_export_facts(b.mobilome.nearest_captain)
             annotation = bgc_annotation_export_facts(b.annotation)
+            core_facts = core_export_facts(b.core)
             writer.writerow(
                 [
                     b.consolidated_id,
@@ -376,6 +387,7 @@ def write_consolidated_tsv(report: ConsolidatedSampleReport, output_file: Path) 
                     mibig_desc,
                     funbgcs_desc,
                     *(captain.get(name, "") for name in CAPTAIN_EXPORT_FIELDS),
+                    *((core_facts.get(name, "") for name in CORE_EXPORT_FIELDS) if with_core else ()),
                     *((annotation.get(name, "") for name in BGC_ANNOTATION_EXPORT_FIELDS) if annotated else ()),
                 ]
             )
@@ -832,6 +844,8 @@ class ConsolidationEngine:
         report.metadata["mibig_blast"] = mibig_meta
         # The rule every gene's ``detector_support`` followed and the type of each detector merged (T443 a)
         report.metadata["gene_support"] = gene_support_metadata(candidates).model_dump(mode="json")
+        # The rule every BGC's core extent followed, with the two numbers it ran with (T443 b)
+        report.metadata["core_extent"] = core_extent_metadata().model_dump(mode="json")
 
         # 4.5 Post-Consolidation CoreFinder execution over all consolidated BGCs
         if run_corefinder and not skip_corefinder and len(report.bgcs) > 0:

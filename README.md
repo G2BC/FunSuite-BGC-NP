@@ -142,7 +142,9 @@ FunSuite-BGC-NP/
 │   ├── conftest.py             # Test tiers: unit (default), heuristic, integration; clears the host's FUNSUITE_* variables for the unit tier
 │   ├── test_host_environment.py # Pins that clearing (hostile values, prefix, scan of the variables src/ reads)
 │   ├── fixtures/               # Real upstream outputs the parser tests read (README.md: provenance)
-│   ├── test_af293_regression.py # Integration: the Af293 results tree (FUNSUITE_AF293_RESULTS) against the 21 characterised clusters of tests/fixtures/af293/ (T449, T459)
+│   ├── test_af293_regression.py # Integration: the Af293 results tree (FUNSUITE_AF293_RESULTS) against the 21 characterised clusters of tests/fixtures/af293/ (T449, T459); the core extent's own measurement (T443 b)
+│   ├── test_core_extent.py     # T443 b: the core extent rule (three clauses, per contiguous run), the envelope as an extent, the TSV columns, what a step reads
+│   ├── test_chemical_structure_gene_scope.py # T443 b: Chemical Structure's --gene-scope (routing nominations, domains, RAIChU modules, the record, Snakemake)
 │   ├── test_consolidator.py    # Unit & integration tests for consensus engine
 │   ├── test_consolidation.py   # Full pipeline backward compatibility tests
 │   ├── test_chemical_structure.py           # Chemical Structure test suite
@@ -1092,6 +1094,11 @@ funsuite chemical-structure results/GCA_014839625.1 --engine ensemble
 funsuite chemical-structure results/GCA_014839625.1 --engine maspr --maspr-k 5 --maspr-flank 250
 funsuite chemical-structure results/GCA_014839625.1 --engine antismash
 funsuite chemical-structure results/GCA_014839625.1 --engine raichu
+
+# The genes of each BGC the step reads (T443 part b): the core extent BGC Mining recorded (default) or the whole BGC (the union of every prediction, as before):
+funsuite chemical-structure results/GCA_014839625.1 --gene-scope core
+funsuite chemical-structure results/GCA_014839625.1 --gene-scope envelope
+jq '.metadata.gene_scope' results/GCA_014839625.1/chemical_structure/chemical_structure.json   # what each BGC read, and why
 
 # Skip RAIChU chemical structure synthesis / SVG rendering:
 funsuite chemical-structure results/GCA_014839625.1 --skip-raichu

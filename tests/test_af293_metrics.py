@@ -13,6 +13,9 @@ from af293_ground_truth import GroundTruthCluster, load_ground_truth
 from af293_metrics import (
     ANTISMASH_REGIONS,
     CLUSTERS_IN_FUZZY_REGIONS,
+    CORE_JACCARD_FLOORS,
+    CORE_MEDIAN_JACCARD_FLOOR,
+    CORE_UNDER_EXTENSION_CEILING,
     FUZZY_REGIONS,
     JACCARD_FLOORS,
     SUPERCLUSTER,
@@ -32,6 +35,7 @@ from af293_metrics import (
     median_jaccard,
     merged_bgcs,
     predicted_bgcs,
+    predicted_cores,
     read_gff3_clusters,
     read_region_files,
     read_structure_routes,
@@ -165,6 +169,27 @@ class TestPredictedBgcs:
             PredictedBgc("BGC_001", "S1", 5, 90, frozenset({"g1", "g2"})),
             PredictedBgc("BGC_002", "S1", 100, 200, frozenset()),
         ]
+
+
+class TestPredictedCores:
+    def test_the_core_is_the_genes_of_its_runs_and_an_empty_core_has_none(self):
+        report = {
+            "bgcs": [
+                {"consolidated_id": "BGC_001", "scaffold": "S1",
+                 "core": {"start": 10, "end": 90, "runs": [{"genes": ["g1", "g2"]}, {"genes": ["g5"]}]}},
+                {"consolidated_id": "BGC_002", "scaffold": "S1", "core": {"start": None, "end": None, "runs": []}},
+            ]
+        }
+        assert predicted_cores(report) == [
+            PredictedBgc("BGC_001", "S1", 10, 90, frozenset({"g1", "g2", "g5"})),
+            PredictedBgc("BGC_002", "S1", 0, 0, frozenset()),
+        ]
+
+    def test_a_report_without_a_core_raises_so_a_tree_that_needs_the_consolidation_re_run_fails_loudly(self):
+        with pytest.raises(KeyError):
+            predicted_cores({"bgcs": [{"consolidated_id": "BGC_001", "scaffold": "S1"}]})
+        with pytest.raises(KeyError, match="records no core"):
+            predicted_cores({"bgcs": [{"consolidated_id": "BGC_001", "scaffold": "S1", "core": None}]})
 
 
 def tool_bgc(names, tools, count, tier):
@@ -321,6 +346,13 @@ class TestThePinnedValues:
         assert set(JACCARD_FLOORS) == scored and len(scored) == 19
         assert all(0 < floor <= 1 for floor in JACCARD_FLOORS.values())
         assert all(floor == floor3(floor) for floor in JACCARD_FLOORS.values())  # three decimals, as floor3 writes them
+
+    def test_a_core_floor_for_every_boundary_scored_cluster_and_the_plans_pass_criteria(self):
+        scored = {cluster.name for cluster in load_ground_truth() if cluster.scores_boundary}
+        assert set(CORE_JACCARD_FLOORS) == scored and all(0 < floor <= 1 for floor in CORE_JACCARD_FLOORS.values())
+        assert all(floor == floor3(floor) for floor in CORE_JACCARD_FLOORS.values())
+        assert (CORE_MEDIAN_JACCARD_FLOOR, CORE_UNDER_EXTENSION_CEILING) == (0.6, 0.10)  # plan section 7, Q1
+        assert all(CORE_JACCARD_FLOORS[name] >= JACCARD_FLOORS[name] for name in scored)  # the core never widens what the envelope holds
 
     def test_the_supercluster_is_three_ground_truth_clusters_on_one_contig_with_nested_backbones(self):
         by_name = {cluster.name: cluster for cluster in load_ground_truth()}

@@ -666,6 +666,20 @@ A BGC "carries a structure" when its record holds a `predicted_structure_smiles`
 
 **Snakemake.** The rule declares the third output. A results tree from before T235 is still up to date for Snakemake (it judges a job by the outputs asked for, and `rule all` asks for the report), so nothing re-runs by itself; `snakemake results/<sample>/chemical_structure/structure_routes.tsv` re-runs Chemical Structure of that sample once to write it (measured, `config/README.md`, "Chemical Structure outputs and the structure routing").
 
+### 4.13 The genes the step reads: the core extent and the envelope (T443 part b, board decisions 56 and 57)
+
+Since T443 part (b) BGC Mining records for each consensus BGC two nested gene sets (`docs/bgc_mining.md` §4.2.2): the **envelope**, today's union of every prediction (`max_start`, `max_end`, `genes`), and the **core extent** (`core`), the genes its detectors agree on, as one or more contiguous runs inside the envelope. `funsuite chemical-structure --gene-scope {core,envelope}` (default `core`; Snakemake `chemical_structure.gene_scope`; a web job runs the default and records it as `metadata.parameters.chemical_structure.gene_scope`) chooses which the step reads. With `core`:
+
+- the **core proteins the routing nominates** are the nominations (antiSMASH's rules in the region GenBank, FunBGCeX's core labels, f-BGM's putative core enzymes) of proteins that are genes of the core (`routing_evidence.harvest_core_evidence(..., loci=)`);
+- the **A and AT domains** the predictors read are those of core genes (`ChemicalStructurePredictor._specificity_domains`);
+- **RAIChU** still parses the whole antiSMASH region GenBank (the region is chosen by the envelope's coordinates and the evidence names, as before) and assembles the modules of the proteins of the core only (`RaichuRunner.build_cluster_from_region(..., gene_loci=)`; a module that names no protein is kept, never dropped on a guess).
+
+Not scoped, and said so: BGC-MAP (it scores the SMILES RAIChU made against the region GenBank), the RiPP precursor hunter (it reads the region GenBank for precursor ORFs; a RiPP's route is decided by the scoped cores), the analog hit and the hint (both are antiSMASH's or the MIBiG search's, per BGC), and the standalone `funsuite maspr` (it reads the envelope; `--gene-scope` is an option of `chemical-structure`). A BGC whose consolidated report records no core (written before part b) is read whole whatever is asked, and its record says so; an **empty** core (no gene of the BGC met a rule) is read as empty, so the record has no core protein and says why.
+
+**What is recorded.** Every record has `metadata.gene_scope` (`requested`, `used`, `genes`, `core_rule_version`, `core_status`, `reason`) and the report has `metadata.gene_scope` (`requested`, and how many BGCs read a defined core, an empty core or the envelope: `{requested, core, empty_core, envelope, envelope_because_no_core_recorded}`); dictionary §7.B and §7.D.
+
+**What it changes on the real genomes.** Nothing in the routes: on *A. fumigatus* Af293 (53 BGCs) and *Rickiella edulis* (39 BGCs) `structure_routes.tsv` and `stachelhaus_nn_predictions.tsv` are byte-identical under `--gene-scope core` and `envelope`, and `chemical_structure.json` differs from the one the previous code wrote only by the new `gene_scope` records. The reason is the rule, not the wiring: every protein the routing nominates is a backbone gene, and the core holds every backbone gene (it is a union of the genes with two detector types, the tightest prediction around each backbone gene and the backbone genes themselves). The step can only differ for a nominated protein that is not a detector's core-gene call. In particular CHEM-03 (the gliotoxin locus, `BGC_044`) is **not** fixed by the core: the terpene synthase `AFUA_6G09770` has three detector types (antiSMASH, f-BGM and FunBGCeX, whose cluster `BGC46` is "NRPS, chimeric TS" and holds both gliP and the terpene synthase), so it is in the core and the locus stays `B_CLASS` with `mixed_locus`. `tests/test_chemical_structure_gene_scope.py` shows the mechanism on the demo's `BGC_007` with a core that leaves the terpene synthase out (one NRPS line, `A_ASSEMBLE`); separating it is part (c)'s split at antiSMASH's protoclusters (`region004` has an NRPS core and a terpene core).
+
 ---
 
 ## 5. Command-Line Execution Reference
@@ -842,6 +856,21 @@ funsuite paras proteins.faa --profile-alignment -o proteins_paras.json   # upstr
 funsuite bootstrap-paras
 ```
 The run is one driver process (the model is loaded once), bounded by `--timeout-min` (`timeouts.paras`, default 1440) and `--cpus`; its logs are in `<sample>/logs/` (`--log-dir`, `FUNSUITE_LOG_DIR`). The output is described in §4.3b item 8; `funsuite paras` changes no file of the sample except the one it writes.
+
+### 5.11 The genes the step reads (`funsuite chemical-structure --gene-scope`; T443 part b)
+```bash
+# The default: the core extent BGC Mining recorded for each BGC (the genes its detectors agree on)
+funsuite chemical-structure results/GCF_000002655.1
+# The whole BGC, the union of every prediction, as before T443
+funsuite chemical-structure results/GCF_000002655.1 --gene-scope envelope
+# What each record read, and why (a report written before part b has no core: the envelope is read and the record says so)
+jq '.metadata.gene_scope' results/GCF_000002655.1/chemical_structure/chemical_structure.json
+jq -r '.predictions[] | [.bgc_id, .metadata.gene_scope.used, .metadata.gene_scope.genes, .metadata.gene_scope.reason] | @tsv' \
+  results/GCF_000002655.1/chemical_structure/chemical_structure.json
+# Snakemake: chemical_structure.gene_scope in config/config.yaml, or on the command line
+snakemake --cores 8 --configfile config/config.yaml --config 'chemical_structure={gene_scope: envelope}'
+```
+What the core is and what the step reads of it: §4.13.
 
 ### 5.10 PARAS as a Fourth A-Domain Predictor of Chemical Structure (`funsuite chemical-structure --paras`; T243)
 ```bash

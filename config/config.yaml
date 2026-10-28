@@ -437,6 +437,12 @@ chemical_structure:
   paras:
     enabled: false
     model: "paras"
+  # The genes of each BGC the structure step reads (T443 part b, board decision 56): `core` (the default, also when the key is
+  # left out) is the core extent BGC Mining records for each BGC, the genes its detectors agree on; `envelope` is the whole BGC,
+  # the union of every prediction, as before T443. A BGC whose consolidated report records no core is read whole whatever this
+  # says, and its record says so (`metadata.gene_scope`). BGC Annotate always annotates the envelope. The numbers of the core
+  # rule are constants of the code (defaults.py `core_extent`), not keys of this file.
+  gene_scope: "core" # Options: core, envelope
   # BGC-MAP (ESM-2 650M + the 9-model MAP ensemble on the CPU). Its memory is set by the longest
   # protein of an ESM-2 batch, not by the threads (T100) or the sample: the driver bounds every batch
   # of upstream's generate_embedding to 8000 MB above the model (FUNSUITE_BGC_MAC_MAP_ESM_MB, T112,

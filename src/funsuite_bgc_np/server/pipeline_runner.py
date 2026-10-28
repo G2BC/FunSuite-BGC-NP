@@ -52,6 +52,7 @@ from ..cassis import (
 )
 from ..classyfire import ClassyFireConfig
 from ..consolidation.consolidator import CONSENSUS_TIER_MIN_TOOLS
+from ..consolidation.core_extent import DEFAULT_GENE_SCOPE, core_rule_version
 from ..consolidation.models import (
     BGC_ANNOTATION_NOT_IN_DATASET,
     AnnotationRunState,
@@ -212,6 +213,9 @@ BIOACTIVITY_PROPERTIES_TSV = BIOACTIVITY_PROPERTIES_DIR / "bioactivity_predictio
 #: of the thresholds a job ran with (:func:`job_parameters`) reads the same two names.
 CHEMICAL_STRUCTURE_ENGINE = "ensemble"
 CHEMICAL_STRUCTURE_SKIPPED: tuple[str, ...] = ()
+#: The genes of each BGC a web job's Chemical Structure reads (T443 part b, decision 56): the core extent, the default; a job
+#: takes no option for it (decision 21) and records it as ``metadata.parameters.chemical_structure.gene_scope``.
+CHEMICAL_STRUCTURE_GENE_SCOPE = DEFAULT_GENE_SCOPE
 #: The web card of BGC Annotate (T266, ``job_manager.ALL_PIPELINE_TOOLS``): the runner, filled from its report.
 BGC_ANNOTATE_CARD = "bgc_annotate"
 
@@ -1272,6 +1276,8 @@ def chemical_structure_command(
         str(sample_out_dir / CHEMICAL_STRUCTURE_STACHELHAUS_TSV),
         "--engine",
         CHEMICAL_STRUCTURE_ENGINE,
+        "--gene-scope",
+        CHEMICAL_STRUCTURE_GENE_SCOPE,
         *(f"--skip-{name}" for name in CHEMICAL_STRUCTURE_SKIPPED),
         "--antismash-dir",
         str(sample_out_dir / "antismash"),
@@ -1422,6 +1428,9 @@ def job_parameters(
     if "starfish" in mining_tools:
         bgc_mining["starfish"] = {"sketch_merge_bp": starfish_sketch_merge_bp}
     bgc_mining["consolidation"] = {**defaults("consolidation"), "consensus_tier_min_tools": dict(CONSENSUS_TIER_MIN_TOOLS)}
+    # The core extent of each BGC (T443 part b, decisions 56 and 57): the rule's version and its provisional constants, copied
+    # from the table (no option anywhere sets them, so the job runs these).
+    bgc_mining["core_extent"] = {"rule_version": core_rule_version(), **defaults("core_extent")}
     bgc_mining["mibig_blast"] = {"run": not skip_mibig_blast}
     if not skip_mibig_blast:
         bgc_mining["mibig_blast"].update(
@@ -1543,6 +1552,8 @@ def job_parameters(
         BGC_ANNOTATE: bgc_annotate,
         CHEMICAL_STRUCTURE: {
             "engine": CHEMICAL_STRUCTURE_ENGINE,
+            # The genes of each BGC the step read (T443 part b): the core extent; BGC Annotate annotates the envelope.
+            "gene_scope": CHEMICAL_STRUCTURE_GENE_SCOPE,
             "skipped": list(CHEMICAL_STRUCTURE_SKIPPED),
             "bgc_map": {"esm_working_set_mb": esm_mb},
             # The structure routing's two constants (T228, T235; no option anywhere, so the job runs these): copied from the

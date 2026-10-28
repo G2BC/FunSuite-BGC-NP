@@ -61,6 +61,8 @@ from .classyfire import (
     run_classyfire,
 )
 from .consolidation import consolidate_sample
+from .consolidation.core_extent import DEFAULT_GENE_SCOPE
+from .consolidation.models import GENE_SCOPES
 from .interproscan import prepare_interproscan, run_interproscan
 from .corefinder import (
     annotate_with_corefinder,
@@ -1778,6 +1780,15 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         default=False,
         help="Skip BGC-MAP cross-modal structure matching against RAIChU synthesized SMILES.",
+    )
+    structure_parser.add_argument(
+        "--gene-scope",
+        dest="gene_scope",
+        choices=GENE_SCOPES,
+        default=DEFAULT_GENE_SCOPE,
+        help="The genes of each BGC the step reads (T443 part b): 'core' (default) is the core extent BGC Mining recorded, the "
+        "genes its detectors agree on; 'envelope' is the whole BGC, the union of every prediction, as before T443. A BGC whose "
+        "report records no core is read whole and its record says so (metadata.gene_scope). BGC Annotate always annotates the envelope.",
     )
     structure_parser.add_argument(
         "--skip-ripp",
@@ -3824,7 +3835,11 @@ def _main(argv: list[str] | None = None) -> int:
             else None
         )
         predictor = ChemicalStructurePredictor(
-            maspr=maspr_runner, timeout_min=args.timeout_min, cpus=args.cpus, paras=paras_runner
+            maspr=maspr_runner,
+            timeout_min=args.timeout_min,
+            cpus=args.cpus,
+            paras=paras_runner,
+            gene_scope=getattr(args, "gene_scope", DEFAULT_GENE_SCOPE),
         )
         report = predictor.process_sample(
             input_path=consolidated_json,

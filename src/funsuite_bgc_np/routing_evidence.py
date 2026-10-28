@@ -38,6 +38,7 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Collection
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -630,13 +631,19 @@ def region_hints(region_file: str, sources: RoutingEvidenceSources, harvest: Cor
     return hints
 
 
-def harvest_core_evidence(bgc: ConsolidatedBGC, sources: RoutingEvidenceSources) -> CoreHarvest:
+def harvest_core_evidence(
+    bgc: ConsolidatedBGC, sources: RoutingEvidenceSources, loci: Collection[str] | None = None
+) -> CoreHarvest:
     """The routing evidence of every core protein of ``bgc``, read from the sample's Step 1 files (T227).
 
     A protein is a core when antiSMASH (a rule nominated it in the region GenBank), FunBGCeX (a class in ``core``,
     inside one of the BGC's FunBGCeX clusters) or f-BGM (a family in ``putative_core_enzyme``) names it. The
     antiSMASH region is the one :func:`antismash_region_lookup` chooses (the one RAIChU reads); a BGC with none has
     ``region_file`` and ``contig_edge`` ``None``. Nothing here changes a route or a record that exists.
+
+    ``loci`` (T443 part b: the genes of the BGC's core extent, :func:`funsuite_bgc_np.consolidation.core_extent.gene_scope_loci`)
+    restricts the nominations to those proteins, whichever tool nominated them: a protein of the envelope outside the core is
+    no core protein for the route. ``None`` (the default) is every protein, as before.
     """
     harvest = CoreHarvest()
     evidence_by_tool: dict[str, list[ToolEvidence]] = {TOOL_ANTISMASH: [], TOOL_FUNBGCEX: [], TOOL_FBGM: []}
@@ -707,6 +714,10 @@ def harvest_core_evidence(bgc: ConsolidatedBGC, sources: RoutingEvidenceSources)
                 text = str(label).strip()
                 if text and text.lower() != "other":  # f-BGM's `Other` says no core enzyme classifier passed
                     _add(nominations, str(locus_tag), CoreSourceLabel(tool=TOOL_FBGM, label=text, original_id=evidence.original_id))
+
+    if loci is not None:
+        wanted = set(loci)
+        nominations = {locus_tag: labels for locus_tag, labels in nominations.items() if locus_tag in wanted}
 
     # 3. One CoreEvidence per nominated protein.
     genes = {gene.locus_tag: gene for gene in bgc.genes}

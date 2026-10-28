@@ -170,7 +170,9 @@ from .assembly_alternatives import (
     search_record,
 )
 from .bgc_mac_map import ESM_BATCHING_LENGTH_SORTED, METHOD_BGC_MAP
+from .consolidation.core_extent import DEFAULT_GENE_SCOPE, gene_scope_view
 from .consolidation.models import (
+    GENE_SCOPES,
     FIRST_DRAWABLE_CALL_METHOD,
     METHOD_NOT_COMPUTED,
     ADomainFeature,
@@ -181,6 +183,7 @@ from .consolidation.models import (
     CoreEvidence,
     DisagreeingDomain,
     FunbgcexRippCall,
+    GeneScope,
     HintSmiles,
     PredictorAlternative,
     PredictorCall,
@@ -3354,8 +3357,12 @@ class RaichuRunner:
         domains: list[ADomainFeature],
         region_gbk: Path,
         forced: Collection[str] = (),
+        gene_loci: Collection[str] | None = None,
     ) -> _ClusterBuild | None:
         """Let RAIChU parse the antiSMASH region file, filling only the gaps it left.
+
+        ``gene_loci`` (T443 part b): the locus tags of the BGC's scope. A module of a protein outside it is left out of the
+        assembly; a module that names no protein is kept (never dropped on a guess); ``None`` keeps every module.
 
         RAIChU's ``load_antismash_gbk`` already reads antiSMASH's module architecture,
         domain order and substrate calls. Its ``**Unknown**`` / ``WILDCARD`` sentinels
@@ -3386,6 +3393,13 @@ class RaichuRunner:
                 for d in m.domains
             )
         ]
+        if gene_loci is not None:
+            wanted = set(gene_loci)
+            functional_mods = [
+                m
+                for m in functional_mods
+                if not (names := {str(d.gene_name) for d in m.domains if getattr(d, "gene_name", None)}) or names & wanted
+            ]
         if not functional_mods:
             return None
 
@@ -3473,8 +3487,13 @@ class RaichuRunner:
         antismash_dir: Path | str | None = None,
         output_svg_dir: Path | str | None = None,
         forced_domains: Collection[str] = (),
+        gene_loci: Collection[str] | None = None,
     ) -> dict[str, Any]:
         """Assemble the collinear product with RAIChU and render its SVG diagrams.
+
+        ``gene_loci`` (T443 part b) are the proteins of the BGC's scope: RAIChU parses the whole antiSMASH region file, and the
+        modules of a protein outside the scope are left out of the assembly (:meth:`build_cluster_from_region`); ``None``
+        assembles every module of the region, as before.
 
         ``forced_domains`` (T234) are the ``domain_id`` of the domains whose call in ``domains`` must be assembled even where the
         antiSMASH region file already resolved that module (:meth:`build_cluster_from_region`); only the alternative
@@ -3515,7 +3534,9 @@ class RaichuRunner:
 
         if as_region and as_region.is_file():
             try:
-                build = self.build_cluster_from_region(bgc, domains, as_region, forced=frozenset(forced_domains))
+                build = self.build_cluster_from_region(
+                    bgc, domains, as_region, forced=frozenset(forced_domains), gene_loci=gene_loci
+                )
             except RaichuUnavailableError:
                 raise
             # RAIChU's load_antismash_gbk raises a bare Exception ("Cluster is empty", e.g. Type III PKS),
@@ -3697,8 +3718,14 @@ class ChemicalStructurePredictor:
         timeout_min: float | None = None,
         cpus: int | None = None,
         paras: ParasRunner | None = None,
+        gene_scope: GeneScope = DEFAULT_GENE_SCOPE,
     ) -> None:
         """Initialize Step 2 Structure Predictor.
+
+        ``gene_scope`` (T443 part b, ``funsuite chemical-structure --gene-scope``): the genes of each BGC the step reads, the
+        ``core`` extent (the default: the genes the detectors agree on) or the whole ``envelope`` (today's union of every
+        prediction). A BGC whose report records no core is read whole whatever is asked, and its record says so
+        (``metadata.gene_scope``).
 
         ``timeout_min`` (``funsuite chemical-structure --timeout-min``; default
         ``TOOL_TIMEOUTS_MIN["chemical_structure"]``) bounds the BGC-MAP driver runs and, under
@@ -3723,6 +3750,9 @@ class ChemicalStructurePredictor:
         )
         self._maspr: MasprRunner | None = maspr
         self._paras: ParasRunner | None = paras
+        if gene_scope not in GENE_SCOPES:
+            raise ValueError(f"gene_scope must be one of {', '.join(GENE_SCOPES)}, not {gene_scope!r}")
+        self.gene_scope: GeneScope = gene_scope
         self._raichu = RaichuRunner()
         # BGC-MAP (upstream EvoCatalysis code, T43) runs in funsuite-bgc-mac-map through the batch
         # driver (T85): every (prediction, SMILES, region) waits here until one driver run scores
@@ -3746,6 +3776,42 @@ class ChemicalStructurePredictor:
                 "chemical_structure", self.timeout_min, tool="the BGC-MAP, MASPR and PARAS driver runs (Chemical Structure, funsuite chemical-structure)"
             )
         return self._time_limit
+
+    def _scope_loci(self, bgc: ConsolidatedBGC) -> frozenset[str] | None:
+        """The locus tags of the genes of ``bgc`` this step reads (``None``: every gene), by ``gene_scope`` (T443 part b)."""
+        return gene_scope_view(bgc, self.gene_scope).loci
+
+    def _scope_record(self, bgc: ConsolidatedBGC) -> dict[str, Any]:
+        """``metadata.gene_scope`` of a record: what the step was asked to read, what it read and why they differ.
+
+        ``genes`` is the number of genes of the BGC the step read (the core's, or the envelope's); ``core_rule_version`` is the
+        rule that made the core read (``null`` when the envelope was read); ``reason`` names why the envelope was read when the
+        core was asked for (the BGC records no core), ``null`` otherwise. An **empty** core is read as empty: ``genes`` is 0 and
+        ``core_status`` ``empty`` carries the core's own reason, so a BGC with no core protein says why it has none.
+        """
+        view = gene_scope_view(bgc, self.gene_scope)
+        core = bgc.core if view.used == "core" else None
+        return {
+            "requested": view.requested,
+            "used": view.used,
+            "genes": len(view.loci) if view.loci is not None else len(bgc.genes),
+            "core_rule_version": core.rule_version if core is not None else None,
+            "core_status": core.status if core is not None else None,
+            "reason": view.reason or (core.reason if core is not None and core.status == "empty" else None),
+        }
+
+    def _scope_summary(self, predictions: Sequence[TierAStructurePrediction]) -> dict[str, Any]:
+        """``metadata.gene_scope`` of the report: the scope asked for and the BGCs by what each record read."""
+        records = [p.metadata.get("gene_scope") or {} for p in predictions]
+        return {
+            "requested": self.gene_scope,
+            "core": sum(1 for r in records if r.get("used") == "core" and r.get("core_status") == "defined"),
+            "empty_core": sum(1 for r in records if r.get("used") == "core" and r.get("core_status") == "empty"),
+            "envelope": sum(1 for r in records if r.get("used") == "envelope"),
+            "envelope_because_no_core_recorded": sum(
+                1 for r in records if r.get("requested") == "core" and r.get("used") == "envelope"
+            ),
+        }
 
     def register_tool(self, tool: BaseTierATool) -> None:
         """Register a new Tier A structure prediction tool plugin."""
@@ -3832,6 +3898,11 @@ class ChemicalStructurePredictor:
             all_catalytic_domains = default_runner.extract_features(
                 bgc, antismash_data=antismash_data
             )
+
+        # Only the genes of the scope (T443 part b): a domain of a gene outside the core is no domain of this BGC's core
+        loci = self._scope_loci(bgc)
+        if loci is not None:
+            all_catalytic_domains = [dom for dom in all_catalytic_domains if dom.locus_tag in loci]
 
         # Execute prediction / transformation pipeline across all registered tools
         for tool in self._tools:
@@ -4055,6 +4126,9 @@ class ChemicalStructurePredictor:
                 bgc, evidence, result, routing_error, module_calls, engine, antismash_data, antismash_dir
             )
         bgc.structure_prediction = prediction
+        # The genes this record was made from (T443 part b): the core extent, or the envelope where it was asked for or the
+        # BGC records no core
+        prediction.metadata["gene_scope"] = self._scope_record(bgc)
         if self._paras is not None:
             # PARAS is opt-in: only a run that asked for it writes the key, so a report without `--paras` is what it was (T430).
             prediction.metadata["paras_requested"] = True
@@ -4431,6 +4505,7 @@ class ChemicalStructurePredictor:
                 domains=all_catalytic_domains,
                 antismash_dir=antismash_dir,
                 output_svg_dir=output_svg_dir,
+                gene_loci=self._scope_loci(bgc),
             )
             warnings = list(raichu_res.get("warnings", []))
             predicted_smiles = raichu_res.get("smiles")
@@ -4631,6 +4706,7 @@ class ChemicalStructurePredictor:
                 antismash_dir=antismash_dir,
                 output_svg_dir=None,
                 forced_domains=[dom.domain_id for (dom, _entry), pick in zip(disagreeing, picks, strict=True) if pick],
+                gene_loci=self._scope_loci(bgc),
             )
             alt_details = result.get("details") or {}
             choices = [
@@ -4853,7 +4929,7 @@ class ChemicalStructurePredictor:
         from .routing_evidence import RoutingEvidenceSources, harvest_core_evidence
 
         sources = routing_sources or RoutingEvidenceSources(antismash_dir=antismash_dir)
-        harvest = harvest_core_evidence(bgc, sources)
+        harvest = harvest_core_evidence(bgc, sources, loci=self._scope_loci(bgc))
         reported = {p.get("file") for p in getattr(antismash_data, "problems", []) if p.get("file")}
         own = [
             chemical_structure_warning("routing-evidence", problem.message, bgc_id=bgc.consolidated_id, file=problem.file)
@@ -5420,6 +5496,9 @@ class ChemicalStructurePredictor:
             metadata={
                 "source_file": str(in_p),
                 "engine": engine,
+                # The genes each BGC was read from (T443 part b): what was asked and how many BGCs read the core, the envelope
+                # (asked for, or no core recorded) and an empty core; each record's `metadata.gene_scope` says which and why.
+                "gene_scope": self._scope_summary(predictions),
                 "antismash_dir": str(antismash_dir) if antismash_dir else None,
                 "tools": [f"{t.name} ({t.version})" for t in self._tools]
                 + (

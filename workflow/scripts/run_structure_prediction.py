@@ -78,6 +78,7 @@ def main_cli() -> None:
     parser.add_argument("--maspr-startup-timeout", type=float, default=None, help=argparse.SUPPRESS)  # removed in T190: refused below
     parser.add_argument("--paras", action="store_true", help="Also ask PARAS (opt-in, T243; chemical_structure.paras.enabled)")
     parser.add_argument("--paras-model", default=None, help="PARAS model with --paras (chemical_structure.paras.model; default paras)")
+    parser.add_argument("--gene-scope", choices=["core", "envelope"], default=None, help="The genes of each BGC the step reads (chemical_structure.gene_scope; default: funsuite chemical-structure's own, core)")
     parser.add_argument("--timeout-min", type=float, default=None, help="Stop Step 2 past this many minutes (timeouts.chemical_structure; default: funsuite chemical-structure's own)")
     parser.add_argument("--threads", type=int, default=None, help="CPUs (funsuite chemical-structure --cpus; default: every available CPU)")
     parser.add_argument("--log", type=Path, default=None, help="Log file")
@@ -92,6 +93,8 @@ def main_cli() -> None:
         chemical_structure_config["maspr_k"] = args.maspr_k
     if args.maspr_flank is not None:
         chemical_structure_config["maspr_flank"] = args.maspr_flank
+    if args.gene_scope:
+        chemical_structure_config["gene_scope"] = args.gene_scope
     if args.paras_model and not args.paras:
         parser.error("--paras-model chooses the model of --paras: pass --paras as well (PARAS is opt-in)")
     if args.paras:
