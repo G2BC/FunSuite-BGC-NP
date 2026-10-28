@@ -1,5 +1,5 @@
 """BGC Annotate (Step 2): EC numbers predicted by HIT-EC 2.0.0 (T471; spec ``docs/bgc_annotate.md`` §3, §4.1, §5, §8, §9
-and §25, "The EC-predictor annotator"; board decision 58, the user's answer U2).
+and §26, "The EC-predictor annotator"; board decision 58, the user's answer U2).
 
 The annotator ``ec_predictor_hitec`` scores every protein of the consolidated BGCs (spec §1; decision 41: the BGC proteins of
 every BGC Mining tool) with HIT-EC (Dumontet et al., *Nat. Commun.* 17:1146, 2026), the hierarchical transformer whose released
@@ -194,7 +194,7 @@ def score_proteins(
 
 @register_annotator
 class EcPredictorHitec(Annotator):
-    """``ec_predictor_hitec`` (T471, spec §8 and §25): HIT-EC 2.0.0's EC numbers, the ML voter of the EC consensus."""
+    """``ec_predictor_hitec`` (T471, spec §8 and §26): HIT-EC 2.0.0's EC numbers, the ML voter of the EC consensus."""
 
     name = ANNOTATOR
     tool = TOOL

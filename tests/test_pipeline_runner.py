@@ -2164,7 +2164,7 @@ def test_the_record_names_only_what_the_job_runs():
     record = _parameters(mining_tools=["antismash"], skip_bigscape=True, skip_mibig_blast=True, skip_corefinder=False)["bgc_mining"]
     assert record["mining_tools"] == ["antismash"]
     # core_extent: the core rule's version and constants (T443 part b), copied from the table; every job runs them
-    assert set(record) == {"mining_tools", "antismash", "consolidation", "core_extent", "mibig_blast", "bigscape", "corefinder"}
+    assert set(record) == {"mining_tools", "antismash", "consolidation", "core_extent", "split_rule", "mibig_blast", "bigscape", "corefinder"}
     # A stage the job skips carries no number: none is in force.
     assert record["mibig_blast"] == {"run": False} and record["bigscape"] == {"run": False}
     assert record["corefinder"] == {"run": True}
@@ -2186,6 +2186,17 @@ def test_the_core_extent_record_is_the_rule_version_and_every_constant_of_the_ta
     assert record["rule_version"] == "1:k2g2b1" and record["min_detector_types"] == 2 and record["run_gap_genes"] == 2
     monkeypatch.setitem(TOOL_DEFAULTS["core_extent"], "run_gap_genes", 5)  # a revised number is a revised version
     assert _parameters()["bgc_mining"]["core_extent"] == {"rule_version": "1:k2g5b1", **TOOL_DEFAULTS["core_extent"]}
+
+
+def test_the_split_rule_record_is_the_rule_version_and_every_constant_of_the_table(monkeypatch):
+    from funsuite_bgc_np.consolidation.split import split_rule_version
+    from funsuite_bgc_np.defaults import TOOL_DEFAULTS
+
+    record = _parameters()["bgc_mining"]["split_rule"]
+    assert record == {"rule_version": split_rule_version(), **TOOL_DEFAULTS["split_rule"]}
+    assert record["rule_version"] == "1:d2:hchemical_hybrid+interleaved:p-" and record["min_anchor_gene_distance"] == 2
+    monkeypatch.setitem(TOOL_DEFAULTS["split_rule"], "min_anchor_gene_distance", 3)  # a revised number is a revised version
+    assert _parameters()["bgc_mining"]["split_rule"]["rule_version"] == "1:d3:hchemical_hybrid+interleaved:p-"
 
 
 def test_the_opt_in_services_are_recorded_as_not_requested_unless_the_box_was_ticked():
@@ -3032,6 +3043,7 @@ def test_bgc_annotate_runs_at_the_same_time_as_chemical_structure_and_reaches_th
             "hitec_min_probability": 0.4,  # T471
             # T279: reconciliation's switches of the open decision cards, at the spec's behaviour
             "reconcile_merops_min_unit_coverage": 0.5,  # T340, decided (decision 42)
+            "reconcile_class_from_capped_rows": False,  # T477 (annotation pack, decision 58)
             "reconcile_p7_family_level": True,  # T342, decided (decision 42)
             "reconcile_ignored_reference_databases": [],  # T336
             "reconcile_ignored_annotators": [],  # T338
@@ -3499,6 +3511,7 @@ def test_the_bgc_annotate_record_and_command_name_the_defaults_and_the_jobs_cpus
             "hitec_min_probability": 0.4,  # T471
             # T279: reconciliation's switches of the open decision cards, at the spec's behaviour
             "reconcile_merops_min_unit_coverage": 0.5,  # T340, decided (decision 42)
+            "reconcile_class_from_capped_rows": False,  # T477 (annotation pack, decision 58)
             "reconcile_p7_family_level": True,  # T342, decided (decision 42)
             "reconcile_ignored_reference_databases": [],  # T336
             "reconcile_ignored_annotators": [],  # T338

@@ -4,7 +4,7 @@
 
 **Feature:** BGC Annotate (web) and setup · split off from T471 (annotation pack 2026-10-28, lane EC)
 
-Frontend + Python · effort S–M · depends on: T471 · spec `docs/bgc_annotate.md` §25.6 and §25.9
+Frontend + Python · effort S–M · depends on: T471 · spec `docs/bgc_annotate.md` §26.6 and §26.9
 
 This file is self-contained. Read only this file, `AGENTS.md`/`CLAUDE.md`, the spec section it names and the files under
 **Files**. Board protocol as for every card: one task = one branch = one commit in its own worktree; never touch the main checkout,
@@ -47,7 +47,7 @@ off from the launcher. T471 also measured that conda-forge's osx-arm64 torch (Op
 
 `web/src/pages/HomePage.tsx` · `web/src/services/api.ts` · `web/src/tests/frontendGuidelines.test.mjs` ·
 `src/funsuite_bgc_np/setup_envs.py` · `workflow/envs/hitec_macos.yaml` (only if step 4 holds) · `tests/test_hitec.py` ·
-`tests/test_workflow_patterns.py` (the env-file table) · `README.md`, `docs/bgc_annotate.md` §25
+`tests/test_workflow_patterns.py` (the env-file table) · `README.md`, `docs/bgc_annotate.md` §26
 
 ## Verify
 

@@ -90,7 +90,7 @@ Commit: `feat(bgc-annotate): HIT-EC v2.0.0 EC-predictor annotator (T471)`
 
 ## Outcome
 
-Built on 2026-10-28 on branch `t471-hit-ec-annotator` (base `origin/docs-board-annotation-pack-2026-10-28`). The spec is `docs/bgc_annotate.md` §25
+Built on 2026-10-28 on branch `t471-hit-ec-annotator` (base `origin/docs-board-annotation-pack-2026-10-28`). The spec is `docs/bgc_annotate.md` §26
 (§4.1 row `ec_prediction`, §8 default row, §9 licence row); the data dictionary, README, CLAUDE.md, `NOTICE` and
 `docs/third_party_licenses.md` follow. T286 is marked superseded in part (status line only).
 
@@ -134,7 +134,7 @@ changed role, level, class, integrity, flags or conflicts (E1 72, E2 9, E3 948, 
 
 **Observations for T474 and T441.** (1) 681 proteins get a partial EC only, 353 of the rows at level 1 (`EC:2.-.-.-`): the model's four levels are not consistent
 (the glucose oxidase has level 2 `1.1` at 0.94 while level 1 `1` is 0.14), so a vote should probably count complete ECs, or partial ones from a depth T441
-calibrates. (2) 37 genes get `EC:2.3.2.27`, RING-type E3 ligases: nothing a BGC consensus would use. (3) The model is in-sample on UniProt (spec §25.7).
+calibrates. (2) 37 genes get `EC:2.3.2.27`, RING-type E3 ligases: nothing a BGC consensus would use. (3) The model is in-sample on UniProt (spec §26.7).
 
 **Verify.** Run: the bootstrap function into `$SCRATCH/T471/hitec` (not `funsuite setup`, forbidden by the protocol) and `check_tool_health("hitec")` -> ready;
 `python -m pytest tests/test_hitec.py -q` 48 passed; `FUNSUITE_HITEC_ENV=... FUNSUITE_HITEC_DIR=... python -m pytest -m integration tests/test_hitec.py` 1 passed

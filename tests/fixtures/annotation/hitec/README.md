@@ -1,7 +1,7 @@
 # Five Swiss-Prot fungal enzymes for the HIT-EC integration test (T471)
 
 Genuine UniProtKB/Swiss-Prot entries (CC BY 4.0), as the UniProt REST API served them on 2026-10-28. They exist so that the
-integration test of `ec_predictor_hitec` (`tests/test_hitec.py`, `TestTheRealModel`; spec `docs/bgc_annotate.md` §25) runs
+integration test of `ec_predictor_hitec` (`tests/test_hitec.py`, `TestTheRealModel`; spec `docs/bgc_annotate.md` §26) runs
 the real HIT-EC 2.0.0 checkpoint on proteins whose EC number is experimentally evidenced. HIT-EC was trained on UniProt, so
 this is **in-sample**: a smoke test of the whole path (checkpoint, driver, windowing, rows), not a benchmark.
 

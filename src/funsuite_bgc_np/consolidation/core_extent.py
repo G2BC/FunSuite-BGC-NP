@@ -518,12 +518,16 @@ SCOPE_NO_CORE_RECORDED = (
 def gene_scope_view(bgc: ConsolidatedBGC, scope: GeneScope) -> GeneScopeView:
     """The genes ``bgc`` offers a step asked for ``scope``.
 
-    ``envelope``: every gene. ``core``: the genes of the core extent, or, for a BGC that records no core (a report written
+    ``envelope``: every gene (``loci`` ``None``; the genes of the BGC when it is a part of a split BGC, which shares its region with the
+    others). ``core``: the genes of the core extent, or, for a BGC that records no core (a report written
     before part (b)), the whole envelope with ``used`` ``envelope`` and the reason, never a core inferred from the genes. An
     **empty** core (no gene met a rule) is read as it is: no gene, so the step finds no core protein for it and says so.
     """
     if scope == "envelope":
-        return GeneScopeView("envelope", "envelope", None, None)
+        # A part of a split BGC (T443 part c) lies in a region the other parts share, so a step that reads the region's files must be told
+        # which genes are the part's: the BGC's own. A whole BGC keeps ``None`` (every gene, as before).
+        loci = frozenset(gene.locus_tag for gene in bgc.genes) if bgc.split_from else None
+        return GeneScopeView("envelope", "envelope", loci, None)
     if scope != "core":
         raise ValueError(f"gene scope must be one of 'core', 'envelope', not {scope!r}")
     core = bgc.core

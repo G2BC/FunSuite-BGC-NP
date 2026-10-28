@@ -45,6 +45,7 @@ from typing import Any, ClassVar, Literal
 
 from ..annotation_contract import vocabulary
 from ..consolidation.models import AnnotationDatabase
+from ..ec_nomenclature import validate_places
 from ..licensed_tools import is_optional_absence
 from ..reporting import TimeLimit
 
@@ -227,7 +228,12 @@ class Annotator(ABC):
     ``interproscan_ingest`` makes ``interproscan``, the InterProScan run of the BGC proteins; ``localization``,
     ``transcription_factors``, ``catalytic_integrity`` and ``p450`` read it). ``reads_rows`` names annotators earlier
     in the vocabulary's order whose rows of the same step run it reads when they ran (optional: the runner hands over
-    those that finished, ``AnnotatorContext.rows``; T278's ``p450``).
+    those that finished, ``AnnotatorContext.rows``; T278's ``p450``). ``ec_fields`` (T489) says where the annotator's rows
+    carry EC numbers, by feature type: ``feature_id`` (the row *is* one EC, eggNOG-mapper's ``ec_number``) or
+    ``qualifiers.<name>`` (a list of them, dbCAN-sub's, CUPP's and the references'). The runner checks every EC of those rows
+    against the pinned ENZYME release each time it assembles the rows, cached chunks included, and adds ``ec_status``,
+    ``ec_normalised`` and ``enzyme_release`` to the row's qualifiers without changing the cache
+    (:func:`funsuite_bgc_np.ec_nomenclature.stamp_row`); an annotator that declares some requires ``enzyme``.
     """
 
     name: ClassVar[str]
@@ -241,6 +247,7 @@ class Annotator(ABC):
     chunk_size: ClassVar[int] = 1000
     cpus_per_chunk: ClassVar[int | None] = None
     bgc_rows: ClassVar[bool] = False
+    ec_fields: ClassVar[Mapping[str, tuple[str, ...]]] = {}
 
     @abstractmethod
     def describe(self, context: AnnotatorContext) -> AnnotatorDescription:
@@ -306,6 +313,14 @@ def register_annotator(cls: type[Annotator]) -> type[Annotator]:
             raise ValueError(f"annotator {name} reads the rows of {read!r}, which is no annotator that writes evidence")
         if order.index(read) >= order.index(name):
             raise ValueError(f"annotator {name} reads the rows of {read}, which runs after it in the vocabulary's order")
+    ec_fields = getattr(cls, "ec_fields", {}) or {}
+    if ec_fields:
+        if "enzyme" not in cls.required_tools:
+            raise ValueError(f"annotator {name} carries EC numbers (ec_fields) and must require the 'enzyme' tool (T489)")
+        for feature_type, places in ec_fields.items():
+            if feature_type not in vocab.feature_types:
+                raise ValueError(f"annotator {name} names {feature_type!r} in ec_fields, which is no feature type of the vocabulary")
+            validate_places(places)
     ANNOTATORS[name] = cls
     return cls
 

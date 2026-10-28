@@ -91,7 +91,7 @@ def package_variable_reads() -> dict[str, set[str]]:
 
 
 def test_a_unit_test_starts_without_any_host_variable(unprefixed_host_variables):
-    """Whatever this host exports, the test sees none of it (only the three the fixtures set).
+    """Whatever this host exports, the test sees none of it (only the four the fixtures set).
 
     This is the check that fails when a shell exports ``FUNSUITE_PFAM_PATH=/nonexistent`` and the
     autouse fixture does not clear it; it is vacuous on a clean shell, so run the tier once with
@@ -101,7 +101,8 @@ def test_a_unit_test_starts_without_any_host_variable(unprefixed_host_variables)
     from funsuite_bgc_np.chemical_structure import STACHELHAUS_NN_DIR_VAR
     from funsuite_bgc_np.tool_assets import asset_dir_variable
 
-    set_by_fixtures = {ANTISMASH_DB_DIR_VAR, STACHELHAUS_NN_DIR_VAR, asset_dir_variable("starfish")}
+    # the synthetic ENZYME release (T489) is the fourth: the annotators that carry EC numbers read it in every unit test
+    set_by_fixtures = {ANTISMASH_DB_DIR_VAR, STACHELHAUS_NN_DIR_VAR, asset_dir_variable("starfish"), asset_dir_variable("enzyme")}
     leaked = [n for n in os.environ if n.startswith("FUNSUITE_") and n not in set_by_fixtures]
     leaked += [n for n in unprefixed_host_variables if n in os.environ]
     assert leaked == [], f"host variables reached a unit test: {leaked} (tests/conftest.py, _no_host_tool_envs)"

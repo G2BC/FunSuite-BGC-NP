@@ -1,5 +1,5 @@
 """BGC Annotate: EC numbers predicted by HIT-EC 2.0.0, the ML voter of the EC consensus (T471; ``docs/bgc_annotate.md`` §4.1,
-§5, §8, §9 and §25; board decision 58).
+§5, §8, §9 and §26; board decision 58).
 
 ``funsuite setup --tools hitec`` (:mod:`funsuite_bgc_np.hitec`) downloads the release asset ``model.ckpt`` of HIT-EC v2.0.0 and
 four files of the tag's code archive, each pinned by size and sha256; the batch driver (:mod:`funsuite_bgc_np.hitec_driver`)
@@ -295,7 +295,8 @@ class TestThePins:
 
     def test_an_ec_prediction_never_informs_a_level(self):
         policies = yaml.safe_load((REPO_ROOT / "src/funsuite_bgc_np/resources/annotation_policies.yaml").read_text(encoding="utf-8"))
-        assert "ec_prediction" in policies["never_informs_level"]["feature_types"] and policies["version"] == "1.7.0"
+        assert "ec_prediction" in policies["never_informs_level"]["feature_types"]
+        assert tuple(int(part) for part in policies["version"].split(".")) >= (1, 7, 0)  # T471 bumped it to 1.7.0; later cards bump on
 
 
 # --------------------------------------------------------------------------------------------------------------------
