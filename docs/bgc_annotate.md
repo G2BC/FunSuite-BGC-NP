@@ -1021,7 +1021,7 @@ its run is the one `localization` (§14) and `transcription_factors` (§15) read
    the command and record of `funsuite interproscan` (`build_interproscan_command` with every member, `--goterms --pathways
    --formats json,tsv --no-matches-api`, `NXF_OFFLINE=true`, `--cpus N --max-workers N`, the licensed members'
    `licensed.conf` and `funsuite_run.config`: the trace, `--network none` for Docker and Podman containers, the executor's
-   memory floored at the 8 GB of a deep-learning task; data dictionary §0d), bounded by the step's time limit
+   memory raised to the 8 GB of a deep-learning task when the engine has less, which the record and the progress say and the pre-flight bounds: item 9; data dictionary §0d), bounded by the step's time limit
    (`timeouts.bgc_annotate`). Then SMIPS on that run (`cassis.run_smips_on_interproscan_run`: the rows of its five members of
    every protein of the run, `smips.pl`, its tables beside them in `smips/`). Both stay unchanged under
    `bgc_annotate/raw/interproscan_ingest/<chunk>/`. The rows are made from the chunk's own JSON, read one result at a time
@@ -1220,7 +1220,8 @@ its run is the one `localization` (§14) and `transcription_factors` (§15) read
    `bgc_annotate` rule declares no InterProScan input. Its `required_tools` are `interproscan` (the install, every
    member's data and image, `licensed.conf`, Nextflow from `funsuite-smips`, upstream's fixed TreeGrafter script in the
    pipeline (card T343: the release's own, or any other, fails with `Run 'funsuite setup --tools interproscan'`) and the
-   container engine, which must answer: a stopped Docker Desktop is named before any work) and `smips` (the clone and its
+   container engine, which must answer, a stopped Docker Desktop being named before any work, and, for a run with DeepTMHMM2, report
+   at least the memory it needs: item 9) and `smips` (the clone and its
    perl), verified by
    `funsuite bgc-annotate`, the Snakemake `onstart` gate and the web runner's pre-flight; nothing is downloaded or
    installed at run time. InterProScan and SMIPS are no BGC Mining tools any more: `funsuite bgc-mining`, the web launcher
@@ -1313,6 +1314,63 @@ its run is the one `localization` (§14) and `transcription_factors` (§15) read
    annotators, the derived tables and `bgc_annotate/interproscan/` are T316's byte for byte (its record but for the
    chunk's name, which the cache key gives). The run took 7.7 s (0.41 GB) with the new cache key (1 chunk run, 0 reused:
    T316's chunk was not served) and a cached re-run 4.3 s, every file the same bytes.
+
+9. **The engine's memory, whether the images ran emulated, and DeepTMHMM2's topologies** (T482, annotation pack of
+   2026-10-28, board decision 58, comparison rows C03, C21 and C02; `interproscan.py`).
+   - *Memory pre-flight.* DeepTMHMM2's task is the `mem_high` label of the pinned pipeline (`modules/deeptmhmm2/main.nf`,
+     `conf/profiles/base.config`: `8.GB * task.attempt`, `cpus` = `params.cpus`, `LARGEST_TASK_MEMORY_MB` = 8192), and it
+     peaked at 7.4 GB (6.9 GiB; 6.99 GB on the 177 BGC proteins, item 8) in a VM of 7.75 GiB. Before T482 an engine with less
+     was not refused: the local executor's memory (`engine_memory_bytes`, `docker info`'s `MemTotal`, `podman info`'s
+     `host.memTotal`) was raised to 8192 MiB without a word and Nextflow scheduled tasks the engine could not hold (the
+     *R. edulis* run, on a hand-written configuration, lost 4 batches and aborted 2). The pre-flight of any run that includes
+     DeepTMHMM2 (`interproscan.engine_memory_problem`, in `check_interproscan`, `check_interproscan_health`, `prepare_interproscan`,
+     so also `funsuite setup --check-only`, the Snakemake `onstart` gate and the web launcher) now **refuses** an engine that
+     reports less than `TOOL_DEFAULTS["bgc_annotate"]["deeptmhmm2_min_engine_memory_mb"]` = 7,680 MiB (7.5 GiB), naming that
+     number, the memory the engine reports, what the task asks and how to raise it (Docker Desktop: Settings, Resources,
+     Memory; Podman: `podman machine set --memory`). It does not skip DeepTMHMM2 instead: a member left out changes the cache
+     key (`applications`), so the engine's memory would decide the data of every later step and an InterProScan run of hours
+     would be repeated whenever a VM was resized; the explicit way out is `funsuite interproscan --skip-deep-learning`
+     (BGC Annotate always runs it, decision 41). The number is measured, not upstream's: the peak plus about 0.5 GiB for the
+     engine's own processes, rounded; it admits Docker Desktop's "8 GB" setting (MemTotal 7,934 MiB, the VM of every run
+     measured here) and refuses its "7 GB" one. The card named `LARGEST_TASK_MEMORY_MB` (8,192 MiB) as the bar, which would
+     refuse that VM and with it every default run on the author's host, cached re-runs included (the pre-flight runs before
+     the cache is read); change the one value to move the bar. An engine that reports no memory (Apptainer and Singularity
+     run on the host) is not judged and the record says `null`. Between the requirement and 8,192 MiB the executor is still
+     given 8,192 MiB, one deep-learning task at a time, and that is now said: `scheduling.executor_memory_floored`, and a
+     progress line.
+   - *Emulation record.* The run record's `scheduling` holds what the engine and the images say, read by `docker info`
+     (`Architecture`) or `podman info` (`host.arch`) and `image inspect` (`Os/Architecture`), never from the host, so a
+     remote engine is described by itself: `engine_architecture`, `image_platforms`, `emulated` and `emulated_images`
+     (data dictionary §0d). On Apple silicon the member images (linux/amd64 only, `INTERPROSCAN_IMAGE_PLATFORM`) run in an
+     arm64 VM and the record says `emulated: true` (13 of 13 images on the author's host; DeepTMHMM2 took 5.4 to 6.3 s per
+     protein that way, item 8). The summary of `localization` repeats it (`interproscan.container`, and per member
+     `image_platform` and `emulated`); a record written before T482 has none of it and the summary says `recorded: false`.
+   - *Full-length check (C21).* DeepTMHMM2 writes a record to InterProScan's result only for a protein it calls a membrane
+     protein (`PARSE_DEEPTMHMM2` drops the inside and outside segments of the others and a protein with no segment left
+     has no match), so a protein it never predicted reads as one with no transmembrane segment. The pinned image's code
+     (`deeptmhmm2_predictor` 0.1.0, `main.py`, `utils/esm_embed.py`) writes, per input sequence, `segments` (`[name, start, end]`,
+     1-based and inclusive from residue 1) and a `topology_string` of one letter a residue, and embeds a sequence over 1,022
+     residues in chunks of 1,022 tokens, so a PKS or NRPS of 8,515 residues is predicted whole by design; a failing protein
+     fails its task and the run (`errorStrategy`), so a protein left out is not expected. The run does not rely on it:
+     `run_interproscan_on_proteins` reads the raw `predictions.json` of every `RUN_DEEPTMHMM2_CPU` task (renamed
+     `deeptmhmm2.json` in the task directory, before Nextflow's directories are removed), keeps their records unchanged
+     as `deeptmhmm2_predictions.json` beside the outputs, and checks every protein sent, found by InterProScan's own
+     id (the upper-case MD5 of its sequence, the `md5` of each result): its segments must run from residue 1 to the protein's
+     length with no gap and its topology string must have that length (`interproscan.deeptmhmm2_prediction_problem`).
+     The result is `results.deeptmhmm2` of the run's record, with the longest protein and its verdict; the assembled run
+     of the scope judges the scope's proteins from each chunk's kept file (`status` `full_length`, `not_full_length`,
+     `partly_checked`, `not_recorded` for a chunk made before the card, `not_run`). A protein with no full-length topology
+     is named (with its genes) in the summary of `localization` and in a note of the report, and the run goes on. **Not done:
+     setting the gene's `tm_count` to "not assessed" with a flag** (reconciliation reads a protein with no DeepTMHMM2 row as
+     having no transmembrane segment): it needs a feature type for the check and a flag in the vocabulary, which reaches the
+     models, the web types, reconciliation's P7 and its policy version, so it is card T501.
+   - *SignalP mode (C02).* The model mode is `TOOL_DEFAULTS["bgc_annotate"]["signalp6_mode"]` (`fast`, the distilled model;
+     `slow-sequential`, the full model run sequentially, needs `ensemble_model_signalp6.pt` in the licensed copy; `slow`
+     is not offered, more than 14 GB of RAM). `funsuite setup` writes it into `licensed.conf`, the pre-flight compares that file
+     with it and refuses a mode the installed copy cannot run, the run record names it (`tool_version.licensed`), and so does
+     the cache key (the `licensed` entry of `describe`'s parameters, already there before T482): with the default `fast`
+     every cache key is what it was, and Af293's cached chunks (`3f843dcc...`) are served with no InterProScan task. The tool
+     run of `SignalP` records the command InterProScan's module runs, with that mode, and the summary the mode.
 
 ## 13. The context ingest (`context_ingest`, T269)
 
@@ -1580,6 +1638,21 @@ gene's level on their own (§5 rule 1, P3). It has three sources, and the report
      already pulled stays); BGC Annotate's InterProScan run is about 59 instead of 83 min of tasks on these 177
      proteins. Should decision 13's review exclude an academic-only member from the default set, TMbed is the licence-
      clean replacement, and these numbers are what it would lose.
+
+9. **How the members ran and DeepTMHMM2's topologies** (T482, comparison rows C03, C21 and C02; §12.9). The tool runs of `SignalP` and
+   `DeepTMHMM2` record the command InterProScan's modules run in the member's container (`modules/signalp/main.nf`,
+   `modules/deeptmhmm2/main.nf` of the pinned release; `<chunk>` stands for each task's batch FASTA), with SignalP's model
+   mode and the thread count of the run that was read. The summary adds `interproscan.container` (the engine, its architecture
+   and memory, the executor's memory and whether it was raised, the memory the pre-flight required, `emulated`,
+   `emulated_images`; `recorded: false` for a run made before T482) and, for a member that ran, `image`, `image_platform`,
+   `emulated`, SignalP's `mode` and DeepTMHMM2's `full_length_check` (the run record's `results.deeptmhmm2`: `status`, the
+   counts, the longest protein, the first 20 proteins and genes with no full-length topology, each chunk's state). Proteins
+   with no full-length topology, or a check that could not be made in a run of this card, are a note of the report
+   (`bgc_annotate_warnings`); a run made before the card is `not_recorded` and warns nothing. The rows are DeepTMHMM2's own
+   matches, unchanged, and `tm_count` is still reconciliation's count of those rows: the proteins the check names read
+   as having no transmembrane segment until card T501 makes their count "not assessed". On Af293's cached tree (cloned;
+   1,065 proteins, 998 with InterProScan rows) the annotator re-reads its caches in 37 s with no InterProScan, `smips.pl` or DeepLoc
+   run, the evidence tables and the cache directories byte-identical to the base's.
 
 ## 15. The transcription-factor annotator (`transcription_factors`, T276)
 
