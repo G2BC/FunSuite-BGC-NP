@@ -19,6 +19,7 @@ import tarfile
 import urllib.request
 from contextlib import ExitStack
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
@@ -85,6 +86,12 @@ from funsuite_bgc_np.interproscan import (
     nextflow_version,
     normalise_applications,
 )
+
+# The conftest answers "not reported" for these three probes in every unit test (the host's engine is not read); the
+# tests of the probes themselves run the functions as the module defined them, against an engine of their own.
+_ENGINE_MEMORY_BYTES = interproscan.engine_memory_bytes
+_ENGINE_ARCHITECTURE = interproscan.engine_architecture
+_IMAGE_PLATFORM = interproscan.image_platform
 
 #: The settings of an installed SignalP 6 copy, as :func:`interproscan.licensed_member_settings` gives them.
 SIGNALP = {
@@ -512,6 +519,7 @@ def test_check_interproscan_health_notes_the_licensed_members_and_stays_ready(
         "interproscan_pipeline": True,
         "interproscan_data": True,
         "interproscan_containers": True,
+        "interproscan_engine_memory": True,
         "interproscan_licensed": True,
     }
     # an installed copy the install does not run makes it not ready, with the remedy
@@ -1300,10 +1308,13 @@ RUN_ROWS = (
 )
 
 
-def _fake_run_nextflow(tmp_path: Path, returncode: int = 0, json_source: Path | None = None) -> Path:
+def _fake_run_nextflow(
+    tmp_path: Path, returncode: int = 0, json_source: Path | None = None, deeptmhmm2_source: Path | None = None
+) -> Path:
     """A nextflow that records its argv and, as the pipeline does, writes <outdir>/<outprefix>.tsv and .json (a copy of
     ``json_source``, else no result), the trace the run config names (raw: realtime in ms, peak_rss in bytes) and a task
-    directory in -work-dir."""
+    directory in -work-dir. ``deeptmhmm2_source``: a file it leaves as ``deeptmhmm2.json`` in the task directory of
+    ``RUN_DEEPTMHMM2_CPU`` (a copy of DeepTMHMM2's ``predictions.json``), and an object in that of ``PARSE_DEEPTMHMM2``."""
     trace = (
         "task_id\tname\tstatus\texit\trealtime\t%cpu\tpeak_rss\n"
         "1\tINTERPROSCAN:SCAN_SEQUENCES:PFAM:SEARCH_PFAM (1)\tCOMPLETED\t0\t1500\t99.0\t1048576\n"
@@ -1318,7 +1329,13 @@ def _fake_run_nextflow(tmp_path: Path, returncode: int = 0, json_source: Path | 
         'out=""; prefix=""; work=""\n'
         'while [ $# -gt 0 ]; do case "$1" in --outdir) out="$2";; --outprefix) prefix="$2";; -work-dir) work="$2";; esac; shift; done\n'
         'mkdir -p "$work/ab/cdef12"; echo task > "$work/ab/cdef12/.command.sh"\n'
-        f"printf '{trace}' > \"$out/interproscan_trace.txt\"\n"
+        + (
+            f"cp '{deeptmhmm2_source}' \"$work/ab/cdef12/deeptmhmm2.json\"\n"
+            'mkdir -p "$work/cd/ef0123"; printf \'{}\' > "$work/cd/ef0123/deeptmhmm2.json"\n'
+            if deeptmhmm2_source is not None
+            else ""
+        )
+        + f"printf '{trace}' > \"$out/interproscan_trace.txt\"\n"
         f"if [ {returncode} -ne 0 ]; then echo \"ERROR ~ Error executing process > 'RUN_DEEPTMHMM2_CPU'\" >&2; exit {returncode}; fi\n"
         f"printf '{RUN_ROWS}' > \"$out/$prefix.tsv\"\n"
         + (
@@ -1433,11 +1450,20 @@ def test_run_interproscan_runs_every_installed_member_once_and_records_it(run_ho
     assert manifest["members"]["deep_learning"] == ["DeepTMHMM2"]
     assert "SignalP-Euk" in manifest["members"]["not_run"] and "Phobius" in manifest["members"]["not_run"]
     assert manifest["members"]["not_run"]["TMbed"].startswith("not run by FunSuite")  # card T329
+    # The Docker Desktop VM of the author's host (7934 MiB) is below the 8192 MiB a DeepTMHMM2 task asks: the executor is
+    # raised and the record says so (card T482); the engine's architecture and the images' platforms are not reported here
+    # (the tests do not read the host's engine), so whether they ran emulated is not determined.
     assert manifest["scheduling"] == {
         "engine_memory_bytes": 8_319_504_384,
         "executor_memory_mb": 8192,
+        "executor_memory_floored": True,
+        "engine_memory_required_mb": 7680,
         "container_network": "none",
         "config": "funsuite_run.config",
+        "engine_architecture": None,
+        "image_platforms": {image: None for image in interproscan.interproscan_images(list(DEFAULT_APPLICATIONS))},
+        "emulated": None,
+        "emulated_images": [],
     }
     run = manifest["runs"][0]
     assert run["returncode"] == 0 and run["log"] == "interproscan.log" and run["trace"] == "interproscan_trace.txt"
@@ -1898,3 +1924,367 @@ def test_the_install_runs_upstreams_fixed_treegrafter_script() -> None:
     assert 'if line[0] != ">":\n                    length += len(line)' not in text
     assert os.access(script, os.X_OK)  # Nextflow runs it by name from the pipeline's bin/
     assert interproscan.check_interproscan(applications=["PANTHER"])["interproscan_pipeline"] == []
+
+
+# ------------------------------------------------------------------------------
+# Card T482: the engine's memory pre-flight, the emulation record, the full-length check
+# ------------------------------------------------------------------------------
+
+GIB = 1024**3
+DOCKER_DESKTOP_8GB = 8_319_504_384  # MemTotal of the author's Docker Desktop VM ("8 GB" setting): 7934 MiB
+
+
+def _preflight_install(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
+    """A complete fake install whose images, Nextflow and licensed copies are taken as in order, so that the engine's memory
+    is the one thing the pre-flight can still refuse."""
+    install = fake_interproscan_install(tmp_path / "ipr")
+    monkeypatch.setenv("FUNSUITE_INTERPROSCAN_DIR", str(install))
+    monkeypatch.setattr("funsuite_bgc_np.interproscan.nextflow_problem", lambda: None)
+    monkeypatch.setattr("funsuite_bgc_np.interproscan.interproscan_container_problems", lambda *a, **k: [])
+    return install
+
+
+def test_an_engine_below_deeptmhmm2s_memory_is_refused_naming_the_requirement(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    _preflight_install(monkeypatch, tmp_path)
+    need = interproscan.deeptmhmm2_min_engine_memory_mb()
+    assert need == 7680 and need < interproscan.LARGEST_TASK_MEMORY_MB  # measured: 7.4 GB peak + the engine's own processes
+
+    # a fake engine with a 6 GB VM is refused, by every route to the pre-flight, with the memory it needs named
+    monkeypatch.setattr("funsuite_bgc_np.interproscan.engine_memory_bytes", lambda engine: 6 * GIB)
+    [problem] = check_interproscan()["interproscan_engine_memory"]
+    assert "docker reports 6144 MiB (6.00 GiB)" in problem and "below the 7680 MiB (7.50 GiB) a run with DeepTMHMM2 needs" in problem
+    assert "8192 MiB (label mem_high)" in problem and "peaked at 7.4 GB" in problem and "Docker Desktop: Settings > Resources > Memory" in problem
+    assert "bgc_annotate.deeptmhmm2_min_engine_memory_mb" in problem and "--skip-deep-learning" in problem
+    health = check_interproscan_health()
+    assert health["ready"] is False and health["assets"]["interproscan_engine_memory"] is False and problem in health["errors"]
+    with pytest.raises(RuntimeError, match="InterProScan failed pre-flight verification") as refused:
+        interproscan.prepare_interproscan(None)
+    assert "7680 MiB" in str(refused.value) and "6144 MiB" in str(refused.value)
+    # a run without DeepTMHMM2 is not concerned (it asks Nextflow for no more than 4 GiB of any other member)
+    assert check_interproscan(applications=["Pfam", "SMART"])["interproscan_engine_memory"] == []
+    assert interproscan.prepare_interproscan(None, "Pfam,SMART") == ["Pfam", "SMART"]
+    with pytest.raises(RuntimeError, match="7680 MiB"):
+        interproscan.prepare_interproscan(None, "Pfam,DeepTMHMM2")
+    assert interproscan.prepare_interproscan(None, "Pfam,DeepTMHMM2", skip_deep_learning=True) == ["Pfam"]
+
+
+def test_the_memory_boundaries_and_an_engine_that_reports_none(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    _preflight_install(monkeypatch, tmp_path)
+    mib = 1024 * 1024
+    # Docker Desktop's "8 GB" setting (the VM of every run measured here) passes; its "7 GB" setting does not
+    for memory, refused in ((DOCKER_DESKTOP_8GB, False), (7 * GIB, True), (7680 * mib, False), (7680 * mib - 1, True), (64 * GIB, False)):
+        monkeypatch.setattr("funsuite_bgc_np.interproscan.engine_memory_bytes", lambda engine, memory=memory: memory)
+        assert bool(check_interproscan()["interproscan_engine_memory"]) is refused, memory
+    # an engine that reports no memory (Apptainer and Singularity run on the host; an unreadable value) is not judged:
+    # the run's record says null, and nothing is invented
+    monkeypatch.setattr("funsuite_bgc_np.interproscan.engine_memory_bytes", lambda engine: None)
+    assert check_interproscan()["interproscan_engine_memory"] == []
+    assert interproscan.engine_memory_problem("apptainer", ["DeepTMHMM2"]) is None
+    assert interproscan.engine_memory_problem("docker", ["DeepTMHMM2"], engine_memory=6 * GIB).startswith("docker reports 6144 MiB")
+    assert "podman machine set --memory" in interproscan.engine_memory_problem("podman", ["deeptmhmm2"], engine_memory=4 * GIB)
+    # the executor's floor is a scheduling budget, no longer silent: the engine of the author's host is below it
+    assert interproscan.executor_memory_floored(DOCKER_DESKTOP_8GB) is True
+    assert interproscan.executor_memory_floored(16 * GIB) is False and interproscan.executor_memory_floored(None) is None
+    # the number is the constant of TOOL_DEFAULTS, not a copy
+    from funsuite_bgc_np.defaults import TOOL_DEFAULTS
+
+    monkeypatch.setitem(TOOL_DEFAULTS["bgc_annotate"], "deeptmhmm2_min_engine_memory_mb", 9000)
+    assert "9000 MiB" in interproscan.engine_memory_problem("docker", ["DeepTMHMM2"], engine_memory=DOCKER_DESKTOP_8GB)
+
+
+def test_the_engine_is_read_from_the_engine_itself(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """``docker info`` and ``podman info`` give the memory and architecture, ``image inspect`` the image's platform: read
+    through the engine on PATH, never from the host (a remote engine is not the host)."""
+    bin_dir = tmp_path / "bin"
+    executable(
+        bin_dir / "docker",
+        'case "$1 $2 $3" in\n'
+        '  "info --format {{.MemTotal}}") echo 8319504384;;\n'
+        '  "info --format {{.Architecture}}") echo aarch64;;\n'
+        '  "image inspect --format") case "$5" in *deeptmhmm2*|*signalp*) echo linux/amd64;; *hmmer*) echo linux/arm64;; *) exit 1;; esac;;\n'
+        "  *) exit 1;;\n"
+        "esac\n",
+    )
+    executable(
+        bin_dir / "podman",
+        'case "$1 $2 $3" in\n'
+        '  "info --format {{.Host.MemTotal}}") echo 4294967296;;\n'
+        '  "info --format {{.Host.Arch}}") echo amd64;;\n'
+        '  "image inspect --format") echo "linux/amd64";;\n'
+        "esac\n",
+    )
+    monkeypatch.setenv("PATH", str(bin_dir))
+    assert _ENGINE_MEMORY_BYTES("docker") == DOCKER_DESKTOP_8GB and _ENGINE_MEMORY_BYTES("podman") == 4 * GIB
+    assert _ENGINE_ARCHITECTURE("docker") == "arm64" and _ENGINE_ARCHITECTURE("podman") == "amd64"
+    assert _IMAGE_PLATFORM("docker", "interpro/deeptmhmm2:0.1.0-ffccb76") == "linux/amd64"
+    assert _IMAGE_PLATFORM("docker", "interpro/hmmer:3.3") == "linux/arm64"
+    assert _IMAGE_PLATFORM("docker", "interpro/unknown:1") is None  # the engine does not hold it
+    assert _IMAGE_PLATFORM("podman", "interpro/hmmer:3.3") == "linux/amd64"
+    # Apptainer and Singularity: no engine VM, and an image file states no platform
+    for engine in ("apptainer", "singularity"):
+        assert _ENGINE_MEMORY_BYTES(engine) is None and _ENGINE_ARCHITECTURE(engine) is None
+        assert _IMAGE_PLATFORM(engine, "interpro/hmmer:3.3") is None
+    # an engine that is not there, or answers nothing, is "not reported" and never an exception
+    monkeypatch.setenv("PATH", str(tmp_path / "nowhere"))
+    assert _ENGINE_MEMORY_BYTES("docker") is None and _ENGINE_ARCHITECTURE("docker") is None and _IMAGE_PLATFORM("docker", "x:1") is None
+    assert [interproscan.normalise_architecture(name) for name in ("x86_64", "AMD64", "aarch64", "arm64", "riscv64", "", None)] == [
+        "amd64", "amd64", "arm64", "arm64", "riscv64", None, None
+    ]  # fmt: skip
+
+
+def test_the_emulation_record_compares_the_images_with_the_engine(monkeypatch: pytest.MonkeyPatch) -> None:
+    amd64, arm64 = "linux/amd64", "linux/arm64"
+    monkeypatch.setattr("funsuite_bgc_np.interproscan.image_platform", lambda engine, image: arm64 if image == "b:1" else amd64)
+    # Apple silicon: an arm64 VM runs the amd64 member images emulated
+    record = interproscan.emulation_record("docker", ["a:1", "c:1"], architecture="arm64")
+    assert record == {
+        "engine_architecture": "arm64",
+        "image_platforms": {"a:1": amd64, "c:1": amd64},
+        "emulated": True,
+        "emulated_images": ["a:1", "c:1"],
+    }
+    # a Linux x86-64 engine runs them natively
+    native = interproscan.emulation_record("docker", ["a:1", "c:1"], architecture="amd64")
+    assert native["emulated"] is False and native["emulated_images"] == []
+    # one emulated image makes the run emulated; an image of the engine's own architecture is not listed
+    mixed = interproscan.emulation_record("docker", ["a:1", "b:1"], architecture="arm64")
+    assert mixed["emulated"] is True and mixed["emulated_images"] == ["a:1"]
+    # unknown is unknown: no engine architecture, or an image whose platform is not reported, with nothing that mismatches
+    assert interproscan.emulation_record("docker", ["a:1"], architecture=None)["emulated"] is None
+    monkeypatch.setattr("funsuite_bgc_np.interproscan.image_platform", lambda engine, image: None)
+    assert interproscan.emulation_record("docker", ["a:1"], architecture="arm64")["emulated"] is None
+    assert interproscan.emulation_record("docker", [], architecture="arm64")["emulated"] is None
+
+
+def test_a_run_records_that_its_images_ran_emulated_and_what_the_engine_gave(
+    run_host: dict, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Apple silicon (card T482 acceptance): an arm64 engine and linux/amd64 images give ``emulated: true`` in the run's
+    record, with the engine's memory, the executor's raised budget and the memory the pre-flight required."""
+    monkeypatch.setattr("funsuite_bgc_np.interproscan.engine_architecture", lambda engine: "arm64")
+    monkeypatch.setattr("funsuite_bgc_np.interproscan.image_platform", lambda engine, image: "linux/amd64")
+    lines: list[str] = []
+    from funsuite_bgc_np.cassis import SmipsProtein
+    from funsuite_bgc_np.reporting import TimeLimit
+
+    apps = interproscan.prepare_interproscan(None)
+    record = interproscan.run_interproscan_on_proteins(
+        [SmipsProtein("TAG_1", "MKSA")],
+        run_host["tmp"] / "chunk",
+        sample="S1",
+        parameters=interproscan.run_parameters(apps, cpus=2),
+        limit=TimeLimit.start("bgc_annotate", None),
+        input_label="1 protein",
+        progress=lines.append,
+    )
+    scheduling = record["scheduling"]
+    assert scheduling["emulated"] is True and scheduling["engine_architecture"] == "arm64"
+    assert set(scheduling["image_platforms"].values()) == {"linux/amd64"}
+    assert set(scheduling["emulated_images"]) == set(scheduling["image_platforms"]) == set(interproscan.interproscan_images(apps))
+    assert (scheduling["engine_memory_bytes"], scheduling["executor_memory_mb"]) == (DOCKER_DESKTOP_8GB, 8192)
+    assert (scheduling["executor_memory_floored"], scheduling["engine_memory_required_mb"]) == (True, 7680)
+    saved = interproscan.load_interproscan_run(run_host["tmp"] / "chunk")
+    assert saved["scheduling"] == scheduling  # the record on disk says the same
+    said = "\n".join(lines)
+    assert "container engine docker: 7934 MiB of memory, arm64; member images run EMULATED" in said
+    assert "the engine's 7934 MiB are below the 8192 MiB a DeepTMHMM2 task asks" in said and "scheduling.executor_memory_floored" in said
+    # a native engine says so, and an engine with room raises nothing
+    monkeypatch.setattr("funsuite_bgc_np.interproscan.engine_architecture", lambda engine: "amd64")
+    monkeypatch.setattr("funsuite_bgc_np.interproscan.engine_memory_bytes", lambda engine: 32 * GIB)
+    native = interproscan.run_interproscan_on_proteins(
+        [SmipsProtein("TAG_1", "MKSA")],
+        run_host["tmp"] / "native",
+        sample="S1",
+        parameters=interproscan.run_parameters(apps, cpus=2),
+        limit=TimeLimit.start("bgc_annotate", None),
+        input_label="1 protein",
+        progress=lines.append,
+    )["scheduling"]
+    assert native["emulated"] is False and native["emulated_images"] == [] and native["executor_memory_floored"] is False
+
+
+def test_a_signalp_mode_the_copy_cannot_run_is_refused_by_the_pre_flight(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """``slow-sequential`` on a copy that holds the distilled model only refuses the run (card T482): SignalP-Euk is neither
+    left out as "not installed" nor run in ``fast`` while the record and the cache key say otherwise."""
+    from funsuite_bgc_np.defaults import TOOL_DEFAULTS
+
+    install = _preflight_install(monkeypatch, tmp_path)
+    copy = tmp_path / "signalp6"
+    (copy / "signalp-6-package" / "models").mkdir(parents=True)
+    monkeypatch.setenv("FUNSUITE_SIGNALP6_DIR", str(copy))
+    monkeypatch.setitem(TOOL_DEFAULTS["bgc_annotate"], "signalp6_mode", "slow-sequential")
+    settings = {"SignalP-Euk": {**SIGNALP["SignalP-Euk"], "dir": str(copy), "mode": "slow-sequential"}}
+    monkeypatch.setattr("funsuite_bgc_np.interproscan.licensed_member_settings", lambda: settings)
+    (install / LICENSED_CONFIG).write_text(licensed_config_text(settings), encoding="utf-8")
+    record = json.loads((install / "funsuite_install.json").read_text(encoding="utf-8"))
+    (install / "funsuite_install.json").write_text(json.dumps({**record, "licensed": settings}), encoding="utf-8")
+    problems = check_interproscan()["interproscan_licensed"]
+    assert len(problems) == 1 and "'slow-sequential'" in problems[0] and "ensemble_model_signalp6.pt" in problems[0]
+    with pytest.raises(RuntimeError, match="ensemble_model_signalp6.pt"):
+        interproscan.prepare_interproscan(None)
+    (copy / "signalp-6-package" / "models" / "ensemble_model_signalp6.pt").write_bytes(b"full model")
+    assert check_interproscan()["interproscan_licensed"] == []
+
+
+def _protein_set() -> tuple[list[SimpleNamespace], dict[str, str]]:
+    """Three proteins (G1 and G1B carry one sequence) and the MD5s InterProScan names them by."""
+    sequences = {"G1": "MKSAVLTGGA", "G1B": "mksavltgga", "G2": "M" + "A" * 20, "G3": "MWWWWW"}
+    proteins = [SimpleNamespace(gene_id=gene, sequence=sequence.upper()) for gene, sequence in sequences.items()]
+    return proteins, {gene: interproscan.sequence_md5(sequence) for gene, sequence in sequences.items()}
+
+
+def _prediction(md5: str, length: int, *, stop: int | None = None, topology: bool = True) -> dict:
+    """A record of DeepTMHMM2's ``predictions.json`` (``--simplify-io``) whose segments reach residue ``stop`` of ``length``."""
+    end = stop if stop is not None else length
+    record: dict = {"id": md5, "type": "Globular", "membrane_types": [], "segments": [["inside", 1, end]]}
+    if topology:
+        record["topology_string"] = "I" * end
+    return record
+
+
+def test_the_md5_is_interproscans_and_a_prediction_is_checked_residue_by_residue() -> None:
+    # the id of a protein in DeepTMHMM2's input and output is the upper-case MD5 of its upper-cased sequence (SeqDB.groovy)
+    assert interproscan.sequence_md5("mkSA") == interproscan.sequence_md5("MKSA")
+    assert interproscan.sequence_md5("A") == "7FC56270E7A70FA81A5935B72EACBE29"
+    problem = interproscan.deeptmhmm2_prediction_problem
+    assert problem(_prediction("X", 40), 40) is None
+    assert problem(_prediction("X", 40, topology=False), 40) is None
+    two = {"id": "X", "segments": [["signal", 1, 15], ["TMhelix", 16, 38], ["outside", 39, 40]], "topology_string": "S" * 40}
+    assert problem(two, 40) is None
+    assert problem(None, 40) == "DeepTMHMM2 wrote no prediction for it"
+    assert problem(_prediction("X", 40, stop=20), 40) == "its topology string has 20 residues, the protein 40"
+    assert problem(_prediction("X", 40, stop=20, topology=False), 40) == "its segments cover 20 of 40 residues"
+    gap = {"id": "X", "segments": [["signal", 1, 15], ["outside", 17, 40]]}
+    assert problem(gap, 40) == "its segments leave a gap or overlap at residue 16"
+    overlap = {"id": "X", "segments": [["signal", 1, 15], ["outside", 15, 40]]}
+    assert problem(overlap, 40) == "its segments leave a gap or overlap at residue 16"
+    late = {"id": "X", "segments": [["outside", 2, 40]]}
+    assert problem(late, 40) == "its segments leave a gap or overlap at residue 1"
+    assert problem({"id": "X", "segments": []}, 40) == "its prediction has no segments"
+    assert problem({"id": "X", "segments": [["inside", "a", 40]]}, 40) == "a segment of its prediction is not [name, start, end]"
+    assert problem({"id": "X", "segments": [["inside", 1]]}, 40) == "a segment of its prediction is not [name, start, end]"
+
+
+def test_a_missing_or_truncated_topology_is_named_and_the_longest_protein_is_judged() -> None:
+    """The case that matters (comparison row C21): a PKS or NRPS of 8,515 residues. DeepTMHMM2 embeds a sequence over 1,022
+    residues in chunks and predicts it whole; the run's check does not rely on that."""
+    long_md5, short_md5, gone_md5 = "L" * 32, "S" * 32, "G" * 32
+    expected = {long_md5: (8515, ["PKS_1"]), short_md5: (300, ["G1", "G1B"]), gone_md5: (500, ["G9"])}
+    whole = {long_md5: _prediction(long_md5, 8515), short_md5: _prediction(short_md5, 300), gone_md5: _prediction(gone_md5, 500)}
+    ok = interproscan.check_deeptmhmm2_topologies(expected, whole)
+    assert (ok["sequences"], ok["predicted"], ok["full_length"], ok["not_full_length_total"]) == (3, 3, 3, 0)
+    assert ok["longest"] == {"md5": long_md5, "length": 8515, "genes": ["PKS_1"], "problem": None, "full_length": True}
+    # the longest is cut at 1,022 residues and one protein has no record at all
+    broken = {long_md5: _prediction(long_md5, 8515, stop=1022), short_md5: whole[short_md5], "ELSEWHERE": _prediction("E", 9)}
+    bad = interproscan.check_deeptmhmm2_topologies(expected, broken)
+    assert (bad["predicted"], bad["full_length"], bad["not_full_length_total"], bad["unexpected_predictions"]) == (2, 1, 2, 1)
+    assert [(item["length"], item["genes"], item["problem"]) for item in bad["not_full_length"]] == [
+        (8515, ["PKS_1"], "its topology string has 1022 residues, the protein 8515"),
+        (500, ["G9"], "DeepTMHMM2 wrote no prediction for it"),
+    ]
+    assert bad["longest"]["full_length"] is False and bad["longest"]["genes"] == ["PKS_1"]
+    assert interproscan.check_deeptmhmm2_topologies({}, {})["longest"] is None
+
+
+def test_the_raw_predictions_are_read_from_the_work_directory(tmp_path: Path) -> None:
+    work = tmp_path / "work"
+    for task, content in (
+        ("aa/0001", [_prediction("A" * 32, 10), _prediction("B" * 32, 20), {"metadata": {"num_sequences": 2}}]),
+        ("bb/0002", [_prediction("C" * 32, 30), _prediction("A" * 32, 10), {"metadata": {"num_sequences": 2}}]),  # a retried id
+        ("cc/0003", {"PARSE": "the parsed hits of PARSE_DEEPTMHMM2 are an object"}),
+    ):
+        (work / task).mkdir(parents=True)
+        (work / task / "deeptmhmm2.json").write_text(json.dumps(content), encoding="utf-8")
+    (work / "dd" / "0004").mkdir(parents=True)
+    (work / "dd" / "0004" / "deeptmhmm2.json").write_text("{not json", encoding="utf-8")
+    (work / "ee" / "0005").mkdir(parents=True)
+    (work / "ee" / "0005" / "other.json").write_text("[]", encoding="utf-8")
+    read = interproscan.read_deeptmhmm2_predictions(work)
+    assert sorted(read["predictions"]) == ["A" * 32, "B" * 32, "C" * 32]
+    assert (read["files"], read["sequences_reported"], read["duplicates"]) == (2, 4, 1)
+    assert read["unreadable"] == ["dd/0004/deeptmhmm2.json"]
+    assert interproscan.read_deeptmhmm2_predictions(tmp_path / "none")["predictions"] == {}
+
+
+def _run_with_topology(
+    run_host: dict, monkeypatch: pytest.MonkeyPatch, predictions: list[dict] | None, name: str = "topology"
+) -> dict:
+    """``run_interproscan_on_proteins`` over the proteins of :func:`_protein_set` with a Nextflow that leaves
+    ``predictions`` (or nothing) in DeepTMHMM2's task directory; the record it writes."""
+    from funsuite_bgc_np.reporting import TimeLimit
+
+    tmp = run_host["tmp"]
+    source = None
+    if predictions is not None:
+        source = tmp / f"{name}.predictions.json"
+        source.write_text(json.dumps(predictions), encoding="utf-8")
+    nextflow = _fake_run_nextflow(tmp / f"env-{name}", deeptmhmm2_source=source)
+    monkeypatch.setenv("FUNSUITE_SMIPS_ENV", str(nextflow.parent.parent))
+    apps = interproscan.prepare_interproscan(None)
+    proteins, _ = _protein_set()
+    return interproscan.run_interproscan_on_proteins(
+        proteins,
+        tmp / f"out-{name}",
+        sample="S1",
+        parameters=interproscan.run_parameters(apps, cpus=2),
+        limit=TimeLimit.start("bgc_annotate", None),
+        input_label="4 proteins",
+        progress=lambda message: None,
+    )
+
+
+def test_a_run_keeps_deeptmhmm2s_predictions_and_checks_every_protein_before_the_work_directory_goes(
+    run_host: dict, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    proteins, md5 = _protein_set()
+    # G1 and G1B carry one sequence: DeepTMHMM2 got it once, under one MD5
+    whole = [_prediction(md5["G1"], 10), _prediction(md5["G2"], 21), _prediction(md5["G3"], 6), {"metadata": {"num_sequences": 3}}]
+    record = _run_with_topology(run_host, monkeypatch, whole, "whole")
+    out = run_host["tmp"] / "out-whole"
+    check = record["results"]["deeptmhmm2"]
+    assert (check["ran"], check["checked"], check["tasks"], check["sequences_reported"]) == (True, True, 1, 3)
+    assert (check["sequences"], check["predicted"], check["full_length"], check["not_full_length_total"]) == (3, 3, 3, 0)
+    assert check["longest"]["length"] == 21 and check["longest"]["genes"] == ["G2"] and check["longest"]["full_length"] is True
+    assert check["predictions"] == "deeptmhmm2_predictions.json"
+    kept = json.loads((out / "deeptmhmm2_predictions.json").read_text(encoding="utf-8"))
+    assert [item["id"] for item in kept] == [md5["G1"], md5["G2"], md5["G3"]]  # DeepTMHMM2's records, metadata left out
+    assert not (out / "interproscan_work").exists()  # the work directory is gone; the predictions are kept
+    assert interproscan.load_interproscan_run(out)["results"]["deeptmhmm2"] == check
+
+    # an id missing from predictions.json and a truncated one: named in the record, with the reason and the genes
+    broken = [_prediction(md5["G1"], 10, stop=4), _prediction(md5["G3"], 6), {"metadata": {"num_sequences": 2}}]
+    record = _run_with_topology(run_host, monkeypatch, broken, "broken")
+    check = record["results"]["deeptmhmm2"]
+    assert (check["predicted"], check["full_length"], check["not_full_length_total"]) == (2, 1, 2)
+    assert [(item["genes"], item["problem"]) for item in check["not_full_length"]] == [
+        (["G2"], "DeepTMHMM2 wrote no prediction for it"),
+        (["G1", "G1B"], "its topology string has 4 residues, the protein 10"),
+    ]
+
+
+def test_a_run_whose_tasks_left_no_predictions_is_not_checked_and_says_so(
+    run_host: dict, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    check = _run_with_topology(run_host, monkeypatch, None, "none")["results"]["deeptmhmm2"]
+    assert check == {
+        "ran": True,
+        "checked": False,
+        "reason": "no readable deeptmhmm2.json list in the Nextflow work directory of the run",
+    }
+    assert not (run_host["tmp"] / "out-none" / "deeptmhmm2_predictions.json").exists()
+    # a run that did not include DeepTMHMM2 has nothing to check
+    from funsuite_bgc_np.cassis import SmipsProtein
+    from funsuite_bgc_np.reporting import TimeLimit
+
+    record = interproscan.run_interproscan_on_proteins(
+        [SmipsProtein("TAG_1", "MKSA")],
+        run_host["tmp"] / "pfam",
+        sample="S1",
+        parameters=interproscan.run_parameters(["Pfam"], cpus=2),
+        limit=TimeLimit.start("bgc_annotate", None),
+        input_label="1 protein",
+    )
+    assert record["results"]["deeptmhmm2"] == {"ran": False, "checked": False, "reason": "DeepTMHMM2 was not part of this run"}
+    assert record["scheduling"]["engine_memory_required_mb"] is None  # the pre-flight asked nothing of the engine for Pfam

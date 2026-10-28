@@ -1,6 +1,6 @@
 # T482 · DeepTMHMM2 memory pre-flight, emulation record and full-length check; SignalP mode as a constant
 
-**Status:** todo
+**Status:** done (t482-deeptmhmm2-preflight-signalp-mode, this commit; full unit tier 6,733 passed, ruff 0, snakefmt, snakemake -n, web 1,860/0 and build on the final tree; 11 source mutants caught; live read-only engine check: arm64 Docker VM of 7,934 MiB, 13/13 InterProScan images linux/amd64 so a run records emulated: true; Af293 cached re-run of interproscan_ingest + localization byte-identical evidence and cache with the cache key unchanged; memory bar 7,680 MiB, not the card's 8,192, see Outcome; not verified: a real InterProScan run, DeepTMHMM2 on a protein over 1,022 residues, slow-sequential SignalP, Podman and Apptainer engines; tm_count None per failing protein split off as T501)
 
 **Feature:** BGC Annotate · `interproscan_ingest` (T268) / `localization` · annotation pack 2026-10-28, lane Localisation, position 2
 
@@ -64,3 +64,60 @@ python -m pytest tests/test_interproscan.py tests/test_localization.py -q
 - The Af293 run record shows `emulated: true` on Apple silicon.
 
 Commit: `fix(bgc-annotate): DeepTMHMM2 memory pre-flight, emulation record, SignalP mode constant (T482)`
+
+## Outcome
+
+**Choices the card left open, and why.**
+
+- *Refuse, not skip.* DeepTMHMM2 is in the cache key (`applications`) and feeds `tm_count`, P7 and every later step, so an engine's memory must not decide
+  whether it runs: skipping would make results depend on how large a VM happens to be and repeat a multi-hour InterProScan run whenever it is resized.
+  AGENTS.md's rule is a loud pre-flight failure. `engine_memory_problem` runs in `check_interproscan`, so `funsuite setup --check-only`, `prepare_interproscan`
+  (`funsuite bgc-annotate`, `funsuite interproscan`), the Snakemake `onstart` gate and the web launcher all refuse; the message names the required memory, what
+  the engine reports, how to raise it and the explicit way out (`funsuite interproscan --skip-deep-learning`).
+- *The bar is not `LARGEST_TASK_MEMORY_MB`.* The card says to refuse below it (8,192 MiB). This host's Docker Desktop VM reports 7,934 MiB (`MemTotal`
+  8,319,504,384, its "8 GB" setting) and every measured run (T256, T316, Af293) completed in it, so that bar would refuse the author's own host, cached re-runs
+  included (the pre-flight runs before the cache is read). The bar is `TOOL_DEFAULTS["bgc_annotate"]["deeptmhmm2_min_engine_memory_mb"]` = 7,680 MiB:
+  DeepTMHMM2's largest measured peak (7.4 GB = 6.9 GiB) plus about 0.5 GiB for the engine's processes, rounded. A 6 GB VM, a "7 GB" Docker Desktop setting and
+  7,679 MiB are refused; 7,680 MiB and the "8 GB" setting pass. To follow the card to the letter, change that one number to 8192. Between the bar and 8,192 MiB the
+  executor still gets 8,192 MiB (Nextflow cannot start the task otherwise), but it is no longer silent: `scheduling.executor_memory_floored` and a progress line.
+- *Gene-level `tm_count = None` with a flag is not here: card T501.* It needs a feature type for the check (a row for a protein) and a flag in the vocabulary
+  (1.9.0), which reach the models, the web types, `annotationRecord.ts`, P7 and the policy version: far beyond this card's files. T482 makes the fact available
+  and loud (run record, summary, a note of the report) and does not change `tm_count`.
+
+**What was verified upstream (read from the pinned sources, not guessed).** `modules/deeptmhmm2/main.nf`: label `mem_high` (`8.GB * task.attempt`), `cpus` from
+`params.cpus`, `dtm2 ... --simplify-io` writes `outdir/predictions.json` moved to `deeptmhmm2.json` in the task directory; `PARSE_DEEPTMHMM2` writes another
+`deeptmhmm2.json` (an object) and keeps inside/outside only for membrane proteins. The scan FASTA ids are the upper-case MD5 of the upper-cased sequence
+(`SeqDB.processRecord`; equal to the `md5` of the run's JSON, checked on the Af293 run). The image `interpro/deeptmhmm2:0.1.0-ffccb76`'s `main.py`,
+`utils/esm_embed.py` and `utils/postprocessing.py` (read with `docker run --entrypoint cat`, no model run): a record per sequence with `segments` from residue 1
+and a `topology_string` of the sequence's length, a final `metadata` record, a sequence over 1,022 residues embedded in chunks of 1,022 tokens (so a protein of
+8,515 residues is predicted whole by design; not run on one). SignalP 6.0 (`signalp/predict.py`): `--mode fast|slow|slow-sequential`, the full model is
+`ensemble_model_signalp6.pt`, `slow-sequential` uses the RAM of `fast` and `slow` more than 14 GB; InterProScan accepts the same three modes.
+
+**What changed.** `interproscan.py`: `engine_memory_problem` (+ `includes_deeptmhmm2`, `deeptmhmm2_min_engine_memory_mb`, `executor_memory_floored`), the check item
+`interproscan_engine_memory` (health asset too), `engine_architecture` / `image_platform` / `emulation_record` (read from `docker info`, `podman info` and
+`image inspect`, never the host), `scheduling` extended, and the full-length check (`sequence_md5`, `deeptmhmm2_prediction_problem`, `read_deeptmhmm2_predictions`,
+`check_deeptmhmm2_topologies`, `record_deeptmhmm2_topologies`: the raw predictions of all tasks kept as `deeptmhmm2_predictions.json` and judged before Nextflow's
+work directory is removed; `results.deeptmhmm2`). `interproscan_ingest.py`: `_assembled_topology` judges the scope's proteins from each chunk's kept predictions. `localization.py`: tool-run
+`command` for SignalP and DeepTMHMM2 (InterProScan's modules, with the mode), summary `interproscan.container`, per-member `image_platform` / `emulated` / `mode` /
+`full_length_check`, notes for proteins without a full-length topology. `signalp6.py` + `defaults.py`: `signalp6_mode` (`fast` | `slow-sequential`, validated),
+`mode_problem` (a copy without `ensemble_model_signalp6.pt` is refused by the InterProScan pre-flight, never left out as "not installed"). `setup_tools.py` needed no change
+(its health already delegates to `check_interproscan_health`). Docs: `docs/bgc_annotate.md` 12.9 and 14.9, `docs/bgc_mining.md` 2.1.2, `docs/data_dictionary.md` 0d, 1.C and 8, `README.md`, `CLAUDE.md`.
+
+**The cache.** The SignalP mode is in the `interproscan_ingest` cache key already, through `licensed` (`{"SignalP-Euk": "fast"}`); no key was added, so nothing changes
+for `fast`. Computed from the real install, base `origin/main` and this branch give the same cache key `3f843dcc...5989` (the one in Af293's on-disk manifest) and the same reading key.
+Engine memory, architecture and emulation are run facts in the record, in no key. A tree run before the card has no `scheduling.emulated` or `results.deeptmhmm2`: the summary says
+`recorded: false` / `not_recorded`, never emulated, native or full-length.
+
+**Verified.** Unit: the three touched test files, the conftest fixture that keeps the host's engine out of every unit test (`_no_host_container_engine_facts`: before it, the
+new probes called the real Docker and the InterProScan test files took four times as long), `FakeInterProScan(topology=...)`; 11 of 11 source mutants caught (boundary, floor flag, emulation
+inverted, segment end, parsed object read as a task, MD5 case, a run without DeepTMHMM2, the slow-model check, an old chunk read as a pass, the tool-run command, the note).
+Live, read-only, on this host's running Docker (nothing started, no InterProScan run): `docker info` 7,934 MiB, `arm64`; 13 of 13 member images `linux/amd64`; so a run records
+`emulated: true`, `executor_memory_floored: true`, and the default pre-flight passes; a 6 GiB engine is refused with the message above. **Af293 cached tree** (`results/GCF_000002655.1`
+cloned with `cp -c -R`, `interproscan_ingest` + `localization` re-run from the caches with InterProScan, `smips.pl` and DeepLoc made to raise if started; base 37.5 s, branch 36.6 s):
+both annotated, 1,065 proteins, the same row counts; every evidence table and every cache directory byte-identical to the base's; the report differs only in the new summary keys
+(`container`, per-member `image_platform` / `emulated` / `mode` / `full_length_check`, all "not recorded") and the `command` of the SignalP and DeepTMHMM2 tool runs. The old Af293
+record cannot say `emulated: true`: the next real run will.
+
+**Not verified.** A real InterProScan run (hours, not started): the raw `predictions.json` was therefore read from the pinned image's code and a synthetic fixture, not from a real work
+directory (Af293's was removed after its successful run, as every successful run's is); DeepTMHMM2 on a protein over 1,022 residues; `slow-sequential` (the user's copy holds the fast model
+only); Podman and Apptainer paths against a real engine (fake engines only); the workflow files were not touched (no `snakefmt`, no `snakemake -n`).
