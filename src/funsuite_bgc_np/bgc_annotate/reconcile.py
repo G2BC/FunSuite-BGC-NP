@@ -23,7 +23,8 @@ How one gene is decided (§6.1):
    antiSMASH TTA codons, P450 project groups, CoreFinder's and antiSMASH's "other") is evidence of nothing for the level;
    antiSMASH's TFBS hits are not rows at all (T370: every PWM of its finder is bacterial).
 2. **Class.** The class map's classes the rows match; the gene's class is the first in precedence order among those at
-   the strongest level (§6.1 rule 3). The three CAZy classes also match a family at least two of dbCAN, CUPP and
+   the strongest level (§6.1 rule 3). A MEROPS non-peptidase homologue (identifier ``X.9nn``) names no peptidase class, and
+   neither does a MEROPS family T340's floor capped while ``reconcile_class_from_capped_rows`` is false (card T477). The three CAZy classes also match a family at least two of dbCAN, CUPP and
    eggNOG-mapper name (P8's consensus, decision 45, card T395; dbCAN's own family row still gives its class alone, and the
    consensus never takes a class away). dbCAN's vote is its family row or, where its two-method rule kept none, the family
    one of its profile methods names (its E4 ``cazy_family_candidate`` row, decision 46, card T399; no class alone).
@@ -31,7 +32,8 @@ How one gene is decided (§6.1):
    class that is no enzyme family, else ``not_assessed``; ``None`` when ``catalytic_integrity`` did not run.
 4. **Level** (§5, P16): the strongest level an informing row reaches; a characterized reference is E1 only when it is
    class-consistent, reaches P1's P450 identity on a P450 and the integrity is competent or not_applicable; a specialized
-   family (``cyp_clade``, a MEROPS S08/S09 family, an ABC TC subfamily) is E2 only with its domain and the gene competent.
+   family (``cyp_clade``, a MEROPS S08/S09/S10 family that is no non-peptidase homologue, an ABC TC subfamily) is E2 only with its
+   domain and the gene competent.
 5. **Role**: a captain row first (P5); else the strongest of the role votes at E3 or better (a reference's own role, P1,
    with P6 and P12 applied; a rule-based miner's core call, P10, unless contradicted; the class's role), a reference
    before a core call before a class at the same level; else ``unknown_conserved`` (family or orthology evidence, no
@@ -81,6 +83,7 @@ THRESHOLD_KEYS = (
     "p450_reference_min_identity",
     "p450_reference_min_coverage",
     "reconcile_merops_min_unit_coverage",
+    "reconcile_class_from_capped_rows",
     "reconcile_p7_family_level",
     "reconcile_ignored_reference_databases",
     "reconcile_ignored_annotators",
@@ -89,6 +92,7 @@ THRESHOLD_KEYS = (
 #: The decision card behind each switch (the report's summary names them, so a reader knows what flips each one).
 SWITCH_CARDS = {
     "reconcile_merops_min_unit_coverage": "T340",
+    "reconcile_class_from_capped_rows": "T477",
     "reconcile_p7_family_level": "T342",
     "reconcile_ignored_reference_databases": "T336",
     "reconcile_ignored_annotators": "T338",
@@ -215,6 +219,9 @@ class ProteinClass:
     all: tuple[Matcher, ...]
     none: Matcher | None
     precedence: int
+    #: Qualifiers a row of ``subclass_from`` must carry to give the subclass (T477: a MEROPS non-peptidase homologue is not a
+    #: peptidase's family); empty: every row of the type.
+    subclass_qualifier: tuple[tuple[str, tuple[Any, ...]], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -459,6 +466,13 @@ def parse_resources(
         _require(not any_matcher.empty or bool(all_matchers), f"{where}: matches nothing")
         subclass_from = raw.get("subclass_from")
         _require(subclass_from is None or subclass_from in vocab.feature_types, f"{where}: subclass_from {subclass_from}")
+        subclass_qualifier = raw.get("subclass_qualifier") or {}
+        _require(
+            isinstance(subclass_qualifier, Mapping)
+            and all(isinstance(values, list) and bool(values) for values in subclass_qualifier.values())
+            and (not subclass_qualifier or subclass_from is not None),
+            f"{where}: subclass_qualifier is a table (qualifier -> accepted values) of the subclass_from rows",
+        )
         classes.append(
             ProteinClass(
                 id=class_id,
@@ -474,6 +488,7 @@ def parse_resources(
                 all=all_matchers,
                 none=none_matcher,
                 precedence=index,
+                subclass_qualifier=tuple((str(key), tuple(values)) for key, values in sorted(subclass_qualifier.items())),
             )
         )
     ids = [entry.id for entry in classes]
@@ -1036,8 +1051,22 @@ def call_protein(
                 f"of its MEROPS unit, under the floor of {float(values['reconcile_merops_min_unit_coverage']):g} (card T340)."
             )
 
+    # T477 (annotation pack, comparison row B11): a MEROPS family that T340's floor capped at E4 names no class when the
+    # switch is off (decision of the pack's board 58): it stays a row of the level, and the gene's class comes from the others.
+    class_from_capped = bool(values.get("reconcile_class_from_capped_rows"))
+    capped_ids = {row.evidence_id for row, _level, capped in leveled if "T340" in capped} if not class_from_capped else set()
+    # T477: a MEROPS non-peptidase homologue (a protein of a peptidase family that lacks catalytic residues) is family
+    # evidence at E4; the class map gives it no peptidase class, and the summary says so.
+    for row in rows:
+        if row.feature_type == "peptidase_family" and row.qualifiers.get("non_peptidase_homologue") is True:
+            notes.append(
+                f"MEROPS {row.qualifiers.get('merops_id') or row.feature_id} ({row.qualifiers.get('name') or row.feature_id}) is a "
+                f"non-peptidase homologue of family {row.feature_id}: it counts as family evidence at E4 and names no peptidase class (card T477)."
+            )
+
     leveled_informing = [(row, levels[row.evidence_id]) for row in informing]
-    matches = class_matches(leveled_informing, res, ignored_members)
+    class_input = [(row, level) for row, level in leveled_informing if row.evidence_id not in capped_ids]
+    matches = class_matches(class_input, res, ignored_members)
     # The CAZy consensus (P8, decision 45, card T395): a family at least two of dbCAN, CUPP and eggNOG-mapper name gives
     # its class. It adds classes and removes none (dbCAN's own row still matches by its feature identifier), and a class
     # it would add while dbCAN's own family already gives the gene a CAZy class of another kind is held back: the class
@@ -1048,7 +1077,7 @@ def call_protein(
     if consensus:
         by_row = {row.evidence_id: found.family for found in consensus.values() for row in found.rows}
         without = {match.klass.id for match in matches}
-        with_consensus = class_matches(leveled_informing, res, ignored_members, by_row)
+        with_consensus = class_matches(class_input, res, ignored_members, by_row)
         added = [match for match in with_consensus if match.klass.id not in without]
         given = [match for match in matches if match.klass.any.cazy_consensus]
         if added and given:
@@ -1167,6 +1196,8 @@ def call_protein(
         for row in informing:
             rule = sources.get(row.feature_type)
             if rule is None or levels[row.evidence_id] != "E3":
+                continue
+            if rule.get("qualifier") and not _qualifier_matches(row, rule["qualifier"]):  # T477: never a non-peptidase homologue
                 continue
             pfams: Sequence[str] = rule.get("integrity_pfams") or ()
             if rule.get("by_feature_id"):
@@ -1371,7 +1402,7 @@ def call_protein(
     ec_rows = [row for row in rows if row.feature_type == "ec_number"]
     loc_value, loc_rows = _localization(rows, res, levels)
     evidence.update(row.evidence_id for row in [*ec_rows, *loc_rows, *tm_rows, *e2_rows])
-    subclass = _subclass(rows, klass, consensus)
+    subclass = _subclass([row for row in rows if row.evidence_id not in capped_ids], klass, consensus)
     if chosen is not None:
         evidence.update(row.evidence_id for row in chosen.rows)
     deciding = _deciding_rows(level_rows, chosen, e1_reference, e2_rows)
@@ -1483,7 +1514,11 @@ def _subclass(rows: Sequence[Row], klass: ProteinClass | None, consensus: Mappin
     that CUPP and eggNOG-mapper gave has no dbCAN row to read its family from."""
     if klass is None or not klass.subclass_from:
         return None
-    found = {row.feature_id for row in rows if row.feature_type == klass.subclass_from}
+    found = {
+        row.feature_id
+        for row in rows
+        if row.feature_type == klass.subclass_from and all(row.qualifiers.get(key) in values for key, values in klass.subclass_qualifier)
+    }
     if klass.subclass_from == "cazy_family" and klass.any.cazy_consensus:
         found |= {family for family in consensus or () if family.startswith(klass.any.cazy_consensus)}
     ids = sorted(found, key=lambda value: (-len(value), value))

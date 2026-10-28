@@ -4,14 +4,15 @@
 #
 # The numbers are not here: every identity, coverage and switch is read from TOOL_DEFAULTS["bgc_annotate"]
 # (src/funsuite_bgc_np/defaults.py), by the names below, so there is one place for them (spec §5 rule 4) and T282
-# calibrates them there. The switches of the decision cards (T336, T338, T340, T342, T332) are set there, each at the
+# calibrates them there. The switches of the decision cards (T336, T338, T340, T342, T332, T477) are set there, each at the
 # spec's behaviour until its card is decided (decision 42: T340's MEROPS floor, 0.5; T342's P7 at the TC family level,
 # true); tests/test_annotation_reconcile.py flips each one.
 #
 # The first part of the reconciliation version is the sha256 of this file as applied: the file, the values it reads from
 # TOOL_DEFAULTS and the primary-metabolism KO list (§6.1 rule 2; reconcile.reconciliation_version).
 
-version: "1.6.0"  # 1.6.0 (T445, decision 56): a Swiss-Prot reference is experimental only when a claim of an activity has the evidence
+version: "1.7.0"  # 1.7.0 (T477): P16 takes S10 (PF00450) as an E2 source for a MEROPS family and never a non-peptidase homologue's row, and a
+# MEROPS family under T340's floor names no class (reconcile_class_from_capped_rows false); 1.6.0 (T445, decision 56): a Swiss-Prot reference is experimental only when a claim of an activity has the evidence
 # (reference_homology reads each sentence on its own, resources/refhits/function_sentence_patterns.yaml), so P1's E1 candidates
 # shrink and a withheld reference is a note; 1.5.1 (T400, decision 47): P14 counts a GO term once per gene whichever source gave it (InterPro, PANTHER);
 # 1.5.0 (T399, decision 46): dbCAN's vote in the CAZy consensus (P8) is also the family one of its profile
@@ -287,7 +288,11 @@ policies:
     # E2 sources (§5): a specialized classifier's family whose T277 rule (the Pfam of its domain) reads competent.
     e2_sources:
       cyp_clade: {integrity_pfams: [PF00067]}
-      peptidase_family: {by_feature_id: {S08: [PF00082], S09: [PF00326]}}
+      # T477: S10 (PF00450, the serine_carboxypeptidase_triad rule of T334/T388) joins S08 and S09, and a non-peptidase
+      # homologue's row (identifier X.9nn: S09.979, an acetylcholinesterase) is never a source, whatever its hint.
+      peptidase_family:
+        by_feature_id: {S08: [PF00082], S09: [PF00326], S10: [PF00450]}
+        qualifier: {non_peptidase_homologue: [false]}
       transporter_tc: {tc_level: subfamily, by_prefix: {"3.A.1": [PF00005]}}
 
 # What fills GeneAnnotation.integrity (§4.4): the catalytic_integrity rows of the gene, the most severe label first; no row:
