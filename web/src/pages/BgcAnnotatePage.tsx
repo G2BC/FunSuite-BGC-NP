@@ -7,6 +7,7 @@ import { NoDatasetScreen } from '../components/common/NoDatasetScreen';
 import { AnnotationNotComputed } from '../components/annotation/BgcAnnotationPanel';
 import { BgcAnnotateTable } from '../components/annotation/BgcAnnotateTable';
 import { AnnotatorStatesPanel } from '../components/annotation/AnnotatorStates';
+import { StepStatusPanel } from '../components/common/StepStatusNote';
 import { AnnotationExportsCard } from '../components/common/AnnotationExports';
 import { annotationAbsenceNote, annotationOverview, bgcAnnotateStates, overviewWords } from '../utils/annotationRecord';
 import { bgcRoute } from '../utils/bgcRoute';
@@ -83,6 +84,8 @@ export const BgcAnnotatePage: React.FC<{ navigate: (route: string) => void }> = 
             </p>
           )}
         </div>
+
+        <StepStatusPanel report={report} step={BGC_ANNOTATE} />
 
         {overview.state === 'rows' ? (
           <>

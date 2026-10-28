@@ -376,6 +376,8 @@ def _run_steps_3_and_4(
                 Path(output_path).write_text((corrupt or {}).get(step) or json.dumps({key: [record]}))
                 if isinstance(report, Exception):
                     raise report
+                if isinstance(report, SimpleNamespace) and not hasattr(report, "step_status"):
+                    report.step_status = None  # T452: a stand-in report records no level, as a report written before it
                 return report
 
         return Stub

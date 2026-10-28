@@ -164,12 +164,18 @@ export interface CompletionHeading {
  * A card that failed gives "Execution Finished, N tool(s) failed" (singular or plural by the count), with the warnings added when
  * the job has both.
  */
-export function completionHeading(warnings: number, failedCards: number): CompletionHeading {
+export function completionHeading(warnings: number, failedCards: number, degradedSteps = 0): CompletionHeading {
   const hasWarnings = warnings > 0;
   const warningCount = counted(warnings, 'warning', 'warnings');
+  const degraded = counted(degradedSteps, 'step', 'steps');
   if (failedCards > 0) {
-    const heading = `Execution Finished, ${counted(failedCards, 'tool', 'tools')} failed${hasWarnings ? `, With ${warningCount}` : ''}`;
+    const heading = `Execution Finished, ${counted(failedCards, 'tool', 'tools')} failed${degradedSteps > 0 ? `, ${degraded} degraded` : ''}${hasWarnings ? `, With ${warningCount}` : ''}`;
     return { tone: 'attention', badge: 'Pipeline Complete With Failures', dialog: heading, banner: heading };
+  }
+  // T452: a step that recorded the level degraded (or failed) is never worded under a success heading, though no card failed.
+  if (degradedSteps > 0) {
+    const heading = `Execution Finished, ${degraded} degraded${hasWarnings ? `, With ${warningCount}` : ''}`;
+    return { tone: 'attention', badge: 'Pipeline Complete With Degraded Steps', dialog: heading, banner: heading };
   }
   if (hasWarnings) {
     return {
