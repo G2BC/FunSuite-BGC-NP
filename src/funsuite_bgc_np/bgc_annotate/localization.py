@@ -577,6 +577,108 @@ def _image_version(record: Mapping[str, Any], source: MemberSource) -> str | Non
     return None
 
 
+def _image_reference(record: Mapping[str, Any], source: MemberSource) -> str | None:
+    """The member's image as the run's record pinned it (``interpro/deeptmhmm2:0.1.0-ffccb76``), or ``None``."""
+    for image in (record.get("tool_version") or {}).get("images") or {}:
+        if str(image).partition(":")[0] == source.image:
+            return str(image)
+    return None
+
+
+def container_facts(record: Mapping[str, Any]) -> dict[str, Any]:
+    """What the InterProScan run's record says of the container engine the members ran in (card T482, comparison row
+    C03): the engine, its architecture and memory, the executor's memory and whether it was raised above the engine's, the
+    memory the pre-flight required of the engine, and whether the member images ran emulated. ``recorded`` is false for a run
+    made before the card, whose values are then all ``None``: not recorded, which is neither emulated nor native."""
+    scheduling = record.get("scheduling") or {}
+    return {
+        "recorded": "emulated" in scheduling,
+        "engine": (record.get("tool_version") or {}).get("container_engine"),
+        "engine_architecture": scheduling.get("engine_architecture"),
+        "engine_memory_bytes": scheduling.get("engine_memory_bytes"),
+        "executor_memory_mb": scheduling.get("executor_memory_mb"),
+        "executor_memory_floored": scheduling.get("executor_memory_floored"),
+        "engine_memory_required_mb": scheduling.get("engine_memory_required_mb"),
+        "emulated": scheduling.get("emulated"),
+        "emulated_images": list(scheduling.get("emulated_images") or []),
+    }
+
+
+def signalp_mode(record: Mapping[str, Any]) -> str | None:
+    """The SignalP 6 model mode the run used (``tool_version.licensed`` of its record, written by the run), or ``None``
+    when SignalP-Euk did not run."""
+    entry = ((record.get("tool_version") or {}).get("licensed") or {}).get("SignalP-Euk")
+    return str(entry.get("mode")) if isinstance(entry, Mapping) and entry.get("mode") else None
+
+
+def member_command(source: MemberSource, record: Mapping[str, Any]) -> tuple[str, ...]:
+    """The command InterProScan 6.0.3.0's own module runs in the member's container, as ``modules/signalp/main.nf`` and
+    ``modules/deeptmhmm2/main.nf`` write it (``<chunk>`` stands for the batch FASTA of each task): what the tool run of the
+    member records (card T482), with the SignalP mode and the thread count of the run that was read. Phobius: ``()``."""
+    if source.member == "SignalP-Euk":
+        mode = signalp_mode(record) or "unknown"
+        return (
+            "python", "-m", "signalp.predict", "--fastafile", "<chunk>", "--output_dir", "outdir", "--format", "none",
+            "--organism", "eukarya", "--mode", mode, "--torch_num_threads", "1", "--write_procs", "1",
+            "--model_dir", "<signalp6>/signalp-6-package/models",
+        )  # fmt: skip
+    if source.member == "DeepTMHMM2":
+        threads = str((record.get("parameters") or {}).get("cpus") or "<cpus>")
+        return ("dtm2", "--model-dir", "/opt/deeptmhmm2", "--device", "cpu", "--threads", threads, "--simplify-io", "<chunk>", "outdir")
+    return ()
+
+
+#: How many proteins and genes the summary and the note name when DeepTMHMM2 gave no full-length topology (the counts are complete).
+_TOPOLOGY_NAMED = 20
+
+
+def _topology_summary(check: Mapping[str, Any] | None) -> dict[str, Any]:
+    """The full-length check of DeepTMHMM2's topologies (the run record's ``results.deeptmhmm2``, assembled by
+    ``interproscan_ingest.assemble_run``) as the summary states it: the status and counts, the longest protein and the
+    first proteins and genes that fail. ``status`` ``not_recorded`` for a run made before card T482."""
+    if check is None:
+        return {"status": "not_recorded", "why": "the run's record has no results.deeptmhmm2: it was made before card T482"}
+    failing = [item for item in check.get("not_full_length") or [] if isinstance(item, Mapping)]
+    return {
+        "status": check.get("status"),
+        "checked_sequences": check.get("checked_sequences"),
+        "unchecked_sequences": check.get("unchecked_sequences"),
+        "full_length": check.get("full_length"),
+        "not_full_length_total": check.get("not_full_length_total"),
+        "longest": check.get("longest"),
+        "not_full_length": [
+            {"length": item.get("length"), "genes": list(item.get("genes") or []), "problem": item.get("problem")}
+            for item in failing[:_TOPOLOGY_NAMED]
+        ],
+        "chunks": check.get("chunks"),
+    }
+
+
+def topology_notes(check: Mapping[str, Any] | None) -> list[str]:
+    """The notes of a run whose DeepTMHMM2 topologies are not all full-length (the report's ``bgc_annotate_warnings``):
+    never silent, because DeepTMHMM2 gives a protein it calls no membrane protein no record, so a protein without a
+    topology reads, downstream, as one with no transmembrane segment (card T501 makes that count not assessed)."""
+    if check is None:
+        return []
+    notes = []
+    failing = [item for item in check.get("not_full_length") or [] if isinstance(item, Mapping)]
+    if check.get("status") == "not_full_length":
+        genes = sorted({gene for item in failing for gene in item.get("genes") or []})
+        notes.append(
+            f"DeepTMHMM2 gave no full-length topology for {check.get('not_full_length_total')} protein(s) of the scope "
+            f"(longest {max((int(item.get('length') or 0) for item in failing), default=0)} residues; genes "
+            f"{', '.join(genes[:_TOPOLOGY_NAMED])}{', ...' if len(genes) > _TOPOLOGY_NAMED else ''}): their transmembrane "
+            "segments are unknown, and reconciliation still counts them as none (card T501)"
+        )
+    for state in check.get("chunks") or []:
+        if isinstance(state, Mapping) and state.get("state") == "could_not_check":
+            notes.append(
+                f"DeepTMHMM2's full-length topology check could not be made for the InterProScan chunk {state.get('chunk')}: "
+                f"{state.get('reason')}"
+            )
+    return notes
+
+
 # --------------------------------------------------------------------------- the annotator
 
 
@@ -652,6 +754,7 @@ class Localization(Annotator):
                 f"{source.member} {'run' if source.member in (members.get('run') or []) else 'not run'}"
                 for source in MEMBER_SOURCES
             )
+            + f"; container {self._container_words(record)}"
             + "; PTS1/PTS2 rules; "
             + (
                 f"DeepLoc {deeploc.version} (Fast model) on every protein not in the cache"
@@ -684,6 +787,23 @@ class Localization(Annotator):
         )
 
     @staticmethod
+    def _container_words(record: Mapping[str, Any]) -> str:
+        """The run's container engine in one phrase for the log: ``docker, 7934 MiB, arm64, images emulated``."""
+        facts = container_facts(record)
+        if not facts["recorded"]:
+            return "engine not recorded (the run predates card T482)"
+        memory = facts["engine_memory_bytes"]
+        emulated = {True: "images emulated", False: "images native", None: "image platform not determined"}[facts["emulated"]]
+        return ", ".join(
+            [
+                str(facts["engine"]),
+                f"{memory // 1024**2} MiB" if isinstance(memory, int) else "memory not reported",
+                str(facts["engine_architecture"] or "architecture not reported"),
+                emulated,
+            ]
+        )
+
+    @staticmethod
     def _member_run(
         source: MemberSource, record: Mapping[str, Any], reading: _RunReading, inputs: tuple[str, ...], seconds: float
     ) -> ToolRunDescription:
@@ -699,6 +819,7 @@ class Localization(Annotator):
                 tool=source.tool,
                 tool_version=version or "unknown",
                 version_source=source_of_version if version else "pinned",
+                command=member_command(source, record),
                 inputs=inputs,
                 wall_time_s=seconds,
             )
@@ -798,7 +919,7 @@ class Localization(Annotator):
             for entry in description.tool_runs
         )
         summary = self._summary(record, reading, deeploc, rows, context, seconds, searched, runs, answers)
-        notes = []
+        notes = topology_notes((record.get("results") or {}).get("deeptmhmm2"))
         for member, accessions in sorted(reading.unknown_accessions.items()):
             notes.append(
                 f"{member} matches with signature(s) {', '.join(sorted(accessions))}, which FunSuite's table of InterProScan "
@@ -810,6 +931,28 @@ class Localization(Annotator):
             + f" gene row(s) on {summary['rows']['genes']} gene(s); DeepLoc 2.1 {summary['deeploc']['status']}"
         )
         return replace(description, tool_runs=tool_runs, summary=summary, notes=tuple(notes))
+
+    @staticmethod
+    def _source_environment(source: MemberSource, record: Mapping[str, Any]) -> dict[str, Any]:
+        """What the run's record says of how one member ran (card T482): the image it ran in, that image's platform and
+        whether it ran emulated (``None``: not recorded), SignalP's model mode, and for DeepTMHMM2 whether every protein
+        of the scope has a full-length topology (comparison row C21: it writes a record only for the proteins it calls
+        membrane proteins, so a protein it predicted no topology for would otherwise read as having no transmembrane
+        segment)."""
+        scheduling = record.get("scheduling") or {}
+        image = _image_reference(record, source)
+        platform = (scheduling.get("image_platforms") or {}).get(image) if image else None
+        extra: dict[str, Any] = {
+            "image": image,
+            "image_platform": platform,
+            "emulated": (image in (scheduling.get("emulated_images") or [])) if "emulated" in scheduling and platform else None,
+        }
+        if source.member == "SignalP-Euk":
+            extra["mode"] = signalp_mode(record)
+        if source.member == "DeepTMHMM2":
+            check = (record.get("results") or {}).get("deeptmhmm2")
+            extra["full_length_check"] = _topology_summary(check if isinstance(check, Mapping) else None)
+        return extra
 
     def _summary(
         self,
@@ -882,6 +1025,8 @@ class Localization(Annotator):
             entry["locations_on_scope_proteins"] = reading.locations_on_scope.get(source.library, 0)
             entry["scope_proteins_matched"] = len(reading.proteins_on_scope.get(source.library, ()))
             entry["genes_with_rows"] = len(genes_by_tool.get(source.tool, ()))
+            if source.member in ran:
+                entry.update(self._source_environment(source, record))
             sources[source.member] = entry
         others: dict[str, Any] = {}
         localization_members = {name for name in ran if (member_use(name) or UNKNOWN_USE).kind == "localization"}
@@ -930,6 +1075,7 @@ class Localization(Annotator):
                 "skip_deep_learning": bool(parameters.get("skip_deep_learning")),
                 "members_run": ran,
                 "deep_learning_members_run": sorted(deep),
+                "container": container_facts(record),
             },
             "sources": sources,
             "other_localization_members": others,

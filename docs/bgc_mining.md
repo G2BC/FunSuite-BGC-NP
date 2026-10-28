@@ -873,7 +873,9 @@ T256's paths were `funsuite interproscan` (alone), the `interproscan` tool of `f
   (`funsuite_run.config`): a raw trace of every task, `docker.runOptions` / `podman.runOptions` = `--network none` (a task that
   tried to download would fail; nothing does), and `executor.memory` = the engine's memory (`docker info`'s `MemTotal`), never less
   than the 8 GB that DeepTMHMM2's tasks ask (`mem_high`; TMbed's asked the same before T329), so the VM of Docker Desktop (8.3 GB
-  here) never gets two of them at once.
+  here) never gets two of them at once. An engine with less than 8 GiB gets that budget anyway, which the record
+  (`scheduling.executor_memory_floored`) and the progress now say (T482), and an engine below DeepTMHMM2's measured need
+  (`bgc_annotate.deeptmhmm2_min_engine_memory_mb`, 7,680 MiB) is refused by the pre-flight, see below.
 - **Record.** `<sample>_interproscan_run.json` (`docs/data_dictionary.md` §0d): the release, data and image digests, the engine
   and Nextflow, the proteome, the parameters, the members that ran and every other one with why (a licensed copy not installed, a
   deep-learning member left out, not asked for, not run by FunSuite), the scheduling, the command and its times, and what the
@@ -886,7 +888,11 @@ T256's paths were `funsuite interproscan` (alone), the `interproscan` tool of `f
 - **Pre-flight** (`interproscan.prepare_interproscan`: `funsuite interproscan`; since T316 also `funsuite bgc-annotate`, the
   `onstart` gate and a web job through `check_tool_health("interproscan")`): the install, the data and every image of the members
   asked for, the licensed configuration, Nextflow, and **the container engine**, which must answer: a stopped Docker Desktop fails
-  with `'docker info' failed: ...` and `Start Docker Desktop (open -a Docker) ...`, before anything runs. A container engine is
+  with `'docker info' failed: ...` and `Start Docker Desktop (open -a Docker) ...`, before anything runs. Since T482 a run with
+  DeepTMHMM2 also needs an engine that reports at least 7,680 MiB (`docker info`'s `MemTotal`, `podman info`'s `host.memTotal`):
+  a smaller one is refused naming that number, and the run's record says whether the images ran emulated (`scheduling.emulated`,
+  `engine_architecture`, `image_platforms`) and keeps DeepTMHMM2's own predictions, checked protein by protein
+  (`results.deeptmhmm2`; `docs/bgc_annotate.md` §12.9). A container engine is
   therefore a requirement of the default pipeline (decision 32; of BGC Annotate since decision 41). When PANTHER is among the
   members asked for (it is in the default set), the pre-flight also requires upstream's fixed TreeGrafter script in the
   pipeline and refuses the release's own, or any other, naming `funsuite setup --tools interproscan` (card T343, *PANTHER
