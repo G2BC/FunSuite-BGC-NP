@@ -1,0 +1,336 @@
+{
+ "_source": "Af293 (GCF_000002655.1) re-consolidated with T443 part c: antiSMASH 8.0.4, f-BGM, FunBGCeX, icsbgc; records trimmed to the fields the split view reads",
+ "split_two_anchors": {
+  "consolidated_id": "BGC_050b_NC_007201.1",
+  "scaffold": "NC_007201.1",
+  "consensus_class": "Hybrid PKS-NRPS",
+  "max_start": 54895,
+  "max_end": 114481,
+  "split_from": "BGC_050_NC_007201.1",
+  "split_rule_version": "1:d2:hchemical_hybrid+interleaved:p-",
+  "anchors": [
+   {
+    "locus_tag": "AFUA_8G00370",
+    "basis": "scaffold",
+    "classes": [
+     "PKS_HR",
+     "PKS_T1_UNRESOLVED"
+    ],
+    "detectors": [
+     "FunBGCeX",
+     "antiSMASH_8",
+     "f-BGM"
+    ],
+    "protoclusters": [
+     {
+      "region": "region001",
+      "index": 2,
+      "product": "T1PKS",
+      "category": "PKS",
+      "start": 49285,
+      "end": 116887,
+      "core_start": 79285,
+      "core_end": 86887
+     }
+    ],
+    "candidates": [],
+    "donors": [
+     {
+      "region": "region001",
+      "accession": "BGC0001067.5",
+      "description": "Fumagillin",
+      "similarity": 100.0,
+      "data_version": "4.0"
+     }
+    ]
+   },
+   {
+    "locus_tag": "AFUA_8G00520",
+    "basis": "scaffold",
+    "classes": [
+     "TERPENE_SYNTHASE"
+    ],
+    "detectors": [
+     "FunBGCeX",
+     "antiSMASH_8"
+    ],
+    "protoclusters": [
+     {
+      "region": "region001",
+      "index": 5,
+      "product": "terpene",
+      "category": "terpene",
+      "start": 98249,
+      "end": 129481,
+      "core_start": 113249,
+      "core_end": 114481
+     }
+    ],
+    "candidates": [],
+    "donors": [
+     {
+      "region": "region001",
+      "accession": "BGC0001067.5",
+      "description": "Fumagillin",
+      "similarity": 100.0,
+      "data_version": "4.0"
+     }
+    ]
+   }
+  ]
+ },
+ "split_one_anchor": {
+  "consolidated_id": "BGC_050c_NC_007201.1",
+  "scaffold": "NC_007201.1",
+  "consensus_class": "Hybrid PKS-NRPS",
+  "max_start": 115218,
+  "max_end": 164248,
+  "split_from": "BGC_050_NC_007201.1",
+  "split_rule_version": "1:d2:hchemical_hybrid+interleaved:p-",
+  "anchors": [
+   {
+    "locus_tag": "AFUA_8G00540",
+    "basis": "scaffold",
+    "classes": [
+     "NRPS_MODULAR",
+     "PKS_NRPS_FUSED",
+     "PKS_T1_UNRESOLVED"
+    ],
+    "detectors": [
+     "FunBGCeX",
+     "antiSMASH_8",
+     "f-BGM"
+    ],
+    "protoclusters": [
+     {
+      "region": "region001",
+      "index": 3,
+      "product": "NRPS",
+      "category": "NRPS",
+      "start": 87018,
+      "end": 159323,
+      "core_start": 117018,
+      "core_end": 129323
+     },
+     {
+      "region": "region001",
+      "index": 4,
+      "product": "T1PKS",
+      "category": "PKS",
+      "start": 87018,
+      "end": 159323,
+      "core_start": 117018,
+      "core_end": 129323
+     }
+    ],
+    "candidates": [
+     {
+      "region": "region001",
+      "kind": "chemical_hybrid",
+      "protoclusters": [
+       3,
+       4
+      ],
+      "start": 87018,
+      "end": 159323
+     }
+    ],
+    "donors": [
+     {
+      "region": "region001",
+      "accession": "BGC0001037.5",
+      "description": "pseurotin/azaspirene",
+      "similarity": 100.0,
+      "data_version": "4.0"
+     }
+    ]
+   }
+  ]
+ },
+ "whole_with_anchors": {
+  "consolidated_id": "BGC_052_NC_007201.1",
+  "scaffold": "NC_007201.1",
+  "consensus_class": "PKS",
+  "max_start": 572582,
+  "max_end": 667026,
+  "split_from": null,
+  "split_rule_version": "1:d2:hchemical_hybrid+interleaved:p-",
+  "anchors": [
+   {
+    "locus_tag": "AFUA_8G02350",
+    "basis": "scaffold",
+    "classes": [
+     "PKS_NR",
+     "PKS_T1_UNRESOLVED"
+    ],
+    "detectors": [
+     "FunBGCeX",
+     "antiSMASH_8",
+     "f-BGM"
+    ],
+    "protoclusters": [
+     {
+      "region": "region003",
+      "index": 0,
+      "product": "T1PKS",
+      "category": "PKS",
+      "start": 601460,
+      "end": 667026,
+      "core_start": 631460,
+      "core_end": 637026
+     }
+    ],
+    "candidates": [],
+    "donors": [
+     {
+      "region": "region003",
+      "accession": "BGC0002604.2",
+      "description": "sartorypyrone A",
+      "similarity": 100.0,
+      "data_version": "4.0"
+     }
+    ]
+   },
+   {
+    "locus_tag": "AFUA_8G02390",
+    "basis": "scaffold",
+    "classes": [
+     "TERPENE_SYNTHASE"
+    ],
+    "detectors": [
+     "FunBGCeX",
+     "antiSMASH_8"
+    ],
+    "protoclusters": [
+     {
+      "region": "region003",
+      "index": 1,
+      "product": "terpene",
+      "category": "terpene",
+      "start": 627051,
+      "end": 659970,
+      "core_start": 642051,
+      "core_end": 644970
+     }
+    ],
+    "candidates": [],
+    "donors": [
+     {
+      "region": "region003",
+      "accession": "BGC0002604.2",
+      "description": "sartorypyrone A",
+      "similarity": 100.0,
+      "data_version": "4.0"
+     }
+    ]
+   },
+   {
+    "locus_tag": "AFUA_8G02400",
+    "basis": "scaffold",
+    "classes": [
+     "TERPENE_PRECURSOR",
+     "TERPENE_SYNTHASE"
+    ],
+    "detectors": [
+     "FunBGCeX",
+     "antiSMASH_8"
+    ],
+    "protoclusters": [
+     {
+      "region": "region003",
+      "index": 1,
+      "product": "terpene",
+      "category": "terpene",
+      "start": 627051,
+      "end": 659970,
+      "core_start": 642051,
+      "core_end": 644970
+     }
+    ],
+    "candidates": [],
+    "donors": [
+     {
+      "region": "region003",
+      "accession": "BGC0002604.2",
+      "description": "sartorypyrone A",
+      "similarity": 100.0,
+      "data_version": "4.0"
+     },
+     {
+      "region": "region003",
+      "accession": "BGC0002759.2",
+      "description": "brevione E/isobrevione E",
+      "similarity": 20.0,
+      "data_version": "4.0"
+     },
+     {
+      "region": "region003",
+      "accession": "BGC0002603.2",
+      "description": "chevalone E",
+      "similarity": 42.0,
+      "data_version": "4.0"
+     },
+     {
+      "region": "region003",
+      "accession": "BGC0002614.2",
+      "description": "subglutinol A/sesquicillin A/colletotrichin/metarhizin A",
+      "similarity": 30.0,
+      "data_version": "4.0"
+     },
+     {
+      "region": "region003",
+      "accession": "BGC0002429.3",
+      "description": "higginsianin B/higginsianin A/higginsianin C/13-epi-higginsianin C/higginsianin D/higginsianin E",
+      "similarity": 30.0,
+      "data_version": "4.0"
+     },
+     {
+      "region": "region003",
+      "accession": "BGC0001776.3",
+      "description": "shearinine D",
+      "similarity": 9.0,
+      "data_version": "4.0"
+     },
+     {
+      "region": "region003",
+      "accession": "BGC0002149.2",
+      "description": "14-(N,N-dimethylleucyloxy)paspalinine/14-(leucyloxy)paspalinine/14-hydroxypaspalinine",
+      "similarity": 20.0,
+      "data_version": "4.0"
+     },
+     {
+      "region": "region003",
+      "accession": "BGC0001082.4",
+      "description": "Paxilline/21,22-diprenylated paxilline",
+      "similarity": 25.0,
+      "data_version": "4.0"
+     },
+     {
+      "region": "region003",
+      "accession": "BGC0002427.2",
+      "description": "subglutinol A/subglutinol B",
+      "similarity": 33.0,
+      "data_version": "4.0"
+     }
+    ]
+   }
+  ]
+ },
+ "whole_without_anchors": {
+  "consolidated_id": "BGC_022_NC_007197.1",
+  "scaffold": "NC_007197.1",
+  "consensus_class": "Terpene",
+  "max_start": 1514323,
+  "max_end": 1515582,
+  "split_from": null,
+  "split_rule_version": "1:d2:hchemical_hybrid+interleaved:p-",
+  "anchors": []
+ },
+ "older_report": {
+  "consolidated_id": "BGC_052_NC_007201.1",
+  "scaffold": "NC_007201.1",
+  "consensus_class": "PKS",
+  "max_start": 572582,
+  "max_end": 667026
+ }
+}
