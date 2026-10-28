@@ -24,6 +24,7 @@ from ..defaults import TOOL_DEFAULTS
 from ..mibig_blast import KCB_METHOD, annotate_raw_bgcs_with_mibig, describe_mibig_search, mibig_summary_paths
 from ..pipeline_steps import BGC_MINING
 from ..reporting import PipelineReporter, TimeLimit
+from .detector_support import gene_support_metadata
 from .genome_io import (
     CLUSTERS_DIR,
     assembly_record_ids,
@@ -822,6 +823,8 @@ class ConsolidationEngine:
             report.metadata["bigscape"] = bigscape_meta
         MibigBlastMetadata.model_validate(mibig_meta)  # the record the web reads (T431)
         report.metadata["mibig_blast"] = mibig_meta
+        # The rule every gene's ``detector_support`` followed and the type of each detector merged (T443 a)
+        report.metadata["gene_support"] = gene_support_metadata(candidates).model_dump(mode="json")
 
         # 4.5 Post-Consolidation CoreFinder execution over all consolidated BGCs
         if run_corefinder and not skip_corefinder and len(report.bgcs) > 0:
