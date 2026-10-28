@@ -1,6 +1,7 @@
 import React from 'react';
 import { Tag, Compass, GitMerge } from 'lucide-react';
 import { ChemicalClassification } from '../../types/bgc';
+import { ClassyFireMatchNote } from '../common/ClassyFireMatchNote';
 
 interface ChemotaxonomyTreeProps {
   classification?: ChemicalClassification | null;
@@ -91,6 +92,9 @@ export const ChemotaxonomyTree: React.FC<ChemotaxonomyTreeProps> = ({ classifica
               </h4>
               <span className="text-caption font-mono text-slate-600 dark:text-slate-400 ml-auto">ChemOnt, rule-based</span>
             </div>
+
+            {/* T462: how the answer was matched to the structure; a class of the compound without stereochemistry says so */}
+            <ClassyFireMatchNote classification={classification} />
 
             <div className="space-y-2.5">
               {classyLevels.map((lvl) => (

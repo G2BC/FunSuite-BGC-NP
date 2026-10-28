@@ -12,6 +12,7 @@ import {
   ScrollText,
 } from 'lucide-react';
 import { revealFocused } from '../utils/focusScroll';
+import { BGC_MAP_TRAINING_CAVEAT } from '../utils/bgcMapCaveat';
 import {
   BGC_ANNOTATE,
   BGC_MINING,
@@ -199,9 +200,9 @@ export const AboutPipelinePage: React.FC<{ navigate?: (route: string) => void }>
       step: CHEMICAL_STRUCTURE,
       category: 'Structure Prediction',
       methodology: 'Random forests on the 34-residue A-domain active-site signature (upstream parasect.api)',
-      role: 'Optional fourth A-domain predictor: asked about the whole proteins whose A domains the structure route lets a predictor read, in one local batch driver run in the funsuite-paras environment on the models funsuite setup installs (no network). Its call is added after antiSMASH, Stachelhaus-NN and MASPR in each domain\u2019s predictor calls, with its own number (PARAS: the share of 1000 trees that vote for the substrate) and its top 5. Method upstream:paras@2.0.2-zenodo-18682178.',
+      role: 'A-domain predictor, on by default (board decision 56): asked about the whole proteins whose A domains the structure route lets a predictor read, in one local batch driver run in the funsuite-paras environment on the models funsuite setup installs (no network). Its call is recorded in each domain\u2019s predictor calls with its own number and its type (PARAS: the share of 1000 trees that vote for the substrate, not a calibrated probability) and its alternatives (a vote fraction of 0.05 or more, at most 3; the top 5 stays in the record). The structure uses the call the order PARAS, antiSMASH, Stachelhaus-NN, MASPR chooses, PARAS first while its vote fraction is at or above a provisional 0.60; each A domain records the substrate called, the one drawn and why. Method upstream:paras@2.0.2-zenodo-18682178.',
       status: 'wrapped',
-      statusNote: 'Opt-in: funsuite chemical-structure --paras (--paras-model for PARASECT or the all-substrates model), chemical_structure.paras.enabled in Snakemake, or the launcher\u2019s PARAS box (standard model only). Also standalone as funsuite paras.',
+      statusNote: 'On by default: funsuite chemical-structure --no-paras, chemical_structure.paras.enabled: false in Snakemake, or the launcher\u2019s PARAS box unticked turns it off (--paras-model for PARASECT or the all-substrates model; the launcher offers the standard model only). Also standalone as funsuite paras.',
       citation: 'Terlouw et al. (2026) JACS Au',
       doi: '10.1021/jacsau.5c01636',
     },
@@ -234,23 +235,12 @@ export const AboutPipelinePage: React.FC<{ navigate?: (route: string) => void }>
       methodology: 'ESM-2 650M Cross-Modal Attention Ensemble',
       role: 'Cross-modal 9-model ensemble scoring the match probability P(SMILES | BGC) between candidate structures and cluster sequences.',
       status: 'wrapped',
-      statusNote: 'Upstream checkpoints fetched at setup run in the bgc_mac_map environment. A structure with a wildcard atom (an unassigned module, flagged partial by the Chemical Structure step) is a fragment and is not scored: its value stays null with the reason recorded.',
+      statusNote: `${BGC_MAP_TRAINING_CAVEAT} Upstream checkpoints fetched at setup run in the bgc_mac_map environment. A structure with a wildcard atom (an unassigned module, flagged partial by the Chemical Structure step) is a fragment and is not scored: its value stays null with the reason recorded.`,
       citation: 'Lu et al. (2026) J. Chem. Inf. Model.',
       doi: '10.1021/acs.jcim.5c02082',
     },
 
     // CHEMICAL CLASSIFICATION TOOLS
-    {
-      name: 'BGC-MAC',
-      step: CHEMICAL_CLASSIFICATION,
-      category: 'Biosynthetic Classification',
-      methodology: 'ESM-2 650M Multi-Attention Biosynthetic Ensemble',
-      role: 'Predicts 6 biosynthetic classes (NRP, Polyketide, Terpene, RiPP, Saccharide, Other) directly from BGC sequence representations.',
-      status: 'wrapped',
-      statusNote: 'Upstream checkpoints fetched at setup run in the bgc_mac_map environment.',
-      citation: 'Lu et al. (2026) J. Chem. Inf. Model.',
-      doi: '10.1021/acs.jcim.5c02082',
-    },
     {
       name: 'CHAMOIS',
       step: CHEMICAL_CLASSIFICATION,
@@ -269,7 +259,7 @@ export const AboutPipelinePage: React.FC<{ navigate?: (route: string) => void }>
       methodology: 'ChemOnt Rule-Based Chemical Ontology (ClassyFire REST service)',
       role: 'Assigns the ChemOnt hierarchy (Kingdom, Superclass, Class, Subclass, each with its chemont_id) to each predicted SMILES: RDKit InChIKey, entity lookup on the Fiehn HTTPS mirror then the Wishart origin, query submission on a miss; method upstream:classyfire@2.1.',
       status: 'wrapped',
-      statusNote: 'The public ClassyFire services answer; nothing is computed locally. A BGC without SMILES, a skipped run, or a structure ClassyFire does not hold or cannot classify leaves the classyfire_* fields null (not_computed) with the reason recorded in the report. A partial structure (a SMILES with a wildcard atom for an unassigned module) is never looked up or submitted: the fields stay null and the record says why. Query submission follows the published API but is unverified live: the origin answered HTTP 500 to every submission on 2026-09-23.',
+      statusNote: 'The public ClassyFire services answer; nothing is computed locally. A BGC without SMILES, a skipped run, or a structure ClassyFire does not hold or cannot classify leaves the classyfire_* fields null (not_computed) with the reason recorded in the report. A partial structure (a SMILES with a wildcard atom for an unassigned module) is never looked up or submitted: the fields stay null and the record says why. The Fiehn mirror keeps one entity per skeleton: when no host holds the entity of a stereoisomer, the answer for the structure without its stereochemistry is accepted and flagged (matched_on stereo_free_inchikey, both InChIKeys kept), and the Chemical Classification views say so. Query submission follows the published API but is unverified live: the origin answered HTTP 500 to every submission on 2026-09-23.',
       citation: 'Djoumbou Feunang et al. (2016) J. Cheminform.',
       doi: '10.1186/s13321-016-0174-y',
     },
@@ -423,7 +413,7 @@ export const AboutPipelinePage: React.FC<{ navigate?: (route: string) => void }>
                 The <strong className="text-emerald-700 dark:text-emerald-300">structure route</strong> of each core enzyme decides what runs: only a collinear NRPS goes on to structure generation; NRPS-like enzymes and fungal RiPP precursors report building blocks without a structure; polyketide synthases, terpene synthases and the other routes get none.
               </p>
               <p>
-                Specificities harvested from <strong className="text-emerald-700 dark:text-emerald-300">antiSMASH</strong>, completed for unassigned A domains by the <strong className="text-emerald-700 dark:text-emerald-300">Stachelhaus-NN</strong> code matcher (a FunSuite heuristic) or, with the maspr engine, called by the upstream <strong className="text-emerald-700 dark:text-emerald-300">MASPR</strong> predictor (and, when asked, also by <strong className="text-emerald-700 dark:text-emerald-300">PARAS</strong>, ranked after them), feed into <strong className="text-emerald-700 dark:text-emerald-300">RAIChU</strong> to synthesize 2D SMILES and vector SVGs, scored by <strong className="text-emerald-700 dark:text-emerald-300">BGC-MAP</strong> cross-modal matching.
+                Specificities harvested from <strong className="text-emerald-700 dark:text-emerald-300">antiSMASH</strong>, completed for unassigned A domains by the <strong className="text-emerald-700 dark:text-emerald-300">Stachelhaus-NN</strong> code matcher (a FunSuite heuristic) or, with the maspr engine, called by the upstream <strong className="text-emerald-700 dark:text-emerald-300">MASPR</strong> predictor, and read by <strong className="text-emerald-700 dark:text-emerald-300">PARAS</strong> (on by default, first in the order while its vote fraction is at or above a provisional 0.60). Each A domain records the substrate called and the one drawn; the drawn ones feed into <strong className="text-emerald-700 dark:text-emerald-300">RAIChU</strong> to synthesize 2D SMILES and vector SVGs, scored by <strong className="text-emerald-700 dark:text-emerald-300">BGC-MAP</strong> cross-modal matching.
               </p>
             </div>
             <div className="pt-2 border-t border-slate-200 dark:border-slate-800 text-caption font-mono text-emerald-700 dark:text-emerald-400 font-semibold">
@@ -441,11 +431,11 @@ export const AboutPipelinePage: React.FC<{ navigate?: (route: string) => void }>
             </div>
             <div>
               <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">{stepTitle(CHEMICAL_CLASSIFICATION)}</h3>
-              <p className="text-xs text-slate-600 dark:text-slate-400 mt-1">BGC-MAC, MIBiG-hit Class &amp; Rule-Based Class</p>
+              <p className="text-xs text-slate-600 dark:text-slate-400 mt-1">MIBiG-hit Class &amp; Rule-Based Class</p>
             </div>
             <div className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed space-y-2">
               <p>
-                Directly from BGC sequences: <strong className="text-purple-700 dark:text-purple-300">BGC-MAC</strong> uses a 9-model multi-attention ensemble to evaluate 6 primary biosynthetic classes. The MIBiG-hit class is copied from the {stepTitle(BGC_MINING)} top hit and a FunSuite string rule adds a coarse class label.
+                For every cluster, whether or not it has a structure: the MIBiG-hit class is copied from the {stepTitle(BGC_MINING)} top hit and a FunSuite string rule adds a coarse class label.
               </p>
               <p>
                 <strong className="text-purple-700 dark:text-purple-300">NPClassifier</strong> classifies each predicted SMILES into natural-product pathway, superclass and class with upstream NP-Classifier, run locally (its three Keras models in one driver process, no service and no network; <code className="font-mono">upstream:npclassifier@&lt;commit&gt;-zenodo-5068687</code>). <strong className="text-purple-700 dark:text-purple-300">ClassyFire</strong> classifies the same SMILES into the ChemOnt kingdom, superclass, class and subclass through its REST service (RDKit InChIKey lookup on the Fiehn mirror, then the Wishart origin; <code className="font-mono">upstream:classyfire@2.1</code>), each label with its <code className="font-mono">chemont_id</code>; a structure it does not hold leaves the fields <code className="font-mono">null</code> (<code className="font-mono">not_computed</code>).
@@ -641,9 +631,9 @@ export const AboutPipelinePage: React.FC<{ navigate?: (route: string) => void }>
         </div>
 
         <div className="bg-white dark:bg-dark-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-2 shadow-sm">
-          <h3 className="text-sm font-bold text-purple-700 dark:text-purple-400">2. Vector-Based Classification</h3>
+          <h3 className="text-sm font-bold text-purple-700 dark:text-purple-400">2. Classification of the Predicted Structure</h3>
           <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-            BGC-MAC operates directly on regional BGC sequence representations via ESM-2 650M layer 33 embeddings, enabling accurate natural product classification even for clusters where full 2D chemical structure synthesis cannot be resolved.
+            NPClassifier and ClassyFire classify a predicted SMILES, so only a cluster with a whole structure gets their labels. A cluster without one keeps the MIBiG-hit class and the FunSuite rule-based class, and the page says why it has no structure.
           </p>
         </div>
 

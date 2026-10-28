@@ -349,6 +349,52 @@ class TestWorkflowPatterns(unittest.TestCase):
         self.assertNotIn("skip-chamois", text)
         self.assertIn('"chamois": {"enabled": args.chamois}', text)
 
+    def test_classification_strategy_forwards_bgc_mac_only_when_enabled(self):
+        """BGC-MAC is opt-in since decision 55 (T455): `chemical_classification.bgc_mac.enabled: true` passes --bgc-mac; a
+        missing, false or null `enabled` passes no BGC-MAC flag at all (never a --skip-bgc-mac: there is nothing to skip)."""
+        strat = StrategyFactory.get_classification_strategy("bgc_mac")
+        calls = []
+        configs = [
+            {"bgc_mac": {"enabled": True}},
+            {"bgc_mac": {"enabled": "yes"}},
+            {"bgc_mac": {"enabled": False}, "npclassifier": {"enabled": False}},
+            {"bgc_mac": {}},  # the section without `enabled`: off
+            {"bgc_mac": {"enabled": None}},
+            {"bgc_mac": {"enabled": "false"}},
+            {"bgc_mac": {"enabled": 1}},  # only a real true (or "true"/"yes"/"on"/"1") asks for it
+            {"chamois": {"enabled": True}},  # CHAMOIS asked, BGC-MAC not
+            None,
+        ]
+        with mock.patch("strategies.base.run_logged_command", side_effect=lambda cmd, **kw: calls.append(cmd) or 0):
+            for config in configs:
+                strat.classify(Path("s.json"), Path("out/c.json"), Path("out/c.tsv"), config=config)
+            strat.classify(Path("s.json"), Path("out/c.json"), Path("out/c.tsv"))
+        self.assertEqual([("--bgc-mac" in call) for call in calls], [True, True] + [False] * 7 + [False])
+        for call in calls:
+            self.assertNotIn("--skip-bgc-mac", call)
+
+    def test_bgc_mac_flag_the_workflow_emits_exists_in_the_funsuite_cli(self):
+        """The strategy's flag is an option `funsuite chemical-classification` really has."""
+        from adapters.bgc_mac_map import BGC_MAC_ENABLE_FLAG, bgc_mac_cli_options, bgc_mac_enabled
+
+        self.assertEqual(BGC_MAC_ENABLE_FLAG, "--bgc-mac")
+        self.assertEqual(bgc_mac_cli_options({"enabled": True}), [BGC_MAC_ENABLE_FLAG])
+        self.assertIn(BGC_MAC_ENABLE_FLAG, TestMasprWrapperWiring._cli_options("chemical-classification"))
+        self.assertEqual(bgc_mac_cli_options({"enabled": False}), [])
+        self.assertEqual(bgc_mac_cli_options({}), [])
+        self.assertEqual(bgc_mac_cli_options(None), [])
+        for on in (True, "true", "True", "yes", "1", "on"):
+            self.assertTrue(bgc_mac_enabled({"enabled": on}), on)
+        for off in (False, None, "false", "no", "0", "", 0, 1, [], {}):
+            self.assertFalse(bgc_mac_enabled({"enabled": off}), off)
+
+    def test_rule_script_takes_bgc_mac_as_an_opt_in_flag(self):
+        """`run_chemical_classification.py` (standalone mode) has `--bgc-mac` and no `--skip-bgc-mac`."""
+        text = (SCRIPTS_DIR / "run_chemical_classification.py").read_text(encoding="utf-8")
+        self.assertIn('"--bgc-mac"', text)
+        self.assertNotIn("skip-bgc-mac", text)
+        self.assertIn('"bgc_mac": {"enabled": args.bgc_mac}', text)
+
     def test_strategy_factory_bioactivity(self):
         """Verify Step 4 bioactivity prediction strategies."""
         strat = StrategyFactory.get_bioactivity_strategy("ensemble")
@@ -2159,13 +2205,13 @@ class TestOnstartChemicalStructureGate(unittest.TestCase):
         preflight, with_python = self._gate({"tools": {**self.NO_BIOACTIVITY_PROPERTIES, "chemical_structure": ["chemical_structure"]}})
         with_python.assert_called_once_with(
             Path("/envs/funsuite-raichu/bin/python"),
-            ["stachelhaus_nn", "raichu", "bgc_mac_map"],
+            ["stachelhaus_nn", "paras", "raichu", "bgc_mac_map"],  # PARAS is on by default since T453
             hint="RAICHU HINT",
         )
         preflight.assert_called_once()
         gated = preflight.call_args.kwargs["tools"]
         self.assertNotIn("step2", gated)
-        self.assertEqual(gated["chemical_classification"], ["bgc_mac_map", "npclassifier", "classyfire"])  # T118: expanded, not "chemical_classification"
+        self.assertEqual(gated["chemical_classification"], ["npclassifier", "classyfire"])  # T118: expanded, not "chemical_classification"; BGC-MAC is opt-in (T455)
         self.assertEqual(preflight.call_args.kwargs["container_images"], {})
         self.assertIs(preflight.call_args.kwargs["auto_download"], False)
 
@@ -2176,7 +2222,16 @@ class TestOnstartChemicalStructureGate(unittest.TestCase):
                 "chemical_structure": {"engine": "maspr"},
             }
         )
-        self.assertEqual(with_python.call_args.args[1], ["maspr"])
+        self.assertEqual(with_python.call_args.args[1], ["maspr", "paras"])  # PARAS is on by default since T453: under any engine
+
+    def test_paras_turned_off_is_not_gated(self):
+        _, with_python = self._gate(
+            {
+                "tools": {**self.NO_BIOACTIVITY_PROPERTIES, "chemical_structure": ["chemical_structure"]},
+                "chemical_structure": {"paras": {"enabled": False}},
+            }
+        )
+        self.assertEqual(with_python.call_args.args[1], ["stachelhaus_nn", "raichu", "bgc_mac_map"])
 
     def test_no_chemical_structure_target_runs_no_chemical_structure_probe(self):
         preflight, with_python = self._gate({"tools": {**self.NO_BIOACTIVITY_PROPERTIES, "chemical_structure": []}})
@@ -2473,12 +2528,12 @@ class TestChamoisOptIn(unittest.TestCase):
             with self.subTest(chemical_classification=chemical_classification):
                 config = {"tools": self.NO_OTHER_STEPS, **({"chemical_classification": chemical_classification} if chemical_classification is not None else {})}
                 # Step 3 without CHAMOIS: what the composite `chemical_classification` gate covered (T118 lists its tools).
-                self.assertEqual(self._chemical_classification_gate(config), ["bgc_mac_map", "npclassifier", "classyfire"])
+                self.assertEqual(self._chemical_classification_gate(config), ["npclassifier", "classyfire"])
 
     def test_the_composite_classify_gate_holds_no_chamois(self):
         from funsuite_bgc_np.setup_tools import required_tools_for_step
 
-        self.assertEqual(required_tools_for_step("chemical_classification"), ["bgc_mac_map", "npclassifier", "classyfire"])
+        self.assertEqual(required_tools_for_step("chemical_classification"), ["npclassifier", "classyfire"])
 
     def test_the_gate_adds_chamois_when_it_is_enabled(self):
         for enabled in (True, "true", "yes"):
@@ -2486,7 +2541,7 @@ class TestChamoisOptIn(unittest.TestCase):
                 gated = self._chemical_classification_gate(
                     {"tools": self.NO_OTHER_STEPS, "chemical_classification": {"chamois": {"enabled": enabled}}}
                 )
-                self.assertEqual(gated, ["bgc_mac_map", "npclassifier", "classyfire", "chamois"])
+                self.assertEqual(gated, ["npclassifier", "classyfire", "chamois"])
 
     def test_the_production_config_gates_no_chamois(self):
         self.assertIsNotNone(yaml)
@@ -2502,6 +2557,39 @@ class TestChamoisOptIn(unittest.TestCase):
         for text in (snakefile, rule):
             self.assertNotIn("skip-chamois", text)
         self.assertIn("chemical_classification_options_from_config", snakefile)  # one function reads the flag (T118)
+
+
+class TestBgcMacOptIn(unittest.TestCase):
+    """T455 (decision 55): BGC-MAC runs only with `chemical_classification.bgc_mac.enabled: true`, and the `onstart` gate
+    verifies it only then."""
+
+    def test_both_shipped_configs_leave_bgc_mac_off(self):
+        self.assertIsNotNone(yaml, "PyYAML is needed to read the config files")
+        for path in (
+            REPO_ROOT / "config" / "config.yaml",
+            REPO_ROOT / ".tests" / "integration" / "config" / "config.yaml",
+        ):
+            section = yaml.safe_load(path.read_text(encoding="utf-8"))["chemical_classification"]["bgc_mac"]
+            self.assertIs(section["enabled"], False, path)
+        prod = (REPO_ROOT / "config" / "config.yaml").read_text(encoding="utf-8")
+        self.assertIn("OPT-IN", prod)
+        self.assertIn("6 times", prod)  # the measured correctness is stated beside the switch
+        self.assertNotIn("--skip-bgc-mac", prod)
+
+    def test_the_gate_adds_bgc_mac_only_when_it_is_enabled(self):
+        for enabled, expected in ((True, True), ("true", True), ("yes", True), (False, False), (None, False), ("no", False), (1, False)):
+            with self.subTest(enabled=enabled):
+                gated = TestChamoisOptIn._chemical_classification_gate(
+                    {"tools": TestChamoisOptIn.NO_OTHER_STEPS, "chemical_classification": {"bgc_mac": {"enabled": enabled}}}
+                )
+                self.assertEqual("bgc_mac_map" in gated, expected)
+
+    def test_the_rule_and_snakefile_describe_the_opt_in(self):
+        snakefile = (REPO_ROOT / "workflow" / "Snakefile").read_text(encoding="utf-8")
+        rule = (REPO_ROOT / "workflow" / "rules" / "chemical_classification.smk").read_text(encoding="utf-8")
+        for text in (snakefile, rule):
+            self.assertNotIn("skip-bgc-mac", text)
+        self.assertIn("bgc_mac.enabled", snakefile)
 
 
 def _gate(
@@ -2674,7 +2762,7 @@ class TestOnstartConsolidationSearches(unittest.TestCase):
 
     def test_the_shipped_default_config_gates_exactly_what_it_lists(self):
         """Nothing is newly demanded of the default run: both searches are already in its list, and
-        the opt-in tools (Deep-PK, CHAMOIS) stay out of the default gate."""
+        the opt-in tools (Deep-PK, CHAMOIS, BGC-MAC since decision 55) stay out of the default gate."""
         self.assertIsNotNone(yaml, "PyYAML is needed to read the config files")
         config = yaml.safe_load((REPO_ROOT / "config" / "config.yaml").read_text(encoding="utf-8"))
         seen = _gate(config)
@@ -2686,9 +2774,9 @@ class TestOnstartConsolidationSearches(unittest.TestCase):
         self.assertEqual(seen["smips"], [])
         self.assertIn("interproscan_ingest", config["tools"]["bgc_annotate"])
         self.assertLessEqual({"interproscan", "smips"}, set(seen["tools"]["bgc_annotate"]))
-        self.assertEqual(seen["tools"]["chemical_classification"], ["bgc_mac_map", "npclassifier", "classyfire"])
+        self.assertEqual(seen["tools"]["chemical_classification"], ["npclassifier", "classyfire"])
         self.assertEqual(seen["tools"]["bioactivity_properties"], ["bioactivity_properties", "admet_ai"])
-        self.assertEqual(seen["chemical_structure_probe"], [["stachelhaus_nn", "raichu", "bgc_mac_map"]])
+        self.assertEqual(seen["chemical_structure_probe"], [["stachelhaus_nn", "paras", "raichu", "bgc_mac_map"]])  # PARAS: on by default (T453)
         self.assertIsNone(seen["env"]["FUNSUITE_MEME_DIR"])  # no meme_bin_dir configured: nothing exported
 
     def test_the_integration_config_gates_what_it_lists(self):
@@ -2804,7 +2892,7 @@ class TestOnstartMemeDirectory(unittest.TestCase):
 
 class TestOnstartChemicalClassificationFlags(unittest.TestCase):
     """T118 (22): the Step 3 gate verifies the services the rule will use (`--skip-npclassifier`,
-    `--skip-classyfire`, `--chamois`), read by one function, and a test keeps it equal to the strategy."""
+    `--skip-classyfire`, `--chamois`, `--bgc-mac`), read by one function, and a test keeps it equal to the strategy."""
 
     #: Step 3 settings as a config can spell them, including the values that are not a literal false/true.
     SETTINGS = [
@@ -2824,10 +2912,15 @@ class TestOnstartChemicalClassificationFlags(unittest.TestCase):
         {"chemical_classification": {"chamois": {"enabled": 1}}},
         {"chemical_classification": {"chamois": None}},
         {"chemical_classification": None},
+        {"chemical_classification": {"bgc_mac": {"enabled": True}}},
+        {"chemical_classification": {"bgc_mac": {"enabled": "yes"}}},
+        {"chemical_classification": {"bgc_mac": {"enabled": "off"}}},
+        {"chemical_classification": {"bgc_mac": {"enabled": 1}}},
+        {"chemical_classification": {"bgc_mac": None}},
         {
             "npclassifier": {"enabled": False},
             "classyfire": {"enabled": False},
-            "chemical_classification": {"chamois": {"enabled": "1"}},
+            "chemical_classification": {"chamois": {"enabled": "1"}, "bgc_mac": {"enabled": "true"}},
         },
     ]
 
@@ -2847,6 +2940,7 @@ class TestOnstartChemicalClassificationFlags(unittest.TestCase):
                     "npclassifier": dict(settings.get("npclassifier", {}) or {}),
                     "classyfire": dict(settings.get("classyfire", {}) or {}),
                     "chamois": dict((settings.get("chemical_classification") or {}).get("chamois", {}) or {}),
+                    "bgc_mac": dict((settings.get("chemical_classification") or {}).get("bgc_mac", {}) or {}),
                 },
             )
         (command,) = calls
@@ -2854,6 +2948,7 @@ class TestOnstartChemicalClassificationFlags(unittest.TestCase):
             "skip_npclassifier": "--skip-npclassifier" in command,
             "skip_classyfire": "--skip-classyfire" in command,
             "chamois": "--chamois" in command,
+            "bgc_mac": "--bgc-mac" in command,
         }
 
     def test_the_gate_reads_the_flags_the_strategy_passes(self):
@@ -2875,7 +2970,7 @@ class TestOnstartChemicalClassificationFlags(unittest.TestCase):
         skip_flags = set(re.findall(r'"--skip-([a-z-]+)"', source))
         self.assertEqual(skip_flags, {"npclassifier", "classyfire"})
         gate_options = set(chemical_classification_options_from_config({}))
-        self.assertEqual({flag.replace("-", "_") for flag in skip_flags} | {"chamois"}, {o.replace("skip_", "") for o in gate_options})
+        self.assertEqual({flag.replace("-", "_") for flag in skip_flags} | {"chamois", "bgc_mac"}, {o.replace("skip_", "") for o in gate_options})
         from adapters.chamois import CHAMOIS_ENABLE_FLAG
 
         self.assertEqual(CHAMOIS_ENABLE_FLAG, "--chamois")
@@ -2887,6 +2982,7 @@ class TestOnstartChemicalClassificationFlags(unittest.TestCase):
             'config.get("npclassifier",{})',
             'config.get("classyfire",{})',
             'config.get("chemical_classification",{}).get("chamois",{})',
+            'config.get("chemical_classification",{}).get("bgc_mac",{})',
         ):
             self.assertIn(expected, rule)
 
@@ -2901,14 +2997,33 @@ class TestOnstartChemicalClassificationFlags(unittest.TestCase):
                     chamois_enabled({"enabled": value}),
                 )
 
+    def test_the_bgc_mac_spelling_is_the_adapters(self):
+        from adapters.bgc_mac_map import bgc_mac_enabled
+        from funsuite_bgc_np.setup_tools import chemical_classification_options_from_config
+
+        for value in (True, False, None, 0, 1, "true", " TRUE ", "yes", "on", "1", "no", "off", "0", "", [], "enabled"):
+            with self.subTest(value=value):
+                self.assertEqual(
+                    chemical_classification_options_from_config({"chemical_classification": {"bgc_mac": {"enabled": value}}})["bgc_mac"],
+                    bgc_mac_enabled({"enabled": value}),
+                )
+
     def test_a_disabled_service_is_not_gated_and_the_others_still_are(self):
         steps = lambda **settings: _gate({"tools": _no_bgc_mining(chemical_classification=["chemical_classification"]), **settings})["tools"]["chemical_classification"]  # noqa: E731
-        self.assertEqual(steps(), ["bgc_mac_map", "npclassifier", "classyfire"])
-        self.assertEqual(steps(classyfire={"enabled": False}), ["bgc_mac_map", "npclassifier"])
-        self.assertEqual(steps(npclassifier={"enabled": False}), ["bgc_mac_map", "classyfire"])
-        self.assertEqual(steps(npclassifier={"enabled": False}, classyfire={"enabled": False}), ["bgc_mac_map"])
+        self.assertEqual(steps(), ["npclassifier", "classyfire"])
+        self.assertEqual(steps(classyfire={"enabled": False}), ["npclassifier"])
+        self.assertEqual(steps(npclassifier={"enabled": False}), ["classyfire"])
+        self.assertEqual(steps(npclassifier={"enabled": False}, classyfire={"enabled": False}), [])
         self.assertEqual(
             steps(classyfire={"enabled": False}, chemical_classification={"chamois": {"enabled": True}}),
+            ["npclassifier", "chamois"],
+        )
+        # BGC-MAC is opt-in (decision 55, T455): gated only when `chemical_classification.bgc_mac.enabled` is true.
+        self.assertEqual(
+            steps(chemical_classification={"bgc_mac": {"enabled": True}}), ["bgc_mac_map", "npclassifier", "classyfire"]
+        )
+        self.assertEqual(
+            steps(classyfire={"enabled": False}, chemical_classification={"bgc_mac": {"enabled": "true"}, "chamois": {"enabled": True}}),
             ["bgc_mac_map", "npclassifier", "chamois"],
         )
 

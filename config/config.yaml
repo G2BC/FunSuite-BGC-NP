@@ -188,7 +188,7 @@ timeouts:
   chamois: 1440 # standalone `funsuite chamois` (run_mining_tool.py chamois)
   maspr: 1440 # standalone `funsuite maspr` (MASPR driver); `funsuite chemical-structure --engine maspr` runs under chemical_structure
   npclassifier: 1440 # standalone `funsuite npclassifier` (NP-Classifier driver); inside `funsuite chemical-classification` it runs under chemical_classification
-  paras: 1440 # standalone `funsuite paras` (PARAS / PARASECT driver); no Chemical Structure run calls it yet (T243)
+  paras: 1440 # standalone `funsuite paras` (PARAS / PARASECT driver); inside `funsuite chemical-structure` it runs under chemical_structure (T243, T453)
   refhits: 1440 # standalone `funsuite refhits` (DIAMOND against the characterized references, T270); inside `funsuite bgc-annotate` (the reference_homology annotator) it runs under bgc_annotate
   eggnog: 1440 # standalone `funsuite eggnog` (eggNOG-mapper v3 with eggNOG 7, T271); inside `funsuite bgc-annotate` (the eggnog_mapper annotator) it runs under bgc_annotate
   cazy: 1440 # standalone `funsuite cazy` (run_dbcan 5.2.9, T272); inside `funsuite bgc-annotate` (the dbcan annotator) it runs under bgc_annotate
@@ -429,13 +429,16 @@ chemical_structure:
   maspr_env: ""
   maspr_k: 5
   maspr_flank: 250
-  # PARAS / PARASECT (T243, opt-in): a fourth A-domain predictor under any engine, run locally by a
-  # batch driver in the funsuite-paras helper env (FUNSUITE_PARAS_ENV) on the models
-  # `funsuite setup --tools paras` installs (FUNSUITE_PARAS_DIR); no network. Its call is added last
-  # to `predictor_calls`. `model`: paras (default, 37 substrates, ~1 GB), paras-all-substrates
-  # (249 substrates, ~7.3 GB of memory), parasect or parasect-bacterial (calls labelled PARASECT).
+  # PARAS / PARASECT (T243; ON BY DEFAULT since T453, board decision 56): an A-domain predictor under any
+  # engine, run locally by a batch driver in the funsuite-paras helper env (FUNSUITE_PARAS_ENV) on the
+  # models `funsuite setup --tools paras` installs (FUNSUITE_PARAS_DIR); no network. `enabled: false`
+  # turns it off (`funsuite chemical-structure --no-paras`). Its call is the first of the order PARAS,
+  # antiSMASH, Stachelhaus-NN, MASPR while its vote fraction is at or above the provisional 0.60 floor
+  # (TOOL_DEFAULTS["substrate_selection"]); the structure uses the call that order chooses.
+  # `model`: paras (default, 37 substrates, ~1 GB), paras-all-substrates (249 substrates, ~7.3 GB of
+  # memory), parasect or parasect-bacterial (calls labelled PARASECT).
   paras:
-    enabled: false
+    enabled: true
     model: "paras"
   # The genes of each BGC the structure step reads (T443 part b, board decision 56): `core` (the default, also when the key is
   # left out) is the core extent BGC Mining records for each BGC, the genes its detectors agree on; `envelope` is the whole BGC,
@@ -455,14 +458,26 @@ chemical_structure:
 # Step 4 — Chemical Classification
 # ------------------------------------------------------------------------------
 chemical_classification:
-  method: "bgc_mac" # Options: bgc_mac (any other name aborts the run)
-  # BGC-MAC embeds every protein of a region with ESM-2 650M on the CPU. The peak is set by the
+  method: "bgc_mac" # Options: bgc_mac (any other name aborts the run). The name is the strategy's, kept from before decision 55; it no longer means that BGC-MAC runs (see `bgc_mac:` below).
+  # BGC-MAC (decision 55, T455) is OPT-IN and a secondary opinion: `enabled: false` is the default, no BGC-MAC run happens,
+  # every bgc_mac_* field stays null and the report says `bgc_mac: not_requested`. `enabled: true` passes
+  # `funsuite chemical-classification --bgc-mac` and adds `bgc_mac_map` to the pre-flight (a missing asset fails it). Its
+  # answer never sets or overrides a class, and the web never runs it or shows it. Measured correctness (the
+  # assessment of 2026-10-23, quoted by the `--bgc-mac` help and written in each record that carries a value, so the
+  # numbers are in one place, bgc_mac_map.BGC_MAC_CORRECTNESS_NOTE): on the 21 characterised Af293 clusters its class
+  # matched the known compound family 6 times, it called Terpene for 27 of 53 BGCs, its top probability does not predict
+  # correctness (1 of 5 correct below 0.6, 2 of 10 from 0.6 to 0.8, 3 of 6 at 0.8 or above), and it is trained on MIBiG
+  # 4.0, so it is in-distribution for any genome with MIBiG entries. `funsuite setup` installs its env either way.
+  bgc_mac:
+    enabled: false
+  # When BGC-MAC is enabled it embeds every protein of a region with ESM-2 650M on the CPU. The peak is set by the
   # longest protein of an ESM-2 batch, not by the thread count (T100) or the sample size: upstream
   # pads a batch of 32 to its longest protein, so a 3839-aa protein among 15 needs ~49 GB and T85 saw
   # 38 GB for a 30-BGC sample. The driver keeps every batch within 8000 MB above the model
   # (FUNSUITE_BGC_MAC_MAP_ESM_MB, T112, T132: one upstream generate_embedding call where its batches
   # fit, the proteins sorted by length and split into several calls where not),
-  # and its process peaked at 15.3 GB for 8 regions of GCA_014839625.1 incl. that one: 16000.
+  # and its process peaked at 15.3 GB for 8 regions of GCA_014839625.1 incl. that one: 16000 (sized for a run with BGC-MAC
+  # enabled; the step without it needs far less, which has not been measured).
   mem_mb: 16000
   time_min: 30
   # CHAMOIS (T51, Larralde & Zeller 2025, doi:10.1101/2025.03.13.642868): the upstream

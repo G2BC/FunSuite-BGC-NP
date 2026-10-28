@@ -76,8 +76,9 @@ def main_cli() -> None:
     parser.add_argument("--maspr-k", type=int, default=None, help="Ranked MASPR labels per A-domain (engine maspr; default 5)")
     parser.add_argument("--maspr-flank", type=int, default=None, help="Residues added to an antiSMASH AMP-binding feature for a MASPR window (engine maspr; default 250)")
     parser.add_argument("--maspr-startup-timeout", type=float, default=None, help=argparse.SUPPRESS)  # removed in T190: refused below
-    parser.add_argument("--paras", action="store_true", help="Also ask PARAS (opt-in, T243; chemical_structure.paras.enabled)")
-    parser.add_argument("--paras-model", default=None, help="PARAS model with --paras (chemical_structure.paras.model; default paras)")
+    parser.add_argument("--paras", action="store_true", help="Ask PARAS (on by default since T453; kept so an older command line works)")
+    parser.add_argument("--no-paras", action="store_true", help="Do not ask PARAS (chemical_structure.paras.enabled: false)")
+    parser.add_argument("--paras-model", default=None, help="PARAS model (chemical_structure.paras.model; default paras; not with --no-paras)")
     parser.add_argument("--gene-scope", choices=["core", "envelope"], default=None, help="The genes of each BGC the step reads (chemical_structure.gene_scope; default: funsuite chemical-structure's own, core)")
     parser.add_argument("--timeout-min", type=float, default=None, help="Stop Step 2 past this many minutes (timeouts.chemical_structure; default: funsuite chemical-structure's own)")
     parser.add_argument("--threads", type=int, default=None, help="CPUs (funsuite chemical-structure --cpus; default: every available CPU)")
@@ -95,11 +96,13 @@ def main_cli() -> None:
         chemical_structure_config["maspr_flank"] = args.maspr_flank
     if args.gene_scope:
         chemical_structure_config["gene_scope"] = args.gene_scope
-    if args.paras_model and not args.paras:
-        parser.error("--paras-model chooses the model of --paras: pass --paras as well (PARAS is opt-in)")
-    if args.paras:
+    if args.no_paras and (args.paras or args.paras_model):
+        parser.error("--no-paras cannot be combined with --paras or --paras-model")
+    if args.no_paras:
+        chemical_structure_config["paras"] = {"enabled": False}
+    elif args.paras_model:
         # The `chemical_structure.paras` section; `funsuite chemical-structure` refuses a model it does not know.
-        chemical_structure_config["paras"] = {"enabled": True, **({"model": args.paras_model} if args.paras_model else {})}
+        chemical_structure_config["paras"] = {"enabled": True, "model": args.paras_model}
     if args.maspr_startup_timeout is not None:
         # Removed in T190 (MASPR runs no server): the strategy refuses the key, naming --timeout-min.
         chemical_structure_config["maspr_startup_timeout"] = args.maspr_startup_timeout

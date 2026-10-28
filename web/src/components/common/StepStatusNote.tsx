@@ -5,6 +5,7 @@ import type { StepId } from '../../utils/steps';
 import { stepTitle } from '../../utils/steps';
 import {
   answeredLabels,
+  caveatLines,
   missingToolLines,
   notRequestedLines,
   restLines,
@@ -84,6 +85,7 @@ export const StepStatusBlock: React.FC<{ title: string; status: StepStatus }> = 
   const notAsked = notRequestedLines(status);
   const rest = restLines(status);
   const answered = answeredLabels(status);
+  const caveats = caveatLines(status);
   return (
     <section
       aria-labelledby={headingId}
@@ -111,6 +113,12 @@ export const StepStatusBlock: React.FC<{ title: string; status: StepStatus }> = 
               Answered every eligible item: {answered.join(', ')}.
             </p>
           )}
+          {/* what the step says about answers it counted (T462); a complete step's summary above already says it */}
+          {caveats.map((line) => (
+            <p key={line.tool} className="mt-1.5" data-testid="step-status-caveat">
+              {line.text}
+            </p>
+          ))}
         </>
       )}
       {notAsked.length > 0 && (

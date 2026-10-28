@@ -260,6 +260,13 @@ never reimplement a wrapped tool's core algorithm; a missing binary/package/weig
      - A PARAS driver or env failure still stops the step (this settles the open question about an opt-in PARAS failure), and a domain PARAS declines to call is `null`.
    - **T454** (Q9.2): the web says **"core scaffold"**.
    - **Still the PI's:** a revision of T443's provisional numbers; `reference_name_to_class.tsv` (Q2); the activity verb and pattern lists (Q3); the held-out genome list and each genome's ground-truth set (Q8); the DMATS role (Q9.5); T348; T386.
+57. **Four answers of 2026-10-28 (T443, T462, T437–T441).** **Decided by the user on 2026-10-28:**
+   - **T443b, the core count** (as recommended): antiSMASH's own CASSIS subregions are seeded by antiSMASH, so for the core's "2 or more detector types" they are folded into antiSMASH (`rule_hmm`), as the tier does. On Af293 that is 422 genes, not 709. CASSIS still refines the core through the clause "the tightest prediction that holds a backbone gene".
+   - **T443c, fumagillin and pseurotin** (against the recommendation, which was one BGC flagged as a supercluster): **they are split into two BGCs**, the Af293 ground truth's two gene sets (`AFUA_8G00370`–`8G00520` and `AFUA_8G00530`–`8G00580`, contiguous and adjacent).
+     - The orchestrator's reading for T443c: two anchors that share a FunBGCeX cluster are still independent. Only one antiSMASH protocluster, one antiSMASH hybrid rule or one curated donor entry holding both makes them one. That is decision 56's anchor definition without "or FunBGCeX cluster".
+     - T443c checks that the change splits no other curated cluster, and T449b's strict xfail stays as written (the three clusters apart).
+   - **T462, ClassyFire** (as recommended): when the mirror answers with the stereo-free entity of a stereo InChIKey, the client accepts it, flagged. It records `matched_on: stereo_free_inchikey` with both keys, and the web says the class is of the compound without stereochemistry.
+   - **T437–T441** (as recommended): T437 (and T438, whose decisions are all in §7 Q2 and decision 56) start from the plan's §7, the audit report and decisions 56–57. Their cards say that Claude Science's detailed texts were not read. T439–T441 wait for those texts and specs A/B in `audit_2026-10-23/`.
 
 ## Recommended order
 

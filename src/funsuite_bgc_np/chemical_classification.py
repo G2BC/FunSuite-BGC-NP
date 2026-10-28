@@ -11,10 +11,20 @@ a usage error, exit status 2; T136):
 * ``bgc_mac_prediction`` / ``bgc_mac_probabilities``: BGC-MAC ensemble output (upstream
   EvoCatalysis code, ``method: upstream:bgc-mac@zenodo-20688675``), for every region of the
   sample in one run of the batch driver in conda env ``funsuite-bgc-mac-map``
-  (``FUNSUITE_BGC_MAC_MAP_ENV``, T85). ``None`` with ``--skip-bgc-mac`` or whenever upstream
-  produced no value; every such miss (no region GenBank file, host not ready, driver failure,
-  upstream error, cluster without CDS translations) is written to ``metadata.bgc_mac_warnings``
-  of the report and logged at WARNING level.
+  (``FUNSUITE_BGC_MAC_MAP_ENV``, T85).
+
+  **BGC-MAC is opt-in and a secondary opinion (decision 55, T455):** it runs only with ``bgc_mac=True``
+  (``funsuite chemical-classification --bgc-mac``, ``chemical_classification.bgc_mac.enabled: true``); the web
+  does not run it and shows nothing of it. The assessment of 2026-10-23 measured it (6 of 21 characterised Af293
+  clusters, a top probability that does not predict correctness, trained on MIBiG 4.0:
+  :data:`~funsuite_bgc_np.bgc_mac_map.BGC_MAC_CORRECTNESS_NOTE`, worded once and logged by every run that asks for
+  it). A record it answered carries ``bgc_mac_top_probability``, ``bgc_mac_role`` (``secondary_opinion``) and that
+  note; it **never sets or overrides a class** (the rule-based class, the MIBiG class and the route read nothing
+  of it). ``None`` when it was not requested (the report's ``metadata.bgc_mac`` is ``not_requested``, its
+  ``metadata.bgc_mac_reason`` says how to ask, and each record's ``metadata.bgc_mac_requested`` is ``False``) or
+  whenever upstream produced no value; every such miss of a run that asked (no region GenBank file, host not
+  ready, driver failure, upstream error, cluster without CDS translations) is written to
+  ``metadata.bgc_mac_warnings`` of the report and logged at WARNING level.
 * ``chamois``: the ChemOnt classes CHAMOIS (Larralde & Zeller 2025; ``chamois.py``, T51)
   predicts from the genes of the BGC's region GenBank, for every region of the sample in one
   ``chamois predict --cds`` run in conda env ``funsuite-chamois`` (``FUNSUITE_CHAMOIS_ENV``);
@@ -71,7 +81,11 @@ a usage error, exit status 2; T136):
   ``not_computed`` when the BGC has no SMILES, with ``--skip-classyfire``, or when ClassyFire
   holds no classification for the structure or failed (bounded retries); every miss is one
   entry of the report's ``metadata.classyfire_warnings`` and is logged at WARNING level. Never
-  derived from the consensus class.
+  derived from the consensus class. ``metadata.classyfire.matched_on`` (T462, board decision 57) says how the answer was matched
+  to the structure: ``exact_inchikey``, or ``stereo_free_inchikey`` when the service answered the entity of the structure
+  WITHOUT its stereochemistry for a stereo InChIKey (the first block is the same and the second is ``UHFFFAOYSA``): the labels are
+  then that compound's class, flagged, with both keys in ``metadata.classyfire`` (``inchikey`` asked, ``entity_inchikey`` answered)
+  and the count in the report's ``metadata.classyfire_stereo_free``; a record written before T462 has no ``matched_on`` (not recorded).
 * ``scaffold_family`` and ``confidence``: always ``None`` and declared ``not_computed`` in
   ``metadata.provenance``; no tool produces them.
 * ``structure_completeness`` and ``metadata.withheld`` (T113, decision 19): Step 2 flags a SMILES
@@ -112,12 +126,15 @@ a usage error, exit status 2; T136):
   a view then keeps its generic sentence. Nothing is inferred: a record whose SMILES has no
   warning and no answer gets no key.
 
-* ``metadata.bgc_mac_error`` (T429): why one record has no BGC-MAC prediction, in the way of ``chamois_error`` and
-  ``classyfire_error``, so a view can say it for that BGC. It is ``skipped (--skip-bgc-mac)`` when the run skipped
-  BGC-MAC, else the report's own ``bgc_mac_warnings`` entry for that BGC (``"; "``-joined when it has several) or, for
-  a run-wide failure (host not ready, driver failed), that entry. A record BGC-MAC classified has no key, and a
-  record whose BGC has no warning gets none: no reason is invented. A report written before T429 has none, and a
-  view then says the record gives no reason.
+* ``metadata.bgc_mac_error`` (T429, T455): why one record has no BGC-MAC prediction, in the way of ``chamois_error``. For a
+  run that did not ask for BGC-MAC (``metadata.bgc_mac_requested`` is ``False``) it is the producer's own word for a tool
+  the run did not run, which always starts ``skipped (``: :data:`BGC_MAC_NOT_REQUESTED_ERROR` (``skipped (BGC-MAC is
+  opt-in: --bgc-mac not given)``), or :data:`BGC_MAC_SKIPPED_REASON` (``skipped (--skip-bgc-mac)``) when the run was
+  given the accepted no-op flag. A reader that tells a tool the run did not ask for from one that failed (the web's
+  ``isSkippedReason``, T452's step status) reads that prefix and nothing else. For a run that asked for it, it is the
+  report's own ``bgc_mac_warnings`` entry for that BGC (``"; "``-joined when it has several) or, for a run-wide failure
+  (host not ready, driver failed), that entry. A record BGC-MAC classified has no key, and a record of a run that asked
+  whose BGC has no warning gets none: no reason is invented. A report written before T429 has none.
 
 BGC-MAC and CHAMOIS read the same region GenBank file of a BGC, located by the BGC's
 coordinates (T102, :meth:`ChemicalClassifier._find_bgc_genbank`): the slice consolidation
@@ -140,8 +157,8 @@ from typing import Any
 
 from pydantic import ValidationError
 
-from .bgc_mac_map import ESM_BATCHING_LENGTH_SORTED, METHOD_BGC_MAC
-from .classyfire import ClassyFireClient, ClassyFireConfig, ClassyFireResult
+from .bgc_mac_map import BGC_MAC_CORRECTNESS_NOTE, BGC_MAC_ROLE, ESM_BATCHING_LENGTH_SORTED, METHOD_BGC_MAC
+from .classyfire import MATCH_STEREO_FREE, ClassyFireClient, ClassyFireConfig, ClassyFireResult
 from .consolidation.genome_io import CLUSTERS_DIR, cluster_slice_mismatch
 from .consolidation.models import (
     METHOD_NOT_COMPUTED,
@@ -219,9 +236,25 @@ CHAMOIS_NOT_REQUESTED_REASON = (
 #: ``metadata.<service>_error`` of a record with no SMILES to ask a service about (T141).
 NO_SMILES_REASON = "no predicted SMILES"
 
-#: ``metadata.bgc_mac_error`` of a run that skipped BGC-MAC (T429): only ``funsuite chemical-classification
-#: --skip-bgc-mac`` skips it (the web job and the Snakemake rule always run it), so there is no config key to name.
+#: ``metadata.bgc_mac_reason`` of a report whose run did not ask for BGC-MAC (decision 55, T455): the three ways to ask,
+#: in the way of ``CHAMOIS_NOT_REQUESTED_REASON``. The web job has none: it never runs BGC-MAC.
+#: ``metadata.bgc_mac_error`` of every record of a run that did not ask for BGC-MAC (T455): it starts ``skipped (``, the
+#: producer's word for a tool the run did not run (the prefix the web reads as ``SKIPPED_PREFIX`` in
+#: ``utils/serviceReasons.ts``, like ``skipped_reason()`` below); a reader tells it from a failure by that prefix, never
+#: by the rest of the sentence.
+BGC_MAC_NOT_REQUESTED_ERROR = "skipped (BGC-MAC is opt-in: --bgc-mac not given)"
+
+#: The same key for a run given the accepted no-op ``--skip-bgc-mac`` (decision 55): the form BGC-MAC's records had before T455.
 BGC_MAC_SKIPPED_REASON = "skipped (--skip-bgc-mac)"
+
+BGC_MAC_NOT_REQUESTED_REASON = (
+    "not requested (opt-in since decision 55: --bgc-mac / chemical_classification.bgc_mac.enabled: true; the web does not "
+    "run it): no BGC-MAC run happened"
+)
+
+#: ``metadata.bgc_mac`` of a report (T455): ``requested`` for a run that asked for BGC-MAC, ``not_requested`` for the others.
+BGC_MAC_REQUESTED = "requested"
+BGC_MAC_NOT_REQUESTED = "not_requested"
 
 
 def skipped_reason(service: str) -> str:
@@ -353,8 +386,8 @@ class ChemicalClassificationInput:
 
 
 class ChemicalClassifier:
-    """Step 3 orchestrator: BGC-MAC, CHAMOIS, NPClassifier and ClassyFire answers plus MIBiG-hit
-    and rule-based labels."""
+    """Step 3 orchestrator: NPClassifier and ClassyFire answers plus MIBiG-hit and rule-based labels and,
+    only when asked for (opt-in), the BGC-MAC secondary opinion and CHAMOIS."""
 
     def __init__(
         self,
@@ -363,7 +396,7 @@ class ChemicalClassifier:
         cpus: int | None = None,
     ) -> None:
         """``timeout_min`` (``funsuite chemical-classification --timeout-min``; default
-        ``TOOL_TIMEOUTS_MIN["chemical_classification"]``) bounds the BGC-MAC driver run, the CHAMOIS run and the
+        ``TOOL_TIMEOUTS_MIN["chemical_classification"]``) bounds the BGC-MAC driver run (when asked for), the CHAMOIS run and the
         NP-Classifier driver run of each :meth:`process_sample`, each with its own budget (T88, T191). ``cpus``
         (``funsuite chemical-classification --cpus``; ``None``: every available CPU, T100) is the job's allocation: the
         BGC-MAC driver's torch/BLAS pools, the NP-Classifier driver's TensorFlow pools and CHAMOIS'
@@ -389,6 +422,7 @@ class ChemicalClassifier:
         chamois: ChamoisPrediction | None = None,
         chamois_requested: bool = False,
         chamois_error: str | None = None,
+        bgc_mac_requested: bool = False,
         bgc_mac_error: str | None = None,
         mibig_hit_unread: str | None = None,
         structure_completeness: StructureCompleteness | None = None,
@@ -413,8 +447,12 @@ class ChemicalClassifier:
         ``chamois_requested`` (whether the run asked for CHAMOIS, T101; opt-in) and ``chamois_error``
         (why a requested run gave this BGC no prediction) are written into ``metadata``, so the
         record alone tells "not requested" from "requested, no answer".
-        ``bgc_mac_error`` (T429) is why a record has no BGC-MAC prediction; it is written into ``metadata`` only
-        when no prediction is given, so a record never holds both.
+        ``bgc_mac_requested`` (whether the run asked for BGC-MAC, decision 55, T455; opt-in) and ``bgc_mac_error``
+        (T429: why this BGC has no prediction; for a run that did not ask, a text that starts ``skipped (``) are written
+        into ``metadata``, so the record alone tells "not requested" from "requested, no answer"; the error is written
+        only when no prediction is given, so a record never holds both. A prediction gives the record its ``bgc_mac_role``
+        (``secondary_opinion``), its ``bgc_mac_top_probability`` (the probability of the predicted class) and the
+        measured-correctness note; BGC-MAC sets no class (nothing below reads the prediction).
         ``bgc_mac_method`` is the provenance label of the BGC-MAC values
         (``upstream:bgc-mac@zenodo-<record>``); it defaults to that label when a prediction
         is given and to ``not_computed`` otherwise. ``mibig_hit_unread`` is why the MIBiG hit
@@ -464,8 +502,14 @@ class ChemicalClassifier:
                 f"record's SMILES {smiles!r}"
             )
         cf_method = classyfire.method if classyfire is not None else METHOD_NOT_COMPUTED
-        # A prediction proves the run asked for CHAMOIS, whatever the caller passed (T101).
+        # A prediction proves the run asked for CHAMOIS, whatever the caller passed (T101); the same for BGC-MAC (T455).
         chamois_requested = bool(chamois_requested) or chamois is not None
+        bgc_mac_requested = bool(bgc_mac_requested) or bgc_mac_prediction is not None
+        # The probability of the class BGC-MAC named: upstream's own `confidence` (`prob_dict[top_class]`), read from the
+        # probabilities it returned and never recomputed; None when the caller passed no probabilities.
+        bgc_mac_top_probability = (
+            bgc_mac_probabilities.get(bgc_mac_prediction) if bgc_mac_prediction is not None and bgc_mac_probabilities else None
+        )
 
         meta: dict[str, Any] = {
             "source": "ChemicalClassifier",
@@ -473,6 +517,7 @@ class ChemicalClassifier:
             "monomer_count": len(monomers),
             "monomers": monomers,
             "chamois_requested": chamois_requested,
+            "bgc_mac_requested": bgc_mac_requested,
             "provenance": {
                 "classyfire": cf_method,
                 "npclassifier": np_method,
@@ -540,6 +585,9 @@ class ChemicalClassifier:
             confidence=None,
             bgc_mac_prediction=bgc_mac_prediction,
             bgc_mac_probabilities=bgc_mac_probabilities,
+            bgc_mac_top_probability=bgc_mac_top_probability,
+            bgc_mac_role=BGC_MAC_ROLE if bgc_mac_prediction is not None else None,
+            bgc_mac_correctness_note=BGC_MAC_CORRECTNESS_NOTE if bgc_mac_prediction is not None else None,
             chamois=chamois,
             method=rule_method,
             metadata=meta,
@@ -1005,6 +1053,7 @@ class ChemicalClassifier:
         output_path: Path | None = None,
         output_tsv: Path | None = None,
         log_file: Path | None = None,
+        bgc_mac: bool = False,
         skip_bgc_mac: bool = False,
         skip_npclassifier: bool = False,
         npclassifier_driver: NPClassifierDriver | None = None,
@@ -1014,6 +1063,13 @@ class ChemicalClassifier:
     ) -> ChemicalClassificationReport:
         """Process a sample results directory or JSON file through Step 3 Chemical Classification.
 
+        ``bgc_mac`` (opt-in, off by default; decision 55, T455) runs BGC-MAC, one batch-driver run over the distinct
+        region GenBank files of the sample, and logs its measured correctness
+        (:data:`~funsuite_bgc_np.bgc_mac_map.BGC_MAC_CORRECTNESS_NOTE`); its answer is a secondary opinion that sets no
+        class. Left out, no BGC-MAC run happens, every ``bgc_mac_*`` field stays ``None``, the report says
+        ``metadata.bgc_mac = "not_requested"`` and every record's ``metadata.bgc_mac_error`` starts ``skipped (``.
+        ``skip_bgc_mac`` is the accepted no-op of ``--skip-bgc-mac`` (BGC-MAC is off unless ``bgc_mac=True``): it only
+        changes that error to ``skipped (--skip-bgc-mac)``, and with ``bgc_mac=True`` it is a ``ValueError``.
         ``chamois`` (opt-in, off by default; decision 15, T101) runs CHAMOIS, one run over the
         distinct region GenBank files of the sample, its staged input, HDF5 output and JSON
         export kept in ``chamois/`` next to the JSON report; left out, no CHAMOIS run happens and
@@ -1029,6 +1085,8 @@ class ChemicalClassifier:
         Raises :class:`~funsuite_bgc_np.step_reports.ReportInputError` (before anything is
         written) when the sample has no report, the file is not JSON or it is not a report.
         """
+        if bgc_mac and skip_bgc_mac:
+            raise ValueError("bgc_mac=True and skip_bgc_mac=True contradict each other: BGC-MAC is opt-in (decision 55)")
         log = setup_logger(log_file)
         step_input = self.read_input(input_path)
         source_json, sample_dir, records = step_input.source_json, step_input.sample_dir, step_input.records
@@ -1049,7 +1107,7 @@ class ChemicalClassifier:
                 "Step 3 read %s, a Step 1 report: %s is missing (run `funsuite chemical-structure %s` to write it). "
                 "%d of %d BGC(s) carry a predicted structure in it; the NPClassifier and ClassyFire fields "
                 "(they classify a structure) stay null for the other %d. The MIBiG-hit class, the "
-                "FunSuite rule class and BGC-MAC do not need one.",
+                "FunSuite rule class (and BGC-MAC, when asked for) do not need one.",
                 source_json, (sample_dir / CHEMICAL_STRUCTURE_REPORT).as_posix(), sample_dir,
                 with_structure, len(records), len(records) - with_structure,
             )
@@ -1059,20 +1117,19 @@ class ChemicalClassifier:
         # The region GenBank file of each BGC, located by its coordinates (T102); BGC-MAC and
         # CHAMOIS read the same file.
         regions: list[RegionLookup] = (
-            [(None, None)] * len(records)
-            if skip_bgc_mac and not chamois
-            else self._locate_regions(records, sample_dir)
+            self._locate_regions(records, sample_dir) if bgc_mac or chamois else [(None, None)] * len(records)
         )
 
-        # BGC-MAC (upstream EvoCatalysis code, T43): one driver run in funsuite-bgc-mac-map for
-        # every region of the sample (T85); every miss is recorded, never skipped silently.
+        # BGC-MAC (upstream EvoCatalysis code, T43), opt-in since decision 55 (T455): one driver run in
+        # funsuite-bgc-mac-map for every region of the sample (T85); every miss is recorded, never skipped silently.
         mac_warnings: list[dict[str, Any]] = []
         mac_esm_batching: dict[int, str] = {}
-        mac_results = (
-            {}
-            if skip_bgc_mac
-            else self._run_bgc_mac_batch(records, regions, mac_warnings, log, mac_esm_batching)
-        )
+        mac_results: dict[int, tuple[str, dict[str, float] | None, str]] = {}
+        if not bgc_mac:
+            log.info("BGC-MAC not requested (pass --bgc-mac to run it); every bgc_mac block stays null")
+        else:
+            log.info("BGC-MAC requested (opt-in, a secondary opinion that sets no class). %s", BGC_MAC_CORRECTNESS_NOTE)
+            mac_results = self._run_bgc_mac_batch(records, regions, mac_warnings, log, mac_esm_batching)
 
         # CHAMOIS (T51), opt-in (T101): one `chamois predict --cds` run in funsuite-chamois for
         # every distinct region of the sample; ChemOnt classes from the genes, beside (never into)
@@ -1220,10 +1277,10 @@ class ChemicalClassifier:
                 smiles, service=CONSUMER_CLASSYFIRE, skipped=skip_classyfire,
                 withheld=partial or bool(route_reason), answered=cf_result is not None, warnings_of=cf_warning_of,
             )
-            if skip_bgc_mac:
-                mac_error: str | None = BGC_MAC_SKIPPED_REASON
+            if bgc_mac:
+                mac_error: str | None = "; ".join(mac_miss_of.get(rec["bgc_id"], [])) or mac_run_wide
             else:
-                mac_error = "; ".join(mac_miss_of.get(rec["bgc_id"], [])) or mac_run_wide
+                mac_error = BGC_MAC_SKIPPED_REASON if skip_bgc_mac else BGC_MAC_NOT_REQUESTED_ERROR
             classification = self.classify_bgc(
                 bgc_id=rec["bgc_id"],
                 consensus_class=rec["consensus_class"],
@@ -1241,6 +1298,7 @@ class ChemicalClassifier:
                 chamois=chamois_results.get(index),
                 chamois_requested=chamois,
                 chamois_error=chamois_miss_of.get(rec["bgc_id"]) or chamois_run_wide,
+                bgc_mac_requested=bgc_mac,
                 bgc_mac_error=mac_error,
                 structure_completeness=completeness,
                 withheld=withheld,
@@ -1251,7 +1309,7 @@ class ChemicalClassifier:
                 structure_source=route.source,
                 structure_route_reason=route.reason,
             )
-            if not (skip_bgc_mac and not chamois):
+            if bgc_mac or chamois:
                 # The file BGC-MAC and CHAMOIS read for this BGC (null: none was located; the
                 # reason is in their warnings).
                 region = regions[index][0]
@@ -1281,6 +1339,10 @@ class ChemicalClassifier:
         )
         np_classified = sum(1 for c in classifications if c.metadata.get("npclassifier"))
         cf_classified = sum(1 for c in classifications if c.metadata.get("classyfire"))
+        # How many of those classes are of the compound without stereochemistry (T462): the service answered the flat entity.
+        cf_stereo_free = sum(
+            1 for c in classifications if (c.metadata.get("classyfire") or {}).get("matched_on") == MATCH_STEREO_FREE
+        )
 
         report = ChemicalClassificationReport(
             sample_id=sample_id,
@@ -1316,9 +1378,17 @@ class ChemicalClassifier:
                 # metadata.mibig_chemical_class_reason says why it has none.
                 "mibig_chemical_class_classified": sum(1 for c in classifications if c.mibig_chemical_class),
                 "mibig_chemical_class_warnings": mibig_warnings,
-                "bgc_mac_method": METHOD_NOT_COMPUTED if skip_bgc_mac else METHOD_BGC_MAC,
+                # BGC-MAC is opt-in (decision 55, T455): `not_requested` for a run that did not ask for it, with the
+                # way to ask in `bgc_mac_reason`; `requested` for one that did, with its role and measured
+                # correctness. `bgc_mac_skipped` keeps its older meaning (BGC-MAC did not run because the run
+                # did not ask for it).
+                "bgc_mac": BGC_MAC_REQUESTED if bgc_mac else BGC_MAC_NOT_REQUESTED,
+                "bgc_mac_reason": None if bgc_mac else BGC_MAC_NOT_REQUESTED_REASON,
+                "bgc_mac_role": BGC_MAC_ROLE if bgc_mac else None,
+                "bgc_mac_correctness_note": BGC_MAC_CORRECTNESS_NOTE if bgc_mac else None,
+                "bgc_mac_method": METHOD_BGC_MAC if bgc_mac else METHOD_NOT_COMPUTED,
                 "bgc_mac_classified": sum(1 for c in classifications if c.bgc_mac_prediction),
-                "bgc_mac_skipped": skip_bgc_mac,
+                "bgc_mac_skipped": not bgc_mac,
                 "bgc_mac_warnings": mac_warnings,
                 "chamois": chamois_run,
                 "chamois_classified": len(chamois_results),
@@ -1341,6 +1411,7 @@ class ChemicalClassifier:
                 "classyfire_skipped": skip_classyfire,
                 "classyfire_unique_smiles": len(unique_smiles),
                 "classyfire_classified": cf_classified,
+                "classyfire_stereo_free": cf_stereo_free,
                 "classyfire_requests_sent": cf_client.requests_sent if cf_client else 0,
                 "classyfire_queries_submitted": cf_client.queries_submitted if cf_client else 0,
                 "classyfire_cache_hits": cf_client.cache_hits if cf_client else 0,
@@ -1385,7 +1456,11 @@ class ChemicalClassifier:
         assessed). The last two columns, ``structure_route`` and ``structure_source`` (T230), are the
         Step 2 record's, copied: the route (``A_ASSEMBLE`` ... ``SKIP``) and where the SMILES came from
         (``assembled`` or ``none``), each ``N/A`` for a Step 2 report written before the route existed.
-        Appended after the columns of earlier versions, which keep their place and name.
+        Appended after the columns of earlier versions, which keep their place and name. ``bgc_mac_top_probability`` and
+        ``bgc_mac_role`` (T455) are BGC-MAC's secondary-opinion fields (``N/A`` when BGC-MAC was not run: it is opt-in). The last column,
+        ``classyfire_matched_on`` (T462), says how ClassyFire's answer was matched: ``exact_inchikey`` or ``stereo_free_inchikey`` (the
+        ``classyfire_*`` labels are then the class of the compound without stereochemistry), and ``N/A`` when ClassyFire gave no answer
+        for the BGC or the record does not say (never inferred).
         """
         tsv_path.parent.mkdir(parents=True, exist_ok=True)
         headers = [
@@ -1409,6 +1484,9 @@ class ChemicalClassifier:
             "structure_completeness",
             "structure_route",
             "structure_source",
+            "bgc_mac_top_probability",
+            "bgc_mac_role",
+            "classyfire_matched_on",
         ]
         with open(tsv_path, "w", encoding="utf-8", newline="") as f:
             writer = csv.writer(f, delimiter="\t")
@@ -1439,5 +1517,8 @@ class ChemicalClassifier:
                     c.structure_completeness.status if c.structure_completeness is not None else "N/A",
                     c.structure_route or "N/A",
                     c.structure_source or "N/A",
+                    f"{c.bgc_mac_top_probability:.4f}" if c.bgc_mac_top_probability is not None else "N/A",
+                    c.bgc_mac_role or "N/A",
+                    (c.metadata.get("classyfire") or {}).get("matched_on") or "N/A",
                 ])
         return tsv_path

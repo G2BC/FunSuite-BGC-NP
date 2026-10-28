@@ -104,6 +104,7 @@ function readTool(raw: unknown): StepToolStatus | null {
     missing: count(raw.missing),
     reasons: reasons as StepStatusReason[],
     note: text(raw.note),
+    caveat: text(raw.caveat),
     rest: raw.rest === null || raw.rest === undefined ? null : readRestSummary(raw.rest),
   };
 }
@@ -199,6 +200,14 @@ export function missingToolLines(status: StepStatus): StepToolLine[] {
     .sort((a, b) => order.indexOf(a.state) - order.indexOf(b.state))
     .map((t) => toolLine(t, status.unit));
 }
+
+/**
+ * What the step says about answers it counted as answered (T462: ClassyFire's class of N BGCs is of the compound without stereochemistry), by tool.
+ * The summary sentence of a `complete` step already carries it (`step_status.describe`); a page that lists the tools instead of the summary
+ * (`degraded`, `failed`) prints these lines.
+ */
+export const caveatLines = (status: StepStatus): { tool: string; label: string; text: string }[] =>
+  status.tools.flatMap((t) => (t.caveat ? [{ tool: t.tool, label: t.label, text: t.caveat }] : []));
 
 /** The tools that answered every eligible item, by label. */
 export const answeredLabels = (status: StepStatus): string[] => status.tools.filter((t) => t.state === 'answered' && !t.supporting).map((t) => t.label);

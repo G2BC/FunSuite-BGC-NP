@@ -77,11 +77,10 @@ ALL_PIPELINE_TOOLS = [
     {"id": "ripp", "name": "Fungal RiPP Hunter (FunSuite heuristic)", "stage": _STRUCTURE},
     {"id": "raichu", "name": "RAIChU Enzymatic Synthesis", "stage": _STRUCTURE},
     {"id": "bgcmap", "name": "BGC-MAP Cross-Modal Match", "stage": _STRUCTURE},
-    # PARAS (T243, opt-in): upstream's standard PARAS model as a fourth A-domain predictor, run locally in funsuite-paras;
-    # its card is `bypassed` ("not requested") unless the launcher's box was ticked (no card may claim it ran, T11).
-    {"id": "paras", "name": "PARAS (A-domain substrates, local; optional)", "stage": _STRUCTURE, "optIn": True},
-    # Chemical Classification
-    {"id": "bgcmac", "name": "BGC-MAC (Biosynthetic Ensemble)", "stage": _CLASSIFICATION},
+    # PARAS (T243; on by default since T453, decision 56): upstream's standard PARAS model as an A-domain predictor, run locally in
+    # funsuite-paras; its card is `bypassed` ("not requested") when the launcher's box was unticked (no card may claim it ran, T11).
+    {"id": "paras", "name": "PARAS (A-domain substrates, local)", "stage": _STRUCTURE},
+    # Chemical Classification. BGC-MAC has no card: decision 55 (T455) retired it from the web, so a web job never runs it.
     # NPClassifier (T38, T191): upstream NP-Classifier run locally in funsuite-npclassifier on every
     # unique Chemical Structure SMILES (no service, no network); a failed or skipped run leaves the
     # npclassifier_* fields null (see metadata.npclassifier_warnings).

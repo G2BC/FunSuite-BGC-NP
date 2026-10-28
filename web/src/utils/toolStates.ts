@@ -83,17 +83,16 @@ export const BIOACTIVITY_SCORES_NOT_COMPUTED_REASON = 'no bioactivity predictor 
 /** `provenance.scaffold_family = not_computed`: no tool produces it (`docs/chemical_classification.md`). */
 export const SCAFFOLD_NOT_COMPUTED_REASON = 'no tool produces a scaffold family';
 
-export type ClassificationToolId = 'bgc_mac' | 'npclassifier' | 'classyfire' | 'chamois' | 'mibig_class' | 'scaffold';
+export type ClassificationToolId = 'npclassifier' | 'classyfire' | 'chamois' | 'mibig_class' | 'scaffold';
 export type BioactivityToolId = 'pikachu' | 'admet_ai' | 'deeppk' | 'bioactivity_scores';
 export type StructureToolId = 'structure_routing' | 'a_domain_calls' | 'raichu' | 'bgc_map' | 'ripp_hunter' | 'paras';
 export type ToolId = ClassificationToolId | BioactivityToolId | StructureToolId;
 
 /** The tools of each step, in the order a page lists them. */
-export const CLASSIFICATION_TOOLS: readonly ClassificationToolId[] = ['npclassifier', 'classyfire', 'bgc_mac', 'chamois', 'mibig_class', 'scaffold'];
+export const CLASSIFICATION_TOOLS: readonly ClassificationToolId[] = ['npclassifier', 'classyfire', 'chamois', 'mibig_class', 'scaffold'];
 export const BIOACTIVITY_TOOLS: readonly BioactivityToolId[] = ['pikachu', 'admet_ai', 'deeppk', 'bioactivity_scores'];
 
 export const TOOL_LABELS: Readonly<Record<ToolId, string>> = {
-  bgc_mac: 'BGC-MAC',
   npclassifier: 'NP-Classifier',
   classyfire: 'ClassyFire',
   chamois: 'CHAMOIS',
@@ -111,12 +110,22 @@ export const TOOL_LABELS: Readonly<Record<ToolId, string>> = {
   paras: 'PARAS (A-domain predictor)',
 };
 
-/** The tools a run has to ask for (`--chamois`, `--deeppk`): their absence is a choice, never a failure. */
+/** The tools a run asks for or turns off by choice (`--chamois`, `--deeppk`, `--no-paras`): their absence is a choice, never a failure. */
 export const OPT_IN_TOOLS: ReadonlySet<ToolId> = new Set<ToolId>(['chamois', 'deeppk', 'paras']);
 
-/** How a run asks for PARAS (T243, opt-in), per execution path: the sentence the About page, the CLI help and the config share. */
+/**
+ * The tools of `OPT_IN_TOOLS` that are ON by default (T453, board decision 56: PARAS): a run that left one out turned it off (`--no-paras`),
+ * which is not "opt-in", so the page words it as turned off and never as "Not requested (opt-in)".
+ */
+export const DEFAULT_ON_TOOLS: ReadonlySet<ToolId> = new Set<ToolId>(['paras']);
+
+/**
+ * How a run has PARAS (T243; ON BY DEFAULT since T453, board decision 56), per execution path: the sentence the About page, the CLI help and
+ * the config share. It says why a record can lack a PARAS call: the run turned PARAS off, or the report was written before T453, when PARAS
+ * was opt-in.
+ */
 export const PARAS_HOW_TO_ENABLE =
-  'run funsuite chemical-structure --paras, set chemical_structure.paras.enabled: true in the Snakemake config, or tick the PARAS box in the launcher';
+  'run funsuite chemical-structure without --no-paras, leave chemical_structure.paras.enabled at its default (true) in the Snakemake config, or keep the PARAS box of the launcher ticked (PARAS is on by default: this run turned it off, or its report was written before PARAS became the default)';
 
 /** How a run asks for an opt-in tool, per execution path (the one sentence the launcher, the CLI help and the config share). */
 export const OPT_IN_HOW_TO: Readonly<Partial<Record<ToolId, string>>> = {
@@ -152,7 +161,7 @@ const hasNumber = (value: unknown): boolean => typeof value === 'number' && Numb
 function missing(
   tool: ToolId,
   record: ChemicalClassification | BioactivityProperties,
-  service: 'classyfire' | 'npclassifier' | 'bgc_mac' | 'molecular_weight' | 'admet_ai',
+  service: 'classyfire' | 'npclassifier' | 'molecular_weight' | 'admet_ai',
   withheldKey: 'classyfire' | 'npclassifier' | 'molecular_weight' | 'admet_ai' | null
 ): ToolState {
   const withheld = withheldKey ? withheldReason(record, withheldKey) : null;
@@ -178,8 +187,6 @@ export function classificationToolState(cc: ChemicalClassification | null | unde
       const answered = [cc.npclassifier_pathway, cc.npclassifier_superclass, cc.npclassifier_class].some(hasText);
       return answered ? state(tool, 'answered') : missing(tool, cc, 'npclassifier', 'npclassifier');
     }
-    case 'bgc_mac':
-      return hasText(cc.bgc_mac_prediction) ? state(tool, 'answered') : missing(tool, cc, 'bgc_mac', null);
     case 'chamois': {
       const chamois = chamoisState(cc);
       if (!chamois || chamois.kind === 'unknown' || chamois.kind === 'no_answer') return state(tool, 'no_answer');

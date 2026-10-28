@@ -185,8 +185,8 @@ CHEMICAL_STRUCTURE_ROUTES_TSV = CHEMICAL_STRUCTURE_DIR / ROUTES_TSV_NAME
 CHEMICAL_STRUCTURE_SVG_DIR = CHEMICAL_STRUCTURE_DIR / "raichu"
 #: The web tool cards of Step 2 (job_manager), all filled from the Step 2 report (T87).
 CHEMICAL_STRUCTURE_TOOL_CARDS = ("tractability", "stachelhaus_nn", "ripp", "raichu", "bgcmap")
-#: The opt-in PARAS card of Step 2 (T243): `bypassed` from the start unless the launcher's box was ticked, then filled
-#: from the report's `metadata.paras` like the others.
+#: The PARAS card of Step 2 (T243; on by default since T453): `bypassed` from the start when the launcher's box was unticked, else
+#: filled from the report's `metadata.paras` like the others.
 CHEMICAL_STRUCTURE_PARAS_CARD = "paras"
 #: The Step 1 cards of the mining tools `discover_bgcs` runs one after another. The consolidation's
 #: own cards (`mibig_blast`, `bigscape`, `consensus`, `corefinder`) turn running and completed from the
@@ -199,8 +199,8 @@ MINING_CARDS = ("antismash", "fbgm", "funbgcex", "cassis", "starfish", "icsbgc")
 MIBIG_SEARCH_SKIPPED = "MIBiG search skipped"
 #: What the card of an opt-in tool (decision 15) says when the launcher's box was not ticked.
 CHAMOIS_NOT_REQUESTED = "Not requested: CHAMOIS did not run (opt-in, nothing to send anywhere)"
-PARAS_NOT_REQUESTED = "Not requested: PARAS did not run (opt-in, local; predictor_calls hold the other predictors only)"
-#: The PARAS model a web job asks when the launcher's box is ticked: the standard model only. The all-substrates model
+PARAS_NOT_REQUESTED = "Not requested: PARAS did not run (turned off with the launcher's box; predictor_calls hold the other predictors only)"
+#: The PARAS model a web job asks (the launcher's box is ticked by default): the standard model only. The all-substrates model
 #: (about 7.3 GB of memory) and PARASECT are `funsuite chemical-structure --paras-model` / `chemical_structure.paras.model` choices (T243).
 CHEMICAL_STRUCTURE_PARAS_MODEL = PARAS_DEFAULT_MODEL
 DEEPPK_NOT_REQUESTED = "Not requested: no SMILES was sent to the Deep-PK server"
@@ -300,8 +300,8 @@ class JobPipelineReporter(PipelineReporter):
             return "stachelhaus_nn"
         if "raichu" in n or "structure" in n:
             return "raichu"
-        if "bgc-mac" in n or "bgc_mac" in n or "classification" in n:
-            return "bgcmac"
+        # Chemical Classification has no card of its own and a web job runs no BGC-MAC (decision 55, T455): its tools'
+        # cards (NP-Classifier, ClassyFire, CHAMOIS) are filled from the report by `_report_*_status`.
         if "admet" in n:
             return "admet_ai"
         if "bioactivity" in n or "pikachu" in n:
@@ -1102,8 +1102,11 @@ def _report_classyfire_status(
             artifact,
         )
     else:
+        # T462: how many of the classes are of the compound without stereochemistry (the service answered the stereo-free entity)
+        stereo_free = int(meta.get("classyfire_stereo_free", 0) or 0)
+        flat = f" ({stereo_free} of them the class of the compound without stereochemistry)" if stereo_free else ""
         snippet = (
-            f"{classified} BGC(s) classified, {failed} SMILES unclassified/failed, "
+            f"{classified} BGC(s) classified{flat}, {failed} SMILES unclassified/failed, "
             f"{meta.get('classyfire_queries_submitted', 0)} quer(y/ies) submitted, "
             f"{meta.get('classyfire_cache_hits', 0)} cache hit(s){held}"
         )
@@ -1254,7 +1257,7 @@ def chemical_structure_command(
     sample_out_dir: Path,
     log_dir: Path,
     cpus: int | None = None,
-    paras: bool = False,
+    paras: bool = True,
 ) -> list[str]:
     """The ``funsuite chemical-structure`` call of a web job (T87), run with ``python`` (``chemical_structure_python``).
 
@@ -1262,7 +1265,8 @@ def chemical_structure_command(
     the RiPP hunter (:data:`CHEMICAL_STRUCTURE_ENGINE`, :data:`CHEMICAL_STRUCTURE_SKIPPED`), the sample's antiSMASH
     directory, and the output-contract paths the Snakemake rule declares. Its own run logs go
     under ``log_dir``. ``--cpus`` is the job's allocation (``None``: every available CPU, T100). ``paras`` (the
-    launcher's PARAS box, opt-in, T243) adds ``--paras --paras-model paras``: the standard model, never another.
+    launcher's PARAS box, ticked by default since T453) passes ``--paras --paras-model paras`` (the standard model, never another),
+    or ``--no-paras`` when the box is unticked: ``funsuite chemical-structure`` asks PARAS unless told not to.
     """
     return [
         str(python),
@@ -1287,7 +1291,7 @@ def chemical_structure_command(
         str(resolve_cpus(cpus)),
         "--log-dir",
         str(log_dir),
-        *(["--paras", "--paras-model", CHEMICAL_STRUCTURE_PARAS_MODEL] if paras else []),
+        *(["--paras", "--paras-model", CHEMICAL_STRUCTURE_PARAS_MODEL] if paras else ["--no-paras"]),
     ]
 
 
@@ -1386,7 +1390,7 @@ def job_parameters(
     icsbgc_skip_cassis: bool,
     deeppk: bool,
     chamois: bool,
-    paras: bool = False,
+    paras: bool = True,
     cupp: bool = False,
 ) -> dict[str, Any]:
     """The thresholds and switches a web job runs with, the record stored as
@@ -1559,11 +1563,15 @@ def job_parameters(
             # The structure routing's two constants (T228, T235; no option anywhere, so the job runs these): copied from the
             # table, with every key it has, never retyped. The mapping's own digests are the Step 2 report's `routing`.
             "routing": defaults("structure_routing"),
-            # PARAS (opt-in, T243): asked or not and, asked, which model, record and code answer (the constants of paras.py).
+            # PARAS (on by default, T243, T453): asked or not and, asked, which model, record and code answer (the constants of paras.py).
             "paras": {"requested": bool(paras), **(_paras_parameters() if paras else {})},
+            # Which of an A domain's calls the structure uses (T453, decision 56): the order, the provisional PARAS floor and the
+            # rule's version, copied from the table, never retyped; a constant of the code, so no option sets it.
+            "substrate_selection": defaults("substrate_selection"),
         },
         CHEMICAL_CLASSIFICATION: {
-            "bgc_mac": {"esm_working_set_mb": esm_mb},
+            # BGC-MAC is opt-in and retired from the web (decision 55, T455): a web job never asks for it.
+            "bgc_mac": {"requested": False},
             # Local run (T191): no setting to tune, so the record names what answers: the pinned
             # upstream code and the model files of the Zenodo record.
             "npclassifier": {
@@ -2132,7 +2140,7 @@ def _mark_cards_that_will_not_run(
     skip_corefinder: bool,
     chamois: bool,
     deeppk: bool,
-    paras: bool = False,
+    paras: bool = True,
 ) -> None:
     """Turn the card of every tool this job will not run to ``bypassed``, before Step 1 starts (T122).
 
@@ -2338,7 +2346,6 @@ def _run_chemical_steps(
     chemical_classification_out = sample_out_dir / CHEMICAL_CLASSIFICATION_JSON
     chemical_classification_tsv = sample_out_dir / CHEMICAL_CLASSIFICATION_TSV
 
-    job_manager.update_tool_status(job_id, "bgcmac", "running")
     job_manager.update_tool_status(job_id, "npclassifier", "running")
     job_manager.update_tool_status(job_id, "classyfire", "running")
     if chamois:
@@ -2363,13 +2370,10 @@ def _run_chemical_steps(
         input_path=chemical_structure_out,
         output_path=chemical_classification_out,
         output_tsv=chemical_classification_tsv,
+        bgc_mac=False,  # decision 55 (T455): BGC-MAC is opt-in on the CLI and in Snakemake, never run by a web job
         chamois=chamois,
     )
 
-    mac_count = sum(1 for c in report3.classifications if c.bgc_mac_prediction)
-    job_manager.update_tool_status(
-        job_id, "bgcmac", "completed", f"{mac_count} BGC-MAC attention scored", str(chemical_classification_out)
-    )
     _report_npclassifier_status(job_manager, job_id, report3.metadata, chemical_classification_out)
     _report_classyfire_status(job_manager, job_id, report3.metadata, chemical_classification_out)
     _report_chamois_status(job_manager, job_id, report3.metadata, chemical_classification_out)
@@ -2459,7 +2463,7 @@ def run_pipeline_worker(
     icsbgc_skip_cassis: bool = False,
     deeppk: bool = False,
     chamois: bool = False,
-    paras: bool = False,
+    paras: bool = True,
     cupp: bool = False,
     job_manager: JobManager = global_job_manager,
 ) -> None:
@@ -2480,10 +2484,10 @@ def run_pipeline_worker(
     it nothing is sent and the Deep-PK card is ``bypassed``. ``chamois`` (the launcher's CHAMOIS
     box, off by default; decision 15, T101) runs CHAMOIS in Step 3 (in-process, through its own
     conda env, ``FUNSUITE_CHAMOIS_ENV``; nothing is sent anywhere) and verifies it before Step 1
-    starts; without it no CHAMOIS run happens and its card is ``bypassed``. ``paras`` (the launcher's PARAS box, off by
-    default; T243) adds PARAS's standard model as a fourth A-domain predictor of Step 2 (``--paras``, in the
-    ``funsuite-paras`` env, nothing sent anywhere), verified with the Step 2 interpreter before Step 1 starts; without it
-    its card is ``bypassed``. ``cupp`` (the job's opt-in CUPP option, off by default; T339) adds BGC Annotate's cupp annotator
+    starts; without it no CHAMOIS run happens and its card is ``bypassed``. ``paras`` (the launcher's PARAS box, ticked by
+    default since T453, board decision 56) asks PARAS's standard model about the A domains of Step 2 (``--paras``, in the
+    ``funsuite-paras`` env, nothing sent anywhere), verified with the Step 2 interpreter before Step 1 starts; unticked
+    (``--no-paras``) its card is ``bypassed``. ``cupp`` (the job's opt-in CUPP option, off by default; T339) adds BGC Annotate's cupp annotator
     (CUPP 4.0.0 with its 2023.1 library, local), verified with the other annotators' tools before BGC Mining starts; without
     it the report records cupp ``not_requested``.
 
@@ -2948,7 +2952,7 @@ def launch_pipeline_async(
     icsbgc_skip_cassis: bool = False,
     deeppk: bool = False,
     chamois: bool = False,
-    paras: bool = False,
+    paras: bool = True,
     cupp: bool = False,
     job_manager: JobManager = global_job_manager,
 ) -> str:

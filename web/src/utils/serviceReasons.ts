@@ -1,11 +1,11 @@
 /**
  * Why a record has no answer from a tool (T141, T429). The Chemical Classification and Bioactivity & Properties steps write it into the
  * record's `metadata` in the way of `chamois_error`: `<tool>_error` is the tool's own failure message for this BGC's SMILES
- * (e.g. `HTTP 500 from ClassyFire ...`, upstream NP-Classifier's own exception text, a BGC-MAC warning for the BGC),
+ * (e.g. `HTTP 500 from ClassyFire ...`, upstream NP-Classifier's own exception text),
  * `skipped (--skip-<tool>, or <tool>.enabled: false in the config)` or `no predicted SMILES`, and
  * `<tool>_http_status` the failure's HTTP status when it had one (NP-Classifier runs locally since T191 and records none; an
  * older report's is still shown). It is absent when the tool answered, for a structure withheld on purpose (`metadata.withheld`,
- * `utils/structureCompleteness.ts`) and in a report older than the key (T141 for the two services, T429 for BGC-MAC and
+ * `utils/structureCompleteness.ts`) and in a report older than the key (T141 for the two services, T429 for
  * ADMET-AI, T430 for BGC-MAP, RAIChU and the RiPP hunter), in which case a view says the record gives no reason. Only what the report recorded is read: nothing is inferred
  * from the SMILES.
  *
@@ -15,7 +15,7 @@
 export type ClassificationService = 'classyfire' | 'npclassifier';
 
 /** Every tool whose record can carry a `<tool>_error` (Chemical Classification and Bioactivity & Properties). */
-export type ToolService = ClassificationService | 'bgc_mac' | 'chamois' | 'molecular_weight' | 'admet_ai' | 'deeppk' | StructureService;
+export type ToolService = ClassificationService | 'chamois' | 'molecular_weight' | 'admet_ai' | 'deeppk' | StructureService;
 
 /**
  * The Chemical Structure tools whose record can carry a `<tool>_error` (T430, `metadata.bgc_map_error`, `raichu_error`,
@@ -48,7 +48,7 @@ export function serviceReason(record: WithMetadata | null | undefined, service: 
 
 /**
  * The first words of a `<tool>_error` the run wrote because it was told not to run the tool (`chemical_classification.skipped_reason`,
- * `BGC_MAC_SKIPPED_REASON`, `bioactivity_properties.ADMET_AI_SKIPPED_REASON`): `skipped (--skip-<tool>, ...)`. It is the producer's
+ * `bioactivity_properties.ADMET_AI_SKIPPED_REASON`): `skipped (--skip-<tool>, ...)`. It is the producer's
  * own word, so a record that says it is a skipped tool and one that does not is a failed one (`tests/test_chemical_classification.py`
  * pins the prefix on the Python side and `toolStates.test.mjs` on this one).
  */

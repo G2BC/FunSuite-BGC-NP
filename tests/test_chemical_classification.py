@@ -79,7 +79,11 @@ from funsuite_bgc_np.npclassifier import (
     smiles_from_input,
     unique_smiles,
 )
+from funsuite_bgc_np.bgc_mac_map import BGC_MAC_CORRECTNESS_NOTE
 from funsuite_bgc_np.chemical_classification import (
+    BGC_MAC_NOT_REQUESTED_ERROR,
+    BGC_MAC_NOT_REQUESTED_REASON,
+    BGC_MAC_SKIPPED_REASON,
     CLASS_RULE_METHOD,
     ChemicalClassifier,
     mibig_class_of_hit,
@@ -593,7 +597,6 @@ class TestChemicalClassifier:
         cf_transport = FakeCfTransport({})
         report = classifier.process_sample(
             sample_dir,
-            skip_bgc_mac=True,
             npclassifier_driver=driver,
             classyfire_client=make_cf_client(tmp_path, cf_transport),
         )
@@ -636,7 +639,7 @@ class TestChemicalClassifier:
         driver = ScriptedDriver({ASPIRIN: ASPIRIN_ANSWER, "not-a-smiles": UPSTREAM_ERROR})
 
         report = ChemicalClassifier().process_sample(
-            sample_dir, skip_bgc_mac=True, npclassifier_driver=driver, skip_classyfire=True
+            sample_dir, npclassifier_driver=driver, skip_classyfire=True
         )
 
         by_id = {c.bgc_id: c for c in report.classifications}
@@ -681,7 +684,7 @@ class TestChemicalClassifier:
         )
         driver = ScriptedDriver({ASPIRIN: ASPIRIN_ANSWER})
         report = ChemicalClassifier().process_sample(
-            sample_dir, skip_bgc_mac=True, skip_npclassifier=True, npclassifier_driver=driver,
+            sample_dir, skip_npclassifier=True, npclassifier_driver=driver,
             skip_classyfire=True,
         )
         assert driver.calls == []
@@ -715,7 +718,7 @@ class TestChemicalClassifier:
 
         driver = ScriptedDriver({ASPIRIN: ASPIRIN_ANSWER})
         report = classifier.process_sample(
-            sample_dir, skip_bgc_mac=True, npclassifier_driver=driver, skip_classyfire=True
+            sample_dir, npclassifier_driver=driver, skip_classyfire=True
         )
         by_id = {c.bgc_id: c for c in report.classifications}
         assert by_id["BGC_001_scaffold_1"].mibig_chemical_class == "PKS"
@@ -985,7 +988,7 @@ class TestRegionLookup:
             patch("funsuite_bgc_np.bgc_mac_map.run_bgc_mac_map_batch", return_value=answer) as batch,
         ):
             report = ChemicalClassifier().process_sample(
-                sample_dir, skip_npclassifier=True, skip_classyfire=True
+                sample_dir, bgc_mac=True, skip_npclassifier=True, skip_classyfire=True
             )
         # region002 holds two BGCs: one driver job, its answer given to both.
         assert {k: v.name for k, v in batch.call_args.kwargs["mac_jobs"].items()} == {
@@ -1006,13 +1009,49 @@ class TestRegionLookup:
         assert [c.metadata.get("bgc_mac_error") for c in report.classifications] == [
             "no CDS translation to embed", None, None,
         ]
-        # Nothing reads a region when BGC-MAC is skipped and CHAMOIS was not requested (opt-in, T101).
-        report = ChemicalClassifier().process_sample(
-            sample_dir, skip_bgc_mac=True, skip_npclassifier=True, skip_classyfire=True
-        )
-        assert all("region_genbank_file" not in c.metadata for c in report.classifications)
-        # A skipped BGC-MAC says so on every record (T429): the only flag that skips it names itself.
-        assert {c.metadata["bgc_mac_error"] for c in report.classifications} == {"skipped (--skip-bgc-mac)"}
+        # A record BGC-MAC answered is a secondary opinion (decision 55, T455): the probability of its class, its role and
+        # the measured correctness; one it did not answer holds none of the three.
+        terpene_record = report.classifications[1]
+        assert terpene_record.bgc_mac_top_probability == 0.9
+        assert terpene_record.bgc_mac_role == "secondary_opinion"
+        assert terpene_record.bgc_mac_correctness_note == BGC_MAC_CORRECTNESS_NOTE
+        unanswered = report.classifications[0]
+        assert (unanswered.bgc_mac_top_probability, unanswered.bgc_mac_role, unanswered.bgc_mac_correctness_note) == (None, None, None)
+        assert report.metadata["bgc_mac"] == "requested"
+        assert report.metadata["bgc_mac_reason"] is None
+        assert report.metadata["bgc_mac_role"] == "secondary_opinion"
+        assert report.metadata["bgc_mac_correctness_note"] == BGC_MAC_CORRECTNESS_NOTE
+        # BGC-MAC sets no class: the labels beside it are the ones a run without it gives, byte for byte (decision 55).
+        plain = ChemicalClassifier().process_sample(sample_dir, skip_npclassifier=True, skip_classyfire=True)
+        for with_mac, without in zip(report.classifications, plain.classifications, strict=True):
+            assert (with_mac.funsuite_rule_based_class, with_mac.mibig_chemical_class, with_mac.structure_route) == (
+                without.funsuite_rule_based_class, without.mibig_chemical_class, without.structure_route
+            )
+        # BGC-MAC is opt-in (decision 55, T455): a run that did not ask for it reads no region (CHAMOIS was not requested
+        # either), writes no BGC-MAC value and says `not_requested`, with how to ask; no record carries an error.
+        assert all("region_genbank_file" not in c.metadata for c in plain.classifications)
+        assert plain.metadata["bgc_mac"] == "not_requested"
+        assert plain.metadata["bgc_mac_reason"] == BGC_MAC_NOT_REQUESTED_REASON
+        assert "--bgc-mac" in BGC_MAC_NOT_REQUESTED_REASON and "chemical_classification.bgc_mac.enabled" in BGC_MAC_NOT_REQUESTED_REASON
+        assert (plain.metadata["bgc_mac_role"], plain.metadata["bgc_mac_correctness_note"]) == (None, None)
+        assert plain.metadata["bgc_mac_skipped"] is True and plain.metadata["bgc_mac_classified"] == 0
+        # the accepted no-op `--skip-bgc-mac` keeps the form the records had before T455; both start `skipped (`
+        flagged = ChemicalClassifier().process_sample(sample_dir, skip_bgc_mac=True, skip_npclassifier=True, skip_classyfire=True)
+        assert {c.metadata["bgc_mac_error"] for c in flagged.classifications} == {BGC_MAC_SKIPPED_REASON} == {"skipped (--skip-bgc-mac)"}
+        assert flagged.metadata["bgc_mac"] == "not_requested" and all(c.bgc_mac_prediction is None for c in flagged.classifications)
+        with pytest.raises(ValueError, match="contradict"):
+            ChemicalClassifier().process_sample(sample_dir, bgc_mac=True, skip_bgc_mac=True, skip_npclassifier=True, skip_classyfire=True)
+        for record in plain.classifications:
+            assert record.metadata["bgc_mac_requested"] is False
+            # the producer's own word for a tool the run did not run (T452 and the web's isSkippedReason read the prefix alone)
+            assert record.metadata["bgc_mac_error"] == BGC_MAC_NOT_REQUESTED_ERROR
+            assert record.metadata["bgc_mac_error"].startswith("skipped (")
+            assert (record.bgc_mac_prediction, record.bgc_mac_probabilities, record.bgc_mac_top_probability) == (None, None, None)
+            assert (record.bgc_mac_role, record.bgc_mac_correctness_note) == (None, None)
+            assert record.metadata["provenance"]["bgc_mac"] == "not_computed"
+        assert all(c.metadata["bgc_mac_requested"] is True for c in report.classifications)
+        # a requested run never writes the not-requested word
+        assert all(not str(c.metadata.get("bgc_mac_error", "")).startswith("skipped (") for c in report.classifications)
 
     def test_a_run_wide_bgc_mac_failure_is_every_records_reason_and_nothing_is_invented(self, tmp_path: Path) -> None:
         sample_dir = _region_sample(
@@ -1024,7 +1063,7 @@ class TestRegionLookup:
         )
         not_ready = {"ready": False, "errors": ["BGC-MAC weights missing"], "packages": {}, "assets": {}}
         with patch("funsuite_bgc_np.bgc_mac_map.check_bgc_mac_map_assets", return_value=not_ready):
-            report = ChemicalClassifier().process_sample(sample_dir, skip_npclassifier=True, skip_classyfire=True)
+            report = ChemicalClassifier().process_sample(sample_dir, bgc_mac=True, skip_npclassifier=True, skip_classyfire=True)
         assert [c.metadata["bgc_mac_error"] for c in report.classifications] == ["BGC-MAC not run: BGC-MAC weights missing"] * 2
         # A record with no prediction and no warning gets no reason: nothing is invented.
         answer = {"mac": {"0": {"result": {"top_class": None, "warnings": [], "method": "not_computed"}},
@@ -1034,9 +1073,49 @@ class TestRegionLookup:
             patch("funsuite_bgc_np.bgc_mac_map.check_bgc_mac_map_assets", return_value=ready),
             patch("funsuite_bgc_np.bgc_mac_map.run_bgc_mac_map_batch", return_value=answer),
         ):
-            report = ChemicalClassifier().process_sample(sample_dir, skip_npclassifier=True, skip_classyfire=True)
+            report = ChemicalClassifier().process_sample(sample_dir, bgc_mac=True, skip_npclassifier=True, skip_classyfire=True)
         assert ["bgc_mac_error" in c.metadata for c in report.classifications] == [False, False]
         assert [c.bgc_mac_prediction for c in report.classifications] == [None, "Terpene"]
+
+
+class TestBgcMacSetsNoClass:
+    """Decision 55 (T455): BGC-MAC is a secondary opinion. No code outside the producer, the model, the scope table and the CLI's count
+    reads its prediction, so no class, export or merge can take its value for the cluster's class."""
+
+    #: The files of ``src/funsuite_bgc_np`` that name a BGC-MAC record field, each with what it does with it.
+    READERS = {
+        "chemical_classification.py": "writes the fields and the TSV columns",
+        "consolidation/models.py": "declares the fields",
+        "tool_scope.py": "lists the BGC-level tool fields",
+        "cli.py": "counts the records BGC-MAC answered for the run's summary line",
+        "step_status.py": "reads whether BGC-MAC answered, to state Chemical Classification's level (T452); sets no class",
+    }
+
+    def test_no_other_module_reads_a_bgc_mac_field(self) -> None:
+        root = Path(__file__).resolve().parents[1] / "src" / "funsuite_bgc_np"
+        pattern = re.compile(r"\bbgc_mac_(prediction|probabilities|top_probability|role|correctness_note)\b")
+        # a comment or docstring that names a field is no reader: only the code is read
+        def code(path: Path) -> str:
+            return "\n".join(line for line in path.read_text(encoding="utf-8").splitlines() if not line.lstrip().startswith("#"))
+
+        found = {path.relative_to(root).as_posix() for path in root.rglob("*.py") if pattern.search(code(path))}
+        assert found == set(self.READERS), found ^ set(self.READERS)
+
+    def test_a_class_the_rule_gives_is_not_changed_by_a_bgc_mac_answer(self, tmp_path: Path) -> None:
+        sample_dir = tmp_path / "sample"
+        _write_chemical_structure(sample_dir, CYCLIC_DIPEPTIDE)  # consensus class NRPS: the rule says NRP
+        answer = {"mac": {"0": {"result": {"top_class": "Terpene", "confidence": 0.99, "probabilities": {"Terpene": 0.99},
+                                           "method": "upstream:bgc-mac@zenodo-20688675", "warnings": []}}}, "map": {}}
+        with (
+            patch("funsuite_bgc_np.bgc_mac_map.check_bgc_mac_map_assets", return_value={"ready": True, "errors": []}),
+            patch("funsuite_bgc_np.bgc_mac_map.run_bgc_mac_map_batch", return_value=answer),
+            patch.object(ChemicalClassifier, "_locate_regions", return_value=[(tmp_path / "r.gbk", None)]),
+        ):
+            report = ChemicalClassifier().process_sample(sample_dir, bgc_mac=True, skip_npclassifier=True, skip_classyfire=True)
+        record = report.classifications[0]
+        assert (record.bgc_mac_prediction, record.bgc_mac_role) == ("Terpene", "secondary_opinion")
+        assert record.funsuite_rule_based_class == "NRP" and record.method == "funsuite-heuristic:class-rule"
+        assert record.mibig_chemical_class is None
 
 
 # ------------------------------------------------------------------------------- CLI
@@ -1135,7 +1214,7 @@ class TestChemicalClassificationCliIntegration:
         with patch("funsuite_bgc_np.cli.ensure_tool_ready"), patch.object(
             NPClassifierDriver, "_run", side_effect=AssertionError("no driver run")
         ):
-            rc = main(["chemical-classification", str(sample_dir), "--skip-bgc-mac", "--skip-npclassifier", "--skip-classyfire",
+            rc = main(["chemical-classification", str(sample_dir), "--skip-npclassifier", "--skip-classyfire",
                        "--log-dir", str(tmp_path / "logs")])
         assert rc == 0
         json_out = sample_dir / "chemical_classification" / "chemical_classification.json"
@@ -1175,7 +1254,7 @@ class TestChemicalClassificationCliIntegration:
         run = scripted_run({ASPIRIN: ASPIRIN_ANSWER})
         with patch("funsuite_bgc_np.cli.ensure_tool_ready"), patch.object(NPClassifierDriver, "_run", run):
             rc = main(
-                ["chemical-classification", str(sample_dir), "--skip-bgc-mac", "--skip-classyfire", "--cpus", "2",
+                ["chemical-classification", str(sample_dir), "--skip-classyfire", "--cpus", "2",
                  "--log-dir", str(tmp_path / "logs")]
             )
         assert rc == 0
@@ -1202,16 +1281,87 @@ class TestChemicalClassificationCliIntegration:
         with patch("funsuite_bgc_np.setup_tools.check_npclassifier_health", return_value=not_ready), patch(
             "funsuite_bgc_np.setup_tools.check_tool_health", side_effect=lambda tool, **kw: not_ready if tool == "npclassifier" else {"ready": True, "errors": []}
         ), pytest.raises(RuntimeError, match="funsuite setup --tools npclassifier"):
-            main(["chemical-classification", str(sample_dir), "--skip-bgc-mac", "--skip-classyfire", "--log-dir", str(tmp_path / "logs")])
+            main(["chemical-classification", str(sample_dir), "--skip-classyfire", "--log-dir", str(tmp_path / "logs")])
         assert not (sample_dir / "chemical_classification").exists()
 
     def test_cli_rejects_invalid_classyfire_settings_before_any_work(self, tmp_path: Path) -> None:
         sample_dir = tmp_path / "bad_cf_sample"
         _write_chemical_structure(sample_dir, ASPIRIN)
         with patch("funsuite_bgc_np.cli.ensure_tool_ready"), pytest.raises(RuntimeError, match="classyfire.endpoint"):
-            main(["chemical-classification", str(sample_dir), "--skip-bgc-mac", "--skip-npclassifier", "--classyfire-endpoint", "ftp://nowhere",
+            main(["chemical-classification", str(sample_dir), "--skip-npclassifier", "--classyfire-endpoint", "ftp://nowhere",
                   "--log-dir", str(tmp_path / "logs")])
         assert not (sample_dir / "chemical_classification").exists()
+
+    def test_bgc_mac_is_opt_in_on_the_cli_and_states_its_measured_correctness(self, tmp_path: Path, capsys) -> None:
+        """Decision 55 (T455): no flag, no BGC-MAC (and none of its assets is verified); `--bgc-mac` runs it and verifies them;
+        `--skip-bgc-mac` is an accepted no-op that says so; both together are refused; the help states the correctness."""
+        parser = build_parser()
+        assert parser.parse_args(["chemical-classification", "s"]).bgc_mac is False
+        assert parser.parse_args(["chemical-classification", "s", "--bgc-mac"]).bgc_mac is True
+        # the options of the step's help, the correctness quoted from the one constant
+        with pytest.raises(SystemExit):
+            parser.parse_args(["chemical-classification", "--help"])
+        help_text = re.sub(r"\s+", " ", capsys.readouterr().out)
+        assert re.sub(r"\s+", " ", BGC_MAC_CORRECTNESS_NOTE) in help_text
+        assert "secondary opinion" in help_text and "6 times" in help_text and "MIBiG 4.0" in help_text
+
+        ready_checks: list[str] = []
+        sample = tmp_path / "default_sample"
+        _write_chemical_structure(sample, CYCLIC_DIPEPTIDE)
+        with patch("funsuite_bgc_np.cli.ensure_tool_ready", side_effect=lambda tool, **kw: ready_checks.append(tool)):
+            rc = main(["chemical-classification", str(sample), "--skip-npclassifier", "--skip-classyfire", "--log-dir", str(tmp_path / "logs1")])
+        assert rc == 0 and ready_checks == []  # nothing left to verify: BGC-MAC was not asked for
+        data = json.loads((sample / "chemical_classification" / "chemical_classification.json").read_text())
+        assert data["metadata"]["bgc_mac"] == "not_requested"
+        assert data["classifications"][0]["bgc_mac_prediction"] is None
+        assert data["classifications"][0]["metadata"]["bgc_mac_requested"] is False
+        assert data["classifications"][0]["metadata"]["bgc_mac_error"] == BGC_MAC_NOT_REQUESTED_ERROR
+
+        # the old flag: accepted, no effect, and it says so
+        sample = tmp_path / "skip_flag_sample"
+        _write_chemical_structure(sample, CYCLIC_DIPEPTIDE)
+        ready_checks.clear()
+        capsys.readouterr()
+        with patch("funsuite_bgc_np.cli.ensure_tool_ready", side_effect=lambda tool, **kw: ready_checks.append(tool)):
+            rc = main(["chemical-classification", str(sample), "--skip-bgc-mac", "--skip-npclassifier", "--skip-classyfire",
+                       "--log-dir", str(tmp_path / "logs2")])
+        assert rc == 0 and ready_checks == []
+        out = capsys.readouterr().out
+        assert "--skip-bgc-mac has no effect" in out and "opt-in" in out
+        flagged = json.loads((sample / "chemical_classification" / "chemical_classification.json").read_text())
+        assert flagged["metadata"]["bgc_mac"] == "not_requested"
+        assert flagged["classifications"][0]["metadata"]["bgc_mac_error"] == "skipped (--skip-bgc-mac)"
+
+        # both: a contradiction, refused before any work
+        sample = tmp_path / "both_sample"
+        _write_chemical_structure(sample, CYCLIC_DIPEPTIDE)
+        with patch("funsuite_bgc_np.cli.ensure_tool_ready"), pytest.raises(SystemExit) as exc:
+            main(["chemical-classification", str(sample), "--bgc-mac", "--skip-bgc-mac", "--log-dir", str(tmp_path / "logs3")])
+        assert exc.value.code == 2
+        assert not (sample / "chemical_classification").exists()
+
+        # the flag: BGC-MAC is verified and run, its correctness is in the run log, and the record is a secondary opinion
+        sample = tmp_path / "asked_sample"
+        _write_chemical_structure(sample, CYCLIC_DIPEPTIDE)
+        ready_checks.clear()
+        answer = {"mac": {"0": {"result": {"top_class": "NRP", "confidence": 0.71, "probabilities": {"NRP": 0.71, "Other": 0.29},
+                                           "method": "upstream:bgc-mac@zenodo-20688675", "warnings": []}}}, "map": {}}
+        with (
+            patch("funsuite_bgc_np.cli.ensure_tool_ready", side_effect=lambda tool, **kw: ready_checks.append(tool)),
+            patch("funsuite_bgc_np.bgc_mac_map.check_bgc_mac_map_assets", return_value={"ready": True, "errors": []}),
+            patch("funsuite_bgc_np.bgc_mac_map.run_bgc_mac_map_batch", return_value=answer),
+            patch.object(ChemicalClassifier, "_locate_regions", return_value=[(tmp_path / "r.gbk", None)]),
+        ):
+            rc = main(["chemical-classification", str(sample), "--bgc-mac", "--skip-npclassifier", "--skip-classyfire",
+                       "--log-dir", str(tmp_path / "logs4")])
+        assert rc == 0 and ready_checks == ["bgc_mac_map"]
+        data = json.loads((sample / "chemical_classification" / "chemical_classification.json").read_text())
+        assert data["metadata"]["bgc_mac"] == "requested"
+        record = data["classifications"][0]
+        assert (record["bgc_mac_prediction"], record["bgc_mac_top_probability"], record["bgc_mac_role"]) == ("NRP", 0.71, "secondary_opinion")
+        assert record["bgc_mac_correctness_note"] == BGC_MAC_CORRECTNESS_NOTE
+        logs = "".join(path.read_text(encoding="utf-8") for path in (tmp_path / "logs4").rglob("*.log"))
+        assert BGC_MAC_CORRECTNESS_NOTE in logs
 
     def test_cli_parser_classyfire_options(self) -> None:
         parser = build_parser()
@@ -1241,7 +1391,7 @@ class TestChemicalClassificationCliIntegration:
         transport = FakeCfTransport({("GET", MIRROR_ASPIRIN): [(200, ASPIRIN_ENTITY)]})
         with patch("funsuite_bgc_np.cli.ensure_tool_ready"), patch("funsuite_bgc_np.classyfire.urllib_transport", transport):
             rc = main(
-                ["chemical-classification", str(sample_dir), "--skip-bgc-mac", "--skip-npclassifier", "--classyfire-rate", "0",
+                ["chemical-classification", str(sample_dir), "--skip-npclassifier", "--classyfire-rate", "0",
                  "--classyfire-cache-dir", str(tmp_path / "cfcache"), "--log-dir", str(tmp_path / "logs")]
             )
         assert rc == 0
@@ -1328,7 +1478,7 @@ def _classify_offline(sample: Path, tmp_path: Path, *extra: str, logs: str = "lo
     """
     with patch("funsuite_bgc_np.cli.ensure_tool_ready"):
         return main(
-            ["chemical-classification", str(sample), "--skip-bgc-mac", "--skip-npclassifier", "--skip-classyfire",
+            ["chemical-classification", str(sample), "--skip-npclassifier", "--skip-classyfire",
              "--log-dir", str(tmp_path / logs), *extra]
         )
 
@@ -1921,7 +2071,7 @@ class TestChemicalClassificationWithClassyFire:
         client = make_cf_client(tmp_path, transport)
 
         report = ChemicalClassifier().process_sample(
-            sample_dir, skip_bgc_mac=True, skip_npclassifier=True, classyfire_client=client
+            sample_dir, skip_npclassifier=True, classyfire_client=client
         )
 
         by_id = {c.bgc_id: c for c in report.classifications}
@@ -1959,7 +2109,7 @@ class TestChemicalClassificationWithClassyFire:
         )
         transport = FakeCfTransport({("GET", MIRROR_ASPIRIN): [(200, ASPIRIN_ENTITY)]})
         report = ChemicalClassifier().process_sample(
-            sample_dir, skip_bgc_mac=True, skip_npclassifier=True, skip_classyfire=True,
+            sample_dir, skip_npclassifier=True, skip_classyfire=True,
             classyfire_client=make_cf_client(tmp_path, transport),
         )
         assert transport.calls == []
@@ -2015,7 +2165,6 @@ class TestPartialStructuresInChemicalClassification:
         cf_transport = FakeCfTransport({("GET", MIRROR_ASPIRIN): [(200, ASPIRIN_ENTITY)]})  # any other: AssertionError
         report = ChemicalClassifier().process_sample(
             sample_dir,
-            skip_bgc_mac=True,
             npclassifier_driver=np_driver,
             classyfire_client=make_cf_client(tmp_path, cf_transport),
             **kwargs,
@@ -2090,7 +2239,6 @@ class TestPartialStructuresInChemicalClassification:
         np_driver, cf_transport = ScriptedDriver({}), FakeCfTransport({})
         report = ChemicalClassifier().process_sample(
             sample_dir,
-            skip_bgc_mac=True,
             npclassifier_driver=np_driver,
             classyfire_client=make_cf_client(tmp_path, cf_transport),
         )
@@ -2105,7 +2253,7 @@ class TestPartialStructuresInChemicalClassification:
         sample_dir = tmp_path / "sample_skipped"
         _write_partial_sample(sample_dir)
         report = ChemicalClassifier().process_sample(
-            sample_dir, skip_bgc_mac=True, skip_npclassifier=True, skip_classyfire=True
+            sample_dir, skip_npclassifier=True, skip_classyfire=True
         )
         by_id = {c.bgc_id: c for c in report.classifications}
         assert by_id["BGC_FLAGGED"].structure_completeness is not None  # Step 2's, copied
@@ -2181,7 +2329,6 @@ class TestPerBgcServiceReasons:
         )
         report = ChemicalClassifier().process_sample(
             sample_dir,
-            skip_bgc_mac=True,
             npclassifier_driver=np_driver,
             classyfire_client=make_cf_client(tmp_path, cf_transport, max_retries=2),
             **kwargs,
@@ -2406,7 +2553,7 @@ def _producer_sample(tmp_path: Path, producer_bgcs: dict[str, RawBGC]) -> tuple[
 
 def _offline_chemical_classification(sample_dir: Path) -> ChemicalClassificationReport:
     return ChemicalClassifier().process_sample(
-        sample_dir, skip_bgc_mac=True, skip_npclassifier=True, skip_classyfire=True
+        sample_dir, skip_npclassifier=True, skip_classyfire=True
     )
 
 
@@ -2581,7 +2728,7 @@ class TestChemicalClassificationLogsEachLineOnce:
                 terminal.setStream(buffer := io.StringIO())
                 terminals.append(buffer)
                 ChemicalClassifier().process_sample(
-                    sample_dir, skip_bgc_mac=True, skip_npclassifier=True, skip_classyfire=True, log_file=log_file
+                    sample_dir, skip_npclassifier=True, skip_classyfire=True, log_file=log_file
                 )
         finally:
             logging.getLogger().removeHandler(root_handler)
@@ -2670,7 +2817,6 @@ def _classify_routed(tmp_path: Path, records: list[dict], **kwargs):
     cf_transport = FakeCfTransport({("GET", MIRROR_ASPIRIN): [(200, ASPIRIN_ENTITY)]})  # any other: AssertionError
     report = ChemicalClassifier().process_sample(
         sample_dir,
-        skip_bgc_mac=True,
         npclassifier_driver=np_driver,
         classyfire_client=make_cf_client(tmp_path, cf_transport),
         **kwargs,
@@ -2736,7 +2882,12 @@ class TestStructureRouteInChemicalClassification:
         with open(sample_dir / "chemical_classification" / "chemical_classification.tsv", encoding="utf-8", newline="") as f:
             reader = csv.DictReader(f, delimiter="\t")
             rows = {r["bgc_id"]: r for r in reader}
-            assert reader.fieldnames == [*OLD_TSV_COLUMNS, "structure_route", "structure_source"]
+            # BGC-MAC's secondary-opinion columns (decision 55, T455) come after the route and the source, and ClassyFire's match (T462) is the last
+            # column; BGC-MAC's are N/A for a run that did not ask for it.
+            assert reader.fieldnames == [
+                *OLD_TSV_COLUMNS, "structure_route", "structure_source", "bgc_mac_top_probability", "bgc_mac_role", "classyfire_matched_on"
+            ]
+        assert {(r["bgc_mac_top_probability"], r["bgc_mac_role"]) for r in rows.values()} == {("N/A", "N/A")}
         assert {bgc: (r["structure_route"], r["structure_source"]) for bgc, r in rows.items()} == {
             "BGC_A_ASSEMBLE": ("A_ASSEMBLE", "assembled"),
             **{f"BGC_{route}": (route, "none") for route in ROUTES_OF_CHEMICAL_STRUCTURE[1:]},
@@ -2808,7 +2959,7 @@ class TestStructureRouteInChemicalClassification:
         }  # fmt: skip
         (sample_dir / "consolidated" / "fungi_bgc_consolidated.json").write_text(json.dumps({"sample_id": "s", "bgcs": [bgc]}))
         report = ChemicalClassifier().process_sample(
-            sample_dir, skip_bgc_mac=True, skip_npclassifier=True, skip_classyfire=True
+            sample_dir, skip_npclassifier=True, skip_classyfire=True
         )
         (record,) = report.classifications
         assert (record.structure_route, record.structure_source) == ("B_CLASS", "none")
@@ -2847,7 +2998,7 @@ class TestBgcLevelToolsRunOnEveryRoute:
             patch("funsuite_bgc_np.bgc_mac_map.check_bgc_mac_map_assets", return_value=ready),
             patch("funsuite_bgc_np.bgc_mac_map.run_bgc_mac_map_batch", return_value=answer) as batch,
         ):
-            report = ChemicalClassifier().process_sample(sample_dir, skip_npclassifier=True, skip_classyfire=True)
+            report = ChemicalClassifier().process_sample(sample_dir, bgc_mac=True, skip_npclassifier=True, skip_classyfire=True)
         return report, batch
 
     def test_a_skip_locus_reaches_bgc_mac_with_the_inputs_of_any_other_and_keeps_its_class_labels(self, tmp_path: Path) -> None:

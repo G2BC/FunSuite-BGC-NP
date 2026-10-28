@@ -1,6 +1,7 @@
 import React, { useId } from 'react';
 import { Info } from 'lucide-react';
 import {
+  DEFAULT_ON_TOOLS,
   OPT_IN_HOW_TO,
   OPT_IN_TOOLS,
   TOOL_LABELS,
@@ -60,17 +61,31 @@ const statusSuffix = (httpStatus: number | null): React.ReactNode =>
   httpStatus !== null ? <span className="ml-1.5 text-caption font-mono">(HTTP {httpStatus})</span> : null;
 
 /**
- * The plain line that names the opt-in tools a run did not ask for (CHAMOIS, Deep-PK) and how to ask for one. Nothing is drawn when there
- * are none. It is a sentence, never a component with a frame: an opt-in tool left out is a choice, not a failure.
+ * The plain line that names the opt-in tools a run did not ask for (CHAMOIS, Deep-PK) and how to ask for one; a tool that is ON by default
+ * (PARAS, T453) and that the run left out is a second sentence, "Turned off (on by default)", never "opt-in". Nothing is drawn when there
+ * are none. It is a sentence, never a component with a frame: a tool left out is a choice, not a failure.
  */
 export const NotRequestedLine: React.FC<{ tools: readonly { tool: ToolState['tool']; label: string }[]; className?: string }> = ({ tools, className = '' }) => {
   if (tools.length === 0) return null;
+  const turnedOff = tools.filter((t) => DEFAULT_ON_TOOLS.has(t.tool));
+  const optIn = tools.filter((t) => !DEFAULT_ON_TOOLS.has(t.tool));
   return (
-    <p data-testid="not-requested-line" className={`text-xs text-slate-700 dark:text-slate-300 [overflow-wrap:anywhere] ${className}`}>
-      <span className="font-semibold text-slate-900 dark:text-slate-100">Not requested (opt-in): </span>
-      {tools.map((t) => t.label).join(', ')}. The run did not ask for {tools.length === 1 ? 'it' : 'them'}, so no result is shown.
-      {tools.map((t) => (OPT_IN_HOW_TO[t.tool] ? ` To add ${tools.length === 1 ? 'it' : t.label}, ${OPT_IN_HOW_TO[t.tool]}.` : '')).join('')}
-    </p>
+    <>
+      {optIn.length > 0 && (
+        <p data-testid="not-requested-line" className={`text-xs text-slate-700 dark:text-slate-300 [overflow-wrap:anywhere] ${className}`}>
+          <span className="font-semibold text-slate-900 dark:text-slate-100">Not requested (opt-in): </span>
+          {optIn.map((t) => t.label).join(', ')}. The run did not ask for {optIn.length === 1 ? 'it' : 'them'}, so no result is shown.
+          {optIn.map((t) => (OPT_IN_HOW_TO[t.tool] ? ` To add ${optIn.length === 1 ? 'it' : t.label}, ${OPT_IN_HOW_TO[t.tool]}.` : '')).join('')}
+        </p>
+      )}
+      {turnedOff.length > 0 && (
+        <p data-testid="turned-off-line" className={`text-xs text-slate-700 dark:text-slate-300 [overflow-wrap:anywhere] ${optIn.length > 0 ? 'mt-1.5' : className}`}>
+          <span className="font-semibold text-slate-900 dark:text-slate-100">Turned off (on by default): </span>
+          {turnedOff.map((t) => t.label).join(', ')}. No result is shown for {turnedOff.length === 1 ? 'it' : 'them'}.
+          {turnedOff.map((t) => (OPT_IN_HOW_TO[t.tool] ? ` To use ${turnedOff.length === 1 ? 'it' : t.label}, ${OPT_IN_HOW_TO[t.tool]}.` : '')).join('')}
+        </p>
+      )}
+    </>
   );
 };
 

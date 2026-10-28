@@ -134,6 +134,9 @@ class DomainCalls:
     predictor_calls: Sequence[PredictorCall]
     recorded_alternatives: Sequence[object]
     headline: tuple[str, str] | None = None
+    #: What RAIChU can draw **at this module** (T453): ``None`` uses the mapper :func:`choose_options` is given. An acid RAIChU draws
+    #: only as the first module of a line (``anthranilic acid``) has no name at a later one, so there it is the wildcard.
+    to_raichu: RaichuName | None = None
 
     def top_k(self) -> list[object]:
         """The recorded top-k, in the order its candidates are tried: the headline tool's (``recorded_alternatives``), then
@@ -214,9 +217,10 @@ def choose_options(
     """
     entries: list[tuple[DomainCalls, list[_Group], list[_Group], list[_Group], list[str]]] = []
     for domain in domains:
-        groups = _call_groups(domain.predictor_calls, domain.headline, to_raichu, sentinel)
+        here = domain.to_raichu or to_raichu
+        groups = _call_groups(domain.predictor_calls, domain.headline, here, sentinel)
         if groups:
-            candidates = _top_k_candidates(domain.top_k(), groups, to_raichu, sentinel)
+            candidates = _top_k_candidates(domain.top_k(), groups, here, sentinel)
             entries.append((domain, groups, candidates, [], []))
     counts = [len(groups) for _d, groups, _c, _a, _s in entries]
     for rank in range(max((len(candidates) for _d, _g, candidates, _a, _s in entries), default=0)):
