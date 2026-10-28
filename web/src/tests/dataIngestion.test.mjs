@@ -1421,8 +1421,8 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
       for (const counter of counters) assert.ok(dictionarySection(dictionary, entity).includes(`\`${counter}\``), `${entity} must document ${counter}`);
     }
     // the TSV columns come after the ones of earlier versions, and the dictionary lists them
-    // BGC-MAC's two secondary-opinion columns (decision 55, T455) are the last two, after the route and the source
-    assert.match(chemicalClassification, /"structure_completeness",\s*"structure_route",\s*"structure_source",\s*"bgc_mac_top_probability",\s*"bgc_mac_role",\s*\]/);
+    // BGC-MAC's two secondary-opinion columns (decision 55, T455) come after the route and the source, and ClassyFire's match (T462) is the last column
+    assert.match(chemicalClassification, /"structure_completeness",\s*"structure_route",\s*"structure_source",\s*"bgc_mac_top_probability",\s*"bgc_mac_role",\s*"classyfire_matched_on",\s*\]/);
     assert.match(bioactivityProperties, /"structure_completeness",\s*"structure_route",\s*"structure_source",\s*\]/);
     assert.match(dictionarySection(dictionary, 'ChemicalClassificationReport') + dictionary.slice(dictionary.indexOf('### E. Tabular Deliverable: `chemical_classification.tsv`')), /\| `structure_route` \| `string` \|[^\n]*\n\| `structure_source` \| `string` \|/);
     assert.match(dictionary.slice(dictionary.indexOf('### E. Tabular Deliverable: `bioactivity_predictions.tsv`')), /\| `structure_route` \| `string` \|[^\n]*\n\| `structure_source` \| `string` \|/);
@@ -2866,5 +2866,47 @@ describe('Each step records a status level, in all three places (T452)', () => {
       assert.ok(['complete', 'degraded', 'failed'].includes(status.level), name);
       for (const tool of status.tools) assert.deepStrictEqual(Object.keys(tool).sort(), [...pydanticFields(models, 'StepToolStatus')].sort(), `${name}: ${tool.tool}`);
     }
+  });
+});
+
+// T462 (board decision 57): how a ClassyFire answer was matched to the structure asked about. `metadata.classyfire` is a free dict of the record, so the vocabulary lives in
+// models.py (`CLASSYFIRE_MATCHED_ON`), bgc.ts types the three keys (`ClassyFireMatchKeys`), the dictionary documents them and the real records carry them.
+describe('A ClassyFire answer records how it was matched, in all three places (T462)', () => {
+  const models = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'consolidation', 'models.py'), 'utf-8');
+  const types = fs.readFileSync(path.join(webDir, 'src', 'types', 'bgc.ts'), 'utf-8');
+  const dictionary = fs.readFileSync(path.join(repoRoot, 'docs', 'data_dictionary.md'), 'utf-8');
+  const classification = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'chemical_classification.py'), 'utf-8');
+  const records = JSON.parse(fs.readFileSync(path.join(__dirname, 'classyfireMatch.records.json'), 'utf-8'));
+
+  it('spells the two values the same in models.py, bgc.ts and the dictionary', () => {
+    assert.match(models, /ClassyFireMatchedOn = Literal\["exact_inchikey", "stereo_free_inchikey"\]/);
+    assert.ok(types.includes("export type ClassyFireMatchedOn = 'exact_inchikey' | 'stereo_free_inchikey';"));
+    for (const word of ['exact_inchikey', 'stereo_free_inchikey']) assert.ok(dictionary.includes(`\`${word}\``), word);
+  });
+
+  it('types the three keys and documents them with the report count and the TSV column', () => {
+    assert.deepStrictEqual([...tsInterfaceFields(types, 'ClassyFireMatchKeys')].sort(), ['entity_inchikey', 'inchikey', 'matched_on']);
+    const paragraph = dictionary.slice(dictionary.indexOf('**How ClassyFire\'s answer was matched to the structure (T462'));
+    assert.ok(paragraph.length > 0, 'the dictionary has the T462 paragraph');
+    for (const key of ['inchikey', 'entity_inchikey', 'matched_on', 'metadata.classyfire_stereo_free', 'classyfire_matched_on']) {
+      assert.ok(paragraph.slice(0, paragraph.indexOf('\n\n', 10)).includes(`\`${key}\``), `the dictionary paragraph names ${key}`);
+    }
+    assert.match(dictionary, /\| `classyfire_matched_on` \| `string` \|/);
+    assert.match(classification, /"classyfire_stereo_free": cf_stereo_free/);
+    assert.ok(dictionary.includes('`classyfire_stereo_free` (T462'), 'the report metadata row names the count');
+  });
+
+  it('is carried by the real records: the keys, the flag, and none in a record written before', () => {
+    for (const name of ['stereo_free', 'stereo_free_second', 'exact']) {
+      const block = records[name].metadata.classyfire;
+      assert.ok(['exact_inchikey', 'stereo_free_inchikey'].includes(block.matched_on), name);
+      assert.match(block.inchikey, /^[A-Z]{14}-[A-Z]{10}-[A-Z]$/);
+      assert.match(block.entity_inchikey, /^[A-Z]{14}-[A-Z]{10}-[A-Z]$/);
+    }
+    assert.strictEqual(records.stereo_free.metadata.classyfire.matched_on, 'stereo_free_inchikey');
+    assert.strictEqual(records.exact.metadata.classyfire.matched_on, 'exact_inchikey');
+    assert.ok(!('matched_on' in records.before_t462.metadata.classyfire), 'a record written before T462 has no matched_on');
+    assert.strictEqual(records.report_metadata.flat.classyfire_stereo_free, 2);
+    assert.strictEqual(records.report_metadata.live.classyfire_stereo_free, 0);
   });
 });

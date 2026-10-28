@@ -2882,8 +2882,11 @@ class TestStructureRouteInChemicalClassification:
         with open(sample_dir / "chemical_classification" / "chemical_classification.tsv", encoding="utf-8", newline="") as f:
             reader = csv.DictReader(f, delimiter="\t")
             rows = {r["bgc_id"]: r for r in reader}
-            # BGC-MAC's secondary-opinion columns (decision 55, T455) come last; they are N/A for a run that did not ask for it.
-            assert reader.fieldnames == [*OLD_TSV_COLUMNS, "structure_route", "structure_source", "bgc_mac_top_probability", "bgc_mac_role"]
+            # BGC-MAC's secondary-opinion columns (decision 55, T455) come after the route and the source, and ClassyFire's match (T462) is the last
+            # column; BGC-MAC's are N/A for a run that did not ask for it.
+            assert reader.fieldnames == [
+                *OLD_TSV_COLUMNS, "structure_route", "structure_source", "bgc_mac_top_probability", "bgc_mac_role", "classyfire_matched_on"
+            ]
         assert {(r["bgc_mac_top_probability"], r["bgc_mac_role"]) for r in rows.values()} == {("N/A", "N/A")}
         assert {bgc: (r["structure_route"], r["structure_source"]) for bgc, r in rows.items()} == {
             "BGC_A_ASSEMBLE": ("A_ASSEMBLE", "assembled"),

@@ -15112,3 +15112,123 @@ describe('Each step says its recorded status level, read by ONE module, and a RE
     caught(drop(NOTE, 'compact = false', 'compact = false}) => { const x = "opacity-60"; return ({ level, compact }'), 'never drawn with opacity');
   });
 });
+
+describe('A ClassyFire class of the compound without stereochemistry says so wherever a ClassyFire class is shown, read by ONE module (T462)', () => {
+  // `metadata.classyfire.matched_on` / `entity_inchikey` are read ONLY in `utils/classyfireMatch.ts`; `components/common/ClassyFireMatchNote.tsx` draws the note (an amber
+  // `role="note"` with the one sentence and both InChIKeys on the Chemical Classification card; one plain line for an exact answer or a report that does not record the match) and
+  // the gallery tile's caption; the sentence is the helper's constant and is typed nowhere else. `classyfireMatch.test.mjs` runs the reader over real records and
+  // `resultStates.test.mjs` renders the components; this block pins the wiring and the one-reader rule over mutated sources.
+  const ts = createRequire(import.meta.url)('typescript');
+  const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+  const HELPER = 'utils/classyfireMatch.ts';
+  const NOTE = 'components/common/ClassyFireMatchNote.tsx';
+  const TREE = 'components/classification/ChemotaxonomyTree.tsx';
+  const GALLERY = 'components/discovery/MoleculeGallery.tsx';
+  const STATUS = 'components/common/StepStatusNote.tsx';
+  const allRels = () => {
+    const out = [];
+    const visit = (dir) => {
+      for (const entry of fs.readdirSync(path.join(webSrcDir, dir), { withFileTypes: true })) {
+        const rel = dir ? `${dir}/${entry.name}` : entry.name;
+        if (entry.isDirectory()) {
+          if (entry.name !== 'tests') visit(rel);
+        } else if (/\.tsx?$/.test(entry.name)) out.push(rel);
+      }
+    };
+    visit('');
+    return out;
+  };
+  const sources = () => Object.fromEntries(allRels().map((rel) => [rel, read(rel)]));
+  const walk = (node, fn) => {
+    fn(node);
+    ts.forEachChild(node, (child) => walk(child, fn));
+  };
+  const KEYS = new Set(['matched_on', 'entity_inchikey']);
+
+  /** Nobody but the helper reads the match: no `.matched_on` / `.entity_inchikey` access or `['matched_on']` outside it (the types declare them); the sentence is typed nowhere else. */
+  function readerFindings(all) {
+    const found = [];
+    for (const [name, code] of Object.entries(all)) {
+      if (name === HELPER || name === 'types/bgc.ts') continue;
+      const sf = ts.createSourceFile(name, code, ts.ScriptTarget.Latest, true, name.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+      const at = (node) => `${name}:${sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1}`;
+      walk(sf, (node) => {
+        if (ts.isPropertyAccessExpression(node) && KEYS.has(node.name.text)) found.push(`${at(node)} reads .${node.name.text}: ask ${HELPER}`);
+        if (ts.isElementAccessExpression(node) && ts.isStringLiteralLike(node.argumentExpression) && KEYS.has(node.argumentExpression.text)) found.push(`${at(node)} reads ['${node.argumentExpression.text}']: ask ${HELPER}`);
+        if (ts.isStringLiteralLike(node) && /class of the compound without stereochemistry/i.test(node.text)) found.push(`${at(node)} types the stereo-free sentence: it is STEREO_FREE_CLASS_TEXT of ${HELPER}`);
+        if (ts.isJsxText(node) && /class of the compound without stereochemistry/i.test(node.text)) found.push(`${at(node)} types the stereo-free sentence in JSX: it is STEREO_FREE_CLASS_TEXT of ${HELPER}`);
+      });
+    }
+    return found;
+  }
+
+  /** The pinned shapes of the card, the gallery tile, the step status and the note component. */
+  function wiringFindings(all) {
+    const found = [];
+    const must = (rel, pattern, message) => {
+      if (!pattern.test(all[rel] ?? '')) found.push(`${rel}: ${message}`);
+    };
+    must(TREE, /import \{ ClassyFireMatchNote \} from '\.\.\/common\/ClassyFireMatchNote';/, 'the Chemical Classification card imports the note');
+    must(TREE, /<ClassyFireMatchNote classification=\{classification\} \/>/, 'the ClassyFire panel says how its answer was matched');
+    must(GALLERY, /showsStereoFreeClass\(cc\) && <StereoFreeClassCaption \/>/, 'the gallery tile says it under ClassyFire\'s class of the compound without stereochemistry');
+    must(GALLERY, /from '\.\.\/\.\.\/utils\/classyfireMatch'/, 'the gallery asks the one reader');
+    must(STATUS, /caveatLines\(status\)/, 'the step status prints the caveat the step recorded');
+    must(STATUS, /data-testid="step-status-caveat"/, 'the caveat has its test id');
+    must(HELPER, /export const STEREO_FREE_CLASS_TEXT = /, 'the helper holds the sentence');
+    must(NOTE, /role="note"\s+data-testid="classyfire-stereo-free-note"/, 'the note is a note');
+    must(NOTE, /<p role="note" data-testid="gallery-stereo-free-class"/, 'the gallery caption is a note');
+    must(NOTE, /<Info className="w-4 h-4 mt-0\.5 shrink-0 text-amber-800 dark:text-amber-300" aria-hidden="true" \/>/, 'the icon is decorative: the sentence is the state');
+    must(NOTE, /\{STEREO_FREE_CLASS_TEXT\}/, 'the gallery caption prints the constant');
+    must(NOTE, /\{view\.text\}/, 'the card prints the helper\'s text');
+    const note = all[NOTE] ?? '';
+    // the colour utilities of the amber note (border, fill, text) each have their dark: pair (dual-theme parity)
+    const amber = note.match(/className="[^"]*border-amber-700[^"]*"/);
+    if (!amber) found.push(`${NOTE}: the amber note has its border`);
+    else {
+      const tokens = amber[0].slice(11, -1).split(/\s+/);
+      for (const utility of ['border', 'bg']) if (!tokens.some((t) => t.startsWith(`dark:${utility}-`))) found.push(`${NOTE}: the amber note has no dark: pair for ${utility}-*`);
+    }
+    for (const m of note.matchAll(/className="([^"]*text-amber-9\d\d[^"]*)"/g)) {
+      if (!/dark:text-amber-/.test(m[1])) found.push(`${NOTE}: an amber text has no dark: pair (${m[1]})`);
+    }
+    if (/(?:^|[\s'"`])(?:opacity-\d|animate-pulse)/.test(note)) found.push(`${NOTE}: a state is never drawn with opacity (T157)`);
+    if (/text-\[(?:9|10)px\]/.test(note)) found.push(`${NOTE}: text under the 12.33 px floor`);
+    if (/<button/.test(note)) found.push(`${NOTE}: the note is not a control`);
+    return found;
+  }
+
+  it('reads matched_on and entity_inchikey in utils/classyfireMatch.ts only, and types the sentence nowhere else', () => {
+    assert.deepStrictEqual(readerFindings(sources()), []);
+  });
+
+  it('wires the note into the card, the gallery tile and the step status', () => {
+    const all = sources();
+    for (const rel of [HELPER, NOTE, TREE, GALLERY, STATUS]) assert.ok(all[rel], `${rel} exists`);
+    assert.deepStrictEqual(wiringFindings(all), []);
+  });
+
+  it('fails a read outside the helper, a typed sentence and a component that loses its wiring (the scans themselves)', () => {
+    const all = sources();
+    const caught = (found, text) => assert.ok(found.some((f) => f.includes(text)), `expected a finding about "${text}", got ${JSON.stringify(found)}`);
+    caught(readerFindings({ ...all, 'components/Other.tsx': 'export const f = (r) => r.metadata?.classyfire?.matched_on;' }), 'reads .matched_on');
+    caught(readerFindings({ ...all, 'components/Other.tsx': 'export const f = (r) => r.entity_inchikey;' }), 'reads .entity_inchikey');
+    caught(readerFindings({ ...all, 'components/Other.tsx': "export const f = (r) => r.metadata.classyfire['matched_on'];" }), "reads ['matched_on']");
+    caught(readerFindings({ ...all, 'components/Other.tsx': "export const T = \"ClassyFire's class of the compound without stereochemistry\";" }), 'types the stereo-free sentence');
+    caught(readerFindings({ ...all, 'components/Other.tsx': "export const C = () => <p>ClassyFire's class of the compound without stereochemistry</p>;" }), 'types the stereo-free sentence in JSX');
+    assert.deepStrictEqual(readerFindings({ ...all, 'components/Other.tsx': '// r.matched_on' }), []);
+    const drop = (rel, from, to = '') => {
+      assert.ok(all[rel].includes(from), `mutation anchor missing in ${rel}: ${from}`);
+      return wiringFindings({ ...all, [rel]: all[rel].replace(from, to) });
+    };
+    caught(drop(TREE, '<ClassyFireMatchNote classification={classification} />'), 'the ClassyFire panel says how its answer was matched');
+    caught(drop(GALLERY, 'showsStereoFreeClass(cc) && <StereoFreeClassCaption />', ''), 'the gallery tile says it');
+    caught(drop(STATUS, 'caveatLines(status)', '[]'), 'the step status prints the caveat the step recorded');
+    caught(drop(NOTE, 'role="note"\n        data-testid="classyfire-stereo-free-note"', 'data-testid="classyfire-stereo-free-note"'), 'the note is a note');
+    caught(drop(NOTE, 'aria-hidden="true" />', '/>'), 'the icon is decorative');
+    caught(drop(NOTE, 'dark:border-amber-500 ', ''), 'the amber note has no dark: pair for border-*');
+    caught(drop(NOTE, 'dark:bg-amber-950/30 ', ''), 'the amber note has no dark: pair for bg-*');
+    caught(drop(NOTE, 'text-xs leading-relaxed text-amber-900 dark:text-amber-200', 'text-xs leading-relaxed text-amber-900'), 'an amber text has no dark: pair');
+    caught(drop(NOTE, '{STEREO_FREE_CLASS_TEXT}', 'a sentence typed here'), 'the gallery caption prints the constant');
+    caught(drop(NOTE, 'text-caption text-slate-700', 'opacity-60 text-caption text-slate-700'), 'never drawn with opacity');
+  });
+});

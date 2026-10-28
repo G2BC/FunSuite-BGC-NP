@@ -81,7 +81,11 @@ a usage error, exit status 2; T136):
   ``not_computed`` when the BGC has no SMILES, with ``--skip-classyfire``, or when ClassyFire
   holds no classification for the structure or failed (bounded retries); every miss is one
   entry of the report's ``metadata.classyfire_warnings`` and is logged at WARNING level. Never
-  derived from the consensus class.
+  derived from the consensus class. ``metadata.classyfire.matched_on`` (T462, board decision 57) says how the answer was matched
+  to the structure: ``exact_inchikey``, or ``stereo_free_inchikey`` when the service answered the entity of the structure
+  WITHOUT its stereochemistry for a stereo InChIKey (the first block is the same and the second is ``UHFFFAOYSA``): the labels are
+  then that compound's class, flagged, with both keys in ``metadata.classyfire`` (``inchikey`` asked, ``entity_inchikey`` answered)
+  and the count in the report's ``metadata.classyfire_stereo_free``; a record written before T462 has no ``matched_on`` (not recorded).
 * ``scaffold_family`` and ``confidence``: always ``None`` and declared ``not_computed`` in
   ``metadata.provenance``; no tool produces them.
 * ``structure_completeness`` and ``metadata.withheld`` (T113, decision 19): Step 2 flags a SMILES
@@ -154,7 +158,7 @@ from typing import Any
 from pydantic import ValidationError
 
 from .bgc_mac_map import BGC_MAC_CORRECTNESS_NOTE, BGC_MAC_ROLE, ESM_BATCHING_LENGTH_SORTED, METHOD_BGC_MAC
-from .classyfire import ClassyFireClient, ClassyFireConfig, ClassyFireResult
+from .classyfire import MATCH_STEREO_FREE, ClassyFireClient, ClassyFireConfig, ClassyFireResult
 from .consolidation.genome_io import CLUSTERS_DIR, cluster_slice_mismatch
 from .consolidation.models import (
     METHOD_NOT_COMPUTED,
@@ -1335,6 +1339,10 @@ class ChemicalClassifier:
         )
         np_classified = sum(1 for c in classifications if c.metadata.get("npclassifier"))
         cf_classified = sum(1 for c in classifications if c.metadata.get("classyfire"))
+        # How many of those classes are of the compound without stereochemistry (T462): the service answered the flat entity.
+        cf_stereo_free = sum(
+            1 for c in classifications if (c.metadata.get("classyfire") or {}).get("matched_on") == MATCH_STEREO_FREE
+        )
 
         report = ChemicalClassificationReport(
             sample_id=sample_id,
@@ -1403,6 +1411,7 @@ class ChemicalClassifier:
                 "classyfire_skipped": skip_classyfire,
                 "classyfire_unique_smiles": len(unique_smiles),
                 "classyfire_classified": cf_classified,
+                "classyfire_stereo_free": cf_stereo_free,
                 "classyfire_requests_sent": cf_client.requests_sent if cf_client else 0,
                 "classyfire_queries_submitted": cf_client.queries_submitted if cf_client else 0,
                 "classyfire_cache_hits": cf_client.cache_hits if cf_client else 0,
@@ -1447,8 +1456,11 @@ class ChemicalClassifier:
         assessed). The last two columns, ``structure_route`` and ``structure_source`` (T230), are the
         Step 2 record's, copied: the route (``A_ASSEMBLE`` ... ``SKIP``) and where the SMILES came from
         (``assembled`` or ``none``), each ``N/A`` for a Step 2 report written before the route existed.
-        Appended after the columns of earlier versions, which keep their place and name. The last two, ``bgc_mac_top_probability``
-        and ``bgc_mac_role`` (T455), are BGC-MAC's secondary-opinion fields (``N/A`` when BGC-MAC was not run: it is opt-in).
+        Appended after the columns of earlier versions, which keep their place and name. ``bgc_mac_top_probability`` and
+        ``bgc_mac_role`` (T455) are BGC-MAC's secondary-opinion fields (``N/A`` when BGC-MAC was not run: it is opt-in). The last column,
+        ``classyfire_matched_on`` (T462), says how ClassyFire's answer was matched: ``exact_inchikey`` or ``stereo_free_inchikey`` (the
+        ``classyfire_*`` labels are then the class of the compound without stereochemistry), and ``N/A`` when ClassyFire gave no answer
+        for the BGC or the record does not say (never inferred).
         """
         tsv_path.parent.mkdir(parents=True, exist_ok=True)
         headers = [
@@ -1474,6 +1486,7 @@ class ChemicalClassifier:
             "structure_source",
             "bgc_mac_top_probability",
             "bgc_mac_role",
+            "classyfire_matched_on",
         ]
         with open(tsv_path, "w", encoding="utf-8", newline="") as f:
             writer = csv.writer(f, delimiter="\t")
@@ -1506,5 +1519,6 @@ class ChemicalClassifier:
                     c.structure_source or "N/A",
                     f"{c.bgc_mac_top_probability:.4f}" if c.bgc_mac_top_probability is not None else "N/A",
                     c.bgc_mac_role or "N/A",
+                    (c.metadata.get("classyfire") or {}).get("matched_on") or "N/A",
                 ])
         return tsv_path

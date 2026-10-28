@@ -1,0 +1,1374 @@
+{
+ "_provenance": "Real ChemicalClassification records written by the real funsuite chemical-classification of this branch (T462) on a copy of the Af293 tree of the audit (results/GCF_000002655.1, 53 BGCs, 4 SMILES), on 2026-10-28. exact: the live run against ClassyFire's real servers (the Wishart origin held the exact entity). stereo_free: the same step with the Fiehn mirror's real recorded answers replayed (tests/fixtures/classyfire/, mirror only, no network). no_answer: the live run, a structure no host holds (the origin's query submission answered HTTP 500). before_t462: the T429 tree's real record of an answered structure, written before the match was recorded.",
+ "stereo_free": {
+  "bgc_id": "BGC_015_NC_007196.1",
+  "predicted_structure_smiles": "O=C(N[C@H]2Cc(c[nH]3)c1c3cccc1)[C@@H](NC2=O)C",
+  "structure_completeness": {
+   "status": "complete",
+   "wildcard_atoms": 0,
+   "reason": null,
+   "unassigned_modules": [],
+   "toolkit": "pikachu-chem@1.1.6",
+   "method": "funsuite-heuristic:wildcard-atom"
+  },
+  "structure_route": "A_ASSEMBLE",
+  "structure_source": "assembled",
+  "structure_route_reason": {
+   "code": "class_route",
+   "gate": null,
+   "core": "AFUA_3G12920",
+   "message": "antiSMASH NRPS, FunBGCeX NRPS, f-BGM NRPS -> NRPS_MODULAR: A_ASSEMBLE"
+  },
+  "classyfire_kingdom": "Organic compounds",
+  "classyfire_superclass": "Organic acids and derivatives",
+  "classyfire_class": "Carboxylic acids and derivatives",
+  "classyfire_subclass": "Amino acids, peptides, and analogues",
+  "npclassifier_pathway": "Alkaloids; Amino acids and Peptides",
+  "npclassifier_superclass": "Peptide alkaloids",
+  "npclassifier_class": "Other indole diketopiperazine alkaloids",
+  "mibig_chemical_class": "NRPS:Type I",
+  "funsuite_rule_based_class": "NRP",
+  "scaffold_family": null,
+  "bgc_mac_prediction": null,
+  "bgc_mac_probabilities": null,
+  "chamois": null,
+  "confidence": null,
+  "method": "funsuite-heuristic:class-rule",
+  "metadata": {
+   "source": "ChemicalClassifier",
+   "consensus_class": "NRPS",
+   "monomer_count": 2,
+   "monomers": [
+    "Trp",
+    "Ala"
+   ],
+   "chamois_requested": false,
+   "provenance": {
+    "classyfire": "upstream:classyfire@2.1",
+    "npclassifier": "upstream:npclassifier@78e52f1d2748-zenodo-5068687",
+    "scaffold_family": "not_computed",
+    "funsuite_rule_based_class": "funsuite-heuristic:class-rule",
+    "bgc_mac": "not_computed",
+    "chamois": "not_computed"
+   },
+   "predicted_structure_smiles": "O=C(N[C@H]2Cc(c[nH]3)c1c3cccc1)[C@@H](NC2=O)C",
+   "is_cyclic": true,
+   "cyclic_smiles_count": 1,
+   "raichu_details": {
+    "source_mode": "antismash_region",
+    "region_file": "NC_007196.1.region004.gbk",
+    "region_parse_error": null,
+    "modules": [
+     {
+      "module_index": 0,
+      "module_type": "NRPS",
+      "gene": "AFUA_3G12920",
+      "raichu_substrate": "tryptophan",
+      "predicted_substrate": "tryptophan",
+      "substrate_source": "antismash-region-gbk",
+      "substrate_tool": "antiSMASH",
+      "substrate_method": null,
+      "domain_id": "nrpspksdomains_AFUA_3G12920_AMP-binding.1",
+      "reduction_domains": null,
+      "termination_domains": null
+     },
+     {
+      "module_index": 1,
+      "module_type": "NRPS",
+      "gene": "AFUA_3G12920",
+      "raichu_substrate": "alanine",
+      "predicted_substrate": "alanine",
+      "substrate_source": "antismash-region-gbk",
+      "substrate_tool": "antiSMASH",
+      "substrate_method": null,
+      "domain_id": "nrpspksdomains_AFUA_3G12920_AMP-binding.2",
+      "reduction_domains": null,
+      "termination_domains": null
+     },
+     {
+      "predicted_substrate": null,
+      "raichu_substrate": "**Unknown**",
+      "domain_id": null,
+      "substrate_source": "not_computed",
+      "substrate_tool": null,
+      "substrate_method": "not_computed",
+      "module_index": 2,
+      "module_type": "NRPS",
+      "gene": null,
+      "reduction_domains": null,
+      "termination_domains": null
+     }
+    ],
+    "modules_count": 3,
+    "substrates_called": 2,
+    "termination_domain_present": false,
+    "raichu_version": "1.0.2",
+    "tailoring_reactions_declared": 0,
+    "macrocyclisations_declared": 0,
+    "cyclisation_type": "condensative",
+    "cyclic_products_count": 1
+   },
+   "bgc_mac_error": "skipped (--skip-bgc-mac)",
+   "npclassifier": {
+    "smiles": "O=C(N[C@H]2Cc(c[nH]3)c1c3cccc1)[C@@H](NC2=O)C",
+    "pathway_results": [
+     "Alkaloids",
+     "Amino acids and Peptides"
+    ],
+    "superclass_results": [
+     "Peptide alkaloids"
+    ],
+    "class_results": [
+     "Other indole diketopiperazine alkaloids"
+    ],
+    "isglycoside": false,
+    "upstream_commit": "78e52f1d27484841b303417dc2847430036092d6",
+    "model_record": "zenodo-5068687",
+    "models": [
+     "NP_classifier_class_V1.hdf5",
+     "NP_classifier_pathway_V1.hdf5",
+     "NP_classifier_superclass_V1.hdf5"
+    ],
+    "tensorflow": "2.10.0",
+    "method": "upstream:npclassifier@78e52f1d2748-zenodo-5068687"
+   },
+   "classyfire": {
+    "smiles": "O=C(N[C@H]2Cc(c[nH]3)c1c3cccc1)[C@@H](NC2=O)C",
+    "inchikey": "VDMMFAOUINDEGC-UFBFGSQYSA-N",
+    "entity_inchikey": "VDMMFAOUINDEGC-UHFFFAOYSA-N",
+    "matched_on": "stereo_free_inchikey",
+    "classification_version": "2.1",
+    "kingdom": {
+     "name": "Organic compounds",
+     "chemont_id": "CHEMONTID:0000000"
+    },
+    "superclass": {
+     "name": "Organic acids and derivatives",
+     "chemont_id": "CHEMONTID:0000264"
+    },
+    "class": {
+     "name": "Carboxylic acids and derivatives",
+     "chemont_id": "CHEMONTID:0000265"
+    },
+    "subclass": {
+     "name": "Amino acids, peptides, and analogues",
+     "chemont_id": "CHEMONTID:0000013"
+    },
+    "direct_parent": {
+     "name": "Alpha amino acids and derivatives",
+     "chemont_id": "CHEMONTID:0000060"
+    },
+    "intermediate_nodes": [
+     {
+      "name": "Amino acids and derivatives",
+      "chemont_id": "CHEMONTID:0000347"
+     }
+    ],
+    "alternative_parents": [
+     {
+      "name": "3-alkylindoles",
+      "chemont_id": "CHEMONTID:0004196"
+     },
+     {
+      "name": "2,5-dioxopiperazines",
+      "chemont_id": "CHEMONTID:0003684"
+     },
+     {
+      "name": "Substituted pyrroles",
+      "chemont_id": "CHEMONTID:0002257"
+     },
+     {
+      "name": "Benzenoids",
+      "chemont_id": "CHEMONTID:0002448"
+     },
+     {
+      "name": "Heteroaromatic compounds",
+      "chemont_id": "CHEMONTID:0004144"
+     },
+     {
+      "name": "Secondary carboxylic acid amides",
+      "chemont_id": "CHEMONTID:0001663"
+     },
+     {
+      "name": "Lactams",
+      "chemont_id": "CHEMONTID:0000160"
+     },
+     {
+      "name": "Azacyclic compounds",
+      "chemont_id": "CHEMONTID:0004139"
+     },
+     {
+      "name": "Organopnictogen compounds",
+      "chemont_id": "CHEMONTID:0004557"
+     },
+     {
+      "name": "Organonitrogen compounds",
+      "chemont_id": "CHEMONTID:0000278"
+     },
+     {
+      "name": "Organic oxides",
+      "chemont_id": "CHEMONTID:0003940"
+     },
+     {
+      "name": "Hydrocarbon derivatives",
+      "chemont_id": "CHEMONTID:0004150"
+     },
+     {
+      "name": "Carbonyl compounds",
+      "chemont_id": "CHEMONTID:0001831"
+     }
+    ],
+    "molecular_framework": "Aromatic heteropolycyclic compounds",
+    "substituents": [
+     "Alpha-amino acid or derivatives",
+     "3-alkylindole",
+     "Indole",
+     "Indole or derivatives",
+     "Dioxopiperazine",
+     "2,5-dioxopiperazine",
+     "1,4-diazinane",
+     "Piperazine",
+     "Benzenoid",
+     "Substituted pyrrole",
+     "Heteroaromatic compound",
+     "Pyrrole",
+     "Carboxamide group",
+     "Lactam",
+     "Secondary carboxylic acid amide",
+     "Azacycle",
+     "Organoheterocyclic compound",
+     "Organooxygen compound",
+     "Organonitrogen compound",
+     "Hydrocarbon derivative",
+     "Organic oxide",
+     "Organopnictogen compound",
+     "Organic oxygen compound",
+     "Organic nitrogen compound",
+     "Carbonyl group",
+     "Aromatic heteropolycyclic compound"
+    ],
+    "description": "This compound belongs to the class of organic compounds known as alpha amino acids and derivatives. These are amino acids in which the amino group is attached to the carbon atom immediately adjacent to the carboxylate group (alpha carbon), or a derivative thereof.",
+    "entity_smiles": "CC1NC(=O)C(CC2=CNC3=CC=CC=C23)NC1=O",
+    "source": "https://cfb.fiehnlab.ucdavis.edu",
+    "via": "entity",
+    "retrieved_at": "2026-10-28T13:44:46.815754+00:00",
+    "from_cache": false,
+    "method": "upstream:classyfire@2.1",
+    "response": {
+     "reproducible": false,
+     "service": "ClassyFire",
+     "source": "https://cfb.fiehnlab.ucdavis.edu",
+     "http_status": 200,
+     "response_sha256": "21a6d606c0eb9076c79fb895e0fdb831f05ac347de96a7b033b1088e0fc3ac5e",
+     "response_bytes": 7909,
+     "server_header": "waitress",
+     "service_version": "2.1",
+     "retrieved_at": "2026-10-28T13:44:46.815754+00:00",
+     "note": null
+    }
+   }
+  }
+ },
+ "stereo_free_second": {
+  "bgc_id": "BGC_018_NC_007196.1",
+  "predicted_structure_smiles": "O=C(N[C@H]3Cc2ccc(O)cc2)[C@@H]1CCCN1C3=O",
+  "structure_completeness": {
+   "status": "complete",
+   "wildcard_atoms": 0,
+   "reason": null,
+   "unassigned_modules": [],
+   "toolkit": "pikachu-chem@1.1.6",
+   "method": "funsuite-heuristic:wildcard-atom"
+  },
+  "structure_route": "A_ASSEMBLE",
+  "structure_source": "assembled",
+  "structure_route_reason": {
+   "code": "class_route",
+   "gate": null,
+   "core": "AFUA_3G15270",
+   "message": "antiSMASH NRPS, FunBGCeX NRPS -> NRPS_MODULAR: A_ASSEMBLE"
+  },
+  "classyfire_kingdom": "Organic compounds",
+  "classyfire_superclass": "Organic acids and derivatives",
+  "classyfire_class": "Carboxylic acids and derivatives",
+  "classyfire_subclass": "Amino acids, peptides, and analogues",
+  "npclassifier_pathway": "Amino acids and Peptides",
+  "npclassifier_superclass": "Small peptides",
+  "npclassifier_class": "Dipeptides",
+  "mibig_chemical_class": null,
+  "funsuite_rule_based_class": "NRP",
+  "scaffold_family": null,
+  "bgc_mac_prediction": null,
+  "bgc_mac_probabilities": null,
+  "chamois": null,
+  "confidence": null,
+  "method": "funsuite-heuristic:class-rule",
+  "metadata": {
+   "source": "ChemicalClassifier",
+   "consensus_class": "NRPS",
+   "monomer_count": 2,
+   "monomers": [
+    "Tyr",
+    "Pro"
+   ],
+   "chamois_requested": false,
+   "provenance": {
+    "classyfire": "upstream:classyfire@2.1",
+    "npclassifier": "upstream:npclassifier@78e52f1d2748-zenodo-5068687",
+    "scaffold_family": "not_computed",
+    "funsuite_rule_based_class": "funsuite-heuristic:class-rule",
+    "bgc_mac": "not_computed",
+    "chamois": "not_computed"
+   },
+   "mibig_chemical_class_reason": "no MIBiG hit",
+   "predicted_structure_smiles": "O=C(N[C@H]3Cc2ccc(O)cc2)[C@@H]1CCCN1C3=O",
+   "is_cyclic": true,
+   "cyclic_smiles_count": 2,
+   "raichu_details": {
+    "source_mode": "antismash_region",
+    "region_file": "NC_007196.1.region007.gbk",
+    "region_parse_error": null,
+    "modules": [
+     {
+      "predicted_substrate": "Tyr",
+      "raichu_substrate": "tyrosine",
+      "domain_id": "nrpspksdomains_AFUA_3G15270_AMP-binding.1",
+      "substrate_source": "chemical-structure-domain-call",
+      "substrate_tool": "Stachelhaus-NN",
+      "substrate_method": "funsuite-heuristic:stachelhaus-nn",
+      "module_index": 0,
+      "module_type": "NRPS",
+      "gene": "AFUA_3G15270",
+      "reduction_domains": null,
+      "termination_domains": null
+     },
+     {
+      "predicted_substrate": "Pro",
+      "raichu_substrate": "proline",
+      "domain_id": "nrpspksdomains_AFUA_3G15270_AMP-binding.2",
+      "substrate_source": "chemical-structure-first-drawable-call",
+      "substrate_tool": "Stachelhaus-NN",
+      "substrate_method": "funsuite-heuristic:stachelhaus-nn",
+      "selection_method": "funsuite-heuristic:first-drawable-call",
+      "selection_rank": 2,
+      "top_call": {
+       "substrate": "dHpg",
+       "tool": "antiSMASH_NRPSPredictor",
+       "method": null,
+       "confidence": 0.8
+      },
+      "selection_reason": "the top call dHpg (antiSMASH_NRPSPredictor) is a substrate RAIChU has no name for and would be drawn as a wildcard atom; the headline assembly uses the first call RAIChU can draw, Pro (Stachelhaus-NN, rank 2); the top call stays an alternative",
+      "module_index": 1,
+      "module_type": "NRPS",
+      "gene": "AFUA_3G15270",
+      "reduction_domains": null,
+      "termination_domains": null
+     },
+     {
+      "predicted_substrate": null,
+      "raichu_substrate": "**Unknown**",
+      "domain_id": null,
+      "substrate_source": "not_computed",
+      "substrate_tool": null,
+      "substrate_method": "not_computed",
+      "module_index": 2,
+      "module_type": "NRPS",
+      "gene": null,
+      "reduction_domains": null,
+      "termination_domains": null
+     }
+    ],
+    "modules_count": 3,
+    "substrates_called": 2,
+    "termination_domain_present": false,
+    "raichu_version": "1.0.2",
+    "tailoring_reactions_declared": 0,
+    "macrocyclisations_declared": 0,
+    "cyclisation_type": "condensative",
+    "cyclic_products_count": 2
+   },
+   "bgc_mac_error": "skipped (--skip-bgc-mac)",
+   "npclassifier": {
+    "smiles": "O=C(N[C@H]3Cc2ccc(O)cc2)[C@@H]1CCCN1C3=O",
+    "pathway_results": [
+     "Amino acids and Peptides"
+    ],
+    "superclass_results": [
+     "Small peptides"
+    ],
+    "class_results": [
+     "Dipeptides"
+    ],
+    "isglycoside": false,
+    "upstream_commit": "78e52f1d27484841b303417dc2847430036092d6",
+    "model_record": "zenodo-5068687",
+    "models": [
+     "NP_classifier_class_V1.hdf5",
+     "NP_classifier_pathway_V1.hdf5",
+     "NP_classifier_superclass_V1.hdf5"
+    ],
+    "tensorflow": "2.10.0",
+    "method": "upstream:npclassifier@78e52f1d2748-zenodo-5068687"
+   },
+   "classyfire": {
+    "smiles": "O=C(N[C@H]3Cc2ccc(O)cc2)[C@@H]1CCCN1C3=O",
+    "inchikey": "LSGOTAXPWMCUCK-RYUDHWBXSA-N",
+    "entity_inchikey": "LSGOTAXPWMCUCK-UHFFFAOYSA-N",
+    "matched_on": "stereo_free_inchikey",
+    "classification_version": "2.1",
+    "kingdom": {
+     "name": "Organic compounds",
+     "chemont_id": "CHEMONTID:0000000"
+    },
+    "superclass": {
+     "name": "Organic acids and derivatives",
+     "chemont_id": "CHEMONTID:0000264"
+    },
+    "class": {
+     "name": "Carboxylic acids and derivatives",
+     "chemont_id": "CHEMONTID:0000265"
+    },
+    "subclass": {
+     "name": "Amino acids, peptides, and analogues",
+     "chemont_id": "CHEMONTID:0000013"
+    },
+    "direct_parent": {
+     "name": "Alpha amino acids and derivatives",
+     "chemont_id": "CHEMONTID:0000060"
+    },
+    "intermediate_nodes": [
+     {
+      "name": "Amino acids and derivatives",
+      "chemont_id": "CHEMONTID:0000347"
+     }
+    ],
+    "alternative_parents": [
+     {
+      "name": "2,5-dioxopiperazines",
+      "chemont_id": "CHEMONTID:0003684"
+     },
+     {
+      "name": "N-alkylpiperazines",
+      "chemont_id": "CHEMONTID:0003357"
+     },
+     {
+      "name": "1-hydroxy-2-unsubstituted benzenoids",
+      "chemont_id": "CHEMONTID:0004646"
+     },
+     {
+      "name": "Benzene and substituted derivatives",
+      "chemont_id": "CHEMONTID:0002279"
+     },
+     {
+      "name": "Tertiary carboxylic acid amides",
+      "chemont_id": "CHEMONTID:0001664"
+     },
+     {
+      "name": "Pyrrolidines",
+      "chemont_id": "CHEMONTID:0000218"
+     },
+     {
+      "name": "Secondary carboxylic acid amides",
+      "chemont_id": "CHEMONTID:0001663"
+     },
+     {
+      "name": "Lactams",
+      "chemont_id": "CHEMONTID:0000160"
+     },
+     {
+      "name": "Azacyclic compounds",
+      "chemont_id": "CHEMONTID:0004139"
+     },
+     {
+      "name": "Organopnictogen compounds",
+      "chemont_id": "CHEMONTID:0004557"
+     },
+     {
+      "name": "Organonitrogen compounds",
+      "chemont_id": "CHEMONTID:0000278"
+     },
+     {
+      "name": "Organic oxides",
+      "chemont_id": "CHEMONTID:0003940"
+     },
+     {
+      "name": "Hydrocarbon derivatives",
+      "chemont_id": "CHEMONTID:0004150"
+     },
+     {
+      "name": "Carbonyl compounds",
+      "chemont_id": "CHEMONTID:0001831"
+     }
+    ],
+    "molecular_framework": "Aromatic heteropolycyclic compounds",
+    "substituents": [
+     "Alpha-amino acid or derivatives",
+     "Dioxopiperazine",
+     "2,5-dioxopiperazine",
+     "1-hydroxy-2-unsubstituted benzenoid",
+     "Phenol",
+     "N-alkylpiperazine",
+     "Monocyclic benzene moiety",
+     "1,4-diazinane",
+     "Piperazine",
+     "Benzenoid",
+     "Pyrrolidine",
+     "Tertiary carboxylic acid amide",
+     "Carboxamide group",
+     "Lactam",
+     "Secondary carboxylic acid amide",
+     "Azacycle",
+     "Organoheterocyclic compound",
+     "Hydrocarbon derivative",
+     "Organooxygen compound",
+     "Organonitrogen compound",
+     "Organic oxide",
+     "Organopnictogen compound",
+     "Organic nitrogen compound",
+     "Carbonyl group",
+     "Organic oxygen compound",
+     "Aromatic heteropolycyclic compound"
+    ],
+    "description": "This compound belongs to the class of organic compounds known as alpha amino acids and derivatives. These are amino acids in which the amino group is attached to the carbon atom immediately adjacent to the carboxylate group (alpha carbon), or a derivative thereof.",
+    "entity_smiles": "OC1=CC=C(CC2NC(=O)C3CCCN3C2=O)C=C1",
+    "source": "https://cfb.fiehnlab.ucdavis.edu",
+    "via": "entity",
+    "retrieved_at": "2026-10-28T13:44:46.816660+00:00",
+    "from_cache": false,
+    "method": "upstream:classyfire@2.1",
+    "response": {
+     "reproducible": false,
+     "service": "ClassyFire",
+     "source": "https://cfb.fiehnlab.ucdavis.edu",
+     "http_status": 200,
+     "response_sha256": "ec2f5aad1688f73e23f94b9169a7ffff73aea0180277625751f79323eb945e61",
+     "response_bytes": 8374,
+     "server_header": "waitress",
+     "service_version": "2.1",
+     "retrieved_at": "2026-10-28T13:44:46.816660+00:00",
+     "note": null
+    }
+   }
+  }
+ },
+ "exact": {
+  "bgc_id": "BGC_015_NC_007196.1",
+  "predicted_structure_smiles": "O=C(N[C@H]2Cc(c[nH]3)c1c3cccc1)[C@@H](NC2=O)C",
+  "structure_completeness": {
+   "status": "complete",
+   "wildcard_atoms": 0,
+   "reason": null,
+   "unassigned_modules": [],
+   "toolkit": "pikachu-chem@1.1.6",
+   "method": "funsuite-heuristic:wildcard-atom"
+  },
+  "structure_route": "A_ASSEMBLE",
+  "structure_source": "assembled",
+  "structure_route_reason": {
+   "code": "class_route",
+   "gate": null,
+   "core": "AFUA_3G12920",
+   "message": "antiSMASH NRPS, FunBGCeX NRPS, f-BGM NRPS -> NRPS_MODULAR: A_ASSEMBLE"
+  },
+  "classyfire_kingdom": "Organic compounds",
+  "classyfire_superclass": "Organic acids and derivatives",
+  "classyfire_class": "Carboxylic acids and derivatives",
+  "classyfire_subclass": "Amino acids, peptides, and analogues",
+  "npclassifier_pathway": "Alkaloids; Amino acids and Peptides",
+  "npclassifier_superclass": "Peptide alkaloids",
+  "npclassifier_class": "Other indole diketopiperazine alkaloids",
+  "mibig_chemical_class": "NRPS:Type I",
+  "funsuite_rule_based_class": "NRP",
+  "scaffold_family": null,
+  "bgc_mac_prediction": null,
+  "bgc_mac_probabilities": null,
+  "chamois": null,
+  "confidence": null,
+  "method": "funsuite-heuristic:class-rule",
+  "metadata": {
+   "source": "ChemicalClassifier",
+   "consensus_class": "NRPS",
+   "monomer_count": 2,
+   "monomers": [
+    "Trp",
+    "Ala"
+   ],
+   "chamois_requested": false,
+   "provenance": {
+    "classyfire": "upstream:classyfire@2.1",
+    "npclassifier": "upstream:npclassifier@78e52f1d2748-zenodo-5068687",
+    "scaffold_family": "not_computed",
+    "funsuite_rule_based_class": "funsuite-heuristic:class-rule",
+    "bgc_mac": "not_computed",
+    "chamois": "not_computed"
+   },
+   "predicted_structure_smiles": "O=C(N[C@H]2Cc(c[nH]3)c1c3cccc1)[C@@H](NC2=O)C",
+   "is_cyclic": true,
+   "cyclic_smiles_count": 1,
+   "raichu_details": {
+    "source_mode": "antismash_region",
+    "region_file": "NC_007196.1.region004.gbk",
+    "region_parse_error": null,
+    "modules": [
+     {
+      "module_index": 0,
+      "module_type": "NRPS",
+      "gene": "AFUA_3G12920",
+      "raichu_substrate": "tryptophan",
+      "predicted_substrate": "tryptophan",
+      "substrate_source": "antismash-region-gbk",
+      "substrate_tool": "antiSMASH",
+      "substrate_method": null,
+      "domain_id": "nrpspksdomains_AFUA_3G12920_AMP-binding.1",
+      "reduction_domains": null,
+      "termination_domains": null
+     },
+     {
+      "module_index": 1,
+      "module_type": "NRPS",
+      "gene": "AFUA_3G12920",
+      "raichu_substrate": "alanine",
+      "predicted_substrate": "alanine",
+      "substrate_source": "antismash-region-gbk",
+      "substrate_tool": "antiSMASH",
+      "substrate_method": null,
+      "domain_id": "nrpspksdomains_AFUA_3G12920_AMP-binding.2",
+      "reduction_domains": null,
+      "termination_domains": null
+     },
+     {
+      "predicted_substrate": null,
+      "raichu_substrate": "**Unknown**",
+      "domain_id": null,
+      "substrate_source": "not_computed",
+      "substrate_tool": null,
+      "substrate_method": "not_computed",
+      "module_index": 2,
+      "module_type": "NRPS",
+      "gene": null,
+      "reduction_domains": null,
+      "termination_domains": null
+     }
+    ],
+    "modules_count": 3,
+    "substrates_called": 2,
+    "termination_domain_present": false,
+    "raichu_version": "1.0.2",
+    "tailoring_reactions_declared": 0,
+    "macrocyclisations_declared": 0,
+    "cyclisation_type": "condensative",
+    "cyclic_products_count": 1
+   },
+   "bgc_mac_error": "skipped (--skip-bgc-mac)",
+   "npclassifier": {
+    "smiles": "O=C(N[C@H]2Cc(c[nH]3)c1c3cccc1)[C@@H](NC2=O)C",
+    "pathway_results": [
+     "Alkaloids",
+     "Amino acids and Peptides"
+    ],
+    "superclass_results": [
+     "Peptide alkaloids"
+    ],
+    "class_results": [
+     "Other indole diketopiperazine alkaloids"
+    ],
+    "isglycoside": false,
+    "upstream_commit": "78e52f1d27484841b303417dc2847430036092d6",
+    "model_record": "zenodo-5068687",
+    "models": [
+     "NP_classifier_class_V1.hdf5",
+     "NP_classifier_pathway_V1.hdf5",
+     "NP_classifier_superclass_V1.hdf5"
+    ],
+    "tensorflow": "2.10.0",
+    "method": "upstream:npclassifier@78e52f1d2748-zenodo-5068687"
+   },
+   "classyfire": {
+    "smiles": "O=C(N[C@H]2Cc(c[nH]3)c1c3cccc1)[C@@H](NC2=O)C",
+    "inchikey": "VDMMFAOUINDEGC-UFBFGSQYSA-N",
+    "entity_inchikey": "VDMMFAOUINDEGC-UFBFGSQYSA-N",
+    "matched_on": "exact_inchikey",
+    "classification_version": "2.1",
+    "kingdom": {
+     "name": "Organic compounds",
+     "chemont_id": "CHEMONTID:0000000"
+    },
+    "superclass": {
+     "name": "Organic acids and derivatives",
+     "chemont_id": "CHEMONTID:0000264"
+    },
+    "class": {
+     "name": "Carboxylic acids and derivatives",
+     "chemont_id": "CHEMONTID:0000265"
+    },
+    "subclass": {
+     "name": "Amino acids, peptides, and analogues",
+     "chemont_id": "CHEMONTID:0000013"
+    },
+    "direct_parent": {
+     "name": "Alpha amino acids and derivatives",
+     "chemont_id": "CHEMONTID:0000060"
+    },
+    "intermediate_nodes": [
+     {
+      "name": "Amino acids and derivatives",
+      "chemont_id": "CHEMONTID:0000347"
+     }
+    ],
+    "alternative_parents": [
+     {
+      "name": "3-alkylindoles",
+      "chemont_id": "CHEMONTID:0004196"
+     },
+     {
+      "name": "2,5-dioxopiperazines",
+      "chemont_id": "CHEMONTID:0003684"
+     },
+     {
+      "name": "Substituted pyrroles",
+      "chemont_id": "CHEMONTID:0002257"
+     },
+     {
+      "name": "Benzenoids",
+      "chemont_id": "CHEMONTID:0002448"
+     },
+     {
+      "name": "Heteroaromatic compounds",
+      "chemont_id": "CHEMONTID:0004144"
+     },
+     {
+      "name": "Secondary carboxylic acid amides",
+      "chemont_id": "CHEMONTID:0001663"
+     },
+     {
+      "name": "Lactams",
+      "chemont_id": "CHEMONTID:0000160"
+     },
+     {
+      "name": "Azacyclic compounds",
+      "chemont_id": "CHEMONTID:0004139"
+     },
+     {
+      "name": "Organonitrogen compounds",
+      "chemont_id": "CHEMONTID:0000278"
+     },
+     {
+      "name": "Organic oxides",
+      "chemont_id": "CHEMONTID:0003940"
+     },
+     {
+      "name": "Hydrocarbon derivatives",
+      "chemont_id": "CHEMONTID:0004150"
+     },
+     {
+      "name": "Carbonyl compounds",
+      "chemont_id": "CHEMONTID:0001831"
+     }
+    ],
+    "molecular_framework": "Aromatic heteropolycyclic compounds",
+    "substituents": [
+     "Alpha-amino acid or derivatives",
+     "3-alkylindole",
+     "Indole",
+     "Indole or derivatives",
+     "Dioxopiperazine",
+     "2,5-dioxopiperazine",
+     "1,4-diazinane",
+     "Piperazine",
+     "Substituted pyrrole",
+     "Benzenoid",
+     "Heteroaromatic compound",
+     "Pyrrole",
+     "Lactam",
+     "Carboxamide group",
+     "Secondary carboxylic acid amide",
+     "Azacycle",
+     "Organoheterocyclic compound",
+     "Organooxygen compound",
+     "Organonitrogen compound",
+     "Organic nitrogen compound",
+     "Hydrocarbon derivative",
+     "Organic oxide",
+     "Organic oxygen compound",
+     "Carbonyl group",
+     "Aromatic heteropolycyclic compound"
+    ],
+    "description": "This compound belongs to the class of organic compounds known as alpha amino acids and derivatives. These are amino acids in which the amino group is attached to the carbon atom immediately adjacent to the carboxylate group (alpha carbon), or a derivative thereof.",
+    "entity_smiles": "C[C@@H]1NC(=O)[C@H](CC2=CNC3=CC=CC=C23)NC1=O",
+    "source": "http://classyfire.wishartlab.com",
+    "via": "entity",
+    "retrieved_at": "2026-10-28T13:43:54.430833+00:00",
+    "from_cache": false,
+    "method": "upstream:classyfire@2.1",
+    "response": {
+     "reproducible": false,
+     "service": "ClassyFire",
+     "source": "http://classyfire.wishartlab.com",
+     "http_status": 200,
+     "response_sha256": "de46fce4869ba8c753a95b8c463565f66675b6882d768de483d8f62d757fcfa4",
+     "response_bytes": 7630,
+     "server_header": "nginx",
+     "service_version": "2.1",
+     "retrieved_at": "2026-10-28T13:43:54.430833+00:00",
+     "note": null
+    }
+   }
+  }
+ },
+ "no_answer": {
+  "bgc_id": "BGC_035_NC_007198.1",
+  "predicted_structure_smiles": "NC(=O)C[C@H](NC(=O)[C@H]1CCCN1C(=O)[C@@H](NC(=O)[C@@H](NC(=O)[C@@H]4[C@@H](C)CC)CO)C(C)C)C(N[C@@H](C(N4)=O)Cc(c[nH]3)c2c3cccc2)=O",
+  "structure_completeness": {
+   "status": "complete",
+   "wildcard_atoms": 0,
+   "reason": null,
+   "unassigned_modules": [],
+   "toolkit": "pikachu-chem@1.1.6",
+   "method": "funsuite-heuristic:wildcard-atom"
+  },
+  "structure_route": "A_ASSEMBLE",
+  "structure_source": "assembled",
+  "structure_route_reason": {
+   "code": "class_route",
+   "gate": null,
+   "core": "AFUA_5G12730",
+   "message": "antiSMASH NRPS, FunBGCeX NRPS -> NRPS_MODULAR: A_ASSEMBLE"
+  },
+  "classyfire_kingdom": null,
+  "classyfire_superclass": null,
+  "classyfire_class": null,
+  "classyfire_subclass": null,
+  "npclassifier_pathway": "Amino acids and Peptides",
+  "npclassifier_superclass": "Oligopeptides",
+  "npclassifier_class": "Cyclic peptides",
+  "mibig_chemical_class": null,
+  "funsuite_rule_based_class": "NRP",
+  "scaffold_family": null,
+  "bgc_mac_prediction": null,
+  "bgc_mac_probabilities": null,
+  "chamois": null,
+  "confidence": null,
+  "method": "funsuite-heuristic:class-rule",
+  "metadata": {
+   "source": "ChemicalClassifier",
+   "consensus_class": "NRPS",
+   "monomer_count": 6,
+   "monomers": [
+    "Asn",
+    "Trp",
+    "Ile",
+    "Ser",
+    "Val",
+    "Pro"
+   ],
+   "chamois_requested": false,
+   "provenance": {
+    "classyfire": "not_computed",
+    "npclassifier": "upstream:npclassifier@78e52f1d2748-zenodo-5068687",
+    "scaffold_family": "not_computed",
+    "funsuite_rule_based_class": "funsuite-heuristic:class-rule",
+    "bgc_mac": "not_computed",
+    "chamois": "not_computed"
+   },
+   "mibig_chemical_class_reason": "no MIBiG hit",
+   "predicted_structure_smiles": "NC(=O)C[C@H](NC(=O)[C@H]1CCCN1C(=O)[C@@H](NC(=O)[C@@H](NC(=O)[C@@H]4[C@@H](C)CC)CO)C(C)C)C(N[C@@H](C(N4)=O)Cc(c[nH]3)c2c3cccc2)=O",
+   "is_cyclic": true,
+   "cyclic_smiles_count": 3,
+   "raichu_details": {
+    "source_mode": "antismash_region",
+    "region_file": "NC_007198.1.region007.gbk",
+    "region_parse_error": null,
+    "modules": [
+     {
+      "predicted_substrate": "Asn",
+      "raichu_substrate": "asparagine",
+      "domain_id": "nrpspksdomains_AFUA_5G12730_AMP-binding.1",
+      "substrate_source": "chemical-structure-domain-call",
+      "substrate_tool": "antiSMASH_NRPSPredictor",
+      "substrate_method": null,
+      "module_index": 0,
+      "module_type": "NRPS",
+      "gene": "AFUA_5G12730",
+      "reduction_domains": null,
+      "termination_domains": null
+     },
+     {
+      "predicted_substrate": "Trp",
+      "raichu_substrate": "tryptophan",
+      "domain_id": "nrpspksdomains_AFUA_5G12730_AMP-binding.2",
+      "substrate_source": "chemical-structure-domain-call",
+      "substrate_tool": "antiSMASH_NRPSPredictor",
+      "substrate_method": null,
+      "module_index": 1,
+      "module_type": "NRPS",
+      "gene": "AFUA_5G12730",
+      "reduction_domains": null,
+      "termination_domains": null
+     },
+     {
+      "module_index": 2,
+      "module_type": "NRPS",
+      "gene": "AFUA_5G12730",
+      "raichu_substrate": "isoleucine",
+      "predicted_substrate": "isoleucine",
+      "substrate_source": "antismash-region-gbk",
+      "substrate_tool": "antiSMASH",
+      "substrate_method": null,
+      "domain_id": "nrpspksdomains_AFUA_5G12730_AMP-binding.3",
+      "reduction_domains": null,
+      "termination_domains": null
+     },
+     {
+      "predicted_substrate": null,
+      "raichu_substrate": "**Unknown**",
+      "domain_id": null,
+      "substrate_source": "not_computed",
+      "substrate_tool": null,
+      "substrate_method": "not_computed",
+      "module_index": 3,
+      "module_type": "NRPS",
+      "gene": null,
+      "reduction_domains": null,
+      "termination_domains": null
+     },
+     {
+      "predicted_substrate": "Ser",
+      "raichu_substrate": "serine",
+      "domain_id": "nrpspksdomains_AFUA_5G12730_AMP-binding.4",
+      "substrate_source": "chemical-structure-first-drawable-call",
+      "substrate_tool": "Stachelhaus-NN",
+      "substrate_method": "funsuite-heuristic:stachelhaus-nn",
+      "selection_method": "funsuite-heuristic:first-drawable-call",
+      "selection_rank": 2,
+      "top_call": {
+       "substrate": "Aad",
+       "tool": "antiSMASH_NRPSPredictor",
+       "method": null,
+       "confidence": 0.7
+      },
+      "selection_reason": "the top call Aad (antiSMASH_NRPSPredictor) is a substrate RAIChU has no name for and would be drawn as a wildcard atom; the headline assembly uses the first call RAIChU can draw, Ser (Stachelhaus-NN, rank 2); the top call stays an alternative",
+      "module_index": 4,
+      "module_type": "NRPS",
+      "gene": "AFUA_5G12730",
+      "reduction_domains": null,
+      "termination_domains": null
+     },
+     {
+      "module_index": 5,
+      "module_type": "NRPS",
+      "gene": "AFUA_5G12730",
+      "raichu_substrate": "valine",
+      "predicted_substrate": "valine",
+      "substrate_source": "antismash-region-gbk",
+      "substrate_tool": "antiSMASH",
+      "substrate_method": null,
+      "domain_id": "nrpspksdomains_AFUA_5G12730_AMP-binding.5",
+      "reduction_domains": null,
+      "termination_domains": null
+     },
+     {
+      "module_index": 6,
+      "module_type": "NRPS",
+      "gene": "AFUA_5G12730",
+      "raichu_substrate": "proline",
+      "predicted_substrate": "proline",
+      "substrate_source": "antismash-region-gbk",
+      "substrate_tool": "antiSMASH",
+      "substrate_method": null,
+      "domain_id": "nrpspksdomains_AFUA_5G12730_AMP-binding.6",
+      "reduction_domains": null,
+      "termination_domains": null
+     },
+     {
+      "predicted_substrate": null,
+      "raichu_substrate": "**Unknown**",
+      "domain_id": null,
+      "substrate_source": "not_computed",
+      "substrate_tool": null,
+      "substrate_method": "not_computed",
+      "module_index": 7,
+      "module_type": "NRPS",
+      "gene": null,
+      "reduction_domains": null,
+      "termination_domains": null
+     }
+    ],
+    "modules_count": 8,
+    "substrates_called": 6,
+    "termination_domain_present": false,
+    "raichu_version": "1.0.2",
+    "tailoring_reactions_declared": 0,
+    "macrocyclisations_declared": 0,
+    "cyclisation_type": "condensative",
+    "cyclic_products_count": 3
+   },
+   "bgc_mac_error": "skipped (--skip-bgc-mac)",
+   "classyfire_error": "ClassyFire gave no usable answer for query submission for ZSZWJQYSSATHQJ-CURZRLIUSA-N after 3 attempt(s): HTTP 500 from ClassyFire for query submission for ZSZWJQYSSATHQJ-CURZRLIUSA-N, body '{\"status\":500,\"error\":\"Internal Server Error\"}' (the service is overloaded or its classifier back end is down)",
+   "classyfire_http_status": 500,
+   "npclassifier": {
+    "smiles": "NC(=O)C[C@H](NC(=O)[C@H]1CCCN1C(=O)[C@@H](NC(=O)[C@@H](NC(=O)[C@@H]4[C@@H](C)CC)CO)C(C)C)C(N[C@@H](C(N4)=O)Cc(c[nH]3)c2c3cccc2)=O",
+    "pathway_results": [
+     "Amino acids and Peptides"
+    ],
+    "superclass_results": [
+     "Oligopeptides"
+    ],
+    "class_results": [
+     "Cyclic peptides"
+    ],
+    "isglycoside": false,
+    "upstream_commit": "78e52f1d27484841b303417dc2847430036092d6",
+    "model_record": "zenodo-5068687",
+    "models": [
+     "NP_classifier_class_V1.hdf5",
+     "NP_classifier_pathway_V1.hdf5",
+     "NP_classifier_superclass_V1.hdf5"
+    ],
+    "tensorflow": "2.10.0",
+    "method": "upstream:npclassifier@78e52f1d2748-zenodo-5068687"
+   }
+  }
+ },
+ "before_t462": {
+  "bgc_id": "BGC_008_NC_007199.1",
+  "bgc_mac_prediction": null,
+  "bgc_mac_probabilities": null,
+  "chamois": null,
+  "classyfire_class": "Carboxylic acids and derivatives",
+  "classyfire_kingdom": "Organic compounds",
+  "classyfire_subclass": "Amino acids, peptides, and analogues",
+  "classyfire_superclass": "Organic acids and derivatives",
+  "confidence": null,
+  "funsuite_rule_based_class": "NRP",
+  "metadata": {
+   "bgc_mac_error": "skipped (--skip-bgc-mac)",
+   "chamois_requested": false,
+   "classyfire": {
+    "alternative_parents": [],
+    "class": {
+     "chemont_id": "CHEMONTID:0009079",
+     "name": "Carboxylic acids and derivatives"
+    },
+    "classification_version": "2.1",
+    "description": "Stub description for verification.",
+    "direct_parent": null,
+    "entity_smiles": "",
+    "from_cache": false,
+    "inchikey": "GUSRNCDVNLCVEM-CENBSLRLSA-N",
+    "intermediate_nodes": [],
+    "kingdom": {
+     "chemont_id": "CHEMONTID:0000004",
+     "name": "Organic compounds"
+    },
+    "method": "upstream:classyfire@2.1",
+    "molecular_framework": "Aromatic heteromonocyclic compounds",
+    "retrieved_at": "2026-10-22T21:04:43.315466+00:00",
+    "smiles": "C[C@H](NC(=O)[C@@H](NC(=O)[C@@H](NC(=O)[C@H](N2)Cc(c[nH]3)c1c3cccc1)C)C)C2=O",
+    "source": "http://127.0.0.1:8432",
+    "subclass": {
+     "chemont_id": "CHEMONTID:0009081",
+     "name": "Amino acids, peptides, and analogues"
+    },
+    "substituents": [
+     "Amino acid"
+    ],
+    "superclass": {
+     "chemont_id": "CHEMONTID:0009075",
+     "name": "Organic acids and derivatives"
+    },
+    "via": "entity"
+   },
+   "consensus_class": "NRPS",
+   "cyclic_smiles_count": 1,
+   "is_cyclic": true,
+   "monomer_count": 4,
+   "npclassifier": {
+    "class_results": [
+     "Cyclic peptides"
+    ],
+    "isglycoside": false,
+    "method": "upstream:npclassifier@78e52f1d2748-zenodo-5068687",
+    "model_record": "zenodo-5068687",
+    "models": [
+     "NP_classifier_class_V1.hdf5",
+     "NP_classifier_pathway_V1.hdf5",
+     "NP_classifier_superclass_V1.hdf5"
+    ],
+    "pathway_results": [
+     "Amino acids and Peptides"
+    ],
+    "smiles": "C[C@H](NC(=O)[C@@H](NC(=O)[C@@H](NC(=O)[C@H](N2)Cc(c[nH]3)c1c3cccc1)C)C)C2=O",
+    "superclass_results": [
+     "Oligopeptides"
+    ],
+    "tensorflow": "2.10.0",
+    "upstream_commit": "78e52f1d27484841b303417dc2847430036092d6"
+   },
+   "predicted_structure_smiles": "C[C@H](NC(=O)[C@@H](NC(=O)[C@@H](NC(=O)[C@H](N2)Cc(c[nH]3)c1c3cccc1)C)C)C2=O",
+   "provenance": {
+    "bgc_mac": "not_computed",
+    "chamois": "not_computed",
+    "classyfire": "upstream:classyfire@2.1",
+    "funsuite_rule_based_class": "funsuite-heuristic:class-rule",
+    "npclassifier": "upstream:npclassifier@78e52f1d2748-zenodo-5068687",
+    "scaffold_family": "not_computed"
+   },
+   "source": "ChemicalClassifier"
+  },
+  "method": "funsuite-heuristic:class-rule",
+  "mibig_chemical_class": "NRPS:Type I",
+  "npclassifier_class": "Cyclic peptides",
+  "npclassifier_pathway": "Amino acids and Peptides",
+  "npclassifier_superclass": "Oligopeptides",
+  "predicted_structure_smiles": "C[C@H](NC(=O)[C@@H](NC(=O)[C@@H](NC(=O)[C@H](N2)Cc(c[nH]3)c1c3cccc1)C)C)C2=O",
+  "scaffold_family": null,
+  "structure_completeness": {
+   "method": "funsuite-heuristic:wildcard-atom",
+   "reason": null,
+   "status": "complete",
+   "toolkit": "pikachu-chem@1.1.6",
+   "unassigned_modules": [],
+   "wildcard_atoms": 0
+  },
+  "structure_route": "A_ASSEMBLE",
+  "structure_route_reason": {
+   "code": "class_route",
+   "core": "AFUA_6G12050",
+   "gate": null,
+   "message": "antiSMASH NRPS, FunBGCeX NRPS -> NRPS_MODULAR: A_ASSEMBLE"
+  },
+  "structure_source": "assembled"
+ },
+ "report_metadata": {
+  "live": {
+   "classyfire_withheld": 0,
+   "classyfire_mirror": "https://cfb.fiehnlab.ucdavis.edu",
+   "classyfire_endpoint": "http://classyfire.wishartlab.com",
+   "classyfire_submit_queries": true,
+   "classyfire_skipped": false,
+   "classyfire_unique_smiles": 4,
+   "classyfire_classified": 2,
+   "classyfire_stereo_free": 0,
+   "classyfire_requests_sent": 11,
+   "classyfire_queries_submitted": 0,
+   "classyfire_cache_hits": 0
+  },
+  "flat": {
+   "classyfire_withheld": 0,
+   "classyfire_mirror": "https://cfb.fiehnlab.ucdavis.edu",
+   "classyfire_endpoint": null,
+   "classyfire_submit_queries": false,
+   "classyfire_skipped": false,
+   "classyfire_unique_smiles": 4,
+   "classyfire_classified": 2,
+   "classyfire_stereo_free": 2,
+   "classyfire_requests_sent": 4,
+   "classyfire_queries_submitted": 0,
+   "classyfire_cache_hits": 0
+  }
+ },
+ "step_status_flat": {
+  "level": "degraded",
+  "method": "funsuite-heuristic:step-status",
+  "unit": "bgc",
+  "summary": "ClassyFire answered 2 of 4 BGCs (no ClassyFire entity for InChIKey ZSZWJQYSSATHQJ-CURZRLIUSA-N on https://cfb.fiehnlab.ucdavis.edu (query submission disabled: classyfire.submit_queries = false); +1 other reason(s)). Answered every eligible item: NP-Classifier. ClassyFire's class of the compound without stereochemistry (the service has no entry for this stereoisomer): 2 of 2 BGCs with a ClassyFire answer. Not requested: BGC-MAC, CHAMOIS.",
+  "tools": [
+   {
+    "tool": "npclassifier",
+    "label": "NP-Classifier",
+    "state": "answered",
+    "required": false,
+    "supporting": false,
+    "eligible": 4,
+    "answered": 4,
+    "missing": 0,
+    "reasons": [],
+    "note": null,
+    "caveat": null,
+    "rest": null
+   },
+   {
+    "tool": "classyfire",
+    "label": "ClassyFire",
+    "state": "degraded",
+    "required": false,
+    "supporting": false,
+    "eligible": 4,
+    "answered": 2,
+    "missing": 2,
+    "reasons": [
+     {
+      "reason": "no ClassyFire entity for InChIKey ZSZWJQYSSATHQJ-CURZRLIUSA-N on https://cfb.fiehnlab.ucdavis.edu (query submission disabled: classyfire.submit_queries = false)",
+      "http_status": 404,
+      "count": 1
+     },
+     {
+      "reason": "no ClassyFire entity for InChIKey GUSRNCDVNLCVEM-CENBSLRLSA-N on https://cfb.fiehnlab.ucdavis.edu (query submission disabled: classyfire.submit_queries = false)",
+      "http_status": 404,
+      "count": 1
+     }
+    ],
+    "note": null,
+    "caveat": "ClassyFire's class of the compound without stereochemistry (the service has no entry for this stereoisomer): 2 of 2 BGCs with a ClassyFire answer.",
+    "rest": {
+     "reproducible": false,
+     "service": "ClassyFire",
+     "answers": 2,
+     "answers_with_hash": 2,
+     "service_versions": [
+      "2.1"
+     ],
+     "server_headers": [
+      "waitress"
+     ],
+     "sources": [
+      "https://cfb.fiehnlab.ucdavis.edu"
+     ],
+     "note": "REST service: the answer depends on the server's data at the time of the request and cannot be reproduced; response_sha256 identifies the response FunSuite received."
+    }
+   },
+   {
+    "tool": "bgc_mac",
+    "label": "BGC-MAC",
+    "state": "not_requested",
+    "required": false,
+    "supporting": false,
+    "eligible": 0,
+    "answered": 0,
+    "missing": 0,
+    "reasons": [
+     {
+      "reason": "skipped (--skip-bgc-mac)",
+      "http_status": null,
+      "count": 53
+     }
+    ],
+    "note": null,
+    "caveat": null,
+    "rest": null
+   },
+   {
+    "tool": "chamois",
+    "label": "CHAMOIS",
+    "state": "not_requested",
+    "required": false,
+    "supporting": false,
+    "eligible": 0,
+    "answered": 0,
+    "missing": 0,
+    "reasons": [
+     {
+      "reason": "not requested (opt-in: --chamois / chemical_classification.chamois.enabled: true / the web launcher's CHAMOIS box): no CHAMOIS run happened",
+      "http_status": null,
+      "count": 1
+     }
+    ],
+    "note": null,
+    "caveat": null,
+    "rest": null
+   }
+  ]
+ },
+ "step_status_live": {
+  "level": "degraded",
+  "method": "funsuite-heuristic:step-status",
+  "unit": "bgc",
+  "summary": "ClassyFire answered 2 of 4 BGCs (ClassyFire gave no usable answer for query submission for ZSZWJQYSSATHQJ-CURZRLIUSA-N after 3 attempt(s): HTTP 500 from ClassyFire for query submission for ZSZWJQYSSATHQJ-CURZRLIUSA-N, body '{\"status\u2026; +1 other reason(s)). Answered every eligible item: NP-Classifier. Not requested: BGC-MAC, CHAMOIS.",
+  "tools": [
+   {
+    "tool": "npclassifier",
+    "label": "NP-Classifier",
+    "state": "answered",
+    "required": false,
+    "supporting": false,
+    "eligible": 4,
+    "answered": 4,
+    "missing": 0,
+    "reasons": [],
+    "note": null,
+    "caveat": null,
+    "rest": null
+   },
+   {
+    "tool": "classyfire",
+    "label": "ClassyFire",
+    "state": "degraded",
+    "required": false,
+    "supporting": false,
+    "eligible": 4,
+    "answered": 2,
+    "missing": 2,
+    "reasons": [
+     {
+      "reason": "ClassyFire gave no usable answer for query submission for ZSZWJQYSSATHQJ-CURZRLIUSA-N after 3 attempt(s): HTTP 500 from ClassyFire for query submission for ZSZWJQYSSATHQJ-CURZRLIUSA-N, body '{\"status\":500,\"error\":\"Internal Server Error\"}' (the service is overloaded or its classifier back end is down)",
+      "http_status": 500,
+      "count": 1
+     },
+     {
+      "reason": "no ClassyFire entity for InChIKey GUSRNCDVNLCVEM-CENBSLRLSA-N; not submitted: query submission at http://classyfire.wishartlab.com is unavailable (ClassyFire gave no usable answer for query submission for ZSZWJQYSSATHQJ-CURZRLIUSA-N after 3 attempt(s): HTTP 500 from ClassyFire for query submission for ZSZWJQYSSATHQJ-CURZRLIUSA-N, body '{\"status\":500,\"error\":\"Internal Server Error\"}' (the service is overloaded or its classifier back end is down))",
+      "http_status": null,
+      "count": 1
+     }
+    ],
+    "note": null,
+    "caveat": null,
+    "rest": {
+     "reproducible": false,
+     "service": "ClassyFire",
+     "answers": 2,
+     "answers_with_hash": 2,
+     "service_versions": [
+      "2.1"
+     ],
+     "server_headers": [
+      "nginx"
+     ],
+     "sources": [
+      "http://classyfire.wishartlab.com"
+     ],
+     "note": "REST service: the answer depends on the server's data at the time of the request and cannot be reproduced; response_sha256 identifies the response FunSuite received."
+    }
+   },
+   {
+    "tool": "bgc_mac",
+    "label": "BGC-MAC",
+    "state": "not_requested",
+    "required": false,
+    "supporting": false,
+    "eligible": 0,
+    "answered": 0,
+    "missing": 0,
+    "reasons": [
+     {
+      "reason": "skipped (--skip-bgc-mac)",
+      "http_status": null,
+      "count": 53
+     }
+    ],
+    "note": null,
+    "caveat": null,
+    "rest": null
+   },
+   {
+    "tool": "chamois",
+    "label": "CHAMOIS",
+    "state": "not_requested",
+    "required": false,
+    "supporting": false,
+    "eligible": 0,
+    "answered": 0,
+    "missing": 0,
+    "reasons": [
+     {
+      "reason": "not requested (opt-in: --chamois / chemical_classification.chamois.enabled: true / the web launcher's CHAMOIS box): no CHAMOIS run happened",
+      "http_status": null,
+      "count": 1
+     }
+    ],
+    "note": null,
+    "caveat": null,
+    "rest": null
+   }
+  ]
+ }
+}
