@@ -1,6 +1,6 @@
 # T496 · KEGG Orthology for the Swiss-Prot Fungi references: UniProt no longer writes it
 
-**Status:** todo (decision for the user: which route gives a reference its KO; recommendation B)
+**Status:** decided (2026-10-28, board decision 59: route C, drop S2; nothing to build here beyond T493's change)
 
 **Feature:** BGC Annotate · `reference_homology` (T270) · annotation pack 2026-10-28, lane EC · split off from T490
 
@@ -61,3 +61,7 @@ fallback if the setup cost is refused. A reaches fewer references and adds KEGG-
 3. `docs/bgc_annotate.md` §17 item 11 says which route fills `kegg_ko`.
 
 Commit: `feat(refhits): KEGG Orthology for the Swiss-Prot Fungi references (T496)`
+
+## Decided (the user, 2026-10-28, board decision 59)
+
+**Route C: drop S2.** The user chose it against the orchestrator's recommendation (A, KEGG gene to KO links) and this card's (B, KofamScan at setup). An eggNOG KO is corroborated only by KofamScan (T493's S1). The references' `kegg_ko` field T490 added stays: an empty list on the 2026_03 build, read by no rule, kept in case a later UniProt or KEGG source returns.

@@ -276,6 +276,7 @@ never reimplement a wrapped tool's core algorithm; a missing binary/package/weig
    - **U6:** DeepLoc 2.1 stays on Fast; a same-day "use Accurate" instruction was withdrawn (ProtT5-XL is 11.3 GB and needed a VM of 24 GB or more).
    - **U7:** not done: D2 (orthology-only genes capped at E4), D3 (MHR-only TF calls capped at E4), D6 (*R. edulis* as a validation genome).
    - **U8:** the pack goes in front of every other open card (development plan §0b).
+59. **Swiss-Prot references get no KEGG KO; T493 drops its S2 support (2026-10-28).** **Decided by the user on 2026-10-28, against the recommendation** (A: map the entries' `DR KEGG` genes to KOs through KEGG REST). T490 found that UniProt stopped writing `DR KO` cross-references with release 2020_06 (0 in the pinned 2026_03 Swiss-Prot Fungi file). Card T496 is closed with route C: an eggNOG KO is corroborated only by KofamScan (T493's S1). The references' `kegg_ko` field stays empty and is read by no rule.
 
 ## Recommended order
 
