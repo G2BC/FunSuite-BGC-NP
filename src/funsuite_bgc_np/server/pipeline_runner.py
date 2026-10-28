@@ -41,7 +41,7 @@ from ..bgc_annotate.p450 import housekeeping_release as p450_housekeeping_releas
 from ..bgc_annotate.p450 import housekeeping_sha256 as p450_housekeeping_sha256
 from ..bgc_annotate.reconcile import RECONCILE_ANNOTATOR, reconciliation_line
 from ..bgc_mac_map import esm_working_set_limit
-from ..bigscape import BIGSCAPE_HASH_SEED, BIGSCAPE_NUMPY_SEED
+from ..bigscape import BIGSCAPE_HASH_SEED, BIGSCAPE_NUMPY_SEED, GCF_MIN_GENOMES, MIBIG_VERSION
 from ..cassis import (
     CASSIS_DEFAULT_FIMO_PVALUE,
     CASSIS_DEFAULT_FREQUENCY,
@@ -1446,7 +1446,14 @@ def job_parameters(
         )
     bgc_mining["bigscape"] = {"run": not skip_bigscape}
     if not skip_bigscape:
-        bgc_mining["bigscape"].update(defaults("bigscape"), hash_seed=BIGSCAPE_HASH_SEED, numpy_seed=BIGSCAPE_NUMPY_SEED)
+        bgc_mining["bigscape"].update(
+            defaults("bigscape"),
+            hash_seed=BIGSCAPE_HASH_SEED,
+            numpy_seed=BIGSCAPE_NUMPY_SEED,
+            # T451, decision 56: a web job is one genome; it compares with the pinned MIBiG set and reports no gcf_id
+            mibig_version=MIBIG_VERSION,
+            gcf_min_genomes=GCF_MIN_GENOMES,
+        )
     bgc_mining["corefinder"] = {"run": not skip_corefinder}
 
     # ``cupp`` (the job's opt-in CUPP option, T339; decision 38's opt-in pattern) adds the cupp annotator to the defaults.
@@ -1613,6 +1620,26 @@ def describe_job_parameters(parameters: Mapping[str, Any]) -> list[str]:
             else:
                 lines.append(f"{step} {name}: {json.dumps(values)}")
     return lines
+
+
+def _bigscape_card_text(meta: Mapping[str, Any]) -> str:
+    """The BiG-SCAPE card's one line, from ``metadata.bigscape`` alone (T451).
+
+    One genome (``gcf_reported`` false) has no gene cluster families: the line says how many BGCs share a BiG-SCAPE family with
+    a MIBiG entry (their ``reference_family``) and that no ``gcf_id`` is reported. A cohort run, and a record written before
+    T451 (no ``gcf_reported``), keep the GCF wording.
+    """
+    run = f"({meta.get('method', 'BiG-SCAPE')}, classify {meta.get('classify')})"
+    placed = f"{meta.get('records_in_gcfs', 0)}/{meta.get('records_staged', 0)} candidate BGC(s)"
+    if meta.get("gcf_reported") is False:
+        refs = meta.get("bgcs_with_reference_family")
+        with_refs = (
+            f"{refs} BGC(s) share a family with a MIBiG {meta.get('mibig_version')} entry"
+            if meta.get("mibig_version") and refs is not None
+            else "no MIBiG references were compared"
+        )
+        return f"{placed} in a BiG-SCAPE family at cutoff {meta.get('cutoff')}; {with_refs}; one genome: no gcf_id {run}"
+    return f"{placed} in {meta.get('gcf_count', 0)} GCF(s) at cutoff {meta.get('cutoff')} {run}"
 
 
 def _recorded_tool_methods(data: Mapping[str, Any]) -> dict[str, list[str]]:
@@ -2741,9 +2768,7 @@ def run_pipeline_worker(
                     job_id,
                     "bigscape",
                     "completed",
-                    f"{bs_meta.get('records_in_gcfs', 0)}/{bs_meta.get('records_staged', 0)} candidate BGC(s) "
-                    f"in {bs_meta.get('gcf_count', 0)} GCF(s) at cutoff {bs_meta.get('cutoff')} "
-                    f"({bs_meta.get('method', 'BiG-SCAPE')}, classify {bs_meta.get('classify')})",
+                    _bigscape_card_text(bs_meta),
                     str(cutoff_dir) if cutoff_dir.is_dir() else "",
                 )
             elif bs_status == "skipped":

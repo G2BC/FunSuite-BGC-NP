@@ -510,7 +510,9 @@ def _add_consolidation_search_args(parser: argparse.ArgumentParser) -> None:
     group = parser.add_argument_group(
         "searches inside consolidation",
         "The BiG-SCAPE run and the MIBiG DIAMOND search that consolidation makes over the "
-        "candidate BGCs (skipped with --skip-bigscape / --skip-mibig-blast).",
+        "candidate BGCs (skipped with --skip-bigscape / --skip-mibig-blast). The BiG-SCAPE run "
+        "also compares the candidates with the MIBiG 4.0 set that `funsuite setup --tools bigscape` "
+        "installs: one genome reports each BGC's MIBiG reference family and no gcf_id (T451).",
     )
     group.add_argument(
         "--bigscape-cutoff",

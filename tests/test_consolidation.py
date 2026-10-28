@@ -3972,7 +3972,9 @@ class TestConsolidationKeepsOutOfTheBigscapeAndCorefinderOutputs:
         assert bigscape_meta["run_label"].startswith("funsuite_candidates_") and bigscape_meta["reused"] is False
         (cmd,) = env.bigscape.calls
         assert (cmd[cmd.index("-i") + 1], cmd[cmd.index("-o") + 1]) == (str(out / "predicted_bgcs"), str(out / "bigscape"))
-        assert report.bgcs[0].gcf_id == "FAM_00001"
+        # T451 (decision 56): one genome, so no gcf_id; the run compared with the pinned MIBiG set
+        assert cmd[cmd.index("--mibig-version") + 1] == "4.0"
+        assert report.bgcs[0].gcf_id is None and bigscape_meta["gcf_reported"] is False and bigscape_meta["genomes"] == 1
         assert report.metadata["corefinder"] == {
             "status": "completed",
             "reused": False,

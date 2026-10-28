@@ -28,6 +28,8 @@ from .models import (
     FunbgcsSimilarBgc,
     GeneFeature,
     MobilomeContext,
+    ReferenceFamily,
+    ReferenceFamilyMember,
     StarfishCaptain,
     ToolEvidence,
     detector_tool_names,
@@ -37,6 +39,41 @@ from .ontology import (
     version_alias_matches,
 )
 from .parsers.base import RawBGC
+
+
+def merge_reference_family(predictions: Sequence[RawBGC]) -> ReferenceFamily | None:
+    """The MIBiG entries in the BiG-SCAPE families of a consolidated BGC's tool predictions (T451), or ``None``.
+
+    Each prediction's staged record may sit in a family that holds MIBiG entries
+    (:func:`~funsuite_bgc_np.bigscape.annotate_raw_bgcs_with_bigscape`); an entry that two of them reach is listed once, with
+    the smallest pair distance BiG-SCAPE wrote for it (an entry reached with no pair last) and every record and tool that
+    reached it. Nothing is scored: the order is BiG-SCAPE's distance and then the accession.
+    """
+    entries: dict[str, dict[str, Any]] = {}
+    run: dict[str, Any] = {}
+    for p in predictions:
+        for member in p.metadata.get("reference_family") or []:
+            run = run or p.metadata.get("reference_family_run") or {}
+            entry = entries.setdefault(
+                member["accession"], {**{k: member.get(k) for k in ("family_id", "distance", "jaccard", "adjacency", "dss")}, "via_records": [], "via_tools": []}
+            )
+            if member.get("distance") is not None and (entry["distance"] is None or member["distance"] < entry["distance"]):
+                entry.update({k: member.get(k) for k in ("family_id", "distance", "jaccard", "adjacency", "dss")})
+            if member["via_record"] not in entry["via_records"]:
+                entry["via_records"].append(member["via_record"])
+            if member["via_tool"] not in entry["via_tools"]:
+                entry["via_tools"].append(member["via_tool"])
+    if not entries:
+        return None
+    ordered = sorted(entries.items(), key=lambda kv: (kv[1]["distance"] is None, kv[1]["distance"] or 0.0, kv[0]))
+    members = [ReferenceFamilyMember(accession=accession, **entry) for accession, entry in ordered]
+    return ReferenceFamily(
+        method=run["method"],
+        mibig_version=run["mibig_version"],
+        cutoff=run["cutoff"],
+        family_ids=sorted({m.family_id for m in members}),
+        references=members,
+    )
 
 
 def mibig_hit_score(hit: dict[str, Any]) -> float:
@@ -246,6 +283,11 @@ class ConsensusMerger:
                 assigned_gcf = gcf
                 break
 
+        reference_family = merge_reference_family(predictions)
+        for evidence in tool_evidences:  # the BGC's reference_family holds them once, with the records they came through (T451)
+            evidence.metadata.pop("reference_family", None)
+            evidence.metadata.pop("reference_family_run", None)
+
         # Gene Features consolidation
         genes = self._consolidate_genes(
             scaffold=scaffold,
@@ -326,6 +368,7 @@ class ConsensusMerger:
             tool_predictions=tool_evidences,
             mobilome=mobilome,
             gcf_id=assigned_gcf,
+            reference_family=reference_family,
             mibig_top_hit=top_mibig,
             funbgcs_similar_bgc=funbgcs_entry,
             method=CONSENSUS_SWEEP_METHOD,

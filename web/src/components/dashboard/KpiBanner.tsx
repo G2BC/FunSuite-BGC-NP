@@ -5,7 +5,7 @@ import { OrganismPanel } from '../common/OrganismPanel';
 import { isNovelCandidate } from '../../utils/novelty';
 import { evidenceBasis } from '../../utils/boundaryProvenance';
 import { detectorToolNames } from '../../utils/detectorTools';
-import { bigscapeCutoff, readBigscapeMetadata } from '../../utils/bigscapeNetwork';
+import { bigscapeCutoff, readBigscapeMetadata, referenceRunSummary, singleGenomeRun } from '../../utils/bigscapeNetwork';
 import {
   STARFISH_RUN_STATE_TEXT,
   miningToolState,
@@ -68,8 +68,11 @@ export const KpiBanner: React.FC = () => {
   const gcfCount = new Set(bgcs.map((b) => b.gcf_id).filter((id) => id != null)).size;
   const bigscape = miningToolState(report, 'bigscape');
   const cutoff = bigscapeCutoff(readBigscapeMetadata(report));
-  const gcfSummary =
-    bigscape.kind === 'ran'
+  const bigscapeRecord = readBigscapeMetadata(report);
+  // One genome (T451): BiG-SCAPE's families are not GCFs, so the tile counts the BGCs that share a family with a MIBiG entry instead
+  const gcfSummary = singleGenomeRun(bigscapeRecord)
+    ? `${referenceRunSummary(bigscapeRecord) ?? 'BiG-SCAPE ran on one genome'} · no GCFs for one genome`
+    : bigscape.kind === 'ran'
       ? `${gcfCount} BiG-SCAPE GCF${gcfCount === 1 ? '' : 's'}${cutoff !== null ? ` (cutoff ${cutoff})` : ''}`
       : bigscape.kind === 'skipped'
       ? (bigscape.reason ?? 'BiG-SCAPE skipped')

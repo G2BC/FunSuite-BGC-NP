@@ -154,7 +154,7 @@ export const AboutPipelinePage: React.FC<{ navigate?: (route: string) => void }>
       step: BGC_MINING,
       category: 'GCF Clustering',
       methodology: 'Biosynthetic Gene Similarity Distance Networks',
-      role: 'Calculates pairwise distances across BGC domain architectures to group clusters into Gene Cluster Families (GCFs) linked to MIBiG.',
+      role: 'Calculates pairwise distances across BGC domain architectures and compares them with the MIBiG 4.0 entries: a single genome reports each BGC\'s MIBiG reference family, and Gene Cluster Families (GCFs) are reserved for a run of two or more genomes.',
       status: 'wrapped',
       statusNote: 'Upstream bigscape CLI runs in its own environment.',
       citation: 'Navarro-Muñoz et al. (2020) Nat. Chem. Biol.',

@@ -14,9 +14,14 @@ from typing import Any
 from ..base import NON_MINING_RESULT_DIRS, declared_directories, extract_sample_name
 from ..bigscape import (
     CANDIDATES_LABEL,
+    GCF_MIN_GENOMES,
+    MIBIG_REFERENCE_SET,
+    MIBIG_VERSION,
     annotate_raw_bgcs_with_bigscape,
     parse_bigscape_results,
+    reference_family_members,
     run_bigscape,
+    split_reference_edges,
     stage_predicted_bgcs,
     staged_record_stem,
 )
@@ -462,6 +467,12 @@ def write_consolidated_gff3(report: ConsolidatedSampleReport, output_file: Path)
                 )
 
 
+#: Why a run of one genome writes no ``gcf_id`` (T451, decision 56): in ``metadata["bigscape"]["gcf_reason"]`` and in the web.
+SINGLE_GENOME_GCF_REASON = (
+    "BiG-SCAPE compared the tool predictions of one genome with one another: its families hold the same locus seen by "
+    f"two tools, not gene cluster families, so no gcf_id is reported (a cohort of at least {GCF_MIN_GENOMES} genomes has "
+    f"them). Each BGC reports instead the MIBiG {MIBIG_VERSION} entries in its BiG-SCAPE family (reference_family)."
+)
 #: Why ``metadata["mibig_blast"]`` / ``metadata["bigscape"]`` say ``skipped`` when the caller asked for no search / no clustering (T431).
 MIBIG_SKIPPED_REASON = "the MIBiG search was skipped on request (--skip-mibig-blast)"
 BIGSCAPE_SKIPPED_REASON = "BiG-SCAPE was skipped on request (--skip-bigscape)"
@@ -838,6 +849,8 @@ class ConsolidationEngine:
 
         if bigscape_meta is not None:
             link_bigscape_edges(report.bgcs, bigscape_meta.get("edges", []))
+            if bigscape_meta.get("status") == "completed" and bigscape_meta.get("mibig_version"):
+                bigscape_meta["bgcs_with_reference_family"] = sum(1 for b in report.bgcs if b.reference_family is not None)
             BigscapeMetadata.model_validate(bigscape_meta)  # the record the web reads (T64)
             report.metadata["bigscape"] = bigscape_meta
         MibigBlastMetadata.model_validate(mibig_meta)  # the record the web reads (T431)
@@ -1229,8 +1242,15 @@ class ConsolidationEngine:
         bigscape_classify: str = TOOL_DEFAULTS["bigscape"]["classify"],
         time_limit: TimeLimit | None = None,
         stages: ConsolidationStages | None = None,
+        genomes: int = 1,
     ) -> dict[str, Any]:
-        """Stage candidate BGCs, execute BiG-SCAPE 2, and annotate raw_bgcs with GCF IDs.
+        """Stage candidate BGCs, execute BiG-SCAPE 2, and annotate raw_bgcs with their family.
+
+        ``genomes`` is how many genomes the staged candidates come from: one, here, because a consolidation reads one
+        assembly (T451, decision 56). Below :data:`~funsuite_bgc_np.bigscape.GCF_MIN_GENOMES` the families are not written
+        as ``gcf_id``; the run is compared with the pinned MIBiG set and every BGC gets the entries of its family as
+        ``reference_family``.
+
 
         ``output_dir`` is the consolidation's own output directory (``consolidated/``): the
         candidates are staged into ``<output_dir>/predicted_bgcs/`` and BiG-SCAPE writes into
@@ -1283,22 +1303,42 @@ class ConsolidationEngine:
             reporter=reporter,
             log_file=log_file,
             time_limit=time_limit,
+            mibig_version=MIBIG_VERSION,
         )
         gcf_map, edges = parse_bigscape_results(
             run.output_dir, cutoff=run.cutoff, run_label=run.run_label, mix=run.mix
         )
-        annotated = annotate_raw_bgcs_with_bigscape(raw_bgcs, gcf_map)
-        gcf_count = len(set(gcf_map.values()))
+        staged_stems = [path.stem for path in staged_files]
+        own_edges, reference_edges = split_reference_edges(edges, staged_stems)
+        report_gcf = genomes >= GCF_MIN_GENOMES
+        method = f"upstream:big-scape@{run.version}"
+        reference_members = reference_family_members(gcf_map, reference_edges, staged_stems) if run.mibig_version else {}
+        annotated = annotate_raw_bgcs_with_bigscape(
+            raw_bgcs,
+            gcf_map,
+            report_gcf=report_gcf,
+            reference_members=reference_members,
+            reference_run={"method": method, "mibig_version": run.mibig_version, "cutoff": run.cutoff},
+        )
+        gcf_count = len({gcf_map[stem] for stem in staged_stems if stem in gcf_map})
+        reference_entries = len({m["accession"] for members in reference_members.values() for m in members})
         if reporter:
             reporter.progress(
                 f"BiG-SCAPE {run.version} placed {annotated} of {len(staged_files)} candidate BGC(s) "
-                f"in {gcf_count} GCF(s) at cutoff {run.cutoff}; the rest are singletons",
+                f"in {gcf_count} famil{'y' if gcf_count == 1 else 'ies'} at cutoff {run.cutoff}; the rest are singletons. "
+                + (
+                    f"{len(reference_members)} candidate(s) share a family with {reference_entries} MIBiG {run.mibig_version} "
+                    "entr" + ("y" if reference_entries == 1 else "ies") + "."
+                    if run.mibig_version
+                    else "No MIBiG references were compared."
+                )
+                + ("" if report_gcf else " One genome: no gcf_id is reported."),
                 log_file=log_file,
             )
         stages.complete(STAGE_BIGSCAPE)
         return {
             "status": "completed",
-            "method": f"upstream:big-scape@{run.version}",
+            "method": method,
             "reused": run.reused,
             "output_dir": str(run.output_dir),
             "run_label": run.run_label,
@@ -1309,7 +1349,13 @@ class ConsolidationEngine:
             "cds_skipped": staging.cds_skipped,
             "records_in_gcfs": annotated,
             "gcf_count": gcf_count,
-            "edges": edges,
+            "edges": own_edges,
+            "genomes": genomes,
+            "gcf_reported": report_gcf,
+            "gcf_reason": None if report_gcf else SINGLE_GENOME_GCF_REASON,
+            "mibig_version": run.mibig_version,
+            "reference_set": MIBIG_REFERENCE_SET if run.mibig_version else None,
+            "reference_entries": reference_entries if run.mibig_version else None,
         }
 
     def run_and_integrate_corefinder(

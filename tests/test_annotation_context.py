@@ -413,6 +413,21 @@ class TestBigscape:
             stems = {rec["record"] for rec in q["records"]}
             assert all(e["source"] in stems or e["target"] in stems for e in q["edges_below_cutoff"])
 
+    def test_a_run_of_one_genome_gives_no_gcf_membership_row_and_says_why(self, tmp_path):
+        """T451: BiG-SCAPE's families of one genome are not gene cluster families (the consolidation wrote no gcf_id)."""
+        report = _report()
+        report["metadata"]["bigscape"].update({"genomes": 1, "gcf_reported": False, "gcf_reason": "One genome: no gcf_id is reported."})
+        for bgc in report["bgcs"]:
+            bgc["gcf_id"] = None
+            for prediction in bgc["tool_predictions"]:
+                prediction["metadata"].pop("gcf_id", None)
+                prediction["metadata"].pop("bigscape_family", None)
+        sample = _tree(tmp_path, report)
+        result = _run(sample)
+        assert not [r for r in _table(sample, bgc=True) if r["feature_type"] == "gcf_membership"]
+        bigscape = _summary(result)["sources"]["bigscape"]
+        assert bigscape["status"] == "completed" and bigscape["why"] == "One genome: no gcf_id is reported."
+
     def test_no_bigscape_run_is_said(self, tmp_path):
         report = _report()
         del report["metadata"]["bigscape"]

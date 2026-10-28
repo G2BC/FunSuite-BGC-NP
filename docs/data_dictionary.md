@@ -164,9 +164,16 @@ The consolidation's BiG-SCAPE run (T48; typed in T64). Since T431 a run skipped 
 | `mix` | `boolean \| null` | No | Whether the run used `--mix` (then only the `mix` bin is read). |
 | `records_staged` | `integer \| null` | No | Candidate records staged in `consolidated/predicted_bgcs/` and given to BiG-SCAPE. |
 | `cds_skipped` | `integer \| null` | No | CDS left out of the staged records: flagged `/pseudo`, without a derivable translation, or crossing a candidate's boundary (the log names each one). |
-| `records_in_gcfs` | `integer \| null` | No | Tool predictions that received a family (the rest are singletons). |
-| `gcf_count` | `integer \| null` | No | Distinct families of the run. |
-| `edges` | `list[BigscapeEdge]` | No | The run's below-cutoff pairs (§1.B); `[]` when skipped. |
+| `records_in_gcfs` | `integer \| null` | No | Tool predictions that received a BiG-SCAPE family (the rest are singletons); for one genome they are families, not reported GCFs (`gcf_reported`). |
+| `gcf_count` | `integer \| null` | No | Distinct BiG-SCAPE families that hold a candidate record. |
+| `edges` | `list[BigscapeEdge]` | No | The run's below-cutoff pairs between two candidate records (§1.B); a pair with a MIBiG entry is not here (it is in the BGC's `reference_family`, §1.J); `[]` when skipped. |
+| `genomes` | `integer \| null` | No | T451: how many genomes the run compared. A consolidation reads one assembly, so `1`; `gcf_id` is written only from `GCF_MIN_GENOMES` (2) on (`bigscape.GCF_MIN_GENOMES`). Absent in a report written before T451 (not recorded). |
+| `gcf_reported` | `boolean \| null` | No | T451: whether the BGCs carry a `gcf_id`. `false` for one genome. Absent in a report written before T451, whose `gcf_id` values stand as recorded. |
+| `gcf_reason` | `string \| null` | When `gcf_reported` is `false` | Why no `gcf_id` is reported, in the producer's words (`etl.SINGLE_GENOME_GCF_REASON`): BiG-SCAPE compared the tool predictions of one genome with one another, so its families hold the same locus seen by two tools and not gene cluster families; the BGC's `reference_family` is reported instead. |
+| `mibig_version` | `string \| null` | No | T451: the MIBiG release the run compared with (`--mibig-version`, `bigscape.MIBIG_VERSION`, `4.0`: the antiSMASH-processed GenBank set `funsuite setup` installs, `mibig_antismash_4.0_gbk_as8b1`); `null`: no references were compared. |
+| `reference_set` | `string \| null` | No | T451: the reference set in words (`MIBiG 4.0, antiSMASH-processed GenBank (antiSMASH 8.0 beta 1 (as8b1))`). |
+| `bgcs_with_reference_family` | `integer \| null` | No | T451: consolidated BGCs that have a `reference_family` (counted after the merge). |
+| `reference_entries` | `integer \| null` | No | T451: distinct MIBiG entries that share a BiG-SCAPE family with a candidate. |
 
 ### B. Sub-Entity: `BigscapeEdge`
 
@@ -217,7 +224,7 @@ No number is typed into the runner: a tool's section is a copy of its `TOOL_DEFA
 | `consolidation` | `min_overlap_bp`, `min_overlap_fraction`, `captain_max_distance_bp` (T192, `1000`: the farthest a starfish candidate captain may lie from a BGC, §4.A) and `consensus_tier_min_tools` (`{"High": 4, "Medium": 2}`, §11.B) | `TOOL_DEFAULTS["consolidation"]`; `consolidator.CONSENSUS_TIER_MIN_TOOLS` |
 | `core_extent` | `rule_version` (T443 b: `core_extent.core_rule_version()`, `1:k2g2b1`: the rule and the constants it ran with), `min_detector_types`, `run_gap_genes`, `backbone_in_core` (a copy of `TOOL_DEFAULTS["core_extent"]`, every key it has; provisional constants of the code, board decision 56, no option anywhere sets them; §2.C) | `TOOL_DEFAULTS["core_extent"]`; `core_extent.core_rule_version` |
 | `mibig_blast` | `run` and, when it ran, `evalue`, `min_perc_identity_exclusive`, `min_seq_coverage_exclusive`, `min_query_hits_multi_gene_reference`, `min_query_protein_length` | `TOOL_DEFAULTS["mibig_blast"]`; `mibig_blast.KCB_*` (the search's own summary `consolidated/<sample>_mibig_blast.json` records the same) |
-| `bigscape` | `run` and, when it ran, `cutoff`, `classify`, `hash_seed`, `numpy_seed` (the run's own `cutoff`, `classify` and `mix` are in `metadata.bigscape`, §1.A) | `TOOL_DEFAULTS["bigscape"]`; `bigscape.BIGSCAPE_HASH_SEED`, `BIGSCAPE_NUMPY_SEED` |
+| `bigscape` | `run` and, when it ran, `cutoff`, `classify`, `hash_seed`, `numpy_seed`, `mibig_version`, `gcf_min_genomes` (the run's own `cutoff`, `classify` and `mix` are in `metadata.bigscape`, §1.A) | `TOOL_DEFAULTS["bigscape"]`; `bigscape.BIGSCAPE_HASH_SEED`, `BIGSCAPE_NUMPY_SEED` |
 | `corefinder` | `run` (opt-in) | the launcher's switch |
 
 ### D. Sub-Entity: `ToolRun` (`metadata.tool_runs`)
@@ -292,6 +299,33 @@ The rule every BGC's core extent (`ConsolidatedBGC.core`, §2.C) followed (T443 
 | `bases` | `dict[string, string]` | Yes | What each `core_basis` word means (`core_extent.CORE_BASIS_MEANINGS`), in the order of `models.CORE_BASES`. |
 | `rule` | `string` | Yes | The rule in words (`core_extent.CORE_RULE_TEXT`). |
 
+### I. Sub-Entity: `ReferenceFamilyMember` (`bgcs[].reference_family.references[]`)
+
+One MIBiG entry in the BiG-SCAPE family of a consolidated BGC (T451, audit C12, decision 56). Every value is BiG-SCAPE's.
+
+| Field | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `accession` | `string` | Yes | The MIBiG entry (`BGC0000001`), the name BiG-SCAPE gives the record of its GenBank file. |
+| `family_id` | `string` | Yes | The family BiG-SCAPE put a record of the BGC and this entry in (`FAM_xxxxx`: the number repeats only for the same input in the same order; compare families as sets of members). |
+| `distance` | `float \| null` | No | BiG-SCAPE's pair distance (`distance < cutoff`) between the nearest record of the BGC and this entry; `null` when the entry is in the family through another record (families are connected components grouped by Affinity Propagation, not cliques). |
+| `jaccard` | `float \| null` | No | The pair's Jaccard index of shared domain types, with `distance`. |
+| `adjacency` | `float \| null` | No | The pair's adjacency index, with `distance`. |
+| `dss` | `float \| null` | No | The pair's domain sequence similarity, with `distance`. |
+| `via_records` | `list[string]` | No | The staged records (`<tool>_<scaffold>_<original id>`) of the BGC's tool predictions whose family holds the entry. |
+| `via_tools` | `list[string]` | No | Their tools. |
+
+### J. Sub-Entity: `ReferenceFamily` (`bgcs[].reference_family`)
+
+The MIBiG entries in the BiG-SCAPE family of a consolidated BGC's tool predictions at the run's cutoff (T451): what a single genome reports where a cohort reports a `gcf_id`. It is similarity in BiG-SCAPE's own terms (domain content, order, adjacency, sequence similarity), not an identification, and it says nothing about novelty. `null` on the BGC: no MIBiG entry shares a family with it, or the run compared with no references (`metadata.bigscape.mibig_version` tells which; a report written before T451 records neither). An entry is listed once; the order is BiG-SCAPE's pair distance (an entry with no pair last), then the accession.
+
+| Field | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `method` | `string` | Yes | `upstream:big-scape@<version>`. |
+| `mibig_version` | `string` | Yes | The MIBiG release (`4.0`). |
+| `cutoff` | `float` | Yes | The run's `--gcf-cutoffs` value (default `TOOL_DEFAULTS["bigscape"]["cutoff"]`, 0.30). |
+| `family_ids` | `list[string]` | No | The distinct families that hold the entries. |
+| `references` | `list[ReferenceFamilyMember]` | Yes | At least one entry (§1.I). |
+
 ---
 
 ## 2. Core Entity: `ConsolidatedBGC`
@@ -315,7 +349,8 @@ Represents a merged biosynthetic gene cluster synthesized across overlapping too
 | `core` | `CoreExtent \| null` | No | The core extent of the BGC (T443 part b, board decisions 56 and 57; §2.C): the genes its detectors agree on, as one or more contiguous runs inside the envelope, with why each gene is in it (`GeneSupport.core_basis`). `null` means not recorded, never an empty core (an empty core is a `CoreExtent` with `status: empty` and its reason). |
 | `tool_predictions` | `list[ToolEvidence]` | Yes | Lossless provenance of every individual tool prediction forming this cluster. |
 | `mobilome` | `MobilomeContext` | Yes | Mobilome context (§4): the nearest starfish candidate captain within `metadata.captain_max_distance_bp` and its orientation against the BGC's first gene (`nearest_captain`, `funsuite-heuristic:captain-proximity`). A single-genome run delimits no element, so the context has no element field (T127). |
-| `gcf_id` | `string \| null` | No | Gene Cluster Family ID (`FAM_xxxxx`, the `family.id` of BiG-SCAPE's database) that the upstream BiG-SCAPE 2.0.3 run of the consolidation gave the first tool prediction of this BGC that has one; the run is described in the report's `metadata.bigscape`. `null` when BiG-SCAPE was skipped or culled every prediction of the BGC as a singleton. |
+| `gcf_id` | `string \| null` | No | Gene Cluster Family ID (`FAM_xxxxx`, the `family.id` of BiG-SCAPE's database) that the upstream BiG-SCAPE 2.0.3 run of the consolidation gave the first tool prediction of this BGC that has one; the run is described in the report's `metadata.bigscape`. `null` when BiG-SCAPE was skipped or culled every prediction of the BGC as a singleton. | **Since T451 (decision 56) it is written only for a run of at least 2 genomes** (`metadata.bigscape.genomes`, `gcf_reported`): one genome's families hold the same locus seen by two tools, so a single-genome report has `null` here and `reference_family` instead; a report written before T451 may hold a `gcf_id` from one genome, which stays as recorded. |
+| `reference_family` | `ReferenceFamily \| null` | No | The MIBiG entries in the BiG-SCAPE family of the BGC's tool predictions at the run's cutoff (§1.I, T451). `null`: none, or the run compared with no references. |
 | `mibig_top_hit` | `MibigHit \| null` | No | Highest-scoring known cluster homolog against the local MIBiG database: antiSMASH's own KnownClusterBlast hit when it came with the tool's output, otherwise ranked by FunSuite's DIAMOND search with antiSMASH's KnownClusterBlast scoring (see §5). **A MIBiG accession only** (since T134): FunBGCeX's "Similar BGC" is not a MIBiG hit and lives in `funbgcs_similar_bgc`. `null` makes the BGC a *novel candidate* (§5, Novelty). A report written before T134 may hold FunBGCeX's `FBGC#####` entry here; it still loads as written and the web app reads it as the FunBGCs entry it is (§5.A). |
 | `funbgcs_similar_bgc` | `FunbgcsSimilarBgc \| null` | No | FunBGCeX's own "Similar BGC" of the BGC: an entry of the FunBGCs database (`FBGC#####`, `FPROT#####`), not a MIBiG cluster (§5.A, T134). `null` when no FunBGCeX prediction is part of the BGC or FunBGCeX found no similar entry. Absent in reports written before T134. |
 | `structure_prediction` | `TierAStructurePrediction \| null` | No | Chemical Structure prediction (Tier A collinear monomer sequence or bypassed status). |

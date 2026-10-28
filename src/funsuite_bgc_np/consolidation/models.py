@@ -2190,6 +2190,54 @@ class CassisBoundaryEvidence(BaseModel):
         return self
 
 
+class ReferenceFamilyMember(BaseModel):
+    """One MIBiG entry in the BiG-SCAPE family of a consolidated BGC (T451, audit C12, decision 56).
+
+    Every value is BiG-SCAPE's: ``family_id`` is the family BiG-SCAPE put a staged record of the BGC and this entry in
+    (``FAM_xxxxx``, a number that repeats only for the same input in the same order), ``distance`` / ``jaccard`` /
+    ``adjacency`` / ``dss`` are the pair BiG-SCAPE wrote between that record and the entry (``distance < cutoff``), and
+    are ``None`` when the entry is in the family through another record (BiG-SCAPE's families are not cliques).
+    ``via_records`` are the staged records (``<tool>_<scaffold>_<original id>``) of the BGC's tool predictions whose
+    family holds the entry, ``via_tools`` their tools.
+    """
+
+    model_config = ConfigDict(extra="ignore")
+
+    accession: str = Field(pattern=r"^BGC\d{7}$")
+    family_id: str
+    distance: float | None = Field(default=None, ge=0.0)
+    jaccard: float | None = None
+    adjacency: float | None = None
+    dss: float | None = None
+    via_records: list[str] = Field(default_factory=list)
+    via_tools: list[str] = Field(default_factory=list)
+
+
+class ReferenceFamily(BaseModel):
+    """The MIBiG entries in the BiG-SCAPE family of a consolidated BGC's tool predictions, at the run's cutoff (T451).
+
+    What a single genome reports where a cohort reports a ``gcf_id``: BiG-SCAPE compared the genome's candidates with the
+    antiSMASH-processed MIBiG set (``mibig_version``) and the BGC's family holds these entries. It is evidence of
+    similarity in BiG-SCAPE's own terms (domain content, order, adjacency, sequence similarity), not an identification.
+    ``None`` on the BGC means no entry shares a family with it at ``cutoff`` or the run did not compare with references
+    (``metadata.bigscape.mibig_version`` says which).
+    """
+
+    model_config = ConfigDict(extra="ignore")
+
+    method: MethodLabel
+    mibig_version: str
+    cutoff: float = Field(gt=0.0)
+    family_ids: list[str] = Field(default_factory=list)
+    references: list[ReferenceFamilyMember] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _check_members(self) -> ReferenceFamily:
+        if not self.references:
+            raise ValueError("a reference family holds at least one MIBiG entry (a BGC with none has reference_family null)")
+        return self
+
+
 class ConsolidatedBGC(BaseModel):
     """Unified consensus BGC synthesizing predictions from across the tool ensemble."""
 
@@ -2218,7 +2266,12 @@ class ConsolidatedBGC(BaseModel):
     core: CoreExtent | None = None
     tool_predictions: list[ToolEvidence] = Field(default_factory=list)
     mobilome: MobilomeContext
+    # BiG-SCAPE's gene cluster family of one of the BGC's tool predictions. Written only for a cohort run of two or more
+    # genomes (T451, decision 56): one genome's families are made of its own candidates, so a single genome reports
+    # ``reference_family`` instead. A report written before T451 may hold a ``gcf_id`` from one genome and loads unchanged.
     gcf_id: str | None = None
+    # The MIBiG entries in the BiG-SCAPE family of the BGC (T451); ``null``: none, or the run compared with no references.
+    reference_family: ReferenceFamily | None = None
     # Free-form ``MibigHit`` record (see docs/data_dictionary.md §5); its optional
     # ``method`` key follows the same vocabulary as ``MethodLabel``. Only a MIBiG reference
     # cluster (antiSMASH's KnownClusterBlast or FunSuite's search) is written here since T134;
@@ -2502,6 +2555,16 @@ class BigscapeMetadata(BaseModel):
     records_in_gcfs: int | None = None
     gcf_count: int | None = None
     edges: list[BigscapeEdge] = Field(default_factory=list)
+    # T451 (all absent in a report written before it, which a view reads as "not recorded"): how many genomes the run
+    # compared, whether the BGCs carry a ``gcf_id`` (``False`` for one genome, with ``gcf_reason`` saying why), the MIBiG
+    # release the run compared with (``null``: no references) and how many BGCs have a ``reference_family``.
+    genomes: int | None = Field(default=None, ge=1)
+    gcf_reported: bool | None = None
+    gcf_reason: str | None = None
+    mibig_version: str | None = None
+    reference_set: str | None = None
+    bgcs_with_reference_family: int | None = Field(default=None, ge=0)
+    reference_entries: int | None = Field(default=None, ge=0)
 
     @model_validator(mode="after")
     def _check_status(self) -> BigscapeMetadata:
