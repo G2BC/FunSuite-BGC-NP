@@ -1037,6 +1037,22 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
       assert.deepStrictEqual(tsUnion(name), listed, `bgc.ts ${name} must list annotation_vocab.yaml ${section} in its order`);
     }
 
+    // T481: the classical-secretion class, its reasons and the GPI proxy's reading are the same words in models.py and bgc.ts, and each is
+    // documented in the dictionary's row of the gene field it fills.
+    const geneSection = dictionarySection(dictionary, 'GeneAnnotation');
+    for (const [name, field] of [
+      ['SecretionClass', 'secretion_class'],
+      ['SecretionReason', 'secretion_reasons'],
+      ['GpiProxyReading', 'gpi_proxy'],
+    ]) {
+      const words = pyLiteral(name);
+      assert.ok(words.length > 0, `models.py ${name} is empty`);
+      assert.deepStrictEqual(tsUnion(name), words, `bgc.ts ${name} must list the models.py words in their order`);
+      const row = geneSection.split('\n').find((line) => line.startsWith(`| \`${field}\` |`));
+      assert.ok(row, `data dictionary GeneAnnotation must document ${field}`);
+      for (const word of words) assert.ok(row.includes(`\`${word}\``), `data dictionary GeneAnnotation ${field} must name ${word}`);
+    }
+
     // The dictionary's §8 lists every term of the file: the feature types (each in a row of its own), the annotators,
     // the roles, the flags, the integrity values and each evidence class with its ECO id.
     const vocabulary = dictionary.slice(dictionary.indexOf('### J. Vocabulary: `annotation_vocab.yaml`'));

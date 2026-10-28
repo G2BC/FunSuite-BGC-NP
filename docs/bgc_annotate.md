@@ -353,8 +353,8 @@ Gene scope unless marked **BGC**. "Owner" is the only card allowed to emit the t
 | `signal_peptide`, `tm_topology` | T275 | ml_prediction | the InterProScan run's SignalP 6 (fast, eukaryotic; the user's licensed copy, installed by `funsuite setup --licensed-package`, decisions 39 and 40, T293), DeepTMHMM2 (InterProScan 6.0.3.0's own image, decision 40) and Phobius (run only when the user's licensed archive is installed, decision 39). TMbed, InterProScan's other topology predictor, is not run (decision 41, card T329: its output was a near subset of DeepTMHMM2's, §14.8) |
 | `subcellular_location` | T275 | ml_prediction | DeepLoc 2.1, Fast model (ESM-1b), run on the BGC genes in Step 2 from the user's licensed copy when it is installed (decision 40, T293; `funsuite deeploc2` runs it alone): one row per localization and per membrane type it called, with the probability, every probability and the sorting signals it called in the qualifiers (§14), `method` `upstream:deeploc@2.1` |
 | `peroxisomal_signal` | T275 | rule_based_inference | PTS1 / PTS2 rules (§9, §14) |
-| `er_retention_signal` | T275 | rule_based_inference | the C-terminal `[HKR]DEL` rule (`funsuite-heuristic:er-retention`, E4) and, as a reporting flag at E5, PROSITE PS00014's broader `[KRHQSA][DENQ]EL` pattern (T481, vocabulary 1.9.0; §14.10) |
-| `tm_topology_check` | T275 | rule_based_inference | a protein DeepTMHMM2 gave no full-length topology, as T482's check found (`funsuite-heuristic:deeptmhmm2-full-length-check`, E5): its transmembrane segments are not assessed (T481, vocabulary 1.9.0; §14.10) |
+| `er_retention_signal` | T275 | rule_based_inference | the C-terminal `[HKR]DEL` rule (`funsuite-heuristic:er-retention`, E4) and, as a reporting flag at E5, PROSITE PS00014's broader `[KRHQSA][DENQ]EL` pattern (T481, vocabulary 1.9.0; §14.10); listed in `never_informs_level` |
+| `tm_topology_check` | T275 | rule_based_inference | a protein DeepTMHMM2 gave no full-length topology, as T482's check found (`funsuite-heuristic:deeptmhmm2-full-length-check`, E5): its transmembrane segments are not assessed (T481, vocabulary 1.9.0; §14.10); listed in `never_informs_level` |
 | `tf_dbd_family`, `tf_subtype`, `tf_candidate` | T276 | rule_based_inference | TF rules on the PI's domain list |
 | `tf_known_ortholog` | T276 | sequence_similarity | DIAMOND to known regulators |
 | `catalytic_site`, `integrity_status` | T277 | rule_based_inference | residue checks on HMM alignments |
@@ -1651,10 +1651,101 @@ gene's level on their own (§5 rule 1, P3). It has three sources, and the report
    counts, the longest protein, the first 20 proteins and genes with no full-length topology, each chunk's state). Proteins
    with no full-length topology, or a check that could not be made in a run of this card, are a note of the report
    (`bgc_annotate_warnings`); a run made before the card is `not_recorded` and warns nothing. The rows are DeepTMHMM2's own
-   matches, unchanged, and `tm_count` is still reconciliation's count of those rows: the proteins the check names read
-   as having no transmembrane segment until card T501 makes their count "not assessed". On Af293's cached tree (cloned;
+   matches, unchanged, plus (T481, item 10) one `tm_topology_check` row for each protein the check names, which the
+   secretion class reads as "not assessed"; `tm_count` is still reconciliation's count of DeepTMHMM2's rows: the proteins
+   the check names read as having no transmembrane segment there until card T501 makes their count "not assessed". On Af293's cached tree (cloned;
    1,065 proteins, 998 with InterProScan rows) the annotator re-reads its caches in 37 s with no InterProScan, `smips.pl` or DeepLoc
    run, the evidence tables and the cache directories byte-identical to the base's.
+
+10. **Where a protein goes, as far as it is known: the secretion class, ER retention and the GPI proxy** (T481, annotation pack of
+    2026-10-28, board decision 58 (U1, U6); comparison rows C04 to C10; policies 1.14.0, vocabulary 1.9.0). DeepLoc 2.1 stays on its
+    Fast model (U6: the Accurate model's ProtT5-XL encoder is 11,275,562,724 bytes and the *R. edulis* kit needed a VM of 24 GB or
+    more). What the pack added is what a reader of `localization = Extracellular` was missing, and the facts a reader needs to
+    trust a call. None of it sets a role or a level.
+    - *A call from part of the protein (C04).* The Fast model reads at most 1,022 residues (the first and last 511 of a longer
+      protein). On Af293 78 of 1,065 BGC proteins are clipped, 26 of the 27 PKS and NRPS among them (median share read 0.46).
+      Each gene's summary carries `localization_fraction_read` (`residues_read / sequence_length` of DeepLoc's rows) and
+      `localization_partial_sequence` (under `TOOL_DEFAULTS["bgc_annotate"]["localization_partial_min_fraction"]`, 0.5); the template
+      summary of such a gene says `Localisation from N% of the sequence`, and the annotator's summary counts them
+      (`deeploc.partial_sequence_genes`, `least_fraction_read`, `median_fraction_read`).
+    - *Top label, label set and Plastid (C09, C10).* `localization` is the called labels in order of probability, so the same labels
+      can be two strings (`Nucleus; Cytoplasm` on 87 Af293 genes, `Cytoplasm; Nucleus` on 83). `localization_top` is the label of
+      the highest probability and `localization_set` the labels sorted alphabetically, one string for one set; `localization` is
+      kept. A DeepLoc call whose every label does not apply to a fungus (a Plastid row, hint E5) gives `localization = "none
+      applicable (Plastid only)"` and no top or set, so an empty `localization` means DeepLoc did not run.
+    - *ER retention (C07), `er_retention_signal`, `funsuite-heuristic:er-retention`.* The last four residues (after the terminal
+      `*` is dropped) are `[HKR]DEL` (KDEL in animals, Munro and Pelham 1987, Cell 48:899; HDEL in yeast, Pelham, Hardwick and Lewis
+      1988, EMBO J. 7:1757): a row at E4 with `classical_basis` true. PROSITE PS00014 (`ER_TARGET`, `[KRHQSA]-[DENQ]-E-L>`, read on
+      prosite.expasy.org on 2026-10-29) is broader; a protein it matches without the classical rule gets a row at E5 with
+      `classical_basis` false, and every row has `ps00014_broad` true: a reporting flag that decides nothing. InterProScan gives
+      no PS00014 row on these proteins (C07 found none on Af293, probably its skip of high-frequency PROSITE patterns, not
+      verified), so the rule is FunSuite's and says so. The rows are made from the protein and the InterProScan run alone and ride
+      with the run's rows: they are in the protein's digest (item 4) and in no cache key, so a tree annotated before the card gets
+      them by annotating again only the proteins that have one, DeepLoc included.
+    - *A topology DeepTMHMM2 did not give (T482's check, `tm_topology_check`).* One row (`funsuite:DEEPTMHMM2_NO_FULL_LENGTH_TOPOLOGY`,
+      E5, `funsuite-heuristic:deeptmhmm2-full-length-check`) for each protein the run's `results.deeptmhmm2.not_full_length` names (at
+      most 200; a longer list is a note and card T501 reads the rest from the kept predictions). It is not a prediction: it says the
+      protein's transmembrane segments are not assessed.
+    - *GPI proxy (C06), `funsuite-heuristic:gpi-proxy-deeploc-lipid-anchor`.* No GPI predictor is available (NetGPI is a web
+      service only). The proxy is a SignalP Sec/SPI signal peptide and DeepLoc's membrane type "Lipid anchor". In the *R. edulis*
+      comparison the DeepLoc half matched NetGPI with sensitivity 0.90 and PPV 0.93 on 896 SignalP-positive proteins, under the
+      Accurate model; under Fast it is **measured before it is used**. `tests/benchmark/gpi_proxy_calibration.py` builds a
+      reference set from the pinned Swiss-Prot Fungi file the `refhits` setup downloads (release 2026_03, size and sha256 checked
+      against `refhits_db.SWISSPROT_FUNGI`): positives are entries with a signal peptide and a GPI anchor with ECO:0000269 (the
+      card's definition, `FT LIPID` "GPI-anchor amidated", only 7 entries; and the `extended` set, which adds the entries whose
+      `SUBCELLULAR LOCATION` names "GPI-anchor" with ECO:0000269 on that term, 36 entries and the one the gate reads); negatives are
+      entries with a signal peptide whose `SUBCELLULAR LOCATION` says "Secreted" with ECO:0000269 and that name no GPI or lipid
+      anchor, no `TRANSMEM` and are not fragments (560 in the pool; a seeded sample of 300 is run, each standing for 560/300
+      negatives in the PPV at the pool's prevalence). DeepLoc Fast runs on the set through FunSuite's driver, and the record
+      `resources/localization/gpi_proxy_calibration.json` keeps the counts, the sensitivity, specificity and PPV with Wilson 95 %
+      intervals, the DeepLoc model and release, the reference file's pin and the errors. Every entry has a signal peptide by
+      selection, so what is measured is DeepLoc's lipid-anchor call among signal-peptide proteins (SignalP is not run on the set).
+      DeepLoc 2.1 was trained on UniProt sequences with experimental evidence (UniProt release 2022_10, Ødum et al. 2024, Nucleic
+      Acids Res. 52:W215), so most of these entries were probably in its training data: the numbers are optimistic, and the
+      record says so and gives the stratum of entries integrated after October 2022 (no positive among them).
+      **The proxy decides only while it is usable** (`gpi_proxy.proxy_usability`): the record exists, was made under the
+      DeepLoc model and release that wrote the gene's rows, and its PPV reaches `gpi_proxy_min_ppv` (0.80). Otherwise it is recorded
+      on the gene (`gpi_proxy`) and not used, and a protein that would be classical is `gpi_not_assessed`. The record's sha256 is
+      part of `reconciliation_version` and the record is a database of reconciliation's tool run.
+      **Measured** (2026-10-29, this host, DeepLoc 2.1 Fast through the driver, 9 processes of 40 proteins, 336 proteins in 1,645 s,
+      peak resident memory 6.0 GB): the `extended` set, 36 positives and the 300 negatives sampled from 560 (each standing for
+      560/300): sensitivity 35/36 = 0.972 (Wilson 95 % interval 0.858 to 0.995), specificity 296/300 = 0.987 (0.966 to 0.995), **PPV
+      0.824 (0.694 to 0.917)** at the pool's prevalence (6 % of the signal-peptide entries) and 0.897 (35/39) as sampled; at 5, 10, 15
+      and 20 % of the proteins GPI-anchored the PPV is 0.79, 0.89, 0.93 and 0.95 (it depends on the prevalence, not only on the
+      tool: the BGC proteins of Af293 have 12 lipid-anchor calls in 92 signal-peptide proteins, *R. edulis* 82 GPI in 896). The
+      gate reads this set, so the proxy is used at the minimum 0.80 by 0.024, with a lower bound under it. The `card` set (the
+      7 positives with `FT LIPID` evidence, the card's definition) has sensitivity 7/7 (0.646 to 1.0) and PPV 0.484 (0.268 to
+      0.732) at the pool's prevalence, 0.636 (7/11) as sampled: it fails the minimum, because the 29 other experimentally
+      evidenced GPI proteins are left out of the positives *and* of the negatives, which puts the prevalence at 1.2 % instead of 6 %.
+      The `extended` set is the one a reader should hold the proxy to, and the one that keeps both counts honest; the card's is in
+      the record. The 4 false positives (PLB1_ARTBC, SCP76_VERDV, SCP41_VERDV, PLB1_CRYN9: phospholipases B and secreted
+      proteins whose anchoring Swiss-Prot does not state) may be GPI proteins; the 1 false negative is DSE2_YEAST. No positive is
+      newer than the training data (0 of 86 post-October-2022 entries are positives; 1 of them is a false positive), so the
+      training overlap cannot be measured away: the PPV is optimistic by an amount this set cannot give.
+    - *Classical secretion (C05), `funsuite-heuristic:classical-secretion`, hint E4.* Reconciliation reads it from the rows
+      (`reconcile._secretion`, the `secretion` section of the policies); it is `GeneAnnotation.secretion_class` with
+      `secretion_reasons`, and it never sets a role or a level. The *R. edulis* report's definition A is SignalP Sec/SPI, no
+      transmembrane helix after the signal peptide, no GPI anchor and no `[HKR]DEL`; its definition B (DeepLoc's "Extracellular")
+      held 179 SignalP-negative proteins there, so it is reported apart and never merged:
+
+      | Class | Meaning |
+      |---|---|
+      | `classical` | a SignalP Sec/SPI signal peptide, no `TM_HELIX` of the TM source (the one `tm_count` uses) starting after the signal peptide's end, no ER-retention `[HKR]DEL`, no GPI proxy, and each of these assessed |
+      | `sp_retained` | a signal peptide and a reason: `tm_helix_after_signal_peptide`, `er_retention_signal`, `gpi_anchor_proxy` (the proxy usable and positive) |
+      | `topology_not_assessed` | a signal peptide, no reason against, and the helix half not assessed: `deeptmhmm2_no_full_length_topology` (a `tm_topology_check` row) or `no_tm_source_run` |
+      | `gpi_not_assessed` | the same, topology assessed, and the GPI half not: `gpi_proxy_not_used` (never measured, measured under another model or release, or PPV under the minimum) or `deeploc_not_run` |
+      | `deeploc_extracellular_only` | no SignalP signal peptide, DeepLoc called Extracellular |
+      | `not_secreted` | neither |
+
+      A reason against secretion wins over what is not assessed (`sp_retained`); with both halves not assessed the topology is
+      named first. SignalP not run gives no class (`null`). `metadata.reconciliation.secretion` records the class counts, the
+      reasons, the calibration read and one sentence per case of the proxy's use.
+    - *Peroxisome concordance (C08).* The annotator's summary gives, by locus tag, the genes with a PTS1 or PTS2 rule row only,
+      with a DeepLoc `Peroxisome` call only, and with both (`peroxisomal_signals.concordance`; `null` for the DeepLoc side without
+      DeepLoc).
+    - *The gene table* (`fungi_bgc_annotated_genes.tsv`, §2.6) gains `localization_top`, `localization_set`,
+      `localization_fraction_read`, `localization_partial_sequence`, `gpi_proxy`, `secretion_class` and `secretion_reasons`;
+      `localization` is kept. The GFF3 and GenBank exports are unchanged.
 
 ## 15. The transcription-factor annotator (`transcription_factors`, T276)
 

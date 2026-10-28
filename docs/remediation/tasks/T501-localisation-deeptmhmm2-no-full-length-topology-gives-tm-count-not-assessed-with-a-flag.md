@@ -2,6 +2,14 @@
 
 **Status:** todo
 
+**Note from T481 (2026-10-29):** T481 built the feature type `tm_topology_check` and the `localization` rows of task 1 and task 2 (vocabulary 1.9.0:
+`funsuite:DEEPTMHMM2_NO_FULL_LENGTH_TOPOLOGY`, E5, `funsuite-heuristic:deeptmhmm2-full-length-check`, one row for each protein the run record's
+`results.deeptmhmm2.not_full_length` names, at most 200, in the protein's digest), because its classical-secretion class needed the fact per
+protein; `reconcile._secretion` already reads those rows (a protein with one is `topology_not_assessed`, never "no helix after the signal
+peptide"). What is left here: the flag `tm_topology_not_assessed` (vocabulary 1.10.0, not 1.9.0), `reconcile._tm_count` skipping DeepTMHMM2 for
+those proteins and P7 not firing on them, reading the proteins beyond the first 200 from the kept predictions, the contract
+(`models.py`, `bgc.ts`, `annotationRecord.ts`, the dictionary, the two web tests) and the stop-gap wording of `localization.topology_notes`.
+
 **Feature:** BGC Annotate · `localization` (T275) and reconciliation (T279) · split off from T482 (annotation pack 2026-10-28, lane Localisation)
 
 Python + web contract · effort M · depends on: T482 · spec `docs/bgc_annotate.md` §4.1, §4.5, §6.2 P7, §12.9, §14.9

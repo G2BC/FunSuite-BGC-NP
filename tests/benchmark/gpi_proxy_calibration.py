@@ -226,24 +226,26 @@ def prevalence_ppv(entry: Mapping[str, Any], prevalence: float) -> float | None:
 class MemoryWatchdog(threading.Thread):
     """Kills the descendants of this process while their resident memory is over ``limit_bytes`` (``ps``; macOS and Linux)."""
 
-    def __init__(self, limit_bytes: int, interval: float = 1.0) -> None:
+    def __init__(self, limit_bytes: int, interval: float = 1.0, root_pid: int | None = None) -> None:
         super().__init__(daemon=True)
         self.limit_bytes = limit_bytes
         self.interval = interval
+        self.root_pid = root_pid or os.getpid()
         self.peak = 0
         self.tripped = False
         self._stop_event = threading.Event()
 
     @staticmethod
-    def descendants_rss() -> tuple[int, list[int]]:
-        """The resident bytes of this process's descendants (``ps`` itself left out) and their pids."""
+    def descendants_rss(root_pid: int | None = None) -> tuple[int, list[int]]:
+        """The resident bytes of the descendants of ``root_pid`` (default: this process; ``ps`` itself left out) and their pids."""
+        root_pid = root_pid or os.getpid()
         out = subprocess.run(["ps", "-Ao", "pid=,ppid=,rss=,comm="], capture_output=True, text=True, check=False).stdout
         table: dict[int, tuple[int, int]] = {}
         for line in out.splitlines():
             parts = line.split(None, 3)
             if len(parts) == 4 and not parts[3].rstrip().endswith("/ps") and parts[3].strip() != "ps":
                 table[int(parts[0])] = (int(parts[1]), int(parts[2]) * 1024)
-        mine = {os.getpid()}
+        mine = {root_pid}
         grew = True
         while grew:
             grew = False
@@ -251,13 +253,13 @@ class MemoryWatchdog(threading.Thread):
                 if parent in mine and pid not in mine:
                     mine.add(pid)
                     grew = True
-        mine.discard(os.getpid())
+        mine.discard(root_pid)
         return sum(table[pid][1] for pid in mine if pid in table), sorted(mine)
 
     def run(self) -> None:
         own_group = os.getpgrp()
         while not self._stop_event.wait(self.interval):
-            total, pids = self.descendants_rss()
+            total, pids = self.descendants_rss(self.root_pid)
             self.peak = max(self.peak, total)
             if total > self.limit_bytes:
                 self.tripped = True
