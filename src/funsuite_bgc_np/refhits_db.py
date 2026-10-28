@@ -16,7 +16,11 @@ into the asset root ``FUNSUITE_REFHITS_DIR`` (default ``third_party/refhits``):
   reviewed fungal entry with its function (``FUNCTION``), its EC numbers and its experimental evidence **read per claim**
   (T445, :mod:`funsuite_bgc_np.refhits_claims`): an entry is ``experimental`` only when a FUNCTION sentence of the category
   ``activity`` or a CATALYTIC ACTIVITY line carries ``ECO:0000269``; cluster membership, phenotype and localisation
-  claims with experimental evidence are kept as ``experimental_claims`` and give E3 at most. The division file is replaced
+  claims with experimental evidence are kept as ``experimental_claims`` and give E3 at most. Since T490 each EC number
+  also carries its own evidence codes (``ec_evidence``, ``ec_experimental``: the experimental ECs are those with
+  ``ECO:0000269`` on their CATALYTIC ACTIVITY line or their description tag) and the entry's KEGG Orthology cross-references
+  (``kegg_ko``: UniProt wrote ``DR   KO;`` lines until release 2020_06 and none since, so the pinned 2026_03 file gives
+  every entry an empty list; the manifest counts them). The division file is replaced
   at every UniProt release, so when the current release is no longer 2026_03 the same entries are read from that release's
   archive (``previous_releases``), and the database built from them is checked against the sha256 of the one built from
   the division file.
@@ -70,7 +74,7 @@ TOOL = "refhits"
 REFHITS_DIR = "refhits"
 #: The version of the parsing and building rules below: in the manifest and the annotator's cache key, so a change
 #: rebuilds the databases (the pre-flight asks for it) and annotates every protein again.
-BUILDER_VERSION = "2"
+BUILDER_VERSION = "3"  # 3 (T490): per-EC evidence, KEGG Orthology cross-references and the taxon scope; 2 (T445): claim-level evidence
 USER_AGENT = "FunSuite-BGC-NP"
 SETUP_HINT = f"Run 'funsuite setup --tools {TOOL}' (nothing is downloaded or built at run time)."
 MANIFEST_FILE = "manifest.json"
@@ -80,6 +84,20 @@ LEAKAGE_FILE = "leakage.tsv"
 BENCHMARK_SUFFIX = "_benchmark"
 #: The identity at which a reference is a neighbour of a leakage protein (spec §5 rule 5), in percent as DIAMOND writes it.
 BENCHMARK_NEIGHBOUR_MIN_PIDENT = 95.0
+#: NCBI taxid of Fungi (the scope of the reference proteins: board decision 58, U4 and U5).
+FUNGI_TAXID = 4751
+#: The taxonomic scope of the reference sets (T490; any change is a data bump, so the builder version moves with it).
+#: ``swissprot``: UniProt's fungal taxonomic division, read whole (never narrowed to Ascomycota: U5). ``mibig``: the NCBI
+#: taxids of the fungal MIBiG reference set of MIBiG 5 (U4, card T491); the MIBiG 4.0 database of this build still holds
+#: every taxon and flags the fungal entries (``taxon_is_fungal``), which :data:`TAXON_SCOPE_RECORD` says.
+REFERENCE_TAXON_SCOPE: Mapping[str, Any] = {"swissprot": "fungi_division", "mibig": [FUNGI_TAXID]}
+#: What the manifest and the annotator's tool run say about each database's taxonomic scope, by source key.
+TAXON_SCOPE_RECORD: Mapping[str, str] = {
+    "swissprot_fungi": f"Fungi (UniProtKB taxonomic division; NCBI taxid {FUNGI_TAXID})",
+    "mibig": f"every taxon of MIBiG 4.0; taxon_is_fungal flags the fungal entries (the fungal set, NCBI taxid {FUNGI_TAXID}, is MIBiG 5's: card T491)",
+    "mite": "every taxon of MITE 1.32; taxon_is_fungal flags the fungal entries",
+    "funbgcs": "the fungal collection FunBGCs (no taxonomic filter applied)",
+}
 
 # --------------------------------------------------------------------------------------------------------------------
 # DIAMOND: the search options of the card (verified in DIAMOND 2.2.8's `diamond help`, its wiki "3. Command line
@@ -224,7 +242,7 @@ SWISSPROT_FUNGI = ReferenceSource(
     ),
     built_sha256={
         "faa": "6f19c51b44a7d1fd9d34d4bc578c0bd2cf2ec744c2064bb30722408d9eadbf03",
-        "refs": "d7dd5cbdbdd7f74f15d3ea666ffa47e060988a0ed2e40b49ee7a2edf98455b0d",  # T445 (builder version 2): the claim-level metadata; the pin of builder version 1 was d8554a5b...
+        "refs": "234e9de469221fb89e9fe71a813a8d949ffda4b7417740c0d0e2484da910c9f1",  # T490 (builder version 3): per-EC evidence, KO ids; the pin of builder version 2 (T445) was d7dd5cbd..., of version 1 d8554a5b...
     },
 )
 FUNBGCS_COMMIT = "654b43f3058b0a260edbc4f9ec5766bc11d1a531"
@@ -270,7 +288,11 @@ class Reference:
 #: activity (MIBiG: a gene function with evidence; MITE: a reaction evidence code other than inference; Swiss-Prot since
 #: T445: an experimentally evidenced ``activity`` claim or CATALYTIC ACTIVITY line). ``experimental_claims`` (Swiss-Prot
 #: only, ``None`` for the sources that are not read per claim) lists the claim categories with experimental evidence, and
-#: ``activity_claims`` the evidencing activity claims.
+#: ``activity_claims`` the evidencing activity claims. ``ec_evidence`` (T490; Swiss-Prot only, ``None`` for the other
+#: sources, which record no evidence per EC number) maps each EC number of the entry to the ``ECO`` codes written on it,
+#: ``ec_experimental`` lists the ECs with ``ECO:0000269`` on their CATALYTIC ACTIVITY line or description tag (a per-EC
+#: reading that leaves the entry's ``experimental`` as T445 made it) and ``kegg_ko`` the KEGG Orthology ids of the entry's
+#: ``DR   KO;`` cross-references.
 METADATA_KEYS: tuple[str, ...] = (
     "database",
     "release",
@@ -279,6 +301,9 @@ METADATA_KEYS: tuple[str, ...] = (
     "name",
     "function",
     "ec",
+    "ec_evidence",
+    "ec_experimental",
+    "kegg_ko",
     "organism",
     "taxon_id",
     "taxon_is_fungal",
@@ -615,6 +640,26 @@ def _without_evidence(text: str) -> str:
     return _EVIDENCE_TAG.sub("", text).strip().rstrip(";").strip()
 
 
+_KO_ID = re.compile(r"K[0-9]{5}")
+
+
+def _kegg_orthology(entry: Mapping[str, Sequence[str]]) -> list[str]:
+    """The KEGG Orthology ids of an entry's ``DR   KO; K13953; -.`` cross-references, in the order written, each once (T490).
+    UniProt wrote these lines until release 2020_06 (checked on the entry history of P00330, ADH1_YEAST: its release 2020_05
+    has one, 2020_06 none) and has written none since: the pinned release 2026_03 has no ``DR   KO`` line, so every entry
+    of the build has an empty list (the manifest counts them). A line that gives no ``K#####`` id is a build error."""
+    found: list[str] = []
+    for line in entry.get("DR", []):
+        fields = [field.strip() for field in line.rstrip().rstrip(".").split(";")]
+        if fields[0] != "KO":
+            continue
+        if len(fields) < 2 or not _KO_ID.fullmatch(fields[1]):
+            raise ValueError(f"a KO cross-reference without a KEGG Orthology id: {line!r}")
+        if fields[1] not in found:
+            found.append(fields[1])
+    return found
+
+
 def swissprot_reference(entry: Mapping[str, list[str]]) -> Reference | None:
     """One Swiss-Prot entry as a reference (``None`` when it is not fungal)."""
     lineage = " ".join(entry.get("OC", []))
@@ -625,24 +670,15 @@ def swissprot_reference(entry: Mapping[str, list[str]]) -> Reference | None:
     entry_name = (entry.get("ID", [""])[0].split() or [""])[0]
     de = " ".join(entry.get("DE", []))
     name_match = re.search(r"RecName: Full=([^;{]+)", de)
-    ec: list[str] = []
-    ec_experimental = False
-    for match in re.finditer(r"EC=([0-9n.\-]+)(\s*\{[^}]*\})?", de):
-        if match.group(1) not in ec:
-            ec.append(match.group(1))
-        ec_experimental |= "ECO:0000269" in (match.group(2) or "")
     blocks = _comment_blocks(entry.get("CC", []))
     functions = [text for topic, text in blocks if topic == "FUNCTION"]
-    catalytic = [text for topic, text in blocks if topic == "CATALYTIC ACTIVITY"]
-    for text in catalytic:
-        for match in re.finditer(r"EC=([0-9n.\-]+)", text):
-            if match.group(1) not in ec:
-                ec.append(match.group(1))
     # T445: the evidence is read per claim. ``experimental`` is an experimentally evidenced activity (a FUNCTION sentence
     # of the category ``activity`` or a CATALYTIC ACTIVITY line with ECO:0000269); an EC number with ECO:0000269 is no
     # activity claim and cluster membership, phenotype and localisation claims are qualifiers (``experimental_claims``).
     claims = claims_mod.claims_of_entry(entry)
     summary = claims_mod.summarize(claims)
+    # T490: the EC numbers, each with its own evidence codes (the description's, then the CATALYTIC ACTIVITY lines').
+    ec_info = claims_mod.ec_evidence(entry, claims)
     basis = [
         label
         for label, flag in (
@@ -678,7 +714,10 @@ def swissprot_reference(entry: Mapping[str, list[str]]) -> Reference | None:
             accession=primary,
             name=name_match.group(1).strip() if name_match else None,
             function=" ".join(_without_evidence(text) for text in functions) or None,
-            ec=ec,
+            ec=list(ec_info.evidence),
+            ec_evidence={ec: list(codes) for ec, codes in ec_info.evidence.items()},
+            ec_experimental=list(ec_info.experimental),
+            kegg_ko=_kegg_orthology(entry),
             organism=organism or None,
             taxon_id=taxon.group(1) if taxon else None,
             taxon_is_fungal=True,
@@ -693,7 +732,7 @@ def swissprot_reference(entry: Mapping[str, list[str]]) -> Reference | None:
                 "sequence_version": sequence_version.group(1) if sequence_version else None,
                 "gene_names": [name.strip() for name in gene_names],
                 "experimental_pubmed": pubmed,
-                "ec_with_experimental_evidence": ec_experimental,
+                "ec_with_experimental_evidence": bool(ec_info.description_experimental),
                 "rhea_experimental": list(summary.rhea_experimental),
                 "claims": dict(summary.counts),
             },
@@ -1212,15 +1251,18 @@ def build_databases(
                 "experimental": sum(1 for r in references if r.meta.get("experimental") is True),
                 "fasta_sha256": built["faa"],
                 "refs_sha256": built["refs"],
+                "taxon_scope": TAXON_SCOPE_RECORD[source.key],
             }
             if source.key == SWISSPROT_FUNGI.key:
                 databases[source.key]["claim_patterns"] = claim_patterns_record()
+                databases[source.key]["ec_and_ko"] = ec_and_ko_record(references)
         benchmark = _build_benchmark(staging, parsed, databases, threads, version, reporter)
         manifest = {
             "tool": TOOL,
             "builder_version": BUILDER_VERSION,
             "diamond_version": version,
             "search_options": list(SEARCH_OPTIONS),
+            "reference_taxon_scope": dict(REFERENCE_TAXON_SCOPE),
             "databases": databases,
             "benchmark": benchmark,
             "build_seconds": round(time.monotonic() - started, 1),
@@ -1235,6 +1277,25 @@ def build_databases(
         for path in sorted(staging.iterdir()):
             os.replace(path, root / path.name)
     return manifest
+
+
+def ec_and_ko_record(references: Sequence[Reference]) -> dict[str, Any]:
+    """What the Swiss-Prot references carry per EC number and of the KEGG Orthology (T490), as the manifest records it:
+    the entries with an EC, with an experimental EC (``ECO:0000269`` on the EC's own CATALYTIC ACTIVITY line or description
+    tag), those whose only experimental evidence is such an EC (the entry's ``experimental`` is False: T445's reading of
+    an activity), and the entries and distinct ids of the ``kegg_ko`` cross-references (none on UniProt 2020_06 and later)."""
+    metas = [reference.meta for reference in references]
+    kegg = [ko for meta in metas for ko in meta.get("kegg_ko") or ()]
+    return {
+        "entries_with_ec": sum(1 for meta in metas if meta.get("ec")),
+        "entries_with_experimental_ec": sum(1 for meta in metas if meta.get("ec_experimental")),
+        "entries_with_experimental_ec_and_no_experimental_activity": sum(
+            1 for meta in metas if meta.get("ec_experimental") and not meta.get("experimental")
+        ),
+        "entries_with_kegg_ko": sum(1 for meta in metas if meta.get("kegg_ko")),
+        "kegg_ko_ids": len(set(kegg)),
+        "kegg_ko_note": "UniProt writes no DR KO cross-reference since release 2020_06; an empty kegg_ko is what the source gives",
+    }
 
 
 def claim_patterns_record() -> dict[str, str]:
@@ -1415,6 +1476,12 @@ def manifest_problems(manifest: Mapping[str, Any], root: Path) -> list[str]:
                 errors.append(f"{path} is missing")
             elif sizes.get(name) != path.stat().st_size:
                 errors.append(f"{path} is not the file its manifest records")
+    for source in SOURCES:
+        scope = (databases.get(source.key) or {}).get("taxon_scope")
+        if scope != TAXON_SCOPE_RECORD[source.key]:
+            errors.append(f"the {source.title} database of {root} was built for another taxonomic scope than the package's (T490)")
+    if manifest.get("reference_taxon_scope") != dict(REFERENCE_TAXON_SCOPE):
+        errors.append(f"{root} was built for another reference taxon scope than the package's {dict(REFERENCE_TAXON_SCOPE)} (T490)")
     recorded = ((databases.get(SWISSPROT_FUNGI.key) or {}).get("claim_patterns") or {}).get("sha256")
     if recorded != claims_mod.load_patterns().sha256:
         errors.append(
