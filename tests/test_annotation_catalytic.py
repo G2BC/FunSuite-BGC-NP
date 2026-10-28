@@ -837,7 +837,7 @@ class TestTheRows:
         ces1 = REFERENCES["P23141"]
         proteins = {"TEST_CES1": ces1, "TEST_VDTD": mutated(ces1, 221, "D")}
         data = _json()
-        for tag, sequence in proteins.items():
+        for sequence in proteins.values():
             location = {
                 "start": 1,
                 "end": len(sequence),
