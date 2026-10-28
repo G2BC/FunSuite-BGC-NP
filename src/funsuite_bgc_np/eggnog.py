@@ -708,7 +708,7 @@ def run_emapper(proteins: Sequence[tuple[str, str]], workdir: Path, cpus: int, l
     return run
 
 
-def read_run(workdir: Path, cpus: int = 1) -> EmapperRun:
+def read_run(workdir: Path, cpus: int) -> EmapperRun:
     """What a finished run left in ``workdir``: its three files read back (``.emapper.annotations``,
     ``.emapper.seed_orthologs``, ``.emapper.dropped``). A run's rows are made from these alone, so the annotator makes
     them again from a cached chunk's kept files without running eggNOG-mapper (T478, the reading key of T333)."""

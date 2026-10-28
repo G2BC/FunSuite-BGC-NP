@@ -792,7 +792,7 @@ class TestTheReadingKey:
         assert (len(run.annotations), len(run.seeds), run.dropped and len(run.dropped)) == (11, 12, 1) and run.command == eg.display_command(4)
         (tmp_path / f"{eg.OUTPUT_PREFIX}{eg.ANNOTATIONS_SUFFIX}").unlink()
         with pytest.raises(eg.EggnogError, match="wrote no emapper.emapper.annotations"):
-            eg.read_run(tmp_path)
+            eg.read_run(tmp_path, 1)
 
 
 def test_funsuite_eggnog_writes_its_table_and_record(tmp_path, fixture_run):

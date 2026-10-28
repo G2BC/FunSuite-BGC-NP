@@ -86,7 +86,7 @@ NARROWEST_RULE = "deepest taxonomic level in eggnog.taxa.db (lineage length); ev
 COG_FROM_EGGNOG = "eggnog_category"
 COG_FROM_NCBI = "ncbi_cog_definition"
 #: eggNOG 7 writes ``S`` for every orthologous group it maps to no COG (functional groups included: 3,056,542 of the
-#: 3,182,553 groups of ``eggnog.db``; spec §18 item 9, *R. edulis* methods report §14). It is not NCBI's category S.
+#: 3,182,553 groups of ``eggnog.db``; spec §18 item 5, *R. edulis* methods report §14). It is not NCBI's category S.
 NO_COG_VALUE = "S"
 NO_COG_LABEL = "no COG assigned (eggNOG 7 'S')"
 #: What an ``orthology_cazy`` row is for (its qualifier ``vote_only``): reconciliation reads it as one vote of the CAZy
