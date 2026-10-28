@@ -978,8 +978,10 @@ def test_chamois_card_is_bypassed_as_not_requested_by_default(worker, monkeypatc
     assert status == "bypassed" and snippet.startswith("Not requested") and "did not run" in snippet
     assert artifact == ""
     assert not any("CHAMOIS was requested" in line for line in job.logs)
-    # Step 3 verifies its own tools without CHAMOIS, and nothing verifies it before Step 1.
-    assert ("chemical_classification", ["bgc_mac_map", "npclassifier", "classyfire"]) in checked
+    # Step 3 verifies its own tools without CHAMOIS, and nothing verifies it before Step 1. BGC-MAC is no web tool (decision 55,
+    # T455): the job never asks for it, so its assets are not a pre-flight requirement of a web job either.
+    assert ("chemical_classification", ["npclassifier", "classyfire"]) in checked
+    assert called[3]["bgc_mac"] is False
     assert not any("chamois" in tools for _step, tools in checked)
 
 
@@ -1003,7 +1005,8 @@ def test_chamois_ticked_runs_chemical_classification_with_it_and_reports_what_ha
     # Verified before BGC Mining starts (not after hours of mining), after BGC Annotate's annotators (none built, T266), and
     # again with the tools of Chemical Classification.
     assert checked[0][0] == "bgc_mining" and checked[1] == ("bgc_annotate", _bgc_annotate_tools()) and checked[2] == ("chemical_classification", ["chamois"])
-    assert ("chemical_classification", ["bgc_mac_map", "npclassifier", "classyfire", "chamois"]) in checked
+    assert ("chemical_classification", ["npclassifier", "classyfire", "chamois"]) in checked
+    assert called[3]["bgc_mac"] is False
     assert any("CHAMOIS was requested" in line and "nothing is sent anywhere" in line for line in job.logs)
     status, snippet, artifact = _chamois_card(job)
     assert status == "completed"
@@ -1500,8 +1503,9 @@ def test_cards_of_what_the_job_will_not_run_are_bypassed_before_bgc_mining_start
     assert seen["chamois"] == ("bypassed", pipeline_runner.CHAMOIS_NOT_REQUESTED)
     assert seen["deeppk"] == ("bypassed", pipeline_runner.DEEPPK_NOT_REQUESTED)
     # What will run later waits: pending, not running.
-    for tool in ("consensus", "bigscape", "tractability", "bgcmac", "pikachu"):
+    for tool in ("consensus", "bigscape", "tractability", "npclassifier", "pikachu"):
         assert seen[tool][0] == "pending", tool
+    assert "bgcmac" not in seen  # BGC-MAC is retired from the web (decision 55, T455): no card
 
 
 def test_an_opt_in_tool_that_was_asked_for_is_not_bypassed_up_front(worker, monkeypatch):
@@ -2210,7 +2214,8 @@ def test_the_cpus_and_the_esm_limit_are_what_the_steps_use(monkeypatch):
     monkeypatch.setenv("FUNSUITE_BGC_MAC_MAP_ESM_MB", "6000")
     record = _parameters()
     assert record["chemical_structure"]["bgc_map"] == {"esm_working_set_mb": 6000}
-    assert record["chemical_classification"]["bgc_mac"] == {"esm_working_set_mb": 6000}
+    # BGC-MAC is opt-in and no web job asks for it (decision 55, T455): the record says so, and carries no ESM limit for it.
+    assert record["chemical_classification"]["bgc_mac"] == {"requested": False}
 
 
 def test_the_record_states_what_the_default_antismash_profile_passes():
@@ -3176,7 +3181,8 @@ def test_a_cancel_while_both_run_stops_both_subprocesses_and_starts_nothing_afte
     # Their cards say why they stopped; nothing after them started (Chemical Classification's stub would fail the job).
     assert (job.tools["bgc_annotate"].status, job.tools["bgc_annotate"].log_snippet) == ("stopped", CANCELLED_SNIPPET)
     assert set(_cards(job).values()) == {("stopped", CANCELLED_SNIPPET, "")}
-    assert {job.tools[t].status for t in ("bgcmac", "npclassifier", "classyfire", "pikachu", "admet_ai")} == {"pending"}
+    assert {job.tools[t].status for t in ("npclassifier", "classyfire", "pikachu", "admet_ai")} == {"pending"}
+    assert "bgcmac" not in job.tools
     assert job.running_stages == ["bgc-annotate", "chemical-structure"]  # where the job stopped
     log = "\n".join(job.logs)
     assert "Stopping the job's 2 running subprocess(es) now, with the tools they started" in log
@@ -3221,7 +3227,7 @@ def test_a_cancel_during_a_step_of_this_process_stops_bgc_annotate_at_once_and_t
     assert _gone(_pid(annotate_pid)), "the BGC Annotate worker outlived the cancel"
     assert (job.tools["bgc_annotate"].status, job.tools["bgc_annotate"].log_snippet) == ("stopped", CANCELLED_SNIPPET)
     assert 3 in written and 4 not in written  # Chemical Classification ended first; Bioactivity & Properties never started
-    assert job.tools["bgcmac"].status == "completed"
+    assert "bgcmac" not in job.tools  # retired from the web (decision 55, T455)
     log = "\n".join(job.logs)
     assert "Stopping the job's 1 running subprocess(es) now" in log
     assert "BGC Annotate was stopped: the job was cancelled." in log

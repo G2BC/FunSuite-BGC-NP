@@ -519,6 +519,74 @@ class GeneAnnotation(BaseModel):
         return self
 
 
+#: The types of BGC Mining detector (T443 part a, board decision 56): the five kinds of evidence a tool gives for a gene
+#: being in a cluster. ``rule_hmm`` antiSMASH, ``curated_homology`` FunBGCeX, ``learned`` f-BGM, ``promoter`` CASSIS
+#: (``cassis.pl`` and antiSMASH's own ``--cassis``), ``anchor`` icsbgc. The table of tools is
+#: :data:`funsuite_bgc_np.consolidation.detector_support.DETECTOR_TYPE_BY_TOOL_KEY`.
+DetectorType = Literal["rule_hmm", "curated_homology", "learned", "promoter", "anchor"]
+DETECTOR_TYPES: tuple[str, ...] = get_args(DetectorType)
+#: ``method`` of every per-gene support vector and of ``metadata["gene_support"]``: FunSuite's own reading of the tools' outputs.
+GENE_SUPPORT_METHOD = heuristic_method("gene-detector-support")
+
+
+class GeneDetector(BaseModel):
+    """One detector that put a gene inside one of its predictions (``GeneSupport.detectors``, T443 a).
+
+    ``tool_name`` is the name ``ConsolidatedBGC.tool_predictions`` uses (``antiSMASH_8``, ``f-BGM``, ``FunBGCeX``,
+    ``CASSIS``, ``icsbgc``) and ``detector_type`` its type; one tool can appear twice, with two types (antiSMASH's region
+    is ``rule_hmm``, a CASSIS subregion it kept is ``promoter``). ``detector_type`` is ``null`` for a tool the
+    support rule does not classify, which counts nowhere. ``prediction_ids`` are the ``original_id`` of the tool's
+    predictions that contain the gene (a CASSIS subregion of antiSMASH is ``<region>:cassis:<anchor>``) and
+    ``membership`` says how: ``listed`` (the tool names the gene), ``span`` (the gene lies wholly inside the
+    prediction's span), or both.
+    """
+
+    model_config = ConfigDict(extra="ignore")
+
+    tool_name: str
+    detector_type: DetectorType | None = None
+    prediction_ids: list[str] = Field(default_factory=list)
+    membership: list[Literal["listed", "span"]] = Field(default_factory=list)
+
+
+class GeneSupport(BaseModel):
+    """Which BGC Mining detectors put a gene inside one of their predictions (T443 part a, decision 56).
+
+    A FunSuite heuristic over the tools' own predictions (``method``), recorded for every gene of a consensus BGC and
+    changing nothing else: the envelope, the tier, ``is_core`` and the genes of a BGC are what they were. ``support_types``
+    are the distinct detector types in the canonical order of :data:`DETECTOR_TYPES` (``promoter`` counted: the types of a
+    boundary); ``tier_types`` are the types a tier would count (``promoter`` folded into ``rule_hmm``,
+    ``metadata.gene_support.tier_fold``). Both are empty for a gene of the envelope that no detector predicts (a gene that
+    only overlaps the envelope's edge). Whether a gene is in the core extent (``in_core``, ``core_basis``) is part (b)'s: this
+    record does not say.
+    """
+
+    model_config = ConfigDict(extra="ignore")
+
+    method: MethodLabel = GENE_SUPPORT_METHOD
+    support_types: list[DetectorType] = Field(default_factory=list)
+    tier_types: list[DetectorType] = Field(default_factory=list)
+    detectors: list[GeneDetector] = Field(default_factory=list)
+
+
+class GeneSupportMetadata(BaseModel):
+    """``ConsolidatedSampleReport.metadata["gene_support"]`` (T443 a): the rule the per-gene vectors followed.
+
+    ``rule_version`` is :data:`~funsuite_bgc_np.consolidation.detector_support.GENE_SUPPORT_RULE_VERSION`;
+    ``detector_types`` has one entry for every detector whose predictions the consolidation merged, its type or ``null``
+    for a tool the rule does not classify (counted nowhere, never guessed); ``tier_fold`` maps the types a tier counts
+    in place of another; ``membership`` says what "inside a prediction" meant. Absent in a report written before T443.
+    """
+
+    model_config = ConfigDict(extra="ignore")
+
+    rule_version: str
+    method: MethodLabel
+    detector_types: dict[str, DetectorType | None] = Field(default_factory=dict)
+    tier_fold: dict[str, DetectorType] = Field(default_factory=dict)
+    membership: str
+
+
 class GeneFeature(BaseModel):
     """Consolidated gene feature inside a biosynthetic gene cluster.
 
@@ -542,6 +610,10 @@ class GeneFeature(BaseModel):
     annotations: dict[str, Any] = Field(default_factory=dict)
     domains: list[dict[str, Any]] = Field(default_factory=list)
     origins: list[ToolEvidence] = Field(default_factory=list)
+    # Which BGC Mining detectors put the gene inside one of their predictions, by type (T443 part a, decision 56): written
+    # by the consolidation for every gene it makes; ``null`` is "not recorded" (a report written before it), never "no
+    # detector" (that is a ``GeneSupport`` with empty lists).
+    detector_support: GeneSupport | None = None
     # BGC Annotate's summary of the gene (T263, spec §2.2): never written by the consolidation (``null`` in
     # ``fungi_bgc_consolidated.json``); the server's merge puts it here from ``bgc_annotate/bgc_annotate.json``.
     annotation: GeneAnnotation | None = None
@@ -2220,7 +2292,8 @@ class ConsolidatedSampleReport(BaseModel):
     # ``metadata["mibig_blast"]`` (T431) follows ``MibigBlastMetadata`` (the MIBiG search ran or was skipped, and why) and
     # ``metadata["corefinder"]`` is ``{"status": "completed" | "skipped" | "failed", ...}`` (written by
     # ``ConsolidationEngine.run_and_integrate_corefinder``; absent when CoreFinder was not asked for or ran by the
-    # Snakemake ``corefinder_annotation`` route).
+    # Snakemake ``corefinder_annotation`` route) and ``metadata["gene_support"]`` (T443 a) follows ``GeneSupportMetadata``
+    # (the rule version of the per-gene detector support; absent in a report written before it).
     metadata: dict[str, Any] = Field(default_factory=dict)
     # BGC Mining's status level (T452); ``None`` = a report written before it ("not recorded", never inferred).
     step_status: StepStatus | None = None
@@ -2234,6 +2307,8 @@ class ConsolidatedSampleReport(BaseModel):
             MibigBlastMetadata.model_validate(value["mibig_blast"])
         if value.get("corefinder") is not None:
             CorefinderMetadata.model_validate(value["corefinder"])
+        if value.get("gene_support") is not None:
+            GeneSupportMetadata.model_validate(value["gene_support"])
         return value
 
 
@@ -2518,10 +2593,21 @@ class ChemicalClassification(BaseModel):
     matching ``*_warnings`` message of the report, ``skipped (--skip-<service>, or
     <service>.enabled: false in the config)`` or ``no predicted SMILES``. Absent when the service
     answered, for a withheld structure (``metadata["withheld"]`` holds that reason) and in reports
-    written before T141. ``metadata["bgc_mac_error"]`` (T429) says the same for BGC-MAC, a BGC-level
-    tool that runs for every route: ``skipped (--skip-bgc-mac)`` when the run skipped it, else the
-    report's own ``bgc_mac_warnings`` text for this BGC (or the run-wide one); absent when BGC-MAC
-    classified the BGC, and in reports written before T429.
+    written before T141. ``metadata["bgc_mac_requested"]`` and ``metadata["bgc_mac_error"]`` (T429, T455) are
+    BGC-MAC's, a BGC-level tool that runs for every route: BGC-MAC is opt-in (decision 55,
+    ``funsuite chemical-classification --bgc-mac``), so ``bgc_mac_requested`` is ``False`` for a run that did not
+    ask for it (nothing ran), and ``bgc_mac_error`` is then the producer's own word for a tool the run did not run,
+    which starts ``skipped (``: ``skipped (BGC-MAC is opt-in: --bgc-mac not given)``, or ``skipped (--skip-bgc-mac)``
+    for a run given that accepted no-op flag (a reader tells "not asked" from "failed" by that prefix alone). For a run
+    that asked and gave this BGC no prediction it is the report's own ``bgc_mac_warnings`` text for this BGC (or the
+    run-wide one); absent when BGC-MAC classified the BGC, and in reports written before T429.
+
+    BGC-MAC is a **secondary opinion** (decision 55, T455): when it ran for a BGC, ``bgc_mac_prediction`` and
+    ``bgc_mac_probabilities`` are upstream's, ``bgc_mac_top_probability`` is the probability of the top class
+    (upstream's ``confidence``), ``bgc_mac_role`` is ``secondary_opinion`` and ``bgc_mac_correctness_note`` is the
+    measured correctness (``bgc_mac_map.BGC_MAC_CORRECTNESS_NOTE``); all five are ``None`` when it did not run.
+    It never sets or overrides a class: ``funsuite_rule_based_class``, ``mibig_chemical_class`` and the route read
+    nothing of it. The web shows none of the five (older reports that carry them load unchanged).
 
     ``structure_completeness`` (T113) is the flag of ``predicted_structure_smiles``, copied from
     the Step 2 record or, when that record has none (a report older than T113), set by Step 3's own
@@ -2560,6 +2646,9 @@ class ChemicalClassification(BaseModel):
     scaffold_family: str | None = None
     bgc_mac_prediction: str | None = None  # Top BGC-MAC attention class (e.g. NRP, Polyketide, Terpene)
     bgc_mac_probabilities: dict[str, float] | None = None  # Probabilities across 6 BGC-MAC classes
+    bgc_mac_top_probability: float | None = None  # Probability of the top BGC-MAC class (upstream's confidence); None = BGC-MAC did not run (T455)
+    bgc_mac_role: Literal["secondary_opinion"] | None = None  # BGC-MAC never sets a class (decision 55); None = BGC-MAC did not run
+    bgc_mac_correctness_note: str | None = None  # What was measured about BGC-MAC's correctness (bgc_mac_map.BGC_MAC_CORRECTNESS_NOTE); None = did not run
     chamois: ChamoisPrediction | None = None  # ChemOnt classes CHAMOIS predicts from the genes (T51)
     confidence: float | None = None
     method: MethodLabel | None = None

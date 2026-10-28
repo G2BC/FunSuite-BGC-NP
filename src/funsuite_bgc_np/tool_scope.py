@@ -63,6 +63,9 @@ BIOACTIVITY_PROPERTIES_COMPOUND_TOOLS: tuple[str, ...] = (CONSUMER_MOLECULAR_WEI
 CHEMICAL_CLASSIFICATION_BGC_TOOLS: tuple[str, ...] = (
     "bgc_mac_prediction",
     "bgc_mac_probabilities",
+    "bgc_mac_top_probability",
+    "bgc_mac_role",
+    "bgc_mac_correctness_note",
     "chamois",
     "mibig_chemical_class",
     "funsuite_rule_based_class",

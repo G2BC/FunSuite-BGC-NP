@@ -359,15 +359,6 @@
     "withheld": 8,
     "no_input": 0
    },
-   "bgc_mac": {
-    "answered": 0,
-    "failed": 0,
-    "no_answer": 0,
-    "skipped": 9,
-    "not_requested": 0,
-    "withheld": 0,
-    "no_input": 0
-   },
    "chamois": {
     "answered": 0,
     "failed": 0,
@@ -426,15 +417,6 @@
     "skipped": 0,
     "not_requested": 0,
     "withheld": 8,
-    "no_input": 0
-   },
-   "bgc_mac": {
-    "answered": 0,
-    "failed": 9,
-    "no_answer": 0,
-    "skipped": 0,
-    "not_requested": 0,
-    "withheld": 0,
     "no_input": 0
    },
    "chamois": {
@@ -497,15 +479,6 @@
     "withheld": 8,
     "no_input": 0
    },
-   "bgc_mac": {
-    "answered": 0,
-    "failed": 0,
-    "no_answer": 0,
-    "skipped": 9,
-    "not_requested": 0,
-    "withheld": 0,
-    "no_input": 0
-   },
    "chamois": {
     "answered": 0,
     "failed": 0,
@@ -562,15 +535,6 @@
     "failed": 0,
     "no_answer": 0,
     "skipped": 9,
-    "not_requested": 0,
-    "withheld": 0,
-    "no_input": 0
-   },
-   "bgc_mac": {
-    "answered": 6,
-    "failed": 0,
-    "no_answer": 3,
-    "skipped": 0,
     "not_requested": 0,
     "withheld": 0,
     "no_input": 0
@@ -635,15 +599,6 @@
     "withheld": 0,
     "no_input": 0
    },
-   "bgc_mac": {
-    "answered": 0,
-    "failed": 0,
-    "no_answer": 0,
-    "skipped": 0,
-    "not_requested": 0,
-    "withheld": 0,
-    "no_input": 0
-   },
    "chamois": {
     "answered": 0,
     "failed": 0,
@@ -696,15 +651,6 @@
     "no_input": 0
    },
    "classyfire": {
-    "answered": 0,
-    "failed": 0,
-    "no_answer": 0,
-    "skipped": 9,
-    "not_requested": 0,
-    "withheld": 0,
-    "no_input": 0
-   },
-   "bgc_mac": {
     "answered": 0,
     "failed": 0,
     "no_answer": 0,

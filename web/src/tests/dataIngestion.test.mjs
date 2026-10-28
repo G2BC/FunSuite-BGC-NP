@@ -482,7 +482,7 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     const fields = pydanticFields(models, 'GeneFeature');
     assert.deepStrictEqual(fields, [
       'locus_tag', 'gene_name', 'product', 'start', 'end', 'strand', 'function', 'is_core', 'is_tailoring',
-      'annotations', 'domains', 'origins', 'annotation',
+      'annotations', 'domains', 'origins', 'detector_support', 'annotation',
     ]);
     assert.deepStrictEqual([...tsInterfaceFields(types, 'GeneFeature')].sort(), [...fields].sort(), 'bgc.ts GeneFeature must declare exactly the models.py fields');
     const section = dictionarySection(dictionary, 'GeneFeature');
@@ -1421,7 +1421,8 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
       for (const counter of counters) assert.ok(dictionarySection(dictionary, entity).includes(`\`${counter}\``), `${entity} must document ${counter}`);
     }
     // the TSV columns come after the ones of earlier versions, and the dictionary lists them
-    assert.match(chemicalClassification, /"structure_completeness",\s*"structure_route",\s*"structure_source",\s*"classyfire_matched_on",\s*\]/);
+    // BGC-MAC's two secondary-opinion columns (decision 55, T455) come after the route and the source, and ClassyFire's match (T462) is the last column
+    assert.match(chemicalClassification, /"structure_completeness",\s*"structure_route",\s*"structure_source",\s*"bgc_mac_top_probability",\s*"bgc_mac_role",\s*"classyfire_matched_on",\s*\]/);
     assert.match(bioactivityProperties, /"structure_completeness",\s*"structure_route",\s*"structure_source",\s*\]/);
     assert.match(dictionarySection(dictionary, 'ChemicalClassificationReport') + dictionary.slice(dictionary.indexOf('### E. Tabular Deliverable: `chemical_classification.tsv`')), /\| `structure_route` \| `string` \|[^\n]*\n\| `structure_source` \| `string` \|/);
     assert.match(dictionary.slice(dictionary.indexOf('### E. Tabular Deliverable: `bioactivity_predictions.tsv`')), /\| `structure_route` \| `string` \|[^\n]*\n\| `structure_source` \| `string` \|/);
@@ -1982,8 +1983,13 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     assert.match(dictionary, /a report written before T141 has none, and loads and renders as before/);
     // T429: BGC-MAC and ADMET-AI say why a record has none of their values in the same way (the producer writes the key, the three places name it).
     assert.match(chemicalClassification, /meta\["bgc_mac_error"\] = bgc_mac_error/);
+    // T455: BGC-MAC is opt-in, so the record says whether it was requested and the error is written only for a run that asked for it
+    assert.match(chemicalClassification, /BGC_MAC_NOT_REQUESTED_REASON = \(/);
+    // a run that did not ask for BGC-MAC writes the producer's own `skipped (` word on every record (T452 and the web's isSkippedReason read the prefix)
+    assert.match(chemicalClassification, /BGC_MAC_NOT_REQUESTED_ERROR = "skipped \(BGC-MAC is opt-in: --bgc-mac not given\)"/);
     assert.match(chemicalClassification, /BGC_MAC_SKIPPED_REASON = "skipped \(--skip-bgc-mac\)"/);
-    assert.match(models, /``metadata\["bgc_mac_error"\]`` \(T429\)/);
+    assert.match(chemicalClassification, /if bgc_mac_prediction is None and bgc_mac_error:/);
+    assert.match(models, /``metadata\["bgc_mac_requested"\]`` and ``metadata\["bgc_mac_error"\]`` \(T429, T455\)/);
     assert.match(models, /``metadata\["admet_ai_error"\]``/);
     assert.match(types, /`metadata\.bgc_mac_error`/);
     assert.ok(classification.includes('`bgc_mac_error`'), 'data dictionary ChemicalClassification must document bgc_mac_error');
@@ -2739,6 +2745,71 @@ describe('The dataset records how BGC Annotate\'s run ended, in all three places
       }
     }
     assert.ok(scenarios.failed.metadata.bgc_annotate.tool_runs.some((run) => run.annotator === 'merops' && run.status === 'failed' && /DIAMOND blastp on MEROPS failed/.test(run.reason)));
+  });
+});
+
+// T443 part (a) (board decision 56): which BGC Mining detectors put each gene inside one of their predictions, by detector type.
+// The vector is additive (a report written before it loads, `null` meaning "not recorded"), typed and documented in all three
+// places, and its rule is versioned in the report's metadata. models.py is the source of truth for the five types.
+describe('the per-gene detector support is the same in models.py, bgc.ts and the data dictionary (T443 a)', () => {
+  const models = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'consolidation', 'models.py'), 'utf-8');
+  const support = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'consolidation', 'detector_support.py'), 'utf-8');
+  const types = fs.readFileSync(path.join(webDir, 'src', 'types', 'bgc.ts'), 'utf-8');
+  const dictionary = fs.readFileSync(path.join(repoRoot, 'docs', 'data_dictionary.md'), 'utf-8');
+  const TYPES = ['rule_hmm', 'curated_homology', 'learned', 'promoter', 'anchor'];
+
+  it('declares the same fields of GeneSupport, GeneDetector and GeneSupportMetadata and documents each one', () => {
+    for (const entity of ['GeneSupport', 'GeneDetector', 'GeneSupportMetadata']) {
+      const fields = pydanticFields(models, entity);
+      assert.ok(fields.length > 0, `no fields found for ${entity} in models.py`);
+      assert.deepStrictEqual([...tsInterfaceFields(types, entity)].sort(), [...fields].sort(), `bgc.ts ${entity} must declare exactly the models.py fields`);
+      const section = dictionarySection(dictionary, entity);
+      const documented = [...section.matchAll(/^\| `(\w+)` \|/gm)].map((m) => m[1]);
+      assert.deepStrictEqual([...documented].sort(), [...fields].sort(), `data dictionary ${entity} must document exactly the models.py fields`);
+    }
+    assert.deepStrictEqual(pydanticFields(models, 'GeneSupport'), ['method', 'support_types', 'tier_types', 'detectors']);
+    assert.deepStrictEqual(pydanticFields(models, 'GeneDetector'), ['tool_name', 'detector_type', 'prediction_ids', 'membership']);
+  });
+
+  it('names the five detector types once in each place, in the plan\'s order', () => {
+    assert.match(models, /\nDetectorType = Literal\["rule_hmm", "curated_homology", "learned", "promoter", "anchor"\]\n/);
+    assert.match(types, /export type DetectorType = 'rule_hmm' \| 'curated_homology' \| 'learned' \| 'promoter' \| 'anchor';/);
+    const section = dictionarySection(dictionary, 'GeneSupport');
+    for (const kind of TYPES) assert.ok(section.includes(`\`${kind}\``), `data dictionary §3.A must name ${kind}`);
+    // the tool table maps each tool to one of them and antiSMASH is matched by prefix
+    assert.match(support, /"funbgcex": "curated_homology"/);
+    assert.match(support, /"fbgm": "learned"/);
+    assert.match(support, /"cassis": "promoter"/);
+    assert.match(support, /"icsbgc": "anchor"/);
+    assert.match(support, /key\.startswith\(_ANTISMASH_KEY_PREFIX\):\s*return "rule_hmm"/);
+    // CASSIS counts for a boundary and is folded into antiSMASH's type for a tier (decision 56)
+    assert.match(support, /TIER_TYPE_FOLD: dict\[DetectorType, DetectorType\] = \{"promoter": "rule_hmm"\}/);
+  });
+
+  it('puts the vector on the gene, as a record that is absent in an older report, and the rule in the report metadata', () => {
+    assert.deepStrictEqual(pydanticFields(models, 'GeneFeature').filter((f) => f === 'detector_support'), ['detector_support']);
+    assert.match(models, /\n {4}detector_support: GeneSupport \| None = None\n/);
+    assert.match(types, /\n {2}detector_support\?: GeneSupport \| null;/);
+    assert.match(dictionarySection(dictionary, 'GeneFeature'), /\| `detector_support` \| `GeneSupport \\\| null` \| No \|[^\n]*not recorded/);
+    assert.match(models, /if value\.get\("gene_support"\) is not None:\s*GeneSupportMetadata\.model_validate\(value\["gene_support"\]\)/, 'the report checks the record when it loads');
+    // the rule version has one home and is written to the report; the dictionary names the key and the version
+    assert.match(support, /\nGENE_SUPPORT_RULE_VERSION = "1"\n/);
+    assert.match(support, /rule_version=GENE_SUPPORT_RULE_VERSION/);
+    assert.ok(dictionary.includes('`metadata.gene_support`'));
+    assert.match(dictionarySection(dictionary, 'GeneSupportMetadata'), /GENE_SUPPORT_RULE_VERSION[^\n]*`"1"`/);
+  });
+
+  it('records and decides nothing else: no core field, no change to a tier, and the exports do not carry it', () => {
+    // part (b)'s fields are not in the vector
+    for (const name of ['in_core', 'core_basis']) {
+      assert.ok(!pydanticFields(models, 'GeneSupport').includes(name), `${name} is part (b)'s`);
+      assert.ok(!tsInterfaceFields(types, 'GeneSupport').includes(name));
+    }
+    // the TSV, GFF3 and GenBank writers do not read it: the exports are byte-identical to before
+    for (const file of ['etl.py', 'genome_io.py']) {
+      const source = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'consolidation', file), 'utf-8');
+      assert.ok(!/\b\w+\.detector_support\b|["']detector_support["']/.test(source), `${file} must not export the vector`);
+    }
   });
 });
 

@@ -292,6 +292,56 @@ export interface BgcAnnotateStates {
 }
 
 /**
+ * The types of BGC Mining detector (T443 part a, decision 56; data dictionary §3.A): `rule_hmm` antiSMASH,
+ * `curated_homology` FunBGCeX, `learned` f-BGM, `promoter` CASSIS (`cassis.pl` and antiSMASH's `--cassis`) and `anchor`
+ * icsbgc. CASSIS counts as a type for boundaries only: a tier folds `promoter` into `rule_hmm`
+ * (`ConsolidatedSampleReport.metadata.gene_support.tier_fold`). Provisional values: the PI may revise them.
+ */
+export type DetectorType = 'rule_hmm' | 'curated_homology' | 'learned' | 'promoter' | 'anchor';
+
+/**
+ * One detector that put a gene inside one of its predictions (`GeneSupport.detectors`, T443 a; data dictionary §3.A2).
+ * `detector_type` is `null` for a tool the support rule does not classify, which counts nowhere. `prediction_ids` are the
+ * tool's `original_id`s that contain the gene (a CASSIS subregion of antiSMASH is `<region>:cassis:<anchor>`);
+ * `membership` is `listed` (the tool names the gene) and/or `span` (the gene lies wholly inside the prediction's span).
+ */
+export interface GeneDetector {
+  tool_name: string;
+  detector_type?: DetectorType | null;
+  prediction_ids: string[];
+  membership: Array<'listed' | 'span'>;
+}
+
+/**
+ * Which BGC Mining detectors put a gene inside one of their predictions, by type (`GeneFeature.detector_support`, T443 a;
+ * data dictionary §3.A). A FunSuite heuristic over the tools' predictions (`method`) and a record only: the envelope, the
+ * tier and `is_core` do not depend on it, and it does not say whether the gene is in a core extent. `support_types` counts
+ * `promoter`; `tier_types` is the same list with `promoter` folded into `rule_hmm`. Both are empty for a gene of the
+ * envelope that no detector predicted (a gene that only overlaps its edge). A gene whose `detector_support` is
+ * absent or `null` was not recorded (a report written before T443), which is not "no detector".
+ */
+export interface GeneSupport {
+  method: MethodLabel;
+  support_types: DetectorType[];
+  tier_types: DetectorType[];
+  detectors: GeneDetector[];
+}
+
+/**
+ * `ConsolidatedSampleReport.metadata.gene_support` (T443 a; data dictionary §1.G): the rule the genes' `detector_support`
+ * followed. `detector_types` has one entry for every detector merged, `null` for a tool the rule does not classify;
+ * `tier_fold` is `{ promoter: 'rule_hmm' }`; `membership` says what "inside a prediction" meant. Absent in a report written
+ * before T443. Not yet in `ReportMetadata`: the first view that reads it adds the key there.
+ */
+export interface GeneSupportMetadata {
+  rule_version: string;
+  method: MethodLabel;
+  detector_types: Record<string, DetectorType | null>;
+  tier_fold: Record<string, DetectorType>;
+  membership: string;
+}
+
+/**
  * A consolidated gene. Its identity is the input file's (decision 34, T261): the locus tag, the `gene_name` and
  * `product` labels (identity, never evidence), the coordinates and the strand. No functional annotation of the
  * input file reaches it; BGC Annotate's `annotation` is the pipeline's own.
@@ -311,6 +361,8 @@ export interface GeneFeature {
   annotations?: JsonObject;
   domains?: DomainFeature[];
   origins?: ToolEvidence[];
+  /** Which BGC Mining detectors put the gene inside one of their predictions, by type (T443 a); absent or `null` is "not recorded" (a report written before it), not "no detector". */
+  detector_support?: GeneSupport | null;
   /** BGC Annotate's summary of the gene (T263); null in the consolidated report, set by the server's merge. */
   annotation?: GeneAnnotation | null;
 }
@@ -1103,9 +1155,8 @@ export interface ChemicalClassification {
   // exception text), `skipped (--skip-<service>, or <service>.enabled: false in the config)` or `no predicted
   // SMILES`, with `metadata.classyfire_http_status` (a number) when the failure had one (NP-Classifier runs
   // locally since T191 and writes none; an older report may carry `npclassifier_http_status`). Absent when the service answered, for a withheld structure
-  // (`metadata.withheld`) and in reports older than T141; `utils/serviceReasons.ts` reads them. T429: `metadata.bgc_mac_error` says the same for
-  // BGC-MAC (`skipped (--skip-bgc-mac)`, else the report's warning for this BGC; absent when it classified the BGC and in reports older than
-  // T429); the views name every tool that gave a record nothing, with its state and these reasons (`utils/toolStates.ts`).
+  // (`metadata.withheld`) and in reports older than T141; `utils/serviceReasons.ts` reads them. The views name every tool that gave a record
+  // nothing, with its state and these reasons (`utils/toolStates.ts`).
   classyfire_kingdom?: string | null;
   classyfire_superclass?: string | null;
   classyfire_class?: string | null;
@@ -1121,8 +1172,18 @@ export interface ChemicalClassification {
   funsuite_rule_based_class?: string | null;
   scaffold_family?: string | null;
   confidence?: number | null;
+  // BGC-MAC (decision 55, T455): NOT DISPLAYED. The web does not run it and shows nothing of it; these fields stay in the contract because a
+  // report from an older run, or from `funsuite chemical-classification --bgc-mac` (opt-in on the CLI and in Snakemake), still carries them
+  // and must load unchanged. They are a secondary opinion that never sets a class: `bgc_mac_role` is `secondary_opinion` and
+  // `bgc_mac_correctness_note` the measured correctness (6 of 21 characterised Af293 clusters; the probability does not predict correctness;
+  // trained on MIBiG 4.0). All are null when BGC-MAC was not run (`metadata.bgc_mac_requested` false; the report's `metadata.bgc_mac` is
+  // `not_requested`); `metadata.bgc_mac_error` (T429) says why this record has no value: for a run that did not ask for it a text that starts `skipped (` (the producer's word for a tool the run did not run), else the report's warning for this BGC. No file of `web/src`
+  // outside this one reads them (`frontendGuidelines.test.mjs`).
   bgc_mac_prediction?: string | null;
   bgc_mac_probabilities?: Record<string, number> | null;
+  bgc_mac_top_probability?: number | null;
+  bgc_mac_role?: 'secondary_opinion' | null;
+  bgc_mac_correctness_note?: string | null;
   // CHAMOIS is opt-in (T101): null when the run did not ask for it (`metadata.chamois_requested`
   // is false: nothing ran), or when it was requested and gave this BGC no prediction
   // (`metadata.chamois_error` says why); reports older than T101 have no `chamois_requested`.

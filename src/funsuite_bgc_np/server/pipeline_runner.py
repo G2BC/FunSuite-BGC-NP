@@ -296,8 +296,8 @@ class JobPipelineReporter(PipelineReporter):
             return "stachelhaus_nn"
         if "raichu" in n or "structure" in n:
             return "raichu"
-        if "bgc-mac" in n or "bgc_mac" in n or "classification" in n:
-            return "bgcmac"
+        # Chemical Classification has no card of its own and a web job runs no BGC-MAC (decision 55, T455): its tools'
+        # cards (NP-Classifier, ClassyFire, CHAMOIS) are filled from the report by `_report_*_status`.
         if "admet" in n:
             return "admet_ai"
         if "bioactivity" in n or "pikachu" in n:
@@ -1555,7 +1555,8 @@ def job_parameters(
             "paras": {"requested": bool(paras), **(_paras_parameters() if paras else {})},
         },
         CHEMICAL_CLASSIFICATION: {
-            "bgc_mac": {"esm_working_set_mb": esm_mb},
+            # BGC-MAC is opt-in and retired from the web (decision 55, T455): a web job never asks for it.
+            "bgc_mac": {"requested": False},
             # Local run (T191): no setting to tune, so the record names what answers: the pinned
             # upstream code and the model files of the Zenodo record.
             "npclassifier": {
@@ -2330,7 +2331,6 @@ def _run_chemical_steps(
     chemical_classification_out = sample_out_dir / CHEMICAL_CLASSIFICATION_JSON
     chemical_classification_tsv = sample_out_dir / CHEMICAL_CLASSIFICATION_TSV
 
-    job_manager.update_tool_status(job_id, "bgcmac", "running")
     job_manager.update_tool_status(job_id, "npclassifier", "running")
     job_manager.update_tool_status(job_id, "classyfire", "running")
     if chamois:
@@ -2355,13 +2355,10 @@ def _run_chemical_steps(
         input_path=chemical_structure_out,
         output_path=chemical_classification_out,
         output_tsv=chemical_classification_tsv,
+        bgc_mac=False,  # decision 55 (T455): BGC-MAC is opt-in on the CLI and in Snakemake, never run by a web job
         chamois=chamois,
     )
 
-    mac_count = sum(1 for c in report3.classifications if c.bgc_mac_prediction)
-    job_manager.update_tool_status(
-        job_id, "bgcmac", "completed", f"{mac_count} BGC-MAC attention scored", str(chemical_classification_out)
-    )
     _report_npclassifier_status(job_manager, job_id, report3.metadata, chemical_classification_out)
     _report_classyfire_status(job_manager, job_id, report3.metadata, chemical_classification_out)
     _report_chamois_status(job_manager, job_id, report3.metadata, chemical_classification_out)
