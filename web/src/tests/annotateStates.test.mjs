@@ -408,9 +408,9 @@ export const BgcDataProvider = ({ children }) => children;`;
     assert.match(t, /Not requested: catalytic_integrity/);
     assert.match(t, /Not requested: transcription_factors/);
     assert.doesNotMatch(t, /did not run on this cluster/, 'the "(not requested, or failed: the report says which)" alternative is gone');
-    // the tree was written before T492: it does not list kofamscan, which a dataset says in the old words, naming no cause
-    assert.match(t, /Not run: kofamscan/);
-    assert.doesNotMatch(t.replaceAll('Not run: kofamscan', ''), /Not run:/);
+    // the six trees of the scenarios were made before T471 and T492, so none lists a HIT-EC or a KofamScan run: the two annotators "not recorded"
+    assert.match(t, /Not run: kofamscan, ec_predictor_hitec/);
+    assert.doesNotMatch(t.replaceAll('Not run: kofamscan, ec_predictor_hitec', ''), /Not run:/);
   });
 
   it('leaves the old words where the dataset records no state for an annotator', async () => {

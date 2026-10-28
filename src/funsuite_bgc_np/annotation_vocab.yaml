@@ -11,14 +11,16 @@
 # (T395, decision 45): the feature type `orthology_cazy`, eggNOG-mapper's CAZy column, so that it can vote in the
 # CAZy consensus of reconciliation (it names no class alone). 1.6.0 (T399, decision 46): the feature type
 # `cazy_family_candidate`, a family one dbCAN profile method names, dbCAN's vote in that consensus (it names no class
-# alone: E4), and E4's definition says so. 1.7.0 (T492, decision 58): the annotator `kofamscan` and the feature type
-# `kegg_ko_candidate`, a KOfam profile hit below its KO's own score threshold (E4, support for the KO corroboration of T493,
-# never informs a level); `kegg_ko` gains KofamScan as its second emitter.
+# alone: E4), and E4's definition says so. 1.7.0 (T471, decision 58): the annotator `ec_predictor_hitec` (HIT-EC 2.0.0, default)
+# and its feature type `ec_prediction`, an EC number the model predicts (E4, ml_prediction), which never informs a level (the
+# policies' never_informs_level) and votes only in the EC consensus. 1.8.0 (T492, decision 58): the annotator `kofamscan` and the
+# feature type `kegg_ko_candidate`, a KOfam profile hit below its KO's own score threshold (E4, support for the KO corroboration of
+# T493, never informs a level); `kegg_ko` gains KofamScan as its second emitter.
 # Keep the layout: a section name at column 0, each of its entries at two spaces (the web's ingestion test
 # reads the entry names of `levels`, `evidence_classes`, `annotators`, `feature_types`, `roles`, `integrity`
 # and `flags` that way, without a YAML parser).
 
-version: "1.7.0"
+version: "1.8.0"
 
 # §5. Only reconciliation (T279) assigns a gene's level; an annotator writes `level_hint`.
 levels:
@@ -115,6 +117,9 @@ annotators:
     default: true
   p450:
     card: T278
+    default: true
+  ec_predictor_hitec:
+    card: T471
     default: true
   annotation_reconcile:
     card: T279
@@ -319,6 +324,11 @@ feature_types:
     emitters:
       - {card: T271, annotator: eggnog_mapper, evidence_class: orthology_transfer}
       - {card: T286, annotator: null, evidence_class: ml_prediction}
+  ec_prediction:
+    scope: [gene]
+    source: HIT-EC 2.0.0, an EC number (complete, or partial down to the deepest level with a class above the threshold) predicted from the sequence alone (supporting evidence only, §5; it votes only in the EC consensus)
+    emitters:
+      - {card: T471, annotator: ec_predictor_hitec, evidence_class: ml_prediction}
   orthology_cazy:
     scope: [gene]
     source: eggNOG-mapper's CAZy column, a family transferred from the orthologs of the seed ortholog (T395, decision 45, a vote of the CAZy consensus, never a class alone)

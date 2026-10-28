@@ -1,5 +1,5 @@
 """BGC Annotate (Step 2): KEGG orthologs under KO-specific adaptive thresholds with KofamScan (T492; spec
-``docs/bgc_annotate.md`` §3, §4.1, §5, §7, §8, §9 and §25, "The KofamScan annotator").
+``docs/bgc_annotate.md`` §3, §4.1, §5, §7, §8, §9 and §27, "The KofamScan annotator").
 
 The annotator ``kofamscan`` runs KofamScan 1.3.0 with the KOfam profile HMMs of its pinned release
 (:mod:`funsuite_bgc_np.kofamscan`: the helper env ``funsuite-kofamscan``, the files ``funsuite setup --tools kofamscan``
@@ -12,7 +12,7 @@ becomes a row, ``upstream:kofamscan@<version>``, evidence class ``sequence_model
 
 * ``kegg_ko`` (level hint ``E3``, like eggNOG's KO rows): a hit KofamScan marked ``*``, ``feature_id`` the KO (``K00001``),
   ``feature_label`` its KOfam definition. It is ordinary KO evidence: it informs the level, and P4 reads it as it reads eggNOG's.
-* ``kegg_ko_candidate`` (level hint ``E4``, never informs a level, vocabulary 1.7.0): a hit below its KO's threshold, or of a KO
+* ``kegg_ko_candidate`` (level hint ``E4``, never informs a level, vocabulary 1.8.0): a hit below its KO's threshold, or of a KO
   that has none (KOfam gives none to 1,866 of its 28,453 KOs: too few sequences). Decision 58 keeps every KofamScan row, the
   unassigned ones too, because the KO corroboration of T493 reads their score against the threshold (a score of at least half
   of it is some support, the *R. edulis* audit's F20); a separate feature type is how reconciliation keeps them out of the
@@ -42,6 +42,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
+from .. import ec_nomenclature as ecn
 from .. import kofamscan as kf
 from ..annotation_contract import vocabulary
 from ..consolidation.models import AnnotationDatabase, upstream_method
@@ -161,11 +162,12 @@ def database_records() -> tuple[AnnotationDatabase, ...]:
 
 @register_annotator
 class Kofamscan(Annotator):
-    """``kofamscan`` (T492, spec §8 and §25): KofamScan 1.3.0 with the KOfam profile HMMs of its pinned release."""
+    """``kofamscan`` (T492, spec §8 and §27): KofamScan 1.3.0 with the KOfam profile HMMs of its pinned release."""
 
     name = ANNOTATOR
     tool = kf.TOOL_NAME
-    required_tools = (kf.TOOL,)  # the funsuite-kofamscan env and the KOfam files of funsuite setup --tools kofamscan
+    required_tools = (kf.TOOL, ecn.TOOL)  # the funsuite-kofamscan env and the KOfam files of funsuite setup --tools kofamscan; the ENZYME release that checks its ECs
+    ec_fields = {ASSIGNED: ("qualifiers.ec_from_definition",)}  # T489: the EC numbers of a KO's definition, checked against ENZYME by the runner
     reads_rows = ("eggnog_mapper",)  # the summary's comparison of the two sources of KEGG orthologs, when eggnog_mapper ran
     chunk_size = 2000
     cpus_per_chunk = None

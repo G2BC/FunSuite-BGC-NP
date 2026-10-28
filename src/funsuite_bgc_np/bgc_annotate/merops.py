@@ -10,7 +10,12 @@ holotypes, with each family's clan from MEROPS's family table) with the card's `
 A protein with a hit gets **one** ``peptidase_family`` row, from its best hit (highest bit score, then lowest E-value,
 then MERNUM): ``feature_id`` the MEROPS family (``S09``), its identity, coverages, E-value and bit score DIAMOND's own
 (``upstream:diamond@<version>``, evidence class ``sequence_similarity``), level hint ``E3`` (spec §5: a MEROPS family
-without a verified catalytic site; active sites are the catalytic-integrity annotator's, T277). Its qualifiers carry the
+without a verified catalytic site; active sites are the catalytic-integrity annotator's, T277). A best hit that is a
+MEROPS **non-peptidase homologue** (identifier ``X.9nn``, :data:`funsuite_bgc_np.merops_db.NON_PEPTIDASE_HOMOLOGUE_ID`:
+``S33.971`` an epoxide hydrolase, ``C56.972`` an FGAM synthase, ``S09.979`` an acetylcholinesterase) says the protein is
+of that family and not a peptidase (T477): the row's ``feature_label`` is "<family> non-peptidase homologue", its
+qualifier ``non_peptidase_homologue`` is ``true`` and its level hint ``E4``; reconciliation gives such a row no peptidase
+class and never an E2. Its qualifiers carry the
 unit hit (MERNUM, MEROPS identifier, name, organism, unit ranges, source accession), the family's clan, subclan, name and
 kind as MEROPS's family table records them, the catalytic type the family's letter names, whether the unit is an
 inhibitor unit, the **second-best** target (another family, or the same) and every family among the targets DIAMOND
@@ -48,15 +53,32 @@ ANNOTATOR = "merops"
 TOOL = "DIAMOND"
 PEPTIDASE_FAMILY = "peptidase_family"
 #: The version of the row rules below: in the cache key, so a change annotates every protein again.
-ROWS_VERSION = "1"
+ROWS_VERSION = "2"  # 2 (T477): a non-peptidase homologue's row is labelled so and hinted E4
 LEVEL_HINT = "E3"
 LEVEL_RULE = (
     "E3: a MEROPS family from DIAMOND's best hit to a MEROPS peptidase or inhibitor unit, without a verified catalytic "
     "site (spec §5); active sites are the catalytic_integrity annotator's (T277)"
 )
+#: The level hint of a row whose best hit is a non-peptidase homologue (T477): the protein is placed in the family, but the
+#: unit it matches lacks catalytic residues, so the row is support for the family and not evidence of a peptidase.
+NON_PEPTIDASE_HOMOLOGUE_LEVEL_HINT = "E4"
+NON_PEPTIDASE_HOMOLOGUE_LEVEL_RULE = (
+    "E4: DIAMOND's best hit is a MEROPS non-peptidase homologue (" + mdb.NON_PEPTIDASE_HOMOLOGUE_RULE + "): the protein is placed "
+    "in the family and is not shown to be a peptidase, so the row gives no peptidase class and is never an E2 source (T477)"
+)
 BEST_HIT_RULE = "the target with the highest bit score, then the lowest E-value, then the lowest MERNUM"
 #: The metadata of a target a row's ``second_best`` repeats.
-_TARGET_KEYS: tuple[str, ...] = ("mernum", "merops_id", "name", "organism", "family", "clan", "catalytic_type", "inhibitor")
+_TARGET_KEYS: tuple[str, ...] = (
+    "mernum",
+    "merops_id",
+    "name",
+    "organism",
+    "family",
+    "clan",
+    "catalytic_type",
+    "inhibitor",
+    "non_peptidase_homologue",
+)
 
 
 def _evidence_class() -> str:
@@ -103,6 +125,7 @@ def protein_row(
             raise ValueError(f"DIAMOND named the subject {hit['sseqid']!r}, which is not a MEROPS unit of the installed database")
         metas.append(meta)
     best, meta = ordered[0], metas[0]
+    homologue = bool(meta.get("non_peptidase_homologue"))
     second = _target(ordered[1], metas[1]) if len(ordered) > 1 else None
     if second is not None:
         second["same_family"] = metas[1].get("family") == meta.get("family")
@@ -123,9 +146,13 @@ def protein_row(
         "families_hit": families,
         "other_family_hit": len(families) > 1,
         "second_best": second,
-        "level_rule": LEVEL_RULE,
+        "level_rule": NON_PEPTIDASE_HOMOLOGUE_LEVEL_RULE if homologue else LEVEL_RULE,
     }
     family_name = meta.get("family_name")
+    if homologue:
+        label = f"{meta.get('family')} non-peptidase homologue"
+    else:
+        label = f"{meta.get('family')} {family_name}" if family_name else str(meta.get("family"))
     return {
         "tool": TOOL,
         "tool_version": version,
@@ -134,7 +161,7 @@ def protein_row(
         "db_version": release,
         "feature_type": PEPTIDASE_FAMILY,
         "feature_id": str(meta.get("family")),
-        "feature_label": f"{meta.get('family')} {family_name}" if family_name else str(meta.get("family")),
+        "feature_label": label,
         "q_start": int(best["qstart"]),
         "q_end": int(best["qend"]),
         "score": float(best["bitscore"]),
@@ -144,7 +171,7 @@ def protein_row(
         "q_coverage": round(float(best["qcovhsp"]) / 100.0, 6),
         "t_coverage": round(float(best["scovhsp"]) / 100.0, 6),
         "evidence_class": _evidence_class(),
-        "level_hint": LEVEL_HINT,
+        "level_hint": NON_PEPTIDASE_HOMOLOGUE_LEVEL_HINT if homologue else LEVEL_HINT,
         "qualifiers": qualifiers,
     }
 
@@ -270,12 +297,14 @@ class Merops(Annotator):
 
 def summarize(rows: Mapping[str, Sequence[Mapping[str, Any]]], proteins: Mapping[str, ProteinInput]) -> dict[str, Any]:
     """``metadata.annotator_summaries.merops``: the genes in scope and with a row, the genes per family, clan, catalytic
-    type and kind (peptidase or inhibitor unit), and the genes whose targets name more than one family."""
+    type and kind (peptidase or inhibitor unit), the genes whose best hit is a non-peptidase homologue (T477) and the
+    genes whose targets name more than one family."""
     genes: set[str] = set()
     by_family: dict[str, set[str]] = {}
     by_clan: dict[str, set[str]] = {}
     by_type: dict[str, set[str]] = {}
     inhibitor: set[str] = set()
+    homologues: set[str] = set()
     several: set[str] = set()
     gene_rows = 0
     for key, protein_rows in rows.items():
@@ -290,6 +319,8 @@ def summarize(rows: Mapping[str, Sequence[Mapping[str, Any]]], proteins: Mapping
             by_type.setdefault(str(kind), set()).update(tags)
             if qualifiers.get("inhibitor"):
                 inhibitor.update(tags)
+            if qualifiers.get("non_peptidase_homologue"):
+                homologues.update(tags)
             if qualifiers.get("other_family_hit"):
                 several.update(tags)
     return {
@@ -299,6 +330,7 @@ def summarize(rows: Mapping[str, Sequence[Mapping[str, Any]]], proteins: Mapping
         "genes_by_clan": {key: len(value) for key, value in sorted(by_clan.items())},
         "genes_by_catalytic_type": {key: len(value) for key, value in sorted(by_type.items())},
         "genes_with_inhibitor_unit": len(inhibitor),
+        "genes_with_non_peptidase_homologue_hit": sorted(homologues),
         "genes_with_another_family_among_targets": sorted(several),
         "level_hint": LEVEL_HINT,
         "rows": {"gene_rows": gene_rows, "genes": len(genes)},
@@ -321,6 +353,7 @@ STANDALONE_COLUMNS: tuple[str, ...] = (
     "clan",
     "catalytic_type",
     "inhibitor",
+    "non_peptidase_homologue",
     "merops_id",
     "mernum",
     "name",
@@ -389,6 +422,7 @@ def run_merops(
                 "clan": qualifiers.get("clan"),
                 "catalytic_type": qualifiers.get("catalytic_type"),
                 "inhibitor": qualifiers.get("inhibitor"),
+                "non_peptidase_homologue": qualifiers.get("non_peptidase_homologue"),
                 "merops_id": qualifiers.get("merops_id"),
                 "mernum": qualifiers.get("mernum"),
                 "name": qualifiers.get("name"),

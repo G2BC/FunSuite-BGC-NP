@@ -4,15 +4,20 @@
 #
 # The numbers are not here: every identity, coverage and switch is read from TOOL_DEFAULTS["bgc_annotate"]
 # (src/funsuite_bgc_np/defaults.py), by the names below, so there is one place for them (spec §5 rule 4) and T282
-# calibrates them there. The switches of the decision cards (T336, T338, T340, T342, T332) are set there, each at the
+# calibrates them there. The switches of the decision cards (T336, T338, T340, T342, T332, T477) are set there, each at the
 # spec's behaviour until its card is decided (decision 42: T340's MEROPS floor, 0.5; T342's P7 at the TC family level,
 # true); tests/test_annotation_reconcile.py flips each one.
 #
 # The first part of the reconciliation version is the sha256 of this file as applied: the file, the values it reads from
 # TOOL_DEFAULTS and the primary-metabolism KO list (§6.1 rule 2; reconcile.reconciliation_version).
 
-version: "1.7.0"  # 1.7.0 (T492, decision 58): KofamScan's hits below their KO's threshold (kegg_ko_candidate) never inform a level or P4, and P4
-# reads the KOs KofamScan assigns as it reads eggNOG's; 1.6.0 (T445, decision 56): a Swiss-Prot reference is experimental only when a claim of an activity has the evidence
+version: "1.11.0"  # 1.11.0 (T492, decision 58): KofamScan's hits below their KO's threshold (kegg_ko_candidate) never inform a level or P4, and P4
+# reads the KOs KofamScan assigns as it reads eggNOG's, and a KEGG ortholog on a gene is one P14 item whichever of eggNOG-mapper and KofamScan gave it; 1.10.0 (T471, decision 58): ec_prediction (HIT-EC) is in never_informs_level; 1.9.0 (T489, decision 58): GeneAnnotation.ec is each eggNOG
+# EC as the pinned ENZYME release normalised it (a transfer followed to its single target; an EC deleted, transferred to several ECs or unknown left out, with a
+# note), not the EC as written; 1.8.0 (T478): never_informs_level takes a qualifier rule, and eggNOG 7's COG 'S' (cog_assigned false: "no COG assigned") informs
+# no level; 1.7.0 (T477): P16 takes S10 (PF00450) as an E2 source for a MEROPS family and never a non-peptidase homologue's row, and a MEROPS family under
+# T340's floor names no class (reconcile_class_from_capped_rows false); 1.6.0 (T445, decision 56): a Swiss-Prot reference is experimental only when a claim of
+# an activity has the evidence
 # (reference_homology reads each sentence on its own, resources/refhits/function_sentence_patterns.yaml), so P1's E1 candidates
 # shrink and a withheld reference is a note; 1.5.1 (T400, decision 47): P14 counts a GO term once per gene whichever source gave it (InterPro, PANTHER);
 # 1.5.0 (T399, decision 46): dbCAN's vote in the CAZy consensus (P8) is also the family one of its profile
@@ -31,10 +36,13 @@ levels: [E1, E2, E3, E4, E5]
 role_giving_max_level: E3
 
 # §5 rules 1 and 3 and E5's definition: rows that never raise a gene's level, whatever their hint. Localization says where a
-# protein goes, not what it does; an EC number is supporting evidence only; a KOfam profile hit below its KO's own score
+# protein goes, not what it does; an EC number, from orthology or HIT-EC's prediction (T471), is supporting evidence only; a KOfam profile hit below its KO's own score
 # threshold (KofamScan's unassigned rows, T492) is the support the KO corroboration reads, not an ortholog; antiSMASH's TTA rows are bacterial (P15; its
 # TFBS hits are not ingested at all since T370, decision 42); a P450 project group informs nothing (§22.3); CoreFinder's
-# and antiSMASH's "other" says the protein is none of their classes, nothing about what it is.
+# and antiSMASH's "other" says the protein is none of their classes, nothing about what it is; eggNOG 7 writes COG 'S' for
+# every group it maps to no COG, functional groups included (T478), so that row says no COG was assigned, not what the
+# protein does. `qualifiers` is {feature type: {qualifier: [values]}}: a row of that feature type whose qualifiers hold one of
+# the values for every qualifier named never raises a level.
 never_informs_level:
   feature_types:
     - signal_peptide
@@ -42,12 +50,15 @@ never_informs_level:
     - subcellular_location
     - peroxisomal_signal
     - ec_number
+    - ec_prediction
     - kegg_ko_candidate
     - antismash_tta
     - cyp_project_group
   feature_ids:
     corefinder_gene_role: [other]
     antismash_gene_kind: [other]
+  qualifiers:
+    cog_category: {cog_assigned: [false]}
 
 # Level caps: the most a row can count for, whatever its hint (the annotators' hints already follow them; reconciliation
 # applies them again so a hint that drifts cannot raise a level).
@@ -293,7 +304,11 @@ policies:
     # E2 sources (§5): a specialized classifier's family whose T277 rule (the Pfam of its domain) reads competent.
     e2_sources:
       cyp_clade: {integrity_pfams: [PF00067]}
-      peptidase_family: {by_feature_id: {S08: [PF00082], S09: [PF00326]}}
+      # T477: S10 (PF00450, the serine_carboxypeptidase_triad rule of T334/T388) joins S08 and S09, and a non-peptidase
+      # homologue's row (identifier X.9nn: S09.979, an acetylcholinesterase) is never a source, whatever its hint.
+      peptidase_family:
+        by_feature_id: {S08: [PF00082], S09: [PF00326], S10: [PF00450]}
+        qualifier: {non_peptidase_homologue: [false]}
       transporter_tc: {tc_level: subfamily, by_prefix: {"3.A.1": [PF00005]}}
 
 # What fills GeneAnnotation.integrity (§4.4): the catalytic_integrity rows of the gene, the most severe label first; no row:

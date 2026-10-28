@@ -97,6 +97,36 @@ def integrity(pfam_accession: str, status: str, gene: str = "G1") -> AnnotationE
     return ev("catalytic_integrity", "integrity_status", f"{pfam_accession}:{status}", gene, heuristic=True)
 
 
+def merops_row(
+    family: str,
+    gene: str = "G1",
+    *,
+    homologue: bool = False,
+    inhibitor: bool = False,
+    merops_id: str | None = None,
+    name: str | None = None,
+    level_hint: str | None = None,
+    **fields: Any,
+) -> AnnotationEvidence:
+    """A ``peptidase_family`` row as T273 writes it since T477: a peptidase unit's family at E3, or, when its best hit is a
+    non-peptidase homologue (identifier X.9nn), the family labelled so at E4, with ``non_peptidase_homologue`` set."""
+    qualifiers = {"inhibitor": inhibitor, "non_peptidase_homologue": homologue}
+    if merops_id:
+        qualifiers["merops_id"] = merops_id
+    if name:
+        qualifiers["name"] = name
+    return ev(
+        "merops",
+        "peptidase_family",
+        family,
+        gene,
+        level_hint=level_hint or ("E4" if homologue else "E3"),
+        feature_label=f"{family} non-peptidase homologue" if homologue else family,
+        qualifiers=qualifiers,
+        **fields,
+    )
+
+
 def ref(
     gene: str = "G1",
     *,
@@ -275,10 +305,11 @@ def ko_document(kos: list[str]) -> str:
 @pytest.fixture(autouse=True)
 def _defaults(monkeypatch):
     """Each test starts from the switches as the defaults set them: at the spec's behaviour, or at the user's answer once a
-    card is decided (decision 42: T340's MEROPS floor of 0.5, T342's P7 at the TC family level); a test that flips one does
-    it with monkeypatch."""
+    card is decided (decision 42: T340's MEROPS floor of 0.5, T342's P7 at the TC family level; the annotation pack's T477: a
+    family under the floor names no class); a test that flips one does it with monkeypatch."""
     for name, value in (
         ("reconcile_merops_min_unit_coverage", 0.5),
+        ("reconcile_class_from_capped_rows", False),
         ("reconcile_p7_family_level", True),
         ("reconcile_ignored_reference_databases", []),
         ("reconcile_ignored_annotators", []),
@@ -392,7 +423,7 @@ class TestTheResources:
         monkeypatch.setitem(TOOL_DEFAULTS["bgc_annotate"], "p450_reference_min_identity", 0.8)
         assert rc.reconciliation_version(res, rc.thresholds()).split("-")[0] != policies_sha
         # the class map and the KO list too
-        edited = (RESOURCES / rc.CLASS_MAP_FILE).read_text().replace('version: "1.1.0"', 'version: "1.1.1"')
+        edited = (RESOURCES / rc.CLASS_MAP_FILE).read_text() + "\n# edited\n"
         assert resources_with(class_map=edited).class_map_sha256 != res.class_map_sha256
         kos = ko_document(sorted(res.kos - {"K00001"}))
         assert rc.reconciliation_version(resources_with(kos=kos), rc.thresholds()).split("-")[0] != policies_sha
@@ -719,7 +750,7 @@ class TestKofamscanRows:
 
     def test_the_vocabulary_and_the_policies_agree_on_the_feature_type(self):
         assert "kegg_ko_candidate" in vocabulary().feature_types
-        assert yaml.safe_load((RESOURCES / rc.POLICIES_FILE).read_text())["version"] == "1.7.0"
+        assert yaml.safe_load((RESOURCES / rc.POLICIES_FILE).read_text())["version"] == "1.11.0"
 
 
 class TestP4KeepsAClassRole:
@@ -806,16 +837,22 @@ class TestP4KeepsAClassRole:
         with pytest.raises(rc.ReconciliationResourceError, match="class_role_kept"):
             resources_with(policies=text.replace("    class_role_kept: true", "    class_role_kept: yes please"))
 
-    def test_a_class_reached_at_e4_gives_no_role_so_p4_gives_one(self):
-        """A MEROPS family under T340's floor counts E4: its peptidase class names the protein and gives no role (the gene is
-        E3 by its ortholog alone, malate synthase's K01638), so its role comes from nothing stronger than the ortholog and
-        P4 gives housekeeping_likely."""
-        partial = ev("merops", "peptidase_family", "S09", "G1", identity=0.371, q_coverage=0.073, t_coverage=0.229, qualifiers={"inhibitor": False})
+    def test_a_class_reached_at_e4_gives_no_role_so_p4_gives_one(self, monkeypatch):
+        """A MEROPS family under T340's floor counts E4: with the capped row allowed to name a class (T477's switch on, T340 as
+        built) its peptidase class names the protein and gives no role (the gene is E3 by its ortholog alone, malate synthase's
+        K01638), so its role comes from nothing stronger than the ortholog and P4 gives housekeeping_likely."""
+        monkeypatch.setitem(TOOL_DEFAULTS["bgc_annotate"], "reconcile_class_from_capped_rows", True)
+        partial = merops_row("S09", identity=0.371, q_coverage=0.073, t_coverage=0.229)
         rows = [partial, ev("eggnog_mapper", "kegg_ko", "K01638", "G1"), pfam("PF00668", "G2"), core("antiSMASH", "G2")]
         gene = gene_of(run(rows, ["G1", "G2"]))
         assert (gene.level, gene.protein_class, gene.role) == ("E3", "peptidase", "housekeeping_likely")
+        # by default (T477) the capped row names no class, and P4 gives the same role
+        monkeypatch.setitem(TOOL_DEFAULTS["bgc_annotate"], "reconcile_class_from_capped_rows", False)
+        gene = gene_of(run(rows, ["G1", "G2"]))
+        assert (gene.level, gene.protein_class, gene.role) == ("E3", None, "housekeeping_likely")
+        monkeypatch.setitem(TOOL_DEFAULTS["bgc_annotate"], "reconcile_class_from_capped_rows", True)
         # at its unit's floor the family is E3, the class gives other_enzymatic and P4 keeps it
-        whole = ev("merops", "peptidase_family", "S09", "G1", t_coverage=0.97, qualifiers={"inhibitor": False})
+        whole = merops_row("S09", t_coverage=0.97)
         kept = gene_of(run([whole, *rows[1:]], ["G1", "G2"]))
         assert (kept.level, kept.role) == ("E3", "other_enzymatic") and "(card T392)" in kept.summary
 
@@ -873,7 +910,8 @@ class TestP4KeepsAClassRole:
             flag = next((f for f in gene.flags if f.flag == "housekeeping_candidate"), None)
             if (gene.role, gene.flag_names) != (role, self.expected_flags(tag)) or flag is None or ko not in (flag.reason or ""):
                 caught.append(tag)
-        partial = ev("merops", "peptidase_family", "S09", "G1", identity=0.371, q_coverage=0.073, t_coverage=0.229, qualifiers={"inhibitor": False})
+        monkeypatch.setitem(TOOL_DEFAULTS["bgc_annotate"], "reconcile_class_from_capped_rows", True)  # the E4 class (T340 as built)
+        partial = merops_row("S09", identity=0.371, q_coverage=0.073, t_coverage=0.229)
         rows = [partial, ev("eggnog_mapper", "kegg_ko", "K01638", "G1"), pfam("PF00668", "G2"), core("antiSMASH", "G2")]
         if gene_of(run(rows, ["G1", "G2"], module=module)).role != "housekeeping_likely":
             caught.append("the E4 class")
@@ -1742,11 +1780,178 @@ class TestP16E2:
         assert other.integrity == "competent" and other.level == "E3"
 
     def test_merops_s09_with_its_triad_is_e2_and_a_family_without_a_rule_is_not(self):
-        s09 = ev("merops", "peptidase_family", "S09", identity=0.6, q_coverage=0.9, t_coverage=0.9, qualifiers={"inhibitor": False})
+        s09 = merops_row("S09", identity=0.6, q_coverage=0.9, t_coverage=0.9)
         gene = gene_of(run([s09, pfam("PF00326"), integrity("PF00326", "competent")]))
         assert gene.level == "E2" and gene.protein_class == "peptidase"
-        s10 = ev("merops", "peptidase_family", "S10", qualifiers={"inhibitor": False})
-        assert gene_of(run([s10, integrity("PF00326", "competent")])).level == "E3"
+        # a family with no rule is E3 (S12 has none), and a family's rule reads its own domain's integrity, not another's
+        assert gene_of(run([merops_row("S12"), integrity("PF00326", "competent")])).level == "E3"
+        assert gene_of(run([merops_row("S10"), integrity("PF00326", "competent")])).level == "E3"
+
+    def test_t477_merops_s10_with_its_carboxypeptidase_triad_is_e2(self):
+        """Comparison row B29: the serine_carboxypeptidase_triad rule (PF00450, T334 / T388) is an E2 source for an S10 family.
+        AFUA_6G00310, carboxypeptidase O of A. saitoi (S10.014) at 79.6 % identity over 96.6 % of its unit, is the measured
+        case (DIAMOND's real row of the MEROPS fixture)."""
+        s10 = merops_row("S10", merops_id="S10.014", name="carboxypeptidase O", identity=0.796, q_coverage=0.827, t_coverage=0.966)
+        rows = [s10, pfam("PF00450"), integrity("PF00450", "competent")]
+        gene = gene_of(run(rows))
+        assert (gene.level, gene.role, gene.protein_class, gene.subclass, gene.integrity) == ("E2", "other_enzymatic", "peptidase", "S10", "competent")
+        assert s10.evidence_id in gene.evidence_ids and gene.summary.startswith("Other enzymatic (E2). Class: peptidase (S10).")
+        # E2 needs the domain's rule to read competent, whatever the family says
+        for status in ("degraded", "truncated_model", "not_assessed"):
+            assert gene_of(run([s10, pfam("PF00450"), integrity("PF00450", status)])).level == "E3", status
+        assert gene_of(run([s10, pfam("PF00450")])).level == "E3"
+        # a hit under T340's floor is E4, never an E2 source
+        partial = merops_row("S10", identity=0.4, q_coverage=0.3, t_coverage=0.4)
+        assert gene_of(run([partial, pfam("PF00450"), integrity("PF00450", "competent")])).level == "E3"
+        # P16's table lists S10 beside S08 and S09
+        assert rc.load_resources().policy("P16")["e2_sources"]["peptidase_family"]["by_feature_id"] == {"S08": ["PF00082"], "S09": ["PF00326"], "S10": ["PF00450"]}
+
+    def test_t477_a_non_peptidase_homologue_is_never_an_e2_source(self):
+        """Even with the unit's own Pfam domain competent (the S09.979 acetylcholinesterase of AFUA_7G01180 has none, but a
+        carboxylesterase may), a non-peptidase homologue's row is no E2 source, whatever level hint it carries."""
+        for hint in ("E4", "E3"):  # E3: a row of a hypothetical annotator that did not demote it; the policy still refuses it
+            homologue = merops_row("S09", homologue=True, level_hint=hint, merops_id="S09.979", name="acetylcholinesterase", t_coverage=0.946)
+            gene = gene_of(run([homologue, pfam("PF00326"), integrity("PF00326", "competent")]))
+            assert gene.level == "E3", hint  # the Pfam domain's own E3, not E2
+        # the same row with a peptidase unit instead is E2
+        peptidase = merops_row("S09", merops_id="S09.001", name="prolyl oligopeptidase", t_coverage=0.946)
+        assert gene_of(run([peptidase, pfam("PF00326"), integrity("PF00326", "competent")])).level == "E2"
+
+
+# --------------------------------------------------------------------------- MEROPS non-peptidase homologues (T477)
+
+
+class TestMeropsNonPeptidaseHomologues:
+    """Comparison rows B08 and B12: a MEROPS best hit whose identifier is ``X.9nn`` is a non-peptidase homologue, a protein of a
+    peptidase family that lacks catalytic residues (an epoxide hydrolase, an FGAM synthase, an acetylcholinesterase). Its row is
+    family evidence at E4 and gives no peptidase class. The three units are the ones of Af293's AFUA_4G03270 (S33.971),
+    AFUA_5G02720 (C56.972) and AFUA_7G01180 (S09.979); the numbers are DIAMOND's own rows of the run."""
+
+    UNITS = {
+        "AFUA_4G03270": dict(family="S33", merops_id="S33.971", name="epoxide hydrolase", identity=0.333, q_coverage=0.49, t_coverage=0.295),
+        "AFUA_5G02720": dict(family="C56", merops_id="C56.972", name="phosphoribosylformylglycinamidine synthase", identity=0.531, q_coverage=0.07, t_coverage=0.97),
+        "AFUA_7G01180": dict(family="S09", merops_id="S09.979", name="acetylcholinesterase", identity=0.31, q_coverage=0.613, t_coverage=0.946),
+    }
+
+    def homologue(self, tag: str, **fields):
+        unit = dict(self.UNITS[tag])
+        return merops_row(unit.pop("family"), homologue=True, **{**unit, **fields})
+
+    @pytest.mark.parametrize("tag", sorted(UNITS))
+    def test_a_homologue_names_no_peptidase_class_and_the_summary_says_so(self, tag):
+        row = self.homologue(tag)
+        assert row.level_hint == "E4" and row.feature_label.endswith("non-peptidase homologue")
+        gene = gene_of(run([row]))
+        unit = self.UNITS[tag]
+        assert (gene.level, gene.role, gene.protein_class, gene.subclass) == ("E4", "unknown_conserved", None, None)
+        assert row.evidence_id in gene.evidence_ids
+        assert f"MEROPS {unit['merops_id']} ({unit['name']}) is a non-peptidase homologue of family {unit['family']}" in gene.summary
+        assert "names no peptidase class (card T477)" in gene.summary and "Class:" not in gene.summary
+        # a hit under T340's floor is not also capped: the homologue's E4 is its own, the summary says one thing
+        assert "T340" not in gene.summary
+
+    @pytest.mark.parametrize("tag", sorted(UNITS))
+    def test_the_same_unit_as_a_peptidase_was_class_peptidase(self, tag):
+        """The base behaviour (T273 as built, the row without the flag read as a peptidase unit's) for the same numbers: the
+        gene was class peptidase and, at the unit's coverage, other_enzymatic: the misclassification the card fixes."""
+        unit = dict(self.UNITS[tag])
+        family = unit.pop("family")
+        as_peptidase = merops_row(family, **{k: v for k, v in unit.items() if k != "name"})
+        gene = gene_of(run([as_peptidase]))
+        covered = unit["t_coverage"] >= 0.5
+        assert gene.protein_class == "peptidase" if covered else gene.protein_class is None
+        assert (gene.role == "other_enzymatic") == covered
+
+    def test_a_homologue_does_not_cancel_a_class_another_row_gives(self):
+        """A peptidase domain of its own still gives the class; the homologue's family is not the peptidase's subclass."""
+        gene = gene_of(run([self.homologue("AFUA_7G01180"), pfam("PF00326")]))
+        assert (gene.protein_class, gene.role, gene.subclass) == ("peptidase", "other_enzymatic", None)
+        # with a peptidase unit the same domain gives the subclass
+        gene = gene_of(run([merops_row("S09", t_coverage=0.946), pfam("PF00326")]))
+        assert (gene.protein_class, gene.subclass) == ("peptidase", "S09")
+
+    def test_a_row_without_the_flag_and_an_inhibitor_unit_give_no_peptidase_class(self):
+        # a row written before T477 does not say what its unit is: it is not read as a peptidase (annotator cache keys changed)
+        old = ev("merops", "peptidase_family", "S10", qualifiers={"inhibitor": False})
+        assert gene_of(run([old])).protein_class is None
+        # the class map has no inhibitor class: an inhibitor unit, or a homologue in an inhibitor family, names none
+        for inhibitor_row in (merops_row("I78", inhibitor=True), merops_row("I04", inhibitor=True, homologue=True)):
+            gene = gene_of(run([inhibitor_row]))
+            assert gene.protein_class is None and gene.role == "unknown_conserved"
+
+    def test_the_homologue_removes_the_p1_conflict_with_the_peptidase_class(self):
+        """AFUA_5G02720: a Swiss-Prot reference of EC 6.3.5.3 (FGAM synthase) at the E1 thresholds conflicted with the class
+        peptidase (EC 3.4.) that its C56.972 hit gave; with no peptidase class it has nothing to contradict."""
+        reference = ref(accession="P35421", identity=0.62, coverage=0.9, ec=["6.3.5.3"])
+        conflicted = gene_of(run([merops_row("C56", t_coverage=0.97), reference]))
+        assert conflicted.protein_class == "peptidase" and [c.policy for c in conflicted.conflicts] == ["P1"]
+        gene = gene_of(run([self.homologue("AFUA_5G02720"), reference]))
+        assert gene.protein_class is None and gene.conflicts == []
+
+
+def eggnog_cog(letter: str, gene: str = "G1", *, no_cog: bool = False, cog: str = "COG1020") -> AnnotationEvidence:
+    """A ``cog_category`` row as eggNOG-mapper writes it since T478: eggNOG 7's ``S`` (no COG assigned: ``cog_assigned`` false), or
+    a category of the COG NCBI's COG 2024 definition gives."""
+    if no_cog:
+        return ev(
+            "eggnog_mapper", "cog_category", "S", gene, feature_label="no COG assigned (eggNOG 7 'S')",
+            qualifiers={"value": "S", "from": "eggnog_category", "cog_assigned": False},
+        )
+    return ev(
+        "eggnog_mapper", "cog_category", letter, gene, feature_label="a COG category",
+        qualifiers={"value": cog, "from": "ncbi_cog_definition", "cog_name": "an NCBI COG", "rank": 1},
+    )
+
+
+class TestEggnogNoCogAssigned:
+    """T478 (annotation pack 2026-10-28, comparison row A06): eggNOG 7 writes COG ``S`` for every orthologous group it maps to
+    no COG, functional groups included, so the row says that no COG was assigned and informs no level
+    (``never_informs_level`` ``qualifiers``). A category of a real COG (NCBI's COG 2024 definition) is a family row as before."""
+
+    def test_a_gene_whose_only_row_is_the_no_cog_s_is_e5_unknown(self):
+        gene = gene_of(run([eggnog_cog("S", no_cog=True)]))
+        assert (gene.level, gene.role, gene.protein_class) == ("E5", "unknown", None)
+
+    def test_a_category_of_a_real_cog_still_informs_e3(self):
+        gene = gene_of(run([eggnog_cog("Q")]))
+        assert (gene.level, gene.role) == ("E3", "unknown_conserved")
+        # NCBI's own category S (a COG whose only category is S) is a real COG's category: it informs too
+        gene = gene_of(run([eggnog_cog("S", cog="COG0001")]))
+        assert (gene.level, gene.role) == ("E3", "unknown_conserved")
+
+    def test_the_no_cog_s_beside_other_evidence_changes_nothing(self):
+        other = ev("eggnog_mapper", "orthology_og", "OG1@4751|x")
+        with_s = gene_of(run([other, eggnog_cog("S", no_cog=True)]))
+        without = gene_of(run([other]))
+        assert (with_s.level, with_s.role, with_s.evidence_ids) == (without.level, without.role, without.evidence_ids)
+        assert with_s.summary == without.summary  # the summary's counts of informative rows leave it out
+
+    def test_the_policy_names_the_qualifier_rule_and_the_row_alone_decides(self):
+        res = rc.load_resources()
+        assert res.policies["never_informs_level"]["qualifiers"] == {"cog_category": {"cog_assigned": [False]}}
+        no_cog, real = rc.Row.of(eggnog_cog("S", no_cog=True)), rc.Row.of(eggnog_cog("Q"))
+        assert not rc.informs_level(no_cog, "E3", res) and rc.informs_level(real, "E3", res)
+
+    def test_a_mutant_that_ignores_the_qualifier_rule_is_caught(self, monkeypatch):
+        module = mutant_reconcile(monkeypatch, "if wanted and _qualifier_matches(row, wanted):", "if False:")
+        assert gene_of(run([eggnog_cog("S", no_cog=True)], module=module)).level == "E3"  # what the rule prevents
+        assert gene_of(run([eggnog_cog("S", no_cog=True)])).level == "E5"
+
+    @pytest.mark.parametrize(
+        ("edit", "says"),
+        [
+            (("    cog_category: {cog_assigned: [false]}\n", "    cog_category: {cog_assigned: false}\n"), "never_informs_level qualifiers of cog_category"),
+            (("    cog_category: {cog_assigned: [false]}\n", "    cog_category: {}\n"), "never_informs_level qualifiers of cog_category"),
+            (("    cog_category: {cog_assigned: [false]}\n", "    cog_category: {cog_assigned: []}\n"), "never_informs_level qualifiers of cog_category"),
+            (("    cog_category: {cog_assigned: [false]}\n", "    cog_group: {cog_assigned: [false]}\n"), "cog_group is no feature type"),
+        ],
+    )
+    def test_a_malformed_qualifier_rule_is_refused(self, edit, says):
+        text = (RESOURCES / rc.POLICIES_FILE).read_text()
+        assert edit[0] in text
+        with pytest.raises(rc.ReconciliationResourceError) as refused:
+            resources_with(policies=text.replace(*edit))
+        assert says in str(refused.value)
 
 
 # --------------------------------------------------------------------------- the switches of the decision cards
@@ -1756,30 +1961,57 @@ class TestSwitches:
     def test_t340_a_merops_floor_caps_a_partial_hit(self, monkeypatch):
         """Decision 42 (option B): a MEROPS family from a hit under 0.5 of its unit counts at most E4 (AFUA_6G09520's S09
         row, 22.9 % of the unit, is the measured case), so it gives no role; the row itself keeps its E3 hint."""
-        partial = ev("merops", "peptidase_family", "S09", identity=0.371, q_coverage=0.073, t_coverage=0.229, qualifiers={"inhibitor": False})
+        partial = merops_row("S09", identity=0.371, q_coverage=0.073, t_coverage=0.229)
         gene = gene_of(run([partial]))
-        assert (gene.level, gene.role, gene.protein_class, gene.subclass) == ("E4", "unknown_conserved", "peptidase", "S09")
+        # T477 (comparison row B11): the capped row is still a row of the level, and names no class
+        assert (gene.level, gene.role, gene.protein_class, gene.subclass) == ("E4", "unknown_conserved", None, None)
         assert partial.level_hint == "E3" and partial.evidence_id in gene.evidence_ids
         assert "MEROPS family S09 counts at most E4: its best hit covers 22.9 % of its MEROPS unit, under the floor of 0.5 (card T340)." in gene.summary
         # at the floor, or with no unit coverage recorded, a MEROPS family is E3; a row of another type is never capped
         for t_coverage in (0.5, 0.97, None):
-            whole = ev("merops", "peptidase_family", "S10", t_coverage=t_coverage, qualifiers={"inhibitor": False})
+            whole = merops_row("S10", t_coverage=t_coverage)
             called = gene_of(run([whole]))
-            assert (called.level, called.role) == ("E3", "other_enzymatic") and "T340" not in called.summary
+            assert (called.level, called.role, called.protein_class) == ("E3", "other_enzymatic", "peptidase") and "T340" not in called.summary
         assert gene_of(run([ev("dbcan", "cazy_family", "GH3", t_coverage=0.1)])).level == "E3"
         # the floor only lowers: a row hinted E4 or E5 keeps its level, and the summary says nothing of the floor
         for hint in ("E4", "E5"):
-            weak = gene_of(run([ev("merops", "peptidase_family", "S09", level_hint=hint, t_coverage=0.229, qualifiers={"inhibitor": False})]))
+            weak = gene_of(run([merops_row("S09", level_hint=hint, t_coverage=0.229)]))
             assert weak.level == hint and "T340" not in weak.summary
         # without the floor (the switch at None, T273 as built) the partial hit is an E3 family that gives a role
         monkeypatch.setitem(TOOL_DEFAULTS["bgc_annotate"], "reconcile_merops_min_unit_coverage", None)
         gene = gene_of(run([partial]))
         assert (gene.level, gene.role) == ("E3", "other_enzymatic") and "T340" not in gene.summary
 
+    def test_t477_a_capped_family_names_no_class_unless_the_switch_is_on(self, monkeypatch):
+        """Comparison row B11: the protein class is not chosen from a MEROPS family T340's floor capped at E4, so AFUA_4G03270
+        (no domain row, its only class source the S33.971 hit over 29.5 % of the unit) is no longer 'peptidase (S33)'. The
+        switch's other value is T340 as built: the capped row names the class. A class another row gives stays."""
+        partial = merops_row("S33", identity=0.35, q_coverage=0.2, t_coverage=0.295)
+        gene = gene_of(run([partial]))
+        assert (gene.level, gene.role, gene.protein_class, gene.subclass) == ("E4", "unknown_conserved", None, None)
+        assert "Class:" not in gene.summary and "MEROPS family S33 counts at most E4" in gene.summary
+        # a peptidase domain of its own still names the class, and the subclass is read from the rows that give it
+        with_domain = gene_of(run([partial, pfam("PF00450")]))
+        assert (with_domain.protein_class, with_domain.role, with_domain.subclass) == ("peptidase", "other_enzymatic", None)
+        monkeypatch.setitem(TOOL_DEFAULTS["bgc_annotate"], "reconcile_class_from_capped_rows", True)
+        built = gene_of(run([partial]))
+        assert (built.level, built.role, built.protein_class, built.subclass) == ("E4", "unknown_conserved", "peptidase", "S33")
+        assert gene_of(run([partial, pfam("PF00450")])).subclass == "S33"
+
+    def test_t477_the_switch_enters_the_reconciliation_version_and_the_report(self, monkeypatch):
+        assert rc.SWITCH_CARDS["reconcile_class_from_capped_rows"] == "T477"
+        assert TOOL_DEFAULTS["bgc_annotate"]["reconcile_class_from_capped_rows"] is False
+        res = rc.load_resources()
+        decided = rc.reconciliation_version(res, rc.thresholds())
+        result = run([merops_row("S10")])
+        assert result.summary["switches"]["reconcile_class_from_capped_rows"] == {"value": False, "card": "T477"}
+        monkeypatch.setitem(TOOL_DEFAULTS["bgc_annotate"], "reconcile_class_from_capped_rows", True)
+        assert rc.reconciliation_version(res, rc.thresholds()) != decided
+
     def test_t340_a_capped_merops_family_never_reaches_e2(self, monkeypatch):
         """P16's E2 (an S09 family with PF00326 competent) needs the family at E3: under the floor the gene stays at its
         Pfam domain's E3."""
-        partial = ev("merops", "peptidase_family", "S09", identity=0.6, q_coverage=0.3, t_coverage=0.4, qualifiers={"inhibitor": False})
+        partial = merops_row("S09", identity=0.6, q_coverage=0.3, t_coverage=0.4)
         rows = [partial, pfam("PF00326"), integrity("PF00326", "competent")]
         assert gene_of(run(rows)).level == "E3"
         monkeypatch.setitem(TOOL_DEFAULTS["bgc_annotate"], "reconcile_merops_min_unit_coverage", None)

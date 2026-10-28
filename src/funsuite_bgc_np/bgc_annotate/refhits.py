@@ -12,7 +12,9 @@ a gene function recorded with evidence; MITE: a reaction evidence code other tha
 since T445: a FUNCTION sentence of the category ``activity`` or a CATALYTIC ACTIVITY line with ``ECO:0000269``, where an
 entry whose experiments only show cluster membership, a phenotype or a localisation, or whose EC number alone has the
 evidence, is not experimental and carries ``experimental_claims`` and an ``e1_withheld`` reason instead; FunBGCs: never,
-it records no per-protein evidence).
+it records no per-protein evidence). Since T490 a Swiss-Prot reference also carries its EC numbers' own evidence
+(``ec_evidence``, ``ec_experimental``) and its KEGG Orthology cross-references (``kegg_ko``), which no level reads: they are
+for reconciliation's EC consensus and KO support (``null`` for the other sources).
 
 Level hints (spec §5, thresholds in ``TOOL_DEFAULTS["bgc_annotate"]``, calibrated by T282): ``E1`` for a hit to an
 experimental reference at identity >= 0.50 with query and target coverage >= 0.80 (an **E1 candidate**: it becomes a
@@ -37,6 +39,7 @@ from typing import Any
 from ..annotation_contract import NoUsableTranslation, normalize_translation, sequence_key, vocabulary
 from ..consolidation.models import AnnotationDatabase, upstream_method
 from ..defaults import TOOL_DEFAULTS
+from .. import ec_nomenclature as ecn
 from .. import refhits_db as refdb
 from .annotator import (
     Annotator,
@@ -53,11 +56,29 @@ TOOL = "DIAMOND"
 REF_HIT = "ref_hit"
 #: The version of the row rules below (level hints, qualifiers): in the cache key, so a change annotates every protein
 #: again.
-ROWS_VERSION = "2"  # 2 (T445): the ``e1_withheld`` qualifier and the claim-level ``experimental``
+ROWS_VERSION = "3"  # 3 (T490): the per-EC qualifiers; 2 (T445): the ``e1_withheld`` qualifier and the claim-level ``experimental``
 LEVEL_NOTE = (
     "E1 is a candidate until reconciliation (T279: class consistency, the P450 identity of P1) and integrity (T277) "
     "confirm it (spec §5)"
 )
+
+
+#: Said wherever the MIBiG release of the reference search is recorded (T491, decision 56): the KnownClusterBlast route is another
+#: reference and keeps antiSMASH's bundled data version on its own rows.
+MIBIG_RELEASE_NOTE = (
+    "MIBiG 5.0rc1 is a pre-release (the newest MIBiG 5 file; re-pin to 5.0 final when it is published). This is FunSuite's own "
+    "reference search; the KnownClusterBlast rows (antiSMASH's bundled MIBiG data, all taxa) record their own data_version."
+)
+
+
+def mibig_release_record() -> dict[str, Any]:
+    """The MIBiG release of the reference search, recorded apart from ``kcb_data_version`` (T491): ``refhits_mibig_release`` and
+    ``refhits_mibig_release_status`` in the tool run's parameters and the annotator's summary."""
+    return {
+        "refhits_mibig_release": refdb.MIBIG_RELEASE,
+        "refhits_mibig_release_status": "pre-release",
+        "refhits_mibig_release_note": MIBIG_RELEASE_NOTE,
+    }
 
 
 def ref_hit_thresholds() -> dict[str, float]:
@@ -229,7 +250,8 @@ class ReferenceHomology(Annotator):
 
     name = ANNOTATOR
     tool = TOOL
-    required_tools = (refdb.TOOL,)  # DIAMOND (funsuite-mibig-blast) and the databases of funsuite setup --tools refhits
+    required_tools = (refdb.TOOL, ecn.TOOL)  # DIAMOND (funsuite-mibig-blast) and the databases of funsuite setup --tools refhits; the ENZYME release that checks the references' ECs
+    ec_fields = {"ref_hit": ("qualifiers.ec",)}  # T489: the reference's EC numbers as its source records them, checked against ENZYME by the runner
     chunk_size = 500
     cpus_per_chunk = None
     #: The search (a test replaces it) and whether it reads the benchmark databases (benchmark mode, spec §5 rule 5;
@@ -280,6 +302,8 @@ class ReferenceHomology(Annotator):
                 },
                 "benchmark": self.benchmark,
                 "builder_version": manifest.get("builder_version"),
+                "taxon_scope": {db.key: manifest["databases"][db.key].get("taxon_scope") for db in databases},
+                **mibig_release_record(),
                 "thresholds": thresholds,
                 "rows_version": ROWS_VERSION,
             },
@@ -318,7 +342,11 @@ class ReferenceHomology(Annotator):
         with self._lock:
             seconds, searched, hits, search = self._seconds, self._searched, self._hits, self._search
         assert search is not None, "finish() before describe()"
-        summary = summarize(rows, context.proteins, search.databases(), self.benchmark)
+        databases = search.databases()
+        summary = summarize(rows, context.proteins, databases, self.benchmark)
+        # T490: the taxonomic scope each database was built for (the manifest's record), as the run read it.
+        summary["taxon_scope"] = {db.key: search.manifest["databases"][db.key].get("taxon_scope") for db in databases}
+        summary.update(mibig_release_record())
         summary["diamond"] = {
             "version": self._version,
             "options": list(refdb.SEARCH_OPTIONS),
@@ -431,6 +459,7 @@ STANDALONE_COLUMNS: tuple[str, ...] = (
     "name",
     "function",
     "ec",
+    "ec_experimental",
     "organism",
     "mibig_accession",
     "mibig_category",

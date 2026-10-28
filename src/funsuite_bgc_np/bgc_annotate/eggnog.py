@@ -14,9 +14,11 @@ from orthology):
   in that taxonomy are the narrowest and are flagged ``primary`` (eggNOG-mapper's own order is not used: a protein with
   domains of two families lists each family's groups in turn);
 * ``kegg_ko``: one row per KEGG ortholog of ``KEGG_ko`` (``feature_id`` ``K00001``);
-* ``cog_category``: one row per COG functional category: the letter eggNOG-mapper writes in ``COG_category``, or, where
-  it writes a COG accession (eggNOG 7 gives a group either a COG accession or ``S``), each category NCBI's COG 2024
-  definition gives that COG; labelled with NCBI's COG 2024 description;
+* ``cog_category``: one row per COG functional category: where eggNOG-mapper writes a COG accession (eggNOG 7 gives a
+  group either a COG accession or ``S``), each category NCBI's COG 2024 definition gives that COG, labelled with NCBI's
+  COG 2024 description. eggNOG 7's ``S`` is **not** NCBI's category S ("Function unknown"): it says only that eggNOG mapped
+  the group to no COG (functional groups included), so its row is labelled "no COG assigned (eggNOG 7 'S')", carries
+  ``cog_assigned: false`` and informs no level (T478, ``never_informs_level`` of the policies);
 * ``go_term``: one row per GO term of ``GOs``, labelled with its name and namespace from the release's own
   ``go-basic.obo``;
 * ``ec_number``: one row per EC number of ``EC`` (``feature_id`` ``EC:<number>``, eggNOG-mapper's ``ec:`` prefix dropped;
@@ -47,13 +49,14 @@ import re
 import shutil
 import threading
 import time
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
 from ..annotation_contract import vocabulary
 from ..consolidation.models import AnnotationDatabase, upstream_method
+from .. import ec_nomenclature as ecn
 from .. import eggnog as eg
 from .annotator import (
     Annotator,
@@ -69,9 +72,11 @@ from .cazy_families import family_of, sm_overlap_qualifiers
 ANNOTATOR = "eggnog_mapper"
 #: The feature types it writes, in the order of the rows of one protein.
 FEATURE_TYPES: tuple[str, ...] = ("orthology_og", "kegg_ko", "cog_category", "go_term", "ec_number", "pathway", "orthology_cazy")
-#: The version of the row rules below: in the cache key, so a change annotates every protein again (2: the ``CAZy``
-#: column became rows, T395).
-ROWS_VERSION = "2"
+#: The version of the row rules below: in the reading key (:func:`reading_parameters`, T478), not the cache key, so a
+#: change makes the runner read every cached chunk's kept files again and run eggNOG-mapper on nothing (2: the ``CAZy``
+#: column became rows, T395; 3: eggNOG 7's ``S`` is "no COG assigned", T478; before 3 it was in the cache key, whence a
+#: cache written with rows version 2 is re-read, never searched again).
+ROWS_VERSION = "3"
 LEVEL_HINT = "E3"
 DB_NAME = "eggNOG"
 #: Which group is the narrowest: the one whose taxonomic level lies deepest in eggNOG's NCBI taxonomy. eggNOG-mapper's
@@ -81,6 +86,10 @@ NARROWEST_RULE = "deepest taxonomic level in eggnog.taxa.db (lineage length); ev
 #: Where a ``cog_category`` letter comes from: the letter eggNOG-mapper writes, or NCBI's categories of the COG it names.
 COG_FROM_EGGNOG = "eggnog_category"
 COG_FROM_NCBI = "ncbi_cog_definition"
+#: eggNOG 7 writes ``S`` for every orthologous group it maps to no COG (functional groups included: 3,056,542 of the
+#: 3,182,553 groups of ``eggnog.db``; spec §18 item 5, *R. edulis* methods report §14). It is not NCBI's category S.
+NO_COG_VALUE = "S"
+NO_COG_LABEL = "no COG assigned (eggNOG 7 'S')"
 #: What an ``orthology_cazy`` row is for (its qualifier ``vote_only``): reconciliation reads it as one vote of the CAZy
 #: consensus and never as a class of its own (spec §6.2 P8).
 CAZY_VOTE_ONLY = "a vote of the CAZy consensus (at least two of dbCAN, CUPP and eggNOG-mapper name the family); it gives no class alone (spec §6.2 P8)"
@@ -116,8 +125,10 @@ def og_parts(og: str) -> dict[str, str | None]:
 
 
 def cog_rows_values(value: str, categories: Mapping[str, str], cogs: Mapping[str, Mapping[str, Any]]) -> list[tuple[str, str | None, dict[str, Any]]]:
-    """``(letter, label, qualifiers)`` of a ``COG_category`` value: each letter eggNOG-mapper writes, or, for a COG
-    accession, each category NCBI's COG 2024 definition gives that COG (in its order of importance)."""
+    """``(letter, label, qualifiers)`` of a ``COG_category`` value: for a COG accession, each category NCBI's COG 2024
+    definition gives that COG (in its order of importance); for eggNOG 7's ``S``, one row labelled
+    :data:`NO_COG_LABEL` with ``cog_assigned: false`` (T478: it says that no COG was assigned, not that the function is
+    unknown); for any other letters, each letter eggNOG-mapper writes, as written."""
     value = value.strip()
     if value in ("", "-"):
         return []
@@ -133,6 +144,8 @@ def cog_rows_values(value: str, categories: Mapping[str, str], cogs: Mapping[str
             )
             for rank, letter in enumerate(dict.fromkeys(definition["categories"]), start=1)
         ]
+    if value == NO_COG_VALUE:
+        return [(NO_COG_VALUE, NO_COG_LABEL, {"value": value, "from": COG_FROM_EGGNOG, "cog_assigned": False})]
     return [(letter, categories.get(letter), {"value": value, "from": COG_FROM_EGGNOG}) for letter in dict.fromkeys(value) if letter.isalpha()]
 
 
@@ -295,13 +308,22 @@ def labels_for(annotations: Mapping[str, eg.Annotation], root: Path) -> dict[str
     }
 
 
-def rows_from_run(run: eg.EmapperRun, version: str, db_version: str, root: Path) -> dict[str, list[dict[str, Any]]]:
-    """The rows of every annotated query of one run, by query id."""
-    labels = labels_for(run.annotations, root)
-    return {
-        query: protein_rows(annotation, run.seeds.get(query), labels, version, db_version)
-        for query, annotation in run.annotations.items()
-    }
+def rows_from_run(
+    run: eg.EmapperRun, version: str, db_version: str, root: Path, wanted: Collection[str] | None = None
+) -> dict[str, list[dict[str, Any]]]:
+    """The rows of every annotated query of one run (of the queries ``wanted`` only, when given), by query id."""
+    annotations = {query: annotation for query, annotation in run.annotations.items() if wanted is None or query in wanted}
+    labels = labels_for(annotations, root)
+    return {query: protein_rows(annotation, run.seeds.get(query), labels, version, db_version) for query, annotation in annotations.items()}
+
+
+def reading_parameters() -> dict[str, Any]:
+    """What this annotator's rows depend on besides eggNOG-mapper's own files (the runner's reading key, T333, applied to
+    this annotator by T478): this module's rows version and the vocabulary that gives each row its evidence class. A change
+    of either makes the runner read every cached chunk's kept files again (:meth:`EggnogMapper.reread`) instead of
+    running eggNOG-mapper (a DIAMOND search of the 23 GB eggNOG database per chunk); neither decides how the tool runs,
+    which is the cache key's (``describe``'s ``parameters``)."""
+    return {"rows_version": ROWS_VERSION, "vocabulary_version": vocabulary().version}
 
 
 @register_annotator
@@ -310,7 +332,8 @@ class EggnogMapper(Annotator):
 
     name = ANNOTATOR
     tool = eg.TOOL_NAME
-    required_tools = (eg.TOOL,)  # the funsuite-eggnog env and the data of funsuite setup --tools eggnog
+    required_tools = (eg.TOOL, ecn.TOOL)  # the funsuite-eggnog env and the data of funsuite setup --tools eggnog; the ENZYME release that checks its ECs
+    ec_fields = {"ec_number": ("feature_id",)}  # T489: each row is one EC, checked against ENZYME by the runner
     chunk_size = 2000
     cpus_per_chunk = None
 
@@ -365,8 +388,9 @@ class EggnogMapper(Annotator):
                 "data_release": eg.DATA_RELEASE,
                 "data_files": {name: digest for name, (_size, digest) in eg.DATA_FILES.items()},
                 "commit": eg.EMAPPER_COMMIT,
-                "rows_version": ROWS_VERSION,
             },
+            # What decides only how eggNOG-mapper's files are read into rows (T478): a change re-reads the chunks' kept files.
+            reading_parameters=reading_parameters(),
             command=tuple(eg.display_command(context.cpus)),
         )
 
@@ -382,6 +406,18 @@ class EggnogMapper(Annotator):
         with self._lock:
             self._seconds += time.monotonic() - started
             self._searched += len(proteins)
+        return {protein.seq_key: rows.get(protein.seq_key, []) for protein in proteins}
+
+    def reread(self, proteins: Sequence[ProteinInput], raw_dir: Path, context: AnnotatorContext) -> RowsBySubject:
+        """The rows of ``proteins`` made again from a cached chunk's own eggNOG-mapper files (``raw_dir``:
+        ``emapper.emapper.annotations``, ``.seed_orthologs`` and ``.dropped``, read and left as they are), by the same
+        reading as :meth:`annotate` (T478): the runner calls it when only :func:`reading_parameters` changed, so
+        eggNOG-mapper does not run. A file that is not there is :class:`eg.EggnogError`, and the chunk stays as it was."""
+        with self._lock:
+            version, db_version = self._version, self._db_version
+        assert version, "reread() before describe()"
+        run = eg.read_run(raw_dir, context.cpus)
+        rows = rows_from_run(run, version, db_version, eg.eggnog_root(), {p.seq_key for p in proteins})
         return {protein.seq_key: rows.get(protein.seq_key, []) for protein in proteins}
 
     def finish(
@@ -412,7 +448,8 @@ class EggnogMapper(Annotator):
         context.log(
             f"{ANNOTATOR}: {summary['rows']['gene_rows']} row(s) on {summary['genes_with_row']} of {summary['genes']} gene(s); "
             f"{summary['genes_with']['kegg_ko']} with a KEGG ortholog, {summary['genes_with']['cog_category']} with a COG "
-            f"category, {summary['genes_with']['ec_number']} with an EC number, {summary['genes_with']['go_term']} with a GO term, "
+            f"category row ({summary['genes_no_cog_assigned']} of them eggNOG 7's 'S': no COG assigned), "
+            f"{summary['genes_with']['ec_number']} with an EC number, {summary['genes_with']['go_term']} with a GO term, "
             f"{summary['genes_with']['orthology_cazy']} with a CAZy family"
         )
         return replace(description, summary=summary, notes=description.notes + notes)
@@ -455,6 +492,7 @@ def summarize(
     cazy: dict[str, set[str]] = {}
     cog: dict[str, int] = {}
     cog_from: dict[str, set[str]] = {COG_FROM_EGGNOG: set(), COG_FROM_NCBI: set()}
+    no_cog: set[str] = set()
     gene_rows = 0
     for key, protein_rows_ in rows.items():
         for row in protein_rows_:
@@ -472,6 +510,8 @@ def summarize(
             if row["feature_type"] == "cog_category":
                 cog[row["feature_id"]] = cog.get(row["feature_id"], 0) + len(tags(key))
                 cog_from.setdefault(str(qualifiers.get("from")), set()).update(tags(key))
+                if qualifiers.get("cog_assigned") is False:
+                    no_cog.update(tags(key))
     reasons: dict[str, int] = {}
     for key, reason in dropped.items():
         reasons[reason] = reasons.get(reason, 0) + len(tags(key))
@@ -486,6 +526,7 @@ def summarize(
         "cazy_families": {family: len(genes) for family, genes in sorted(cazy.items())},
         "cog_categories": dict(sorted(cog.items())),
         "genes_with_cog_category_from": {source: len(genes) for source, genes in sorted(cog_from.items())},
+        "genes_no_cog_assigned": len(no_cog),
         "level_hint": LEVEL_HINT,
         "rows": {"gene_rows": gene_rows, "genes": len(genes_with_row)},
     }

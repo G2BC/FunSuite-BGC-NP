@@ -33,6 +33,7 @@ from .bgc_annotate.reconcile import RECONCILE_ANNOTATOR, reconciliation_line
 from .bgc_annotate.annotator import ANNOTATORS, absent_optional_tools, default_annotator_names
 from .bgc_annotate.cazy import run_cazy
 from .bgc_annotate.cupp_groups import run_cupp_groups
+from .bgc_annotate.hitec import EcPredictorHitec, run_hitec
 from .bgc_annotate.eggnog import run_eggnog
 from .bgc_annotate.kofamscan import run_kofamscan
 from .bgc_annotate.merops import run_merops
@@ -118,6 +119,7 @@ from .npclassifier import (
 from .dbcan import CAZY_DIR, DATABASE_RELEASE as DBCAN_DATABASE_RELEASE
 from .dbcan import DBCAN_VERSION
 from .cupp import CUPP_DIR, CUPP_VERSION, ZENODO_RECORD as CUPP_ZENODO_RECORD
+from .hitec import HITEC_COMMIT, HITEC_VERSION, SAMPLE_DIR as HITEC_SAMPLE_DIR, bootstrap_hitec
 from .cupp import LIBRARY_VERSION as CUPP_LIBRARY_VERSION
 from .eggnog import DATA_RELEASE as EGGNOG_DATA_RELEASE
 from .eggnog import EGGNOG_DIR, EMAPPER_VERSION
@@ -441,6 +443,8 @@ LOGS_BESIDE_KOFAMSCAN_INPUT = LOGS_BESIDE_REFHITS_INPUT
 LOGS_BESIDE_CAZY_INPUT = LOGS_BESIDE_REFHITS_INPUT
 #: ``cupp`` (T339) takes the same input too.
 LOGS_BESIDE_CUPP_INPUT = LOGS_BESIDE_REFHITS_INPUT
+#: ``hitec`` (T471) takes the same input too.
+LOGS_BESIDE_HITEC_INPUT = LOGS_BESIDE_REFHITS_INPUT
 #: ``merops`` (T273) takes the same input too.
 LOGS_BESIDE_MEROPS_INPUT = LOGS_BESIDE_REFHITS_INPUT
 #: ``tcdb`` (T274) takes the same input too.
@@ -1675,7 +1679,10 @@ def build_parser() -> argparse.ArgumentParser:
         "P450s of the run: their PANTHER family, and subfamily when InterProScan assigns one; project groups of the "
         "sample's P450s by MMseqs2 at 40 and 55 percent identity, with stable ids; the CYP51/CYP61 housekeeping classes "
         "and the secondary-metabolite clusters from the rows of reference_homology and eggnog_mapper; P450-reductase "
-        "fusions; writes tables/p450.candidates.tsv; needs 'funsuite setup --tools mmseqs2'). "
+        "fusions; writes tables/p450.candidates.tsv; needs 'funsuite setup --tools mmseqs2') and "
+        f"ec_predictor_hitec (HIT-EC {HITEC_VERSION}, the ML voter of the EC consensus: a complete EC for each level-4 class above "
+        "its threshold, else a partial EC from the deepest level above it; never sets a level or a role; needs 'funsuite setup "
+        "--tools hitec'; --no-hitec turns it off). "
         "Reconciliation then gives each gene one role, level and summary, and the exports carry them: "
         "exports/fungi_bgc_annotated.tsv (the BGC table), .gff3, fungi_bgc_annotated_genes.tsv (the gene table) and "
         "one GenBank per BGC in exports/clusters/ (for clinker and BiG-SCAPE). "
@@ -1710,7 +1717,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="Comma-separated annotators to run (tools.bgc_annotate in config/config.yaml); an empty value runs none. "
         "Default: the built annotators the specification runs by default (antismash_harvest, interproscan_ingest, "
         "context_ingest, reference_homology, eggnog_mapper, kofamscan, dbcan, merops, tcdb, localization, transcription_factors, "
-        "catalytic_integrity, p450). Reconciliation (annotation_reconcile, spec §6) then runs on every run and is never "
+        "catalytic_integrity, p450, ec_predictor_hitec). Reconciliation (annotation_reconcile, spec §6) then runs on every run and is never "
         "listed: it gives each gene one role, level and summary and each BGC its counts. An opt-in annotator (cupp) runs "
         "when listed here or asked for by its own flag.",
     )
@@ -1722,6 +1729,14 @@ def build_parser() -> argparse.ArgumentParser:
         "group, CAZy family, subfamily and EC numbers of each annotation it marks significant, offline; needs 'funsuite setup "
         "--tools cupp' and about 11 GB of memory while its library is loaded (about 40 s per run). Added to the default "
         "annotators, or to --annotators.",
+    )
+    annotate_parser.add_argument(
+        "--no-hitec",
+        action="store_true",
+        help=f"Do not run the ec_predictor_hitec annotator (T471; default on, as bgc_annotate.hitec.enabled: true in "
+        f"config/config.yaml): HIT-EC {HITEC_VERSION}, the ML voter of the EC consensus, and its checkpoint, code and "
+        "helper environment (`funsuite setup --tools hitec`) are then not required. Removed from the default annotators; "
+        "naming ec_predictor_hitec in --annotators together with it is an error.",
     )
     _add_log_dir_option(annotate_parser, LOGS_BESIDE_REPORT)
 
@@ -2025,7 +2040,7 @@ def build_parser() -> argparse.ArgumentParser:
     refhits_parser = subparsers.add_parser(
         "refhits",
         help="Search proteins against the characterized-reference databases `funsuite setup --tools refhits` installs "
-        "(MIBiG 4.0, MITE 1.32, Swiss-Prot Fungi 2026_03, FunBGCs; one DIAMOND database each): diamond blastp "
+        "(MIBiG 5.0rc1, a pre-release, its fungal entries; MITE 1.32, Swiss-Prot Fungi 2026_03, FunBGCs; one DIAMOND database each): diamond blastp "
         "--ultra-sensitive --evalue 1e-5 --max-target-seqs 25 --max-hsps 1 --query-cover 50 --subject-cover 50. Given a "
         "sample directory (or its fungi_bgc_consolidated.json) it searches the proteins of the consolidated BGCs, as "
         "BGC Annotate's reference_homology annotator does, and writes refhits/ in the sample; given --fasta, the "
@@ -2194,6 +2209,40 @@ def build_parser() -> argparse.ArgumentParser:
     )
     _add_log_dir_option(cupp_parser, LOGS_BESIDE_CUPP_INPUT)
 
+    # HIT-EC (T471): EC numbers, standalone; BGC Annotate's ec_predictor_hitec annotator scores every protein of the consolidated
+    # BGCs the same way.
+    hitec_parser = subparsers.add_parser(
+        "hitec",
+        help=f"Predict EC numbers with HIT-EC {HITEC_VERSION} (Dumontet et al., Nat. Commun. 17:1146, 2026; tag v2.0.0, commit "
+        f"{HITEC_COMMIT[:10]}), the released checkpoint and code `funsuite setup --tools hitec` installs, run on a CPU in "
+        "funsuite-hitec: one sigmoid per EC class at each of the four levels of the EC hierarchy. A complete EC for each level-4 "
+        "class above 0.4, else a partial EC from the deepest level with a class above it; a protein of more than 1,023 residues "
+        "is scored in windows of 1,023 residues (stride 512) and each class keeps its maximum. Given a sample directory (or its "
+        f"fungi_bgc_consolidated.json) it scores the proteins of the consolidated BGCs, as BGC Annotate's ec_predictor_hitec "
+        f"annotator does, and writes {HITEC_SAMPLE_DIR}/ in the sample; given --fasta, the proteins of the FASTA. Writes "
+        "hitec.tsv (one line per EC), hitec.json and the driver's whole answer (raw/).",
+    )
+    hitec_parser.add_argument(
+        "sample_dir_or_json",
+        nargs="?",
+        default=None,
+        help="A sample results directory (e.g. results/NC_007199.1) or its consolidated JSON: its BGC proteins are scored.",
+    )
+    hitec_parser.add_argument(
+        "--fasta",
+        "-f",
+        default=None,
+        help="A protein FASTA to score instead of a sample (the first word of each header is the identifier); needs --output.",
+    )
+    hitec_parser.add_argument(
+        "--output",
+        "-o",
+        dest="output_dir",
+        default=None,
+        help=f"Output directory (created). Default for a sample: <sample>/{HITEC_SAMPLE_DIR}/.",
+    )
+    _add_log_dir_option(hitec_parser, LOGS_BESIDE_HITEC_INPUT)
+
     # MEROPS (T273): peptidase families, standalone; BGC Annotate's merops annotator runs the same search on every protein of
     # the consolidated BGCs.
     merops_parser = subparsers.add_parser(
@@ -2274,6 +2323,14 @@ def build_parser() -> argparse.ArgumentParser:
         "sha256 (installation only; the environment comes from `funsuite setup --tools paras`).",
     )
     _add_log_dir_option(bootstrap_paras_parser, LOGS_IN_CWD)
+
+    bootstrap_hitec_parser = subparsers.add_parser(
+        "bootstrap-hitec",
+        help="Download the HIT-EC v2.0.0 checkpoint (model.ckpt, 445,155,959 bytes) and keep four files of the tag's code archive in "
+        "third_party/hitec, each verified against its pinned size and sha256 (installation only; the environment comes from "
+        "`funsuite setup --tools hitec`).",
+    )
+    _add_log_dir_option(bootstrap_hitec_parser, LOGS_IN_CWD)
 
     bootstrap_npclassifier_parser = subparsers.add_parser(
         "bootstrap-npclassifier",
@@ -2957,6 +3014,7 @@ def build_parser() -> argparse.ArgumentParser:
         (kofamscan_parser, "kofamscan", "the KofamScan run"),
         (cazy_parser, "cazy", "the run_dbcan run"),
         (cupp_parser, "cupp", "the CUPP run"),
+        (hitec_parser, "hitec", "the HIT-EC driver run"),
         (merops_parser, "merops", "the DIAMOND search"),
         (tcdb_parser, "tcdb", "the DIAMOND search"),
     ):
@@ -2988,6 +3046,7 @@ def build_parser() -> argparse.ArgumentParser:
         (kofamscan_parser, "for KofamScan's --cpu (the number of hmmsearch processes GNU parallel runs at once)"),
         (cazy_parser, "for run_dbcan's --threads (DIAMOND's threads and pyhmmer's CPUs)"),
         (cupp_parser, "for CUPP's --nproc"),
+        (hitec_parser, "for the HIT-EC driver's torch pools"),
         (merops_parser, "for DIAMOND's --threads"),
         (tcdb_parser, "for DIAMOND's --threads"),
     ):
@@ -3724,6 +3783,11 @@ def _main(argv: list[str] | None = None) -> int:
         names = None if args.annotators is None else [name for name in args.annotators.split(",") if name.strip()]
         # an opt-in annotator asked for by its own flag (decision 38, following decision 15) joins the list (T339)
         names = with_opt_in(names, ["cupp"] if args.cupp else [])
+        # the HIT-EC EC predictor is a default annotator that --no-hitec turns off (T471, decision 58)
+        if args.no_hitec:
+            if names is not None and EcPredictorHitec.name in names:
+                parser.error(f"--no-hitec: --annotators names {EcPredictorHitec.name}, which it turns off; drop one of the two")
+            names = [name for name in (default_annotator_names() if names is None else names) if name != EcPredictorHitec.name]
         try:
             annotators = resolve_annotators(names)
         except ValueError as exc:
@@ -4984,6 +5048,62 @@ def _main(argv: list[str] | None = None) -> int:
         reporter.complete_tool(BGC_ANNOTATE, 1, 1, name, details=f"{record['queries_with_row']} protein(s) with a group, {record['wall_time_s']} s")
         reporter.close()
 
+    elif args.command == "hitec":
+        if bool(args.sample_dir_or_json) == bool(args.fasta):
+            parser.error("give a sample directory (or its fungi_bgc_consolidated.json) or --fasta, one of the two")
+        hitec_identities: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] | None = None
+        hitec_skipped: list[str] = []
+        if args.fasta:
+            if not args.output_dir:
+                parser.error("--fasta needs --output (the directory the results are written to)")
+            try:
+                hitec_proteins, hitec_skipped = read_query_fasta(Path(args.fasta).expanduser().resolve())
+            except (OSError, ValueError) as exc:
+                parser.error(str(exc))
+            out_dir = Path(args.output_dir).expanduser().resolve()
+            what = f"{len(hitec_proteins)} protein(s) of {args.fasta}"
+        else:
+            consolidated_json, hitec_dir = _resolve_consolidated_input(parser, args.sample_dir_or_json, Path(HITEC_SAMPLE_DIR))
+            try:
+                scope = load_scope(consolidated_json)
+            except ReportInputError as exc:
+                parser.error(str(exc))
+            hitec_proteins = [(key, protein.translation) for key, protein in scope.proteins.items()]
+            hitec_identities = {
+                key: (
+                    protein.locus_tags,
+                    tuple(sorted({bgc for tag in protein.locus_tags for bgc in scope.genes[tag].bgc_ids})),
+                )
+                for key, protein in scope.proteins.items()
+            }
+            out_dir = Path(args.output_dir).expanduser().resolve() if args.output_dir else hitec_dir
+            what = f"{len(hitec_proteins)} distinct protein(s) of the {len(scope.bgcs)} consolidated BGC(s) of {scope.sample_id}"
+        reporter = _reporter(args)
+        ensure_tool_ready("hitec", reporter=reporter, auto_download=False)
+        reporter.complete_initialization()
+        name = f"HIT-EC {HITEC_VERSION}"
+        log = reporter.start_tool(BGC_ANNOTATE, 1, 1, name)
+        reporter.progress(f"Scoring {what} with HIT-EC...", log_file=log)
+        for line in hitec_skipped:
+            reporter.progress(f"Skipped {line}", log_file=log)
+        record = run_hitec(
+            hitec_proteins,
+            out_dir,
+            threads=args.cpus,
+            limit=TimeLimit.start("hitec", args.timeout_min, tool="HIT-EC (funsuite hitec)"),
+            identities=hitec_identities,
+        )
+        print(
+            f"hitec: {record['queries_with_complete_ec']} of {record['queries']} protein(s) with a complete EC and "
+            f"{record['queries_with_partial_ec_only']} with a partial EC only (HIT-EC {record['tool_version']}; "
+            f"{record['windowed_queries']} windowed, {record['windows']} window(s) scored in {record['wall_time_s']} s)"
+        )
+        reporter.progress(f"Saved the HIT-EC predictions to: {out_dir}", log_file=log)
+        reporter.complete_tool(
+            BGC_ANNOTATE, 1, 1, name, details=f"{record['queries_with_complete_ec']} protein(s) with a complete EC, {record['wall_time_s']} s"
+        )
+        reporter.close()
+
     elif args.command == "merops":
         if bool(args.sample_dir_or_json) == bool(args.fasta):
             parser.error("give a sample directory (or its fungi_bgc_consolidated.json) or --fasta, one of the two")
@@ -5100,6 +5220,16 @@ def _main(argv: list[str] | None = None) -> int:
         bootstrap_paras(reporter=reporter)
         reporter.progress("PARAS / PARASECT models verified and ready.", log_file=log)
         reporter.complete_tool(None, 1, 1, "Bootstrap PARAS / PARASECT Assets")
+        reporter.close()
+
+    elif args.command == "bootstrap-hitec":
+        reporter = _reporter(args, stage="Installation")
+        reporter.complete_initialization()
+        log = reporter.start_tool(None, 1, 1, "Bootstrap HIT-EC Assets")
+        reporter.progress("Downloading the HIT-EC v2.0.0 checkpoint and keeping four files of the tag's code archive...", log_file=log)
+        bootstrap_hitec(reporter=reporter)
+        reporter.progress("HIT-EC checkpoint and code verified and ready.", log_file=log)
+        reporter.complete_tool(None, 1, 1, "Bootstrap HIT-EC Assets")
         reporter.close()
 
     elif args.command == "bootstrap-npclassifier":

@@ -12,7 +12,7 @@ here from the pinned specs in ``workflow/envs/``:
   (KnownClusterBlast), BiG-SCAPE, f-BGM, the perl of ``cassis.pl`` and that of ``smips.pl``
   with Nextflow, FunBGCeX, CoreFinder, ADMET-AI and BGC-MAC/BGC-MAP, plus the helper
   environments without the funsuite package (MEME 4.11.2, the MASPR driver's runtime, the NP-Classifier
-  driver's runtime, the PARAS / PARASECT driver's runtime, eggNOG-mapper's, KofamScan's, run_dbcan's, MMseqs2's, the runtime of the
+  driver's runtime, the PARAS / PARASECT driver's runtime, eggNOG-mapper's, KofamScan's, run_dbcan's, MMseqs2's, HIT-EC's, the runtime of the
   user's own DeepLoc 2.1 copy, the starfish toolkit, CHAMOIS). Each is created with
   ``conda env create`` (mamba when available), its ``<name>.post-deploy.sh`` runs inside it as
   Snakemake runs it, and the variables are stored with ``conda env config vars`` so every
@@ -64,6 +64,7 @@ from .dbcan import DBCAN_ENV_FILE, DBCAN_ENV_NAME, DBCAN_ENV_VAR
 from .deeploc2 import DEEPLOC2_ENV_FILE, DEEPLOC2_ENV_NAME, DEEPLOC2_ENV_VAR
 from .eggnog import EGGNOG_ENV_FILE, EGGNOG_ENV_NAME, EGGNOG_ENV_VAR
 from .fbgm import FBGM_ENV_FILE, FBGM_ENV_NAME, FBGM_ENV_VAR
+from .hitec import HITEC_ENV_FILE, HITEC_ENV_NAME, HITEC_ENV_VAR
 from .funbgcex import FUNBGCEX_ENV_FILE, FUNBGCEX_ENV_NAME, FUNBGCEX_ENV_VAR
 from .kofamscan import KOFAMSCAN_ENV_FILE, KOFAMSCAN_ENV_NAME, KOFAMSCAN_ENV_VAR
 from .maspr import MASPR_ENV_VAR
@@ -223,6 +224,16 @@ TOOL_ENV_SPECS: tuple[CondaEnvSpec, ...] = (
         MMSEQS2_ENV_NAME,
         carries_funsuite=False,
         variable=MMSEQS2_ENV_VAR,
+    ),
+    # The runtime of the HIT-EC wrapper (T471, decision 58): python 3.12, torch 2.14.1 and pytorch-lightning 2.6.6, which the HIT-EC
+    # batch driver imports upstream's model.model in. BGC Annotate's ec_predictor_hitec annotator and `funsuite hitec` run it from any
+    # funsuite environment. Every package has a conda-forge build for osx-arm64, linux-64 and osx-64, so no Rosetta.
+    CondaEnvSpec(
+        "hitec",
+        HITEC_ENV_FILE,
+        HITEC_ENV_NAME,
+        carries_funsuite=False,
+        variable=HITEC_ENV_VAR,
     ),
     # The runtime of the user's own DeepLoc 2.1 copy (T293, decision 40): torch 2.5.1, fair-esm 2.0.0 and
     # pytorch-lightning 2.4.0, which the DeepLoc 2.1 batch driver imports upstream's DeepLoc2.deeploc2 in.

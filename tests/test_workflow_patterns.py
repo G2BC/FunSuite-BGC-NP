@@ -523,6 +523,7 @@ EXPECTED_ENV_EXTRAS: dict[str, set[str]] = {
     "kofamscan.yaml": set(),  # helper env of KofamScan 1.3.0, whose exec_annotation runs as its own process (T492)
     "dbcan.yaml": set(),  # helper env of run_dbcan 5.2.9, which runs as its own process (T272)
     "mmseqs2.yaml": set(),  # helper env of MMseqs2 18.8cc5c, which the p450 annotator runs as its own process (T278)
+    "hitec.yaml": set(),  # helper env of HIT-EC 2.0.0, run by the batch driver of the ec_predictor_hitec annotator (T471)
     "mibig_blast.yaml": set(),
     # T85: BGC-MAP runs in bgc_mac_map.yaml through its driver, so no torch here.
     "raichu.yaml": {"structure"},
@@ -593,6 +594,7 @@ HELPER_ENVS = {
     "kofamscan.yaml",
     "dbcan.yaml",
     "mmseqs2.yaml",
+    "hitec.yaml",
     "deeploc2.yaml",
     "starfish_toolkit.yaml",
     "starfish_toolkit_macos.yaml",
@@ -2668,6 +2670,7 @@ class TestOnstartBgcAnnotateGate(unittest.TestCase):
             "transcription_factors",
             "catalytic_integrity",
             "p450",
+            "ec_predictor_hitec",
         ]
         self.assertEqual(seen, required_tools_for_step("bgc_annotate", annotators=defaults))
         self.assertIn("interproscan", seen)
@@ -4227,6 +4230,7 @@ _TIMEOUT_COMMANDS = {
     "kofamscan": "kofamscan",
     "cazy": "cazy",
     "cupp": "cupp",
+    "hitec": "hitec",
     "merops": "merops",
     "tcdb": "tcdb",
 }
@@ -4256,6 +4260,7 @@ _TIMEOUT_ADAPTERS = {
     "kofamscan": ({}, "kofamscan"),
     "cazy": ({}, "cazy"),
     "cupp": ({}, "cupp"),
+    "hitec": ({}, "hitec"),
     "merops": ({}, "merops"),
     "tcdb": ({}, "tcdb"),
 }
@@ -4510,6 +4515,7 @@ class TestTimeLimitsDefinedOnce(unittest.TestCase):
             ("src/funsuite_bgc_np/npclassifier.py", "_run"),
             ("src/funsuite_bgc_np/paras.py", "predict"),
             ("src/funsuite_bgc_np/deeploc2.py", "predict"),
+            ("src/funsuite_bgc_np/hitec.py", "predict"),
             ("workflow/scripts/adapters/base.py", "run_logged_command"),
         }
         unbounded, popen_sites, popen_with_open_stdin = [], set(), []

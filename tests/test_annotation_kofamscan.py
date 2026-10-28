@@ -1,5 +1,5 @@
 """BGC Annotate: KEGG orthologs under KO-specific adaptive thresholds with KofamScan (T492; ``docs/bgc_annotate.md`` §3,
-§4.1, §5, §7, §8, §9 and §25).
+§4.1, §5, §7, §8, §9 and §27).
 
 ``funsuite setup --tools kofamscan`` (:mod:`funsuite_bgc_np.kofamscan`) creates the helper env ``funsuite-kofamscan``
 (bioconda's ``kofamscan`` 1.3.0, HMMER 3.4, Ruby 3.4.8, GNU parallel) and installs the two files of one dated KOfam release
@@ -617,6 +617,19 @@ class TestTheAnnotator:
         assert [(r["feature_type"], r["feature_id"]) for r in _rows(sample, GH3)] == [("kegg_ko_candidate", "K99902")]
         assert [(r["feature_type"], r["feature_id"]) for r in _rows(sample, CBM50)] == [("kegg_ko_candidate", "K99903")]
         assert _rows(sample, NO_HIT) == []
+
+    def test_the_ecs_of_an_assigned_kos_definition_are_checked_against_enzyme_and_a_candidates_are_not(self, annotated):
+        """T489's ``Annotator.ec_fields``: the runner stamps the EC numbers of a ``kegg_ko`` row's definition (the unit tier's
+        synthetic release holds none of the fixture's), and a ``kegg_ko_candidate`` row, which informs nothing, is not checked."""
+        sample, _report = annotated
+        assert Kofamscan.ec_fields == {"kegg_ko": ("qualifiers.ec_from_definition",)} and "enzyme" in Kofamscan.required_tools
+        (ko,) = _rows(sample, GH75, "kegg_ko")
+        assert ko["qualifiers"]["ec_from_definition"] == ["3.2.1.21"]  # as KEGG wrote it: the stamps are beside it
+        assert ko["qualifiers"]["ec_status"] == {"3.2.1.21": "unknown"} and ko["qualifiers"]["ec_normalised"] == {"3.2.1.21": None}
+        assert ko["qualifiers"]["enzyme_release"]
+        for row in _table(sample):
+            if row["feature_type"] == "kegg_ko_candidate":
+                assert "ec_status" not in row["qualifiers"] and "enzyme_release" not in row["qualifiers"]
 
     def test_a_second_run_serves_every_protein_from_the_cache_and_runs_no_tool(self, tmp_path, fixture_run):
         sample = _tree(tmp_path)

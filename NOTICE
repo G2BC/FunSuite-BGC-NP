@@ -66,12 +66,20 @@ General Public License, as section 13 of the AGPL-3.0 provides.
   `funsuite setup` downloads; FunSuite does not redistribute it. The BGC Annotate gold set,
   tests/fixtures/annotation/, copies MIBiG 4.0 accessions, compound and gene names, products and
   gene-function categories of 32 entries, and 11 of its protein translations in tiny.faa
-  (selected, mapped to FunSuite roles and keyed by sequence). `funsuite setup --tools refhits` (T270) downloads the
-  MIBiG 4.0 JSON, GenBank and protein FASTA files of that Zenodo record and builds a DIAMOND
-  database of the active entries' proteins in third_party/refhits; FunSuite does not
-  redistribute it. tests/fixtures/annotation/reference_homology/ copies three MIBiG 4.0 entries
-  (JSON, GenBank header, protein FASTA records) and the metadata of the MIBiG proteins DIAMOND
-  matched to nine Af293 proteins.
+  (selected, mapped to FunSuite roles and keyed by sequence). `funsuite setup --tools refhits` (T270,
+  T491) downloads the MIBiG 5.0rc1 JSON archive (a pre-release; its licence statement is to be
+  confirmed when 5.0 final is published, CC BY 4.0 being MIBiG's licence for 4.0) and the MIBiG 4.0
+  JSON and protein FASTA files of that Zenodo record, fetches from NCBI's E-utilities the nuccore
+  records of the entries 4.0 does not cover (NCBI places no restriction on its data; the submitters
+  of the original data may claim rights) and builds a DIAMOND database of the active fungal entries'
+  proteins in third_party/refhits; FunSuite does not redistribute it. The content manifest
+  src/funsuite_bgc_np/resources/refhits/mibig_5.0rc1_fungi.tsv lists, per entry, its accession,
+  version, loci and the sha256 of its protein sequences (no sequence). tests/fixtures/refhits/ copies
+  six entries of the MIBiG 5.0rc1 archive and three NCBI records (AY838877.1, PV026309.1 and
+  CM000174.1:3010494..3035305) verbatim;
+  tests/fixtures/annotation/reference_homology/ copies three MIBiG 4.0 entries (JSON, GenBank
+  header, protein FASTA records) and the metadata of the MIBiG proteins DIAMOND matched to nine Af293
+  proteins.
 
 - UniProt, licensed CC BY 4.0. The UniProt Consortium, "UniProt: the Universal Protein
   Knowledgebase in 2025", Nucleic Acids Research 2025, 53(D1): D609-D617, DOI
@@ -154,6 +162,17 @@ General Public License, as section 13 of the AGPL-3.0 provides.
   Dataset and Weights", Zenodo 10.5281/zenodo.20688675, accompanying Lu et al., J. Chem. Inf.
   Model., DOI 10.1021/acs.jcim.5c02082. `funsuite setup` downloads them (md5-checked); FunSuite
   does not redistribute them. Cite them wherever the predictions they produce are published.
+
+- ExPASy ENZYME, the enzyme nomenclature database of the SIB Swiss Institute of Bioinformatics
+  (https://enzyme.expasy.org/; Bairoch A., "The ENZYME database in 2000", Nucleic Acids Research
+  2000, 28: 304-305, DOI 10.1093/nar/28.1.304), licensed CC BY 4.0: "Copyrighted by the SIB Swiss
+  Institute of Bioinformatics and distributed under the Creative Commons Attribution (CC BY 4.0)
+  License" (ftp.expasy.org/databases/enzyme/enzyme.get, read 2026-10-28). `funsuite setup --tools
+  enzyme` downloads enzyme.dat and enzclass.txt (the release of 02-Sep-2026, size- and
+  sha256-checked) into third_party/enzyme; FunSuite does not redistribute them. BGC Annotate checks
+  the EC numbers of its annotators against them and records the release in each row
+  (enzyme_release). tests/enzyme_testkit.py is a synthetic release in ENZYME's format that borrows
+  a few of its names. Cite the paper wherever the checked EC numbers are published.
 
 
 3. Terms a user inherits (FunSuite never redistributes these)
@@ -248,6 +267,17 @@ licences. FunSuite's licence does not change any of these terms.
   patterns (CUPP) online platform. Nucleic Acids Research 48(W1): W110-W115 (2020), DOI
   10.1093/nar/gkaa375. tests/fixtures/annotation/cupp/ holds CUPP's output table for a few
   A. fumigatus proteins (CUPP groups, families, EC and subfamily strings, positions), not the library.
+- HIT-EC 2.0.0, the hierarchical interpretable transformer for Enzyme Commission number prediction
+  (T471; https://github.com/datax-lab/HIT-EC, tag v2.0.0 = c4779b6cbd88b90c92f1c4aeaafeee5c16d95645;
+  Dumontet et al., Nature Communications 17:1146, 2026, DOI 10.1038/s41467-026-68727-3), run by
+  `funsuite setup --tools hitec` and BGC Annotate's `ec_predictor_hitec` annotator: "MIT License,
+  Copyright (c) 2025 DataX Lab@University of Nevada, Las Vegas (UNLV)" (the LICENSE of the tag, kept in
+  third_party/hitec/code/ at setup; the repository README says the same of the whole project). The
+  trained weights are its release asset model.ckpt, which states no licence of its own and is taken to
+  come under the repository's MIT licence; the weights and the four files of the tag's archive that a
+  run reads are downloaded at setup into third_party/hitec and never redistributed. tests/fixtures/
+  annotation/hitec/ holds five Swiss-Prot entries (UniProtKB, CC BY 4.0) for the test that runs the
+  real checkpoint.
 - MEROPS, the peptidase database (T273; https://www.ebi.ac.uk/merops/, hosted by EMBL-EBI; Rawlings et
   al., Nucleic Acids Research 2018, 46(D1): D624-D632, DOI 10.1093/nar/gkx1134), whose release 12.5
   files meropsscan.lib and family.sql `funsuite setup --tools merops` downloads and builds into

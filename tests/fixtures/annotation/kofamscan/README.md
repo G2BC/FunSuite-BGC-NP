@@ -2,7 +2,7 @@
 
 Genuine KofamScan 1.3.0 output on a **synthetic** KOfam-format database, so that it holds no KEGG data. It exists so that
 `kofamscan` (`src/funsuite_bgc_np/bgc_annotate/kofamscan.py`) and the setup tool `kofamscan` (`src/funsuite_bgc_np/kofamscan.py`,
-spec `docs/bgc_annotate.md` §25) are tested against what the real `exec_annotation` writes: its detail table with an assigned
+spec `docs/bgc_annotate.md` §27) are tested against what the real `exec_annotation` writes: its detail table with an assigned
 hit, a hit below its KO's threshold, a hit of a KO that has no threshold, a quote in a definition, a protein hit by two profiles and
 a protein with no hit at all.
 

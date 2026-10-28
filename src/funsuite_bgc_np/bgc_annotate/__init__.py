@@ -42,6 +42,7 @@ from . import localization  # noqa: E402,F401  (T275)
 from . import tf  # noqa: E402,F401  (T276)
 from . import catalytic  # noqa: E402,F401  (T277)
 from . import p450  # noqa: E402,F401  (T278)
+from . import hitec  # noqa: E402,F401  (T471)
 
 __all__ = [
     "ANNOTATORS",

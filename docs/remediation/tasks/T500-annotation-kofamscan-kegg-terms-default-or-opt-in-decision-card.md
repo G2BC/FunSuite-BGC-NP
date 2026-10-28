@@ -6,7 +6,7 @@
 
 BGC Annotate (Step 2) · effort S · depends on: T492 (the `kofamscan` annotator, built) · helps: T493, T474 · board decisions 13, 40, 58
 
-This file is self-contained. Read only this file, `AGENTS.md`/`CLAUDE.md` and `docs/bgc_annotate.md` §25.6 and §9 (the KofamScan row).
+This file is self-contained. Read only this file, `AGENTS.md`/`CLAUDE.md` and `docs/bgc_annotate.md` §27.6 and §9 (the KofamScan row).
 
 ## Why this card exists
 

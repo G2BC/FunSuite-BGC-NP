@@ -857,8 +857,9 @@ class TestARetiredFeatureType:
         vocab = vocabulary()
         assert {name: entry.retired for name, entry in vocab.feature_types.items() if entry.retired} == {"antismash_tfbs": "T370"}
         # 1.3.0 retired it (T370); 1.4.0 added cupp_group (T339); 1.5.0 orthology_cazy (T395); 1.6.0 cazy_family_candidate (T399);
-        # 1.7.0 the kofamscan annotator and kegg_ko_candidate (T492)
-        assert vocab.version == "1.7.0"
+        # 1.7.0 ec_prediction and the ec_predictor_hitec annotator (T471)
+        # 1.8.0 the kofamscan annotator and kegg_ko_candidate (T492)
+        assert vocab.version == "1.8.0"
         spec_row = next(row for row in _table_rows(_spec_section("### 4.1 Feature types")) if "`antismash_tfbs`" in row[0])
         assert "retired" in spec_row[3].lower() and "T370" in spec_row[3]
         dictionary_row = next(line for line in DICTIONARY.splitlines() if line.startswith("| `antismash_tfbs` |"))

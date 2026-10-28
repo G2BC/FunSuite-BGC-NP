@@ -172,6 +172,7 @@ CPU_COMMANDS = {
     "kofamscan": "cpus",
     "cazy": "cpus",
     "cupp": "cpus",
+    "hitec": "cpus",
     "merops": "cpus",
     "tcdb": "cpus",
 }
@@ -419,6 +420,7 @@ class TestAdaptersAndStrategies:
         "kofamscan": ({}, "--cpus"),
         "cazy": ({}, "--cpus"),
         "cupp": ({}, "--cpus"),
+        "hitec": ({}, "--cpus"),
         "merops": ({}, "--cpus"),
         "tcdb": ({}, "--cpus"),
     }

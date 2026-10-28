@@ -42,6 +42,7 @@ from pathlib import Path
 from typing import Any
 
 from .. import cupp as cp
+from .. import ec_nomenclature as ecn
 from ..annotation_contract import vocabulary
 from ..consolidation.models import AnnotationDatabase, upstream_method
 from .annotator import (
@@ -153,7 +154,8 @@ class Cupp(Annotator):
 
     name = ANNOTATOR
     tool = cp.TOOL_NAME
-    required_tools = (cp.TOOL,)  # the installation of funsuite setup --tools cupp and this platform's binary
+    required_tools = (cp.TOOL, ecn.TOOL)  # the installation of funsuite setup --tools cupp and this platform's binary; the ENZYME release that checks its ECs
+    ec_fields = {"cupp_group": ("qualifiers.ec_best", "qualifiers.ec_full")}  # T489: CUPP's EC annotations ("GH28:3.2.1.15"), checked against ENZYME by the runner
     reads_rows = (DBCAN_ANNOTATOR,)  # the summary's comparison only, when dbcan ran in the same step run
     chunk_size = 10000
     cpus_per_chunk = None

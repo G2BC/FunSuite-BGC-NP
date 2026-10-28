@@ -83,6 +83,7 @@ ROWS: dict[str, Row] = {
     "kofamscan": (["{tmp}/results/S1"], _under("results", "S1")),
     "cazy": (["{tmp}/results/S1"], _under("results", "S1")),
     "cupp": (["{tmp}/results/S1"], _under("results", "S1")),
+    "hitec": (["{tmp}/results/S1"], _under("results", "S1")),
     "merops": (["{tmp}/results/S1"], _under("results", "S1")),
     "tcdb": (["{tmp}/results/S1"], _under("results", "S1")),
     # nothing to be beside: the current directory (setup, bootstrap-*) or each web job's own sample (view)
@@ -94,6 +95,7 @@ ROWS: dict[str, Row] = {
     "bootstrap-maspr": ([], lambda tmp: None),
     "bootstrap-npclassifier": ([], lambda tmp: None),
     "bootstrap-paras": ([], lambda tmp: None),
+    "bootstrap-hitec": ([], lambda tmp: None),
     "bootstrap-bigscape": ([], lambda tmp: None),
     "bootstrap-bgc-mac-map": ([], lambda tmp: None),
     "setup": ([], lambda tmp: None),

@@ -1,5 +1,5 @@
 """KofamScan with the KOfam profile HMMs: the helper environment, the KOfam release ``funsuite setup`` installs, the
-pre-flight and the run (T492; spec ``docs/bgc_annotate.md`` §3-§5, §8, §9 and §25).
+pre-flight and the run (T492; spec ``docs/bgc_annotate.md`` §3-§5, §8, §9 and §27).
 
 KofamScan (https://github.com/takaram/kofam_scan, tag ``v1.3.0`` of 2020-05-17 = commit ``62cee39``, the newest tag on
 2026-10-28; MIT per its ``LICENSE.txt``) assigns KEGG orthologs (KO) to protein sequences: it runs HMMER's ``hmmsearch`` of every
