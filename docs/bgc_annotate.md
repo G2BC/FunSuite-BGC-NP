@@ -451,7 +451,7 @@ assigns a gene's level (P16); an annotator writes `level_hint`.
 
 | Level | Definition |
 |---|---|
-| `E1` | **Characterized reference, integrity competent.** A `ref_hit` (T270) to an experimentally characterized protein with identity ≥ 0.50 and query and target coverage ≥ 0.80 (the pack's A03 thresholds, config `TOOL_DEFAULTS`, calibrated by T282; for a P450 identity ≥ 0.70, P1), class-consistent with the gene's other evidence, and integrity `competent` or `not_applicable`. The only path to a `reaction_class`. |
+| `E1` | **Characterized reference, integrity competent.** A `ref_hit` (T270) to an experimentally characterized protein (since T445, §17 item 10: a Swiss-Prot entry counts only when an experimentally evidenced claim of an *activity*, not of cluster membership or a phenotype, says so) with identity ≥ 0.50 and query and target coverage ≥ 0.80 (the pack's A03 thresholds, config `TOOL_DEFAULTS`, calibrated by T282; for a P450 identity ≥ 0.70, P1), class-consistent with the gene's other evidence, and integrity `competent` or `not_applicable`. The only path to a `reaction_class`. |
 | `E2` | **Specialized classifier or curated model, catalytic site verified.** A family or subfamily from a specialized classifier or curated model (dbCAN, MEROPS, TCDB subfamily, the P450 clade (`cyp_clade`, never a `cyp_project_group`), a curated family HMM) **and** T277 integrity `competent` for that family. |
 | `E3` | **Family from sequence models or orthology.** A domain or family assignment (InterProScan members, antiSMASH domain-level calls, eggNOG orthology, dbCAN/MEROPS/TCDB family or CUPP group without a verified site, a TF call from a `dbd` domain), or a `ref_hit` with identity ≥ 0.30 that misses E1, or a TF `tf_known_ortholog` match (identity ≥ 0.40, coverages ≥ 0.60): **a known-ortholog TF match is E3, never E2**, because E2 requires a verified catalytic site and a TF has none to verify (P12). |
 | `E4` | **ML, structural or heuristic only.** Evidence only from ML predictors (CoreFinder, ConTP, EC predictors), structural similarity, FunSuite heuristics (PTS rules, the TF coregulator and conditional classes), antiSMASH's bacterial-trained predictions (A-domain and AT specificity, KR stereochemistry, T2PKS, RRE, Resfams, smCOG), the opt-in fungal SM library before it is confirmed (P11), a `ref_hit` with identity < 0.30, or a MEROPS family from a best hit that covers less than half of its peptidase or inhibitor unit (`reconcile_merops_min_unit_coverage`, 0.5: decision 42, card T340; the row keeps its E3 hint, §23 item 9), or a CAZy family only one dbCAN profile method names (dbCAN's `cazy_family_candidate`, decision 46, card T399: dbCAN's own recommendation asks for two methods, so the row is support, hinted E4 and capped there by P8). |
@@ -521,7 +521,11 @@ ingested at all since T370).
   none; a MITE entry's tailoring reaction) is a role vote from an experimental E1 candidate only (T270's thresholds,
   confirmed or not); a weaker hit gives a family, never its reference's role in its own cluster. A vote that differs from
   the gene's class role is a P1 conflict. The `reaction_class` is the confirmed reference's EC numbers (Swiss-Prot,
-  `EC 2.6.1.-`) or its MITE tailoring reaction; a MIBiG reference states none.
+  `EC 2.6.1.-`) or its MITE tailoring reaction; a MIBiG reference states none. *Since T445 (decision 56, policies 1.6.0):* a
+  Swiss-Prot entry is `experimental` only when an experimentally evidenced claim of an activity says so (§17 item 10); a hit at
+  the E1 identity and coverages whose entry has experimental evidence of cluster membership, a phenotype or a localisation
+  counts E3, carries the reason in its `e1_withheld` qualifier, and the gene's summary says it (once, for a gene no other
+  reference confirms).
 - **P2 Structural hits** (T287, opt-in) set a class only when no sequence class exists and the probability is ≥ 0.9; the level
   stays ≤ E4; never a reaction. (T287 is not built; the class map maps no structure hit, so until it does one sets no
   class: only its E4 cap is applied.)
@@ -1896,7 +1900,7 @@ reconciliation (T279: class consistency, P1's P450 identity) and integrity (T277
    |---|---|---|---|---|
    | `mibig` | `4.0` (Zenodo record 14835872, version 4.0.1; T264's pins) | `mibig_json_4.0.tar.gz`, `mibig_gbk_4.0.tar.gz` (the `ORGANISM` lineage only), `mibig_prot_seqs_4.0.fasta` | CC BY 4.0 (the record's metadata, the MIBiG site footer) | the proteins of the **active** entries (`<entry>:<protein id>`; the FASTA also holds the 199 pending entries, which MIBiG has not reviewed: left out), the product, the gene-function categories and details of the entry's gene annotation (`mibig_category`), the organism and whether its lineage holds Fungi; experimental when the gene's function carries evidence (the four methods of the pinned schema `gene/function.json` are all experiments: Activity assay, Heterologous expression, Knock-out, Other in vivo study) |
    | `mite` | `1.32` (Zenodo record 23469341, 2026-10-19) | `mite_data-1.32.zip` (`mite_data/data/*.json`, `fasta/`, `metadata/summary.csv`) | CC0 1.0 (the record's metadata; `LICENSE` and README of `mite-standard/mite_data`) | the protein of every **active** entry (`MITE#######`), the enzyme name and description, the MIBiG accession, the reactions (`tailoring` terms, description, evidence codes) and the organism's kingdom (`Not found`: `taxon_is_fungal` unknown); experimental when a reaction has an evidence code other than `Inference from genomic data and chemical structure` (`mite_schema` 1.8.5's codes: In vitro assay, Heterologous expression, Knock-out studies, Site-directed mutagenesis, Chemical probe, Isothermal titration calorimetry, Surface plasmon resonance) |
-   | `swissprot_fungi` | `2026_03` (02-Sep-2026) | `uniprot_sprot_fungi.dat.gz`, UniProt's fungal taxonomic division of the current release | CC BY 4.0 (UniProt's `LICENSE`; each entry's copyright lines) | every reviewed fungal entry (primary accession; secondary accessions, entry and sequence version, gene names kept), the recommended name, the `FUNCTION` text (evidence tags removed), the EC numbers of the description and the catalytic activities; experimental when the `FUNCTION`, an EC number or a `CATALYTIC ACTIVITY` carries `ECO:0000269` (experimental evidence), its PubMed ids kept |
+   | `swissprot_fungi` | `2026_03` (02-Sep-2026) | `uniprot_sprot_fungi.dat.gz`, UniProt's fungal taxonomic division of the current release | CC BY 4.0 (UniProt's `LICENSE`; each entry's copyright lines) | every reviewed fungal entry (primary accession; secondary accessions, entry and sequence version, gene names kept), the recommended name, the `FUNCTION` text (evidence tags removed), the EC numbers of the description and the catalytic activities; experimental (since T445) when a `FUNCTION` sentence of the category `activity`, or a `CATALYTIC ACTIVITY` line, carries `ECO:0000269` (an EC number alone, cluster membership, a phenotype and a localisation do not; item 10), the PubMed ids of that evidence kept |
    | `funbgcs` | `2026-10-02+654b43f` | `funbgcex/data/proteins.csv` of `ydmatsd/funbgcex` at commit `654b43f`, and its `LICENSE` | MIT (the repository's `LICENSE`, Copyright (c) 2025 Yudai Matsuda; the data repository `ydmatsd/funbgcex-data` is MIT too; the FunBGCs site and its Zenodo deposit, 10.5281/zenodo.8126803, state no licence of their own: "other-open") | the protein (`PROT######`), its curated name, organism, FBGC/FPROT entry and metabolite; **never experimental**: FunBGCs records the BGC's metabolite and a curated name, no per-protein evidence |
 
    Swiss-Prot's division file is replaced at every UniProt release, so its pin holds until 2026_04. After that, setup
@@ -1937,19 +1941,23 @@ reconciliation (T279: class consistency, P1's P450 identity) and integrity (T277
    `evalue`, `identity` (`pident`/100), `q_coverage` and `t_coverage` (DIAMOND's `qcovhsp` and `scovhsp`/100). The
    qualifiers carry the reference's metadata, the same keys for every source (`null` / `[]` where it records nothing):
    `database`, `release`, `reference_id`, `accession`, `name`, `function`, `ec`, `organism`, `taxon_id`,
-   `taxon_is_fungal`, `experimental`, `experimental_basis`, `mibig_accession`, `mibig_category`, `mite_accession`,
+   `taxon_is_fungal`, `experimental`, `experimental_basis`, `experimental_claims` (T445: Swiss-Prot's claim categories with
+   experimental evidence, `null` for the sources that are not read per claim), `activity_claims` (the experimentally evidenced
+   activity claims that make the entry experimental: section, category, sentence, evidence codes and PubMed ids, the
+   pattern that decided, how its evidence was found), `mibig_accession`, `mibig_category`, `mite_accession`,
    `mite_reaction`, `source_details` (per source: MIBiG's entry version, gene id and name, compounds and whether a
    function was recorded without evidence; MITE's UniProt and GenPept ids, references and evidence codes; Swiss-Prot's
    entry name, secondary accessions, versions, gene names and the PubMed ids of its experimental evidence; FunBGCs' entry,
    metadata and why it is not experimental), plus `rank` (in its database), `s_start`, `s_end`, `q_length`, `s_length`,
-   `alignment_length`, `e1_candidate`, `level_rule` and `level_note`. **Level hint**
+   `alignment_length`, `e1_candidate`, `level_rule` and `level_note`, and, on a hit at the E1 thresholds whose Swiss-Prot entry
+   has experimental evidence of other claims than an activity, `e1_withheld` (the reason, T445). **Level hint**
    (`TOOL_DEFAULTS["bgc_annotate"]`, a `FIXED_SECTIONS` constant until T282 calibrates it; the web job records it):
    `E1` for an experimental reference at identity >= `ref_hit_e1_min_identity` (0.50) with both coverages >=
    `ref_hit_e1_min_coverage` (0.80), the pack's A03 thresholds; `E3` at identity >= `ref_hit_e3_min_identity` (0.30);
    `E4` below. P1's P450 identity (0.70) is reconciliation's: the annotator does not class the protein.
 6. **Coverage.** `metadata.annotator_summaries.reference_homology`: per database its title, release, entries, gene rows,
    genes with a hit and genes with an experimental hit; the genes in scope, with a hit, with a fungal hit, with an
-   experimental hit and with an E1 candidate (and which); gene rows per level hint; the thresholds; the rows; DIAMOND's
+   experimental hit and with an E1 candidate (and which), and the genes whose only E1 hits were withheld (T445); gene rows per level hint; the thresholds; the rows; DIAMOND's
    version, options, proteins searched now and from the cache, hits now and wall time; `benchmark`. One tool run,
    `DIAMOND`, with the four databases (release and the sha256 of the FASTA searched).
 7. **Cache and wiring.** The cache key holds DIAMOND's version, the options, each database's release and FASTA and
@@ -1968,7 +1976,7 @@ reconciliation (T279: class consistency, P1's P450 identity) and integrity (T277
 9. **Measured** (2026-10-20, this host, DIAMOND 2.2.8, 10 CPUs). *Build*: 195 MB downloaded and 85,402 reference
    proteins in 102 s at 0.71 GB of maximum resident memory, 260 MB installed: MIBiG 40,007 proteins of the 2,437 active
    entries (6,978 records of pending entries and 2 repeated records left out; 4,033 fungal, 908 experimental), MITE 519
-   (17 retired entries left out; 160 fungal, 493 experimental), Swiss-Prot Fungi 38,451 (12,724 experimental), FunBGCs
+   (17 retired entries left out; 160 fungal, 493 experimental), Swiss-Prot Fungi 38,451 (12,724 experimental by T270's entry-level reading, 4,363 read per claim since T445, item 10), FunBGCs
    6,425 (2 proteins with an internal stop left out; none experimental). *Benchmark*: the 167 leakage proteins (166
    sequences) were all found; left out: MIBiG 158 + 3 neighbours, MITE 7 + 0, Swiss-Prot 130 + 17, FunBGCs 121 + 26;
    the 166 sequences searched with `funsuite refhits --benchmark` have 0 hits at >= 95 % identity (467 against the full
@@ -1982,6 +1990,71 @@ reconciliation (T279: class consistency, P1's P450 identity) and integrity (T277
    *A. fischeri* (identity 0.76 and 0.87). Fumagillin and pseurotin lie on chromosome 8, outside this sample. 11.4 s and
    0.51 GB for `funsuite refhits` on the sample; in a run of the seven default annotators (the others from their caches)
    15.5 s; a cached re-run 4.7 s and the same bytes; a fresh run at 2 CPUs (26.6 s of DIAMOND) the same bytes.
+
+10. **Swiss-Prot evidence is read per claim (T445, decision 56, plan section 7 "Q3", audit C05).** T270 called a Swiss-Prot
+    entry experimental when `ECO:0000269` stood anywhere on its `FUNCTION`, on an `EC=` of its description or on a
+    `CATALYTIC ACTIVITY`: 12,724 of the 38,451 fungal entries, among them every cluster enzyme whose only experiment
+    shows that its gene belongs to a cluster ("part of the gene cluster that mediates the biosynthesis of X" with the
+    deletion that abolishes X). On Af293, 65 of the 72 E1 genes rested on Swiss-Prot alone. Now:
+    - **What the flat file holds** (checked on the pinned 2026_03 file, 33,253 `FUNCTION` comments): the evidence of a
+      `FUNCTION` comment is written once, as a trailing group `{ECO:0000269|PubMed:149131, ECO:0000305|PubMed:123642}`
+      (30,995 comments carry one group, the others none, none a group in the middle), and each sentence is attributed
+      inline, `(PubMed:149131)`, `(By similarity)`, `(Probable)`. UniProt's own JSON keeps the union too. So a sentence's
+      evidence is read back (`refhits_claims`): the codes the group gives the PubMed ids the sentence cites; `(By
+      similarity)` is `ECO:0000250`, `(Probable)` `ECO:0000305`; a sentence that cites nothing in a comment where others
+      cite has the evidence no sentence cites; a comment that cites nowhere has the whole group for every sentence; a cited
+      id the group does not list gives no evidence.
+    - **Categories** (one per sentence): `activity` (the protein itself is the agent of a chemical transformation, of
+      binding or of the transport of a substrate, judged from the reviewed verb list), `activity_hedged` (a hedge inside
+      the activity's own clause: supports E2 or E3 only, so it gives no E1), `pathway_membership`, `phenotype`,
+      `localisation`, `other`. A membership pattern wins unless the protein is the subject of "catalyzes"; a regulator's
+      "regulates X" is an activity only with a DNA-binding or direct-control statement (`directly`, EMSA, ChIP, reporter, "binds
+      to the promoter"), a transporter's or regulator's knockout phenotype never is. The agent is the protein only when the
+      sentence says so: an implicit subject ("Catalyzes ..."), "<class> that <verb>", "It/This enzyme", one of the entry's
+      own names (gene, ORF and locus names, and the gene-like last word of its names) as the subject, as the agent of a
+      passive ("oxidized by gliT") or of a transformation noun ("helB3-mediated oxidation", "the hydroxylation of X by
+      psoD"); the steps of the neighbouring enzymes that a cluster entry narrates are `other`.
+    - **Other sections.** A `CATALYTIC ACTIVITY` line with `ECO:0000269` on its `Reaction` is an `activity`; an EC number with
+      the evidence is not (kept as `source_details.ec_with_experimental_evidence`); a Rhea id counts only from a segment of
+      such a line (`source_details.rhea_experimental`). `PATHWAY`, `DISRUPTION PHENOTYPE` and `SUBCELLULAR LOCATION` give
+      their own category to `experimental_claims`.
+    - **What a reference carries** (builder version 2): `experimental` (an experimentally evidenced activity: what E1 needs,
+      what `genes_with_experimental_hit` counts), `experimental_claims` (the categories with experimental evidence: the E3
+      qualifiers) and `activity_claims`; the manifest records the patterns file's version, sha256 and curation status.
+      `reference_homology` writes `e1_withheld` on a hit that would have been an E1 candidate by T270's reading, and
+      reconciliation (policies 1.6.0) says it in the gene's summary. **Users re-run `funsuite setup --tools refhits`** (the
+      pre-flight refuses databases of builder version 1 and names the command); `ROWS_VERSION` 2 and the changed metadata
+      make every cached `reference_homology` chunk run again (DIAMOND only: seconds to minutes).
+    - **The patterns are data and the PI's** (`resources/refhits/function_sentence_patterns.yaml`, `version` 1.0.0,
+      `curation_status: proposed`): the verbs (3rd person, base, participle, -ing, by kind), the nouns of a transformation,
+      the membership, phenotype and localisation patterns, the hedges and negations, the clause boundaries. Decision 56 leaves
+      the verb and pattern lists to the PI: **approval is pending**. `tests/test_refhits_claims.py` pins what they decide on
+      real sentences.
+    - **Validation (provisional).** `tests/fixtures/annotation/claims/validation_sample.tsv` holds 275 sentences drawn by a
+      seeded hash from the 39,555 experimentally evidenced `FUNCTION` sentences of the pinned file (150 of the category
+      `activity`, 125 of the others, for the PI and a second annotator: `validation_sample.blind.tsv` has no category).
+      One annotator, the one who wrote the patterns, read them blind (the sentence, the entry and its own names; 5 of the
+      275 not blind): 149 of the 150 sentences called `activity` are activities (0.993; the miss is ice nucleation, a
+      phase transition); of the 160 sentences that annotator called activity, the patterns call 149 (0.93; the others are
+      compound sentences where a membership pattern wins, a plural subject, "mediates the transport of"). A fresh draw of 60
+      `activity` sentences with another seed (`heldout_activity_check.tsv`), read after the patterns were final, gave 57
+      (0.95); two of its three misses were then fixed, the third is the complex as the agent. The decision's pass (two
+      annotators, `activity` precision of 0.90 or more) is **not yet met**: the second annotator and the PI have not read it.
+    - **Known limits of the rule as decided**: a membership pattern wins over an activity in the same sentence unless the
+      verb is "catalyzes" (432 experimentally evidenced sentences of the 2026_03 file have both, 428 of them with another verb; "Binds X and is required for
+      Y" is membership); a regulator or a transporter whose text says no assay is E3 (gliZ, gliA, atrC); "involved in" is
+      membership however specific the step ("pyr3 and pyr9 are involved in the conversion of ... through cycles of oxidation
+      and acetylation").
+    - **Measured** (2026-10-28, the whole Af293 tree of `GCF_000002655.1`, 1,066 genes, DIAMOND 2.2.8; base and branch both
+      re-run on a copy of the tree, the other annotators' caches reused and InterProScan not run, the base reproducing the
+      tree's own 72 E1 genes). Swiss-Prot Fungi: 4,363 of 38,451 entries experimental (12,724 before, none gained): of the
+      8,361 that lose it, 9 had an EC number only, 1 no category with experimental evidence, 83 a hedged activity among other
+      claims, and the rest experiments of cluster membership, a phenotype, a localisation or other statements (membership
+      alone 1,166, a phenotype alone 199). The reference hits of 123 genes at the E1 thresholds are withheld (258 genes had an
+      E1 candidate before, 149 have one now). Gene levels: E1 72 to 31, E2 9 to 14, E3 948 to 984, E5 37 unchanged (41 genes
+      leave E1: 5 to E2, 36 to E3; none enters); no role changes; 13 genes lose their `reaction_class` and 2 change it (it
+      comes only from an E1 reference). Of the 31 that stay, 24 rest on Swiss-Prot alone, 4 on MIBiG alone (3 of them on a
+      knock-out only: card T468), 1 on MITE alone and 2 on MITE and Swiss-Prot.
 
 ## 18. The eggNOG-mapper annotator (`eggnog_mapper`, T271)
 
