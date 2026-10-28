@@ -463,7 +463,7 @@ def _structure_problems(prediction: Any, *stages: str) -> list[str]:
 
 def structure_status(report: ChemicalStructureReport) -> StepStatus:
     """Chemical Structure: the structure routing is asked about every BGC, RAIChU about each BGC whose locus route is Assembled, BGC-MAP about each
-    structure RAIChU drew whole, the RiPP hunter about each BGC the route sent to it and PARAS (opt-in) about each BGC with an A domain.
+    structure RAIChU drew whole, the RiPP hunter about each BGC the route sent to it and PARAS (on by default since T453; a run with `--no-paras` is `not_requested`) about each BGC with an A domain.
     The A-domain predictors are not a tool of the status: a locus with no A domain has nothing to call."""
     routing = Tally("structure_routing", "Structure routing", required=True)
     raichu = Tally("raichu", "RAIChU")
@@ -521,7 +521,9 @@ def structure_status(report: ChemicalStructureReport) -> StepStatus:
                 paras.add_answered()
             else:
                 paras.add_missing("; ".join(_structure_problems(sp, "paras")) or None)
-    # PARAS is opt-in: a run that asked for it records `metadata.paras` and `paras_requested` on each record; none of it, and the run did not ask.
+    # PARAS is on by default (T453, decision 56): a run that asked for it records `metadata.paras` and `paras_requested` on each record; none
+    # of it means a run with `--no-paras` (or `paras.enabled: false`) or a report written before T453, so the tool is `not_requested` and never
+    # degrades the step. A domain PARAS declined (a call under the floor, `null`) is not a failure: the other predictors answered.
     if report.predictions and not isinstance(report.metadata.get("paras"), Mapping) and not (paras.answered or paras.missing):
         paras.add_not_asked(None)
     return build_status([tally.entry() for tally in (routing, raichu, bgc_map, ripp, paras)])

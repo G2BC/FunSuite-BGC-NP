@@ -1541,7 +1541,7 @@ describe('PARAS is on by default everywhere: launcher box, stage card and the ca
     const entry = jobManager.split('\n').find((l) => l.includes('"id": "paras"'));
     if (!entry || !/"stage": _STRUCTURE\b/.test(entry) || /"optIn": True/.test(entry)) found.push('a Chemical Structure card in job_manager.py that is not opt-in');
     if (!/_report_paras_status\(job_manager, job_id, report, report_json\)/.test(runner)) found.push('the card is filled from the Chemical Structure report');
-    if (/id: 'paras'|paras: '/.test(progress) || !/RESULT_CARD_IDS: readonly string\[\] = \[[^\]]*'raichu', 'paras', 'bgcmac'/.test(completion)) found.push('the completion text prints it from the card, as a result card (T453)');
+    if (/id: 'paras'|paras: '/.test(progress) || !/RESULT_CARD_IDS: readonly string\[\] = \[[^\]]*'raichu', 'paras', 'pikachu'/.test(completion)) found.push('the completion text prints it from the card, as a result card (T453)');
     // the About page names that it is on by default and the order
     if (!about.includes("name: 'PARAS / PARASECT (tool id: paras)'") || !about.includes('On by default:')) found.push('the About page says it is on by default');
     // the call as recorded: the score kind and the alternatives only when the producer wrote them, the numbers unchanged
@@ -1581,7 +1581,7 @@ describe('PARAS is on by default everywhere: launcher box, stage card and the ca
     some(mutated('home', 'paras && availability && !availability.paras.ready', 'false'), 'blocks the launch');
     some(mutated('jobManager', '"name": "PARAS (A-domain substrates, local)", "stage": _STRUCTURE},', '"name": "PARAS (A-domain substrates, local)", "stage": _STRUCTURE, "optIn": True},'), 'not opt-in');
     some(mutated('runner', '_report_paras_status(job_manager, job_id, report, report_json)', 'pass'), 'filled from the Chemical Structure report');
-    some(mutated('completion', "'raichu', 'paras', 'bgcmac'", "'raichu', 'bgcmac'"), 'completion text');
+    some(mutated('completion', "'raichu', 'paras', 'pikachu'", "'raichu', 'pikachu'"), 'completion text');
     some(mutated('progress', "export const ProgressPage", "const OPTIONAL = { paras: 'PARAS A-domain substrate calls' };\nexport const ProgressPage"), 'completion text');
     some(mutated('route', '...(scoreKind !== null && scoreType === null ? { scoreKind } : {})', 'scoreKind'), 'reads as before');
     some(mutated('table', 'as the predictor gave it{call.scoreKind ? `; score kind ${call.scoreKind}` : \'\'}', 'as the predictor gave it'), 'score kind is printed');
@@ -14391,6 +14391,11 @@ describe('A tool that could not run is said in the web, and no result component 
     assert.match(note, /data-testid="tool-states-panel"/);
     assert.match(note, /data-testid="not-requested-line"/);
     assert.match(note, /Not requested \(opt-in\): /);
+    // T453: PARAS is on by default, so a run that left it out turned it off: its own sentence, never "opt-in"
+    assert.match(note, /data-testid="turned-off-line"/);
+    assert.match(note, /Turned off \(on by default\): /);
+    assert.match(note, /DEFAULT_ON_TOOLS\.has\(t\.tool\)/);
+    assert.match(read('utils/toolStates.ts'), /DEFAULT_ON_TOOLS: ReadonlySet<ToolId> = new Set<ToolId>\(\['paras'\]\)/);
     // a list and a panel are sections named by their heading; they are never a role="alert" (a page that loads with a failed tool is not an interruption)
     assert.doesNotMatch(note, /role="alert"|role="status"/);
     assert.match(note, /aria-labelledby=\{headingId\}/);

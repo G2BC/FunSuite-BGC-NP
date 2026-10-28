@@ -114,6 +114,12 @@ export const TOOL_LABELS: Readonly<Record<ToolId, string>> = {
 export const OPT_IN_TOOLS: ReadonlySet<ToolId> = new Set<ToolId>(['chamois', 'deeppk', 'paras']);
 
 /**
+ * The tools of `OPT_IN_TOOLS` that are ON by default (T453, board decision 56: PARAS): a run that left one out turned it off (`--no-paras`),
+ * which is not "opt-in", so the page words it as turned off and never as "Not requested (opt-in)".
+ */
+export const DEFAULT_ON_TOOLS: ReadonlySet<ToolId> = new Set<ToolId>(['paras']);
+
+/**
  * How a run has PARAS (T243; ON BY DEFAULT since T453, board decision 56), per execution path: the sentence the About page, the CLI help and
  * the config share. It says why a record can lack a PARAS call: the run turned PARAS off, or the report was written before T453, when PARAS
  * was opt-in.
