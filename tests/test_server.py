@@ -97,7 +97,7 @@ class TestJobManager:
         assert job.status == "pending"
         # The job record names its stages by step id and says its layout (T253, decision 39); no stage runs yet.
         assert job.pipeline_layout == 5 and job.running_stages == []
-        assert len(job.tools) == 24  # InterProScan and SMIPS left BGC Mining's cards (decision 41, T316)
+        assert len(job.tools) == 23  # InterProScan and SMIPS left BGC Mining's cards (decision 41, T316); BGC-MAC's card left too (decision 55, T455)
         assert "interproscan" not in job.tools and "smips" not in job.tools
         assert "toucan" not in job.tools  # the Pfam-window classifier was removed
         # BGC Annotate's runner has a card of its own (T266): the stage a web job runs beside Chemical Structure.
@@ -107,7 +107,8 @@ class TestJobManager:
         assert job.tools["mibig_blast"].stage == "bgc-mining" and job.tools["mibig_blast"].status == "pending"
         assert job.tools["mibig_blast"].name == "MIBiG DIAMOND search (KnownClusterBlast scoring)"
         assert "icsbgc" in job.tools
-        assert "bgcmac" in job.tools
+        assert "bgcmac" not in job.tools  # BGC-MAC is retired from the web (decision 55, T455)
+        assert "bgcmap" in job.tools  # BGC-MAP stays (the user's decision of 2026-10-28)
         # NPClassifier (T38, a local run since T191) and ClassyFire (T39, a REST service) get a card each.
         assert "npclassifier" in job.tools
         assert job.tools["npclassifier"].stage == "chemical-classification"
@@ -442,9 +443,9 @@ class TestServerEndpoints:
             ),
             encoding="utf-8",
         )
-        # The CLI defaults, offline: no BGC-MAC, CHAMOIS, NPClassifier, ClassyFire or ADMET-AI call.
+        # The CLI defaults, offline: no BGC-MAC (opt-in since decision 55), CHAMOIS, NPClassifier, ClassyFire or ADMET-AI call.
         ChemicalClassifier().process_sample(
-            sample_dir, skip_bgc_mac=True, skip_npclassifier=True, skip_classyfire=True
+            sample_dir, skip_npclassifier=True, skip_classyfire=True
         )
         BioactivityPropertiesPredictor(skip_admet_ai=True).process_sample(sample_dir)
         chemical_classification = json.loads((sample_dir / "chemical_classification" / "chemical_classification.json").read_text(encoding="utf-8"))

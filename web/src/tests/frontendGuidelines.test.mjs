@@ -739,7 +739,7 @@ describe('The Chemical Classification and Bioactivity & Properties artifacts car
     assert.match(runner, /BIOACTIVITY_PROPERTIES_JSON = BIOACTIVITY_PROPERTIES_REPORT\n/);
     assert.match(stepReportsSource(), /BIOACTIVITY_PROPERTIES_DIR = Path\("bioactivity_properties"\)\n/);
     assert.match(stepReportsSource(), /BIOACTIVITY_PROPERTIES_REPORT = BIOACTIVITY_PROPERTIES_DIR \/ "bioactivity_properties\.json"\n/);
-    assert.match(runner, /f"\{mac_count\} BGC-MAC attention scored", str\(chemical_classification_out\)/);
+    assert.doesNotMatch(runner, /"bgcmac"|mac_count/, 'BGC-MAC is retired from the web (decision 55, T455): the runner fills no card of it');
     assert.match(runner, /_report_npclassifier_status\(job_manager, job_id, report3\.metadata, chemical_classification_out\)/);
     assert.match(runner, /_report_classyfire_status\(job_manager, job_id, report3\.metadata, chemical_classification_out\)/);
     assert.match(runner, /_report_admet_ai_status\(job_manager, job_id, report4\.metadata, bioactivity_properties_out\)/);
@@ -2607,7 +2607,7 @@ describe('A job that finished with problems, or failed, says so; an unreadable s
     assert.match(progress, /const hasWarnings = jobWarnings\.length > 0;/);
     // Since T415 the headings are worded by `completionHeading` (utils/completionSummary.ts), from the warnings AND the failed cards:
     // the page keeps no heading of its own, so a clean wording cannot be put back on a branch that a warning or a failed card reaches.
-    assert.match(progress, /const heading = completionHeading\(jobWarnings\.length, failedCardCount\(cards\)\);/);
+    assert.match(progress, /const heading = completionHeading\(jobWarnings\.length, failedCardCount\(cards\), degradedStageCount\(activeJob\)\);/);
     assert.doesNotMatch(progress, /Successfully|Execution Finished|All Steps of This Job|Pipeline Complete/, 'the page words no heading of a finished job: completionHeading does');
     const helper = read('utils/completionSummary.ts');
     const fn = helper.slice(helper.indexOf('export function completionHeading'), helper.indexOf('/** A job that ended without completing'));
@@ -2835,7 +2835,6 @@ describe('The progress page shows the server\'s cards, artifacts and times; the 
 
   it('describes a stage by what the job runs, from the server\'s list', () => {
     const tools = [
-      { id: 'bgcmac', name: 'BGC-MAC (Biosynthetic Ensemble)', stage: 'chemical-classification', status: 'pending' },
       { id: 'npclassifier', name: 'NPClassifier (upstream, local)', stage: 'chemical-classification', status: 'pending' },
       { id: 'classyfire', name: 'ClassyFire (ChemOnt REST service)', stage: 'chemical-classification', status: 'pending' },
       { id: 'chamois', name: 'CHAMOIS (ChemOnt classes from the BGC genes, local; optional)', stage: 'chemical-classification', status: 'pending', optIn: true },
@@ -2845,11 +2844,11 @@ describe('The progress page shows the server\'s cards, artifacts and times; the 
     // Before a job: every card, the opt-in one marked.
     assert.strictEqual(
       stageSummary(classification, tools),
-      'BGC-MAC, NPClassifier, ClassyFire, CHAMOIS (opt-in), MIBiG-hit class, FunSuite rule class'
+      'NPClassifier, ClassyFire, CHAMOIS (opt-in), MIBiG-hit class, FunSuite rule class'
     );
     // A job that did not ask for CHAMOIS has it bypassed: the stage no longer claims to run it.
     const bypassed = tools.map((t) => (t.id === 'chamois' ? { ...t, status: 'bypassed' } : t));
-    assert.strictEqual(stageSummary(classification, bypassed), 'BGC-MAC, NPClassifier, ClassyFire, MIBiG-hit class, FunSuite rule class');
+    assert.strictEqual(stageSummary(classification, bypassed), 'NPClassifier, ClassyFire, MIBiG-hit class, FunSuite rule class');
     // T168: the MIBiG DIAMOND search is a card of the server's list (BGC Mining's `alsoRuns` is empty), so the
     // stage names it once, from the cards, and the page keeps no card or tool name of its own for it.
     const miningStage = { id: 'bgc-mining', order: 1, title: 'BGC Mining', badge: 'Step 1', after: [], alsoRuns: [] };
@@ -11989,7 +11988,8 @@ describe('A step number is spelled in utils/steps.ts only; the stages and labels
     assert.match(progress, /const isPending = !isPassed && !isRunning && !isStopped;/);
     assert.match(progress, /\) : shownStage && !stageRuns\(shownStage, cards\) \? \(\s*<p className="text-xs text-slate-700 dark:text-slate-300">\{STAGE_NOT_RUN\}<\/p>/);
     // the state of a stage is said in words too, the icon being decorative
-    assert.match(progress, /\{hasJob && <span className="sr-only">\{`, \$\{STAGE_STATE_WORDS\[state\]\}`\}<\/span>\}/);
+    // T452: the screen-reader words of a stage carry the recorded level after the state word
+    assert.match(progress, /\{hasJob && <span className="sr-only">\{`, \$\{STAGE_STATE_WORDS\[state\]\}\$\{levelRecorded \? `, \$\{levelRecorded\.level\}` : ''\}`\}<\/span>\}/);
     // the completion text names the steps a web job does not run, never implies them (T304: from the helper, which words them from
     // the server's stages, in `utils/completionSummary.ts`; the claims of what the steps produced are gone: the cards' own lines)
     assert.match(read(path.join('utils', 'completionSummary.ts')), /if \(account\.notRun\.length > 0\) sentences\.push\(`Not run in a web job: \$\{account\.notRun\.join\(', '\)\}\.`\);/);
@@ -13568,7 +13568,7 @@ describe('The completion dialog is a modal dialog, a cancelled or failed job is 
     if (opens.length !== 1 || !(opens[0].index > completed && opens[0].index < elseBranch)) found.push('the dialog opens only on the completed branch of the poll');
 
     // ---- decision 3: the headings are worded from the cards too
-    if (!/const heading = completionHeading\(jobWarnings\.length, failedCardCount\(cards\)\);/.test(pageCode)) found.push('the headings come from completionHeading(warnings, failedCardCount(cards))');
+    if (!/const heading = completionHeading\(jobWarnings\.length, failedCardCount\(cards\), degradedStageCount\(activeJob\)\);/.test(pageCode)) found.push('the headings come from completionHeading(warnings, failedCardCount(cards), degradedStageCount(job))');
     if (!/const needsAttention = heading\.tone === 'attention';/.test(pageCode)) found.push('the tone is the heading\'s');
     if (!dialog.includes('{heading.badge}') || !banner.includes('{heading.banner}')) found.push('the badge, the dialog\'s heading and the banner\'s heading are the helper\'s');
     if (/Successfully|Execution Finished|All Steps of This Job|Pipeline Complete/.test(pageCode)) found.push('the page words no heading of a finished job');
@@ -13666,7 +13666,7 @@ describe('The completion dialog is a modal dialog, a cancelled or failed job is 
       // decision 3
       ['a success heading typed in the page', mutate('page', '                {heading.dialog}\n', "                {needsAttention ? heading.dialog : 'Execution Finished Successfully!'}\n"), 'words no heading'],
       ['the banner worded by the page', mutate('page', '                {heading.banner}\n', "                {'All Steps of This Job Completed Successfully!'}\n"), 'banner\'s heading'],
-      ['the heading ignores the cards', mutate('page', 'completionHeading(jobWarnings.length, failedCardCount(cards))', 'completionHeading(jobWarnings.length, 0)'), 'completionHeading(warnings'],
+      ['the heading ignores the cards', mutate('page', 'completionHeading(jobWarnings.length, failedCardCount(cards), degradedStageCount(activeJob))', 'completionHeading(jobWarnings.length, 0, 0)'), 'completionHeading(warnings'],
       ['the tone ignores the heading', mutate('page', "const needsAttention = heading.tone === 'attention';", 'const needsAttention = hasWarnings;'), 'the tone is the heading'],
       ['the banner frame follows the warnings alone', mutate('page', '            needsAttention\n              ? \'bg-amber-50', '            hasWarnings\n              ? \'bg-amber-50'), 'needsAttention'],
       ['the banner icon follows the warnings alone', mutate('page', '              {needsAttention ? (\n                <AlertCircle className="w-5 h-5" aria-hidden="true" />', '              {hasWarnings ? (\n                <AlertCircle className="w-5 h-5" aria-hidden="true" />'), 'follows the warnings alone'],
@@ -14161,7 +14161,7 @@ describe('BGC Annotate\'s results reach the pages that list clusters or summaris
     const found = [];
     const dash = s[DASHBOARD];
     must(found, dash, /import \{ BgcAnnotateCard \} from '\.\.\/components\/dashboard\/BgcAnnotateCard';/, 'the dashboard imports the card');
-    must(found, dash, /import \{ BGC_ANNOTATE, stepRoute \} from '\.\.\/utils\/steps';/, 'the dashboard takes the step page\'s address from the catalogue');
+    must(found, dash, /import \{ BGC_ANNOTATE, BGC_MINING, stepRoute \} from '\.\.\/utils\/steps';/, 'the dashboard takes the step page\'s address from the catalogue');
     must(found, dash, /const openAnnotateStep = \(\) => \{\s*const route = stepRoute\(BGC_ANNOTATE\);\s*if \(route !== null\) navigate\(route\);\s*\};/, 'the card opens the step page through the catalogue\'s route');
     must(found, dash, /<BgcAnnotateCard onOpenStep=\{openAnnotateStep\} \/>/, 'the dashboard shows the card');
     if (dash.indexOf('<BgcAnnotateCard') < dash.indexOf('<ToolOverlapMatrix') || dash.indexOf('<BgcAnnotateCard') > dash.indexOf('<TopHitsTable')) found.push('the card sits after the tool matrix and before the top hits');
@@ -14292,7 +14292,6 @@ describe('A tool that could not run is said in the web, and no result component 
    */
   const RESULT_COMPONENTS = [
     'components/classification/ChemotaxonomyTree.tsx',
-    'components/classification/BgcMacProbabilityBar.tsx',
     'components/classification/ChamoisClassesCard.tsx',
     'components/classification/ClassificationFacts.tsx',
     'components/bioactivity/BioactivityRadar.tsx',
@@ -14300,7 +14299,6 @@ describe('A tool that could not run is said in the web, and no result component 
     'components/bioactivity/LipinskiAuditCard.tsx',
     'components/bioactivity/MechanismTargetChips.tsx',
     'components/bioactivity/DeepPkProfileCard.tsx',
-    'components/discovery/BgcMacEnsembleChart.tsx',
     'components/discovery/GenomeBioactivityRadar.tsx',
     'components/discovery/ChemicalSpaceScatter.tsx',
   ];
@@ -14356,10 +14354,10 @@ describe('A tool that could not run is said in the web, and no result component 
       if (!new RegExp(`<ToolStatesPanel\\s+step="${step}"`).test(page)) found.push(`pages/DiscoveryPage.tsx: must say the state of each ${step} tool once (<ToolStatesPanel step="${step}" .../>)`);
     }
     // a column is guarded in its header and in every cell (two uses); a chart once; the table and the badge of a step with no record once each
-    for (const [guard, uses] of [['showScatter &&', 1], ['showRadar &&', 1], ['showMacChart &&', 1], ['macAnswered &&', 2], ['scoresAnswered &&', 2], ['!classificationNotRun &&', 2], ['!bioactivityNotRun &&', 2]]) {
+    for (const [guard, uses] of [['showScatter &&', 1], ['showRadar &&', 1], ['scoresAnswered &&', 2], ['!classificationNotRun &&', 2], ['!bioactivityNotRun &&', 2]]) {
       if (page.split(guard).length - 1 < uses) found.push(`pages/DiscoveryPage.tsx: a chart, column or table is drawn only when its tool has a value or the step has records (${guard}, ${uses} use${uses === 1 ? '' : 's'})`);
     }
-    if (/<(ChemicalSpaceScatter|GenomeBioactivityRadar|BgcMacEnsembleChart)\b/.test(page) && !/\{\(showScatter \|\| showRadar \|\| showMacChart\) && \(/.test(page)) {
+    if (/<(ChemicalSpaceScatter|GenomeBioactivityRadar)\b/.test(page) && !/\{\(showScatter \|\| showRadar\) && \(/.test(page)) {
       found.push('pages/DiscoveryPage.tsx: the grid of charts is drawn only when one chart has something to show');
     }
     // a cell that holds no value prints a state word, never a dash standing for a tool
@@ -14418,8 +14416,6 @@ describe('A tool that could not run is said in the web, and no result component 
     };
     const catches = (found, text) => assert.ok(found.some((f) => f.includes(text)), `expected a finding about "${text}", got ${JSON.stringify(found)}`);
     // a result component that draws a frame with nothing in it
-    catches(mutated('components/discovery/BgcMacEnsembleChart.tsx', 'if (totalScored === 0) return null;', ''), 'draws nothing for a record with nothing in it');
-    catches(mutated('components/classification/BgcMacProbabilityBar.tsx', 'if (!hasData) return null;', 'if (!hasData) return <div>BGC-MAC deep learning attention probabilities not computed for this cluster.</div>;'), 'draws an empty state of its own');
     catches(mutated('components/bioactivity/BioactivityRadar.tsx', 'if (!axes) return null;', 'if (!axes) return <BioactivityNotComputed />;'), 'draws an empty state of its own');
     catches(mutated('components/bioactivity/PhysicochemicalMetrics.tsx', ': null,\n      ideal: \'160', ": 'N/A',\n      ideal: '160"), 'draws an empty state of its own');
     catches(mutated('components/classification/ChamoisClassesCard.tsx', "if (!state || state.kind !== 'available') return null;", 'if (!state) return null;'), 'unless the tool answered');
@@ -14431,8 +14427,6 @@ describe('A tool that could not run is said in the web, and no result component 
     // a page that draws a chart, column or table with nothing in it, or says no tool state
     catches(mutated('pages/DiscoveryPage.tsx', '<ToolStatesPanel\n            step="chemical_classification"', '<span\n            data-step="chemical_classification"'), 'say the state of each chemical_classification tool once');
     catches(mutated('pages/DiscoveryPage.tsx', '<ToolStatesPanel\n            step="bioactivity_properties"', '<span\n            data-step="bioactivity_properties"'), 'say the state of each bioactivity_properties tool once');
-    catches(mutated('pages/DiscoveryPage.tsx', '{showMacChart && (', '{(true) && ('), 'showMacChart &&');
-    catches(mutated('pages/DiscoveryPage.tsx', '{macAnswered && <th scope="col" className="py-2.5 px-3">BGC-MAC Prediction</th>}', '<th scope="col" className="py-2.5 px-3">BGC-MAC Prediction</th>'), 'macAnswered &&');
     catches(mutated('pages/DiscoveryPage.tsx', '{scoresAnswered && <th scope="col" className="py-2.5 px-3">Top Predicted Bioactivity</th>}', '<th scope="col" className="py-2.5 px-3">Top Predicted Bioactivity</th>'), 'scoresAnswered &&');
     catches(mutated('pages/DiscoveryPage.tsx', '{!classificationNotRun && (\n            <div', '{(\n            <div'), '!classificationNotRun &&');
     // a record that gives no reason is worded as having one
@@ -14468,7 +14462,6 @@ describe('The Chemical Structure page and tab say which tool could not run and d
     'components/structure/ChemicalStructureTab.tsx',
     'components/discovery/MoleculeGallery.tsx',
     'components/discovery/TractabilityFunnel.tsx',
-    'components/discovery/BgcMacEnsembleChart.tsx',
     'components/discovery/ChemicalSpaceScatter.tsx',
     'components/discovery/GenomeBioactivityRadar.tsx',
   ]);
@@ -14984,5 +14977,229 @@ describe('the web counts the tools that detected a BGC through one helper, never
     caught(mutated(COUNTERS[2], '() => evidenceToolNames(bgc),', '() => Array.from(new Set((bgc.tool_predictions || []).map((t) => t.tool_name))),'), 'GenomicTrackCanvas.tsx: counts the distinct tool names');
     // a commented-out copy is not a count, and the helper itself may build the sets
     assert.deepStrictEqual(toolCountFindings({ ...sources, 'components/Other.tsx': '// new Set(b.tool_predictions.map((t) => t.tool_name))' }), []);
+  });
+});
+
+describe('BGC-MAC is retired from the web, and a BGC-MAP score is never shown without its training-set caveat (T455, decision 55)', () => {
+  // The user's decision of 2026-10-23 (decision 55): "Retire this tool. Do not delete everything. Keep BGC-MAC command line and snakemake as
+  // optional with info about correctness. Remove everything about BGC-MAC from the web frontend." The web runs no BGC-MAC, has no card, column,
+  // chart or text of it, and reads none of its record fields: they stay in `types/bgc.ts` as data-contract fields marked "not displayed", so a
+  // report from an older run, or from `funsuite chemical-classification --bgc-mac`, loads unchanged. The user's decision of 2026-10-28 on the same
+  // card: BGC-MAP stays as it is, and its training-set caveat is stated wherever its score is shown (`utils/bgcMapCaveat.ts`,
+  // `components/common/BgcMapCaveat.tsx`; `bgcMapCaveat.test.mjs` keeps the sentence equal to the Python constant).
+  const sources = {};
+  for (const file of getAllFiles(webSrcDir, ['.ts', '.tsx', '.css'])) {
+    const rel = path.relative(webSrcDir, file).split(path.sep).join('/');
+    if (rel.startsWith('tests/')) continue;
+    sources[rel] = fs.readFileSync(file, 'utf-8');
+  }
+  /** BGC-MAC in any spelling (a name, a field, a card id, a sentence, a comment) but BGC-MAP and the shared `bgc_mac_map` environment. */
+  const BGC_MAC = /bgc[-_ ]?mac(?![-_ ]?map)|bgcmac/i;
+  /** The one file that names it: the data contract, which marks the fields as not displayed. */
+  const CONTRACT = 'types/bgc.ts';
+  /** Files that read `bgc_map_match_score` and are covered by another that draws the caveat, with the reason. */
+  const COVERED = {
+    'components/structure/ChemicalStructureTab.tsx': 'it only decides whether the gauge is drawn; the gauge (BgcMapScorecard.tsx) and the structure card (ChemicalStructureViewer.tsx) each draw the score and the caveat',
+    'utils/toolStates.ts': 'it reads the score to say whether BGC-MAP answered, and draws nothing',
+  };
+
+  function bgcMacFindings(all) {
+    const out = [];
+    for (const [rel, text] of Object.entries(all)) {
+      if (rel === CONTRACT) continue;
+      const hit = BGC_MAC.exec(text);
+      if (hit) out.push(`${rel}: names BGC-MAC ("${hit[0]}"): the web shows nothing of it (decision 55); the data contract is ${CONTRACT}`);
+    }
+    for (const rel of Object.keys(all)) {
+      if (/BgcMac/i.test(rel)) out.push(`${rel}: a BGC-MAC component or file: the web has none (decision 55)`);
+    }
+    const contract = all[CONTRACT] ?? '';
+    if (!/BGC-MAC \(decision 55, T455\): NOT DISPLAYED\./.test(contract)) out.push(`${CONTRACT}: the BGC-MAC fields must be marked "NOT DISPLAYED" (decision 55)`);
+    for (const field of ['bgc_mac_prediction', 'bgc_mac_probabilities', 'bgc_mac_top_probability', 'bgc_mac_role', 'bgc_mac_correctness_note']) {
+      if (!new RegExp(`\\n  ${field}\\?:`).test(contract)) out.push(`${CONTRACT}: the contract must keep ${field} (an older report carries it and loads unchanged)`);
+    }
+    return out;
+  }
+
+  function caveatFindings(all) {
+    const out = [];
+    for (const [rel, text] of Object.entries(all)) {
+      const code = text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
+      if (rel === CONTRACT || !/\bbgc_map_match_score\b/.test(code)) continue;
+      if (COVERED[rel]) continue;
+      if (!/import \{ BgcMapCaveat \} from '[./]+\/common\/BgcMapCaveat';|import \{ BgcMapCaveat \} from '\.\/BgcMapCaveat';/.test(code) || !/<BgcMapCaveat\b/.test(code)) {
+        out.push(`${rel}: shows a BGC-MAP score and does not draw <BgcMapCaveat /> (the user's decision of 2026-10-28)`);
+      }
+    }
+    const component = all['components/common/BgcMapCaveat.tsx'] ?? '';
+    if (!/\{BGC_MAP_TRAINING_CAVEAT\}/.test(component) || !/from '\.\.\/\.\.\/utils\/bgcMapCaveat'/.test(component)) out.push('components/common/BgcMapCaveat.tsx: must print the one constant of utils/bgcMapCaveat.ts');
+    if (!/role="note"/.test(component) || !/text-caption/.test(component) || !/text-slate-700 dark:text-slate-300/.test(component)) out.push('components/common/BgcMapCaveat.tsx: a note at the caption size with a dual-theme colour pair');
+    for (const [rel, text] of Object.entries(all)) {
+      // the sentence is written once: no other file spells it
+      if (rel !== 'utils/bgcMapCaveat.ts' && rel !== CONTRACT && /trained on MIBiG 4\.0/.test(text)) out.push(`${rel}: spells the BGC-MAP caveat itself: import BGC_MAP_TRAINING_CAVEAT from utils/bgcMapCaveat.ts`);
+    }
+    for (const rel of ['components/structure/BgcMapScorecard.tsx', 'components/structure/ChemicalStructureViewer.tsx', 'components/discovery/MoleculeGallery.tsx', 'components/discovery/ChemicalSpaceScatter.tsx', 'components/explorer/BgcDataGrid.tsx']) {
+      if (!/<BgcMapCaveat\b/.test(all[rel] ?? '')) out.push(`${rel}: must draw <BgcMapCaveat /> where it shows a BGC-MAP score`);
+    }
+    // the import and each place the page describes BGC-MAP: the Help page twice (the step's list and the glossary), the About page once (its tool table)
+    for (const [rel, uses] of [['pages/HelpPage.tsx', 3], ['pages/AboutPipelinePage.tsx', 2]]) {
+      if (((all[rel] ?? '').match(/\bBGC_MAP_TRAINING_CAVEAT\b/g) || []).length < uses) out.push(`${rel}: describes BGC-MAP and must state its training-set caveat (BGC_MAP_TRAINING_CAVEAT, ${uses} mentions with the import)`);
+    }
+    return out;
+  }
+
+  it('shows nothing of BGC-MAC anywhere in web/src but the data contract, which marks its fields as not displayed', () => {
+    assert.ok(Object.keys(sources).length > 100 && sources[CONTRACT], 'the scan reads web/src');
+    assert.deepStrictEqual(bgcMacFindings(sources), []);
+  });
+
+  it('draws the BGC-MAP training-set caveat wherever a BGC-MAP score is shown', () => {
+    assert.deepStrictEqual(caveatFindings(sources), []);
+  });
+
+  it('runs its scans over mutated sources (the scans themselves)', () => {
+    const mutated = (rel, from, to, scan) => {
+      assert.ok(sources[rel].includes(from), `mutation anchor missing in ${rel}: ${from}`);
+      return scan({ ...sources, [rel]: sources[rel].replace(from, to) });
+    };
+    const caught = (found, text) => assert.ok(found.some((f) => f.includes(text)), `expected a finding about "${text}", got ${JSON.stringify(found)}`);
+    // BGC-MAC text, a card id, a field read, a component, each outside the contract
+    caught(mutated('pages/HomePage.tsx', "desc: 'NPClassifier (local)", "desc: 'BGC-MAC 6-class attention ensemble, NPClassifier (local)", bgcMacFindings), 'HomePage.tsx: names BGC-MAC');
+    caught(bgcMacFindings({ ...sources, 'utils/x.ts': "export const card = 'bgcmac';" }), 'utils/x.ts: names BGC-MAC');
+    caught(bgcMacFindings({ ...sources, 'utils/y.ts': 'const p = cc.bgc_mac_prediction;' }), 'utils/y.ts: names BGC-MAC');
+    caught(bgcMacFindings({ ...sources, 'components/classification/BgcMacProbabilityBar.tsx': 'export {};' }), 'a BGC-MAC component or file');
+    caught(bgcMacFindings({ ...sources, 'utils/z.ts': '// BGC-MAC says' }), 'utils/z.ts: names BGC-MAC');
+    // BGC-MAP and the shared environment are not BGC-MAC
+    assert.deepStrictEqual(bgcMacFindings({ ...sources, 'utils/ok.ts': "// BGC-MAP and the bgc_mac_map environment, funsuite-bgc-mac-map" }), []);
+    // the contract loses a field, or its mark
+    caught(mutated(CONTRACT, '  bgc_mac_role?: \'secondary_opinion\' | null;\n', '', bgcMacFindings), 'must keep bgc_mac_role');
+    caught(mutated(CONTRACT, 'BGC-MAC (decision 55, T455): NOT DISPLAYED.', 'BGC-MAC (decision 55, T455): shown.', bgcMacFindings), 'NOT DISPLAYED');
+    // a view that shows a score without the caveat, a copy of the sentence, a caveat that does not print the constant
+    caught(mutated('components/discovery/MoleculeGallery.tsx', '<BgcMapCaveat />', 'null', caveatFindings), 'MoleculeGallery.tsx');
+    caught(mutated('components/structure/BgcMapScorecard.tsx', '<BgcMapCaveat className="pt-3 border-t border-slate-100 dark:border-slate-800" />', '', caveatFindings), 'BgcMapScorecard.tsx');
+    caught(mutated('components/explorer/BgcDataGrid.tsx', "import { BgcMapCaveat } from '../common/BgcMapCaveat';\n", '', caveatFindings), 'BgcDataGrid.tsx');
+    caught(mutated('components/common/BgcMapCaveat.tsx', '{BGC_MAP_TRAINING_CAVEAT}', 'BGC-MAP is trained on MIBiG 4.0.', caveatFindings), 'must print the one constant');
+    caught(mutated('components/common/BgcMapCaveat.tsx', 'role="note"', '', caveatFindings), 'a note at the caption size');
+    caught(mutated('pages/HelpPage.tsx', '{BGC_MAP_TRAINING_CAVEAT}\n            </li>', '\n            </li>', caveatFindings), 'HelpPage.tsx');
+    caught(mutated('pages/AboutPipelinePage.tsx', '${BGC_MAP_TRAINING_CAVEAT} ', '', caveatFindings), 'AboutPipelinePage.tsx');
+    caught(caveatFindings({ ...sources, 'components/new/Score.tsx': 'export const S = (b) => <span>{b.structure_prediction?.bgc_map_match_score}</span>;' }), 'components/new/Score.tsx: shows a BGC-MAP score');
+    caught(caveatFindings({ ...sources, 'components/new/Copy.tsx': "export const C = 'BGC-MAP is trained on MIBiG 4.0';" }), 'spells the BGC-MAP caveat itself');
+  });
+});
+
+describe('Each step says its recorded status level, read by ONE module, and a REST result is labelled (T452)', () => {
+  // `step_status` (a report's) and `stage_status` (a web job's) are read ONLY in `utils/stepStatus.ts`; `components/common/StepStatusNote.tsx` draws the level
+  // (Complete / Degraded / Failed, with the tools that lack a result, the counts and the reasons the step recorded) on the page of each step and on the Progress
+  // page. `stepStatus.test.mjs` runs the reader over real records and `resultStates`-style rendering is checked in `stepStatusRender.test.mjs`; this block pins the
+  // wiring and the one-reader rule over mutated sources.
+  const ts = createRequire(import.meta.url)('typescript');
+  const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+  const HELPER = 'utils/stepStatus.ts';
+  const NOTE = 'components/common/StepStatusNote.tsx';
+  const PAGES = ['pages/DiscoveryPage.tsx', 'pages/DashboardPage.tsx', 'pages/BgcAnnotatePage.tsx', 'pages/ProgressPage.tsx'];
+  const allRels = () => {
+    const out = [];
+    const visit = (dir) => {
+      for (const entry of fs.readdirSync(path.join(webSrcDir, dir), { withFileTypes: true })) {
+        const rel = dir ? `${dir}/${entry.name}` : entry.name;
+        if (entry.isDirectory()) {
+          if (entry.name !== 'tests') visit(rel);
+        } else if (/\.tsx?$/.test(entry.name)) out.push(rel);
+      }
+    };
+    visit('');
+    return out;
+  };
+  const sources = () => Object.fromEntries(allRels().map((rel) => [rel, read(rel)]));
+  const walk = (node, fn) => {
+    fn(node);
+    ts.forEachChild(node, (child) => walk(child, fn));
+  };
+
+  /** Nobody but the helper reads the record: no `.step_status`, `.stage_status` or `['step_status']` access outside it (the types declare them). */
+  function readerFindings(all) {
+    const found = [];
+    for (const [name, code] of Object.entries(all)) {
+      if (name === HELPER || name === 'types/bgc.ts') continue;
+      const sf = ts.createSourceFile(name, code, ts.ScriptTarget.Latest, true, name.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+      const at = (node) => `${name}:${sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1}`;
+      walk(sf, (node) => {
+        if (ts.isPropertyAccessExpression(node) && (node.name.text === 'step_status' || node.name.text === 'stage_status')) found.push(`${at(node)} reads .${node.name.text}: ask ${HELPER}`);
+        if (ts.isElementAccessExpression(node) && ts.isStringLiteralLike(node.argumentExpression) && /^(step|stage)_status$/.test(node.argumentExpression.text)) found.push(`${at(node)} reads ['${node.argumentExpression.text}']: ask ${HELPER}`);
+      });
+    }
+    return found;
+  }
+
+  /** The pinned shapes of the pages and the component. */
+  function wiringFindings(all) {
+    const found = [];
+    const must = (rel, pattern, message) => {
+      if (!pattern.test(all[rel] ?? '')) found.push(`${rel}: ${message}`);
+    };
+    const note = all[NOTE] ?? '';
+    for (const step of ['CHEMICAL_STRUCTURE', 'CHEMICAL_CLASSIFICATION', 'BIOACTIVITY_PROPERTIES']) {
+      must('pages/DiscoveryPage.tsx', new RegExp(`<StepStatusPanel report=\\{report\\} step=\\{${step}\\} />`), `the page says the level of ${step}`);
+    }
+    must('pages/DashboardPage.tsx', /<StepStatusPanel report=\{report\} step=\{BGC_MINING\} \/>/, 'the dashboard says the level of BGC Mining');
+    must('pages/BgcAnnotatePage.tsx', /<StepStatusPanel report=\{report\} step=\{BGC_ANNOTATE\} \/>/, 'the BGC Annotate page says its level');
+    must('pages/ProgressPage.tsx', /const levelRecorded = stageStatusOf\(activeJob, s\.id\);/, 'a stage card reads the level the job recorded');
+    must('pages/ProgressPage.tsx', /<StepStatusChip level=\{levelRecorded\.level\} compact \/>/, 'the stage card shows the level chip');
+    must('pages/ProgressPage.tsx', /<StageStatusLine\s+title=\{shownStage\.title\}\s+status=\{stageStatusOf\(activeJob, shownStage\.id\)\}/, 'the stage panel says the level with the step\'s sentence');
+    must('pages/ProgressPage.tsx', /degradedStageCount\(activeJob\)/, 'a degraded step is not worded under a success heading');
+    // the component: a status of its own sentence, tools that lack a result with their reasons, the not-requested line, the REST label; a step that records none says so
+    must(NOTE, /data-testid="step-status-not-recorded"/, 'a step with no recorded level says so in one sentence');
+    must(NOTE, /data-testid="rest-label"/, 'a REST service\'s result is labelled non-reproducible');
+    must(NOTE, /is a REST service: not reproducible\./, 'the label says it is not reproducible');
+    must(NOTE, /aria-labelledby=\{headingId\}/, 'the status is a section named by its heading');
+    must(NOTE, /<Icon className=\{`w-3\.5 h-3\.5 \$\{icon\}`\} aria-hidden="true" \/>/, 'the level icon is decorative: the word is the state');
+    // every colour utility of a level's chip and box (border, fill, text) has its dark: pair (dual-theme parity)
+    for (const table of ['LEVEL_CHIP', 'LEVEL_BOX']) {
+      const start = note.indexOf(`const ${table}`);
+      const block = start >= 0 ? note.slice(start, note.indexOf('};', start)) : '';
+      for (const level of ['complete', 'degraded', 'failed']) {
+        const tokens = (block.match(new RegExp(`${level}: '([^']*)'`)) ?? [, ''])[1].split(/\s+/).filter(Boolean);
+        const light = new Set(tokens.filter((t) => /^(border|bg|text)-/.test(t)).map((t) => t.split('-')[0]));
+        const dark = new Set(tokens.filter((t) => /^dark:(border|bg|text)-/.test(t)).map((t) => t.slice(5).split('-')[0]));
+        if (light.size === 0) found.push(`${NOTE}: ${table}.${level} has no colour classes`);
+        for (const utility of light) if (!dark.has(utility)) found.push(`${NOTE}: the ${level} tone of ${table} has no dark: pair for ${utility}-*`);
+      }
+    }
+    if (/(?:^|[\s'"`])(?:opacity-\d|animate-pulse)/.test(note)) found.push(`${NOTE}: a state is never drawn with opacity (T157)`);
+    if (/text-\[(?:9|10)px\]/.test(note)) found.push(`${NOTE}: text under the 12.33 px floor`);
+    return found;
+  }
+
+  it('reads step_status and stage_status in utils/stepStatus.ts only', () => {
+    assert.deepStrictEqual(readerFindings(sources()), []);
+  });
+
+  it('wires the level into the page of each step, the Progress stage card and the completion heading', () => {
+    const all = sources();
+    for (const rel of [HELPER, NOTE, ...PAGES]) assert.ok(all[rel], `${rel} exists`);
+    assert.deepStrictEqual(wiringFindings(all), []);
+  });
+
+  it('fails a read of the record outside the helper and a page that loses its status (the scans themselves)', () => {
+    const all = sources();
+    const caught = (found, text) => assert.ok(found.some((f) => f.includes(text)), `expected a finding about "${text}", got ${JSON.stringify(found)}`);
+    caught(readerFindings({ ...all, 'components/Other.tsx': 'export const f = (r) => r.metadata?.step_status;' }), 'reads .step_status');
+    caught(readerFindings({ ...all, 'components/Other.tsx': 'export const f = (j) => j.stage_status;' }), 'reads .stage_status');
+    caught(readerFindings({ ...all, 'components/Other.tsx': "export const f = (r) => r.metadata['step_status'];" }), "reads ['step_status']");
+    assert.deepStrictEqual(readerFindings({ ...all, 'components/Other.tsx': '// r.step_status' }), []);
+    const drop = (rel, from, to = '') => {
+      assert.ok(all[rel].includes(from), `mutation anchor missing in ${rel}: ${from}`);
+      return wiringFindings({ ...all, [rel]: all[rel].replace(from, to) });
+    };
+    caught(drop('pages/DiscoveryPage.tsx', '<StepStatusPanel report={report} step={CHEMICAL_CLASSIFICATION} />'), 'the page says the level of CHEMICAL_CLASSIFICATION');
+    caught(drop('pages/DashboardPage.tsx', '<StepStatusPanel report={report} step={BGC_MINING} />'), 'the dashboard says the level of BGC Mining');
+    caught(drop('pages/BgcAnnotatePage.tsx', '<StepStatusPanel report={report} step={BGC_ANNOTATE} />'), 'the BGC Annotate page says its level');
+    caught(drop('pages/ProgressPage.tsx', '<StepStatusChip level={levelRecorded.level} compact />', ''), 'the stage card shows the level chip');
+    caught(drop('pages/ProgressPage.tsx', 'degradedStageCount(activeJob)', '0'), 'a degraded step is not worded under a success heading');
+    caught(drop(NOTE, 'data-testid="rest-label"'), 'a REST service\'s result is labelled non-reproducible');
+    caught(drop(NOTE, 'data-testid="step-status-not-recorded"'), 'a step with no recorded level says so in one sentence');
+    caught(drop(NOTE, 'aria-hidden="true" />', '/>'), 'the level icon is decorative');
+    caught(drop(NOTE, 'degraded: \'border-amber-700 dark:border-amber-400', 'degraded: \'border-amber-700'), 'the degraded tone of LEVEL_CHIP has no dark: pair for border-*');
+    caught(drop(NOTE, 'compact = false', 'compact = false}) => { const x = "opacity-60"; return ({ level, compact }'), 'never drawn with opacity');
   });
 });

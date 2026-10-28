@@ -1,0 +1,673 @@
+{
+ "chemicalStructure/mapnotready": {
+  "chemical_structure": {
+   "structure_routing": {
+    "answered": 3,
+    "failed": 0,
+    "no_answer": 0,
+    "skipped": 0,
+    "not_requested": 0,
+    "withheld": 0,
+    "no_input": 0
+   },
+   "raichu": {
+    "answered": 1,
+    "failed": 0,
+    "no_answer": 0,
+    "skipped": 0,
+    "not_requested": 0,
+    "withheld": 2,
+    "no_input": 0
+   },
+   "bgc_map": {
+    "answered": 0,
+    "failed": 1,
+    "no_answer": 0,
+    "skipped": 0,
+    "not_requested": 0,
+    "withheld": 2,
+    "no_input": 0
+   },
+   "paras": {
+    "answered": 0,
+    "failed": 0,
+    "no_answer": 0,
+    "skipped": 0,
+    "not_requested": 3,
+    "withheld": 0,
+    "no_input": 0
+   }
+  }
+ },
+ "chemicalStructure/mapok": {
+  "chemical_structure": {
+   "structure_routing": {
+    "answered": 1,
+    "failed": 0,
+    "no_answer": 0,
+    "skipped": 0,
+    "not_requested": 0,
+    "withheld": 0,
+    "no_input": 0
+   },
+   "raichu": {
+    "answered": 1,
+    "failed": 0,
+    "no_answer": 0,
+    "skipped": 0,
+    "not_requested": 0,
+    "withheld": 0,
+    "no_input": 0
+   },
+   "bgc_map": {
+    "answered": 1,
+    "failed": 0,
+    "no_answer": 0,
+    "skipped": 0,
+    "not_requested": 0,
+    "withheld": 0,
+    "no_input": 0
+   },
+   "paras": {
+    "answered": 0,
+    "failed": 0,
+    "no_answer": 0,
+    "skipped": 0,
+    "not_requested": 1,
+    "withheld": 0,
+    "no_input": 0
+   }
+  }
+ },
+ "chemicalStructure/notrun": {
+  "chemical_structure": {
+   "structure_routing": {
+    "answered": 0,
+    "failed": 0,
+    "no_answer": 0,
+    "skipped": 0,
+    "not_requested": 0,
+    "withheld": 0,
+    "no_input": 0
+   },
+   "raichu": {
+    "answered": 0,
+    "failed": 0,
+    "no_answer": 0,
+    "skipped": 0,
+    "not_requested": 0,
+    "withheld": 0,
+    "no_input": 0
+   },
+   "bgc_map": {
+    "answered": 0,
+    "failed": 0,
+    "no_answer": 0,
+    "skipped": 0,
+    "not_requested": 0,
+    "withheld": 0,
+    "no_input": 0
+   }
+  }
+ },
+ "chemicalStructure/older": {
+  "chemical_structure": {
+   "structure_routing": {
+    "answered": 9,
+    "failed": 0,
+    "no_answer": 0,
+    "skipped": 0,
+    "not_requested": 0,
+    "withheld": 0,
+    "no_input": 0
+   },
+   "raichu": {
+    "answered": 1,
+    "failed": 0,
+    "no_answer": 0,
+    "skipped": 0,
+    "not_requested": 0,
+    "withheld": 8,
+    "no_input": 0
+   },
+   "bgc_map": {
+    "answered": 0,
+    "failed": 0,
+    "no_answer": 1,
+    "skipped": 0,
+    "not_requested": 0,
+    "withheld": 8,
+    "no_input": 0
+   },
+   "paras": {
+    "answered": 0,
+    "failed": 0,
+    "no_answer": 0,
+    "skipped": 0,
+    "not_requested": 9,
+    "withheld": 0,
+    "no_input": 0
+   }
+  }
+ },
+ "chemicalStructure/paras": {
+  "chemical_structure": {
+   "structure_routing": {
+    "answered": 9,
+    "failed": 0,
+    "no_answer": 0,
+    "skipped": 0,
+    "not_requested": 0,
+    "withheld": 0,
+    "no_input": 0
+   },
+   "raichu": {
+    "answered": 1,
+    "failed": 0,
+    "no_answer": 0,
+    "skipped": 0,
+    "not_requested": 0,
+    "withheld": 8,
+    "no_input": 0
+   },
+   "bgc_map": {
+    "answered": 0,
+    "failed": 0,
+    "no_answer": 0,
+    "skipped": 1,
+    "not_requested": 0,
+    "withheld": 8,
+    "no_input": 0
+   },
+   "paras": {
+    "answered": 3,
+    "failed": 0,
+    "no_answer": 0,
+    "skipped": 0,
+    "not_requested": 0,
+    "withheld": 0,
+    "no_input": 0
+   }
+  }
+ },
+ "chemicalStructure/routefail": {
+  "chemical_structure": {
+   "structure_routing": {
+    "answered": 0,
+    "failed": 9,
+    "no_answer": 0,
+    "skipped": 0,
+    "not_requested": 0,
+    "withheld": 0,
+    "no_input": 0
+   },
+   "raichu": {
+    "answered": 0,
+    "failed": 0,
+    "no_answer": 0,
+    "skipped": 0,
+    "not_requested": 0,
+    "withheld": 9,
+    "no_input": 0
+   },
+   "bgc_map": {
+    "answered": 0,
+    "failed": 0,
+    "no_answer": 0,
+    "skipped": 0,
+    "not_requested": 0,
+    "withheld": 9,
+    "no_input": 0
+   },
+   "paras": {
+    "answered": 0,
+    "failed": 0,
+    "no_answer": 0,
+    "skipped": 0,
+    "not_requested": 9,
+    "withheld": 0,
+    "no_input": 0
+   }
+  }
+ },
+ "chemicalStructure/skipall": {
+  "chemical_structure": {
+   "structure_routing": {
+    "answered": 9,
+    "failed": 0,
+    "no_answer": 0,
+    "skipped": 0,
+    "not_requested": 0,
+    "withheld": 0,
+    "no_input": 0
+   },
+   "raichu": {
+    "answered": 0,
+    "failed": 0,
+    "no_answer": 0,
+    "skipped": 1,
+    "not_requested": 0,
+    "withheld": 8,
+    "no_input": 0
+   },
+   "bgc_map": {
+    "answered": 0,
+    "failed": 0,
+    "no_answer": 0,
+    "skipped": 0,
+    "not_requested": 0,
+    "withheld": 8,
+    "no_input": 1
+   },
+   "paras": {
+    "answered": 0,
+    "failed": 0,
+    "no_answer": 0,
+    "skipped": 0,
+    "not_requested": 9,
+    "withheld": 0,
+    "no_input": 0
+   }
+  }
+ },
+ "chemicalStructure/skipmap": {
+  "chemical_structure": {
+   "structure_routing": {
+    "answered": 9,
+    "failed": 0,
+    "no_answer": 0,
+    "skipped": 0,
+    "not_requested": 0,
+    "withheld": 0,
+    "no_input": 0
+   },
+   "raichu": {
+    "answered": 1,
+    "failed": 0,
+    "no_answer": 0,
+    "skipped": 0,
+    "not_requested": 0,
+    "withheld": 8,
+    "no_input": 0
+   },
+   "bgc_map": {
+    "answered": 0,
+    "failed": 0,
+    "no_answer": 0,
+    "skipped": 1,
+    "not_requested": 0,
+    "withheld": 8,
+    "no_input": 0
+   },
+   "paras": {
+    "answered": 0,
+    "failed": 0,
+    "no_answer": 0,
+    "skipped": 0,
+    "not_requested": 9,
+    "withheld": 0,
+    "no_input": 0
+   }
+  }
+ },
+ "toolStates/cfdown": {
+  "bioactivity_properties": {
+   "pikachu": {
+    "answered": 1,
+    "failed": 0,
+    "no_answer": 0,
+    "skipped": 0,
+    "not_requested": 0,
+    "withheld": 8,
+    "no_input": 0
+   },
+   "admet_ai": {
+    "answered": 1,
+    "failed": 0,
+    "no_answer": 0,
+    "skipped": 0,
+    "not_requested": 0,
+    "withheld": 8,
+    "no_input": 0
+   },
+   "deeppk": {
+    "answered": 0,
+    "failed": 0,
+    "no_answer": 0,
+    "skipped": 0,
+    "not_requested": 9,
+    "withheld": 0,
+    "no_input": 0
+   }
+  },
+  "chemical_classification": {
+   "npclassifier": {
+    "answered": 1,
+    "failed": 0,
+    "no_answer": 0,
+    "skipped": 0,
+    "not_requested": 0,
+    "withheld": 8,
+    "no_input": 0
+   },
+   "classyfire": {
+    "answered": 0,
+    "failed": 1,
+    "no_answer": 0,
+    "skipped": 0,
+    "not_requested": 0,
+    "withheld": 8,
+    "no_input": 0
+   },
+   "chamois": {
+    "answered": 0,
+    "failed": 0,
+    "no_answer": 0,
+    "skipped": 0,
+    "not_requested": 9,
+    "withheld": 0,
+    "no_input": 0
+   }
+  }
+ },
+ "toolStates/cfdown_macfail": {
+  "bioactivity_properties": {
+   "pikachu": {
+    "answered": 1,
+    "failed": 0,
+    "no_answer": 0,
+    "skipped": 0,
+    "not_requested": 0,
+    "withheld": 8,
+    "no_input": 0
+   },
+   "admet_ai": {
+    "answered": 1,
+    "failed": 0,
+    "no_answer": 0,
+    "skipped": 0,
+    "not_requested": 0,
+    "withheld": 8,
+    "no_input": 0
+   },
+   "deeppk": {
+    "answered": 0,
+    "failed": 0,
+    "no_answer": 0,
+    "skipped": 0,
+    "not_requested": 9,
+    "withheld": 0,
+    "no_input": 0
+   }
+  },
+  "chemical_classification": {
+   "npclassifier": {
+    "answered": 1,
+    "failed": 0,
+    "no_answer": 0,
+    "skipped": 0,
+    "not_requested": 0,
+    "withheld": 8,
+    "no_input": 0
+   },
+   "classyfire": {
+    "answered": 0,
+    "failed": 1,
+    "no_answer": 0,
+    "skipped": 0,
+    "not_requested": 0,
+    "withheld": 8,
+    "no_input": 0
+   },
+   "chamois": {
+    "answered": 0,
+    "failed": 0,
+    "no_answer": 0,
+    "skipped": 0,
+    "not_requested": 9,
+    "withheld": 0,
+    "no_input": 0
+   }
+  }
+ },
+ "toolStates/cfok": {
+  "bioactivity_properties": {
+   "pikachu": {
+    "answered": 1,
+    "failed": 0,
+    "no_answer": 0,
+    "skipped": 0,
+    "not_requested": 0,
+    "withheld": 8,
+    "no_input": 0
+   },
+   "admet_ai": {
+    "answered": 1,
+    "failed": 0,
+    "no_answer": 0,
+    "skipped": 0,
+    "not_requested": 0,
+    "withheld": 8,
+    "no_input": 0
+   },
+   "deeppk": {
+    "answered": 0,
+    "failed": 0,
+    "no_answer": 0,
+    "skipped": 0,
+    "not_requested": 9,
+    "withheld": 0,
+    "no_input": 0
+   }
+  },
+  "chemical_classification": {
+   "npclassifier": {
+    "answered": 1,
+    "failed": 0,
+    "no_answer": 0,
+    "skipped": 0,
+    "not_requested": 0,
+    "withheld": 8,
+    "no_input": 0
+   },
+   "classyfire": {
+    "answered": 1,
+    "failed": 0,
+    "no_answer": 0,
+    "skipped": 0,
+    "not_requested": 0,
+    "withheld": 8,
+    "no_input": 0
+   },
+   "chamois": {
+    "answered": 0,
+    "failed": 0,
+    "no_answer": 0,
+    "skipped": 0,
+    "not_requested": 9,
+    "withheld": 0,
+    "no_input": 0
+   }
+  }
+ },
+ "toolStates/mac": {
+  "bioactivity_properties": {
+   "pikachu": {
+    "answered": 1,
+    "failed": 0,
+    "no_answer": 0,
+    "skipped": 0,
+    "not_requested": 0,
+    "withheld": 8,
+    "no_input": 0
+   },
+   "admet_ai": {
+    "answered": 1,
+    "failed": 0,
+    "no_answer": 0,
+    "skipped": 0,
+    "not_requested": 0,
+    "withheld": 8,
+    "no_input": 0
+   },
+   "deeppk": {
+    "answered": 0,
+    "failed": 0,
+    "no_answer": 0,
+    "skipped": 0,
+    "not_requested": 9,
+    "withheld": 0,
+    "no_input": 0
+   }
+  },
+  "chemical_classification": {
+   "npclassifier": {
+    "answered": 1,
+    "failed": 0,
+    "no_answer": 0,
+    "skipped": 0,
+    "not_requested": 0,
+    "withheld": 8,
+    "no_input": 0
+   },
+   "classyfire": {
+    "answered": 0,
+    "failed": 0,
+    "no_answer": 0,
+    "skipped": 9,
+    "not_requested": 0,
+    "withheld": 0,
+    "no_input": 0
+   },
+   "chamois": {
+    "answered": 0,
+    "failed": 0,
+    "no_answer": 0,
+    "skipped": 0,
+    "not_requested": 9,
+    "withheld": 0,
+    "no_input": 0
+   }
+  }
+ },
+ "toolStates/notrun": {
+  "bioactivity_properties": {
+   "pikachu": {
+    "answered": 0,
+    "failed": 0,
+    "no_answer": 0,
+    "skipped": 0,
+    "not_requested": 0,
+    "withheld": 0,
+    "no_input": 0
+   },
+   "admet_ai": {
+    "answered": 0,
+    "failed": 0,
+    "no_answer": 0,
+    "skipped": 0,
+    "not_requested": 0,
+    "withheld": 0,
+    "no_input": 0
+   },
+   "deeppk": {
+    "answered": 0,
+    "failed": 0,
+    "no_answer": 0,
+    "skipped": 0,
+    "not_requested": 0,
+    "withheld": 0,
+    "no_input": 0
+   }
+  },
+  "chemical_classification": {
+   "npclassifier": {
+    "answered": 0,
+    "failed": 0,
+    "no_answer": 0,
+    "skipped": 0,
+    "not_requested": 0,
+    "withheld": 0,
+    "no_input": 0
+   },
+   "classyfire": {
+    "answered": 0,
+    "failed": 0,
+    "no_answer": 0,
+    "skipped": 0,
+    "not_requested": 0,
+    "withheld": 0,
+    "no_input": 0
+   },
+   "chamois": {
+    "answered": 0,
+    "failed": 0,
+    "no_answer": 0,
+    "skipped": 0,
+    "not_requested": 0,
+    "withheld": 0,
+    "no_input": 0
+   }
+  }
+ },
+ "toolStates/skipall": {
+  "bioactivity_properties": {
+   "pikachu": {
+    "answered": 1,
+    "failed": 0,
+    "no_answer": 0,
+    "skipped": 0,
+    "not_requested": 0,
+    "withheld": 8,
+    "no_input": 0
+   },
+   "admet_ai": {
+    "answered": 0,
+    "failed": 0,
+    "no_answer": 0,
+    "skipped": 1,
+    "not_requested": 0,
+    "withheld": 0,
+    "no_input": 8
+   },
+   "deeppk": {
+    "answered": 0,
+    "failed": 0,
+    "no_answer": 0,
+    "skipped": 0,
+    "not_requested": 9,
+    "withheld": 0,
+    "no_input": 0
+   }
+  },
+  "chemical_classification": {
+   "npclassifier": {
+    "answered": 0,
+    "failed": 0,
+    "no_answer": 0,
+    "skipped": 9,
+    "not_requested": 0,
+    "withheld": 0,
+    "no_input": 0
+   },
+   "classyfire": {
+    "answered": 0,
+    "failed": 0,
+    "no_answer": 0,
+    "skipped": 9,
+    "not_requested": 0,
+    "withheld": 0,
+    "no_input": 0
+   },
+   "chamois": {
+    "answered": 0,
+    "failed": 0,
+    "no_answer": 0,
+    "skipped": 0,
+    "not_requested": 9,
+    "withheld": 0,
+    "no_input": 0
+   }
+  }
+ }
+}

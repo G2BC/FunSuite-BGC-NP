@@ -2912,7 +2912,8 @@ class TestMasprCli:
             "funsuite_bgc_np.cli.ChemicalStructurePredictor",
             lambda **kw: SimpleNamespace(
                 process_sample=lambda **k: SimpleNamespace(
-                    total_bgcs=0, tier_a_eligible_count=0, tier_a_bypassed_count=0, predictions=[], route_counts=None, metadata={}
+                    total_bgcs=0, tier_a_eligible_count=0, tier_a_bypassed_count=0, predictions=[], route_counts=None, metadata={},
+                    step_status=None,
                 )
             ),
         )

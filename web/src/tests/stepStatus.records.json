@@ -1,0 +1,696 @@
+{
+ "af293_degraded_chemical_structure": {
+  "level": "degraded",
+  "method": "funsuite-heuristic:step-status",
+  "unit": "bgc",
+  "summary": "RiPP precursor hunter answered 0 of 2 BGCs (RiPP precursor search not run, no antiSMASH region GenBank to read: no antiSMASH region of scaffold NC_007199.1 overlaps the BGC's span 173570-176207 (NC_007199.1.region001.gbk 75194-133698; NC_00719\u2026; +1 other reason(s)). Answered every eligible item: Structure routing, RAIChU. Not requested: BGC-MAP, PARAS.",
+  "tools": [
+   {
+    "tool": "structure_routing",
+    "label": "Structure routing",
+    "state": "answered",
+    "required": true,
+    "supporting": false,
+    "eligible": 53,
+    "answered": 53,
+    "missing": 0,
+    "reasons": [],
+    "note": null,
+    "rest": null
+   },
+   {
+    "tool": "raichu",
+    "label": "RAIChU",
+    "state": "answered",
+    "required": false,
+    "supporting": false,
+    "eligible": 4,
+    "answered": 4,
+    "missing": 0,
+    "reasons": [],
+    "note": null,
+    "rest": null
+   },
+   {
+    "tool": "bgc_map",
+    "label": "BGC-MAP",
+    "state": "not_requested",
+    "required": false,
+    "supporting": false,
+    "eligible": 0,
+    "answered": 0,
+    "missing": 0,
+    "reasons": [
+     {
+      "reason": "skipped (--skip-bgc-map)",
+      "http_status": null,
+      "count": 4
+     }
+    ],
+    "note": null,
+    "rest": null
+   },
+   {
+    "tool": "ripp_hunter",
+    "label": "RiPP precursor hunter",
+    "state": "failed",
+    "required": false,
+    "supporting": false,
+    "eligible": 2,
+    "answered": 0,
+    "missing": 2,
+    "reasons": [
+     {
+      "reason": "RiPP precursor search not run, no antiSMASH region GenBank to read: no antiSMASH region of scaffold NC_007199.1 overlaps the BGC's span 173570-176207 (NC_007199.1.region001.gbk 75194-133698; NC_007199.1.region002.gbk 718395-783511; NC_007199.1.region003.gbk 1971541-2056507; NC_007199.1.region004.gbk 2273973-2410042; NC_007199.1.region005.gbk 2983593-3065305; NC_007199.1.region006.gbk 3521104-3588495; it has no antiSMASH evidence)",
+      "http_status": null,
+      "count": 1
+     },
+     {
+      "reason": "RiPP precursor search not run, no antiSMASH region GenBank to read: no antiSMASH region of scaffold NC_007201.1 overlaps the BGC's span 1545901-1552980 (NC_007201.1.region001.gbk 1-164248; NC_007201.1.region002.gbk 400403-463447; NC_007201.1.region003.gbk 572582-667026; it has no antiSMASH evidence)",
+      "http_status": null,
+      "count": 1
+     }
+    ],
+    "note": null,
+    "rest": null
+   },
+   {
+    "tool": "paras",
+    "label": "PARAS",
+    "state": "not_requested",
+    "required": false,
+    "supporting": false,
+    "eligible": 0,
+    "answered": 0,
+    "missing": 0,
+    "reasons": [],
+    "note": null,
+    "rest": null
+   }
+  ]
+ },
+ "af293_degraded_chemical_classification": {
+  "level": "degraded",
+  "method": "funsuite-heuristic:step-status",
+  "unit": "bgc",
+  "summary": "ClassyFire answered 0 of 4 BGCs (ClassyFire gave no usable answer for entity VDMMFAOUINDEGC-UFBFGSQYSA-N at https://cfb.fiehnlab.ucdavis.edu after 1 attempt(s): ClassyFire answered entity VDMMFAOUINDEGC-UHFFFAOYSA-N to a request for\u2026; +3 other reason(s)). Answered every eligible item: NP-Classifier. Not requested: BGC-MAC, CHAMOIS.",
+  "tools": [
+   {
+    "tool": "npclassifier",
+    "label": "NP-Classifier",
+    "state": "answered",
+    "required": false,
+    "supporting": false,
+    "eligible": 4,
+    "answered": 4,
+    "missing": 0,
+    "reasons": [],
+    "note": null,
+    "rest": null
+   },
+   {
+    "tool": "classyfire",
+    "label": "ClassyFire",
+    "state": "failed",
+    "required": false,
+    "supporting": false,
+    "eligible": 4,
+    "answered": 0,
+    "missing": 4,
+    "reasons": [
+     {
+      "reason": "ClassyFire gave no usable answer for entity VDMMFAOUINDEGC-UFBFGSQYSA-N at https://cfb.fiehnlab.ucdavis.edu after 1 attempt(s): ClassyFire answered entity VDMMFAOUINDEGC-UHFFFAOYSA-N to a request for VDMMFAOUINDEGC-UFBFGSQYSA-N",
+      "http_status": 200,
+      "count": 1
+     },
+     {
+      "reason": "ClassyFire gave no usable answer for entity LSGOTAXPWMCUCK-RYUDHWBXSA-N at https://cfb.fiehnlab.ucdavis.edu after 1 attempt(s): ClassyFire answered entity LSGOTAXPWMCUCK-UHFFFAOYSA-N to a request for LSGOTAXPWMCUCK-RYUDHWBXSA-N",
+      "http_status": 200,
+      "count": 1
+     },
+     {
+      "reason": "ClassyFire gave no usable answer for query submission for ZSZWJQYSSATHQJ-CURZRLIUSA-N after 3 attempt(s): HTTP 500 from ClassyFire for query submission for ZSZWJQYSSATHQJ-CURZRLIUSA-N, body '{\"status\":500,\"error\":\"Internal Server Error\"}' (the service is overloaded or its classifier back end is down)",
+      "http_status": 500,
+      "count": 1
+     },
+     {
+      "reason": "no ClassyFire entity for InChIKey GUSRNCDVNLCVEM-CENBSLRLSA-N; not submitted: query submission at http://classyfire.wishartlab.com is unavailable (ClassyFire gave no usable answer for query submission for ZSZWJQYSSATHQJ-CURZRLIUSA-N after 3 attempt(s): HTTP 500 from ClassyFire for query submission for ZSZWJQYSSATHQJ-CURZRLIUSA-N, body '{\"status\":500,\"error\":\"Internal Server Error\"}' (the service is overloaded or its classifier back end is down))",
+      "http_status": null,
+      "count": 1
+     }
+    ],
+    "note": null,
+    "rest": null
+   },
+   {
+    "tool": "bgc_mac",
+    "label": "BGC-MAC",
+    "state": "not_requested",
+    "required": false,
+    "supporting": false,
+    "eligible": 0,
+    "answered": 0,
+    "missing": 0,
+    "reasons": [
+     {
+      "reason": "skipped (--skip-bgc-mac)",
+      "http_status": null,
+      "count": 53
+     }
+    ],
+    "note": null,
+    "rest": null
+   },
+   {
+    "tool": "chamois",
+    "label": "CHAMOIS",
+    "state": "not_requested",
+    "required": false,
+    "supporting": false,
+    "eligible": 0,
+    "answered": 0,
+    "missing": 0,
+    "reasons": [
+     {
+      "reason": "not requested (opt-in: --chamois / chemical_classification.chamois.enabled: true / the web launcher's CHAMOIS box): no CHAMOIS run happened",
+      "http_status": null,
+      "count": 1
+     }
+    ],
+    "note": null,
+    "rest": null
+   }
+  ]
+ },
+ "af293_degraded_bioactivity_properties": {
+  "level": "degraded",
+  "method": "funsuite-heuristic:step-status",
+  "unit": "bgc",
+  "summary": "Deep-PK answered 0 of 4 BGCs (Deep-PK at http://127.0.0.1:9/deeppk/api/predict gave no usable answer to the submission after 1 attempt(s): URLError: <urlopen error [Errno 61] Connection refused>. Check that the service is up (htt\u2026). Answered every eligible item: PIKAChU, ADMET-AI.",
+  "tools": [
+   {
+    "tool": "pikachu",
+    "label": "PIKAChU",
+    "state": "answered",
+    "required": false,
+    "supporting": false,
+    "eligible": 4,
+    "answered": 4,
+    "missing": 0,
+    "reasons": [],
+    "note": null,
+    "rest": null
+   },
+   {
+    "tool": "admet_ai",
+    "label": "ADMET-AI",
+    "state": "answered",
+    "required": false,
+    "supporting": false,
+    "eligible": 4,
+    "answered": 4,
+    "missing": 0,
+    "reasons": [],
+    "note": null,
+    "rest": null
+   },
+   {
+    "tool": "deeppk",
+    "label": "Deep-PK",
+    "state": "failed",
+    "required": false,
+    "supporting": false,
+    "eligible": 4,
+    "answered": 0,
+    "missing": 4,
+    "reasons": [
+     {
+      "reason": "Deep-PK at http://127.0.0.1:9/deeppk/api/predict gave no usable answer to the submission after 1 attempt(s): URLError: <urlopen error [Errno 61] Connection refused>. Check that the service is up (https://biosig.lab.uq.edu.au/deeppk/), or run without it (Deep-PK is opt-in: leave --deeppk, deeppk.enabled and the launcher's Deep-PK box off).",
+      "http_status": null,
+      "count": 4
+     }
+    ],
+    "note": null,
+    "rest": null
+   }
+  ]
+ },
+ "af293_complete_bgc_mining": {
+  "level": "complete",
+  "method": "funsuite-heuristic:step-status",
+  "unit": "tool_run",
+  "summary": "Every asked tool answered every eligible item (antiSMASH, FunBGCeX, f-BGM, ICSBGC, starfish). Not requested: MIBiG search, BiG-SCAPE.",
+  "tools": [
+   {
+    "tool": "antismash",
+    "label": "antiSMASH",
+    "state": "answered",
+    "required": false,
+    "supporting": false,
+    "eligible": null,
+    "answered": null,
+    "missing": null,
+    "reasons": [],
+    "note": "43 prediction(s)",
+    "rest": null
+   },
+   {
+    "tool": "funbgcex",
+    "label": "FunBGCeX",
+    "state": "answered",
+    "required": false,
+    "supporting": false,
+    "eligible": null,
+    "answered": null,
+    "missing": null,
+    "reasons": [],
+    "note": "57 prediction(s)",
+    "rest": null
+   },
+   {
+    "tool": "fbgm",
+    "label": "f-BGM",
+    "state": "answered",
+    "required": false,
+    "supporting": false,
+    "eligible": null,
+    "answered": null,
+    "missing": null,
+    "reasons": [],
+    "note": "19 prediction(s)",
+    "rest": null
+   },
+   {
+    "tool": "icsbgc",
+    "label": "ICSBGC",
+    "state": "answered",
+    "required": false,
+    "supporting": false,
+    "eligible": null,
+    "answered": null,
+    "missing": null,
+    "reasons": [],
+    "note": "4 prediction(s)",
+    "rest": null
+   },
+   {
+    "tool": "starfish",
+    "label": "starfish",
+    "state": "answered",
+    "required": false,
+    "supporting": false,
+    "eligible": null,
+    "answered": null,
+    "missing": null,
+    "reasons": [],
+    "note": "15 candidate captain(s)",
+    "rest": null
+   },
+   {
+    "tool": "mibig_blast",
+    "label": "MIBiG search",
+    "state": "not_requested",
+    "required": false,
+    "supporting": false,
+    "eligible": null,
+    "answered": null,
+    "missing": null,
+    "reasons": [
+     {
+      "reason": "the MIBiG search was skipped on request (--skip-mibig-blast)",
+      "http_status": null,
+      "count": 1
+     }
+    ],
+    "note": null,
+    "rest": null
+   },
+   {
+    "tool": "bigscape",
+    "label": "BiG-SCAPE",
+    "state": "not_requested",
+    "required": false,
+    "supporting": false,
+    "eligible": null,
+    "answered": null,
+    "missing": null,
+    "reasons": [
+     {
+      "reason": "BiG-SCAPE was skipped on request (--skip-bigscape)",
+      "http_status": null,
+      "count": 1
+     }
+    ],
+    "note": null,
+    "rest": null
+   }
+  ]
+ },
+ "af293_complete_bgc_annotate": {
+  "level": "complete",
+  "method": "funsuite-heuristic:step-status",
+  "unit": "tool_run",
+  "summary": "Every asked tool answered every eligible item (antismash_harvest, context_ingest, Reconciliation, Exports (TSV, GFF3, GenBank)). Not requested: interproscan_ingest, reference_homology, eggnog_mapper, dbcan, cupp, merops, tcdb, localization, transcription_factors, catalytic_integrity, p450.",
+  "tools": [
+   {
+    "tool": "antismash_harvest",
+    "label": "antismash_harvest",
+    "state": "answered",
+    "required": false,
+    "supporting": false,
+    "eligible": null,
+    "answered": null,
+    "missing": null,
+    "reasons": [],
+    "note": "814 of 1065 protein(s) with a row",
+    "rest": null
+   },
+   {
+    "tool": "interproscan_ingest",
+    "label": "interproscan_ingest",
+    "state": "not_requested",
+    "required": false,
+    "supporting": false,
+    "eligible": null,
+    "answered": null,
+    "missing": null,
+    "reasons": [
+     {
+      "reason": "not in this run's annotator list (tools.bgc_annotate in the config, --annotators on the CLI)",
+      "http_status": null,
+      "count": 1
+     }
+    ],
+    "note": null,
+    "rest": null
+   },
+   {
+    "tool": "context_ingest",
+    "label": "context_ingest",
+    "state": "answered",
+    "required": false,
+    "supporting": false,
+    "eligible": null,
+    "answered": null,
+    "missing": null,
+    "reasons": [],
+    "note": "79 of 1065 protein(s) with a row",
+    "rest": null
+   },
+   {
+    "tool": "reference_homology",
+    "label": "reference_homology",
+    "state": "not_requested",
+    "required": false,
+    "supporting": false,
+    "eligible": null,
+    "answered": null,
+    "missing": null,
+    "reasons": [
+     {
+      "reason": "not in this run's annotator list (tools.bgc_annotate in the config, --annotators on the CLI)",
+      "http_status": null,
+      "count": 1
+     }
+    ],
+    "note": null,
+    "rest": null
+   },
+   {
+    "tool": "eggnog_mapper",
+    "label": "eggnog_mapper",
+    "state": "not_requested",
+    "required": false,
+    "supporting": false,
+    "eligible": null,
+    "answered": null,
+    "missing": null,
+    "reasons": [
+     {
+      "reason": "not in this run's annotator list (tools.bgc_annotate in the config, --annotators on the CLI)",
+      "http_status": null,
+      "count": 1
+     }
+    ],
+    "note": null,
+    "rest": null
+   },
+   {
+    "tool": "dbcan",
+    "label": "dbcan",
+    "state": "not_requested",
+    "required": false,
+    "supporting": false,
+    "eligible": null,
+    "answered": null,
+    "missing": null,
+    "reasons": [
+     {
+      "reason": "not in this run's annotator list (tools.bgc_annotate in the config, --annotators on the CLI)",
+      "http_status": null,
+      "count": 1
+     }
+    ],
+    "note": null,
+    "rest": null
+   },
+   {
+    "tool": "cupp",
+    "label": "cupp",
+    "state": "not_requested",
+    "required": false,
+    "supporting": false,
+    "eligible": null,
+    "answered": null,
+    "missing": null,
+    "reasons": [
+     {
+      "reason": "opt-in, not asked for: funsuite bgc-annotate --cupp, bgc_annotate.cupp.enabled: true in the config, or a web job's cupp option",
+      "http_status": null,
+      "count": 1
+     }
+    ],
+    "note": null,
+    "rest": null
+   },
+   {
+    "tool": "merops",
+    "label": "merops",
+    "state": "not_requested",
+    "required": false,
+    "supporting": false,
+    "eligible": null,
+    "answered": null,
+    "missing": null,
+    "reasons": [
+     {
+      "reason": "not in this run's annotator list (tools.bgc_annotate in the config, --annotators on the CLI)",
+      "http_status": null,
+      "count": 1
+     }
+    ],
+    "note": null,
+    "rest": null
+   },
+   {
+    "tool": "tcdb",
+    "label": "tcdb",
+    "state": "not_requested",
+    "required": false,
+    "supporting": false,
+    "eligible": null,
+    "answered": null,
+    "missing": null,
+    "reasons": [
+     {
+      "reason": "not in this run's annotator list (tools.bgc_annotate in the config, --annotators on the CLI)",
+      "http_status": null,
+      "count": 1
+     }
+    ],
+    "note": null,
+    "rest": null
+   },
+   {
+    "tool": "localization",
+    "label": "localization",
+    "state": "not_requested",
+    "required": false,
+    "supporting": false,
+    "eligible": null,
+    "answered": null,
+    "missing": null,
+    "reasons": [
+     {
+      "reason": "not in this run's annotator list (tools.bgc_annotate in the config, --annotators on the CLI)",
+      "http_status": null,
+      "count": 1
+     }
+    ],
+    "note": null,
+    "rest": null
+   },
+   {
+    "tool": "transcription_factors",
+    "label": "transcription_factors",
+    "state": "not_requested",
+    "required": false,
+    "supporting": false,
+    "eligible": null,
+    "answered": null,
+    "missing": null,
+    "reasons": [
+     {
+      "reason": "not in this run's annotator list (tools.bgc_annotate in the config, --annotators on the CLI)",
+      "http_status": null,
+      "count": 1
+     }
+    ],
+    "note": null,
+    "rest": null
+   },
+   {
+    "tool": "catalytic_integrity",
+    "label": "catalytic_integrity",
+    "state": "not_requested",
+    "required": false,
+    "supporting": false,
+    "eligible": null,
+    "answered": null,
+    "missing": null,
+    "reasons": [
+     {
+      "reason": "not in this run's annotator list (tools.bgc_annotate in the config, --annotators on the CLI)",
+      "http_status": null,
+      "count": 1
+     }
+    ],
+    "note": null,
+    "rest": null
+   },
+   {
+    "tool": "p450",
+    "label": "p450",
+    "state": "not_requested",
+    "required": false,
+    "supporting": false,
+    "eligible": null,
+    "answered": null,
+    "missing": null,
+    "reasons": [
+     {
+      "reason": "not in this run's annotator list (tools.bgc_annotate in the config, --annotators on the CLI)",
+      "http_status": null,
+      "count": 1
+     }
+    ],
+    "note": null,
+    "rest": null
+   },
+   {
+    "tool": "annotation_reconcile",
+    "label": "Reconciliation",
+    "state": "answered",
+    "required": true,
+    "supporting": true,
+    "eligible": null,
+    "answered": null,
+    "missing": null,
+    "reasons": [],
+    "note": null,
+    "rest": null
+   },
+   {
+    "tool": "exports",
+    "label": "Exports (TSV, GFF3, GenBank)",
+    "state": "answered",
+    "required": false,
+    "supporting": true,
+    "eligible": null,
+    "answered": null,
+    "missing": null,
+    "reasons": [],
+    "note": null,
+    "rest": null
+   }
+  ]
+ },
+ "af293_complete_chemical_classification": {
+  "level": "complete",
+  "method": "funsuite-heuristic:step-status",
+  "unit": "bgc",
+  "summary": "Every asked tool answered every eligible item (NP-Classifier). Not requested: ClassyFire, BGC-MAC, CHAMOIS.",
+  "tools": [
+   {
+    "tool": "npclassifier",
+    "label": "NP-Classifier",
+    "state": "answered",
+    "required": false,
+    "supporting": false,
+    "eligible": 4,
+    "answered": 4,
+    "missing": 0,
+    "reasons": [],
+    "note": null,
+    "rest": null
+   },
+   {
+    "tool": "classyfire",
+    "label": "ClassyFire",
+    "state": "not_requested",
+    "required": false,
+    "supporting": false,
+    "eligible": 0,
+    "answered": 0,
+    "missing": 0,
+    "reasons": [
+     {
+      "reason": "skipped (--skip-classyfire, or classyfire.enabled: false in the config)",
+      "http_status": null,
+      "count": 53
+     }
+    ],
+    "note": null,
+    "rest": null
+   },
+   {
+    "tool": "bgc_mac",
+    "label": "BGC-MAC",
+    "state": "not_requested",
+    "required": false,
+    "supporting": false,
+    "eligible": 0,
+    "answered": 0,
+    "missing": 0,
+    "reasons": [
+     {
+      "reason": "skipped (--skip-bgc-mac)",
+      "http_status": null,
+      "count": 53
+     }
+    ],
+    "note": null,
+    "rest": null
+   },
+   {
+    "tool": "chamois",
+    "label": "CHAMOIS",
+    "state": "not_requested",
+    "required": false,
+    "supporting": false,
+    "eligible": 0,
+    "answered": 0,
+    "missing": 0,
+    "reasons": [
+     {
+      "reason": "not requested (opt-in: --chamois / chemical_classification.chamois.enabled: true / the web launcher's CHAMOIS box): no CHAMOIS run happened",
+      "http_status": null,
+      "count": 1
+     }
+    ],
+    "note": null,
+    "rest": null
+   }
+  ]
+ }
+}

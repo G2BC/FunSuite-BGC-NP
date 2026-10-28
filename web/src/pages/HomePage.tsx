@@ -96,7 +96,7 @@ const STEP_OVERVIEW: Record<StepId, { icon: typeof Dna; color: string; desc: str
   [CHEMICAL_CLASSIFICATION]: {
     icon: Layers,
     color: 'border-purple-500/40 text-purple-600 dark:text-purple-400',
-    desc: 'BGC-MAC 6-class attention ensemble, NPClassifier (local) and ClassyFire ChemOnt (REST) taxonomies of predicted SMILES, MIBiG-hit class & FunSuite rule-based class; CHAMOIS ChemOnt classes from the BGC genes only if you opt in (local).',
+    desc: 'NPClassifier (local) and ClassyFire ChemOnt (REST) taxonomies of predicted SMILES, MIBiG-hit class & FunSuite rule-based class; CHAMOIS ChemOnt classes from the BGC genes only if you opt in (local).',
   },
   [BIOACTIVITY_PROPERTIES]: {
     icon: Activity,
@@ -1036,7 +1036,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                       </p>
                     ) : (
                       <p className="text-slate-700 dark:text-slate-300">
-                        Off by default: CHAMOIS does not run. The Chemical Classification step then reports BGC-MAC, NPClassifier and ClassyFire only, and the CHAMOIS
+                        Off by default: CHAMOIS does not run. The Chemical Classification step then reports NPClassifier and ClassyFire only, and the CHAMOIS
                         card says &quot;not requested&quot;.
                       </p>
                     )}

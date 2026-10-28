@@ -994,9 +994,10 @@ def _tool_unavailable_error(unavailable: dict[str, str]) -> RuntimeError:
 
 #: The consolidation keywords ``discover_bgcs`` sets itself for each genome: never an option.
 #: ``tools_before`` (T168) is the number of mining tools it ran, so the consolidation's ``Tool i/n``
-#: lines continue theirs; `funsuite bgc-mining` takes no option for it.
+#: lines continue theirs; `funsuite bgc-mining` takes no option for it. ``asked_tools`` (T452) is the names of the mining
+#: tools it ran, which the report's ``step_status`` needs to say that an asked tool left no output.
 CONSOLIDATION_ARGUMENTS: frozenset[str] = frozenset(
-    {"sample_dir", "output_dir", "assembly_path", "reporter", "log_file", "tools_before"}
+    {"sample_dir", "output_dir", "assembly_path", "reporter", "log_file", "tools_before", "asked_tools"}
 )
 #: The tool keywords ``discover_bgcs`` sets itself for each genome beyond ``TOOL_RUN_ARGUMENTS``: never an option.
 #: ``antismash_dir`` (T260) is the sample's own antiSMASH output, named to ``ANTISMASH_CASSIS_READERS`` when antiSMASH is
@@ -1259,6 +1260,7 @@ def discover_bgcs(
                         assembly_path=genome,
                         reporter=reporter,
                         tools_before=total_tools,
+                        asked_tools=[tool.name for tool in tool_objects],
                         run_mibig_blast=run_mibig,
                         skip_mibig_blast=not run_mibig,
                         run_bigscape=run_bs,

@@ -176,7 +176,7 @@ from .assembly_alternatives import (
     plan_search,
     search_record,
 )
-from .bgc_mac_map import ESM_BATCHING_LENGTH_SORTED, METHOD_BGC_MAP
+from .bgc_mac_map import BGC_MAP_TRAINING_CAVEAT, ESM_BATCHING_LENGTH_SORTED, METHOD_BGC_MAP
 from .consolidation.models import (
     CALLED_RULE_PARAS_ABOVE_FLOOR,
     DRAWN_RULE_NONE_DRAWABLE,
@@ -255,6 +255,7 @@ from .substrate_selection import (
     score_type_for,
     select_substrate,
 )
+from .step_status import structure_status
 from .structure_completeness import (
     CONSUMER_BGC_MAP,
     TOOLKIT_PIKACHU,
@@ -5479,6 +5480,8 @@ class ChemicalStructurePredictor:
             self._map_warning(None, "BGC-MAP not run: " + "; ".join(health["errors"]))
             return 0
         jobs = {str(i): (gbk, [smiles]) for i, (_, _, smiles, gbk) in enumerate(pending)}
+        # The score is shown with its training-set caveat wherever it appears (the user's decision of 2026-10-28, T455).
+        logger.info("BGC-MAP: %s", BGC_MAP_TRAINING_CAVEAT)
         try:
             answer = run_bgc_mac_map_batch(
                 map_jobs=jobs, log=logger, time_limit=self.time_limit(), threads=self.cpus
@@ -5932,6 +5935,11 @@ class ChemicalStructurePredictor:
                 ),
                 "bgc_map_warnings": list(self.bgc_map_warnings),
             },
+        )
+        # The step's status level (T452): complete, degraded or failed, from what this run recorded above.
+        chemical_structure_report.step_status = structure_status(chemical_structure_report)
+        (logger.info if chemical_structure_report.step_status.level == "complete" else logger.warning)(
+            "Chemical Structure %s: %s", chemical_structure_report.step_status.level, chemical_structure_report.step_status.summary
         )
 
         if output_path:

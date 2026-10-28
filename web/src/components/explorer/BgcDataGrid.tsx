@@ -7,6 +7,7 @@ import {
   CheckCircle2,
 } from 'lucide-react';
 import { ConsolidatedBGC } from '../../types/bgc';
+import { BgcMapCaveat } from '../common/BgcMapCaveat';
 import { ConsensusBadge } from '../common/ConsensusBadge';
 import { AnchorOnlyNote } from '../common/AnchorOnlyNote';
 import { NearestCaptainCell } from '../common/NearestCaptainCell';
@@ -316,6 +317,13 @@ export const BgcDataGrid: React.FC<BgcDataGridProps> = ({ bgcs, onInspectBgc }) 
           </tbody>
         </table>
       </div>
+
+      {/* the user's decision of 2026-10-28 (T455): a BGC-MAP value is never shown without what is known of its correctness */}
+      {effectiveBgcs.some((b) => b.structure_prediction?.bgc_map_match_score != null) && (
+        <div className="px-4 py-3 border-t border-slate-200 dark:border-slate-800">
+          <BgcMapCaveat />
+        </div>
+      )}
 
       {/* Pagination Footer */}
       {totalPages > 1 && (

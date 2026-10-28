@@ -512,7 +512,11 @@ class TestTheRecord:
         # T453: the selection rule's own record names PARAS (its order, its floor), so only what PARAS itself writes is looked for
         assert "paras" not in report.metadata and not any("PARAS" in tool for tool in report.metadata["tools"])
         assert not any(c.tool == "PARAS" for p in report.predictions for d in p.a_domains for c in d.predictor_calls)
-        assert not re.search(r"\"paras\"|\"paras_requested\"|score_kind|\"alternatives\"", out.read_text(encoding="utf-8"))
+        written = json.loads(out.read_text(encoding="utf-8"))
+        # T452: the step's status lists the tool the run did not ask for as `not_requested` (Q9.4); that is the only place PARAS is named
+        status = written.pop("step_status")
+        assert [t["state"] for t in status["tools"] if t["tool"] == "paras"] == ["not_requested"]
+        assert not re.search(r"\"paras\"|\"paras_requested\"|score_kind|\"alternatives\"", json.dumps(written, indent=2))
 
 
 class TestTheContract:
@@ -608,7 +612,8 @@ class TestOnByDefault:
             made.update(kwargs)
             return SimpleNamespace(
                 process_sample=lambda **k: SimpleNamespace(
-                    total_bgcs=0, tier_a_eligible_count=0, tier_a_bypassed_count=0, predictions=[], route_counts=None, metadata={}
+                    total_bgcs=0, tier_a_eligible_count=0, tier_a_bypassed_count=0, predictions=[], route_counts=None, metadata={},
+                    step_status=None,
                 )
             )
 

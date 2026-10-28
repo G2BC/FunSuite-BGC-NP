@@ -247,9 +247,10 @@ onstart:
     # The Chemical Classification gate follows the settings the rule turns into `funsuite chemical-classification`
     # flags (T118): the "chemical_classification" entry expands to the tools that run, so
     # `npclassifier.enabled: false` / `classyfire.enabled: false` (--skip-npclassifier /
-    # --skip-classyfire) leave that service out and CHAMOIS (T51) is opt-in (T101): checked only
-    # when chemical_classification.chamois.enabled is true (--chamois).
-    # One function (`chemical_classification_options_from_config`) reads the three flags, and
+    # --skip-classyfire) leave that service out, CHAMOIS (T51) is opt-in (T101): checked only
+    # when chemical_classification.chamois.enabled is true (--chamois), and BGC-MAC is opt-in too (decision 55,
+    # T455): checked only when chemical_classification.bgc_mac.enabled is true (--bgc-mac).
+    # One function (`chemical_classification_options_from_config`) reads the four flags, and
     # tests/test_workflow_patterns.py keeps it equal to what the strategy passes.
     chemical_classification_gate = list(CHEMICAL_CLASSIFICATION_TOOLS)
     if "chemical_classification" in chemical_classification_gate:
@@ -316,7 +317,7 @@ onstart:
     # checked, not the package default. Only the ones listed in the Chemical Classification and
     # Bioactivity & Properties gates above are checked: a disabled service is not. NP-Classifier
     # runs locally (T191), reads no setting and is verified in the Chemical Classification gate
-    # like BGC-MAC: clone, models and funsuite-npclassifier. antiSMASH is verified for the
+    # like the other local tools: clone, models and funsuite-npclassifier. antiSMASH is verified for the
     # `antismash.annotation_profile` its rule passes (T258): the default `full` runs antiSMASH's
     # CASSIS, so the MEME Suite 4.11.2 of FUNSUITE_MEME_DIR is verified too; the other profiles
     # do not need it.

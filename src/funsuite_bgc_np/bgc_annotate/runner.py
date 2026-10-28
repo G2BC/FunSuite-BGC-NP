@@ -91,6 +91,7 @@ from ..consolidation.models import (
 from ..consolidation.ontology import scaffold_version_stem
 from ..pipeline_steps import BGC_ANNOTATE
 from ..reporting import TimeLimit
+from ..step_status import annotate_status
 from ..step_reports import (
     BGC_ANNOTATE_CACHE_DIR,
     BGC_ANNOTATE_EVIDENCE_DIR,
@@ -1179,6 +1180,8 @@ def run_bgc_annotate(
         },
     )
     report = _export(report, scope, output_dir / EXPORTS_DIR_NAME, say)
+    # The step's status level (T452): complete, degraded or failed, from the tool runs and exports recorded above.
+    report = report.model_copy(update={"step_status": annotate_status(report)})
     _write_text_atomic(output_json, report.model_dump_json(indent=2) + "\n")
     return report
 

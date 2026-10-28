@@ -72,6 +72,7 @@ from funsuite_bgc_np.consolidation import (
     upstream_method,
 )
 from funsuite_bgc_np.consolidation.consolidator import CAPTAIN_PROXIMITY_METHOD
+from funsuite_bgc_np.consolidation.detector_support import GENE_SUPPORT_RULE_VERSION, MEMBERSHIP_RULE
 from funsuite_bgc_np.consolidation.etl import (
     BIGSCAPE_SKIPPED_REASON,
     MIBIG_SKIPPED_REASON,
@@ -1018,6 +1019,14 @@ class TestStarfishCaptainReport:
             # T431: the two searches this call did not ask for are recorded as skipped, with the reason
             "bigscape": {"status": "skipped", "reason": BIGSCAPE_SKIPPED_REASON},
             "mibig_blast": {"status": "skipped", "reason": MIBIG_SKIPPED_REASON},
+            # T443 a: the rule the genes' detector_support followed, with the type of each detector merged (here f-BGM)
+            "gene_support": {
+                "rule_version": GENE_SUPPORT_RULE_VERSION,
+                "method": "funsuite-heuristic:gene-detector-support",
+                "detector_types": {"f-BGM": "learned"},
+                "tier_fold": {"promoter": "rule_hmm"},
+                "membership": MEMBERSHIP_RULE,
+            },
         }
         assert [c.model_dump() for c in loaded.starfish_captains] == [c.model_dump() for c in expected]
         for captain in raw["starfish_captains"]:

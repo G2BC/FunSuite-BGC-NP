@@ -1,7 +1,7 @@
 """Step 3 Chemical Classification runner using StrategyFactory.
 
-The rule's ``threads`` become ``funsuite chemical-classification --cpus``: the BGC-MAC driver's torch/BLAS pools
-the NP-Classifier driver's TensorFlow pools and CHAMOIS' ``--jobs`` (its HMMER search) run with that
+The rule's ``threads`` become ``funsuite chemical-classification --cpus``: the BGC-MAC driver's torch/BLAS pools (when
+BGC-MAC is asked for: opt-in since decision 55), the NP-Classifier driver's TensorFlow pools and CHAMOIS' ``--jobs`` (its HMMER search) run with that
 many threads; the ClassyFire web service uses none (T100, T191). The time limit is ``timeouts.chemical_classification`` of the workflow
 config, passed as ``--timeout-min`` (T88).
 """
@@ -40,6 +40,7 @@ def main_snakemake(smk: object) -> None:
     npclassifier_cfg = _param(params, "npclassifier", {}) or {}
     classyfire_cfg = _param(params, "classyfire", {}) or {}
     chamois_cfg = _param(params, "chamois", {}) or {}
+    bgc_mac_cfg = _param(params, "bgc_mac", {}) or {}
 
     strategy = StrategyFactory.get_classification_strategy(method)
     logger.info(f"Executing Step 3 Chemical Classification with strategy: {strategy.name}")
@@ -51,6 +52,7 @@ def main_snakemake(smk: object) -> None:
             "npclassifier": dict(npclassifier_cfg),
             "classyfire": dict(classyfire_cfg),
             "chamois": dict(chamois_cfg),
+            "bgc_mac": dict(bgc_mac_cfg),
             "timeout_min": rule_timeout_min(smk, "chemical_classification"),
         },
         log_file=log_file,
@@ -93,6 +95,12 @@ def main_cli() -> None:
         help="Also predict ChemOnt classes with CHAMOIS (opt-in, off by default; runs locally: "
         "funsuite chemical-classification --chamois).",
     )
+    parser.add_argument(
+        "--bgc-mac",
+        action="store_true",
+        help="Also run BGC-MAC, a secondary-opinion biosynthetic class (opt-in, off by default since decision 55; "
+        "funsuite chemical-classification --bgc-mac states its measured correctness).",
+    )
     args = parser.parse_args()
 
     npclassifier_cfg: dict[str, object] = {"enabled": not args.skip_npclassifier}
@@ -112,6 +120,7 @@ def main_cli() -> None:
             "npclassifier": npclassifier_cfg,
             "classyfire": classyfire_cfg,
             "chamois": {"enabled": args.chamois},
+            "bgc_mac": {"enabled": args.bgc_mac},
             "timeout_min": args.timeout_min,
         },
         log_file=args.log,
