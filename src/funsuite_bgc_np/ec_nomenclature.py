@@ -34,6 +34,7 @@ module records it beside the answer it gave.
 from __future__ import annotations
 
 import functools
+import hashlib
 import json
 import re
 import threading
@@ -330,14 +331,18 @@ class Nomenclature:
     """The ENZYME release as a reader: :meth:`status`, :meth:`normalise`, :meth:`check`, :meth:`accepted_name`,
     :meth:`class_name`. Build it from the installed files (:func:`open_installed`) or from text (:meth:`from_text`)."""
 
-    def __init__(self, entries: Mapping[str, _Entry], classes: Mapping[str, str], release: str, release_label: str) -> None:
+    def __init__(
+        self, entries: Mapping[str, _Entry], classes: Mapping[str, str], release: str, release_label: str, entries_sha256: str | None = None
+    ) -> None:
         self._entries = dict(entries)
         self._classes = dict(classes)
         self.release = release
         self.release_label = release_label
+        #: The sha256 of the ``enzyme.dat`` read (``None`` for a release made from text in a test).
+        self.entries_sha256 = entries_sha256
 
     @classmethod
-    def from_text(cls, entries_text: str, classes_text: str) -> Nomenclature:
+    def from_text(cls, entries_text: str, classes_text: str, entries_sha256: str | None = None) -> Nomenclature:
         """From the contents of ``enzyme.dat`` and ``enzclass.txt``, which must carry the same release."""
         entries, release, label = parse_entries(entries_text)
         classes, class_release = parse_classes(classes_text)
@@ -349,7 +354,7 @@ class Nomenclature:
             raise EnzymeFormatError("enzyme.dat holds no record")
         if not classes:
             raise EnzymeFormatError("enzclass.txt holds no class")
-        return cls(entries, classes, release, label)
+        return cls(entries, classes, release, label, entries_sha256)
 
     @classmethod
     def from_files(cls, root: Path) -> Nomenclature:
@@ -357,7 +362,8 @@ class Nomenclature:
         for path in (entries_file, classes_file):
             if not path.is_file():
                 raise EnzymeNotInstalled(f"The ENZYME nomenclature is not installed ({path} missing). {SETUP_HINT}{asset_root_hint(TOOL)}")
-        return cls.from_text(entries_file.read_text(encoding="utf-8"), classes_file.read_text(encoding="utf-8"))
+        data = entries_file.read_bytes()
+        return cls.from_text(data.decode("utf-8"), classes_file.read_text(encoding="utf-8"), hashlib.sha256(data).hexdigest())
 
     def __len__(self) -> int:
         return len(self._entries)
@@ -572,7 +578,7 @@ def stamp_row(
 SUMMARY_LISTED = 100
 
 
-def check_summary(nomenclature: Nomenclature, rows_with_ec: int, checks: Iterable[EcCheck], sha256: str | None = None) -> dict[str, Any]:
+def check_summary(nomenclature: Nomenclature, rows_with_ec: int, checks: Iterable[EcCheck]) -> dict[str, Any]:
     """What a run recorded of its EC checks, for the annotator's summary: the release, the rows that name an EC, the distinct ECs
     by status (:data:`KINDS` order) and the distinct ECs the check changed or dropped (a transfer followed, a deleted,
     ambiguous or unknown EC: ``ec``, ``status``, ``normalised``, ``reason``; at most :data:`SUMMARY_LISTED`, ``changed_listed``
@@ -588,7 +594,7 @@ def check_summary(nomenclature: Nomenclature, rows_with_ec: int, checks: Iterabl
         "source": "ExPASy ENZYME",
         "release": nomenclature.release,
         "release_label": nomenclature.release_label,
-        "enzyme_dat_sha256": sha256,
+        "enzyme_dat_sha256": nomenclature.entries_sha256,
         "method": CHECK_METHOD,
         "rows_with_ec": rows_with_ec,
         "distinct_ecs": len(distinct),

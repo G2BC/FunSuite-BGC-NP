@@ -864,8 +864,7 @@ class _AnnotatorRun:
             stamped[chunk_id] = replace(chunk, rows=rows)
         if nomenclature is None:
             return stamped, None
-        sha = next((f.get("sha256") for f in ec_nomenclature.installed_manifest().get("files", []) if f.get("name") == ec_nomenclature.ENTRIES_FILE), None)
-        return stamped, ec_nomenclature.check_summary(nomenclature, rows_with_ec, checks, sha)
+        return stamped, ec_nomenclature.check_summary(nomenclature, rows_with_ec, checks)
 
     def _tables(self, description: AnnotatorDescription) -> dict[str, str]:
         """The derived tables of a finished run, checked: each is named ``<annotator>.<table>.tsv`` and is text whose

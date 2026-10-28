@@ -355,7 +355,7 @@ class TestStampingRows:
 
     def test_the_summary_counts_distinct_ecs_and_lists_what_changed(self, nomenclature: Nomenclature) -> None:
         checks = [nomenclature.check(ec) for ec in ("1.1.1.1", "1.1.1.1", "1.1.1.32", "1.1.1.5", "1.1.1.74", "3.5.1.n3", "1.1.1.-", "2.4.1.0")]
-        summary = ecn.check_summary(nomenclature, 9, checks, sha256="f" * 64)
+        summary = ecn.check_summary(Nomenclature.from_text(entries_text(), CLASSES, "f" * 64), 9, checks)
         assert summary["release"] == RELEASE and summary["rows_with_ec"] == 9 and summary["distinct_ecs"] == 7
         assert summary["distinct_ecs_by_status"] == {"active": 1, "preliminary": 1, "partial": 1, "transferred": 2, "deleted": 1, "unknown": 1}
         assert [(c["ec"], c["normalised"]) for c in summary["changed"]] == [

@@ -101,9 +101,10 @@ def test_the_preflight_lists_are_asked_by_step_id() -> None:
     # characterized-reference databases (T270), eggnog_mapper's env and eggNOG 7 data (T271), dbcan's env and dbCAN
     # databases (T272), merops's MEROPS database (T273), tcdb's TCDB database (T274), transcription_factors's
     # known-regulator search (T276) and
-    # catalytic_integrity's pinned Pfam models (T277) and p450's MMseqs2 (T278)
+    # catalytic_integrity's pinned Pfam models (T277) and p450's MMseqs2 (T278); the annotators whose rows carry EC numbers
+    # (reference_homology, eggnog_mapper, dbcan, cupp) also need the pinned ENZYME release that checks them (T489)
     assert required_tools_for_step(BGC_ANNOTATE) == [
-        "interproscan", "smips", "refhits", "eggnog", "dbcan", "merops", "tcdb", "tf_known_regulators", "catalytic_integrity", "mmseqs2"
+        "interproscan", "smips", "refhits", "enzyme", "eggnog", "dbcan", "merops", "tcdb", "tf_known_regulators", "catalytic_integrity", "mmseqs2"
     ]
     for bad in (2, 3, 4, BGC_MINING):
         with pytest.raises(ValueError):
