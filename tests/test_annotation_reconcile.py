@@ -1889,6 +1889,42 @@ class TestMeropsNonPeptidaseHomologues:
         assert gene.protein_class is None and gene.conflicts == []
 
 
+class TestCarboxylesteraseClass:
+    """Card T486: PF00135 (COesterase, the carboxylesterase / cholinesterase family) is in the alpha/beta-hydrolase class, as
+    Pfam's clan CL0028 has it, so a carboxylesterase whose only other evidence is a TCDB class 8 row and a MEROPS
+    non-peptidase homologue (Af293's AFUA_7G01180: S09.979 acetylcholinesterase, 8.A.117) is no longer an accessory factor
+    of a transport system. The numbers of the rows are the gene's own."""
+
+    @staticmethod
+    def afua_7g01180(*extra):
+        homologue = merops_row("S09", homologue=True, merops_id="S09.979", name="acetylcholinesterase", identity=0.31, q_coverage=0.613, t_coverage=0.946)
+        return [homologue, tc("8.A.117", tc_class="8"), pfam("PF00135", start=20, end=540), *extra]
+
+    def test_the_class_map_names_the_family_and_its_version_moved(self):
+        res = rc.load_resources()
+        assert "PF00135" in res.klass("alpha_beta_hydrolase").any.pfam
+        assert res.versions["class_map"] == "1.3.0"
+        ids = [k.id for k in res.classes]
+        assert ids.index("alpha_beta_hydrolase") < ids.index("tcdb_accessory_factor")  # the domain class precedes the TCDB-only one
+
+    def test_the_domain_class_wins_over_the_tcdb_accessory_factor(self):
+        gene = gene_of(run(self.afua_7g01180()))
+        assert gene.protein_class == "alpha_beta_hydrolase" and gene.role == "tailoring" and gene.level == "E3"
+        assert gene.summary.startswith("Tailoring (E3). Class: alpha/beta hydrolase.")
+        # before the card: no class from the domain, the TCDB accessory-factor class and no role (T477's outcome)
+        without = [row for row in self.afua_7g01180() if row.feature_type != "domain"]
+        before = gene_of(run(without))
+        assert (before.protein_class, before.role) == ("tcdb_accessory_factor", "unknown_conserved")
+
+    def test_the_integrity_label_is_the_genes_and_a_degraded_one_is_said(self):
+        competent = gene_of(run(self.afua_7g01180(integrity("PF00135", "competent"))))
+        assert (competent.protein_class, competent.integrity) == ("alpha_beta_hydrolase", "competent")
+        degraded = gene_of(run(self.afua_7g01180(integrity("PF00135", "degraded"))))
+        assert (degraded.protein_class, degraded.integrity) == ("alpha_beta_hydrolase", "degraded")
+        # the gene with no rule row for the domain stays not_assessed, not competent
+        assert gene_of(run(self.afua_7g01180())).integrity == "not_assessed"
+
+
 def eggnog_cog(letter: str, gene: str = "G1", *, no_cog: bool = False, cog: str = "COG1020") -> AnnotationEvidence:
     """A ``cog_category`` row as eggNOG-mapper writes it since T478: eggNOG 7's ``S`` (no COG assigned: ``cog_assigned`` false), or
     a category of the COG NCBI's COG 2024 definition gives."""
