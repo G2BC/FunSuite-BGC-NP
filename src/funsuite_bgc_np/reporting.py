@@ -42,15 +42,20 @@ from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import IO, Any
+from typing import IO, TYPE_CHECKING, Any
 
 from .defaults import INSTALL_TIMEOUT_S, PROBE_TIMEOUT_S, TOOL_TIMEOUTS_MIN
 from .pipeline_steps import (
     pipeline_step,
     step_heading,
     step_position,
-    step_title,
 )
+
+if TYPE_CHECKING:
+    from .consolidation.models import StepStatus
+
+#: The file a step's level line is appended to, in the step's folder of the run directory (T452).
+STEP_STATUS_LOG = "step_status.log"
 
 # Seconds a terminated process group gets to exit before it is killed.
 TERMINATE_GRACE_S = 10.0
@@ -508,6 +513,8 @@ class PipelineReporter:
             ) from exc
         self.initialization_log = self.run_dir / "initialization.log"
         self.current_step: str | None = None
+        #: The level a step recorded before it ended (:meth:`note_status`), by step id: the one :meth:`complete_step` prints.
+        self._noted_statuses: dict[str, StepStatus] = {}
         self._write(
             self.initialization_log,
             f"FunSuite run started: {datetime.now(timezone.utc).isoformat()}\n",
@@ -632,10 +639,44 @@ class PipelineReporter:
         suffix = f" -> {details}" if details else ""
         print(f"  ✓ Tool {tool}/{tool_count}: {name}{suffix}")
 
-    def complete_step(self, step: str) -> None:
-        """Close ``step`` (a step id): ``✓ Step 3/5 complete — Chemical Structure``."""
-        print(f"✓ {step_position(step)} complete — {step_title(step)}")
+    def note_status(self, step: str, status: StepStatus) -> None:
+        """Remember the ``status`` a part of ``step`` recorded (BGC Mining's consolidation of each sample, T452), for :meth:`complete_step`
+        to print when the step ends. With several, the worst level is kept (``failed``, then ``degraded``, then ``complete``; the first
+        of equal levels)."""
+        order = ("complete", "degraded", "failed")
+        known = self._noted_statuses.get(step)
+        if known is None or order.index(status.level) > order.index(known.level):
+            self._noted_statuses[step] = status
+
+    def complete_step(self, step: str, status: StepStatus | None = None) -> None:
+        """Close ``step`` (a step id): ``✓ Step 3/5 complete — Chemical Structure``.
+
+        With the step's ``status`` (T452, :class:`~funsuite_bgc_np.consolidation.models.StepStatus`, the ``step_status`` of its report) the
+        line says the level and why: ``⚠ Step 4/5 degraded — Chemical Classification: ClassyFire answered 0 of 4 BGCs (...)``, and the same
+        line is appended to ``<run>/<step id>/step_status.log``. Without one (a command that writes no report) it is the plain line of
+        before: it says nothing about the step's level."""
+        from .step_status import status_line
+
+        noted = self._noted_statuses.pop(step, None)
+        status = status if status is not None else noted
+        line = status_line(step, status)
+        print(line)
+        if status is not None:
+            self._record_step_line(step, line)
         self.current_step = None
+
+    def fail_step(self, step: str, reason: str) -> None:
+        """Say that ``step`` (a step id) stopped before it wrote its report: ``✗ Step 4/5 failed — Chemical Classification: <reason>``,
+        on the terminal and in ``<run>/<step id>/step_status.log`` (T452). The command's exit status is the caller's."""
+        from .step_status import failed_status, status_line
+
+        line = status_line(step, failed_status(reason))
+        print(line)
+        self._record_step_line(step, line)
+        self.current_step = None
+
+    def _record_step_line(self, step: str, line: str) -> None:
+        self.record(self.run_dir / pipeline_step(step).id / STEP_STATUS_LOG, line)
 
     def record(self, log_file: Path, message: str) -> None:
         self._write(log_file, f"[{datetime.now(timezone.utc).isoformat()}] {message}\n")

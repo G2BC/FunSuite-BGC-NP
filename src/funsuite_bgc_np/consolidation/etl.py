@@ -24,6 +24,7 @@ from ..defaults import TOOL_DEFAULTS
 from ..mibig_blast import KCB_METHOD, annotate_raw_bgcs_with_mibig, describe_mibig_search, mibig_summary_paths
 from ..pipeline_steps import BGC_MINING
 from ..reporting import PipelineReporter, TimeLimit
+from ..step_status import mining_status
 from .genome_io import (
     CLUSTERS_DIR,
     assembly_record_ids,
@@ -540,6 +541,7 @@ class ConsolidationEngine:
         timeout_min: float | None = None,
         only: Iterable[str | Path] | None = None,
         tools_before: int = 0,
+        asked_tools: Sequence[str] | None = None,
     ) -> ConsolidatedSampleReport:
         """Execute consensus merging ETL across all available tool results for a sample.
 
@@ -575,6 +577,11 @@ class ConsolidationEngine:
         ``funsuite bgc-mining`` refuses it (``mining.CONSOLIDATION_ARGUMENTS``) and ``funsuite consolidate``
         and the ``bgc_consolidation`` rule leave it at ``0``. With several genomes every
         consolidation continues from the same mining tools.
+
+        ``asked_tools`` (T452) are the mining tools the caller asked for (``discover_bgcs`` passes the tools it ran): the
+        report's ``step_status`` marks one of them whose output the consolidation did not find as ``failed``, which a report
+        cannot say alone (a tool nobody asked for is absent too). It is a keyword of the calling code and never a user option;
+        ``None`` (``funsuite consolidate`` and the ``bgc_consolidation`` rule, which do not know) lists only the tools found.
 
         ``mibig_db_dir`` / ``mibig_evalue`` / ``mibig_threads`` are forwarded to
         :func:`~funsuite_bgc_np.mibig_blast.annotate_raw_bgcs_with_mibig` (``funsuite
@@ -846,6 +853,16 @@ class ConsolidationEngine:
                 class_counts[bgc.consensus_class] = class_counts.get(bgc.consensus_class, 0) + 1
             report.tier_summary = tier_counts
             report.class_summary = class_counts
+
+        # The step's status level (T452): complete, degraded or failed, from the tool runs and the records of the MIBiG search,
+        # BiG-SCAPE and CoreFinder above.
+        report.step_status = mining_status(report, asked_tools)
+        if reporter:
+            note = getattr(reporter, "note_status", None)  # the step's end line says it (PipelineReporter.complete_step)
+            if note is not None:
+                note(BGC_MINING, report.step_status)
+            if log_file is not None and hasattr(reporter, "record"):
+                reporter.record(log_file, f"BGC Mining {report.step_status.level}: {report.step_status.summary}")
 
         # 5. Load / Serialize: JSON, TSV, GFF3, and GenBank outputs
         self._export_json(report, target_out / "fungi_bgc_consolidated.json")
@@ -1691,6 +1708,7 @@ def consolidate_sample(
     timeout_min: float | None = None,
     only: Iterable[str | Path] | None = None,
     tools_before: int = 0,
+    asked_tools: Sequence[str] | None = None,
 ) -> ConsolidatedSampleReport:
     """Convenience functional interface for sample consolidation.
 
@@ -1731,6 +1749,7 @@ def consolidate_sample(
         timeout_min=timeout_min,
         only=only,
         tools_before=tools_before,
+        asked_tools=asked_tools,
     )
 
 

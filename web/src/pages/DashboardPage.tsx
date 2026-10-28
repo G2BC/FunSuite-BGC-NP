@@ -8,9 +8,10 @@ import { TopHitsTable } from '../components/dashboard/TopHitsTable';
 import { BgcAnnotateCard } from '../components/dashboard/BgcAnnotateCard';
 import { NoBgcNotice } from '../components/common/NoBgcNotice';
 import { MiningStatesPanel } from '../components/common/MiningToolStates';
+import { StepStatusPanel } from '../components/common/StepStatusNote';
 import { starfishRunState } from '../utils/toolStates';
 import { useBgcData } from '../context/BgcDataContext';
-import { BGC_ANNOTATE, stepRoute } from '../utils/steps';
+import { BGC_ANNOTATE, BGC_MINING, stepRoute } from '../utils/steps';
 
 export const DashboardPage: React.FC<{ navigate: (route: string) => void }> = ({ navigate }) => {
   const { report, setSelectedBgcId, setClassFilter, isLoading, availableSamples, loadSampleById } = useBgcData();
@@ -144,6 +145,7 @@ export const DashboardPage: React.FC<{ navigate: (route: string) => void }> = ({
           run, in the record's words; the tools the run did not ask for are one line, never a chart, a tile or a track */}
       <div className="space-y-6">
         <ToolOverlapMatrix />
+        <StepStatusPanel report={report} step={BGC_MINING} />
         <MiningStatesPanel report={report} heading="BGC Mining tools: what each one did in this run" />
       </div>
 

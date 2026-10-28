@@ -3,7 +3,7 @@
  * Interacts with the Python multi-threaded backend server.
  */
 
-import { AnnotationExportsResponse, BgcContextRowsResponse, BgcGeneEvidenceRowsResponse, ConsolidatedSampleReport } from '../types/bgc';
+import { AnnotationExportsResponse, BgcContextRowsResponse, BgcGeneEvidenceRowsResponse, ConsolidatedSampleReport, StepStatus } from '../types/bgc';
 import { PREDATES_FIVE_STEPS, predatesFiveSteps, readStages, type StageInfo, type StepId } from '../utils/steps';
 
 export interface StagedUploadResult {
@@ -155,6 +155,12 @@ export interface JobState {
    * stays in `running_stages`). A stage still running is absent.
    */
   stage_durations: Partial<Record<StepId, string>>;
+  /**
+   * The status level each stage ended with (T452, `StepStatus`): the one its report records, or `failed` with the reason when the step
+   * stopped before it wrote a report. A stage that has not ended, or whose report records none, is absent: the page says "not
+   * recorded" (read through `utils/stepStatus.ts`, which also reads a server that predates T452, and sends none, as "not recorded").
+   */
+  stage_status: Partial<Record<StepId, StepStatus>>;
   tools: ToolTelemetry[];
   total_logs: number;
 }

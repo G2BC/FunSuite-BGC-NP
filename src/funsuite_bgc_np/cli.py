@@ -463,9 +463,15 @@ def _log_root(args: argparse.Namespace) -> Path:
     return resolve_log_root(args.log_dir, beside=home.beside(args))
 
 
+#: The reporter of the command that is running (:func:`main` reads its ``current_step`` when the command raises, T452).
+_STEP_IN_PROGRESS: dict[str, PipelineReporter] = {}
+
+
 def _reporter(args: argparse.Namespace, stage: str = "Initialization") -> PipelineReporter:
     """The ``PipelineReporter`` of this command, its run directory made in :func:`_log_root`."""
-    return PipelineReporter(_log_root(args), stage=stage)
+    reporter = PipelineReporter(_log_root(args), stage=stage)
+    _STEP_IN_PROGRESS["reporter"] = reporter
+    return reporter
 
 
 def _add_timeout_option(parser: argparse.ArgumentParser, key: str | None, what: str) -> None:
@@ -3041,7 +3047,18 @@ def main(argv: list[str] | None = None) -> int:
     :func:`~funsuite_bgc_np.reporting.stop_commands_on_sigterm`): a web job's cancel, a time limit or a Snakemake adapter
     that terminates the command never leaves its tools running."""
     with stop_commands_on_sigterm():
-        return _main(argv)
+        try:
+            return _main(argv)
+        except Exception as exc:
+            # A step that stops before it writes its report ends with the ``failed`` line (T452); the exception and the exit status are
+            # the command's own.
+            reporter = _STEP_IN_PROGRESS.get("reporter")
+            step = getattr(reporter, "current_step", None)
+            if reporter is not None and step is not None:
+                reporter.fail_step(step, f"{type(exc).__name__}: {exc}")
+            raise
+        finally:
+            _STEP_IN_PROGRESS.clear()
 
 
 def _main(argv: list[str] | None = None) -> int:
@@ -3709,13 +3726,16 @@ def _main(argv: list[str] | None = None) -> int:
                 "re-run searches only the others.",
                 log_file=log,
             )
+            # The level line (T452): the report is degraded (or failed, when no annotator answered); the exit status stays 1.
+            reporter.complete_step(BGC_ANNOTATE, report.step_status)
             reporter.close(ok=False)
             return 1
         if exports.get("status") == "failed":
+            reporter.complete_step(BGC_ANNOTATE, report.step_status)
             reporter.close(ok=False)
             return 1
         reporter.complete_tool(BGC_ANNOTATE, 1, 1, label, details=out_p.name)
-        reporter.complete_step(BGC_ANNOTATE)
+        reporter.complete_step(BGC_ANNOTATE, report.step_status)
         reporter.close()
 
     elif args.command == "chemical-structure":
@@ -3883,7 +3903,7 @@ def _main(argv: list[str] | None = None) -> int:
             chemical_structure_label,
             details=f"{out_p.name}, {tsv_p.name}, {ROUTES_TSV_NAME}",
         )
-        reporter.complete_step(CHEMICAL_STRUCTURE)
+        reporter.complete_step(CHEMICAL_STRUCTURE, report.step_status)
         reporter.close()
 
     elif args.command == "chemical-classification":
@@ -4031,7 +4051,7 @@ def _main(argv: list[str] | None = None) -> int:
                 else f"Processed {report.total_classified_bgcs} BGCs"
             ),
         )
-        reporter.complete_step(CHEMICAL_CLASSIFICATION)
+        reporter.complete_step(CHEMICAL_CLASSIFICATION, report.step_status)
         reporter.close()
 
     elif args.command == "bioactivity-properties":
@@ -4136,6 +4156,7 @@ def _main(argv: list[str] | None = None) -> int:
         except AdmetAiError as exc:
             # Deep-PK is not here: its failure is recorded per BGC and the report still written (T433, decision 53).
             reporter.progress(f"Step 4 aborted: {exc}", log_file=log)
+            reporter.fail_step(BIOACTIVITY_PROPERTIES, str(exc))
             reporter.close()
             print(f"error: {exc}", file=sys.stderr)
             return 1
@@ -4204,7 +4225,7 @@ def _main(argv: list[str] | None = None) -> int:
             )
 
         reporter.complete_tool(BIOACTIVITY_PROPERTIES, 1, 1, tool_label, details=str(in_p))
-        reporter.complete_step(BIOACTIVITY_PROPERTIES)
+        reporter.complete_step(BIOACTIVITY_PROPERTIES, report.step_status)
         reporter.close()
 
     elif args.command == "merge-reports":

@@ -2197,7 +2197,7 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
         assert.ok(section.includes(`| \`${field}\` |`), `data dictionary ${entity} must document ${field}`);
       }
     }
-    assert.match(types, /export type ReportMetadata = JsonObject & \{ bigscape\?: BigscapeMetadata \| null; mibig_blast\?: MibigBlastMetadata \| null; corefinder\?: CorefinderMetadata \| null; parameters\?: JobParameters \| null; tool_runs\?: Record<string, ToolRun> \| null; captain_max_distance_bp\?: number \| null \}/);
+    assert.match(types, /export type ReportMetadata = JsonObject & \{ bigscape\?: BigscapeMetadata \| null; mibig_blast\?: MibigBlastMetadata \| null; corefinder\?: CorefinderMetadata \| null; parameters\?: JobParameters \| null; tool_runs\?: Record<string, ToolRun> \| null; captain_max_distance_bp\?: number \| null; step_status\?: StepStatusRecord \| null \}/);
     assert.match(types, /\n {2}metadata\?: ReportMetadata;\n\}\n?$/, 'ConsolidatedSampleReport.metadata must be ReportMetadata');
     // The unused network shapes and the never-produced 'Singleton' sentinel are gone.
     for (const dead of ['GcfNode', 'GcfEdge', 'GcfNetworkData']) {
@@ -2739,5 +2739,61 @@ describe('The dataset records how BGC Annotate\'s run ended, in all three places
       }
     }
     assert.ok(scenarios.failed.metadata.bgc_annotate.tool_runs.some((run) => run.annotator === 'merops' && run.status === 'failed' && /DIAMOND blastp on MEROPS failed/.test(run.reason)));
+  });
+});
+
+// T452 (audit C19, Q9.4): each step records ONE status level in its own report; the server's merge copies the five into `metadata.step_status`; a
+// web job's record carries `stage_status`. models.py declares the entities, bgc.ts types them, the dictionary (§13) documents them.
+describe('Each step records a status level, in all three places (T452)', () => {
+  const models = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'consolidation', 'models.py'), 'utf-8');
+  const types = fs.readFileSync(path.join(webDir, 'src', 'types', 'bgc.ts'), 'utf-8');
+  const dictionary = fs.readFileSync(path.join(repoRoot, 'docs', 'data_dictionary.md'), 'utf-8');
+  const runner = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'server', 'pipeline_runner.py'), 'utf-8');
+  const jobs = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'server', 'job_manager.py'), 'utf-8');
+  const api = fs.readFileSync(path.join(webDir, 'src', 'services', 'api.ts'), 'utf-8');
+
+  it('types and documents the five entities exactly as models.py declares them', () => {
+    const section = dictionarySection(dictionary, 'StepStatus');
+    const whole = dictionary.slice(dictionary.indexOf('## 13. Step status levels'));
+    for (const entity of ['StepStatus', 'StepToolStatus', 'StepStatusReason', 'RestResponse', 'RestServiceSummary']) {
+      const fields = pydanticFields(models, entity);
+      assert.ok(fields.length > 0, `no fields found for ${entity} in models.py`);
+      assert.deepStrictEqual([...tsInterfaceFields(types, entity)].sort(), [...fields].sort(), `bgc.ts ${entity} must declare exactly the models.py fields`);
+      for (const field of fields) assert.ok(whole.includes(`\`${field}\``), `data dictionary §13 must document ${entity}.${field}`);
+    }
+    assert.ok(section.includes('`level_for_tools`'), 'the dictionary names the one rule');
+  });
+
+  it('spells the levels, the tool states and the units the same in models.py, bgc.ts and the dictionary', () => {
+    assert.match(models, /StepStatusLevel = Literal\["complete", "degraded", "failed"\]/);
+    assert.ok(types.includes("export type StepStatusLevel = 'complete' | 'degraded' | 'failed';"));
+    assert.match(models, /StepToolState = Literal\["answered", "degraded", "failed", "no_items", "not_requested"\]/);
+    assert.ok(types.includes("export type StepToolState = 'answered' | 'degraded' | 'failed' | 'no_items' | 'not_requested';"));
+    assert.match(models, /StepStatusUnit = Literal\["bgc", "tool_run"\]/);
+    assert.ok(types.includes("export type StepStatusUnit = 'bgc' | 'tool_run';"));
+    for (const word of ['complete', 'degraded', 'failed', 'no_items', 'not_requested']) assert.ok(dictionary.includes(`\`${word}\``), word);
+  });
+
+  it('adds the field to each of the five reports, the Deep-PK profile and the job record, and the merge writes the one key the web reads', () => {
+    for (const report of ['ConsolidatedSampleReport', 'BgcAnnotateReport', 'ChemicalStructureReport', 'ChemicalClassificationReport', 'BioactivityPropertiesReport']) {
+      assert.ok(pydanticFields(models, report).includes('step_status'), `${report} carries step_status`);
+    }
+    assert.ok(pydanticFields(models, 'DeepPKProfile').includes('response'));
+    assert.ok(tsInterfaceFields(types, 'DeepPKProfile').includes('response'));
+    assert.ok(tsInterfaceFields(types, 'ConsolidatedSampleReport').includes('step_status'));
+    assert.match(runner, /STEP_STATUS_KEY = "step_status"/);
+    assert.match(runner, /metadata\[STEP_STATUS_KEY\] = statuses/);
+    assert.ok(types.includes("export type StepStatusRecord = Partial<Record<'bgc_mining' | 'bgc_annotate' | 'chemical_structure' | 'chemical_classification' | 'bioactivity_properties', StepStatus>>;"));
+    assert.match(jobs, /"stage_status": \{stage: self\.stage_status\[stage\] for stage in STAGE_IDS if stage in self\.stage_status\}/);
+    assert.ok(api.includes('stage_status: Partial<Record<StepId, StepStatus>>;'));
+  });
+
+  it('is built from a real report: the status the real Chemical Classification step wrote loads through the contract', () => {
+    const records = JSON.parse(fs.readFileSync(path.join(__dirname, 'stepStatus.records.json'), 'utf-8'));
+    for (const [name, status] of Object.entries(records)) {
+      assert.deepStrictEqual(Object.keys(status).sort(), [...pydanticFields(models, 'StepStatus')].sort(), name);
+      assert.ok(['complete', 'degraded', 'failed'].includes(status.level), name);
+      for (const tool of status.tools) assert.deepStrictEqual(Object.keys(tool).sort(), [...pydanticFields(models, 'StepToolStatus')].sort(), `${name}: ${tool.tool}`);
+    }
   });
 });
