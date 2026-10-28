@@ -103,7 +103,7 @@ def test_the_preflight_lists_are_asked_by_step_id() -> None:
     # known-regulator search (T276) and
     # catalytic_integrity's pinned Pfam models (T277) and p450's MMseqs2 (T278)
     assert required_tools_for_step(BGC_ANNOTATE) == [
-        "interproscan", "smips", "refhits", "eggnog", "dbcan", "merops", "tcdb", "tf_known_regulators", "catalytic_integrity", "mmseqs2"
+        "interproscan", "smips", "refhits", "eggnog", "kofamscan", "dbcan", "merops", "tcdb", "tf_known_regulators", "catalytic_integrity", "mmseqs2"
     ]
     for bad in (2, 3, 4, BGC_MINING):
         with pytest.raises(ValueError):

@@ -11,7 +11,8 @@
 # The first part of the reconciliation version is the sha256 of this file as applied: the file, the values it reads from
 # TOOL_DEFAULTS and the primary-metabolism KO list (§6.1 rule 2; reconcile.reconciliation_version).
 
-version: "1.6.0"  # 1.6.0 (T445, decision 56): a Swiss-Prot reference is experimental only when a claim of an activity has the evidence
+version: "1.7.0"  # 1.7.0 (T492, decision 58): KofamScan's hits below their KO's threshold (kegg_ko_candidate) never inform a level or P4, and P4
+# reads the KOs KofamScan assigns as it reads eggNOG's; 1.6.0 (T445, decision 56): a Swiss-Prot reference is experimental only when a claim of an activity has the evidence
 # (reference_homology reads each sentence on its own, resources/refhits/function_sentence_patterns.yaml), so P1's E1 candidates
 # shrink and a withheld reference is a note; 1.5.1 (T400, decision 47): P14 counts a GO term once per gene whichever source gave it (InterPro, PANTHER);
 # 1.5.0 (T399, decision 46): dbCAN's vote in the CAZy consensus (P8) is also the family one of its profile
@@ -30,7 +31,8 @@ levels: [E1, E2, E3, E4, E5]
 role_giving_max_level: E3
 
 # §5 rules 1 and 3 and E5's definition: rows that never raise a gene's level, whatever their hint. Localization says where a
-# protein goes, not what it does; an EC number is supporting evidence only; antiSMASH's TTA rows are bacterial (P15; its
+# protein goes, not what it does; an EC number is supporting evidence only; a KOfam profile hit below its KO's own score
+# threshold (KofamScan's unassigned rows, T492) is the support the KO corroboration reads, not an ortholog; antiSMASH's TTA rows are bacterial (P15; its
 # TFBS hits are not ingested at all since T370, decision 42); a P450 project group informs nothing (§22.3); CoreFinder's
 # and antiSMASH's "other" says the protein is none of their classes, nothing about what it is.
 never_informs_level:
@@ -40,6 +42,7 @@ never_informs_level:
     - subcellular_location
     - peroxisomal_signal
     - ec_number
+    - kegg_ko_candidate
     - antismash_tta
     - cyp_project_group
   feature_ids:
@@ -98,7 +101,8 @@ policies:
     evidence_class: ml_prediction
   P4:
     rule: >-
-      A gene whose eggNOG KEGG ortholog is in the primary-metabolism KO list and that no miner calls a core gene is flagged
+      A gene whose eggNOG or KofamScan KEGG ortholog (a kegg_ko row; KofamScan's below its KO's threshold are
+      kegg_ko_candidate rows and count for nothing, T492) is in the primary-metabolism KO list and that no miner calls a core gene is flagged
       housekeeping_candidate, the flag naming the ortholog and its listed KEGG maps. At a BGC edge (no gene with a
       miner_core_call or an E1-E3 biosynthetic role lies between it and the end of the BGC's genes on its side, in every
       BGC that lists it; a gene a miner calls a core gene anchors its BGC and is never an edge gene, for P4 and P13) its
@@ -269,10 +273,12 @@ policies:
     rule: >-
       A fact two sources report (the same accession or GO term or CAZy family, overlapping coordinates where both have
       them) is one support item listing both sources; a GO term on a gene is one item whichever source gave it, even two
-      sources of one annotator (InterProScan's InterPro2GO mapping and PANTHER's own terms, T400); a row a P450
+      sources of one annotator (InterProScan's InterPro2GO mapping and PANTHER's own terms, T400), and a KEGG ortholog on a
+      gene whichever of eggNOG-mapper and KofamScan gave it (T492); a row a P450
       housekeeping class names as its support is part of that item. Items are what a summary counts, never rows.
     same_accession_feature_types: [domain, antismash_pfam, antismash_tigrfam, cyp_clade]
-    same_term_feature_types: [go_term, antismash_go]
+    # T492: a KEGG ortholog on a gene is one fact too, whether eggNOG-mapper or KofamScan (or both) named it.
+    same_term_feature_types: [go_term, antismash_go, kegg_ko]
     supports_qualifier: {cyp_housekeeping: supports}
     # Card T395: the same CAZy family named by two annotators (the sources of P8's consensus) is one fact, whatever the
     # feature type each writes it in (dbCAN's cazy_family or cazy_family_candidate, CUPP's cupp_group, eggNOG-mapper's

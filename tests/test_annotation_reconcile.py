@@ -182,6 +182,7 @@ ALL_DONE = [
         "context_ingest",
         "reference_homology",
         "eggnog_mapper",
+        "kofamscan",
         "dbcan",
         "merops",
         "tcdb",
@@ -653,6 +654,62 @@ class TestP4Housekeeping:
         res = resources_with(kos=self.KOS)
         gene = gene_of(run([ev("eggnog_mapper", "kegg_ko", "K00001"), pfam("PF00668"), core("antiSMASH")], res=res))
         assert gene.role == "scaffold_biosynthesis" and not gene.flags
+
+
+def kofam(feature_type: str, ko: str = "K00001", gene: str = "G1", *, ratio: float | None = 1.2) -> AnnotationEvidence:
+    """A KofamScan row as the annotator writes it: ``kegg_ko`` (E3) for a hit that reaches its KO's threshold, else
+    ``kegg_ko_candidate`` (E4)."""
+    return ev(
+        "kofamscan",
+        feature_type,
+        ko,
+        gene,
+        level_hint="E3" if feature_type == "kegg_ko" else "E4",
+        score=300.0,
+        score_kind="bitscore",
+        qualifiers={"assigned": feature_type == "kegg_ko", "threshold": 250.0 if ratio else None, "score_ratio": ratio},
+    )
+
+
+class TestKofamscanRows:
+    """T492 (decision 58): KofamScan's hits that reach their KO's own threshold are ordinary KO evidence (E3, like eggNOG's),
+    and every other hit is a ``kegg_ko_candidate`` that informs no level and no policy (``never_informs_level``)."""
+
+    KOS = ko_document(["K00001"])
+
+    def test_a_hit_below_its_threshold_informs_no_level_and_sets_no_role(self):
+        gene = gene_of(run([kofam("kegg_ko_candidate", ratio=0.7)]))
+        assert (gene.level, gene.role) == ("E5", "unknown") and gene.evidence_ids == []
+
+    def test_an_assigned_ko_is_e3_evidence_like_eggnogs_and_gives_no_role_alone(self):
+        for annotator_row in (kofam("kegg_ko", "K99901"), ev("eggnog_mapper", "kegg_ko", "K99901")):  # a KO P4 does not list
+            gene = gene_of(run([annotator_row]))
+            assert (gene.level, gene.role) == ("E3", "unknown_conserved"), annotator_row.annotator
+            assert len(gene.evidence_ids) == 1
+
+    def test_a_candidate_next_to_an_assigned_ko_changes_nothing(self):
+        alone = gene_of(run([kofam("kegg_ko", "K99901")]))
+        both = gene_of(run([kofam("kegg_ko", "K99901"), kofam("kegg_ko_candidate", "K99902", ratio=0.9)]))
+        assert (both.level, both.role, both.evidence_ids) == (alone.level, alone.role, alone.evidence_ids)
+
+    def test_p4_reads_the_ko_kofamscan_assigns_and_not_a_candidate(self):
+        res = resources_with(kos=self.KOS)
+        assigned = run([kofam("kegg_ko", "K00001", "G1"), pfam("PF00668", "G2"), core("antiSMASH", "G2")], ["G1", "G2"], res=res)
+        assert gene_of(assigned, "G1").role == "housekeeping_likely" and "housekeeping_candidate" in gene_of(assigned, "G1").flag_names
+        candidate = run([kofam("kegg_ko_candidate", "K00001", "G1"), pfam("PF00668", "G2"), core("antiSMASH", "G2")], ["G1", "G2"], res=res)
+        assert gene_of(candidate, "G1").role == "unknown" and not gene_of(candidate, "G1").flags
+
+    def test_the_candidate_is_in_never_informs_level_and_without_it_a_candidate_would_inform_e4(self, monkeypatch):
+        text = (RESOURCES / rc.POLICIES_FILE).read_text()
+        assert "    - kegg_ko_candidate\n" in text and "kegg_ko_candidate" in rc.load_resources().policies["never_informs_level"]["feature_types"]
+        row = Row.of(kofam("kegg_ko_candidate"))
+        assert rc.informs_level(row, "E4", rc.load_resources()) is False
+        without = resources_with(policies=text.replace("    - kegg_ko_candidate\n", "", 1))
+        assert rc.informs_level(row, "E4", without) is True  # the mutant: the candidate would make the gene unknown_conserved
+
+    def test_the_vocabulary_and_the_policies_agree_on_the_feature_type(self):
+        assert "kegg_ko_candidate" in vocabulary().feature_types
+        assert yaml.safe_load((RESOURCES / rc.POLICIES_FILE).read_text())["version"] == "1.7.0"
 
 
 class TestP4KeepsAClassRole:

@@ -1,0 +1,29 @@
+# Helper environment of the KofamScan wrapper (T492): KofamScan 1.3.0 (https://github.com/takaram/kofam_scan, tag v1.3.0
+# of 2020-05-17 = commit 62cee39, the newest tag on 2026-10-28; MIT per its LICENSE.txt), bioconda's noarch `kofamscan`
+# 1.3.0 (hdfd78af_2) with HMMER 3.4 (its `hmmsearch`), Ruby (its `exec_annotation` is a Ruby script) and GNU parallel
+# (it starts one `hmmsearch` per KOfam profile through it).
+# Not a rule environment and a spec WITHOUT the funsuite package: `funsuite kofamscan` and BGC Annotate's `kofamscan`
+# annotator run in a funsuite environment and start this environment's `exec_annotation`, `bin/` first on PATH.
+# `funsuite setup --tools kofamscan` creates it, stores FUNSUITE_KOFAMSCAN_ENV (its prefix) in the funsuite environments
+# and installs the KOfam profiles and `ko_list` of the release it pins (1.5 GB downloaded, 7.2 GB unpacked) into
+# third_party/kofamscan (FUNSUITE_KOFAMSCAN_DIR), checked against pinned sizes and sha256. Nothing is downloaded at run
+# time. By hand:
+#   conda env create -f workflow/envs/kofamscan.yaml
+#   export FUNSUITE_KOFAMSCAN_ENV="$(conda env list | awk '$1=="funsuite-kofamscan"{print $NF}')"
+#
+# Why these pins (2026-10-28):
+# - kofamscan 1.3.0: the newest tag. conda-forge/bioconda's recipe leaves hmmer >=3.1,<3.3.1|>=3.3.2, ruby >=2.4 and
+#   parallel open.
+# - hmmer 3.4: the newest release; KofamScan only runs `hmmsearch --tblout ... -T 0` and reads its table columns.
+# - ruby 3.4.8: the 3.4 series (the newest 3.x; Ruby 4 is not what upstream's `.ruby-version` 2.4.1 was written for).
+# - parallel 20260922: the newest conda-forge release; KofamScan calls `parallel -j <cpu> --quote hmmsearch ...`.
+# Platforms: solved and run on osx-arm64 (every package has an osx-arm64 build, so no Rosetta).
+name: funsuite-kofamscan
+channels:
+  - conda-forge
+  - bioconda
+dependencies:
+  - kofamscan=1.3.0
+  - hmmer=3.4
+  - ruby=3.4.8
+  - parallel=20260922

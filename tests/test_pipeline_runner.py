@@ -2980,7 +2980,7 @@ def test_bgc_annotate_runs_at_the_same_time_as_chemical_structure_and_reaches_th
         "--output", str(sample_dir / "bgc_annotate" / "bgc_annotate.json"),
         "--cpus", "1",
         "--log-dir", str(log_dir),
-        "--annotators=antismash_harvest,interproscan_ingest,context_ingest,reference_homology,eggnog_mapper,dbcan,merops,tcdb,localization,transcription_factors,catalytic_integrity,p450",
+        "--annotators=antismash_harvest,interproscan_ingest,context_ingest,reference_homology,eggnog_mapper,kofamscan,dbcan,merops,tcdb,localization,transcription_factors,catalytic_integrity,p450",
     ]
     assert log_dir.name == "bgc_annotate"
     env = seen["bgc_annotate"]["env"]
@@ -3007,13 +3007,14 @@ def test_bgc_annotate_runs_at_the_same_time_as_chemical_structure_and_reaches_th
     )
     # The thresholds record names what BGC Annotate ran with (decision 21).
     record = json.loads((sample_dir / CONSOLIDATED).read_text())["metadata"]["parameters"]
-    assert {key: value for key, value in record["bgc_annotate"].items() if key not in ("interproscan", "smips", "eggnog_mapper", "dbcan", "cupp", "merops", "tcdb", "p450")} == {
+    assert {key: value for key, value in record["bgc_annotate"].items() if key not in ("interproscan", "smips", "eggnog_mapper", "kofamscan", "dbcan", "cupp", "merops", "tcdb", "p450")} == {
         "annotators": [
             "antismash_harvest",
             "interproscan_ingest",
             "context_ingest",
             "reference_homology",
             "eggnog_mapper",
+            "kofamscan",
             "dbcan",
             "merops",
             "tcdb",
@@ -3055,6 +3056,9 @@ def test_bgc_annotate_runs_at_the_same_time_as_chemical_structure_and_reaches_th
     # T271: the eggNOG-mapper release, its data release and the options of every run (decision 33)
     assert record["bgc_annotate"]["eggnog_mapper"]["version"] == "3.0.0-beta6"
     assert record["bgc_annotate"]["eggnog_mapper"]["data_release"] == "3.0"
+    # T492: KofamScan's release, its KOfam release and the options of every run
+    assert record["bgc_annotate"]["kofamscan"]["version"] == "1.3.0"
+    assert record["bgc_annotate"]["kofamscan"]["database_release"] == "2026-09-01"
     # T272: run_dbcan's release, its database release and the options of every run
     assert record["bgc_annotate"]["dbcan"]["version"] == "5.2.9"
     assert record["bgc_annotate"]["dbcan"]["database_release"] == "db_v5-2-9_5-5-2026"
@@ -3388,7 +3392,7 @@ def test_a_job_whose_annotators_are_not_installed_fails_at_the_preflight_before_
             raise AssertionError("never run")
 
     monkeypatch.setitem(ANNOTATORS, "dbcan", NeedsChamois)
-    for name in ("interproscan_ingest", "reference_homology", "eggnog_mapper", "merops", "tcdb", "localization", "transcription_factors", "catalytic_integrity", "p450"):  # verified elsewhere
+    for name in ("interproscan_ingest", "reference_homology", "eggnog_mapper", "kofamscan", "merops", "tcdb", "localization", "transcription_factors", "catalytic_integrity", "p450"):  # verified elsewhere
         monkeypatch.delitem(ANNOTATORS, name)
     monkeypatch.setattr(
         pipeline_runner,
@@ -3426,7 +3430,7 @@ def test_a_licensed_tool_of_an_annotator_is_verified_when_installed_and_said_abs
             raise AssertionError("never run")
 
     monkeypatch.setitem(ANNOTATORS, "dbcan", NeedsChamoisMaybeDeepLoc)
-    for name in ("interproscan_ingest", "reference_homology", "eggnog_mapper", "merops", "tcdb", "localization", "transcription_factors", "catalytic_integrity", "p450"):  # verified elsewhere
+    for name in ("interproscan_ingest", "reference_homology", "eggnog_mapper", "kofamscan", "merops", "tcdb", "localization", "transcription_factors", "catalytic_integrity", "p450"):  # verified elsewhere
         monkeypatch.delitem(ANNOTATORS, name)
     verified: list[list[str]] = []
 
@@ -3472,13 +3476,14 @@ def test_a_job_that_asks_for_cupp_runs_the_opt_in_annotator_and_records_what_it_
 
 def test_the_bgc_annotate_record_and_command_name_the_defaults_and_the_jobs_cpus(tmp_path):
     record = _parameters(cpus=3)["bgc_annotate"]
-    assert {key: record[key] for key in record if key not in ("interproscan", "smips", "eggnog_mapper", "dbcan", "cupp", "merops", "tcdb", "p450")} == {
+    assert {key: record[key] for key in record if key not in ("interproscan", "smips", "eggnog_mapper", "kofamscan", "dbcan", "cupp", "merops", "tcdb", "p450")} == {
         "annotators": [
             "antismash_harvest",
             "interproscan_ingest",
             "context_ingest",
             "reference_homology",
             "eggnog_mapper",
+            "kofamscan",
             "dbcan",
             "merops",
             "tcdb",
@@ -3528,6 +3533,14 @@ def test_the_bgc_annotate_record_and_command_name_the_defaults_and_the_jobs_cpus
         "options": TOOL_DEFAULTS["eggnog_mapper"],
     }
     assert record["eggnog_mapper"]["options"] is not TOOL_DEFAULTS["eggnog_mapper"]
+    # T492: KofamScan's pinned release, its KOfam release and the options of every run, copied from the table
+    assert record["kofamscan"] == {
+        "version": "1.3.0",
+        "commit": "62cee3943aa28b96f498150f5e0bb2d7c498e648",
+        "database_release": "2026-09-01",
+        "options": TOOL_DEFAULTS["kofamscan"],
+    }
+    assert record["kofamscan"]["options"] is not TOOL_DEFAULTS["kofamscan"]
     # T272: run_dbcan's pinned release, its database release and the options of every run, copied from the table
     assert record["dbcan"] == {
         "version": "5.2.9",
@@ -3594,6 +3607,7 @@ def test_the_bgc_annotate_record_and_command_name_the_defaults_and_the_jobs_cpus
         "context_ingest",
         "reference_homology",
         "eggnog_mapper",
+        "kofamscan",
         "dbcan",
         "merops",
         "tcdb",
@@ -3609,6 +3623,7 @@ def test_the_bgc_annotate_record_and_command_name_the_defaults_and_the_jobs_cpus
         "context_ingest",
         "reference_homology",
         "eggnog_mapper",
+        "kofamscan",
         "dbcan",
         "merops",
         "tcdb",
@@ -3619,7 +3634,7 @@ def test_the_bgc_annotate_record_and_command_name_the_defaults_and_the_jobs_cpus
     ]
     command = pipeline_runner.bgc_annotate_command(Path("python"), tmp_path / "c.json", tmp_path, tmp_path / "logs", 3, record["annotators"])
     assert "--timeout-min" not in command and command[-1] == (
-        "--annotators=antismash_harvest,interproscan_ingest,context_ingest,reference_homology,eggnog_mapper,dbcan,merops,tcdb,localization,transcription_factors,catalytic_integrity,p450"
+        "--annotators=antismash_harvest,interproscan_ingest,context_ingest,reference_homology,eggnog_mapper,kofamscan,dbcan,merops,tcdb,localization,transcription_factors,catalytic_integrity,p450"
     )
     assert pipeline_runner.bgc_annotate_command(Path("python"), tmp_path / "c.json", tmp_path, tmp_path / "logs", 3)[-1] == "--annotators="
     from funsuite_bgc_np.cli import build_parser

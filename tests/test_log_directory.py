@@ -80,6 +80,7 @@ ROWS: dict[str, Row] = {
     "deeploc2": (["--fasta", "{tmp}/in.faa", "--output", "{tmp}/out"], _under("out")),
     "refhits": (["{tmp}/results/S1"], _under("results", "S1")),
     "eggnog": (["{tmp}/results/S1"], _under("results", "S1")),
+    "kofamscan": (["{tmp}/results/S1"], _under("results", "S1")),
     "cazy": (["{tmp}/results/S1"], _under("results", "S1")),
     "cupp": (["{tmp}/results/S1"], _under("results", "S1")),
     "merops": (["{tmp}/results/S1"], _under("results", "S1")),

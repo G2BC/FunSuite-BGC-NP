@@ -28,6 +28,7 @@ try:
         EggnogAdapter,
         FbgmAdapter,
         FunBgcExAdapter,
+        KofamscanAdapter,
         IcsBgcAdapter,
         InterProScanAdapter,
         MasprAdapter,
@@ -72,6 +73,7 @@ except (ImportError, ValueError):
         EggnogAdapter,
         FbgmAdapter,
         FunBgcExAdapter,
+        KofamscanAdapter,
         IcsBgcAdapter,
         InterProScanAdapter,
         MasprAdapter,
@@ -171,6 +173,10 @@ class ToolAdapterFactory:
         # data `funsuite setup --tools eggnog` installs, on a sample's BGC proteins or a protein FASTA. Standalone: the
         # bgc_annotate rule runs the same search as its eggnog_mapper annotator.
         "eggnog": EggnogAdapter,
+        # KofamScan (T492): `funsuite kofamscan`, KofamScan 1.3.0 (funsuite-kofamscan) with the KOfam profiles `funsuite setup
+        # --tools kofamscan` installs, on a sample's BGC proteins or a protein FASTA. Standalone: the bgc_annotate rule runs the
+        # same search as its kofamscan annotator.
+        "kofamscan": KofamscanAdapter,
         # run_dbcan (T272): `funsuite cazy`, run_dbcan 5.2.9 (funsuite-dbcan) with the dbCAN databases `funsuite setup --tools
         # dbcan` installs, on a sample's BGC proteins or a protein FASTA. Standalone: the bgc_annotate rule runs the same
         # search as its dbcan annotator.

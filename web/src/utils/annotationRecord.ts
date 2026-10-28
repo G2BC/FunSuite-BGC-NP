@@ -205,6 +205,7 @@ export const ANNOTATORS: readonly string[] = [
   'context_ingest',
   'reference_homology',
   'eggnog_mapper',
+  'kofamscan',
   'dbcan',
   'cupp',
   'merops',

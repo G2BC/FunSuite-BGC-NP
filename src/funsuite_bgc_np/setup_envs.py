@@ -12,7 +12,7 @@ here from the pinned specs in ``workflow/envs/``:
   (KnownClusterBlast), BiG-SCAPE, f-BGM, the perl of ``cassis.pl`` and that of ``smips.pl``
   with Nextflow, FunBGCeX, CoreFinder, ADMET-AI and BGC-MAC/BGC-MAP, plus the helper
   environments without the funsuite package (MEME 4.11.2, the MASPR driver's runtime, the NP-Classifier
-  driver's runtime, the PARAS / PARASECT driver's runtime, eggNOG-mapper's, run_dbcan's, MMseqs2's, the runtime of the
+  driver's runtime, the PARAS / PARASECT driver's runtime, eggNOG-mapper's, KofamScan's, run_dbcan's, MMseqs2's, the runtime of the
   user's own DeepLoc 2.1 copy, the starfish toolkit, CHAMOIS). Each is created with
   ``conda env create`` (mamba when available), its ``<name>.post-deploy.sh`` runs inside it as
   Snakemake runs it, and the variables are stored with ``conda env config vars`` so every
@@ -65,6 +65,7 @@ from .deeploc2 import DEEPLOC2_ENV_FILE, DEEPLOC2_ENV_NAME, DEEPLOC2_ENV_VAR
 from .eggnog import EGGNOG_ENV_FILE, EGGNOG_ENV_NAME, EGGNOG_ENV_VAR
 from .fbgm import FBGM_ENV_FILE, FBGM_ENV_NAME, FBGM_ENV_VAR
 from .funbgcex import FUNBGCEX_ENV_FILE, FUNBGCEX_ENV_NAME, FUNBGCEX_ENV_VAR
+from .kofamscan import KOFAMSCAN_ENV_FILE, KOFAMSCAN_ENV_NAME, KOFAMSCAN_ENV_VAR
 from .maspr import MASPR_ENV_VAR
 from .mibig_blast import MIBIG_BLAST_ENV_FILE, MIBIG_BLAST_ENV_NAME, MIBIG_BLAST_ENV_VAR
 from .mmseqs2 import MMSEQS2_ENV_FILE, MMSEQS2_ENV_NAME, MMSEQS2_ENV_VAR
@@ -193,6 +194,16 @@ TOOL_ENV_SPECS: tuple[CondaEnvSpec, ...] = (
         EGGNOG_ENV_NAME,
         carries_funsuite=False,
         variable=EGGNOG_ENV_VAR,
+    ),
+    # KofamScan 1.3.0 (T492): bioconda's noarch kofamscan with HMMER 3.4, Ruby 3.4.8 and GNU parallel. BGC Annotate's
+    # kofamscan annotator and `funsuite kofamscan` start its exec_annotation from any funsuite environment. Every package
+    # has an osx-arm64 build, so no Rosetta.
+    CondaEnvSpec(
+        "kofamscan",
+        KOFAMSCAN_ENV_FILE,
+        KOFAMSCAN_ENV_NAME,
+        carries_funsuite=False,
+        variable=KOFAMSCAN_ENV_VAR,
     ),
     # run_dbcan 5.2.9 (T272): bioconda's dbcan with the versions its pyproject.toml pins and DIAMOND 2.2.6. BGC Annotate's
     # dbcan annotator and `funsuite cazy` start its run_dbcan from any funsuite environment. Every package has an osx-arm64

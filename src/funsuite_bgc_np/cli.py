@@ -34,6 +34,7 @@ from .bgc_annotate.annotator import ANNOTATORS, absent_optional_tools, default_a
 from .bgc_annotate.cazy import run_cazy
 from .bgc_annotate.cupp_groups import run_cupp_groups
 from .bgc_annotate.eggnog import run_eggnog
+from .bgc_annotate.kofamscan import run_kofamscan
 from .bgc_annotate.merops import run_merops
 from .bgc_annotate.tcdb import run_tcdb
 from .bgc_annotate.refhits import read_query_fasta, run_refhits
@@ -120,6 +121,8 @@ from .cupp import CUPP_DIR, CUPP_VERSION, ZENODO_RECORD as CUPP_ZENODO_RECORD
 from .cupp import LIBRARY_VERSION as CUPP_LIBRARY_VERSION
 from .eggnog import DATA_RELEASE as EGGNOG_DATA_RELEASE
 from .eggnog import EGGNOG_DIR, EMAPPER_VERSION
+from .kofamscan import DATABASE_RELEASE as KOFAM_DATABASE_RELEASE
+from .kofamscan import KOFAMSCAN_DIR, KOFAMSCAN_VERSION
 from .merops_db import MEROPS_DIR
 from .merops_db import RELEASE as MEROPS_RELEASE
 from .tcdb_db import SNAPSHOT_DATE as TCDB_SNAPSHOT_DATE
@@ -432,6 +435,8 @@ LOGS_BESIDE_REFHITS_INPUT = LogHome(
 )
 #: ``eggnog`` (T271) takes the same input as ``refhits``: a sample (its BGC proteins) or a FASTA with ``--output``.
 LOGS_BESIDE_EGGNOG_INPUT = LOGS_BESIDE_REFHITS_INPUT
+#: ``kofamscan`` (T492) takes the same input too.
+LOGS_BESIDE_KOFAMSCAN_INPUT = LOGS_BESIDE_REFHITS_INPUT
 #: ``cazy`` (T272) takes the same input too.
 LOGS_BESIDE_CAZY_INPUT = LOGS_BESIDE_REFHITS_INPUT
 #: ``cupp`` (T339) takes the same input too.
@@ -1649,6 +1654,8 @@ def build_parser() -> argparse.ArgumentParser:
         "MIBiG, MITE, Swiss-Prot Fungi and FunBGCs, the E1 path; needs 'funsuite setup --tools refhits'), "
         "eggnog_mapper (eggNOG-mapper v3 with the eggNOG 7 data: orthologous groups, KEGG orthologs and pathways, COG "
         "categories, GO terms and EC numbers by orthology; needs 'funsuite setup --tools eggnog'), "
+        "kofamscan (KofamScan 1.3.0 with the KOfam profile HMMs: KEGG orthologs at each KO's own score threshold, the hits "
+        "below it kept as support for the KO corroboration; needs 'funsuite setup --tools kofamscan'), "
         "dbcan (run_dbcan 5.2.9 with its pinned dbCAN databases: CAZy families named by at least two of its three methods, "
         "the families one profile method names as candidates (dbCAN's vote in the CAZy consensus) and dbCAN-sub subfamilies "
         "with their substrates; needs 'funsuite setup --tools dbcan'), "
@@ -1702,7 +1709,7 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="NAME[,NAME...]",
         help="Comma-separated annotators to run (tools.bgc_annotate in config/config.yaml); an empty value runs none. "
         "Default: the built annotators the specification runs by default (antismash_harvest, interproscan_ingest, "
-        "context_ingest, reference_homology, eggnog_mapper, dbcan, merops, tcdb, localization, transcription_factors, "
+        "context_ingest, reference_homology, eggnog_mapper, kofamscan, dbcan, merops, tcdb, localization, transcription_factors, "
         "catalytic_integrity, p450). Reconciliation (annotation_reconcile, spec §6) then runs on every run and is never "
         "listed: it gives each gene one role, level and summary and each BGC its counts. An opt-in annotator (cupp) runs "
         "when listed here or asked for by its own flag.",
@@ -2085,6 +2092,39 @@ def build_parser() -> argparse.ArgumentParser:
         help=f"Output directory (created). Default for a sample: <sample>/{EGGNOG_DIR}/.",
     )
     _add_log_dir_option(eggnog_parser, LOGS_BESIDE_EGGNOG_INPUT)
+
+    # KofamScan (T492, decision 58): KEGG orthologs under KO-specific thresholds, standalone; BGC Annotate's kofamscan annotator
+    # runs the same search on every protein of the consolidated BGCs.
+    kofamscan_parser = subparsers.add_parser(
+        "kofamscan",
+        help=f"Assign KEGG orthologs with KofamScan {KOFAMSCAN_VERSION} and the KOfam profile HMMs {KOFAM_DATABASE_RELEASE} "
+        "`funsuite setup --tools kofamscan` installs: exec_annotation -f detail-tsv, HMMER's hmmsearch of every KOfam profile, "
+        "offline. A hit is assigned when its score reaches the KO's own threshold (ko_list); the hits below it are kept. Given a "
+        "sample directory (or its fungi_bgc_consolidated.json) it annotates the proteins of the consolidated BGCs, as BGC "
+        f"Annotate's kofamscan annotator does, and writes {KOFAMSCAN_DIR}/ in the sample; given --fasta, the proteins of the "
+        "FASTA. Writes kofamscan.tsv (one line per protein: assigned KOs and definitions, the EC numbers of the definitions, "
+        "the best unassigned hit), kofamscan.json and KofamScan's own table (raw/).",
+    )
+    kofamscan_parser.add_argument(
+        "sample_dir_or_json",
+        nargs="?",
+        default=None,
+        help="A sample results directory (e.g. results/NC_007199.1) or its consolidated JSON: its BGC proteins are annotated.",
+    )
+    kofamscan_parser.add_argument(
+        "--fasta",
+        "-f",
+        default=None,
+        help="A protein FASTA to annotate instead of a sample (the first word of each header is the identifier); needs --output.",
+    )
+    kofamscan_parser.add_argument(
+        "--output",
+        "-o",
+        dest="output_dir",
+        default=None,
+        help=f"Output directory (created). Default for a sample: <sample>/{KOFAMSCAN_DIR}/.",
+    )
+    _add_log_dir_option(kofamscan_parser, LOGS_BESIDE_KOFAMSCAN_INPUT)
 
     # run_dbcan (T272): CAZyme families and subfamilies, standalone; BGC Annotate's dbcan annotator runs the same search on
     # every protein of the consolidated BGCs.
@@ -2914,6 +2954,7 @@ def build_parser() -> argparse.ArgumentParser:
         (deeploc2_parser, "deeploc2", "the DeepLoc 2.1 driver run"),
         (refhits_parser, "refhits", "the DIAMOND searches"),
         (eggnog_parser, "eggnog", "the eggNOG-mapper run"),
+        (kofamscan_parser, "kofamscan", "the KofamScan run"),
         (cazy_parser, "cazy", "the run_dbcan run"),
         (cupp_parser, "cupp", "the CUPP run"),
         (merops_parser, "merops", "the DIAMOND search"),
@@ -2944,6 +2985,7 @@ def build_parser() -> argparse.ArgumentParser:
         (paras_parser, "for the PARAS driver's BLAS pools (the forests run on one thread and a fixed seed)"),
         (refhits_parser, "for DIAMOND's --threads"),
         (eggnog_parser, "for eggNOG-mapper's --cpu (DIAMOND's threads and its annotation workers)"),
+        (kofamscan_parser, "for KofamScan's --cpu (the number of hmmsearch processes GNU parallel runs at once)"),
         (cazy_parser, "for run_dbcan's --threads (DIAMOND's threads and pyhmmer's CPUs)"),
         (cupp_parser, "for CUPP's --nproc"),
         (merops_parser, "for DIAMOND's --threads"),
@@ -4775,6 +4817,62 @@ def _main(argv: list[str] | None = None) -> int:
         )
         reporter.progress(f"Saved the eggNOG-mapper annotations to: {out_dir}", log_file=log)
         reporter.complete_tool(BGC_ANNOTATE, 1, 1, name, details=f"{record['queries_annotated']} protein(s) annotated, {record['wall_time_s']} s")
+        reporter.close()
+
+    elif args.command == "kofamscan":
+        if bool(args.sample_dir_or_json) == bool(args.fasta):
+            parser.error("give a sample directory (or its fungi_bgc_consolidated.json) or --fasta, one of the two")
+        kofamscan_identities: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] | None = None
+        kofamscan_skipped: list[str] = []
+        if args.fasta:
+            if not args.output_dir:
+                parser.error("--fasta needs --output (the directory the results are written to)")
+            try:
+                kofamscan_proteins, kofamscan_skipped = read_query_fasta(Path(args.fasta).expanduser().resolve())
+            except (OSError, ValueError) as exc:
+                parser.error(str(exc))
+            out_dir = Path(args.output_dir).expanduser().resolve()
+            what = f"{len(kofamscan_proteins)} protein(s) of {args.fasta}"
+        else:
+            consolidated_json, kofamscan_dir = _resolve_consolidated_input(parser, args.sample_dir_or_json, Path(KOFAMSCAN_DIR))
+            try:
+                scope = load_scope(consolidated_json)
+            except ReportInputError as exc:
+                parser.error(str(exc))
+            kofamscan_proteins = [(key, protein.translation) for key, protein in scope.proteins.items()]
+            kofamscan_identities = {
+                key: (
+                    protein.locus_tags,
+                    tuple(sorted({bgc for tag in protein.locus_tags for bgc in scope.genes[tag].bgc_ids})),
+                )
+                for key, protein in scope.proteins.items()
+            }
+            out_dir = Path(args.output_dir).expanduser().resolve() if args.output_dir else kofamscan_dir
+            what = f"{len(kofamscan_proteins)} distinct protein(s) of the {len(scope.bgcs)} consolidated BGC(s) of {scope.sample_id}"
+        reporter = _reporter(args)
+        ensure_tool_ready("kofamscan", reporter=reporter, auto_download=False)
+        reporter.complete_initialization()
+        name = f"KofamScan {KOFAMSCAN_VERSION} (KOfam {KOFAM_DATABASE_RELEASE})"
+        log = reporter.start_tool(BGC_ANNOTATE, 1, 1, name)
+        reporter.progress(f"Annotating {what} with KofamScan...", log_file=log)
+        for line in kofamscan_skipped:
+            reporter.progress(f"Skipped {line}", log_file=log)
+        record = run_kofamscan(
+            kofamscan_proteins,
+            out_dir,
+            threads=args.cpus,
+            limit=TimeLimit.start("kofamscan", args.timeout_min, tool="KofamScan (funsuite kofamscan)"),
+            identities=kofamscan_identities,
+        )
+        print(
+            f"kofamscan: {record['queries_with_assigned_ko']} of {record['queries']} protein(s) with a KO at its own threshold, "
+            f"{record['queries_with_hit']} with any KOfam hit (KofamScan {record['tool_version']}, KOfam {record['database_release']}; "
+            f"values {record['values_by_feature_type']})"
+        )
+        reporter.progress(f"Saved the KofamScan annotations to: {out_dir}", log_file=log)
+        reporter.complete_tool(
+            BGC_ANNOTATE, 1, 1, name, details=f"{record['queries_with_assigned_ko']} protein(s) with a KO, {record['wall_time_s']} s"
+        )
         reporter.close()
 
     elif args.command == "cazy":

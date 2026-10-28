@@ -230,7 +230,7 @@ class TestNoAnnotator:
         # transcription_factors searches the known regulators with DIAMOND (tf_known_regulators); T277's catalytic_integrity
         # reads the same run and the pinned Pfam models of its rules (catalytic_integrity); T270's reference_homology searches
         # the characterized-reference databases with DIAMOND (refhits); T271's eggnog_mapper runs eggNOG-mapper with the
-        # eggNOG 7 data (eggnog); T272's dbcan runs run_dbcan with the dbCAN databases (dbcan); T273's merops searches the
+        # eggNOG 7 data (eggnog); T492's kofamscan runs KofamScan with the KOfam profiles (kofamscan); T272's dbcan runs run_dbcan with the dbCAN databases (dbcan); T273's merops searches the
         # MEROPS units with DIAMOND (merops); T274's tcdb searches the TCDB proteins with DIAMOND (tcdb); T278's p450 reads the
         # same run and groups its P450s with MMseqs2 (mmseqs2). T339's cupp is built and opt-in (decision 38's pattern): not a
         # default, verified only when a run lists it (the CUPP installation, cupp)
@@ -240,6 +240,7 @@ class TestNoAnnotator:
             "context_ingest",
             "reference_homology",
             "eggnog_mapper",
+            "kofamscan",
             "dbcan",
             "merops",
             "tcdb",
@@ -251,19 +252,20 @@ class TestNoAnnotator:
         assert set(ANNOTATORS) == {*built, "cupp"} and default_annotator_names() == built
         assert opt_in_annotator_names() == ["cupp"]
         assert [annotator.name for annotator in resolve_annotators(None)] == built
-        assert [annotator.name for annotator in resolve_annotators(with_opt_in(None, ["cupp"]))] == [*built[:6], "cupp", *built[6:]]
+        assert [annotator.name for annotator in resolve_annotators(with_opt_in(None, ["cupp"]))] == [*built[:7], "cupp", *built[7:]]
         assert required_tools_for_step(BGC_ANNOTATE, annotators=["cupp"]) == ["cupp"]
         assert "cupp" in required_tools_for_step(BGC_ANNOTATE, annotators=with_opt_in(None, ["cupp"]))
         assert resolve_annotators([]) == []
         assert (
             annotator_tools(None)
-            == ["interproscan", "smips", "refhits", "eggnog", "dbcan", "merops", "tcdb", "tf_known_regulators", "catalytic_integrity", "mmseqs2"]
+            == ["interproscan", "smips", "refhits", "eggnog", "kofamscan", "dbcan", "merops", "tcdb", "tf_known_regulators", "catalytic_integrity", "mmseqs2"]
             == required_tools_for_step(BGC_ANNOTATE)
         )
         assert required_tools_for_step(BGC_ANNOTATE, annotators=[]) == []
         assert required_tools_for_step(BGC_ANNOTATE, annotators=built[:3]) == ["interproscan", "smips"]
         assert required_tools_for_step(BGC_ANNOTATE, annotators=["reference_homology"]) == ["refhits"]
         assert required_tools_for_step(BGC_ANNOTATE, annotators=["eggnog_mapper"]) == ["eggnog"]
+        assert required_tools_for_step(BGC_ANNOTATE, annotators=["kofamscan"]) == ["kofamscan"]
         assert required_tools_for_step(BGC_ANNOTATE, annotators=["dbcan"]) == ["dbcan"]
         assert required_tools_for_step(BGC_ANNOTATE, annotators=["merops"]) == ["merops"]
         assert required_tools_for_step(BGC_ANNOTATE, annotators=["tcdb"]) == ["tcdb"]
@@ -277,6 +279,7 @@ class TestNoAnnotator:
             "context_ingest",
             "reference_homology",
             "eggnog_mapper",
+            "kofamscan",
             "dbcan",
             "merops",
             "tcdb",
@@ -316,7 +319,7 @@ class TestNoAnnotator:
         # T279: reconciliation runs on every run; with no annotator every gene is E5 / unknown with no annotator run
         # on it (the gene with no usable translation says why), never a placeholder role
         assert [(run.annotator, run.status) for run in report.tool_runs] == [("annotation_reconcile", "done")]
-        assert report.reconciliation_version is not None and report.reconciliation_version.endswith("-1.6.0")
+        assert report.reconciliation_version is not None and report.reconciliation_version.endswith("-1.7.0")
         assert {(gene.role, gene.level, tuple(gene.tools_run), tuple(gene.evidence_ids)) for gene in report.genes} == {
             ("unknown", "E5", (), ())
         }
@@ -1367,6 +1370,7 @@ class TestTheWorkflow:
                     "context_ingest",
                     "reference_homology",
                     "eggnog_mapper",
+                    "kofamscan",
                     "dbcan",
                     "merops",
                     "tcdb",
@@ -1442,6 +1446,7 @@ class TestTheWorkflow:
                 "context_ingest",
                 "reference_homology",
                 "eggnog_mapper",
+                "kofamscan",
                 "dbcan",
                 "merops",
                 "tcdb",

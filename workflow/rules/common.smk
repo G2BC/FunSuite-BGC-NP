@@ -425,6 +425,7 @@ TIMEOUT_CONFIG_KEYS = (
     "deeploc2",
     "refhits",
     "eggnog",
+    "kofamscan",
     "cazy",
     "cupp",
     "merops",
@@ -874,7 +875,7 @@ BGC_ANNOTATE_STRATEGIES = ("ensemble",)
 #: The annotators `tools.bgc_annotate` may list: the ones that are built
 #: (`funsuite_bgc_np.bgc_annotate.ANNOTATORS`, which tests/test_annotation_runner.py keeps equal to
 #: this tuple). T267 built antismash_harvest, T268 interproscan_ingest, T269 context_ingest, T270
-#: reference_homology, T271 eggnog_mapper, T272 dbcan, T273 merops, T274 tcdb, T275 localization, T276
+#: reference_homology, T271 eggnog_mapper, T492 kofamscan, T272 dbcan, T273 merops, T274 tcdb, T275 localization, T276
 #: transcription_factors, T277 catalytic_integrity, T278 p450, and T339 the opt-in cupp. Reconciliation (T279) is
 #: no annotator a config lists: it runs last in every BGC Annotate run.
 BGC_ANNOTATE_ANNOTATORS = (
@@ -883,6 +884,7 @@ BGC_ANNOTATE_ANNOTATORS = (
     "context_ingest",
     "reference_homology",
     "eggnog_mapper",
+    "kofamscan",
     "dbcan",
     "cupp",
     "merops",
@@ -897,7 +899,8 @@ BGC_ANNOTATE_ANNOTATORS = (
 #: tools.bgc_mining makes (`_bgc_annotate_annotators`, as a web job does). interproscan_ingest runs
 #: InterProScan and SMIPS on the BGC proteins (decision 41, T316) and needs no BGC Mining tool, nor does
 #: reference_homology (T270: DIAMOND against the characterized references on the BGC proteins),
-#: eggnog_mapper (T271: eggNOG-mapper v3 with the eggNOG 7 data on the BGC proteins), dbcan (T272:
+#: eggnog_mapper (T271: eggNOG-mapper v3 with the eggNOG 7 data on the BGC proteins), kofamscan (T492: KofamScan with the KOfam
+#: profiles on the BGC proteins), dbcan (T272:
 #: run_dbcan on the BGC proteins), merops (T273: DIAMOND against the MEROPS units on the BGC proteins) or
 #: tcdb (T274: DIAMOND against the TCDB proteins on the BGC proteins);
 #: localization, transcription_factors, catalytic_integrity and p450 (T278: P450 clades, project groups
@@ -911,6 +914,7 @@ BGC_ANNOTATE_DEFAULT_ANNOTATORS = (
     "context_ingest",
     "reference_homology",
     "eggnog_mapper",
+    "kofamscan",
     "dbcan",
     "merops",
     "tcdb",
