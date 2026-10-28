@@ -34,82 +34,18 @@ from funsuite_bgc_np import refhits_db as refdb
 from funsuite_bgc_np import taxonomy as tx
 from funsuite_bgc_np.setup_tools import SETUP_STEP_BY_TOOL, required_tools_for_step, setup_plan
 
-REPO_ROOT = Path(__file__).resolve().parents[1]
-FIXTURE = REPO_ROOT / "tests" / "fixtures" / "refhits"
-OLD_SOURCES = REPO_ROOT / "tests" / "fixtures" / "annotation" / "reference_homology" / "sources"
-JSON5 = FIXTURE / "mibig_json_5.0rc1.tar.bz2"
-JSON4 = OLD_SOURCES / "mibig_json_4.0.tar.gz"
-FASTA4 = OLD_SOURCES / "mibig_prot_seqs_4.0.fasta"
-CONTENT = FIXTURE / "mibig_5.0rc1_fungi.tsv"
-
-# --------------------------------------------------------------------------------------------------------------------
-# A small taxonomy in NCBI's dump format: the real taxids and names of the six entries, lineages shortened below the phylum
-
-#: (taxid, parent, rank, name)
-TAXA = [
-    (1, 1, "no rank", "root"),
-    (131567, 1, "cellular root", "cellular organisms"),
-    (2759, 131567, "domain", "Eukaryota"),
-    (33154, 2759, "clade", "Opisthokonta"),
-    (4751, 33154, "kingdom", "Fungi"),
-    (451864, 4751, "subkingdom", "Dikarya"),
-    (4890, 451864, "phylum", "Ascomycota"),
-    (746128, 4890, "species", "Aspergillus fumigatus"),
-    (330879, 746128, "strain", "Aspergillus fumigatus Af293"),
-    (1888172, 4890, "species", "Trichoderma hypoxylon"),
-    (5204, 451864, "phylum", "Basidiomycota"),
-    (72120, 5204, "species", "Omphalotus olearius"),
-    (2, 131567, "domain", "Bacteria"),
-    (1883, 2, "genus", "Streptomyces"),
-    (40318, 1883, "species", "Streptomyces nodosus"),
-]
-ARCHIVE_SHA = "f" * 64
-
-
-def _dump(directory: Path) -> None:
-    directory.mkdir(parents=True, exist_ok=True)
-    nodes = "".join(f"{t}\t|\t{p}\t|\t{r}\t|\t\t|\t4\t|\t1\t|\t1\t|\t1\t|\t0\t|\t1\t|\t1\t|\t0\t|\t\t|\n" for t, p, r, _n in TAXA)
-    names = "".join(f"{t}\t|\t{n}\t|\t\t|\tscientific name\t|\n" for t, _p, _r, n in TAXA)
-    (directory / tx.NODES_FILE).write_text(nodes, encoding="utf-8")
-    (directory / tx.NAMES_FILE).write_text(names, encoding="utf-8")
-    (directory / tx.MERGED_FILE).write_text("100\t|\t330879\t|\n", encoding="utf-8")
-    (directory / tx.DELNODES_FILE).write_text("200\t|\n", encoding="utf-8")
+from refhits_mibig_testkit import ARCHIVE_SHA, CONTENT, FASTA4, FIXTURE, JSON4, JSON5, REPO_ROOT, Ncbi, build_taxonomy_index
 
 
 @pytest.fixture(scope="module")
 def taxonomy_index(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    base = tmp_path_factory.mktemp("taxonomy")
-    _dump(base / "dump")
-    work = base / "work"
-    work.mkdir()
-    target = base / "taxonomy.sqlite"
-    tx.build_index(
-        lambda name: (base / "dump" / name).open("rb"), target, meta={"source_sha256": ARCHIVE_SHA, "snapshot_date": "2000-01-01"}, work_dir=work
-    )
-    return target
+    return build_taxonomy_index(tmp_path_factory.mktemp("taxonomy"))
 
 
 @pytest.fixture
 def taxonomy(taxonomy_index: Path):
     with tx.Taxonomy(taxonomy_index) as opened:
         yield opened
-
-
-class Ncbi:
-    """The E-utilities' stand-in: it serves the recorded answers by ``(accession, start, stop)`` and remembers what was asked."""
-
-    def __init__(self, extra: dict[tuple[str, int | None, int | None], Path] | None = None) -> None:
-        self.records = {
-            ("AY838877.1", 1, 27768): FIXTURE / "AY838877.1_1_27768.gb",
-            ("PV026309", None, None): FIXTURE / "PV026309_0_0.gb",
-            ("PV026309.1", None, None): FIXTURE / "PV026309_0_0.gb",
-            **(extra or {}),
-        }
-        self.asked: list[tuple[str, int | None, int | None]] = []
-
-    def __call__(self, accession: str, start: int | None, stop: int | None) -> str:
-        self.asked.append((accession, start, stop))
-        return self.records[(accession, start, stop)].read_text(encoding="utf-8")
 
 
 def _tar_with(path: Path, changes: dict[str, dict]) -> Path:
@@ -587,7 +523,7 @@ class TestTheBuild:
         assert any("another content manifest than the package's mibig_5.0rc1_fungi.tsv" in p for p in refdb.manifest_problems(manifest, root))
         monkeypatch.setattr(refdb, "mibig_content_sha256", lambda: refdb._sha256(CONTENT))
         monkeypatch.setattr(refdb, "pinned_taxonomy_sha256", lambda: "d" * 64)
-        assert any("scoped with another NCBI Taxonomy" in p for p in refdb.manifest_problems(manifest, root))
+        assert any("chosen with another NCBI Taxonomy" in p for p in refdb.manifest_problems(manifest, root))
 
     def test_the_annotator_records_the_mibig_release_beside_the_data_version_of_kcb(self):
         from funsuite_bgc_np.bgc_annotate.refhits import mibig_release_record

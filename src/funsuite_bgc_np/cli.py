@@ -2018,7 +2018,7 @@ def build_parser() -> argparse.ArgumentParser:
     refhits_parser = subparsers.add_parser(
         "refhits",
         help="Search proteins against the characterized-reference databases `funsuite setup --tools refhits` installs "
-        "(MIBiG 4.0, MITE 1.32, Swiss-Prot Fungi 2026_03, FunBGCs; one DIAMOND database each): diamond blastp "
+        "(MIBiG 5.0rc1, a pre-release, its fungal entries; MITE 1.32, Swiss-Prot Fungi 2026_03, FunBGCs; one DIAMOND database each): diamond blastp "
         "--ultra-sensitive --evalue 1e-5 --max-target-seqs 25 --max-hsps 1 --query-cover 50 --subject-cover 50. Given a "
         "sample directory (or its fungi_bgc_consolidated.json) it searches the proteins of the consolidated BGCs, as "
         "BGC Annotate's reference_homology annotator does, and writes refhits/ in the sample; given --fasta, the "

@@ -69,7 +69,7 @@ containers:
 # CoreFinder labels, BiG-SCAPE families, MIBiG and FunBGCs hits, miners' core genes and starfish
 # captains the consolidated report records, no tool runs; it needs no BGC Mining tool and ingests the
 # sources the run had) and `reference_homology` (T270: DIAMOND against the characterized references
-# MIBiG 4.0, MITE 1.32, Swiss-Prot Fungi 2026_03 and FunBGCs on the proteins of the consolidated BGCs,
+# MIBiG 5.0rc1 (a pre-release; its fungal entries, T491), MITE 1.32, Swiss-Prot Fungi 2026_03 and FunBGCs on the proteins of the consolidated BGCs,
 # the E1 path; it needs no BGC Mining tool and the databases `funsuite setup --tools refhits` builds),
 # `eggnog_mapper` (T271, decision 33: eggNOG-mapper v3.0.0-beta6 with the eggNOG 7 data on the same
 # proteins: orthologous groups, KEGG orthologs and pathways, COG categories, GO terms and EC numbers by

@@ -1835,7 +1835,7 @@ def manifest_problems(manifest: Mapping[str, Any], root: Path) -> list[str]:
     if (details.get("content_manifest") or {}).get("sha256") != mibig_content_sha256():
         errors.append(f"the MIBiG database of {root} was built against another content manifest than the package's {MIBIG_CONTENT_FILE} (T491)")
     if (details.get("taxonomy") or {}).get("source_sha256") != pinned_taxonomy_sha256():
-        errors.append(f"the MIBiG database of {root} was scoped with another NCBI Taxonomy than the package's pinned archive (T491)")
+        errors.append(f"the MIBiG database of {root} had its fungal entries chosen with another NCBI Taxonomy than the package's pinned archive (T491)")
     recorded = ((databases.get(SWISSPROT_FUNGI.key) or {}).get("claim_patterns") or {}).get("sha256")
     if recorded != claims_mod.load_patterns().sha256:
         errors.append(
