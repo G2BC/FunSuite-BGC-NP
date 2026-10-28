@@ -25,6 +25,7 @@ import { funbgcsEntryOf, funbgcsEntryTitle, type FunbgcsEntryView } from '../../
 import {
   bigscapeCutoff,
   bigscapeVersion,
+  singleGenomeRun,
   collapseBgcEdges,
   formatDistance,
   readBigscapeMetadata,
@@ -45,6 +46,7 @@ import { BgcAnnotateLine } from '../annotation/BgcAnnotateCell';
 import { BGC_ANNOTATE, stepTitle } from '../../utils/steps';
 import { ElementNotComputed } from '../inspector/MobilomeDeepDive';
 import { useBgcData } from '../../context/BgcDataContext';
+import { ReferenceFamilyTable } from './ReferenceFamilyTable';
 
 interface NetworkNode {
   id: string;
@@ -789,8 +791,12 @@ export const GcfNetworkGraph: React.FC<{
       : bigscapeState.kind === 'skipped'
       ? `BiG-SCAPE skipped: ${bigscapeWhy}`
       : `No BiG-SCAPE record in this dataset: ${bigscapeWhy}`;
-  const noFamiliesText =
-    bigscape?.status === 'completed'
+  // One genome (T451, decision 56): BiG-SCAPE's families are the same locus seen by two tools, not GCFs; the page says so in the producer's words
+  // and shows the MIBiG reference families instead
+  const singleGenome = singleGenomeRun(bigscape);
+  const noFamiliesText = singleGenome
+    ? singleGenome.reason ?? NO_REASON_RECORDED
+    : bigscape?.status === 'completed'
       ? `${bigscapeLabel} ran on ${bigscape.records_staged ?? 'the'} staged candidate records and placed none of the ${bgcs.length} consolidated BGCs in a family${cutoff !== null ? ` at cutoff ${cutoff}` : ''}, so every BGC is a singleton. A family forms only from record pairs whose distance is below the cutoff.`
       : bigscape?.status === 'skipped'
       ? `BiG-SCAPE was skipped for this dataset (${bigscape.reason ?? NO_REASON_RECORDED}), so no BGC has a GCF ID and there is no distance to draw.`
@@ -1089,6 +1095,7 @@ export const GcfNetworkGraph: React.FC<{
             <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed [overflow-wrap:anywhere]">{noFamiliesText}</p>
           </div>
         </div>
+        {singleGenome && <ReferenceFamilyTable report={report} />}
         <button
           type="button"
           onClick={() => (navigate ? navigate('#/bgcs') : (window.location.hash = '#/bgcs'))}

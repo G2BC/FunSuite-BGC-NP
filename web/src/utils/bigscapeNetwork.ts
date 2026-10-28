@@ -1,4 +1,4 @@
-import type { BigscapeEdge, BigscapeMetadata, ConsolidatedSampleReport } from '../types/bgc';
+import type { BigscapeEdge, BigscapeMetadata, ConsolidatedBGC, ConsolidatedSampleReport } from '../types/bgc';
 
 /**
  * Reads the consolidation's BiG-SCAPE run (`metadata.bigscape`, data dictionary §1.A) for the GCF
@@ -88,3 +88,99 @@ export const collapseBgcEdges = (edges: BigscapeEdge[] | null | undefined): Coll
 
 /** A distance as BiG-SCAPE writes it: two decimals. */
 export const formatDistance = (distance: number): string => distance.toFixed(2);
+
+// --- one genome: reference families, not GCFs (T451, audit C12, decision 56) --------------------------------------------------------------
+//
+// BiG-SCAPE's families of one genome are made of that genome's own tool predictions (the same locus seen by two tools), so a consolidation
+// of one genome writes no `gcf_id`; the MIBiG entries in the family of a BGC are its `reference_family`. This file is the ONE reader of
+// `gcf_reported`, `gcf_reason`, `mibig_version`, `reference_set`, `bgcs_with_reference_family` and a BGC's `reference_family`
+// (`frontendGuidelines.test.mjs` fails a read elsewhere). A report written before T451 records none of them: it is "not recorded" here, its
+// `gcf_id` values are drawn as recorded and nothing is inferred.
+
+/** The run was of one genome: `gcf_id` is not reported, and the producer says why (null: the record gives no reason). */
+export const singleGenomeRun = (meta: BigscapeMetadata | null): { reason: string | null } | null =>
+  meta?.status === 'completed' && meta.gcf_reported === false
+    ? { reason: typeof meta.gcf_reason === 'string' && meta.gcf_reason.trim() !== '' ? meta.gcf_reason.trim() : null }
+    : null;
+
+/** The MIBiG set a completed run compared with, or null (no references, or a record written before T451). */
+export interface ReferenceRun {
+  version: string;
+  /** The set in words, as recorded. */
+  set: string | null;
+  /** BGCs the run gave a reference family; null when the record does not count them. */
+  bgcsWithFamily: number | null;
+  /** Distinct MIBiG entries that share a family with a candidate. */
+  entries: number | null;
+  cutoff: number | null;
+}
+
+export const referenceRun = (meta: BigscapeMetadata | null): ReferenceRun | null =>
+  meta?.status === 'completed' && typeof meta.mibig_version === 'string' && meta.mibig_version.trim() !== ''
+    ? {
+        version: meta.mibig_version.trim(),
+        set: typeof meta.reference_set === 'string' ? meta.reference_set : null,
+        bgcsWithFamily: typeof meta.bgcs_with_reference_family === 'number' ? meta.bgcs_with_reference_family : null,
+        entries: typeof meta.reference_entries === 'number' ? meta.reference_entries : null,
+        cutoff: bigscapeCutoff(meta),
+      }
+    : null;
+
+/** One MIBiG entry in a BGC's family, as BiG-SCAPE wrote it: `distance` is null when the entry is in the family through another record. */
+export interface ReferenceEntryView {
+  accession: string;
+  familyId: string;
+  distance: number | null;
+  viaTools: string[];
+}
+
+export interface ReferenceFamilyView {
+  mibigVersion: string;
+  cutoff: number;
+  method: string;
+  entries: ReferenceEntryView[];
+}
+
+/** The MIBiG entries in the BiG-SCAPE family of a BGC (data dictionary §1.I), or null when it has none recorded. */
+export const referenceFamilyView = (bgc: Pick<ConsolidatedBGC, 'reference_family'>): ReferenceFamilyView | null => {
+  const family = bgc.reference_family;
+  if (!family || !Array.isArray(family.references) || family.references.length === 0) return null;
+  return {
+    mibigVersion: family.mibig_version,
+    cutoff: family.cutoff,
+    method: family.method,
+    entries: family.references.map((r) => ({
+      accession: r.accession,
+      familyId: r.family_id,
+      distance: typeof r.distance === 'number' ? r.distance : null,
+      viaTools: Array.isArray(r.via_tools) ? r.via_tools : [],
+    })),
+  };
+};
+
+/** The BGCs of a dataset that have a reference family, in the dataset's order. */
+export const bgcsWithReferenceFamily = (bgcs: readonly ConsolidatedBGC[]): { bgcId: string; family: ReferenceFamilyView }[] =>
+  bgcs.flatMap((bgc) => {
+    const family = referenceFamilyView(bgc);
+    return family ? [{ bgcId: bgc.consolidated_id, family }] : [];
+  });
+
+/** What a BGC without a reference family says: the run compared with references and none shares its family, or the dataset does not say. */
+export function noReferenceFamilyWords(meta: BigscapeMetadata | null): { word: string; title: string } {
+  const run = referenceRun(meta);
+  if (run) {
+    const at = run.cutoff !== null ? ` at cutoff ${run.cutoff}` : '';
+    return { word: 'None', title: `BiG-SCAPE compared with MIBiG ${run.version} and no entry shares a family with this BGC${at}.` };
+  }
+  return { word: 'Not recorded', title: 'This dataset does not record that BiG-SCAPE compared with MIBiG references.' };
+}
+
+/** The sentence the BiG-SCAPE run of one genome gets in a summary: how many BGCs share a family with a MIBiG entry (nothing inferred). */
+export function referenceRunSummary(meta: BigscapeMetadata | null): string | null {
+  const run = referenceRun(meta);
+  if (!run) return null;
+  const at = run.cutoff !== null ? ` (cutoff ${run.cutoff})` : '';
+  return run.bgcsWithFamily !== null
+    ? `${run.bgcsWithFamily} BGC${run.bgcsWithFamily === 1 ? '' : 's'} with a MIBiG ${run.version} reference family${at}`
+    : `compared with MIBiG ${run.version}${at}`;
+}

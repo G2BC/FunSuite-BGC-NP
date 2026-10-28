@@ -753,6 +753,8 @@ def test_bootstrap_bigscape_presses_an_unpressed_pfam_once(tmp_path: Path) -> No
     pfam = tmp_path / "Pfam-A.hmm"
     pfam.write_text("HMMER3/f\n", encoding="utf-8")
     with (
+        patch("funsuite_bgc_np.bigscape.bigscape_runtime_problem", return_value=None),
+        patch("funsuite_bgc_np.bigscape.install_mibig_references"),
         patch("funsuite_bgc_np.bigscape.verify_bigscape_dependencies"),
         patch("funsuite_bgc_np.bigscape.find_pfam_database", return_value=pfam),
         patch("funsuite_bgc_np.bigscape.press_pfam") as press,
@@ -770,6 +772,8 @@ def test_bootstrap_bigscape_raises_instead_of_warning_when_pfam_is_missing() -> 
     from funsuite_bgc_np.setup_tools import bootstrap_bigscape
 
     with (
+        patch("funsuite_bgc_np.bigscape.bigscape_runtime_problem", return_value=None),
+        patch("funsuite_bgc_np.bigscape.install_mibig_references"),
         patch("funsuite_bgc_np.bigscape.verify_bigscape_dependencies", side_effect=RuntimeError("no Pfam")),
         pytest.raises(RuntimeError, match="no Pfam"),
     ):

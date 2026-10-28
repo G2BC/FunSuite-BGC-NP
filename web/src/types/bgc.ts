@@ -1322,7 +1322,13 @@ export interface ConsolidatedBGC {
   genes: GeneFeature[];
   tool_predictions: ToolEvidence[];
   mobilome: MobilomeContext;
+  /**
+   * BiG-SCAPE's gene cluster family. Written only for a cohort run of two or more genomes (T451, decision 56); a single
+   * genome reports `reference_family` instead. A report written before T451 may hold one from a single genome.
+   */
   gcf_id?: string | null;
+  /** The MIBiG entries in the BiG-SCAPE family of the BGC (T451); null: none, or the run compared with no references. */
+  reference_family?: ReferenceFamily | null;
   mibig_top_hit?: MibigHit | null;
   funbgcs_similar_bgc?: FunbgcsSimilarBgc | null;
   structure_prediction?: TierAStructurePrediction | null;
@@ -1384,6 +1390,32 @@ export interface BigscapeEdge {
 }
 
 /**
+ * One MIBiG entry in the BiG-SCAPE family of a consolidated BGC (T451, data dictionary §1.H): every value is BiG-SCAPE's.
+ * `distance` (with `jaccard`, `adjacency`, `dss`) is the pair BiG-SCAPE wrote between a record of the BGC and the entry
+ * (`distance < cutoff`); null when the entry is in the family through another record.
+ */
+export interface ReferenceFamilyMember {
+  accession: string;
+  family_id: string;
+  distance?: number | null;
+  jaccard?: number | null;
+  adjacency?: number | null;
+  dss?: number | null;
+  via_records?: string[];
+  via_tools?: string[];
+}
+
+/** The MIBiG entries in the BiG-SCAPE family of a consolidated BGC at the run's cutoff (T451, data dictionary §1.I). */
+export interface ReferenceFamily {
+  /** `upstream:big-scape@<version>`. */
+  method: MethodLabel;
+  mibig_version: string;
+  cutoff: number;
+  family_ids?: string[];
+  references: ReferenceFamilyMember[];
+}
+
+/**
  * `ConsolidatedSampleReport.metadata.bigscape`: the consolidation's BiG-SCAPE run (data
  * dictionary §1.A). `completed` carries the run and its below-cutoff `edges`; `skipped` only a
  * `reason` (since T431 `--skip-bigscape` is recorded too). Absent only in a report written before T48, or before T431 for a
@@ -1406,6 +1438,16 @@ export interface BigscapeMetadata {
   records_in_gcfs?: number | null;
   gcf_count?: number | null;
   edges?: BigscapeEdge[];
+  /** T451 (absent in an older report: not recorded): how many genomes the run compared. */
+  genomes?: number | null;
+  /** Whether the BGCs carry a `gcf_id`: false for one genome, with `gcf_reason`. */
+  gcf_reported?: boolean | null;
+  gcf_reason?: string | null;
+  /** The MIBiG release the run compared with; null: no references. */
+  mibig_version?: string | null;
+  reference_set?: string | null;
+  bgcs_with_reference_family?: number | null;
+  reference_entries?: number | null;
 }
 
 /**

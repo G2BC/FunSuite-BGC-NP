@@ -44,7 +44,6 @@ import sqlite3
 import sys
 import tarfile
 import tempfile
-import urllib.request
 from collections.abc import Iterable
 from contextlib import closing
 from dataclasses import dataclass, field

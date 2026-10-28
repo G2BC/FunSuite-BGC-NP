@@ -7911,10 +7911,10 @@ describe('Accent text, text on a fill, the skip link (T142) and the keyboard foc
       assert.ok(at('{/* Class */}') > 0 && at('{/* Class */}') < at('<NearestCaptainCell bgc={bgc} />') && at('<NearestCaptainCell bgc={bgc} />') < at('{/* Structure route'));
       assert.strictEqual((grid.match(/<NearestCaptainCell bgc=\{bgc\} \/>/g) ?? []).length, 1);
       // T431: four columns are drawn only when their tool gave a value (captain, QED, Top Bioactivity, GCF ID), so the empty row spans the columns
-      // drawn: the 14 less one for each of those four that is not.
+      // drawn: the 15 less one for each of those that is not (T451: the MIBiG reference family column is the fifth optional one).
       assert.match(grid, /<td colSpan=\{columnCount\}/, 'the empty row spans the columns drawn');
-      assert.match(grid, /const columnCount = 14 - \(columns\.captain \? 0 : 1\) - \(columns\.gcf \? 0 : 1\) - \(columns\.qed \? 0 : 1\) - \(columns\.topBioactivity \? 0 : 1\);/);
-      assert.strictEqual(heads.length, 14, 'the head has 14 columns when every optional one is drawn');
+      assert.match(grid, /const columnCount = 15 - \(columns\.captain \? 0 : 1\) - \(columns\.gcf \? 0 : 1\) - \(columns\.reference \? 0 : 1\) - \(columns\.qed \? 0 : 1\) - \(columns\.topBioactivity \? 0 : 1\);/);
+      assert.strictEqual(heads.length, 15, 'the head has 15 columns when every optional one is drawn');
     });
 
     // (7) The Explorer, the dashboard table, the About page and the help page say what the interface now shows.
@@ -14202,7 +14202,7 @@ describe('BGC Annotate\'s results reach the pages that list clusters or summaris
     const heads = [...grid.slice(grid.indexOf('<thead>'), grid.indexOf('</thead>')).matchAll(/<th scope="col"[^>]*>([^<]*)<\/th>/g)].map((m) => m[1].trim());
     assert.deepStrictEqual(heads, [
       'Cluster ID', 'Biosynthetic Class', 'Nearest candidate captain', 'Structure route', 'Structure', 'BGC-MAP', 'QED', 'Top Bioactivity',
-      'Coordinates & Length', 'Consensus Tier', 'BGC Annotate', 'Top MIBiG Hit', 'GCF ID', 'Actions',
+      'Coordinates & Length', 'Consensus Tier', 'BGC Annotate', 'Top MIBiG Hit', 'GCF ID', 'MIBiG reference family', 'Actions',
     ]);
     for (const rel of [TOP_HITS, DISCOVERY]) assert.match(read(rel), /role="region"\s+aria-label="[^"]+\(scrolls sideways on a narrow screen\)"\s+tabIndex=\{0\}/, `${rel} keeps its labelled scroll region`);
   });
@@ -14612,6 +14612,7 @@ describe('A BGC Mining tool that did not run is said in the web, and no mining c
     ['components/common/MiningToolStates.tsx', /export const MiningCallsNote[\s\S]*?\n  if \(silent\.length === 0 && lines\.length === 0\) return null;/, 'the consensus tab note is drawn only when a tool gave the cluster nothing or is not in the report'],
     ['components/common/MiningToolStates.tsx', /export const StarfishStateStatement[\s\S]*?\n  if \(state === 'captains'\) return null;/, 'the starfish statement is drawn only when there are no captains'],
     ['components/network/GcfNetworkGraph.tsx', /^  if \(allNodes\.length === 0\) \{\s*return \(\s*<section[\s\S]*?data-testid="gcf-no-families"/m, 'the network with no family is the statement and nothing else (no canvas, search box, class chart or legend)'],
+    ['components/network/ReferenceFamilyTable.tsx', /^  if \(!run\) return null;$/m, 'the reference family table is drawn only for a run that compared with MIBiG references, and an empty one is a sentence, not a table (T451)'],
     ['components/inspector/GeneFeatureTable.tsx', /^  if \(genes\.length === 0\) \{\s*return \(\s*<section[\s\S]*?data-testid="no-genes"/m, 'a BGC with no gene record has no table'],
   ];
   /** The sentences of the empty states these components used to draw: no component or page says them any more. */
@@ -15326,5 +15327,109 @@ describe('A ClassyFire class of the compound without stereochemistry says so whe
     caught(drop(NOTE, 'text-xs leading-relaxed text-amber-900 dark:text-amber-200', 'text-xs leading-relaxed text-amber-900'), 'an amber text has no dark: pair');
     caught(drop(NOTE, '{STEREO_FREE_CLASS_TEXT}', 'a sentence typed here'), 'the gallery caption prints the constant');
     caught(drop(NOTE, 'text-caption text-slate-700', 'opacity-60 text-caption text-slate-700'), 'never drawn with opacity');
+  });
+});
+
+describe('One genome reports MIBiG reference families, never GCFs, and a dataset says which it holds; read by ONE module (T451, decision 56)', () => {
+  // `gcf_reported`, `gcf_reason`, `mibig_version`, `reference_set`, `bgcs_with_reference_family`, `reference_entries` and a BGC's `reference_family` are read ONLY in
+  // `utils/bigscapeNetwork.ts` (the types declare them). The GCF network page says why a single genome has no families, in the producer's words, and lists the reference
+  // families; the Explorer's GCF ID column is replaced by the MIBiG reference family column; a dataset written before T451 records none of it and draws its `gcf_id` as recorded.
+  // `bigscapeReference.test.mjs` runs the reader over real records; this block pins the wiring and the one-reader rule over mutated sources.
+  const ts = createRequire(import.meta.url)('typescript');
+  const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+  const HELPER = 'utils/bigscapeNetwork.ts';
+  const TABLE = 'components/network/ReferenceFamilyTable.tsx';
+  const NETWORK = 'components/network/GcfNetworkGraph.tsx';
+  const GRID = 'components/explorer/BgcDataGrid.tsx';
+  const STATES = 'components/common/MiningToolStates.tsx';
+  const TOOLS = 'utils/toolStates.ts';
+  const allRels = () => {
+    const out = [];
+    const visit = (dir) => {
+      for (const entry of fs.readdirSync(path.join(webSrcDir, dir), { withFileTypes: true })) {
+        const rel = dir ? `${dir}/${entry.name}` : entry.name;
+        if (entry.isDirectory()) {
+          if (entry.name !== 'tests') visit(rel);
+        } else if (/\.tsx?$/.test(entry.name)) out.push(rel);
+      }
+    };
+    visit('');
+    return out;
+  };
+  const sources = () => Object.fromEntries(allRels().map((rel) => [rel, read(rel)]));
+  const walk = (node, fn) => {
+    fn(node);
+    ts.forEachChild(node, (child) => walk(child, fn));
+  };
+  const KEYS = new Set(['gcf_reported', 'gcf_reason', 'mibig_version', 'reference_set', 'bgcs_with_reference_family', 'reference_entries', 'reference_family']);
+
+  function readerFindings(all) {
+    const found = [];
+    for (const [name, code] of Object.entries(all)) {
+      if (name === HELPER || name === 'types/bgc.ts') continue;
+      const sf = ts.createSourceFile(name, code, ts.ScriptTarget.Latest, true, name.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+      const at = (node) => `${name}:${sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1}`;
+      walk(sf, (node) => {
+        if (ts.isPropertyAccessExpression(node) && KEYS.has(node.name.text)) found.push(`${at(node)} reads .${node.name.text}: ask ${HELPER}`);
+        if (ts.isElementAccessExpression(node) && ts.isStringLiteralLike(node.argumentExpression) && KEYS.has(node.argumentExpression.text)) found.push(`${at(node)} reads ['${node.argumentExpression.text}']: ask ${HELPER}`);
+      });
+    }
+    return found;
+  }
+
+  function wiringFindings(all) {
+    const found = [];
+    const must = (rel, pattern, message) => {
+      if (!pattern.test(all[rel] ?? '')) found.push(`${rel}: ${message}`);
+    };
+    must(NETWORK, /const singleGenome = singleGenomeRun\(bigscape\);/, 'the network asks the one reader whether the run was of one genome');
+    must(NETWORK, /\? singleGenome\.reason \?\? NO_REASON_RECORDED/, 'the page says why in the producer\'s words (the recorded reason, never a typed one)');
+    must(NETWORK, /\{singleGenome && <ReferenceFamilyTable report=\{report\} \/>\}/, 'a single genome shows the reference families in place of the families');
+    must(GRID, /\{columns\.reference && <th scope="col" className="py-3\.5 pr-3">MIBiG reference family<\/th>\}/, 'the Explorer has the MIBiG reference family column');
+    must(GRID, /<ReferenceFamilyCell report=\{report\} bgc=\{bgc\} \/>/, 'every row prints the cell');
+    must(STATES, /gcf: gcfRan === true && singleGenomeRun\(run\) === null,/, 'one genome draws no GCF ID column');
+    must(STATES, /reference: referenceRun\(run\) !== null,/, 'the reference column is drawn for a run that compared with MIBiG');
+    must(STATES, /noReferenceFamilyWords\(readBigscapeMetadata\(report\)\)/, 'a BGC with none says None or Not recorded with the recorded sentence');
+    must(TOOLS, /if \(single\) return \{ word: 'One genome', title: single\.reason \?\? /, 'a BGC with no gcf_id says why on a single genome');
+    must(TABLE, /<th scope="col"[^>]*>BGC<\/th>/, 'the table has column headers with a scope');
+    must(TABLE, /<th scope="row"/, 'a row names its BGC with a row header');
+    must(TABLE, /role="region"\s+aria-label="[^"]+"\s+tabIndex=\{0\}/, 'the table scrolls in a named, focusable region');
+    must(TABLE, /focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none/, 'the region draws the ring pair');
+    must(TABLE, /not an identification of the BGC and says nothing about\s+novelty/, 'the table says a reference family is not an identification and no novelty claim');
+    const table = all[TABLE] ?? '';
+    if (/opacity-|animate-pulse/.test(table)) found.push(`${TABLE}: a state is never drawn with opacity`);
+    if (/text-slate-(?:400|500)(?! dark)/.test(table.replace(/dark:text-slate-\d+/g, ''))) found.push(`${TABLE}: a bare light slate text`);
+    return found;
+  }
+
+  it('reads the single-genome and reference fields in one place only', () => {
+    const all = sources();
+    assert.ok(all[HELPER] && all[TABLE], 'the helper and the table exist');
+    assert.deepStrictEqual(readerFindings(all), []);
+  });
+
+  it('wires the page, the Explorer column, the cell and the table, and draws nothing a dataset does not hold', () => {
+    assert.deepStrictEqual(wiringFindings(sources()), []);
+  });
+
+  it('fails a read outside the helper and a component that loses its wiring (the scans themselves)', () => {
+    const all = sources();
+    const caught = (found, text) => assert.ok(found.some((f) => f.includes(text)), `expected a finding about "${text}", got ${JSON.stringify(found)}`);
+    caught(readerFindings({ ...all, 'components/Other.tsx': 'export const f = (r) => r.metadata?.bigscape?.gcf_reported;' }), 'reads .gcf_reported');
+    caught(readerFindings({ ...all, 'components/Other.tsx': 'export const f = (b) => b.reference_family;' }), 'reads .reference_family');
+    caught(readerFindings({ ...all, 'components/Other.tsx': "export const f = (b) => b['reference_family'];" }), "reads ['reference_family']");
+    assert.deepStrictEqual(readerFindings({ ...all, 'components/Other.tsx': '// b.reference_family' }), []);
+    const drop = (rel, from, to = '') => {
+      assert.ok(all[rel].includes(from), `mutation anchor missing in ${rel}: ${from}`);
+      return wiringFindings({ ...all, [rel]: all[rel].replace(from, to) });
+    };
+    caught(drop(NETWORK, '{singleGenome && <ReferenceFamilyTable report={report} />}'), 'a single genome shows the reference families');
+    caught(drop(NETWORK, 'singleGenome.reason ?? NO_REASON_RECORDED', "'A single genome has no families'"), 'in the producer\'s words');
+    caught(drop(GRID, '{columns.reference && <th scope="col" className="py-3.5 pr-3">MIBiG reference family</th>}'), 'the Explorer has the MIBiG reference family column');
+    caught(drop(STATES, 'gcf: gcfRan === true && singleGenomeRun(run) === null,', 'gcf: gcfRan === true,'), 'one genome draws no GCF ID column');
+    caught(drop(TABLE, '<th scope="row"', '<th'), 'a row names its BGC');
+    caught(drop(TABLE, 'tabIndex={0}', ''), 'named, focusable region');
+    caught(drop(TABLE, 'focus-visible:outline-none', ''), 'ring pair');
+    caught(drop(TABLE, 'dark:text-slate-300 leading-relaxed [overflow-wrap:anywhere]">\n        BiG-SCAPE compared', 'dark:text-slate-300 leading-relaxed [overflow-wrap:anywhere] opacity-60">\n        BiG-SCAPE compared'), 'opacity');
   });
 });

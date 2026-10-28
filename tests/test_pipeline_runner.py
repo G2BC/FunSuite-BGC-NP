@@ -1654,6 +1654,7 @@ def real_consolidation(worker, monkeypatch, tmp_path):
             mix=False,
             version="2.0.3",
             reused=False,
+            mibig_version=None,
         )
 
     def corefinder_run(input_dir, output_dir, **kwargs):

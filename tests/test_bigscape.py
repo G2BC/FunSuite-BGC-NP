@@ -1930,3 +1930,253 @@ class TestConsolidationIntegration:
         monkeypatch.setattr("funsuite_bgc_np.consolidation.etl.run_bigscape", lambda **kw: pytest.fail("must not run"))
         report = consolidate_sample(sample_dir=sample_dir, assembly_path=sample_dir / "genome.gbk", run_mibig_blast=False)
         assert report.metadata["bigscape"] == {"status": "skipped", "reason": "no candidate BGCs to cluster"}
+
+
+# ---------------------------------------------------------------------------
+# MIBiG references and reference families (T451, audit C12, decision 56 / Q9.3)
+# ---------------------------------------------------------------------------
+
+
+def _mibig_archive(tmp_path: Path, names: tuple[str, ...] = ("BGC0000001.gbk", "BGC0000002.gbk", "BGC0000003.gbk")) -> Path:
+    """A small stand-in for the antiSMASH-processed MIBiG archive: the real top directory, a few records, and the entries a
+    careless extractor would follow (a path outside the directory, a link, a file that is not a MIBiG record)."""
+    import io
+    import tarfile
+
+    src = tmp_path / "archive" / bigscape.MIBIG_ARCHIVE_NAME
+    src.parent.mkdir()
+    with tarfile.open(src, "w:bz2") as tar:
+        top = tarfile.TarInfo(bigscape.MIBIG_ARCHIVE_TOP)
+        top.type = tarfile.DIRTYPE
+        tar.addfile(top)
+        for name in names:
+            data = f"LOCUS {name}\n//\n".encode()
+            info = tarfile.TarInfo(f"{bigscape.MIBIG_ARCHIVE_TOP}/{name}")
+            info.size = len(data)
+            tar.addfile(info, io.BytesIO(data))
+        for hostile in ("../escape.gbk", f"{bigscape.MIBIG_ARCHIVE_TOP}/../escape.gbk", "/abs/BGC0009999.gbk", f"{bigscape.MIBIG_ARCHIVE_TOP}/notes.txt"):
+            data = b"x"
+            info = tarfile.TarInfo(hostile)
+            info.size = 1
+            tar.addfile(info, io.BytesIO(data))
+        link = tarfile.TarInfo(f"{bigscape.MIBIG_ARCHIVE_TOP}/BGC0000777.gbk")
+        link.type = tarfile.SYMTYPE
+        link.linkname = "/etc/passwd"
+        tar.addfile(link)
+    return src
+
+
+@pytest.fixture
+def small_mibig(tmp_path: Path, monkeypatch):
+    """The pins of a three-record archive, an asset root of the test's own and a fake BiG-SCAPE package directory."""
+    archive = _mibig_archive(tmp_path)
+    monkeypatch.setattr(bigscape, "MIBIG_ARCHIVE_SIZE", archive.stat().st_size)
+    monkeypatch.setattr(bigscape, "MIBIG_ARCHIVE_SHA256", bigscape._sha256_stream(archive))
+    monkeypatch.setattr(bigscape, "MIBIG_RECORDS", 3)
+    root = tmp_path / "assets"
+    monkeypatch.setenv("FUNSUITE_BIGSCAPE_DIR", str(root))
+    package = tmp_path / "env" / "big_scape"
+    package.mkdir(parents=True)
+    monkeypatch.setattr(bigscape, "mibig_env_link", lambda: package / "MIBiG" / bigscape.MIBIG_SET_DIR)
+
+    def fetch(url: str, target: Path) -> tuple[int, str]:
+        assert url == bigscape.MIBIG_ARCHIVE_URL
+        shutil.copy(archive, target)
+        return target.stat().st_size, bigscape._sha256_stream(target)
+
+    return type("Small", (), {"archive": archive, "root": root, "package": package, "fetch": staticmethod(fetch)})
+
+
+@pytest.mark.real_mibig_check
+class TestMibigReferenceSet:
+    def test_the_pin_is_the_release_bigscape_looks_for(self):
+        """BiG-SCAPE 2.0.3 uses ``<big_scape>/MIBiG/mibig_antismash_<version>_gbk`` when it exists and downloads when not."""
+        assert bigscape.MIBIG_VERSION == "4.0" and bigscape.MIBIG_SET_DIR == "mibig_antismash_4.0_gbk"
+        assert bigscape.MIBIG_ARCHIVE_URL.endswith("/mibig_antismash_4.0_gbk_as8b1.tar.bz2")
+        assert bigscape.MIBIG_ARCHIVE_TOP == "mibig_antismash_4.0_gbk_as8b1" and len(bigscape.MIBIG_ARCHIVE_SHA256) == 64
+        assert bigscape.MIBIG_ARCHIVE_SIZE == 66068532 and bigscape.MIBIG_RECORDS == 2632
+
+    def test_nothing_installed_is_a_pre_flight_failure_that_names_setup(self, small_mibig):
+        problem = bigscape.mibig_references_problem()
+        assert problem and "funsuite setup --tools bigscape" in problem and "FUNSUITE_BIGSCAPE_DIR" in problem
+        with pytest.raises(RuntimeError, match="MIBiG reference verification failed"):
+            verify_bigscape_dependencies_with_only_the_mibig_check()
+
+    def test_install_extracts_only_mibig_records_checks_the_pin_and_links_the_env(self, small_mibig):
+        bigscape.install_mibig_references(fetch=small_mibig.fetch)
+
+        installed = small_mibig.root / bigscape.MIBIG_SET_DIR
+        assert sorted(p.name for p in installed.iterdir()) == ["BGC0000001.gbk", "BGC0000002.gbk", "BGC0000003.gbk"]
+        assert not (small_mibig.root.parent / "escape.gbk").exists() and not (small_mibig.root / "escape.gbk").exists()
+        assert sorted(p.name for p in small_mibig.root.iterdir() if p.name.startswith(".")) == []  # staging removed
+        manifest = bigscape.read_mibig_manifest()
+        assert manifest["mibig_version"] == "4.0" and manifest["source"]["sha256"] == bigscape.MIBIG_ARCHIVE_SHA256
+        assert manifest["records"] == 3 and set(manifest["files"]) == {p.name for p in installed.iterdir()}
+        link = small_mibig.package / "MIBiG" / bigscape.MIBIG_SET_DIR
+        assert link.is_symlink() and os.path.samefile(link, installed)
+        assert bigscape.mibig_references_problem(deep=True) is None
+
+    def test_a_second_install_changes_nothing_and_does_not_download(self, small_mibig):
+        bigscape.install_mibig_references(fetch=small_mibig.fetch)
+        before = (small_mibig.root / bigscape.MIBIG_MANIFEST_FILE).read_bytes()
+        bigscape.install_mibig_references(fetch=lambda *a: pytest.fail("downloaded again"))
+        assert (small_mibig.root / bigscape.MIBIG_MANIFEST_FILE).read_bytes() == before
+
+    def test_a_download_that_is_not_the_pinned_file_installs_nothing(self, small_mibig):
+        def corrupted(url: str, target: Path) -> tuple[int, str]:
+            target.write_bytes(b"not the archive")
+            return target.stat().st_size, "0" * 64
+
+        with pytest.raises(RuntimeError, match="the download was deleted and nothing was installed"):
+            bigscape.install_mibig_references(fetch=corrupted)
+        assert not (small_mibig.root / bigscape.MIBIG_SET_DIR).exists()
+        assert not (small_mibig.root / bigscape.MIBIG_MANIFEST_FILE).exists()
+        assert not any(small_mibig.root.glob(".mibig-incoming-*"))
+
+    def test_a_record_that_is_gone_or_changed_fails_the_pre_flight(self, small_mibig):
+        bigscape.install_mibig_references(fetch=small_mibig.fetch)
+        record = small_mibig.root / bigscape.MIBIG_SET_DIR / "BGC0000002.gbk"
+        record.write_text("LOCUS changed in place\n//\n")  # another size
+        assert "BGC0000002.gbk" in bigscape.mibig_references_problem()
+        record.write_text(f"LOCUS {record.name}\n//\n")  # the very bytes the archive held
+        assert bigscape.mibig_references_problem(deep=True) is None
+        record.write_text("LOCUS BGC0000002.gbk\n/#\n")  # same size, other content: only the deep check sees it
+        assert bigscape.mibig_references_problem() is None
+        assert "BGC0000002.gbk" in bigscape.mibig_references_problem(deep=True)
+        record.unlink()
+        assert "BGC0000002.gbk" in bigscape.mibig_references_problem()
+
+    def test_a_manifest_of_another_release_or_archive_is_refused(self, small_mibig):
+        bigscape.install_mibig_references(fetch=small_mibig.fetch)
+        path = small_mibig.root / bigscape.MIBIG_MANIFEST_FILE
+        manifest = json.loads(path.read_text())
+        path.write_text(json.dumps({**manifest, "mibig_version": "3.1"}))
+        assert "not the pinned MIBiG 4.0" in bigscape.mibig_references_problem()
+        path.write_text("[]")
+        assert "not installed" in bigscape.mibig_references_problem()
+
+    def test_a_missing_or_foreign_link_is_refused_because_bigscape_would_download(self, small_mibig, tmp_path):
+        bigscape.install_mibig_references(fetch=small_mibig.fetch)
+        link = small_mibig.package / "MIBiG" / bigscape.MIBIG_SET_DIR
+        link.unlink()
+        assert "downloads a missing MIBiG set at run time" in bigscape.mibig_references_problem()
+        other = tmp_path / "other"
+        other.mkdir()
+        link.symlink_to(other, target_is_directory=True)
+        assert "is not the installed set" in bigscape.mibig_references_problem()
+
+    def test_a_real_directory_where_the_link_goes_is_never_replaced(self, small_mibig):
+        link = small_mibig.package / "MIBiG" / bigscape.MIBIG_SET_DIR
+        link.mkdir(parents=True)
+        (link / "BGC0000001.gbk").write_text("a set BiG-SCAPE downloaded itself\n")
+        with pytest.raises(RuntimeError, match="real directory"):
+            bigscape.install_mibig_references(fetch=small_mibig.fetch)
+        assert (link / "BGC0000001.gbk").is_file()
+
+
+def verify_bigscape_dependencies_with_only_the_mibig_check() -> None:
+    """``verify_bigscape_dependencies`` with everything before the MIBiG check standing in as healthy."""
+    from unittest.mock import patch
+
+    with (
+        patch.object(bigscape, "bigscape_runtime_problem", return_value=None),
+        patch.object(bigscape, "find_pfam_database", return_value=Path("Pfam-A.hmm")),
+        patch.object(bigscape, "find_bigscape_reference_dir", return_value=None),
+    ):
+        verify_bigscape_dependencies()
+
+
+class TestRunWithMibigReferences:
+    def test_the_run_passes_bigscapes_own_mibig_version_and_keys_its_cache_on_the_set(self, fake_env, monkeypatch):
+        in_dir, out_dir, pfam = fake_env
+        fake = _FakeBigscape()
+        monkeypatch.setattr(bigscape, "run_process", fake)
+        monkeypatch.setattr(bigscape, "_mibig_manifest_sha256", lambda: "aaaa")
+
+        run = run_bigscape(in_dir, out_dir, pfam_path=pfam)
+        (cmd,) = fake.calls
+        assert run.mibig_version == "4.0" and cmd[cmd.index("--mibig-version") + 1] == "4.0"
+        assert "--reference-dir" not in cmd  # the user's own references stay a separate option
+        (manifest,) = (out_dir / "funsuite_runs").glob("*.json")
+        assert json.loads(manifest.read_text())["mibig_version"] == "4.0"
+
+        assert run_bigscape(in_dir, out_dir, pfam_path=pfam).reused and len(fake.calls) == 1
+        monkeypatch.setattr(bigscape, "_mibig_manifest_sha256", lambda: "bbbb")  # another installed set: another run
+        assert not run_bigscape(in_dir, out_dir, pfam_path=pfam).reused
+        assert not run_bigscape(in_dir, out_dir, pfam_path=pfam, mibig_version=None).reused
+        assert "--mibig-version" not in fake.calls[-1]
+        assert len(fake.calls) == 3
+
+
+class TestReferenceFamilies:
+    STAGED = ("antiSMASH_8_s1_region001", "FunBGCeX_s1_BGC1", "f-BGM_s1_bgc_2")
+
+    def _edge(self, a, b, distance):
+        return {"source": a, "target": b, "distance": distance, "jaccard": 0.5, "adjacency": 0.6, "dss": 0.7, "bin": "NRPS"}
+
+    def test_edges_are_split_by_whether_one_end_is_a_mibig_entry(self):
+        own = self._edge(self.STAGED[0], self.STAGED[1], 0.1)
+        ref = self._edge("BGC0000042", self.STAGED[0], 0.2)
+        user_ref = self._edge(self.STAGED[0], "my_reference_7", 0.2)  # a user's --reference-dir entry: kept as before
+        both = self._edge("BGC0000001", "BGC0000002", 0.1)
+        assert bigscape.split_reference_edges([own, ref, user_ref, both], self.STAGED) == ([own, user_ref], [ref])
+
+    def test_a_family_member_is_a_mibig_record_of_the_same_family_with_the_pair_distance_where_there_is_one(self):
+        gcf_map = {
+            self.STAGED[0]: "FAM_1",
+            self.STAGED[1]: "FAM_2",
+            "BGC0000042": "FAM_1",
+            "BGC0000007": "FAM_1",
+            "BGC0000099": "FAM_2",
+        }
+        members = bigscape.reference_family_members(
+            gcf_map,
+            [self._edge("BGC0000042", self.STAGED[0], 0.12), self._edge("BGC0000042", self.STAGED[0], 0.2)],
+            self.STAGED,
+        )
+        assert set(members) == {self.STAGED[0], self.STAGED[1]}  # f-BGM's record is in no family
+        assert [(m["accession"], m["family_id"], m["distance"]) for m in members[self.STAGED[0]]] == [
+            ("BGC0000042", "FAM_1", 0.12),  # the smaller of the pair's two rows
+            ("BGC0000007", "FAM_1", None),  # in the family through another record: no pair, last
+        ]
+        assert [(m["accession"], m["distance"], m["dss"]) for m in members[self.STAGED[1]]] == [("BGC0000099", None, None)]
+
+    def test_one_genome_reports_the_reference_family_and_no_gcf_id(self):
+        gcf_map = {staged_record_stem("antiSMASH_8", "s1", "region001"): "FAM_1", "BGC0000042": "FAM_1"}
+        raw = RawBGC(tool_name="antiSMASH_8", scaffold="s1", original_id="region001", start=1, end=10, raw_class="NRPS")
+        members = bigscape.reference_family_members(gcf_map, [], [staged_record_stem("antiSMASH_8", "s1", "region001")])
+        run = {"method": "upstream:big-scape@2.0.3", "mibig_version": "4.0", "cutoff": 0.3}
+
+        assert annotate_raw_bgcs_with_bigscape([raw], gcf_map, report_gcf=False, reference_members=members, reference_run=run) == 1
+        assert "gcf_id" not in raw.metadata and "bigscape_family" not in raw.metadata
+        assert raw.metadata["reference_family"][0]["accession"] == "BGC0000042"
+        assert raw.metadata["reference_family"][0]["via_record"] == staged_record_stem("antiSMASH_8", "s1", "region001")
+
+        cohort = RawBGC(tool_name="antiSMASH_8", scaffold="s1", original_id="region001", start=1, end=10, raw_class="NRPS")
+        annotate_raw_bgcs_with_bigscape([cohort], gcf_map)  # report_gcf defaults to True: what a cohort run does
+        assert cohort.metadata["gcf_id"] == "FAM_1"
+
+    def test_the_merger_lists_an_entry_once_with_the_smallest_pair_and_every_record_that_reached_it(self):
+        from funsuite_bgc_np.consolidation.merger import merge_reference_family
+
+        run = {"method": "upstream:big-scape@2.0.3", "mibig_version": "4.0", "cutoff": 0.3}
+
+        def raw(tool, accession_rows):
+            bgc = RawBGC(tool_name=tool, scaffold="s1", original_id="1", start=1, end=10, raw_class="NRPS")
+            bgc.metadata["reference_family"] = [
+                {"accession": a, "family_id": f, "distance": d, "jaccard": None, "adjacency": None, "dss": None, "via_record": f"{tool}_s1_1", "via_tool": tool}
+                for a, f, d in accession_rows
+            ]
+            bgc.metadata["reference_family_run"] = run
+            return bgc
+
+        assert merge_reference_family([RawBGC(tool_name="x", scaffold="s", original_id="1", start=1, end=2, raw_class="NRPS")]) is None
+        family = merge_reference_family(
+            [raw("antiSMASH_8", [("BGC0000042", "FAM_1", 0.2), ("BGC0000007", "FAM_1", None)]), raw("FunBGCeX", [("BGC0000042", "FAM_3", 0.15)])]
+        )
+        assert family is not None and (family.method, family.mibig_version, family.cutoff) == ("upstream:big-scape@2.0.3", "4.0", 0.3)
+        assert [(m.accession, m.distance, m.family_id, m.via_tools) for m in family.references] == [
+            ("BGC0000042", 0.15, "FAM_3", ["antiSMASH_8", "FunBGCeX"]),
+            ("BGC0000007", None, "FAM_1", ["antiSMASH_8"]),
+        ]
+        assert family.family_ids == ["FAM_1", "FAM_3"]
