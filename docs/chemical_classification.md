@@ -555,3 +555,12 @@ print(chemont.kingdom, chemont.direct_parent, chemont.method)
 # ChemOntNode(name='Organic compounds', chemont_id='CHEMONTID:0000000') ChemOntNode(name='Acylsalicylic acids', chemont_id='CHEMONTID:0004577') upstream:classyfire@2.1
 ```
 
+
+## Status level (T452)
+
+Chemical Classification (`funsuite chemical-classification`) ends with one status level, `complete`, `degraded` or `failed`, written to its report as `step_status` and printed where the step ends
+(`✓ ... complete`, `⚠ ... degraded — <tool> answered N of M BGCs (<recorded reason>)`, `✗ ... failed`; also appended to the run's
+`<step id>/step_status.log`). The tools it counts: NP-Classifier and ClassyFire (each BGC with a whole predicted SMILES; a structure withheld on purpose or a record with no SMILES is not eligible), BGC-MAC and CHAMOIS (opt-in; each BGC). The MIBiG-hit class and the rule class read the report and cannot fail, so they are not counted. A tool the run did not ask for (an opt-in tool left off, `--skip-<tool>`) is `not_requested`
+and never degrades the step; the counts and reasons come only from what the step already records, and a report written before the field has no status
+(the web says "not recorded", never `complete`). The exit code is unchanged: a degraded step is not a failure. **ClassyFire answering none of the 4 SMILES of the Af293 run is now `degraded`**, with the recorded reasons (audit C19), while NP-Classifier answered; with ClassyFire the only asked tool it would be `failed`. ClassyFire is a REST service: every answer carries `metadata.classyfire.response` (`reproducible: false`, the host, the HTTP status, `response_sha256` of the response as received, its size, the `Server` header and the `classification_version` the service states), and the web labels the result non-reproducible. NP-Classifier is local (T191) and is not. The rule, the REST labels and the
+fields are in `docs/pipeline_five_steps.md` §5.1 and `docs/data_dictionary.md` §13.

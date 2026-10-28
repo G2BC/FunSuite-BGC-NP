@@ -342,6 +342,26 @@ function battery(mod) {
     assert.strictEqual(mod.completionHeading(2, 3).dialog, 'Execution Finished, 3 tools failed, With 2 warnings');
   });
 
+  check('a step that recorded the level degraded or failed is never under a success heading, though no card failed (T452)', () => {
+    assert.deepStrictEqual(mod.completionHeading(0, 0, 1), {
+      tone: 'attention',
+      badge: 'Pipeline Complete With Degraded Steps',
+      dialog: 'Execution Finished, 1 step degraded',
+      banner: 'Execution Finished, 1 step degraded',
+    });
+    assert.strictEqual(mod.completionHeading(0, 0, 3).dialog, 'Execution Finished, 3 steps degraded');
+    assert.strictEqual(mod.completionHeading(2, 0, 2).banner, 'Execution Finished, 2 steps degraded, With 2 warnings');
+    // with a failed card the failure comes first, the degraded steps and the warnings follow
+    assert.strictEqual(mod.completionHeading(1, 2, 1).dialog, 'Execution Finished, 2 tools failed, 1 step degraded, With 1 warning');
+    for (const degraded of [1, 2, 3]) {
+      const heading = mod.completionHeading(0, 0, degraded);
+      assert.doesNotMatch(`${heading.dialog} ${heading.banner} ${heading.badge}`, /Successfully|Completed|Ran,/);
+    }
+    // no degraded step: the headings of before, byte for byte
+    assert.deepStrictEqual(mod.completionHeading(0, 0, 0), mod.completionHeading(0, 0));
+    assert.strictEqual(mod.completionHeading(0, 0, -1).tone, 'success');
+  });
+
   check('a count that is not positive is no count (T415)', () => {
     assert.strictEqual(mod.completionHeading(-1, -2).tone, 'success');
     assert.strictEqual(mod.completionHeading(0, -1).dialog, 'Execution Finished Successfully!');

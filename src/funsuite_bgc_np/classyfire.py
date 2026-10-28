@@ -75,6 +75,7 @@ from typing import Any
 
 from .consolidation.models import upstream_method
 from .npclassifier import smiles_from_input, unique_smiles
+from .step_status import rest_response
 from .structure_completeness import incomplete_reason, split_wildcard
 from .tool_assets import HOME, default_asset_root
 
@@ -392,6 +393,9 @@ class ClassyFireResult:
     via: str
     retrieved_at: str
     from_cache: bool = False
+    #: The provenance of the answer (T452, a ``RestResponse``): ``reproducible`` false, the host, the HTTP status, the SHA-256 of the response
+    #: body as received, its size, the ``Server`` header and ``classification_version``; ``None`` only for a result built by hand.
+    response: dict[str, Any] | None = None
 
     @property
     def method(self) -> str:
@@ -427,6 +431,7 @@ class ClassyFireResult:
             "retrieved_at": self.retrieved_at,
             "from_cache": self.from_cache,
             "method": self.method,
+            "response": self.response,
         }
 
 
@@ -682,6 +687,8 @@ class ClassyFireClient:
         self.requests_sent = 0
         self.cache_hits = 0
         self.queries_submitted = 0
+        # The response that held each InChIKey's classification, by InChIKey (T452): taken by ``classify`` into the result.
+        self._traces: dict[str, dict[str, Any]] = {}
 
     # ------------------------------------------------------------------ cache
     def _cache_path(self, inchikey: str) -> Path:
@@ -699,6 +706,19 @@ class ClassyFireClient:
             entity = validate_entity(record.get("entity"))
             if entity["inchikey"] != inchikey:
                 return None
+            response = record.get("response")
+            if not isinstance(response, dict):
+                # A cache entry written before T452 kept the entity, not the response it came in: no hash, said so.
+                response = rest_response(
+                    "ClassyFire",
+                    source=str(record["source"]),
+                    http_status=None,
+                    headers=None,
+                    body=None,
+                    service_version=entity["classification_version"],
+                    retrieved_at=str(record["retrieved_at"]),
+                    note="answered from a cache entry written before FunSuite recorded the response hash",
+                )
             return self._result(
                 smiles,
                 entity,
@@ -706,6 +726,7 @@ class ClassyFireClient:
                 via=str(record["via"]),
                 retrieved_at=str(record["retrieved_at"]),
                 from_cache=True,
+                response=response,
             )
         except (OSError, ValueError, KeyError, TypeError) as exc:
             logger.warning("ClassyFire: ignoring unreadable cache entry %s (%s)", path, exc)
@@ -719,6 +740,7 @@ class ClassyFireClient:
             "source": result.source,
             "via": result.via,
             "retrieved_at": result.retrieved_at,
+            "response": result.response,
             "entity": entity,
         }
         try:
@@ -731,7 +753,14 @@ class ClassyFireClient:
 
     @staticmethod
     def _result(
-        smiles: str, entity: dict[str, Any], *, source: str, via: str, retrieved_at: str, from_cache: bool
+        smiles: str,
+        entity: dict[str, Any],
+        *,
+        source: str,
+        via: str,
+        retrieved_at: str,
+        from_cache: bool,
+        response: dict[str, Any] | None = None,
     ) -> ClassyFireResult:
         def node(value: dict[str, str] | None) -> ChemOntNode | None:
             return ChemOntNode(**value) if value else None
@@ -755,6 +784,7 @@ class ClassyFireClient:
             via=via,
             retrieved_at=retrieved_at,
             from_cache=from_cache,
+            response=response,
         )
 
     # ---------------------------------------------------------------- network
@@ -810,7 +840,10 @@ class ClassyFireClient:
     def _fetch_entity(self, host: str, smiles: str, inchikey: str) -> dict[str, Any] | None:
         url = self.config.entity_url(host, inchikey)
         status, headers, body = self._request("GET", url)
-        return parse_entity_response(smiles, inchikey, status, headers.get("content-type", ""), body)
+        entity = parse_entity_response(smiles, inchikey, status, headers.get("content-type", ""), body)
+        if entity is not None:
+            self._traces[inchikey] = self._trace(host, status, headers, body, entity)
+        return entity
 
     def _lookup(self, smiles: str, inchikey: str) -> tuple[dict[str, Any] | None, str | None]:
         """``(entity, host)`` from the first host that holds the InChIKey; ``(None, None)`` on miss.
@@ -848,6 +881,20 @@ class ClassyFireClient:
             )
         return None, None
 
+    @staticmethod
+    def _trace(host: str, status: int, headers: dict[str, str], body: bytes, entity: dict[str, Any]) -> dict[str, Any]:
+        """The ``RestResponse`` of the answer that held ``entity`` (T452): the SHA-256 of ``body`` as received, its size, the ``Server``
+        header and the ``classification_version`` the entity states."""
+        return rest_response(
+            "ClassyFire",
+            source=host,
+            http_status=status,
+            headers=headers,
+            body=body,
+            service_version=entity.get("classification_version"),
+            retrieved_at=None,
+        )
+
     def _post_query(self, smiles: str, inchikey: str) -> int:
         payload = json.dumps({"label": QUERY_LABEL, "query_input": smiles, "query_type": "STRUCTURE"}).encode()
         status, headers, body = self._request("POST", self.config.queries_url(), payload)
@@ -855,7 +902,10 @@ class ClassyFireClient:
 
     def _get_query(self, smiles: str, inchikey: str, query_id: int) -> tuple[str, dict[str, Any] | None, list[Any]]:
         status, headers, body = self._request("GET", self.config.query_url(query_id))
-        return parse_query_response(smiles, inchikey, query_id, status, headers.get("content-type", ""), body)
+        answer = parse_query_response(smiles, inchikey, query_id, status, headers.get("content-type", ""), body)
+        if answer[0] == QUERY_DONE and answer[1] is not None:
+            self._traces[inchikey] = self._trace(self.config.endpoint, status, headers, body, answer[1])
+        return answer
 
     def _submit_and_poll(self, smiles: str, inchikey: str) -> dict[str, Any]:
         """``POST /queries.json`` then poll ``GET /queries/{id}.json`` until ``Done`` (bounded).
@@ -952,9 +1002,11 @@ class ClassyFireClient:
             entity = self._submit_and_poll(smiles, inchikey)
             host, via = self.config.endpoint, "query"
         assert host is not None
-        result = self._result(
-            smiles, entity, source=host, via=via, retrieved_at=datetime.now(timezone.utc).isoformat(), from_cache=False
-        )
+        retrieved_at = datetime.now(timezone.utc).isoformat()
+        trace = self._traces.pop(inchikey, None)
+        if trace is not None:
+            trace["retrieved_at"] = retrieved_at
+        result = self._result(smiles, entity, source=host, via=via, retrieved_at=retrieved_at, from_cache=False, response=trace)
         self._write_cache(result, entity)
         return result
 

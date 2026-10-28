@@ -856,3 +856,99 @@ describe('The detector of the BGC Mining states can fail: the sentences and the 
     assert.deepStrictEqual(emptyComponents(card('<h3>BGC Mining tools</h3><p>MIBiG search: Skipped</p>')), []);
   });
 });
+
+// T452 (audit C19, Q9.4): each step says its recorded status level. The records are the real `step_status` the real steps wrote for the Af293 tree of the audit
+// (`stepStatus.records.json`, see `stepStatus.test.mjs`); the components are rendered through Vite and read for what a person sees.
+describe('each step page and the Progress page say the recorded status level, a REST result is labelled, and nothing is drawn empty (T452)', () => {
+  const statusRecords = JSON.parse(fs.readFileSync(path.join(here, 'stepStatus.records.json'), 'utf-8'));
+  const NOTE = 'components/common/StepStatusNote.tsx';
+  const panel = (statusByStep, step) => render(NOTE, 'StepStatusPanel', { report: { metadata: { step_status: statusByStep } }, step }, null);
+  const textOf = (html) => fullText(parseHtml(html)).replace(/\s+/g, ' ');
+
+  it('says Degraded for the audit\'s ClassyFire case: the tool, how many BGCs it answered, the recorded reasons, who answered, and what was not requested', async () => {
+    const html = await panel({ chemical_classification: statusRecords.af293_degraded_chemical_classification }, 'chemical-classification');
+    const text = textOf(html);
+    assert.match(html, /data-testid="step-status" data-level="degraded"/);
+    assert.match(text, /Chemical Classification status\s*Degraded/);
+    assert.match(text, /ClassyFire\s*Failed\s*answered 0 of 4 BGCs/);
+    for (const reason of statusRecords.af293_degraded_chemical_classification.tools.find((t) => t.tool === 'classyfire').reasons) {
+      assert.ok(text.includes(reason.reason), 'the reason the step recorded, verbatim');
+    }
+    assert.match(text, /Answered every eligible item: NP-Classifier\./);
+    assert.match(text, /Not requested: BGC-MAC, CHAMOIS\./);
+    assert.deepStrictEqual(emptyComponents(html), []);
+  });
+
+  it('says Degraded for the real Chemical Structure and Bioactivity & Properties runs, with their own tools and reasons', async () => {
+    const structure = textOf(await panel({ chemical_structure: statusRecords.af293_degraded_chemical_structure }, 'chemical-structure'));
+    assert.match(structure, /Chemical Structure status\s*Degraded/);
+    assert.match(structure, /RiPP precursor hunter\s*Failed\s*answered 0 of 2 BGCs/);
+    assert.match(structure, /RiPP precursor search not run, no antiSMASH region GenBank to read/);
+    assert.match(structure, /Answered every eligible item: Structure routing, RAIChU\./);
+    const bio = textOf(await panel({ bioactivity_properties: statusRecords.af293_degraded_bioactivity_properties }, 'bioactivity-properties'));
+    assert.match(bio, /Bioactivity & Properties status\s*Degraded/);
+    assert.match(bio, /Deep-PK\s*Failed\s*answered 0 of 4 BGCs/);
+    assert.match(bio, /Connection refused/);
+  });
+
+  it('says Complete with the step\'s own sentence for a step whose every asked tool answered, and counts tool runs for BGC Annotate and BGC Mining', async () => {
+    for (const [key, step, title] of [
+      ['af293_complete_chemical_classification', 'chemical-classification', 'Chemical Classification'],
+      ['af293_complete_bgc_annotate', 'bgc-annotate', 'BGC Annotate'],
+      ['af293_complete_bgc_mining', 'bgc-mining', 'BGC Mining'],
+    ]) {
+      const snake = step.replace(/-/g, '_');
+      const html = await panel({ [snake]: statusRecords[key] }, step);
+      const text = textOf(html);
+      assert.match(html, /data-testid="step-status" data-level="complete"/, key);
+      assert.match(text, new RegExp(`${title} status\\s*Complete`), key);
+      assert.ok(text.includes(statusRecords[key].summary), `${key}: the step's own sentence`);
+      assert.doesNotMatch(html, /data-testid="step-status-missing"/, key);
+      assert.deepStrictEqual(emptyComponents(html), [], key);
+    }
+  });
+
+  it('says "not recorded" in one sentence for a step the dataset holds no level of, and never makes one up', async () => {
+    const html = await panel({ chemical_classification: statusRecords.af293_degraded_chemical_classification }, 'bgc-annotate');
+    assert.match(html, /data-testid="step-status-not-recorded"/);
+    assert.match(textOf(html), /BGC Annotate status: not recorded\./);
+    assert.doesNotMatch(html, /data-level=/);
+    const none = await render(NOTE, 'StepStatusPanel', { report: { metadata: {} }, step: 'chemical-structure' }, null);
+    assert.match(none, /data-testid="step-status-not-recorded"/);
+    assert.deepStrictEqual(emptyComponents(none), []);
+  });
+
+  it('labels a REST service\'s result non-reproducible, with its answers, hashes, versions and Server header', async () => {
+    const status = JSON.parse(JSON.stringify(statusRecords.af293_degraded_chemical_classification));
+    const classyfire = status.tools.find((t) => t.tool === 'classyfire');
+    classyfire.rest = {
+      reproducible: false,
+      service: 'ClassyFire',
+      answers: 3,
+      answers_with_hash: 2,
+      service_versions: ['2.1'],
+      server_headers: ['waitress'],
+      sources: ['https://cfb.fiehnlab.ucdavis.edu'],
+      note: "REST service: the answer depends on the server's data at the time of the request and cannot be reproduced; response_sha256 identifies the response FunSuite received.",
+    };
+    const html = await panel({ chemical_classification: status }, 'chemical-classification');
+    const text = textOf(html);
+    assert.match(html, /data-testid="rest-label"/);
+    assert.match(text, /ClassyFire is a REST service: not reproducible\. 3 answers, 2 with a response hash; service version 2\.1; Server header waitress\./);
+    assert.match(text, /response_sha256 identifies the response FunSuite received/);
+  });
+
+  it('draws the Progress stage line: the level chip and the sentence, one plain line for a stage that ended with no recorded level, and nothing before it ends', async () => {
+    const line = (status, finished) => render(NOTE, 'StageStatusLine', { title: 'Chemical Classification', status, finished }, null);
+    const degraded = await line(statusRecords.af293_degraded_chemical_classification, true);
+    assert.match(degraded, /data-testid="stage-status" data-level="degraded"/);
+    assert.match(textOf(degraded), /Chemical Classification status\s*Degraded\s*ClassyFire answered 0 of 4 BGCs/);
+    assert.deepStrictEqual(emptyComponents(degraded), []);
+    assert.match(await line(null, true), /data-testid="stage-status-not-recorded"/);
+    assert.strictEqual(await line(null, false), '');
+    const chip = await render(NOTE, 'StepStatusChip', { level: 'failed', compact: true }, null);
+    assert.match(chip, />Failed<\/span>/);
+    assert.doesNotMatch(chip, /<svg/, 'a compact chip has no icon');
+    assert.match(await render(NOTE, 'StepStatusChip', { level: 'complete' }, null), /<svg[^>]*aria-hidden="true"/);
+  });
+});

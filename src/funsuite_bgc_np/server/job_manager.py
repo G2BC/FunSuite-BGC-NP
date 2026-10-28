@@ -18,7 +18,9 @@ from ..pipeline_steps import (
     pipeline_step,
     step_badge,
 )
+from ..consolidation.models import StepStatus
 from ..reporting import FUNSUITE_COMMAND_GRACE_S, ProcessStop
+from ..step_status import failed_status
 
 #: The layout of the job record (T253, decision 39): ``5`` since the five-step renumbering, sent with every job and with
 #: the catalogue. The web reads a job without it as one written before the renumbering (a server that predates it) and
@@ -224,6 +226,10 @@ class Job:
     #: time and is not running; a stage the job stopped in has a time and stays in ``running_stages``.
     stage_started: dict[str, float] = field(default_factory=dict)
     stage_durations: dict[str, str] = field(default_factory=dict)
+    #: The status level each stage ended with (T452), by stage id: the ``step_status`` its report records
+    #: (:class:`~funsuite_bgc_np.consolidation.models.StepStatus`, as JSON), or ``failed`` with the reason when the step stopped before it
+    #: wrote a report. A stage that has not ended has none; the web reads a stage without one as "not recorded".
+    stage_status: dict[str, dict[str, Any]] = field(default_factory=dict)
     #: The job's one stop switch (T266, T305): the BGC Annotate and Chemical Structure subprocesses run under it; a
     #: failure in either branch throws it, and so does a cancel (:data:`CANCELLED_REASON`). Each is a ``funsuite``
     #: command, so each gets :data:`~funsuite_bgc_np.reporting.FUNSUITE_COMMAND_GRACE_S` to stop the tools it runs.
@@ -256,6 +262,7 @@ class Job:
             "results_path": self.results_path,
             "warnings": list(self.warnings),
             "stage_durations": {stage: self.stage_durations[stage] for stage in STAGE_IDS if stage in self.stage_durations},
+            "stage_status": {stage: self.stage_status[stage] for stage in STAGE_IDS if stage in self.stage_status},
             "tools": [
                 {
                     "id": t.id,
@@ -360,8 +367,11 @@ class JobManager:
                 job.status = "failed"
                 job.error_message = error_message
                 job.end_time = time.time()
-                # The stages that were running keep their place in `running_stages`: the page shows where the job stopped.
+                # The stages that were running keep their place in `running_stages`: the page shows where the job stopped. Each of them
+                # is `failed` in `stage_status` (T452) with the job's own error, unless its report already recorded a level.
                 job.close_running_stages(job.end_time)
+                for stage in job.running_stages:
+                    job.stage_status.setdefault(stage, failed_status(error_message).model_dump(mode="json"))
                 # A job that failed has no tool still running (T153): the one that was running when
                 # it failed (a BiG-SCAPE run that exited non-zero) is `failed`, never left `running`
                 # beside a failed job; its reason is the job's own error and log.
@@ -428,16 +438,30 @@ class JobManager:
                 job.stage_started.setdefault(stage, time.time())
                 self._raise_progress(job, progress)
 
-    def set_stage_done(self, job_id: str, stage: str, progress: int | None = None) -> None:
+    def set_stage_done(self, job_id: str, stage: str, progress: int | None = None, status: StepStatus | None = None) -> None:
         """Mark ``stage`` finished: it leaves ``running_stages`` with its time (T122), and the job's progress rises to
-        ``progress``. A job that is no longer running keeps the stages it ended with (see :meth:`set_stage_running`)."""
+        ``progress``. A job that is no longer running keeps the stages it ended with (see :meth:`set_stage_running`).
+
+        ``status`` (T452) is the level the step wrote in its report: it is kept as ``stage_status`` of the job; ``None`` records nothing
+        (a step whose report holds none: the web says "not recorded", never "complete")."""
         self._check_stage(stage)
         with self._lock:
             job = self._jobs.get(job_id)
             if job and job.status in ("pending", "running"):
                 job.close_stage(stage, time.time())
                 job.running_stages = [running for running in job.running_stages if running != stage]
+                if status is not None:
+                    job.stage_status[stage] = status.model_dump(mode="json")
                 self._raise_progress(job, progress)
+
+    def set_stage_failed(self, job_id: str, stage: str, reason: str) -> None:
+        """Record that ``stage`` stopped before it wrote its report (T452): its ``stage_status`` is ``failed`` with ``reason``, the text the
+        step gave. The stage's time and place in ``running_stages`` are the job's own (a failed job keeps the stages it stopped in)."""
+        self._check_stage(stage)
+        with self._lock:
+            job = self._jobs.get(job_id)
+            if job and stage not in job.stage_status:
+                job.stage_status[stage] = failed_status(reason).model_dump(mode="json")
 
     @staticmethod
     def _check_stage(stage: str) -> None:

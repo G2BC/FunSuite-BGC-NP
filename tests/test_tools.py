@@ -1581,6 +1581,7 @@ ASSET_ROOTS = [
     ("FUNSUITE_DBCAN_DIR", "dbcan:dbcan_root", "third_party", "dbcan"),
     ("FUNSUITE_MEROPS_DIR", "merops_db:merops_root", "third_party", "merops"),
     ("FUNSUITE_TCDB_DIR", "tcdb_db:tcdb_root", "third_party", "tcdb"),
+    ("FUNSUITE_TAXDUMP_DIR", "taxonomy:taxdump_root", "third_party", "taxdump"),
 ]
 
 

@@ -862,3 +862,13 @@ jq -r '.predictions[].a_domains[] | [.domain_id, (.predictor_calls[] | "\(.rank)
 snakemake --cores 8 --configfile config/config.yaml --config 'chemical_structure={paras: {enabled: true}}'
 ```
 The driver runs under `--timeout-min` (`timeouts.chemical_structure`); a missing piece (`FUNSUITE_PARAS_ENV`, a model file) stops the run before any work, naming `funsuite setup --tools paras`. The web launcher's "Add PARAS substrate calls" box asks for the standard model only. What is recorded and how it is joined: §4.3b item 10.
+
+
+## Status level (T452)
+
+Chemical Structure (`funsuite chemical-structure`) ends with one status level, `complete`, `degraded` or `failed`, written to its report as `step_status` and printed where the step ends
+(`✓ ... complete`, `⚠ ... degraded — <tool> answered N of M BGCs (<recorded reason>)`, `✗ ... failed`; also appended to the run's
+`<step id>/step_status.log`). The tools it counts: the structure routing (every BGC; the step's one required tool), RAIChU (each BGC whose route is Assembled), BGC-MAP (each structure RAIChU drew whole), the RiPP precursor hunter (each BGC the route sent to it; only a recorded failure is a missing result, a hunter that ran and found no core peptide gave an answer) and PARAS (opt-in, each BGC with an A domain). A tool the run did not ask for (an opt-in tool left off, `--skip-<tool>`) is `not_requested`
+and never degrades the step; the counts and reasons come only from what the step already records, and a report written before the field has no status
+(the web says "not recorded", never `complete`). The exit code is unchanged: a degraded step is not a failure. On the Af293 chromosomes the real run is `degraded` because the RiPP hunter found no antiSMASH region GenBank for 2 RiPP BGCs (the `ripp-hunter` warnings the step already recorded). The rule, the REST labels and the
+fields are in `docs/pipeline_five_steps.md` §5.1 and `docs/data_dictionary.md` §13.

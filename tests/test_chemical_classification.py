@@ -17,6 +17,7 @@ origin gave every query submission on 2026-09-23.
 from __future__ import annotations
 
 import csv
+import hashlib
 import io
 import json
 import logging
@@ -3015,3 +3016,203 @@ class TestBgcLevelToolsRunOnEveryRoute:
         assert skipped.metadata["bgc_mac_warnings"] == unrouted.metadata["bgc_mac_warnings"] == []
         # only the compound-level services are marked as not asked, and both were skipped here
         assert all("withheld" not in c.metadata for c in skipped.classifications)
+
+
+class TestStepStatusLevel:
+    """T452 (audit C19): the step says whether it is complete, degraded or failed, and a ClassyFire answer carries the hash of its response."""
+
+    _sample = staticmethod(TestPerBgcServiceReasons._write_sample)
+
+    def _run(self, tmp_path: Path, *, np_driver=None, cf_transport=None, **kwargs):
+        sample_dir = tmp_path / "sample_status"
+        self._sample(sample_dir)
+        np_driver = np_driver or ScriptedDriver({ASPIRIN: ASPIRIN_ANSWER, CYCLIC_DIPEPTIDE: UPSTREAM_ERROR, ETHANOL: UPSTREAM_ERROR})
+        cf_transport = cf_transport or FakeCfTransport(
+            {
+                ("GET", MIRROR_ASPIRIN): [(200, ASPIRIN_ENTITY)],
+                ("GET", MIRROR_PEPTIDE): [(200, mirror_miss(PEPTIDE_INCHIKEY))],
+                ("GET", ORIGIN_PEPTIDE): [(404, ORIGIN_MISS)],
+                ("POST", QUERIES_URL): [(500, {"status": 500, "error": "Internal Server Error"})],
+                ("GET", MIRROR_ETHANOL): [(200, mirror_miss(ETHANOL_INCHIKEY))],
+                ("GET", ORIGIN_ETHANOL): [(404, ORIGIN_MISS)],
+            }
+        )
+        report = ChemicalClassifier().process_sample(
+            sample_dir,
+            skip_bgc_mac=True,
+            npclassifier_driver=np_driver,
+            classyfire_client=make_cf_client(tmp_path, cf_transport, max_retries=2),
+            **kwargs,
+        )
+        return sample_dir, report
+
+    def test_a_service_that_misses_some_structures_degrades_the_step_with_counts_and_the_recorded_reasons(self, tmp_path: Path) -> None:
+        sample_dir, report = self._run(tmp_path)
+        status = report.step_status
+        assert status is not None and status.level == "degraded" and status.method == "funsuite-heuristic:step-status"
+        by_tool = {t.tool: t for t in status.tools}
+        # three structures reach the services (aspirin, the peptide, ethanol); the fragment and the no-SMILES record do not
+        assert (by_tool["classyfire"].eligible, by_tool["classyfire"].answered, by_tool["classyfire"].missing) == (3, 1, 2)
+        assert (by_tool["npclassifier"].eligible, by_tool["npclassifier"].answered) == (3, 1)
+        assert by_tool["bgc_mac"].state == "not_requested" and by_tool["bgc_mac"].reasons[0].reason == "skipped (--skip-bgc-mac)"
+        assert by_tool["chamois"].state == "not_requested"
+        recorded = {c.metadata["classyfire_error"] for c in report.classifications if c.metadata.get("classyfire_error") not in (None, "no predicted SMILES")}
+        assert {r.reason for r in by_tool["classyfire"].reasons} == recorded  # verbatim, nothing added
+        assert any(r.http_status == 500 for r in by_tool["classyfire"].reasons)
+        assert "ClassyFire answered 1 of 3 BGCs" in status.summary and "NP-Classifier answered 1 of 3 BGCs" in status.summary
+        # written in the report on disk, and a report written before the field still loads
+        on_disk = json.loads((sample_dir / "chemical_classification" / "chemical_classification.json").read_text(encoding="utf-8"))
+        assert on_disk["step_status"]["level"] == "degraded" and on_disk["step_status"]["summary"] == status.summary
+
+    def test_a_service_that_answers_nothing_while_another_answers_is_degraded_not_failed(self, tmp_path: Path) -> None:
+        """The audit's case: ClassyFire classified none of the structures and the step said it succeeded."""
+        down = FakeCfTransport(
+            {
+                ("GET", MIRROR_ASPIRIN): [(200, mirror_miss(ASPIRIN_INCHIKEY))],
+                ("GET", ORIGIN_ASPIRIN): [(404, ORIGIN_MISS)],
+                ("GET", MIRROR_PEPTIDE): [(200, mirror_miss(PEPTIDE_INCHIKEY))],
+                ("GET", ORIGIN_PEPTIDE): [(404, ORIGIN_MISS)],
+                ("GET", MIRROR_ETHANOL): [(200, mirror_miss(ETHANOL_INCHIKEY))],
+                ("GET", ORIGIN_ETHANOL): [(404, ORIGIN_MISS)],
+                ("POST", QUERIES_URL): [(500, {"status": 500, "error": "Internal Server Error"})],
+            }
+        )
+        np_driver = ScriptedDriver({ASPIRIN: ASPIRIN_ANSWER, CYCLIC_DIPEPTIDE: ASPIRIN_ANSWER, ETHANOL: ASPIRIN_ANSWER})
+        _, report = self._run(tmp_path, np_driver=np_driver, cf_transport=down)
+        status = report.step_status
+        assert status is not None and status.level == "degraded"
+        classyfire = next(t for t in status.tools if t.tool == "classyfire")
+        assert classyfire.state == "failed" and (classyfire.eligible, classyfire.answered) == (3, 0)
+        assert next(t for t in status.tools if t.tool == "npclassifier").state == "answered"
+
+    def test_a_run_whose_every_asked_tool_answered_is_complete(self, tmp_path: Path) -> None:
+        np_driver = ScriptedDriver({ASPIRIN: ASPIRIN_ANSWER})
+        transport = FakeCfTransport({("GET", MIRROR_ASPIRIN): [(200, ASPIRIN_ENTITY)]})
+        sample_dir = tmp_path / "sample_complete"
+        sample_dir.mkdir()
+        (sample_dir / "chemical_structure").mkdir()
+        (sample_dir / "chemical_structure" / "chemical_structure.json").write_text(
+            json.dumps({"sample_id": "s", "predictions": [{"bgc_id": "BGC_OK", "consensus_class": "NRPS", "predicted_structure_smiles": ASPIRIN}]})
+        )
+        report = ChemicalClassifier().process_sample(
+            sample_dir, skip_bgc_mac=True, npclassifier_driver=np_driver, classyfire_client=make_cf_client(tmp_path, transport)
+        )
+        assert report.step_status is not None and report.step_status.level == "complete"
+        assert "Every asked tool answered every eligible item (NP-Classifier, ClassyFire)" in report.step_status.summary
+
+    def test_a_run_that_skips_the_services_is_complete_and_names_them_not_requested(self, tmp_path: Path) -> None:
+        sample_dir = tmp_path / "sample_skipped"
+        self._sample(sample_dir)
+        report = ChemicalClassifier().process_sample(sample_dir, skip_bgc_mac=True, skip_npclassifier=True, skip_classyfire=True)
+        assert report.step_status is not None and report.step_status.level == "complete"
+        assert "Not requested: NP-Classifier, ClassyFire, BGC-MAC, CHAMOIS." in report.step_status.summary
+
+    def test_a_classyfire_answer_carries_the_hash_of_the_response_as_received_and_is_labelled_not_reproducible(self, tmp_path: Path) -> None:
+        _, report = self._run(tmp_path)
+        answered = next(c for c in report.classifications if c.bgc_id == "BGC_OK")
+        response = answered.metadata["classyfire"]["response"]
+        body = json.dumps(ASPIRIN_ENTITY).encode()  # what FakeCfTransport sends
+        assert response["reproducible"] is False and response["service"] == "ClassyFire"
+        assert response["response_sha256"] == hashlib.sha256(body).hexdigest() and response["response_bytes"] == len(body)
+        assert response["source"] == CF_MIRROR and response["http_status"] == 200
+        assert response["service_version"] == ASPIRIN_ENTITY["classification_version"]
+        rest = next(t for t in report.step_status.tools if t.tool == "classyfire").rest
+        assert rest is not None and rest.reproducible is False and (rest.answers, rest.answers_with_hash) == (1, 1)
+        assert rest.service_versions == [ASPIRIN_ENTITY["classification_version"]]
+        # the other REST-free tool carries no such label
+        assert next(t for t in report.step_status.tools if t.tool == "npclassifier").rest is None
+
+    def test_a_cache_hit_keeps_the_hash_and_an_entry_written_before_the_field_says_it_has_none(self, tmp_path: Path) -> None:
+        transport = FakeCfTransport({("GET", MIRROR_ASPIRIN): [(200, ASPIRIN_ENTITY)]})
+        client = make_cf_client(tmp_path, transport)
+        first = client.classify(ASPIRIN)
+        again = make_cf_client(tmp_path, FakeCfTransport({})).classify(ASPIRIN)  # no request: the cache answers
+        assert again.from_cache and again.response == {**first.response, "retrieved_at": first.retrieved_at}
+        # an entry written before T452 holds the entity and not the response it came in
+        path = client._cache_path(first.inchikey)
+        entry = json.loads(path.read_text(encoding="utf-8"))
+        entry.pop("response")
+        path.write_text(json.dumps(entry), encoding="utf-8")
+        old = make_cf_client(tmp_path, FakeCfTransport({})).classify(ASPIRIN)
+        assert old.response["response_sha256"] is None and old.response["response_bytes"] is None
+        assert "before FunSuite recorded the response hash" in old.response["note"]
+        assert old.response["service_version"] == ASPIRIN_ENTITY["classification_version"]  # stated by the entity itself
+
+    def test_a_query_answer_is_hashed_from_the_finished_query_response(self, tmp_path: Path) -> None:
+        done = query_doc(7, "Done", [ASPIRIN_ENTITY])
+        transport = FakeCfTransport(
+            {
+                ("GET", MIRROR_ASPIRIN): [(200, mirror_miss(ASPIRIN_INCHIKEY))],
+                ("GET", ORIGIN_ASPIRIN): [(404, ORIGIN_MISS)],
+                ("POST", QUERIES_URL): [(201, {"id": 7})],
+                ("GET", query_url(7)): [(200, done)],
+            }
+        )
+        result = make_cf_client(tmp_path, transport).classify(ASPIRIN)
+        assert result.via == "query" and result.response["source"] == CF_ORIGIN
+        assert result.response["response_sha256"] == hashlib.sha256(json.dumps(done).encode()).hexdigest()
+
+    def _cli(self, tmp_path: Path, *, with_npclassifier: bool) -> tuple[int, str, Path]:
+        sample = tmp_path / "cli_sample"
+        self._sample(sample)
+        transport = FakeCfTransport(
+            {
+                ("GET", MIRROR_ASPIRIN): [(200, mirror_miss(ASPIRIN_INCHIKEY))],
+                ("GET", ORIGIN_ASPIRIN): [(404, ORIGIN_MISS)],
+                ("GET", MIRROR_PEPTIDE): [(200, mirror_miss(PEPTIDE_INCHIKEY))],
+                ("GET", ORIGIN_PEPTIDE): [(404, ORIGIN_MISS)],
+                ("GET", MIRROR_ETHANOL): [(200, mirror_miss(ETHANOL_INCHIKEY))],
+                ("GET", ORIGIN_ETHANOL): [(404, ORIGIN_MISS)],
+                ("POST", QUERIES_URL): [(500, {"status": 500, "error": "Internal Server Error"})],
+            }
+        )
+        driver = ScriptedDriver({ASPIRIN: ASPIRIN_ANSWER, CYCLIC_DIPEPTIDE: ASPIRIN_ANSWER, ETHANOL: ASPIRIN_ANSWER})
+        flags = [] if with_npclassifier else ["--skip-npclassifier"]
+        with (
+            patch("funsuite_bgc_np.cli.ensure_tool_ready"),
+            patch("funsuite_bgc_np.cli._ensure_classyfire_ready"),
+            patch("funsuite_bgc_np.chemical_classification.NPClassifierDriver", lambda **kw: driver),
+            patch("funsuite_bgc_np.classyfire.urllib_transport", transport),
+            patch("funsuite_bgc_np.classyfire.inchikey_from_smiles", fake_inchikey),
+            patch("funsuite_bgc_np.classyfire.time.sleep", lambda _s: None),
+        ):
+            status = main(
+                ["chemical-classification", str(sample), "--skip-bgc-mac", *flags, "--classyfire-cache-dir", str(tmp_path / "cfc"),
+                 "--classyfire-retries", "1", "--log-dir", str(tmp_path / "logs")]
+            )
+        return status, "", sample
+
+    def test_the_cli_ends_with_the_level_line_and_the_exit_status_is_unchanged_for_a_degraded_step(
+        self, tmp_path: Path, capsys
+    ) -> None:
+        exit_status, _, sample = self._cli(tmp_path, with_npclassifier=True)
+        out = capsys.readouterr().out
+        assert exit_status == 0  # a degraded step is not a failure: the exit status is what it was
+        line = next(line for line in out.splitlines() if line.startswith("⚠ Step 4/5 degraded — Chemical Classification:"))
+        assert "ClassyFire answered 0 of 3 BGCs" in line and "HTTP 500" in line and "NP-Classifier" in line
+        assert "✓ Step 4/5 complete" not in out
+        step_log = next((tmp_path / "logs").glob("run-*")) / "chemical_classification" / "step_status.log"
+        assert "degraded — Chemical Classification" in step_log.read_text(encoding="utf-8")
+        on_disk = json.loads((sample / "chemical_classification" / "chemical_classification.json").read_text(encoding="utf-8"))
+        assert on_disk["step_status"]["level"] == "degraded"
+
+    def test_the_only_asked_tool_answering_nothing_is_failed_in_the_report_and_on_the_line_but_the_exit_status_is_unchanged(
+        self, tmp_path: Path, capsys
+    ) -> None:
+        exit_status, _, sample = self._cli(tmp_path, with_npclassifier=False)
+        out = capsys.readouterr().out
+        assert exit_status == 0  # the exit codes are the commands' own (T452): the level says what the output holds
+        assert any(line.startswith("✗ Step 4/5 failed — Chemical Classification: ClassyFire answered 0 of 3 BGCs") for line in out.splitlines())
+        on_disk = json.loads((sample / "chemical_classification" / "chemical_classification.json").read_text(encoding="utf-8"))
+        assert on_disk["step_status"]["level"] == "failed"
+
+    def test_a_command_that_raises_before_its_report_ends_with_the_failed_line(self, tmp_path: Path, capsys) -> None:
+        sample = tmp_path / "cli_boom"
+        self._sample(sample)
+        with (
+            patch("funsuite_bgc_np.cli.ensure_tool_ready"),
+            patch.object(ChemicalClassifier, "process_sample", side_effect=RuntimeError("the classifier broke")),
+            pytest.raises(RuntimeError, match="the classifier broke"),
+        ):
+            main(["chemical-classification", str(sample), "--skip-bgc-mac", "--skip-npclassifier", "--skip-classyfire", "--log-dir", str(tmp_path / "logs")])
+        assert "✗ Step 4/5 failed — Chemical Classification: RuntimeError: the classifier broke" in capsys.readouterr().out

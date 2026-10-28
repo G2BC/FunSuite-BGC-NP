@@ -493,8 +493,11 @@ class TestTheRecord:
         monkeypatch.setattr(RaichuRunner, "predict_structure", lambda self, *a, **k: {"smiles": None, "details": {}})
         out = tmp_path / "chemical_structure" / "chemical_structure.json"
         ChemicalStructurePredictor().process_sample(self._sample(tmp_path), out, skip_bgc_map=True)
-        text = out.read_text(encoding="utf-8")
-        assert not re.search(r"\"paras\"|\"paras_|PARAS|score_kind|\"alternatives\"", text)
+        report = json.loads(out.read_text(encoding="utf-8"))
+        # T452: the step's status lists the tool the run did not ask for as `not_requested` (Q9.4); that is the only place PARAS is named
+        status = report.pop("step_status")
+        assert [t["state"] for t in status["tools"] if t["tool"] == "paras"] == ["not_requested"]
+        assert not re.search(r"\"paras\"|\"paras_|PARAS|score_kind|\"alternatives\"", json.dumps(report, indent=2))
 
 
 class TestTheContract:
@@ -577,7 +580,8 @@ class TestOptIn:
             made.update(kwargs)
             return SimpleNamespace(
                 process_sample=lambda **k: SimpleNamespace(
-                    total_bgcs=0, tier_a_eligible_count=0, tier_a_bypassed_count=0, predictions=[], route_counts=None, metadata={}
+                    total_bgcs=0, tier_a_eligible_count=0, tier_a_bypassed_count=0, predictions=[], route_counts=None, metadata={},
+                    step_status=None,
                 )
             )
 

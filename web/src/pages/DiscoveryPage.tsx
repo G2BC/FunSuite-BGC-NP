@@ -14,6 +14,7 @@ import { MoleculeGallery } from '../components/discovery/MoleculeGallery';
 import { ChemicalSpaceScatter } from '../components/discovery/ChemicalSpaceScatter';
 import { GenomeBioactivityRadar } from '../components/discovery/GenomeBioactivityRadar';
 import { ToolStateCell, ToolStatesPanel } from '../components/common/ToolStateNote';
+import { StepStatusPanel } from '../components/common/StepStatusNote';
 import { bioactivityScores, isHighBioactivity, topBioactivityScore } from '../utils/bioactivityScores';
 import { PartialStructureSummary } from '../components/common/PartialStructure';
 import { BgcAnnotateCell } from '../components/annotation/BgcAnnotateCell';
@@ -199,6 +200,8 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stageFoc
 
       {/* T430 (decision 52): what each Chemical Structure tool did over the sample, said ONCE with its state word and the reasons the records
           recorded; the funnel's stage, the gallery's BGC-MAP tile and the Explorer's columns point here instead of repeating it */}
+      {(focus === 'all' || focus === CHEMICAL_STRUCTURE) && <StepStatusPanel report={report} step={CHEMICAL_STRUCTURE} />}
+
       {(focus === 'all' || focus === CHEMICAL_STRUCTURE) && (
         <ToolStatesPanel
           step="chemical_structure"
@@ -268,6 +271,7 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stageFoc
             )}
           </div>
 
+          <StepStatusPanel report={report} step={CHEMICAL_CLASSIFICATION} />
           <ToolStatesPanel
             step="chemical_classification"
             summaries={classificationTools}
@@ -375,6 +379,7 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stageFoc
             )}
           </div>
 
+          <StepStatusPanel report={report} step={BIOACTIVITY_PROPERTIES} />
           <ToolStatesPanel
             step="bioactivity_properties"
             summaries={bioactivityTools}

@@ -2529,7 +2529,7 @@ describe('A job that finished with problems, or failed, says so; an unreadable s
     assert.match(progress, /const hasWarnings = jobWarnings\.length > 0;/);
     // Since T415 the headings are worded by `completionHeading` (utils/completionSummary.ts), from the warnings AND the failed cards:
     // the page keeps no heading of its own, so a clean wording cannot be put back on a branch that a warning or a failed card reaches.
-    assert.match(progress, /const heading = completionHeading\(jobWarnings\.length, failedCardCount\(cards\)\);/);
+    assert.match(progress, /const heading = completionHeading\(jobWarnings\.length, failedCardCount\(cards\), degradedStageCount\(activeJob\)\);/);
     assert.doesNotMatch(progress, /Successfully|Execution Finished|All Steps of This Job|Pipeline Complete/, 'the page words no heading of a finished job: completionHeading does');
     const helper = read('utils/completionSummary.ts');
     const fn = helper.slice(helper.indexOf('export function completionHeading'), helper.indexOf('/** A job that ended without completing'));
@@ -11897,7 +11897,8 @@ describe('A step number is spelled in utils/steps.ts only; the stages and labels
     assert.match(progress, /const isPending = !isPassed && !isRunning && !isStopped;/);
     assert.match(progress, /\) : shownStage && !stageRuns\(shownStage, cards\) \? \(\s*<p className="text-xs text-slate-700 dark:text-slate-300">\{STAGE_NOT_RUN\}<\/p>/);
     // the state of a stage is said in words too, the icon being decorative
-    assert.match(progress, /\{hasJob && <span className="sr-only">\{`, \$\{STAGE_STATE_WORDS\[state\]\}`\}<\/span>\}/);
+    // T452: the screen-reader words of a stage carry the recorded level after the state word
+    assert.match(progress, /\{hasJob && <span className="sr-only">\{`, \$\{STAGE_STATE_WORDS\[state\]\}\$\{levelRecorded \? `, \$\{levelRecorded\.level\}` : ''\}`\}<\/span>\}/);
     // the completion text names the steps a web job does not run, never implies them (T304: from the helper, which words them from
     // the server's stages, in `utils/completionSummary.ts`; the claims of what the steps produced are gone: the cards' own lines)
     assert.match(read(path.join('utils', 'completionSummary.ts')), /if \(account\.notRun\.length > 0\) sentences\.push\(`Not run in a web job: \$\{account\.notRun\.join\(', '\)\}\.`\);/);
@@ -13476,7 +13477,7 @@ describe('The completion dialog is a modal dialog, a cancelled or failed job is 
     if (opens.length !== 1 || !(opens[0].index > completed && opens[0].index < elseBranch)) found.push('the dialog opens only on the completed branch of the poll');
 
     // ---- decision 3: the headings are worded from the cards too
-    if (!/const heading = completionHeading\(jobWarnings\.length, failedCardCount\(cards\)\);/.test(pageCode)) found.push('the headings come from completionHeading(warnings, failedCardCount(cards))');
+    if (!/const heading = completionHeading\(jobWarnings\.length, failedCardCount\(cards\), degradedStageCount\(activeJob\)\);/.test(pageCode)) found.push('the headings come from completionHeading(warnings, failedCardCount(cards), degradedStageCount(job))');
     if (!/const needsAttention = heading\.tone === 'attention';/.test(pageCode)) found.push('the tone is the heading\'s');
     if (!dialog.includes('{heading.badge}') || !banner.includes('{heading.banner}')) found.push('the badge, the dialog\'s heading and the banner\'s heading are the helper\'s');
     if (/Successfully|Execution Finished|All Steps of This Job|Pipeline Complete/.test(pageCode)) found.push('the page words no heading of a finished job');
@@ -13574,7 +13575,7 @@ describe('The completion dialog is a modal dialog, a cancelled or failed job is 
       // decision 3
       ['a success heading typed in the page', mutate('page', '                {heading.dialog}\n', "                {needsAttention ? heading.dialog : 'Execution Finished Successfully!'}\n"), 'words no heading'],
       ['the banner worded by the page', mutate('page', '                {heading.banner}\n', "                {'All Steps of This Job Completed Successfully!'}\n"), 'banner\'s heading'],
-      ['the heading ignores the cards', mutate('page', 'completionHeading(jobWarnings.length, failedCardCount(cards))', 'completionHeading(jobWarnings.length, 0)'), 'completionHeading(warnings'],
+      ['the heading ignores the cards', mutate('page', 'completionHeading(jobWarnings.length, failedCardCount(cards), degradedStageCount(activeJob))', 'completionHeading(jobWarnings.length, 0, 0)'), 'completionHeading(warnings'],
       ['the tone ignores the heading', mutate('page', "const needsAttention = heading.tone === 'attention';", 'const needsAttention = hasWarnings;'), 'the tone is the heading'],
       ['the banner frame follows the warnings alone', mutate('page', '            needsAttention\n              ? \'bg-amber-50', '            hasWarnings\n              ? \'bg-amber-50'), 'needsAttention'],
       ['the banner icon follows the warnings alone', mutate('page', '              {needsAttention ? (\n                <AlertCircle className="w-5 h-5" aria-hidden="true" />', '              {hasWarnings ? (\n                <AlertCircle className="w-5 h-5" aria-hidden="true" />'), 'follows the warnings alone'],
@@ -14069,7 +14070,7 @@ describe('BGC Annotate\'s results reach the pages that list clusters or summaris
     const found = [];
     const dash = s[DASHBOARD];
     must(found, dash, /import \{ BgcAnnotateCard \} from '\.\.\/components\/dashboard\/BgcAnnotateCard';/, 'the dashboard imports the card');
-    must(found, dash, /import \{ BGC_ANNOTATE, stepRoute \} from '\.\.\/utils\/steps';/, 'the dashboard takes the step page\'s address from the catalogue');
+    must(found, dash, /import \{ BGC_ANNOTATE, BGC_MINING, stepRoute \} from '\.\.\/utils\/steps';/, 'the dashboard takes the step page\'s address from the catalogue');
     must(found, dash, /const openAnnotateStep = \(\) => \{\s*const route = stepRoute\(BGC_ANNOTATE\);\s*if \(route !== null\) navigate\(route\);\s*\};/, 'the card opens the step page through the catalogue\'s route');
     must(found, dash, /<BgcAnnotateCard onOpenStep=\{openAnnotateStep\} \/>/, 'the dashboard shows the card');
     if (dash.indexOf('<BgcAnnotateCard') < dash.indexOf('<ToolOverlapMatrix') || dash.indexOf('<BgcAnnotateCard') > dash.indexOf('<TopHitsTable')) found.push('the card sits after the tool matrix and before the top hits');
@@ -14992,5 +14993,122 @@ describe('BGC-MAC is retired from the web, and a BGC-MAP score is never shown wi
     caught(mutated('pages/AboutPipelinePage.tsx', '${BGC_MAP_TRAINING_CAVEAT} ', '', caveatFindings), 'AboutPipelinePage.tsx');
     caught(caveatFindings({ ...sources, 'components/new/Score.tsx': 'export const S = (b) => <span>{b.structure_prediction?.bgc_map_match_score}</span>;' }), 'components/new/Score.tsx: shows a BGC-MAP score');
     caught(caveatFindings({ ...sources, 'components/new/Copy.tsx': "export const C = 'BGC-MAP is trained on MIBiG 4.0';" }), 'spells the BGC-MAP caveat itself');
+  });
+});
+
+describe('Each step says its recorded status level, read by ONE module, and a REST result is labelled (T452)', () => {
+  // `step_status` (a report's) and `stage_status` (a web job's) are read ONLY in `utils/stepStatus.ts`; `components/common/StepStatusNote.tsx` draws the level
+  // (Complete / Degraded / Failed, with the tools that lack a result, the counts and the reasons the step recorded) on the page of each step and on the Progress
+  // page. `stepStatus.test.mjs` runs the reader over real records and `resultStates`-style rendering is checked in `stepStatusRender.test.mjs`; this block pins the
+  // wiring and the one-reader rule over mutated sources.
+  const ts = createRequire(import.meta.url)('typescript');
+  const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+  const HELPER = 'utils/stepStatus.ts';
+  const NOTE = 'components/common/StepStatusNote.tsx';
+  const PAGES = ['pages/DiscoveryPage.tsx', 'pages/DashboardPage.tsx', 'pages/BgcAnnotatePage.tsx', 'pages/ProgressPage.tsx'];
+  const allRels = () => {
+    const out = [];
+    const visit = (dir) => {
+      for (const entry of fs.readdirSync(path.join(webSrcDir, dir), { withFileTypes: true })) {
+        const rel = dir ? `${dir}/${entry.name}` : entry.name;
+        if (entry.isDirectory()) {
+          if (entry.name !== 'tests') visit(rel);
+        } else if (/\.tsx?$/.test(entry.name)) out.push(rel);
+      }
+    };
+    visit('');
+    return out;
+  };
+  const sources = () => Object.fromEntries(allRels().map((rel) => [rel, read(rel)]));
+  const walk = (node, fn) => {
+    fn(node);
+    ts.forEachChild(node, (child) => walk(child, fn));
+  };
+
+  /** Nobody but the helper reads the record: no `.step_status`, `.stage_status` or `['step_status']` access outside it (the types declare them). */
+  function readerFindings(all) {
+    const found = [];
+    for (const [name, code] of Object.entries(all)) {
+      if (name === HELPER || name === 'types/bgc.ts') continue;
+      const sf = ts.createSourceFile(name, code, ts.ScriptTarget.Latest, true, name.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+      const at = (node) => `${name}:${sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1}`;
+      walk(sf, (node) => {
+        if (ts.isPropertyAccessExpression(node) && (node.name.text === 'step_status' || node.name.text === 'stage_status')) found.push(`${at(node)} reads .${node.name.text}: ask ${HELPER}`);
+        if (ts.isElementAccessExpression(node) && ts.isStringLiteralLike(node.argumentExpression) && /^(step|stage)_status$/.test(node.argumentExpression.text)) found.push(`${at(node)} reads ['${node.argumentExpression.text}']: ask ${HELPER}`);
+      });
+    }
+    return found;
+  }
+
+  /** The pinned shapes of the pages and the component. */
+  function wiringFindings(all) {
+    const found = [];
+    const must = (rel, pattern, message) => {
+      if (!pattern.test(all[rel] ?? '')) found.push(`${rel}: ${message}`);
+    };
+    const note = all[NOTE] ?? '';
+    for (const step of ['CHEMICAL_STRUCTURE', 'CHEMICAL_CLASSIFICATION', 'BIOACTIVITY_PROPERTIES']) {
+      must('pages/DiscoveryPage.tsx', new RegExp(`<StepStatusPanel report=\\{report\\} step=\\{${step}\\} />`), `the page says the level of ${step}`);
+    }
+    must('pages/DashboardPage.tsx', /<StepStatusPanel report=\{report\} step=\{BGC_MINING\} \/>/, 'the dashboard says the level of BGC Mining');
+    must('pages/BgcAnnotatePage.tsx', /<StepStatusPanel report=\{report\} step=\{BGC_ANNOTATE\} \/>/, 'the BGC Annotate page says its level');
+    must('pages/ProgressPage.tsx', /const levelRecorded = stageStatusOf\(activeJob, s\.id\);/, 'a stage card reads the level the job recorded');
+    must('pages/ProgressPage.tsx', /<StepStatusChip level=\{levelRecorded\.level\} compact \/>/, 'the stage card shows the level chip');
+    must('pages/ProgressPage.tsx', /<StageStatusLine\s+title=\{shownStage\.title\}\s+status=\{stageStatusOf\(activeJob, shownStage\.id\)\}/, 'the stage panel says the level with the step\'s sentence');
+    must('pages/ProgressPage.tsx', /degradedStageCount\(activeJob\)/, 'a degraded step is not worded under a success heading');
+    // the component: a status of its own sentence, tools that lack a result with their reasons, the not-requested line, the REST label; a step that records none says so
+    must(NOTE, /data-testid="step-status-not-recorded"/, 'a step with no recorded level says so in one sentence');
+    must(NOTE, /data-testid="rest-label"/, 'a REST service\'s result is labelled non-reproducible');
+    must(NOTE, /is a REST service: not reproducible\./, 'the label says it is not reproducible');
+    must(NOTE, /aria-labelledby=\{headingId\}/, 'the status is a section named by its heading');
+    must(NOTE, /<Icon className=\{`w-3\.5 h-3\.5 \$\{icon\}`\} aria-hidden="true" \/>/, 'the level icon is decorative: the word is the state');
+    // every colour utility of a level's chip and box (border, fill, text) has its dark: pair (dual-theme parity)
+    for (const table of ['LEVEL_CHIP', 'LEVEL_BOX']) {
+      const start = note.indexOf(`const ${table}`);
+      const block = start >= 0 ? note.slice(start, note.indexOf('};', start)) : '';
+      for (const level of ['complete', 'degraded', 'failed']) {
+        const tokens = (block.match(new RegExp(`${level}: '([^']*)'`)) ?? [, ''])[1].split(/\s+/).filter(Boolean);
+        const light = new Set(tokens.filter((t) => /^(border|bg|text)-/.test(t)).map((t) => t.split('-')[0]));
+        const dark = new Set(tokens.filter((t) => /^dark:(border|bg|text)-/.test(t)).map((t) => t.slice(5).split('-')[0]));
+        if (light.size === 0) found.push(`${NOTE}: ${table}.${level} has no colour classes`);
+        for (const utility of light) if (!dark.has(utility)) found.push(`${NOTE}: the ${level} tone of ${table} has no dark: pair for ${utility}-*`);
+      }
+    }
+    if (/(?:^|[\s'"`])(?:opacity-\d|animate-pulse)/.test(note)) found.push(`${NOTE}: a state is never drawn with opacity (T157)`);
+    if (/text-\[(?:9|10)px\]/.test(note)) found.push(`${NOTE}: text under the 12.33 px floor`);
+    return found;
+  }
+
+  it('reads step_status and stage_status in utils/stepStatus.ts only', () => {
+    assert.deepStrictEqual(readerFindings(sources()), []);
+  });
+
+  it('wires the level into the page of each step, the Progress stage card and the completion heading', () => {
+    const all = sources();
+    for (const rel of [HELPER, NOTE, ...PAGES]) assert.ok(all[rel], `${rel} exists`);
+    assert.deepStrictEqual(wiringFindings(all), []);
+  });
+
+  it('fails a read of the record outside the helper and a page that loses its status (the scans themselves)', () => {
+    const all = sources();
+    const caught = (found, text) => assert.ok(found.some((f) => f.includes(text)), `expected a finding about "${text}", got ${JSON.stringify(found)}`);
+    caught(readerFindings({ ...all, 'components/Other.tsx': 'export const f = (r) => r.metadata?.step_status;' }), 'reads .step_status');
+    caught(readerFindings({ ...all, 'components/Other.tsx': 'export const f = (j) => j.stage_status;' }), 'reads .stage_status');
+    caught(readerFindings({ ...all, 'components/Other.tsx': "export const f = (r) => r.metadata['step_status'];" }), "reads ['step_status']");
+    assert.deepStrictEqual(readerFindings({ ...all, 'components/Other.tsx': '// r.step_status' }), []);
+    const drop = (rel, from, to = '') => {
+      assert.ok(all[rel].includes(from), `mutation anchor missing in ${rel}: ${from}`);
+      return wiringFindings({ ...all, [rel]: all[rel].replace(from, to) });
+    };
+    caught(drop('pages/DiscoveryPage.tsx', '<StepStatusPanel report={report} step={CHEMICAL_CLASSIFICATION} />'), 'the page says the level of CHEMICAL_CLASSIFICATION');
+    caught(drop('pages/DashboardPage.tsx', '<StepStatusPanel report={report} step={BGC_MINING} />'), 'the dashboard says the level of BGC Mining');
+    caught(drop('pages/BgcAnnotatePage.tsx', '<StepStatusPanel report={report} step={BGC_ANNOTATE} />'), 'the BGC Annotate page says its level');
+    caught(drop('pages/ProgressPage.tsx', '<StepStatusChip level={levelRecorded.level} compact />', ''), 'the stage card shows the level chip');
+    caught(drop('pages/ProgressPage.tsx', 'degradedStageCount(activeJob)', '0'), 'a degraded step is not worded under a success heading');
+    caught(drop(NOTE, 'data-testid="rest-label"'), 'a REST service\'s result is labelled non-reproducible');
+    caught(drop(NOTE, 'data-testid="step-status-not-recorded"'), 'a step with no recorded level says so in one sentence');
+    caught(drop(NOTE, 'aria-hidden="true" />', '/>'), 'the level icon is decorative');
+    caught(drop(NOTE, 'degraded: \'border-amber-700 dark:border-amber-400', 'degraded: \'border-amber-700'), 'the degraded tone of LEVEL_CHIP has no dark: pair for border-*');
+    caught(drop(NOTE, 'compact = false', 'compact = false}) => { const x = "opacity-60"; return ({ level, compact }'), 'never drawn with opacity');
   });
 });

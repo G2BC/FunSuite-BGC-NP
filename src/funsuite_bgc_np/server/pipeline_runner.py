@@ -59,6 +59,7 @@ from ..consolidation.models import (
     BgcAnnotateReport,
     BgcAnnotateStates,
     ChemicalStructureReport,
+    StepStatus,
 )
 from ..deeppk import DeepPKConfig
 from ..dbcan import DATABASE_RELEASE as DBCAN_DATABASE_RELEASE
@@ -113,6 +114,7 @@ from ..paras import (
     model_tool,
 )
 from ..paras_driver import MODELS as PARAS_MODELS
+from ..step_status import status_line
 from ..pipeline_steps import (
     BGC_ANNOTATE,
     BGC_MINING,
@@ -344,11 +346,17 @@ class JobPipelineReporter(PipelineReporter):
             f"Completed Tool: {name}" + ("" if step is None else f" ({step_position(step)})") + (f" -> {details}" if details else ""),
         )
 
-    def complete_step(self, step: str) -> None:
-        super().complete_step(step)
+    def complete_step(self, step: str, status: StepStatus | None = None) -> None:
+        # A status a part of the step noted (BGC Mining's consolidation, T452) is the one the step ends with.
+        status = status if status is not None else self._noted_statuses.get(step)
+        super().complete_step(step, status)
         # The stage of the step ends here (T253); the next one starts when the runner starts it (`set_stage_running`).
-        self.job_manager.set_stage_done(self.job_id, stage_of(step), STEP_DONE_PROGRESS[step])
-        self.job_manager.append_log(self.job_id, f"✓ Successfully finished {step_position(step)}")
+        self.job_manager.set_stage_done(self.job_id, stage_of(step), STEP_DONE_PROGRESS[step], status)
+        # The log says the level (T452): "finished" only for a step that is complete or records no level.
+        if status is None or status.level == "complete":
+            self.job_manager.append_log(self.job_id, f"✓ Successfully finished {step_position(step)}")
+        else:
+            self.job_manager.append_log(self.job_id, status_line(step, status))
 
     def stream_command(
         self,
@@ -700,6 +708,11 @@ def merge_step_reports(
 
     failures: list[str] = []
     warnings: list[str] = []
+    # The status level each step recorded in its own report (T452), by step id; a step whose report holds none has no entry ("not recorded").
+    statuses: dict[str, dict[str, Any]] = {}
+    mining_status = _validated_step_status(data.get("step_status"), step_title(BGC_MINING), warnings)
+    if mining_status is not None:
+        statuses[BGC_MINING] = mining_status
 
     if bgc_annotate_json_path and Path(bgc_annotate_json_path).is_file():
         label = step_title(BGC_ANNOTATE)
@@ -716,6 +729,8 @@ def merge_step_reports(
             if not isinstance(metadata, dict):
                 metadata = data["metadata"] = {}
             metadata[BGC_ANNOTATE_STATES_KEY] = bgc_annotate_states(annotate_report, missing_bgcs, missing_genes).model_dump(mode="json")
+            if annotate_report.step_status is not None:
+                statuses[BGC_ANNOTATE] = annotate_report.step_status.model_dump(mode="json")
 
     # (label, report path, list key in the report, field of the BGC it fills)
     reports = (
@@ -731,6 +746,10 @@ def merge_step_reports(
         except (OSError, ValueError) as err:  # ValueError: JSONDecodeError, UnicodeDecodeError, wrong shape
             failures.append(f"{label} report {report} exists but cannot be merged into the dataset: {err}")
             continue
+        # The status level this step recorded (T452), read from the same file.
+        recorded = _validated_step_status(_read_report_status(Path(report)), label, warnings)
+        if recorded is not None:
+            statuses[_STEP_OF_BGC_FIELD[bgc_field]] = recorded
         # The sample's results tree, as the report sees it: the parent of its directory (T138). A drawing the Step 2
         # report names is read only inside it (T245, T248).
         tree = Path(report).parent.parent
@@ -743,7 +762,45 @@ def merge_step_reports(
                 _embed_hint_svgs(record, tree, warnings)
             bgc_map[bid][bgc_field] = record
 
+    if statuses:
+        metadata = data.get("metadata")
+        if not isinstance(metadata, dict):
+            metadata = data["metadata"] = {}
+        metadata[STEP_STATUS_KEY] = statuses
     return Enrichment(data=data, failures=failures, warnings=warnings)
+
+
+#: The key of ``metadata`` that holds the status level of each step that recorded one, by step id, in the dataset the web loads (T452).
+STEP_STATUS_KEY = "step_status"
+
+#: The step that writes the records of each BGC field (``merge_step_reports``).
+_STEP_OF_BGC_FIELD = {
+    "structure_prediction": CHEMICAL_STRUCTURE,
+    "chemical_classification": CHEMICAL_CLASSIFICATION,
+    "bioactivity_properties": BIOACTIVITY_PROPERTIES,
+}
+
+
+def _read_report_status(report: Path) -> Any:
+    """The ``step_status`` of a step report on disk (``None`` for one written before T452, or one that cannot be read: the merge
+    of its records has already reported that)."""
+    try:
+        payload = json.loads(report.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return payload.get("step_status") if isinstance(payload, dict) else None
+
+
+def _validated_step_status(raw: Any, label: str, warnings: list[str]) -> dict[str, Any] | None:
+    """``raw`` (a ``step_status`` as a report holds it) checked against the contract, as the JSON the dataset carries. A status that breaks
+    the contract is a warning and is not merged: the web then says "not recorded", never a level made up from the rest of the report."""
+    if raw is None:
+        return None
+    try:
+        return StepStatus.model_validate(raw).model_dump(mode="json")
+    except ValueError as err:
+        warnings.append(f"{label}: its recorded status level does not follow the contract and is not merged: {err}")
+        return None
 
 
 #: The key of ``metadata`` that holds :class:`BgcAnnotateStates` in the dataset the web loads (T432).
@@ -932,6 +989,29 @@ def write_merged_dataset(
     return enrichment
 
 
+#: How many characters of a recorded service message a tool card quotes (the whole text stays in the report's ``*_warnings``).
+CARD_MESSAGE_CHARS = 240
+
+
+def _first_recorded_message(warnings: Any) -> str | None:
+    """The message of the first warning that is a failure (not a structure withheld on purpose), as the step recorded it, cut for a card.
+
+    T429's finding, folded into T452: the ClassyFire card said ``failed`` with a count and the hosts and not the message the step recorded
+    (HTTP 500 ...), so the Progress page could not say why; the message was only in the log."""
+    for warning in warnings or []:
+        if not isinstance(warning, dict) or warning.get("withheld"):
+            continue
+        message = " ".join(str(warning.get("message") or "").split())
+        if message:
+            return message if len(message) <= CARD_MESSAGE_CHARS else message[: CARD_MESSAGE_CHARS - 1].rstrip() + "…"
+    return None
+
+
+def _with_recorded_message(snippet: str, warnings: Any) -> str:
+    message = _first_recorded_message(warnings)
+    return f"{snippet}. Recorded: {message}" if message else snippet
+
+
 def _report_npclassifier_status(
     job_manager: JobManager, job_id: str, meta: dict[str, Any], chemical_classification_json: Path | None = None
 ) -> None:
@@ -964,7 +1044,10 @@ def _report_npclassifier_status(
             job_id,
             "npclassifier",
             "failed",
-            f"All {failed} SMILES failed in the local NP-Classifier run (see the report's npclassifier_warnings){held}",
+            _with_recorded_message(
+                f"All {failed} SMILES failed in the local NP-Classifier run (see the report's npclassifier_warnings){held}",
+                meta.get("npclassifier_warnings"),
+            ),
             artifact,
         )
     else:
@@ -972,7 +1055,9 @@ def _report_npclassifier_status(
             job_id,
             "npclassifier",
             "completed",
-            f"{classified} BGC(s) classified, {failed} SMILES failed{held}",
+            _with_recorded_message(f"{classified} BGC(s) classified, {failed} SMILES failed{held}", meta.get("npclassifier_warnings"))
+            if failed
+            else f"{classified} BGC(s) classified, {failed} SMILES failed{held}",
             artifact,
         )
 
@@ -1006,16 +1091,23 @@ def _report_classyfire_status(
         )
     elif classified == 0 and failed:
         job_manager.update_tool_status(
-            job_id, "classyfire", "failed", f"All {failed} SMILES unclassified or failed at {hosts}{held}", artifact
+            job_id,
+            "classyfire",
+            "failed",
+            _with_recorded_message(f"All {failed} SMILES unclassified or failed at {hosts}{held}", meta.get("classyfire_warnings")),
+            artifact,
         )
     else:
+        snippet = (
+            f"{classified} BGC(s) classified, {failed} SMILES unclassified/failed, "
+            f"{meta.get('classyfire_queries_submitted', 0)} quer(y/ies) submitted, "
+            f"{meta.get('classyfire_cache_hits', 0)} cache hit(s){held}"
+        )
         job_manager.update_tool_status(
             job_id,
             "classyfire",
             "completed",
-            f"{classified} BGC(s) classified, {failed} SMILES unclassified/failed, "
-            f"{meta.get('classyfire_queries_submitted', 0)} quer(y/ies) submitted, "
-            f"{meta.get('classyfire_cache_hits', 0)} cache hit(s){held}",
+            _with_recorded_message(snippet, meta.get("classyfire_warnings")) if failed else snippet,
             artifact,
         )
 
@@ -1844,7 +1936,7 @@ class _AnnotateBranch:
             self.job_id, f"Completed Tool: {label} ({step_position(BGC_ANNOTATE)}) -> {self.output.name} (status {report.status})"
         )
         self.job_manager.update_tool_status(self.job_id, BGC_ANNOTATE_CARD, "completed", bgc_annotate_card(report), str(self.output))
-        self.reporter.complete_step(BGC_ANNOTATE)
+        self.reporter.complete_step(BGC_ANNOTATE, report.step_status)
 
 
 class _OtherBranchFailed(RuntimeError):
@@ -2216,7 +2308,7 @@ def _run_chemical_steps(
     )
     _report_chemical_structure_status(job_manager, job_id, report2, chemical_structure_out, chemical_structure_tsv, chemical_structure_svg, chemical_structure_routes)
 
-    reporter.complete_step(CHEMICAL_STRUCTURE)
+    reporter.complete_step(CHEMICAL_STRUCTURE, report2.step_status)
 
     if _branch_ends_after(job_manager, job_id, stop, CHEMICAL_STRUCTURE):
         return False
@@ -2268,7 +2360,7 @@ def _run_chemical_steps(
     _report_classyfire_status(job_manager, job_id, report3.metadata, chemical_classification_out)
     _report_chamois_status(job_manager, job_id, report3.metadata, chemical_classification_out)
 
-    reporter.complete_step(CHEMICAL_CLASSIFICATION)
+    reporter.complete_step(CHEMICAL_CLASSIFICATION, report3.step_status)
 
     if _branch_ends_after(job_manager, job_id, stop, CHEMICAL_CLASSIFICATION):
         return False
@@ -2334,7 +2426,7 @@ def _run_chemical_steps(
     _report_admet_ai_status(job_manager, job_id, report4.metadata, bioactivity_properties_out)
     _report_deeppk_status(job_manager, job_id, report4.metadata, bioactivity_properties_out)
 
-    reporter.complete_step(BIOACTIVITY_PROPERTIES)
+    reporter.complete_step(BIOACTIVITY_PROPERTIES, report4.step_status)
     return True
 
 
