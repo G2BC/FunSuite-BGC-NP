@@ -86,6 +86,7 @@ from ..consolidation.parsers.smips import (
     smips_method_label,
 )
 from ..interproscan import (
+    DEEPTMHMM2_PREDICTIONS,
     INTERPRO_DATA_VERSION,
     INTERPROSCAN_CITATION,
     INTERPROSCAN_IMAGE_DIGESTS,
@@ -100,6 +101,7 @@ from ..interproscan import (
     RunJsonStream,
     _application_key,
     build_interproscan_command,
+    check_deeptmhmm2_topologies,
     expected_applications,
     find_interproscan,
     interproscan_images,
@@ -113,6 +115,7 @@ from ..interproscan import (
     prepare_interproscan,
     run_interproscan_on_proteins,
     run_parameters,
+    sequence_md5,
     treegrafter_script_commit,
     treegrafter_script_sha256,
     tsv_summary,
@@ -1142,6 +1145,89 @@ def _json_header(json_file: Path) -> dict[str, str]:
     return dict(stream.header)
 
 
+def _assembled_topology(
+    chunk_dirs: Sequence[Path],
+    records: Sequence[Mapping[str, Any]],
+    taken: Mapping[str, str],
+    seen: Mapping[str, tuple[str, int]],
+    scope: Mapping[str, ProteinInput],
+) -> dict[str, Any]:
+    """``results.deeptmhmm2`` of the run of the scope (card T482, comparison row C21): whether every protein of the scope
+    has a full-length DeepTMHMM2 topology, from the predictions each chunk kept
+    (:data:`~funsuite_bgc_np.interproscan.DEEPTMHMM2_PREDICTIONS`) checked against the proteins this scope took from it
+    (:func:`~funsuite_bgc_np.interproscan.check_deeptmhmm2_topologies`; a protein of a chunk that is no longer in the
+    scope is not judged). ``status``: ``full_length``; ``not_full_length`` (``not_full_length`` names the proteins and
+    their genes); ``partly_checked`` (some chunk kept no predictions); ``not_recorded`` (no chunk did: a chunk run before
+    card T482 keeps none, and its proteins read as before, which is not a pass); ``not_run`` (DeepTMHMM2 was not part of
+    the run). ``chunks`` says what each chunk gave."""
+    chunk_states: list[dict[str, Any]] = []
+    checked = unchecked = full_length = failing_total = 0
+    failing: list[dict[str, Any]] = []
+    longest: dict[str, Any] | None = None
+    ran_anywhere = False
+    for record, directory in zip(records, chunk_dirs, strict=True):
+        ran = "DeepTMHMM2" in ((record.get("members") or {}).get("run") or [])
+        keys = [key for key, name in taken.items() if name == directory.name]
+        if not ran:
+            chunk_states.append({"chunk": directory.name, "state": "not_run"})
+            continue
+        ran_anywhere = True
+        entry = (record.get("results") or {}).get("deeptmhmm2")
+        if not isinstance(entry, Mapping):
+            chunk_states.append({"chunk": directory.name, "state": "not_recorded", "reason": "the chunk was run before card T482"})
+            unchecked += len(keys)
+            continue
+        if not entry.get("checked"):
+            chunk_states.append({"chunk": directory.name, "state": "could_not_check", "reason": entry.get("reason")})
+            unchecked += len(keys)
+            continue
+        predictions = safe_read_json(directory / str(entry.get("predictions") or DEEPTMHMM2_PREDICTIONS))
+        if not isinstance(predictions, list):
+            chunk_states.append(
+                {"chunk": directory.name, "state": "could_not_check", "reason": f"{DEEPTMHMM2_PREDICTIONS} is missing or unreadable"}
+            )
+            unchecked += len(keys)
+            continue
+        expected: dict[str, tuple[int, list[str]]] = {}
+        for key in keys:
+            md5, length = seen[key]
+            genes = expected.setdefault(md5, (length, []))[1]
+            genes.extend(scope[key].locus_tags)
+        verdict = check_deeptmhmm2_topologies(
+            expected, {str(item["id"]): item for item in predictions if isinstance(item, Mapping) and "id" in item}
+        )
+        chunk_states.append({"chunk": directory.name, "state": "checked", "sequences": verdict["sequences"]})
+        checked += verdict["sequences"]
+        full_length += verdict["full_length"]
+        failing_total += verdict["not_full_length_total"]
+        failing.extend(verdict["not_full_length"])
+        candidate = verdict["longest"]
+        if candidate is not None and (longest is None or (candidate["length"], candidate["md5"]) > (longest["length"], longest["md5"])):
+            longest = candidate
+    failing.sort(key=lambda item: (-item["length"], item["md5"]))
+    if not ran_anywhere:
+        status = "not_run"
+    elif failing_total:
+        status = "not_full_length"
+    elif checked and unchecked:
+        status = "partly_checked"
+    elif unchecked or not checked:
+        status = "not_recorded"
+    else:
+        status = "full_length"
+    return {
+        "ran": ran_anywhere,
+        "status": status,
+        "checked_sequences": checked,
+        "unchecked_sequences": unchecked,
+        "full_length": full_length,
+        "not_full_length_total": failing_total,
+        "not_full_length": failing[:200],
+        "longest": longest,
+        "chunks": chunk_states,
+    }
+
+
 def assemble_run(
     chunk_dirs: Sequence[Path],
     target: Path,
@@ -1175,6 +1261,7 @@ def assemble_run(
         _check_same_release(records, chunk_dirs)
     header = _json_header(chunk_dirs[0] / RUN_JSON) if chunk_dirs else dict(release)
     taken: dict[str, str] = {}
+    seen: dict[str, tuple[str, int]] = {}  # the sequence key -> the MD5 InterProScan gave the result and its length
     sent: dict[str, str] = {}
     chunk_entries: list[dict[str, Any]] = []
     panther = PantherSubfamilies()
@@ -1197,6 +1284,8 @@ def assemble_run(
                         if key not in scope or key in taken:
                             continue
                         taken[key] = directory.name
+                        sequence = str(result.get("sequence") or "")
+                        seen[key] = (str(result.get("md5") or sequence_md5(sequence)).upper(), len(sequence))
                         out.write(("\n" if results == 0 else ",\n") + "    " + json.dumps(result, ensure_ascii=False))
                         panther.add(result)
                         results += 1
@@ -1281,6 +1370,8 @@ def assemble_run(
                 ran=panther_ran((first.get("members") or {}).get("run") or []),
                 treegrafter_sha256=(first.get("tool_version") or {}).get("treegrafter_script_sha256"),
             ),
+            # Whether DeepTMHMM2 gave every protein of the scope a full-length topology (card T482).
+            "deeptmhmm2": _assembled_topology(chunk_dirs, records, taken, seen, scope),
         },
         "chunks": chunk_entries,
     }

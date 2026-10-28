@@ -242,6 +242,45 @@ def test_installed_it_is_ready_and_reports_its_version(install_dir: Path, tmp_pa
     assert deep_licensed_problems("signalp6") == []
 
 
+def test_the_model_mode_is_a_constant_of_the_defaults_that_licensed_conf_the_run_and_the_pre_flight_follow(
+    install_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Card T482 (comparison row C02): ``TOOL_DEFAULTS["bgc_annotate"]["signalp6_mode"]`` is ``fast``; it is what ``funsuite
+    setup`` writes into InterProScan's ``licensed.conf``, what the licensed member's settings (and so the
+    ``interproscan_ingest`` cache key and the run record) say, and ``slow-sequential`` needs the full model in the copy."""
+    from funsuite_bgc_np import interproscan
+    from funsuite_bgc_np.defaults import TOOL_DEFAULTS
+
+    licensed_tools.install_package("signalp6", make_signalp(tmp_path / "downloads"), say=lambda _line: None)
+    assert TOOL_DEFAULTS["bgc_annotate"]["signalp6_mode"] == "fast" == signalp6.signalp6_mode()
+    assert signalp6.SIGNALP6_MODES == ("fast", "slow-sequential")
+    settings = interproscan.licensed_member_settings()
+    assert settings["SignalP-Euk"]["mode"] == "fast" and "mode = 'fast'" in interproscan.licensed_config_text(settings)
+    health = check_tool_health("signalp6")
+    assert health["ready"] is True and health["mode"] == "fast" and health["assets"] == {"package": True, "fast_model": True}
+    assert signalp6.mode_problem() is None
+
+    # slow-sequential on a copy that holds the distilled model only: named, never a quiet return to fast
+    monkeypatch.setitem(TOOL_DEFAULTS["bgc_annotate"], "signalp6_mode", "slow-sequential")
+    assert signalp6.interproscan_app_config()["signalp_euk"]["mode"] == "slow-sequential"
+    problem = signalp6.mode_problem()
+    assert problem is not None and "'slow-sequential'" in problem and "signalp-6-package/models/ensemble_model_signalp6.pt" in problem
+    assert "bgc_annotate.signalp6_mode" in problem and "--licensed-package signalp6=<dir>" in problem
+    health = check_tool_health("signalp6")
+    assert health["ready"] is True and health["mode"] == "slow-sequential" and health["assets"]["slow_model"] is False
+    # the copy that has the full model runs it; the mode reaches licensed.conf and the settings (the cache key's `licensed`)
+    (install_dir / "signalp-6-package" / "models" / "ensemble_model_signalp6.pt").write_bytes(b"stand-in full model\n")
+    assert signalp6.mode_problem() is None
+    assert interproscan.licensed_member_settings()["SignalP-Euk"]["mode"] == "slow-sequential"
+    assert "mode = 'slow-sequential'" in interproscan.licensed_config_text(interproscan.licensed_member_settings())
+
+    # `slow` (the full model in parallel, more than 14 GB) and anything else are not offered
+    for mode in ("slow", "FAST", "", None):
+        monkeypatch.setitem(TOOL_DEFAULTS["bgc_annotate"], "signalp6_mode", mode)
+        with pytest.raises(ValueError, match=r"bgc_annotate.signalp6_mode is .*'fast' or 'slow-sequential'"):
+            signalp6.signalp6_mode()
+
+
 def test_a_run_checks_sizes_and_setup_checks_every_sha256(install_dir: Path, tmp_path: Path) -> None:
     licensed_tools.install_package("signalp6", make_signalp(tmp_path / "downloads"), say=lambda _m: None)
     model = install_dir / "signalp-6-package" / "models" / "distilled_model_signalp6.pt"

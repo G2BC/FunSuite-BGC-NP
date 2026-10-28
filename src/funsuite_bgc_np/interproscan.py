@@ -95,7 +95,7 @@ from pathlib import Path
 from typing import Any
 
 from .base import resolve_tool_output_dir
-from .defaults import resolve_cpus
+from .defaults import TOOL_DEFAULTS, resolve_cpus
 from .reporting import PipelineReporter, TimeLimit, run_installation, run_process
 from .tool_assets import asset_root_hint, default_asset_root, tool_asset_root
 from .tool_envs import env_bin_dir, env_prefix, tool_subprocess_env, unset_variable_note
@@ -1029,14 +1029,17 @@ def check_interproscan(
     ``applications`` hold PANTHER, upstream's fixed TreeGrafter script: :func:`treegrafter_script_problem`, card T343),
     ``interproscan_data`` and ``interproscan_containers`` (everything the pipeline would otherwise
     download for ``applications``: :func:`interproscan_data_problems`,
-    :func:`interproscan_container_problems`), ``interproscan_licensed`` (:func:`licensed_config_problems`,
-    when the full set or a licensed member is asked for) and ``nextflow`` (:func:`nextflow_problem`). The
+    :func:`interproscan_container_problems`), ``interproscan_engine_memory`` (:func:`engine_memory_problem`, T482: the
+    engine's memory against what DeepTMHMM2 needs, when ``applications`` hold it), ``interproscan_licensed``
+    (:func:`licensed_config_problems`, and, for SignalP, :func:`funsuite_bgc_np.signalp6.mode_problem`, when the full
+    set or a licensed member is asked for) and ``nextflow`` (:func:`nextflow_problem`). The
     data and images of a missing install are not evaluated. Nothing is downloaded.
     """
     checks: dict[str, list[str]] = {
         "interproscan_pipeline": [],
         "interproscan_data": [],
         "interproscan_containers": [],
+        "interproscan_engine_memory": [],
         "interproscan_licensed": [],
         "nextflow": [],
     }
@@ -1062,8 +1065,16 @@ def check_interproscan(
             checks["interproscan_pipeline"].append(treegrafter)
         checks["interproscan_data"] = interproscan_data_problems(install, apps)
         checks["interproscan_containers"] = interproscan_container_problems(install, apps)
+        engine = (interproscan_install_record(install) or {}).get("container_engine")
+        if engine in INTERPROSCAN_CONTAINER_ENGINES and (memory := engine_memory_problem(str(engine), apps)):
+            checks["interproscan_engine_memory"].append(memory)
         if applications is None or any((m := member(app)) is not None and m.licensed for app in apps):
             checks["interproscan_licensed"] = licensed_config_problems(install, licensed)
+            if "SignalP-Euk" in licensed:
+                from .signalp6 import mode_problem  # a lazy import, as licensed_member_settings makes
+
+                if mode := mode_problem():
+                    checks["interproscan_licensed"].append(mode)
     nextflow = nextflow_problem()
     if nextflow:
         checks["nextflow"].append(nextflow)
@@ -1088,7 +1099,7 @@ def check_interproscan_health() -> dict[str, Any]:
         "applications": expected_applications(licensed),
         "notes": list(licensed_member_notes(licensed).values()),
     }
-    for key in ("interproscan_data", "interproscan_containers", "interproscan_licensed"):
+    for key in ("interproscan_data", "interproscan_containers", "interproscan_engine_memory", "interproscan_licensed"):
         # evaluated only when an install was found; a reported problem always counts
         if not checks["interproscan_pipeline"] or checks[key]:
             status["assets"][key] = not checks[key]
@@ -1561,6 +1572,15 @@ RUN_TRACE = "interproscan_trace.txt"
 RUN_CONFIG = "funsuite_run.config"
 RUN_WORK_DIR = "interproscan_work"
 RUN_MANIFEST_SUFFIX = "_interproscan_run.json"
+#: DeepTMHMM2's own output (T482): its ``RUN_DEEPTMHMM2_CPU`` process writes ``predictions.json`` and moves it to
+#: ``deeptmhmm2.json`` in its task directory (``modules/deeptmhmm2/main.nf``); the pipeline's parser reads it, keeps the
+#: segments of the membrane proteins and leaves no record of the other proteins. A run keeps the predictions of all its
+#: tasks in one file beside its outputs, so that a missing or truncated protein can be told from a protein that is no
+#: membrane protein, after Nextflow's task directories are removed.
+DEEPTMHMM2_TASK_OUTPUT = "deeptmhmm2.json"
+DEEPTMHMM2_PREDICTIONS = "deeptmhmm2_predictions.json"
+#: The proteins a run's record names when they have no full-length topology (the count is always complete).
+_TOPOLOGY_LISTED = 200
 #: How a gene's identifier is chosen for the proteome (``cassis.read_smips_proteins``).
 RUN_IDENTIFIERS = (
     "the CDS's locus_tag, else its gene, ID, Name or protein_id qualifier (the rule of SMIPS and CASSIS); "
@@ -1653,10 +1673,146 @@ def executor_memory_mb(engine_memory: int | None) -> int | None:
     would kill them. The executor is therefore given the engine's memory, but never less than the largest
     task asks (:data:`LARGEST_TASK_MEMORY_MB`), which it could not start otherwise (DeepTMHMM2 peaked at
     7.4 GB in its 8 GB, T256's run). ``None`` (memory not known): Nextflow's own default.
+
+    That floor is a scheduling budget, not memory the engine has: it is never silent (T482). A run whose engine
+    holds less than the budget records it (:func:`executor_memory_floored`, ``scheduling.executor_memory_floored``)
+    and says so in its progress, and an engine too small for DeepTMHMM2's measured peak is refused by the pre-flight
+    (:func:`engine_memory_problem`) before a run gets here.
     """
     if engine_memory is None:
         return None
     return max(engine_memory // (1024 * 1024), LARGEST_TASK_MEMORY_MB)
+
+
+def executor_memory_floored(engine_memory: int | None) -> bool | None:
+    """Whether :func:`executor_memory_mb` raised the executor's memory above the engine's own (T482): ``True`` for an
+    engine with less than :data:`LARGEST_TASK_MEMORY_MB`, ``None`` when the engine's memory is not known."""
+    if engine_memory is None:
+        return None
+    return engine_memory // (1024 * 1024) < LARGEST_TASK_MEMORY_MB
+
+
+def includes_deeptmhmm2(applications: Sequence[str]) -> bool:
+    """Whether ``applications`` (any spelling :func:`member` resolves) hold DeepTMHMM2."""
+    return any((found := member(app)) is not None and found.name == "DeepTMHMM2" for app in applications)
+
+
+def deeptmhmm2_min_engine_memory_mb() -> int:
+    """The engine memory (MiB) a run with DeepTMHMM2 needs (``TOOL_DEFAULTS["bgc_annotate"]["deeptmhmm2_min_engine_memory_mb"]``,
+    T482: DeepTMHMM2's measured peak plus the engine's own processes)."""
+    return int(TOOL_DEFAULTS["bgc_annotate"]["deeptmhmm2_min_engine_memory_mb"])
+
+
+def engine_memory_problem(
+    engine: str, applications: Sequence[str], engine_memory: int | None = None
+) -> str | None:
+    """Why the memory of ``engine`` cannot hold a run of ``applications``, or ``None`` (T482, comparison row C03).
+
+    Only DeepTMHMM2 asks more than the engines usually give a container (its task is the ``mem_high`` label, 8 GiB, and
+    peaked at 7.4 GB in the measured runs), so a run without it is not concerned. The engine's memory is read from the
+    engine (:func:`engine_memory_bytes`: ``docker info``, ``podman info``); ``engine_memory`` stands for a value already
+    read. An engine that reports none (Apptainer and Singularity run on the host, or the value was unreadable) is not
+    judged: the run records ``engine_memory_bytes: null``. Below
+    :func:`deeptmhmm2_min_engine_memory_mb` the run is **refused**, never started with a silently raised executor
+    (:func:`executor_memory_mb`) and never with DeepTMHMM2 left out: a member left out changes the run's cache key
+    (``applications``) and the data every later step reads, so the engine's memory must not decide it.
+    """
+    if not includes_deeptmhmm2(applications):
+        return None
+    have = engine_memory_bytes(engine) if engine_memory is None else engine_memory
+    if have is None:
+        return None
+    need = deeptmhmm2_min_engine_memory_mb()
+    have_mib = have // (1024 * 1024)
+    if have_mib >= need:
+        return None
+    raise_memory = {
+        "docker": "Docker Desktop: Settings > Resources > Memory; a Linux daemon has the host's memory",
+        "podman": "`podman machine set --memory <MiB>`, then `podman machine stop` and `podman machine start`",
+    }.get(engine, f"the memory {engine} gives its containers")
+    return (
+        f"{engine} reports {have_mib} MiB ({have_mib / 1024:.2f} GiB) of memory, below the {need} MiB ({need / 1024:.2f} GiB) "
+        f"a run with DeepTMHMM2 needs: its task asks Nextflow for {LARGEST_TASK_MEMORY_MB} MiB (label mem_high) and "
+        "peaked at 7.4 GB (6.9 GiB) in the measured runs (bgc_annotate.deeptmhmm2_min_engine_memory_mb). On a smaller engine "
+        "its container is killed (exit 137) and the run fails after hours. Raise the engine's memory "
+        f"({raise_memory}) to 8 GB or more and run again; BGC Annotate always runs DeepTMHMM2 (decision 41), "
+        "while `funsuite interproscan --skip-deep-learning` leaves it out explicitly."
+    )
+
+
+#: Architecture names as engines and images spell them, by the OCI name this module compares (``docker info`` says
+#: ``aarch64``/``x86_64``, ``podman info`` and ``image inspect`` ``arm64``/``amd64``).
+_ARCHITECTURES = {"x86_64": "amd64", "x86-64": "amd64", "amd64": "amd64", "aarch64": "arm64", "arm64": "arm64", "armv8": "arm64"}
+_PLATFORM = re.compile(r"^[a-z0-9_.-]+/[a-z0-9_.-]+(?:/[a-z0-9_.-]+)?$")
+
+
+def normalise_architecture(name: object) -> str | None:
+    """The OCI name (``amd64``, ``arm64``) of an architecture as an engine or image states it, or the lower-cased
+    spelling when it is not one of the two FunSuite knows, ``None`` for nothing."""
+    text = str(name or "").strip().lower()
+    if not text or text in ("<no value>", "unknown"):
+        return None
+    return _ARCHITECTURES.get(text, text)
+
+
+def engine_architecture(engine: str) -> str | None:
+    """The architecture of the machine the engine's containers run on (``docker info``'s ``Architecture``, ``podman
+    info``'s ``host.arch``): the VM of Docker Desktop, the host of a Linux engine, or the remote daemon's. ``None``
+    for Apptainer and Singularity (the image's file states no platform and they run on the host) or an unreadable value."""
+    if engine not in _NETWORKED_ENGINES:
+        return None
+    template = "{{.Architecture}}" if engine == "docker" else "{{.Host.Arch}}"
+    try:
+        proc = subprocess.run(
+            [engine, "info", "--format", template], capture_output=True, text=True, check=False, timeout=60
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return normalise_architecture(proc.stdout) if proc.returncode == 0 else None
+
+
+def image_platform(engine: str, image: str) -> str | None:
+    """The platform the local ``image`` was built for, ``linux/amd64`` (``image inspect``'s ``Os`` and ``Architecture``), or
+    ``None`` (an Apptainer image, an image the engine does not hold, an unreadable answer)."""
+    if engine not in _NETWORKED_ENGINES:
+        return None
+    try:
+        proc = subprocess.run(
+            [engine, "image", "inspect", "--format", "{{.Os}}/{{.Architecture}}", _engine_image_reference(engine, image)],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=60,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    text = proc.stdout.strip().lower()
+    if proc.returncode != 0 or not _PLATFORM.match(text):
+        return None
+    operating_system, _, architecture = text.partition("/")
+    return f"{operating_system}/{normalise_architecture(architecture.split('/')[0])}"
+
+
+def emulation_record(
+    engine: str, images: Sequence[str], architecture: str | None = None
+) -> dict[str, Any]:
+    """Whether the member images run emulated on this engine (T482, comparison row C03: DeepTMHMM2 took 5.4 to 6.3 s a
+    protein under amd64 emulation on Apple silicon, 7 to 25 times slower still on a loaded host), read from the engine
+    and the images themselves, never guessed from the host: ``engine_architecture``, ``image_platforms`` (by image),
+    ``emulated`` (``True`` when an image's architecture is not the engine's, ``False`` when every image matches, ``None``
+    when the engine's architecture or an image's platform is unknown and nothing mismatches) and ``emulated_images``."""
+    arch = engine_architecture(engine) if architecture is None else architecture
+    platforms = {image: image_platform(engine, image) for image in images}
+    emulated_images = [
+        image for image, platform in platforms.items() if arch is not None and platform is not None and platform.rsplit("/", 1)[-1] != arch
+    ]
+    known = arch is not None and all(platform is not None for platform in platforms.values())
+    return {
+        "engine_architecture": arch,
+        "image_platforms": platforms,
+        "emulated": True if emulated_images else (False if known and platforms else None),
+        "emulated_images": emulated_images,
+    }
 
 
 def run_config_text(engine: str, trace_file: str | Path, executor_memory: int | None) -> str:
@@ -1678,6 +1834,155 @@ def run_config_text(engine: str, trace_file: str | Path, executor_memory: int | 
     if executor_memory is not None:
         lines += ["executor {", f"    memory = '{executor_memory} MB'", "}"]
     return "\n".join(lines) + "\n"
+
+
+def sequence_md5(sequence: str) -> str:
+    """The identifier InterProScan 6 gives a protein inside its pipeline (``SeqDB.processRecord``: the upper-case hex MD5 of
+    the upper-cased sequence), which is the id of every record of DeepTMHMM2's input and of its ``predictions.json``, and
+    the ``md5`` of each result of the run's JSON."""
+    return hashlib.md5(sequence.upper().encode("utf-8"), usedforsecurity=False).hexdigest().upper()
+
+
+def deeptmhmm2_prediction_problem(prediction: Mapping[str, Any] | None, length: int) -> str | None:
+    """Why ``prediction`` (a record of DeepTMHMM2's ``predictions.json``) is not a full-length topology of a protein of
+    ``length`` residues, or ``None`` (T482, comparison row C21).
+
+    DeepTMHMM2 (``deeptmhmm2_predictor`` 0.1.0, ``main.py``) writes, for each sequence it was given, ``segments``
+    (``[name, start, end]``, 1-based and inclusive, one after the other from residue 1) and ``topology_string`` (one
+    letter a residue); it embeds a sequence over 1,022 residues in chunks of 1,022 tokens (``utils/esm_embed.py``), so a
+    long protein is predicted whole by design. The check does not rely on that: the segments must start at residue 1,
+    follow each other with no gap and end at ``length``, and the topology string, when there is one, must have ``length``
+    residues. A prediction that fails any of it is not read as a topology: a protein with none reads as having no
+    transmembrane segment otherwise (InterProScan reports only the segments of membrane proteins)."""
+    if prediction is None:
+        return "DeepTMHMM2 wrote no prediction for it"
+    topology = prediction.get("topology_string")
+    if isinstance(topology, str) and len(topology) != length:
+        return f"its topology string has {len(topology)} residues, the protein {length}"
+    segments = prediction.get("segments")
+    if not isinstance(segments, list) or not segments:
+        return "its prediction has no segments"
+    position = 1
+    for segment in segments:
+        try:
+            _, start, end = segment
+            start, end = int(start), int(end)
+        except (TypeError, ValueError):
+            return "a segment of its prediction is not [name, start, end]"
+        if start != position or end < start:
+            return f"its segments leave a gap or overlap at residue {position}"
+        position = end + 1
+    if position - 1 != length:
+        return f"its segments cover {position - 1} of {length} residues"
+    return None
+
+
+def read_deeptmhmm2_predictions(work_dir: str | Path) -> dict[str, Any]:
+    """DeepTMHMM2's raw predictions in a Nextflow work directory (``<work>/<xx>/<hash>/deeptmhmm2.json``): the records of
+    every ``RUN_DEEPTMHMM2_CPU`` task, one per sequence, by id (a repeated id keeps its first), and the sequence counts
+    their ``metadata`` records state. The pipeline's ``PARSE_DEEPTMHMM2`` task writes a file of the same name holding an
+    object, not a list, which is left alone. ``files``: the task outputs read; ``unreadable``: the ones that were not JSON."""
+    predictions: dict[str, dict[str, Any]] = {}
+    files = duplicates = 0
+    reported = 0
+    unreadable: list[str] = []
+    for path in sorted(Path(work_dir).glob(f"*/*/{DEEPTMHMM2_TASK_OUTPUT}")):
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            unreadable.append(str(path.relative_to(work_dir)))
+            continue
+        if not isinstance(data, list):
+            continue
+        files += 1
+        for item in data:
+            if not isinstance(item, dict):
+                continue
+            if isinstance(item.get("metadata"), dict):
+                reported += int(item["metadata"].get("num_sequences") or 0)
+            elif "id" in item:
+                if str(item["id"]) in predictions:
+                    duplicates += 1
+                else:
+                    predictions[str(item["id"])] = item
+    return {
+        "predictions": predictions,
+        "files": files,
+        "sequences_reported": reported,
+        "duplicates": duplicates,
+        "unreadable": unreadable,
+    }
+
+
+def check_deeptmhmm2_topologies(
+    expected: Mapping[str, tuple[int, Sequence[str]]], predictions: Mapping[str, Mapping[str, Any]]
+) -> dict[str, Any]:
+    """Whether every protein sent to DeepTMHMM2 has a full-length topology (T482, comparison row C21).
+
+    ``expected`` maps each distinct :func:`sequence_md5` to ``(length, the genes that carry it)``; ``predictions`` are the
+    records of :func:`read_deeptmhmm2_predictions` by id. Returns the counts (``sequences``, ``predicted``,
+    ``full_length``, ``unexpected_predictions``), ``not_full_length`` (the proteins that fail
+    :func:`deeptmhmm2_prediction_problem`, longest first, at most :data:`_TOPOLOGY_LISTED` of them, with
+    ``not_full_length_total`` counting all) and ``longest`` (the longest protein sent and its own verdict: a PKS or NRPS
+    of 8,515 residues is the case that matters)."""
+    failing: list[dict[str, Any]] = []
+    longest: dict[str, Any] | None = None
+    predicted = 0
+    for md5, (length, genes) in expected.items():
+        prediction = predictions.get(md5)
+        predicted += prediction is not None
+        problem = deeptmhmm2_prediction_problem(prediction, length)
+        entry = {"md5": md5, "length": length, "genes": sorted(genes)[:10], "problem": problem}
+        if problem is not None:
+            failing.append(entry)
+        if longest is None or (length, md5) > (longest["length"], longest["md5"]):
+            longest = {**entry, "full_length": problem is None}
+    failing.sort(key=lambda entry: (-entry["length"], entry["md5"]))
+    return {
+        "sequences": len(expected),
+        "predicted": predicted,
+        "full_length": len(expected) - len(failing),
+        "unexpected_predictions": len(set(predictions) - set(expected)),
+        "not_full_length_total": len(failing),
+        "not_full_length": failing[:_TOPOLOGY_LISTED],
+        "longest": longest,
+    }
+
+
+def record_deeptmhmm2_topologies(
+    work_dir: str | Path, out_dir: str | Path, proteins: Sequence[Any], *, ran: bool
+) -> dict[str, Any]:
+    """The ``results.deeptmhmm2`` entry of a run's record (T482): called before Nextflow's task directories are removed.
+
+    ``ran`` false: DeepTMHMM2 was not part of the run. Otherwise the raw predictions of its tasks are read from
+    ``work_dir`` (:func:`read_deeptmhmm2_predictions`), kept whole as ``deeptmhmm2_predictions.json`` beside the outputs
+    (DeepTMHMM2's own records, unchanged, in the order of the tasks) and checked against the proteins sent
+    (:func:`check_deeptmhmm2_topologies`; ``proteins`` are objects with ``gene_id`` and ``sequence``). A run whose tasks left
+    no readable predictions is ``checked: false`` with the reason, never a pass."""
+    if not ran:
+        return {"ran": False, "checked": False, "reason": "DeepTMHMM2 was not part of this run"}
+    read = read_deeptmhmm2_predictions(work_dir)
+    if not read["predictions"]:
+        why = f"no readable {DEEPTMHMM2_TASK_OUTPUT} list in the Nextflow work directory of the run"
+        if read["unreadable"]:
+            why += f" ({len(read['unreadable'])} unreadable: {', '.join(read['unreadable'][:3])})"
+        return {"ran": True, "checked": False, "reason": why}
+    sent: dict[str, tuple[int, list[str]]] = {}
+    for protein in proteins:
+        length, genes = sent.setdefault(sequence_md5(protein.sequence), (len(protein.sequence), []))
+        genes.append(protein.gene_id)
+    target = Path(out_dir) / DEEPTMHMM2_PREDICTIONS
+    target.write_text(json.dumps(list(read["predictions"].values()), separators=(",", ":")), encoding="utf-8")
+    return {
+        "ran": True,
+        "checked": True,
+        "predictions": DEEPTMHMM2_PREDICTIONS,
+        "tasks": read["files"],
+        "sequences_reported": read["sequences_reported"],
+        "duplicate_predictions": read["duplicates"],
+        "unreadable_task_outputs": read["unreadable"],
+        **check_deeptmhmm2_topologies(sent, read["predictions"]),
+    }
 
 
 def trace_summary(trace_file: str | Path) -> dict[str, dict[str, Any]]:
@@ -2188,6 +2493,8 @@ def run_interproscan_on_proteins(
     assert nextflow is not None  # guaranteed by the caller's prepare_interproscan
     engine_memory = engine_memory_bytes(engine)
     executor_memory = executor_memory_mb(engine_memory)
+    images = interproscan_images(apps)
+    emulation = emulation_record(engine, images)
     trace = out_dir / RUN_TRACE
     run_config = out_dir / RUN_CONFIG
     run_config.write_text(run_config_text(engine, trace, executor_memory), encoding="utf-8")
@@ -2195,7 +2502,6 @@ def run_interproscan_on_proteins(
         stale.unlink(missing_ok=True)
 
     licensed = licensed_member_settings()
-    images = interproscan_images(apps)
     manifest: dict[str, Any] = {
         "tool": INTERPROSCAN_TOOL,
         "method": INTERPROSCAN_METHOD,
@@ -2236,8 +2542,14 @@ def run_interproscan_on_proteins(
         "scheduling": {
             "engine_memory_bytes": engine_memory,
             "executor_memory_mb": executor_memory,
+            # T482: the executor's memory is a budget raised to what a DeepTMHMM2 task asks when the engine holds less (never
+            # silent); the memory the pre-flight required of the engine for this run (null: DeepTMHMM2 not in the run).
+            "executor_memory_floored": executor_memory_floored(engine_memory),
+            "engine_memory_required_mb": deeptmhmm2_min_engine_memory_mb() if includes_deeptmhmm2(apps) else None,
             "container_network": "none" if engine in _NETWORKED_ENGINES else None,
             "config": run_config.name,
+            # T482: read from the engine and the images, not from the host (a remote engine is not the host).
+            **emulation,
         },
         "runs": [],
         "results": None,
@@ -2269,6 +2581,21 @@ def run_interproscan_on_proteins(
         f"InterProScan {INTERPROSCAN_VERSION} ({engine}) on {len(proteins)} proteins of {sample}: "
         f"{len(apps)} members ({', '.join(apps)}), GO terms and pathways; log: {log}"
     )
+    scheduling = manifest["scheduling"]
+    _progress(
+        f"container engine {engine}: "
+        + (f"{engine_memory // 1024**2} MiB of memory" if engine_memory is not None else "memory not reported")
+        + f", {emulation['engine_architecture'] or 'architecture not reported'}; member images "
+        + {True: "run EMULATED (their platform is not the engine's)", False: "run natively", None: "platform not determined"}[
+            emulation["emulated"]
+        ]
+    )
+    if scheduling["executor_memory_floored"]:
+        _progress(
+            f"the engine's {engine_memory // 1024**2} MiB are below the {LARGEST_TASK_MEMORY_MB} MiB a DeepTMHMM2 task asks "
+            f"(label mem_high): Nextflow's executor is given {executor_memory} MiB so that the task can start, one deep-learning "
+            "task at a time (recorded as scheduling.executor_memory_floored)"
+        )
     started = datetime.now(timezone.utc)
     with open(log, "a", encoding="utf-8") as handle:
         handle.write(f"$ {' '.join(cmd)}\n")
@@ -2313,6 +2640,14 @@ def run_interproscan_on_proteins(
             f"InterProScan ended with exit code 0 but its {RUN_JSON} cannot be read ({exc}).\n"
             f"Command: {' '.join(cmd)}\nLog: {log} (task directories kept in {work_dir})"
         ) from exc
+    topology = record_deeptmhmm2_topologies(work_dir, out_dir, proteins, ran=includes_deeptmhmm2(apps))
+    if topology["ran"] and not topology["checked"]:
+        _progress(f"DeepTMHMM2: the full-length check could not be made: {topology['reason']}")
+    elif topology["checked"] and topology["not_full_length_total"]:
+        _progress(
+            f"DeepTMHMM2 gave no full-length topology for {topology['not_full_length_total']} of {topology['sequences']} "
+            "sequence(s): their topology is unknown, not absent (results.deeptmhmm2 of the run's record names them)"
+        )
     manifest["results"] = {
         "tsv": RUN_TSV,
         "json": RUN_JSON,
@@ -2324,6 +2659,7 @@ def run_interproscan_on_proteins(
         "panther": panther.record(
             ran=panther_ran(apps), treegrafter_sha256=manifest["tool_version"]["treegrafter_script_sha256"]
         ),
+        "deeptmhmm2": topology,
     }
     manifest_file.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
     # Containers may leave root-owned files behind (Docker on Linux): what cannot be removed stays.
