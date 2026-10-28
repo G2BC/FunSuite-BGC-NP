@@ -1,6 +1,6 @@
 # T493 · KEGG KO specificity flags (R1–R4), KO support (S1/S2) and a corroborated P4
 
-**Status:** todo
+**Status:** todo (S2 dropped by decision 59: S1 only)
 
 **Feature:** BGC Annotate · reconciliation P4 · annotation pack 2026-10-28, lane EC, position 5
 
@@ -44,7 +44,7 @@ to HEAD `6121227e`) and on the *R. edulis* NMJ514 Methods Report v2. Re-check ev
    - `ko_specificity` (the R flags it carries);
    - on eggNOG rows, `ko_support`:
      - **S1:** a KofamScan row for the same KO with score ≥ `ko_support_min_score_ratio` × threshold (0.5; below that it is no support, *R. edulis* audit F20);
-     - **S2:** a Swiss-Prot Fungi `ref_hit` at ≥ `ref_hit_e3_min_identity` whose `kegg_ko` (T490) contains the same KO.
+     - ~~**S2:** a Swiss-Prot Fungi `ref_hit` whose `kegg_ko` contains the same KO.~~ **Dropped by board decision 59 (2026-10-28):** UniProt no longer writes KO cross-references (T490, T496), so S1 (KofamScan) is the only KO support.
 3. **An unsupported, specificity-flagged eggNOG-only KO** never informs the level, never feeds the ORTH vote of P17 (T474) and never gives a name (T476). It stays as evidence, with the reason.
 4. **P4** gets `require_ko_support: true`. A KO moves an edge gene's role to `housekeeping_likely` only when it is corroborated (KofamScan assigned the same KO, or S2). Otherwise the gene keeps its role and only gets the flag, with reason `uncorroborated eggNOG KO`.
 5. **Policy version bump** with unit tests on synthetic evidence. The tests must show:

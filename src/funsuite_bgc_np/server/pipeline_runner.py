@@ -53,6 +53,7 @@ from ..cassis import (
 from ..classyfire import ClassyFireConfig
 from ..consolidation.consolidator import CONSENSUS_TIER_MIN_TOOLS
 from ..consolidation.core_extent import DEFAULT_GENE_SCOPE, core_rule_version
+from ..consolidation.split import split_rule_version
 from ..consolidation.models import (
     BGC_ANNOTATION_NOT_IN_DATASET,
     AnnotationRunState,
@@ -1435,6 +1436,8 @@ def job_parameters(
     # The core extent of each BGC (T443 part b, decisions 56 and 57): the rule's version and its provisional constants, copied
     # from the table (no option anywhere sets them, so the job runs these).
     bgc_mining["core_extent"] = {"rule_version": core_rule_version(), **defaults("core_extent")}
+    # The split of a BGC that holds several independent core anchors (T443 part c, decisions 56 and 57): same rule.
+    bgc_mining["split_rule"] = {"rule_version": split_rule_version(), **defaults("split_rule")}
     bgc_mining["mibig_blast"] = {"run": not skip_mibig_blast}
     if not skip_mibig_blast:
         bgc_mining["mibig_blast"].update(

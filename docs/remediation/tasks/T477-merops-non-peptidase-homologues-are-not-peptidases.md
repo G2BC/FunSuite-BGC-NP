@@ -1,6 +1,6 @@
 # T477 · MEROPS non-peptidase homologues (X.9nn) are not peptidases; S10 becomes an E2 source
 
-**Status:** todo
+**Status:** done (branch `t477-merops-non-peptidase-homologues`, off `origin/docs-board-annotation-pack-2026-10-28`, this commit; unit tiers green (6,330 passed, ruff 0, the two real-DIAMOND MEROPS integration tests passed), 11 source mutants caught, Af293 `GCF_000002655.1` re-annotated from its caches with only MEROPS searched again, base against branch; not verified: the P1 conflict of AFUA_5G02720 on the live tree (needs a refhits database of T445's builder), the web (no UI change), `snakemake -n` (no workflow file touched))
 
 **Feature:** BGC Annotate · `merops` (T273) and reconciliation · annotation pack 2026-10-28, lane Bugs, position 1
 
@@ -71,3 +71,67 @@ funsuite bgc-annotate <Af293 run dir>
 - The Af293 count of NPH rows (5 of 29 MEROPS best hits) is reproduced.
 
 Commit: `fix(bgc-annotate): MEROPS non-peptidase homologues are not peptidases (T477)`
+
+## Outcome
+
+**What changed.** `merops_db` (builder version 2) flags a unit `non_peptidase_homologue` when its identifier has a nine as the first
+digit after the dot; the annotator (rows version 2) labels such a best hit "<family> non-peptidase homologue", sets the qualifier
+and hints it E4; the class map's `peptidase` class takes a `peptidase_family` row only with `inhibitor` and
+`non_peptidase_homologue` both false (and a new `subclass_qualifier` keeps a homologue from being the peptidase's subclass);
+P16's `e2_sources` for `peptidase_family` refuse a homologue and gain `S10: [PF00450]`; the new switch
+`reconcile_class_from_capped_rows` (false) takes the class away from a MEROPS family T340's floor capped. Policies 1.6.0 to
+1.7.0, class map 1.1.0 to 1.2.0. Docs: `docs/bgc_annotate.md` (vocabulary table, §5 E4, §6.2 P4 and P16, §20.2 / 4 / 5 / 7 and the
+new §20.9, §23 item 9, the peptidase overlap rows), `docs/data_dictionary.md`, `README.md`, `CLAUDE.md`,
+`docs/third_party_licenses.md`, the fixture's README.
+
+**The convention, verified before coding** (MEROPS glossary, "Non-peptidase homologue", read 2026-10-28): "A protein of known
+sequence that can be placed in a peptidase family but lacks one or more of the expected catalytic residues ... In order to classify
+every human and mouse peptidase homologue, we have used some special MEROPS ID identifiers for non-peptidase homologues in these
+species. These all have a nine as the first digit after the dot. An example is haptoglobin-1 (S01.972)." The page names human and
+mouse only; no MEROPS page I could reach states the numbering for other organisms. The pinned `meropsscan.lib` applies it to all:
+465 of its 5,098 units match `^[A-Z]\d+[A-Z]?\.9\d\d$` (350 peptidase families, 115 inhibitor families), 465 is also the number of
+units with a nine after the dot, the names are non-peptidases (GMP synthase C26.957, brefeldin A esterase S09.951, haloalkane
+dehalogenase S33.990, proteasome alpha subunits T01.97x ...), and the 1,492 identifiers with a letter after the dot are a different
+form. The rule is FunSuite's reading of the convention and says so (`NON_PEPTIDASE_HOMOLOGUE_RULE`, the unit's metadata, the manifest).
+
+**Acceptance, Af293** (`results/GCF_000002655.1` of 2026-10-23, cloned; 1,065 BGC proteins; every annotator but MEROPS from its
+cache, MEROPS searched again with the rebuilt database in 2 s; base `5e4fd9b9` against the branch with the same annotators):
+the NPH count is reproduced, **5 of 29 MEROPS best hits** (AFUA_4G03260, AFUA_4G03270, AFUA_5G02720, AFUA_7G01180, AFUA_8G01700),
+the library rebuilt with 465 homologue units. The class each of the card's three genes now gets:
+
+| gene | was | now |
+| --- | --- | --- |
+| AFUA_7G01180 (S09.979 acetylcholinesterase, 94.6 % of the unit) | class `peptidase (S09)`, `other_enzymatic`, E3 | class `tcdb_accessory_factor` (TCDB class 8, 8.A.117, from its TCDB row), role `unknown_conserved`, E3 |
+| AFUA_5G02720 (C56.972 FGAM synthase, 97 %) | class `peptidase (C56)`, `other_enzymatic`, E3 | no class, `unknown_conserved`, E3 |
+| AFUA_4G03270 (S33.971 epoxide hydrolase, 29.5 %) | class `peptidase (S33)`, `unknown_conserved`, E3 | no class, `unknown_conserved`, E3 |
+
+Of the 1,066 genes 11 change, each by this card (the other two homologue genes: AFUA_4G03260, S33.971 over 22 %, loses the class
+`peptidase`; AFUA_8G01700, S33.990 haloalkane dehalogenase, keeps its alpha/beta-hydrolase class and `tailoring`); AFUA_8G00530
+loses the class its capped S09 family gave; three alpha/beta-hydrolase genes lose "Other classes in its evidence: peptidase"; and
+the S10 carboxypeptidases AFUA_6G00310 and AFUA_5G14610 rise from E3 to E2 (PF00450 `competent`). Levels E2 27 to 29, E3 1,001 to
+999. No other gene differs in role, level, class, subclass, integrity, flags, conflicts or summary.
+
+**Decisions made inside the card.** (1) A row with no `non_peptidase_homologue` qualifier (written before T477) names no peptidase
+class, as the card's `[false]` says; the annotator's cache key moved, so every run searches again and writes the key. (2) The
+class map has no inhibitor class (spec B12), so there was nothing to restrict beyond the existing `inhibitor: [false]`; the 115
+homologues of inhibitor families carry `inhibitor` true and name no class either way. (3) The row's best hit decides the flag: a
+protein whose best hit is a peptidase unit and whose second best a homologue stays a peptidase row (`second_best` carries its
+target's own flag); none of the five Af293 homologue genes has a peptidase as second best. (4) `subclass_qualifier` (a class-map
+key) is new, so that a homologue is not read as the peptidase's family on a gene whose class comes from a Pfam domain.
+
+**Verified.** `ruff check src workflow tests` 0; `python -m pytest -m "not integration" -q` 6,330 passed (three tests that list
+the thresholds, `test_annotation_tf.py` and two of `test_pipeline_runner.py`, took the new key); the two `integration` MEROPS
+tests passed against the rebuilt database with the real DIAMOND, including the search of the fixture's twelve proteins; 11 mutants
+of the new code and data (a homologue as an E2 source, S10 left out, the class map or the subclass taking a homologue, a capped row
+naming the class, the E4 hint and the label dropped, two wrong identifier rules, the switch ignored or left out of the version) are
+each caught; `web/src/tests/annotationRecord.test.mjs` (it reads the class map) passes. The fixture (`tests/fixtures/annotation/merops/`)
+gained the three Af293 proteins, their DIAMOND rows and the seven library records they name, regenerated by the trimming script
+from the whole-genome tree (the earlier 30 rows and 37 library records are all kept, byte for byte).
+
+**Unverified.** The P1 conflict of AFUA_5G02720 (a Swiss-Prot reference of EC 6.3.5.3 against the class peptidase) goes with its
+class, which a unit test reproduces with the real numbers; the live tree could not show it because `reference_homology` needs a
+refhits database of T445's builder and the host's is builder 1. The web was not rendered (no UI change; the class map's labels are
+unchanged). No workflow file was touched, so `snakemake -n` and `snakefmt` were not run.
+
+**For the user.** `funsuite setup --tools merops` rebuilds the database (2 MB, seconds; the pre-flight refuses builder version 1 and
+says so), then `funsuite bgc-annotate` searches every protein again. No new card was needed (T494 unused).

@@ -88,8 +88,8 @@ the upstream source before it is coded (board protocol, rule 3). **References:**
      its reading) is re-read too when its `manifest.json` shows its tool run is this one: the manifest's values give the
      key it records, and without the current reading parameters they give the current cache key; its chunks and raw
      files then move to the chunk ids of the current key (a failed re-read leaves that manifest as it is, since it is
-     the proof). BGC rows are never re-read: another reading runs them again. Only `interproscan_ingest` (§12.6) and
-     `dbcan` (T399: its rows version, the candidate rule and the vocabulary, §19.6) have a reading key; every other annotator's cache key, chunk files and manifest are as before T333. One annotator keeps a state of its own there: `cache/p450/project_groups.json`, the representative table that keeps
+     the proof). BGC rows are never re-read: another reading runs them again. Only `interproscan_ingest` (§12.6),
+     `dbcan` (T399: its rows version, the candidate rule and the vocabulary, §19.6) and `eggnog_mapper` (T478: its rows version and the vocabulary, §18) have a reading key; every other annotator's cache key, chunk files and manifest are as before T333. One annotator keeps a state of its own there: `cache/p450/project_groups.json`, the representative table that keeps
      the ids of the P450 project groups stable from run to run (T278, §22.3).
    - `exports/` (T280, data dictionary §8.K): the summaries in the flat formats, written by the runner last in every
      run (from the cache too) from the report and the BGC Mining report only, and removed when the run has no summary:
@@ -339,13 +339,13 @@ Gene scope unless marked **BGC**. "Owner" is the only card allowed to emit the t
 | `ref_hit` | T270 | sequence_similarity | DIAMOND hit to a characterized reference |
 | `orthology_og` | T271 | orthology_transfer | eggNOG orthologous group |
 | `kegg_ko` | T271 | orthology_transfer | KEGG ortholog |
-| `cog_category` | T271 | orthology_transfer | COG functional category |
+| `cog_category` | T271 | orthology_transfer | COG functional category; eggNOG 7's `S` is "no COG assigned", not NCBI's "Function unknown", and informs no level (T478, §18 item 5) |
 | `ec_number` | T271, T286 | orthology_transfer (T271), ml_prediction (T286) | EC number (supporting evidence only, §5; checked against ExPASy ENZYME, §25) |
 | `orthology_cazy` | T271 | orthology_transfer | eggNOG-mapper's `CAZy` column (T395, decision 45; vocabulary 1.5.0): a CAZy family transferred from the seed ortholog's orthologs, E3 as every eggNOG-mapper row (§5: "eggNOG orthology"), one vote of reconciliation's CAZy consensus and **never a class alone** (§6.2 P8, §18.5) |
 | `cazy_family`, `cazy_subfamily` | T272 | sequence_model_match | run_dbcan |
 | `cazy_family_candidate` | T272 | sequence_model_match | run_dbcan (T399, decision 46; vocabulary 1.6.0): a CAZy family one dbCAN profile method (the dbCAN HMM or dbCAN-sub, **never DIAMOND alone**) names on the protein where the two-of-three-methods rule kept no `cazy_family` row; hint **E4**, dbCAN's vote in reconciliation's CAZy consensus and **never a class alone** (§6.2 P8, §19.5) |
 | `cupp_group` | T339 | sequence_model_match | CUPP 4.0.0 with its 2023.1 library (opt-in, decision 42): a CUPP group CUPP marks significant on a domain, with its CAZy family, subfamily and EC numbers (§24; vocabulary 1.4.0); its family is a vote of the CAZy consensus (§6.2 P8) |
-| `peptidase_family` | T273 | sequence_similarity | MEROPS 12.5: DIAMOND's best hit to a peptidase or inhibitor unit (§20) |
+| `peptidase_family` | T273 | sequence_similarity | MEROPS 12.5: DIAMOND's best hit to a peptidase or inhibitor unit (§20); a best hit that is a non-peptidase homologue (identifier `X.9nn`) is labelled so and hinted E4 (T477, §20.9) |
 | `transporter_tc` | T274, T285 | sequence_similarity (T274), ml_prediction (T285) | TCDB family/subfamily: DIAMOND's best hit to a TCDB protein, each TC level at its own thresholds (§21) |
 | `transporter_substrate` | T274, T285 | sequence_similarity (T274), ml_prediction (T285) | substrate transfer: a ChEBI substrate TCDB gives the best hit's system (§21) |
 | `signal_peptide`, `tm_topology` | T275 | ml_prediction | the InterProScan run's SignalP 6 (fast, eukaryotic; the user's licensed copy, installed by `funsuite setup --licensed-package`, decisions 39 and 40, T293), DeepTMHMM2 (InterProScan 6.0.3.0's own image, decision 40) and Phobius (run only when the user's licensed archive is installed, decision 39). TMbed, InterProScan's other topology predictor, is not run (decision 41, card T329: its output was a near subset of DeepTMHMM2's, §14.8) |
@@ -454,7 +454,7 @@ assigns a gene's level (P16); an annotator writes `level_hint`.
 | `E1` | **Characterized reference, integrity competent.** A `ref_hit` (T270) to an experimentally characterized protein (since T445, §17 item 10: a Swiss-Prot entry counts only when an experimentally evidenced claim of an *activity*, not of cluster membership or a phenotype, says so) with identity ≥ 0.50 and query and target coverage ≥ 0.80 (the pack's A03 thresholds, config `TOOL_DEFAULTS`, calibrated by T282; for a P450 identity ≥ 0.70, P1), class-consistent with the gene's other evidence, and integrity `competent` or `not_applicable`. The only path to a `reaction_class`. |
 | `E2` | **Specialized classifier or curated model, catalytic site verified.** A family or subfamily from a specialized classifier or curated model (dbCAN, MEROPS, TCDB subfamily, the P450 clade (`cyp_clade`, never a `cyp_project_group`), a curated family HMM) **and** T277 integrity `competent` for that family. |
 | `E3` | **Family from sequence models or orthology.** A domain or family assignment (InterProScan members, antiSMASH domain-level calls, eggNOG orthology, dbCAN/MEROPS/TCDB family or CUPP group without a verified site, a TF call from a `dbd` domain), or a `ref_hit` with identity ≥ 0.30 that misses E1, or a TF `tf_known_ortholog` match (identity ≥ 0.40, coverages ≥ 0.60): **a known-ortholog TF match is E3, never E2**, because E2 requires a verified catalytic site and a TF has none to verify (P12). |
-| `E4` | **ML, structural or heuristic only.** Evidence only from ML predictors (CoreFinder, ConTP, EC predictors), structural similarity, FunSuite heuristics (PTS rules, the TF coregulator and conditional classes), antiSMASH's bacterial-trained predictions (A-domain and AT specificity, KR stereochemistry, T2PKS, RRE, Resfams, smCOG), the opt-in fungal SM library before it is confirmed (P11), a `ref_hit` with identity < 0.30, or a MEROPS family from a best hit that covers less than half of its peptidase or inhibitor unit (`reconcile_merops_min_unit_coverage`, 0.5: decision 42, card T340; the row keeps its E3 hint, §23 item 9), or a CAZy family only one dbCAN profile method names (dbCAN's `cazy_family_candidate`, decision 46, card T399: dbCAN's own recommendation asks for two methods, so the row is support, hinted E4 and capped there by P8). |
+| `E4` | **ML, structural or heuristic only.** Evidence only from ML predictors (CoreFinder, ConTP, EC predictors), structural similarity, FunSuite heuristics (PTS rules, the TF coregulator and conditional classes), antiSMASH's bacterial-trained predictions (A-domain and AT specificity, KR stereochemistry, T2PKS, RRE, Resfams, smCOG), the opt-in fungal SM library before it is confirmed (P11), a `ref_hit` with identity < 0.30, or a MEROPS family from a best hit that covers less than half of its peptidase or inhibitor unit (`reconcile_merops_min_unit_coverage`, 0.5: decision 42, card T340; the row keeps its E3 hint, §23 item 9), or a MEROPS family from a best hit that is a non-peptidase homologue (identifier `X.9nn`: a protein of a peptidase family that lacks catalytic residues; the row itself is hinted E4, card T477, §20.9), or a CAZy family only one dbCAN profile method names (dbCAN's `cazy_family_candidate`, decision 46, card T399: dbCAN's own recommendation asks for two methods, so the row is support, hinted E4 and capped there by P8). |
 | `E5` | **Nothing informative.** No row, or only rows that never inform a role: antiSMASH TTA codons (P15), identity labels (§1.4). antiSMASH's TFBS hits are no rows at all (T370, §11). |
 
 Rules:
@@ -464,8 +464,9 @@ Rules:
    `subcellular_location` rows (decision 40) are localization rows under the same rule: a hint, never a role; T275 hints
    them E4 (an ML predictor alone), and E5 a call that does not apply to a fungal cell (a plastid, §14).
 2. A gene's level is the strongest level its evidence reaches after every cap of §6 (P2, P3, P11, P15) and the MEROPS
-   unit-coverage floor (P16, card T340).
-3. An EC number alone never raises a level: EC numbers are supporting evidence only.
+   unit-coverage floor (P16, card T340); a MEROPS non-peptidase homologue's row is hinted E4 by the annotator (T477).
+3. An EC number alone never raises a level: EC numbers are supporting evidence only. Nor does eggNOG 7's COG `S`: it says
+   that eggNOG mapped the group to no COG, not what the protein does (`never_informs_level` `qualifiers`, card T478, §18 item 5).
 4. The identity and coverage numbers above are starting values in `TOOL_DEFAULTS["bgc_annotate"]` (one place, read through
    the defaults module); T282 calibrates them on the leakage-free gold set (T264).
 5. **Leakage-free benchmark.** When T282 measures or calibrates, the gold-set accessions and their ≥ 95 % identity neighbours
@@ -550,7 +551,8 @@ ingested at all since T370).
   role: the class medium-chain dehydrogenase/reductase gives tailoring at E3 (card T392), at a BGC edge with the
   primary-metabolism KEGG ortholog K00002 (map00010, map00561, map00620)." Every role a class gives counts, `te_derived`
   and `other_enzymatic` included (the class map gives both, §4.3); a class with no role (the TCDB accessory factor) or a
-  class whose rows reach E4 only (a MEROPS family under T340's floor) gives none, so such a gene, like one with no class,
+  class whose rows reach E4 only gives none (a MEROPS family under T340's floor did, until T477 took the class away from a
+  capped row: `reconcile_class_from_capped_rows` `true` brings it back), so such a gene, like one with no class,
   whose role came from nothing stronger than the ortholog, becomes `housekeeping_likely` at an edge as before ("Role from
   P4: a primary-metabolism KEGG ortholog at a BGC edge, K01613 (map00564)."). The candidate captain keeps
   `starship_machinery` (P5) as before and, at an edge, now carries P13's flag too. A characterized reference's own role
@@ -712,6 +714,35 @@ ingested at all since T370).
   (`t_coverage`) counts at most E4, so it gives no role and is never an E2 source; the row keeps the E3 hint the annotator
   wrote (a hit at the floor, or with no unit coverage recorded, is not capped), the gene's summary says why, and T282
   calibrates the floor. MEROPS's own batch BLAST applied no coverage rule; the floor is FunSuite's (§23 item 9).
+  *Card T477 (the annotation pack of 2026-10-28, board decision 58; policies 1.7.0, class map 1.2.0).* Three changes, each
+  measured on Af293 (`GCF_000002655.1`, §20.9). (1) **A MEROPS non-peptidase homologue is no peptidase.** A best hit whose
+  MEROPS identifier is `X.9nn` (`non_peptidase_homologue`: a protein of a peptidase family that lacks catalytic residues,
+  e.g. S33.971 an epoxide hydrolase, C56.972 an FGAM synthase, S09.979 an acetylcholinesterase) is a row at E4 labelled
+  "<family> non-peptidase homologue"; the class map's `peptidase` class takes a `peptidase_family` row only when
+  `inhibitor` and `non_peptidase_homologue` are both `false` (`subclass_qualifier`: such a row is not the peptidase's
+  subclass either), and P16's `e2_sources` for `peptidase_family` carry `qualifier: {non_peptidase_homologue: [false]}`, so
+  no homologue is ever an E2 source, whatever hint it carries. The gene's summary says "MEROPS S09.979 (acetylcholinesterase)
+  is a non-peptidase homologue of family S09: it counts as family evidence at E4 and names no peptidase class (card
+  T477)." A row with no `non_peptidase_homologue` qualifier (written before T477) names no peptidase class; the annotator's
+  cache key moved (builder version 2, rows version 2), so every run searches again. There is no inhibitor class: an
+  inhibitor unit's row (`inhibitor` true, among them the 115 homologues of inhibitor families) names none. (2) **S10 is an
+  E2 source:** `by_feature_id` lists `S10: [PF00450]` beside S08 (PF00082) and S09 (PF00326), so a MEROPS S10 family on a
+  gene whose PF00450 domain T277's `serine_carboxypeptidase_triad` (T334, T388) reads `competent` is E2 (AFUA_6G00310,
+  S10.014 carboxypeptidase O at 79.6 %, and AFUA_5G14610). (3) **A capped row names no class.**
+  `reconcile_class_from_capped_rows` (**false**, §23 item 9) takes the class away from a MEROPS family T340's floor capped:
+  the row still counts at E4 for the gene's level and the summary still says why it is capped, but the protein class is
+  chosen from the other rows, and a gene whose only class source was such a row has none (AFUA_4G03270: no domain row,
+  "Unknown, conserved (E3). Class: peptidase (S33)." became "Unknown, conserved (E3)."); `true` is T340 as built.
+  *Card T478 (the annotation pack of 2026-10-28, board decision 58, comparison row A06; policies 1.8.0).* **eggNOG 7's COG
+  `S` informs no level.** eggNOG 7 writes `S` for every orthologous group it maps to no COG, functional groups included
+  (§18 item 5), so its `cog_category` row (`cog_assigned: false`, labelled "no COG assigned (eggNOG 7 'S')") says that no COG
+  was assigned, not that the function is unknown. `never_informs_level` gains a `qualifiers` rule, `{feature type:
+  {qualifier: [values]}}` (here `cog_category: {cog_assigned: [false]}`), and `informs_level` skips a row of that feature type
+  whose qualifiers hold one of the values for every qualifier named. The category letters NCBI's COG 2024 definition gives a
+  real COG (including a COG whose only category is S) are unchanged and inform E3 as before. Measured on Af293
+  (`GCF_000002655.1`, §18 item 9): no gene's level, role, class, flag or conflict changes, because each of the 630 genes with
+  such a row also has `orthology_og` rows at E3; their summaries count one informative row fewer, and 185 of them cite the
+  orthology rows in `evidence_ids` where they cited the `S` row.
 
 ## 7. Declared overlaps
 
@@ -736,8 +767,8 @@ predictions of one property (a gene role, a product class) are separate votes, n
 | Gene kind, antiSMASH (rule-based, antiSMASH regions only) | CoreFinder gene role (T269) | independent votes (P10, P13); ML ≤ E4 |
 | Product class, consolidation `consensus_class` | CoreFinder product class (T269) | votes recorded; never change the consolidated BGC (BGC-MAC stays in Chemical Classification) |
 | CAZy family, eggNOG-mapper's `CAZy` column (T271: the families eggNOG transfers from the seed ortholog's group) | dbCAN (T272) | dbCAN is the CAZy source: eggNOG-mapper's column is turned into no row (it stays in T271's raw table), so the fact is never counted twice. Measured on NC_007199.1's 177 BGC genes (§19.8): eggNOG-mapper names 7 (gene, family) pairs on 5 genes, 5 of them `cazy_family` rows of `dbcan` (GH3, GH16, GH18, GH55, AA9); its 2 others (CBM1 on the AA9 LPMO AFUA_6G09540, CBM14 on the GH18 chitinase AFUA_6G09780) are families DIAMOND alone (CBM1) or no dbCAN method (CBM14; DIAMOND names CBM18) names, and `dbcan` has 7 families eggNOG names none of (GH75, CBM50, GH128, AA7 twice, GH93, GT32) |
-| Peptidase family, MEROPS (T273: `peptidase_family`, DIAMOND's best hit to a MEROPS unit) | InterProScan's Pfam, PANTHER, CDD and Gene3D peptidase families (T268); eggNOG-mapper's EC 3.4 numbers and GO terms (T271) | independent assignments in different vocabularies (MEROPS family `M19`, Pfam `PF01244`, EC 3.4.13.19): reconciliation (T279) counts agreement as support for one family-level fact, never two, and maps nothing here. Measured on NC_007199.1's 177 BGC genes (§20.8): the 4 MEROPS families with a full-length hit (S10, M03, M20, M19) each have the Pfam peptidase family of the same MEROPS family on the same gene (PF00450, PF01432, PF01546 + PF07687, PF01244), and 3 of them an eggNOG EC 3.4 number; the fifth, S09 on the alpha/beta-hydrolase AFUA_6G09520, has no peptidase domain in any member (its MEROPS hit covers 7.3 % of the protein and 22.9 % of the unit, so reconciliation counts it at most E4: decision 42, card T340, P16); InterProScan's only other peptidase-named Pfam match, PF01828 "Peptidase A4 family" (MEROPS G01) at E 0.046 on the ankyrin-repeat protein AFUA_6G09800, has no MEROPS hit even at E 10 |
-| S8 and S9 catalytic triads | T277 `subtilase_triad` (PF00082) and `prolyl_oligopeptidase_triad` (PF00326) | MEROPS gives the family (E3), T277 the catalytic site: a MEROPS family whose domain T277 labels `competent` is E2 (§5), reconciliation's to decide (T279), unless its hit covers less than half of its unit (then E4, never E2: card T340, P16); T273 checks no residue. No BGC protein of NC_007199.1 has PF00082 or PF00326, so the two never met there; on the whole Af293 proteome MEROPS names 5 S08 and 47 S09 proteins (§20.8), one of them the kexin AFUA_4G12970 (KEX2-type, the RiPP maturation peptidase the card names) |
+| Peptidase family, MEROPS (T273: `peptidase_family`, DIAMOND's best hit to a MEROPS unit) | InterProScan's Pfam, PANTHER, CDD and Gene3D peptidase families (T268); eggNOG-mapper's EC 3.4 numbers and GO terms (T271) | independent assignments in different vocabularies (MEROPS family `M19`, Pfam `PF01244`, EC 3.4.13.19): reconciliation (T279) counts agreement as support for one family-level fact, never two, and maps nothing here. Measured on NC_007199.1's 177 BGC genes (§20.8): the 4 MEROPS families with a full-length hit (S10, M03, M20, M19) each have the Pfam peptidase family of the same MEROPS family on the same gene (PF00450, PF01432, PF01546 + PF07687, PF01244), and 3 of them an eggNOG EC 3.4 number; the fifth, S09 on the alpha/beta-hydrolase AFUA_6G09520, has no peptidase domain in any member (its MEROPS hit covers 7.3 % of the protein and 22.9 % of the unit, so reconciliation counts it at most E4, and, since T477, names no class from it: decision 42, card T340, P16); InterProScan's only other peptidase-named Pfam match, PF01828 "Peptidase A4 family" (MEROPS G01) at E 0.046 on the ankyrin-repeat protein AFUA_6G09800, has no MEROPS hit even at E 10 |
+| S8, S9 and S10 catalytic triads | T277 `subtilase_triad` (PF00082), `prolyl_oligopeptidase_triad` (PF00326) and `serine_carboxypeptidase_triad` (PF00450, T334, T388; S10 since T477) | MEROPS gives the family (E3), T277 the catalytic site: a MEROPS family whose domain T277 labels `competent` is E2 (§5), reconciliation's to decide (T279), unless its hit covers less than half of its unit (then E4, never E2: card T340, P16) or its best hit is a non-peptidase homologue (E4, never E2: card T477); T273 checks no residue. No BGC protein of NC_007199.1 has PF00082 or PF00326, so those two never met there; its one S10 gene, AFUA_6G00310, has PF00450 `competent` and is E2 since T477 (on the whole genome's BGC genes, AFUA_5G14610 too, §20.9); on the whole Af293 proteome MEROPS names 5 S08 and 47 S09 proteins (§20.8), one of them the kexin AFUA_4G12970 (KEX2-type, the RiPP maturation peptidase the card names) |
 | Transporter class, TCDB (T274: `transporter_tc` / `transporter_substrate`, DIAMOND's best hit to a TCDB protein) | DeepTMHMM2's transmembrane helices (T275, `tm_topology`), eggNOG-mapper's `KEGG_TC` column (T271) and InterProScan's transporter families (T268: Pfam's `PF07690` MFS_1, `PF00083` Sugar_tr, `PF00005` / `PF00664` ABC, ...) | independent facts in different vocabularies: reconciliation (T279) counts agreement as support for one transporter fact, never two, and P7 compares the TC family with the TM count and the ABC domain order. eggNOG-mapper's `KEGG_TC` column is turned into no row (T271): a TC number is TCDB's alone. Measured on NC_007199.1's 177 BGC genes (§21.8): `KEGG_TC` is `-` for all 172 genes eggNOG-mapper annotated; the 13 TCDB family rows on proteins with DeepTMHMM2 helices (6 to 14) each sit on the transporter's own Pfam family or domains (`PF07690` or `PF00083` on the six MFS, `PF00005` + `PF00664` on the ABC-B, `PF13520` on the APC permease, `PF02535` on the ZIP, `PF00230` on the MIP, the P-type ATPase's five domains, `PF04479` RTA1 on the LTE, `PF20684` fungal rhodopsin on the 7DCP), and the other 6 are on proteins with no helix and no transporter domain (two SDR oxidoreductases in `1.A.115` Ayr1, a GRASP in `9.A.48`, a P450 in `2.A.57` through a fusion entry, an FKBP in `8.A.11`, a 4-coumarate-CoA ligase in `4.C.1`): P7's case, card T342, decided (decision 42): P7 checks the family level, so the five in a class that counts as transport (all but the FKBP, TCDB class 8) are P7 conflicts and none of the six is a transporter (§23 item 10). Two proteins with a transporter domain have no row: the best hit misses the family's query coverage (the CDF AFUA_6G00440, 6 helices, `2.A.4` at 38.7 % over 55.3 % of it; the ABC-F ATPase AFUA_6G03580, `PF00005` and no helix, `3.A.1.121` at 27.8 % over 47.8 %) |
 | A-domain substrate, antiSMASH NRPS predictions (T267) | Step 3's `predictor_calls` (antiSMASH, Stachelhaus-NN, MASPR, PARAS) | Step 2 records antiSMASH's call as E4 evidence and runs no predictor; Step 3's calls stay Step 3's |
 
@@ -1901,7 +1932,7 @@ reconciliation (T279: class consistency, P1's P450 identity) and integrity (T277
    |---|---|---|---|---|
    | `mibig` | `4.0` (Zenodo record 14835872, version 4.0.1; T264's pins) | `mibig_json_4.0.tar.gz`, `mibig_gbk_4.0.tar.gz` (the `ORGANISM` lineage only), `mibig_prot_seqs_4.0.fasta` | CC BY 4.0 (the record's metadata, the MIBiG site footer) | the proteins of the **active** entries (`<entry>:<protein id>`; the FASTA also holds the 199 pending entries, which MIBiG has not reviewed: left out), the product, the gene-function categories and details of the entry's gene annotation (`mibig_category`), the organism and whether its lineage holds Fungi; experimental when the gene's function carries evidence (the four methods of the pinned schema `gene/function.json` are all experiments: Activity assay, Heterologous expression, Knock-out, Other in vivo study) |
    | `mite` | `1.32` (Zenodo record 23469341, 2026-10-19) | `mite_data-1.32.zip` (`mite_data/data/*.json`, `fasta/`, `metadata/summary.csv`) | CC0 1.0 (the record's metadata; `LICENSE` and README of `mite-standard/mite_data`) | the protein of every **active** entry (`MITE#######`), the enzyme name and description, the MIBiG accession, the reactions (`tailoring` terms, description, evidence codes) and the organism's kingdom (`Not found`: `taxon_is_fungal` unknown); experimental when a reaction has an evidence code other than `Inference from genomic data and chemical structure` (`mite_schema` 1.8.5's codes: In vitro assay, Heterologous expression, Knock-out studies, Site-directed mutagenesis, Chemical probe, Isothermal titration calorimetry, Surface plasmon resonance) |
-   | `swissprot_fungi` | `2026_03` (02-Sep-2026) | `uniprot_sprot_fungi.dat.gz`, UniProt's fungal taxonomic division of the current release | CC BY 4.0 (UniProt's `LICENSE`; each entry's copyright lines) | every reviewed fungal entry (primary accession; secondary accessions, entry and sequence version, gene names kept), the recommended name, the `FUNCTION` text (evidence tags removed), the EC numbers of the description and the catalytic activities; experimental (since T445) when a `FUNCTION` sentence of the category `activity`, or a `CATALYTIC ACTIVITY` line, carries `ECO:0000269` (an EC number alone, cluster membership, a phenotype and a localisation do not; item 10), the PubMed ids of that evidence kept |
+   | `swissprot_fungi` | `2026_03` (02-Sep-2026) | `uniprot_sprot_fungi.dat.gz`, UniProt's fungal taxonomic division of the current release | CC BY 4.0 (UniProt's `LICENSE`; each entry's copyright lines) | every reviewed fungal entry (primary accession; secondary accessions, entry and sequence version, gene names kept), the recommended name, the `FUNCTION` text (evidence tags removed), the EC numbers of the description and the catalytic activities, each with the `ECO` codes written on it (since T490: `ec_evidence`, `ec_experimental`), the `DR   KO;` KEGG Orthology cross-references (`kegg_ko`: none in this release, item 11); experimental (since T445) when a `FUNCTION` sentence of the category `activity`, or a `CATALYTIC ACTIVITY` line, carries `ECO:0000269` (an EC number alone, cluster membership, a phenotype and a localisation do not; item 10), the PubMed ids of that evidence kept |
    | `funbgcs` | `2026-10-02+654b43f` | `funbgcex/data/proteins.csv` of `ydmatsd/funbgcex` at commit `654b43f`, and its `LICENSE` | MIT (the repository's `LICENSE`, Copyright (c) 2025 Yudai Matsuda; the data repository `ydmatsd/funbgcex-data` is MIT too; the FunBGCs site and its Zenodo deposit, 10.5281/zenodo.8126803, state no licence of their own: "other-open") | the protein (`PROT######`), its curated name, organism, FBGC/FPROT entry and metabolite; **never experimental**: FunBGCs records the BGC's metabolite and a curated name, no per-protein evidence |
 
    Swiss-Prot's division file is replaced at every UniProt release, so its pin holds until 2026_04. After that, setup
@@ -1917,7 +1948,8 @@ reconciliation (T279: class consistency, P1's P450 identity) and integrity (T277
    protein is kept once; two records of one id with two sequences fail the build. Everything is built in a staging
    directory and lands only once all of it is built; the downloads are then deleted. `manifest.json` records the builder
    version, DIAMOND's version, each source's pins, route, parse counts, entries, fungal and experimental counts, the
-   sha256 of its FASTA and metadata, and every file's size. The pre-flight (`refhits`, the annotator's
+   sha256 of its FASTA and metadata, every file's size, its taxonomic scope (`taxon_scope`, and
+   `reference_taxon_scope`: item 11) and, for Swiss-Prot, the per-EC and KO counts (`ec_and_ko`). The pre-flight (`refhits`, the annotator's
    `required_tools`) verifies DIAMOND and that the manifest names this builder, these pins and the package's leakage list
    and that every file has the recorded size; nothing runs.
 3. **Benchmark mode** (§5 rule 5, §10). Setup also builds `<db>_benchmark.faa` / `.dmnd` for each source without the
@@ -1941,8 +1973,10 @@ reconciliation (T279: class consistency, P1's P450 identity) and integrity (T277
    `<db>:<reference id>`, `feature_label` the reference's name and organism, `q_start`/`q_end`, `score` the bit score,
    `evalue`, `identity` (`pident`/100), `q_coverage` and `t_coverage` (DIAMOND's `qcovhsp` and `scovhsp`/100). The
    qualifiers carry the reference's metadata, the same keys for every source (`null` / `[]` where it records nothing):
-   `database`, `release`, `reference_id`, `accession`, `name`, `function`, `ec`, `organism`, `taxon_id`,
-   `taxon_is_fungal`, `experimental`, `experimental_basis`, `experimental_claims` (T445: Swiss-Prot's claim categories with
+   `database`, `release`, `reference_id`, `accession`, `name`, `function`, `ec`, `ec_evidence` (T490: Swiss-Prot's
+   EC number, each with the `ECO` codes written on it; `null` for the other sources), `ec_experimental` (the ECs with
+   `ECO:0000269` on their own `CATALYTIC ACTIVITY` line or description tag), `kegg_ko` (the `DR   KO;` ids), `organism`,
+   `taxon_id`, `taxon_is_fungal`, `experimental`, `experimental_basis`, `experimental_claims` (T445: Swiss-Prot's claim categories with
    experimental evidence, `null` for the sources that are not read per claim), `activity_claims` (the experimentally evidenced
    activity claims that make the entry experimental: section, category, sentence, evidence codes and PubMed ids, the
    pattern that decided, how its evidence was found), `mibig_accession`, `mibig_category`, `mite_accession`,
@@ -1959,8 +1993,9 @@ reconciliation (T279: class consistency, P1's P450 identity) and integrity (T277
 6. **Coverage.** `metadata.annotator_summaries.reference_homology`: per database its title, release, entries, gene rows,
    genes with a hit and genes with an experimental hit; the genes in scope, with a hit, with a fungal hit, with an
    experimental hit and with an E1 candidate (and which), and the genes whose only E1 hits were withheld (T445); gene rows per level hint; the thresholds; the rows; DIAMOND's
-   version, options, proteins searched now and from the cache, hits now and wall time; `benchmark`. One tool run,
-   `DIAMOND`, with the four databases (release and the sha256 of the FASTA searched).
+   version, options, proteins searched now and from the cache, hits now and wall time; `benchmark`; the taxonomic scope of
+   each database (`taxon_scope`, T490). One tool run, `DIAMOND`, with the four databases (release and the sha256 of the
+   FASTA searched); the scope is also in the run's parameters, so a change of scope runs every protein again.
 7. **Cache and wiring.** The cache key holds DIAMOND's version, the options, each database's release and FASTA and
    metadata sha256, the builder version, the thresholds, `benchmark` and this module's rows version; a re-run with nothing
    changed runs no DIAMOND and writes the same bytes, and the rows do not depend on the CPU count. No BGC Mining tool and
@@ -2019,12 +2054,12 @@ reconciliation (T279: class consistency, P1's P450 identity) and integrity (T277
       the evidence is not (kept as `source_details.ec_with_experimental_evidence`); a Rhea id counts only from a segment of
       such a line (`source_details.rhea_experimental`). `PATHWAY`, `DISRUPTION PHENOTYPE` and `SUBCELLULAR LOCATION` give
       their own category to `experimental_claims`.
-    - **What a reference carries** (builder version 2): `experimental` (an experimentally evidenced activity: what E1 needs,
+    - **What a reference carries** (builder version 2, 3 since T490: item 11): `experimental` (an experimentally evidenced activity: what E1 needs,
       what `genes_with_experimental_hit` counts), `experimental_claims` (the categories with experimental evidence: the E3
       qualifiers) and `activity_claims`; the manifest records the patterns file's version, sha256 and curation status.
       `reference_homology` writes `e1_withheld` on a hit that would have been an E1 candidate by T270's reading, and
       reconciliation (policies 1.6.0) says it in the gene's summary. **Users re-run `funsuite setup --tools refhits`** (the
-      pre-flight refuses databases of builder version 1 and names the command); `ROWS_VERSION` 2 and the changed metadata
+      pre-flight refuses databases of an earlier builder version and names the command); `ROWS_VERSION` 2 and the changed metadata
       make every cached `reference_homology` chunk run again (DIAMOND only: seconds to minutes).
     - **The patterns are data and the PI's** (`resources/refhits/function_sentence_patterns.yaml`, `version` 1.0.0,
       `curation_status: proposed`): the verbs (3rd person, base, participle, -ing, by kind), the nouns of a transformation,
@@ -2056,6 +2091,52 @@ reconciliation (T279: class consistency, P1's P450 identity) and integrity (T277
       leave E1: 5 to E2, 36 to E3; none enters); no role changes; 13 genes lose their `reaction_class` and 2 change it (it
       comes only from an E1 reference). Of the 31 that stay, 24 rest on Swiss-Prot alone, 4 on MIBiG alone (3 of them on a
       knock-out only: card T468), 1 on MITE alone and 2 on MITE and Swiss-Prot.
+11. **Evidence per EC number, KEGG Orthology cross-references and the taxonomic scope (T490, board decision 58, comparison rows
+    A11, A08 and A09; builder version 3).** What T445 already covered is the entry: it reads each claim of a Swiss-Prot entry
+    on its own (`refhits_claims.py`: the `FUNCTION` sentences, the `CATALYTIC ACTIVITY` lines with their EC numbers and their
+    own `Evidence=`), and the entry's `experimental` is an experimentally evidenced *activity*. T490 adds, on the same
+    parser and without a second one, what the EC consensus and the KO support need **per EC number**, and it leaves the entry's
+    flag, every level and every role as T445 made them.
+    - **Per EC** (`refhits_claims.ec_evidence`, Swiss-Prot only; `null` in the other sources, which record no evidence per EC):
+      `ec_evidence` maps each EC number of `ec` (the description's, then the `CATALYTIC ACTIVITY` lines'; the stored JSON
+      has sorted keys, so `ec` keeps the order) to the `ECO` codes written on it, sorted: the tag that follows `EC=<ec>` in the description (it belongs
+      to that EC alone, the other ECs of the entry have their own), and the `Evidence=` of the reaction of each `CATALYTIC
+      ACTIVITY` line that names it, united where an EC has both; `[]` where the EC carries none. `ec_experimental` lists the
+      ECs with `ECO:0000269` among their codes, that is on their own `CATALYTIC ACTIVITY` line or their own description tag.
+      This is a different question from the entry's flag: an EC number with the evidence is **experimental for that EC** and
+      still no claim of an activity, so an entry can have an experimental EC and not be `experimental` (487 of the 3,470
+      entries that have one), and an `experimental` entry can have no experimental EC (780 of its 3,763 with an EC): the
+      entry's flag is E1's, the per-EC lists are for the EC consensus and `reaction_class`, which names the ECs of one
+      reference whatever their own evidence (A11: 14 of the 37 Af293 E1 references behind a `reaction_class` are
+      experimental only through `FUNCTION` text). Nothing reads them yet: no level, role or class moves. The ECs and their
+      order equal what T445 stored in `ec` for all 38,451 entries; `source_details.ec_with_experimental_evidence` keeps its
+      meaning (an experimental tag on a description EC).
+    - **Measured on the pinned 2026_03 division file** (the manifest's `swissprot_fungi.ec_and_ko`): 17,090 entries have an EC
+      (19,050 ECs, 6,910 of them with no tag at all); 3,470 entries have at least one experimental EC (3,989 ECs), all among the
+      7,099 entries that T270's reading flagged experimental and had an EC; 3,763 of the 4,363 entries that T445 keeps
+      experimental have an EC.
+    - **KEGG Orthology** (`kegg_ko`, the `DR   KO; K13953; -.` lines): the parser reads them (a `DR   KO` line with no
+      `K#####` id fails the build) and **the pinned release has none**: 0 of 38,451 entries. UniProt stopped writing the KO
+      cross-reference with release 2020_06 (the entry history of P00330, ADH1_YEAST: its release 2020_05 has `DR   KO;
+      K13953; -.`, 2020_06 and every later one none; the REST service of 2026_03 rejects `xref_ko` as a return field and its
+      ID-mapping tool offers KEGG but no KO), so the S2 support of an eggNOG KO that T493 wants (a Swiss-Prot reference linked to the
+      same KO) cannot rest on this field. What the entries do carry is `DR   KEGG; <organism>:<gene>; -.` (27,505 lines): a
+      KEGG *gene*, not a KO, whose mapping to a KO is KEGG's. Card T496 asks how a KO is to reach the references.
+    - **The taxonomic scope** (board decision 58, U4 and U5): Swiss-Prot is UniProt's fungal division, read whole, never narrowed
+      to Ascomycota (35,345 of its 38,451 entries have Ascomycota in their own lineage, 3,106 are other fungi). The constant
+      `refhits_db.REFERENCE_TAXON_SCOPE = {"swissprot": "fungi_division", "mibig": [4751]}` states it; the MIBiG entry is the
+      taxid of the fungal MIBiG 5 set that card T491 builds (U4), **not** what this build does: the MIBiG 4.0 database still
+      holds every taxon and flags the fungal entries with `taxon_is_fungal`, which `TAXON_SCOPE_RECORD` says in words for each
+      database. The manifest records `reference_taxon_scope` and, per database, `taxon_scope` (Swiss-Prot: `Fungi (UniProtKB
+      taxonomic division; NCBI taxid 4751)`); the annotator's parameters and its summary carry the scope of each database,
+      and the pre-flight refuses an installation built for another one: a change of scope is a data bump.
+    - **Rebuilt** (builder version 3, the same pinned `uniprot_sprot_fungi.dat.gz`, sha256 `f48c3750...`): the four FASTA
+      files and the benchmark FASTA files are byte for byte what builder 2 gave (same sha256), the `<db>.refs.tsv` carry the
+      three new keys and nothing else changed (0 of 38,451 Swiss-Prot entries differ in any other key; the MIBiG, MITE and
+      FunBGCs entries gain the three keys as `null`), and `benchmark_excluded.tsv` is the same file (Swiss-Prot 130 leakage
+      proteins and 17 neighbours left out, MIBiG 158 and 3, MITE 7 and 0, FunBGCs 121 and 26). **Users re-run `funsuite setup
+      --tools refhits` once** (the pre-flight refuses builder version 2); `ROWS_VERSION` 3 runs every protein again
+      (DIAMOND only).
 
 ## 18. The eggNOG-mapper annotator (`eggnog_mapper`, T271)
 
@@ -2146,18 +2227,25 @@ its `kegg_ko` rows.
    - `cog_category`: one row per COG functional category, labelled with NCBI's COG 2024 description (`cog-24.fun.tab`).
      eggNOG-mapper writes the category of the narrowest group it holds a description for (`og_info`), and in eggNOG 7 that
      value is either `S` or a COG accession: of the 3,182,553 groups of `eggnog.db`, 3,056,542 say `S` and 126,011 a COG
-     accession (`COG0439`), no other letter occurs (measured, `SELECT cog_cat FROM ogs`). So a letter is kept as written
-     (`from` `eggnog_category`: `S` says only that eggNOG mapped the group to no COG), and a COG accession gives the
+     accession (`COG0439`), no other letter occurs (measured, `SELECT cog_cat FROM ogs`). A COG accession gives the
      categories NCBI's COG 2024 definition of that COG lists (`cog-24.def.tab`, in its order of importance, `rank`; `from`
      `ncbi_cog_definition`, with `cog_name` and `cog_gene`); an accession NCBI does not define gives no row. `value`
-     keeps eggNOG-mapper's value;
+     keeps eggNOG-mapper's value. **`S` is not NCBI's category S ("Function unknown")** (card T478, comparison row A06):
+     eggNOG 7 gives `S` to every group it maps to no COG, functional groups included (the *R. edulis* methods report §14
+     counts COG letters for the 2,505 genes with a COG id only), and the spec text itself says that `S` only means that
+     eggNOG mapped no COG. So the value `S` (`from` `eggnog_category`) is one row, `feature_id` `S`, `feature_label` "no COG
+     assigned (eggNOG 7 'S')", `cog_assigned: false`, and reconciliation lets it inform no level
+     (`never_informs_level` `qualifiers`, policies 1.8.0, §6.2). The rows of a real COG are as before (no `cog_assigned`
+     qualifier), including a COG whose only NCBI category is S, which keeps NCBI's "Function unknown". Any other letters of
+     a value are kept as written (eggNOG 7 writes none). The summary adds `genes_no_cog_assigned` to
+     `genes_with_cog_category_from`; rows version 3 (item 7);
    - `go_term`: each term of `GOs`, labelled with its name and `namespace` from the release's own `go-basic.obo`;
    - `ec_number`: each EC number of `EC` (eggNOG-mapper writes `ec:2.5.1.18`), `feature_id` `EC:2.5.1.18`, supporting
      evidence only (§5 rule 3: `supporting_only`); the runner adds `ec_status`, `ec_normalised` and `enzyme_release` (T489, §25);
    - `pathway`: each KEGG pathway of `KEGG_Pathway` (eggNOG-mapper writes the bare map number, `00480`), `feature_id`
      `map00480` (`kegg_ids`, `database` `KEGG`);
-   - `orthology_cazy` (T395, decision 45; vocabulary 1.5.0; rows version 2, so the cache of an earlier run is searched
-     again): each CAZy family of `CAZy`, which eggNOG-mapper writes as `<family>|<description>` joined with commas
+   - `orthology_cazy` (T395, decision 45; vocabulary 1.5.0; rows version 2, which was in the cache key then, so the cache of an
+     earlier run was searched again): each CAZy family of `CAZy`, which eggNOG-mapper writes as `<family>|<description>` joined with commas
      (`CBM14|Carbohydrate-Binding Module Family 14.,GH18|Glycoside Hydrolase Family 18.`): `feature_id` the family
      (`GH18`), `feature_label` its description as written, qualifiers `family` (at the family level: the part before the
      first `_`), `value` (the column's own text), `confidence` (eggNOG-mapper's own cascade tier of the field, `high`,
@@ -2187,7 +2275,12 @@ its `kegg_ko` rows.
    `eggNOG-mapper`, with two databases (`eggNOG`, its live release and the pinned sha256 of `eggnog.db`; the DIAMOND
    database, its pinned release and sha256).
 7. **Cache and wiring.** The cache key holds the version, the options, DIAMOND's version, the data release, every data
-   file's sha256, the commit and this module's rows version. No BGC Mining tool and no other annotator's run is read, so
+   file's sha256 and the commit. This module's rows version (3 since T478) and the vocabulary's version are the annotator's
+   **reading key** (the runner's mechanism of T333, as for `dbcan`, T399): the rows are made from eggNOG-mapper's kept
+   `emapper.emapper.annotations`, `.seed_orthologs` and `.dropped` alone, so `EggnogMapper.reread` reads a cached chunk's
+   files again when only the reading changed and eggNOG-mapper does not run (DIAMOND's search of the 23 GB eggNOG database
+   takes about 40 minutes for Af293's 1,065 BGC proteins). A tree written with rows version 2, which had it in the cache key,
+   is recognised from its manifest and re-read the same way. No BGC Mining tool and no other annotator's run is read, so
    every Snakemake run, CLI run and web job has it (`annotators_for_bgc_mining`); `eggnog` is pre-flighted before BGC
    Mining in a web job, whose `metadata.parameters.bgc_annotate.eggnog_mapper` records the version, commit, eggNOG
    release, data release and options. The standalone `funsuite eggnog` (Snakemake adapter `eggnog`, `timeouts.eggnog`)
@@ -2216,7 +2309,7 @@ its `kegg_ko` rows.
    side at 5 CPUs each took 4,254 s and 4,245 s (19,638 and 19,560 CPU-s, 5.9 and 6.0 GB each). *Rows*: 176 proteins
    have a seed ortholog, 172 an annotation, 4 were dropped (`no_donor_orthologs`) and 1 (AFUA_6G00380) has no seed; 2,257
    rows on 172 genes: `orthology_og` 501 (172 genes), `kegg_ko` 120 (100 genes), `cog_category` 171 (167 genes: 112
-   `S` as eggNOG wrote it, 55 from the COG accession NCBI defines), `go_term` 1,196 (99 genes; 383 `high`, 813 `low`),
+   `S` as eggNOG wrote it, since T478 "no COG assigned", 55 from the COG accession NCBI defines), `go_term` 1,196 (99 genes; 383 `high`, 813 `low`),
    `ec_number` 83 (65 genes), `pathway` 186 (64 genes). The primary group's level: Fungi 63 genes, cellular organisms 30,
    Eukaryota 25, leotiomyceta 25, Eurotiales 20, Aspergillus 8, Aspergillaceae, Pezizomycotina and Eurotiomycetidae 6 each,
    Dikarya 4, Eurotiomycetes 2, Ascomycota 1; 157 proteins have one primary group, 10 two, 4 three, 1 seven.
@@ -2239,6 +2332,16 @@ its `kegg_ko` rows.
    (the chitinase AFUA_6G09780); dbCAN names the same family on all five genes and eggNOG-mapper adds CBM1 and CBM14
    (no class of the map). eggnog.db's `prots.kegg_cazy` is set for only 5,649 proteins, so the column is a sparse source:
    the consensus (§23.11) hears from eggNOG-mapper only where an ortholog of the seed carries a value.
+   *Card T478* (2026-10-28; the whole Af293 tree of `GCF_000002655.1`, 1,066 genes, 1,065 proteins in one cached chunk; base
+   and branch both run on a copy of the tree with `reference_homology` left out and every annotator but `merops`, `p450`,
+   `antismash_harvest` and `context_ingest` forbidden to search): the branch re-reads the chunk from `raw/eggnog_mapper/`
+   ("a cache stored before its reading key") in a run of 32 s (the base, 36 s), eggNOG-mapper not run, and a second run
+   reuses the chunk and writes the same bytes. 997 genes have a `cog_category` row, 630 of them the no-COG `S` (the card's
+   count) and 5 an `S` of a real COG, which keeps "Function unknown"; the evidence table differs in those 630 rows only. No
+   gene's level, role, class, flag or conflict changes (levels E2 29, E3 999, E5 38 before and after): every one of the 630
+   also has `orthology_og` rows at E3, so none had the `S` as its only informing row. The 630 summaries count one informative
+   row fewer ("7 support item(s) in 8 informative row(s)" for "8 in 9") and the 185 genes whose `evidence_ids` cited the `S`
+   row cite the orthology rows instead.
 
 ## 19. The dbCAN annotator (`dbcan`, T272)
 
@@ -2440,9 +2543,25 @@ catalytic-integrity annotator's (T277, §16).
    name, kind); every family of the library has one but `S9G` (`family_in_table` false, clan `null`). The catalytic type is
    the family's first letter as the MEROPS glossary names it ("Catalytic type", "Clan"): A aspartic, C cysteine, G
    glutamic, M metallo, N asparagine, P mixed, S serine, T threonine, U unknown; an `I` family is a family of peptidase
-   inhibitors, with no catalytic type. The build writes `merops.faa` (the units named by MERNUM, normalized as §1.5),
+   inhibitors, with no catalytic type. **A non-peptidase homologue** (T477, builder version 2) is a unit whose identifier
+   has a nine as the first digit after the dot (`merops_db.NON_PEPTIDASE_HOMOLOGUE_ID`, `^[A-Z]\d+[A-Z]?\.9\d\d$`: `S33.971`,
+   `C56.972`, `S09.979`): the MEROPS glossary, "Non-peptidase homologue", says "A protein of known sequence that can be
+   placed in a peptidase family but lacks one or more of the expected catalytic residues is described as a non-peptidase
+   homologue. Some non-peptidase homologues are enzymes of other kinds ... In order to classify every human and mouse
+   peptidase homologue, we have used some special MEROPS ID identifiers for non-peptidase homologues in these species.
+   These all have a nine as the first digit after the dot. An example is haptoglobin-1 (S01.972)" (read 2026-10-28,
+   `https://www.ebi.ac.uk/merops/about/glossary.shtml`; the glossary names human and mouse, and no other MEROPS page states
+   the numbering for other organisms). The pinned library applies it to every organism: of its 5,098 units 465 have such an
+   identifier (350 in peptidase families and 115 in inhibitor families; 222 of *Homo sapiens*, 110 of *Mus musculus*, and,
+   among the fungal ones, *S. cerevisiae* GMP synthase C26.957 and *S. pombe* acyl-protein thioesterase S09.952; the
+   brefeldin A esterase S09.951 of *B. subtilis* and the haloalkane dehalogenase S33.990 of *Xanthobacter autotrophicus* are
+   enzymes of other kinds), 465 is also the number of units whose first character after the dot is a nine, and the
+   1,492 identifiers that open with a letter there (`S01.A33`, an uncharacterized peptidase of a model organism) are not
+   flagged. The flag is FunSuite's reading of that convention, applied to the identifier alone and recorded as the unit's
+   `non_peptidase_homologue`. The build writes `merops.faa` (the units named by MERNUM, normalized as §1.5; the same bytes as builder version 1's),
    `merops.refs.tsv` (`<MERNUM>\t<json>`, the keys of `merops_db.METADATA_KEYS`) and `merops.dmnd` (`diamond makedb`), then
    `manifest.json` (the builder version, DIAMOND's version, the pins, parse counts, the units per catalytic type, the
+   `non_peptidase_homologue_units` with the rule and their count per kind of family, the
    sha256 of the FASTA and the metadata, every file's size); everything lands only once all of it is built, and the
    downloads are deleted. The pre-flight (`merops`, the annotator's `required_tools`) verifies DIAMOND and that the manifest
    names this builder, this release and these pins and that every file has the recorded size; nothing runs. `current_release`
@@ -2456,20 +2575,23 @@ catalytic-integrity annotator's (T277, §16).
    (`t_coverage`). The annotator writes every best hit; reconciliation, not the annotator, counts a family from a hit
    under half of its unit at most E4 (decision 42, card T340: P16, §23 item 9).
 4. **Rows** (`peptidase_family`, `sequence_similarity`, `tool` `DIAMOND`, `method` `upstream:diamond@<version>`, `db_name`
-   `MEROPS`, `db_version` `12.5`, level hint **E3**, §5: a MEROPS family without a verified catalytic site). One row per
+   `MEROPS`, `db_version` `12.5`, level hint **E3**, §5: a MEROPS family without a verified catalytic site; **E4** when the
+   best hit is a non-peptidase homologue, T477, item 9). One row per
    protein with a hit, from its **best hit** (highest bit score, then lowest E-value, then MERNUM): `feature_id` the MEROPS
    family (`S09`), `feature_label` the family and its name when the family table gives one (`S09 prolyl oligopeptidase`),
    `q_start`/`q_end`, `score` the bit score, `evalue`, `identity`, `q_coverage` and `t_coverage` (DIAMOND's `qcovhsp` and
    `scovhsp`/100). Qualifiers: `database`, `release`, the unit hit's metadata (`mernum`, `merops_id`, `name`, `organism`,
    `family`, `subfamily`, `family_name`, `family_kind`, `family_in_table`, `clan`, `subclan`, `catalytic_type`,
-   `inhibitor`, `unit_kind`, `unit_text`, `unit_ranges`, `source_accession`, `length`), `catalytic_type_rule`, `rank`,
+   `inhibitor`, `non_peptidase_homologue` (T477), `unit_kind`, `unit_text`, `unit_ranges`, `source_accession`, `length`),
+   `catalytic_type_rule`, `rank`,
    `best_hit_rule`, `s_start`, `s_end`, `q_length`, `s_length`, `alignment_length`, `targets` (DIAMOND's targets, at most
    five), `families_hit` and `other_family_hit` (every family among them), `second_best` (the next target: its MERNUM,
-   MEROPS identifier, name, organism, family, clan, catalytic type, inhibitor flag, bit score, E-value, identity, positions,
-   unit coverage and `same_family`; `null` with one target) and `level_rule`. A protein without a hit gets no row (§3.3
+   MEROPS identifier, name, organism, family, clan, catalytic type, inhibitor and non-peptidase-homologue flags, bit score,
+   E-value, identity, positions, unit coverage and `same_family`; `null` with one target) and `level_rule`. A protein without a hit gets no row (§3.3
    rule 4).
 5. **Coverage and wiring.** `metadata.annotator_summaries.merops`: the genes in scope and with a row, the genes per family,
-   clan and catalytic type (an inhibitor unit counted as `inhibitor`), the genes with an inhibitor unit, the genes whose
+   clan and catalytic type (an inhibitor unit counted as `inhibitor`), the genes with an inhibitor unit, the genes whose best
+   hit is a non-peptidase homologue (`genes_with_non_peptidase_homologue_hit`, T477), the genes whose
    targets name another family, the level hint, the rows, and `diamond` (version, options, release, proteins searched now
    and from the cache, hits now, wall time). One tool run, `DIAMOND`, with the database `MEROPS` (release `12.5`, `pinned`,
    the sha256 of the pinned `meropsscan.lib`). The cache key holds DIAMOND's version, the options, the release, the sha256
@@ -2479,8 +2601,8 @@ catalytic-integrity annotator's (T277, §16).
    `metadata.parameters.bgc_annotate.merops` records the release, the library and its sha256 and the options. The
    standalone `funsuite merops` (Snakemake adapter `merops`, `timeouts.merops`) searches a sample's BGC proteins, writing
    `<sample>/merops/` (`merops.tsv`: one line per protein with a family, its locus tags and BGCs, family, subfamily, clan,
-   catalytic type, inhibitor flag, the unit hit, identity, coverages, E-value, bit score, positions, the second-best
-   target and the families hit; `merops.json`; DIAMOND's table in `raw/`), or the proteins of `--fasta` into `--output`.
+   catalytic type, inhibitor flag, non-peptidase-homologue flag, the unit hit, identity, coverages, E-value, bit score,
+   positions, the second-best target and the families hit; `merops.json`; DIAMOND's table in `raw/`), or the proteins of `--fasta` into `--output`.
 6. **Not done.** MEROPS's active-site residues (`msd_actsite.txt`, the batch BLAST's "active site residues") are not read:
    catalytic sites are T277's, on its cited rules. The annotator has no benchmark copy (§5 rule 5): none of the gold set's
    167 leakage proteins is a unit of the library, by accession or by sequence key (checked 2026-10-21); the ≥ 95 % neighbour
@@ -2491,7 +2613,7 @@ catalytic-integrity annotator's (T277, §16).
    additional restrictions on the use or redistribution of the data available via its Data Resources and Tools other than
    those provided by the original data owners" and expect attribution; the files carry no header of their own. The licence
    permits downloading, using and redistributing the data under its terms, so setup downloads them, and the test fixture
-   (`tests/fixtures/annotation/merops/`) holds 37 units of the library and 13 statements of the family table, unchanged but
+   (`tests/fixtures/annotation/merops/`) holds 44 units of the library and 15 statements of the family table, unchanged but
    for their line ends, with the notice in its README and `NOTICE` and the licence's text (`COPYING.LIB`: version 2, whose
    title the page names; the link serves LGPL-3.0 today). A copyleft licence for data is flagged for decision 13's
    review. Cite Rawlings et al. 2018 (Nucleic Acids Res. 46:D624, doi:10.1093/nar/gkx1134), the reference the MEROPS home
@@ -2517,6 +2639,35 @@ catalytic-integrity annotator's (T277, §16).
    metallo 84, cysteine 60, threonine 19, aspartic 9, glutamic 3, mixed 1, and 7 inhibitor units (among them the
    *Aspergillus* elastase inhibitor AFUA_3G14940, I78, at 100 %); S08 5 (the kexin AFUA_4G12970 among them, KEX2-type,
    S08.070 at 56.6 %), S09 47, S10 11; 33 rows cover less than half of their unit.
+
+9. **Non-peptidase homologues (card T477, the annotation pack of 2026-10-28, board decision 58).** A best hit whose MEROPS
+   identifier is `X.9nn` (item 2) says the protein is placed in a peptidase family and is not shown to be a peptidase, and
+   until T477 the annotator wrote it as any family (E3, `inhibitor` false) and reconciliation named the class `peptidase`
+   from it: three Af293 proteins are an epoxide hydrolase (S33.971), an FGAM synthase (C56.972) and an acetylcholinesterase
+   (S09.979), and S09 and S33 are the alpha/beta-hydrolase folds that are common tailoring enzymes in BGCs. Now the row is
+   labelled `<family> non-peptidase homologue`, its qualifier `non_peptidase_homologue` is `true`, its level hint is **E4**
+   and its `level_rule` says why; the qualifier is on every row (`false` for a peptidase unit and for an inhibitor unit),
+   and `second_best` carries its target's own flag (the best hit decides the row: a protein whose best hit is a peptidase
+   unit and whose second best a homologue is a peptidase row). Setup is a rebuild: the pre-flight refuses an installation of
+   builder version 1 and names `funsuite setup --tools merops` (2 MB, seconds; `merops.faa` and `merops.dmnd` are the same
+   bytes, `merops.refs.tsv` gains the key), and the annotator's cache key (builder version 2, rows version 2) searches every
+   protein again. What reconciliation does with it is P16's (§6.2). *Measured* (2026-10-28, this host, the Af293 results tree
+   `GCF_000002655.1` of 2026-10-23, 1,065 BGC proteins; the other annotators from their caches, MEROPS searched again with
+   the rebuilt database in 2 s, base `5e4fd9b9` against the branch with the same annotators and nothing else changed):
+   **5 of the 29 MEROPS best hits are non-peptidase homologues** (AFUA_4G03260 and AFUA_4G03270, S33.971, epoxide hydrolase,
+   over 22.0 % and 29.5 % of the unit; AFUA_5G02720, C56.972, 97 %; AFUA_7G01180, S09.979, 94.6 %; AFUA_8G01700, S33.990,
+   haloalkane dehalogenase, 41.0 %); the rebuilt library holds 465 such units (350 peptidase families, 115 inhibitor
+   families). Of the 1,066 genes 11 change, each by this card: the four homologue genes whose class was `peptidase`
+   (AFUA_4G03260, AFUA_4G03270, AFUA_5G02720, AFUA_7G01180) lose it, and AFUA_5G02720 and AFUA_7G01180 the role
+   `other_enzymatic` (both are `unknown_conserved` at E3 by their other rows, AFUA_7G01180 with the class TCDB class 8
+   accessory factor its TCDB row gives); AFUA_8G00530, whose only class source was
+   an S09 family over 40.8 % of its unit, loses it (capped rows name no class); AFUA_3G13760, AFUA_6G09520, AFUA_8G00570
+   and AFUA_8G01700 lose the "Other classes in its evidence: peptidase" of their summary and keep their alpha/beta-hydrolase
+   class and `tailoring` role; and the two S10 carboxypeptidases AFUA_6G00310 and AFUA_5G14610 (PF00450 `competent`) rise
+   from E3 to E2 (levels E2 27 to 29, E3 1,001 to 999; `other_enzymatic` 52 to 50 and `unknown_conserved` 507 to 509). The
+   P1 conflict of AFUA_5G02720 (its Swiss-Prot reference of EC 6.3.5.3 against the class peptidase, EC 3.4.) goes with its
+   class, which the unit tests reproduce with the real numbers; the reference rows themselves were not in this run
+   (`reference_homology` needs a database rebuilt by T445's builder, which this host has not run).
 
 ## 21. The TCDB annotator (`tcdb`, T274)
 
@@ -2948,7 +3099,8 @@ is a `failed` tool run with the reason and a warning, and the report then has no
    card T340's MEROPS floor); only a `ref_hit` can reach E1 and only a specialized family with its site verified E2 (§5),
    so every other hint counts at most E3; a `ref_hit` counts E3 at the E3 identity and E4 below until P1 confirms an E1
    candidate. A row that never raises a level (`never_informs_level`: localization, EC numbers, antiSMASH TTA codons,
-   P450 project groups, CoreFinder's and antiSMASH's `other`) is evidence of nothing for the level. antiSMASH's TFBS hits
+   P450 project groups, CoreFinder's and antiSMASH's `other`, eggNOG 7's COG `S`: `qualifiers`, T478) is evidence of nothing for
+   the level. antiSMASH's TFBS hits
    are no rows (T370), so the policies name them no more (`annotation_policies.yaml` 1.1.0).
 2. **The class** (§6.1 rule 3): the class map's classes the gene's rows match, at the level each reaches (an `all` class:
    the weakest of its groups); the gene's class is the first in precedence order at the strongest level. Scaffold classes
@@ -2997,7 +3149,10 @@ is a `failed` tool run with the reason and a warning, and the report then has no
    from a hit whose unit coverage `t_coverage` is under 0.5 counts at most E4, so it gives no role and no E2, and the
    gene's summary says "MEROPS family S09 counts at most E4: its best hit covers 22.9 % of its MEROPS unit, under the
    floor of 0.5 (card T340)."; `null` turns the floor off, every best hit an E3 family as T273 built it; T282 calibrates
-   it), `reconcile_p7_family_level` (**true**, decided: decision 42, card T342's option A; P7 checks TC family rows as well
+   it), `reconcile_class_from_capped_rows` (**false**, the annotation pack's card T477, board decision 58: a MEROPS family
+   that the floor capped at E4 names no protein class, so a gene whose only class source was such a row has none and is
+   `unknown_conserved`; its row still counts at E4 for the level and the summary still says "MEROPS family S09 counts at
+   most E4 ...": `true` lets the capped row name the class as T340 built it), `reconcile_p7_family_level` (**true**, decided: decision 42, card T342's option A; P7 checks TC family rows as well
    as subfamily rows, so a TC family of a class that counts as transport, on a protein with no transmembrane segment, is
    a P7 conflict and gives no transport role, §6.2 P7; `false` checks subfamily rows only),
    `reconcile_ignored_reference_databases` and `reconcile_ignored_annotators` (`[]`; T336 would ignore `FunBGCs`, T338

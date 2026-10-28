@@ -31,6 +31,10 @@ sentence inline: ``(PubMed:149131)``, ``(By similarity)``, ``(Probable)``. So th
    minus the ids cited inline, and the bare codes), none when every id is cited elsewhere;
 4. a comment that cites nowhere has one evidence for all its sentences: the whole group.
 
+**Per EC number (T490).** The same parse gives each EC number of an entry its own evidence codes (:func:`ec_evidence`): the tag that
+follows ``EC=<ec>`` in the description and the ``Evidence=`` of the CATALYTIC ACTIVITY lines that name it. An EC with
+``ECO:0000269`` is experimental for that EC; it is still no claim of an activity, so the entry's ``experimental`` is as above.
+
 The patterns are data, ``resources/refhits/function_sentence_patterns.yaml`` (versioned, ``curation_status: proposed``: the
 PI approves the verb and pattern lists, decision 56). This module contains no list of words.
 """
@@ -767,6 +771,51 @@ def claims_of_entry(entry: Mapping[str, Sequence[str]], patterns: Patterns | Non
         elif topic in SECTION_CATEGORIES:
             claims.append(section_claim(topic, text, patterns))
     return claims
+
+
+_DESCRIPTION_EC = re.compile(r"EC=([0-9n.\-]+)(\s*\{[^}]*\})?")
+
+
+@dataclass(frozen=True)
+class EcEvidence:
+    """The evidence of each EC number of an entry, read per EC (T490, comparison row A11). ``evidence`` maps every EC number
+    the entry names (the description first, in the order it gives them, then those of its CATALYTIC ACTIVITY lines) to the
+    ``ECO`` codes written on it, sorted, empty where the EC carries none. ``experimental`` lists the ECs whose codes hold the
+    experimental one, in that order; ``description_experimental`` those among them whose description tag holds it."""
+
+    evidence: Mapping[str, tuple[str, ...]]
+    experimental: tuple[str, ...]
+    description_experimental: tuple[str, ...]
+
+
+def ec_evidence(entry: Mapping[str, Sequence[str]], claims: Sequence[Claim], patterns: Patterns | None = None) -> EcEvidence:
+    """The EC numbers of a Swiss-Prot entry (``{line code: [line bodies]}``) with the evidence of each. The two places an EC
+    number is written are read as UniProt writes them: ``EC=<ec> {ECO:...}`` in the description (``DE``), where the tag
+    belongs to that EC alone, and the CATALYTIC ACTIVITY claims of ``claims`` (:func:`catalytic_claims`), whose EC number takes
+    the codes of the reaction's own ``Evidence=``. An EC named in both has the union of the codes. This is not the entry's
+    ``experimental`` flag (T445: an experimentally evidenced *activity*): an EC with ``ECO:0000269`` here is experimental for
+    that EC alone, and the description's tag counts."""
+    patterns = patterns or load_patterns()
+    experimental_code = patterns.experimental_code
+    codes: dict[str, set[str]] = {}
+    from_description: set[str] = set()
+    for match in _DESCRIPTION_EC.finditer(" ".join(entry.get("DE", []))):
+        found = codes.setdefault(match.group(1), set())
+        if match.group(2):
+            tagged = parse_evidence(match.group(2))[1].codes
+            found |= tagged
+            if experimental_code in tagged:
+                from_description.add(match.group(1))
+    for claim in claims:
+        if claim.section == CATALYTIC_ACTIVITY:
+            for ec in claim.ec:
+                codes.setdefault(ec, set()).update(claim.eco)
+    evidence = {ec: tuple(sorted(found)) for ec, found in codes.items()}
+    return EcEvidence(
+        evidence,
+        tuple(ec for ec, found in evidence.items() if experimental_code in found),
+        tuple(ec for ec in evidence if ec in from_description),
+    )
 
 
 @dataclass(frozen=True)

@@ -29,6 +29,11 @@ Setup parses the library's FASTA headers (:func:`parse_header`: ``>MER0000002 - 
 writes ``merops.faa`` (the unit sequences named by MERNUM), ``merops.refs.tsv`` (``<MERNUM>\\t<json>``) and
 ``merops.dmnd`` (``diamond makedb``, the DIAMOND of ``funsuite-mibig-blast``), then ``manifest.json``. A run only verifies
 (:func:`check_merops_health`) and searches (:class:`MeropsSearch`): nothing is downloaded or built at run time.
+
+A unit whose identifier has a nine as the first digit after the dot (``S33.971``) is MEROPS's **non-peptidase homologue**,
+a protein of a peptidase family that lacks catalytic residues (:data:`NON_PEPTIDASE_HOMOLOGUE_ID`, T477; 465 of the 5,098
+units, 350 of peptidase families and 115 of inhibitor families): its metadata says so (``non_peptidase_homologue``) and the
+annotator's row names no peptidase (:mod:`funsuite_bgc_np.bgc_annotate.merops`).
 """
 
 from __future__ import annotations
@@ -58,8 +63,9 @@ TOOL = "merops"
 #: Where ``funsuite merops`` writes in a sample's results tree when it is given a sample.
 MEROPS_DIR = "merops"
 #: The version of the parsing and building rules below: in the manifest and the annotator's cache key, so a change
-#: rebuilds the database (the pre-flight asks for it) and annotates every protein again.
-BUILDER_VERSION = "1"
+#: rebuilds the database (the pre-flight asks for it) and annotates every protein again. 2 (T477): every unit's metadata
+#: states whether it is a non-peptidase homologue (:func:`is_non_peptidase_homologue`).
+BUILDER_VERSION = "2"
 SETUP_HINT = f"Run 'funsuite setup --tools {TOOL}' (nothing is downloaded or built at run time)."
 MANIFEST_FILE = "manifest.json"
 #: The ``db_name`` of the rows and the database's name in the tool run.
@@ -125,6 +131,23 @@ CATALYTIC_TYPE_RULE = (
     "the first letter of the MEROPS family (MEROPS glossary, 'Catalytic type' and 'Clan'); an I family is a family of "
     "peptidase inhibitors and has no catalytic type"
 )
+#: A MEROPS identifier of a **non-peptidase homologue** (T477): the family, a dot and a number whose first digit is nine
+#: (``S33.971``, ``C56.972``, ``S09.979``). MEROPS glossary, "Non-peptidase homologue": "A protein of known sequence that can
+#: be placed in a peptidase family but lacks one or more of the expected catalytic residues is described as a non-peptidase
+#: homologue. Some non-peptidase homologues are enzymes of other kinds ... In order to classify every human and mouse
+#: peptidase homologue, we have used some special MEROPS ID identifiers for non-peptidase homologues in these species. These
+#: all have a nine as the first digit after the dot. An example is haptoglobin-1 (S01.972)." (read 2026-10-28,
+#: https://www.ebi.ac.uk/merops/about/glossary.shtml). The glossary states the convention for human and mouse; the pinned
+#: library applies it to every organism it holds (465 of its 5,098 units, 350 in peptidase families and 115 in inhibitor
+#: families: *Saccharomyces* GMP synthase C26.957, *Bacillus* brefeldin A esterase S09.951, *Xanthobacter* haloalkane
+#: dehalogenase S33.990 ...), and the identifiers that open with a letter after the dot (``S01.A33``, an uncharacterized
+#: peptidase of a model organism) are not of it. The rule is FunSuite's reading of that convention, so it is applied to the
+#: identifier alone and recorded as ``non_peptidase_homologue`` on the unit.
+NON_PEPTIDASE_HOMOLOGUE_ID = re.compile(r"^[A-Z]\d+[A-Z]?\.9\d\d$")
+NON_PEPTIDASE_HOMOLOGUE_RULE = (
+    "the MEROPS identifier has a nine as the first digit after the dot (MEROPS glossary, 'Non-peptidase homologue': a protein "
+    "placed in a peptidase family that lacks one or more of the expected catalytic residues)"
+)
 #: The keys of a reference's metadata (``merops.refs.tsv``), the same for every unit (``null`` where MEROPS records none).
 METADATA_KEYS: tuple[str, ...] = (
     "mernum",
@@ -140,6 +163,7 @@ METADATA_KEYS: tuple[str, ...] = (
     "subclan",
     "catalytic_type",
     "inhibitor",
+    "non_peptidase_homologue",
     "unit_kind",
     "unit_text",
     "unit_ranges",
@@ -354,10 +378,17 @@ def catalytic_type(family: str) -> str | None:
     return CATALYTIC_TYPES.get(family[:1]) if family[:1] != INHIBITOR_LETTER else None
 
 
+def is_non_peptidase_homologue(merops_id: str) -> bool:
+    """Whether a MEROPS identifier is a non-peptidase homologue's (:data:`NON_PEPTIDASE_HOMOLOGUE_ID`): ``S33.971``,
+    ``C56.972``, ``S09.979``; not ``S09.001`` (a peptidase) or ``S01.A33`` (an uncharacterized peptidase)."""
+    return NON_PEPTIDASE_HOMOLOGUE_ID.fullmatch(merops_id) is not None
+
+
 def reference_metadata(header: MeropsHeader, families: Mapping[str, Mapping[str, str | None]], length: int) -> dict[str, Any]:
     """The metadata of one unit (:data:`METADATA_KEYS`): its header's values, its family's row (clan, subclan, name,
     kind; ``family_in_table`` false and those ``null`` when the family table has no row, as for an unsequenced
-    peptidase's code), the catalytic type and whether it is an inhibitor unit."""
+    peptidase's code), the catalytic type, whether it is an inhibitor unit and whether it is a non-peptidase homologue
+    (T477)."""
     row = families.get(header.family)
     return {
         "mernum": header.mernum,
@@ -373,6 +404,7 @@ def reference_metadata(header: MeropsHeader, families: Mapping[str, Mapping[str,
         "subclan": (row or {}).get("subclan"),
         "catalytic_type": catalytic_type(header.family),
         "inhibitor": header.unit_kind == "inhibitor",
+        "non_peptidase_homologue": is_non_peptidase_homologue(header.merops_id),
         "unit_kind": header.unit_kind,
         "unit_text": header.unit_text,
         "unit_ranges": [list(r) for r in header.unit_ranges],
@@ -613,6 +645,11 @@ def build_database(
             "entries": len(references),
             "families": len({r.meta["family"] for r in references}),
             "inhibitor_units": sum(1 for r in references if r.meta["inhibitor"]),
+            "non_peptidase_homologue_units": {
+                "rule": NON_PEPTIDASE_HOMOLOGUE_RULE,
+                "peptidase_families": sum(1 for r in references if r.meta["non_peptidase_homologue"] and not r.meta["inhibitor"]),
+                "inhibitor_families": sum(1 for r in references if r.meta["non_peptidase_homologue"] and r.meta["inhibitor"]),
+            },
             "units_by_catalytic_type": dict(sorted(kinds.items())),
             "fasta_sha256": _sha256(faa),
             "refs_sha256": _sha256(refs),
@@ -706,6 +743,8 @@ __all__ = [
     "FAMILY_TABLE",
     "LIBRARY",
     "MEROPS_DIR",
+    "NON_PEPTIDASE_HOMOLOGUE_ID",
+    "NON_PEPTIDASE_HOMOLOGUE_RULE",
     "MeropsHeader",
     "MeropsSearch",
     "PinMismatch",
@@ -714,6 +753,7 @@ __all__ = [
     "bootstrap_merops",
     "build_database",
     "check_merops_health",
+    "is_non_peptidase_homologue",
     "merops_root",
     "parse_family_table",
     "parse_header",

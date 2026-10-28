@@ -34,6 +34,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -105,6 +106,10 @@ class Af293Run:
     bgcs: list[PredictedBgc]
     matches: dict[str, ClusterMatch]
 
+    def report_bgc(self, bgc_id: str) -> dict:
+        """The BGC ``bgc_id`` of the report as parsed JSON."""
+        return next(bgc for bgc in self.report["bgcs"] if bgc["consolidated_id"] == bgc_id)
+
 
 @pytest.fixture(scope="module")
 def run() -> Af293Run:
@@ -159,18 +164,9 @@ class TestBoundaries:
     def test_no_characterised_cluster_is_split_across_bgcs(self, run: Af293Run):
         assert split_clusters(run.matches.values()) == []
 
-    def test_merges_do_not_get_worse(self, run: Af293Run):
-        # Ceiling: today one BGC holds three clusters' backbones (audit C02); no other BGC may hold two.
-        merged = merged_bgcs(run.matches.values())
-        assert len(merged) <= 1, merged
-        assert all(set(names) <= SUPERCLUSTER for names in merged.values()), merged
-
-    @pytest.mark.xfail(
-        strict=True,
-        reason="T443 (audit C02): one consensus BGC (BGC_050) holds the backbones of the fumagillin, pseurotin and "
-        "fumitremorgin clusters; the split rule must give each its own BGC",
-    )
     def test_no_bgc_merges_two_characterised_clusters(self, run: Af293Run):
+        # T443 part (c) (audit C02): until the split rule one consensus BGC (BGC_050) held the backbones of the fumagillin, pseurotin and
+        # fumitremorgin clusters; it is now three BGCs (board decision 57: fumagillin and pseurotin are two), and no BGC holds two.
         merged = merged_bgcs(run.matches.values())
         assert merged == {}, f"merged (found by genes, not by id): {merged}"
 
@@ -236,24 +232,63 @@ class TestCoreExtent:
         assert not regressed, regressed
         assert all(cores[name].jaccard >= run.matches[name].jaccard for name in cores)  # the core never does worse than the envelope here
 
-    def test_the_core_of_the_supercluster_has_a_run_for_fumitremorgin_apart_from_fumagillin_and_pseurotin(self, run: Af293Run):
-        """Part (c) splits ``BGC_050``; the core's runs already show where: the antiSMASH-only stretch of 8 genes between the
-        fumitremorgin genes and the fumagillin and pseurotin genes is wider than the run gap, so it starts a new run."""
-        runs_of = {}
-        for name in SUPERCLUSTER:
-            bgc_id = run.matches[name].best_bgc
-            bgc = next(b for b in run.report["bgcs"] if b["consolidated_id"] == bgc_id)
-            backbone = set(next(c.backbone_tags for c in TRUTH if c.name == name))
-            runs_of[name] = {index for index, core_run in enumerate(bgc["core"]["runs"]) if backbone & set(core_run["genes"])}
-        assert all(len(indexes) == 1 for indexes in runs_of.values()), runs_of  # each backbone is in one run
-        assert runs_of["fumitremorgin"] != runs_of["fumagillin"] and runs_of["fumagillin"] == runs_of["pseurotin"], runs_of
-
     def test_starship_captains_are_flagged_and_never_excluded(self, run: Af293Run):
         report_captains = {c["gene_id"] for c in run.report["starfish_captains"]}
         flagged = {tag for bgc in run.report["bgcs"] for tag in bgc["core"]["starship_captain_genes"]}
         assert flagged and flagged <= report_captains
         in_bgcs = {g["locus_tag"] for bgc in run.report["bgcs"] for g in bgc["genes"]}
         assert flagged == report_captains & in_bgcs  # every captain gene that is a gene of a BGC is flagged, in the core or not
+
+
+class TestSplit:
+    """T443 part (c), board decisions 56 and 57: a consensus BGC that holds several independent core anchors is split (rule ``1:d2:...``).
+
+    On Af293 seven consensus BGCs hold two or more anchors in different antiSMASH protoclusters: ``BGC_002``, ``013``, ``016``, ``020``,
+    ``044`` (gliotoxin and a terpene synthase), ``047`` and ``050`` (fumitremorgin, fumagillin and pseurotin) become 15 BGCs, so the tree has
+    61. No characterised cluster is split (``TestBoundaries``) and none is merged. In-sample, like every Af293 value.
+    """
+
+    def test_every_bgc_records_the_rule_and_a_split_one_names_what_it_was_cut_from(self, run: Af293Run):
+        version = run.report["metadata"]["split_rule"]["rule_version"]
+        assert all(bgc["split_rule_version"] == version and bgc["anchors"] is not None for bgc in run.report["bgcs"])
+        split = {bgc["consolidated_id"]: bgc["split_from"] for bgc in run.report["bgcs"] if bgc["split_from"]}
+        assert split and all(re.fullmatch(r"BGC_\d{3}[a-z]+_NC_\d+\.1", bgc_id) for bgc_id in split)  # BGC_050a_NC_007201.1
+        wholes = {bgc["consolidated_id"] for bgc in run.report["bgcs"] if not bgc["split_from"]}
+        assert not wholes & set(split.values())  # the id a split BGC was cut from is no BGC of the report
+        assert len(run.report["bgcs"]) == run.report["total_consolidated_bgcs"] == 61 and len(split) == 15
+
+    def test_the_genes_are_partitioned_by_the_split(self, run: Af293Run):
+        tags = [gene["locus_tag"] for bgc in run.report["bgcs"] for gene in bgc["genes"]]
+        assert len(tags) == len(set(tags)) == 1066  # the same 1,066 genes as the 53 BGCs held, each in exactly one BGC
+
+    def test_the_supercluster_is_three_bgcs_one_for_each_cluster_and_fumagillin_keeps_both_its_anchors(self, run: Af293Run):
+        bgc_of = {name: run.matches[name].best_bgc for name in SUPERCLUSTER}
+        assert len(set(bgc_of.values())) == 3, bgc_of
+        assert {run.report_bgc(b)["split_from"] for b in bgc_of.values()} == {"BGC_050_NC_007201.1"}
+        fumagillin = run.report_bgc(bgc_of["fumagillin"])
+        assert {a["locus_tag"] for a in fumagillin["anchors"]} == {"AFUA_8G00370", "AFUA_8G00520"}  # the PKS and the terpene cyclase
+        assert [a["accession"] for a in fumagillin["anchors"][0]["donors"]] == ["BGC0001067.5"]  # held by one curated entry (antiSMASH's KnownClusterBlast)
+        assert {a["locus_tag"] for a in run.report_bgc(bgc_of["pseurotin"])["anchors"]} == {"AFUA_8G00540"}
+        assert {a["locus_tag"] for a in run.report_bgc(bgc_of["fumitremorgin"])["anchors"]} == {"AFUA_8G00170"}
+
+    def test_gliotoxin_and_the_terpene_synthase_beside_it_are_two_bgcs(self, run: Af293Run):
+        gliotoxin = run.matches["gliotoxin"].best_bgc
+        assert gliotoxin == "BGC_044a_NC_007199.1"
+        genes = {gene["locus_tag"] for gene in run.report_bgc(gliotoxin)["genes"]}
+        assert "AFUA_6G09660" in genes and "AFUA_6G09770" not in genes  # gliP is in it, the terpene synthase is in BGC_044b
+        assert "AFUA_6G09770" in {gene["locus_tag"] for gene in run.report_bgc("BGC_044b_NC_007199.1")["genes"]}
+
+    def test_no_decision_splits_a_characterised_clusters_backbone(self, run: Af293Run):
+        for decision in run.report["metadata"]["split_rule"]["decisions"]:
+            for cluster in TRUTH:
+                holding = [part for part in decision["parts"] if set(cluster.backbone_tags) & {g["locus_tag"] for g in run.report_bgc(part)["genes"]}]
+                assert len(holding) <= 1, (cluster.name, holding)
+
+    def test_the_split_raises_the_envelope_and_core_jaccard_of_the_clusters_it_separates(self, run: Af293Run, cores: dict[str, ClusterMatch]):
+        # in-sample, before (part b) -> after (part c): fumagillin 0.259 -> 0.714 (core 0.341 -> 1.000), pseurotin 0.103 -> 0.353 (0.136 -> 0.545),
+        # fumitremorgin 0.155 -> 0.450 (0.205 -> 0.500), gliotoxin 0.351 -> 0.419 (0.650 -> 0.722), neosartoricin 0.194 -> 0.500, fumivaline 0.125 -> 0.211
+        assert run.matches["fumagillin"].jaccard >= 0.714 and cores["fumagillin"].jaccard == 1.0
+        assert median_jaccard(run.matches.values()) >= 0.333 and median_jaccard(cores.values()) >= 0.722
 
 
 class TestDetectorToolCounts:
@@ -340,16 +375,11 @@ class TestGliotoxinRoute:
         assert cores["AFUA_6G09660"] == "A_ASSEMBLE"  # gliP
         assert cores["AFUA_6G09610"] == "A_ASSEMBLE"
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="T443 part (c) (audit CHEM-03, a consequence of C02): the terpene synthase AFUA_6G09770 is in the gliotoxin BGC "
-        "and the locus is B_CLASS with mixed_locus=true. Part (b)'s core extent does not remove it: antiSMASH, FunBGCeX "
-        "(cluster BGC46, 'NRPS, chimeric TS', which holds gliP and the terpene synthase) and f-BGM all put it inside the gliotoxin "
-        "cluster, so it has three detector types and lies in the tightest FunBGCeX prediction around gliP, and structure_routes.tsv "
-        "is the same under --gene-scope core and envelope. Splitting at antiSMASH's protoclusters (region004: an NRPS core "
-        "2339537-2359124 and a terpene core 2392564-2395042) is what separates it",
-    )
     def test_the_gliotoxin_locus_keeps_the_route_its_cores_allow(self, run: Af293Run, routes):
+        """T443 part (c) fixes CHEM-03: antiSMASH's region004 has two protoclusters (an NRPS, core 2339537-2359124, and a terpene synthase,
+        core 2392564-2395042), so the terpene synthase ``AFUA_6G09770`` is its own anchor and the consensus BGC is cut between it and gliP:
+        ``BGC_044a`` holds gliotoxin and routes ``A_ASSEMBLE`` (``BGC_044b`` is the terpene synthase, ``B_CLASS``). Part (b)'s core extent
+        could not do it (the terpene synthase has three detector types and FunBGCeX's ``BGC46`` holds both it and gliP)."""
         bgc_id = run.matches["gliotoxin"].best_bgc
         row = locus_route(routes, bgc_id)
         assert row is not None, f"structure_routes.tsv has no locus row for {bgc_id}: it belongs to another consolidation"

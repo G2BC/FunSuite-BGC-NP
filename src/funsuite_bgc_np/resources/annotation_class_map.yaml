@@ -33,6 +33,8 @@
 #   core_compatible: true for a class a BGC Mining miner may call a core gene (P10: such a call is not contradicted by it).
 #   sm_oxidoreductase: true for the SM oxidoreductase classes P8 protects from CAZy AA1/AA3/AA7 labels.
 #   subclass_from: the feature type whose feature_id is the gene's subclass (the first such row, sorted).
+#   subclass_qualifier: the qualifiers (qualifier -> accepted values) a row of `subclass_from` must carry to give the subclass
+#                 (T477: a MEROPS non-peptidase homologue is not a peptidase's family); absent: every row of the type.
 #   match:        any: a gene matches when one of its rows carries one of these identifiers;
 #                 all: a list of groups, each must be matched (a multi-domain class);
 #                 none: identifiers the gene must not carry.
@@ -53,7 +55,7 @@
 # listed is its class (§6.1 rule 3); the others are named in its summary. Scaffold classes come first, so a polyketide
 # synthase's ketoreductase or methyltransferase domain never makes it a tailoring enzyme.
 
-version: "1.1.0"  # 1.1.0 (T395): the cazy_consensus identifier of the three CAZy classes
+version: "1.2.0"  # 1.2.0 (T477): the peptidase class takes no MEROPS non-peptidase homologue; 1.1.0 (T395): the cazy_consensus identifier of the three CAZy classes
 curation_status: proposed
 sources:
   pfam: "InterPro API, entry/pfam, read 2026-10-21 (Pfam 38.2 names as InterProScan 6.0.3.0 wrote them)"
@@ -408,11 +410,16 @@ classes:
     enzyme: true
     ec_prefixes: ["3.4."]
     subclass_from: peptidase_family
+    # T477: a MEROPS family row names the class only when its best hit is a peptidase unit (inhibitor false) and not a
+    # non-peptidase homologue (identifier X.9nn: a protein of a peptidase family that lacks catalytic residues, e.g. S33.971
+    # epoxide hydrolase, C56.972 FGAM synthase, S09.979 acetylcholinesterase); such a row is not the peptidase's family either.
+    # There is no inhibitor class: an inhibitor unit's row (inhibitor true) names none.
+    subclass_qualifier: {non_peptidase_homologue: [false]}
     match:
       any:
         # Peptidase_S10, Peptidase_M19, Peptidase_M20, Peptidase_M3, Peptidase_S8, Peptidase_S9
         pfam: [PF00450, PF01244, PF01546, PF01432, PF00082, PF00326]
-        feature: [{type: peptidase_family, qualifier: {inhibitor: [false]}}]
+        feature: [{type: peptidase_family, qualifier: {inhibitor: [false], non_peptidase_homologue: [false]}}]
   - id: carbohydrate_active_enzyme
     label: carbohydrate-active enzyme (glycoside hydrolase, carbohydrate esterase or polysaccharide lyase)
     role: other_enzymatic
