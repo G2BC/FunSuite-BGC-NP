@@ -42,6 +42,8 @@ Compute for the held-out genomes is separate machine time. A full five-step run 
 
 **Update 2026-10-23:** Claude Science answered every Phase 0 question. The answers are digested in §7 below; the full text goes in `audit_2026-10-23/phase0_answers.md`. Each answer is a **recommendation until you confirm it**. §7 lists what still needs your yes. Decision 55 (BGC-MAC retired from the web, opt-in on CLI and Snakemake) is already yours and is card T455.
 
+**Update 2026-10-28:** you answered every `[you]` item of §7 (decision 56; BGC-MAP stays with its caveat stated, the T443 rules are provisional, the web shows the tier codes as they are). The `[PI]` items stay open. PR #333 is merged.
+
 1. **Merge this PR.** It holds this plan, the audit material and decision 54.
 2. **Download the Claude Science artifacts** T437–T441 and specs A/B into `docs/remediation/audit_2026-10-23/`.
 3. **Answer the decisions that block the order below.** Each comes with a recommendation in its card or in the report.
@@ -178,7 +180,7 @@ With 3–4 agents in parallel, that is **about 3 to 4 weeks of calendar time**. 
 
 Full text: `audit_2026-10-23/phase0_answers.md`. Every Af293 number is in-sample. Af293 is in MIBiG and FunBGCs, and in the training data of f-BGM and BGC-MAC.
 
-`[you]` marks an answer that needs your yes, as Claude Science flagged it. The others go straight into the card's Decided section unless you object.
+`[decided 56]` marked an answer that needed your yes, as Claude Science flagged it. **You decided every one on 2026-10-28 (decision 56):** each now reads `[decided 56]`. The `[PI]` items stay open. The answers without a tag go straight into the card's Decided section.
 
 ### New measurements Claude Science made (M1–M12)
 
@@ -198,14 +200,14 @@ Full text: `audit_2026-10-23/phase0_answers.md`. Every Af293 number is in-sample
 
 ### Q1, T443: extents, splitting and tiers
 
-- **Core extent:** genes with 2 or more distinct detector *types*, plus the tightest cluster prediction that contains a backbone gene (FunBGCeX, else the CASSIS island). Take the union and record `core_basis`. It is applied per contiguous run: a gap of more than 2 unsupported genes starts a new run. The envelope stays today's union. `[you/PI: k and the gap]`
+- **Core extent:** genes with 2 or more distinct detector *types*, plus the tightest cluster prediction that contains a backbone gene (FunBGCeX, else the CASSIS island). Take the union and record `core_basis`. It is applied per contiguous run: a gap of more than 2 unsupported genes starts a new run. The envelope stays today's union. `[decided 56: provisional, the PI may revise]`
 - **Detector types:** `rule_hmm` (antiSMASH), `curated_homology` (FunBGCeX), `learned` (f-BGM), `promoter` (CASSIS, `cassis.pl`), `anchor` (icsbgc). CASSIS counts as a type for **boundaries only**; for the tier it is folded into `rule_hmm`, because antiSMASH seeds it. A BGC with only an `anchor` never rises above the lowest tier.
 - **What each step reads:** BGC Annotate annotates the **envelope**, with per-gene `in_core` and `support_types`. Steps 3–5 consume the **core**, with a config switch back to the envelope.
 - **Split rule:**
   - Split when there are 2 or more independent core anchors separated by a gap of **2 or more genes** that no prediction containing both anchors spans.
   - An anchor is a scaffold-forming core (NRPS, PKS, terpene synthase, ICS, or DMATS when it is the only core) that is not in the same antiSMASH protocluster or FunBGCeX cluster as another anchor. Tailoring cores are never anchors.
   - antiSMASH protoclusters are always candidate split points.
-  - It is a hybrid only when one antiSMASH hybrid rule, or one curated donor entry, contains both anchors. `[you/PI]`
+  - It is a hybrid only when one antiSMASH hybrid rule, or one curated donor entry, contains both anchors. `[decided 56: provisional, the PI may revise]`
 - **Tiers:**
 
   | Tier | Rule |
@@ -215,9 +217,9 @@ Full text: `audit_2026-10-23/phase0_answers.md`. Every Af293 number is in-sample
   | `single_evidence` | 1 type |
   | `anchor_only` | anchor or promoter only |
 
-  `tier_rule_version` is recorded. `[you: names shown in the web]`
+  `tier_rule_version` is recorded. `[decided 56: the codes as they are]`
 - **CASSIS:** it refines the **core only**. Use the prediction antiSMASH kept; otherwise the best `cassis.pl` prediction as upstream's `CassisToClusters.py` reads it; never the widest or the narrowest.
-- **Starship captains:** flag them (`starship_captain`), never exclude them by rule. `[you/PI: one line]`
+- **Starship captains:** flag them (`starship_captain`), never exclude them by rule. `[decided 56: provisional, the PI may revise]`
 - **Calibration:** on the held-out genomes, never Af293, which is the regression fixture. Pass when:
   - core median Jaccard is 0.60 or more;
   - under-extension is 10% or less;
@@ -235,9 +237,9 @@ Full text: `audit_2026-10-23/phase0_answers.md`. Every Af293 number is in-sample
 
 ### Q2, T438: E1 gating and EC depth
 
-- **Integrity and E1:** `not_assessed` does **not** block E1 for any relation. Only `degraded` (and `truncated_model`, see the refinement below) blocks. E1 without a check carries `integrity_checked: false` and the phrase `e1_without_integrity_check`, which the web shows. `[you: D-A1]`
-- **Refinement:** `truncated_model` warns instead of blocking, unless the truncation covers the catalytic position itself. `[you: one line]`
-- **EC depth table** (both coverages 0.80 or more). Family-specific rows stay **empty** until T441 and T282 calibrate them. `[you: D-A2]`
+- **Integrity and E1:** `not_assessed` does **not** block E1 for any relation. Only `degraded` (and `truncated_model`, see the refinement below) blocks. E1 without a check carries `integrity_checked: false` and the phrase `e1_without_integrity_check`, which the web shows. `[decided 56]`
+- **Refinement:** `truncated_model` warns instead of blocking, unless the truncation covers the catalytic position itself. `[decided 56]`
+- **EC depth table** (both coverages 0.80 or more). Family-specific rows stay **empty** until T441 and T282 calibrate them. `[decided 56]`
 
   | Relation | Identity | EC digits |
   | --- | --- | --- |
@@ -276,15 +278,15 @@ Full text: `audit_2026-10-23/phase0_answers.md`. Every Af293 number is in-sample
   | `R5_other` | anything else |
 
   Lineages come from a **pinned NCBI taxdump**: new card **T458**, a prerequisite. Synonyms are read from the taxdump's `names.dmp`, plus a small reviewed `taxon_synonyms.tsv` with a reason per row (for example the *P. chrysogenum* → *P. rubens* revision). Record `ref_taxid_source`. MITE and FunBGCs carry no taxid, so they are resolved by name.
-- **Defaults:** same-strain and same-species hits **count by default, flagged `non_independent`**. The report shows both numbers, for example "E1: 72 (29 with non-self donors)". Add `--exclude-reference-taxon <taxid>` for benchmarks. `[you: wording]`
+- **Defaults:** same-strain and same-species hits **count by default, flagged `non_independent`**. The report shows both numbers, for example "E1: 72 (29 with non-self donors)". Add `--exclude-reference-taxon <taxid>` for benchmarks. `[decided 56]`
 - **KCB metrics:** beside antiSMASH's unchanged upstream score, record `ref_genes_total`, `ref_genes_hit/ref_genes_total`, `query_genes_hit/query_genes_in_bgc` and `core_gene_hit`, as `funsuite-heuristic:kcb-coverage`. A hit propagates a class or product only when the backbone is hit, the reference has 3 or more genes, and the query coverage is 0.20 or more (provisional). Otherwise it is `weak_small_reference`.
-- **No novelty claim anywhere.** The status is `known_cluster: curated_match | weak_similarity | no_reference_match`, with the wording: "No qualifying match in MIBiG 4.0 or FunBGCs (<release>) … Absence of a match is not evidence of novelty …". `[you: wording]`
-- **MIBiG 5.0:** the KnownClusterBlast route waits for antiSMASH's data. MIBiG 5.0 goes into FunSuite's own `refhits` now. Record `kcb_data_version` and `refhits_mibig_release` separately. Retired entries are indexed with their `status` and reason, as `weak_similarity` only. `[you: accept a release candidate]`
+- **No novelty claim anywhere.** The status is `known_cluster: curated_match | weak_similarity | no_reference_match`, with the wording: "No qualifying match in MIBiG 4.0 or FunBGCs (<release>) … Absence of a match is not evidence of novelty …". `[decided 56]`
+- **MIBiG 5.0:** the KnownClusterBlast route waits for antiSMASH's data. MIBiG 5.0 goes into FunSuite's own `refhits` now. Record `kcb_data_version` and `refhits_mibig_release` separately. Retired entries are indexed with their `status` and reason, as `weak_similarity` only. `[decided 56]`
 - **Translation:** use the shared `genome_io` translator. It is a consistency fix, not a correctness fix, unless a genome shows a difference.
 
 ### Q5, T439/T440: curated products
 
-- **Class precedence:** `known_structure_class` (S1/S2) > backbone rule class > `mibig_chemical_class` (KCB). BGC-MAC is removed from the precedence by decision 55. Both classes are shown when they disagree, with `class_disagreement`. `[you: D-B1]`
+- **Class precedence:** `known_structure_class` (S1/S2) > backbone rule class > `mibig_chemical_class` (KCB). BGC-MAC is removed from the precedence by decision 55. Both classes are shown when they disagree, with `class_disagreement`. `[decided 56]`
 - **Labels:**
 
   | Label | Rule | Structure |
@@ -294,25 +296,25 @@ Full text: `audit_2026-10-23/phase0_answers.md`. Every Af293 number is in-sample
   | **S3** `related_partial` | 0.50 or more on either measure | name and class only |
   | **S4** `weak` | — | nothing propagated |
 
-  A missing core gene caps the label at S3. Missing tailoring genes are listed with the structure. Nothing is ever written to `predicted_structure_smiles`. The pass is S1 precision of 0.95 or more and S2 of 0.80 or more, under leave-own-species-out. `[you: S1/S2 cut-offs]`
+  A missing core gene caps the label at S3. Missing tailoring genes are listed with the structure. Nothing is ever written to `predicted_structure_smiles`. The pass is S1 precision of 0.95 or more and S2 of 0.80 or more, under leave-own-species-out. `[decided 56]`
 - **Sources:**
   - **primary:** MIBiG compound SMILES (already parsed, only the name kept today), FunBGCs names resolved through PubChem;
   - **corroboration only:** COCONUT and LOTUS (both CC0);
-  - **NPAtlas:** opt-in only, or pinned at 2024_03 (CC BY), because of the NC licence. `[you: NPAtlas licence decision, before T439]`
+  - **NPAtlas:** opt-in only, or pinned at 2024_03 (CC BY), because of the NC licence. `[decided 56]`
 - **Known and predicted structures:** a known structure is profiled **beside** the predicted scaffold, with `structure_origin` on every derived record. An S1 structure becomes the headline chemistry.
 
 ### Q6, T446: f-BGM threshold
 
-- **Threshold:** ship `pred_score_threshold = 0.5` (absolute) as a provisional default, with the quantile unset. Upstream has no default either way. Record `selection_rule`, `threshold_value`, `selected_gene_fraction` and `threshold_basis`. `[you: default change]`
+- **Threshold:** ship `pred_score_threshold = 0.5` (absolute) as a provisional default, with the quantile unset. Upstream has no default either way. Record `selection_rule`, `threshold_value`, `selected_gene_fraction` and `threshold_basis`. `[decided 56]`
 - **Calibration:** genome-level hold-out is impossible, because every candidate genome is partly in f-BGM's training data. Stratify every metric into `in_fbgm_training` and `post_snapshot`; the post-snapshot set has about 4 entries in the candidate species. Compare at a matched gene budget per Mb.
 - **Per run, record:** the rule, the value, a summary of the score distribution, genes scored and selected, the fraction and per-Mb rate, the commit and model, and the basis.
 
 ### Q7, T453: substrate selection
 
 - **`score_type`:** antiSMASH `none` (FunSuite constants), Stachelhaus-NN `match_rank`, MASPR `none`, PARAS `vote_fraction`, PARASECT `interaction_probability`. PARAS's vote fraction is a monotone score, **not** a calibrated probability.
-- **Floor:** a provisional 0.60 for PARAS, replaced by T441's precision-against-vote-fraction curve (the lowest bin with precision 0.80 or more). `selection_basis` is recorded. Confidence in 0.60 is low-medium: it separates only 18 domains. `[you]`
+- **Floor:** a provisional 0.60 for PARAS, replaced by T441's precision-against-vote-fraction curve (the lowest bin with precision 0.80 or more). `selection_basis` is recorded. Confidence in 0.60 is low-medium: it separates only 18 domains. `[decided 56]`
 - **Order for fungal genomes:** PARAS, antiSMASH, Stachelhaus-NN, MASPR. `substrate_called` and `substrate_drawn` are separate fields.
-- **PARAS default-on** for fungal genomes, with `--no-paras`. `[you: default change]`
+- **PARAS default-on** for fungal genomes, with `--no-paras`. `[decided 56]`
 - **PARAS alternatives:** drop those below a vote fraction of 0.05 and keep the top 3. The full top 5 stays recorded.
 - **`implausible_for_taxon`:** derived from the fungal entries of the pinned references (the Stachelhaus table's kingdom column, MIBiG, FunBGCs). It is a review marker, never a veto.
 - **PARAS failure:** keep the stop for a driver or env failure. A domain PARAS declines to call is recorded `null` and the run continues.
@@ -347,7 +349,7 @@ Full text: `audit_2026-10-23/phase0_answers.md`. Every Af293 number is in-sample
 ### Q9: secondary decisions
 
 - **Q9.1 BGC-MAC:** Claude Science recommended a secondary opinion with no threshold now. **You decided to retire it from the web and make it opt-in on the CLI and in Snakemake, with its correctness stated (decision 55, T455).**
-- **Q9.2 T454:** `wildcard_status` + `structure_scope`, in the words "core scaffold". Scaffolds still go to NPClassifier, BGC-MAP and ADMET-AI, with the label carried. Physicochemical values say "of the predicted core scaffold, not of the final metabolite". `[you: field name in the web]`
+- **Q9.2 T454:** `wildcard_status` + `structure_scope`, in the words "core scaffold". Scaffolds still go to NPClassifier, BGC-MAP and ADMET-AI, with the label carried. Physicochemical values say "of the predicted core scaffold, not of the final metabolite". `[decided 56]`
 - **Q9.3 T451:** a single genome runs BiG-SCAPE with MIBiG references and reports a `reference_family` at cutoff 0.30. `gcf_id` is reserved for cohorts.
 - **Q9.4 T452:**
 
