@@ -88,6 +88,10 @@ Chemical Structure gives every BGC a route (`A_ASSEMBLE`, `A_PARTIAL`, `B_HOMOLO
 
 ---
 
+### 2.3 The genes a BGC is read from (T443 part b, board decision 56)
+
+Bioactivity & Properties reads no gene: ADMET-AI and Deep-PK are given the SMILES Chemical Structure predicted, and that structure is made from the core extent of the BGC by default (`funsuite chemical-structure --gene-scope`, `docs/chemical_structure.md` §4.13; each record's `metadata.gene_scope` says what it read). The values here follow that scope with no option of their own.
+
 ## 3. Deliverables & Output Schema
 
 On every execution, Bioactivity & Properties exports into `<sample_dir>/bioactivity_properties/`:

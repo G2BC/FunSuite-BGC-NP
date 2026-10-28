@@ -332,14 +332,15 @@ def hr_pks_cluster() -> tuple[ConsolidatedBGC, list[CoreEvidence]]:
 def test_the_bypass_metadata_names_the_reason_the_rule_and_the_evidence(monkeypatch: pytest.MonkeyPatch) -> None:
     cluster, cores = hr_pks_cluster()
     metadata = predict(cluster, cores, monkeypatch).metadata
-    assert set(metadata) == {"reason", "gate_rule", "iterative_pks_evidence"}
+    # every record also says which genes it was read from (T443 part b: `gene_scope`, tested in test_chemical_structure_gene_scope.py)
+    assert set(metadata) == {"reason", "gate_rule", "iterative_pks_evidence", "gene_scope"}
     assert metadata["reason"] == TractabilityGate.REASON_ITERATIVE_PKS
     assert metadata["gate_rule"] == routing.ROUTE_METHOD  # FunSuite's reading of the label; the string is the tool's
     assert [IterativePksEvidence.model_validate(e) for e in metadata["iterative_pks_evidence"]]
     json.dumps(metadata)  # the record is written as JSON
     # a locus with no iterative PKS holds the route's own words and nothing else
     other = predict(bgc("Terpene", ("antiSMASH_8", "terpene")), [core("T1", "AS:terpene")], monkeypatch).metadata
-    assert set(other) == {"reason"} and "TERPENE_SYNTHASE: B_CLASS" in other["reason"]
+    assert set(other) == {"reason", "gene_scope"} and "TERPENE_SYNTHASE: B_CLASS" in other["reason"]
 
 
 def test_a_bypassed_prediction_of_an_iterative_pks_is_the_record_the_page_and_the_steps_read(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -381,7 +382,7 @@ def test_a_sample_run_counts_the_alias_and_records_the_evidence_through_process_
     written = json.loads((tmp_path / "step2.json").read_text(encoding="utf-8"))
     by_id = {p["bgc_id"]: p for p in written["predictions"]}
     assert by_id["BGC_001_s1"]["metadata"]["iterative_pks_evidence"][0]["raw_class"] == "NR-PKS, TC (PbcA)"
-    assert set(by_id["BGC_002_s1"]["metadata"]) == {"reason"}
+    assert set(by_id["BGC_002_s1"]["metadata"]) == {"reason", "gene_scope"}  # T443 b: the genes the record was read from
 
 
 # ---------------------------------------------------------------------------------------------

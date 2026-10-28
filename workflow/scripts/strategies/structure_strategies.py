@@ -30,6 +30,29 @@ def paras_enabled(config: dict[str, Any] | None) -> bool:
     return not _is_false(((config or {}).get("paras") or {}).get("enabled"))
 
 
+#: The values ``chemical_structure.gene_scope`` may name (T443 part b): ``funsuite chemical-structure --gene-scope``'s choices
+#: (``funsuite_bgc_np.consolidation.models.GENE_SCOPES``, which the strategies do not import: a test keeps the two equal).
+GENE_SCOPES = ("core", "envelope")
+
+
+def gene_scope_cli_options(config: dict[str, Any] | None) -> list[str]:
+    """``--gene-scope <scope>`` for a ``chemical_structure:`` section that names one, else nothing (T443 part b).
+
+    The scope is the genes of each BGC the step reads: ``core`` (``funsuite chemical-structure``'s own default, which a section
+    that names none keeps) or ``envelope`` (the whole BGC, as before T443). A value that is neither is refused here and, at parse
+    time, by ``common.smk`` (``_check_chemical_structure_gene_scope``).
+    """
+    scope = (config or {}).get("gene_scope")
+    if scope in (None, ""):
+        return []
+    if scope not in GENE_SCOPES:
+        raise ValueError(
+            f"chemical_structure.gene_scope must be one of {', '.join(GENE_SCOPES)}, not {scope!r}: the genes of each BGC the "
+            "structure step reads (the core extent, or the whole envelope)"
+        )
+    return ["--gene-scope", str(scope)]
+
+
 def paras_cli_options(config: dict[str, Any] | None) -> list[str]:
     """``--paras --paras-model <model>`` for a ``chemical_structure:`` section that leaves PARAS on (the default), ``--no-paras`` for
     one that turns it off (T243, T453)."""
@@ -71,6 +94,7 @@ class EnsembleStructureStrategy(StructurePredictionStrategy):
             "--engine",
             "ensemble",
             *paras_cli_options(config),
+            *gene_scope_cli_options(config),
         ]
 
         run_step_command(cmd, name="EnsembleStructureStrategy", timeout_key="chemical_structure", config=config, log_file=log_file, threads=threads)
@@ -104,6 +128,7 @@ class RaichuStructureStrategy(StructurePredictionStrategy):
             "--engine",
             "raichu",
             *paras_cli_options(config),
+            *gene_scope_cli_options(config),
         ]
 
         run_step_command(cmd, name="RaichuStructureStrategy", timeout_key="chemical_structure", config=config, log_file=log_file, threads=threads)
@@ -162,6 +187,7 @@ class MasprStructureStrategy(StructurePredictionStrategy):
         if cfg.get("maspr_flank") is not None:
             cmd += ["--maspr-flank", str(cfg["maspr_flank"])]
         cmd += paras_cli_options(cfg)
+        cmd += gene_scope_cli_options(cfg)
 
         run_step_command(cmd, name="MasprStructureStrategy", timeout_key="chemical_structure", config=config, log_file=log_file, threads=threads)
 

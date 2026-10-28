@@ -1,6 +1,6 @@
 # T467 · Web: the Genes tab shows which BGC Mining detectors put a gene in the cluster
 
-**Status:** todo (split off from T443 part a, 2026-10-28; do it with T443 part b, which adds `in_core`)
+**Status:** todo (split off from T443 part a, 2026-10-28; T443 part b is done and left the web to this card: `GeneSupport.in_core` / `core_basis`, `ConsolidatedBGC.core` / `envelope` and `metadata.core_extent` are typed in `bgc.ts` and documented, no view reads them; the page can also show the core extent beside the envelope's `max_start`-`max_end` where it shows an extent, and each core run, from the same readers)
 
 **Feature:** BGC Mining (web)
 
