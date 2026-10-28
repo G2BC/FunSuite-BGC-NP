@@ -75,11 +75,17 @@ METRIC_KEYS = (
     "overcount",
     "query_genes_hit",
     "query_genes_in_bgc",
-    "query_coverage",
+    "query_gene_coverage",
     "core_gene_hit",
     "pairs_outside_bgc",
 )
-LABEL_KEYS = ("label_eligible", "label_reason", "label_failed", "label_flags", "known_cluster")
+LABEL_KEYS = (
+    "label_eligible",
+    "label_reason",
+    "label_failed",
+    "label_flags",
+    "known_cluster",
+)
 
 
 @dataclass(frozen=True)
@@ -216,7 +222,7 @@ def kcb_metrics(
         "overcount": None if any_pct is None or one_pct is None else any_pct - one_pct,
         "query_genes_hit": len(hit_queries),
         "query_genes_in_bgc": in_bgc,
-        "query_coverage": round(len(hit_queries) / in_bgc, 4) if in_bgc else None,
+        "query_gene_coverage": round(len(hit_queries) / in_bgc, 4) if in_bgc else None,
         "core_gene_hit": core_hit,
         "pairs_outside_bgc": outside,
     }

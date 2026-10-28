@@ -1,6 +1,6 @@
 # T479 · KnownClusterBlast analogue labels: eligibility, one-to-one similarity and the choice of analogue (from T444)
 
-**Status:** todo
+**Status:** done (t479-kcb-analogue-eligibility, this commit; full `pytest -m "not integration"` 6,762 passed and the 3 job-parameter tests it failed (they pin BGC Annotate's thresholds) fixed and re-run green, `ruff` 0, web tests 1,861 passed / 0 failed and the build green, Af293 consolidation, Chemical Structure and BGC Annotate re-run on a scratch clone; the decision of T503 (the query-coverage denominator) is open and the readers beyond Step 3 are T503's)
 
 **Feature:** BGC Annotate · `context_ingest` (T269), `antismash_harvest` (T267); Step 3 reader · annotation pack 2026-10-28, lane MIBiG, position 2
 
@@ -82,3 +82,36 @@ funsuite bgc-annotate <Af293 run dir>
 - The Outcome lists each BGC whose analogue changed.
 
 Commit: `feat(bgc-annotate): KCB analogue eligibility and one-to-one similarity (T479)`
+
+## Outcome
+
+**Built** (`consolidation/mibig_label.py`, shared by BGC Mining and BGC Annotate; data dictionary §5, §1.L, §7.S; `docs/bgc_annotate.md` §13.9):
+
+- **Metrics and one-to-one similarity** (`funsuite-heuristic:kcb-coverage`, `funsuite-heuristic:mibig-one-to-one`): `ref_genes_total`, `ref_genes_hit`, `ref_genes_matched`, `similarity_one_to_one`, `overcount`, `query_genes_hit` / `query_genes_in_bgc` / `query_gene_coverage` (not the retired pre-T41 `query_coverage`), `core_gene_hit`, `pairs_outside_bgc`, from the hit's own recorded pairs, beside antiSMASH's unchanged `similarity` and `score`. A hit record needs the reference's gene count, which no pairing holds: `kcb_hit_record` and `_kcb_top_hit` now write `ref_genes_total` (`len(tags)`; `KCB_RECORD_FORMAT` 3, so a MIBiG summary written before is searched again). The scoring is untouched.
+- **Eligibility** (`funsuite-heuristic:mibig-label-eligibility`): `label_eligible` `true` | `false` | `"borderline"` (exactly 0.50) | absent (a report written before: nothing inferred) with `label_reason`, `label_failed`, `label_flags` (`ripp_core_rule_exempt`) and `known_cluster` (`curated_match` | `weak_similarity`). The four numbers are `TOOL_DEFAULTS["bgc_annotate"]` `mibig_label_*` and `metadata.mibig_label_rule` records them. `annotation_policies.yaml` is not touched (reconciliation reads no MIBiG row), so its version stays.
+- **Where it runs**: BGC Mining's merger (`judge_mibig_hits`), because Chemical Structure reads the consolidated report and never BGC Annotate (decision 30, T349). Each tool prediction's rank-1 hit is judged against the BGC's own genes and kept in its evidence (`metadata.mibig_hits[0]`; an antiSMASH prediction held none, so `tool_predictions_ranked_first` was empty for antiSMASH hits); `mibig_top_hit` is the hit that may name the BGC with the highest KnownClusterBlast score (else the best one as evidence, `false`). A hit that pairs none of a split part's genes is no hit of that part.
+- **Step 3**: `structure_routing.analog_hits` lists no MIBiG hit whose `label_eligible` is `false`; `AnalogHit` carries `label_eligible` / `label_reason` (models, `bgc.ts`, dictionary, `dataIngestion.test.mjs`). The G3 nominators still read the top hit's accession (routes are unchanged: 0 of 61).
+- **BGC Annotate**: `context_ingest` writes one `mibig_hit` row per accession a tool prediction ranked first (with `top_hit`) and the summary's `sources.mibig.known_cluster` (`curated_match`, `weak_similarity`, `no_reference_match` only when the report records that the search ran, else `not_assessed`; `funbgcs_entry_only`; `not_recorded` for an older report), worded "No qualifying match in MIBiG 4.0 or FunBGCs. Absence of a match is not evidence of novelty ..."; `antismash_harvest` judges every ranked KnownClusterBlast reference for each BGC that holds its region (ClusterCompare rows are another number and get none).
+- scipy is declared in `environment.yml` (scikit-learn already brings it); it is imported inside the matching function only.
+
+**Measured on *A. fumigatus* Af293** (`results/GCF_000002655.1` cloned to a scratch tree; `funsuite consolidate` with `origin/main` and with this branch, `--only antismash,fbgm,funbgcex,icsbgc,starfish --skip-bigscape --skip-corefinder`; `funsuite chemical-structure --skip-raichu --skip-bgc-map --skip-ripp --no-paras`; `funsuite bgc-annotate --annotators context_ingest,antismash_harvest`, so no InterProScan or any other search ran):
+
+- **The card's "14 of 27"** reproduces on the tree the card measured (the T443 part (c) split switched off for the measurement only, 53 BGCs, 27 with a top hit): under the *R. edulis* rule (3 genes, 50 % one-to-one, a core gene) **14 are `true`** and a 15th (asperipin 2a, RiPP, 2 of 4 genes) is `borderline`; 12 fail, five of them references of one or two genes at 100 % (YWA1, clavaric acid twice, choline, sesterfisherol). **With decision 56's query-coverage floor of 0.20 on the whole BGC, which the card also lists, it is 10 `true` and the borderline one**: nidulanin A, fumiquinazoline A (5 of 5 reference genes), hancockinone A and sartorypyrone A (6 of 6) cover 8 to 19 % of the 26 to 38 genes of their BGC and fail on the coverage alone. The default numbers are the card's; whether the floor should be read on the core extent (all 14 and the borderline one pass) is the principal investigator's: card T503.
+- **After the split (61 BGCs)**: base 33 BGCs with a top hit, branch 29 (a prediction that spans the parts of a split BGC gives the part that holds none of the paired genes no hit); of the 29, 11 `true`, 1 `borderline`, 17 `false`. The numbers differ from 14 of 27 because the split makes 6 more BGCs with a hit and the parts that hold a hit's genes (BGC_002b, 047a, 050b) are judged on their own genes.
+- **Gliotoxin**: base gave both BGC_044a and BGC_044b the sesterfisherol hit (BGC0002162.3, two genes, "100 %") as their MIBiG analog. The hit pairs AFUA_6G09760 and AFUA_6G09770, which are genes of BGC_044b (the terpene part) only: BGC_044b judges it `false` (`reference_below_min_genes`; 2 of 2 genes matched), BGC_044a keeps its own FunBGCeX rank-1 hit BGC0002272.2 (6 genes, `false`). Neither has a MIBiG `analog_hit`; the FunBGCs entry FBGC00058 stays.
+- **0 of 123** ranked KnownClusterBlast entries of the genome count a gene twice (any-hit equals one-to-one on all 123, and the pairs rebuild antiSMASH's `similarity` on all 123; in *R. edulis* 115 of 1,782 pairs overcounted). The 4,572 `mibig_similarity` rows of the BGC Annotate run hold none with `overcount` > 0.
+- **No ineligible hit reaches `analog_hit`** (0 of 45 BGCs with an analog hit). **`analog_hit` changed on 21 BGCs**, each losing its MIBiG entry (the FunBGCs entry stays; the BGC has none left where noted):
+  BGC_002a (no entry left), 002b, 005, 010, 012, 013a, 013b, 014, 025, 030, 033, 034, 037 (no entry left), 040, 044a, 044b, 045, 047b, 050a, 050c, 052. No route changed (0 of 61); 47 BGCs carried an analog hit, 45 do.
+- **The BGC's `mibig_top_hit` (the analogue chosen by KnownClusterBlast score among the rank-1 hits)** changed its accession on 6 BGCs, all parts of a split BGC: 002a, 013a, 047b and 050c have none now (their prediction's hit pairs none of their genes), 044a takes BGC0002272.2 and 050a BGC0000818.5 (their own predictions' hits). No unsplit BGC changed its top hit.
+
+**Left, with reasons:** T444's remainder (`self_match` / `conspecific_match`, `data_version` per hit, the translation fallback, the per-BGC search status) as the card says; no T444 task file exists, so no scope note. The readers of `label_eligible` beyond Step 3 (Chemical Classification's `mibig_chemical_class`, the web's top-hits table, the Explorer and the "Novel" tile) and the query-coverage denominator are **T503**. Candidates for the analogue are the rank-1 hits of the predictions (the card's wording): a rank-2 to rank-10 hit of a prediction is evidence in `mibig_hits` and in BGC Annotate's harvest rows but is not offered as the analogue. The RiPP rule uses the matched core genes of the tool prediction (antiSMASH's DUF3328-defined core, FunBGCeX's `RiPP PP` call): a RiPP hit with none is flagged and exempt. Unverified: a web job end to end (the contract is additive and `bgc.ts` only types the keys; no view reads them yet), and the Snakemake path (no workflow file changed).
+
+**Commands:**
+
+```bash
+conda activate funsuite-bgc-np
+python -m pytest tests/test_mibig_label.py tests/test_annotation_context.py tests/test_annotation_antismash_harvest.py tests/test_routing_analog_hint.py tests/test_mibig_blast.py -q
+funsuite consolidate results/GCF_000002655.1 --assembly data/genomes/GCF_000002655.1/GCF_000002655.1.gbff --only antismash,fbgm,funbgcex,icsbgc,starfish --skip-bigscape --skip-corefinder
+funsuite chemical-structure results/GCF_000002655.1 --skip-raichu --skip-bgc-map --skip-ripp --no-paras
+funsuite bgc-annotate results/GCF_000002655.1 --annotators context_ingest,antismash_harvest
+```

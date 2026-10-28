@@ -34,7 +34,7 @@ from funsuite_bgc_np.consolidation.mibig_label import (
     one_to_one_size,
     pairs_no_gene_of_bgc,
 )
-from funsuite_bgc_np.consolidation.models import GeneFeature, ToolEvidence
+from funsuite_bgc_np.consolidation.models import GeneFeature
 from funsuite_bgc_np.consolidation.parsers.antismash import _kcb_top_hit
 from funsuite_bgc_np.consolidation.parsers.base import RawBGC
 from funsuite_bgc_np.defaults import FIXED_SECTIONS, TOOL_DEFAULTS
@@ -128,7 +128,7 @@ class TestOneToOne:
         hit = _hit([("q1", "r1"), ("x9", "r2")], total=2)
         metrics = kcb_metrics(hit, bgc_genes=["q1", "q2"], core_genes=["q1"])
         assert (metrics["ref_genes_hit"], metrics["ref_genes_matched"], metrics["pairs_outside_bgc"]) == (1, 1, 1)
-        assert metrics["query_genes_hit"] == 1 and metrics["query_genes_in_bgc"] == 2 and metrics["query_coverage"] == 0.5
+        assert metrics["query_genes_hit"] == 1 and metrics["query_genes_in_bgc"] == 2 and metrics["query_gene_coverage"] == 0.5
 
     def test_the_pairs_are_read_from_the_hits_own_record(self):
         assert hit_pairs(_hit([("q1", "r1")], total=1)) == [("q1", "r1")]
@@ -220,7 +220,7 @@ class TestEligibility:
         assert no_size["label_eligible"] is None and no_size["label_reason"] == "not_assessable"
         assert "ref_genes_total" in no_size["label_detail"]
         metrics = kcb_metrics(_hit([("a", "r")], 4), bgc_genes=[], core_genes=[])  # a BGC with no gene record
-        assert metrics["query_coverage"] is None
+        assert metrics["query_gene_coverage"] is None
         assert label_decision(metrics, "PKS", RULE)["label_eligible"] is None
         assert label_allows(None) is None and label_allows({}) is None and label_allows({"label_eligible": None}) is None
 
@@ -279,10 +279,6 @@ class TestChoice:
         assert choose_analogue([self._judged("a", 9, None), self._judged("b", 1, True)])["accession"] == "b"
         assert choose_analogue([self._judged("a", 1, None), self._judged("b", 9, False)])["accession"] == "a"
         assert choose_analogue([]) is None
-
-
-class _Prediction(RawBGC):
-    """A tool prediction with a rank-1 hit, for ``judge_mibig_hits``."""
 
 
 def _prediction(tool: str, original_id: str, hit: dict[str, Any] | None, core: list[str], extra_hits: list[dict[str, Any]] | None = None) -> RawBGC:

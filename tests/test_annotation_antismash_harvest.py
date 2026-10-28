@@ -392,7 +392,7 @@ class TestTheHarvest:
         sester = rows[("BGC_B", "knownclusterblast:BGC0002162.3")]
         assert sester["similarity"] == 100 and sester["score"] == 8 and sester["hits"] == 2  # antiSMASH's own numbers stand
         assert (sester["ref_genes_total"], sester["ref_genes_hit"], sester["ref_genes_matched"]) == (2, 1, 1)
-        assert (sester["query_genes_hit"], sester["query_genes_in_bgc"], sester["query_coverage"]) == (1, 2, 0.5)
+        assert (sester["query_genes_hit"], sester["query_genes_in_bgc"], sester["query_gene_coverage"]) == (1, 2, 0.5)
         assert (sester["similarity_one_to_one"], sester["overcount"], sester["pairs_outside_bgc"]) == (50, 0, 1)
         assert sester["label_eligible"] is False and sester["label_reason"] == "weak_small_reference"
         assert "reference_below_min_genes" in sester["label_failed"] and sester["known_cluster"] == "weak_similarity"

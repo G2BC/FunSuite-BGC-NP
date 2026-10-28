@@ -239,7 +239,11 @@ class TestTheRows:
 REFERENCE_SIZES = {"BGC0002162.3": 2, "BGC0002272.2": 6, "BGC0001609.4": 8, "BGC0000355.5": 5}
 
 
-def _as_judged_by_the_consolidation(report: dict[str, Any], rule: LabelRule = LabelRule(3, True, 0.10, 0.50)) -> dict[str, Any]:
+#: The fixture's BGCs hold 27 and 37 genes; a floor of 0.10 lets the 5-of-5 fumiquinazoline hit name its BGC (5 of 27 = 0.19).
+TEST_RULE = LabelRule(3, True, 0.10, 0.50)
+
+
+def _as_judged_by_the_consolidation(report: dict[str, Any], rule: LabelRule = TEST_RULE) -> dict[str, Any]:
     """The fixture's report as BGC Mining writes it since T479: each rank-1 hit and each top hit judged for its BGC."""
     report = copy.deepcopy(report)
     report["metadata"]["mibig_blast"] = {
@@ -253,7 +257,7 @@ def _as_judged_by_the_consolidation(report: dict[str, Any], rule: LabelRule = La
         genes = {g["locus_tag"] for g in bgc["genes"]}
         core = {g["locus_tag"] for g in bgc["genes"] if g["is_core"]}
 
-        def judge(hit: dict[str, Any]) -> dict[str, Any]:
+        def judge(hit: dict[str, Any], genes: set[str] = genes, core: set[str] = core) -> dict[str, Any]:
             return annotate_hit({**hit, "ref_genes_total": REFERENCE_SIZES.get(hit["accession"], 8)}, bgc_genes=genes, core_genes=core, rule=rule)
 
         for prediction in bgc["tool_predictions"]:

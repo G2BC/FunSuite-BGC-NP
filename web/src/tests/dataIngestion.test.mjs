@@ -2537,6 +2537,40 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     }
   });
 
+  // T479: the keys `consolidation/mibig_label.py` writes into a MIBiG hit (METRIC_KEYS, LABEL_KEYS) and into `metadata.mibig_label_rule`
+  // are typed in bgc.ts and documented in the dictionary (section 5 and 1.L), so a field added to the producer is not left out of either.
+  it('should type and document the keys the MIBiG label rule writes into a hit and into the report metadata (T479)', () => {
+    const rule = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'consolidation', 'mibig_label.py'), 'utf-8');
+    const types = fs.readFileSync(path.join(webDir, 'src', 'types', 'bgc.ts'), 'utf-8');
+    const dictionary = fs.readFileSync(path.join(repoRoot, 'docs', 'data_dictionary.md'), 'utf-8');
+    const tuple = (name) => {
+      const match = rule.match(new RegExp(`\\n${name} = \\(([\\s\\S]*?)\\n\\)`));
+      assert.ok(match, `mibig_label.py must define ${name}`);
+      return [...match[1].matchAll(/"(\w+)"/g)].map((m) => m[1]);
+    };
+    const written = [...tuple('METRIC_KEYS'), ...tuple('LABEL_KEYS'), 'ref_genes_total', 'label_detail', 'derived_by'];
+    assert.ok(written.length >= 16);
+    const hitFields = tsInterfaceFields(types, 'MibigHit');
+    const hitSection = dictionarySection(dictionary, 'MibigHit');
+    for (const key of written) {
+      assert.ok(hitFields.includes(key), `bgc.ts MibigHit must type ${key}`);
+      assert.ok(hitSection.includes(`\`${key}\``), `the dictionary section of MibigHit must document ${key}`);
+    }
+    // the rule record: the keys of LabelRule.as_record() are the type's fields and the dictionary's rows
+    const record = [...rule.slice(rule.indexOf('def as_record')).split('def mibig_label_rule_metadata')[0].matchAll(/^ {12}"(\w+)":/gm)].map((m) => m[1]);
+    assert.ok(record.length === 8, `as_record() writes 8 keys, found ${record.length}`);
+    assert.deepStrictEqual([...tsInterfaceFields(types, 'MibigLabelRuleMetadata')].sort(), [...record].sort());
+    const section = dictionarySection(dictionary, 'MibigLabelRuleMetadata');
+    for (const key of record) assert.ok(section.includes(`\`${key}\``), `the dictionary must document metadata.mibig_label_rule.${key}`);
+    // the four numbers are the ones TOOL_DEFAULTS holds, and a label is never typed as a novelty claim
+    const defaults = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'defaults.py'), 'utf-8');
+    for (const [name, value] of [['mibig_label_min_ref_genes', '3'], ['mibig_label_require_core_match', 'True'], ['mibig_label_min_query_coverage', '0.20'], ['mibig_label_min_similarity_one_to_one', '0.50']]) {
+      assert.match(defaults, new RegExp(`"${name}": ${value},`), `TOOL_DEFAULTS must hold ${name} ${value}`);
+      assert.ok(section.includes(`\`${name}\``), `the dictionary must name ${name}`);
+    }
+    assert.doesNotMatch(types.slice(types.indexOf('known_cluster?:'), types.indexOf('known_cluster?:') + 90), /novel/i);
+  });
+
   it('should read MIBiG hit scores through the shared helper, never the raw field', () => {
     const srcDir = path.join(webDir, 'src');
     const offenders = [];
