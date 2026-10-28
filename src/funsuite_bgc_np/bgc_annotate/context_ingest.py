@@ -67,6 +67,7 @@ from ..consolidation.mibig_label import (
     KNOWN_CLUSTER_STATUSES,
     kcb_order,
     known_cluster_wording,
+    pairs_no_gene_of_bgc,
 )
 from ..consolidation.parsers.antismash import AntiSMASHParser
 from ..consolidation.parsers.cassis import CASSISParser
@@ -743,6 +744,10 @@ class _Reader:
         search = (self.report.metadata or {}).get("mibig_blast")
         search_status = search.get("status") if isinstance(search, dict) else None
         known: dict[str, Any] = {}
+        # FunBGCeX's Similar BGC is a FunBGCs entry this rule does not judge: a BGC with one and no MIBiG hit is not told
+        # "no qualifying match in FunBGCs"
+        funbgcs_only = sorted(b.consolidated_id for b in self.report.bgcs if b.consolidated_id in without and b.funbgcs_similar_bgc is not None)
+        without_any = [b for b in without if b not in funbgcs_only]
         if search_status == "skipped":
             reason = search.get("reason") or "the MIBiG search was skipped"
             known["not_assessed"] = {
@@ -755,7 +760,13 @@ class _Reader:
                 "why": "the consolidated report records no MIBiG search (a report written before T431)",
             }
         else:
-            by_status[KNOWN_CLUSTER_NONE] = sorted(without)
+            by_status[KNOWN_CLUSTER_NONE] = sorted(without_any)
+            if funbgcs_only:
+                known["funbgcs_entry_only"] = {
+                    "bgcs": funbgcs_only,
+                    "why": "no MIBiG hit, and FunBGCeX names a FunBGCs entry (funbgcs_similar_bgc), which this rule does not judge: "
+                    "no known_cluster status is given",
+                }
         known.update(
             {
                 status: {"bgcs": sorted(ids), "wording": known_cluster_wording(status, data_version=data_version)}
@@ -788,7 +799,7 @@ class _Reader:
         out: dict[str, list[tuple[str, dict[str, Any]]]] = {}
         for prediction in bgc.tool_predictions:
             first = _ranked_first_hit(prediction)
-            if first is not None and not is_funbgcs_accession(str(first["accession"])):
+            if first is not None and not is_funbgcs_accession(str(first["accession"])) and not pairs_no_gene_of_bgc(first):
                 out.setdefault(str(first["accession"]), []).append((prediction.original_id, first))
         out.setdefault(str(top["accession"]), [])
         return out

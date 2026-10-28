@@ -332,6 +332,21 @@ def annotate_hit(
 # ------------------------------------------------------------------------------------------------------------------------
 
 
+def pairs_no_gene_of_bgc(hit: Mapping[str, Any] | None) -> bool:
+    """Whether a judged hit records pairs and none of them is a gene of the BGC it was judged for.
+
+    That is the hit of a prediction that spans the parts of a split BGC (T443 part c) seen from the part that holds none of
+    the paired genes: it is no hit of this BGC, so it is neither the BGC's analogue nor one of its ``mibig_hit`` rows (it stays
+    in the evidence of the prediction). A hit that records no pairs, and a BGC with no gene record, are not this case.
+    """
+    return (
+        bool(hit)
+        and hit.get("query_genes_in_bgc") is not None  # a BGC with no gene record cannot say a pair lies elsewhere
+        and hit.get("query_genes_hit") == 0
+        and bool(hit.get("pairs_outside_bgc"))
+    )
+
+
 def label_allows(hit: Mapping[str, Any] | None) -> bool | None:
     """Whether a hit may name its BGC: ``True`` (``true`` or ``"borderline"``), ``False``, or ``None`` when it records no
     eligibility (a report written before T479, or a hit that could not be assessed): the caller then does what it always did.

@@ -724,6 +724,15 @@ class TestParsers:
             "method": "upstream:antiSMASH@8.0.4",
         }
 
+    def test_an_older_antismash_json_without_the_reference_tags_records_no_size(self):
+        """T479: ``ref_genes_total`` is ``len(tags)``; a ranking entry without them is not given a size."""
+        from funsuite_bgc_np.consolidation.parsers.antismash import _kcb_top_hit
+
+        reference = {"accession": "BGC0000001.1", "cluster_label": "c1", "description": "x", "cluster_type": "PKS"}
+        scoring = {"hits": 1, "core_gene_hits": 0, "core_bonus": 0, "synteny_score": 0, "blast_score": 10.0, "similarity": 50, "pairings": []}
+        assert _kcb_top_hit(reference, scoring)["ref_genes_total"] is None
+        assert _kcb_top_hit({**reference, "tags": ["a", "b", "c"]}, scoring)["ref_genes_total"] == 3
+
     def test_antismash_similarity_zero_is_not_replaced_by_blast_score(self):
         """A 0 % similarity is a value, not a gap to fill with the cumulative bit score."""
         from funsuite_bgc_np.consolidation.parsers.antismash import _kcb_top_hit

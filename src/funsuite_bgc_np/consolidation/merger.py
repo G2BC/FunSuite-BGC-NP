@@ -22,7 +22,7 @@ from .consolidator import (
 )
 from .core_extent import apply_core_to_genes, compute_core_extent, envelope_extent
 from .detector_support import compute_gene_support
-from .mibig_label import LabelRule, annotate_hit, choose_analogue
+from .mibig_label import LabelRule, annotate_hit, choose_analogue, pairs_no_gene_of_bgc
 from .models import (
     BgcAnchor,
     CassisBoundaryEvidence,
@@ -138,7 +138,9 @@ def judge_mibig_hits(
     ranked hits FunSuite's search kept after it, as ``metadata["mibig_hits"]`` (an antiSMASH prediction held none until now,
     so ``tool_predictions_ranked_first`` of BGC Annotate's ``mibig_hit`` could not name it). Nothing of a ``RawBGC`` is
     changed, because a split BGC's parts share their predictions (T443 part c) and judge the same hit for different genes.
-    The analogue is :func:`~funsuite_bgc_np.consolidation.mibig_label.choose_analogue` over the rank-1 hits.
+    The analogue is :func:`~funsuite_bgc_np.consolidation.mibig_label.choose_analogue` over the rank-1 hits, leaving out a
+    hit none of whose recorded pairs is a gene of this BGC: the prediction spans a split BGC (T443 part c), the hit belongs to
+    the part that holds the paired genes, and the other part has no hit.
     """
     rule = LabelRule.from_defaults()
     bgc_genes = {gene.locus_tag for gene in genes}
@@ -155,6 +157,8 @@ def judge_mibig_hits(
             judged_first,
             *(annotate_hit(hit, bgc_genes=bgc_genes, core_genes=core, rule=rule) for hit in later),
         ]
+        if pairs_no_gene_of_bgc(judged_first):
+            continue  # every pair lies on another part of a split BGC: it stays in the evidence above, but is no hit of THIS BGC
         firsts.append(judged_first)
     chosen = choose_analogue(firsts)
     return dict(chosen) if chosen is not None else None
