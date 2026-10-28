@@ -226,7 +226,7 @@ def annotated(tmp_path_factory) -> tuple[Path, BgcAnnotateReport]:
 
 
 class TestTheContract:
-    def test_it_owns_the_four_localization_types_of_the_vocabulary(self):
+    def test_it_owns_the_six_localization_types_of_the_vocabulary(self):
         vocab = vocabulary()
         owned = {
             name: emitter.evidence_class
@@ -239,6 +239,9 @@ class TestTheContract:
             "tm_topology": "ml_prediction",
             "subcellular_location": "ml_prediction",
             "peroxisomal_signal": "rule_based_inference",
+            # T481: the ER-retention rule and the rows of T482's full-length check
+            "er_retention_signal": "rule_based_inference",
+            "tm_topology_check": "rule_based_inference",
         }
         assert vocab.annotators[ANNOTATOR]["default"] is True and vocab.annotators[ANNOTATOR]["card"] == "T275"
 
@@ -524,8 +527,17 @@ class TestTheContainerAndTheTopologyCheck:
         [note] = [w.message for w in report.bgc_annotate_warnings if "no full-length topology" in w.message]
         assert note.startswith("DeepTMHMM2 gave no full-length topology for 2 protein(s) of the scope")
         assert "AFUA_6G03480" in note and "AFUA_6G08480" in note and "card T501" in note
-        # the check judges and records; the rows of the annotator are DeepTMHMM2's own matches, unchanged
-        assert _table(sample) == _table(full_sample)
+        # the check judges and records; DeepTMHMM2's own matches are unchanged, and each protein it named has one tm_topology_check row
+        # (T481), the problem in its qualifiers, which reconciliation reads as "not assessed"
+        checks = [row for row in _table(sample) if row["feature_type"] == "tm_topology_check"]
+        assert sorted(row["locus_tag"] for row in checks) == ["AFUA_6G03480", "AFUA_6G08480"]
+        assert {(r["feature_id"], r["level_hint"], r["method"], r["tool"]) for r in checks} == {
+            ("funsuite:DEEPTMHMM2_NO_FULL_LENGTH_TOPOLOGY", "E5", "funsuite-heuristic:deeptmhmm2-full-length-check", "funsuite")
+        }
+        by_tag = {row["locus_tag"]: row["qualifiers"]["problem"] for row in checks}
+        assert by_tag["AFUA_6G03480"] == "DeepTMHMM2 wrote no prediction for it" and by_tag["AFUA_6G08480"].startswith("its topology string")
+        assert [row for row in _table(sample) if row["feature_type"] != "tm_topology_check"] == _table(full_sample)
+        assert not [row for row in _table(full_sample) if row["feature_type"] == "tm_topology_check"]
         assert _runs(report)["DeepTMHMM2"].status == "done" and report.status == "annotated"
         # the run of the scope carries the same verdict for readers that look at the record
         run = json.loads((sample / "bgc_annotate" / "interproscan" / RECORD).read_text(encoding="utf-8"))

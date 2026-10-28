@@ -159,6 +159,17 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
         # more than 14 GB of RAM) is refused. `funsuite setup` writes it into InterProScan's `licensed.conf`, the run record and the
         # `interproscan_ingest` cache key name it (`licensed`), so another mode is another InterProScan run.
         "signalp6_mode": "fast",
+        # Localisation (T481, annotation pack of 2026-10-28, comparison rows C04-C10; policies 1.14.0). `localization_partial_min_fraction`:
+        # DeepLoc 2.1's Fast model reads at most 1,022 residues (the first and last 511 of a longer protein), so a call that rests on
+        # less than this fraction of the sequence (residues_read / length) is flagged `localization_partial_sequence` and the gene's
+        # summary says what share it was made from (0.5: the card's; the comparison on Af293 found 26 of 27 PKS + NRPS proteins clipped, median share read 0.46).
+        # `gpi_proxy_min_ppv`: the fewest positive predictive value the GPI proxy (SignalP Sec/SPI plus DeepLoc's membrane type "Lipid
+        # anchor", `funsuite-heuristic:gpi-proxy-deeploc-lipid-anchor`) must have measured against Swiss-Prot Fungi's experimentally
+        # evidenced GPI anchors (`tests/benchmark/gpi_proxy_calibration.py`, recorded in `resources/localization/gpi_proxy_calibration.json`)
+        # for reconciliation to use it: below it, or with no measurement for the DeepLoc copy that made the rows, the proxy is recorded
+        # on the gene and not used, and a secretion class that needs it is `gpi_not_assessed` (decision 58, U6; the card's 0.80).
+        "localization_partial_min_fraction": 0.5,
+        "gpi_proxy_min_ppv": 0.80,
         # Reconciliation (T279, spec §6.2): the switches of the decision cards, each at the spec's behaviour until its card
         # is decided and then at the user's answer (decision 42: T340, T342); a switch is applied by reconciliation alone
         # (the rows are unchanged).
