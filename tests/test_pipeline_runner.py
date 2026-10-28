@@ -1655,6 +1655,7 @@ def real_consolidation(worker, monkeypatch, tmp_path):
             mix=False,
             version="2.0.3",
             reused=False,
+            mibig_version=None,
         )
 
     def corefinder_run(input_dir, output_dir, **kwargs):
@@ -2123,6 +2124,9 @@ def test_the_recorded_thresholds_are_the_defaults_of_the_functions_the_job_calls
     assert record["mibig_blast"]["min_query_protein_length"] == mibig_blast.MIN_QUERY_PROTEIN_LENGTH
     assert record["bigscape"]["hash_seed"] == bigscape.BIGSCAPE_HASH_SEED
     assert record["bigscape"]["numpy_seed"] == bigscape.BIGSCAPE_NUMPY_SEED
+    # T451, decision 56: a web job is one genome; it compares with the pinned MIBiG set and reports no gcf_id
+    assert record["bigscape"]["mibig_version"] == bigscape.MIBIG_VERSION == "4.0"
+    assert record["bigscape"]["gcf_min_genomes"] == bigscape.GCF_MIN_GENOMES == 2
 
 
 def test_the_consensus_tier_limits_are_the_ones_the_merger_applies():
@@ -2349,7 +2353,7 @@ def test_the_job_log_states_the_thresholds_before_the_first_tool_and_says_where_
     log = "\n".join(run().logs)
 
     assert log.index("All pre-flight checks passed") < log.index("Thresholds in force") < log.index("Started Tool")
-    assert "[parameters] bgc_mining bigscape: run=true, cutoff=0.3, classify=\"category\", hash_seed=\"0\", numpy_seed=0" in log
+    assert "[parameters] bgc_mining bigscape: run=true, cutoff=0.3, classify=\"category\", hash_seed=\"0\", numpy_seed=0, mibig_version=\"4.0\", gcf_min_genomes=2" in log
     assert (
         "[parameters] bgc_mining consolidation: min_overlap_bp=1, min_overlap_fraction=0.0, captain_max_distance_bp=1000, "
         "consensus_tier_min_tools={\"High\": 4, \"Medium\": 2}"
@@ -3731,3 +3735,15 @@ def test_the_record_states_bgc_annotates_interproscan_run_as_the_annotator_runs_
     assert record["smips"] == {"applications": ["PROSITE-patterns", "SUPERFAMILY", "Pfam", "SMART", "NCBIFAM"]}
     assert "interproscan" not in _parameters()["bgc_mining"]
     assert not hasattr(pipeline_runner, "interproscan_card_status"), "BGC Mining has no InterProScan card any more"
+
+
+def test_the_bigscape_card_of_one_genome_counts_reference_families_and_never_gcfs():
+    """T451: the card's line is worded from ``metadata.bigscape`` alone; a cohort run and a record written before T451 keep the GCF wording."""
+    from funsuite_bgc_np.server.pipeline_runner import _bigscape_card_text
+
+    base = {"method": "upstream:big-scape@2.0.3", "classify": "category", "cutoff": 0.3, "records_staged": 123, "records_in_gcfs": 44, "gcf_count": 20}
+    one = _bigscape_card_text({**base, "genomes": 1, "gcf_reported": False, "mibig_version": "4.0", "bgcs_with_reference_family": 17})
+    assert "GCF" not in one and "17 BGC(s) share a family with a MIBiG 4.0 entry" in one and "one genome: no gcf_id" in one
+    assert "no MIBiG references were compared" in _bigscape_card_text({**base, "genomes": 1, "gcf_reported": False})
+    assert "20 GCF(s)" in _bigscape_card_text({**base, "genomes": 3, "gcf_reported": True, "mibig_version": "4.0"})
+    assert "20 GCF(s)" in _bigscape_card_text(base)

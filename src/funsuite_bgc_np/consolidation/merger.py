@@ -29,6 +29,8 @@ from .models import (
     FunbgcsSimilarBgc,
     GeneFeature,
     MobilomeContext,
+    ReferenceFamily,
+    ReferenceFamilyMember,
     SplitDecision,
     StarfishCaptain,
     ToolEvidence,
@@ -41,6 +43,87 @@ from .ontology import (
 )
 from .parsers.base import RawBGC
 from .split import SplitParameters, anchors_of_part, part_ids, plan_split, split_rule_version
+
+
+def merge_reference_family(predictions: Sequence[RawBGC]) -> ReferenceFamily | None:
+    """The MIBiG entries in the BiG-SCAPE families of a consolidated BGC's tool predictions (T451), or ``None``.
+
+    Each prediction's staged record may sit in a family that holds MIBiG entries
+    (:func:`~funsuite_bgc_np.bigscape.annotate_raw_bgcs_with_bigscape`); an entry that two of them reach is listed once, with
+    the smallest pair distance BiG-SCAPE wrote for it (an entry reached with no pair last) and every record and tool that
+    reached it. Nothing is scored: the order is BiG-SCAPE's distance and then the accession.
+    """
+    entries: dict[str, dict[str, Any]] = {}
+    run: dict[str, Any] = {}
+    for p in predictions:
+        for member in p.metadata.get("reference_family") or []:
+            run = run or p.metadata.get("reference_family_run") or {}
+            entry = entries.setdefault(
+                member["accession"], {**{k: member.get(k) for k in ("family_id", "distance", "jaccard", "adjacency", "dss")}, "via_records": [], "via_tools": []}
+            )
+            if member.get("distance") is not None and (entry["distance"] is None or member["distance"] < entry["distance"]):
+                entry.update({k: member.get(k) for k in ("family_id", "distance", "jaccard", "adjacency", "dss")})
+            if member["via_record"] not in entry["via_records"]:
+                entry["via_records"].append(member["via_record"])
+            if member["via_tool"] not in entry["via_tools"]:
+                entry["via_tools"].append(member["via_tool"])
+    if not entries:
+        return None
+    ordered = sorted(entries.items(), key=lambda kv: (kv[1]["distance"] is None, kv[1]["distance"] or 0.0, kv[0]))
+    members = [ReferenceFamilyMember(accession=accession, **entry) for accession, entry in ordered]
+    return ReferenceFamily(
+        method=run["method"],
+        mibig_version=run["mibig_version"],
+        cutoff=run["cutoff"],
+        family_ids=sorted({m.family_id for m in members}),
+        references=members,
+    )
+
+
+def _base_accession(accession: str) -> str:
+    """A MIBiG accession without its version suffix (``BGC0001067.5`` and ``BGC0001067`` are one entry)."""
+    return accession.split(".")[0]
+
+
+def part_predictions(predictions: Sequence[RawBGC], start: int, end: int) -> tuple[list[RawBGC], list[RawBGC]]:
+    """``(own, spanning)``: the predictions that lie wholly inside the part ``start``-``end`` of a split BGC, and the others, which
+    overlap it and reach into another part (the antiSMASH region, a FunBGCeX cluster that holds two anchors). A record of the first kind
+    belongs to the part alone; a record of the second is shared by every part it spans (T443 part c)."""
+    own = [p for p in predictions if start <= p.start and p.end <= end]
+    return own, [p for p in predictions if not (start <= p.start and p.end <= end)]
+
+
+def part_reference_family(
+    predictions: Sequence[RawBGC], genes: Sequence[GeneFeature], start: int, end: int
+) -> tuple[ReferenceFamily | None, list[str]]:
+    """``(reference family, accessions left out)`` of the part ``start``-``end`` of a split BGC (T443 part c, T451).
+
+    BiG-SCAPE puts each *record* in a family, so what a family says belongs to the part only for a record that lies wholly inside
+    it. The MIBiG entries reached through the part's own records are the part's. An entry reached only through a record that spans
+    the cut is the part's only when antiSMASH's KnownClusterBlast paired that entry with a gene of the part (the donor pairings of
+    the antiSMASH regions among ``predictions``, by accession without version); an entry with no such pairing cannot be placed in
+    one part (no pairing at all) and is **left out of every part's family** and returned, sorted, so the BGC can say so: nothing is copied from the
+    whole and nothing is guessed.
+    """
+    own, spanning = part_predictions(predictions, start, end)
+    paired: dict[str, set[str]] = {}
+    for p in predictions:
+        if p.antismash_structure is not None:
+            for donor in p.antismash_structure.donors:
+                paired.setdefault(_base_accession(donor.accession), set()).update(donor.genes)
+    tags = {gene.locus_tag for gene in genes}
+    kept = list(own)
+    for p in spanning:
+        members = p.metadata.get("reference_family") or []
+        placed = [m for m in members if paired.get(_base_accession(m["accession"]), set()) & tags]
+        if placed:
+            kept.append(p.model_copy(update={"metadata": {**p.metadata, "reference_family": placed}}))
+    family = merge_reference_family(kept)
+    held = {m.accession for m in family.references} if family is not None else set()
+    unplaced = {
+        m["accession"] for p in spanning for m in (p.metadata.get("reference_family") or []) if not paired.get(_base_accession(m["accession"]))
+    }
+    return family, sorted(unplaced - held)
 
 
 def mibig_hit_score(hit: dict[str, Any]) -> float:
@@ -310,13 +393,26 @@ class ConsensusMerger:
             ):
                 funbgcs_entry = entry
 
-        # Check GCF ID assigned from BiG-SCAPE
+        # Check GCF ID assigned from BiG-SCAPE. A part of a split BGC (T443 part c) takes the family of its own records first; a record
+        # that spans the cut belongs to every part it spans, so its family is the part's only when no own record has one, and the BGC says so.
+        own, spanning = part_predictions(predictions, max_start, max_end) if split_from else (list(predictions), [])
         assigned_gcf: str | None = None
-        for p in predictions:
+        gcf_from: str | None = None
+        for p in [*own, *spanning]:
             gcf = p.metadata.get("gcf_id") or p.metadata.get("bigscape_family")
             if gcf:
                 assigned_gcf = gcf
+                gcf_from = f"{p.tool_name}:{p.original_id}" if p in spanning else None
                 break
+
+        reference_family_left_out: list[str] = []
+        if split_from:
+            reference_family, reference_family_left_out = part_reference_family(predictions, genes, max_start, max_end)
+        else:
+            reference_family = merge_reference_family(predictions)
+        for evidence in tool_evidences:  # the BGC's reference_family holds them once, with the records they came through (T451)
+            evidence.metadata.pop("reference_family", None)
+            evidence.metadata.pop("reference_family_run", None)
 
         # The two nested extents (T443 part b): the envelope is the span and the genes above, the core the genes the detectors
         # agree on inside it. Every gene's detector_support then says whether it is in the core and why. Nothing above changes.
@@ -368,6 +464,10 @@ class ConsensusMerger:
         }
         if assigned_gcf:
             meta_dict["gcf_id"] = assigned_gcf
+        if gcf_from:  # a part whose family is that of a record spanning the cut (shared with the other parts)
+            meta_dict["gcf_id_from"] = gcf_from
+        if reference_family_left_out:  # entries reached only through a record spanning the cut that no pairing places in this part
+            meta_dict["reference_family_unplaced"] = reference_family_left_out
 
         return ConsolidatedBGC(
             consolidated_id=bgc_id,
@@ -389,6 +489,7 @@ class ConsensusMerger:
             tool_predictions=tool_evidences,
             mobilome=mobilome,
             gcf_id=assigned_gcf,
+            reference_family=reference_family,
             mibig_top_hit=top_mibig,
             funbgcs_similar_bgc=funbgcs_entry,
             method=CONSENSUS_SWEEP_METHOD,

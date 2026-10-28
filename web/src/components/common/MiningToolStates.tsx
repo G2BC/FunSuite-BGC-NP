@@ -4,6 +4,7 @@ import type { ConsolidatedBGC, ConsolidatedSampleReport } from '../../types/bgc'
 import { ToolStateChip } from './ToolStateNote';
 import { TOOL_NOTES_SHOWN } from '../../utils/toolRuns';
 import { topBioactivityScore } from '../../utils/bioactivityScores';
+import { noReferenceFamilyWords, readBigscapeMetadata, referenceFamilyView, referenceRun, singleGenomeRun } from '../../utils/bigscapeNetwork';
 import {
   MINING_CHIP_TONE,
   MINING_NOT_IN_REPORT_TEXT,
@@ -186,17 +187,50 @@ export const NoGcfCell: React.FC<{ report: ConsolidatedSampleReport; pointToPage
   return <MiningStateWord word={words.word} reason={words.title} describedBy={!words.ran && pointToPage ? miningRowId('bigscape') : undefined} />;
 };
 
+/**
+ * The cell of the Explorer's "MIBiG reference family" column (T451): the MIBiG entries in the BiG-SCAPE family of the BGC, each with the
+ * distance BiG-SCAPE wrote for the pair (or "in family" where the entry is in the family through another record) and the family id; the
+ * first two, then a count. A BGC with none says "None" or "Not recorded" with the recorded sentence, never a blank.
+ */
+export const ReferenceFamilyCell: React.FC<{ report: ConsolidatedSampleReport; bgc: ConsolidatedBGC }> = ({ report, bgc }) => {
+  const family = referenceFamilyView(bgc);
+  if (!family) {
+    const words = noReferenceFamilyWords(readBigscapeMetadata(report));
+    return <MiningStateWord word={words.word} reason={words.title} describedBy={undefined} />;
+  }
+  const shown = family.entries.slice(0, 2);
+  const more = family.entries.length - shown.length;
+  return (
+    <div className="flex flex-col items-start gap-1" data-testid="reference-family-cell">
+      <ul className="space-y-0.5">
+        {shown.map((entry) => (
+          <li key={entry.accession} className="text-xs text-slate-800 dark:text-slate-200 [overflow-wrap:anywhere]">
+            <span className="font-mono font-semibold">{entry.accession}</span>{' '}
+            <span className="text-slate-700 dark:text-slate-300">
+              {entry.distance !== null ? `distance ${entry.distance.toFixed(2)}` : 'in family'} · {entry.familyId}
+            </span>
+          </li>
+        ))}
+      </ul>
+      {more > 0 && <span className="text-xs text-slate-700 dark:text-slate-300">and {more} more at cutoff {family.cutoff}</span>}
+    </div>
+  );
+};
+
 // ---------------------------------------------------------------------------------------------------------------------
 // The Explorer: columns it does not draw, and cells that carry a state word
 // ---------------------------------------------------------------------------------------------------------------------
 
 /** What the Explorer table decides from the dataset: which of its optional columns it draws. One place, so the head, the rows and the note agree. */
-export function explorerColumns(report: ConsolidatedSampleReport): { captain: boolean; gcf: boolean; qed: boolean; topBioactivity: boolean } {
+export function explorerColumns(report: ConsolidatedSampleReport): { captain: boolean; gcf: boolean; reference: boolean; qed: boolean; topBioactivity: boolean } {
   const bgcs = report.bgcs ?? [];
   const gcfRan = miningStates(report).find((s) => s.tool === 'bigscape')?.kind === 'ran';
+  const run = readBigscapeMetadata(report);
   return {
     captain: starfishRan(starfishRunState(report)),
-    gcf: gcfRan === true,
+    // One genome writes no gcf_id (T451): the GCF ID column is replaced by the MIBiG reference family column
+    gcf: gcfRan === true && singleGenomeRun(run) === null,
+    reference: referenceRun(run) !== null,
     qed: bgcs.some((b) => typeof b.bioactivity_properties?.qed === 'number'),
     topBioactivity: bgcs.some((b) => topBioactivityScore(b.bioactivity_properties) !== null),
   };
@@ -268,7 +302,11 @@ export const ExplorerStatesNote: React.FC<{ report: ConsolidatedSampleReport }> 
   }
   const mibig = byTool('mibig_blast');
   if (mibig.kind === 'skipped' || mibig.kind === 'not_in_report') notes.push(miningNote('mibig', 'Top MIBiG Hit', mibig));
-  if (!columns.gcf) notes.push(miningNote('gcf', 'GCF ID', byTool('bigscape')));
+  if (!columns.gcf) {
+    // One genome: the column is not drawn because BiG-SCAPE's families of one genome are not GCFs, in the producer's words (T451)
+    const single = singleGenomeRun(readBigscapeMetadata(report));
+    notes.push(miningNote('gcf', 'GCF ID', byTool('bigscape'), single ? (single.reason ?? NO_REASON_RECORDED) : byTool('bigscape').reason));
+  }
   const bioactivity = summarizeStep(bgcs, 'bioactivity_properties');
   const admet = bioactivity.find((s) => s.tool === 'admet_ai') as ToolSummary;
   const scores = bioactivity.find((s) => s.tool === 'bioactivity_scores') as ToolSummary;

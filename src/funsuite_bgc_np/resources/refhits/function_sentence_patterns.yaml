@@ -1,0 +1,295 @@
+# The reviewed patterns that read a UniProtKB/Swiss-Prot FUNCTION sentence as a claim (T445, plan section 7 "Q3", board decision 56).
+#
+# Read by src/funsuite_bgc_np/refhits_claims.py when `funsuite setup --tools refhits` builds the Swiss-Prot Fungi reference
+# table: each sentence of an entry's FUNCTION comment becomes one claim with ONE category, and only an experimentally
+# evidenced (ECO:0000269) claim of the category `activity` (or an experimentally evidenced CATALYTIC ACTIVITY line) makes the
+# reference `experimental`, the E1 path of reference_homology (spec docs/bgc_annotate.md section 5, P1). Everything else an
+# experiment says about an entry stays on the reference as a qualifier (`experimental_claims`) and is E3 at most.
+#
+# CURATION STATUS: `proposed`. Decision 56 leaves the verb and pattern lists to the PI ("the PI approves the verb and pattern
+# lists"); until the PI approves them they are the implementing agent's reading of the Swiss-Prot corpus, checked on the
+# sample of tests/fixtures/annotation/claims/validation_sample.tsv (a single annotator's reading so far: see the T445 card).
+# `version` is in the reference table's manifest and its sha256 is in the annotator's cache key, so a change here rebuilds
+# the databases (BUILDER_VERSION) and annotates every protein again. Change the file only together with its version.
+#
+# Reading rules, in order (the code in refhits_claims.py is the one place they are applied):
+#   1. The attribution: UniProt writes the evidence of a FUNCTION comment once, as a trailing group {ECO:0000269|PubMed:1, ...},
+#      and attributes each sentence inline: "(PubMed:149131)", "(By similarity)", "(Probable)". A sentence is evidenced by the
+#      codes the group gives the PubMed ids it cites; a sentence that cites nothing in a comment that cites elsewhere has the
+#      evidence no other sentence cites; in a comment that cites nowhere every sentence has the group (the evidence applies
+#      to the whole text). A sentence whose cited id is not in the group has no evidence.
+#   2. localisation, then phenotype, then (membership vs activity), then other: the first category that matches is the claim's. A
+#      sentence with an activity pattern in it is judged for localisation and phenotype on the activity's own clause only.
+#   3. A membership pattern wins over an activity pattern, unless the protein is the subject of one of
+#      `membership_exception_verbs` ("catalyzes"), which keeps the sentence `activity`.
+#   4. A sentence is `activity` only when the protein itself is the agent (a subject form below) of a verb of the list and no
+#      negation is in the clause; a hedge inside that clause makes it `activity_hedged` (an `activity` that supports E2 or E3
+#      only: reference_homology gives it no E1).
+#   5. A verb of kind `regulation` (and `transport` verbs need no more) is an `activity` only with a direct-control or
+#      DNA-binding statement in the sentence (`regulation_direct_terms`): a regulator's knockout phenotype is not an assay.
+
+version: "1.0.0"
+curation_status: proposed
+curated_by: "implementing agent (T445); the verb and pattern lists wait for the PI's approval (decision 56)"
+
+# The category names a claim can have (`activity_hedged` is an activity with a hedge inside its clause).
+categories: [activity, activity_hedged, pathway_membership, phenotype, localisation, other]
+
+# The evidence code that counts as experimental (ECO:0000269, "experimental evidence used in manual assertion").
+experimental_code: "ECO:0000269"
+
+# Sentence boundaries: a full stop, `!` or `?` followed by a space and a capital letter, digit or bracket. A stop that ends one of
+# these abbreviations does not end a sentence.
+abbreviations: ["e.g.", "i.e.", "vs.", "cf.", "al.", "sp.", "spp.", "var.", "subsp.", "f.", "ca.", "approx.", "no.", "nos.", "fig.", "ref.", "st.", "viz."]
+
+# The inline attribution of a sentence, as UniProt writes it: "(PubMed:1, PubMed:2)", "(Ref.3)", "(By similarity)", "(Probable)".
+attribution_tokens: ["PubMed:\\d+", "Ref\\.\\d+", "By similarity", "Probable", "Publicly available"]
+
+# Words that make an activity clause a hypothesis. A hedge in the clause of the activity verb gives `activity_hedged`.
+hedges:
+  - probably
+  - possibly
+  - presumably
+  - putative
+  - putatively
+  - predicted
+  - potentially
+  - potential
+  - likely
+  - may
+  - might
+  - could
+  - perhaps
+  - appears
+  - appear
+  - seems
+  - seem
+  - suggested
+  - suggests
+  - proposed
+  - hypothesized
+  - hypothesised
+  - speculated
+  - thought
+  - believed
+  - expected
+  - candidate
+  - tentatively
+  - unknown
+  - unclear
+  - uncertain
+  - implied
+
+# A negation in the clause of the activity verb: not an activity claim (category `other`).
+negations:
+  - not
+  - "no"  # quoted: an unquoted no is YAML's false
+  - cannot
+  - neither
+  - nor
+  - unable
+  - fails
+  - failed
+  - lacks
+  - lacking
+  - without
+  - never
+
+# The clause of a verb starts after the last of these before the verb and ends at the first of these after it, or at the first comma
+# after the verb (what the verb takes as its object): a hedge or a negation counts only inside the verb's own clause, so
+# "Catalyzes X, probably via Y" and "Binds X and may stabilize Y" are not hedged claims of activity.
+clause_boundaries: [";", ":", " - ", ", but ", ", whereas ", ", while ", ", although ", ", though ", ", however", " whereas ", " although ", " and may ", " and might ", " and could ", " and probably ", " and possibly ", " and likely ", " and putatively ", " whose "]
+
+# What may open a sentence before its subject ("Finally, the O-methyltransferase adaD performs ..."): skipped when the subject
+# form is looked for.
+connectives: [then, finally, subsequently, next, first, firstly, secondly, thirdly, thereafter, however, additionally, moreover, further, afterwards, alternatively, in addition, in parallel, in turn, in contrast, in the first step, in the second step, in the next step, in the final step, in the last step, in vitro, in vivo, once formed, once synthesized]
+
+# A leading prepositional phrase ("Within the pathway, gedA methylates ...") is skipped like a connective when the subject form is
+# looked for.
+leading_phrase: "^(?:within|in|during|after|before|at|upon|following|under|for|as|from|together with|along with|with|in conjunction with|in association with)\\b[^.;:,]{1,60},\\s+"
+
+# The adverbs that may stand between a subject and its verb ("also catalyzes", "specifically binds"). The hedging ones are in
+# `hedges` as well: a hedge in the verb's clause makes the claim `activity_hedged`.
+adverbs: [also, then, subsequently, positively, negatively, strongly, weakly, partially, robustly, potently, rapidly, slowly, tightly, cooperatively, exclusively, predominantly, particularly, specifically, directly, further, firstly, finally, thus, therefore, additionally, selectively, efficiently, preferentially, readily, spontaneously, only, first, next, mainly, mostly, in vitro, in vivo, probably, possibly, presumably, likely, potentially]
+
+# The modal and auxiliary phrases that take the BASE form of a verb ("may catalyze", "is able to bind", "has been shown to
+# oxidize"); a bare base form at the start of a sentence is never read as a verb ("Transport of ions ..." is a noun).
+modals: [may, might, could, can, would, will, should, must, is able to, are able to, was able to, is shown to, are shown to, was shown to, were shown to, has been shown to, have been shown to, is reported to, is thought to, is proposed to, is predicted to, is believed to, appears to, seems to]
+
+# The nouns of a chemical transformation, for the sentences that name the agent of a step instead of using a verb ("the
+# oxidation of C17 by the cytochrome P450 monooxygenase psoD", "helB3-mediated oxidation", "adaD performs the O-methylation").
+# Only with the protein's own name as the agent (subject form `own_nominal`).
+nouns: [oxidation, reduction, hydroxylation, dehydroxylation, methylation, demethylation, acetylation, deacetylation, acylation, phosphorylation, dephosphorylation, glycosylation, glucosylation, prenylation, halogenation, chlorination, bromination, hydrolysis, cleavage, conversion, transformation, transfer, condensation, cyclization, cyclisation, decarboxylation, carboxylation, dehydrogenation, dehydration, epoxidation, isomerization, isomerisation, epimerization, epimerisation, polymerization, oxygenation, monooxygenation, dioxygenation, amination, deamination, adenylation, sulfonation, hydration, dehalogenation, esterification, rearrangement, desaturation, saturation, ring closure, ring formation, ring expansion, ring contraction, step, steps, reaction, reactions, deacylation, palmitoylation, myristoylation, farnesylation, geranylgeranylation, alkylation, dealkylation, ubiquitination, deubiquitination, sumoylation]
+
+# The nouns above that name no chemistry by themselves ("Mediates the second step in the biosynthesis of ..." is a membership): they
+# count only where the protein is named as the agent of the step, never for a sentence that starts with "Mediates".
+generic_nouns: [step, steps, reaction, reactions]
+
+# Words that, between a transformation noun and "by <own name>", show that the agent belongs to another verb ("the epoxide formed
+# by penE" is no step performed by penE): the verb forms below block the link as well.
+agent_blockers: [formed, generated, made, created, derived, yielded, followed, preceded]
+
+# The verbs of an activity claim: an agent of a chemical transformation (`catalysis`), of binding (`binding`) or of the
+# movement of a substrate across a membrane (`transport`); `regulation` verbs are an activity only with a direct-control or
+# DNA-binding statement (rule 5). Each verb lists its forms in this order: third person singular, base, participle, -ing. The
+# lists are the claims' reviewed vocabulary: a verb that is not here never makes an activity (a sentence of it is `other`).
+verbs:
+  catalysis:
+    catalyze: [catalyzes, catalyze, catalyzed, catalyzing]
+    catalyse: [catalyses, catalyse, catalysed, catalysing]
+    oxidize: [oxidizes, oxidize, oxidized, oxidizing]
+    oxidise: [oxidises, oxidise, oxidised, oxidising]
+    reduce: [reduces, reduce, reduced, reducing]
+    hydroxylate: [hydroxylates, hydroxylate, hydroxylated, hydroxylating]
+    dehydroxylate: [dehydroxylates, dehydroxylate, dehydroxylated, dehydroxylating]
+    methylate: [methylates, methylate, methylated, methylating]
+    monomethylate: [monomethylates, monomethylate, monomethylated, monomethylating]
+    dimethylate: [dimethylates, dimethylate, dimethylated, dimethylating]
+    trimethylate: [trimethylates, trimethylate, trimethylated, trimethylating]
+    demethylate: [demethylates, demethylate, demethylated, demethylating]
+    acetylate: [acetylates, acetylate, acetylated, acetylating]
+    deacetylate: [deacetylates, deacetylate, deacetylated, deacetylating]
+    acylate: [acylates, acylate, acylated, acylating]
+    phosphorylate: [phosphorylates, phosphorylate, phosphorylated, phosphorylating]
+    dephosphorylate: [dephosphorylates, dephosphorylate, dephosphorylated, dephosphorylating]
+    glycosylate: [glycosylates, glycosylate, glycosylated, glycosylating]
+    glucosylate: [glucosylates, glucosylate, glucosylated, glucosylating]
+    prenylate: [prenylates, prenylate, prenylated, prenylating]
+    halogenate: [halogenates, halogenate, halogenated, halogenating]
+    chlorinate: [chlorinates, chlorinate, chlorinated, chlorinating]
+    brominate: [brominates, brominate, brominated, brominating]
+    hydrolyze: [hydrolyzes, hydrolyze, hydrolyzed, hydrolyzing]
+    hydrolyse: [hydrolyses, hydrolyse, hydrolysed, hydrolysing]
+    cleave: [cleaves, cleave, cleaved, cleaving]
+    convert: [converts, convert, converted, converting]
+    transform: [transforms, transform, transformed, transforming]
+    transfer: [transfers, transfer, transferred, transferring]
+    condense: [condenses, condense, condensed, condensing]
+    cyclize: [cyclizes, cyclize, cyclized, cyclizing]
+    cyclise: [cyclises, cyclise, cyclised, cyclising]
+    synthesize: [synthesizes, synthesize, synthesized, synthesizing]
+    synthesise: [synthesises, synthesise, synthesised, synthesising]
+    produce: [produces, produce, produced, producing]
+    decarboxylate: [decarboxylates, decarboxylate, decarboxylated, decarboxylating]
+    carboxylate: [carboxylates, carboxylate, carboxylated, carboxylating]
+    dehydrogenate: [dehydrogenates, dehydrogenate, dehydrogenated, dehydrogenating]
+    dehydrate: [dehydrates, dehydrate, dehydrated, dehydrating]
+    epoxidize: [epoxidizes, epoxidize, epoxidized, epoxidizing]
+    isomerize: [isomerizes, isomerize, isomerized, isomerizing]
+    epimerize: [epimerizes, epimerize, epimerized, epimerizing]
+    ligate: [ligates, ligate, ligated, ligating]
+    polymerize: [polymerizes, polymerize, polymerized, polymerizing]
+    degrade: [degrades, degrade, degraded, degrading]
+    metabolize: [metabolizes, metabolize, metabolized, metabolizing]
+    detoxify: [detoxifies, detoxify, detoxified, detoxifying]
+    deaminate: [deaminates, deaminate, deaminated, deaminating]
+    aminate: [aminates, aminate, aminated, aminating]
+    adenylate: [adenylates, adenylate, adenylated, adenylating]
+    sulfonate: [sulfonates, sulfonate, sulfonated, sulfonating]
+    glucuronidate: [glucuronidates, glucuronidate, glucuronidated, glucuronidating]
+    hydrate: [hydrates, hydrate, hydrated, hydrating]
+    dehalogenate: [dehalogenates, dehalogenate, dehalogenated, dehalogenating]
+    oxygenate: [oxygenates, oxygenate, oxygenated, oxygenating]
+    esterify: [esterifies, esterify, esterified, esterifying]
+    saponify: [saponifies, saponify, saponified, saponifying]
+    remove: [removes, remove, removed, removing]
+    release: [releases, release, released, releasing]
+  binding:
+    bind: [binds, bind, bound, binding]
+    recognize: [recognizes, recognize, recognized, recognizing]
+    recognise: [recognises, recognise, recognised, recognising]
+  transport:
+    transport: [transports, transport, transported, transporting]
+    export: [exports, export, exported, exporting]
+    import: [imports, import, imported, importing]
+    efflux: [effluxes, efflux, effluxed, effluxing]
+    extrude: [extrudes, extrude, extruded, extruding]
+  regulation:
+    regulate: [regulates, regulate, regulated, regulating]
+    activate: [activates, activate, activated, activating]
+    repress: [represses, repress, repressed, repressing]
+    control: [controls, control, controlled, controlling]
+    induce: [induces, induce, induced, inducing]
+
+# Rule 3: with the protein as the subject of one of these verbs, an activity wins over a membership pattern in the same sentence.
+membership_exception_verbs: [catalyzes, catalyze, catalyzed, catalyzing, catalyses, catalyse, catalysed, catalysing]
+
+# Rule 5: a regulator's or transporter's sentence is an activity only with one of these: a direct-control or DNA-binding assay
+# ("as shown by EMSA", "binds directly to the promoter", "reporter assay"). The word "directly" before the verb counts too.
+regulation_direct_terms:
+  - "\\bdirectly\\b"
+  - "\\bEMSA\\b"
+  - "\\belectrophoretic mobility shift\\b"
+  - "\\bgel (?:mobility )?shift\\b"
+  - "\\bChIP\\b"
+  - "\\bchromatin immunoprecipitation\\b"
+  - "\\breporter\\b"
+  - "\\bfootprint"
+  - "\\bone-hybrid\\b"
+  - "\\bin vitro\\b"
+  - "\\b(?:binds?|binding) (?:directly |specifically )?(?:to )?(?:the )?(?:promoter|upstream|DNA|response element|consensus|motif|sequence|operator|enhancer|regulatory region)"
+
+# What a subject form needs (rule 4). Each is applied to the sentence without its attribution:
+#   implicit      the sentence starts with the verb ("Catalyzes the oxidation of ...", "May also bind ..."): the protein is the subject
+#   implicit_nominal  the sentence starts with "Mediates|Performs|Carries out the <transformation noun>" ("Mediates the deacylation of ...")
+#   class_that    "<short noun phrase> that|which <verb>": the noun phrase names the protein's class ("Transcription factor that
+#                 binds ..."); it may not start with "The" (that is a protein the text names) and holds no digit or comma
+#   it_enzyme     "It|This enzyme|This protein|The enzyme|The protein <verb>"
+#   own_name      the sentence starts with (a short noun phrase and) one of the entry's own names (gene names, ORF names, recommended and alternative names)
+#                 and then the verb
+#   passive_own   "<participle> by <the ... own name>": the protein is the agent of a passive verb ("oxidized by gliT")
+#   own_nominal   "<transformation noun> by <the ... own name>", "<own name>-mediated <noun>", "<own name> performs the <noun>"
+#   has_activity  "Has|Exhibits|Shows ... <enzyme>ase activity"
+subject_forms: [implicit, implicit_nominal, class_that, it_enzyme, own_name, passive_own, own_nominal, has_activity]
+
+# The own names shorter than this are never used as a subject (a gene name of two letters is a word of the text).
+own_name_min_length: 3
+
+# Pattern lists. Each entry is `id` (recorded in the claim), `regex` (case-insensitive, applied to the sentence without its
+# attribution) and `why`. localisation, then phenotype, then membership: the first list with a match decides (rule 2).
+localisation:
+  - id: localises_to
+    regex: "\\b(?:locali[sz]es|locali[sz]ed|locali[sz]ation|translocates|translocated|is found|are found|is located|are located|is present|are present|is detected|are detected|is targeted|are targeted|is directed|are directed|is secreted|are secreted|is imported|are imported|is anchored|are anchored|accumulates?)\\b.{0,60}?\\b(?:in|to|at|on|into|within|from|at the)\\b.{0,40}?\\b(?:nucle\\w*|mitochondri\\w*|peroxisom\\w*|cytoplasm\\w*|cytosol\\w*|vacuol\\w*|endoplasmic|ER|Golgi|plasma membrane|cell wall|cell surface|extracellular|nucleolus|septum|septa|hyphal tip|spore\\w*|conidi\\w*|appressori\\w*|lipid droplets?|autophagosom\\w*|membrane|bud|cortex|cell periphery|chromatin|spindle pole|kinetochore)"
+    why: "where the protein is, not what it does"
+  - id: localisation_noun
+    regex: "^(?:It |This protein |The protein )?(?:is |are )?(?:a |an )?(?:secreted|extracellular|cell wall-associated|membrane-bound|membrane-anchored|nuclear|mitochondrial|peroxisomal) (?:protein|enzyme|factor|toxin)\\b(?!.{0,80}\\b(?:catalyz|oxidiz|hydroly|methylat|cleav))"
+    why: "a statement of compartment"
+phenotype:
+  - id: perturbation
+    regex: "\\b(?:deletion|deletions|disruption|disruptions|disrupted|knock-?outs?|knock-?downs?|null mutants?|mutants?|mutations?|inactivation|inactivated|silencing|silenced|loss of function|loss of (?:the )?(?:gene|protein)|-deficient|deficient|overexpression|over-expression|overexpressed|lacking|lack of|hypersensitiv\\w*|hypersusceptib\\w*)\\b"
+    why: "a statement about what a perturbation does, the evidence of a knockout"
+  - id: virulence
+    regex: "\\bvirulence\\b|\\bpathogenicity\\b"
+    why: "an organismal effect"
+  - id: required_for_phenotype
+    regex: "\\b(?:required|necessary|essential|important|needed|critical) for (?:the )?(?:[\\w\\-/]+ ){0,3}?(?:growth|conidiation|sporulation|development|survival|viability|germination|morphogenesis|stress|tolerance|resistance|self-protection|protection|fitness|hyphal|cell wall integrity|colonization|infection|mating|fruiting|sexual|asexual|pigment\\w*)\\b"
+    why: "what the organism needs the protein for"
+  - id: confers_resistance
+    regex: "\\b(?:confers?|provides?|mediates?|contributes? to|involved in|responsible for) (?:the )?(?:[\\w\\-/]+ ){0,2}?(?:resistance|tolerance|protection|sensitivity|susceptibility)\\b"
+    why: "an organismal effect"
+membership:
+  - id: part_of_cluster
+    regex: "\\b(?:part|member|component|subunit) of (?:the |a |an )?(?:[\\w\\-/,]+ ){0,6}?clusters?\\b|\\bgene clusters?\\b|\\bbiosynthetic clusters?\\b|\\bcluster (?:that|which|responsible|involved)\\b"
+    why: "UniProt's opener of a cluster enzyme: it says where the gene is, not what the protein does"
+  - id: part_of_pathway
+    regex: "\\b(?:part|member) of (?:the |a |an )?[^.;]{0,70}?(?:pathway|biosynthesis|biosynthetic|metabolism|catabolism|degradation|module)\\b"
+    why: "membership of a pathway"
+  - id: involved_in
+    regex: "\\binvolved in\\b"
+    why: "membership of a process"
+  - id: plays_role_in
+    regex: "\\bplays? (?:an? )?(?:[\\w\\-]+ ){0,2}?(?:role|part) in\\b|\\bhas an? (?:[\\w\\-]+ ){0,2}?role in\\b|\\bserves (?:an? )?(?:[\\w\\-]+ ){0,2}?role in\\b|\\bhas an? function in\\b"
+    why: "a role without a stated action"
+  - id: required_for_process
+    regex: "\\b(?:required|necessary|essential|needed|responsible|critical|important) for\\b"
+    why: "membership of a process"
+  - id: participates_in
+    regex: "\\bparticipates? in\\b|\\btakes? part in\\b|\\bfunctions? in\\b|\\bcontribut(?:es|ed|ing)? to the\\b|\\bmediat(?:es|ed|ing) the (?:biosynthesis|production|synthesis|formation|catabolism|degradation|assembly)\\b"
+    why: "membership of a process"
+
+# The membership patterns that are judged before the phenotype patterns (the others after them): UniProt's opener of a cluster
+# enzyme is membership, where "required for X" is a phenotype or a membership by what X is.
+membership_before_phenotype: [part_of_cluster, part_of_pathway]
+
+# Whether a pattern of its list matched is recorded in the claim as `pattern`; the activity patterns are recorded as
+# `<subject form>:<verb kind>`.

@@ -571,3 +571,66 @@ def test_the_first_part_starts_and_the_last_part_ends_where_the_whole_bgc_does_t
     assert (left.max_start, right.max_end) == (500, 21_500)
     assert (left.max_end, right.max_start) == (GENES["g9"][1], GENES["g10"][0])  # the border between the parts is the genes' own
     assert left.envelope is not None and (left.envelope.start, right.envelope.end) == (500, 21_500)  # type: ignore[union-attr]
+
+
+# ------------------------------------------------------------------------------
+# The BiG-SCAPE reference family and family of a part (T443 c with T451)
+# ------------------------------------------------------------------------------
+
+REFERENCE_RUN = {"method": "upstream:big-scape@2.0.3", "mibig_version": "4.0", "cutoff": 0.3}
+
+
+def _members(record: str, tool: str, *accessions: str, distance: float = 0.2) -> list[dict[str, Any]]:
+    return [
+        {"accession": a, "family_id": "FAM_00001", "distance": distance, "jaccard": 0.5, "adjacency": 0.5, "dss": 0.5, "via_record": record, "via_tool": tool}
+        for a in accessions
+    ]
+
+
+def _with_family(prediction: RawBGC, members: list[dict[str, Any]], gcf: str | None = None) -> RawBGC:
+    metadata = {**prediction.metadata, "reference_family": members, "reference_family_run": REFERENCE_RUN}
+    if gcf:
+        metadata["gcf_id"] = gcf
+    return prediction.model_copy(update={"metadata": metadata})
+
+
+def _family_predictions() -> list[RawBGC]:
+    """The split case with BiG-SCAPE's answers: the region's family holds one entry per anchor (and one nobody paired), f-BGM's cluster in
+    the left part its own, and antiSMASH's KnownClusterBlast paired MIBiG 1 with g4 and MIBiG 2 with g14."""
+    region = _two_protoclusters()[0]
+    region = region.model_copy(
+        update={"antismash_structure": region.antismash_structure.model_copy(update={"donors": [_donor("BGC0000001.5", ["g4"]), _donor("BGC0000002.3", ["g14"])]})}
+    )
+    region = _with_family(
+        region,
+        [*_members("antiSMASH_8_chr1_region001", ANTISMASH, "BGC0000001", "BGC0000002", "BGC0000003")],
+        gcf="FAM_00009",
+    )
+    left_only = _with_family(_fbgm("g3", "g6", {"g4": ["NRPS"]}, "BGC_7"), _members("f-BGM_chr1_BGC_7", "f-BGM", "BGC0000004"), gcf="FAM_00004")
+    return [region, left_only]
+
+
+def test_a_part_gets_the_reference_entries_of_its_own_records_and_of_the_pairings_that_place_a_spanning_one_never_a_copy_of_the_whole():
+    left, right = _merge(_family_predictions())[0]
+    assert left.reference_family is not None and right.reference_family is not None
+    # left: f-BGM's own record (BGC0000004) and the region's entry that antiSMASH paired with g4 (BGC0000001)
+    assert {m.accession for m in left.reference_family.references} == {"BGC0000001", "BGC0000004"}
+    assert {m.accession for m in right.reference_family.references} == {"BGC0000002"}  # paired with g14 only
+    assert left.reference_family.method == "upstream:big-scape@2.0.3" and left.reference_family.cutoff == 0.3
+    # BGC0000003 is in the region's family and no pairing places it in a part: left out of both, and said
+    assert left.metadata["reference_family_unplaced"] == ["BGC0000003"] and right.metadata["reference_family_unplaced"] == ["BGC0000003"]
+
+
+def test_a_whole_bgc_keeps_every_entry_of_its_records_as_before():
+    region = _family_predictions()[0]
+    region = region.model_copy(update={"antismash_structure": AntismashStructure(protoclusters=[_pc(0, "NRPS", ("g4", "g4"))])})
+    (bgc,), merger = _merge([region.model_copy(update={"core_genes": ["g4"]})])
+    assert bgc.split_from is None and bgc.reference_family is not None
+    assert {m.accession for m in bgc.reference_family.references} == {"BGC0000001", "BGC0000002", "BGC0000003"}
+    assert "reference_family_unplaced" not in bgc.metadata and "gcf_id_from" not in bgc.metadata
+
+
+def test_a_part_takes_the_family_of_its_own_record_first_and_says_when_it_is_the_regions():
+    left, right = _merge(_family_predictions())[0]
+    assert left.gcf_id == "FAM_00004" and "gcf_id_from" not in left.metadata  # f-BGM's cluster lies wholly in the left part
+    assert right.gcf_id == "FAM_00009" and right.metadata["gcf_id_from"] == f"{ANTISMASH}:region001"  # only the region, which spans the cut

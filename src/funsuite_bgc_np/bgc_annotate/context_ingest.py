@@ -599,6 +599,14 @@ class _Reader:
         if split_method(method) is None:
             self._skip_no_method("gcf_membership", "the BiG-SCAPE run")
             return {"status": "completed", "why": "the run records no method: no gcf_membership row"}
+        if meta.get("gcf_reported") is False:
+            # One genome (T451, decision 56): BiG-SCAPE's families hold the same locus seen by two tools, the consolidation wrote
+            # no gcf_id, and a gcf_membership row would name such a family a gene cluster family
+            return {
+                "status": "completed",
+                "method": method,
+                "why": meta.get("gcf_reason") or "one genome: BiG-SCAPE's families are not gene cluster families, so no gcf_membership row",
+            }
         members: dict[str, set[str]] = {}  # family -> consolidated BGCs with a record in it
         for bgc in self.report.bgcs:
             for prediction in bgc.tool_predictions:

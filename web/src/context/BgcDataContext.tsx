@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useMemo, useCallback } from 'react';
+import { referenceFamilyView } from '../utils/bigscapeNetwork';
 import { ConsolidatedSampleReport, ConsolidatedBGC } from '../types/bgc';
 import { mibigHitScore } from '../utils/mibigScore';
 import { knownClusterHit } from '../utils/novelty';
@@ -340,7 +341,9 @@ export const BgcDataProvider: React.FC<{ children: React.ReactNode }> = ({ child
           (g.product && g.product.toLowerCase().includes(q))
         );
         const matchesGcf = b.gcf_id?.toLowerCase().includes(q);
-        if (!matchesId && !matchesClass && !matchesScaff && !matchesGene && !matchesGcf) {
+        // A MIBiG entry of the BGC's BiG-SCAPE reference family (T451) is found by its accession
+        const matchesReference = referenceFamilyView(b)?.entries.some((entry) => entry.accession.toLowerCase().includes(q)) ?? false;
+        if (!matchesId && !matchesClass && !matchesScaff && !matchesGene && !matchesGcf && !matchesReference) {
           return false;
         }
       }

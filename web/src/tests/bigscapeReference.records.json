@@ -1,0 +1,2939 @@
+{
+ "assembly_id": "NC_007194.1",
+ "bgcs": [
+  {
+   "annotation": null,
+   "bioactivity_properties": null,
+   "cassis_boundaries": null,
+   "cassis_boundary_evidence": [
+    {
+     "anchor": "AFUA_6G00460",
+     "end": 124652,
+     "first_gene": "AFUA_6G00250",
+     "in_antismash_region": true,
+     "last_gene": "AFUA_6G00500",
+     "metadata": {
+      "aStool": "cassis",
+      "abundance": 29,
+      "abundance_left": 12,
+      "abundance_right": 17,
+      "contig_edge": "False",
+      "gene_left": "AFUA_6G00250",
+      "gene_right": "AFUA_6G00500",
+      "genes": 25,
+      "label": "AFUA_6G00460",
+      "location": "[<75193:>124652](+)",
+      "motif_left": "+04_-14",
+      "motif_right": "+03_-05",
+      "motif_score": "1.6e+03",
+      "motif_score_left": "1.3e+03",
+      "motif_score_right": "3.0e+02",
+      "note": "best prediction (most abundant) for anchor gene AFUA_6G00460",
+      "promoter_left": "AFUA_6G00250",
+      "promoter_right": "AFUA_6G00500",
+      "promoters": 20,
+      "subregion_number": "1"
+     },
+     "method": "upstream:antismash-cassis@8.0.4",
+     "source_id": "region001",
+     "source_tool": "antiSMASH_8",
+     "start": 75194
+    }
+   ],
+   "chemical_classification": null,
+   "consensus_class": "Terpene",
+   "consensus_tier": "Medium",
+   "consolidated_id": "BGC_038_NC_007199.1",
+   "funbgcs_similar_bgc": null,
+   "gcf_id": null,
+   "genes": [
+    {
+     "annotation": null,
+     "annotations": {},
+     "detector_support": {
+      "detectors": [
+       {
+        "detector_type": "promoter",
+        "membership": [
+         "listed",
+         "span"
+        ],
+        "prediction_ids": [
+         "region001:cassis:AFUA_6G00460"
+        ],
+        "tool_name": "antiSMASH_8"
+       },
+       {
+        "detector_type": "rule_hmm",
+        "membership": [
+         "listed",
+         "span"
+        ],
+        "prediction_ids": [
+         "region001"
+        ],
+        "tool_name": "antiSMASH_8"
+       }
+      ],
+      "method": "funsuite-heuristic:gene-detector-support",
+      "support_types": [
+       "rule_hmm",
+       "promoter"
+      ],
+      "tier_types": [
+       "rule_hmm"
+      ]
+     },
+     "domains": [],
+     "end": 76288,
+     "function": "other",
+     "gene_name": null,
+     "is_core": false,
+     "is_tailoring": false,
+     "locus_tag": "AFUA_6G00250",
+     "origins": [
+      {
+       "end": 76288,
+       "metadata": {
+        "role": "cluster_member"
+       },
+       "method": null,
+       "original_id": "region001",
+       "raw_class": "terpene",
+       "score": null,
+       "start": 75194,
+       "tool_name": "antiSMASH_8"
+      }
+     ],
+     "product": "putative GPI anchored protein",
+     "start": 75194,
+     "strand": 1
+    },
+    {
+     "annotation": null,
+     "annotations": {},
+     "detector_support": {
+      "detectors": [
+       {
+        "detector_type": "promoter",
+        "membership": [
+         "span"
+        ],
+        "prediction_ids": [
+         "region001:cassis:AFUA_6G00460"
+        ],
+        "tool_name": "antiSMASH_8"
+       },
+       {
+        "detector_type": "rule_hmm",
+        "membership": [
+         "listed",
+         "span"
+        ],
+        "prediction_ids": [
+         "region001"
+        ],
+        "tool_name": "antiSMASH_8"
+       }
+      ],
+      "method": "funsuite-heuristic:gene-detector-support",
+      "support_types": [
+       "rule_hmm",
+       "promoter"
+      ],
+      "tier_types": [
+       "rule_hmm"
+      ]
+     },
+     "domains": [],
+     "end": 78754,
+     "function": "other",
+     "gene_name": null,
+     "is_core": false,
+     "is_tailoring": false,
+     "locus_tag": "AFUA_6G00260",
+     "origins": [
+      {
+       "end": 78754,
+       "metadata": {
+        "role": "cluster_member"
+       },
+       "method": null,
+       "original_id": "region001",
+       "raw_class": "terpene",
+       "score": null,
+       "start": 77546,
+       "tool_name": "antiSMASH_8"
+      }
+     ],
+     "product": "phosphatidylserine decarboxylase family protein",
+     "start": 77546,
+     "strand": 1
+    },
+    {
+     "annotation": null,
+     "annotations": {},
+     "detector_support": {
+      "detectors": [
+       {
+        "detector_type": "promoter",
+        "membership": [
+         "span"
+        ],
+        "prediction_ids": [
+         "region001:cassis:AFUA_6G00460"
+        ],
+        "tool_name": "antiSMASH_8"
+       },
+       {
+        "detector_type": "rule_hmm",
+        "membership": [
+         "listed",
+         "span"
+        ],
+        "prediction_ids": [
+         "region001"
+        ],
+        "tool_name": "antiSMASH_8"
+       }
+      ],
+      "method": "funsuite-heuristic:gene-detector-support",
+      "support_types": [
+       "rule_hmm",
+       "promoter"
+      ],
+      "tier_types": [
+       "rule_hmm"
+      ]
+     },
+     "domains": [],
+     "end": 79886,
+     "function": "other",
+     "gene_name": null,
+     "is_core": false,
+     "is_tailoring": false,
+     "locus_tag": "AFUA_6G00270",
+     "origins": [
+      {
+       "end": 79886,
+       "metadata": {
+        "role": "cluster_member"
+       },
+       "method": null,
+       "original_id": "region001",
+       "raw_class": "terpene",
+       "score": null,
+       "start": 79542,
+       "tool_name": "antiSMASH_8"
+      }
+     ],
+     "product": "uncharacterized protein",
+     "start": 79542,
+     "strand": -1
+    }
+   ],
+   "max_end": 133698,
+   "max_start": 75194,
+   "metadata": {
+    "tool_count": 2,
+    "tools": [
+     "FunBGCeX",
+     "antiSMASH_8"
+    ]
+   },
+   "method": "funsuite-heuristic:consensus-sweep",
+   "mibig_top_hit": null,
+   "mobilome": {
+    "nearest_captain": null
+   },
+   "organism": "Aspergillus fumigatus Af293",
+   "reference_family": null,
+   "scaffold": "NC_007199.1",
+   "strain": "Af293",
+   "structure_prediction": null,
+   "tool_predictions": [
+    {
+     "end": 133698,
+     "metadata": {
+      "core_genes": [
+       "AFUA_6G00460"
+      ],
+      "products": [
+       "terpene"
+      ],
+      "protoclusters_count": 1
+     },
+     "method": null,
+     "original_id": "region001",
+     "raw_class": "terpene",
+     "score": null,
+     "start": 75194,
+     "tool_name": "antiSMASH_8"
+    },
+    {
+     "end": 118698,
+     "metadata": {
+      "core_genes": [
+       "AFUA_6G00460"
+      ],
+      "core_labels": {
+       "AFUA_6G00460": [
+        "TC (Pyr4)"
+       ]
+      },
+      "metabolite": "-",
+      "similar_bgc": "-",
+      "similarity_score": "-"
+     },
+     "method": "upstream:funbgcex@1.0.1",
+     "original_id": "BGC39",
+     "raw_class": "TC (Pyr4)",
+     "score": null,
+     "start": 115693,
+     "tool_name": "FunBGCeX"
+    }
+   ]
+  },
+  {
+   "annotation": null,
+   "bioactivity_properties": null,
+   "cassis_boundaries": null,
+   "cassis_boundary_evidence": [],
+   "chemical_classification": null,
+   "consensus_class": "RiPP",
+   "consensus_tier": "Low",
+   "consolidated_id": "BGC_039_NC_007199.1",
+   "funbgcs_similar_bgc": null,
+   "gcf_id": null,
+   "genes": [
+    {
+     "annotation": null,
+     "annotations": {},
+     "detector_support": {
+      "detectors": [
+       {
+        "detector_type": "curated_homology",
+        "membership": [
+         "listed",
+         "span"
+        ],
+        "prediction_ids": [
+         "BGC40"
+        ],
+        "tool_name": "FunBGCeX"
+       }
+      ],
+      "method": "funsuite-heuristic:gene-detector-support",
+      "support_types": [
+       "curated_homology"
+      ],
+      "tier_types": [
+       "curated_homology"
+      ]
+     },
+     "domains": [
+      {
+       "domain": "UstYa",
+       "locus_tag": "AFUA_6G00680",
+       "source": "FunBGCeX"
+      }
+     ],
+     "end": 174658,
+     "function": "other",
+     "gene_name": null,
+     "is_core": false,
+     "is_tailoring": false,
+     "locus_tag": "AFUA_6G00680",
+     "origins": [
+      {
+       "end": 174658,
+       "metadata": {
+        "role": "cluster_member"
+       },
+       "method": "upstream:funbgcex@1.0.1",
+       "original_id": "BGC40",
+       "raw_class": "RiPP PP",
+       "score": null,
+       "start": 173570,
+       "tool_name": "FunBGCeX"
+      }
+     ],
+     "product": "oxidase ustYa family protein",
+     "start": 173570,
+     "strand": -1
+    },
+    {
+     "annotation": null,
+     "annotations": {},
+     "detector_support": {
+      "detectors": [
+       {
+        "detector_type": "curated_homology",
+        "membership": [
+         "listed",
+         "span"
+        ],
+        "prediction_ids": [
+         "BGC40"
+        ],
+        "tool_name": "FunBGCeX"
+       }
+      ],
+      "method": "funsuite-heuristic:gene-detector-support",
+      "support_types": [
+       "curated_homology"
+      ],
+      "tier_types": [
+       "curated_homology"
+      ]
+     },
+     "domains": [],
+     "end": 176207,
+     "function": "biosynthetic",
+     "gene_name": null,
+     "is_core": true,
+     "is_tailoring": false,
+     "locus_tag": "AFUA_6G00690",
+     "origins": [
+      {
+       "end": 176207,
+       "metadata": {
+        "role": "core_enzyme"
+       },
+       "method": "upstream:funbgcex@1.0.1",
+       "original_id": "BGC40",
+       "raw_class": "RiPP PP",
+       "score": null,
+       "start": 175566,
+       "tool_name": "FunBGCeX"
+      }
+     ],
+     "product": "uncharacterized protein",
+     "start": 175566,
+     "strand": 1
+    }
+   ],
+   "max_end": 176207,
+   "max_start": 173570,
+   "metadata": {
+    "tool_count": 1,
+    "tools": [
+     "FunBGCeX"
+    ]
+   },
+   "method": "funsuite-heuristic:consensus-sweep",
+   "mibig_top_hit": null,
+   "mobilome": {
+    "nearest_captain": null
+   },
+   "organism": "Aspergillus fumigatus Af293",
+   "reference_family": null,
+   "scaffold": "NC_007199.1",
+   "strain": "Af293",
+   "structure_prediction": null,
+   "tool_predictions": [
+    {
+     "end": 176207,
+     "metadata": {
+      "core_genes": [
+       "AFUA_6G00690"
+      ],
+      "core_labels": {
+       "AFUA_6G00690": [
+        "RiPP PP"
+       ]
+      },
+      "metabolite": "-",
+      "similar_bgc": "-",
+      "similarity_score": "-"
+     },
+     "method": "upstream:funbgcex@1.0.1",
+     "original_id": "BGC40",
+     "raw_class": "RiPP PP",
+     "score": null,
+     "start": 173570,
+     "tool_name": "FunBGCeX"
+    }
+   ]
+  },
+  {
+   "annotation": null,
+   "bioactivity_properties": null,
+   "cassis_boundaries": null,
+   "cassis_boundary_evidence": [
+    {
+     "anchor": "AFUA_6G03480",
+     "end": 753617,
+     "first_gene": "AFUA_6G03480",
+     "in_antismash_region": false,
+     "last_gene": "AFUA_6G03480",
+     "metadata": {
+      "aStool": "cassis",
+      "abundance": 20,
+      "abundance_left": 13,
+      "abundance_right": 7,
+      "gene_left": "AFUA_6G03480",
+      "gene_right": "AFUA_6G03480",
+      "genes": 1,
+      "label": "AFUA_6G03480",
+      "location": "[748326:753617](+)",
+      "motif_left": "+00_-05",
+      "motif_right": "+00_-05",
+      "motif_score": "7.2e+03",
+      "motif_score_left": "3.6e+03",
+      "motif_score_right": "3.6e+03",
+      "note": "best prediction (most abundant) for anchor gene AFUA_6G03480",
+      "promoter_left": "AFUA_6G03480",
+      "promoter_right": "AFUA_6G03480",
+      "promoters": 1
+     },
+     "method": "upstream:antismash-cassis@8.0.4",
+     "source_id": "region002",
+     "source_tool": "antiSMASH_8",
+     "start": 748327
+    },
+    {
+     "anchor": "AFUA_6G03480",
+     "end": 761190,
+     "first_gene": "AFUA_6G03480",
+     "in_antismash_region": true,
+     "last_gene": "AFUA_6G03510",
+     "metadata": {
+      "aStool": "cassis",
+      "abundance": 17,
+      "abundance_left": 13,
+      "abundance_right": 4,
+      "contig_edge": "False",
+      "gene_left": "AFUA_6G03480",
+      "gene_right": "AFUA_6G03510",
+      "genes": 4,
+      "label": "AFUA_6G03480",
+      "location": "[748326:761190](+)",
+      "motif_left": "+00_-05",
+      "motif_right": "+03_-00",
+      "motif_score": "2.2e+04",
+      "motif_score_left": "3.6e+03",
+      "motif_score_right": "1.8e+04",
+      "note": "alternative prediction (1) for anchor gene AFUA_6G03480",
+      "promoter_left": "AFUA_6G03480",
+      "promoter_right": "AFUA_6G03510",
+      "promoters": 4,
+      "subregion_number": "2"
+     },
+     "method": "upstream:antismash-cassis@8.0.4",
+     "source_id": "region002",
+     "source_tool": "antiSMASH_8",
+     "start": 748327
+    }
+   ],
+   "chemical_classification": null,
+   "consensus_class": "NRPS",
+   "consensus_tier": "Medium",
+   "consolidated_id": "BGC_040_NC_007199.1",
+   "funbgcs_similar_bgc": {
+    "accession": "FBGC00189",
+    "description": "fumisoquin C",
+    "method": "upstream:funbgcex@1.0.1",
+    "similarity": 99.8
+   },
+   "gcf_id": null,
+   "genes": [
+    {
+     "annotation": null,
+     "annotations": {},
+     "detector_support": {
+      "detectors": [
+       {
+        "detector_type": "rule_hmm",
+        "membership": [
+         "listed",
+         "span"
+        ],
+        "prediction_ids": [
+         "region002"
+        ],
+        "tool_name": "antiSMASH_8"
+       }
+      ],
+      "method": "funsuite-heuristic:gene-detector-support",
+      "support_types": [
+       "rule_hmm"
+      ],
+      "tier_types": [
+       "rule_hmm"
+      ]
+     },
+     "domains": [],
+     "end": 720070,
+     "function": "other",
+     "gene_name": null,
+     "is_core": false,
+     "is_tailoring": false,
+     "locus_tag": "AFUA_6G03375",
+     "origins": [
+      {
+       "end": 720070,
+       "metadata": {
+        "role": "cluster_member"
+       },
+       "method": null,
+       "original_id": "region002",
+       "raw_class": "NRPS-like",
+       "score": null,
+       "start": 719686,
+       "tool_name": "antiSMASH_8"
+      }
+     ],
+     "product": "uncharacterized protein",
+     "start": 719686,
+     "strand": 1
+    },
+    {
+     "annotation": null,
+     "annotations": {},
+     "detector_support": {
+      "detectors": [
+       {
+        "detector_type": "rule_hmm",
+        "membership": [
+         "listed",
+         "span"
+        ],
+        "prediction_ids": [
+         "region002"
+        ],
+        "tool_name": "antiSMASH_8"
+       }
+      ],
+      "method": "funsuite-heuristic:gene-detector-support",
+      "support_types": [
+       "rule_hmm"
+      ],
+      "tier_types": [
+       "rule_hmm"
+      ]
+     },
+     "domains": [],
+     "end": 723321,
+     "function": "other",
+     "gene_name": null,
+     "is_core": false,
+     "is_tailoring": false,
+     "locus_tag": "AFUA_6G03380",
+     "origins": [
+      {
+       "end": 723321,
+       "metadata": {
+        "role": "cluster_member"
+       },
+       "method": null,
+       "original_id": "region002",
+       "raw_class": "NRPS-like",
+       "score": null,
+       "start": 721183,
+       "tool_name": "antiSMASH_8"
+      }
+     ],
+     "product": "DUF3176 domain-containing protein",
+     "start": 721183,
+     "strand": 1
+    },
+    {
+     "annotation": null,
+     "annotations": {},
+     "detector_support": {
+      "detectors": [
+       {
+        "detector_type": "rule_hmm",
+        "membership": [
+         "listed",
+         "span"
+        ],
+        "prediction_ids": [
+         "region002"
+        ],
+        "tool_name": "antiSMASH_8"
+       }
+      ],
+      "method": "funsuite-heuristic:gene-detector-support",
+      "support_types": [
+       "rule_hmm"
+      ],
+      "tier_types": [
+       "rule_hmm"
+      ]
+     },
+     "domains": [
+      {
+       "domain": "GST_N_3 (E-value: 1e-06, bitscore: 25.3, seeds: 52, tool: rule-based-clusters)",
+       "locus_tag": "AFUA_6G03390",
+       "source": "antiSMASH"
+      }
+     ],
+     "end": 726586,
+     "function": "biosynthetic-additional",
+     "gene_name": null,
+     "is_core": false,
+     "is_tailoring": false,
+     "locus_tag": "AFUA_6G03390",
+     "origins": [
+      {
+       "end": 726586,
+       "metadata": {
+        "role": "cluster_member"
+       },
+       "method": null,
+       "original_id": "region002",
+       "raw_class": "NRPS-like",
+       "score": null,
+       "start": 725544,
+       "tool_name": "antiSMASH_8"
+      },
+      {
+       "end": 726586,
+       "metadata": {
+        "function": "biosynthetic-additional",
+        "is_core": false,
+        "is_tailoring": true
+       },
+       "method": null,
+       "original_id": "region002",
+       "raw_class": "NRPS-like",
+       "score": null,
+       "start": 725544,
+       "tool_name": "antiSMASH_8"
+      }
+     ],
+     "product": "uncharacterized protein",
+     "start": 725544,
+     "strand": 1
+    }
+   ],
+   "max_end": 783511,
+   "max_start": 718395,
+   "metadata": {
+    "tool_count": 2,
+    "tools": [
+     "FunBGCeX",
+     "antiSMASH_8"
+    ]
+   },
+   "method": "funsuite-heuristic:consensus-sweep",
+   "mibig_top_hit": {
+    "accession": "BGC0001621.4",
+    "blast_score": 737.0,
+    "cluster_label": "c1",
+    "cluster_type": "NRPS:Type I",
+    "compound": "imizoquin A/imizoquin B/imizoquin C/imizoquin D/TMC-2A/TMC-2B",
+    "core_bonus": 0,
+    "core_gene_hits": 0,
+    "data_version": "4.0",
+    "description": "imizoquin A/imizoquin B/imizoquin C/imizoquin D/TMC-2A/TMC-2B",
+    "hits": 2,
+    "method": "upstream:antiSMASH@8.0.4",
+    "score": 2,
+    "similarity": 20,
+    "synteny_genes": [
+     {
+      "identity": 46,
+      "source_locus": "AFUA_6G03440",
+      "target_end": 21060,
+      "target_locus": "AFLA_064300",
+      "target_start": 19549,
+      "target_strand": -1
+     },
+     {
+      "identity": 49,
+      "source_locus": "AFUA_6G03450",
+      "target_end": 18112,
+      "target_locus": "AFLA_064280",
+      "target_start": 16947,
+      "target_strand": 1
+     }
+    ],
+    "synteny_score": 0
+   },
+   "mobilome": {
+    "nearest_captain": null
+   },
+   "organism": "Aspergillus fumigatus Af293",
+   "reference_family": null,
+   "scaffold": "NC_007199.1",
+   "strain": "Af293",
+   "structure_prediction": null,
+   "tool_predictions": [
+    {
+     "end": 783511,
+     "metadata": {
+      "core_genes": [
+       "AFUA_6G03480"
+      ],
+      "products": [
+       "NRPS-like"
+      ],
+      "protoclusters_count": 1
+     },
+     "method": null,
+     "original_id": "region002",
+     "raw_class": "NRPS-like",
+     "score": null,
+     "start": 718395,
+     "tool_name": "antiSMASH_8"
+    },
+    {
+     "end": 760989,
+     "metadata": {
+      "core_genes": [
+       "AFUA_6G03480"
+      ],
+      "core_labels": {
+       "AFUA_6G03480": [
+        "NRPS-like"
+       ]
+      },
+      "metabolite": "fumisoquin C",
+      "similar_bgc": "FBGC00189",
+      "similarity_score": "99.8"
+     },
+     "method": "upstream:funbgcex@1.0.1",
+     "original_id": "BGC41",
+     "raw_class": "NRPS-like",
+     "score": null,
+     "start": 734987,
+     "tool_name": "FunBGCeX"
+    }
+   ]
+  },
+  {
+   "annotation": null,
+   "bioactivity_properties": null,
+   "cassis_boundaries": null,
+   "cassis_boundary_evidence": [],
+   "chemical_classification": null,
+   "consensus_class": "Other",
+   "consensus_tier": "Low",
+   "consolidated_id": "BGC_041_NC_007199.1",
+   "funbgcs_similar_bgc": null,
+   "gcf_id": null,
+   "genes": [
+    {
+     "annotation": null,
+     "annotations": {},
+     "detector_support": {
+      "detectors": [
+       {
+        "detector_type": "curated_homology",
+        "membership": [
+         "listed",
+         "span"
+        ],
+        "prediction_ids": [
+         "BGC42"
+        ],
+        "tool_name": "FunBGCeX"
+       }
+      ],
+      "method": "funsuite-heuristic:gene-detector-support",
+      "support_types": [
+       "curated_homology"
+      ],
+      "tier_types": [
+       "curated_homology"
+      ]
+     },
+     "domains": [
+      {
+       "domain": "Prenyltrans",
+       "locus_tag": "AFUA_6G06710",
+       "source": "FunBGCeX"
+      }
+     ],
+     "end": 1461211,
+     "function": "biosynthetic",
+     "gene_name": "cdc43",
+     "is_core": true,
+     "is_tailoring": false,
+     "locus_tag": "AFUA_6G06710",
+     "origins": [
+      {
+       "end": 1461211,
+       "metadata": {
+        "role": "core_enzyme"
+       },
+       "method": "upstream:funbgcex@1.0.1",
+       "original_id": "BGC42",
+       "raw_class": "TC (SHC/OSC)",
+       "score": null,
+       "start": 1459745,
+       "tool_name": "FunBGCeX"
+      }
+     ],
+     "product": "protein geranylgeranyltransferase type I subunit CDC43",
+     "start": 1459745,
+     "strand": 1
+    },
+    {
+     "annotation": null,
+     "annotations": {},
+     "detector_support": {
+      "detectors": [
+       {
+        "detector_type": "curated_homology",
+        "membership": [
+         "span"
+        ],
+        "prediction_ids": [
+         "BGC42"
+        ],
+        "tool_name": "FunBGCeX"
+       }
+      ],
+      "method": "funsuite-heuristic:gene-detector-support",
+      "support_types": [
+       "curated_homology"
+      ],
+      "tier_types": [
+       "curated_homology"
+      ]
+     },
+     "domains": [
+      {
+       "domain": "Pkinase",
+       "locus_tag": "AFUA_6G06720",
+       "source": "FunBGCeX"
+      }
+     ],
+     "end": 1465966,
+     "function": "other",
+     "gene_name": null,
+     "is_core": false,
+     "is_tailoring": false,
+     "locus_tag": "AFUA_6G06720",
+     "origins": [],
+     "product": "non-specific serine/threonine protein kinase",
+     "start": 1462810,
+     "strand": 1
+    },
+    {
+     "annotation": null,
+     "annotations": {},
+     "detector_support": {
+      "detectors": [
+       {
+        "detector_type": "curated_homology",
+        "membership": [
+         "span"
+        ],
+        "prediction_ids": [
+         "BGC42"
+        ],
+        "tool_name": "FunBGCeX"
+       }
+      ],
+      "method": "funsuite-heuristic:gene-detector-support",
+      "support_types": [
+       "curated_homology"
+      ],
+      "tier_types": [
+       "curated_homology"
+      ]
+     },
+     "domains": [
+      {
+       "domain": "MFS_1",
+       "locus_tag": "AFUA_6G06730",
+       "source": "FunBGCeX"
+      }
+     ],
+     "end": 1468414,
+     "function": "other",
+     "gene_name": null,
+     "is_core": false,
+     "is_tailoring": false,
+     "locus_tag": "AFUA_6G06730",
+     "origins": [],
+     "product": "putative l-fucose permease",
+     "start": 1466655,
+     "strand": -1
+    }
+   ],
+   "max_end": 1476209,
+   "max_start": 1459745,
+   "metadata": {
+    "tool_count": 1,
+    "tools": [
+     "FunBGCeX"
+    ]
+   },
+   "method": "funsuite-heuristic:consensus-sweep",
+   "mibig_top_hit": null,
+   "mobilome": {
+    "nearest_captain": null
+   },
+   "organism": "Aspergillus fumigatus Af293",
+   "reference_family": null,
+   "scaffold": "NC_007199.1",
+   "strain": "Af293",
+   "structure_prediction": null,
+   "tool_predictions": [
+    {
+     "end": 1476209,
+     "metadata": {
+      "core_genes": [
+       "AFUA_6G06710"
+      ],
+      "core_labels": {
+       "AFUA_6G06710": [
+        "TC (SHC/OSC)"
+       ]
+      },
+      "metabolite": "-",
+      "similar_bgc": "-",
+      "similarity_score": "-"
+     },
+     "method": "upstream:funbgcex@1.0.1",
+     "original_id": "BGC42",
+     "raw_class": "TC (SHC/OSC)",
+     "score": null,
+     "start": 1459745,
+     "tool_name": "FunBGCeX"
+    }
+   ]
+  },
+  {
+   "annotation": null,
+   "bioactivity_properties": null,
+   "cassis_boundaries": null,
+   "cassis_boundary_evidence": [],
+   "chemical_classification": null,
+   "consensus_class": "Terpene",
+   "consensus_tier": "Low",
+   "consolidated_id": "BGC_042_NC_007199.1",
+   "funbgcs_similar_bgc": {
+    "accession": "FBGC00814",
+    "description": "asperpentyn",
+    "method": "upstream:funbgcex@1.0.1",
+    "similarity": 5.1
+   },
+   "gcf_id": null,
+   "genes": [
+    {
+     "annotation": null,
+     "annotations": {},
+     "detector_support": {
+      "detectors": [
+       {
+        "detector_type": "curated_homology",
+        "membership": [
+         "listed",
+         "span"
+        ],
+        "prediction_ids": [
+         "BGC43"
+        ],
+        "tool_name": "FunBGCeX"
+       }
+      ],
+      "method": "funsuite-heuristic:gene-detector-support",
+      "support_types": [
+       "curated_homology"
+      ],
+      "tier_types": [
+       "curated_homology"
+      ]
+     },
+     "domains": [
+      {
+       "domain": "Polyketide_cyc2",
+       "locus_tag": "AFUA_6G07220",
+       "source": "FunBGCeX"
+      }
+     ],
+     "end": 1620383,
+     "function": "other",
+     "gene_name": null,
+     "is_core": false,
+     "is_tailoring": false,
+     "locus_tag": "AFUA_6G07220",
+     "origins": [
+      {
+       "end": 1620383,
+       "metadata": {
+        "role": "cluster_member"
+       },
+       "method": "upstream:funbgcex@1.0.1",
+       "original_id": "BGC43",
+       "raw_class": "PT (UbiA)",
+       "score": null,
+       "start": 1619643,
+       "tool_name": "FunBGCeX"
+      }
+     ],
+     "product": "ubiquinone-binding COQ10-like protein",
+     "start": 1619643,
+     "strand": -1
+    },
+    {
+     "annotation": null,
+     "annotations": {},
+     "detector_support": {
+      "detectors": [
+       {
+        "detector_type": "curated_homology",
+        "membership": [
+         "span"
+        ],
+        "prediction_ids": [
+         "BGC43"
+        ],
+        "tool_name": "FunBGCeX"
+       }
+      ],
+      "method": "funsuite-heuristic:gene-detector-support",
+      "support_types": [
+       "curated_homology"
+      ],
+      "tier_types": [
+       "curated_homology"
+      ]
+     },
+     "domains": [
+      {
+       "domain": "CghF",
+       "locus_tag": "AFUA_6G07230",
+       "source": "FunBGCeX"
+      }
+     ],
+     "end": 1623368,
+     "function": "other",
+     "gene_name": null,
+     "is_core": false,
+     "is_tailoring": false,
+     "locus_tag": "AFUA_6G07230",
+     "origins": [],
+     "product": "putative C6 transcription factor",
+     "start": 1621064,
+     "strand": -1
+    },
+    {
+     "annotation": null,
+     "annotations": {},
+     "detector_support": {
+      "detectors": [
+       {
+        "detector_type": "curated_homology",
+        "membership": [
+         "listed",
+         "span"
+        ],
+        "prediction_ids": [
+         "BGC43"
+        ],
+        "tool_name": "FunBGCeX"
+       }
+      ],
+      "method": "funsuite-heuristic:gene-detector-support",
+      "support_types": [
+       "curated_homology"
+      ],
+      "tier_types": [
+       "curated_homology"
+      ]
+     },
+     "domains": [
+      {
+       "domain": "UbiA_PT",
+       "locus_tag": "AFUA_6G07240",
+       "source": "FunBGCeX"
+      }
+     ],
+     "end": 1625779,
+     "function": "biosynthetic",
+     "gene_name": null,
+     "is_core": true,
+     "is_tailoring": false,
+     "locus_tag": "AFUA_6G07240",
+     "origins": [
+      {
+       "end": 1625779,
+       "metadata": {
+        "role": "core_enzyme"
+       },
+       "method": "upstream:funbgcex@1.0.1",
+       "original_id": "BGC43",
+       "raw_class": "PT (UbiA)",
+       "score": null,
+       "start": 1624746,
+       "tool_name": "FunBGCeX"
+      }
+     ],
+     "product": "4-hydroxybenzoate octaprenyltransferase",
+     "start": 1624746,
+     "strand": 1
+    }
+   ],
+   "max_end": 1625779,
+   "max_start": 1619643,
+   "metadata": {
+    "tool_count": 1,
+    "tools": [
+     "FunBGCeX"
+    ]
+   },
+   "method": "funsuite-heuristic:consensus-sweep",
+   "mibig_top_hit": null,
+   "mobilome": {
+    "nearest_captain": null
+   },
+   "organism": "Aspergillus fumigatus Af293",
+   "reference_family": null,
+   "scaffold": "NC_007199.1",
+   "strain": "Af293",
+   "structure_prediction": null,
+   "tool_predictions": [
+    {
+     "end": 1625779,
+     "metadata": {
+      "core_genes": [
+       "AFUA_6G07240"
+      ],
+      "core_labels": {
+       "AFUA_6G07240": [
+        "PT (UbiA)"
+       ]
+      },
+      "metabolite": "asperpentyn",
+      "similar_bgc": "FBGC00814",
+      "similarity_score": "5.1"
+     },
+     "method": "upstream:funbgcex@1.0.1",
+     "original_id": "BGC43",
+     "raw_class": "PT (UbiA)",
+     "score": null,
+     "start": 1619643,
+     "tool_name": "FunBGCeX"
+    }
+   ]
+  },
+  {
+   "annotation": null,
+   "bioactivity_properties": null,
+   "cassis_boundaries": null,
+   "cassis_boundary_evidence": [
+    {
+     "anchor": "AFUA_6G08560",
+     "end": 2026507,
+     "first_gene": "AFUA_6G08420",
+     "in_antismash_region": true,
+     "last_gene": "AFUA_6G08560",
+     "metadata": {
+      "aStool": "cassis",
+      "abundance": 28,
+      "abundance_left": 9,
+      "abundance_right": 19,
+      "contig_edge": "False",
+      "gene_left": "AFUA_6G08420",
+      "gene_right": "AFUA_6G08560",
+      "genes": 15,
+      "label": "AFUA_6G08560",
+      "location": "[<1971540:>2026507](+)",
+      "motif_left": "+07_-10",
+      "motif_right": "+07_-10",
+      "motif_score": "2.0e+03",
+      "motif_score_left": "1.0e+03",
+      "motif_score_right": "1.0e+03",
+      "note": "best prediction (most abundant) for anchor gene AFUA_6G08560",
+      "promoter_left": "AFUA_6G08420+AFUA_6G08430",
+      "promoter_right": "AFUA_6G08560",
+      "promoters": 12,
+      "subregion_number": "3"
+     },
+     "method": "upstream:antismash-cassis@8.0.4",
+     "source_id": "region003",
+     "source_tool": "antiSMASH_8",
+     "start": 1971541
+    }
+   ],
+   "chemical_classification": null,
+   "consensus_class": "NRPS",
+   "consensus_tier": "Medium",
+   "consolidated_id": "BGC_043_NC_007199.1",
+   "funbgcs_similar_bgc": null,
+   "gcf_id": null,
+   "genes": [
+    {
+     "annotation": null,
+     "annotations": {},
+     "detector_support": {
+      "detectors": [
+       {
+        "detector_type": "promoter",
+        "membership": [
+         "listed",
+         "span"
+        ],
+        "prediction_ids": [
+         "region003:cassis:AFUA_6G08560"
+        ],
+        "tool_name": "antiSMASH_8"
+       },
+       {
+        "detector_type": "rule_hmm",
+        "membership": [
+         "listed",
+         "span"
+        ],
+        "prediction_ids": [
+         "region003"
+        ],
+        "tool_name": "antiSMASH_8"
+       }
+      ],
+      "method": "funsuite-heuristic:gene-detector-support",
+      "support_types": [
+       "rule_hmm",
+       "promoter"
+      ],
+      "tier_types": [
+       "rule_hmm"
+      ]
+     },
+     "domains": [],
+     "end": 1978057,
+     "function": "other",
+     "gene_name": null,
+     "is_core": false,
+     "is_tailoring": false,
+     "locus_tag": "AFUA_6G08420",
+     "origins": [
+      {
+       "end": 1978057,
+       "metadata": {
+        "role": "cluster_member"
+       },
+       "method": null,
+       "original_id": "region003",
+       "raw_class": "NRPS-like",
+       "score": null,
+       "start": 1971541,
+       "tool_name": "antiSMASH_8"
+      }
+     ],
+     "product": "putative ubiquitin-protein ligase E3 component (UBR1)",
+     "start": 1971541,
+     "strand": -1
+    },
+    {
+     "annotation": null,
+     "annotations": {},
+     "detector_support": {
+      "detectors": [
+       {
+        "detector_type": "promoter",
+        "membership": [
+         "span"
+        ],
+        "prediction_ids": [
+         "region003:cassis:AFUA_6G08560"
+        ],
+        "tool_name": "antiSMASH_8"
+       },
+       {
+        "detector_type": "rule_hmm",
+        "membership": [
+         "listed",
+         "span"
+        ],
+        "prediction_ids": [
+         "region003"
+        ],
+        "tool_name": "antiSMASH_8"
+       }
+      ],
+      "method": "funsuite-heuristic:gene-detector-support",
+      "support_types": [
+       "rule_hmm",
+       "promoter"
+      ],
+      "tier_types": [
+       "rule_hmm"
+      ]
+     },
+     "domains": [],
+     "end": 1980418,
+     "function": "other",
+     "gene_name": null,
+     "is_core": false,
+     "is_tailoring": false,
+     "locus_tag": "AFUA_6G08430",
+     "origins": [
+      {
+       "end": 1980418,
+       "metadata": {
+        "role": "cluster_member"
+       },
+       "method": null,
+       "original_id": "region003",
+       "raw_class": "NRPS-like",
+       "score": null,
+       "start": 1979744,
+       "tool_name": "antiSMASH_8"
+      }
+     ],
+     "product": "putative RNA binding protein Pym",
+     "start": 1979744,
+     "strand": 1
+    },
+    {
+     "annotation": null,
+     "annotations": {},
+     "detector_support": {
+      "detectors": [
+       {
+        "detector_type": "promoter",
+        "membership": [
+         "span"
+        ],
+        "prediction_ids": [
+         "region003:cassis:AFUA_6G08560"
+        ],
+        "tool_name": "antiSMASH_8"
+       },
+       {
+        "detector_type": "rule_hmm",
+        "membership": [
+         "listed",
+         "span"
+        ],
+        "prediction_ids": [
+         "region003"
+        ],
+        "tool_name": "antiSMASH_8"
+       }
+      ],
+      "method": "funsuite-heuristic:gene-detector-support",
+      "support_types": [
+       "rule_hmm",
+       "promoter"
+      ],
+      "tier_types": [
+       "rule_hmm"
+      ]
+     },
+     "domains": [],
+     "end": 1982874,
+     "function": "other",
+     "gene_name": "hem14",
+     "is_core": false,
+     "is_tailoring": false,
+     "locus_tag": "AFUA_6G08440",
+     "origins": [
+      {
+       "end": 1982874,
+       "metadata": {
+        "role": "cluster_member"
+       },
+       "method": null,
+       "original_id": "region003",
+       "raw_class": "NRPS-like",
+       "score": null,
+       "start": 1980935,
+       "tool_name": "antiSMASH_8"
+      }
+     ],
+     "product": "oxygen-dependent protoporphyrinogen oxidase",
+     "start": 1980935,
+     "strand": -1
+    }
+   ],
+   "max_end": 2056507,
+   "max_start": 1971541,
+   "metadata": {
+    "tool_count": 2,
+    "tools": [
+     "FunBGCeX",
+     "antiSMASH_8"
+    ]
+   },
+   "method": "funsuite-heuristic:consensus-sweep",
+   "mibig_top_hit": null,
+   "mobilome": {
+    "nearest_captain": null
+   },
+   "organism": "Aspergillus fumigatus Af293",
+   "reference_family": null,
+   "scaffold": "NC_007199.1",
+   "strain": "Af293",
+   "structure_prediction": null,
+   "tool_predictions": [
+    {
+     "end": 2056507,
+     "metadata": {
+      "core_genes": [
+       "AFUA_6G08560"
+      ],
+      "products": [
+       "NRPS-like"
+      ],
+      "protoclusters_count": 1
+     },
+     "method": null,
+     "original_id": "region003",
+     "raw_class": "NRPS-like",
+     "score": null,
+     "start": 1971541,
+     "tool_name": "antiSMASH_8"
+    },
+    {
+     "end": 2026507,
+     "metadata": {
+      "core_genes": [
+       "AFUA_6G08560"
+      ],
+      "core_labels": {
+       "AFUA_6G08560": [
+        "NRPS-like"
+       ]
+      },
+      "metabolite": "-",
+      "similar_bgc": "-",
+      "similarity_score": "-"
+     },
+     "method": "upstream:funbgcex@1.0.1",
+     "original_id": "BGC44",
+     "raw_class": "NRPS-like",
+     "score": null,
+     "start": 2017783,
+     "tool_name": "FunBGCeX"
+    }
+   ]
+  },
+  {
+   "annotation": null,
+   "bioactivity_properties": null,
+   "cassis_boundaries": null,
+   "cassis_boundary_evidence": [
+    {
+     "anchor": "AFUA_6G09610",
+     "end": 2361541,
+     "first_gene": "AFUA_6G09420",
+     "in_antismash_region": true,
+     "last_gene": "AFUA_6G09670",
+     "metadata": {
+      "aStool": "cassis",
+      "abundance": 10,
+      "abundance_left": 4,
+      "abundance_right": 6,
+      "contig_edge": "False",
+      "gene_left": "AFUA_6G09420",
+      "gene_right": "AFUA_6G09670",
+      "genes": 23,
+      "label": "AFUA_6G09610",
+      "location": "[<2273972:2361541](+)",
+      "motif_left": "+03_-02",
+      "motif_right": "+01_-02",
+      "motif_score": "7.3e+02",
+      "motif_score_left": "5.1e+02",
+      "motif_score_right": "2.2e+02",
+      "note": "best prediction (most abundant) for anchor gene AFUA_6G09610",
+      "promoter_left": "AFUA_6G09420+AFUA_6G09430",
+      "promoter_right": "AFUA_6G09660+AFUA_6G09670",
+      "promoters": 18,
+      "subregion_number": "4"
+     },
+     "method": "upstream:antismash-cassis@8.0.4",
+     "source_id": "region004",
+     "source_tool": "antiSMASH_8",
+     "start": 2273973
+    },
+    {
+     "anchor": "AFUA_6G09660",
+     "end": 2367679,
+     "first_gene": "AFUA_6G09560",
+     "in_antismash_region": true,
+     "last_gene": "AFUA_6G09710",
+     "metadata": {
+      "aStool": "cassis",
+      "abundance": 66,
+      "abundance_left": 33,
+      "abundance_right": 33,
+      "contig_edge": "False",
+      "gene_left": "AFUA_6G09560",
+      "gene_right": "AFUA_6G09710",
+      "genes": 16,
+      "label": "AFUA_6G09660",
+      "location": "[<2327494:2367679](+)",
+      "motif_left": "+03_-04",
+      "motif_right": "+03_-04",
+      "motif_score": "1.2e+01",
+      "motif_score_left": "5.9e+00",
+      "motif_score_right": "5.9e+00",
+      "note": "best prediction (most abundant) for anchor gene AFUA_6G09660",
+      "promoter_left": "AFUA_6G09560",
+      "promoter_right": "AFUA_6G09710",
+      "promoters": 11,
+      "subregion_number": "5"
+     },
+     "method": "upstream:antismash-cassis@8.0.4",
+     "source_id": "region004",
+     "source_tool": "antiSMASH_8",
+     "start": 2327495
+    },
+    {
+     "anchor": "AFUA_6G09770",
+     "end": 2406212,
+     "first_gene": "AFUA_6G09760",
+     "in_antismash_region": true,
+     "last_gene": "AFUA_6G09785",
+     "metadata": {
+      "aStool": "cassis",
+      "abundance": 52,
+      "abundance_left": 28,
+      "abundance_right": 24,
+      "contig_edge": "False",
+      "gene_left": "AFUA_6G09760",
+      "gene_right": "AFUA_6G09785",
+      "genes": 4,
+      "label": "AFUA_6G09770",
+      "location": "[<2389600:2406212](+)",
+      "motif_left": "+01_-02",
+      "motif_right": "+02_-01",
+      "motif_score": "1.7e-06",
+      "motif_score_left": "4.1e-07",
+      "motif_score_right": "1.3e-06",
+      "note": "best prediction (most abundant) for anchor gene AFUA_6G09770",
+      "promoter_left": "AFUA_6G09760+AFUA_6G09770",
+      "promoter_right": "AFUA_6G09785",
+      "promoters": 3,
+      "subregion_number": "6"
+     },
+     "method": "upstream:antismash-cassis@8.0.4",
+     "source_id": "region004",
+     "source_tool": "antiSMASH_8",
+     "start": 2389601
+    }
+   ],
+   "chemical_classification": null,
+   "consensus_class": "NRPS",
+   "consensus_tier": "Medium",
+   "consolidated_id": "BGC_044_NC_007199.1",
+   "funbgcs_similar_bgc": {
+    "accession": "FBGC00058",
+    "description": "gliotoxin",
+    "method": "upstream:funbgcex@1.0.1",
+    "similarity": 98.8
+   },
+   "gcf_id": null,
+   "genes": [
+    {
+     "annotation": null,
+     "annotations": {},
+     "detector_support": {
+      "detectors": [
+       {
+        "detector_type": "promoter",
+        "membership": [
+         "listed",
+         "span"
+        ],
+        "prediction_ids": [
+         "region004:cassis:AFUA_6G09610"
+        ],
+        "tool_name": "antiSMASH_8"
+       },
+       {
+        "detector_type": "rule_hmm",
+        "membership": [
+         "listed",
+         "span"
+        ],
+        "prediction_ids": [
+         "region004"
+        ],
+        "tool_name": "antiSMASH_8"
+       }
+      ],
+      "method": "funsuite-heuristic:gene-detector-support",
+      "support_types": [
+       "rule_hmm",
+       "promoter"
+      ],
+      "tier_types": [
+       "rule_hmm"
+      ]
+     },
+     "domains": [],
+     "end": 2274428,
+     "function": "other",
+     "gene_name": null,
+     "is_core": false,
+     "is_tailoring": false,
+     "locus_tag": "AFUA_6G09420",
+     "origins": [
+      {
+       "end": 2274428,
+       "metadata": {
+        "role": "cluster_member"
+       },
+       "method": null,
+       "original_id": "region004",
+       "raw_class": "NRPS, terpene",
+       "score": null,
+       "start": 2273973,
+       "tool_name": "antiSMASH_8"
+      }
+     ],
+     "product": "uncharacterized protein",
+     "start": 2273973,
+     "strand": -1
+    },
+    {
+     "annotation": null,
+     "annotations": {},
+     "detector_support": {
+      "detectors": [
+       {
+        "detector_type": "promoter",
+        "membership": [
+         "span"
+        ],
+        "prediction_ids": [
+         "region004:cassis:AFUA_6G09610"
+        ],
+        "tool_name": "antiSMASH_8"
+       },
+       {
+        "detector_type": "rule_hmm",
+        "membership": [
+         "listed",
+         "span"
+        ],
+        "prediction_ids": [
+         "region004"
+        ],
+        "tool_name": "antiSMASH_8"
+       }
+      ],
+      "method": "funsuite-heuristic:gene-detector-support",
+      "support_types": [
+       "rule_hmm",
+       "promoter"
+      ],
+      "tier_types": [
+       "rule_hmm"
+      ]
+     },
+     "domains": [],
+     "end": 2276801,
+     "function": "other",
+     "gene_name": null,
+     "is_core": false,
+     "is_tailoring": false,
+     "locus_tag": "AFUA_6G09430",
+     "origins": [
+      {
+       "end": 2276801,
+       "metadata": {
+        "role": "cluster_member"
+       },
+       "method": null,
+       "original_id": "region004",
+       "raw_class": "NRPS, terpene",
+       "score": null,
+       "start": 2275647,
+       "tool_name": "antiSMASH_8"
+      }
+     ],
+     "product": "uncharacterized protein",
+     "start": 2275647,
+     "strand": 1
+    },
+    {
+     "annotation": null,
+     "annotations": {},
+     "detector_support": {
+      "detectors": [
+       {
+        "detector_type": "promoter",
+        "membership": [
+         "span"
+        ],
+        "prediction_ids": [
+         "region004:cassis:AFUA_6G09610"
+        ],
+        "tool_name": "antiSMASH_8"
+       },
+       {
+        "detector_type": "rule_hmm",
+        "membership": [
+         "listed",
+         "span"
+        ],
+        "prediction_ids": [
+         "region004"
+        ],
+        "tool_name": "antiSMASH_8"
+       }
+      ],
+      "method": "funsuite-heuristic:gene-detector-support",
+      "support_types": [
+       "rule_hmm",
+       "promoter"
+      ],
+      "tier_types": [
+       "rule_hmm"
+      ]
+     },
+     "domains": [],
+     "end": 2281603,
+     "function": "other",
+     "gene_name": null,
+     "is_core": false,
+     "is_tailoring": false,
+     "locus_tag": "AFUA_6G09440",
+     "origins": [
+      {
+       "end": 2281603,
+       "metadata": {
+        "role": "cluster_member"
+       },
+       "method": null,
+       "original_id": "region004",
+       "raw_class": "NRPS, terpene",
+       "score": null,
+       "start": 2279926,
+       "tool_name": "antiSMASH_8"
+      }
+     ],
+     "product": "putative tetrahydrofolylpolyglutamate synthase",
+     "start": 2279926,
+     "strand": -1
+    }
+   ],
+   "max_end": 2410042,
+   "max_start": 2273973,
+   "metadata": {
+    "tool_count": 3,
+    "tools": [
+     "FunBGCeX",
+     "antiSMASH_8",
+     "f-BGM"
+    ]
+   },
+   "method": "funsuite-heuristic:consensus-sweep",
+   "mibig_top_hit": {
+    "accession": "BGC0002162.3",
+    "blast_score": 2059.0,
+    "cluster_label": "c1",
+    "cluster_type": "terpene",
+    "compound": "sesterfisherol/sesterfisheric acid/compound 6/compound 7a/compound 5/compound 8",
+    "core_bonus": 3,
+    "core_gene_hits": 1,
+    "data_version": "4.0",
+    "description": "sesterfisherol/sesterfisheric acid/compound 6/compound 7a/compound 5/compound 8",
+    "hits": 2,
+    "method": "upstream:antiSMASH@8.0.4",
+    "score": 8,
+    "similarity": 100,
+    "synteny_genes": [
+     {
+      "identity": 76,
+      "source_locus": "AFUA_6G09760",
+      "target_end": 1829,
+      "target_locus": "NFIA_055490",
+      "target_start": 1,
+      "target_strand": -1
+     },
+     {
+      "identity": 87,
+      "source_locus": "AFUA_6G09770",
+      "target_end": 5465,
+      "target_locus": "NFIA_055500",
+      "target_start": 2989,
+      "target_strand": 1
+     }
+    ],
+    "synteny_score": 2
+   },
+   "mobilome": {
+    "nearest_captain": null
+   },
+   "organism": "Aspergillus fumigatus Af293",
+   "reference_family": null,
+   "scaffold": "NC_007199.1",
+   "strain": "Af293",
+   "structure_prediction": null,
+   "tool_predictions": [
+    {
+     "end": 2410042,
+     "metadata": {
+      "core_genes": [
+       "AFUA_6G09610",
+       "AFUA_6G09660",
+       "AFUA_6G09770"
+      ],
+      "products": [
+       "NRPS",
+       "terpene"
+      ],
+      "protoclusters_count": 2
+     },
+     "method": null,
+     "original_id": "region004",
+     "raw_class": "NRPS, terpene",
+     "score": null,
+     "start": 2273973,
+     "tool_name": "antiSMASH_8"
+    },
+    {
+     "end": 2344096,
+     "metadata": {
+      "core_genes": [
+       "AFUA_6G09610"
+      ],
+      "core_labels": {
+       "AFUA_6G09610": [
+        "NRPS"
+       ]
+      },
+      "metabolite": "acetylaszonalenin",
+      "similar_bgc": "FBGC00341",
+      "similarity_score": "25.6"
+     },
+     "method": "upstream:funbgcex@1.0.1",
+     "original_id": "BGC45",
+     "raw_class": "NRPS",
+     "score": null,
+     "start": 2334637,
+     "tool_name": "FunBGCeX"
+    },
+    {
+     "end": 2395042,
+     "metadata": {
+      "confidence_score_max": 0.9992,
+      "core_genes": [
+       "AFUA_6G09660"
+      ],
+      "pep_count": 15,
+      "putative_core_enzyme": {
+       "AFUA_6G09660": [
+        "NRPS"
+       ]
+      },
+      "run_dir": "prediction_result/1792680714"
+     },
+     "method": "upstream:f-bgm@1d5430b",
+     "original_id": "BGC_12",
+     "raw_class": "NRPS",
+     "score": 0.9974,
+     "start": 2346513,
+     "tool_name": "f-BGM"
+    },
+    {
+     "end": 2395042,
+     "metadata": {
+      "core_genes": [
+       "AFUA_6G09660",
+       "AFUA_6G09770"
+      ],
+      "core_labels": {
+       "AFUA_6G09660": [
+        "NRPS"
+       ],
+       "AFUA_6G09770": [
+        "chimeric TS"
+       ]
+      },
+      "metabolite": "gliotoxin",
+      "similar_bgc": "FBGC00058",
+      "similarity_score": "98.8"
+     },
+     "method": "upstream:funbgcex@1.0.1",
+     "original_id": "BGC46",
+     "raw_class": "NRPS, chimeric TS",
+     "score": null,
+     "start": 2346986,
+     "tool_name": "FunBGCeX"
+    }
+   ]
+  },
+  {
+   "annotation": null,
+   "bioactivity_properties": null,
+   "cassis_boundaries": null,
+   "cassis_boundary_evidence": [
+    {
+     "anchor": "AFUA_6G12050",
+     "end": 3056265,
+     "first_gene": "AFUA_6G12000",
+     "in_antismash_region": true,
+     "last_gene": "AFUA_6G12150",
+     "metadata": {
+      "aStool": "cassis",
+      "abundance": 21,
+      "abundance_left": 10,
+      "abundance_right": 11,
+      "contig_edge": "False",
+      "gene_left": "AFUA_6G12000",
+      "gene_right": "AFUA_6G12150",
+      "genes": 17,
+      "label": "AFUA_6G12050",
+      "location": "[3001361:>3056265](+)",
+      "motif_left": "+12_-03",
+      "motif_right": "+08_-00",
+      "motif_score": "4.2e+04",
+      "motif_score_left": "3.1e+04",
+      "motif_score_right": "1.1e+04",
+      "note": "best prediction (most abundant) for anchor gene AFUA_6G12050",
+      "promoter_left": "AFUA_6G12000",
+      "promoter_right": "AFUA_6G12145+AFUA_6G12150",
+      "promoters": 12,
+      "subregion_number": "8"
+     },
+     "method": "upstream:antismash-cassis@8.0.4",
+     "source_id": "region005",
+     "source_tool": "antiSMASH_8",
+     "start": 3001362
+    },
+    {
+     "anchor": "AFUA_6G12080",
+     "end": 3056265,
+     "first_gene": "AFUA_6G12000",
+     "in_antismash_region": true,
+     "last_gene": "AFUA_6G12150",
+     "metadata": {
+      "aStool": "cassis",
+      "abundance": 34,
+      "abundance_left": 13,
+      "abundance_right": 21,
+      "contig_edge": "False",
+      "gene_left": "AFUA_6G12000",
+      "gene_right": "AFUA_6G12150",
+      "genes": 17,
+      "label": "AFUA_6G12080",
+      "location": "[3001361:>3056265](+)",
+      "motif_left": "+10_-05",
+      "motif_right": "+06_-00",
+      "motif_score": "3.2e+04",
+      "motif_score_left": "3.1e+04",
+      "motif_score_right": "1.1e+03",
+      "note": "best prediction (most abundant) for anchor gene AFUA_6G12080",
+      "promoter_left": "AFUA_6G12000",
+      "promoter_right": "AFUA_6G12145+AFUA_6G12150",
+      "promoters": 12,
+      "subregion_number": "7"
+     },
+     "method": "upstream:antismash-cassis@8.0.4",
+     "source_id": "region005",
+     "source_tool": "antiSMASH_8",
+     "start": 3001362
+    }
+   ],
+   "chemical_classification": null,
+   "consensus_class": "NRPS",
+   "consensus_tier": "Medium",
+   "consolidated_id": "BGC_045_NC_007199.1",
+   "funbgcs_similar_bgc": {
+    "accession": "FBGC00343",
+    "description": "fumiquinazoline C",
+    "method": "upstream:funbgcex@1.0.1",
+    "similarity": 99.3
+   },
+   "gcf_id": null,
+   "genes": [
+    {
+     "annotation": null,
+     "annotations": {},
+     "detector_support": {
+      "detectors": [],
+      "method": "funsuite-heuristic:gene-detector-support",
+      "support_types": [],
+      "tier_types": []
+     },
+     "domains": [],
+     "end": 2985177,
+     "function": "other",
+     "gene_name": null,
+     "is_core": false,
+     "is_tailoring": false,
+     "locus_tag": "AFUA_6G11920",
+     "origins": [],
+     "product": "uncharacterized protein",
+     "start": 2983439,
+     "strand": -1
+    },
+    {
+     "annotation": null,
+     "annotations": {},
+     "detector_support": {
+      "detectors": [
+       {
+        "detector_type": "rule_hmm",
+        "membership": [
+         "listed",
+         "span"
+        ],
+        "prediction_ids": [
+         "region005"
+        ],
+        "tool_name": "antiSMASH_8"
+       }
+      ],
+      "method": "funsuite-heuristic:gene-detector-support",
+      "support_types": [
+       "rule_hmm"
+      ],
+      "tier_types": [
+       "rule_hmm"
+      ]
+     },
+     "domains": [],
+     "end": 2987742,
+     "function": "other",
+     "gene_name": null,
+     "is_core": false,
+     "is_tailoring": false,
+     "locus_tag": "AFUA_6G11930",
+     "origins": [
+      {
+       "end": 2987742,
+       "metadata": {
+        "role": "cluster_member"
+       },
+       "method": null,
+       "original_id": "region005",
+       "raw_class": "NRPS",
+       "score": null,
+       "start": 2985183,
+       "tool_name": "antiSMASH_8"
+      }
+     ],
+     "product": "transcription factor domain-containing protein",
+     "start": 2985183,
+     "strand": 1
+    },
+    {
+     "annotation": null,
+     "annotations": {},
+     "detector_support": {
+      "detectors": [
+       {
+        "detector_type": "rule_hmm",
+        "membership": [
+         "listed",
+         "span"
+        ],
+        "prediction_ids": [
+         "region005"
+        ],
+        "tool_name": "antiSMASH_8"
+       }
+      ],
+      "method": "funsuite-heuristic:gene-detector-support",
+      "support_types": [
+       "rule_hmm"
+      ],
+      "tier_types": [
+       "rule_hmm"
+      ]
+     },
+     "domains": [],
+     "end": 2988832,
+     "function": "other",
+     "gene_name": null,
+     "is_core": false,
+     "is_tailoring": false,
+     "locus_tag": "AFUA_6G11950",
+     "origins": [
+      {
+       "end": 2988832,
+       "metadata": {
+        "role": "cluster_member"
+       },
+       "method": null,
+       "original_id": "region005",
+       "raw_class": "NRPS",
+       "score": null,
+       "start": 2988181,
+       "tool_name": "antiSMASH_8"
+      }
+     ],
+     "product": "uncharacterized protein",
+     "start": 2988181,
+     "strand": 1
+    }
+   ],
+   "max_end": 3065305,
+   "max_start": 2983593,
+   "metadata": {
+    "tool_count": 2,
+    "tools": [
+     "FunBGCeX",
+     "antiSMASH_8"
+    ]
+   },
+   "method": "funsuite-heuristic:consensus-sweep",
+   "mibig_top_hit": {
+    "accession": "BGC0000355.5",
+    "blast_score": 13042.0,
+    "cluster_label": "c1",
+    "cluster_type": "NRPS:Type I",
+    "compound": "fumiquinazoline A/fumiquinazoline C/fumiquinazoline D",
+    "core_bonus": 3,
+    "core_gene_hits": 2,
+    "data_version": "4.0",
+    "description": "fumiquinazoline A/fumiquinazoline C/fumiquinazoline D",
+    "hits": 5,
+    "method": "upstream:antiSMASH@8.0.4",
+    "score": 17,
+    "similarity": 100,
+    "synteny_genes": [
+     {
+      "identity": 99,
+      "source_locus": "AFUA_6G12040",
+      "target_end": 1848,
+      "target_locus": "AFUA_6G12040",
+      "target_start": 1,
+      "target_strand": 1
+     },
+     {
+      "identity": 100,
+      "source_locus": "AFUA_6G12050",
+      "target_end": 7014,
+      "target_locus": "AFUA_6G12050",
+      "target_start": 3100,
+      "target_strand": 1
+     },
+     {
+      "identity": 96,
+      "source_locus": "AFUA_6G12060",
+      "target_end": 8781,
+      "target_locus": "AFUA_6G12060",
+      "target_start": 7415,
+      "target_strand": -1
+     },
+     {
+      "identity": 99,
+      "source_locus": "AFUA_6G12070",
+      "target_end": 11433,
+      "target_locus": "AFUA_6G12070",
+      "target_start": 9610,
+      "target_strand": 1
+     },
+     {
+      "identity": 100,
+      "source_locus": "AFUA_6G12080",
+      "target_end": 24812,
+      "target_locus": "AFUA_6G12080",
+      "target_start": 12823,
+      "target_strand": -1
+     }
+    ],
+    "synteny_score": 7
+   },
+   "mobilome": {
+    "nearest_captain": null
+   },
+   "organism": "Aspergillus fumigatus Af293",
+   "reference_family": {
+    "cutoff": 0.3,
+    "family_ids": [
+     "FAM_00003"
+    ],
+    "method": "upstream:big-scape@2.0.3",
+    "mibig_version": "4.0",
+    "references": [
+     {
+      "accession": "BGC0000355",
+      "adjacency": 1.0,
+      "distance": 0.01,
+      "dss": 0.99,
+      "family_id": "FAM_00003",
+      "jaccard": 1.0,
+      "via_records": [
+       "antiSMASH_8_NC_007199.1_region005"
+      ],
+      "via_tools": [
+       "antiSMASH_8"
+      ]
+     }
+    ]
+   },
+   "scaffold": "NC_007199.1",
+   "strain": "Af293",
+   "structure_prediction": null,
+   "tool_predictions": [
+    {
+     "end": 3065305,
+     "metadata": {
+      "core_genes": [
+       "AFUA_6G12050",
+       "AFUA_6G12080"
+      ],
+      "products": [
+       "NRPS"
+      ],
+      "protoclusters_count": 1,
+      "reference_family": [
+       {
+        "accession": "BGC0000355",
+        "adjacency": 1.0,
+        "distance": 0.01,
+        "dss": 0.99,
+        "family_id": "FAM_00003",
+        "jaccard": 1.0,
+        "via_record": "antiSMASH_8_NC_007199.1_region005",
+        "via_tool": "antiSMASH_8"
+       }
+      ],
+      "reference_family_run": {
+       "cutoff": 0.3,
+       "method": "upstream:big-scape@2.0.3",
+       "mibig_version": "4.0"
+      }
+     },
+     "method": null,
+     "original_id": "region005",
+     "raw_class": "NRPS",
+     "score": null,
+     "start": 2983593,
+     "tool_name": "antiSMASH_8"
+    },
+    {
+     "end": 3035305,
+     "metadata": {
+      "core_genes": [
+       "AFUA_6G12050",
+       "AFUA_6G12080"
+      ],
+      "core_labels": {
+       "AFUA_6G12050": [
+        "NRPS"
+       ],
+       "AFUA_6G12080": [
+        "NRPS"
+       ]
+      },
+      "metabolite": "fumiquinazoline C",
+      "similar_bgc": "FBGC00343",
+      "similarity_score": "99.3"
+     },
+     "method": "upstream:funbgcex@1.0.1",
+     "original_id": "BGC47",
+     "raw_class": "NRPS, NRPS",
+     "score": null,
+     "start": 3010494,
+     "tool_name": "FunBGCeX"
+    }
+   ]
+  },
+  {
+   "annotation": null,
+   "bioactivity_properties": null,
+   "cassis_boundaries": null,
+   "cassis_boundary_evidence": [
+    {
+     "anchor": "AFUA_6G13950",
+     "end": 3566752,
+     "first_gene": "AFUA_6G13880",
+     "in_antismash_region": true,
+     "last_gene": "AFUA_6G13970",
+     "metadata": {
+      "aStool": "cassis",
+      "abundance": 30,
+      "abundance_left": 8,
+      "abundance_right": 22,
+      "contig_edge": "False",
+      "gene_left": "AFUA_6G13880",
+      "gene_right": "AFUA_6G13970",
+      "genes": 9,
+      "label": "AFUA_6G13950",
+      "location": "[<3542109:>3566752](+)",
+      "motif_left": "+01_-03",
+      "motif_right": "+01_-03",
+      "motif_score": "1.3e+03",
+      "motif_score_left": "6.7e+02",
+      "motif_score_right": "6.7e+02",
+      "note": "best prediction (most abundant) for anchor gene AFUA_6G13950",
+      "promoter_left": "AFUA_6G13880",
+      "promoter_right": "AFUA_6G13970",
+      "promoters": 7,
+      "subregion_number": "9"
+     },
+     "method": "upstream:antismash-cassis@8.0.4",
+     "source_id": "region006",
+     "source_tool": "antiSMASH_8",
+     "start": 3542110
+    },
+    {
+     "anchor": "AFUA_6G13930",
+     "end": 3566752,
+     "first_gene": "AFUA_6G13930",
+     "in_antismash_region": true,
+     "last_gene": "AFUA_6G13970",
+     "metadata": {
+      "aStool": "cassis",
+      "abundance": 40,
+      "abundance_left": 14,
+      "abundance_right": 26,
+      "contig_edge": "False",
+      "gene_left": "AFUA_6G13930",
+      "gene_right": "AFUA_6G13970",
+      "genes": 5,
+      "label": "AFUA_6G13930",
+      "location": "[3551059:>3566752](+)",
+      "motif_left": "+07_-00",
+      "motif_right": "+03_-01",
+      "motif_score": "8.8e+02",
+      "motif_score_left": "2.1e+02",
+      "motif_score_right": "6.7e+02",
+      "note": "best prediction (most abundant) for anchor gene AFUA_6G13930",
+      "promoter_left": "AFUA_6G13930+AFUA_6G13940",
+      "promoter_right": "AFUA_6G13970",
+      "promoters": 4,
+      "subregion_number": "10"
+     },
+     "method": "upstream:antismash-cassis@8.0.4",
+     "source_id": "region006",
+     "source_tool": "antiSMASH_8",
+     "start": 3551060
+    }
+   ],
+   "chemical_classification": null,
+   "consensus_class": "PKS",
+   "consensus_tier": "Medium",
+   "consolidated_id": "BGC_046_NC_007199.1",
+   "funbgcs_similar_bgc": {
+    "accession": "FBGC00001",
+    "description": "pyripyropene A",
+    "method": "upstream:funbgcex@1.0.1",
+    "similarity": 99.9
+   },
+   "gcf_id": null,
+   "genes": [
+    {
+     "annotation": null,
+     "annotations": {},
+     "detector_support": {
+      "detectors": [
+       {
+        "detector_type": "rule_hmm",
+        "membership": [
+         "listed",
+         "span"
+        ],
+        "prediction_ids": [
+         "region006"
+        ],
+        "tool_name": "antiSMASH_8"
+       }
+      ],
+      "method": "funsuite-heuristic:gene-detector-support",
+      "support_types": [
+       "rule_hmm"
+      ],
+      "tier_types": [
+       "rule_hmm"
+      ]
+     },
+     "domains": [],
+     "end": 3523539,
+     "function": "transport",
+     "gene_name": null,
+     "is_core": false,
+     "is_tailoring": false,
+     "locus_tag": "AFUA_6G13780",
+     "origins": [
+      {
+       "end": 3523539,
+       "metadata": {
+        "role": "cluster_member"
+       },
+       "method": null,
+       "original_id": "region006",
+       "raw_class": "T1PKS, terpene",
+       "score": null,
+       "start": 3521657,
+       "tool_name": "antiSMASH_8"
+      },
+      {
+       "end": 3523539,
+       "metadata": {
+        "function": "transport",
+        "is_core": false,
+        "is_tailoring": false
+       },
+       "method": null,
+       "original_id": "region006",
+       "raw_class": "T1PKS, terpene",
+       "score": null,
+       "start": 3521657,
+       "tool_name": "antiSMASH_8"
+      }
+     ],
+     "product": "putative MFS multidrug transporter",
+     "start": 3521657,
+     "strand": -1
+    },
+    {
+     "annotation": null,
+     "annotations": {},
+     "detector_support": {
+      "detectors": [
+       {
+        "detector_type": "rule_hmm",
+        "membership": [
+         "listed",
+         "span"
+        ],
+        "prediction_ids": [
+         "region006"
+        ],
+        "tool_name": "antiSMASH_8"
+       }
+      ],
+      "method": "funsuite-heuristic:gene-detector-support",
+      "support_types": [
+       "rule_hmm"
+      ],
+      "tier_types": [
+       "rule_hmm"
+      ]
+     },
+     "domains": [],
+     "end": 3526529,
+     "function": "other",
+     "gene_name": null,
+     "is_core": false,
+     "is_tailoring": false,
+     "locus_tag": "AFUA_6G13790",
+     "origins": [
+      {
+       "end": 3526529,
+       "metadata": {
+        "role": "cluster_member"
+       },
+       "method": null,
+       "original_id": "region006",
+       "raw_class": "T1PKS, terpene",
+       "score": null,
+       "start": 3524489,
+       "tool_name": "antiSMASH_8"
+      },
+      {
+       "end": 3526529,
+       "metadata": {
+        "function": "other",
+        "is_core": false,
+        "is_tailoring": false
+       },
+       "method": null,
+       "original_id": "region006",
+       "raw_class": "T1PKS, terpene",
+       "score": null,
+       "start": 3524489,
+       "tool_name": "antiSMASH_8"
+      }
+     ],
+     "product": "flavin-containing monooxygenase",
+     "start": 3524489,
+     "strand": -1
+    },
+    {
+     "annotation": null,
+     "annotations": {},
+     "detector_support": {
+      "detectors": [
+       {
+        "detector_type": "rule_hmm",
+        "membership": [
+         "listed",
+         "span"
+        ],
+        "prediction_ids": [
+         "region006"
+        ],
+        "tool_name": "antiSMASH_8"
+       }
+      ],
+      "method": "funsuite-heuristic:gene-detector-support",
+      "support_types": [
+       "rule_hmm"
+      ],
+      "tier_types": [
+       "rule_hmm"
+      ]
+     },
+     "domains": [],
+     "end": 3528828,
+     "function": "other",
+     "gene_name": null,
+     "is_core": false,
+     "is_tailoring": false,
+     "locus_tag": "AFUA_6G13800",
+     "origins": [
+      {
+       "end": 3528828,
+       "metadata": {
+        "role": "cluster_member"
+       },
+       "method": null,
+       "original_id": "region006",
+       "raw_class": "T1PKS, terpene",
+       "score": null,
+       "start": 3527435,
+       "tool_name": "antiSMASH_8"
+      }
+     ],
+     "product": "putative integral membrane protein Pth11-like",
+     "start": 3527435,
+     "strand": 1
+    }
+   ],
+   "max_end": 3588495,
+   "max_start": 3521104,
+   "metadata": {
+    "tool_count": 3,
+    "tools": [
+     "FunBGCeX",
+     "antiSMASH_8",
+     "f-BGM"
+    ]
+   },
+   "method": "funsuite-heuristic:consensus-sweep",
+   "mibig_top_hit": {
+    "accession": "BGC0000129.3",
+    "blast_score": 12047.0,
+    "cluster_label": "c1",
+    "cluster_type": "PKS",
+    "compound": "pyripyropene A",
+    "core_bonus": 3,
+    "core_gene_hits": 2,
+    "data_version": "4.0",
+    "description": "pyripyropene A",
+    "hits": 9,
+    "method": "upstream:antiSMASH@8.0.4",
+    "score": 26,
+    "similarity": 100,
+    "synteny_genes": [
+     {
+      "identity": 100,
+      "source_locus": "AFUA_6G13920",
+      "target_end": 1802,
+      "target_locus": "AFUA_6G13920",
+      "target_start": 1,
+      "target_strand": -1
+     },
+     {
+      "identity": 100,
+      "source_locus": "AFUA_6G13930",
+      "target_end": 9433,
+      "target_locus": "AFUA_6G13930",
+      "target_start": 2042,
+      "target_strand": -1
+     },
+     {
+      "identity": 99,
+      "source_locus": "AFUA_6G13940",
+      "target_end": 11819,
+      "target_locus": "AFUA_6G13940",
+      "target_start": 9927,
+      "target_strand": 1
+     },
+     {
+      "identity": 100,
+      "source_locus": "AFUA_6G13945",
+      "target_end": 14424,
+      "target_locus": "AFUA_6G13945",
+      "target_start": 12648,
+      "target_strand": 1
+     },
+     {
+      "identity": 100,
+      "source_locus": "AFUA_6G13950",
+      "target_end": 15689,
+      "target_locus": "AFUA_6G13950",
+      "target_start": 14902,
+      "target_strand": 1
+     },
+     {
+      "identity": 100,
+      "source_locus": "AFUA_6G13970",
+      "target_end": 17690,
+      "target_locus": "AFUA_6G13970",
+      "target_start": 16055,
+      "target_strand": 1
+     },
+     {
+      "identity": 100,
+      "source_locus": "AFUA_6G13980",
+      "target_end": 19128,
+      "target_locus": "AFUA_6G13980",
+      "target_start": 18045,
+      "target_strand": 1
+     },
+     {
+      "identity": 100,
+      "source_locus": "AFUA_6G13990",
+      "target_end": 20956,
+      "target_locus": "AFUA_6G13990",
+      "target_start": 19424,
+      "target_strand": -1
+     },
+     {
+      "identity": 100,
+      "source_locus": "AFUA_6G14000",
+      "target_end": 23079,
+      "target_locus": "AFUA_6G14000",
+      "target_start": 21707,
+      "target_strand": 1
+     }
+    ],
+    "synteny_score": 12
+   },
+   "mobilome": {
+    "nearest_captain": null
+   },
+   "organism": "Aspergillus fumigatus Af293",
+   "reference_family": {
+    "cutoff": 0.3,
+    "family_ids": [
+     "FAM_00030"
+    ],
+    "method": "upstream:big-scape@2.0.3",
+    "mibig_version": "4.0",
+    "references": [
+     {
+      "accession": "BGC0000129",
+      "adjacency": 1.0,
+      "distance": 0.0,
+      "dss": 1.0,
+      "family_id": "FAM_00030",
+      "jaccard": 1.0,
+      "via_records": [
+       "antiSMASH_8_NC_007199.1_region006"
+      ],
+      "via_tools": [
+       "antiSMASH_8"
+      ]
+     }
+    ]
+   },
+   "scaffold": "NC_007199.1",
+   "strain": "Af293",
+   "structure_prediction": null,
+   "tool_predictions": [
+    {
+     "end": 3588495,
+     "metadata": {
+      "core_genes": [
+       "AFUA_6G13930",
+       "AFUA_6G13950"
+      ],
+      "products": [
+       "T1PKS",
+       "terpene"
+      ],
+      "protoclusters_count": 2,
+      "reference_family": [
+       {
+        "accession": "BGC0000129",
+        "adjacency": 1.0,
+        "distance": 0.0,
+        "dss": 1.0,
+        "family_id": "FAM_00030",
+        "jaccard": 1.0,
+        "via_record": "antiSMASH_8_NC_007199.1_region006",
+        "via_tool": "antiSMASH_8"
+       }
+      ],
+      "reference_family_run": {
+       "cutoff": 0.3,
+       "method": "upstream:big-scape@2.0.3",
+       "mibig_version": "4.0"
+      }
+     },
+     "method": null,
+     "original_id": "region006",
+     "raw_class": "T1PKS, terpene",
+     "score": null,
+     "start": 3521104,
+     "tool_name": "antiSMASH_8"
+    },
+    {
+     "end": 3584112,
+     "metadata": {
+      "core_genes": [
+       "AFUA_6G13930",
+       "AFUA_6G13950",
+       "AFUA_6G13980"
+      ],
+      "core_labels": {
+       "AFUA_6G13930": [
+        "HR-PKS"
+       ],
+       "AFUA_6G13950": [
+        "TC (Pyr4)"
+       ],
+       "AFUA_6G13980": [
+        "PT (UbiA)"
+       ]
+      },
+      "metabolite": "pyripyropene A",
+      "similar_bgc": "FBGC00001",
+      "similarity_score": "99.9"
+     },
+     "method": "upstream:funbgcex@1.0.1",
+     "original_id": "BGC48",
+     "raw_class": "HR-PKS, TC (Pyr4), PT (UbiA)",
+     "score": null,
+     "start": 3545880,
+     "tool_name": "FunBGCeX"
+    },
+    {
+     "end": 3568190,
+     "metadata": {
+      "confidence_score_max": 0.9989,
+      "core_genes": [
+       "AFUA_6G13930",
+       "AFUA_6G13950"
+      ],
+      "pep_count": 6,
+      "putative_core_enzyme": {
+       "AFUA_6G13930": [
+        "PKS"
+       ],
+       "AFUA_6G13950": [
+        "TC"
+       ]
+      },
+      "run_dir": "prediction_result/1792680714"
+     },
+     "method": "upstream:f-bgm@1d5430b",
+     "original_id": "BGC_13",
+     "raw_class": "PKS, TC",
+     "score": 0.9982,
+     "start": 3551060,
+     "tool_name": "f-BGM"
+    }
+   ]
+  }
+ ],
+ "class_summary": {
+  "Alkaloid": 1,
+  "Hybrid PKS-NRPS": 2,
+  "Isocyanide": 2,
+  "NRPS": 15,
+  "Other": 3,
+  "PKS": 11,
+  "RiPP": 2,
+  "Terpene": 17
+ },
+ "metadata": {
+  "bigscape": {
+   "bgcs_with_reference_family": 15,
+   "cds_skipped": 0,
+   "classify": "category",
+   "cutoff": 0.3,
+   "edges": [
+    {
+     "adjacency": 1.0,
+     "bin": "Categoryless",
+     "distance": 0.0,
+     "dss": 1.0,
+     "jaccard": 1.0,
+     "source": "f-BGM_NC_007199.1_BGC_12",
+     "source_bgc": "BGC_044_NC_007199.1",
+     "target": "FunBGCeX_NC_007199.1_BGC46",
+     "target_bgc": "BGC_044_NC_007199.1"
+    },
+    {
+     "adjacency": 1.0,
+     "bin": "Categoryless",
+     "distance": 0.0,
+     "dss": 1.0,
+     "jaccard": 1.0,
+     "source": "FunBGCeX_NC_007199.1_BGC48",
+     "source_bgc": "BGC_046_NC_007199.1",
+     "target": "f-BGM_NC_007199.1_BGC_13",
+     "target_bgc": "BGC_046_NC_007199.1"
+    }
+   ],
+   "gcf_count": 34,
+   "gcf_reason": "BiG-SCAPE compared the tool predictions of one genome with one another: its families hold the same locus seen by two tools, not gene cluster families, so no gcf_id is reported (a cohort of at least 2 genomes has them). Each BGC reports instead the MIBiG 4.0 entries in its BiG-SCAPE family (reference_family).",
+   "gcf_reported": false,
+   "genomes": 1,
+   "method": "upstream:big-scape@2.0.3",
+   "mibig_version": "4.0",
+   "mix": false,
+   "output_dir": "results/NC_007199.1/consolidated/bigscape",
+   "records_in_gcfs": 58,
+   "records_staged": 123,
+   "reference_entries": 16,
+   "reference_set": "MIBiG 4.0, antiSMASH-processed GenBank (antiSMASH 8.0 beta 1 (as8b1))",
+   "reused": false,
+   "run_label": "funsuite_candidates_2026-10-28_18-24-31",
+   "status": "completed"
+  },
+  "captain_max_distance_bp": 1000,
+  "tool_runs": {
+   "FunBGCeX": {
+    "notes": [],
+    "predictions": 57
+   },
+   "antiSMASH_8": {
+    "notes": [],
+    "predictions": 43
+   },
+   "f-BGM": {
+    "notes": [],
+    "predictions": 19
+   },
+   "icsbgc": {
+    "notes": [
+     "anchor AFUA_3G13690: cassis.pl not run (delimited_by_antismash_cassis): it is the antiSMASH core gene AFUA_3G13690 of record NC_007196.1, already delimited by antiSMASH's own CASSIS (upstream:antismash-cassis@8.0.4), which made 1 prediction(s) for it, 1 kept in an antiSMASH region; CASSIS runs once per anchor gene",
+     "anchor AFUA_5G02660: cassis.pl not run (delimited_by_antismash_cassis): it is the antiSMASH core gene AFUA_5G02660 of record NC_007198.1, already delimited by antiSMASH's own CASSIS (upstream:antismash-cassis@8.0.4), which made 2 prediction(s) for it, 1 kept in an antiSMASH region; CASSIS runs once per anchor gene",
+     "anchor AFUA_4G01370: cassis.pl not run (delimited_by_antismash_cassis): it is the antiSMASH core gene AFUA_4G01370 of record NC_007197.1, already delimited by antiSMASH's own CASSIS (upstream:antismash-cassis@8.0.4), which made 1 prediction(s) for it, 1 kept in an antiSMASH region; CASSIS runs once per anchor gene"
+    ],
+    "predictions": 4
+   },
+   "starfish": {
+    "notes": [
+     "15 candidate captain(s) read (a single-genome run delimits no Starship element and calls no BGC)"
+    ],
+    "predictions": 0
+   }
+  }
+ },
+ "organism": "Aspergillus fumigatus Af293",
+ "sample_id": "GCF_000002655.1",
+ "starfish_captains": [],
+ "strain": "Af293",
+ "tax_id": "taxon:330879",
+ "taxonomy": [
+  "Eukaryota",
+  "Fungi",
+  "Dikarya",
+  "Ascomycota",
+  "Pezizomycotina",
+  "Eurotiomycetes",
+  "Eurotiomycetidae",
+  "Eurotiales",
+  "Aspergillaceae",
+  "Aspergillus",
+  "Aspergillus subgen. Fumigati"
+ ],
+ "tier_summary": {
+  "High": 0,
+  "Low": 13,
+  "Medium": 40
+ },
+ "tools_detected": [
+  "FunBGCeX",
+  "antiSMASH_8",
+  "f-BGM",
+  "icsbgc",
+  "starfish"
+ ],
+ "total_consolidated_bgcs": 9
+}

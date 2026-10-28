@@ -1042,3 +1042,117 @@ describe('a ClassyFire class of the compound without stereochemistry says so whe
     assert.doesNotMatch(live, /step-status-caveat/);
   });
 });
+
+// T451 (audit C12, decision 56): one genome reports MIBiG reference families, never GCFs. The record is the REAL consolidation of this branch over the
+// real Af293 Step 1 output (`funsuite consolidate` with BiG-SCAPE 2.0.3 and the pinned antiSMASH-processed MIBiG 4.0 set really run: 123 staged records,
+// 2,632 MIBiG entries, 835 s), its nine BGCs of NC_007199.1, genes cut to the first three of each BGC, the `all_genes` lists dropped and the scratch path of
+// the tree read `results/NC_007199.1`; nothing else is edited (`bigscapeReference.records.json`). The older report is the `full` scenario of T431: a real
+// consolidation of one genome made before T451, which holds `gcf_id` families and none of the new fields.
+import { scenarios as bigscapeScenarios } from './miningScenarios.mjs';
+import {
+  bgcsWithReferenceFamily,
+  noReferenceFamilyWords,
+  readBigscapeMetadata,
+  referenceFamilyView,
+  referenceRun,
+  referenceRunSummary,
+  singleGenomeRun,
+} from '../utils/bigscapeNetwork.ts';
+import { miningToolState, noGcfWords } from '../utils/toolStates.ts';
+
+describe('one genome shows the MIBiG reference families in place of GCFs, and an older report is drawn as recorded (T451)', () => {
+  const one = () => structuredClone(JSON.parse(fs.readFileSync(path.join(here, 'bigscapeReference.records.json'), 'utf-8')));
+  const older = () => structuredClone(bigscapeScenarios.full);
+  const contextOf = (report) => ({
+    report, filteredBgcs: report.bgcs, selectedBgc: report.bgcs[0], availableSamples: [], isLoading: false, searchQuery: '', scaffoldFilter: 'All', classFilter: 'All', tierFilter: 'All',
+    minSimilarity: 0, setSearchQuery: () => {}, setScaffoldFilter: () => {}, setClassFilter: () => {}, setTierFilter: () => {}, setMinSimilarity: () => {}, resetFilters: () => {}, setSelectedBgcId: () => {}, loadSampleById: () => {},
+  });
+  const page = (file, name, report) => render(`pages/${file}`, name, { navigate: () => {} }, contextOf(report));
+  const text = (html) => fullText(parseHtml(html));
+
+  it('reads the run: one genome, no gcf_id, the MIBiG release and the BGCs that have a reference family', () => {
+    const report = one();
+    const run = readBigscapeMetadata(report);
+    assert.deepStrictEqual(singleGenomeRun(run), { reason: run.gcf_reason });
+    assert.match(singleGenomeRun(run).reason, /one genome/);
+    const ref = referenceRun(run);
+    assert.deepStrictEqual([ref.version, ref.cutoff, ref.bgcsWithFamily, ref.entries], ['4.0', 0.3, 15, 16]);
+    assert.match(referenceRunSummary(run), /^15 BGCs with a MIBiG 4\.0 reference family \(cutoff 0\.3\)$/);
+    const withFamily = bgcsWithReferenceFamily(report.bgcs);
+    assert.deepStrictEqual(withFamily.map((r) => r.bgcId), ['BGC_045_NC_007199.1', 'BGC_046_NC_007199.1']);
+    const gt = withFamily[0].family;
+    assert.strictEqual(gt.mibigVersion, '4.0');
+    assert.strictEqual(gt.method, 'upstream:big-scape@2.0.3');
+    assert.deepStrictEqual(gt.entries.map((e) => [e.accession, e.distance, e.viaTools]), [['BGC0000355', 0.01, ['antiSMASH_8']]]);
+    assert.strictEqual(referenceFamilyView(report.bgcs[0]), null);
+    assert.ok(report.bgcs.every((b) => !b.gcf_id), 'no BGC of one genome carries a gcf_id');
+    assert.deepStrictEqual(noReferenceFamilyWords(run).word, 'None');
+    assert.match(noReferenceFamilyWords(run).title, /compared with MIBiG 4\.0 and no entry shares a family with this BGC at cutoff 0\.3/);
+    assert.deepStrictEqual(noReferenceFamilyWords(null), { word: 'Not recorded', title: 'This dataset does not record that BiG-SCAPE compared with MIBiG references.' });
+  });
+
+  it('reads an older report as recorded: its gcf_id families stand, and nothing of the new record is inferred', () => {
+    const report = older();
+    const run = readBigscapeMetadata(report);
+    assert.strictEqual(singleGenomeRun(run), null);
+    assert.strictEqual(referenceRun(run), null);
+    assert.strictEqual(referenceRunSummary(run), null);
+    assert.deepStrictEqual(bgcsWithReferenceFamily(report.bgcs), []);
+    assert.ok(report.bgcs.some((b) => b.gcf_id), 'the older report holds gcf_id families');
+    assert.strictEqual(noGcfWords(report).word, 'Unclustered', 'a singleton of an older report keeps its word');
+  });
+
+  it('says the single-genome BiG-SCAPE row in the dataset\'s own terms and never as a family count', () => {
+    const state = miningToolState(one(), 'bigscape');
+    assert.strictEqual(state.kind, 'ran');
+    assert.match(state.produced, /15 BGCs with a MIBiG 4\.0 reference family \(cutoff 0\.3\), one genome: no GCFs reported/);
+    assert.doesNotMatch(state.produced, /famil(?:y|ies), cutoff/);
+    const words = noGcfWords(one());
+    assert.strictEqual(words.word, 'One genome');
+    assert.strictEqual(words.title, readBigscapeMetadata(one()).gcf_reason);
+  });
+
+  it('draws the network page of one genome as the producer\'s statement plus the reference families, with no canvas and no empty table', async () => {
+    const report = one();
+    const html = await page('NetworkPage.tsx', 'NetworkPage', report);
+    assert.match(html, /data-testid="gcf-no-families"/);
+    assert.ok(text(html).includes(readBigscapeMetadata(report).gcf_reason), 'the page says why in the producer\'s words');
+    assert.match(html, /data-testid="reference-family-table"/);
+    assert.match(text(html), /MIBiG 4\.0 reference families at cutoff 0\.3: 2 BGCs/);
+    assert.match(text(html), /BGC0000355/);
+    assert.match(text(html), /BGC0000129/);
+    assert.doesNotMatch(html, /aria-label="GCF network:/, 'no network canvas for no family');
+    assert.doesNotMatch(text(html), /every BGC is a singleton/);
+    assert.deepStrictEqual(emptyComponents(html), []);
+    // a run that compared with references and found none says it in one sentence, never an empty table
+    const none = one();
+    for (const b of none.bgcs) b.reference_family = null;
+    const noneHtml = await page('NetworkPage.tsx', 'NetworkPage', none);
+    assert.match(noneHtml, /data-testid="reference-family-none"/);
+    assert.doesNotMatch(noneHtml, /<table/);
+    assert.deepStrictEqual(emptyComponents(noneHtml), []);
+  });
+
+  it('replaces the GCF ID column of the Explorer by the MIBiG reference family column, and keeps an older report\'s GCF ID column', async () => {
+    const html = await page('ExplorerPage.tsx', 'ExplorerPage', one());
+    const heads = [...html.matchAll(/<th scope="col"[^>]*>([^<]*)<\/th>/g)].map((m) => m[1].trim());
+    assert.ok(heads.includes('MIBiG reference family') && !heads.includes('GCF ID'), JSON.stringify(heads));
+    assert.match(html, /data-testid="reference-family-cell"/);
+    assert.match(text(html), /BGC0000355 distance 0\.01 · FAM_/);
+    assert.match(text(html), /None/, 'a BGC with no reference family says None');
+    assert.ok(text(html).includes(readBigscapeMetadata(one()).gcf_reason), 'the note above the table says why the GCF ID column is not drawn, in the producer\'s words');
+    assert.deepStrictEqual(emptyComponents(html), []);
+    const old = await page('ExplorerPage.tsx', 'ExplorerPage', older());
+    const oldHeads = [...old.matchAll(/<th scope="col"[^>]*>([^<]*)<\/th>/g)].map((m) => m[1].trim());
+    assert.ok(oldHeads.includes('GCF ID') && !oldHeads.includes('MIBiG reference family'), JSON.stringify(oldHeads));
+  });
+
+  it('counts the reference families on the Dashboard instead of GCFs for one genome, and draws an older report as it always did', async () => {
+    const html = await page('DashboardPage.tsx', 'DashboardPage', one());
+    assert.match(text(html), /15 BGCs with a MIBiG 4\.0 reference family \(cutoff 0\.3\) · no GCFs for one genome/);
+    assert.doesNotMatch(text(html), /BiG-SCAPE GCFs? \(cutoff/);
+    const old = await page('DashboardPage.tsx', 'DashboardPage', older());
+    assert.match(text(old), /BiG-SCAPE GCFs? \(cutoff 0\.3\)/);
+    assert.deepStrictEqual(emptyComponents(html), []);
+  });
+});

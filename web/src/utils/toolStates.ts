@@ -535,7 +535,7 @@ export function groupSameStates(rows: readonly ToolState[]): StateGroupRow[] {
 //
 // The imports sit here, beside the section they serve, and are hoisted by the language.
 import type { ConsolidatedSampleReport } from '../types/bgc';
-import { readBigscapeMetadata, bigscapeCutoff } from './bigscapeNetwork.ts';
+import { readBigscapeMetadata, bigscapeCutoff, referenceRunSummary, singleGenomeRun } from './bigscapeNetwork.ts';
 import { formatToolDisplayName } from './colorScales.ts';
 import { evidenceToolNames } from './detectorTools.ts';
 import { NOVEL_CANDIDATE_LABEL, NOVELTY_RULE } from './novelty.ts';
@@ -761,6 +761,11 @@ function bigscapeState(report: ConsolidatedSampleReport): MiningToolState {
   const record = readBigscapeMetadata(report);
   if (record?.status === 'completed') {
     const cutoff = bigscapeCutoff(record);
+    // One genome (T451): its families are not GCFs, so the row says what the run is for (the reference families), never a family count.
+    if (singleGenomeRun(record)) {
+      const summary = referenceRunSummary(record);
+      return mining('bigscape', 'ran', { produced: [summary ?? (cutoff !== null ? `cutoff ${cutoff}` : null), 'one genome: no GCFs reported'].filter(Boolean).join(', ') });
+    }
     const families = typeof record.gcf_count === 'number' ? plural(record.gcf_count, 'family', 'families') : null;
     return mining('bigscape', 'ran', { produced: [families, cutoff !== null ? `cutoff ${cutoff}` : null].filter(Boolean).join(', ') || null });
   }
@@ -815,6 +820,8 @@ export function noMibigHitWords(report: ConsolidatedSampleReport): { word: strin
 /** What a cluster with no GCF id says: a singleton when BiG-SCAPE ran, the state of the run otherwise. */
 export function noGcfWords(report: ConsolidatedSampleReport): { word: string; title: string; ran: boolean } {
   const state = bigscapeState(report);
+  const single = singleGenomeRun(readBigscapeMetadata(report));
+  if (single) return { word: 'One genome', title: single.reason ?? 'BiG-SCAPE ran on one genome: no gcf_id is reported.', ran: true };
   if (state.kind === 'ran') return { word: 'Unclustered', title: 'BiG-SCAPE ran and placed this BGC in no family (a singleton).', ran: true };
   if (state.kind === 'skipped') return { word: 'BiG-SCAPE skipped', title: `BiG-SCAPE skipped: ${state.reason ?? NO_REASON_RECORDED}`, ran: false };
   return { word: 'No BiG-SCAPE record', title: state.reason ?? NO_REASON_RECORDED, ran: false };

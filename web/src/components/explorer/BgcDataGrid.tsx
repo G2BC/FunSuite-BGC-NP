@@ -14,7 +14,7 @@ import { NearestCaptainCell } from '../common/NearestCaptainCell';
 import { SplitFromTag } from '../common/SplitFromNote';
 import { splitLabel } from '../../utils/bgcSplit';
 import { BgcAnnotateCell } from '../annotation/BgcAnnotateCell';
-import { ExplorerStatesNote, NoGcfCell, NoMibigHitCell, NoQedCell, explorerColumns } from '../common/MiningToolStates';
+import { ExplorerStatesNote, NoGcfCell, NoMibigHitCell, NoQedCell, ReferenceFamilyCell, explorerColumns } from '../common/MiningToolStates';
 import { topBioactivityScore } from '../../utils/bioactivityScores';
 import { bioactivityToolState, toolRowId } from '../../utils/toolStates';
 import { formatBp } from '../../utils/coordinateMath';
@@ -58,7 +58,7 @@ export const BgcDataGrid: React.FC<BgcDataGridProps> = ({ bgcs, onInspectBgc }) 
   // The optional columns (T431, decision 52): a column whose tool gave no cluster a value is not drawn, and the note above the table says
   // which tool and why (the recorded reason); the other cells of a drawn column carry their tool's state word, never a bare dash.
   const columns = explorerColumns(report);
-  const columnCount = 14 - (columns.captain ? 0 : 1) - (columns.gcf ? 0 : 1) - (columns.qed ? 0 : 1) - (columns.topBioactivity ? 0 : 1);
+  const columnCount = 15 - (columns.captain ? 0 : 1) - (columns.gcf ? 0 : 1) - (columns.reference ? 0 : 1) - (columns.qed ? 0 : 1) - (columns.topBioactivity ? 0 : 1);
 
   // T231: clusters of a report written before the routing carry only the old two-way word; say so once, above the table.
   const unrouted = routeGroups(effectiveBgcs).unrouted;
@@ -89,6 +89,7 @@ export const BgcDataGrid: React.FC<BgcDataGridProps> = ({ bgcs, onInspectBgc }) 
               <th scope="col" className="py-3.5 px-3">BGC Annotate</th>
               <th scope="col" className="py-3.5">Top MIBiG Hit</th>
               {columns.gcf && <th scope="col" className="py-3.5">GCF ID</th>}
+              {columns.reference && <th scope="col" className="py-3.5 pr-3">MIBiG reference family</th>}
               <th scope="col" className="py-3.5 text-right pr-4">Actions</th>
             </tr>
           </thead>
@@ -286,6 +287,13 @@ export const BgcDataGrid: React.FC<BgcDataGridProps> = ({ bgcs, onInspectBgc }) 
                         ) : (
                           <NoGcfCell report={report} />
                         )}
+                      </td>
+                    )}
+
+                    {/* MIBiG reference family (T451): the entries in the BiG-SCAPE family of the BGC; the column of a run that compared with MIBiG */}
+                    {columns.reference && (
+                      <td className="py-3.5 pr-3 align-top">
+                        <ReferenceFamilyCell report={report} bgc={bgc} />
                       </td>
                     )}
 

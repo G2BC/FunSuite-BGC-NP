@@ -109,8 +109,11 @@ def ref(
     ec: list[str] | None = None,
     category: list[str] | None = None,
     mite_reaction: list[dict[str, Any]] | None = None,
+    withheld: str | None = None,
 ) -> AnnotationEvidence:
-    """A ``ref_hit`` row as T270 writes it: hint E1 for an E1 candidate, E3 at identity >= 0.30, else E4."""
+    """A ``ref_hit`` row as T270 writes it: hint E1 for an E1 candidate, E3 at identity >= 0.30, else E4. ``withheld`` is the
+    ``e1_withheld`` reason the annotator writes since T445 on a hit at the E1 thresholds whose reference's experiments are
+    not of an activity."""
     hint = "E1" if e1 else ("E3" if identity >= 0.30 else "E4")
     return ev(
         "reference_homology",
@@ -131,6 +134,7 @@ def ref(
             "ec": ec or [],
             "mibig_category": category or [],
             "mite_reaction": mite_reaction or [],
+            **({"e1_withheld": withheld} if withheld else {}),
         },
     )
 
@@ -547,6 +551,18 @@ class TestP1References:
         assert gene.level == "E3" and gene.reaction_class is None
         (conflict,) = gene.conflicts
         assert conflict.policy == "P1" and "EC 3.1.1.1" in conflict.note
+
+    def test_a_reference_whose_experiments_are_not_of_an_activity_is_e3_and_the_summary_says_why(self):
+        # T445 (decision 56): the annotator hands such a hit over as E3 with the reason on the row; reconciliation keeps it E3
+        # and names the reason, once, for a gene that no other reference confirms
+        why = "its Swiss-Prot entry has experimental evidence of membership of a pathway or gene cluster, not of an activity: E3 (T445)"
+        rows = [pfam("PF00891"), integrity("PF00891", "competent")]
+        result = run([*rows, ref(e1=False, experimental=False, withheld=why)])
+        gene = gene_of(result)
+        assert gene.level == "E3" and gene.reaction_class is None and not gene.conflicts
+        assert "not E1: " + why in gene.summary
+        confirmed = gene_of(run([*rows, ref(e1=False, experimental=False, withheld=why), ref(accession="P00002")]))
+        assert confirmed.level == "E1" and why not in confirmed.summary
 
     def test_a_p450_reference_needs_the_p450_identity(self):
         rows = [pfam("PF00067"), integrity("PF00067", "competent")]
