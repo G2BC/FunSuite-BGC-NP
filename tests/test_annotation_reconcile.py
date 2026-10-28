@@ -750,7 +750,7 @@ class TestKofamscanRows:
 
     def test_the_vocabulary_and_the_policies_agree_on_the_feature_type(self):
         assert "kegg_ko_candidate" in vocabulary().feature_types
-        assert yaml.safe_load((RESOURCES / rc.POLICIES_FILE).read_text())["version"] == "1.11.0"
+        assert yaml.safe_load((RESOURCES / rc.POLICIES_FILE).read_text())["version"] == "1.15.0"
 
 
 class TestP4KeepsAClassRole:

@@ -116,6 +116,30 @@ def _synthetic_enzyme_release(
     monkeypatch.setenv("FUNSUITE_ENZYME_DIR", str(synthetic_enzyme_dir))
 
 
+@pytest.fixture(scope="session")
+def synthetic_go_dir(tmp_path_factory) -> Path:
+    """Directory holding a small Gene Ontology release (``tests/go_testkit.py``: 160 verbatim stanzas of the pinned ``go-basic.obo``)
+    and the manifest the installer writes."""
+    from go_testkit import write_release
+
+    root = write_release(tmp_path_factory.mktemp("go"))
+    (root / "manifest.json").write_text('{"tool": "go", "release": "2026-08-05", "data_version": "releases/2026-07-26"}', encoding="utf-8")
+    return root
+
+
+@pytest.fixture(autouse=True)
+def _synthetic_go_release(
+    request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch, synthetic_go_dir: Path, _no_host_tool_envs: None
+) -> None:
+    """The annotators whose rows carry GO terms (T483) check them against the Gene Ontology release ``funsuite setup --tools go``
+    installs; a unit test has none, so every test reads the small release above (as every test reads the synthetic ENZYME release),
+    in every tier but ``integration``, which keeps the host's. Its sha256 is not the pinned one, so ``check_tool_health("go")``
+    reports it not ready unless the test installs its own (``go_testkit.install_for_unit_tests``)."""
+    if request.node.get_closest_marker("integration") is not None:
+        return
+    monkeypatch.setenv("FUNSUITE_GO_DIR", str(synthetic_go_dir))
+
+
 @pytest.fixture
 def host_stachelhaus_table(monkeypatch: pytest.MonkeyPatch) -> Path:
     """The table this host's ``funsuite setup`` downloaded (integration tests only); skips if absent."""

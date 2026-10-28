@@ -20,7 +20,11 @@ from orthology):
   the group to no COG (functional groups included), so its row is labelled "no COG assigned (eggNOG 7 'S')", carries
   ``cog_assigned: false`` and informs no level (T478, ``never_informs_level`` of the policies);
 * ``go_term``: one row per GO term of ``GOs``, labelled with its name and namespace from the release's own
-  ``go-basic.obo``;
+  ``go-basic.obo`` (the one bundled with the eggNOG data: the tool's label). The runner then checks each term against the
+  one pinned Gene Ontology release (``funsuite setup --tools go``, spec §28, T483) and tags a protein's bulk transfer: it adds
+  ``go_primary_id``, ``go_status``, ``go_release`` and the over-propagation tags to the row's qualifiers each time it assembles
+  the rows, from the cache too (``Annotator.go_terms``, ``go_bulk_transfer``), so this module's rows and reading key are
+  unchanged by it;
 * ``ec_number``: one row per EC number of ``EC`` (``feature_id`` ``EC:<number>``, eggNOG-mapper's ``ec:`` prefix dropped;
   supporting evidence only, spec §5 rule 3);
 * ``pathway``: one row per KEGG pathway of ``KEGG_Pathway`` (``feature_id`` ``map<number>``; eggNOG-mapper writes the
@@ -58,6 +62,7 @@ from ..annotation_contract import vocabulary
 from ..consolidation.models import AnnotationDatabase, upstream_method
 from .. import ec_nomenclature as ecn
 from .. import eggnog as eg
+from .. import go_ontology as gon
 from .annotator import (
     Annotator,
     AnnotatorContext,
@@ -332,8 +337,14 @@ class EggnogMapper(Annotator):
 
     name = ANNOTATOR
     tool = eg.TOOL_NAME
-    required_tools = (eg.TOOL, ecn.TOOL)  # the funsuite-eggnog env and the data of funsuite setup --tools eggnog; the ENZYME release that checks its ECs
+    # the funsuite-eggnog env and the data of funsuite setup --tools eggnog; the ENZYME release that checks its ECs; the Gene Ontology
+    # release that checks its GO terms
+    required_tools = (eg.TOOL, ecn.TOOL, gon.TOOL)
     ec_fields = {"ec_number": ("feature_id",)}  # T489: each row is one EC, checked against ENZYME by the runner
+    # T483: each go_term row is one GO term, checked against the pinned Gene Ontology and tagged by the runner; eggNOG-mapper
+    # transfers its terms from orthologs, so a protein with a bulk of them has them tagged
+    go_terms = ("go_term",)
+    go_bulk_transfer = True
     chunk_size = 2000
     cpus_per_chunk = None
 

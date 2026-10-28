@@ -48,7 +48,7 @@ from funsuite_bgc_np.bgc_annotate import (
 )
 from funsuite_bgc_np.cli import build_parser, main
 from funsuite_bgc_np.consolidation.models import BgcAnnotateReport, upstream_method
-from funsuite_bgc_np.defaults import TOOL_TIMEOUTS_MIN
+from funsuite_bgc_np.defaults import TOOL_DEFAULTS, TOOL_TIMEOUTS_MIN
 from funsuite_bgc_np.pipeline_steps import BGC_ANNOTATE
 from funsuite_bgc_np.reporting import run_process
 from funsuite_bgc_np.server import pipeline_runner
@@ -260,13 +260,13 @@ class TestNoAnnotator:
         assert resolve_annotators([]) == []
         assert (
             annotator_tools(None)
-            == ["interproscan", "smips", "refhits", "enzyme", "eggnog", "kofamscan", "dbcan", "merops", "tcdb", "tf_known_regulators", "catalytic_integrity", "mmseqs2", "hitec"]
+            == ["interproscan", "smips", "go", "refhits", "enzyme", "eggnog", "kofamscan", "dbcan", "merops", "tcdb", "tf_known_regulators", "catalytic_integrity", "mmseqs2", "hitec"]
             == required_tools_for_step(BGC_ANNOTATE)
         )
         assert required_tools_for_step(BGC_ANNOTATE, annotators=[]) == []
-        assert required_tools_for_step(BGC_ANNOTATE, annotators=built[:3]) == ["interproscan", "smips"]
+        assert required_tools_for_step(BGC_ANNOTATE, annotators=built[:3]) == ["interproscan", "smips", "go"]  # T483: its GO terms are checked against the Gene Ontology
         assert required_tools_for_step(BGC_ANNOTATE, annotators=["reference_homology"]) == ["refhits", "enzyme"]  # T489: its ECs are checked against ENZYME
-        assert required_tools_for_step(BGC_ANNOTATE, annotators=["eggnog_mapper"]) == ["eggnog", "enzyme"]
+        assert required_tools_for_step(BGC_ANNOTATE, annotators=["eggnog_mapper"]) == ["eggnog", "enzyme", "go"]
         assert required_tools_for_step(BGC_ANNOTATE, annotators=["kofamscan"]) == ["kofamscan", "enzyme"]  # T492: the ECs of a KO's definition
         assert required_tools_for_step(BGC_ANNOTATE, annotators=["dbcan"]) == ["dbcan", "enzyme"]
         assert required_tools_for_step(BGC_ANNOTATE, annotators=["merops"]) == ["merops"]
@@ -1391,6 +1391,163 @@ class TestTheEcChecks:
         registry[cls.name] = cls
         report = _run(sample, [cls()])
         assert report.status == "annotated" and "ec_nomenclature" not in (report.metadata["annotator_summaries"].get("reference_homology") or {})
+
+
+class StandInGoSearch(StandInSearch):
+    """``eggnog_mapper``'s stand-in that, like the real one, writes one ``go_term`` row per GO term of a protein and transfers them by
+    orthology (T483: ``go_terms``, ``go_bulk_transfer``, so the runner checks them against the pinned Gene Ontology and tags them)."""
+
+    name = "eggnog_mapper"
+    required_tools = ("standin_tool", "go")
+    go_terms = ("go_term",)
+    go_bulk_transfer = True
+    #: current, an alt_id of a current term, obsolete with one replacement, do-not-annotate, compound-specific
+    terms = ("GO:0016787", "GO:0000946", "GO:0006268", "GO:0009058", "GO:1900812")
+
+    def annotate(self, proteins, workdir: Path, context: AnnotatorContext):
+        with self.counter.open("a", encoding="utf-8") as handle:
+            handle.write(f"{len(proteins)}\n")
+        return {
+            protein.seq_key: [
+                {
+                    "tool": self.tool,
+                    "tool_version": self.version,
+                    "method": upstream_method(self.tool, self.version),
+                    "feature_type": "go_term",
+                    "feature_id": term,
+                    "feature_label": f"the tool's name of {term}",
+                    "evidence_class": "orthology_transfer",
+                    "level_hint": "E3",
+                    "qualifiers": {"confidence": "l"},
+                }
+                for term in self.terms
+            ]
+            for protein in proteins
+        }
+
+
+def _go_search(registry: dict, tmp_path: Path) -> StandInGoSearch:
+    cls = type("GoSearch", (StandInGoSearch,), {"counter": tmp_path / "runs.txt"})
+    registry[cls.name] = cls
+    return cls()
+
+
+class TestTheGoChecks:
+    """T483: the runner checks the GO terms of an annotator's rows against the pinned Gene Ontology release each time it assembles
+    them, from the cache too, tags them by the over-propagation rules and writes nothing of it into the cache."""
+
+    def test_the_rows_carry_the_check_and_the_cache_holds_what_the_tool_said(self, sample: Path, tmp_path: Path, registry, monkeypatch):
+        monkeypatch.setitem(TOOL_DEFAULTS["bgc_annotate"], "go_bulk_transfer_max_terms", 100)
+        report = _run(sample, [_go_search(registry, tmp_path)])
+        assert report.status == "annotated" and _runs(tmp_path) == 3
+        rows = _table_rows(sample, "eggnog_mapper")
+        assert len(rows) == 5 * 4  # five terms on each of the genes of the three distinct proteins (TST_0001 and TST_0003 share one)
+        by_term = {row["feature_id"]: row for row in rows if row["locus_tag"] == "TST_0002"}
+        assert set(by_term) == set(StandInGoSearch.terms)
+        expected = {
+            "GO:0016787": ("GO:0016787", "current"),
+            "GO:0000946": ("GO:0000049", "current"),  # the alt_id, resolved
+            "GO:0006268": ("GO:0006268", "obsolete_replaced_by:GO:0006260"),
+            "GO:0009058": ("GO:0009058", "do_not_annotate"),
+            "GO:1900812": ("GO:1900812", "current"),
+        }
+        for term, (primary, status) in expected.items():
+            q = by_term[term]["qualifiers"]
+            assert (q["go_primary_id"], q["go_status"], q["go_release"]) == (primary, status, "2026-08-05")
+            assert q["go_check_method"] == "funsuite-heuristic:go-hygiene" and q["confidence"] == "l"  # the tool's own qualifier stays
+            assert by_term[term]["feature_label"] == f"the tool's name of {term}"  # as the tool wrote it
+        assert by_term["GO:1900812"]["qualifiers"]["go_tags"] == ["go_compound_specific"]
+        assert all("go_tags" not in by_term[t]["qualifiers"] for t in expected if t != "GO:1900812")
+        summary = report.metadata["annotator_summaries"]["eggnog_mapper"]["go_hygiene"]
+        assert (summary["release"], summary["data_version"], summary["rows_with_go"], summary["distinct_terms"]) == ("2026-08-05", "releases/2026-07-26", 15, 5)
+        assert summary["rows_by_status"] == {"current": 9, "obsolete": 0, "obsolete_replaced_by": 3, "do_not_annotate": 3, "not_in_release": 0}
+        assert summary["rows_with_alt_id"] == 3 and summary["rows_by_tag"]["go_compound_specific"] == 3 and summary["bulk_transfer"] == {"max_terms": 100, "proteins": 0}
+        # the cache is what the tool said: no stamp in it
+        for chunk in (sample / "bgc_annotate/cache/eggnog_mapper/chunks").glob("*.json"):
+            text = chunk.read_text(encoding="utf-8")
+            assert "go_status" not in text and "go_release" not in text and "go_tags" not in text
+
+    def test_a_protein_with_more_non_redundant_terms_than_the_maximum_has_all_its_rows_tagged(self, sample: Path, tmp_path: Path, registry, monkeypatch):
+        # three current terms are non-redundant (the obsolete and the do-not-annotate one do not count): a maximum of 2 is exceeded
+        monkeypatch.setitem(TOOL_DEFAULTS["bgc_annotate"], "go_bulk_transfer_max_terms", 2)
+        report = _run(sample, [_go_search(registry, tmp_path)])
+        rows = _table_rows(sample, "eggnog_mapper")
+        assert all("go_bulk_transfer" in row["qualifiers"]["go_tags"] and row["qualifiers"]["go_bulk_transfer_terms"] == 3 for row in rows)
+        assert report.metadata["annotator_summaries"]["eggnog_mapper"]["go_hygiene"]["bulk_transfer"] == {"max_terms": 2, "proteins": 3}
+        # the same rows with a maximum of 3: not a bulk (the maximum itself is allowed)
+        monkeypatch.setitem(TOOL_DEFAULTS["bgc_annotate"], "go_bulk_transfer_max_terms", 3)
+        report = _run(sample, [_go_search(registry, tmp_path)])
+        assert _runs(tmp_path) == 3  # re-stamped from the cache
+        assert not any("go_bulk_transfer" in row["qualifiers"].get("go_tags", []) for row in _table_rows(sample, "eggnog_mapper"))
+        assert report.metadata["annotator_summaries"]["eggnog_mapper"]["go_hygiene"]["bulk_transfer"]["proteins"] == 0
+
+    def test_a_new_release_restamps_the_cached_rows_and_no_tool_runs(self, sample: Path, tmp_path: Path, registry, monkeypatch):
+        from go_testkit import excerpt_text, install_for_unit_tests
+
+        root = install_for_unit_tests(monkeypatch, tmp_path / "go")
+        _run(sample, [_go_search(registry, tmp_path)])
+        assert _runs(tmp_path) == 3
+        assert {r["qualifiers"]["go_status"] for r in _table_rows(sample, "eggnog_mapper") if r["feature_id"] == "GO:0016787"} == {"current"}
+        # GO releases again: hydrolase activity is now obsolete (replaced by catalytic activity), and the manifest says another day
+        changed = excerpt_text().replace("id: GO:0016787\n", "id: GO:0016787\nis_obsolete: true\nreplaced_by: GO:0003824\n", 1)
+        (root / "go-basic.obo").write_text(changed, encoding="utf-8")
+        (root / "manifest.json").write_text(json.dumps({"release": "2027-01-01"}), encoding="utf-8")
+        report = _run(sample, [_go_search(registry, tmp_path)])
+        assert _runs(tmp_path) == 3  # nothing was searched again
+        assert report.metadata["cache"]["eggnog_mapper"]["proteins_searched_now"] == 0
+        q = next(r["qualifiers"] for r in _table_rows(sample, "eggnog_mapper") if r["feature_id"] == "GO:0016787")
+        assert q["go_status"] == "obsolete_replaced_by:GO:0003824" and q["go_release"] == "2027-01-01"
+        assert report.metadata["annotator_summaries"]["eggnog_mapper"]["go_hygiene"]["release"] == "2027-01-01"
+
+    def test_without_the_ontology_the_annotator_fails_naming_the_setup_command_and_keeps_its_cache(
+        self, sample: Path, tmp_path: Path, registry, monkeypatch
+    ):
+        monkeypatch.setenv("FUNSUITE_GO_DIR", str(tmp_path / "not-installed"))
+        report = _run(sample, [_go_search(registry, tmp_path)])
+        (run,) = _searched(report)
+        assert run.status == "failed" and "could not be checked against the Gene Ontology" in run.reason and "funsuite setup --tools go" in run.reason
+        assert _runs(tmp_path) == 3 and len(list((sample / "bgc_annotate/cache/eggnog_mapper/chunks").glob("*.json"))) == 3
+        assert not (sample / step_reports.bgc_annotate_evidence_table("eggnog_mapper")).exists()
+        # installed afterwards: the cached answers are checked and written, no tool runs
+        from go_testkit import install_for_unit_tests
+
+        install_for_unit_tests(monkeypatch, tmp_path / "go")
+        report = _run(sample, [_go_search(registry, tmp_path)])
+        assert report.status == "annotated" and _runs(tmp_path) == 3 and len(_table_rows(sample, "eggnog_mapper")) == 20
+
+    def test_rules_that_do_not_fit_the_installed_release_fail_the_annotator_and_name_the_term(self, sample: Path, tmp_path: Path, registry, monkeypatch):
+        from go_testkit import excerpt_text, install_for_unit_tests
+
+        install_for_unit_tests(monkeypatch, tmp_path / "go", excerpt_text().replace("name: gliotoxin", "name: gliotoxin", 1).replace("name: polyketide metabolic process", "name: polyketide processing", 1))
+        report = _run(sample, [_go_search(registry, tmp_path)])
+        (run,) = _searched(report)
+        assert run.status == "failed" and "GO:0030638" in run.reason and "polyketide processing" in run.reason
+
+    def test_an_annotator_that_declares_no_go_is_untouched_and_reads_no_release(self, sample: Path, tmp_path: Path, registry, monkeypatch):
+        monkeypatch.setenv("FUNSUITE_GO_DIR", str(tmp_path / "not-installed"))
+        report = _run(sample, [_search(registry, tmp_path)])
+        assert report.status == "annotated" and "go_hygiene" not in (report.metadata["annotator_summaries"].get("reference_homology") or {})
+        assert all("go_status" not in row["qualifiers"] for row in _table_rows(sample))
+
+    def test_a_run_with_no_go_row_needs_no_release(self, sample: Path, tmp_path: Path, registry, monkeypatch):
+        monkeypatch.setenv("FUNSUITE_GO_DIR", str(tmp_path / "not-installed"))
+
+        class NoGo(StandInGoSearch):
+            terms = ()
+
+        cls = type("NoGoSearch", (NoGo,), {"counter": tmp_path / "runs.txt"})
+        registry[cls.name] = cls
+        report = _run(sample, [cls()])
+        assert report.status == "annotated" and "go_hygiene" not in (report.metadata["annotator_summaries"].get("eggnog_mapper") or {})
+
+    def test_the_stamps_reach_reconciliation_an_obsolete_term_informs_nothing(self, sample: Path, tmp_path: Path, registry):
+        class OnlyObsolete(StandInGoSearch):
+            terms = ("GO:0006268", "GO:0009058")
+
+        cls = type("OnlyObsoleteSearch", (OnlyObsolete,), {"counter": tmp_path / "runs.txt"})
+        registry[cls.name] = cls
+        report = _run(sample, [cls()])
+        assert report.status == "annotated" and {gene.level for gene in report.genes} == {"E5"}  # the obsolete and do-not-annotate rows inform no level
 
 
 class TestTheCommand:

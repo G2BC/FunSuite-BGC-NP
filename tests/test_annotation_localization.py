@@ -885,10 +885,10 @@ class TestThePreflightAndTheWiring:
     def test_deeploc_is_verified_only_when_installed(self, monkeypatch):
         # a fresh checkout (conftest hides the host's licensed copies): nothing to verify, said "not installed"
         listed = ["interproscan_ingest", ANNOTATOR]  # it reads interproscan_ingest's run: the two are listed together
-        assert annotator_tools(listed) == ["interproscan", "smips"] and absent_optional_tools(listed) == ["deeploc2"]
+        assert annotator_tools(listed) == ["interproscan", "smips", "go"] and absent_optional_tools(listed) == ["deeploc2"]
         assert absent_optional_tools(["context_ingest"]) == []
         monkeypatch.setattr(annotator_module, "is_optional_absence", lambda tool: False)
-        assert annotator_tools(listed) == ["interproscan", "smips", "deeploc2"] and absent_optional_tools(listed) == []
+        assert annotator_tools(listed) == ["interproscan", "smips", "go", "deeploc2"] and absent_optional_tools(listed) == []
 
     def test_the_cli_says_deeploc_is_not_installed_and_runs_without_it(self, tmp_path, capsys, monkeypatch):
         sample = _tree(tmp_path)
@@ -896,7 +896,7 @@ class TestThePreflightAndTheWiring:
         monkeypatch.setattr(cli, "ensure_tool_ready", lambda tool, **_kwargs: verified.append(tool))
         with _fake().active():
             assert cli.main(["bgc-annotate", str(sample), "--annotators", f"interproscan_ingest,{ANNOTATOR}", "--cpus", "1"]) in (None, 0)
-        assert verified == ["interproscan", "smips"]  # the InterProScan install and the container engine, and SMIPS
+        assert verified == ["interproscan", "smips", "go"]  # the InterProScan install and the container engine, SMIPS and the Gene Ontology (T483)
         out = capsys.readouterr().out
         assert "deeploc2: not installed (licensed, optional)" in out
         assert "localization (DeepLoc): not run: not installed (licensed, optional)" in out

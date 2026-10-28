@@ -159,6 +159,12 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
         # more than 14 GB of RAM) is refused. `funsuite setup` writes it into InterProScan's `licensed.conf`, the run record and the
         # `interproscan_ingest` cache key name it (`licensed`), so another mode is another InterProScan run.
         "signalp6_mode": "fast",
+        # GO over-propagation (T483, annotation pack of 2026-10-28, comparison row A05): a protein with more than this many
+        # non-redundant GO terms from an annotator that transfers them by orthology (eggNOG-mapper: the terms of its orthologous
+        # groups, an ancestor of another of them left out) has all of that annotator's GO rows tagged `go_bulk_transfer`. The
+        # number is the *R. edulis* annotation's (95 genes above it, of 8,532 with an eggNOG group; user decision of 2026-10-27,
+        # Methods Report v3 section 14). The rows are unchanged but for the tag (go_ontology.stamp_rows).
+        "go_bulk_transfer_max_terms": 50,
         # Reconciliation (T279, spec §6.2): the switches of the decision cards, each at the spec's behaviour until its card
         # is decided and then at the user's answer (decision 42: T340, T342); a switch is applied by reconciliation alone
         # (the rows are unchanged).

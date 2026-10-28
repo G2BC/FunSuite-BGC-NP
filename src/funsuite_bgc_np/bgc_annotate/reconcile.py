@@ -72,6 +72,9 @@ from ..consolidation.models import (
 )
 from ..defaults import TOOL_DEFAULTS
 from ..ec_nomenclature import REASON_QUALIFIER, RELEASE_QUALIFIER, STATUS_QUALIFIER, kept_ec
+from ..go_ontology import STATUS_KINDS as GO_STATUS_KINDS
+from ..go_ontology import TAGS as GO_TAGS
+from ..go_ontology import status_kind as go_status_kind
 
 #: The annotator id of reconciliation in the vocabulary (§8): it writes the summaries and no evidence row.
 RECONCILE_ANNOTATOR = "annotation_reconcile"
@@ -434,6 +437,19 @@ def parse_resources(
             isinstance(wanted, Mapping) and bool(wanted) and all(isinstance(values, list) and values for values in wanted.values()),
             f"{POLICIES_FILE}: never_informs_level qualifiers of {feature_type} is {{qualifier: [values]}}",
         )
+    go = policies.get("go_hygiene")
+    _require(isinstance(go, Mapping), f"{POLICIES_FILE}: go_hygiene is a mapping (T483)")
+    _require(go.get("feature_type") in vocab.feature_types, f"{POLICIES_FILE}: go_hygiene feature_type is no feature type")
+    for key in ("status_qualifier", "primary_id_qualifier", "tags_qualifier"):
+        _require(isinstance(go.get(key), str) and bool(go[key]), f"{POLICIES_FILE}: go_hygiene {key}")
+    _require(
+        bool(go.get("never_informs_level_statuses")) and set(go["never_informs_level_statuses"]) <= set(GO_STATUS_KINDS),
+        f"{POLICIES_FILE}: go_hygiene never_informs_level_statuses are kinds of go_status ({', '.join(GO_STATUS_KINDS)})",
+    )
+    _require(
+        bool(go.get("not_product_evidence_tags")) and set(go["not_product_evidence_tags"]) <= set(GO_TAGS),
+        f"{POLICIES_FILE}: go_hygiene not_product_evidence_tags are go tags ({', '.join(GO_TAGS)})",
+    )
     _require(list(policies.get("flags") or ()) == list(vocab.flags), f"{POLICIES_FILE}: flags must be the vocabulary's")
     for key in ("p450_min_identity", "p450_min_coverage", "e3_min_identity"):
         _require(policies["policies"]["P1"].get(key) in TOOL_DEFAULTS["bgc_annotate"], f"P1 {key} names no threshold")
@@ -720,7 +736,44 @@ def informs_level(row: Row, level: str, res: Resources) -> bool:
     wanted = (never.get("qualifiers") or {}).get(row.feature_type)
     if wanted and _qualifier_matches(row, wanted):
         return False  # T478: eggNOG 7's COG 'S' says no COG was assigned
+    if go_excluded(row, res):
+        return False  # T483: an obsolete or do-not-annotate GO term informs nothing
     return _rank(level) <= _rank("E4")
+
+
+def go_excluded(row: Row, res: Resources) -> bool:
+    """Whether a GO row is of a ``go_status`` kind that never informs a level (T483: an obsolete term, with or without a single
+    replacement, or a ``gocheck_do_not_annotate`` term). A GO row the runner did not stamp (written before the check) is not."""
+    go = res.policies["go_hygiene"]
+    if row.feature_type != go["feature_type"]:
+        return False
+    status = row.qualifiers.get(go["status_qualifier"])
+    return isinstance(status, str) and go_status_kind(status) in set(go["never_informs_level_statuses"])
+
+
+def go_tags(row: Row, res: Resources) -> list[str]:
+    """The over-propagation tags of a GO row that make it no product evidence (T483; ``[]`` for an untagged or unstamped row, or
+    a row of another feature type)."""
+    go = res.policies["go_hygiene"]
+    if row.feature_type != go["feature_type"]:
+        return []
+    tags = row.qualifiers.get(go["tags_qualifier"])
+    wanted = set(go["not_product_evidence_tags"])
+    return [tag for tag in tags if tag in wanted] if isinstance(tags, list) else []
+
+
+def go_product_evidence(rows: Iterable[Row], res: Resources) -> list[Row]:
+    """The GO rows a product name may rest on (T483): a term the pinned release holds as current, that none of the
+    over-propagation tags marks. An obsolete or do-not-annotate term, a bulk transfer, a compound-specific or a symbiont term are
+    evidence rows and are never cited here. A row the runner did not stamp has no status and is left out: nothing is assumed."""
+    go = res.policies["go_hygiene"]
+    return [
+        row
+        for row in rows
+        if row.feature_type == go["feature_type"]
+        and go_status_kind(str(row.qualifiers.get(go["status_qualifier"]) or "")) == "current"
+        and not go_tags(row, res)
+    ]
 
 
 def core_call_kind(feature_id: str, p10: Mapping[str, Any]) -> str | None:
@@ -956,7 +1009,8 @@ def support_items(rows: Sequence[Row], res: Resources) -> int:
 
     A GO term is one item for every row of it (T400, decision 47): InterProScan's InterPro2GO mapping and PANTHER's tree-node
     terms are both ``interproscan_ingest``'s rows (``db_name`` ``InterPro`` and ``PANTHER``), eggNOG-mapper's and
-    antiSMASH's Pfam-to-GO are other annotators', and each source writes one row per gene and term."""
+    antiSMASH's Pfam-to-GO are other annotators', and each source writes one row per gene and term. The term is its
+    ``go_primary_id`` (T483): an ``alt_id`` one source wrote and the primary term another wrote are one item."""
     policy = res.policy("P14")
     parent = {row.evidence_id: row.evidence_id for row in rows}
 
@@ -973,6 +1027,7 @@ def support_items(rows: Sequence[Row], res: Resources) -> int:
 
     accession_types = set(policy.get("same_accession_feature_types") or ())
     term_types = set(policy.get("same_term_feature_types") or ())
+    term_identity = policy.get("term_identity_qualifier") or {}
     cazy = res.cazy if policy.get("same_cazy_family_from") else None
     by_accession: dict[str, list[Row]] = {}
     by_term: dict[str, list[Row]] = {}
@@ -981,7 +1036,8 @@ def support_items(rows: Sequence[Row], res: Resources) -> int:
         if row.feature_type in accession_types:
             by_accession.setdefault(row.feature_id.split(":", 1)[0], []).append(row)
         elif row.feature_type in term_types:
-            by_term.setdefault(row.feature_id, []).append(row)
+            identity = row.qualifiers.get(term_identity[row.feature_type]) if row.feature_type in term_identity else None
+            by_term.setdefault(identity if isinstance(identity, str) and identity else row.feature_id, []).append(row)
         elif cazy is not None and (family := cazy.family_of(row)):
             by_family.setdefault(family, []).append(row)
     for group in by_accession.values():
@@ -1073,6 +1129,10 @@ def call_protein(
                 f"MEROPS {row.qualifiers.get('merops_id') or row.feature_id} ({row.qualifiers.get('name') or row.feature_id}) is a "
                 f"non-peptidase homologue of family {row.feature_id}: it counts as family evidence at E4 and names no peptidase class (card T477)."
             )
+
+    # T483: the GO terms the summary does not count on. It says how many, never which: a tagged term is evidence, and is cited as
+    # no product evidence (go_product_evidence).
+    notes.extend(_go_notes(rows, res))
 
     leveled_informing = [(row, levels[row.evidence_id]) for row in informing]
     class_input = [(row, level) for row, level in leveled_informing if row.evidence_id not in capped_ids]
@@ -1417,7 +1477,9 @@ def call_protein(
     subclass = _subclass([row for row in rows if row.evidence_id not in capped_ids], klass, consensus)
     if chosen is not None:
         evidence.update(row.evidence_id for row in chosen.rows)
-    deciding = _deciding_rows(level_rows, chosen, e1_reference, e2_rows)
+    # T483: a GO row tagged as over-propagated is evidence and may inform the level, but a summary does not cite it as the row that
+    # decides a gene's level while an untagged row of that level exists.
+    deciding = _deciding_rows([row for row in level_rows if not go_tags(row, res)] or level_rows, chosen, e1_reference, e2_rows)
     evidence.update(row.evidence_id for row in deciding)
     for flag in flags.values():
         evidence.update(flag.evidence_ids)
@@ -1453,6 +1515,34 @@ def call_protein(
         cazy_consensus=consensus,
         cazy_added_classes=cazy_added,
     )
+
+
+def _go_notes(rows: Sequence[Row], res: Resources) -> list[str]:
+    """The note a gene's summary carries about its GO terms (T483): how many distinct terms (by ``go_primary_id``) are excluded
+    from the level (obsolete or do-not-annotate) and how many of the others carry each over-propagation tag. Empty when the
+    gene has none of either, and for a GO row the runner did not stamp."""
+    go = res.policies["go_hygiene"]
+    excluded: set[str] = set()
+    tagged: dict[str, set[str]] = {}
+    for row in rows:
+        if row.feature_type != go["feature_type"]:
+            continue
+        term = row.qualifiers.get(go["primary_id_qualifier"])
+        term = term if isinstance(term, str) and term else row.feature_id
+        if go_excluded(row, res):
+            excluded.add(term)
+            continue  # counted once, as excluded: whatever tag it also has
+        for tag in go_tags(row, res):
+            tagged.setdefault(tag, set()).add(term)
+    words: list[str] = []
+    if excluded:
+        words.append(f"{len(excluded)} obsolete or do-not-annotate (they inform no level)")
+    if tagged:
+        counted = ", ".join(f"{len(tagged[tag])} {tag}" for tag in GO_TAGS if tag in tagged)
+        words.append(f"{len(set().union(*tagged.values()))} tagged as over-propagated ({counted}; evidence rows, not product evidence)")
+    if not words:
+        return []
+    return [f"GO terms: {' and '.join(words)} (card T483)."]
 
 
 def _gene_ecs(ec_rows: Sequence[Row]) -> tuple[list[str], list[str]]:

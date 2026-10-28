@@ -80,7 +80,7 @@ from ..consolidation.genome_io import (
     feature_is_pseudo,
 )
 from .. import __version__ as FUNSUITE_VERSION
-from .. import ec_nomenclature
+from .. import ec_nomenclature, go_ontology
 from ..consolidation.models import (
     AnnotationEvidence,
     AnnotationToolRun,
@@ -90,6 +90,7 @@ from ..consolidation.models import (
     ConsolidatedSampleReport,
 )
 from ..consolidation.ontology import scaffold_version_stem
+from ..defaults import TOOL_DEFAULTS
 from ..pipeline_steps import BGC_ANNOTATE
 from ..reporting import TimeLimit
 from ..step_status import annotate_status
@@ -811,6 +812,10 @@ class _AnnotatorRun:
         except Exception as exc:  # recorded in the annotator's tool run; the cache is as it was (the stamps are never stored in it)
             return self._failed(description, f"its EC numbers could not be checked against ENZYME: {type(exc).__name__}: {exc}", started, cache)
         try:
+            chunks, go_summary = self._go_checked(chunks)
+        except Exception as exc:  # recorded in the annotator's tool run; the cache is as it was (the stamps are never stored in it)
+            return self._failed(description, f"its GO terms could not be checked against the Gene Ontology: {type(exc).__name__}: {exc}", started, cache)
+        try:
             gene_rows = self._expand(chunks)
             bgc_rows = self._expand_bgcs(bgc_chunk) if self.annotator.bgc_rows else None
         except ValueError as exc:  # a cache file that no longer validates: removed, searched again next run
@@ -829,6 +834,8 @@ class _AnnotatorRun:
         notes, summary = finished.notes, dict(finished.summary) or None
         if ec_summary is not None:
             summary = {**(summary or {}), "ec_nomenclature": ec_summary}
+        if go_summary is not None:
+            summary = {**(summary or {}), "go_hygiene": go_summary}
         if notes:
             self.context.log(f"{self.name}: {len(notes)} note(s): " + " | ".join(notes[:5]))
         return _Outcome(runs, gene_rows, bgc_rows, cache, notes, summary, tables=tables, rows_by_key=rows_by_key)
@@ -865,6 +872,43 @@ class _AnnotatorRun:
         if nomenclature is None:
             return stamped, None
         return stamped, ec_nomenclature.check_summary(nomenclature, rows_with_ec, checks)
+
+    def _go_checked(self, chunks: Mapping[str, _Chunk]) -> tuple[dict[str, _Chunk], dict[str, Any] | None]:
+        """``chunks`` with the GO terms of the annotator's rows checked against the pinned Gene Ontology release and tagged by
+        the over-propagation rules (T483: ``Annotator.go_terms``), and the account of the check for the annotator's summary
+        (``None``: the annotator carries no GO term, or no row of this run is one). Like the EC check, a function of the row and
+        the release made each time the rows are assembled, cached chunks included: the cache holds what the tool said and is
+        never rewritten, so a new release, new rules or a new threshold cost no tool run. A missing installation is an error
+        naming ``funsuite setup --tools go`` (the pre-flight verifies it before any work)."""
+        types = self.annotator.go_terms
+        if not types:
+            return dict(chunks), None
+        max_terms = int(TOOL_DEFAULTS["bgc_annotate"]["go_bulk_transfer_max_terms"]) if self.annotator.go_bulk_transfer else None
+        opened: tuple[go_ontology.GoOntology, go_ontology.GoRules] | None = None
+        results: list[go_ontology.StampedRow] = []
+        bulk_proteins = 0
+        stamped: dict[str, _Chunk] = {}
+        for chunk_id, chunk in chunks.items():
+            rows: dict[str, list[dict[str, Any]]] = {}
+            for key, key_rows in chunk.rows.items():
+                if not any(row.get("feature_type") in types for row in key_rows):
+                    rows[key] = key_rows
+                    continue
+                if opened is None:
+                    ontology, rules = go_ontology.open_installed(), go_ontology.load_rules()
+                    problems = go_ontology.rules_problems(ontology, rules)
+                    if problems:
+                        raise go_ontology.GoFormatError("the over-propagation rules do not fit the installed release: " + "; ".join(problems))
+                    opened = (ontology, rules)
+                new_rows, checks, bulk_count = go_ontology.stamp_rows(key_rows, types, *opened, bulk_max_terms=max_terms)
+                results.extend(checks)
+                if max_terms is not None and bulk_count is not None and bulk_count > max_terms:
+                    bulk_proteins += 1
+                rows[key] = new_rows
+            stamped[chunk_id] = replace(chunk, rows=rows)
+        if opened is None:
+            return stamped, None
+        return stamped, go_ontology.stamp_summary(*opened, len(results), results, bulk_proteins, max_terms)
 
     def _tables(self, description: AnnotatorDescription) -> dict[str, str]:
         """The derived tables of a finished run, checked: each is named ``<annotator>.<table>.tsv`` and is text whose
