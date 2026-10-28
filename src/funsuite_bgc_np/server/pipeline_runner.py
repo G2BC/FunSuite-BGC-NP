@@ -36,7 +36,14 @@ with contextlib.suppress(ImportError, ValueError):
     matplotlib.use("Agg", force=True)
 
 from ..base import extract_sample_name
-from ..bgc_annotate.annotator import ANNOTATORS, absent_optional_tools, annotators_for_bgc_mining, with_opt_in
+from ..bgc_annotate.annotator import (
+    ANNOTATORS,
+    absent_optional_tools,
+    annotators_for_bgc_mining,
+    default_annotator_names,
+    with_opt_in,
+)
+from ..bgc_annotate.hitec import EcPredictorHitec
 from ..bgc_annotate.p450 import housekeeping_release as p450_housekeeping_release
 from ..bgc_annotate.p450 import housekeeping_sha256 as p450_housekeeping_sha256
 from ..bgc_annotate.reconcile import RECONCILE_ANNOTATOR, reconciliation_line
@@ -53,6 +60,7 @@ from ..cassis import (
 from ..classyfire import ClassyFireConfig
 from ..consolidation.consolidator import CONSENSUS_TIER_MIN_TOOLS
 from ..consolidation.core_extent import DEFAULT_GENE_SCOPE, core_rule_version
+from ..consolidation.split import split_rule_version
 from ..consolidation.models import (
     BGC_ANNOTATION_NOT_IN_DATASET,
     AnnotationRunState,
@@ -67,6 +75,7 @@ from ..dbcan import DATABASE_RELEASE as DBCAN_DATABASE_RELEASE
 from ..dbcan import DBCAN_COMMIT, DBCAN_VERSION
 from ..cupp import ARCHIVE as CUPP_ARCHIVE
 from ..cupp import CUPP_VERSION, LIBRARY_VERSION as CUPP_LIBRARY_VERSION, ZENODO_RECORD as CUPP_ZENODO_RECORD
+from ..hitec import HITEC_CHECKPOINT, HITEC_COMMIT, HITEC_VERSION
 from ..eggnog import DATA_RELEASE as EGGNOG_DATA_RELEASE
 from ..mmseqs2 import MMSEQS2_VERSION
 from ..eggnog import EGGNOG_DB_VERSION, EMAPPER_COMMIT, EMAPPER_VERSION
@@ -1392,6 +1401,7 @@ def job_parameters(
     chamois: bool,
     paras: bool = True,
     cupp: bool = False,
+    hitec: bool = True,
 ) -> dict[str, Any]:
     """The thresholds and switches a web job runs with, the record stored as
     ``metadata["parameters"]`` of its report (T126).
@@ -1435,6 +1445,8 @@ def job_parameters(
     # The core extent of each BGC (T443 part b, decisions 56 and 57): the rule's version and its provisional constants, copied
     # from the table (no option anywhere sets them, so the job runs these).
     bgc_mining["core_extent"] = {"rule_version": core_rule_version(), **defaults("core_extent")}
+    # The split of a BGC that holds several independent core anchors (T443 part c, decisions 56 and 57): same rule.
+    bgc_mining["split_rule"] = {"rule_version": split_rule_version(), **defaults("split_rule")}
     bgc_mining["mibig_blast"] = {"run": not skip_mibig_blast}
     if not skip_mibig_blast:
         bgc_mining["mibig_blast"].update(
@@ -1457,7 +1469,10 @@ def job_parameters(
     bgc_mining["corefinder"] = {"run": not skip_corefinder}
 
     # ``cupp`` (the job's opt-in CUPP option, T339; decision 38's opt-in pattern) adds the cupp annotator to the defaults.
-    annotators = annotators_for_bgc_mining(mining_tools, with_opt_in(None, ["cupp"] if cupp else []))
+    # ``hitec`` (the job's HIT-EC switch, T471, decision 58; ON unless false) keeps the default-on ec_predictor_hitec annotator
+    # in the defaults; false leaves it out.
+    defaults_list = None if hitec else [name for name in default_annotator_names() if name != EcPredictorHitec.name]
+    annotators = annotators_for_bgc_mining(mining_tools, with_opt_in(defaults_list, ["cupp"] if cupp else []))
     bgc_annotate: dict[str, Any] = {
         # The annotators `funsuite bgc-annotate` runs: the built ones the specification runs by default whose BGC Mining
         # input this job has (T267: antismash_harvest when antiSMASH is among its tools; interproscan_ingest, T268 and
@@ -1523,6 +1538,21 @@ def job_parameters(
                 "options": defaults("cupp"),
             }
             if "cupp" in annotators
+            else {}
+        ),
+    }
+    # HIT-EC (default-on, T471): asked or not and, asked, the pinned release, its checkpoint and the options of every run (a
+    # constant of the code, copied from the table); the threshold is the `hitec_min_probability` entry of `thresholds` above.
+    bgc_annotate["ec_predictor_hitec"] = {
+        "requested": EcPredictorHitec.name in annotators,
+        **(
+            {
+                "version": HITEC_VERSION,
+                "commit": HITEC_COMMIT,
+                "checkpoint_sha256": HITEC_CHECKPOINT[1],
+                "options": defaults("hitec"),
+            }
+            if EcPredictorHitec.name in annotators
             else {}
         ),
     }
@@ -2045,6 +2075,7 @@ def launcher_tool_availability() -> dict[str, Any]:
     chamois = check_tool_health("chamois")
     paras = check_tool_health("paras")
     cupp = check_tool_health("cupp")
+    hitec = check_tool_health("hitec")
     return {
         "cassis": {"ready": bool(cassis["ready"]), "errors": list(cassis["errors"])},
         # BGC Annotate's InterProScan and SMIPS (decision 41): every job runs them on the BGC proteins.
@@ -2062,6 +2093,7 @@ def launcher_tool_availability() -> dict[str, Any]:
         "chamois": {"ready": bool(chamois["ready"]), "errors": list(chamois["errors"])},
         "paras": {"ready": bool(paras["ready"]), "errors": list(paras["errors"])},
         "cupp": {"ready": bool(cupp["ready"]), "errors": list(cupp["errors"])},
+        "hitec": {"ready": bool(hitec["ready"]), "errors": list(hitec["errors"])},
     }
 
 
@@ -2492,6 +2524,7 @@ def run_pipeline_worker(
     chamois: bool = False,
     paras: bool = True,
     cupp: bool = False,
+    hitec: bool = True,
     job_manager: JobManager = global_job_manager,
 ) -> None:
     """The runner of a web job, in a background thread: BGC Mining, then BGC Annotate (``funsuite bgc-annotate``, in a
@@ -2516,7 +2549,8 @@ def run_pipeline_worker(
     ``funsuite-paras`` env, nothing sent anywhere), verified with the Step 2 interpreter before Step 1 starts; unticked
     (``--no-paras``) its card is ``bypassed``. ``cupp`` (the job's opt-in CUPP option, off by default; T339) adds BGC Annotate's cupp annotator
     (CUPP 4.0.0 with its 2023.1 library, local), verified with the other annotators' tools before BGC Mining starts; without
-    it the report records cupp ``not_requested``.
+    it the report records cupp ``not_requested``. ``hitec`` (the job's HIT-EC switch, ON unless false; T471, decision 58) keeps BGC Annotate's
+    default-on ec_predictor_hitec annotator (HIT-EC 2.0.0, local) in the job; false leaves it out and the job's parameters say so.
 
     The job sets no threshold (decision 21): every tool runs on its documented default. The values
     in force are logged once the pre-flight has passed and written into the dataset Step 1
@@ -2586,6 +2620,7 @@ def run_pipeline_worker(
             chamois=chamois,
             paras=paras,
             cupp=cupp,
+            hitec=hitec,
         )
         bgc_mining_required = [
             *(
@@ -2979,6 +3014,7 @@ def launch_pipeline_async(
     chamois: bool = False,
     paras: bool = True,
     cupp: bool = False,
+    hitec: bool = True,
     job_manager: JobManager = global_job_manager,
 ) -> str:
     """Creates a new Job and spawns background worker thread.
@@ -3017,6 +3053,7 @@ def launch_pipeline_async(
             "chamois": chamois,
             "paras": paras,
             "cupp": cupp,
+            "hitec": hitec,
             "job_manager": job_manager,
         },
         daemon=True,

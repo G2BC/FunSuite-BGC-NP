@@ -1,4 +1,5 @@
 INSERT INTO family (family, name, clan, subclan, audit_to, published, for_internet, type) Values ('C19', 'ubiquitin-specific protease', 'CA', NULL, NULL, 'Methods Enzymol. 244:461-486 (1994)', 'Yes', 'peptidase')
+INSERT INTO family (family, name, clan, subclan, audit_to, published, for_internet, type) Values ('C56', 'PfpI endopeptidase', 'PC', 'PC(C)', NULL, 'MEROPS 5.4 (23 March 2001)', 'Yes', 'peptidase')
 INSERT INTO family (family, name, clan, subclan, audit_to, published, for_internet, type) Values ('DEL', NULL, 'ID', NULL, NULL, NULL, 'No', 'peptidase')
 INSERT INTO family (family, name, clan, subclan, audit_to, published, for_internet, type) Values ('I09', 'YIB', 'JC', NULL, NULL, 'MEROPS 6.1 (10 January 2003)', 'Yes', 'inhibitor')
 INSERT INTO family (family, name, clan, subclan, audit_to, published, for_internet, type) Values ('I100', NULL, 'I-', NULL, NULL, NULL, 'Yes', 'inhibitor')
@@ -10,4 +11,5 @@ INSERT INTO family (family, name, clan, subclan, audit_to, published, for_intern
 INSERT INTO family (family, name, clan, subclan, audit_to, published, for_internet, type) Values ('S08', 'subtilisin', 'SB', NULL, NULL, 'Biochem.J. 290:205-218 (1993)', 'Yes', 'peptidase')
 INSERT INTO family (family, name, clan, subclan, audit_to, published, for_internet, type) Values ('S09', 'prolyl oligopeptidase', 'SC', NULL, NULL, 'Biochem.J. 290:205-218 (1993)', 'Yes', 'peptidase')
 INSERT INTO family (family, name, clan, subclan, audit_to, published, for_internet, type) Values ('S10', NULL, 'SC', NULL, NULL, 'Biochem.J. 290:205-218 (1993)', 'Yes', 'peptidase')
+INSERT INTO family (family, name, clan, subclan, audit_to, published, for_internet, type) Values ('S33', NULL, 'SC', NULL, NULL, 'Methods Enzymol. 244:19-61 (1994)', 'Yes', 'peptidase')
 INSERT INTO family (family, clan, for_internet) VALUES ('DEL', 'RM', 'No')

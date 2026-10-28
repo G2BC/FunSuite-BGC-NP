@@ -99,7 +99,11 @@ containers:
 # with ids kept stable in bgc_annotate/cache/p450/project_groups.json; the CYP51/CYP61 housekeeping
 # classes and the secondary-metabolite clusters from the rows of reference_homology and eggnog_mapper
 # when they run; P450-reductase fusions; it needs `interproscan_ingest` in this list and the env
-# `funsuite setup --tools mmseqs2` creates); card T279 adds reconciliation. The opt-in `cupp` (T339:
+# `funsuite setup --tools mmseqs2` creates) and `ec_predictor_hitec` (T471, decision 58: HIT-EC 2.0.0, the ML
+# voter of the EC consensus, on the same proteins: a complete EC for each level-4 class above 0.4, else a
+# partial EC from the deepest level above it; it never sets a level or a role; it needs no BGC Mining tool,
+# the env and the files `funsuite setup --tools hitec` installs; `bgc_annotate.hitec.enabled: false` below turns
+# it off); card T279 adds reconciliation. The opt-in `cupp` (T339:
 # CUPP 4.0.0 with its 2023.1 library on the same proteins, the CUPP group, CAZy family, subfamily and EC
 # numbers of each annotation it marks significant) is not listed: `bgc_annotate.cupp.enabled` below adds it
 # (or name it here); it needs the files `funsuite setup --tools cupp` installs and about 11 GB of memory.
@@ -140,6 +144,7 @@ tools:
     - "transcription_factors"
     - "catalytic_integrity"
     - "p450"
+    - "ec_predictor_hitec"
   chemical_structure:
     - "chemical_structure"
   chemical_classification:
@@ -192,6 +197,7 @@ timeouts:
   refhits: 1440 # standalone `funsuite refhits` (DIAMOND against the characterized references, T270); inside `funsuite bgc-annotate` (the reference_homology annotator) it runs under bgc_annotate
   eggnog: 1440 # standalone `funsuite eggnog` (eggNOG-mapper v3 with eggNOG 7, T271); inside `funsuite bgc-annotate` (the eggnog_mapper annotator) it runs under bgc_annotate
   cazy: 1440 # standalone `funsuite cazy` (run_dbcan 5.2.9, T272); inside `funsuite bgc-annotate` (the dbcan annotator) it runs under bgc_annotate
+  hitec: 1440 # standalone `funsuite hitec` (HIT-EC 2.0.0, T471); inside `funsuite bgc-annotate` (the ec_predictor_hitec annotator) it runs under bgc_annotate
   cupp: 1440 # standalone `funsuite cupp` (CUPP 4.0.0 with its 2023.1 library, T339); inside `funsuite bgc-annotate` (the opt-in cupp annotator) it runs under bgc_annotate
   merops: 1440 # standalone `funsuite merops` (DIAMOND against the MEROPS units, T273); inside `funsuite bgc-annotate` (the merops annotator) it runs under bgc_annotate
   tcdb: 1440 # standalone `funsuite tcdb` (DIAMOND against the TCDB proteins, T274); inside `funsuite bgc-annotate` (the tcdb annotator) it runs under bgc_annotate
@@ -413,6 +419,12 @@ bgc_annotate:
   # the files `funsuite setup --tools cupp` installs. Its run loads a 1.8 GB library (about 40 s, 11 GB).
   cupp:
     enabled: false
+  # The default-on ec_predictor_hitec annotator (T471, decision 58): HIT-EC 2.0.0 on the BGC proteins, on a CPU, offline
+  # (about 0.2 to 0.8 s per 1,023-residue window per 3 threads). `false` removes it from the default
+  # `tools.bgc_annotate` (`funsuite bgc-annotate --no-hitec`); naming it in `tools.bgc_annotate` with `false` stops
+  # the workflow when it is parsed. With it on, the onstart gate verifies the files `funsuite setup --tools hitec` installs.
+  hitec:
+    enabled: true
   mem_mb: 12000 # DeepLoc 2.1's driver (localization, when your licensed copy is installed) peaks at 6-11 GB (T275)
   time_min: 1440 # InterProScan with every member on the BGC proteins takes hours on a CPU (T316)
 

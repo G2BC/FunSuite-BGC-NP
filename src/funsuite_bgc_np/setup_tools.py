@@ -92,6 +92,7 @@ from .licensed_tools import (
 )
 from .maspr import bootstrap_maspr, check_maspr_health
 from .npclassifier import bootstrap_npclassifier, check_npclassifier_health
+from .hitec import bootstrap_hitec, check_hitec_health
 from .paras import PARAS_DEFAULT_MODEL, bootstrap_paras, check_paras_health
 from .signalp6 import check_signalp6_health
 from .mining import (
@@ -364,12 +365,23 @@ SETUP_STEPS: tuple[SetupStep, ...] = (
     # data (resources/p450/housekeeping.yaml). The bgc_annotate rule runs in the root environment and reaches it through
     # the variable.
     SetupStep("mmseqs2", helpers=("mmseqs2",)),
+    # BGC Annotate's EC-predictor annotator (T471, board decision 58): HIT-EC v2.0.0 in its helper environment funsuite-hitec
+    # (FUNSUITE_HITEC_ENV: python 3.12, torch 2.14.1, pytorch-lightning 2.6.6), on the release asset model.ckpt (445,155,959 bytes) and
+    # four files of the tag's code archive (upstream's model class, its tokenizer and label encoder, the licence), each pinned by
+    # size and sha256, in third_party/hitec (FUNSUITE_HITEC_DIR). The bgc_annotate rule runs in the root environment and reaches it
+    # through the variable.
+    SetupStep("hitec", helpers=("hitec",)),
     # The NCBI Taxonomy of the taxon relation of reference hits (T458, a prerequisite of T437 and T444): one dated monthly archive of
     # NCBI's taxdump archive (taxdmp_2026-10-01.zip, 76 MB, pinned by size and sha256), built into a compact lineage and name index
     # (taxonomy.sqlite, about 300 MB; funsuite_bgc_np.taxonomy reads it) in third_party/taxdump (FUNSUITE_TAXDUMP_DIR). No
     # environment and no helper: the standard library reads it. The refhits setup step requires it (T491: it scopes MIBiG to Fungi
     # while it builds); no step reads it at run time yet (required_tools_for_step does not list it, T437 and T444 will).
     SetupStep("taxdump"),
+    # The EC nomenclature of BGC Annotate's EC checks (T489, lane EC of the annotation pack of 2026-10-28): ExPASy ENZYME's
+    # enzyme.dat and enzclass.txt (9.6 MB, CC BY 4.0), pinned by size and sha256 and installed byte for byte in third_party/enzyme
+    # (FUNSUITE_ENZYME_DIR); funsuite_bgc_np.ec_nomenclature reads them. No environment and no helper: the standard library
+    # reads them. The annotators that carry EC numbers (eggnog_mapper, dbcan, cupp, reference_homology) require it.
+    SetupStep("enzyme"),
 )
 SETUP_STEP_BY_TOOL: dict[str, SetupStep] = {step.tool: step for step in SETUP_STEPS}
 
@@ -423,6 +435,7 @@ KNOWN_TOOLS: frozenset[str] = frozenset(
         "tf_known_regulators",
         "catalytic_integrity",
         "mmseqs2",
+        "hitec",
         "refhits",
         "eggnog",
         "dbcan",
@@ -430,6 +443,7 @@ KNOWN_TOOLS: frozenset[str] = frozenset(
         "merops",
         "tcdb",
         "taxdump",
+        "enzyme",
     }
 )
 
@@ -1278,6 +1292,11 @@ def check_tool_health(
 
         return check_mmseqs2_health()
 
+    elif name == "hitec":
+        # HIT-EC of BGC Annotate's ec_predictor_hitec annotator (T471): the pinned checkpoint and code files (size and sha256),
+        # the helper environment's interpreter, packages and pinned versions (probed in its interpreter); nothing runs.
+        return check_hitec_health()
+
     elif name == "refhits":
         # The characterized references of BGC Annotate's reference_homology annotator (T270): DIAMOND (funsuite-mibig-blast)
         # and the four databases and their benchmark copies built from the pinned sources (the manifest's pins, every file
@@ -1335,6 +1354,14 @@ def check_tool_health(
         from .taxdump_db import check_taxdump_health
 
         return check_taxdump_health()
+
+    elif name == "enzyme":
+        # The ENZYME nomenclature (T489): the manifest written by this package's builder for the pinned release and both files
+        # at their pinned size and sha256; nothing runs and nothing is downloaded. The annotators that carry EC numbers list it
+        # in required_tools.
+        from .enzyme_db import check_enzyme_health
+
+        return check_enzyme_health()
 
     elif name == "tf_known_regulators":
         # The known regulators of the transcription-factor annotator (T276): DIAMOND (funsuite-mibig-blast) and the database
@@ -1696,6 +1723,9 @@ def bootstrap_tool(
     elif name == "paras":
         bootstrap_paras(reporter=reporter)
         return True
+    elif name == "hitec":
+        bootstrap_hitec(reporter=reporter)
+        return True
     elif name == "signalp6":
         install_or_verify(name, source_from(name, package), say=lambda message: _say(message, reporter))
         return True
@@ -1744,6 +1774,11 @@ def bootstrap_tool(
         from .taxdump_db import bootstrap_taxdump
 
         bootstrap_taxdump(reporter=reporter)
+        return True
+    elif name == "enzyme":
+        from .enzyme_db import bootstrap_enzyme
+
+        bootstrap_enzyme(reporter=reporter)
         return True
     elif name == "catalytic_integrity":
         from .catalytic_rules import bootstrap_catalytic_integrity

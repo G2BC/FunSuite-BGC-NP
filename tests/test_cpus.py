@@ -171,6 +171,7 @@ CPU_COMMANDS = {
     "eggnog": "cpus",
     "cazy": "cpus",
     "cupp": "cpus",
+    "hitec": "cpus",
     "merops": "cpus",
     "tcdb": "cpus",
 }
@@ -417,6 +418,7 @@ class TestAdaptersAndStrategies:
         "eggnog": ({}, "--cpus"),
         "cazy": ({}, "--cpus"),
         "cupp": ({}, "--cpus"),
+        "hitec": ({}, "--cpus"),
         "merops": ({}, "--cpus"),
         "tcdb": ({}, "--cpus"),
     }

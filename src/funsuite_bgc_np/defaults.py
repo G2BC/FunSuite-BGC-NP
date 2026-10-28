@@ -71,6 +71,15 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
     # own version (`consolidation.core_extent.CORE_RULE_VERSION`) and these numbers make `core_rule_version`, recorded with
     # every core, so a changed number is a changed version.
     "core_extent": {"min_detector_types": 2, "run_gap_genes": 2, "backbone_in_core": True},
+    # The split rule (T443 part c, board decisions 56 and 57; provisional, the principal investigator may revise a number here
+    # without a code change; constants of the code, see FIXED_SECTIONS): `min_anchor_gene_distance`: two anchors fewer genes apart than
+    # this (counted from one anchor gene to the next, so 2 means one gene between them) are one BGC;
+    # `hybrid_candidate_kinds`: the antiSMASH candidate cluster kinds that count as "one hybrid rule" (chemical_hybrid: protoclusters
+    # sharing a defining CDS; interleaved: overlapping cores; not neighbouring, which is only overlapping neighbourhoods);
+    # `prevented_by_types`: the detector types whose prediction holding both anchors keeps them one BGC (empty by decision 57 for FunBGCeX,
+    # and measured empty for f-BGM, CASSIS and icsBGC: `consolidation.split`). Its own version (`consolidation.split.SPLIT_RULE_VERSION`)
+    # and these numbers make `split_rule_version`, recorded with every BGC.
+    "split_rule": {"min_anchor_gene_distance": 2, "hybrid_candidate_kinds": ["chemical_hybrid", "interleaved"], "prevented_by_types": []},
     # Step 2 structure routing (T228, decisions D7 and D17, answer 8 of 2026-10-08): two constants of the code, not
     # options (see FIXED_SECTIONS). `min_at_modules`: the fewest A-T modules, the initiation module counted, an NRPS
     # assembly line must have for gate G1. `assembly_cap`: the most RAIChU assemblies one BGC may cost where its
@@ -129,6 +138,12 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
         "p450_reference_min_coverage": 0.80,
         "p450_project_group_identities": [0.40, 0.55],
         "p450_project_group_min_coverage": 0.80,
+        # The EC-predictor annotator (T471, spec §26, board decision 58): HIT-EC's probability above which a class is called. The
+        # rule is the one of upstream's Demo.ipynb (`thresh=0.4`, `probs_l4 > thresh`: a class whose sigmoid is strictly above it);
+        # it is applied at the four levels of the EC hierarchy, a full EC from level 4, else a partial EC from the deepest level
+        # that has a class above it (FunSuite's rule). Calibrated by T441: the R. edulis annotation moved from 865 proteins with a
+        # consensus complete EC at 0.4 to 858, 831 and 790 at 0.5, 0.7 and 0.9.
+        "hitec_min_probability": 0.4,
         # Reconciliation (T279, spec §6.2): the switches of the decision cards, each at the spec's behaviour until its card
         # is decided and then at the user's answer (decision 42: T340, T342); a switch is applied by reconciliation alone
         # (the rows are unchanged).
@@ -136,6 +151,11 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
         # at most E4, so it gives no role and no E2 (None: no floor, every best hit is a family at E3, as T273 built it).
         # The peptidase_family rows are unchanged; T282 calibrates the floor.
         "reconcile_merops_min_unit_coverage": 0.5,
+        # T477 (annotation pack of 2026-10-28, comparison row B11): whether a MEROPS family that T340's floor caps at E4 still
+        # names the gene's protein class (True: the class is chosen from it, as T340 built it; False: the capped row gives the
+        # gene no class, so a gene whose only class source is a MEROPS family from a hit under the floor has none and is
+        # unknown_conserved). The peptidase_family row and its level are unchanged.
+        "reconcile_class_from_capped_rows": False,
         # T342 (decision 42, option A): P7 checks the TM count of TC family rows as well as subfamily rows, so a TC family
         # of a class that counts as transport, on a protein with no transmembrane segment, is a P7 conflict and gives no
         # transport role (False: the subfamily level only, spec P7 as T279 built it). The transporter_tc rows are unchanged.
@@ -200,6 +220,16 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
         "subfamilyconfidence": 3.0,
         "output": "TABS",
     },
+    # BGC Annotate's HIT-EC annotator (T471, spec docs/bgc_annotate.md §26): the constants of every `ec_predictor_hitec` run, a
+    # constant of the code (see FIXED_SECTIONS). `max_tokens`: the model has 1,024 positions, the beginning-of-sequence token and
+    # at most 1,023 residues (upstream's Demo.ipynb pads every input to 1,024); a longer protein is scored in windows of this many
+    # residues, `stride` apart, the last anchored at the C-terminus (`funsuite-heuristic:hitec-windowing`). `batch_size`: the
+    # windows scored together (a performance setting that can change a probability in the sixth digit, so it is in the cache key).
+    "hitec": {
+        "max_tokens": 1023,
+        "stride": 512,
+        "batch_size": 8,
+    },
     # BGC Annotate's MEROPS annotator (T273, spec docs/bgc_annotate.md §20): the DIAMOND options of every search of the
     # MEROPS peptidase units, a constant of the code (see FIXED_SECTIONS): the card's `diamond blastp --sensitive --evalue
     # 1e-5 --max-target-seqs 5 --max-hsps 1` (MEROPS's own batch BLAST called an E-value of 1e-4 or less significant).
@@ -229,10 +259,12 @@ FIXED_SECTIONS: frozenset[str] = frozenset(
         "structure_routing",
         "substrate_selection",
         "core_extent",
+        "split_rule",
         "bgc_annotate",
         "eggnog_mapper",
         "dbcan",
         "cupp",
+        "hitec",
         "merops",
         "tcdb",
     }
@@ -296,6 +328,9 @@ TOOL_TIMEOUTS_MIN: dict[str, int] = {
     # `funsuite cupp` (T339): CUPP on a sample's BGC proteins or a FASTA; inside `funsuite bgc-annotate` (the opt-in cupp
     # annotator) it runs under bgc_annotate.
     "cupp": 1440,
+    # `funsuite hitec` (T471): HIT-EC on a sample's BGC proteins or a FASTA; inside `funsuite bgc-annotate` (the ec_predictor_hitec
+    # annotator) it runs under bgc_annotate.
+    "hitec": 1440,
     # `funsuite merops` (T273): DIAMOND against the MEROPS peptidase units on a sample's BGC proteins or a FASTA; inside
     # `funsuite bgc-annotate` (the merops annotator) it runs under bgc_annotate.
     "merops": 1440,

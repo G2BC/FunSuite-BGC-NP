@@ -163,6 +163,17 @@ General Public License, as section 13 of the AGPL-3.0 provides.
   Model., DOI 10.1021/acs.jcim.5c02082. `funsuite setup` downloads them (md5-checked); FunSuite
   does not redistribute them. Cite them wherever the predictions they produce are published.
 
+- ExPASy ENZYME, the enzyme nomenclature database of the SIB Swiss Institute of Bioinformatics
+  (https://enzyme.expasy.org/; Bairoch A., "The ENZYME database in 2000", Nucleic Acids Research
+  2000, 28: 304-305, DOI 10.1093/nar/28.1.304), licensed CC BY 4.0: "Copyrighted by the SIB Swiss
+  Institute of Bioinformatics and distributed under the Creative Commons Attribution (CC BY 4.0)
+  License" (ftp.expasy.org/databases/enzyme/enzyme.get, read 2026-10-28). `funsuite setup --tools
+  enzyme` downloads enzyme.dat and enzclass.txt (the release of 02-Sep-2026, size- and
+  sha256-checked) into third_party/enzyme; FunSuite does not redistribute them. BGC Annotate checks
+  the EC numbers of its annotators against them and records the release in each row
+  (enzyme_release). tests/enzyme_testkit.py is a synthetic release in ENZYME's format that borrows
+  a few of its names. Cite the paper wherever the checked EC numbers are published.
+
 
 3. Terms a user inherits (FunSuite never redistributes these)
 =============================================================
@@ -243,6 +254,17 @@ licences. FunSuite's licence does not change any of these terms.
   patterns (CUPP) online platform. Nucleic Acids Research 48(W1): W110-W115 (2020), DOI
   10.1093/nar/gkaa375. tests/fixtures/annotation/cupp/ holds CUPP's output table for a few
   A. fumigatus proteins (CUPP groups, families, EC and subfamily strings, positions), not the library.
+- HIT-EC 2.0.0, the hierarchical interpretable transformer for Enzyme Commission number prediction
+  (T471; https://github.com/datax-lab/HIT-EC, tag v2.0.0 = c4779b6cbd88b90c92f1c4aeaafeee5c16d95645;
+  Dumontet et al., Nature Communications 17:1146, 2026, DOI 10.1038/s41467-026-68727-3), run by
+  `funsuite setup --tools hitec` and BGC Annotate's `ec_predictor_hitec` annotator: "MIT License,
+  Copyright (c) 2025 DataX Lab@University of Nevada, Las Vegas (UNLV)" (the LICENSE of the tag, kept in
+  third_party/hitec/code/ at setup; the repository README says the same of the whole project). The
+  trained weights are its release asset model.ckpt, which states no licence of its own and is taken to
+  come under the repository's MIT licence; the weights and the four files of the tag's archive that a
+  run reads are downloaded at setup into third_party/hitec and never redistributed. tests/fixtures/
+  annotation/hitec/ holds five Swiss-Prot entries (UniProtKB, CC BY 4.0) for the test that runs the
+  real checkpoint.
 - MEROPS, the peptidase database (T273; https://www.ebi.ac.uk/merops/, hosted by EMBL-EBI; Rawlings et
   al., Nucleic Acids Research 2018, 46(D1): D624-D632, DOI 10.1093/nar/gkx1134), whose release 12.5
   files meropsscan.lib and family.sql `funsuite setup --tools merops` downloads and builds into

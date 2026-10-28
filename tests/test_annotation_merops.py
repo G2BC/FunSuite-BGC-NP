@@ -68,6 +68,15 @@ GLIJ, S10, MIP, M20, WEAK_S09, GLIZ, ANKYRIN = (
     "AFUA_6G09800",
 )
 INHIBITOR, KEXIN = "AFUA_3G14940", "AFUA_4G12970"
+#: The three proteins whose best hit is a MEROPS non-peptidase homologue (T477): an epoxide hydrolase (S33.971, over 29.5 % of
+#: its unit), an FGAM synthase (C56.972, 97 %) and an acetylcholinesterase (S09.979, 94.6 %). BGC proteins of Af293's other
+#: chromosomes, searched in T477's whole-genome run (README.md).
+EPOXIDE_HYDROLASE, FGAM_SYNTHASE, ACETYLCHOLINESTERASE = "AFUA_4G03270", "AFUA_5G02720", "AFUA_7G01180"
+HOMOLOGUES = {
+    EPOXIDE_HYDROLASE: ("S33", "S33.971", "MER0000432", "epoxide hydrolase"),
+    FGAM_SYNTHASE: ("C56", "C56.972", "MER0042827", "phosphoribosylformylglycinamidine synthase"),
+    ACETYLCHOLINESTERASE: ("S09", "S09.979", "MER0033188", "acetylcholinesterase"),
+}
 
 
 def _proteins() -> dict[str, str]:
@@ -138,7 +147,7 @@ class FixtureSearch(mdb.MeropsSearch):
 
     def __init__(self, root: Path | None = None) -> None:
         super().__init__(root=FIXTURE)
-        self._manifest = {"builder_version": mdb.BUILDER_VERSION, "release": mdb.RELEASE, "fasta_sha256": "f" * 64, "refs_sha256": "e" * 64, "entries": 37}
+        self._manifest = {"builder_version": mdb.BUILDER_VERSION, "release": mdb.RELEASE, "fasta_sha256": "f" * 64, "refs_sha256": "e" * 64, "entries": 44}
 
     def version(self, limit: TimeLimit) -> str:
         return "2.2.8"
@@ -326,6 +335,73 @@ class TestTheHeaders:
         assert mdb.catalytic_type("I09") is None and mdb.catalytic_type("I100") is None
 
 
+class TestTheNonPeptidaseHomologueIdentifier:
+    """T477: MEROPS's non-peptidase homologues have "a nine as the first digit after the dot" (MEROPS glossary, "Non-peptidase
+    homologue", read 2026-10-28; its example is haptoglobin-1, S01.972). The glossary states it for human and mouse; the pinned
+    library holds 465 such units of every organism (350 of peptidase families, 115 of inhibitor families: measured on the 5,098
+    units), and no unit whose identifier opens with a letter after the dot (an uncharacterized peptidase of a model organism,
+    S01.A33) or a zero is one."""
+
+    @pytest.mark.parametrize(
+        "merops_id",
+        [
+            "S01.972",  # the glossary's own example: haptoglobin-1
+            "S33.971",  # epoxide hydrolase (Homo sapiens), AFUA_4G03270's best hit
+            "C56.972",  # phosphoribosylformylglycinamidine synthase, AFUA_5G02720's
+            "S09.979",  # acetylcholinesterase, AFUA_7G01180's
+            "S09.951",  # brefeldin A esterase (Bacillus subtilis): an enzyme of another kind
+            "C26.957",  # GMP synthase (Saccharomyces cerevisiae)
+            "T01.970",  # an archaean proteasome alpha subunit
+            "I04.963",  # a family of inhibitors: serine proteinase inhibitor MBM2a
+            "M103.950",  # a family with three digits
+            "S09.900",
+            "S09.999",
+        ],
+    )
+    def test_a_nine_after_the_dot_is_a_homologue(self, merops_id):
+        assert mdb.is_non_peptidase_homologue(merops_id) is True
+
+    @pytest.mark.parametrize(
+        "merops_id",
+        [
+            "S09.001",  # prolyl oligopeptidase
+            "S10.014",  # carboxypeptidase O, AFUA_6G00310's best hit
+            "M19.013",  # GliJ
+            "S08.070",  # kexin
+            "S01.A33",  # an uncharacterized peptidase of a model organism: a letter after the dot
+            "S01.B01",
+            "M9A.007",  # an unsequenced peptidase (the glossary's aminopeptidase W): a nine in the family, a zero after the dot
+            "A01.P01",  # a pseudogene (the glossary's napsin B pseudogene)
+            "S09.99",
+            "S09.9999",
+            "S09.971 ",
+            "S09.971\n",
+            "s09.971",
+            "S09",
+            "",
+        ],
+    )
+    def test_anything_else_is_not(self, merops_id):
+        assert mdb.is_non_peptidase_homologue(merops_id) is False
+
+    def test_the_rule_on_the_fixture_library_is_the_first_digit_after_the_dot(self):
+        with LIBRARY.open(encoding=mdb.LIBRARY_ENCODING) as handle:
+            references, _stats = mdb.parse_library(handle, _families())
+        flagged = {r.meta["merops_id"] for r in references if r.meta["non_peptidase_homologue"]}
+        assert flagged == {r.meta["merops_id"] for r in references if r.meta["merops_id"].partition(".")[2][:1] == "9"}
+        assert {"S33.971", "C56.972", "S09.979", "S09.945"} <= flagged and "M19.013" not in flagged and len(flagged) == 9
+        # the real names say what they are: none is the peptidase the family is named for
+        names = {r.meta["merops_id"]: r.meta["name"] for r in references if r.meta["non_peptidase_homologue"]}
+        assert names["S33.971"] == "epoxide hydrolase" and names["S09.979"] == "acetylcholinesterase"
+        assert names["C56.972"] == "phosphoribosylformylglycinamidine synthase"
+
+    def test_the_builder_version_moved_so_an_older_database_is_refused(self):
+        assert mdb.BUILDER_VERSION == "2"
+        errors = mdb.manifest_problems({"builder_version": "1", "release": mdb.RELEASE}, Path("/nowhere"))
+        assert any("builder version 1" in error and "package's is 2" in error for error in errors)
+        assert "non_peptidase_homologue" in mdb.METADATA_KEYS
+
+
 class TestTheFamilyTable:
     def test_real_statements_name_their_columns(self):
         families = _families()
@@ -371,18 +447,19 @@ class TestTheLibrary:
     def test_the_sample_records_join_their_families(self):
         with LIBRARY.open(encoding=mdb.LIBRARY_ENCODING) as handle:
             references, stats = mdb.parse_library(handle, _families())
-        assert stats.records == stats.kept == len(references) == 37 and stats.left_out == {}
+        assert stats.records == stats.kept == len(references) == 44 and stats.left_out == {}
         assert [r.mernum for r in references] == sorted(r.mernum for r in references)
         assert stats.families_not_in_table == ["S9G"] and stats.unit_text_not_ranges == []
         meta = {r.mernum: r.meta for r in references}
         assert tuple(meta["MER0032370"]) == mdb.METADATA_KEYS  # GliJ
-        assert {k: meta["MER0032370"][k] for k in ("merops_id", "family", "clan", "family_name", "catalytic_type", "inhibitor")} == {
+        assert {k: meta["MER0032370"][k] for k in ("merops_id", "family", "clan", "family_name", "catalytic_type", "inhibitor", "non_peptidase_homologue")} == {
             "merops_id": "M19.013",
             "family": "M19",
             "clan": "MJ",
             "family_name": "membrane dipeptidase",
             "catalytic_type": "metallo",
             "inhibitor": False,
+            "non_peptidase_homologue": False,
         }
         assert meta["MER0032370"]["subfamily"] is None  # "#M19#": no subfamily of its own
         assert meta["MER0000364"]["subfamily"] == "S08B" and meta["MER0000364"]["family_name"] == "subtilisin"
@@ -447,17 +524,23 @@ class TestSetup:
         monkeypatch.setenv("FUNSUITE_MEROPS_DIR", str(root))
         manifest = mdb.build_database(root, fetch=fake_diamond, threads=2)
         assert sorted(p.name for p in root.iterdir()) == ["manifest.json", "merops.dmnd", "merops.faa", "merops.refs.tsv"]
-        assert manifest["entries"] == 37 and manifest["families"] == 12 and manifest["inhibitor_units"] == 3
+        assert manifest["entries"] == 44 and manifest["families"] == 14 and manifest["inhibitor_units"] == 3
+        # T477: the units of MEROPS identifier X.9nn (the fixture's nine, none of an inhibitor family), counted with their rule
+        assert manifest["non_peptidase_homologue_units"] == {
+            "rule": mdb.NON_PEPTIDASE_HOMOLOGUE_RULE,
+            "peptidase_families": 9,
+            "inhibitor_families": 0,
+        }
         assert manifest["release"] == "12.5" and manifest["builder_version"] == mdb.BUILDER_VERSION
-        assert manifest["parse"]["families_not_in_table"] == ["S9G"] and manifest["family_table_families"] == 12
+        assert manifest["parse"]["families_not_in_table"] == ["S9G"] and manifest["family_table_families"] == 14
         assert manifest["units_by_catalytic_type"]["inhibitor"] == 3 and manifest["search_options"] == list(mdb.search_options())
         assert json.loads((root / "manifest.json").read_text()) == manifest
         faa = (root / "merops.faa").read_text().splitlines()
-        assert faa[0] == ">MER0000269" and len(faa) == 74
+        assert faa[0] == ">MER0000269" and len(faa) == 88
         refs = mdb.MeropsSearch(root).references({"MER0000364"})
         assert refs["MER0000364"]["merops_id"] == "S08.070" and refs["MER0000364"]["clan"] == "SB"
         health = mdb.check_merops_health()
-        assert health["ready"] and health["entries"] == 37 and health["errors"] == []
+        assert health["ready"] and health["entries"] == 44 and health["errors"] == []
         assert mdb.MeropsSearch(root).database().library_sha256 == mdb.LIBRARY.sha256
 
     def test_bootstrap_builds_once_and_keeps_a_complete_installation(self, tmp_path, monkeypatch, fake_diamond, capsys):
@@ -472,7 +555,7 @@ class TestSetup:
 
         monkeypatch.setattr(mdb, "build_database", build)
         assert mdb.bootstrap_merops() == root and len(built) == 1
-        assert "37 MEROPS units of" in capsys.readouterr().out
+        assert "44 MEROPS units of" in capsys.readouterr().out
         assert mdb.bootstrap_merops() == root and len(built) == 1
         assert "present in" in capsys.readouterr().out
 
@@ -528,11 +611,12 @@ class TestTheRows:
     def test_one_row_per_protein_from_its_best_hit(self, annotated):
         sample, _report = annotated
         table = _table(sample)
-        assert sorted(r["locus_tag"] for r in table) == sorted([GLIJ, S10, MIP, M20, WEAK_S09, INHIBITOR, KEXIN])
+        assert sorted(r["locus_tag"] for r in table) == sorted([GLIJ, S10, MIP, M20, WEAK_S09, INHIBITOR, KEXIN, *HOMOLOGUES])
         (row,) = _rows(sample, GLIJ)
         assert (row["feature_type"], row["feature_id"], row["feature_label"]) == ("peptidase_family", "M19", "M19 membrane dipeptidase")
         assert (row["tool"], row["tool_version"], row["method"]) == ("DIAMOND", "2.2.8", "upstream:diamond@2.2.8")
         assert (row["db_name"], row["db_version"], row["evidence_class"], row["level_hint"]) == ("MEROPS", "12.5", "sequence_similarity", "E3")
+        assert row["qualifiers"]["non_peptidase_homologue"] is False  # a peptidase unit: M19.013 is no X.9nn
         assert (row["identity"], row["q_coverage"], row["t_coverage"], row["score"], row["score_kind"]) == ("0.974", "0.889", "1.0", "677.0", "bitscore")
         assert (row["q_start"], row["q_end"], row["evalue"]) == ("18", "362", "1.82e-249")
         q = row["qualifiers"]
@@ -557,6 +641,30 @@ class TestTheRows:
         assert inhibitor["qualifiers"]["catalytic_type"] is None and inhibitor["qualifiers"]["second_best"] is None
         assert inhibitor["qualifiers"]["unit_kind"] == "inhibitor" and inhibitor["feature_label"] == "I78"
 
+    @pytest.mark.parametrize("tag", sorted(HOMOLOGUES))
+    def test_a_non_peptidase_homologue_is_labelled_so_and_hinted_e4(self, annotated, tag):
+        """T477 (comparison row B08): the best hit's identifier is X.9nn, so the protein is placed in the family and is not a
+        peptidase: the row says so in its label and qualifier and carries the E4 hint (a peptidase unit's family is E3)."""
+        sample, _report = annotated
+        family, merops_id, mernum, name = HOMOLOGUES[tag]
+        (row,) = _rows(sample, tag)
+        assert (row["feature_type"], row["feature_id"], row["feature_label"]) == ("peptidase_family", family, f"{family} non-peptidase homologue")
+        assert row["level_hint"] == "E4" and row["evidence_class"] == "sequence_similarity"
+        q = row["qualifiers"]
+        assert (q["merops_id"], q["mernum"], q["name"]) == (merops_id, mernum, name)
+        assert q["non_peptidase_homologue"] is True and q["inhibitor"] is False and q["family"] == family
+        assert q["level_rule"].startswith("E4: DIAMOND's best hit is a MEROPS non-peptidase homologue") and "T477" in q["level_rule"]
+        assert (q["rank"], q["catalytic_type"]) == (1, mdb.catalytic_type(family))  # the family's own type is still recorded
+        # the unit is the real X.9nn one of the pinned library
+        assert _references()[mernum]["merops_id"] == merops_id and _references()[mernum]["non_peptidase_homologue"] is True
+
+    def test_the_homologue_flag_is_the_best_hit_s_and_the_second_best_has_its_own(self, annotated):
+        """AFUA_6G09520's best hit is a peptidase unit and its second best, S09.945, a homologue: the row is the best hit's."""
+        sample, _report = annotated
+        (row,) = _rows(sample, WEAK_S09)
+        assert row["qualifiers"]["non_peptidase_homologue"] is False and row["level_hint"] == "E3"
+        assert row["qualifiers"]["second_best"]["merops_id"] == "S09.945" and row["qualifiers"]["second_best"]["non_peptidase_homologue"] is True
+
     def test_a_weak_partial_hit_is_kept_with_its_coverage(self, annotated):
         """AFUA_6G09520, an alpha/beta-hydrolase: its best hit covers 7.3 % of it and 22.9 % of the S09 unit (E 3.39e-8);
         the row is the family DIAMOND's best hit gives, its coverages say how little of either it covers (spec §20)."""
@@ -572,19 +680,25 @@ class TestTheRows:
         assert TOOL_DEFAULTS["bgc_annotate"]["reconcile_merops_min_unit_coverage"] == 0.5
         genes = {gene.locus_tag: gene for gene in report.genes}
         weak = genes[WEAK_S09]
-        assert (weak.level, weak.role, weak.subclass) == ("E4", "unknown_conserved", "S09")
+        # T477 (comparison row B11): the capped family is a row of the level and names no class
+        assert (weak.level, weak.role, weak.protein_class, weak.subclass) == ("E4", "unknown_conserved", None, None)
         assert "MEROPS family S09 counts at most E4: its best hit covers 22.9 % of its MEROPS unit, under the floor of 0.5 (card T340)." in weak.summary
         assert _rows(sample, WEAK_S09)[0]["level_hint"] == "E3"
         for tag in (GLIJ, S10, MIP, M20, KEXIN):
             assert (genes[tag].level, genes[tag].role, genes[tag].protein_class) == ("E3", "other_enzymatic", "peptidase")
             assert "T340" not in genes[tag].summary
         assert (genes[INHIBITOR].level, genes[INHIBITOR].role) == ("E3", "unknown_conserved")
+        # T477 (comparison rows B08, B12): the three homologues are E4 family evidence and no peptidase, and say why
+        for tag, (_family, merops_id, _mernum, name) in HOMOLOGUES.items():
+            gene = genes[tag]
+            assert (gene.level, gene.role, gene.protein_class, gene.subclass) == ("E4", "unknown_conserved", None, None), tag
+            assert f"MEROPS {merops_id} ({name}) is a non-peptidase homologue" in gene.summary and "T340" not in gene.summary, tag
 
     def test_a_protein_with_no_hit_is_searched_and_has_no_row(self, annotated):
         sample, report = annotated
         assert _rows(sample, GLIZ) == [] and _rows(sample, ANKYRIN) == []
         (run,) = [r for r in report.tool_runs if r.annotator == ANNOTATOR]
-        assert run.keys_searched == 9 and run.keys_with_rows == 7
+        assert run.keys_searched == 12 and run.keys_with_rows == 10
         assert [(db.name, db.version, db.version_source) for db in run.databases] == [("MEROPS", "12.5", "pinned")]
         assert run.databases[0].sha256 == mdb.LIBRARY.sha256
 
@@ -612,12 +726,13 @@ class TestTheAnnotator:
     def test_the_summary_counts_families_clans_and_catalytic_types(self, annotated):
         _sample, report = annotated
         summary = report.metadata["annotator_summaries"][ANNOTATOR]
-        assert summary["genes"] == 9 and summary["genes_with_row"] == 7 and summary["rows"] == {"gene_rows": 7, "genes": 7}
-        assert summary["genes_by_family"] == {"I78": 1, "M03": 1, "M19": 1, "M20": 1, "S08": 1, "S09": 1, "S10": 1}
-        assert summary["genes_by_clan"] == {"I-": 1, "MA": 1, "MH": 1, "MJ": 1, "SB": 1, "SC": 2}
-        assert summary["genes_by_catalytic_type"] == {"inhibitor": 1, "metallo": 3, "serine": 3}
+        assert summary["genes"] == 12 and summary["genes_with_row"] == 10 and summary["rows"] == {"gene_rows": 10, "genes": 10}
+        assert summary["genes_by_family"] == {"C56": 1, "I78": 1, "M03": 1, "M19": 1, "M20": 1, "S08": 1, "S09": 2, "S10": 1, "S33": 1}
+        assert summary["genes_by_clan"] == {"I-": 1, "MA": 1, "MH": 1, "MJ": 1, "PC": 1, "SB": 1, "SC": 4}
+        assert summary["genes_by_catalytic_type"] == {"cysteine": 1, "inhibitor": 1, "metallo": 3, "serine": 5}
         assert summary["genes_with_inhibitor_unit"] == 1 and summary["genes_with_another_family_among_targets"] == []
-        assert summary["diamond"]["proteins_searched_now"] == 9 and summary["diamond"]["hits_now"] == 30
+        assert summary["genes_with_non_peptidase_homologue_hit"] == sorted(HOMOLOGUES)  # T477
+        assert summary["diamond"]["proteins_searched_now"] == 12 and summary["diamond"]["hits_now"] == 37
         assert summary["diamond"]["options"] == list(mdb.search_options()) and summary["diamond"]["release"] == "12.5"
 
     def test_a_rerun_reads_the_cache_and_writes_the_same_bytes(self, annotated):
@@ -627,8 +742,8 @@ class TestTheAnnotator:
         raw = sorted(p.name for p in (sample / "bgc_annotate" / "raw" / ANNOTATOR).glob("*/*"))
         assert raw == ["diamond_merops.tsv"]
         report = _run(sample)
-        assert FixtureSearch.calls == [9] and table.read_bytes() == first
-        assert report.metadata["annotator_summaries"][ANNOTATOR]["diamond"]["proteins_from_cache"] == 9
+        assert FixtureSearch.calls == [12] and table.read_bytes() == first
+        assert report.metadata["annotator_summaries"][ANNOTATOR]["diamond"]["proteins_from_cache"] == 12
 
     def test_chunks_give_the_rows_one_search_gives(self, tmp_path, fixture_search, monkeypatch):
         whole = _tree(tmp_path / "one")
@@ -636,7 +751,7 @@ class TestTheAnnotator:
         monkeypatch.setattr(Merops, "chunk_size", 4)
         split = _tree(tmp_path / "three")
         _run(split, cpus=1)
-        assert sorted(FixtureSearch.calls) == [1, 4, 4, 9]
+        assert sorted(FixtureSearch.calls) == [4, 4, 4, 12]
         read = lambda s: (s / step_reports.bgc_annotate_evidence_table(ANNOTATOR)).read_bytes()  # noqa: E731
         assert read(whole) == read(split)
 
@@ -647,7 +762,7 @@ class TestTheAnnotator:
         key = json.loads(manifest.read_text())["cache_key"]
         monkeypatch.setitem(TOOL_DEFAULTS["merops"], "max_target_seqs", 10)
         _run(sample)
-        assert json.loads(manifest.read_text())["cache_key"] != key and FixtureSearch.calls == [9, 9]
+        assert json.loads(manifest.read_text())["cache_key"] != key and FixtureSearch.calls == [12, 12]
 
 
 # --------------------------------------------------------------------------------------------------------------------
@@ -658,13 +773,16 @@ def test_funsuite_merops_writes_its_table_and_record(tmp_path):
     proteins = [(sequence_key(seq), seq) for seq in _proteins().values()]
     identities = {sequence_key(seq): ((tag,), ("BGC_X",)) for tag, seq in _proteins().items()}
     record = run_merops(proteins, tmp_path / "out", 2, LIMIT, identities=identities, search=FixtureSearch())
-    assert record["queries"] == 9 and record["queries_with_family"] == 7 and record["hits"] == 30
+    assert record["queries"] == 12 and record["queries_with_family"] == 10 and record["hits"] == 37
     assert record["method"] == "upstream:diamond@2.2.8" and record["release"] == "12.5" and record["database"] == "MEROPS"
     assert record["library"]["name"] == "meropsscan.lib" and record["families"]["S08"] == 1
     rows = list(csv.DictReader((tmp_path / "out" / annotator.STANDALONE_TABLE).open(), delimiter="\t"))
-    assert len(rows) == 7 and list(rows[0]) == list(annotator.STANDALONE_COLUMNS)
+    assert len(rows) == 10 and list(rows[0]) == list(annotator.STANDALONE_COLUMNS)
+    homologue = next(r for r in rows if r["locus_tags"] == ACETYLCHOLINESTERASE)
+    assert (homologue["family"], homologue["merops_id"], homologue["non_peptidase_homologue"]) == ("S09", "S09.979", "true")
     glij = next(r for r in rows if r["locus_tags"] == GLIJ)
     assert (glij["family"], glij["clan"], glij["catalytic_type"], glij["inhibitor"], glij["second_best_merops_id"]) == ("M19", "MJ", "metallo", "false", "M19.001")
+    assert glij["non_peptidase_homologue"] == "false"
     assert [p.name for p in (tmp_path / "out" / "raw").iterdir()] == ["diamond_merops.tsv"]
     assert json.loads((tmp_path / "out" / annotator.STANDALONE_RECORD).read_text()) == record
 
@@ -679,7 +797,7 @@ def test_funsuite_merops_on_a_sample_names_the_locus_tags_and_bgcs(tmp_path, fix
     rows = list(csv.DictReader((sample / mdb.MEROPS_DIR / annotator.STANDALONE_TABLE).open(), delimiter="\t"))
     kexin = next(r for r in rows if r["query"] == _key(KEXIN))
     assert kexin["locus_tags"] == KEXIN and kexin["bgc_ids"] == "BGC_GENOME" and kexin["family"] == "S08"
-    assert "7 of 9 protein(s) with a MEROPS family" in capsys.readouterr().out
+    assert "10 of 12 protein(s) with a MEROPS family" in capsys.readouterr().out
 
 
 @pytest.mark.parametrize(

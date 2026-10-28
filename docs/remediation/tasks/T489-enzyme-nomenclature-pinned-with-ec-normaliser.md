@@ -1,6 +1,6 @@
 # T489 · ExPASy ENZYME pinned by `funsuite setup`, with an EC normaliser and the IUBMB accepted names
 
-**Status:** todo
+**Status:** done (branch t489-enzyme-nomenclature, this commit, off origin/docs-board-annotation-pack-2026-10-28; verified: the unit suite, ruff, the installed release in a scratch directory, and an Af293 re-run from the cache with no tool searching and InterProScan not run; unverified: `reference_homology` live on Af293 (the host's refhits install is the earlier builder's), the web (no web change), the Snakemake dry run (no workflow change); one decision card split off: T495, the pin that ExPASy's next release breaks)
 
 **Feature:** BGC Annotate (shared data asset) · annotation pack 2026-10-28, lane EC, position 1
 
@@ -78,3 +78,56 @@ ruff check src workflow tests
 - `accepted_name("2.3.1.161")` returns ENZYME's accepted name for that EC (lovastatin nonaketide synthase).
 
 Commit: `feat(enzyme): pinned ExPASy ENZYME, EC normaliser and accepted names (T489)`
+
+
+## Outcome
+
+**What was built.**
+
+- `src/funsuite_bgc_np/enzyme_db.py`: the setup tool `enzyme` (`SetupStep`, `KNOWN_TOOLS`, `check_tool_health`, `bootstrap_tool`, asset root `FUNSUITE_ENZYME_DIR`, default `third_party/enzyme`).
+  - It installs `enzyme.dat` (9,595,340 bytes, sha256 `6e1f553f...`) and `enzclass.txt` (20,806 bytes, sha256 `a7e77777...`) of the release of **02-Sep-2026** byte for byte, with `manifest.json` last.
+  - The pre-flight checks both files by size and sha256 (25 ms).
+  - The licence statement is CC BY 4.0. It was read in `enzyme.get`, in the `README` and in the header of `enzyme.dat`; the Expasy resource page agrees. The setup refuses a download whose header stops saying so.
+  - ExPASy keeps no archive, so the pin dies at the next release. The failure message names the release now served, and the refresh procedure is in the module. The decision it needs is **T495**.
+- `src/funsuite_bgc_np/ec_nomenclature.py` (standard library only):
+  - `Nomenclature.status`, `normalise`, `check`, `accepted_name` and `class_name`;
+  - `depth`, `parent`, `is_ancestor`, `parse_ec`, `canonical` and `find_ecs`;
+  - `stamp_row`.
+  - Statuses are `active`, `preliminary`, `partial`, `transferred`, `deleted` and `unknown`. A partial EC is kept when its class exists in `enzclass.txt`.
+  - A transfer is followed only through single targets.
+  - Reasons for a dropped EC: `ambiguous_transfer`, `transfer_target_deleted`, `transfer_target_unknown`, `transfer_cycle`, `deleted`, `unknown`.
+- Where an EC is checked is **the runner, not each annotator**, which differs from the card's file list (`eggnog.py`, `cazy.py`).
+  - `Annotator.ec_fields` declares where the rows carry ECs: `eggnog_mapper` `ec_number`, `dbcan` `cazy_subfamily`, `cupp` `cupp_group`, `reference_homology` `ref_hit`. Each of the four requires `enzyme`.
+  - `_AnnotatorRun._ec_checked` stamps `ec_status`, `ec_normalised`, `ec_reason`, `enzyme_release` and `ec_check_method` (`funsuite-heuristic:enzyme-ec-normalise`) each time it assembles the rows, cached chunks included.
+  - Reason: the cache holds what the tool said and is never rewritten, so no cache key changes. A new ENZYME release re-checks a finished run with no tool (eggNOG-mapper is 37 minutes, InterProScan 82). Later EC sources (T474) get the check by declaring a place.
+  - The EC as written is untouched and no row is removed.
+- `reconcile._gene_ecs`: `GeneAnnotation.ec` is the normalised form. An EC that is deleted, ambiguous, unknown or transferred to a deleted or unknown EC is left out, with a note in the gene's summary. Policies 1.6.0 -> **1.6.1**; the orchestrator resolves the version string against T477.
+- Docs and licences: README (setup bullet, asset table, pre-flight table, tools table), `CLAUDE.md`, `docs/bgc_annotate.md` (new §25, §9 row, two pointers), `docs/data_dictionary.md` (§8.A, §8.B `ec`, §8.I summary), `docs/third_party_licenses.md`, `NOTICE`.
+- Tests: `tests/test_ec_nomenclature.py` and `tests/enzyme_testkit.py` (a synthetic release; the unit tier reads it through an autouse fixture, as it does for the Stachelhaus table); `TestTheEcChecks` in `tests/test_annotation_runner.py`; the `ASSET_ROOTS` row; the four expected tool lists that now name `enzyme`.
+
+**Acceptance.**
+
+- `accepted_name("2.3.1.161")` is `lovastatin nonaketide synthase`. The integration test reads the installed file and passes.
+- All 6,980 accepted names of the release equal the `prefLabel` of ENZYME's own `enzyme.rdf`, and the 410 class names equal too (checked once, not committed).
+- The transfers of the release: 1,206 end at one active or preliminary EC, 102 are `ambiguous_transfer`, 6 `transfer_target_deleted`, none loops, none has a target the release lacks.
+- **Every EC of the Af293 run carries `ec_status`** (`GCF_000002655.1`, 1,065 proteins, the tree of 23 October cloned and re-run with `funsuite bgc-annotate`, tools disabled by a guard that raises if an annotator would search):
+  - 0 proteins searched by the 10 annotators that were re-assembled (`antismash_harvest`, `interproscan_ingest` ("0 chunk(s) run now"), `eggnog_mapper`, `dbcan`, `cupp`, `merops`, `tcdb`, `localization`, `transcription_factors`, `catalytic_integrity`);
+  - a second run wrote byte-identical evidence tables (md5 of the five EC-bearing tables).
+
+| EC source | rows with an EC | distinct ECs | active | preliminary | partial | transferred | deleted | unknown |
+|---|---|---|---|---|---|---|---|---|
+| eggNOG-mapper `ec_number` | 445 | 274 | 274 | 0 | 0 | 0 | 0 | 0 |
+| dbCAN-sub `cazy_subfamily` | 7 | 7 | 7 | 0 | 0 | 0 | 0 | 0 |
+| CUPP `cupp_group` (`ec_best`, `ec_full`) | 18 | 15 | 13 | 0 | 0 | 0 | 0 | 2 (`1.10.3.0`, `2.4.1.0`: a `0` serial) |
+| reference hits (the old tree's table stamped offline) | 6,816 | 436 | 352 | 1 (`1.14.19.n5`) | 83 | 0 | 0 | 0 |
+
+- `GeneAnnotation.ec` is unchanged on all 1,066 genes (332 have an EC). The card expected few changes, and there are none.
+
+**Not changed, on purpose.** `annotation_vocab.yaml` (the card lists it): no feature type, evidence class, role or flag is added, the new keys are free-form qualifiers (data dictionary §8.A), so its version stays 1.6.0. `consolidation/models.py` and `web/src/types/bgc.ts` are untouched for the same reason.
+
+**What did not run.**
+
+- `reference_homology` could not be re-read: the host's `third_party/refhits` is the earlier builder's (T445 made it builder 2), so its pre-flight refuses it and its cache key has changed. The same holds for `context_ingest` and `p450` in the clone: their cache keys changed since 23 October, and `p450` also reads the rows of the annotator left out of the run. The guard stopped them ("WOULD SEARCH"), so nothing searched. The reference hits were stamped offline from the old tree's table instead (last table row).
+- No web view reads the new qualifiers (they show in the evidence rows' qualifiers behind their button, unchanged code), so the web gates were not run.
+
+**Decisions and follow-ups.** T495: the pin that ExPASy's next release breaks (decision), P1's class-consistency check still reads a reference's ECs as written, CUPP's `0` serials, preliminary names for T476.

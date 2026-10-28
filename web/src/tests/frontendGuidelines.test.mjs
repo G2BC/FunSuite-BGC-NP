@@ -11943,7 +11943,7 @@ describe('A step number is spelled in utils/steps.ts only; the stages and labels
     assert.match(home, /\{stepBadge\(st\.id\)\}/);
     // T266, T316: the launcher says a job runs BGC Annotate beside Chemical Structure and which annotators it has, InterProScan and
     // SMIPS on the BGC proteins only (decision 41): the step is never presented as skipped
-    assert.match(home, /\[BGC_ANNOTATE\]: \{[\s\S]{0,300}beside \$\{stepTitle\(CHEMICAL_STRUCTURE\)\}: the antiSMASH and consolidation context, InterProScan 6 \(every member installed on this server, GO terms and pathways\) and SMIPS run on the BGC proteins only, characterized references \(DIAMOND against MIBiG, MITE, Swiss-Prot Fungi and FunBGCs\), orthology, KEGG, COG, GO and EC by eggNOG-mapper with eggNOG 7, CAZyme families and subfamilies by run_dbcan, peptidase families by DIAMOND against MEROPS, transporter classes by DIAMOND against TCDB, localization, transcription factors, the integrity of catalytic sites and cytochrome P450 groups, housekeeping classes and fusions\./);
+    assert.match(home, /\[BGC_ANNOTATE\]: \{[\s\S]{0,300}beside \$\{stepTitle\(CHEMICAL_STRUCTURE\)\}: the antiSMASH and consolidation context, InterProScan 6 \(every member installed on this server, GO terms and pathways\) and SMIPS run on the BGC proteins only, characterized references \(DIAMOND against MIBiG, MITE, Swiss-Prot Fungi and FunBGCs\), orthology, KEGG, COG, GO and EC by eggNOG-mapper with eggNOG 7, CAZyme families and subfamilies by run_dbcan, peptidase families by DIAMOND against MEROPS, transporter classes by DIAMOND against TCDB, localization, transcription factors, the integrity of catalytic sites, cytochrome P450 groups, housekeeping classes and fusions, and EC numbers predicted by HIT-EC \(a local vote that sets no role and no level\)\./);
     assert.doesNotMatch(home, /no runner for it|a job skips it/);
     const about = read(path.join('pages', 'AboutPipelinePage.tsx'));
     // T266, T316: the About page's BGC Annotate card says every job runs it, which annotators write evidence (InterProScan and
@@ -11951,7 +11951,7 @@ describe('A step number is spelled in utils/steps.ts only; the stages and labels
     assert.match(about, /Annotators so far:<\/strong> every job runs <code className="font-mono">funsuite bgc-annotate<\/code> beside \{stepTitle\(CHEMICAL_STRUCTURE\)\}: the antiSMASH harvest, InterProScan 6 with every member installed \(GO terms and pathways\) and SMIPS on the proteins of the consolidated BGCs only \(no genome-wide run\)/);
     // T277: the catalytic-integrity annotator is among them; T270: the characterized-reference search too; T271: eggNOG-mapper;
     // T272: run_dbcan; T273: MEROPS; T274: TCDB; T278: the P450 annotator
-    assert.match(about, /the consolidation context, characterized references \(DIAMOND against MIBiG, MITE, Swiss-Prot Fungi and FunBGCs\), orthology, KEGG, COG, GO and EC \(eggNOG-mapper v3 with eggNOG 7\), CAZyme families and subfamilies \(run_dbcan, a family when two of its three methods agree\), peptidase families \(DIAMOND against MEROPS\), transporter classes and substrates \(DIAMOND against TCDB\), localization, transcription factors, the integrity of catalytic sites \(cited residue rules on HMM alignments\) and cytochrome P450 groups \(PANTHER families, project groups by MMseqs2, CYP51\/CYP61 housekeeping classes, P450-reductase fusions\) write evidence tables;/);
+    assert.match(about, /the consolidation context, characterized references \(DIAMOND against MIBiG, MITE, Swiss-Prot Fungi and FunBGCs\), orthology, KEGG, COG, GO and EC \(eggNOG-mapper v3 with eggNOG 7\), CAZyme families and subfamilies \(run_dbcan, a family when two of its three methods agree\), peptidase families \(DIAMOND against MEROPS\), transporter classes and substrates \(DIAMOND against TCDB\), localization, transcription factors, the integrity of catalytic sites \(cited residue rules on HMM alignments\) and cytochrome P450 groups \(PANTHER families, project groups by MMseqs2, CYP51\/CYP61 housekeeping classes, P450-reductase fusions\) and EC numbers predicted from the sequence \(HIT-EC 2\.0\.0, run locally, a vote that sets no role and no level\) write evidence tables;/);
     // T279: reconciliation is built: the card says it gives each gene one role and level, and no longer that none has one
     assert.match(about, /then reconciliation turns that evidence into one role, one evidence level \(E1 to E5\) and a template summary per gene, and counts per role and level per BGC, written in bgc_annotate\.json\./);
     assert.doesNotMatch(about, /so no gene carries a role|reconciliation that gives each gene one role and level is not built/);
@@ -15431,5 +15431,113 @@ describe('One genome reports MIBiG reference families, never GCFs, and a dataset
     caught(drop(TABLE, 'tabIndex={0}', ''), 'named, focusable region');
     caught(drop(TABLE, 'focus-visible:outline-none', ''), 'ring pair');
     caught(drop(TABLE, 'dark:text-slate-300 leading-relaxed [overflow-wrap:anywhere]">\n        BiG-SCAPE compared', 'dark:text-slate-300 leading-relaxed [overflow-wrap:anywhere] opacity-60">\n        BiG-SCAPE compared'), 'opacity');
+  });
+});
+
+
+describe('A BGC cut out of a larger consensus BGC says so on the BGC page and in the Explorer, read by ONE module (T443 c)', () => {
+  // `split_from` / `anchors` / `split_rule_version` are read ONLY in `utils/bgcSplit.ts`; `components/common/SplitFromNote.tsx` draws the page's note and the Explorer's tag (nothing
+  // for a whole BGC or a report written before the split rule: decision 52), `VisualizerPage` shows the note under the cluster line and `BgcDataGrid` the tag under the id and in the row's
+  // name. `bgcSplit.test.mjs` runs the reader over real records with mutants; this block pins the wiring, the one-reader rule and the dual-theme pairs over mutated sources.
+  const ts = createRequire(import.meta.url)('typescript');
+  const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+  const HELPER = 'utils/bgcSplit.ts';
+  const NOTE = 'components/common/SplitFromNote.tsx';
+  const PAGE = 'pages/VisualizerPage.tsx';
+  const GRID = 'components/explorer/BgcDataGrid.tsx';
+  const allRels = () => {
+    const out = [];
+    const visit = (dir) => {
+      for (const entry of fs.readdirSync(path.join(webSrcDir, dir), { withFileTypes: true })) {
+        const rel = dir ? `${dir}/${entry.name}` : entry.name;
+        if (entry.isDirectory()) {
+          if (entry.name !== 'tests') visit(rel);
+        } else if (/\.tsx?$/.test(entry.name)) out.push(rel);
+      }
+    };
+    visit('');
+    return out;
+  };
+  const sources = () => Object.fromEntries(allRels().map((rel) => [rel, read(rel)]));
+  const walk = (node, fn) => {
+    fn(node);
+    ts.forEachChild(node, (child) => walk(child, fn));
+  };
+  const KEYS = new Set(['split_from', 'split_rule_version']);
+
+  /** Nobody but the helper reads the split fields of a BGC: no `.split_from` / `.split_rule_version` access or `['split_from']` outside it (the types declare them), and no `.anchors` of a BGC in the components that draw the table or the page. */
+  function readerFindings(all) {
+    const found = [];
+    for (const [name, code] of Object.entries(all)) {
+      if (name === HELPER || name === 'types/bgc.ts') continue;
+      const sf = ts.createSourceFile(name, code, ts.ScriptTarget.Latest, true, name.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+      const at = (node) => `${name}:${sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1}`;
+      walk(sf, (node) => {
+        if (ts.isPropertyAccessExpression(node) && KEYS.has(node.name.text)) found.push(`${at(node)} reads .${node.name.text}: ask ${HELPER}`);
+        if (ts.isPropertyAccessExpression(node) && node.name.text === 'anchors' && /^(?:bgc|currentBgc|b)$/.test(node.expression.getText(sf))) found.push(`${at(node)} reads .anchors of a BGC: ask ${HELPER}`);
+        if (ts.isElementAccessExpression(node) && ts.isStringLiteralLike(node.argumentExpression) && (KEYS.has(node.argumentExpression.text) || node.argumentExpression.text === 'anchors')) found.push(`${at(node)} reads ['${node.argumentExpression.text}']: ask ${HELPER}`);
+      });
+    }
+    return found;
+  }
+
+  /** The pinned shapes of the note, the tag and the two places that draw them. */
+  function wiringFindings(all) {
+    const found = [];
+    const must = (rel, pattern, message) => {
+      if (!pattern.test(all[rel] ?? '')) found.push(`${rel}: ${message}`);
+    };
+    must(PAGE, /import \{ SplitFromNote \} from '\.\.\/components\/common\/SplitFromNote';/, 'the BGC page imports the note');
+    must(PAGE, /<SplitFromNote bgc=\{currentBgc\} \/>/, 'the BGC page says what the BGC was cut from');
+    must(GRID, /import \{ SplitFromTag \} from '\.\.\/common\/SplitFromNote';/, 'the Explorer imports the tag');
+    must(GRID, /\{bgc\.consolidated_id\}\s*<SplitFromTag bgc=\{bgc\} \/>/, 'the Explorer shows the tag under the id');
+    must(GRID, /\$\{splitLabel\(bgc\)\}`\}/, 'the row\'s accessible name says it too');
+    must(NOTE, /const view = splitView\(bgc\);\s*if \(view === null\) return null;[\s\S]*?role="note"/, 'the note draws nothing for a whole BGC and is a note');
+    must(NOTE, /data-testid="split-from-note"/, 'the note has its test id');
+    must(NOTE, /data-testid="split-from-tag"/, 'the tag has its test id');
+    must(NOTE, /\{view\.rest\}/, 'the note prints the helper\'s sentence');
+    must(NOTE, /\{view\.tag\}/, 'the tag prints the helper\'s words');
+    must(NOTE, /\[overflow-wrap:anywhere\]/, 'a recorded id breaks anywhere (T205)');
+    const note = all[NOTE] ?? '';
+    for (const m of note.matchAll(/className="([^"]*)"/g)) {
+      const tokens = m[1].split(/\s+/);
+      if (tokens.some((t) => /^text-slate-[3-9]00$/.test(t)) && !tokens.some((t) => t.startsWith('dark:text-'))) found.push(`${NOTE}: a text colour has no dark: pair (${m[1]})`);
+      if (tokens.some((t) => /^text-slate-[45]00$/.test(t))) found.push(`${NOTE}: a bare ${m[1]} is under 4.5:1 on white`);
+      if (tokens.some((t) => /^opacity-/.test(t))) found.push(`${NOTE}: a state is never drawn with opacity (T157)`);
+    }
+    const grid = all[GRID] ?? '';
+    if ((grid.match(/<SplitFromTag /g) ?? []).length !== 1) found.push(`${GRID}: exactly one tag per row`);
+    return found;
+  }
+
+  it('reads the split fields in the helper alone and wires the note and the tag', () => {
+    const all = sources();
+    for (const rel of [HELPER, NOTE, PAGE, GRID]) assert.ok(all[rel], `${rel} exists`);
+    assert.deepStrictEqual(readerFindings(all), []);
+    assert.deepStrictEqual(wiringFindings(all), []);
+  });
+
+  it('fails a read outside the helper and a component that loses its wiring (the scans themselves)', () => {
+    const all = sources();
+    const caught = (found, text) => assert.ok(found.some((f) => f.includes(text)), `expected a finding about "${text}", got ${JSON.stringify(found)}`);
+    caught(readerFindings({ ...all, 'components/Other.tsx': 'export const f = (b) => b.split_from;' }), 'reads .split_from');
+    caught(readerFindings({ ...all, 'components/Other.tsx': 'export const f = (b) => b.split_rule_version;' }), 'reads .split_rule_version');
+    caught(readerFindings({ ...all, 'components/Other.tsx': "export const f = (b) => b['split_from'];" }), "reads ['split_from']");
+    caught(readerFindings({ ...all, 'components/Other.tsx': 'export const f = (bgc) => bgc.anchors.length;' }), 'reads .anchors of a BGC');
+    assert.deepStrictEqual(readerFindings({ ...all, 'components/Other.tsx': '// b.split_from' }), []);
+    const drop = (rel, from, to = '') => {
+      assert.ok(all[rel].includes(from), `mutation anchor missing in ${rel}: ${from}`);
+      return wiringFindings({ ...all, [rel]: all[rel].replace(from, to) });
+    };
+    caught(drop(PAGE, '<SplitFromNote bgc={currentBgc} />'), 'the BGC page says what the BGC was cut from');
+    caught(drop(GRID, '<SplitFromTag bgc={bgc} />'), 'the Explorer shows the tag under the id');
+    caught(drop(GRID, '${splitLabel(bgc)}', ''), 'the row\'s accessible name says it too');
+    caught(drop(NOTE, 'if (view === null) return null;', ''), 'the note draws nothing for a whole BGC');
+    caught(drop(NOTE, 'role="note"', ''), 'the note draws nothing for a whole BGC and is a note');
+    caught(drop(NOTE, '{view.rest}', 'a sentence typed here'), 'the note prints the helper\'s sentence');
+    caught(drop(NOTE, 'text-slate-700 dark:text-slate-300 [overflow-wrap:anywhere]', 'text-slate-700 [overflow-wrap:anywhere]'), 'a text colour has no dark: pair');
+    caught(drop(NOTE, 'font-sans text-xs font-normal text-slate-700 dark:text-slate-300', 'font-sans text-xs font-normal text-slate-500 dark:text-slate-300'), 'under 4.5:1 on white');
+    caught(drop(NOTE, 'mt-1 max-w-3xl text-xs', 'mt-1 max-w-3xl opacity-60 text-xs'), 'never drawn with opacity');
+    caught(drop(GRID, '<SplitFromTag bgc={bgc} />', '<SplitFromTag bgc={bgc} /><SplitFromTag bgc={bgc} />'), 'exactly one tag per row');
   });
 });

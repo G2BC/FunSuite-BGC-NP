@@ -1,0 +1,46 @@
+# Helper environment of the HIT-EC wrapper (T471): the runtime of the upstream EC-number predictor HIT-EC v2.0.0
+# (Dumontet et al., Nat. Commun. 17:1146, 2026, doi:10.1038/s41467-026-68727-3; https://github.com/datax-lab/HIT-EC,
+# code MIT). BGC Annotate's `ec_predictor_hitec` annotator and `funsuite hitec` run the batch driver
+# (src/funsuite_bgc_np/hitec_driver.py) with this environment's interpreter, by path: it imports upstream's own
+# model/model.py (the class `Model`, a pytorch_lightning LightningModule), loads the released checkpoint into it and calls
+# `model(sequence, mode='infer')` as upstream's Demo.ipynb does. The code and the checkpoint (`model.ckpt`, 445,155,959
+# bytes) are NOT in this environment: `funsuite setup --tools hitec` downloads both, pinned by size and sha256, into
+# third_party/hitec (FUNSUITE_HITEC_DIR).
+# Not a rule environment and a spec WITHOUT the funsuite package. `funsuite setup --tools hitec` creates it and stores
+# FUNSUITE_HITEC_ENV (its prefix) in the funsuite environments. By hand:
+#   conda env create -f workflow/envs/hitec.yaml
+#   export FUNSUITE_HITEC_ENV="$(conda env list | awk '$1=="funsuite-hitec"{print $NF}')"
+#
+# Why these versions (measured 2026-10-28, card T471):
+# - The authors' requirements.txt pins python 3.9.16, torch 1.13.1, pytorch-lightning 1.9.0, numpy 1.23.5, scikit-learn
+#   1.2.2 and tqdm 4.65.0. Python 3.9 is past its end of life, so the released checkpoint was tested on a CURRENT stack
+#   against the authors' own (the PyPI torch 1.13.1 wheel; conda-forge's osx-arm64 build of 1.13.1 has no torch.distributed,
+#   which pytorch-lightning 1.9.0 imports, so that stack cannot be built from conda-forge alone): on 150 proteins of the
+#   authors' external set (data/new-28245.fasta of the tag) python 3.12.16 with torch 2.14.1 and pytorch-lightning 2.6.6
+#   answers every one of the 4,602 class probabilities of each protein within 3.9e-6 of the authors' stack (0 threshold
+#   decisions of 690,300 differ at 0.4; the level-4 top-1 class is the same for 150 of 150). The pins below are therefore
+#   the current ones, not the authors'; the exception to the latest-release rule that the old pins would have needed is not
+#   taken. torch >= 2.6 reads a Lightning checkpoint only with torch.load(weights_only=False), which the driver passes for
+#   this one sha256-pinned file.
+# - torch 2.14.1 `cpu*` builds: conda-forge's CPU build (MKL on linux-64 and osx-64; OpenBLAS on osx-arm64, where it needs
+#   macOS >= 12). The `cpu*` build string keeps a CUDA build out. On osx-arm64 the OpenBLAS build scores a protein about four
+#   times slower than the authors' torch 1.13.1 wheel (Apple's Accelerate; 0.74 s against 0.17 s per 1,023-residue window on 3
+#   threads, measured 2026-10-28); installing `libblas=*=*accelerate` in the environment gives 0.17 s again, with the same
+#   probabilities (card T471, Outcome); the spec stays one file for the three platforms.
+# - numpy 2.5.4, scikit-learn 1.9.1: scikit-learn only reads utils/label_encoder.pkl (a LabelEncoder pickled with 1.5.1,
+#   whose `classes_` are the 4,255 level-4 EC numbers); numpy 2 loads it.
+# - keras-preprocessing 1.1.2: upstream's utils/tokenizer.pickle is a pickled keras_preprocessing.text.Tokenizer (a
+#   character tokenizer) that requirements.txt does not list; the package is pure Python and needs no TensorFlow.
+# - tqdm 4.70.1: imported by model/model.py.
+# Platforms: solved for osx-arm64 (built and run), linux-64 and osx-64 (solved only), 2026-10-28.
+name: funsuite-hitec
+channels:
+  - conda-forge
+dependencies:
+  - python=3.12.16
+  - pytorch=2.14.1=cpu*
+  - pytorch-lightning=2.6.6
+  - numpy=2.5.4
+  - scikit-learn=1.9.1
+  - keras-preprocessing=1.1.2
+  - tqdm=4.70.1

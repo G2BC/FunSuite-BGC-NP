@@ -95,6 +95,27 @@ def _synthetic_stachelhaus_table(
     monkeypatch.setenv(STACHELHAUS_NN_DIR_VAR, str(synthetic_stachelhaus_dir))
 
 
+@pytest.fixture(scope="session")
+def synthetic_enzyme_dir(tmp_path_factory) -> Path:
+    """Directory holding a synthetic ENZYME release (``tests/enzyme_testkit.py``: ``enzyme.dat`` and ``enzclass.txt``)."""
+    from enzyme_testkit import write_release
+
+    return write_release(tmp_path_factory.mktemp("enzyme"))
+
+
+@pytest.fixture(autouse=True)
+def _synthetic_enzyme_release(
+    request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch, synthetic_enzyme_dir: Path, _no_host_tool_envs: None
+) -> None:
+    """The annotators whose rows carry EC numbers (T489) check them against the ENZYME release ``funsuite setup --tools enzyme``
+    installs; a unit test has none, so every test of the runner reads the synthetic release above (as every test reads the
+    synthetic Stachelhaus table), in every tier but ``integration``, which keeps the host's. Its sha256 is not the pinned one, so
+    ``check_tool_health("enzyme")`` reports it not ready unless the test installs its own (``enzyme_testkit.install_for_unit_tests``)."""
+    if request.node.get_closest_marker("integration") is not None:
+        return
+    monkeypatch.setenv("FUNSUITE_ENZYME_DIR", str(synthetic_enzyme_dir))
+
+
 @pytest.fixture
 def host_stachelhaus_table(monkeypatch: pytest.MonkeyPatch) -> Path:
     """The table this host's ``funsuite setup`` downloaded (integration tests only); skips if absent."""

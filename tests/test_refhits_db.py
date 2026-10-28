@@ -99,7 +99,8 @@ class TestThePins:
         assert plan.index("taxdump") < plan.index("refhits")
 
     def test_the_run_verifies_refhits_alone_and_not_the_taxonomy_index(self):
-        assert required_tools_for_step("bgc_annotate", annotators=["reference_homology"]) == ["refhits"]
+        tools = required_tools_for_step("bgc_annotate", annotators=["reference_homology"])
+        assert "refhits" in tools and "taxdump" not in tools  # enzyme (T489) checks its EC numbers; no run reads the taxonomy index
 
 
 # --------------------------------------------------------------------------------------------------------------------
