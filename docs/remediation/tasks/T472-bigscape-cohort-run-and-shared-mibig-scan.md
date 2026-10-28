@@ -30,5 +30,6 @@ FunSuite command builds a BiG-SCAPE run over more than one genome**: the consoli
    sha256 in the manifest; if it does not, say why in this card and stop.
 2. Once the user has said what a cohort is: one cohort run, `gcf_id` written to the cohort's own report with `genomes` and `gcf_reported: true`, the web's
    GCF network drawing it, the three paths (CLI, Snakemake, web) wired, tests, docs.
-3. Check whether `--mix`, or `--classify class`, lets a non-antiSMASH candidate (FunBGCeX, f-BGM, ICSBGC: read with `--force-gbk`, bin `Categoryless`) meet MIBiG
+3. Carry `reference_family` into the TSV, GFF3 and GenBank exports (where `gcf_id` was a column and a qualifier), and show it on the BGC page.
+4. Check whether `--mix`, or `--classify class`, lets a non-antiSMASH candidate (FunBGCeX, f-BGM, ICSBGC: read with `--force-gbk`, bin `Categoryless`) meet MIBiG
    entries of its own class; today only a BGC with an antiSMASH region can get a reference family (T451, `docs/bgc_mining.md`).
