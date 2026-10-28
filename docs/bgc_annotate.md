@@ -332,7 +332,7 @@ Gene scope unless marked **BGC**. "Owner" is the only card allowed to emit the t
 | `corefinder_gene_role` | T269 | ml_prediction | CoreFinder gene role (§13) |
 | `corefinder_product_class` (**BGC**) | T269 | ml_prediction | CoreFinder product class |
 | `gcf_membership` (**BGC**) | T269 | imported_tool_output | BiG-SCAPE family |
-| `mibig_hit` (**BGC**) | T269 | imported_tool_output | the BGC's top MIBiG hit as consolidation recorded it (`mibig_top_hit`: antiSMASH's KnownClusterBlast, or consolidation's MIBiG search); names only |
+| `mibig_hit` (**BGC**) | T269 | imported_tool_output | the BGC's top MIBiG hit and the rank-1 hit of each of its tool predictions as consolidation recorded them (antiSMASH's KnownClusterBlast, or consolidation's MIBiG search), each with its coverage metrics, one-to-one similarity and label eligibility (T479); names only |
 | `funbgcs_similar_bgc` (**BGC**) | T269 | imported_tool_output | FunBGCeX "Similar BGC" (`funbgcs_similar_bgc`); names only |
 | `starship_captain` | T269 | imported_tool_output | the starfish candidate captain gene and its family (decision 36: the captain gene only) |
 | `captain_proximity` (**BGC**) | T269 | genomic_context | consolidation's `nearest_captain` (distance and strand relation; `boundary_method: not_computed`) |
@@ -564,6 +564,19 @@ ingested at all since T370).
   (P1) on a gene whose class gives no role is no class role, so P4 still changes it at an edge (no such gene on
   NC_007199.1; card T396 asks whether it should, and whether `other_enzymatic` should count). The switch is data
   (`annotation_policies.yaml` P4 `class_role_kept: true`; `false` is T346's rule).
+  *Only a supported KO moves a role (card T493, board decisions 58 and 59, comparison row A09; policies 1.12.0).* eggNOG-mapper
+  transfers its KEGG orthologs with no score of their own: of the 101 listed-KO rows on the flagged genes of the Af293 tree
+  40 had eggNOG confidence `low` and 5 of the 29 `housekeeping_likely` genes of its tree rested on one. P4 now asks of every
+  listed KO what the specificity flags of §18 ask of every pathway-specific one: that a KofamScan row of the same KO on the same
+  protein supports it (S1, §27.9: an assigned `kegg_ko` row, or a `kegg_ko_candidate` whose score is at least
+  `ko_support_min_score_ratio`, 0.5, of the KO's threshold). `P4.require_ko_support: true`. A KO that is not supported (a KO
+  KofamScan cannot judge, one without a KOfam threshold, included; and every KO when KofamScan did not run) leaves the gene
+  its role: the flag stays, its reason says "uncorroborated eggNOG KO" with KofamScan's answer ("KofamScan has no hit for
+  K00002"; "KofamScan's best hit for K03103 is at 0.49 of its threshold, under 0.5"), P13 still flags an edge gene, and the
+  summary says "P4 keeps the role at a BGC edge with the primary-metabolism KEGG ortholog K01613 (map00564): it is an
+  uncorroborated eggNOG KO, which no KofamScan row supports (card T493)." A gene with several listed KOs moves for the supported
+  ones and names the others as uncorroborated. A KofamScan-assigned KO is its own support. `require_ko_support: false` is T392's
+  rule.
   *The KO list (decision 42, the user's choice of 2026-10-21, card T346, option A).* T279 read KEGG's terms on 2026-10-21:
   the legal page (https://www.kegg.jp/kegg/legal.html) calls KEGG "an original database product, copyright Kanehisa
   Laboratories", requires a commercial licence for non-academic use and says nothing about copying or redistributing its
@@ -749,6 +762,17 @@ ingested at all since T370).
   (`GCF_000002655.1`, §18 item 9): no gene's level, role, class, flag or conflict changes, because each of the 630 genes with
   such a row also has `orthology_og` rows at E3; their summaries count one informative row fewer, and 185 of them cite the
   orthology rows in `evidence_ids` where they cited the `S` row.
+  *Card T486 (the annotation pack of 2026-10-28, board decision 58; class map 1.3.0, the policies unchanged).* **PF00135
+  (COesterase, the carboxylesterase / cholinesterase family) is in the `alpha_beta_hydrolase` class**, as Pfam's clan
+  CL0028 (AB_hydrolase) has it with PF00561, PF07859, PF12697 and PF00975 (InterPro API, read 2026-10-28), and T277's
+  `carboxylesterase_triad` rule (§16) labels its domain. The class map lists the classes in precedence order and the TCDB-only
+  ones come last, so a carboxylesterase whose other evidence is a TCDB class 8 row no longer takes `tcdb_accessory_factor`.
+  Measured on Af293 (`GCF_000002655.1`, §16 item 1, T486's rule): AFUA_7G01180 (S09.979 acetylcholinesterase as a non-peptidase
+  homologue, 8.A.117, PF00135 only) goes from "Unknown, conserved (E3). Class: accessory factor of a transport system (TCDB
+  class 8) (8.A.117)", integrity `not_assessed`, to "Tailoring (E3). Class: alpha/beta hydrolase", integrity `competent` (its
+  Ser237, Glu367 and His476 are the triad); no other gene of the 1,066 changes in role, level, class, subclass, integrity,
+  flag or conflict. P9's list of the hydrolase Pfams (`hydrolase_integrity_pfams`) is unchanged: the card T504 asks whether a
+  `degraded` PF00135 protein beside a multicopper oxidase is a dirigent-like candidate (§4.4 names VdtD, which is one).
 
 ## 7. Declared overlaps
 
@@ -943,7 +967,7 @@ predictions) and has one reader per module for the rest.
    | `tfbs_finder` (`--tfbs`) | none: read and not ingested (T370; `antismash_tfbs` is retired) | — | each binding-site hit is counted (`not_ingested` in the summary, with the map's reason) and none is a row (item 2) |
    | `tta` (always) | `antismash_tta` | E5 | each TTA codon, on the CDS that holds it |
    | `cassis` (`--cassis`) | `cassis_motif` (**BGC**) | E4 | each CASSIS prediction of an anchor a consolidated BGC holds: its span, motifs, scores and abundances; the borders are Step 1's |
-   | `clusterblast` (`--cb-knownclusters`, `--cb-general`, `--cb-subclusters`, the last in no profile since T379 and T387) | `mibig_similarity`; `antismash_clusterblast` (**BGC**) | E4 | every ranked reference of each region: `knownclusterblast:<MIBiG accession>` (the fields of a `MibigHit`), `clusterblast:` / `subclusterblast:<accession>:<cluster>` (scores, the query genes it pairs) |
+   | `clusterblast` (`--cb-knownclusters`, `--cb-general`, `--cb-subclusters`, the last in no profile since T379 and T387) | `mibig_similarity`; `antismash_clusterblast` (**BGC**) | E4 | every ranked reference of each region: `knownclusterblast:<MIBiG accession>` (the fields of a `MibigHit` and, for the BGC the row is written on, its coverage metrics, one-to-one similarity and label eligibility, T479, §13.9), `clusterblast:` / `subclusterblast:<accession>:<cluster>` (scores, the query genes it pairs) |
    | `cluster_compare` (`--cc-mibig`) | `mibig_similarity` (**BGC**) | E4 | every scored MIBiG reference of each region and mode (`clustercompare:<mode>:<reference>`) |
    | `sideloader` (`--sideload`, never passed) and any module the map does not know | `antismash_other` | E5 | one row per consolidated BGC of the record, with the JSON path and a snippet of at most 2 KB, and a warning |
 
@@ -1394,7 +1418,7 @@ outputs consolidation recorded.
    | `starship_captain` | E3 | `starfish_captains` | one for a candidate captain that is a gene of a consolidated BGC: an `existing` captain (starfish renamed metaeuk's model to the input gene it overlaps) whose `gene_id` is that gene's locus tag on the BGC's scaffold. `feature_id` `captain:<family>` (`captain:no_family_hit` without a family hit), the family's full-sequence bit score and E-value from `YRsuperfams.p1-512.hmm` (`db_version` `starfish-<version>`, pinned); qualifiers: the captain gene, its coordinates and strand as starfish gave them, `gene_origin`, `scope`, `boundary_method` (`not_computed`) and the policy (P5). Decision 36: nothing about an element, its cargo, its naves or a position inside one; the `sketch` neighbourhood is not copied |
    | `captain_proximity` (**BGC**) | E5 (P5: context, never a role) | `mobilome.nearest_captain` | one per BGC with a captain within the report's `captain_max_distance_bp`: `feature_id` `captain:<gene>`, every field of the record as consolidation wrote it (distance, side, the captain's and the first gene's strands, `strand_relation`), the threshold in force, `boundary_method` `not_computed`. Read, never recomputed; `tool` `funsuite` (the method is `funsuite-heuristic:captain-proximity`) |
    | `gcf_membership` (**BGC**) | E4 | the BGC's `tool_predictions[].metadata.gcf_id` and `metadata.bigscape` | one per BiG-SCAPE family a record of the BGC was put in (`feature_id` the family, `FAM_00001`): the records in it (`<tool>_<scaffold>_<id>`, as staged), the other consolidated BGCs with a record in the family, whether it is the BGC's `gcf_id`, the run's below-cutoff edges that touch the records, and the run's label, cutoff, classify mode and `mix` |
-   | `mibig_hit` (**BGC**) | E4 | `mibig_top_hit` | one per BGC with a hit: `feature_id` `MIBiG:<accession>`, the hit's fields (description, compound, cluster type, similarity as the score, `kcb_similarity_percent`, hits, core-gene hits, scores, synteny genes), `db` MIBiG with the hit's `data_version`, `source` (antiSMASH's KnownClusterBlast of the region, or consolidation's MIBiG search, `upstream:antismash-kcb-algorithm@8.0.4`, by the method) and the tool predictions whose search ranked it first. Names only, never a structure (D4) |
+   | `mibig_hit` (**BGC**) | E4 | `mibig_top_hit` and each tool prediction's `metadata.mibig_hits[0]` | one per BGC for each accession it was ranked first for (T479, comparison row C16; until then only the top hit): `feature_id` `MIBiG:<accession>`, the hit's fields (description, compound, cluster type, similarity as the score, `kcb_similarity_percent`, hits, core-gene hits, scores, synteny genes) and, written by the consolidation beside antiSMASH's unchanged score, the coverage metrics, the one-to-one similarity and `label_eligible` / `label_reason` / `label_failed` / `label_flags` / `known_cluster` (§13.9; data dictionary §5, read, never recomputed), `top_hit` (whether this is the BGC's `mibig_top_hit`), `db` MIBiG with the hit's `data_version`, `source` (antiSMASH's KnownClusterBlast of the region, or consolidation's MIBiG search, `upstream:antismash-kcb-algorithm@8.0.4`, by the method) and the tool predictions whose search ranked it first (`tool_predictions_ranked_first`: an antiSMASH prediction records its first hit since T479). A hit that pairs no gene of the BGC (the prediction spans another part of a split BGC) is no row. Names only, never a structure (D4) |
    | `funbgcs_similar_bgc` (**BGC**) | E4 | `funbgcs_similar_bgc` | one per BGC with FunBGCeX's "Similar BGC": `feature_id` `FunBGCs:<accession>`, the metabolite, the similarity score (`funbgcex_similarity_score`), `db` FunBGCs `funbgcex-<version>` (pinned: the database FunBGCeX's package ships). Names only |
 
 2. **The core calls, measured** (spec §4.1 `miner_core_call`). The report records a gene as a core gene of a tool
@@ -1475,6 +1499,36 @@ outputs consolidation recorded.
    role comes from its characterized reference, is unchanged. The evidence tables are byte-identical, the reconciliation
    version moves with the policies' sha256, and the gene exports follow the summaries; a re-run wrote the same summaries
    and exports.
+
+9. **MIBiG hits: eligibility, one-to-one similarity and the choice of the analogue** (T479, board decisions 56 and 58, comparison rows C14-C16).
+   KnownClusterBlast's similarity (antiSMASH 8.0.4 `core.py:518-540`, and FunSuite's port) is
+   `int(100 * |reference genes hit by ANY query| / |reference genes|)`: a gene hit twice counts once, but two reference genes hit by one query
+   gene count twice, and a reference of one or two genes reads "100 %" from a single hit (MIBiG 4.0's KnownClusterBlast set holds 65 references of one
+   gene and 53 of two). antiSMASH's number and score stay as they are; `consolidation/mibig_label.py` adds, beside them and from the hit's
+   own recorded pairs (`synteny_genes`) and the reference's gene count (`ref_genes_total`, new in the hit record: `len(tags)`):
+   the coverage metrics (`funsuite-heuristic:kcb-coverage`: `ref_genes_total`, `ref_genes_hit`, `query_genes_hit` / `query_genes_in_bgc`, `core_gene_hit`),
+   the **one-to-one similarity** (`funsuite-heuristic:mibig-one-to-one`: a maximum bipartite matching, `scipy.sparse.csgraph.maximum_bipartite_matching`,
+   Hopcroft and Karp 1973, doi:10.1137/0202019; `similarity_one_to_one`, `overcount`) and the **eligibility**
+   (`funsuite-heuristic:mibig-label-eligibility`): `label_eligible` is `true` when the reference has at least `mibig_label_min_ref_genes` (3) genes, a core
+   gene of the BGC is among the paired genes (`mibig_label_require_core_match`), the paired genes are at least `mibig_label_min_query_coverage` (0.20) of the
+   BGC's genes and the one-to-one similarity is at least `mibig_label_min_similarity_one_to_one` (0.50); `"borderline"` when it is exactly 0.50; `false`
+   otherwise, with `label_reason` (`weak_small_reference` for the first three checks, decision 56; `below_one_to_one_floor`, decision 58) and the checks failed. For
+   a RiPP reference whose core gene no query matched (a fungal RiPP's precursor is a short peptide) the core check is waived and the hit carries
+   `ripp_core_rule_exempt`. The four numbers are `TOOL_DEFAULTS["bgc_annotate"]` `mibig_label_*`, provisional, recorded in
+   `metadata.mibig_label_rule`. The rule runs in **BGC Mining's consolidation** (`merger.judge_mibig_hits`), because Chemical Structure reads it from the
+   consolidated report and never from BGC Annotate: each tool prediction's rank-1 hit is judged against the BGC's own genes, the BGC's `mibig_top_hit`
+   is the hit that may name it with the highest KnownClusterBlast score (else the best one, as evidence, `label_eligible` `false`), and Chemical
+   Structure's `analog_hit` lists no hit that may not (`structure_routing.analog_hits`; `chemical_structure_routing.md` §3.5). This annotator **reads** the
+   verdicts into the rows above; the summary's `sources.mibig.known_cluster` groups the BGCs by `known_cluster` (decision 56): `curated_match` (the top hit
+   may name the BGC), `weak_similarity` (it may not) and `no_reference_match` (no hit, and the consolidated report records that the MIBiG search ran;
+   "No qualifying match in MIBiG <release> or FunBGCs. Absence of a match is not evidence of novelty ..."), apart from `not_assessed` (the search was
+   skipped, or the report records none), `funbgcs_entry_only` (FunBGCeX names a FunBGCs entry, which this rule does not judge) and `not_recorded` (a report
+   written before T479). `antismash_harvest` (§11) applies the same functions to every ranked KnownClusterBlast reference of a region for each BGC that holds
+   it, with antiSMASH's `biosynthetic` CDS as the core genes. Measured on *A. fumigatus* Af293 (T479, 2026-10-28; fixtures in
+   `tests/fixtures/mibig_label/`): of the 27 BGC top hits of the unsplit consolidation 14 pass the *R. edulis* rule (3 genes, 50 % one-to-one, a core gene)
+   and a 15th (asperipin 2a, a RiPP, 2 of 4 genes) is borderline; with decision 56's query-coverage floor of 0.20 on the whole BGC it is 10 and the
+   borderline one, because four clear hits (nidulanin A, fumiquinazoline A, hancockinone A, sartorypyrone A) cover 8 to 19 % of the 27 to 38 genes of their
+   BGC (card T503); 0 of the 123 ranked entries of the genome count a gene twice. With the T443 part (c) split the 61 BGCs hold 29 hits (12 may name their BGC).
 
 ## 14. The localization annotator (`localization`, T275)
 
@@ -1658,7 +1712,7 @@ gene's level on their own (§5 rule 1, P3). It has three sources, and the report
    run, the evidence tables and the cache directories byte-identical to the base's.
 
 10. **Where a protein goes, as far as it is known: the secretion class, ER retention and the GPI proxy** (T481, annotation pack of
-    2026-10-28, board decision 58 (U1, U6); comparison rows C04 to C10; policies 1.14.0, vocabulary 1.9.0). DeepLoc 2.1 stays on its
+    2026-10-28, board decision 58 (U1, U6); comparison rows C04 to C10; policies 1.13.0, vocabulary 1.9.0). DeepLoc 2.1 stays on its
     Fast model (U6: the Accurate model's ProtT5-XL encoder is 11,275,562,724 bytes and the *R. edulis* kit needed a VM of 24 GB or
     more). What the pack added is what a reader of `localization = Extracellular` was missing, and the facts a reader needs to
     trust a call. None of it sets a role or a level.
@@ -1926,8 +1980,8 @@ role or a level (§3.3): reconciliation reads the labels (P9, P16; E2 needs inte
    copy of a PNAS article (PMID 31061132), and T388 quotes two of those full texts (PMC6609556, PMC5921575) and three
    abstracts (PMIDs 7727362, 2639680, 9685740) for carboxypeptidase Y; a source whose full text is not open access, or
    could not be read here, leaves its item in `left_out`). M-CSA is cited as Ribeiro et al. 2018 (Nucleic Acids Res.
-   46:D618, PMID 29106569), the citation its About page asks for. The seventeen rules (twelve by T277, three by T334, two
-   by T365), on 27 Pfam 38.2 models with 58 references (T388 added carboxypeptidase Y):
+   46:D618, PMID 29106569), the citation its About page asks for. The eighteen rules (twelve by T277, three by T334, two
+   by T365, one by T486), on 28 Pfam 38.2 models with 65 references (T388 added carboxypeptidase Y):
 
    | Rule | Models (essential sites; supporting) | References and sources |
    |---|---|---|
@@ -1948,6 +2002,7 @@ role or a level (§3.3): reconciliation reads the labels (P9, P16; E2 needs inte
    | `methyltransf_2_catalytic_histidine` (T334) | PF00891 (the catalytic His) | caffeate O-methyltransferase of *Medicago sativa* (P28002, His269; M-CSA M0621), chalcone O-methyltransferase (P93324, His278; ECO:0000269 PMID 11224575) and MpaG' of *Penicillium brevicompactum* (A0A0B5L781, His306; ECO:0000269, H306A "Completely abolishes the methyltransferase activity", PMID 39150221) |
    | `tgs1_cap_methyltransferase` (T365) | PF09445 (the Asp contacting the AdoMet amino group, the acid holding the AdoMet ribose hydroxyls, D or E, and the Trp stacking on the m7G cap) | human TGS1 (Q96RS0: D696A, D719A and W766A "Loss of catalytic activity", ECO:0000269 PMIDs 18775984, 19386620; full texts PMC2581544: "Four of the mutants, F655A, D696A, D719A, and W766A, had <1% of wild-type specific activity", and PMC2709555, CC BY-NC 2.0 UK, which finds Asp696's mutants insoluble) and yeast Tgs1 (Q12052: D103A, D126A and W178A, ECO:0000269 PMIDs 11983179, 12907733, 15340060, 18840651; full texts PMC515057, PMC2581544 and PMC169889, in vivo readouts: "the methyl transfer activity of Tgs1p is inactivated"). The ribose acid may be an E: Giardia Tgs2's Glu-91 is the residue equivalent to human Asp-719 (PMID 18775984, "the equivalent conserved amino acids in Giardia Tgs2 (Phe-18, Asp-68, Glu-91, and Trp-143, respectively)") |
    | `thioester_reductase_tyr_lys` (T365, decision 43) | PF07993 (the Tyr and Lys of the R domain's YxxxK) | ATEG_03630 of *Aspergillus terreus* (Q0CRQ4: Y863F "Almost completely abolishes" and K867A "Completely abolishes the catalytic activity", ECO:0000269 PMID 24412543; full text PMC3943900, a PMC author manuscript: "The substitution of the catalytic residue lysine with alanine completely abolishes its activity, while mutant Y863F still retains 0.060±0.008% activity") and the carboxylic acid reductase of *Neurospora crassa* (Q7RW48: Y844A and K848A "Abolishes CAR activity", ECO:0000269 PMID 29515539; full text PMC5826065, CC BY: "Tyr 844, and Lys 848 of the GYxxxKxxxE(S) motif (Table 2, entry 10) are essential for catalysis"). The two references the decision named are not references: ATR12 of *A. nidulans* (A0A1U8QWA2; its paper, PMID 31061132, names the R1 tyrosine only, "Y811F", UniProtKB's Tyr812, and no lysine) and the *Nocardia* CAR (Q6RKB1; PMID 17102130 mutates Ser689, the carrier domain's phosphopantetheine serine, and its Tyr956 and Lys960 are HAMAP-rule sites only); both read competent (measured) |
+   | `carboxylesterase_triad` (T486) | PF00135 COesterase (the Ser, the His and the acid, a Glu or an Asp: all three essential) | human carboxylesterase 1 (P23141: Ser221, Glu354, His468, UniProtKB active sites and S221A, E354A, H468A "Loss of activity", ECO:0000269 PMID 12022871, abstract: "yielded a catalytically inactive enzyme"), human acetylcholinesterase (P22303: S234A, E365A, H478A "Loss of activity", ECO:0000269 PMID 1517212, abstract: Ser-203, His-447 and Glu-334 of the mature chain, 31 less, "unique in abolishing detectable enzymatic activity"; the Ser-His-Asp variant "did not yield effective AChE activity"), mouse acetylcholinesterase (P21836; M-CSA M0922), bile salt-activated lipase of *Bos taurus* (P30122: Ser212, Asp338, His453; M-CSA M0401, the Asp acid), the lipases of the fungi *Geotrichum candidum* (P22394; M-CSA M0520) and *G. fermentans* (P79066; UniProtKB active sites, ECO:0000269 PMID 8464065) and the para-nitrobenzyl esterase of *Bacillus subtilis* (P37967; M-CSA M0900). Ser, acid and His lie on the match states 191, 316 and 432 in all seven (measured). Unlike the acid of `alpha_beta_hydrolase_triad`, which is supporting, the acid is essential here: the family's own mutants lose all activity with an alanine, and Ollis et al.'s "more than one type of amino acid" is here the Glu or the Asp. **The PI's sign-off of these residues is pending**, as for every rule |
 
    **Left out** (listed in the file's `left_out` with why; T334 sourced three of T277's five: proteinase K, the GD motif
    and, on PF00561, a cysteine nucleophile; T365 the Walker B aspartate, by FhuC and MacB, whose three ABC residues all
@@ -1961,7 +2016,12 @@ role or a level (§3.3): reconciliation reads the labels (P9, P16; E2 needs inte
    Val in phytoene desaturase CrtI, M-CSA M0969, and in AFUA_6G08440) and PF10017 (no M-CSA entry, no experimental site).
    A residue of a subfamily of PF01565 or PF01593 would need a rule keyed by more than the Pfam model (one model takes one
    rule), a design change made only on the user's request (T365, item 4).
-   **Known exceptions** (in each rule's `exceptions`, measured): P450cam aligns to
+   **Known exceptions** (in each rule's `exceptions`, measured): the carboxylesterase rule's, on the 165 reviewed UniProtKB
+   entries of PF00135 (searched 2026-10-28): 121 carry Ser, Glu or Asp, and His on its three states (102 SEH, 19 SDH), the
+   neuroligins have a Gly and the thyroglobulins an Arg where the serine is, and three fungal members of
+   secondary-metabolite and detoxification clusters read `degraded`: VdtD of *Paecilomyces variotii* (A0A443HK52, UniProtKB
+   'Inactive carboxylesterase-like protein', Asp for the serine: the example P9 names, §6.2), aacG of *Aspergillus aculeatus*
+   (A0A1L9X9H4, Ser for the histidine) and FDB34 of *Fusarium verticillioides* (W7MSI0, Asn for the acid); P450cam aligns to
    48 % of PF00067; FabI-type enoyl-ACP reductases (M-CSA M0606) carry Tyr-X6-Lys, so their Tyr is not on the SDR rule's
    state; sedolisins (M-CSA M0380) align to 65 % of PF00082; GABA aminotransferase's Lys357 (M-CSA M0854) falls in an
    insertion of PF00202; kynureninase aligns to 29 % of PF01041; the fungal polyketide transferase GrgF (Cys115) aligns to
@@ -1977,15 +2037,15 @@ role or a level (§3.3): reconciliation reads the labels (P9, P16; E2 needs inte
    ER, thioesterase and P450): the user's decision 43 (2026-10-21, against the recommendation of no rule) gave it
    `thioester_reductase_tyr_lys`, and the test allows that one rule alone. It labels the R domain of every NRPS-like
    reductase (A-T-R) and of every PKS or NRPS whose terminal reductase PF07993 models.
-2. **The models** (`funsuite setup --tools catalytic_integrity`, `src/funsuite_bgc_np/catalytic_rules.py`). The 27 models
+2. **The models** (`funsuite setup --tools catalytic_integrity`, `src/funsuite_bgc_np/catalytic_rules.py`). The 28 models
    come from the Pfam release of the installed InterProScan, the release of the run this annotator reads (decision 41):
    setup copies them byte for byte from `data/pfam/38.2/pfam_a.hmm` of the InterProScan 6.0.3.0 install (2.2 GB, read
    once, 1.7 s here) into `third_party/catalytic_integrity/pfam_rules.hmm` (`FUNSUITE_CATALYTIC_INTEGRITY_DIR`) with a
    `manifest.json`, and refuses a model whose version, checksum or sha256 is not the pinned one, or an install of another
    Pfam release; nothing is downloaded (Pfam is CC0). The pre-flight (`catalytic_integrity`, the annotator's
    `required_tools`) verifies pyhmmer and that every model of the rules is installed as pinned; nothing runs. A rules
-   change that adds a model (T334's three, T365's two) makes it refuse an earlier install ("... holds no PF07993
-   (NAD_binding_4), a model of the rules") until `funsuite setup --tools catalytic_integrity` runs again.
+   change that adds a model (T334's three, T365's two, T486's one) makes it refuse an earlier install ("... holds no PF00135
+   (COesterase), a model of the rules") until `funsuite setup --tools catalytic_integrity` runs again.
 3. **The domains** (the InterProScan run read as §12.1 says readers read it: the record checked, the JSON streamed, a
    protein of the scope found by its sequence key, a protein the run lacks failing the annotator). §7 makes InterProScan
    the domain source, so the domains assessed are its Pfam matches of a model an active rule names: the same domains as
@@ -2004,7 +2064,7 @@ role or a level (§3.3): reconciliation reads the labels (P9, P16; E2 needs inte
    the pack's number, calibrated by T282) of the **model's extent**, or when an essential site is `not_covered`; else
    `degraded` when an essential site is `substituted` or `deleted`; else `competent`; `not_assessed` when the stretch
    aligns to no match state. The extent is the span of match states the rule's references align to (recorded per model
-   by the build, `extent`): for 26 of the 27 models it is the whole model or all but a few states, but Pfam's FMO-like
+   by the build, `extent`): for 27 of the 28 models it is the whole model or all but a few states, but Pfam's FMO-like
    model (532 states) is covered over its states 3-220 by every reference and by the yeast FMO (P38866, measured), so a
    coverage of the whole model would make every BVMO and FMO `truncated_model`. `degraded` is not "nonfunctional"
    (non-catalytic partners exist, P9): the rows say so. `not_applicable` (a gene with no enzyme family) is reconciliation's:
@@ -2090,6 +2150,17 @@ role or a level (§3.3): reconciliation reads the labels (P9, P16; E2 needs inte
    for byte the base's. The model set is unchanged, so an install made for T365's rules serves these (the pre-flight
    passed on it) and `funsuite setup --tools catalytic_integrity` need not run again. A cached re-run aligned nothing and
    wrote the same evidence table, byte for byte.
+
+   **T486's rule** (2026-10-28; a copy of the main checkout's Af293 tree of 2026-10-23, `GCF_000002655.1`, every annotator
+   but MEROPS and the P450 grouping from its cache, `reference_homology` left out because this host's reference databases
+   are builder 1; base `6480a2f8` against the branch, 28 models installed by `bootstrap_catalytic_integrity` into a scratch
+   asset root, no InterProScan run: `interproscan_ingest` ran 0 chunks): 159 domains on 148 genes where the base has 158
+   on 147 (degraded 13, truncated_model 20 on both sides, competent 125 to 126). The one added domain is the PF00135
+   domain of AFUA_7G01180 (BGC_048_NC_007200.1, coverage 0.9494 of the model's extent, `competent`): its serine is Ser237, its histidine
+   His476 and its acid Glu367, each `present`. Of the 1,066 genes that one changes (role, class, subclass, integrity and
+   summary; §6.2, card T486), and BGC_048's role counts, tailoring profile and unknown fraction with it; the 1,065 other
+   genes keep every field but `evidence_ids`, in which each catalytic row has a new id because `db_version` is the rules
+   file's sha256. Every other label is the base's.
 
 ## 17. The characterized-reference annotator (`reference_homology`, T270)
 
@@ -2442,7 +2513,11 @@ its `kegg_ko` rows.
      `eggnogmapper/annotator/e7/annotate.py`), but a protein with domains of two families lists each family's groups in
      turn (`ATPgrasp_N@131567, ATPgrasp_N@4751, ATP-grasp_4@4751, ATP-grasp_4@131567` for FsqD), and GliG lists its
      deepest group first;
-   - `kegg_ko`: each KEGG ortholog of `KEGG_ko`, `feature_id` `K#####` as written (`value`);
+   - `kegg_ko`: each KEGG ortholog of `KEGG_ko`, `feature_id` `K#####` as written (`value`). Since T493 the runner also writes,
+     when it assembles the evidence table (never in the cache), `ko_specificity` (the flags R1-R4 of `resources/kegg/
+     ko_specificity.tsv`, `[]` for a KO the table does not list) and, because only a KofamScan row supports an eggNOG KO,
+     `ko_support` (`kofamscan_assigned`, `kofamscan_score_ratio` or `none`), `ko_support_reason`, `ko_support_evidence_id` (when
+     a KofamScan row backs the KO) and `ko_withheld` (§27.9);
    - `cog_category`: one row per COG functional category, labelled with NCBI's COG 2024 description (`cog-24.fun.tab`).
      eggNOG-mapper writes the category of the narrowest group it holds a description for (`og_info`), and in eggNOG 7 that
      value is either `S` or a COG accession: of the 3,182,553 groups of `eggnog.db`, 3,056,542 say `S` and 126,011 a COG
@@ -4079,9 +4154,66 @@ scope). It writes evidence, never a role or a level (§3.3).
 8. **The EC numbers of the definitions.** `ec_from_definition` keeps the numbers as KEGG writes them, and the runner checks each
    against the pinned ENZYME release (T489, §25): the annotator declares `ec_fields = {"kegg_ko": ("qualifiers.ec_from_definition",)}`
    and requires the `enzyme` tool, so a `kegg_ko` row gets `ec_status`, `ec_normalised` and `enzyme_release` beside them. A
-   `kegg_ko_candidate` row, which informs nothing, is not checked. **Not done.** The KO specificity flags and the
-   `ko_support` qualifier (S1) are T493's; the orthology vote of P17 is T474's. A `kegg_ko_candidate` row has no use for the
-   rows below half of a threshold (the bulk of them); decision 58 keeps them, and a floor would be a setting for a later card.
+   `kegg_ko_candidate` row, which informs nothing, is not checked. **Not done.** The orthology vote of P17 is T474's. A
+   `kegg_ko_candidate` row has no use for the rows below half of a threshold (the bulk of them); decision 58 keeps them, and a
+   floor would be a setting for a later card. The KO specificity flags and the `ko_support` qualifier (S1) are item 9.
+9. **KO specificity and KO support (T493, decisions 58 and 59, comparison rows A08 and A09; policies 1.12.0).** The second source of
+   KEGG orthologs is what lets BGC Annotate judge the first. `bgc_annotate/ko_evidence.py` reads two facts about each `kegg_ko` row:
+   - *Specificity*, `resources/kegg/ko_specificity.tsv`: the KOs with at least one of four flags (a KO the table lacks has none), written
+     once by the maintainer script `resources/kegg/build_ko_specificity.py` from KEGG's REST API in the style of
+     `build_primary_metabolism_kos.py` (card T346): eight queries, each with the sha256 of its answer, the KEGG release (120.0) and
+     the date (2026-10-28) in the table's header; nothing queries KEGG at setup or at run time. **R1**: every KEGG map of the KO
+     that is not an overview map ("Global and overview maps", "Chemical structure transformation maps" of `br08901`) is a
+     secondary-metabolite map ("Metabolism of terpenoids and polyketides", "Biosynthesis of other secondary metabolites", less map00900,
+     the mevalonate pathway sterols and ubiquinone share), and it has one; **R2**: member of BRITE `ko01008`; **R3**: the definition
+     names the compound a pathway makes ("helvolic acid biosynthesis cytochrome P450 monooxygenase": K21445, K22726-K22728, which
+     are in no map and no module, so only the definition sees them), by the template and the exclusions of the versioned pattern
+     list `ko_specificity_patterns.yaml` (the template matches 105 products on 348 of the 28,558 KOs; the cell's own structures and
+     cofactors are left out, each class with its reason, and 48 products on 145 KOs remain); **R4**: at least one KEGG module and every one a secondary-metabolite module (`ko00002`'s
+     "Biosynthesis of terpenoids and polyketides" and "Biosynthesis of other secondary metabolites", less "Terpenoid backbone
+     biosynthesis"). 1,770 of the 28,558 KOs are flagged (R1 1,524, R2 541, R3 145, R4 695). The script stops when KEGG places a map,
+     a module or a category it does not, or no longer gives a fact the card cites (LovB K20981 is R1, R2 and R4; ACE1 K15394, PsoA
+     K15390 and K15391 are R2; the four helvolic-acid P450 KOs are R3; K00002, K01593, K01113 and K01915 carry no flag).
+     **The table is flagged for the AGPL-3.0 public-release review (decision 13: KEGG data, committed on the terms of card T346) and
+     `curation_status: proposed`: the R3 pattern list and the choice of secondary-metabolite classes await the principal
+     investigator's review.**
+   - *Support* (S1; **decision 59: there is no S2**, UniProt writes no KO cross-references since release 2020_06, so a Swiss-Prot
+     reference corroborates no KO): a KofamScan row of the same KO on the same protein that is an assigned `kegg_ko` row or a
+     `kegg_ko_candidate` with `score_ratio` at least `ko_support_min_score_ratio` (`TOOL_DEFAULTS["bgc_annotate"]`, 0.5, inclusive:
+     the *R. edulis* audit's F20). **A KO KofamScan cannot judge is unsupported** (item 1 of T492's follow-up: KOfam gives 1,866 of
+     its 28,453 KOs no threshold, LovB's K20981 among them; a hit of such a KO has no ratio): the conservative reading, so a
+     compound-specific PKS KO of this kind, which KofamScan can never assign, never informs a level on eggNOG's word alone, and
+     the row says so ("KofamScan has a hit for K20981, but KOfam gives the KO no threshold, so KofamScan cannot judge it"). When
+     KofamScan did not run, no KO is supported. A KofamScan `kegg_ko` row is its own support.
+   - *What it changes* (`ko_evidence` in the policies; reconciliation computes it from the rows, the runner writes the same facts
+     on the evidence tables). (a) An eggNOG-mapper KO that carries a flag and is not supported is **withheld**: it informs no level
+     (it is not in the gene's informative rows or support items), and the orthology vote (P17, T474) and the naming (T476) read
+     `ProteinCall.ko_assessments` to leave it out; the row stays in `evidence_ids` and the summary says "KEGG ortholog K15394
+     (eggnog_mapper) is specific to one pathway or compound (R2); KofamScan's best hit for K15394 is at 0.42 of its threshold, under
+     0.5; it informs no level and is not read by the orthology vote or the naming (card T493)." An unflagged eggNOG KO keeps
+     informing: orthology-only genes keep their level (D2 is not done, decision 58 U7). `withhold_unsupported_flagged: false` gives
+     back every level. (b) P4 needs a supported KO to move a role (§6.2). (c) The qualifiers `ko_specificity`, `ko_support`,
+     `ko_support_reason`, `ko_support_evidence_id` and `ko_withheld` on the rows (data dictionary §8), the table as the fourth
+     database of reconciliation's tool run and in its version, and `metadata.reconciliation.ko_evidence` (the table in force, the
+     rows by support, the withheld KOs with their genes, the genes P4 flagged without moving).
+   - *Measured* (2026-10-29; the Af293 tree of `GCF_000002655.1`, T492's cached tree, every annotator but `reference_homology` and
+     `merops` (their host installs predate T270's and T477's builder versions) served from its cache or, for `context_ingest` and `p450`,
+     run (no tool of theirs but MMseqs2), InterProScan forbidden; base `origin/main` `6480a2f8` against this branch, both on a
+     clone of the tree, 41 s and 1.8 GB a side): levels, classes and flags are equal, and 2 of the 31 `housekeeping_likely` genes
+     lose the role. eggNOG-mapper's 801 (gene, KO) rows: 321 assigned by KofamScan, 102 at half of the threshold or more, 378
+     unsupported (228 under half, 50 with a KO that has no threshold, 100 with no hit). 243 `kegg_ko` rows (eggNOG-mapper's and
+     KofamScan's, per gene) sit on a flagged KO (R1 128, R2 45, R3 86, R4 99); of the 168 eggNOG rows among them (114 genes) 60 are assigned, 17 are at half or more and 91
+     (on 38 genes, 41 KOs) are withheld; no gene's level changes (every one of the 38 has other informative rows). LovB (K20981,
+     R1 R2 R4) on its 4 HR-PKS (AFUA_1G01010, AFUA_2G01290, AFUA_3G01410, AFUA_3G02530) and PsoA (K15390, 5 genes) and K15391 (4)
+     are withheld for want of a threshold; ACE1 (K15394) on 7 genes is withheld on 6 (hits at 0.11 to 0.42 of its threshold) and
+     supported on AFUA_6G13930 (0.58); each of the four helvolic-acid P450 KOs is withheld on 5 genes (hits at 0.03 to 0.12) and
+     assigned on one (AFUA_4G14780-14830, BGC_027). `housekeeping_candidate` stays 101 (the flag is kept) and `housekeeping_likely`
+     goes from 31 to 29: AFUA_5G02580 (K02147, map00190; no KofamScan hit) and AFUA_7G01240 (K03103, map00010; a hit at 0.49 of its
+     threshold) keep `unknown_conserved`; the 27 genes P4 flagged without KofamScan support carry "uncorroborated eggNOG KO" in the
+     flag's reason. The false positives of §23 item 10 (K00002 on AFUA_6G00510, K01593 on AFUA_6G09470, K01113 on AFUA_6G09590)
+     keep their role as they did under T392 and now say why, and the glutamine synthetase AFUA_6G03530 (K01915, assigned: score
+     300.8, threshold 32.6) stays `housekeeping_likely`. (The card's 95 and 29 are from the 23 October tree and policies 1.5.1; on
+     this tree main gives 101 and 31.)
 
 ## Status level (T452)
 

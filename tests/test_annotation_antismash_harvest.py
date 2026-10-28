@@ -218,7 +218,7 @@ class TestTheMap:
         tfbs = hmap.modules[TFBS]
         assert tfbs["status"] == "not_ingested" and "parts" not in tfbs and "bacterial" in tfbs["reason"]
         assert vocabulary().feature_types["antismash_tfbs"].retired == "T370"
-        assert HARVEST_VERSION == "2" and hmap.map_version == "1.1.0"
+        assert HARVEST_VERSION == "3" and hmap.map_version == "1.1.0"
 
     @pytest.mark.parametrize(
         ("mutate", "says"),
@@ -377,6 +377,35 @@ class TestTheHarvest:
         assert {r["bgc_id"] for r in cassis} == {"BGC_A", "BGC_B", "BGC_C"}
         first = next(r for r in cassis if r["feature_id"] == "cassis:AFUA_6G00460")
         assert (first["q_start"], first["q_end"]) == ("75194", "124652")  # antiSMASH's [<75193:>124652], 1-based
+
+    def test_a_knownclusterblast_row_carries_the_coverage_metrics_the_one_to_one_similarity_and_the_eligibility(self, harvested):
+        """T479 (decisions 56, 58): beside antiSMASH's unchanged similarity and score, each KnownClusterBlast row says how big
+        its reference is, how much of the BGC it paired and whether it may name the BGC. The pairs count for a BGC only on its
+        own genes: BGC_B holds AFUA_6G09610 and AFUA_6G09770, so the sesterfisherol reference (2 genes, both hit by the
+        region) pairs one gene of BGC_B."""
+        sample, _report = harvested
+        rows = {
+            (r["bgc_id"], r["feature_id"]): json.loads(r["qualifiers"])
+            for r in _table(sample, bgc=True)
+            if r["feature_type"] == "mibig_similarity" and r["feature_id"].startswith("knownclusterblast:")
+        }
+        sester = rows[("BGC_B", "knownclusterblast:BGC0002162.3")]
+        assert sester["similarity"] == 100 and sester["score"] == 8 and sester["hits"] == 2  # antiSMASH's own numbers stand
+        assert (sester["ref_genes_total"], sester["ref_genes_hit"], sester["ref_genes_matched"]) == (2, 1, 1)
+        assert (sester["query_genes_hit"], sester["query_genes_in_bgc"], sester["query_gene_coverage"]) == (1, 2, 0.5)
+        assert (sester["similarity_one_to_one"], sester["overcount"], sester["pairs_outside_bgc"]) == (50, 0, 1)
+        assert sester["label_eligible"] is False and sester["label_reason"] == "weak_small_reference"
+        assert "reference_below_min_genes" in sester["label_failed"] and sester["known_cluster"] == "weak_similarity"
+        assert sester["derived_by"]["eligibility"] == "funsuite-heuristic:mibig-label-eligibility"
+        pyripyropene = rows[("BGC_C", "knownclusterblast:BGC0000129.3")]
+        assert (pyripyropene["ref_genes_total"], pyripyropene["query_genes_hit"], pyripyropene["query_genes_in_bgc"]) == (9, 2, 2)
+        assert pyripyropene["label_eligible"] is False  # 2 of 9 reference genes
+        assert {key for key in pyripyropene if key.startswith("label_")} >= {"label_eligible", "label_reason", "label_failed", "label_flags"}
+        compare = [
+            json.loads(r["qualifiers"]) for r in _table(sample, bgc=True)
+            if r["feature_type"] == "mibig_similarity" and r["feature_id"].startswith("clustercompare:")
+        ]
+        assert compare and not any("label_eligible" in q for q in compare)  # a ClusterCompare score is another number
 
     def test_the_report_validates_and_merges_into_the_dataset(self, harvested):
         sample, report = harvested

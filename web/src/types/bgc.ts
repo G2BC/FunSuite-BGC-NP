@@ -567,6 +567,21 @@ export interface SplitRuleMetadata {
 }
 
 /**
+ * `ConsolidatedSampleReport.metadata.mibig_label_rule` (T479; data dictionary §1.L): the rule that decided which MIBiG hit may name
+ * a BGC, with the numbers it ran with (`TOOL_DEFAULTS["bgc_annotate"]`, `mibig_label_*`). Absent in a report written before T479.
+ */
+export interface MibigLabelRuleMetadata {
+  rule_version: string;
+  method: MethodLabel;
+  mibig_label_min_ref_genes: number;
+  mibig_label_require_core_match: boolean;
+  mibig_label_min_query_coverage: number;
+  mibig_label_min_similarity_one_to_one: number;
+  metrics_method: MethodLabel;
+  one_to_one_method: MethodLabel;
+}
+
+/**
  * `ConsolidatedSampleReport.metadata.gene_support` (T443 a; data dictionary §1.G): the rule the genes' `detector_support`
  * followed. `detector_types` has one entry for every detector merged, `null` for a tool the rule does not classify;
  * `tier_fold` is `{ promoter: 'rule_hmm' }`; `membership` says what "inside a prediction" meant. Absent in a report written
@@ -753,6 +768,32 @@ export interface MibigHit {
     target_strand?: number | null;
   }>;
   method?: MethodLabel | null;
+  /**
+   * T479 (decisions 56 and 58; data dictionary §5): the reference cluster's gene count (`len(tags)`), and what the consolidation
+   * records beside antiSMASH's unchanged `similarity` and `score` for each tool prediction's rank-1 hit and the BGC's top hit:
+   * the coverage metrics (`funsuite-heuristic:kcb-coverage`), the one-to-one similarity (`funsuite-heuristic:mibig-one-to-one`) and
+   * whether the hit may name the BGC (`funsuite-heuristic:mibig-label-eligibility`). Absent from a report written before T479;
+   * then nothing is inferred. No view reads them yet (card T503).
+   */
+  ref_genes_total?: number | null;
+  ref_genes_hit?: number;
+  ref_genes_matched?: number;
+  similarity_one_to_one?: number | null;
+  overcount?: number | null;
+  query_genes_hit?: number;
+  query_genes_in_bgc?: number | null;
+  query_gene_coverage?: number | null;
+  core_gene_hit?: boolean | null;
+  pairs_outside_bgc?: number;
+  /** `true` or `'borderline'` (exactly at the one-to-one floor): the hit may name the BGC; `false`: it may not; `null`: not assessable. */
+  label_eligible?: boolean | 'borderline' | null;
+  label_reason?: string;
+  label_failed?: string[];
+  label_flags?: string[];
+  label_detail?: string;
+  /** `curated_match` | `weak_similarity`; never a claim that a BGC is novel. */
+  known_cluster?: 'curated_match' | 'weak_similarity' | null;
+  derived_by?: { coverage: string; one_to_one: string; eligibility: string };
   /**
    * Legacy, written before T41 by the retired FunSuite gene-overlap heuristic
    * (`method: funsuite-heuristic:mibig-synteny`); no longer produced. Never a
@@ -1113,6 +1154,9 @@ export interface AnalogHit {
   structure: null;
   /** The source record's provenance label. */
   method?: MethodLabel | null;
+  /** T479: the consolidation's verdict on a MIBiG hit, copied (`true` or `'borderline'` only: a hit that may not name the BGC is no analog hit). `null` for a FunBGCs entry and for a report written before T479. */
+  label_eligible?: boolean | 'borderline' | null;
+  label_reason?: string | null;
 }
 
 // antiSMASH's own core structure of the BGC's region, recorded and never used (`TierAStructurePrediction.hint_smiles`, T229,

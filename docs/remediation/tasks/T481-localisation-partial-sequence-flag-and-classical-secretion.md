@@ -1,6 +1,6 @@
 # T481 · Localisation: a partial-sequence flag for DeepLoc Fast, a classical secretion class, an ER-retention rule and a calibrated GPI proxy
 
-**Status:** done (t481-localisation-secretion-gpi-proxy, this commit; GPI proxy measured under DeepLoc Fast on Swiss-Prot Fungi 2026_03: extended set, 36 positives and 300 of 560 negatives, sensitivity 0.972, specificity 0.987, PPV 0.824 [0.694, 0.917], which reaches the 0.80 minimum by 0.024, so the proxy is used; the card's literal positives (n = 7) give PPV 0.484 and fail; Af293 cached re-run: classical 68, sp_retained 24, deeploc_extracellular_only 36, not_secreted 938, 24 partial-sequence calls, no InterProScan and no DeepLoc run; unit tier, web tests and build green; the web shows none of the new values: card T505; the margin and the training overlap are for the user to weigh, see Outcome)
+**Status:** done (t481-localisation-secretion-gpi-proxy, this commit; GPI proxy measured under DeepLoc Fast on Swiss-Prot Fungi 2026_03: extended set, 36 positives and 300 of 560 negatives, sensitivity 0.972, specificity 0.987, PPV 0.824 [0.694, 0.917], which reaches the 0.80 minimum by 0.024, so the proxy is used (extended set and proxy on decided by the user: board decision 60, 2026-10-29); the card's literal positives (n = 7) give PPV 0.484 and fail; Af293 cached re-run: classical 68, sp_retained 24, deeploc_extracellular_only 36, not_secreted 938, 24 partial-sequence calls, no InterProScan and no DeepLoc run; unit tier, web tests and build green; the web shows none of the new values: card T505; the margin and the training overlap are in the Outcome)
 
 **Feature:** BGC Annotate · `localization` (T275) · annotation pack 2026-10-28, lane Localisation, position 1
 
@@ -18,6 +18,7 @@ card load unchanged; a card lists about ten files, and if the work grows beyond 
 
 - **U6** DeepLoc 2.1 stays on its **Fast** model. The Accurate model is not adopted: its ProtT5-XL encoder is 11,275,562,724 bytes, and the *R. edulis* Docker kit needed a ≥ 24 GB VM. A same-day instruction to use Accurate was withdrawn by the user.
 - **U1** The improvement package WP1–WP9 of the comparison report (`FunSuite_Step2_vs_Redulis_Methods_comparison.md` v3) is accepted.
+- **Board decision 60 (the user, 2026-10-29)** The GPI-proxy calibration uses the **extended** set (the card's 7 positives with `FT LIPID` evidence plus the 29 whose `SUBCELLULAR LOCATION` names the GPI anchor with ECO:0000269, 36 in all), and the proxy is **on**: its PPV 0.824 reaches `gpi_proxy_min_ppv` (0.80). The card's literal 7-positive set (PPV 0.484) is kept in the record and does not gate.
 
 ## Why this card exists
 
@@ -94,7 +95,7 @@ Commit: `feat(bgc-annotate): classical secretion class, ER retention, GPI proxy 
 FunSuite's own driver in chunks of 40 proteins with a memory watchdog over its process tree, the record) and
 `resources/localization/gpi_proxy_calibration.json` (its output; part of `reconciliation_version`). `localization.py`: `er_retention_signal` rows
 (`[HKR]DEL$` E4; PS00014's broader `[KRHQSA][DENQ]EL$` E5 with `ps00014_broad`, a reporting flag), `tm_topology_check` rows for the proteins T482's check
-names, the peroxisome concordance, the partial-sequence counts. `reconcile.py` and the policies (1.14.0): `localization_top`, `localization_set`,
+names, the peroxisome concordance, the partial-sequence counts. `reconcile.py` and the policies (1.13.0): `localization_top`, `localization_set`,
 `localization_fraction_read`, `localization_partial_sequence`, `"none applicable (Plastid only)"`, `gpi_proxy`, `secretion_class`, `secretion_reasons`
 and `metadata.reconciliation.secretion`. Contract: vocabulary 1.9.0 (two feature types), `models.py`, `bgc.ts`, `data_dictionary.md`, `dataIngestion.test.mjs`,
 the gene table of the exports; spec `docs/bgc_annotate.md` §14.10.
@@ -121,7 +122,7 @@ was not run; seed 481):
 
 The card's definition has only 7 positives in this release, which cannot bound a PPV; the 29 more are experimentally evidenced GPI proteins by another field
 of the same entries, and leaving them out of the positives *and* out of the negatives lowers the prevalence from 6 % to 1.2 %, which is what drives the
-`card` PPV down. The gate reads `extended`; the choice is the implementer's and is in the record (`gate_set`). **For the user to weigh:** 0.824 reaches
+`card` PPV down. The gate reads `extended` (decided by the user, board decision 60, 2026-10-29; it is also the record's `gate_set`). **Noted when deciding:** 0.824 reaches
 0.80 by 0.024 and its interval's lower bound is 0.694; DeepLoc 2.1 was trained on UniProt sequences with experimental evidence (the paper: release 2022_10), so most of
 these entries were probably in its training data and no entry newer than the data has a positive (0 of 86), so the PPV is optimistic by an unknown amount; the
 four false positives (PLB1_ARTBC, SCP76_VERDV, SCP41_VERDV, PLB1_CRYN9) may be GPI proteins. Setting `gpi_proxy_min_ppv` above 0.824, or deleting the record, makes

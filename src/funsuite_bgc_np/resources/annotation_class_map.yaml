@@ -18,6 +18,11 @@
 #   - The transposable-element families: resources/tf/te_domains.tsv (T276; Pfam 38.2 families whose description names a
 #     transposon, an integrase or a reverse transcriptase; `curation_status` proposed there too).
 #   - TC classes: TCDB's own class names (class 8 "Accessory Factors Involved in Transport"), as T274's rows give them.
+#   - PF00135 (COesterase, "Carboxylesterase family") in the alpha_beta_hydrolase class (T486): Pfam places it in the clan
+#     CL0028 (AB_hydrolase), as it does PF00561, PF07859, PF12697 and PF00975 (InterPro API, entry/pfam/PF00135 `set_info`
+#     and set/pfam/CL0028, read 2026-10-28). The Ser-Glu-His triad of its members is the catalytic_integrity rule
+#     carboxylesterase_triad's, cited there (PMIDs 12022871 and 1517212; M-CSA M0922, M0401, M0520, M0900); the PI's
+#     sign-off of its residues is pending, like the classes' (curation_status below).
 #
 # A class:
 #   id:           the protein class a gene summary names (protein_class).
@@ -55,7 +60,7 @@
 # listed is its class (§6.1 rule 3); the others are named in its summary. Scaffold classes come first, so a polyketide
 # synthase's ketoreductase or methyltransferase domain never makes it a tailoring enzyme.
 
-version: "1.2.0"  # 1.2.0 (T477): the peptidase class takes no MEROPS non-peptidase homologue; 1.1.0 (T395): the cazy_consensus identifier of the three CAZy classes
+version: "1.3.0"  # 1.3.0 (T486): PF00135 COesterase joins the alpha/beta-hydrolase class; 1.2.0 (T477): the peptidase class takes no MEROPS non-peptidase homologue; 1.1.0 (T395): the cazy_consensus identifier of the three CAZy classes
 curation_status: proposed
 sources:
   pfam: "InterPro API, entry/pfam, read 2026-10-21 (Pfam 38.2 names as InterProScan 6.0.3.0 wrote them)"
@@ -290,7 +295,7 @@ classes:
     ec_prefixes: ["3."]
     match:
       any:
-        pfam: [PF00561, PF07859, PF12697, PF00975]  # Abhydrolase_1, Abhydrolase_3, Abhydrolase_6, Thioesterase
+        pfam: [PF00561, PF07859, PF12697, PF00975, PF00135]  # Abhydrolase_1, Abhydrolase_3, Abhydrolase_6, Thioesterase, COesterase
   - id: ubia_prenyltransferase
     label: UbiA-family prenyltransferase
     role: tailoring

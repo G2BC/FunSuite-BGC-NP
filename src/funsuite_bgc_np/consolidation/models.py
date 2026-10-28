@@ -494,7 +494,7 @@ class GeneAnnotation(BaseModel):
     integrity: IntegrityStatus | None = None
     localization: str | None = None
     tm_count: int | None = Field(default=None, ge=0)
-    #: T481 (policies 1.14.0). ``localization_top``: the called label of the highest probability; ``localization_set``: the called
+    #: T481 (policies 1.13.0). ``localization_top``: the called label of the highest probability; ``localization_set``: the called
     #: labels sorted alphabetically, ``; ``-joined (the same labels give the same string, which ``localization`` does not: it
     #: follows the probabilities). ``localization_fraction_read``: the share of the protein DeepLoc's Fast model read
     #: (``residues_read / sequence_length``, at most 1,022 residues) and ``localization_partial_sequence`` whether it is under
@@ -1993,6 +1993,12 @@ class AnalogHit(BaseModel):
     scope: Literal["cluster"] = "cluster"
     structure: None = None
     method: MethodLabel | None = None
+    # T479 (decisions 56 and 58): the consolidation's verdict on a MIBiG hit (``consolidation.mibig_label``), copied from the
+    # hit unchanged. Only a hit that may name its BGC is an analog hit, so the value is ``true`` or ``"borderline"`` (exactly at
+    # the one-to-one floor); ``None`` for a FunBGCs entry, and for a hit of a report written before T479, whose eligibility was
+    # never recorded and is not inferred. ``label_reason`` is the rule's reason (``eligible``, ``eligible_at_the_one_to_one_floor``).
+    label_eligible: bool | Literal["borderline"] | None = None
+    label_reason: str | None = None
 
 
 class HintSmiles(BaseModel):

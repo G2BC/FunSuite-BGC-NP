@@ -310,7 +310,7 @@ class TestTheGpiProxyIsUsedOnlyWhileItIsMeasured:
         unmeasured = run(rows, tool_runs=SECRETION_RUNS, res=resources(None))
         assert len({measured.version, remeasured.version, unmeasured.version}) == 3
         names = [database.name for database in rc.resource_databases(resources(0.9))]
-        assert names[-1] == "localization/gpi_proxy_calibration.json" and len(rc.resource_databases(resources(None))) == 3
+        assert names[-1] == "localization/gpi_proxy_calibration.json" and len(rc.resource_databases(resources(None))) == len(names) - 1
 
 
 class TestWhatIsNotAssessed:

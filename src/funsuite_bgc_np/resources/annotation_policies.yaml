@@ -11,8 +11,10 @@
 # The first part of the reconciliation version is the sha256 of this file as applied: the file, the values it reads from
 # TOOL_DEFAULTS and the primary-metabolism KO list (§6.1 rule 2; reconcile.reconciliation_version).
 
-version: "1.14.0"  # 1.14.0 (T481, decision 58): localization_top / localization_set / localization_partial_sequence, "none applicable (Plastid only)", the GPI proxy and secretion_class
-# (the classical-secretion class, a section of its own below), and er_retention_signal / tm_topology_check in never_informs_level; 1.11.0 (T492, decision 58): KofamScan's hits below their KO's threshold (kegg_ko_candidate) never inform a level or P4, and P4
+version: "1.13.0"  # 1.13.0 (T481, decision 58): localization_top / localization_set / localization_partial_sequence, "none applicable (Plastid only)", the GPI proxy and secretion_class
+# (the classical-secretion class, a section of its own below), and er_retention_signal / tm_topology_check in never_informs_level; 1.12.0 (T493, decisions 58 and 59): an eggNOG-mapper KEGG ortholog that the KO specificity table flags (R1-R4) and that no KofamScan
+# row supports (S1) informs no level (ko_evidence), and P4 moves an edge gene's role to housekeeping_likely only for a supported KO (require_ko_support: a gene with an
+# uncorroborated eggNOG KO keeps its role and gets the flag); 1.11.0 (T492, decision 58): KofamScan's hits below their KO's threshold (kegg_ko_candidate) never inform a level or P4, and P4
 # reads the KOs KofamScan assigns as it reads eggNOG's, and a KEGG ortholog on a gene is one P14 item whichever of eggNOG-mapper and KofamScan gave it; 1.10.0 (T471, decision 58): ec_prediction (HIT-EC) is in never_informs_level; 1.9.0 (T489, decision 58): GeneAnnotation.ec is each eggNOG
 # EC as the pinned ENZYME release normalised it (a transfer followed to its single target; an EC deleted, transferred to several ECs or unknown left out, with a
 # note), not the EC as written; 1.8.0 (T478): never_informs_level takes a qualifier rule, and eggNOG 7's COG 'S' (cog_assigned false: "no COG assigned") informs
@@ -77,6 +79,28 @@ caps:
   - {policy: P15, feature_type: antismash_gene_function, qualifier: {genefunctions_tool: [resist, extras]}, max: E4}
   - {policy: P15, feature_type: antismash_nrps_pks_domain, feature_id_prefixes: ["consensus:", "kr_activity:", "kr_stereochem:", "c_activity:", "c_activesite:"], max: E4}
 
+# T493 (decisions 58 and 59, comparison row A08): what is read about a KEGG ortholog row before reconciliation uses it
+# (bgc_annotate/ko_evidence.py). The specificity flags R1-R4 come from resources/kegg/ko_specificity.tsv (built once from
+# KEGG's REST API, curation_status proposed); support is S1 alone, a KofamScan row of the same KO on the same protein (decision
+# 59: UniProt writes no KO cross-references, so there is no S2). An eggNOG-mapper KO that carries a flag and has no support is
+# withheld: it informs no level, and the orthology vote (P17) and the naming (T476) must not read it; the row stays evidence,
+# with the reason. A KO KofamScan cannot judge (KOfam gives it no threshold) is unsupported, and so is every KO when KofamScan
+# did not run. The ratio is TOOL_DEFAULTS["bgc_annotate"]["ko_support_min_score_ratio"] (the R. edulis audit's F20).
+ko_evidence:
+  rule: >-
+    A kegg_ko row of an annotator other than the support annotator (eggNOG-mapper's) is supported when the support annotator
+    (KofamScan) has, for the same KO on the same protein, an assigned kegg_ko row or a kegg_ko_candidate row whose score ratio is
+    at least min_score_ratio. Such a row whose KO carries a specificity flag (R1-R4) and that is not supported never informs the
+    gene's level (withhold_unsupported_flagged) and is not read by the orthology vote or the naming; it stays evidence.
+  feature_type: kegg_ko
+  support:
+    annotator: kofamscan
+    assigned_feature_type: kegg_ko
+    candidate_feature_type: kegg_ko_candidate
+    score_ratio_qualifier: score_ratio
+    min_score_ratio: ko_support_min_score_ratio
+  withhold_unsupported_flagged: true
+
 policies:
   P1:
     rule: >-
@@ -122,9 +146,14 @@ policies:
       BGC that lists it; a gene a miner calls a core gene anchors its BGC and is never an edge gene, for P4 and P13) its
       role becomes housekeeping_likely, unless its own class gives it a role at role_giving_max_level (E3) or stronger, as
       the class votes it, or it is the candidate captain (P5): then P4 keeps the role and only flags (decision 44, card
-      T392: an ortholog eggNOG transfers from another enzyme family does not take a class role away).
+      T392: an ortholog eggNOG transfers from another enzyme family does not take a class role away). Only a supported KO
+      moves a role (require_ko_support, T493, decisions 58 and 59): a KofamScan row of the same KO that is assigned, or whose
+      score reaches ko_support_min_score_ratio of the KO's threshold (ko_evidence). An eggNOG-mapper KO no KofamScan row
+      supports (a KO KofamScan cannot judge included, and any KO when KofamScan did not run) leaves the gene its role, and
+      the flag says "uncorroborated eggNOG KO" with the reason.
     feature_type: kegg_ko
     ko_file: primary_metabolism_kos.yaml
+    require_ko_support: true  # T493 (decision 58, row A09); false is T392's rule (any listed KO moves an edge gene's role)
     class_role_kept: true  # decision 44 (card T392, option B); false is T346's rule (P4 changed every role but the captain's)
     biosynthetic_roles: [scaffold_biosynthesis, tailoring, precursor_biosynthesis]
     biosynthetic_max_level: E3
