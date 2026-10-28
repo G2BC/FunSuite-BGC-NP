@@ -187,6 +187,19 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
         "dmnd_block_size": 2.0,
         "dmnd_index_chunks": 4,
     },
+    # BGC Annotate's KofamScan annotator (T492, spec docs/bgc_annotate.md §27): the options of every `exec_annotation` run, a
+    # constant of the code (see FIXED_SECTIONS). KofamScan 1.3.0's own defaults, written out so the record names them: the
+    # `detail-tsv` format (every hit with a score of at least 0, the ones that reach their KO's own threshold marked `*`), all
+    # profiles of the KOfam release (no `.hal` list that leaves the prokaryote- or eukaryote-specific ones out), no E-value
+    # cut-off (`-E`) and no threshold scale (`-T`). `report_unannotated` is off: a protein with no hit has no line.
+    "kofamscan": {
+        "format": "detail-tsv",
+        "profiles": "all",
+        "e_value": None,
+        "threshold_scale": None,
+        "hmmsearch_score_threshold": 0,
+        "report_unannotated": False,
+    },
     # BGC Annotate's dbCAN annotator (T272, spec docs/bgc_annotate.md §19): the options of every `run_dbcan
     # CAZyme_annotation` run, a constant of the code (see FIXED_SECTIONS). Each is run_dbcan 5.2.9's own default (its
     # `dbcan/parameter.py` click options), written out so the record names it: protein mode, the three methods (CAZy
@@ -262,6 +275,7 @@ FIXED_SECTIONS: frozenset[str] = frozenset(
         "split_rule",
         "bgc_annotate",
         "eggnog_mapper",
+        "kofamscan",
         "dbcan",
         "cupp",
         "hitec",
@@ -322,6 +336,9 @@ TOOL_TIMEOUTS_MIN: dict[str, int] = {
     # `funsuite eggnog` (T271): eggNOG-mapper on a sample's BGC proteins or a FASTA; inside `funsuite bgc-annotate` (the
     # eggnog_mapper annotator) it runs under bgc_annotate.
     "eggnog": 1440,
+    # `funsuite kofamscan` (T492): KofamScan on a sample's BGC proteins or a FASTA; inside `funsuite bgc-annotate` (the kofamscan
+    # annotator) it runs under bgc_annotate.
+    "kofamscan": 1440,
     # `funsuite cazy` (T272): run_dbcan on a sample's BGC proteins or a FASTA; inside `funsuite bgc-annotate` (the dbcan
     # annotator) it runs under bgc_annotate.
     "cazy": 1440,

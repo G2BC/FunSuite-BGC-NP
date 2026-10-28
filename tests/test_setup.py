@@ -198,6 +198,7 @@ def test_tool_envs_match_their_specs() -> None:
         "npclassifier",
         "paras",
         "eggnog",
+        "kofamscan",
         "dbcan",
         "mmseqs2",
         "hitec",
@@ -238,6 +239,12 @@ def test_tool_envs_match_their_specs() -> None:
     assert TOOL_ENVS["eggnog"].name == "funsuite-eggnog" and TOOL_ENVS["eggnog"].file == "workflow/envs/eggnog.yaml"
     assert TOOL_ENVS["eggnog"].carries_funsuite is False and TOOL_ENVS["eggnog"].rosetta is False
     assert TOOL_ENVS["eggnog"].post_deploy == REPO_ROOT / "workflow/envs/eggnog.post-deploy.sh"
+    # T492: KofamScan's helper env carries no funsuite package, builds natively on osx-arm64 (bioconda's noarch kofamscan, HMMER 3.4,
+    # Ruby 3.4.8 and GNU parallel have arm64 builds: no Rosetta) and has no post-deploy script.
+    assert TOOL_ENVS["kofamscan"].variable == "FUNSUITE_KOFAMSCAN_ENV"
+    assert TOOL_ENVS["kofamscan"].name == "funsuite-kofamscan" and TOOL_ENVS["kofamscan"].file == "workflow/envs/kofamscan.yaml"
+    assert TOOL_ENVS["kofamscan"].carries_funsuite is False and TOOL_ENVS["kofamscan"].rosetta is False
+    assert TOOL_ENVS["kofamscan"].post_deploy is None
     # T272: run_dbcan's helper env carries no funsuite package, builds natively on osx-arm64 (bioconda's noarch dbcan,
     # DIAMOND 2.2.6 and pyhmmer 0.11.0 have arm64 builds: no Rosetta) and has no post-deploy script.
     assert TOOL_ENVS["dbcan"].variable == "FUNSUITE_DBCAN_ENV"
@@ -349,6 +356,7 @@ def test_install_runs_envs_then_assets_then_rule_envs_then_verification(phases) 
         "FUNSUITE_NPCLASSIFIER_ENV": "/envs/funsuite-npclassifier",
         "FUNSUITE_PARAS_ENV": "/envs/funsuite-paras",
         "FUNSUITE_EGGNOG_ENV": "/envs/funsuite-eggnog",
+        "FUNSUITE_KOFAMSCAN_ENV": "/envs/funsuite-kofamscan",
         "FUNSUITE_DBCAN_ENV": "/envs/funsuite-dbcan",
         "FUNSUITE_MMSEQS2_ENV": "/envs/funsuite-mmseqs2",
         "FUNSUITE_HITEC_ENV": "/envs/funsuite-hitec",
@@ -414,6 +422,20 @@ def test_eggnog_creates_its_helper_env_and_stores_its_variable(phases) -> None:
     assert mocks.store.call_args.args[0] == {"FUNSUITE_EGGNOG_ENV": "/envs/funsuite-eggnog"}
     step = SETUP_STEP_BY_TOOL["eggnog"]
     assert step.requires == () and step.after == () and step.env is None and step.helpers == ("eggnog",)
+
+
+def test_kofamscan_creates_its_helper_env_and_stores_its_variable(phases) -> None:
+    """T492: `funsuite setup --tools kofamscan` builds funsuite-kofamscan (no Rosetta, no funsuite package), downloads and unpacks
+    the pinned KOfam release and stores the variable; the bgc_annotate rule runs in the root environment, so no rule env is
+    built."""
+    calls, mocks = phases
+    assert setup_all_tools(tools=["kofamscan"]).ok
+    assert [t for k, t in calls if k == "env"] == ["kofamscan"]
+    assert [t for k, t in calls if k == "install"] == ["kofamscan"]
+    assert [t for k, t in calls if k == "rule_env"] == []
+    assert mocks.store.call_args.args[0] == {"FUNSUITE_KOFAMSCAN_ENV": "/envs/funsuite-kofamscan"}
+    step = SETUP_STEP_BY_TOOL["kofamscan"]
+    assert step.requires == () and step.after == () and step.env is None and step.helpers == ("kofamscan",)
 
 
 def test_dbcan_creates_its_helper_env_and_stores_its_variable(phases) -> None:

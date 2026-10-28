@@ -79,6 +79,8 @@ from ..hitec import HITEC_CHECKPOINT, HITEC_COMMIT, HITEC_VERSION
 from ..eggnog import DATA_RELEASE as EGGNOG_DATA_RELEASE
 from ..mmseqs2 import MMSEQS2_VERSION
 from ..eggnog import EGGNOG_DB_VERSION, EMAPPER_COMMIT, EMAPPER_VERSION
+from ..kofamscan import DATABASE_RELEASE as KOFAM_DATABASE_RELEASE
+from ..kofamscan import KOFAMSCAN_COMMIT, KOFAMSCAN_VERSION
 from ..merops_db import LIBRARY as MEROPS_LIBRARY
 from ..merops_db import RELEASE as MEROPS_RELEASE
 from ..tcdb_db import FASTA as TCDB_FASTA
@@ -1336,7 +1338,7 @@ def bgc_annotate_command(
     annotators the specification runs by default whose BGC Mining input the job has (decision 21: the web job chooses
     none; T267: ``antismash_harvest`` only when antiSMASH is among the job's BGC Mining tools; ``interproscan_ingest``
     (T268, T316: InterProScan and SMIPS on the BGC proteins), ``context_ingest`` (T269), ``reference_homology`` (T270),
-    ``eggnog_mapper`` (T271), ``dbcan`` (T272), ``merops`` (T273), ``tcdb`` (T274), ``localization`` (T275), ``transcription_factors`` (T276), ``catalytic_integrity`` (T277) and ``p450`` (T278) always, ``annotators_for_bgc_mining``). It runs on the BGC Mining report this job wrote, writing the output-contract path the
+    ``eggnog_mapper`` (T271), ``kofamscan`` (T492), ``dbcan`` (T272), ``merops`` (T273), ``tcdb`` (T274), ``localization`` (T275), ``transcription_factors`` (T276), ``catalytic_integrity`` (T277) and ``p450`` (T278) always, ``annotators_for_bgc_mining``). It runs on the BGC Mining report this job wrote, writing the output-contract path the
     Snakemake rule declares (``bgc_annotate/bgc_annotate.json``). Its own run logs go under ``log_dir``. ``--cpus`` is the
     job's whole allocation (``None``: every available CPU, T100), as Chemical Structure's beside it (decision 39,
     ``docs/pipeline_five_steps.md`` §7 Q4). No ``--timeout-min``: the command bounds its annotators by
@@ -1476,7 +1478,7 @@ def job_parameters(
     bgc_annotate: dict[str, Any] = {
         # The annotators `funsuite bgc-annotate` runs: the built ones the specification runs by default whose BGC Mining
         # input this job has (T267: antismash_harvest when antiSMASH is among its tools; interproscan_ingest, T268 and
-        # T316, context_ingest, T269, reference_homology, T270, eggnog_mapper, T271, dbcan, T272, merops, T273, tcdb, T274, localization, T275, with DeepLoc 2.1 when the user's
+        # T316, context_ingest, T269, reference_homology, T270, eggnog_mapper, T271, kofamscan, T492, dbcan, T272, merops, T273, tcdb, T274, localization, T275, with DeepLoc 2.1 when the user's
         # licensed copy is installed, transcription_factors, T276, catalytic_integrity, T277, and p450, T278, always). An
         # annotator card adds its own thresholds.
         "annotators": annotators,
@@ -1515,6 +1517,15 @@ def job_parameters(
             "eggnog": EGGNOG_DB_VERSION,
             "data_release": EGGNOG_DATA_RELEASE,
             "options": defaults("eggnog_mapper"),
+        }
+    if "kofamscan" in annotators:
+        # KofamScan (T492, decision 58): the pinned release, its KOfam release and the options of every run (a constant of the
+        # code, copied from the table: KofamScan's defaults written out).
+        bgc_annotate["kofamscan"] = {
+            "version": KOFAMSCAN_VERSION,
+            "commit": KOFAMSCAN_COMMIT,
+            "database_release": KOFAM_DATABASE_RELEASE,
+            "options": defaults("kofamscan"),
         }
     if "dbcan" in annotators:
         # run_dbcan (T272): the pinned release, its database release and the options of every run (a constant of the code,

@@ -7,7 +7,7 @@ runner (:mod:`funsuite_bgc_np.bgc_annotate.runner`) does the rest for every anno
 translations, one run per distinct sequence key and cache key, the chunks, the cache, the evidence tables and the
 tool-run record. The built annotators register themselves when :mod:`funsuite_bgc_np.bgc_annotate` is imported:
 ``antismash_harvest`` (T267), ``interproscan_ingest`` (T268, T316), ``context_ingest`` (T269), ``reference_homology``
-(T270), ``eggnog_mapper`` (T271), ``dbcan`` (T272), ``merops`` (T273), ``tcdb`` (T274), ``localization`` (T275),
+(T270), ``eggnog_mapper`` (T271), ``kofamscan`` (T492), ``dbcan`` (T272), ``merops`` (T273), ``tcdb`` (T274), ``localization`` (T275),
 ``transcription_factors`` (T276), ``catalytic_integrity`` (T277), ``p450`` (T278) and ``ec_predictor_hitec`` (T471, HIT-EC
 2.0.0, which ``--no-hitec`` turns off), run by default (decision 38),
 and the opt-in ``cupp`` (T339), run only when asked for (:func:`opt_in_annotator_names`, :func:`with_opt_in`). A run
@@ -155,7 +155,7 @@ class AnnotatorDescription:
 
     ``reading_parameters`` (T333, decision 42): what decides only how the annotator reads its tool's output, never how
     the tool runs (its module's reading version, a FunSuite rule, a pinned table, the vocabulary), for an annotator that
-    can make its rows again from a chunk's kept raw files (:meth:`Annotator.reread`: ``interproscan_ingest``, ``dbcan``). They make
+    can make its rows again from a chunk's kept raw files (:meth:`Annotator.reread`: ``interproscan_ingest``, ``dbcan``, ``kofamscan``). They make
     the **reading key**, apart from the cache key, which ``parameters`` and the rest still make: a cached chunk of the
     cache key whose reading key is another is re-read from its raw files, the tool not run, and a chunk whose raw files
     are gone runs again. A value is in one of the two, never both. Empty (every other annotator): there is no reading
@@ -411,7 +411,7 @@ def run_maker(run: str) -> str | None:
 
 def rereads(annotator: Annotator) -> bool:
     """Whether ``annotator`` makes its rows again from a chunk's kept raw files (it overrides :meth:`Annotator.reread`,
-    T333: ``interproscan_ingest``; T399: ``dbcan``)."""
+    T333: ``interproscan_ingest``; T399: ``dbcan``; T492: ``kofamscan``)."""
     return type(annotator).reread is not Annotator.reread
 
 

@@ -20,7 +20,7 @@ The two bases (board decision 23, T131: both stay, and this is the rule that tel
   environment installs it editable): what is tied to the checkout, that is the pinned upstream
   code clones and the data, models and databases ``funsuite setup`` downloads for them (antiSMASH
   databases, BGC-MAC/BGC-MAP, CoreFinder, f-BGM, InterProScan, MASPR, NP-Classifier, Stachelhaus-NN,
-  BGC Annotate's characterized references (``refhits``, T270), its dbCAN databases (``dbcan``, T272), the CUPP release of
+  BGC Annotate's characterized references (``refhits``, T270), its KOfam profiles (``kofamscan``, T492), its dbCAN databases (``dbcan``, T272), the CUPP release of
   its opt-in ``cupp`` annotator (``cupp``, T339: the binaries and library of a Zenodo archive), the HIT-EC checkpoint and code (``hitec``, T471: a
   release asset and four files of a tag archive), its MEROPS database
   (``merops``, T273), its TCDB database (``tcdb``, T274), the NCBI Taxonomy index (``taxdump``, T458), the ExPASy ENZYME nomenclature (``enzyme``, T489), and the CASSIS, SMIPS and starfish

@@ -520,6 +520,7 @@ EXPECTED_ENV_EXTRAS: dict[str, set[str]] = {
     "paras.yaml": set(),  # helper env of upstream PARAS / PARASECT, run by the batch driver (T232)
     "deeploc2.yaml": set(),  # helper env of the user's licensed DeepLoc 2.1 copy, run by the batch driver (T293)
     "eggnog.yaml": set(),  # helper env of eggNOG-mapper v3, whose emapper.py runs as its own process (T271)
+    "kofamscan.yaml": set(),  # helper env of KofamScan 1.3.0, whose exec_annotation runs as its own process (T492)
     "dbcan.yaml": set(),  # helper env of run_dbcan 5.2.9, which runs as its own process (T272)
     "mmseqs2.yaml": set(),  # helper env of MMseqs2 18.8cc5c, which the p450 annotator runs as its own process (T278)
     "hitec.yaml": set(),  # helper env of HIT-EC 2.0.0, run by the batch driver of the ec_predictor_hitec annotator (T471)
@@ -583,13 +584,14 @@ ROOT_ENV_EXCLUDED = {
 # NP-Classifier (T191) needs the RDKit 2021.03.5 and TensorFlow 2.10 its models were made for, which the
 # package's own requirements (pandas>=2, numpy>=1.26 ...) cannot share.
 # eggNOG-mapper v3 (T271) runs as its own process from its env's emapper.py; FunSuite never imports it; run_dbcan
-# (T272) likewise, from its env's run_dbcan, and MMseqs2 (T278) from its env's mmseqs.
+# (T272) likewise, from its env's run_dbcan, KofamScan (T492) from its env's exec_annotation, and MMseqs2 (T278) from its env's mmseqs.
 HELPER_ENVS = {
     "meme.yaml",
     "maspr.yaml",
     "npclassifier.yaml",
     "paras.yaml",
     "eggnog.yaml",
+    "kofamscan.yaml",
     "dbcan.yaml",
     "mmseqs2.yaml",
     "hitec.yaml",
@@ -2660,6 +2662,7 @@ class TestOnstartBgcAnnotateGate(unittest.TestCase):
             "context_ingest",
             "reference_homology",
             "eggnog_mapper",
+            "kofamscan",
             "dbcan",
             "merops",
             "tcdb",
@@ -4224,6 +4227,7 @@ _TIMEOUT_COMMANDS = {
     "deeploc2": "deeploc2",
     "refhits": "refhits",
     "eggnog": "eggnog",
+    "kofamscan": "kofamscan",
     "cazy": "cazy",
     "cupp": "cupp",
     "hitec": "hitec",
@@ -4253,6 +4257,7 @@ _TIMEOUT_ADAPTERS = {
     "deeploc2": ({}, "deeploc2"),
     "refhits": ({}, "refhits"),
     "eggnog": ({}, "eggnog"),
+    "kofamscan": ({}, "kofamscan"),
     "cazy": ({}, "cazy"),
     "cupp": ({}, "cupp"),
     "hitec": ({}, "hitec"),

@@ -1,0 +1,6 @@
+#	gene name	KO	thrshld	score	E-value	"KO definition"
+#	---------	------	-------	------	---------	-------------
+*	AFUA_6G00500	K99901	300.00	363.4	2.4e-113	"synthetic family one [EC:3.2.1.21]"
+	AFUA_6G00500	K99904	800.00	325.7	9e-102	"synthetic family four"
+	AFUA_6G03570	K99902	500.00	347.1	2.7e-108	"synthetic ""quoted"" family two [EC:1.1.1.1 1.1.1.2]"
+	AFUA_6G09790	K99903		430.1	8.5e-134	"synthetic family three [EC:2.4.-.-]"

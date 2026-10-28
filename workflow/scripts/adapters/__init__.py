@@ -17,6 +17,7 @@ from .deeploc2 import DeepLoc2Adapter
 from .deeppk import DeepPKAdapter
 from .eggnog import EggnogAdapter
 from .fbgm import FbgmAdapter
+from .kofamscan import KofamscanAdapter
 from .funbgcex import FunBgcExAdapter
 from .hitec import HitecAdapter
 from .icsbgc import IcsBgcAdapter
@@ -48,6 +49,7 @@ __all__ = [
     "DeepPKAdapter",
     "EggnogAdapter",
     "FbgmAdapter",
+    "KofamscanAdapter",
     "FunBgcExAdapter",
     "HitecAdapter",
     "IcsBgcAdapter",

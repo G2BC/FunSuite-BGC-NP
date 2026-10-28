@@ -13,12 +13,14 @@
 # `cazy_family_candidate`, a family one dbCAN profile method names, dbCAN's vote in that consensus (it names no class
 # alone: E4), and E4's definition says so. 1.7.0 (T471, decision 58): the annotator `ec_predictor_hitec` (HIT-EC 2.0.0, default)
 # and its feature type `ec_prediction`, an EC number the model predicts (E4, ml_prediction), which never informs a level (the
-# policies' never_informs_level) and votes only in the EC consensus.
+# policies' never_informs_level) and votes only in the EC consensus. 1.8.0 (T492, decision 58): the annotator `kofamscan` and the
+# feature type `kegg_ko_candidate`, a KOfam profile hit below its KO's own score threshold (E4, support for the KO corroboration of
+# T493, never informs a level); `kegg_ko` gains KofamScan as its second emitter.
 # Keep the layout: a section name at column 0, each of its entries at two spaces (the web's ingestion test
 # reads the entry names of `levels`, `evidence_classes`, `annotators`, `feature_types`, `roles`, `integrity`
 # and `flags` that way, without a YAML parser).
 
-version: "1.7.0"
+version: "1.8.0"
 
 # §5. Only reconciliation (T279) assigns a gene's level; an annotator writes `level_hint`.
 levels:
@@ -88,6 +90,9 @@ annotators:
     default: true
   eggnog_mapper:
     card: T271
+    default: true
+  kofamscan:
+    card: T492
     default: true
   dbcan:
     card: T272
@@ -299,9 +304,15 @@ feature_types:
       - {card: T271, annotator: eggnog_mapper, evidence_class: orthology_transfer}
   kegg_ko:
     scope: [gene]
-    source: KEGG ortholog
+    source: KEGG ortholog (eggNOG-mapper's transfer; KofamScan's KOfam profile hit that reaches the KO's own score threshold)
     emitters:
       - {card: T271, annotator: eggnog_mapper, evidence_class: orthology_transfer}
+      - {card: T492, annotator: kofamscan, evidence_class: sequence_model_match}
+  kegg_ko_candidate:
+    scope: [gene]
+    source: KofamScan, a KOfam profile hit below its KO's score threshold, or of a KO that has none (T492, decision 58; E4, the support the KO corroboration of T493 reads, never informs a level)
+    emitters:
+      - {card: T492, annotator: kofamscan, evidence_class: sequence_model_match}
   cog_category:
     scope: [gene]
     source: COG functional category

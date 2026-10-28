@@ -105,7 +105,7 @@ def test_the_preflight_lists_are_asked_by_step_id() -> None:
     # the annotators whose rows carry EC numbers (reference_homology, eggnog_mapper, dbcan, cupp) also need the pinned ENZYME release
     # that checks them (T489)
     assert required_tools_for_step(BGC_ANNOTATE) == [
-        "interproscan", "smips", "refhits", "enzyme", "eggnog", "dbcan", "merops", "tcdb", "tf_known_regulators", "catalytic_integrity", "mmseqs2", "hitec"
+        "interproscan", "smips", "refhits", "enzyme", "eggnog", "kofamscan", "dbcan", "merops", "tcdb", "tf_known_regulators", "catalytic_integrity", "mmseqs2", "hitec"
     ]
     for bad in (2, 3, 4, BGC_MINING):
         with pytest.raises(ValueError):

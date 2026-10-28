@@ -334,6 +334,12 @@ SETUP_STEPS: tuple[SetupStep, ...] = (
     # into third_party/eggnog (FUNSUITE_EGGNOG_DIR), each file checked against its pinned size and sha256. The bgc_annotate
     # rule runs in the root environment and reaches it through the variable.
     SetupStep("eggnog", helpers=("eggnog",)),
+    # BGC Annotate's KofamScan annotator (T492, decision 58): KofamScan 1.3.0 with HMMER 3.4, Ruby and GNU parallel in its
+    # helper environment funsuite-kofamscan (FUNSUITE_KOFAMSCAN_ENV), and the KOfam profile HMMs and ko_list of the pinned
+    # release 2026-09-01 (1.5 GB downloaded, 7.2 GB unpacked) into third_party/kofamscan (FUNSUITE_KOFAMSCAN_DIR), each archive
+    # checked against its pinned size and sha256. The bgc_annotate rule runs in the root environment and reaches it through
+    # the variable. KEGG data: commercial users need KEGG's authorization (docs/third_party_licenses.md, decision 13).
+    SetupStep("kofamscan", helpers=("kofamscan",)),
     # BGC Annotate's dbCAN annotator (T272): run_dbcan 5.2.9 in its helper environment funsuite-dbcan
     # (FUNSUITE_DBCAN_ENV), and the four CAZyme databases of its pinned release db_v5-2-9_5-5-2026 (about 7.4 GB) its own
     # `run_dbcan database --aws_s3 --no-cgc` fetches into third_party/dbcan (FUNSUITE_DBCAN_DIR), each file checked against
@@ -438,6 +444,7 @@ KNOWN_TOOLS: frozenset[str] = frozenset(
         "hitec",
         "refhits",
         "eggnog",
+        "kofamscan",
         "dbcan",
         "cupp",
         "merops",
@@ -1315,6 +1322,14 @@ def check_tool_health(
 
         return check_eggnog_health()
 
+    elif name == "kofamscan":
+        # KofamScan 1.3.0 of BGC Annotate's kofamscan annotator (T492): its helper env (exec_annotation, hmmsearch, ruby and
+        # parallel, their versions probed there) and the KOfam files (the manifest's pins, ko_list's sha256 and the profile
+        # directory's names and sizes); nothing is downloaded.
+        from .kofamscan import check_kofamscan_health
+
+        return check_kofamscan_health()
+
     elif name == "dbcan":
         # run_dbcan 5.2.9 of BGC Annotate's dbcan annotator (T272): its helper env (dbcan, pyhmmer and DIAMOND, their
         # versions probed there) and the dbCAN databases (the manifest's pins, every file at its pinned size; the sha256 are
@@ -1749,6 +1764,11 @@ def bootstrap_tool(
         from .eggnog import bootstrap_eggnog
 
         bootstrap_eggnog(reporter=reporter)
+        return True
+    elif name == "kofamscan":
+        from .kofamscan import bootstrap_kofamscan
+
+        bootstrap_kofamscan(reporter=reporter)
         return True
     elif name == "dbcan":
         from .dbcan import bootstrap_dbcan

@@ -593,7 +593,7 @@ class TestSetup:
 # The annotators that carry ECs declare it, and the vocabulary agrees
 
 class TestTheAnnotatorsThatCarryEcs:
-    def test_the_four_sources_declare_where_their_ecs_are_and_require_the_tool(self) -> None:
+    def test_the_five_sources_declare_where_their_ecs_are_and_require_the_tool(self) -> None:
         from funsuite_bgc_np.bgc_annotate import ANNOTATORS
 
         declared = {name: dict(cls.ec_fields) for name, cls in ANNOTATORS.items() if cls.ec_fields}
@@ -602,6 +602,7 @@ class TestTheAnnotatorsThatCarryEcs:
             "dbcan": {"cazy_subfamily": ("qualifiers.ec",)},
             "cupp": {"cupp_group": ("qualifiers.ec_best", "qualifiers.ec_full")},
             "reference_homology": {"ref_hit": ("qualifiers.ec",)},
+            "kofamscan": {"kegg_ko": ("qualifiers.ec_from_definition",)},  # T492: the EC numbers of an assigned KO's definition
         }
         assert all("enzyme" in ANNOTATORS[name].required_tools for name in declared)
 

@@ -148,6 +148,7 @@ class TestShippedConfigs(unittest.TestCase):
                         "context_ingest",
                         "reference_homology",
                         "eggnog_mapper",
+                        "kofamscan",
                         "dbcan",
                         "merops",
                         "tcdb",

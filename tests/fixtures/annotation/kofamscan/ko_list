@@ -1,0 +1,5 @@
+knum	threshold	score_type	profile_type	F-measure	nseq	nseq_used	alen	mlen	eff_nseq	re/pos	definition
+K99901	300.00	full	all	0.900000	4	4	160	160	1.90	0.800	synthetic family one [EC:3.2.1.21]
+K99902	500.00	domain	all	0.800000	4	4	160	160	1.90	0.800	synthetic "quoted" family two [EC:1.1.1.1 1.1.1.2]
+K99903	-	-	-	-	4	4	160	160	1.90	0.800	synthetic family three [EC:2.4.-.-]
+K99904	800.00	full	trim	0.700000	4	4	160	160	1.40	0.600	synthetic family four
