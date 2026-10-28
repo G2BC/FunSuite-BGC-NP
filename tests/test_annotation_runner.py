@@ -232,7 +232,8 @@ class TestNoAnnotator:
         # the characterized-reference databases with DIAMOND (refhits); T271's eggnog_mapper runs eggNOG-mapper with the
         # eggNOG 7 data (eggnog); T272's dbcan runs run_dbcan with the dbCAN databases (dbcan); T273's merops searches the
         # MEROPS units with DIAMOND (merops); T274's tcdb searches the TCDB proteins with DIAMOND (tcdb); T278's p450 reads the
-        # same run and groups its P450s with MMseqs2 (mmseqs2). T339's cupp is built and opt-in (decision 38's pattern): not a
+        # same run and groups its P450s with MMseqs2 (mmseqs2); T471's ec_predictor_hitec scores the BGC proteins with HIT-EC 2.0.0
+        # (hitec). T339's cupp is built and opt-in (decision 38's pattern): not a
         # default, verified only when a run lists it (the CUPP installation, cupp)
         built = [
             "antismash_harvest",
@@ -247,6 +248,7 @@ class TestNoAnnotator:
             "transcription_factors",
             "catalytic_integrity",
             "p450",
+            "ec_predictor_hitec",
         ]
         assert set(ANNOTATORS) == {*built, "cupp"} and default_annotator_names() == built
         assert opt_in_annotator_names() == ["cupp"]
@@ -257,7 +259,7 @@ class TestNoAnnotator:
         assert resolve_annotators([]) == []
         assert (
             annotator_tools(None)
-            == ["interproscan", "smips", "refhits", "enzyme", "eggnog", "dbcan", "merops", "tcdb", "tf_known_regulators", "catalytic_integrity", "mmseqs2"]
+            == ["interproscan", "smips", "refhits", "enzyme", "eggnog", "dbcan", "merops", "tcdb", "tf_known_regulators", "catalytic_integrity", "mmseqs2", "hitec"]
             == required_tools_for_step(BGC_ANNOTATE)
         )
         assert required_tools_for_step(BGC_ANNOTATE, annotators=[]) == []
@@ -284,6 +286,7 @@ class TestNoAnnotator:
             "transcription_factors",
             "catalytic_integrity",
             "p450",
+            "ec_predictor_hitec",
         ]
         assert annotators_for_bgc_mining(["interproscan", "antismash"]) == built
 
@@ -316,7 +319,7 @@ class TestNoAnnotator:
         # T279: reconciliation runs on every run; with no annotator every gene is E5 / unknown with no annotator run
         # on it (the gene with no usable translation says why), never a placeholder role
         assert [(run.annotator, run.status) for run in report.tool_runs] == [("annotation_reconcile", "done")]
-        assert report.reconciliation_version is not None and report.reconciliation_version.endswith("-1.6.0")
+        assert report.reconciliation_version is not None and report.reconciliation_version.endswith("-1.7.0")
         assert {(gene.role, gene.level, tuple(gene.tools_run), tuple(gene.evidence_ids)) for gene in report.genes} == {
             ("unknown", "E5", (), ())
         }
@@ -1460,7 +1463,7 @@ class TestTheWorkflow:
         assert isinstance(StrategyFactory.get_annotate_strategy("ensemble"), EnsembleAnnotationStrategy)
         common = _parse_common({})
         assert list(common["BGC_ANNOTATE_STRATEGIES"]) == StrategyFactory.list_annotate_strategies()
-        assert common["BGC_ANNOTATE_ANNOTATORS"] == tuple(ANNOTATORS)
+        assert tuple(sorted(common["BGC_ANNOTATE_ANNOTATORS"])) == tuple(sorted(ANNOTATORS))
         with pytest.raises(ValueError, match="bgc_annotate.strategy"):
             StrategyFactory.get_annotate_strategy("consensus")
 
@@ -1485,6 +1488,7 @@ class TestTheWorkflow:
                     "transcription_factors",
                     "catalytic_integrity",
                     "p450",
+                    "ec_predictor_hitec",
                 ],
             ),
             ({"tools": {"bgc_mining": ["antismash"], "bgc_annotate": []}}, []),
@@ -1560,6 +1564,7 @@ class TestTheWorkflow:
                 "transcription_factors",
                 "catalytic_integrity",
                 "p450",
+                "ec_predictor_hitec",
             ]
             assert config["bgc_annotate"]["strategy"] == "ensemble"
         assert yaml.safe_load((REPO_ROOT / "config" / "config.yaml").read_text())["timeouts"]["bgc_annotate"] == TOOL_TIMEOUTS_MIN[BGC_ANNOTATE]

@@ -241,7 +241,7 @@ const REAL = [
     assert.deepStrictEqual(s.unknown, { fraction: 1 / 3, unknown: 1, genes: 3 });
     assert.deepStrictEqual(s.annotatorsRun, ALL_ANNOTATORS);
     // T339: the opt-in cupp was not asked for in the run the records come from, so the cluster says it did not run
-    assert.deepStrictEqual(s.annotatorsNotRun, ['cupp']);
+    assert.deepStrictEqual(s.annotatorsNotRun, ['cupp', 'ec_predictor_hitec']); // the tree predates T471: it lists no HIT-EC run
     assert.strictEqual(s.method, 'funsuite-heuristic:annotation-reconcile');
     // T350: the dataset carries no BGC-level row, so the page asks (`inlineContextRows` null) and the rows are the server's answer
     assert.strictEqual(s.inlineContextRows, null);
@@ -315,7 +315,7 @@ const REAL = [
     assert.deepStrictEqual(g.integrity, { state: 'value', value: { status: 'competent', word: 'competent', meaning: 'every essential residue present', assessed: true, degraded: false } });
     assert.deepStrictEqual(g.localization, { state: 'value', value: 'Endoplasmic reticulum' });
     assert.deepStrictEqual(g.tmCount, { state: 'value', value: 0 });
-    assert.deepStrictEqual([g.flags, g.conflicts, g.evidenceIds.length, g.searched, g.notSearched, g.notRun], [[], [], 6, ALL_ANNOTATORS, [], ['cupp']]);
+    assert.deepStrictEqual([g.flags, g.conflicts, g.evidenceIds.length, g.searched, g.notSearched, g.notRun], [[], [], 6, ALL_ANNOTATORS, [], ['cupp', 'ec_predictor_hitec']]);
     assert.strictEqual(g.proteinId, geneOf(b1, 'AFUA_6G00300').annotation.protein_id);
 
     const e5 = m.geneAnnotation(geneOf(b1, 'AFUA_6G00380'), b1).gene;
@@ -431,7 +431,7 @@ const EDGES = [
     assert.deepStrictEqual(s.tfFamilies, { state: 'not_run', annotator: 'transcription_factors' });
     assert.deepStrictEqual(s.tcFamilies, { state: 'not_run', annotator: 'tcdb' });
     assert.deepStrictEqual(s.integrity, { state: 'not_run' });
-    assert.deepStrictEqual(s.annotatorsNotRun, ['cupp', 'tcdb', 'transcription_factors', 'catalytic_integrity']);
+    assert.deepStrictEqual(s.annotatorsNotRun, ['cupp', 'tcdb', 'transcription_factors', 'catalytic_integrity', 'ec_predictor_hitec']);
     const assessed = bgcOf('BGC_005_NC_007199.1');
     assessed.annotation.integrity_fraction = null;
     assert.deepStrictEqual(m.bgcAnnotation(assessed).summary.integrity, { state: 'none_assessed' });
@@ -465,7 +465,7 @@ const EDGES = [
     assert.deepStrictEqual(g.localization, { state: 'not_run', annotator: 'localization' });
     assert.deepStrictEqual(g.tmCount, { state: 'not_run', annotator: 'localization' });
     assert.deepStrictEqual(g.notSearched, ['catalytic_integrity', 'localization']);
-    assert.deepStrictEqual(g.notRun, ['cupp']);
+    assert.deepStrictEqual(g.notRun, ['cupp', 'ec_predictor_hitec']);
   }],
   ['a gene with no usable translation says why no annotator searched it', (m) => {
     const bgc = bgcOf('BGC_002_NC_007199.1');
@@ -909,7 +909,7 @@ describe('The battery can fail: mutated copies of utils/annotationRecord.ts disa
     ['an integrity value means something else', "truncated_model: 'the alignment covers less than 70 % of the model',", "truncated_model: 'a partial alignment',"],
     ['a policy has another title', "P13: 'Membership support',", "P13: 'Weak membership',"],
     ['a class has another label', "cytochrome_p450: 'cytochrome P450',", "cytochrome_p450: 'P450',"],
-    ['an annotator is left out', "  'p450',\n];", '];'],
+    ['an annotator is left out', "  'ec_predictor_hitec',\n];", '];'],
     ['a run with no annotator reads as annotated', 'if (run.length === 0) return {', 'if (false) return {'],
     ['rows absent from the dataset read as none', "if (!isObject(summary) || !('context_rows' in summary)) return null;", "if (!isObject(summary) || !('context_rows' in summary)) return { state: 'none', note: CONTEXT_ROWS_NONE };"],
     ['rows recorded as none read as absent', 'return isObject(raw) ? rowsView(raw) : null;', 'return isObject(raw) && Object.keys(raw).length > 0 ? rowsView(raw) : null;'],

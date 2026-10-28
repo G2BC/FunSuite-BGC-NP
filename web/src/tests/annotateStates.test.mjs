@@ -408,7 +408,9 @@ export const BgcDataProvider = ({ children }) => children;`;
     assert.match(t, /Not requested: catalytic_integrity/);
     assert.match(t, /Not requested: transcription_factors/);
     assert.doesNotMatch(t, /did not run on this cluster/, 'the "(not requested, or failed: the report says which)" alternative is gone');
-    assert.doesNotMatch(t, /Not run:/);
+    // the six trees of the scenarios were made before T471, so none lists a HIT-EC run: the one annotator "not recorded"
+    assert.match(t, /Not run: ec_predictor_hitec/);
+    assert.doesNotMatch(t, /Not run: (?!ec_predictor_hitec)/);
   });
 
   it('leaves the old words where the dataset records no state for an annotator', async () => {

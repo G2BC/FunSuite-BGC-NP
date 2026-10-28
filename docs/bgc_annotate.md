@@ -341,6 +341,7 @@ Gene scope unless marked **BGC**. "Owner" is the only card allowed to emit the t
 | `kegg_ko` | T271 | orthology_transfer | KEGG ortholog |
 | `cog_category` | T271 | orthology_transfer | COG functional category; eggNOG 7's `S` is "no COG assigned", not NCBI's "Function unknown", and informs no level (T478, §18 item 5) |
 | `ec_number` | T271, T286 | orthology_transfer (T271), ml_prediction (T286) | EC number (supporting evidence only, §5; checked against ExPASy ENZYME, §25) |
+| `ec_prediction` | T471 | ml_prediction | an EC number HIT-EC 2.0.0 predicts from the sequence alone, complete or partial (supporting evidence only, §5; it votes only in the EC consensus, §26) |
 | `orthology_cazy` | T271 | orthology_transfer | eggNOG-mapper's `CAZy` column (T395, decision 45; vocabulary 1.5.0): a CAZy family transferred from the seed ortholog's orthologs, E3 as every eggNOG-mapper row (§5: "eggNOG orthology"), one vote of reconciliation's CAZy consensus and **never a class alone** (§6.2 P8, §18.5) |
 | `cazy_family`, `cazy_subfamily` | T272 | sequence_model_match | run_dbcan |
 | `cazy_family_candidate` | T272 | sequence_model_match | run_dbcan (T399, decision 46; vocabulary 1.6.0): a CAZy family one dbCAN profile method (the dbCAN HMM or dbCAN-sub, **never DIAMOND alone**) names on the protein where the two-of-three-methods rule kept no `cazy_family` row; hint **E4**, dbCAN's vote in reconciliation's CAZy consensus and **never a class alone** (§6.2 P8, §19.5) |
@@ -799,6 +800,7 @@ report). Each annotator is wired on the three paths (CLI, Snakemake adapter +
 | `localization` | T275 | signal peptide and topology from the InterProScan run (SignalP 6 fast, DeepTMHMM2, Phobius), plus PTS1/PTS2 rules, plus DeepLoc 2.1 (Fast) when the user's licensed copy is installed |
 | `transcription_factors` | T276 | TF calls from the PI's domain list |
 | `catalytic_integrity` | T277 | catalytic-site and integrity checks on HMM alignments: 12 cited residue rules on `hmmalign` alignments of the Pfam domains of `interproscan_ingest`'s run, one integrity label per domain (§16; setup tool `catalytic_integrity`: the rules' Pfam models from the InterProScan install) |
+| `ec_predictor_hitec` | T471 | EC numbers predicted by HIT-EC 2.0.0 (Dumontet et al. 2026), the ML voter of the EC consensus, on the BGC proteins: a complete EC for each level-4 class above the threshold (0.4), else a partial EC from the deepest level above it; `ec_prediction` rows, E4, never informing a level (§26; setup tool `hitec`; `--no-hitec`, `bgc_annotate.hitec.enabled: false` turn it off) |
 | `p450` | T278 | the P450s of `interproscan_ingest`'s run: their PANTHER family (and subfamily, when InterProScan's TreeGrafter assigns one: since T343 setup installs upstream's fixed script), project groups by MMseqs2 at 40 % and 55 % identity with stable ids, the CYP51/CYP61 housekeeping classes and the secondary-metabolism side of the split from the rows of `reference_homology` and `eggnog_mapper`, P450-reductase fusions (§22; setup tool `mmseqs2`) |
 | `annotation_reconcile` | T279 | §6, §23: one role, level and summary per gene and per BGC, from the rows of the annotators that finished; it runs last in every run, is never listed in `--annotators` / `tools.bgc_annotate`, runs no tool and records its own tool run |
 
@@ -827,7 +829,7 @@ backticks (the vocabulary's `default: false`, decision 42 for T339): `funsuite b
 | fungal SM family HMM library (Pyr4, Fsa2, LepI, MBL thioesterases, dirigent hydrolases, ICS and KEP rules) | T283 |
 | core-enzyme sub-annotation Step 3 does not provide (NR-PKS product-template groups, terpene synthase class) | T284 |
 | ConTP transporter TC and substrate prediction | T285 |
-| DeepECtransformer and CLEAN EC predictions | T286 |
+| CLEAN and DeepECtransformer EC predictions (further members of the ML family of the EC consensus; HIT-EC, the first, is built as the default annotator ec_predictor_hitec, T471, §26) | T286 |
 | Foldseek (ProstT5) and ESMFold structural neighbours, P450 structural recall | T287 |
 | FunARTS self-resistance targets | T288 |
 | promoter motifs with MEME 4.11.2 and JASPAR 2026 fungi | T289 |
@@ -863,6 +865,7 @@ also adds the tool to `docs/third_party_licenses.md` and `NOTICE`. Tools already
 | catalytic-site rules | T277 | `funsuite-heuristic:catalytic-site-check` / `enzyme-integrity` on HMMER `hmmalign` alignments (pyhmmer) to Pfam 38.2 models; every residue cited per rule (M-CSA, UniProtKB features with their evidence, papers by PubMed id; §16.1). Why it exists, read by T277 (2026-10-20): the EnzymARC benchmark (Sartori, Guimarães and de Almeida Machado, bioRxiv 2026, doi:10.64898/2026.08.21.746242, its abstract via Europe PMC PPR1303247) built decoys by "structure-guided, systematic disruption of active sites" and found that "Both DIAMOND and CLEAN exhibited false positive rates exceeding 90% for low-perturbation decoys, confidently assigning the original EC numbers despite the destruction of the catalytic machinery" | the rules: FunSuite (AGPL-3.0); the models: Pfam CC0 1.0 (copied from the InterProScan install at setup); the references: UniProtKB CC BY 4.0 (identity in the rules, sequences only in the tests' fixture, `NOTICE`); M-CSA cited by entry id (its About page states no licence; only ids and residue names are copied) |
 | P450 grouping (PANTHER families, and subfamilies when assigned, of the InterProScan run; MMseqs2 project groups; housekeeping CYP51/ERG11, CYP61/ERG5; P450–reductase fusion) | T278 | clades are groupings, not functions (P1); no CYP names, no reaction claims. **InterProScan 6.0.3.0's own `bin/treegrafter.py` assigns no PANTHER subfamily** (card T326: it pads each query to the summed length of the family's whole reference alignment, so EPA-ng refuses every query); upstream's fix (pull request #360) is in no release, so since card T343 (decision 42) `funsuite setup` puts the fixed file in its place and the pre-flight refuses any other (`docs/bgc_mining.md` §2.1.2, §12.6): the run gives PANTHER subfamilies where TreeGrafter places a match (measured, card T344: all six P450s of NC_007199.1, 142 of the 149 PANTHER matches of its BGC proteins, §22.11), and every run says what it gave (§12.5, §22.2). Project groups group one sample's P450s and inform no role (E5, §22.3). The housekeeping classes come from KEGG orthologs found by name and characterized Swiss-Prot references at P1's P450 identity; a CYP51 copy a cluster carries as its self-resistance target is told apart only by being closer to such a reference (§22.4) | PANTHER as decision 32 records. MMseqs2 18-8cc5c: MIT (verified: `LICENSE.md` of the tag and the GitHub API, read 2026-10-21), installed by `funsuite setup --tools mmseqs2` from bioconda, never redistributed. `resources/p450/housekeeping.yaml`: UniProtKB accessions and versions only (CC BY 4.0), PubMed ids, and KEGG's ortholog ids and definitions as its REST API answered (Kanehisa Laboratories; whether KEGG's terms allow committing them is the question T279 carries for its KO list, P4) |
 | ExPASy ENZYME (`enzyme.dat`, `enzclass.txt`, the release of 02-Sep-2026) | T489 | reference for the EC nomenclature, not a search: it checks the EC numbers the other annotators state (§25) and gives the IUBMB accepted name of an EC; supporting only (an EC never raises a level, §5 rule 3) | CC BY 4.0 (`enzyme.get`, the header of `enzyme.dat` and the Expasy resource page, read 2026-10-28); downloaded at setup, never shipped; attribution in `NOTICE` |
+| HIT-EC 2.0.0 (tag `v2.0.0`, commit `c4779b6cbd88`; the release asset `model.ckpt`) | T471 | secondary: a sequence-only EC predictor trained on UniProt, PDB and KEGG sequences, so its accuracy on a genome those hold is in-sample; E4, ML (P3), a vote in the EC consensus and nothing else (§26). Independent benchmarks find it less reliable than its paper does (EC-Bench, Davoudi et al. 2026, doi:10.1093/bioadv/vbag004; EnzymARC, Sartori et al. 2026, doi:10.64898/2026.08.21.746242) | code MIT (verified by T471 on 2026-10-28: the `LICENSE` of the tag, "Copyright (c) 2025 DataX Lab@University of Nevada, Las Vegas", the GitHub API and the repository's README; the paper's code-availability statement says MIT). The weights are the `model.ckpt` release asset of the same repository, which states no licence of its own; they are downloaded at setup, never redistributed |
 | opt-in tools T283–T291 | each card | measured by each card before it is wired | *unverified*, each card |
 
 ## 10. Benchmark data (T264)
@@ -3625,6 +3628,115 @@ rule as part of BGC Annotate. It is the first card of the EC lane (the EC consen
    the reference hits of the tree (checked offline, `reference_homology` could not be re-read on this host because its
    installed databases are of the earlier builder): 6,816 rows name an EC, 436 distinct ECs, 352 active, 83 partial
    (`1.1.1.-`, `1.-.-.-`) and 1 preliminary (`1.14.19.n5`), none transferred or deleted.
+
+## 26. The EC-predictor annotator (`ec_predictor_hitec`, T471)
+
+The annotator `ec_predictor_hitec` (`src/funsuite_bgc_np/bgc_annotate/hitec.py`; the release, setup, pre-flight and driver
+launcher in `src/funsuite_bgc_np/hitec.py`; the batch driver in `src/funsuite_bgc_np/hitec_driver.py`) is **default** (board
+decision 58, the user's answer U2 of 2026-10-28: "EC consensus is essential in BGC annotation. More EC sources are useful, and
+an EC predictor joins the consensus"; `--no-hitec`, `bgc_annotate.hitec.enabled: false` and a web job's JSON boolean `hitec`
+leave it out). It predicts the EC numbers of every protein of the consolidated BGCs (§1; decision 41's scope) with HIT-EC
+(Dumontet et al., *Nat. Commun.* 17:1146, 2026, doi:10.1038/s41467-026-68727-3), a hierarchical transformer that runs on a CPU
+and needs no embedding model and no structure. It writes evidence, never a role or a level (§3.3), and it is the ML voter of the
+EC consensus (P17, card T474): the first member of that family, with CLEAN and DeepECtransformer (card T286) later. Independent
+benchmarks (EC-Bench, Davoudi et al., *Bioinformatics Advances* 2026, doi:10.1093/bioadv/vbag004; EnzymARC, Sartori et al.,
+preprint 2026, doi:10.64898/2026.08.21.746242) find ML EC predictors less reliable than their papers do, which is why it **only
+votes**: its feature type `ec_prediction` is in the policies' `never_informs_level` (policy version 1.7.0), so it changes no gene's
+level or role (§5 rule 3).
+
+1. **The release** (read from the GitHub API and the files on 2026-10-28). Tag `v2.0.0` of `datax-lab/HIT-EC` is the commit
+   `c4779b6cbd88b90c92f1c4aeaafeee5c16d95645`; its release has one asset, `model.ckpt` (445,155,959 bytes, sha256
+   `f9e84975d7e06dbd2fd96e218ddad37fdab51c4ff2ee6d10b65b58b8fcbc9da8`, the API's own `digest`), and the tag's source archive
+   (`archive/refs/tags/v2.0.0.tar.gz`, 4,788,982 bytes, sha256 `80251e9f...0c8c`, the same bytes in two downloads) holds
+   `model/model.py` (upstream's class `Model`, a `pytorch_lightning.LightningModule`), `utils/tokenizer.pickle` (a pickled
+   `keras_preprocessing.text.Tokenizer`, character level, case-insensitive; `requirements.txt` does not list that package),
+   `utils/label_encoder.pkl` (a `LabelEncoder` of the 4,255 level-4 EC numbers) and `Demo.ipynb`. The code is **MIT**
+   ("Copyright (c) 2025 DataX Lab@University of Nevada, Las Vegas (UNLV)", the tag's `LICENSE` and README; the paper's
+   code-availability statement says MIT); the weights are the release asset, which states no licence of its own and is taken to
+   come under the repository's (§9; `NOTICE`). `data/SwissProt_PDB_2022.csv` of the archive is a git-lfs pointer and
+   `data/new-28245.fasta` the authors' external set (28,245 sequences with their ECs), neither installed.
+2. **The installation** (setup tool `hitec`, `hitec.bootstrap_hitec`, `FUNSUITE_HITEC_DIR`, default `third_party/hitec`; helper
+   environment `funsuite-hitec`, `FUNSUITE_HITEC_ENV`, `workflow/envs/hitec.yaml`). Setup downloads the checkpoint and the archive,
+   checks each against the size and sha256 pinned in `hitec.py`, and keeps of the archive only the four files a run reads
+   (`LICENSE`, `model/model.py`, `utils/label_encoder.pkl`, `utils/tokenizer.pickle`: looked up by member name and written to
+   fixed targets, so no path of the archive is ever written, each pinned by size and sha256), after checking that the archive's
+   global header names the pinned commit. The pre-flight (`check_tool_health("hitec")`, run by every path) checks the five files
+   by size and sha256 (about a second) and the environment's packages at their pinned versions; it loads no model and downloads
+   nothing.
+3. **The environment, and why it is not the authors'** (card T471, measured 2026-10-28). The authors' `requirements.txt` pins
+   python 3.9.16, torch 1.13.1, pytorch-lightning 1.9.0, numpy 1.23.5, scikit-learn 1.2.2 and tqdm 4.65.0. Python 3.9 is past its end
+   of life, so the checkpoint was first run on the current stack and compared with the authors' (built here from PyPI wheels, since
+   conda-forge's osx-arm64 torch 1.13.1 has no `torch.distributed`, which pytorch-lightning 1.9.0 imports): on 150 proteins of the
+   authors' external set (a seeded sample of its single-EC sequences of at most 1,000 residues), **python 3.12.16 with torch 2.14.1
+   and pytorch-lightning 2.6.6 gives every one of the 4,602 class probabilities of each protein within 3.9e-6 of the authors'
+   stack** (the mean over proteins of the largest difference is 2.4e-7), **0 of 690,300 threshold decisions at 0.4 differ** and the
+   level-4 top-1 class is the same for 150 of 150 (top-1 equal to the true prefix at levels 1 to 4: 145, 130, 131 and 115 of 150, on
+   both stacks). So the pins are the current ones and no exception to the latest-release rule is taken. torch 2.6 and later read a
+   Lightning checkpoint only with `torch.load(weights_only=False)`, which the driver passes for this one sha256-pinned file.
+   Speed: conda-forge's osx-arm64 torch uses OpenBLAS (0.74 s per 1,023-residue window on 3 threads, a Mac under load) where the
+   authors' 1.13.1 wheel used Accelerate (0.17 s); `libblas=*=*accelerate` in the environment gives 0.17 s again with the same
+   probabilities, and linux-64 and osx-64 resolve to MKL builds. The spec stays one file for the three platforms.
+4. **What the driver does** (`hitec_driver.py`, run as `python -I -B hitec_driver.py <request.json> <response.json>` with the
+   environment's interpreter, one process per runner chunk). It imports upstream's `model.model.Model` unchanged, builds it with
+   the configuration of `Demo.ipynb` (`ah` 2, `dr` 0.1, `beta` 0.59, `output_dims` [7, 72, 268, 4255]), loads the checkpoint's
+   `state_dict`, tokenizes with upstream's pickled tokenizer (a residue it does not know, such as `U` or `*`, is dropped, as in the
+   demo), puts the token 22 in front and pads with zeros to the model's 1,024 positions, and calls `model(x, mode='infer')` under
+   `torch.no_grad()`: the 4,602 outputs are the four levels' logits, a sigmoid each. Nothing of the architecture is rewritten.
+   - *Windowing* (`funsuite-heuristic:hitec-windowing`). Upstream cannot score a protein of more than 1,023 residues (the
+     positional table has 1,024 rows). Such a protein is cut in windows of `TOOL_DEFAULTS["hitec"]["max_tokens"]` (1,023)
+     residues every `stride` (512) residues, the last window ending at the C-terminus, each window is scored as above and each
+     class keeps its **maximum** probability over the windows. A protein that fits is one window and upstream's own answer. The
+     row's `windowed` and `n_windows` say it.
+   - *The names of levels 1 to 3.* The release ships the level-4 classes only; the classes of levels 1 to 3 are the sorted
+     distinct prefixes of the 4,255 (7, 72 and 268, the heads of the checkpoint: the driver refuses any other count). That this is
+     the model's own order was measured: top-1 equal to the true prefix at level 1 to 3 of 145, 130 and 131 of 150 proteins with
+     that order, against 17, 0 and 0 with the reversed order and 7, 25 and 0 with a shuffled one.
+5. **The rule and the rows.** `TOOL_DEFAULTS["bgc_annotate"]["hitec_min_probability"]` is 0.4, the threshold upstream's demo applies
+   to the level-4 probabilities (`thresh=0.4`, `probs_l4 > thresh`: strictly above). A protein gets one `ec_prediction` row for
+   each level-4 class above it, a **complete EC** (`feature_id` `EC:3.2.1.4`, `depth` 4). A protein with none gets, from the
+   **deepest level that has a class above 0.4**, one row per such class, a **partial EC** (`EC:3.2.1.-`, `EC:3.2.-.-`,
+   `EC:3.-.-.-`, `depth` 3 to 1): the partial rule is FunSuite's (`partial_method` `funsuite-heuristic:hitec-partial-ec`; upstream
+   gives no rule below level 4), and a protein with no class above 0.4 at any level **abstains** (no row: "searched, no hit"). A row:
+   `tool` `HIT-EC`, `tool_version` `2.0.0` (`version_source` `pinned`: the model exposes none), `method` `upstream:hit-ec@2.0.0`,
+   `db_name` `HIT-EC checkpoint (model.ckpt)`, `db_version` `v2.0.0` (the database record carries the checkpoint's sha256),
+   `score` the class's probability (`score_kind` `probability`), no position, evidence class `ml_prediction`, level hint **E4**
+   (§5: an ML prediction is at most E4, P3). Qualifiers: `ec`, `depth`, `complete`, `rank` (by decreasing probability among the
+   rows of the protein), `level_probabilities` (the probability of each ancestor class down to the row's own, from the same
+   per-class maxima), `model` (`HIT-EC 2.0.0`), `threshold`, `threshold_rule`, `partial_method`, `windowed`, `n_windows`,
+   `windowing_method`, `tokens` and `level_rule`. The EC's status in the ENZYME nomenclature (a transferred or deleted number) is
+   card T489's and T474's: the row records the number the model gave and nothing else.
+6. **Cache and wiring.** The runner caches by sequence key and chunk (250 proteins a chunk, each with every CPU: one driver
+   process per chunk, the checkpoint loaded once in it, 1.6 to 2.0 s). The cache key is the tool version, the checkpoint's
+   database record and the parameters: the threshold, `max_tokens`, `stride`, `batch_size` (a batch can change a probability in
+   the sixth digit), the checkpoint's sha256, the upstream commit, the four code files' sha256 and `ROWS_VERSION`, so a changed
+   number scores every protein again. The driver's whole answer for the chunk (every protein's tokens, windows and the classes
+   above the threshold, the abstentions too) is kept in `raw/ec_predictor_hitec/<chunk>/hitec_answer.json`, which the summary
+   reads (`chunk_dirs`). The three paths: CLI (`funsuite bgc-annotate`, default; `--no-hitec`; the standalone `funsuite hitec`
+   writes `<sample>/hitec/hitec.tsv`, `hitec.json` and `raw/`; `funsuite bootstrap-hitec`), Snakemake (`ec_predictor_hitec` in
+   `tools.bgc_annotate`, `bgc_annotate.hitec.enabled`, the `HitecAdapter` registered as `hitec`, `timeouts.hitec`, the `onstart` gate
+   through `required_tools_for_step`) and the web runner (`hitec` JSON boolean, `metadata.parameters.bgc_annotate.ec_predictor_hitec`
+   with `requested`, the version, commit, checkpoint sha256 and options; `launcher_tool_availability()["hitec"]`). Pre-flight
+   requires `hitec` (`required_tools_for_step`) unless the run leaves the annotator out.
+7. **Leakage.** HIT-EC was trained on UniProt, PDB and KEGG sequences, so its accuracy on a genome whose proteins those hold
+   (*A. fumigatus* Af293 is) is in-sample, as f-BGM's and FunBGCeX's is on their training data. T441's hold-out modes filter the
+   *reference databases* the annotators search (§17.3, §21), not a model's training data, so no filter applies to these rows; the
+   rows carry the model's probability and say nothing about its training set.
+8. **Measured** (card T471, 2026-10-28, branch `t471-hit-ec-annotator`, `funsuite bgc-annotate --annotators ec_predictor_hitec` on a
+   copy of the Af293 tree of 2026-10-23, 4 threads on a Mac running other jobs, the OpenBLAS build of the environment). The
+   1,065 distinct BGC proteins (1,066 genes, 53 BGCs) were scored in **14.8 minutes** (885 s over 5 chunks; 1,242 windows, 0.71 s per
+   window) with a **peak resident memory of 2.25 GB** (the process tree, polled every 2 s). 78 proteins were windowed (more than
+   1,023 residues). **196 proteins** (196 genes) have a complete EC (211 rows, 133 distinct numbers; the commonest `EC:2.3.2.27`,
+   RING-type E3 ubiquitin ligases, on 37 genes), **681** a partial EC only, and **188** abstained: 950 rows on 877 of 1,066 genes
+   (by depth: 353 at level 1, 132 at level 2, 254 at level 3, 211 at level 4). A depth-1 call (`EC:2.-.-.-`) on a protein that is
+   no enzyme is weak evidence; whether the consensus (T474) counts partial votes at all, and from which depth, is calibrated by T441
+   on the gold set. **No role and no level changed**: the real rows of the 13 annotators of 2026-10-23 (112,075 rows) were
+   reconciled with and without these rows under policy 1.7.0, and of 1,066 genes none changed role, level, class, integrity, flag or
+   conflict (E1 72, E2 9, E3 948, E5 37 on both sides); the only text that differs is the gene summary's count of annotators that
+   ran (13 and 14) and `tools_run`, and a BGC summary's `tools_run`.
+9. **Not done** (card T497 and the EC lane): the EC consensus that reads these rows (T474, P17); the ENZYME status of the
+   numbers (T489); a launcher checkbox and a readiness notice for `hitec` (the backend answers `hitec` in
+   `launcher_tool_availability()` and takes the JSON boolean; no frontend reads either yet); a faster macOS build of the
+   environment (`libblas=*=*accelerate`).
 
 ## Status level (T452)
 

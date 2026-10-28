@@ -28,6 +28,7 @@ try:
         EggnogAdapter,
         FbgmAdapter,
         FunBgcExAdapter,
+        HitecAdapter,
         IcsBgcAdapter,
         InterProScanAdapter,
         MasprAdapter,
@@ -72,6 +73,7 @@ except (ImportError, ValueError):
         EggnogAdapter,
         FbgmAdapter,
         FunBgcExAdapter,
+        HitecAdapter,
         IcsBgcAdapter,
         InterProScanAdapter,
         MasprAdapter,
@@ -179,6 +181,10 @@ class ToolAdapterFactory:
         # installs), on a sample's BGC proteins or a protein FASTA. Standalone: the bgc_annotate rule runs the same search as
         # its opt-in cupp annotator when bgc_annotate.cupp.enabled is true.
         "cupp": CuppAdapter,
+        # HIT-EC (T471): `funsuite hitec`, HIT-EC 2.0.0 (funsuite-hitec) with the checkpoint and code `funsuite setup --tools hitec`
+        # installs, on a sample's BGC proteins or a protein FASTA. Standalone: the bgc_annotate rule runs the same scoring as its
+        # ec_predictor_hitec annotator (on by default; bgc_annotate.hitec.enabled: false turns it off).
+        "hitec": HitecAdapter,
         # MEROPS (T273): `funsuite merops`, DIAMOND (funsuite-mibig-blast) against the MEROPS peptidase and inhibitor units
         # `funsuite setup --tools merops` builds, on a sample's BGC proteins or a protein FASTA. Standalone: the bgc_annotate
         # rule runs the same search as its merops annotator.

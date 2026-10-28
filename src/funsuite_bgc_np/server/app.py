@@ -1050,6 +1050,14 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
             self.send_error_json(f"cupp must be true or false, not {cupp!r}", status=400)
             return
 
+        # HIT-EC (T471, decision 58): an explicit JSON boolean, ON unless sent as false. False leaves BGC Annotate's default-on
+        # ec_predictor_hitec annotator (HIT-EC 2.0.0, run locally: nothing is sent anywhere) out of the job; anything but true or
+        # false is refused, never coerced. The web job always runs BGC Annotate, so it always applies.
+        hitec = data.get("hitec", True)
+        if not isinstance(hitec, bool):
+            self.send_error_json(f"hitec must be true or false, not {hitec!r}", status=400)
+            return
+
         job_id = launch_pipeline_async(
             sample_name=sample_name,
             input_folder=input_path,
@@ -1065,6 +1073,7 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
             chamois=chamois,
             paras=paras,
             cupp=cupp,
+            hitec=hitec,
             job_manager=self.job_manager,
         )
         if cpus < requested_cpus:
