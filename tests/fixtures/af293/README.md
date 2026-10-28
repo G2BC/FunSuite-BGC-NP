@@ -14,7 +14,8 @@ what the file states. Nothing in the audit's 19 columns was changed.
 | `build_locus_tags.py` | rebuilds the table from the RefSeq GFF3 (`python build_locus_tags.py <gff3> [--check]`); standard library only, downloads nothing |
 
 Tests: `tests/test_af293_ground_truth.py` (schema, unit tier; the loader is `tests/af293_ground_truth.py`) and, on a host that
-has the genome, its integration test, which rebuilds the table from the real GFF3:
+has the genome, its integration test, which rebuilds the table from the real GFF3 (the scientific regression test that reads a
+results tree is described under *Regression test* below):
 
 ```bash
 FUNSUITE_AF293_GFF3=data/genomes/GCF_000002655.1/GCF_000002655.1_ASM265v1_genomic.gff \
@@ -124,6 +125,56 @@ paper's DOI and title, and for a boundary class the experiment that delimits it.
 - A new cluster needs a primary DOI with its title, its RefSeq locus tags (rebuild `af293_locus_tags.tsv` with
   `build_locus_tags.py` and the GFF3), its evidence class and its checks.
 - The files are ignored by `.gitignore` (`*.csv`, `*.tsv`): add them with `git add -f`.
+
+## Regression test (T449 part (b))
+
+`tests/test_af293_regression.py` (integration tier) measures a real results tree of Af293 against this ground truth; its
+metrics are the pure functions of `tests/af293_metrics.py` (unit-tested on synthetic data in `tests/test_af293_metrics.py`,
+and checked against the audit: on the tree below they reproduce, for all 21 clusters, the best BGC, Jaccard, extra and missing
+genes of `audit_2026-10-23/af293_mining_benchmark.csv`, "Consolidated_*"). It reads `consolidated/fungi_bgc_consolidated.{json,tsv,gff3}`,
+`antismash/*.region*.gbk` and `chemical_structure/structure_routes.tsv`, read-only, from the directory named by
+`FUNSUITE_AF293_RESULTS`; unset, the module skips, naming the variable.
+
+```bash
+FUNSUITE_AF293_RESULTS=/path/to/GCF_000002655.1 python -m pytest tests/test_af293_regression.py -m integration -q
+```
+
+**A current tree.** The author's host tree (`results/GCF_000002655.1`, written 2026-10-22) predates T447 (annotators are not
+detectors: its TSV and GFF3 still count CoreFinder, so `test_the_tsv_and_gff3_count_detectors_only` fails with 159 mismatches,
+which is the right answer) and T442. Re-run the consolidation alone on a **copy**, with the checkout's code (about 15 seconds:
+BiG-SCAPE and CoreFinder are reused, the MIBiG search takes seconds); the copy's directory must be named `GCF_000002655.1`,
+because CoreFinder's summary is keyed by the sample name (under another name CoreFinder runs again: minutes and 6 GB):
+
+```bash
+mkdir -p /tmp/af293 && rsync -a --exclude bgc_annotate results/GCF_000002655.1/ /tmp/af293/GCF_000002655.1/
+funsuite consolidate /tmp/af293/GCF_000002655.1 --assembly data/genomes/GCF_000002655.1/GCF_000002655.1.gbff \
+  --run-corefinder --log-dir /tmp/af293/logs
+funsuite chemical-structure /tmp/af293/GCF_000002655.1 --skip-bgc-map --cpus 4 --log-dir /tmp/af293/logs   # 7 s, 0.85 GB
+FUNSUITE_AF293_RESULTS=/tmp/af293/GCF_000002655.1 python -m pytest tests/test_af293_regression.py -m integration -q
+```
+
+The re-run gave the same 53 BGCs (ids, spans and gene sets) as the old tree; only the TSV and GFF3 changed. Chemical Structure
+re-run on the copy with the T442 fix (RAIChU on, BGC-MAP skipped, no PARAS: 7 s, 0.85 GB; `FUNSUITE_RAICHU_ENV` and, from a
+worktree, `FUNSUITE_STACHELHAUS_NN_DIR` set) writes a `structure_routes.tsv` that is **byte-identical** to the 2026-10-22 one, so
+the gliotoxin route tests read the same values on either.
+
+**What is pinned.** Right today, so a floor or ceiling (a regression fails): the backbone gene of all 21 clusters is inside a
+consensus BGC and every gene of the cluster is in its best BGC; the boundary Jaccard of each of the 19 bounded clusters
+(`JACCARD_FLOORS`, median 0.2586, floor 0.258; the consensus is a union, so it adds a median of 22 genes: audit C02); no cluster
+is split; no more than the one known merge; every BGC's `tool_count`, `tools` and tier count detectors only, in the JSON, the TSV
+and the GFF3 (T447); 43 antiSMASH region files all read, 16 with a fuzzy bound, the gliotoxin region `NC_007199.1.region004`
+starting `<2273972`, 8 of the 21 clusters in a fuzzy region (T442); the 158 genes of the clusters are the RefSeq CDS extents,
+1-based inclusive, with RefSeq's strand; the gliotoxin cores `AFUA_6G09610` and gliP are `A_ASSEMBLE` at core scope.
+Wrong today and fixed by a later card, so `xfail(strict=True)` (the card flips it to a plain assertion when it lands):
+
+| test | wrong today | card |
+| --- | --- | --- |
+| `test_no_bgc_merges_two_characterised_clusters` | one BGC (`BGC_050_NC_007201.1`, found by its genes, not its id) holds the backbones of the fumagillin, pseurotin and fumitremorgin clusters | T443 (audit C02) |
+| `test_the_gliotoxin_locus_keeps_the_route_its_cores_allow` | the gliotoxin locus is `B_CLASS`, `mixed_locus = true`, because the union swept in the terpene synthase `AFUA_6G09770` | T443 (audit CHEM-03; the T442 fix leaves the routes of this genome unchanged) |
+
+T443's own acceptance (core median Jaccard 0.60 or more) is on held-out genomes and on a `core_*` extent that does not exist
+yet: the Af293 Jaccard measured here is the envelope's, and the core needs its own measurement once the fields exist
+(`match_clusters` takes any gene set per BGC).
 
 ## Not done here
 

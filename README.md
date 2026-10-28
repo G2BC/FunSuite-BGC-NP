@@ -142,6 +142,7 @@ FunSuite-BGC-NP/
 │   ├── conftest.py             # Test tiers: unit (default), heuristic, integration; clears the host's FUNSUITE_* variables for the unit tier
 │   ├── test_host_environment.py # Pins that clearing (hostile values, prefix, scan of the variables src/ reads)
 │   ├── fixtures/               # Real upstream outputs the parser tests read (README.md: provenance)
+│   ├── test_af293_regression.py # Integration: the Af293 results tree (FUNSUITE_AF293_RESULTS) against the 21 characterised clusters of tests/fixtures/af293/ (T449, T459)
 │   ├── test_consolidator.py    # Unit & integration tests for consensus engine
 │   ├── test_consolidation.py   # Full pipeline backward compatibility tests
 │   ├── test_chemical_structure.py           # Chemical Structure test suite
