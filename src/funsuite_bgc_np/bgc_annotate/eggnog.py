@@ -54,6 +54,7 @@ from typing import Any
 
 from ..annotation_contract import vocabulary
 from ..consolidation.models import AnnotationDatabase, upstream_method
+from .. import ec_nomenclature as ecn
 from .. import eggnog as eg
 from .annotator import (
     Annotator,
@@ -310,7 +311,8 @@ class EggnogMapper(Annotator):
 
     name = ANNOTATOR
     tool = eg.TOOL_NAME
-    required_tools = (eg.TOOL,)  # the funsuite-eggnog env and the data of funsuite setup --tools eggnog
+    required_tools = (eg.TOOL, ecn.TOOL)  # the funsuite-eggnog env and the data of funsuite setup --tools eggnog; the ENZYME release that checks its ECs
+    ec_fields = {"ec_number": ("feature_id",)}  # T489: each row is one EC, checked against ENZYME by the runner
     chunk_size = 2000
     cpus_per_chunk = None
 

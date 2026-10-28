@@ -71,6 +71,10 @@ STATUS_QUALIFIER = "ec_status"
 NORMALISED_QUALIFIER = "ec_normalised"
 REASON_QUALIFIER = "ec_reason"
 RELEASE_QUALIFIER = "enzyme_release"
+METHOD_QUALIFIER = "ec_check_method"
+#: The method of the stamps (a FunSuite rule over the ENZYME release, never the upstream tool's answer): the transfer, deletion and
+#: partial-EC rules of the *R. edulis* annotation (Methods Report v2 §12).
+CHECK_METHOD = "funsuite-heuristic:enzyme-ec-normalise"
 
 _FIELD = r"(?:0|[1-9]\d*)"
 _SERIAL = r"(?:n[1-9]\d*|0|[1-9]\d*)"
@@ -559,8 +563,42 @@ def stamp_row(
         if reasons:
             qualifiers[REASON_QUALIFIER] = reasons
     qualifiers[RELEASE_QUALIFIER] = nomenclature.release
+    qualifiers[METHOD_QUALIFIER] = CHECK_METHOD
     out["qualifiers"] = qualifiers
     return out, checks
+
+
+#: The most ECs a summary lists by name as changed or dropped.
+SUMMARY_LISTED = 100
+
+
+def check_summary(nomenclature: Nomenclature, rows_with_ec: int, checks: Iterable[EcCheck], sha256: str | None = None) -> dict[str, Any]:
+    """What a run recorded of its EC checks, for the annotator's summary: the release, the rows that name an EC, the distinct ECs
+    by status (:data:`KINDS` order) and the distinct ECs the check changed or dropped (a transfer followed, a deleted,
+    ambiguous or unknown EC: ``ec``, ``status``, ``normalised``, ``reason``; at most :data:`SUMMARY_LISTED`, ``changed_listed``
+    says how many)."""
+    distinct: dict[str, EcCheck] = {}
+    for check in checks:
+        distinct.setdefault(check.ec, check)
+    by_status = {kind: 0 for kind in KINDS}
+    for check in distinct.values():
+        by_status[check.status] = by_status.get(check.status, 0) + 1
+    changed = sorted((c for c in distinct.values() if c.normalised != c.ec), key=lambda c: c.ec)
+    return {
+        "source": "ExPASy ENZYME",
+        "release": nomenclature.release,
+        "release_label": nomenclature.release_label,
+        "enzyme_dat_sha256": sha256,
+        "method": CHECK_METHOD,
+        "rows_with_ec": rows_with_ec,
+        "distinct_ecs": len(distinct),
+        "distinct_ecs_by_status": by_status,
+        "changed_or_dropped": len(changed),
+        "changed_listed": min(len(changed), SUMMARY_LISTED),
+        "changed": [
+            {"ec": c.ec, "status": c.status, "normalised": c.normalised, "reason": c.reason} for c in changed[:SUMMARY_LISTED]
+        ],
+    }
 
 
 def kept_ec(qualifiers: Mapping[str, Any], written: str) -> tuple[str | None, bool]:
@@ -575,6 +613,7 @@ def kept_ec(qualifiers: Mapping[str, Any], written: str) -> tuple[str | None, bo
 __all__ = [
     "ACTIVE",
     "AMBIGUOUS_TRANSFER",
+    "CHECK_METHOD",
     "CLASSES_FILE",
     "DELETED",
     "ENTRIES_FILE",
@@ -586,6 +625,7 @@ __all__ = [
     "EnzymeNotInstalled",
     "KINDS",
     "MANIFEST_FILE",
+    "METHOD_QUALIFIER",
     "NORMALISED_QUALIFIER",
     "Nomenclature",
     "PARTIAL",
@@ -601,6 +641,7 @@ __all__ = [
     "TRANSFER_TARGET_UNKNOWN",
     "UNKNOWN",
     "canonical",
+    "check_summary",
     "depth",
     "enzyme_root",
     "find_ecs",

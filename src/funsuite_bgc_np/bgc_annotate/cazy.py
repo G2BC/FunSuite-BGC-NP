@@ -48,6 +48,7 @@ from pathlib import Path
 from typing import Any
 
 from .. import dbcan as db
+from .. import ec_nomenclature as ecn
 from ..annotation_contract import vocabulary
 from ..consolidation.models import AnnotationDatabase, upstream_method
 from ..defaults import TOOL_DEFAULTS
@@ -346,7 +347,8 @@ class Dbcan(Annotator):
 
     name = ANNOTATOR
     tool = db.TOOL_NAME
-    required_tools = (db.TOOL,)  # the funsuite-dbcan env and the databases of funsuite setup --tools dbcan
+    required_tools = (db.TOOL, ecn.TOOL)  # the funsuite-dbcan env and the databases of funsuite setup --tools dbcan; the ENZYME release that checks its ECs
+    ec_fields = {"cazy_subfamily": ("qualifiers.ec",)}  # T489: the ECs of a dbCAN-sub domain, checked against ENZYME by the runner
     chunk_size = 2000
     cpus_per_chunk = None
 
