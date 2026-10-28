@@ -1818,12 +1818,15 @@ class TestConsolidationIntegration:
                 mix=False,
                 version="2.0.3",
                 reused=False,
+                mibig_version=kwargs["mibig_version"],
             )
 
         def fake_parse(bs_dir, cutoff, run_label, mix):
             (stem,) = seen["stems"]
             edge = {"source": stem, "target": "fbgm_scaffold_9_bgc_1", "distance": 0.2, "jaccard": 0.9, "adjacency": 0.5, "dss": 0.8, "bin": "NRPS"}
-            return {stem: "FAM_00001"}, [edge]
+            # T451: the candidate's family holds two MIBiG entries, one of them with a pair BiG-SCAPE wrote
+            ref_edge = {"source": stem, "target": "BGC0000042", "distance": 0.12, "jaccard": 0.8, "adjacency": 0.7, "dss": 0.9, "bin": "NRPS"}
+            return {stem: "FAM_00001", "BGC0000042": "FAM_00001", "BGC0000007": "FAM_00001"}, [edge, ref_edge]
 
         monkeypatch.setattr("funsuite_bgc_np.consolidation.etl.run_bigscape", fake_run)
         monkeypatch.setattr("funsuite_bgc_np.consolidation.etl.parse_bigscape_results", fake_parse)
@@ -1841,8 +1844,18 @@ class TestConsolidationIntegration:
         assert f"{stem}: 1 CDS left out of the BiG-SCAPE input: GENE_E2: no derivable translation (internal stop codon)" in warnings
         assert seen["kwargs"]["label"] == "funsuite_candidates"
         assert seen["kwargs"]["classify"] == "category" and seen["kwargs"]["cutoff"] == 0.30
+        assert seen["kwargs"]["mibig_version"] == "4.0"  # T451: every consolidation run compares with the MIBiG set
         (bgc,) = report.bgcs
-        assert bgc.gcf_id == "FAM_00001"
+        # T451 (decision 56): one genome reports no gcf_id; the entries of its family are its reference_family
+        assert bgc.gcf_id is None and "gcf_id" not in bgc.metadata
+        assert bgc.reference_family is not None
+        assert bgc.reference_family.method == "upstream:big-scape@2.0.3"
+        assert (bgc.reference_family.mibig_version, bgc.reference_family.cutoff) == ("4.0", 0.30)
+        assert bgc.reference_family.family_ids == ["FAM_00001"]
+        assert [(m.accession, m.distance, m.via_records) for m in bgc.reference_family.references] == [
+            ("BGC0000042", 0.12, [stem]),
+            ("BGC0000007", None, [stem]),
+        ]
         meta = report.metadata["bigscape"]
         assert meta["status"] == "completed" and meta["method"] == "upstream:big-scape@2.0.3"
         assert meta["output_dir"] == str(out / "bigscape")
@@ -1853,11 +1866,14 @@ class TestConsolidationIntegration:
             1,
             1,
         )
-        (edge,) = meta["edges"]
+        assert (meta["genomes"], meta["gcf_reported"], meta["mibig_version"]) == (1, False, "4.0")
+        assert "one genome" in meta["gcf_reason"] and "reference_family" in meta["gcf_reason"]
+        assert (meta["bgcs_with_reference_family"], meta["reference_entries"]) == (1, 2)
+        (edge,) = meta["edges"]  # the pair with the MIBiG entry is not a candidate pair
         assert edge["source_bgc"] == bgc.consolidated_id
         assert edge["target_bgc"] is None  # no consolidated BGC holds that record
         saved = (sample_dir / "consolidated" / "fungi_bgc_consolidated.json").read_text()
-        assert '"source_bgc"' in saved and "upstream:big-scape@2.0.3" in saved
+        assert '"source_bgc"' in saved and "upstream:big-scape@2.0.3" in saved and '"reference_family"' in saved
 
     def test_cli_consolidate_forwards_the_bigscape_and_mibig_settings(self, tmp_path: Path, monkeypatch):
         """T62: `funsuite consolidate --bigscape-cutoff/--bigscape-classify/--mibig-evalue` reach

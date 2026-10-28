@@ -284,6 +284,17 @@ def _hermetic_home(
     monkeypatch.setenv("USERPROFILE", str(home))
 
 
+@pytest.fixture(autouse=True)
+def _mibig_references_installed(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
+    """BiG-SCAPE's MIBiG reference set is a ``funsuite setup`` asset (T451): a unit test has none, so the pre-flight's answer
+    (``bigscape.mibig_references_problem``) is "installed" unless the test is about that check itself
+    (``@pytest.mark.real_mibig_check``), which sets up its own small set. Integration tests keep the host's.
+    """
+    if request.node.get_closest_marker("integration") is not None or request.node.get_closest_marker("real_mibig_check"):
+        return
+    monkeypatch.setattr("funsuite_bgc_np.bigscape.mibig_references_problem", lambda *args, **kwargs: None)
+
+
 @pytest.hookimpl(wrapper=True)
 def pytest_runtest_makereport(item: pytest.Item, call: pytest.CallInfo[None]) -> pytest.TestReport:
     report = yield

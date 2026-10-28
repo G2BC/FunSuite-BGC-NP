@@ -1195,6 +1195,15 @@ def check_tool_health(
             status["assets"]["reference_dir"] = False
             status["ready"] = False
             status["errors"].append(str(err))
+        # The MIBiG set every run compares with (T451): the pinned release, every file at its recorded size (`funsuite setup`
+        # compares each file's sha256 when it installs the set) and BiG-SCAPE's own package directory linked to it.
+        from .bigscape import mibig_references_problem
+
+        mibig_problem = mibig_references_problem()
+        status["assets"]["mibig_references"] = mibig_problem is None
+        if mibig_problem:
+            status["ready"] = False
+            status["errors"].append(mibig_problem)
 
     elif name == "mibig_blast":
         # KnownClusterBlast runs DIAMOND (FUNSUITE_MIBIG_BLAST_ENV, else this environment)
@@ -1904,7 +1913,7 @@ def _download_stachelhaus_reference(target: Path, reporter: PipelineReporter | N
 
 
 def bootstrap_bigscape(reporter: PipelineReporter | None = None) -> bool:
-    """Verify BiG-SCAPE 2 and the Pfam-A.hmm it reads, pressing that file when needed.
+    """Verify BiG-SCAPE 2 and the Pfam-A.hmm it reads, pressing that file when needed, and install its MIBiG set (T451).
 
     The Pfam-A.hmm is antiSMASH's (``download-antismash-databases`` presses it) unless
     ``FUNSUITE_PFAM_PATH`` / ``PFAM_PATH`` names another, which is then the only one considered
@@ -1914,12 +1923,19 @@ def bootstrap_bigscape(reporter: PipelineReporter | None = None) -> bool:
     retired ``FUNSUITE_BIGSCAPE_MIBIG`` is set (T130).
     """
     from .bigscape import (
+        bigscape_runtime_problem,
         find_pfam_database,
+        install_mibig_references,
         pfam_is_pressed,
         press_pfam,
         verify_bigscape_dependencies,
     )
 
+    # The MIBiG set is installed before the verification that requires it: BiG-SCAPE and its runtime come first.
+    runtime_problem = bigscape_runtime_problem()
+    if runtime_problem:
+        raise RuntimeError(runtime_problem)
+    install_mibig_references(reporter=reporter)
     verify_bigscape_dependencies()
     pfam = find_pfam_database()
     if not pfam_is_pressed(pfam):

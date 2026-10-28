@@ -42,6 +42,9 @@ import re
 import shutil
 import sqlite3
 import sys
+import tarfile
+import tempfile
+import urllib.request
 from collections.abc import Iterable
 from contextlib import closing
 from dataclasses import dataclass, field
@@ -56,12 +59,13 @@ from .base import NON_MINING_RESULT_DIRS, declared_directories
 from .defaults import TOOL_DEFAULTS, resolve_cpus
 from .mining import antismash_database_dir
 from .reporting import PipelineReporter, TimeLimit, run_process
-from .tool_assets import HOME, default_asset_root
+from .tool_assets import HOME, asset_root_hint, default_asset_root, tool_asset_root
 from .tool_envs import (
     distribution_version,
     env_bin_dir,
     env_prefix,
     env_python,
+    module_location,
     tool_subprocess_env,
     unset_variable_note,
 )
@@ -128,6 +132,8 @@ class BigscapeRun:
     version: str
     reused: bool
     command: list[str] = field(default_factory=list)
+    #: The MIBiG release BiG-SCAPE compared the input with (``--mibig-version``), ``None`` for a run without references.
+    mibig_version: str | None = None
 
     @property
     def cutoff_dir(self) -> Path:
@@ -275,7 +281,9 @@ def verify_bigscape_dependencies(pfam_path: Path | None = None, reference_dir: P
     Raises:
         RuntimeError: If the ``big_scape`` package is missing or not version 2, its SQLAlchemy is
             outside the supported range, Pfam-A.hmm is missing, an explicit reference directory
-            holds no ``.gbk`` file, or the retired ``FUNSUITE_BIGSCAPE_MIBIG`` is set (T130).
+            holds no ``.gbk`` file, the retired ``FUNSUITE_BIGSCAPE_MIBIG`` is set (T130), or the
+            MIBiG reference set every run compares with (T451, :func:`mibig_references_problem`) is
+            not installed.
     """
     problem = bigscape_runtime_problem()
     if problem:
@@ -289,6 +297,9 @@ def verify_bigscape_dependencies(pfam_path: Path | None = None, reference_dir: P
         find_bigscape_reference_dir(reference_dir)
     except (FileNotFoundError, RetiredVariableError) as err:
         raise RuntimeError(f"BiG-SCAPE reference directory verification failed: {err}") from err
+    mibig_problem = mibig_references_problem()
+    if mibig_problem:
+        raise RuntimeError(f"BiG-SCAPE MIBiG reference verification failed: {mibig_problem}")
 
 
 #: Variables naming the Pfam-A.hmm BiG-SCAPE reads, in precedence order (T99: used alone).
@@ -466,6 +477,263 @@ def find_bigscape_reference_dir(custom_dir: Path | None = None) -> Path | None:
         if _is_reference_dir(d):
             return d
     return None
+
+
+# ---------------------------------------------------------------------------
+# MIBiG references (T451, audit C12, decision 56 / Q9.3)
+# ---------------------------------------------------------------------------
+
+#: The MIBiG release BiG-SCAPE compares every run with (``--mibig-version``). It is the release FunSuite pins everywhere
+#: else (the characterized references of BGC Annotate, antiSMASH 8.0.4's KnownClusterBlast data); the antiSMASH team's
+#: processed GenBank set of that release is the only one BiG-SCAPE accepts (a raw MIBiG GenBank has no region features).
+#: There is no antiSMASH-processed 5.0 (``mibig_json_5.0rc1`` is JSON only).
+MIBIG_VERSION = "4.0"
+#: Why a single genome runs with references and reports a ``reference_family`` where the cohort reports a ``gcf_id``
+#: (decision 56, Q9.3): BiG-SCAPE's families of one genome are made of the tool predictions of that genome and of nothing
+#: else (the audit's 25 of 25 edges were the same locus seen by two tools), so they say nothing about a family. A family
+#: that holds a MIBiG entry does say something.
+GCF_MIN_GENOMES = 2
+#: ``FUNSUITE_BIGSCAPE_DIR`` (default ``third_party/bigscape``): the MIBiG GenBank set ``funsuite setup`` installs.
+BIGSCAPE_ASSET_TOOL = "bigscape"
+#: The directory name BiG-SCAPE 2.0.3 looks for below its own package directory (``file_input/load_files.py``
+#: ``get_mibig``: ``<big_scape>/MIBiG/mibig_antismash_<version>_gbk``). It uses a directory that is already there and
+#: downloads one only when it is missing, which a run must never do (``AGENTS.md``): setup installs it, the pre-flight
+#: refuses a run without it.
+MIBIG_SET_DIR = f"mibig_antismash_{MIBIG_VERSION}_gbk"
+MIBIG_MANIFEST_FILE = "funsuite_mibig_manifest.json"
+#: The release archive of the antiSMASH-processed MIBiG 4.0 (63.0 MiB, 2,632 ``BGC*.gbk``, processed with antiSMASH 8 beta
+#: 1, 2025-01-27). Size and sha256 are what ``funsuite setup`` checks before it extracts anything.
+MIBIG_ARCHIVE_NAME = "mibig_antismash_4.0_gbk_as8b1.tar.bz2"
+MIBIG_ARCHIVE_URL = f"https://dl.secondarymetabolites.org/mibig/{MIBIG_ARCHIVE_NAME}"
+MIBIG_ARCHIVE_SIZE = 66068532
+MIBIG_ARCHIVE_SHA256 = "cf7e27514197983c814fbe2b6ade68e723311d10e2f12b2583447192ad6d3310"
+MIBIG_ARCHIVE_TOP = "mibig_antismash_4.0_gbk_as8b1"
+MIBIG_RECORDS = 2632
+MIBIG_PROCESSED_WITH = "antiSMASH 8.0 beta 1 (as8b1)"
+MIBIG_LICENCE = "CC BY 4.0 (MIBiG's licence; the antiSMASH-processed files are derived from it)"
+MIBIG_REFERENCE_SET = f"MIBiG {MIBIG_VERSION}, antiSMASH-processed GenBank ({MIBIG_PROCESSED_WITH})"
+_MIBIG_ENTRY = re.compile(r"BGC\d{7}")
+_MIBIG_MEMBER = re.compile(rf"{re.escape(MIBIG_ARCHIVE_TOP)}/(?P<name>BGC\d{{7}}\.gbk)")
+SETUP_HINT_MIBIG = "Run 'funsuite setup --tools bigscape' (nothing is downloaded at run time)."
+
+
+def mibig_asset_root() -> Path:
+    """The directory ``funsuite setup`` installs the MIBiG set in: ``FUNSUITE_BIGSCAPE_DIR``, else ``third_party/bigscape``."""
+    return tool_asset_root(BIGSCAPE_ASSET_TOOL)
+
+
+def mibig_set_dir() -> Path:
+    return mibig_asset_root() / MIBIG_SET_DIR
+
+
+def is_mibig_record(stem: str) -> bool:
+    """True for the name BiG-SCAPE gives a MIBiG entry's record (the GenBank file stem: ``BGC0000001``)."""
+    return _MIBIG_ENTRY.fullmatch(stem) is not None
+
+
+def _sha256_stream(path: Path) -> str:
+    digest = hashlib.sha256()
+    with open(path, "rb") as fh:
+        for chunk in iter(lambda: fh.read(1 << 20), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def read_mibig_manifest(root: Path | None = None) -> dict[str, Any] | None:
+    """The manifest ``funsuite setup`` wrote beside the set, or ``None`` when it is missing or not a JSON object."""
+    path = (root or mibig_asset_root()) / MIBIG_MANIFEST_FILE
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def mibig_set_problem(*, deep: bool = False) -> str | None:
+    """Why the installed MIBiG GenBank set is not the pinned one, or ``None`` when it is.
+
+    A run checks the manifest (this release, this archive) and that every file it lists is there at its recorded size;
+    ``deep`` (``funsuite setup``) also compares each file's sha256.
+    """
+    root = mibig_asset_root()
+    where = f"{root}{asset_root_hint(BIGSCAPE_ASSET_TOOL)}"
+    manifest = read_mibig_manifest(root)
+    if manifest is None:
+        return (
+            f"The MIBiG {MIBIG_VERSION} reference set of BiG-SCAPE is not installed ({where} has no {MIBIG_MANIFEST_FILE}). "
+            f"Every BiG-SCAPE run compares the genome with it (T451). {SETUP_HINT_MIBIG}"
+        )
+    source = manifest.get("source") or {}
+    if manifest.get("mibig_version") != MIBIG_VERSION or source.get("sha256") != MIBIG_ARCHIVE_SHA256:
+        return (
+            f"The MIBiG set in {where} is release {manifest.get('mibig_version')!r} from archive sha256 "
+            f"{source.get('sha256')!r}, not the pinned MIBiG {MIBIG_VERSION} ({MIBIG_ARCHIVE_NAME}, sha256 "
+            f"{MIBIG_ARCHIVE_SHA256}). {SETUP_HINT_MIBIG}"
+        )
+    files = manifest.get("files")
+    directory = root / str(manifest.get("directory") or MIBIG_SET_DIR)
+    if not isinstance(files, dict) or len(files) != MIBIG_RECORDS or not directory.is_dir():
+        return (
+            f"The MIBiG {MIBIG_VERSION} set in {where} is incomplete (its manifest lists "
+            f"{len(files) if isinstance(files, dict) else 0} of {MIBIG_RECORDS} records, or {directory.name} is missing). "
+            f"{SETUP_HINT_MIBIG}"
+        )
+    bad: list[str] = []
+    for name, entry in sorted(files.items()):
+        path = directory / name
+        try:
+            size, digest = int(entry[0]), str(entry[1])
+            ok = path.is_file() and path.stat().st_size == size and (not deep or _sha256_stream(path) == digest)
+        except (OSError, TypeError, ValueError, IndexError):
+            ok = False
+        if not ok:
+            bad.append(name)
+    if bad:
+        return (
+            f"{len(bad)} MIBiG {MIBIG_VERSION} record(s) in {where} are missing or not what the manifest recorded "
+            f"(first: {', '.join(bad[:3])}). {SETUP_HINT_MIBIG}"
+        )
+    return None
+
+
+def mibig_env_link() -> Path | None:
+    """Where BiG-SCAPE looks for the set: ``<big_scape package>/MIBiG/<MIBIG_SET_DIR>`` of its own interpreter."""
+    python = bigscape_python()
+    package = module_location(python, "big_scape") if python is not None else None
+    return package / "MIBiG" / MIBIG_SET_DIR if package is not None else None
+
+
+def mibig_link_problem() -> str | None:
+    """Why BiG-SCAPE would not read the installed set (it would download one), or ``None``.
+
+    ``get_mibig`` of BiG-SCAPE 2.0.3 uses the directory ``<big_scape>/MIBiG/mibig_antismash_<version>_gbk`` when it exists
+    and scrapes the MIBiG download page when it does not. Setup makes that directory a link to the pinned set; a rebuilt
+    ``funsuite-bigscape`` has none until ``funsuite setup`` runs again.
+    """
+    link = mibig_env_link()
+    if link is None:
+        return None  # no interpreter: bigscape_runtime_problem says so
+    target = mibig_set_dir()
+    try:
+        same = link.exists() and os.path.samefile(link, target)
+    except OSError:
+        same = False
+    if not same:
+        return (
+            f"BiG-SCAPE would not find the MIBiG {MIBIG_VERSION} set: {link} is not the installed set {target} "
+            f"(BiG-SCAPE downloads a missing MIBiG set at run time, which FunSuite never allows). {SETUP_HINT_MIBIG}"
+        )
+    return None
+
+
+def mibig_references_problem(*, deep: bool = False) -> str | None:
+    """Why a run cannot compare with MIBiG, or ``None``: the pinned set is installed and BiG-SCAPE reads it."""
+    return mibig_set_problem(deep=deep) or mibig_link_problem()
+
+
+def _mibig_manifest_sha256() -> str | None:
+    """sha256 of the installed set's manifest (it names every record's size and sha256), for the cache key."""
+    path = mibig_asset_root() / MIBIG_MANIFEST_FILE
+    try:
+        return _sha256_stream(path)
+    except OSError:
+        return None
+
+
+def _safe_member(member: tarfile.TarInfo) -> str | None:
+    """The file name of an archive member that is one of the expected ``BGC<7 digits>.gbk`` regular files, else ``None``."""
+    match = _MIBIG_MEMBER.fullmatch(member.name)
+    return match["name"] if match and member.isreg() else None
+
+
+def install_mibig_references(
+    reporter: PipelineReporter | None = None,
+    fetch: Any = None,
+) -> Path:
+    """Download, check and install the pinned MIBiG set, and link it where BiG-SCAPE looks (``funsuite setup`` only).
+
+    The archive is refused unless its size and sha256 are the pinned ones; only ``BGC<7 digits>.gbk`` regular files of
+    the expected directory are written (never a path from the archive); the set is built beside its final place and
+    moved in whole, so an interrupted setup leaves nothing half installed. Nothing is replaced when the installed set
+    already is the pinned one. ``fetch(url, path)`` is the download (tests).
+    """
+    from .refhits_db import download
+
+    fetch = fetch or download
+    say = (lambda message: reporter.progress(message)) if reporter else (lambda message: print(f"  • {message}"))
+    root = mibig_asset_root()
+    root.mkdir(parents=True, exist_ok=True)
+    if mibig_set_problem(deep=True) is None:
+        say(f"MIBiG {MIBIG_VERSION} reference set already installed and verified: {mibig_set_dir()}")
+    else:
+        staging = Path(tempfile.mkdtemp(prefix=".mibig-incoming-", dir=root))
+        try:
+            archive = staging / MIBIG_ARCHIVE_NAME
+            say(f"Downloading {MIBIG_ARCHIVE_URL} ({MIBIG_ARCHIVE_SIZE / 2**20:.1f} MiB)")
+            size, digest = fetch(MIBIG_ARCHIVE_URL, archive)
+            if size != MIBIG_ARCHIVE_SIZE or digest != MIBIG_ARCHIVE_SHA256:
+                raise RuntimeError(
+                    f"{MIBIG_ARCHIVE_URL}: size {size} sha256 {digest}, pinned {MIBIG_ARCHIVE_SIZE} {MIBIG_ARCHIVE_SHA256}; "
+                    "the download was deleted and nothing was installed. Review the pin in src/funsuite_bgc_np/bigscape.py."
+                )
+            built = staging / MIBIG_SET_DIR
+            built.mkdir()
+            files: dict[str, list[Any]] = {}
+            with tarfile.open(archive, "r:bz2") as tar:
+                for member in tar:
+                    name = _safe_member(member)
+                    if name is None:
+                        continue
+                    source = tar.extractfile(member)
+                    if source is None:
+                        continue
+                    with source, open(built / name, "wb") as sink:
+                        shutil.copyfileobj(source, sink)
+                    files[name] = [(built / name).stat().st_size, _sha256_stream(built / name)]
+            if len(files) != MIBIG_RECORDS:
+                raise RuntimeError(f"{MIBIG_ARCHIVE_NAME} holds {len(files)} MIBiG records, pinned {MIBIG_RECORDS}.")
+            manifest = {
+                "mibig_version": MIBIG_VERSION,
+                "processed_with": MIBIG_PROCESSED_WITH,
+                "licence": MIBIG_LICENCE,
+                "source": {
+                    "name": MIBIG_ARCHIVE_NAME,
+                    "url": MIBIG_ARCHIVE_URL,
+                    "size": MIBIG_ARCHIVE_SIZE,
+                    "sha256": MIBIG_ARCHIVE_SHA256,
+                },
+                "directory": MIBIG_SET_DIR,
+                "records": len(files),
+                "bytes": sum(entry[0] for entry in files.values()),
+                "files": dict(sorted(files.items())),
+            }
+            (staging / MIBIG_MANIFEST_FILE).write_text(json.dumps(manifest, indent=1), encoding="utf-8")
+            final = root / MIBIG_SET_DIR
+            if final.exists():
+                shutil.rmtree(final)
+            os.replace(built, final)
+            os.replace(staging / MIBIG_MANIFEST_FILE, root / MIBIG_MANIFEST_FILE)
+            say(f"Installed MIBiG {MIBIG_VERSION}: {len(files)} records in {final}")
+        finally:
+            shutil.rmtree(staging, ignore_errors=True)
+    link = mibig_env_link()
+    if link is None:
+        raise RuntimeError(f"BiG-SCAPE is not importable by its interpreter: {bigscape_runtime_problem()}")
+    target = mibig_set_dir()
+    if link.is_symlink() or link.exists():
+        if link.is_symlink() and os.path.samefile(link, target):
+            say(f"BiG-SCAPE already reads the MIBiG set through {link}")
+            return target
+        if not link.is_symlink():
+            raise RuntimeError(
+                f"{link} is a real directory, not a link to {target}: BiG-SCAPE would read what is in it (a set it downloaded "
+                "itself, unverified). Remove it, then run 'funsuite setup --tools bigscape' again."
+            )
+        link.unlink()
+    link.parent.mkdir(parents=True, exist_ok=True)
+    link.symlink_to(target, target_is_directory=True)
+    say(f"BiG-SCAPE reads the MIBiG set through {link} -> {target}")
+    return target
 
 
 def sanitize_locus_tag(val: str) -> str:
@@ -993,8 +1261,14 @@ def bigscape_cache_key(
     pfam_path: Path,
     reference_dir: Path | None,
     version: str,
+    mibig_version: str | None = None,
+    mibig_manifest_sha256: str | None = None,
 ) -> str:
-    """Hash of the run label, cutoff, other result-changing options, the seeds and every input file."""
+    """Hash of the run label, cutoff, other result-changing options, the seeds and every input file.
+
+    The MIBiG release and the sha256 of the manifest of the installed set (T451) are part of it: a run compared with another
+    reference set is another run.
+    """
     digest = hashlib.sha256()
     params = {
         "label": label,
@@ -1005,6 +1279,8 @@ def bigscape_cache_key(
         "pfam_path": str(pfam_path),
         "reference_dir": str(reference_dir) if reference_dir else None,
         "version": version,
+        "mibig_version": mibig_version,
+        "mibig_manifest_sha256": mibig_manifest_sha256,
         "hash_seed": BIGSCAPE_HASH_SEED,
         "numpy_seed": BIGSCAPE_NUMPY_SEED,
     }
@@ -1046,6 +1322,7 @@ def run_bigscape(
     log_file: Path | None = None,
     timeout_min: float | None = None,
     time_limit: TimeLimit | None = None,
+    mibig_version: str | None = MIBIG_VERSION,
 ) -> BigscapeRun:
     """Execute ``big_scape``'s ``cluster`` over the ``.gbk`` files of ``input_dir``.
 
@@ -1074,6 +1351,12 @@ def run_bigscape(
     ``pfam_path`` and ``reference_dir`` are used alone when given, like ``FUNSUITE_PFAM_PATH``
     and ``FUNSUITE_BIGSCAPE_REFERENCE_DIR`` (:func:`find_pfam_database`,
     :func:`find_bigscape_reference_dir`).
+
+    ``mibig_version`` (default :data:`MIBIG_VERSION`, T451) passes BiG-SCAPE's own ``--mibig-version``: the run compares
+    the input with the antiSMASH-processed MIBiG entries that ``funsuite setup`` installed
+    (:func:`mibig_references_problem`), so that a family can hold a reference and the genome's BGCs report a
+    ``reference_family``. ``None`` runs without references (only a caller that reads no reference family: the pre-flight
+    still checks the set).
 
     Raises:
         ValueError: On an invalid label or classify mode, or ``classify="none"`` without
@@ -1120,6 +1403,8 @@ def run_bigscape(
         pfam_path=resolved_pfam,
         reference_dir=resolved_reference,
         version=version,
+        mibig_version=mibig_version,
+        mibig_manifest_sha256=_mibig_manifest_sha256() if mibig_version else None,
     )
     manifest_path = out_p / MANIFEST_DIR / f"{cache_key}.json"
 
@@ -1141,6 +1426,7 @@ def run_bigscape(
             version=version,
             reused=True,
             command=list(manifest.get("command", [])),
+            mibig_version=mibig_version,
         )
 
     cmd: list[str] = [
@@ -1175,6 +1461,8 @@ def run_bigscape(
         cmd.append("--include-singletons")
     if resolved_reference is not None:
         cmd.extend(["--reference-dir", str(resolved_reference)])
+    if mibig_version:
+        cmd.extend(["--mibig-version", mibig_version])
 
     if reporter:
         reporter.progress(
@@ -1216,6 +1504,7 @@ def run_bigscape(
                 "classify": classify,
                 "mix": mix,
                 "include_singletons": include_singletons,
+                "mibig_version": mibig_version,
                 "bigscape_version": version,
                 # What FunSuite fixes in the BiG-SCAPE process: the variable, and numpy's global seed
                 # (`numpy.random.seed`, set by the launcher in `command`, not an environment variable).
@@ -1237,6 +1526,7 @@ def run_bigscape(
         version=version,
         reused=False,
         command=cmd,
+        mibig_version=mibig_version,
     )
 
 
@@ -1308,17 +1598,109 @@ def parse_bigscape_results(
     return gcf_map, edges
 
 
+def split_reference_edges(
+    edges: list[dict[str, Any]], staged_stems: Iterable[str]
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """``(edges with no MIBiG end, edges between a staged record and a MIBiG record)``.
+
+    A run with ``--mibig-version`` writes the pairs of the staged candidates and the pairs of a candidate and a MIBiG entry
+    to the same network files; ``metadata.bigscape.edges`` keeps the first kind (what it always held: the GCF network draws
+    candidates), and the second gives a reference's distance (:func:`reference_family_members`). A pair of two MIBiG
+    entries is in neither: BiG-SCAPE removes the components made of references alone.
+    """
+    staged = set(staged_stems)
+
+    def is_reference(end: str) -> bool:
+        return end not in staged and is_mibig_record(end)
+
+    own: list[dict[str, Any]] = []
+    reference: list[dict[str, Any]] = []
+    for edge in edges:
+        ends = (is_reference(edge["source"]), is_reference(edge["target"]))
+        if not any(ends):
+            own.append(edge)
+        elif not all(ends):
+            reference.append(edge)
+    return own, reference
+
+
+def reference_family_members(
+    gcf_map: dict[str, str],
+    reference_edges: list[dict[str, Any]],
+    staged_stems: Iterable[str],
+) -> dict[str, list[dict[str, Any]]]:
+    """For each staged record, the MIBiG entries in its BiG-SCAPE family at the run's cutoff.
+
+    ``gcf_map`` is the run's ``{GBK stem: family}`` (:func:`parse_bigscape_results`: a record BiG-SCAPE culled as a
+    singleton is absent, and so is a component of references alone, which BiG-SCAPE removes). A member is a MIBiG record
+    (:func:`is_mibig_record`) of the same family; its ``distance`` (with ``jaccard``, ``adjacency`` and ``dss``) is the
+    pair BiG-SCAPE wrote between this record and the entry (``distance < cutoff``) and is ``None`` when the entry is in the
+    family through another record: BiG-SCAPE's families are connected components grouped by Affinity Propagation, not
+    cliques. Nothing is computed here: a family, a distance and a member are BiG-SCAPE's. Sorted by distance (a pair first,
+    smallest first) and accession.
+    """
+    by_family: dict[str, list[str]] = {}
+    for stem, family in gcf_map.items():
+        if is_mibig_record(stem):
+            by_family.setdefault(family, []).append(stem)
+    pair: dict[tuple[str, str], dict[str, Any]] = {}
+    for edge in reference_edges:
+        a, b = edge["source"], edge["target"]
+        staged_end, reference_end = (b, a) if is_mibig_record(a) else (a, b)
+        key = (staged_end, reference_end)
+        if key not in pair or edge["distance"] < pair[key]["distance"]:
+            pair[key] = edge
+    out: dict[str, list[dict[str, Any]]] = {}
+    for stem in staged_stems:
+        family = gcf_map.get(stem)
+        if family is None or family not in by_family:
+            continue
+        members = []
+        for accession in by_family[family]:
+            edge = pair.get((stem, accession))
+            members.append(
+                {
+                    "accession": accession,
+                    "family_id": family,
+                    "distance": edge["distance"] if edge else None,
+                    "jaccard": edge["jaccard"] if edge else None,
+                    "adjacency": edge["adjacency"] if edge else None,
+                    "dss": edge["dss"] if edge else None,
+                }
+            )
+        members.sort(key=lambda m: (m["distance"] is None, m["distance"] if m["distance"] is not None else 0.0, m["accession"]))
+        out[stem] = members
+    return out
+
+
 def annotate_raw_bgcs_with_bigscape(
     raw_bgcs: list[Any],
     gcf_map: dict[str, str],
+    *,
+    report_gcf: bool = True,
+    reference_members: dict[str, list[dict[str, Any]]] | None = None,
+    reference_run: dict[str, Any] | None = None,
 ) -> int:
-    """Decorate RawBGC instances with the family BiG-SCAPE gave their staged record."""
+    """Decorate RawBGC instances with what BiG-SCAPE gave their staged record; the count placed in a family.
+
+    ``report_gcf`` is False for one genome (:data:`GCF_MIN_GENOMES`, decision 56): the family is then not written as a
+    ``gcf_id`` (it would name the same locus seen by two tools), and the MIBiG entries of the family
+    (``reference_members``, :func:`reference_family_members`) are written as ``metadata["reference_family"]`` instead, each
+    with the staged record it was found through. ``reference_run`` (``method``, ``mibig_version``, ``cutoff``) is kept on the
+    record for the merger to build the BGC's :class:`~funsuite_bgc_np.consolidation.models.ReferenceFamily`.
+    """
     annotated = 0
     for bgc in raw_bgcs:
-        assigned_gcf = gcf_map.get(staged_record_stem(bgc.tool_name, bgc.scaffold, bgc.original_id))
+        stem = staged_record_stem(bgc.tool_name, bgc.scaffold, bgc.original_id)
+        assigned_gcf = gcf_map.get(stem)
         if assigned_gcf:
-            bgc.metadata["gcf_id"] = assigned_gcf
-            bgc.metadata["bigscape_family"] = assigned_gcf
+            if report_gcf:
+                bgc.metadata["gcf_id"] = assigned_gcf
+                bgc.metadata["bigscape_family"] = assigned_gcf
             annotated += 1
+        members = (reference_members or {}).get(stem)
+        if members:
+            bgc.metadata["reference_family"] = [{**m, "via_record": stem, "via_tool": bgc.tool_name} for m in members]
+            bgc.metadata["reference_family_run"] = dict(reference_run or {})
 
     return annotated
