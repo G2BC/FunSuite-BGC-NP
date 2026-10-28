@@ -1,5 +1,5 @@
 # ==============================================================================
-# Chemical Classification rule (BGC-MAC, CHAMOIS, NP-Classifier, ClassyFire)
+# Chemical Classification rule (NP-Classifier, ClassyFire; BGC-MAC and CHAMOIS when asked for)
 # ==============================================================================
 
 
@@ -7,7 +7,7 @@ rule chemical_classification:
     input:
         structures="results/{sample}/chemical_structure/chemical_structure.json",
         # Read by Step 3 for each BGC's scaffold, span and antiSMASH evidence: they locate the
-        # region GenBank BGC-MAC and CHAMOIS read (T102).
+        # region GenBank BGC-MAC and CHAMOIS read (T102), when either is asked for.
         consolidated="results/{sample}/consolidated/fungi_bgc_consolidated.json",
     output:
         classification_json="results/{sample}/chemical_classification/chemical_classification.json",
@@ -36,6 +36,11 @@ rule chemical_classification:
         # run.
         chamois=lambda wildcards: config.get("chemical_classification", {}).get(
             "chamois", {}
+        ),
+        # BGC-MAC (decision 55, T455): opt-in. `chemical_classification.bgc_mac.enabled: true` passes
+        # `funsuite chemical-classification --bgc-mac`; otherwise no flag is passed and BGC-MAC does not run.
+        bgc_mac=lambda wildcards: config.get("chemical_classification", {}).get(
+            "bgc_mac", {}
         ),
     script:
         "../scripts/run_chemical_classification.py"

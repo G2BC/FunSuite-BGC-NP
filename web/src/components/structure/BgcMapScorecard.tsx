@@ -1,5 +1,6 @@
 import React from 'react';
 import { Target, CheckCircle2, AlertCircle } from 'lucide-react';
+import { BgcMapCaveat } from '../common/BgcMapCaveat';
 
 interface BgcMapScorecardProps {
   /** The BGC-MAP match probability BGC-MAP produced for the structure. */
@@ -96,6 +97,8 @@ export const BgcMapScorecard: React.FC<BgcMapScorecardProps> = ({ score }) => {
           </p>
         </div>
       </div>
+      {/* the user's decision of 2026-10-28 (T455): the score is never shown without what is known of its correctness */}
+      <BgcMapCaveat className="pt-3 border-t border-slate-100 dark:border-slate-800" />
     </div>
   );
 };

@@ -13,13 +13,12 @@ import { TractabilityFunnel } from '../components/discovery/TractabilityFunnel';
 import { MoleculeGallery } from '../components/discovery/MoleculeGallery';
 import { ChemicalSpaceScatter } from '../components/discovery/ChemicalSpaceScatter';
 import { GenomeBioactivityRadar } from '../components/discovery/GenomeBioactivityRadar';
-import { BgcMacEnsembleChart } from '../components/discovery/BgcMacEnsembleChart';
 import { ToolStateCell, ToolStatesPanel } from '../components/common/ToolStateNote';
 import { bioactivityScores, isHighBioactivity, topBioactivityScore } from '../utils/bioactivityScores';
 import { PartialStructureSummary } from '../components/common/PartialStructure';
 import { BgcAnnotateCell } from '../components/annotation/BgcAnnotateCell';
 import { PARTIAL_STRUCTURE_CONSEQUENCE, countPartialStructures } from '../utils/structureCompleteness';
-import { bioactivityToolState, classificationToolState, hasAnyAnswer, stepNotRun, summarizeStep } from '../utils/toolStates';
+import { bioactivityToolState, hasAnyAnswer, stepNotRun, summarizeStep } from '../utils/toolStates';
 import { matchesRouteFilter, routeFilterEmptyNote, routeFilterGroup } from '../utils/structureRoute';
 import { BIOACTIVITY_PROPERTIES, CHEMICAL_CLASSIFICATION, CHEMICAL_STRUCTURE, stepBadge, stepTitle } from '../utils/steps';
 
@@ -161,8 +160,7 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stageFoc
   const classifiedCount = bgcs.filter(
     (b) =>
       b.chemical_classification &&
-      (b.chemical_classification.bgc_mac_prediction ||
-        b.chemical_classification.mibig_chemical_class ||
+      (b.chemical_classification.mibig_chemical_class ||
         b.chemical_classification.funsuite_rule_based_class)
   ).length;
 
@@ -180,12 +178,10 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stageFoc
   const bioactivityTools = summarizeStep(bgcs, 'bioactivity_properties');
   const classificationNotRun = stepNotRun(classificationTools);
   const bioactivityNotRun = stepNotRun(bioactivityTools);
-  const macAnswered = hasAnyAnswer(classificationTools.find((t) => t.tool === 'bgc_mac')!);
   const scoresAnswered = hasAnyAnswer(bioactivityTools.find((t) => t.tool === 'bioactivity_scores')!);
   const plotted = bgcs.filter((b) => b.bioactivity_properties?.molecular_weight != null && b.bioactivity_properties?.qed != null).length;
   const showScatter = (focus === 'all' || focus === BIOACTIVITY_PROPERTIES) && plotted > 0;
   const showRadar = (focus === 'all' || focus === BIOACTIVITY_PROPERTIES) && bgcs.some((b) => bioactivityScores(b.bioactivity_properties) !== null);
-  const showMacChart = (focus === 'all' || focus === CHEMICAL_CLASSIFICATION) && macAnswered;
 
   return (
     <div className="space-y-6">
@@ -222,7 +218,7 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stageFoc
       )}
 
       {/* CHEMICAL CLASSIFICATION & BIOACTIVITY ANALYTICS: a chart is drawn only when its tool answered for some cluster (T429) */}
-      {(showScatter || showRadar || showMacChart) && (
+      {(showScatter || showRadar) && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
           {showScatter && (
             <div className={focus === BIOACTIVITY_PROPERTIES ? 'lg:col-span-6' : 'lg:col-span-5'}>
@@ -233,12 +229,6 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stageFoc
           {showRadar && (
             <div className={focus === BIOACTIVITY_PROPERTIES ? 'lg:col-span-6' : 'lg:col-span-4'}>
               <GenomeBioactivityRadar bgcs={bgcs} />
-            </div>
-          )}
-
-          {showMacChart && (
-            <div className={focus === CHEMICAL_CLASSIFICATION ? 'lg:col-span-12' : 'lg:col-span-3'}>
-              <BgcMacEnsembleChart bgcs={bgcs} />
             </div>
           )}
         </div>
@@ -267,7 +257,7 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stageFoc
                   {stepBadge(CHEMICAL_CLASSIFICATION)} &bull; {stepTitle(CHEMICAL_CLASSIFICATION)}
                 </h3>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
-                  BGC-MAC attention scoring, NPClassifier (local) and ClassyFire ChemOnt (REST) taxonomies of predicted SMILES, MIBiG-hit class &amp; FunSuite rule-based class; CHAMOIS ChemOnt classes from the BGC genes only when requested (open a cluster's {stepTitle(CHEMICAL_CLASSIFICATION)} tab)
+                  NPClassifier (local) and ClassyFire ChemOnt (REST) taxonomies of predicted SMILES, MIBiG-hit class &amp; FunSuite rule-based class; CHAMOIS ChemOnt classes from the BGC genes only when requested (open a cluster's {stepTitle(CHEMICAL_CLASSIFICATION)} tab)
                 </p>
               </div>
             </div>
@@ -305,7 +295,6 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stageFoc
                     <th scope="col" className="py-2.5 px-3">Consensus Class</th>
                     <th scope="col" className="py-2.5 px-3">MIBiG-hit Biosynthetic Class</th>
                     <th scope="col" className="py-2.5 px-3">Rule-based Class</th>
-                    {macAnswered && <th scope="col" className="py-2.5 px-3">BGC-MAC Prediction</th>}
                     <th scope="col" className="py-2.5 px-3">BGC Annotate</th>
                     <th scope="col" className="py-2.5 px-3 text-right">Action</th>
                   </tr>
@@ -338,17 +327,6 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stageFoc
                             '—'
                           )}
                         </td>
-                        {macAnswered && (
-                          <td className="py-2.5 px-3">
-                            {cc?.bgc_mac_prediction ? (
-                              <span className="px-2 py-0.5 rounded-md text-caption font-bold bg-purple-50 dark:bg-purple-950/60 text-purple-800 dark:text-purple-300 border border-purple-200 dark:border-purple-800">
-                                {cc.bgc_mac_prediction}
-                              </span>
-                            ) : (
-                              <ToolStateCell step="chemical_classification" state={classificationToolState(cc, 'bgc_mac')} />
-                            )}
-                          </td>
-                        )}
                         <td className="py-2.5 px-3 align-top">
                           <BgcAnnotateCell bgc={b} />
                         </td>

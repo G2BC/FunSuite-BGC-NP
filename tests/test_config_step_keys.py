@@ -245,7 +245,7 @@ class TestAnUnknownKeyStopsTheParse(unittest.TestCase):
                 "tools": {step: [] for step in STEP_IDS},
                 "timeouts": {"chemical_structure": 10, "chemical_classification": 10, "bioactivity_properties": 10},
                 "chemical_structure": {"engine": "ensemble", "paras": {"enabled": False}},
-                "chemical_classification": {"method": "bgc_mac", "chamois": {"enabled": False}},
+                "chemical_classification": {"method": "bgc_mac", "bgc_mac": {"enabled": False}, "chamois": {"enabled": False}},
                 "bioactivity_properties": {"model": "ensemble", "admet_ai": {"enabled": True}},
                 "bgc_annotate": {},
             }
@@ -594,6 +594,7 @@ class TestEverySectionKnowsItsKeys(unittest.TestCase):
                     ("npclassifier", "npclassifier"),
                     ("classyfire", "classyfire"),
                     ("chamois", "chemical_classification.chamois"),
+                    ("bgc_mac", "chemical_classification.bgc_mac"),
                     ("admet_ai", "bioactivity_properties.admet_ai"),
                     ("deeppk", "deeppk"),
                 ]
@@ -640,6 +641,7 @@ class TestEverySectionKnowsItsKeys(unittest.TestCase):
                             "npclassifier": sections["npclassifier"],
                             "classyfire": sections["classyfire"],
                             "chamois": sections["chemical_classification.chamois"],
+                            "bgc_mac": sections["chemical_classification.bgc_mac"],
                             "timeout_min": None,
                         },
                     )

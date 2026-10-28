@@ -169,7 +169,7 @@ from .assembly_alternatives import (
     plan_search,
     search_record,
 )
-from .bgc_mac_map import ESM_BATCHING_LENGTH_SORTED, METHOD_BGC_MAP
+from .bgc_mac_map import BGC_MAP_TRAINING_CAVEAT, ESM_BATCHING_LENGTH_SORTED, METHOD_BGC_MAP
 from .consolidation.models import (
     FIRST_DRAWABLE_CALL_METHOD,
     METHOD_NOT_COMPUTED,
@@ -5042,6 +5042,8 @@ class ChemicalStructurePredictor:
             self._map_warning(None, "BGC-MAP not run: " + "; ".join(health["errors"]))
             return 0
         jobs = {str(i): (gbk, [smiles]) for i, (_, _, smiles, gbk) in enumerate(pending)}
+        # The score is shown with its training-set caveat wherever it appears (the user's decision of 2026-10-28, T455).
+        logger.info("BGC-MAP: %s", BGC_MAP_TRAINING_CAVEAT)
         try:
             answer = run_bgc_mac_map_batch(
                 map_jobs=jobs, log=logger, time_limit=self.time_limit(), threads=self.cpus

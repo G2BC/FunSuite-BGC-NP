@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Atom, Copy, Check, ArrowUpRight, Info } from 'lucide-react';
 import { ConsolidatedBGC } from '../../types/bgc';
 import { topBioactivityScore } from '../../utils/bioactivityScores';
+import { BgcMapCaveat } from '../common/BgcMapCaveat';
 import { ToolStateCell } from '../common/ToolStateNote';
 import { diagramMissingReason } from '../../utils/chemicalStructureRecord';
 import { isPartialStructure } from '../../utils/structureCompleteness';
@@ -64,6 +65,9 @@ export const MoleculeGallery: React.FC<MoleculeGalleryProps> = ({ bgcs, onInspec
           Click any molecule to inspect the full BGC and genomic track
         </span>
       </div>
+
+      {/* the user's decision of 2026-10-28 (T455): a BGC-MAP tile is never shown without what is known of its correctness; said once for the gallery */}
+      {moleculeBgcs.some((b) => b.structure_prediction?.bgc_map_match_score != null) && <BgcMapCaveat />}
 
       {/* Grid of Molecule Cards */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">

@@ -180,6 +180,34 @@ BGC_MAC_MAP_PINNED_SHA: str = "d6119811d9c1bab2ea45ef77fc5d20dfb6fc3361"
 METHOD_BGC_MAC: str = upstream_method("bgc-mac", f"zenodo-{ZENODO_RECORD_ID}")
 METHOD_BGC_MAP: str = upstream_method("bgc-map", f"zenodo-{ZENODO_RECORD_ID}")
 
+#: The role a BGC-MAC value has in every record that carries one (decision 55, T455): an opinion beside the other classes,
+#: never the class of the cluster. ``funsuite_rule_based_class``, the MIBiG hit's class and the Chemical Structure route do
+#: not read it, and nothing overrides a class with it.
+BGC_MAC_ROLE: str = "secondary_opinion"
+
+#: What was measured about BGC-MAC's correctness, worded ONCE (decision 55, T455): the ``funsuite chemical-classification
+#: --bgc-mac`` and ``funsuite bgc-mac`` help, the run log, every record BGC-MAC answered
+#: (``ChemicalClassification.bgc_mac_correctness_note``), ``docs/chemical_classification.md`` and the data dictionary quote
+#: it. The figures are the assessment of 2026-10-23 on the reference genome (audit finding CHEM-05; Claude Science M3 and
+#: M10); ``third_party/bgc_mac_map/configs/dataset.yaml`` names the training data (``mibig_json_4.0`` and ``mibig_gbk_4.0``).
+#: A figure measured again changes here and nowhere else; the web never shows BGC-MAC (decision 55).
+BGC_MAC_CORRECTNESS_NOTE: str = (
+    "BGC-MAC is a secondary opinion and never sets a class. Measured on the 21 characterised Aspergillus fumigatus Af293 "
+    "clusters, its class matched the known compound family 6 times, and it called Terpene for 27 of 53 BGCs; its top "
+    "probability does not predict correctness (correct for 1 of 5 below 0.6, 2 of 10 from 0.6 to 0.8, 3 of 6 at 0.8 or above). "
+    "It is trained on MIBiG 4.0, so it is in-distribution for any genome with MIBiG entries and no clean evaluation on "
+    "curated fungal clusters is possible."
+)
+
+#: The training-set caveat of BGC-MAP, worded ONCE (the user's decision of 2026-10-28 on card T455's point 5: BGC-MAP stays
+#: as it is, and this is stated wherever its score is shown). It is on the ``funsuite chemical-structure --skip-bgc-map`` and
+#: ``funsuite bgc-map`` help, in the run log of every BGC-MAP run, in ``docs/chemical_structure.md`` and in the web, which
+#: mirrors it in ``web/src/utils/bgcMapCaveat.ts`` (a test reads this constant and fails a copy that differs).
+BGC_MAP_TRAINING_CAVEAT: str = (
+    "BGC-MAP is trained on MIBiG 4.0, which contains Aspergillus fumigatus Af293, so a score for that reference genome is "
+    "in-distribution; its correctness has not been measured."
+)
+
 #: Every downloadable asset: URL, byte size and md5 as published (Zenodo 20688675 for the
 #: ensembles, Zenodo 7566741 for ESM-2; the fair-esm CDN serves the same ESM files) and the
 #: path relative to the clone root where upstream expects it (``predict_new.py`` reads the

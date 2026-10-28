@@ -83,17 +83,16 @@ export const BIOACTIVITY_SCORES_NOT_COMPUTED_REASON = 'no bioactivity predictor 
 /** `provenance.scaffold_family = not_computed`: no tool produces it (`docs/chemical_classification.md`). */
 export const SCAFFOLD_NOT_COMPUTED_REASON = 'no tool produces a scaffold family';
 
-export type ClassificationToolId = 'bgc_mac' | 'npclassifier' | 'classyfire' | 'chamois' | 'mibig_class' | 'scaffold';
+export type ClassificationToolId = 'npclassifier' | 'classyfire' | 'chamois' | 'mibig_class' | 'scaffold';
 export type BioactivityToolId = 'pikachu' | 'admet_ai' | 'deeppk' | 'bioactivity_scores';
 export type StructureToolId = 'structure_routing' | 'a_domain_calls' | 'raichu' | 'bgc_map' | 'ripp_hunter' | 'paras';
 export type ToolId = ClassificationToolId | BioactivityToolId | StructureToolId;
 
 /** The tools of each step, in the order a page lists them. */
-export const CLASSIFICATION_TOOLS: readonly ClassificationToolId[] = ['npclassifier', 'classyfire', 'bgc_mac', 'chamois', 'mibig_class', 'scaffold'];
+export const CLASSIFICATION_TOOLS: readonly ClassificationToolId[] = ['npclassifier', 'classyfire', 'chamois', 'mibig_class', 'scaffold'];
 export const BIOACTIVITY_TOOLS: readonly BioactivityToolId[] = ['pikachu', 'admet_ai', 'deeppk', 'bioactivity_scores'];
 
 export const TOOL_LABELS: Readonly<Record<ToolId, string>> = {
-  bgc_mac: 'BGC-MAC',
   npclassifier: 'NP-Classifier',
   classyfire: 'ClassyFire',
   chamois: 'CHAMOIS',
@@ -152,7 +151,7 @@ const hasNumber = (value: unknown): boolean => typeof value === 'number' && Numb
 function missing(
   tool: ToolId,
   record: ChemicalClassification | BioactivityProperties,
-  service: 'classyfire' | 'npclassifier' | 'bgc_mac' | 'molecular_weight' | 'admet_ai',
+  service: 'classyfire' | 'npclassifier' | 'molecular_weight' | 'admet_ai',
   withheldKey: 'classyfire' | 'npclassifier' | 'molecular_weight' | 'admet_ai' | null
 ): ToolState {
   const withheld = withheldKey ? withheldReason(record, withheldKey) : null;
@@ -178,8 +177,6 @@ export function classificationToolState(cc: ChemicalClassification | null | unde
       const answered = [cc.npclassifier_pathway, cc.npclassifier_superclass, cc.npclassifier_class].some(hasText);
       return answered ? state(tool, 'answered') : missing(tool, cc, 'npclassifier', 'npclassifier');
     }
-    case 'bgc_mac':
-      return hasText(cc.bgc_mac_prediction) ? state(tool, 'answered') : missing(tool, cc, 'bgc_mac', null);
     case 'chamois': {
       const chamois = chamoisState(cc);
       if (!chamois || chamois.kind === 'unknown' || chamois.kind === 'no_answer') return state(tool, 'no_answer');
