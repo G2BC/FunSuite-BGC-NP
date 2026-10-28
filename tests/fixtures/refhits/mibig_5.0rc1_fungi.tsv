@@ -1,0 +1,4 @@
+entry	entry_version	loci	record	protein_source	protein_count	proteins_sha256
+BGC0000355	5	CM000174.1:3010494-3035305	-	mibig_4.0_fasta	5	279758dbb1966473c653d44b9f73848dc665e1115afcbdebc33f35af57e12c07
+BGC0003175	1	PV026309:0-0	PV026309.1	ncbi_nuccore	10	2dd80ede424aa9f5ed0925fccff507b617d6d8ec919197951c0e29dc2c37af8a
+BGC0003307	1	AY838877.1:1-27768	AY838877.1	ncbi_nuccore	12	c728b98f59b0bc2b962bc89369520c2fcaebec12801d33d9f50eb2e39bbb5ed7
