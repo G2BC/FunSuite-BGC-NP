@@ -1,6 +1,6 @@
 # T445 · Swiss-Prot experimental evidence is read per claim: only an experimentally evidenced activity gives E1
 
-**Status:** in progress (code, patterns file, tests, validation sample, docs and the Af293 base/branch runs are done; remaining: the Outcome section with the final movement table and the 20 hand-read demotions, the doc numbers re-checked against the final run, the full gates (pytest, ruff), the final commit; worktree /private/tmp/claude-501/-Users-alexandre-Documents-work-dev-FunSuite-BGC-NP/7df4fe53-ed65-4925-8ad3-36a9b7451302/scratchpad/wt-t445; scratch /private/tmp/claude-501/-Users-alexandre-Documents-work-dev-FunSuite-BGC-NP/7df4fe53-ed65-4925-8ad3-36a9b7451302/scratchpad/T445)
+**Status:** done (branch `t445-claim-level-eco-evidence`, this commit; full `pytest -m "not integration"` 5785 passed, ruff 0, Af293 base/branch A/B on the whole tree: E1 72 to 31, 20 demotions read by hand, none false at the end; **not met: the PI's approval of the verb and pattern lists (`curation_status: proposed`) and the second annotator's reading of the 275-sentence validation sample**, my own provisional single-annotator reading gives activity precision 0.993 (held-out 0.95); not run: `funsuite setup --tools refhits` in the main checkout, a live Snakemake job, the web)
 
 **Feature:** BGC Annotate
 
