@@ -1,9 +1,9 @@
-# The catalytic-site rules of BGC Annotate (T277, T334, T365, T388; docs/bgc_annotate.md §4.4 and §16). Written by
+# The catalytic-site rules of BGC Annotate (T277, T334, T365, T388, T486; docs/bgc_annotate.md §4.4 and §16). Written by
 # src/funsuite_bgc_np/resources/build_catalytic_rules.py from its cited curation: edit the script, not this file.
 # A site's match_state was not typed: the build aligned each reference (UniProtKB, pinned by entry and sequence
 # version and sequence key) to the pinned Pfam model with hmmalign and took the state the cited residue lands on;
 # every reference reads competent and, with any essential residue mutated, degraded. Pfam data: CC0 1.0.
-version: '4'
+version: '5'
 pfam_release: '38.2'
 interproscan: 6.0.3.0
 aligner: hmmalign (pyhmmer 0.12.3)
@@ -19,6 +19,11 @@ pubmed_ids_resolved:
   '1409539':
     title: The alpha/beta hydrolase fold
     journal: Protein Eng
+    year: '1992'
+  '1517212':
+    title: Mutagenesis of human acetylcholinesterase. Identification of residues involved in catalytic activity
+      and in polypeptide folding
+    journal: J Biol Chem
     year: '1992'
   '1540587':
     title: Structural similarity of D-aminopeptidase to carboxypeptidase DD and beta-lactamases
@@ -106,6 +111,10 @@ pubmed_ids_resolved:
       and Asn300Asp variants'
     journal: Biochemistry
     year: '1994'
+  '8464065':
+    title: 1.8 A refined structure of the lipase from Geotrichum candidum
+    journal: J Mol Biol
+    year: '1993'
   '8555229':
     title: pH-dependent structural changes in the active site of p-hydroxybenzoate hydroxylase point to the importance
       of proton and water movements during catalysis
@@ -237,6 +246,11 @@ pubmed_ids_resolved:
   '11997015':
     title: Identification of a Baeyer-Villiger monooxygenase sequence motif
     journal: FEBS Lett
+    year: '2002'
+  '12022871':
+    title: 'Structure-function analysis of human triacylglycerol hydrolase by site-directed mutagenesis: identification
+      of the catalytic triad and a glycosylation site'
+    journal: Biochemistry
     year: '2002'
   '12173932':
     title: Human cystathionine beta-synthase is a heme sensor protein. Evidence that the redox sensor is heme and
@@ -3496,6 +3510,353 @@ rules:
     Ser689, the phosphopantetheine serine of the carrier domain, outside PF07993, and its Tyr956 and Lys960 are
     NADP(+) binding sites by a HAMAP rule only (ECO:0000255). Measured, they lie on the two sites'' match states:
     it reads competent.'
+- id: carboxylesterase_triad
+  family: type B carboxylesterase / cholinesterase (alpha/beta-hydrolase fold)
+  kind: catalytic
+  status: active
+  rationale: 'The serine, the acid and the histidine of the Ser-Glu-His catalytic triad of the type B carboxylesterases,
+    cholinesterases and the lipases of this family (Pfam COesterase, in the alpha/beta-hydrolase clan CL0028). All
+    three are essential here, unlike the acid of the alpha_beta_hydrolase_triad rule: replacing the glutamate with
+    alanine leaves no detectable activity in human carboxylesterase 1 (E354A) and in human acetylcholinesterase
+    (Glu-334 of the mature chain, E365 of UniProtKB''s precursor), as the serine and the histidine do, and the acid
+    of the family is a Glu or, in bile salt-activated lipase, an Asp.'
+  models:
+  - accession: PF00135
+    version: PF00135.35
+    name: COesterase
+    length: 515
+    cksum: 4063891861
+    sha256: 468d55be349402e8240c123371986d465055480607d3e970afe1a57bc7cf426a
+    extent:
+    - 2
+    - 515
+    sites:
+    - id: nucleophile
+      label: nucleophilic serine of the Ser-Glu-His catalytic triad
+      essential: true
+      match_state: 191
+      residues:
+      - S
+      residues_source: the cited residue of every reference (P23141 S221, P22303 S234, P21836 S234, P30122 S212,
+        P22394 S236, P79066 S236, P37967 S189)
+    - id: histidine
+      label: histidine of the catalytic triad
+      essential: true
+      match_state: 432
+      residues:
+      - H
+      residues_source: the cited residue of every reference (P23141 H468, P22303 H478, P21836 H478, P30122 H453,
+        P22394 H482, P79066 H482, P37967 H399)
+    - id: acid
+      label: acid of the catalytic triad (Glu; Asp in bile salt-activated lipase)
+      essential: true
+      match_state: 316
+      residues:
+      - D
+      - E
+      residues_source: the cited residue of every reference (P23141 E354, P22303 E365, P21836 E365, P30122 D338,
+        P22394 E373, P79066 E373, P37967 E310)
+  references:
+  - uniprot: P23141
+    entry_name: EST1_HUMAN
+    organism: Homo sapiens (Human)
+    entry_version: 231
+    sequence_version: 2
+    length: 567
+    seq_key: c3dfe0e37994181ab731ec000de1c10c31af69fdf5883f081bb457654e3a5087
+    model: PF00135
+    residues:
+      nucleophile: S221
+      histidine: H468
+      acid: E354
+    aligned_match_states:
+    - 2
+    - 515
+    model_coverage: 0.9981
+    sources:
+    - db: UniProtKB
+      feature: Active site
+      position: 221
+      says: Acyl-ester intermediate
+      evidence: ECO:0000269 PubMed:12022871
+      read: '2026-10-28'
+    - db: UniProtKB
+      feature: Active site
+      position: 354
+      says: Charge relay system
+      evidence: ECO:0000269 PubMed:12022871
+      read: '2026-10-28'
+    - db: UniProtKB
+      feature: Active site
+      position: 468
+      says: Charge relay system
+      evidence: ECO:0000269 PubMed:12022871
+      read: '2026-10-28'
+    - db: UniProtKB
+      feature: Mutagenesis
+      position: 221
+      says: 'S->A: Loss of activity'
+      evidence: ECO:0000269 PubMed:12022871
+      read: '2026-10-28'
+    - db: UniProtKB
+      feature: Mutagenesis
+      position: 354
+      says: 'E->A: Loss of activity'
+      evidence: ECO:0000269 PubMed:12022871
+      read: '2026-10-28'
+    - db: UniProtKB
+      feature: Mutagenesis
+      position: 468
+      says: 'H->A: Loss of activity'
+      evidence: ECO:0000269 PubMed:12022871
+      read: '2026-10-28'
+    - db: PubMed
+      id: '12022871'
+      says: 'Human triacylglycerol hydrolase (carboxylesterase 1): "A putative catalytic triad consisting of a nucleophilic
+        serine (S221), glutamic acid (E354), and histidine (H468) was identified. Site-directed mutagenesis of the
+        residues (S221A, E354A, and H468A) yielded a catalytically inactive enzyme" (abstract).'
+      read: '2026-10-28'
+      title: 'Structure-function analysis of human triacylglycerol hydrolase by site-directed mutagenesis: identification
+        of the catalytic triad and a glycosylation site'
+      journal: Biochemistry
+      year: '2002'
+  - uniprot: P22303
+    entry_name: ACES_HUMAN
+    organism: Homo sapiens (Human)
+    entry_version: 244
+    sequence_version: 1
+    length: 614
+    seq_key: b5e7ca71ef5af9ce9e3ffc10eebc77b2bb95d592400670484ee596f06be68e78
+    model: PF00135
+    residues:
+      nucleophile: S234
+      histidine: H478
+      acid: E365
+    aligned_match_states:
+    - 3
+    - 515
+    model_coverage: 0.9961
+    sources:
+    - db: UniProtKB
+      feature: Active site
+      position: 234
+      says: Acyl-ester intermediate
+      evidence: none given in the entry
+      read: '2026-10-28'
+    - db: UniProtKB
+      feature: Active site
+      position: 365
+      says: Charge relay system
+      evidence: none given in the entry
+      read: '2026-10-28'
+    - db: UniProtKB
+      feature: Active site
+      position: 478
+      says: Charge relay system
+      evidence: none given in the entry
+      read: '2026-10-28'
+    - db: UniProtKB
+      feature: Mutagenesis
+      position: 234
+      says: 'S->A: Loss of activity'
+      evidence: ECO:0000269 PubMed:1517212
+      read: '2026-10-28'
+    - db: UniProtKB
+      feature: Mutagenesis
+      position: 365
+      says: 'E->A: Loss of activity'
+      evidence: ECO:0000269 PubMed:1517212
+      read: '2026-10-28'
+    - db: UniProtKB
+      feature: Mutagenesis
+      position: 478
+      says: 'H->A: Loss of activity'
+      evidence: ECO:0000269 PubMed:1517212
+      read: '2026-10-28'
+    - db: PubMed
+      id: '1517212'
+      says: 'Human acetylcholinesterase, the mature chain''s numbering (31 less than UniProtKB''s): "Evidence for
+        the involvement of Ser-203, His-447, and Glu-334 in the catalytic triad of human acetylcholinesterase was
+        provided by substitution of these amino acids by alanine residues. Of 20 amino acid positions mutated so
+        far in human acetylcholinesterase (AChE), these three were unique in abolishing detectable enzymatic activity";
+        "Attempts to convert the AChE triad into a Cys-His-Glu or Ser-His-Asp configuration by site-directed mutagenesis
+        did not yield effective AChE activity" (abstract).'
+      read: '2026-10-28'
+      title: Mutagenesis of human acetylcholinesterase. Identification of residues involved in catalytic activity
+        and in polypeptide folding
+      journal: J Biol Chem
+      year: '1992'
+  - uniprot: P21836
+    entry_name: ACES_MOUSE
+    organism: Mus musculus (Mouse)
+    entry_version: 209
+    sequence_version: 1
+    length: 614
+    seq_key: ea93acf89722749feea7336618fde50996169bcd9d46afde92a3bf7543949409
+    model: PF00135
+    residues:
+      nucleophile: S234
+      histidine: H478
+      acid: E365
+    aligned_match_states:
+    - 3
+    - 515
+    model_coverage: 0.9961
+    sources:
+    - db: M-CSA
+      id: M0922
+      url: https://www.ebi.ac.uk/thornton-srv/m-csa/entry/922/
+      says: Ser203, Glu334, His447 in the numbering of PDB 1MAH, residues 234, 365 and 478 of the sequence (mouse
+        acetylcholinesterase)
+      read: '2026-10-28'
+    - db: UniProtKB
+      feature: Active site
+      position: 234
+      says: Acyl-ester intermediate
+      evidence: none given in the entry
+      read: '2026-10-28'
+  - uniprot: P30122
+    entry_name: CEL_BOVIN
+    organism: Bos taurus (Bovine)
+    entry_version: 145
+    sequence_version: 2
+    length: 597
+    seq_key: 9b10580e1e6ba2846fc0510669ce90d16293e2637f50ba617ad75bb83e1711d1
+    model: PF00135
+    residues:
+      nucleophile: S212
+      histidine: H453
+      acid: D338
+    aligned_match_states:
+    - 4
+    - 515
+    model_coverage: 0.9942
+    sources:
+    - db: M-CSA
+      id: M0401
+      url: https://www.ebi.ac.uk/thornton-srv/m-csa/entry/401/
+      says: Ser194, Asp320, His435 in the numbering of PDB 1AQL, residues 212, 338 and 453 of the sequence (bile
+        salt-activated lipase of Bos taurus)
+      read: '2026-10-28'
+    - db: UniProtKB
+      feature: Active site
+      position: 212
+      says: Acyl-ester intermediate
+      evidence: none given in the entry
+      read: '2026-10-28'
+  - uniprot: P22394
+    entry_name: LIP2_GEOCN
+    organism: Geotrichum candidum (Oospora lactis) (Dipodascus geotrichum)
+    entry_version: 120
+    sequence_version: 2
+    length: 563
+    seq_key: 11735e76de71cee20a91d5f302467c27656e5ba89c09b037861c7657db827ec6
+    model: PF00135
+    residues:
+      nucleophile: S236
+      histidine: H482
+      acid: E373
+    aligned_match_states:
+    - 12
+    - 502
+    model_coverage: 0.9534
+    sources:
+    - db: M-CSA
+      id: M0520
+      url: https://www.ebi.ac.uk/thornton-srv/m-csa/entry/520/
+      says: Ser217, Glu354, His463 in the numbering of PDB 1THG, residues 236, 373 and 482 of the sequence (triacylglycerol
+        lipase, type B carboxylesterase, of the fungus Geotrichum candidum)
+      read: '2026-10-28'
+    - db: UniProtKB
+      feature: Active site
+      position: 236
+      says: Acyl-ester intermediate
+      evidence: none given in the entry
+      read: '2026-10-28'
+  - uniprot: P79066
+    entry_name: LIP1_GEOFM
+    organism: Geotrichum fermentans (Yeast) (Dipodascus fermentans)
+    entry_version: 100
+    sequence_version: 1
+    length: 563
+    seq_key: 12b345a3f555bf1f849bddeba8d6aeae7ac28ece27943a5da51f9459ebb7da74
+    model: PF00135
+    residues:
+      nucleophile: S236
+      histidine: H482
+      acid: E373
+    aligned_match_states:
+    - 6
+    - 502
+    model_coverage: 0.965
+    sources:
+    - db: UniProtKB
+      feature: Active site
+      position: 236
+      says: Acyl-ester intermediate
+      evidence: ECO:0000269 PubMed:8464065
+      read: '2026-10-28'
+    - db: UniProtKB
+      feature: Active site
+      position: 373
+      says: Charge relay system
+      evidence: ECO:0000269 PubMed:8464065
+      read: '2026-10-28'
+    - db: UniProtKB
+      feature: Active site
+      position: 482
+      says: Charge relay system
+      evidence: ECO:0000269 PubMed:8464065
+      read: '2026-10-28'
+  - uniprot: P37967
+    entry_name: PNBA_BACSU
+    organism: Bacillus subtilis (strain 168)
+    entry_version: 146
+    sequence_version: 2
+    length: 489
+    seq_key: 7092bad05ec25b6faaa9681e1999fd70b19cf800e32ebed0d8f26ec899dd7b6c
+    model: PF00135
+    residues:
+      nucleophile: S189
+      histidine: H399
+      acid: E310
+    aligned_match_states:
+    - 3
+    - 510
+    model_coverage: 0.9864
+    sources:
+    - db: M-CSA
+      id: M0900
+      url: https://www.ebi.ac.uk/thornton-srv/m-csa/entry/900/
+      says: Ser189, Glu310, His399 (para-nitrobenzyl esterase of Bacillus subtilis, PDB 1QE3)
+      read: '2026-10-28'
+    - db: UniProtKB
+      feature: Active site
+      position: 189
+      says: Acyl-ester intermediate
+      evidence: ECO:0000255 PROSITE-ProRule:PRU10039
+      read: '2026-10-28'
+  citations:
+  - db: PubMed
+    id: '1409539'
+    says: 'Only the histidine in the nucleophile-histidine-acid catalytic triad is completely conserved, with the
+      nucleophile and acid loops accommodating more than one type of amino acid (abstract): in this family the acid
+      loop holds a Glu (six of the seven references) or an Asp (bile salt-activated lipase, M-CSA M0401).'
+    read: '2026-10-28'
+    title: The alpha/beta hydrolase fold
+    journal: Protein Eng
+    year: '1992'
+  exceptions:
+  - 'Not every protein of PF00135 has the triad. Measured on the 165 reviewed UniProtKB entries of the family (searched
+    2026-10-28): 121 carry Ser, Glu or Asp, and His on the three match states (102 SEH, 19 SDH). The rest read degraded
+    or, as fragments, truncated_model: among them the neuroligins (human NLGN1, Q8N2Q7: Gly on the serine''s state)
+    and the thyroglobulins (human TG, P01266: Arg, Asp and Leu on the three states) lack the serine.'
+  - 'Fungal members of secondary-metabolite and detoxification clusters that UniProtKB places in the family read
+    degraded (measured): VdtD of Paecilomyces variotii (A0A443HK52, named ''Inactive carboxylesterase-like protein
+    VdtD'', Asp on the serine''s state), aacG of Aspergillus aculeatus (A0A1L9X9H4, Ser on the histidine''s state,
+    its function ''has still to be characterized'') and FDB34 of Fusarium verticillioides (W7MSI0, Asn on the acid''s
+    state, named a carboxylic ester hydrolase). The rule says which triad residues a protein has, not what it does:
+    no source read here shows an ester hydrolysis by aacG or FDB34.'
 left_out:
 - what: a cysteine nucleophile in PF07859 and PF12697 (alpha/beta-hydrolase models)
   why: 'no reference of the two models has one: of the reviewed UniProtKB entries of PF07859 (141) and PF12697 (101),
