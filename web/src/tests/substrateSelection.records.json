@@ -1,0 +1,825 @@
+{
+ "source": "Af293 (GCF_000002655.1), funsuite chemical-structure of the T453 branch, default run (PARAS on), --skip-bgc-map; A domains trimmed of their sequences",
+ "domains": [
+  {
+   "bgc_id": "BGC_045_NC_007199.1",
+   "monomers": [
+    "alanine",
+    "Ala",
+    "tryptophan",
+    "alanine"
+   ],
+   "domain_id": "nrpspksdomains_AFUA_6G12050_AMP-binding.1",
+   "locus_tag": "AFUA_6G12050",
+   "domain_type": "A",
+   "gene_name": "nrps11",
+   "start": 3014355,
+   "end": 3015539,
+   "strand": 1,
+   "predicted_substrate": "Ala",
+   "confidence": 1.0,
+   "signature_code": "DLFVLAGCIK",
+   "alternative_substrates": [
+    {
+     "substrate": "Ala",
+     "confidence": 1.0
+    }
+   ],
+   "tool": "antiSMASH_NRPSPredictor",
+   "method": null,
+   "predictor_calls": [
+    {
+     "tool": "antiSMASH_NRPSPredictor",
+     "method": null,
+     "substrate": "Ala",
+     "confidence": 1.0,
+     "rank": 1,
+     "score_type": "none",
+     "implausible_for_taxon": false
+    },
+    {
+     "tool": "Stachelhaus-NN",
+     "method": "funsuite-heuristic:stachelhaus-nn",
+     "substrate": "Ala",
+     "confidence": 1.0,
+     "rank": 2,
+     "score_type": "match_rank",
+     "implausible_for_taxon": false
+    },
+    {
+     "tool": "PARAS",
+     "method": "upstream:paras@2.0.2-zenodo-18682178",
+     "substrate": "alanine",
+     "confidence": 0.7823231580053754,
+     "rank": 3,
+     "score_type": "vote_fraction",
+     "implausible_for_taxon": false,
+     "alternatives": [
+      {
+       "substrate": "2-aminoisobutyric acid",
+       "confidence": 0.06,
+       "rank": 2
+      }
+     ]
+    }
+   ],
+   "substrate_called": {
+    "substrate": "alanine",
+    "tool": "PARAS",
+    "method": "upstream:paras@2.0.2-zenodo-18682178",
+    "confidence": 0.7823231580053754,
+    "score_type": "vote_fraction",
+    "rank": 1,
+    "raichu_substrate": "alanine",
+    "implausible_for_taxon": false
+   },
+   "substrate_drawn": {
+    "substrate": "alanine",
+    "tool": "PARAS",
+    "method": "upstream:paras@2.0.2-zenodo-18682178",
+    "confidence": 0.7823231580053754,
+    "score_type": "vote_fraction",
+    "rank": 1,
+    "raichu_substrate": "alanine",
+    "implausible_for_taxon": false
+   },
+   "selection_basis": {
+    "called_rule": "paras_vote_fraction_at_or_above_floor",
+    "drawn_rule": "called_is_drawn",
+    "order": [
+     "PARAS",
+     "antiSMASH_NRPSPredictor",
+     "Stachelhaus-NN"
+    ],
+    "floor": 0.6,
+    "version": "1",
+    "paras_vote_fraction": 0.7823231580053754,
+    "reason": "PARAS's vote fraction 0.782 is at or above the provisional floor 0.60 (rule version 1), so its call alanine is first in the order PARAS, antiSMASH, Stachelhaus-NN, MASPR",
+    "warnings": [],
+    "method": "funsuite-heuristic:substrate-selection"
+   },
+   "metadata": {}
+  },
+  {
+   "bgc_id": "BGC_045_NC_007199.1",
+   "monomers": [
+    "alanine",
+    "Ala",
+    "tryptophan",
+    "alanine"
+   ],
+   "domain_id": "nrpspksdomains_AFUA_6G12080_AMP-binding.1",
+   "locus_tag": "AFUA_6G12080",
+   "domain_type": "A",
+   "gene_name": "nrps12",
+   "start": 3033235,
+   "end": 3034416,
+   "strand": -1,
+   "predicted_substrate": "4clBza",
+   "confidence": 1.0,
+   "signature_code": "GVIILAAGIK",
+   "alternative_substrates": [
+    {
+     "substrate": "4clBza",
+     "confidence": 1.0
+    },
+    {
+     "substrate": "2clBza",
+     "confidence": 1.0
+    }
+   ],
+   "tool": "antiSMASH_NRPSPredictor",
+   "method": null,
+   "predictor_calls": [
+    {
+     "tool": "antiSMASH_NRPSPredictor",
+     "method": null,
+     "substrate": "4clBza",
+     "confidence": 1.0,
+     "rank": 1,
+     "score_type": "none"
+    },
+    {
+     "tool": "Stachelhaus-NN",
+     "method": "funsuite-heuristic:stachelhaus-nn",
+     "substrate": "Ala",
+     "confidence": 0.6,
+     "rank": 2,
+     "score_type": "match_rank",
+     "implausible_for_taxon": false
+    },
+    {
+     "tool": "PARAS",
+     "method": "upstream:paras@2.0.2-zenodo-18682178",
+     "substrate": "anthranilic acid",
+     "confidence": 0.915,
+     "rank": 3,
+     "score_type": "vote_fraction"
+    }
+   ],
+   "substrate_called": {
+    "substrate": "anthranilic acid",
+    "tool": "PARAS",
+    "method": "upstream:paras@2.0.2-zenodo-18682178",
+    "confidence": 0.915,
+    "score_type": "vote_fraction",
+    "rank": 1,
+    "raichu_substrate": null,
+    "implausible_for_taxon": null
+   },
+   "substrate_drawn": {
+    "substrate": "Ala",
+    "tool": "Stachelhaus-NN",
+    "method": "funsuite-heuristic:stachelhaus-nn",
+    "confidence": 0.6,
+    "score_type": "match_rank",
+    "rank": 3,
+    "raichu_substrate": "alanine",
+    "implausible_for_taxon": false
+   },
+   "selection_basis": {
+    "called_rule": "paras_vote_fraction_at_or_above_floor",
+    "drawn_rule": "first_drawable_call",
+    "order": [
+     "PARAS",
+     "antiSMASH_NRPSPredictor",
+     "Stachelhaus-NN"
+    ],
+    "floor": 0.6,
+    "version": "1",
+    "paras_vote_fraction": 0.915,
+    "reason": "PARAS's vote fraction 0.915 is at or above the provisional floor 0.60 (rule version 1), so its call anthranilic acid is first in the order PARAS, antiSMASH, Stachelhaus-NN, MASPR; RAIChU cannot draw anthranilic acid at this module (it has no name for it, or it is an acid RAIChU draws only as the first module of a line), so the module is drawn with Ala (Stachelhaus-NN), the first call of the order that RAIChU can draw",
+    "warnings": [
+     "drawn_differs_from_called",
+     "non_drawable_call_outranks_drawable"
+    ],
+    "method": "funsuite-heuristic:substrate-selection"
+   },
+   "metadata": {}
+  },
+  {
+   "bgc_id": "BGC_045_NC_007199.1",
+   "monomers": [
+    "alanine",
+    "Ala",
+    "tryptophan",
+    "alanine"
+   ],
+   "domain_id": "nrpspksdomains_AFUA_6G12080_AMP-binding.2",
+   "locus_tag": "AFUA_6G12080",
+   "domain_type": "A",
+   "gene_name": "nrps12",
+   "start": 3029989,
+   "end": 3031173,
+   "strand": -1,
+   "predicted_substrate": "Trp",
+   "confidence": 1.0,
+   "signature_code": "DGMHVVGVSK",
+   "alternative_substrates": [
+    {
+     "substrate": "Trp",
+     "confidence": 1.0
+    }
+   ],
+   "tool": "antiSMASH_NRPSPredictor",
+   "method": null,
+   "predictor_calls": [
+    {
+     "tool": "antiSMASH_NRPSPredictor",
+     "method": null,
+     "substrate": "Trp",
+     "confidence": 1.0,
+     "rank": 1,
+     "score_type": "none",
+     "implausible_for_taxon": false
+    },
+    {
+     "tool": "Stachelhaus-NN",
+     "method": "funsuite-heuristic:stachelhaus-nn",
+     "substrate": "Trp",
+     "confidence": 1.0,
+     "rank": 2,
+     "score_type": "match_rank",
+     "implausible_for_taxon": false
+    },
+    {
+     "tool": "PARAS",
+     "method": "upstream:paras@2.0.2-zenodo-18682178",
+     "substrate": "tryptophan",
+     "confidence": 0.875,
+     "rank": 3,
+     "score_type": "vote_fraction",
+     "implausible_for_taxon": false
+    }
+   ],
+   "substrate_called": {
+    "substrate": "tryptophan",
+    "tool": "PARAS",
+    "method": "upstream:paras@2.0.2-zenodo-18682178",
+    "confidence": 0.875,
+    "score_type": "vote_fraction",
+    "rank": 1,
+    "raichu_substrate": "tryptophan",
+    "implausible_for_taxon": false
+   },
+   "substrate_drawn": {
+    "substrate": "tryptophan",
+    "tool": "PARAS",
+    "method": "upstream:paras@2.0.2-zenodo-18682178",
+    "confidence": 0.875,
+    "score_type": "vote_fraction",
+    "rank": 1,
+    "raichu_substrate": "tryptophan",
+    "implausible_for_taxon": false
+   },
+   "selection_basis": {
+    "called_rule": "paras_vote_fraction_at_or_above_floor",
+    "drawn_rule": "called_is_drawn",
+    "order": [
+     "PARAS",
+     "antiSMASH_NRPSPredictor",
+     "Stachelhaus-NN"
+    ],
+    "floor": 0.6,
+    "version": "1",
+    "paras_vote_fraction": 0.875,
+    "reason": "PARAS's vote fraction 0.875 is at or above the provisional floor 0.60 (rule version 1), so its call tryptophan is first in the order PARAS, antiSMASH, Stachelhaus-NN, MASPR",
+    "warnings": [],
+    "method": "funsuite-heuristic:substrate-selection"
+   },
+   "metadata": {}
+  },
+  {
+   "bgc_id": "BGC_045_NC_007199.1",
+   "monomers": [
+    "alanine",
+    "Ala",
+    "tryptophan",
+    "alanine"
+   ],
+   "domain_id": "nrpspksdomains_AFUA_6G12080_AMP-binding.3",
+   "locus_tag": "AFUA_6G12080",
+   "domain_type": "A",
+   "gene_name": "nrps12",
+   "start": 3025335,
+   "end": 3026525,
+   "strand": -1,
+   "predicted_substrate": "Ala",
+   "confidence": 1.0,
+   "signature_code": "DIVMSAGALK",
+   "alternative_substrates": [
+    {
+     "substrate": "Ala",
+     "confidence": 1.0
+    }
+   ],
+   "tool": "antiSMASH_NRPSPredictor",
+   "method": null,
+   "predictor_calls": [
+    {
+     "tool": "antiSMASH_NRPSPredictor",
+     "method": null,
+     "substrate": "Ala",
+     "confidence": 1.0,
+     "rank": 1,
+     "score_type": "none",
+     "implausible_for_taxon": false
+    },
+    {
+     "tool": "Stachelhaus-NN",
+     "method": "funsuite-heuristic:stachelhaus-nn",
+     "substrate": "Ala",
+     "confidence": 1.0,
+     "rank": 2,
+     "score_type": "match_rank",
+     "implausible_for_taxon": false
+    },
+    {
+     "tool": "PARAS",
+     "method": "upstream:paras@2.0.2-zenodo-18682178",
+     "substrate": "alanine",
+     "confidence": 0.8172448107448107,
+     "rank": 3,
+     "score_type": "vote_fraction",
+     "implausible_for_taxon": false,
+     "alternatives": [
+      {
+       "substrate": "proline",
+       "confidence": 0.05108783783783784,
+       "rank": 2
+      }
+     ]
+    }
+   ],
+   "substrate_called": {
+    "substrate": "alanine",
+    "tool": "PARAS",
+    "method": "upstream:paras@2.0.2-zenodo-18682178",
+    "confidence": 0.8172448107448107,
+    "score_type": "vote_fraction",
+    "rank": 1,
+    "raichu_substrate": "alanine",
+    "implausible_for_taxon": false
+   },
+   "substrate_drawn": {
+    "substrate": "alanine",
+    "tool": "PARAS",
+    "method": "upstream:paras@2.0.2-zenodo-18682178",
+    "confidence": 0.8172448107448107,
+    "score_type": "vote_fraction",
+    "rank": 1,
+    "raichu_substrate": "alanine",
+    "implausible_for_taxon": false
+   },
+   "selection_basis": {
+    "called_rule": "paras_vote_fraction_at_or_above_floor",
+    "drawn_rule": "called_is_drawn",
+    "order": [
+     "PARAS",
+     "antiSMASH_NRPSPredictor",
+     "Stachelhaus-NN"
+    ],
+    "floor": 0.6,
+    "version": "1",
+    "paras_vote_fraction": 0.8172448107448107,
+    "reason": "PARAS's vote fraction 0.817 is at or above the provisional floor 0.60 (rule version 1), so its call alanine is first in the order PARAS, antiSMASH, Stachelhaus-NN, MASPR",
+    "warnings": [],
+    "method": "funsuite-heuristic:substrate-selection"
+   },
+   "metadata": {}
+  },
+  {
+   "bgc_id": "BGC_035_NC_007198.1",
+   "monomers": [
+    "Asn",
+    "Trp",
+    "Ile",
+    "Ser",
+    "Val",
+    "alanine"
+   ],
+   "domain_id": "nrpspksdomains_AFUA_5G12730_AMP-binding.4",
+   "locus_tag": "AFUA_5G12730",
+   "domain_type": "A",
+   "gene_name": "nrps8",
+   "start": 3329099,
+   "end": 3330280,
+   "strand": 1,
+   "predicted_substrate": "Aad",
+   "confidence": 0.7,
+   "signature_code": "DTDSVGSIAK",
+   "alternative_substrates": [
+    {
+     "substrate": "Aad",
+     "confidence": 0.7
+    },
+    {
+     "substrate": "Glu",
+     "confidence": 0.7
+    }
+   ],
+   "tool": "antiSMASH_NRPSPredictor",
+   "method": null,
+   "predictor_calls": [
+    {
+     "tool": "antiSMASH_NRPSPredictor",
+     "method": null,
+     "substrate": "Aad",
+     "confidence": 0.7,
+     "rank": 1,
+     "score_type": "none",
+     "implausible_for_taxon": false
+    },
+    {
+     "tool": "Stachelhaus-NN",
+     "method": "funsuite-heuristic:stachelhaus-nn",
+     "substrate": "Ser",
+     "confidence": 0.6,
+     "rank": 2,
+     "score_type": "match_rank",
+     "implausible_for_taxon": false
+    },
+    {
+     "tool": "PARAS",
+     "method": "upstream:paras@2.0.2-zenodo-18682178",
+     "substrate": "lysine",
+     "confidence": 0.15,
+     "rank": 3,
+     "score_type": "vote_fraction",
+     "implausible_for_taxon": true,
+     "alternatives": [
+      {
+       "substrate": "arginine",
+       "confidence": 0.123,
+       "rank": 2
+      },
+      {
+       "substrate": "tryptophan",
+       "confidence": 0.121,
+       "rank": 3
+      },
+      {
+       "substrate": "tyrosine",
+       "confidence": 0.083,
+       "rank": 4
+      }
+     ]
+    }
+   ],
+   "substrate_called": {
+    "substrate": "Aad",
+    "tool": "antiSMASH_NRPSPredictor",
+    "method": null,
+    "confidence": 0.7,
+    "score_type": "none",
+    "rank": 1,
+    "raichu_substrate": null,
+    "implausible_for_taxon": false
+   },
+   "substrate_drawn": {
+    "substrate": "Ser",
+    "tool": "Stachelhaus-NN",
+    "method": "funsuite-heuristic:stachelhaus-nn",
+    "confidence": 0.6,
+    "score_type": "match_rank",
+    "rank": 2,
+    "raichu_substrate": "serine",
+    "implausible_for_taxon": false
+   },
+   "selection_basis": {
+    "called_rule": "predictor_order",
+    "drawn_rule": "first_drawable_call",
+    "order": [
+     "antiSMASH_NRPSPredictor",
+     "Stachelhaus-NN",
+     "PARAS"
+    ],
+    "floor": 0.6,
+    "version": "1",
+    "paras_vote_fraction": 0.15,
+    "reason": "PARAS's vote fraction 0.150 is under the provisional floor 0.60 (rule version 1), so its call lysine goes after the other predictors; the first call of the order PARAS, antiSMASH, Stachelhaus-NN, MASPR is Aad (antiSMASH_NRPSPredictor); RAIChU cannot draw Aad at this module (it has no name for it, or it is an acid RAIChU draws only as the first module of a line), so the module is drawn with Ser (Stachelhaus-NN), the first call of the order that RAIChU can draw",
+    "warnings": [
+     "drawn_differs_from_called",
+     "non_drawable_call_outranks_drawable"
+    ],
+    "method": "funsuite-heuristic:substrate-selection"
+   },
+   "metadata": {}
+  },
+  {
+   "bgc_id": "BGC_035_NC_007198.1",
+   "monomers": [
+    "Asn",
+    "Trp",
+    "Ile",
+    "Ser",
+    "Val",
+    "alanine"
+   ],
+   "domain_id": "nrpspksdomains_AFUA_5G12730_AMP-binding.6",
+   "locus_tag": "AFUA_5G12730",
+   "domain_type": "A",
+   "gene_name": "nrps8",
+   "start": 3335645,
+   "end": 3336850,
+   "strand": 1,
+   "predicted_substrate": "Pro",
+   "confidence": 1.0,
+   "signature_code": "DVLIAAAILK",
+   "alternative_substrates": [
+    {
+     "substrate": "Ala",
+     "confidence": 0.8
+    }
+   ],
+   "tool": "antiSMASH_NRPSPredictor",
+   "method": null,
+   "predictor_calls": [
+    {
+     "tool": "antiSMASH_NRPSPredictor",
+     "method": null,
+     "substrate": "Pro",
+     "confidence": 1.0,
+     "rank": 1,
+     "score_type": "none",
+     "implausible_for_taxon": false
+    },
+    {
+     "tool": "Stachelhaus-NN",
+     "method": "funsuite-heuristic:stachelhaus-nn",
+     "substrate": "Ala",
+     "confidence": 0.8,
+     "rank": 2,
+     "score_type": "match_rank",
+     "implausible_for_taxon": false
+    },
+    {
+     "tool": "PARAS",
+     "method": "upstream:paras@2.0.2-zenodo-18682178",
+     "substrate": "alanine",
+     "confidence": 0.6525860328117286,
+     "rank": 3,
+     "score_type": "vote_fraction",
+     "implausible_for_taxon": false,
+     "alternatives": [
+      {
+       "substrate": "proline",
+       "confidence": 0.098,
+       "rank": 2
+      }
+     ]
+    }
+   ],
+   "substrate_called": {
+    "substrate": "alanine",
+    "tool": "PARAS",
+    "method": "upstream:paras@2.0.2-zenodo-18682178",
+    "confidence": 0.6525860328117286,
+    "score_type": "vote_fraction",
+    "rank": 1,
+    "raichu_substrate": "alanine",
+    "implausible_for_taxon": false
+   },
+   "substrate_drawn": {
+    "substrate": "alanine",
+    "tool": "PARAS",
+    "method": "upstream:paras@2.0.2-zenodo-18682178",
+    "confidence": 0.6525860328117286,
+    "score_type": "vote_fraction",
+    "rank": 1,
+    "raichu_substrate": "alanine",
+    "implausible_for_taxon": false
+   },
+   "selection_basis": {
+    "called_rule": "paras_vote_fraction_at_or_above_floor",
+    "drawn_rule": "called_is_drawn",
+    "order": [
+     "PARAS",
+     "antiSMASH_NRPSPredictor",
+     "Stachelhaus-NN"
+    ],
+    "floor": 0.6,
+    "version": "1",
+    "paras_vote_fraction": 0.6525860328117286,
+    "reason": "PARAS's vote fraction 0.653 is at or above the provisional floor 0.60 (rule version 1), so its call alanine is first in the order PARAS, antiSMASH, Stachelhaus-NN, MASPR",
+    "warnings": [],
+    "method": "funsuite-heuristic:substrate-selection"
+   },
+   "metadata": {}
+  },
+  {
+   "bgc_id": "BGC_018_NC_007196.1",
+   "monomers": [
+    "Tyr",
+    "Pro"
+   ],
+   "domain_id": "nrpspksdomains_AFUA_3G15270_AMP-binding.2",
+   "locus_tag": "AFUA_3G15270",
+   "domain_type": "A",
+   "gene_name": "nrps7",
+   "start": 4014470,
+   "end": 4015678,
+   "strand": 1,
+   "predicted_substrate": "dHpg",
+   "confidence": 0.8,
+   "signature_code": "DGYNAGSICK",
+   "alternative_substrates": [
+    {
+     "substrate": "dHpg",
+     "confidence": 0.8
+    }
+   ],
+   "tool": "antiSMASH_NRPSPredictor",
+   "method": null,
+   "predictor_calls": [
+    {
+     "tool": "antiSMASH_NRPSPredictor",
+     "method": null,
+     "substrate": "dHpg",
+     "confidence": 0.8,
+     "rank": 1,
+     "score_type": "none",
+     "implausible_for_taxon": true
+    },
+    {
+     "tool": "Stachelhaus-NN",
+     "method": "funsuite-heuristic:stachelhaus-nn",
+     "substrate": "Pro",
+     "confidence": 0.7,
+     "rank": 2,
+     "score_type": "match_rank",
+     "implausible_for_taxon": false
+    },
+    {
+     "tool": "PARAS",
+     "method": "upstream:paras@2.0.2-zenodo-18682178",
+     "substrate": "tryptophan",
+     "confidence": 0.216,
+     "rank": 3,
+     "score_type": "vote_fraction",
+     "implausible_for_taxon": false,
+     "alternatives": [
+      {
+       "substrate": "leucine",
+       "confidence": 0.12413088463528195,
+       "rank": 2
+      },
+      {
+       "substrate": "phenylalanine",
+       "confidence": 0.088,
+       "rank": 3
+      },
+      {
+       "substrate": "3,5-dihydroxyphenylglycine",
+       "confidence": 0.071,
+       "rank": 4
+      }
+     ]
+    }
+   ],
+   "substrate_called": {
+    "substrate": "dHpg",
+    "tool": "antiSMASH_NRPSPredictor",
+    "method": null,
+    "confidence": 0.8,
+    "score_type": "none",
+    "rank": 1,
+    "raichu_substrate": null,
+    "implausible_for_taxon": true
+   },
+   "substrate_drawn": {
+    "substrate": "Pro",
+    "tool": "Stachelhaus-NN",
+    "method": "funsuite-heuristic:stachelhaus-nn",
+    "confidence": 0.7,
+    "score_type": "match_rank",
+    "rank": 2,
+    "raichu_substrate": "proline",
+    "implausible_for_taxon": false
+   },
+   "selection_basis": {
+    "called_rule": "predictor_order",
+    "drawn_rule": "first_drawable_call",
+    "order": [
+     "antiSMASH_NRPSPredictor",
+     "Stachelhaus-NN",
+     "PARAS"
+    ],
+    "floor": 0.6,
+    "version": "1",
+    "paras_vote_fraction": 0.216,
+    "reason": "PARAS's vote fraction 0.216 is under the provisional floor 0.60 (rule version 1), so its call tryptophan goes after the other predictors; the first call of the order PARAS, antiSMASH, Stachelhaus-NN, MASPR is dHpg (antiSMASH_NRPSPredictor); RAIChU cannot draw dHpg at this module (it has no name for it, or it is an acid RAIChU draws only as the first module of a line), so the module is drawn with Pro (Stachelhaus-NN), the first call of the order that RAIChU can draw",
+    "warnings": [
+     "drawn_differs_from_called",
+     "non_drawable_call_outranks_drawable",
+     "implausible_for_taxon"
+    ],
+    "method": "funsuite-heuristic:substrate-selection"
+   },
+   "metadata": {}
+  },
+  {
+   "bgc_id": "BGC_034_NC_007198.1",
+   "monomers": [],
+   "domain_id": "nrpspksdomains_AFUA_5G10120_AMP-binding.1",
+   "locus_tag": "AFUA_5G10120",
+   "domain_type": "A",
+   "gene_name": null,
+   "start": 2603125,
+   "end": 2604327,
+   "strand": 1,
+   "predicted_substrate": "Gly",
+   "confidence": 0.4,
+   "signature_code": "--WLWNCEIK",
+   "alternative_substrates": [
+    {
+     "substrate": "Gly",
+     "confidence": 0.4
+    },
+    {
+     "substrate": "Leu",
+     "confidence": 0.4
+    },
+    {
+     "substrate": "Phe",
+     "confidence": 0.3
+    },
+    {
+     "substrate": "Ile",
+     "confidence": 0.3
+    },
+    {
+     "substrate": "Ala",
+     "confidence": 0.3
+    }
+   ],
+   "tool": "Stachelhaus-NN",
+   "method": "funsuite-heuristic:stachelhaus-nn",
+   "predictor_calls": [
+    {
+     "tool": "Stachelhaus-NN",
+     "method": "funsuite-heuristic:stachelhaus-nn",
+     "substrate": "Gly",
+     "confidence": 0.4,
+     "rank": 1,
+     "score_type": "match_rank",
+     "implausible_for_taxon": false
+    },
+    {
+     "tool": "PARAS",
+     "method": "upstream:paras@2.0.2-zenodo-18682178",
+     "substrate": "proline",
+     "confidence": 0.132,
+     "rank": 2,
+     "score_type": "vote_fraction",
+     "implausible_for_taxon": false,
+     "alternatives": [
+      {
+       "substrate": "beta-alanine",
+       "confidence": 0.085,
+       "rank": 2
+      },
+      {
+       "substrate": "pipecolic acid",
+       "confidence": 0.074,
+       "rank": 3
+      },
+      {
+       "substrate": "anthranilic acid",
+       "confidence": 0.07175757575757576,
+       "rank": 4
+      }
+     ]
+    }
+   ],
+   "substrate_called": {
+    "substrate": "Gly",
+    "tool": "Stachelhaus-NN",
+    "method": "funsuite-heuristic:stachelhaus-nn",
+    "confidence": 0.4,
+    "score_type": "match_rank",
+    "rank": 1,
+    "raichu_substrate": "glycine",
+    "implausible_for_taxon": false
+   },
+   "selection_basis": {
+    "called_rule": "predictor_order",
+    "drawn_rule": "not_drawn",
+    "order": [
+     "Stachelhaus-NN",
+     "PARAS"
+    ],
+    "floor": 0.6,
+    "version": "1",
+    "paras_vote_fraction": 0.132,
+    "reason": "PARAS's vote fraction 0.132 is under the provisional floor 0.60 (rule version 1), so its call proline goes after the other predictors; the first call of the order PARAS, antiSMASH, Stachelhaus-NN, MASPR is Gly (Stachelhaus-NN); this record holds the A-domain calls only: no structure is drawn on its route",
+    "warnings": [],
+    "method": "funsuite-heuristic:substrate-selection"
+   },
+   "metadata": {
+    "low_confidence": true,
+    "low_confidence_reason": "NRPS-like core (route A_PARTIAL): the substrate is a building block of an enzyme with no collinear assembly line, so nothing is assembled from it"
+   }
+  }
+ ]
+}

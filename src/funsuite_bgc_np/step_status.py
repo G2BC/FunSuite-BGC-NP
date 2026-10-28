@@ -28,6 +28,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from .consolidation.models import (
+    CLASSYFIRE_STEREO_FREE_TEXT,
     STEP_STATUS_METHOD,
     BgcAnnotateReport,
     BioactivityPropertiesReport,
@@ -110,6 +111,7 @@ class Tally:
     required: bool = False
     supporting: bool = False
     note: str | None = None
+    caveat: str | None = None
     rest: RestServiceSummary | None = None
     answered: int = 0
     missing: list[tuple[str | None, int | None]] = field(default_factory=list)
@@ -143,6 +145,7 @@ class Tally:
             missing=len(self.missing),
             reasons=reasons,
             note=self.note,
+            caveat=self.caveat,
             rest=self.rest,
         )
 
@@ -301,6 +304,9 @@ def describe(level: StepStatusLevel, tools: Sequence[StepToolStatus], unit: Step
         elif answered:
             sentence += f". Answered every eligible item: {', '.join(answered)}"
         sentence += "."
+    for tool in tools:
+        if tool.caveat:
+            sentence += f" {tool.caveat}"
     if not_asked:
         sentence += f" Not requested: {', '.join(not_asked)}."
     return sentence
@@ -342,6 +348,7 @@ def classification_status(report: ChemicalClassificationReport) -> StepStatus:
     mac = Tally("bgc_mac", "BGC-MAC")
     chamois = Tally("chamois", "CHAMOIS")
     cf_responses: list[Mapping[str, Any] | None] = []
+    cf_stereo_free = 0
     chamois_not_requested = 0
     for cc in report.classifications:
         meta = cc.metadata
@@ -353,6 +360,9 @@ def classification_status(report: ChemicalClassificationReport) -> StepStatus:
             cf.add_answered()
             block = meta.get("classyfire")
             cf_responses.append(block.get("response") if isinstance(block, Mapping) else None)
+            # An answer of the entity without stereochemistry counts as answered (T462, decision 57) and is said so.
+            if isinstance(block, Mapping) and block.get("matched_on") == "stereo_free_inchikey":
+                cf_stereo_free += 1
         else:
             _absent_service(cf, meta, "classyfire", withheld_key="classyfire")
         if _has_text(cc.bgc_mac_prediction):
@@ -372,6 +382,9 @@ def classification_status(report: ChemicalClassificationReport) -> StepStatus:
     if chamois_not_requested and not (chamois.answered or chamois.missing):
         chamois.add_not_asked(_text(report.metadata.get("chamois_reason")))
     cf.rest = rest_summary("ClassyFire", cf_responses)
+    if cf_stereo_free:
+        one, many = _UNIT_WORDS["bgc"]
+        cf.caveat = f"{CLASSYFIRE_STEREO_FREE_TEXT}: {cf_stereo_free} of {cf.answered} {one if cf.answered == 1 else many} with a ClassyFire answer."
     unrecorded = sum(1 for response in cf_responses if response is None)
     if cf.rest is not None and unrecorded:
         cf.note = f"{unrecorded} of {len(cf_responses)} answer(s) come from a cache entry written before the response hash was recorded."
@@ -450,7 +463,7 @@ def _structure_problems(prediction: Any, *stages: str) -> list[str]:
 
 def structure_status(report: ChemicalStructureReport) -> StepStatus:
     """Chemical Structure: the structure routing is asked about every BGC, RAIChU about each BGC whose locus route is Assembled, BGC-MAP about each
-    structure RAIChU drew whole, the RiPP hunter about each BGC the route sent to it and PARAS (opt-in) about each BGC with an A domain.
+    structure RAIChU drew whole, the RiPP hunter about each BGC the route sent to it and PARAS (on by default since T453; a run with `--no-paras` is `not_requested`) about each BGC with an A domain.
     The A-domain predictors are not a tool of the status: a locus with no A domain has nothing to call."""
     routing = Tally("structure_routing", "Structure routing", required=True)
     raichu = Tally("raichu", "RAIChU")
@@ -508,7 +521,9 @@ def structure_status(report: ChemicalStructureReport) -> StepStatus:
                 paras.add_answered()
             else:
                 paras.add_missing("; ".join(_structure_problems(sp, "paras")) or None)
-    # PARAS is opt-in: a run that asked for it records `metadata.paras` and `paras_requested` on each record; none of it, and the run did not ask.
+    # PARAS is on by default (T453, decision 56): a run that asked for it records `metadata.paras` and `paras_requested` on each record; none
+    # of it means a run with `--no-paras` (or `paras.enabled: false`) or a report written before T453, so the tool is `not_requested` and never
+    # degrades the step. A domain PARAS declined (a call under the floor, `null`) is not a failure: the other predictors answered.
     if report.predictions and not isinstance(report.metadata.get("paras"), Mapping) and not (paras.answered or paras.missing):
         paras.add_not_asked(None)
     return build_status([tally.entry() for tally in (routing, raichu, bgc_map, ripp, paras)])

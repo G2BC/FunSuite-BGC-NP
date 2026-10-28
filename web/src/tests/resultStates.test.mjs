@@ -345,7 +345,7 @@ describe('the Chemical Structure page says each tool\'s state once and draws no 
     assert.match(html, /data-state-cell="skipped"/);
     assert.match(html, /aria-describedby="tool-state-chemical-structure-bgc-map"/);
     assert.match(html, /id="tool-state-chemical-structure-bgc-map"/);
-    assert.match(text, /Not requested \(opt-in\): PARAS/);
+    assert.match(text, /Turned off \(on by default\): PARAS/);
     assert.strictEqual(sBgc('skipmap', ASSEMBLED).structure_prediction.metadata.bgc_map_error, 'skipped (--skip-bgc-map)');
   });
 
@@ -390,10 +390,10 @@ describe('the Chemical Structure page says each tool\'s state once and draws no 
   });
 
   it('says in one line which opt-in tool was not requested, and shows PARAS as a row when it was', async () => {
-    assert.match(panelText(await page('older')), /Not requested \(opt-in\): PARAS \(A-domain predictor\)\. The run did not ask for it/);
+    assert.match(panelText(await page('older')), /Turned off \(on by default\): PARAS \(A-domain predictor\)\. No result is shown for it/);
     const html = await page('paras');
     assert.match(panelText(html), /PARAS \(A-domain predictor\)\s+Answered\s+answered for 3 of 3 clusters it was asked about/);
-    assert.doesNotMatch(panelText(html), /Not requested \(opt-in\): PARAS/);
+    assert.doesNotMatch(panelText(html), /Turned off \(on by default\): PARAS/);
   });
 
   it('draws the gallery card with BGC-MAP\'s score when it scored, and says nothing of QED or a bioactivity it does not hold', async () => {
@@ -456,7 +456,7 @@ describe('the Chemical Structure tab draws a card for a result and lists every t
     const list = listOf(html);
     assert.strictEqual((html.match(/data-testid="tool-states-list"/g) || []).length, 1);
     assert.match(list, /A-domain substrate predictors, RAIChU \(structure assembly\), BGC-MAP \(structure-to-BGC match\)\s+Not asked\s+The Class only route runs no structure engine\./);
-    assert.match(list, /Not requested \(opt-in\): PARAS/);
+    assert.match(list, /Turned off \(on by default\): PARAS/);
     assert.doesNotMatch(html, /BGC-MAP Cross-Modal Match|Collinear Assembly-Line Ribbon|Catalytic Specificity|Synthesis Metadata|Monomers/);
     assert.doesNotMatch(html, /data-testid="diagram-missing"/);
     assert.match(fullText(parseHtml(html)), /No structure: the Class only route runs no structure engine\./);
@@ -541,9 +541,9 @@ describe('the Chemical Structure tab draws a card for a result and lists every t
   it('draws a PARAS call in the domain table and no PARAS row when it answered', async () => {
     const html = await tabOf('paras', PARTIAL);
     assert.doesNotMatch(listOf(html), /PARAS/);
-    assert.doesNotMatch(listOf(html), /Not requested \(opt-in\): PARAS/);
+    assert.doesNotMatch(listOf(html), /Turned off \(on by default\): PARAS/);
     const without = listOf(await tabOf('older', PARTIAL));
-    assert.match(without, /Not requested \(opt-in\): PARAS/);
+    assert.match(without, /Turned off \(on by default\): PARAS/);
   });
 
   it('prints a domain no predictor called as "No call" with the record\'s reason, and a missing confidence as a dash that is read out', async () => {
@@ -950,5 +950,95 @@ describe('each step page and the Progress page say the recorded status level, a 
     assert.match(chip, />Failed<\/span>/);
     assert.doesNotMatch(chip, /<svg/, 'a compact chip has no icon');
     assert.match(await render(NOTE, 'StepStatusChip', { level: 'complete' }, null), /<svg[^>]*aria-hidden="true"/);
+  });
+});
+
+// T462 (board decision 57): a ClassyFire class that is of the compound without stereochemistry says so, wherever a ClassyFire class is shown. The records are the real
+// `ChemicalClassification` records of `classyfireMatch.records.json` (see `classyfireMatch.test.mjs`); the components are rendered through Vite and read for what a person sees.
+describe('a ClassyFire class of the compound without stereochemistry says so where it is shown, and nothing is drawn empty (T462)', () => {
+  const matchRecords = JSON.parse(fs.readFileSync(path.join(here, 'classyfireMatch.records.json'), 'utf-8'));
+  const TREE = 'components/classification/ChemotaxonomyTree.tsx';
+  const TAB = 'components/classification/ClassificationTab.tsx';
+  const GALLERY = 'components/discovery/MoleculeGallery.tsx';
+  const STATUS = 'components/common/StepStatusNote.tsx';
+  const SENTENCE = "ClassyFire's class of the compound without stereochemistry (the service has no entry for this stereoisomer)";
+  const textOf = (html) => fullText(parseHtml(html)).replace(/\s+/g, ' ');
+  const clone = (value) => JSON.parse(JSON.stringify(value));
+  const tree = (classification) => render(TREE, 'ChemotaxonomyTree', { classification, consensusClass: 'NRPS' }, null);
+  /** The assembled BGC of the T430 tree (a real Chemical Structure record with its SMILES), carrying the real Chemical Classification record under test. */
+  const bgcWith = (classification) => ({ ...sBgc('mapok', ASSEMBLED), chemical_classification: classification });
+
+  it('the Chemical Classification card draws the sentence and both InChIKeys for a stereo-free answer, beside the labels exactly as ClassyFire returned them', async () => {
+    for (const name of ['stereo_free', 'stereo_free_second']) {
+      const rec = matchRecords[name];
+      const html = await tree(rec);
+      const text = textOf(html);
+      assert.match(html, /data-testid="classyfire-stereo-free-note"/, name);
+      assert.ok(text.includes(SENTENCE), `${name}: the one sentence`);
+      assert.ok(text.includes(`Asked for ${rec.metadata.classyfire.inchikey}; ClassyFire answered ${rec.metadata.classyfire.entity_inchikey}.`), `${name}: both keys`);
+      assert.ok(text.includes(rec.classyfire_class), `${name}: the label as returned`);
+      assert.match(html, /<div[^>]*role="note"/);
+      assert.doesNotMatch(html, /classyfire-match-exact|classyfire-match-not-recorded/);
+      assert.deepStrictEqual(emptyComponents(html), [], name);
+    }
+  });
+
+  it('an exact answer is said once and is not flagged; a report written before T462 says it does not record the match; no answer draws no ClassyFire panel', async () => {
+    const exact = await tree(matchRecords.exact);
+    assert.match(exact, /data-testid="classyfire-match-exact"/);
+    assert.ok(!textOf(exact).includes('without stereochemistry'));
+    assert.ok(textOf(exact).includes('ClassyFire answered the entity of the exact InChIKey of this structure.'));
+    assert.deepStrictEqual(emptyComponents(exact), []);
+    const older = await tree(matchRecords.before_t462);
+    assert.match(older, /data-testid="classyfire-match-not-recorded"/);
+    assert.ok(textOf(older).includes('does not record how ClassyFire matched the structure'));
+    assert.ok(!textOf(older).includes('without stereochemistry'));
+    assert.deepStrictEqual(emptyComponents(older), []);
+    const none = await tree(matchRecords.no_answer);
+    assert.doesNotMatch(none, /classyfire-/);
+    assert.deepStrictEqual(emptyComponents(none), []);
+  });
+
+  it('the Chemical Classification tab of the BGC draws the same note inside its ClassyFire panel', async () => {
+    const html = await render(TAB, 'ClassificationTab', { bgc: bgcWith(matchRecords.stereo_free) }, null);
+    assert.match(html, /data-testid="classyfire-stereo-free-note"/);
+    assert.ok(textOf(html).includes(SENTENCE));
+    assert.deepStrictEqual(emptyComponents(html), []);
+    const exact = await render(TAB, 'ClassificationTab', { bgc: bgcWith(matchRecords.exact) }, null);
+    assert.doesNotMatch(exact, /classyfire-stereo-free-note/);
+  });
+
+  it('the molecule gallery says it only under a class that is ClassyFire\'s and of the compound without stereochemistry', async () => {
+    const gallery = (classification) => render(GALLERY, 'MoleculeGallery', { bgcs: [bgcWith(classification)], onInspectBgc: () => {} }, null);
+    const onlyClassyFire = clone(matchRecords.stereo_free);
+    onlyClassyFire.npclassifier_class = null;
+    const flagged = await gallery(onlyClassyFire);
+    assert.match(flagged, /data-testid="gallery-stereo-free-class"/);
+    assert.ok(textOf(flagged).includes(SENTENCE));
+    assert.deepStrictEqual(emptyComponents(flagged), []);
+    // NP-Classifier's class is the one the tile prints: the sentence is not about it
+    assert.doesNotMatch(await gallery(matchRecords.stereo_free), /gallery-stereo-free-class/);
+    const exact = clone(matchRecords.exact);
+    exact.npclassifier_class = null;
+    assert.doesNotMatch(await gallery(exact), /gallery-stereo-free-class/);
+    const older = clone(matchRecords.before_t462);
+    older.npclassifier_class = null;
+    assert.doesNotMatch(await gallery(older), /gallery-stereo-free-class/);
+  });
+
+  it('the step status counts the answers as answered and prints the caveat under the level, in the words the step recorded', async () => {
+    const status = matchRecords.step_status_flat;
+    const cf = status.tools.find((t) => t.tool === 'classyfire');
+    assert.strictEqual(cf.state, 'degraded');
+    assert.strictEqual(cf.answered, 2);
+    assert.strictEqual(cf.caveat, `${SENTENCE}: 2 of 2 BGCs with a ClassyFire answer.`);
+    assert.ok(status.summary.includes(cf.caveat), 'the step\'s own sentence says it');
+    const html = await render(STATUS, 'StepStatusPanel', { report: { metadata: { step_status: { chemical_classification: status } } }, step: 'chemical-classification' }, null);
+    assert.match(html, /data-testid="step-status-caveat"/);
+    assert.ok(textOf(html).includes(cf.caveat));
+    assert.deepStrictEqual(emptyComponents(html), []);
+    // a status with no caveat (the live run: the origin held the exact entities) draws none
+    const live = await render(STATUS, 'StepStatusPanel', { report: { metadata: { step_status: { chemical_classification: matchRecords.step_status_live } } }, step: 'chemical-classification' }, null);
+    assert.doesNotMatch(live, /step-status-caveat/);
   });
 });

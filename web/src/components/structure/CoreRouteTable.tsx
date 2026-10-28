@@ -14,6 +14,7 @@ import {
   locusReasons,
   type CoreView,
 } from '../../utils/structureRoute';
+import { IMPLAUSIBLE_WORDS, scoreTypeWords } from '../../utils/substrateSelection';
 
 /**
  * The cores of a cluster and the route of each (T236, `docs/chemical_structure_routing.md` 3.3 and 7.2): what the Chemical Structure step found in each
@@ -206,8 +207,15 @@ const CoreDetails: React.FC<{ core: CoreView; id: string }> = ({ core, id }) => 
                       {call.confidence !== null && (
                         <span className="text-slate-600 dark:text-slate-400">
                           {' '}
-                          (confidence {call.confidence}, as the predictor gave it{call.scoreKind ? `; score kind ${call.scoreKind}` : ''})
+                          (confidence {call.confidence}, as the predictor gave it{call.scoreKind ? `; score kind ${call.scoreKind}` : ''}
+                          {call.scoreType ? `; score type ${scoreTypeWords(call.scoreType)}` : ''})
                         </span>
+                      )}
+                      {call.confidence === null && call.scoreType && (
+                        <span className="text-slate-600 dark:text-slate-400"> (no number; score type {scoreTypeWords(call.scoreType)})</span>
+                      )}
+                      {call.implausible && (
+                        <span className="text-amber-900 dark:text-amber-200"> [{IMPLAUSIBLE_WORDS}]</span>
                       )}
                       {call.alternatives && (
                         <span className="block ml-4 text-slate-600 dark:text-slate-400">
@@ -217,6 +225,15 @@ const CoreDetails: React.FC<{ core: CoreView; id: string }> = ({ core, id }) => 
                             .join(', ')}
                         </span>
                       )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {domain.selection.length > 0 && (
+                <ul className="list-none ml-3 mt-0.5 space-y-0.5" data-testid="core-domain-selection">
+                  {domain.selection.map((line, lineIndex) => (
+                    <li key={lineIndex} className={lineIndex === 0 ? 'font-semibold' : 'text-slate-600 dark:text-slate-400'}>
+                      {line}
                     </li>
                   ))}
                 </ul>

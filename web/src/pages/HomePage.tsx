@@ -214,10 +214,11 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
   // CHAMOIS (T101, decision 15): optional and local (nothing is sent anywhere), still opt-in: the
   // box starts unticked for every job and the Defaults button and a replaced genome untick it.
   const [chamois, setChamois] = useState<boolean>(false);
-  // PARAS (T243): a fourth A-domain predictor of Chemical Structure, local (nothing is sent anywhere), opt-in like CHAMOIS: the box
-  // starts unticked for every job and the Defaults button and a replaced genome untick it. The web job asks the standard
-  // model only (the all-substrates model needs about 7.3 GB of memory and is a command-line choice).
-  const [paras, setParas] = useState<boolean>(false);
+  // PARAS (T243): an A-domain predictor of Chemical Structure, local (nothing is sent anywhere). ON BY DEFAULT since T453 (board decision 56:
+  // FunSuite is a fungal pipeline and PARAS reached about 70 % observed accuracy on fungal A domains): the box starts ticked for every
+  // job and the Defaults button and a replaced genome tick it again; unticked, the job is sent `paras: false` (the server's default is on).
+  // The web job asks the standard model only (the all-substrates model needs about 7.3 GB of memory and is a command-line choice).
+  const [paras, setParas] = useState<boolean>(true);
   // CUPP (T394, decision 42): BGC Annotate's opt-in CAZyme annotator, local (nothing is sent anywhere): the box starts unticked for
   // every job and the Defaults button and a replaced genome untick it. It loads a 1.8 GB library whole (about 11 GB of memory).
   const [cupp, setCupp] = useState<boolean>(false);
@@ -310,9 +311,9 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
     if (deeppk && availability && !availability.deeppk.ready) {
       return `Deep-PK: this server cannot run it: ${availability.deeppk.errors[0] ?? 'its pre-flight failed.'} Untick "Predict pharmacokinetics/toxicity with Deep-PK" or run 'funsuite setup' on the server.`;
     }
-    // PARAS: ticked, it must pass the server's local pre-flight (the job would fail before BGC Mining).
+    // PARAS: ticked (the default), it must pass the server's local pre-flight (the job would fail before BGC Mining).
     if (paras && availability && !availability.paras.ready) {
-      return `PARAS: this server cannot run it: ${availability.paras.errors[0] ?? 'its pre-flight failed.'} Untick "Add PARAS substrate calls for the A domains" or run 'funsuite setup --tools paras' on the server.`;
+      return `PARAS: this server cannot run it: ${availability.paras.errors[0] ?? 'its pre-flight failed.'} Untick "Ask PARAS for substrate calls on the A domains" or run 'funsuite setup --tools paras' on the server.`;
     }
     // CUPP: ticked, it must pass the server's local pre-flight (the job would fail before BGC Mining).
     if (cupp && availability && !availability.cupp.ready) {
@@ -392,10 +393,11 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
       // No thread count is named when the server reported none: it then uses every CPU it has.
       if (cpus !== null) options.cpus = cpus;
       if (isSelected('icsbgc')) options.icsbgc_skip_cassis = icsbgcAnchorScanOnly;
-      // Sent only when ticked: an unticked box leaves the server's default (nothing is sent).
+      // The opt-in tools are sent only when ticked: an unticked box leaves the server's default (nothing is sent). PARAS is the
+      // other way round (T453): the server's default is ON, so an unticked box is sent as `paras: false`.
       if (deeppk) options.deeppk = true;
       if (chamois) options.chamois = true;
-      if (paras) options.paras = true;
+      options.paras = paras;
       if (cupp) options.cupp = true;
       if (isSelected('cassis')) {
         options.cassis_anchor_source = 'ids';
@@ -625,7 +627,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                     setStagedInfo(null);
                     setDeeppk(false);
                     setChamois(false);
-                    setParas(false);
+                    setParas(true);
                     setCupp(false);
                   }}
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-rose-100 text-slate-700 hover:text-rose-700 border border-slate-300 hover:border-rose-400 dark:bg-dark-800 dark:hover:bg-rose-950/40 dark:text-slate-300 dark:hover:text-rose-300 dark:border-slate-700 dark:hover:border-rose-800 text-xs font-semibold transition cursor-pointer self-start sm:self-center focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
@@ -705,7 +707,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                         setIcsbgcAnchorScanOnly(false);
                         setDeeppk(false);
                         setChamois(false);
-                        setParas(false);
+                        setParas(true);
                         setCupp(false);
                       }}
                       className="text-caption font-mono font-semibold text-cyan-700 dark:text-cyan-400 hover:underline cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none rounded px-1"
@@ -954,13 +956,13 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                   </div>
                 </section>
 
-                {/* Chemical Structure option (T243): PARAS adds a fourth A-domain predictor, locally; optional, so opt-in */}
+                {/* Chemical Structure option (T243): PARAS is an A-domain predictor, locally; on by default since T453, so the box is ticked */}
                 <section
                   aria-labelledby="paras-option-heading"
                   className="space-y-2 p-3.5 rounded-2xl bg-slate-50 dark:bg-dark-950/60 border border-slate-200 dark:border-slate-800"
                 >
                   <h4 id="paras-option-heading" className="text-xs font-bold text-slate-900 dark:text-white">
-                    {stepLabel(CHEMICAL_STRUCTURE)} &mdash; optional A-domain predictor
+                    {stepLabel(CHEMICAL_STRUCTURE)} &mdash; A-domain predictor
                   </h4>
                   <label htmlFor="paras-opt-in" className="flex items-start gap-2 min-h-6 py-0.5 text-xs text-slate-800 dark:text-slate-200 cursor-pointer">
                     <input
@@ -971,20 +973,21 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                       aria-describedby="paras-status"
                       className="mt-0.5 w-4 h-4 shrink-0 rounded border-slate-400 dark:border-slate-600 accent-cyan-700 dark:accent-cyan-500 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
                     />
-                    <span>Add PARAS substrate calls for the A domains (runs locally, sends nothing anywhere)</span>
+                    <span>Ask PARAS for substrate calls on the A domains (on by default; runs locally, sends nothing anywhere)</span>
                   </label>
                   <div id="paras-status" role="status" className="pl-6 space-y-1 text-caption leading-snug break-words">
                     {paras ? (
                       <p className="text-slate-700 dark:text-slate-300">
                         The Chemical Structure step will ask PARAS (standard model, 37 substrates) about the whole proteins whose A domains the structure route lets
-                        a predictor read, in one local run of about 1 GB of memory. Its call is recorded after antiSMASH&apos;s call and the
-                        Stachelhaus-NN match, with its own number (the share of its trees that vote for the substrate) and its top 5; a drawn
-                        structure takes it only where no earlier call can be drawn.
+                        a predictor read, in one local run of about 1 GB of memory. Its call comes first (before antiSMASH&apos;s call, the
+                        Stachelhaus-NN match and MASPR&apos;s) while the share of its trees that vote for the substrate is at or above a
+                        provisional 0.60; below it the other predictors come first. Each A domain records the substrate called and the one
+                        drawn, and why.
                       </p>
                     ) : (
                       <p className="text-slate-700 dark:text-slate-300">
-                        Off by default: PARAS does not run. The Chemical Structure step then records antiSMASH&apos;s and the Stachelhaus-NN calls only, and the
-                        PARAS card says &quot;not requested&quot;.
+                        Unticked: PARAS does not run for this job (the job is sent with PARAS turned off). The Chemical Structure step then records
+                        antiSMASH&apos;s and the Stachelhaus-NN calls only, and the PARAS card says &quot;not requested&quot;.
                       </p>
                     )}
                     {availabilityError ? (

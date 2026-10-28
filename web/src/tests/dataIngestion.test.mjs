@@ -1278,24 +1278,85 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
         assert.ok(section.includes(`| \`${field}\` |`), `data dictionary ${entity} must document ${field}`);
       }
     }
-    assert.ok(pydanticFields(models, 'PredictorCall').includes('score_kind') && pydanticFields(models, 'PredictorCall').includes('alternatives'));
+    // T453: PARAS's `score_kind` is `score_type` on every call; a report between T243 and T453 is read into the new name (no field of the old one)
+    assert.ok(pydanticFields(models, 'PredictorCall').includes('score_type') && pydanticFields(models, 'PredictorCall').includes('alternatives'));
+    assert.ok(!pydanticFields(models, 'PredictorCall').includes('score_kind'), 'score_kind is read into score_type, not a field any more (T453)');
     // optional on both sides, and left out of the serialised call when unset (a test on the Python side checks the bytes)
-    assert.match(types, /\n {2}score_kind\?: string \| null;\n {2}alternatives\?: PredictorAlternative\[\];/);
-    assert.match(models, /score_kind: str \| None = None/);
+    assert.match(types, /\n {2}score_type\?: string \| null;\n {2}implausible_for_taxon\?: boolean \| null;\n {2}alternatives\?: PredictorAlternative\[\];/);
+    assert.match(models, /score_type: str \| None = None/);
     assert.match(models, /alternatives: list\[PredictorAlternative\] = Field\(default_factory=list\)/);
     assert.match(models, /@model_serializer\(mode="wrap"\)\n {4}def _leave_out_unset/);
-    assert.match(dictionarySection(dictionary, 'PredictorCall'), /Before T243 no call carries `score_kind` or `alternatives`/);
+    assert.match(models, /def _read_score_kind\(cls, data: Any\) -> Any:/);
+    assert.match(dictionarySection(dictionary, 'PredictorCall'), /Before T243 no call carries `alternatives`; before T453 none carries `score_type` or `implausible_for_taxon`/);
     // what the record and the report say, documented
     const adomain = dictionarySection(dictionary, 'ADomainFeature');
     for (const key of ['paras_domain', 'paras_note', 'chemical_structure_start', 'domain_nr']) assert.ok(adomain.includes(`\`${key}\``), `ADomainFeature metadata must document ${key}`);
     const report = dictionarySection(dictionary, 'ChemicalStructureReport');
     for (const key of ['paras', 'score_kind', 'rank_rule', 'calls_recorded', 'driver_runs', 'domains_not_joined']) assert.ok(report.includes(`\`${key}\``), `metadata.paras must document ${key}`);
+    for (const key of ['ranked', 'substrate_selection', 'taxon_reference', 'domains_selected']) assert.ok((adomain + report).includes(`\`${key}\``), `T453 must document ${key}`);
     assert.ok(dictionarySection(dictionary, 'ChemicalStructureWarning').includes('`paras`'));
     assert.ok(dictionarySection(dictionary, 'JobParameters').includes('`paras.requested`'));
-    // the producer: opt-in (no runner, no trace), the call last, the key absent without it
+    // the producer: the runner is optional (`--no-paras`: no runner, no trace), the call last in predictor_calls, the key absent without it
     assert.match(producer, /paras: ParasRunner \| None = None/);
     assert.match(producer, /rank=max\(\(c\.rank for c in dom\.predictor_calls\), default=0\) \+ 1,/);
     assert.match(producer, /\*\*\(\{"paras": self\._paras\.report_metadata\(predictions\)\} if self\._paras is not None else \{\}\),/);
+  });
+
+  // T453 (board decision 56): which of an A domain's calls the structure uses. Three hand-synced additions to ADomainFeature
+  // (`substrate_called`, `substrate_drawn`, `selection_basis`), two entities (`SubstrateChoice`, `SubstrateSelectionBasis`) and the
+  // call's `score_type` / `implausible_for_taxon`: typed in bgc.ts, documented in the dictionary, optional so that an older report loads,
+  // and read by two helpers only (`utils/substrateSelection.ts`, and `utils/structureRoute.ts` for a call's own fields).
+  it('should type and document the substrate selection of an A domain: called, drawn, why, and the score type of every call (T453)', () => {
+    const models = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'consolidation', 'models.py'), 'utf-8');
+    const types = fs.readFileSync(path.join(webDir, 'src', 'types', 'bgc.ts'), 'utf-8');
+    const dictionary = fs.readFileSync(path.join(repoRoot, 'docs', 'data_dictionary.md'), 'utf-8');
+    const selection = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'substrate_selection.py'), 'utf-8');
+    const defaults = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'defaults.py'), 'utf-8');
+
+    for (const entity of ['SubstrateChoice', 'SubstrateSelectionBasis', 'ADomainFeature', 'PredictorCall']) {
+      const fields = pydanticFields(models, entity);
+      assert.ok(fields.length > 0, `no fields found for ${entity} in models.py`);
+      assert.deepStrictEqual([...tsInterfaceFields(types, entity)].sort(), [...fields].sort(), `bgc.ts ${entity} must declare exactly the models.py fields`);
+      const section = dictionarySection(dictionary, entity);
+      for (const field of fields) assert.ok(section.includes(`| \`${field}\` |`), `data dictionary ${entity} must document ${field}`);
+    }
+    // optional everywhere: an older report (no selection) and an AT domain load, and are written back without the three keys
+    assert.match(types, /\n {2}substrate_called\?: SubstrateChoice \| null;\n {2}substrate_drawn\?: SubstrateChoice \| null;\n {2}selection_basis\?: SubstrateSelectionBasis \| null;/);
+    assert.match(models, /substrate_called: SubstrateChoice \| None = None/);
+    assert.match(models, /def _leave_out_unselected\(self, handler: SerializerFunctionWrapHandler\)/);
+    // the rule codes and the warning codes of the producer are the ones the dictionary documents
+    const basis = dictionarySection(dictionary, 'SubstrateSelectionBasis');
+    for (const code of [...models.matchAll(/^(?:CALLED|DRAWN)_RULE_\w+ = "([\w-]+)"/gm)].map((m) => m[1])) {
+      assert.ok(basis.includes(`\`${code}\``), `the dictionary must document the rule code ${code}`);
+    }
+    for (const code of [...models.matchAll(/^SELECTION_WARNING_\w+ = "([\w-]+)"/gm)].map((m) => m[1])) {
+      assert.ok(basis.includes(`\`${code}\``), `the dictionary must document the warning code ${code}`);
+    }
+    for (const type of ['none', 'match_rank', 'vote_fraction', 'interaction_probability']) {
+      assert.ok(models.includes(`"${type}"`) && dictionarySection(dictionary, 'PredictorCall').includes(`\`${type}\``), `score type ${type} is defined and documented`);
+    }
+    assert.ok(dictionarySection(dictionary, 'ChemicalStructureWarning').includes('`substrate-selection`'));
+    for (const key of ['substrate_selection', 'paras_vote_fraction_floor', 'paras_alternatives_kept']) {
+      assert.ok(dictionarySection(dictionary, 'JobParameters').includes(`\`${key}\``), `JobParameters must document ${key}`);
+    }
+    // the rule's numbers live in TOOL_DEFAULTS (a versioned constant of the code), never retyped by the selection
+    assert.match(defaults, /"substrate_selection": \{\n {8}"version": "1",\n {8}"order": \["PARAS", "antiSMASH", "Stachelhaus-NN", "MASPR"\],\n {8}"paras_vote_fraction_floor": 0\.60,/);
+    const code = selection.replace(/"""[\s\S]*?"""/g, '').replace(/#.*$/gm, '');
+    assert.ok(!/\b0\.60?\b|\b0\.05\b/.test(code), 'the selection reads the floor and the alternatives rule from TOOL_DEFAULTS');
+    // the web reads the fields through the two helpers
+    const readers = [];
+    const walk = (dir) => {
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) {
+          if (entry.name !== 'tests') walk(full);
+        } else if (/\.tsx?$/.test(entry.name) && entry.name !== 'bgc.ts' && /\.(?:substrate_called|substrate_drawn|selection_basis|implausible_for_taxon|score_type)\b/.test(fs.readFileSync(full, 'utf-8'))) {
+          readers.push(path.relative(webDir, full).split(path.sep).join('/'));
+        }
+      }
+    };
+    walk(path.join(webDir, 'src'));
+    assert.deepStrictEqual(readers.sort(), ['src/utils/structureRoute.ts', 'src/utils/substrateSelection.ts'], 'only the two Chemical Structure helpers read the selection fields (T453)');
   });
 
   // T228: the structure route recorded beside the Tractability Gate is hand-synced across models.py, bgc.ts and the data dictionary
@@ -1421,8 +1482,8 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
       for (const counter of counters) assert.ok(dictionarySection(dictionary, entity).includes(`\`${counter}\``), `${entity} must document ${counter}`);
     }
     // the TSV columns come after the ones of earlier versions, and the dictionary lists them
-    // BGC-MAC's two secondary-opinion columns (decision 55, T455) are the last two, after the route and the source
-    assert.match(chemicalClassification, /"structure_completeness",\s*"structure_route",\s*"structure_source",\s*"bgc_mac_top_probability",\s*"bgc_mac_role",\s*\]/);
+    // BGC-MAC's two secondary-opinion columns (decision 55, T455) come after the route and the source, and ClassyFire's match (T462) is the last column
+    assert.match(chemicalClassification, /"structure_completeness",\s*"structure_route",\s*"structure_source",\s*"bgc_mac_top_probability",\s*"bgc_mac_role",\s*"classyfire_matched_on",\s*\]/);
     assert.match(bioactivityProperties, /"structure_completeness",\s*"structure_route",\s*"structure_source",\s*\]/);
     assert.match(dictionarySection(dictionary, 'ChemicalClassificationReport') + dictionary.slice(dictionary.indexOf('### E. Tabular Deliverable: `chemical_classification.tsv`')), /\| `structure_route` \| `string` \|[^\n]*\n\| `structure_source` \| `string` \|/);
     assert.match(dictionary.slice(dictionary.indexOf('### E. Tabular Deliverable: `bioactivity_predictions.tsv`')), /\| `structure_route` \| `string` \|[^\n]*\n\| `structure_source` \| `string` \|/);
@@ -1756,7 +1817,8 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     // The rule lives in the pure module and in RaichuRunner.resolve_substrate only: the pure function chooses, the runner applies it.
     assert.match(search, /def first_drawable_call\(/);
     assert.match(search, /def choose_options\(/);
-    assert.ok(producer.includes('first_drawable_call(domain.predictor_calls, cls.map_substrate)'), 'resolve_substrate must use the one mapping');
+    // T453: the legacy path (a domain with no selection) still asks the one mapping, at the module's position (an acid only opens a line)
+    assert.ok(producer.includes('first_drawable_call(domain.predictor_calls, lambda text: cls.map_substrate_at(text, is_starter))'), 'resolve_substrate must use the one mapping');
     assert.ok(!/\bSUBSTRATE_MAP\b/.test(search), 'the pure module must not hold a list of drawable substrates of its own');
 
     // The method label and the new substrate source: one spelling in the model, the producer, the types and the dictionary.
@@ -1842,6 +1904,7 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
       'routing',
       'routing-evidence',
       'routing-mapping',
+      'substrate-selection',
     ]);
     // `ripp-structure` and `ripp-svg` belonged to the RAIChU peptide the Chemical Structure step stopped assembling (T233): no new record carries them, the
     // dictionary and the web still know them for the reports written before.
@@ -2866,5 +2929,47 @@ describe('Each step records a status level, in all three places (T452)', () => {
       assert.ok(['complete', 'degraded', 'failed'].includes(status.level), name);
       for (const tool of status.tools) assert.deepStrictEqual(Object.keys(tool).sort(), [...pydanticFields(models, 'StepToolStatus')].sort(), `${name}: ${tool.tool}`);
     }
+  });
+});
+
+// T462 (board decision 57): how a ClassyFire answer was matched to the structure asked about. `metadata.classyfire` is a free dict of the record, so the vocabulary lives in
+// models.py (`CLASSYFIRE_MATCHED_ON`), bgc.ts types the three keys (`ClassyFireMatchKeys`), the dictionary documents them and the real records carry them.
+describe('A ClassyFire answer records how it was matched, in all three places (T462)', () => {
+  const models = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'consolidation', 'models.py'), 'utf-8');
+  const types = fs.readFileSync(path.join(webDir, 'src', 'types', 'bgc.ts'), 'utf-8');
+  const dictionary = fs.readFileSync(path.join(repoRoot, 'docs', 'data_dictionary.md'), 'utf-8');
+  const classification = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'chemical_classification.py'), 'utf-8');
+  const records = JSON.parse(fs.readFileSync(path.join(__dirname, 'classyfireMatch.records.json'), 'utf-8'));
+
+  it('spells the two values the same in models.py, bgc.ts and the dictionary', () => {
+    assert.match(models, /ClassyFireMatchedOn = Literal\["exact_inchikey", "stereo_free_inchikey"\]/);
+    assert.ok(types.includes("export type ClassyFireMatchedOn = 'exact_inchikey' | 'stereo_free_inchikey';"));
+    for (const word of ['exact_inchikey', 'stereo_free_inchikey']) assert.ok(dictionary.includes(`\`${word}\``), word);
+  });
+
+  it('types the three keys and documents them with the report count and the TSV column', () => {
+    assert.deepStrictEqual([...tsInterfaceFields(types, 'ClassyFireMatchKeys')].sort(), ['entity_inchikey', 'inchikey', 'matched_on']);
+    const paragraph = dictionary.slice(dictionary.indexOf('**How ClassyFire\'s answer was matched to the structure (T462'));
+    assert.ok(paragraph.length > 0, 'the dictionary has the T462 paragraph');
+    for (const key of ['inchikey', 'entity_inchikey', 'matched_on', 'metadata.classyfire_stereo_free', 'classyfire_matched_on']) {
+      assert.ok(paragraph.slice(0, paragraph.indexOf('\n\n', 10)).includes(`\`${key}\``), `the dictionary paragraph names ${key}`);
+    }
+    assert.match(dictionary, /\| `classyfire_matched_on` \| `string` \|/);
+    assert.match(classification, /"classyfire_stereo_free": cf_stereo_free/);
+    assert.ok(dictionary.includes('`classyfire_stereo_free` (T462'), 'the report metadata row names the count');
+  });
+
+  it('is carried by the real records: the keys, the flag, and none in a record written before', () => {
+    for (const name of ['stereo_free', 'stereo_free_second', 'exact']) {
+      const block = records[name].metadata.classyfire;
+      assert.ok(['exact_inchikey', 'stereo_free_inchikey'].includes(block.matched_on), name);
+      assert.match(block.inchikey, /^[A-Z]{14}-[A-Z]{10}-[A-Z]$/);
+      assert.match(block.entity_inchikey, /^[A-Z]{14}-[A-Z]{10}-[A-Z]$/);
+    }
+    assert.strictEqual(records.stereo_free.metadata.classyfire.matched_on, 'stereo_free_inchikey');
+    assert.strictEqual(records.exact.metadata.classyfire.matched_on, 'exact_inchikey');
+    assert.ok(!('matched_on' in records.before_t462.metadata.classyfire), 'a record written before T462 has no matched_on');
+    assert.strictEqual(records.report_metadata.flat.classyfire_stereo_free, 2);
+    assert.strictEqual(records.report_metadata.live.classyfire_stereo_free, 0);
   });
 });

@@ -34,6 +34,8 @@ export const CHEMICAL_STRUCTURE_STAGE_LABELS: Record<string, string> = {
   'routing': 'Structure routing',
   'routing-mapping': 'Routing mapping',
   'paras': 'PARAS join',
+  // T453: an A domain whose drawn substrate is not the called one, a call RAIChU cannot draw that outranks one it can, or a substrate not met in fungi
+  'substrate-selection': 'Substrate selection',
 };
 
 const nonEmptyString = (value: unknown): string | null =>

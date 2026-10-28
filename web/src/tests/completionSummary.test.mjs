@@ -79,6 +79,9 @@ const job = (status, ended = ALL_STAGES, running = []) => ({
   stage_durations: Object.fromEntries(ended.map((stage) => [stage, '4s'])),
 });
 
+/** The snippet `_report_paras_status` writes (pipeline_runner.py) for a job that asked PARAS. */
+const PARAS_SNIPPET = 'PARAS (paras, vote_fraction): 0 A-domain record(s) carry its call; 0 protein(s) asked in 1 driver run(s), 0 A domain(s) found';
+
 // The cards of T266's live job (120 kb of NC_007199.1: one BGC, route Class only), in the words the runner writes them.
 const CLASS_ONLY = {
   consensus: ['completed', 'Merged candidate clusters into consensus dataset'],
@@ -89,7 +92,8 @@ const CLASS_ONLY = {
   bgcmap: ['bypassed', 'No RAIChU SMILES to score'],
   pikachu: ['completed', '0 molecular weight(s) from predicted SMILES'],
   antismash: ['completed', 'antismash mining execution finished'],
-  paras: ['bypassed', 'Not requested'],
+  // PARAS is on by default since T453 (board decision 56): its card is a result card, filled from the report's `metadata.paras`
+  paras: ['completed', PARAS_SNIPPET],
   chamois: ['bypassed', 'Not requested'],
   deeppk: ['bypassed', 'Not requested'],
 };
@@ -119,8 +123,8 @@ function battery(mod) {
   };
   const lines = (over, jobStages = STAGES) => mod.completionLines(jobStages, tools(over));
 
-  check('the result cards are the five that carry what a step produced (BGC-MAC left them: decision 55), in the order of the steps', () => {
-    assert.deepStrictEqual([...mod.RESULT_CARD_IDS], ['consensus', 'bgc_annotate', 'tractability', 'raichu', 'pikachu']);
+  check('the result cards are the five that carry what a step produced (BGC-MAC left them: decision 55) and PARAS (on by default since T453), in the order of the steps', () => {
+    assert.deepStrictEqual([...mod.RESULT_CARD_IDS], ['consensus', 'bgc_annotate', 'tractability', 'raichu', 'paras', 'pikachu']);
   });
 
   check('a job with no structure (T266): each card says what it recorded, and none claims a structure', () => {
@@ -129,6 +133,7 @@ function battery(mod) {
       line('bgc-annotate', 'bgc_annotate', 'completed', 'produced', 'No annotator ran (status complete); no gene or BGC summary (reconciliation did not run)'),
       line('chemical-structure', 'tractability', 'completed', 'produced', '1 BGC(s) routed: 1 Class only; 0 of 1 carry a structure'),
       line('chemical-structure', 'raichu', 'completed', 'produced', '0 SMILES and 0 product SVG(s) for 0 Assembled BGC(s)'),
+      line('chemical-structure', 'paras', 'completed', 'produced', PARAS_SNIPPET),
       line('bioactivity-properties', 'pikachu', 'completed', 'produced', '0 molecular weight(s) from predicted SMILES'),
     ]);
     const text = lines(CLASS_ONLY).map((l) => `${l.stageTitle} ${l.cardName} ${l.words}`).join('\n');
@@ -168,6 +173,7 @@ function battery(mod) {
       line('bgc-annotate', 'bgc_annotate', 'running', 'none', 'no result recorded (the card is still running): the card records no reason'),
       line('chemical-structure', 'tractability', 'failed', 'problem', 'failed: Structure routing failed; see the log'),
       line('chemical-structure', 'raichu', 'stopped', 'problem', 'stopped: Stopped: the job was cancelled'),
+      line('chemical-structure', 'paras', 'pending', 'none', 'no result recorded (the card never started): the card records no reason'),
       line('bioactivity-properties', 'pikachu', 'pending', 'none', 'no result recorded (the card never started): the card records no reason'),
     ]);
     // a card that did not run and gave no reason says so, never an invented one
@@ -191,14 +197,19 @@ function battery(mod) {
     assert.ok(l && !/undefined/.test(l.words) && l.tone === 'none' && l.words.includes('paused') && l.words.endsWith(': x'), JSON.stringify(l));
   });
 
-  check('an opt-in card the job asked for is printed from the card, one it did not ask for is not', () => {
+  check('PARAS is a result card (on by default since T453) and says it did not run when turned off; an opt-in card the job asked for is printed from the card, one it did not ask for is not', () => {
     const asked = lines({ ...CLASS_ONLY, paras: ['completed', 'PARAS (standard): 4 A-domain record(s) carry its call'] });
     const paras = asked.find((l) => l.cardId === 'paras');
     assert.deepStrictEqual(paras && brief([paras])[0], line('chemical-structure', 'paras', 'completed', 'produced', 'PARAS (standard): 4 A-domain record(s) carry its call'));
     assert.strictEqual(paras.cardName, 'PARAS');
     const placed = asked.map((l) => l.cardId);
-    assert.ok(placed.indexOf('paras') > placed.indexOf('raichu'), 'the opt-in card keeps the server\'s place in its step');
-    assert.ok(!lines(CLASS_ONLY).some((l) => ['paras', 'chamois', 'deeppk'].includes(l.cardId)), 'tools that were not requested are not "produced nothing"');
+    assert.ok(placed.indexOf('paras') > placed.indexOf('raichu'), 'the PARAS card keeps the server\'s place in its step');
+    const off = lines({ ...CLASS_ONLY, paras: ['bypassed', 'Not requested: PARAS did not run (turned off with the launcher\'s box; predictor_calls hold the other predictors only)'] });
+    assert.deepStrictEqual(
+      brief(off.filter((l) => l.cardId === 'paras')),
+      [line('chemical-structure', 'paras', 'bypassed', 'none', 'did not run: Not requested: PARAS did not run (turned off with the launcher\'s box; predictor_calls hold the other predictors only)')]
+    );
+    assert.ok(!lines(CLASS_ONLY).some((l) => ['chamois', 'deeppk'].includes(l.cardId)), 'tools that were not requested are not "produced nothing"');
     const chamois = lines({ ...CLASS_ONLY, chamois: ['completed', '2 BGC(s) classified'], deeppk: ['failed', 'The Deep-PK server did not answer'] });
     assert.deepStrictEqual(
       chamois.filter((l) => ['chamois', 'deeppk'].includes(l.cardId)).map((l) => [l.cardId, l.tone, l.words]),
@@ -220,14 +231,14 @@ function battery(mod) {
   check('the lines follow the order of the steps, then the order of the cards in the record (the server\'s)', () => {
     const reversed = [...tools(WITH_STRUCTURE)].reverse();
     const got = mod.completionLines(STAGES, reversed).map((l) => l.cardId);
-    assert.deepStrictEqual(got, ['consensus', 'bgc_annotate', 'raichu', 'tractability', 'pikachu']);
+    assert.deepStrictEqual(got, ['consensus', 'bgc_annotate', 'paras', 'raichu', 'tractability', 'pikachu']);
     const shuffledStages = [...STAGES].reverse();
-    assert.deepStrictEqual(mod.completionLines(shuffledStages, tools(WITH_STRUCTURE)).map((l) => l.cardId), ['pikachu', 'tractability', 'raichu', 'bgc_annotate', 'consensus']);
+    assert.deepStrictEqual(mod.completionLines(shuffledStages, tools(WITH_STRUCTURE)).map((l) => l.cardId), ['pikachu', 'tractability', 'raichu', 'paras', 'bgc_annotate', 'consensus']);
   });
 
   check('a card the server did not send is not invented', () => {
     const fewer = tools(CLASS_ONLY).filter((t) => t.id !== 'raichu' && t.id !== 'pikachu');
-    assert.deepStrictEqual(mod.completionLines(STAGES, fewer).map((l) => l.cardId), ['consensus', 'bgc_annotate', 'tractability']);
+    assert.deepStrictEqual(mod.completionLines(STAGES, fewer).map((l) => l.cardId), ['consensus', 'bgc_annotate', 'tractability', 'paras']);
     assert.deepStrictEqual(mod.completionLines(STAGES, []), []);
     assert.deepStrictEqual(mod.completionLines([], tools(CLASS_ONLY)), []);
   });
@@ -273,6 +284,7 @@ function battery(mod) {
       ['bgc_annotate', 'none'],
       ['tractability', 'none'],
       ['raichu', 'problem'],
+      ['paras', 'none'],
       ['pikachu', 'none'],
     ]);
   });
@@ -407,6 +419,7 @@ describe('The completion text of a finished job comes from its record and its to
       bgc_annotate: 'bgc-annotate',
       tractability: 'chemical-structure',
       raichu: 'chemical-structure',
+      paras: 'chemical-structure',
       pikachu: 'bioactivity-properties',
     };
     assert.deepStrictEqual([...summary.RESULT_CARD_IDS].sort(), Object.keys(expected).sort());
@@ -416,7 +429,7 @@ describe('The completion text of a finished job comes from its record and its to
 
   it('prints the opt-in cards the server marks, and only those', () => {
     const optIn = serverCards().filter((card) => card.optIn).map((card) => card.id).sort();
-    assert.deepStrictEqual(optIn, ['chamois', 'deeppk', 'paras']);
+    assert.deepStrictEqual(optIn, ['chamois', 'deeppk']);
     for (const id of optIn) assert.strictEqual(summary.isShown({ id, status: 'bypassed', optIn: true }), false, `${id}: not requested`);
     for (const id of optIn) assert.strictEqual(summary.isShown({ id, status: 'completed', optIn: true }), true, `${id}: requested`);
     assert.strictEqual(summary.isShown({ id: 'fbgm', status: 'completed', optIn: false }), false);
@@ -463,8 +476,8 @@ describe('The battery can fail: mutated copies of utils/completionSummary.ts dis
     return import(pathToFileURL(path.join(folder, 'completionSummary.ts')).href);
   };
   const MUTANTS = [
-    ['RAIChU is left out of the result cards', "'raichu', 'pikachu'", "'pikachu'"],
-    ['PIKAChU is left out of the result cards', "'tractability', 'raichu', 'pikachu'", "'tractability', 'raichu'"],
+    ['RAIChU is left out of the result cards', "'raichu', 'paras', 'pikachu'", "'paras', 'pikachu'"],
+    ['PIKAChU is left out of the result cards', "'tractability', 'raichu', 'paras', 'pikachu'", "'tractability', 'raichu', 'paras'"],
     ['the routing card is left out (it carries the count of BGCs)', "'bgc_annotate', 'tractability', 'raichu'", "'bgc_annotate', 'raichu'"],
     ['a card that did not run is worded as finished', "bypassed: 'did not run',", "bypassed: 'finished',"],
     ['a failed card is worded as did not run', "failed: 'failed',", "failed: 'did not run',"],

@@ -21,7 +21,7 @@ import { shortToolName, stageCards, stageRuns, stageState } from './progressCard
  * server does not list. An opt-in card the job asked for (not `bypassed`) and any card that failed or was stopped are printed
  * too, from the card itself (`isShown`), so a tool added to the runner needs no change here.
  */
-export const RESULT_CARD_IDS: readonly string[] = ['consensus', 'bgc_annotate', 'tractability', 'raichu', 'pikachu'];
+export const RESULT_CARD_IDS: readonly string[] = ['consensus', 'bgc_annotate', 'tractability', 'raichu', 'paras', 'pikachu'];
 
 /** What a finished card with no summary line says: the card is finished, and records nothing more. */
 export const FINISHED_NO_SUMMARY = 'finished; the card records no summary line';

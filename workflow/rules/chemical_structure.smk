@@ -28,9 +28,9 @@ rule chemical_structure:
         # --maspr-k / --maspr-flank when the engine is "maspr" (T37); the MASPR driver runs
         # under `timeouts.chemical_structure` and `maspr_startup_timeout` is refused at parse
         # time (T190).
-        # `paras: {enabled: true, model: ...}` adds --paras --paras-model under any engine (T243,
-        # opt-in); its driver runs in funsuite-paras (FUNSUITE_PARAS_ENV) under
-        # `timeouts.chemical_structure`.
+        # PARAS is on by default (T243, T453): `paras: {enabled: false}` passes --no-paras, else the rule
+        # passes --paras --paras-model under any engine; its driver runs in funsuite-paras
+        # (FUNSUITE_PARAS_ENV) under `timeouts.chemical_structure`.
         chemical_structure_config=config.get("chemical_structure", {}),
     script:
         "../scripts/run_structure_prediction.py"

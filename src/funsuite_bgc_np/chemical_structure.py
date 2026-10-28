@@ -77,6 +77,13 @@ which call it set aside, and the top-call combination stays a ranked alternative
 (``funsuite-heuristic:first-drawable-call``) over a tool's top call, so the record states it in the module, in
 ``metadata.first_drawable_calls`` and in the log, and ``predicted_monomer_sequence`` follows what RAIChU drew.
 
+Which call the structure uses (T453, board decision 56, :mod:`funsuite_bgc_np.substrate_selection`): the first drawable call of D19 is now
+the *drawn* half of a selection rule. An A domain's calls are put in the order PARAS (while its vote fraction is at or above the provisional
+floor 0.60), antiSMASH, Stachelhaus-NN, MASPR; the first call is ``substrate_called``, the first one RAIChU can draw at the domain's module
+(:meth:`RaichuRunner.map_substrate_at`: an acid only as the first module) is ``substrate_drawn``, and ``selection_basis`` says why. Every call
+carries a ``score_type`` and two types are never compared. The specificity runner's headline (``predicted_substrate``, ``tool``) and every call's
+rank are left as they were; PARAS is on by default (``--no-paras``).
+
 Prediction Engines:
 -------------------
 1. AntiSMASH Specificity Harvester (antiSMASH NRPS/PKS predictors):
@@ -171,8 +178,16 @@ from .assembly_alternatives import (
 )
 from .bgc_mac_map import BGC_MAP_TRAINING_CAVEAT, ESM_BATCHING_LENGTH_SORTED, METHOD_BGC_MAP
 from .consolidation.models import (
+    CALLED_RULE_PARAS_ABOVE_FLOOR,
+    DRAWN_RULE_NONE_DRAWABLE,
+    DRAWN_RULE_NOT_DRAWN,
+    DRAWN_RULE_REGION_FILE,
     FIRST_DRAWABLE_CALL_METHOD,
     METHOD_NOT_COMPUTED,
+    SELECTION_WARNING_DRAWN_DIFFERS,
+    SELECTION_WARNING_IMPLAUSIBLE,
+    SELECTION_WARNING_UNDRAWABLE_OUTRANKS,
+    SUBSTRATE_SELECTION_METHOD,
     ADomainFeature,
     AlternativeChoice,
     AlternativesSearch,
@@ -188,6 +203,7 @@ from .consolidation.models import (
     ChemicalStructureReport,
     StructureAlternative,
     StructureCompleteness,
+    SubstrateChoice,
     TierAStructurePrediction,
     heuristic_method,
     upstream_method,
@@ -232,6 +248,13 @@ from .reporting import TimeLimit, configure_step_logger
 from .ripp import RaichuUnavailableError, RippInputError
 from .step_reports import CHEMICAL_STRUCTURE_DIR, sample_dir_of_report
 from .routing_mapping import ITERATIVE_LIST_SHA256, MAPPING_SHA256, MAPPING_SOURCE, ROUTES
+from .substrate_selection import (
+    FungalSubstrateReference,
+    SelectionParameters,
+    paras_alternatives,
+    score_type_for,
+    select_substrate,
+)
 from .step_status import structure_status
 from .structure_completeness import (
     CONSUMER_BGC_MAP,
@@ -976,6 +999,11 @@ class StachelhausNearestNeighbour:
         return len(self._ref_data)
 
     @property
+    def reference_rows(self) -> list[dict[str, str]]:
+        """The validated reference records (read by the fungal-reference marker of T453; never changed)."""
+        return self._ref_data
+
+    @property
     def reference_identity(self) -> dict[str, Any]:
         """Which table this matcher read: the file's own sha256 next to the pinned one, its record
         count and the pinned upstream source (the constants the pre-flight checks, T110)."""
@@ -1596,7 +1624,14 @@ class StachelhausNnRunner(BaseTierATool):
             if match is not None and match.substrate:
                 calls.append((STACHELHAUS_NN_TOOL, STACHELHAUS_NN_METHOD, match.substrate, match.similarity))
         return [
-            PredictorCall(tool=tool, method=call_method, substrate=call_substrate, confidence=call_conf, rank=rank)
+            PredictorCall(
+                tool=tool,
+                method=call_method,
+                substrate=call_substrate,
+                confidence=call_conf,
+                rank=rank,
+                score_type=score_type_for(tool),  # T453: what `confidence` is, on every call
+            )
             for rank, (tool, call_method, call_substrate, call_conf) in enumerate(calls, start=1)
         ]
 
@@ -2034,7 +2069,12 @@ class MasprRunner(BaseTierATool):
                         "method": self.method_label,
                         "predictor_calls": [
                             PredictorCall(
-                                tool=MASPR_TOOL, method=self.method_label, substrate=top, confidence=None, rank=1
+                                tool=MASPR_TOOL,
+                                method=self.method_label,
+                                substrate=top,
+                                confidence=None,
+                                rank=1,
+                                score_type=score_type_for(MASPR_TOOL),
                             )
                         ],
                         "metadata": {
@@ -2070,8 +2110,8 @@ def locus_proteins(
 class ParasRunner:
     """PARAS / PARASECT calls on the A domains Step 2 isolated: a fourth predictor of ``predictor_calls`` (T243, D13, D17, D19).
 
-    **Opt-in** (``funsuite chemical-structure --paras``, ``chemical_structure.paras.enabled``, the launcher's box): a run that does not ask for it
-    makes no :class:`ParasRunner` and its report is what it was. The model is ``paras`` (the standard PARAS model, 37
+    **On by default since T453** (board decision 56; ``funsuite chemical-structure --no-paras``, ``chemical_structure.paras.enabled: false``, the launcher's
+    box unticked turn it off): a run that does not ask for it makes no :class:`ParasRunner`; it was opt-in at T243. The model is ``paras`` (the standard PARAS model, 37
     substrates) unless ``--paras-model`` names another of :data:`~funsuite_bgc_np.paras.PARAS_MODEL_KEYS`.
 
     **What is asked.** Whole proteins, never a cut domain (a partial domain reads differently on its own: guide §4.3b): the
@@ -2090,11 +2130,12 @@ class ParasRunner:
 
     **The call.** ``PredictorCall(tool="PARAS", method="upstream:paras@2.0.2-zenodo-18682178", substrate, confidence,
     rank)``, ranked **after** every call the run already made (antiSMASH's consensus, the Stachelhaus-NN match, a
-    ``--maspr-output`` file's or MASPR's call): it never displaces another predictor's rank, so the headline's first-drawable
-    rule (D19) takes PARAS's call only where no earlier call can be drawn. ``substrate`` is PARAS's own word (``proline``,
-    ``anthranilic acid``), ``confidence`` its own number for the call, never rescaled, and ``score_kind`` says which number it is
-    (``vote_fraction`` for PARAS, ``interaction_probability`` for PARASECT); ``alternatives`` holds the rest of its top
-    ``top_n`` (ranks 2 to 5), which D19 adds to the alternative assemblies only while the combinations fit the cap. A domain
+    ``--maspr-output`` file's or MASPR's call): it never displaces another predictor's rank in ``predictor_calls``; the structure's own
+    order (:mod:`~funsuite_bgc_np.substrate_selection`) puts it first while its vote fraction is at or above the floor. ``substrate`` is PARAS's own word (``proline``,
+    ``anthranilic acid``), ``confidence`` its own number for the call, never rescaled, and ``score_type`` says which number it is
+    (``vote_fraction`` for PARAS, ``interaction_probability`` for PARASECT); ``alternatives`` holds the substrates of its top
+    ``top_n`` that a vote fraction of 0.05 or more allows, at most 3 (the whole ranking is in ``metadata.paras_domain.ranked``), which D19 adds
+    to the alternative assemblies only while the combinations fit the cap. Which call the structure *uses* is the selection rule's. A domain
     no other predictor called takes PARAS's call as its headline (``tool = PARAS``), as it takes the Stachelhaus-NN match
     when antiSMASH has none. ``metadata.paras_domain`` keeps what upstream said about the domain (its number, its residues,
     the matched Step 2 residues, its signatures and the SMILES of the call).
@@ -2158,7 +2199,8 @@ class ParasRunner:
         return PARAS_VERSION
 
     @property
-    def score_kind(self) -> str:
+    def score_type(self) -> str:
+        """``vote_fraction`` (PARAS) or ``interaction_probability`` (PARASECT): the ``score_type`` of its calls (T453)."""
         return SCORE_KINDS[PARAS_MODELS[self.model][2]][0]
 
     def driver(self) -> ParasDriver:
@@ -2304,16 +2346,25 @@ class ParasRunner:
         if any(call.tool == self.tool for call in dom.predictor_calls):
             return dom  # already joined in this run (the route's pass and the record's read the same answer)
         ranked = record["alternative_substrates"][: self.top_n]
+        # Decision 56 (Q7, T453): of the substrates PARAS ranked below its call those under a vote fraction of 0.05 are dropped
+        # and at most 3 are kept; the whole ranking stays in `metadata.paras_domain.ranked`.
+        below = paras_alternatives(
+            [
+                {"substrate": entry["substrate"], "confidence": entry["confidence"], "rank": rank}
+                for rank, entry in enumerate(ranked[1:], start=2)
+            ],
+            self.score_type,
+        )
         call = PredictorCall(
             tool=self.tool,
             method=self.method_label,
             substrate=record["predicted_substrate"],
             confidence=record["confidence"],
             rank=max((c.rank for c in dom.predictor_calls), default=0) + 1,
-            score_kind=self.score_kind,
+            score_type=self.score_type,
             alternatives=[
-                PredictorAlternative(substrate=entry["substrate"], confidence=entry["confidence"], rank=rank)
-                for rank, entry in enumerate(ranked[1:], start=2)
+                PredictorAlternative(substrate=entry["substrate"], confidence=entry["confidence"], rank=entry["rank"])
+                for entry in below
             ],
         )
         update: dict[str, Any] = {
@@ -2331,6 +2382,8 @@ class ParasRunner:
                     "signature": record["signature"],
                     "extended_signature": record["extended_signature"],
                     "substrate_smiles": record["substrate_smiles"],
+                    # upstream's whole top n, the call first (the call's `alternatives` keep the ones a vote fraction of 0.05 allows)
+                    "ranked": [dict(entry, rank=rank) for rank, entry in enumerate(ranked, start=1)],
                 },
             },
         }
@@ -2366,7 +2419,7 @@ class ParasRunner:
             "model_file": model_file,
             "model_sha256": PARAS_FILES[model_file][1],
             "sklearn": self.versions.get("sklearn") or PARAS_SKLEARN_VERSION,
-            "score_kind": kind,
+            "score_kind": kind,  # = the `score_type` of the calls
             "score_note": note,
             "top_n": self.top_n,
             "rank_rule": PARAS_RANK_RULE,
@@ -2385,8 +2438,9 @@ class ParasRunner:
 #: How a PARAS call is ranked (T243, the user's decision 3), recorded in ``metadata.paras.rank_rule``.
 PARAS_RANK_RULE = (
     "PARAS's call is ranked after every call the run already made (antiSMASH's consensus, the Stachelhaus-NN match, MASPR's "
-    "or a --maspr-output file's call), so the headline takes it only where no earlier call can be drawn; it is the headline "
-    "of a domain no other predictor called"
+    "or a --maspr-output file's call) in predictor_calls, and is the headline of a domain no other predictor called; the "
+    "structure uses the call of the selection rule (metadata.substrate_selection): PARAS first while its vote fraction is at "
+    "or above the provisional floor, then antiSMASH, Stachelhaus-NN, MASPR"
 )
 
 
@@ -2995,7 +3049,31 @@ class RaichuRunner:
         "d-alanine": "D-alanine",
         "d-leu": "D-leucine",
         "d-leucine": "D-leucine",
+        # The names PARAS writes (T453: decision 56 makes PARAS a default predictor and first in the order, so its words must be
+        # drawable): the substrates of its standard model (``parasect/data/included_substrates/paras.txt``) that RAIChU's
+        # ``metadata.txt`` lists under exactly that name. Exact names only, as above; PARAS's 2-aminoisobutyric acid is in none.
+        "2,3-diaminopropionic acid": "2,3-diaminopropionic acid",
+        "2,3-dihydroxybenzoic acid": "2,3-dihydroxybenzoic acid",
+        "2,4-diaminobutyric acid": "2,4-diaminobutyric acid",
+        "2-aminoadipic acid": "2-aminoadipic acid",
+        "3,5-dihydroxyphenylglycine": "3,5-dihydroxyphenylglycine",
+        "4-hydroxyphenylglycine": "4-hydroxyphenylglycine",
+        "4r-hydroxyproline": "4R-hydroxyproline",
+        "n5-acetyl-n5-hydroxyornithine": "N5-acetyl-N5-hydroxyornithine",
+        "n5-formyl-n5-hydroxyornithine": "N5-formyl-N5-hydroxyornithine",
+        "n5-hydroxyornithine": "N5-hydroxyornithine",
+        "r-beta-hydroxytyrosine": "R-beta-hydroxytyrosine",
+        "anthranilic acid": "anthranilic acid",
+        "beta-alanine": "beta-alanine",
+        "homoserine": "homoserine",
     }
+
+    #: The RAIChU substrates of :attr:`SUBSTRATE_MAP` whose ``aa_type`` in ``raichu/data/metadata.txt`` is ``acid`` (an acid with no
+    #: free amine of its own to the chain): RAIChU draws them only as the first module of a line and raises an ``AssertionError``
+    #: when one is the substrate of any later module (measured, raichu 1.0.2: ``anthranilic acid`` and ``2,3-dihydroxybenzoic acid``
+    #: after an alanine module; the amino acids PARAS names, ``beta-alanine``, ``homoserine``, ``4-hydroxyphenylglycine`` ..., draw
+    #: anywhere). Such a call is drawable at the head of the line only (:meth:`map_substrate_at`, T453).
+    STARTER_ONLY_SUBSTRATES: ClassVar[frozenset[str]] = frozenset({"anthranilic acid", "2,3-dihydroxybenzoic acid"})
 
     #: PKS starter units, keyed by the spellings antiSMASH's Minowa/ATSignature output
     #: uses. Values are ``raichu.substrate.PksStarterSubstrate`` members.
@@ -3071,6 +3149,23 @@ class RaichuRunner:
         return cls.SUBSTRATE_MAP.get(cleaned)
 
     @classmethod
+    def map_substrate_at(cls, substrate: str | None, starter: bool) -> str | None:
+        """:meth:`map_substrate` for an NRPS module that opens the line (``starter``) or continues it (T453): ``None`` for an acid
+        RAIChU draws only as a starter (:attr:`STARTER_ONLY_SUBSTRATES`) when the module is not the first, which RAIChU would
+        otherwise refuse with an ``AssertionError`` and leave the BGC with no structure."""
+        mapped = cls.map_substrate(substrate)
+        if mapped is not None and not starter and mapped in cls.STARTER_ONLY_SUBSTRATES:
+            return None
+        return mapped
+
+    @classmethod
+    def why_not_drawable(cls, substrate: str, starter: bool) -> str:
+        """Why RAIChU has no name for ``substrate`` at a module that opens the line (``starter``) or continues it (T453)."""
+        if not starter and cls.map_substrate(substrate) in cls.STARTER_ONLY_SUBSTRATES:
+            return f"RAIChU draws {cls.map_substrate(substrate)} only as the first module of a line, and this module is not the first"
+        return "RAIChU has no name for it"
+
+    @classmethod
     def resolve_substrate(
         cls,
         domain: ADomainFeature | None,
@@ -3099,8 +3194,14 @@ class RaichuRunner:
         - ``not_computed``: no producer called anything; the sentinel is kept.
         """
         sentinel = RAICHU_PKS_WILDCARD if is_pks else RAICHU_NRPS_UNKNOWN
+        if domain is not None and domain.selection_basis is not None and not is_pks and first_drawable:
+            return cls._resolve_selected(domain, sentinel, is_starter)
         predicted = domain.predicted_substrate if domain else None
-        mapped = cls.map_substrate(predicted, is_pks=is_pks, is_starter=is_starter)
+        mapped = (
+            cls.map_substrate(predicted, is_pks=True, is_starter=is_starter)
+            if is_pks
+            else cls.map_substrate_at(predicted, is_starter)
+        )
         called = bool(predicted) and str(predicted).strip().lower() not in {
             "x",
             "unknown",
@@ -3109,9 +3210,9 @@ class RaichuRunner:
         }
 
         if mapped is None and called and domain is not None and first_drawable and not is_pks:
-            chosen = first_drawable_call(domain.predictor_calls, cls.map_substrate)
+            chosen = first_drawable_call(domain.predictor_calls, lambda text: cls.map_substrate_at(text, is_starter))
             if chosen is not None:
-                drawn = cls.map_substrate(chosen.substrate)
+                drawn = cls.map_substrate_at(chosen.substrate, is_starter)
                 assert drawn is not None  # first_drawable_call only returns a call map_substrate names
                 top = {
                     "substrate": predicted,
@@ -3157,6 +3258,85 @@ class RaichuRunner:
         provenance["substrate_tool"] = None
         provenance["substrate_method"] = METHOD_NOT_COMPUTED
         return sentinel, provenance
+
+    @staticmethod
+    def region_substrate_set_aside(dom: ADomainFeature | None, region_substrate: str, forced: bool) -> str | None:
+        """The substrate antiSMASH's region file resolved for a module, **when the selection sets it aside** (T453), else ``None``.
+
+        RAIChU's parse of the region file already holds a substrate for the module (``region_substrate``, not a sentinel) and Step 2 never
+        overwrote it. Under the selection rule it is set aside only where the domain's **called** substrate is one RAIChU can draw at that
+        module and is another (PARAS at a vote fraction of 0.60 or more against antiSMASH's call): a called substrate RAIChU cannot draw,
+        a domain with no selection and an alternative assembly's forced domain leave the region's substrate alone.
+        """
+        if forced or dom is None or dom.selection_basis is None or region_substrate in RAICHU_SENTINELS:
+            return None
+        called = dom.substrate_called
+        if called is None or called.raichu_substrate is None or called.raichu_substrate == region_substrate:
+            return None
+        return region_substrate
+
+    @classmethod
+    def _resolve_selected(cls, domain: ADomainFeature, sentinel: str, is_starter: bool) -> tuple[str, dict[str, Any]]:
+        """``(raichu_substrate, provenance)`` of an A domain whose substrate the selection chose (T453).
+
+        The choice is :mod:`funsuite_bgc_np.substrate_selection`'s, made when the calls were all in (``domain.substrate_called`` and
+        ``substrate_drawn``); this only tells RAIChU what it chose. A drawn call that is the called one is
+        ``chemical-structure-domain-call``; one that is not (the called substrate has no RAIChU name) is D19's
+        ``chemical-structure-first-drawable-call``, with the call set aside as ``top_call`` and the selection's reason; a domain with
+        no drawable call keeps RAIChU's sentinel (``unmapped-domain-call`` when it has a called substrate, else ``not_computed``).
+        """
+        called, drawn = domain.substrate_called, domain.substrate_drawn
+        if drawn is not None and cls.map_substrate_at(drawn.substrate, is_starter) is None:
+            # The selection drew an acid that only opens a line, and this module does not (the first A domain of the record is not
+            # the first module of the assembly): RAIChU would refuse it, so the module is drawn as the wildcard, and says why.
+            return sentinel, {
+                "predicted_substrate": drawn.substrate,
+                "raichu_substrate": sentinel,
+                "domain_id": domain.domain_id,
+                "substrate_source": SUBSTRATE_SOURCE_UNMAPPED,
+                "substrate_tool": drawn.tool,
+                "substrate_method": drawn.method,
+                "unmapped_reason": f"{drawn.substrate} is an acid RAIChU draws only as the first module of a line",
+            }
+        if drawn is not None:
+            mapped = cls.map_substrate(drawn.substrate)
+            assert mapped is not None  # the selection only draws a call RAIChU has a name for
+            provenance: dict[str, Any] = {
+                "predicted_substrate": drawn.substrate,
+                "raichu_substrate": mapped,
+                "domain_id": domain.domain_id,
+                "substrate_tool": drawn.tool,
+                "substrate_method": drawn.method,
+                "selection_rank": drawn.rank,
+            }
+            if called is None or drawn.rank == 1:
+                provenance["substrate_source"] = SUBSTRATE_SOURCE_DOMAIN_CALL
+                provenance["selection_method"] = SUBSTRATE_SELECTION_METHOD
+                return mapped, provenance
+            provenance.update(
+                substrate_source=SUBSTRATE_SOURCE_FIRST_DRAWABLE,
+                selection_method=FIRST_DRAWABLE_CALL_METHOD,
+                top_call={"substrate": called.substrate, "tool": called.tool, "method": called.method, "confidence": called.confidence},
+                selection_reason=(domain.selection_basis.reason if domain.selection_basis else ""),
+            )
+            return mapped, provenance
+        if called is not None:
+            return sentinel, {
+                "predicted_substrate": called.substrate,
+                "raichu_substrate": sentinel,
+                "domain_id": domain.domain_id,
+                "substrate_source": SUBSTRATE_SOURCE_UNMAPPED,
+                "substrate_tool": called.tool,
+                "substrate_method": called.method,
+            }
+        return sentinel, {
+            "predicted_substrate": None,
+            "raichu_substrate": sentinel,
+            "domain_id": domain.domain_id,
+            "substrate_source": SUBSTRATE_SOURCE_NONE,
+            "substrate_tool": None,
+            "substrate_method": METHOD_NOT_COMPUTED,
+        }
 
     @classmethod
     def find_antismash_region_file(
@@ -3283,7 +3463,7 @@ class RaichuRunner:
                 is_first = not modules
                 if dtype == "A":
                     substrate, provenance = self.resolve_substrate(
-                        dom, is_pks=False, first_drawable=dom.domain_id not in forced
+                        dom, is_pks=False, is_starter=is_first, first_drawable=dom.domain_id not in forced
                     )
                     reps = [] if is_first else [api.DomainRepresentation(gene, "C")]
                     reps += [
@@ -3418,7 +3598,11 @@ class RaichuRunner:
             ] or None
 
             forced_call = dom is not None and dom.domain_id in forced
-            if module.substrate not in RAICHU_SENTINELS and not forced_call:
+            # T453: the substrate the region file already resolved is kept, unless the selection's called substrate is one RAIChU can
+            # draw and is another (PARAS at a vote fraction of 0.60 or more against antiSMASH's call): that call is used and the
+            # region file's substrate is recorded as set aside.
+            set_aside = self.region_substrate_set_aside(dom, str(module.substrate), forced_call)
+            if module.substrate not in RAICHU_SENTINELS and not forced_call and set_aside is None:
                 module_sources.append(
                     {
                         "module_index": index,
@@ -3457,6 +3641,8 @@ class RaichuRunner:
                     "termination_domains": termination_domains,
                 }
             )
+            if set_aside is not None:
+                provenance["region_substrate_set_aside"] = set_aside
             module_sources.append(provenance)
 
         c_repr.modules = functional_mods
@@ -3724,6 +3910,11 @@ class ChemicalStructurePredictor:
         self._maspr: MasprRunner | None = maspr
         self._paras: ParasRunner | None = paras
         self._raichu = RaichuRunner()
+        # T453: the rule that chooses, per A domain, the call the structure uses, and the fungal-reference marker (read on first use)
+        self._selection = SelectionParameters.from_defaults()
+        self._taxon_reference: FungalSubstrateReference | None = None
+        self._taxon_reference_note: str | None = None
+        self._taxon_reference_read = False
         # BGC-MAP (upstream EvoCatalysis code, T43) runs in funsuite-bgc-mac-map through the batch
         # driver (T85): every (prediction, SMILES, region) waits here until one driver run scores
         # them all; every skip or failure is recorded here and written into the report metadata.
@@ -4001,6 +4192,217 @@ class ChemicalStructurePredictor:
             return domains
         return self._paras.annotate(bgc.consolidated_id, domains, loci, locus_proteins(loci, antismash_data))
 
+    # -- Which call the structure uses (T453, decision 56) -----------------------------------
+
+    def _fungal_reference(self) -> FungalSubstrateReference | None:
+        """The fungal entries of the pinned Stachelhaus table (``implausible_for_taxon``), read once per predictor.
+
+        ``None`` when the table cannot be read (an engine that does not use the matcher does not pre-flight it); the reason is
+        then ``metadata.substrate_selection.taxon_reference_note`` and no call carries a marker: never a silent guess.
+        """
+        if self._taxon_reference_read:
+            return self._taxon_reference
+        self._taxon_reference_read = True
+        runner = next((t for t in self._tools if isinstance(t, StachelhausNnRunner)), None)
+        if runner is None:
+            self._taxon_reference_note = "no Stachelhaus-NN runner is registered, so there is no reference table to read"
+            return None
+        try:
+            matcher = runner.matcher
+            self._taxon_reference = FungalSubstrateReference.from_stachelhaus_rows(
+                matcher.reference_rows,
+                RaichuRunner.map_substrate,
+                f"{STACHELHAUS_REFERENCE_FILE} (sha256 {matcher.reference_sha256}): the domains whose kingdom column is Fungi",
+            )
+        except (ValueError, OSError) as exc:
+            self._taxon_reference_note = f"the Stachelhaus-NN reference table could not be read ({error_text(exc)})"
+        return self._taxon_reference
+
+    def _select_substrates(self, domains: Sequence[ADomainFeature]) -> list[ADomainFeature]:
+        """``domains`` with, on every A domain, the call the structure uses (T453, decision 56).
+
+        Each call gets its ``score_type`` (when a producer wrote none) and its ``implausible_for_taxon`` marker, then
+        :func:`~funsuite_bgc_np.substrate_selection.select_substrate` chooses ``substrate_called`` (the first call of the order PARAS
+        above its floor, antiSMASH, Stachelhaus-NN, MASPR, ...), ``substrate_drawn`` (the first call in that order RAIChU has a name
+        for) and ``selection_basis``. The specificity runner's headline (``predicted_substrate`` ...) and every call's rank are left
+        as they are. AT domains are not selected. Pure but for reading the reference table once; the drawing is
+        :meth:`_finalize_drawing`'s.
+        """
+        reference = self._fungal_reference()
+        # the first A domain of the record opens the line: RAIChU draws an acid (anthranilic acid ...) there and nowhere else
+        starter_id = next((d.domain_id for d in domains if d.domain_type == "A"), None)
+
+        def marked(call: PredictorCall) -> PredictorCall:
+            plausible = reference.judge(call.substrate) if reference is not None and _called_substrate(call.substrate) else None
+            return call.model_copy(
+                update={"score_type": call.score_type or score_type_for(call.tool), "implausible_for_taxon": plausible}
+            )
+
+        out: list[ADomainFeature] = []
+        for dom in domains:
+            if dom.domain_type != "A":
+                out.append(dom)
+                continue
+            if dom.predictor_calls:
+                calls = [marked(call) for call in dom.predictor_calls]
+            elif _called_substrate(dom.predicted_substrate):
+                # a domain made outside the runners (a test, an external flow) holds its headline only: it is its one call
+                calls = [
+                    marked(
+                        PredictorCall(
+                            tool=dom.tool,
+                            method=dom.method,
+                            substrate=str(dom.predicted_substrate).strip(),
+                            confidence=dom.confidence,
+                            rank=1,
+                        )
+                    )
+                ]
+            else:
+                calls = []
+            starter = dom.domain_id == starter_id
+            selection = select_substrate(
+                calls,
+                lambda text, starter=starter: RaichuRunner.map_substrate_at(text, starter),
+                self._selection,
+                lambda text, starter=starter: RaichuRunner.why_not_drawable(text, starter),
+            )
+            update: dict[str, Any] = {
+                "substrate_called": selection.called,
+                "substrate_drawn": selection.drawn,
+                "selection_basis": selection.basis,
+            }
+            if dom.predictor_calls:  # a headline call made up above is not written back
+                update["predictor_calls"] = calls
+            out.append(dom.model_copy(update=update))
+        return out
+
+    @staticmethod
+    def _not_drawn(domains: Sequence[ADomainFeature], why: str) -> list[ADomainFeature]:
+        """``domains`` for a record that holds no structure: nothing was drawn, so ``substrate_drawn`` is ``None`` and the selection's
+        drawing sentences go (``why`` says why nothing was drawn); the called substrate and the plausibility marker stay."""
+        out: list[ADomainFeature] = []
+        for dom in domains:
+            basis = dom.selection_basis
+            if dom.domain_type != "A" or basis is None:
+                out.append(dom)
+                continue
+            kept = [w for w in basis.warnings if w == SELECTION_WARNING_IMPLAUSIBLE]
+            reason = basis.reason.split("; RAIChU cannot draw", 1)[0]
+            out.append(
+                dom.model_copy(
+                    update={
+                        "substrate_drawn": None,
+                        "selection_basis": basis.model_copy(
+                            update={"drawn_rule": DRAWN_RULE_NOT_DRAWN, "warnings": kept, "reason": f"{reason}; {why}"}
+                        ),
+                    }
+                )
+            )
+        return out
+
+    def _finalize_drawing(self, domains: Sequence[ADomainFeature], raichu_details: dict[str, Any]) -> list[ADomainFeature]:
+        """``domains`` with ``substrate_drawn`` set from what RAIChU drew for each module of the headline assembly (T453).
+
+        ``raichu_details.modules`` (:meth:`RaichuRunner.resolve_substrate`, :meth:`RaichuRunner.build_cluster_from_region`) is the
+        record of the module each domain opens: the selection's drawn call where it was told to RAIChU, antiSMASH's region-file
+        substrate where RAIChU kept it (the selection had none to put in its place), nothing where the module was drawn as a
+        wildcard. A domain that opens no module of the assembly was not drawn.
+        """
+        modules = {
+            module["domain_id"]: module
+            for module in raichu_details.get("modules", [])
+            if isinstance(module, dict) and module.get("domain_id")
+        }
+        out: list[ADomainFeature] = []
+        for dom in domains:
+            basis = dom.selection_basis
+            if dom.domain_type != "A" or basis is None:
+                out.append(dom)
+                continue
+            module = modules.get(dom.domain_id)
+            if module is None:
+                out.extend(self._not_drawn([dom], "this domain opens no module of the assembled structure"))
+                continue
+            source = module.get("substrate_source")
+            if source in (SUBSTRATE_SOURCE_DOMAIN_CALL, SUBSTRATE_SOURCE_FIRST_DRAWABLE):
+                out.append(dom)  # the drawn call the selection made, as told to RAIChU
+            elif source == SUBSTRATE_SOURCE_REGION_GBK:
+                kept = dom.substrate_drawn
+                if kept is not None and kept.raichu_substrate == module.get("raichu_substrate"):
+                    out.append(dom)  # RAIChU kept a substrate that is the selection's own
+                    continue
+                antismash_called = dom.substrate_called is not None and dom.substrate_called.tool.casefold().startswith("antismash")
+                warnings = [w for w in basis.warnings if w != SELECTION_WARNING_UNDRAWABLE_OUTRANKS and w != SELECTION_WARNING_DRAWN_DIFFERS]
+                if not antismash_called:
+                    warnings.append(SELECTION_WARNING_DRAWN_DIFFERS)
+                region = str(module.get("raichu_substrate"))
+                out.append(
+                    dom.model_copy(
+                        update={
+                            "substrate_drawn": SubstrateChoice(
+                                substrate=region,
+                                tool="antiSMASH",
+                                raichu_substrate=region,
+                            ),
+                            "selection_basis": basis.model_copy(
+                                update={
+                                    "drawn_rule": DRAWN_RULE_REGION_FILE,
+                                    "warnings": warnings,
+                                    "reason": basis.reason.split("; RAIChU cannot draw", 1)[0]
+                                    + f"; RAIChU kept {region}, the substrate antiSMASH's region file resolved, for this module",
+                                }
+                            ),
+                        }
+                    )
+                )
+            else:  # drawn as RAIChU's wildcard: no call has a RAIChU name
+                out.append(
+                    dom.model_copy(
+                        update={
+                            "substrate_drawn": None,
+                            "selection_basis": basis.model_copy(update={"drawn_rule": DRAWN_RULE_NONE_DRAWABLE}),
+                        }
+                    )
+                )
+        return out
+
+    def _selection_warnings(self, bgc: ConsolidatedBGC, domains: Sequence[ADomainFeature]) -> list[dict[str, Any]]:
+        """One ``substrate-selection`` entry of ``chemical_structure_warnings`` per A domain whose selection says a reader must look
+        at something (:data:`~funsuite_bgc_np.consolidation.models.SELECTION_WARNING_DRAWN_DIFFERS` and the other two codes): the
+        drawn substrate is not the called one, a call RAIChU cannot draw outranks one it can, or a substrate is not in the fungal
+        references (a marker, never a veto). The sentence is the selection's own reason, with the codes."""
+        out: list[dict[str, Any]] = []
+        for dom in domains:
+            basis = dom.selection_basis
+            if dom.domain_type != "A" or basis is None or not basis.warnings:
+                continue
+            out.append(
+                chemical_structure_warning(
+                    "substrate-selection",
+                    f"A domain {dom.domain_id} ({', '.join(basis.warnings)}): {basis.reason}",
+                    bgc_id=bgc.consolidated_id,
+                )
+            )
+        return out
+
+    def substrate_selection_metadata(self, predictions: Sequence[TierAStructurePrediction]) -> dict[str, Any]:
+        """The report's ``metadata.substrate_selection`` (T453): the rule in force (decision 56's order and provisional floor, with
+        its version), the fungal reference read (or why none was) and what the rule did in this run, counted from the records."""
+        selected = [
+            dom for pred in predictions for dom in pred.a_domains if dom.domain_type == "A" and dom.selection_basis is not None
+        ]
+        reference = self._fungal_reference()
+        return {
+            **self._selection.record(),
+            "taxon_reference": reference.record() if reference is not None else None,
+            "taxon_reference_note": self._taxon_reference_note,
+            "domains_selected": len(selected),
+            "called_by_paras_above_floor": sum(1 for d in selected if d.selection_basis and d.selection_basis.called_rule == CALLED_RULE_PARAS_ABOVE_FLOOR),
+            "drawn_differs_from_called": sum(1 for d in selected if d.selection_basis and SELECTION_WARNING_DRAWN_DIFFERS in d.selection_basis.warnings),
+            "implausible_for_taxon": sum(1 for d in selected if d.selection_basis and SELECTION_WARNING_IMPLAUSIBLE in d.selection_basis.warnings),
+        }
+
     def _paras_tools(self) -> list[str]:
         """The tool name PARAS adds to a record's ``tools_executed`` (``[]`` without ``--paras``)."""
         return [self._paras.tool] if self._paras is not None else []
@@ -4154,9 +4556,14 @@ class ChemicalStructurePredictor:
         if engine == "maspr":
             isolated = self._ask_maspr(bgc, isolated, wanted, antismash_data, **kwargs)
         isolated = self._ask_paras(bgc, isolated, wanted, antismash_data)
+        # T453: the call the selection prefers is recorded (substrate_called); no structure is drawn on this route
+        isolated = self._not_drawn(
+            self._select_substrates(order_domain_features(isolated)),
+            "this record holds the A-domain calls only: no structure is drawn on its route",
+        )
         return [
             dom.model_copy(update={"metadata": {**dom.metadata, "low_confidence": True, "low_confidence_reason": reason}})
-            for dom in order_domain_features(isolated)
+            for dom in isolated
         ]
 
     def _bypassed_record(
@@ -4406,9 +4813,10 @@ class ChemicalStructurePredictor:
             )
         # PARAS (opt-in, T243): its call goes last in predictor_calls, after antiSMASH's, the Stachelhaus-NN match's and MASPR's
         all_catalytic_domains = self._ask_paras(bgc, all_catalytic_domains, set(result.maspr_loci), antismash_data)
-
-        # Genes in genomic order, domains within a gene in protein order
-        all_catalytic_domains = order_domain_features(all_catalytic_domains)
+        # T453 (decision 56): the call each A domain's structure uses, chosen among every call (PARAS above its floor, antiSMASH,
+        # Stachelhaus-NN, MASPR); RAIChU is told the drawn one, and `substrate_drawn` is finalised from what it drew below.
+        # Genes in genomic order, domains within a gene in protein order (the first A domain opens the line)
+        all_catalytic_domains = self._select_substrates(order_domain_features(all_catalytic_domains))
 
         # 3. Synthesize chemical structure and SVG diagrams with RAIChU
         predicted_smiles: str | None = None
@@ -4446,6 +4854,15 @@ class ChemicalStructurePredictor:
                 bgc, all_catalytic_domains, raichu_res, antismash_dir
             )
             warnings.extend(alternative_warnings)
+            if (raichu_details.get("source_mode") or "none") != "none":
+                all_catalytic_domains = self._finalize_drawing(all_catalytic_domains, raichu_details)
+            else:
+                all_catalytic_domains = self._not_drawn(all_catalytic_domains, "RAIChU assembled no structure for this record")
+        else:
+            all_catalytic_domains = self._not_drawn(
+                all_catalytic_domains, f"RAIChU did not run for this record ({raichu_not_run_reason(skip_raichu, engine)})"
+            )
+        warnings.extend(self._selection_warnings(bgc, all_catalytic_domains))
 
         # 4. The collinear predicted monomer sequence across NRPS, PKS, and Hybrids: the building blocks of the structure above
         # (a domain whose module took the first drawable call is listed by that call, T238), or the top calls without one.
@@ -4556,7 +4973,15 @@ class ChemicalStructurePredictor:
         its own (top) call, as before. The domain record (``a_domains``) keeps the predictors' calls untouched.
         """
         used = {note["domain_id"]: note["used_call"]["substrate"] for note in first_drawable}
-        monomers = [used.get(dom.domain_id, dom.predicted_substrate) for dom in domains]
+
+        def monomer(dom: ADomainFeature) -> str | None:
+            if dom.domain_type == "A" and dom.selection_basis is not None:
+                # T453: the substrate RAIChU drew; a domain nothing was drawn for is listed by its called substrate, as it was by its top call
+                chosen = dom.substrate_drawn or dom.substrate_called
+                return chosen.substrate if chosen is not None else None
+            return used.get(dom.domain_id, dom.predicted_substrate)
+
+        monomers = [monomer(dom) for dom in domains]
         return [m for m in monomers if m and m not in {"Unknown", "Unassigned", "X"}]
 
     def _alternative_assemblies(
@@ -4588,6 +5013,7 @@ class ChemicalStructurePredictor:
         cap = RoutingParameters.from_defaults().assembly_cap
 
         inputs: list[DomainCalls] = []
+        starter_id = next((d.domain_id for d in order_domain_features(list(domains)) if d.domain_type == "A"), None)
         for dom in order_domain_features(list(domains)):
             if dom.domain_type != "A":  # A_ASSEMBLE is an NRPS line; an AT domain has one antiSMASH call
                 continue
@@ -4595,7 +5021,18 @@ class ChemicalStructurePredictor:
             if by_domain and module is None:
                 continue  # not a module of the headline assembly: varying its substrate would change nothing
             used = (str(module.get("predicted_substrate") or ""), str(module["raichu_substrate"])) if module else None
-            inputs.append(DomainCalls(dom.domain_id, dom.locus_tag, dom.predictor_calls, dom.alternative_substrates, used))
+            starter = dom.domain_id == starter_id
+            inputs.append(
+                DomainCalls(
+                    dom.domain_id,
+                    dom.locus_tag,
+                    dom.predictor_calls,
+                    dom.alternative_substrates,
+                    used,
+                    # an acid is a substrate of the first module only (T453): elsewhere RAIChU draws it as the wildcard
+                    lambda text, starter=starter: RaichuRunner.map_substrate_at(text, starter),
+                )
+            )
         by_id = {dom.domain_id: dom for dom in domains}
         disagreeing: list[tuple[ADomainFeature, DisagreeingDomain]] = [
             (by_id[entry.domain_id], entry)
@@ -5436,6 +5873,8 @@ class ChemicalStructurePredictor:
                     else []
                 ),
                 "stachelhaus_nn": self.stachelhaus_nn_metadata(predictions, engine),
+                # The rule that chose each A domain's called and drawn substrate, and what it did (T453, decision 56).
+                "substrate_selection": self.substrate_selection_metadata(predictions),
                 "maspr": (
                     {
                         "k": self.maspr_runner().k,

@@ -364,6 +364,9 @@ describe('The oracle can fail: mutated copies of utils/chemicalStructureRecord.t
   fs.copyFileSync(path.join(utils, 'structureRoute.ts'), path.join(dir, 'structureRoute.ts'));
   fs.copyFileSync(path.join(utils, 'chemicalStructureProblems.ts'), path.join(dir, 'chemicalStructureProblems.ts'));
   fs.copyFileSync(path.join(utils, 'funbgcexRippCall.ts'), path.join(dir, 'funbgcexRippCall.ts'));
+  // T453: structureRoute.ts reads the substrate selection of each A domain through ./substrateSelection.ts (which reads ./firstDrawableCall.ts's ruleWords)
+  fs.copyFileSync(path.join(utils, 'substrateSelection.ts'), path.join(dir, 'substrateSelection.ts'));
+  fs.copyFileSync(path.join(utils, 'firstDrawableCall.ts'), path.join(dir, 'firstDrawableCall.ts'));
   let n = 0;
   const load = async (from, to) => {
     assert.ok(source.includes(from), `mutation anchor missing: ${from} (utils/chemicalStructureRecord.ts no longer has this shape)`);

@@ -8,6 +8,7 @@ import {
   noteFor,
 } from '../../utils/firstDrawableCall';
 import { NO_CALL, hasCall, noCallReasons } from '../../utils/domainCalls';
+import { DRAWN_NONE_DRAWABLE, DRAWN_NOT_DRAWN, IMPLAUSIBLE_WORDS, type DomainSelectionView, domainSelection, tableSelection } from '../../utils/substrateSelection';
 
 // Both selection props are required (T175): the page owns the one selected domain and shares it with the assembly ribbon, so a
 // caller that forgets them fails the type check instead of drawing rows that look clickable and do nothing.
@@ -22,6 +23,71 @@ interface CatalyticDomainTableProps {
    */
   firstDrawable: FirstDrawableNotes;
 }
+
+// T453: the cells of an A domain whose record carries the substrate selection (`utils/substrateSelection.ts` is the one reader of it).
+const ImplausibleMarker: React.FC = () => (
+  <span
+    title={IMPLAUSIBLE_WORDS}
+    className="ml-1.5 px-1.5 py-0.5 rounded border border-amber-700 dark:border-amber-500 bg-amber-50 dark:bg-amber-950/30 font-sans text-caption font-semibold text-amber-900 dark:text-amber-200"
+  >
+    Review: not met in fungi
+    <span className="sr-only"> ({IMPLAUSIBLE_WORDS})</span>
+  </span>
+);
+
+const CalledCell: React.FC<{ view: DomainSelectionView; reasons: string[] }> = ({ view, reasons }) =>
+  view.called === null ? (
+    <span className="font-sans text-xs font-semibold text-slate-700 dark:text-slate-300" title={reasons.join('; ') || undefined}>
+      {NO_CALL}
+      {reasons.length > 0 && <span className="sr-only">: {reasons.join('; ')}</span>}
+    </span>
+  ) : (
+    <>
+      {view.called.substrate}{' '}
+      <span className="ml-1 font-sans text-caption font-medium text-slate-600 dark:text-slate-400">{view.called.tool}</span>
+      {view.called.implausible && <ImplausibleMarker />}
+    </>
+  );
+
+const DrawnCell: React.FC<{ view: DomainSelectionView | null }> = ({ view }) => {
+  if (view === null) {
+    return (
+      <span className="text-slate-600 dark:text-slate-400">
+        <span aria-hidden="true">&mdash;</span>
+        <span className="sr-only">no drawn substrate is recorded for this domain</span>
+      </span>
+    );
+  }
+  if (view.drawn !== null) {
+    return (
+      <>
+        {view.drawn.substrate}{' '}
+        <span className="ml-1 font-sans text-caption font-medium text-slate-600 dark:text-slate-400">{view.drawn.tool}</span>
+        {view.drawn.implausible && !view.called?.implausible && <ImplausibleMarker />}
+      </>
+    );
+  }
+  return (
+    <span className="font-sans text-xs font-semibold text-slate-700 dark:text-slate-300">
+      {view.drawnRule === DRAWN_NOT_DRAWN ? 'Not drawn' : view.drawnRule === DRAWN_NONE_DRAWABLE ? 'Wildcard (no drawable call)' : 'Nothing drawn'}
+    </span>
+  );
+};
+
+const ScoreCell: React.FC<{ view: DomainSelectionView }> = ({ view }) => {
+  const score = view.called?.score;
+  if (!score) return null;
+  // the number and, under it, what it is: a column of "0.915 vote fraction" rows is wider than the card at 1280 px
+  return (
+    <span className="inline-flex flex-col leading-tight" title={score.meaning ?? undefined}>
+      <span className="font-mono text-xs font-bold text-slate-700 dark:text-slate-300">{score.number ?? score.text}</span>
+      {score.number !== null && score.label !== null && (
+        <span className="font-sans text-caption font-medium text-slate-600 dark:text-slate-400">{score.label}</span>
+      )}
+      {score.meaning !== null && <span className="sr-only">: {score.meaning}</span>}
+    </span>
+  );
+};
 
 export const CatalyticDomainTable: React.FC<CatalyticDomainTableProps> = ({
   domains,
@@ -54,7 +120,14 @@ export const CatalyticDomainTable: React.FC<CatalyticDomainTableProps> = ({
   // T239: a row with a note under it explains why the structure does not use the call listed on it. The note is as wide as the
   // scroller's visible part (`100cqw` of the scroller, which becomes a size container only then), not as wide as the table, so at
   // 390 and 320 px, where the table scrolls sideways, its words wrap inside the window instead of running past its edge.
-  const noted = domains.some((dom) => noteFor(firstDrawable, dom.domain_id) !== null);
+  // T453: a report written since the substrate selection says, per A domain, which substrate was called and which was drawn: the table then
+  // says "Called", shows the drawn substrate beside it once a structure was assembled, and types every score (a constant, a rank, a vote
+  // fraction are never one column of percentages). An older report, and an AT domain, read exactly as before.
+  const selection = tableSelection(domains);
+  const columns = 7 + (selection.drawnColumn ? 1 : 0);
+  const views = new Map(domains.map((dom) => [dom.domain_id, domainSelection(dom)] as const));
+  const noteOf = (domainId: string) => views.get(domainId)?.note ?? noteFor(firstDrawable, domainId);
+  const noted = domains.some((dom) => noteOf(dom.domain_id) !== null);
 
   return (
     <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-dark-900/90 shadow-sm overflow-hidden">
@@ -79,8 +152,9 @@ export const CatalyticDomainTable: React.FC<CatalyticDomainTableProps> = ({
             <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-dark-950/60 text-slate-600 dark:text-slate-400 font-semibold uppercase tracking-wider text-caption">
               <th scope="col" className="py-3 pl-4">Type</th>
               <th scope="col" className="py-3">Locus & Domain ID</th>
-              <th scope="col" className="py-3">Predicted Substrate</th>
-              <th scope="col" className="py-3">Confidence</th>
+              <th scope="col" className="py-3">{selection.selected ? 'Called Substrate' : 'Predicted Substrate'}</th>
+              {selection.drawnColumn && <th scope="col" className="py-3">Drawn Substrate</th>}
+              <th scope="col" className="py-3">{selection.selected ? 'Score' : 'Confidence'}</th>
               <th scope="col" className="py-3">Signature Code</th>
               <th scope="col" className="py-3">Engine</th>
               <th scope="col" className="py-3 pr-4 text-right">Alternatives</th>
@@ -94,7 +168,9 @@ export const CatalyticDomainTable: React.FC<CatalyticDomainTableProps> = ({
                 ? dom.confidence > 1 ? 1 : dom.confidence
                 : null;
               const alts = dom.alternative_substrates || [];
-              const note = noteFor(firstDrawable, dom.domain_id);
+              const view = views.get(dom.domain_id) ?? null;
+              const note = noteOf(dom.domain_id);
+              const calledSubstrate = view?.called?.substrate ?? dom.predicted_substrate;
 
               return (
                 <React.Fragment key={dom.domain_id}>
@@ -105,7 +181,7 @@ export const CatalyticDomainTable: React.FC<CatalyticDomainTableProps> = ({
                     }}
                     role="row"
                     tabIndex={0}
-                    aria-label={`Domain ${dom.domain_id}, ${hasCall(dom) ? `predicted substrate ${dom.predicted_substrate}` : 'no substrate called'}${note ? `. ${note.summary}` : ''}`}
+                    aria-label={`Domain ${dom.domain_id}, ${view ? (view.called ? `called substrate ${view.called.substrate}` : 'no substrate called') : hasCall(dom) ? `predicted substrate ${dom.predicted_substrate}` : 'no substrate called'}${note ? `. ${note.summary}` : ''}`}
                     aria-current={isSelected ? 'true' : undefined}
                     onClick={() => onSelectDomain(dom)}
                     onKeyDown={(e) => {
@@ -150,9 +226,11 @@ export const CatalyticDomainTable: React.FC<CatalyticDomainTableProps> = ({
                     </td>
 
                     {/* Predicted Substrate */}
-                    <td className="py-3 whitespace-nowrap font-mono font-bold text-slate-800 dark:text-slate-100">
-                      {hasCall(dom) ? (
-                        dom.predicted_substrate
+                    <td className={`py-3 whitespace-nowrap font-mono font-bold text-slate-800 dark:text-slate-100${selection.selected ? ' pr-4' : ''}`}>
+                      {view ? (
+                        <CalledCell view={view} reasons={noCallReasons(dom)} />
+                      ) : hasCall(dom) ? (
+                        calledSubstrate
                       ) : (
                         <span className="font-sans text-xs font-semibold text-slate-700 dark:text-slate-300" title={noCallReasons(dom).join('; ') || undefined}>
                           {NO_CALL}
@@ -161,9 +239,18 @@ export const CatalyticDomainTable: React.FC<CatalyticDomainTableProps> = ({
                       )}
                     </td>
 
-                    {/* Confidence Progress Bar */}
-                    <td className="py-3 whitespace-nowrap">
-                      {conf !== null ? (
+                    {/* The substrate RAIChU drew for the module (T453); only while the table holds an assembled record */}
+                    {selection.drawnColumn && (
+                      <td className="py-3 pr-4 whitespace-nowrap font-mono font-bold text-slate-800 dark:text-slate-100">
+                        <DrawnCell view={view} />
+                      </td>
+                    )}
+
+                    {/* Confidence Progress Bar (an older report) or the typed score (T453) */}
+                    <td className={`py-3 whitespace-nowrap${selection.selected ? ' pr-4' : ''}`}>
+                      {view?.called?.score.typed ? (
+                        <ScoreCell view={view} />
+                      ) : conf !== null ? (
                         <div className="flex items-center gap-2">
                           <div className="w-16 h-2 rounded-full bg-slate-100 dark:bg-dark-800 overflow-hidden">
                             <div
@@ -225,7 +312,7 @@ export const CatalyticDomainTable: React.FC<CatalyticDomainTableProps> = ({
                       to open), in the record's words: the rule, the two calls and the Chemical Structure step's own reason. */}
                   {note && (
                     <tr data-testid="first-drawable-note">
-                      <td colSpan={7} className="p-0">
+                      <td colSpan={columns} className="p-0">
                         <div className="w-[100cqw] px-4 py-2">
                           <div
                             role="note"
@@ -255,7 +342,7 @@ export const CatalyticDomainTable: React.FC<CatalyticDomainTableProps> = ({
                   {/* Expanded Alternatives Row */}
                   {isExpanded && alts.length > 0 && (
                     <tr className="bg-slate-50/60 dark:bg-dark-950/80">
-                      <td colSpan={7} className="p-3 pl-8">
+                      <td colSpan={columns} className="p-3 pl-8">
                         <div className="flex items-center gap-2 flex-wrap">
                           <span className="text-caption font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                             Ranked Alternative Substrates:

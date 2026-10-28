@@ -549,17 +549,54 @@ export interface PredictorAlternative {
   rank: number;
 }
 
-// `score_kind` and `alternatives` (T243) exist only on the call of a predictor that records them (PARAS / PARASECT):
-// what `confidence` is (`vote_fraction`, `interaction_probability`) and the predictor's own next-ranked substrates.
-// Absent on every other call and in a report written before T243.
+// `score_type` (T453, board decision 56) says what `confidence` is, on EVERY call a run makes: `none` (antiSMASH's constant 1.0,
+// MASPR's ranking), `match_rank` (the Stachelhaus-NN similarity), `vote_fraction` (PARAS: the share of its 1000 trees that vote for
+// the substrate; monotone, not a calibrated probability) or `interaction_probability` (PARASECT). Two types are never compared.
+// `score_kind` is the name T243 gave PARAS's `vote_fraction` / `interaction_probability`: a report written before T453 carries it and
+// no `score_type` (the server reads it into `score_type`; a file opened as it is carries `score_kind`, which `utils/structureRoute.ts` reads
+// from the raw call: the field is not declared here, `models.py` has no such field). `implausible_for_taxon` (T453) is a
+// review marker, never a veto: true when only entries of other taxa name the substrate in the fungal reference, false when a
+// fungal entry does, null/absent when the reference names it nowhere. `alternatives` (T243) exists only on the call of a predictor
+// that records them (PARAS / PARASECT; since T453 those with a vote fraction of 0.05 or more, at most 3). All absent in a report
+// written before them.
 export interface PredictorCall {
   tool: string;
   method?: MethodLabel | null;
   substrate: string;
   confidence?: number | null;
   rank: number;
-  score_kind?: string | null;
+  score_type?: string | null;
+  implausible_for_taxon?: boolean | null;
   alternatives?: PredictorAlternative[];
+}
+
+// One substrate an A domain's selection names (T453): `ADomainFeature.substrate_called` or `substrate_drawn`. `rank` is the call's
+// place in the order the selection applied (null for the substrate antiSMASH's region file gave RAIChU); `raichu_substrate` is what
+// RAIChU is told for it, null when it cannot draw it at that module.
+export interface SubstrateChoice {
+  substrate: string;
+  tool: string;
+  method?: MethodLabel | null;
+  confidence?: number | null;
+  score_type?: string | null;
+  rank?: number | null;
+  raichu_substrate?: string | null;
+  implausible_for_taxon?: boolean | null;
+}
+
+// Why an A domain's structure uses the substrate it does (T453, `ADomainFeature.selection_basis`): `called_rule` and `drawn_rule` are
+// the rule's codes, `order` the tools in the order applied, `floor` / `version` the provisional PARAS vote-fraction floor and the rule's
+// version, `reason` the sentence the Chemical Structure step built from the calls, `warnings` the codes of what a reader must look at.
+export interface SubstrateSelectionBasis {
+  called_rule: string;
+  drawn_rule: string;
+  order: string[];
+  floor?: number | null;
+  version: string;
+  paras_vote_fraction?: number | null;
+  reason: string;
+  warnings: string[];
+  method: MethodLabel;
 }
 
 export interface ADomainFeature {
@@ -579,6 +616,10 @@ export interface ADomainFeature {
   method?: MethodLabel | null;
   /** Every predictor that called the domain (T227); empty in a report written before it. */
   predictor_calls?: PredictorCall[];
+  /** T453: the call the selection prefers among every call, the substrate RAIChU used in the assembled structure (absent when none was drawn) and why. Absent from an AT domain and from a report written before T453. */
+  substrate_called?: SubstrateChoice | null;
+  substrate_drawn?: SubstrateChoice | null;
+  selection_basis?: SubstrateSelectionBasis | null;
   metadata?: JsonObject;
 }
 
@@ -1118,6 +1159,21 @@ export interface ChamoisPrediction {
   classes: ChamoisClass[];
 }
 
+// How a ClassyFire answer was matched to the structure asked about (T462, board decision 57; `consolidation/models.py` `CLASSYFIRE_MATCHED_ON`):
+// `metadata.classyfire.matched_on` of a Chemical Classification record. `exact_inchikey`: the entity answered is the one of the InChIKey asked for.
+// `stereo_free_inchikey`: the service answered the entity of the structure WITHOUT its stereochemistry (the first block of the InChIKey is the same
+// and the second is the standard stereo-free `UHFFFAOYSA`), so the `classyfire_*` labels are that compound's class, flagged. A record written
+// before T462 has no `matched_on`: "not recorded", never inferred (`utils/classyfireMatch.ts` is the one reader).
+export type ClassyFireMatchedOn = 'exact_inchikey' | 'stereo_free_inchikey';
+
+// The keys T462 adds to `metadata.classyfire` (the rest of the block is the service's answer with its ChemOnt ids, T39): `inchikey` is the key
+// FunSuite asked about (RDKit's, for the SMILES), `entity_inchikey` the key of the entity that answered, `matched_on` how the two relate.
+export interface ClassyFireMatchKeys {
+  inchikey?: string | null;
+  entity_inchikey?: string | null;
+  matched_on?: ClassyFireMatchedOn | null;
+}
+
 export interface ChemicalClassification {
   bgc_id: string;
   predicted_structure_smiles?: string | null;
@@ -1505,6 +1561,9 @@ export interface StepToolStatus {
   missing: number | null;
   reasons: StepStatusReason[];
   note: string | null;
+  // A sentence the step says about answers it counted as answered (T462: ClassyFire's class of N BGCs is of the compound without
+  // stereochemistry); never changes the level. null: nothing to say.
+  caveat: string | null;
   rest: RestServiceSummary | null;
 }
 
