@@ -549,19 +549,33 @@ class TestTheRows:
         assert level_hint(0.299, 1.0, 1.0, True, t) == "E4"
         assert "bgc_annotate" in FIXED_SECTIONS and TOOL_DEFAULTS["bgc_annotate"]["ref_hit_e1_min_identity"] == 0.50
 
-    def test_gliz_finds_itself_in_swiss_prot_as_an_e1_candidate(self, annotated):
+    def test_gliz_finds_itself_in_swiss_prot_but_a_regulator_s_knockout_is_no_e1(self, annotated):
         sample, _report = annotated
         rows = [r for r in _rows(sample, "AFUA_6G09630") if r["db_name"] == "swissprot_fungi"]
         top = rows[0]
         assert top["feature_id"] == "swissprot_fungi:Q4WMK0" and top["feature_type"] == "ref_hit"
         assert top["tool"] == "DIAMOND" and top["method"] == "upstream:diamond@2.2.8" and top["db_version"] == "2026_03"
-        assert float(top["identity"]) == 1.0 and top["level_hint"] == "E1" and top["evidence_class"] == "sequence_similarity"
+        assert float(top["identity"]) == 1.0 and top["evidence_class"] == "sequence_similarity"
         q = top["qualifiers"]
-        assert q["rank"] == 1 and q["e1_candidate"] is True and q["experimental"] is True and q["taxon_is_fungal"] is True
+        # T445: its FUNCTION says it regulates gliotoxin production and contributes to virulence: experiments of a phenotype, no
+        # activity, so the hit at identity 1.0 is E3 and says why
+        assert top["level_hint"] == "E3" and q["e1_candidate"] is False and q["experimental"] is False
+        assert q["experimental_claims"] == ["phenotype"] and "not of an activity" in q["e1_withheld"]
+        assert q["rank"] == 1 and q["taxon_is_fungal"] is True
         assert q["name"] == "C6 finger domain transcription factor gliZ" and q["database"] == "Swiss-Prot Fungi"
         assert set(refdb.METADATA_KEYS) <= set(q) and q["level_note"] == refhits.LEVEL_NOTE
         assert [r["qualifiers"]["rank"] for r in rows] == list(range(1, len(rows) + 1))
         assert [float(r["score"]) for r in rows] == sorted((float(r["score"]) for r in rows), reverse=True)
+
+    def test_pyr4_finds_itself_in_swiss_prot_as_an_e1_candidate_through_an_activity_claim(self, annotated):
+        sample, _report = annotated
+        (top,) = [r for r in _rows(sample, "AFUA_6G13950") if r["feature_id"] == "swissprot_fungi:Q4WLD2"]
+        q = top["qualifiers"]
+        assert float(top["identity"]) == 1.0 and top["level_hint"] == "E1" and q["e1_candidate"] is True and q["experimental"] is True
+        assert q["experimental_claims"][0] == "activity" and q["activity_claims"] and "e1_withheld" not in q
+        # a weaker neighbour (Terpene cyclase penB, identity 0.53) has only membership claims: E1 thresholds met, no E1
+        (weak,) = [r for r in _rows(sample, "AFUA_6G13950") if r["feature_id"] == "swissprot_fungi:A0A0E3D8M2"]
+        assert weak["level_hint"] == "E3" and weak["qualifiers"]["experimental"] is False and "e1_withheld" in weak["qualifiers"]
 
     def test_the_fumiquinazoline_nrps_finds_its_mibig_entry_with_its_category(self, annotated):
         sample, _report = annotated
@@ -627,7 +641,9 @@ class TestTheAnnotator:
         summary = report.metadata["annotator_summaries"][ANNOTATOR]
         assert summary["genes"] == 9 and summary["genes_with_hit"] == 8 and summary["benchmark"] is False
         assert summary["databases"]["funbgcs"]["genes_with_experimental_hit"] == 0
-        assert "AFUA_6G09630" in summary["e1_candidate_genes"] and "AFUA_6G12080" in summary["e1_candidate_genes"]
+        assert "AFUA_6G13950" in summary["e1_candidate_genes"] and "AFUA_6G12080" in summary["e1_candidate_genes"]
+        assert "AFUA_6G09630" not in summary["e1_candidate_genes"]  # gliZ: a knockout phenotype (T445)
+        assert "AFUA_6G09630" in summary["e1_withheld_genes"] and summary["genes_with_e1_withheld"] == len(summary["e1_withheld_genes"])
         assert summary["rows"]["gene_rows"] == _fixture_rows() and sum(summary["level_hints"].values()) == _fixture_rows()
         assert summary["diamond"]["proteins_searched_now"] == 9 and summary["diamond"]["hits_now"] == _fixture_rows()
 
@@ -679,7 +695,10 @@ def test_funsuite_refhits_writes_its_table_and_record(tmp_path):
     rows = list(csv.DictReader((tmp_path / "out" / refhits.STANDALONE_TABLE).open(), delimiter="\t"))
     assert len(rows) == _fixture_rows() and list(rows[0]) == list(refhits.STANDALONE_COLUMNS)
     gliz = next(r for r in rows if r["query"] == _key("AFUA_6G09630") and r["reference_id"] == "Q4WMK0")
-    assert gliz["level_hint"] == "E1" and gliz["experimental"] == "true" and gliz["database"] == "Swiss-Prot Fungi"
+    assert gliz["level_hint"] == "E3" and gliz["experimental"] == "false" and gliz["database"] == "Swiss-Prot Fungi"
+    assert gliz["experimental_claims"] == "phenotype" and "not of an activity" in gliz["e1_withheld"]
+    pyr4 = next(r for r in rows if r["query"] == _key("AFUA_6G13950") and r["reference_id"] == "Q4WLD2")
+    assert pyr4["level_hint"] == "E1" and pyr4["experimental"] == "true" and pyr4["e1_withheld"] == ""
     assert sorted(p.name for p in (tmp_path / "out" / "raw").iterdir()) == [f"diamond_{s.key}.tsv" for s in sorted(refdb.SOURCES, key=lambda s: s.key)]
     assert json.loads((tmp_path / "out" / refhits.STANDALONE_RECORD).read_text()) == record
 

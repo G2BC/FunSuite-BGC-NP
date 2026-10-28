@@ -1976,7 +1976,7 @@ reconciliation (T279: class consistency, P1's P450 identity) and integrity (T277
 9. **Measured** (2026-10-20, this host, DIAMOND 2.2.8, 10 CPUs). *Build*: 195 MB downloaded and 85,402 reference
    proteins in 102 s at 0.71 GB of maximum resident memory, 260 MB installed: MIBiG 40,007 proteins of the 2,437 active
    entries (6,978 records of pending entries and 2 repeated records left out; 4,033 fungal, 908 experimental), MITE 519
-   (17 retired entries left out; 160 fungal, 493 experimental), Swiss-Prot Fungi 38,451 (12,724 experimental by T270's entry-level reading, 4,229 read per claim since T445, item 10), FunBGCs
+   (17 retired entries left out; 160 fungal, 493 experimental), Swiss-Prot Fungi 38,451 (12,724 experimental by T270's entry-level reading, 4,363 read per claim since T445, item 10), FunBGCs
    6,425 (2 proteins with an internal stop left out; none experimental). *Benchmark*: the 167 leakage proteins (166
    sequences) were all found; left out: MIBiG 158 + 3 neighbours, MITE 7 + 0, Swiss-Prot 130 + 17, FunBGCs 121 + 26;
    the 166 sequences searched with `funsuite refhits --benchmark` have 0 hits at >= 95 % identity (467 against the full
@@ -2041,16 +2041,20 @@ reconciliation (T279: class consistency, P1's P450 identity) and integrity (T277
       (0.95); two of its three misses were then fixed, the third is the complex as the agent. The decision's pass (two
       annotators, `activity` precision of 0.90 or more) is **not yet met**: the second annotator and the PI have not read it.
     - **Known limits of the rule as decided**: a membership pattern wins over an activity in the same sentence unless the
-      verb is "catalyzes" (409 experimentally evidenced sentences of the 2026_03 file have both; "Binds X and is required for
+      verb is "catalyzes" (432 experimentally evidenced sentences of the 2026_03 file have both, 428 of them with another verb; "Binds X and is required for
       Y" is membership); a regulator or a transporter whose text says no assay is E3 (gliZ, gliA, atrC); "involved in" is
       membership however specific the step ("pyr3 and pyr9 are involved in the conversion of ... through cycles of oxidation
       and acetylation").
-    - **Measured** (2026-10-28, `NC_007199.1` is not enough: the whole Af293 tree, 1,066 genes, DIAMOND 2.2.8; the other
-      annotators' caches reused, InterProScan not run). Swiss-Prot Fungi: 4,229 of 38,451 entries experimental (12,724 before):
-      of the 8,495 that lose it, 8,486 have experimental evidence of other claims only (cluster membership 1,165 alone, with
-      a phenotype or a localisation 6,000 more, a phenotype 200 alone, a hedged activity 80), 9 an EC number only. Gene
-      levels: E1 72 to 29, E2 9 to 14, E3 948 to 986, E5 37 unchanged (43 genes leave E1: 5 to E2, 38 to E3); no role changes,
-      15 genes lose their `reaction_class` (it comes only from an E1 reference).
+    - **Measured** (2026-10-28, the whole Af293 tree of `GCF_000002655.1`, 1,066 genes, DIAMOND 2.2.8; base and branch both
+      re-run on a copy of the tree, the other annotators' caches reused and InterProScan not run, the base reproducing the
+      tree's own 72 E1 genes). Swiss-Prot Fungi: 4,363 of 38,451 entries experimental (12,724 before, none gained): of the
+      8,361 that lose it, 9 had an EC number only, 1 no category with experimental evidence, 83 a hedged activity among other
+      claims, and the rest experiments of cluster membership, a phenotype, a localisation or other statements (membership
+      alone 1,166, a phenotype alone 199). The reference hits of 123 genes at the E1 thresholds are withheld (258 genes had an
+      E1 candidate before, 149 have one now). Gene levels: E1 72 to 31, E2 9 to 14, E3 948 to 984, E5 37 unchanged (41 genes
+      leave E1: 5 to E2, 36 to E3; none enters); no role changes; 13 genes lose their `reaction_class` and 2 change it (it
+      comes only from an E1 reference). Of the 31 that stay, 24 rest on Swiss-Prot alone, 4 on MIBiG alone (3 of them on a
+      knock-out only: card T468), 1 on MITE alone and 2 on MITE and Swiss-Prot.
 
 ## 18. The eggNOG-mapper annotator (`eggnog_mapper`, T271)
 
