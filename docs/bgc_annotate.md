@@ -1931,7 +1931,7 @@ reconciliation (T279: class consistency, P1's P450 identity) and integrity (T277
    |---|---|---|---|---|
    | `mibig` | `4.0` (Zenodo record 14835872, version 4.0.1; T264's pins) | `mibig_json_4.0.tar.gz`, `mibig_gbk_4.0.tar.gz` (the `ORGANISM` lineage only), `mibig_prot_seqs_4.0.fasta` | CC BY 4.0 (the record's metadata, the MIBiG site footer) | the proteins of the **active** entries (`<entry>:<protein id>`; the FASTA also holds the 199 pending entries, which MIBiG has not reviewed: left out), the product, the gene-function categories and details of the entry's gene annotation (`mibig_category`), the organism and whether its lineage holds Fungi; experimental when the gene's function carries evidence (the four methods of the pinned schema `gene/function.json` are all experiments: Activity assay, Heterologous expression, Knock-out, Other in vivo study) |
    | `mite` | `1.32` (Zenodo record 23469341, 2026-10-19) | `mite_data-1.32.zip` (`mite_data/data/*.json`, `fasta/`, `metadata/summary.csv`) | CC0 1.0 (the record's metadata; `LICENSE` and README of `mite-standard/mite_data`) | the protein of every **active** entry (`MITE#######`), the enzyme name and description, the MIBiG accession, the reactions (`tailoring` terms, description, evidence codes) and the organism's kingdom (`Not found`: `taxon_is_fungal` unknown); experimental when a reaction has an evidence code other than `Inference from genomic data and chemical structure` (`mite_schema` 1.8.5's codes: In vitro assay, Heterologous expression, Knock-out studies, Site-directed mutagenesis, Chemical probe, Isothermal titration calorimetry, Surface plasmon resonance) |
-   | `swissprot_fungi` | `2026_03` (02-Sep-2026) | `uniprot_sprot_fungi.dat.gz`, UniProt's fungal taxonomic division of the current release | CC BY 4.0 (UniProt's `LICENSE`; each entry's copyright lines) | every reviewed fungal entry (primary accession; secondary accessions, entry and sequence version, gene names kept), the recommended name, the `FUNCTION` text (evidence tags removed), the EC numbers of the description and the catalytic activities; experimental (since T445) when a `FUNCTION` sentence of the category `activity`, or a `CATALYTIC ACTIVITY` line, carries `ECO:0000269` (an EC number alone, cluster membership, a phenotype and a localisation do not; item 10), the PubMed ids of that evidence kept |
+   | `swissprot_fungi` | `2026_03` (02-Sep-2026) | `uniprot_sprot_fungi.dat.gz`, UniProt's fungal taxonomic division of the current release | CC BY 4.0 (UniProt's `LICENSE`; each entry's copyright lines) | every reviewed fungal entry (primary accession; secondary accessions, entry and sequence version, gene names kept), the recommended name, the `FUNCTION` text (evidence tags removed), the EC numbers of the description and the catalytic activities, each with the `ECO` codes written on it (since T490: `ec_evidence`, `ec_experimental`), the `DR   KO;` KEGG Orthology cross-references (`kegg_ko`: none in this release, item 11); experimental (since T445) when a `FUNCTION` sentence of the category `activity`, or a `CATALYTIC ACTIVITY` line, carries `ECO:0000269` (an EC number alone, cluster membership, a phenotype and a localisation do not; item 10), the PubMed ids of that evidence kept |
    | `funbgcs` | `2026-10-02+654b43f` | `funbgcex/data/proteins.csv` of `ydmatsd/funbgcex` at commit `654b43f`, and its `LICENSE` | MIT (the repository's `LICENSE`, Copyright (c) 2025 Yudai Matsuda; the data repository `ydmatsd/funbgcex-data` is MIT too; the FunBGCs site and its Zenodo deposit, 10.5281/zenodo.8126803, state no licence of their own: "other-open") | the protein (`PROT######`), its curated name, organism, FBGC/FPROT entry and metabolite; **never experimental**: FunBGCs records the BGC's metabolite and a curated name, no per-protein evidence |
 
    Swiss-Prot's division file is replaced at every UniProt release, so its pin holds until 2026_04. After that, setup
@@ -1947,7 +1947,8 @@ reconciliation (T279: class consistency, P1's P450 identity) and integrity (T277
    protein is kept once; two records of one id with two sequences fail the build. Everything is built in a staging
    directory and lands only once all of it is built; the downloads are then deleted. `manifest.json` records the builder
    version, DIAMOND's version, each source's pins, route, parse counts, entries, fungal and experimental counts, the
-   sha256 of its FASTA and metadata, and every file's size. The pre-flight (`refhits`, the annotator's
+   sha256 of its FASTA and metadata, every file's size, its taxonomic scope (`taxon_scope`, and
+   `reference_taxon_scope`: item 11) and, for Swiss-Prot, the per-EC and KO counts (`ec_and_ko`). The pre-flight (`refhits`, the annotator's
    `required_tools`) verifies DIAMOND and that the manifest names this builder, these pins and the package's leakage list
    and that every file has the recorded size; nothing runs.
 3. **Benchmark mode** (§5 rule 5, §10). Setup also builds `<db>_benchmark.faa` / `.dmnd` for each source without the
@@ -1971,8 +1972,10 @@ reconciliation (T279: class consistency, P1's P450 identity) and integrity (T277
    `<db>:<reference id>`, `feature_label` the reference's name and organism, `q_start`/`q_end`, `score` the bit score,
    `evalue`, `identity` (`pident`/100), `q_coverage` and `t_coverage` (DIAMOND's `qcovhsp` and `scovhsp`/100). The
    qualifiers carry the reference's metadata, the same keys for every source (`null` / `[]` where it records nothing):
-   `database`, `release`, `reference_id`, `accession`, `name`, `function`, `ec`, `organism`, `taxon_id`,
-   `taxon_is_fungal`, `experimental`, `experimental_basis`, `experimental_claims` (T445: Swiss-Prot's claim categories with
+   `database`, `release`, `reference_id`, `accession`, `name`, `function`, `ec`, `ec_evidence` (T490: Swiss-Prot's
+   EC number, each with the `ECO` codes written on it; `null` for the other sources), `ec_experimental` (the ECs with
+   `ECO:0000269` on their own `CATALYTIC ACTIVITY` line or description tag), `kegg_ko` (the `DR   KO;` ids), `organism`,
+   `taxon_id`, `taxon_is_fungal`, `experimental`, `experimental_basis`, `experimental_claims` (T445: Swiss-Prot's claim categories with
    experimental evidence, `null` for the sources that are not read per claim), `activity_claims` (the experimentally evidenced
    activity claims that make the entry experimental: section, category, sentence, evidence codes and PubMed ids, the
    pattern that decided, how its evidence was found), `mibig_accession`, `mibig_category`, `mite_accession`,
@@ -1989,8 +1992,9 @@ reconciliation (T279: class consistency, P1's P450 identity) and integrity (T277
 6. **Coverage.** `metadata.annotator_summaries.reference_homology`: per database its title, release, entries, gene rows,
    genes with a hit and genes with an experimental hit; the genes in scope, with a hit, with a fungal hit, with an
    experimental hit and with an E1 candidate (and which), and the genes whose only E1 hits were withheld (T445); gene rows per level hint; the thresholds; the rows; DIAMOND's
-   version, options, proteins searched now and from the cache, hits now and wall time; `benchmark`. One tool run,
-   `DIAMOND`, with the four databases (release and the sha256 of the FASTA searched).
+   version, options, proteins searched now and from the cache, hits now and wall time; `benchmark`; the taxonomic scope of
+   each database (`taxon_scope`, T490). One tool run, `DIAMOND`, with the four databases (release and the sha256 of the
+   FASTA searched); the scope is also in the run's parameters, so a change of scope runs every protein again.
 7. **Cache and wiring.** The cache key holds DIAMOND's version, the options, each database's release and FASTA and
    metadata sha256, the builder version, the thresholds, `benchmark` and this module's rows version; a re-run with nothing
    changed runs no DIAMOND and writes the same bytes, and the rows do not depend on the CPU count. No BGC Mining tool and
@@ -2049,12 +2053,12 @@ reconciliation (T279: class consistency, P1's P450 identity) and integrity (T277
       the evidence is not (kept as `source_details.ec_with_experimental_evidence`); a Rhea id counts only from a segment of
       such a line (`source_details.rhea_experimental`). `PATHWAY`, `DISRUPTION PHENOTYPE` and `SUBCELLULAR LOCATION` give
       their own category to `experimental_claims`.
-    - **What a reference carries** (builder version 2): `experimental` (an experimentally evidenced activity: what E1 needs,
+    - **What a reference carries** (builder version 2, 3 since T490: item 11): `experimental` (an experimentally evidenced activity: what E1 needs,
       what `genes_with_experimental_hit` counts), `experimental_claims` (the categories with experimental evidence: the E3
       qualifiers) and `activity_claims`; the manifest records the patterns file's version, sha256 and curation status.
       `reference_homology` writes `e1_withheld` on a hit that would have been an E1 candidate by T270's reading, and
       reconciliation (policies 1.6.0) says it in the gene's summary. **Users re-run `funsuite setup --tools refhits`** (the
-      pre-flight refuses databases of builder version 1 and names the command); `ROWS_VERSION` 2 and the changed metadata
+      pre-flight refuses databases of an earlier builder version and names the command); `ROWS_VERSION` 2 and the changed metadata
       make every cached `reference_homology` chunk run again (DIAMOND only: seconds to minutes).
     - **The patterns are data and the PI's** (`resources/refhits/function_sentence_patterns.yaml`, `version` 1.0.0,
       `curation_status: proposed`): the verbs (3rd person, base, participle, -ing, by kind), the nouns of a transformation,
@@ -2086,6 +2090,52 @@ reconciliation (T279: class consistency, P1's P450 identity) and integrity (T277
       leave E1: 5 to E2, 36 to E3; none enters); no role changes; 13 genes lose their `reaction_class` and 2 change it (it
       comes only from an E1 reference). Of the 31 that stay, 24 rest on Swiss-Prot alone, 4 on MIBiG alone (3 of them on a
       knock-out only: card T468), 1 on MITE alone and 2 on MITE and Swiss-Prot.
+11. **Evidence per EC number, KEGG Orthology cross-references and the taxonomic scope (T490, board decision 58, comparison rows
+    A11, A08 and A09; builder version 3).** What T445 already covered is the entry: it reads each claim of a Swiss-Prot entry
+    on its own (`refhits_claims.py`: the `FUNCTION` sentences, the `CATALYTIC ACTIVITY` lines with their EC numbers and their
+    own `Evidence=`), and the entry's `experimental` is an experimentally evidenced *activity*. T490 adds, on the same
+    parser and without a second one, what the EC consensus and the KO support need **per EC number**, and it leaves the entry's
+    flag, every level and every role as T445 made them.
+    - **Per EC** (`refhits_claims.ec_evidence`, Swiss-Prot only; `null` in the other sources, which record no evidence per EC):
+      `ec_evidence` maps each EC number of `ec` (the description's, then the `CATALYTIC ACTIVITY` lines'; the stored JSON
+      has sorted keys, so `ec` keeps the order) to the `ECO` codes written on it, sorted: the tag that follows `EC=<ec>` in the description (it belongs
+      to that EC alone, the other ECs of the entry have their own), and the `Evidence=` of the reaction of each `CATALYTIC
+      ACTIVITY` line that names it, united where an EC has both; `[]` where the EC carries none. `ec_experimental` lists the
+      ECs with `ECO:0000269` among their codes, that is on their own `CATALYTIC ACTIVITY` line or their own description tag.
+      This is a different question from the entry's flag: an EC number with the evidence is **experimental for that EC** and
+      still no claim of an activity, so an entry can have an experimental EC and not be `experimental` (487 of the 3,470
+      entries that have one), and an `experimental` entry can have no experimental EC (780 of its 3,763 with an EC): the
+      entry's flag is E1's, the per-EC lists are for the EC consensus and `reaction_class`, which names the ECs of one
+      reference whatever their own evidence (A11: 14 of the 37 Af293 E1 references behind a `reaction_class` are
+      experimental only through `FUNCTION` text). Nothing reads them yet: no level, role or class moves. The ECs and their
+      order equal what T445 stored in `ec` for all 38,451 entries; `source_details.ec_with_experimental_evidence` keeps its
+      meaning (an experimental tag on a description EC).
+    - **Measured on the pinned 2026_03 division file** (the manifest's `swissprot_fungi.ec_and_ko`): 17,090 entries have an EC
+      (19,050 ECs, 6,910 of them with no tag at all); 3,470 entries have at least one experimental EC (3,989 ECs), all among the
+      7,099 entries that T270's reading flagged experimental and had an EC; 3,763 of the 4,363 entries that T445 keeps
+      experimental have an EC.
+    - **KEGG Orthology** (`kegg_ko`, the `DR   KO; K13953; -.` lines): the parser reads them (a `DR   KO` line with no
+      `K#####` id fails the build) and **the pinned release has none**: 0 of 38,451 entries. UniProt stopped writing the KO
+      cross-reference with release 2020_06 (the entry history of P00330, ADH1_YEAST: its release 2020_05 has `DR   KO;
+      K13953; -.`, 2020_06 and every later one none; the REST service of 2026_03 rejects `xref_ko` as a return field and its
+      ID-mapping tool offers KEGG but no KO), so the S2 support of an eggNOG KO that T493 wants (a Swiss-Prot reference linked to the
+      same KO) cannot rest on this field. What the entries do carry is `DR   KEGG; <organism>:<gene>; -.` (27,505 lines): a
+      KEGG *gene*, not a KO, whose mapping to a KO is KEGG's. Card T496 asks how a KO is to reach the references.
+    - **The taxonomic scope** (board decision 58, U4 and U5): Swiss-Prot is UniProt's fungal division, read whole, never narrowed
+      to Ascomycota (35,345 of its 38,451 entries have Ascomycota in their own lineage, 3,106 are other fungi). The constant
+      `refhits_db.REFERENCE_TAXON_SCOPE = {"swissprot": "fungi_division", "mibig": [4751]}` states it; the MIBiG entry is the
+      taxid of the fungal MIBiG 5 set that card T491 builds (U4), **not** what this build does: the MIBiG 4.0 database still
+      holds every taxon and flags the fungal entries with `taxon_is_fungal`, which `TAXON_SCOPE_RECORD` says in words for each
+      database. The manifest records `reference_taxon_scope` and, per database, `taxon_scope` (Swiss-Prot: `Fungi (UniProtKB
+      taxonomic division; NCBI taxid 4751)`); the annotator's parameters and its summary carry the scope of each database,
+      and the pre-flight refuses an installation built for another one: a change of scope is a data bump.
+    - **Rebuilt** (builder version 3, the same pinned `uniprot_sprot_fungi.dat.gz`, sha256 `f48c3750...`): the four FASTA
+      files and the benchmark FASTA files are byte for byte what builder 2 gave (same sha256), the `<db>.refs.tsv` carry the
+      three new keys and nothing else changed (0 of 38,451 Swiss-Prot entries differ in any other key; the MIBiG, MITE and
+      FunBGCs entries gain the three keys as `null`), and `benchmark_excluded.tsv` is the same file (Swiss-Prot 130 leakage
+      proteins and 17 neighbours left out, MIBiG 158 and 3, MITE 7 and 0, FunBGCs 121 and 26). **Users re-run `funsuite setup
+      --tools refhits` once** (the pre-flight refuses builder version 2); `ROWS_VERSION` 3 runs every protein again
+      (DIAMOND only).
 
 ## 18. The eggNOG-mapper annotator (`eggnog_mapper`, T271)
 

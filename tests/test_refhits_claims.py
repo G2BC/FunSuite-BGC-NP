@@ -268,8 +268,8 @@ class TestTheReferenceTable:
         meta = refdb._meta(refdb.MIBIG, "x", experimental=True)
         assert meta["experimental_claims"] is None and meta["activity_claims"] is None
 
-    def test_the_builder_version_is_the_one_that_reads_claims(self):
-        assert refdb.BUILDER_VERSION == "2" and refhits.ROWS_VERSION == "2"
+    def test_the_builder_version_is_not_older_than_the_one_that_reads_claims(self):
+        assert int(refdb.BUILDER_VERSION) >= 2 and int(refhits.ROWS_VERSION) >= 2  # T445's; T490 moved both to 3
 
 
 class TestTheE1Candidate:

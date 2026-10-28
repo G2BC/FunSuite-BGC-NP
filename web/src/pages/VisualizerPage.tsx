@@ -32,6 +32,7 @@ import { BgcAnnotationPanel } from '../components/annotation/BgcAnnotationPanel'
 import { hasStructure } from '../utils/structureRoute';
 import { revealFocused } from '../utils/focusScroll';
 import { bgcRoute, type BgcTabId } from '../utils/bgcRoute';
+import { SplitFromNote } from '../components/common/SplitFromNote';
 
 interface VisualizerPageProps {
   bgcId?: string;
@@ -226,6 +227,7 @@ export const VisualizerPage: React.FC<VisualizerPageProps> = ({ bgcId, tab: rout
             <div className="text-xs text-slate-600 dark:text-slate-400 font-medium [overflow-wrap:anywhere]">
               Cluster {currentIndex + 1} of {bgcs.length} in {report.sample_id}
             </div>
+            <SplitFromNote bgc={currentBgc} />
           </div>
         </div>
 

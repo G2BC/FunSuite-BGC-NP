@@ -71,6 +71,15 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
     # own version (`consolidation.core_extent.CORE_RULE_VERSION`) and these numbers make `core_rule_version`, recorded with
     # every core, so a changed number is a changed version.
     "core_extent": {"min_detector_types": 2, "run_gap_genes": 2, "backbone_in_core": True},
+    # The split rule (T443 part c, board decisions 56 and 57; provisional, the principal investigator may revise a number here
+    # without a code change; constants of the code, see FIXED_SECTIONS): `min_anchor_gene_distance`: two anchors fewer genes apart than
+    # this (counted from one anchor gene to the next, so 2 means one gene between them) are one BGC;
+    # `hybrid_candidate_kinds`: the antiSMASH candidate cluster kinds that count as "one hybrid rule" (chemical_hybrid: protoclusters
+    # sharing a defining CDS; interleaved: overlapping cores; not neighbouring, which is only overlapping neighbourhoods);
+    # `prevented_by_types`: the detector types whose prediction holding both anchors keeps them one BGC (empty by decision 57 for FunBGCeX,
+    # and measured empty for f-BGM, CASSIS and icsBGC: `consolidation.split`). Its own version (`consolidation.split.SPLIT_RULE_VERSION`)
+    # and these numbers make `split_rule_version`, recorded with every BGC.
+    "split_rule": {"min_anchor_gene_distance": 2, "hybrid_candidate_kinds": ["chemical_hybrid", "interleaved"], "prevented_by_types": []},
     # Step 2 structure routing (T228, decisions D7 and D17, answer 8 of 2026-10-08): two constants of the code, not
     # options (see FIXED_SECTIONS). `min_at_modules`: the fewest A-T modules, the initiation module counted, an NRPS
     # assembly line must have for gate G1. `assembly_cap`: the most RAIChU assemblies one BGC may cost where its
@@ -234,6 +243,7 @@ FIXED_SECTIONS: frozenset[str] = frozenset(
         "structure_routing",
         "substrate_selection",
         "core_extent",
+        "split_rule",
         "bgc_annotate",
         "eggnog_mapper",
         "dbcan",
