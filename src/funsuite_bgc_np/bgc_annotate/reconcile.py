@@ -71,6 +71,7 @@ from ..consolidation.models import (
     GeneAnnotation,
 )
 from ..defaults import TOOL_DEFAULTS
+from ..ec_nomenclature import REASON_QUALIFIER, RELEASE_QUALIFIER, STATUS_QUALIFIER, kept_ec
 
 #: The annotator id of reconciliation in the vocabulary (§8): it writes the summaries and no evidence row.
 RECONCILE_ANNOTATOR = "annotation_reconcile"
@@ -1409,6 +1410,8 @@ def call_protein(
         reaction_class = _reaction_class(e1_reference, res)
         evidence.add(e1_reference.evidence_id)
     ec_rows = [row for row in rows if row.feature_type == "ec_number"]
+    ecs, ec_dropped = _gene_ecs(ec_rows)
+    notes.extend(ec_dropped)
     loc_value, loc_rows = _localization(rows, res, levels)
     evidence.update(row.evidence_id for row in [*ec_rows, *loc_rows, *tm_rows, *e2_rows])
     subclass = _subclass([row for row in rows if row.evidence_id not in capped_ids], klass, consensus)
@@ -1432,7 +1435,7 @@ def call_protein(
         integrity=integrity,
         integrity_by_pfam=by_pfam,
         reaction_class=reaction_class,
-        ec=sorted({row.feature_id for row in ec_rows}),
+        ec=ecs,
         localization=loc_value,
         tm_count=tm_count,
         flags=flags,
@@ -1450,6 +1453,30 @@ def call_protein(
         cazy_consensus=consensus,
         cazy_added_classes=cazy_added,
     )
+
+
+def _gene_ecs(ec_rows: Sequence[Row]) -> tuple[list[str], list[str]]:
+    """The EC numbers of a gene (``GeneAnnotation.ec``, ``EC:<number>``) and one note for each EC left out (T489, interim until
+    the EC consensus of T474): each ``ec_number`` row's EC as the pinned ENZYME release normalised it (a transfer followed to its
+    single target, the row's own EC when it is active, preliminary or partial), and none for an EC the release deleted, a transfer
+    to several ECs (or to a deleted or unknown one) or an EC it does not hold. A row written before the check (no ``ec_status``)
+    keeps its EC as written. Rows are never removed: a dropped EC stays an evidence row, and its note says why it is not in ``ec``."""
+    kept: set[str] = set()
+    notes: list[str] = []
+    for row in sorted(ec_rows, key=lambda r: (r.feature_id, r.evidence_id)):
+        ec, checked = kept_ec(row.qualifiers, row.feature_id)
+        if not checked:
+            if ec:
+                kept.add(ec)
+        elif ec:
+            kept.add(f"EC:{ec}")
+        else:
+            reason = str(row.qualifiers.get(REASON_QUALIFIER) or row.qualifiers.get(STATUS_QUALIFIER) or "not normalised").replace("_", " ")
+            notes.append(
+                f"{row.feature_id} ({row.annotator}) is left out of the EC numbers: ENZYME release "
+                f"{row.qualifiers.get(RELEASE_QUALIFIER) or 'unrecorded'} lists it as {reason} (card T489)."
+            )
+    return sorted(kept), notes
 
 
 def _deciding_rows(level_rows: Sequence[Row], chosen: ClassMatch | None, e1: Row | None, e2: Sequence[Row]) -> list[Row]:

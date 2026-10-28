@@ -80,6 +80,7 @@ from ..consolidation.genome_io import (
     feature_is_pseudo,
 )
 from .. import __version__ as FUNSUITE_VERSION
+from .. import ec_nomenclature
 from ..consolidation.models import (
     AnnotationEvidence,
     AnnotationToolRun,
@@ -806,6 +807,10 @@ class _AnnotatorRun:
             )
             return self._failed(description, reason, started, cache)
         try:
+            chunks, ec_summary = self._ec_checked(chunks)
+        except Exception as exc:  # recorded in the annotator's tool run; the cache is as it was (the stamps are never stored in it)
+            return self._failed(description, f"its EC numbers could not be checked against ENZYME: {type(exc).__name__}: {exc}", started, cache)
+        try:
             gene_rows = self._expand(chunks)
             bgc_rows = self._expand_bgcs(bgc_chunk) if self.annotator.bgc_rows else None
         except ValueError as exc:  # a cache file that no longer validates: removed, searched again next run
@@ -822,9 +827,44 @@ class _AnnotatorRun:
         except Exception as exc:  # recorded in the annotator's tool run, as a chunk's failure is
             return self._failed(description, f"its run could not be summarised: {type(exc).__name__}: {exc}", started, cache)
         notes, summary = finished.notes, dict(finished.summary) or None
+        if ec_summary is not None:
+            summary = {**(summary or {}), "ec_nomenclature": ec_summary}
         if notes:
             self.context.log(f"{self.name}: {len(notes)} note(s): " + " | ".join(notes[:5]))
         return _Outcome(runs, gene_rows, bgc_rows, cache, notes, summary, tables=tables, rows_by_key=rows_by_key)
+
+    def _ec_checked(self, chunks: Mapping[str, _Chunk]) -> tuple[dict[str, _Chunk], dict[str, Any] | None]:
+        """``chunks`` with the EC numbers of the annotator's rows checked against the pinned ENZYME release (T489:
+        ``Annotator.ec_fields``), and the account of the check for the annotator's summary (``None``: the annotator carries no EC,
+        or no row of this run names one). The check is a function of the row and the release, made each time the rows are
+        assembled, cached chunks included: the cache holds what the tool said and is never rewritten, so a new release or a new
+        reading of the ECs costs no tool run. A missing installation is an error naming ``funsuite setup --tools enzyme`` (the
+        pre-flight verifies it before any work)."""
+        fields = self.annotator.ec_fields
+        if not fields:
+            return dict(chunks), None
+        nomenclature: ec_nomenclature.Nomenclature | None = None
+        checks: list[ec_nomenclature.EcCheck] = []
+        rows_with_ec = 0
+        stamped: dict[str, _Chunk] = {}
+        for chunk_id, chunk in chunks.items():
+            rows: dict[str, list[dict[str, Any]]] = {}
+            for key, key_rows in chunk.rows.items():
+                kept: list[dict[str, Any]] = []
+                for row in key_rows:
+                    places = fields.get(str(row.get("feature_type")))
+                    if places is not None and ec_nomenclature.row_ecs(row, places):
+                        if nomenclature is None:
+                            nomenclature = ec_nomenclature.open_installed()
+                        row, row_checks = ec_nomenclature.stamp_row(row, places, nomenclature)
+                        checks.extend(row_checks)
+                        rows_with_ec += 1
+                    kept.append(row)
+                rows[key] = kept
+            stamped[chunk_id] = replace(chunk, rows=rows)
+        if nomenclature is None:
+            return stamped, None
+        return stamped, ec_nomenclature.check_summary(nomenclature, rows_with_ec, checks)
 
     def _tables(self, description: AnnotatorDescription) -> dict[str, str]:
         """The derived tables of a finished run, checked: each is named ``<annotator>.<table>.tsv`` and is text whose

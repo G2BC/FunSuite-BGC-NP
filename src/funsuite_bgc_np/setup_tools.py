@@ -366,6 +366,11 @@ SETUP_STEPS: tuple[SetupStep, ...] = (
     # environment and no helper: the standard library reads it. No step requires it yet (required_tools_for_step does not list it);
     # setup installs it with the other assets.
     SetupStep("taxdump"),
+    # The EC nomenclature of BGC Annotate's EC checks (T489, lane EC of the annotation pack of 2026-10-28): ExPASy ENZYME's
+    # enzyme.dat and enzclass.txt (9.6 MB, CC BY 4.0), pinned by size and sha256 and installed byte for byte in third_party/enzyme
+    # (FUNSUITE_ENZYME_DIR); funsuite_bgc_np.ec_nomenclature reads them. No environment and no helper: the standard library
+    # reads them. The annotators that carry EC numbers (eggnog_mapper, dbcan, cupp, reference_homology) require it.
+    SetupStep("enzyme"),
 )
 SETUP_STEP_BY_TOOL: dict[str, SetupStep] = {step.tool: step for step in SETUP_STEPS}
 
@@ -426,6 +431,7 @@ KNOWN_TOOLS: frozenset[str] = frozenset(
         "merops",
         "tcdb",
         "taxdump",
+        "enzyme",
     }
 )
 
@@ -1326,6 +1332,14 @@ def check_tool_health(
 
         return check_taxdump_health()
 
+    elif name == "enzyme":
+        # The ENZYME nomenclature (T489): the manifest written by this package's builder for the pinned release and both files
+        # at their pinned size and sha256; nothing runs and nothing is downloaded. The annotators that carry EC numbers list it
+        # in required_tools.
+        from .enzyme_db import check_enzyme_health
+
+        return check_enzyme_health()
+
     elif name == "tf_known_regulators":
         # The known regulators of the transcription-factor annotator (T276): DIAMOND (funsuite-mibig-blast) and the database
         # built from the package's pinned list (its manifest, the pinned sequence keys); nothing runs.
@@ -1734,6 +1748,11 @@ def bootstrap_tool(
         from .taxdump_db import bootstrap_taxdump
 
         bootstrap_taxdump(reporter=reporter)
+        return True
+    elif name == "enzyme":
+        from .enzyme_db import bootstrap_enzyme
+
+        bootstrap_enzyme(reporter=reporter)
         return True
     elif name == "catalytic_integrity":
         from .catalytic_rules import bootstrap_catalytic_integrity

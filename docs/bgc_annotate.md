@@ -340,7 +340,7 @@ Gene scope unless marked **BGC**. "Owner" is the only card allowed to emit the t
 | `orthology_og` | T271 | orthology_transfer | eggNOG orthologous group |
 | `kegg_ko` | T271 | orthology_transfer | KEGG ortholog |
 | `cog_category` | T271 | orthology_transfer | COG functional category; eggNOG 7's `S` is "no COG assigned", not NCBI's "Function unknown", and informs no level (T478, §18 item 5) |
-| `ec_number` | T271, T286 | orthology_transfer (T271), ml_prediction (T286) | EC number (supporting evidence only, §5) |
+| `ec_number` | T271, T286 | orthology_transfer (T271), ml_prediction (T286) | EC number (supporting evidence only, §5; checked against ExPASy ENZYME, §25) |
 | `orthology_cazy` | T271 | orthology_transfer | eggNOG-mapper's `CAZy` column (T395, decision 45; vocabulary 1.5.0): a CAZy family transferred from the seed ortholog's orthologs, E3 as every eggNOG-mapper row (§5: "eggNOG orthology"), one vote of reconciliation's CAZy consensus and **never a class alone** (§6.2 P8, §18.5) |
 | `cazy_family`, `cazy_subfamily` | T272 | sequence_model_match | run_dbcan |
 | `cazy_family_candidate` | T272 | sequence_model_match | run_dbcan (T399, decision 46; vocabulary 1.6.0): a CAZy family one dbCAN profile method (the dbCAN HMM or dbCAN-sub, **never DIAMOND alone**) names on the protein where the two-of-three-methods rule kept no `cazy_family` row; hint **E4**, dbCAN's vote in reconciliation's CAZy consensus and **never a class alone** (§6.2 P8, §19.5) |
@@ -862,6 +862,7 @@ also adds the tool to `docs/third_party_licenses.md` and `NOTICE`. Tools already
 | Known regulators (UniProtKB/Swiss-Prot entries of the pack's 13 seed names, pinned by entry version and sequence key) | T276 | sequence similarity (DIAMOND): `tf_known_ortholog` E3, never E2 (P12) | UniProtKB CC BY 4.0 (verified: the `LICENSE` of the UniProt FTP site); only accessions, versions and sequence keys are committed, `funsuite setup --tools tf_known_regulators` downloads the sequences |
 | catalytic-site rules | T277 | `funsuite-heuristic:catalytic-site-check` / `enzyme-integrity` on HMMER `hmmalign` alignments (pyhmmer) to Pfam 38.2 models; every residue cited per rule (M-CSA, UniProtKB features with their evidence, papers by PubMed id; §16.1). Why it exists, read by T277 (2026-10-20): the EnzymARC benchmark (Sartori, Guimarães and de Almeida Machado, bioRxiv 2026, doi:10.64898/2026.08.21.746242, its abstract via Europe PMC PPR1303247) built decoys by "structure-guided, systematic disruption of active sites" and found that "Both DIAMOND and CLEAN exhibited false positive rates exceeding 90% for low-perturbation decoys, confidently assigning the original EC numbers despite the destruction of the catalytic machinery" | the rules: FunSuite (AGPL-3.0); the models: Pfam CC0 1.0 (copied from the InterProScan install at setup); the references: UniProtKB CC BY 4.0 (identity in the rules, sequences only in the tests' fixture, `NOTICE`); M-CSA cited by entry id (its About page states no licence; only ids and residue names are copied) |
 | P450 grouping (PANTHER families, and subfamilies when assigned, of the InterProScan run; MMseqs2 project groups; housekeeping CYP51/ERG11, CYP61/ERG5; P450–reductase fusion) | T278 | clades are groupings, not functions (P1); no CYP names, no reaction claims. **InterProScan 6.0.3.0's own `bin/treegrafter.py` assigns no PANTHER subfamily** (card T326: it pads each query to the summed length of the family's whole reference alignment, so EPA-ng refuses every query); upstream's fix (pull request #360) is in no release, so since card T343 (decision 42) `funsuite setup` puts the fixed file in its place and the pre-flight refuses any other (`docs/bgc_mining.md` §2.1.2, §12.6): the run gives PANTHER subfamilies where TreeGrafter places a match (measured, card T344: all six P450s of NC_007199.1, 142 of the 149 PANTHER matches of its BGC proteins, §22.11), and every run says what it gave (§12.5, §22.2). Project groups group one sample's P450s and inform no role (E5, §22.3). The housekeeping classes come from KEGG orthologs found by name and characterized Swiss-Prot references at P1's P450 identity; a CYP51 copy a cluster carries as its self-resistance target is told apart only by being closer to such a reference (§22.4) | PANTHER as decision 32 records. MMseqs2 18-8cc5c: MIT (verified: `LICENSE.md` of the tag and the GitHub API, read 2026-10-21), installed by `funsuite setup --tools mmseqs2` from bioconda, never redistributed. `resources/p450/housekeeping.yaml`: UniProtKB accessions and versions only (CC BY 4.0), PubMed ids, and KEGG's ortholog ids and definitions as its REST API answered (Kanehisa Laboratories; whether KEGG's terms allow committing them is the question T279 carries for its KO list, P4) |
+| ExPASy ENZYME (`enzyme.dat`, `enzclass.txt`, the release of 02-Sep-2026) | T489 | reference for the EC nomenclature, not a search: it checks the EC numbers the other annotators state (§25) and gives the IUBMB accepted name of an EC; supporting only (an EC never raises a level, §5 rule 3) | CC BY 4.0 (`enzyme.get`, the header of `enzyme.dat` and the Expasy resource page, read 2026-10-28); downloaded at setup, never shipped; attribution in `NOTICE` |
 | opt-in tools T283–T291 | each card | measured by each card before it is wired | *unverified*, each card |
 
 ## 10. Benchmark data (T264)
@@ -2240,7 +2241,7 @@ its `kegg_ko` rows.
      `genes_with_cog_category_from`; rows version 3 (item 7);
    - `go_term`: each term of `GOs`, labelled with its name and `namespace` from the release's own `go-basic.obo`;
    - `ec_number`: each EC number of `EC` (eggNOG-mapper writes `ec:2.5.1.18`), `feature_id` `EC:2.5.1.18`, supporting
-     evidence only (§5 rule 3: `supporting_only`);
+     evidence only (§5 rule 3: `supporting_only`); the runner adds `ec_status`, `ec_normalised` and `enzyme_release` (T489, §25);
    - `pathway`: each KEGG pathway of `KEGG_Pathway` (eggNOG-mapper writes the bare map number, `00480`), `feature_id`
      `map00480` (`kegg_ids`, `database` `KEGG`);
    - `orthology_cazy` (T395, decision 45; vocabulary 1.5.0; rows version 2, which was in the cache key then, so the cache of an
@@ -3568,6 +3569,62 @@ doi:10.1093/nar/gkaa375). It writes evidence, never a role or a level (§3.3).
    readme give the attribution CC BY asks (Barrett and Lange 2019; Barrett et al. 2020), and the test fixture holds CUPP's
    output table for thirteen proteins only (`tests/fixtures/annotation/cupp/`).
 
+
+## 25. EC numbers checked against ExPASy ENZYME (T489, decision 58)
+
+eggNOG 7 integrates a KEGG of July 2024, UniProt keeps the ECs of Swiss-Prot in step with ENZYME, and CUPP and dbCAN-sub state theirs
+as their databases did: an EC that IUBMB has since transferred to another number, or deleted, still reads as a valid number. The
+*R. edulis* annotation (Methods Report v2 §12) normalised every EC against ENZYME of 2 September 2026 (a transferred EC followed to
+its single active target, an ambiguous or deleted EC dropped, a partial EC kept when its sub-subclass exists); this section is that
+rule as part of BGC Annotate. It is the first card of the EC lane (the EC consensus is T474, the product names T476).
+
+1. **The data.** `funsuite setup --tools enzyme` (`enzyme_db.py`) installs `enzyme.dat` and `enzclass.txt` of
+   `https://ftp.expasy.org/databases/enzyme/`, byte for byte, each pinned by size and sha256, into `third_party/enzyme`
+   (`FUNSUITE_ENZYME_DIR`), with `manifest.json` last (the pins, the release, the counts). The release is the one the header of
+   `enzyme.dat` states (`Release of 02-Sep-2026`, and the same day in `enzclass.txt`): 8,472 entries (6,939 active, 41
+   preliminary, 1,314 transferred, 178 deleted) and 410 classes. The data are CC BY 4.0 (`enzyme.get`, the header, the Expasy
+   resource page: read 2026-10-28; the setup refuses a download whose header stops saying so); the attribution is in `NOTICE`.
+   ExPASy replaces the files in place at each release and keeps no archive, so a fresh setup fails naming the release now served
+   once the pin is stale (an installation made before keeps working); the refresh procedure is in `enzyme_db.py`. The pre-flight
+   verifies both files by size and sha256 (25 ms) and the four annotators below require the tool (`required_tools`).
+2. **The reader** (`ec_nomenclature.py`, standard library only). `Nomenclature.status(ec)`: `active`, `preliminary` (an `n` serial,
+   `3.5.1.n3`, which ENZYME and Swiss-Prot use and IUBMB has not published), `transferred` (with the targets ENZYME names, in
+   its order), `deleted`, `partial` (`3.2.1.-`, when every level written exists in `enzclass.txt`) or `unknown` (not in the
+   release, a partial EC of a class that does not exist, or not an EC: `2.4.1.0`, `3.2.1`). `normalise(ec)` gives `(EC to use,
+   reason)`: the EC itself when active, preliminary or partial; the target of a transfer, followed through a chain of single targets
+   (reason `transferred`); `None` for `deleted`, `unknown`, `ambiguous_transfer` (a transfer to several ECs at any point of the
+   chain: 102 of the 1,314 transfers of the pinned release), `transfer_target_deleted` (6), `transfer_target_unknown` (0 in the
+   release; a target the release does not hold) and `transfer_cycle` (0). Nothing is guessed. `accepted_name(ec)` is the `DE` line
+   of an active or preliminary entry without its full stop, a line that ends in a hyphen continuing the word on the next one
+   (`2.3.1.161`: `lovastatin nonaketide synthase`); the 6,980 names of the release equal the `prefLabel` of ENZYME's own RDF file.
+   `class_name(ec, depth)` is the name `enzclass.txt` gives the class, subclass or sub-subclass. `depth`, `parent(ec, depth)`
+   (`parent('3.2.1.15', 3)` is `3.2.1.-`) and `is_ancestor(a, b)` (strict; `3.2.-.-` is an ancestor of `3.2.1.15`) are the
+   hierarchy and need no data.
+3. **Where an EC is checked.** An annotator whose rows carry ECs declares where (`Annotator.ec_fields`, by feature type) and
+   requires `enzyme`: `eggnog_mapper` (`ec_number`, the row's `feature_id`), `dbcan` (`cazy_subfamily`, `qualifiers.ec`, objects
+   with a count), `cupp` (`cupp_group`, `qualifiers.ec_best` and `ec_full`, strings `GH28:3.2.1.15`) and `reference_homology`
+   (`ref_hit`, `qualifiers.ec`, the reference's ECs as its source records them: Swiss-Prot, MITE, MIBiG). Registering an
+   annotator with `ec_fields` and no `enzyme` requirement is an error. The runner checks the ECs of these rows **each time it
+   assembles an annotator's rows**, cached chunks included, and writes `ec_status`, `ec_normalised` (`null` when the EC is
+   dropped), `ec_reason` (only for an EC that is not kept as it is), `enzyme_release` and `ec_check_method`
+   (`funsuite-heuristic:enzyme-ec-normalise`: the transfer, deletion and partial-EC rules are FunSuite's, over ENZYME's data) in the row's
+   qualifiers, scalars for a row that is one EC and objects keyed by the EC for a row that lists them (data dictionary §8.A). The
+   EC as the source wrote it stays where it was and no row is removed. The cache holds what the tool said and is never rewritten,
+   so a new ENZYME release re-checks the ECs of a finished run without running a tool, and the annotator's cache key does not
+   change. A value that is no EC number is reported `unknown`, never skipped. The annotator's summary (`ec_nomenclature`, data
+   dictionary §8.I, `metadata.annotator_summaries`) records the release, the sha256 of `enzyme.dat`, the distinct ECs by status and the ones changed or dropped.
+   A run whose ENZYME release is missing fails the annotator naming `funsuite setup --tools enzyme`, and leaves its cache as it was.
+4. **Reconciliation (interim, until the EC consensus of T474).** `GeneAnnotation.ec` is each `ec_number` row's `ec_normalised` as
+   `EC:<number>`; an EC the release deleted, transfers to several ECs (or to a deleted or unknown one) or does not hold is left out,
+   with a note in the gene's summary, and its row stays among the gene's evidence (policies 1.6.1). The EC still never raises a
+   level (§5 rule 3), and P1's class-consistency check still reads a reference's ECs as the reference wrote them.
+5. **Measured on Af293** (`GCF_000002655.1`, 1,065 proteins, the tree of 23 October re-run from its cache with no tool searching:
+   0 proteins searched, InterProScan not run; ENZYME of 2 September 2026): the 445 `ec_number` rows (274 distinct ECs) are all
+   `active`, so `GeneAnnotation.ec` is unchanged on all 1,066 genes (332 with an EC); dbCAN-sub's 7 distinct ECs are active; CUPP's 18
+   rows name 15 distinct ECs, 13 active and 2 `unknown` (`1.10.3.0` and `2.4.1.0`: CUPP writes a `0` serial that is no EC);
+   the reference hits of the tree (checked offline, `reference_homology` could not be re-read on this host because its
+   installed databases are of the earlier builder): 6,816 rows name an EC, 436 distinct ECs, 352 active, 83 partial
+   (`1.1.1.-`, `1.-.-.-`) and 1 preliminary (`1.14.19.n5`), none transferred or deleted.
 
 ## Status level (T452)
 

@@ -419,7 +419,7 @@ class TestSetup:
         step = SETUP_STEP_BY_TOOL["cupp"]
         assert step.requires == () and step.env is None and step.helpers == () and step.licensed is False
         assert "cupp" in KNOWN_TOOLS and "cupp" not in TOOL_ENVS  # a self-contained binary: no conda environment
-        assert Cupp.required_tools == ("cupp",) and Cupp.reads_rows == ("dbcan",) and Cupp.cpus_per_chunk is None
+        assert Cupp.required_tools == ("cupp", "enzyme") and Cupp.reads_rows == ("dbcan",) and Cupp.cpus_per_chunk is None
 
 
 def installed_contents(root: Path) -> dict[str, bytes]:
@@ -447,7 +447,8 @@ class TestTheRows:
         assert (gh18["tool"], gh18["tool_version"], gh18["method"]) == ("CUPP", "4.0.0", "upstream:cupp@4.0.0")
         assert (gh18["db_name"], gh18["db_version"], gh18["evidence_class"], gh18["level_hint"]) == ("CUPP library", "2023.1", "sequence_model_match", "E3")
         assert (gh18["score"], gh18["score_kind"], gh18["q_coverage"]) == ("69.129", "cupp_score", str(round(222 / 969, 6)))
-        assert gh18["qualifiers"] == {
+        stamps = {"ec_status", "ec_normalised", "ec_reason", "enzyme_release", "ec_check_method"}  # T489: the runner's EC check, apart
+        assert {k: v for k, v in gh18["qualifiers"].items() if k not in stamps} == {
             "family": "GH18",
             "branch": "GH18*0",
             "ec_best": ["GH18:3.2.1.14"],
@@ -458,6 +459,8 @@ class TestTheRows:
             "protein_length": 969,
             "significance_rule": annotator.SIGNIFICANCE_RULE,
         }
+        # the synthetic release of the unit tests holds no 3.2.1.14: the check says so and drops nothing
+        assert gh18["qualifiers"]["ec_status"] == {"3.2.1.14": "unknown"} and gh18["qualifiers"]["ec_normalised"] == {"3.2.1.14": None}
         gh16 = next(r for r in rows if r["locus_tag"] == GH16)
         assert gh16["qualifiers"]["subfamily_best"] == ["GH16_18"] and gh16["qualifiers"]["ec_best"] == []
 
@@ -574,10 +577,13 @@ class TestOptIn:
         assert runs["dbcan"].status == "not_requested" and runs["dbcan"].reason == NOT_REQUESTED_REASON
         assert not (sample / step_reports.bgc_annotate_evidence_table(ANNOTATOR)).exists()
 
-    def test_the_cli_flag_adds_it_to_the_annotators(self, tmp_path, installed):
+    def test_the_cli_flag_adds_it_to_the_annotators(self, tmp_path, installed, monkeypatch):
         from funsuite_bgc_np.cli import build_parser, main
 
         assert build_parser().parse_args(["bgc-annotate", "x"]).cupp is False
+        from enzyme_testkit import install_for_unit_tests
+
+        install_for_unit_tests(monkeypatch, tmp_path / "enzyme")  # the pre-flight also verifies the ENZYME release (T489)
         sample = _tree(tmp_path)
         assert main(["bgc-annotate", str(sample), "--annotators=", "--cupp", "--cpus", "2", "--log-dir", str(tmp_path / "logs")]) in (0, None)
         report = json.loads((sample / step_reports.BGC_ANNOTATE_REPORT).read_text())

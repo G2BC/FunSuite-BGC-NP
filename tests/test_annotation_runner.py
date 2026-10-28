@@ -252,19 +252,19 @@ class TestNoAnnotator:
         assert opt_in_annotator_names() == ["cupp"]
         assert [annotator.name for annotator in resolve_annotators(None)] == built
         assert [annotator.name for annotator in resolve_annotators(with_opt_in(None, ["cupp"]))] == [*built[:6], "cupp", *built[6:]]
-        assert required_tools_for_step(BGC_ANNOTATE, annotators=["cupp"]) == ["cupp"]
+        assert required_tools_for_step(BGC_ANNOTATE, annotators=["cupp"]) == ["cupp", "enzyme"]
         assert "cupp" in required_tools_for_step(BGC_ANNOTATE, annotators=with_opt_in(None, ["cupp"]))
         assert resolve_annotators([]) == []
         assert (
             annotator_tools(None)
-            == ["interproscan", "smips", "refhits", "eggnog", "dbcan", "merops", "tcdb", "tf_known_regulators", "catalytic_integrity", "mmseqs2"]
+            == ["interproscan", "smips", "refhits", "enzyme", "eggnog", "dbcan", "merops", "tcdb", "tf_known_regulators", "catalytic_integrity", "mmseqs2"]
             == required_tools_for_step(BGC_ANNOTATE)
         )
         assert required_tools_for_step(BGC_ANNOTATE, annotators=[]) == []
         assert required_tools_for_step(BGC_ANNOTATE, annotators=built[:3]) == ["interproscan", "smips"]
-        assert required_tools_for_step(BGC_ANNOTATE, annotators=["reference_homology"]) == ["refhits"]
-        assert required_tools_for_step(BGC_ANNOTATE, annotators=["eggnog_mapper"]) == ["eggnog"]
-        assert required_tools_for_step(BGC_ANNOTATE, annotators=["dbcan"]) == ["dbcan"]
+        assert required_tools_for_step(BGC_ANNOTATE, annotators=["reference_homology"]) == ["refhits", "enzyme"]  # T489: its ECs are checked against ENZYME
+        assert required_tools_for_step(BGC_ANNOTATE, annotators=["eggnog_mapper"]) == ["eggnog", "enzyme"]
+        assert required_tools_for_step(BGC_ANNOTATE, annotators=["dbcan"]) == ["dbcan", "enzyme"]
         assert required_tools_for_step(BGC_ANNOTATE, annotators=["merops"]) == ["merops"]
         assert required_tools_for_step(BGC_ANNOTATE, annotators=["tcdb"]) == ["tcdb"]
         assert required_tools_for_step(BGC_ANNOTATE, annotators=["antismash_harvest", "context_ingest"]) == []
@@ -1274,6 +1274,117 @@ class TestTheRowsOfAnEarlierAnnotator:
         odd = type("Odd", (StandInRowProvider,), {"name": "tcdb", "reads_rows": ("annotation_reconcile",)})
         with pytest.raises(ValueError, match="no annotator that writes evidence"):
             register_annotator(odd)
+
+
+class StandInEcSearch(StandInSearch):
+    """``reference_homology``'s stand-in that, like the real one, writes the EC numbers of its reference in each row's
+    qualifiers (T489: ``ec_fields``, so the runner checks them against ENZYME)."""
+
+    required_tools = ("standin_tool", "enzyme")
+    ec_fields = {"ref_hit": ("qualifiers.ec",)}
+
+    def annotate(self, proteins, workdir: Path, context: AnnotatorContext):
+        rows = super().annotate(proteins, workdir, context)
+        for key_rows in rows.values():
+            for row in key_rows:
+                row["qualifiers"] = {"name": "a reference", "ec": ["1.1.1.32", "1.1.1.5", "3.2.1.-"]}
+        return rows
+
+
+def _ec_search(registry: dict, tmp_path: Path) -> StandInEcSearch:
+    cls = type("EcSearch", (StandInEcSearch,), {"counter": tmp_path / "runs.txt"})
+    registry[cls.name] = cls
+    return cls()
+
+
+def _table_rows(sample: Path, annotator: str = "reference_homology") -> list[dict[str, Any]]:
+    import csv
+
+    with (sample / step_reports.bgc_annotate_evidence_table(annotator)).open(encoding="utf-8", newline="") as handle:
+        return [{**row, "qualifiers": json.loads(row["qualifiers"])} for row in csv.DictReader(handle, delimiter="\t")]
+
+
+class TestTheEcChecks:
+    """T489: the runner checks the ECs of an annotator's rows against the pinned ENZYME release each time it assembles them,
+    from the cache too, and writes nothing of it into the cache."""
+
+    def test_the_rows_carry_the_check_and_the_cache_holds_what_the_tool_said(self, sample: Path, tmp_path: Path, registry, monkeypatch):
+        from enzyme_testkit import RELEASE, install_for_unit_tests
+
+        install_for_unit_tests(monkeypatch, tmp_path / "enzyme")
+        search = _ec_search(registry, tmp_path)
+        report = _run(sample, [search])
+        assert report.status == "annotated" and _runs(tmp_path) == 3
+        rows = _table_rows(sample)
+        assert len(rows) == 2
+        for row in rows:
+            q = row["qualifiers"]
+            assert q["ec"] == ["1.1.1.32", "1.1.1.5", "3.2.1.-"]  # as the source wrote them
+            assert q["ec_status"] == {"1.1.1.32": "transferred", "1.1.1.5": "transferred", "3.2.1.-": "partial"}
+            assert q["ec_normalised"] == {"1.1.1.32": "1.1.1.1", "1.1.1.5": None, "3.2.1.-": "3.2.1.-"}
+            assert q["ec_reason"] == {"1.1.1.32": "transferred", "1.1.1.5": "ambiguous_transfer"}
+            assert q["enzyme_release"] == RELEASE and q["ec_check_method"] == "funsuite-heuristic:enzyme-ec-normalise"
+        summary = report.metadata["annotator_summaries"]["reference_homology"]["ec_nomenclature"]
+        assert (summary["release"], summary["rows_with_ec"], summary["distinct_ecs"]) == (RELEASE, 2, 3)
+        assert summary["distinct_ecs_by_status"]["transferred"] == 2 and summary["distinct_ecs_by_status"]["partial"] == 1
+        assert [c["ec"] for c in summary["changed"]] == ["1.1.1.32", "1.1.1.5"] and len(summary["enzyme_dat_sha256"]) == 64
+        # the cache is what the tool said: no stamp in it
+        for chunk in (sample / "bgc_annotate/cache/reference_homology/chunks").glob("*.json"):
+            text = chunk.read_text(encoding="utf-8")
+            assert "ec_status" not in text and "enzyme_release" not in text
+
+    def test_a_new_release_restamps_the_cached_rows_and_no_tool_runs(self, sample: Path, tmp_path: Path, registry, monkeypatch):
+        from enzyme_testkit import ENTRIES, entries_text, install_for_unit_tests
+
+        root = install_for_unit_tests(monkeypatch, tmp_path / "enzyme")
+        search = _ec_search(registry, tmp_path)
+        _run(sample, [search])
+        assert _runs(tmp_path) == 3 and _table_rows(sample)[0]["qualifiers"]["ec_status"]["1.1.1.32"] == "transferred"
+        # ExPASy releases again: 1.1.1.32 is now deleted and the header says another day
+        changed = tuple((ec, ("Deleted entry.",) if ec == "1.1.1.32" else de) for ec, de in ENTRIES)
+        (root / "enzyme.dat").write_text(entries_text(changed).replace("02-Sep-2026", "01-Dec-2026"), encoding="utf-8")
+        (root / "enzclass.txt").write_text((root / "enzclass.txt").read_text(encoding="utf-8").replace("02-Sep-2026", "01-Dec-2026"), encoding="utf-8")
+        report = _run(sample, [_ec_search(registry, tmp_path)])
+        assert _runs(tmp_path) == 3  # nothing was searched again
+        assert report.metadata["cache"]["reference_homology"]["proteins_searched_now"] == 0
+        q = _table_rows(sample)[0]["qualifiers"]
+        assert q["ec_status"]["1.1.1.32"] == "deleted" and q["ec_normalised"]["1.1.1.32"] is None and q["enzyme_release"] == "2026-12-01"
+
+    def test_without_the_nomenclature_the_annotator_fails_naming_the_setup_command_and_keeps_its_cache(
+        self, sample: Path, tmp_path: Path, registry, monkeypatch
+    ):
+        monkeypatch.setenv("FUNSUITE_ENZYME_DIR", str(tmp_path / "not-installed"))
+        search = _ec_search(registry, tmp_path)
+        report = _run(sample, [search])
+        (run,) = _searched(report)
+        assert run.status == "failed" and "could not be checked against ENZYME" in run.reason and "funsuite setup --tools enzyme" in run.reason
+        assert _runs(tmp_path) == 3 and len(list((sample / "bgc_annotate/cache/reference_homology/chunks").glob("*.json"))) == 3
+        assert not (sample / step_reports.bgc_annotate_evidence_table("reference_homology")).exists()
+        # installed afterwards: the cached answers are checked and written, no tool runs
+        from enzyme_testkit import install_for_unit_tests
+
+        install_for_unit_tests(monkeypatch, tmp_path / "enzyme")
+        report = _run(sample, [_ec_search(registry, tmp_path)])
+        assert report.status == "annotated" and _runs(tmp_path) == 3 and len(_table_rows(sample)) == 2
+
+    def test_an_annotator_that_declares_no_ec_is_untouched_and_reads_no_release(self, sample: Path, tmp_path: Path, registry, monkeypatch):
+        monkeypatch.setenv("FUNSUITE_ENZYME_DIR", str(tmp_path / "not-installed"))
+        report = _run(sample, [_search(registry, tmp_path)])
+        assert report.status == "annotated"
+        assert "ec_nomenclature" not in (report.metadata["annotator_summaries"].get("reference_homology") or {})
+        assert all("ec_status" not in row["qualifiers"] for row in _table_rows(sample))
+
+    def test_a_run_with_no_row_that_names_an_ec_needs_no_release(self, sample: Path, tmp_path: Path, registry, monkeypatch):
+        monkeypatch.setenv("FUNSUITE_ENZYME_DIR", str(tmp_path / "not-installed"))
+
+        class NoEc(StandInEcSearch):
+            def annotate(self, proteins, workdir, context):
+                return StandInSearch.annotate(self, proteins, workdir, context)  # rows with no qualifiers
+
+        cls = type("NoEcSearch", (NoEc,), {"counter": tmp_path / "runs.txt"})
+        registry[cls.name] = cls
+        report = _run(sample, [cls()])
+        assert report.status == "annotated" and "ec_nomenclature" not in (report.metadata["annotator_summaries"].get("reference_homology") or {})
 
 
 class TestTheCommand:

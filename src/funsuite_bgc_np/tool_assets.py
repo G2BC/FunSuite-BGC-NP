@@ -22,7 +22,7 @@ The two bases (board decision 23, T131: both stay, and this is the rule that tel
   databases, BGC-MAC/BGC-MAP, CoreFinder, f-BGM, InterProScan, MASPR, NP-Classifier, Stachelhaus-NN,
   BGC Annotate's characterized references (``refhits``, T270), its dbCAN databases (``dbcan``, T272), the CUPP release of
   its opt-in ``cupp`` annotator (``cupp``, T339: the binaries and library of a Zenodo archive), its MEROPS database
-  (``merops``, T273), its TCDB database (``tcdb``, T274), the NCBI Taxonomy index (``taxdump``, T458), and the CASSIS, SMIPS and starfish
+  (``merops``, T273), its TCDB database (``tcdb``, T274), the NCBI Taxonomy index (``taxdump``, T458), the ExPASy ENZYME nomenclature (``enzyme``, T489), and the CASSIS, SMIPS and starfish
   clones).
 * :data:`HOME`, ``~/.funsuite/``: what belongs to the user and is not tied to a checkout, that is
   per-user assets and caches (the ICS BGC assets, starfish's profile HMMs copied from its clone,

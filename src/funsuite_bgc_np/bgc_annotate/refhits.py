@@ -39,6 +39,7 @@ from typing import Any
 from ..annotation_contract import NoUsableTranslation, normalize_translation, sequence_key, vocabulary
 from ..consolidation.models import AnnotationDatabase, upstream_method
 from ..defaults import TOOL_DEFAULTS
+from .. import ec_nomenclature as ecn
 from .. import refhits_db as refdb
 from .annotator import (
     Annotator,
@@ -231,7 +232,8 @@ class ReferenceHomology(Annotator):
 
     name = ANNOTATOR
     tool = TOOL
-    required_tools = (refdb.TOOL,)  # DIAMOND (funsuite-mibig-blast) and the databases of funsuite setup --tools refhits
+    required_tools = (refdb.TOOL, ecn.TOOL)  # DIAMOND (funsuite-mibig-blast) and the databases of funsuite setup --tools refhits; the ENZYME release that checks the references' ECs
+    ec_fields = {"ref_hit": ("qualifiers.ec",)}  # T489: the reference's EC numbers as its source records them, checked against ENZYME by the runner
     chunk_size = 500
     cpus_per_chunk = None
     #: The search (a test replaces it) and whether it reads the benchmark databases (benchmark mode, spec §5 rule 5;
