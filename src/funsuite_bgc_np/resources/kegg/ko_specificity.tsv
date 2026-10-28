@@ -79,7 +79,7 @@
 #   file: ko_specificity_patterns.yaml
 #   version: '1'
 #   curation_status: proposed
-#   sha256: f8c7153b40f5fc8ef899f086952dce08b504c8cd8c370eceedbf443138dfaf5f
+#   sha256: a7ac043615de660be9b9f9376754eec1381664e9a23799e2ee390e8d69a55135
 # counts:
 #   kos_in_kegg: 28558
 #   kos_flagged: 1770

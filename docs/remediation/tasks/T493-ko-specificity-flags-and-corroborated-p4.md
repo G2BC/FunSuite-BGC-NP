@@ -1,6 +1,6 @@
 # T493 · KEGG KO specificity flags (R1–R4), KO support (S1/S2) and a corroborated P4
 
-**Status:** todo (S2 dropped by decision 59: S1 only)
+**Status:** done (t493-ko-specificity-and-corroborated-p4, this commit; the specificity table was built for real against KEGG's REST API (2026-10-28, release 120.0), the unit tier, ruff and the Af293 A/B on T492's cached tree are green; the R3 pattern list and the secondary-metabolite classes are a proposal for the PI's review (decision 13 flag), no web change, `reference_homology` and `merops` were left out of the Af293 runs because their host installs predate their builder versions)
 
 **Feature:** BGC Annotate · reconciliation P4 · annotation pack 2026-10-28, lane EC, position 5
 
@@ -72,3 +72,80 @@ The Outcome reports, on Af293:
 - the flagged KO rows, among them K20981 on the 4 HR-PKS and the HelB1–4 P450 KOs.
 
 Commit: `feat(bgc-annotate): KO specificity and support, P4 needs a corroborated KO (T493)`
+
+
+## Outcome
+
+### What was built
+
+- **The table** `resources/kegg/ko_specificity.tsv`, by the maintainer script `resources/kegg/build_ko_specificity.py` (the helpers and the
+  recording of `build_primary_metabolism_kos.py`: eight queries, each with the sha256 of its answer, the KEGG release and the date in the
+  header; nothing queries KEGG at setup or run time; flagged for decision 13 in the header, `NOTICE` and `docs/third_party_licenses.md`). Run for
+  real on 2026-10-28 (KEGG Release 120.0): **1,770 of 28,558 KOs flagged** (R1 1,524, R2 541, R3 145, R4 695); only flagged KOs are written. The
+  script stops when KEGG places a map, module or category it does not, or no longer gives a fact the card cites (LovB K20981 is R1+R2+R4, ACE1
+  K15394, PsoA K15390 and K15391 are R2, the four helvolic-acid P450 KOs are R3, K00002, K01593, K01113 and K01915 carry no flag).
+  R3's compound-specific patterns are `ko_specificity_patterns.yaml`, **`curation_status: proposed`**: one template ("`<product> biosynthesis ...`") and
+  the products it must not flag (cell walls, O-antigens, flagella, ubiquinone, cofactors, tRNA modifications ...), each with its reason; the table
+  records the file's sha256. Two choices for the PI to review: map00900 and the "Terpenoid backbone biosynthesis" modules are **not**
+  secondary-metabolite (the mevalonate pathway makes sterols and ubiquinone too), and "Chemical structure transformation maps" count as overview maps.
+- **`bgc_annotate/ko_evidence.py`**: the table reader, the policies' `ko_evidence` rule and `assess()`, the one function that decides each `kegg_ko`
+  row's flags and support, called by reconciliation and (as `stamp_qualifiers`) by the runner, so the tables and the summaries cannot differ.
+- **Qualifiers** on the evidence rows, written by the runner once every annotator is done (a KofamScan row supports an eggNOG row, and eggNOG runs
+  first) and never stored in a cache, so a new table or ratio costs no tool run: `ko_specificity` on every `kegg_ko` row of eggNOG-mapper and KofamScan;
+  on eggNOG-mapper's rows `ko_support` (`kofamscan_assigned`, `kofamscan_score_ratio`, `none`), `ko_support_reason`, `ko_support_evidence_id` and `ko_withheld`.
+- **Reconciliation** (policies **1.12.0**, new `ko_evidence` section, `TOOL_DEFAULTS["bgc_annotate"]["ko_support_min_score_ratio"]` 0.5,
+  inclusive; the KofamScan summary's band now reads the same number): (a) an eggNOG KO that carries a flag and has no support is **withheld**: it informs no
+  level, is not a support item, stays in `evidence_ids`, and the summary says why; `ProteinCall.ko_assessments` is what T474's orthology vote and T476's
+  naming must read to leave it out; (b) **P4 `require_ko_support: true`**: an unsupported KO leaves the gene its role, the flag stays with the reason "uncorroborated
+  eggNOG KO: K00002 (KofamScan has no hit for K00002)", P13 still flags an edge gene; (c) the table is the fourth database of the `annotation_reconcile` tool
+  run and part of `reconciliation_version`; (d) `metadata.reconciliation.ko_evidence` (spec §27.9, data dictionary §8).
+- Docs: spec §6.2 P4, §18, §27.8-9, data dictionary §8, `NOTICE`, `docs/third_party_licenses.md`, `README.md`, `CLAUDE.md`. No web change: the web
+  reads none of these fields (the qualifiers show in the evidence rows like any other).
+
+### Decisions taken here
+
+1. **A KO KofamScan cannot judge is unsupported** (T492's open follow-up: KOfam gives 1,866 of its 28,453 KOs no threshold, LovB's K20981 among them; their
+   hits have no ratio). The conservative reading; the row's reason says "KofamScan has a hit for K20981, but KOfam gives the KO no threshold, so KofamScan cannot
+   judge it". On Af293 it makes LovB (4 HR-PKS), PsoA (5) and K15391 (4) withheld. Nothing else changes for those genes (see below). It is data (`ko_evidence`), not a
+   hard-coded list: a KO list of "judge by another source" would be a later card.
+2. **When KofamScan did not run, nothing is supported**: flagged eggNOG KOs are withheld and P4 moves no role (the reason says "kofamscan did not run in this step run").
+3. **One notion of support for the level and for P4** (S1: assigned, or a hit at >= 0.5 of the threshold). The card's wording of item 4 ("KofamScan assigned the
+   same KO") could be read as assigned-only; it is S1 here because the card's key is `require_ko_support`. The alternative, assigned-only, would also take
+   `housekeeping_likely` from five genes whose KO is at 0.64 to 0.99 of its threshold on Af293 (AFUA_2G17460 K23234, AFUA_2G17850 K17741, AFUA_4G00290 K01900,
+   AFUA_5G14690 K00988, AFUA_8G02300 K11517), i.e. 24 instead of 29 `housekeeping_likely`; it is one more qualifier test in `ko_evidence.assess` if the PI prefers it.
+4. The card's file list names `eggnog.py` and `kofamscan.py` for the qualifiers; they are written by the runner instead (eggNOG-mapper cannot read a row of KofamScan,
+   which runs after it, and writing them into the annotators' rows would change their cache). `kofamscan.py` only reads the ratio from `TOOL_DEFAULTS`.
+
+### Verification
+
+- Unit tier, `ruff check src workflow tests` (0 findings): see the commit; new tests: `tests/test_ko_specificity_build.py` (33: the script's functions on KEGG-shaped answers,
+  a whole offline build from a cache, `--check`, the stop conditions), `tests/test_annotation_reconcile.py` (`TestKoSpecificityTable`, `TestKoSupport`,
+  `TestKoWithheldFromTheLevel`, `TestP4CorroboratedKo` with five mutants of `reconcile.py`; the P4 tests of T346/T392/T395 now give the KO KofamScan's row) and
+  `tests/test_annotation_runner.py` (`TestTheKoQualifiers`: tables, cache holds none, rerun identical, no KofamScan, no KO row).
+- **Af293** (`GCF_000002655.1`, T492's cached tree cloned with `cp -c -R`, KofamScan install and env of `$SCRATCH/T492`, ENZYME release of `$SCRATCH/T489`; all
+  annotators served from their caches, `context_ingest` and `p450` allowed to run (MMseqs2 only), InterProScan forbidden; `reference_homology` and `merops` left
+  out of both runs because the host installs predate builder versions 4 and 2; base `origin/main` `6480a2f8` against this branch, 41 s and 1.8 GB a side):
+
+  | | `housekeeping_candidate` | `housekeeping_likely` | levels | classes |
+  |---|---|---|---|---|
+  | card (23 Oct tree, policies 1.5.1) | 95 | 29 | | |
+  | base (this tree, policies 1.11.0) | 101 | 31 | E2 27, E3 1001, E5 38 | |
+  | branch (policies 1.12.0) | 101 | **29** | E2 27, E3 1001, E5 38 | unchanged |
+
+  Two genes change: AFUA_5G02580 (K02147, map00190; no KofamScan hit) and AFUA_7G01240 (K03103, map00010; a hit at 0.49 of its threshold) keep `unknown_conserved`.
+  27 genes carry "uncorroborated eggNOG KO" in the flag's reason. The false positives of spec §23 item 10 (K00002 on AFUA_6G00510, K01593 on AFUA_6G09470, K01113 on
+  AFUA_6G09590) keep their role (as under T392) and say why; the glutamine synthetase AFUA_6G03530 (K01915, KofamScan assigns it: score 300.8, threshold 32.6) stays
+  `housekeeping_likely`.
+- **The flagged KO rows** (eggNOG-mapper's 801 (gene, KO) rows: 321 assigned, 102 at >= 0.5, 378 unsupported = 228 under half + 50 with no threshold + 100 no hit):
+  243 `kegg_ko` rows sit on a flagged KO, 168 of them eggNOG's on 114 genes (60 assigned, 17 at >= 0.5, **91 withheld on 38 genes, 41 KOs**; no level changes: every one of the 38
+  has other informative rows). LovB K20981 on its 4 HR-PKS (AFUA_1G01010, AFUA_2G01290, AFUA_3G01410, AFUA_3G02530): withheld, no threshold. PsoA K15390 (5 genes) and
+  K15391 (4): withheld, no threshold. ACE1 K15394 (7 genes): withheld on 6 (hits at 0.11 to 0.42), supported on AFUA_6G13930 (0.58). K21445, K22726, K22727 and K22728 (HelB1-4,
+  6 genes each): withheld on 5 (hits at 0.03 to 0.12 of the threshold), assigned on AFUA_4G14780, 14790, 14810 and 14830 (BGC_027). The table to reproduce these lists is in
+  `evidence/eggnog_mapper.tsv` (`ko_specificity`, `ko_support`, `ko_support_reason`, `ko_withheld`).
+
+### Not verified / left
+
+- The R3 pattern list and the secondary-metabolite classes are *proposed*; the PI should read `ko_specificity_patterns.yaml` and the table's header.
+- `ko_support` is not shown specially in the web (the qualifiers appear in the evidence rows as any other); T474 and T476 must read `ProteinCall.ko_assessments`.
+- The table is a KEGG snapshot of 2026-10-28; `build_ko_specificity.py --check` compares with today's answers.
+- A reference-based support (S2) does not exist (decision 59); an eggNOG KO on a protein KofamScan cannot judge (no threshold) can only be supported by a later source.

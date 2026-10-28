@@ -22,7 +22,8 @@ template:
   flags: R3
 # A product that is matched by the template and is NOT one compound of a secondary metabolite: each entry is a regular
 # expression matched against the whole product (case-insensitive), with the reason. These are what the template alone would
-# flag wrongly, found by listing every distinct product of the 28,558 KOs of KEGG Release 120 (115 products, 359 KOs).
+# flag wrongly, found by listing every distinct product the template matches in the 28,558 KOs of KEGG Release 120 (105 products on 348 KOs, 48 of them
+# kept as compounds, on 145 KOs).
 not_compound_specific:
   - regex: '.*(polysaccharide|glucans?|antigen|capsul\w*|pilus|flagell\w*|alginate|colanic acid|teichuronic acid|amylovoran|stewartan|succinoglycan|lipopolysaccharide|glycopeptidolipid|cell wall|chitin|gamma-polyglutamate).*'
     why: a structural polymer or surface structure of the cell (cell wall, capsule, O-antigen, flagellum, pilus), not a secondary metabolite

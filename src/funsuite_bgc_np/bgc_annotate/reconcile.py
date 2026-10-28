@@ -1710,6 +1710,7 @@ def _summary_text(
             f"{ROLE_WORDS['unknown']} (E5): no row of the {len(tools_run)} annotator(s) that ran informs a role or a level"
             + (f"; {len(flags)} flag(s): {', '.join(flag.flag for flag in flags)}" if flags else "")
             + "."
+            + "".join(f" {note}" for note in call.notes)  # a note says what was set aside (card T493: a withheld KEGG ortholog)
         )
     words = [f"{ROLE_WORDS[role]} ({call.level})."]
     if call.klass is not None:
