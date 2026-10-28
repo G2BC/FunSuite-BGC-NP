@@ -92,6 +92,7 @@ from .licensed_tools import (
 )
 from .maspr import bootstrap_maspr, check_maspr_health
 from .npclassifier import bootstrap_npclassifier, check_npclassifier_health
+from .hitec import bootstrap_hitec, check_hitec_health
 from .paras import PARAS_DEFAULT_MODEL, bootstrap_paras, check_paras_health
 from .signalp6 import check_signalp6_health
 from .mining import (
@@ -360,6 +361,12 @@ SETUP_STEPS: tuple[SetupStep, ...] = (
     # data (resources/p450/housekeeping.yaml). The bgc_annotate rule runs in the root environment and reaches it through
     # the variable.
     SetupStep("mmseqs2", helpers=("mmseqs2",)),
+    # BGC Annotate's EC-predictor annotator (T471, board decision 58): HIT-EC v2.0.0 in its helper environment funsuite-hitec
+    # (FUNSUITE_HITEC_ENV: python 3.12, torch 2.14.1, pytorch-lightning 2.6.6), on the release asset model.ckpt (445,155,959 bytes) and
+    # four files of the tag's code archive (upstream's model class, its tokenizer and label encoder, the licence), each pinned by
+    # size and sha256, in third_party/hitec (FUNSUITE_HITEC_DIR). The bgc_annotate rule runs in the root environment and reaches it
+    # through the variable.
+    SetupStep("hitec", helpers=("hitec",)),
     # The NCBI Taxonomy of the taxon relation of reference hits (T458, a prerequisite of T437 and T444): one dated monthly archive of
     # NCBI's taxdump archive (taxdmp_2026-10-01.zip, 76 MB, pinned by size and sha256), built into a compact lineage and name index
     # (taxonomy.sqlite, about 300 MB; funsuite_bgc_np.taxonomy reads it) in third_party/taxdump (FUNSUITE_TAXDUMP_DIR). No
@@ -419,6 +426,7 @@ KNOWN_TOOLS: frozenset[str] = frozenset(
         "tf_known_regulators",
         "catalytic_integrity",
         "mmseqs2",
+        "hitec",
         "refhits",
         "eggnog",
         "dbcan",
@@ -1270,6 +1278,11 @@ def check_tool_health(
 
         return check_mmseqs2_health()
 
+    elif name == "hitec":
+        # HIT-EC of BGC Annotate's ec_predictor_hitec annotator (T471): the pinned checkpoint and code files (size and sha256),
+        # the helper environment's interpreter, packages and pinned versions (probed in its interpreter); nothing runs.
+        return check_hitec_health()
+
     elif name == "refhits":
         # The characterized references of BGC Annotate's reference_homology annotator (T270): DIAMOND (funsuite-mibig-blast)
         # and the four databases and their benchmark copies built from the pinned sources (the manifest's pins, every file
@@ -1685,6 +1698,9 @@ def bootstrap_tool(
         return True
     elif name == "paras":
         bootstrap_paras(reporter=reporter)
+        return True
+    elif name == "hitec":
+        bootstrap_hitec(reporter=reporter)
         return True
     elif name == "signalp6":
         install_or_verify(name, source_from(name, package), say=lambda message: _say(message, reporter))

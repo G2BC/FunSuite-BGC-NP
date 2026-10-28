@@ -11,7 +11,7 @@
 # The first part of the reconciliation version is the sha256 of this file as applied: the file, the values it reads from
 # TOOL_DEFAULTS and the primary-metabolism KO list (§6.1 rule 2; reconcile.reconciliation_version).
 
-version: "1.6.0"  # 1.6.0 (T445, decision 56): a Swiss-Prot reference is experimental only when a claim of an activity has the evidence
+version: "1.7.0"  # 1.7.0 (T471, decision 58): ec_prediction (HIT-EC) is in never_informs_level; 1.6.0 (T445, decision 56): a Swiss-Prot reference is experimental only when a claim of an activity has the evidence
 # (reference_homology reads each sentence on its own, resources/refhits/function_sentence_patterns.yaml), so P1's E1 candidates
 # shrink and a withheld reference is a note; 1.5.1 (T400, decision 47): P14 counts a GO term once per gene whichever source gave it (InterPro, PANTHER);
 # 1.5.0 (T399, decision 46): dbCAN's vote in the CAZy consensus (P8) is also the family one of its profile
@@ -30,7 +30,7 @@ levels: [E1, E2, E3, E4, E5]
 role_giving_max_level: E3
 
 # §5 rules 1 and 3 and E5's definition: rows that never raise a gene's level, whatever their hint. Localization says where a
-# protein goes, not what it does; an EC number is supporting evidence only; antiSMASH's TTA rows are bacterial (P15; its
+# protein goes, not what it does; an EC number, from orthology or HIT-EC's prediction (T471), is supporting evidence only; antiSMASH's TTA rows are bacterial (P15; its
 # TFBS hits are not ingested at all since T370, decision 42); a P450 project group informs nothing (§22.3); CoreFinder's
 # and antiSMASH's "other" says the protein is none of their classes, nothing about what it is.
 never_informs_level:
@@ -40,6 +40,7 @@ never_informs_level:
     - subcellular_location
     - peroxisomal_signal
     - ec_number
+    - ec_prediction
     - antismash_tta
     - cyp_project_group
   feature_ids:
