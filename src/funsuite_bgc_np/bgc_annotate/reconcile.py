@@ -20,7 +20,8 @@ How one gene is decided (§6.1):
    sources a switch ignores (cards T336, T338, T332). Each row counts at the level its hint gives, capped by the policies
    (P2, P3, P11, P15; T340's MEROPS floor); only a ``ref_hit`` can be E1 and only a specialized family with a verified
    site E2 (§5), so every other hint counts at most E3. A row that never informs a level (localization, EC numbers,
-   antiSMASH TTA codons, P450 project groups, CoreFinder's and antiSMASH's "other") is evidence of nothing for the level;
+   antiSMASH TTA codons, P450 project groups, CoreFinder's and antiSMASH's "other", eggNOG 7's COG ``S``, which says that
+   eggNOG mapped no COG: card T478) is evidence of nothing for the level;
    antiSMASH's TFBS hits are not rows at all (T370: every PWM of its finder is bacterial).
 2. **Class.** The class map's classes the rows match; the gene's class is the first in precedence order among those at
    the strongest level (§6.1 rule 3). A MEROPS non-peptidase homologue (identifier ``X.9nn``) names no peptidase class, and
@@ -425,8 +426,13 @@ def parse_resources(
     for cap in policies.get("caps") or ():
         _require(cap.get("max") in vocab.levels and str(cap.get("policy", "")).startswith("P"), f"{POLICIES_FILE}: bad cap {cap}")
     never = policies.get("never_informs_level") or {}
-    for feature_type in [*(never.get("feature_types") or ()), *(never.get("feature_ids") or {})]:
+    for feature_type in [*(never.get("feature_types") or ()), *(never.get("feature_ids") or {}), *(never.get("qualifiers") or {})]:
         _require(feature_type in vocab.feature_types, f"{POLICIES_FILE}: {feature_type} is no feature type")
+    for feature_type, wanted in (never.get("qualifiers") or {}).items():
+        _require(
+            isinstance(wanted, Mapping) and bool(wanted) and all(isinstance(values, list) and values for values in wanted.values()),
+            f"{POLICIES_FILE}: never_informs_level qualifiers of {feature_type} is {{qualifier: [values]}}",
+        )
     _require(list(policies.get("flags") or ()) == list(vocab.flags), f"{POLICIES_FILE}: flags must be the vocabulary's")
     for key in ("p450_min_identity", "p450_min_coverage", "e3_min_identity"):
         _require(policies["policies"]["P1"].get(key) in TOOL_DEFAULTS["bgc_annotate"], f"P1 {key} names no threshold")
@@ -710,6 +716,9 @@ def informs_level(row: Row, level: str, res: Resources) -> bool:
         return False
     if row.feature_id in set((never.get("feature_ids") or {}).get(row.feature_type) or ()):
         return False
+    wanted = (never.get("qualifiers") or {}).get(row.feature_type)
+    if wanted and _qualifier_matches(row, wanted):
+        return False  # T478: eggNOG 7's COG 'S' says no COG was assigned
     return _rank(level) <= _rank("E4")
 
 

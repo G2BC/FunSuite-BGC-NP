@@ -1822,6 +1822,71 @@ class TestMeropsNonPeptidaseHomologues:
         assert gene.protein_class is None and gene.conflicts == []
 
 
+def eggnog_cog(letter: str, gene: str = "G1", *, no_cog: bool = False, cog: str = "COG1020") -> AnnotationEvidence:
+    """A ``cog_category`` row as eggNOG-mapper writes it since T478: eggNOG 7's ``S`` (no COG assigned: ``cog_assigned`` false), or
+    a category of the COG NCBI's COG 2024 definition gives."""
+    if no_cog:
+        return ev(
+            "eggnog_mapper", "cog_category", "S", gene, feature_label="no COG assigned (eggNOG 7 'S')",
+            qualifiers={"value": "S", "from": "eggnog_category", "cog_assigned": False},
+        )
+    return ev(
+        "eggnog_mapper", "cog_category", letter, gene, feature_label="a COG category",
+        qualifiers={"value": cog, "from": "ncbi_cog_definition", "cog_name": "an NCBI COG", "rank": 1},
+    )
+
+
+class TestEggnogNoCogAssigned:
+    """T478 (annotation pack 2026-10-28, comparison row A06): eggNOG 7 writes COG ``S`` for every orthologous group it maps to
+    no COG, functional groups included, so the row says that no COG was assigned and informs no level
+    (``never_informs_level`` ``qualifiers``). A category of a real COG (NCBI's COG 2024 definition) is a family row as before."""
+
+    def test_a_gene_whose_only_row_is_the_no_cog_s_is_e5_unknown(self):
+        gene = gene_of(run([eggnog_cog("S", no_cog=True)]))
+        assert (gene.level, gene.role, gene.protein_class) == ("E5", "unknown", None)
+
+    def test_a_category_of_a_real_cog_still_informs_e3(self):
+        gene = gene_of(run([eggnog_cog("Q")]))
+        assert (gene.level, gene.role) == ("E3", "unknown_conserved")
+        # NCBI's own category S (a COG whose only category is S) is a real COG's category: it informs too
+        gene = gene_of(run([eggnog_cog("S", cog="COG0001")]))
+        assert (gene.level, gene.role) == ("E3", "unknown_conserved")
+
+    def test_the_no_cog_s_beside_other_evidence_changes_nothing(self):
+        other = ev("eggnog_mapper", "orthology_og", "OG1@4751|x")
+        with_s = gene_of(run([other, eggnog_cog("S", no_cog=True)]))
+        without = gene_of(run([other]))
+        assert (with_s.level, with_s.role, with_s.evidence_ids) == (without.level, without.role, without.evidence_ids)
+        assert with_s.summary == without.summary  # the summary's counts of informative rows leave it out
+
+    def test_the_policy_names_the_qualifier_rule_and_the_row_alone_decides(self):
+        res = rc.load_resources()
+        assert res.policies["never_informs_level"]["qualifiers"] == {"cog_category": {"cog_assigned": [False]}}
+        no_cog, real = rc.Row.of(eggnog_cog("S", no_cog=True)), rc.Row.of(eggnog_cog("Q"))
+        assert not rc.informs_level(no_cog, "E3", res) and rc.informs_level(real, "E3", res)
+
+    def test_a_mutant_that_ignores_the_qualifier_rule_is_caught(self, monkeypatch):
+        module = mutant_reconcile(monkeypatch, "if wanted and _qualifier_matches(row, wanted):", "if False:")
+        assert gene_of(run([eggnog_cog("S", no_cog=True)], module=module)).level == "E3"  # what the rule prevents
+        assert gene_of(run([eggnog_cog("S", no_cog=True)])).level == "E5"
+
+    @pytest.mark.parametrize(
+        ("edit", "says"),
+        [
+            (("    cog_category: {cog_assigned: [false]}\n", "    cog_category: {cog_assigned: false}\n"), "never_informs_level qualifiers of cog_category"),
+            (("    cog_category: {cog_assigned: [false]}\n", "    cog_category: {}\n"), "never_informs_level qualifiers of cog_category"),
+            (("    cog_category: {cog_assigned: [false]}\n", "    cog_category: {cog_assigned: []}\n"), "never_informs_level qualifiers of cog_category"),
+            (("    cog_category: {cog_assigned: [false]}\n", "    cog_group: {cog_assigned: [false]}\n"), "cog_group is no feature type"),
+        ],
+    )
+    def test_a_malformed_qualifier_rule_is_refused(self, edit, says):
+        text = (RESOURCES / rc.POLICIES_FILE).read_text()
+        assert edit[0] in text
+        with pytest.raises(rc.ReconciliationResourceError) as refused:
+            resources_with(policies=text.replace(*edit))
+        assert says in str(refused.value)
+
+
 # --------------------------------------------------------------------------- the switches of the decision cards
 
 

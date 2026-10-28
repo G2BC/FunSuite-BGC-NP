@@ -701,17 +701,26 @@ def run_emapper(proteins: Sequence[tuple[str, str]], workdir: Path, cpus: int, l
     if result.returncode != 0:
         tail = "\n".join(((result.stdout or "") + "\n" + (result.stderr or "")).strip().splitlines()[-12:])
         raise EggnogError(f"eggNOG-mapper failed (exit {result.returncode}): {tail}")
+    run = read_run(workdir, cpus)
+    stray = sorted((set(run.annotations) | set(run.seeds)) - {name for name, _ in proteins})
+    if stray:
+        raise EggnogError(f"eggNOG-mapper named the query {stray[0]!r}, which this run did not ask about")
+    return run
+
+
+def read_run(workdir: Path, cpus: int = 1) -> EmapperRun:
+    """What a finished run left in ``workdir``: its three files read back (``.emapper.annotations``,
+    ``.emapper.seed_orthologs``, ``.emapper.dropped``). A run's rows are made from these alone, so the annotator makes
+    them again from a cached chunk's kept files without running eggNOG-mapper (T478, the reading key of T333)."""
     annotations_file = workdir / f"{OUTPUT_PREFIX}{ANNOTATIONS_SUFFIX}"
     if not annotations_file.is_file():
         raise EggnogError(f"eggNOG-mapper wrote no {annotations_file.name}")
-    annotations = read_annotations(annotations_file)
-    seeds = read_seed_orthologs(workdir / f"{OUTPUT_PREFIX}{SEED_ORTHOLOGS_SUFFIX}")
-    dropped = read_dropped(workdir / f"{OUTPUT_PREFIX}{DROPPED_SUFFIX}")
-    wanted = {name for name, _ in proteins}
-    stray = sorted((set(annotations) | set(seeds)) - wanted)
-    if stray:
-        raise EggnogError(f"eggNOG-mapper named the query {stray[0]!r}, which this run did not ask about")
-    return EmapperRun(annotations=annotations, seeds=seeds, dropped=dropped, command=display_command(cpus))
+    return EmapperRun(
+        annotations=read_annotations(annotations_file),
+        seeds=read_seed_orthologs(workdir / f"{OUTPUT_PREFIX}{SEED_ORTHOLOGS_SUFFIX}"),
+        dropped=read_dropped(workdir / f"{OUTPUT_PREFIX}{DROPPED_SUFFIX}"),
+        command=display_command(cpus),
+    )
 
 
 # ---------------------------------------------------------------------------------------------

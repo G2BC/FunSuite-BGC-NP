@@ -24,6 +24,7 @@ import re
 import shutil
 import sqlite3
 import sys
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -36,7 +37,7 @@ from Bio.SeqRecord import SeqRecord
 
 from funsuite_bgc_np import eggnog as eg
 from funsuite_bgc_np import step_reports
-from funsuite_bgc_np.annotation_contract import sequence_key
+from funsuite_bgc_np.annotation_contract import sequence_key, vocabulary
 from funsuite_bgc_np.bgc_annotate import (
     ANNOTATORS,
     annotator_tools,
@@ -46,6 +47,7 @@ from funsuite_bgc_np.bgc_annotate import (
     run_bgc_annotate,
 )
 from funsuite_bgc_np.bgc_annotate import eggnog as annotator
+from funsuite_bgc_np.bgc_annotate.annotator import AnnotatorContext
 from funsuite_bgc_np.bgc_annotate.eggnog import ANNOTATOR, EggnogMapper, run_eggnog
 from funsuite_bgc_np.consolidation.models import BgcAnnotateReport
 from funsuite_bgc_np.defaults import FIXED_SECTIONS, TOOL_DEFAULTS, TOOL_TIMEOUTS_MIN
@@ -562,14 +564,40 @@ class TestTheRows:
         nrps9 = [r for r in _rows(sample, NRPS9, "orthology_og") if r["qualifiers"]["primary"]]
         assert [(r["feature_id"], r["feature_label"]) for r in nrps9] == [("PP-binding@716546|fji-37", "leotiomyceta")]
 
-    def test_a_cog_accession_gives_ncbis_categories_and_a_letter_is_kept_as_written(self, annotated):
+    def test_a_cog_accession_gives_ncbis_categories_and_eggnog_7s_s_says_no_cog_was_assigned(self, annotated):
+        """T478 (comparison row A06): ``S`` is what eggNOG 7 writes for every group it maps to no COG, functional groups included
+        (GliZ, a Zn(2)Cys(6) regulator of the gliotoxin cluster), so it is not NCBI's "Function unknown"; a COG accession
+        still gives its NCBI categories, unchanged."""
         sample, _ = annotated
         (glip,) = _rows(sample, GLIP, "cog_category")
         assert (glip["feature_id"], glip["feature_label"]) == ("Q", "Secondary metabolites biosynthesis, transport and catabolism")
         assert glip["qualifiers"]["value"] == "COG1020" and glip["qualifiers"]["from"] == "ncbi_cog_definition"
         assert glip["qualifiers"]["cog_gene"] == "EntF" and glip["qualifiers"]["rank"] == 1
+        assert "cog_assigned" not in glip["qualifiers"]  # a real COG's row is as it was
         (gliz,) = _rows(sample, GLIZ, "cog_category")
-        assert (gliz["feature_id"], gliz["feature_label"], gliz["qualifiers"]["from"]) == ("S", "Function unknown", "eggnog_category")
+        assert (gliz["feature_id"], gliz["feature_label"], gliz["qualifiers"]["from"]) == ("S", "no COG assigned (eggNOG 7 'S')", "eggnog_category")
+        assert gliz["qualifiers"]["cog_assigned"] is False and gliz["qualifiers"]["value"] == "S"
+        assert gliz["level_hint"] == "E3" and gliz["method"] == "upstream:eggnog-mapper@3.0.0-beta6"  # the row's own hint is unchanged
+        # every `S` the run wrote is relabelled, and no row anywhere says "Function unknown"
+        assert {r["feature_label"] for r in _table(sample) if r["feature_type"] == "cog_category" and r["feature_id"] == "S"} == {annotator.NO_COG_LABEL}
+        assert not [r for r in _table(sample) if r["feature_label"] == "Function unknown"]
+
+    def test_cog_rows_of_a_value(self):
+        categories = {"Q": "Secondary metabolites biosynthesis, transport and catabolism", "S": "Function unknown", "K": "Transcription"}
+        cogs = {"COG1020": {"categories": ["Q", "S"], "name": "NRPS", "gene": "EntF"}, "COG0001": {"categories": ["S"], "name": "x", "gene": None}}
+        rows = annotator.cog_rows_values
+        assert rows("-", categories, cogs) == rows("", categories, cogs) == []
+        assert rows("COG9999", categories, cogs) == []  # an accession NCBI does not define gives no row
+        assert rows("S", categories, cogs) == [("S", "no COG assigned (eggNOG 7 'S')", {"value": "S", "from": "eggnog_category", "cog_assigned": False})]
+        assert rows(" S ", categories, cogs) == rows("S", categories, cogs)
+        # a COG accession gives NCBI's categories in order: NCBI's own category S is a real category, "Function unknown"
+        (q, s_row) = rows("COG1020", categories, cogs)
+        assert (q[0], q[1], q[2]["rank"]) == ("Q", categories["Q"], 1) and (s_row[0], s_row[1], s_row[2]["rank"]) == ("S", "Function unknown", 2)
+        assert not any("cog_assigned" in r[2] for r in (q, s_row)) and q[2]["from"] == s_row[2]["from"] == "ncbi_cog_definition"
+        (only_s,) = rows("COG0001", categories, cogs)
+        assert (only_s[0], only_s[1], only_s[2]["from"]) == ("S", "Function unknown", "ncbi_cog_definition") and "cog_assigned" not in only_s[2]
+        # any other letters of a value are as eggNOG-mapper wrote them (eggNOG 7 writes none, spec §18 item 9)
+        assert [(r[0], r[1], r[2]["from"]) for r in rows("KQ", categories, cogs)] == [("K", "Transcription", "eggnog_category"), ("Q", categories["Q"], "eggnog_category")]
 
     def test_kegg_go_ec_and_pathways(self, annotated):
         sample, _ = annotated
@@ -654,6 +682,7 @@ class TestTheRows:
         assert summary["genes_with"]["orthology_cazy"] == 3
         assert summary["cazy_families"] == {"AA9": 1, "CBM1": 1, "CBM14": 1, "GH18": 1, "GH3": 1}
         assert summary["genes_with_cog_category_from"] == {"eggnog_category": 8, "ncbi_cog_definition": 3}
+        assert summary["genes_no_cog_assigned"] == 8 and summary["genes_with"]["cog_category"] == 11  # eight of the eleven say 'S'
         assert summary["narrowest_group_level"]["4751 Fungi"] == 7
         assert summary["eggnog_mapper"]["version"] == "3.0.0-beta6" and summary["eggnog_mapper"]["options"] == TOOL_DEFAULTS["eggnog_mapper"]
         assert set(summary["columns_not_rows"]) == {"PFAMs", "KEGG_Module", "KEGG_Reaction", "KEGG_rclass", "BRITE", "KEGG_TC", "BiGG_Reaction"}
@@ -674,6 +703,96 @@ class TestTheRows:
         monkeypatch.setitem(TOOL_DEFAULTS, "eggnog_mapper", {**TOOL_DEFAULTS["eggnog_mapper"], "dmnd_block_size": 4.0})
         report = _run(sample)
         assert fixture_run.calls == [13, 13] and report.metadata["cache"][ANNOTATOR]["chunks_run"] == 1
+
+
+def _raw_of(sample: Path) -> dict[str, bytes]:
+    raw = sample / step_reports.BGC_ANNOTATE_RAW_DIR / ANNOTATOR
+    return {path.relative_to(raw).as_posix(): path.read_bytes() for path in sorted(raw.rglob("*")) if path.is_file()}
+
+
+def _evidence(sample: Path) -> Path:
+    return sample / step_reports.bgc_annotate_evidence_table(ANNOTATOR)
+
+
+def _context(root: Path) -> AnnotatorContext:
+    return AnnotatorContext(sample_id=SAMPLE, sample_dir=root, consolidated_report=root / "report.json", cpus=1, limit=LIMIT, log=lambda line: None)
+
+
+class TestTheReadingKey:
+    """T478: the rows are made from eggNOG-mapper's kept files alone, so a change of how they are read (this module's rows
+    version, the vocabulary) re-reads each cached chunk's files (the runner's reading key, T333) and runs eggNOG-mapper on
+    nothing: its DIAMOND search of the 23 GB eggNOG database takes about 40 minutes for the 1,065 BGC proteins of Af293."""
+
+    def test_the_reading_is_in_the_reading_key_and_not_in_the_cache_key(self, fixture_run, tmp_path):
+        description = EggnogMapper().describe(_context(tmp_path))
+        assert description.reading_parameters == annotator.reading_parameters() == {"rows_version": annotator.ROWS_VERSION, "vocabulary_version": vocabulary().version}
+        assert annotator.ROWS_VERSION == "3"
+        assert not set(description.reading_parameters) & set(description.parameters)  # a value is in one of the two
+        assert "rows_version" not in description.parameters
+
+    def test_a_change_of_the_reading_re_reads_the_kept_files_and_runs_no_eggnog_mapper(self, annotated, fixture_run, monkeypatch):
+        sample, first = annotated
+        before, raw = _evidence(sample).read_bytes(), _raw_of(sample)
+        assert fixture_run.calls == [13] and sorted(raw) == [f"{next(iter(raw)).split('/')[0]}/{name}" for name in ("emapper.emapper.annotations", "emapper.emapper.dropped", "emapper.emapper.seed_orthologs")]
+        monkeypatch.setattr(annotator, "ROWS_VERSION", "4")
+        report = _run(sample)
+        assert fixture_run.calls == [13]  # eggNOG-mapper did not run again
+        cache, was = report.metadata["cache"][ANNOTATOR], first.metadata["cache"][ANNOTATOR]
+        assert (cache["chunks_run"], cache["chunks_reused"], cache["chunks_reread"], cache["proteins_reread"]) == (0, 0, 1, 13)
+        assert cache["cache_key"] == was["cache_key"] and cache["reading_key"] != was["reading_key"]
+        assert _evidence(sample).read_bytes() == before and _raw_of(sample) == raw  # the tool's files stay as it wrote them
+        again = _run(sample).metadata["cache"][ANNOTATOR]
+        assert (again["chunks_reused"], again["chunks_reread"], again["chunks_run"]) == (1, 0, 0) and fixture_run.calls == [13]
+        # the summary still counts the seeds and dropped proteins, from the kept files
+        assert report.metadata["annotator_summaries"][ANNOTATOR]["genes_with_seed_ortholog"] == 12
+
+    def test_a_cache_written_before_t478_is_re_read_and_relabels_the_s_rows(self, tmp_path, fixture_run, monkeypatch):
+        """The cache of an earlier run (one key, ``rows_version`` 2 in the parameters, eggNOG 7's ``S`` labelled "Function
+        unknown") is this tool run's: its kept files are read again, eggNOG-mapper does not run, and the rows are those of a
+        fresh run. This is what an Af293 tree written before T478 pays: a read of its files, not 40 minutes of DIAMOND."""
+        sample = _tree(tmp_path / "old")
+        original = EggnogMapper.describe
+
+        def before_t478(self, context):
+            described = original(self, context)
+            return replace(described, parameters={**described.parameters, "rows_version": "2"}, reading_parameters={})
+
+        with pytest.MonkeyPatch.context() as old:
+            old.setattr(EggnogMapper, "describe", before_t478)
+            old.setattr(annotator, "NO_COG_VALUE", "not S")  # the rows of an eggNOG 7 `S` as T271 and T395 wrote them
+            first = _run(sample)
+        assert "reading_key" not in first.metadata["cache"][ANNOTATOR] and fixture_run.calls == [13]
+        (gliz,) = _rows(sample, GLIZ, "cog_category")
+        assert (gliz["feature_label"], "cog_assigned" in gliz["qualifiers"]) == ("Function unknown", False)
+        report = _run(sample)
+        cache = report.metadata["cache"][ANNOTATOR]
+        assert fixture_run.calls == [13]  # no eggNOG-mapper: an existing tree pays a read of its files
+        assert (cache["chunks_run"], cache["chunks_reused"], cache["chunks_reread"], cache["proteins_reread"]) == (0, 0, 1, 13)
+        assert cache["cache_key"] != first.metadata["cache"][ANNOTATOR]["cache_key"] and cache["reading_key"]
+        fresh = _tree(tmp_path / "fresh")
+        _run(fresh)
+        assert _evidence(sample).read_bytes() == _evidence(fresh).read_bytes()
+        (gliz,) = _rows(sample, GLIZ, "cog_category")
+        assert (gliz["feature_label"], gliz["qualifiers"]["cog_assigned"]) == ("no COG assigned (eggNOG 7 'S')", False)
+
+    def test_a_chunk_whose_files_are_gone_runs_again(self, annotated, fixture_run, monkeypatch):
+        sample, _ = annotated
+        raw = sample / step_reports.BGC_ANNOTATE_RAW_DIR / ANNOTATOR
+        for chunk in raw.iterdir():
+            shutil.rmtree(chunk)
+        monkeypatch.setattr(annotator, "ROWS_VERSION", "4")
+        report = _run(sample)
+        cache = report.metadata["cache"][ANNOTATOR]
+        assert fixture_run.calls == [13, 13] and (cache["chunks_run"], cache["chunks_reread"]) == (1, 0)
+
+    def test_read_run_reads_what_a_run_left_and_names_a_missing_table(self, tmp_path):
+        for suffix in (eg.ANNOTATIONS_SUFFIX, eg.SEED_ORTHOLOGS_SUFFIX, eg.DROPPED_SUFFIX):
+            (tmp_path / f"{eg.OUTPUT_PREFIX}{suffix}").write_text((FIXTURE / f"{eg.OUTPUT_PREFIX}{suffix}").read_text(encoding="utf-8"), encoding="utf-8")
+        run = eg.read_run(tmp_path, 4)
+        assert (len(run.annotations), len(run.seeds), run.dropped and len(run.dropped)) == (11, 12, 1) and run.command == eg.display_command(4)
+        (tmp_path / f"{eg.OUTPUT_PREFIX}{eg.ANNOTATIONS_SUFFIX}").unlink()
+        with pytest.raises(eg.EggnogError, match="wrote no emapper.emapper.annotations"):
+            eg.read_run(tmp_path)
 
 
 def test_funsuite_eggnog_writes_its_table_and_record(tmp_path, fixture_run):
