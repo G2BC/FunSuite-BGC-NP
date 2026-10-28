@@ -1,6 +1,6 @@
 # T490 · Swiss-Prot Fungi reference build: per-EC evidence codes and KEGG cross-references
 
-**Status:** todo
+**Status:** done with one gap (branch `t490-swissprot-per-ec-evidence-ko-xrefs`, this commit; per-EC evidence, the scope record and builder 3 are built and verified on the pinned file, a scratch rebuild into `$SCRATCH` and the whole Af293 tree: 0 of 1,066 genes and 0 of 53 BGC summaries change; **gap: UniProt has written no `DR   KO` line since release 2020_06, so `kegg_ko` is `[]` for all 38,451 entries; the route to a KO is card T496, a decision for the user**; not run: `funsuite setup --tools refhits` in the main checkout, a live Snakemake job, the web)
 
 **Feature:** BGC Annotate · `reference_homology` (T270) · annotation pack 2026-10-28, lane EC, position 2
 
@@ -70,3 +70,99 @@ python -m pytest tests/test_refhits_db.py tests/test_reference_homology.py -q
   - how many entries carry a KO cross-reference.
 
 Commit: `feat(refhits): per-EC evidence codes and KEGG cross-references in the Swiss-Prot Fungi build (T490)`
+
+## What T445 already covered, and what T490 adds
+
+- **T445 (merged, #349) had already:** the claim parser (`refhits_claims.py`: each `FUNCTION` sentence and each `CATALYTIC ACTIVITY`
+  line is a claim with its category and its own evidence), the entry-level `experimental` (an experimentally evidenced *activity*),
+  `experimental_claims` and `activity_claims`, and the `CATALYTIC ACTIVITY` parse with each line's EC numbers and `Evidence=`
+  (`Claim.ec`, `Claim.eco`). It stored the entry's ECs as one list (`ec`) and one boolean (`source_details.ec_with_experimental_evidence`:
+  a description tag). It stored **no evidence per EC number** and read **no cross-reference**.
+- **T490 adds, on that parser (no second one):** `refhits_claims.ec_evidence` (the evidence codes of each EC, from its own description
+  tag and from the `Evidence=` of the `CATALYTIC ACTIVITY` lines that name it, united) and, in the reference table, `ec_evidence`,
+  `ec_experimental` and `kegg_ko`; the taxonomic scope of every database in the manifest, in the annotator's parameters and in its summary
+  (`REFERENCE_TAXON_SCOPE`, `TAXON_SCOPE_RECORD`); builder version 3 (the pre-flight refuses version 2 and the changed scope), rows
+  version 3. The entry-level `experimental` keeps T445's meaning: an experimental EC is no activity claim, so 487 entries have an
+  experimental EC and are not `experimental`, and 780 of the 3,763 `experimental` entries with an EC have no experimental EC.
+  The `DR   KO` parser is built and tested on a real record of release 2019_05, and finds nothing in the pinned file.
+
+## Outcome
+
+### Numbers (Acceptance)
+
+The pinned `uniprot_sprot_fungi.dat.gz` (release 2026_03, sha256 `f48c3750...`), rebuilt into `$SCRATCH/T490/refhits` by calling
+`bootstrap_refhits` (never `funsuite setup`; 307 s, DIAMOND 2.2.8), manifest `swissprot_fungi.ec_and_ko`:
+
+| | entries |
+| --- | --- |
+| Swiss-Prot Fungi references (each has `ec_evidence`, `ec_experimental` and `kegg_ko`, empty lists allowed) | 38,451 |
+| with an EC number | 17,090 (19,050 ECs, 6,910 with no tag at all) |
+| **with at least one experimental EC** (`ECO:0000269` on the EC's own `CATALYTIC ACTIVITY` line or description tag) | **3,470** (3,989 ECs); the card expected at most 7,099, the entries T270's flag marked experimental with an EC (checked: 7,099 on the builder-1 table of the main checkout), and all 3,470 are among them |
+| `experimental` (T445) and with an EC | 3,763; of them 780 have no experimental EC; 487 of the 3,470 are not `experimental` |
+| **with a KO cross-reference** | **0** |
+
+- **The KO gap.** The card said the builder drops `DR   KO; Kxxxxx; -.` lines; the pinned file has none. UniProt stopped writing the
+  KO cross-reference with release 2020_06 (ADH1_YEAST, entry version 212 of release 2020_05 has it, version 213 of 2020_06 and every
+  later one do not; the REST service of 2026_03 rejects `xref_ko`). The parser is built, strict (a `KO` line with no `K#####` id fails
+  the build) and tested on that real 2019_05 record, so a source that carries the lines is read; the pinned one gives `[]`. The entries
+  carry `DR   KEGG; <organism>:<gene>; -.` instead (27,117 entries): a KEGG gene, not a KO. **Card T496** (decision for the user,
+  recommendation B: KofamScan on the references at setup, after T492) is where a reference gets its KO; **T493's S2 support cannot rest
+  on this field until then.**
+- Builder 2 against builder 3, same pinned file: the four FASTA files and the four benchmark FASTA files have the same sha256, the
+  four `<db>.refs.tsv` differ only by the three keys (0 of 38,451 Swiss-Prot entries differ in any other key; MIBiG, MITE and FunBGCs
+  entries carry them as `null`), and `benchmark_excluded.tsv` is the same file. The leakage-free benchmark counts: Swiss-Prot Fungi 38,304
+  kept of 38,451 (130 leakage proteins, 17 neighbours at >= 95 % left out), MIBiG 39,846 of 40,007 (158, 3), MITE 512 of 519 (7, 0),
+  FunBGCs 6,278 of 6,425 (121, 26); `leakage_not_found` is empty. `built_sha256["refs"]` of the Swiss-Prot source is now `234e9de4...`.
+
+### Af293 regression (whole tree `GCF_000002655.1`, 1,066 genes; no level or role change expected, none found)
+
+Base (this branch's base commit, T445's builder-2 databases of `$SCRATCH/T445/refhits`) and branch (this code, the builder-3 databases)
+were both re-run on APFS clones of `results/GCF_000002655.1` (the main tree untouched) with `bgc_annotate` from the runner's own cache:
+every heavy annotator's cache matched its key (InterProScan, eggNOG, dbCAN, CUPP, DeepLoc, MEROPS, TCDB: 0 chunks run, the guard that
+refuses to run one never fired), `reference_homology` (DIAMOND, 24,617 rows) and reconciliation ran; peak 1.7 GB resident.
+
+- Genes: **0 of 1,066** `GeneAnnotation` records differ in any field (levels E1 31, E2 14, E3 984, E5 37 on both sides; no role, class,
+  `reaction_class`, flag, conflict, summary or evidence id changes); **0 of 53** BGC summaries differ; `reconciliation_version` equal.
+- Evidence tables: the other 14 are byte for byte the same. `reference_homology.tsv`: 24,617 rows on both sides, **0** non-qualifier
+  column differences, **0** rows whose qualifiers differ beyond the three new keys; the 9,314 Swiss-Prot rows carry a dict, a list and
+  `[]` for `kegg_ko`, the other 15,303 rows `null`. The annotator's summary differs by `taxon_scope` alone.
+- A11, measured on the branch (informational, nothing reads it yet): 25 genes have a `reaction_class` after T445 (it was 38 before); the
+  24 with a Swiss-Prot E1-candidate row have 46 distinct such references, 36 with at least one experimental EC and **10 whose ECs have
+  none** (`A0A1L9WLH9`, `A0A411PQN6`, `A0A4P8DJW8`, `W3XC32`, `C5FTN0`, ...): T474 can tell an EC that rests on an activity sentence
+  alone from one an experiment named.
+
+### Checks
+
+- `python -m pytest -m "not integration" -q` (this worktree's `src`): 6,311 passed, 115 deselected, 706 subtests (5 min 33 s); the two integration tests of
+  `tests/test_annotation_refhits.py` pass with DIAMOND (`FUNSUITE_MIBIG_BLAST_ENV`, `FUNSUITE_REFHITS_DIR` at the scratch databases).
+  `ruff check src workflow tests`: 0.
+- New: `tests/test_refhits_ec_evidence.py` (26 tests on whole real entries of the pinned file and a real 2019_05 record: ADH1_YEAST's
+  three ECs with their own codes, an EC experimental through its `CATALYTIC ACTIVITY` line alone, an untagged EC, a similarity code that
+  is never the experimental one, the entry flag unchanged, the KO parser, the manifest counts, the scope and its refusal), the fixture
+  `tests/fixtures/annotation/ec_evidence/`, the four `refs/*.refs.tsv` of `tests/fixtures/annotation/reference_homology/` regenerated
+  from the rebuild (same reference ids; builder-2 lines were first checked equal to the T445 rebuild's).
+- The card's Files named `tests/test_refhits_db.py` and `tests/test_reference_homology.py`, which do not exist: the tests are
+  `tests/test_annotation_refhits.py`, `tests/test_refhits_claims.py` and the new file. `setup_tools.py` and `defaults.py` needed no change:
+  the builder version drives the rebuild through the existing pre-flight, and no number moved.
+
+### Not done / open
+
+- **KO for the references: card T496** (decision for the user).
+- `funsuite setup --tools refhits` in the main checkout (only a scratch rebuild); a live Snakemake job; the web (no frontend change: the
+  qualifiers are free-form and `web/src` does not name them).
+- MIBiG's scope: `REFERENCE_TAXON_SCOPE["mibig"] = [4751]` is the scope of the fungal MIBiG 5 set of T491; this build still holds every
+  taxon of MIBiG 4.0 and the manifest says so in words, not as a restriction. T491 applies the scope.
+
+### Run it
+
+```bash
+funsuite setup --tools refhits            # once: rebuilds the reference databases (builder version 3); then check:
+funsuite setup --check-only --tools refhits
+python - <<'PY'
+import json, pathlib
+m = json.loads((pathlib.Path("third_party/refhits") / "manifest.json").read_text())
+print(m["builder_version"], m["reference_taxon_scope"], m["databases"]["swissprot_fungi"]["ec_and_ko"])
+PY
+funsuite refhits results/NC_007199.1      # refhits.tsv now has the ec_experimental column
+python -m pytest tests/test_refhits_ec_evidence.py tests/test_refhits_claims.py tests/test_annotation_refhits.py -q
+```

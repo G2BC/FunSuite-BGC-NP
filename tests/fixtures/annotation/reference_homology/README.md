@@ -36,8 +36,9 @@ Genuine data, trimmed, not a hand-written approximation. It exists so that `refe
   `bgc_annotate/raw/reference_homology/<chunk>/diamond_<db>.tsv`.
 - `refs/<db>.refs.tsv`: the installed metadata (`<ref id>\t<json>`) of every reference those rows name. Since T445 these are
   the lines of the databases of builder version 2 (the Swiss-Prot evidence read per claim, the two new keys
-  `experimental_claims` and `activity_claims` for every source), taken for the same reference ids from a rebuild of the four
-  pinned sources on 2026-10-28; DIAMOND's tables are unchanged.
+  `experimental_claims` and `activity_claims` for every source), and since T490 of builder version 3 (the three keys
+  `ec_evidence`, `ec_experimental` and `kegg_ko`: lists for Swiss-Prot, `null` for the other sources), taken for the same
+  reference ids from a rebuild of the four pinned sources on 2026-10-28; DIAMOND's tables are unchanged.
 - `sources/`: records of each source in its own layout, unchanged:
   - `mibig_json_4.0.tar.gz`: three entries, BGC0000355 (fumiquinazoline, fungal, functions with evidence), the first
     active entry whose gene function carries an empty evidence list (BGC0000016, bacterial) and the first pending entry
