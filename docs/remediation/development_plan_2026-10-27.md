@@ -58,6 +58,48 @@ Compute for the held-out genomes is separate machine time. A full five-step run 
      non-Eurotiomycete. The accessions are pinned in T441.
    - **PI:** T348, the class-map review, still gates T282. T386 (cd12148 as PF04082) is the PI's.
 
+## 0b. Annotation pack 2026-10-28 (decision 58: in front of every other open card)
+
+The pack is `annotation_pack_2026-10-28/README.md`: decisions U1–U8, measurements, a draft Methods text with verified references, and the relation to the existing board. Its task files are in `tasks/`. Ids T468–T470, T472 and T473 of the pack were renumbered T489–T493. **Next free id: T494.** About 45 agent-hours; the EC deliverable is T474 and the naming deliverable is T476.
+
+| # | Card | What | Lane | Effort |
+| --- | --- | --- | --- | --- |
+| 1 | T477 | MEROPS non-peptidase homologues (X.9nn) are not peptidases; S10 an E2 source | Bugs | M |
+| 2 | T478 | eggNOG 7 COG 'S' means "no COG assigned" and informs no level | Bugs | S |
+| 3 | T489 | ExPASy ENZYME pinned, EC normaliser, IUBMB accepted names | EC | S–M |
+| 4 | T490 | Swiss-Prot Fungi build: per-EC evidence codes and KEGG cross-references | EC | M |
+| 5 | T471 | HIT-EC v2.0.0 EC-predictor annotator, default-on (supersedes T286's ML slot in part) | EC | L |
+| 6 | T492 | KofamScan annotator (KO-specific adaptive thresholds) | EC | M |
+| 7 | T493 | KO specificity flags R1–R4, KO support S1/S2, a corroborated P4 | EC | M |
+| 8 | T474 | EC consensus across method families (P17) | EC | L |
+| 9 | T475 | Gene product: an informative input product is kept; FunSuite names only the rest | Naming | M |
+| 10 | T476 | Predicted product names (P18): ENZYME first, then a ranked ladder | Naming | L |
+| 11 | T491 | MIBiG 5.0rc1 fungal reference set for `reference_homology` | MIBiG | L |
+| 12 | T479 | KnownClusterBlast analogue eligibility and one-to-one similarity (from T444) | MIBiG | M |
+| 13 | T480 | BGC-level similarity to MIBiG 5.0rc1 fungal entries | MIBiG | M |
+| 14 | T481 | Localisation: partial-sequence flag, classical secretion, ER retention, GPI proxy | Localisation | M |
+| 15 | T482 | DeepTMHMM2 memory pre-flight, emulation record, full-length check; SignalP mode | Localisation | S–M |
+| 16 | T483 | GO hygiene and over-propagation tags | Orthology | M |
+| 17 | T485 | Transporters: subject coverage, a capped call without TM source, class 9 putative | Families | M |
+| 18 | T484 | TF and fused-gene-model review flags (no level change) | Families | M |
+| 19 | T486 | PF00135 carboxylesterase triad rule | Families | M |
+| 20 | T487 | Exact DIAMOND pin for reference homology, eggNOG seed identity, DIAMOND 2.1.24 exception (batch with T450) | Provenance | S |
+| 21 | T488 | Low-severity bundle | Provenance | M |
+
+**Lanes:**
+- Bugs: T477, T478.
+- EC: T489 → T490 → T471 → T492 → T493 → T474.
+- Naming: T475 (any time), then T476 after T474.
+- MIBiG: T491 → T480; T479 independent.
+- Localisation: T481, T482.
+- Rest: T483, T485, T484, T486 (after T477), T487 (with T450), T488.
+
+**Hot spots:**
+- `reconcile.py` / `annotation_policies.yaml`: stack in the order T477 → T478 → T489 → T493 → T474 → T475 → T476 → T485 → T484 → T480. Each bumps the policy version.
+- `setup_tools.py`: T489, T490, T491, T471, T492, T483.
+- `refhits_db.py`: T490 → T491 → T487.
+- `consolidation/models.py`: T474, T475, T480, T481.
+
 ## 1. Confirmed bugs (essential, small, they make everything after them measurable): about 5–6 h
 
 | # | Card | What | Audit | Effort |
@@ -391,4 +433,4 @@ Full text: `audit_2026-10-23/phase0_answers.md`. Every Af293 number is in-sample
 | T459 | The Af293 ground truth versioned in the repository with its citations (the T449 fixture) | S | T449 |
 | T460 | Metric reporting discipline in the benchmark reports | S | with T441 |
 
-Next free id: **T461**.
+Next free id: **T461** (then; T494 since the annotation pack of 2026-10-28, §0b).

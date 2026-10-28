@@ -267,6 +267,15 @@ never reimplement a wrapped tool's core algorithm; a missing binary/package/weig
      - T443c checks that the change splits no other curated cluster, and T449b's strict xfail stays as written (the three clusters apart).
    - **T462, ClassyFire** (as recommended): when the mirror answers with the stereo-free entity of a stereo InChIKey, the client accepts it, flagged. It records `matched_on: stereo_free_inchikey` with both keys, and the web says the class is of the compound without stereochemistry.
    - **T437–T441** (as recommended): T437 (and T438, whose decisions are all in §7 Q2 and decision 56) start from the plan's §7, the audit report and decisions 56–57. Their cards say that Claude Science's detailed texts were not read. T439–T441 wait for those texts and specs A/B in `audit_2026-10-23/`.
+58. **The annotation pack of 2026-10-28 (BGC Annotate improvements from the *R. edulis* comparison).** **Decided by the user on 2026-10-28.** The pack (Claude Science, against `main` `6121227e`) is in `annotation_pack_2026-10-28/` with 21 task files. Its provisional ids T468, T469, T470, T472 and T473 were taken, so they became T489, T490, T491, T492 and T493; T471 and T474–T488 keep theirs.
+   - **U1:** the improvement package WP1–WP9 of the comparison report is accepted.
+   - **U2:** EC consensus is essential; more EC sources are useful, and an EC predictor (HIT-EC, T471) joins the consensus. `GeneAnnotation.ec` holds consensus ECs only (T474).
+   - **U3:** product naming is high priority, after EC. Enzyme names come from ExPASy ENZYME (T489); other products come from a ranked method (T476). **An input product other than "hypothetical protein" / "uncharacterized protein" keeps its original product and gene name** (T475).
+   - **U4:** MIBiG moves to MIBiG 5 (5.0rc1 today, a flagged pre-release) with a fungal reference protein set, taxid 4751 (T491). KnownClusterBlast stays on antiSMASH's bundled 4.0 (decision 56).
+   - **U5:** Swiss-Prot stays Swiss-Prot Fungi; a same-day "Ascomycota only" instruction was withdrawn.
+   - **U6:** DeepLoc 2.1 stays on Fast; a same-day "use Accurate" instruction was withdrawn (ProtT5-XL is 11.3 GB and needed a VM of 24 GB or more).
+   - **U7:** not done: D2 (orthology-only genes capped at E4), D3 (MHR-only TF calls capped at E4), D6 (*R. edulis* as a validation genome).
+   - **U8:** the pack goes in front of every other open card (development plan §0b).
 
 ## Recommended order
 
