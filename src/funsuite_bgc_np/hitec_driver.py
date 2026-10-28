@@ -53,6 +53,7 @@ import sys
 import time
 import traceback
 import warnings
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -220,24 +221,42 @@ def score_windows(model: Any, rows: list[list[int]], batch_size: int) -> list[li
     return probabilities
 
 
-def run_batch(request: dict[str, Any]) -> dict[str, Any]:
-    """Answer ``request`` (module docstring) with one loaded model."""
+def configure_torch(threads: int) -> str:
+    """Set torch's thread pool to the job's allocation and return its version (the one place torch is imported besides the
+    model; a test replaces it)."""
+    import torch
+
+    torch.set_num_threads(max(threads, 1))
+    return str(torch.__version__)
+
+
+def run_batch(
+    request: dict[str, Any],
+    *,
+    load: Callable[[dict[str, Any]], tuple[Any, Any, list[list[str]]]] | None = None,
+    score: Callable[[Any, list[list[int]], int], list[list[float]]] | None = None,
+    configure: Callable[[int], str] | None = None,
+) -> dict[str, Any]:
+    """Answer ``request`` (module docstring) with one loaded model.
+
+    ``load``, ``score`` and ``configure`` default to :func:`load_upstream`, :func:`score_windows` and
+    :func:`configure_torch`; the unit tier passes stand-ins for the three, which are the only places torch is used.
+    """
+    load, score, configure = load or load_upstream, score or score_windows, configure or configure_torch
     version = int(request.get("version", 1))
     if version > PROTOCOL_VERSION:
         raise BatchError(f"the request is format version {version}, this driver speaks up to {PROTOCOL_VERSION}")
-    import torch
-
     threads = int(request.get("threads") or 1)
-    torch.set_num_threads(max(threads, 1))
+    torch_version = configure(threads)
     started = time.monotonic()
-    model, tokenizer, labels = load_upstream(request)
+    model, tokenizer, labels = load(request)
     min_probability = float(request["min_probability"])
     max_tokens = int(request["max_tokens"])
     stride = int(request["stride"])
     batch_size = max(int(request.get("batch_size") or 1), 1)
     if max_tokens + 1 > MODEL_POSITIONS:
         raise BatchError(f"max_tokens {max_tokens} leaves no room for the beginning-of-sequence token in {MODEL_POSITIONS} positions")
-    print(f"HIT-EC loaded in {time.monotonic() - started:.1f} s (torch {torch.__version__}, {threads} thread(s))", flush=True)
+    print(f"HIT-EC loaded in {time.monotonic() - started:.1f} s (torch {torch_version}, {threads} thread(s))", flush=True)
     sequences = list(request["sequences"])
     proteins: list[dict[str, Any]] = []
     scored = 0
@@ -251,7 +270,7 @@ def run_batch(request: dict[str, Any]) -> dict[str, Any]:
             continue
         starts = window_starts(len(tokens), max_tokens, stride)
         rows = [model_input(tokens[start : start + max_tokens]) for start in starts]
-        merged = merge_windows(score_windows(model, rows, batch_size))
+        merged = merge_windows(score(model, rows, batch_size))
         entry["n_windows"] = len(starts)
         entry["levels"] = protein_levels(merged, labels, min_probability)
         proteins.append(entry)
@@ -261,7 +280,7 @@ def run_batch(request: dict[str, Any]) -> dict[str, Any]:
             print(f"HIT-EC scored {number} of {len(sequences)} protein(s) ({windows_total} window(s))", flush=True)
     return {
         "version": PROTOCOL_VERSION,
-        "torch": torch.__version__,
+        "torch": torch_version,
         "python": sys.executable,
         "threads": threads,
         "proteins": proteins,

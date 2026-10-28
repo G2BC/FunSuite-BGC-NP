@@ -8,7 +8,8 @@ translations, one run per distinct sequence key and cache key, the chunks, the c
 tool-run record. The built annotators register themselves when :mod:`funsuite_bgc_np.bgc_annotate` is imported:
 ``antismash_harvest`` (T267), ``interproscan_ingest`` (T268, T316), ``context_ingest`` (T269), ``reference_homology``
 (T270), ``eggnog_mapper`` (T271), ``dbcan`` (T272), ``merops`` (T273), ``tcdb`` (T274), ``localization`` (T275),
-``transcription_factors`` (T276), ``catalytic_integrity`` (T277) and ``p450`` (T278), run by default (decision 38),
+``transcription_factors`` (T276), ``catalytic_integrity`` (T277), ``p450`` (T278) and ``ec_predictor_hitec`` (T471, HIT-EC
+2.0.0, which ``--no-hitec`` turns off), run by default (decision 38),
 and the opt-in ``cupp`` (T339), run only when asked for (:func:`opt_in_annotator_names`, :func:`with_opt_in`). A run
 with none writes a report that says no annotator ran (status ``no_annotator_run``), never placeholder evidence.
 

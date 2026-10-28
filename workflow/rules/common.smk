@@ -450,7 +450,14 @@ CONSOLIDATION_CONFIG_KEYS = (
 #: Keys of the `bgc_annotate:` section: exactly what the bgc_annotate rule reads, the opt-in switch
 #: of each opt-in annotator (`bgc_annotate.cupp.enabled`, T339) and the off switch of the HIT-EC annotator
 #: (`bgc_annotate.hitec.enabled: false`, T471).
-BGC_ANNOTATE_CONFIG_KEYS = ("strategy", "cupp", "hitec", "threads", "mem_mb", "time_min")
+BGC_ANNOTATE_CONFIG_KEYS = (
+    "strategy",
+    "cupp",
+    "hitec",
+    "threads",
+    "mem_mb",
+    "time_min",
+)
 #: Keys of the `bgc_annotate.cupp:` section: the opt-in switch (T339).
 BGC_ANNOTATE_CUPP_KEYS = ("enabled",)
 #: Keys of the `bgc_annotate.hitec:` section: the switch of the default-on EC predictor (T471).

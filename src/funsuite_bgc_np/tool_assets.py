@@ -21,7 +21,8 @@ The two bases (board decision 23, T131: both stay, and this is the rule that tel
   code clones and the data, models and databases ``funsuite setup`` downloads for them (antiSMASH
   databases, BGC-MAC/BGC-MAP, CoreFinder, f-BGM, InterProScan, MASPR, NP-Classifier, Stachelhaus-NN,
   BGC Annotate's characterized references (``refhits``, T270), its dbCAN databases (``dbcan``, T272), the CUPP release of
-  its opt-in ``cupp`` annotator (``cupp``, T339: the binaries and library of a Zenodo archive), its MEROPS database
+  its opt-in ``cupp`` annotator (``cupp``, T339: the binaries and library of a Zenodo archive), the HIT-EC checkpoint and code (``hitec``, T471: a
+  release asset and four files of a tag archive), its MEROPS database
   (``merops``, T273), its TCDB database (``tcdb``, T274), the NCBI Taxonomy index (``taxdump``, T458), and the CASSIS, SMIPS and starfish
   clones).
 * :data:`HOME`, ``~/.funsuite/``: what belongs to the user and is not tied to a checkout, that is

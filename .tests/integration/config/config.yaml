@@ -44,6 +44,7 @@ tools:
     - "transcription_factors"
     - "catalytic_integrity"
     - "p450"
+    - "ec_predictor_hitec"
   chemical_structure:
     - "chemical_structure"
   chemical_classification:
