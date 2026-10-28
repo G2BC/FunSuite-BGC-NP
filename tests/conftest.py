@@ -11,7 +11,9 @@
 * ``integration``: needs something the unit tier lacks (an upstream clone, weights or
   databases from ``funsuite setup``, a per-tool env such as RAIChU's, the network, real genomes
   or results, or an opt-in variable for a run of minutes). These tests keep their skip-guards,
-  which name what is missing.
+  which name what is missing. The Af293 ones read a real results tree
+  (``FUNSUITE_AF293_RESULTS``, ``test_af293_regression.py``, T449) or the RefSeq GFF3
+  (``FUNSUITE_AF293_GFF3``): ``tests/fixtures/af293/README.md``.
 
 CI runs ``pytest -m "not integration"``. A skip in that selection would hide lost coverage
 behind a green run, so a skip outside the integration tier is reported as a failure.
