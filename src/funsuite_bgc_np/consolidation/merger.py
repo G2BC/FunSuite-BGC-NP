@@ -20,6 +20,7 @@ from .consolidator import (
     sweep_consensus_windows,
     validate_captain_max_distance_bp,
 )
+from .detector_support import compute_gene_support
 from .models import (
     CassisBoundaryEvidence,
     ConsolidatedBGC,
@@ -472,6 +473,10 @@ class ConsensusMerger:
                     is_core=g_data["is_core"],
                     domains=g_data["domains"],
                     origins=g_data["origins"],
+                    # Which detectors predicted the gene, by type (T443 a): a record only, the genes above are unchanged
+                    detector_support=compute_gene_support(
+                        g_data["locus_tag"], g_data["start"], g_data["end"], predictions
+                    ),
                 )
             )
 

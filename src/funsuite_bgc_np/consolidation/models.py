@@ -519,6 +519,74 @@ class GeneAnnotation(BaseModel):
         return self
 
 
+#: The types of BGC Mining detector (T443 part a, board decision 56): the five kinds of evidence a tool gives for a gene
+#: being in a cluster. ``rule_hmm`` antiSMASH, ``curated_homology`` FunBGCeX, ``learned`` f-BGM, ``promoter`` CASSIS
+#: (``cassis.pl`` and antiSMASH's own ``--cassis``), ``anchor`` icsbgc. The table of tools is
+#: :data:`funsuite_bgc_np.consolidation.detector_support.DETECTOR_TYPE_BY_TOOL_KEY`.
+DetectorType = Literal["rule_hmm", "curated_homology", "learned", "promoter", "anchor"]
+DETECTOR_TYPES: tuple[str, ...] = get_args(DetectorType)
+#: ``method`` of every per-gene support vector and of ``metadata["gene_support"]``: FunSuite's own reading of the tools' outputs.
+GENE_SUPPORT_METHOD = heuristic_method("gene-detector-support")
+
+
+class GeneDetector(BaseModel):
+    """One detector that put a gene inside one of its predictions (``GeneSupport.detectors``, T443 a).
+
+    ``tool_name`` is the name ``ConsolidatedBGC.tool_predictions`` uses (``antiSMASH_8``, ``f-BGM``, ``FunBGCeX``,
+    ``CASSIS``, ``icsbgc``) and ``detector_type`` its type; one tool can appear twice, with two types (antiSMASH's region
+    is ``rule_hmm``, a CASSIS subregion it kept is ``promoter``). ``detector_type`` is ``null`` for a tool the
+    support rule does not classify, which counts nowhere. ``prediction_ids`` are the ``original_id`` of the tool's
+    predictions that contain the gene (a CASSIS subregion of antiSMASH is ``<region>:cassis:<anchor>``) and
+    ``membership`` says how: ``listed`` (the tool names the gene), ``span`` (the gene lies wholly inside the
+    prediction's span), or both.
+    """
+
+    model_config = ConfigDict(extra="ignore")
+
+    tool_name: str
+    detector_type: DetectorType | None = None
+    prediction_ids: list[str] = Field(default_factory=list)
+    membership: list[Literal["listed", "span"]] = Field(default_factory=list)
+
+
+class GeneSupport(BaseModel):
+    """Which BGC Mining detectors put a gene inside one of their predictions (T443 part a, decision 56).
+
+    A FunSuite heuristic over the tools' own predictions (``method``), recorded for every gene of a consensus BGC and
+    changing nothing else: the envelope, the tier, ``is_core`` and the genes of a BGC are what they were. ``support_types``
+    are the distinct detector types in the canonical order of :data:`DETECTOR_TYPES` (``promoter`` counted: the types of a
+    boundary); ``tier_types`` are the types a tier would count (``promoter`` folded into ``rule_hmm``,
+    ``metadata.gene_support.tier_fold``). Both are empty for a gene of the envelope that no detector predicts (a gene that
+    only overlaps the envelope's edge). Whether a gene is in the core extent (``in_core``, ``core_basis``) is part (b)'s: this
+    record does not say.
+    """
+
+    model_config = ConfigDict(extra="ignore")
+
+    method: MethodLabel = GENE_SUPPORT_METHOD
+    support_types: list[DetectorType] = Field(default_factory=list)
+    tier_types: list[DetectorType] = Field(default_factory=list)
+    detectors: list[GeneDetector] = Field(default_factory=list)
+
+
+class GeneSupportMetadata(BaseModel):
+    """``ConsolidatedSampleReport.metadata["gene_support"]`` (T443 a): the rule the per-gene vectors followed.
+
+    ``rule_version`` is :data:`~funsuite_bgc_np.consolidation.detector_support.GENE_SUPPORT_RULE_VERSION`;
+    ``detector_types`` has one entry for every detector whose predictions the consolidation merged, its type or ``null``
+    for a tool the rule does not classify (counted nowhere, never guessed); ``tier_fold`` maps the types a tier counts
+    in place of another; ``membership`` says what "inside a prediction" meant. Absent in a report written before T443.
+    """
+
+    model_config = ConfigDict(extra="ignore")
+
+    rule_version: str
+    method: MethodLabel
+    detector_types: dict[str, DetectorType | None] = Field(default_factory=dict)
+    tier_fold: dict[str, DetectorType] = Field(default_factory=dict)
+    membership: str
+
+
 class GeneFeature(BaseModel):
     """Consolidated gene feature inside a biosynthetic gene cluster.
 
@@ -542,6 +610,10 @@ class GeneFeature(BaseModel):
     annotations: dict[str, Any] = Field(default_factory=dict)
     domains: list[dict[str, Any]] = Field(default_factory=list)
     origins: list[ToolEvidence] = Field(default_factory=list)
+    # Which BGC Mining detectors put the gene inside one of their predictions, by type (T443 part a, decision 56): written
+    # by the consolidation for every gene it makes; ``null`` is "not recorded" (a report written before it), never "no
+    # detector" (that is a ``GeneSupport`` with empty lists).
+    detector_support: GeneSupport | None = None
     # BGC Annotate's summary of the gene (T263, spec §2.2): never written by the consolidation (``null`` in
     # ``fungi_bgc_consolidated.json``); the server's merge puts it here from ``bgc_annotate/bgc_annotate.json``.
     annotation: GeneAnnotation | None = None
@@ -2203,7 +2275,8 @@ class ConsolidatedSampleReport(BaseModel):
     # ``metadata["mibig_blast"]`` (T431) follows ``MibigBlastMetadata`` (the MIBiG search ran or was skipped, and why) and
     # ``metadata["corefinder"]`` is ``{"status": "completed" | "skipped" | "failed", ...}`` (written by
     # ``ConsolidationEngine.run_and_integrate_corefinder``; absent when CoreFinder was not asked for or ran by the
-    # Snakemake ``corefinder_annotation`` route).
+    # Snakemake ``corefinder_annotation`` route) and ``metadata["gene_support"]`` (T443 a) follows ``GeneSupportMetadata``
+    # (the rule version of the per-gene detector support; absent in a report written before it).
     metadata: dict[str, Any] = Field(default_factory=dict)
     # BGC Mining's status level (T452); ``None`` = a report written before it ("not recorded", never inferred).
     step_status: StepStatus | None = None
@@ -2217,6 +2290,8 @@ class ConsolidatedSampleReport(BaseModel):
             MibigBlastMetadata.model_validate(value["mibig_blast"])
         if value.get("corefinder") is not None:
             CorefinderMetadata.model_validate(value["corefinder"])
+        if value.get("gene_support") is not None:
+            GeneSupportMetadata.model_validate(value["gene_support"])
         return value
 
 

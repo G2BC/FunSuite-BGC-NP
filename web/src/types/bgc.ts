@@ -292,6 +292,56 @@ export interface BgcAnnotateStates {
 }
 
 /**
+ * The types of BGC Mining detector (T443 part a, decision 56; data dictionary §3.A): `rule_hmm` antiSMASH,
+ * `curated_homology` FunBGCeX, `learned` f-BGM, `promoter` CASSIS (`cassis.pl` and antiSMASH's `--cassis`) and `anchor`
+ * icsbgc. CASSIS counts as a type for boundaries only: a tier folds `promoter` into `rule_hmm`
+ * (`ConsolidatedSampleReport.metadata.gene_support.tier_fold`). Provisional values: the PI may revise them.
+ */
+export type DetectorType = 'rule_hmm' | 'curated_homology' | 'learned' | 'promoter' | 'anchor';
+
+/**
+ * One detector that put a gene inside one of its predictions (`GeneSupport.detectors`, T443 a; data dictionary §3.A2).
+ * `detector_type` is `null` for a tool the support rule does not classify, which counts nowhere. `prediction_ids` are the
+ * tool's `original_id`s that contain the gene (a CASSIS subregion of antiSMASH is `<region>:cassis:<anchor>`);
+ * `membership` is `listed` (the tool names the gene) and/or `span` (the gene lies wholly inside the prediction's span).
+ */
+export interface GeneDetector {
+  tool_name: string;
+  detector_type?: DetectorType | null;
+  prediction_ids: string[];
+  membership: Array<'listed' | 'span'>;
+}
+
+/**
+ * Which BGC Mining detectors put a gene inside one of their predictions, by type (`GeneFeature.detector_support`, T443 a;
+ * data dictionary §3.A). A FunSuite heuristic over the tools' predictions (`method`) and a record only: the envelope, the
+ * tier and `is_core` do not depend on it, and it does not say whether the gene is in a core extent. `support_types` counts
+ * `promoter`; `tier_types` is the same list with `promoter` folded into `rule_hmm`. Both are empty for a gene of the
+ * envelope that no detector predicted (a gene that only overlaps its edge). A gene whose `detector_support` is
+ * absent or `null` was not recorded (a report written before T443), which is not "no detector".
+ */
+export interface GeneSupport {
+  method: MethodLabel;
+  support_types: DetectorType[];
+  tier_types: DetectorType[];
+  detectors: GeneDetector[];
+}
+
+/**
+ * `ConsolidatedSampleReport.metadata.gene_support` (T443 a; data dictionary §1.G): the rule the genes' `detector_support`
+ * followed. `detector_types` has one entry for every detector merged, `null` for a tool the rule does not classify;
+ * `tier_fold` is `{ promoter: 'rule_hmm' }`; `membership` says what "inside a prediction" meant. Absent in a report written
+ * before T443. Not yet in `ReportMetadata`: the first view that reads it adds the key there.
+ */
+export interface GeneSupportMetadata {
+  rule_version: string;
+  method: MethodLabel;
+  detector_types: Record<string, DetectorType | null>;
+  tier_fold: Record<string, DetectorType>;
+  membership: string;
+}
+
+/**
  * A consolidated gene. Its identity is the input file's (decision 34, T261): the locus tag, the `gene_name` and
  * `product` labels (identity, never evidence), the coordinates and the strand. No functional annotation of the
  * input file reaches it; BGC Annotate's `annotation` is the pipeline's own.
@@ -311,6 +361,8 @@ export interface GeneFeature {
   annotations?: JsonObject;
   domains?: DomainFeature[];
   origins?: ToolEvidence[];
+  /** Which BGC Mining detectors put the gene inside one of their predictions, by type (T443 a); absent or `null` is "not recorded" (a report written before it), not "no detector". */
+  detector_support?: GeneSupport | null;
   /** BGC Annotate's summary of the gene (T263); null in the consolidated report, set by the server's merge. */
   annotation?: GeneAnnotation | null;
 }
