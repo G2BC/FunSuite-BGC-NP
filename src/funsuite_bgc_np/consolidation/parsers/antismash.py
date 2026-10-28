@@ -81,6 +81,9 @@ def _kcb_top_hit(
         "compound": reference.get("description"),
         "cluster_type": reference.get("cluster_type"),
         "similarity": parts.get("similarity"),
+        # The reference cluster's gene count: the JSON's ``tags`` are the reference locus tags KnownClusterBlast's similarity
+        # divides by (``clusters[label].tags``, core.py:517). Absent from an older JSON, then ``None`` (T479).
+        "ref_genes_total": len(reference["tags"]) if isinstance(reference.get("tags"), list) else None,
     }
     record.update({key: parts.get(key) for key in _KCB_SCORE_FIELDS})
     score_parts = [parts.get(k) for k in ("hits", "core_bonus", "core_gene_hits", "synteny_score")]

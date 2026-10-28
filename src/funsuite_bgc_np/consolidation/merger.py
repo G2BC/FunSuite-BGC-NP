@@ -22,6 +22,7 @@ from .consolidator import (
 )
 from .core_extent import apply_core_to_genes, compute_core_extent, envelope_extent
 from .detector_support import compute_gene_support
+from .mibig_label import LabelRule, annotate_hit, choose_analogue, pairs_no_gene_of_bgc
 from .models import (
     BgcAnchor,
     CassisBoundaryEvidence,
@@ -126,15 +127,41 @@ def part_reference_family(
     return family, sorted(unplaced - held)
 
 
-def mibig_hit_score(hit: dict[str, Any]) -> float:
-    """Return the ``similarity`` percentage of a ``MibigHit`` record, whatever produced it.
+def judge_mibig_hits(
+    predictions: Sequence[RawBGC], evidences: Sequence[ToolEvidence], genes: Sequence[GeneFeature]
+) -> dict[str, Any] | None:
+    """The MIBiG analogue of one consolidated BGC, and the judged hits kept in its tool predictions' evidence (T479).
 
-    antiSMASH's KnownClusterBlast similarity (read from its JSON, or computed by
-    ``mibig_blast.py``'s port of the same algorithm). FunBGCeX's "Similarity score" is not one:
-    its FunBGCs entry lives in ``funbgcs_similar_bgc`` and is never compared with a MIBiG hit (T134).
+    ``evidences`` are the predictions' ``ToolEvidence`` in the same order. For each prediction with a rank-1 hit
+    (``RawBGC.mibig_top_hit``) the hit is judged against this BGC's own genes and the prediction's core genes
+    (:func:`~funsuite_bgc_np.consolidation.mibig_label.annotate_hit`); the prediction's evidence then holds it, and the
+    ranked hits FunSuite's search kept after it, as ``metadata["mibig_hits"]`` (an antiSMASH prediction held none until now,
+    so ``tool_predictions_ranked_first`` of BGC Annotate's ``mibig_hit`` could not name it). Nothing of a ``RawBGC`` is
+    changed, because a split BGC's parts share their predictions (T443 part c) and judge the same hit for different genes.
+    The analogue is :func:`~funsuite_bgc_np.consolidation.mibig_label.choose_analogue` over the rank-1 hits, leaving out a
+    hit none of whose recorded pairs is a gene of this BGC: the prediction spans a split BGC (T443 part c), the hit belongs to
+    the part that holds the paired genes, and the other part has no hit.
     """
-    value = hit.get("similarity")
-    return float(value) if value is not None else 0.0
+    rule = LabelRule.from_defaults()
+    bgc_genes = {gene.locus_tag for gene in genes}
+    firsts: list[dict[str, Any]] = []
+    for prediction, evidence in zip(predictions, evidences, strict=True):
+        first = prediction.mibig_top_hit
+        if not first:
+            continue
+        core = set(prediction.core_genes or [])
+        judged_first = annotate_hit(first, bgc_genes=bgc_genes, core_genes=core, rule=rule)
+        kept = prediction.metadata.get("mibig_hits")
+        later = [hit for hit in kept[1:] if isinstance(hit, dict)] if isinstance(kept, list) else []
+        evidence.metadata["mibig_hits"] = [
+            judged_first,
+            *(annotate_hit(hit, bgc_genes=bgc_genes, core_genes=core, rule=rule) for hit in later),
+        ]
+        if pairs_no_gene_of_bgc(judged_first):
+            continue  # every pair lies on another part of a split BGC: it stays in the evidence above, but is no hit of THIS BGC
+        firsts.append(judged_first)
+    chosen = choose_analogue(firsts)
+    return dict(chosen) if chosen is not None else None
 
 
 #: The gene kinds ``GeneFeature.function`` holds: antiSMASH's own vocabulary (its region GenBank's ``gene_kind``),
@@ -366,22 +393,13 @@ class ConsensusMerger:
         # Lossless tool predictions (Zero Data Loss)
         tool_evidences: list[ToolEvidence] = [p.to_evidence() for p in predictions]
 
-        # Check top MIBiG hit across predictions (favouring highest similarity, then the
-        # KnownClusterBlast cumulative ``blast_score``). Every ``mibig_top_hit`` is a MIBiG hit
-        # (antiSMASH's KnownClusterBlast or FunSuite's search): FunBGCeX's own FunBGCs entry is
+        # The BGC's MIBiG analogue (T479, board decisions 56 and 58, comparison rows C14-C16). Each tool prediction's rank-1 hit is
+        # judged for THIS BGC (its coverage metrics, its one-to-one similarity, whether it may name the BGC) and every kept ranked
+        # hit stays in that prediction's evidence; the BGC's ``mibig_top_hit`` is the hit that may name it with the highest
+        # KnownClusterBlast score, else the best hit by the same key as evidence only (``label_eligible`` false). Every
+        # ``mibig_top_hit`` is a MIBiG hit (antiSMASH's KnownClusterBlast or FunSuite's search): FunBGCeX's own FunBGCs entry is
         # carried apart, below, and never takes part in this comparison (T134).
-        top_mibig: dict[str, Any] | None = None
-        for p in predictions:
-            if p.mibig_top_hit:
-                if top_mibig is None:
-                    top_mibig = p.mibig_top_hit
-                else:
-                    cur_sim = mibig_hit_score(top_mibig)
-                    new_sim = mibig_hit_score(p.mibig_top_hit)
-                    cur_bit = top_mibig.get("blast_score") or 0.0
-                    new_bit = p.mibig_top_hit.get("blast_score") or 0.0
-                    if (new_sim, new_bit) > (cur_sim, cur_bit):
-                        top_mibig = p.mibig_top_hit
+        top_mibig = judge_mibig_hits(predictions, tool_evidences, genes)
 
         # FunBGCeX's "Similar BGC" (an entry of the FunBGCs database, not MIBiG): the record with
         # the highest similarity when several FunBGCeX predictions were merged into this BGC.

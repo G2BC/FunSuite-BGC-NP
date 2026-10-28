@@ -244,6 +244,20 @@ class TestScoring:
         assert top["method"] == KCB_METHOD
         assert top["data_version"] == "4.0"
 
+
+    def test_every_hit_records_the_size_of_its_reference_cluster(self, gliotoxin_inputs: dict):
+        """T479: ``ref_genes_total`` is ``len(tags)`` of ``clusters.txt``, the denominator of KnownClusterBlast's similarity,
+        which no pairing records; the one-to-one similarity and the label eligibility need it (record format 3)."""
+        from funsuite_bgc_np.mibig_blast import KCB_RECORD_FORMAT
+
+        ranked = score_knownclusterblast_hits(
+            gliotoxin_inputs["hits"], gliotoxin_inputs["clusters"], gliotoxin_inputs["lengths"], gliotoxin_inputs["core_genes"],
+            data_version="4.0",
+        )["gliotoxin"]
+        clusters = gliotoxin_inputs["clusters"]
+        assert KCB_RECORD_FORMAT == 3
+        assert [h["ref_genes_total"] for h in ranked] == [len(clusters[f"{h['accession']}_{h['cluster_label']}"].tags) for h in ranked]
+        assert all(h["ref_genes_total"] >= 1 for h in ranked)
     def test_scorer_and_antismash_parser_emit_the_same_record(self, gliotoxin_inputs: dict):
         ranked = score_knownclusterblast_hits(
             gliotoxin_inputs["hits"],

@@ -100,9 +100,11 @@ KCB_ALGORITHM_VERSION = "8.0.4"
 KCB_METHOD = f"upstream:antismash-kcb-algorithm@{KCB_ALGORITHM_VERSION}"
 #: Shape of the hit records a summary's ``bgcs`` hold. 2 (T164): every ``synteny_genes`` pair also carries
 #: the reference gene's ``target_start`` / ``target_end`` / ``target_strand``; a summary written before has
-#: no ``record_format`` and its pairs have none of them. It is a reuse field (:data:`MIBIG_REUSE_FIELDS`):
-#: the same search made by the older code would give rankings without the positions.
-KCB_RECORD_FORMAT = 2
+#: no ``record_format`` and its pairs have none of them. 3 (T479): the record also carries ``ref_genes_total``, the
+#: reference cluster's gene count (``len(tags)``, the denominator of ``similarity``), which the one-to-one similarity and
+#: the label eligibility of ``consolidation.mibig_label`` need and no pairing gives. It is a reuse field
+#: (:data:`MIBIG_REUSE_FIELDS`): the same search made by the older code would give rankings without them.
+KCB_RECORD_FORMAT = 3
 #: Exclusive lower bounds antiSMASH applies to KnownClusterBlast hits (known.py:119-121).
 KCB_MIN_PERC_IDENTITY = 45
 KCB_MIN_SEQ_COVERAGE = 40.0
@@ -986,6 +988,7 @@ def kcb_hit_record(
         "compound": reference.description,
         "cluster_type": reference.cluster_type,
         "similarity": score.similarity,
+        "ref_genes_total": len(reference.tags),
         "score": score.score,
         "hits": score.hits,
         "core_gene_hits": score.core_gene_hits,

@@ -38,6 +38,7 @@ from funsuite_bgc_np.bgc_annotate.context_ingest import (
     split_method,
 )
 from funsuite_bgc_np.consolidation.merger import ConsensusMerger
+from funsuite_bgc_np.consolidation.mibig_label import LabelRule, annotate_hit
 from funsuite_bgc_np.consolidation.models import BgcAnnotateReport
 from funsuite_bgc_np.consolidation.parsers.base import RawBGC
 from funsuite_bgc_np.consolidation.parsers.corefinder import CoreFinderParser
@@ -166,8 +167,12 @@ class TestTheRows:
             hit = bgc["mibig_top_hit"]
             rows = [r for r in by_type["mibig_hit"] if r["bgc_id"] == bgc["consolidated_id"]]
             if hit:
-                assert [r["method"] for r in rows] == [hit["method"]] and rows[0]["feature_id"] == f"MIBiG:{hit['accession']}"
-                assert rows[0]["db_name"] == "MIBiG" and rows[0]["db_version"] == hit["data_version"]
+                # the BGC's top hit is one row (top_hit), and since T479 each accession a tool prediction ranked first is another
+                top = [r for r in rows if r["qualifiers"]["top_hit"]]
+                assert [r["method"] for r in top] == [hit["method"]] and top[0]["feature_id"] == f"MIBiG:{hit['accession']}"
+                assert top[0]["db_name"] == "MIBiG" and top[0]["db_version"] == hit["data_version"]
+                ranked = {p["metadata"]["mibig_hits"][0]["accession"] for p in bgc["tool_predictions"] if p["metadata"].get("mibig_hits")}
+                assert {r["feature_id"] for r in rows} == {f"MIBiG:{a}" for a in ranked | {hit["accession"]}}
             else:
                 assert rows == []
             entry = bgc["funbgcs_similar_bgc"]
@@ -212,7 +217,10 @@ class TestTheRows:
         assert prediction["original_id"] in ranked_first
         sample = _tree(tmp_path, report)
         result = _run(sample)
-        (row,) = [r for r in _table(sample, bgc=True) if r["feature_type"] == "mibig_hit" and r["bgc_id"] == bgc["consolidated_id"]]
+        (row,) = [
+            r for r in _table(sample, bgc=True)
+            if r["feature_type"] == "mibig_hit" and r["bgc_id"] == bgc["consolidated_id"] and r["feature_id"] == f"MIBiG:{hit['accession']}"
+        ]
         assert (row["method"], row["tool"], row["tool_version"]) == (hit["method"], "antismash-kcb-algorithm", "8.0.4")
         assert row["qualifiers"]["source"].startswith("consolidation's MIBiG search")
         assert row["qualifiers"]["tool_predictions_ranked_first"] == ranked_first
@@ -222,6 +230,113 @@ class TestTheRows:
         sample, _report_ = fixture_run
         text = (sample / step_reports.bgc_annotate_evidence_table(ANNOTATOR, bgc=True)).read_text(encoding="utf-8").lower()
         assert "smiles" not in text  # MIBiG and FunBGCs hits are names only (D4)
+
+
+# --------------------------------------------------------------------------- MIBiG hits: eligibility and known_cluster (T479)
+
+#: Gene counts of the references of the fixture's rank-1 hits (MIBiG 4.0's KnownClusterBlast set: ``len(tags)``; a hit ranked
+#: after the first is given 8 here).
+REFERENCE_SIZES = {"BGC0002162.3": 2, "BGC0002272.2": 6, "BGC0001609.4": 8, "BGC0000355.5": 5}
+
+
+#: The fixture's BGCs hold 27 and 37 genes; a floor of 0.10 lets the 5-of-5 fumiquinazoline hit name its BGC (5 of 27 = 0.19).
+TEST_RULE = LabelRule(3, True, 0.10, 0.50)
+
+
+def _as_judged_by_the_consolidation(report: dict[str, Any], rule: LabelRule = TEST_RULE) -> dict[str, Any]:
+    """The fixture's report as BGC Mining writes it since T479: each rank-1 hit and each top hit judged for its BGC."""
+    report = copy.deepcopy(report)
+    report["metadata"]["mibig_blast"] = {
+        "status": "completed",
+        "method": "upstream:antismash-kcb-algorithm@8.0.4",
+        "summary": "MIBiG search: 3 candidate BGC(s) ranked by antiSMASH KnownClusterBlast scoring",
+        "outcome": "ranked",
+        "bgcs_ranked": 3,
+    }
+    for bgc in report["bgcs"]:
+        genes = {g["locus_tag"] for g in bgc["genes"]}
+        core = {g["locus_tag"] for g in bgc["genes"] if g["is_core"]}
+
+        def judge(hit: dict[str, Any], genes: set[str] = genes, core: set[str] = core) -> dict[str, Any]:
+            return annotate_hit({**hit, "ref_genes_total": REFERENCE_SIZES.get(hit["accession"], 8)}, bgc_genes=genes, core_genes=core, rule=rule)
+
+        for prediction in bgc["tool_predictions"]:
+            prediction["metadata"]["mibig_hits"] = [judge(h) for h in prediction["metadata"].get("mibig_hits") or []]
+        if bgc["mibig_top_hit"]:
+            bgc["mibig_top_hit"] = judge(bgc["mibig_top_hit"])
+    return report
+
+
+class TestMibigLabel:
+    def _mibig(self, tmp_path, report):
+        sample = _tree(tmp_path, report)
+        result = _run(sample)
+        assert _run_of(result).status == "done"
+        rows = [r for r in _table(sample, bgc=True) if r["feature_type"] == "mibig_hit"]
+        return rows, _summary(result)["sources"]["mibig"]
+
+    def test_a_report_written_before_t479_records_no_eligibility_and_none_is_inferred(self, tmp_path):
+        rows, summary = self._mibig(tmp_path, _report())
+        assert rows and not any("label_eligible" in r["qualifiers"] for r in rows)
+        known = summary["known_cluster"]
+        assert set(known) == {"not_recorded", "not_assessed"}  # the report records no MIBiG search either (before T431)
+        assert known["not_recorded"]["bgcs"] == ["BGC_007_NC_007199.1", "BGC_008_NC_007199.1"]
+        assert summary["top_hit_label_eligible"] == {"not_recorded": 2} and summary["mibig_search"] == "not_recorded"
+
+    def test_each_tool_predictions_first_hit_is_a_row_and_the_top_hit_is_marked(self, tmp_path):
+        rows, summary = self._mibig(tmp_path, _as_judged_by_the_consolidation(_report()))
+        gliotoxin = {r["feature_id"]: r["qualifiers"] for r in rows if r["bgc_id"] == "BGC_007_NC_007199.1"}
+        assert set(gliotoxin) == {"MIBiG:BGC0002162.3", "MIBiG:BGC0002272.2", "MIBiG:BGC0001609.4"}
+        assert [a for a, q in gliotoxin.items() if q["top_hit"]] == ["MIBiG:BGC0002162.3"]
+        assert gliotoxin["MIBiG:BGC0002272.2"]["tool_predictions_ranked_first"] == ["BGC7"]
+        assert summary["mibig_hit_rows"] == len(rows) == 4 and summary["bgcs_with_a_hit"] == 2
+        # the metrics and the verdict are the consolidation's, copied unchanged beside antiSMASH's score
+        sesterfisherol = gliotoxin["MIBiG:BGC0002162.3"]
+        assert sesterfisherol["similarity"] == 100 and sesterfisherol["ref_genes_total"] == 2
+        assert sesterfisherol["label_eligible"] is False and sesterfisherol["label_reason"] == "weak_small_reference"
+
+    def test_known_cluster_is_curated_weak_or_no_reference_match_and_never_novel(self, tmp_path):
+        rows, summary = self._mibig(tmp_path, _as_judged_by_the_consolidation(_report()))
+        known = summary["known_cluster"]
+        assert known["weak_similarity"]["bgcs"] == ["BGC_007_NC_007199.1"]  # the gliotoxin BGC's best hit is a 2-gene reference
+        assert known["curated_match"]["bgcs"] == ["BGC_008_NC_007199.1"]  # fumiquinazoline: 5 of 5 genes, 5 of 27 of the BGC's
+        assert known["no_reference_match"]["bgcs"] == ["BGC_002_NC_007199.1"]
+        assert summary["top_hit_label_eligible"] == {"false": 1, "true": 1}
+        for status, entry in known.items():
+            assert "novel" not in entry["wording"].lower().replace("not evidence of novelty", ""), status
+        assert "Absence of a match is not evidence of novelty" in known["no_reference_match"]["wording"]
+        assert "MIBiG 4.0" in known["no_reference_match"]["wording"]
+
+    def test_a_bgc_without_a_hit_is_not_told_no_match_when_the_search_was_skipped(self, tmp_path):
+        report = _as_judged_by_the_consolidation(_report())
+        report["metadata"]["mibig_blast"] = {"status": "skipped", "reason": "the MIBiG search was skipped on request (--skip-mibig-blast)"}
+        _rows, summary = self._mibig(tmp_path, report)
+        known = summary["known_cluster"]
+        assert "no_reference_match" not in known and known["not_assessed"]["bgcs"] == ["BGC_002_NC_007199.1"]
+        assert "--skip-mibig-blast" in known["not_assessed"]["why"] and summary["mibig_search"] == "skipped"
+
+    def test_a_bgc_with_a_funbgcs_entry_and_no_mibig_hit_is_not_told_there_is_no_match_in_funbgcs(self, tmp_path):
+        report = _as_judged_by_the_consolidation(_report())
+        bgc = next(b for b in report["bgcs"] if b["consolidated_id"] == "BGC_008_NC_007199.1")
+        bgc["mibig_top_hit"] = None
+        for prediction in bgc["tool_predictions"]:
+            prediction["metadata"].pop("mibig_hits", None)
+        _rows, summary = self._mibig(tmp_path, report)
+        known = summary["known_cluster"]
+        assert known["funbgcs_entry_only"]["bgcs"] == ["BGC_008_NC_007199.1"]
+        assert known["no_reference_match"]["bgcs"] == ["BGC_002_NC_007199.1"]
+
+    def test_a_first_hit_that_pairs_no_gene_of_the_bgc_gives_no_row(self, tmp_path):
+        """The other part of a split BGC: the prediction spans both, its hit pairs the genes of the first only."""
+        report = _as_judged_by_the_consolidation(_report())
+        bgc = next(b for b in report["bgcs"] if b["consolidated_id"] == "BGC_007_NC_007199.1")
+        foreign = {**bgc["mibig_top_hit"], "accession": "BGC0001609.4"}
+        foreign["query_genes_hit"], foreign["pairs_outside_bgc"] = 0, 3
+        for prediction in bgc["tool_predictions"]:
+            if prediction["tool_name"] == "f-BGM":
+                prediction["metadata"]["mibig_hits"] = [foreign]
+        rows, _summary_ = self._mibig(tmp_path, report)
+        assert "MIBiG:BGC0001609.4" not in {r["feature_id"] for r in rows if r["bgc_id"] == "BGC_007_NC_007199.1"}
 
 
 class TestCoreFinder:
