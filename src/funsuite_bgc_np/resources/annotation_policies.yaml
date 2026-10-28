@@ -11,7 +11,9 @@
 # The first part of the reconciliation version is the sha256 of this file as applied: the file, the values it reads from
 # TOOL_DEFAULTS and the primary-metabolism KO list (§6.1 rule 2; reconcile.reconciliation_version).
 
-version: "1.5.1"  # 1.5.1 (T400, decision 47): P14 counts a GO term once per gene whichever source gave it (InterPro, PANTHER);
+version: "1.6.0"  # 1.6.0 (T445, decision 56): a Swiss-Prot reference is experimental only when a claim of an activity has the evidence
+# (reference_homology reads each sentence on its own, resources/refhits/function_sentence_patterns.yaml), so P1's E1 candidates
+# shrink and a withheld reference is a note; 1.5.1 (T400, decision 47): P14 counts a GO term once per gene whichever source gave it (InterPro, PANTHER);
 # 1.5.0 (T399, decision 46): dbCAN's vote in the CAZy consensus (P8) is also the family one of its profile
 # methods names where its own rule kept no family row (feature types of a source, the candidate's E4 cap); 1.4.0 (T395,
 # decision 45, on top of T392): the CAZy consensus (P8) and P14 counts a family once;
@@ -62,7 +64,10 @@ policies:
   P1:
     rule: >-
       A ref_hit gives a family; a reaction_class is set only from an E1 reference. A characterized reference (T270's E1
-      candidate: experimental, identity and both coverages at the E1 thresholds) is E1 only when it is class-consistent
+      candidate: experimental, identity and both coverages at the E1 thresholds; since T445 a Swiss-Prot entry is experimental
+      only when an experimentally evidenced claim of an activity says so, a CATALYTIC ACTIVITY line or a FUNCTION sentence
+      whose protein is the agent of a transformation or of binding, and an entry whose experiments show cluster membership,
+      a phenotype or a localisation counts E3 and the summary says so) is E1 only when it is class-consistent
       (its EC numbers, when it states any, begin as the gene's class allows), a P450 reference reaches the P450 identity and
       coverages, and the gene's integrity is competent or not_applicable (P16); otherwise it counts as E3 (identity at the
       E3 threshold) and a class inconsistency is a P1 conflict. A characterized reference's own role (its MIBiG
@@ -71,6 +76,7 @@ policies:
       not the reference's role in its own cluster. When it differs from the gene's class role it is a P1 conflict.
     feature_type: ref_hit
     e1_candidate_qualifier: e1_candidate
+    e1_withheld_qualifier: e1_withheld
     p450_class: cytochrome_p450
     p450_min_identity: p450_reference_min_identity
     p450_min_coverage: p450_reference_min_coverage

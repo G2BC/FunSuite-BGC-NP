@@ -1234,7 +1234,7 @@ The machine-readable vocabulary of spec §4 and §5 (`src/funsuite_bgc_np/annota
 
 | Level | Name | Definition |
 | :--- | :--- | :--- |
-| `E1` | Characterized reference, integrity competent | A ref_hit to an experimentally characterized protein at the identity and coverages of spec §5 (a P450 at identity 0.70, P1), class-consistent, integrity competent or not_applicable. The only path to a reaction_class. |
+| `E1` | Characterized reference, integrity competent | A ref_hit to an experimentally characterized protein (a Swiss-Prot entry only through an experimentally evidenced claim of an activity, T445: `experimental`, with `experimental_claims`, `activity_claims` and, on a withheld hit, `e1_withheld` in the row's qualifiers) at the identity and coverages of spec §5 (a P450 at identity 0.70, P1), class-consistent, integrity competent or not_applicable. The only path to a reaction_class. |
 | `E2` | Specialized classifier or curated model, catalytic site verified | A family or subfamily from a specialized classifier or curated model and integrity competent for that family. |
 | `E3` | Family from sequence models or orthology | A domain or family assignment, a ref_hit that misses E1 at identity of at least 0.30, or a TF known-ortholog match (never E2). |
 | `E4` | ML, structural or heuristic only | Evidence only from ML predictors, structural similarity, FunSuite heuristics, antiSMASH's bacterial-trained predictions, the unconfirmed fungal SM library, or a ref_hit under 0.30 identity. |
