@@ -286,6 +286,16 @@ cd "$(mktemp -d)" && funsuite consolidate /path/to/results/NC_007194.1 && ls -A 
 export FUNSUITE_LOG_DIR=$HOME/funsuite-logs
 ```
 
+### Step status levels: `complete`, `degraded`, `failed` (T452)
+
+Every step ends with one word for itself, written to its report as `step_status` and printed where it ends:
+
+```text
+⚠ Step 4/5 degraded — Chemical Classification: ClassyFire answered 0 of 4 BGCs (ClassyFire gave no usable answer ...). Answered every eligible item: NP-Classifier. Not requested: BGC-MAC, CHAMOIS.
+```
+
+`complete`: every asked tool returned a result for every eligible item. `degraded`: the output was made, but at least one eligible item lacks a result from an asked tool, with counts and the reasons the step recorded. `failed`: no output was made, or a required tool failed (Chemical Structure's structure routing, BGC Annotate's reconciliation) or no asked tool answered anything. A tool you did not ask for (an opt-in tool left off, `--skip-<tool>`) is `not_requested` and never degrades a step. Exit codes are unchanged: a degraded step is not a failure. The level reaches the web (the Progress stage cards and the page of each step); a report written before T452 has none and the web says "not recorded". ClassyFire and Deep-PK are REST services: each answer carries `reproducible: false` and the SHA-256 of the response as received. See `docs/pipeline_five_steps.md` §5.1 and `docs/data_dictionary.md` §13.
+
 ### Results written before the five steps (T252)
 
 The results tree names every step's directory and report by the step's function (`docs/pipeline_five_steps.md` §3.6): `chemical_structure/chemical_structure.json`, `chemical_classification/chemical_classification.json`, `bioactivity_properties/bioactivity_properties.json` and, for the new BGC Annotate step, `bgc_annotate/`. A tree written before the renumbering (with `structures/step2_predictions.json`, `classification/step3_classification.json` or `bioactivity/step4_bioactivity.json` and not the new report) is **not read**: `funsuite chemical-classification`, `funsuite bioactivity-properties`, `funsuite view` (`GET /api/results` and the ZIP download, 409) all stop with one message, `<sample dir>: this results tree predates the five-step layout (<old file> found, <new file> missing); re-run the pipeline on this sample.`, and the web's sample lists show the sample as unreadable with its sentence alone Nothing is converted or renamed on disk. Re-run the steps after BGC Mining on the sample (its `consolidated/` is unchanged and is read as it is): Snakemake asks for the new names only, so it re-runs exactly the steps whose new outputs are missing and leaves the old directories where they are (they are never read; delete them when you no longer need them).

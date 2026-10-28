@@ -86,6 +86,7 @@ from typing import Any
 
 from .consolidation.models import upstream_method
 from .npclassifier import unique_smiles
+from .step_status import rest_response
 from .structure_completeness import split_wildcard
 from .tool_assets import HOME, default_asset_root
 
@@ -263,6 +264,9 @@ class DeepPKResult:
     job_id: str
     retrieved_at: str
     from_cache: bool = False
+    #: The provenance of the answer (T452, a ``RestResponse``): ``reproducible`` false, the host, the HTTP status, the SHA-256 of the final poll's
+    #: response body as received (shared by the molecules of one job), its size and the ``Server`` header. Deep-PK states no version.
+    response: dict[str, Any] | None = None
 
     @property
     def method(self) -> str:
@@ -278,6 +282,7 @@ class DeepPKResult:
             "job_id": self.job_id,
             "retrieved_at": self.retrieved_at,
             "endpoints": [e.to_dict() for e in self.endpoints],
+            "response": self.response,
         }
 
     def to_dict(self) -> dict[str, Any]:
@@ -489,6 +494,8 @@ class DeepPKClient:
         self.requests_sent = 0
         self.cache_hits = 0
         self.jobs: list[dict[str, Any]] = []
+        # The answer of the last request that parsed (status, headers, body), kept for the response record of the job it ends (T452).
+        self._last_answer: tuple[int, dict[str, str], bytes] | None = None
         #: The message of the :class:`DeepPKError` that :meth:`predict_many` recorded instead of raising
         #: (``record_service_errors=True``), else ``None``.
         self.service_error: str | None = None
@@ -508,6 +515,19 @@ class DeepPKClient:
             if entry.get("endpoint") != self.config.endpoint or entry.get("pred_type") != self.config.pred_type:
                 return None
             submitted, endpoints = parse_molecule_record(entry["record"])
+            response = entry.get("response")
+            if not isinstance(response, dict):
+                # A cache entry written before T452 kept the molecule's record, not the response it came in: no hash, said so.
+                response = rest_response(
+                    "Deep-PK",
+                    source=self.config.endpoint,
+                    http_status=None,
+                    headers=None,
+                    body=None,
+                    service_version=None,
+                    retrieved_at=str(entry["retrieved_at"]),
+                    note="answered from a cache entry written before FunSuite recorded the response hash",
+                )
             result = DeepPKResult(
                 smiles=smiles,
                 submitted_smiles=submitted,
@@ -517,13 +537,16 @@ class DeepPKClient:
                 job_id=str(entry["job_id"]),
                 retrieved_at=str(entry["retrieved_at"]),
                 from_cache=True,
+                response=response,
             )
         except (OSError, ValueError, KeyError, TypeError, DeepPKError) as exc:
             logger.warning("Deep-PK: ignoring unreadable cache entry %s (%s)", path, exc)
             return None
         return result
 
-    def _write_cache(self, smiles: str, record: dict[str, Any], job_id: str, retrieved_at: str) -> None:
+    def _write_cache(
+        self, smiles: str, record: dict[str, Any], job_id: str, retrieved_at: str, response: dict[str, Any] | None = None
+    ) -> None:
         path = self._cache_path(smiles)
         entry = {
             "smiles": smiles,
@@ -531,6 +554,7 @@ class DeepPKClient:
             "pred_type": self.config.pred_type,
             "job_id": job_id,
             "retrieved_at": retrieved_at,
+            "response": response,
             "record": record,
         }
         try:
@@ -552,8 +576,10 @@ class DeepPKClient:
         for attempt in range(1, self.config.max_retries + 1):
             self.requests_sent += 1
             try:
-                status, _headers, answer = self._transport(method, self.config.endpoint, body, headers, self.config.timeout_s)
-                return parse(status, answer)
+                status, answer_headers, answer = self._transport(method, self.config.endpoint, body, headers, self.config.timeout_s)
+                parsed = parse(status, answer)
+                self._last_answer = (status, answer_headers, answer)
+                return parsed
             except DeepPKUnavailableError as exc:
                 last = exc
             except DeepPKResponseError as exc:
@@ -611,6 +637,22 @@ class DeepPKClient:
                     "(deeppk.job_timeout_s / --deeppk-job-timeout); nothing from it is used."
                 )
 
+    def _job_response(self, retrieved_at: str) -> dict[str, Any] | None:
+        """The ``RestResponse`` of the poll that ended the job (T452): its body is the one that held every molecule's record, so the
+        molecules of one job share its hash. Deep-PK states no version, so ``service_version`` is ``None``."""
+        if self._last_answer is None:
+            return None
+        status, headers, body = self._last_answer
+        return rest_response(
+            "Deep-PK",
+            source=self.config.endpoint,
+            http_status=status,
+            headers=headers,
+            body=body,
+            service_version=None,
+            retrieved_at=retrieved_at,
+        )
+
     def run_job(self, smiles_list: list[str]) -> tuple[dict[str, DeepPKResult], list[dict[str, Any]]]:
         """One job over ``smiles_list``: ``({smiles: result}, failures)``.
 
@@ -632,7 +674,10 @@ class DeepPKClient:
                 exc.job_id = job.get("job_id")
             raise
         retrieved_at = datetime.now(timezone.utc).isoformat()
+        response = self._job_response(retrieved_at)
         job.update(status="done", seconds=round(self._clock() - started, 1), records=len(records))
+        if response is not None:
+            job["response_sha256"] = response["response_sha256"]
         unknown = sorted(set(records) - {str(i) for i in range(len(smiles_list))}, key=int)
         if unknown:
             raise DeepPKResponseError(f"job {job_id}: records {unknown} do not match the {len(smiles_list)} submitted molecule(s)")
@@ -656,8 +701,9 @@ class DeepPKClient:
                 endpoint_url=self.config.endpoint,
                 job_id=job_id,
                 retrieved_at=retrieved_at,
+                response=response,
             )
-            self._write_cache(smiles, record, job_id, retrieved_at)
+            self._write_cache(smiles, record, job_id, retrieved_at, response)
         return results, failures
 
     def _run_chunk(self, chunk: list[str], results: dict[str, DeepPKResult], failures: list[dict[str, Any]]) -> None:

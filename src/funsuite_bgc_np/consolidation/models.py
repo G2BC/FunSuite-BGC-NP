@@ -1945,6 +1945,199 @@ class BigscapeEdge(BaseModel):
     target_bgc: str | None = None
 
 
+# ---------------------------------------------------------------------------
+# Step status levels (T452, audit C19, Claude Science Q9.4)
+#
+# Each of the five steps writes ONE word for itself in its own report (``step_status``): ``complete`` (every asked tool returned
+# a result for every eligible item), ``degraded`` (the output was made, but at least one eligible item lacks a result from an
+# asked tool: the counts and the reasons the step recorded say which) or ``failed`` (no output was made, or a required tool
+# failed). A tool the run did not ask for is ``not_requested`` and never degrades the step. The level and its counts are read
+# from what the step already records (``metadata.<tool>_error``, ``metadata.withheld``, the tool runs); nothing is inferred, and a
+# report written before the field has ``step_status`` ``None``, which is "not recorded" (never ``complete``).
+# ---------------------------------------------------------------------------
+
+STEP_STATUS_LEVELS: tuple[str, ...] = ("complete", "degraded", "failed")
+StepStatusLevel = Literal["complete", "degraded", "failed"]
+
+#: How one tool fared over the items it was asked about: ``answered`` (a result for every eligible item), ``degraded`` (for some),
+#: ``failed`` (for none), ``no_items`` (asked, but no item was eligible: nothing to give it) and ``not_requested`` (the run did not
+#: ask for it: an opt-in tool left off, or ``--skip-<tool>``).
+StepToolState = Literal["answered", "degraded", "failed", "no_items", "not_requested"]
+
+#: What one item of a step's tools is: a BGC (Chemical Structure, Chemical Classification, Bioactivity & Properties), one run of an
+#: annotator or a mining tool (BGC Annotate, BGC Mining: no per-item counts).
+StepStatusUnit = Literal["bgc", "tool_run"]
+
+#: ``method`` of a ``StepStatus``: the level is a FunSuite rule over what the step recorded, never a tool's output.
+STEP_STATUS_METHOD = "funsuite-heuristic:step-status"
+
+#: The label a REST answer carries: the answer depends on what the server held when it was asked, so it cannot be repeated.
+REST_NOT_REPRODUCIBLE_NOTE = (
+    "REST service: the answer depends on the server's data at the time of the request and cannot be reproduced; "
+    "response_sha256 identifies the response FunSuite received."
+)
+
+_SHA256_PATTERN = re.compile(r"^[0-9a-f]{64}$")
+
+
+class RestResponse(BaseModel):
+    """The provenance of one answer of a REST service (ClassyFire, Deep-PK): ``reproducible`` is always ``False``.
+
+    ``response_sha256`` is the SHA-256 of the response body exactly as received (the body of the HTTP answer that held the result: for
+    ClassyFire the entity answer, or the finished query answer; for Deep-PK the final poll of the job, shared by the molecules of
+    one job), ``response_bytes`` its size, ``server_header`` the HTTP ``Server`` header verbatim when the service sent one and
+    ``service_version`` the version the service itself states in its answer (ClassyFire: ``classification_version``; Deep-PK states
+    none, so ``None``, never the retrieval date). An answer served from a cache entry written before T452 has no hash: it is ``None``
+    and ``note`` says why. Nothing here is computed by FunSuite but the hash.
+    """
+
+    model_config = ConfigDict(extra="ignore")
+
+    reproducible: Literal[False] = False
+    service: str
+    source: str | None = None
+    http_status: int | None = None
+    response_sha256: str | None = None
+    response_bytes: int | None = Field(default=None, ge=0)
+    server_header: str | None = None
+    service_version: str | None = None
+    retrieved_at: str | None = None
+    note: str | None = None
+
+    @field_validator("response_sha256")
+    @classmethod
+    def _check_sha256(cls, value: str | None) -> str | None:
+        if value is not None and not _SHA256_PATTERN.match(value):
+            raise ValueError("response_sha256 is 64 lower-case hexadecimal digits")
+        return value
+
+
+class RestServiceSummary(BaseModel):
+    """What a step says about the REST service one of its tools used (``StepToolStatus.rest``): the answers it received, how many of
+    them carry a response hash, the distinct versions and ``Server`` headers the service stated, and the non-reproducibility label."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    reproducible: Literal[False] = False
+    service: str
+    answers: int = Field(ge=0)
+    answers_with_hash: int = Field(ge=0)
+    service_versions: list[str] = Field(default_factory=list)
+    server_headers: list[str] = Field(default_factory=list)
+    sources: list[str] = Field(default_factory=list)
+    note: str = REST_NOT_REPRODUCIBLE_NOTE
+
+    @model_validator(mode="after")
+    def _check_counts(self) -> RestServiceSummary:
+        if self.answers_with_hash > self.answers:
+            raise ValueError("answers_with_hash cannot exceed answers")
+        return self
+
+
+class StepStatusReason(BaseModel):
+    """One distinct reason the step recorded for items that lack a result, and how many items carry it (``reason`` ``None``: the record
+    names none, which the web says as "The record gives no reason."). ``http_status`` is the failure's, when the record has one."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    reason: str | None = None
+    http_status: int | None = None
+    count: int = Field(ge=1)
+
+
+class StepToolStatus(BaseModel):
+    """How one tool of a step fared (``StepStatus.tools``).
+
+    ``eligible`` is how many items the tool was asked about, ``answered`` how many it returned a result for and ``missing`` the rest;
+    all three are ``None`` for a tool whose run is one item (a BGC Annotate annotator, a BGC Mining tool), whose ``state`` is then read
+    from the run's own record and ``note`` says what it produced. ``reasons`` are the distinct reasons recorded for the missing items
+    (verbatim, most common first) or, for ``not_requested``, the reason the run did not ask. ``required`` marks a tool the step cannot do
+    its job without (see :func:`level_for_tools`); ``supporting`` one that works on the output of the others (BGC Annotate's reconciliation),
+    which never counts as the step having made something. ``rest`` is set for a REST service.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    tool: str
+    label: str
+    state: StepToolState
+    required: bool = False
+    supporting: bool = False
+    eligible: int | None = Field(default=None, ge=0)
+    answered: int | None = Field(default=None, ge=0)
+    missing: int | None = Field(default=None, ge=0)
+    reasons: list[StepStatusReason] = Field(default_factory=list)
+    note: str | None = None
+    rest: RestServiceSummary | None = None
+
+    @model_validator(mode="after")
+    def _check_counts(self) -> StepToolStatus:
+        counts = (self.eligible, self.answered, self.missing)
+        if any(value is None for value in counts) and not all(value is None for value in counts):
+            raise ValueError("eligible, answered and missing are recorded together")
+        if self.eligible is not None and self.answered + self.missing != self.eligible:  # type: ignore[operator]
+            raise ValueError("answered + missing must equal eligible")
+        if self.eligible is not None and self.state != "not_requested":
+            expected = (
+                "no_items"
+                if self.eligible == 0
+                else "answered"
+                if self.missing == 0
+                else "failed"
+                if self.answered == 0
+                else "degraded"
+            )
+            if self.state != expected:
+                raise ValueError(f"a tool with {self.answered} of {self.eligible} answered is {expected}, not {self.state}")
+        return self
+
+
+def level_for_tools(tools: Sequence[StepToolStatus]) -> StepStatusLevel:
+    """The level of a step from its tools (the one rule, T452).
+
+    ``failed`` when a required tool failed (asked, eligible items, none answered) or when not one asked tool answered any item it was
+    asked about (the step's output holds nothing of what it was asked to make; a ``supporting`` tool, which only works on the others'
+    output, does not count as making something); ``degraded`` when otherwise some asked tool lacks a
+    result for some eligible item; ``complete`` otherwise, a step with nothing eligible included. ``not_requested`` and ``no_items``
+    tools never degrade a step.
+    """
+    asked = [tool for tool in tools if tool.state in ("answered", "degraded", "failed")]
+    if any(tool.required and tool.state == "failed" for tool in asked):
+        return "failed"
+    makers = [tool for tool in asked if not tool.supporting]
+    if makers and not any(tool.state in ("answered", "degraded") for tool in makers):
+        return "failed"
+    if any(tool.state in ("degraded", "failed") for tool in asked):
+        return "degraded"
+    return "complete"
+
+
+class StepStatus(BaseModel):
+    """The status level of one step, written by the step in its own report (``step_status``, T452).
+
+    ``level`` is ``complete``, ``degraded`` or ``failed`` (:func:`level_for_tools`); ``unit`` says what an item of ``tools`` is;
+    ``summary`` is the one sentence the run log, the CLI and the web print, composed from ``tools`` by ``step_status.describe`` and
+    never anything else. A report written before the field has ``step_status`` ``None``: "not recorded", never inferred. The web
+    job's own record of a step that stopped before it wrote a report is the same model with ``level`` ``failed`` and no ``tools``.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    level: StepStatusLevel
+    method: MethodLabel = STEP_STATUS_METHOD
+    unit: StepStatusUnit = "bgc"
+    summary: str
+    tools: list[StepToolStatus] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _check_level(self) -> StepStatus:
+        if self.tools and self.level != level_for_tools(self.tools):
+            raise ValueError(f"level {self.level!r} does not follow from the tools: {level_for_tools(self.tools)!r}")
+        if not self.summary.strip():
+            raise ValueError("a step status says it in one sentence (summary)")
+        return self
+
+
 class BigscapeMetadata(BaseModel):
     """``ConsolidatedSampleReport.metadata["bigscape"]``: the consolidation's BiG-SCAPE run.
 
@@ -2085,6 +2278,8 @@ class ConsolidatedSampleReport(BaseModel):
     # Snakemake ``corefinder_annotation`` route) and ``metadata["gene_support"]`` (T443 a) follows ``GeneSupportMetadata``
     # (the rule version of the per-gene detector support; absent in a report written before it).
     metadata: dict[str, Any] = Field(default_factory=dict)
+    # BGC Mining's status level (T452); ``None`` = a report written before it ("not recorded", never inferred).
+    step_status: StepStatus | None = None
 
     @field_validator("metadata")
     @classmethod
@@ -2205,6 +2400,8 @@ class BgcAnnotateReport(BaseModel):
     bgcs: list[BgcAnnotationSummary] = Field(default_factory=list)
     bgc_annotate_warnings: list[AnnotationWarning] = Field(default_factory=list)
     metadata: dict[str, Any] = Field(default_factory=dict)
+    # BGC Annotate's status level (T452); ``None`` = a report written before it ("not recorded").
+    step_status: StepStatus | None = None
 
     @model_validator(mode="after")
     def _check_report(self) -> BgcAnnotateReport:
@@ -2323,6 +2520,7 @@ class ChemicalStructureReport(BaseModel):
     route_counts: dict[str, int] | None = None  # BGCs per structure route (T228); None = a report written before it
     routing: RoutingProvenance | None = None  # the table and parameters that routed the report (T228)
     metadata: dict[str, Any] = Field(default_factory=dict)
+    step_status: StepStatus | None = None  # Chemical Structure's status level (T452); None = a report written before it
 
 
 class ChamoisClass(BaseModel):
@@ -2437,6 +2635,7 @@ class ChemicalClassificationReport(BaseModel):
     classifications: list[ChemicalClassification] = Field(default_factory=list)
     classification_tsv_path: str | None = None
     metadata: dict[str, Any] = Field(default_factory=dict)
+    step_status: StepStatus | None = None  # Chemical Classification's status level (T452); None = a report written before it
 
 
 class DeepPKEndpointPrediction(BaseModel):
@@ -2474,6 +2673,7 @@ class DeepPKProfile(BaseModel):
     job_id: str
     retrieved_at: str
     endpoints: list[DeepPKEndpointPrediction] = Field(default_factory=list)
+    response: RestResponse | None = None  # the provenance of the answer, with its response hash (T452); None = written before it
 
 
 class BioactivityProperties(BaseModel):
@@ -2553,4 +2753,5 @@ class BioactivityPropertiesReport(BaseModel):
     predictions: list[BioactivityProperties] = Field(default_factory=list)
     bioactivity_tsv_path: str | None = None
     metadata: dict[str, Any] = Field(default_factory=dict)
+    step_status: StepStatus | None = None  # Bioactivity & Properties' status level (T452); None = a report written before it
 

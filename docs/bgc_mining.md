@@ -1670,3 +1670,12 @@ conda activate funsuite-bgc-np     # right after `funsuite setup` use: conda dea
 funsuite setup --check-only        # per-tool ready / NOT ready with the missing items listed
 ```
 
+
+## Status level (T452)
+
+BGC Mining (`funsuite bgc-mining`, `funsuite consolidate`) ends with one status level, `complete`, `degraded` or `failed`, written to its report as `step_status` and printed where the step ends
+(`✓ ... complete`, `⚠ ... degraded — <tool> answered N of M BGCs (<recorded reason>)`, `✗ ... failed`; also appended to the run's
+`<step id>/step_status.log`). The tools it counts: each mining tool whose output the consolidation parsed (antiSMASH, FunBGCeX, f-BGM, CASSIS, ICSBGC, starfish: a tool that ran and called nothing is an answer), and CoreFinder, the MIBiG search and BiG-SCAPE from the consolidation's own records (`completed` answered, `failed` failed, `skipped` not requested with its reason). A tool the run did not ask for (an opt-in tool left off, `--skip-<tool>`) is `not_requested`
+and never degrades the step; the counts and reasons come only from what the step already records, and a report written before the field has no status
+(the web says "not recorded", never `complete`). The exit code is unchanged: a degraded step is not a failure. `funsuite bgc-mining` and the web job pass the tools they asked for, so an asked tool whose output the report does not hold is `failed` (`The job asked for it, but the report holds no output of it.`); `funsuite consolidate` does not know what was asked and lists only the tools it found. The consolidated report holds the status as `step_status`. The rule, the REST labels and the
+fields are in `docs/pipeline_five_steps.md` §5.1 and `docs/data_dictionary.md` §13.
