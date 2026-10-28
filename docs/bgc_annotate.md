@@ -88,8 +88,8 @@ the upstream source before it is coded (board protocol, rule 3). **References:**
      its reading) is re-read too when its `manifest.json` shows its tool run is this one: the manifest's values give the
      key it records, and without the current reading parameters they give the current cache key; its chunks and raw
      files then move to the chunk ids of the current key (a failed re-read leaves that manifest as it is, since it is
-     the proof). BGC rows are never re-read: another reading runs them again. Only `interproscan_ingest` (§12.6) and
-     `dbcan` (T399: its rows version, the candidate rule and the vocabulary, §19.6) have a reading key; every other annotator's cache key, chunk files and manifest are as before T333. One annotator keeps a state of its own there: `cache/p450/project_groups.json`, the representative table that keeps
+     the proof). BGC rows are never re-read: another reading runs them again. Only `interproscan_ingest` (§12.6),
+     `dbcan` (T399: its rows version, the candidate rule and the vocabulary, §19.6) and `eggnog_mapper` (T478: its rows version and the vocabulary, §18) have a reading key; every other annotator's cache key, chunk files and manifest are as before T333. One annotator keeps a state of its own there: `cache/p450/project_groups.json`, the representative table that keeps
      the ids of the P450 project groups stable from run to run (T278, §22.3).
    - `exports/` (T280, data dictionary §8.K): the summaries in the flat formats, written by the runner last in every
      run (from the cache too) from the report and the BGC Mining report only, and removed when the run has no summary:
@@ -339,7 +339,7 @@ Gene scope unless marked **BGC**. "Owner" is the only card allowed to emit the t
 | `ref_hit` | T270 | sequence_similarity | DIAMOND hit to a characterized reference |
 | `orthology_og` | T271 | orthology_transfer | eggNOG orthologous group |
 | `kegg_ko` | T271 | orthology_transfer | KEGG ortholog |
-| `cog_category` | T271 | orthology_transfer | COG functional category |
+| `cog_category` | T271 | orthology_transfer | COG functional category; eggNOG 7's `S` is "no COG assigned", not NCBI's "Function unknown", and informs no level (T478, §18 item 5) |
 | `ec_number` | T271, T286 | orthology_transfer (T271), ml_prediction (T286) | EC number (supporting evidence only, §5) |
 | `orthology_cazy` | T271 | orthology_transfer | eggNOG-mapper's `CAZy` column (T395, decision 45; vocabulary 1.5.0): a CAZy family transferred from the seed ortholog's orthologs, E3 as every eggNOG-mapper row (§5: "eggNOG orthology"), one vote of reconciliation's CAZy consensus and **never a class alone** (§6.2 P8, §18.5) |
 | `cazy_family`, `cazy_subfamily` | T272 | sequence_model_match | run_dbcan |
@@ -465,7 +465,8 @@ Rules:
    them E4 (an ML predictor alone), and E5 a call that does not apply to a fungal cell (a plastid, §14).
 2. A gene's level is the strongest level its evidence reaches after every cap of §6 (P2, P3, P11, P15) and the MEROPS
    unit-coverage floor (P16, card T340); a MEROPS non-peptidase homologue's row is hinted E4 by the annotator (T477).
-3. An EC number alone never raises a level: EC numbers are supporting evidence only.
+3. An EC number alone never raises a level: EC numbers are supporting evidence only. Nor does eggNOG 7's COG `S`: it says
+   that eggNOG mapped the group to no COG, not what the protein does (`never_informs_level` `qualifiers`, card T478, §18 item 5).
 4. The identity and coverage numbers above are starting values in `TOOL_DEFAULTS["bgc_annotate"]` (one place, read through
    the defaults module); T282 calibrates them on the leakage-free gold set (T264).
 5. **Leakage-free benchmark.** When T282 measures or calibrates, the gold-set accessions and their ≥ 95 % identity neighbours
@@ -732,6 +733,16 @@ ingested at all since T370).
   the row still counts at E4 for the gene's level and the summary still says why it is capped, but the protein class is
   chosen from the other rows, and a gene whose only class source was such a row has none (AFUA_4G03270: no domain row,
   "Unknown, conserved (E3). Class: peptidase (S33)." became "Unknown, conserved (E3)."); `true` is T340 as built.
+  *Card T478 (the annotation pack of 2026-10-28, board decision 58, comparison row A06; policies 1.8.0).* **eggNOG 7's COG
+  `S` informs no level.** eggNOG 7 writes `S` for every orthologous group it maps to no COG, functional groups included
+  (§18 item 5), so its `cog_category` row (`cog_assigned: false`, labelled "no COG assigned (eggNOG 7 'S')") says that no COG
+  was assigned, not that the function is unknown. `never_informs_level` gains a `qualifiers` rule, `{feature type:
+  {qualifier: [values]}}` (here `cog_category: {cog_assigned: [false]}`), and `informs_level` skips a row of that feature type
+  whose qualifiers hold one of the values for every qualifier named. The category letters NCBI's COG 2024 definition gives a
+  real COG (including a COG whose only category is S) are unchanged and inform E3 as before. Measured on Af293
+  (`GCF_000002655.1`, §18 item 9): no gene's level, role, class, flag or conflict changes, because each of the 630 genes with
+  such a row also has `orthology_og` rows at E3; their summaries count one informative row fewer, and 185 of them cite the
+  orthology rows in `evidence_ids` where they cited the `S` row.
 
 ## 7. Declared overlaps
 
@@ -2215,18 +2226,25 @@ its `kegg_ko` rows.
    - `cog_category`: one row per COG functional category, labelled with NCBI's COG 2024 description (`cog-24.fun.tab`).
      eggNOG-mapper writes the category of the narrowest group it holds a description for (`og_info`), and in eggNOG 7 that
      value is either `S` or a COG accession: of the 3,182,553 groups of `eggnog.db`, 3,056,542 say `S` and 126,011 a COG
-     accession (`COG0439`), no other letter occurs (measured, `SELECT cog_cat FROM ogs`). So a letter is kept as written
-     (`from` `eggnog_category`: `S` says only that eggNOG mapped the group to no COG), and a COG accession gives the
+     accession (`COG0439`), no other letter occurs (measured, `SELECT cog_cat FROM ogs`). A COG accession gives the
      categories NCBI's COG 2024 definition of that COG lists (`cog-24.def.tab`, in its order of importance, `rank`; `from`
      `ncbi_cog_definition`, with `cog_name` and `cog_gene`); an accession NCBI does not define gives no row. `value`
-     keeps eggNOG-mapper's value;
+     keeps eggNOG-mapper's value. **`S` is not NCBI's category S ("Function unknown")** (card T478, comparison row A06):
+     eggNOG 7 gives `S` to every group it maps to no COG, functional groups included (the *R. edulis* methods report §14
+     counts COG letters for the 2,505 genes with a COG id only), and the spec text itself says that `S` only means that
+     eggNOG mapped no COG. So the value `S` (`from` `eggnog_category`) is one row, `feature_id` `S`, `feature_label` "no COG
+     assigned (eggNOG 7 'S')", `cog_assigned: false`, and reconciliation lets it inform no level
+     (`never_informs_level` `qualifiers`, policies 1.8.0, §6.2). The rows of a real COG are as before (no `cog_assigned`
+     qualifier), including a COG whose only NCBI category is S, which keeps NCBI's "Function unknown". Any other letters of
+     a value are kept as written (eggNOG 7 writes none). The summary adds `genes_no_cog_assigned` to
+     `genes_with_cog_category_from`; rows version 3 (item 7);
    - `go_term`: each term of `GOs`, labelled with its name and `namespace` from the release's own `go-basic.obo`;
    - `ec_number`: each EC number of `EC` (eggNOG-mapper writes `ec:2.5.1.18`), `feature_id` `EC:2.5.1.18`, supporting
      evidence only (§5 rule 3: `supporting_only`);
    - `pathway`: each KEGG pathway of `KEGG_Pathway` (eggNOG-mapper writes the bare map number, `00480`), `feature_id`
      `map00480` (`kegg_ids`, `database` `KEGG`);
-   - `orthology_cazy` (T395, decision 45; vocabulary 1.5.0; rows version 2, so the cache of an earlier run is searched
-     again): each CAZy family of `CAZy`, which eggNOG-mapper writes as `<family>|<description>` joined with commas
+   - `orthology_cazy` (T395, decision 45; vocabulary 1.5.0; rows version 2, which was in the cache key then, so the cache of an
+     earlier run was searched again): each CAZy family of `CAZy`, which eggNOG-mapper writes as `<family>|<description>` joined with commas
      (`CBM14|Carbohydrate-Binding Module Family 14.,GH18|Glycoside Hydrolase Family 18.`): `feature_id` the family
      (`GH18`), `feature_label` its description as written, qualifiers `family` (at the family level: the part before the
      first `_`), `value` (the column's own text), `confidence` (eggNOG-mapper's own cascade tier of the field, `high`,
@@ -2256,7 +2274,12 @@ its `kegg_ko` rows.
    `eggNOG-mapper`, with two databases (`eggNOG`, its live release and the pinned sha256 of `eggnog.db`; the DIAMOND
    database, its pinned release and sha256).
 7. **Cache and wiring.** The cache key holds the version, the options, DIAMOND's version, the data release, every data
-   file's sha256, the commit and this module's rows version. No BGC Mining tool and no other annotator's run is read, so
+   file's sha256 and the commit. This module's rows version (3 since T478) and the vocabulary's version are the annotator's
+   **reading key** (the runner's mechanism of T333, as for `dbcan`, T399): the rows are made from eggNOG-mapper's kept
+   `emapper.emapper.annotations`, `.seed_orthologs` and `.dropped` alone, so `EggnogMapper.reread` reads a cached chunk's
+   files again when only the reading changed and eggNOG-mapper does not run (DIAMOND's search of the 23 GB eggNOG database
+   takes about 40 minutes for Af293's 1,065 BGC proteins). A tree written with rows version 2, which had it in the cache key,
+   is recognised from its manifest and re-read the same way. No BGC Mining tool and no other annotator's run is read, so
    every Snakemake run, CLI run and web job has it (`annotators_for_bgc_mining`); `eggnog` is pre-flighted before BGC
    Mining in a web job, whose `metadata.parameters.bgc_annotate.eggnog_mapper` records the version, commit, eggNOG
    release, data release and options. The standalone `funsuite eggnog` (Snakemake adapter `eggnog`, `timeouts.eggnog`)
@@ -2285,7 +2308,7 @@ its `kegg_ko` rows.
    side at 5 CPUs each took 4,254 s and 4,245 s (19,638 and 19,560 CPU-s, 5.9 and 6.0 GB each). *Rows*: 176 proteins
    have a seed ortholog, 172 an annotation, 4 were dropped (`no_donor_orthologs`) and 1 (AFUA_6G00380) has no seed; 2,257
    rows on 172 genes: `orthology_og` 501 (172 genes), `kegg_ko` 120 (100 genes), `cog_category` 171 (167 genes: 112
-   `S` as eggNOG wrote it, 55 from the COG accession NCBI defines), `go_term` 1,196 (99 genes; 383 `high`, 813 `low`),
+   `S` as eggNOG wrote it, since T478 "no COG assigned", 55 from the COG accession NCBI defines), `go_term` 1,196 (99 genes; 383 `high`, 813 `low`),
    `ec_number` 83 (65 genes), `pathway` 186 (64 genes). The primary group's level: Fungi 63 genes, cellular organisms 30,
    Eukaryota 25, leotiomyceta 25, Eurotiales 20, Aspergillus 8, Aspergillaceae, Pezizomycotina and Eurotiomycetidae 6 each,
    Dikarya 4, Eurotiomycetes 2, Ascomycota 1; 157 proteins have one primary group, 10 two, 4 three, 1 seven.
@@ -2308,6 +2331,16 @@ its `kegg_ko` rows.
    (the chitinase AFUA_6G09780); dbCAN names the same family on all five genes and eggNOG-mapper adds CBM1 and CBM14
    (no class of the map). eggnog.db's `prots.kegg_cazy` is set for only 5,649 proteins, so the column is a sparse source:
    the consensus (§23.11) hears from eggNOG-mapper only where an ortholog of the seed carries a value.
+   *Card T478* (2026-10-28; the whole Af293 tree of `GCF_000002655.1`, 1,066 genes, 1,065 proteins in one cached chunk; base
+   and branch both run on a copy of the tree with `reference_homology` left out and every annotator but `merops`, `p450`,
+   `antismash_harvest` and `context_ingest` forbidden to search): the branch re-reads the chunk from `raw/eggnog_mapper/`
+   ("a cache stored before its reading key") in a run of 32 s (the base, 36 s), eggNOG-mapper not run, and a second run
+   reuses the chunk and writes the same bytes. 997 genes have a `cog_category` row, 630 of them the no-COG `S` (the card's
+   count) and 5 an `S` of a real COG, which keeps "Function unknown"; the evidence table differs in those 630 rows only. No
+   gene's level, role, class, flag or conflict changes (levels E2 29, E3 999, E5 38 before and after): every one of the 630
+   also has `orthology_og` rows at E3, so none had the `S` as its only informing row. The 630 summaries count one informative
+   row fewer ("7 support item(s) in 8 informative row(s)" for "8 in 9") and the 185 genes whose `evidence_ids` cited the `S`
+   row cite the orthology rows instead.
 
 ## 19. The dbCAN annotator (`dbcan`, T272)
 
@@ -3065,7 +3098,8 @@ is a `failed` tool run with the reason and a warning, and the report then has no
    card T340's MEROPS floor); only a `ref_hit` can reach E1 and only a specialized family with its site verified E2 (§5),
    so every other hint counts at most E3; a `ref_hit` counts E3 at the E3 identity and E4 below until P1 confirms an E1
    candidate. A row that never raises a level (`never_informs_level`: localization, EC numbers, antiSMASH TTA codons,
-   P450 project groups, CoreFinder's and antiSMASH's `other`) is evidence of nothing for the level. antiSMASH's TFBS hits
+   P450 project groups, CoreFinder's and antiSMASH's `other`, eggNOG 7's COG `S`: `qualifiers`, T478) is evidence of nothing for
+   the level. antiSMASH's TFBS hits
    are no rows (T370), so the policies name them no more (`annotation_policies.yaml` 1.1.0).
 2. **The class** (§6.1 rule 3): the class map's classes the gene's rows match, at the level each reaches (an `all` class:
    the weakest of its groups); the gene's class is the first in precedence order at the strongest level. Scaffold classes
