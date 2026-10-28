@@ -1,6 +1,6 @@
 # T482 · DeepTMHMM2 memory pre-flight, emulation record and full-length check; SignalP mode as a constant
 
-**Status:** in-progress (branch t482-deeptmhmm2-preflight-signalp-mode, wip checkpoint: code, tests and docs done; the full unit-tier run was still at 66% when this was written)
+**Status:** done (t482-deeptmhmm2-preflight-signalp-mode, this commit; full unit tier 6,733 passed, ruff 0, snakefmt, snakemake -n, web 1,860/0 and build on the final tree; 11 source mutants caught; live read-only engine check: arm64 Docker VM of 7,934 MiB, 13/13 InterProScan images linux/amd64 so a run records emulated: true; Af293 cached re-run of interproscan_ingest + localization byte-identical evidence and cache with the cache key unchanged; memory bar 7,680 MiB, not the card's 8,192, see Outcome; not verified: a real InterProScan run, DeepTMHMM2 on a protein over 1,022 residues, slow-sequential SignalP, Podman and Apptainer engines; tm_count None per failing protein split off as T501)
 
 **Feature:** BGC Annotate · `interproscan_ingest` (T268) / `localization` · annotation pack 2026-10-28, lane Localisation, position 2
 
