@@ -1159,6 +1159,21 @@ export interface ChamoisPrediction {
   classes: ChamoisClass[];
 }
 
+// How a ClassyFire answer was matched to the structure asked about (T462, board decision 57; `consolidation/models.py` `CLASSYFIRE_MATCHED_ON`):
+// `metadata.classyfire.matched_on` of a Chemical Classification record. `exact_inchikey`: the entity answered is the one of the InChIKey asked for.
+// `stereo_free_inchikey`: the service answered the entity of the structure WITHOUT its stereochemistry (the first block of the InChIKey is the same
+// and the second is the standard stereo-free `UHFFFAOYSA`), so the `classyfire_*` labels are that compound's class, flagged. A record written
+// before T462 has no `matched_on`: "not recorded", never inferred (`utils/classyfireMatch.ts` is the one reader).
+export type ClassyFireMatchedOn = 'exact_inchikey' | 'stereo_free_inchikey';
+
+// The keys T462 adds to `metadata.classyfire` (the rest of the block is the service's answer with its ChemOnt ids, T39): `inchikey` is the key
+// FunSuite asked about (RDKit's, for the SMILES), `entity_inchikey` the key of the entity that answered, `matched_on` how the two relate.
+export interface ClassyFireMatchKeys {
+  inchikey?: string | null;
+  entity_inchikey?: string | null;
+  matched_on?: ClassyFireMatchedOn | null;
+}
+
 export interface ChemicalClassification {
   bgc_id: string;
   predicted_structure_smiles?: string | null;
@@ -1546,6 +1561,9 @@ export interface StepToolStatus {
   missing: number | null;
   reasons: StepStatusReason[];
   note: string | null;
+  // A sentence the step says about answers it counted as answered (T462: ClassyFire's class of N BGCs is of the compound without
+  // stereochemistry); never changes the level. null: nothing to say.
+  caveat: string | null;
   rest: RestServiceSummary | null;
 }
 

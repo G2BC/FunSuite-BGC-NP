@@ -1427,6 +1427,21 @@ def test_chemical_classification_and_bioactivity_properties_cards_say_a_fragment
     assert "nothing was sent" in tools["deeppk"].log_snippet and "2 partial structure(s) withheld" in tools["deeppk"].log_snippet
 
 
+def test_the_classyfire_card_says_how_many_classes_are_of_the_compound_without_stereochemistry():
+    """T462: the card quotes the report's count; a run with none says nothing more than before."""
+    jm = JobManager()
+    jm.create_job(job_id="j", sample_name=SAMPLE, input_path="in", output_dir="out")
+    base = {"classyfire_unique_smiles": 4, "classyfire_classified": 2, "classyfire_warnings": [{"message": "no entity"}] * 2}
+    pipeline_runner._report_classyfire_status(jm, "j", {**base, "classyfire_stereo_free": 2})
+    card = jm.get_job("j").tools["classyfire"]
+    assert card.status == "completed"
+    assert card.log_snippet.startswith("2 BGC(s) classified (2 of them the class of the compound without stereochemistry), 2 SMILES unclassified/failed")
+    pipeline_runner._report_classyfire_status(jm, "j", {**base, "classyfire_stereo_free": 0})
+    assert "without stereochemistry" not in jm.get_job("j").tools["classyfire"].log_snippet
+    pipeline_runner._report_classyfire_status(jm, "j", base)  # a report with no count (older)
+    assert jm.get_job("j").tools["classyfire"].log_snippet.startswith("2 BGC(s) classified, 2 SMILES")
+
+
 def test_chemical_structure_cards_are_the_job_manager_chemical_structure_stages():
     """The runner fills exactly the Chemical Structure cards a job has, and the matcher's card carries its own
     tool id, never the name of the upstream MASPR wrapper (T68)."""
