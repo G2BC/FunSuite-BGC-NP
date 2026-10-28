@@ -13,7 +13,14 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from ..models import CassisBoundaryEvidence, FunbgcsSimilarBgc, MethodLabel, StarfishCaptain, ToolEvidence
+from ..models import (
+    AntismashStructure,
+    CassisBoundaryEvidence,
+    FunbgcsSimilarBgc,
+    MethodLabel,
+    StarfishCaptain,
+    ToolEvidence,
+)
 from ..ontology import standardize_product_class
 
 logger = logging.getLogger(__name__)
@@ -158,6 +165,11 @@ class RawBGC(BaseModel):
     #: only: the merger lists them on the consolidated BGC (``ConsolidatedBGC.cassis_boundary_evidence``) and never
     #: counts them as a tool prediction; ``to_evidence`` leaves them out of the record's ``ToolEvidence``.
     cassis_boundary_evidence: list[CassisBoundaryEvidence] = Field(default_factory=list)
+    #: An antiSMASH region only (T443 part c): its protoclusters, candidate clusters and the curated entries its KnownClusterBlast
+    #: paired genes with, read from the JSON. ``None`` for any other tool, and for a region read from its GenBank because the JSON could
+    #: not be (the GenBank carries neither the candidate clusters' members nor the pairings). The split rule reads it; ``to_evidence``
+    #: leaves it out of the record's ``ToolEvidence``.
+    antismash_structure: AntismashStructure | None = None
     metadata: dict[str, Any] = Field(default_factory=dict)
     gbk_path: Path | None = None
 

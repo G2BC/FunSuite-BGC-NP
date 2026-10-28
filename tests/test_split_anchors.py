@@ -1,0 +1,573 @@
+"""T443 part (c): splitting a consensus BGC that holds more than one independent core anchor.
+
+The rule (``consolidation/split.py``; board decisions 56 and 57) is a FunSuite heuristic over the tools' own predictions and
+antiSMASH's own protoclusters: an anchor is a core gene of a scaffold-forming class; two anchors are one BGC when one antiSMASH
+protocluster, one hybrid candidate cluster of antiSMASH's or one curated entry of its KnownClusterBlast holds both (a FunBGCeX
+cluster, an f-BGM prediction, a CASSIS prediction or an icsBGC locus that holds both does not keep them together, by default);
+otherwise the BGC is cut between them. The cases are synthetic: twenty genes of 800 bp, 200 bp apart (``g1`` 1000-1799 ...
+``g20`` 20000-20799) on a contig of 22,000 bp. The measurement on the real Af293 and Rickiella runs is in
+``docs/remediation/tasks/T443-...md``.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from typing import Any
+
+import pytest
+from Bio.Seq import Seq
+from Bio.SeqFeature import FeatureLocation, SeqFeature
+from Bio.SeqRecord import SeqRecord
+from pydantic import ValidationError
+
+from funsuite_bgc_np.consolidation import split
+from funsuite_bgc_np.consolidation.detector_support import compute_gene_support
+from funsuite_bgc_np.consolidation.merger import ConsensusMerger
+from funsuite_bgc_np.consolidation.models import (
+    AntismashCandidate,
+    AntismashDonor,
+    AntismashProtocluster,
+    AntismashStructure,
+    CassisBoundaryEvidence,
+    ConsolidatedBGC,
+    GeneFeature,
+    SplitRuleMetadata,
+)
+from funsuite_bgc_np.consolidation.parsers.antismash import area_structure
+from funsuite_bgc_np.consolidation.parsers.base import RawBGC
+from funsuite_bgc_np.consolidation.split import (
+    SPLIT_RULE_VERSION,
+    SplitParameters,
+    find_anchors,
+    part_ids,
+    part_letters,
+    plan_split,
+    split_rule_metadata,
+    split_rule_version,
+)
+from funsuite_bgc_np.defaults import FIXED_SECTIONS, TOOL_DEFAULTS
+
+# Every test pins the FunSuite heuristic funsuite-heuristic:split-independent-anchors (the split rule, T443 c)
+pytestmark = pytest.mark.heuristic
+
+SCAFFOLD = "chr1"
+GENES = {f"g{i}": (1000 * i, 1000 * i + 799) for i in range(1, 21)}
+ANTISMASH = "antiSMASH_8"
+
+
+def _span(first: str, last: str) -> tuple[int, int]:
+    return GENES[first][0], GENES[last][1]
+
+
+def _pc(index: int, product: str, core: tuple[str, str], *, region: str = "region001", pad: int = 3000) -> AntismashProtocluster:
+    """A protocluster whose core runs from gene ``core[0]`` to gene ``core[1]`` and whose neighbourhood is ``pad`` bp wider."""
+    start, end = _span(*core)
+    return AntismashProtocluster(
+        region=region, index=index, product=product, category=product, start=max(1, start - pad), end=end + pad, core_start=start, core_end=end
+    )
+
+
+def _candidate(kind: str, members: Sequence[int], *, region: str = "region001") -> AntismashCandidate:
+    return AntismashCandidate(region=region, kind=kind, protoclusters=list(members), start=1, end=21_000)
+
+
+def _donor(accession: str, genes: Sequence[str], *, region: str = "region001") -> AntismashDonor:
+    return AntismashDonor(region=region, accession=accession, description=f"entry {accession}", similarity=100.0, genes=list(genes), data_version="4.0")
+
+
+def _antismash(
+    protoclusters: Sequence[AntismashProtocluster] = (),
+    candidates: Sequence[AntismashCandidate] = (),
+    donors: Sequence[AntismashDonor] = (),
+    *,
+    core: Sequence[str] = (),
+    first: str = "g1",
+    last: str = "g20",
+    structure: bool = True,
+    cassis: Sequence[CassisBoundaryEvidence] = (),
+) -> RawBGC:
+    start, end = _span(first, last)
+    return RawBGC(
+        tool_name=ANTISMASH, original_id="region001", scaffold=SCAFFOLD, start=start, end=end, raw_class="NRPS, T1PKS", core_genes=list(core),
+        all_genes=[g for g, (s, e) in GENES.items() if start <= s and e <= end], cassis_boundary_evidence=list(cassis),
+        antismash_structure=AntismashStructure(protoclusters=list(protoclusters), candidates=list(candidates), donors=list(donors)) if structure else None,
+    )
+
+
+def _funbgcex(first: str, last: str, labels: dict[str, list[str]], original_id: str = "BGC1") -> RawBGC:
+    start, end = _span(first, last)
+    return RawBGC(
+        tool_name="FunBGCeX", original_id=original_id, scaffold=SCAFFOLD, start=start, end=end, raw_class=", ".join(x for v in labels.values() for x in v),
+        core_genes=list(labels), metadata={"core_labels": labels},
+    )
+
+
+def _fbgm(first: str, last: str, labels: dict[str, list[str]], original_id: str = "BGC_1") -> RawBGC:
+    start, end = _span(first, last)
+    return RawBGC(
+        tool_name="f-BGM", original_id=original_id, scaffold=SCAFFOLD, start=start, end=end, raw_class="PKS", core_genes=list(labels),
+        metadata={"putative_core_enzyme": labels},
+    )
+
+
+def _icsbgc(first: str, last: str, anchor: str, original_id: str = "ics_cluster_01") -> RawBGC:
+    start, end = _span(first, last)
+    return RawBGC(tool_name="icsbgc", original_id=original_id, scaffold=SCAFFOLD, start=start, end=end, raw_class="Isocyanide", core_genes=[anchor])
+
+
+def _genes(predictions: Sequence[RawBGC]) -> list[GeneFeature]:
+    return [
+        GeneFeature(locus_tag=name, start=s, end=e, strand=1, detector_support=compute_gene_support(name, s, e, predictions))
+        for name, (s, e) in GENES.items()
+    ]
+
+
+def _plan(predictions: Sequence[RawBGC], parameters: SplitParameters | None = None):
+    return plan_split(_genes(predictions), predictions, bgc_id="BGC_001_chr1", parameters=parameters)
+
+
+def _part_genes(plan: split.SplitPlan) -> list[list[str]]:
+    ordered = [f"g{i}" for i in range(1, 21)]
+    return [ordered[first : last + 1] for first, last in plan.parts]
+
+
+def _two_protoclusters(*, nrps: str = "g4", pks: str = "g14") -> list[RawBGC]:
+    """An NRPS anchor and a PKS anchor in two protoclusters of one region: the textbook split."""
+    return [
+        _antismash(
+            [_pc(0, "NRPS", (nrps, nrps)), _pc(1, "T1PKS", (pks, pks))],
+            [_candidate("neighbouring", [0, 1]), _candidate("single", [0]), _candidate("single", [1])],
+            core=[nrps, pks],
+        )
+    ]
+
+
+# ------------------------------------------------------------------------------
+# The numbers and the version
+# ------------------------------------------------------------------------------
+
+
+def test_the_constants_are_provisional_fixed_and_in_the_defaults_table():
+    assert TOOL_DEFAULTS["split_rule"] == {
+        "min_anchor_gene_distance": 2, "hybrid_candidate_kinds": ["chemical_hybrid", "interleaved"], "prevented_by_types": [],
+    }  # lists, so a copy in a job's record equals what JSON gives back
+    assert "split_rule" in FIXED_SECTIONS  # no flag and no config key: a run cannot vary them, the PI edits them here
+    assert SplitParameters.from_defaults() == SplitParameters(2, ("chemical_hybrid", "interleaved"), ())
+
+
+def test_the_version_is_the_rule_and_every_number_so_a_revised_number_is_a_revised_version():
+    assert split_rule_version() == f"{SPLIT_RULE_VERSION}:d2:hchemical_hybrid+interleaved:p-"
+    versions = {
+        split_rule_version(SplitParameters(d, kinds, prevented))
+        for d in (1, 2, 3)
+        for kinds in (("chemical_hybrid",), ("chemical_hybrid", "interleaved"), ())
+        for prevented in ((), ("learned",), ("learned", "promoter"))
+    }
+    assert len(versions) == 3 * 3 * 3  # nothing is left out of the version
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {"min_anchor_gene_distance": 0}, {"min_anchor_gene_distance": True}, {"min_anchor_gene_distance": 1.5},
+        {"hybrid_candidate_kinds": ("hybrid",)}, {"prevented_by_types": ("fungal",)},
+    ],
+)
+def test_a_wrong_number_is_refused_before_it_can_reach_a_report(bad: dict[str, Any]):
+    arguments: dict[str, Any] = {"min_anchor_gene_distance": 2, "hybrid_candidate_kinds": ("chemical_hybrid",), "prevented_by_types": ()}
+    arguments.update(bad)
+    with pytest.raises(ValueError):
+        SplitParameters(**arguments)
+
+
+# ------------------------------------------------------------------------------
+# Anchors
+# ------------------------------------------------------------------------------
+
+
+def test_an_anchor_is_a_core_gene_of_a_scaffold_forming_class_read_from_the_detectors_labels():
+    predictions = [
+        _funbgcex("g2", "g12", {"g3": ["NRPS"], "g6": ["PT (UbiA)"], "g9": ["TC (UbiA)"]}),
+        _fbgm("g10", "g14", {"g11": ["PKS"]}),
+        _icsbgc("g15", "g17", "g16"),
+    ]
+    anchors, notes = find_anchors(_genes(predictions), predictions)
+    assert [(a.locus_tag, a.classes, a.basis) for a in anchors] == [
+        ("g3", ["NRPS_MODULAR"], "scaffold"),
+        ("g9", ["TERPENE_SYNTHASE"], "scaffold"),  # g6 is a tailoring prenyltransferase: never an anchor
+        ("g11", ["PKS_T1_UNRESOLVED"], "scaffold"),
+        ("g16", ["ICS"], "scaffold"),
+    ]
+    assert notes == [] and anchors[0].detectors == ["FunBGCeX"] and anchors[3].detectors == ["icsbgc"]
+
+
+def test_a_dmats_is_an_anchor_only_when_no_core_gene_forms_a_scaffold():
+    only_dmats = [_funbgcex("g2", "g12", {"g3": ["PT (DMATS)"], "g9": ["PT (DMATS)"]})]
+    assert [(a.locus_tag, a.basis) for a in find_anchors(_genes(only_dmats), only_dmats)[0]] == [("g3", "sole_core"), ("g9", "sole_core")]
+    with_scaffold = [_funbgcex("g2", "g12", {"g3": ["PT (DMATS)"], "g9": ["NRPS"]})]
+    assert [(a.locus_tag, a.basis) for a in find_anchors(_genes(with_scaffold), with_scaffold)[0]] == [("g9", "scaffold")]
+
+
+def test_a_label_the_approved_mapping_does_not_have_gives_no_class_and_a_note_never_a_guess():
+    predictions = [_funbgcex("g2", "g8", {"g3": ["NRPS"], "g6": ["mystery synthase"]})]
+    anchors, notes = find_anchors(_genes(predictions), predictions)
+    assert [a.locus_tag for a in anchors] == ["g3"]
+    assert any("mystery synthase" in note for note in notes)
+
+
+def test_antismash_gives_a_core_gene_the_class_of_the_protocluster_whose_core_holds_it():
+    predictions = [
+        _antismash([_pc(0, "T1PKS", ("g4", "g6")), _pc(1, "indole", ("g12", "g12"))], core=["g5", "g12"]),
+    ]
+    anchors, _ = find_anchors(_genes(predictions), predictions)
+    assert [(a.locus_tag, a.classes) for a in anchors] == [("g5", ["PKS_T1_UNRESOLVED"])]  # g12 is a DMATS: not an anchor beside a PKS
+    assert [(p.region, p.index, p.product) for p in anchors[0].protoclusters] == [("region001", 0, "T1PKS")]
+
+
+def test_an_anchor_records_the_hybrid_candidates_and_curated_entries_that_hold_it():
+    predictions = [
+        _antismash(
+            [_pc(0, "NRPS", ("g5", "g5")), _pc(1, "T1PKS", ("g5", "g5"))],
+            [_candidate("chemical_hybrid", [0, 1]), _candidate("neighbouring", [0, 1])],
+            [_donor("BGC0000001", ["g5", "g6"]), _donor("BGC0000002", ["g9"])],
+            core=["g5"],
+        )
+    ]
+    (anchor,), _ = find_anchors(_genes(predictions), predictions)
+    assert sorted(anchor.classes) == ["NRPS_MODULAR", "PKS_T1_UNRESOLVED"]
+    assert [c.kind for c in anchor.candidates] == ["chemical_hybrid"]  # a neighbouring candidate is not "one hybrid rule"
+    assert [d.accession for d in anchor.donors] == ["BGC0000001"] and anchor.donors[0].similarity == 100.0
+
+
+# ------------------------------------------------------------------------------
+# What joins two anchors, and the cut
+# ------------------------------------------------------------------------------
+
+
+def test_two_anchors_in_two_protoclusters_a_gene_gap_apart_are_split_at_the_midpoint_between_the_anchor_genes():
+    plan = _plan(_two_protoclusters())
+    assert plan.is_split and plan.parts == [(0, 8), (9, 19)]
+    decision = plan.decision
+    assert decision is not None and decision.groups == [["g4"], ["g14"]] and decision.joins == [] and decision.reason is None
+    (cut,) = decision.cuts
+    # midpoint of g4's end (4799) and g14's start (14000): 9399; g9 (9000-9799, midpoint 9399) goes left, g10 right
+    assert (cut.cut_bp, cut.index_distance, cut.intervening_genes, cut.left_gene, cut.right_gene) == (9399, 10, 9, "g9", "g10")
+    assert _part_genes(plan)[0][-1] == "g9" and _part_genes(plan)[1][0] == "g10"
+
+
+def test_a_gene_between_two_anchors_goes_to_the_side_of_its_own_midpoint():
+    for anchor_right, expected_first_right in (("g8", "g7"), ("g9", "g7"), ("g10", "g8")):
+        predictions = _two_protoclusters(nrps="g4", pks=anchor_right)
+        plan = _plan(predictions)
+        left, right = _part_genes(plan)
+        midpoint = (GENES["g4"][1] + GENES[anchor_right][0]) // 2
+        assert all((GENES[g][0] + GENES[g][1]) // 2 <= midpoint for g in left[left.index("g4") :])
+        assert all((GENES[g][0] + GENES[g][1]) // 2 > midpoint for g in right[: right.index(anchor_right)])
+        assert right[0] == expected_first_right
+
+
+def test_two_anchors_in_one_protocluster_are_one_bgc():
+    predictions = [_antismash([_pc(0, "NRPS", ("g4", "g14"))], [_candidate("single", [0])], core=["g4", "g14"])]
+    plan = _plan(predictions)
+    assert not plan.is_split and plan.parts == [(0, 19)]
+    assert plan.decision is not None and [(j.anchors, j.basis) for j in plan.decision.joins] == [(["g4", "g14"], "protocluster")]
+    assert plan.decision.parts == [] and plan.decision.reason == "every anchor is in one antiSMASH protocluster"
+
+
+@pytest.mark.parametrize(
+    ("kind", "joined"),
+    [("chemical_hybrid", True), ("interleaved", True), ("neighbouring", False), ("single", False)],
+)
+def test_one_hybrid_candidate_cluster_of_antismash_holds_its_anchors_together_a_neighbouring_one_does_not(kind: str, joined: bool):
+    predictions = [
+        _antismash([_pc(0, "NRPS", ("g4", "g4")), _pc(1, "T1PKS", ("g14", "g14"))], [_candidate(kind, [0, 1])], core=["g4", "g14"])
+    ]
+    plan = _plan(predictions)
+    assert plan.is_split is (not joined)
+    if joined:
+        assert plan.decision is not None and plan.decision.joins[0].basis == "hybrid_candidate"
+
+
+def test_the_hybrid_kinds_are_a_number_the_pi_can_revise():
+    predictions = [
+        _antismash([_pc(0, "NRPS", ("g4", "g4")), _pc(1, "T1PKS", ("g14", "g14"))], [_candidate("interleaved", [0, 1])], core=["g4", "g14"])
+    ]
+    assert _plan(predictions, SplitParameters(2, ("chemical_hybrid",), ())).is_split  # interleaved no longer counts
+    assert not _plan(predictions, SplitParameters(2, ("chemical_hybrid", "interleaved"), ())).is_split
+
+
+def test_a_curated_entry_that_holds_both_anchors_makes_them_one_bgc_an_entry_that_holds_one_does_not():
+    base = [_pc(0, "T1PKS", ("g4", "g4")), _pc(1, "terpene", ("g14", "g14"))]
+    both = [_antismash(base, donors=[_donor("BGC0001067", ["g4", "g5", "g14"])], core=["g4", "g14"])]
+    plan = _plan(both)
+    assert not plan.is_split and plan.decision is not None
+    assert (plan.decision.joins[0].basis, plan.decision.joins[0].detail) == ("donor", "BGC0001067 (entry BGC0001067)")
+    one_each = [_antismash(base, donors=[_donor("BGC1", ["g4"]), _donor("BGC2", ["g14"])], core=["g4", "g14"])]
+    assert _plan(one_each).is_split
+    # the same accession in two regions' searches is two entries: each holds one anchor
+    two_regions = [_antismash(base, donors=[_donor("BGC1", ["g4"]), _donor("BGC1", ["g14"], region="region009")], core=["g4", "g14"])]
+    assert _plan(two_regions).is_split
+
+
+def test_anchors_fewer_genes_apart_than_the_distance_are_one_bgc_the_gap_is_counted_from_anchor_to_anchor():
+    # g8 and g10: one gene (g9) between them, an index distance of 2: split (decision 57: fumagillin / pseurotin are 8G00520 / 8G00540)
+    assert _plan(_two_protoclusters(nrps="g8", pks="g10")).is_split
+    adjacent = _plan(_two_protoclusters(nrps="g8", pks="g9"))
+    assert not adjacent.is_split and adjacent.decision is not None and adjacent.decision.joins[0].basis == "adjacent"
+    # read as two genes between them, the same pair is one BGC
+    assert not _plan(_two_protoclusters(nrps="g8", pks="g10"), SplitParameters(3, ("chemical_hybrid", "interleaved"), ())).is_split
+
+
+def test_without_an_antismash_protocluster_nothing_splits():
+    predictions = [_funbgcex("g2", "g18", {"g4": ["NRPS"], "g14": ["HR-PKS"]})]
+    plan = _plan(predictions)
+    assert not plan.is_split and plan.decision is not None and plan.decision.joins[0].basis == "no_antismash_protocluster"
+    unreadable = [_antismash(core=["g4", "g14"], structure=False), _funbgcex("g2", "g18", {"g4": ["NRPS"], "g14": ["HR-PKS"]})]
+    assert not _plan(unreadable).is_split  # a region read without its JSON has no protoclusters: no candidate split point
+
+
+def test_an_anchor_that_antismash_places_in_no_protocluster_is_independent_of_one_it_places():
+    predictions = [_antismash([_pc(0, "NRPS", ("g4", "g4"))], core=["g4"]), _icsbgc("g12", "g16", "g14")]
+    plan = _plan(predictions)
+    assert plan.is_split and plan.decision is not None and plan.decision.groups == [["g4"], ["g14"]]
+
+
+def test_groups_whose_gene_ranges_interleave_cannot_be_cut_and_are_one_bgc():
+    # protocluster 0 holds g3 and g15, protocluster 1 holds g9 between them
+    predictions = [
+        _antismash([_pc(0, "NRPS", ("g3", "g15")), _pc(1, "T1PKS", ("g9", "g9"))], core=["g3", "g9", "g15"]),
+    ]
+    # g9 also lies in protocluster 0's core range, so it joins by protocluster; make it interleave without sharing one
+    predictions = [_antismash([_pc(0, "NRPS", ("g3", "g3")), _pc(1, "NRPS", ("g15", "g15")), _pc(2, "T1PKS", ("g9", "g9"))],
+                              [_candidate("chemical_hybrid", [0, 1])], core=["g3", "g9", "g15"])]
+    plan = _plan(predictions)
+    assert not plan.is_split and plan.decision is not None
+    assert {j.basis for j in plan.decision.joins} == {"hybrid_candidate", "interleaved"}
+
+
+def test_three_independent_groups_make_three_parts_in_coordinate_order():
+    predictions = [
+        _antismash(
+            [_pc(0, "NRPS", ("g3", "g3")), _pc(1, "T1PKS", ("g10", "g10")), _pc(2, "terpene", ("g17", "g17"))], core=["g3", "g10", "g17"]
+        )
+    ]
+    plan = _plan(predictions)
+    assert len(plan.parts) == 3 and plan.parts[0][0] == 0 and plan.parts[-1][1] == 19
+    assert all(plan.parts[k][1] + 1 == plan.parts[k + 1][0] for k in range(2))  # the parts tile the genes
+    assert plan.decision is not None and len(plan.decision.cuts) == 2 and sum(len(p) for p in _part_genes(plan)) == 20
+
+
+# ------------------------------------------------------------------------------
+# A prediction that holds both anchors (decision 57: it does not keep them together, unless the PI says so)
+# ------------------------------------------------------------------------------
+
+
+def _spanning_predictions() -> dict[str, RawBGC]:
+    labels = {"g4": ["NRPS"], "g14": ["HR-PKS"]}
+    return {
+        "curated_homology": _funbgcex("g2", "g16", labels),
+        "learned": _fbgm("g2", "g16", {"g4": ["NRPS"], "g14": ["PKS"]}),
+        "anchor": _icsbgc("g2", "g16", "g4"),
+        "promoter": RawBGC(tool_name="CASSIS", original_id="g4:g2_to_g16", scaffold=SCAFFOLD, start=_span("g2", "g16")[0], end=_span("g2", "g16")[1],
+                           raw_class="CASSIS", core_genes=["g4"], method="upstream:cassis@abc1234",
+                           metadata={"anchor": "g4", "predictions": [{"first_gene": "g2", "last_gene": "g16"}]}),
+    }
+
+
+def test_by_default_no_prediction_that_holds_both_anchors_keeps_them_together():
+    for kind, prediction in _spanning_predictions().items():
+        plan = _plan([*_two_protoclusters(), prediction])
+        assert plan.is_split, kind  # FunBGCeX (decision 57), f-BGM, CASSIS and icsBGC alike (measured on Af293)
+
+
+@pytest.mark.parametrize("kind", ["curated_homology", "learned", "promoter", "anchor"])
+def test_a_detector_type_the_pi_lists_keeps_the_anchors_it_holds_together(kind: str):
+    prediction = _spanning_predictions()[kind]
+    plan = _plan([*_two_protoclusters(), prediction], SplitParameters(2, ("chemical_hybrid", "interleaved"), (kind,)))
+    assert not plan.is_split and plan.decision is not None
+    assert [j.basis for j in plan.decision.joins] == ["spanning_prediction"]
+    other = next(k for k in _spanning_predictions() if k != kind)
+    assert _plan([*_two_protoclusters(), _spanning_predictions()[other]], SplitParameters(2, ("chemical_hybrid", "interleaved"), (kind,))).is_split
+
+
+def test_antismash_kept_cassis_subregion_holds_both_anchors_only_for_the_promoter_type():
+    island = CassisBoundaryEvidence(
+        anchor="g4", start=_span("g3", "g15")[0], end=_span("g3", "g15")[1], first_gene="g3", last_gene="g15", method="upstream:antismash-cassis@8.0.4",
+        source_tool=ANTISMASH, source_id="region001", in_antismash_region=True,
+    )
+    dropped = island.model_copy(update={"in_antismash_region": False})
+    region = _two_protoclusters()[0].model_copy(update={"cassis_boundary_evidence": [island]})
+    promoter = SplitParameters(2, ("chemical_hybrid", "interleaved"), ("promoter",))
+    assert not _plan([region], promoter).is_split
+    assert _plan([region.model_copy(update={"cassis_boundary_evidence": [dropped]})], promoter).is_split  # a dropped subregion is evidence only
+
+
+# ------------------------------------------------------------------------------
+# Ids, order and the pure function
+# ------------------------------------------------------------------------------
+
+
+def test_part_ids_are_letters_in_coordinate_order_and_never_collide_with_a_whole_bgcs_id():
+    assert part_letters(3) == ["a", "b", "c"]
+    assert part_letters(28)[-3:] == ["z", "aa", "ab"] and len(set(part_letters(700))) == 700
+    assert part_ids(50, "NC_007201.1", 2) == ["BGC_050a_NC_007201.1", "BGC_050b_NC_007201.1"]
+    assert "BGC_050_NC_007201.1" not in part_ids(50, "NC_007201.1", 30)
+
+
+def test_the_plan_does_not_depend_on_the_order_of_the_predictions_or_the_genes():
+    predictions = [*_two_protoclusters(), _funbgcex("g2", "g16", {"g4": ["NRPS"]}), _fbgm("g8", "g19", {"g14": ["PKS"]})]
+    expected = _plan(predictions)
+    assert _plan(list(reversed(predictions))).parts == expected.parts
+    genes = list(reversed(_genes(predictions)))
+    assert plan_split(genes, predictions, bgc_id="BGC_001_chr1").parts == expected.parts
+    assert plan_split(genes, predictions, bgc_id="BGC_001_chr1").decision == expected.decision
+
+
+def test_a_bgc_with_fewer_than_two_anchors_has_no_decision_and_one_part():
+    plan = _plan([_antismash([_pc(0, "NRPS", ("g4", "g4"))], core=["g4"])])
+    assert plan.parts == [(0, 19)] and plan.decision is None and len(plan.anchors) == 1
+    empty = plan_split([], [], bgc_id="BGC_001_chr1")
+    assert empty.decision is None and empty.anchors == []
+
+
+# ------------------------------------------------------------------------------
+# The antiSMASH JSON reader
+# ------------------------------------------------------------------------------
+
+
+def test_the_antismash_reader_converts_the_zero_based_json_to_one_based_inclusive_and_keeps_every_donor():
+    area = {
+        "start": 0, "end": 164248,
+        "protoclusters": {
+            "0": {"category": "NRPS", "start": 0, "end": 57489, "core_start": 20853, "core_end": 27489, "product": "NRPS", "tool": "rule-based-clusters"},
+            "2": {"category": "PKS", "start": 49284, "end": 116887, "core_start": 79284, "core_end": 86887, "product": "T1PKS", "tool": "rule-based-clusters"},
+        },
+        "candidates": [{"start": 0, "end": 57489, "kind": "single", "protoclusters": [0]}, {"start": 49284, "end": 116887, "kind": "single", "protoclusters": [2]}],
+    }
+    ranking = [
+        [{"accession": "BGC0001067.5", "description": "Fumagillin"}, {"similarity": 100, "pairings": [["input|c1|[0:1]|+|AFUA_8G00370|x", 0, {}], ["input|c1|[0:1]|+|AFUA_8G00380|x", 1, {}]]}],
+        [{"accession": "BGC0000001.1", "description": "none paired"}, {"similarity": 3, "pairings": []}],
+    ]
+    notes: list[str] = []
+    structure = area_structure("region001", area, ranking, method="upstream:antiSMASH@8.0.4", data_version="4.0", notes=notes)
+    assert notes == [] and structure.method == "upstream:antiSMASH@8.0.4"
+    first = structure.protoclusters[0]
+    assert (first.index, first.start, first.end, first.core_start, first.core_end) == (0, 1, 57489, 20854, 27489)
+    assert [pc.index for pc in structure.protoclusters] == [0, 2]
+    assert [(c.kind, c.protoclusters, c.start) for c in structure.candidates] == [("single", [0], 1), ("single", [2], 49285)]
+    assert [(d.accession, d.genes, d.similarity, d.data_version) for d in structure.donors] == [("BGC0001067.5", ["AFUA_8G00370", "AFUA_8G00380"], 100.0, "4.0")]
+
+
+def test_an_antismash_entry_the_reader_cannot_read_is_a_note_never_dropped_silently():
+    area = {"protoclusters": {"0": {"product": "NRPS", "start": 0}, "x": "bad", "1": {"product": "T1PKS", "start": 5, "end": 9, "core_start": 5, "core_end": 5}},
+            "candidates": [{"kind": "single"}, "bad"]}
+    notes: list[str] = []
+    structure = area_structure("region002", area, [["bad"]], method=None, data_version=None, notes=notes)
+    assert structure.protoclusters == [] and structure.candidates == [] and structure.donors == []
+    assert len(notes) == 6 and all(note.startswith("region002:") for note in notes)
+
+
+# ------------------------------------------------------------------------------
+# The merge: ids, parts, spans, the report
+# ------------------------------------------------------------------------------
+
+
+def _record(length: int = 22_000) -> SeqRecord:
+    record = SeqRecord(Seq("A" * length), id=SCAFFOLD, annotations={"molecule_type": "DNA"})
+    for tag, (start, end) in GENES.items():
+        record.features.append(SeqFeature(FeatureLocation(start - 1, end, strand=1), type="CDS", qualifiers={"locus_tag": [tag]}))
+    return record
+
+
+def _merge(predictions: list[RawBGC], **kw: Any) -> tuple[list[ConsolidatedBGC], ConsensusMerger]:
+    merger = ConsensusMerger(**kw)
+    return merger.merge(predictions, assembly_record={SCAFFOLD: _record()}), merger
+
+
+def _merge_predictions() -> list[RawBGC]:
+    return [
+        *_two_protoclusters(),
+        _funbgcex("g2", "g17", {"g4": ["NRPS"], "g14": ["HR-PKS"]}),
+        _fbgm("g12", "g16", {"g14": ["PKS"]}),
+    ]
+
+
+def test_a_split_component_becomes_parts_with_their_own_genes_extents_predictions_and_the_split_record():
+    bgcs, merger = _merge(_merge_predictions())
+    assert [b.consolidated_id for b in bgcs] == ["BGC_001a_chr1", "BGC_001b_chr1"]
+    left, right = bgcs
+    assert {b.split_from for b in bgcs} == {"BGC_001_chr1"} and {b.split_rule_version for b in bgcs} == {split_rule_version()}
+    assert [g.locus_tag for g in left.genes] == [f"g{i}" for i in range(1, 10)] and [g.locus_tag for g in right.genes] == [f"g{i}" for i in range(10, 21)]
+    # the whole's span: the first part starts where the BGC starts, the last ends where it ends; the cut is between gene hulls
+    assert (left.max_start, left.max_end) == (GENES["g1"][0], GENES["g9"][1]) and (right.max_start, right.max_end) == (GENES["g10"][0], GENES["g20"][1])
+    assert left.envelope is not None and right.envelope is not None and (left.envelope.gene_count, right.envelope.gene_count) == (9, 11)
+    assert [a.locus_tag for a in left.anchors or []] == ["g4"] and [a.locus_tag for a in right.anchors or []] == ["g14"]
+    # a prediction goes to every part it overlaps; f-BGM's cluster lies wholly in the right part
+    assert [t.tool_name for t in left.tool_predictions] == [ANTISMASH, "FunBGCeX"]
+    assert [t.tool_name for t in right.tool_predictions] == [ANTISMASH, "FunBGCeX", "f-BGM"]
+    # each part has its own core, computed on its own genes
+    assert left.core is not None and right.core is not None
+    assert {g for run in left.core.runs for g in run.genes} <= {g.locus_tag for g in left.genes}
+    assert {g for run in right.core.runs for g in run.genes} <= {g.locus_tag for g in right.genes}
+    (decision,) = merger.split_decisions
+    assert decision.bgc == "BGC_001_chr1" and decision.parts == ["BGC_001a_chr1", "BGC_001b_chr1"]
+    assert split_rule_metadata([decision]).model_dump(mode="json")["decisions"][0]["parts"] == decision.parts
+
+
+def test_an_unsplit_component_keeps_the_id_and_every_field_it_had_and_the_others_do_not_move():
+    one_anchor = [_antismash([_pc(0, "NRPS", ("g4", "g4"))], core=["g4"])]
+    (bgc,), merger = _merge(one_anchor)
+    assert bgc.consolidated_id == "BGC_001_chr1" and bgc.split_from is None and bgc.split_rule_version == split_rule_version()
+    assert [a.locus_tag for a in bgc.anchors or []] == ["g4"] and merger.split_decisions == []
+    # a second component after a split component keeps the id its counter gives it
+    far = RawBGC(tool_name="FunBGCeX", original_id="BGC9", scaffold=SCAFFOLD, start=21_500, end=21_900, raw_class="NRPS")
+    bgcs, _ = _merge([*_merge_predictions(), far])
+    assert [b.consolidated_id for b in bgcs][-1] == "BGC_002_chr1"
+
+
+def test_the_gene_records_keep_their_support_vector_and_every_gene_is_in_exactly_one_part():
+    bgcs, _ = _merge(_merge_predictions())
+    tags = [g.locus_tag for b in bgcs for g in b.genes]
+    assert tags == [f"g{i}" for i in range(1, 21)]
+    assert all(g.detector_support is not None and g.detector_support.in_core is not None for b in bgcs for g in b.genes)
+
+
+def test_the_report_carries_the_rule_and_the_decisions_and_an_old_report_without_them_loads():
+    _, merger = _merge(_merge_predictions())
+    metadata = split_rule_metadata(merger.split_decisions).model_dump(mode="json")
+    assert metadata["rule_version"] == split_rule_version() and metadata["parameters"]["prevented_by_types"] == []
+    SplitRuleMetadata.model_validate(metadata)
+    old = ConsolidatedBGC.model_validate(
+        {"consolidated_id": "BGC_001_chr1", "scaffold": SCAFFOLD, "consensus_class": "NRPS", "consensus_tier": "Low", "max_start": 1, "max_end": 2,
+         "mobilome": {}}
+    )
+    assert (old.split_from, old.split_rule_version, old.anchors) == (None, None, None)  # "not recorded", never "no anchors"
+    with pytest.raises(ValidationError):
+        SplitRuleMetadata.model_validate({**metadata, "decisions": [{"bgc": "x"}]})
+
+
+def test_a_step_that_reads_the_envelope_of_a_part_of_a_split_bgc_is_told_which_genes_are_the_parts_and_a_whole_bgc_is_read_as_before():
+    from funsuite_bgc_np.consolidation.core_extent import gene_scope_loci
+
+    bgcs, _ = _merge(_merge_predictions())
+    left, right = bgcs
+    assert gene_scope_loci(left, "envelope") == frozenset(g.locus_tag for g in left.genes)
+    assert gene_scope_loci(right, "envelope") == frozenset(g.locus_tag for g in right.genes)
+    assert not gene_scope_loci(left, "envelope") & gene_scope_loci(right, "envelope")  # the parts share a region, not a gene
+    (whole,), _ = _merge([_antismash([_pc(0, "NRPS", ("g4", "g4"))], core=["g4"])])
+    assert gene_scope_loci(whole, "envelope") is None  # every gene, no restriction: the bytes of an unsplit BGC's record do not move
+
+
+def test_a_gene_one_detector_calls_a_scaffold_and_another_a_tailoring_core_is_an_anchor():
+    predictions = [_funbgcex("g2", "g8", {"g3": ["NRPS"]}), _fbgm("g2", "g8", {"g3": ["PT"]})]
+    (anchor,), _ = find_anchors(_genes(predictions), predictions)
+    assert anchor.locus_tag == "g3" and anchor.classes == ["NRPS_MODULAR", "PT_TAILORING"] and anchor.detectors == ["FunBGCeX", "f-BGM"]
+
+
+def test_the_first_part_starts_and_the_last_part_ends_where_the_whole_bgc_does_the_cut_between_them_is_a_gene_hull():
+    wide = _two_protoclusters()[0].model_copy(update={"start": 500, "end": 21_500})  # the envelope reaches past the first and last gene
+    bgcs, _ = _merge([wide])
+    left, right = bgcs
+    assert (left.max_start, right.max_end) == (500, 21_500)
+    assert (left.max_end, right.max_start) == (GENES["g9"][1], GENES["g10"][0])  # the border between the parts is the genes' own
+    assert left.envelope is not None and (left.envelope.start, right.envelope.end) == (500, 21_500)  # type: ignore[union-attr]

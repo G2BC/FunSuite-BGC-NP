@@ -11,6 +11,8 @@ import { BgcMapCaveat } from '../common/BgcMapCaveat';
 import { ConsensusBadge } from '../common/ConsensusBadge';
 import { AnchorOnlyNote } from '../common/AnchorOnlyNote';
 import { NearestCaptainCell } from '../common/NearestCaptainCell';
+import { SplitFromTag } from '../common/SplitFromNote';
+import { splitLabel } from '../../utils/bgcSplit';
 import { BgcAnnotateCell } from '../annotation/BgcAnnotateCell';
 import { ExplorerStatesNote, NoGcfCell, NoMibigHitCell, NoQedCell, explorerColumns } from '../common/MiningToolStates';
 import { topBioactivityScore } from '../../utils/bioactivityScores';
@@ -111,7 +113,7 @@ export const BgcDataGrid: React.FC<BgcDataGridProps> = ({ bgcs, onInspectBgc }) 
                     key={bgc.consolidated_id}
                     role="row"
                     tabIndex={0}
-                    aria-label={`Inspect BGC ${bgc.consolidated_id}, ${bgc.consensus_class}`}
+                    aria-label={`Inspect BGC ${bgc.consolidated_id}, ${bgc.consensus_class}${splitLabel(bgc)}`}
                     onClick={() => onInspectBgc(bgc.consolidated_id)}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter' || e.key === ' ') {
@@ -124,6 +126,7 @@ export const BgcDataGrid: React.FC<BgcDataGridProps> = ({ bgcs, onInspectBgc }) 
                     {/* Cluster ID */}
                     <td className="py-3.5 pl-4 font-mono font-semibold text-cyan-700 dark:text-cyan-300 group-hover:underline whitespace-nowrap">
                       {bgc.consolidated_id}
+                      <SplitFromTag bgc={bgc} />
                     </td>
 
                     {/* Class */}

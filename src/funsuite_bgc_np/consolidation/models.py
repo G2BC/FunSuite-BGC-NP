@@ -747,6 +747,196 @@ class CoreExtentMetadata(BaseModel):
     rule: str
 
 
+# ---------------------------------------------------------------------------
+# Splitting a consensus BGC that holds several independent core anchors (T443 part c, board decisions 56 and 57)
+# ---------------------------------------------------------------------------
+
+#: ``method`` of every split record (``ConsolidatedBGC.anchors``, ``split_from``, ``metadata["split_rule"]``): FunSuite's own rule
+#: over the tools' predictions and antiSMASH's own protoclusters, candidate clusters and KnownClusterBlast pairings.
+SPLIT_METHOD = heuristic_method("split-independent-anchors")
+
+
+class AntismashProtocluster(BaseModel):
+    """One protocluster of an antiSMASH region (T443 part c), as the JSON writes it in ``areas[].protoclusters``.
+
+    ``region`` is the id of the antiSMASH prediction (``region004``), ``index`` the key of the protocluster in its area (0-based,
+    the number ``AntismashCandidate.protoclusters`` uses), ``product`` the rule that detected it (``NRPS``, ``T1PKS``, ``terpene``,
+    ``indole``), ``category`` antiSMASH's category. ``start`` / ``end`` are the neighbourhood and ``core_start`` / ``core_end`` the
+    core, 1-based inclusive (antiSMASH's JSON is 0-based with an exclusive end; the one conversion is the parser's).
+    """
+
+    model_config = ConfigDict(extra="ignore")
+
+    region: str
+    index: int = Field(ge=0)
+    product: str
+    category: str | None = None
+    start: int = Field(ge=1)
+    end: int = Field(ge=1)
+    core_start: int = Field(ge=1)
+    core_end: int = Field(ge=1)
+
+
+#: antiSMASH 8.0.4's candidate cluster kinds (``antismash/common/secmet/features/candidate_cluster/structures.py``).
+ANTISMASH_CANDIDATE_KINDS: tuple[str, ...] = ("single", "chemical_hybrid", "interleaved", "neighbouring")
+
+
+class AntismashCandidate(BaseModel):
+    """One candidate cluster of an antiSMASH region (T443 part c): ``kind`` and the protoclusters (``AntismashProtocluster.index``)
+    it holds. ``chemical_hybrid``: the protoclusters share a cluster-defining CDS; ``interleaved``: their core locations overlap
+    with no shared defining CDS; ``neighbouring``: only their neighbourhoods overlap; ``single``: one protocluster."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    region: str
+    kind: str
+    protoclusters: list[int]
+    start: int = Field(ge=1)
+    end: int = Field(ge=1)
+
+
+class AntismashDonor(BaseModel):
+    """One curated reference entry (MIBiG, by antiSMASH's KnownClusterBlast) that antiSMASH paired genes of a region with
+    (T443 part c). ``genes`` are the region's genes it paired (their CDS names, the locus tags), ``similarity`` the percentage
+    antiSMASH gives the entry, ``data_version`` the MIBiG release of the search."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    region: str
+    accession: str
+    description: str | None = None
+    similarity: float | None = None
+    genes: list[str] = Field(default_factory=list)
+    data_version: str | None = None
+
+
+class AntismashStructure(BaseModel):
+    """What an antiSMASH JSON says about the structure of one region (T443 part c): its protoclusters, its candidate clusters
+    and the curated entries its KnownClusterBlast paired genes with. Read by the parser, carried on the prediction
+    (``RawBGC.antismash_structure``) and never copied into ``ToolEvidence``; ``method`` is ``upstream:antiSMASH@<version>``."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    method: MethodLabel | None = None
+    protoclusters: list[AntismashProtocluster] = Field(default_factory=list)
+    candidates: list[AntismashCandidate] = Field(default_factory=list)
+    donors: list[AntismashDonor] = Field(default_factory=list)
+
+
+class AnchorDonor(BaseModel):
+    """A curated entry that holds an anchor gene (``BgcAnchor.donors``): :class:`AntismashDonor` without the gene list."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    region: str
+    accession: str
+    description: str | None = None
+    similarity: float | None = None
+    data_version: str | None = None
+
+
+#: Why a core gene is an anchor (:class:`BgcAnchor`): ``scaffold`` (one of its classes forms the product's scaffold in the approved
+#: routing mapping: NRPS, PKS, terpene synthase, isocyanide synthase, ...) or ``sole_core`` (a DMATS, which is no scaffold, in a BGC
+#: whose every core gene is of a class that forms none).
+AnchorBasis = Literal["scaffold", "sole_core"]
+
+
+class BgcAnchor(BaseModel):
+    """A scaffold-forming core gene of a BGC (T443 part c): the unit the split rule counts.
+
+    ``classes`` are the canonical classes of the approved routing mapping (``routing_mapping.py``) its detectors' own labels give
+    (never guessed: a label the table does not have gives none), ``detectors`` the BGC Mining tools that call it a core gene,
+    ``protoclusters`` the antiSMASH protoclusters whose core holds it, ``candidates`` the candidate clusters of antiSMASH's that
+    hold those protoclusters and are of a hybrid kind (``chemical_hybrid``, ``interleaved``), ``donors`` the curated entries
+    antiSMASH's KnownClusterBlast paired it with.
+    """
+
+    model_config = ConfigDict(extra="ignore")
+
+    locus_tag: str
+    basis: AnchorBasis
+    classes: list[str] = Field(default_factory=list)
+    detectors: list[str] = Field(default_factory=list)
+    protoclusters: list[AntismashProtocluster] = Field(default_factory=list)
+    candidates: list[AntismashCandidate] = Field(default_factory=list)
+    donors: list[AnchorDonor] = Field(default_factory=list)
+
+
+#: What joins two anchors into one BGC (:class:`SplitJoin`): ``protocluster`` (one antiSMASH protocluster holds both),
+#: ``hybrid_candidate`` (one antiSMASH candidate cluster of a hybrid kind holds both their protoclusters), ``donor`` (one curated
+#: entry antiSMASH paired both with), ``adjacent`` (fewer than ``min_anchor_gene_distance`` genes apart), ``interleaved`` (the
+#: gene ranges of two anchor groups overlap, so no cut separates them), ``spanning_prediction`` (a prediction of a detector type the
+#: rule lets prevent a split holds both) or ``no_antismash_protocluster`` (no anchor of the pair is placed in an antiSMASH
+#: protocluster: antiSMASH's protoclusters are the rule's candidate split points).
+SplitJoinBasis = Literal[
+    "protocluster", "hybrid_candidate", "donor", "adjacent", "interleaved", "spanning_prediction", "no_antismash_protocluster"
+]
+SPLIT_JOIN_BASES: tuple[str, ...] = get_args(SplitJoinBasis)
+
+
+class SplitJoin(BaseModel):
+    """Two anchors the rule kept in one BGC, and why (``detail`` names the protocluster, candidate kind, entry or prediction)."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    anchors: list[str] = Field(min_length=2, max_length=2)
+    basis: SplitJoinBasis
+    detail: str | None = None
+
+
+class SplitCut(BaseModel):
+    """Where one cut falls (T443 part c): between the last anchor gene of the left group and the first anchor gene of the right
+    one, ``index_distance`` genes apart (``intervening_genes`` between them), at ``cut_bp``, the midpoint between the left anchor
+    gene's end and the right anchor gene's start; a gene goes to the side of its own midpoint."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    left_anchor: str
+    right_anchor: str
+    index_distance: int = Field(ge=1)
+    intervening_genes: int = Field(ge=0)
+    cut_bp: int = Field(ge=1)
+    left_gene: str
+    right_gene: str
+
+
+class SplitDecision(BaseModel):
+    """What the split rule decided for one consensus BGC that holds two or more anchors (T443 part c).
+
+    ``bgc`` is the id the component has unsplit (``split_from`` of its parts); ``anchors`` are its anchor genes in coordinate
+    order, ``groups`` the anchors grouped by what joins them (groups in coordinate order), ``joins`` every pair of anchors the rule
+    joined and why, ``cuts`` the cuts made, ``parts`` the ids of the BGCs it became (``[]`` when it stays one BGC) and ``reason``
+    the sentence that says why it was not split.
+    """
+
+    model_config = ConfigDict(extra="ignore")
+
+    bgc: str
+    anchors: list[str]
+    groups: list[list[str]]
+    joins: list[SplitJoin] = Field(default_factory=list)
+    cuts: list[SplitCut] = Field(default_factory=list)
+    parts: list[str] = Field(default_factory=list)
+    reason: str | None = None
+
+
+class SplitRuleMetadata(BaseModel):
+    """``ConsolidatedSampleReport.metadata["split_rule"]`` (T443 part c): the rule every BGC of the report followed.
+
+    ``rule_version`` is :func:`~funsuite_bgc_np.consolidation.split.split_rule_version` (the rule and its numbers),
+    ``parameters`` the constants of ``TOOL_DEFAULTS["split_rule"]``, ``rule`` the rule in words, ``decisions`` one entry for
+    every BGC that held two or more anchors. Absent in a report written before part (c).
+    """
+
+    model_config = ConfigDict(extra="ignore")
+
+    rule_version: str
+    method: MethodLabel
+    parameters: dict[str, Any]
+    rule: str
+    decisions: list[SplitDecision] = Field(default_factory=list)
+
+
 class GeneFeature(BaseModel):
     """Consolidated gene feature inside a biosynthetic gene cluster.
 
@@ -2216,6 +2406,14 @@ class ConsolidatedBGC(BaseModel):
     # part (b)): a step then reads the envelope, as it always did, and says so. Never inferred from the genes.
     envelope: EnvelopeExtent | None = None
     core: CoreExtent | None = None
+    # Splitting (T443 part c, board decisions 56 and 57): a consensus BGC that holds two or more independent core anchors becomes
+    # several BGCs; each part names the id the whole would have had (``split_from``). ``split_rule_version`` is recorded on every
+    # BGC the rule ran on (an unsplit one has ``split_from`` ``null``), ``anchors`` are the BGC's scaffold-forming core genes with
+    # their antiSMASH protoclusters, hybrid candidates and curated entries. ``null`` is "not recorded" (a report written before
+    # part (c)); ``[]`` is "the BGC has no anchor".
+    split_from: str | None = None
+    split_rule_version: str | None = None
+    anchors: list[BgcAnchor] | None = None
     tool_predictions: list[ToolEvidence] = Field(default_factory=list)
     mobilome: MobilomeContext
     gcf_id: str | None = None
@@ -2615,7 +2813,8 @@ class ConsolidatedSampleReport(BaseModel):
     # ``ConsolidationEngine.run_and_integrate_corefinder``; absent when CoreFinder was not asked for or ran by the
     # Snakemake ``corefinder_annotation`` route) and ``metadata["gene_support"]`` (T443 a) follows ``GeneSupportMetadata``
     # (the rule version of the per-gene detector support; absent in a report written before it) and ``metadata["core_extent"]``
-    # (T443 b) follows ``CoreExtentMetadata`` (the rule and the numbers every core followed; absent in a report written before it).
+    # (T443 b) follows ``CoreExtentMetadata`` (the rule and the numbers every core followed; absent in a report written before it) and
+    # ``metadata["split_rule"]`` (T443 c) follows ``SplitRuleMetadata`` (the rule every split followed and its decisions; absent before it).
     metadata: dict[str, Any] = Field(default_factory=dict)
     # BGC Mining's status level (T452); ``None`` = a report written before it ("not recorded", never inferred).
     step_status: StepStatus | None = None
@@ -2633,6 +2832,8 @@ class ConsolidatedSampleReport(BaseModel):
             GeneSupportMetadata.model_validate(value["gene_support"])
         if value.get("core_extent") is not None:
             CoreExtentMetadata.model_validate(value["core_extent"])
+        if value.get("split_rule") is not None:
+            SplitRuleMetadata.model_validate(value["split_rule"])
         return value
 
 

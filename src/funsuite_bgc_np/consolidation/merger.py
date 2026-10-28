@@ -23,20 +23,24 @@ from .consolidator import (
 from .core_extent import apply_core_to_genes, compute_core_extent, envelope_extent
 from .detector_support import compute_gene_support
 from .models import (
+    BgcAnchor,
     CassisBoundaryEvidence,
     ConsolidatedBGC,
     FunbgcsSimilarBgc,
     GeneFeature,
     MobilomeContext,
+    SplitDecision,
     StarfishCaptain,
     ToolEvidence,
     detector_tool_names,
 )
 from .ontology import (
+    calculate_interval_overlap,
     synthesize_consensus_class,
     version_alias_matches,
 )
 from .parsers.base import RawBGC
+from .split import SplitParameters, anchors_of_part, part_ids, plan_split, split_rule_version
 
 
 def mibig_hit_score(hit: dict[str, Any]) -> float:
@@ -100,9 +104,14 @@ class ConsensusMerger:
         min_overlap_bp: int = TOOL_DEFAULTS["consolidation"]["min_overlap_bp"],
         min_overlap_fraction: float = TOOL_DEFAULTS["consolidation"]["min_overlap_fraction"],
         captain_max_distance_bp: int = TOOL_DEFAULTS["consolidation"]["captain_max_distance_bp"],
+        split_parameters: SplitParameters | None = None,
     ) -> None:
         self.min_overlap_bp = min_overlap_bp
         self.min_overlap_fraction = min_overlap_fraction
+        #: The constants of the split rule (T443 part c): ``TOOL_DEFAULTS["split_rule"]``, unless a caller hands others (a test).
+        self.split_parameters = split_parameters or SplitParameters.from_defaults()
+        #: What the split rule decided for each consensus BGC that held two or more anchors, in the order of the last :meth:`merge`.
+        self.split_decisions: list[SplitDecision] = []
         # Refused here, before any tool result is read: a wrong value must not reach the report.
         self.captain_max_distance_bp = validate_captain_max_distance_bp(captain_max_distance_bp)
 
@@ -146,6 +155,7 @@ class ConsensusMerger:
 
         consolidated_bgcs: list[ConsolidatedBGC] = []
         cluster_counter = 0
+        self.split_decisions = []
 
         # 2. Sweeping interval window on each scaffold
         for scaffold, bgc_list in by_scaffold.items():
@@ -158,15 +168,16 @@ class ConsensusMerger:
             # 3. Build ConsolidatedBGC for each component
             for comp in components:
                 cluster_counter += 1
-                bgc_obj = self._synthesize_component(
-                    cluster_idx=cluster_counter,
-                    scaffold=scaffold,
-                    predictions=comp,
-                    captains=captains,
-                    assembly_record=assembly_record,
-                    unplaced_bgcs=unplaced_bgcs,
+                consolidated_bgcs.extend(
+                    self._synthesize_component(
+                        cluster_idx=cluster_counter,
+                        scaffold=scaffold,
+                        predictions=comp,
+                        captains=captains,
+                        assembly_record=assembly_record,
+                        unplaced_bgcs=unplaced_bgcs,
+                    )
                 )
-                consolidated_bgcs.append(bgc_obj)
 
         return consolidated_bgcs
 
@@ -178,9 +189,70 @@ class ConsensusMerger:
         captains: Sequence[StarfishCaptain],
         assembly_record: Any | None,
         unplaced_bgcs: list[RawBGC],
-    ) -> ConsolidatedBGC:
-        max_start, max_end = calculate_boundary_span(predictions)
+    ) -> list[ConsolidatedBGC]:
+        """The consensus BGC(s) of one component: one, or, when it holds several independent core anchors, one per part (T443 part c).
 
+        The component's genes and anchors are read once; an unsplit component is built exactly as it always was (its id is the one the
+        counter gives it), a split one becomes ``BGC_<NNN><letter>_<scaffold>`` parts, each built from its own genes, the predictions
+        that overlap it and its own span (the whole's start for the first part and end for the last; a gene hull between parts).
+        """
+        max_start, max_end = calculate_boundary_span(predictions)
+        genes = self._consolidate_genes(
+            scaffold=scaffold,
+            max_start=max_start,
+            max_end=max_end,
+            predictions=predictions,
+            assembly_record=assembly_record,
+            unplaced_bgcs=unplaced_bgcs,
+        )
+        whole_id = f"BGC_{cluster_idx:03d}_{scaffold}"
+        plan = plan_split(genes, predictions, bgc_id=whole_id, parameters=self.split_parameters)
+        version = split_rule_version(self.split_parameters)
+        if not plan.is_split:
+            if plan.decision is not None:
+                self.split_decisions.append(plan.decision)
+            return [
+                self._build_bgc(
+                    whole_id, scaffold, predictions, genes, max_start, max_end, captains, assembly_record, unplaced_bgcs,
+                    anchors=plan.anchors, split_from=None, split_version=version,
+                )
+            ]
+        ordered = sorted(genes, key=lambda gene: (gene.start, gene.end, gene.locus_tag))
+        ids = part_ids(cluster_idx, scaffold, len(plan.parts))
+        bgcs: list[ConsolidatedBGC] = []
+        for k, (first, last) in enumerate(plan.parts):
+            part_genes = ordered[first : last + 1]
+            start = max_start if k == 0 else min(gene.start for gene in part_genes)
+            end = max_end if k == len(plan.parts) - 1 else max(gene.end for gene in part_genes)
+            overlapping = [
+                p for p in predictions if calculate_interval_overlap(start, end, p.start, p.end) >= max(1, self.min_overlap_bp)
+            ]
+            bgcs.append(
+                self._build_bgc(
+                    ids[k], scaffold, overlapping or predictions, part_genes, start, end, captains, assembly_record, unplaced_bgcs,
+                    anchors=anchors_of_part(plan.anchors, part_genes), split_from=whole_id, split_version=version,
+                )
+            )
+        decision = plan.decision.model_copy(update={"parts": ids})  # type: ignore[union-attr]
+        self.split_decisions.append(decision)
+        return bgcs
+
+    def _build_bgc(
+        self,
+        bgc_id: str,
+        scaffold: str,
+        predictions: list[RawBGC],
+        genes: list[GeneFeature],
+        max_start: int,
+        max_end: int,
+        captains: Sequence[StarfishCaptain],
+        assembly_record: Any | None,
+        unplaced_bgcs: list[RawBGC],
+        *,
+        anchors: list[BgcAnchor],
+        split_from: str | None,
+        split_version: str,
+    ) -> ConsolidatedBGC:
         # Refined CASSIS promoter boundaries: the span of the first cassis.pl (``CASSIS``) record (T33). Since T369
         # an anchor has one such record, its cluster with the most genes (``parsers/cassis.py``), so a second record
         # here is another anchor's: the choice below is between anchors, never between two predictions of one.
@@ -246,16 +318,6 @@ class ConsensusMerger:
                 assigned_gcf = gcf
                 break
 
-        # Gene Features consolidation
-        genes = self._consolidate_genes(
-            scaffold=scaffold,
-            max_start=max_start,
-            max_end=max_end,
-            predictions=predictions,
-            assembly_record=assembly_record,
-            unplaced_bgcs=unplaced_bgcs,
-        )
-
         # The two nested extents (T443 part b): the envelope is the span and the genes above, the core the genes the detectors
         # agree on inside it. Every gene's detector_support then says whether it is in the core and why. Nothing above changes.
         contig_length = self._contig_length(scaffold, assembly_record)
@@ -276,8 +338,6 @@ class ConsensusMerger:
                 scaffold, max_start, max_end, captains, self.captain_max_distance_bp, genes
             ),
         )
-
-        consolidated_id = f"BGC_{cluster_idx:03d}_{scaffold}"
 
         # Extract organism and strain if available from assembly
         bgc_organism: str | None = None
@@ -310,7 +370,7 @@ class ConsensusMerger:
             meta_dict["gcf_id"] = assigned_gcf
 
         return ConsolidatedBGC(
-            consolidated_id=consolidated_id,
+            consolidated_id=bgc_id,
             scaffold=scaffold,
             consensus_class=consensus_class,
             consensus_tier=consensus_tier,
@@ -323,6 +383,9 @@ class ConsensusMerger:
             genes=genes,
             envelope=envelope,
             core=core.core,
+            split_from=split_from,
+            split_rule_version=split_version,
+            anchors=anchors,
             tool_predictions=tool_evidences,
             mobilome=mobilome,
             gcf_id=assigned_gcf,

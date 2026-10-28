@@ -13,7 +13,15 @@ from Bio.SeqRecord import SeqRecord
 
 from ...antismash_region_comment import AntismashRegionCommentError, read_region_bounds
 from ...mibig_blast import kcb_pair_record
-from ..models import ANTISMASH_CASSIS_TOOL, CassisBoundaryEvidence, upstream_method
+from ..models import (
+    ANTISMASH_CASSIS_TOOL,
+    AntismashCandidate,
+    AntismashDonor,
+    AntismashProtocluster,
+    AntismashStructure,
+    CassisBoundaryEvidence,
+    upstream_method,
+)
 from ..ontology import standardize_scaffold_name
 from .base import BaseParser, RawBGC, error_text, read_json_report
 
@@ -336,6 +344,90 @@ def _listed_subregions(areas: Any) -> set[tuple[int, int, str]]:
     return listed
 
 
+def _int_or_none(value: Any) -> int | None:
+    """``value`` as an int, or ``None`` (a bool, a float with a fraction, text that is not a whole number)."""
+    if isinstance(value, bool):
+        return None
+    try:
+        number = int(value)
+    except (TypeError, ValueError):
+        return None
+    return number if number == value or isinstance(value, str) else None
+
+
+def area_structure(
+    region_id: str,
+    area: dict[str, Any],
+    ranking: Any,
+    *,
+    method: str | None,
+    data_version: str | None,
+    notes: list[str],
+) -> AntismashStructure:
+    """The structure antiSMASH's JSON gives one region (T443 part c): its protoclusters, candidate clusters and KnownClusterBlast donors.
+
+    ``area`` is one entry of ``records[].areas``: ``protoclusters`` is a dict keyed by the protocluster's number in the area, each
+    ``{category, start, end, core_start, core_end, product, tool}``, and ``candidates`` a list of ``{start, end, kind,
+    protoclusters}`` whose ``protoclusters`` are those keys (``gather_record_areas``, ``antismash/common/serialiser.py``, 8.0.4).
+    Every start is 0-based and every end exclusive, so a 1-based inclusive coordinate is the start plus 1 and the end as it is.
+    ``ranking`` is the region's ``knowncluster`` ranking, ``(reference cluster, score parts)`` pairs whose ``pairings`` are
+    ``(query entry "input|c<N>|<location>|<strand>|<CDS name>|<product>", index, subject)``; each reference that paired a gene
+    is a donor, its genes the CDS names (index 4, as :func:`_kcb_top_hit` reads them). An entry that cannot be read is a note in
+    ``notes`` naming the region, never dropped silently.
+    """
+    protoclusters: list[AntismashProtocluster] = []
+    raw = area.get("protoclusters")
+    for key, entry in sorted((raw or {}).items(), key=lambda item: str(item[0])) if isinstance(raw, dict) else []:
+        index = _int_or_none(key)
+        values = [_int_or_none(entry.get(name)) if isinstance(entry, dict) else None for name in ("start", "end", "core_start", "core_end")]
+        if index is None or index < 0 or not isinstance(entry, dict) or None in values or not entry.get("product"):
+            notes.append(f"{region_id}: protocluster {key!r} of the antiSMASH JSON cannot be read, so the split rule does not know it")
+            continue
+        start, end, core_start, core_end = values
+        if end <= start or core_end <= core_start:
+            notes.append(f"{region_id}: protocluster {key!r} has an empty location, so the split rule does not know it")
+            continue
+        protoclusters.append(
+            AntismashProtocluster(
+                region=region_id, index=index, product=str(entry["product"]), category=str(entry["category"]) if entry.get("category") else None,
+                start=start + 1, end=end, core_start=core_start + 1, core_end=core_end,
+            )
+        )
+    protoclusters.sort(key=lambda p: p.index)
+    candidates: list[AntismashCandidate] = []
+    for number, entry in enumerate(area.get("candidates") or [], start=1):
+        start, end = (_int_or_none(entry.get(name)) if isinstance(entry, dict) else None for name in ("start", "end"))
+        members = [_int_or_none(k) for k in entry.get("protoclusters") or []] if isinstance(entry, dict) else []
+        if not isinstance(entry, dict) or not entry.get("kind") or start is None or end is None or end <= start or None in members:
+            notes.append(f"{region_id}: candidate cluster {number} of the antiSMASH JSON cannot be read, so the split rule does not know it")
+            continue
+        candidates.append(AntismashCandidate(region=region_id, kind=str(entry["kind"]), protoclusters=sorted(members), start=start + 1, end=end))
+    donors: list[AntismashDonor] = []
+    for item in ranking if isinstance(ranking, list) else []:
+        try:
+            reference, scoring = item
+            genes = list(
+                dict.fromkeys(
+                    parts[4] for pairing in scoring.get("pairings", []) if len(parts := str(pairing[0]).split("|")) > 4 and parts[4]
+                )
+            )
+            accession = str(reference["accession"])
+        except (TypeError, ValueError, KeyError, IndexError, AttributeError):
+            notes.append(f"{region_id}: a KnownClusterBlast ranking entry cannot be read, so the split rule does not know it")
+            continue
+        if not genes:
+            continue
+        similarity = scoring.get("similarity")
+        donors.append(
+            AntismashDonor(
+                region=region_id, accession=accession, description=reference.get("description") or None,
+                similarity=float(similarity) if isinstance(similarity, int | float) and not isinstance(similarity, bool) else None,
+                genes=genes, data_version=data_version,
+            )
+        )
+    return AntismashStructure(method=method, protoclusters=protoclusters, candidates=candidates, donors=donors)
+
+
 class AntiSMASHParser(BaseParser):
     """Parses antiSMASH 8.0 JSON reports and region GenBank records.
 
@@ -488,6 +580,14 @@ class AntiSMASHParser(BaseParser):
                             top_mibig["method"] = mibig_method
 
                 protoclusters = area.get("protoclusters", {})
+                structure = area_structure(
+                    original_id,
+                    area,
+                    kc_results[idx].get("ranking", []) if idx < len(kc_results) else [],
+                    method=mibig_method,
+                    data_version=kc_version,
+                    notes=notes,
+                )
                 raw_bgcs.append(
                     RawBGC(
                         tool_name=self.tool_name,
@@ -502,6 +602,7 @@ class AntiSMASHParser(BaseParser):
                         gene_annotations=gene_annotations,
                         mibig_top_hit=top_mibig,
                         cassis_boundary_evidence=cassis_by_area.get(idx, []),
+                        antismash_structure=structure,
                         gbk_path=gbk_path,
                         metadata={
                             "protoclusters_count": len(protoclusters),

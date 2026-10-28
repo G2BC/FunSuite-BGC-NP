@@ -423,6 +423,109 @@ export interface CoreExtentMetadata {
   rule: string;
 }
 
+/** One protocluster of an antiSMASH region (`BgcAnchor.protoclusters`, T443 c; data dictionary §2.G). 1-based inclusive. */
+export interface AntismashProtocluster {
+  region: string;
+  /** The key of the protocluster in its area (0-based): the number a candidate cluster lists. */
+  index: number;
+  product: string;
+  category?: string | null;
+  start: number;
+  end: number;
+  core_start: number;
+  core_end: number;
+}
+
+/** One candidate cluster of an antiSMASH region (`BgcAnchor.candidates`): `chemical_hybrid`, `interleaved`, `neighbouring` or `single`. */
+export interface AntismashCandidate {
+  region: string;
+  kind: string;
+  protoclusters: number[];
+  start: number;
+  end: number;
+}
+
+/** A curated entry (MIBiG, by antiSMASH's KnownClusterBlast) that holds an anchor gene (`BgcAnchor.donors`). */
+export interface AnchorDonor {
+  region: string;
+  accession: string;
+  description?: string | null;
+  similarity?: number | null;
+  data_version?: string | null;
+}
+
+/** Why a core gene is an anchor: a scaffold-forming class, or a DMATS in a BGC whose core genes form no scaffold. */
+export type AnchorBasis = 'scaffold' | 'sole_core';
+
+/**
+ * A scaffold-forming core gene of a BGC (`ConsolidatedBGC.anchors`, T443 c; data dictionary §2.G): the unit the split rule counts,
+ * with the antiSMASH protoclusters, hybrid candidate clusters and curated entries that hold it.
+ */
+export interface BgcAnchor {
+  locus_tag: string;
+  basis: AnchorBasis;
+  classes: string[];
+  detectors: string[];
+  protoclusters: AntismashProtocluster[];
+  candidates: AntismashCandidate[];
+  donors: AnchorDonor[];
+}
+
+/** What joins two anchors into one BGC (`SplitJoin.basis`, T443 c; data dictionary §1.I and §2.H). */
+export type SplitJoinBasis =
+  | 'protocluster'
+  | 'hybrid_candidate'
+  | 'donor'
+  | 'adjacent'
+  | 'interleaved'
+  | 'spanning_prediction'
+  | 'no_antismash_protocluster';
+
+/** Two anchors the split rule kept in one BGC, and why. */
+export interface SplitJoin {
+  anchors: string[];
+  basis: SplitJoinBasis;
+  detail?: string | null;
+}
+
+/** Where one cut falls (`SplitDecision.cuts`): between two anchor groups, at the midpoint of the anchor genes. */
+export interface SplitCut {
+  left_anchor: string;
+  right_anchor: string;
+  index_distance: number;
+  intervening_genes: number;
+  cut_bp: number;
+  left_gene: string;
+  right_gene: string;
+}
+
+/** What the split rule decided for one consensus BGC that held two or more anchors (`metadata.split_rule.decisions`). */
+export interface SplitDecision {
+  /** The id the BGC has unsplit: `split_from` of its parts. */
+  bgc: string;
+  anchors: string[];
+  groups: string[][];
+  joins: SplitJoin[];
+  cuts: SplitCut[];
+  /** The ids of the BGCs it became; `[]` when it stays one BGC. */
+  parts: string[];
+  reason?: string | null;
+}
+
+/**
+ * `ConsolidatedSampleReport.metadata.split_rule` (T443 c; data dictionary §1.I): the rule every BGC's split followed.
+ * `rule_version` is the rule and its constants (`1:d2:hchemical_hybrid+interleaved:p-`); `parameters` the constants of
+ * `TOOL_DEFAULTS["split_rule"]`; `decisions` one entry for every BGC that held two or more anchors. Absent before part c. Not yet
+ * in `ReportMetadata`: a view that reads it adds the key there.
+ */
+export interface SplitRuleMetadata {
+  rule_version: string;
+  method: MethodLabel;
+  parameters: Record<string, number | string[]>;
+  rule: string;
+  decisions: SplitDecision[];
+}
+
 /**
  * `ConsolidatedSampleReport.metadata.gene_support` (T443 a; data dictionary §1.G): the rule the genes' `detector_support`
  * followed. `detector_types` has one entry for every detector merged, `null` for a tool the rule does not classify;
@@ -1420,6 +1523,15 @@ export interface ConsolidatedBGC {
   envelope?: EnvelopeExtent | null;
   /** The core extent (T443 b): absent or `null` is "not recorded", never an empty core (that is `status: 'empty'`). */
   core?: CoreExtent | null;
+  /**
+   * The id this BGC had before the split rule cut it (`BGC_050_NC_007201.1` for `BGC_050a_...`), T443 c; `null` or absent for a
+   * BGC that is whole. Said on the BGC page and in the Explorer by `utils/bgcSplit.ts` alone.
+   */
+  split_from?: string | null;
+  /** The version of the split rule the BGC was made with; absent or `null` is "not recorded" (a report written before part c). */
+  split_rule_version?: string | null;
+  /** The BGC's anchors (T443 c): `[]` is "no anchor", absent or `null` "not recorded". */
+  anchors?: BgcAnchor[] | null;
   tool_predictions: ToolEvidence[];
   mobilome: MobilomeContext;
   gcf_id?: string | null;

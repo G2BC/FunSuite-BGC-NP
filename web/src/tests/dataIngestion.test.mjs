@@ -3060,3 +3060,71 @@ describe('A ClassyFire answer records how it was matched, in all three places (T
     assert.strictEqual(records.report_metadata.live.classyfire_stereo_free, 0);
   });
 });
+
+// T443 part (c) (board decisions 56 and 57): a consensus BGC that holds several independent core anchors is split. Additive (a report
+// written before it loads, `null` meaning "not recorded"), typed and documented in all three places. models.py is the source of truth.
+describe('the split of a BGC is the same in models.py, bgc.ts and the data dictionary (T443 c)', () => {
+  const models = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'consolidation', 'models.py'), 'utf-8');
+  const split = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'consolidation', 'split.py'), 'utf-8');
+  const types = fs.readFileSync(path.join(webDir, 'src', 'types', 'bgc.ts'), 'utf-8');
+  const dictionary = fs.readFileSync(path.join(repoRoot, 'docs', 'data_dictionary.md'), 'utf-8');
+  const defaults = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'defaults.py'), 'utf-8');
+  const TYPED = ['AntismashProtocluster', 'AntismashCandidate', 'AnchorDonor', 'BgcAnchor', 'SplitJoin', 'SplitCut', 'SplitDecision', 'SplitRuleMetadata'];
+  const TABLES = ['BgcAnchor', 'SplitDecision', 'SplitRuleMetadata'];
+  const JOINS = ['protocluster', 'hybrid_candidate', 'donor', 'adjacent', 'interleaved', 'spanning_prediction', 'no_antismash_protocluster'];
+
+  it('declares the same fields of the eight entities in models.py and bgc.ts and documents every field', () => {
+    for (const entity of TYPED) {
+      const fields = pydanticFields(models, entity);
+      assert.ok(fields.length > 0, `no fields found for ${entity} in models.py`);
+      assert.deepStrictEqual([...tsInterfaceFields(types, entity)].sort(), [...fields].sort(), `bgc.ts ${entity} must declare exactly the models.py fields`);
+    }
+    for (const entity of TABLES) {
+      const fields = pydanticFields(models, entity);
+      const documented = [...dictionarySection(dictionary, entity).matchAll(/^\| `(\w+)` \|/gm)].map((m) => m[1]);
+      assert.deepStrictEqual([...documented].sort(), [...fields].sort(), `data dictionary ${entity} must document exactly the models.py fields`);
+    }
+    const anchorText = dictionarySection(dictionary, 'BgcAnchor') + dictionarySection(dictionary, 'SplitDecision');
+    for (const entity of ['AntismashProtocluster', 'AntismashCandidate', 'AnchorDonor', 'SplitJoin', 'SplitCut']) {
+      for (const field of pydanticFields(models, entity).filter((f) => !['model_config'].includes(f))) {
+        assert.ok(anchorText.includes(`\`${field}\``), `data dictionary §2.G / §2.H must name ${entity}.${field}`);
+      }
+    }
+    assert.deepStrictEqual(pydanticFields(models, 'SplitRuleMetadata'), ['rule_version', 'method', 'parameters', 'rule', 'decisions']);
+    assert.deepStrictEqual(pydanticFields(models, 'BgcAnchor'), ['locus_tag', 'basis', 'classes', 'detectors', 'protoclusters', 'candidates', 'donors']);
+  });
+
+  it('names the join bases once in each place and the anchor bases in the two typed ones', () => {
+    assert.match(models, new RegExp(`SplitJoinBasis = Literal\\[\\s*${JOINS.map((w) => `"${w}"`).join(',\\s*')}\\s*\\]`));
+    assert.match(types, new RegExp(`export type SplitJoinBasis =\\s*${JOINS.map((w) => `\\| '${w}'`).join('\\s*')};`));
+    const decision = dictionarySection(dictionary, 'SplitDecision');
+    for (const word of JOINS) assert.ok(decision.includes(`\`${word}\``), `data dictionary §2.H must name ${word}`);
+    assert.match(models, /AnchorBasis = Literal\["scaffold", "sole_core"\]/);
+    assert.match(types, /export type AnchorBasis = 'scaffold' \| 'sole_core';/);
+  });
+
+  it('puts the three fields on the BGC, absent in an older report, and checks the rule\'s record when a report loads', () => {
+    assert.match(models, /\n {4}split_from: str \| None = None\n {4}split_rule_version: str \| None = None\n {4}anchors: list\[BgcAnchor\] \| None = None\n/);
+    assert.match(types, /split_from\?: string \| null;[\s\S]*?split_rule_version\?: string \| null;[\s\S]*?anchors\?: BgcAnchor\[\] \| null;/);
+    const section = dictionarySection(dictionary, 'ConsolidatedBGC');
+    for (const field of ['split_from', 'split_rule_version', 'anchors']) {
+      assert.match(section, new RegExp(`\\| \`${field}\` \\|[^\\n]*\\| No \\|`), `data dictionary §2 must document ${field} as optional`);
+    }
+    assert.match(models, /if value\.get\("split_rule"\) is not None:\s*SplitRuleMetadata\.model_validate\(value\["split_rule"\]\)/);
+    assert.ok(dictionary.includes('`metadata.split_rule`'));
+  });
+
+  it('has one home for the rule version and for the constants, and the version moves with a number', () => {
+    assert.match(split, /\nSPLIT_RULE_VERSION = "1"\n/);
+    assert.match(split, /return f"\{SPLIT_RULE_VERSION\}:d\{p\.min_anchor_gene_distance\}:h\{kinds\}:p\{prevented\}"/);
+    assert.match(defaults, /"split_rule": \{"min_anchor_gene_distance": 2, "hybrid_candidate_kinds": \["chemical_hybrid", "interleaved"\], "prevented_by_types": \[\]\}/);
+    assert.match(defaults, /FIXED_SECTIONS: frozenset\[str\] = frozenset\(\s*\{[^}]*"split_rule"/, 'a constant of the code: no flag and no config key');
+    assert.match(dictionarySection(dictionary, 'SplitRuleMetadata'), /`1:d2:hchemical_hybrid\+interleaved:p-`/);
+  });
+
+  it('keeps a FunBGCeX cluster from joining anchors (decision 57) and the split ids out of the unsplit counter', () => {
+    assert.ok(split.includes('two anchors that share a FunBGCeX cluster are still independent'), 'split.py must say decision 57');
+    assert.match(defaults, /"prevented_by_types": \[\]\}/);
+    assert.match(split, /return \[f"BGC_\{cluster_idx:03d\}\{letter\}_\{scaffold\}" for letter in part_letters\(count\)\]/);
+  });
+});

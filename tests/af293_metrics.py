@@ -355,10 +355,10 @@ def core_routes(rows: Sequence[Mapping[str, str]], bgc_id: str) -> dict[str, str
 #: (``audit_2026-10-23/af293_mining_benchmark.csv``, "Consolidated_jaccard") gives the same numbers, rounded to nearest, for
 #: the same 53 BGCs. A later card that narrows the boundaries raises them; one that widens them fails here.
 JACCARD_FLOORS = {
-    "gliotoxin": 0.351,
-    "fumagillin": 0.258,
-    "pseurotin": 0.103,
-    "fumitremorgin": 0.155,
+    "gliotoxin": 0.419,
+    "fumagillin": 0.714,
+    "pseurotin": 0.352,
+    "fumitremorgin": 0.45,
     "helvolic_acid": 0.6,
     "trypacidin": 0.466,
     "DHN_melanin": 0.222,
@@ -367,17 +367,20 @@ JACCARD_FLOORS = {
     "fumisoquin_fumipyrrole": 0.318,
     "fusarinine_TAFC": 0.176,
     "endocrocin": 0.166,
-    "neosartoricin_fumicycline": 0.193,
+    "neosartoricin_fumicycline": 0.5,
     "fumigaclavine": 0.423,
     "pyripyropene": 0.333,
     "sphingofungin": 0.266,
     "xanthocillin": 0.35,
-    "fumivaline_crm": 0.125,
+    "fumivaline_crm": 0.21,
     "sartorypyrone": 0.29,
 }
-#: Median Jaccard of the 19 (the audit reports 0.259 = 0.2586 rounded; the BGC union equals antiSMASH's, audit C02).
-MEDIAN_JACCARD_FLOOR = 0.258
+#: Median Jaccard of the 19 (the audit reports 0.259 = 0.2586 rounded for the BGC union, which equals antiSMASH's, audit C02; 0.333 once
+#: the split rule cuts the supercluster and six other BGCs, T443 part c: the floors of the six clusters it improved, and this one, are the
+#: values of the re-consolidated tree).
+MEDIAN_JACCARD_FLOOR = 0.333
 
+#: The three clusters one consensus BGC held until the split rule of T443 part c (audit C02).
 SUPERCLUSTER = frozenset({"fumagillin", "pseurotin", "fumitremorgin"})
 
 #: The core extent's Jaccard with each boundary-scored cluster (T443 part b, rule ``1:k2g2b1``), over locus tags, rounded down to
@@ -385,10 +388,10 @@ SUPERCLUSTER = frozenset({"fumagillin", "pseurotin", "fumitremorgin"})
 #: these are a regression fixture and not a calibration (decision 56: calibration is on the held-out genomes, T441); revising a
 #: number of ``TOOL_DEFAULTS["core_extent"]`` moves them and is a deliberate edit of this table.
 CORE_JACCARD_FLOORS = {
-    "gliotoxin": 0.65,
-    "fumagillin": 0.34,
-    "pseurotin": 0.136,
-    "fumitremorgin": 0.204,
+    "gliotoxin": 0.722,
+    "fumagillin": 1.0,
+    "pseurotin": 0.545,
+    "fumitremorgin": 0.5,
     "helvolic_acid": 0.9,
     "trypacidin": 0.866,
     "DHN_melanin": 0.428,
@@ -397,12 +400,12 @@ CORE_JACCARD_FLOORS = {
     "fumisoquin_fumipyrrole": 0.777,
     "fusarinine_TAFC": 0.2,
     "endocrocin": 0.333,
-    "neosartoricin_fumicycline": 0.315,
+    "neosartoricin_fumicycline": 0.75,
     "fumigaclavine": 0.916,
     "pyripyropene": 0.6,
     "sphingofungin": 0.8,
     "xanthocillin": 0.7,
-    "fumivaline_crm": 0.444,
+    "fumivaline_crm": 0.666,
     "sartorypyrone": 0.3,
 }
 #: The plan's pass criterion for the core (section 7, Q1): median Jaccard 0.60 or more; measured 0.600 on Af293 (in-sample).

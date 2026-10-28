@@ -38,6 +38,7 @@ from .genome_io import (
     resolve_sample_genome_sources,
 )
 from .merger import CORE_GENE_KIND, TAILORING_GENE_KIND, ConsensusMerger, gene_kind_after_label
+from .split import split_rule_metadata
 from .models import (
     BGC_ANNOTATION_EXPORT_FIELDS,
     CAPTAIN_EXPORT_FIELDS,
@@ -290,11 +291,12 @@ def link_bigscape_edges(bgcs: list[ConsolidatedBGC], edges: list[dict[str, Any]]
     maps to the consolidated BGC whose ``tool_predictions`` include that prediction, or
     ``None`` when no consolidated BGC does.
     """
-    owner = {
-        staged_record_stem(ev.tool_name, bgc.scaffold, ev.original_id): bgc.consolidated_id
-        for bgc in bgcs
-        for ev in bgc.tool_predictions
-    }
+    # A prediction that overlaps several parts of a split BGC (T443 c) is in each part's ``tool_predictions``; an edge end is one BGC,
+    # so it names the first part (the one a tool's prediction starts in, in coordinate order).
+    owner: dict[str, str] = {}
+    for bgc in bgcs:
+        for ev in bgc.tool_predictions:
+            owner.setdefault(staged_record_stem(ev.tool_name, bgc.scaffold, ev.original_id), bgc.consolidated_id)
     for edge in edges:
         edge["source_bgc"] = owner.get(edge["source"])
         edge["target_bgc"] = owner.get(edge["target"])
@@ -846,6 +848,10 @@ class ConsolidationEngine:
         report.metadata["gene_support"] = gene_support_metadata(candidates).model_dump(mode="json")
         # The rule every BGC's core extent followed, with the two numbers it ran with (T443 b)
         report.metadata["core_extent"] = core_extent_metadata().model_dump(mode="json")
+        # The rule every BGC's split followed and what it decided for each BGC that held two or more anchors (T443 c)
+        report.metadata["split_rule"] = split_rule_metadata(
+            self.merger.split_decisions, self.merger.split_parameters
+        ).model_dump(mode="json")
 
         # 4.5 Post-Consolidation CoreFinder execution over all consolidated BGCs
         if run_corefinder and not skip_corefinder and len(report.bgcs) > 0:

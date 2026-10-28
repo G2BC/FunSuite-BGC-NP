@@ -73,6 +73,7 @@ from funsuite_bgc_np.consolidation import (
 )
 from funsuite_bgc_np.consolidation.consolidator import CAPTAIN_PROXIMITY_METHOD
 from funsuite_bgc_np.consolidation.core_extent import core_extent_metadata
+from funsuite_bgc_np.consolidation.split import split_rule_metadata
 from funsuite_bgc_np.consolidation.detector_support import GENE_SUPPORT_RULE_VERSION, MEMBERSHIP_RULE
 from funsuite_bgc_np.consolidation.etl import (
     BIGSCAPE_SKIPPED_REASON,
@@ -1037,6 +1038,8 @@ class TestStarfishCaptainReport:
             },
             # T443 b: the rule the BGCs' core extents followed, with the constants it ran with
             "core_extent": core_extent_metadata().model_dump(mode="json"),
+            # T443 c: the rule the BGCs' split followed; none of this sample's BGCs holds two anchors, so no decision is recorded
+            "split_rule": split_rule_metadata().model_dump(mode="json"),
         }
         assert [c.model_dump() for c in loaded.starfish_captains] == [c.model_dump() for c in expected]
         for captain in raw["starfish_captains"]:
