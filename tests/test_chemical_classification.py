@@ -2736,7 +2736,7 @@ class TestStructureRouteInChemicalClassification:
         with open(sample_dir / "chemical_classification" / "chemical_classification.tsv", encoding="utf-8", newline="") as f:
             reader = csv.DictReader(f, delimiter="\t")
             rows = {r["bgc_id"]: r for r in reader}
-            assert reader.fieldnames == [*OLD_TSV_COLUMNS, "structure_route", "structure_source"]
+            assert reader.fieldnames == [*OLD_TSV_COLUMNS, "structure_route", "structure_source", "classyfire_matched_on"]
         assert {bgc: (r["structure_route"], r["structure_source"]) for bgc, r in rows.items()} == {
             "BGC_A_ASSEMBLE": ("A_ASSEMBLE", "assembled"),
             **{f"BGC_{route}": (route, "none") for route in ROUTES_OF_CHEMICAL_STRUCTURE[1:]},

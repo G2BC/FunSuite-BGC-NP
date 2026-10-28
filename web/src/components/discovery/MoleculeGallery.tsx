@@ -3,6 +3,8 @@ import { Atom, Copy, Check, ArrowUpRight, Info } from 'lucide-react';
 import { ConsolidatedBGC } from '../../types/bgc';
 import { topBioactivityScore } from '../../utils/bioactivityScores';
 import { ToolStateCell } from '../common/ToolStateNote';
+import { StereoFreeClassCaption } from '../common/ClassyFireMatchNote';
+import { showsStereoFreeClass } from '../../utils/classyfireMatch';
 import { diagramMissingReason } from '../../utils/chemicalStructureRecord';
 import { isPartialStructure } from '../../utils/structureCompleteness';
 import { naturalSize, structureImageSrc } from '../../utils/structureSvg';
@@ -176,6 +178,8 @@ export const MoleculeGallery: React.FC<MoleculeGalleryProps> = ({ bgcs, onInspec
                     {cc?.npclassifier_class || cc?.classyfire_class || cc?.scaffold_family || 'Partial structure (not classified)'}
                   </div>
                 )}
+                {/* T462: the class printed is ClassyFire's and the service answered the compound without its stereochemistry */}
+                {showsStereoFreeClass(cc) && <StereoFreeClassCaption />}
               </div>
 
               {/* Bottom Metrics Bar: a tile for each value; BGC-MAP's tile names its state when it has no score (T430) */}

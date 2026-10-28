@@ -1098,8 +1098,11 @@ def _report_classyfire_status(
             artifact,
         )
     else:
+        # T462: how many of the classes are of the compound without stereochemistry (the service answered the stereo-free entity)
+        stereo_free = int(meta.get("classyfire_stereo_free", 0) or 0)
+        flat = f" ({stereo_free} of them the class of the compound without stereochemistry)" if stereo_free else ""
         snippet = (
-            f"{classified} BGC(s) classified, {failed} SMILES unclassified/failed, "
+            f"{classified} BGC(s) classified{flat}, {failed} SMILES unclassified/failed, "
             f"{meta.get('classyfire_queries_submitted', 0)} quer(y/ies) submitted, "
             f"{meta.get('classyfire_cache_hits', 0)} cache hit(s){held}"
         )

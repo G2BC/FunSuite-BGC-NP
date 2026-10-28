@@ -1907,6 +1907,20 @@ REST_NOT_REPRODUCIBLE_NOTE = (
 
 _SHA256_PATTERN = re.compile(r"^[0-9a-f]{64}$")
 
+#: How a ClassyFire answer was matched to the structure FunSuite asked about (T462, board decision 57), the value of ``matched_on`` in
+#: ``metadata.classyfire`` of a Chemical Classification record: ``exact_inchikey`` (the entity answered is the one of the InChIKey asked
+#: for) or ``stereo_free_inchikey`` (the service answered the entity of the structure WITHOUT its stereochemistry: the first block of the
+#: InChIKey is the same and the second is the standard stereo-free ``UHFFFAOYSA``). A record written before T462 has no ``matched_on``:
+#: that is "not recorded" and is never inferred.
+CLASSYFIRE_MATCHED_ON: tuple[str, ...] = ("exact_inchikey", "stereo_free_inchikey")
+ClassyFireMatchedOn = Literal["exact_inchikey", "stereo_free_inchikey"]
+
+#: The one sentence every view and export says about a ClassyFire class that is of the compound without stereochemistry (the web's
+#: ``STEREO_FREE_CLASS_TEXT`` is this text; ``dataIngestion.test.mjs`` compares them).
+CLASSYFIRE_STEREO_FREE_TEXT = (
+    "ClassyFire's class of the compound without stereochemistry (the service has no entry for this stereoisomer)"
+)
+
 
 class RestResponse(BaseModel):
     """The provenance of one answer of a REST service (ClassyFire, Deep-PK): ``reproducible`` is always ``False``.
@@ -1981,7 +1995,9 @@ class StepToolStatus(BaseModel):
     from the run's own record and ``note`` says what it produced. ``reasons`` are the distinct reasons recorded for the missing items
     (verbatim, most common first) or, for ``not_requested``, the reason the run did not ask. ``required`` marks a tool the step cannot do
     its job without (see :func:`level_for_tools`); ``supporting`` one that works on the output of the others (BGC Annotate's reconciliation),
-    which never counts as the step having made something. ``rest`` is set for a REST service.
+    which never counts as the step having made something. ``rest`` is set for a REST service. ``caveat`` is a sentence the step says
+    about answers it counted as answered (T462: ClassyFire's class of N BGCs is of the compound without stereochemistry); it never
+    changes the level and ``None`` is "nothing to say".
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -1996,6 +2012,7 @@ class StepToolStatus(BaseModel):
     missing: int | None = Field(default=None, ge=0)
     reasons: list[StepStatusReason] = Field(default_factory=list)
     note: str | None = None
+    caveat: str | None = None
     rest: RestServiceSummary | None = None
 
     @model_validator(mode="after")

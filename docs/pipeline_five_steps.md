@@ -493,6 +493,10 @@ line.
   job's stage record.
 - **REST services** (ClassyFire; Deep-PK) are labelled non-reproducible in the report and the web, with the SHA-256 of the response as received
   (`RestResponse`). NP-Classifier is local (T191) and is not one.
+- **A `caveat` says what a counted answer is (T462, board decision 57).** A tool entry may carry a sentence about answers it counted as answered; it
+  never changes the level and is appended to the step's summary. ClassyFire's is the one use today: when the service answered the entity of the
+  structure without its stereochemistry for a stereo InChIKey (`matched_on` `stereo_free_inchikey`, `docs/chemical_classification.md` §2.4), the answer
+  counts as answered, keeps its `RestResponse`, and the step says how many BGCs have such a class.
 
 ## 6. Merge train
 
