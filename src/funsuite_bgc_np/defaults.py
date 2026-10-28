@@ -144,6 +144,21 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
         # that has a class above it (FunSuite's rule). Calibrated by T441: the R. edulis annotation moved from 865 proteins with a
         # consensus complete EC at 0.4 to 858, 831 and 790 at 0.5, 0.7 and 0.9.
         "hitec_min_probability": 0.4,
+        # The memory the container engine must report (`docker info` MemTotal, `podman info` host.memTotal) for a run that
+        # includes DeepTMHMM2 (T482, annotation pack of 2026-10-28, comparison row C03): below it the pre-flight refuses the run,
+        # naming this number, instead of letting Nextflow's executor be floored to the 8 GiB DeepTMHMM2's task asks (`mem_high`,
+        # `LARGEST_TASK_MEMORY_MB`) on an engine that cannot hold it (the R. edulis run lost 4 batches and aborted 2). Measured,
+        # not upstream's: DeepTMHMM2's largest peak is 7.4 GB = 6.9 GiB (Af293 chromosome 6, 13 chunks, T256; 6.99 GB on the 177
+        # BGC proteins, T316) and the engine's own processes take about 0.5 GiB, so 7.4 GiB, rounded to 7.5 GiB = 7,680 MiB. That
+        # admits Docker Desktop's "8 GB" setting (MemTotal 7.75 GiB = 7,934 MiB, the VM of every run measured here) and refuses its
+        # "7 GB" one (6.8 GiB). Apptainer and Singularity run on the host and report no engine memory: not checked.
+        "deeptmhmm2_min_engine_memory_mb": 7680,
+        # The SignalP 6 model mode InterProScan runs (T482, comparison row C02): `fast` (the distilled model) or `slow-sequential`
+        # (the full model, run sequentially: the RAM of `fast`, about six times slower, SignalP 6's README), the latter only when
+        # the licensed copy holds `ensemble_model_signalp6.pt` (the pre-flight says so otherwise). `slow` (the full model in parallel,
+        # more than 14 GB of RAM) is refused. `funsuite setup` writes it into InterProScan's `licensed.conf`, the run record and the
+        # `interproscan_ingest` cache key name it (`licensed`), so another mode is another InterProScan run.
+        "signalp6_mode": "fast",
         # Reconciliation (T279, spec §6.2): the switches of the decision cards, each at the spec's behaviour until its card
         # is decided and then at the user's answer (decision 42: T340, T342); a switch is applied by reconciliation alone
         # (the rows are unchanged).

@@ -33,7 +33,7 @@ from unittest import mock
 from Bio import SeqIO
 
 from funsuite_bgc_np.consolidation.parsers.smips import SMIPS_ANCHOR_DOMAINS_HEADER
-from funsuite_bgc_np.interproscan import NOT_OFFERED, _application_key, member
+from funsuite_bgc_np.interproscan import NOT_OFFERED, _application_key, member, sequence_md5
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 INGEST_FIXTURE = REPO_ROOT / "tests" / "fixtures" / "annotation" / "interproscan_ingest"
@@ -60,8 +60,13 @@ class FakeInterProScan:
     ``fail`` makes Nextflow exit 1 and write nothing; ``smips_fail`` makes ``smips.pl`` exit 2; ``drop`` names
     identifiers InterProScan returns no result for; ``installed`` ``False`` is no install at all; ``serve_unasked``
     keeps the matches of members the run did not ask for (by default they are dropped, as InterProScan never reports
-    a member it did not run). ``chunks`` lists the identifiers each InterProScan run was sent, ``smips_runs`` counts
-    ``smips.pl``'s runs and ``applications`` the members each run asked for."""
+    a member it did not run). ``topology`` (the default) makes the run leave, in its Nextflow work directory, what
+    DeepTMHMM2's task leaves (card T482: ``predictions.json`` renamed ``deeptmhmm2.json``, one record per distinct
+    sequence under its MD5, a full-length one-segment topology each, and a ``metadata`` record), which the run keeps
+    and checks before it removes the directory; ``topology_drop`` names identifiers DeepTMHMM2 writes no record for and
+    ``topology_truncate`` identifiers whose topology stops at half the protein. ``chunks`` lists the identifiers each
+    InterProScan run was sent, ``smips_runs`` counts ``smips.pl``'s runs and ``applications`` the members each run
+    asked for."""
 
     def __init__(
         self,
@@ -75,6 +80,9 @@ class FakeInterProScan:
         drop: Sequence[str] = (),
         installed: bool = True,
         serve_unasked: bool = False,
+        topology: bool = True,
+        topology_drop: Sequence[str] = (),
+        topology_truncate: Sequence[str] = (),
     ) -> None:
         self.source_dir = Path(source_dir)
         records = sorted(self.source_dir.glob("*_interproscan_run.json"))
@@ -90,6 +98,9 @@ class FakeInterProScan:
         self.drop = set(drop)
         self.installed = installed
         self.serve_unasked = serve_unasked
+        self.topology = topology
+        self.topology_drop = set(topology_drop)
+        self.topology_truncate = set(topology_truncate)
         self.chunks: list[list[str]] = []
         self.applications: list[list[str]] = []
         self.smips_runs = 0
@@ -169,7 +180,41 @@ class FakeInterProScan:
             "1\tINTERPROSCAN:SCAN_SEQUENCES:PFAM:SEARCH_PFAM (1)\tCOMPLETED\t0\t1500\t99.0\t1048576\n",
             encoding="utf-8",
         )
+        if self.topology and "DeepTMHMM2" in asked:
+            self._deeptmhmm2_task(Path(_value(cmd, "-work-dir")), sent)
         return SimpleNamespace(returncode=0)
+
+    def _deeptmhmm2_task(self, work_dir: Path, sent: Sequence[tuple[str, str]]) -> None:
+        """What ``RUN_DEEPTMHMM2_CPU`` leaves in its task directory (``deeptmhmm2.json``: ``predictions.json`` of
+        ``dtm2 --simplify-io``, a record per sequence, the last a ``metadata`` record) and what ``PARSE_DEEPTMHMM2`` leaves in
+        its own (the same file name, holding an object)."""
+        records: list[dict[str, Any]] = []
+        seen: set[str] = set()
+        for identifier, sequence in sent:
+            md5 = sequence_md5(sequence)
+            if md5 in seen:
+                continue
+            seen.add(md5)
+            if identifier in self.topology_drop:
+                continue
+            end = len(sequence) // 2 if identifier in self.topology_truncate else len(sequence)
+            segments = [["signal", 1, min(20, end)], ["outside", 21, end]] if end > 20 else [["inside", 1, end]]
+            records.append(
+                {
+                    "id": md5,
+                    "type": "Globular",
+                    "membrane_types": [],
+                    "membrane_types_probabilities": [0.0],
+                    "topology_string": "I" * end,
+                    "segments": segments,
+                }
+            )
+        records.append({"metadata": {"num_sequences": len(seen), "total_time_seconds": 1.0}})
+        run_task, parse_task = work_dir / "ab" / "cdef12", work_dir / "cd" / "ef0123"
+        for task in (run_task, parse_task):
+            task.mkdir(parents=True, exist_ok=True)
+        (run_task / "deeptmhmm2.json").write_text(json.dumps(records, indent=4), encoding="utf-8")
+        (parse_task / "deeptmhmm2.json").write_text(json.dumps({}), encoding="utf-8")
 
     def _smips_process(self, cmd: Sequence[str], log_path: Path, cwd: Path, env: Any = None, *, limit: Any) -> tuple[int, str, str]:
         started = datetime.now(timezone.utc).isoformat()

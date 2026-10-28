@@ -23,6 +23,7 @@ import json
 import shutil
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -453,6 +454,134 @@ class TestTheInterProScanMembers:
         assert runs["DeepTMHMM2"].status == "done"
         full, _ = annotated
         assert _table(full) == _table(sample)  # the fixture holds no SignalP 6 prediction: the same rows
+
+
+class TestTheContainerAndTheTopologyCheck:
+    """Card T482 (comparison rows C03, C21 and C02): the summary says how the members ran (the engine, its memory and
+    architecture, whether the images ran emulated, SignalP's mode), the tool runs say which command InterProScan ran for
+    them, and DeepTMHMM2's topologies are checked, protein by protein, against what was sent."""
+
+    def test_the_summary_says_whether_the_members_ran_emulated_and_in_which_mode(self, tmp_path, monkeypatch):
+        monkeypatch.setattr("funsuite_bgc_np.interproscan.engine_architecture", lambda engine: "arm64")
+        monkeypatch.setattr("funsuite_bgc_np.interproscan.image_platform", lambda engine, image: "linux/amd64")
+        sample = _tree(tmp_path)
+        report = _run(sample)
+        summary = _summary(report)
+        container = summary["interproscan"]["container"]
+        assert container["recorded"] is True and container["engine"] == "docker"
+        assert (container["engine_architecture"], container["emulated"]) == ("arm64", True)
+        assert container["engine_memory_bytes"] == 8 * 1024**3 and container["executor_memory_mb"] == 8192
+        assert (container["executor_memory_floored"], container["engine_memory_required_mb"]) == (False, 7680)
+        deeptmhmm2, signalp = summary["sources"]["DeepTMHMM2"], summary["sources"]["SignalP-Euk"]
+        assert (deeptmhmm2["image"], deeptmhmm2["image_platform"], deeptmhmm2["emulated"]) == (
+            "interpro/deeptmhmm2:0.1.0-ffccb76", "linux/amd64", True
+        )
+        assert (signalp["image"], signalp["emulated"], signalp["mode"]) == ("interpro/signalp:6.0i", True, "fast")
+        assert "mode" not in deeptmhmm2 and "full_length_check" not in signalp
+        assert "emulated" not in summary["sources"]["Phobius"]  # a member the run did not have says nothing of how it ran
+        # an engine whose architecture is the images' is native
+        monkeypatch.setattr("funsuite_bgc_np.interproscan.engine_architecture", lambda engine: "amd64")
+        native = _summary(_run(_tree(tmp_path / "native")))
+        assert native["interproscan"]["container"]["emulated"] is False and native["sources"]["DeepTMHMM2"]["emulated"] is False
+
+    def test_the_tool_runs_record_the_command_interproscan_ran_for_the_members(self, tmp_path):
+        runs = _runs(_run(_tree(tmp_path)))
+        signalp, deeptmhmm2 = runs["SignalP"].command, runs["DeepTMHMM2"].command
+        assert signalp[:3] == ["python", "-m", "signalp.predict"] and signalp[signalp.index("--mode") + 1] == "fast"
+        assert signalp[signalp.index("--organism") + 1] == "eukarya"  # modules/signalp/main.nf at 6.0.3.0
+        assert deeptmhmm2[0] == "dtm2" and "--simplify-io" in deeptmhmm2 and deeptmhmm2[deeptmhmm2.index("--threads") + 1] == "2"
+        assert runs["Phobius"].command == [] and runs["funsuite"].command == []  # not run / a FunSuite rule
+        # the mode is the run's, read from its record: another mode is another tool run
+        record = _record()
+        record["tool_version"]["licensed"]["SignalP-Euk"]["mode"] = "slow-sequential"
+        slow = _runs(_run(_tree(tmp_path / "slow"), fake=_fake(record=record)))["SignalP"]
+        assert slow.command[slow.command.index("--mode") + 1] == "slow-sequential"
+
+    def test_every_protein_with_a_full_length_topology_is_said_so_and_nothing_is_warned(self, tmp_path):
+        report = _run(_tree(tmp_path))
+        check = _summary(report)["sources"]["DeepTMHMM2"]["full_length_check"]
+        assert (check["status"], check["checked_sequences"], check["unchecked_sequences"]) == ("full_length", 7, 0)
+        assert (check["full_length"], check["not_full_length_total"], check["not_full_length"]) == (7, 0, [])
+        assert check["longest"]["full_length"] is True and check["longest"]["length"] == max(len(s) for s in _proteins().values())
+        assert [chunk["state"] for chunk in check["chunks"]] == ["checked"]
+        assert not [w for w in report.bgc_annotate_warnings if "DeepTMHMM2" in w.message]
+        # the predictions are kept with the chunk's raw files, for whoever wants to read DeepTMHMM2's own topology
+        kept = list((tmp_path / SAMPLE / "bgc_annotate" / "raw" / "interproscan_ingest").glob("*/deeptmhmm2_predictions.json"))
+        assert len(kept) == 1 and len(json.loads(kept[0].read_text(encoding="utf-8"))) == 7
+
+    def test_a_missing_and_a_truncated_topology_are_named_and_warned_and_change_no_row(self, tmp_path):
+        full_sample = _tree(tmp_path / "full")
+        _run(full_sample)
+        sample = _tree(tmp_path / "broken")
+        report = _run(sample, fake=_fake(topology_drop=["AFUA_6G03480"], topology_truncate=["AFUA_6G08480"]))
+        check = _summary(report)["sources"]["DeepTMHMM2"]["full_length_check"]
+        assert (check["status"], check["checked_sequences"], check["full_length"], check["not_full_length_total"]) == ("not_full_length", 7, 5, 2)
+        by_gene = {tuple(item["genes"]): item["problem"] for item in check["not_full_length"]}
+        assert by_gene[("AFUA_6G03480",)] == "DeepTMHMM2 wrote no prediction for it"
+        assert by_gene[("AFUA_6G08480",)].startswith("its topology string has ") and by_gene[("AFUA_6G08480",)].endswith(
+            f"residues, the protein {len(_proteins()['AFUA_6G08480'])}"
+        )
+        [note] = [w.message for w in report.bgc_annotate_warnings if "no full-length topology" in w.message]
+        assert note.startswith("DeepTMHMM2 gave no full-length topology for 2 protein(s) of the scope")
+        assert "AFUA_6G03480" in note and "AFUA_6G08480" in note and "card T501" in note
+        # the check judges and records; the rows of the annotator are DeepTMHMM2's own matches, unchanged
+        assert _table(sample) == _table(full_sample)
+        assert _runs(report)["DeepTMHMM2"].status == "done" and report.status == "annotated"
+        # the run of the scope carries the same verdict for readers that look at the record
+        run = json.loads((sample / "bgc_annotate" / "interproscan" / RECORD).read_text(encoding="utf-8"))
+        assert run["results"]["deeptmhmm2"]["status"] == "not_full_length"
+        assert run["results"]["deeptmhmm2"]["longest"]["length"] == max(len(s) for s in _proteins().values())
+
+    def test_a_run_that_could_not_be_checked_says_so_and_a_run_before_the_check_is_not_a_pass(self, tmp_path):
+        report = _run(_tree(tmp_path), fake=_fake(topology=False))  # DeepTMHMM2's task left nothing in the work directory
+        check = _summary(report)["sources"]["DeepTMHMM2"]["full_length_check"]
+        assert (check["status"], check["checked_sequences"], check["unchecked_sequences"]) == ("not_recorded", 0, 7)
+        assert check["chunks"][0]["state"] == "could_not_check" and "no readable deeptmhmm2.json" in check["chunks"][0]["reason"]
+        [note] = [w.message for w in report.bgc_annotate_warnings if "could not be made" in w.message]
+        assert note.startswith("DeepTMHMM2's full-length topology check could not be made for the InterProScan chunk")
+        # a record from before card T482 has no results.deeptmhmm2: summarised as not recorded, with no warning (an old tree
+        # is not a failure, and it is not full-length either)
+        assert localization._topology_summary(None) == {
+            "status": "not_recorded",
+            "why": "the run's record has no results.deeptmhmm2: it was made before card T482",
+        }
+        assert localization.topology_notes(None) == []
+
+    def test_the_run_of_the_scope_judges_only_the_proteins_it_took_from_each_chunk(self, tmp_path):
+        from funsuite_bgc_np.bgc_annotate import interproscan_ingest as ingest
+        from funsuite_bgc_np.interproscan import DEEPTMHMM2_PREDICTIONS, sequence_md5
+
+        def chunk(name, record_results, predictions=None, ran=True):
+            directory = tmp_path / name
+            directory.mkdir()
+            if predictions is not None:
+                (directory / DEEPTMHMM2_PREDICTIONS).write_text(json.dumps(predictions), encoding="utf-8")
+            return directory, {"members": {"run": ["DeepTMHMM2"] if ran else ["Pfam"]}, "results": record_results}
+
+        sequence = "M" * 30
+        md5 = sequence_md5(sequence)
+        scope = {"K1": SimpleNamespace(locus_tags=["G1"]), "K2": SimpleNamespace(locus_tags=["G2"])}
+        seen = {"K1": (md5, 30), "K2": (sequence_md5("A" * 50), 50)}
+        good = {"id": md5, "segments": [["inside", 1, 30]]}
+        entry = {"ran": True, "checked": True, "predictions": DEEPTMHMM2_PREDICTIONS}
+        (c1, r1), (c2, r2) = chunk("c1", {"deeptmhmm2": entry}, [good]), chunk("c2", {})  # c2: made before card T482
+        taken = {"K1": "c1", "K2": "c2"}
+        mixed = ingest._assembled_topology([c1, c2], [r1, r2], taken, seen, scope)
+        assert (mixed["status"], mixed["checked_sequences"], mixed["unchecked_sequences"], mixed["full_length"]) == ("partly_checked", 1, 1, 1)
+        assert [state["state"] for state in mixed["chunks"]] == ["checked", "not_recorded"]
+        # a chunk's protein that is no longer in the scope is not judged; the one that stays is
+        taken_one = {"K1": "c1"}
+        only = ingest._assembled_topology([c1, c2], [r1, r2], taken_one, seen, scope)
+        assert (only["status"], only["checked_sequences"], only["unchecked_sequences"]) == ("full_length", 1, 0)
+        # nothing recorded anywhere, no DeepTMHMM2 anywhere, a failing protein among the checked ones
+        assert ingest._assembled_topology([c2], [r2], {"K2": "c2"}, seen, scope)["status"] == "not_recorded"
+        c3, r3 = chunk("c3", {}, ran=False)
+        assert ingest._assembled_topology([c3], [r3], {"K1": "c3"}, seen, scope)["status"] == "not_run"
+        c4, r4 = chunk("c4", {"deeptmhmm2": entry}, [{"id": md5, "segments": [["inside", 1, 12]]}])
+        assert ingest._assembled_topology([c4, c2], [r4, r2], taken | {"K1": "c4"}, seen, scope)["status"] == "not_full_length"
+        c5, r5 = chunk("c5", {"deeptmhmm2": entry})  # the file the record names is gone
+        gone = ingest._assembled_topology([c5], [r5], {"K1": "c5"}, seen, scope)
+        assert gone["status"] == "not_recorded" and "is missing or unreadable" in gone["chunks"][0]["reason"]
 
 
 class TestTheInput:
