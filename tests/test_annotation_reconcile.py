@@ -707,6 +707,16 @@ class TestKofamscanRows:
         without = resources_with(policies=text.replace("    - kegg_ko_candidate\n", "", 1))
         assert rc.informs_level(row, "E4", without) is True  # the mutant: the candidate would make the gene unknown_conserved
 
+    def test_a_ko_both_annotators_name_is_one_support_item_p14(self):
+        res = rc.load_resources()
+        same = [Row.of(ev("eggnog_mapper", "kegg_ko", "K99901")), Row.of(kofam("kegg_ko", "K99901"))]
+        assert rc.support_items(same, res) == 1
+        other = [Row.of(ev("eggnog_mapper", "kegg_ko", "K99901")), Row.of(kofam("kegg_ko", "K99902"))]
+        assert rc.support_items(other, res) == 2
+        assert "kegg_ko" in res.policy("P14")["same_term_feature_types"]
+        gene = gene_of(run([ev("eggnog_mapper", "kegg_ko", "K99901"), kofam("kegg_ko", "K99901")]))
+        assert "1 support item(s) in 2 informative row(s)" in gene.summary
+
     def test_the_vocabulary_and_the_policies_agree_on_the_feature_type(self):
         assert "kegg_ko_candidate" in vocabulary().feature_types
         assert yaml.safe_load((RESOURCES / rc.POLICIES_FILE).read_text())["version"] == "1.7.0"

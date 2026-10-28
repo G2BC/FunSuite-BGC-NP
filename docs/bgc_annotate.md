@@ -532,7 +532,8 @@ ingested at all since T370).
   class: only its E4 cap is applied.)
 - **P3 ML-only evidence never sets a role alone** (CoreFinder, ConTP, EC predictors); its level stays ≤ E4. Localization rows
   never set a role either (§5).
-- **P4 Primary-metabolism filter (fixed).** A gene whose eggNOG KEGG ortholog (T271 `kegg_ko`) is in
+- **P4 Primary-metabolism filter (fixed).** A gene whose eggNOG or KofamScan KEGG ortholog (T271, T492 `kegg_ko`; KofamScan's hits below
+  their KO's threshold are `kegg_ko_candidate` rows and count for nothing, §25.3) is in
   `primary_metabolism_kos.yaml` and that no miner calls a core gene is flagged `housekeeping_candidate`; the flag's reason
   names each such ortholog with the listed KEGG maps that hold it ("a primary-metabolism KEGG ortholog (P4): K00002
   (map00010, map00561, map00620)", card T392). Its role becomes `housekeeping_likely` only when it lies at a BGC edge: no
@@ -696,6 +697,7 @@ ingested at all since T370).
   and overlapping coordinates) is one support item that lists both sources, never counted twice for a level or a role. The
   same CAZy family named by two annotators (dbCAN's `cazy_family` or `cazy_family_candidate`, CUPP's `cupp_group`,
   eggNOG-mapper's `orthology_cazy`) is one item (T395, T399), however many of them name it: the consensus of P8 rests on one fact reported by several sources.
+  **A KEGG ortholog on a gene is one item whichever of eggNOG-mapper (T271) and KofamScan (T492) gave it** (`same_term_feature_types` lists `kegg_ko`; a `kegg_ko_candidate` informs nothing and is never counted).
   **A GO term on a gene is one item whichever source gave it** (T400, decision 47): InterProScan's InterPro2GO term
   (`go_term`, `db_name` `InterPro`), PANTHER's own tree-node term (`go_term`, `db_name` `PANTHER`, both
   `interproscan_ingest`'s), eggNOG-mapper's and antiSMASH's Pfam-to-GO (`antismash_go`) are one item for the same term, the
@@ -734,6 +736,7 @@ predictions of one property (a gene role, a product class) are separate votes, n
 | P450 active-site cysteine, antiSMASH `--asf` (its `p450` check, on the P450s of its regions only) | T277 `p450_heme_thiolate` | one fact, counted once (P14): the same residue; T277 checks every P450 domain of the InterProScan run. Measured on NC_007199.1 (§16.8): `--asf` says "active site cysteine inconclusive" for AFUA_6G08460, T277 finds its heme cysteine |
 | PANTHER family of a P450, InterProScan (T268: the `domain` row of the PANTHER match) | `cyp_clade` (T278) | one fact, counted once (P14): `cyp_clade` repeats the PANTHER match of a P450 candidate (same accession, same location; the subfamily when TreeGrafter assigns one, which it does since T343) so the P450's grouping is read in one place (§22.2) |
 | CYP51/CYP61 KEGG ortholog (T271 `kegg_ko`) and characterized CYP51/CYP61 references (T270 `ref_hit`) | `cyp_housekeeping` (T278) | the class row is made from those rows and names each by its evidence id (`supports`): one fact, counted once (P14); the class is evidence for P4 and P6, never a role by itself (§22.4) |
+| KEGG ortholog, eggNOG-mapper (T271: `kegg_ko`, the KOs of the seed ortholog's group) | KofamScan (T492: `kegg_ko`, a KOfam profile hit that reaches its KO's own threshold) | one fact, counted once (P14): a KO on a gene is one item listing both sources. KofamScan is the stricter source: a KO only eggNOG names has support when KofamScan assigns it or has a hit near its threshold (card T493, S1). The two agree on 292 of the 1,065 BGC proteins of Af293 for the same KOs, 29 for some and conflict on 15 (§25.7). KofamScan's hits below their thresholds (`kegg_ko_candidate`) are evidence of no fact |
 | Gene kind, antiSMASH (rule-based, antiSMASH regions only) | CoreFinder gene role (T269) | independent votes (P10, P13); ML ≤ E4 |
 | Product class, consolidation `consensus_class` | CoreFinder product class (T269) | votes recorded; never change the consolidated BGC (BGC-MAC stays in Chemical Classification) |
 | CAZy family, eggNOG-mapper's `CAZy` column (T271: the families eggNOG transfers from the seed ortholog's group) | dbCAN (T272) | dbCAN is the CAZy source: eggNOG-mapper's column is turned into no row (it stays in T271's raw table), so the fact is never counted twice. Measured on NC_007199.1's 177 BGC genes (§19.8): eggNOG-mapper names 7 (gene, family) pairs on 5 genes, 5 of them `cazy_family` rows of `dbcan` (GH3, GH16, GH18, GH55, AA9); its 2 others (CBM1 on the AA9 LPMO AFUA_6G09540, CBM14 on the GH18 chitinase AFUA_6G09780) are families DIAMOND alone (CBM1) or no dbCAN method (CBM14; DIAMOND names CBM18) names, and `dbcan` has 7 families eggNOG names none of (GH75, CBM50, GH128, AA7 twice, GH93, GT32) |
@@ -825,6 +828,7 @@ also adds the tool to `docs/third_party_licenses.md` and `NOTICE`. Tools already
 | MIBiG, MITE, Swiss-Prot Fungi, FunBGCs | T270 | reference (`taxon_is_fungal` on every row; leakage-free: gold-set accessions and their ≥ 95 % identity neighbours are excluded from the benchmark databases, §17.3) | Swiss-Prot: CC BY 4.0 (verified: the `LICENSE` of the UniProt FTP site); MIBiG: CC BY 4.0 (verified by T264 on 2026-10-20: the metadata of Zenodo record 14835872, MIBiG 4.0.1, and the MIBiG site footer); MITE: CC0 1.0 (verified by T270 on 2026-10-20: Zenodo record 23469341's metadata, the `LICENSE` and README of `mite-standard/mite_data`); FunBGCs: MIT (verified by T270 on 2026-10-20: the `LICENSE` of `ydmatsd/funbgcex`, whose `funbgcex/data/proteins.csv` is the table used, and of the data repository `ydmatsd/funbgcex-data`; the FunBGCs site and its Zenodo deposit state no licence of their own; card T336 asks the user to confirm) |
 | eggNOG-mapper v3 with eggNOG 7 | T271 | primary (eukaryotic orthology; `--tax_scope auto` caps a fungal seed's transfer at Eukaryota, curated-only donors); the pinned tag is `v3.0.0-beta6` (2026-08-13, the newest on 2026-10-20), a beta by name; v2.1.15 is the newest 2.x tag (decision 33's risks apply, §18) | eggNOG-mapper AGPL-3.0 (verified: `LICENSE.txt` of the tag and the GitHub API; its `setup.cfg` says GPLv3 and a string of its `common.py` GPL v2, §18.8); eggNOG 7 data: **no licence stated** anywhere upstream (checked by T271 on 2026-10-20: eggnogdb.org, the data server, the eggNOG 7 paper's data-availability statement; the eggNOG 5 data were CC BY-NC 4.0), downloaded at setup, never redistributed, flagged for the AGPL review (decision 13) |
 | CUPP 4.0.0 (the CUPP 2023 release) and its 2023.1 library | T339 | secondary, like dbCAN's: taxon-agnostic CAZy peptide patterns (E3, §5); opt-in. The newest of the two offline releases of 2026-10-08 (§24.1): the authors' prebuilt `cupp` (x86_64 macOS and Linux) with the 2023.1 library | CC BY 4.0 (verified by T339 on 2026-10-21: the metadata of Zenodo records 23248714 and 23248690); the archive's `LICENSE-MIT` (DTU, 2021), `LICENSE-APACHE` and `LICENSE-MPL` apply "through its dependencies" (its readme). Downloaded at setup, never redistributed; attribution in `NOTICE` |
+| KofamScan 1.3.0 and the KOfam profile HMMs and KO list | T492 | primary for the KEGG orthologs of enzymes with a KOfam profile (27,930 profiles, taxon-agnostic; the thresholds are KOfam's own, derived per profile from its F-measure): `kegg_ko` E3, a hit below its threshold E4 and informing nothing (§25) | KofamScan **MIT** (verified by T492 on 2026-10-28: `LICENSE.txt` of tag `v1.3.0`, GitHub API `mit`). The KOfam files: **KEGG data, copyrighted by Kanehisa Laboratories** (verified: the KOfam `README` of 2026-10-16 and https://www.kegg.jp/kegg/legal.html of 2024-10-01): academic users may use them freely, commercial users must obtain KEGG's authorization; the public GenomeNet directory asks for no registration. Downloaded at setup with the notice printed, never redistributed (the fixture holds no KEGG data), flagged for decision 13's review and for card T500 (default download or opt-in from the user's own copy, §25.6) |
 | run_dbcan and its databases | T272 | secondary: taxon-agnostic CAZy models (E3, §5); AA1/AA3/AA7 overlap SM oxidoreductases (P8, the `sm_overlap` qualifier). The newest release is v5.2.9 (2026-05-27), with its pinned database release `db_v5-2-9_5-5-2026` (dbCAN HMMdb V14, dbCAN-sub 2025, the CAZy DIAMOND database of 4,098,879 sequences, §19) | run_dbcan GPL-3.0 (verified: `LICENSE` of the tag, GitHub API `gpl-3.0`, its `pyproject.toml` classifier; its Docker image's `about.license` label says MIT, a label, not the licence). The dbCAN databases: **no licence stated** (verified by T272 on 2026-10-21: the dbCAN site's footer "Copyright 2012-now © YIN LAB, UNL. All rights reserved.", the dbCAN3 paper's data availability "All the data are free available online at https://bcb.unl.edu/dbCAN2/", the S3 release, the repository); they are built from CAZy, which states no licence either (cazy.org: "© Copyright 1998-2026" AFMB, CNRS, Aix-Marseille Université, INRAE, and a citation request on its "Citing CAZy" page). Nothing forbids downloading and using them, which run_dbcan's own `database` command exists to do; nothing grants redistribution: downloaded at setup by upstream's command, never redistributed, flagged for decision 13's review; card T338 asks the user to confirm (§19.7) |
 | MEROPS 12.5 (`meropsscan.lib`, `family.sql`) | T273 | secondary (all organisms: the units of the family type examples and holotypes); a family without a verified site is E3, with T277 integrity `competent` E2 (§5); active sites belong to T277 (§20) | GNU Library General Public License, no version stated (verified by T273 on 2026-10-21: the MEROPS *Availability* page, linked as its "Terms of use": "The MEROPS database is is [sic] provided under the terms of the GNU Library General Public License and the complete content of the database is referred to as the 'Library'"; EMBL-EBI's terms of use add no restriction and expect attribution; the files carry no header of their own). It permits downloading, using and redistributing the data under its terms: downloaded at setup, the test fixture holds 37 units and 13 family statements with the notice (§20.7), flagged for decision 13's review |
 | TCDB (as served on 2026-10-21, the substrate table as served on 2026-10-22 (T428): the FASTA of every protein, the family, substrate and TC-System tables) | T274 | secondary: family and subfamily E3 (with T277 integrity `competent`, E2: reconciliation's); substrate transfer E4 (pack thresholds: family identity ≥ 0.25 and query coverage ≥ 0.60; subfamily identity ≥ 0.40 and both coverages ≥ 0.70; substrate identity ≥ 0.60 and both coverages ≥ 0.80; calibrated by T282). TCDB holds transport systems of every kingdom and, in classes 4, 8 and 9 and a few families of class 1, enzymes and accessory proteins it counts as transport-related (§21.8) | the one licence tcdb.org states, in the footer of every page: "The text of this website is available for modification and reuse under the terms of the Creative Commons Attribution-Sharealike 3.0 Unported License and the GNU Free Documentation License" (verified by T274 on 2026-10-21: the home, download, FAQ, About and help pages); the downloads carry no header of their own, and the TCDB 2021 update (Nucleic Acids Res. 49:D461, CC BY 4.0) calls TCDB "a freely accessible reference resource". Nothing forbids downloading and using the files, and read as the site's terms CC BY-SA 3.0 lets them be reused with attribution under the same licence: downloaded at setup, the test fixture holds 91 records and 149 table and page lines with the attribution (§21.7), flagged for decision 13's review |
@@ -3415,6 +3419,133 @@ doi:10.1093/nar/gkaa375). It writes evidence, never a role or a level (§3.3).
    readme give the attribution CC BY asks (Barrett and Lange 2019; Barrett et al. 2020), and the test fixture holds CUPP's
    output table for thirteen proteins only (`tests/fixtures/annotation/cupp/`).
 
+
+## 25. The KofamScan annotator (`kofamscan`, T492)
+
+The annotator `kofamscan` (`src/funsuite_bgc_np/bgc_annotate/kofamscan.py`; the release, setup, pre-flight and run in
+`src/funsuite_bgc_np/kofamscan.py`) is a **default** annotator (decision 38's list gained it by decision 58, the annotation pack
+of 2026-10-28) and the second source of KEGG orthologs after eggNOG-mapper's (§18). It runs KofamScan (Aramaki et al.,
+Bioinformatics 36:2251, 2020, doi:10.1093/bioinformatics/btz859) on every protein of the consolidated BGCs (§1; decision 41's
+scope). It writes evidence, never a role or a level (§3.3).
+
+1. **Why a second source of KEGG orthologs.** eggNOG-mapper transfers every KEGG ortholog (KO) of its seed ortholog's group
+   (§18.5) with no score a KO has to reach: the *R. edulis* audit found 234 of 251 pathway- or compound-specific KOs that only
+   eggNOG gave without independent support (four helvolic-acid P450 KOs on 20 P450s, compound-specific PKS KOs on 19 PKSs).
+   KofamScan is the other way of naming a KO: one profile HMM per KO (KOfam, built from KEGG GENES with CD-HIT, MAFFT and HMMER)
+   and, for each profile, its **own score threshold**, chosen by KOfam for the best F-measure on the KO's members, so a KO is
+   assigned only to a protein that scores at least as high as that profile's own members. KofamScan and eggNOG-mapper are both
+   KEGG orthology and agreed on 98.3 % of the proteins with a complete EC in *R. edulis* (the pack's Methods report v2 §12): they
+   are **one** orthology vote in P17 (T474), not two. What KofamScan adds is the corroboration or contradiction of an eggNOG KO
+   (card T493: S1) and the sharpened vote.
+2. **The release.** KofamScan **1.3.0** (https://github.com/takaram/kofam_scan, tag `v1.3.0` = commit `62cee39`, 2020-05-17, the
+   newest tag on 2026-10-28; `master` was ahead by a README-only commit; MIT, `LICENSE.txt`: "Copyright (c) 2019 Takuya Aramaki")
+   from bioconda's noarch `kofamscan` 1.3.0, with HMMER 3.4 (the newest), Ruby 3.4.8 (its `exec_annotation` is a Ruby script;
+   `.ruby-version` says 2.4.1, the code needs 2.4 or later) and GNU parallel 20260922 in the helper env `funsuite-kofamscan`
+   (`workflow/envs/kofamscan.yaml`, `FUNSUITE_KOFAMSCAN_ENV`; native on osx-arm64, no post-deploy). The KOfam profiles and
+   `ko_list` of the dated release **`archives/2026-09-01`** of https://www.genome.jp/ftp/db/kofam/ (published 2026-10-27; 27,930
+   profile HMMs, 28,453 KOs in `ko_list`, of which 1,866 have no threshold: too few sequences). The files at the top of that
+   directory are replaced every month (on 2026-10-28: `profiles.tar.gz` of 2026-10-27, 1,567,491,980 bytes, against the archive's
+   1,565,093,840), so they cannot be pinned; an archive directory does not change. The release is a constant of the code
+   (`kofamscan.DATABASE_RELEASE`): moving it is a review of the pins, not a setting.
+3. **The rows.** `exec_annotation -f detail-tsv` runs HMMER's `hmmsearch -T 0` of each of the 27,930 profiles on the proteins
+   (through GNU parallel, one process per profile) and lists **every hit with a score of at least 0**, marked `*` when its
+   score reaches the KO's threshold (`score_type` `full`: the whole-sequence score; `domain`: the best domain's). KofamScan's own
+   defaults are written out (`TOOL_DEFAULTS["kofamscan"]`, a constant of the code): no `-E`, no `-T`, all profiles. Each hit is one
+   row, `upstream:kofamscan@1.3.0`, evidence class `sequence_model_match` (a match to a profile HMM; ECO:0000256), the KOfam release
+   as its database (`KOfam`, `2026-09-01`):
+   - **`kegg_ko`** (level hint `E3`, like eggNOG-mapper's): a hit KofamScan marked `*`. `feature_id` the KO (`K00001`),
+     `feature_label` its KOfam definition. It is ordinary KO evidence: it informs the gene's level (E3: a family from sequence
+     models or orthology, §5) and sets no class (the class map has no `kegg_ko` identifier), and P4 reads it as it reads
+     eggNOG's.
+   - **`kegg_ko_candidate`** (level hint `E4`, vocabulary 1.7.0): every other hit, below its KO's threshold or of a KO that has none
+     (KofamScan never assigns such a KO). Decision 58 keeps every KofamScan row, the unassigned ones too, because the KO
+     corroboration of T493 reads them: a KofamScan row for the same KO whose score is at least half of its threshold is some
+     support for an eggNOG KO (the *R. edulis* audit's F20: under half it is none). A separate feature type is how reconciliation
+     keeps them out of the level and of P4 without code: `kegg_ko_candidate` is in the policies' `never_informs_level` (policies
+     1.7.0), so a gene whose only KofamScan evidence is below its thresholds stays at E5 `unknown`, and P4's `feature_type: kegg_ko`
+     never sees them.
+   Qualifiers of both: `assigned`, `score_type` (`full`, `domain` or `null` for a KO with no threshold), `threshold`,
+   `score_ratio` (`score` / `threshold`, `null` for no threshold), `rank_by_score` (the hit's place among the protein's hits, 1 the
+   best), `ko_definition` and `ec_from_definition` (the EC numbers in the definition's `[EC:...]`, each as KEGG writes it, an
+   incomplete number such as `2.4.-.-` included). The row's `score` is the table's bit score (one decimal; `score_kind`
+   `bitscore`). **No position and no E-value**: the table has no domain coordinates, and HMMER's E-value is against the number of
+   proteins in the search, so it changes with how many a chunk holds and would make a protein's rows depend on its neighbours;
+   it stays in the kept table.
+4. **Run, cache and re-reading.** 2,000 proteins a chunk with every CPU (`cpus_per_chunk` `None`): one pass over the 27,930 profiles
+   costs about the same whatever the chunk holds (13 proteins: 194 s at 4 CPUs; §25.7), so a chunk is as large as the runner's
+   default allows. KofamScan's temporary directory (one `hmmsearch` table per profile, 28,000 files) is removed after the run and
+   only `kofamscan.tsv` is kept in `raw/kofamscan/<chunk>/`; the rows are made from that table and the installed `ko_list`
+   alone, so a change of the module's reading (`kofamscan.reading_parameters`: `rows_version`, the vocabulary version, the support
+   band) makes the runner read each cached chunk's table again (`Kofamscan.reread`, T333) and run KofamScan on nothing. The cache
+   key holds the tool and HMMER versions, the options, the release, the archives' and `ko_list`'s sha256 and the profile listing's.
+5. **Setup and the pre-flight** (`funsuite setup --tools kofamscan`, `kofamscan.bootstrap_kofamscan`, `FUNSUITE_KOFAMSCAN_DIR`,
+   default `third_party/kofamscan`). Setup prints the licence notice (§25.6), downloads `profiles.tar.gz` (1,565,093,840 bytes,
+   sha256 `6f5e69cd...`) and `ko_list.gz` (915,450 bytes, sha256 `4131a8ae...`) from the release directory through `.part` files
+   (an interrupted download resumes with an HTTP `Range` request), refuses and deletes any size or sha256 but the pinned ones
+   (GenomeNet publishes none: the sha256 are FunSuite's, of two independent downloads of 2026-10-28 that agreed), unpacks the
+   profiles into `profiles/` (members read by name, a path outside `profiles/`, a `..` or a link refused) and `ko_list.gz` into
+   `ko_list` (size and sha256 pinned), removes the archives and writes `funsuite_kofamscan_manifest.json` last (7.2 GB installed).
+   The pre-flight (`check_kofamscan_health`) checks the manifest's pins, `ko_list`'s sha256 and the profile directory's 27,930 names
+   and sizes (a stat of each file, never a read of 7 GB), and `exec_annotation`, `hmmsearch`, `ruby` and `parallel` each at its
+   pinned version. Nothing is downloaded at run time.
+6. **Licences.** KofamScan is MIT. **The KOfam profiles and `ko_list` are KEGG data**, copyrighted by Kanehisa Laboratories. The KOfam
+   `README` (last updated 2026-10-16) says: "KEGG Orthology (KO) definitions ('ko_list.gz') are provided by KEGG and are copyrighted by
+   Kanehisa Laboratories. Academic and non-academic use of KEGG data is subject to the applicable KEGG licensing terms. Commercial
+   users are required to obtain appropriate authorization from KEGG."; KEGG's Copyright and Disclaimer page (updated 2024-10-01):
+   "Academic users may freely use the KEGG website", "Non-academic use of KEGG requires a commercial license". GenomeNet serves the
+   KOfam directory publicly, with no registration and no agreement, so the terms do not rule out an academic user's download, and
+   `funsuite setup` downloads it by default like the other databases of this step (§9). It does ask commercial users for an
+   authorization the default download does not check: setup prints that sentence before it downloads, `NOTICE` and
+   `docs/third_party_licenses.md` record it, and it is **flagged for decision 13's review and for card T500**, which asks the user
+   whether the download stays a default of `funsuite setup` or becomes an opt-in from the user's own download (the pattern of
+   SignalP 6, decision 40). FunSuite never redistributes the files; the test fixture holds no KEGG data (invented KO names).
+7. **Measured on A. fumigatus Af293** (`GCF_000002655.1`, the 1,065 distinct proteins of its consolidated BGCs, 2026-10-28, KOfam
+   2026-09-01, the tree of the 23 October run with every other annotator served from its cache):
+
+   - **Run** (`GCF_000002655.1`, 53 consolidated BGCs, 1,066 genes, 1,065 distinct proteins; one chunk, 4 CPUs, a host that also ran
+     other jobs): **465 s** of KofamScan (the 13 proteins of `tests/fixtures/annotation/dbcan/proteins.fasta` take 194 s at
+     the same 4 CPUs, so the pass over the 27,930 profiles is most of the cost), a **peak of 3.3 GB resident** for the whole
+     `funsuite bgc-annotate` process tree (the runner with the other annotators described accounts for 1.3 GB of it; KofamScan's own
+     processes stay under 1 GB). A second run serves every protein from the cache and starts no tool (the evidence table is
+     byte-identical); a new reading (`ROWS_VERSION` raised) re-reads `raw/kofamscan/<chunk>/kofamscan.tsv` in 10 s and gives the
+     same table. KofamScan's table is 8.6 MB and the evidence table 28 MB.
+   - **Rows**: 59,977 on 945 of 1,066 genes (944 of 1,065 proteins). 389 `kegg_ko` rows on 369 genes (326 distinct KOs; 349
+     genes with one assigned KO, 20 with two) and 59,588 `kegg_ko_candidate` rows on 925 genes (576 of them genes with no assigned
+     KO). By score against the threshold, the candidates are 6,419 of KOs with no threshold, 51,557 under half of their
+     threshold (86 % of all rows) and 1,612 at half or more.
+   - **KOs against eggNOG-mapper's** (`eggnog_mapper` ran in the same step run; per protein, the 1,065 distinct sequences; the
+     relation of the KOs KofamScan assigns to the `kegg_ko` rows eggNOG-mapper gave):
+
+     | relation | proteins |
+     |---|---|
+     | identical (the same KOs) | 292 |
+     | overlap (some KO in common) | 29 |
+     | conflict (both give KOs, none in common) | 15 |
+     | KofamScan only | 33 |
+     | eggNOG-mapper only | 199 |
+     | neither | 497 |
+
+     535 proteins carry an eggNOG KO, 369 a KofamScan-assigned one. Of eggNOG's 801 (protein, KO) pairs, KofamScan assigns 321
+     (40 %), has a hit at half of its threshold or more for 102 (13 %), under half for 228 (28 %), a hit of a KO with no
+     threshold for 50 (6 %) and no hit for 100 (12 %): 423 (53 %) have some independent support (the *R. edulis* audit found 684 of
+     1,848 proteins with KOs from eggNOG only). The KOs the audit flagged as eggNOG-only pathway-specific fall as it found:
+     the four helvolic-acid P450 KOs (K21445, K22726-K22728) are on 6 genes each, KofamScan assigns each on one and has a hit under
+     half of the threshold on the other five; ACE1 (K15394) on 7 genes, none assigned (6 under half); LovB (K20981, 4 HR-PKS), PsoA
+     (K15390, 5) and K15391 (4) are KOs **with no threshold**, which KofamScan cannot assign and card T493's S1 cannot support. The
+     cases of §23 item 10: K00002 on AFUA_6G00510 and K01593 on AFUA_6G09470 have no KofamScan hit at all, K01113 on AFUA_6G09590
+     a candidate at 0.75 of its threshold, and the glutamine synthetase AFUA_6G03530 (K01915) is assigned (score 300.8, threshold 32.6).
+   - **Reconciliation** (the same cached rows with and without `kofamscan`; `reference_homology`, `cupp`, and the `context_ingest`
+     and `p450` chunks the guard that forbade a second InterProScan run refused to search are not in either): levels are unchanged
+     (E2 2, E3 1,026, E5 38) and **6 genes differ, all through P4**, which reads the KOs KofamScan assigns as it reads eggNOG's:
+     three edge genes become `housekeeping_likely` (AFUA_1G00890, a carbonic anhydrase, K01673; AFUA_3G02470, an amidase, K01426;
+     AFUA_8G02270, a 4-hydroxy-tetrahydrodipicolinate synthase, K01714) and three gain the `housekeeping_candidate` flag
+     (AFUA_2G17500, K01501; AFUA_3G02550, K01673; AFUA_8G01630, K03885): none had an eggNOG KO in P4's list. Genes at E5: unchanged.
+     The 59,588 candidates change nothing.
+8. **Not done.** The EC numbers of the definitions (`ec_from_definition`) are recorded as KEGG writes them; ExPASy ENZYME's check of
+   them (T489's `Annotator.ec_fields` and the runner's stamps) is a one-line declaration once T489 is merged (`ec_fields =
+   {"kegg_ko": ("qualifiers.ec_from_definition",)}` and `enzyme` among the required tools). The KO specificity flags and the
+   `ko_support` qualifier (S1) are T493's; the orthology vote of P17 is T474's. A `kegg_ko_candidate` row has no use for the
+   rows below half of a threshold (the bulk of them); decision 58 keeps them, and a floor would be a setting for a later card.
 
 ## Status level (T452)
 

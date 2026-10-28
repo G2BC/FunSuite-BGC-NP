@@ -17,7 +17,7 @@
 # - hmmer 3.4: the newest release; KofamScan only runs `hmmsearch --tblout ... -T 0` and reads its table columns.
 # - ruby 3.4.8: the 3.4 series (the newest 3.x; Ruby 4 is not what upstream's `.ruby-version` 2.4.1 was written for).
 # - parallel 20260922: the newest conda-forge release; KofamScan calls `parallel -j <cpu> --quote hmmsearch ...`.
-# Platforms: solved and run on osx-arm64 (every package has an osx-arm64 build, so no Rosetta).
+# Platforms: solved and run on osx-arm64 (every package has an osx-arm64 build, so no Rosetta); solved for linux-64 and osx-64.
 name: funsuite-kofamscan
 channels:
   - conda-forge
