@@ -183,6 +183,7 @@ from .structure_completeness import (
     flag_as_written,
     is_partial,
 )
+from .step_status import classification_status
 from .tool_scope import (
     CHEMICAL_CLASSIFICATION_COMPOUND_TOOLS,
     carried_route,
@@ -1345,6 +1346,13 @@ class ChemicalClassifier:
                 "classyfire_cache_hits": cf_client.cache_hits if cf_client else 0,
                 "classyfire_warnings": cf_warnings,
             },
+        )
+
+        # The step's status level (T452): complete, degraded or failed, from what this run recorded above.
+        report.step_status = classification_status(report)
+        log.log(
+            logging.INFO if report.step_status.level == "complete" else logging.WARNING,
+            "Chemical Classification %s: %s", report.step_status.level, report.step_status.summary,
         )
 
         # Write JSON report

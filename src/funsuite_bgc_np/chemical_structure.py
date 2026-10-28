@@ -232,6 +232,7 @@ from .reporting import TimeLimit, configure_step_logger
 from .ripp import RaichuUnavailableError, RippInputError
 from .step_reports import CHEMICAL_STRUCTURE_DIR, sample_dir_of_report
 from .routing_mapping import ITERATIVE_LIST_SHA256, MAPPING_SHA256, MAPPING_SOURCE, ROUTES
+from .step_status import structure_status
 from .structure_completeness import (
     CONSUMER_BGC_MAP,
     TOOLKIT_PIKACHU,
@@ -5493,6 +5494,11 @@ class ChemicalStructurePredictor:
                 ),
                 "bgc_map_warnings": list(self.bgc_map_warnings),
             },
+        )
+        # The step's status level (T452): complete, degraded or failed, from what this run recorded above.
+        chemical_structure_report.step_status = structure_status(chemical_structure_report)
+        (logger.info if chemical_structure_report.step_status.level == "complete" else logger.warning)(
+            "Chemical Structure %s: %s", chemical_structure_report.step_status.level, chemical_structure_report.step_status.summary
         )
 
         if output_path:

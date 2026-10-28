@@ -1140,6 +1140,8 @@ export interface DeepPKProfile {
   job_id: string;
   retrieved_at: string;
   endpoints: DeepPKEndpointPrediction[];
+  /** The provenance of the answer, with the hash of the response received (T452); absent in a report written before it. */
+  response?: RestResponse | null;
 }
 
 // Bioactivity & Properties record. `molecular_weight` is the PIKAChU average mass of the predicted SMILES
@@ -1380,7 +1382,81 @@ export interface ToolRun {
  * of bp a `mobilome.nearest_captain` was kept under, whichever path ran the consolidation (CLI,
  * Snakemake, web); absent in a report written before T192.
  */
-export type ReportMetadata = JsonObject & { bigscape?: BigscapeMetadata | null; mibig_blast?: MibigBlastMetadata | null; corefinder?: CorefinderMetadata | null; parameters?: JobParameters | null; tool_runs?: Record<string, ToolRun> | null; captain_max_distance_bp?: number | null };
+export type ReportMetadata = JsonObject & { bigscape?: BigscapeMetadata | null; mibig_blast?: MibigBlastMetadata | null; corefinder?: CorefinderMetadata | null; parameters?: JobParameters | null; tool_runs?: Record<string, ToolRun> | null; captain_max_distance_bp?: number | null; step_status?: StepStatusRecord | null };
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Step status levels (T452, audit C19, Claude Science Q9.4): ONE word for each step, written by the step in its own report
+// (`step_status`) and copied by the server's merge into `metadata.step_status` of the dataset, by step id (snake_case:
+// `bgc_mining` ... `bioactivity_properties`). `complete`: every asked tool returned a result for every eligible item;
+// `degraded`: the output was made but at least one eligible item lacks a result from an asked tool (the counts and the reasons
+// the step recorded say which); `failed`: no output was made, or a required tool failed. A report written before the field has none:
+// the web reads it as "not recorded" (`utils/stepStatus.ts`, the one reader) and never infers a level. Read only there.
+// ---------------------------------------------------------------------------------------------------------------------
+
+export type StepStatusLevel = 'complete' | 'degraded' | 'failed';
+export type StepToolState = 'answered' | 'degraded' | 'failed' | 'no_items' | 'not_requested';
+export type StepStatusUnit = 'bgc' | 'tool_run';
+
+// The provenance of one answer of a REST service (ClassyFire, Deep-PK): never reproducible. `response_sha256` is the SHA-256 of the
+// response body exactly as received, `server_header` the HTTP `Server` header verbatim, `service_version` what the service states in its
+// own answer (null where it states none). An answer cached before T452 has no hash and `note` says so.
+export interface RestResponse {
+  reproducible: false;
+  service: string;
+  source: string | null;
+  http_status: number | null;
+  response_sha256: string | null;
+  response_bytes: number | null;
+  server_header: string | null;
+  service_version: string | null;
+  retrieved_at: string | null;
+  note: string | null;
+}
+
+// What a step says of the REST service one of its tools used.
+export interface RestServiceSummary {
+  reproducible: false;
+  service: string;
+  answers: number;
+  answers_with_hash: number;
+  service_versions: string[];
+  server_headers: string[];
+  sources: string[];
+  note: string;
+}
+
+// One distinct reason the step recorded for items that lack a result, and how many items carry it (`reason` null: the record names none).
+export interface StepStatusReason {
+  reason: string | null;
+  http_status: number | null;
+  count: number;
+}
+
+// How one tool of a step fared. `eligible`, `answered` and `missing` are null for a tool whose run is one item (an annotator, a mining tool).
+export interface StepToolStatus {
+  tool: string;
+  label: string;
+  state: StepToolState;
+  required: boolean;
+  supporting: boolean;
+  eligible: number | null;
+  answered: number | null;
+  missing: number | null;
+  reasons: StepStatusReason[];
+  note: string | null;
+  rest: RestServiceSummary | null;
+}
+
+export interface StepStatus {
+  level: StepStatusLevel;
+  method: MethodLabel;
+  unit: StepStatusUnit;
+  summary: string;
+  tools: StepToolStatus[];
+}
+
+// `metadata.step_status` of the dataset: the status each step recorded, by snake_case step id; a step without an entry recorded none.
+export type StepStatusRecord = Partial<Record<'bgc_mining' | 'bgc_annotate' | 'chemical_structure' | 'chemical_classification' | 'bioactivity_properties', StepStatus>>;
 
 export interface ConsolidatedSampleReport {
   sample_id: string;
@@ -1403,5 +1479,7 @@ export interface ConsolidatedSampleReport {
   organism?: string;
   taxonomy?: string[];
   tax_id?: string;
+  /** BGC Mining's status level (T452); absent in a report written before it. */
+  step_status?: StepStatus | null;
   metadata?: ReportMetadata;
 }
