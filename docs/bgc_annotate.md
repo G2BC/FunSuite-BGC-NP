@@ -2066,8 +2066,8 @@ reconciliation (T279: class consistency, P1's P450 identity) and integrity (T277
     parser and without a second one, what the EC consensus and the KO support need **per EC number**, and it leaves the entry's
     flag, every level and every role as T445 made them.
     - **Per EC** (`refhits_claims.ec_evidence`, Swiss-Prot only; `null` in the other sources, which record no evidence per EC):
-      `ec_evidence` maps each EC number of the entry, in the order `ec` gives them (the description's, then the `CATALYTIC
-      ACTIVITY` lines'), to the `ECO` codes written on it, sorted: the tag that follows `EC=<ec>` in the description (it belongs
+      `ec_evidence` maps each EC number of `ec` (the description's, then the `CATALYTIC ACTIVITY` lines'; the stored JSON
+      has sorted keys, so `ec` keeps the order) to the `ECO` codes written on it, sorted: the tag that follows `EC=<ec>` in the description (it belongs
       to that EC alone, the other ECs of the entry have their own), and the `Evidence=` of the reaction of each `CATALYTIC
       ACTIVITY` line that names it, united where an EC has both; `[]` where the EC carries none. `ec_experimental` lists the
       ECs with `ECO:0000269` among their codes, that is on their own `CATALYTIC ACTIVITY` line or their own description tag.

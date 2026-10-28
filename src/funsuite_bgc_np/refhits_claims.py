@@ -31,6 +31,10 @@ sentence inline: ``(PubMed:149131)``, ``(By similarity)``, ``(Probable)``. So th
    minus the ids cited inline, and the bare codes), none when every id is cited elsewhere;
 4. a comment that cites nowhere has one evidence for all its sentences: the whole group.
 
+**Per EC number (T490).** The same parse gives each EC number of an entry its own evidence codes (:func:`ec_evidence`): the tag that
+follows ``EC=<ec>`` in the description and the ``Evidence=`` of the CATALYTIC ACTIVITY lines that name it. An EC with
+``ECO:0000269`` is experimental for that EC; it is still no claim of an activity, so the entry's ``experimental`` is as above.
+
 The patterns are data, ``resources/refhits/function_sentence_patterns.yaml`` (versioned, ``curation_status: proposed``: the
 PI approves the verb and pattern lists, decision 56). This module contains no list of words.
 """

@@ -19,8 +19,8 @@ into the asset root ``FUNSUITE_REFHITS_DIR`` (default ``third_party/refhits``):
   claims with experimental evidence are kept as ``experimental_claims`` and give E3 at most. Since T490 each EC number
   also carries its own evidence codes (``ec_evidence``, ``ec_experimental``: the experimental ECs are those with
   ``ECO:0000269`` on their CATALYTIC ACTIVITY line or their description tag) and the entry's KEGG Orthology cross-references
-  (``kegg_ko``: UniProt wrote ``DR   KO;`` lines until release 2020_06 and none since, so the pinned 2026_03 file gives
-  every entry an empty list; the manifest counts them). The division file is replaced
+  (``kegg_ko``: UniProt wrote ``DR   KO;`` lines through release 2020_05 and none from 2020_06 on, so the pinned 2026_03
+  file gives every entry an empty list; the manifest counts them). The division file is replaced
   at every UniProt release, so when the current release is no longer 2026_03 the same entries are read from that release's
   archive (``previous_releases``), and the database built from them is checked against the sha256 of the one built from
   the division file.
@@ -645,8 +645,8 @@ _KO_ID = re.compile(r"K[0-9]{5}")
 
 def _kegg_orthology(entry: Mapping[str, Sequence[str]]) -> list[str]:
     """The KEGG Orthology ids of an entry's ``DR   KO; K13953; -.`` cross-references, in the order written, each once (T490).
-    UniProt wrote these lines until release 2020_06 (checked on the entry history of P00330, ADH1_YEAST: its release 2020_05
-    has one, 2020_06 none) and has written none since: the pinned release 2026_03 has no ``DR   KO`` line, so every entry
+    UniProt wrote these lines through release 2020_05 (checked on the entry history of P00330, ADH1_YEAST: its release 2020_05
+    has one, 2020_06 none) and has written none from 2020_06 on: the pinned release 2026_03 has no ``DR   KO`` line, so every entry
     of the build has an empty list (the manifest counts them). A line that gives no ``K#####`` id is a build error."""
     found: list[str] = []
     for line in entry.get("DR", []):
