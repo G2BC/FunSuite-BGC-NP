@@ -327,7 +327,7 @@ Full text: `audit_2026-10-23/phase0_answers.md`. Every Af293 number is in-sample
   | --- | --- | --- | --- |
   | *A. nidulans* | FGSC A4 | GCF_000011425.1 | 227321 |
   | *A. terreus* | NIH2624 | GCF_000149615.1 | 341663 |
-  | *P. rubens* | Wisconsin 54-1255 | GCF_028828025.1 | 1108849 |
+  | *P. rubens* | Wisconsin 54-1255 | GCF_028828025.1 | 500485 (strain; 1108849 is the species, T458) |
   | *F. graminearum* | PH-1 | GCF_000240135.3 | 229533 |
   | *B. cinerea* | B05.10 | GCF_000143535.2 | 332648 |
 
