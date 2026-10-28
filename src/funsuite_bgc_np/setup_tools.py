@@ -358,6 +358,12 @@ SETUP_STEPS: tuple[SetupStep, ...] = (
     # data (resources/p450/housekeeping.yaml). The bgc_annotate rule runs in the root environment and reaches it through
     # the variable.
     SetupStep("mmseqs2", helpers=("mmseqs2",)),
+    # The NCBI Taxonomy of the taxon relation of reference hits (T458, a prerequisite of T437 and T444): one dated monthly archive of
+    # NCBI's taxdump archive (taxdmp_2026-10-01.zip, 76 MB, pinned by size and sha256), built into a compact lineage and name index
+    # (taxonomy.sqlite, about 300 MB; funsuite_bgc_np.taxonomy reads it) in third_party/taxdump (FUNSUITE_TAXDUMP_DIR). No
+    # environment and no helper: the standard library reads it. No step requires it yet (required_tools_for_step does not list it);
+    # setup installs it with the other assets.
+    SetupStep("taxdump"),
 )
 SETUP_STEP_BY_TOOL: dict[str, SetupStep] = {step.tool: step for step in SETUP_STEPS}
 
@@ -417,6 +423,7 @@ KNOWN_TOOLS: frozenset[str] = frozenset(
         "cupp",
         "merops",
         "tcdb",
+        "taxdump",
     }
 )
 
@@ -1293,6 +1300,14 @@ def check_tool_health(
 
         return check_tcdb_health()
 
+    elif name == "taxdump":
+        # The NCBI Taxonomy index (T458): the manifest written by this package's builder from the pinned archive, the index file at
+        # the size it records and whose meta table names that archive; nothing runs and nothing is downloaded. No step lists it
+        # in required_tools_for_step before T437.
+        from .taxdump_db import check_taxdump_health
+
+        return check_taxdump_health()
+
     elif name == "tf_known_regulators":
         # The known regulators of the transcription-factor annotator (T276): DIAMOND (funsuite-mibig-blast) and the database
         # built from the package's pinned list (its manifest, the pinned sequence keys); nothing runs.
@@ -1696,6 +1711,11 @@ def bootstrap_tool(
         from .tcdb_db import bootstrap_tcdb
 
         bootstrap_tcdb(reporter=reporter)
+        return True
+    elif name == "taxdump":
+        from .taxdump_db import bootstrap_taxdump
+
+        bootstrap_taxdump(reporter=reporter)
         return True
     elif name == "catalytic_integrity":
         from .catalytic_rules import bootstrap_catalytic_integrity
