@@ -223,8 +223,8 @@ onstart:
         )
     # The entry "chemical_structure" of `tools.chemical_structure` selects the TARGET; which tools
     # that target needs is decided by `chemical_structure.engine`, never by the entry, so the entry
-    # is replaced by them. PARAS (T243) is opt-in: verified only when
-    # `chemical_structure.paras.enabled` is true, read by `chemical_structure_paras_from_config` with the
+    # is replaced by them. PARAS (T243) is on by default since T453: verified unless
+    # `chemical_structure.paras.enabled` is false, read by `chemical_structure_paras_from_config` with the
     # strategy's own spellings (a test keeps the two equal).
     if "chemical_structure" in chemical_structure_gate:
         from funsuite_bgc_np.setup_tools import (

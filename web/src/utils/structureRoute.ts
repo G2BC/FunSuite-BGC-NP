@@ -1,5 +1,6 @@
 import type { ConsolidatedBGC, RouteReason, StructureRoute, TierAStructurePrediction } from '../types/bgc';
 import { problemsOfStages, routingFailureReason } from './chemicalStructureProblems.ts';
+import { domainSelection, selectionLines } from './substrateSelection.ts';
 
 /**
  * The structure route in the words the interface uses (T231, decision D3, `docs/chemical_structure_routing.md` 3.1 and 3.3).
@@ -375,8 +376,12 @@ export interface CoreCall {
   /** As the predictor gave it (antiSMASH's constant 1.0 and the Stachelhaus-NN similarity are not probabilities); null for MASPR. */
   confidence: number | null;
   rank: number | null;
-  /** What `confidence` is, as the producer named it (`vote_fraction` for PARAS, T243); present only when the call records it. */
+  /** What `confidence` is, as a report written by T243 named it (`score_kind`: `vote_fraction` for PARAS); present only on such a call. */
   scoreKind?: string;
+  /** What `confidence` is on every call of a report written since T453 (`none`, `match_rank`, `vote_fraction`, `interaction_probability`). */
+  scoreType?: string;
+  /** The plausibility marker (T453): true only when the call's record says the substrate is not met in fungi in the reference. */
+  implausible?: boolean;
   /** The predictor's own next-ranked substrates (PARAS's top 5 after its call, T243); present only when the call records some. */
   alternatives?: { substrate: string; confidence: number | null; rank: number | null }[];
 }
@@ -389,6 +394,8 @@ export interface CoreDomainCalls {
   headline: string | null;
   headlineTool: string | null;
   calls: CoreCall[];
+  /** What the selection says of the domain (T453): the called and the drawn substrate and the step's reason, in lines; empty for an AT domain and a report written before it. */
+  selection: string[];
 }
 
 export interface CoreIntegrityView {
@@ -474,6 +481,7 @@ function coreDomainCalls(prediction: TierAStructurePrediction, locusTag: string 
         .filter(isObject)
         .map((call) => {
           const scoreKind = nonEmptyString(call.score_kind);
+          const scoreType = nonEmptyString(call.score_type);
           const alternatives = (Array.isArray(call.alternatives) ? (call.alternatives as unknown[]) : [])
             .filter(isObject)
             .map((alt) => ({
@@ -488,11 +496,14 @@ function coreDomainCalls(prediction: TierAStructurePrediction, locusTag: string 
             confidence: finiteNumber(call.confidence),
             rank: nonNegativeInteger(call.rank),
             // T243: only when the producer recorded them, so a call of the other predictors reads exactly as before
-            ...(scoreKind !== null ? { scoreKind } : {}),
+            ...(scoreKind !== null && scoreType === null ? { scoreKind } : {}),
+            ...(scoreType !== null ? { scoreType } : {}),
+            ...(call.implausible_for_taxon === true ? { implausible: true } : {}),
             ...(alternatives.length > 0 ? { alternatives } : {}),
           };
         })
         .filter((call) => call.tool !== '' && call.substrate !== ''),
+      selection: selectionLines(domainSelection(domain)),
     }));
 }
 

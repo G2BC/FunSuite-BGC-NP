@@ -42,7 +42,8 @@ describe('The assembly ribbon prints a confidence only beside the call it belong
 
   it('is the only way the ribbon reads a domain\'s confidence', () => {
     assert.ok(ribbon.includes("import { ribbonConfidence } from '../../utils/ribbonConfidence';"));
-    assert.ok(ribbon.includes('const confidence = ribbonConfidence(monomer, domain);'));
+    // T453: a domain with a substrate selection prints the typed score of the call it was drawn with (`ribbonScore`); an older report keeps this one
+    assert.ok(ribbon.includes('const confidence = view === null ? ribbonConfidence(monomer, domain) : null;'));
     assert.ok(ribbon.includes('{confidence !== null && ('));
     assert.doesNotMatch(ribbon, /domain\.confidence/, 'the ribbon must not print domain.confidence directly: it may belong to another call');
   });
@@ -50,7 +51,7 @@ describe('The assembly ribbon prints a confidence only beside the call it belong
   it('fails each way the pairing can go wrong again (the scan, run over mutated sources)', () => {
     const readsDomainConfidence = (source) => /domain\.confidence/.test(source);
     assert.strictEqual(readsDomainConfidence(ribbon), false);
-    assert.strictEqual(readsDomainConfidence(ribbon.replace('const confidence = ribbonConfidence(monomer, domain);', 'const confidence = domain.confidence;')), true);
+    assert.strictEqual(readsDomainConfidence(ribbon.replace('const confidence = view === null ? ribbonConfidence(monomer, domain) : null;', 'const confidence = domain.confidence;')), true);
     assert.strictEqual(readsDomainConfidence(ribbon.replace('{confidence !== null && (', '{domain.confidence != null && (')), true);
   });
 });

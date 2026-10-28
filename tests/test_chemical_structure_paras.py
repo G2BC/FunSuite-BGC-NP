@@ -71,6 +71,8 @@ PARAS_STANDARD_SUBSTRATES = (
     "glutamine", "glycine", "histidine", "homoserine", "isoleucine", "leucine", "lysine", "ornithine", "phenylalanine",
     "pipecolic acid", "proline", "serine", "threonine", "tryptophan", "tyrosine", "valine",
 )  # fmt: skip
+#: The one PARAS name RAIChU's ``metadata.txt`` does not list (T453): every other of the 37 is drawable.
+NO_RAICHU_NAME = {"2-aminoisobutyric acid"}
 #: antiSMASH's / MASPR's three-letter code of the PARAS names that have one (the spellings Step 2 meets for the same substrate).
 THREE_LETTER = {
     "alanine": "Ala", "arginine": "Arg", "asparagine": "Asn", "aspartic acid": "Asp", "cysteine": "Cys",
@@ -175,19 +177,22 @@ class TestTheJoin:
         out = paras.annotate("BGC_1", ga_domains(((AS, "Pro"),), ((AS, "Trp"),)), {"GA"}, PROTEINS)
         first, second = out
         call = first.predictor_calls[-1]
-        assert (call.tool, call.method, call.substrate, call.confidence, call.rank, call.score_kind) == (
+        assert (call.tool, call.method, call.substrate, call.confidence, call.rank, call.score_type) == (
             "PARAS", METHOD, "proline", 0.41, 2, "vote_fraction"
         )
-        # the rest of the top 5, as upstream ranked them (the sixth substrate is past --top-n 5)
-        assert [(a.substrate, a.confidence, a.rank) for a in call.alternatives] == [
-            ("leucine", 0.2, 2), ("valine", 0.15, 3), ("serine", 0.09, 4), ("alanine", 0.05, 5)
-        ]
+        # decision 56 (T453): of the rest of upstream's top 5 (the sixth substrate is past --top-n 5) a call keeps the substrates with a
+        # vote fraction of 0.05 or more, at most 3, as upstream ranked them; the whole top 5 stays in `metadata.paras_domain.ranked`
+        assert [(a.substrate, a.confidence, a.rank) for a in call.alternatives] == [("leucine", 0.2, 2), ("valine", 0.15, 3), ("serine", 0.09, 4)]
         assert second.predictor_calls[-1].substrate == "tryptophan"
         # what upstream said about the domain, and where Step 2's own domain lies in the protein (1-based inclusive)
         assert first.metadata["paras_domain"] == {
             "model": "paras", "protein": "GA", "domain_nr": 1, "domain_start": 91, "domain_end": 430,
             "chemical_structure_start": 101, "chemical_structure_end": 420, "signature": "DVWHVSLIDK", "extended_signature": "S" * 34,
             "substrate_smiles": "SMILES[proline]",
+            "ranked": [
+                {"substrate": s, "confidence": c, "rank": r}
+                for r, (s, c) in enumerate((("proline", 0.41), ("leucine", 0.2), ("valine", 0.15), ("serine", 0.09), ("alanine", 0.05)), start=1)
+            ],
         }  # fmt: skip
         # the headline is untouched: PARAS is one more call, not a new producer of the domain's substrate
         assert (first.predicted_substrate, first.tool) == ("Pro", AS)
@@ -266,7 +271,7 @@ class TestTheJoin:
         paras, _ = runner(model="parasect")
         out = paras.annotate("BGC_1", [a_domain("GB_A1", "GB", DOM3, (AS, "Ala"))], {"GB"}, PROTEINS)
         call = out[0].predictor_calls[-1]
-        assert (call.tool, call.method, call.score_kind) == (
+        assert (call.tool, call.method, call.score_type) == (
             "PARASECT", "upstream:parasect@2.0.2-zenodo-18682178", "interaction_probability"
         )
 
@@ -280,7 +285,7 @@ class TestTheJoin:
         }  # fmt: skip
         assert meta["model_sha256"] == "07afc27ababce8bc37f6621ac59d9f4609f024080b36d81be92d10286fc38198"
         assert (meta["proteins_asked"], meta["domains_found"], meta["domains_joined"], meta["domains_not_joined"]) == (1, 2, 2, 0)
-        assert "after every call the run already made" in meta["rank_rule"]
+        assert "after every call the run already made" in meta["rank_rule"]  # the specificity runner's rank; the selection's order is substrate_selection's
 
     @pytest.mark.parametrize(("model", "top_n"), [("paras-bogus", 5), ("paras", 0)])
     def test_an_unknown_model_or_no_top_n_is_refused(self, model: str, top_n: int) -> None:
@@ -350,19 +355,29 @@ def disagreeing(calls: list[PredictorCall], recorded: list[dict[str, Any]] | Non
 
 
 class TestTheVocabulary:
-    def test_the_standard_model_has_37_substrates_and_22_have_a_raichu_name(self) -> None:
+    def test_the_standard_model_has_37_substrates_and_36_have_a_raichu_name(self) -> None:
+        """T453: decision 56 makes PARAS first in the order, so its words must be drawable: the 22 that have a three-letter code and the
+        14 whose full name is verbatim in RAIChU's ``metadata.txt``; PARAS's ``2-aminoisobutyric acid`` is in none."""
         assert len(PARAS_STANDARD_SUBSTRATES) == 37 == len(set(PARAS_STANDARD_SUBSTRATES))
         named = {name for name in PARAS_STANDARD_SUBSTRATES if RaichuRunner.map_substrate(name) is not None}
-        assert named == set(THREE_LETTER) and len(named) == 22
+        assert named == set(PARAS_STANDARD_SUBSTRATES) - NO_RAICHU_NAME and len(named) == 36
+        assert set(THREE_LETTER) < named
 
     @pytest.mark.parametrize("name", PARAS_STANDARD_SUBSTRATES)
     def test_a_paras_word_and_the_three_letter_code_of_the_same_substrate_are_no_disagreement(self, name: str) -> None:
         code = THREE_LETTER.get(name)
-        if code is None:
+        if code is None and name in NO_RAICHU_NAME:
             # no RAIChU name and no three-letter code: told apart by spelling, drawn with the sentinel either way (one option)
             assert RaichuRunner.map_substrate(name) is None
             calls = [PredictorCall(tool=AS, substrate="4clBza", rank=1), PredictorCall(tool="PARAS", substrate=name, rank=2)]
             assert disagreeing(calls) == []
+            return
+        if code is None:
+            # a RAIChU name and no three-letter code (T453): drawable, so against antiSMASH's undrawable 4clBza it is a real option
+            assert RaichuRunner.map_substrate(name) is not None
+            calls = [PredictorCall(tool=AS, substrate="4clBza", rank=1), PredictorCall(tool="PARAS", substrate=name, rank=2)]
+            (domain,) = disagreeing(calls)
+            assert [o.raichu_substrate for o in domain.options] == [RAICHU_NRPS_UNKNOWN, RaichuRunner.map_substrate(name)]
             return
         assert RaichuRunner.map_substrate(code) == RaichuRunner.map_substrate(name) is not None
         calls = [PredictorCall(tool=AS, substrate=code, rank=1), PredictorCall(tool="PARAS", substrate=name, rank=2)]
@@ -482,7 +497,8 @@ class TestTheRecord:
         assert report.metadata["paras"]["calls_recorded"] == 2 and report.metadata["paras"]["driver_runs"] == 1
         assert "PARAS (2.0.2)" in report.metadata["tools"]
         written = json.loads(out.read_text(encoding="utf-8"))
-        assert written["predictions"][0]["a_domains"][0]["predictor_calls"][0]["score_kind"] == "vote_fraction"
+        assert [c["score_type"] for c in written["predictions"][0]["a_domains"][0]["predictor_calls"]] == ["vote_fraction"]
+        assert all("score_kind" not in call for p in written["predictions"] for d in p["a_domains"] for call in d["predictor_calls"])
         ChemicalStructureReport.model_validate(written)  # the report loads back
 
     def test_without_paras_the_report_has_no_trace_of_it(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -492,9 +508,11 @@ class TestTheRecord:
         )
         monkeypatch.setattr(RaichuRunner, "predict_structure", lambda self, *a, **k: {"smiles": None, "details": {}})
         out = tmp_path / "chemical_structure" / "chemical_structure.json"
-        ChemicalStructurePredictor().process_sample(self._sample(tmp_path), out, skip_bgc_map=True)
-        text = out.read_text(encoding="utf-8")
-        assert not re.search(r"\"paras\"|\"paras_|PARAS|score_kind|\"alternatives\"", text)
+        report = ChemicalStructurePredictor().process_sample(self._sample(tmp_path), out, skip_bgc_map=True)
+        # T453: the selection rule's own record names PARAS (its order, its floor), so only what PARAS itself writes is looked for
+        assert "paras" not in report.metadata and not any("PARAS" in tool for tool in report.metadata["tools"])
+        assert not any(c.tool == "PARAS" for p in report.predictions for d in p.a_domains for c in d.predictor_calls)
+        assert not re.search(r"\"paras\"|\"paras_requested\"|score_kind|\"alternatives\"", out.read_text(encoding="utf-8"))
 
 
 class TestTheContract:
@@ -505,12 +523,21 @@ class TestTheContract:
 
     def test_an_older_call_loads_and_a_paras_call_round_trips(self) -> None:
         old = PredictorCall.model_validate({"tool": MASPR, "substrate": "Leu", "confidence": None, "rank": 1})
-        assert (old.score_kind, old.alternatives) == (None, [])
+        assert (old.score_type, old.implausible_for_taxon, old.alternatives) == (None, None, [])
         new = PredictorCall(
-            tool="PARAS", method=METHOD, substrate="proline", confidence=0.4, rank=2, score_kind="vote_fraction",
+            tool="PARAS", method=METHOD, substrate="proline", confidence=0.4, rank=2, score_type="vote_fraction",
             alternatives=[PredictorAlternative(substrate="leucine", confidence=0.2, rank=2)],
         )  # fmt: skip
         assert PredictorCall.model_validate_json(new.model_dump_json()) == new
+
+    def test_a_t243_call_names_its_number_score_kind_and_is_read_into_score_type(self) -> None:
+        """A report written between T243 and T453 holds ``score_kind``: it is ``score_type`` from T453 on, written once under the new name."""
+        t243 = {"tool": "PARAS", "substrate": "proline", "confidence": 0.4, "rank": 2, "score_kind": "vote_fraction"}
+        call = PredictorCall.model_validate(t243)
+        assert call.score_type == "vote_fraction" and "score_kind" not in call.model_dump()
+        assert json.loads(call.model_dump_json())["score_type"] == "vote_fraction"
+        # an explicit score_type wins over a stale score_kind
+        assert PredictorCall.model_validate({**t243, "score_type": "interaction_probability"}).score_type == "interaction_probability"
 
 
 # ---------------------------------------------------------------------------------------------
@@ -518,7 +545,9 @@ class TestTheContract:
 # ---------------------------------------------------------------------------------------------
 
 
-class TestOptIn:
+class TestOnByDefault:
+    """PARAS is on by default since T453 (board decision 56): off only with ``--no-paras`` / ``paras.enabled: false`` / the launcher's box."""
+
     @pytest.mark.parametrize("engine", ["ensemble", "raichu", "maspr", "antismash"])
     def test_the_chemical_structure_preflight_lists_paras_only_when_asked(self, engine: str) -> None:
         assert "paras" not in setup_tools.required_tools_for_step("chemical_structure", engine=engine)
@@ -527,14 +556,16 @@ class TestOptIn:
     @pytest.mark.parametrize(
         ("section", "expected"),
         [
-            (None, (False, "paras")),
-            ({}, (False, "paras")),
+            (None, (True, "paras")),
+            ({}, (True, "paras")),
             ({"enabled": False}, (False, "paras")),
+            ({"enabled": None}, (True, "paras")),
             ({"enabled": True}, (True, "paras")),
             ({"enabled": "true", "model": "parasect"}, (True, "parasect")),
             ({"enabled": "YES "}, (True, "paras")),
-            ({"enabled": 1}, (False, "paras")),
-            ({"enabled": "off", "model": "paras-all-substrates"}, (False, "paras-all-substrates")),
+            ({"enabled": 1}, (True, "paras")),
+            ({"enabled": " Off "}, (False, "paras")),
+            ({"enabled": "0", "model": "paras-all-substrates"}, (False, "paras-all-substrates")),
         ],
     )
     def test_the_gate_and_the_strategy_read_the_same_switch(self, section: Any, expected: tuple[bool, str]) -> None:
@@ -544,7 +575,7 @@ class TestOptIn:
         config = {"chemical_structure": {"paras": section}} if section is not None else {}
         asked, model = setup_tools.chemical_structure_paras_from_config(config)
         assert (asked, model) == expected
-        assert paras_cli_options(config.get("chemical_structure")) == (["--paras", "--paras-model", model] if asked else [])
+        assert paras_cli_options(config.get("chemical_structure")) == (["--paras", "--paras-model", model] if asked else ["--no-paras"])
         from funsuite_bgc_np.paras import PARAS_DEFAULT_MODEL as package_default
 
         assert PARAS_DEFAULT_MODEL == package_default
@@ -585,8 +616,12 @@ class TestOptIn:
         main(["chemical-structure", str(self._sample(tmp_path)), "--skip-bgc-map", "--log-dir", str(tmp_path / "logs"), *flags])
         return gated, made
 
-    def test_the_cli_runs_no_paras_unless_asked(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def test_the_cli_asks_paras_unless_told_not_to(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         gated, made = self._main(tmp_path, monkeypatch)
+        assert "paras" in gated and isinstance(made["paras"], ParasRunner) and made["paras"].model == "paras"
+
+    def test_no_paras_gates_nothing_and_asks_nothing(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        gated, made = self._main(tmp_path, monkeypatch, "--no-paras")
         assert "paras" not in gated and made["paras"] is None
 
     @pytest.mark.parametrize(("flags", "model"), [(["--paras"], "paras"), (["--paras", "--paras-model", "parasect"], "parasect")])
@@ -601,8 +636,13 @@ class TestOptIn:
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
     ) -> None:
         with pytest.raises(SystemExit) as stop:
-            self._main(tmp_path, monkeypatch, "--paras-model", "parasect")
-        assert stop.value.code == 2 and "pass --paras as well" in capsys.readouterr().err
+            self._main(tmp_path, monkeypatch, "--no-paras", "--paras-model", "parasect")
+        assert stop.value.code == 2 and "cannot be combined with --no-paras" in capsys.readouterr().err
+
+    def test_paras_and_no_paras_are_mutually_exclusive(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        with pytest.raises(SystemExit) as stop:
+            self._main(tmp_path, monkeypatch, "--paras", "--no-paras")
+        assert stop.value.code == 2
 
     def test_the_preflight_failure_names_the_setup_command(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         """A missing PARAS stops `funsuite chemical-structure --paras` before any work, naming `funsuite setup --tools paras`."""

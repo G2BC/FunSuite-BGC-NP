@@ -288,9 +288,9 @@ SETUP_STEPS: tuple[SetupStep, ...] = (
     SetupStep("npclassifier", helpers=("npclassifier",), rule_envs=("bgc_mac_map.yaml",)),
     # PARAS / PARASECT (T232): upstream's A-domain predictors run in the helper environment
     # funsuite-paras (FUNSUITE_PARAS_ENV) from any funsuite environment, on the four Zenodo models
-    # (and their metadata file) setup installs in third_party/paras. Step 2 calls them when asked
-    # (`--paras`, `chemical_structure.paras.enabled`; opt-in, T243): its rule runs in raichu.yaml and only
-    # launches the driver. Opt-in governs running, never installing: setup installs and verifies it.
+    # (and their metadata file) setup installs in third_party/paras. Step 2 calls them unless told not to
+    # (`--no-paras`, `chemical_structure.paras.enabled: false`; on by default since T453, opt-in at T243): its rule runs in
+    # raichu.yaml and only launches the driver. Turning it off governs running, never installing: setup installs and verifies it.
     SetupStep("paras", helpers=("paras",), rule_envs=("raichu.yaml",)),
     SetupStep("classyfire", rule_envs=("bgc_mac_map.yaml",)),
     # CHAMOIS (T51) runs from FUNSUITE_CHAMOIS_ENV, from any funsuite environment (the Step 3
@@ -468,8 +468,8 @@ def required_tools_for_step(
 
         return annotator_tools(annotators)
     if step == CHEMICAL_STRUCTURE:
-        # PARAS / PARASECT (T243) only when the run asks for it (`--paras`, `chemical_structure.paras.enabled: true`, the
-        # launcher's box; opt-in): a fourth A-domain predictor, under any engine.
+        # PARAS / PARASECT (T243) when the run asks for it, which is the default since T453 (callers pass `paras=False` for
+        # `--no-paras`, `chemical_structure.paras.enabled: false`, the launcher's box unticked): an A-domain predictor, under any engine.
         extra = ["paras"] if paras else []
         if engine == "maspr":
             # MASPR alone relabels the A domains: no RAIChU synthesis runs, so there is no
@@ -585,16 +585,16 @@ def chemical_classification_options_from_config(config: Mapping[str, Any]) -> di
 def chemical_structure_paras_from_config(config: Mapping[str, Any]) -> tuple[bool, str]:
     """``(asked, model)``: whether a Snakemake config asks Step 2 for PARAS and which model (T243).
 
-    The ``chemical_structure.paras`` section the Step 2 strategy turns into ``funsuite chemical-structure --paras --paras-model <model>``:
-    ``enabled`` of ``true``, ``"true"``, ``"yes"``, ``"on"`` or ``"1"`` asks for it (opt-in, like ``deeppk.enabled``:
-    ``snakemake --config`` gives the rule a string), anything else does not; ``model`` defaults to the standard PARAS model.
+    The ``chemical_structure.paras`` section the Step 2 strategy turns into ``funsuite chemical-structure --paras --paras-model <model>``
+    or ``--no-paras``: **on by default** (T453, board decision 56), off only for ``enabled`` of ``false``, ``"false"``, ``"no"``, ``"off"``
+    or ``"0"`` (as ADMET-AI's switch: ``snakemake --config`` gives the rule a string); ``model`` defaults to the standard PARAS model.
     The ``onstart`` gate verifies PARAS exactly when the rule will ask for it; ``tests/test_workflow_patterns.py`` keeps the
     strategy and this equal.
     """
     section = (config.get("chemical_structure") or {}).get("paras") or {}
     if not isinstance(section, Mapping):
         raise ValueError(f"chemical_structure.paras must be a mapping (enabled, model), got {type(section).__name__}")
-    return _setting_is_true(section.get("enabled")), str(section.get("model") or PARAS_DEFAULT_MODEL)
+    return not _setting_is_false(section.get("enabled")), str(section.get("model") or PARAS_DEFAULT_MODEL)
 
 
 def bioactivity_properties_options_from_config(config: Mapping[str, Any]) -> dict[str, bool]:

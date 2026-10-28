@@ -45,8 +45,9 @@ export interface PipelineStartOptions {
   // sent anywhere), to predict ChemOnt classes from each region's genes. Off unless the user ticks the
   // box; a JSON boolean only, and never a binary, environment or path.
   chamois?: boolean;
-  // PARAS (T243): true adds upstream PARAS's standard model as a fourth A-domain predictor of Chemical Structure, run locally
-  // (nothing is sent anywhere). Off unless the user ticks the box; a JSON boolean only, never a model, environment or path.
+  // PARAS (T243): true asks upstream PARAS's standard model about the A domains of Chemical Structure, run locally (nothing is sent
+  // anywhere). ON when absent since T453 (board decision 56), so the launcher sends `false` when its box is unticked; a JSON boolean
+  // only, never a model, environment or path.
   paras?: boolean;
   // CUPP (T394, decision 42; decision 38's opt-in pattern): true adds BGC Annotate's `cupp` annotator (CUPP 4.0.0 with its 2023.1
   // library, run locally: nothing is sent anywhere) to the job's annotators. Off unless the user ticks the box; a JSON boolean
@@ -105,7 +106,7 @@ export interface ToolTelemetry {
   /** The real file or folder the card produced, as the runner wrote it (absolute); empty until then. */
   outputArtifact?: string;
   logSnippet?: string;
-  /** An opt-in tool (PARAS, CHAMOIS, Deep-PK): it runs only when the launcher's box was ticked. */
+  /** An opt-in tool (CHAMOIS, Deep-PK): it runs only when the launcher's box was ticked. */
   optIn?: boolean;
 }
 

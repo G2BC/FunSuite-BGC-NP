@@ -15,23 +15,26 @@ logger = logging.getLogger(__name__)
 PARAS_DEFAULT_MODEL = "paras"
 
 
-def paras_enabled(config: dict[str, Any] | None) -> bool:
-    """Whether ``chemical_structure.paras.enabled`` asks Step 2 for PARAS (opt-in, T243): only a true value does.
+def _is_false(value: Any) -> bool:
+    if isinstance(value, str):
+        return value.strip().lower() in ("0", "false", "no", "off")
+    return value is False
 
-    ``true`` and the strings ``"1"``, ``"true"``, ``"yes"`` and ``"on"`` (case and surrounding space ignored:
-    ``snakemake --config`` gives a string) enable it; a missing key, ``false``, ``null`` and every other value mean off.
+
+def paras_enabled(config: dict[str, Any] | None) -> bool:
+    """Whether ``chemical_structure.paras.enabled`` asks Step 2 for PARAS: **on by default** (T453, board decision 56), off only
+    for ``false`` or one of the strings ``"0"``, ``"false"``, ``"no"`` and ``"off"`` (case and surrounding space ignored:
+    ``snakemake --config`` gives a string); a missing key, ``null`` and every other value mean on.
     The ``onstart`` gate reads the switch with ``setup_tools.chemical_structure_paras_from_config``, which a test keeps equal to this.
     """
-    value = ((config or {}).get("paras") or {}).get("enabled")
-    if isinstance(value, str):
-        return value.strip().lower() in ("1", "true", "yes", "on")
-    return value is True
+    return not _is_false(((config or {}).get("paras") or {}).get("enabled"))
 
 
 def paras_cli_options(config: dict[str, Any] | None) -> list[str]:
-    """``--paras --paras-model <model>`` for a ``chemical_structure:`` section that asks for PARAS, else nothing (T243)."""
+    """``--paras --paras-model <model>`` for a ``chemical_structure:`` section that leaves PARAS on (the default), ``--no-paras`` for
+    one that turns it off (T243, T453)."""
     if not paras_enabled(config):
-        return []
+        return ["--no-paras"]
     model = ((config or {}).get("paras") or {}).get("model") or PARAS_DEFAULT_MODEL
     return ["--paras", "--paras-model", str(model)]
 
@@ -41,7 +44,8 @@ class EnsembleStructureStrategy(StructurePredictionStrategy):
 
     MASPR is not part of the ensemble run itself; its calls enter it through
     ``funsuite chemical-structure --maspr-output <funsuite maspr JSON>`` (see the ``maspr`` strategy). PARAS joins any of the three
-    strategies when ``chemical_structure.paras.enabled`` is true (``--paras --paras-model``, :func:`paras_cli_options`; opt-in, T243).
+    strategies unless ``chemical_structure.paras.enabled`` is false (``--paras --paras-model`` or ``--no-paras``, :func:`paras_cli_options`;
+    on by default since T453).
     """
 
     name: str = "ensemble"

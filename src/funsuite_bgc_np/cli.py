@@ -1814,24 +1814,37 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help=argparse.SUPPRESS,
     )
-    # PARAS / PARASECT as a fourth A-domain predictor (T243; opt-in, the user's decision of 2026-10-19).
-    structure_parser.add_argument(
+    # PARAS / PARASECT as a predictor of the A domains (T243; default on since T453, board decision 56 of 2026-10-28: FunSuite is
+    # a fungal pipeline and PARAS reached about 70 % observed accuracy on fungal A domains).
+    paras_switch = structure_parser.add_mutually_exclusive_group()
+    paras_switch.add_argument(
         "--paras",
+        dest="paras",
         action="store_true",
-        default=False,
-        help="Also ask upstream PARAS (Terlouw et al. 2026; opt-in, run locally by a batch driver in the funsuite-paras env "
-        "on the models `funsuite setup --tools paras` installs, no network) about the whole proteins whose A domains the "
-        "structure route lets a predictor read (the ones MASPR is sent). Its call is added last to each joined A domain's "
-        "predictor_calls (after antiSMASH, Stachelhaus-NN and MASPR), with its own number and its top 5.",
+        default=True,
+        help="Ask upstream PARAS (Terlouw et al. 2026; run locally by a batch driver in the funsuite-paras env on the models "
+        "`funsuite setup --tools paras` installs, no network) about the whole proteins whose A domains the structure route lets a "
+        "predictor read (the ones MASPR is sent). ON BY DEFAULT: the flag is kept so that an older command line still works. "
+        "Its call is the first of the order PARAS, antiSMASH, Stachelhaus-NN, MASPR while its vote fraction is at or above the "
+        "provisional floor of 0.60 (TOOL_DEFAULTS['substrate_selection']); the structure uses the call that order chooses "
+        "(substrate_called / substrate_drawn of each A domain).",
+    )
+    paras_switch.add_argument(
+        "--no-paras",
+        dest="paras",
+        action="store_false",
+        help="Do not ask PARAS: the A domains keep antiSMASH's, the Stachelhaus-NN and MASPR's calls only, and PARAS's driver and "
+        "environment are not required.",
     )
     structure_parser.add_argument(
         "--paras-model",
         dest="paras_model",
         choices=PARAS_MODEL_KEYS,
         default=None,
-        help=f"With --paras: the model asked (default {PARAS_DEFAULT_MODEL}, PARAS trained on 37 substrates; "
+        help=f"The PARAS model asked (default {PARAS_DEFAULT_MODEL}, PARAS trained on 37 substrates; "
         "paras-all-substrates: 249 substrates, about 7 GB of memory; parasect / parasect-bacterial: PARASECT, its calls "
-        "labelled PARASECT, an interaction probability per substrate).",
+        "labelled PARASECT, an interaction probability per substrate, which the vote-fraction floor does not apply to). "
+        "Not with --no-paras.",
     )
     structure_parser.add_argument(
         "--tools",
@@ -3747,10 +3760,10 @@ def _main(argv: list[str] | None = None) -> int:
             else None
         )
 
-        paras_asked = bool(getattr(args, "paras", False))
+        paras_asked = bool(getattr(args, "paras", True))
         paras_model = getattr(args, "paras_model", None)
         if paras_model is not None and not paras_asked:
-            parser.error("--paras-model chooses the model of --paras: pass --paras as well (PARAS is opt-in)")
+            parser.error("--paras-model chooses the model PARAS asks: it cannot be combined with --no-paras")
         reporter = _reporter(args)
         engine = getattr(args, "engine", "ensemble")
         skip_raichu = getattr(args, "skip_raichu", False)
@@ -3780,9 +3793,10 @@ def _main(argv: list[str] | None = None) -> int:
         )
         if paras_runner is not None:
             reporter.progress(
-                f"PARAS requested: upstream's {paras_runner.model} model (one driver process in the funsuite-paras env, the "
-                f"model from {paras_root()}, no network) on the proteins the routes let an A-domain predictor read; its call "
-                "is added last to their predictor_calls.",
+                f"PARAS (on by default; --no-paras turns it off): upstream's {paras_runner.model} model (one driver process in the "
+                f"funsuite-paras env, the model from {paras_root()}, no network) on the proteins the routes let an A-domain "
+                "predictor read; its call is added to their predictor_calls and is the first of the order while its vote fraction "
+                "is at or above the provisional floor.",
                 log_file=log,
             )
         reporter.progress(
@@ -3849,6 +3863,17 @@ def _main(argv: list[str] | None = None) -> int:
                 f"found; joined to {paras_meta['domains_joined']} of Step 2's A domains, {paras_meta['domains_not_joined']} "
                 f"could not be joined (metadata.chemical_structure_warnings, stage paras); {paras_meta['calls_recorded']} A-domain "
                 "record(s) carry its call.",
+                log_file=log,
+            )
+        selection_meta = report.metadata.get("substrate_selection")
+        if isinstance(selection_meta, dict) and selection_meta.get("domains_selected"):
+            reporter.progress(
+                f"Substrate selection (rule version {selection_meta['version']}, order {', '.join(selection_meta['order'])}, PARAS "
+                f"first from a vote fraction of {selection_meta['paras_vote_fraction_floor']}, provisional): "
+                f"{selection_meta['domains_selected']} A domain(s); {selection_meta['called_by_paras_above_floor']} called by PARAS "
+                f"above the floor; {selection_meta['drawn_differs_from_called']} drawn with another call than the called one "
+                f"(stage substrate-selection of chemical_structure_warnings); {selection_meta['implausible_for_taxon']} with a "
+                "substrate not met in fungi in the reference (implausible_for_taxon, a review marker, never a veto).",
                 log_file=log,
             )
         map_scored = sum(1 for p in report.predictions if getattr(p, "bgc_map_match_score", None) is not None)

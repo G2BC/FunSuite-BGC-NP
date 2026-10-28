@@ -2159,7 +2159,7 @@ class TestOnstartChemicalStructureGate(unittest.TestCase):
         preflight, with_python = self._gate({"tools": {**self.NO_BIOACTIVITY_PROPERTIES, "chemical_structure": ["chemical_structure"]}})
         with_python.assert_called_once_with(
             Path("/envs/funsuite-raichu/bin/python"),
-            ["stachelhaus_nn", "raichu", "bgc_mac_map"],
+            ["stachelhaus_nn", "paras", "raichu", "bgc_mac_map"],  # PARAS is on by default since T453
             hint="RAICHU HINT",
         )
         preflight.assert_called_once()
@@ -2176,7 +2176,16 @@ class TestOnstartChemicalStructureGate(unittest.TestCase):
                 "chemical_structure": {"engine": "maspr"},
             }
         )
-        self.assertEqual(with_python.call_args.args[1], ["maspr"])
+        self.assertEqual(with_python.call_args.args[1], ["maspr", "paras"])  # PARAS is on by default since T453: under any engine
+
+    def test_paras_turned_off_is_not_gated(self):
+        _, with_python = self._gate(
+            {
+                "tools": {**self.NO_BIOACTIVITY_PROPERTIES, "chemical_structure": ["chemical_structure"]},
+                "chemical_structure": {"paras": {"enabled": False}},
+            }
+        )
+        self.assertEqual(with_python.call_args.args[1], ["stachelhaus_nn", "raichu", "bgc_mac_map"])
 
     def test_no_chemical_structure_target_runs_no_chemical_structure_probe(self):
         preflight, with_python = self._gate({"tools": {**self.NO_BIOACTIVITY_PROPERTIES, "chemical_structure": []}})
@@ -2688,7 +2697,7 @@ class TestOnstartConsolidationSearches(unittest.TestCase):
         self.assertLessEqual({"interproscan", "smips"}, set(seen["tools"]["bgc_annotate"]))
         self.assertEqual(seen["tools"]["chemical_classification"], ["bgc_mac_map", "npclassifier", "classyfire"])
         self.assertEqual(seen["tools"]["bioactivity_properties"], ["bioactivity_properties", "admet_ai"])
-        self.assertEqual(seen["chemical_structure_probe"], [["stachelhaus_nn", "raichu", "bgc_mac_map"]])
+        self.assertEqual(seen["chemical_structure_probe"], [["stachelhaus_nn", "paras", "raichu", "bgc_mac_map"]])  # PARAS: on by default (T453)
         self.assertIsNone(seen["env"]["FUNSUITE_MEME_DIR"])  # no meme_bin_dir configured: nothing exported
 
     def test_the_integration_config_gates_what_it_lists(self):
