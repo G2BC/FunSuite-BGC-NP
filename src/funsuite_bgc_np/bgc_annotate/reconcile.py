@@ -12,7 +12,10 @@ a gene's ``role``, ``level``, ``integrity``, ``flags``, ``conflicts`` and ``summ
 - ``resources/primary_metabolism_kos.yaml``: P4's KEGG orthologs, the orthologs of named KEGG primary-metabolism maps
   (board decision 42, card T346: written once by ``resources/build_primary_metabolism_kos.py``, which records the maps,
   their KEGG release and every query; nothing queries KEGG at setup or at run time). An empty list makes P4 flag no gene,
-  and the report then says so.
+  and the report then says so;
+- ``resources/kegg/ko_specificity.tsv``: the KEGG orthologs that are specific to one pathway or compound (flags R1-R4, card
+  T493, written once by ``resources/kegg/build_ko_specificity.py``; ``curation_status: proposed``). With the policies'
+  ``ko_evidence`` rule and KofamScan's rows it decides which eggNOG-mapper KEGG orthologs are used (:mod:`.ko_evidence`).
 
 How one gene is decided (§6.1):
 
@@ -21,7 +24,8 @@ How one gene is decided (§6.1):
    (P2, P3, P11, P15; T340's MEROPS floor); only a ``ref_hit`` can be E1 and only a specialized family with a verified
    site E2 (§5), so every other hint counts at most E3. A row that never informs a level (localization, EC numbers,
    antiSMASH TTA codons, P450 project groups, CoreFinder's and antiSMASH's "other", eggNOG 7's COG ``S``, which says that
-   eggNOG mapped no COG: card T478) is evidence of nothing for the level;
+   eggNOG mapped no COG: card T478) is evidence of nothing for the level, and so is an eggNOG-mapper KEGG ortholog that the KO
+   specificity table flags and that no KofamScan row supports (card T493: withheld, the row stays evidence);
    antiSMASH's TFBS hits are not rows at all (T370: every PWM of its finder is bacterial).
 2. **Class.** The class map's classes the rows match; the gene's class is the first in precedence order among those at
    the strongest level (§6.1 rule 3). A MEROPS non-peptidase homologue (identifier ``X.9nn``) names no peptidase class, and
@@ -72,6 +76,7 @@ from ..consolidation.models import (
 )
 from ..defaults import TOOL_DEFAULTS
 from ..ec_nomenclature import REASON_QUALIFIER, RELEASE_QUALIFIER, STATUS_QUALIFIER, kept_ec
+from . import ko_evidence as ko_ev
 
 #: The annotator id of reconciliation in the vocabulary (§8): it writes the summaries and no evidence row.
 RECONCILE_ANNOTATOR = "annotation_reconcile"
@@ -79,6 +84,8 @@ RECONCILE_ANNOTATOR = "annotation_reconcile"
 POLICIES_FILE = "annotation_policies.yaml"
 CLASS_MAP_FILE = "annotation_class_map.yaml"
 KO_FILE = "primary_metabolism_kos.yaml"
+#: The KO specificity table (card T493), under ``resources/``; its name in the tool run's databases is this path.
+KO_SPECIFICITY_FILE = "kegg/ko_specificity.tsv"
 #: The switches and thresholds of ``TOOL_DEFAULTS["bgc_annotate"]`` this module reads (they enter the version).
 THRESHOLD_KEYS = (
     "ref_hit_e3_min_identity",
@@ -90,6 +97,7 @@ THRESHOLD_KEYS = (
     "reconcile_ignored_reference_databases",
     "reconcile_ignored_annotators",
     "reconcile_ignored_interproscan_members",
+    "ko_support_min_score_ratio",
 )
 #: The decision card behind each switch (the report's summary names them, so a reader knows what flips each one).
 SWITCH_CARDS = {
@@ -99,6 +107,7 @@ SWITCH_CARDS = {
     "reconcile_ignored_reference_databases": "T336",
     "reconcile_ignored_annotators": "T338",
     "reconcile_ignored_interproscan_members": "T332",
+    "ko_support_min_score_ratio": "T493",
 }
 #: P7's two ABC domain orders: the protein's first NBD before its first TMD, or after it (``abc_domain_order``, T347).
 ABC_DOMAIN_ORDERS = ("NBD-TMD", "TMD-NBD")
@@ -293,6 +302,9 @@ class Resources:
     #: The KEGG maps of the KO list that list each KO (``maps[].kos``), sorted: what P4's flag names (card T392).
     ko_maps: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
     cazy: CazyRule | None = None
+    #: The policies' ``ko_evidence`` rule and the KO specificity table it reads (card T493).
+    ko_rule: ko_ev.KoRule | None = None
+    ko_specificity: ko_ev.SpecificityTable | None = None
 
     def klass(self, class_id: str) -> ProteinClass:
         return next(entry for entry in self.classes if entry.id == class_id)
@@ -404,9 +416,14 @@ def _cazy_rule(p8: Mapping[str, Any], vocab: Any) -> CazyRule | None:
 
 
 def parse_resources(
-    policies_text: str | bytes, class_map_text: str | bytes, kos_text: str | bytes, te_table_text: str | bytes
+    policies_text: str | bytes,
+    class_map_text: str | bytes,
+    kos_text: str | bytes,
+    te_table_text: str | bytes,
+    ko_specificity_text: str | bytes,
 ) -> Resources:
-    """The three resources (and the TE table the class map names), checked against the vocabulary and each other."""
+    """The resources (the policies, the class map, P4's KO list, the TE table the class map names and the KO specificity
+    table), checked against the vocabulary and each other."""
     import yaml  # PyYAML is a base dependency; imported here so importing the module reads nothing
 
     def text(value: str | bytes) -> str:
@@ -536,6 +553,18 @@ def parse_resources(
     # P4 (decision 44, card T392): a gene whose class gives a role at role_giving_max_level or stronger keeps it, and P4
     # only flags it; the switch is data so a reader of the policies sees the rule, and a test flips it (T346's rule).
     _require(isinstance(policies["policies"]["P4"].get("class_role_kept"), bool), "P4 class_role_kept is true or false (card T392)")
+    _require(isinstance(policies["policies"]["P4"].get("require_ko_support"), bool), "P4 require_ko_support is true or false (card T493)")
+    try:
+        ko_rule = ko_ev.parse_rule(
+            policies.get("ko_evidence"), vocab.feature_types, vocab.annotators, TOOL_DEFAULTS["bgc_annotate"]
+        )
+        ko_specificity = ko_ev.parse_specificity(ko_specificity_text)
+    except ko_ev.KoEvidenceError as exc:
+        raise ReconciliationResourceError(f"{POLICIES_FILE}: {exc}") from exc
+    _require(
+        ko_rule.feature_type == policies["policies"]["P4"]["feature_type"],
+        "ko_evidence and P4 read the same feature type (kegg_ko)",
+    )
 
     _require(
         cazy is not None or not any(c.any.cazy_consensus or any(g.cazy_consensus for g in c.all) for c in classes),
@@ -565,6 +594,8 @@ def parse_resources(
         },
         ko_maps={ko: tuple(sorted(maps)) for ko, maps in sorted(ko_maps.items())},
         cazy=cazy,
+        ko_rule=ko_rule,
+        ko_specificity=ko_specificity,
     )
 
 
@@ -576,6 +607,7 @@ def load_resources() -> Resources:
         _resource_bytes(CLASS_MAP_FILE),
         _resource_bytes(KO_FILE),
         _resource_bytes("tf", "te_domains.tsv"),
+        _resource_bytes(*ko_ev.SPECIFICITY_PATH),
     )
 
 
@@ -587,8 +619,17 @@ def thresholds() -> dict[str, Any]:
 
 def policies_sha256(res: Resources, values: Mapping[str, Any]) -> str:
     """The first part of the reconciliation version: the policies as applied (the file, the values it reads, the KO
-    list), §6.1 rule 2."""
-    return _sha256(_canonical({"policies": res.policies_sha256, "thresholds": dict(values), "kos": res.ko_sha256}))
+    list and the KO specificity table), §6.1 rule 2."""
+    return _sha256(
+        _canonical(
+            {
+                "policies": res.policies_sha256,
+                "thresholds": dict(values),
+                "kos": res.ko_sha256,
+                "ko_specificity": res.ko_specificity.sha256 if res.ko_specificity is not None else None,
+            }
+        )
+    )
 
 
 def reconciliation_version(res: Resources, values: Mapping[str, Any]) -> str:
@@ -597,12 +638,19 @@ def reconciliation_version(res: Resources, values: Mapping[str, Any]) -> str:
 
 
 def resource_databases(res: Resources) -> list[AnnotationDatabase]:
-    """The three resources as the databases of reconciliation's tool run (their own ``version`` and sha256)."""
+    """The resources as the databases of reconciliation's tool run (their own ``version`` and sha256)."""
+    specificity = res.ko_specificity
     return [
         AnnotationDatabase(name=POLICIES_FILE, version=res.versions["policies"], sha256=res.policies_sha256, version_source="live"),
         AnnotationDatabase(name=CLASS_MAP_FILE, version=res.versions["class_map"], sha256=res.class_map_sha256, version_source="live"),
         AnnotationDatabase(
             name=KO_FILE, version=res.versions["primary_metabolism_kos"], sha256=res.ko_sha256, version_source="live"
+        ),
+        AnnotationDatabase(
+            name=KO_SPECIFICITY_FILE,
+            version=specificity.version if specificity is not None else "none",
+            sha256=specificity.sha256 if specificity is not None else None,
+            version_source="live",
         ),
     ]
 
@@ -790,6 +838,10 @@ class ProteinCall:
     #: that consensus adds to the ones the rows give without it.
     cazy_consensus: dict[str, CazyConsensus] = field(default_factory=dict)
     cazy_added_classes: list[str] = field(default_factory=list)
+    #: What is known about each ``kegg_ko`` row of the protein, by evidence id (card T493): its specificity flags and whether a
+    #: KofamScan row supports it. A row with ``withheld`` set informs no level; the orthology vote (P17, T474) and the naming
+    #: (T476) read this to leave such a row out, and P4 reads ``supported``.
+    ko_assessments: dict[str, ko_ev.KoAssessment] = field(default_factory=dict)
 
 
 def cazy_consensus(rows: Sequence[Row], res: Resources) -> dict[str, CazyConsensus]:
@@ -1048,6 +1100,18 @@ def call_protein(
     leveled = [(row, *row_level(row, res, values)) for row in rows]
     levels = {row.evidence_id: level for row, level, _ in leveled}
     informing = [row for row, level, _ in leveled if informs_level(row, level, res)]
+    # T493 (decisions 58 and 59, row A08): an eggNOG-mapper KEGG ortholog specific to one pathway or compound (R1-R4) that no
+    # KofamScan row supports informs no level; the row stays evidence, and the summary says why.
+    assert res.ko_rule is not None and res.ko_specificity is not None
+    ko_assessments = ko_ev.assess(
+        rows,
+        res.ko_rule,
+        res.ko_specificity,
+        min_ratio=float(values[res.ko_rule.min_ratio_key]),
+        support_ran=res.ko_rule.support_annotator in tools_done,
+    )
+    ko_withheld = {evidence_id for evidence_id, assessment in ko_assessments.items() if assessment.withheld}
+    informing = [row for row in informing if row.evidence_id not in ko_withheld]
     notes: list[str] = []
     flags: dict[str, AnnotationFlag] = {}
     conflicts: list[AnnotationConflict] = []
@@ -1060,6 +1124,9 @@ def call_protein(
                 f"MEROPS family {row.feature_id} counts at most E4: its best hit covers {100 * (row.t_coverage or 0.0):.1f} % "
                 f"of its MEROPS unit, under the floor of {float(values['reconcile_merops_min_unit_coverage']):g} (card T340)."
             )
+
+    for evidence_id in sorted(ko_withheld, key=lambda i: (ko_assessments[i].ko, i)):
+        notes.append(f"{ko_assessments[evidence_id].words()}; it informs no level and is not read by the orthology vote or the naming (card T493).")
 
     # T477 (annotation pack, comparison row B11): a MEROPS family that T340's floor capped at E4 names no class when the
     # switch is off (decision of the pack's board 58): it stays a row of the level, and the gene's class comes from the others.
@@ -1414,6 +1481,7 @@ def call_protein(
     notes.extend(ec_dropped)
     loc_value, loc_rows = _localization(rows, res, levels)
     evidence.update(row.evidence_id for row in [*ec_rows, *loc_rows, *tm_rows, *e2_rows])
+    evidence.update(ko_withheld)
     subclass = _subclass([row for row in rows if row.evidence_id not in capped_ids], klass, consensus)
     if chosen is not None:
         evidence.update(row.evidence_id for row in chosen.rows)
@@ -1452,6 +1520,7 @@ def call_protein(
         class_vote=class_vote,
         cazy_consensus=consensus,
         cazy_added_classes=cazy_added,
+        ko_assessments=ko_assessments,
     )
 
 
@@ -1609,6 +1678,18 @@ def _ko_words(rows: Sequence[Row], res: Resources) -> str:
     return "; ".join(f"{ko} ({', '.join(res.ko_maps[ko])})" if res.ko_maps.get(ko) else ko for ko in kos)
 
 
+def _ko_supported(call: ProteinCall, row: Row) -> bool:
+    """Whether a KofamScan row supports the KEGG ortholog row of the gene (card T493: what P4 requires before a role moves); a
+    row reconciliation did not assess (one of an ignored annotator) is supported by nothing."""
+    assessed = call.ko_assessments.get(row.evidence_id)
+    return assessed is not None and assessed.supported
+
+
+def _ko_reason(call: ProteinCall, row: Row) -> str:
+    assessed = call.ko_assessments.get(row.evidence_id)
+    return (assessed.reason if assessed is not None else None) or "reconciliation ignores this row's annotator"
+
+
 def _summary_text(
     call: ProteinCall | None,
     gene: GeneInput,
@@ -1749,7 +1830,14 @@ def reconcile(
         p4_words = None
         if ko_rows:
             orthologs = _ko_words(ko_rows, res)
-            flags["housekeeping_candidate"] = _flag("housekeeping_candidate", ko_rows, f"a primary-metabolism KEGG ortholog (P4): {orthologs}")
+            # T493 (decisions 58 and 59, row A09): a KO that no KofamScan row supports does not move a role (require_ko_support).
+            unsupported = [row for row in ko_rows if p4["require_ko_support"] and not _ko_supported(call, row)]
+            unsupported_ids = {row.evidence_id for row in unsupported}
+            corroborated = [row for row in ko_rows if row.evidence_id not in unsupported_ids]
+            reason = f"a primary-metabolism KEGG ortholog (P4): {orthologs}"
+            if unsupported:
+                reason += "; uncorroborated eggNOG KO: " + "; ".join(f"{row.feature_id} ({_ko_reason(call, row)})" for row in unsupported)
+            flags["housekeeping_candidate"] = _flag("housekeeping_candidate", ko_rows, reason)
             if is_edge and role == res.policy("P5")["role"]:
                 p4_words = f"P4 keeps the candidate captain's role (P5) at a BGC edge with the primary-metabolism KEGG ortholog {orthologs}."
             elif is_edge and call.class_vote is not None and p4["class_role_kept"]:
@@ -1758,9 +1846,14 @@ def reconcile(
                     f"P4 keeps the role: {vote.what} gives {vote.role} at {vote.level} (card T392), at a BGC edge with the "
                     f"primary-metabolism KEGG ortholog {orthologs}."
                 )
+            elif is_edge and not corroborated:
+                p4_words = (
+                    f"P4 keeps the role at a BGC edge with the primary-metabolism KEGG ortholog {orthologs}: it is an "
+                    "uncorroborated eggNOG KO, which no KofamScan row supports (card T493)."
+                )
             elif is_edge:
                 role = "housekeeping_likely"
-                p4_words = f"Role from P4: a primary-metabolism KEGG ortholog at a BGC edge, {orthologs}."
+                p4_words = f"Role from P4: a primary-metabolism KEGG ortholog at a BGC edge, {_ko_words(corroborated, res)}."
         if is_edge:
             # P13: every edge gene P4 flags (whether P4 gave its role or kept one, card T392) or CoreFinder calls other
             p13 = res.policy("P13")
@@ -1925,6 +2018,71 @@ def _cazy_summary(res: Resources, calls: Sequence[tuple[GeneInput, ProteinCall |
     }
 
 
+def _ko_summary(
+    res: Resources, values: Mapping[str, Any], genes: Sequence[GeneAnnotation], calls: Sequence[tuple[GeneInput, ProteinCall | None]]
+) -> dict[str, Any]:
+    """``metadata.reconciliation.ko_evidence`` (card T493): the specificity table in force, the support rule, and what they
+    did to the genes' ``kegg_ko`` rows (counted per gene row): the rows flagged, the eggNOG-mapper rows by KofamScan support,
+    the rows withheld from the level (and the KOs with the genes they sit on), and the genes P4 flagged without moving."""
+    rule, table = res.ko_rule, res.ko_specificity
+    assert rule is not None and table is not None
+    rows = flagged = checked = withheld = 0
+    by_support = {value: 0 for value in ko_ev.SUPPORT_VALUES}
+    by_flag = {flag: 0 for flag in ko_ev.FLAGS}
+    withheld_genes: dict[str, set[str]] = {}
+    for gene, call in calls:
+        if call is None:
+            continue
+        for assessment in call.ko_assessments.values():
+            rows += 1
+            flagged += 1 if assessment.flags else 0
+            for flag in assessment.flags:
+                by_flag[flag] += 1
+            if assessment.support is None:
+                continue
+            checked += 1
+            by_support[assessment.support] += 1
+            if assessment.withheld:
+                withheld += 1
+                withheld_genes.setdefault(assessment.ko, set()).add(gene.locus_tag)
+    uncorroborated = sum(
+        1 for gene in genes if any(f.flag == "housekeeping_candidate" and "uncorroborated eggNOG KO" in (f.reason or "") for f in gene.flags)
+    )
+    header = table.header
+    release = header.get("release")
+    return {
+        "specificity_table": {
+            "file": KO_SPECIFICITY_FILE,
+            "version": table.version,
+            "sha256": table.sha256,
+            "curation_status": header.get("curation_status"),
+            "kegg_release": release.get("kegg") if isinstance(release, Mapping) else None,
+            "kos_flagged": len(table.flags),
+            "decision_card": header.get("decision_card"),
+        },
+        "support": {
+            "annotator": rule.support_annotator,
+            "min_score_ratio": float(values[rule.min_ratio_key]),
+            "withhold_unsupported_flagged": rule.withhold_unsupported_flagged,
+            "p4_requires_support": bool(res.policy("P4")["require_ko_support"]),
+        },
+        "ko_rows_on_genes": rows,
+        "ko_rows_flagged": flagged,
+        "ko_rows_flagged_by": by_flag,
+        "ko_rows_checked": checked,
+        "ko_rows_by_support": by_support,
+        "ko_rows_withheld": withheld,
+        "genes_with_withheld_ko": len({tag for found in withheld_genes.values() for tag in found}),
+        "withheld_kos": {ko: len(found) for ko, found in sorted(withheld_genes.items())},
+        "genes_p4_flagged_uncorroborated": uncorroborated,
+        "note": (
+            f"an eggNOG-mapper KEGG ortholog that the specificity table ({KO_SPECIFICITY_FILE}, {table.version}) flags and that "
+            f"no {rule.support_annotator} row supports informs no level; P4 moves a role only for a supported KO (card T493, "
+            "decisions 58 and 59)"
+        ),
+    }
+
+
 def _run_summary(
     genes: Sequence[GeneAnnotation],
     res: Resources,
@@ -1956,6 +2114,11 @@ def _run_summary(
             POLICIES_FILE: {"version": res.versions["policies"], "sha256": res.policies_sha256},
             CLASS_MAP_FILE: {"version": res.versions["class_map"], "sha256": res.class_map_sha256, "curation_status": "proposed"},
             KO_FILE: {"version": res.versions["primary_metabolism_kos"], "sha256": res.ko_sha256},
+            KO_SPECIFICITY_FILE: {
+                "version": res.ko_specificity.version if res.ko_specificity is not None else None,
+                "sha256": res.ko_specificity.sha256 if res.ko_specificity is not None else None,
+                "curation_status": "proposed",
+            },
         },
         "thresholds": dict(values),
         "switches": {key: {"value": values[key], "card": card} for key, card in SWITCH_CARDS.items()},
@@ -1980,6 +2143,7 @@ def _run_summary(
             ),
         },
         "cazy_consensus": _cazy_summary(res, calls),
+        "ko_evidence": _ko_summary(res, values, genes, calls),
         "p7_abc_domain_order": {
             "subfamilies_recorded": len(p7_table),
             "orders": dict(sorted(p7_table.items())),
@@ -2013,6 +2177,9 @@ def reconciliation_line(report: Any) -> str:
         line += "; flags " + ", ".join(f"{flag} {count}" for flag, count in flags.items())
     if conflicts:
         line += "; conflicts " + ", ".join(f"{policy} {count}" for policy, count in conflicts.items())
+    ko_evidence = summary.get("ko_evidence") or {}
+    if ko_evidence.get("ko_rows_withheld"):
+        line += f"; KO evidence: {ko_evidence['ko_rows_withheld']} unsupported pathway-specific eggNOG KO row(s) withheld from the level"
     p4 = summary.get("p4") or {}
     if not p4.get("kos"):
         line += f"; P4: {p4.get('note', 'no primary-metabolism KO list')} (card {p4.get('decision_card') or 'T346'})"

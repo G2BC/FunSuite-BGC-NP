@@ -287,13 +287,16 @@ def policies_with_abc_orders(orders: dict[str, str]) -> str:
     return text[:start] + f"    abc_domain_order: {json.dumps(orders)}\n" + text[end:]
 
 
-def resources_with(policies: str | None = None, class_map: str | None = None, kos: str | None = None) -> rc.Resources:
+def resources_with(
+    policies: str | None = None, class_map: str | None = None, kos: str | None = None, ko_specificity: str | None = None
+) -> rc.Resources:
     """The package's resources with one file's text replaced (a test of a policy that needs other data)."""
     return rc.parse_resources(
         policies if policies is not None else (RESOURCES / rc.POLICIES_FILE).read_text(),
         class_map if class_map is not None else (RESOURCES / rc.CLASS_MAP_FILE).read_text(),
         kos if kos is not None else (RESOURCES / rc.KO_FILE).read_text(),
         (RESOURCES / "tf" / "te_domains.tsv").read_text(),
+        ko_specificity if ko_specificity is not None else (RESOURCES / "kegg" / "ko_specificity.tsv").read_text(),
     )
 
 
@@ -648,6 +651,16 @@ class TestP3MachineLearning:
         assert rc.row_level(row, rc.load_resources(), rc.thresholds()) == ("E4", ["P3"])
 
 
+def egg_ko(ko: str, gene: str = "G1", **kw: Any) -> AnnotationEvidence:
+    """An eggNOG-mapper KEGG ortholog row (E3), what P4 and the KO evidence of T493 read."""
+    return ev("eggnog_mapper", "kegg_ko", ko, gene, **kw)
+
+
+def assigned_ko(ko: str, gene: str = "G1") -> list[AnnotationEvidence]:
+    """An eggNOG-mapper KO that KofamScan assigns too (T493): the rows P4 may move a role for."""
+    return [egg_ko(ko, gene), kofam("kegg_ko", ko, gene)]
+
+
 class TestP4Housekeeping:
     KOS = ko_document(["K00001"])
 
@@ -662,7 +675,7 @@ class TestP4Housekeeping:
     def test_the_package_list_flags_a_primary_metabolism_ortholog_and_the_summary_names_its_maps_and_release(self):
         """Malate synthase (K01638: 00620, 00630) is listed; a glutathione S-transferase (K00799, 00480 left out) is not."""
         res = rc.load_resources()
-        rows = [ev("eggnog_mapper", "kegg_ko", "K01638", "G1"), ev("eggnog_mapper", "kegg_ko", "K00799", "G2"), pfam("PF00668", "G3")]
+        rows = [*assigned_ko("K01638", "G1"), egg_ko("K00799", "G2"), pfam("PF00668", "G3")]
         result = run(rows, ["G1", "G2", "G3"])
         assert gene_of(result, "G1").flag_names >= {"housekeeping_candidate"} and gene_of(result, "G1").role == "housekeeping_likely"
         assert "housekeeping_candidate" not in gene_of(result, "G2").flag_names
@@ -673,8 +686,8 @@ class TestP4Housekeeping:
 
     def test_a_listed_ko_at_an_edge_is_housekeeping_likely_and_in_the_middle_only_a_candidate(self):
         res = resources_with(kos=self.KOS)
-        ko = lambda tag: ev("eggnog_mapper", "kegg_ko", "K00001", tag)  # noqa: E731
-        rows = [ko("G1"), pfam("PF00668", "G2"), ko("G3"), pfam("PF00067", "G4"), ko("G5")]
+        ko = lambda tag: assigned_ko("K00001", tag)  # noqa: E731
+        rows = [*ko("G1"), pfam("PF00668", "G2"), *ko("G3"), pfam("PF00067", "G4"), *ko("G5")]
         result = run(rows, ["G1", "G2", "G3", "G4", "G5"], res=res)
         assert gene_of(result, "G1").role == "housekeeping_likely" and gene_of(result, "G5").role == "housekeeping_likely"
         middle = gene_of(result, "G3")
@@ -750,7 +763,7 @@ class TestKofamscanRows:
 
     def test_the_vocabulary_and_the_policies_agree_on_the_feature_type(self):
         assert "kegg_ko_candidate" in vocabulary().feature_types
-        assert yaml.safe_load((RESOURCES / rc.POLICIES_FILE).read_text())["version"] == "1.11.0"
+        assert yaml.safe_load((RESOURCES / rc.POLICIES_FILE).read_text())["version"] == "1.12.0"
 
 
 class TestP4KeepsAClassRole:
@@ -785,11 +798,13 @@ class TestP4KeepsAClassRole:
         "K09123": "map00330",
     }
 
-    def measured(self, tag: str, **kw):
-        """Reconcile one measured gene with an anchoring core gene beside it (one side at an edge, both in the middle)."""
+    def measured(self, tag: str, *, supported: bool = True, **kw):
+        """Reconcile one measured gene with an anchoring core gene beside it (one side at an edge, both in the middle). Its
+        KEGG ortholog is the one KofamScan assigns too (card T493: the rows a role may move for); ``supported=False`` leaves
+        eggNOG-mapper's row alone."""
         pfams, ko, label, edge, _, _ = self.MEASURED[tag]
         rows = [pfam(accession, tag, start=10 + 400 * i, end=300 + 400 * i) for i, accession in enumerate(pfams)]
-        rows += [ev("eggnog_mapper", "kegg_ko", ko, tag), corefinder(label, tag), pfam("PF00668", "CORE1"), core("antiSMASH", "CORE1")]
+        rows += [*(assigned_ko(ko, tag) if supported else [egg_ko(ko, tag)]), corefinder(label, tag), pfam("PF00668", "CORE1"), core("antiSMASH", "CORE1")]
         if tag == "AFUA_6G00300":  # E1 from Swiss-Prot's serine palmitoyltransferase LCB2, its PLP domain competent
             rows += [integrity("PF00155", "competent", tag), ref(tag, accession="P40970", identity=0.53, coverage=0.9, ec=["2.3.1.50"])]
         genes = [tag, "CORE1"] if edge else ["CORE1", tag, "CORE2"]
@@ -843,7 +858,7 @@ class TestP4KeepsAClassRole:
         K01638), so its role comes from nothing stronger than the ortholog and P4 gives housekeeping_likely."""
         monkeypatch.setitem(TOOL_DEFAULTS["bgc_annotate"], "reconcile_class_from_capped_rows", True)
         partial = merops_row("S09", identity=0.371, q_coverage=0.073, t_coverage=0.229)
-        rows = [partial, ev("eggnog_mapper", "kegg_ko", "K01638", "G1"), pfam("PF00668", "G2"), core("antiSMASH", "G2")]
+        rows = [partial, *assigned_ko("K01638", "G1"), pfam("PF00668", "G2"), core("antiSMASH", "G2")]
         gene = gene_of(run(rows, ["G1", "G2"]))
         assert (gene.level, gene.protein_class, gene.role) == ("E3", "peptidase", "housekeeping_likely")
         # by default (T477) the capped row names no class, and P4 gives the same role
@@ -860,14 +875,14 @@ class TestP4KeepsAClassRole:
         """Decision 44 keeps a role the gene's own class gives; a characterized MIBiG gene's own category (P1) on a protein
         whose class gives no role is no class role, so P4 still gives housekeeping_likely at an edge (card T396 asks)."""
         mibig = ref(database="MIBiG", accession="BGC1:X", category=["Tailoring"])
-        rows = [pfam("PF04082"), mibig, ev("eggnog_mapper", "kegg_ko", "K01638"), pfam("PF00668", "G2"), core("antiSMASH", "G2")]
+        rows = [pfam("PF04082"), mibig, *assigned_ko("K01638"), pfam("PF00668", "G2"), core("antiSMASH", "G2")]
         assert gene_of(run(rows[:2])).role == "tailoring"
         gene = gene_of(run(rows, ["G1", "G2"]))
         assert gene.role == "housekeeping_likely" and gene.flag_names == {"housekeeping_candidate", "membership_support_weak"}
 
     def test_the_captain_keeps_its_role_and_carries_both_flags(self):
         captain = ev("context_ingest", "starship_captain", "captain:YR1")
-        rows = [captain, ev("eggnog_mapper", "kegg_ko", "K01638"), pfam("PF00668", "G2"), core("antiSMASH", "G2")]
+        rows = [captain, *assigned_ko("K01638"), pfam("PF00668", "G2"), core("antiSMASH", "G2")]
         gene = gene_of(run(rows, ["G1", "G2"]))
         assert gene.role == "starship_machinery" and gene.flag_names == {"housekeeping_candidate", "membership_support_weak"}
         assert "P4 keeps the candidate captain's role (P5) at a BGC edge with the primary-metabolism KEGG ortholog K01638" in gene.summary
@@ -912,7 +927,7 @@ class TestP4KeepsAClassRole:
                 caught.append(tag)
         monkeypatch.setitem(TOOL_DEFAULTS["bgc_annotate"], "reconcile_class_from_capped_rows", True)  # the E4 class (T340 as built)
         partial = merops_row("S09", identity=0.371, q_coverage=0.073, t_coverage=0.229)
-        rows = [partial, ev("eggnog_mapper", "kegg_ko", "K01638", "G1"), pfam("PF00668", "G2"), core("antiSMASH", "G2")]
+        rows = [partial, *assigned_ko("K01638", "G1"), pfam("PF00668", "G2"), core("antiSMASH", "G2")]
         if gene_of(run(rows, ["G1", "G2"], module=module)).role != "housekeeping_likely":
             caught.append("the E4 class")
         assert caught, f"the mutant {mutant!r} changed no decision"
@@ -1315,11 +1330,11 @@ class TestP8CazyConsensus:
         """Cards T392 and T395 together: the class the consensus gives is a class that gives a role at E3, so P4 (decision
         44) keeps it at an edge with a listed ortholog and only flags; a family one annotator names gives no class, so P4
         gives housekeeping_likely; a class held back by the consensus leaves dbCAN's class as the class vote."""
-        ko = ev("eggnog_mapper", "kegg_ko", "K01638", "G1")  # malate synthase, in the package's list
+        ko = assigned_ko("K01638", "G1")  # malate synthase, in the package's list
         anchor_gene = [pfam("PF00668", "G2"), core("antiSMASH", "G2")]
 
         def edge(*cazy):
-            return gene_of(run([*cazy, ko, *anchor_gene], ["G1", "G2"], tool_runs=WITH_CUPP))
+            return gene_of(run([*cazy, *ko, *anchor_gene], ["G1", "G2"], tool_runs=WITH_CUPP))
 
         agreed = edge(cupp_group("GT31"), eggnog_cazy("GT31"))
         assert (agreed.protein_class, agreed.role, agreed.level) == ("glycosyltransferase", "tailoring", "E3")
@@ -1438,8 +1453,8 @@ class TestP8DbcanCandidate:
         assert rc.support_items([Row.of(dbcan_candidate("GT31")), Row.of(cupp_group("GH3"))], res) == 2
 
     def test_p4_keeps_the_role_the_candidate_consensus_class_gives_at_a_bgc_edge(self):
-        ko = ev("eggnog_mapper", "kegg_ko", "K01638", "G1")
-        rows = [dbcan_candidate("GT31"), cupp_group("GT31"), ko, pfam("PF00668", "G2"), core("antiSMASH", "G2")]
+        ko = assigned_ko("K01638", "G1")
+        rows = [dbcan_candidate("GT31"), cupp_group("GT31"), *ko, pfam("PF00668", "G2"), core("antiSMASH", "G2")]
         gene = gene_of(run(rows, ["G1", "G2"], tool_runs=WITH_CUPP))
         assert (gene.protein_class, gene.role, gene.level) == ("glycosyltransferase", "tailoring", "E3")
         assert gene.flag_names == {"housekeeping_candidate", "membership_support_weak"}

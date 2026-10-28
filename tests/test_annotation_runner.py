@@ -666,6 +666,7 @@ class TestReconciliationInTheRunner:
             "annotation_policies.yaml",
             "annotation_class_map.yaml",
             "primary_metabolism_kos.yaml",
+            "kegg/ko_specificity.tsv",  # T493
         ]
         assert report.reconciliation_version == report.metadata["reconciliation"]["version"]
         p4 = report.metadata["reconciliation"]["p4"]
