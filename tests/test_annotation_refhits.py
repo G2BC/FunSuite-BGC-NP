@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import csv
 import dataclasses
+import functools
 import gzip
 import hashlib
 import importlib.util
@@ -35,6 +36,7 @@ from Bio.SeqRecord import SeqRecord
 
 from funsuite_bgc_np import refhits_db as refdb
 from funsuite_bgc_np import step_reports
+from funsuite_bgc_np import taxonomy as tx
 from funsuite_bgc_np.annotation_contract import sequence_key
 from funsuite_bgc_np.bgc_annotate import (
     ANNOTATORS,
@@ -49,10 +51,12 @@ from funsuite_bgc_np.bgc_annotate.refhits import ANNOTATOR, ReferenceHomology, h
 from funsuite_bgc_np.consolidation.models import BgcAnnotateReport
 from funsuite_bgc_np.defaults import FIXED_SECTIONS, TOOL_DEFAULTS, TOOL_TIMEOUTS_MIN
 from funsuite_bgc_np.reporting import TimeLimit
+from refhits_mibig_testkit import ARCHIVE_SHA, CONTENT, Ncbi, build_taxonomy_index
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = REPO_ROOT / "tests" / "fixtures" / "annotation" / "reference_homology"
 SOURCES = FIXTURE / "sources"
+FIXTURE_5 = REPO_ROOT / "tests" / "fixtures" / "refhits"  # T491: the MIBiG 5.0rc1 entries, the NCBI records and the content manifest
 SAMPLE = "NC_007199.1"
 #: The consolidated BGCs of the test tree (README.md says what each protein shows).
 BGCS: dict[str, list[str]] = {
@@ -207,7 +211,9 @@ class TestTheSources:
         # the FunBGCs table is pinned at a commit, beside the repository's MIT licence
         assert all(refdb.FUNBGCS_COMMIT in p.url for p in refdb.FUNBGCS.files) and refdb.FUNBGCS.files[1].name == "LICENSE"
 
-    def test_mibig_is_pinned_as_the_gold_set_pins_it(self):
+    def test_mibig_4_0_files_are_pinned_as_the_gold_set_pins_them(self):
+        """T491: MIBiG itself is the 5.0rc1 pre-release (``tests/test_refhits_db.py`` pins it); the 4.0 JSON (the loci each entry had)
+        and the 4.0 protein FASTA (the proteins of the entries whose loci did not change) are the gold set's pins."""
         spec = importlib.util.spec_from_file_location("make_gold_set", REPO_ROOT / "tests" / "fixtures" / "annotation" / "make_gold_set.py")
         assert spec and spec.loader
         gold = importlib.util.module_from_spec(spec)
@@ -216,9 +222,10 @@ class TestTheSources:
             spec.loader.exec_module(gold)
         finally:
             sys.modules.pop("make_gold_set", None)
-        assert [(p.name, p.url, p.size, p.sha256) for p in refdb.MIBIG.files] == [
-            (p.name, p.url, p.size, p.sha256) for p in gold.MIBIG_FILES
-        ]
+        pins = {p.name: (p.name, p.url, p.size, p.sha256) for p in gold.MIBIG_FILES}
+        for pinned in (refdb.MIBIG_JSON_4, refdb.MIBIG_FASTA_4):
+            assert (pinned.name, pinned.url, pinned.size, pinned.sha256) == pins[pinned.name]
+        assert refdb.MIBIG.release == "5.0rc1 (pre-release)"
 
     def test_the_search_options_are_the_cards(self):
         assert refdb.SEARCH_OPTIONS == (
@@ -230,24 +237,6 @@ class TestTheSources:
         command = refdb.blastp_command("diamond", Path("db.dmnd"), Path("q.faa"), Path("o.tsv"), Path("t"), 3)
         assert command[:2] == ["diamond", "blastp"] and command[command.index("--threads") + 1] == "3"
         assert command[command.index("--outfmt") + 1 : command.index("--outfmt") + 2 + len(refdb.DIAMOND_COLUMNS)] == ["6", *refdb.DIAMOND_COLUMNS]
-
-    def test_mibig_keeps_the_active_entries_with_their_functions_evidence_and_lineage(self):
-        references, stats = refdb.parse_mibig(
-            SOURCES / "mibig_json_4.0.tar.gz", SOURCES / "mibig_gbk_4.0.tar.gz", SOURCES / "mibig_prot_seqs_4.0.fasta"
-        )
-        assert stats.records == 54 and stats.left_out == {"entry pending in MIBiG 4.0": 46} and stats.kept == 8
-        by_id = {r.ref_id: r for r in references}
-        assert sorted({ref_id.split(":")[0] for ref_id in by_id}) == ["BGC0000016", "BGC0000355"]
-        fmqa = by_id["BGC0000355:EAL89049.1"].meta  # the fumiquinazoline NRPS FmqA of Af293
-        assert fmqa["mibig_accession"] == "BGC0000355" and fmqa["mibig_category"] == ["Scaffold biosynthesis"]
-        assert fmqa["experimental"] is True and fmqa["experimental_basis"][0].startswith("MIBiG gene function evidence: ")
-        assert fmqa["taxon_is_fungal"] is True and fmqa["organism"] == "Aspergillus fumigatus Af293"
-        bacterial = [r.meta for r in references if r.ref_id.startswith("BGC0000016")]
-        assert {m["taxon_is_fungal"] for m in bacterial} == {False}
-        # a function MIBiG records with an empty evidence list is no experiment
-        without = [m for m in bacterial if m["mibig_category"]]
-        assert without and all(m["experimental"] is False and m["source_details"]["function_recorded_without_evidence"] for m in without)
-        assert all(set(r.meta) == set(refdb.METADATA_KEYS) for r in references)
 
     def test_mite_keeps_the_active_entries_and_reads_their_evidence_codes(self):
         references, stats = refdb.parse_mite(SOURCES / "mite_data-1.32.zip")
@@ -374,18 +363,28 @@ def _fixture_sources() -> tuple[refdb.ReferenceSource, ...]:
     through ``file://``)."""
     out = []
     for source in refdb.SOURCES:
-        files = tuple(
-            refdb.PinnedFile(p.name, (SOURCES / p.name).as_uri(), (SOURCES / p.name).stat().st_size, _sha(SOURCES / p.name))
-            for p in source.files
-        )
+        paths = [FIXTURE_5 / p.name if (FIXTURE_5 / p.name).is_file() else SOURCES / p.name for p in source.files]
+        files = tuple(refdb.PinnedFile(p.name, path.as_uri(), path.stat().st_size, _sha(path)) for p, path in zip(source.files, paths, strict=True))
         out.append(dataclasses.replace(source, files=files, built_sha256={}))
     return tuple(out)
 
 
+def _with_mibig_inputs(monkeypatch: pytest.MonkeyPatch, directory: Path) -> None:
+    """T491: the MIBiG build scopes its entries with the NCBI Taxonomy and fetches the NCBI records of the entries MIBiG 4.0 does not
+    cover; the tests give it a small taxonomy and the recorded E-utilities answers (``refhits_mibig_testkit``), and the fixture's
+    content manifest in place of the package's."""
+    index = build_taxonomy_index(directory)
+    inputs = refdb.MibigInputs(taxonomy=lambda: tx.Taxonomy(index), fetch=Ncbi(), content=CONTENT, taxonomy_sha256=ARCHIVE_SHA)
+    monkeypatch.setattr(refdb, "build_databases", functools.partial(refdb.build_databases, mibig=inputs))
+    monkeypatch.setattr(refdb, "mibig_content_path", lambda: CONTENT)
+    monkeypatch.setattr(refdb, "pinned_taxonomy_sha256", lambda: ARCHIVE_SHA)
+
+
 @pytest.fixture
-def fake_diamond(monkeypatch: pytest.MonkeyPatch):
+def fake_diamond(monkeypatch: pytest.MonkeyPatch, tmp_path_factory: pytest.TempPathFactory):
     """``makedb`` writes the FASTA's bytes as the database; the neighbour search answers every leakage query with the
     reference ``PROT000002`` at 96 % identity and ``PROT000001`` at 94.9 %."""
+    _with_mibig_inputs(monkeypatch, tmp_path_factory.mktemp("taxonomy"))
     monkeypatch.setattr(refdb, "diamond_version", lambda limit: "2.2.8")
     monkeypatch.setattr(refdb, "diamond_binary", lambda: "diamond")
     monkeypatch.setattr(refdb, "diamond_problem", lambda: None)
@@ -440,7 +439,7 @@ class TestTheBuild:
         assert refdb.MANIFEST_FILE in names and refdb.BENCHMARK_EXCLUDED_FILE in names
         assert not [name for name in names if name.startswith(".build-")]  # nothing staged is left
         databases = manifest["databases"]
-        assert {key: record["entries"] for key, record in databases.items()} == {"mibig": 8, "mite": 3, "swissprot_fungi": 3, "funbgcs": 4}
+        assert {key: record["entries"] for key, record in databases.items()} == {"mibig": 27, "mite": 3, "swissprot_fungi": 3, "funbgcs": 4}
         assert databases["swissprot_fungi"]["route"] == "division" and databases["mibig"]["route"] == "pinned"
         assert manifest["builder_version"] == refdb.BUILDER_VERSION and manifest["search_options"] == list(refdb.SEARCH_OPTIONS)
         refs = refdb.read_references(root / "mite.refs.tsv")
@@ -472,7 +471,7 @@ class TestTheBuild:
     def test_the_preflight_accepts_the_installation_and_names_what_is_wrong(self, built):
         root, manifest = built
         health = refdb.check_refhits_health()
-        assert health["ready"] is True and health["entries"] == 18 and health["diamond_version_at_build"] == "2.2.8"
+        assert health["ready"] is True and health["entries"] == 37 and health["diamond_version_at_build"] == "2.2.8"
         # bootstrap keeps a complete installation: it downloads nothing
         refdb.bootstrap_refhits()
         assert json.loads((root / refdb.MANIFEST_FILE).read_text()) == manifest
@@ -606,7 +605,7 @@ class TestTheRows:
         (run,) = [r for r in report.tool_runs if r.annotator == ANNOTATOR]
         assert run.status == "done" and run.keys_searched == 9 and run.keys_with_rows == 8 and run.tool == "DIAMOND"
         assert [db.name for db in run.databases] == ["mibig", "mite", "swissprot_fungi", "funbgcs"]
-        assert [db.version for db in run.databases] == ["4.0", "1.32", "2026_03", refdb.FUNBGCS.release]
+        assert [db.version for db in run.databases] == ["5.0rc1 (pre-release)", "1.32", "2026_03", refdb.FUNBGCS.release]
 
     def test_every_hit_is_one_row_and_the_rows_are_diamonds_numbers(self, annotated):
         sample, _report = annotated
@@ -646,6 +645,9 @@ class TestTheAnnotator:
         assert "AFUA_6G09630" in summary["e1_withheld_genes"] and summary["genes_with_e1_withheld"] == len(summary["e1_withheld_genes"])
         assert summary["rows"]["gene_rows"] == _fixture_rows() and sum(summary["level_hints"].values()) == _fixture_rows()
         assert summary["diamond"]["proteins_searched_now"] == 9 and summary["diamond"]["hits_now"] == _fixture_rows()
+        # T491: the MIBiG release of this search is recorded apart from KnownClusterBlast's data version, flagged as a pre-release
+        assert summary["refhits_mibig_release"] == "5.0rc1" and summary["refhits_mibig_release_status"] == "pre-release"
+        assert summary["databases"]["mibig"]["release"] == "5.0rc1 (pre-release)"
 
     def test_a_rerun_reads_the_cache_and_writes_the_same_bytes(self, annotated):
         sample, _report = annotated
@@ -780,6 +782,7 @@ def test_the_real_build_and_search_on_the_fixture_sources(tmp_path, monkeypatch)
     and FmqA as themselves; the benchmark databases built from the package's leakage list keep neither copy of a
     leakage protein."""
     _diamond_or_skip()
+    _with_mibig_inputs(monkeypatch, tmp_path / "taxonomy")
     monkeypatch.setattr(refdb, "SOURCES", _fixture_sources())
     root = tmp_path / "refhits"
     monkeypatch.setenv("FUNSUITE_REFHITS_DIR", str(root))

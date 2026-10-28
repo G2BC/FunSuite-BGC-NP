@@ -792,7 +792,7 @@ report). Each annotator is wired on the three paths (CLI, Snakemake adapter +
 | `antismash_harvest` | T267 | harvests every annotation of the single Step 1 antiSMASH run (decision 35); runs no tool |
 | `interproscan_ingest` | T268 | runs InterProScan 6 (every installed member, the deep-learning ones included, GO terms and pathways) and then SMIPS on the proteins of the consolidated BGCs, chunk by chunk through the runner's cache (decision 41, T316; it ran no tool and ingested Step 1's genome-wide run until then); its run of the scope is what `localization` and `transcription_factors` read |
 | `context_ingest` | T269 | ingests CoreFinder, BiG-SCAPE, the MIBiG hits, FunBGCeX and the starfish captains (decision 36); runs no tool |
-| `reference_homology` | T270 | DIAMOND against characterized references: MIBiG 4.0, MITE 1.32, Swiss-Prot Fungi 2026_03 and FunBGCs, one database each, on the BGC proteins; the E1 path (§17; setup tool `refhits`) |
+| `reference_homology` | T270 | DIAMOND against characterized references: MIBiG 5.0rc1 (pre-release; fungal entries), MITE 1.32, Swiss-Prot Fungi 2026_03 and FunBGCs, one database each, on the BGC proteins; the E1 path (§17; setup tool `refhits`) |
 | `eggnog_mapper` | T271 | orthology, KEGG, COG, GO and EC with the latest eggNOG-mapper and eggNOG database (decision 33): eggNOG-mapper 3.0.0-beta6 with the eggNOG 7 data on the BGC proteins (§18; setup tool `eggnog`) |
 | `dbcan` | T272 | CAZymes with run_dbcan 5.2.9 and its pinned dbCAN databases (`db_v5-2-9_5-5-2026`) on the BGC proteins: a CAZy family when at least two of its three methods (CAZy DIAMOND, dbCAN HMM, dbCAN-sub HMM) name it, the dbCAN-sub subfamilies of such a family with their substrates, and a candidate (E4) for each family the dbCAN HMM or dbCAN-sub alone names, dbCAN's vote in the CAZy consensus (T399, §19.5; setup tool `dbcan`) |
 | `merops` | T273 | peptidase families with DIAMOND against the peptidase and inhibitor units of MEROPS 12.5 (`meropsscan.lib`) on the BGC proteins: one family per protein from its best hit, with its clan, catalytic type, inhibitor flag and second-best target (§20; setup tool `merops`) |
@@ -1933,7 +1933,7 @@ reconciliation (T279: class consistency, P1's P450 identity) and integrity (T277
 
    | Database (`db_name`) | Release (`db_version`) | Files | Licence | What a reference carries; `experimental` when |
    |---|---|---|---|---|
-   | `mibig` | `4.0` (Zenodo record 14835872, version 4.0.1; T264's pins) | `mibig_json_4.0.tar.gz`, `mibig_gbk_4.0.tar.gz` (the `ORGANISM` lineage only), `mibig_prot_seqs_4.0.fasta` | CC BY 4.0 (the record's metadata, the MIBiG site footer) | the proteins of the **active** entries (`<entry>:<protein id>`; the FASTA also holds the 199 pending entries, which MIBiG has not reviewed: left out), the product, the gene-function categories and details of the entry's gene annotation (`mibig_category`), the organism and whether its lineage holds Fungi; experimental when the gene's function carries evidence (the four methods of the pinned schema `gene/function.json` are all experiments: Activity assay, Heterologous expression, Knock-out, Other in vivo study) |
+   | `mibig` | `5.0rc1 (pre-release)` (T491, board decision 58 U4: a release candidate, the newest MIBiG 5 file, flagged in every version string; item 12) | `mibig_json_5.0rc1.tar.bz2` (the pinned entries; `dl.secondarymetabolites.org`), `mibig_json_4.0.tar.gz` (the loci of 4.0) and `mibig_prot_seqs_4.0.fasta` (Zenodo record 14835872, version 4.0.1; T264's pins), and the NCBI nuccore records of the entries 4.0 does not cover (fetched by setup, pinned by content) | CC BY 4.0 (MIBiG's licence for 4.0, the record's metadata and the site footer; the 5.0rc1 archive states none of its own: to be confirmed when 5.0 final is published); NCBI places no restriction on its records (the submitters may claim rights) | the proteins of the **active** entries whose taxon has **Fungi** (NCBI taxid 4751) in its lineage (`<entry>:<protein id>`; pending entries and the 125 retired fungal entries are left out and counted), the product, the gene-function categories and details of the entry's gene annotation (`mibig_category`), the organism; experimental when the gene's function carries evidence (the four methods of the pinned schema `gene/function.json` are all experiments: Activity assay, Heterologous expression, Knock-out, Other in vivo study) |
    | `mite` | `1.32` (Zenodo record 23469341, 2026-10-19) | `mite_data-1.32.zip` (`mite_data/data/*.json`, `fasta/`, `metadata/summary.csv`) | CC0 1.0 (the record's metadata; `LICENSE` and README of `mite-standard/mite_data`) | the protein of every **active** entry (`MITE#######`), the enzyme name and description, the MIBiG accession, the reactions (`tailoring` terms, description, evidence codes) and the organism's kingdom (`Not found`: `taxon_is_fungal` unknown); experimental when a reaction has an evidence code other than `Inference from genomic data and chemical structure` (`mite_schema` 1.8.5's codes: In vitro assay, Heterologous expression, Knock-out studies, Site-directed mutagenesis, Chemical probe, Isothermal titration calorimetry, Surface plasmon resonance) |
    | `swissprot_fungi` | `2026_03` (02-Sep-2026) | `uniprot_sprot_fungi.dat.gz`, UniProt's fungal taxonomic division of the current release | CC BY 4.0 (UniProt's `LICENSE`; each entry's copyright lines) | every reviewed fungal entry (primary accession; secondary accessions, entry and sequence version, gene names kept), the recommended name, the `FUNCTION` text (evidence tags removed), the EC numbers of the description and the catalytic activities, each with the `ECO` codes written on it (since T490: `ec_evidence`, `ec_experimental`), the `DR   KO;` KEGG Orthology cross-references (`kegg_ko`: none in this release, item 11); experimental (since T445) when a `FUNCTION` sentence of the category `activity`, or a `CATALYTIC ACTIVITY` line, carries `ECO:0000269` (an EC number alone, cluster membership, a phenotype and a localisation do not; item 10), the PubMed ids of that evidence kept |
    | `funbgcs` | `2026-10-02+654b43f` | `funbgcex/data/proteins.csv` of `ydmatsd/funbgcex` at commit `654b43f`, and its `LICENSE` | MIT (the repository's `LICENSE`, Copyright (c) 2025 Yudai Matsuda; the data repository `ydmatsd/funbgcex-data` is MIT too; the FunBGCs site and its Zenodo deposit, 10.5281/zenodo.8126803, state no licence of their own: "other-open") | the protein (`PROT######`), its curated name, organism, FBGC/FPROT entry and metabolite; **never experimental**: FunBGCs records the BGC's metabolite and a curated name, no per-protein evidence |
@@ -1952,9 +1952,13 @@ reconciliation (T279: class consistency, P1's P450 identity) and integrity (T277
    directory and lands only once all of it is built; the downloads are then deleted. `manifest.json` records the builder
    version, DIAMOND's version, each source's pins, route, parse counts, entries, fungal and experimental counts, the
    sha256 of its FASTA and metadata, every file's size, its taxonomic scope (`taxon_scope`, and
-   `reference_taxon_scope`: item 11) and, for Swiss-Prot, the per-EC and KO counts (`ec_and_ko`). The pre-flight (`refhits`, the annotator's
-   `required_tools`) verifies DIAMOND and that the manifest names this builder, these pins and the package's leakage list
-   and that every file has the recorded size; nothing runs.
+   `reference_taxon_scope`: item 11) and, for Swiss-Prot, the per-EC and KO counts (`ec_and_ko`) and, for MIBiG (T491, item 12), the entries
+   by status, the proteins by route, the taxonomy archive and the content manifest. The setup step requires `taxdump`
+   (`SetupStep.requires`): the fungal MIBiG scope is resolved with the pinned NCBI Taxonomy, installed first. The pre-flight (`refhits`, the
+   annotator's `required_tools`; `required_tools_for_step("bgc_annotate")` lists `refhits` alone, never `taxdump`) verifies DIAMOND and that the
+   manifest names this builder, these pins, the package's leakage list, the sha256 of the committed MIBiG content manifest and the sha256 of
+   the taxonomy archive the fungal entries were chosen with, and that every file has the recorded size; nothing runs and the taxonomy index
+   is not read.
 3. **Benchmark mode** (§5 rule 5, §10). Setup also builds `<db>_benchmark.faa` / `.dmnd` for each source without the
    leakage proteins (`src/funsuite_bgc_np/resources/refhits/leakage.tsv`, package data, a copy of
    `tests/fixtures/annotation/gold/leakage.tsv` that a test keeps equal; the benchmark databases are rebuilt when it
@@ -1997,8 +2001,11 @@ reconciliation (T279: class consistency, P1's P450 identity) and integrity (T277
    genes with a hit and genes with an experimental hit; the genes in scope, with a hit, with a fungal hit, with an
    experimental hit and with an E1 candidate (and which), and the genes whose only E1 hits were withheld (T445); gene rows per level hint; the thresholds; the rows; DIAMOND's
    version, options, proteins searched now and from the cache, hits now and wall time; `benchmark`; the taxonomic scope of
-   each database (`taxon_scope`, T490). One tool run, `DIAMOND`, with the four databases (release and the sha256 of the
-   FASTA searched); the scope is also in the run's parameters, so a change of scope runs every protein again.
+   each database (`taxon_scope`, T490), and the MIBiG release of this search apart from KnownClusterBlast's data version (T491:
+   `refhits_mibig_release` `5.0rc1`, `refhits_mibig_release_status` `pre-release` and a note; the KnownClusterBlast rows record antiSMASH's
+   bundled `data_version`, 4.0, on their own database record, decision 56). One tool run, `DIAMOND`, with the four databases (release,
+   `db_version` `5.0rc1 (pre-release)` for MIBiG, and the sha256 of the FASTA searched); the scope is also in the run's parameters, so a
+   change of scope or of release runs every protein again.
 7. **Cache and wiring.** The cache key holds DIAMOND's version, the options, each database's release and FASTA and
    metadata sha256, the builder version, the thresholds, `benchmark` and this module's rows version; a re-run with nothing
    changed runs no DIAMOND and writes the same bytes, and the rows do not depend on the CPU count. No BGC Mining tool and
@@ -2127,10 +2134,9 @@ reconciliation (T279: class consistency, P1's P450 identity) and integrity (T277
       KEGG *gene*, not a KO, whose mapping to a KO is KEGG's. Card T496 asks how a KO is to reach the references.
     - **The taxonomic scope** (board decision 58, U4 and U5): Swiss-Prot is UniProt's fungal division, read whole, never narrowed
       to Ascomycota (35,345 of its 38,451 entries have Ascomycota in their own lineage, 3,106 are other fungi). The constant
-      `refhits_db.REFERENCE_TAXON_SCOPE = {"swissprot": "fungi_division", "mibig": [4751]}` states it; the MIBiG entry is the
-      taxid of the fungal MIBiG 5 set that card T491 builds (U4), **not** what this build does: the MIBiG 4.0 database still
-      holds every taxon and flags the fungal entries with `taxon_is_fungal`, which `TAXON_SCOPE_RECORD` says in words for each
-      database. The manifest records `reference_taxon_scope` and, per database, `taxon_scope` (Swiss-Prot: `Fungi (UniProtKB
+      `refhits_db.REFERENCE_TAXON_SCOPE = {"swissprot": "fungi_division", "mibig": [4751]}` states it; since T491 (builder
+      version 4) the MIBiG database is the fungal MIBiG 5.0rc1 set (item 12) and `TAXON_SCOPE_RECORD` says in words for each
+      database what it holds (MITE is not narrowed: it flags the fungal entries with `taxon_is_fungal`). The manifest records `reference_taxon_scope` and, per database, `taxon_scope` (Swiss-Prot: `Fungi (UniProtKB
       taxonomic division; NCBI taxid 4751)`); the annotator's parameters and its summary carry the scope of each database,
       and the pre-flight refuses an installation built for another one: a change of scope is a data bump.
     - **Rebuilt** (builder version 3, the same pinned `uniprot_sprot_fungi.dat.gz`, sha256 `f48c3750...`): the four FASTA
@@ -2140,6 +2146,44 @@ reconciliation (T279: class consistency, P1's P450 identity) and integrity (T277
       proteins and 17 neighbours left out, MIBiG 158 and 3, MITE 7 and 0, FunBGCs 121 and 26). **Users re-run `funsuite setup
       --tools refhits` once** (the pre-flight refuses builder version 2); `ROWS_VERSION` 3 runs every protein again
       (DIAMOND only).
+12. **MIBiG 5.0rc1, fungal entries (T491, board decision 58 U4; builder version 4).** MIBiG 4.0 retired the gliotoxin entry
+    (BGC0000361: "Entry is spread over multiple contigs"), so Af293's gliotoxin BGC found a 2-gene sesterfisherol reference at
+    100 %; 5.0rc1 has BGC0003307 "Gliotoxin" active, so the reference set moves to MIBiG 5. The latest-release rule applies:
+    **5.0rc1 is a pre-release** (the newest MIBiG 5 file on 2026-10-28; `mibig_json_5.0rc1.tar.bz2`, 701,537 bytes, md5
+    `6fac5c08...`, sha256 `a8082602...`) and every version string says `5.0rc1 (pre-release)` (`db_version`, the manifest's
+    `release`, the reference's `release`); re-pin to 5.0 final when it is published. The release publishes **no protein FASTA and
+    no GenBank archive** (4.0 has both), so the proteins come from two routes:
+    - **Selection.** Status `active` and the entry's `taxonomy.ncbiTaxId` with Fungi in its lineage in the pinned NCBI
+      Taxonomy (`taxdump`, merged taxids resolved). Of 3,173 entries: 2,598 active, 452 active and fungal (427 Ascomycota, 25 other
+      fungi), 60 pending and 125 retired fungal (left out and counted; **T439 will index the retired ones with their status as
+      `weak_similarity` only**, decision 56) and 2,536 of other taxa. The KnownClusterBlast route (antiSMASH's bundled MIBiG 4.0, all
+      taxa) is unchanged.
+    - **Proteins, route 1: the 4.0 FASTA.** An entry whose loci (accession.version and coordinates, in order) equal the ones
+      MIBiG 4.0 recorded takes its proteins from `mibig_prot_seqs_4.0.fasta` (423 entries, 3,999 proteins; BGC0002224 has none in that
+      FASTA). **Route 2: NCBI nuccore** (29 entries, 274 proteins): the 26 entries new in 5.0rc1 and the 3 whose locus changed
+      (BGC0000088, BGC0001124, and BGC0001857, whose 4.0 locus `MK425157.1:1-28117` is `0..0` in 5.0rc1: the same record, and the
+      NCBI route reproduces its 4.0 proteins exactly). Setup fetches each locus' record with E-utilities `efetch`
+      (`db=nuccore`, `rettype=gbwithparts`, with `seq_start`/`seq_stop` when the entry names coordinates, the whole record when it
+      names `0..0`), at most 3 requests a second with the `tool` parameter (`FunSuite-BGC-NP`) and, when the person running setup
+      sets them, `email` (`FUNSUITE_NCBI_EMAIL`) and `api_key` (`FUNSUITE_NCBI_API_KEY`); the policy asks for the developer's registered
+      address, which the package does not hold (open point in the card's Outcome). Only a CDS wholly inside the locus is
+      translated, by the package's one translator (`genome_io.derive_cds_translation`: `codon_start`, `transl_table`), and it
+      must equal the record's own `/translation` or it is left out and counted (`ncbi_nuccore.py`). 14 of the 29 NCBI-route entries
+      name an accession with no version in the pinned release: NCBI serves the latest, and the content manifest pins the version served, which setup then
+      fetches. An entry that lists `genes.to_add` (MIBiG's own translations) cannot take route 2 and fails the build (none does).
+      The gene function, its evidence and the product come from the 5.0rc1 JSON in both routes (the schema of `genes.annotations[*].functions`
+      and its four evidence methods is the one of 4.0; 5.0rc1 adds the entry-level `retirement_reasons`, `see_also` and `comment`, which
+      are not read; 5.0rc1 records no gene function for BGC0003307).
+    - **Pinned by content.** `resources/refhits/mibig_5.0rc1_fungi.tsv` (written by the maintainer script
+      `resources/refhits/build_mibig5_manifest.py`, committed) has one line per selected entry: the entry, its version, its loci, the NCBI
+      record each locus was translated from, the route, the number of proteins and the sha256 of the sorted sequences. Setup rebuilds the
+      set and **refuses to install on any difference** (`MibigContentMismatch`: a source moved, an NCBI record was re-annotated, the
+      taxonomy changed); the file's sha256 is recorded in the refhits manifest and the pre-flight compares it. The built FASTA's size and
+      sha256 go into the manifest like every source's.
+    - **Leakage.** T264's leakage list and its >= 95 % neighbours are applied to the new database like to the others, and the
+      benchmark database is rebuilt.
+    - **Refresh.** When MIBiG 5.0 final publishes a protein FASTA, re-pin `refhits_db.MIBIG_*` to it (a data bump: the builder version
+      moves) and drop route 2 for every entry the FASTA covers; run `build_mibig5_manifest.py` again.
 
 ## 18. The eggNOG-mapper annotator (`eggnog_mapper`, T271)
 
@@ -3187,7 +3231,8 @@ is a `failed` tool run with the reason and a warning, and the report then has no
     gliotoxin 8 of 12 (GliZ `regulation` E1, GliP `scaffold_biosynthesis`, GliC E1, GliF, GliM, GliN, GliG `tailoring`, GliA
     `transport` E1; GliI (aminotransferase) and GliJ (dipeptidase) `other_enzymatic` by their class; GliK and GliT
     `unknown_conserved`: the class map names no class for a gamma-glutamyl cyclotransferase or a thioredoxin reductase, and
-    GliT's self-resistance role needs MIBiG's label, P6, which gliotoxin's retired entry no longer gives). The misses are
+    GliT's self-resistance role needs MIBiG's label, P6, which gliotoxin's retired entry no longer gave; since T491 MIBiG 5.0rc1's active
+    entry BGC0003307 holds the 12 proteins but records no gene function, so it gives names and still no P6 label, §17 item 12). The misses are
     the class map's proposals, not the evidence (card T348).
     *P7's ABC order table* (T347, 2026-10-21; T280's copy of this tree, every annotator from its cache, `origin/main`
     `5769ba7` against T347, 10 s and 0.43 GB a side): two of the 177 proteins carry an NBD or a TMD Pfam match, FsqE

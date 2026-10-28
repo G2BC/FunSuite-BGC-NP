@@ -29,18 +29,26 @@ Genuine data, trimmed, not a hand-written approximation. It exists so that `refe
   - `AFUA_6G09760`: a hit to a MITE entry whose organism MITE could not resolve (`taxon_is_fungal` unknown) and the
     *A. fischeri* sesterfisheric acid synthase (Swiss-Prot);
   - `AFUA_6G08560`: its best hit is a FunBGCs protein (never experimental);
-  - `AFUA_6G03520`: a bacterial MIBiG protein with a `Tailoring` category (E3);
+  - `AFUA_6G03520`: fungal MIBiG proteins without a gene function (E3 and E4); until T491 its best MIBiG hit was a bacterial
+    protein with a `Tailoring` category, which the fungal MIBiG 5.0rc1 set no longer holds;
   - `AFUA_6G00400`: hits under the E3 identity only (E4);
   - `AFUA_6G00330`: no hit at all ("searched, no row").
 - `diamond_<db>.tsv`: DIAMOND's own rows for those queries (`qseqid` the sequence key), unchanged, from the run's
-  `bgc_annotate/raw/reference_homology/<chunk>/diamond_<db>.tsv`.
+  `bgc_annotate/raw/reference_homology/<chunk>/diamond_<db>.tsv`. **`diamond_mibig.tsv` is T491's** (2026-10-28, DIAMOND 2.2.8,
+  the same options, the fungal MIBiG 5.0rc1 database of builder version 4: 120 rows instead of 125, no bacterial reference, GliZ
+  `AFUA_6G09630` finding itself in BGC0003307 `AAW03310.1`); the other three tables are what the same search gave against the
+  other three databases before and after T491 (byte for byte).
 - `refs/<db>.refs.tsv`: the installed metadata (`<ref id>\t<json>`) of every reference those rows name. Since T445 these are
   the lines of the databases of builder version 2 (the Swiss-Prot evidence read per claim, the two new keys
   `experimental_claims` and `activity_claims` for every source), and since T490 of builder version 3 (the three keys
   `ec_evidence`, `ec_experimental` and `kegg_ko`: lists for Swiss-Prot, `null` for the other sources), taken for the same
-  reference ids from a rebuild of the four pinned sources on 2026-10-28; DIAMOND's tables are unchanged.
+  reference ids from a rebuild of the four pinned sources on 2026-10-28; DIAMOND's tables are unchanged. Since T491
+  `refs/mibig.refs.tsv` holds the lines of the fungal MIBiG 5.0rc1 database (builder version 4: `release` `5.0rc1
+  (pre-release)`, `taxon_is_fungal` true for every reference, `source_details.protein_source` and `mibig_status`).
 - `sources/`: records of each source in its own layout, unchanged:
-  - `mibig_json_4.0.tar.gz`: three entries, BGC0000355 (fumiquinazoline, fungal, functions with evidence), the first
+  - `mibig_json_4.0.tar.gz` and `mibig_prot_seqs_4.0.fasta` (the loci and the proteins of MIBiG 4.0, which T491's build still
+    reads; `mibig_json_5.0rc1.tar.bz2` and the NCBI records are in `tests/fixtures/refhits/`; `mibig_gbk_4.0.tar.gz` is no
+    longer read): three entries, BGC0000355 (fumiquinazoline, fungal, functions with evidence), the first
     active entry whose gene function carries an empty evidence list (BGC0000016, bacterial) and the first pending entry
     (BGC0002136, left out by the parser); `mibig_gbk_4.0.tar.gz`: their GenBank records cut after the `ORGANISM` block
     (all the parser reads); `mibig_prot_seqs_4.0.fasta`: their protein records;

@@ -175,7 +175,7 @@ class TestTheRecordsOfTheBuild:
             assert isinstance(meta["ec_evidence"], dict) and isinstance(meta["ec_experimental"], list) and meta["kegg_ko"] == []
 
     def test_the_builder_and_the_rows_have_new_versions(self):
-        assert refdb.BUILDER_VERSION == "3" and refhits.ROWS_VERSION == "3"
+        assert refdb.BUILDER_VERSION == "4" and refhits.ROWS_VERSION == "3"  # T491 moved the builder to 4, the row rules stayed
 
     def test_the_manifest_counts_what_the_references_carry(self):
         references = [refdb.swissprot_reference(entry) for entry in ENTRIES.values()]
@@ -190,12 +190,12 @@ class TestTheRecordsOfTheBuild:
         (old,) = _read(EC_FIXTURE / "P00330.release_2019_05.dat")
         assert refdb.ec_and_ko_record([refdb.swissprot_reference(old)])["entries_with_kegg_ko"] == 1
 
-    def test_the_scope_is_fungi_for_swiss_prot_and_says_what_mibig_4_holds(self):
+    def test_the_scope_is_fungi_for_swiss_prot_and_for_the_mibig_5_set(self):
         assert refdb.REFERENCE_TAXON_SCOPE == {"swissprot": "fungi_division", "mibig": [4751]}
         assert refdb.TAXON_SCOPE_RECORD["swissprot_fungi"] == "Fungi (UniProtKB taxonomic division; NCBI taxid 4751)"
         assert set(refdb.TAXON_SCOPE_RECORD) == {source.key for source in refdb.SOURCES}
-        # MIBiG 4.0 is built whole in this release, and the record does not say it is fungal-only
-        assert "every taxon" in refdb.TAXON_SCOPE_RECORD["mibig"] and "T491" in refdb.TAXON_SCOPE_RECORD["mibig"]
+        # T491: the MIBiG set is the fungal one of MIBiG 5.0rc1, and the record says it is a pre-release
+        assert refdb.TAXON_SCOPE_RECORD["mibig"].startswith("Fungi (NCBI taxid 4751") and "pre-release" in refdb.TAXON_SCOPE_RECORD["mibig"]
 
     def test_a_manifest_of_another_scope_is_refused_and_the_pre_flight_asks_for_a_rebuild(self, tmp_path):
         databases = {source.key: {"taxon_scope": refdb.TAXON_SCOPE_RECORD[source.key]} for source in refdb.SOURCES}

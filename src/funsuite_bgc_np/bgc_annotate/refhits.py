@@ -63,6 +63,24 @@ LEVEL_NOTE = (
 )
 
 
+#: Said wherever the MIBiG release of the reference search is recorded (T491, decision 56): the KnownClusterBlast route is another
+#: reference and keeps antiSMASH's bundled data version on its own rows.
+MIBIG_RELEASE_NOTE = (
+    "MIBiG 5.0rc1 is a pre-release (the newest MIBiG 5 file; re-pin to 5.0 final when it is published). This is FunSuite's own "
+    "reference search; the KnownClusterBlast rows (antiSMASH's bundled MIBiG data, all taxa) record their own data_version."
+)
+
+
+def mibig_release_record() -> dict[str, Any]:
+    """The MIBiG release of the reference search, recorded apart from ``kcb_data_version`` (T491): ``refhits_mibig_release`` and
+    ``refhits_mibig_release_status`` in the tool run's parameters and the annotator's summary."""
+    return {
+        "refhits_mibig_release": refdb.MIBIG_RELEASE,
+        "refhits_mibig_release_status": "pre-release",
+        "refhits_mibig_release_note": MIBIG_RELEASE_NOTE,
+    }
+
+
 def ref_hit_thresholds() -> dict[str, float]:
     """The level-hint thresholds of a ``ref_hit`` (spec §5): ``TOOL_DEFAULTS["bgc_annotate"]``, calibrated by T282."""
     section = TOOL_DEFAULTS["bgc_annotate"]
@@ -285,6 +303,7 @@ class ReferenceHomology(Annotator):
                 "benchmark": self.benchmark,
                 "builder_version": manifest.get("builder_version"),
                 "taxon_scope": {db.key: manifest["databases"][db.key].get("taxon_scope") for db in databases},
+                **mibig_release_record(),
                 "thresholds": thresholds,
                 "rows_version": ROWS_VERSION,
             },
@@ -327,6 +346,7 @@ class ReferenceHomology(Annotator):
         summary = summarize(rows, context.proteins, databases, self.benchmark)
         # T490: the taxonomic scope each database was built for (the manifest's record), as the run read it.
         summary["taxon_scope"] = {db.key: search.manifest["databases"][db.key].get("taxon_scope") for db in databases}
+        summary.update(mibig_release_record())
         summary["diamond"] = {
             "version": self._version,
             "options": list(refdb.SEARCH_OPTIONS),

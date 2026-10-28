@@ -5,10 +5,18 @@ Four sources, one DIAMOND database each (clean provenance; a derived subset is n
 file pinned by size and sha256 and downloaded only by ``funsuite setup --tools refhits`` (:func:`bootstrap_refhits`)
 into the asset root ``FUNSUITE_REFHITS_DIR`` (default ``third_party/refhits``):
 
-* **MIBiG 4.0** (Zenodo record 14835872, version 4.0.1, CC BY 4.0; the pins of T264's gold set): the protein FASTA of
-  the active entries, each protein with its entry, its MIBiG gene-function categories and their evidence (every method
-  of the pinned gene-function schema is experimental: ``Activity assay``, ``Heterologous expression``, ``Knock-out``,
-  ``Other in vivo study``), and whether the entry's GenBank lineage is fungal.
+* **MIBiG 5.0rc1** (a **pre-release**, flagged as such in every version string; board decision 58, U4; CC BY 4.0), the
+  active entries of its JSON archive (``mibig_json_5.0rc1.tar.bz2``, which has no protein FASTA and no GenBank archive) whose
+  taxon has Fungi (NCBI taxid 4751) in its lineage, read from the pinned NCBI Taxonomy (:mod:`funsuite_bgc_np.taxonomy`, the
+  ``taxdump`` setup tool). An entry whose locus (accession.version and coordinates) is the one MIBiG 4.0 recorded takes its
+  proteins from the 4.0 protein FASTA (Zenodo record 14835872, version 4.0.1, the pins of T264's gold set); the others are
+  translated from their NCBI nuccore records (:mod:`funsuite_bgc_np.ncbi_nuccore`, fetched at setup only). Each protein
+  carries its entry's gene-function categories and their evidence (every method of the gene-function schema is experimental:
+  ``Activity assay``, ``Heterologous expression``, ``Knock-out``, ``Other in vivo study``). The content is pinned by the
+  committed manifest ``resources/refhits/mibig_5.0rc1_fungi.tsv`` (per entry: its loci, protein count and the sha256 of its
+  sorted protein sequences; ``build_mibig5_manifest.py`` writes it) and setup refuses any difference. Pending entries are left
+  out; retired ones too until T439 indexes them as ``weak_similarity`` only (both counted in the manifest). The KnownClusterBlast
+  route is another reference (antiSMASH's bundled MIBiG 4.0, all taxa) and is not changed.
 * **MITE 1.32** (Zenodo record 23469341, CC0 1.0): the protein of every active entry, its enzyme description, the
   tailoring reactions with their evidence codes (all but ``Inference from genomic data and chemical structure`` are
   experimental) and the organism's kingdom.
@@ -60,11 +68,13 @@ from importlib import resources
 from pathlib import Path
 from typing import Any, BinaryIO
 
+from . import ncbi_nuccore
 from . import refhits_claims as claims_mod
 from .annotation_contract import NoUsableTranslation, normalize_translation, sequence_key
 from .defaults import available_cpus
 from .mibig_blast import MIBIG_BLAST_ENV_FILE, MIBIG_BLAST_ENV_NAME, MIBIG_BLAST_ENV_VAR, resolve_binary
 from .reporting import PipelineReporter, TimeLimit, run_process
+from .taxonomy import Taxonomy, TaxonomyError
 from .tool_assets import asset_root_hint, tool_asset_root
 from .tool_envs import env_bin_dir, unset_variable_note
 
@@ -74,7 +84,7 @@ TOOL = "refhits"
 REFHITS_DIR = "refhits"
 #: The version of the parsing and building rules below: in the manifest and the annotator's cache key, so a change
 #: rebuilds the databases (the pre-flight asks for it) and annotates every protein again.
-BUILDER_VERSION = "3"  # 3 (T490): per-EC evidence, KEGG Orthology cross-references and the taxon scope; 2 (T445): claim-level evidence
+BUILDER_VERSION = "4"  # 4 (T491): the fungal MIBiG 5.0rc1 set; 3 (T490): per-EC evidence, KEGG Orthology cross-references and the taxon scope; 2 (T445): claim-level evidence
 USER_AGENT = "FunSuite-BGC-NP"
 SETUP_HINT = f"Run 'funsuite setup --tools {TOOL}' (nothing is downloaded or built at run time)."
 MANIFEST_FILE = "manifest.json"
@@ -86,15 +96,18 @@ BENCHMARK_SUFFIX = "_benchmark"
 BENCHMARK_NEIGHBOUR_MIN_PIDENT = 95.0
 #: NCBI taxid of Fungi (the scope of the reference proteins: board decision 58, U4 and U5).
 FUNGI_TAXID = 4751
-#: The taxonomic scope of the reference sets (T490; any change is a data bump, so the builder version moves with it).
+#: The taxonomic scope of the reference sets (T490, T491; any change is a data bump, so the builder version moves with it).
 #: ``swissprot``: UniProt's fungal taxonomic division, read whole (never narrowed to Ascomycota: U5). ``mibig``: the NCBI
-#: taxids of the fungal MIBiG reference set of MIBiG 5 (U4, card T491); the MIBiG 4.0 database of this build still holds
-#: every taxon and flags the fungal entries (``taxon_is_fungal``), which :data:`TAXON_SCOPE_RECORD` says.
+#: taxids a MIBiG 5 entry's taxon must have in its lineage (T491, U4): the fungal MIBiG 5.0rc1 reference set. MITE and FunBGCs
+#: are not narrowed (:data:`TAXON_SCOPE_RECORD` says so).
 REFERENCE_TAXON_SCOPE: Mapping[str, Any] = {"swissprot": "fungi_division", "mibig": [FUNGI_TAXID]}
 #: What the manifest and the annotator's tool run say about each database's taxonomic scope, by source key.
 TAXON_SCOPE_RECORD: Mapping[str, str] = {
     "swissprot_fungi": f"Fungi (UniProtKB taxonomic division; NCBI taxid {FUNGI_TAXID})",
-    "mibig": f"every taxon of MIBiG 4.0; taxon_is_fungal flags the fungal entries (the fungal set, NCBI taxid {FUNGI_TAXID}, is MIBiG 5's: card T491)",
+    "mibig": (
+        f"Fungi (NCBI taxid {FUNGI_TAXID} in the lineage of the entry's taxon, NCBI Taxonomy as the taxdump step pins it); "
+        "the active entries of MIBiG 5.0rc1, a pre-release"
+    ),
     "mite": "every taxon of MITE 1.32; taxon_is_fungal flags the fungal entries",
     "funbgcs": "the fungal collection FunBGCs (no taxonomic filter applied)",
 }
@@ -175,32 +188,45 @@ class ReferenceSource:
 
 
 _MIBIG_ZENODO = "https://zenodo.org/records/14835872/files"
+#: MIBiG 5.0rc1 is a release candidate, the newest MIBiG 5 file when the pin was set (2026-10-28; the server lists only the
+#: JSON archive for it, Last-Modified 2026-09-21). The latest-release rule applies: it is used and every version string says it
+#: is a pre-release. Re-pin to 5.0 final when it is published (a data bump: the builder version moves with it).
+MIBIG_RELEASE = "5.0rc1"
+MIBIG_RELEASE_LABEL = f"{MIBIG_RELEASE} (pre-release)"
+MIBIG_JSON_5 = PinnedFile(
+    "mibig_json_5.0rc1.tar.bz2",
+    "https://dl.secondarymetabolites.org/mibig/mibig_json_5.0rc1.tar.bz2",
+    701537,  # md5 6fac5c0887854baca0f459b3e922a3bf (the server's ETag is not an md5), measured 2026-10-28
+    "a808260291d8c7f2b097a2facbd085615cea6db17996eac656306c80bc2316fc",
+)
+#: The 4.0 JSON (which loci each entry had) and protein FASTA (the proteins of the entries whose locus did not change): the
+#: pins of T264's gold set, which a test keeps equal.
+MIBIG_JSON_4 = PinnedFile(
+    "mibig_json_4.0.tar.gz",
+    f"{_MIBIG_ZENODO}/mibig_json_4.0.tar.gz?download=1",
+    10004480,
+    "d02a387c7d62f8e54d7bcdc03984301e513ce56c1782ecbc9ce957a76039444f",
+)
+MIBIG_FASTA_4 = PinnedFile(
+    "mibig_prot_seqs_4.0.fasta",
+    f"{_MIBIG_ZENODO}/mibig_prot_seqs_4.0.fasta?download=1",
+    31833799,
+    "4b196343ed82d49f2b8f3babe89d512b92f0e026040fa50b15eeb97950717e8b",
+)
 MIBIG = ReferenceSource(
     key="mibig",
     title="MIBiG",
-    release="4.0",
-    licence="CC BY 4.0 (Zenodo record 14835872 metadata; the MIBiG site footer)",
-    citation="Zdouc et al. 2025, Nucleic Acids Res. 53:D678-D690, doi:10.1093/nar/gkae1115; Zenodo doi:10.5281/zenodo.14835872 (version 4.0.1)",
-    files=(
-        PinnedFile(
-            "mibig_json_4.0.tar.gz",
-            f"{_MIBIG_ZENODO}/mibig_json_4.0.tar.gz?download=1",
-            10004480,
-            "d02a387c7d62f8e54d7bcdc03984301e513ce56c1782ecbc9ce957a76039444f",
-        ),
-        PinnedFile(
-            "mibig_gbk_4.0.tar.gz",
-            f"{_MIBIG_ZENODO}/mibig_gbk_4.0.tar.gz?download=1",
-            83652126,
-            "43543f9c85316bc44e555dd2c6c37331b1a56150218b204dc14e623ea66e834b",
-        ),
-        PinnedFile(
-            "mibig_prot_seqs_4.0.fasta",
-            f"{_MIBIG_ZENODO}/mibig_prot_seqs_4.0.fasta?download=1",
-            31833799,
-            "4b196343ed82d49f2b8f3babe89d512b92f0e026040fa50b15eeb97950717e8b",
-        ),
+    release=MIBIG_RELEASE_LABEL,
+    licence=(
+        "CC BY 4.0 (MIBiG's licence for its data, Zenodo record 14835872 metadata and the MIBiG site footer for 4.0; the 5.0rc1 "
+        "archive states none of its own: to be confirmed when 5.0 final is published). Proteins translated from NCBI nuccore "
+        "records: NCBI places no restriction on the data, the submitters of the original data may claim rights"
     ),
+    citation=(
+        "Zdouc et al. 2025, Nucleic Acids Res. 53:D678-D690, doi:10.1093/nar/gkae1115 (MIBiG 4.0); MIBiG 5.0rc1 "
+        "(https://mibig.secondarymetabolites.org, release candidate of 2026-09-21); MIBiG 4.0.1 Zenodo doi:10.5281/zenodo.14835872"
+    ),
+    files=(MIBIG_JSON_5, MIBIG_JSON_4, MIBIG_FASTA_4),
 )
 MITE = ReferenceSource(
     key="mite",
@@ -344,12 +370,18 @@ class ParseStats:
     kept: int = 0
     left_out: dict[str, int] = field(default_factory=dict)
     notes: list[str] = field(default_factory=list)
+    #: What a source records beyond the counts above (MIBiG: the entries by status, the proteins by route, the taxonomy and the
+    #: content manifest it was checked against); left out of the manifest when empty, so the other sources' records are unchanged.
+    details: dict[str, Any] = field(default_factory=dict)
 
-    def leave_out(self, reason: str) -> None:
-        self.left_out[reason] = self.left_out.get(reason, 0) + 1
+    def leave_out(self, reason: str, count: int = 1) -> None:
+        self.left_out[reason] = self.left_out.get(reason, 0) + count
 
     def as_dict(self) -> dict[str, Any]:
-        return {"records": self.records, "kept": self.kept, "left_out": dict(sorted(self.left_out.items())), "notes": list(self.notes)}
+        record: dict[str, Any] = {"records": self.records, "kept": self.kept, "left_out": dict(sorted(self.left_out.items())), "notes": list(self.notes)}
+        if self.details:
+            record["details"] = self.details
+        return record
 
 
 def _usable(sequence: str, stats: ParseStats) -> str | None:
@@ -380,7 +412,6 @@ def _dedupe(references: Iterable[Reference], stats: ParseStats, source: Referenc
 
 # ---- MIBiG
 
-_ORGANISM_BLOCK = re.compile(r"\n  ORGANISM  [^\n]*\n((?: {12}[^\n]*\n)+)")
 #: The methods of the pinned MIBiG gene-function schema (``mibig-secmet/schema`` 1af03a0, ``gene/function.json``): all
 #: four are experimental.
 MIBIG_EVIDENCE_METHODS: frozenset[str] = frozenset(
@@ -438,78 +469,329 @@ def _mibig_function(annotation: Mapping[str, Any]) -> tuple[list[str], list[str]
     return categories, statements, sorted(methods)
 
 
-def parse_mibig(json_tar: Path, gbk_tar: Path, fasta: Path) -> tuple[list[Reference], ParseStats]:
-    """The proteins of MIBiG 4.0's active entries (the FASTA also holds the pending ones, which MIBiG has not reviewed):
-    reference id ``<entry>:<protein id>`` (the FASTA header's last field), the gene-function categories and evidence
-    of the entry's gene annotation the record matches (by gene id, protein id, then either without its version), the
-    entry's organism and whether its GenBank lineage is fungal."""
-    stats = ParseStats()
-    entries: dict[str, dict[str, Any]] = {}
-    for _name, data in _tar_members(json_tar, ".json"):
-        entry = json.loads(data)
-        entries[entry["accession"]] = entry
-    lineages: dict[str, str] = {}
-    for name, data in _tar_members(gbk_tar, ".gbk"):
-        match = _ORGANISM_BLOCK.search(data.decode("utf-8", "replace"))
-        lineages[Path(name).stem] = " ".join(line.strip() for line in match.group(1).splitlines()) if match else ""
-    stats.notes.append(
-        f"{len(entries)} entries ({sum(1 for e in entries.values() if e.get('status') == 'active')} active), "
-        f"{len(lineages)} GenBank records"
+
+#: The committed content manifest of the fungal MIBiG 5.0rc1 set (package data, written by ``build_mibig5_manifest.py``).
+MIBIG_CONTENT_FILE = "mibig_5.0rc1_fungi.tsv"
+MIBIG_CONTENT_COLUMNS: tuple[str, ...] = ("entry", "entry_version", "loci", "record", "protein_source", "protein_count", "proteins_sha256")
+#: Where an entry's proteins came from (``MibigEntry.protein_source``).
+SOURCE_FASTA_4 = "mibig_4.0_fasta"
+SOURCE_NUCCORE = "ncbi_nuccore"
+#: MIBiG's ``0..0`` locus is "no coordinates given": the whole record.
+Locus = tuple[str, int, int]
+
+
+class MibigContentMismatch(RuntimeError):
+    """The entries a build made are not the ones the committed content manifest pins (a source moved, or the taxonomy differs)."""
+
+
+def mibig_content_path() -> Path:
+    return Path(str(resources.files("funsuite_bgc_np") / "resources" / "refhits" / MIBIG_CONTENT_FILE))
+
+
+@cache
+def _sha256_of(path: str) -> str:
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def mibig_content_sha256() -> str:
+    """The sha256 of the committed content manifest: a build records it and the pre-flight compares it."""
+    return _sha256_of(str(mibig_content_path()))
+
+
+def pinned_taxonomy_sha256() -> str:
+    """The sha256 of the NCBI taxdump archive the package pins (the ``taxdump`` setup tool's): the MIBiG scope is resolved with
+    it, so a build made with another taxonomy is not this package's. Imported here because ``taxdump_db`` imports this module."""
+    from .taxdump_db import ARCHIVE
+
+    return ARCHIVE.sha256
+
+
+@dataclass(frozen=True)
+class MibigEntry:
+    """One entry of the fungal MIBiG set as the content manifest pins it: its 5.0rc1 version, its loci as the 5.0rc1 JSON names
+    them, where its proteins came from (``record``: the accession.version of each NCBI record the proteins were translated
+    from, empty for the 4.0 FASTA) and the proteins' normalized sequences."""
+
+    accession: str
+    version: str
+    loci: tuple[Locus, ...]
+    protein_source: str
+    record: tuple[str, ...]
+    sequences: tuple[str, ...]
+
+    @property
+    def proteins_sha256(self) -> str:
+        """The sha256 of the UTF-8 sequences sorted and joined by a newline (no trailing newline)."""
+        return hashlib.sha256("\n".join(sorted(self.sequences)).encode("utf-8")).hexdigest()
+
+    def row(self) -> dict[str, str]:
+        return {
+            "entry": self.accession,
+            "entry_version": self.version,
+            "loci": ";".join(f"{accession}:{start}-{end}" for accession, start, end in self.loci),
+            "record": ";".join(self.record) or "-",
+            "protein_source": self.protein_source,
+            "protein_count": str(len(self.sequences)),
+            "proteins_sha256": self.proteins_sha256,
+        }
+
+
+@dataclass
+class MibigSelection:
+    """The fungal MIBiG 5 reference proteins, what was left out and the entries as the content manifest pins them."""
+
+    references: list[Reference]
+    stats: ParseStats
+    entries: list[MibigEntry]
+
+
+def content_manifest_text(entries: Sequence[MibigEntry]) -> str:
+    """The text of the content manifest of ``entries``: a header and one tab-separated line per entry, sorted by accession."""
+    rows = [dict(zip(MIBIG_CONTENT_COLUMNS, MIBIG_CONTENT_COLUMNS, strict=True))] + [e.row() for e in sorted(entries, key=lambda e: e.accession)]
+    return "".join("\t".join(row[column] for column in MIBIG_CONTENT_COLUMNS) + "\n" for row in rows)
+
+
+def read_content_manifest(path: Path) -> list[dict[str, str]]:
+    with Path(path).open(encoding="utf-8", newline="") as handle:
+        reader = csv.DictReader(handle, delimiter="\t")
+        if tuple(reader.fieldnames or ()) != MIBIG_CONTENT_COLUMNS:
+            raise ValueError(f"{Path(path).name} does not have the columns {', '.join(MIBIG_CONTENT_COLUMNS)}")
+        return list(reader)
+
+
+def content_differences(entries: Sequence[MibigEntry], committed: Sequence[Mapping[str, str]]) -> list[str]:
+    """How the entries a build made differ from the committed content manifest (empty: they are what it pins)."""
+    built = {entry.accession: entry.row() for entry in entries}
+    pinned = {row["entry"]: dict(row) for row in committed}
+    problems = [f"{accession}: built, not in the content manifest" for accession in sorted(set(built) - set(pinned))]
+    problems += [f"{accession}: in the content manifest, not built" for accession in sorted(set(pinned) - set(built))]
+    for accession in sorted(set(built) & set(pinned)):
+        changed = [column for column in MIBIG_CONTENT_COLUMNS if built[accession][column] != pinned[accession].get(column)]
+        if changed:
+            problems.append(f"{accession}: {', '.join(changed)} differ{'s' if len(changed) == 1 else ''}")
+    return problems
+
+
+def _loci_of(entry: Mapping[str, Any]) -> tuple[Locus, ...]:
+    out = []
+    for locus in entry.get("loci") or []:
+        location = locus.get("location") or {}
+        out.append((str(locus["accession"]), int(location.get("from", 0)), int(location.get("to", 0))))
+    return tuple(out)
+
+
+def _locus_span(start: int, end: int) -> tuple[int | None, int | None]:
+    """``(seq_start, seq_stop)`` of a MIBiG locus, ``(None, None)`` for the whole record: MIBiG writes ``0..0`` where it gave no
+    coordinates, and a start of 0 beside an end (two entries of 5.0rc1) is the first base."""
+    if start == 0 and end == 0:
+        return None, None
+    if end < 1 or start < 0 or end < max(start, 1):
+        raise ValueError(f"MIBiG locus coordinates {start}..{end} are not a span of bases")
+    return max(start, 1), end
+
+
+def _in_scope(lineage_taxids: Iterable[int]) -> bool:
+    taxids = set(lineage_taxids)
+    return any(taxid in taxids for taxid in REFERENCE_TAXON_SCOPE["mibig"])
+
+
+def _mibig_reference(
+    entry: Mapping[str, Any], *, gene_id: str, protein_id: str, product: str | None, sequence: str, route: str
+) -> Reference:
+    """One protein of a MIBiG 5 entry with its gene function and evidence (the entry's gene annotation that the protein
+    matches by gene id, protein id, then either without its version) and its entry's organism."""
+    accession = entry["accession"]
+    annotation = _matching_annotation(entry, gene_id, protein_id)
+    categories, statements, methods = _mibig_function(annotation or {})
+    taxonomy = entry.get("taxonomy") or {}
+    ref_id = f"{accession}:{protein_id}"
+    return Reference(
+        ref_id,
+        sequence,
+        _meta(
+            MIBIG,
+            ref_id,
+            accession=protein_id,
+            name=(annotation or {}).get("product") or product or None,
+            function="; ".join(statements) or None,
+            organism=taxonomy.get("name"),
+            taxon_id=str(taxonomy.get("ncbiTaxId")) if taxonomy.get("ncbiTaxId") is not None else None,
+            taxon_is_fungal=True,
+            experimental=bool(methods),
+            experimental_basis=[f"MIBiG gene function evidence: {method}" for method in methods],
+            mibig_accession=accession,
+            mibig_category=categories,
+            source_details={
+                "mibig_entry_version": str(entry.get("version", "")),
+                "mibig_status": entry.get("status"),
+                "protein_source": route,
+                "gene_id": gene_id,
+                "gene_name": (annotation or {}).get("name"),
+                "compounds": [c.get("name", "") for c in entry.get("compounds") or []],
+                "function_recorded_without_evidence": bool(categories) and not methods,
+            },
+        ),
+        accessions=tuple(sorted({protein_id, gene_id})),
     )
+
+
+def read_mibig(
+    json5_tar: Path,
+    json4_tar: Path,
+    fasta4: Path,
+    taxonomy: Taxonomy,
+    fetch: Callable[[str, int | None, int | None], str] | None,
+    pinned_records: Mapping[str, Sequence[str]] | None = None,
+) -> MibigSelection:
+    """The fungal reference proteins of MIBiG 5.0rc1 (T491, board decision 58 U4).
+
+    Entry selection: status ``active`` and the entry's ``taxonomy.ncbiTaxId`` (merged taxids resolved) with Fungi in its lineage
+    in ``taxonomy``; pending entries and retired ones are left out and counted (T439 will index the retired ones as
+    ``weak_similarity`` only). Proteins: an entry whose loci (accession.version and coordinates, in order) equal MIBiG 4.0's takes
+    them from the 4.0 FASTA; every other entry is translated from the NCBI records of its loci (``fetch(accession, start, stop)``
+    returns the GenBank text; ``None`` is refused when an entry needs it) by :func:`ncbi_nuccore.locus_proteins`, which keeps only
+    a CDS wholly inside the locus. The gene function and its evidence come from the 5.0rc1 JSON in both routes.
+
+    Some 5.0rc1 entries name an accession with no version (NCBI serves the latest): ``pinned_records`` (entry -> the
+    accession.version of each locus' record, as the content manifest records them) makes setup fetch that exact version again,
+    so the references do not move when NCBI publishes a newer one; the maintainer script passes none and takes the latest."""
+    stats = ParseStats()
+    entries5: dict[str, dict[str, Any]] = {}
+    for _name, data in _tar_members(json5_tar, ".json"):
+        entry = json.loads(data)
+        entries5[entry["accession"]] = entry
+    entries4: dict[str, tuple[str, tuple[Locus, ...]]] = {}
+    for _name, data in _tar_members(json4_tar, ".json"):
+        entry = json.loads(data)
+        entries4[entry["accession"]] = (str(entry.get("version", "")), _loci_of(entry))
+    stats.records = len(entries5)
+
+    status_counts: dict[str, int] = {}
+    fungal_status_counts: dict[str, int] = {}
+    selected: dict[str, dict[str, Any]] = {}
+    for accession in sorted(entries5):
+        entry = entries5[accession]
+        status = str(entry.get("status"))
+        status_counts[status] = status_counts.get(status, 0) + 1
+        taxid = (entry.get("taxonomy") or {}).get("ncbiTaxId")
+        lineage = taxonomy.lineage(taxid) if taxid is not None else None
+        if lineage is None or not lineage.found:
+            stats.leave_out(f"entry of a taxon the pinned NCBI Taxonomy does not resolve ({status})")
+            continue
+        if not _in_scope(node.taxid for node in lineage.nodes):
+            stats.leave_out(f"entry of a taxon outside Fungi ({status})")
+            continue
+        fungal_status_counts[status] = fungal_status_counts.get(status, 0) + 1
+        if status == "active":
+            selected[accession] = entry
+        elif status == "retired":
+            stats.leave_out("fungal entry retired in MIBiG 5.0rc1 (T439 will index it as weak_similarity only)")
+        else:
+            stats.leave_out(f"fungal entry {status} in MIBiG 5.0rc1")
+
+    unchanged = {a for a, entry in selected.items() if a in entries4 and entries4[a][1] == _loci_of(entry)}
     references: list[Reference] = []
-    with fasta.open(encoding="utf-8") as handle:
+    from_fasta = 0
+    with fasta4.open(encoding="utf-8") as handle:
         for header, raw in _read_fasta(handle):
-            stats.records += 1
             fields = header.split("|")
             if len(fields) < 7:
                 raise ValueError(f"MIBiG protein FASTA: header {header[:120]!r} does not have the 7 fields of MIBiG 4.0")
-            accession = fields[0].split(".")[0]
-            entry = entries.get(accession)
-            if entry is None:
-                raise ValueError(f"MIBiG protein FASTA: {accession} is not an entry of the JSON archive")
-            status = entry.get("status")
-            if status != "active":
-                stats.leave_out(f"entry {status} in MIBiG 4.0")
+            accession, _, version = fields[0].partition(".")
+            if accession not in unchanged:
                 continue
+            if version != entries4[accession][0]:
+                raise ValueError(f"MIBiG protein FASTA: {fields[0]} is not the version {entries4[accession][0]} of the 4.0 JSON archive")
             sequence = _usable(raw, stats)
             if sequence is None:
                 continue
             gene_id, protein_id = fields[4], fields[-1]
             product = "|".join(fields[5:-1]).replace("_", " ").strip()
-            annotation = _matching_annotation(entry, gene_id, protein_id)
-            categories, statements, methods = _mibig_function(annotation or {})
-            lineage = lineages.get(accession)
-            taxonomy = entry.get("taxonomy") or {}
-            ref_id = f"{accession}:{protein_id}"
-            references.append(
-                Reference(
-                    ref_id,
-                    sequence,
-                    _meta(
-                        MIBIG,
-                        ref_id,
-                        accession=protein_id,
-                        name=(annotation or {}).get("product") or product or None,
-                        function="; ".join(statements) or None,
-                        organism=taxonomy.get("name"),
-                        taxon_id=str(taxonomy.get("ncbiTaxId")) if taxonomy.get("ncbiTaxId") is not None else None,
-                        taxon_is_fungal=None if lineage is None else _is_fungal_lineage(lineage),
-                        experimental=bool(methods),
-                        experimental_basis=[f"MIBiG gene function evidence: {method}" for method in methods],
-                        mibig_accession=accession,
-                        mibig_category=categories,
-                        source_details={
-                            "mibig_entry_version": str(entry.get("version", "")),
-                            "gene_id": gene_id,
-                            "gene_name": (annotation or {}).get("name"),
-                            "compounds": [c.get("name", "") for c in entry.get("compounds") or []],
-                            "function_recorded_without_evidence": bool(categories) and not methods,
-                        },
-                    ),
-                    accessions=tuple(sorted({protein_id, gene_id})),
-                )
+            references.append(_mibig_reference(selected[accession], gene_id=gene_id, protein_id=protein_id, product=product, sequence=sequence, route=SOURCE_FASTA_4))
+            from_fasta += 1
+
+    records_by_entry: dict[str, list[str]] = {}
+    requests = 0
+    for accession in sorted(set(selected) - unchanged):
+        entry = selected[accession]
+        if (entry.get("genes") or {}).get("to_add"):
+            raise ValueError(
+                f"{accession}: genes.to_add lists genes MIBiG's own record translated, which the NCBI route cannot reproduce; "
+                "the entry's proteins need MIBiG's protein FASTA (card T491, re-pin when 5.0 final has one)"
             )
-    return _dedupe(references, stats, MIBIG), stats
+        for index, (locus_accession, start_, stop_) in enumerate(_loci_of(entry)):
+            if fetch is None:
+                raise RuntimeError(f"{accession}: its locus {locus_accession} is not MIBiG 4.0's, so its proteins come from NCBI nuccore, and no fetcher was given")
+            start, stop = _locus_span(start_, stop_)
+            requests += 1
+            asked = locus_accession
+            pins = (pinned_records or {}).get(accession) or ()
+            if "." not in asked and index < len(pins) and pins[index].partition(".")[0] == asked:
+                asked = pins[index]
+            found = ncbi_nuccore.locus_proteins(
+                fetch(asked, start, stop), asked, None if start is None or stop is None else stop - start + 1
+            )
+            records_by_entry.setdefault(accession, []).append(found.record_id)
+            for reason, count in found.left_out.items():
+                stats.leave_out(f"NCBI route: {reason}", count)
+            for protein in found.proteins:
+                references.append(
+                    _mibig_reference(
+                        entry,
+                        gene_id=protein.gene_id,
+                        protein_id=protein.protein_id or protein.gene_id,
+                        product=protein.product,
+                        sequence=protein.sequence,
+                        route=SOURCE_NUCCORE,
+                    )
+                )
+    kept = _dedupe(references, stats, MIBIG)
+    sequences: dict[str, list[str]] = {}
+    for reference in kept:
+        sequences.setdefault(str(reference.meta["mibig_accession"]), []).append(reference.sequence)
+    entries = [
+        MibigEntry(
+            accession,
+            str(entry.get("version", "")),
+            _loci_of(entry),
+            SOURCE_FASTA_4 if accession in unchanged else SOURCE_NUCCORE,
+            tuple(records_by_entry.get(accession, ())),
+            tuple(sequences.get(accession, ())),
+        )
+        for accession, entry in selected.items()
+    ]
+    provenance = taxonomy.provenance()
+    stats.details = {
+        "release": MIBIG_RELEASE_LABEL,
+        "entries_by_status": dict(sorted(status_counts.items())),
+        "fungal_entries_by_status": dict(sorted(fungal_status_counts.items())),
+        "entries_selected": len(selected),
+        "entries_from_mibig_4_fasta": len(unchanged),
+        "proteins_from_mibig_4_fasta": sum(len(e.sequences) for e in entries if e.protein_source == SOURCE_FASTA_4),
+        "entries_from_ncbi_nuccore": len(selected) - len(unchanged),
+        "proteins_from_ncbi_nuccore": sum(len(e.sequences) for e in entries if e.protein_source == SOURCE_NUCCORE),
+        "ncbi_requests": requests,
+        "entries_without_proteins": sorted(e.accession for e in entries if not e.sequences),
+        "taxonomy": {key: provenance.get(key) for key in ("database", "snapshot_date", "source_name", "source_sha256")},
+    }
+    stats.notes.append(
+        f"{len(entries5)} entries of {MIBIG_RELEASE_LABEL}, {len(selected)} active with Fungi in the lineage: "
+        f"{len(unchanged)} take their proteins from the MIBiG 4.0 FASTA, {len(selected) - len(unchanged)} from NCBI nuccore"
+    )
+    return MibigSelection(kept, stats, entries)
+
+
+def parse_mibig(
+    json5_tar: Path,
+    json4_tar: Path,
+    fasta4: Path,
+    taxonomy: Taxonomy,
+    fetch: Callable[[str, int | None, int | None], str] | None = None,
+    pinned_records: Mapping[str, Sequence[str]] | None = None,
+) -> tuple[list[Reference], ParseStats]:
+    """:func:`read_mibig` without the entries: the fungal MIBiG 5.0rc1 references and what was left out."""
+    selection = read_mibig(json5_tar, json4_tar, fasta4, taxonomy, fetch, pinned_records)
+    return selection.references, selection.stats
 
 
 def _matching_annotation(entry: Mapping[str, Any], gene_id: str, protein_id: str) -> Mapping[str, Any] | None:
@@ -1192,6 +1474,70 @@ def _swissprot_files(
     return out, "release_archive"
 
 
+@dataclass
+class MibigInputs:
+    """What the MIBiG build needs besides its pinned files: the NCBI Taxonomy that scopes it (the installed one by default), the
+    fetcher of NCBI nuccore records (``None``: the E-utilities client of :mod:`ncbi_nuccore`, made only when an entry needs it), the
+    committed content manifest it must equal (``None``: the package's) and the sha256 of the taxonomy archive it must have been
+    built from (``None``: the package's pin). A test gives its own."""
+
+    taxonomy: Callable[[], Taxonomy] = Taxonomy.open_installed
+    fetch: Callable[[str, int | None, int | None], str] | None = None
+    content: Path | None = None
+    taxonomy_sha256: str | None = None
+
+
+def _parse_mibig_source(paths: Sequence[Path], inputs: MibigInputs, reporter: PipelineReporter | None) -> tuple[list[Reference], ParseStats]:
+    """The fungal MIBiG 5.0rc1 set from the three pinned files, checked against the content manifest (a difference stops the
+    build: nothing is installed)."""
+    by_name = {path.name: path for path in paths}
+    try:
+        taxonomy = inputs.taxonomy()
+    except TaxonomyError as exc:
+        raise RuntimeError(
+            f"{TOOL} scopes MIBiG to Fungi with the NCBI Taxonomy, which is not usable: {exc} "
+            f"'funsuite setup --tools {TOOL}' installs the taxdump tool first."
+        ) from exc
+    with taxonomy:
+        pinned = inputs.taxonomy_sha256 or pinned_taxonomy_sha256()
+        found = taxonomy.provenance().get("source_sha256")
+        if found != pinned:
+            raise RuntimeError(
+                f"the installed NCBI Taxonomy was built from an archive with sha256 {found}, not the pinned {pinned}; "
+                f"run 'funsuite setup --tools taxdump' (the MIBiG fungal scope is resolved with the pinned archive)."
+            )
+        fetcher = inputs.fetch
+        if fetcher is None:
+            client: dict[str, ncbi_nuccore.NuccoreClient] = {}
+
+            def fetcher(accession: str, start: int | None, stop: int | None) -> str:
+                if "client" not in client:
+                    client["client"] = ncbi_nuccore.client_from_environment()
+                    _say(f"{TOOL}: fetching the NCBI nuccore records of the MIBiG entries MIBiG 4.0's FASTA does not cover (at most 3 requests a second)", reporter)
+                return client["client"].fetch(accession, start, stop)
+
+        content = Path(inputs.content) if inputs.content is not None else mibig_content_path()
+        committed = read_content_manifest(content)
+        pinned_records = {row["entry"]: row["record"].split(";") for row in committed if row["record"] not in ("", "-")}
+        selection = read_mibig(
+            by_name[MIBIG_JSON_5.name], by_name[MIBIG_JSON_4.name], by_name[MIBIG_FASTA_4.name], taxonomy, fetcher, pinned_records
+        )
+    differences = content_differences(selection.entries, committed)
+    if differences:
+        shown = "; ".join(differences[:10]) + (f"; and {len(differences) - 10} more" if len(differences) > 10 else "")
+        raise MibigContentMismatch(
+            f"the fungal MIBiG {MIBIG_RELEASE_LABEL} set built here is not the one {content.name} pins ({len(differences)} difference(s): "
+            f"{shown}). A source or the taxonomy moved; nothing was installed. A maintainer reviews the change with "
+            f"'build_mibig5_manifest.py --check' and re-pins it."
+        )
+    selection.stats.details["content_manifest"] = {
+        "file": f"src/funsuite_bgc_np/resources/refhits/{MIBIG_CONTENT_FILE}",
+        "sha256": hashlib.sha256(content.read_bytes()).hexdigest(),
+        "entries": len(selection.entries),
+    }
+    return selection.references, selection.stats
+
+
 def build_databases(
     root: Path,
     reporter: PipelineReporter | None = None,
@@ -1199,10 +1545,12 @@ def build_databases(
     threads: int | None = None,
     sources: Sequence[ReferenceSource] = SOURCES,
     opener: Callable[[str], BinaryIO] = open_url,
+    mibig: MibigInputs | None = None,
 ) -> dict[str, Any]:
     """Download every source, build its database and its benchmark database, write the manifest; the files land in
     ``root`` only once all of them are built (a failure leaves ``root`` as it was). Returns the manifest."""
     threads = threads or available_cpus()
+    mibig = mibig or MibigInputs()
     version = diamond_version(TimeLimit.fixed("diamond version", 60, "fixed (probe)"))
     root.mkdir(parents=True, exist_ok=True)
     started = time.monotonic()
@@ -1219,7 +1567,7 @@ def build_databases(
                 paths = [path]
             else:
                 paths = [fetch_pinned(pinned, downloads, fetch) for pinned in source.files]
-            references, stats = _parse(source, paths)
+            references, stats = _parse_mibig_source(paths, mibig, reporter) if source.key == MIBIG.key else _parse(source, paths)
             files = [{"name": p.name, "url": p.url, "size": p.size, "sha256": p.sha256} for p in source.files]
             parsed[source.key] = (references, stats, route, files)
             for path in paths:
@@ -1311,8 +1659,6 @@ def claim_patterns_record() -> dict[str, str]:
 
 def _parse(source: ReferenceSource, paths: Sequence[Path]) -> tuple[list[Reference], ParseStats]:
     by_name = {path.name: path for path in paths}
-    if source.key == MIBIG.key:
-        return parse_mibig(by_name["mibig_json_4.0.tar.gz"], by_name["mibig_gbk_4.0.tar.gz"], by_name["mibig_prot_seqs_4.0.fasta"])
     if source.key == MITE.key:
         return parse_mite(by_name["mite_data-1.32.zip"])
     if source.key == SWISSPROT_FUNGI.key:
@@ -1402,7 +1748,9 @@ def _build_benchmark(
 
 def bootstrap_refhits(reporter: PipelineReporter | None = None) -> Path:
     """``funsuite setup --tools refhits``: download the pinned sources, build the four databases and their benchmark
-    databases, write the manifest. An installation that is already complete for these pins is kept."""
+    databases, write the manifest. An installation that is already complete for these pins is kept. The fungal MIBiG 5.0rc1 set
+    is scoped with the NCBI Taxonomy (the ``taxdump`` setup tool, which setup installs first) and fetches the NCBI records of
+    the entries MIBiG 4.0's FASTA does not cover (a few dozen requests, at most 3 a second): setup only."""
     root = refhits_root()
     health = check_refhits_health()
     if health.get("ready"):
@@ -1412,7 +1760,8 @@ def bootstrap_refhits(reporter: PipelineReporter | None = None) -> Path:
     _say(
         f"{TOOL}: building the characterized-reference databases in {root}: "
         + ", ".join(f"{s.title} {s.release}" for s in SOURCES)
-        + f" (about {sum(f.size for s in SOURCES for f in s.files) // 1_000_000} MB to download)",
+        + f" (about {sum(f.size for s in SOURCES for f in s.files) // 1_000_000} MB to download, and the NCBI nuccore records of "
+        f"the MIBiG entries MIBiG 4.0's FASTA does not cover)",
         reporter,
     )
     manifest = build_databases(root, reporter)
@@ -1482,6 +1831,11 @@ def manifest_problems(manifest: Mapping[str, Any], root: Path) -> list[str]:
             errors.append(f"the {source.title} database of {root} was built for another taxonomic scope than the package's (T490)")
     if manifest.get("reference_taxon_scope") != dict(REFERENCE_TAXON_SCOPE):
         errors.append(f"{root} was built for another reference taxon scope than the package's {dict(REFERENCE_TAXON_SCOPE)} (T490)")
+    details = (((databases.get(MIBIG.key) or {}).get("parse") or {}).get("details")) or {}
+    if (details.get("content_manifest") or {}).get("sha256") != mibig_content_sha256():
+        errors.append(f"the MIBiG database of {root} was built against another content manifest than the package's {MIBIG_CONTENT_FILE} (T491)")
+    if (details.get("taxonomy") or {}).get("source_sha256") != pinned_taxonomy_sha256():
+        errors.append(f"the MIBiG database of {root} had its fungal entries chosen with another NCBI Taxonomy than the package's pinned archive (T491)")
     recorded = ((databases.get(SWISSPROT_FUNGI.key) or {}).get("claim_patterns") or {}).get("sha256")
     if recorded != claims_mod.load_patterns().sha256:
         errors.append(

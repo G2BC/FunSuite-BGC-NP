@@ -320,11 +320,15 @@ SETUP_STEPS: tuple[SetupStep, ...] = (
     # (FUNSUITE_MIBIG_BLAST_ENV, its helper), in third_party/tf_known_regulators (FUNSUITE_TF_KNOWN_REGULATORS_DIR). The
     # bgc_annotate rule runs in the root environment and reaches DIAMOND the same way.
     SetupStep("tf_known_regulators", helpers=("mibig_blast",)),
-    # BGC Annotate's characterized-reference annotator (T270): MIBiG 4.0, MITE 1.32, Swiss-Prot Fungi 2026_03 and FunBGCs,
-    # each pinned by sha256, downloaded and made into one DIAMOND database per source (and a benchmark copy without the
-    # gold set's leakage proteins and their >= 95 % neighbours) with the DIAMOND of funsuite-mibig-blast
-    # (FUNSUITE_MIBIG_BLAST_ENV, its helper), in third_party/refhits (FUNSUITE_REFHITS_DIR).
-    SetupStep("refhits", helpers=("mibig_blast",)),
+    # BGC Annotate's characterized-reference annotator (T270): MIBiG 5.0rc1 (a pre-release; its fungal entries, T491), MITE 1.32,
+    # Swiss-Prot Fungi 2026_03 and FunBGCs, each pinned by sha256, downloaded and made into one DIAMOND database per source (and a
+    # benchmark copy without the gold set's leakage proteins and their >= 95 % neighbours) with the DIAMOND of
+    # funsuite-mibig-blast (FUNSUITE_MIBIG_BLAST_ENV, its helper), in third_party/refhits (FUNSUITE_REFHITS_DIR). It requires
+    # the taxdump tool: the MIBiG fungal scope (NCBI taxid 4751 in the lineage of the entry's taxon) is resolved with the pinned
+    # NCBI Taxonomy at build time, so setup installs taxdump first (a run reads only the finished databases and their manifest).
+    # The build also fetches, from NCBI's E-utilities, the nuccore records of the few dozen MIBiG entries that MIBiG 4.0's
+    # protein FASTA does not cover (at most 3 requests a second).
+    SetupStep("refhits", requires=("taxdump",), helpers=("mibig_blast",)),
     # BGC Annotate's eggNOG-mapper annotator (T271, decision 33): eggNOG-mapper 3.0.0-beta6 in its helper environment
     # funsuite-eggnog (FUNSUITE_EGGNOG_ENV), and the eggNOG 7 data (about 46 GB) its own download_eggnog_data.py fetches
     # into third_party/eggnog (FUNSUITE_EGGNOG_DIR), each file checked against its pinned size and sha256. The bgc_annotate
@@ -370,8 +374,8 @@ SETUP_STEPS: tuple[SetupStep, ...] = (
     # The NCBI Taxonomy of the taxon relation of reference hits (T458, a prerequisite of T437 and T444): one dated monthly archive of
     # NCBI's taxdump archive (taxdmp_2026-10-01.zip, 76 MB, pinned by size and sha256), built into a compact lineage and name index
     # (taxonomy.sqlite, about 300 MB; funsuite_bgc_np.taxonomy reads it) in third_party/taxdump (FUNSUITE_TAXDUMP_DIR). No
-    # environment and no helper: the standard library reads it. No step requires it yet (required_tools_for_step does not list it);
-    # setup installs it with the other assets.
+    # environment and no helper: the standard library reads it. The refhits setup step requires it (T491: it scopes MIBiG to Fungi
+    # while it builds); no step reads it at run time yet (required_tools_for_step does not list it, T437 and T444 will).
     SetupStep("taxdump"),
     # The EC nomenclature of BGC Annotate's EC checks (T489, lane EC of the annotation pack of 2026-10-28): ExPASy ENZYME's
     # enzyme.dat and enzclass.txt (9.6 MB, CC BY 4.0), pinned by size and sha256 and installed byte for byte in third_party/enzyme
@@ -477,7 +481,11 @@ def required_tools_for_step(
     ``bgc_annotate`` (T265) lists the tools of the annotators the run will use (``annotators``: the
     ``tools.bgc_annotate`` list, ``--annotators``; ``None``: the default annotators), each once: ``[]``
     while no annotator is built, so a run with none verifies nothing. A name that is not a built
-    annotator is a ``ValueError`` saying why.
+    annotator is a ``ValueError`` saying why. ``reference_homology`` lists ``refhits`` alone (T491): its
+    pre-flight (``check_refhits_health``) verifies DIAMOND, the four databases at their recorded sizes, the committed
+    MIBiG 5.0rc1 content manifest the MIBiG database was built against and the sha256 of the NCBI Taxonomy archive its
+    fungal scope was resolved with. ``taxdump`` is a setup requirement of ``refhits`` (``SetupStep.requires``), not a
+    tool of the step: no run reads the taxonomy index before T437 and T444 do.
     """
     if step == BGC_ANNOTATE:
         from .bgc_annotate.annotator import annotator_tools
@@ -1292,7 +1300,9 @@ def check_tool_health(
     elif name == "refhits":
         # The characterized references of BGC Annotate's reference_homology annotator (T270): DIAMOND (funsuite-mibig-blast)
         # and the four databases and their benchmark copies built from the pinned sources (the manifest's pins, every file
-        # at its recorded size); nothing runs.
+        # at its recorded size; T491: the MIBiG 5.0rc1 content manifest and the sha256 of the NCBI Taxonomy archive its fungal
+        # scope was resolved with); nothing runs. That is all the pre-flight asks of the taxonomy: the installed taxdump index
+        # is read by setup only, so required_tools_for_step does not list "taxdump" for the annotator.
         from .refhits_db import check_refhits_health
 
         return check_refhits_health()
@@ -1340,7 +1350,7 @@ def check_tool_health(
     elif name == "taxdump":
         # The NCBI Taxonomy index (T458): the manifest written by this package's builder from the pinned archive, the index file at
         # the size it records and whose meta table names that archive; nothing runs and nothing is downloaded. No step lists it
-        # in required_tools_for_step before T437.
+        # in required_tools_for_step before T437; the refhits setup step requires it (T491).
         from .taxdump_db import check_taxdump_health
 
         return check_taxdump_health()
