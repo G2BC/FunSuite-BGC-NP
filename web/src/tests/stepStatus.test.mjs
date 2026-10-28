@@ -44,6 +44,7 @@ const DEGRADED = records.af293_degraded_chemical_classification;
 const COMPLETE = records.af293_complete_chemical_classification;
 
 describe('The golden counts equal what the web states say over the real records (T452)', () => {
+  // BGC-MAC is not compared: the web keeps no state of it since decision 55 (T455); step_status.py's own tests cover it.
   // The same function that wrote the golden: the counts the per-cluster states give, per tool, over each scenario of the T429 and T430 trees.
   const counts = () => {
     const out = {};
@@ -65,7 +66,7 @@ describe('The golden counts equal what the web states say over the real records 
       }
     };
     for (const [name, set] of Object.entries(toolScenarios)) {
-      take(set, `toolStates/${name}`, 'chemical_classification', ['npclassifier', 'classyfire', 'bgc_mac', 'chamois']);
+      take(set, `toolStates/${name}`, 'chemical_classification', ['npclassifier', 'classyfire', 'chamois']);
       take(set, `toolStates/${name}`, 'bioactivity_properties', ['pikachu', 'admet_ai', 'deeppk']);
     }
     for (const [name, set] of Object.entries(structureScenarios)) {

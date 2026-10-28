@@ -1088,6 +1088,7 @@ class TestBgcMacSetsNoClass:
         "consolidation/models.py": "declares the fields",
         "tool_scope.py": "lists the BGC-level tool fields",
         "cli.py": "counts the records BGC-MAC answered for the run's summary line",
+        "step_status.py": "reads whether BGC-MAC answered, to state Chemical Classification's level (T452); sets no class",
     }
 
     def test_no_other_module_reads_a_bgc_mac_field(self) -> None:
