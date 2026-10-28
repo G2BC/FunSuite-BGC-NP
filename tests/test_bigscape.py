@@ -1848,6 +1848,7 @@ class TestConsolidationIntegration:
         (bgc,) = report.bgcs
         # T451 (decision 56): one genome reports no gcf_id; the entries of its family are its reference_family
         assert bgc.gcf_id is None and "gcf_id" not in bgc.metadata
+        assert all("gcf_id" not in e.metadata and "reference_family" not in e.metadata for e in bgc.tool_predictions)  # held once, on the BGC
         assert bgc.reference_family is not None
         assert bgc.reference_family.method == "upstream:big-scape@2.0.3"
         assert (bgc.reference_family.mibig_version, bgc.reference_family.cutoff) == ("4.0", 0.30)

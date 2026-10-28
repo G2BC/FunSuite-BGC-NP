@@ -283,6 +283,9 @@ class ConsensusMerger:
                 break
 
         reference_family = merge_reference_family(predictions)
+        for evidence in tool_evidences:  # the BGC's reference_family holds them once, with the records they came through (T451)
+            evidence.metadata.pop("reference_family", None)
+            evidence.metadata.pop("reference_family_run", None)
 
         # Gene Features consolidation
         genes = self._consolidate_genes(

@@ -1314,7 +1314,7 @@ class ConsolidationEngine:
                 f"in {gcf_count} famil{'y' if gcf_count == 1 else 'ies'} at cutoff {run.cutoff}; the rest are singletons. "
                 + (
                     f"{len(reference_members)} candidate(s) share a family with {reference_entries} MIBiG {run.mibig_version} "
-                    "entr" + ("y" if reference_entries == 1 else "ies")
+                    "entr" + ("y" if reference_entries == 1 else "ies") + "."
                     if run.mibig_version
                     else "No MIBiG references were compared."
                 )
