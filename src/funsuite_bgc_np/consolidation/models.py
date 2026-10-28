@@ -1021,24 +1021,44 @@ class PredictorAlternative(BaseModel):
     rank: int = Field(ge=2)
 
 
+#: What a predictor's ``confidence`` is (T453, board decision 56): ``PredictorCall.score_type``. Two scores of different types are
+#: never compared (``substrate_selection`` reads only a ``vote_fraction``, against its floor).
+SCORE_TYPE_NONE = "none"  # a FunSuite constant or no number at all: antiSMASH's 1.0 for any non-X consensus, MASPR's ranking
+SCORE_TYPE_MATCH_RANK = "match_rank"  # Stachelhaus-NN: 1 - mismatches / 10 of the nearest reference code, a rank, no probability
+SCORE_TYPE_VOTE_FRACTION = "vote_fraction"  # PARAS: the share of its 1000 trees that vote for the substrate (monotone, not calibrated)
+SCORE_TYPE_INTERACTION_PROBABILITY = "interaction_probability"  # PARASECT: P(domain and substrate interact), one per substrate
+SCORE_TYPES = (
+    SCORE_TYPE_NONE,
+    SCORE_TYPE_MATCH_RANK,
+    SCORE_TYPE_VOTE_FRACTION,
+    SCORE_TYPE_INTERACTION_PROBABILITY,
+)
+
+
 class PredictorCall(BaseModel):
     """One predictor's call on a catalytic domain (T227, decision D17): who called it, with what, how sure.
 
-    ``ADomainFeature.tool`` / ``method`` stay the single producer of the headline call
+    ``ADomainFeature.tool`` / ``method`` stay the single producer of the specificity runner's headline call
     (``predicted_substrate``); ``ADomainFeature.predictor_calls`` lists every predictor that called the domain,
     the headline's included, so that the routing can tell a domain no predictor called from one that two
     predictors called differently. ``confidence`` is as the predictor gave it (``None`` when it gives none: MASPR
-    returns a ranking, no probability); the antiSMASH harvest records a constant ``1.0`` for any non-``X``
-    consensus, and the Stachelhaus-NN similarity is not a calibrated probability, so a consumer never reads
-    either as one. ``rank`` is the position of the call in the order of preference the engine applies: ``1`` is
-    the call that became the headline.
+    returns a ranking, no probability), never rescaled. ``rank`` is the position of the call in the order of
+    preference the specificity runner applies (``1`` is the call that became ``predicted_substrate``); the call the
+    structure uses is chosen by ``ADomainFeature.substrate_called`` / ``substrate_drawn`` (T453), not by this rank.
 
-    ``score_kind`` and ``alternatives`` (T243) are written only by a predictor that records them, PARAS / PARASECT
-    today: ``score_kind`` says what ``confidence`` is (``vote_fraction``: the share of PARAS's 1000 trees that vote for
-    the substrate; ``interaction_probability``: PARASECT's probability that the domain and the substrate interact), and
-    ``alternatives`` holds the predictor's own next-ranked substrates (PARAS's top 5 after the call, D19 reads them).
-    Both are left out of the serialised call when they are not set, so a call of the other predictors, and a report
-    written before T243, is byte for byte what it was.
+    ``score_type`` (T453) says what ``confidence`` is, on **every** call a run makes: ``none`` (antiSMASH's constant ``1.0`` for a
+    non-``X`` consensus, MASPR's ranking), ``match_rank`` (the Stachelhaus-NN similarity), ``vote_fraction`` (PARAS: the share
+    of its 1000 trees that vote for the substrate, a monotone score and not a calibrated probability) or
+    ``interaction_probability`` (PARASECT). A consumer never compares two types. ``None`` is a call of a report written before
+    T453 (a PARAS call of T243 carried the same word as ``score_kind``, read into ``score_type``) or of an external file that names
+    none. ``implausible_for_taxon`` (T453) is a **review marker, never a veto**: ``True`` when the substrate is named by the
+    fungal-reference entries of no pinned reference while at least one other entry names it, ``False`` when a fungal entry names it,
+    ``None`` when the references name it nowhere (nothing can be said) or were not read; it never changes which call is used.
+
+    ``alternatives`` (T243) is written only by a predictor that records them, PARAS / PARASECT today: its own next-ranked
+    substrates (PARAS's, since T453, only those with a vote fraction of 0.05 or more and at most 3: the full top 5 stays in
+    ``ADomainFeature.metadata["paras_domain"]``). It is left out of the serialised call when empty, as ``score_type`` and
+    ``implausible_for_taxon`` are when unset, so a call of a report written before them is byte for byte what it was.
     """
 
     model_config = ConfigDict(extra="ignore")
@@ -1048,23 +1068,123 @@ class PredictorCall(BaseModel):
     substrate: str
     confidence: float | None = None
     rank: int = Field(ge=1)
-    score_kind: str | None = None  # T243: what `confidence` is (vote_fraction, interaction_probability); None = not recorded
+    score_type: str | None = None  # T453: what `confidence` is (SCORE_TYPES); None = not recorded (a report before T453)
+    implausible_for_taxon: bool | None = None  # T453: a review marker against the fungal references, never a veto
     alternatives: list[PredictorAlternative] = Field(default_factory=list)  # T243: the predictor's next-ranked substrates
+
+    @model_validator(mode="before")
+    @classmethod
+    def _read_score_kind(cls, data: Any) -> Any:
+        """A call written by T243 names its number ``score_kind`` (``vote_fraction`` / ``interaction_probability``): it is
+        ``score_type`` from T453 on, and an old report is read into the new name here, once."""
+        if isinstance(data, dict) and "score_kind" in data:
+            legacy = data["score_kind"]
+            data = {key: value for key, value in data.items() if key != "score_kind"}
+            if data.get("score_type") is None and legacy is not None:
+                data["score_type"] = legacy
+        return data
 
     @model_serializer(mode="wrap")
     def _leave_out_unset(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
-        """The T243 fields only when a predictor recorded them: every other call serialises as before T243."""
+        """The T243 and T453 fields only when a predictor recorded them: a call of an older report serialises as before."""
         data = handler(self)
         if isinstance(data, dict):
-            if data.get("score_kind") is None:
-                data.pop("score_kind", None)
+            for key in ("score_type", "implausible_for_taxon"):
+                if data.get(key) is None:
+                    data.pop(key, None)
             if not data.get("alternatives"):
                 data.pop("alternatives", None)
         return data
 
 
+#: ``SubstrateSelectionBasis.method``: FunSuite's choice of which of an A domain's calls the structure uses (T453). The calls
+#: and their numbers are the predictors'; the choice among them is FunSuite's.
+SUBSTRATE_SELECTION_METHOD = heuristic_method("substrate-selection")
+
+#: ``SubstrateSelectionBasis.called_rule``: why the called substrate is the one it is.
+CALLED_RULE_NO_CALL = "no_call"  # no predictor called a substrate
+CALLED_RULE_PARAS_ABOVE_FLOOR = "paras_vote_fraction_at_or_above_floor"  # PARAS's vote fraction reached the floor: its call is first
+CALLED_RULE_PREDICTOR_ORDER = "predictor_order"  # the first call of the order of preference (PARAS under the floor or absent)
+CALLED_RULES = (CALLED_RULE_NO_CALL, CALLED_RULE_PARAS_ABOVE_FLOOR, CALLED_RULE_PREDICTOR_ORDER)
+
+#: ``SubstrateSelectionBasis.drawn_rule``: why the drawn substrate is the one it is (or why none is).
+DRAWN_RULE_CALLED = "called_is_drawn"  # RAIChU drew the called substrate
+DRAWN_RULE_FIRST_DRAWABLE = "first_drawable_call"  # the called substrate has no RAIChU name: the first call in order that has one
+DRAWN_RULE_REGION_FILE = "antismash_region_file"  # RAIChU kept the substrate antiSMASH's region file resolved (no call is drawable)
+DRAWN_RULE_NONE_DRAWABLE = "no_drawable_call"  # no call has a RAIChU name: the module is drawn as RAIChU's wildcard
+DRAWN_RULE_NOT_DRAWN = "not_drawn"  # this record holds no structure (its route, or RAIChU not run): nothing was drawn
+DRAWN_RULES = (
+    DRAWN_RULE_CALLED,
+    DRAWN_RULE_FIRST_DRAWABLE,
+    DRAWN_RULE_REGION_FILE,
+    DRAWN_RULE_NONE_DRAWABLE,
+    DRAWN_RULE_NOT_DRAWN,
+)
+
+#: ``SubstrateSelectionBasis.warnings``: what the selection says a reader must look at (one ``substrate-selection`` entry of
+#: ``chemical_structure_warnings`` each, per BGC).
+SELECTION_WARNING_DRAWN_DIFFERS = "drawn_differs_from_called"  # the substrate used in the assembly is not the called one
+SELECTION_WARNING_UNDRAWABLE_OUTRANKS = "non_drawable_call_outranks_drawable"  # the called substrate has no RAIChU name, a lower call has
+SELECTION_WARNING_IMPLAUSIBLE = "implausible_for_taxon"  # the called or drawn substrate is not in the fungal references
+
+
+class SubstrateChoice(BaseModel):
+    """One substrate an A domain's selection names (T453): ``ADomainFeature.substrate_called`` or ``substrate_drawn``.
+
+    ``substrate`` is the predictor's own word (``anthranilic acid`` for PARAS, ``Ala`` for Stachelhaus-NN), ``tool`` / ``method`` /
+    ``confidence`` / ``score_type`` are that call's (never rescaled, never compared across types). ``rank`` is the call's place in
+    the order of preference the selection applied (1 is the first; ``None`` for a substrate that is no call, the one antiSMASH's
+    region file gave RAIChU). ``raichu_substrate`` is what RAIChU is told for it, ``None`` when RAIChU has no name for it (the
+    module is then drawn as its wildcard). ``implausible_for_taxon`` is the call's marker (:class:`PredictorCall`).
+    """
+
+    model_config = ConfigDict(extra="ignore")
+
+    substrate: str
+    tool: str
+    method: MethodLabel | None = None
+    confidence: float | None = None
+    score_type: str | None = None
+    rank: int | None = Field(default=None, ge=1)
+    raichu_substrate: str | None = None
+    implausible_for_taxon: bool | None = None
+
+
+class SubstrateSelectionBasis(BaseModel):
+    """Why an A domain's structure uses the substrate it does (T453, board decision 56): ``ADomainFeature.selection_basis``.
+
+    The calls of the domain are put in an order of preference (``order``, tool names): PARAS's call first when its vote fraction
+    reaches ``floor``, then antiSMASH's, the Stachelhaus-NN match, MASPR's, then a PARAS call under the floor and PARASECT's (the
+    order and the floor are ``TOOL_DEFAULTS["substrate_selection"]`` at ``version``; the floor is provisional until T441's curve
+    replaces it). The first call is **called** (``called_rule``); the first call in the order that RAIChU has a name for is
+    **drawn** (``drawn_rule``). ``reason`` says both in words, built from the calls (T125: no sentence of a page's own).
+    ``paras_vote_fraction`` is PARAS's number for the domain, ``None`` when PARAS did not call it. ``warnings`` are the codes of
+    what a reader must look at. Only a vote fraction is ever compared with the floor; two scores of different types never meet.
+    """
+
+    model_config = ConfigDict(extra="ignore")
+
+    called_rule: str
+    drawn_rule: str
+    order: list[str] = Field(default_factory=list)
+    floor: float | None = None
+    version: str
+    paras_vote_fraction: float | None = None
+    reason: str
+    warnings: list[str] = Field(default_factory=list)
+    method: MethodLabel
+
+
 class ADomainFeature(BaseModel):
-    """Extracted catalytic domain feature (Adenylation or Acyltransferase) for substrate specificity prediction."""
+    """Extracted catalytic domain feature (Adenylation or Acyltransferase) for substrate specificity prediction.
+
+    ``predicted_substrate`` / ``confidence`` / ``tool`` / ``method`` / ``alternative_substrates`` are the specificity runner's
+    headline (antiSMASH's consensus, else the Stachelhaus-NN match, else MASPR's or PARAS's call: T227) and are **not** the
+    substrate the structure uses. Since T453 an A domain also records, apart, ``substrate_called`` (the call the selection prefers
+    among every call), ``substrate_drawn`` (the substrate RAIChU used in the module of the assembled structure; ``None`` when the
+    record holds no structure, or no call can be drawn) and ``selection_basis`` (why). They are left out of an AT domain and of a
+    report written before T453, which load unchanged.
+    """
 
     model_config = ConfigDict(extra="ignore")
 
@@ -1083,7 +1203,20 @@ class ADomainFeature(BaseModel):
     tool: str  # producer of the values (e.g. antiSMASH_NRPSPredictor, antiSMASH_PKSPredictor, Stachelhaus-NN)
     method: MethodLabel | None = None
     predictor_calls: list[PredictorCall] = Field(default_factory=list)  # every predictor that called it (T227); [] in an older report
+    substrate_called: SubstrateChoice | None = None  # T453: the call the selection prefers; absent in an older report and an AT domain
+    substrate_drawn: SubstrateChoice | None = None  # T453: what RAIChU used; absent when nothing was drawn
+    selection_basis: SubstrateSelectionBasis | None = None  # T453: why
     metadata: dict[str, Any] = Field(default_factory=dict)
+
+    @model_serializer(mode="wrap")
+    def _leave_out_unselected(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        """The three T453 fields only when the selection ran: an AT domain and an older report serialise as before."""
+        data = handler(self)
+        if isinstance(data, dict):
+            for key in ("substrate_called", "substrate_drawn", "selection_basis"):
+                if data.get(key) is None:
+                    data.pop(key, None)
+        return data
 
 
 class StructureCompleteness(BaseModel):

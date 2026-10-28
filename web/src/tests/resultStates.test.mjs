@@ -345,7 +345,7 @@ describe('the Chemical Structure page says each tool\'s state once and draws no 
     assert.match(html, /data-state-cell="skipped"/);
     assert.match(html, /aria-describedby="tool-state-chemical-structure-bgc-map"/);
     assert.match(html, /id="tool-state-chemical-structure-bgc-map"/);
-    assert.match(text, /Not requested \(opt-in\): PARAS/);
+    assert.match(text, /Turned off \(on by default\): PARAS/);
     assert.strictEqual(sBgc('skipmap', ASSEMBLED).structure_prediction.metadata.bgc_map_error, 'skipped (--skip-bgc-map)');
   });
 
@@ -390,10 +390,10 @@ describe('the Chemical Structure page says each tool\'s state once and draws no 
   });
 
   it('says in one line which opt-in tool was not requested, and shows PARAS as a row when it was', async () => {
-    assert.match(panelText(await page('older')), /Not requested \(opt-in\): PARAS \(A-domain predictor\)\. The run did not ask for it/);
+    assert.match(panelText(await page('older')), /Turned off \(on by default\): PARAS \(A-domain predictor\)\. No result is shown for it/);
     const html = await page('paras');
     assert.match(panelText(html), /PARAS \(A-domain predictor\)\s+Answered\s+answered for 3 of 3 clusters it was asked about/);
-    assert.doesNotMatch(panelText(html), /Not requested \(opt-in\): PARAS/);
+    assert.doesNotMatch(panelText(html), /Turned off \(on by default\): PARAS/);
   });
 
   it('draws the gallery card with BGC-MAP\'s score when it scored, and says nothing of QED or a bioactivity it does not hold', async () => {
@@ -456,7 +456,7 @@ describe('the Chemical Structure tab draws a card for a result and lists every t
     const list = listOf(html);
     assert.strictEqual((html.match(/data-testid="tool-states-list"/g) || []).length, 1);
     assert.match(list, /A-domain substrate predictors, RAIChU \(structure assembly\), BGC-MAP \(structure-to-BGC match\)\s+Not asked\s+The Class only route runs no structure engine\./);
-    assert.match(list, /Not requested \(opt-in\): PARAS/);
+    assert.match(list, /Turned off \(on by default\): PARAS/);
     assert.doesNotMatch(html, /BGC-MAP Cross-Modal Match|Collinear Assembly-Line Ribbon|Catalytic Specificity|Synthesis Metadata|Monomers/);
     assert.doesNotMatch(html, /data-testid="diagram-missing"/);
     assert.match(fullText(parseHtml(html)), /No structure: the Class only route runs no structure engine\./);
@@ -541,9 +541,9 @@ describe('the Chemical Structure tab draws a card for a result and lists every t
   it('draws a PARAS call in the domain table and no PARAS row when it answered', async () => {
     const html = await tabOf('paras', PARTIAL);
     assert.doesNotMatch(listOf(html), /PARAS/);
-    assert.doesNotMatch(listOf(html), /Not requested \(opt-in\): PARAS/);
+    assert.doesNotMatch(listOf(html), /Turned off \(on by default\): PARAS/);
     const without = listOf(await tabOf('older', PARTIAL));
-    assert.match(without, /Not requested \(opt-in\): PARAS/);
+    assert.match(without, /Turned off \(on by default\): PARAS/);
   });
 
   it('prints a domain no predictor called as "No call" with the record\'s reason, and a missing confidence as a dash that is read out', async () => {

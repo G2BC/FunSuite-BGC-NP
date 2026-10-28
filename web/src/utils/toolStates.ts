@@ -110,12 +110,22 @@ export const TOOL_LABELS: Readonly<Record<ToolId, string>> = {
   paras: 'PARAS (A-domain predictor)',
 };
 
-/** The tools a run has to ask for (`--chamois`, `--deeppk`): their absence is a choice, never a failure. */
+/** The tools a run asks for or turns off by choice (`--chamois`, `--deeppk`, `--no-paras`): their absence is a choice, never a failure. */
 export const OPT_IN_TOOLS: ReadonlySet<ToolId> = new Set<ToolId>(['chamois', 'deeppk', 'paras']);
 
-/** How a run asks for PARAS (T243, opt-in), per execution path: the sentence the About page, the CLI help and the config share. */
+/**
+ * The tools of `OPT_IN_TOOLS` that are ON by default (T453, board decision 56: PARAS): a run that left one out turned it off (`--no-paras`),
+ * which is not "opt-in", so the page words it as turned off and never as "Not requested (opt-in)".
+ */
+export const DEFAULT_ON_TOOLS: ReadonlySet<ToolId> = new Set<ToolId>(['paras']);
+
+/**
+ * How a run has PARAS (T243; ON BY DEFAULT since T453, board decision 56), per execution path: the sentence the About page, the CLI help and
+ * the config share. It says why a record can lack a PARAS call: the run turned PARAS off, or the report was written before T453, when PARAS
+ * was opt-in.
+ */
 export const PARAS_HOW_TO_ENABLE =
-  'run funsuite chemical-structure --paras, set chemical_structure.paras.enabled: true in the Snakemake config, or tick the PARAS box in the launcher';
+  'run funsuite chemical-structure without --no-paras, leave chemical_structure.paras.enabled at its default (true) in the Snakemake config, or keep the PARAS box of the launcher ticked (PARAS is on by default: this run turned it off, or its report was written before PARAS became the default)';
 
 /** How a run asks for an opt-in tool, per execution path (the one sentence the launcher, the CLI help and the config share). */
 export const OPT_IN_HOW_TO: Readonly<Partial<Record<ToolId, string>>> = {

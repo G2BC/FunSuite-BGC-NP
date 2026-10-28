@@ -74,6 +74,7 @@ RESIDUES = {
     "tryptophan": "N[C@@H](CC1=CNc2c1cccc2)C(=O)",
     "phenylalanine": "N[C@@H](Cc1ccccc1)C(=O)",
     "proline": "N1CCC[C@H]1C(=O)",
+    "anthranilic acid": "Nc1ccccc1C(=O)",  # an acid: RAIChU draws it only as the first module (T453)
     RAICHU_NRPS_UNKNOWN: "NC([*])C(=O)",  # RAIChU's wildcard atom
 }
 
@@ -169,7 +170,9 @@ class FakeRaichu:
         for dom in domains:
             # the real rule (RaichuRunner.resolve_substrate): the top call, or for an unforced A domain whose top call RAIChU cannot
             # draw the first call it can (T238); a region-resolved module keeps the region's substrate, as RAIChU does
-            called, provenance = RaichuRunner.resolve_substrate(dom, is_pks=dom.domain_type != "A", first_drawable=dom.domain_id not in forced)
+            called, provenance = RaichuRunner.resolve_substrate(
+                dom, is_pks=dom.domain_type != "A", is_starter=not modules, first_drawable=dom.domain_id not in forced
+            )
             resolved = dom.domain_id in self.region and dom.domain_id not in forced
             key = called if dom.domain_id in forced else self.region.get(dom.domain_id, called)
             if first_call:
@@ -867,7 +870,8 @@ class TestTheHeadlineUsesTheFirstDrawableCall:
         assert module["selection_method"] == "funsuite-heuristic:first-drawable-call"
         assert (module["predicted_substrate"], module["raichu_substrate"], module["substrate_tool"]) == ("Ala", "alanine", NN)
         assert module["top_call"]["substrate"] == "4clBza" and module["top_call"]["tool"] == AS and module["selection_rank"] == 2
-        assert "4clBza" in module["selection_reason"] and "stays an alternative" in module["selection_reason"]
+        # T453: the reason is the selection's own (substrate_selection.select_substrate), built from the calls
+        assert "RAIChU cannot draw 4clBza" in module["selection_reason"] and "Ala (Stachelhaus-NN)" in module["selection_reason"]
         assert record.raichu_details["modules"][1]["substrate_source"] == "chemical-structure-domain-call"  # the other module took its top call
         (note,) = record.metadata["first_drawable_calls"]
         assert (note["domain_id"], note["locus_tag"], note["method"]) == ("N1_A1", "N1", "funsuite-heuristic:first-drawable-call")
@@ -878,8 +882,18 @@ class TestTheHeadlineUsesTheFirstDrawableCall:
     def test_the_domain_record_keeps_what_the_predictors_called(self, monkeypatch: pytest.MonkeyPatch) -> None:
         domains = self.unmappable_top()
         _, _, record = run(monkeypatch, domains)
-        assert [d.model_dump() for d in record.a_domains] == [d.model_dump() for d in domains]
+        # T453: the specificity runner's headline and every call are untouched (the selection is recorded beside them, in
+        # substrate_called / substrate_drawn / selection_basis, and each call gains its score_type)
+        for got, want in zip(record.a_domains, domains, strict=True):
+            assert (got.predicted_substrate, got.confidence, got.tool, got.method, got.alternative_substrates) == (
+                want.predicted_substrate, want.confidence, want.tool, want.method, want.alternative_substrates
+            )
+            assert [(c.tool, c.substrate, c.confidence, c.rank, c.method) for c in got.predictor_calls] == [
+                (c.tool, c.substrate, c.confidence, c.rank, c.method) for c in want.predictor_calls
+            ]
         first = record.a_domains[0]
+        assert first.substrate_called is not None and (first.substrate_called.substrate, first.substrate_called.tool) == ("4clBza", AS)
+        assert first.substrate_drawn is not None and (first.substrate_drawn.substrate, first.substrate_drawn.tool) == ("Ala", NN)
         assert (first.predicted_substrate, first.tool, first.method) == ("4clBza", AS, None)
         assert [(c.tool, c.substrate, c.rank) for c in first.predictor_calls] == [(AS, "4clBza", 1), (NN, "Ala", 2)]
 
@@ -928,21 +942,28 @@ class TestTheHeadlineUsesTheFirstDrawableCall:
         assert [c["forced"] for c in fake.calls] == [[], ["N2_A1"], ["N1_A1"], ["N1_A1", "N2_A1"]]
         assert [[c.option for c in a.choices] for a in record.structure_alternatives] == [[0, 1], [1, 0], [1, 1]]
 
-    def test_the_first_call_is_the_external_maspr_call_and_a_drawable_one_is_kept(self, monkeypatch: pytest.MonkeyPatch) -> None:
+    def test_maspr_comes_after_antismash_and_the_stachelhaus_match_in_the_order_of_decision_56(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """T453, board decision 56: the order is PARAS, antiSMASH, Stachelhaus-NN, MASPR. MASPR's Trp (the old rank 1) is the last call:
+        antiSMASH's 4clBza is called, it cannot be drawn, so the first call after it that can (Stachelhaus-NN's Ala) is drawn."""
         domains = [a_domain("N1", 1, [(MASPR, "Trp"), (AS, "4clBza"), (NN, "Ala")], ("Phe", "Pro")), a_domain("N2", 1, [(AS, "Ile"), (NN, "Ile")])]
         _, _, record = run(monkeypatch, domains)
-        assert record.predicted_structure_smiles == peptide("tryptophan", "isoleucine") and "first_drawable_calls" not in record.metadata
+        assert record.predicted_structure_smiles == peptide("alanine", "isoleucine")
+        (note,) = record.metadata["first_drawable_calls"]
+        assert (note["top_call"]["substrate"], note["top_call"]["tool"]) == ("4clBza", AS)
+        assert (note["used_call"]["substrate"], note["used_call"]["tool"], note["used_call"]["rank"]) == ("Ala", NN, 2)
 
-    def test_an_undrawable_maspr_call_gives_way_to_the_next_call_in_order_not_to_its_own_runner_up(
+    def test_an_undrawable_maspr_call_is_the_last_call_and_its_runner_ups_are_alternatives_only(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """MASPR's recorded top-k (Phe, Pro) are not calls: the first drawable *call* is antiSMASH's Val (rank 2), not Ala (rank 3)."""
+        """T453: MASPR's Hyv-d (the old rank 1, which RAIChU cannot draw) is the last call of the order, so antiSMASH's Val is called and
+        drawn: nothing is set aside. MASPR's recorded top-k (Phe, Pro) are not calls: they stay alternatives, after the calls."""
         domains = [a_domain("N1", 1, [(MASPR, "Hyv-d"), (AS, "Val"), (NN, "Ala")], ("Phe", "Pro")), a_domain("N2", 1, [(AS, "Ile"), (NN, "Ile")])]
         _, _, record = run(monkeypatch, domains)
         assert record.predicted_structure_smiles == peptide("valine", "isoleucine")
-        (note,) = record.metadata["first_drawable_calls"]
-        assert (note["top_call"]["substrate"], note["top_call"]["tool"]) == ("Hyv-d", MASPR)
-        assert (note["used_call"]["substrate"], note["used_call"]["tool"], note["used_call"]["rank"]) == ("Val", AS, 2)
+        assert "first_drawable_calls" not in record.metadata
+        first = record.a_domains[0]
+        assert first.substrate_called is not None and (first.substrate_called.substrate, first.substrate_called.tool) == ("Val", AS)
+        assert first.substrate_drawn is not None and first.substrate_drawn.substrate == "Val"
         options = record.alternatives_search.domains[0].options  # type: ignore[union-attr]
         assert [o.substrate for o in options] == ["Val", "Hyv-d", "Ala", "Phe", "Pro"]  # the runner-ups are alternatives, after the calls
 

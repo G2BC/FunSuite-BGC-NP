@@ -143,6 +143,6 @@ export function noteFor(notes: FirstDrawableNotes, domainId: string, drawn?: str
 }
 
 /** The note in one string for an accessible name: the rule, then the sentence. */
-export function noteName(note: FirstDrawableNote): string {
+export function noteName(note: Pick<FirstDrawableNote, 'rule' | 'summary'>): string {
   return note.rule === null ? note.summary : `${note.rule}. ${note.summary}`;
 }

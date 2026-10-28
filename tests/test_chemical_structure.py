@@ -2159,7 +2159,7 @@ class TestMasprRunner:
         assert out[0].method == runner.method_label == f"upstream:maspr@{runner.version}"
         # T227: MASPR's call is the one predictor that called the domain, and it is the headline
         assert out[0].predictor_calls == [
-            PredictorCall(tool=MASPR_TOOL, method=runner.method_label, substrate="Val", confidence=None, rank=1)
+            PredictorCall(tool=MASPR_TOOL, method=runner.method_label, substrate="Val", confidence=None, rank=1, score_type="none")
         ]
         assert out[0].alternative_substrates == [
             {"substrate": "Leu", "confidence": None, "rank": 2},

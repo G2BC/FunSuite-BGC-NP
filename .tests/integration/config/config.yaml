@@ -118,6 +118,9 @@ chemical_structure:
   engine: "ensemble"
   mem_mb: 2000
   time_min: 10
+  # PARAS is on by default (T453); the synthetic integration data needs none of its models and its gate stays the tools it lists
+  paras:
+    enabled: false
 
 chemical_classification:
   method: "bgc_mac"

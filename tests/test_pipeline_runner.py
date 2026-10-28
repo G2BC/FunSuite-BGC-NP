@@ -201,7 +201,8 @@ def worker(tmp_path, monkeypatch):
     jm.create_job(job_id=JOB_ID, sample_name=SAMPLE, input_path=str(upload), output_dir=str(results))
 
     def run(**overrides):
-        options = {"tools": "antismash", "cpus": 1, **overrides}
+        # PARAS is on by default (T453); these jobs are about the other tools, so the fixture turns it off unless a test asks for it
+        options = {"tools": "antismash", "cpus": 1, "paras": False, **overrides}
         pipeline_runner.run_pipeline_worker(
             job_id=JOB_ID,
             sample_name=SAMPLE,
@@ -871,21 +872,27 @@ def _chemical_structure_commands(monkeypatch) -> list[list[str]]:
     return commands
 
 
-def test_paras_is_not_asked_and_its_card_is_bypassed_by_default(worker, monkeypatch):
-    """T243: PARAS is opt-in. A job that did not tick its box passes no --paras, verifies nothing of it, and its card says so."""
+def test_paras_is_on_by_default_and_turned_off_by_the_launchers_box(worker, monkeypatch):
+    """T453, board decision 56: PARAS is ON unless the job says otherwise (the `paras` argument defaults to true, as the HTTP handler's
+    default does); a job whose box was unticked passes --no-paras, verifies nothing of it, and its card says so."""
+    import inspect
+
+    assert inspect.signature(pipeline_runner.run_pipeline_worker).parameters["paras"].default is True
+    assert inspect.signature(pipeline_runner.launch_pipeline_async).parameters["paras"].default is True
+    assert inspect.signature(pipeline_runner.chemical_structure_command).parameters["paras"].default is True
     checked: list[tuple[str, list[str]]] = []
     monkeypatch.setattr(
         pipeline_runner, "_preflight", lambda jm, jid, rep, step, tools, **kw: checked.append((step, list(tools)))
     )
     commands = _chemical_structure_commands(monkeypatch)
-    job, *_ = _run_steps_3_and_4(worker, monkeypatch, SimpleNamespace(predictions=[], metadata={}))
+    job, *_ = _run_steps_3_and_4(worker, monkeypatch, SimpleNamespace(predictions=[], metadata={}), paras=False)
 
     assert job.status == "completed", job.error_message
-    assert [flag for flag in commands[0] if flag.startswith("--paras")] == []
+    assert [flag for flag in commands[0] if flag.startswith("--") and "paras" in flag] == ["--no-paras"]
     assert not any("paras" in tools for _step, tools in checked)
     status, snippet, artifact = _paras_card(job)
     assert (status, snippet, artifact) == ("bypassed", pipeline_runner.PARAS_NOT_REQUESTED, "")
-    assert pipeline_runner.job_parameters(**_parameters_options())["chemical_structure"]["paras"] == {"requested": False}
+    assert pipeline_runner.job_parameters(**_parameters_options(paras=False))["chemical_structure"]["paras"] == {"requested": False}
 
 
 def test_paras_ticked_is_verified_before_bgc_mining_passed_to_chemical_structure_and_reported(worker, monkeypatch):
@@ -934,7 +941,9 @@ def test_the_web_job_never_asks_the_all_substrates_model():
     """The all-substrates model (about 7.3 GB of memory) is a `--paras-model` / `chemical_structure.paras.model` choice only (T243)."""
     command = pipeline_runner.chemical_structure_command(Path("/py"), Path("c.json"), Path("out"), Path("logs"), 2, paras=True)
     assert command[command.index("--paras-model") + 1] == pipeline_runner.CHEMICAL_STRUCTURE_PARAS_MODEL == "paras"
-    assert "--paras" not in pipeline_runner.chemical_structure_command(Path("/py"), Path("c.json"), Path("out"), Path("logs"), 2)
+    off = pipeline_runner.chemical_structure_command(Path("/py"), Path("c.json"), Path("out"), Path("logs"), 2, paras=False)
+    assert "--paras" not in off and "--paras-model" not in off and off[-1] == "--no-paras"
+    assert "--no-paras" not in command  # on by default (T453)
 
 
 def _parameters_options(**overrides):
@@ -1102,6 +1111,7 @@ def test_chemical_structure_runs_funsuite_chemical_structure_with_the_raichu_env
         "--svg-dir", str(sample_dir / "chemical_structure" / "raichu"),
         "--cpus", "1",  # the job's allocation (T100): the `cpus` this job was started with
         "--log-dir", str(log_dir),
+        "--no-paras",  # the fixture turns PARAS off (on by default since T453)
     ]
     assert log_dir.name == "chemical_structure"
     env = dict(line.split("=", 1) for line in (prefix / "env.txt").read_text().splitlines() if "=" in line)
@@ -2300,7 +2310,7 @@ def test_a_job_records_its_thresholds_in_the_dataset_bgc_mining_wrote_and_change
         "BiG-SCAPE": ["upstream:big-scape@2.0.3"],
         "f-BGM": ["upstream:f-bgm@1d5430b"],
     }
-    assert parameters == _parameters(mining_tools=["antismash"], cpus=1)
+    assert parameters == _parameters(mining_tools=["antismash"], cpus=1, paras=False)
     assert parameters["source"] == "funsuite-web" and "documented default" in parameters["basis"]
 
 

@@ -188,7 +188,7 @@ timeouts:
   chamois: 1440 # standalone `funsuite chamois` (run_mining_tool.py chamois)
   maspr: 1440 # standalone `funsuite maspr` (MASPR driver); `funsuite chemical-structure --engine maspr` runs under chemical_structure
   npclassifier: 1440 # standalone `funsuite npclassifier` (NP-Classifier driver); inside `funsuite chemical-classification` it runs under chemical_classification
-  paras: 1440 # standalone `funsuite paras` (PARAS / PARASECT driver); no Chemical Structure run calls it yet (T243)
+  paras: 1440 # standalone `funsuite paras` (PARAS / PARASECT driver); inside `funsuite chemical-structure` it runs under chemical_structure (T243, T453)
   refhits: 1440 # standalone `funsuite refhits` (DIAMOND against the characterized references, T270); inside `funsuite bgc-annotate` (the reference_homology annotator) it runs under bgc_annotate
   eggnog: 1440 # standalone `funsuite eggnog` (eggNOG-mapper v3 with eggNOG 7, T271); inside `funsuite bgc-annotate` (the eggnog_mapper annotator) it runs under bgc_annotate
   cazy: 1440 # standalone `funsuite cazy` (run_dbcan 5.2.9, T272); inside `funsuite bgc-annotate` (the dbcan annotator) it runs under bgc_annotate
@@ -429,13 +429,16 @@ chemical_structure:
   maspr_env: ""
   maspr_k: 5
   maspr_flank: 250
-  # PARAS / PARASECT (T243, opt-in): a fourth A-domain predictor under any engine, run locally by a
-  # batch driver in the funsuite-paras helper env (FUNSUITE_PARAS_ENV) on the models
-  # `funsuite setup --tools paras` installs (FUNSUITE_PARAS_DIR); no network. Its call is added last
-  # to `predictor_calls`. `model`: paras (default, 37 substrates, ~1 GB), paras-all-substrates
-  # (249 substrates, ~7.3 GB of memory), parasect or parasect-bacterial (calls labelled PARASECT).
+  # PARAS / PARASECT (T243; ON BY DEFAULT since T453, board decision 56): an A-domain predictor under any
+  # engine, run locally by a batch driver in the funsuite-paras helper env (FUNSUITE_PARAS_ENV) on the
+  # models `funsuite setup --tools paras` installs (FUNSUITE_PARAS_DIR); no network. `enabled: false`
+  # turns it off (`funsuite chemical-structure --no-paras`). Its call is the first of the order PARAS,
+  # antiSMASH, Stachelhaus-NN, MASPR while its vote fraction is at or above the provisional 0.60 floor
+  # (TOOL_DEFAULTS["substrate_selection"]); the structure uses the call that order chooses.
+  # `model`: paras (default, 37 substrates, ~1 GB), paras-all-substrates (249 substrates, ~7.3 GB of
+  # memory), parasect or parasect-bacterial (calls labelled PARASECT).
   paras:
-    enabled: false
+    enabled: true
     model: "paras"
   # BGC-MAP (ESM-2 650M + the 9-model MAP ensemble on the CPU). Its memory is set by the longest
   # protein of an ESM-2 batch, not by the threads (T100) or the sample: the driver bounds every batch

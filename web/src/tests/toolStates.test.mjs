@@ -270,7 +270,7 @@ describe('The states can fail: mutated copies of utils/toolStates.ts disagree wi
     for (const m of fs.readFileSync(path.join(utils, file), 'utf-8').matchAll(/from '\.\/([\w-]+\.ts)'/g)) pending.push(m[1]);
   }
   // T430: the module also reads the Chemical Structure helpers
-  for (const file of ['chemicalStructureProblems.ts', 'chemicalStructureRecord.ts', 'structureRoute.ts', 'bypassReason.ts', 'funbgcexRippCall.ts']) {
+  for (const file of ['chemicalStructureProblems.ts', 'chemicalStructureRecord.ts', 'structureRoute.ts', 'bypassReason.ts', 'funbgcexRippCall.ts', 'substrateSelection.ts', 'firstDrawableCall.ts']) {
     fs.copyFileSync(path.join(utils, file), path.join(dir, file));
   }
   const source = fs.readFileSync(path.join(utils, 'toolStates.ts'), 'utf-8');
@@ -442,7 +442,7 @@ describe('a Chemical Structure record says, tool by tool, what happened, in the 
     assert.deepStrictEqual([structureToolState(asked, 'paras').kind, structureToolState(asked, 'paras').reason], ['no_answer', null]);
     asked.metadata.chemical_structure_warnings = [{ stage: 'paras', bgc_id: asked.bgc_id, message: 'PARAS gave no answer for L1_A1' }];
     assert.deepStrictEqual([structureToolState(asked, 'paras').kind, structureToolState(asked, 'paras').reason], ['failed', 'PARAS gave no answer for L1_A1']);
-    assert.match(PARAS_HOW_TO_ENABLE, /--paras/);
+    assert.match(PARAS_HOW_TO_ENABLE, /--no-paras/); // T453: PARAS is on by default; the sentence says how a run turned it off
   });
 
   it('says a cluster with no record of the step was not run, for the four tools that apply to every cluster', () => {
@@ -525,7 +525,7 @@ describe('The Chemical Structure states can fail: mutated copies of utils/toolSt
     fs.copyFileSync(path.join(utils, file), path.join(dir, file));
     for (const m of fs.readFileSync(path.join(utils, file), 'utf-8').matchAll(/from '\.\/([\w-]+\.ts)'/g)) pending.push(m[1]);
   }
-  for (const file of ['chemicalStructureProblems.ts', 'chemicalStructureRecord.ts', 'structureRoute.ts', 'bypassReason.ts', 'funbgcexRippCall.ts']) {
+  for (const file of ['chemicalStructureProblems.ts', 'chemicalStructureRecord.ts', 'structureRoute.ts', 'bypassReason.ts', 'funbgcexRippCall.ts', 'substrateSelection.ts', 'firstDrawableCall.ts']) {
     fs.copyFileSync(path.join(utils, file), path.join(dir, file));
   }
   const source = fs.readFileSync(path.join(utils, 'toolStates.ts'), 'utf-8');
