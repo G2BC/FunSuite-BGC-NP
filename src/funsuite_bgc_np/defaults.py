@@ -136,6 +136,11 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
         # at most E4, so it gives no role and no E2 (None: no floor, every best hit is a family at E3, as T273 built it).
         # The peptidase_family rows are unchanged; T282 calibrates the floor.
         "reconcile_merops_min_unit_coverage": 0.5,
+        # T477 (annotation pack of 2026-10-28, comparison row B11): whether a MEROPS family that T340's floor caps at E4 still
+        # names the gene's protein class (True: the class is chosen from it, as T340 built it; False: the capped row gives the
+        # gene no class, so a gene whose only class source is a MEROPS family from a hit under the floor has none and is
+        # unknown_conserved). The peptidase_family row and its level are unchanged.
+        "reconcile_class_from_capped_rows": False,
         # T342 (decision 42, option A): P7 checks the TM count of TC family rows as well as subfamily rows, so a TC family
         # of a class that counts as transport, on a protein with no transmembrane segment, is a P7 conflict and gives no
         # transport role (False: the subfamily level only, spec P7 as T279 built it). The transporter_tc rows are unchanged.

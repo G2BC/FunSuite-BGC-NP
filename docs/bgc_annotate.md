@@ -345,7 +345,7 @@ Gene scope unless marked **BGC**. "Owner" is the only card allowed to emit the t
 | `cazy_family`, `cazy_subfamily` | T272 | sequence_model_match | run_dbcan |
 | `cazy_family_candidate` | T272 | sequence_model_match | run_dbcan (T399, decision 46; vocabulary 1.6.0): a CAZy family one dbCAN profile method (the dbCAN HMM or dbCAN-sub, **never DIAMOND alone**) names on the protein where the two-of-three-methods rule kept no `cazy_family` row; hint **E4**, dbCAN's vote in reconciliation's CAZy consensus and **never a class alone** (§6.2 P8, §19.5) |
 | `cupp_group` | T339 | sequence_model_match | CUPP 4.0.0 with its 2023.1 library (opt-in, decision 42): a CUPP group CUPP marks significant on a domain, with its CAZy family, subfamily and EC numbers (§24; vocabulary 1.4.0); its family is a vote of the CAZy consensus (§6.2 P8) |
-| `peptidase_family` | T273 | sequence_similarity | MEROPS 12.5: DIAMOND's best hit to a peptidase or inhibitor unit (§20) |
+| `peptidase_family` | T273 | sequence_similarity | MEROPS 12.5: DIAMOND's best hit to a peptidase or inhibitor unit (§20); a best hit that is a non-peptidase homologue (identifier `X.9nn`) is labelled so and hinted E4 (T477, §20.9) |
 | `transporter_tc` | T274, T285 | sequence_similarity (T274), ml_prediction (T285) | TCDB family/subfamily: DIAMOND's best hit to a TCDB protein, each TC level at its own thresholds (§21) |
 | `transporter_substrate` | T274, T285 | sequence_similarity (T274), ml_prediction (T285) | substrate transfer: a ChEBI substrate TCDB gives the best hit's system (§21) |
 | `signal_peptide`, `tm_topology` | T275 | ml_prediction | the InterProScan run's SignalP 6 (fast, eukaryotic; the user's licensed copy, installed by `funsuite setup --licensed-package`, decisions 39 and 40, T293), DeepTMHMM2 (InterProScan 6.0.3.0's own image, decision 40) and Phobius (run only when the user's licensed archive is installed, decision 39). TMbed, InterProScan's other topology predictor, is not run (decision 41, card T329: its output was a near subset of DeepTMHMM2's, §14.8) |
@@ -454,7 +454,7 @@ assigns a gene's level (P16); an annotator writes `level_hint`.
 | `E1` | **Characterized reference, integrity competent.** A `ref_hit` (T270) to an experimentally characterized protein (since T445, §17 item 10: a Swiss-Prot entry counts only when an experimentally evidenced claim of an *activity*, not of cluster membership or a phenotype, says so) with identity ≥ 0.50 and query and target coverage ≥ 0.80 (the pack's A03 thresholds, config `TOOL_DEFAULTS`, calibrated by T282; for a P450 identity ≥ 0.70, P1), class-consistent with the gene's other evidence, and integrity `competent` or `not_applicable`. The only path to a `reaction_class`. |
 | `E2` | **Specialized classifier or curated model, catalytic site verified.** A family or subfamily from a specialized classifier or curated model (dbCAN, MEROPS, TCDB subfamily, the P450 clade (`cyp_clade`, never a `cyp_project_group`), a curated family HMM) **and** T277 integrity `competent` for that family. |
 | `E3` | **Family from sequence models or orthology.** A domain or family assignment (InterProScan members, antiSMASH domain-level calls, eggNOG orthology, dbCAN/MEROPS/TCDB family or CUPP group without a verified site, a TF call from a `dbd` domain), or a `ref_hit` with identity ≥ 0.30 that misses E1, or a TF `tf_known_ortholog` match (identity ≥ 0.40, coverages ≥ 0.60): **a known-ortholog TF match is E3, never E2**, because E2 requires a verified catalytic site and a TF has none to verify (P12). |
-| `E4` | **ML, structural or heuristic only.** Evidence only from ML predictors (CoreFinder, ConTP, EC predictors), structural similarity, FunSuite heuristics (PTS rules, the TF coregulator and conditional classes), antiSMASH's bacterial-trained predictions (A-domain and AT specificity, KR stereochemistry, T2PKS, RRE, Resfams, smCOG), the opt-in fungal SM library before it is confirmed (P11), a `ref_hit` with identity < 0.30, or a MEROPS family from a best hit that covers less than half of its peptidase or inhibitor unit (`reconcile_merops_min_unit_coverage`, 0.5: decision 42, card T340; the row keeps its E3 hint, §23 item 9), or a CAZy family only one dbCAN profile method names (dbCAN's `cazy_family_candidate`, decision 46, card T399: dbCAN's own recommendation asks for two methods, so the row is support, hinted E4 and capped there by P8). |
+| `E4` | **ML, structural or heuristic only.** Evidence only from ML predictors (CoreFinder, ConTP, EC predictors), structural similarity, FunSuite heuristics (PTS rules, the TF coregulator and conditional classes), antiSMASH's bacterial-trained predictions (A-domain and AT specificity, KR stereochemistry, T2PKS, RRE, Resfams, smCOG), the opt-in fungal SM library before it is confirmed (P11), a `ref_hit` with identity < 0.30, or a MEROPS family from a best hit that covers less than half of its peptidase or inhibitor unit (`reconcile_merops_min_unit_coverage`, 0.5: decision 42, card T340; the row keeps its E3 hint, §23 item 9), or a MEROPS family from a best hit that is a non-peptidase homologue (identifier `X.9nn`: a protein of a peptidase family that lacks catalytic residues; the row itself is hinted E4, card T477, §20.9), or a CAZy family only one dbCAN profile method names (dbCAN's `cazy_family_candidate`, decision 46, card T399: dbCAN's own recommendation asks for two methods, so the row is support, hinted E4 and capped there by P8). |
 | `E5` | **Nothing informative.** No row, or only rows that never inform a role: antiSMASH TTA codons (P15), identity labels (§1.4). antiSMASH's TFBS hits are no rows at all (T370, §11). |
 
 Rules:
@@ -464,7 +464,7 @@ Rules:
    `subcellular_location` rows (decision 40) are localization rows under the same rule: a hint, never a role; T275 hints
    them E4 (an ML predictor alone), and E5 a call that does not apply to a fungal cell (a plastid, §14).
 2. A gene's level is the strongest level its evidence reaches after every cap of §6 (P2, P3, P11, P15) and the MEROPS
-   unit-coverage floor (P16, card T340).
+   unit-coverage floor (P16, card T340); a MEROPS non-peptidase homologue's row is hinted E4 by the annotator (T477).
 3. An EC number alone never raises a level: EC numbers are supporting evidence only.
 4. The identity and coverage numbers above are starting values in `TOOL_DEFAULTS["bgc_annotate"]` (one place, read through
    the defaults module); T282 calibrates them on the leakage-free gold set (T264).
@@ -550,7 +550,8 @@ ingested at all since T370).
   role: the class medium-chain dehydrogenase/reductase gives tailoring at E3 (card T392), at a BGC edge with the
   primary-metabolism KEGG ortholog K00002 (map00010, map00561, map00620)." Every role a class gives counts, `te_derived`
   and `other_enzymatic` included (the class map gives both, §4.3); a class with no role (the TCDB accessory factor) or a
-  class whose rows reach E4 only (a MEROPS family under T340's floor) gives none, so such a gene, like one with no class,
+  class whose rows reach E4 only gives none (a MEROPS family under T340's floor did, until T477 took the class away from a
+  capped row: `reconcile_class_from_capped_rows` `true` brings it back), so such a gene, like one with no class,
   whose role came from nothing stronger than the ortholog, becomes `housekeeping_likely` at an edge as before ("Role from
   P4: a primary-metabolism KEGG ortholog at a BGC edge, K01613 (map00564)."). The candidate captain keeps
   `starship_machinery` (P5) as before and, at an edge, now carries P13's flag too. A characterized reference's own role
@@ -712,6 +713,25 @@ ingested at all since T370).
   (`t_coverage`) counts at most E4, so it gives no role and is never an E2 source; the row keeps the E3 hint the annotator
   wrote (a hit at the floor, or with no unit coverage recorded, is not capped), the gene's summary says why, and T282
   calibrates the floor. MEROPS's own batch BLAST applied no coverage rule; the floor is FunSuite's (§23 item 9).
+  *Card T477 (the annotation pack of 2026-10-28, board decision 58; policies 1.7.0, class map 1.2.0).* Three changes, each
+  measured on Af293 (`GCF_000002655.1`, §20.9). (1) **A MEROPS non-peptidase homologue is no peptidase.** A best hit whose
+  MEROPS identifier is `X.9nn` (`non_peptidase_homologue`: a protein of a peptidase family that lacks catalytic residues,
+  e.g. S33.971 an epoxide hydrolase, C56.972 an FGAM synthase, S09.979 an acetylcholinesterase) is a row at E4 labelled
+  "<family> non-peptidase homologue"; the class map's `peptidase` class takes a `peptidase_family` row only when
+  `inhibitor` and `non_peptidase_homologue` are both `false` (`subclass_qualifier`: such a row is not the peptidase's
+  subclass either), and P16's `e2_sources` for `peptidase_family` carry `qualifier: {non_peptidase_homologue: [false]}`, so
+  no homologue is ever an E2 source, whatever hint it carries. The gene's summary says "MEROPS S09.979 (acetylcholinesterase)
+  is a non-peptidase homologue of family S09: it counts as family evidence at E4 and names no peptidase class (card
+  T477)." A row with no `non_peptidase_homologue` qualifier (written before T477) names no peptidase class; the annotator's
+  cache key moved (builder version 2, rows version 2), so every run searches again. There is no inhibitor class: an
+  inhibitor unit's row (`inhibitor` true, among them the 115 homologues of inhibitor families) names none. (2) **S10 is an
+  E2 source:** `by_feature_id` lists `S10: [PF00450]` beside S08 (PF00082) and S09 (PF00326), so a MEROPS S10 family on a
+  gene whose PF00450 domain T277's `serine_carboxypeptidase_triad` (T334, T388) reads `competent` is E2 (AFUA_6G00310,
+  S10.014 carboxypeptidase O at 79.6 %, and AFUA_5G14610). (3) **A capped row names no class.**
+  `reconcile_class_from_capped_rows` (**false**, §23 item 9) takes the class away from a MEROPS family T340's floor capped:
+  the row still counts at E4 for the gene's level and the summary still says why it is capped, but the protein class is
+  chosen from the other rows, and a gene whose only class source was such a row has none (AFUA_4G03270: no domain row,
+  "Unknown, conserved (E3). Class: peptidase (S33)." became "Unknown, conserved (E3)."); `true` is T340 as built.
 
 ## 7. Declared overlaps
 
@@ -736,8 +756,8 @@ predictions of one property (a gene role, a product class) are separate votes, n
 | Gene kind, antiSMASH (rule-based, antiSMASH regions only) | CoreFinder gene role (T269) | independent votes (P10, P13); ML ≤ E4 |
 | Product class, consolidation `consensus_class` | CoreFinder product class (T269) | votes recorded; never change the consolidated BGC (BGC-MAC stays in Chemical Classification) |
 | CAZy family, eggNOG-mapper's `CAZy` column (T271: the families eggNOG transfers from the seed ortholog's group) | dbCAN (T272) | dbCAN is the CAZy source: eggNOG-mapper's column is turned into no row (it stays in T271's raw table), so the fact is never counted twice. Measured on NC_007199.1's 177 BGC genes (§19.8): eggNOG-mapper names 7 (gene, family) pairs on 5 genes, 5 of them `cazy_family` rows of `dbcan` (GH3, GH16, GH18, GH55, AA9); its 2 others (CBM1 on the AA9 LPMO AFUA_6G09540, CBM14 on the GH18 chitinase AFUA_6G09780) are families DIAMOND alone (CBM1) or no dbCAN method (CBM14; DIAMOND names CBM18) names, and `dbcan` has 7 families eggNOG names none of (GH75, CBM50, GH128, AA7 twice, GH93, GT32) |
-| Peptidase family, MEROPS (T273: `peptidase_family`, DIAMOND's best hit to a MEROPS unit) | InterProScan's Pfam, PANTHER, CDD and Gene3D peptidase families (T268); eggNOG-mapper's EC 3.4 numbers and GO terms (T271) | independent assignments in different vocabularies (MEROPS family `M19`, Pfam `PF01244`, EC 3.4.13.19): reconciliation (T279) counts agreement as support for one family-level fact, never two, and maps nothing here. Measured on NC_007199.1's 177 BGC genes (§20.8): the 4 MEROPS families with a full-length hit (S10, M03, M20, M19) each have the Pfam peptidase family of the same MEROPS family on the same gene (PF00450, PF01432, PF01546 + PF07687, PF01244), and 3 of them an eggNOG EC 3.4 number; the fifth, S09 on the alpha/beta-hydrolase AFUA_6G09520, has no peptidase domain in any member (its MEROPS hit covers 7.3 % of the protein and 22.9 % of the unit, so reconciliation counts it at most E4: decision 42, card T340, P16); InterProScan's only other peptidase-named Pfam match, PF01828 "Peptidase A4 family" (MEROPS G01) at E 0.046 on the ankyrin-repeat protein AFUA_6G09800, has no MEROPS hit even at E 10 |
-| S8 and S9 catalytic triads | T277 `subtilase_triad` (PF00082) and `prolyl_oligopeptidase_triad` (PF00326) | MEROPS gives the family (E3), T277 the catalytic site: a MEROPS family whose domain T277 labels `competent` is E2 (§5), reconciliation's to decide (T279), unless its hit covers less than half of its unit (then E4, never E2: card T340, P16); T273 checks no residue. No BGC protein of NC_007199.1 has PF00082 or PF00326, so the two never met there; on the whole Af293 proteome MEROPS names 5 S08 and 47 S09 proteins (§20.8), one of them the kexin AFUA_4G12970 (KEX2-type, the RiPP maturation peptidase the card names) |
+| Peptidase family, MEROPS (T273: `peptidase_family`, DIAMOND's best hit to a MEROPS unit) | InterProScan's Pfam, PANTHER, CDD and Gene3D peptidase families (T268); eggNOG-mapper's EC 3.4 numbers and GO terms (T271) | independent assignments in different vocabularies (MEROPS family `M19`, Pfam `PF01244`, EC 3.4.13.19): reconciliation (T279) counts agreement as support for one family-level fact, never two, and maps nothing here. Measured on NC_007199.1's 177 BGC genes (§20.8): the 4 MEROPS families with a full-length hit (S10, M03, M20, M19) each have the Pfam peptidase family of the same MEROPS family on the same gene (PF00450, PF01432, PF01546 + PF07687, PF01244), and 3 of them an eggNOG EC 3.4 number; the fifth, S09 on the alpha/beta-hydrolase AFUA_6G09520, has no peptidase domain in any member (its MEROPS hit covers 7.3 % of the protein and 22.9 % of the unit, so reconciliation counts it at most E4, and, since T477, names no class from it: decision 42, card T340, P16); InterProScan's only other peptidase-named Pfam match, PF01828 "Peptidase A4 family" (MEROPS G01) at E 0.046 on the ankyrin-repeat protein AFUA_6G09800, has no MEROPS hit even at E 10 |
+| S8, S9 and S10 catalytic triads | T277 `subtilase_triad` (PF00082), `prolyl_oligopeptidase_triad` (PF00326) and `serine_carboxypeptidase_triad` (PF00450, T334, T388; S10 since T477) | MEROPS gives the family (E3), T277 the catalytic site: a MEROPS family whose domain T277 labels `competent` is E2 (§5), reconciliation's to decide (T279), unless its hit covers less than half of its unit (then E4, never E2: card T340, P16) or its best hit is a non-peptidase homologue (E4, never E2: card T477); T273 checks no residue. No BGC protein of NC_007199.1 has PF00082 or PF00326, so those two never met there; its one S10 gene, AFUA_6G00310, has PF00450 `competent` and is E2 since T477 (on the whole genome's BGC genes, AFUA_5G14610 too, §20.9); on the whole Af293 proteome MEROPS names 5 S08 and 47 S09 proteins (§20.8), one of them the kexin AFUA_4G12970 (KEX2-type, the RiPP maturation peptidase the card names) |
 | Transporter class, TCDB (T274: `transporter_tc` / `transporter_substrate`, DIAMOND's best hit to a TCDB protein) | DeepTMHMM2's transmembrane helices (T275, `tm_topology`), eggNOG-mapper's `KEGG_TC` column (T271) and InterProScan's transporter families (T268: Pfam's `PF07690` MFS_1, `PF00083` Sugar_tr, `PF00005` / `PF00664` ABC, ...) | independent facts in different vocabularies: reconciliation (T279) counts agreement as support for one transporter fact, never two, and P7 compares the TC family with the TM count and the ABC domain order. eggNOG-mapper's `KEGG_TC` column is turned into no row (T271): a TC number is TCDB's alone. Measured on NC_007199.1's 177 BGC genes (§21.8): `KEGG_TC` is `-` for all 172 genes eggNOG-mapper annotated; the 13 TCDB family rows on proteins with DeepTMHMM2 helices (6 to 14) each sit on the transporter's own Pfam family or domains (`PF07690` or `PF00083` on the six MFS, `PF00005` + `PF00664` on the ABC-B, `PF13520` on the APC permease, `PF02535` on the ZIP, `PF00230` on the MIP, the P-type ATPase's five domains, `PF04479` RTA1 on the LTE, `PF20684` fungal rhodopsin on the 7DCP), and the other 6 are on proteins with no helix and no transporter domain (two SDR oxidoreductases in `1.A.115` Ayr1, a GRASP in `9.A.48`, a P450 in `2.A.57` through a fusion entry, an FKBP in `8.A.11`, a 4-coumarate-CoA ligase in `4.C.1`): P7's case, card T342, decided (decision 42): P7 checks the family level, so the five in a class that counts as transport (all but the FKBP, TCDB class 8) are P7 conflicts and none of the six is a transporter (§23 item 10). Two proteins with a transporter domain have no row: the best hit misses the family's query coverage (the CDF AFUA_6G00440, 6 helices, `2.A.4` at 38.7 % over 55.3 % of it; the ABC-F ATPase AFUA_6G03580, `PF00005` and no helix, `3.A.1.121` at 27.8 % over 47.8 %) |
 | A-domain substrate, antiSMASH NRPS predictions (T267) | Step 3's `predictor_calls` (antiSMASH, Stachelhaus-NN, MASPR, PARAS) | Step 2 records antiSMASH's call as E4 evidence and runs no predictor; Step 3's calls stay Step 3's |
 
@@ -2439,9 +2459,25 @@ catalytic-integrity annotator's (T277, §16).
    name, kind); every family of the library has one but `S9G` (`family_in_table` false, clan `null`). The catalytic type is
    the family's first letter as the MEROPS glossary names it ("Catalytic type", "Clan"): A aspartic, C cysteine, G
    glutamic, M metallo, N asparagine, P mixed, S serine, T threonine, U unknown; an `I` family is a family of peptidase
-   inhibitors, with no catalytic type. The build writes `merops.faa` (the units named by MERNUM, normalized as §1.5),
+   inhibitors, with no catalytic type. **A non-peptidase homologue** (T477, builder version 2) is a unit whose identifier
+   has a nine as the first digit after the dot (`merops_db.NON_PEPTIDASE_HOMOLOGUE_ID`, `^[A-Z]\d+[A-Z]?\.9\d\d$`: `S33.971`,
+   `C56.972`, `S09.979`): the MEROPS glossary, "Non-peptidase homologue", says "A protein of known sequence that can be
+   placed in a peptidase family but lacks one or more of the expected catalytic residues is described as a non-peptidase
+   homologue. Some non-peptidase homologues are enzymes of other kinds ... In order to classify every human and mouse
+   peptidase homologue, we have used some special MEROPS ID identifiers for non-peptidase homologues in these species.
+   These all have a nine as the first digit after the dot. An example is haptoglobin-1 (S01.972)" (read 2026-10-28,
+   `https://www.ebi.ac.uk/merops/about/glossary.shtml`; the glossary names human and mouse, and no other MEROPS page states
+   the numbering for other organisms). The pinned library applies it to every organism: of its 5,098 units 465 have such an
+   identifier (350 in peptidase families and 115 in inhibitor families; 222 of *Homo sapiens*, 110 of *Mus musculus*, and,
+   among the fungal ones, *S. cerevisiae* GMP synthase C26.957 and *S. pombe* acyl-protein thioesterase S09.952; the
+   brefeldin A esterase S09.951 of *B. subtilis* and the haloalkane dehalogenase S33.990 of *Xanthobacter autotrophicus* are
+   enzymes of other kinds), 465 is also the number of units whose first character after the dot is a nine, and the
+   1,492 identifiers that open with a letter there (`S01.A33`, an uncharacterized peptidase of a model organism) are not
+   flagged. The flag is FunSuite's reading of that convention, applied to the identifier alone and recorded as the unit's
+   `non_peptidase_homologue`. The build writes `merops.faa` (the units named by MERNUM, normalized as §1.5; the same bytes as builder version 1's),
    `merops.refs.tsv` (`<MERNUM>\t<json>`, the keys of `merops_db.METADATA_KEYS`) and `merops.dmnd` (`diamond makedb`), then
    `manifest.json` (the builder version, DIAMOND's version, the pins, parse counts, the units per catalytic type, the
+   `non_peptidase_homologue_units` with the rule and their count per kind of family, the
    sha256 of the FASTA and the metadata, every file's size); everything lands only once all of it is built, and the
    downloads are deleted. The pre-flight (`merops`, the annotator's `required_tools`) verifies DIAMOND and that the manifest
    names this builder, this release and these pins and that every file has the recorded size; nothing runs. `current_release`
@@ -2455,20 +2491,23 @@ catalytic-integrity annotator's (T277, §16).
    (`t_coverage`). The annotator writes every best hit; reconciliation, not the annotator, counts a family from a hit
    under half of its unit at most E4 (decision 42, card T340: P16, §23 item 9).
 4. **Rows** (`peptidase_family`, `sequence_similarity`, `tool` `DIAMOND`, `method` `upstream:diamond@<version>`, `db_name`
-   `MEROPS`, `db_version` `12.5`, level hint **E3**, §5: a MEROPS family without a verified catalytic site). One row per
+   `MEROPS`, `db_version` `12.5`, level hint **E3**, §5: a MEROPS family without a verified catalytic site; **E4** when the
+   best hit is a non-peptidase homologue, T477, item 9). One row per
    protein with a hit, from its **best hit** (highest bit score, then lowest E-value, then MERNUM): `feature_id` the MEROPS
    family (`S09`), `feature_label` the family and its name when the family table gives one (`S09 prolyl oligopeptidase`),
    `q_start`/`q_end`, `score` the bit score, `evalue`, `identity`, `q_coverage` and `t_coverage` (DIAMOND's `qcovhsp` and
    `scovhsp`/100). Qualifiers: `database`, `release`, the unit hit's metadata (`mernum`, `merops_id`, `name`, `organism`,
    `family`, `subfamily`, `family_name`, `family_kind`, `family_in_table`, `clan`, `subclan`, `catalytic_type`,
-   `inhibitor`, `unit_kind`, `unit_text`, `unit_ranges`, `source_accession`, `length`), `catalytic_type_rule`, `rank`,
+   `inhibitor`, `non_peptidase_homologue` (T477), `unit_kind`, `unit_text`, `unit_ranges`, `source_accession`, `length`),
+   `catalytic_type_rule`, `rank`,
    `best_hit_rule`, `s_start`, `s_end`, `q_length`, `s_length`, `alignment_length`, `targets` (DIAMOND's targets, at most
    five), `families_hit` and `other_family_hit` (every family among them), `second_best` (the next target: its MERNUM,
-   MEROPS identifier, name, organism, family, clan, catalytic type, inhibitor flag, bit score, E-value, identity, positions,
-   unit coverage and `same_family`; `null` with one target) and `level_rule`. A protein without a hit gets no row (§3.3
+   MEROPS identifier, name, organism, family, clan, catalytic type, inhibitor and non-peptidase-homologue flags, bit score,
+   E-value, identity, positions, unit coverage and `same_family`; `null` with one target) and `level_rule`. A protein without a hit gets no row (§3.3
    rule 4).
 5. **Coverage and wiring.** `metadata.annotator_summaries.merops`: the genes in scope and with a row, the genes per family,
-   clan and catalytic type (an inhibitor unit counted as `inhibitor`), the genes with an inhibitor unit, the genes whose
+   clan and catalytic type (an inhibitor unit counted as `inhibitor`), the genes with an inhibitor unit, the genes whose best
+   hit is a non-peptidase homologue (`genes_with_non_peptidase_homologue_hit`, T477), the genes whose
    targets name another family, the level hint, the rows, and `diamond` (version, options, release, proteins searched now
    and from the cache, hits now, wall time). One tool run, `DIAMOND`, with the database `MEROPS` (release `12.5`, `pinned`,
    the sha256 of the pinned `meropsscan.lib`). The cache key holds DIAMOND's version, the options, the release, the sha256
@@ -2478,8 +2517,8 @@ catalytic-integrity annotator's (T277, §16).
    `metadata.parameters.bgc_annotate.merops` records the release, the library and its sha256 and the options. The
    standalone `funsuite merops` (Snakemake adapter `merops`, `timeouts.merops`) searches a sample's BGC proteins, writing
    `<sample>/merops/` (`merops.tsv`: one line per protein with a family, its locus tags and BGCs, family, subfamily, clan,
-   catalytic type, inhibitor flag, the unit hit, identity, coverages, E-value, bit score, positions, the second-best
-   target and the families hit; `merops.json`; DIAMOND's table in `raw/`), or the proteins of `--fasta` into `--output`.
+   catalytic type, inhibitor flag, non-peptidase-homologue flag, the unit hit, identity, coverages, E-value, bit score,
+   positions, the second-best target and the families hit; `merops.json`; DIAMOND's table in `raw/`), or the proteins of `--fasta` into `--output`.
 6. **Not done.** MEROPS's active-site residues (`msd_actsite.txt`, the batch BLAST's "active site residues") are not read:
    catalytic sites are T277's, on its cited rules. The annotator has no benchmark copy (§5 rule 5): none of the gold set's
    167 leakage proteins is a unit of the library, by accession or by sequence key (checked 2026-10-21); the ≥ 95 % neighbour
@@ -2490,7 +2529,7 @@ catalytic-integrity annotator's (T277, §16).
    additional restrictions on the use or redistribution of the data available via its Data Resources and Tools other than
    those provided by the original data owners" and expect attribution; the files carry no header of their own. The licence
    permits downloading, using and redistributing the data under its terms, so setup downloads them, and the test fixture
-   (`tests/fixtures/annotation/merops/`) holds 37 units of the library and 13 statements of the family table, unchanged but
+   (`tests/fixtures/annotation/merops/`) holds 44 units of the library and 15 statements of the family table, unchanged but
    for their line ends, with the notice in its README and `NOTICE` and the licence's text (`COPYING.LIB`: version 2, whose
    title the page names; the link serves LGPL-3.0 today). A copyleft licence for data is flagged for decision 13's
    review. Cite Rawlings et al. 2018 (Nucleic Acids Res. 46:D624, doi:10.1093/nar/gkx1134), the reference the MEROPS home
@@ -2516,6 +2555,35 @@ catalytic-integrity annotator's (T277, §16).
    metallo 84, cysteine 60, threonine 19, aspartic 9, glutamic 3, mixed 1, and 7 inhibitor units (among them the
    *Aspergillus* elastase inhibitor AFUA_3G14940, I78, at 100 %); S08 5 (the kexin AFUA_4G12970 among them, KEX2-type,
    S08.070 at 56.6 %), S09 47, S10 11; 33 rows cover less than half of their unit.
+
+9. **Non-peptidase homologues (card T477, the annotation pack of 2026-10-28, board decision 58).** A best hit whose MEROPS
+   identifier is `X.9nn` (item 2) says the protein is placed in a peptidase family and is not shown to be a peptidase, and
+   until T477 the annotator wrote it as any family (E3, `inhibitor` false) and reconciliation named the class `peptidase`
+   from it: three Af293 proteins are an epoxide hydrolase (S33.971), an FGAM synthase (C56.972) and an acetylcholinesterase
+   (S09.979), and S09 and S33 are the alpha/beta-hydrolase folds that are common tailoring enzymes in BGCs. Now the row is
+   labelled `<family> non-peptidase homologue`, its qualifier `non_peptidase_homologue` is `true`, its level hint is **E4**
+   and its `level_rule` says why; the qualifier is on every row (`false` for a peptidase unit and for an inhibitor unit),
+   and `second_best` carries its target's own flag (the best hit decides the row: a protein whose best hit is a peptidase
+   unit and whose second best a homologue is a peptidase row). Setup is a rebuild: the pre-flight refuses an installation of
+   builder version 1 and names `funsuite setup --tools merops` (2 MB, seconds; `merops.faa` and `merops.dmnd` are the same
+   bytes, `merops.refs.tsv` gains the key), and the annotator's cache key (builder version 2, rows version 2) searches every
+   protein again. What reconciliation does with it is P16's (§6.2). *Measured* (2026-10-28, this host, the Af293 results tree
+   `GCF_000002655.1` of 2026-10-23, 1,065 BGC proteins; the other annotators from their caches, MEROPS searched again with
+   the rebuilt database in 2 s, base `5e4fd9b9` against the branch with the same annotators and nothing else changed):
+   **5 of the 29 MEROPS best hits are non-peptidase homologues** (AFUA_4G03260 and AFUA_4G03270, S33.971, epoxide hydrolase,
+   over 22.0 % and 29.5 % of the unit; AFUA_5G02720, C56.972, 97 %; AFUA_7G01180, S09.979, 94.6 %; AFUA_8G01700, S33.990,
+   haloalkane dehalogenase, 41.0 %); the rebuilt library holds 465 such units (350 peptidase families, 115 inhibitor
+   families). Of the 1,066 genes 11 change, each by this card: the four homologue genes whose class was `peptidase`
+   (AFUA_4G03260, AFUA_4G03270, AFUA_5G02720, AFUA_7G01180) lose it, and AFUA_5G02720 and AFUA_7G01180 the role
+   `other_enzymatic` (both are `unknown_conserved` at E3 by their other rows, AFUA_7G01180 with the class TCDB class 8
+   accessory factor its TCDB row gives); AFUA_8G00530, whose only class source was
+   an S09 family over 40.8 % of its unit, loses it (capped rows name no class); AFUA_3G13760, AFUA_6G09520, AFUA_8G00570
+   and AFUA_8G01700 lose the "Other classes in its evidence: peptidase" of their summary and keep their alpha/beta-hydrolase
+   class and `tailoring` role; and the two S10 carboxypeptidases AFUA_6G00310 and AFUA_5G14610 (PF00450 `competent`) rise
+   from E3 to E2 (levels E2 27 to 29, E3 1,001 to 999; `other_enzymatic` 52 to 50 and `unknown_conserved` 507 to 509). The
+   P1 conflict of AFUA_5G02720 (its Swiss-Prot reference of EC 6.3.5.3 against the class peptidase, EC 3.4.) goes with its
+   class, which the unit tests reproduce with the real numbers; the reference rows themselves were not in this run
+   (`reference_homology` needs a database rebuilt by T445's builder, which this host has not run).
 
 ## 21. The TCDB annotator (`tcdb`, T274)
 
@@ -2996,7 +3064,10 @@ is a `failed` tool run with the reason and a warning, and the report then has no
    from a hit whose unit coverage `t_coverage` is under 0.5 counts at most E4, so it gives no role and no E2, and the
    gene's summary says "MEROPS family S09 counts at most E4: its best hit covers 22.9 % of its MEROPS unit, under the
    floor of 0.5 (card T340)."; `null` turns the floor off, every best hit an E3 family as T273 built it; T282 calibrates
-   it), `reconcile_p7_family_level` (**true**, decided: decision 42, card T342's option A; P7 checks TC family rows as well
+   it), `reconcile_class_from_capped_rows` (**false**, the annotation pack's card T477, board decision 58: a MEROPS family
+   that the floor capped at E4 names no protein class, so a gene whose only class source was such a row has none and is
+   `unknown_conserved`; its row still counts at E4 for the level and the summary still says "MEROPS family S09 counts at
+   most E4 ...": `true` lets the capped row name the class as T340 built it), `reconcile_p7_family_level` (**true**, decided: decision 42, card T342's option A; P7 checks TC family rows as well
    as subfamily rows, so a TC family of a class that counts as transport, on a protein with no transmembrane segment, is
    a P7 conflict and gives no transport role, §6.2 P7; `false` checks subfamily rows only),
    `reconcile_ignored_reference_databases` and `reconcile_ignored_annotators` (`[]`; T336 would ignore `FunBGCs`, T338

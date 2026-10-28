@@ -3030,6 +3030,7 @@ def test_bgc_annotate_runs_at_the_same_time_as_chemical_structure_and_reaches_th
             "p450_project_group_min_coverage": 0.80,
             # T279: reconciliation's switches of the open decision cards, at the spec's behaviour
             "reconcile_merops_min_unit_coverage": 0.5,  # T340, decided (decision 42)
+            "reconcile_class_from_capped_rows": False,  # T477 (annotation pack, decision 58)
             "reconcile_p7_family_level": True,  # T342, decided (decision 42)
             "reconcile_ignored_reference_databases": [],  # T336
             "reconcile_ignored_annotators": [],  # T338
@@ -3495,6 +3496,7 @@ def test_the_bgc_annotate_record_and_command_name_the_defaults_and_the_jobs_cpus
             "p450_project_group_min_coverage": 0.80,
             # T279: reconciliation's switches of the open decision cards, at the spec's behaviour
             "reconcile_merops_min_unit_coverage": 0.5,  # T340, decided (decision 42)
+            "reconcile_class_from_capped_rows": False,  # T477 (annotation pack, decision 58)
             "reconcile_p7_family_level": True,  # T342, decided (decision 42)
             "reconcile_ignored_reference_databases": [],  # T336
             "reconcile_ignored_annotators": [],  # T338

@@ -6,7 +6,8 @@ Usage (from the repository root, with the funsuite package importable)::
         <meropsscan.lib> <family.sql> tests/fixtures/annotation/merops
 
 ``<results>/<sample>`` holds the BGC Mining report, its GenBank and a ``funsuite bgc-annotate`` run with ``merops``
-(``bgc_annotate/raw/merops/<chunk>/diamond_merops.tsv``); ``<proteome.faa>`` and ``<proteome table>`` are a protein FASTA
+(``bgc_annotate/raw/merops/<chunk>/diamond_merops.tsv``, one directory a chunk of 500 proteins; the sample of T477 is the
+whole of Af293, ``GCF_000002655.1``, which holds every :data:`KEEP_BGC` protein); ``<proteome.faa>`` and ``<proteome table>`` are a protein FASTA
 named by locus tag and ``funsuite merops --fasta``'s DIAMOND table for it (``<output>/raw/diamond_merops.tsv``);
 ``<meropsscan.lib>`` and ``<family.sql>`` are the two pinned files of ``merops_db`` as downloaded.
 
@@ -37,8 +38,12 @@ from funsuite_bgc_np.merops_db import LIBRARY_ENCODING, parse_header
 
 _STATEMENT = re.compile(r"^INSERT INTO family \([^)]*\) VALUES \('([^']*)'", re.IGNORECASE)
 
-#: BGC proteins of A. fumigatus Af293 chromosome 6 (README.md says what each one shows).
+#: BGC proteins of A. fumigatus Af293 (README.md says what each one shows): seven of chromosome 6 and, since T477, the three
+#: whose best hit is a MEROPS non-peptidase homologue (identifier X.9nn): S33.971 (an epoxide hydrolase), C56.972 (an FGAM
+#: synthase) and S09.979 (an acetylcholinesterase).
 KEEP_BGC: tuple[str, ...] = (
+    "AFUA_4G03270",
+    "AFUA_5G02720",
     "AFUA_6G00310",
     "AFUA_6G08640",
     "AFUA_6G09520",
@@ -46,6 +51,7 @@ KEEP_BGC: tuple[str, ...] = (
     "AFUA_6G09630",
     "AFUA_6G09650",
     "AFUA_6G09800",
+    "AFUA_7G01180",
 )
 #: Proteins of the whole Af293 proteome outside any BGC: a kexin (S08, the KEX2-type peptidase of the card) and an
 #: inhibitor unit's best hit.
@@ -89,15 +95,16 @@ def main(sample: Path, proteome: Path, proteome_table: Path, library: Path, fami
     proteins = {tag: scope.proteins[scope.genes[tag].seq_key].translation for tag in KEEP_BGC}
     others = _fasta(proteome)
     proteins.update({tag: others[tag] for tag in KEEP_PROTEOME})
-    keys = {sequence_key(sequence): tag for tag, sequence in proteins.items()}
     bgcs: dict[str, list[str]] = {}
     for tag in KEEP_BGC:
         for bgc in scope.genes[tag].bgc_ids:
             bgcs.setdefault(bgc, []).append(tag)
 
-    (chunk,) = sorted((sample / "bgc_annotate" / "raw" / "merops").glob("*/diamond_merops.tsv"))
-    rows = [line for line in chunk.read_text(encoding="utf-8").splitlines() if keys.get(line.split("\t")[0]) in KEEP_BGC]
+    chunks = sorted((sample / "bgc_annotate" / "raw" / "merops").glob("*/diamond_merops.tsv"))
+    tables = [line for chunk in chunks for line in chunk.read_text(encoding="utf-8").splitlines()]
     by_tag = {tag: sequence_key(seq) for tag, seq in proteins.items()}
+    # the rows of each BGC protein in the order of KEEP_BGC (the order of the tables does not depend on the chunking)
+    rows = [line for tag in KEEP_BGC for line in tables if line.split("\t")[0] == by_tag[tag]]
     for line in proteome_table.read_text(encoding="utf-8").splitlines():
         query, rest = line.split("\t", 1)
         if query in KEEP_PROTEOME:
