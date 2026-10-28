@@ -4,14 +4,16 @@ Real upstream output that the parser and wrapper tests are bound to. Every direc
 a wrapped tool actually wrote, never a hand-written approximation. Its own `README.md` records
 the provenance: tool version or clone commit, input, exact command, run date, and which files
 were left out and why. Synthetic inputs (mock BGCs, generated GenBank records) are built inside
-the tests themselves, not stored here. One directory holds reference data instead of a tool's
+the tests themselves, not stored here. Two directories hold reference data instead of a tool's
 output: `annotation/`, records selected from two databases (MIBiG 4.0, UniProtKB/Swiss-Prot) by
 its own script from pinned, checksummed files; its README gives the sources, the rules and the
-licences.
+licences; and `af293/`, the audit's curated ground truth of *A. fumigatus* Af293 with its citations
+(a change to it is a pull request that carries its citation).
 
 | directory | upstream output | tests |
 | --- | --- | --- |
 | [`annotation/`](annotation/README.md) | the BGC Annotate gold set (T264): 151 fungal genes labelled by their MIBiG 4.0 gene-function category mapped to a role, 8 Swiss-Prot negative controls and 8 class exemplars (`gold/gold_expected.tsv`, `curation_status=auto` until the user's review), the leakage list of the benchmark, and `tiny.faa`, 21 proteins (one per class the annotators need) named by sequence key; written by `make_gold_set.py` | `test_annotation_fixtures.py` |
+| [`af293/`](af293/README.md) | the Af293 ground truth (T459): the audit's 21 characterised clusters (`af293_ground_truth.csv`: its 19 columns unchanged, then the evidence class `experimentally_bounded` / `literature_gene_set` / `not_stated`, the scoring use, and what T459 checked against RefSeq, Crossref and MIBiG 4.0), the RefSeq extents of their 158 locus tags (`af293_locus_tags.tsv`, written by `build_locus_tags.py` from GCF_000002655.1's GFF3), every coordinate 1-based inclusive; reference data, not a tool's output | `test_af293_ground_truth.py` |
 | [`antismash/`](antismash/README.md) | antiSMASH 8.0.4 JSON slice and `region001.gbk` (*A. fumigatus* Af293, gliotoxin region) | `test_consolidation.py`, `test_consolidator.py`, `test_chemical_structure.py` |
 | [`annotation/antismash_harvest/`](annotation/antismash_harvest/README.md) | antiSMASH 8.0.4 13-toggle (`full`) run of *A. fumigatus* Af293 chromosome 6, trimmed by `trim_antismash_json.py` to ten genes of five regions and two genes outside them: all 22 modules the run wrote, each cut to those genes and to two ranked references per region, the domain features without their translations (183 KB) | `test_annotation_antismash_harvest.py` (T267) |
 | [`annotation/interproscan_ingest/`](annotation/interproscan_ingest/README.md) | the genome-wide InterProScan 6.0.3.0 run (every free member and SignalP 6) of 37 proteins of *A. fumigatus* Af293 chromosome 6 and the SMIPS run on it, trimmed by `trim_interproscan_run.py` to five proteins, without the PROSITE, SMART and SignalP matches (licences, README): the run's record, JSON, TSV and proteome, SMIPS's anchor table, proteome and record | `test_annotation_interproscan.py` (T268) |
