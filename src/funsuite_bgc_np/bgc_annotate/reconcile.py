@@ -1147,6 +1147,19 @@ def call_protein(
         shown = ", ".join(sorted(names)[:3]) + (f" and {len(names) - 3} more" if len(names) > 3 else "")
         notes.append(f"Characterized reference{'s' if len(names) > 1 else ''} {shown} not E1: {reason}.")
 
+    # T445: a reference at the E1 identity and coverages whose experiments are not of an activity is E3; the summary says why
+    # (the annotator wrote the reason on the row: its Swiss-Prot entry has experimental evidence of cluster membership, a
+    # phenotype or a localisation). Said only for a gene that has no E1 reference, so a confirmed gene carries no noise.
+    withheld_key = p1.get("e1_withheld_qualifier")
+    if withheld_key and not e1_rows:
+        withheld: dict[str, list[str]] = {}
+        for row in rows:
+            if row.feature_type == p1["feature_type"] and row.qualifiers.get(withheld_key):
+                withheld.setdefault(str(row.qualifiers[withheld_key]), []).append(_row_name(row))
+        for reason, names in sorted(withheld.items()):
+            shown = ", ".join(sorted(names)[:3]) + (f" and {len(names) - 3} more" if len(names) > 3 else "")
+            notes.append(f"Characterized reference{'s' if len(names) > 1 else ''} {shown} not E1: {reason}.")
+
     # E2 (§5, P16): a specialized classifier's family whose domain, and the gene, are competent.
     e2_rows: list[Row] = []
     sources = res.policy("P16").get("e2_sources") or {}

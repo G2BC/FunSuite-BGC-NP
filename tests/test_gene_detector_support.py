@@ -273,11 +273,12 @@ def test_the_result_does_not_depend_on_the_order_of_the_predictions():
         assert {g: _support(g, shuffled) for g in GENES} == reference
 
 
-def test_the_support_carries_its_method_and_no_core_field():
+def test_the_support_carries_its_method_and_leaves_the_core_to_the_core_rule():
     support = _support("g4", _predictions())
     assert support.method == GENE_SUPPORT_METHOD == "funsuite-heuristic:gene-detector-support"
-    # part (b)'s fields are not here: this record never says whether a gene is in a core extent
-    assert set(support.model_dump()) == {"method", "support_types", "tier_types", "detectors"}
+    # the support rule never says whether a gene is in the core extent: that is core_extent's (T443 part b), written after
+    assert set(support.model_dump()) == {"method", "support_types", "tier_types", "detectors", "in_core", "core_basis"}
+    assert support.in_core is None and support.core_basis is None
 
 
 # ------------------------------------------------------------------------------
@@ -298,13 +299,14 @@ def test_every_gene_of_the_envelope_has_a_vector_and_nothing_else_moved(monkeypa
     # the same merge with the vector switched off is the same report but for that one field
     monkeypatch.setattr("funsuite_bgc_np.consolidation.merger.compute_gene_support", lambda *a, **k: None)
     off = _merge(_predictions())
-    assert all(g.detector_support is None for g in off.genes)
+    assert all(not g.detector_support.support_types for g in off.genes)  # the core rule alone wrote an empty record
+    # ... and the core is made from the vector (a gene with two detector types is in it), so it goes with it
     with_vector = bgc.model_dump()
-    for gene in with_vector["genes"]:
-        del gene["detector_support"]
     without = off.model_dump()
-    for gene in without["genes"]:
-        del gene["detector_support"]
+    for dump in (with_vector, without):
+        del dump["core"]
+        for gene in dump["genes"]:
+            del gene["detector_support"]
     assert with_vector == without
 
 

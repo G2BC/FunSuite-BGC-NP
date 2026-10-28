@@ -13,10 +13,13 @@ into the asset root ``FUNSUITE_REFHITS_DIR`` (default ``third_party/refhits``):
   tailoring reactions with their evidence codes (all but ``Inference from genomic data and chemical structure`` are
   experimental) and the organism's kingdom.
 * **Swiss-Prot Fungi**, UniProtKB/Swiss-Prot release 2026_03 (CC BY 4.0), the fungal taxonomic division: every
-  reviewed fungal entry with its function (``FUNCTION``), its EC numbers and whether either carries ``ECO:0000269``
-  (experimental evidence). The division file is replaced at every UniProt release, so when the current release is no
-  longer 2026_03 the same entries are read from that release's archive (``previous_releases``), and the database built
-  from them is checked against the sha256 of the one built from the division file.
+  reviewed fungal entry with its function (``FUNCTION``), its EC numbers and its experimental evidence **read per claim**
+  (T445, :mod:`funsuite_bgc_np.refhits_claims`): an entry is ``experimental`` only when a FUNCTION sentence of the category
+  ``activity`` or a CATALYTIC ACTIVITY line carries ``ECO:0000269``; cluster membership, phenotype and localisation
+  claims with experimental evidence are kept as ``experimental_claims`` and give E3 at most. The division file is replaced
+  at every UniProt release, so when the current release is no longer 2026_03 the same entries are read from that release's
+  archive (``previous_releases``), and the database built from them is checked against the sha256 of the one built from
+  the division file.
 * **FunBGCs** (the Matsuda group's manually curated fungal BGCs), the protein table ``funbgcex/data/proteins.csv`` of
   the FunBGCeX repository at a pinned commit, under that repository's MIT licence (``LICENSE``, Yudai Matsuda): each
   protein with its curated name, organism, FBGC/FPROT entry and metabolite. FunBGCs records no per-protein evidence, so
@@ -53,6 +56,7 @@ from importlib import resources
 from pathlib import Path
 from typing import Any, BinaryIO
 
+from . import refhits_claims as claims_mod
 from .annotation_contract import NoUsableTranslation, normalize_translation, sequence_key
 from .defaults import available_cpus
 from .mibig_blast import MIBIG_BLAST_ENV_FILE, MIBIG_BLAST_ENV_NAME, MIBIG_BLAST_ENV_VAR, resolve_binary
@@ -66,7 +70,7 @@ TOOL = "refhits"
 REFHITS_DIR = "refhits"
 #: The version of the parsing and building rules below: in the manifest and the annotator's cache key, so a change
 #: rebuilds the databases (the pre-flight asks for it) and annotates every protein again.
-BUILDER_VERSION = "1"
+BUILDER_VERSION = "2"
 USER_AGENT = "FunSuite-BGC-NP"
 SETUP_HINT = f"Run 'funsuite setup --tools {TOOL}' (nothing is downloaded or built at run time)."
 MANIFEST_FILE = "manifest.json"
@@ -220,7 +224,7 @@ SWISSPROT_FUNGI = ReferenceSource(
     ),
     built_sha256={
         "faa": "6f19c51b44a7d1fd9d34d4bc578c0bd2cf2ec744c2064bb30722408d9eadbf03",
-        "refs": "d8554a5b0a875316ead8e5264caef3ab2990877c3335bd661366bd746abcf6a0",
+        "refs": "d7dd5cbdbdd7f74f15d3ea666ffa47e060988a0ed2e40b49ee7a2edf98455b0d",  # T445 (builder version 2): the claim-level metadata; the pin of builder version 1 was d8554a5b...
     },
 )
 FUNBGCS_COMMIT = "654b43f3058b0a260edbc4f9ec5766bc11d1a531"
@@ -262,7 +266,11 @@ class Reference:
 
 
 #: The metadata every reference carries (``None`` / ``[]`` where its source records nothing), the keys a ``ref_hit``
-#: row's qualifiers copy (spec §17).
+#: row's qualifiers copy (spec §17). ``experimental`` is what E1 needs: an experimental record of the reference's own
+#: activity (MIBiG: a gene function with evidence; MITE: a reaction evidence code other than inference; Swiss-Prot since
+#: T445: an experimentally evidenced ``activity`` claim or CATALYTIC ACTIVITY line). ``experimental_claims`` (Swiss-Prot
+#: only, ``None`` for the sources that are not read per claim) lists the claim categories with experimental evidence, and
+#: ``activity_claims`` the evidencing activity claims.
 METADATA_KEYS: tuple[str, ...] = (
     "database",
     "release",
@@ -276,6 +284,8 @@ METADATA_KEYS: tuple[str, ...] = (
     "taxon_is_fungal",
     "experimental",
     "experimental_basis",
+    "experimental_claims",
+    "activity_claims",
     "mibig_accession",
     "mibig_category",
     "mite_accession",
@@ -581,7 +591,6 @@ def parse_mite(zip_path: Path) -> tuple[list[Reference], ParseStats]:
 # ---- Swiss-Prot
 
 _EVIDENCE_TAG = re.compile(r"\s*\{(ECO:[^}]*)\}")
-_PUBMED_269 = re.compile(r"ECO:0000269\|PubMed:(\d+)")
 
 
 def _swissprot_entries(lines: Iterable[str]) -> Iterator[dict[str, list[str]]]:
@@ -599,19 +608,7 @@ def _swissprot_entries(lines: Iterable[str]) -> Iterator[dict[str, list[str]]]:
         entry.setdefault(line[:2], []).append(line[5:].rstrip("\n"))
 
 
-def _comment_blocks(cc_lines: Sequence[str]) -> list[tuple[str, str]]:
-    """``(topic, text)`` of every ``-!-`` comment of an entry (the copyright block left out)."""
-    blocks: list[tuple[str, str]] = []
-    for line in cc_lines:
-        if line.startswith("-!- "):
-            topic, _, text = line[4:].partition(":")
-            blocks.append((topic.strip(), text.strip()))
-        elif line.startswith("---") or line.startswith("Copyrighted") or line.startswith("Distributed"):
-            continue
-        elif blocks:
-            topic, text = blocks[-1]
-            blocks[-1] = (topic, f"{text} {line.strip()}".strip())
-    return blocks
+_comment_blocks = claims_mod.comment_blocks
 
 
 def _without_evidence(text: str) -> str:
@@ -641,18 +638,26 @@ def swissprot_reference(entry: Mapping[str, list[str]]) -> Reference | None:
         for match in re.finditer(r"EC=([0-9n.\-]+)", text):
             if match.group(1) not in ec:
                 ec.append(match.group(1))
-    function_experimental = any("ECO:0000269" in text for text in functions)
-    catalytic_experimental = any("ECO:0000269" in text for text in catalytic)
+    # T445: the evidence is read per claim. ``experimental`` is an experimentally evidenced activity (a FUNCTION sentence
+    # of the category ``activity`` or a CATALYTIC ACTIVITY line with ECO:0000269); an EC number with ECO:0000269 is no
+    # activity claim and cluster membership, phenotype and localisation claims are qualifiers (``experimental_claims``).
+    claims = claims_mod.claims_of_entry(entry)
+    summary = claims_mod.summarize(claims)
     basis = [
         label
         for label, flag in (
-            ("Swiss-Prot FUNCTION with ECO:0000269", function_experimental),
-            ("Swiss-Prot EC number with ECO:0000269", ec_experimental),
-            ("Swiss-Prot CATALYTIC ACTIVITY with ECO:0000269", catalytic_experimental),
+            (
+                "Swiss-Prot FUNCTION activity sentence with ECO:0000269",
+                any(c.section == claims_mod.FUNCTION and c.category == claims_mod.ACTIVITY and c.experimental for c in claims),
+            ),
+            (
+                "Swiss-Prot CATALYTIC ACTIVITY with ECO:0000269",
+                any(c.section == claims_mod.CATALYTIC_ACTIVITY and c.experimental for c in claims),
+            ),
         )
         if flag
     ]
-    pubmed = sorted({pmid for text in (*functions, *catalytic, de) for pmid in _PUBMED_269.findall(text)}, key=int)
+    pubmed = list(summary.activity_pubmed)
     gene_names = re.findall(r"Name=([^;{]+)", " ".join(entry.get("GN", [])))
     organism = " ".join(entry.get("OS", [])).strip().rstrip(".")
     taxon = re.search(r"NCBI_TaxID=(\d+)", " ".join(entry.get("OX", [])))
@@ -677,8 +682,10 @@ def swissprot_reference(entry: Mapping[str, list[str]]) -> Reference | None:
             organism=organism or None,
             taxon_id=taxon.group(1) if taxon else None,
             taxon_is_fungal=True,
-            experimental=bool(basis),
+            experimental=summary.experimental,
             experimental_basis=basis,
+            experimental_claims=list(summary.experimental_categories),
+            activity_claims=list(summary.activity_claims),
             source_details={
                 "entry_name": entry_name,
                 "secondary_accessions": accessions[1:],
@@ -686,6 +693,9 @@ def swissprot_reference(entry: Mapping[str, list[str]]) -> Reference | None:
                 "sequence_version": sequence_version.group(1) if sequence_version else None,
                 "gene_names": [name.strip() for name in gene_names],
                 "experimental_pubmed": pubmed,
+                "ec_with_experimental_evidence": ec_experimental,
+                "rhea_experimental": list(summary.rhea_experimental),
+                "claims": dict(summary.counts),
             },
         ),
         accessions=tuple(accessions),
@@ -1203,6 +1213,8 @@ def build_databases(
                 "fasta_sha256": built["faa"],
                 "refs_sha256": built["refs"],
             }
+            if source.key == SWISSPROT_FUNGI.key:
+                databases[source.key]["claim_patterns"] = claim_patterns_record()
         benchmark = _build_benchmark(staging, parsed, databases, threads, version, reporter)
         manifest = {
             "tool": TOOL,
@@ -1223,6 +1235,17 @@ def build_databases(
         for path in sorted(staging.iterdir()):
             os.replace(path, root / path.name)
     return manifest
+
+
+def claim_patterns_record() -> dict[str, str]:
+    """The patterns file the Swiss-Prot claims were read with (T445), as the manifest records it."""
+    patterns = claims_mod.load_patterns()
+    return {
+        "file": f"src/funsuite_bgc_np/resources/refhits/{claims_mod.PATTERNS_FILE}",
+        "version": patterns.version,
+        "sha256": patterns.sha256,
+        "curation_status": patterns.curation_status,
+    }
 
 
 def _parse(source: ReferenceSource, paths: Sequence[Path]) -> tuple[list[Reference], ParseStats]:
@@ -1392,6 +1415,11 @@ def manifest_problems(manifest: Mapping[str, Any], root: Path) -> list[str]:
                 errors.append(f"{path} is missing")
             elif sizes.get(name) != path.stat().st_size:
                 errors.append(f"{path} is not the file its manifest records")
+    recorded = ((databases.get(SWISSPROT_FUNGI.key) or {}).get("claim_patterns") or {}).get("sha256")
+    if recorded != claims_mod.load_patterns().sha256:
+        errors.append(
+            f"the Swiss-Prot claims of {root} were read with other claim patterns than the package's {claims_mod.PATTERNS_FILE} (T445)"
+        )
     benchmark = manifest.get("benchmark") or {}
     if benchmark.get("leakage_sha256") != leakage_sha256():
         errors.append(f"the benchmark databases of {root} were built from another leakage list than the package's {LEAKAGE_FILE}")

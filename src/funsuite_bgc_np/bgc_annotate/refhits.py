@@ -8,8 +8,11 @@ proteins of every BGC Mining tool) against the four reference databases ``funsui
 2.2.8). Every hit is one ``ref_hit`` row (``upstream:diamond@<version>``: identity, coverages, E-value and bit score are
 DIAMOND's own), whose qualifiers carry the reference's metadata as its source records it: database, name, function, EC
 numbers, MIBiG accession and gene-function category, MITE reactions, ``taxon_is_fungal`` and ``experimental`` (MIBiG:
-a gene function recorded with evidence; MITE: a reaction evidence code other than inference; Swiss-Prot: a FUNCTION or
-EC/CATALYTIC ACTIVITY with ``ECO:0000269``; FunBGCs: never, it records no per-protein evidence).
+a gene function recorded with evidence; MITE: a reaction evidence code other than inference; Swiss-Prot, read per claim
+since T445: a FUNCTION sentence of the category ``activity`` or a CATALYTIC ACTIVITY line with ``ECO:0000269``, where an
+entry whose experiments only show cluster membership, a phenotype or a localisation, or whose EC number alone has the
+evidence, is not experimental and carries ``experimental_claims`` and an ``e1_withheld`` reason instead; FunBGCs: never,
+it records no per-protein evidence).
 
 Level hints (spec §5, thresholds in ``TOOL_DEFAULTS["bgc_annotate"]``, calibrated by T282): ``E1`` for a hit to an
 experimental reference at identity >= 0.50 with query and target coverage >= 0.80 (an **E1 candidate**: it becomes a
@@ -50,7 +53,7 @@ TOOL = "DIAMOND"
 REF_HIT = "ref_hit"
 #: The version of the row rules below (level hints, qualifiers): in the cache key, so a change annotates every protein
 #: again.
-ROWS_VERSION = "1"
+ROWS_VERSION = "2"  # 2 (T445): the ``e1_withheld`` qualifier and the claim-level ``experimental``
 LEVEL_NOTE = (
     "E1 is a candidate until reconciliation (T279: class consistency, the P450 identity of P1) and integrity (T277) "
     "confirm it (spec §5)"
@@ -75,6 +78,36 @@ def level_hint(identity: float, q_coverage: float, t_coverage: float, experiment
     if identity >= thresholds["e3_min_identity"]:
         return "E3"
     return "E4"
+
+
+#: How a claim category reads in the reason a reference is not an E1 reference (T445).
+CLAIM_WORDS: Mapping[str, str] = {
+    "activity_hedged": "a hedged statement of an activity",
+    "pathway_membership": "membership of a pathway or gene cluster",
+    "phenotype": "a phenotype",
+    "localisation": "its localisation",
+    "other": "other statements",
+}
+
+
+def e1_withheld(
+    meta: Mapping[str, Any], identity: float, q_coverage: float, t_coverage: float, thresholds: Mapping[str, float]
+) -> str | None:
+    """T445: why a hit at the E1 identity and coverages is not an E1 candidate although its reference has experimental
+    evidence: the evidence is of other claims than an activity (``None`` when there is nothing to say: the reference is
+    experimental, has no experimental evidence of any claim, or the hit is under the thresholds)."""
+    categories = [c for c in (meta.get("experimental_claims") or ()) if c != "activity"]
+    if meta.get("experimental") or not categories:
+        return None
+    if identity < thresholds["e1_min_identity"] or min(q_coverage, t_coverage) < thresholds["e1_min_coverage"]:
+        return None
+    named = [c for c in categories if c != "other"] or categories  # "other statements" says nothing where a category is named
+    words = [CLAIM_WORDS.get(c, c) for c in named]
+    return (
+        "its Swiss-Prot entry has experimental evidence of "
+        + (words[0] if len(words) == 1 else f"{', '.join(words[:-1])} and {words[-1]}")
+        + ", not of an activity: E3 (T445)"
+    )
 
 
 def level_rule(thresholds: Mapping[str, float]) -> str:
@@ -136,6 +169,9 @@ def hit_rows(
                     "level_rule": rule,
                     "level_note": LEVEL_NOTE,
                 }
+                withheld = e1_withheld(meta, identity, q_coverage, t_coverage, thresholds)
+                if withheld:
+                    qualifiers["e1_withheld"] = withheld
                 out.setdefault(query, []).append(
                     {
                         "tool": TOOL,
@@ -294,7 +330,7 @@ class ReferenceHomology(Annotator):
         context.log(
             f"{ANNOTATOR}: {summary['rows']['gene_rows']} ref_hit row(s) on {summary['genes_with_hit']} gene(s); "
             f"{summary['genes_with_experimental_hit']} with an experimental reference, {summary['genes_with_e1_candidate']} "
-            "with an E1 candidate"
+            f"with an E1 candidate ({summary['genes_with_e1_withheld']} more with an E1 hit withheld: experiments that are not of an activity)"
         )
         return replace(description, summary=summary)
 
@@ -306,7 +342,8 @@ def summarize(
     benchmark: bool,
 ) -> dict[str, Any]:
     """``metadata.annotator_summaries.reference_homology``: per database the rows and the genes with a hit, the genes
-    with a hit to an experimental reference and with an E1 candidate, the level hints and the rows."""
+    with a hit to an experimental reference and with an E1 candidate, the genes whose only E1 candidates were withheld
+    because the reference's experiments are not of an activity (T445), the level hints and the rows."""
     per_db: dict[str, dict[str, Any]] = {
         db.key: {"title": db.title, "release": db.release, "entries": db.entries, "gene_rows": 0, "genes": set(), "experimental_genes": set()}
         for db in databases
@@ -314,6 +351,7 @@ def summarize(
     genes: set[str] = set()
     experimental: set[str] = set()
     e1: set[str] = set()
+    withheld: set[str] = set()
     fungal: set[str] = set()
     levels: dict[str, int] = {}
     gene_rows = 0
@@ -334,6 +372,8 @@ def summarize(
                 fungal.update(tags)
             if row["level_hint"] == "E1":
                 e1.update(tags)
+            if qualifiers.get("e1_withheld"):
+                withheld.update(tags)
     return {
         "benchmark": benchmark,
         "databases": {
@@ -353,6 +393,8 @@ def summarize(
         "genes_with_experimental_hit": len(experimental),
         "genes_with_e1_candidate": len(e1),
         "e1_candidate_genes": sorted(e1),
+        "genes_with_e1_withheld": len(withheld - e1),
+        "e1_withheld_genes": sorted(withheld - e1),
         "level_hints": dict(sorted(levels.items())),
         "thresholds": ref_hit_thresholds(),
         "rows": {"gene_rows": gene_rows, "genes": len(genes)},
@@ -383,6 +425,8 @@ STANDALONE_COLUMNS: tuple[str, ...] = (
     "level_hint",
     "e1_candidate",
     "experimental",
+    "experimental_claims",
+    "e1_withheld",
     "taxon_is_fungal",
     "name",
     "function",
@@ -482,6 +526,7 @@ def run_refhits(
                 "q_end": row["q_end"],
                 "level_hint": row["level_hint"],
                 "e1_candidate": qualifiers["e1_candidate"],
+                "e1_withheld": qualifiers.get("e1_withheld"),
                 **{key: qualifiers.get(key) for key in STANDALONE_COLUMNS if key in refdb.METADATA_KEYS},
             }
             lines.append("\t".join(_cell(values[column]) for column in STANDALONE_COLUMNS))

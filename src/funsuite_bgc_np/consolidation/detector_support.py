@@ -96,7 +96,7 @@ def _ordered(types: Iterable[DetectorType]) -> list[DetectorType]:
     return [kind for kind in DETECTOR_TYPES if kind in present]
 
 
-def _membership(
+def membership_ways(
     locus_tag: str, start: int, end: int, listed: Iterable[str], span_start: int, span_end: int
 ) -> set[str]:
     """How the gene is inside the prediction: ``{"listed"}``, ``{"span"}``, both, or the empty set (it is not).
@@ -130,7 +130,7 @@ def compute_gene_support(locus_tag: str, start: int, end: int, predictions: Sequ
         if is_annotator_tool(prediction.tool_name):
             continue
         listed = {*prediction.all_genes, *prediction.core_genes}
-        how = _membership(locus_tag, start, end, listed, prediction.start, prediction.end)
+        how = membership_ways(locus_tag, start, end, listed, prediction.start, prediction.end)
         if how:
             note(prediction.tool_name, detector_type_of(prediction.tool_name), prediction.original_id, how)
         # antiSMASH's own CASSIS subregions that antiSMASH kept (``in_antismash_region``): a ``promoter`` prediction of
@@ -139,7 +139,7 @@ def compute_gene_support(locus_tag: str, start: int, end: int, predictions: Sequ
         for evidence in prediction.cassis_boundary_evidence:
             if evidence.in_antismash_region is not True:
                 continue
-            how = _membership(
+            how = membership_ways(
                 locus_tag, start, end, (evidence.first_gene, evidence.last_gene), evidence.start, evidence.end
             )
             if how:

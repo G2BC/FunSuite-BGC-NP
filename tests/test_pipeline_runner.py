@@ -1107,6 +1107,7 @@ def test_chemical_structure_runs_funsuite_chemical_structure_with_the_raichu_env
         "--output", str(sample_dir / "chemical_structure" / "chemical_structure.json"),
         "--output-tsv", str(sample_dir / "chemical_structure" / "stachelhaus_nn_predictions.tsv"),
         "--engine", "ensemble",
+        "--gene-scope", "core",  # T443 part b: the web job reads the core extent, the default (BGC Annotate keeps the envelope)
         "--antismash-dir", str(sample_dir / "antismash"),
         "--svg-dir", str(sample_dir / "chemical_structure" / "raichu"),
         "--cpus", "1",  # the job's allocation (T100): the `cpus` this job was started with
@@ -2162,7 +2163,8 @@ def test_the_record_reads_the_defaults_when_the_job_starts_and_keeps_no_copy(mon
 def test_the_record_names_only_what_the_job_runs():
     record = _parameters(mining_tools=["antismash"], skip_bigscape=True, skip_mibig_blast=True, skip_corefinder=False)["bgc_mining"]
     assert record["mining_tools"] == ["antismash"]
-    assert set(record) == {"mining_tools", "antismash", "consolidation", "mibig_blast", "bigscape", "corefinder"}
+    # core_extent: the core rule's version and constants (T443 part b), copied from the table; every job runs them
+    assert set(record) == {"mining_tools", "antismash", "consolidation", "core_extent", "mibig_blast", "bigscape", "corefinder"}
     # A stage the job skips carries no number: none is in force.
     assert record["mibig_blast"] == {"run": False} and record["bigscape"] == {"run": False}
     assert record["corefinder"] == {"run": True}
@@ -2173,6 +2175,17 @@ def test_the_record_names_only_what_the_job_runs():
     with_cassis = _parameters()["bgc_mining"]["icsbgc"]
     assert with_cassis["cassis_parameters"] == {"gap_length": 2, "frequency": 14, "meme_evalue": 1.0e5, "fimo_pvalue": 0.00006}
     assert _parameters(starfish_sketch_merge_bp=1234)["bgc_mining"]["starfish"] == {"sketch_merge_bp": 1234}
+
+
+def test_the_core_extent_record_is_the_rule_version_and_every_constant_of_the_table(monkeypatch):
+    from funsuite_bgc_np.consolidation.core_extent import core_rule_version
+    from funsuite_bgc_np.defaults import TOOL_DEFAULTS
+
+    record = _parameters()["bgc_mining"]["core_extent"]
+    assert record == {"rule_version": core_rule_version(), **TOOL_DEFAULTS["core_extent"]}
+    assert record["rule_version"] == "1:k2g2b1" and record["min_detector_types"] == 2 and record["run_gap_genes"] == 2
+    monkeypatch.setitem(TOOL_DEFAULTS["core_extent"], "run_gap_genes", 5)  # a revised number is a revised version
+    assert _parameters()["bgc_mining"]["core_extent"] == {"rule_version": "1:k2g5b1", **TOOL_DEFAULTS["core_extent"]}
 
 
 def test_the_opt_in_services_are_recorded_as_not_requested_unless_the_box_was_ticked():
@@ -2189,6 +2202,8 @@ def test_chemical_structure_options_are_the_ones_the_command_passes(tmp_path):
     chemical_structure = _parameters()["chemical_structure"]
     command = pipeline_runner.chemical_structure_command(Path("python"), tmp_path / "c.json", tmp_path, tmp_path, 3)
     assert command[command.index("--engine") + 1] == chemical_structure["engine"] == "ensemble"
+    # T443 part b: the genes the job reads are the core extent, in the command and in the record (a job takes no option for it)
+    assert command[command.index("--gene-scope") + 1] == chemical_structure["gene_scope"] == "core"
     assert [flag for flag in command if flag.startswith("--skip-")] == [f"--skip-{name}" for name in chemical_structure["skipped"]] == []
 
 

@@ -20,6 +20,7 @@ from .consolidator import (
     sweep_consensus_windows,
     validate_captain_max_distance_bp,
 )
+from .core_extent import apply_core_to_genes, compute_core_extent, envelope_extent
 from .detector_support import compute_gene_support
 from .models import (
     CassisBoundaryEvidence,
@@ -297,6 +298,18 @@ class ConsensusMerger:
             unplaced_bgcs=unplaced_bgcs,
         )
 
+        # The two nested extents (T443 part b): the envelope is the span and the genes above, the core the genes the detectors
+        # agree on inside it. Every gene's detector_support then says whether it is in the core and why. Nothing above changes.
+        contig_length = self._contig_length(scaffold, assembly_record)
+        envelope = envelope_extent(max_start, max_end, len(genes), contig_length)
+        core = compute_core_extent(
+            genes,
+            predictions,
+            contig_length=contig_length,
+            captain_gene_ids={captain.gene_id for captain in captains if captain.contig == scaffold},
+        )
+        apply_core_to_genes(genes, core.bases)
+
         # Mobilome: the nearest candidate captain within the threshold and its orientation against
         # the BGC's first gene, read from the consolidated genes above; never a Starship link in
         # one genome
@@ -350,6 +363,8 @@ class ConsensusMerger:
             cassis_boundaries=cassis_bounds,
             cassis_boundary_evidence=cassis_evidence,
             genes=genes,
+            envelope=envelope,
+            core=core.core,
             tool_predictions=tool_evidences,
             mobilome=mobilome,
             gcf_id=assigned_gcf,
@@ -367,6 +382,34 @@ class ConsensusMerger:
         matches = version_alias_matches(scaffold, by_id)
         return by_id[matches[0]] if len(matches) == 1 else None
 
+    def _assembly_record_of(self, scaffold: str, assembly_record: Any | None) -> Any | None:
+        """The assembly record of ``scaffold``, or ``None``: the one place the lookup lives (genes and contig length read it).
+
+        The scaffold is a record id (T107). A name that is not one is looked up as a version alias of a record, and only when
+        exactly one record has it: never the first of several (``NC_007198.1`` / ``NC_007198.2``).
+        """
+        if assembly_record is None:
+            return None
+        if isinstance(assembly_record, dict):
+            rec = assembly_record.get(scaffold)
+            return rec if rec is not None else self._unique_alias_record(scaffold, assembly_record.values())
+        if isinstance(assembly_record, list):
+            rec = next((r for r in assembly_record if getattr(r, "id", "") == scaffold), None)
+            return rec if rec is not None else self._unique_alias_record(scaffold, assembly_record)
+        if hasattr(assembly_record, "features"):
+            r_id = getattr(assembly_record, "id", "")
+            if not r_id or r_id == scaffold or r_id.split(".")[0] == scaffold.split(".")[0]:
+                return assembly_record
+        return None
+
+    def _contig_length(self, scaffold: str, assembly_record: Any | None) -> int | None:
+        """The length of the contig of ``scaffold`` in bp, or ``None`` when no assembly record gives it (never guessed)."""
+        rec = self._assembly_record_of(scaffold, assembly_record)
+        try:
+            return len(rec.seq) if rec is not None and getattr(rec, "seq", None) is not None else None
+        except TypeError:  # a record whose sequence has no length
+            return None
+
     def _consolidate_genes(
         self,
         scaffold: str,
@@ -381,23 +424,7 @@ class ConsensusMerger:
         gene_map: dict[str, dict[str, Any]] = {}
 
         # 1. If an assembly GenBank record is available, extract all CDS features in [max_start, max_end]
-        rec = None
-        if assembly_record is not None:
-            # The scaffold is a record id (T107). A name that is not one is looked up as a version
-            # alias of a record, and only when exactly one record has it: never the first of
-            # several (``NC_007198.1`` / ``NC_007198.2``).
-            if isinstance(assembly_record, dict):
-                rec = assembly_record.get(scaffold)
-                if rec is None:
-                    rec = self._unique_alias_record(scaffold, assembly_record.values())
-            elif isinstance(assembly_record, list):
-                rec = next((r for r in assembly_record if getattr(r, "id", "") == scaffold), None)
-                if rec is None:
-                    rec = self._unique_alias_record(scaffold, assembly_record)
-            elif hasattr(assembly_record, "features"):
-                r_id = getattr(assembly_record, "id", "")
-                if not r_id or r_id == scaffold or r_id.split(".")[0] == scaffold.split(".")[0]:
-                    rec = assembly_record
+        rec = self._assembly_record_of(scaffold, assembly_record)
 
         from .genome_io import extract_gene_identity
 

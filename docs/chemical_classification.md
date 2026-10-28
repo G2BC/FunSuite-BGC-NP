@@ -146,6 +146,10 @@ Chemical Structure gives every BGC a route (`A_ASSEMBLE`, `A_PARTIAL`, `B_HOMOLO
 
 **Counters.** `metadata.route_counts` (`{route: BGCs}`), `metadata.route_withheld` (`{"npclassifier": n, "classyfire": n}`: the BGCs whose service was not asked because their route holds no structure). `structures_partial`, `npclassifier_withheld` and `classyfire_withheld` keep their meaning (a wildcard atom): the CLI and the web runner print them as "partial structure(s) withheld", so route-withheld records are counted apart.
 
+### 2.4e The genes a BGC is read from: the core extent follows Chemical Structure (T443 part b, board decision 56)
+
+BGC Mining records for each BGC an envelope (the union of every prediction) and a core extent (`docs/bgc_mining.md` §4.2.2); Chemical Structure reads the core by default (`--gene-scope`, `docs/chemical_structure.md` §4.13) and records what each BGC read in `metadata.gene_scope`. The SMILES-based labels here (ClassyFire, NP-Classifier) classify the structure Chemical Structure predicted from those genes, so they follow its scope with no option of their own. **BGC-MAC and CHAMOIS read the region GenBank of the BGC's envelope** (the slice `consolidated/clusters/<id>.gbk` or an antiSMASH region): this part of T443 cuts no GenBank to the core's extent, which a core with several runs would need to be split first (card T470). The MIBiG hit class and the rule-based class are the consensus class's, which is the envelope's.
+
 ### 2.5 Slots that are not computed
 `scaffold_family` and `confidence` are `null` in every record and are listed as `not_computed` in `metadata.provenance` (no tool produces them; neither service reports a confidence). Consumers must read them as "not run", not as a value.
 

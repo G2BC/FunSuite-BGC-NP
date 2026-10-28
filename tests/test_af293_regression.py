@@ -24,8 +24,10 @@ the correct answer: that tree needs the consolidation re-run. BGC-MAP and PARAS 
 **Floors and xfails.** What is right today is a floor or ceiling (a regression fails). What is wrong today, and a later card
 fixes, is ``xfail(strict=True)`` with the card named: when the card lands the test turns XPASS, which strict mode reports as a
 failure, and the card flips it into a plain assertion. The Jaccard values are over locus tags of the consensus BGCs' gene
-records (today's union of every prediction, the "envelope"); T443's *core* extent needs its own measurement once ``core_*``
-fields exist (``match_clusters`` takes any set of genes per BGC).
+records (today's union of every prediction, the "envelope"); the *core* extent T443 part (b) records (``bgcs[].core``) is
+measured apart in ``TestCoreExtent`` (``match_clusters`` takes any set of genes per BGC). The core's values are in-sample, like
+every Af293 value (Af293 is in MIBiG, FunBGCs and f-BGM's training data): a regression fixture, not the calibration, which is on
+the held-out genomes (decision 56, T441).
 """
 
 from __future__ import annotations
@@ -41,6 +43,9 @@ from af293_ground_truth import CONTIG_OF_CHROMOSOME, load_ground_truth, read_loc
 from af293_metrics import (
     ANTISMASH_REGIONS,
     CLUSTERS_IN_FUZZY_REGIONS,
+    CORE_JACCARD_FLOORS,
+    CORE_MEDIAN_JACCARD_FLOOR,
+    CORE_UNDER_EXTENSION_CEILING,
     FUZZY_REGIONS,
     JACCARD_FLOORS,
     MEDIAN_JACCARD_FLOOR,
@@ -59,6 +64,7 @@ from af293_metrics import (
     median_jaccard,
     merged_bgcs,
     predicted_bgcs,
+    predicted_cores,
     read_gff3_clusters,
     read_region_files,
     read_structure_routes,
@@ -169,6 +175,87 @@ class TestBoundaries:
         assert merged == {}, f"merged (found by genes, not by id): {merged}"
 
 
+@pytest.fixture(scope="module")
+def cores(run: Af293Run) -> dict[str, ClusterMatch]:
+    """Each characterised cluster matched against the core extents of the tree's BGCs (``TestCoreExtent``)."""
+    try:
+        predicted = predicted_cores(run.report)
+    except KeyError as error:
+        pytest.fail(f"{error}: this tree was consolidated before T443 part (b); {REEXPORT_HINT}")
+    return {match.cluster: match for match in match_clusters(TRUTH, predicted)}
+
+
+class TestCoreExtent:
+    """T443 part (b): the core extent of each BGC (``bgcs[].core``, rule ``1:k2g2b1``), measured against the same ground truth.
+
+    The plan's pass criteria (section 7, Q1) for the core: median Jaccard 0.60 or more, under-extension 10 % or less, backbone
+    recall loses nothing. They are measured here **in-sample**; the calibration is the held-out genomes' (T441). A tree whose
+    consolidation predates part (b) has no core: re-run the consolidation (``REEXPORT_HINT``).
+    """
+
+    def test_every_gene_records_whether_it_is_in_the_core_and_why(self, run: Af293Run):
+        bad = [
+            (bgc["consolidated_id"], gene["locus_tag"])
+            for bgc in run.report["bgcs"]
+            for gene in bgc["genes"]
+            if gene["detector_support"]["in_core"] is None or bool(gene["detector_support"]["core_basis"]) != gene["detector_support"]["in_core"]
+        ]
+        assert not bad, bad[:5]
+        by_core = {bgc["consolidated_id"]: {t for run_ in bgc["core"]["runs"] for t in run_["genes"]} for bgc in run.report["bgcs"]}
+        by_gene = {
+            bgc["consolidated_id"]: {g["locus_tag"] for g in bgc["genes"] if g["detector_support"]["in_core"]} for bgc in run.report["bgcs"]
+        }
+        assert by_core == by_gene  # the runs and the per-gene flags say the same genes
+
+    def test_the_core_is_inside_the_envelope_and_shrinks_it(self, run: Af293Run):
+        for bgc in run.report["bgcs"]:
+            assert bgc["envelope"]["start"] == bgc["max_start"] and bgc["envelope"]["end"] == bgc["max_end"]
+            assert bgc["envelope"]["gene_count"] == len(bgc["genes"])
+            core = bgc["core"]
+            assert core["status"] == "defined" and bgc["max_start"] <= core["start"] <= core["end"] <= bgc["max_end"], bgc["consolidated_id"]
+        assert sum(b["core"]["gene_count"] for b in run.report["bgcs"]) < sum(len(b["genes"]) for b in run.report["bgcs"]) / 2
+
+    def test_backbone_recall_loses_nothing(self, cores: dict[str, ClusterMatch]):
+        missed = {name: match.detecting_bgcs for name, match in cores.items() if not match.detected}
+        assert not missed, f"no core holds a backbone gene of: {missed}"
+
+    def test_under_extension_is_within_the_plans_ceiling(self, cores: dict[str, ClusterMatch]):
+        genes = sum(len(cluster.locus_tags) for cluster in TRUTH)
+        missing = sum(match.missing_genes for match in cores.values())
+        assert missing / genes <= CORE_UNDER_EXTENSION_CEILING, f"{missing} of {genes} genes of the clusters are not in their best core"
+
+    def test_median_jaccard_meets_the_plans_criterion(self, cores: dict[str, ClusterMatch]):
+        assert median_jaccard(cores.values()) >= CORE_MEDIAN_JACCARD_FLOOR  # 0.600 in-sample; the envelope's is 0.259
+
+    def test_boundary_jaccard_of_the_core_does_not_fall_below_its_floor(self, run: Af293Run, cores: dict[str, ClusterMatch]):
+        regressed = {
+            cluster.name: f"{cores[cluster.name].jaccard:.4f} in {cores[cluster.name].best_bgc} < {CORE_JACCARD_FLOORS[cluster.name]}"
+            for cluster in SCORED
+            if cores[cluster.name].jaccard < CORE_JACCARD_FLOORS[cluster.name]
+        }
+        assert not regressed, regressed
+        assert all(cores[name].jaccard >= run.matches[name].jaccard for name in cores)  # the core never does worse than the envelope here
+
+    def test_the_core_of_the_supercluster_has_a_run_for_fumitremorgin_apart_from_fumagillin_and_pseurotin(self, run: Af293Run):
+        """Part (c) splits ``BGC_050``; the core's runs already show where: the antiSMASH-only stretch of 8 genes between the
+        fumitremorgin genes and the fumagillin and pseurotin genes is wider than the run gap, so it starts a new run."""
+        runs_of = {}
+        for name in SUPERCLUSTER:
+            bgc_id = run.matches[name].best_bgc
+            bgc = next(b for b in run.report["bgcs"] if b["consolidated_id"] == bgc_id)
+            backbone = set(next(c.backbone_tags for c in TRUTH if c.name == name))
+            runs_of[name] = {index for index, core_run in enumerate(bgc["core"]["runs"]) if backbone & set(core_run["genes"])}
+        assert all(len(indexes) == 1 for indexes in runs_of.values()), runs_of  # each backbone is in one run
+        assert runs_of["fumitremorgin"] != runs_of["fumagillin"] and runs_of["fumagillin"] == runs_of["pseurotin"], runs_of
+
+    def test_starship_captains_are_flagged_and_never_excluded(self, run: Af293Run):
+        report_captains = {c["gene_id"] for c in run.report["starfish_captains"]}
+        flagged = {tag for bgc in run.report["bgcs"] for tag in bgc["core"]["starship_captain_genes"]}
+        assert flagged and flagged <= report_captains
+        in_bgcs = {g["locus_tag"] for bgc in run.report["bgcs"] for g in bgc["genes"]}
+        assert flagged == report_captains & in_bgcs  # every captain gene that is a gene of a BGC is flagged, in the core or not
+
+
 class TestDetectorToolCounts:
     """T447: CoreFinder, BiG-SCAPE and the MIBiG search annotate a BGC, they do not detect one."""
 
@@ -255,9 +342,12 @@ class TestGliotoxinRoute:
 
     @pytest.mark.xfail(
         strict=True,
-        reason="T443 (audit CHEM-03, a consequence of C02): the union boundary sweeps the terpene synthase AFUA_6G09770 into "
-        "the gliotoxin BGC, which demotes the locus to B_CLASS with mixed_locus=true; routing on the core extent must "
-        "give A_ASSEMBLE (the Chemical Structure re-run with the T442 fix leaves structure_routes.tsv unchanged)",
+        reason="T443 part (c) (audit CHEM-03, a consequence of C02): the terpene synthase AFUA_6G09770 is in the gliotoxin BGC "
+        "and the locus is B_CLASS with mixed_locus=true. Part (b)'s core extent does not remove it: antiSMASH, FunBGCeX "
+        "(cluster BGC46, 'NRPS, chimeric TS', which holds gliP and the terpene synthase) and f-BGM all put it inside the gliotoxin "
+        "cluster, so it has three detector types and lies in the tightest FunBGCeX prediction around gliP, and structure_routes.tsv "
+        "is the same under --gene-scope core and envelope. Splitting at antiSMASH's protoclusters (region004: an NRPS core "
+        "2339537-2359124 and a terpene core 2392564-2395042) is what separates it",
     )
     def test_the_gliotoxin_locus_keeps_the_route_its_cores_allow(self, run: Af293Run, routes):
         bgc_id = run.matches["gliotoxin"].best_bgc

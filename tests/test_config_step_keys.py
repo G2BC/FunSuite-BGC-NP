@@ -706,7 +706,7 @@ class TestAnUnknownSectionKeyStopsTheParse(unittest.TestCase):
         self.assertEqual(
             _refusal({"chemical_structure": {"engin": "maspr"}}),
             "Unknown key(s) in the 'chemical_structure' config section: engin. Known keys: engine, maspr_env, maspr_k, "
-            "maspr_flank, paras, threads, mem_mb, time_min.\n"
+            "maspr_flank, paras, gene_scope, threads, mem_mb, time_min.\n"
             "Remove or rename them (chemical_structure.engin): the workflow would not read them (config/README.md).",
         )
 

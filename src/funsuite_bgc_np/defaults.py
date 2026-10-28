@@ -60,6 +60,17 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
     # is inclusive). 1000 is the user's choice of 2026-10-06, not an upstream value: starfish
     # delimits no element in one genome, so no upstream rule gives a distance.
     "consolidation": {"min_overlap_bp": 1, "min_overlap_fraction": 0.0, "captain_max_distance_bp": 1000},
+    # The core extent of a consensus BGC (T443 part b, board decisions 56 and 57), three PROVISIONAL constants of the code (see
+    # FIXED_SECTIONS: no flag and no config key, so no run can vary them), calibrated on the held-out genomes (T441); the
+    # principal investigator may revise any of them here. `min_detector_types`: the fewest distinct detector types
+    # (rule_hmm, curated_homology, learned, promoter, anchor, counted as a tier counts them: CASSIS folded into antiSMASH's
+    # rule_hmm, decision 57) a gene needs to be in the core on its own. `run_gap_genes`: the most genes that meet no core rule
+    # that lie between two core genes of one contiguous run; a larger gap starts a new run. `backbone_in_core`: whether a gene a
+    # detector calls a core gene is in the core even when no prediction around it and no second detector type supports it (part
+    # (b) added this clause; it changes no Af293 gene, and `False` gives a BGC with no such support an empty core). The rule's
+    # own version (`consolidation.core_extent.CORE_RULE_VERSION`) and these numbers make `core_rule_version`, recorded with
+    # every core, so a changed number is a changed version.
+    "core_extent": {"min_detector_types": 2, "run_gap_genes": 2, "backbone_in_core": True},
     # Step 2 structure routing (T228, decisions D7 and D17, answer 8 of 2026-10-08): two constants of the code, not
     # options (see FIXED_SECTIONS). `min_at_modules`: the fewest A-T modules, the initiation module counted, an NRPS
     # assembly line must have for gate G1. `assembly_cap`: the most RAIChU assemblies one BGC may cost where its
@@ -214,7 +225,17 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
 #: config key and a flag leave them out. They are still recorded: in the Step 2 report (``routing``) and, for a web
 #: job, in ``metadata["parameters"]`` (T235).
 FIXED_SECTIONS: frozenset[str] = frozenset(
-    {"structure_routing", "substrate_selection", "bgc_annotate", "eggnog_mapper", "dbcan", "cupp", "merops", "tcdb"}
+    {
+        "structure_routing",
+        "substrate_selection",
+        "core_extent",
+        "bgc_annotate",
+        "eggnog_mapper",
+        "dbcan",
+        "cupp",
+        "merops",
+        "tcdb",
+    }
 )
 
 # Wall-clock limit of one run of a tool or step on one sample, in minutes (T88). It flows the

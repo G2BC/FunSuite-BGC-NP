@@ -19,10 +19,12 @@ Genuine data, trimmed, not a hand-written approximation. It exists so that `refe
 
 - `proteins.fasta`: the nine proteins, by locus tag:
   - `AFUA_6G09630`, GliZ of the gliotoxin cluster: itself in Swiss-Prot (Q4WMK0, identity 1.0, FUNCTION with
-    `ECO:0000269`), an E1 candidate;
+    `ECO:0000269`), no E1 candidate since T445: what the experiments show is a regulator's knockout phenotype, so the
+    hit is E3 with an `e1_withheld` reason;
   - `AFUA_6G12080`, the fumiquinazoline NRPS FmqA: itself in MIBiG BGC0000355 (`Scaffold biosynthesis`, with evidence),
     an E1 candidate;
-  - `AFUA_6G13950`, the pyripyropene terpene cyclase Pyr4: Swiss-Prot E1 and MITE hits (NodB);
+  - `AFUA_6G13950`, the pyripyropene terpene cyclase Pyr4: itself in Swiss-Prot (Q4WLD2) as an E1 candidate through an
+    experimentally evidenced activity sentence, and MITE hits (NodB);
   - `AFUA_6G14030`: its MITE hit is PaAT-1 (MITE0000511), whose only evidence is inference, so no E1;
   - `AFUA_6G09760`: a hit to a MITE entry whose organism MITE could not resolve (`taxon_is_fungal` unknown) and the
     *A. fischeri* sesterfisheric acid synthase (Swiss-Prot);
@@ -32,7 +34,10 @@ Genuine data, trimmed, not a hand-written approximation. It exists so that `refe
   - `AFUA_6G00330`: no hit at all ("searched, no row").
 - `diamond_<db>.tsv`: DIAMOND's own rows for those queries (`qseqid` the sequence key), unchanged, from the run's
   `bgc_annotate/raw/reference_homology/<chunk>/diamond_<db>.tsv`.
-- `refs/<db>.refs.tsv`: the installed metadata (`<ref id>\t<json>`) of every reference those rows name, unchanged.
+- `refs/<db>.refs.tsv`: the installed metadata (`<ref id>\t<json>`) of every reference those rows name. Since T445 these are
+  the lines of the databases of builder version 2 (the Swiss-Prot evidence read per claim, the two new keys
+  `experimental_claims` and `activity_claims` for every source), taken for the same reference ids from a rebuild of the four
+  pinned sources on 2026-10-28; DIAMOND's tables are unchanged.
 - `sources/`: records of each source in its own layout, unchanged:
   - `mibig_json_4.0.tar.gz`: three entries, BGC0000355 (fumiquinazoline, fungal, functions with evidence), the first
     active entry whose gene function carries an empty evidence list (BGC0000016, bacterial) and the first pending entry

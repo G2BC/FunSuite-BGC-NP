@@ -315,7 +315,7 @@ export interface GeneDetector {
 /**
  * Which BGC Mining detectors put a gene inside one of their predictions, by type (`GeneFeature.detector_support`, T443 a;
  * data dictionary §3.A). A FunSuite heuristic over the tools' predictions (`method`) and a record only: the envelope, the
- * tier and `is_core` do not depend on it, and it does not say whether the gene is in a core extent. `support_types` counts
+ * tier and `is_core` do not depend on it; since T443 b it also carries `in_core` / `core_basis`. `support_types` counts
  * `promoter`; `tier_types` is the same list with `promoter` folded into `rule_hmm`. Both are empty for a gene of the
  * envelope that no detector predicted (a gene that only overlaps its edge). A gene whose `detector_support` is
  * absent or `null` was not recorded (a report written before T443), which is not "no detector".
@@ -325,6 +325,102 @@ export interface GeneSupport {
   support_types: DetectorType[];
   tier_types: DetectorType[];
   detectors: GeneDetector[];
+  /**
+   * Whether the gene is in the core extent of its BGC (T443 b; data dictionary §2.C): recorded together with `core_basis`.
+   * Absent or `null` is "not recorded" (a report written before part b), which is not "outside the core".
+   */
+  in_core?: boolean | null;
+  /** Why the gene is in the core, in the order of `CORE_BASES`; `[]` for a gene outside it; absent or `null` is not recorded. */
+  core_basis?: CoreBasis[] | null;
+}
+
+/**
+ * Why a gene is in the core extent of its BGC (`GeneSupport.core_basis`, T443 b, board decisions 56 and 57): `detector_types`
+ * (enough distinct detector types, counted as a tier counts them), `funbgcex_prediction` / `antismash_cassis` / `cassis_pl`
+ * (inside the tightest prediction of that source that holds a backbone gene), `backbone_gene` (a detector calls it a core
+ * gene), `gap_bridge` (between two core genes of one run). `ConsolidatedSampleReport.metadata.core_extent.bases` says what
+ * each word means. Provisional values: the PI may revise the rule.
+ */
+export type CoreBasis = 'detector_types' | 'funbgcex_prediction' | 'antismash_cassis' | 'cassis_pl' | 'backbone_gene' | 'gap_bridge';
+
+/** The sources a core is extended from, in the order they are tried (`metadata.core_extent.source_order`). */
+export type CoreSource = 'funbgcex_prediction' | 'antismash_cassis' | 'cassis_pl';
+
+/** The genes of a BGC a step reads (`funsuite chemical-structure --gene-scope`, T443 b): the core extent or the whole envelope. */
+export type GeneScope = 'core' | 'envelope';
+
+/**
+ * The envelope of a BGC said as an extent (`ConsolidatedBGC.envelope`, T443 b; data dictionary §2.B): `max_start`, `max_end` and
+ * the genes, with the gene count and whether the span touches a contig end (`null`: it starts after base 1 and the contig's
+ * length is not known). Absent or `null` is "not recorded" (a report written before part b).
+ */
+export interface EnvelopeExtent {
+  start: number;
+  end: number;
+  gene_count: number;
+  contig_edge?: boolean | null;
+}
+
+/** One contiguous run of a core extent (`CoreExtent.runs`, T443 b; data dictionary §2.D). 1-based inclusive. */
+export interface CoreRun {
+  start: number;
+  end: number;
+  genes: string[];
+  contig_edge?: boolean | null;
+}
+
+/**
+ * The prediction that extended the core around one backbone gene (`CoreExtent.boundary_sources`, T443 b; data dictionary §2.E):
+ * the tightest prediction of the first source that holds the gene; `method` is the label the tool gave the prediction.
+ */
+export interface CoreBoundarySource {
+  backbone_gene: string;
+  basis: CoreSource;
+  tool_name: string;
+  prediction_id: string;
+  start: number;
+  end: number;
+  gene_count: number;
+  candidates: number;
+  method?: MethodLabel | null;
+}
+
+/**
+ * The core extent of a BGC (`ConsolidatedBGC.core`, T443 b; data dictionary §2.C; `funsuite-heuristic:core-extent`): the genes its
+ * detectors agree on, as one or more contiguous runs inside the envelope. `status` is `empty` (with a `reason`, no run and no
+ * extent) when no gene met a rule: never the envelope. `starship_captain_genes` are the genes of the BGC starfish called
+ * candidate captains, flagged and never excluded. Absent or `null` is "not recorded" (a report written before part b): a step
+ * that asks for the core then reads the whole BGC.
+ */
+export interface CoreExtent {
+  method: MethodLabel;
+  rule_version: string;
+  status: 'defined' | 'empty';
+  reason?: string | null;
+  start?: number | null;
+  end?: number | null;
+  gene_count: number;
+  contig_edge?: boolean | null;
+  runs: CoreRun[];
+  backbone_genes: string[];
+  boundary_sources: CoreBoundarySource[];
+  starship_captain_genes: string[];
+  notes: string[];
+}
+
+/**
+ * `ConsolidatedSampleReport.metadata.core_extent` (T443 b; data dictionary §1.H): the rule every core followed. `rule_version`
+ * is the rule and its constants (`1:k2g2b1`); `parameters` the constants of `TOOL_DEFAULTS["core_extent"]`; `source_order` the
+ * sources a core is extended from; `bases` what each `core_basis` word means. Absent before part b. Not yet in `ReportMetadata`:
+ * the first view that reads it adds the key there.
+ */
+export interface CoreExtentMetadata {
+  rule_version: string;
+  method: MethodLabel;
+  parameters: Record<string, number | boolean>;
+  source_order: CoreSource[];
+  bases: Record<string, string>;
+  rule: string;
 }
 
 /**
@@ -1320,6 +1416,10 @@ export interface ConsolidatedBGC {
   /** Every CASSIS prediction, of antiSMASH's own CASSIS and of cassis.pl, that came with the BGC (T259). */
   cassis_boundary_evidence?: CassisBoundaryEvidence[];
   genes: GeneFeature[];
+  /** The envelope as an extent (T443 b); absent or `null` is "not recorded" (a report written before it). */
+  envelope?: EnvelopeExtent | null;
+  /** The core extent (T443 b): absent or `null` is "not recorded", never an empty core (that is `status: 'empty'`). */
+  core?: CoreExtent | null;
   tool_predictions: ToolEvidence[];
   mobilome: MobilomeContext;
   /**
@@ -1390,7 +1490,7 @@ export interface BigscapeEdge {
 }
 
 /**
- * One MIBiG entry in the BiG-SCAPE family of a consolidated BGC (T451, data dictionary §1.H): every value is BiG-SCAPE's.
+ * One MIBiG entry in the BiG-SCAPE family of a consolidated BGC (T451, data dictionary §1.I): every value is BiG-SCAPE's.
  * `distance` (with `jaccard`, `adjacency`, `dss`) is the pair BiG-SCAPE wrote between a record of the BGC and the entry
  * (`distance < cutoff`); null when the entry is in the family through another record.
  */
@@ -1405,7 +1505,7 @@ export interface ReferenceFamilyMember {
   via_tools?: string[];
 }
 
-/** The MIBiG entries in the BiG-SCAPE family of a consolidated BGC at the run's cutoff (T451, data dictionary §1.I). */
+/** The MIBiG entries in the BiG-SCAPE family of a consolidated BGC at the run's cutoff (T451, data dictionary §1.J). */
 export interface ReferenceFamily {
   /** `upstream:big-scape@<version>`. */
   method: MethodLabel;

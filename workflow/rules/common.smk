@@ -511,6 +511,7 @@ CONFIG_SECTION_KEYS = {
         "maspr_k",
         "maspr_flank",
         "paras",
+        "gene_scope",
         *RULE_CONFIG_KEYS,
     ),
     "chemical_structure.paras": CHEMICAL_STRUCTURE_PARAS_KEYS,
@@ -822,6 +823,26 @@ def _check_chemical_structure_paras():
 
 
 _check_chemical_structure_paras()
+
+#: Values `chemical_structure.gene_scope` may name (T443 part b): the `funsuite chemical-structure --gene-scope` choices,
+#: `funsuite_bgc_np.consolidation.models.GENE_SCOPES`, which tests/test_workflow_patterns.py keeps equal to this tuple.
+GENE_SCOPES = ("core", "envelope")
+
+
+def _check_chemical_structure_gene_scope():
+    """`chemical_structure.gene_scope` (T443 part b): the genes of each BGC the structure step reads, one of GENE_SCOPES
+    (unset keeps `funsuite chemical-structure`'s default, the core extent). Another value stops the workflow when it is
+    parsed, naming the key, instead of a job that fails after BGC Mining.
+    """
+    scope = (config.get("chemical_structure") or {}).get("gene_scope")
+    if scope not in (None, "") and scope not in GENE_SCOPES:
+        raise WorkflowError(
+            f"Unknown gene scope {scope!r} (config key 'chemical_structure.gene_scope'). Valid choices: "
+            f"[{', '.join(GENE_SCOPES)}] (config/README.md)."
+        )
+
+
+_check_chemical_structure_gene_scope()
 
 #: Values of `consolidation.strategy` (T96): the Step 1 strategies registered in
 #: workflow/scripts/factory.py (`StrategyFactory.list_mining_strategies()`), which

@@ -60,6 +60,27 @@ def predicted_bgcs(report: Mapping[str, Any]) -> list[PredictedBgc]:
     ]
 
 
+def predicted_cores(report: Mapping[str, Any]) -> list[PredictedBgc]:
+    """The core extent of each consensus BGC (T443 part b) as the set of genes of its runs, in the report's order; a BGC whose core
+    is empty has no gene, and one that records no core (a report written before part b) raises ``KeyError``: such a tree needs the
+    consolidation re-run. ``start`` / ``end`` are the core's hull (0 for an empty core)."""
+    cores = []
+    for bgc in report["bgcs"]:
+        core = bgc["core"]
+        if core is None:
+            raise KeyError(f"{bgc['consolidated_id']} records no core extent")
+        cores.append(
+            PredictedBgc(
+                id=bgc["consolidated_id"],
+                contig=bgc["scaffold"],
+                start=int(core.get("start") or 0),
+                end=int(core.get("end") or 0),
+                locus_tags=frozenset(tag for run in core.get("runs") or () for tag in run["genes"]),
+            )
+        )
+    return cores
+
+
 def jaccard(left: Iterable[str], right: Iterable[str]) -> float:
     a, b = set(left), set(right)
     union = a | b
@@ -358,6 +379,36 @@ JACCARD_FLOORS = {
 MEDIAN_JACCARD_FLOOR = 0.258
 
 SUPERCLUSTER = frozenset({"fumagillin", "pseurotin", "fumitremorgin"})
+
+#: The core extent's Jaccard with each boundary-scored cluster (T443 part b, rule ``1:k2g2b1``), over locus tags, rounded down to
+#: three decimals: the values of the re-consolidated tree. **In-sample**: Af293 is in MIBiG, FunBGCs and f-BGM's training data, so
+#: these are a regression fixture and not a calibration (decision 56: calibration is on the held-out genomes, T441); revising a
+#: number of ``TOOL_DEFAULTS["core_extent"]`` moves them and is a deliberate edit of this table.
+CORE_JACCARD_FLOORS = {
+    "gliotoxin": 0.65,
+    "fumagillin": 0.34,
+    "pseurotin": 0.136,
+    "fumitremorgin": 0.204,
+    "helvolic_acid": 0.9,
+    "trypacidin": 0.866,
+    "DHN_melanin": 0.428,
+    "fumiquinazoline": 1.0,
+    "hexadehydroastechrome": 1.0,
+    "fumisoquin_fumipyrrole": 0.777,
+    "fusarinine_TAFC": 0.2,
+    "endocrocin": 0.333,
+    "neosartoricin_fumicycline": 0.315,
+    "fumigaclavine": 0.916,
+    "pyripyropene": 0.6,
+    "sphingofungin": 0.8,
+    "xanthocillin": 0.7,
+    "fumivaline_crm": 0.444,
+    "sartorypyrone": 0.3,
+}
+#: The plan's pass criterion for the core (section 7, Q1): median Jaccard 0.60 or more; measured 0.600 on Af293 (in-sample).
+CORE_MEDIAN_JACCARD_FLOOR = 0.6
+#: The plan's under-extension ceiling: at most 10 % of a cluster's genes may be missing from its best core (measured 4 of 158).
+CORE_UNDER_EXTENSION_CEILING = 0.10
 
 #: antiSMASH regions of the run (profile ``full``, 8.0.4), and how many have a fuzzy bound (T442: 16 of 43).
 ANTISMASH_REGIONS = 43

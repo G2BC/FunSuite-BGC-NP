@@ -72,6 +72,7 @@ from funsuite_bgc_np.consolidation import (
     upstream_method,
 )
 from funsuite_bgc_np.consolidation.consolidator import CAPTAIN_PROXIMITY_METHOD
+from funsuite_bgc_np.consolidation.core_extent import core_extent_metadata
 from funsuite_bgc_np.consolidation.detector_support import GENE_SUPPORT_RULE_VERSION, MEMBERSHIP_RULE
 from funsuite_bgc_np.consolidation.etl import (
     BIGSCAPE_SKIPPED_REASON,
@@ -83,6 +84,7 @@ from funsuite_bgc_np.consolidation.etl import (
 from funsuite_bgc_np.consolidation.merger import gene_kind_after_label
 from funsuite_bgc_np.consolidation.models import (
     CAPTAIN_EXPORT_FIELDS,
+    CORE_EXPORT_FIELDS,
     BigscapeMetadata,
     CaptainProximity,
     CassisBoundaryEvidence,
@@ -955,6 +957,12 @@ RETIRED_MOBILOME_KEYS = {
 RETIRED_EXPORT_NAMES = {*RETIRED_MOBILOME_KEYS, "starship_element", "starship_distance", "starship_linked"}
 
 
+def names_retired_export_word(text: str) -> list[str]:
+    """The retired names ``text`` holds as a whole word: ``captain_gene`` is retired, ``starship_captain_genes`` (the core
+    extent's flag, T443 part b) is another name and does not count."""
+    return [word for word in RETIRED_EXPORT_NAMES if re.search(rf"(?<![A-Za-z0-9_]){re.escape(word)}(?![A-Za-z0-9_])", text)]
+
+
 class TestStarfishCaptainReport:
     """Single-genome starfish records in the consolidated report (T77), from the real T31 fixture.
 
@@ -1027,6 +1035,8 @@ class TestStarfishCaptainReport:
                 "tier_fold": {"promoter": "rule_hmm"},
                 "membership": MEMBERSHIP_RULE,
             },
+            # T443 b: the rule the BGCs' core extents followed, with the constants it ran with
+            "core_extent": core_extent_metadata().model_dump(mode="json"),
         }
         assert [c.model_dump() for c in loaded.starfish_captains] == [c.model_dump() for c in expected]
         for captain in raw["starfish_captains"]:
@@ -1089,8 +1099,8 @@ class TestStarfishCaptainReport:
         out = sample_dir / "consolidated"
         with open(out / "fungi_bgc_consolidated.tsv", encoding="utf-8", newline="") as fh:
             rows = list(csv.reader(fh, delimiter="\t"))
-        assert len(rows) == 3 and {len(row) for row in rows} == {22}
-        assert [row[17:] for row in rows[1:]] == [[""] * 5] * 2
+        assert len(rows) == 3 and {len(row) for row in rows} == {22 + len(CORE_EXPORT_FIELDS)}
+        assert [row[17:22] for row in rows[1:]] == [[""] * 5] * 2
         gff3 = (out / "fungi_bgc_consolidated.gff3").read_text(encoding="utf-8")
         assert "captain" not in gff3
 
@@ -1197,7 +1207,7 @@ class TestStarfishCaptainReport:
         engine._export_gff3(report, tmp_path / "old.gff3")
         for exported in (tmp_path / "old.tsv", tmp_path / "old.gff3"):
             text = exported.read_text(encoding="utf-8")
-            assert not [name for name in RETIRED_EXPORT_NAMES if name in text], exported.name
+            assert not names_retired_export_word(text), exported.name
 
     def test_parser_record_is_the_report_record(self):
         assert issubclass(RawStarfishCaptain, StarfishCaptain)
@@ -1373,7 +1383,16 @@ class TestOneLocusOneScaffoldSpelling:
         "captain_strand_relation",
         "captain_first_gene",
     ]
-    TSV_COLUMNS = [*TSV_ORIGINAL_COLUMNS, *TSV_CAPTAIN_COLUMNS]
+    #: the core extent's six (T443 part b), after the captain's five
+    TSV_CORE_COLUMNS = [
+        "core_status",
+        "core_start",
+        "core_end",
+        "core_gene_count",
+        "core_runs",
+        "core_rule_version",
+    ]
+    TSV_COLUMNS = [*TSV_ORIGINAL_COLUMNS, *TSV_CAPTAIN_COLUMNS, *TSV_CORE_COLUMNS]
 
     def test_no_export_carries_a_starship_element_field(self, tmp_path):
         """T127: the JSON, TSV, GFF3 and GenBank a run writes name none of the five retired element fields.
@@ -1403,7 +1422,7 @@ class TestOneLocusOneScaffoldSpelling:
         assert len(tsv_lines) == 2 and len(tsv_lines[1].split("\t")) == len(self.TSV_COLUMNS)
         for name in ("json", "tsv", "gff3", "gbk"):
             text = (out / f"fungi_bgc_consolidated.{name}").read_text(encoding="utf-8")
-            assert not [word for word in RETIRED_EXPORT_NAMES if word in text], name
+            assert not names_retired_export_word(text), name
         [exported] = list(SeqIO.parse(str(out / "fungi_bgc_consolidated.gbk"), "genbank"))
         [region] = [f for f in exported.features if f.type == "region"]
         assert not [key for key in region.qualifiers if key.startswith("starship")]
@@ -2844,7 +2863,9 @@ class TestCaptainFactsInTheExports:
 
     def test_tsv_appends_five_columns_after_the_original_seventeen(self, tmp_path):
         header, *rows = self._tsv(self._four(), tmp_path)
-        assert header == TestOneLocusOneScaffoldSpelling.TSV_COLUMNS and len(header) == 22
+        # no BGC of these hand-made reports records a core extent, so the six core columns (T443 part b) are not written
+        assert header == [*TestOneLocusOneScaffoldSpelling.TSV_ORIGINAL_COLUMNS, *TestOneLocusOneScaffoldSpelling.TSV_CAPTAIN_COLUMNS]
+        assert len(header) == 22
         assert header[:17] == TestOneLocusOneScaffoldSpelling.TSV_ORIGINAL_COLUMNS
         assert [len(row) for row in rows] == [22] * 4
         assert [row[17:] for row in rows] == [

@@ -897,7 +897,8 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
       assert.ok(section.includes(`| \`${name}\` |`), `data dictionary 8.K must document the reader's column ${name}`);
     }
     // the consolidation's 17 + the captain's five, then the annotation's, and only when the report carries summaries
-    assert.match(etl, /"funbgcs_similar_bgc",\n\s+\*CAPTAIN_EXPORT_FIELDS,\n\s+\]\n\s+if annotated:\n\s+headers\.extend\(BGC_ANNOTATION_EXPORT_FIELDS\)/);
+    // (the core extent's six columns, T443 b, come between: the captain's five, then the core's, then the annotation's)
+    assert.match(etl, /"funbgcs_similar_bgc",\n\s+\*CAPTAIN_EXPORT_FIELDS,\n\s+\]\n\s+with_core = any\(b\.core is not None for b in report\.bgcs\)\n\s+if with_core:\n\s+headers\.extend\(CORE_EXPORT_FIELDS\)\n\s+if annotated:\n\s+headers\.extend\(BGC_ANNOTATION_EXPORT_FIELDS\)/);
     for (const name of ['annotation_role_<role>', 'annotation_level_<level>', 'annotation_integrity_fraction', 'annotation_unknown_fraction', 'annotation_tailoring_profile', 'annotation_tf_families', 'annotation_tc_families', 'annotation_method']) {
       assert.ok(section.includes(`\`${name}\``), `data dictionary 8.K must name the BGC column ${name}`);
     }
@@ -2830,7 +2831,8 @@ describe('the per-gene detector support is the same in models.py, bgc.ts and the
       const documented = [...section.matchAll(/^\| `(\w+)` \|/gm)].map((m) => m[1]);
       assert.deepStrictEqual([...documented].sort(), [...fields].sort(), `data dictionary ${entity} must document exactly the models.py fields`);
     }
-    assert.deepStrictEqual(pydanticFields(models, 'GeneSupport'), ['method', 'support_types', 'tier_types', 'detectors']);
+    // part (b) (T443 b) added the two core fields after the four of part (a)
+    assert.deepStrictEqual(pydanticFields(models, 'GeneSupport'), ['method', 'support_types', 'tier_types', 'detectors', 'in_core', 'core_basis']);
     assert.deepStrictEqual(pydanticFields(models, 'GeneDetector'), ['tool_name', 'detector_type', 'prediction_ids', 'membership']);
   });
 
@@ -2862,17 +2864,102 @@ describe('the per-gene detector support is the same in models.py, bgc.ts and the
     assert.match(dictionarySection(dictionary, 'GeneSupportMetadata'), /GENE_SUPPORT_RULE_VERSION[^\n]*`"1"`/);
   });
 
-  it('records and decides nothing else: no core field, no change to a tier, and the exports do not carry it', () => {
-    // part (b)'s fields are not in the vector
-    for (const name of ['in_core', 'core_basis']) {
-      assert.ok(!pydanticFields(models, 'GeneSupport').includes(name), `${name} is part (b)'s`);
-      assert.ok(!tsInterfaceFields(types, 'GeneSupport').includes(name));
-    }
-    // the TSV, GFF3 and GenBank writers do not read it: the exports are byte-identical to before
+  it('records and decides nothing else: no change to a tier, and the exports do not carry the vector', () => {
+    // the TSV, GFF3 and GenBank writers do not read the vector: the exports are byte-identical to before (the core columns the
+    // TSV gained in part (b) are the core's, tested below)
     for (const file of ['etl.py', 'genome_io.py']) {
       const source = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'consolidation', file), 'utf-8');
       assert.ok(!/\b\w+\.detector_support\b|["']detector_support["']/.test(source), `${file} must not export the vector`);
     }
+  });
+});
+
+// T443 part (b) (board decisions 56 and 57): the core extent and the envelope as extents, the per-gene `in_core` / `core_basis`, the
+// rule's version and constants, the steps' gene scope. Additive (a report written before it loads, `null` meaning "not recorded"),
+// typed and documented in all three places. models.py is the source of truth for the words.
+describe('the core extent is the same in models.py, bgc.ts and the data dictionary (T443 b)', () => {
+  const models = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'consolidation', 'models.py'), 'utf-8');
+  const core = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'consolidation', 'core_extent.py'), 'utf-8');
+  const types = fs.readFileSync(path.join(webDir, 'src', 'types', 'bgc.ts'), 'utf-8');
+  const dictionary = fs.readFileSync(path.join(repoRoot, 'docs', 'data_dictionary.md'), 'utf-8');
+  const defaults = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'defaults.py'), 'utf-8');
+  const ENTITIES = ['EnvelopeExtent', 'CoreRun', 'CoreBoundarySource', 'CoreExtent', 'CoreExtentMetadata'];
+  const BASES = ['detector_types', 'funbgcex_prediction', 'antismash_cassis', 'cassis_pl', 'backbone_gene', 'gap_bridge'];
+  const SOURCES = ['funbgcex_prediction', 'antismash_cassis', 'cassis_pl'];
+
+  it('declares the same fields of the five entities and documents each one', () => {
+    for (const entity of ENTITIES) {
+      const fields = pydanticFields(models, entity);
+      assert.ok(fields.length > 0, `no fields found for ${entity} in models.py`);
+      assert.deepStrictEqual([...tsInterfaceFields(types, entity)].sort(), [...fields].sort(), `bgc.ts ${entity} must declare exactly the models.py fields`);
+      const documented = [...dictionarySection(dictionary, entity).matchAll(/^\| `(\w+)` \|/gm)].map((m) => m[1]);
+      assert.deepStrictEqual([...documented].sort(), [...fields].sort(), `data dictionary ${entity} must document exactly the models.py fields`);
+    }
+    assert.deepStrictEqual(pydanticFields(models, 'CoreExtent'), [
+      'method', 'rule_version', 'status', 'reason', 'start', 'end', 'gene_count', 'contig_edge', 'runs', 'backbone_genes',
+      'boundary_sources', 'starship_captain_genes', 'notes',
+    ]);
+    assert.deepStrictEqual(pydanticFields(models, 'CoreExtentMetadata'), ['rule_version', 'method', 'parameters', 'source_order', 'bases', 'rule']);
+  });
+
+  it('names the six bases and the three sources once in each place, in the rule\'s order', () => {
+    const literal = (words) => words.map((w) => `"${w}"`).join(',\\s*');
+    assert.match(models, new RegExp(`\\nCoreBasis = Literal\\[\\s*${literal(BASES)}\\s*\\]\\n`));
+    assert.match(models, new RegExp(`\\nCoreSource = Literal\\[${literal(SOURCES)}\\]\\n`));
+    assert.match(types, new RegExp(`export type CoreBasis = ${BASES.map((w) => `'${w}'`).join(' \\| ')};`));
+    assert.match(types, new RegExp(`export type CoreSource = ${SOURCES.map((w) => `'${w}'`).join(' \\| ')};`));
+    const section = dictionarySection(dictionary, 'GeneSupport');
+    for (const word of BASES) assert.ok(section.includes(`\`${word}\``), `data dictionary §3.A must name ${word}`);
+    for (const word of BASES) assert.match(core, new RegExp(`\\n    "${word}":`), `core_extent.py must say what ${word} means`);
+    assert.deepStrictEqual(SOURCES.every((w) => BASES.includes(w)), true, 'a source is a basis');
+    assert.match(core, /SOURCE_ORDER: tuple\[CoreSource, \.\.\.\] = \("funbgcex_prediction", "antismash_cassis", "cassis_pl"\)/);
+  });
+
+  it('puts the extents on the BGC and the two fields on the vector, all absent in an older report', () => {
+    assert.match(models, /\n {4}envelope: EnvelopeExtent \| None = None\n {4}core: CoreExtent \| None = None\n/);
+    assert.match(types, /\n {2}envelope\?: EnvelopeExtent \| null;\n[^\n]*\n {2}core\?: CoreExtent \| null;/);
+    const section = dictionarySection(dictionary, 'ConsolidatedBGC');
+    assert.match(section, /\| `envelope` \| `EnvelopeExtent \\\| null` \| No \|[^\n]*not recorded/);
+    assert.match(section, /\| `core` \| `CoreExtent \\\| null` \| No \|[^\n]*not recorded/);
+    assert.match(models, /\n {4}in_core: bool \| None = None\n {4}core_basis: list\[CoreBasis\] \| None = None\n/);
+    assert.match(types, /in_core\?: boolean \| null;[\s\S]*?core_basis\?: CoreBasis\[\] \| null;/);
+    // they are recorded together and agree; an empty core says why and is not the envelope
+    assert.match(models, /raise ValueError\("in_core and core_basis are recorded together or not at all"\)/);
+    assert.match(models, /raise ValueError\("an empty core has a reason and no run, extent or gene"\)/);
+    // the report checks the rule's record when it loads
+    assert.match(models, /if value\.get\("core_extent"\) is not None:\s*CoreExtentMetadata\.model_validate\(value\["core_extent"\]\)/);
+    assert.ok(dictionary.includes('`metadata.core_extent`'));
+  });
+
+  it('has one home for the rule version and for the constants, and the version moves with a number', () => {
+    assert.match(core, /\nCORE_RULE_VERSION = "1"\n/);
+    assert.match(core, /return f"\{CORE_RULE_VERSION\}:k\{p\.min_detector_types\}g\{p\.run_gap_genes\}b\{int\(p\.backbone_in_core\)\}"/);
+    assert.match(defaults, /"core_extent": \{"min_detector_types": 2, "run_gap_genes": 2, "backbone_in_core": True\}/);
+    assert.match(defaults, /FIXED_SECTIONS: frozenset\[str\] = frozenset\(\s*\{[^}]*"core_extent"/, 'a constant of the code: no flag and no config key');
+    assert.match(dictionarySection(dictionary, 'CoreExtentMetadata'), /`1:k2g2b1`/);
+    assert.match(dictionarySection(dictionary, 'CoreExtent'), /`1:k2g2b1`/);
+  });
+
+  it('writes the core columns of the TSV after the captain\'s and before the annotation\'s, and the dictionary says so', () => {
+    const fields = [...models.match(/CORE_EXPORT_FIELDS = \(([^)]*)\)/)[1].matchAll(/"(\w+)"/g)].map((m) => m[1]);
+    assert.deepStrictEqual(fields, ['core_status', 'core_start', 'core_end', 'core_gene_count', 'core_runs', 'core_rule_version']);
+    const heading = dictionary.indexOf('### F. Core Facts in the TSV (T443 part b)');
+    assert.ok(heading >= 0, 'the dictionary must have the core-facts section of the TSV (§2.F)');
+    const section = dictionary.slice(heading, dictionary.indexOf('\n---', heading));
+    for (const field of fields) assert.ok(section.includes(`\`${field}\``), `data dictionary §2.F must name ${field}`);
+    const etl = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'consolidation', 'etl.py'), 'utf-8');
+    assert.match(etl, /with_core = any\(b\.core is not None for b in report\.bgcs\)\s*if with_core:\s*headers\.extend\(CORE_EXPORT_FIELDS\)\s*if annotated:\s*headers\.extend\(BGC_ANNOTATION_EXPORT_FIELDS\)/);
+  });
+
+  it('types the steps\' gene scope as the package\'s two words and the web job runs the default', () => {
+    assert.match(models, /\nGeneScope = Literal\["core", "envelope"\]\n/);
+    assert.match(types, /export type GeneScope = 'core' \| 'envelope';/);
+    assert.match(core, /\nDEFAULT_GENE_SCOPE: GeneScope = "core"\n/);
+    const runner = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'server', 'pipeline_runner.py'), 'utf-8');
+    assert.match(runner, /\nCHEMICAL_STRUCTURE_GENE_SCOPE = DEFAULT_GENE_SCOPE\n/);
+    assert.match(runner, /"--gene-scope",\s*CHEMICAL_STRUCTURE_GENE_SCOPE,/);
+    assert.match(runner, /"gene_scope": CHEMICAL_STRUCTURE_GENE_SCOPE,/);
+    assert.match(dictionarySection(dictionary, 'JobParameters'), /`gene_scope`[^\n]*`core`/);
   });
 });
 
