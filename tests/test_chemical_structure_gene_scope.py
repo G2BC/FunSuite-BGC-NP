@@ -116,6 +116,56 @@ def test_only_the_domains_of_the_genes_of_the_scope_reach_the_predictors(monkeyp
         assert sorted(d.locus_tag for d in domains) == sorted(expected) == sorted(seen[0])
 
 
+class RecordingParas:
+    """A PARAS runner that records what it is asked about (the driver is never started): its ``annotate`` gets the domains and the
+    proteins the structure step offers, and returns the domains unchanged."""
+
+    tool, version, model = "PARAS", "2.0.2", "paras"
+
+    def __init__(self) -> None:
+        self.asked: list[tuple[list[str], set[str]]] = []
+
+    def annotate(self, bgc_id: str, domains: list[Any], loci: Any, proteins: Any) -> list[Any]:
+        self.asked.append((sorted({d.locus_tag for d in domains}), set(loci)))
+        return domains
+
+
+def _standins(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(StachelhausNnRunner, "extract_features", lambda self, bgc, **kw: called_domains(*ALL_THREE, per_gene=1))
+    monkeypatch.setattr(StachelhausNnRunner, "predict", lambda self, **kw: kw["domains"])
+
+
+def test_paras_is_asked_only_about_the_domains_in_scope_and_the_selection_runs_on_those(monkeypatch: pytest.MonkeyPatch):
+    """T453 (selection after PARAS, before RAIChU) and T443 b (the genes the step reads): the proteins PARAS is offered, and the
+    domains the selection then chooses a substrate for, are the core's, whatever the routing loci name."""
+    _standins(monkeypatch)
+    bgc = _bgc(_core_of(*TWO_NRPS))
+    for scope, expected in (("core", TWO_NRPS), ("envelope", ALL_THREE)):
+        paras = RecordingParas()
+        predictor = ChemicalStructurePredictor(gene_scope=scope, paras=paras)  # type: ignore[arg-type]
+        calls = predictor._substrate_calls(bgc, set(ALL_THREE), "reason", None, "ensemble", None)
+        assert paras.asked == [(sorted(expected), set(ALL_THREE))], scope
+        assert sorted(d.locus_tag for d in calls) == sorted(expected)  # the selected (called / drawn) domains are the scope's
+    old = RecordingParas()
+    ChemicalStructurePredictor(paras=old)._substrate_calls(_bgc(None), set(ALL_THREE), "reason", None, "ensemble", None)  # type: ignore[arg-type]
+    assert old.asked[0][0] == ALL_THREE  # a report that records no core: every domain, as before
+
+
+def test_the_paras_prepass_proteins_are_the_cores_and_the_record_carries_both_scope_and_selection(monkeypatch: pytest.MonkeyPatch):
+    """``_maspr_domains`` (the pre-pass that picks the proteins PARAS and MASPR are sent) reads the scoped domains."""
+    _standins(monkeypatch)
+    bgc = _bgc(_core_of(*TWO_NRPS))
+    from routing_testkit import evidence, nrps_line
+
+    for scope, expected in (("core", TWO_NRPS), ("envelope", ALL_THREE)):
+        predictor = ChemicalStructurePredictor(gene_scope=scope)  # type: ignore[arg-type]
+        domains = predictor._maspr_domains(bgc, evidence(nrps_line(*ALL_THREE)), None, "ensemble", None)
+        assert sorted({d.locus_tag for d in domains}) == sorted(expected), scope
+    # the report metadata names the scope beside the selection rule
+    metadata = ChemicalStructurePredictor()._scope_summary([])
+    assert metadata["requested"] == "core" and "substrate_selection_metadata" in dir(ChemicalStructurePredictor)
+
+
 def _fake_raichu(modules: list[Any], monkeypatch: pytest.MonkeyPatch) -> None:
     representation = SimpleNamespace(modules=modules)
     monkeypatch.setattr(chemical_structure, "_require_raichu", lambda: SimpleNamespace(load_antismash_gbk=lambda path: representation))
