@@ -118,7 +118,7 @@ Commit: `feat(bgc-annotate): KO specificity and support, P4 needs a corroborated
 
 ### Verification
 
-- Unit tier, `ruff check src workflow tests` (0 findings): see the commit; new tests: `tests/test_ko_specificity_build.py` (33: the script's functions on KEGG-shaped answers,
+- `python -m pytest -m "not integration" -q` on the tree merged with `origin/main` `3ac33b25` (T482), in three processes over disjoint file groups because the host was at a load of 40: 2,550 + 2,286 + 1,975 = **6,811 passed, 0 failed**; `ruff check src workflow tests`: 0 findings; no workflow, web or `models.py` change, so snakefmt, Snakemake's dry run and the web suite were not run. Four tests needed the new threshold: the three that pin the job record's `thresholds` and the dictionary's documentation of each key (`test_pipeline_runner.py`, `test_annotation_tf.py`), and the runner's list of reconciliation databases. New tests: `tests/test_ko_specificity_build.py` (33: the script's functions on KEGG-shaped answers,
   a whole offline build from a cache, `--check`, the stop conditions), `tests/test_annotation_reconcile.py` (`TestKoSpecificityTable`, `TestKoSupport`,
   `TestKoWithheldFromTheLevel`, `TestP4CorroboratedKo` with five mutants of `reconcile.py`; the P4 tests of T346/T392/T395 now give the KO KofamScan's row) and
   `tests/test_annotation_runner.py` (`TestTheKoQualifiers`: tables, cache holds none, rerun identical, no KofamScan, no KO row).
