@@ -123,6 +123,10 @@ chemical_classification:
   method: "bgc_mac"
   mem_mb: 2000
   time_min: 10
+  # BGC-MAC is opt-in (decision 55, T455): disabled here, so the rule passes no --bgc-mac and the
+  # pre-flight does not check it (no funsuite-bgc-mac-map assets are needed by this step).
+  bgc_mac:
+    enabled: false
   # CHAMOIS (T51) is opt-in (T101): disabled here, so the rule passes no --chamois and the
   # pre-flight does not check it (no funsuite-chamois environment is needed).
   chamois:

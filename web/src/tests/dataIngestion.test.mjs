@@ -1421,7 +1421,8 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
       for (const counter of counters) assert.ok(dictionarySection(dictionary, entity).includes(`\`${counter}\``), `${entity} must document ${counter}`);
     }
     // the TSV columns come after the ones of earlier versions, and the dictionary lists them
-    assert.match(chemicalClassification, /"structure_completeness",\s*"structure_route",\s*"structure_source",\s*\]/);
+    // BGC-MAC's two secondary-opinion columns (decision 55, T455) are the last two, after the route and the source
+    assert.match(chemicalClassification, /"structure_completeness",\s*"structure_route",\s*"structure_source",\s*"bgc_mac_top_probability",\s*"bgc_mac_role",\s*\]/);
     assert.match(bioactivityProperties, /"structure_completeness",\s*"structure_route",\s*"structure_source",\s*\]/);
     assert.match(dictionarySection(dictionary, 'ChemicalClassificationReport') + dictionary.slice(dictionary.indexOf('### E. Tabular Deliverable: `chemical_classification.tsv`')), /\| `structure_route` \| `string` \|[^\n]*\n\| `structure_source` \| `string` \|/);
     assert.match(dictionary.slice(dictionary.indexOf('### E. Tabular Deliverable: `bioactivity_predictions.tsv`')), /\| `structure_route` \| `string` \|[^\n]*\n\| `structure_source` \| `string` \|/);
@@ -1982,8 +1983,13 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     assert.match(dictionary, /a report written before T141 has none, and loads and renders as before/);
     // T429: BGC-MAC and ADMET-AI say why a record has none of their values in the same way (the producer writes the key, the three places name it).
     assert.match(chemicalClassification, /meta\["bgc_mac_error"\] = bgc_mac_error/);
+    // T455: BGC-MAC is opt-in, so the record says whether it was requested and the error is written only for a run that asked for it
+    assert.match(chemicalClassification, /BGC_MAC_NOT_REQUESTED_REASON = \(/);
+    // a run that did not ask for BGC-MAC writes the producer's own `skipped (` word on every record (T452 and the web's isSkippedReason read the prefix)
+    assert.match(chemicalClassification, /BGC_MAC_NOT_REQUESTED_ERROR = "skipped \(BGC-MAC is opt-in: --bgc-mac not given\)"/);
     assert.match(chemicalClassification, /BGC_MAC_SKIPPED_REASON = "skipped \(--skip-bgc-mac\)"/);
-    assert.match(models, /``metadata\["bgc_mac_error"\]`` \(T429\)/);
+    assert.match(chemicalClassification, /if bgc_mac_prediction is None and bgc_mac_error:/);
+    assert.match(models, /``metadata\["bgc_mac_requested"\]`` and ``metadata\["bgc_mac_error"\]`` \(T429, T455\)/);
     assert.match(models, /``metadata\["admet_ai_error"\]``/);
     assert.match(types, /`metadata\.bgc_mac_error`/);
     assert.ok(classification.includes('`bgc_mac_error`'), 'data dictionary ChemicalClassification must document bgc_mac_error');

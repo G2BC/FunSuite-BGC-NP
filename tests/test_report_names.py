@@ -138,7 +138,7 @@ class TestTheResultsTreeIsNamedByFunction:
     def test_the_steps_write_their_reports_under_the_new_names(self, tmp_path, capsys):
         sample = _sample(tmp_path, CHEMICAL_STRUCTURE_REPORT)
         with patch("funsuite_bgc_np.cli.ensure_tool_ready"):
-            assert main(["chemical-classification", str(sample), "--skip-bgc-mac", "--skip-npclassifier", "--skip-classyfire",
+            assert main(["chemical-classification", str(sample), "--skip-npclassifier", "--skip-classyfire",
                          "--log-dir", str(tmp_path / "logs1")]) == 0
             assert main(["bioactivity-properties", str(sample), "--skip-admet-ai", "--log-dir", str(tmp_path / "logs2")]) == 0
         written = sorted(p.relative_to(sample).as_posix() for p in sample.rglob("*") if p.is_file())
@@ -273,7 +273,7 @@ class TestATreeWrittenBeforeTheFiveStepsIsNotRead:
         argument = {"directory": sample, "old report": sample / OLD_STRUCTURE,
                     "consolidated report": sample / step_reports.BGC_MINING_REPORT}[target]
         with patch("funsuite_bgc_np.cli.ensure_tool_ready"), pytest.raises(SystemExit) as exit_info:
-            main(["chemical-classification", str(argument), "--skip-bgc-mac", "--skip-npclassifier", "--skip-classyfire",
+            main(["chemical-classification", str(argument), "--skip-npclassifier", "--skip-classyfire",
                   "--log-dir", str(tmp_path / "logs")])
         assert exit_info.value.code == 2
         err = capsys.readouterr().err

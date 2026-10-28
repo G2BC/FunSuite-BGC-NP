@@ -11,6 +11,7 @@ import {
   FileCode,
 } from 'lucide-react';
 import { TierAStructurePrediction } from '../../types/bgc';
+import { BgcMapCaveat } from '../common/BgcMapCaveat';
 import { BypassedNotice } from '../common/BypassedNotice';
 import { PartialStructureNotice } from '../common/PartialStructure';
 import { StructureRouteBadge, StructureRouteNote } from '../common/StructureRoute';
@@ -303,6 +304,8 @@ export const ChemicalStructureViewer: React.FC<ChemicalStructureViewerProps> = (
           )}
         </div>
       )}
+      {/* the user's decision of 2026-10-28 (T455): the BGC-MAP tile is never shown without what is known of its correctness */}
+      {hasMapScore && <BgcMapCaveat className="mt-3" />}
     </div>
   );
 };

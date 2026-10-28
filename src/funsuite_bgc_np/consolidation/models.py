@@ -2576,10 +2576,21 @@ class ChemicalClassification(BaseModel):
     matching ``*_warnings`` message of the report, ``skipped (--skip-<service>, or
     <service>.enabled: false in the config)`` or ``no predicted SMILES``. Absent when the service
     answered, for a withheld structure (``metadata["withheld"]`` holds that reason) and in reports
-    written before T141. ``metadata["bgc_mac_error"]`` (T429) says the same for BGC-MAC, a BGC-level
-    tool that runs for every route: ``skipped (--skip-bgc-mac)`` when the run skipped it, else the
-    report's own ``bgc_mac_warnings`` text for this BGC (or the run-wide one); absent when BGC-MAC
-    classified the BGC, and in reports written before T429.
+    written before T141. ``metadata["bgc_mac_requested"]`` and ``metadata["bgc_mac_error"]`` (T429, T455) are
+    BGC-MAC's, a BGC-level tool that runs for every route: BGC-MAC is opt-in (decision 55,
+    ``funsuite chemical-classification --bgc-mac``), so ``bgc_mac_requested`` is ``False`` for a run that did not
+    ask for it (nothing ran), and ``bgc_mac_error`` is then the producer's own word for a tool the run did not run,
+    which starts ``skipped (``: ``skipped (BGC-MAC is opt-in: --bgc-mac not given)``, or ``skipped (--skip-bgc-mac)``
+    for a run given that accepted no-op flag (a reader tells "not asked" from "failed" by that prefix alone). For a run
+    that asked and gave this BGC no prediction it is the report's own ``bgc_mac_warnings`` text for this BGC (or the
+    run-wide one); absent when BGC-MAC classified the BGC, and in reports written before T429.
+
+    BGC-MAC is a **secondary opinion** (decision 55, T455): when it ran for a BGC, ``bgc_mac_prediction`` and
+    ``bgc_mac_probabilities`` are upstream's, ``bgc_mac_top_probability`` is the probability of the top class
+    (upstream's ``confidence``), ``bgc_mac_role`` is ``secondary_opinion`` and ``bgc_mac_correctness_note`` is the
+    measured correctness (``bgc_mac_map.BGC_MAC_CORRECTNESS_NOTE``); all five are ``None`` when it did not run.
+    It never sets or overrides a class: ``funsuite_rule_based_class``, ``mibig_chemical_class`` and the route read
+    nothing of it. The web shows none of the five (older reports that carry them load unchanged).
 
     ``structure_completeness`` (T113) is the flag of ``predicted_structure_smiles``, copied from
     the Step 2 record or, when that record has none (a report older than T113), set by Step 3's own
@@ -2618,6 +2629,9 @@ class ChemicalClassification(BaseModel):
     scaffold_family: str | None = None
     bgc_mac_prediction: str | None = None  # Top BGC-MAC attention class (e.g. NRP, Polyketide, Terpene)
     bgc_mac_probabilities: dict[str, float] | None = None  # Probabilities across 6 BGC-MAC classes
+    bgc_mac_top_probability: float | None = None  # Probability of the top BGC-MAC class (upstream's confidence); None = BGC-MAC did not run (T455)
+    bgc_mac_role: Literal["secondary_opinion"] | None = None  # BGC-MAC never sets a class (decision 55); None = BGC-MAC did not run
+    bgc_mac_correctness_note: str | None = None  # What was measured about BGC-MAC's correctness (bgc_mac_map.BGC_MAC_CORRECTNESS_NOTE); None = did not run
     chamois: ChamoisPrediction | None = None  # ChemOnt classes CHAMOIS predicts from the genes (T51)
     confidence: float | None = None
     method: MethodLabel | None = None

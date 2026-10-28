@@ -1140,9 +1140,8 @@ export interface ChemicalClassification {
   // exception text), `skipped (--skip-<service>, or <service>.enabled: false in the config)` or `no predicted
   // SMILES`, with `metadata.classyfire_http_status` (a number) when the failure had one (NP-Classifier runs
   // locally since T191 and writes none; an older report may carry `npclassifier_http_status`). Absent when the service answered, for a withheld structure
-  // (`metadata.withheld`) and in reports older than T141; `utils/serviceReasons.ts` reads them. T429: `metadata.bgc_mac_error` says the same for
-  // BGC-MAC (`skipped (--skip-bgc-mac)`, else the report's warning for this BGC; absent when it classified the BGC and in reports older than
-  // T429); the views name every tool that gave a record nothing, with its state and these reasons (`utils/toolStates.ts`).
+  // (`metadata.withheld`) and in reports older than T141; `utils/serviceReasons.ts` reads them. The views name every tool that gave a record
+  // nothing, with its state and these reasons (`utils/toolStates.ts`).
   classyfire_kingdom?: string | null;
   classyfire_superclass?: string | null;
   classyfire_class?: string | null;
@@ -1158,8 +1157,18 @@ export interface ChemicalClassification {
   funsuite_rule_based_class?: string | null;
   scaffold_family?: string | null;
   confidence?: number | null;
+  // BGC-MAC (decision 55, T455): NOT DISPLAYED. The web does not run it and shows nothing of it; these fields stay in the contract because a
+  // report from an older run, or from `funsuite chemical-classification --bgc-mac` (opt-in on the CLI and in Snakemake), still carries them
+  // and must load unchanged. They are a secondary opinion that never sets a class: `bgc_mac_role` is `secondary_opinion` and
+  // `bgc_mac_correctness_note` the measured correctness (6 of 21 characterised Af293 clusters; the probability does not predict correctness;
+  // trained on MIBiG 4.0). All are null when BGC-MAC was not run (`metadata.bgc_mac_requested` false; the report's `metadata.bgc_mac` is
+  // `not_requested`); `metadata.bgc_mac_error` (T429) says why this record has no value: for a run that did not ask for it a text that starts `skipped (` (the producer's word for a tool the run did not run), else the report's warning for this BGC. No file of `web/src`
+  // outside this one reads them (`frontendGuidelines.test.mjs`).
   bgc_mac_prediction?: string | null;
   bgc_mac_probabilities?: Record<string, number> | null;
+  bgc_mac_top_probability?: number | null;
+  bgc_mac_role?: 'secondary_opinion' | null;
+  bgc_mac_correctness_note?: string | null;
   // CHAMOIS is opt-in (T101): null when the run did not ask for it (`metadata.chamois_requested`
   // is false: nothing ran), or when it was requested and gave this BGC no prediction
   // (`metadata.chamois_error` says why); reports older than T101 have no `chamois_requested`.

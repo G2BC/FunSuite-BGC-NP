@@ -339,7 +339,7 @@ class TestHealth:
 
         with mock.patch("funsuite_bgc_np.setup_tools._composite_health", return_value={"ready": True}) as composite:
             check_tool_health("chemical_classification")
-        composite.assert_called_once_with("chemical_classification", ["bgc_mac_map", "npclassifier", "classyfire"])
+        composite.assert_called_once_with("chemical_classification", ["npclassifier", "classyfire"])  # BGC-MAC is opt-in (T455)
         assert [step.tool for step in setup_plan(["chemical_classification"])][-1] == "chamois"
         assert check_tool_health("chamois")["ready"]
 
@@ -418,7 +418,7 @@ def _shared_region_sample(tmp_path: Path) -> Path:
 
 def _classify(sample_dir: Path, **kwargs):
     return ChemicalClassifier().process_sample(
-        sample_dir, skip_bgc_mac=True, skip_npclassifier=True, skip_classyfire=True, **kwargs
+        sample_dir, skip_npclassifier=True, skip_classyfire=True, **kwargs
     )
 
 
@@ -620,7 +620,7 @@ class TestCliAndAdapter:
 
         monkeypatch.setenv(CHAMOIS_ENV_VAR, str(tmp_path / "missing-env"))
         sample_dir = _sample(tmp_path)
-        code = main(["chemical-classification", str(sample_dir), "--skip-bgc-mac", "--skip-npclassifier", "--skip-classyfire",
+        code = main(["chemical-classification", str(sample_dir), "--skip-npclassifier", "--skip-classyfire",
                      "--log-dir", str(tmp_path / "logs")])
         assert code in (0, None)
         saved = json.loads((sample_dir / "chemical_classification" / "chemical_classification.json").read_text(encoding="utf-8"))
@@ -633,7 +633,7 @@ class TestCliAndAdapter:
 
         fake_env["export_with"](["bgc00001", "bgc00002"])
         sample_dir = _sample(tmp_path)
-        code = main(["chemical-classification", str(sample_dir), "--skip-bgc-mac", "--skip-npclassifier", "--skip-classyfire",
+        code = main(["chemical-classification", str(sample_dir), "--skip-npclassifier", "--skip-classyfire",
                      "--chamois", "--log-dir", str(tmp_path / "logs")])
         assert code in (0, None)
         saved = json.loads((sample_dir / "chemical_classification" / "chemical_classification.json").read_text(encoding="utf-8"))
@@ -657,7 +657,7 @@ class TestCliAndAdapter:
         monkeypatch.setenv(CHAMOIS_ENV_VAR, str(tmp_path / "missing-env"))
         sample_dir = _sample(tmp_path)
         with pytest.raises(RuntimeError, match="Tool 'chamois' failed pre-flight"):
-            main(["chemical-classification", str(sample_dir), "--skip-bgc-mac", "--skip-npclassifier", "--skip-classyfire",
+            main(["chemical-classification", str(sample_dir), "--skip-npclassifier", "--skip-classyfire",
                   "--chamois", "--log-dir", str(tmp_path / "logs")])
         assert not (sample_dir / "chemical_classification" / "chemical_classification.json").exists()
 

@@ -1450,7 +1450,7 @@ def test_chemical_classification_scores_the_whole_sample_in_one_driver_run_and_r
         patch("funsuite_bgc_np.bgc_mac_map.check_bgc_mac_map_assets", return_value=not_ready),
         patch("funsuite_bgc_np.bgc_mac_map.run_bgc_mac_map_batch", batch),
     ):
-        report = classifier.process_sample(sample_dir, skip_npclassifier=True, skip_classyfire=True)
+        report = classifier.process_sample(sample_dir, bgc_mac=True, skip_npclassifier=True, skip_classyfire=True)
     warnings = report.metadata["bgc_mac_warnings"]
     assert len(warnings) == 1 and "BGC-MAC not run" in warnings[0]["message"]
     assert warnings[0]["bgc_id"] is None and warnings[0]["stage"] == "bgc-mac"
@@ -1481,7 +1481,7 @@ def test_chemical_classification_scores_the_whole_sample_in_one_driver_run_and_r
         patch("funsuite_bgc_np.bgc_mac_map.check_bgc_mac_map_assets", return_value=READY),
         patch("funsuite_bgc_np.bgc_mac_map.run_bgc_mac_map_batch", batch),
     ):
-        report = classifier.process_sample(sample_dir, skip_npclassifier=True, skip_classyfire=True)
+        report = classifier.process_sample(sample_dir, bgc_mac=True, skip_npclassifier=True, skip_classyfire=True)
     batch.assert_called_once()  # one driver run for the whole sample
     mac_jobs = batch.call_args.kwargs["mac_jobs"]
     assert {k: v.name for k, v in mac_jobs.items()} == {
@@ -1515,15 +1515,17 @@ def test_chemical_classification_scores_the_whole_sample_in_one_driver_run_and_r
         patch("funsuite_bgc_np.bgc_mac_map.check_bgc_mac_map_assets", return_value=READY),
         patch("funsuite_bgc_np.bgc_mac_map.run_bgc_mac_map_batch", batch),
     ):
-        report = classifier.process_sample(sample_dir, skip_npclassifier=True, skip_classyfire=True)
+        report = classifier.process_sample(sample_dir, bgc_mac=True, skip_npclassifier=True, skip_classyfire=True)
     driver_failures = [w for w in report.metadata["bgc_mac_warnings"] if w["bgc_id"] is None]
     assert len(driver_failures) == 1 and "BGC-MAC driver failed" in driver_failures[0]["message"]
     assert report.metadata["bgc_mac_classified"] == 0
 
     batch.reset_mock()
+    # BGC-MAC is opt-in (decision 55, T455): a run that does not ask for it never reaches the driver.
     report = classifier.process_sample(
-        sample_dir, skip_bgc_mac=True, skip_npclassifier=True, skip_classyfire=True
+        sample_dir, skip_npclassifier=True, skip_classyfire=True
     )
+    assert report.metadata["bgc_mac"] == "not_requested"
     assert report.metadata["bgc_mac_method"] == METHOD_NOT_COMPUTED
     assert report.metadata["bgc_mac_skipped"] is True and report.metadata["bgc_mac_warnings"] == []
     batch.assert_not_called()
@@ -1558,7 +1560,7 @@ def test_chemical_classification_records_the_bgcs_whose_esm_batches_were_sorted_
         patch("funsuite_bgc_np.bgc_mac_map.check_bgc_mac_map_assets", return_value=READY),
         patch("funsuite_bgc_np.bgc_mac_map.run_bgc_mac_map_batch", batch),
     ):
-        report = ChemicalClassifier().process_sample(sample_dir, skip_npclassifier=True, skip_classyfire=True)
+        report = ChemicalClassifier().process_sample(sample_dir, bgc_mac=True, skip_npclassifier=True, skip_classyfire=True)
     by_id = {c.bgc_id: c for c in report.classifications}
     assert by_id["BGC_001"].metadata["bgc_mac_esm_batching"] == ESM_BATCHING_LENGTH_SORTED
     assert "bgc_mac_esm_batching" not in by_id["BGC_002"].metadata  # upstream's batches: nothing to say
