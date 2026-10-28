@@ -4,14 +4,16 @@ Real upstream output that the parser and wrapper tests are bound to. Every direc
 a wrapped tool actually wrote, never a hand-written approximation. Its own `README.md` records
 the provenance: tool version or clone commit, input, exact command, run date, and which files
 were left out and why. Synthetic inputs (mock BGCs, generated GenBank records) are built inside
-the tests themselves, not stored here. One directory holds reference data instead of a tool's
+the tests themselves, not stored here. Two directories hold reference data instead of a tool's
 output: `annotation/`, records selected from two databases (MIBiG 4.0, UniProtKB/Swiss-Prot) by
 its own script from pinned, checksummed files; its README gives the sources, the rules and the
-licences.
+licences; and `af293/`, the audit's curated ground truth of *A. fumigatus* Af293 with its citations
+(a change to it is a pull request that carries its citation).
 
 | directory | upstream output | tests |
 | --- | --- | --- |
 | [`annotation/`](annotation/README.md) | the BGC Annotate gold set (T264): 151 fungal genes labelled by their MIBiG 4.0 gene-function category mapped to a role, 8 Swiss-Prot negative controls and 8 class exemplars (`gold/gold_expected.tsv`, `curation_status=auto` until the user's review), the leakage list of the benchmark, and `tiny.faa`, 21 proteins (one per class the annotators need) named by sequence key; written by `make_gold_set.py` | `test_annotation_fixtures.py` |
+| [`af293/`](af293/README.md) | the Af293 ground truth (T459): the audit's 21 characterised clusters (`af293_ground_truth.csv`: its 19 columns unchanged, then the evidence class `experimentally_bounded` / `literature_gene_set` / `not_stated`, the scoring use, and what T459 checked against RefSeq, Crossref and MIBiG 4.0), the RefSeq extents of their 158 locus tags (`af293_locus_tags.tsv`, written by `build_locus_tags.py` from GCF_000002655.1's GFF3), every coordinate 1-based inclusive; reference data, not a tool's output | `test_af293_ground_truth.py` (unit; one integration test with `FUNSUITE_AF293_GFF3`); `test_af293_regression.py` (integration, T449: reads a real Af293 results tree named by `FUNSUITE_AF293_RESULTS`) and `test_af293_metrics.py` (unit: its metrics) |
 | [`antismash/`](antismash/README.md) | antiSMASH 8.0.4 JSON slice and `region001.gbk` (*A. fumigatus* Af293, gliotoxin region) | `test_consolidation.py`, `test_consolidator.py`, `test_chemical_structure.py` |
 | [`annotation/antismash_harvest/`](annotation/antismash_harvest/README.md) | antiSMASH 8.0.4 13-toggle (`full`) run of *A. fumigatus* Af293 chromosome 6, trimmed by `trim_antismash_json.py` to ten genes of five regions and two genes outside them: all 22 modules the run wrote, each cut to those genes and to two ranked references per region, the domain features without their translations (183 KB) | `test_annotation_antismash_harvest.py` (T267) |
 | [`annotation/interproscan_ingest/`](annotation/interproscan_ingest/README.md) | the genome-wide InterProScan 6.0.3.0 run (every free member and SignalP 6) of 37 proteins of *A. fumigatus* Af293 chromosome 6 and the SMIPS run on it, trimmed by `trim_interproscan_run.py` to five proteins, without the PROSITE, SMART and SignalP matches (licences, README): the run's record, JSON, TSV and proteome, SMIPS's anchor table, proteome and record | `test_annotation_interproscan.py` (T268) |
@@ -32,6 +34,7 @@ licences.
 | [`bigscape/`](bigscape/README.md) | BiG-SCAPE 2.0.3 `bigscape.db` and `output_files/` of four runs sharing one database | `test_bigscape.py` |
 | [`chamois/`](chamois/README.md) | CHAMOIS 0.2.2 `chamois predict --cds` on the two fixture antiSMASH regions (gliotoxin, terpene) through the FunSuite wrapper: the AnnData HDF5 output, its JSON export and the `funsuite chamois` payload | `test_chamois.py` |
 | [`cassis/`](cassis/README.md) | `cassis.pl` run on Af293 chromosome 6, anchor `AFUA_6G09660` (`_all_predictions.csv`, promoter table, cluster directory) | `test_consolidation.py`, `test_icsbgc.py` |
+| [`classyfire/`](classyfire/README.md) | raw HTTP bodies of the ClassyFire entity services for two stereo InChIKeys of the Af293 run, recorded with `curl` on 2026-10-28: the Fiehn mirror's answers (the entity of the flat key, `UHFFFAOYSA`) and the Wishart origin's answer for one (the entity of exactly that key) | `test_classyfire_stereo_free.py` (T462) |
 | [`deeppk/`](deeppk/README.md) | raw HTTP bodies of the public Deep-PK web service (submission, running / failed / finished polls, refused input, HTTP 400 and 500 answers), recorded with `curl` on 2026-09-28; the finished jobs hold aspirin alone and caffeine + aspirin | `test_deeppk.py` |
 | [`funbgcex/`](funbgcex/README.md) | FunBGCeX 1.0.1 `allBGCs.csv` of *A. fumigatus* Af293 chromosome 6 (10 BGC rows, six with a "Similar BGC" entry of the FunBGCs database) and its `<genome>_analysis.csv` trimmed to the proteins of the ten spans and their neighbours (81 of 1,248; the 14 it calls core, T327) | `test_consolidation.py` |
 | [`icsbgc/`](icsbgc/README.md) | `<sample>_ics_summary.json` / `.tsv` of the icsbgc wrapper: one `cassis.pl`-delimited locus on Af293 chromosome 5 and the empty summary of chromosome 6 (no PF05141 anchor gene) | `test_consolidation.py` |
@@ -75,7 +78,11 @@ never produced: FunSuite runs starfish on one genome (decision 7).
   values.
 - **`heuristic`**: same requirements; pins a FunSuite heuristic (`method:
   funsuite-heuristic:<name>`).
-- **`integration`**: needs any of the above; skips while naming what is missing.
+- **`integration`**: needs any of the above; skips while naming what is missing. The Af293
+  regression test (`test_af293_regression.py`, T449) needs a real results tree of *A. fumigatus*
+  Af293 named by `FUNSUITE_AF293_RESULTS` (read-only; `af293/README.md` says how to make a current
+  one with `funsuite consolidate` on a copy of the host's tree); one test of
+  `test_af293_ground_truth.py` needs the RefSeq GFF3 in `FUNSUITE_AF293_GFF3`.
 
 A skip outside the integration tier fails the run. CI (`.github/workflows/ci.yml`) runs
 `python -m pytest -m "not integration"`, so a test that reads these fixtures belongs to the unit

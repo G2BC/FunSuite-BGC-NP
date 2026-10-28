@@ -3412,3 +3412,13 @@ doi:10.1093/nar/gkaa375). It writes evidence, never a role or a level (§3.3).
    with AGPL-3.0 and none is redistributed: setup downloads the release for the user's own use, `NOTICE` and the installed
    readme give the attribution CC BY asks (Barrett and Lange 2019; Barrett et al. 2020), and the test fixture holds CUPP's
    output table for thirteen proteins only (`tests/fixtures/annotation/cupp/`).
+
+
+## Status level (T452)
+
+BGC Annotate (`funsuite bgc-annotate`) ends with one status level, `complete`, `degraded` or `failed`, written to its report as `step_status` and printed where the step ends
+(`✓ ... complete`, `⚠ ... degraded — <tool> answered N of M BGCs (<recorded reason>)`, `✗ ... failed`; also appended to the run's
+`<step id>/step_status.log`). The tools it counts: one entry per annotator tool run (`done` answered, with how many proteins it found a row for; `failed` failed with the recorded reason; `not_requested`: an opt-in annotator such as CUPP, an annotator the run left out, a licensed tool that is not installed), reconciliation (`annotation_reconcile`, the step's one required tool: when it fails the step is `failed`) and the exports. A tool the run did not ask for (an opt-in tool left off, `--skip-<tool>`) is `not_requested`
+and never degrades the step; the counts and reasons come only from what the step already records, and a report written before the field has no status
+(the web says "not recorded", never `complete`). The exit code is unchanged: a degraded step is not a failure. BGC Annotate keeps its existing exit status 1 when an asked annotator failed (the cache lets a re-run search only the failed ones): its report says `degraded`, or `failed` when no annotator answered, and the command says it finished with errors. The rule, the REST labels and the
+fields are in `docs/pipeline_five_steps.md` §5.1 and `docs/data_dictionary.md` §13.

@@ -382,3 +382,13 @@ Checked on 2026-09-28 against the API page (<https://biosig.lab.uq.edu.au/deeppk
 - **Failures**: one invalid SMILES in a `smiles_file` makes the whole job end with `ERROR while running!` (after 3-3.5 minutes), so FunSuite re-submits a failed job's molecules one at a time and records only the ones the service refuses.
 - **Timing and limits**: 66-75 s for one molecule and 111 s for two, from submission to answer. No rate limit or API batch limit is published; the web form accepts "up to 2,000 molecules", FunSuite's chunk size. FunSuite sends requests one at a time, polls every 30 s and spaces submissions at least 5 s apart. Two spellings of aspirin gave identical values for all 73 endpoints, so answers are cached by RDKit canonical SMILES, and the spellings of one molecule in a run are submitted once (T119).
 - **Terms**: the home page states "This website is free for all users" and the API page offers the API "to help users in integrating Deep-PK into their research pipelines"; no terms of use restricting automated access were found on the site. The privacy page (policy of 2024-02-14) lists the submitted molecules among the collected data and says collected data are deleted 7 days after the results are ready.
+
+
+## Status level (T452)
+
+Bioactivity & Properties (`funsuite bioactivity-properties`) ends with one status level, `complete`, `degraded` or `failed`, written to its report as `step_status` and printed where the step ends
+(`✓ ... complete`, `⚠ ... degraded — <tool> answered N of M BGCs (<recorded reason>)`, `✗ ... failed`; also appended to the run's
+`<step id>/step_status.log`). The tools it counts: PIKAChU (molecular weight) and ADMET-AI (each BGC with a whole predicted SMILES) and Deep-PK (opt-in). A tool the run did not ask for (an opt-in tool left off, `--skip-<tool>`) is `not_requested`
+and never degrades the step; the counts and reasons come only from what the step already records, and a report written before the field has no status
+(the web says "not recorded", never `complete`). The exit code is unchanged: a degraded step is not a failure. A Deep-PK failure (decision 53) is recorded per BGC and the step still writes its report: the step is `degraded`, not `failed`, and exits 0 as before. Deep-PK is a REST service: each answer carries `deeppk.response` (`reproducible: false`, the host, the HTTP status, `response_sha256` of the final poll's response as received, the `Server` header); the API states no version, so `service_version` is `null`. The rule, the REST labels and the
+fields are in `docs/pipeline_five_steps.md` §5.1 and `docs/data_dictionary.md` §13.

@@ -23,6 +23,8 @@ from .admet_ai import AdmetAiError, run_admet_ai_payload
 from .chamois import ChamoisError, run_chamois_payload
 from .base import declared_directories, extract_sample_name, registry, sample_root_dir, tool_output_path
 from .bgc_mac_map import (
+    BGC_MAC_CORRECTNESS_NOTE,
+    BGC_MAP_TRAINING_CAVEAT,
     bootstrap_bgc_mac_map,
     run_bgc_mac_map_batch,
 )
@@ -463,9 +465,15 @@ def _log_root(args: argparse.Namespace) -> Path:
     return resolve_log_root(args.log_dir, beside=home.beside(args))
 
 
+#: The reporter of the command that is running (:func:`main` reads its ``current_step`` when the command raises, T452).
+_STEP_IN_PROGRESS: dict[str, PipelineReporter] = {}
+
+
 def _reporter(args: argparse.Namespace, stage: str = "Initialization") -> PipelineReporter:
     """The ``PipelineReporter`` of this command, its run directory made in :func:`_log_root`."""
-    return PipelineReporter(_log_root(args), stage=stage)
+    reporter = PipelineReporter(_log_root(args), stage=stage)
+    _STEP_IN_PROGRESS["reporter"] = reporter
+    return reporter
 
 
 def _add_timeout_option(parser: argparse.ArgumentParser, key: str | None, what: str) -> None:
@@ -1771,7 +1779,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--skip-bgc-map",
         action="store_true",
         default=False,
-        help="Skip BGC-MAP cross-modal structure matching against RAIChU synthesized SMILES.",
+        help="Skip BGC-MAP cross-modal structure matching against RAIChU synthesized SMILES. " + BGC_MAP_TRAINING_CAVEAT,
     )
     structure_parser.add_argument(
         "--skip-ripp",
@@ -1814,24 +1822,37 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help=argparse.SUPPRESS,
     )
-    # PARAS / PARASECT as a fourth A-domain predictor (T243; opt-in, the user's decision of 2026-10-19).
-    structure_parser.add_argument(
+    # PARAS / PARASECT as a predictor of the A domains (T243; default on since T453, board decision 56 of 2026-10-28: FunSuite is
+    # a fungal pipeline and PARAS reached about 70 % observed accuracy on fungal A domains).
+    paras_switch = structure_parser.add_mutually_exclusive_group()
+    paras_switch.add_argument(
         "--paras",
+        dest="paras",
         action="store_true",
-        default=False,
-        help="Also ask upstream PARAS (Terlouw et al. 2026; opt-in, run locally by a batch driver in the funsuite-paras env "
-        "on the models `funsuite setup --tools paras` installs, no network) about the whole proteins whose A domains the "
-        "structure route lets a predictor read (the ones MASPR is sent). Its call is added last to each joined A domain's "
-        "predictor_calls (after antiSMASH, Stachelhaus-NN and MASPR), with its own number and its top 5.",
+        default=True,
+        help="Ask upstream PARAS (Terlouw et al. 2026; run locally by a batch driver in the funsuite-paras env on the models "
+        "`funsuite setup --tools paras` installs, no network) about the whole proteins whose A domains the structure route lets a "
+        "predictor read (the ones MASPR is sent). ON BY DEFAULT: the flag is kept so that an older command line still works. "
+        "Its call is the first of the order PARAS, antiSMASH, Stachelhaus-NN, MASPR while its vote fraction is at or above the "
+        "provisional floor of 0.60 (TOOL_DEFAULTS['substrate_selection']); the structure uses the call that order chooses "
+        "(substrate_called / substrate_drawn of each A domain).",
+    )
+    paras_switch.add_argument(
+        "--no-paras",
+        dest="paras",
+        action="store_false",
+        help="Do not ask PARAS: the A domains keep antiSMASH's, the Stachelhaus-NN and MASPR's calls only, and PARAS's driver and "
+        "environment are not required.",
     )
     structure_parser.add_argument(
         "--paras-model",
         dest="paras_model",
         choices=PARAS_MODEL_KEYS,
         default=None,
-        help=f"With --paras: the model asked (default {PARAS_DEFAULT_MODEL}, PARAS trained on 37 substrates; "
+        help=f"The PARAS model asked (default {PARAS_DEFAULT_MODEL}, PARAS trained on 37 substrates; "
         "paras-all-substrates: 249 substrates, about 7 GB of memory; parasect / parasect-bacterial: PARASECT, its calls "
-        "labelled PARASECT, an interaction probability per substrate).",
+        "labelled PARASECT, an interaction probability per substrate, which the vote-fraction floor does not apply to). "
+        "Not with --no-paras.",
     )
     structure_parser.add_argument(
         "--tools",
@@ -2210,7 +2231,7 @@ def build_parser() -> argparse.ArgumentParser:
     # Chemical Classification
     classify_parser = subparsers.add_parser(
         "chemical-classification",
-        help=f"{step_title(CHEMICAL_CLASSIFICATION)}: BGC-MAC biosynthetic class ensemble, NPClassifier pathway/superclass/class (upstream NP-Classifier, run locally in funsuite-npclassifier) and ClassyFire ChemOnt kingdom/superclass/class/subclass (REST service, RDKit InChIKey) of the predicted SMILES, MIBiG-hit chemical class and a FunSuite rule-based class label per BGC, plus, only with --chamois, the CHAMOIS ChemOnt classes predicted from the genes of each region (opt-in; upstream chamois predict, run locally).",
+        help=f"{step_title(CHEMICAL_CLASSIFICATION)}: NPClassifier pathway/superclass/class (upstream NP-Classifier, run locally in funsuite-npclassifier) and ClassyFire ChemOnt kingdom/superclass/class/subclass (REST service, RDKit InChIKey) of the predicted SMILES, MIBiG-hit chemical class and a FunSuite rule-based class label per BGC, plus, only when asked for (both opt-in), the CHAMOIS ChemOnt classes predicted from the genes of each region (--chamois; upstream chamois predict, run locally) and the BGC-MAC secondary opinion (--bgc-mac; its measured correctness is in that option's help).",
     )
     classify_parser.add_argument(
         "sample_dir_or_json",
@@ -2239,10 +2260,25 @@ def build_parser() -> argparse.ArgumentParser:
         help="Custom output path for chemical_classification.tsv (defaults to <sample_dir>/chemical_classification/chemical_classification.tsv).",
     )
     classify_parser.add_argument(
+        "--bgc-mac",
+        dest="bgc_mac",
+        action="store_true",
+        default=False,
+        help="Also run BGC-MAC, the attention-ensemble biosynthetic class (opt-in, off by default since decision 55; "
+        "upstream's code in the funsuite-bgc-mac-map env that FUNSUITE_BGC_MAC_MAP_ENV names, the web never runs it). "
+        "Measured correctness: "
+        + BGC_MAC_CORRECTNESS_NOTE
+        + " Without this flag no BGC-MAC run happens, every bgc_mac_* field stays null and the report says "
+        "metadata.bgc_mac = not_requested.",
+    )
+    # BGC-MAC was on by default until decision 55 (T455). The flag stays as an accepted no-op that says so, so that a
+    # script written for the old default does not break; asking for both is a contradiction and is refused.
+    classify_parser.add_argument(
         "--skip-bgc-mac",
         action="store_true",
         default=False,
-        help="Skip BGC-MAC attention-based biosynthetic class prediction.",
+        help="Accepted and ignored: BGC-MAC is off unless --bgc-mac asks for it (decision 55), so there is nothing to skip. "
+        "Kept so that existing command lines keep working.",
     )
     classify_parser.add_argument(
         "--skip-npclassifier",
@@ -2542,7 +2578,9 @@ def build_parser() -> argparse.ArgumentParser:
     # BGC-MAC Standalone Command
     mac_parser = subparsers.add_parser(
         "bgc-mac",
-        help="BGC-MAC: Attention-based classification of BGCs into 6 biosynthetic classes.",
+        help="BGC-MAC: Attention-based classification of BGCs into 6 biosynthetic classes. Measured correctness: " + BGC_MAC_CORRECTNESS_NOTE,
+        description="BGC-MAC: Attention-based classification of BGCs into 6 biosynthetic classes. Measured correctness: "
+        + BGC_MAC_CORRECTNESS_NOTE,
     )
     mac_parser.add_argument(
         "gbk",
@@ -2571,7 +2609,8 @@ def build_parser() -> argparse.ArgumentParser:
     # BGC-MAP Standalone Command
     map_parser = subparsers.add_parser(
         "bgc-map",
-        help="BGC-MAP: Cross-modal biosynthetic gene cluster to chemical structure matching.",
+        help="BGC-MAP: Cross-modal biosynthetic gene cluster to chemical structure matching. " + BGC_MAP_TRAINING_CAVEAT,
+        description="BGC-MAP: Cross-modal biosynthetic gene cluster to chemical structure matching. " + BGC_MAP_TRAINING_CAVEAT,
     )
     map_parser.add_argument(
         "gbk",
@@ -3041,7 +3080,18 @@ def main(argv: list[str] | None = None) -> int:
     :func:`~funsuite_bgc_np.reporting.stop_commands_on_sigterm`): a web job's cancel, a time limit or a Snakemake adapter
     that terminates the command never leaves its tools running."""
     with stop_commands_on_sigterm():
-        return _main(argv)
+        try:
+            return _main(argv)
+        except Exception as exc:
+            # A step that stops before it writes its report ends with the ``failed`` line (T452); the exception and the exit status are
+            # the command's own.
+            reporter = _STEP_IN_PROGRESS.get("reporter")
+            step = getattr(reporter, "current_step", None)
+            if reporter is not None and step is not None:
+                reporter.fail_step(step, f"{type(exc).__name__}: {exc}")
+            raise
+        finally:
+            _STEP_IN_PROGRESS.clear()
 
 
 def _main(argv: list[str] | None = None) -> int:
@@ -3709,13 +3759,16 @@ def _main(argv: list[str] | None = None) -> int:
                 "re-run searches only the others.",
                 log_file=log,
             )
+            # The level line (T452): the report is degraded (or failed, when no annotator answered); the exit status stays 1.
+            reporter.complete_step(BGC_ANNOTATE, report.step_status)
             reporter.close(ok=False)
             return 1
         if exports.get("status") == "failed":
+            reporter.complete_step(BGC_ANNOTATE, report.step_status)
             reporter.close(ok=False)
             return 1
         reporter.complete_tool(BGC_ANNOTATE, 1, 1, label, details=out_p.name)
-        reporter.complete_step(BGC_ANNOTATE)
+        reporter.complete_step(BGC_ANNOTATE, report.step_status)
         reporter.close()
 
     elif args.command == "chemical-structure":
@@ -3747,10 +3800,10 @@ def _main(argv: list[str] | None = None) -> int:
             else None
         )
 
-        paras_asked = bool(getattr(args, "paras", False))
+        paras_asked = bool(getattr(args, "paras", True))
         paras_model = getattr(args, "paras_model", None)
         if paras_model is not None and not paras_asked:
-            parser.error("--paras-model chooses the model of --paras: pass --paras as well (PARAS is opt-in)")
+            parser.error("--paras-model chooses the model PARAS asks: it cannot be combined with --no-paras")
         reporter = _reporter(args)
         engine = getattr(args, "engine", "ensemble")
         skip_raichu = getattr(args, "skip_raichu", False)
@@ -3780,9 +3833,10 @@ def _main(argv: list[str] | None = None) -> int:
         )
         if paras_runner is not None:
             reporter.progress(
-                f"PARAS requested: upstream's {paras_runner.model} model (one driver process in the funsuite-paras env, the "
-                f"model from {paras_root()}, no network) on the proteins the routes let an A-domain predictor read; its call "
-                "is added last to their predictor_calls.",
+                f"PARAS (on by default; --no-paras turns it off): upstream's {paras_runner.model} model (one driver process in the "
+                f"funsuite-paras env, the model from {paras_root()}, no network) on the proteins the routes let an A-domain "
+                "predictor read; its call is added to their predictor_calls and is the first of the order while its vote fraction "
+                "is at or above the provisional floor.",
                 log_file=log,
             )
         reporter.progress(
@@ -3851,6 +3905,17 @@ def _main(argv: list[str] | None = None) -> int:
                 "record(s) carry its call.",
                 log_file=log,
             )
+        selection_meta = report.metadata.get("substrate_selection")
+        if isinstance(selection_meta, dict) and selection_meta.get("domains_selected"):
+            reporter.progress(
+                f"Substrate selection (rule version {selection_meta['version']}, order {', '.join(selection_meta['order'])}, PARAS "
+                f"first from a vote fraction of {selection_meta['paras_vote_fraction_floor']}, provisional): "
+                f"{selection_meta['domains_selected']} A domain(s); {selection_meta['called_by_paras_above_floor']} called by PARAS "
+                f"above the floor; {selection_meta['drawn_differs_from_called']} drawn with another call than the called one "
+                f"(stage substrate-selection of chemical_structure_warnings); {selection_meta['implausible_for_taxon']} with a "
+                "substrate not met in fungi in the reference (implausible_for_taxon, a review marker, never a veto).",
+                log_file=log,
+            )
         map_scored = sum(1 for p in report.predictions if getattr(p, "bgc_map_match_score", None) is not None)
         if map_scored:
             reporter.progress(
@@ -3883,7 +3948,7 @@ def _main(argv: list[str] | None = None) -> int:
             chemical_structure_label,
             details=f"{out_p.name}, {tsv_p.name}, {ROUTES_TSV_NAME}",
         )
-        reporter.complete_step(CHEMICAL_STRUCTURE)
+        reporter.complete_step(CHEMICAL_STRUCTURE, report.step_status)
         reporter.close()
 
     elif args.command == "chemical-classification":
@@ -3906,8 +3971,18 @@ def _main(argv: list[str] | None = None) -> int:
             chemical_classification_input = ChemicalClassifier.read_input(in_p)
         except ReportInputError as exc:
             parser.error(str(exc))
+        bgc_mac = bool(getattr(args, "bgc_mac", False))
+        if bgc_mac and getattr(args, "skip_bgc_mac", False):
+            parser.error(
+                "--bgc-mac and --skip-bgc-mac contradict each other: BGC-MAC is opt-in since decision 55, so --skip-bgc-mac "
+                "has no effect; drop it (or drop --bgc-mac)."
+            )
         reporter = _reporter(args)
-        skip_bgc_mac = getattr(args, "skip_bgc_mac", False)
+        if getattr(args, "skip_bgc_mac", False):
+            reporter.warn(
+                "--skip-bgc-mac has no effect: BGC-MAC is opt-in since decision 55 and runs only with --bgc-mac. "
+                "It was not requested here, so no BGC-MAC run happens."
+            )
         skip_npclassifier = getattr(args, "skip_npclassifier", False)
         skip_classyfire = getattr(args, "skip_classyfire", False)
         chamois = bool(getattr(args, "chamois", False))
@@ -3916,14 +3991,14 @@ def _main(argv: list[str] | None = None) -> int:
             cf_config = _classyfire_config_from_args(args)
         except ValueError as exc:
             parser.error(str(exc))
-        # Pre-flight: BGC-MAC assets, NP-Classifier (clone, models, helper environment), the
-        # ClassyFire settings and, only with --chamois (opt-in, T101), CHAMOIS
+        # Pre-flight: NP-Classifier (clone, models, helper environment), the ClassyFire settings and, only with
+        # --bgc-mac (opt-in, decision 55) the BGC-MAC assets and, only with --chamois (opt-in, T101), CHAMOIS
         # (FUNSUITE_CHAMOIS_ENV) are verified before any work starts (no downloads at runtime).
         # The ClassyFire REST adapter is checked with the flags given here rather than with the
         # package defaults.
         for tool in required_tools_for_step(
             CHEMICAL_CLASSIFICATION,
-            skip_bgc_mac=skip_bgc_mac,
+            bgc_mac=bgc_mac,
             skip_npclassifier=skip_npclassifier,
             skip_classyfire=skip_classyfire,
             chamois=chamois,
@@ -3934,16 +4009,23 @@ def _main(argv: list[str] | None = None) -> int:
                 ensure_tool_ready(tool, reporter=reporter, auto_download=False)
         reporter.complete_initialization()
         tool_label = (
-            "Chemical Classification (BGC-MAC / "
+            "Chemical Classification ("
+            + ("BGC-MAC / " if bgc_mac else "")
             + ("CHAMOIS / " if chamois else "")
             + "NPClassifier / ClassyFire / FunSuite class rule)"
         )
         log = reporter.start_tool(CHEMICAL_CLASSIFICATION, 1, 1, tool_label)
+        not_asked = [
+            f"{name} not requested: pass {flag} to add it"
+            for name, flag, asked in (("BGC-MAC", "--bgc-mac", bgc_mac), ("CHAMOIS", "--chamois", chamois))
+            if not asked
+        ]
         reporter.progress(
-            "Assigning BGC-MAC, "
+            "Assigning "
+            + ("BGC-MAC, " if bgc_mac else "")
             + ("CHAMOIS, " if chamois else "")
             + f"NPClassifier, ClassyFire, MIBiG-hit and rule-based class labels for {in_p.name}"
-            + ("" if chamois else " (CHAMOIS not requested: pass --chamois to add it)")
+            + (f" ({'; '.join(not_asked)})" if not_asked else "")
             + "...",
             log_file=log,
         )
@@ -3954,7 +4036,8 @@ def _main(argv: list[str] | None = None) -> int:
             output_path=Path(args.output_path).expanduser().resolve() if args.output_path else None,
             output_tsv=Path(args.output_tsv).expanduser().resolve() if getattr(args, "output_tsv", None) else None,
             log_file=log,
-            skip_bgc_mac=skip_bgc_mac,
+            bgc_mac=bgc_mac,
+            skip_bgc_mac=bool(getattr(args, "skip_bgc_mac", False)),
             skip_npclassifier=skip_npclassifier,
             skip_classyfire=skip_classyfire,
             classyfire_client=None if skip_classyfire else ClassyFireClient(cf_config),
@@ -3979,7 +4062,7 @@ def _main(argv: list[str] | None = None) -> int:
             )
         mac_count = sum(1 for c in report.classifications if c.bgc_mac_prediction)
         if mac_count > 0:
-            chemical_classification_msg += f" ({mac_count} BGC-MAC classified)"
+            chemical_classification_msg += f" ({mac_count} BGC-MAC classified: a secondary opinion that sets no class)"
         chamois_count = int(report.metadata.get("chamois_classified", 0) or 0)
         chamois_missed = len(report.metadata.get("chamois_warnings", []) or [])
         if chamois_count > 0:
@@ -4031,7 +4114,7 @@ def _main(argv: list[str] | None = None) -> int:
                 else f"Processed {report.total_classified_bgcs} BGCs"
             ),
         )
-        reporter.complete_step(CHEMICAL_CLASSIFICATION)
+        reporter.complete_step(CHEMICAL_CLASSIFICATION, report.step_status)
         reporter.close()
 
     elif args.command == "bioactivity-properties":
@@ -4136,6 +4219,7 @@ def _main(argv: list[str] | None = None) -> int:
         except AdmetAiError as exc:
             # Deep-PK is not here: its failure is recorded per BGC and the report still written (T433, decision 53).
             reporter.progress(f"Step 4 aborted: {exc}", log_file=log)
+            reporter.fail_step(BIOACTIVITY_PROPERTIES, str(exc))
             reporter.close()
             print(f"error: {exc}", file=sys.stderr)
             return 1
@@ -4204,7 +4288,7 @@ def _main(argv: list[str] | None = None) -> int:
             )
 
         reporter.complete_tool(BIOACTIVITY_PROPERTIES, 1, 1, tool_label, details=str(in_p))
-        reporter.complete_step(BIOACTIVITY_PROPERTIES)
+        reporter.complete_step(BIOACTIVITY_PROPERTIES, report.step_status)
         reporter.close()
 
     elif args.command == "merge-reports":
@@ -5061,6 +5145,7 @@ def _main(argv: list[str] | None = None) -> int:
         reporter = _reporter(args)
         reporter.complete_initialization()
         log = reporter.start_tool(CHEMICAL_CLASSIFICATION, 1, 1, "BGC-MAC Biosynthetic Classification")
+        reporter.progress(BGC_MAC_CORRECTNESS_NOTE, log_file=log)
 
         cache_dir = getattr(args, "cache_dir", None)
         upstream_cli = getattr(args, "upstream_cli", False)
@@ -5169,6 +5254,7 @@ def _main(argv: list[str] | None = None) -> int:
         reporter.complete_initialization()
         log = reporter.start_tool(CHEMICAL_STRUCTURE, 1, 1, "BGC-MAP Cross-Modal Structure Matching")
         reporter.progress(f"Scoring {len(smiles_list)} candidate structure(s) against {gbk_p.name} with BGC-MAP...", log_file=log)
+        reporter.progress(BGC_MAP_TRAINING_CAVEAT, log_file=log)
 
         cache_dir = getattr(args, "cache_dir", None)
         limit = TimeLimit.start("bgc_mac_map", args.timeout_min, tool="BGC-MAP")

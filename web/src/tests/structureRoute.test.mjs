@@ -327,7 +327,7 @@ function battery(mod) {
   const demo8 = mod.coreEvidence(ev('NC_007199.1/BGC_008')).rows;
   eq('BGC_008 cores', demo8.map((c) => [c.locusTag, c.word, c.agreement]), [['AFUA_6G12050', 'Assembled', 'agree'], ['AFUA_6G12080', 'Assembled', 'agree']]);
   eq('BGC_008 calls belong to the core that owns the domain', demo8.map((c) => c.domains.map((d) => d.domainId)), [['nrpspksdomains_AFUA_6G12050_AMP-binding.1'], ['nrpspksdomains_AFUA_6G12080_AMP-binding.1', 'nrpspksdomains_AFUA_6G12080_AMP-binding.2', 'nrpspksdomains_AFUA_6G12080_AMP-binding.3']]);
-  eq('BGC_008 predictor calls as recorded', demo8[1].domains[0], { domainId: 'nrpspksdomains_AFUA_6G12080_AMP-binding.1', domainType: 'A', headline: '4clBza', headlineTool: 'antiSMASH_NRPSPredictor', calls: [{ tool: 'antiSMASH_NRPSPredictor', substrate: '4clBza', confidence: 1, rank: 1 }, { tool: 'Stachelhaus-NN', substrate: 'Ala', confidence: 0.6, rank: 2 }] });
+  eq('BGC_008 predictor calls as recorded', demo8[1].domains[0], { domainId: 'nrpspksdomains_AFUA_6G12080_AMP-binding.1', domainType: 'A', headline: '4clBza', headlineTool: 'antiSMASH_NRPSPredictor', calls: [{ tool: 'antiSMASH_NRPSPredictor', substrate: '4clBza', confidence: 1, rank: 1 }, { tool: 'Stachelhaus-NN', substrate: 'Ala', confidence: 0.6, rank: 2 }], selection: [] });  // T453: a record written before the selection has none
   // a Partial core keeps the substrate call; a PKS core keeps its KS subtype and its failed integrity; a tailoring core is left out
   eq('GCF BGC_010 Partial core and its call', mod.coreEvidence(ev('GCF_000585535.1/BGC_010')).rows.map((c) => [c.word, c.domains[0].calls]), [['Partial', [{ tool: 'Stachelhaus-NN', substrate: 'Ile', confidence: 0.4, rank: 1 }]]]);
   const demo9 = mod.coreEvidence(ev('NC_007199.1/BGC_009')).rows;
@@ -583,6 +583,9 @@ describe('The battery can fail: mutated copies of utils/structureRoute.ts disagr
   after(() => fs.rmSync(dir, { recursive: true, force: true }));
   // the module imports ./chemicalStructureProblems.ts (T430: the routing warning); the real helper sits beside each mutant
   fs.copyFileSync(path.join(here, '..', 'utils', 'chemicalStructureProblems.ts'), path.join(dir, 'chemicalStructureProblems.ts'));
+  // T453: the module reads each A domain's substrate selection through ./substrateSelection.ts (which reads ./firstDrawableCall.ts's ruleWords)
+  fs.copyFileSync(path.join(here, '..', 'utils', 'substrateSelection.ts'), path.join(dir, 'substrateSelection.ts'));
+  fs.copyFileSync(path.join(here, '..', 'utils', 'firstDrawableCall.ts'), path.join(dir, 'firstDrawableCall.ts'));
   let n = 0;
   const load = async (from, to) => {
     assert.ok(source.includes(from), `mutation anchor missing: ${from} (utils/structureRoute.ts no longer has this shape)`);

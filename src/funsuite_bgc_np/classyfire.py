@@ -34,6 +34,14 @@ Verified against the live services and the upstream API documentation on 2026-09
 * ``GET {endpoint}/entities/{InChIKey}.json`` (origin) returns the same entity JSON; a miss is
   HTTP ``404`` ``{"status": 404, "error": "Not Found"}``. The origin refuses HTTPS (port 443
   closed), hence ``http://``.
+* **The mirror answers the stereo-free entity for a stereo InChIKey (T462, verified live on 2026-10-28).** Asked for
+  ``VDMMFAOUINDEGC-UFBFGSQYSA-N`` (cyclo-Ala-Trp of the Af293 run) and ``LSGOTAXPWMCUCK-RYUDHWBXSA-N`` (cyclo-Pro-Tyr), the mirror answered
+  HTTP ``200`` with the entity of ``VDMMFAOUINDEGC-UHFFFAOYSA-N`` / ``LSGOTAXPWMCUCK-UHFFFAOYSA-N``: the same first block, the standard
+  stereo-free second block ``UHFFFAOYSA``, a stereo-free SMILES and ``_id`` the flat key (it keeps one entity per skeleton). The origin
+  answered the first stereo key with the entity of exactly that key. The client refused such an answer until T462; since board decision 57
+  it accepts it **flagged**: ``matched_on`` is ``stereo_free_inchikey`` and the record keeps both keys (``inchikey`` asked,
+  ``entity_inchikey`` answered). Only that case is accepted: any other entity whose key is not the one asked for stays refused. A
+  stereo-free answer is kept aside while the next host is asked, because an exact entity (``exact_inchikey``) is better when a host holds it.
 * ``POST {endpoint}/queries.json`` with the JSON body ``{"label", "query_input", "query_type":
   "STRUCTURE"}`` (the Ruby client's ``submit_query``) answers JSON with the query ``id``;
   ``GET {endpoint}/queries/{id}.json`` answers ``{id, label, classification_status,
@@ -73,14 +81,17 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from .consolidation.models import upstream_method
+from .consolidation.models import CLASSYFIRE_MATCHED_ON, upstream_method
 from .npclassifier import smiles_from_input, unique_smiles
+from .step_status import rest_response
 from .structure_completeness import incomplete_reason, split_wildcard
 from .tool_assets import HOME, default_asset_root
 
 __all__ = [
     "DEFAULT_ENDPOINT",
     "DEFAULT_MIRROR",
+    "MATCH_EXACT",
+    "MATCH_STEREO_FREE",
     "ChemOntNode",
     "ClassyFireClient",
     "ClassyFireConfig",
@@ -90,12 +101,14 @@ __all__ = [
     "ClassyFireTransportError",
     "check_classyfire_health",
     "check_classyfire_reachability",
+    "entity_match",
     "inchikey_from_smiles",
     "parse_entity_response",
     "parse_query_response",
     "parse_query_submission",
     "run_classyfire",
     "smiles_from_input",
+    "stereo_free_inchikey_from_smiles",
     "unique_smiles",
     "validate_entity",
 ]
@@ -131,6 +144,11 @@ INCHIKEY_RE = re.compile(r"^[A-Z]{14}-[A-Z]{10}-[A-Z]$")
 CHEMONT_ID_RE = re.compile(r"^CHEMONTID:\d{7}$")
 #: InChIKey of aspirin: the entity the setup-time reachability probe asks for.
 PROBE_INCHIKEY = "BSYNRYMUTXBXSQ-UHFFFAOYSA-N"
+#: ``matched_on`` values (T462, ``consolidation.models.CLASSYFIRE_MATCHED_ON``): the entity answered is the one of the InChIKey asked for,
+#: or the entity of the same structure without its stereochemistry.
+MATCH_EXACT, MATCH_STEREO_FREE = CLASSYFIRE_MATCHED_ON
+#: Second block of the standard InChIKey of a structure with no stereo, isotope, charge or other layer beyond the connectivity.
+STEREO_FREE_SECOND_BLOCK = "UHFFFAOYSA"
 
 #: ``(status, headers, body)`` as returned by a transport.
 HttpResponse = tuple[int, dict[str, str], bytes]
@@ -372,6 +390,12 @@ class ClassyFireResult:
     ``smiles`` is the SMILES FunSuite asked about; ``entity_smiles`` is ClassyFire's own
     representation of the entity. ``via`` is ``"entity"`` (found by InChIKey lookup) or
     ``"query"`` (classified on demand through ``/queries``); ``source`` is the host that answered.
+
+    ``inchikey`` is the InChIKey FunSuite asked about (RDKit's, for ``smiles``) and ``entity_inchikey`` the key of the entity ClassyFire
+    answered (T462). ``matched_on`` says how the two relate: ``exact_inchikey`` (the same key) or ``stereo_free_inchikey`` (the entity
+    of the structure without its stereochemistry: the first block is the same and the second is ``UHFFFAOYSA``; the class is then the
+    compound's without stereochemistry, :data:`~funsuite_bgc_np.consolidation.models.CLASSYFIRE_STEREO_FREE_TEXT`). ``None`` is "not
+    recorded": a cache entry written before T462 (never inferred).
     """
 
     smiles: str
@@ -392,6 +416,18 @@ class ClassyFireResult:
     via: str
     retrieved_at: str
     from_cache: bool = False
+    #: The provenance of the answer (T452, a ``RestResponse``): ``reproducible`` false, the host, the HTTP status, the SHA-256 of the response
+    #: body as received, its size, the ``Server`` header and ``classification_version``; ``None`` only for a result built by hand.
+    response: dict[str, Any] | None = None
+    #: The key of the entity that answered (T462); it equals ``inchikey`` for ``exact_inchikey``.
+    entity_inchikey: str | None = None
+    #: ``exact_inchikey`` / ``stereo_free_inchikey``; ``None``: not recorded (an entry cached before T462).
+    matched_on: str | None = None
+
+    @property
+    def stereo_free(self) -> bool:
+        """``True`` when the class is of the compound without stereochemistry (``matched_on`` is ``stereo_free_inchikey``)."""
+        return self.matched_on == MATCH_STEREO_FREE
 
     @property
     def method(self) -> str:
@@ -410,6 +446,8 @@ class ClassyFireResult:
         return {
             "smiles": self.smiles,
             "inchikey": self.inchikey,
+            "entity_inchikey": self.entity_inchikey,
+            "matched_on": self.matched_on,
             "classification_version": self.classification_version,
             "kingdom": dump(self.kingdom),
             "superclass": dump(self.superclass),
@@ -427,6 +465,7 @@ class ClassyFireResult:
             "retrieved_at": self.retrieved_at,
             "from_cache": self.from_cache,
             "method": self.method,
+            "response": self.response,
         }
 
 
@@ -485,15 +524,45 @@ def _raise_for_status(
     )
 
 
+def entity_match(query_key: str, answered_key: str, flat_key: str | None = None) -> str | None:
+    """How the entity of ``answered_key`` relates to the InChIKey asked for: ``exact_inchikey``, ``stereo_free_inchikey`` or ``None``.
+
+    The only answer accepted besides the exact one is the entity of the same structure without its stereochemistry (T462, board decision
+    57): the first block of the InChIKey (the skeleton) is the same, the second block is the standard stereo-free ``UHFFFAOYSA`` and the
+    third (protonation) is the same. Any other difference is ``None``: another structure, or a flat entity for a key that differs in more
+    than its stereo layers. ``flat_key``, when the caller knows it, is the standard InChIKey of the structure asked about with its
+    stereochemistry removed (RDKit); the stereo-free answer must then be that key, so that a charged or isotope-labelled structure is not
+    matched to a neutral entity that lacks those layers.
+    """
+    if answered_key == query_key:
+        return MATCH_EXACT
+    query, answered = query_key.split("-"), answered_key.split("-")
+    if len(query) != 3 or len(answered) != 3:
+        return None
+    if query[0] == answered[0] and query[2] == answered[2] and answered[1] == STEREO_FREE_SECOND_BLOCK:
+        if flat_key is not None and flat_key != answered_key:
+            return None
+        return MATCH_STEREO_FREE
+    return None
+
+
 def parse_entity_response(
-    smiles: str, inchikey: str, status: int, content_type: str, body: bytes
+    smiles: str,
+    inchikey: str,
+    status: int,
+    content_type: str,
+    body: bytes,
+    *,
+    flat_inchikey: Callable[[], str] | None = None,
 ) -> dict[str, Any] | None:
     """Turn an answer of ``GET /entities/{InChIKey}.json`` into an entity payload or ``None``.
 
     ``None`` is a documented miss: HTTP ``404`` (origin) or HTTP ``200`` whose JSON body carries
     ``error`` / ``status: 404`` instead of an entity (mirror). ``5xx`` / ``429`` and non-JSON
     ``200`` bodies raise a retryable ``ClassyFireResponseError``; other ``4xx`` answers and an
-    entity of unexpected shape raise a non-retryable one.
+    entity of unexpected shape raise a non-retryable one. The entity of another InChIKey raises a non-retryable one too, except the entity
+    of the same structure without its stereochemistry (:func:`entity_match`, T462): it is returned, and the caller records
+    ``stereo_free_inchikey``. ``flat_inchikey`` (a callable, asked only for such an answer) gives the structure's own stereo-free key.
     """
     what = f"entity {inchikey}"
     if status == 404:
@@ -524,10 +593,14 @@ def parse_entity_response(
         raise ClassyFireResponseError(
             smiles, f"unexpected entity shape for {what}: {exc}", status=status, retryable=False, inchikey=inchikey
         ) from exc
-    if entity["inchikey"] != inchikey:
+    answered = entity["inchikey"]
+    match = entity_match(inchikey, answered)
+    if match == MATCH_STEREO_FREE and flat_inchikey is not None:
+        match = entity_match(inchikey, answered, flat_inchikey())
+    if match is None:
         raise ClassyFireResponseError(
             smiles,
-            f"ClassyFire answered entity {entity['inchikey']} to a request for {inchikey}",
+            f"ClassyFire answered entity {answered} to a request for {inchikey}",
             status=status,
             retryable=False,
             inchikey=inchikey,
@@ -650,14 +723,41 @@ def inchikey_from_smiles(smiles: str) -> str:
     return key
 
 
+def stereo_free_inchikey_from_smiles(smiles: str) -> str:
+    """Standard InChIKey of the structure of a SMILES with its stereochemistry removed (RDKit's ``RemoveStereochemistry``, then InChI).
+
+    It is the key a stereo-free ClassyFire answer must have to be the same compound without stereochemistry (:func:`entity_match`): a
+    structure that also has a charge or isotope layer gets a second block other than ``UHFFFAOYSA``, which no flat entity can match.
+    """
+    try:
+        from rdkit import Chem, rdBase
+    except ImportError as exc:  # pragma: no cover - guarded by the pre-flight
+        raise RuntimeError(
+            "ClassyFire needs RDKit to compute InChIKeys; it is installed with the environment "
+            "(environment.yml / workflow/envs/classyfire.yaml). Nothing is pip-installed at run time."
+        ) from exc
+    with rdBase.BlockLogs():
+        mol = Chem.MolFromSmiles(smiles)
+        if mol is None:
+            raise ClassyFireError(smiles, "RDKit could not parse the SMILES, no InChIKey; nothing was sent to ClassyFire")
+        Chem.RemoveStereochemistry(mol)
+        key = Chem.MolToInchiKey(mol)
+    if not key or not INCHIKEY_RE.match(key):
+        raise ClassyFireError(
+            smiles, "RDKit parsed the SMILES but InChI gave no valid InChIKey for its stereo-free form; nothing was sent to ClassyFire"
+        )
+    return key
+
+
 # ------------------------------------------------------------------------------ client
 
 
 class ClassyFireClient:
     """InChIKey lookup on the mirror, then the origin; optional query submission; disk cache.
 
-    ``transport``, ``sleep``, ``clock`` and ``inchikey_fn`` are injectable so the tests never
-    touch the network or need RDKit.
+    ``transport``, ``sleep``, ``clock``, ``inchikey_fn`` and ``flat_inchikey_fn`` are injectable so the tests never
+    touch the network or need RDKit. ``flat_inchikey_fn`` gives the stereo-free InChIKey of a SMILES (T462): left out, it is RDKit's when
+    ``inchikey_fn`` is RDKit's too (the production case) and unused when a caller injects its own ``inchikey_fn``.
     """
 
     def __init__(
@@ -668,6 +768,7 @@ class ClassyFireClient:
         sleep: Callable[[float], None] = time.sleep,
         clock: Callable[[], float] = time.monotonic,
         inchikey_fn: Callable[[str], str] | None = None,
+        flat_inchikey_fn: Callable[[str], str] | None = None,
     ) -> None:
         self.config = config or ClassyFireConfig()
         # Resolved at construction so tests can patch ``urllib_transport`` on the module.
@@ -675,6 +776,7 @@ class ClassyFireClient:
         self._sleep = sleep
         self._clock = clock
         self._inchikey = inchikey_fn or inchikey_from_smiles
+        self._flat_inchikey = flat_inchikey_fn or (stereo_free_inchikey_from_smiles if inchikey_fn is None else None)
         self._next_allowed_at = 0.0
         self._last_submit_at: float | None = None
         self._down_hosts: set[str] = set()
@@ -682,6 +784,8 @@ class ClassyFireClient:
         self.requests_sent = 0
         self.cache_hits = 0
         self.queries_submitted = 0
+        # The response that held each InChIKey's classification, by InChIKey (T452): taken by ``classify`` into the result.
+        self._traces: dict[str, dict[str, Any]] = {}
 
     # ------------------------------------------------------------------ cache
     def _cache_path(self, inchikey: str) -> Path:
@@ -697,8 +801,28 @@ class ClassyFireClient:
             if record.get("inchikey") != inchikey:
                 return None
             entity = validate_entity(record.get("entity"))
-            if entity["inchikey"] != inchikey:
+            matched_on = record.get("matched_on")
+            if matched_on is None:
+                # An entry written before T462 holds the entity of the key asked for and no ``matched_on``: not recorded, never inferred.
+                if entity["inchikey"] != inchikey:
+                    return None
+            elif matched_on not in CLASSYFIRE_MATCHED_ON or entity_match(inchikey, entity["inchikey"]) != matched_on:
                 return None
+            if record.get("entity_inchikey") not in (None, entity["inchikey"]):
+                return None
+            response = record.get("response")
+            if not isinstance(response, dict):
+                # A cache entry written before T452 kept the entity, not the response it came in: no hash, said so.
+                response = rest_response(
+                    "ClassyFire",
+                    source=str(record["source"]),
+                    http_status=None,
+                    headers=None,
+                    body=None,
+                    service_version=entity["classification_version"],
+                    retrieved_at=str(record["retrieved_at"]),
+                    note="answered from a cache entry written before FunSuite recorded the response hash",
+                )
             return self._result(
                 smiles,
                 entity,
@@ -706,6 +830,9 @@ class ClassyFireClient:
                 via=str(record["via"]),
                 retrieved_at=str(record["retrieved_at"]),
                 from_cache=True,
+                response=response,
+                query_inchikey=inchikey,
+                matched_on=matched_on,
             )
         except (OSError, ValueError, KeyError, TypeError) as exc:
             logger.warning("ClassyFire: ignoring unreadable cache entry %s (%s)", path, exc)
@@ -715,10 +842,13 @@ class ClassyFireClient:
         path = self._cache_path(result.inchikey)
         record = {
             "inchikey": result.inchikey,
+            "entity_inchikey": result.entity_inchikey,
+            "matched_on": result.matched_on,
             "smiles": result.smiles,
             "source": result.source,
             "via": result.via,
             "retrieved_at": result.retrieved_at,
+            "response": result.response,
             "entity": entity,
         }
         try:
@@ -731,14 +861,28 @@ class ClassyFireClient:
 
     @staticmethod
     def _result(
-        smiles: str, entity: dict[str, Any], *, source: str, via: str, retrieved_at: str, from_cache: bool
+        smiles: str,
+        entity: dict[str, Any],
+        *,
+        source: str,
+        via: str,
+        retrieved_at: str,
+        from_cache: bool,
+        response: dict[str, Any] | None = None,
+        query_inchikey: str | None = None,
+        matched_on: str | None = None,
     ) -> ClassyFireResult:
+        """The result of one entity. ``query_inchikey`` is the key asked for (``None``: the entity's own, as when the answer was exact);
+        ``matched_on`` is how the entity relates to it (``None``: not recorded)."""
+
         def node(value: dict[str, str] | None) -> ChemOntNode | None:
             return ChemOntNode(**value) if value else None
 
         return ClassyFireResult(
             smiles=smiles,
-            inchikey=entity["inchikey"],
+            inchikey=query_inchikey or entity["inchikey"],
+            entity_inchikey=entity["inchikey"],
+            matched_on=matched_on,
             classification_version=entity["classification_version"],
             kingdom=node(entity["kingdom"]),
             superclass=node(entity["superclass"]),
@@ -755,6 +899,7 @@ class ClassyFireClient:
             via=via,
             retrieved_at=retrieved_at,
             from_cache=from_cache,
+            response=response,
         )
 
     # ---------------------------------------------------------------- network
@@ -810,7 +955,11 @@ class ClassyFireClient:
     def _fetch_entity(self, host: str, smiles: str, inchikey: str) -> dict[str, Any] | None:
         url = self.config.entity_url(host, inchikey)
         status, headers, body = self._request("GET", url)
-        return parse_entity_response(smiles, inchikey, status, headers.get("content-type", ""), body)
+        flat = (lambda: self._flat_inchikey(smiles)) if self._flat_inchikey is not None else None  # asked only of a stereo-free answer
+        entity = parse_entity_response(smiles, inchikey, status, headers.get("content-type", ""), body, flat_inchikey=flat)
+        if entity is not None:
+            self._traces[inchikey] = self._trace(host, status, headers, body, entity)
+        return entity
 
     def _lookup(self, smiles: str, inchikey: str) -> tuple[dict[str, Any] | None, str | None]:
         """``(entity, host)`` from the first host that holds the InChIKey; ``(None, None)`` on miss.
@@ -818,9 +967,15 @@ class ClassyFireClient:
         A host that never answers (transport error on every attempt) is marked down for the
         rest of this client's life and skipped afterwards. Raises ``ClassyFireTransportError``
         when every configured host is down.
+
+        A host that answers the entity of the structure WITHOUT its stereochemistry (T462, ``stereo_free_inchikey``) is not the end of the
+        lookup: that answer is kept and the next host is asked, because an exact entity is better when one holds it (the Fiehn mirror keeps
+        one entity per skeleton, while the origin holds the entity of the stereo key). It is returned, with its response record, when no
+        host holds the exact one; a miss then never reaches the query submission.
         """
         hosts = self.config.hosts()
         last_transport: ClassyFireTransportError | None = None
+        held: tuple[dict[str, Any], str, dict[str, Any] | None] | None = None
         for host in hosts:
             if host in self._down_hosts:
                 continue
@@ -836,8 +991,18 @@ class ClassyFireClient:
                     "ClassyFire: %s is unreachable; it is not asked again during this run (%s)", host, exc
                 )
                 continue
-            if entity is not None:
+            if entity is None:
+                continue
+            if entity_match(inchikey, entity["inchikey"]) == MATCH_EXACT:
                 return entity, host
+            trace = self._traces.pop(inchikey, None)
+            if held is None:
+                held = (entity, host, trace)
+        if held is not None:
+            entity, host, trace = held
+            if trace is not None:
+                self._traces[inchikey] = trace
+            return entity, host
         if all(host in self._down_hosts for host in hosts):
             assert last_transport is not None
             raise ClassyFireTransportError(
@@ -848,6 +1013,20 @@ class ClassyFireClient:
             )
         return None, None
 
+    @staticmethod
+    def _trace(host: str, status: int, headers: dict[str, str], body: bytes, entity: dict[str, Any]) -> dict[str, Any]:
+        """The ``RestResponse`` of the answer that held ``entity`` (T452): the SHA-256 of ``body`` as received, its size, the ``Server``
+        header and the ``classification_version`` the entity states."""
+        return rest_response(
+            "ClassyFire",
+            source=host,
+            http_status=status,
+            headers=headers,
+            body=body,
+            service_version=entity.get("classification_version"),
+            retrieved_at=None,
+        )
+
     def _post_query(self, smiles: str, inchikey: str) -> int:
         payload = json.dumps({"label": QUERY_LABEL, "query_input": smiles, "query_type": "STRUCTURE"}).encode()
         status, headers, body = self._request("POST", self.config.queries_url(), payload)
@@ -855,7 +1034,10 @@ class ClassyFireClient:
 
     def _get_query(self, smiles: str, inchikey: str, query_id: int) -> tuple[str, dict[str, Any] | None, list[Any]]:
         status, headers, body = self._request("GET", self.config.query_url(query_id))
-        return parse_query_response(smiles, inchikey, query_id, status, headers.get("content-type", ""), body)
+        answer = parse_query_response(smiles, inchikey, query_id, status, headers.get("content-type", ""), body)
+        if answer[0] == QUERY_DONE and answer[1] is not None:
+            self._traces[inchikey] = self._trace(self.config.endpoint, status, headers, body, answer[1])
+        return answer
 
     def _submit_and_poll(self, smiles: str, inchikey: str) -> dict[str, Any]:
         """``POST /queries.json`` then poll ``GET /queries/{id}.json`` until ``Done`` (bounded).
@@ -952,9 +1134,21 @@ class ClassyFireClient:
             entity = self._submit_and_poll(smiles, inchikey)
             host, via = self.config.endpoint, "query"
         assert host is not None
+        retrieved_at = datetime.now(timezone.utc).isoformat()
+        trace = self._traces.pop(inchikey, None)
+        if trace is not None:
+            trace["retrieved_at"] = retrieved_at
+        matched_on = entity_match(inchikey, entity["inchikey"])
+        assert matched_on is not None  # parse_entity_response / parse_query_response refuse any other entity
         result = self._result(
-            smiles, entity, source=host, via=via, retrieved_at=datetime.now(timezone.utc).isoformat(), from_cache=False
+            smiles, entity, source=host, via=via, retrieved_at=retrieved_at, from_cache=False, response=trace,
+            query_inchikey=inchikey, matched_on=matched_on,
         )
+        if result.stereo_free:
+            logger.info(
+                "ClassyFire: %s answered the entity %s (no stereochemistry) for %s; accepted, flagged stereo_free_inchikey",
+                host, entity["inchikey"], inchikey,
+            )
         self._write_cache(result, entity)
         return result
 

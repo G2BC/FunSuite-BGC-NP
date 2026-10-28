@@ -739,7 +739,7 @@ describe('The Chemical Classification and Bioactivity & Properties artifacts car
     assert.match(runner, /BIOACTIVITY_PROPERTIES_JSON = BIOACTIVITY_PROPERTIES_REPORT\n/);
     assert.match(stepReportsSource(), /BIOACTIVITY_PROPERTIES_DIR = Path\("bioactivity_properties"\)\n/);
     assert.match(stepReportsSource(), /BIOACTIVITY_PROPERTIES_REPORT = BIOACTIVITY_PROPERTIES_DIR \/ "bioactivity_properties\.json"\n/);
-    assert.match(runner, /f"\{mac_count\} BGC-MAC attention scored", str\(chemical_classification_out\)/);
+    assert.doesNotMatch(runner, /"bgcmac"|mac_count/, 'BGC-MAC is retired from the web (decision 55, T455): the runner fills no card of it');
     assert.match(runner, /_report_npclassifier_status\(job_manager, job_id, report3\.metadata, chemical_classification_out\)/);
     assert.match(runner, /_report_classyfire_status\(job_manager, job_id, report3\.metadata, chemical_classification_out\)/);
     assert.match(runner, /_report_admet_ai_status\(job_manager, job_id, report4\.metadata, bioactivity_properties_out\)/);
@@ -1304,7 +1304,7 @@ describe('CHAMOIS is opt-in everywhere: launcher box, stage card and Chemical Cl
   it('unticks it on Defaults and on a replaced genome, and sends it only when ticked, as a boolean', () => {
     // T243: the PARAS box is reset in the same two places, after CHAMOIS's
     // T394: and the CUPP box after PARAS's
-    assert.match(home, /setDeeppk\(false\);\n\s*setChamois\(false\);\n\s*(?:setParas\(false\);\n\s*)?(?:setCupp\(false\);\n\s*)?\}\}/);
+    assert.match(home, /setDeeppk\(false\);\n\s*setChamois\(false\);\n\s*(?:setParas\(true\);\n\s*)?(?:setCupp\(false\);\n\s*)?\}\}/);
     assert.strictEqual((home.match(/setChamois\(false\)/g) || []).length, 2);
     assert.match(home, /if \(chamois\) options\.chamois = true;/);
     assert.match(api, /chamois\?: boolean;/);
@@ -1484,7 +1484,7 @@ describe('CHAMOIS is opt-in everywhere: launcher box, stage card and Chemical Cl
   });
 });
 
-describe('PARAS is opt-in everywhere: launcher box, stage card and the call as recorded (T243)', () => {
+describe('PARAS is on by default everywhere: launcher box, stage card and the call as recorded (T243, T453)', () => {
   const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
   const repoRoot = path.resolve(webDir, '..');
   const sources = {
@@ -1504,8 +1504,8 @@ describe('PARAS is opt-in everywhere: launcher box, stage card and the call as r
   const scan = (src) => {
     const found = [];
     const { home, api, progress, completion, about, table, route, jobManager, runner } = src;
-    // the box: a labelled, focusable checkbox, unticked by default, with its status, inside its own titled section
-    if (!/const \[paras, setParas\] = useState<boolean>\(false\)/.test(home)) found.push('unticked by default');
+    // the box: a labelled, focusable checkbox, TICKED by default (board decision 56, T453), with its status, inside its own titled section
+    if (!/const \[paras, setParas\] = useState<boolean>\(true\)/.test(home)) found.push('ticked by default');
     const box = findOpeningTags(home, 'input').find((t) => t.attributes.includes('id="paras-opt-in"'));
     if (!box) found.push('the launcher renders the PARAS checkbox');
     else {
@@ -1517,7 +1517,7 @@ describe('PARAS is opt-in everywhere: launcher box, stage card and the call as r
       if (!/aria-describedby="paras-status"/.test(box.attributes)) found.push('described by its status');
     }
     if (!/<label htmlFor="paras-opt-in" className="flex items-start gap-2 min-h-6 py-0\.5 text-xs text-slate-800 dark:text-slate-200 /.test(home)) found.push('the label is the 24px click target, its text paired in both themes');
-    if (!home.includes('Add PARAS substrate calls for the A domains (runs locally, sends nothing anywhere)')) found.push('the label says what it does and that nothing leaves the machine');
+    if (!home.includes('Ask PARAS for substrate calls on the A domains (on by default; runs locally, sends nothing anywhere)')) found.push('the label says what it does, that it is on by default and that nothing leaves the machine');
     if (!/id="paras-status" role="status" className="pl-6 space-y-1 text-caption /.test(home)) found.push('the status is announced and no smaller than 12.33px');
     if (!/<section\s+aria-labelledby="paras-option-heading"/.test(home) || !/<h4 id="paras-option-heading" className="text-xs font-bold text-slate-900 dark:text-white">/.test(home)) found.push('its own titled section');
     const start = home.indexOf('id="paras-option-heading"');
@@ -1528,24 +1528,24 @@ describe('PARAS is opt-in everywhere: launcher box, stage card and the call as r
     if (/text-\[(?:[0-9]|1[01])px\]|text-slate-[45]00(?! dark)/.test(section.replace(/dark:text-slate-[45]00/g, ''))) found.push('no text under 12.33px and no bare slate-400/500');
     // the web asks the standard model only: the all-substrates model is never offered
     if (/paras-all-substrates|all-substrates|parasect/i.test(section)) found.push('the launcher offers no other model');
-    if (!/CHEMICAL_STRUCTURE_PARAS_MODEL = PARAS_DEFAULT_MODEL/.test(runner) || !/\["--paras", "--paras-model", CHEMICAL_STRUCTURE_PARAS_MODEL\] if paras else \[\]/.test(runner)) found.push('the web job asks the standard model only');
-    // reset with the other opt-in boxes, sent only when ticked, as a boolean, and never a location or a model
-    if ((home.match(/setParas\(false\)/g) || []).length !== 2) found.push('unticked on Defaults and on a replaced genome');
-    if (/setParas\(true\)/.test(home)) found.push('nothing ticks it but the user');
-    if (!/if \(paras\) options\.paras = true;/.test(home) || !/paras\?: boolean;/.test(api)) found.push('sent only when ticked, as a boolean');
+    if (!/CHEMICAL_STRUCTURE_PARAS_MODEL = PARAS_DEFAULT_MODEL/.test(runner) || !/\["--paras", "--paras-model", CHEMICAL_STRUCTURE_PARAS_MODEL\] if paras else \["--no-paras"\]/.test(runner)) found.push('the web job asks the standard model only, or --no-paras');
+    // reset (ticked again) with the other boxes, always sent (the server's default is ON, so an unticked box is `paras: false`), as a boolean, and never a location or a model
+    if ((home.match(/setParas\(true\)/g) || []).length !== 2) found.push('ticked again on Defaults and on a replaced genome');
+    if (/setParas\(false\)/.test(home)) found.push('nothing unticks it but the user');
+    if (!/options\.paras = paras;/.test(home) || !/paras\?: boolean;/.test(api)) found.push('always sent, as a boolean');
     if (/paras_(?:env|dir|model|path)|FUNSUITE_PARAS/i.test(home + api)) found.push('no PARAS location or model from the client');
     // readiness from the server, and a ticked box that would fail its pre-flight blocks the launch
     if (!/paras: \{ ready: boolean; errors: string\[\] \};/.test(api)) found.push('the server says whether PARAS can run');
     if (!/paras && availability && !availability\.paras\.ready/.test(home) || !home.includes("run 'funsuite setup --tools paras' on the server")) found.push('a ticked box that cannot run blocks the launch, naming the setup command');
-    // the stage card: opt-in, the Chemical Structure step, filled from the report the runner really wrote; the page keeps no list of its own
+    // the stage card: a result card of the Chemical Structure step (no longer opt-in), filled from the report the runner really wrote; the page keeps no list of its own
     const entry = jobManager.split('\n').find((l) => l.includes('"id": "paras"'));
-    if (!entry || !/"stage": _STRUCTURE\b/.test(entry) || !/"optIn": True/.test(entry)) found.push('a Chemical Structure opt-in card in job_manager.py');
+    if (!entry || !/"stage": _STRUCTURE\b/.test(entry) || /"optIn": True/.test(entry)) found.push('a Chemical Structure card in job_manager.py that is not opt-in');
     if (!/_report_paras_status\(job_manager, job_id, report, report_json\)/.test(runner)) found.push('the card is filled from the Chemical Structure report');
-    if (/id: 'paras'|paras: '/.test(progress) || !/return tool\.optIn === true && tool\.status !== 'bypassed';/.test(completion)) found.push('the completion text prints it from the card (the server\'s opt-in flag), no list of its own');
-    // the About page names the opt-in and the rank
-    if (!about.includes("name: 'PARAS / PARASECT (tool id: paras)'") || !about.includes('Opt-in:')) found.push('the About page says it is opt-in');
+    if (/id: 'paras'|paras: '/.test(progress) || !/RESULT_CARD_IDS: readonly string\[\] = \[[^\]]*'raichu', 'paras', 'pikachu'/.test(completion)) found.push('the completion text prints it from the card, as a result card (T453)');
+    // the About page names that it is on by default and the order
+    if (!about.includes("name: 'PARAS / PARASECT (tool id: paras)'") || !about.includes('On by default:')) found.push('the About page says it is on by default');
     // the call as recorded: the score kind and the alternatives only when the producer wrote them, the numbers unchanged
-    if (!route.includes('...(scoreKind !== null ? { scoreKind } : {})') || !route.includes('...(alternatives.length > 0 ? { alternatives } : {})')) found.push('a call of the other predictors reads as before');
+    if (!route.includes('...(scoreKind !== null && scoreType === null ? { scoreKind } : {})') || !route.includes('...(scoreType !== null ? { scoreType } : {})') || !route.includes('...(alternatives.length > 0 ? { alternatives } : {})')) found.push('a call of an older report reads as before');
     if (!table.includes('as the predictor gave it{call.scoreKind ? `; score kind ${call.scoreKind}` : \'\'}')) found.push('the score kind is printed as recorded');
     if (!table.includes('{call.alternatives && (') || !/`\$\{alt\.substrate\}\$\{alt\.confidence !== null \? ` \$\{alt\.confidence\}` : ''\}`/.test(table)) found.push('the alternatives are printed as recorded');
     return found;
@@ -1564,26 +1564,26 @@ describe('PARAS is opt-in everywhere: launcher box, stage card and the call as r
       const found = scan(src);
       assert.ok(found.some((f) => f.includes(words)), `expected a finding with "${words}", got ${JSON.stringify(found)}`);
     };
-    some(mutated('home', 'const [paras, setParas] = useState<boolean>(false)', 'const [paras, setParas] = useState<boolean>(true)'), 'unticked by default');
+    some(mutated('home', 'const [paras, setParas] = useState<boolean>(true)', 'const [paras, setParas] = useState<boolean>(false)'), 'ticked by default');
     some(mutated('home', 'id="paras-opt-in"\n', 'id="paras-box"\n'), 'renders the PARAS checkbox');
     some(mutated('home', `onChange={(e) => setParas(e.target.checked)}\n                      aria-describedby="paras-status"\n                      className="mt-0.5 w-4 h-4 shrink-0 rounded border-slate-400 dark:border-slate-600 accent-cyan-700 dark:accent-cyan-500 ${RING}"`, `onChange={(e) => setParas(e.target.checked)}\n                      aria-describedby="paras-status"\n                      className="mt-0.5 w-4 h-4 shrink-0 rounded border-slate-400 dark:border-slate-600 accent-cyan-700 dark:accent-cyan-500"`), 'focus ring pair');
     some(mutated('home', 'aria-describedby="paras-status"', 'aria-describedby="x"'), 'described by its status');
     some(mutated('home', 'aria-describedby="paras-status"\n                      className="mt-0.5 w-4 h-4 shrink-0 rounded', 'aria-describedby="paras-status"\n                      className="mt-0.5 w-4 h-4 rounded'), 'keeps its 16px');
     some(mutated('home', '<label htmlFor="paras-opt-in" className="flex items-start gap-2 min-h-6 py-0.5', '<label htmlFor="paras-opt-in" className="flex items-start gap-2 py-0.5'), '24px click target');
-    some(mutated('home', 'Add PARAS substrate calls for the A domains (runs locally, sends nothing anywhere)', 'Add PARAS substrate calls'), 'nothing leaves the machine');
+    some(mutated('home', 'Ask PARAS for substrate calls on the A domains (on by default; runs locally, sends nothing anywhere)', 'Ask PARAS'), 'nothing leaves the machine');
     some(mutated('home', 'id="paras-status" role="status" className="pl-6 space-y-1 text-caption ', 'id="paras-status" role="status" className="pl-6 space-y-1 text-[10px] '), '12.33px');
     some(mutated('home', 'Checking whether PARAS can run on this server…</p>', 'Checking whether PARAS can run on this server…</p><p className="text-slate-400">x</p>'), 'bare slate-400/500');
-    some(mutated('home', '<span>Add PARAS substrate calls', '<select aria-label="model"><option>paras-all-substrates</option></select><span>Add PARAS substrate calls'), 'offers no other model');
+    some(mutated('home', '<span>Ask PARAS for substrate calls', '<select aria-label="model"><option>paras-all-substrates</option></select><span>Ask PARAS for substrate calls'), 'offers no other model');
     some(mutated('runner', 'CHEMICAL_STRUCTURE_PARAS_MODEL = PARAS_DEFAULT_MODEL', 'CHEMICAL_STRUCTURE_PARAS_MODEL = "paras-all-substrates"'), 'standard model only');
-    some(mutated('home', '                    setChamois(false);\n                    setParas(false);', '                    setChamois(false);'), 'replaced genome');
-    some(mutated('home', 'if (paras) options.paras = true;', 'options.paras = paras;'), 'only when ticked');
+    some(mutated('home', '                    setChamois(false);\n                    setParas(true);', '                    setChamois(false);'), 'replaced genome');
+    some(mutated('home', 'options.paras = paras;', 'if (paras) options.paras = true;'), 'always sent');
     some(mutated('api', '  paras?: boolean;\n', '  paras?: boolean;\n  paras_model?: string;\n'), 'no PARAS location or model');
     some(mutated('home', 'paras && availability && !availability.paras.ready', 'false'), 'blocks the launch');
-    some(mutated('jobManager', '"stage": _STRUCTURE, "optIn": True},\n', '"stage": _STRUCTURE},\n'), 'opt-in card');
+    some(mutated('jobManager', '"name": "PARAS (A-domain substrates, local)", "stage": _STRUCTURE},', '"name": "PARAS (A-domain substrates, local)", "stage": _STRUCTURE, "optIn": True},'), 'not opt-in');
     some(mutated('runner', '_report_paras_status(job_manager, job_id, report, report_json)', 'pass'), 'filled from the Chemical Structure report');
-    some(mutated('completion', "return tool.optIn === true && tool.status !== 'bypassed';", 'return false;'), 'completion text');
+    some(mutated('completion', "'raichu', 'paras', 'pikachu'", "'raichu', 'pikachu'"), 'completion text');
     some(mutated('progress', "export const ProgressPage", "const OPTIONAL = { paras: 'PARAS A-domain substrate calls' };\nexport const ProgressPage"), 'completion text');
-    some(mutated('route', '...(scoreKind !== null ? { scoreKind } : {})', 'scoreKind'), 'reads as before');
+    some(mutated('route', '...(scoreKind !== null && scoreType === null ? { scoreKind } : {})', 'scoreKind'), 'reads as before');
     some(mutated('table', 'as the predictor gave it{call.scoreKind ? `; score kind ${call.scoreKind}` : \'\'}', 'as the predictor gave it'), 'score kind is printed');
     some(mutated('table', '{call.alternatives && (', '{false && ('), 'alternatives are printed');
   });
@@ -1624,6 +1624,84 @@ describe('PARAS is opt-in everywhere: launcher box, stage card and the call as r
       scoreKind: 'vote_fraction',
       alternatives: [{ substrate: 'leucine', confidence: 0.12, rank: 2 }],
     });
+  });
+});
+
+describe('The domain table, the ribbon and the core table say which substrate was called and which was drawn, and type every score (T453)', () => {
+  // T453 (board decision 56): an A domain's record carries `substrate_called`, `substrate_drawn` and `selection_basis` and every call a `score_type`.
+  // `utils/substrateSelection.ts` is the one reader (`substrateSelection.test.mjs` holds its oracles over real records and its mutants); this
+  // block pins what the components DO with its views: the table's "Called" and conditional "Drawn" columns, the typed score (a constant is never a
+  // percentage), the plausibility marker as words and a border, the ribbon's typed score, the core table's lines, and that an older report renders as before.
+  const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+  const source = () => ({
+    table: read('components/structure/CatalyticDomainTable.tsx'),
+    ribbon: read('components/structure/AssemblyRibbon.tsx'),
+    cores: read('components/structure/CoreRouteTable.tsx'),
+    helper: read('utils/substrateSelection.ts'),
+  });
+
+  /** Every rule of the three components, as problems found in `src` (empty when all hold). */
+  function findings({ table, ribbon, cores, helper }) {
+    const found = [];
+    // the domain table
+    if (!table.includes("from '../../utils/substrateSelection'")) found.push('the table reads the selection through utils/substrateSelection.ts');
+    if (!table.includes('const selection = tableSelection(domains);') || !table.includes('const views = new Map(domains.map((dom) => [dom.domain_id, domainSelection(dom)] as const));')) found.push('the table asks the helper once for the table and once per domain');
+    if (!table.includes("{selection.selected ? 'Called Substrate' : 'Predicted Substrate'}") || !table.includes("{selection.selected ? 'Score' : 'Confidence'}")) found.push('an older report keeps the old headers');
+    if (!/\{selection\.drawnColumn && <th scope="col" className="py-3">Drawn Substrate<\/th>\}/.test(table)) found.push('the Drawn column is a real column header, drawn only while a structure was assembled');
+    if (!/\{selection\.drawnColumn && \(\s*<td className="py-3 pr-4 whitespace-nowrap font-mono font-bold text-slate-800 dark:text-slate-100">\s*<DrawnCell view=\{view\} \/>/.test(table)) found.push('the Drawn cell is drawn only with its column');
+    if ((table.match(/<th scope="col"/g) ?? []).length !== 8 || (table.match(/<th\b/g) ?? []).length !== 8) found.push('every header cell has scope="col"');
+    if (!/\{view\?\.called\?\.score\.typed \? \(\s*<ScoreCell view=\{view\} \/>\s*\) : conf !== null \? \(/.test(table)) found.push('a typed score is words, the old percentage bar only for an older call');
+    if (/Math\.round\(|\* 100/.test(table.slice(table.indexOf('const ScoreCell'), table.indexOf('export const CatalyticDomainTable')))) found.push('a typed score is never a percentage');
+    const marker = table.slice(table.indexOf('const ImplausibleMarker'), table.indexOf('const CalledCell'));
+    if (!marker.includes('Review: not met in fungi') || !marker.includes('IMPLAUSIBLE_WORDS')) found.push('the plausibility marker is words, not colour alone, and says it is a review marker');
+    if (!/border border-amber-700 dark:border-amber-500 bg-amber-50 dark:bg-amber-950\/30/.test(marker) || !/text-amber-900 dark:text-amber-200/.test(marker) || !/text-caption/.test(marker)) found.push('the marker has the amber pair of the other notes in both themes and no sub-floor text');
+    if (/opacity|text-\[|text-xs/.test(marker)) found.push('the marker is no dimmed or sub-floor text');
+    if (!table.includes('{view.called.implausible && <ImplausibleMarker />}') || !table.includes('{view.drawn.implausible && !view.called?.implausible && <ImplausibleMarker />}')) found.push('the marker is drawn beside the substrate it concerns, once');
+    if (/Called |Drawn with|drawn with|not met in fungi in|first drawable/.test(table.replace(/'Called Substrate'|Drawn Substrate|Review: not met in fungi|\/\/[^\n]*|\{\/\*[\s\S]*?\*\/\}|\/\*[\s\S]*?\*\//g, ''))) found.push('the sentences come from utils/substrateSelection.ts, never from the table');
+    if (/\.substrate_called|\.substrate_drawn|\.selection_basis|\.score_type|\.implausible_for_taxon/.test(table)) found.push('the table reads no selection field: it gets views');
+    // the ribbon
+    if (!ribbon.includes('const view = domainSelection(domain);') || !ribbon.includes('const confidence = view === null ? ribbonConfidence(monomer, domain) : null;') || !ribbon.includes('const score = ribbonScore(view, monomer);')) found.push('the ribbon prints a typed score for a domain with a selection and the old percentage otherwise');
+    if (!/\{score !== null && \(\s*<span className="text-emerald-700 dark:text-emerald-400 font-semibold ml-1" title=\{score\.meaning \?\? undefined\}>\s*\(\{score\.text\}\)/.test(ribbon)) found.push('the ribbon prints the score words beside the monomer, paired for both themes');
+    if (/\.substrate_called|\.substrate_drawn|\.selection_basis|\.score_type|\.implausible_for_taxon/.test(ribbon)) found.push('the ribbon reads no selection field: it gets views');
+    // the core table
+    if (!cores.includes("import { IMPLAUSIBLE_WORDS, scoreTypeWords } from '../../utils/substrateSelection';")) found.push('the core table words the score type and the marker from the helper');
+    if (!cores.includes('score type ${scoreTypeWords(call.scoreType)}') || !cores.includes('{call.implausible && (') || !cores.includes('data-testid="core-domain-selection"')) found.push('the core table lists the score type, the marker and the selection lines of each domain');
+    if (!cores.includes("as the predictor gave it{call.scoreKind ? `; score kind ${call.scoreKind}` : ''}")) found.push('a call of a report written between T243 and T453 reads as before');
+    // the helper stays pure and keeps no number of its own
+    if (/\bfetch\(|useState|document\.|window\./.test(helper)) found.push('the helper is pure');
+    return found;
+  }
+
+  it('wires the views into the domain table, the ribbon and the core table, worded from the record, in both themes', () => {
+    assert.deepStrictEqual(findings(source()), []);
+  });
+
+  it('runs its scan over mutated sources (the scan itself)', () => {
+    const base = source();
+    const mutated = (key, from, to) => {
+      assert.ok(base[key].includes(from), `mutation anchor missing in ${key}: ${from.slice(0, 70)} (the source no longer has this shape)`);
+      return findings({ ...base, [key]: base[key].replace(from, to) });
+    };
+    const some = (found, text) => assert.ok(found.some((f) => f.includes(text)), `expected a finding about "${text}", got ${JSON.stringify(found)}`);
+    some(mutated('table', "{selection.drawnColumn && <th scope=\"col\" className=\"py-3\">Drawn Substrate</th>}", '<th scope="col" className="py-3">Drawn Substrate</th>'), 'Drawn column');
+    some(mutated('table', "{selection.drawnColumn && <th scope=\"col\" className=\"py-3\">Drawn Substrate</th>}", '{selection.drawnColumn && <th className="py-3">Drawn Substrate</th>}'), 'scope="col"');
+    some(mutated('table', "{selection.selected ? 'Called Substrate' : 'Predicted Substrate'}", 'Called Substrate'), 'old headers');
+    some(mutated('table', '{view?.called?.score.typed ? (', '{view ? ('), 'percentage bar only for an older call');
+    some(mutated('table', 'Review: not met in fungi', 'Review'), 'words, not colour alone');
+    some(mutated('table', 'border border-amber-700 dark:border-amber-500 bg-amber-50 dark:bg-amber-950/30 font-sans text-caption', 'border border-amber-700 bg-amber-50 font-sans text-caption'), 'amber pair');
+    some(mutated('table', 'font-sans text-caption font-semibold text-amber-900 dark:text-amber-200"', 'font-sans text-xs opacity-70 font-semibold text-amber-900 dark:text-amber-200"'), 'dimmed or sub-floor');
+    some(mutated('table', '{view.drawn.implausible && !view.called?.implausible && <ImplausibleMarker />}', '{view.drawn.implausible && <ImplausibleMarker />}'), 'once');
+    some(mutated('table', '{score.number ?? score.text}', '{Math.round(Number(score.number) * 100)}%'), 'never a percentage');
+    some(mutated('table', 'const selection = tableSelection(domains);', 'const selection = { selected: true, drawnColumn: true };'), 'once for the table');
+    some(mutated('table', 'const ScoreCell: React.FC', "const sentence = 'Called anthranilic acid; drawn Ala';\nconst ScoreCell: React.FC"), 'never from the table');
+    some(mutated('table', 'const view = views.get(dom.domain_id) ?? null;', 'const view = views.get(dom.domain_id) ?? null; const raw = dom.substrate_called;'), 'reads no selection field');
+    some(mutated('ribbon', 'const score = ribbonScore(view, monomer);', 'const score = null;'), 'typed score');
+    some(mutated('ribbon', 'text-emerald-700 dark:text-emerald-400 font-semibold ml-1" title={score.meaning ?? undefined}', 'text-emerald-700 font-semibold ml-1" title={score.meaning ?? undefined}'), 'paired for both themes');
+    some(mutated('ribbon', 'const confidence = view === null ? ribbonConfidence(monomer, domain) : null;', 'const confidence = ribbonConfidence(monomer, domain);'), 'typed score for a domain with a selection');
+    some(mutated('cores', 'score type ${scoreTypeWords(call.scoreType)}', 'score type ${call.scoreType}'), 'score type, the marker');
+    some(mutated('cores', 'data-testid="core-domain-selection"', 'data-testid="x"'), 'selection lines');
+    some(mutated('cores', "as the predictor gave it{call.scoreKind ? `; score kind ${call.scoreKind}` : ''}", 'as the predictor gave it'), 'reads as before');
+    some(mutated('helper', 'export function scoreWords', "export const probe = () => fetch('/x');\nexport function scoreWords"), 'pure');
   });
 });
 
@@ -1721,8 +1799,8 @@ describe('CUPP is opt-in in the launcher: its box, its readiness from the server
     some(mutated('home', 'availability.cupp.errors[0] ?? \'CUPP pre-flight failed.\'', "'CUPP pre-flight failed.'"), 'availability.cupp.errors[0]');
     some(mutated('home', 'availability.cupp.ready ? (', 'navigator.platform === \'MacIntel\' ? ('), 'availability.cupp.ready');
     some(mutated('home', '<span>Add CUPP groups', "<span>{navigator.platform.includes('Linux') ? '' : 'rosetta'}Add CUPP groups"), 'never inferred in the browser');
-    some(mutated('home', '                    setParas(false);\n                    setCupp(false);', '                    setParas(false);'), 'replaced genome');
-    some(mutated('home', '                        setParas(false);\n                        setCupp(false);', '                        setParas(false);'), 'Defaults');
+    some(mutated('home', '                    setParas(true);\n                    setCupp(false);', '                    setParas(true);'), 'replaced genome');
+    some(mutated('home', '                        setParas(true);\n                        setCupp(false);', '                        setParas(true);'), 'Defaults');
     some(mutated('home', 'if (cupp) options.cupp = true;', 'options.cupp = cupp;'), 'only when ticked');
     some(mutated('home', 'if (cupp) options.cupp = true;', 'if (cupp) options.cupp = true; setCupp(true);'), 'nothing ticks it');
     some(mutated('api', '  cupp?: boolean;\n', '  cupp?: boolean;\n  cupp_dir?: string;\n'), 'no CUPP location');
@@ -2529,7 +2607,7 @@ describe('A job that finished with problems, or failed, says so; an unreadable s
     assert.match(progress, /const hasWarnings = jobWarnings\.length > 0;/);
     // Since T415 the headings are worded by `completionHeading` (utils/completionSummary.ts), from the warnings AND the failed cards:
     // the page keeps no heading of its own, so a clean wording cannot be put back on a branch that a warning or a failed card reaches.
-    assert.match(progress, /const heading = completionHeading\(jobWarnings\.length, failedCardCount\(cards\)\);/);
+    assert.match(progress, /const heading = completionHeading\(jobWarnings\.length, failedCardCount\(cards\), degradedStageCount\(activeJob\)\);/);
     assert.doesNotMatch(progress, /Successfully|Execution Finished|All Steps of This Job|Pipeline Complete/, 'the page words no heading of a finished job: completionHeading does');
     const helper = read('utils/completionSummary.ts');
     const fn = helper.slice(helper.indexOf('export function completionHeading'), helper.indexOf('/** A job that ended without completing'));
@@ -2757,7 +2835,6 @@ describe('The progress page shows the server\'s cards, artifacts and times; the 
 
   it('describes a stage by what the job runs, from the server\'s list', () => {
     const tools = [
-      { id: 'bgcmac', name: 'BGC-MAC (Biosynthetic Ensemble)', stage: 'chemical-classification', status: 'pending' },
       { id: 'npclassifier', name: 'NPClassifier (upstream, local)', stage: 'chemical-classification', status: 'pending' },
       { id: 'classyfire', name: 'ClassyFire (ChemOnt REST service)', stage: 'chemical-classification', status: 'pending' },
       { id: 'chamois', name: 'CHAMOIS (ChemOnt classes from the BGC genes, local; optional)', stage: 'chemical-classification', status: 'pending', optIn: true },
@@ -2767,11 +2844,11 @@ describe('The progress page shows the server\'s cards, artifacts and times; the 
     // Before a job: every card, the opt-in one marked.
     assert.strictEqual(
       stageSummary(classification, tools),
-      'BGC-MAC, NPClassifier, ClassyFire, CHAMOIS (opt-in), MIBiG-hit class, FunSuite rule class'
+      'NPClassifier, ClassyFire, CHAMOIS (opt-in), MIBiG-hit class, FunSuite rule class'
     );
     // A job that did not ask for CHAMOIS has it bypassed: the stage no longer claims to run it.
     const bypassed = tools.map((t) => (t.id === 'chamois' ? { ...t, status: 'bypassed' } : t));
-    assert.strictEqual(stageSummary(classification, bypassed), 'BGC-MAC, NPClassifier, ClassyFire, MIBiG-hit class, FunSuite rule class');
+    assert.strictEqual(stageSummary(classification, bypassed), 'NPClassifier, ClassyFire, MIBiG-hit class, FunSuite rule class');
     // T168: the MIBiG DIAMOND search is a card of the server's list (BGC Mining's `alsoRuns` is empty), so the
     // stage names it once, from the cards, and the page keeps no card or tool name of its own for it.
     const miningStage = { id: 'bgc-mining', order: 1, title: 'BGC Mining', badge: 'Step 1', after: [], alsoRuns: [] };
@@ -6492,7 +6569,7 @@ describe('Accent text, text on a fill, the skip link (T142) and the keyboard foc
       // rows, links with no ring: the global outline moved inside, the one indicator
       for (const [rel, needle, name, label] of [
         ['components/explorer/BgcDataGrid.tsx', 'Inspect BGC ${bgc.consolidated_id}', 'tr', 'the explorer\'s rows'],
-        ['components/structure/CatalyticDomainTable.tsx', 'Domain ${dom.domain_id}, ${hasCall(dom)', 'tr', 'the domain table\'s rows'],
+        ['components/structure/CatalyticDomainTable.tsx', 'Domain ${dom.domain_id}, ${view ?', 'tr', 'the domain table\'s rows'],
         ['components/inspector/GeneFeatureTable.tsx', 'Inspect gene ${gene.gene_name', 'tr', 'the gene table\'s rows'],
       ]) {
         const t = tag(read(rel), needle, name);
@@ -10490,7 +10567,9 @@ describe('The structure route is read in one place and said in plain words (T231
   const HELPER = 'utils/structureRoute.ts';
   // T239: the one reader of the record's note that a module took the first drawable call (`metadata.first_drawable_calls`, Chemical Structure guide 4.11), a
   // sibling of the route helper under the same rule: a component gets `FirstDrawableNote` views, never these fields.
-  const HELPERS = [HELPER, 'utils/firstDrawableCall.ts', 'utils/funbgcexRippCall.ts'];
+  // T453: the substrate selection (`substrate_called`, `substrate_drawn`, `selection_basis`, a call's `score_type` and `implausible_for_taxon`) is read by its own
+  // helper, a sibling of the others; `structureRoute.ts` reads a call's own two fields for the core table.
+  const HELPERS = [HELPER, 'utils/firstDrawableCall.ts', 'utils/funbgcexRippCall.ts', 'utils/substrateSelection.ts'];
   // T236 adds the evidence the Chemical Structure tab shows beside the route: the cores and what each one carries, the analog hit, antiSMASH's hint and
   // the predictors' calls. Components receive views (`coreEvidence()`, `analogHits()`, `hintSmiles()`), never these fields.
   const FIELDS = [
@@ -10498,6 +10577,8 @@ describe('The structure route is read in one place and said in plain words (T231
     'cores', 'canonical_class', 'module_counts', 'ks_subtype', 'iterative_risk', 'contributions', 'source_labels',
     'analog_hit', 'hint_smiles', 'predictor_calls',
     'first_drawable_calls', 'top_call', 'used_call', 'selection_reason', 'selection_method', 'substrate_source',
+    // T453: which substrate an A domain was called and drawn with, why, and what each call's number is (`utils/substrateSelection.ts`)
+    'substrate_called', 'substrate_drawn', 'selection_basis', 'score_type', 'implausible_for_taxon',
     // T245: the hint's drawing (`svg`, `svg_method`) and the markup the server embeds (`svg_content`): the hint block gets a `HintDrawingView`
     'svg', 'svg_method', 'svg_content',
     // T372: FunBGCeX's own RiPP precursor call, read by `utils/funbgcexRippCall.ts` alone (the RiPP card gets a `FunbgcexRippView`)
@@ -10571,6 +10652,13 @@ describe('The structure route is read in one place and said in plain words (T231
     one(withFile('components/Other.tsx', "export const f = (n) => n.top_call.substrate;"), 'reads .top_call');
     one(withFile('components/Other.tsx', "export const f = (n) => n['used_call'];"), "reads ['used_call']");
     one(withFile('components/Other.tsx', "export const f = ({ selection_reason }) => selection_reason;"), 'destructures selection_reason');
+    // T453: the substrate selection is read in its own helper only
+    one(withFile('components/Other.tsx', "export const f = (d) => d.substrate_called?.substrate;"), 'reads .substrate_called');
+    one(withFile('components/structure/CatalyticDomainTable.tsx', base['components/structure/CatalyticDomainTable.tsx'] + "\nexport const g = (d) => d.substrate_drawn;"), 'reads .substrate_drawn');
+    one(withFile('components/Other.tsx', "export const f = (d) => d['selection_basis'];"), "reads ['selection_basis']");
+    one(withFile('components/Other.tsx', "export const f = (c) => c.score_type === 'none';"), 'reads .score_type');
+    one(withFile('components/Other.tsx', "export const f = ({ implausible_for_taxon }) => implausible_for_taxon;"), 'destructures implausible_for_taxon');
+    assert.deepStrictEqual(readFindings({ 'utils/substrateSelection.ts': 'export const f = (d) => d.substrate_called?.score_type;' }), []);
     one(withFile('components/Other.tsx', "export const f = (m) => m.substrate_source === 'x';"), 'reads .substrate_source');
     // T245: the drawing of a hint is read in the route helper only
     one(withFile('components/structure/HintSmilesBlock.tsx', base['components/structure/HintSmilesBlock.tsx'] + "\nexport const g = (h) => h.svg_content;"), 'reads .svg_content');
@@ -11043,7 +11131,7 @@ describe('The BGC page says when a module of the structure took the first drawab
       if (/\.metadata\b|first_drawable|top_call|used_call|selection_reason/.test(strip(code))) found.push(`${label}: reads the record: it gets the notes of firstDrawableCalls()`);
     }
     // the ribbon: only a module with a domain record, only while its monomer is the call drawn, in the name and under the locus tag
-    if (!ribbon.includes('const note = noteFor(firstDrawable, domain.domain_id, monomer);')) found.push('the ribbon asks noteFor() with the module\'s domain and the monomer it prints');
+    if (!ribbon.includes('const note = view === null ? noteFor(firstDrawable, domain.domain_id, monomer) : selectionNoteFor(view, monomer);')) found.push('the ribbon asks noteFor() with the module\'s domain and the monomer it prints (or selectionNoteFor(), T453)');
     if (!(ribbon.indexOf('if (!domain) {') >= 0 && ribbon.indexOf('if (!domain) {') < ribbon.indexOf('noteFor('))) found.push('a module with no domain record is a plain box: noteFor() comes after its branch');
     if (!ribbon.includes("${note ? `. ${noteName(note)}` : ''}`}")) found.push('the module\'s accessible name carries the note (rule, then sentence)');
     const ribbonNote = ribbon.match(/\{note && \(\s*<div\s+data-testid="first-drawable-note"\s+className="([^"]*)"\s*>\s*\{note\.rule && <div className="font-semibold">\{note\.rule\}<\/div>\}\s*<div>\{note\.summary\}<\/div>\s*<\/div>\s*\)\}/);
@@ -11054,13 +11142,14 @@ describe('The BGC page says when a module of the structure took the first drawab
     }
     if ((ribbon.match(/first-drawable-note/g) ?? []).length !== 1) found.push('one note per module');
     // the table: the domain of the row, the sentence in the row's name, an always-shown note under the row (before the alternatives), the recorded reason unchanged
-    if (!table.includes('const note = noteFor(firstDrawable, domain_id_placeholder);'.replace('domain_id_placeholder', 'dom.domain_id'))) found.push('the table asks noteFor() with the row\'s domain and no monomer');
+    if (!table.includes('const noteOf = (domainId: string) => views.get(domainId)?.note ?? noteFor(firstDrawable, domainId);') || !table.includes('const note = noteOf(dom.domain_id);')) found.push('the table asks noteFor() with the row\'s domain and no monomer');
     if (!table.includes("${note ? `. ${note.summary}` : ''}`}")) found.push('the row\'s accessible name carries the sentence');
     const at = (needle) => table.indexOf(needle);
     if (!(at('onClick={() => onSelectDomain(dom)}') < at('data-testid="first-drawable-note"') && at('data-testid="first-drawable-note"') < at('Expanded Alternatives Row'))) found.push('the note row sits under its domain row, before the alternatives row');
     if ((table.match(/first-drawable-note/g) ?? []).length !== 1) found.push('one note row per domain, under that domain\'s row');
-    if (!/\{note && \(\s*<tr data-testid="first-drawable-note">\s*<td colSpan=\{7\} className="p-0">/.test(table)) found.push('the note is its own row, one cell as wide as the table');
-    if ((table.match(/<th scope="col"/g) ?? []).length !== 7 || (table.match(/<th\b/g) ?? []).length !== 7) found.push('the note\'s colSpan is the table\'s seven columns');
+    if (!/\{note && \(\s*<tr data-testid="first-drawable-note">\s*<td colSpan=\{columns\} className="p-0">/.test(table)) found.push('the note is its own row, one cell as wide as the table');
+    // seven columns, an eighth (the drawn substrate, T453) only while the table holds an assembled record: `columns` counts both
+    if ((table.match(/<th scope="col"/g) ?? []).length !== 8 || (table.match(/<th\b/g) ?? []).length !== 8 || !table.includes('const columns = 7 + (selection.drawnColumn ? 1 : 0);')) found.push('the note\'s colSpan is the table\'s columns');
     const noteBlock = table.slice(at('data-testid="first-drawable-note"'), at('Expanded Alternatives Row'));
     if (!/role="note"\s+className="[^"]*border border-amber-700 dark:border-amber-500 bg-amber-50 dark:bg-amber-950\/30[^"]*"/.test(noteBlock)) found.push('the note is a role="note" with the amber pair of the bypass note, both themes');
     if (!/text-xs leading-relaxed text-amber-900 dark:text-amber-200 \[overflow-wrap:anywhere\]/.test(noteBlock)) found.push('the note\'s text is text-xs, amber-900 / dark amber-200 and breaks anywhere');
@@ -11068,7 +11157,7 @@ describe('The BGC page says when a module of the structure took the first drawab
     if (!/\{note\.rule && <p className="font-semibold">\{note\.rule\}<\/p>\}\s*<p>\{note\.summary\}\.<\/p>/.test(noteBlock)) found.push('the note says the rule and the sentence');
     if (!/\{note\.reason === null \? \(\s*FIRST_DRAWABLE_NO_REASON\s*\) : \(\s*<>\s*<span className="font-semibold">\{FIRST_DRAWABLE_REASON_LABEL\}<\/span>\s*\{note\.reason\}\s*<\/>\s*\)\}/.test(noteBlock) || /note\.reason\.[a-zA-Z]/.test(noteBlock)) found.push('the reason is printed as recorded under its label, and a note with none says so');
     if (!noteBlock.includes('w-[100cqw]') || /\bsticky\b|\bshrink-0 flex-wrap|flex-wrap shrink-0/.test(noteBlock.replace('shrink-0 text-amber', 'text-amber'))) found.push('the note is as wide as the scroller\'s visible part (100cqw), not the table');
-    if (!table.includes('const noted = domains.some((dom) => noteFor(firstDrawable, dom.domain_id) !== null);') || !table.includes("<div className={noted ? 'overflow-x-auto [container-type:inline-size]' : 'overflow-x-auto'}>")) found.push('the scroller is a size container only while a note exists: a record with none renders as before');
+    if (!table.includes('const noted = domains.some((dom) => noteOf(dom.domain_id) !== null);') || !table.includes("<div className={noted ? 'overflow-x-auto [container-type:inline-size]' : 'overflow-x-auto'}>")) found.push('the scroller is a size container only while a note exists: a record with none renders as before');
     if (/\bsticky\b/.test(strip(table))) found.push('the table has no sticky element (T170 lists the bars of the page)');
     return found;
   }
@@ -11106,13 +11195,13 @@ describe('The BGC page says when a module of the structure took the first drawab
     some(mutated('ribbon', 'max-w-[13rem]', 'max-w-[20rem]'), 'max-w-[13rem]');
     some(mutated('ribbon', 'max-w-[13rem] text-center', 'max-w-[13rem] text-center opacity-70'), 'dimmed');
     some(mutated('ribbon', '            if (!domain) {', '            const early = noteFor(firstDrawable, "x");\n            if (!domain) {'), 'plain box');
-    some(mutated('ribbon', "const confidence = ribbonConfidence(monomer, domain);", "const confidence = domain.metadata?.first_drawable_calls ?? ribbonConfidence(monomer, domain);"), 'reads the record');
+    some(mutated('ribbon', "const confidence = view === null ? ribbonConfidence(monomer, domain) : null;", "const confidence = domain.metadata?.first_drawable_calls ?? ribbonConfidence(monomer, domain);"), 'reads the record');
     // the table
     some(mutated('table', '  firstDrawable: FirstDrawableNotes;\n', '  firstDrawable?: FirstDrawableNotes;\n'), 'CatalyticDomainTable: firstDrawable must be a required prop');
-    some(mutated('table', 'noteFor(firstDrawable, dom.domain_id);', 'noteFor(firstDrawable, dom.domain_id, dom.predicted_substrate ?? undefined);'), 'no monomer');
+    some(mutated('table', '?? noteFor(firstDrawable, domainId);', "?? noteFor(firstDrawable, domainId, 'x');"), 'no monomer');
     some(mutated('table', "${note ? `. ${note.summary}` : ''}`}", '`}'), 'row\'s accessible name carries the sentence');
     some(mutated('table', '                  {note && (\n                    <tr data-testid="first-drawable-note">', '                  {false && (\n                    <tr data-testid="first-drawable-note">'), 'its own row');
-    some(mutated('table', '<td colSpan={7} className="p-0">\n                        <div className="w-[100cqw] px-4 py-2">', '<td colSpan={6} className="p-0">\n                        <div className="w-[100cqw] px-4 py-2">'), 'its own row');
+    some(mutated('table', '<td colSpan={columns} className="p-0">\n                        <div className="w-[100cqw] px-4 py-2">', '<td colSpan={6} className="p-0">\n                        <div className="w-[100cqw] px-4 py-2">'), 'its own row');
     some(mutated('table', 'role="note"\n', ''), 'role="note"');
     some(mutated('table', 'bg-amber-50 dark:bg-amber-950/30 px-3 py-2"\n                          >\n                            <Info', 'bg-amber-50 px-3 py-2"\n                          >\n                            <Info'), 'amber pair');
     some(mutated('table', 'text-amber-900 dark:text-amber-200 [overflow-wrap:anywhere]', 'text-amber-900 [overflow-wrap:anywhere]'), 'amber-900');
@@ -11126,8 +11215,9 @@ describe('The BGC page says when a module of the structure took the first drawab
     some(mutated('table', '<div className="w-[100cqw] px-4 py-2">', '<div className="sticky left-0 w-[100cqw] px-4 py-2">'), 'sticky');
     some(mutated('table', '<div className="w-[100cqw] px-4 py-2">', '<div className="px-4 py-2">'), '100cqw');
     some(mutated('table', "<div className={noted ? 'overflow-x-auto [container-type:inline-size]' : 'overflow-x-auto'}>", '<div className="overflow-x-auto [container-type:inline-size]">'), 'size container only while a note exists');
-    some(mutated('table', "const noted = domains.some((dom) => noteFor(firstDrawable, dom.domain_id) !== null);", 'const noted = true;'), 'size container only while a note exists');
-    some(mutated('table', 'Expanded Alternatives Row */}', 'Expanded Alternatives Row */}\n                  {note && <tr data-testid="first-drawable-note"><td colSpan={7} /></tr>}'), 'one note row per domain');
+    some(mutated('table', "const noted = domains.some((dom) => noteOf(dom.domain_id) !== null);", 'const noted = true;'), 'size container only while a note exists');
+    some(mutated('table', 'const columns = 7 + (selection.drawnColumn ? 1 : 0);', 'const columns = 7;'), 'colSpan');
+    some(mutated('table', 'Expanded Alternatives Row */}', 'Expanded Alternatives Row */}\n                  {note && <tr data-testid="first-drawable-note"><td colSpan={columns} /></tr>}'), 'one note row per domain');
   });
 });
 
@@ -11898,7 +11988,8 @@ describe('A step number is spelled in utils/steps.ts only; the stages and labels
     assert.match(progress, /const isPending = !isPassed && !isRunning && !isStopped;/);
     assert.match(progress, /\) : shownStage && !stageRuns\(shownStage, cards\) \? \(\s*<p className="text-xs text-slate-700 dark:text-slate-300">\{STAGE_NOT_RUN\}<\/p>/);
     // the state of a stage is said in words too, the icon being decorative
-    assert.match(progress, /\{hasJob && <span className="sr-only">\{`, \$\{STAGE_STATE_WORDS\[state\]\}`\}<\/span>\}/);
+    // T452: the screen-reader words of a stage carry the recorded level after the state word
+    assert.match(progress, /\{hasJob && <span className="sr-only">\{`, \$\{STAGE_STATE_WORDS\[state\]\}\$\{levelRecorded \? `, \$\{levelRecorded\.level\}` : ''\}`\}<\/span>\}/);
     // the completion text names the steps a web job does not run, never implies them (T304: from the helper, which words them from
     // the server's stages, in `utils/completionSummary.ts`; the claims of what the steps produced are gone: the cards' own lines)
     assert.match(read(path.join('utils', 'completionSummary.ts')), /if \(account\.notRun\.length > 0\) sentences\.push\(`Not run in a web job: \$\{account\.notRun\.join\(', '\)\}\.`\);/);
@@ -13477,7 +13568,7 @@ describe('The completion dialog is a modal dialog, a cancelled or failed job is 
     if (opens.length !== 1 || !(opens[0].index > completed && opens[0].index < elseBranch)) found.push('the dialog opens only on the completed branch of the poll');
 
     // ---- decision 3: the headings are worded from the cards too
-    if (!/const heading = completionHeading\(jobWarnings\.length, failedCardCount\(cards\)\);/.test(pageCode)) found.push('the headings come from completionHeading(warnings, failedCardCount(cards))');
+    if (!/const heading = completionHeading\(jobWarnings\.length, failedCardCount\(cards\), degradedStageCount\(activeJob\)\);/.test(pageCode)) found.push('the headings come from completionHeading(warnings, failedCardCount(cards), degradedStageCount(job))');
     if (!/const needsAttention = heading\.tone === 'attention';/.test(pageCode)) found.push('the tone is the heading\'s');
     if (!dialog.includes('{heading.badge}') || !banner.includes('{heading.banner}')) found.push('the badge, the dialog\'s heading and the banner\'s heading are the helper\'s');
     if (/Successfully|Execution Finished|All Steps of This Job|Pipeline Complete/.test(pageCode)) found.push('the page words no heading of a finished job');
@@ -13575,7 +13666,7 @@ describe('The completion dialog is a modal dialog, a cancelled or failed job is 
       // decision 3
       ['a success heading typed in the page', mutate('page', '                {heading.dialog}\n', "                {needsAttention ? heading.dialog : 'Execution Finished Successfully!'}\n"), 'words no heading'],
       ['the banner worded by the page', mutate('page', '                {heading.banner}\n', "                {'All Steps of This Job Completed Successfully!'}\n"), 'banner\'s heading'],
-      ['the heading ignores the cards', mutate('page', 'completionHeading(jobWarnings.length, failedCardCount(cards))', 'completionHeading(jobWarnings.length, 0)'), 'completionHeading(warnings'],
+      ['the heading ignores the cards', mutate('page', 'completionHeading(jobWarnings.length, failedCardCount(cards), degradedStageCount(activeJob))', 'completionHeading(jobWarnings.length, 0, 0)'), 'completionHeading(warnings'],
       ['the tone ignores the heading', mutate('page', "const needsAttention = heading.tone === 'attention';", 'const needsAttention = hasWarnings;'), 'the tone is the heading'],
       ['the banner frame follows the warnings alone', mutate('page', '            needsAttention\n              ? \'bg-amber-50', '            hasWarnings\n              ? \'bg-amber-50'), 'needsAttention'],
       ['the banner icon follows the warnings alone', mutate('page', '              {needsAttention ? (\n                <AlertCircle className="w-5 h-5" aria-hidden="true" />', '              {hasWarnings ? (\n                <AlertCircle className="w-5 h-5" aria-hidden="true" />'), 'follows the warnings alone'],
@@ -14070,7 +14161,7 @@ describe('BGC Annotate\'s results reach the pages that list clusters or summaris
     const found = [];
     const dash = s[DASHBOARD];
     must(found, dash, /import \{ BgcAnnotateCard \} from '\.\.\/components\/dashboard\/BgcAnnotateCard';/, 'the dashboard imports the card');
-    must(found, dash, /import \{ BGC_ANNOTATE, stepRoute \} from '\.\.\/utils\/steps';/, 'the dashboard takes the step page\'s address from the catalogue');
+    must(found, dash, /import \{ BGC_ANNOTATE, BGC_MINING, stepRoute \} from '\.\.\/utils\/steps';/, 'the dashboard takes the step page\'s address from the catalogue');
     must(found, dash, /const openAnnotateStep = \(\) => \{\s*const route = stepRoute\(BGC_ANNOTATE\);\s*if \(route !== null\) navigate\(route\);\s*\};/, 'the card opens the step page through the catalogue\'s route');
     must(found, dash, /<BgcAnnotateCard onOpenStep=\{openAnnotateStep\} \/>/, 'the dashboard shows the card');
     if (dash.indexOf('<BgcAnnotateCard') < dash.indexOf('<ToolOverlapMatrix') || dash.indexOf('<BgcAnnotateCard') > dash.indexOf('<TopHitsTable')) found.push('the card sits after the tool matrix and before the top hits');
@@ -14201,7 +14292,6 @@ describe('A tool that could not run is said in the web, and no result component 
    */
   const RESULT_COMPONENTS = [
     'components/classification/ChemotaxonomyTree.tsx',
-    'components/classification/BgcMacProbabilityBar.tsx',
     'components/classification/ChamoisClassesCard.tsx',
     'components/classification/ClassificationFacts.tsx',
     'components/bioactivity/BioactivityRadar.tsx',
@@ -14209,7 +14299,6 @@ describe('A tool that could not run is said in the web, and no result component 
     'components/bioactivity/LipinskiAuditCard.tsx',
     'components/bioactivity/MechanismTargetChips.tsx',
     'components/bioactivity/DeepPkProfileCard.tsx',
-    'components/discovery/BgcMacEnsembleChart.tsx',
     'components/discovery/GenomeBioactivityRadar.tsx',
     'components/discovery/ChemicalSpaceScatter.tsx',
   ];
@@ -14265,10 +14354,10 @@ describe('A tool that could not run is said in the web, and no result component 
       if (!new RegExp(`<ToolStatesPanel\\s+step="${step}"`).test(page)) found.push(`pages/DiscoveryPage.tsx: must say the state of each ${step} tool once (<ToolStatesPanel step="${step}" .../>)`);
     }
     // a column is guarded in its header and in every cell (two uses); a chart once; the table and the badge of a step with no record once each
-    for (const [guard, uses] of [['showScatter &&', 1], ['showRadar &&', 1], ['showMacChart &&', 1], ['macAnswered &&', 2], ['scoresAnswered &&', 2], ['!classificationNotRun &&', 2], ['!bioactivityNotRun &&', 2]]) {
+    for (const [guard, uses] of [['showScatter &&', 1], ['showRadar &&', 1], ['scoresAnswered &&', 2], ['!classificationNotRun &&', 2], ['!bioactivityNotRun &&', 2]]) {
       if (page.split(guard).length - 1 < uses) found.push(`pages/DiscoveryPage.tsx: a chart, column or table is drawn only when its tool has a value or the step has records (${guard}, ${uses} use${uses === 1 ? '' : 's'})`);
     }
-    if (/<(ChemicalSpaceScatter|GenomeBioactivityRadar|BgcMacEnsembleChart)\b/.test(page) && !/\{\(showScatter \|\| showRadar \|\| showMacChart\) && \(/.test(page)) {
+    if (/<(ChemicalSpaceScatter|GenomeBioactivityRadar)\b/.test(page) && !/\{\(showScatter \|\| showRadar\) && \(/.test(page)) {
       found.push('pages/DiscoveryPage.tsx: the grid of charts is drawn only when one chart has something to show');
     }
     // a cell that holds no value prints a state word, never a dash standing for a tool
@@ -14302,6 +14391,11 @@ describe('A tool that could not run is said in the web, and no result component 
     assert.match(note, /data-testid="tool-states-panel"/);
     assert.match(note, /data-testid="not-requested-line"/);
     assert.match(note, /Not requested \(opt-in\): /);
+    // T453: PARAS is on by default, so a run that left it out turned it off: its own sentence, never "opt-in"
+    assert.match(note, /data-testid="turned-off-line"/);
+    assert.match(note, /Turned off \(on by default\): /);
+    assert.match(note, /DEFAULT_ON_TOOLS\.has\(t\.tool\)/);
+    assert.match(read('utils/toolStates.ts'), /DEFAULT_ON_TOOLS: ReadonlySet<ToolId> = new Set<ToolId>\(\['paras'\]\)/);
     // a list and a panel are sections named by their heading; they are never a role="alert" (a page that loads with a failed tool is not an interruption)
     assert.doesNotMatch(note, /role="alert"|role="status"/);
     assert.match(note, /aria-labelledby=\{headingId\}/);
@@ -14327,8 +14421,6 @@ describe('A tool that could not run is said in the web, and no result component 
     };
     const catches = (found, text) => assert.ok(found.some((f) => f.includes(text)), `expected a finding about "${text}", got ${JSON.stringify(found)}`);
     // a result component that draws a frame with nothing in it
-    catches(mutated('components/discovery/BgcMacEnsembleChart.tsx', 'if (totalScored === 0) return null;', ''), 'draws nothing for a record with nothing in it');
-    catches(mutated('components/classification/BgcMacProbabilityBar.tsx', 'if (!hasData) return null;', 'if (!hasData) return <div>BGC-MAC deep learning attention probabilities not computed for this cluster.</div>;'), 'draws an empty state of its own');
     catches(mutated('components/bioactivity/BioactivityRadar.tsx', 'if (!axes) return null;', 'if (!axes) return <BioactivityNotComputed />;'), 'draws an empty state of its own');
     catches(mutated('components/bioactivity/PhysicochemicalMetrics.tsx', ': null,\n      ideal: \'160', ": 'N/A',\n      ideal: '160"), 'draws an empty state of its own');
     catches(mutated('components/classification/ChamoisClassesCard.tsx', "if (!state || state.kind !== 'available') return null;", 'if (!state) return null;'), 'unless the tool answered');
@@ -14340,8 +14432,6 @@ describe('A tool that could not run is said in the web, and no result component 
     // a page that draws a chart, column or table with nothing in it, or says no tool state
     catches(mutated('pages/DiscoveryPage.tsx', '<ToolStatesPanel\n            step="chemical_classification"', '<span\n            data-step="chemical_classification"'), 'say the state of each chemical_classification tool once');
     catches(mutated('pages/DiscoveryPage.tsx', '<ToolStatesPanel\n            step="bioactivity_properties"', '<span\n            data-step="bioactivity_properties"'), 'say the state of each bioactivity_properties tool once');
-    catches(mutated('pages/DiscoveryPage.tsx', '{showMacChart && (', '{(true) && ('), 'showMacChart &&');
-    catches(mutated('pages/DiscoveryPage.tsx', '{macAnswered && <th scope="col" className="py-2.5 px-3">BGC-MAC Prediction</th>}', '<th scope="col" className="py-2.5 px-3">BGC-MAC Prediction</th>'), 'macAnswered &&');
     catches(mutated('pages/DiscoveryPage.tsx', '{scoresAnswered && <th scope="col" className="py-2.5 px-3">Top Predicted Bioactivity</th>}', '<th scope="col" className="py-2.5 px-3">Top Predicted Bioactivity</th>'), 'scoresAnswered &&');
     catches(mutated('pages/DiscoveryPage.tsx', '{!classificationNotRun && (\n            <div', '{(\n            <div'), '!classificationNotRun &&');
     // a record that gives no reason is worded as having one
@@ -14377,7 +14467,6 @@ describe('The Chemical Structure page and tab say which tool could not run and d
     'components/structure/ChemicalStructureTab.tsx',
     'components/discovery/MoleculeGallery.tsx',
     'components/discovery/TractabilityFunnel.tsx',
-    'components/discovery/BgcMacEnsembleChart.tsx',
     'components/discovery/ChemicalSpaceScatter.tsx',
     'components/discovery/GenomeBioactivityRadar.tsx',
   ]);
@@ -14893,5 +14982,349 @@ describe('the web counts the tools that detected a BGC through one helper, never
     caught(mutated(COUNTERS[2], '() => evidenceToolNames(bgc),', '() => Array.from(new Set((bgc.tool_predictions || []).map((t) => t.tool_name))),'), 'GenomicTrackCanvas.tsx: counts the distinct tool names');
     // a commented-out copy is not a count, and the helper itself may build the sets
     assert.deepStrictEqual(toolCountFindings({ ...sources, 'components/Other.tsx': '// new Set(b.tool_predictions.map((t) => t.tool_name))' }), []);
+  });
+});
+
+describe('BGC-MAC is retired from the web, and a BGC-MAP score is never shown without its training-set caveat (T455, decision 55)', () => {
+  // The user's decision of 2026-10-23 (decision 55): "Retire this tool. Do not delete everything. Keep BGC-MAC command line and snakemake as
+  // optional with info about correctness. Remove everything about BGC-MAC from the web frontend." The web runs no BGC-MAC, has no card, column,
+  // chart or text of it, and reads none of its record fields: they stay in `types/bgc.ts` as data-contract fields marked "not displayed", so a
+  // report from an older run, or from `funsuite chemical-classification --bgc-mac`, loads unchanged. The user's decision of 2026-10-28 on the same
+  // card: BGC-MAP stays as it is, and its training-set caveat is stated wherever its score is shown (`utils/bgcMapCaveat.ts`,
+  // `components/common/BgcMapCaveat.tsx`; `bgcMapCaveat.test.mjs` keeps the sentence equal to the Python constant).
+  const sources = {};
+  for (const file of getAllFiles(webSrcDir, ['.ts', '.tsx', '.css'])) {
+    const rel = path.relative(webSrcDir, file).split(path.sep).join('/');
+    if (rel.startsWith('tests/')) continue;
+    sources[rel] = fs.readFileSync(file, 'utf-8');
+  }
+  /** BGC-MAC in any spelling (a name, a field, a card id, a sentence, a comment) but BGC-MAP and the shared `bgc_mac_map` environment. */
+  const BGC_MAC = /bgc[-_ ]?mac(?![-_ ]?map)|bgcmac/i;
+  /** The one file that names it: the data contract, which marks the fields as not displayed. */
+  const CONTRACT = 'types/bgc.ts';
+  /** Files that read `bgc_map_match_score` and are covered by another that draws the caveat, with the reason. */
+  const COVERED = {
+    'components/structure/ChemicalStructureTab.tsx': 'it only decides whether the gauge is drawn; the gauge (BgcMapScorecard.tsx) and the structure card (ChemicalStructureViewer.tsx) each draw the score and the caveat',
+    'utils/toolStates.ts': 'it reads the score to say whether BGC-MAP answered, and draws nothing',
+  };
+
+  function bgcMacFindings(all) {
+    const out = [];
+    for (const [rel, text] of Object.entries(all)) {
+      if (rel === CONTRACT) continue;
+      const hit = BGC_MAC.exec(text);
+      if (hit) out.push(`${rel}: names BGC-MAC ("${hit[0]}"): the web shows nothing of it (decision 55); the data contract is ${CONTRACT}`);
+    }
+    for (const rel of Object.keys(all)) {
+      if (/BgcMac/i.test(rel)) out.push(`${rel}: a BGC-MAC component or file: the web has none (decision 55)`);
+    }
+    const contract = all[CONTRACT] ?? '';
+    if (!/BGC-MAC \(decision 55, T455\): NOT DISPLAYED\./.test(contract)) out.push(`${CONTRACT}: the BGC-MAC fields must be marked "NOT DISPLAYED" (decision 55)`);
+    for (const field of ['bgc_mac_prediction', 'bgc_mac_probabilities', 'bgc_mac_top_probability', 'bgc_mac_role', 'bgc_mac_correctness_note']) {
+      if (!new RegExp(`\\n  ${field}\\?:`).test(contract)) out.push(`${CONTRACT}: the contract must keep ${field} (an older report carries it and loads unchanged)`);
+    }
+    return out;
+  }
+
+  function caveatFindings(all) {
+    const out = [];
+    for (const [rel, text] of Object.entries(all)) {
+      const code = text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
+      if (rel === CONTRACT || !/\bbgc_map_match_score\b/.test(code)) continue;
+      if (COVERED[rel]) continue;
+      if (!/import \{ BgcMapCaveat \} from '[./]+\/common\/BgcMapCaveat';|import \{ BgcMapCaveat \} from '\.\/BgcMapCaveat';/.test(code) || !/<BgcMapCaveat\b/.test(code)) {
+        out.push(`${rel}: shows a BGC-MAP score and does not draw <BgcMapCaveat /> (the user's decision of 2026-10-28)`);
+      }
+    }
+    const component = all['components/common/BgcMapCaveat.tsx'] ?? '';
+    if (!/\{BGC_MAP_TRAINING_CAVEAT\}/.test(component) || !/from '\.\.\/\.\.\/utils\/bgcMapCaveat'/.test(component)) out.push('components/common/BgcMapCaveat.tsx: must print the one constant of utils/bgcMapCaveat.ts');
+    if (!/role="note"/.test(component) || !/text-caption/.test(component) || !/text-slate-700 dark:text-slate-300/.test(component)) out.push('components/common/BgcMapCaveat.tsx: a note at the caption size with a dual-theme colour pair');
+    for (const [rel, text] of Object.entries(all)) {
+      // the sentence is written once: no other file spells it
+      if (rel !== 'utils/bgcMapCaveat.ts' && rel !== CONTRACT && /trained on MIBiG 4\.0/.test(text)) out.push(`${rel}: spells the BGC-MAP caveat itself: import BGC_MAP_TRAINING_CAVEAT from utils/bgcMapCaveat.ts`);
+    }
+    for (const rel of ['components/structure/BgcMapScorecard.tsx', 'components/structure/ChemicalStructureViewer.tsx', 'components/discovery/MoleculeGallery.tsx', 'components/discovery/ChemicalSpaceScatter.tsx', 'components/explorer/BgcDataGrid.tsx']) {
+      if (!/<BgcMapCaveat\b/.test(all[rel] ?? '')) out.push(`${rel}: must draw <BgcMapCaveat /> where it shows a BGC-MAP score`);
+    }
+    // the import and each place the page describes BGC-MAP: the Help page twice (the step's list and the glossary), the About page once (its tool table)
+    for (const [rel, uses] of [['pages/HelpPage.tsx', 3], ['pages/AboutPipelinePage.tsx', 2]]) {
+      if (((all[rel] ?? '').match(/\bBGC_MAP_TRAINING_CAVEAT\b/g) || []).length < uses) out.push(`${rel}: describes BGC-MAP and must state its training-set caveat (BGC_MAP_TRAINING_CAVEAT, ${uses} mentions with the import)`);
+    }
+    return out;
+  }
+
+  it('shows nothing of BGC-MAC anywhere in web/src but the data contract, which marks its fields as not displayed', () => {
+    assert.ok(Object.keys(sources).length > 100 && sources[CONTRACT], 'the scan reads web/src');
+    assert.deepStrictEqual(bgcMacFindings(sources), []);
+  });
+
+  it('draws the BGC-MAP training-set caveat wherever a BGC-MAP score is shown', () => {
+    assert.deepStrictEqual(caveatFindings(sources), []);
+  });
+
+  it('runs its scans over mutated sources (the scans themselves)', () => {
+    const mutated = (rel, from, to, scan) => {
+      assert.ok(sources[rel].includes(from), `mutation anchor missing in ${rel}: ${from}`);
+      return scan({ ...sources, [rel]: sources[rel].replace(from, to) });
+    };
+    const caught = (found, text) => assert.ok(found.some((f) => f.includes(text)), `expected a finding about "${text}", got ${JSON.stringify(found)}`);
+    // BGC-MAC text, a card id, a field read, a component, each outside the contract
+    caught(mutated('pages/HomePage.tsx', "desc: 'NPClassifier (local)", "desc: 'BGC-MAC 6-class attention ensemble, NPClassifier (local)", bgcMacFindings), 'HomePage.tsx: names BGC-MAC');
+    caught(bgcMacFindings({ ...sources, 'utils/x.ts': "export const card = 'bgcmac';" }), 'utils/x.ts: names BGC-MAC');
+    caught(bgcMacFindings({ ...sources, 'utils/y.ts': 'const p = cc.bgc_mac_prediction;' }), 'utils/y.ts: names BGC-MAC');
+    caught(bgcMacFindings({ ...sources, 'components/classification/BgcMacProbabilityBar.tsx': 'export {};' }), 'a BGC-MAC component or file');
+    caught(bgcMacFindings({ ...sources, 'utils/z.ts': '// BGC-MAC says' }), 'utils/z.ts: names BGC-MAC');
+    // BGC-MAP and the shared environment are not BGC-MAC
+    assert.deepStrictEqual(bgcMacFindings({ ...sources, 'utils/ok.ts': "// BGC-MAP and the bgc_mac_map environment, funsuite-bgc-mac-map" }), []);
+    // the contract loses a field, or its mark
+    caught(mutated(CONTRACT, '  bgc_mac_role?: \'secondary_opinion\' | null;\n', '', bgcMacFindings), 'must keep bgc_mac_role');
+    caught(mutated(CONTRACT, 'BGC-MAC (decision 55, T455): NOT DISPLAYED.', 'BGC-MAC (decision 55, T455): shown.', bgcMacFindings), 'NOT DISPLAYED');
+    // a view that shows a score without the caveat, a copy of the sentence, a caveat that does not print the constant
+    caught(mutated('components/discovery/MoleculeGallery.tsx', '<BgcMapCaveat />', 'null', caveatFindings), 'MoleculeGallery.tsx');
+    caught(mutated('components/structure/BgcMapScorecard.tsx', '<BgcMapCaveat className="pt-3 border-t border-slate-100 dark:border-slate-800" />', '', caveatFindings), 'BgcMapScorecard.tsx');
+    caught(mutated('components/explorer/BgcDataGrid.tsx', "import { BgcMapCaveat } from '../common/BgcMapCaveat';\n", '', caveatFindings), 'BgcDataGrid.tsx');
+    caught(mutated('components/common/BgcMapCaveat.tsx', '{BGC_MAP_TRAINING_CAVEAT}', 'BGC-MAP is trained on MIBiG 4.0.', caveatFindings), 'must print the one constant');
+    caught(mutated('components/common/BgcMapCaveat.tsx', 'role="note"', '', caveatFindings), 'a note at the caption size');
+    caught(mutated('pages/HelpPage.tsx', '{BGC_MAP_TRAINING_CAVEAT}\n            </li>', '\n            </li>', caveatFindings), 'HelpPage.tsx');
+    caught(mutated('pages/AboutPipelinePage.tsx', '${BGC_MAP_TRAINING_CAVEAT} ', '', caveatFindings), 'AboutPipelinePage.tsx');
+    caught(caveatFindings({ ...sources, 'components/new/Score.tsx': 'export const S = (b) => <span>{b.structure_prediction?.bgc_map_match_score}</span>;' }), 'components/new/Score.tsx: shows a BGC-MAP score');
+    caught(caveatFindings({ ...sources, 'components/new/Copy.tsx': "export const C = 'BGC-MAP is trained on MIBiG 4.0';" }), 'spells the BGC-MAP caveat itself');
+  });
+});
+
+describe('Each step says its recorded status level, read by ONE module, and a REST result is labelled (T452)', () => {
+  // `step_status` (a report's) and `stage_status` (a web job's) are read ONLY in `utils/stepStatus.ts`; `components/common/StepStatusNote.tsx` draws the level
+  // (Complete / Degraded / Failed, with the tools that lack a result, the counts and the reasons the step recorded) on the page of each step and on the Progress
+  // page. `stepStatus.test.mjs` runs the reader over real records and `resultStates`-style rendering is checked in `stepStatusRender.test.mjs`; this block pins the
+  // wiring and the one-reader rule over mutated sources.
+  const ts = createRequire(import.meta.url)('typescript');
+  const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+  const HELPER = 'utils/stepStatus.ts';
+  const NOTE = 'components/common/StepStatusNote.tsx';
+  const PAGES = ['pages/DiscoveryPage.tsx', 'pages/DashboardPage.tsx', 'pages/BgcAnnotatePage.tsx', 'pages/ProgressPage.tsx'];
+  const allRels = () => {
+    const out = [];
+    const visit = (dir) => {
+      for (const entry of fs.readdirSync(path.join(webSrcDir, dir), { withFileTypes: true })) {
+        const rel = dir ? `${dir}/${entry.name}` : entry.name;
+        if (entry.isDirectory()) {
+          if (entry.name !== 'tests') visit(rel);
+        } else if (/\.tsx?$/.test(entry.name)) out.push(rel);
+      }
+    };
+    visit('');
+    return out;
+  };
+  const sources = () => Object.fromEntries(allRels().map((rel) => [rel, read(rel)]));
+  const walk = (node, fn) => {
+    fn(node);
+    ts.forEachChild(node, (child) => walk(child, fn));
+  };
+
+  /** Nobody but the helper reads the record: no `.step_status`, `.stage_status` or `['step_status']` access outside it (the types declare them). */
+  function readerFindings(all) {
+    const found = [];
+    for (const [name, code] of Object.entries(all)) {
+      if (name === HELPER || name === 'types/bgc.ts') continue;
+      const sf = ts.createSourceFile(name, code, ts.ScriptTarget.Latest, true, name.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+      const at = (node) => `${name}:${sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1}`;
+      walk(sf, (node) => {
+        if (ts.isPropertyAccessExpression(node) && (node.name.text === 'step_status' || node.name.text === 'stage_status')) found.push(`${at(node)} reads .${node.name.text}: ask ${HELPER}`);
+        if (ts.isElementAccessExpression(node) && ts.isStringLiteralLike(node.argumentExpression) && /^(step|stage)_status$/.test(node.argumentExpression.text)) found.push(`${at(node)} reads ['${node.argumentExpression.text}']: ask ${HELPER}`);
+      });
+    }
+    return found;
+  }
+
+  /** The pinned shapes of the pages and the component. */
+  function wiringFindings(all) {
+    const found = [];
+    const must = (rel, pattern, message) => {
+      if (!pattern.test(all[rel] ?? '')) found.push(`${rel}: ${message}`);
+    };
+    const note = all[NOTE] ?? '';
+    for (const step of ['CHEMICAL_STRUCTURE', 'CHEMICAL_CLASSIFICATION', 'BIOACTIVITY_PROPERTIES']) {
+      must('pages/DiscoveryPage.tsx', new RegExp(`<StepStatusPanel report=\\{report\\} step=\\{${step}\\} />`), `the page says the level of ${step}`);
+    }
+    must('pages/DashboardPage.tsx', /<StepStatusPanel report=\{report\} step=\{BGC_MINING\} \/>/, 'the dashboard says the level of BGC Mining');
+    must('pages/BgcAnnotatePage.tsx', /<StepStatusPanel report=\{report\} step=\{BGC_ANNOTATE\} \/>/, 'the BGC Annotate page says its level');
+    must('pages/ProgressPage.tsx', /const levelRecorded = stageStatusOf\(activeJob, s\.id\);/, 'a stage card reads the level the job recorded');
+    must('pages/ProgressPage.tsx', /<StepStatusChip level=\{levelRecorded\.level\} compact \/>/, 'the stage card shows the level chip');
+    must('pages/ProgressPage.tsx', /<StageStatusLine\s+title=\{shownStage\.title\}\s+status=\{stageStatusOf\(activeJob, shownStage\.id\)\}/, 'the stage panel says the level with the step\'s sentence');
+    must('pages/ProgressPage.tsx', /degradedStageCount\(activeJob\)/, 'a degraded step is not worded under a success heading');
+    // the component: a status of its own sentence, tools that lack a result with their reasons, the not-requested line, the REST label; a step that records none says so
+    must(NOTE, /data-testid="step-status-not-recorded"/, 'a step with no recorded level says so in one sentence');
+    must(NOTE, /data-testid="rest-label"/, 'a REST service\'s result is labelled non-reproducible');
+    must(NOTE, /is a REST service: not reproducible\./, 'the label says it is not reproducible');
+    must(NOTE, /aria-labelledby=\{headingId\}/, 'the status is a section named by its heading');
+    must(NOTE, /<Icon className=\{`w-3\.5 h-3\.5 \$\{icon\}`\} aria-hidden="true" \/>/, 'the level icon is decorative: the word is the state');
+    // every colour utility of a level's chip and box (border, fill, text) has its dark: pair (dual-theme parity)
+    for (const table of ['LEVEL_CHIP', 'LEVEL_BOX']) {
+      const start = note.indexOf(`const ${table}`);
+      const block = start >= 0 ? note.slice(start, note.indexOf('};', start)) : '';
+      for (const level of ['complete', 'degraded', 'failed']) {
+        const tokens = (block.match(new RegExp(`${level}: '([^']*)'`)) ?? [, ''])[1].split(/\s+/).filter(Boolean);
+        const light = new Set(tokens.filter((t) => /^(border|bg|text)-/.test(t)).map((t) => t.split('-')[0]));
+        const dark = new Set(tokens.filter((t) => /^dark:(border|bg|text)-/.test(t)).map((t) => t.slice(5).split('-')[0]));
+        if (light.size === 0) found.push(`${NOTE}: ${table}.${level} has no colour classes`);
+        for (const utility of light) if (!dark.has(utility)) found.push(`${NOTE}: the ${level} tone of ${table} has no dark: pair for ${utility}-*`);
+      }
+    }
+    if (/(?:^|[\s'"`])(?:opacity-\d|animate-pulse)/.test(note)) found.push(`${NOTE}: a state is never drawn with opacity (T157)`);
+    if (/text-\[(?:9|10)px\]/.test(note)) found.push(`${NOTE}: text under the 12.33 px floor`);
+    return found;
+  }
+
+  it('reads step_status and stage_status in utils/stepStatus.ts only', () => {
+    assert.deepStrictEqual(readerFindings(sources()), []);
+  });
+
+  it('wires the level into the page of each step, the Progress stage card and the completion heading', () => {
+    const all = sources();
+    for (const rel of [HELPER, NOTE, ...PAGES]) assert.ok(all[rel], `${rel} exists`);
+    assert.deepStrictEqual(wiringFindings(all), []);
+  });
+
+  it('fails a read of the record outside the helper and a page that loses its status (the scans themselves)', () => {
+    const all = sources();
+    const caught = (found, text) => assert.ok(found.some((f) => f.includes(text)), `expected a finding about "${text}", got ${JSON.stringify(found)}`);
+    caught(readerFindings({ ...all, 'components/Other.tsx': 'export const f = (r) => r.metadata?.step_status;' }), 'reads .step_status');
+    caught(readerFindings({ ...all, 'components/Other.tsx': 'export const f = (j) => j.stage_status;' }), 'reads .stage_status');
+    caught(readerFindings({ ...all, 'components/Other.tsx': "export const f = (r) => r.metadata['step_status'];" }), "reads ['step_status']");
+    assert.deepStrictEqual(readerFindings({ ...all, 'components/Other.tsx': '// r.step_status' }), []);
+    const drop = (rel, from, to = '') => {
+      assert.ok(all[rel].includes(from), `mutation anchor missing in ${rel}: ${from}`);
+      return wiringFindings({ ...all, [rel]: all[rel].replace(from, to) });
+    };
+    caught(drop('pages/DiscoveryPage.tsx', '<StepStatusPanel report={report} step={CHEMICAL_CLASSIFICATION} />'), 'the page says the level of CHEMICAL_CLASSIFICATION');
+    caught(drop('pages/DashboardPage.tsx', '<StepStatusPanel report={report} step={BGC_MINING} />'), 'the dashboard says the level of BGC Mining');
+    caught(drop('pages/BgcAnnotatePage.tsx', '<StepStatusPanel report={report} step={BGC_ANNOTATE} />'), 'the BGC Annotate page says its level');
+    caught(drop('pages/ProgressPage.tsx', '<StepStatusChip level={levelRecorded.level} compact />', ''), 'the stage card shows the level chip');
+    caught(drop('pages/ProgressPage.tsx', 'degradedStageCount(activeJob)', '0'), 'a degraded step is not worded under a success heading');
+    caught(drop(NOTE, 'data-testid="rest-label"'), 'a REST service\'s result is labelled non-reproducible');
+    caught(drop(NOTE, 'data-testid="step-status-not-recorded"'), 'a step with no recorded level says so in one sentence');
+    caught(drop(NOTE, 'aria-hidden="true" />', '/>'), 'the level icon is decorative');
+    caught(drop(NOTE, 'degraded: \'border-amber-700 dark:border-amber-400', 'degraded: \'border-amber-700'), 'the degraded tone of LEVEL_CHIP has no dark: pair for border-*');
+    caught(drop(NOTE, 'compact = false', 'compact = false}) => { const x = "opacity-60"; return ({ level, compact }'), 'never drawn with opacity');
+  });
+});
+
+describe('A ClassyFire class of the compound without stereochemistry says so wherever a ClassyFire class is shown, read by ONE module (T462)', () => {
+  // `metadata.classyfire.matched_on` / `entity_inchikey` are read ONLY in `utils/classyfireMatch.ts`; `components/common/ClassyFireMatchNote.tsx` draws the note (an amber
+  // `role="note"` with the one sentence and both InChIKeys on the Chemical Classification card; one plain line for an exact answer or a report that does not record the match) and
+  // the gallery tile's caption; the sentence is the helper's constant and is typed nowhere else. `classyfireMatch.test.mjs` runs the reader over real records and
+  // `resultStates.test.mjs` renders the components; this block pins the wiring and the one-reader rule over mutated sources.
+  const ts = createRequire(import.meta.url)('typescript');
+  const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+  const HELPER = 'utils/classyfireMatch.ts';
+  const NOTE = 'components/common/ClassyFireMatchNote.tsx';
+  const TREE = 'components/classification/ChemotaxonomyTree.tsx';
+  const GALLERY = 'components/discovery/MoleculeGallery.tsx';
+  const STATUS = 'components/common/StepStatusNote.tsx';
+  const allRels = () => {
+    const out = [];
+    const visit = (dir) => {
+      for (const entry of fs.readdirSync(path.join(webSrcDir, dir), { withFileTypes: true })) {
+        const rel = dir ? `${dir}/${entry.name}` : entry.name;
+        if (entry.isDirectory()) {
+          if (entry.name !== 'tests') visit(rel);
+        } else if (/\.tsx?$/.test(entry.name)) out.push(rel);
+      }
+    };
+    visit('');
+    return out;
+  };
+  const sources = () => Object.fromEntries(allRels().map((rel) => [rel, read(rel)]));
+  const walk = (node, fn) => {
+    fn(node);
+    ts.forEachChild(node, (child) => walk(child, fn));
+  };
+  const KEYS = new Set(['matched_on', 'entity_inchikey']);
+
+  /** Nobody but the helper reads the match: no `.matched_on` / `.entity_inchikey` access or `['matched_on']` outside it (the types declare them); the sentence is typed nowhere else. */
+  function readerFindings(all) {
+    const found = [];
+    for (const [name, code] of Object.entries(all)) {
+      if (name === HELPER || name === 'types/bgc.ts') continue;
+      const sf = ts.createSourceFile(name, code, ts.ScriptTarget.Latest, true, name.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+      const at = (node) => `${name}:${sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1}`;
+      walk(sf, (node) => {
+        if (ts.isPropertyAccessExpression(node) && KEYS.has(node.name.text)) found.push(`${at(node)} reads .${node.name.text}: ask ${HELPER}`);
+        if (ts.isElementAccessExpression(node) && ts.isStringLiteralLike(node.argumentExpression) && KEYS.has(node.argumentExpression.text)) found.push(`${at(node)} reads ['${node.argumentExpression.text}']: ask ${HELPER}`);
+        if (ts.isStringLiteralLike(node) && /class of the compound without stereochemistry/i.test(node.text)) found.push(`${at(node)} types the stereo-free sentence: it is STEREO_FREE_CLASS_TEXT of ${HELPER}`);
+        if (ts.isJsxText(node) && /class of the compound without stereochemistry/i.test(node.text)) found.push(`${at(node)} types the stereo-free sentence in JSX: it is STEREO_FREE_CLASS_TEXT of ${HELPER}`);
+      });
+    }
+    return found;
+  }
+
+  /** The pinned shapes of the card, the gallery tile, the step status and the note component. */
+  function wiringFindings(all) {
+    const found = [];
+    const must = (rel, pattern, message) => {
+      if (!pattern.test(all[rel] ?? '')) found.push(`${rel}: ${message}`);
+    };
+    must(TREE, /import \{ ClassyFireMatchNote \} from '\.\.\/common\/ClassyFireMatchNote';/, 'the Chemical Classification card imports the note');
+    must(TREE, /<ClassyFireMatchNote classification=\{classification\} \/>/, 'the ClassyFire panel says how its answer was matched');
+    must(GALLERY, /showsStereoFreeClass\(cc\) && <StereoFreeClassCaption \/>/, 'the gallery tile says it under ClassyFire\'s class of the compound without stereochemistry');
+    must(GALLERY, /from '\.\.\/\.\.\/utils\/classyfireMatch'/, 'the gallery asks the one reader');
+    must(STATUS, /caveatLines\(status\)/, 'the step status prints the caveat the step recorded');
+    must(STATUS, /data-testid="step-status-caveat"/, 'the caveat has its test id');
+    must(HELPER, /export const STEREO_FREE_CLASS_TEXT = /, 'the helper holds the sentence');
+    must(NOTE, /role="note"\s+data-testid="classyfire-stereo-free-note"/, 'the note is a note');
+    must(NOTE, /<p role="note" data-testid="gallery-stereo-free-class"/, 'the gallery caption is a note');
+    must(NOTE, /<Info className="w-4 h-4 mt-0\.5 shrink-0 text-amber-800 dark:text-amber-300" aria-hidden="true" \/>/, 'the icon is decorative: the sentence is the state');
+    must(NOTE, /\{STEREO_FREE_CLASS_TEXT\}/, 'the gallery caption prints the constant');
+    must(NOTE, /\{view\.text\}/, 'the card prints the helper\'s text');
+    const note = all[NOTE] ?? '';
+    // the colour utilities of the amber note (border, fill, text) each have their dark: pair (dual-theme parity)
+    const amber = note.match(/className="[^"]*border-amber-700[^"]*"/);
+    if (!amber) found.push(`${NOTE}: the amber note has its border`);
+    else {
+      const tokens = amber[0].slice(11, -1).split(/\s+/);
+      for (const utility of ['border', 'bg']) if (!tokens.some((t) => t.startsWith(`dark:${utility}-`))) found.push(`${NOTE}: the amber note has no dark: pair for ${utility}-*`);
+    }
+    for (const m of note.matchAll(/className="([^"]*text-amber-9\d\d[^"]*)"/g)) {
+      if (!/dark:text-amber-/.test(m[1])) found.push(`${NOTE}: an amber text has no dark: pair (${m[1]})`);
+    }
+    if (/(?:^|[\s'"`])(?:opacity-\d|animate-pulse)/.test(note)) found.push(`${NOTE}: a state is never drawn with opacity (T157)`);
+    if (/text-\[(?:9|10)px\]/.test(note)) found.push(`${NOTE}: text under the 12.33 px floor`);
+    if (/<button/.test(note)) found.push(`${NOTE}: the note is not a control`);
+    return found;
+  }
+
+  it('reads matched_on and entity_inchikey in utils/classyfireMatch.ts only, and types the sentence nowhere else', () => {
+    assert.deepStrictEqual(readerFindings(sources()), []);
+  });
+
+  it('wires the note into the card, the gallery tile and the step status', () => {
+    const all = sources();
+    for (const rel of [HELPER, NOTE, TREE, GALLERY, STATUS]) assert.ok(all[rel], `${rel} exists`);
+    assert.deepStrictEqual(wiringFindings(all), []);
+  });
+
+  it('fails a read outside the helper, a typed sentence and a component that loses its wiring (the scans themselves)', () => {
+    const all = sources();
+    const caught = (found, text) => assert.ok(found.some((f) => f.includes(text)), `expected a finding about "${text}", got ${JSON.stringify(found)}`);
+    caught(readerFindings({ ...all, 'components/Other.tsx': 'export const f = (r) => r.metadata?.classyfire?.matched_on;' }), 'reads .matched_on');
+    caught(readerFindings({ ...all, 'components/Other.tsx': 'export const f = (r) => r.entity_inchikey;' }), 'reads .entity_inchikey');
+    caught(readerFindings({ ...all, 'components/Other.tsx': "export const f = (r) => r.metadata.classyfire['matched_on'];" }), "reads ['matched_on']");
+    caught(readerFindings({ ...all, 'components/Other.tsx': "export const T = \"ClassyFire's class of the compound without stereochemistry\";" }), 'types the stereo-free sentence');
+    caught(readerFindings({ ...all, 'components/Other.tsx': "export const C = () => <p>ClassyFire's class of the compound without stereochemistry</p>;" }), 'types the stereo-free sentence in JSX');
+    assert.deepStrictEqual(readerFindings({ ...all, 'components/Other.tsx': '// r.matched_on' }), []);
+    const drop = (rel, from, to = '') => {
+      assert.ok(all[rel].includes(from), `mutation anchor missing in ${rel}: ${from}`);
+      return wiringFindings({ ...all, [rel]: all[rel].replace(from, to) });
+    };
+    caught(drop(TREE, '<ClassyFireMatchNote classification={classification} />'), 'the ClassyFire panel says how its answer was matched');
+    caught(drop(GALLERY, 'showsStereoFreeClass(cc) && <StereoFreeClassCaption />', ''), 'the gallery tile says it');
+    caught(drop(STATUS, 'caveatLines(status)', '[]'), 'the step status prints the caveat the step recorded');
+    caught(drop(NOTE, 'role="note"\n        data-testid="classyfire-stereo-free-note"', 'data-testid="classyfire-stereo-free-note"'), 'the note is a note');
+    caught(drop(NOTE, 'aria-hidden="true" />', '/>'), 'the icon is decorative');
+    caught(drop(NOTE, 'dark:border-amber-500 ', ''), 'the amber note has no dark: pair for border-*');
+    caught(drop(NOTE, 'dark:bg-amber-950/30 ', ''), 'the amber note has no dark: pair for bg-*');
+    caught(drop(NOTE, 'text-xs leading-relaxed text-amber-900 dark:text-amber-200', 'text-xs leading-relaxed text-amber-900'), 'an amber text has no dark: pair');
+    caught(drop(NOTE, '{STEREO_FREE_CLASS_TEXT}', 'a sentence typed here'), 'the gallery caption prints the constant');
+    caught(drop(NOTE, 'text-caption text-slate-700', 'opacity-60 text-caption text-slate-700'), 'never drawn with opacity');
   });
 });

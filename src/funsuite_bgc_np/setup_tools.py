@@ -272,8 +272,10 @@ SETUP_STEPS: tuple[SetupStep, ...] = (
     # Step 2 runs in the raichu rule env, Step 3 in bgc_mac_map.yaml. The web runner runs Step 2
     # in funsuite-raichu too, through FUNSUITE_RAICHU_ENV (T87), and checks all three Step 2 tools
     # with that environment's interpreter. stachelhaus_nn downloads one file of the MASPR
-    # repository (T72) and needs nothing of the `maspr` step. BGC-MAC/BGC-MAP runs, from both
-    # steps, in its own env through FUNSUITE_BGC_MAC_MAP_ENV (T85): its batch driver.
+    # repository (T72) and needs nothing of the `maspr` step. BGC-MAC/BGC-MAP runs in its own env through
+    # FUNSUITE_BGC_MAC_MAP_ENV (T85): its batch driver. BGC-MAP is a Step 2 tool; BGC-MAC is opt-in in Step 3 since
+    # decision 55 (T455: `--bgc-mac`, the web never runs it). Opt-in governs running, never installing: setup installs
+    # and verifies the shared env and assets either way.
     SetupStep("stachelhaus_nn", rule_envs=("raichu.yaml",)),
     SetupStep("raichu", env="raichu", rule_envs=("raichu.yaml",)),
     SetupStep(
@@ -288,9 +290,9 @@ SETUP_STEPS: tuple[SetupStep, ...] = (
     SetupStep("npclassifier", helpers=("npclassifier",), rule_envs=("bgc_mac_map.yaml",)),
     # PARAS / PARASECT (T232): upstream's A-domain predictors run in the helper environment
     # funsuite-paras (FUNSUITE_PARAS_ENV) from any funsuite environment, on the four Zenodo models
-    # (and their metadata file) setup installs in third_party/paras. Step 2 calls them when asked
-    # (`--paras`, `chemical_structure.paras.enabled`; opt-in, T243): its rule runs in raichu.yaml and only
-    # launches the driver. Opt-in governs running, never installing: setup installs and verifies it.
+    # (and their metadata file) setup installs in third_party/paras. Step 2 calls them unless told not to
+    # (`--no-paras`, `chemical_structure.paras.enabled: false`; on by default since T453, opt-in at T243): its rule runs in
+    # raichu.yaml and only launches the driver. Turning it off governs running, never installing: setup installs and verifies it.
     SetupStep("paras", helpers=("paras",), rule_envs=("raichu.yaml",)),
     SetupStep("classyfire", rule_envs=("bgc_mac_map.yaml",)),
     # CHAMOIS (T51) runs from FUNSUITE_CHAMOIS_ENV, from any funsuite environment (the Step 3
@@ -358,6 +360,12 @@ SETUP_STEPS: tuple[SetupStep, ...] = (
     # data (resources/p450/housekeeping.yaml). The bgc_annotate rule runs in the root environment and reaches it through
     # the variable.
     SetupStep("mmseqs2", helpers=("mmseqs2",)),
+    # The NCBI Taxonomy of the taxon relation of reference hits (T458, a prerequisite of T437 and T444): one dated monthly archive of
+    # NCBI's taxdump archive (taxdmp_2026-10-01.zip, 76 MB, pinned by size and sha256), built into a compact lineage and name index
+    # (taxonomy.sqlite, about 300 MB; funsuite_bgc_np.taxonomy reads it) in third_party/taxdump (FUNSUITE_TAXDUMP_DIR). No
+    # environment and no helper: the standard library reads it. No step requires it yet (required_tools_for_step does not list it);
+    # setup installs it with the other assets.
+    SetupStep("taxdump"),
 )
 SETUP_STEP_BY_TOOL: dict[str, SetupStep] = {step.tool: step for step in SETUP_STEPS}
 
@@ -417,6 +425,7 @@ KNOWN_TOOLS: frozenset[str] = frozenset(
         "cupp",
         "merops",
         "tcdb",
+        "taxdump",
     }
 )
 
@@ -433,7 +442,7 @@ def required_tools_for_step(
     engine: str = "ensemble",
     skip_raichu: bool = False,
     skip_bgc_map: bool = False,
-    skip_bgc_mac: bool = False,
+    bgc_mac: bool = False,
     skip_npclassifier: bool = False,
     skip_classyfire: bool = False,
     chamois: bool = False,
@@ -461,8 +470,8 @@ def required_tools_for_step(
 
         return annotator_tools(annotators)
     if step == CHEMICAL_STRUCTURE:
-        # PARAS / PARASECT (T243) only when the run asks for it (`--paras`, `chemical_structure.paras.enabled: true`, the
-        # launcher's box; opt-in): a fourth A-domain predictor, under any engine.
+        # PARAS / PARASECT (T243) when the run asks for it, which is the default since T453 (callers pass `paras=False` for
+        # `--no-paras`, `chemical_structure.paras.enabled: false`, the launcher's box unticked): an A-domain predictor, under any engine.
         extra = ["paras"] if paras else []
         if engine == "maspr":
             # MASPR alone relabels the A domains: no RAIChU synthesis runs, so there is no
@@ -478,7 +487,10 @@ def required_tools_for_step(
             tools.append("bgc_mac_map")
         return tools
     if step == CHEMICAL_CLASSIFICATION:
-        tools = [] if skip_bgc_mac else ["bgc_mac_map"]
+        # BGC-MAC (decision 55, T455) only when the run asks for it (`--bgc-mac`, `chemical_classification.bgc_mac.enabled:
+        # true`; opt-in; the web never asks): a run that does not use it has nothing to verify. Chemical Structure's
+        # BGC-MAP verifies the same `bgc_mac_map` assets above, so that is not changed.
+        tools = ["bgc_mac_map"] if bgc_mac else []
         if not skip_npclassifier:
             tools.append("npclassifier")
         if not skip_classyfire:
@@ -564,30 +576,34 @@ def chemical_classification_options_from_config(config: Mapping[str, Any]) -> di
     becomes ``--skip-npclassifier`` and ``classyfire.enabled: false`` ``--skip-classyfire`` (only a
     literal ``false`` counts), and ``chemical_classification.chamois.enabled`` becomes ``--chamois`` (opt-in, T101:
     ``true``, ``"true"``, ``"yes"``, ``"on"`` or ``"1"``, as ``chamois_enabled`` of the adapter reads
-    it). The ``onstart`` gate therefore verifies the services the rule will use and no other one.
+    it); ``chemical_classification.bgc_mac.enabled`` becomes ``--bgc-mac`` the same way (opt-in since decision 55, T455;
+    ``bgc_mac_enabled`` of the adapter). The ``onstart`` gate therefore verifies the services the rule will use and no
+    other one.
     ``tests/test_workflow_patterns.py`` fails when the two read different flags.
     """
     chamois_setting = ((config.get("chemical_classification") or {}).get("chamois") or {}).get("enabled", False)
+    bgc_mac_setting = ((config.get("chemical_classification") or {}).get("bgc_mac") or {}).get("enabled", False)
     return {
         "skip_npclassifier": (config.get("npclassifier") or {}).get("enabled", True) is False,
         "skip_classyfire": (config.get("classyfire") or {}).get("enabled", True) is False,
         "chamois": _setting_is_true(chamois_setting),
+        "bgc_mac": _setting_is_true(bgc_mac_setting),
     }
 
 
 def chemical_structure_paras_from_config(config: Mapping[str, Any]) -> tuple[bool, str]:
     """``(asked, model)``: whether a Snakemake config asks Step 2 for PARAS and which model (T243).
 
-    The ``chemical_structure.paras`` section the Step 2 strategy turns into ``funsuite chemical-structure --paras --paras-model <model>``:
-    ``enabled`` of ``true``, ``"true"``, ``"yes"``, ``"on"`` or ``"1"`` asks for it (opt-in, like ``deeppk.enabled``:
-    ``snakemake --config`` gives the rule a string), anything else does not; ``model`` defaults to the standard PARAS model.
+    The ``chemical_structure.paras`` section the Step 2 strategy turns into ``funsuite chemical-structure --paras --paras-model <model>``
+    or ``--no-paras``: **on by default** (T453, board decision 56), off only for ``enabled`` of ``false``, ``"false"``, ``"no"``, ``"off"``
+    or ``"0"`` (as ADMET-AI's switch: ``snakemake --config`` gives the rule a string); ``model`` defaults to the standard PARAS model.
     The ``onstart`` gate verifies PARAS exactly when the rule will ask for it; ``tests/test_workflow_patterns.py`` keeps the
     strategy and this equal.
     """
     section = (config.get("chemical_structure") or {}).get("paras") or {}
     if not isinstance(section, Mapping):
         raise ValueError(f"chemical_structure.paras must be a mapping (enabled, model), got {type(section).__name__}")
-    return _setting_is_true(section.get("enabled")), str(section.get("model") or PARAS_DEFAULT_MODEL)
+    return not _setting_is_false(section.get("enabled")), str(section.get("model") or PARAS_DEFAULT_MODEL)
 
 
 def bioactivity_properties_options_from_config(config: Mapping[str, Any]) -> dict[str, bool]:
@@ -1293,6 +1309,14 @@ def check_tool_health(
 
         return check_tcdb_health()
 
+    elif name == "taxdump":
+        # The NCBI Taxonomy index (T458): the manifest written by this package's builder from the pinned archive, the index file at
+        # the size it records and whose meta table names that archive; nothing runs and nothing is downloaded. No step lists it
+        # in required_tools_for_step before T437.
+        from .taxdump_db import check_taxdump_health
+
+        return check_taxdump_health()
+
     elif name == "tf_known_regulators":
         # The known regulators of the transcription-factor annotator (T276): DIAMOND (funsuite-mibig-blast) and the database
         # built from the package's pinned list (its manifest, the pinned sequence keys); nothing runs.
@@ -1328,13 +1352,13 @@ def check_tool_health(
         return _composite_health(name, required_tools_for_step(CHEMICAL_STRUCTURE))
 
     elif name == CHEMICAL_CLASSIFICATION:
-        # Step 3 (bgc_mac method): BGC-MAC checkpoints and ESM-2 650M weights (packages probed in
-        # FUNSUITE_BGC_MAC_MAP_ENV's interpreter), the NP-Classifier clone, models and helper
-        # environment (FUNSUITE_NPCLASSIFIER_ENV's interpreter, T191) and the ClassyFire REST
-        # adapter (endpoint URLs, cache directory and the rdkit package of the running
-        # environment; no local assets). CHAMOIS (FUNSUITE_CHAMOIS_ENV) is opt-in
-        # (T101) and so not part of this gate; a run that asks for it verifies `chamois` too, and
-        # `funsuite setup` installs and checks it as its own step.
+        # Step 3: the NP-Classifier clone, models and helper environment (FUNSUITE_NPCLASSIFIER_ENV's
+        # interpreter, T191) and the ClassyFire REST adapter (endpoint URLs, cache directory and the
+        # rdkit package of the running environment; no local assets). BGC-MAC (checkpoints and ESM-2
+        # 650M weights, packages probed in FUNSUITE_BGC_MAC_MAP_ENV's interpreter; opt-in since
+        # decision 55, T455) and CHAMOIS (FUNSUITE_CHAMOIS_ENV, opt-in since T101) are not part of
+        # this gate; a run that asks for either verifies `bgc_mac_map` / `chamois` too, and
+        # `funsuite setup` installs and checks each as its own step.
         return _composite_health(name, required_tools_for_step(CHEMICAL_CLASSIFICATION))
 
     elif name == BIOACTIVITY_PROPERTIES:
@@ -1697,6 +1721,11 @@ def bootstrap_tool(
 
         bootstrap_tcdb(reporter=reporter)
         return True
+    elif name == "taxdump":
+        from .taxdump_db import bootstrap_taxdump
+
+        bootstrap_taxdump(reporter=reporter)
+        return True
     elif name == "catalytic_integrity":
         from .catalytic_rules import bootstrap_catalytic_integrity
 
@@ -1919,8 +1948,9 @@ def _expand_setup_name(name: str) -> list[str]:
     if name == CHEMICAL_STRUCTURE:
         return required_tools_for_step(CHEMICAL_STRUCTURE)
     if name == CHEMICAL_CLASSIFICATION:
-        # CHAMOIS is opt-in when running (T101), but Chemical Classification's setup still installs and checks it.
-        return required_tools_for_step(CHEMICAL_CLASSIFICATION, chamois=True)
+        # CHAMOIS (T101) and BGC-MAC (decision 55, T455) are opt-in when running, but Chemical Classification's setup still
+        # installs and checks them: opt-in governs running, never installing.
+        return required_tools_for_step(CHEMICAL_CLASSIFICATION, bgc_mac=True, chamois=True)
     if name == BIOACTIVITY_PROPERTIES:
         # Deep-PK is opt-in when running (T95), but Step 4's setup still verifies it (offline).
         return ["admet_ai", "deeppk"]

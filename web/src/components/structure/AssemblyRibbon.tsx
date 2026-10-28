@@ -4,6 +4,7 @@ import { ADomainFeature } from '../../types/bgc';
 import { revealFocused } from '../../utils/focusScroll';
 import { FirstDrawableNotes, noteFor, noteName } from '../../utils/firstDrawableCall';
 import { ribbonConfidence } from '../../utils/ribbonConfidence';
+import { domainSelection, ribbonScore, selectionNoteFor } from '../../utils/substrateSelection';
 
 // Both selection props are required (T175): the page owns the one selected domain and shares it with the domain table, so a
 // caller that forgets them fails the type check instead of drawing modules that look clickable and do nothing.
@@ -130,11 +131,15 @@ export const AssemblyRibbon: React.FC<AssemblyRibbonProps> = ({
             const isSelected = domain.domain_id === selectedDomainId;
             const select = () => onSelectDomain(domain);
             // The percentage is the domain's call's: shown only beside that call (the monomer may be another predictor's, T238).
-            const confidence = ribbonConfidence(monomer, domain);
+            // T453: a domain whose record carries the substrate selection prints the score of the call it was drawn with, typed (a vote
+            // fraction is not a percentage, a constant is no score); an older report keeps the percentage it always printed.
+            const view = domainSelection(domain);
+            const confidence = view === null ? ribbonConfidence(monomer, domain) : null;
+            const score = ribbonScore(view, monomer);
             // T239: the monomer printed here is what RAIChU drew. When that is the first drawable call and not the tool's top call,
             // the module says so in the record's words (the table row of the same domain shows the top call). Only while the
             // printed monomer is the call the record says was drawn: the ribbon pairs monomers and domains by position.
-            const note = noteFor(firstDrawable, domain.domain_id, monomer);
+            const note = view === null ? noteFor(firstDrawable, domain.domain_id, monomer) : selectionNoteFor(view, monomer);
 
             return (
               <React.Fragment key={idx}>
@@ -185,6 +190,11 @@ export const AssemblyRibbon: React.FC<AssemblyRibbonProps> = ({
                     {confidence !== null && (
                       <span className="text-emerald-700 dark:text-emerald-400 font-semibold ml-1">
                         ({(confidence > 1 ? 1 : confidence * 100).toFixed(0)}%)
+                      </span>
+                    )}
+                    {score !== null && (
+                      <span className="text-emerald-700 dark:text-emerald-400 font-semibold ml-1" title={score.meaning ?? undefined}>
+                        ({score.text})
                       </span>
                     )}
                   </div>

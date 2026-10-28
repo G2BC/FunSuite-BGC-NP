@@ -66,6 +66,24 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
     # predictors disagree about a substrate, the top (headline) assembly included (T234): up to it every combination of
     # the options is assembled; above it none is, the top assembly stands and the record says so.
     "structure_routing": {"min_at_modules": 2, "assembly_cap": 8},
+    # Step 2 substrate selection (T453, board decision 56, answer Q7): which of an A domain's predictor calls the structure uses.
+    # Constants of the code, not options (see FIXED_SECTIONS), PROVISIONAL until T441's precision-against-vote-fraction curve
+    # replaces `paras_vote_fraction_floor` (the lowest bin whose precision is 0.80 or more); `version` changes whenever a number
+    # or the order does, and the report records both. `order`: the predictors' order of preference, PARAS first (antiSMASH's
+    # NRPSPredictor, then the Stachelhaus-NN match, then MASPR); a call that is none of them is a predictions file the user gave
+    # and keeps its place before all of them. `paras_vote_fraction_floor`: a PARAS vote fraction (the share of its 1000 trees that
+    # vote for the substrate: a monotone score, not a calibrated probability) at or above it puts PARAS's call first; a PARAS call
+    # below it, and any PARASECT call (an interaction probability no floor was decided for), goes after the other predictors and
+    # is used only where none of them can be drawn. `paras_alternative_min_vote_fraction` / `paras_alternatives_kept`: of PARAS's
+    # top 5 a substrate under that vote fraction is dropped from the call's alternatives and at most that many are kept
+    # (the full top 5 stays in `metadata.paras_domain`).
+    "substrate_selection": {
+        "version": "1",
+        "order": ["PARAS", "antiSMASH", "Stachelhaus-NN", "MASPR"],
+        "paras_vote_fraction_floor": 0.60,
+        "paras_alternative_min_vote_fraction": 0.05,
+        "paras_alternatives_kept": 3,
+    },
     # BGC Annotate (spec docs/bgc_annotate.md §5 rule 4): the thresholds of the annotators, constants of the code (see
     # FIXED_SECTIONS) until T282 calibrates them on the gold set. A known-ortholog TF match (T276, `tf_known_ortholog`):
     # the DIAMOND identity and the query and target coverage a match to a known regulator needs (the annotation pack's
@@ -196,7 +214,7 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
 #: config key and a flag leave them out. They are still recorded: in the Step 2 report (``routing``) and, for a web
 #: job, in ``metadata["parameters"]`` (T235).
 FIXED_SECTIONS: frozenset[str] = frozenset(
-    {"structure_routing", "bgc_annotate", "eggnog_mapper", "dbcan", "cupp", "merops", "tcdb"}
+    {"structure_routing", "substrate_selection", "bgc_annotate", "eggnog_mapper", "dbcan", "cupp", "merops", "tcdb"}
 )
 
 # Wall-clock limit of one run of a tool or step on one sample, in minutes (T88). It flows the

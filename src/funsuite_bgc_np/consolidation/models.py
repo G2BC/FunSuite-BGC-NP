@@ -519,6 +519,74 @@ class GeneAnnotation(BaseModel):
         return self
 
 
+#: The types of BGC Mining detector (T443 part a, board decision 56): the five kinds of evidence a tool gives for a gene
+#: being in a cluster. ``rule_hmm`` antiSMASH, ``curated_homology`` FunBGCeX, ``learned`` f-BGM, ``promoter`` CASSIS
+#: (``cassis.pl`` and antiSMASH's own ``--cassis``), ``anchor`` icsbgc. The table of tools is
+#: :data:`funsuite_bgc_np.consolidation.detector_support.DETECTOR_TYPE_BY_TOOL_KEY`.
+DetectorType = Literal["rule_hmm", "curated_homology", "learned", "promoter", "anchor"]
+DETECTOR_TYPES: tuple[str, ...] = get_args(DetectorType)
+#: ``method`` of every per-gene support vector and of ``metadata["gene_support"]``: FunSuite's own reading of the tools' outputs.
+GENE_SUPPORT_METHOD = heuristic_method("gene-detector-support")
+
+
+class GeneDetector(BaseModel):
+    """One detector that put a gene inside one of its predictions (``GeneSupport.detectors``, T443 a).
+
+    ``tool_name`` is the name ``ConsolidatedBGC.tool_predictions`` uses (``antiSMASH_8``, ``f-BGM``, ``FunBGCeX``,
+    ``CASSIS``, ``icsbgc``) and ``detector_type`` its type; one tool can appear twice, with two types (antiSMASH's region
+    is ``rule_hmm``, a CASSIS subregion it kept is ``promoter``). ``detector_type`` is ``null`` for a tool the
+    support rule does not classify, which counts nowhere. ``prediction_ids`` are the ``original_id`` of the tool's
+    predictions that contain the gene (a CASSIS subregion of antiSMASH is ``<region>:cassis:<anchor>``) and
+    ``membership`` says how: ``listed`` (the tool names the gene), ``span`` (the gene lies wholly inside the
+    prediction's span), or both.
+    """
+
+    model_config = ConfigDict(extra="ignore")
+
+    tool_name: str
+    detector_type: DetectorType | None = None
+    prediction_ids: list[str] = Field(default_factory=list)
+    membership: list[Literal["listed", "span"]] = Field(default_factory=list)
+
+
+class GeneSupport(BaseModel):
+    """Which BGC Mining detectors put a gene inside one of their predictions (T443 part a, decision 56).
+
+    A FunSuite heuristic over the tools' own predictions (``method``), recorded for every gene of a consensus BGC and
+    changing nothing else: the envelope, the tier, ``is_core`` and the genes of a BGC are what they were. ``support_types``
+    are the distinct detector types in the canonical order of :data:`DETECTOR_TYPES` (``promoter`` counted: the types of a
+    boundary); ``tier_types`` are the types a tier would count (``promoter`` folded into ``rule_hmm``,
+    ``metadata.gene_support.tier_fold``). Both are empty for a gene of the envelope that no detector predicts (a gene that
+    only overlaps the envelope's edge). Whether a gene is in the core extent (``in_core``, ``core_basis``) is part (b)'s: this
+    record does not say.
+    """
+
+    model_config = ConfigDict(extra="ignore")
+
+    method: MethodLabel = GENE_SUPPORT_METHOD
+    support_types: list[DetectorType] = Field(default_factory=list)
+    tier_types: list[DetectorType] = Field(default_factory=list)
+    detectors: list[GeneDetector] = Field(default_factory=list)
+
+
+class GeneSupportMetadata(BaseModel):
+    """``ConsolidatedSampleReport.metadata["gene_support"]`` (T443 a): the rule the per-gene vectors followed.
+
+    ``rule_version`` is :data:`~funsuite_bgc_np.consolidation.detector_support.GENE_SUPPORT_RULE_VERSION`;
+    ``detector_types`` has one entry for every detector whose predictions the consolidation merged, its type or ``null``
+    for a tool the rule does not classify (counted nowhere, never guessed); ``tier_fold`` maps the types a tier counts
+    in place of another; ``membership`` says what "inside a prediction" meant. Absent in a report written before T443.
+    """
+
+    model_config = ConfigDict(extra="ignore")
+
+    rule_version: str
+    method: MethodLabel
+    detector_types: dict[str, DetectorType | None] = Field(default_factory=dict)
+    tier_fold: dict[str, DetectorType] = Field(default_factory=dict)
+    membership: str
+
+
 class GeneFeature(BaseModel):
     """Consolidated gene feature inside a biosynthetic gene cluster.
 
@@ -542,6 +610,10 @@ class GeneFeature(BaseModel):
     annotations: dict[str, Any] = Field(default_factory=dict)
     domains: list[dict[str, Any]] = Field(default_factory=list)
     origins: list[ToolEvidence] = Field(default_factory=list)
+    # Which BGC Mining detectors put the gene inside one of their predictions, by type (T443 part a, decision 56): written
+    # by the consolidation for every gene it makes; ``null`` is "not recorded" (a report written before it), never "no
+    # detector" (that is a ``GeneSupport`` with empty lists).
+    detector_support: GeneSupport | None = None
     # BGC Annotate's summary of the gene (T263, spec §2.2): never written by the consolidation (``null`` in
     # ``fungi_bgc_consolidated.json``); the server's merge puts it here from ``bgc_annotate/bgc_annotate.json``.
     annotation: GeneAnnotation | None = None
@@ -949,24 +1021,44 @@ class PredictorAlternative(BaseModel):
     rank: int = Field(ge=2)
 
 
+#: What a predictor's ``confidence`` is (T453, board decision 56): ``PredictorCall.score_type``. Two scores of different types are
+#: never compared (``substrate_selection`` reads only a ``vote_fraction``, against its floor).
+SCORE_TYPE_NONE = "none"  # a FunSuite constant or no number at all: antiSMASH's 1.0 for any non-X consensus, MASPR's ranking
+SCORE_TYPE_MATCH_RANK = "match_rank"  # Stachelhaus-NN: 1 - mismatches / 10 of the nearest reference code, a rank, no probability
+SCORE_TYPE_VOTE_FRACTION = "vote_fraction"  # PARAS: the share of its 1000 trees that vote for the substrate (monotone, not calibrated)
+SCORE_TYPE_INTERACTION_PROBABILITY = "interaction_probability"  # PARASECT: P(domain and substrate interact), one per substrate
+SCORE_TYPES = (
+    SCORE_TYPE_NONE,
+    SCORE_TYPE_MATCH_RANK,
+    SCORE_TYPE_VOTE_FRACTION,
+    SCORE_TYPE_INTERACTION_PROBABILITY,
+)
+
+
 class PredictorCall(BaseModel):
     """One predictor's call on a catalytic domain (T227, decision D17): who called it, with what, how sure.
 
-    ``ADomainFeature.tool`` / ``method`` stay the single producer of the headline call
+    ``ADomainFeature.tool`` / ``method`` stay the single producer of the specificity runner's headline call
     (``predicted_substrate``); ``ADomainFeature.predictor_calls`` lists every predictor that called the domain,
     the headline's included, so that the routing can tell a domain no predictor called from one that two
     predictors called differently. ``confidence`` is as the predictor gave it (``None`` when it gives none: MASPR
-    returns a ranking, no probability); the antiSMASH harvest records a constant ``1.0`` for any non-``X``
-    consensus, and the Stachelhaus-NN similarity is not a calibrated probability, so a consumer never reads
-    either as one. ``rank`` is the position of the call in the order of preference the engine applies: ``1`` is
-    the call that became the headline.
+    returns a ranking, no probability), never rescaled. ``rank`` is the position of the call in the order of
+    preference the specificity runner applies (``1`` is the call that became ``predicted_substrate``); the call the
+    structure uses is chosen by ``ADomainFeature.substrate_called`` / ``substrate_drawn`` (T453), not by this rank.
 
-    ``score_kind`` and ``alternatives`` (T243) are written only by a predictor that records them, PARAS / PARASECT
-    today: ``score_kind`` says what ``confidence`` is (``vote_fraction``: the share of PARAS's 1000 trees that vote for
-    the substrate; ``interaction_probability``: PARASECT's probability that the domain and the substrate interact), and
-    ``alternatives`` holds the predictor's own next-ranked substrates (PARAS's top 5 after the call, D19 reads them).
-    Both are left out of the serialised call when they are not set, so a call of the other predictors, and a report
-    written before T243, is byte for byte what it was.
+    ``score_type`` (T453) says what ``confidence`` is, on **every** call a run makes: ``none`` (antiSMASH's constant ``1.0`` for a
+    non-``X`` consensus, MASPR's ranking), ``match_rank`` (the Stachelhaus-NN similarity), ``vote_fraction`` (PARAS: the share
+    of its 1000 trees that vote for the substrate, a monotone score and not a calibrated probability) or
+    ``interaction_probability`` (PARASECT). A consumer never compares two types. ``None`` is a call of a report written before
+    T453 (a PARAS call of T243 carried the same word as ``score_kind``, read into ``score_type``) or of an external file that names
+    none. ``implausible_for_taxon`` (T453) is a **review marker, never a veto**: ``True`` when the substrate is named by the
+    fungal-reference entries of no pinned reference while at least one other entry names it, ``False`` when a fungal entry names it,
+    ``None`` when the references name it nowhere (nothing can be said) or were not read; it never changes which call is used.
+
+    ``alternatives`` (T243) is written only by a predictor that records them, PARAS / PARASECT today: its own next-ranked
+    substrates (PARAS's, since T453, only those with a vote fraction of 0.05 or more and at most 3: the full top 5 stays in
+    ``ADomainFeature.metadata["paras_domain"]``). It is left out of the serialised call when empty, as ``score_type`` and
+    ``implausible_for_taxon`` are when unset, so a call of a report written before them is byte for byte what it was.
     """
 
     model_config = ConfigDict(extra="ignore")
@@ -976,23 +1068,123 @@ class PredictorCall(BaseModel):
     substrate: str
     confidence: float | None = None
     rank: int = Field(ge=1)
-    score_kind: str | None = None  # T243: what `confidence` is (vote_fraction, interaction_probability); None = not recorded
+    score_type: str | None = None  # T453: what `confidence` is (SCORE_TYPES); None = not recorded (a report before T453)
+    implausible_for_taxon: bool | None = None  # T453: a review marker against the fungal references, never a veto
     alternatives: list[PredictorAlternative] = Field(default_factory=list)  # T243: the predictor's next-ranked substrates
+
+    @model_validator(mode="before")
+    @classmethod
+    def _read_score_kind(cls, data: Any) -> Any:
+        """A call written by T243 names its number ``score_kind`` (``vote_fraction`` / ``interaction_probability``): it is
+        ``score_type`` from T453 on, and an old report is read into the new name here, once."""
+        if isinstance(data, dict) and "score_kind" in data:
+            legacy = data["score_kind"]
+            data = {key: value for key, value in data.items() if key != "score_kind"}
+            if data.get("score_type") is None and legacy is not None:
+                data["score_type"] = legacy
+        return data
 
     @model_serializer(mode="wrap")
     def _leave_out_unset(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
-        """The T243 fields only when a predictor recorded them: every other call serialises as before T243."""
+        """The T243 and T453 fields only when a predictor recorded them: a call of an older report serialises as before."""
         data = handler(self)
         if isinstance(data, dict):
-            if data.get("score_kind") is None:
-                data.pop("score_kind", None)
+            for key in ("score_type", "implausible_for_taxon"):
+                if data.get(key) is None:
+                    data.pop(key, None)
             if not data.get("alternatives"):
                 data.pop("alternatives", None)
         return data
 
 
+#: ``SubstrateSelectionBasis.method``: FunSuite's choice of which of an A domain's calls the structure uses (T453). The calls
+#: and their numbers are the predictors'; the choice among them is FunSuite's.
+SUBSTRATE_SELECTION_METHOD = heuristic_method("substrate-selection")
+
+#: ``SubstrateSelectionBasis.called_rule``: why the called substrate is the one it is.
+CALLED_RULE_NO_CALL = "no_call"  # no predictor called a substrate
+CALLED_RULE_PARAS_ABOVE_FLOOR = "paras_vote_fraction_at_or_above_floor"  # PARAS's vote fraction reached the floor: its call is first
+CALLED_RULE_PREDICTOR_ORDER = "predictor_order"  # the first call of the order of preference (PARAS under the floor or absent)
+CALLED_RULES = (CALLED_RULE_NO_CALL, CALLED_RULE_PARAS_ABOVE_FLOOR, CALLED_RULE_PREDICTOR_ORDER)
+
+#: ``SubstrateSelectionBasis.drawn_rule``: why the drawn substrate is the one it is (or why none is).
+DRAWN_RULE_CALLED = "called_is_drawn"  # RAIChU drew the called substrate
+DRAWN_RULE_FIRST_DRAWABLE = "first_drawable_call"  # the called substrate has no RAIChU name: the first call in order that has one
+DRAWN_RULE_REGION_FILE = "antismash_region_file"  # RAIChU kept the substrate antiSMASH's region file resolved (no call is drawable)
+DRAWN_RULE_NONE_DRAWABLE = "no_drawable_call"  # no call has a RAIChU name: the module is drawn as RAIChU's wildcard
+DRAWN_RULE_NOT_DRAWN = "not_drawn"  # this record holds no structure (its route, or RAIChU not run): nothing was drawn
+DRAWN_RULES = (
+    DRAWN_RULE_CALLED,
+    DRAWN_RULE_FIRST_DRAWABLE,
+    DRAWN_RULE_REGION_FILE,
+    DRAWN_RULE_NONE_DRAWABLE,
+    DRAWN_RULE_NOT_DRAWN,
+)
+
+#: ``SubstrateSelectionBasis.warnings``: what the selection says a reader must look at (one ``substrate-selection`` entry of
+#: ``chemical_structure_warnings`` each, per BGC).
+SELECTION_WARNING_DRAWN_DIFFERS = "drawn_differs_from_called"  # the substrate used in the assembly is not the called one
+SELECTION_WARNING_UNDRAWABLE_OUTRANKS = "non_drawable_call_outranks_drawable"  # the called substrate has no RAIChU name, a lower call has
+SELECTION_WARNING_IMPLAUSIBLE = "implausible_for_taxon"  # the called or drawn substrate is not in the fungal references
+
+
+class SubstrateChoice(BaseModel):
+    """One substrate an A domain's selection names (T453): ``ADomainFeature.substrate_called`` or ``substrate_drawn``.
+
+    ``substrate`` is the predictor's own word (``anthranilic acid`` for PARAS, ``Ala`` for Stachelhaus-NN), ``tool`` / ``method`` /
+    ``confidence`` / ``score_type`` are that call's (never rescaled, never compared across types). ``rank`` is the call's place in
+    the order of preference the selection applied (1 is the first; ``None`` for a substrate that is no call, the one antiSMASH's
+    region file gave RAIChU). ``raichu_substrate`` is what RAIChU is told for it, ``None`` when RAIChU has no name for it (the
+    module is then drawn as its wildcard). ``implausible_for_taxon`` is the call's marker (:class:`PredictorCall`).
+    """
+
+    model_config = ConfigDict(extra="ignore")
+
+    substrate: str
+    tool: str
+    method: MethodLabel | None = None
+    confidence: float | None = None
+    score_type: str | None = None
+    rank: int | None = Field(default=None, ge=1)
+    raichu_substrate: str | None = None
+    implausible_for_taxon: bool | None = None
+
+
+class SubstrateSelectionBasis(BaseModel):
+    """Why an A domain's structure uses the substrate it does (T453, board decision 56): ``ADomainFeature.selection_basis``.
+
+    The calls of the domain are put in an order of preference (``order``, tool names): PARAS's call first when its vote fraction
+    reaches ``floor``, then antiSMASH's, the Stachelhaus-NN match, MASPR's, then a PARAS call under the floor and PARASECT's (the
+    order and the floor are ``TOOL_DEFAULTS["substrate_selection"]`` at ``version``; the floor is provisional until T441's curve
+    replaces it). The first call is **called** (``called_rule``); the first call in the order that RAIChU has a name for is
+    **drawn** (``drawn_rule``). ``reason`` says both in words, built from the calls (T125: no sentence of a page's own).
+    ``paras_vote_fraction`` is PARAS's number for the domain, ``None`` when PARAS did not call it. ``warnings`` are the codes of
+    what a reader must look at. Only a vote fraction is ever compared with the floor; two scores of different types never meet.
+    """
+
+    model_config = ConfigDict(extra="ignore")
+
+    called_rule: str
+    drawn_rule: str
+    order: list[str] = Field(default_factory=list)
+    floor: float | None = None
+    version: str
+    paras_vote_fraction: float | None = None
+    reason: str
+    warnings: list[str] = Field(default_factory=list)
+    method: MethodLabel
+
+
 class ADomainFeature(BaseModel):
-    """Extracted catalytic domain feature (Adenylation or Acyltransferase) for substrate specificity prediction."""
+    """Extracted catalytic domain feature (Adenylation or Acyltransferase) for substrate specificity prediction.
+
+    ``predicted_substrate`` / ``confidence`` / ``tool`` / ``method`` / ``alternative_substrates`` are the specificity runner's
+    headline (antiSMASH's consensus, else the Stachelhaus-NN match, else MASPR's or PARAS's call: T227) and are **not** the
+    substrate the structure uses. Since T453 an A domain also records, apart, ``substrate_called`` (the call the selection prefers
+    among every call), ``substrate_drawn`` (the substrate RAIChU used in the module of the assembled structure; ``None`` when the
+    record holds no structure, or no call can be drawn) and ``selection_basis`` (why). They are left out of an AT domain and of a
+    report written before T453, which load unchanged.
+    """
 
     model_config = ConfigDict(extra="ignore")
 
@@ -1011,7 +1203,20 @@ class ADomainFeature(BaseModel):
     tool: str  # producer of the values (e.g. antiSMASH_NRPSPredictor, antiSMASH_PKSPredictor, Stachelhaus-NN)
     method: MethodLabel | None = None
     predictor_calls: list[PredictorCall] = Field(default_factory=list)  # every predictor that called it (T227); [] in an older report
+    substrate_called: SubstrateChoice | None = None  # T453: the call the selection prefers; absent in an older report and an AT domain
+    substrate_drawn: SubstrateChoice | None = None  # T453: what RAIChU used; absent when nothing was drawn
+    selection_basis: SubstrateSelectionBasis | None = None  # T453: why
     metadata: dict[str, Any] = Field(default_factory=dict)
+
+    @model_serializer(mode="wrap")
+    def _leave_out_unselected(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        """The three T453 fields only when the selection ran: an AT domain and an older report serialise as before."""
+        data = handler(self)
+        if isinstance(data, dict):
+            for key in ("substrate_called", "substrate_drawn", "selection_basis"):
+                if data.get(key) is None:
+                    data.pop(key, None)
+        return data
 
 
 class StructureCompleteness(BaseModel):
@@ -1873,6 +2078,216 @@ class BigscapeEdge(BaseModel):
     target_bgc: str | None = None
 
 
+# ---------------------------------------------------------------------------
+# Step status levels (T452, audit C19, Claude Science Q9.4)
+#
+# Each of the five steps writes ONE word for itself in its own report (``step_status``): ``complete`` (every asked tool returned
+# a result for every eligible item), ``degraded`` (the output was made, but at least one eligible item lacks a result from an
+# asked tool: the counts and the reasons the step recorded say which) or ``failed`` (no output was made, or a required tool
+# failed). A tool the run did not ask for is ``not_requested`` and never degrades the step. The level and its counts are read
+# from what the step already records (``metadata.<tool>_error``, ``metadata.withheld``, the tool runs); nothing is inferred, and a
+# report written before the field has ``step_status`` ``None``, which is "not recorded" (never ``complete``).
+# ---------------------------------------------------------------------------
+
+STEP_STATUS_LEVELS: tuple[str, ...] = ("complete", "degraded", "failed")
+StepStatusLevel = Literal["complete", "degraded", "failed"]
+
+#: How one tool fared over the items it was asked about: ``answered`` (a result for every eligible item), ``degraded`` (for some),
+#: ``failed`` (for none), ``no_items`` (asked, but no item was eligible: nothing to give it) and ``not_requested`` (the run did not
+#: ask for it: an opt-in tool left off, or ``--skip-<tool>``).
+StepToolState = Literal["answered", "degraded", "failed", "no_items", "not_requested"]
+
+#: What one item of a step's tools is: a BGC (Chemical Structure, Chemical Classification, Bioactivity & Properties), one run of an
+#: annotator or a mining tool (BGC Annotate, BGC Mining: no per-item counts).
+StepStatusUnit = Literal["bgc", "tool_run"]
+
+#: ``method`` of a ``StepStatus``: the level is a FunSuite rule over what the step recorded, never a tool's output.
+STEP_STATUS_METHOD = "funsuite-heuristic:step-status"
+
+#: The label a REST answer carries: the answer depends on what the server held when it was asked, so it cannot be repeated.
+REST_NOT_REPRODUCIBLE_NOTE = (
+    "REST service: the answer depends on the server's data at the time of the request and cannot be reproduced; "
+    "response_sha256 identifies the response FunSuite received."
+)
+
+_SHA256_PATTERN = re.compile(r"^[0-9a-f]{64}$")
+
+#: How a ClassyFire answer was matched to the structure FunSuite asked about (T462, board decision 57), the value of ``matched_on`` in
+#: ``metadata.classyfire`` of a Chemical Classification record: ``exact_inchikey`` (the entity answered is the one of the InChIKey asked
+#: for) or ``stereo_free_inchikey`` (the service answered the entity of the structure WITHOUT its stereochemistry: the first block of the
+#: InChIKey is the same and the second is the standard stereo-free ``UHFFFAOYSA``). A record written before T462 has no ``matched_on``:
+#: that is "not recorded" and is never inferred.
+CLASSYFIRE_MATCHED_ON: tuple[str, ...] = ("exact_inchikey", "stereo_free_inchikey")
+ClassyFireMatchedOn = Literal["exact_inchikey", "stereo_free_inchikey"]
+
+#: The one sentence every view and export says about a ClassyFire class that is of the compound without stereochemistry (the web's
+#: ``STEREO_FREE_CLASS_TEXT`` is this text; ``dataIngestion.test.mjs`` compares them).
+CLASSYFIRE_STEREO_FREE_TEXT = (
+    "ClassyFire's class of the compound without stereochemistry (the service has no entry for this stereoisomer)"
+)
+
+
+class RestResponse(BaseModel):
+    """The provenance of one answer of a REST service (ClassyFire, Deep-PK): ``reproducible`` is always ``False``.
+
+    ``response_sha256`` is the SHA-256 of the response body exactly as received (the body of the HTTP answer that held the result: for
+    ClassyFire the entity answer, or the finished query answer; for Deep-PK the final poll of the job, shared by the molecules of
+    one job), ``response_bytes`` its size, ``server_header`` the HTTP ``Server`` header verbatim when the service sent one and
+    ``service_version`` the version the service itself states in its answer (ClassyFire: ``classification_version``; Deep-PK states
+    none, so ``None``, never the retrieval date). An answer served from a cache entry written before T452 has no hash: it is ``None``
+    and ``note`` says why. Nothing here is computed by FunSuite but the hash.
+    """
+
+    model_config = ConfigDict(extra="ignore")
+
+    reproducible: Literal[False] = False
+    service: str
+    source: str | None = None
+    http_status: int | None = None
+    response_sha256: str | None = None
+    response_bytes: int | None = Field(default=None, ge=0)
+    server_header: str | None = None
+    service_version: str | None = None
+    retrieved_at: str | None = None
+    note: str | None = None
+
+    @field_validator("response_sha256")
+    @classmethod
+    def _check_sha256(cls, value: str | None) -> str | None:
+        if value is not None and not _SHA256_PATTERN.match(value):
+            raise ValueError("response_sha256 is 64 lower-case hexadecimal digits")
+        return value
+
+
+class RestServiceSummary(BaseModel):
+    """What a step says about the REST service one of its tools used (``StepToolStatus.rest``): the answers it received, how many of
+    them carry a response hash, the distinct versions and ``Server`` headers the service stated, and the non-reproducibility label."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    reproducible: Literal[False] = False
+    service: str
+    answers: int = Field(ge=0)
+    answers_with_hash: int = Field(ge=0)
+    service_versions: list[str] = Field(default_factory=list)
+    server_headers: list[str] = Field(default_factory=list)
+    sources: list[str] = Field(default_factory=list)
+    note: str = REST_NOT_REPRODUCIBLE_NOTE
+
+    @model_validator(mode="after")
+    def _check_counts(self) -> RestServiceSummary:
+        if self.answers_with_hash > self.answers:
+            raise ValueError("answers_with_hash cannot exceed answers")
+        return self
+
+
+class StepStatusReason(BaseModel):
+    """One distinct reason the step recorded for items that lack a result, and how many items carry it (``reason`` ``None``: the record
+    names none, which the web says as "The record gives no reason."). ``http_status`` is the failure's, when the record has one."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    reason: str | None = None
+    http_status: int | None = None
+    count: int = Field(ge=1)
+
+
+class StepToolStatus(BaseModel):
+    """How one tool of a step fared (``StepStatus.tools``).
+
+    ``eligible`` is how many items the tool was asked about, ``answered`` how many it returned a result for and ``missing`` the rest;
+    all three are ``None`` for a tool whose run is one item (a BGC Annotate annotator, a BGC Mining tool), whose ``state`` is then read
+    from the run's own record and ``note`` says what it produced. ``reasons`` are the distinct reasons recorded for the missing items
+    (verbatim, most common first) or, for ``not_requested``, the reason the run did not ask. ``required`` marks a tool the step cannot do
+    its job without (see :func:`level_for_tools`); ``supporting`` one that works on the output of the others (BGC Annotate's reconciliation),
+    which never counts as the step having made something. ``rest`` is set for a REST service. ``caveat`` is a sentence the step says
+    about answers it counted as answered (T462: ClassyFire's class of N BGCs is of the compound without stereochemistry); it never
+    changes the level and ``None`` is "nothing to say".
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    tool: str
+    label: str
+    state: StepToolState
+    required: bool = False
+    supporting: bool = False
+    eligible: int | None = Field(default=None, ge=0)
+    answered: int | None = Field(default=None, ge=0)
+    missing: int | None = Field(default=None, ge=0)
+    reasons: list[StepStatusReason] = Field(default_factory=list)
+    note: str | None = None
+    caveat: str | None = None
+    rest: RestServiceSummary | None = None
+
+    @model_validator(mode="after")
+    def _check_counts(self) -> StepToolStatus:
+        counts = (self.eligible, self.answered, self.missing)
+        if any(value is None for value in counts) and not all(value is None for value in counts):
+            raise ValueError("eligible, answered and missing are recorded together")
+        if self.eligible is not None and self.answered + self.missing != self.eligible:  # type: ignore[operator]
+            raise ValueError("answered + missing must equal eligible")
+        if self.eligible is not None and self.state != "not_requested":
+            expected = (
+                "no_items"
+                if self.eligible == 0
+                else "answered"
+                if self.missing == 0
+                else "failed"
+                if self.answered == 0
+                else "degraded"
+            )
+            if self.state != expected:
+                raise ValueError(f"a tool with {self.answered} of {self.eligible} answered is {expected}, not {self.state}")
+        return self
+
+
+def level_for_tools(tools: Sequence[StepToolStatus]) -> StepStatusLevel:
+    """The level of a step from its tools (the one rule, T452).
+
+    ``failed`` when a required tool failed (asked, eligible items, none answered) or when not one asked tool answered any item it was
+    asked about (the step's output holds nothing of what it was asked to make; a ``supporting`` tool, which only works on the others'
+    output, does not count as making something); ``degraded`` when otherwise some asked tool lacks a
+    result for some eligible item; ``complete`` otherwise, a step with nothing eligible included. ``not_requested`` and ``no_items``
+    tools never degrade a step.
+    """
+    asked = [tool for tool in tools if tool.state in ("answered", "degraded", "failed")]
+    if any(tool.required and tool.state == "failed" for tool in asked):
+        return "failed"
+    makers = [tool for tool in asked if not tool.supporting]
+    if makers and not any(tool.state in ("answered", "degraded") for tool in makers):
+        return "failed"
+    if any(tool.state in ("degraded", "failed") for tool in asked):
+        return "degraded"
+    return "complete"
+
+
+class StepStatus(BaseModel):
+    """The status level of one step, written by the step in its own report (``step_status``, T452).
+
+    ``level`` is ``complete``, ``degraded`` or ``failed`` (:func:`level_for_tools`); ``unit`` says what an item of ``tools`` is;
+    ``summary`` is the one sentence the run log, the CLI and the web print, composed from ``tools`` by ``step_status.describe`` and
+    never anything else. A report written before the field has ``step_status`` ``None``: "not recorded", never inferred. The web
+    job's own record of a step that stopped before it wrote a report is the same model with ``level`` ``failed`` and no ``tools``.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    level: StepStatusLevel
+    method: MethodLabel = STEP_STATUS_METHOD
+    unit: StepStatusUnit = "bgc"
+    summary: str
+    tools: list[StepToolStatus] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _check_level(self) -> StepStatus:
+        if self.tools and self.level != level_for_tools(self.tools):
+            raise ValueError(f"level {self.level!r} does not follow from the tools: {level_for_tools(self.tools)!r}")
+        if not self.summary.strip():
+            raise ValueError("a step status says it in one sentence (summary)")
+        return self
+
+
 class BigscapeMetadata(BaseModel):
     """``ConsolidatedSampleReport.metadata["bigscape"]``: the consolidation's BiG-SCAPE run.
 
@@ -2010,8 +2425,11 @@ class ConsolidatedSampleReport(BaseModel):
     # ``metadata["mibig_blast"]`` (T431) follows ``MibigBlastMetadata`` (the MIBiG search ran or was skipped, and why) and
     # ``metadata["corefinder"]`` is ``{"status": "completed" | "skipped" | "failed", ...}`` (written by
     # ``ConsolidationEngine.run_and_integrate_corefinder``; absent when CoreFinder was not asked for or ran by the
-    # Snakemake ``corefinder_annotation`` route).
+    # Snakemake ``corefinder_annotation`` route) and ``metadata["gene_support"]`` (T443 a) follows ``GeneSupportMetadata``
+    # (the rule version of the per-gene detector support; absent in a report written before it).
     metadata: dict[str, Any] = Field(default_factory=dict)
+    # BGC Mining's status level (T452); ``None`` = a report written before it ("not recorded", never inferred).
+    step_status: StepStatus | None = None
 
     @field_validator("metadata")
     @classmethod
@@ -2022,6 +2440,8 @@ class ConsolidatedSampleReport(BaseModel):
             MibigBlastMetadata.model_validate(value["mibig_blast"])
         if value.get("corefinder") is not None:
             CorefinderMetadata.model_validate(value["corefinder"])
+        if value.get("gene_support") is not None:
+            GeneSupportMetadata.model_validate(value["gene_support"])
         return value
 
 
@@ -2130,6 +2550,8 @@ class BgcAnnotateReport(BaseModel):
     bgcs: list[BgcAnnotationSummary] = Field(default_factory=list)
     bgc_annotate_warnings: list[AnnotationWarning] = Field(default_factory=list)
     metadata: dict[str, Any] = Field(default_factory=dict)
+    # BGC Annotate's status level (T452); ``None`` = a report written before it ("not recorded").
+    step_status: StepStatus | None = None
 
     @model_validator(mode="after")
     def _check_report(self) -> BgcAnnotateReport:
@@ -2248,6 +2670,7 @@ class ChemicalStructureReport(BaseModel):
     route_counts: dict[str, int] | None = None  # BGCs per structure route (T228); None = a report written before it
     routing: RoutingProvenance | None = None  # the table and parameters that routed the report (T228)
     metadata: dict[str, Any] = Field(default_factory=dict)
+    step_status: StepStatus | None = None  # Chemical Structure's status level (T452); None = a report written before it
 
 
 class ChamoisClass(BaseModel):
@@ -2303,10 +2726,21 @@ class ChemicalClassification(BaseModel):
     matching ``*_warnings`` message of the report, ``skipped (--skip-<service>, or
     <service>.enabled: false in the config)`` or ``no predicted SMILES``. Absent when the service
     answered, for a withheld structure (``metadata["withheld"]`` holds that reason) and in reports
-    written before T141. ``metadata["bgc_mac_error"]`` (T429) says the same for BGC-MAC, a BGC-level
-    tool that runs for every route: ``skipped (--skip-bgc-mac)`` when the run skipped it, else the
-    report's own ``bgc_mac_warnings`` text for this BGC (or the run-wide one); absent when BGC-MAC
-    classified the BGC, and in reports written before T429.
+    written before T141. ``metadata["bgc_mac_requested"]`` and ``metadata["bgc_mac_error"]`` (T429, T455) are
+    BGC-MAC's, a BGC-level tool that runs for every route: BGC-MAC is opt-in (decision 55,
+    ``funsuite chemical-classification --bgc-mac``), so ``bgc_mac_requested`` is ``False`` for a run that did not
+    ask for it (nothing ran), and ``bgc_mac_error`` is then the producer's own word for a tool the run did not run,
+    which starts ``skipped (``: ``skipped (BGC-MAC is opt-in: --bgc-mac not given)``, or ``skipped (--skip-bgc-mac)``
+    for a run given that accepted no-op flag (a reader tells "not asked" from "failed" by that prefix alone). For a run
+    that asked and gave this BGC no prediction it is the report's own ``bgc_mac_warnings`` text for this BGC (or the
+    run-wide one); absent when BGC-MAC classified the BGC, and in reports written before T429.
+
+    BGC-MAC is a **secondary opinion** (decision 55, T455): when it ran for a BGC, ``bgc_mac_prediction`` and
+    ``bgc_mac_probabilities`` are upstream's, ``bgc_mac_top_probability`` is the probability of the top class
+    (upstream's ``confidence``), ``bgc_mac_role`` is ``secondary_opinion`` and ``bgc_mac_correctness_note`` is the
+    measured correctness (``bgc_mac_map.BGC_MAC_CORRECTNESS_NOTE``); all five are ``None`` when it did not run.
+    It never sets or overrides a class: ``funsuite_rule_based_class``, ``mibig_chemical_class`` and the route read
+    nothing of it. The web shows none of the five (older reports that carry them load unchanged).
 
     ``structure_completeness`` (T113) is the flag of ``predicted_structure_smiles``, copied from
     the Step 2 record or, when that record has none (a report older than T113), set by Step 3's own
@@ -2345,6 +2779,9 @@ class ChemicalClassification(BaseModel):
     scaffold_family: str | None = None
     bgc_mac_prediction: str | None = None  # Top BGC-MAC attention class (e.g. NRP, Polyketide, Terpene)
     bgc_mac_probabilities: dict[str, float] | None = None  # Probabilities across 6 BGC-MAC classes
+    bgc_mac_top_probability: float | None = None  # Probability of the top BGC-MAC class (upstream's confidence); None = BGC-MAC did not run (T455)
+    bgc_mac_role: Literal["secondary_opinion"] | None = None  # BGC-MAC never sets a class (decision 55); None = BGC-MAC did not run
+    bgc_mac_correctness_note: str | None = None  # What was measured about BGC-MAC's correctness (bgc_mac_map.BGC_MAC_CORRECTNESS_NOTE); None = did not run
     chamois: ChamoisPrediction | None = None  # ChemOnt classes CHAMOIS predicts from the genes (T51)
     confidence: float | None = None
     method: MethodLabel | None = None
@@ -2362,6 +2799,7 @@ class ChemicalClassificationReport(BaseModel):
     classifications: list[ChemicalClassification] = Field(default_factory=list)
     classification_tsv_path: str | None = None
     metadata: dict[str, Any] = Field(default_factory=dict)
+    step_status: StepStatus | None = None  # Chemical Classification's status level (T452); None = a report written before it
 
 
 class DeepPKEndpointPrediction(BaseModel):
@@ -2399,6 +2837,7 @@ class DeepPKProfile(BaseModel):
     job_id: str
     retrieved_at: str
     endpoints: list[DeepPKEndpointPrediction] = Field(default_factory=list)
+    response: RestResponse | None = None  # the provenance of the answer, with its response hash (T452); None = written before it
 
 
 class BioactivityProperties(BaseModel):
@@ -2478,4 +2917,5 @@ class BioactivityPropertiesReport(BaseModel):
     predictions: list[BioactivityProperties] = Field(default_factory=list)
     bioactivity_tsv_path: str | None = None
     metadata: dict[str, Any] = Field(default_factory=dict)
+    step_status: StepStatus | None = None  # Bioactivity & Properties' status level (T452); None = a report written before it
 

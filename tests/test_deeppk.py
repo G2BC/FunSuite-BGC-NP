@@ -8,6 +8,7 @@ Every answer replayed here is a real one recorded from the public service on 202
 from __future__ import annotations
 
 import collections
+import hashlib
 import io
 import json
 import logging
@@ -235,7 +236,13 @@ class TestClient:
             assert poll[3]["Content-Type"] == "application/x-www-form-urlencoded"
         assert fake_time.sleeps == [20, 20]
         assert (client.requests_sent, client.cache_hits) == (3, 0)
-        assert client.jobs == [{"job_id": ASPIRIN_JOB, "molecules": 1, "status": "done", "seconds": 40.0, "records": 1}]
+        # T452: the job also records the SHA-256 of the response that ended it (the final poll, as received)
+        assert client.jobs == [
+            {
+                "job_id": ASPIRIN_JOB, "molecules": 1, "status": "done", "seconds": 40.0, "records": 1,
+                "response_sha256": hashlib.sha256(fx("poll_done_aspirin.json")).hexdigest(),
+            }
+        ]
 
         # A second run sends nothing: the answer comes from the cache with its original date.
         again, service2, _t = make_client(tmp_path, [])
@@ -743,6 +750,66 @@ class TestBioactivityProperties:
         written = json.loads((sample_dir / "bioactivity_properties" / "bioactivity_properties.json").read_text(encoding="utf-8"))
         assert written["metadata"]["deeppk"]["error"] == meta["error"]
         assert (sample_dir / "bioactivity_properties" / "bioactivity_predictions.tsv").is_file()
+
+
+class TestStepStatusAndRestProvenance:
+    """T452: Bioactivity & Properties says complete, degraded or failed; a Deep-PK answer carries the hash of its response."""
+
+    def _run(self, tmp_path: Path, script: list, **predictor):
+        client, service, _t = make_client(tmp_path, script)
+        sample_dir = tmp_path / "sample_status"
+        _write_chemical_structure(
+            sample_dir,
+            [
+                {"bgc_id": "BGC_1", "consensus_class": "NRPS", "predicted_structure_smiles": ASPIRIN},
+                {"bgc_id": "BGC_2", "consensus_class": "PKS", "predicted_structure_smiles": ASPIRIN},
+                {"bgc_id": "BGC_3", "consensus_class": "Terpene"},
+            ],
+        )
+        report = BioactivityPropertiesPredictor(skip_admet_ai=True, deeppk=True, deeppk_client=client, **predictor).process_sample(sample_dir)
+        return report, service, client
+
+    def test_an_answered_run_is_complete_and_the_answer_is_labelled_with_the_hash_of_the_final_poll(self, tmp_path: Path) -> None:
+        report, _service, _client = self._run(tmp_path, ASPIRIN_JOB_SCRIPT)
+        status = report.step_status
+        assert status is not None and status.level == "complete"
+        by_tool = {t.tool: t for t in status.tools}
+        assert by_tool["deeppk"].state == "answered" and (by_tool["deeppk"].eligible, by_tool["deeppk"].answered) == (2, 2)
+        assert by_tool["admet_ai"].state == "not_requested"  # skip_admet_ai: the run did not ask
+        response = report.predictions[0].deeppk.response
+        assert response is not None and response.reproducible is False and response.service == "Deep-PK"
+        assert response.response_sha256 == hashlib.sha256(fx("poll_done_aspirin.json")).hexdigest()
+        assert response.response_bytes == len(fx("poll_done_aspirin.json")) and response.http_status == 200
+        assert response.service_version is None  # the API states no version: never the retrieval date
+        assert response.retrieved_at == report.predictions[0].deeppk.retrieved_at
+        assert report.predictions[1].deeppk.response == response  # the two molecules shared the one job
+        rest = by_tool["deeppk"].rest
+        assert rest is not None and rest.reproducible is False and (rest.answers, rest.answers_with_hash) == (2, 2)
+        job = report.metadata["deeppk"]["jobs"][0]
+        assert job["response_sha256"] == response.response_sha256
+
+    def test_a_service_that_failed_degrades_the_step_with_the_recorded_reason_and_the_pikachu_values_stay(self, tmp_path: Path) -> None:
+        """T433's case, now with its level: Deep-PK unreachable, the report written, the step degraded (not failed, and not 'complete')."""
+        down = DeepPKUnavailableError("URLError: timed out")
+        report, _service, _client = self._run(tmp_path, [down, down, down])
+        status = report.step_status
+        assert status is not None and status.level == "degraded"
+        deeppk_tool = next(t for t in status.tools if t.tool == "deeppk")
+        assert deeppk_tool.state == "failed" and (deeppk_tool.eligible, deeppk_tool.answered, deeppk_tool.missing) == (2, 0, 2)
+        assert "timed out" in (deeppk_tool.reasons[0].reason or "") and deeppk_tool.reasons[0].count == 2
+        assert deeppk_tool.rest is None  # no answer was received, so there is nothing to label
+        assert next(t for t in status.tools if t.tool == "pikachu").state == "answered"
+        assert "Deep-PK answered 0 of 2 BGCs" in status.summary
+
+    def test_a_cache_entry_written_before_the_field_has_no_hash_and_says_so(self, tmp_path: Path) -> None:
+        report, _service, client = self._run(tmp_path, ASPIRIN_JOB_SCRIPT)
+        path = client._cache_path(ASPIRIN)
+        entry = json.loads(path.read_text(encoding="utf-8"))
+        assert entry["response"]["response_sha256"] == report.predictions[0].deeppk.response.response_sha256
+        entry.pop("response")
+        path.write_text(json.dumps(entry), encoding="utf-8")
+        cached = DeepPKClient(DeepPKConfig(cache_dir=tmp_path / "cache"), transport=FakeService([]), canonical_fn=lambda s: s).predict_many([ASPIRIN])[0][ASPIRIN]
+        assert cached.from_cache and cached.response["response_sha256"] is None and "before FunSuite recorded the response hash" in cached.response["note"]
 
 
 class TestCli:

@@ -2159,7 +2159,7 @@ class TestMasprRunner:
         assert out[0].method == runner.method_label == f"upstream:maspr@{runner.version}"
         # T227: MASPR's call is the one predictor that called the domain, and it is the headline
         assert out[0].predictor_calls == [
-            PredictorCall(tool=MASPR_TOOL, method=runner.method_label, substrate="Val", confidence=None, rank=1)
+            PredictorCall(tool=MASPR_TOOL, method=runner.method_label, substrate="Val", confidence=None, rank=1, score_type="none")
         ]
         assert out[0].alternative_substrates == [
             {"substrate": "Leu", "confidence": None, "rank": 2},
@@ -2912,7 +2912,8 @@ class TestMasprCli:
             "funsuite_bgc_np.cli.ChemicalStructurePredictor",
             lambda **kw: SimpleNamespace(
                 process_sample=lambda **k: SimpleNamespace(
-                    total_bgcs=0, tier_a_eligible_count=0, tier_a_bypassed_count=0, predictions=[], route_counts=None, metadata={}
+                    total_bgcs=0, tier_a_eligible_count=0, tier_a_bypassed_count=0, predictions=[], route_counts=None, metadata={},
+                    step_status=None,
                 )
             ),
         )

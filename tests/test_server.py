@@ -97,7 +97,7 @@ class TestJobManager:
         assert job.status == "pending"
         # The job record names its stages by step id and says its layout (T253, decision 39); no stage runs yet.
         assert job.pipeline_layout == 5 and job.running_stages == []
-        assert len(job.tools) == 24  # InterProScan and SMIPS left BGC Mining's cards (decision 41, T316)
+        assert len(job.tools) == 23  # InterProScan and SMIPS left BGC Mining's cards (decision 41, T316); BGC-MAC's card left too (decision 55, T455)
         assert "interproscan" not in job.tools and "smips" not in job.tools
         assert "toucan" not in job.tools  # the Pfam-window classifier was removed
         # BGC Annotate's runner has a card of its own (T266): the stage a web job runs beside Chemical Structure.
@@ -107,7 +107,8 @@ class TestJobManager:
         assert job.tools["mibig_blast"].stage == "bgc-mining" and job.tools["mibig_blast"].status == "pending"
         assert job.tools["mibig_blast"].name == "MIBiG DIAMOND search (KnownClusterBlast scoring)"
         assert "icsbgc" in job.tools
-        assert "bgcmac" in job.tools
+        assert "bgcmac" not in job.tools  # BGC-MAC is retired from the web (decision 55, T455)
+        assert "bgcmap" in job.tools  # BGC-MAP stays (the user's decision of 2026-10-28)
         # NPClassifier (T38, a local run since T191) and ClassyFire (T39, a REST service) get a card each.
         assert "npclassifier" in job.tools
         assert job.tools["npclassifier"].stage == "chemical-classification"
@@ -231,9 +232,10 @@ class TestJobManager:
         jm.set_stage_running("job-t", "bioactivity-properties", 88)
         assert job.stage_durations == before and job.running_stages == ["chemical-classification"]
 
-    def test_cards_carry_the_opt_in_flag_only_for_chamois_deeppk_and_paras(self, tmp_path):
+    def test_cards_carry_the_opt_in_flag_only_for_chamois_and_deeppk(self, tmp_path):
+        """PARAS is on by default since T453 (board decision 56): its card is no longer opt-in."""
         job = JobManager().create_job("job-o", "S", str(tmp_path), str(tmp_path))
-        assert {t["id"] for t in job.to_dict()["tools"] if t["optIn"]} == {"chamois", "deeppk", "paras"}
+        assert {t["id"] for t in job.to_dict()["tools"] if t["optIn"]} == {"chamois", "deeppk"}
 
     def test_tool_order_corefinder_after_bigscape(self, tmp_path):
         """Verify that CoreFinder is ordered after BiG-SCAPE in the pipeline tool sequence."""
@@ -441,9 +443,9 @@ class TestServerEndpoints:
             ),
             encoding="utf-8",
         )
-        # The CLI defaults, offline: no BGC-MAC, CHAMOIS, NPClassifier, ClassyFire or ADMET-AI call.
+        # The CLI defaults, offline: no BGC-MAC (opt-in since decision 55), CHAMOIS, NPClassifier, ClassyFire or ADMET-AI call.
         ChemicalClassifier().process_sample(
-            sample_dir, skip_bgc_mac=True, skip_npclassifier=True, skip_classyfire=True
+            sample_dir, skip_npclassifier=True, skip_classyfire=True
         )
         BioactivityPropertiesPredictor(skip_admet_ai=True).process_sample(sample_dir)
         chemical_classification = json.loads((sample_dir / "chemical_classification" / "chemical_classification.json").read_text(encoding="utf-8"))
@@ -703,7 +705,7 @@ class TestServerEndpoints:
         ids = {t["id"] for t in data["tools"]}
         assert {"npclassifier", "classyfire", "chamois", "deeppk", "stachelhaus_nn"} <= ids
         assert next(t for t in data["tools"] if t["id"] == "ripp")["name"] == "Fungal RiPP Hunter (FunSuite heuristic)"
-        assert {t["id"] for t in data["tools"] if t.get("optIn")} == {"chamois", "deeppk", "paras"}
+        assert {t["id"] for t in data["tools"] if t.get("optIn")} == {"chamois", "deeppk"}
         # Five stages, one per pipeline step, from the one step map (T253, `pipeline_steps.STEPS`): the kebab id, the
         # number as the order and the badge, the title, what each waits for, and what it runs without a card.
         assert data["pipeline_layout"] == 5 and "steps" not in data
@@ -1170,14 +1172,16 @@ class TestAnchorToolsLauncher:
         assert len(launched) == count
 
     def test_pipeline_start_forwards_the_paras_box_only_as_a_json_boolean(self, server, launched):
-        """T243: PARAS is off unless the request sends true; nothing else is coerced, and no model or path is taken from the
-        client (the web job asks the standard model only)."""
+        """T243, T453: PARAS is ON unless the request sends false (board decision 56); nothing else is coerced, and no model or path is
+        taken from the client (the web job asks the standard model only)."""
         base_url, upload_dir, _, _ = server
         (upload_dir / "S1").mkdir()
         start = f"{base_url}/api/pipeline/start"
         base = {"sample_name": "S1", "input_folder": str(upload_dir / "S1"), "tools": "antismash"}
 
         assert _request(start, payload=base)[0] == 200
+        assert launched[-1]["paras"] is True
+        assert _request(start, payload={**base, "paras": False})[0] == 200
         assert launched[-1]["paras"] is False
         assert _request(start, payload={**base, "paras": True})[0] == 200
         assert launched[-1]["paras"] is True
@@ -1432,7 +1436,7 @@ class TestWorkerAnchorTools:
             jm.create_job(job_id, "S1", str(tmp_path), str(tmp_path / "results"))
             pipeline_runner.run_pipeline_worker(
                 job_id, "S1", tmp_path, tmp_path / "results", skip_bigscape=True, skip_mibig_blast=True,
-                job_manager=jm, **kwargs,
+                job_manager=jm, **{"paras": False, **kwargs},  # PARAS is on by default (T453): these jobs are about the mining tools
             )
             return jm.get_job(job_id)
 
@@ -1904,8 +1908,8 @@ def test_the_corefinder_card_links_the_run_consolidation_integrated(tmp_path, mo
     jm = JobManager()
     jm.create_job("j-cf", "S1", str(tmp_path), str(out_root))
     pipeline_runner.run_pipeline_worker(
-        "j-cf", "S1", tmp_path, out_root, skip_corefinder=False, skip_bigscape=True, skip_mibig_blast=True, job_manager=jm
-    )
+        "j-cf", "S1", tmp_path, out_root, skip_corefinder=False, skip_bigscape=True, skip_mibig_blast=True, paras=False, job_manager=jm
+    )  # PARAS is on by default (T453): its pre-flight would stop the job before BGC Mining, and this test is about CoreFinder
     job = jm.get_job("j-cf")
     assert job.status == "failed" and "stopped before Step 2" in job.error_message
     card = job.tools["corefinder"]

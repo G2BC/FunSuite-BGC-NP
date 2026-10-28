@@ -59,6 +59,7 @@ from ..consolidation.models import (
     BgcAnnotateReport,
     BgcAnnotateStates,
     ChemicalStructureReport,
+    StepStatus,
 )
 from ..deeppk import DeepPKConfig
 from ..dbcan import DATABASE_RELEASE as DBCAN_DATABASE_RELEASE
@@ -113,6 +114,7 @@ from ..paras import (
     model_tool,
 )
 from ..paras_driver import MODELS as PARAS_MODELS
+from ..step_status import status_line
 from ..pipeline_steps import (
     BGC_ANNOTATE,
     BGC_MINING,
@@ -182,8 +184,8 @@ CHEMICAL_STRUCTURE_ROUTES_TSV = CHEMICAL_STRUCTURE_DIR / ROUTES_TSV_NAME
 CHEMICAL_STRUCTURE_SVG_DIR = CHEMICAL_STRUCTURE_DIR / "raichu"
 #: The web tool cards of Step 2 (job_manager), all filled from the Step 2 report (T87).
 CHEMICAL_STRUCTURE_TOOL_CARDS = ("tractability", "stachelhaus_nn", "ripp", "raichu", "bgcmap")
-#: The opt-in PARAS card of Step 2 (T243): `bypassed` from the start unless the launcher's box was ticked, then filled
-#: from the report's `metadata.paras` like the others.
+#: The PARAS card of Step 2 (T243; on by default since T453): `bypassed` from the start when the launcher's box was unticked, else
+#: filled from the report's `metadata.paras` like the others.
 CHEMICAL_STRUCTURE_PARAS_CARD = "paras"
 #: The Step 1 cards of the mining tools `discover_bgcs` runs one after another. The consolidation's
 #: own cards (`mibig_blast`, `bigscape`, `consensus`, `corefinder`) turn running and completed from the
@@ -196,8 +198,8 @@ MINING_CARDS = ("antismash", "fbgm", "funbgcex", "cassis", "starfish", "icsbgc")
 MIBIG_SEARCH_SKIPPED = "MIBiG search skipped"
 #: What the card of an opt-in tool (decision 15) says when the launcher's box was not ticked.
 CHAMOIS_NOT_REQUESTED = "Not requested: CHAMOIS did not run (opt-in, nothing to send anywhere)"
-PARAS_NOT_REQUESTED = "Not requested: PARAS did not run (opt-in, local; predictor_calls hold the other predictors only)"
-#: The PARAS model a web job asks when the launcher's box is ticked: the standard model only. The all-substrates model
+PARAS_NOT_REQUESTED = "Not requested: PARAS did not run (turned off with the launcher's box; predictor_calls hold the other predictors only)"
+#: The PARAS model a web job asks (the launcher's box is ticked by default): the standard model only. The all-substrates model
 #: (about 7.3 GB of memory) and PARASECT are `funsuite chemical-structure --paras-model` / `chemical_structure.paras.model` choices (T243).
 CHEMICAL_STRUCTURE_PARAS_MODEL = PARAS_DEFAULT_MODEL
 DEEPPK_NOT_REQUESTED = "Not requested: no SMILES was sent to the Deep-PK server"
@@ -294,8 +296,8 @@ class JobPipelineReporter(PipelineReporter):
             return "stachelhaus_nn"
         if "raichu" in n or "structure" in n:
             return "raichu"
-        if "bgc-mac" in n or "bgc_mac" in n or "classification" in n:
-            return "bgcmac"
+        # Chemical Classification has no card of its own and a web job runs no BGC-MAC (decision 55, T455): its tools'
+        # cards (NP-Classifier, ClassyFire, CHAMOIS) are filled from the report by `_report_*_status`.
         if "admet" in n:
             return "admet_ai"
         if "bioactivity" in n or "pikachu" in n:
@@ -344,11 +346,17 @@ class JobPipelineReporter(PipelineReporter):
             f"Completed Tool: {name}" + ("" if step is None else f" ({step_position(step)})") + (f" -> {details}" if details else ""),
         )
 
-    def complete_step(self, step: str) -> None:
-        super().complete_step(step)
+    def complete_step(self, step: str, status: StepStatus | None = None) -> None:
+        # A status a part of the step noted (BGC Mining's consolidation, T452) is the one the step ends with.
+        status = status if status is not None else self._noted_statuses.get(step)
+        super().complete_step(step, status)
         # The stage of the step ends here (T253); the next one starts when the runner starts it (`set_stage_running`).
-        self.job_manager.set_stage_done(self.job_id, stage_of(step), STEP_DONE_PROGRESS[step])
-        self.job_manager.append_log(self.job_id, f"✓ Successfully finished {step_position(step)}")
+        self.job_manager.set_stage_done(self.job_id, stage_of(step), STEP_DONE_PROGRESS[step], status)
+        # The log says the level (T452): "finished" only for a step that is complete or records no level.
+        if status is None or status.level == "complete":
+            self.job_manager.append_log(self.job_id, f"✓ Successfully finished {step_position(step)}")
+        else:
+            self.job_manager.append_log(self.job_id, status_line(step, status))
 
     def stream_command(
         self,
@@ -700,6 +708,11 @@ def merge_step_reports(
 
     failures: list[str] = []
     warnings: list[str] = []
+    # The status level each step recorded in its own report (T452), by step id; a step whose report holds none has no entry ("not recorded").
+    statuses: dict[str, dict[str, Any]] = {}
+    mining_status = _validated_step_status(data.get("step_status"), step_title(BGC_MINING), warnings)
+    if mining_status is not None:
+        statuses[BGC_MINING] = mining_status
 
     if bgc_annotate_json_path and Path(bgc_annotate_json_path).is_file():
         label = step_title(BGC_ANNOTATE)
@@ -716,6 +729,8 @@ def merge_step_reports(
             if not isinstance(metadata, dict):
                 metadata = data["metadata"] = {}
             metadata[BGC_ANNOTATE_STATES_KEY] = bgc_annotate_states(annotate_report, missing_bgcs, missing_genes).model_dump(mode="json")
+            if annotate_report.step_status is not None:
+                statuses[BGC_ANNOTATE] = annotate_report.step_status.model_dump(mode="json")
 
     # (label, report path, list key in the report, field of the BGC it fills)
     reports = (
@@ -731,6 +746,10 @@ def merge_step_reports(
         except (OSError, ValueError) as err:  # ValueError: JSONDecodeError, UnicodeDecodeError, wrong shape
             failures.append(f"{label} report {report} exists but cannot be merged into the dataset: {err}")
             continue
+        # The status level this step recorded (T452), read from the same file.
+        recorded = _validated_step_status(_read_report_status(Path(report)), label, warnings)
+        if recorded is not None:
+            statuses[_STEP_OF_BGC_FIELD[bgc_field]] = recorded
         # The sample's results tree, as the report sees it: the parent of its directory (T138). A drawing the Step 2
         # report names is read only inside it (T245, T248).
         tree = Path(report).parent.parent
@@ -743,7 +762,45 @@ def merge_step_reports(
                 _embed_hint_svgs(record, tree, warnings)
             bgc_map[bid][bgc_field] = record
 
+    if statuses:
+        metadata = data.get("metadata")
+        if not isinstance(metadata, dict):
+            metadata = data["metadata"] = {}
+        metadata[STEP_STATUS_KEY] = statuses
     return Enrichment(data=data, failures=failures, warnings=warnings)
+
+
+#: The key of ``metadata`` that holds the status level of each step that recorded one, by step id, in the dataset the web loads (T452).
+STEP_STATUS_KEY = "step_status"
+
+#: The step that writes the records of each BGC field (``merge_step_reports``).
+_STEP_OF_BGC_FIELD = {
+    "structure_prediction": CHEMICAL_STRUCTURE,
+    "chemical_classification": CHEMICAL_CLASSIFICATION,
+    "bioactivity_properties": BIOACTIVITY_PROPERTIES,
+}
+
+
+def _read_report_status(report: Path) -> Any:
+    """The ``step_status`` of a step report on disk (``None`` for one written before T452, or one that cannot be read: the merge
+    of its records has already reported that)."""
+    try:
+        payload = json.loads(report.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return payload.get("step_status") if isinstance(payload, dict) else None
+
+
+def _validated_step_status(raw: Any, label: str, warnings: list[str]) -> dict[str, Any] | None:
+    """``raw`` (a ``step_status`` as a report holds it) checked against the contract, as the JSON the dataset carries. A status that breaks
+    the contract is a warning and is not merged: the web then says "not recorded", never a level made up from the rest of the report."""
+    if raw is None:
+        return None
+    try:
+        return StepStatus.model_validate(raw).model_dump(mode="json")
+    except ValueError as err:
+        warnings.append(f"{label}: its recorded status level does not follow the contract and is not merged: {err}")
+        return None
 
 
 #: The key of ``metadata`` that holds :class:`BgcAnnotateStates` in the dataset the web loads (T432).
@@ -932,6 +989,29 @@ def write_merged_dataset(
     return enrichment
 
 
+#: How many characters of a recorded service message a tool card quotes (the whole text stays in the report's ``*_warnings``).
+CARD_MESSAGE_CHARS = 240
+
+
+def _first_recorded_message(warnings: Any) -> str | None:
+    """The message of the first warning that is a failure (not a structure withheld on purpose), as the step recorded it, cut for a card.
+
+    T429's finding, folded into T452: the ClassyFire card said ``failed`` with a count and the hosts and not the message the step recorded
+    (HTTP 500 ...), so the Progress page could not say why; the message was only in the log."""
+    for warning in warnings or []:
+        if not isinstance(warning, dict) or warning.get("withheld"):
+            continue
+        message = " ".join(str(warning.get("message") or "").split())
+        if message:
+            return message if len(message) <= CARD_MESSAGE_CHARS else message[: CARD_MESSAGE_CHARS - 1].rstrip() + "…"
+    return None
+
+
+def _with_recorded_message(snippet: str, warnings: Any) -> str:
+    message = _first_recorded_message(warnings)
+    return f"{snippet}. Recorded: {message}" if message else snippet
+
+
 def _report_npclassifier_status(
     job_manager: JobManager, job_id: str, meta: dict[str, Any], chemical_classification_json: Path | None = None
 ) -> None:
@@ -964,7 +1044,10 @@ def _report_npclassifier_status(
             job_id,
             "npclassifier",
             "failed",
-            f"All {failed} SMILES failed in the local NP-Classifier run (see the report's npclassifier_warnings){held}",
+            _with_recorded_message(
+                f"All {failed} SMILES failed in the local NP-Classifier run (see the report's npclassifier_warnings){held}",
+                meta.get("npclassifier_warnings"),
+            ),
             artifact,
         )
     else:
@@ -972,7 +1055,9 @@ def _report_npclassifier_status(
             job_id,
             "npclassifier",
             "completed",
-            f"{classified} BGC(s) classified, {failed} SMILES failed{held}",
+            _with_recorded_message(f"{classified} BGC(s) classified, {failed} SMILES failed{held}", meta.get("npclassifier_warnings"))
+            if failed
+            else f"{classified} BGC(s) classified, {failed} SMILES failed{held}",
             artifact,
         )
 
@@ -1006,16 +1091,26 @@ def _report_classyfire_status(
         )
     elif classified == 0 and failed:
         job_manager.update_tool_status(
-            job_id, "classyfire", "failed", f"All {failed} SMILES unclassified or failed at {hosts}{held}", artifact
+            job_id,
+            "classyfire",
+            "failed",
+            _with_recorded_message(f"All {failed} SMILES unclassified or failed at {hosts}{held}", meta.get("classyfire_warnings")),
+            artifact,
         )
     else:
+        # T462: how many of the classes are of the compound without stereochemistry (the service answered the stereo-free entity)
+        stereo_free = int(meta.get("classyfire_stereo_free", 0) or 0)
+        flat = f" ({stereo_free} of them the class of the compound without stereochemistry)" if stereo_free else ""
+        snippet = (
+            f"{classified} BGC(s) classified{flat}, {failed} SMILES unclassified/failed, "
+            f"{meta.get('classyfire_queries_submitted', 0)} quer(y/ies) submitted, "
+            f"{meta.get('classyfire_cache_hits', 0)} cache hit(s){held}"
+        )
         job_manager.update_tool_status(
             job_id,
             "classyfire",
             "completed",
-            f"{classified} BGC(s) classified, {failed} SMILES unclassified/failed, "
-            f"{meta.get('classyfire_queries_submitted', 0)} quer(y/ies) submitted, "
-            f"{meta.get('classyfire_cache_hits', 0)} cache hit(s){held}",
+            _with_recorded_message(snippet, meta.get("classyfire_warnings")) if failed else snippet,
             artifact,
         )
 
@@ -1158,7 +1253,7 @@ def chemical_structure_command(
     sample_out_dir: Path,
     log_dir: Path,
     cpus: int | None = None,
-    paras: bool = False,
+    paras: bool = True,
 ) -> list[str]:
     """The ``funsuite chemical-structure`` call of a web job (T87), run with ``python`` (``chemical_structure_python``).
 
@@ -1166,7 +1261,8 @@ def chemical_structure_command(
     the RiPP hunter (:data:`CHEMICAL_STRUCTURE_ENGINE`, :data:`CHEMICAL_STRUCTURE_SKIPPED`), the sample's antiSMASH
     directory, and the output-contract paths the Snakemake rule declares. Its own run logs go
     under ``log_dir``. ``--cpus`` is the job's allocation (``None``: every available CPU, T100). ``paras`` (the
-    launcher's PARAS box, opt-in, T243) adds ``--paras --paras-model paras``: the standard model, never another.
+    launcher's PARAS box, ticked by default since T453) passes ``--paras --paras-model paras`` (the standard model, never another),
+    or ``--no-paras`` when the box is unticked: ``funsuite chemical-structure`` asks PARAS unless told not to.
     """
     return [
         str(python),
@@ -1189,7 +1285,7 @@ def chemical_structure_command(
         str(resolve_cpus(cpus)),
         "--log-dir",
         str(log_dir),
-        *(["--paras", "--paras-model", CHEMICAL_STRUCTURE_PARAS_MODEL] if paras else []),
+        *(["--paras", "--paras-model", CHEMICAL_STRUCTURE_PARAS_MODEL] if paras else ["--no-paras"]),
     ]
 
 
@@ -1288,7 +1384,7 @@ def job_parameters(
     icsbgc_skip_cassis: bool,
     deeppk: bool,
     chamois: bool,
-    paras: bool = False,
+    paras: bool = True,
     cupp: bool = False,
 ) -> dict[str, Any]:
     """The thresholds and switches a web job runs with, the record stored as
@@ -1456,11 +1552,15 @@ def job_parameters(
             # The structure routing's two constants (T228, T235; no option anywhere, so the job runs these): copied from the
             # table, with every key it has, never retyped. The mapping's own digests are the Step 2 report's `routing`.
             "routing": defaults("structure_routing"),
-            # PARAS (opt-in, T243): asked or not and, asked, which model, record and code answer (the constants of paras.py).
+            # PARAS (on by default, T243, T453): asked or not and, asked, which model, record and code answer (the constants of paras.py).
             "paras": {"requested": bool(paras), **(_paras_parameters() if paras else {})},
+            # Which of an A domain's calls the structure uses (T453, decision 56): the order, the provisional PARAS floor and the
+            # rule's version, copied from the table, never retyped; a constant of the code, so no option sets it.
+            "substrate_selection": defaults("substrate_selection"),
         },
         CHEMICAL_CLASSIFICATION: {
-            "bgc_mac": {"esm_working_set_mb": esm_mb},
+            # BGC-MAC is opt-in and retired from the web (decision 55, T455): a web job never asks for it.
+            "bgc_mac": {"requested": False},
             # Local run (T191): no setting to tune, so the record names what answers: the pinned
             # upstream code and the model files of the Zenodo record.
             "npclassifier": {
@@ -1843,7 +1943,7 @@ class _AnnotateBranch:
             self.job_id, f"Completed Tool: {label} ({step_position(BGC_ANNOTATE)}) -> {self.output.name} (status {report.status})"
         )
         self.job_manager.update_tool_status(self.job_id, BGC_ANNOTATE_CARD, "completed", bgc_annotate_card(report), str(self.output))
-        self.reporter.complete_step(BGC_ANNOTATE)
+        self.reporter.complete_step(BGC_ANNOTATE, report.step_status)
 
 
 class _OtherBranchFailed(RuntimeError):
@@ -2029,7 +2129,7 @@ def _mark_cards_that_will_not_run(
     skip_corefinder: bool,
     chamois: bool,
     deeppk: bool,
-    paras: bool = False,
+    paras: bool = True,
 ) -> None:
     """Turn the card of every tool this job will not run to ``bypassed``, before Step 1 starts (T122).
 
@@ -2215,7 +2315,7 @@ def _run_chemical_steps(
     )
     _report_chemical_structure_status(job_manager, job_id, report2, chemical_structure_out, chemical_structure_tsv, chemical_structure_svg, chemical_structure_routes)
 
-    reporter.complete_step(CHEMICAL_STRUCTURE)
+    reporter.complete_step(CHEMICAL_STRUCTURE, report2.step_status)
 
     if _branch_ends_after(job_manager, job_id, stop, CHEMICAL_STRUCTURE):
         return False
@@ -2235,7 +2335,6 @@ def _run_chemical_steps(
     chemical_classification_out = sample_out_dir / CHEMICAL_CLASSIFICATION_JSON
     chemical_classification_tsv = sample_out_dir / CHEMICAL_CLASSIFICATION_TSV
 
-    job_manager.update_tool_status(job_id, "bgcmac", "running")
     job_manager.update_tool_status(job_id, "npclassifier", "running")
     job_manager.update_tool_status(job_id, "classyfire", "running")
     if chamois:
@@ -2260,18 +2359,15 @@ def _run_chemical_steps(
         input_path=chemical_structure_out,
         output_path=chemical_classification_out,
         output_tsv=chemical_classification_tsv,
+        bgc_mac=False,  # decision 55 (T455): BGC-MAC is opt-in on the CLI and in Snakemake, never run by a web job
         chamois=chamois,
     )
 
-    mac_count = sum(1 for c in report3.classifications if c.bgc_mac_prediction)
-    job_manager.update_tool_status(
-        job_id, "bgcmac", "completed", f"{mac_count} BGC-MAC attention scored", str(chemical_classification_out)
-    )
     _report_npclassifier_status(job_manager, job_id, report3.metadata, chemical_classification_out)
     _report_classyfire_status(job_manager, job_id, report3.metadata, chemical_classification_out)
     _report_chamois_status(job_manager, job_id, report3.metadata, chemical_classification_out)
 
-    reporter.complete_step(CHEMICAL_CLASSIFICATION)
+    reporter.complete_step(CHEMICAL_CLASSIFICATION, report3.step_status)
 
     if _branch_ends_after(job_manager, job_id, stop, CHEMICAL_CLASSIFICATION):
         return False
@@ -2337,7 +2433,7 @@ def _run_chemical_steps(
     _report_admet_ai_status(job_manager, job_id, report4.metadata, bioactivity_properties_out)
     _report_deeppk_status(job_manager, job_id, report4.metadata, bioactivity_properties_out)
 
-    reporter.complete_step(BIOACTIVITY_PROPERTIES)
+    reporter.complete_step(BIOACTIVITY_PROPERTIES, report4.step_status)
     return True
 
 
@@ -2356,7 +2452,7 @@ def run_pipeline_worker(
     icsbgc_skip_cassis: bool = False,
     deeppk: bool = False,
     chamois: bool = False,
-    paras: bool = False,
+    paras: bool = True,
     cupp: bool = False,
     job_manager: JobManager = global_job_manager,
 ) -> None:
@@ -2377,10 +2473,10 @@ def run_pipeline_worker(
     it nothing is sent and the Deep-PK card is ``bypassed``. ``chamois`` (the launcher's CHAMOIS
     box, off by default; decision 15, T101) runs CHAMOIS in Step 3 (in-process, through its own
     conda env, ``FUNSUITE_CHAMOIS_ENV``; nothing is sent anywhere) and verifies it before Step 1
-    starts; without it no CHAMOIS run happens and its card is ``bypassed``. ``paras`` (the launcher's PARAS box, off by
-    default; T243) adds PARAS's standard model as a fourth A-domain predictor of Step 2 (``--paras``, in the
-    ``funsuite-paras`` env, nothing sent anywhere), verified with the Step 2 interpreter before Step 1 starts; without it
-    its card is ``bypassed``. ``cupp`` (the job's opt-in CUPP option, off by default; T339) adds BGC Annotate's cupp annotator
+    starts; without it no CHAMOIS run happens and its card is ``bypassed``. ``paras`` (the launcher's PARAS box, ticked by
+    default since T453, board decision 56) asks PARAS's standard model about the A domains of Step 2 (``--paras``, in the
+    ``funsuite-paras`` env, nothing sent anywhere), verified with the Step 2 interpreter before Step 1 starts; unticked
+    (``--no-paras``) its card is ``bypassed``. ``cupp`` (the job's opt-in CUPP option, off by default; T339) adds BGC Annotate's cupp annotator
     (CUPP 4.0.0 with its 2023.1 library, local), verified with the other annotators' tools before BGC Mining starts; without
     it the report records cupp ``not_requested``.
 
@@ -2845,7 +2941,7 @@ def launch_pipeline_async(
     icsbgc_skip_cassis: bool = False,
     deeppk: bool = False,
     chamois: bool = False,
-    paras: bool = False,
+    paras: bool = True,
     cupp: bool = False,
     job_manager: JobManager = global_job_manager,
 ) -> str:

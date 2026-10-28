@@ -462,6 +462,42 @@ lines written in the new numbering by T249–T253 were checked one by one. Left 
   `common.smk`). So under `--cores N` Snakemake runs `bgc_annotate` and `chemical_structure` of one sample one after the
   other. They overlap only with a `threads:` override or on a cluster.
 
+### 5.1 Status levels: `complete`, `degraded`, `failed` (T452)
+
+Each step ends with one word for itself. It is written by the step in its own report (`step_status`, `docs/data_dictionary.md` §13), printed
+where the step ends (`PipelineReporter.complete_step`: `⚠ Step 4/5 degraded — Chemical Classification: ClassyFire answered 0 of 4 BGCs (...)`,
+also appended to `<run>/<step id>/step_status.log`), carried by a web job's stage record (`stage_status`) and shown in the web (the Progress stage
+card and the page of each step). Audit C19: ClassyFire classified 0 of 4 SMILES on the Af293 run and the step still ended with its usual success
+line.
+
+| Status | Meaning |
+| --- | --- |
+| `complete` | Every asked tool returned a result for every eligible item. |
+| `degraded` | The output was made, but at least one item lacks a result from an asked tool. |
+| `failed` | No output was made, or a required tool failed. |
+
+- **An item is eligible** when the tool was asked about it. A structure withheld on purpose (a partial structure, or a route that holds no
+  structure: `metadata.withheld`) and a record with no predicted SMILES are not eligible. A tool the run did not ask for (an opt-in tool left off,
+  `--skip-<tool>`) is `not_requested` and never degrades the step.
+- **Nothing is inferred.** The counts and reasons come from what the step already records (`metadata.<tool>_error`, `metadata.withheld`, the structure
+  warnings, BGC Annotate's tool runs, the consolidation's records of the MIBiG search, BiG-SCAPE and CoreFinder). A report written before T452 has
+  no status and the web says "not recorded".
+- **The rule** (`consolidation/models.py` `level_for_tools`): `failed` when a required tool failed (asked, eligible items, none answered: Chemical
+  Structure's structure routing, BGC Annotate's reconciliation) or when not one asked tool answered anything; `degraded` when otherwise some asked tool
+  lacks a result for some eligible item; `complete` otherwise, a step with nothing eligible included (a genome with no BGC is a result). ClassyFire
+  answering none of four SMILES is `degraded` while NP-Classifier answered: the report holds the NP-Classifier and rule classes.
+- **Exit codes are unchanged** and a degraded step is not a failure: Chemical Classification, Bioactivity & Properties, Chemical Structure and BGC
+  Mining exit 0 when degraded, as before. BGC Annotate keeps its exit 1 when an asked annotator failed (its report says `degraded` and the command says it
+  finished with errors; the cache lets a re-run search only the failed annotators, and Snakemake must not go on from a partly annotated report). A step that
+  stops writes no report, so its `failed` is the end-of-step line (`✗ Step 4/5 failed — Chemical Classification: <reason>`), the step's log and the web
+  job's stage record.
+- **REST services** (ClassyFire; Deep-PK) are labelled non-reproducible in the report and the web, with the SHA-256 of the response as received
+  (`RestResponse`). NP-Classifier is local (T191) and is not one.
+- **A `caveat` says what a counted answer is (T462, board decision 57).** A tool entry may carry a sentence about answers it counted as answered; it
+  never changes the level and is appended to the step's summary. ClassyFire's is the one use today: when the service answered the entity of the
+  structure without its stereochemistry for a stereo InChIKey (`matched_on` `stereo_free_inchikey`, `docs/chemical_classification.md` §2.4), the answer
+  counts as answered, keeps its `RestResponse`, and the step says how many BGCs have such a class.
+
 ## 6. Merge train
 
 T250 → T251 → T252 → T253 → T254 is one stacked chain. It is merged to `main` **together with T265 and T266** (the BGC

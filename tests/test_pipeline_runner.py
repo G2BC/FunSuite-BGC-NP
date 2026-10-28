@@ -201,7 +201,8 @@ def worker(tmp_path, monkeypatch):
     jm.create_job(job_id=JOB_ID, sample_name=SAMPLE, input_path=str(upload), output_dir=str(results))
 
     def run(**overrides):
-        options = {"tools": "antismash", "cpus": 1, **overrides}
+        # PARAS is on by default (T453); these jobs are about the other tools, so the fixture turns it off unless a test asks for it
+        options = {"tools": "antismash", "cpus": 1, "paras": False, **overrides}
         pipeline_runner.run_pipeline_worker(
             job_id=JOB_ID,
             sample_name=SAMPLE,
@@ -376,6 +377,8 @@ def _run_steps_3_and_4(
                 Path(output_path).write_text((corrupt or {}).get(step) or json.dumps({key: [record]}))
                 if isinstance(report, Exception):
                     raise report
+                if isinstance(report, SimpleNamespace) and not hasattr(report, "step_status"):
+                    report.step_status = None  # T452: a stand-in report records no level, as a report written before it
                 return report
 
         return Stub
@@ -869,21 +872,27 @@ def _chemical_structure_commands(monkeypatch) -> list[list[str]]:
     return commands
 
 
-def test_paras_is_not_asked_and_its_card_is_bypassed_by_default(worker, monkeypatch):
-    """T243: PARAS is opt-in. A job that did not tick its box passes no --paras, verifies nothing of it, and its card says so."""
+def test_paras_is_on_by_default_and_turned_off_by_the_launchers_box(worker, monkeypatch):
+    """T453, board decision 56: PARAS is ON unless the job says otherwise (the `paras` argument defaults to true, as the HTTP handler's
+    default does); a job whose box was unticked passes --no-paras, verifies nothing of it, and its card says so."""
+    import inspect
+
+    assert inspect.signature(pipeline_runner.run_pipeline_worker).parameters["paras"].default is True
+    assert inspect.signature(pipeline_runner.launch_pipeline_async).parameters["paras"].default is True
+    assert inspect.signature(pipeline_runner.chemical_structure_command).parameters["paras"].default is True
     checked: list[tuple[str, list[str]]] = []
     monkeypatch.setattr(
         pipeline_runner, "_preflight", lambda jm, jid, rep, step, tools, **kw: checked.append((step, list(tools)))
     )
     commands = _chemical_structure_commands(monkeypatch)
-    job, *_ = _run_steps_3_and_4(worker, monkeypatch, SimpleNamespace(predictions=[], metadata={}))
+    job, *_ = _run_steps_3_and_4(worker, monkeypatch, SimpleNamespace(predictions=[], metadata={}), paras=False)
 
     assert job.status == "completed", job.error_message
-    assert [flag for flag in commands[0] if flag.startswith("--paras")] == []
+    assert [flag for flag in commands[0] if flag.startswith("--") and "paras" in flag] == ["--no-paras"]
     assert not any("paras" in tools for _step, tools in checked)
     status, snippet, artifact = _paras_card(job)
     assert (status, snippet, artifact) == ("bypassed", pipeline_runner.PARAS_NOT_REQUESTED, "")
-    assert pipeline_runner.job_parameters(**_parameters_options())["chemical_structure"]["paras"] == {"requested": False}
+    assert pipeline_runner.job_parameters(**_parameters_options(paras=False))["chemical_structure"]["paras"] == {"requested": False}
 
 
 def test_paras_ticked_is_verified_before_bgc_mining_passed_to_chemical_structure_and_reported(worker, monkeypatch):
@@ -932,7 +941,9 @@ def test_the_web_job_never_asks_the_all_substrates_model():
     """The all-substrates model (about 7.3 GB of memory) is a `--paras-model` / `chemical_structure.paras.model` choice only (T243)."""
     command = pipeline_runner.chemical_structure_command(Path("/py"), Path("c.json"), Path("out"), Path("logs"), 2, paras=True)
     assert command[command.index("--paras-model") + 1] == pipeline_runner.CHEMICAL_STRUCTURE_PARAS_MODEL == "paras"
-    assert "--paras" not in pipeline_runner.chemical_structure_command(Path("/py"), Path("c.json"), Path("out"), Path("logs"), 2)
+    off = pipeline_runner.chemical_structure_command(Path("/py"), Path("c.json"), Path("out"), Path("logs"), 2, paras=False)
+    assert "--paras" not in off and "--paras-model" not in off and off[-1] == "--no-paras"
+    assert "--no-paras" not in command  # on by default (T453)
 
 
 def _parameters_options(**overrides):
@@ -976,8 +987,10 @@ def test_chamois_card_is_bypassed_as_not_requested_by_default(worker, monkeypatc
     assert status == "bypassed" and snippet.startswith("Not requested") and "did not run" in snippet
     assert artifact == ""
     assert not any("CHAMOIS was requested" in line for line in job.logs)
-    # Step 3 verifies its own tools without CHAMOIS, and nothing verifies it before Step 1.
-    assert ("chemical_classification", ["bgc_mac_map", "npclassifier", "classyfire"]) in checked
+    # Step 3 verifies its own tools without CHAMOIS, and nothing verifies it before Step 1. BGC-MAC is no web tool (decision 55,
+    # T455): the job never asks for it, so its assets are not a pre-flight requirement of a web job either.
+    assert ("chemical_classification", ["npclassifier", "classyfire"]) in checked
+    assert called[3]["bgc_mac"] is False
     assert not any("chamois" in tools for _step, tools in checked)
 
 
@@ -1001,7 +1014,8 @@ def test_chamois_ticked_runs_chemical_classification_with_it_and_reports_what_ha
     # Verified before BGC Mining starts (not after hours of mining), after BGC Annotate's annotators (none built, T266), and
     # again with the tools of Chemical Classification.
     assert checked[0][0] == "bgc_mining" and checked[1] == ("bgc_annotate", _bgc_annotate_tools()) and checked[2] == ("chemical_classification", ["chamois"])
-    assert ("chemical_classification", ["bgc_mac_map", "npclassifier", "classyfire", "chamois"]) in checked
+    assert ("chemical_classification", ["npclassifier", "classyfire", "chamois"]) in checked
+    assert called[3]["bgc_mac"] is False
     assert any("CHAMOIS was requested" in line and "nothing is sent anywhere" in line for line in job.logs)
     status, snippet, artifact = _chamois_card(job)
     assert status == "completed"
@@ -1097,6 +1111,7 @@ def test_chemical_structure_runs_funsuite_chemical_structure_with_the_raichu_env
         "--svg-dir", str(sample_dir / "chemical_structure" / "raichu"),
         "--cpus", "1",  # the job's allocation (T100): the `cpus` this job was started with
         "--log-dir", str(log_dir),
+        "--no-paras",  # the fixture turns PARAS off (on by default since T453)
     ]
     assert log_dir.name == "chemical_structure"
     env = dict(line.split("=", 1) for line in (prefix / "env.txt").read_text().splitlines() if "=" in line)
@@ -1412,6 +1427,21 @@ def test_chemical_classification_and_bioactivity_properties_cards_say_a_fragment
     assert "nothing was sent" in tools["deeppk"].log_snippet and "2 partial structure(s) withheld" in tools["deeppk"].log_snippet
 
 
+def test_the_classyfire_card_says_how_many_classes_are_of_the_compound_without_stereochemistry():
+    """T462: the card quotes the report's count; a run with none says nothing more than before."""
+    jm = JobManager()
+    jm.create_job(job_id="j", sample_name=SAMPLE, input_path="in", output_dir="out")
+    base = {"classyfire_unique_smiles": 4, "classyfire_classified": 2, "classyfire_warnings": [{"message": "no entity"}] * 2}
+    pipeline_runner._report_classyfire_status(jm, "j", {**base, "classyfire_stereo_free": 2})
+    card = jm.get_job("j").tools["classyfire"]
+    assert card.status == "completed"
+    assert card.log_snippet.startswith("2 BGC(s) classified (2 of them the class of the compound without stereochemistry), 2 SMILES unclassified/failed")
+    pipeline_runner._report_classyfire_status(jm, "j", {**base, "classyfire_stereo_free": 0})
+    assert "without stereochemistry" not in jm.get_job("j").tools["classyfire"].log_snippet
+    pipeline_runner._report_classyfire_status(jm, "j", base)  # a report with no count (older)
+    assert jm.get_job("j").tools["classyfire"].log_snippet.startswith("2 BGC(s) classified, 2 SMILES")
+
+
 def test_chemical_structure_cards_are_the_job_manager_chemical_structure_stages():
     """The runner fills exactly the Chemical Structure cards a job has, and the matcher's card carries its own
     tool id, never the name of the upstream MASPR wrapper (T68)."""
@@ -1483,8 +1513,9 @@ def test_cards_of_what_the_job_will_not_run_are_bypassed_before_bgc_mining_start
     assert seen["chamois"] == ("bypassed", pipeline_runner.CHAMOIS_NOT_REQUESTED)
     assert seen["deeppk"] == ("bypassed", pipeline_runner.DEEPPK_NOT_REQUESTED)
     # What will run later waits: pending, not running.
-    for tool in ("consensus", "bigscape", "tractability", "bgcmac", "pikachu"):
+    for tool in ("consensus", "bigscape", "tractability", "npclassifier", "pikachu"):
         assert seen[tool][0] == "pending", tool
+    assert "bgcmac" not in seen  # BGC-MAC is retired from the web (decision 55, T455): no card
 
 
 def test_an_opt_in_tool_that_was_asked_for_is_not_bypassed_up_front(worker, monkeypatch):
@@ -2193,7 +2224,8 @@ def test_the_cpus_and_the_esm_limit_are_what_the_steps_use(monkeypatch):
     monkeypatch.setenv("FUNSUITE_BGC_MAC_MAP_ESM_MB", "6000")
     record = _parameters()
     assert record["chemical_structure"]["bgc_map"] == {"esm_working_set_mb": 6000}
-    assert record["chemical_classification"]["bgc_mac"] == {"esm_working_set_mb": 6000}
+    # BGC-MAC is opt-in and no web job asks for it (decision 55, T455): the record says so, and carries no ESM limit for it.
+    assert record["chemical_classification"]["bgc_mac"] == {"requested": False}
 
 
 def test_the_record_states_what_the_default_antismash_profile_passes():
@@ -2278,7 +2310,7 @@ def test_a_job_records_its_thresholds_in_the_dataset_bgc_mining_wrote_and_change
         "BiG-SCAPE": ["upstream:big-scape@2.0.3"],
         "f-BGM": ["upstream:f-bgm@1d5430b"],
     }
-    assert parameters == _parameters(mining_tools=["antismash"], cpus=1)
+    assert parameters == _parameters(mining_tools=["antismash"], cpus=1, paras=False)
     assert parameters["source"] == "funsuite-web" and "documented default" in parameters["basis"]
 
 
@@ -3159,7 +3191,8 @@ def test_a_cancel_while_both_run_stops_both_subprocesses_and_starts_nothing_afte
     # Their cards say why they stopped; nothing after them started (Chemical Classification's stub would fail the job).
     assert (job.tools["bgc_annotate"].status, job.tools["bgc_annotate"].log_snippet) == ("stopped", CANCELLED_SNIPPET)
     assert set(_cards(job).values()) == {("stopped", CANCELLED_SNIPPET, "")}
-    assert {job.tools[t].status for t in ("bgcmac", "npclassifier", "classyfire", "pikachu", "admet_ai")} == {"pending"}
+    assert {job.tools[t].status for t in ("npclassifier", "classyfire", "pikachu", "admet_ai")} == {"pending"}
+    assert "bgcmac" not in job.tools
     assert job.running_stages == ["bgc-annotate", "chemical-structure"]  # where the job stopped
     log = "\n".join(job.logs)
     assert "Stopping the job's 2 running subprocess(es) now, with the tools they started" in log
@@ -3204,7 +3237,7 @@ def test_a_cancel_during_a_step_of_this_process_stops_bgc_annotate_at_once_and_t
     assert _gone(_pid(annotate_pid)), "the BGC Annotate worker outlived the cancel"
     assert (job.tools["bgc_annotate"].status, job.tools["bgc_annotate"].log_snippet) == ("stopped", CANCELLED_SNIPPET)
     assert 3 in written and 4 not in written  # Chemical Classification ended first; Bioactivity & Properties never started
-    assert job.tools["bgcmac"].status == "completed"
+    assert "bgcmac" not in job.tools  # retired from the web (decision 55, T455)
     log = "\n".join(job.logs)
     assert "Stopping the job's 1 running subprocess(es) now" in log
     assert "BGC Annotate was stopped: the job was cancelled." in log

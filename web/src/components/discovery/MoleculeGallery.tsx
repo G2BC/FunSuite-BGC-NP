@@ -2,7 +2,10 @@ import React, { useState } from 'react';
 import { Atom, Copy, Check, ArrowUpRight, Info } from 'lucide-react';
 import { ConsolidatedBGC } from '../../types/bgc';
 import { topBioactivityScore } from '../../utils/bioactivityScores';
+import { BgcMapCaveat } from '../common/BgcMapCaveat';
 import { ToolStateCell } from '../common/ToolStateNote';
+import { StereoFreeClassCaption } from '../common/ClassyFireMatchNote';
+import { showsStereoFreeClass } from '../../utils/classyfireMatch';
 import { diagramMissingReason } from '../../utils/chemicalStructureRecord';
 import { isPartialStructure } from '../../utils/structureCompleteness';
 import { naturalSize, structureImageSrc } from '../../utils/structureSvg';
@@ -64,6 +67,9 @@ export const MoleculeGallery: React.FC<MoleculeGalleryProps> = ({ bgcs, onInspec
           Click any molecule to inspect the full BGC and genomic track
         </span>
       </div>
+
+      {/* the user's decision of 2026-10-28 (T455): a BGC-MAP tile is never shown without what is known of its correctness; said once for the gallery */}
+      {moleculeBgcs.some((b) => b.structure_prediction?.bgc_map_match_score != null) && <BgcMapCaveat />}
 
       {/* Grid of Molecule Cards */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
@@ -176,6 +182,8 @@ export const MoleculeGallery: React.FC<MoleculeGalleryProps> = ({ bgcs, onInspec
                     {cc?.npclassifier_class || cc?.classyfire_class || cc?.scaffold_family || 'Partial structure (not classified)'}
                   </div>
                 )}
+                {/* T462: the class printed is ClassyFire's and the service answered the compound without its stereochemistry */}
+                {showsStereoFreeClass(cc) && <StereoFreeClassCaption />}
               </div>
 
               {/* Bottom Metrics Bar: a tile for each value; BGC-MAP's tile names its state when it has no score (T430) */}

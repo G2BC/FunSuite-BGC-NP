@@ -1048,13 +1048,19 @@ def test_npclassifier_is_a_known_chemical_classification_tool_gated_on_its_local
     )
 
     assert "npclassifier" in KNOWN_TOOLS and "npclassifier" not in REST_SETTINGS_TOOLS
-    # CHAMOIS (T51) is opt-in (decision 15, T101): Step 3 verifies it only when the run asks for it.
-    assert required_tools_for_step("chemical_classification") == ["bgc_mac_map", "npclassifier", "classyfire"]
-    assert required_tools_for_step("chemical_classification", chamois=True) == ["bgc_mac_map", "npclassifier", "classyfire", "chamois"]
-    assert required_tools_for_step("chemical_classification", skip_bgc_mac=True) == ["npclassifier", "classyfire"]
-    assert required_tools_for_step("chemical_classification", skip_npclassifier=True) == ["bgc_mac_map", "classyfire"]
-    assert required_tools_for_step("chemical_classification", skip_bgc_mac=True, skip_npclassifier=True) == ["classyfire"]
-    assert required_tools_for_step("chemical_classification", skip_bgc_mac=True, skip_npclassifier=True, skip_classyfire=True) == []
+    # CHAMOIS (T51) is opt-in (decision 15, T101) and BGC-MAC is opt-in too (decision 55, T455): Step 3 verifies each only
+    # when the run asks for it.
+    assert required_tools_for_step("chemical_classification") == ["npclassifier", "classyfire"]
+    assert required_tools_for_step("chemical_classification", bgc_mac=True) == ["bgc_mac_map", "npclassifier", "classyfire"]
+    assert required_tools_for_step("chemical_classification", chamois=True) == ["npclassifier", "classyfire", "chamois"]
+    assert required_tools_for_step("chemical_classification", bgc_mac=True, chamois=True) == [
+        "bgc_mac_map", "npclassifier", "classyfire", "chamois"
+    ]
+    assert required_tools_for_step("chemical_classification", bgc_mac=True, skip_npclassifier=True) == ["bgc_mac_map", "classyfire"]
+    assert required_tools_for_step("chemical_classification", skip_npclassifier=True) == ["classyfire"]
+    assert required_tools_for_step("chemical_classification", skip_npclassifier=True, skip_classyfire=True) == []
+    with pytest.raises(TypeError):
+        required_tools_for_step("chemical_classification", skip_bgc_mac=True)  # the pre-decision-55 spelling is gone
     with pytest.raises(TypeError):
         required_tools_for_step("chemical_classification", skip_chamois=True)  # the old spelling is gone
 
@@ -1175,14 +1181,14 @@ def test_required_tools_for_step() -> None:
     assert required_tools_for_step("chemical_structure", engine="antismash", skip_bgc_map=True) == []
     assert required_tools_for_step("chemical_structure", skip_raichu=True, skip_bgc_map=True) == ["stachelhaus_nn"]
     # CHAMOIS (T51) joins Step 3 only when the run asks for it (opt-in, decision 15, T101).
-    assert required_tools_for_step("chemical_classification") == ["bgc_mac_map", "npclassifier", "classyfire"]
-    assert required_tools_for_step("chemical_classification", chamois=True) == ["bgc_mac_map", "npclassifier", "classyfire", "chamois"]
-    assert required_tools_for_step("chemical_classification", skip_bgc_mac=True, chamois=True) == ["npclassifier", "classyfire", "chamois"]
-    assert required_tools_for_step("chemical_classification", skip_bgc_mac=True, skip_npclassifier=True, chamois=True) == ["classyfire", "chamois"]
+    assert required_tools_for_step("chemical_classification") == ["npclassifier", "classyfire"]
+    assert required_tools_for_step("chemical_classification", bgc_mac=True, chamois=True) == ["bgc_mac_map", "npclassifier", "classyfire", "chamois"]
+    assert required_tools_for_step("chemical_classification", chamois=True) == ["npclassifier", "classyfire", "chamois"]
+    assert required_tools_for_step("chemical_classification", skip_npclassifier=True, chamois=True) == ["classyfire", "chamois"]
     assert required_tools_for_step(
-        "chemical_classification", skip_bgc_mac=True, skip_npclassifier=True, skip_classyfire=True, chamois=True
+        "chemical_classification", skip_npclassifier=True, skip_classyfire=True, chamois=True
     ) == ["chamois"]
-    assert required_tools_for_step("chemical_classification", skip_bgc_mac=True, skip_npclassifier=True, skip_classyfire=True) == []
+    assert required_tools_for_step("chemical_classification", skip_npclassifier=True, skip_classyfire=True) == []
     # Deep-PK is opt-in (decision 15, T95): a run that sends nothing has nothing to verify.
     assert required_tools_for_step("bioactivity_properties") == ["bioactivity_properties", "admet_ai"]
     assert required_tools_for_step("bioactivity_properties", skip_admet_ai=True) == ["bioactivity_properties"]
@@ -1575,6 +1581,7 @@ ASSET_ROOTS = [
     ("FUNSUITE_DBCAN_DIR", "dbcan:dbcan_root", "third_party", "dbcan"),
     ("FUNSUITE_MEROPS_DIR", "merops_db:merops_root", "third_party", "merops"),
     ("FUNSUITE_TCDB_DIR", "tcdb_db:tcdb_root", "third_party", "tcdb"),
+    ("FUNSUITE_TAXDUMP_DIR", "taxonomy:taxdump_root", "third_party", "taxdump"),
 ]
 
 

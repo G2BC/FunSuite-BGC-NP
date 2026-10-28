@@ -17,11 +17,11 @@ import { shortToolName, stageCards, stageRuns, stageState } from './progressCard
 /**
  * The cards whose line the completion text always prints when the job has the card: the ones that carry what a step produced
  * (the consolidated dataset, BGC Annotate's report, the routing with its count of BGCs and structures, RAIChU's structures,
- * BGC-MAC's classes, PIKAChU's molecular weights). `completionSummary.test.mjs` reads `job_manager.py` and fails an id the
+ * PIKAChU's molecular weights). `completionSummary.test.mjs` reads `job_manager.py` and fails an id the
  * server does not list. An opt-in card the job asked for (not `bypassed`) and any card that failed or was stopped are printed
  * too, from the card itself (`isShown`), so a tool added to the runner needs no change here.
  */
-export const RESULT_CARD_IDS: readonly string[] = ['consensus', 'bgc_annotate', 'tractability', 'raichu', 'bgcmac', 'pikachu'];
+export const RESULT_CARD_IDS: readonly string[] = ['consensus', 'bgc_annotate', 'tractability', 'raichu', 'paras', 'pikachu'];
 
 /** What a finished card with no summary line says: the card is finished, and records nothing more. */
 export const FINISHED_NO_SUMMARY = 'finished; the card records no summary line';
@@ -164,12 +164,18 @@ export interface CompletionHeading {
  * A card that failed gives "Execution Finished, N tool(s) failed" (singular or plural by the count), with the warnings added when
  * the job has both.
  */
-export function completionHeading(warnings: number, failedCards: number): CompletionHeading {
+export function completionHeading(warnings: number, failedCards: number, degradedSteps = 0): CompletionHeading {
   const hasWarnings = warnings > 0;
   const warningCount = counted(warnings, 'warning', 'warnings');
+  const degraded = counted(degradedSteps, 'step', 'steps');
   if (failedCards > 0) {
-    const heading = `Execution Finished, ${counted(failedCards, 'tool', 'tools')} failed${hasWarnings ? `, With ${warningCount}` : ''}`;
+    const heading = `Execution Finished, ${counted(failedCards, 'tool', 'tools')} failed${degradedSteps > 0 ? `, ${degraded} degraded` : ''}${hasWarnings ? `, With ${warningCount}` : ''}`;
     return { tone: 'attention', badge: 'Pipeline Complete With Failures', dialog: heading, banner: heading };
+  }
+  // T452: a step that recorded the level degraded (or failed) is never worded under a success heading, though no card failed.
+  if (degradedSteps > 0) {
+    const heading = `Execution Finished, ${degraded} degraded${hasWarnings ? `, With ${warningCount}` : ''}`;
+    return { tone: 'attention', badge: 'Pipeline Complete With Degraded Steps', dialog: heading, banner: heading };
   }
   if (hasWarnings) {
     return {

@@ -155,6 +155,7 @@ from .structure_completeness import (
     completeness_from_record,
     is_partial,
 )
+from .step_status import bioactivity_status
 from .tool_scope import (
     BIOACTIVITY_PROPERTIES_COMPOUND_TOOLS,
     carried_route,
@@ -802,6 +803,13 @@ class BioactivityPropertiesPredictor:
                 "deeppk_profiles": with_deeppk,
                 "not_computed": never_computed + list(BIOACTIVITY_SCORE_FIELDS) + ["predicted_targets"],
             },
+        )
+
+        # The step's status level (T452): complete, degraded or failed, from what this run recorded above.
+        report.step_status = bioactivity_status(report)
+        log.log(
+            logging.INFO if report.step_status.level == "complete" else logging.WARNING,
+            "Bioactivity & Properties %s: %s", report.step_status.level, report.step_status.summary,
         )
 
         # Write JSON report

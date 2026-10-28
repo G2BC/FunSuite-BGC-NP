@@ -451,7 +451,7 @@ CONSOLIDATION_CONFIG_KEYS = (
 BGC_ANNOTATE_CONFIG_KEYS = ("strategy", "cupp", "threads", "mem_mb", "time_min")
 #: Keys of the `bgc_annotate.cupp:` section: the opt-in switch (T339).
 BGC_ANNOTATE_CUPP_KEYS = ("enabled",)
-#: Keys of the `chemical_structure.paras:` section: the opt-in switch and the model.
+#: Keys of the `chemical_structure.paras:` section: the on/off switch (on by default since T453) and the model.
 CHEMICAL_STRUCTURE_PARAS_KEYS = ("enabled", "model")
 #: Keys of every config section that is a mapping, by its path (a nested section such as
 #: `chemical_structure.paras` has its own entry): exactly what the workflow reads in it, that is the
@@ -514,7 +514,8 @@ CONFIG_SECTION_KEYS = {
         *RULE_CONFIG_KEYS,
     ),
     "chemical_structure.paras": CHEMICAL_STRUCTURE_PARAS_KEYS,
-    "chemical_classification": ("method", "chamois", *RULE_CONFIG_KEYS),
+    "chemical_classification": ("method", "bgc_mac", "chamois", *RULE_CONFIG_KEYS),
+    "chemical_classification.bgc_mac": ("enabled",),
     "chemical_classification.chamois": ("enabled",),
     "bioactivity_properties": ("model", "admet_ai", *RULE_CONFIG_KEYS),
     "bioactivity_properties.admet_ai": ("enabled",),
@@ -807,7 +808,7 @@ PARAS_MODEL_KEYS = ("paras", "paras-all-substrates", "parasect", "parasect-bacte
 
 
 def _check_chemical_structure_paras():
-    """`chemical_structure.paras` (T243, opt-in): the model one of PARAS_MODEL_KEYS. An unknown model stops the
+    """`chemical_structure.paras` (T243; on by default since T453): the model one of PARAS_MODEL_KEYS. An unknown model stops the
     workflow when it is parsed, instead of a job that fails after BGC Mining; a section that is not a mapping of
     `enabled` and `model`, or holds another key, was refused before (`_check_config_keys`, T367).
     """

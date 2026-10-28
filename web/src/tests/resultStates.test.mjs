@@ -10,6 +10,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { createServer } from 'vite';
+import { BGC_MAP_TRAINING_CAVEAT } from '../utils/bgcMapCaveat.ts';
 import { emptyComponents, fullText, parseHtml } from './htmlReader.mjs';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -75,7 +76,6 @@ const bgcOf = (scenario, id) => scenarios[scenario].bgcs.find((b) => b.consolida
 describe('a result component with nothing to show is not drawn at all (T429)', () => {
   const NONE = {
     'components/classification/ChemotaxonomyTree.tsx': ['ChemotaxonomyTree', { classification: null, consensusClass: 'NRPS' }],
-    'components/classification/BgcMacProbabilityBar.tsx': ['BgcMacProbabilityBar', { classification: null, consensusClass: 'NRPS' }],
     'components/classification/ChamoisClassesCard.tsx': ['ChamoisClassesCard', { classification: null }],
     'components/bioactivity/BioactivityRadar.tsx': ['BioactivityRadar', { bioactivity: null, bgcId: 'B' }],
     'components/bioactivity/PhysicochemicalMetrics.tsx': ['PhysicochemicalMetrics', { bioactivity: null }],
@@ -95,7 +95,6 @@ describe('a result component with nothing to show is not drawn at all (T429)', (
     const bp = b.bioactivity_properties;
     for (const [file, name, props] of [
       ['components/classification/ChemotaxonomyTree.tsx', 'ChemotaxonomyTree', { classification: cc, consensusClass: b.consensus_class }],
-      ['components/classification/BgcMacProbabilityBar.tsx', 'BgcMacProbabilityBar', { classification: cc, consensusClass: b.consensus_class }],
       ['components/classification/ChamoisClassesCard.tsx', 'ChamoisClassesCard', { classification: cc }],
       ['components/bioactivity/BioactivityRadar.tsx', 'BioactivityRadar', { bioactivity: bp, bgcId: b.consolidated_id }],
       ['components/bioactivity/PhysicochemicalMetrics.tsx', 'PhysicochemicalMetrics', { bioactivity: bp }],
@@ -109,13 +108,8 @@ describe('a result component with nothing to show is not drawn at all (T429)', (
 
   it('draws the sample-level charts only when some cluster has a value', async () => {
     const empty = contextOf('cfdown');
-    assert.strictEqual(await render('components/discovery/BgcMacEnsembleChart.tsx', 'BgcMacEnsembleChart', { bgcs: scenarios.skipall.bgcs }, empty), '');
     assert.strictEqual(await render('components/discovery/GenomeBioactivityRadar.tsx', 'GenomeBioactivityRadar', { bgcs: scenarios.cfdown.bgcs }, empty), '');
     assert.strictEqual(await render('components/discovery/ChemicalSpaceScatter.tsx', 'ChemicalSpaceScatter', { bgcs: scenarios.skipall.bgcs.map((b) => ({ ...b, bioactivity_properties: { ...b.bioactivity_properties, qed: null } })), onInspectBgc: () => {} }, empty), '');
-    // and draws one when BGC-MAC scored clusters (the older report that ran it for 6 of 9)
-    const chart = await render('components/discovery/BgcMacEnsembleChart.tsx', 'BgcMacEnsembleChart', { bgcs: scenarios.mac.bgcs }, empty);
-    assert.match(chart, /6 Clusters/);
-    assert.deepStrictEqual(emptyComponents(chart), []);
   });
 });
 
@@ -132,8 +126,7 @@ describe('the Chemical Classification and Bioactivity & Properties tabs name eve
     assert.ok(text.includes(recorded), 'the producer\'s own message, verbatim');
     assert.match(text, /\(HTTP 500\)/);
     assert.match(text, /NPClassifier Ontology/, 'the answered service keeps its card');
-    assert.match(text, /BGC-MAC\s+Skipped/);
-    assert.match(text, /skipped \(--skip-bgc-mac\)/);
+    assert.doesNotMatch(html, /BGC-?MAC/i, 'BGC-MAC is retired from the web (decision 55): its reason, recorded in this dataset, is not shown');
     assert.deepStrictEqual(emptyComponents(html), []);
   });
 
@@ -154,18 +147,22 @@ describe('the Chemical Classification and Bioactivity & Properties tabs name eve
     assert.match(text, /ClassyFire\s+Not asked/);
     assert.ok(text.includes(bgcOf('cfdown', CLASS_ONLY).chemical_classification.metadata.withheld.classyfire));
     assert.strictEqual((html.match(/data-testid="tool-states-list"/g) || []).length, 1, 'one box');
-    assert.doesNotMatch(html, /Hierarchical Natural Product Chemotaxonomy|BGC-MAC Deep Learning Attention Ensemble/, 'no card for a tool that gave nothing');
+    assert.doesNotMatch(html, /Hierarchical Natural Product Chemotaxonomy/, 'no card for a tool that gave nothing');
     assert.deepStrictEqual(emptyComponents(html), []);
   });
 
-  it('says BGC-MAC could not run for a cluster, with the producer\'s warning, and an older report\'s missing reason as such', async () => {
-    const failed = fullText(parseHtml(await renderTab('classification', 'cfdown_macfail', GLIOTOXIN_LIKE)));
-    assert.match(failed, /BGC-MAC\s+Failed/);
-    assert.match(failed, /no region GenBank file located by its coordinates/);
-    const older = await renderTab('classification', 'mac', 'BGC_002_NC_007199.1');
-    assert.match(fullText(parseHtml(older)), /BGC-MAC\s+No answer\s+The record gives no reason\./);
-    const scored = await renderTab('classification', 'mac', 'BGC_003_NC_007199.1');
-    assert.match(scored, /BGC-MAC Deep Learning Attention Ensemble/);
+  it('shows nothing of BGC-MAC for a dataset that carries its values, its failures or its skip (decision 55, T455)', async () => {
+    // three REAL datasets written by runs that ran BGC-MAC: 6 of 9 clusters scored (`mac`), every one failed (`cfdown_macfail`), every one skipped
+    // (`skipall`). The records load unchanged and the tab says nothing about BGC-MAC: no card, no state row, no word.
+    for (const scenario of ['mac', 'cfdown_macfail', 'skipall']) {
+      const scored = scenarios[scenario].bgcs.filter((b) => b.chemical_classification?.bgc_mac_prediction || 'bgc_mac_error' in (b.chemical_classification?.metadata ?? {}));
+      assert.ok(scored.length > 0, `${scenario} carries BGC-MAC values or reasons`);
+      for (const b of scenarios[scenario].bgcs) {
+        const html = await renderTab('classification', scenario, b.consolidated_id);
+        assert.doesNotMatch(html, /BGC-?MAC/i, `${scenario} ${b.consolidated_id}`);
+        assert.deepStrictEqual(emptyComponents(html), [], `${scenario} ${b.consolidated_id}`);
+      }
+    }
   });
 
   it('lists the Bioactivity & Properties tools of a cluster with no structure, skipped ADMET-AI, and the unwired scores', async () => {
@@ -199,33 +196,32 @@ describe('the Chemical Classification and Bioactivity & Properties pages say eac
   const CC = 'chemical-classification';
   const BIO = 'bioactivity-properties';
 
-  it('names the failed ClassyFire once at page level with its reason, and leaves BGC-MAC\'s empty chart out', async () => {
+  it('names the failed ClassyFire once at page level with its reason', async () => {
     const html = await page('cfdown', CC);
     const text = fullText(parseHtml(html));
     assert.strictEqual((html.match(/data-testid="tool-states-panel"/g) || []).length, 1);
     assert.match(text, /ClassyFire\s+Failed/);
     assert.ok(text.includes(bgcOf('cfdown', GLIOTOXIN_LIKE).chemical_classification.metadata.classyfire_error));
-    assert.match(text, /BGC-MAC\s+Skipped/);
+    assert.doesNotMatch(html, /BGC-?MAC/i, 'BGC-MAC is retired from the web (decision 55)');
     assert.match(text, /Not requested \(opt-in\): CHAMOIS/);
     assert.strictEqual((text.match(/GUSRNCDVNLCVEM-CENBSLRLSA-N/g) || []).length, 2, 'the long message is said once (it names its InChIKey twice), not in every row');
-    assert.doesNotMatch(html, /BGC-MAC Deep Learning Distribution/);
-    assert.doesNotMatch(text, /BGC-MAC Prediction/, 'a column nobody filled is not drawn');
     assert.deepStrictEqual(emptyComponents(html), []);
   });
 
-  it('draws the BGC-MAC chart and column when BGC-MAC scored some clusters, with a state word in the cells of the others', async () => {
-    const html = await page('mac', CC);
-    assert.match(html, /BGC-MAC Deep Learning Distribution/);
-    assert.match(html, /BGC-MAC Prediction/);
-    assert.match(html, /data-state-cell="no_answer"/);
-    assert.match(html, /aria-describedby="tool-state-chemical-classification-bgc-mac"/);
-    assert.match(html, /id="tool-state-chemical-classification-bgc-mac"/, 'the cell points at a row that exists');
-    assert.deepStrictEqual(emptyComponents(html), []);
+  it('draws no BGC-MAC chart, column, state row or word for a dataset where BGC-MAC scored some clusters (decision 55, T455)', async () => {
+    for (const scenario of ['mac', 'cfdown_macfail', 'skipall']) {
+      for (const focus of [CC, BIO, 'all']) {
+        const html = await page(scenario, focus);
+        assert.doesNotMatch(html, /BGC-?MAC/i, `${scenario} ${focus}`);
+        assert.doesNotMatch(html, /tool-state-chemical-classification-bgc-mac|data-tool="bgc_mac"/, `${scenario} ${focus}`);
+        assert.deepStrictEqual(emptyComponents(html), [], `${scenario} ${focus}`);
+      }
+    }
   });
 
   it('says every tool was skipped, once each, when the run skipped them all', async () => {
     const text = fullText(parseHtml(await page('skipall', CC)));
-    for (const tool of ['NP-Classifier', 'ClassyFire', 'BGC-MAC']) assert.match(text, new RegExp(`${tool}\\s+Skipped`), tool);
+    for (const tool of ['NP-Classifier', 'ClassyFire']) assert.match(text, new RegExp(`${tool}\\s+Skipped`), tool);
     const bio = fullText(parseHtml(await page('skipall', BIO)));
     assert.match(bio, /ADMET-AI\s+Skipped/);
   });
@@ -274,9 +270,9 @@ describe('The detector can fail: it names each kind of empty component (T429)', 
     ['an empty table body', '<table><thead><tr><th scope="col">A</th></tr></thead><tbody></tbody></table>', 'a table with only its header'],
     ['a list with no item', '<ul class="space-y-2"></ul>', 'empty <ul>'],
     ['an empty row of chips', '<div class="flex flex-wrap gap-2"></div>', 'an empty row of chips'],
-    ['a card with only its title', card('<h4>BGC-MAC Deep Learning Distribution</h4>'), 'a card with only its title'],
+    ['a card with only its title', card('<h4>Class Distribution</h4>'), 'a card with only its title'],
     ['a card with a title and an icon', card('<h4>Radar</h4><svg><path d="M0"></path></svg>'), 'a card with only its title'],
-    ['a chart of 0 clusters', card('<h4>BGC-MAC</h4><span>0 Clusters</span>'), 'a card whose only content is a placeholder'],
+    ['a chart of 0 clusters', card('<h4>Class chart</h4><span>0 Clusters</span>'), 'a card whose only content is a placeholder'],
     ['six tiles of N/A', card('<h4>Physicochemical</h4><div>—</div><div>N/A</div><div>N/A</div>'), 'a card whose only content is a placeholder'],
     ['the old BGC-MAC sentence', '<p>No BGC-MAC attention predictions recorded for this dataset.</p>', 'the empty-state sentence of a replaced component'],
     ['an N/A tile', '<div>MW N/A</div>', 'the empty-state sentence of a replaced component'],
@@ -287,7 +283,7 @@ describe('The detector can fail: it names each kind of empty component (T429)', 
     });
   }
   it('does not flag a card with a note, a table with a row, or a list with an item', () => {
-    assert.deepStrictEqual(emptyComponents(card('<h4>Tools</h4><p>Skipped: skipped (--skip-bgc-mac)</p>')), []);
+    assert.deepStrictEqual(emptyComponents(card('<h4>Tools</h4><p>Skipped: skipped (--skip-classyfire)</p>')), []);
     assert.deepStrictEqual(emptyComponents('<table><thead><tr><th scope="col">A</th></tr></thead><tbody><tr><td>1</td></tr></tbody></table>'), []);
     assert.deepStrictEqual(emptyComponents('<ul><li>ClassyFire Failed</li></ul>'), []);
   });
@@ -349,7 +345,7 @@ describe('the Chemical Structure page says each tool\'s state once and draws no 
     assert.match(html, /data-state-cell="skipped"/);
     assert.match(html, /aria-describedby="tool-state-chemical-structure-bgc-map"/);
     assert.match(html, /id="tool-state-chemical-structure-bgc-map"/);
-    assert.match(text, /Not requested \(opt-in\): PARAS/);
+    assert.match(text, /Turned off \(on by default\): PARAS/);
     assert.strictEqual(sBgc('skipmap', ASSEMBLED).structure_prediction.metadata.bgc_map_error, 'skipped (--skip-bgc-map)');
   });
 
@@ -394,10 +390,10 @@ describe('the Chemical Structure page says each tool\'s state once and draws no 
   });
 
   it('says in one line which opt-in tool was not requested, and shows PARAS as a row when it was', async () => {
-    assert.match(panelText(await page('older')), /Not requested \(opt-in\): PARAS \(A-domain predictor\)\. The run did not ask for it/);
+    assert.match(panelText(await page('older')), /Turned off \(on by default\): PARAS \(A-domain predictor\)\. No result is shown for it/);
     const html = await page('paras');
     assert.match(panelText(html), /PARAS \(A-domain predictor\)\s+Answered\s+answered for 3 of 3 clusters it was asked about/);
-    assert.doesNotMatch(panelText(html), /Not requested \(opt-in\): PARAS/);
+    assert.doesNotMatch(panelText(html), /Turned off \(on by default\): PARAS/);
   });
 
   it('draws the gallery card with BGC-MAP\'s score when it scored, and says nothing of QED or a bioactivity it does not hold', async () => {
@@ -406,6 +402,26 @@ describe('the Chemical Structure page says each tool\'s state once and draws no 
     assert.doesNotMatch(html, /data-state-cell="no_answer"/);
     // a card holds a tile for a value: the sample\'s ADMET-AI answered for this cluster, so its QED tile is there; a BGC without a value has no tile
     assert.deepStrictEqual(emptyComponents(html), []);
+  });
+
+  it('states the BGC-MAP training caveat wherever a score is drawn and nowhere else (the user\'s decision of 2026-10-28, T455)', async () => {
+    const caveat = (html) => (html.match(/data-testid="bgc-map-caveat"/g) || []).length;
+    const scored = await page('mapok');
+    assert.strictEqual(caveat(scored), 1, 'the gallery says it once, not on every card');
+    assert.ok(fullText(parseHtml(scored)).includes(BGC_MAP_TRAINING_CAVEAT), 'the one sentence, verbatim');
+    // a score drawn by the Explorer's column and by the chart that sizes its points by it carries it too
+    const withSpan = (scenario) => structureScenarios[scenario].bgcs.map((b) => ({ scaffold: 'NC_007199.1', max_start: 1, max_end: 2000, tool_predictions: [], ...b })); // the scenarios hold the step records only
+    const grid = await render('components/explorer/BgcDataGrid.tsx', 'BgcDataGrid', { bgcs: withSpan('mapok'), onInspectBgc: () => {} }, sContext('mapok'));
+    assert.strictEqual(caveat(grid), 1);
+    assert.ok(fullText(parseHtml(grid)).includes(BGC_MAP_TRAINING_CAVEAT));
+    const scatter = await render('components/discovery/ChemicalSpaceScatter.tsx', 'ChemicalSpaceScatter', { bgcs: structureScenarios.mapok.bgcs, onInspectBgc: () => {} }, sContext('mapok'));
+    assert.strictEqual(caveat(scatter), 1);
+    // no score in the dataset: no caveat, and no empty note in its place
+    for (const scenario of ['skipmap', 'skipall', 'mapnotready', 'older', 'notrun']) {
+      assert.strictEqual(caveat(await page(scenario)), 0, scenario);
+      const none = await render('components/explorer/BgcDataGrid.tsx', 'BgcDataGrid', { bgcs: withSpan(scenario), onInspectBgc: () => {} }, sContext(scenario));
+      assert.strictEqual(caveat(none), 0, `${scenario} explorer`);
+    }
   });
 
   it('says the step has no results when no cluster has a Chemical Structure record, and draws no gallery', async () => {
@@ -440,7 +456,7 @@ describe('the Chemical Structure tab draws a card for a result and lists every t
     const list = listOf(html);
     assert.strictEqual((html.match(/data-testid="tool-states-list"/g) || []).length, 1);
     assert.match(list, /A-domain substrate predictors, RAIChU \(structure assembly\), BGC-MAP \(structure-to-BGC match\)\s+Not asked\s+The Class only route runs no structure engine\./);
-    assert.match(list, /Not requested \(opt-in\): PARAS/);
+    assert.match(list, /Turned off \(on by default\): PARAS/);
     assert.doesNotMatch(html, /BGC-MAP Cross-Modal Match|Collinear Assembly-Line Ribbon|Catalytic Specificity|Synthesis Metadata|Monomers/);
     assert.doesNotMatch(html, /data-testid="diagram-missing"/);
     assert.match(fullText(parseHtml(html)), /No structure: the Class only route runs no structure engine\./);
@@ -457,6 +473,10 @@ describe('the Chemical Structure tab draws a card for a result and lists every t
     assert.match(scored, /BGC-MAP Cross-Modal Match/);
     assert.match(fullText(parseHtml(scored)), /30%/);
     assert.doesNotMatch(listOf(scored), /BGC-MAP \(structure-to-BGC match\)/);
+    // the user's decision of 2026-10-28 (T455): the score, in the structure card's tile and in the gauge, is shown with its training-set caveat
+    assert.strictEqual((scored.match(/data-testid="bgc-map-caveat"/g) || []).length, 2, 'the tile of the structure card and the gauge');
+    assert.ok(fullText(parseHtml(scored)).includes(BGC_MAP_TRAINING_CAVEAT));
+    assert.doesNotMatch(skipped, /bgc-map-caveat/, 'no score, no caveat');
   });
 
   it('says the whole of a BGC-MAP failure, verbatim, and a report written before T430 without a reason', async () => {
@@ -521,9 +541,9 @@ describe('the Chemical Structure tab draws a card for a result and lists every t
   it('draws a PARAS call in the domain table and no PARAS row when it answered', async () => {
     const html = await tabOf('paras', PARTIAL);
     assert.doesNotMatch(listOf(html), /PARAS/);
-    assert.doesNotMatch(listOf(html), /Not requested \(opt-in\): PARAS/);
+    assert.doesNotMatch(listOf(html), /Turned off \(on by default\): PARAS/);
     const without = listOf(await tabOf('older', PARTIAL));
-    assert.match(without, /Not requested \(opt-in\): PARAS/);
+    assert.match(without, /Turned off \(on by default\): PARAS/);
   });
 
   it('prints a domain no predictor called as "No call" with the record\'s reason, and a missing confidence as a dash that is read out', async () => {
@@ -834,5 +854,191 @@ describe('The detector of the BGC Mining states can fail: the sentences and the 
     assert.ok(emptyComponents('<table><thead><tr><th scope="col">GCF ID</th></tr></thead><tbody></tbody></table>').length > 0);
     assert.ok(emptyComponents('<ul class="space-y-2"></ul>').length > 0);
     assert.deepStrictEqual(emptyComponents(card('<h3>BGC Mining tools</h3><p>MIBiG search: Skipped</p>')), []);
+  });
+});
+
+// T452 (audit C19, Q9.4): each step says its recorded status level. The records are the real `step_status` the real steps wrote for the Af293 tree of the audit
+// (`stepStatus.records.json`, see `stepStatus.test.mjs`); the components are rendered through Vite and read for what a person sees.
+describe('each step page and the Progress page say the recorded status level, a REST result is labelled, and nothing is drawn empty (T452)', () => {
+  const statusRecords = JSON.parse(fs.readFileSync(path.join(here, 'stepStatus.records.json'), 'utf-8'));
+  const NOTE = 'components/common/StepStatusNote.tsx';
+  const panel = (statusByStep, step) => render(NOTE, 'StepStatusPanel', { report: { metadata: { step_status: statusByStep } }, step }, null);
+  const textOf = (html) => fullText(parseHtml(html)).replace(/\s+/g, ' ');
+
+  it('says Degraded for the audit\'s ClassyFire case: the tool, how many BGCs it answered, the recorded reasons, who answered, and what was not requested', async () => {
+    const html = await panel({ chemical_classification: statusRecords.af293_degraded_chemical_classification }, 'chemical-classification');
+    const text = textOf(html);
+    assert.match(html, /data-testid="step-status" data-level="degraded"/);
+    assert.match(text, /Chemical Classification status\s*Degraded/);
+    assert.match(text, /ClassyFire\s*Failed\s*answered 0 of 4 BGCs/);
+    for (const reason of statusRecords.af293_degraded_chemical_classification.tools.find((t) => t.tool === 'classyfire').reasons) {
+      assert.ok(text.includes(reason.reason), 'the reason the step recorded, verbatim');
+    }
+    assert.match(text, /Answered every eligible item: NP-Classifier\./);
+    assert.match(text, /Not requested: BGC-MAC, CHAMOIS\./);
+    assert.deepStrictEqual(emptyComponents(html), []);
+  });
+
+  it('says Degraded for the real Chemical Structure and Bioactivity & Properties runs, with their own tools and reasons', async () => {
+    const structure = textOf(await panel({ chemical_structure: statusRecords.af293_degraded_chemical_structure }, 'chemical-structure'));
+    assert.match(structure, /Chemical Structure status\s*Degraded/);
+    assert.match(structure, /RiPP precursor hunter\s*Failed\s*answered 0 of 2 BGCs/);
+    assert.match(structure, /RiPP precursor search not run, no antiSMASH region GenBank to read/);
+    assert.match(structure, /Answered every eligible item: Structure routing, RAIChU\./);
+    const bio = textOf(await panel({ bioactivity_properties: statusRecords.af293_degraded_bioactivity_properties }, 'bioactivity-properties'));
+    assert.match(bio, /Bioactivity & Properties status\s*Degraded/);
+    assert.match(bio, /Deep-PK\s*Failed\s*answered 0 of 4 BGCs/);
+    assert.match(bio, /Connection refused/);
+  });
+
+  it('says Complete with the step\'s own sentence for a step whose every asked tool answered, and counts tool runs for BGC Annotate and BGC Mining', async () => {
+    for (const [key, step, title] of [
+      ['af293_complete_chemical_classification', 'chemical-classification', 'Chemical Classification'],
+      ['af293_complete_bgc_annotate', 'bgc-annotate', 'BGC Annotate'],
+      ['af293_complete_bgc_mining', 'bgc-mining', 'BGC Mining'],
+    ]) {
+      const snake = step.replace(/-/g, '_');
+      const html = await panel({ [snake]: statusRecords[key] }, step);
+      const text = textOf(html);
+      assert.match(html, /data-testid="step-status" data-level="complete"/, key);
+      assert.match(text, new RegExp(`${title} status\\s*Complete`), key);
+      assert.ok(text.includes(statusRecords[key].summary), `${key}: the step's own sentence`);
+      assert.doesNotMatch(html, /data-testid="step-status-missing"/, key);
+      assert.deepStrictEqual(emptyComponents(html), [], key);
+    }
+  });
+
+  it('says "not recorded" in one sentence for a step the dataset holds no level of, and never makes one up', async () => {
+    const html = await panel({ chemical_classification: statusRecords.af293_degraded_chemical_classification }, 'bgc-annotate');
+    assert.match(html, /data-testid="step-status-not-recorded"/);
+    assert.match(textOf(html), /BGC Annotate status: not recorded\./);
+    assert.doesNotMatch(html, /data-level=/);
+    const none = await render(NOTE, 'StepStatusPanel', { report: { metadata: {} }, step: 'chemical-structure' }, null);
+    assert.match(none, /data-testid="step-status-not-recorded"/);
+    assert.deepStrictEqual(emptyComponents(none), []);
+  });
+
+  it('labels a REST service\'s result non-reproducible, with its answers, hashes, versions and Server header', async () => {
+    const status = JSON.parse(JSON.stringify(statusRecords.af293_degraded_chemical_classification));
+    const classyfire = status.tools.find((t) => t.tool === 'classyfire');
+    classyfire.rest = {
+      reproducible: false,
+      service: 'ClassyFire',
+      answers: 3,
+      answers_with_hash: 2,
+      service_versions: ['2.1'],
+      server_headers: ['waitress'],
+      sources: ['https://cfb.fiehnlab.ucdavis.edu'],
+      note: "REST service: the answer depends on the server's data at the time of the request and cannot be reproduced; response_sha256 identifies the response FunSuite received.",
+    };
+    const html = await panel({ chemical_classification: status }, 'chemical-classification');
+    const text = textOf(html);
+    assert.match(html, /data-testid="rest-label"/);
+    assert.match(text, /ClassyFire is a REST service: not reproducible\. 3 answers, 2 with a response hash; service version 2\.1; Server header waitress\./);
+    assert.match(text, /response_sha256 identifies the response FunSuite received/);
+  });
+
+  it('draws the Progress stage line: the level chip and the sentence, one plain line for a stage that ended with no recorded level, and nothing before it ends', async () => {
+    const line = (status, finished) => render(NOTE, 'StageStatusLine', { title: 'Chemical Classification', status, finished }, null);
+    const degraded = await line(statusRecords.af293_degraded_chemical_classification, true);
+    assert.match(degraded, /data-testid="stage-status" data-level="degraded"/);
+    assert.match(textOf(degraded), /Chemical Classification status\s*Degraded\s*ClassyFire answered 0 of 4 BGCs/);
+    assert.deepStrictEqual(emptyComponents(degraded), []);
+    assert.match(await line(null, true), /data-testid="stage-status-not-recorded"/);
+    assert.strictEqual(await line(null, false), '');
+    const chip = await render(NOTE, 'StepStatusChip', { level: 'failed', compact: true }, null);
+    assert.match(chip, />Failed<\/span>/);
+    assert.doesNotMatch(chip, /<svg/, 'a compact chip has no icon');
+    assert.match(await render(NOTE, 'StepStatusChip', { level: 'complete' }, null), /<svg[^>]*aria-hidden="true"/);
+  });
+});
+
+// T462 (board decision 57): a ClassyFire class that is of the compound without stereochemistry says so, wherever a ClassyFire class is shown. The records are the real
+// `ChemicalClassification` records of `classyfireMatch.records.json` (see `classyfireMatch.test.mjs`); the components are rendered through Vite and read for what a person sees.
+describe('a ClassyFire class of the compound without stereochemistry says so where it is shown, and nothing is drawn empty (T462)', () => {
+  const matchRecords = JSON.parse(fs.readFileSync(path.join(here, 'classyfireMatch.records.json'), 'utf-8'));
+  const TREE = 'components/classification/ChemotaxonomyTree.tsx';
+  const TAB = 'components/classification/ClassificationTab.tsx';
+  const GALLERY = 'components/discovery/MoleculeGallery.tsx';
+  const STATUS = 'components/common/StepStatusNote.tsx';
+  const SENTENCE = "ClassyFire's class of the compound without stereochemistry (the service has no entry for this stereoisomer)";
+  const textOf = (html) => fullText(parseHtml(html)).replace(/\s+/g, ' ');
+  const clone = (value) => JSON.parse(JSON.stringify(value));
+  const tree = (classification) => render(TREE, 'ChemotaxonomyTree', { classification, consensusClass: 'NRPS' }, null);
+  /** The assembled BGC of the T430 tree (a real Chemical Structure record with its SMILES), carrying the real Chemical Classification record under test. */
+  const bgcWith = (classification) => ({ ...sBgc('mapok', ASSEMBLED), chemical_classification: classification });
+
+  it('the Chemical Classification card draws the sentence and both InChIKeys for a stereo-free answer, beside the labels exactly as ClassyFire returned them', async () => {
+    for (const name of ['stereo_free', 'stereo_free_second']) {
+      const rec = matchRecords[name];
+      const html = await tree(rec);
+      const text = textOf(html);
+      assert.match(html, /data-testid="classyfire-stereo-free-note"/, name);
+      assert.ok(text.includes(SENTENCE), `${name}: the one sentence`);
+      assert.ok(text.includes(`Asked for ${rec.metadata.classyfire.inchikey}; ClassyFire answered ${rec.metadata.classyfire.entity_inchikey}.`), `${name}: both keys`);
+      assert.ok(text.includes(rec.classyfire_class), `${name}: the label as returned`);
+      assert.match(html, /<div[^>]*role="note"/);
+      assert.doesNotMatch(html, /classyfire-match-exact|classyfire-match-not-recorded/);
+      assert.deepStrictEqual(emptyComponents(html), [], name);
+    }
+  });
+
+  it('an exact answer is said once and is not flagged; a report written before T462 says it does not record the match; no answer draws no ClassyFire panel', async () => {
+    const exact = await tree(matchRecords.exact);
+    assert.match(exact, /data-testid="classyfire-match-exact"/);
+    assert.ok(!textOf(exact).includes('without stereochemistry'));
+    assert.ok(textOf(exact).includes('ClassyFire answered the entity of the exact InChIKey of this structure.'));
+    assert.deepStrictEqual(emptyComponents(exact), []);
+    const older = await tree(matchRecords.before_t462);
+    assert.match(older, /data-testid="classyfire-match-not-recorded"/);
+    assert.ok(textOf(older).includes('does not record how ClassyFire matched the structure'));
+    assert.ok(!textOf(older).includes('without stereochemistry'));
+    assert.deepStrictEqual(emptyComponents(older), []);
+    const none = await tree(matchRecords.no_answer);
+    assert.doesNotMatch(none, /classyfire-/);
+    assert.deepStrictEqual(emptyComponents(none), []);
+  });
+
+  it('the Chemical Classification tab of the BGC draws the same note inside its ClassyFire panel', async () => {
+    const html = await render(TAB, 'ClassificationTab', { bgc: bgcWith(matchRecords.stereo_free) }, null);
+    assert.match(html, /data-testid="classyfire-stereo-free-note"/);
+    assert.ok(textOf(html).includes(SENTENCE));
+    assert.deepStrictEqual(emptyComponents(html), []);
+    const exact = await render(TAB, 'ClassificationTab', { bgc: bgcWith(matchRecords.exact) }, null);
+    assert.doesNotMatch(exact, /classyfire-stereo-free-note/);
+  });
+
+  it('the molecule gallery says it only under a class that is ClassyFire\'s and of the compound without stereochemistry', async () => {
+    const gallery = (classification) => render(GALLERY, 'MoleculeGallery', { bgcs: [bgcWith(classification)], onInspectBgc: () => {} }, null);
+    const onlyClassyFire = clone(matchRecords.stereo_free);
+    onlyClassyFire.npclassifier_class = null;
+    const flagged = await gallery(onlyClassyFire);
+    assert.match(flagged, /data-testid="gallery-stereo-free-class"/);
+    assert.ok(textOf(flagged).includes(SENTENCE));
+    assert.deepStrictEqual(emptyComponents(flagged), []);
+    // NP-Classifier's class is the one the tile prints: the sentence is not about it
+    assert.doesNotMatch(await gallery(matchRecords.stereo_free), /gallery-stereo-free-class/);
+    const exact = clone(matchRecords.exact);
+    exact.npclassifier_class = null;
+    assert.doesNotMatch(await gallery(exact), /gallery-stereo-free-class/);
+    const older = clone(matchRecords.before_t462);
+    older.npclassifier_class = null;
+    assert.doesNotMatch(await gallery(older), /gallery-stereo-free-class/);
+  });
+
+  it('the step status counts the answers as answered and prints the caveat under the level, in the words the step recorded', async () => {
+    const status = matchRecords.step_status_flat;
+    const cf = status.tools.find((t) => t.tool === 'classyfire');
+    assert.strictEqual(cf.state, 'degraded');
+    assert.strictEqual(cf.answered, 2);
+    assert.strictEqual(cf.caveat, `${SENTENCE}: 2 of 2 BGCs with a ClassyFire answer.`);
+    assert.ok(status.summary.includes(cf.caveat), 'the step\'s own sentence says it');
+    const html = await render(STATUS, 'StepStatusPanel', { report: { metadata: { step_status: { chemical_classification: status } } }, step: 'chemical-classification' }, null);
+    assert.match(html, /data-testid="step-status-caveat"/);
+    assert.ok(textOf(html).includes(cf.caveat));
+    assert.deepStrictEqual(emptyComponents(html), []);
+    // a status with no caveat (the live run: the origin held the exact entities) draws none
+    const live = await render(STATUS, 'StepStatusPanel', { report: { metadata: { step_status: { chemical_classification: matchRecords.step_status_live } } }, step: 'chemical-classification' }, null);
+    assert.doesNotMatch(live, /step-status-caveat/);
   });
 });

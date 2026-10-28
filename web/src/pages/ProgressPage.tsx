@@ -52,6 +52,8 @@ import {
 import { PREDATES_FIVE_STEPS, predatesFiveSteps, stageColumns, type StageInfo } from '../utils/steps';
 import { CompletionResults } from '../components/common/CompletionResults';
 import { completionHeading, endedHeading, failedCardCount, isEndedStatus } from '../utils/completionSummary';
+import { degradedStageCount, stageStatusOf } from '../utils/stepStatus';
+import { StageStatusLine, StepStatusChip } from '../components/common/StepStatusNote';
 import { useModalDialog } from '../utils/useModalDialog';
 
 // No list of tools lives in this page (T122). Before a job exists the cards come from the server's
@@ -357,7 +359,7 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
   const warningCount = `${jobWarnings.length} warning${jobWarnings.length === 1 ? '' : 's'}`;
   // A completed job is headed from its cards too (T415): a card the runner set `failed` under a job that completed (RAIChU failed on
   // every BGC, BiG-SCAPE produced no result) is never worded under a success heading. The amber tone is the warnings' own.
-  const heading = completionHeading(jobWarnings.length, failedCardCount(cards));
+  const heading = completionHeading(jobWarnings.length, failedCardCount(cards), degradedStageCount(activeJob));
   const needsAttention = heading.tone === 'attention';
   const completionTone = needsAttention
     ? {
@@ -786,6 +788,7 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
                 // and ring with the page (2.8:1 for the tool names, 2.3:1 for the clock at opacity-60; T157).
                 const isPending = !isPassed && !isRunning && !isStopped;
                 const took = stageTime(s.id);
+                const levelRecorded = stageStatusOf(activeJob, s.id);
 
                 return (
                   <button
@@ -832,7 +835,13 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
                     {took && (
                       <div className="text-caption font-mono text-slate-700 dark:text-slate-300 mt-1">Stage time {took}</div>
                     )}
-                    {hasJob && <span className="sr-only">{`, ${STAGE_STATE_WORDS[state]}`}</span>}
+                    {/* T452: the level the step recorded when it ended (complete, degraded or failed), never one made up for a step that recorded none */}
+                    {(isPassed || isStopped) && levelRecorded && (
+                      <div className="mt-1.5">
+                        <StepStatusChip level={levelRecorded.level} compact />
+                      </div>
+                    )}
+                    {hasJob && <span className="sr-only">{`, ${STAGE_STATE_WORDS[state]}${levelRecorded ? `, ${levelRecorded.level}` : ''}`}</span>}
                   </button>
                 );
               });
@@ -870,6 +879,14 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
                 {shownStage && stageTime(shownStage.id) ? ` \u00b7 stage time ${stageTime(shownStage.id)}` : ''}
               </span>
             </div>
+
+            {telemetryChecked && hasJob && shownStage && stageRuns(shownStage, cards) && (
+              <StageStatusLine
+                title={shownStage.title}
+                status={stageStatusOf(activeJob, shownStage.id)}
+                finished={stageState(shownStage, activeJob, cards) === 'finished' && activeJob?.status === 'completed'}
+              />
+            )}
 
             {!telemetryChecked ? (
               <p role="status" className="text-xs text-slate-700 dark:text-slate-300">

@@ -4,7 +4,9 @@
 // on a copy of one results tree (docs/remediation/tasks/T429-*.md says how): ClassyFire answering (`cfok`), ClassyFire's server answering
 // HTTP 500 (`cfdown`), every tool skipped (`skipall`), BGC-MAC run for real with no region file to read (`cfdown_macfail`), and a report
 // written before BGC-MAC recorded its reasons, with BGC-MAC run for 6 BGCs (`mac`). `notrun` is the same sample with the two steps' records
-// absent. The only edit of a record is the scratch path of the tree, which reads `results/NC_007199.1`.
+// absent. The only edit of a record is the scratch path of the tree, which reads `results/NC_007199.1`. BGC-MAC is retired from the web
+// (decision 55, T455): the web lists no BGC-MAC tool, but the datasets that carry its values (`mac`, `cfdown_macfail`, `skipall`) are kept
+// as real records of an older run, to prove they load and state the same tools with or without those values.
 import { after, describe, it } from 'node:test';
 import assert from 'node:assert';
 import fs from 'node:fs';
@@ -78,12 +80,11 @@ describe('a record says, tool by tool, what happened, in the words the producer 
 
   it('names a service the run was told to skip as Skipped, from the producer\'s own "skipped (" wording', () => {
     const s = states('skipall', GLIOTOXIN_LIKE, 'chemical_classification');
-    for (const tool of ['classyfire', 'npclassifier', 'bgc_mac']) {
+    for (const tool of ['classyfire', 'npclassifier']) {
       assert.strictEqual(s[tool].kind, 'skipped', tool);
       assert.ok(s[tool].reason.startsWith(SKIPPED_PREFIX));
     }
     assert.match(s.classyfire.reason, /^skipped \(--skip-classyfire/);
-    assert.strictEqual(s.bgc_mac.reason, 'skipped (--skip-bgc-mac)');
     const b = states('skipall', GLIOTOXIN_LIKE, 'bioactivity_properties');
     assert.strictEqual(b.admet_ai.kind, 'skipped');
     assert.match(b.admet_ai.reason, /^skipped \(--skip-admet-ai/);
@@ -91,26 +92,35 @@ describe('a record says, tool by tool, what happened, in the words the producer 
     assert.strictEqual(isSkippedReason('HTTP 500 from ClassyFire'), false);
   });
 
-  it('names BGC-MAC that could not run as Failed, with the producer\'s own warning for the BGC', () => {
-    const s = states('cfdown_macfail', GLIOTOXIN_LIKE, 'chemical_classification');
-    assert.strictEqual(s.bgc_mac.kind, 'failed');
-    assert.match(s.bgc_mac.reason, /^no region GenBank file located by its coordinates/);
-    assert.strictEqual(s.bgc_mac.reason, bgc('cfdown_macfail', GLIOTOXIN_LIKE).chemical_classification.metadata.bgc_mac_error);
+  it('lists no BGC-MAC tool, and a dataset that carries BGC-MAC values states the same tools with or without them (decision 55)', () => {
+    assert.deepStrictEqual([...CLASSIFICATION_TOOLS], ['npclassifier', 'classyfire', 'chamois', 'mibig_class', 'scaffold']);
+    // three real datasets written by runs that ran BGC-MAC (6 of 9 scored, every one failed, every one skipped): the tools listed and each
+    // state are what they are with the `bgc_mac_*` fields and the `bgc_mac_*` metadata taken out of every record
+    for (const scenario of ['mac', 'cfdown_macfail', 'skipall']) {
+      const carries = scenarios[scenario].bgcs.filter((b) => b.chemical_classification.bgc_mac_prediction || 'bgc_mac_error' in b.chemical_classification.metadata);
+      assert.ok(carries.length > 0, `${scenario} is a dataset that carries BGC-MAC values or reasons`);
+      for (const b of scenarios[scenario].bgcs) {
+        const stripped = JSON.parse(JSON.stringify(b));
+        const cc = stripped.chemical_classification;
+        for (const key of Object.keys(cc)) if (key.startsWith('bgc_mac')) delete cc[key];
+        for (const key of Object.keys(cc.metadata)) if (key.startsWith('bgc_mac')) delete cc.metadata[key];
+        const withValues = bgcToolStates(b, 'chemical_classification');
+        assert.deepStrictEqual(withValues, bgcToolStates(stripped, 'chemical_classification'), `${scenario} ${b.consolidated_id}`);
+        assert.deepStrictEqual(withValues.map((t) => t.tool), [...CLASSIFICATION_TOOLS]);
+      }
+      assert.deepStrictEqual(summarizeStep(scenarios[scenario].bgcs, 'chemical_classification').map((t) => t.tool), [...CLASSIFICATION_TOOLS]);
+    }
   });
 
-  it('says a record from before the reason was recorded gives none, and invents none', () => {
-    const old = scenarios.mac.bgcs.filter((b) => !b.chemical_classification.bgc_mac_prediction);
-    assert.ok(old.length >= 3, 'three of the nine BGCs got no BGC-MAC prediction in that older report');
+  it('says a record that gives no reason has none, and invents none', () => {
+    const old = scenarios.mac.bgcs.filter((b) => !b.chemical_classification.npclassifier_pathway && !('npclassifier_error' in b.chemical_classification.metadata));
+    assert.ok(old.length > 0, 'a record of that older report names no reason for a tool that gave it nothing');
     for (const b of old) {
-      assert.strictEqual('bgc_mac_error' in b.chemical_classification.metadata, false);
-      const s = classificationToolState(b.chemical_classification, 'bgc_mac');
-      assert.strictEqual(s.kind, 'no_answer');
+      const s = classificationToolState(b.chemical_classification, 'npclassifier');
+      if (s.kind !== 'no_answer') continue;
       assert.strictEqual(s.reason, null);
       assert.strictEqual(stateText(s), NO_REASON_RECORDED);
     }
-    const answered = scenarios.mac.bgcs.filter((b) => b.chemical_classification.bgc_mac_prediction);
-    assert.strictEqual(answered.length, 6);
-    for (const b of answered) assert.strictEqual(classificationToolState(b.chemical_classification, 'bgc_mac').kind, 'answered');
   });
 
   it('keeps an opt-in tool the run did not ask for apart from a failure: Not requested, and no reason', () => {
@@ -155,9 +165,9 @@ describe('a record says, tool by tool, what happened, in the words the producer 
   });
 
   it('reads the keys through the one reader of every <tool>_error, and nothing else of the record', () => {
-    const record = { metadata: { admet_ai_error: ' skipped (--skip-admet-ai) ', admet_ai_http_status: 503, bgc_mac_error: '   ' } };
+    const record = { metadata: { admet_ai_error: ' skipped (--skip-admet-ai) ', admet_ai_http_status: 503, classyfire_error: '   ' } };
     assert.deepStrictEqual(serviceReason(record, 'admet_ai'), { message: 'skipped (--skip-admet-ai)', httpStatus: 503 });
-    assert.strictEqual(serviceReason(record, 'bgc_mac'), null, 'a blank error is no reason');
+    assert.strictEqual(serviceReason(record, 'classyfire'), null, 'a blank error is no reason');
     assert.strictEqual(serviceReason({ metadata: null }, 'deeppk'), null);
     assert.strictEqual(serviceReason(undefined, 'chamois'), null);
   });
@@ -195,18 +205,21 @@ describe('a sample says each tool\'s state ONCE, with the recorded reasons group
     assert.strictEqual(summaries('cfok', 'chemical_classification').classyfire.overall, 'answered');
   });
 
-  it('summarises BGC-MAC run for 6 of 9 as Partly answered, and the three it could not score as no answer with no reason', () => {
-    const mac = summaries('mac', 'chemical_classification').bgc_mac;
-    assert.strictEqual(mac.overall, 'partial');
-    assert.strictEqual(summaryWord(mac), 'Partly answered');
-    assert.deepStrictEqual([mac.counts.answered, mac.counts.no_answer], [6, 3]);
-    const none = mac.groups.find((g) => g.kind === 'no_answer');
+  it('summarises a tool that answered for some clusters as Partly answered, and the rest as no answer with no reason', () => {
+    // the same sample as Chemical Classification of an older report (`mac`): NP-Classifier answered for the one structure and was asked of no other
+    const partial = summarizeTool('classyfire', [
+      { tool: 'classyfire', label: 'ClassyFire', kind: 'answered', word: 'Answered', reason: null, httpStatus: null },
+      { tool: 'classyfire', label: 'ClassyFire', kind: 'no_answer', word: 'No answer', reason: null, httpStatus: null },
+    ], ['A', 'B']);
+    assert.strictEqual(partial.overall, 'partial');
+    assert.strictEqual(summaryWord(partial), 'Partly answered');
+    const none = partial.groups.find((g) => g.kind === 'no_answer');
     assert.strictEqual(none.reasons[0].reason, null);
     assert.strictEqual(stateText({ kind: none.kind, reason: none.reasons[0].reason }), NO_REASON_RECORDED);
   });
 
   it('summarises a skipped tool as Skipped for every cluster, once', () => {
-    const mac = summaries('skipall', 'chemical_classification').bgc_mac;
+    const mac = summaries('skipall', 'chemical_classification').classyfire;
     assert.strictEqual(mac.overall, 'skipped');
     assert.strictEqual(mac.groups.length, 1);
     assert.strictEqual(mac.groups[0].bgcIds.length, 9);
@@ -257,7 +270,7 @@ describe('The states can fail: mutated copies of utils/toolStates.ts disagree wi
     for (const m of fs.readFileSync(path.join(utils, file), 'utf-8').matchAll(/from '\.\/([\w-]+\.ts)'/g)) pending.push(m[1]);
   }
   // T430: the module also reads the Chemical Structure helpers
-  for (const file of ['chemicalStructureProblems.ts', 'chemicalStructureRecord.ts', 'structureRoute.ts', 'bypassReason.ts', 'funbgcexRippCall.ts']) {
+  for (const file of ['chemicalStructureProblems.ts', 'chemicalStructureRecord.ts', 'structureRoute.ts', 'bypassReason.ts', 'funbgcexRippCall.ts', 'substrateSelection.ts', 'firstDrawableCall.ts']) {
     fs.copyFileSync(path.join(utils, file), path.join(dir, file));
   }
   const source = fs.readFileSync(path.join(utils, 'toolStates.ts'), 'utf-8');
@@ -275,15 +288,15 @@ describe('The states can fail: mutated copies of utils/toolStates.ts disagree wi
     if (cfdown.classyfire.kind !== 'failed' || cfdown.classyfire.httpStatus !== 500) wrong.push('ClassyFire HTTP 500 is Failed');
     if (cfdown.npclassifier.kind !== 'answered') wrong.push('NP-Classifier answered');
     if (states2(m, 'cfdown', CLASS_ONLY).classyfire.kind !== 'withheld') wrong.push('a route with no structure is Not asked');
-    if (states2(m, 'skipall', GLIOTOXIN_LIKE).bgc_mac.kind !== 'skipped') wrong.push('--skip-bgc-mac is Skipped');
-    if (m.classificationToolState(bgc('mac', 'BGC_002_NC_007199.1').chemical_classification, 'bgc_mac').reason !== null) wrong.push('an older record gives no reason');
+    if (states2(m, 'skipall', GLIOTOXIN_LIKE).classyfire.kind !== 'skipped') wrong.push('--skip-classyfire is Skipped');
+    if (m.classificationToolState({ bgc_id: 'B', metadata: {} }, 'npclassifier').reason !== null) wrong.push('a record with no reason gives none');
     if (m.classificationToolState(null, 'classyfire').kind !== 'not_run') wrong.push('no record is Not run');
     if (states2(m, 'cfdown', GLIOTOXIN_LIKE).chamois.kind !== 'not_requested') wrong.push('CHAMOIS is Not requested');
     const sum = m.summarizeStep(scenarios.cfdown.bgcs, 'chemical_classification').find((s) => s.tool === 'classyfire');
     if (sum.overall !== 'failed' || sum.groups[0].kind !== 'failed') wrong.push('the summary of ClassyFire down is Failed first');
     if (sum.groups.filter((g) => g.kind === 'withheld').length !== 1) wrong.push('the by-design states fold into one group');
-    const mac = m.summarizeStep(scenarios.mac.bgcs, 'chemical_classification').find((s) => s.tool === 'bgc_mac');
-    if (mac.overall !== 'partial') wrong.push('6 of 9 is Partly answered');
+    const one = (kind) => ({ tool: 'classyfire', label: 'ClassyFire', kind, word: m.TOOL_STATE_WORDS[kind], reason: null, httpStatus: null });
+    if (m.summarizeTool('classyfire', [one('answered'), one('no_answer')], ['A', 'B']).overall !== 'partial') wrong.push('some answered and some not is Partly answered');
     if (!m.stepNotRun(m.summarizeStep(scenarios.notrun.bgcs, 'chemical_classification'))) wrong.push('no record anywhere is a step with no results');
     const mixed = [...scenarios.notrun.bgcs.slice(0, 3), ...scenarios.cfdown.bgcs.slice(3)];
     if (m.stepNotRun(m.summarizeStep(mixed, 'chemical_classification'))) wrong.push('a record for some clusters is not a step with no results');
@@ -429,7 +442,7 @@ describe('a Chemical Structure record says, tool by tool, what happened, in the 
     assert.deepStrictEqual([structureToolState(asked, 'paras').kind, structureToolState(asked, 'paras').reason], ['no_answer', null]);
     asked.metadata.chemical_structure_warnings = [{ stage: 'paras', bgc_id: asked.bgc_id, message: 'PARAS gave no answer for L1_A1' }];
     assert.deepStrictEqual([structureToolState(asked, 'paras').kind, structureToolState(asked, 'paras').reason], ['failed', 'PARAS gave no answer for L1_A1']);
-    assert.match(PARAS_HOW_TO_ENABLE, /--paras/);
+    assert.match(PARAS_HOW_TO_ENABLE, /--no-paras/); // T453: PARAS is on by default; the sentence says how a run turned it off
   });
 
   it('says a cluster with no record of the step was not run, for the four tools that apply to every cluster', () => {
@@ -512,7 +525,7 @@ describe('The Chemical Structure states can fail: mutated copies of utils/toolSt
     fs.copyFileSync(path.join(utils, file), path.join(dir, file));
     for (const m of fs.readFileSync(path.join(utils, file), 'utf-8').matchAll(/from '\.\/([\w-]+\.ts)'/g)) pending.push(m[1]);
   }
-  for (const file of ['chemicalStructureProblems.ts', 'chemicalStructureRecord.ts', 'structureRoute.ts', 'bypassReason.ts', 'funbgcexRippCall.ts']) {
+  for (const file of ['chemicalStructureProblems.ts', 'chemicalStructureRecord.ts', 'structureRoute.ts', 'bypassReason.ts', 'funbgcexRippCall.ts', 'substrateSelection.ts', 'firstDrawableCall.ts']) {
     fs.copyFileSync(path.join(utils, file), path.join(dir, file));
   }
   const source = fs.readFileSync(path.join(utils, 'toolStates.ts'), 'utf-8');

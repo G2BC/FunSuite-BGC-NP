@@ -1,5 +1,6 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { Compass, Info, ArrowUpRight } from 'lucide-react';
+import { BgcMapCaveat } from '../common/BgcMapCaveat';
 import { ExportButton } from '../common/ExportButton';
 import { ReferenceHost, useReferenceFrame } from '../common/ReferenceFrame';
 import { ConsolidatedBGC } from '../../types/bgc';
@@ -95,6 +96,7 @@ export const ChemicalSpaceScatter: React.FC<ChemicalSpaceScatterProps> = ({
   // 0.49 to 0.9 of that in a card narrower than 500 px, so every text was 6 to 14.7 px high. The scale is measured all the same (the
   // viewBox changes, and the SVG is not mounted while no point can be plotted), and the texts are sized from it (utils/svgText).
   const hasPlot = validPoints.length > 0;
+  const hasMapScore = validPoints.some((b) => b.structure_prediction?.bgc_map_match_score != null);
   const svgBoxWidth = useElementWidth(svgRef, [hasPlot]);
   const canvas = scatterCanvasFor(svgBoxWidth);
   const pxPerUnit = useSvgPxPerUnit(svgRef, [hasPlot, canvas.width, canvas.height]);
@@ -365,6 +367,9 @@ export const ChemicalSpaceScatter: React.FC<ChemicalSpaceScatterProps> = ({
           ))}
         </div>
       </div>
+
+      {/* the user's decision of 2026-10-28 (T455): the point sizes are BGC-MAP scores, never shown without what is known of their correctness */}
+      {hasMapScore && <BgcMapCaveat className="pt-2" />}
 
       {/* The reference instance of the plot, while the export reads it (T202): off screen, never in a frame */}
       <ReferenceHost active={reference.active}>{referenceFrame && renderPlot(referenceFrame, 'reference')}</ReferenceHost>
