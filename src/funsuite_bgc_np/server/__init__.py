@@ -2,6 +2,7 @@
 
 from .app import (
     DEFAULT_SOURCE_URL,
+    FunSuiteHTTPServer,
     FunSuiteServerHandler,
     is_allowed_bgc_mining_file,
     run_server,
@@ -12,6 +13,7 @@ from .pipeline_runner import launch_pipeline_async, run_pipeline_worker
 
 __all__ = [
     "DEFAULT_SOURCE_URL",
+    "FunSuiteHTTPServer",
     "FunSuiteServerHandler",
     "Job",
     "JobManager",

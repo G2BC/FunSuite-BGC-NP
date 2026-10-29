@@ -1422,6 +1422,27 @@ def sweep_stale_incoming(upload_root: Path) -> list[str]:
     return removed
 
 
+#: The ``listen()`` backlog of the web server (T514): how many connections the kernel keeps waiting for
+#: ``accept()``. ``socketserver.TCPServer`` listens with 5, which ``http.server.ThreadingHTTPServer``
+#: inherits. The handler speaks HTTP/1.0, so every request is a new connection, and a browser opens
+#: several at once when a page loads; while the accept loop is busy (a loaded host, a handler holding
+#: the GIL) the sixth and later ones overflow that queue and are lost, and on macOS they are reset
+#: after the handshake: a request fails although the server is up. 128 is the cap ``socket.listen()``
+#: itself applies when it is given none (``min(SOMAXCONN, 128)``) and the default ``kern.ipc.somaxconn``
+#: of macOS; the kernel lowers a larger number to its own limit. The one place the number lives.
+SERVER_LISTEN_BACKLOG = 128
+
+
+class FunSuiteHTTPServer(ThreadingHTTPServer):
+    """``ThreadingHTTPServer`` with a listen backlog that survives a burst of connections (T514).
+
+    Nothing else differs from the standard class: one daemon thread per connection, the address is
+    reusable, the address family and the handler contract are the same. ``run_server`` and the tests'
+    servers build this class, so the tests exercise what ships."""
+
+    request_queue_size = SERVER_LISTEN_BACKLOG
+
+
 def run_server(
     port: int = 8080,
     host: str = "127.0.0.1",
@@ -1494,7 +1515,7 @@ def run_server(
             webbrowser.open(url)
 
     try:
-        with ThreadingHTTPServer((host, port), handler) as httpd:
+        with FunSuiteHTTPServer((host, port), handler) as httpd:
             httpd.serve_forever()
     except KeyboardInterrupt:
         print("\nShutting down FunSuite-BGC-NP server.")

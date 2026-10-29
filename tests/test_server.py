@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import hashlib
+import http.client
 import inspect
 import io
 import json
 import os
 import random
+import select
 import socket
 import tarfile
 import threading
@@ -15,7 +17,6 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import zipfile
-from http.server import ThreadingHTTPServer
 from pathlib import Path
 
 import pytest
@@ -27,6 +28,7 @@ from funsuite_bgc_np.server import (
     JobManager,
     is_allowed_bgc_mining_file,
 )
+from funsuite_bgc_np.server.app import SERVER_LISTEN_BACKLOG, FunSuiteHTTPServer
 from funsuite_bgc_np.server.job_manager import INTERRUPTED_SNIPPET
 from funsuite_bgc_np.server.pipeline_runner import _preflight as REAL_PREFLIGHT
 from funsuite_bgc_np.server.pipeline_runner import (
@@ -268,10 +270,36 @@ class TestJobManager:
         assert job.status == "failed" and job.error_message == "BiG-SCAPE exited with status 1"
 
 
-def get_free_port() -> int:
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-        s.bind(("", 0))
-        return s.getsockname()[1]
+def build_server(tmp_path: Path):
+    """``(httpd, base url, upload dir, job manager, results dir)`` of the SHIPPED server class (T514) with the real
+    handler over a scratch dist / results / uploads tree. The socket is bound and listening (the kernel already queues
+    connections for it) but ``serve_forever`` is not running: the caller starts the accept loop, or holds it."""
+    dist_dir = tmp_path / "dist"
+    dist_dir.mkdir(parents=True)
+    (dist_dir / "index.html").write_text("<html><body>FunSuite UI</body></html>", encoding="utf-8")
+    data_dir = dist_dir / "data"
+    data_dir.mkdir()
+    (data_dir / "demo_sample.json").write_text(json.dumps({"sample_id": "demo_sample", "bgcs": []}), encoding="utf-8")
+
+    results_dir = tmp_path / "results"
+    results_dir.mkdir()
+    upload_dir = tmp_path / "uploads"
+    upload_dir.mkdir()
+
+    jm = JobManager()
+
+    def handler(*args, **kwargs):
+        return FunSuiteServerHandler(
+            *args,
+            dist_dir=dist_dir,
+            results_dir=results_dir,
+            upload_dir=upload_dir,
+            job_manager=jm,
+            **kwargs,
+        )
+
+    httpd = FunSuiteHTTPServer(("127.0.0.1", 0), handler)  # port 0: the kernel picks a free one, no race with another process
+    return httpd, f"http://127.0.0.1:{httpd.server_address[1]}", upload_dir, jm, results_dir
 
 
 class TestServerEndpoints:
@@ -279,36 +307,11 @@ class TestServerEndpoints:
 
     @pytest.fixture
     def server(self, tmp_path):
-        port = get_free_port()
-        dist_dir = tmp_path / "dist"
-        dist_dir.mkdir(parents=True)
-        (dist_dir / "index.html").write_text("<html><body>FunSuite UI</body></html>", encoding="utf-8")
-        data_dir = dist_dir / "data"
-        data_dir.mkdir()
-        (data_dir / "demo_sample.json").write_text(json.dumps({"sample_id": "demo_sample", "bgcs": []}), encoding="utf-8")
-
-        results_dir = tmp_path / "results"
-        results_dir.mkdir()
-        upload_dir = tmp_path / "uploads"
-        upload_dir.mkdir()
-
-        jm = JobManager()
-
-        def handler(*args, **kwargs):
-            return FunSuiteServerHandler(
-                *args,
-                dist_dir=dist_dir,
-                results_dir=results_dir,
-                upload_dir=upload_dir,
-                job_manager=jm,
-                **kwargs,
-            )
-
-        httpd = ThreadingHTTPServer(("127.0.0.1", port), handler)
+        httpd, base_url, upload_dir, jm, results_dir = build_server(tmp_path)
         server_thread = threading.Thread(target=httpd.serve_forever, daemon=True)
         server_thread.start()
 
-        yield f"http://127.0.0.1:{port}", upload_dir, jm, results_dir
+        yield base_url, upload_dir, jm, results_dir
 
         httpd.shutdown()
         httpd.server_close()
@@ -1961,7 +1964,7 @@ def test_the_server_binds_localhost_by_default(tmp_path, monkeypatch, capsys) ->
         def serve_forever(self):
             raise KeyboardInterrupt
 
-    monkeypatch.setattr(app_module, "ThreadingHTTPServer", FakeServer)
+    monkeypatch.setattr(app_module, "FunSuiteHTTPServer", FakeServer)
     monkeypatch.setattr(app_module, "env_variables_warning", lambda: None)  # what this host stored is not measured here
     monkeypatch.chdir(tmp_path)
     (tmp_path / "web" / "dist").mkdir(parents=True)  # used only when the checkout has no build
@@ -2000,7 +2003,7 @@ def test_the_server_warns_at_startup_when_its_shell_lacks_the_stored_variables(t
         "15 variable(s) that 'funsuite setup' stored in this conda environment are not set in this shell "
         "(FUNSUITE_ANTISMASH_ENV, FUNSUITE_CASSIS_ENV): Run 'conda deactivate && conda activate funsuite-bgc-np'"
     )
-    monkeypatch.setattr(app_module, "ThreadingHTTPServer", FakeServer)
+    monkeypatch.setattr(app_module, "FunSuiteHTTPServer", FakeServer)
     monkeypatch.setattr(app_module, "env_variables_warning", lambda: warning)
     monkeypatch.chdir(tmp_path)
     (tmp_path / "web" / "dist").mkdir(parents=True)
@@ -2046,10 +2049,9 @@ class TestSourceOffer:
                 **kwargs,
             )
 
-        port = get_free_port()
-        httpd = ThreadingHTTPServer(("127.0.0.1", port), handler)
+        httpd = FunSuiteHTTPServer(("127.0.0.1", 0), handler)
         threading.Thread(target=httpd.serve_forever, daemon=True).start()
-        return httpd, f"http://127.0.0.1:{port}"
+        return httpd, f"http://127.0.0.1:{httpd.server_address[1]}"
 
     def test_health_names_the_licence_version_and_the_project_repository_by_default(self, tmp_path):
         import funsuite_bgc_np
@@ -2148,7 +2150,7 @@ class TestSourceOffer:
             def serve_forever(self):
                 raise KeyboardInterrupt
 
-        monkeypatch.setattr(app_module, "ThreadingHTTPServer", FakeServer)
+        monkeypatch.setattr(app_module, "FunSuiteHTTPServer", FakeServer)
         monkeypatch.chdir(tmp_path)
         (tmp_path / "web" / "dist").mkdir(parents=True)  # used only when the checkout has no build
         kwargs = {"results_dir": tmp_path / "r", "upload_dir": tmp_path / "u", "no_browser": True}
@@ -2987,6 +2989,135 @@ def _age(path: Path, seconds: int = 1_000_000_000) -> None:
     os.utime(path, ns=(seconds * 10**9, seconds * 10**9))
 
 
+class HeldServer:
+    """The shipped server (``build_server``) whose accept loop does not run until ``release()`` (T514).
+
+    The socket is listening from the start, so a client that connects now waits in the kernel's accept queue,
+    exactly where a burst of connections waits while a busy server has not reached ``accept()`` yet."""
+
+    def __init__(self, tmp_path: Path) -> None:
+        self.httpd, self.base_url, self.upload_dir, self.jm, self.results_dir = build_server(tmp_path)
+        self._loop: threading.Thread | None = None
+
+    def release(self) -> None:
+        self._loop = threading.Thread(target=self.httpd.serve_forever, daemon=True)
+        self._loop.start()
+
+    def close(self) -> None:
+        if self._loop is not None:  # shutdown() waits for a loop that was started
+            self.httpd.shutdown()
+        self.httpd.server_close()
+
+
+@pytest.fixture
+def held_server(tmp_path):
+    held = HeldServer(tmp_path)
+    yield held
+    held.close()
+
+
+def _queue_connections(address: tuple[str, int], count: int) -> list[socket.socket]:
+    """Open ``count`` TCP connections to a server whose accept loop is held and return them, not yet used.
+
+    The connects do not block: a kernel that drops the SYN of a connection the full queue cannot take (Linux)
+    completes it only once the loop runs, while one that finishes the handshake and resets it later (macOS) has
+    already decided by the time ``connect_ex`` returns. Either way the outcome does not depend on the host's load."""
+    sockets = []
+    for _ in range(count):
+        sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        sock.setblocking(False)
+        sock.connect_ex(address)
+        sockets.append(sock)
+    return sockets
+
+
+def _get_json_on(sock: socket.socket, base_url: str, path: str, timeout: float = 20.0) -> tuple[int, object]:
+    """``(status, parsed body)`` of one GET sent on a connection opened earlier by ``_queue_connections``."""
+    if not select.select([], [sock], [], timeout)[1]:
+        raise TimeoutError(f"the connection was not completed within {timeout} s")
+    error = sock.getsockopt(socket.SOL_SOCKET, socket.SO_ERROR)
+    if error:
+        raise OSError(error, os.strerror(error))
+    sock.setblocking(True)
+    sock.settimeout(timeout)
+    address = urllib.parse.urlsplit(base_url)
+    connection = http.client.HTTPConnection(address.hostname, address.port, timeout=timeout)
+    connection.sock = sock  # http.client opens no connection of its own when it has one
+    try:
+        connection.request("GET", path)
+        response = connection.getresponse()
+        return response.status, json.loads(response.read())
+    finally:
+        connection.close()
+
+
+def _get_on_queued_connections(
+    sockets: list[socket.socket], base_url: str, path: str
+) -> tuple[list[tuple[int, object]], list[str]]:
+    """One thread per connection, all started together: ``(answers, errors)``. A request that fails names its thread
+    and its error here; before T514 its thread died without a word and the test only counted 5 answers of 8."""
+    answers: list[tuple[int, object]] = []
+    errors: list[str] = []
+    lock = threading.Lock()
+
+    def get(index: int, sock: socket.socket) -> None:
+        try:
+            answer = _get_json_on(sock, base_url, path)
+        except Exception as err:  # recorded, never lost with the thread
+            with lock:
+                errors.append(f"request {index}: {type(err).__name__}: {err}")
+        else:
+            with lock:
+                answers.append(answer)
+        finally:
+            sock.close()
+
+    threads = [threading.Thread(target=get, args=(index, sock)) for index, sock in enumerate(sockets)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    return answers, errors
+
+
+class TestListenBacklog:
+    """T514: ``ThreadingHTTPServer`` listens with ``socketserver.TCPServer.request_queue_size`` = 5. The handler speaks
+    HTTP/1.0 (a new connection per request) and a browser opens several at once, so while the accept loop is busy the
+    sixth and later connections overflowed the kernel's queue and were lost (on macOS: reset after the handshake). The
+    tests hold the accept loop, so the outcome is the queue's and not the host's load."""
+
+    def test_the_shipped_server_is_the_standard_one_with_a_deeper_backlog(self):
+        from http.server import ThreadingHTTPServer
+
+        assert issubclass(FunSuiteHTTPServer, ThreadingHTTPServer)
+        assert FunSuiteHTTPServer.request_queue_size == SERVER_LISTEN_BACKLOG
+        assert SERVER_LISTEN_BACKLOG >= 128 > ThreadingHTTPServer.request_queue_size  # the stdlib's 5 lost connections
+        assert {name for name in vars(FunSuiteHTTPServer) if not name.startswith("__")} == {"request_queue_size"}
+        # what the server had before the class, still true: a daemon thread per connection, a reusable address
+        assert FunSuiteHTTPServer.daemon_threads is True and FunSuiteHTTPServer.allow_reuse_address
+        assert FunSuiteHTTPServer.address_family == socket.AF_INET
+
+    def test_no_server_of_the_package_or_its_tests_is_built_from_the_standard_class(self):
+        """The tests exercise what ships: a server built straight from ``ThreadingHTTPServer`` has the backlog of 5."""
+        import re
+
+        from funsuite_bgc_np.server import app as app_module
+
+        pattern = re.compile(r"\bThreadingHTTPServer\(\(")
+        files = sorted(Path(app_module.__file__).parent.rglob("*.py")) + sorted(Path(__file__).parent.glob("*.py"))
+        assert files and [str(path) for path in files if pattern.search(path.read_text(encoding="utf-8"))] == []
+
+    def test_connections_queued_while_the_accept_loop_is_held_are_all_answered(self, held_server):
+        sockets = _queue_connections(held_server.httpd.server_address, 32)
+        held_server.release()
+
+        answers, errors = _get_on_queued_connections(sockets, held_server.base_url, "/api/health")
+
+        assert errors == []
+        assert [status for status, _ in answers] == [200] * 32
+        assert {data["status"] for _, data in answers} == {"healthy"}
+
+
 class TestOpeningASampleWritesNothing:
     """T151: ``GET /api/results`` merged the Step 2-4 reports into ``fungi_bgc_consolidated.json`` and
     wrote it back, so the input of Snakemake's Steps 2-4 became newer than their outputs, the Step 1
@@ -3052,25 +3183,19 @@ class TestOpeningASampleWritesNothing:
 
         assert served == json.loads(merged_file(job_consolidated).read_text(encoding="utf-8"))
 
-    def test_concurrent_opens_all_serve_the_same_dataset_and_write_nothing(self, server):
-        base_url, _, _, results_dir = server
-        sample_dir, consolidated = _sample_tree(results_dir, "S1")
+    def test_concurrent_opens_all_serve_the_same_dataset_and_write_nothing(self, held_server):
+        """Eight opens of one sample. They are queued while the accept loop is held and answered once it runs, so the
+        test no longer depends on how busy the host is (T514: with the standard class's backlog of 5, three of the
+        eight were lost on a loaded Mac, whatever the sample). A request that fails is reported with its error."""
+        sample_dir, consolidated = _sample_tree(held_server.results_dir, "S1")
         _age(consolidated)
         before = _snapshot(sample_dir)
-        answers: list[tuple[int, object]] = []
-        lock = threading.Lock()
+        sockets = _queue_connections(held_server.httpd.server_address, 8)
+        held_server.release()
 
-        def open_sample():
-            status, data, _ = _send(f"{base_url}/api/results?sample=S1")
-            with lock:
-                answers.append((status, data))
+        answers, errors = _get_on_queued_connections(sockets, held_server.base_url, "/api/results?sample=S1")
 
-        threads = [threading.Thread(target=open_sample) for _ in range(8)]
-        for thread in threads:
-            thread.start()
-        for thread in threads:
-            thread.join()
-
+        assert errors == []
         assert len(answers) == 8 and {status for status, _ in answers} == {200}
         assert all(data == answers[0][1] for _, data in answers)
         assert _snapshot(sample_dir) == before
