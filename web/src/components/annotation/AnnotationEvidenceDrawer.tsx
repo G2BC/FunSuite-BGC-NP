@@ -10,10 +10,12 @@ import {
   type GeneEvidenceRowsView,
   type GeneSummaryView,
   type OneAnnotatorValue,
+  type SecretionRecordView,
 } from '../../utils/annotationRecord';
 import { AnnotationRoleChip, EvidenceLevelBadge } from './AnnotationBadges';
 import { AnnotatorNotRun, AnnotatorToolStates, NotRunLines } from './AnnotatorStates';
 import { EvidenceRowsTable } from './EvidenceRowsTable';
+import { LocalizationDetail, SecretionDetail } from './LocalizationSecretion';
 import { RowsStateNote } from './RowsStateNote';
 
 /**
@@ -134,8 +136,18 @@ const AnnotatorLine: React.FC<{ label: string; names: string[] }> = ({ label, na
 
 export const AnnotationEvidenceDrawer = React.forwardRef<
   HTMLElement,
-  { gene: GeneSummaryView; name: string | null; evidence: GeneEvidenceRowsView; states: AnnotateStatesView; onRetryEvidence: () => void; id: string; onClose: () => void }
->(({ gene, name, evidence, states, onRetryEvidence, id, onClose }, ref) => {
+  {
+    gene: GeneSummaryView;
+    name: string | null;
+    evidence: GeneEvidenceRowsView;
+    states: AnnotateStatesView;
+    /** The run's record of the secretion calibration (`metadata.reconciliation.secretion`). */
+    secretion: SecretionRecordView;
+    onRetryEvidence: () => void;
+    id: string;
+    onClose: () => void;
+  }
+>(({ gene, name, evidence, states, secretion, onRetryEvidence, id, onClose }, ref) => {
   const headingId = `${id}-heading`;
   const rows = geneEvidenceOf(evidence, gene.locusTag, gene.evidenceIds);
   return (
@@ -242,7 +254,9 @@ export const AnnotationEvidenceDrawer = React.forwardRef<
             <span className="block">
               {oneAnnotator(
                 gene.localization,
-                (value) => value,
+                () => (
+                  <LocalizationDetail gene={gene} states={states} record={secretion} />
+                ),
                 states.state === 'recorded'
                   ? 'No localization recorded.'
                   : 'No localization recorded: DeepLoc 2.1 did not run (it needs its licensed copy) or called none that applies to a fungal cell.',
@@ -262,6 +276,12 @@ export const AnnotationEvidenceDrawer = React.forwardRef<
             )}
             {/* a value the annotator searched and recorded none of: each of its tools says whether it ran, or why it did not (T432) */}
             {(gene.localization.state === 'none' || gene.tmCount.state === 'none') && <AnnotatorToolStates states={states} annotator="localization" />}
+          </Value>
+        </div>
+        <div className="space-y-1" data-testid="annotation-gene-secretion">
+          <Term>Classical secretion</Term>
+          <Value>
+            <SecretionDetail gene={gene} states={states} record={secretion} />
           </Value>
         </div>
       </dl>
