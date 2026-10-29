@@ -1,4 +1,5 @@
 import type { ConsolidatedBGC, MibigHit } from '../types/bgc';
+import { mibigAnalogue, mibigReleaseWords, MIBIG_ANALOGUE_SOURCE_WORDS, type MibigAnalogueView } from './annotationRecord.ts';
 import { funbgcsEntryOf, mibigHitOf } from './funbgcs.ts';
 import { mibigHitScore, mibigHitScoreLabel } from './mibigScore.ts';
 
@@ -15,6 +16,14 @@ import { mibigHitScore, mibigHitScoreLabel } from './mibigScore.ts';
  * Every view that words a MIBiG hit reads it here: `knownCluster()` gives a view, `knownClusterHit()` the hit itself (a score filter, a
  * synteny figure); a component never reads `label_eligible`, `known_cluster`, `label_reason`, `label_failed` or the coverage counts
  * (`frontendGuidelines.test.mjs`). The words are mirrors checked against `consolidation/mibig_label.py` (`knownCluster.test.mjs`).
+ *
+ * TWO LEVELS (T524). `knownCluster()` is the verdict on the consolidation's top hit (the figure of the synteny tab is that hit's, so its
+ * chip and its compound are the hit's). `bgcKnownCluster()` is what the BGC says: BGC Annotate also judges every ranked KnownClusterBlast
+ * reference and the fungal entries of MIBiG 5.0rc1 and chooses an analogue (T480, `mibigAnalogue()` of `annotationRecord.ts`, the one reader
+ * of `annotation.mibig_analogue`; this file never reads `.annotation`). When BGC Annotate names an analogue the BGC is a curated match, named
+ * by that reference and said so (its source, KnownClusterBlast or the fungal-entry similarity, and its MIBiG release, 5.0rc1 being a
+ * pre-release), whatever the top hit says; the top hit is then evidence beside it. Otherwise the BGC says what its top hit says, and the
+ * source is KnownClusterBlast. The table cells, the network's drawer and the dashboard's count read the BGC's level.
  */
 
 export type KnownClusterStatus =
@@ -256,9 +265,106 @@ export function knownCluster(
   return { ...none, status: 'no_reference_match', word: KNOWN_CLUSTER_WORDS.no_reference_match, wording: knownClusterWording('no_reference_match', context.release) };
 }
 
-/** How many BGCs of a dataset have each status, in the order the tile words them. */
+/** The reference that names a BGC, and who said so: the consolidation's top hit, or BGC Annotate's analogue (T524). */
+export interface NamedReference {
+  via: 'consolidation' | 'bgc_annotate';
+  accession: string;
+  /** The compound or product name the reference gives; null where the record has none. Given only to a reference that may name the BGC. */
+  name: string | null;
+  /** The source in the cell's short words, and in the note's long ones: `KnownClusterBlast`, or BGC Annotate's similarity to the fungal MIBiG entries. */
+  sourceShort: string;
+  sourceLong: string;
+  /** `MIBiG 5.0rc1 (pre-release)` or `MIBiG 4.0`: the release the source records, never a default. */
+  releaseWords: string;
+  /** The share of the reference's genes a one-to-one matching pairs, when recorded: the number a bar draws. */
+  oneToOne: number | null;
+  /** The entry is of the same strain or species as the genome (T437); null when not recorded. */
+  sameStrainOrSpecies: boolean | null;
+  /** The sentence of the naming. */
+  words: string;
+}
+
+export interface BgcKnownClusterView {
+  /** What the BGC says: BGC Annotate's analogue makes it a curated match, otherwise the top hit's status. */
+  status: KnownClusterStatus;
+  word: string;
+  wording: string;
+  /** The verdict on the consolidation's top hit, unchanged (`knownCluster()`). */
+  hit: KnownClusterView;
+  /** BGC Annotate's analogue, or null when the dataset holds no BGC Annotate summary of the BGC. */
+  analogue: MibigAnalogueView | null;
+  /** The reference that names the BGC (only for a curated match). */
+  named: NamedReference | null;
+  /** The consolidation's top hit when BGC Annotate named another reference: evidence beside the analogue, with its own status. Null otherwise. */
+  otherHit: { accession: string; word: string; mayName: boolean } | null;
+}
+
+const bareAccession = (accession: string): string => accession.split('.')[0];
+
+/**
+ * What a BGC says against the MIBiG reference clusters, joining the consolidation's top hit (`knownCluster()`) and BGC Annotate's analogue
+ * (T524). A chosen analogue makes the BGC a curated match named by it (its source and release in `named`); the top hit, when it is another
+ * reference, stays as evidence in `otherHit`. An analogue that is `none_eligible` or `not_assessed` changes no status: its sentence is added to
+ * the wording, so a BGC whose top hit is weak or absent is not told it has no match while BGC Annotate says it judged references. No
+ * novelty claim: absence of a match is never evidence of novelty.
+ */
+export function bgcKnownCluster(
+  bgc: Pick<ConsolidatedBGC, 'mibig_top_hit' | 'funbgcs_similar_bgc' | 'annotation'>,
+  context: MibigSearchContext
+): BgcKnownClusterView {
+  const hit = knownCluster(bgc, context);
+  const analogue = mibigAnalogue(bgc);
+  if (analogue?.state === 'chosen') {
+    const chosen = analogue.analogue;
+    const other =
+      hit.hit !== null && hit.accession !== null && bareAccession(hit.accession) !== bareAccession(chosen.accession)
+        ? { accession: hit.accession, word: hit.word, mayName: hit.mayName }
+        : null;
+    const aside =
+      other === null
+        ? ''
+        : ` The consolidation's top KnownClusterBlast hit, ${other.accession}, is ${other.word.toLowerCase()}${other.mayName ? '' : ': it may not name this BGC and is kept as evidence'}.`;
+    return {
+      status: 'curated_match',
+      word: KNOWN_CLUSTER_WORDS.curated_match,
+      wording: `${analogue.note}${aside}`,
+      hit,
+      analogue,
+      named: {
+        via: 'bgc_annotate',
+        accession: chosen.accession,
+        name: chosen.name,
+        sourceShort: chosen.sourceShort,
+        sourceLong: chosen.sourceLong,
+        releaseWords: chosen.releaseWords,
+        oneToOne: chosen.oneToOne,
+        sameStrainOrSpecies: chosen.sameStrainOrSpecies,
+        words: analogue.note,
+      },
+      otherHit: other,
+    };
+  }
+  const named: NamedReference | null =
+    hit.status === 'curated_match' && hit.accession !== null
+      ? {
+          via: 'consolidation',
+          accession: hit.accession,
+          name: hit.compound,
+          sourceShort: MIBIG_ANALOGUE_SOURCE_WORDS.knownclusterblast.short,
+          sourceLong: MIBIG_ANALOGUE_SOURCE_WORDS.knownclusterblast.long,
+          releaseWords: mibigReleaseWords(hit.hit?.data_version ?? context.release ?? null, null),
+          oneToOne: hit.basis?.oneToOne ?? null,
+          sameStrainOrSpecies: null,
+          words: hit.wording,
+        }
+      : null;
+  const bgcAside = analogue !== null && (analogue.state === 'none_eligible' || analogue.state === 'not_assessed') ? ` ${analogue.note}` : '';
+  return { status: hit.status, word: hit.word, wording: `${hit.wording}${bgcAside}`, hit, analogue, named, otherHit: null };
+}
+
+/** How many BGCs of a dataset have each status (the BGC's level, T524), in the order the tile words them. */
 export function knownClusterCounts(
-  bgcs: readonly Pick<ConsolidatedBGC, 'mibig_top_hit' | 'funbgcs_similar_bgc'>[],
+  bgcs: readonly Pick<ConsolidatedBGC, 'mibig_top_hit' | 'funbgcs_similar_bgc' | 'annotation'>[],
   context: MibigSearchContext
 ): Record<KnownClusterStatus, number> {
   const counts: Record<KnownClusterStatus, number> = {
@@ -269,7 +375,7 @@ export function knownClusterCounts(
     not_assessed: 0,
     not_recorded: 0,
   };
-  for (const bgc of bgcs) counts[knownCluster(bgc, context).status] += 1;
+  for (const bgc of bgcs) counts[bgcKnownCluster(bgc, context).status] += 1;
   return counts;
 }
 

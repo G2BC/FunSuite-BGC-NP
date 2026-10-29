@@ -15,7 +15,7 @@
 # summary says so.
 
 antismash_version: "8.0.4"
-map_version: "1.1.0"  # 1.1.0: tfbs_finder is read and not ingested (T370, decision 42)
+map_version: "1.2.0"  # 1.2.0: the active-site finder also gives integrity_status rows (T534); 1.1.0: tfbs_finder is read and not ingested (T370, decision 42)
 
 # `records[].modules`, by module name (the Python module of antiSMASH 8.0.4 that wrote it). `parts` are the rows a
 # module gives: each with its feature type and the level hint spec §5 sets for it. `status: harvested` is read by
@@ -80,6 +80,8 @@ modules:
     status: harvested
     parts:
       checked_domain: {feature_type: antismash_active_site, level_hint: E3}
+      # T534: the residue checks among the sentences, read through antismash_asf_messages.yaml; a domain with a check gets one row
+      integrity: {feature_type: integrity_status, level_hint: E3}
   antismash.modules.terpene:
     option: always
     status: harvested

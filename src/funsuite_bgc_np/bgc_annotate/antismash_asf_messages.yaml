@@ -1,0 +1,143 @@
+# The messages of antiSMASH's active-site finder and the integrity state each one gives (T534; docs/bgc_annotate.md §7.1 "The active-site finder
+# as integrity evidence", §16.9).
+#
+# antiSMASH 8.0.4 `--asf` (`antismash.modules.active_site_finder`) writes, for each domain it checked, a list of sentences into the JSON
+# (`modules["antismash.modules.active_site_finder"]["pairings"]`: `[domain_id, [sentence, ...]]`). The module is a fixed set of twelve
+# analyses (`antismash/modules/active_site_finder/analysis.py`, `run_all_analyses`); every sentence it can write is a format string in that
+# file, copied here once, with the domain it is written on. The harvest (`antismash_harvest`) reads each sentence through this table:
+#
+#   * a sentence of a `check` entry is a residue check of a catalytic site and gives the domain a state (`competent`, `degraded`);
+#   * a sentence of an `inconclusive` entry says the finder could not judge the domain (the alignment to its profile does not carry the
+#     scaffold the check needs): `not_assessed`, and the domain's check says nothing;
+#   * a sentence of a `prediction` entry is a specificity or stereochemistry prediction (AT substrate, KR and ER configuration, ACP
+#     beta-branching): it is not an integrity check and gives no state, its text stays in the domain's `antismash_active_site` row;
+#   * a sentence of a `not_ingested` entry is recognised and gives no integrity row, with the reason written here.
+#
+# A sentence this table does not know, or a known sentence on a domain it is not written for, is an error that stops the harvest
+# (`UnrecognisedActiveSiteMessage`): antiSMASH has changed the finder, or the JSON is not antiSMASH's, and a silent skip would hide a
+# lost catalytic residue. A new antiSMASH version is read after its `analysis.py` is compared with this table, never before.
+#
+# The per-domain state is the most severe state of the domain's `check` and `inconclusive` sentences, in the order of the policies'
+# `integrity.severity` (degraded, then not_assessed, then competent); a domain with only `prediction` sentences gets no integrity row.
+# A domains are never checked by the finder (it has no NRPS analysis), so an NRPS gene keeps `not_assessed`; a PKS-type gene gets one row
+# per checked domain. The `scaffold matched <motif>` half of a KS or AT sentence is not part of the state: it is the qualifier
+# `scaffold_matched` (with `scaffold_motif`) of the row, evidence beside the label.
+#
+# `curation_status: proposed`. The state of each sentence is FunSuite's reading of antiSMASH's own words (a catalytic residue found or not
+# found); which domains' loss blocks E1 is policy P16's `asf_blocking_domains`, decided there and reviewed by the PI with the rest of
+# the policies.
+#
+# Placeholders: `{name}` is `True` or `False`, as Python wrote the bool.
+
+version: "1.0.0"
+antismash_version: "8.0.4"
+curation_status: proposed
+source: "antiSMASH 8.0.4, antismash/modules/active_site_finder/analysis.py (the funsuite-antismash env), read 2026-10-29"
+method_name: antismash-asf  # the method of the rows: upstream:antismash-asf@<antiSMASH version>
+
+# The domain names are antiSMASH's `aSDomain` names (nrps_pks_domains) and, for the P450 check, the Pfam domain `p450`.
+domains:
+  PKS_KS:
+    - analysis: asp_ks  # Huang et al., Microbiology 147 (2001) 631-642; profile PKSI-KS_N
+      message: "found active site cysteine: {cysteine}, scaffold matched GSSS: {scaffold}"
+      kind: check
+      site: KS active-site cysteine
+      state_from: cysteine  # True: competent, False: degraded
+      scaffold: {motif: GSSS, from: scaffold}
+    - analysis: asp_ks_c  # same reference; profile PKSI-KS_C
+      message: "found active site histidines: {histidines}"
+      kind: check
+      site: KS C-terminal histidine pair
+      state_from: histidines
+  PKS_AT:
+    - analysis: asp_at  # CLUSEAN, no reference; profile PKSI-AT
+      message: "found active site serine: {serine}, scaffold matched GHGE: {scaffold}"
+      kind: check
+      site: AT active-site serine
+      state_from: serine
+      scaffold: {motif: GHGE, from: scaffold}
+    - analysis: pksi_at_spec  # Del Vecchio et al. 2003
+      message: "(Methyl)Malonyl-CoA specificity inconclusive"
+      kind: prediction
+    - analysis: pksi_at_spec
+      message: "Malonyl-CoA specific"
+      kind: prediction
+    - analysis: pksi_at_spec
+      message: "Methylmalonyl-CoA specific"
+      kind: prediction
+    - analysis: pksi_at_spec
+      message: "Neither malonyl-CoA or methylmalonyl-CoA specific"
+      kind: prediction
+  PKS_DH:
+    - analysis: asp_pksi_dh  # CLUSEAN, no reference; profile PKSI-DH
+      message: "catalytic triad H,G,P inconclusive"
+      kind: inconclusive
+      site: DH catalytic triad
+    - analysis: asp_pksi_dh
+      message: "catalytic triad H,G,P found: {triad}"
+      kind: check
+      site: DH catalytic triad
+      state_from: triad
+  PKS_KR:
+    - analysis: asp_pksi_kr  # Reid et al., Biochemistry 42 (2003) 72-79; profile PKSI-KR
+      message: "catalytic triad S,Y,N inconclusive"
+      kind: inconclusive
+      site: KR catalytic triad
+    - analysis: asp_pksi_kr
+      message: "catalytic triad S,Y,N found: {triad}"
+      kind: check
+      site: KR catalytic triad
+      state_from: triad
+    - analysis: pksi_kr_stereo  # Reid et al. 2003
+      message: "KR domain putatively catalyzing D-configuration product formation"
+      kind: prediction
+    - analysis: pksi_kr_stereo
+      message: "KR domain putatively catalyzing L-configuration product formation"
+      kind: prediction
+  PKS_ER:
+    - analysis: pksi_er_stereo  # Kwan et al., Chem Biol 15 (2008) 1231-1240; the finder checks no ER catalytic residue
+      message: "ER configuration inconclusive"
+      kind: prediction
+    - analysis: pksi_er_stereo
+      message: "ER domain putatively catalyzing 2S-configuration product formation"
+      kind: prediction
+    - analysis: pksi_er_stereo
+      message: "ER domain putatively catalyzing 2R-configuration product formation"
+      kind: prediction
+  ACP:
+    - analysis: asp_acp  # Huang et al. 2001; profile PKSI-ACP
+      message: "found active site serine: {serine}"
+      kind: check
+      site: ACP phosphopantetheinylation serine
+      state_from: serine
+    - analysis: acp_type  # Haines et al., Nat Chem Biol 9 (2013) 685-692
+      message: "beta-branching ACP"
+      kind: prediction
+    - analysis: acp_type
+      message: "non-beta-branching ACP"
+      kind: prediction
+  Thioesterase:
+    - analysis: asp_thioesterase  # CLUSEAN, no reference; profile Thioesterase
+      message: "active site serine inconclusive"
+      kind: inconclusive
+      site: TE active-site serine
+    - analysis: asp_thioesterase
+      message: "active site serine present: {serine}"
+      kind: check
+      site: TE active-site serine
+      state_from: serine
+  p450:
+    - analysis: asp_p450_oxy  # profile p450 (Pfam 31); the finder checks the heme-thiolate cysteine
+      message: "active site cysteine inconclusive"
+      kind: not_ingested
+      reason: >-
+        the P450 domain is read by catalytic_integrity's own rule (T277: PF00067 on the installed Pfam model, the cited heme-thiolate
+        cysteine), and an integrity row of the same Pfam from a second source would override its verdict by severity (not_assessed
+        outranks competent); antiSMASH's check was inconclusive on 64 of 64 P450 domains of A. fumigatus Af293
+    - analysis: asp_p450_oxy
+      message: "active site cysteine present: {cysteine}"
+      kind: not_ingested
+      reason: >-
+        the P450 domain is read by catalytic_integrity's own rule (T277: PF00067 on the installed Pfam model, the cited heme-thiolate
+        cysteine), and an integrity row of the same Pfam from a second source would override its verdict by severity (not_assessed
+        outranks competent); the sentence stays in the domain's antismash_active_site row

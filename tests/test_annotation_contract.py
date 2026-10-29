@@ -512,6 +512,8 @@ class TestTheGeneSummary:
         GeneAnnotation.model_validate(gene_summary(level="E1", integrity="not_assessed", integrity_checked=False, flags=[unread], tools_run=ran))
         GeneAnnotation.model_validate(gene_summary(level="E1", integrity="truncated_model", integrity_checked=True, tools_run=ran))
         GeneAnnotation.model_validate(gene_summary(level="E1", integrity="not_applicable", tools_run=ran))
+        # T534: antiSMASH's active-site finder (antismash_harvest) writes integrity rows too, so a gene may have a label when catalytic_integrity did not run
+        GeneAnnotation.model_validate(gene_summary(integrity="competent", tools_run=["antismash_harvest"]))
 
     @pytest.mark.parametrize(
         "overrides, message",
@@ -525,8 +527,8 @@ class TestTheGeneSummary:
             ({"integrity_checked": True}, "set only on an E1 gene"),
             ({"level": "E1", "integrity": "not_assessed", "integrity_checked": False, "tools_run": ["antismash_harvest", "catalytic_integrity"]}, "carries the flag e1_without_integrity_check"),
             ({"level": "E1", "integrity": "competent", "integrity_checked": True, "tools_run": ["antismash_harvest", "catalytic_integrity"], "flags": [{"flag": "e1_without_integrity_check", "reason": "x"}]}, "carries the flag e1_without_integrity_check"),
-            ({"integrity": "competent"}, "exactly when catalytic_integrity ran"),
-            ({"tools_run": ["antismash_harvest", "catalytic_integrity"]}, "exactly when catalytic_integrity ran"),
+            ({"integrity": "competent", "tools_run": ["context_ingest"]}, "only when catalytic_integrity or antismash_harvest ran"),
+            ({"tools_run": ["antismash_harvest", "catalytic_integrity"]}, "integrity is set when catalytic_integrity ran"),
             ({"tm_count": 2}, "from the localization annotator"),
             ({"role": "housekeeping_likely"}, "only to a housekeeping_candidate"),
             ({"subclass": "NR-PKS", "protein_class": None}, "subclass of the gene's protein_class"),

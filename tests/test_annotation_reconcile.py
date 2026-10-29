@@ -332,6 +332,7 @@ def resources_with(
     kos: str | None = None,
     ko_specificity: str | None = None,
     tc_calls: str | None = None,
+    reference_class: str | None = None,
 ) -> rc.Resources:
     """The package's resources with one file's text replaced (a test of a policy that needs other data)."""
     return rc.parse_resources(
@@ -341,6 +342,7 @@ def resources_with(
         (RESOURCES / "tf" / "te_domains.tsv").read_text(),
         ko_specificity if ko_specificity is not None else (RESOURCES / "kegg" / "ko_specificity.tsv").read_text(),
         tc_calls_text=tc_calls,
+        reference_class_text=reference_class,
     )
 
 
@@ -1356,7 +1358,7 @@ class TestKoWithheldFromTheLevel:
         databases = rc.resource_databases(res)
         # T539: which TCDB calls count as transport; T481: the GPI proxy's measurement is the last database (the package ships one)
         assert [database.name for database in databases] == [
-            rc.POLICIES_FILE, rc.CLASS_MAP_FILE, rc.KO_FILE, "kegg/ko_specificity.tsv", rc.NAMING_FILE,
+            rc.POLICIES_FILE, rc.CLASS_MAP_FILE, rc.KO_FILE, "kegg/ko_specificity.tsv", rc.NAMING_FILE, "refhits/reference_name_to_class.tsv",
             "naming/name_rules.yaml", "naming/core_architecture_names.yaml", "naming/family_name_templates.yaml",
             "naming/mibig_compound_stems.yaml", rc.TC_CALLS_NAME, rc.GPI_CALIBRATION_NAME,
         ]

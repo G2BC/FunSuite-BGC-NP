@@ -73,7 +73,7 @@ from .consolidation.models import (
     heuristic_method,
     is_funbgcs_accession,
 )
-from .consolidation.mibig_label import label_allows
+from .consolidation.mibig_label import label_allows, label_refusal
 from .defaults import TOOL_DEFAULTS
 
 #: ``route_method`` of every route field: FunSuite's reading of the tools' records, not an upstream tool's.
@@ -407,6 +407,43 @@ class IterativeNominator:
         return f"{ITERATIVE_NRPS_SIGNATURE}:{self.kind}:{self.detail}"
 
 
+def _g3_accession_match(group_tags: Sequence[str], mibig_top_hit: Mapping[str, Any] | None) -> tuple[str, str, list[str]] | None:
+    """The MIBiG top hit when it is an **active** entry of table G3a and holds a core of the group: ``(accession as recorded,
+    bare accession, the group's locus tags among its synteny genes)``, else ``None``. It reads the hit only; whether the hit
+    may name the BGC is :func:`g3_nominators`' question (:func:`g3_set_aside`)."""
+    hit_accession = str((mibig_top_hit or {}).get("accession") or "")
+    if not hit_accession.startswith("BGC"):
+        return None
+    bare = hit_accession.split(".", 1)[0]
+    if bare not in mapping.active_mibig_accessions():
+        return None
+    genes = {
+        str(gene.get("source_locus"))
+        for gene in (mibig_top_hit or {}).get("synteny_genes") or []
+        if isinstance(gene, Mapping) and gene.get("source_locus")
+    }
+    matched = [tag for tag in group_tags if tag in genes]
+    return (hit_accession, bare, matched) if matched else None
+
+
+def g3_set_aside(group_tags: Sequence[str], mibig_top_hit: Mapping[str, Any] | None) -> str | None:
+    """The sentence that says the MIBiG top hit would have nominated an iterative NRPS (T524) but nominates nothing, or ``None``.
+
+    A hit is set aside when it is an active entry of table G3a that holds a core of the group and the consolidation judged that
+    it **may not name the BGC** (``label_eligible`` ``false``: :func:`~funsuite_bgc_np.consolidation.mibig_label.label_refusal`
+    gives the rule's own words). Nothing else is set aside: an eligible hit (``true`` or ``"borderline"``) and a hit that records
+    no eligibility (a report written before T479, or one the rule could not assess) nominate as they always did.
+    """
+    match = _g3_accession_match(group_tags, mibig_top_hit)
+    if match is None or label_allows(mibig_top_hit) is not False:
+        return None
+    accession, _bare, matched = match
+    return (
+        f"the MIBiG hit {accession} is a curated iterative fungal NRPS and holds {', '.join(matched)}, but it may not name "
+        f"this BGC ({label_refusal(mibig_top_hit)}), so it nominates nothing"
+    )
+
+
 def g3_nominators(
     cores: Sequence[CoreEvidence],
     group_tags: Sequence[str],
@@ -418,9 +455,13 @@ def g3_nominators(
     * ``label``: a core of the BGC carries antiSMASH's ``NRP-metallophore`` rule;
     * ``accession``: the MIBiG top hit's accession (version suffix stripped; only an accession that starts ``BGC``) is an
       **active** entry of table G3a **and** a core of the group has its own locus tag among the hit's ``synteny_genes``
-      (no cluster-similarity threshold; the search's own floor stays);
+      (no cluster-similarity threshold; the search's own floor stays) **and** the hit may name the BGC (T524, the user's decision
+      of 2026-10-29: a hit the consolidation judged ``label_eligible`` ``false`` names nothing, so it nominates nothing; ``true``,
+      ``"borderline"`` (it passes the rule, exactly on the floor) and a hit that records no eligibility are read as they
+      always were; :func:`g3_set_aside` says when a hit was set aside);
     * ``funbgcs``: FunBGCeX's "Similar BGC" (or, in a report older than T134, a FunBGCs id kept in ``mibig_top_hit``) is an
-      **active** entry of table G3b (a cluster-level hit: it names no gene).
+      **active** entry of table G3b (a cluster-level hit: it names no gene; it is another source and is not judged by the MIBiG
+      label rule).
 
     An inactive, excluded or unlisted entry never matches.
     """
@@ -443,24 +484,17 @@ def g3_nominators(
                     )
                 )
     hit_accession = str((mibig_top_hit or {}).get("accession") or "")
-    if hit_accession.startswith("BGC"):
-        bare = hit_accession.split(".", 1)[0]
-        if bare in mapping.active_mibig_accessions():
-            genes = {
-                str(gene.get("source_locus"))
-                for gene in (mibig_top_hit or {}).get("synteny_genes") or []
-                if isinstance(gene, Mapping) and gene.get("source_locus")
-            }
-            matched = [tag for tag in group_tags if tag in genes]
-            if matched:
-                add(
-                    IterativeNominator(
-                        "accession",
-                        bare,
-                        f"the MIBiG hit {hit_accession} is a curated iterative fungal NRPS and holds {', '.join(matched)}: "
-                        "the modules are reused, so no collinear assembly",
-                    )
-                )
+    match = _g3_accession_match(group_tags, mibig_top_hit)
+    if match is not None and label_allows(mibig_top_hit) is not False:
+        accession, bare, matched = match
+        add(
+            IterativeNominator(
+                "accession",
+                bare,
+                f"the MIBiG hit {accession} is a curated iterative fungal NRPS and holds {', '.join(matched)}: "
+                "the modules are reused, so no collinear assembly",
+            )
+        )
     funbgcs_ids = [funbgcs_similar_bgc.accession] if funbgcs_similar_bgc is not None else []
     if is_funbgcs_accession(hit_accession):
         funbgcs_ids.append(hit_accession)
@@ -623,8 +657,13 @@ def evaluate_nrps_group(
     nominators = g3_nominators(inputs.cores, tags, inputs.mibig_top_hit, inputs.funbgcs_similar_bgc)
     signature = [_reason(nominator.code, nominator.message, gate="G3") for nominator in nominators]
     if not nominators:
+        set_aside = g3_set_aside(tags, inputs.mibig_top_hit)
         infos.append(
-            _reason(ITERATIVE_RISK_UNKNOWN, "no curated iterative NRPS matches this assembly line", gate="G3")
+            _reason(
+                ITERATIVE_RISK_UNKNOWN,
+                "no curated iterative NRPS matches this assembly line" + (f" ({set_aside})" if set_aside else ""),
+                gate="G3",
+            )
         )
 
     # G4: a contig edge, or no antiSMASH region whose edge is known (nothing says the region is whole): a BGC with no region

@@ -106,7 +106,9 @@ General Public License, as section 13 of the AGPL-3.0 provides.
   division of UniProtKB/Swiss-Prot release 2026_03 and builds a DIAMOND database of it in
   third_party/refhits, not redistributed; tests/fixtures/annotation/reference_homology/ copies
   three Swiss-Prot entries whole and the metadata (names, functions, EC numbers, evidence) of the
-  Swiss-Prot entries DIAMOND matched to nine Af293 proteins. src/funsuite_bgc_np/resources/catalytic_rules.yaml (T277, T334, T365, T388) copies
+  Swiss-Prot entries DIAMOND matched to nine Af293 proteins. src/funsuite_bgc_np/resources/refhits/reference_name_to_class.tsv (T534) copies the accessions, entry
+  names, recommended names and EC numbers of eight Swiss-Prot entries with the family each entry's SIMILARITY line and InterPro cross-references name.
+  src/funsuite_bgc_np/resources/catalytic_rules.yaml (T277, T334, T365, T388) copies
   the accessions, entry and sequence versions, entry names, organisms, sequence keys, cited
   residues and feature evidence of 58 UniProtKB entries (the references of the catalytic-site
   rules), and tests/fixtures/annotation/catalytic_integrity/references.faa their 58 sequences.
