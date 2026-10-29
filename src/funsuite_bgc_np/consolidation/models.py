@@ -179,6 +179,8 @@ AnnotationFlagName = Literal[
     "possible_fused_gene_model",
     "tm_topology_not_assessed",
     "transport_role_withheld",
+    "e1_without_integrity_check",
+    "e1_truncated_integrity",
 ]
 #: The classical-secretion class of a gene (T481, decision 58; spec §14.10; ``funsuite-heuristic:classical-secretion``): where the
 #: *R. edulis* comparison's definition A (a SignalP Sec/SPI signal peptide, no transmembrane helix after it, no GPI anchor, no
@@ -623,6 +625,12 @@ class GeneAnnotation(BaseModel):
     ec_rule_version: str | None = None
     level: EvidenceLevel
     integrity: IntegrityStatus | None = None
+    #: T438 (policies 1.26.0, board decision 56): whether a catalytic-integrity residue check read the gene of an E1 call. Set only on a gene at the
+    #: level E1: ``True`` when at least one of its domains was assessed (competent, truncated_model or, were it allowed, degraded: a degraded
+    #: domain blocks E1), ``False`` when no residue rule covers it or ``catalytic_integrity`` did not run (``integrity`` ``not_assessed`` or ``null``:
+    #: the flag ``e1_without_integrity_check`` says it), ``null`` for a gene that is not E1, whose class is no enzyme family (``not_applicable``) or
+    #: a report written before T438 (not recorded, never inferred).
+    integrity_checked: bool | None = None
     localization: str | None = None
     #: The transmembrane segments of the first TM source that assessed the protein (P7): ``None`` is NOT ASSESSED, never zero helices:
     #: the gene was not searched by ``localization``, no TM source ran (an older report: ``null`` as well), or (T501, policies
@@ -756,8 +764,12 @@ class GeneAnnotation(BaseModel):
             raise ValueError("function_withheld says why an E1 gene has no reaction class: it is set only on an E1 gene without one (P1, T468)")
         if self.subclass is not None and self.protein_class is None:
             raise ValueError("a subclass is a subclass of the gene's protein_class")
-        if self.level == "E1" and self.integrity not in ("competent", "not_applicable"):
-            raise ValueError("E1 needs integrity competent or not_applicable (P16)")
+        if self.level == "E1" and self.integrity == "degraded":
+            raise ValueError("E1 needs no degraded catalytic domain (P16, T438: a gene no residue rule read keeps its E1 and carries a flag)")
+        if self.integrity_checked is not None and self.level != "E1":
+            raise ValueError("integrity_checked says whether a residue check read the gene of an E1 call: it is set only on an E1 gene (P16, T438)")
+        if (self.integrity_checked is False) != ("e1_without_integrity_check" in names):
+            raise ValueError("an E1 gene no residue check read carries the flag e1_without_integrity_check, and only that one (P16, T438)")
         if self.level == "E2" and self.integrity != "competent":
             raise ValueError("E2 needs integrity competent (spec §5)")
         if (self.integrity is not None) != (INTEGRITY_ANNOTATOR in self.tools_run):

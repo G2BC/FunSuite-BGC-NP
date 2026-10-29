@@ -11,7 +11,14 @@
 # The first part of the reconciliation version is the sha256 of this file as applied: the file, the values it reads from
 # TOOL_DEFAULTS and the primary-metabolism KO list (§6.1 rule 2; reconcile.reconciliation_version).
 
-version: "1.25.0"  # 1.25.0 (T526, the user's answers of 2026-10-29 to the four levers T468 left): the level no longer comes from a localisation or an "other"
+version: "1.26.0"  # 1.26.0 (T438, board decision 56, Q2 D-A1 and D-A2): TRANSFER RELIABILITY IS SEPARATED FROM CATALYTIC INTEGRITY. P16's E1 no longer needs integrity competent or
+# not_applicable: a gene whose integrity is not_assessed (no residue rule covers its domains), or that catalytic_integrity did not run on, keeps the E1 its characterized
+# reference earned and carries the flag e1_without_integrity_check (GeneAnnotation.integrity_checked false); only a domain that is DEGRADED (an essential residue is
+# lost) blocks E1, and a truncated_model domain blocks it only when the truncation covers the catalytic position (an essential site is not reached or is lost), else it
+# warns (flag e1_truncated_integrity). E2 still needs competent. And the reaction class an E1 reference transfers is cut to the EC fields decision 56's table
+# (ec_depth_by_relation, P17's REF family reads the same rows) gives for the hit's taxon relation and identity, so a four-digit compound-specific EC no longer transfers at
+# identity 0.50 (the relation is not assessed until T437: R4's row);
+# 1.25.0 (T526, the user's answers of 2026-10-29 to the four levers T468 left): the level no longer comes from a localisation or an "other"
 # statement alone (ref_hit_e1_claim_categories: activity, activity_hedged, pathway_membership, phenotype); the REF family of the EC consensus proposes every EC of the best
 # Swiss-Prot Fungi hit again, as T474 built it (ec_ref_require_shown_activity false, against the orchestrator's recommendation: the 19 ECs the switch withheld on Af293 come
 # back); an EC number tagged ECO:0000269 only on the DESCRIPTION line of an entry that claims no activity transfers no reaction class (ref_hit_ec_own_evidence_transfers
@@ -172,8 +179,9 @@ policies:
       A ref_hit gives a family; a reaction_class is set only from an E1 reference whose function transfers. A characterized reference
       (T270's E1 candidate: a reference with experimental evidence of its function, identity and both coverages at the E1 thresholds)
       is E1 only when it is class-consistent (its EC numbers, when it states any, begin as the gene's class allows), a P450 reference
-      reaches the P450 identity and coverages, and the gene's integrity is competent or not_applicable (P16); otherwise it counts as E3
-      (identity at the E3 threshold) and a class inconsistency is a P1 conflict. Since T468 (board decision 61) E1 is split into the level
+      reaches the P450 identity and coverages, and no catalytic domain of the gene is degraded (P16: since T438 an integrity that is not_assessed,
+      not_applicable or not recorded does not block E1, and a truncated_model domain blocks it only when the truncation covers the catalytic position);
+      otherwise it counts as E3 (identity at the E3 threshold) and a class inconsistency is a P1 conflict. Since T468 (board decision 61) E1 is split into the level
       and the function that transfers. The level: any experimental evidence of the reference's function (a Swiss-Prot entry read per
       claim, T445, with an experimentally evidenced claim of a category of ref_hit_e1_claim_categories (T526: an activity, a hedged
       activity, membership of a pathway or a phenotype; a localisation or another statement alone is no level), or an EC number with
@@ -183,8 +191,10 @@ policies:
       evidenced activity claim (a CATALYTIC ACTIVITY line with ECO:0000269 is one; an EC tagged so on the description alone transfers
       nothing unless ref_hit_ec_own_evidence_transfers, T526); a MIBiG gene function with an activity assay or a
       heterologous expression, a knock-out or another in vivo study shows that the gene is needed for a product, not what it does; a MITE
-      reaction as before); the class check below still reads every EC number the reference states, because it vetoes and transfers
-      nothing. A gene whose E1 references show no activity keeps the level, has no reaction class, and says why (function_withheld). A
+      reaction as before), and since T438 (decision 56, comparison row C09) a transferred EC number is cut to the fields decision 56's table
+      (ec_depth_by_relation, the one P17's REF family reads) gives for the hit's taxon relation and identity: with the relation not assessed (T437)
+      the R4 row, three fields from 0.60 and two from 0.40, so a compound-specific fourth digit never transfers at the E1 identity; the class check
+      below still reads every EC number the reference states, because it vetoes and transfers nothing. A gene whose E1 references show no activity keeps the level, has no reaction class, and says why (function_withheld). A
       characterized reference's own role (its MIBiG gene-function category, through the vocabulary's role table, §4.3; a MITE entry's tailoring
       reaction) is a role vote at the reference's level (E1 when confirmed, else E3), from an E1 candidate only: a weaker hit gives a family,
       not the reference's role in its own cluster. When it differs from the gene's class role it is a P1 conflict.
@@ -494,8 +504,17 @@ policies:
   P15:
     rule: antiSMASH TTA rows are E5 and never set a role or a level (its TFBS hits, every PWM bacterial, are not ingested, T370); its bacterial-trained predictions are at most E4 and never set a role alone (caps).
   P16:
-    rule: Levels exactly as §5; E1 also needs integrity competent or not_applicable, E2 integrity competent for the family and the gene.
-    e1_integrity: [competent, not_applicable]
+    rule: >-
+      Levels exactly as §5. Since T438 (board decision 56) E1 needs a characterized reference and no destroyed catalytic site, not a positive integrity
+      verdict: integrity not_assessed (no residue rule covers the gene's domains), not_applicable (no enzyme family) or catalytic_integrity not run do not block
+      E1, and an E1 gene that no residue check read carries the flag e1_without_integrity_check; a domain whose essential residue is lost (degraded) blocks E1; a
+      truncated_model domain blocks E1 only when the truncation covers the catalytic position (an essential site of the rule is not reached by the alignment or is
+      lost) and otherwise warns (the flag e1_truncated_integrity). E2 needs integrity competent for the family and the gene.
+    e1_blocking_integrity: [degraded]
+    # A truncated_model integrity_status row blocks E1 when any of these qualifiers (T277) lists an essential site: the truncation covers the catalytic position.
+    e1_truncated_blocks_when: {status: truncated_model, qualifiers: [uncovered_essential_sites, lost_essential_sites]}
+    e1_unchecked_flag: e1_without_integrity_check
+    e1_truncated_flag: e1_truncated_integrity
     e2_integrity: [competent]
     # E2 sources (§5): a specialized classifier's family whose T277 rule (the Pfam of its domain) reads competent.
     e2_sources:
@@ -722,4 +741,4 @@ fused_gene_models:
   cited_partner_pfams: [PF00258, PF00667, PF00175, PF03098]
 
 # §4.5: where the flag's and the conflict's words come from (the vocabulary names the policy that sets each flag).
-flags: [no_usable_translation, housekeeping_candidate, dirigent_like_candidate, core_ml_only, core_disagreement, membership_support_weak, tm_unchecked, tf_without_dbd_check_gene_model, possible_split_tf, dbd_motif_noncanonical, possible_fused_gene_model, tm_topology_not_assessed, transport_role_withheld]
+flags: [no_usable_translation, housekeeping_candidate, dirigent_like_candidate, core_ml_only, core_disagreement, membership_support_weak, tm_unchecked, tf_without_dbd_check_gene_model, possible_split_tf, dbd_motif_noncanonical, possible_fused_gene_model, tm_topology_not_assessed, transport_role_withheld, e1_without_integrity_check, e1_truncated_integrity]

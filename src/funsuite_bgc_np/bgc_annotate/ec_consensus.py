@@ -410,6 +410,28 @@ def reference_digits(identity: float | None, relation: str, table: Mapping[str, 
     return 0
 
 
+def reference_ec_depth(row: RowLike, rule: EcRule, values: Mapping[str, Any]) -> tuple[int, str]:
+    """The EC fields a reference hit supports and the words for the row of decision 56's table that decided it (card T438): the one place
+    P17's REF family and P1's reaction class (``reconcile._reaction_class``) read the depth from, so the two never disagree."""
+    table = values[rule.depth_table_key]
+    default_relation = str(values[rule.default_relation_key])
+    relation = reference_relation(row)
+    digits = reference_digits(row.identity, relation, table, default_relation)
+    applied = relation if relation in table else default_relation
+    return digits, f"{applied} row" + (" (taxon relation not assessed)" if relation == RELATION_NOT_ASSESSED else "")
+
+
+def cut_ec(ec: str, digits: int) -> str | None:
+    """``ec`` cut to its first ``digits`` fields (``2.1.1.293`` to ``2.1.1.-``); ``ec`` as written when it has no more fields; ``None`` when
+    ``digits`` is zero. An EC that does not parse is returned as written: it cannot be cut, and the caller says what it transfers."""
+    canonical = ecn.canonical(ec)
+    if digits <= 0:
+        return None
+    if canonical is None or ecn.depth(canonical) <= digits:
+        return ec
+    return ecn.parent(canonical, digits)
+
+
 def reference_relation(row: RowLike) -> str:
     """A reference hit's taxon relation (R0 to R5). T437 builds it; until then it is ``not_assessed`` and the policies' default
     relation row decides (the most conservative)."""
@@ -655,8 +677,6 @@ def _reference_proposals(
     """The REF family: for each member database, the best hit with both coverages at the floor votes with its ECs, each cut to
     the fields the depth table gives for its relation and identity (zero fields: the hit proposes nothing)."""
     floor = float(values[rule.ref_min_coverage_key])
-    table = values[rule.depth_table_key]
-    default_relation = str(values[rule.default_relation_key])
     require_activity = bool(values[rule.ref_require_activity_key])
     for database in sorted({m.database for _, m in family_rows if m.database}):
         eligible = [
@@ -670,8 +690,7 @@ def _reference_proposals(
         if not eligible:
             continue
         best, member = max(eligible, key=lambda item: (item[0].identity or 0.0, item[0].score or 0.0, item[0].evidence_id))
-        relation = reference_relation(best)
-        digits = reference_digits(best.identity, relation, table, default_relation)
+        digits, basis = reference_ec_depth(best, rule, values)
         name = best.qualifiers.get("name") or best.feature_id
         listed = best.qualifiers.get(rule.transferable_qualifier)
         transfers = {str(item) for item in listed} if isinstance(listed, (list, tuple)) else None  # None: a row that records no such list
@@ -689,8 +708,6 @@ def _reference_proposals(
             assert ec is not None
             codes = best.qualifiers.get("ec_evidence")
             evidence_codes = codes.get(check.written) if isinstance(codes, Mapping) else None
-            applied = relation if relation in table else default_relation
-            basis = f"{applied} row" + (" (taxon relation not assessed)" if relation == RELATION_NOT_ASSESSED else "")
             note = (
                 f"{name} at identity {best.identity:.2f}: {digits} EC field(s) by decision 56's {basis}"
                 + (f"; {check.normalised} cut to {ec}" if ec != check.normalised else "")
@@ -808,11 +825,13 @@ __all__ = [
     "Family",
     "Member",
     "Proposal",
+    "cut_ec",
     "decide",
     "family_pattern",
     "ko_definition_ecs",
     "parse_rule",
     "prefix_consistent",
     "reference_digits",
+    "reference_ec_depth",
     "reference_relation",
 ]
