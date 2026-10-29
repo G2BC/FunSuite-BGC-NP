@@ -18,3 +18,17 @@ and a 1,192,581 bp record) in a temporary folder.
 
 Rewrite them with `python tests/fixtures/gene_prediction/make_synthetic_fixtures.py`. `.gitignore` ignores `*.fasta`, so a
 new file is tracked with `git add -f`.
+
+## `real/` (T549)
+
+Real data and the logs of real runs, unlike the synthetic files above. `tests/test_geneml_runner.py` and
+`tests/test_gene_prediction_regression.py` use them; the tests that run a predictor are `integration` and skip without its helper environment.
+
+| File | Content |
+| --- | --- |
+| `af293_chr1_frag60k.fasta` | 60,000 bp of *Aspergillus fumigatus* Af293 chromosome 1 (RefSeq NC_007194.1, 1-based 200,001-260,000), one record `Af293_chr1_200001_260000`, 14 annotated genes. Made by slicing the RefSeq record; the sequence is public. |
+| `geneml_real_60kb_log.txt` | the log geneML 1.3.2 wrote for that fragment (2026-10-29), the format `parse_geneml_log` reads (named `.txt`: `*.log` is git-ignored) |
+| `geneml_af293_chr1_frag60k.cds_structures.txt` | the CDS structures of geneML's 36 transcripts (22 genes) for that fragment, recorded 2026-10-29 on macOS arm64 with geneML 1.3.2: the regression golden. Record it again with `python tests/test_gene_prediction_regression.py --record geneml` |
+
+`.gitignore` ignores `*.fasta`: the fragment is tracked with `git add -f`.
+

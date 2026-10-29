@@ -4,15 +4,20 @@
 > (`docs/remediation/gene_prediction_pack_2026-10-29/gene_prediction_spec_draft.md`). The decisions are the user's answers
 > U1–U31 of that day (board decision 65, proposed by the pack and recorded by the orchestrator).
 >
-> - **§1–§3 describe what exists** (T546): the registry entry, the `funsuite gene-prediction` command and the input guard.
+> - **§1–§3 describe what exists** (T546, T549): the registry entry, the `funsuite gene-prediction` command and the input guard.
 > - **§4.1 describes what exists** (T548): the installation and pre-flight of geneML and Tiberius.
+> - **§4.2 describes what exists** (T549): the shape of a predictor runner and geneML's runner, `funsuite geneml` and the
+>   single-predictor strategy `geneml`.
 > - **§7 describes what exists since T547:** the report model, the step status and the data contract.
 > - **The rest of §4–§8 is the design of the cards that follow.** Each opens with the cards that build it. Until a card
 >   lands, the section states a decision, not a feature.
 >
-> What a run does today: `funsuite gene-prediction` checks the input with the guard and then stops, saying that no strategy
-> is installed yet. It predicts nothing and writes nothing but its run log. No command writes the report yet (T551 does):
-> the models, the status rule and the merge into the dataset are built and tested on reports made by hand.
+> What a run does today: `funsuite gene-prediction --strategy geneml` (or `funsuite geneml`) checks the input with the guard,
+> runs geneML on the one sequence and writes geneML's own files, its normalised GFF3 and one **candidate** for every transcript
+> it proposed. It keeps no gene yet: the intact-model gate, the locus tags, the GenBank and `gene_prediction.json` are T551's.
+> The default strategy `combined` has no runner (T559): `funsuite gene-prediction` checks the input with the guard and then
+> stops, saying so. No command writes the report yet: the models, the status rule and the merge into the dataset are built and
+> tested on reports made by hand.
 
 ## 1. Scope
 
@@ -113,18 +118,23 @@ The value of `max_sequence_bp` actually used is recorded in the report. No hard 
   [--strategy NAME] [--cpus N] [--timeout-min M] [--log-dir DIR] [--check-input]`.
   - It runs the guard. A refused input prints each reason on stderr and exits 1.
   - `--check-input` stops after the guard and exits 0 (accepted) or 1 (refused); `--output-dir` is not needed for it.
-  - Otherwise it then fails, exit 1, saying that no gene-prediction strategy is installed yet (T549 geneML runner, T550
-    Tiberius runner, T559 the default `combined`). Nothing is predicted and nothing is written but the run log.
-  - Exit 2 is a usage error: neither or both of the sample folder and `--assembly`, or no `--output-dir` without `--check-input`.
+  - Otherwise it checks the pre-flight of the strategy's predictors and runs the strategy (T549). A strategy with a runner
+    (`geneml` so far; `tiberius` with T550) writes its candidates (§4.2) and exits 0, saying that no gene is kept yet (T551). A strategy
+    with no runner (the default `combined`, T559) fails, exit 1, after the guard, naming the cards that build what is missing; nothing
+    is predicted and nothing is written but the run log. A predictor that fails fails the step, exit 1, with the tool's reason.
+  - Exit 2 is a usage error: neither or both of the sample folder and `--assembly`, no `--output-dir` without `--check-input`,
+    or a strategy name that is not one of the strategies.
+- Command, as built (T549): `funsuite geneml (<sample_dir> | --assembly FILE) --output-dir DIR [--max-sequence-bp N] [--cpus N]
+  [--timeout-min M] [--log-dir DIR]`: the single-predictor strategy `geneml` without the step around it, with the same guard.
 - BGC Mining reads Step 0's GenBank only when asked: `funsuite bgc-mining --from-gene-prediction`, Snakemake
   `gene_prediction.enabled: true`, or the web launcher's box (T552, T553). It refuses a Step 0 output whose recorded input
   sha256 differs from the sample's input.
 
 ## 4. Predictors, evidence and the default strategy **[T543, T545 decided; T561]**
 
-> **Built so far:** T548 (the geneML and Tiberius environments, assets and pre-flight, §4.1). **Not built yet:** T549 (geneML runner), T550
-> (Tiberius runner), T555 (Vipsania), T556 (Helixer), T557 (ANNEVO), T562 (OrthoDB partition), T563 (MetaEuk), T558 (miniprot) and T559
-> (the combination strategies).
+> **Built so far:** T548 (the geneML and Tiberius environments, assets and pre-flight, §4.1) and T549 (the shape of a predictor runner and
+> geneML's runner, §4.2). **Not built yet:** T550 (Tiberius runner), T555 (Vipsania), T556 (Helixer), T557 (ANNEVO), T562 (OrthoDB partition),
+> T563 (MetaEuk), T558 (miniprot) and T559 (the combination strategies).
 
 | Component | Version (2026-10-29) | Role in `combined` (the default) | Licence |
 | --- | --- | --- | --- |
@@ -185,6 +195,67 @@ The value of `max_sequence_bp` actually used is recorded in the report. No hard 
   `weights.h5` fails the pre-flight naming `funsuite setup --tools tiberius`. `funsuite bootstrap-tiberius` downloads the weights alone; geneML has
   nothing to download.
 
+### 4.2 The predictor runners and geneML (T549)
+
+**The shape every runner has** (`gene_prediction/runner.py`, `candidates.py`; T550 follows it):
+
+- A predictor runs **as its own process** in its helper environment (never imported), on the guard's uppercased single-record sequence
+  (`input/<record id>.fa`, the exact sequence the report's `input.sequence_sha256` names), under a `TimeLimit` (`reporting.run_process`:
+  its own process group, closed standard input, the whole group killed past the limit). The environment is the helper's `bin/` first on `PATH`,
+  no `PYTHONPATH` or `PYTHONHOME`, and every library thread pool at `--cpus` (decision 17).
+- It leaves `raw/<tool>/` (the tool's own files, unchanged, and `console.txt`, its standard output and error), `candidates/<tool>.gff3` (the normalised copy),
+  `candidates/<tool>.tsv` (one row per transcript) and `candidates/<tool>.run.json` (the run record). A rerun first removes the earlier run's
+  `raw/<tool>/` and `candidates/<tool>.*`, so it holds only its own files.
+- **A run that fails in a way the tool or its output explains does not raise.** `run_<tool>(guard, output_dir, *, cpus, limit, required)` returns a
+  `PredictorResult` whose run record (the report's `GenePredictorRun`) is `answered` or `failed` with the reason verbatim (the time limit, a non-zero
+  exit with the last lines of the console, a log or a GFF3 FunSuite cannot account for). A strategy can therefore record the failure and go on
+  (`degraded`) or stop (`failed`, a required predictor). A missing environment is a failed run naming `funsuite setup --tools <tool>`; the pre-flight
+  (`ensure_tool_ready`) has already said so before the run.
+- **Every transcript is a candidate** (`GeneCandidate`: tool, `method`, transcript and gene ids, 1-based inclusive coordinates, strand, the CDS parts
+  with the GFF3 phase the tool wrote, the tool's score and variant where it gives them, its own translation). Nothing is chosen between transcripts or
+  tools here: the gate (§5) does.
+- **The normalised copy changes the syntax of the tool's GFF3 and nothing it says.** FunSuite reads it with `genome_io.read_gff3_gene_models`, which (as GFF3
+  v1.26 and `seqret` do) takes the `CDS` lines that share an `ID` for one CDS. Both predictors give each part of a CDS its own `ID`
+  (`GML000001_mRNA1_CDS1`, `g1_t1.CDS.1`): read as written, every exon of a spliced gene would be a protein of its own. The copy gives the `CDS` lines of one
+  transcript the `ID` `<transcript>_CDS` and renames an attribute GFF3 does not allow. Its `method` is
+  `funsuite-heuristic:gene-prediction-gff3-normalise`, and the run record's `parameters.normalisation` counts what was changed.
+- **Provenance.** The candidates' and the run's `method` is `upstream:<tool>@<version>`; the run record holds the version, the commit the tag points
+  at, the model's name and its sha256 (read from the file in the environment at run time and compared with the pin), the argv and the parameters that decide
+  the output.
+- **Three paths.** `funsuite <tool>` (the standalone command), the Snakemake adapter `workflow/scripts/adapters/<tool>.py` (`ToolAdapterFactory`;
+  no rule runs it until T552) and the single-predictor strategy `<tool>` (`StrategyFactory.get_gene_prediction_strategy`, which runs
+  `funsuite gene-prediction --strategy <tool>`; for tests and comparison, the default is `combined`).
+- **Time limits.** `timeouts.gene_prediction` (1440 min) bounds each predictor run of `funsuite gene-prediction`; `timeouts.geneml` the standalone
+  `funsuite geneml`. They are hang guards (geneML takes about 15 s on 6 kb and on 60 kb here).
+
+**geneML 1.3.2** (`gene_prediction/geneml.py`, `run_geneml`):
+
+- The command is `geneml <sequence.fa> -o raw/geneml/geneml.gff3 -p raw/geneml/geneml.faa -g raw/geneml/geneml.fna -c <cpus>` and nothing else (flags read
+  from `geneml --help` and `geneml/args.py` at 1.3.2): every threshold, the context length and the transcript limit are geneML's defaults, and `-m` is never
+  passed, so the model is the one in the wheel (§4.1).
+- **The threshold depends on the input, and the run records which one applied** (`parse_geneml_log` reads geneML's own log, `raw/geneml/geneml.log`;
+  `geneml/pipeline.py`, `produce_genes.py`). Exactly one of five messages is in a log, or the run fails: a sequence under 100,000 bp uses the fixed 0.50
+  (`fixed 0.5 (<100 kb)`); from 100,000 bp the threshold is the valley of the histogram of the transcript scores when there are at least 100 gene loci and a
+  valley in [0.20, 0.80] (`dynamic`, with the value and the number of loci), else the fallback 0.50 (`fallback 0.5 (no bimodal scores)`, with the reason:
+  `insufficient_gene_loci`, `no_multimodal_distribution` or `no_valley_in_range`). The run record's `parameters` holds `threshold_mode`,
+  `threshold_label`, `threshold_value`, `threshold_gene_loci`, `threshold_fallback_reason`, the log message verbatim (`threshold_log_line`), the input
+  length, geneML's context length and transcript limit, and the counts (`transcripts`, `genes`). One sequence per process is the only setting in which
+  a Starship's genes depend on that Starship alone.
+- The counts geneML reports (`Total predicted transcripts`, `Total predicted genes`) must equal what its GFF3 holds, or the run fails.
+- **A sequence with no gene is an answer.** geneML exits 0 and writes no GFF3, protein or gene file at all (checked on a poly-A input); the log says 0
+  transcripts in 0 genes. The result is `answered` with no candidate. A missing GFF3 beside a log that reports genes is a failure.
+- geneML's `TranscriptVariant` attribute (`PRIMARY`, `COMPLEX`, `ALT_FIRST_EXON`, `ALT_LAST_EXON`, `ALT_3_SPLICE_SITE`, `ALT_5_SPLICE_SITE`,
+  `INTRON_RETENTION`, up to five transcripts per gene) is the reserved capitalised name that GFF3 does not allow: the copy has `transcript_variant`. The
+  candidate keeps it with the transcript score (column 6 of the `mRNA` line) and geneML's own protein.
+- **Thread-count invariance** (decision 17), measured on the 60 kb fragment of Af293 chromosome 1 (36 transcripts in 22 genes): `-c 1`, `-c 4`, a rerun
+  and `TF_NUM_INTRAOP_THREADS` / `TF_NUM_INTEROP_THREADS` set to 1 or 4 give byte-identical GFF3, protein and gene files. geneML runs a single contig
+  in one process whatever `-c` is, and its user time equals its wall time (14.4 s against 14.7 s), so `--cpus` does not speed it up.
+- **Validated on real data:** the CDS of each of the 36 candidates, cut from the guarded sequence by code written in the test, translates to the protein
+  geneML wrote for it (plus and minus strand, spliced, all phases). The recorded CDS structures of that run are the regression golden
+  (`tests/fixtures/gene_prediction/real/`, `tests/test_gene_prediction_regression.py`; it detects a change, it does not measure accuracy).
+- The dynamic and fallback messages are read from the source of 1.3.2, not from a run: the unit tests parse them in the format of the real log. No run of
+  100 kb or more has been made here.
+
 ## 5. Intact-model gate (`gene_prediction/gate.py`, pure) **[T544]**
 
 > **Not built yet.** T551.
@@ -235,7 +306,7 @@ Every rule is a `TOOL_DEFAULTS["gene_prediction"]["gate"]` value, and the defaul
 ## 6. Outputs (`results/<sample>/gene_prediction/`)
 
 > **Not built yet.** T551 (GenBank, GFF3, proteins, rejections), T564–T570 (host-model, domain and family tables). The report
-> (`gene_prediction.json`) has its model since T547 (§7).
+> (`gene_prediction.json`) has its model since T547 (§7). Built by T549: `input/`, `raw/geneml/` and `candidates/` (§4.2).
 
 | File | Content |
 | --- | --- |
@@ -248,7 +319,9 @@ Every rule is a `TOOL_DEFAULTS["gene_prediction"]["gate"]` value, and the defaul
 | `unsupported_candidates.tsv` | candidates not annotated (rescue losers) |
 | `domain_loci.tsv`, `domain_loci.gff3` | Pfam domain loci, with a mobile-element class |
 | `family_loci.tsv` | starfish and Pfam family loci: candidates, coverage, the choice and its reason; the uncurated domains registered |
-| `raw/<tool>/` | each predictor's own files, unchanged |
+| `raw/<tool>/` | each predictor's own files, unchanged, and `console.txt` (its standard output and error) (T549) |
+| `input/<record id>.fa` | the guard's uppercased sequence that the predictors read (T549) |
+| `candidates/<tool>.gff3`, `.tsv`, `.run.json` | the normalised copy of the tool's GFF3, one row per transcript it proposed, and its run record (T549, §4.2) |
 
 ## 7. Report, status and provenance
 

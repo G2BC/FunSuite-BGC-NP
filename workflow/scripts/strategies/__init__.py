@@ -7,11 +7,13 @@ from .base import (
     BgcAnnotateStrategy,
     BioactivityPredictionStrategy,
     ChemicalClassificationStrategy,
+    GenePredictionStrategy,
     MiningStrategy,
     StructurePredictionStrategy,
 )
 from .bioactivity_strategies import EnsembleBioactivityStrategy
 from .classification_strategies import BgcMacClassificationStrategy
+from .gene_prediction_strategies import GenemlGenePredictionStrategy, SinglePredictorGenePredictionStrategy
 from .mining_strategies import ConsensusMiningStrategy
 from .structure_strategies import (
     EnsembleStructureStrategy,
@@ -22,6 +24,9 @@ from .structure_strategies import (
 __all__ = [
     "MiningStrategy",
     "BgcAnnotateStrategy",
+    "GenePredictionStrategy",
+    "SinglePredictorGenePredictionStrategy",
+    "GenemlGenePredictionStrategy",
     "StructurePredictionStrategy",
     "ChemicalClassificationStrategy",
     "BioactivityPredictionStrategy",

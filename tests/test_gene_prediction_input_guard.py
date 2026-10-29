@@ -376,15 +376,16 @@ class TestTheCommand:
         code, out, _ = self._run(capsys, tmp_path, "--assembly", str(FIXTURES / "synthetic_single.gbk"), "--check-input", "--max-sequence-bp", "6000")
         assert code == 0 and "limit 6,000 bp" in out
 
-    def test_a_run_checks_the_input_then_fails_naming_the_runner_cards(self, capsys, tmp_path):
+    def test_a_run_of_a_strategy_with_no_runner_checks_the_input_then_fails_naming_the_cards(self, capsys, tmp_path):
+        """The default strategy ``combined`` has no runner until T559: the guard runs, then the step fails and writes nothing."""
         output = tmp_path / "gp"
         code, out, err = self._run(capsys, tmp_path, "--assembly", str(FIXTURES / "synthetic_single.fasta"), "--output-dir", str(output))
         assert code == 1
         assert "SYN000001.1" in out  # the guard accepted the input
-        assert "no gene-prediction strategy is installed yet" in err
-        for card in ("T549", "T550", "T559"):
+        assert "'combined' cannot run" in err and "no runner yet" in err
+        for card in ("T550", "T551", "T559"):  # the cards that build what is missing (geneML's runner, T549, is built)
             assert card in err
-        assert "'combined'" in err
+        assert "strategies that can run: geneml" in err
         assert "Step 0/5 failed — Gene Prediction" in out
         assert not output.exists()  # nothing is predicted and nothing is written but the run log
 

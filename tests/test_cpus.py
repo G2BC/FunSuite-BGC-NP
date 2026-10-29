@@ -144,6 +144,7 @@ def _subparsers() -> dict[str, object]:
 #: Commands that run a CPU-bound program and so take a CPU count (`cpus`, or `threads` for starfish).
 CPU_COMMANDS = {
     "gene-prediction": "cpus",
+    "geneml": "cpus",
     "bgc-mining": "cpus",
     "antismash": "cpus",
     "fbgm": "cpus",
@@ -426,6 +427,7 @@ class TestAdaptersAndStrategies:
         "contp": ({}, "--cpus"),
         "merops": ({}, "--cpus"),
         "tcdb": ({}, "--cpus"),
+        "geneml": ({}, "--cpus"),
     }
     #: No CPU-bound program: FunBGCeX (-w 1, one genome per process, T74) and the REST clients.
     NO_CPUS = ("funbgcex", "npclassifier", "classyfire", "deeppk")

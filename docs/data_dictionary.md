@@ -2425,6 +2425,8 @@ One tool the strategy is made of. A member that ran is installed; an opted-out m
 | `wall_time_s` | `number \| null` | No | Wall time of the run. |
 | `raw_dir` | `string \| null` | No | The tool's own files, kept unchanged, relative to `gene_prediction/` (`raw/geneml`). |
 
+**What `parameters` holds for geneML (T549, `docs/gene_prediction.md` §4.2).** The facts of the run that decide its output, read from geneML's own log: `threshold_mode` (`fixed` for an input under 100,000 bp, `dynamic`, or `fallback`), `threshold_label` (`fixed 0.5 (<100 kb)`, `dynamic` or `fallback 0.5 (no bimodal scores)`), `threshold_value` (the score a transcript had to reach), `threshold_gene_loci` (the loci the dynamic threshold was computed from, or found too few; `null` otherwise), `threshold_fallback_reason` (`insufficient_gene_loci`, `no_multimodal_distribution`, `no_valley_in_range`; `null` unless a fallback), `threshold_log_line` (the log message, verbatim), `input_length_bp`, `context_length`, `max_transcripts`, `transcripts` and `genes` (what geneML wrote: `genes_called` is the gene count) and `normalisation` (`method` `funsuite-heuristic:gene-prediction-gff3-normalise` and the counts of attributes renamed and `CDS` lines given a transcript's `ID` in the normalised copy of the GFF3). `argv` is the command as started (the CPUs asked for included, which never change the output).
+
 ### E. Sub-Entity: `PredictedGene`
 
 One intact protein-coding gene model Step 0 kept. Its locus tag is the gene's identity from here on (decision 34).

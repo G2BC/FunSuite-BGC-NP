@@ -91,6 +91,7 @@ from .defaults import TOOL_DEFAULTS, TOOL_TIMEOUTS_MIN, available_cpus
 from .fbgm import bootstrap_fbgm, prepare_fbgm, run_fbgm
 from .funbgcex import check_funbgcex_query, funbgcex_launches_package, prepare_funbgcex, run_funbgcex
 from .gene_prediction import DEFAULT_STRATEGY, STRATEGY_CARDS, check_single_sequence_input
+from .gene_prediction.strategies import PREDICTOR_LABELS, run_single_predictor_strategy, runnable_strategies
 from .gene_prediction.tiberius import bootstrap_tiberius
 from .icsbgc import bootstrap_icsbgc, prepare_icsbgc, run_icsbgc
 from .maspr import (
@@ -440,6 +441,7 @@ def _beside_gene_prediction_output(args: argparse.Namespace) -> Path | None:
 LOGS_BESIDE_GENE_PREDICTION_OUTPUT = LogHome(
     "<output-dir>/logs (with --check-input and no --output-dir, logs/ in the current directory)", _beside_gene_prediction_output
 )
+LOGS_BESIDE_GENE_PREDICTOR_OUTPUT = LogHome("<output-dir>/logs", _beside_gene_prediction_output)
 LOGS_PER_WEB_JOB = LogHome("<results>/<sample>/logs for each web job it runs", _no_directory)
 LOGS_BESIDE_PARAS_INPUT = LogHome(
     "<sample>/logs for a sample directory, its antismash directory or one of its reports, else logs/ "
@@ -815,42 +817,29 @@ def _ensure_classyfire_ready(config: ClassyFireConfig) -> None:
         )
 
 
-def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(
-        prog="funsuite",
-        description="Fungal BGC mining and chemical bioactivity prediction pipeline.",
-    )
-    subparsers = parser.add_subparsers(dest="command", required=True)
-
-    # Gene Prediction (T546, board decision 65): opt-in Step 0, one small genomic sequence per input file. Only the input guard and
-    # the command exist so far; the predictors and the outputs come with T548-T551 and the cards after them.
-    gene_prediction_parser = subparsers.add_parser(
-        "gene-prediction",
-        help=f"{step_title(GENE_PREDICTION)}: predict the protein-coding genes of ONE small genomic sequence (a GenBank or FASTA file "
-        "with exactly one record, typically one Starship) before BGC Mining. Opt-in; never a whole genome or a multi-sequence file. "
-        "Built so far: the input guard (--check-input runs it alone); no gene-prediction strategy is installed yet, so a run checks "
-        f"the input and then stops (the first strategies arrive with cards {STRATEGY_CARDS}).",
-    )
-    gene_prediction_parser.add_argument(
+def _add_gene_prediction_input_options(parser: argparse.ArgumentParser, *, check_input: bool = True) -> None:
+    """The input of Step 0 and of its standalone predictor commands (T546, T549): one sample folder or one file, where the outputs go and the
+    length limit of the guard. ``check_input``: the command has ``--check-input``, the one run that needs no ``--output-dir``."""
+    parser.add_argument(
         "sample_dir",
         nargs="?",
         default=None,
         help="A sample folder holding exactly ONE GenBank (.gbk, .gbff, .genbank) or FASTA (.fasta, .fa, .fna) file; the first file of "
         "a folder is never picked. Or name the file with --assembly.",
     )
-    gene_prediction_parser.add_argument(
+    parser.add_argument(
         "--assembly",
         default=None,
         metavar="FILE",
         help="The one GenBank or FASTA file to predict genes on (exactly one record), in place of a sample folder.",
     )
-    gene_prediction_parser.add_argument(
+    parser.add_argument(
         "--output-dir",
         default=None,
         metavar="DIR",
-        help="Directory the Step 0 outputs are written to (required, except with --check-input).",
+        help="Directory the outputs are written to (required" + (", except with --check-input)." if check_input else ")."),
     )
-    gene_prediction_parser.add_argument(
+    parser.add_argument(
         "--max-sequence-bp",
         type=_positive_bp,
         default=TOOL_DEFAULTS["gene_prediction"]["max_sequence_bp"],
@@ -858,15 +847,35 @@ def build_parser() -> argparse.ArgumentParser:
         help="Longest sequence accepted, in bp (default: %(default)s = ceil(1.5 x 795,053 bp), 1.5 times the largest Starship, "
         "SSB002339.1 of Starbase 0.4.0-pre). There is no ceiling above the value used, and the report records it.",
     )
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="funsuite",
+        description="Fungal BGC mining and chemical bioactivity prediction pipeline.",
+    )
+    subparsers = parser.add_subparsers(dest="command", required=True)
+
+    # Gene Prediction (T546, board decision 65): opt-in Step 0, one small genomic sequence per input file. The input guard and the single-predictor
+    # strategies exist so far (T549 geneML, T550 Tiberius); the gate, the outputs and the default strategy come with the cards after them.
+    gene_prediction_parser = subparsers.add_parser(
+        "gene-prediction",
+        help=f"{step_title(GENE_PREDICTION)}: predict the protein-coding genes of ONE small genomic sequence (a GenBank or FASTA file "
+        "with exactly one record, typically one Starship) before BGC Mining. Opt-in; never a whole genome or a multi-sequence file. "
+        "Built so far: the input guard (--check-input runs it alone) and the single-predictor strategies "
+        f"({', '.join(runnable_strategies())}), which write the predictor's candidates; the default strategy and the gate that keeps intact "
+        f"models arrive with cards {STRATEGY_CARDS}.",
+    )
+    _add_gene_prediction_input_options(gene_prediction_parser)
     gene_prediction_parser.add_argument(
         "--strategy",
         default=DEFAULT_STRATEGY,
         metavar="NAME",
-        help="The gene-prediction strategy to run (default: %(default)s, the decided default of Step 0). None is installed yet; the "
-        f"first arrive with cards {STRATEGY_CARDS}.",
+        help="The gene-prediction strategy to run (default: %(default)s, the decided default of Step 0, which is not built yet). "
+        f"Strategies that can run now: {', '.join(runnable_strategies())}, each one predictor (for tests and comparison).",
     )
     _add_cpus_option(gene_prediction_parser, "the predictors may use (one sequence at a time)")
-    _add_timeout_option(gene_prediction_parser, None, "each predictor run of the strategy")
+    _add_timeout_option(gene_prediction_parser, "gene_prediction", "each predictor run of the strategy")
     gene_prediction_parser.add_argument(
         "--check-input",
         action="store_true",
@@ -874,6 +883,20 @@ def build_parser() -> argparse.ArgumentParser:
         "limit and the option that changes it. Nothing is written but the run log.",
     )
     _add_log_dir_option(gene_prediction_parser, LOGS_BESIDE_GENE_PREDICTION_OUTPUT)
+
+    # geneML standalone command (T549): the single-predictor strategy `geneml` without the step around it
+    geneml_parser = subparsers.add_parser(
+        "geneml",
+        help="geneML (Vader et al. 2026, 1.3.2; GPL-3.0, run only as its own process in the funsuite-geneml environment): predict the "
+        "protein-coding genes of ONE small genomic sequence (the same single-sequence guard as `funsuite gene-prediction`; geneML's score "
+        "threshold depends on its input, so one sequence is one process). Keeps geneML's own files under <output-dir>/raw/geneml/ and "
+        "writes every transcript it proposed as a candidate (candidates/geneml.tsv, a normalised candidates/geneml.gff3 and "
+        "candidates/geneml.run.json); the intact-model gate that keeps genes is not built yet.",
+    )
+    _add_gene_prediction_input_options(geneml_parser, check_input=False)
+    _add_cpus_option(geneml_parser, "geneML may use (-c; one sequence is one contig, so it is one process)")
+    _add_timeout_option(geneml_parser, "geneml", "the geneML run")
+    _add_log_dir_option(geneml_parser, LOGS_BESIDE_GENE_PREDICTOR_OUTPUT)
 
     # BGC Mining (decision 30: the step commands are named by function, T251)
     mine_parser = subparsers.add_parser(
@@ -3344,6 +3367,108 @@ def _apply_interproscan(value: str | None) -> None:
         os.environ["FUNSUITE_INTERPROSCAN_DIR"] = str(Path(value).expanduser().resolve())
 
 
+def _gene_prediction_command(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
+    """``funsuite gene-prediction`` and ``funsuite geneml`` (T546, T549): the input guard, then the single-predictor strategy.
+
+    ``funsuite geneml`` is the strategy ``geneml`` (the predictor on the guarded sequence, its own files kept and every transcript written
+    as a candidate). The intact-model gate, the locus tags, the annotated GenBank and ``gene_prediction.json`` are T551's: until it exists
+    a strategy that ran ends with its candidates and says so, and a strategy with no runner yet (the default ``combined``, T559) fails
+    after the guard with the cards that build it. Exit 1: the input was refused, the strategy cannot run or the predictor failed;
+    exit 2 (a usage error): the arguments are inconsistent or the strategy is unknown.
+    """
+    standalone = args.command != "gene-prediction"  # `funsuite geneml`: the strategy is the predictor's own
+    strategy = args.command if standalone else args.strategy
+    check_input = bool(getattr(args, "check_input", False))
+    if bool(args.sample_dir) == bool(args.assembly):
+        parser.error("give a sample folder with exactly one GenBank or FASTA file, or --assembly FILE: one of the two")
+    if not check_input and not args.output_dir:
+        parser.error("--output-dir is required" + ("" if standalone else " (--check-input is the one run that needs none)"))
+    try:
+        tools = [] if check_input else required_tools_for_step(GENE_PREDICTION, strategy=strategy)
+    except ValueError as exc:
+        parser.error(str(exc))
+    runnable = strategy in runnable_strategies()
+    reporter = _reporter(args)
+    # Pre-flight (verify only, no downloads): the predictors of a strategy that can run (setup_tools.required_tools_for_step).
+    for tool in tools if runnable else []:
+        ensure_tool_ready(tool, reporter=reporter, auto_download=False)
+    reporter.complete_initialization()
+    guard_name = "Input guard (one small sequence per file)"
+    tool_count = 2 if runnable and not check_input else 1
+    log = reporter.start_tool(GENE_PREDICTION, 1, tool_count, guard_name)
+    guard = check_single_sequence_input(args.assembly or args.sample_dir, args.max_sequence_bp)
+    if not guard.accepted:
+        for message in guard.messages():
+            print(f"error: {message}", file=sys.stderr)
+            reporter.record(log, f"REFUSED: {message}")
+        reporter.fail_step(
+            GENE_PREDICTION,
+            f"the input is refused ({len(guard.refusals)} reason(s): {', '.join(r.code for r in guard.refusals)}); max_sequence_bp={guard.max_sequence_bp}",
+        )
+        reporter.close(ok=False)
+        return 1
+    organism = (guard.organism or {}).get("organism")
+    reporter.progress(
+        f"Input: {guard.sequence_file} ({guard.file_format}), record {guard.record_id}, {guard.length:,} bp "
+        f"(limit {guard.max_sequence_bp:,} bp; {guard.non_acgt_bp:,} bp are N or an ambiguity code); organism: {organism or 'not recorded'}; "
+        f"sequence sha256 {guard.sequence_sha256}",
+        log_file=log,
+    )
+    if check_input:
+        reporter.complete_tool(GENE_PREDICTION, 1, 1, guard_name, details=f"accepted: {guard.record_id}, {guard.length:,} bp")
+        reporter.close()
+        return 0
+    reporter.complete_tool(GENE_PREDICTION, 1, tool_count, guard_name, details=f"accepted: {guard.record_id}, {guard.length:,} bp")
+    if not runnable:
+        # The strategy has no runner (the default `combined` is T559's): the input passed the guard, and the run stops here with nothing
+        # predicted and nothing written.
+        reason = (
+            f"the strategy {strategy!r} cannot run: it has no runner yet (strategies that can run: {', '.join(runnable_strategies())}; "
+            f"the others arrive with cards {STRATEGY_CARDS}). The input passed the guard; nothing was predicted or written"
+        )
+        print(f"error: {reason}", file=sys.stderr)
+        reporter.record(log, f"FAILED: {reason}")
+        reporter.fail_step(GENE_PREDICTION, reason)
+        reporter.close(ok=False)
+        return 1
+
+    output_dir = Path(args.output_dir).expanduser().resolve()
+    output_dir.mkdir(parents=True, exist_ok=True)
+    label = PREDICTOR_LABELS[strategy]
+    name = f"{label} gene prediction (upstream predictor, own process)"
+    plog = reporter.start_tool(GENE_PREDICTION, 2, tool_count, name)
+    reporter.progress(
+        f"Running {label} on the guarded sequence ({guard.length:,} bp, one sequence per process) with {args.cpus} CPU(s); its own files stay "
+        f"unchanged under {output_dir / 'raw' / strategy}...",
+        log_file=plog,
+    )
+    limit = TimeLimit.start(strategy if standalone else "gene_prediction", args.timeout_min, tool=f"{label} (funsuite {args.command})")
+    result = run_single_predictor_strategy(strategy, guard, output_dir, cpus=args.cpus, limit=limit)
+    run = result.run
+    if not result.answered:
+        reason = f"{run.label} failed: {result.reason}"
+        print(f"error: {reason}", file=sys.stderr)
+        reporter.record(plog, f"FAILED: {reason}")
+        reporter.fail_step(GENE_PREDICTION, reason.splitlines()[0])
+        reporter.close(ok=False)
+        return 1
+    facts = run.parameters
+    reporter.progress(
+        f"{run.label} {run.version} proposed {result.transcripts} transcript(s) in {result.genes} gene(s) in {run.wall_time_s:.1f} s; "
+        f"score threshold: {facts.get('threshold_label')} ({facts.get('threshold_value')}); method {run.method}",
+        log_file=plog,
+    )
+    reporter.progress(f"Candidates: {result.files['candidates_tsv']}; run record: {result.files['run_json']}", log_file=plog)
+    reporter.complete_tool(GENE_PREDICTION, 2, tool_count, name, details=f"{result.transcripts} candidate transcript(s) in {result.genes} gene(s)")
+    print(
+        "Step 0 stops at the candidates for now: the intact-model gate, the locus tags, the annotated GenBank and gene_prediction.json "
+        "come with T551, so no gene is kept or annotated yet.",
+        file=sys.stderr,
+    )
+    reporter.close()
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     """Run one ``funsuite`` command. A SIGTERM while it runs stops the tools it started before it ends (T305,
     :func:`~funsuite_bgc_np.reporting.stop_commands_on_sigterm`): a web job's cancel, a time limit or a Snakemake adapter
@@ -3504,51 +3629,8 @@ def _main(argv: list[str] | None = None) -> int:
         reporter.complete_step(BGC_MINING)
         reporter.close()
 
-    elif args.command == "gene-prediction":
-        if bool(args.sample_dir) == bool(args.assembly):
-            parser.error("give a sample folder with exactly one GenBank or FASTA file, or --assembly FILE: one of the two")
-        if not args.check_input and not args.output_dir:
-            parser.error("--output-dir is required (--check-input is the one run that needs none)")
-        reporter = _reporter(args)
-        # Pre-flight (verify only, no downloads): the tools of the strategy, none installed yet (setup_tools.required_tools_for_step).
-        for tool in required_tools_for_step(GENE_PREDICTION):
-            ensure_tool_ready(tool, reporter=reporter, auto_download=False)
-        reporter.complete_initialization()
-        guard_name = "Input guard (one small sequence per file)"
-        log = reporter.start_tool(GENE_PREDICTION, 1, 1, guard_name)
-        guard = check_single_sequence_input(args.assembly or args.sample_dir, args.max_sequence_bp)
-        if not guard.accepted:
-            for message in guard.messages():
-                print(f"error: {message}", file=sys.stderr)
-                reporter.record(log, f"REFUSED: {message}")
-            reporter.fail_step(
-                GENE_PREDICTION,
-                f"the input is refused ({len(guard.refusals)} reason(s): {', '.join(r.code for r in guard.refusals)}); max_sequence_bp={guard.max_sequence_bp}",
-            )
-            reporter.close(ok=False)
-            return 1
-        organism = (guard.organism or {}).get("organism")
-        reporter.progress(
-            f"Input: {guard.sequence_file} ({guard.file_format}), record {guard.record_id}, {guard.length:,} bp "
-            f"(limit {guard.max_sequence_bp:,} bp; {guard.non_acgt_bp:,} bp are N or an ambiguity code); organism: {organism or 'not recorded'}; "
-            f"sequence sha256 {guard.sequence_sha256}",
-            log_file=log,
-        )
-        if args.check_input:
-            reporter.complete_tool(GENE_PREDICTION, 1, 1, guard_name, details=f"accepted: {guard.record_id}, {guard.length:,} bp")
-            reporter.close()
-            return 0
-        # No strategy exists yet (T549 and T550 add the first runners, T559 the default): the input passed the guard, and the run
-        # stops here with nothing predicted and nothing written. The card that adds a strategy replaces this failure with its run.
-        reason = (
-            f"the strategy {args.strategy!r} cannot run: no gene-prediction strategy is installed yet, and the first ones arrive with "
-            f"cards {STRATEGY_CARDS}. The input passed the guard; nothing was predicted or written"
-        )
-        print(f"error: {reason}", file=sys.stderr)
-        reporter.record(log, f"FAILED: {reason}")
-        reporter.fail_step(GENE_PREDICTION, reason)
-        reporter.close(ok=False)
-        return 1
+    elif args.command in ("gene-prediction", "geneml"):
+        return _gene_prediction_command(parser, args)
 
     elif args.command == "antismash":
         reporter = _reporter(args)
