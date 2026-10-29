@@ -43,9 +43,12 @@ How one gene is decided (§6.1):
    neither does a MEROPS family T340's floor capped while ``reconcile_class_from_capped_rows`` is false (card T477). The three CAZy classes also match a family at least two of dbCAN, CUPP and
    eggNOG-mapper name (P8's consensus, decision 45, card T395; dbCAN's own family row still gives its class alone, and the
    consensus never takes a class away). dbCAN's vote is its family row or, where its two-method rule kept none, the family
-   one of its profile methods names (its E4 ``cazy_family_candidate`` row, decision 46, card T399; no class alone).
-3. **Integrity** (§4.4): the most severe label of its ``integrity_status`` rows; without a row, ``not_applicable`` for a
-   class that is no enzyme family, else ``not_assessed``; ``None`` when ``catalytic_integrity`` did not run.
+   one of its profile methods names (its E4 ``cazy_family_candidate`` row, decision 46, card T399; no class alone). A gene with no class at
+   all takes one from its confirmed E1 characterized reference (P1, card T534: the EC group a class defines, or a signed row of the PI's
+   ``reference_name_to_class.tsv``; :mod:`.reference_class`).
+3. **Integrity** (§4.4): the most severe label of its ``integrity_status`` rows (``catalytic_integrity``'s, per Pfam, and, T534, antiSMASH's
+   active-site finder's, per PKS-type domain that P16's ``asf.integrity_domains`` counts); without a row, ``not_applicable`` for a
+   class that is no enzyme family, else ``not_assessed``; ``None`` when no integrity annotator ran.
 4. **Level** (§5, P16): the strongest level an informing row reaches; a characterized reference is E1 only when it is
    class-consistent, reaches P1's P450 identity on a P450 and no catalytic domain of the gene is degraded (T438: an integrity that
    is not_assessed or not recorded does not block it and the gene carries ``e1_without_integrity_check``; a truncated_model
@@ -95,10 +98,12 @@ from .. import taxon_relation as taxrel
 from ..go_ontology import STATUS_KINDS as GO_STATUS_KINDS
 from ..go_ontology import TAGS as GO_TAGS
 from ..go_ontology import status_kind as go_status_kind
+from . import antismash_asf as asf_messages
 from . import ec_consensus as ec_con
 from . import ko_evidence as ko_ev
 from . import naming
 from . import product_names as pn
+from . import reference_class as refclass
 from .gpi_proxy import GPI_PROXY_METHOD, GpiCalibration, calibration_bytes, parse_calibration, proxy_usability
 from .mibig_entry_similarity import choose_analogue as choose_mibig_analogue
 
@@ -290,6 +295,9 @@ class ProteinClass:
     subclass_qualifier: tuple[tuple[str, tuple[Any, ...]], ...] = ()
     #: The generic name of a gene of this class (policy P18, rung N4, card T476), or ``None`` when the class names no protein by itself.
     product_name: str | None = None
+    #: The EC groups whose IUBMB definition is this class (card T534: ``2.1.1.`` methyltransferases): a characterized reference whose EC
+    #: numbers all lie in them names this class for a gene that has none. Not ``ec_prefixes``, the allow-list of the consistency check.
+    ec_defines: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -373,6 +381,10 @@ class Resources:
     product_names: pn.ProductNameRules = field(default_factory=lambda: pn.load_rules())
     #: The complete EC numbers the definitions of the flagged KEGG orthologs of the KO specificity table list (policy P18, N1).
     product_specific_ecs: frozenset[str] = frozenset()
+    #: The EC groups that define a class (the class map's ``ec_defines``) and the PI's table of reference entries and their class
+    #: (``resources/refhits/reference_name_to_class.tsv``): P1's two ways to name a class from a characterized reference (card T534).
+    ec_defining: tuple[refclass.DefiningPrefix, ...] = ()
+    reference_names: refclass.NameTable = field(default_factory=refclass.empty_table)
 
     def klass(self, class_id: str) -> ProteinClass:
         return next(entry for entry in self.classes if entry.id == class_id)
@@ -492,11 +504,12 @@ def parse_resources(
     gpi_calibration_text: str | bytes | None = None,
     naming_text: str | bytes | None = None,
     product_name_files: Mapping[str, str | bytes] | None = None,
+    reference_class_text: str | bytes | None = None,
 ) -> Resources:
     """The resources (the policies, the class map, P4's KO list, the TE table the class map names, the KO specificity
     table and the naming resource, the package's own when ``naming_text`` is not given, and the four naming tables of P18, the
-    package's own unless ``product_name_files`` replaces some of them by resource path), checked against the vocabulary and each
-    other."""
+    package's own unless ``product_name_files`` replaces some of them by resource path, and the table of reference entries and their class
+    (T534), the package's own when ``reference_class_text`` is not given), checked against the vocabulary and each other."""
     import yaml  # PyYAML is a base dependency; imported here so importing the module reads nothing
 
     def text(value: str | bytes) -> str:
@@ -554,6 +567,15 @@ def parse_resources(
     )
     for key in ("e1_unchecked_flag", "e1_truncated_flag"):
         _require(p16.get(key) in vocab.flags, f"P16 {key} is no flag of the vocabulary (T438)")
+    asf_rule = p16.get("asf")
+    _require(
+        isinstance(asf_rule, Mapping) and asf_rule.get("annotator") in vocab.annotators and bool(asf_rule.get("integrity_domains")),
+        "P16 asf names the annotator of antiSMASH's active-site finder rows and the domains whose state counts toward the gene's integrity (T534)",
+    )
+    _require(
+        set(asf_rule["integrity_domains"]) <= set(asf_messages.load_table().domains),
+        "P16 asf integrity_domains lists a domain antismash_asf_messages.yaml does not know (T534)",
+    )
     p7 = policies["policies"]["P7"]
     _require(p7.get("family_level_switch") in TOOL_DEFAULTS["bgc_annotate"], "P7 names no switch")
     caps = p7.get("family_caps")
@@ -692,10 +714,27 @@ def parse_resources(
                 precedence=index,
                 subclass_qualifier=tuple((str(key), tuple(values)) for key, values in sorted(subclass_qualifier.items())),
                 product_name=product_name,
+                ec_defines=tuple(str(prefix) for prefix in raw.get("ec_defines") or ()),
             )
         )
     ids = [entry.id for entry in classes]
     _require(len(ids) == len(set(ids)), f"{CLASS_MAP_FILE}: a class id is listed twice")
+    try:  # T534: the EC groups that define a class, inside each class's allow-list, once each
+        ec_defining = refclass.defining_prefixes((entry.id, entry.ec_defines, entry.ec_prefixes) for entry in classes)
+        reference_names = refclass.parse_table(
+            refclass.package_table_text() if reference_class_text is None else text(reference_class_text), ids
+        )
+    except refclass.ReferenceClassError as exc:
+        raise ReconciliationResourceError(f"{CLASS_MAP_FILE} / {refclass.TABLE_NAME}: {exc}") from exc
+    p1_reference = policies["policies"]["P1"].get("class_from_reference")
+    _require(
+        isinstance(p1_reference, Mapping)
+        and p1_reference.get("database") == refclass.DATABASE
+        and list(p1_reference.get("routes") or ()) == [refclass.ROUTE_EC, refclass.ROUTE_NAME_TABLE]
+        and isinstance(p1_reference.get("name_table_needs_shown_activity"), bool)
+        and all(isinstance(p1_reference.get(key), str) and p1_reference[key] for key in ("ec_qualifier", "ec_normalised_qualifier")),
+        "P1 class_from_reference names the database, the two routes (ec, name_table), the EC qualifiers and name_table_needs_shown_activity (T534)",
+    )
     p12 = policies["policies"]["P12"]
     _require(p12.get("class") in ids, "P12 names the transcription-factor class of the class map")
     _require(
@@ -863,6 +902,8 @@ def parse_resources(
         product_specific_ecs=frozenset(
             ec for ko in ko_specificity.flags for ec in ko_specificity.ecs_of(ko) if ec.count(".") == 3 and "-" not in ec
         ),
+        ec_defining=ec_defining,
+        reference_names=reference_names,
     )
 
 
@@ -895,6 +936,7 @@ def policies_sha256(res: Resources, values: Mapping[str, Any]) -> str:
         "ko_specificity": res.ko_specificity.sha256 if res.ko_specificity is not None else None,
         "naming": res.uninformative.sha256,  # T475: the list decides which input product is kept, so it is part of the version
         "product_names": res.product_names.sha256,  # T476: the four tables that decide the predicted names
+        "reference_names": res.reference_names.sha256,  # T534: the PI's table of reference entries and their class decides a gene's class
     }
     if res.gpi_calibration is not None:  # T481: the GPI proxy's measurement decides whether the proxy is used
         payload["gpi_proxy_calibration"] = res.gpi_calibration.sha256
@@ -924,6 +966,7 @@ def resource_databases(res: Resources) -> list[AnnotationDatabase]:
             version_source="live",
         ),
         AnnotationDatabase(name=NAMING_FILE, version=res.uninformative.version, sha256=res.uninformative.sha256, version_source="live"),
+        AnnotationDatabase(name=refclass.TABLE_NAME, version=res.reference_names.version, sha256=res.reference_names.sha256, version_source="live"),
         *(
             AnnotationDatabase(name=name, version=version, sha256=digest, version_source="live")
             for name, version, digest, _status in res.product_names.tables()
@@ -1195,6 +1238,10 @@ class ProteinCall:
     function_withheld: str | None = None
     #: T438 (P16): whether a residue check read the gene of an E1 call (None: the gene is not E1, or its class is no enzyme family).
     integrity_checked: bool | None = None
+    #: T534 (P1): the class a characterized reference gave a gene that had none (by its EC, or by a signed row of the PI's table), or, for an E1 gene
+    #: with no class that neither route gave one, its confirmed E1 references, best identity first (``class_gap_references``: the unmapped entry of the report).
+    reference_class: refclass.ReferenceClass | None = None
+    class_gap_references: tuple[Row, ...] = ()
 
 
 def cazy_consensus(rows: Sequence[Row], res: Resources) -> dict[str, CazyConsensus]:
@@ -1270,23 +1317,31 @@ def _choose_class(matches: Sequence[ClassMatch]) -> ClassMatch | None:
     return min(matches, key=lambda m: (_rank(m.level), m.klass.precedence)) if matches else None
 
 
-def _integrity(rows: Sequence[Row], res: Resources) -> tuple[str | None, dict[str, str], list[Row]]:
-    """The most severe integrity label of the gene's rows, the label per Pfam, and the rows (§4.4)."""
+def _integrity(rows: Sequence[Row], res: Resources) -> tuple[str | None, dict[str, str], list[Row], list[Row]]:
+    """The most severe integrity label of the gene's rows, the label per Pfam (or per domain of antiSMASH's active-site finder), the rows
+    used, and the rows left out (§4.4). A row of the active-site finder (T534: ``antismash_harvest``, keyed by the ``aSDomain`` name) counts
+    toward the gene's label, and blocks E1 when degraded, only for the domains P16's ``asf.integrity_domains`` lists: a KR or DH that lost its
+    triad changes the product's reduction, not whether the gene does what its reference shows, so those rows stay evidence of the domain."""
     severity = list(res.policies["integrity"]["severity"])
+    asf = res.policy("P16")["asf"]
     by_pfam: dict[str, str] = {}
     used: list[Row] = []
+    left_out: list[Row] = []
     for row in rows:
         if row.feature_type != res.policies["integrity"]["feature_type"] or ":" not in row.feature_id:
             continue
         pfam, status = row.feature_id.split(":", 1)
         if status not in severity:
             continue
+        if row.annotator == asf["annotator"] and pfam not in asf["integrity_domains"]:
+            left_out.append(row)
+            continue
         used.append(row)
         if pfam not in by_pfam or severity.index(status) < severity.index(by_pfam[pfam]):
             by_pfam[pfam] = status
     if not by_pfam:
-        return None, {}, []
-    return min(by_pfam.values(), key=severity.index), by_pfam, used
+        return None, {}, [], left_out
+    return min(by_pfam.values(), key=severity.index), by_pfam, used, left_out
 
 
 @dataclass(frozen=True)
@@ -1505,6 +1560,64 @@ def _row_name(row: Row) -> str:
     return f"{row.feature_id}" + (f" ({name})" if name else "")
 
 
+def _reference_ecs(row: Row, rule: Mapping[str, Any]) -> list[str]:
+    """The EC numbers of a reference that transfer, as the ENZYME release normalised them (T489): an EC the check dropped (deleted, an ambiguous
+    transfer, unknown) names nothing, an EC the stamps do not list stays as written."""
+    stamps = row.qualifiers.get(rule["ec_normalised_qualifier"])
+    out: list[str] = []
+    for written in row.qualifiers.get(rule["ec_qualifier"]) or ():
+        ec = stamps[written] if isinstance(stamps, Mapping) and written in stamps else written
+        if ec:
+            out.append(str(ec))
+    return out
+
+
+def _by_identity(rows: Iterable[Row]) -> list[Row]:
+    return sorted(rows, key=lambda r: (-(r.identity or 0.0), -(r.score or 0.0), r.evidence_id))
+
+
+def class_from_reference(
+    function_rows: Sequence[Row], e1_rows: Sequence[Row], res: Resources
+) -> tuple[refclass.ReferenceClass | None, list[str]]:
+    """P1 (card T534): the class a gene with none takes from its confirmed E1 references, and the notes that say why a reference gave none. First the
+    EC numbers of the references that show an activity (the group that defines a class, :mod:`.reference_class`), best identity first; then a
+    signed row of the PI's table for a confirmed E1 reference of Swiss-Prot Fungi. An unsigned row gives no class."""
+    rule = res.policy("P1")["class_from_reference"]
+    notes: list[str] = []
+    for row in _by_identity(function_rows):
+        if row.qualifiers.get("database") != rule["database"]:
+            continue
+        found = refclass.class_from_ecs(_reference_ecs(row, rule), res.ec_defining)
+        if found.class_id is None:
+            continue
+        klass = res.klass(found.class_id)
+        words = (
+            f"The class {klass.label} is named by the characterized reference {_row_name(row)}: its EC {_and(list(found.ecs))} lies in "
+            f"{_and([f'EC {p}' for p in found.prefixes])}, which the class map says defines it (P1, card T534)."
+        )
+        notes.append(words)
+        return refclass.ReferenceClass(found.class_id, refclass.ROUTE_EC, row, words, found.ecs, found.prefixes), notes
+    for row in _by_identity(function_rows if rule["name_table_needs_shown_activity"] else e1_rows):
+        if row.qualifiers.get("database") != rule["database"]:
+            continue
+        entry = res.reference_names.by_key.get((rule["database"], str(row.qualifiers.get("accession") or "")))
+        if entry is None or not entry.signed:
+            continue
+        assert entry.protein_class is not None
+        klass = res.klass(entry.protein_class)
+        consistent, why = _consistent(row, klass)
+        if not consistent:
+            notes.append(f"The signed row of {refclass.TABLE_NAME} for {_row_name(row)} names the class {klass.label}, which is not used: {why} (P1, card T534).")
+            continue
+        words = (
+            f"The class {klass.label} is named by the characterized reference {_row_name(row)}: {refclass.TABLE_NAME} lists the entry "
+            f"{entry.accession} as that class, signed by {entry.signed_by} on {entry.signed_on} (P1, card T534)."
+        )
+        notes.append(words)
+        return refclass.ReferenceClass(entry.protein_class, refclass.ROUTE_NAME_TABLE, row, words), notes
+    return None, notes
+
+
 def call_protein(
     rows: Sequence[Row],
     res: Resources,
@@ -1702,12 +1815,23 @@ def call_protein(
     klass = chosen.klass if chosen else None
 
     # Integrity (§4.4): None when catalytic_integrity did not run on the gene.
-    integrity, by_pfam, integrity_rows = _integrity(rows, res)
-    if INTEGRITY_ANNOTATOR not in tools_done:
+    integrity, by_pfam, integrity_rows, asf_left_out = _integrity(rows, res)
+    if INTEGRITY_ANNOTATOR not in tools_done and not integrity_rows:  # T534: antiSMASH's active-site finder writes integrity rows too
         integrity, by_pfam, integrity_rows = None, {}, []
     elif integrity is None:
         integrity = "not_applicable" if klass is not None and not klass.enzyme else "not_assessed"
     evidence.update(row.evidence_id for row in integrity_rows)
+    # T534: a domain of antiSMASH's active-site finder that lost its catalytic residues and that P16 does not count (a KR, a DH) is said, never a label of the gene.
+    lost_domains = [row for row in asf_left_out if row.feature_id.split(":", 1)[1] == "degraded"]
+    if lost_domains:
+        named = _and(sorted({row.feature_id.split(":", 1)[0] for row in lost_domains}))
+        found = sorted({site for row in lost_domains for site in (row.qualifiers.get("lost_essential_sites") or ())})
+        sites = _and(found) if found else "a catalytic residue"
+        notes.append(
+            f"antiSMASH's active-site finder reads the {named} domain(s) of the gene as degraded ({sites} not found); P16 counts only "
+            f"{_and(list(res.policy('P16')['asf']['integrity_domains']))} toward the gene's integrity and E1 (card T534)."
+        )
+        evidence.update(row.evidence_id for row in lost_domains)
 
     # P12 (T484, comparison rows B23 and B27): review flags on a transcription-factor call. They change no role, level or class.
     flags.update(_tf_review_flags(rows, by_pfam, integrity_rows, INTEGRITY_ANNOTATOR in tools_done, res))
@@ -1762,6 +1886,18 @@ def call_protein(
             f"{'transfer' if several else 'transfers'} no function: {function_withheld}, so no reaction class, EC number or reference "
             f"name is transferred from {'them' if several else 'it'} (P1)."
         )
+
+    # T534 (board decision 56 Q2): a gene with no class of its own takes the class of its confirmed E1 reference, by the EC group that defines a class or
+    # by a signed row of the PI's table; the class gives its role like any class (T348's review of the class map applies).
+    reference_class: refclass.ReferenceClass | None = None
+    class_gap_references: tuple[Row, ...] = ()
+    if not matches and e1_rows:
+        reference_class, class_notes = class_from_reference(function_rows, e1_rows, res)
+        notes.extend(class_notes)
+        if reference_class is not None:
+            matches.append(ClassMatch(res.klass(reference_class.class_id), "E1", [reference_class.reference]))
+        else:
+            class_gap_references = tuple(_by_identity(e1_rows))
 
     # E2 (§5, P16): a specialized classifier's family whose domain, and the gene, are competent.
     e2_rows: list[Row] = []
@@ -1846,7 +1982,10 @@ def call_protein(
         votes.append(Vote("core_call", p10["role"], core_level, rule_core, f"the core call {', '.join(sorted(r.feature_id for r in rule_core))}"))
     class_vote = None
     if chosen and chosen.klass.role and _rank(chosen.level) <= _rank(role_max):
-        cast = Vote("class", chosen.klass.role, chosen.level, chosen.rows, f"the class {chosen.klass.label}")
+        what = f"the class {chosen.klass.label}"
+        if reference_class is not None and chosen.klass.id == reference_class.class_id:
+            what += f" (named by the characterized reference {_row_name(reference_class.reference)})"
+        cast = Vote("class", chosen.klass.role, chosen.level, chosen.rows, what)
         if cast.role == gate.role and gate.withholds:
             withheld_votes.append(cast)
         else:
@@ -2131,6 +2270,8 @@ def call_protein(
         e1_rows=e1_rows,
         function_withheld=function_withheld if level == "E1" else None,
         integrity_checked=e1_gate.checked if level == "E1" and e1_rows else None,
+        reference_class=reference_class,
+        class_gap_references=class_gap_references,
     )
 
 
@@ -3535,6 +3676,40 @@ def _ec_summary(
     }
 
 
+def _reference_class_summary(res: Resources, calls: Sequence[tuple[GeneInput, ProteinCall | None]]) -> dict[str, Any]:
+    """``metadata.reconciliation.reference_class`` (card T534): the genes a characterized reference gave a class, by route and class, and the unmapped
+    entries, the E1 references of a gene with no class that neither route named one for (:func:`.reference_class.reference_summary`)."""
+    facts: list[dict[str, Any]] = []
+    for gene, call in calls:
+        if call is None:
+            continue
+        if call.reference_class is not None:
+            facts.append({"locus_tag": gene.locus_tag, "given": True, "route": call.reference_class.route, "class_id": call.reference_class.class_id, "reference": None})
+        elif call.class_gap_references:
+            # the entry the PI would sign: the closest reference the table lists, else the closest one
+            row = next(
+                (r for r in call.class_gap_references if (str(r.qualifiers.get("database") or ""), str(r.qualifiers.get("accession") or "")) in res.reference_names.by_key),
+                call.class_gap_references[0],
+            )
+            q = row.qualifiers
+            facts.append(
+                {
+                    "locus_tag": gene.locus_tag,
+                    "given": False,
+                    "reference": {
+                        "database": str(q.get("database") or ""),
+                        "accession": str(q.get("accession") or row.feature_id),
+                        "name": str(q.get("name") or row.feature_id),
+                        "organism": q.get("organism"),
+                        "ec": [str(ec) for ec in q.get("ec") or ()],
+                        "shown_activity": bool(q.get(res.policy("P1")["activity_qualifier"])),
+                        "identity": row.identity,
+                    },
+                }
+            )
+    return refclass.reference_summary(res.reference_names, facts, res.ec_defining)
+
+
 def _product_summary(res: Resources, genes: Sequence[GeneAnnotation], decisions: Mapping[str, naming.ProductDecision]) -> dict[str, Any]:
     """``metadata.reconciliation.product_names`` (card T475): how many genes keep the input's product, how many the input left
     unnamed (and why: missing, blank, a locus tag, or which listed name) and what they got, and how many have an input gene
@@ -3668,6 +3843,7 @@ def _run_summary(
                 "curation_status": "proposed",
             },
             NAMING_FILE: {"version": res.uninformative.version, "sha256": res.uninformative.sha256, "curation_status": res.uninformative.curation_status},
+            refclass.TABLE_NAME: {"version": res.reference_names.version, "sha256": res.reference_names.sha256, "curation_status": res.reference_names.curation_status},
             **{
                 name: {"version": version, "sha256": digest, "curation_status": status}
                 for name, version, digest, status in res.product_names.tables()
@@ -3701,6 +3877,7 @@ def _run_summary(
         "secretion": _secretion_summary(res, values, genes, calls),
         "ko_evidence": _ko_summary(res, values, genes, calls),
         "ec_consensus": _ec_summary(res, values, calls, tools_done),
+        "reference_class": _reference_class_summary(res, calls),
         "product_names": _product_summary(res, genes, decisions or {}),
         "p7_abc_domain_order": {
             "subfamilies_recorded": len(p7_table),

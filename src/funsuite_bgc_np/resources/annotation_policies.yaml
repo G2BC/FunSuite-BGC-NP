@@ -11,7 +11,9 @@
 # The first part of the reconciliation version is the sha256 of this file as applied: the file, the values it reads from
 # TOOL_DEFAULTS and the primary-metabolism KO list (§6.1 rule 2; reconcile.reconciliation_version).
 
-version: "1.28.0"  # 1.28.0 (T540, the user's answers of 2026-10-29): the role transport needs a transmembrane segment and ONE of three votes (P7 transport_role.votes, data): a TCDB call, a
+version: "1.30.0"  # 1.30.0 (T534): antiSMASH's active-site finder is integrity evidence for the PKS-type domains (P16 asf: which degraded domains block E1; integrity is no longer
+# "not recorded" for a gene antismash_harvest wrote an integrity row for when catalytic_integrity did not run); and P1 names a class from a characterized reference for a gene that has
+# none (class_from_reference: the EC group that defines a class, or a SIGNED row of resources/refhits/reference_name_to_class.tsv; the unmapped entries are in the report). 1.28.0 (T540, the user's answers of 2026-10-29): the role transport needs a transmembrane segment and ONE of three votes (P7 transport_role.votes, data): a TCDB call, a
 # ConTP call (transporter_contp: the nearest TC prototype within 0.55, TCDB class 1-5) or a Pfam transporter family (curation_status: proposed); with the topology not assessed the role is kept,
 # flagged, for a TC subfamily or for ConTP and TCDB together; a protein a TM source found soluble stays withheld; transporter_contp is in never_informs_level.
 # 1.27.0 (T437, board decisions 56 and 57, audit C03): every reference hit carries the taxon relation of its organism to the genome (R0 own record, R1 same strain, R2 same species, R3 same genus, R4 same family or order, R5 other, or not_assessed; the pinned NCBI taxonomy and the reviewed resources/refhits/taxon_synonyms.tsv; qualifier taxon_relation of the ref_hit row), so P17's REF family and P18's rung N3 read the real relation where they read not_assessed (the most conservative row) before; a hit to the same strain or species is flagged non_independent (it counts: decision 56) and reconciliation reads each gene a second time without such hits (GeneAnnotation.level_independent, BgcAnnotationSummary.level_counts_independent, metadata.reconciliation.donor_independence: "E1: 72 (29 with non-self donors)"); a FunSuite-named CDS cites such a hit as INSDC "similar to AA sequence (same species)"; no role, class or flag changes;
@@ -220,6 +222,17 @@ policies:
     reaction_class:
       Swiss-Prot Fungi: {qualifier: ec_transferable, prefix: "EC "}
       MITE: {qualifier: mite_reaction, reaction_key: tailoring}
+    # T534 (board decision 56 Q2): a gene with no protein class of its own (the class map has no family for its domains) that has a confirmed E1 Swiss-Prot Fungi reference
+    # takes a class from the reference, in this order. `ec`: the reference's EC numbers that transfer (a shown activity: `ec_qualifier`, as ENZYME normalised them,
+    # `ec_normalised_qualifier`) lie in the EC group that a class of the class map defines (`ec_defines`, bgc_annotate/reference_class.py), all in the one class. `name_table`: the
+    # PI's resources/refhits/reference_name_to_class.tsv lists the entry with a SIGNED row; an unsigned (proposed) row gives no class. `name_table_needs_shown_activity: false`:
+    # the PI's signature on the entry, not Swiss-Prot's claim category, is the evidence for the class, so the entry need not show an activity (the card's seeds do not).
+    class_from_reference:
+      database: Swiss-Prot Fungi
+      routes: [ec, name_table]
+      ec_qualifier: ec_transferable
+      ec_normalised_qualifier: ec_normalised
+      name_table_needs_shown_activity: false
   P2:
     rule: Structural hits set a class only when no sequence class exists and the probability is at least the threshold; never above E4, never a reaction.
     feature_type: structure_hit
@@ -582,6 +595,15 @@ policies:
     e1_truncated_blocks_when: {status: truncated_model, qualifiers: [uncovered_essential_sites, lost_essential_sites]}
     e1_unchecked_flag: e1_without_integrity_check
     e1_truncated_flag: e1_truncated_integrity
+    # T534: antiSMASH's active-site finder (antismash_harvest's integrity_status rows, keyed by the aSDomain name: PKS_KS:competent, upstream:antismash-asf) is integrity evidence
+    # for the PKS-type domains, read beside T277's Pfam-keyed rows. Only the domains listed here count toward the gene's integrity label, so only they block E1 when degraded:
+    # the residues of the KS (cysteine, histidine pair), the AT and ACP serines and the TE serine are what the chain-building domains need to work at all. A KR or DH that lost
+    # its triad changes the reduction of the product and not whether the gene does what its reference shows (the E1 PKSs AFUA_8G00540 and AFUA_8G00370 of A. fumigatus Af293 have a DH the
+    # finder calls degraded), and the finder's profiles (bacterial type I PKS, CLUSEAN) find no DH triad in 3 of 3 judged A. fumigatus domains: those rows stay evidence of the
+    # domain and a note of the gene's summary says it. curation_status: proposed (the PI reviews the list).
+    asf:
+      annotator: antismash_harvest
+      integrity_domains: [PKS_KS, PKS_AT, ACP, Thioesterase]
     e2_integrity: [competent]
     # E2 sources (§5): a specialized classifier's family whose T277 rule (the Pfam of its domain) reads competent.
     e2_sources:

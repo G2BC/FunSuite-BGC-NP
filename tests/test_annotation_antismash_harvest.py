@@ -225,7 +225,7 @@ class TestTheMap:
         tfbs = hmap.modules[TFBS]
         assert tfbs["status"] == "not_ingested" and "parts" not in tfbs and "bacterial" in tfbs["reason"]
         assert vocabulary().feature_types["antismash_tfbs"].retired == "T370"
-        assert HARVEST_VERSION == "4" and hmap.map_version == "1.1.0"
+        assert HARVEST_VERSION == "5" and hmap.map_version == "1.2.0"
 
     @pytest.mark.parametrize(
         ("mutate", "says"),
@@ -323,8 +323,13 @@ class TestTheHarvest:
         tags = {tag for tags, _ in BGCS.values() for tag in tags}
         assert {row["locus_tag"] for row in genes} <= tags
         for row in genes + bgcs:
-            assert row["method"] == "upstream:antiSMASH@8.0.4" and row["tool"] == "antiSMASH" and row["annotator"] == ANNOTATOR
-            assert row["evidence_class"] == ("genomic_context" if row["feature_type"] == "cassis_motif" else "imported_tool_output")
+            # the active-site finder's residue checks are a rule on antiSMASH's output (T534): its own method and evidence class
+            asf = row["feature_type"] == "integrity_status"
+            assert row["method"] == ("upstream:antismash-asf@8.0.4" if asf else "upstream:antiSMASH@8.0.4")
+            assert row["tool"] == "antiSMASH" and row["annotator"] == ANNOTATOR
+            assert row["evidence_class"] == (
+                "rule_based_inference" if asf else "genomic_context" if row["feature_type"] == "cassis_motif" else "imported_tool_output"
+            )
         # a gene row's positions are on the protein, 1-based inclusive (antiSMASH's 0-based slice plus 1)
         kind = next(r for r in genes if r["locus_tag"] == "AFUA_6G00460" and r["feature_type"] == "antismash_terpene_domain")
         assert (kind["feature_id"], kind["q_start"], kind["q_end"]) == ("TS_Pyr4", "26", "246")
@@ -474,6 +479,7 @@ EXPECTED_ROWS: dict[str, tuple[int, int, int, int]] = {
     "antismash_terpene_domain": (3, 3, 0, 0),
     "antismash_tigrfam": (1, 1, 0, 0),
     "cassis_motif": (0, 0, 5, 3),
+    "integrity_status": (4, 1, 0, 0),  # T534: the active-site finder's residue checks of AFUA_6G13930's KS, AT, DH and KR (the P450 checks are not ingested)
     "mibig_similarity": (0, 0, 16, 3),
     "miner_core_call": (5, 5, 0, 0),
 }

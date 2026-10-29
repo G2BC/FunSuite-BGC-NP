@@ -42,6 +42,12 @@
 #                 (translocases).
 #   core_compatible: true for a class a BGC Mining miner may call a core gene (P10: such a call is not contradicted by it).
 #   sm_oxidoreductase: true for the SM oxidoreductase classes P8 protects from CAZy AA1/AA3/AA4/AA7 labels (P8's cazy_families).
+#   ec_defines:   (T534) the EC groups whose IUBMB name is this protein class itself (`2.1.1.` methyltransferases, `2.4.` glycosyltransferases, `3.4.` peptidases,
+#                 a complete `2.7.8.7`): a gene with NO class whose confirmed E1 characterized reference has EC numbers that all lie in the groups of one class takes that class
+#                 (P1, bgc_annotate/reference_class.py: the longest group wins, ECs in groups of two classes give none). It is not `ec_prefixes`: that is the allow-list of
+#                 the consistency check above and lists `3.` for the alpha/beta-hydrolase class and `4.2.3.` for the terpene cyclase, which would give every hydrolase and every
+#                 C-O lyase a class. Each group must lie inside the class's own `ec_prefixes` and be defined by one class only. Absent: the class is never named by an EC.
+#                 curation_status: proposed, with the rest of this file (the PI reviews it, card T348).
 #   subclass_from: the feature type whose feature_id is the gene's subclass (the first such row, sorted).
 #   subclass_qualifier: the qualifiers (qualifier -> accepted values) a row of `subclass_from` must carry to give the subclass
 #                 (T477: a MEROPS non-peptidase homologue is not a peptidase's family); absent: every row of the type.
@@ -65,7 +71,7 @@
 # listed is its class (§6.1 rule 3); the others are named in its summary. Scaffold classes come first, so a polyketide
 # synthase's ketoreductase or methyltransferase domain never makes it a tailoring enzyme.
 
-version: "1.5.0"  # 1.5.0 (T476): every class has a product_name (policy P18, rung N4); 1.4.0 (T485, decision 58): TCDB class 9 is its own class, tcdb_putative_transport_system (the policies cap it at E4 unless a TC subfamily is reached); 1.3.0 (T486): PF00135 COesterase joins the alpha/beta-hydrolase class; 1.2.0 (T477): the peptidase class takes no MEROPS non-peptidase homologue; 1.1.0 (T395): the cazy_consensus identifier of the three CAZy classes
+version: "1.6.0"  # 1.6.0 (T534): ec_defines, the EC groups that define a class (P1 names a class for a gene with none from its E1 reference's EC numbers); 1.5.0 (T476): every class has a product_name (policy P18, rung N4); 1.4.0 (T485, decision 58): TCDB class 9 is its own class, tcdb_putative_transport_system (the policies cap it at E4 unless a TC subfamily is reached); 1.3.0 (T486): PF00135 COesterase joins the alpha/beta-hydrolase class; 1.2.0 (T477): the peptidase class takes no MEROPS non-peptidase homologue; 1.1.0 (T395): the cazy_consensus identifier of the three CAZy classes
 curation_status: proposed
 sources:
   pfam: "InterPro API, entry/pfam, read 2026-10-21 (Pfam 38.2 names as InterProScan 6.0.3.0 wrote them)"
@@ -240,6 +246,7 @@ classes:
     product_name: "SAM-dependent methyltransferase"
     enzyme: true
     ec_prefixes: ["2.1.1."]
+    ec_defines: ["2.1.1."]  # ENZYME class 2.1.1: methyltransferases
     match:
       any:
         # Methyltransf_11, _12, _25, _31, _23, Methyltransf_2 (O-methyltransferase), Dimerisation, Methyltransf_33
@@ -260,6 +267,7 @@ classes:
     product_name: "glycosyltransferase"
     enzyme: true
     ec_prefixes: ["2.4."]
+    ec_defines: ["2.4."]  # ENZYME subclass 2.4: glycosyltransferases
     match:
       any:
         pfam: [PF00201]  # UDPGT
@@ -271,6 +279,7 @@ classes:
     product_name: "glutathione S-transferase"
     enzyme: true
     ec_prefixes: ["2.5.1."]
+    ec_defines: ["2.5.1.18"]  # glutathione transferase
     match:
       any:
         pfam: [PF02798, PF13409, PF13417, PF00043]  # GST_N, GST_N_2, GST_N_3, GST_C
@@ -357,6 +366,7 @@ classes:
     product_name: "4'-phosphopantetheinyl transferase"
     enzyme: true
     ec_prefixes: ["2.7.8."]
+    ec_defines: ["2.7.8.7"]  # holo-[acyl-carrier-protein] synthase
     match:
       any:
         pfam: [PF01648, PF17837]  # ACPS, 4PPT_N
@@ -457,6 +467,7 @@ classes:
     product_name: "peptidase"
     enzyme: true
     ec_prefixes: ["3.4."]
+    ec_defines: ["3.4."]  # ENZYME subclass 3.4: peptidases
     subclass_from: peptidase_family
     # T477: a MEROPS family row names the class only when its best hit is a peptidase unit (inhibitor false) and not a
     # non-peptidase homologue (identifier X.9nn: a protein of a peptidase family that lacks catalytic residues, e.g. S33.971

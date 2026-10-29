@@ -670,6 +670,7 @@ class TestReconciliationInTheRunner:
             "primary_metabolism_kos.yaml",
             "kegg/ko_specificity.tsv",  # T493
             "naming/uninformative_products.yaml",  # T475: the list of input products FunSuite does not keep, part of the version
+            "refhits/reference_name_to_class.tsv",  # T534: the PI's table of reference entries and their class, part of the version
             "naming/name_rules.yaml",  # T476: the four naming tables of policy P18, part of the reconciliation version
             "naming/core_architecture_names.yaml",
             "naming/family_name_templates.yaml",
