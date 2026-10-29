@@ -90,8 +90,9 @@ from .deeppk import (
 from .defaults import TOOL_DEFAULTS, TOOL_TIMEOUTS_MIN, available_cpus
 from .fbgm import bootstrap_fbgm, prepare_fbgm, run_fbgm
 from .funbgcex import check_funbgcex_query, funbgcex_launches_package, prepare_funbgcex, run_funbgcex
-from .gene_prediction import DEFAULT_STRATEGY, STRATEGY_CARDS, check_single_sequence_input
+from .gene_prediction import DEFAULT_STRATEGY, METAEUK_TOOLS, STRATEGY_CARDS, check_single_sequence_input
 from .gene_prediction.evidence_sets import bootstrap_orthodb_pezizomycotina
+from .gene_prediction.metaeuk import run_metaeuk_search
 from .gene_prediction.strategies import PREDICTOR_LABELS, run_single_predictor_strategy, runnable_strategies
 from .gene_prediction.tiberius import bootstrap_tiberius
 from .icsbgc import bootstrap_icsbgc, prepare_icsbgc, run_icsbgc
@@ -913,6 +914,21 @@ def build_parser() -> argparse.ArgumentParser:
     _add_cpus_option(tiberius_parser, "Tiberius may use (OMP and TensorFlow thread pools; the output does not depend on it)")
     _add_timeout_option(tiberius_parser, "tiberius", "the Tiberius run")
     _add_log_dir_option(tiberius_parser, LOGS_BESIDE_GENE_PREDICTOR_OUTPUT)
+
+    # MetaEuk standalone command (T563): the protein search of Step 0 over the evidence database, without the step around it
+    metaeuk_parser = subparsers.add_parser(
+        "metaeuk",
+        help="MetaEuk (Levy Karin et al. 2020, 7.bba0d80; GPL-3.0, run only as its own process in the funsuite-metaeuk environment): search ONE small genomic "
+        "sequence (the same single-sequence guard as `funsuite gene-prediction`) against Step 0's protein evidence (the light set and the OrthoDB v13.0 "
+        "Pezizomycotina partition that `funsuite setup --tools gene_evidence` built) at MetaEuk's own default settings. Writes the OrthoDB proteins miniprot "
+        "aligns (evidence/metaeuk_preselection.tsv), every hit (evidence/metaeuk_hits.tsv), MetaEuk's predictions as an EVidenceModeler protein-alignment track "
+        "(evidence/metaeuk_protein_alignments.gff3), its own files under <output-dir>/raw/metaeuk/ and evidence/metaeuk.run.json. MetaEuk's models are "
+        "evidence: no gene is kept and no lesion is called from them.",
+    )
+    _add_gene_prediction_input_options(metaeuk_parser, check_input=False)
+    _add_cpus_option(metaeuk_parser, "MetaEuk may use (--threads; the output does not depend on it)")
+    _add_timeout_option(metaeuk_parser, "metaeuk", "the MetaEuk search")
+    _add_log_dir_option(metaeuk_parser, LOGS_BESIDE_GENE_PREDICTOR_OUTPUT)
 
     # BGC Mining (decision 30: the step commands are named by function, T251)
     mine_parser = subparsers.add_parser(
@@ -3523,6 +3539,91 @@ def _gene_prediction_command(parser: argparse.ArgumentParser, args: argparse.Nam
     return 0
 
 
+def _metaeuk_command(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
+    """``funsuite metaeuk`` (T563): the input guard, then the MetaEuk search over the evidence database.
+
+    The search is evidence, not a predictor: it leaves ``evidence/`` and ``raw/metaeuk/`` and no candidate, and Step 0 keeps no gene from it. Exit 1: the
+    input was refused or the search failed; exit 2 (a usage error): the arguments are inconsistent.
+    """
+    if bool(args.sample_dir) == bool(args.assembly):
+        parser.error("give a sample folder with exactly one GenBank or FASTA file, or --assembly FILE: one of the two")
+    if not args.output_dir:
+        parser.error("--output-dir is required")
+    reporter = _reporter(args)
+    # Pre-flight (verify only, no downloads): the MetaEuk environment and the evidence database.
+    for tool in METAEUK_TOOLS:
+        ensure_tool_ready(tool, reporter=reporter, auto_download=False)
+    reporter.complete_initialization()
+    guard_name = "Input guard (one small sequence per file)"
+    log = reporter.start_tool(GENE_PREDICTION, 1, 2, guard_name)
+    guard = check_single_sequence_input(args.assembly or args.sample_dir, args.max_sequence_bp)
+    if not guard.accepted:
+        for message in guard.messages():
+            print(f"error: {message}", file=sys.stderr)
+            reporter.record(log, f"REFUSED: {message}")
+        reporter.fail_step(
+            GENE_PREDICTION,
+            f"the input is refused ({len(guard.refusals)} reason(s): {', '.join(r.code for r in guard.refusals)}); max_sequence_bp={guard.max_sequence_bp}",
+        )
+        reporter.close(ok=False)
+        return 1
+    organism = (guard.organism or {}).get("organism")
+    reporter.progress(
+        f"Input: {guard.sequence_file} ({guard.file_format}), record {guard.record_id}, {guard.length:,} bp "
+        f"(limit {guard.max_sequence_bp:,} bp; {guard.non_acgt_bp:,} bp are N or an ambiguity code); organism: {organism or 'not recorded'}; "
+        f"sequence sha256 {guard.sequence_sha256}",
+        log_file=log,
+    )
+    reporter.complete_tool(GENE_PREDICTION, 1, 2, guard_name, details=f"accepted: {guard.record_id}, {guard.length:,} bp")
+
+    output_dir = Path(args.output_dir).expanduser().resolve()
+    output_dir.mkdir(parents=True, exist_ok=True)
+    name = "MetaEuk protein search (upstream tool, own process)"
+    slog = reporter.start_tool(GENE_PREDICTION, 2, 2, name)
+    reporter.progress(
+        f"Running MetaEuk on the guarded sequence ({guard.length:,} bp) against the light set and the OrthoDB partition with {args.cpus} thread(s); "
+        f"its own files stay unchanged under {output_dir / 'raw' / 'metaeuk'}. The search takes minutes (about 14 min for 100 kb at 4 threads)...",
+        log_file=slog,
+    )
+    limit = TimeLimit.start("metaeuk", args.timeout_min, tool="MetaEuk (funsuite metaeuk)")
+    result = run_metaeuk_search(guard, output_dir, cpus=args.cpus, limit=limit, required=True)
+    run = result.run
+    if not result.answered:
+        reason = f"{run.label} failed: {result.reason}"
+        print(f"error: {reason}", file=sys.stderr)
+        reporter.record(slog, f"FAILED: {reason}")
+        reporter.fail_step(GENE_PREDICTION, reason.splitlines()[0])
+        reporter.close(ok=False)
+        return 1
+    parameters = run.parameters
+    peak = parameters.get("peak_rss_bytes")
+    reporter.progress(
+        f"{run.label} {run.version}: {run.note} in {run.wall_time_s:.1f} s"
+        + (f", peak {peak / 1024**3:.1f} GB resident" if peak else "")
+        + f"; calls by set {parameters['calls_by_set']}; method {run.method}",
+        log_file=slog,
+    )
+    reporter.progress(
+        f"Pre-selection: {result.files['preselection_tsv']}; hits: {result.files['hits_tsv']}; EVM protein-alignment track: {result.files['evm_track_gff3']}; "
+        f"run record: {result.files['run_json']}",
+        log_file=slog,
+    )
+    reporter.complete_tool(
+        GENE_PREDICTION,
+        2,
+        2,
+        name,
+        details=f"{parameters['calls']} call(s), {parameters['predictions']} prediction(s), {parameters['preselected_orthodb_proteins']} OrthoDB protein(s) pre-selected",
+    )
+    print(
+        "MetaEuk's models are evidence for miniprot and EVM (T558, T559), never genes: the intact-model gate, the locus tags, the annotated GenBank and "
+        "gene_prediction.json come with T551, so no gene is kept or annotated yet.",
+        file=sys.stderr,
+    )
+    reporter.close()
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     """Run one ``funsuite`` command. A SIGTERM while it runs stops the tools it started before it ends (T305,
     :func:`~funsuite_bgc_np.reporting.stop_commands_on_sigterm`): a web job's cancel, a time limit or a Snakemake adapter
@@ -3685,6 +3786,9 @@ def _main(argv: list[str] | None = None) -> int:
 
     elif args.command in ("gene-prediction", "geneml", "tiberius"):
         return _gene_prediction_command(parser, args)
+
+    elif args.command == "metaeuk":
+        return _metaeuk_command(parser, args)
 
     elif args.command == "antismash":
         reporter = _reporter(args)

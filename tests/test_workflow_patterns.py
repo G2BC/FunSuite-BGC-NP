@@ -4250,6 +4250,7 @@ _TIMEOUT_COMMANDS = {
     "gene-prediction": "gene_prediction",
     "geneml": "geneml",
     "tiberius": "tiberius",
+    "metaeuk": "metaeuk",
 }
 
 # Adapter -> (config its run needs, funsuite subcommand it runs); its name is its timeouts key.
@@ -4283,6 +4284,7 @@ _TIMEOUT_ADAPTERS = {
     "tcdb": ({}, "tcdb"),
     "geneml": ({}, "geneml"),
     "tiberius": ({}, "tiberius"),
+    "metaeuk": ({}, "metaeuk"),
 }
 
 

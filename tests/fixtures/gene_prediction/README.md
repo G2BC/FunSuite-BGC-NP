@@ -33,3 +33,13 @@ Real data and the logs of real runs, unlike the synthetic files above. `tests/te
 
 `.gitignore` ignores `*.fasta`: the fragment is tracked with `git add -f`.
 
+## `real/metaeuk_*` (T563)
+
+Real outputs of MetaEuk 7.bba0d80 (2026-10-29/30) for `tests/test_metaeuk_runner.py`; the stand-in `metaeuk` of `tests/metaeuk_testkit.py` copies them, and the integration tests run the real tool. `.gitignore` ignores `*.tsv`, `*.gff*` and `*.faa`: every file is tracked with `git add -f`.
+
+| Directory | Content |
+| --- | --- |
+| `metaeuk_af293_frag60k/` | The 60 kb fragment above searched against the light set (Swiss-Prot Fungi 2026_03 and the MIBiG 5.0rc1 Ascomycota proteins): `calls.headersMap.tsv` (16 calls), `groups.tsv`, `predictions.headersMap.tsv` and `.gff` (2 predictions), `predictexons_options_table.txt` (the options table `predictexons` printed), `targetDB.lookup.subset` and `light_set.subset.tsv` (the rows of the database's lookup and of the light-set table for the 16 hit proteins), `targets.faa` (those 16 proteins: the integration tests build a small database from it), and the three files the runner writes from them (`metaeuk_hits.tsv`, `metaeuk_preselection.tsv`, `metaeuk_protein_alignments.gff3`) |
+| `metaeuk_af293_frag100k_full_database/` | `predictions.headersMap.tsv` and `predictions.gff` of the 100 kb fragment of Af293 chromosome 1 (NC_007194.1, 1,000,001-1,100,000) against the whole database (T562's measurement): 34 predictions on both strands, with exons that give up codons where they overlap |
+| `metaeuk_ssb000004_full_database/` | `funsuite metaeuk` on Starbase Starship SSB000004.1 (*Penicillium roqueforti* CBS 147310, 19,953 bp; the sequence itself is not committed, T554 does that) against the whole database: 974 calls in 10 groups and 9 predictions (one representative suppressed), the lookup rows of the 974 targets (8 from the light set, 966 from OrthoDB), the 23 split lines MetaEuk printed, and the three files the runner wrote |
+

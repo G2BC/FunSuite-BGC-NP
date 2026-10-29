@@ -8,8 +8,10 @@ level and the summary the dataset carries; the models are ``consolidation.models
 (:mod:`.runner`, :mod:`.candidates`), geneML's runner (:func:`.geneml.run_geneml`, ``funsuite geneml``) and the single-predictor strategies
 (:mod:`.strategies`); since T550 also Tiberius' runner (:func:`.tiberius.run_tiberius`, ``funsuite tiberius``) and, since T562, the protein
 evidence sets built by ``funsuite setup`` (:mod:`.evidence_sets`: the OrthoDB v13.0 Pezizomycotina partition, the light set, the MetaEuk target
-database; :mod:`.metaeuk`: the helper environment's pre-flight; the search comes with T563). The intact-model gate, the other predictors and the
-outputs come with the cards the specification names (T551, T555-T559, T562-T570).
+database; :mod:`.metaeuk`: the helper environment's pre-flight) and, since T563, MetaEuk's search of that evidence
+(:func:`.metaeuk.run_metaeuk_search`, ``funsuite metaeuk``; :mod:`.evidence`: the pre-selection of OrthoDB proteins for miniprot and the EVM
+protein-alignment track; evidence only, never a gene). The intact-model gate, the other predictors and the outputs come with the cards the
+specification names (T551, T555-T559, T562-T570).
 """
 
 from __future__ import annotations
@@ -25,6 +27,10 @@ DEFAULT_STRATEGY = "combined"
 #: single-predictor strategy, the gate and the outputs, and the default strategy. (The runners of geneML, T549, and Tiberius, T550, are built.)
 STRATEGY_CARDS = "T551 (the intact-model gate and the outputs) and T559 (default strategy 'combined')"
 
+#: The setup tools Step 0's MetaEuk search needs (T563): the helper environment and the evidence database (``gene_evidence`` requires the OrthoDB partition
+#: and the light set, T562). The standalone ``funsuite metaeuk`` verifies them, and so does the strategy ``combined``.
+METAEUK_TOOLS: tuple[str, ...] = ("metaeuk", "gene_evidence")
+
 #: The setup tools (``setup_tools.SETUP_STEPS``) each strategy's predictors need, by strategy name (T548). A strategy whose predictor is not
 #: installed fails its pre-flight naming ``funsuite setup --tools <tool>``. ``combined`` lists the predictors that are wrapped so far
 #: (geneML, Tiberius); each card that wraps another member (T555 Vipsania, T556 Helixer, T557 ANNEVO, T562 and T563 MetaEuk and the
@@ -32,7 +38,7 @@ STRATEGY_CARDS = "T551 (the intact-model gate and the outputs) and T559 (default
 STRATEGY_TOOLS: dict[str, tuple[str, ...]] = {
     "geneml": ("geneml",),
     "tiberius": ("tiberius",),
-    "combined": ("geneml", "tiberius"),
+    "combined": ("geneml", "tiberius", *METAEUK_TOOLS),
 }
 
 
@@ -53,6 +59,7 @@ def strategy_tools(strategy: str | None) -> list[str]:
 
 __all__ = [
     "DEFAULT_STRATEGY",
+    "METAEUK_TOOLS",
     "GENE_PREDICTION_SUMMARY_KEY",
     "STRATEGY_CARDS",
     "STRATEGY_TOOLS",

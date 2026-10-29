@@ -36,6 +36,7 @@ try:
         InterProScanAdapter,
         MasprAdapter,
         MeropsAdapter,
+        MetaeukAdapter,
         MibigBlastAdapter,
         NPClassifierAdapter,
         ParasAdapter,
@@ -88,6 +89,7 @@ except (ImportError, ValueError):
         InterProScanAdapter,
         MasprAdapter,
         MeropsAdapter,
+        MetaeukAdapter,
         MibigBlastAdapter,
         NPClassifierAdapter,
         ParasAdapter,
@@ -228,6 +230,10 @@ class ToolAdapterFactory:
         # local weights (never --model_cfg), on the one sequence the Step 0 guard accepts, given gzip-compressed so Tiberius cannot clamp its chunk length. Standalone: no rule
         # runs it until T552; `funsuite gene-prediction --strategy tiberius` (the "tiberius" gene-prediction strategy below) runs the same predictor.
         "tiberius": TiberiusAdapter,
+        # MetaEuk (T563, Step 0 · Gene Prediction): `funsuite metaeuk`, upstream's `metaeuk` as its own process in the funsuite-metaeuk helper env against the evidence database `funsuite setup
+        # --tools gene_evidence` built, on the one sequence the Step 0 guard accepts, at MetaEuk's own defaults. It is protein evidence (the OrthoDB proteins miniprot aligns, an EVM protein-alignment
+        # track), never a predictor: no candidate and no gene. Standalone: no rule runs it until T552.
+        "metaeuk": MetaeukAdapter,
     }
 
     @classmethod

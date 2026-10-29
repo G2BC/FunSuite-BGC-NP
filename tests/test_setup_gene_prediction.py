@@ -162,8 +162,9 @@ class TestTheRegistries:
     def test_a_strategy_verifies_the_predictors_it_runs(self):
         assert required_tools_for_step("gene_prediction", strategy="geneml") == ["geneml"]
         assert required_tools_for_step("gene_prediction", strategy="tiberius") == ["tiberius"]
-        assert required_tools_for_step("gene_prediction", strategy="combined") == ["geneml", "tiberius"]
-        assert DEFAULT_STRATEGY in STRATEGY_TOOLS and strategy_tools(DEFAULT_STRATEGY) == ["geneml", "tiberius"]
+        # T563: the default strategy also searches the protein evidence with MetaEuk (the helper environment and the evidence database)
+        assert required_tools_for_step("gene_prediction", strategy="combined") == ["geneml", "tiberius", "metaeuk", "gene_evidence"]
+        assert DEFAULT_STRATEGY in STRATEGY_TOOLS and strategy_tools(DEFAULT_STRATEGY) == ["geneml", "tiberius", "metaeuk", "gene_evidence"]
         # a guard-only run names no strategy: nothing to verify (T546's behaviour is unchanged)
         assert required_tools_for_step("gene_prediction") == [] and strategy_tools(None) == []
         with pytest.raises(ValueError, match="Unknown gene-prediction strategy 'nope'. Known strategies: combined, geneml, tiberius"):

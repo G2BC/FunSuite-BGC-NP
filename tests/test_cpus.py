@@ -146,6 +146,7 @@ CPU_COMMANDS = {
     "gene-prediction": "cpus",
     "geneml": "cpus",
     "tiberius": "cpus",
+    "metaeuk": "cpus",
     "bgc-mining": "cpus",
     "antismash": "cpus",
     "fbgm": "cpus",
@@ -430,6 +431,7 @@ class TestAdaptersAndStrategies:
         "tcdb": ({}, "--cpus"),
         "geneml": ({}, "--cpus"),
         "tiberius": ({}, "--cpus"),
+        "metaeuk": ({}, "--cpus"),
     }
     #: No CPU-bound program: FunBGCeX (-w 1, one genome per process, T74) and the REST clients.
     NO_CPUS = ("funbgcex", "npclassifier", "classyfire", "deeppk")

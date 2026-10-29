@@ -292,7 +292,7 @@ TOOL_ENV_SPECS: tuple[CondaEnvSpec, ...] = (
     ),
     # The runtime of Step 0's protein search (T562, U28: the latest MetaEuk): bioconda's `metaeuk` 7.bba0d80 (GPL-3.0, run only as its own
     # process) and nothing else; no funsuite package and no database. `funsuite setup --tools gene_evidence` runs its `createdb` over the
-    # light set and the OrthoDB partition, and Step 0's MetaEuk runner (T563) starts its `easy-predict`. Every platform has a bioconda build
+    # light set and the OrthoDB partition, and Step 0's MetaEuk search (T563) starts its modules (`predictexons`, `reduceredundancy`, `unitesetstofasta`, `groupstoacc`). Every platform has a bioconda build
     # (linux-64, linux-aarch64, osx-64, osx-arm64), so no Rosetta.
     CondaEnvSpec(
         "metaeuk",

@@ -366,7 +366,8 @@ licences. FunSuite's licence does not change any of these terms.
   bba0d801c0959d70de6735f0d6b8fff6dd4cab0a; Levy Karin E, Mirdita M, Soding J. MetaEuk - sensitive,
   high-throughput gene discovery, and annotation for large-scale eukaryotic metagenomics. Microbiome 8:48
   (2020), DOI 10.1186/s40168-020-00808-x), installed by `funsuite setup --tools metaeuk` from bioconda
-  (7.bba0d80, build 2) in its own conda environment and run only as its own process by Step 0: GPL-3.0
+  (7.bba0d80, build 2) in its own conda environment and run only as its own process by Step 0 (T563,
+  `funsuite metaeuk`): GPL-3.0
   (LICENCE.md of the release and the bioconda recipe). FunSuite imports none of it, so the GPL-3.0 does
   not reach the package.
 - MEROPS, the peptidase database (T273; https://www.ebi.ac.uk/merops/, hosted by EMBL-EBI; Rawlings et
